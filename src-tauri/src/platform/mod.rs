@@ -13,4 +13,5 @@ pub mod terminal_pty;
 pub mod viewer_window;
 #[cfg(target_os = "linux")]
 pub mod wayland_subsurface;
+pub mod window_controls;
 pub mod window_customizer;

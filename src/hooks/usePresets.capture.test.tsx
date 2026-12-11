@@ -120,7 +120,14 @@ it('Reset RAW → curve-only Tool create and overwrite capture only curves, even
   await act(async () => {
     preset = await presets.addPreset('Named curve', null, true, true, 'tool');
   });
-  expect(Object.keys(preset!.adjustments)).toEqual(['curves', 'pointCurves', 'parametricCurve', 'curveMode']);
+  expect(Object.keys(preset!.adjustments)).toEqual([
+    'curves',
+    'pointCurves',
+    'parametricCurve',
+    'curveMode',
+    'nestedLookCurves',
+    'importedLightroomCurves',
+  ]);
   const target = {
     ...INITIAL_ADJUSTMENTS,
     baselineExposure: false,
@@ -145,6 +152,8 @@ it('Reset RAW → curve-only Tool create and overwrite capture only curves, even
     pointCurves: INITIAL_ADJUSTMENTS.pointCurves,
     parametricCurve: INITIAL_ADJUSTMENTS.parametricCurve,
     curveMode: 'point',
+    nestedLookCurves: [],
+    importedLightroomCurves: false,
   });
   await act(async () => {
     await vi.advanceTimersByTimeAsync(501);
@@ -179,6 +188,8 @@ it('Curve presets capture and overwrite the complete curve state without unrelat
     pointCurves: curve(135),
     parametricCurve,
     curveMode: 'parametric',
+    nestedLookCurves: [],
+    importedLightroomCurves: false,
   });
 
   await act(async () => actions.setAdjustments((before) => ({ ...before, exposure: 4, curves: curve(155) })));
@@ -190,6 +201,8 @@ it('Curve presets capture and overwrite the complete curve state without unrelat
     pointCurves: curve(135),
     parametricCurve,
     curveMode: 'parametric',
+    nestedLookCurves: [],
+    importedLightroomCurves: false,
   });
   expect(preset!.adjustments.exposure).toBeUndefined();
 });
@@ -239,6 +252,8 @@ it('a curve preset captures RGB-only changes with the complete curve state', asy
     pointCurves: INITIAL_ADJUSTMENTS.pointCurves,
     parametricCurve: INITIAL_ADJUSTMENTS.parametricCurve,
     curveMode: 'point',
+    nestedLookCurves: [],
+    importedLightroomCurves: false,
   });
 });
 
@@ -365,6 +380,8 @@ it.each([0, 1.5])(
       pointCurves: INITIAL_ADJUSTMENTS.pointCurves,
       parametricCurve: INITIAL_ADJUSTMENTS.parametricCurve,
       curveMode: 'point',
+      nestedLookCurves: [],
+      importedLightroomCurves: false,
       ...(aspectRatio === 0 ? {} : { aspectRatio }),
     });
     expect(useEditorStore.getState().adjustments.lensDistortionParams?.k1).toBe(0.25);

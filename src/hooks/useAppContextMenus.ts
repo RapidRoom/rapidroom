@@ -1,3 +1,4 @@
+import { buildBatchStyleMenu, useBatchStyleCatalog } from './rapidroom/useBatchStyleMenu';
 import { useJpegMetadataReports } from './useJpegMetadataReports';
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photoStacks';
@@ -48,6 +49,7 @@ import {
   Layers,
   Grip,
   Maximize2,
+  Focus,
   Film,
   Clapperboard,
   ListPlus,
@@ -289,6 +291,7 @@ export interface UseAppContextMenusProps {
 }
 
 export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
+  useBatchStyleCatalog();
   const propsRef = useRef(latestProps);
   propsRef.current = latestProps;
   const props = useMemo<UseAppContextMenusProps>(
@@ -1004,6 +1007,18 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                       }),
                     disabled: !selectedImage?.isReady,
                   },
+                  {
+                    photoOnly: true,
+                    label: adjustments.shakeReductionEnabled
+                      ? t('contextMenus.editor.removeShakeReduction')
+                      : t('contextMenus.editor.reduceShake'),
+                    icon: Focus,
+                    onClick: () =>
+                      handleEnableAdjustments([selectedImage.path], {
+                        shakeReductionEnabled: !adjustments.shakeReductionEnabled,
+                      }),
+                    disabled: !selectedImage?.isReady,
+                  },
                 ]),
             {
               label: adjustments.monochromeEnabled
@@ -1124,7 +1139,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
   );
 
   const handleThumbnailContextMenu = useCallback(
-    (event: ReactMouseEvent<HTMLElement>, path: string, forceSingleSelection: boolean = false) => {
+    (event: ReactMouseEvent<HTMLElement>, path: string, forceSingleSelection = false, styleActsOnSelection = false) => {
       event.preventDefault();
       event.stopPropagation();
 
@@ -1316,6 +1331,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       const stitchLabel = t('contextMenus.editor.stitchPanorama');
       const denoiseLabel = t('contextMenus.thumbnail.denoise', { count: selectionCount });
       const superResolutionLabel = t('contextMenus.thumbnail.superResolution', { count: selectionCount });
+      const shakeReductionLabel = t('contextMenus.thumbnail.shakeReduction', { count: selectionCount });
       const mergeLabel = t('contextMenus.editor.mergeHdr');
 
       const handleCreateVirtualCopy = async (sourcePath: string) => {
@@ -1487,6 +1503,9 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           onClick: () => handlePasteAdjustments(finalSelection),
           shortcut: keysActOnSelection ? 'paste_adjustments' : undefined,
         },
+        ...(inLibrary
+          ? buildBatchStyleMenu(t, styleActsOnSelection && isTargetInSelection ? multiSelectedPaths : finalSelection)
+          : []),
         {
           disabled: !isSingleSelection,
           icon: FileUp,
@@ -1596,6 +1615,24 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                         label: t('contextMenus.thumbnail.remove'),
                         icon: X,
                         onClick: () => handleEnableAdjustments(finalSelection, { aiUpscaleEnabled: false }),
+                      },
+                    ],
+                  },
+                  {
+                    photoOnly: true,
+                    label: shakeReductionLabel,
+                    icon: Focus,
+                    disabled: finalSelection.length === 0,
+                    submenu: [
+                      {
+                        label: t('contextMenus.thumbnail.enable'),
+                        icon: Check,
+                        onClick: () => handleEnableAdjustments(finalSelection, { shakeReductionEnabled: true }),
+                      },
+                      {
+                        label: t('contextMenus.thumbnail.remove'),
+                        icon: X,
+                        onClick: () => handleEnableAdjustments(finalSelection, { shakeReductionEnabled: false }),
                       },
                     ],
                   },

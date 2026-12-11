@@ -3,6 +3,7 @@ pub mod flow;
 pub mod look;
 pub mod motion;
 pub mod range_masks;
+mod rapidroom_stills;
 pub mod shutter;
 pub mod temporal;
 pub mod titles;
@@ -16,11 +17,11 @@ use std::sync::atomic::AtomicBool;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use image::{DynamicImage, GenericImageView};
 use serde::Deserialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
+use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::AppState;
 use crate::decode::formats::is_raw_file;
@@ -31,7 +32,6 @@ use crate::render::gpu::compute::{self, Slot};
 use crate::render::gpu::context::{GpuContext, get_or_init_gpu_context};
 use crate::render::gpu::processor::RenderOutputPrecision;
 use crate::render::hdr::Headroom;
-use crate::render::image_processing::downscale_f32_image;
 use crate::render::options::{RenderOptions, resolve_render_options};
 use crate::render::source::{Frame, SourceTransform};
 use crate::video::camera_log::camera_input;
@@ -56,10 +56,10 @@ use decode::{
 use flow::{FlowCache, Interpolation};
 use look::{FrameView, Look, LookTarget, MaskCache, has_cutout, has_grain, render_look};
 use motion::{MotionSpan, MotionState};
+use rapidroom_stills::{SourceKey, StillKey, image_size, load_still};
 use shutter::{ShutterInput, Steady};
 use temporal::{Denoise, TemporalInput};
 use titles::TitleStore;
-use transparency::transparent_still;
 
 const MAX_ASPECT_STEP: u32 = 64;
 const MEMORY_SHARE: u64 = 8;
@@ -137,6 +137,7 @@ struct ClipBasis {
     full: (u32, u32),
     look: Option<Arc<Look>>,
     decode: (u32, u32),
+    still_settings: Option<AppSettings>,
     stabilizing: bool,
     local: i64,
     local_frame: u64,
@@ -300,14 +301,14 @@ fn max_value(animated: &Animated) -> f64 {
 #[derive(PartialEq)]
 enum CacheKey {
     Layer(String, u64),
-    Still(String),
+    Still(StillKey),
 }
 
 impl CacheKey {
     fn kept(&self, kept: &KeptKeys) -> bool {
         match self {
             CacheKey::Layer(item, _) => kept.keeps_scoped(item),
-            CacheKey::Still(key) => kept.keeps(path_of(key)),
+            CacheKey::Still(key) => kept.keeps(&key.source.path),
         }
     }
 }
@@ -401,10 +402,6 @@ fn cache_keys(project: &VideoProject) -> Vec<&str> {
         .collect()
 }
 
-fn path_of(key: &str) -> &str {
-    key.rsplit_once('@').map_or(key, |(path, _)| path)
-}
-
 #[derive(Default)]
 struct KeptKeys {
     fingerprint: u64,
@@ -454,55 +451,7 @@ impl KeptKeys {
 struct Cached {
     slot: Slot,
     transparent: bool,
-}
-
-fn load_still(
-    app: &AppHandle,
-    context: &GpuContext,
-    settings: &AppSettings,
-    path: &str,
-    size: (u32, u32),
-) -> Result<Cached, String> {
-    let source = parse_virtual_path(path).0;
-    let state = app.state::<AppState>();
-    let (image, _, _) = crate::decode::image_loader::get_or_decode_pristine(
-        &state,
-        &source,
-        settings,
-        None,
-        crate::decode::image_loader::PristineCachePolicy::Reuse,
-    )?;
-    if let Some(rgba) = transparent_still(&image, &source, size) {
-        return Ok(Cached {
-            slot: compute::upload_image(context, &DynamicImage::ImageRgba32F(rgba)),
-            transparent: true,
-        });
-    }
-    let slot = if image.dimensions() == size {
-        compute::upload_image(context, &image)
-    } else {
-        compute::upload_image(context, &downscale_f32_image(&image, size.0, size.1))
-    };
-    Ok(Cached {
-        slot,
-        transparent: false,
-    })
-}
-
-fn image_size(
-    app: &AppHandle,
-    settings: &AppSettings,
-    source: &Path,
-) -> Result<(u32, u32), String> {
-    let state = app.state::<AppState>();
-    crate::decode::image_loader::get_or_decode_pristine(
-        &state,
-        source,
-        settings,
-        None,
-        crate::decode::image_loader::PristineCachePolicy::Reuse,
-    )
-    .map(|(image, _, _)| image.dimensions())
+    alignment: Option<LateralCa>,
 }
 
 fn unreadable(path: &str) -> String {
@@ -1078,13 +1027,13 @@ pub struct Engine {
     decoders: Decoders,
     cache: SlotCache,
     still_loads: u64,
-    loading_stills: HashMap<String, StillLoad>,
-    failed_stills: HashMap<String, (Option<ffmpeg::FileKey>, String)>,
-    sizing_stills: HashMap<String, StillSizing>,
+    loading_stills: HashMap<StillKey, StillLoad>,
+    failed_stills: HashMap<SourceKey, (Option<ffmpeg::FileKey>, String)>,
+    sizing_stills: HashMap<SourceKey, StillSizing>,
     unwarmed: bool,
     masks: HashMap<String, MaskCache>,
     looks: HashMap<String, (u64, Arc<Look>)>,
-    full_sizes: HashMap<String, (u32, u32)>,
+    full_sizes: HashMap<SourceKey, (u32, u32)>,
     ramps: HashMap<String, (u64, Arc<Vec<f64>>)>,
     plans: HashMap<String, (u64, Arc<FramePlan>)>,
     pictures: HashMap<String, (u64, f64)>,
@@ -1164,11 +1113,13 @@ impl Engine {
         self.pictures.retain(|key, _| kept.keeps_scoped(key));
         self.stabilizations.retain(|id, _| kept.keeps(id));
         self.masks.retain(|key, _| kept.keeps_scoped(key));
-        self.full_sizes.retain(|path, _| kept.keeps(path));
-        self.failed_stills.retain(|path, _| kept.keeps(path));
-        self.sizing_stills.retain(|path, _| kept.keeps(path));
+        self.full_sizes.retain(|source, _| kept.keeps(&source.path));
+        self.failed_stills
+            .retain(|source, _| kept.keeps(&source.path));
+        self.sizing_stills
+            .retain(|source, _| kept.keeps(&source.path));
         self.loading_stills
-            .retain(|key, _| kept.keeps(path_of(key)));
+            .retain(|key, _| kept.keeps(&key.source.path));
         self.cache.remove_where(|key| !key.kept(kept));
         self.analyses
             .retain(|source, _| kept.keeps(&source.to_string_lossy()));
@@ -1219,92 +1170,98 @@ impl Engine {
         }
     }
 
-    fn full_size(&mut self, path: &str, kind: MediaKind) -> Result<Option<(u32, u32)>, String> {
-        if let Some(size) = self.full_sizes.get(path) {
+    fn full_size(
+        &mut self,
+        path: &str,
+        settings: Option<&AppSettings>,
+    ) -> Result<Option<(u32, u32)>, String> {
+        let key = SourceKey::new(
+            path,
+            settings.and_then(|settings| settings.decode_lateral_ca),
+        );
+        if let Some(size) = self.full_sizes.get(&key) {
             return Ok(Some(*size));
         }
         let source = parse_virtual_path(path).0;
-        let size = match kind {
-            MediaKind::Image => {
-                let file = self.known_failure(path)?;
-                let sizing = self.sizing_stills.remove(path);
-                if self.decoders.warming()
-                    && sizing.as_ref().is_none_or(|sizing| !sizing.is_finished())
-                {
-                    let sizing = sizing.unwrap_or_else(|| self.size_in_background(&source));
-                    self.sizing_stills.insert(path.to_string(), sizing);
-                    self.unwarmed = true;
-                    return Ok(None);
-                }
-                let sizing = sizing.or_else(|| {
-                    self.decoders
-                        .preemptible()
-                        .then(|| self.size_in_background(&source))
-                });
-                let sized = match sizing {
-                    Some(sizing) => match self.decoders.join(sizing) {
-                        Ok(joined) => joined.unwrap_or_else(|_| Err(unreadable(path))),
-                        Err(sizing) => {
-                            self.sizing_stills.insert(path.to_string(), sizing);
-                            return Err(PREEMPTED.to_string());
-                        }
-                    },
-                    None => image_size(&self.app, &self.settings, &source),
-                };
-                self.remember_failure(path, file, sized)?
+        let size = if let Some(settings) = settings {
+            let file = self.known_failure(&key)?;
+            let sizing = self.sizing_stills.remove(&key);
+            if self.decoders.warming() && sizing.as_ref().is_none_or(|sizing| !sizing.is_finished())
+            {
+                let sizing = sizing.unwrap_or_else(|| self.size_in_background(&source, settings));
+                self.sizing_stills.insert(key, sizing);
+                self.unwarmed = true;
+                return Ok(None);
             }
-            _ => {
-                let info = ffmpeg::probe(&source)?;
-                (info.width, info.height)
-            }
+            let sizing = sizing.or_else(|| {
+                self.decoders
+                    .preemptible()
+                    .then(|| self.size_in_background(&source, settings))
+            });
+            let sized = match sizing {
+                Some(sizing) => match self.decoders.join(sizing) {
+                    Ok(joined) => joined.unwrap_or_else(|_| Err(unreadable(path))),
+                    Err(sizing) => {
+                        self.sizing_stills.insert(key, sizing);
+                        return Err(PREEMPTED.to_string());
+                    }
+                },
+                None => image_size(&self.app.state::<AppState>(), settings, &source),
+            };
+            self.remember_failure(&key, file, sized)?
+        } else {
+            let info = ffmpeg::probe(&source)?;
+            (info.width, info.height)
         };
-        self.full_sizes.insert(path.to_string(), size);
+        self.full_sizes.insert(key, size);
         Ok(Some(size))
     }
 
-    fn size_in_background(&self, source: &Path) -> StillSizing {
-        let (app, settings) = (self.app.clone(), self.settings.clone());
+    fn size_in_background(&self, source: &Path, settings: &AppSettings) -> StillSizing {
+        let (app, settings) = (self.app.clone(), settings.clone());
         let source = source.to_path_buf();
-        std::thread::spawn(move || image_size(&app, &settings, &source))
+        std::thread::spawn(move || image_size(&app.state::<AppState>(), &settings, &source))
     }
 
     fn load_in_background(
         &self,
         path: &str,
         size: (u32, u32),
+        settings: &AppSettings,
     ) -> JoinHandle<Result<Cached, String>> {
         let (app, context) = (self.app.clone(), self.context.clone());
-        let (settings, path) = (self.settings.clone(), path.to_string());
-        std::thread::spawn(move || load_still(&app, &context, &settings, &path, size))
+        let (settings, path) = (settings.clone(), path.to_string());
+        std::thread::spawn(move || {
+            load_still(&app.state::<AppState>(), &context, &settings, &path, size)
+        })
     }
 
-    fn known_failure(&mut self, path: &str) -> Result<Option<ffmpeg::FileKey>, String> {
-        let file = ffmpeg::file_key(&parse_virtual_path(path).0).ok();
-        if let Some((failed, error)) = self.failed_stills.get(path) {
+    fn known_failure(&mut self, key: &SourceKey) -> Result<Option<ffmpeg::FileKey>, String> {
+        let file = ffmpeg::file_key(&parse_virtual_path(&key.path).0).ok();
+        if let Some((failed, error)) = self.failed_stills.get(key) {
             if *failed == file {
                 return Err(error.clone());
             }
-            self.failed_stills.remove(path);
+            self.failed_stills.remove(key);
         }
         Ok(file)
     }
 
     fn remember_failure<T>(
         &mut self,
-        path: &str,
+        key: &SourceKey,
         file: Option<ffmpeg::FileKey>,
         result: Result<T, String>,
     ) -> Result<T, String> {
         if let Err(error) = &result {
             self.failed_stills
-                .insert(path.to_string(), (file, error.clone()));
+                .insert(key.clone(), (file, error.clone()));
         }
         result
     }
 
-    fn still(&mut self, path: &str, size: (u32, u32)) -> Result<Option<Cached>, String> {
-        let key = format!("{}@{}x{}", path, size.0, size.1);
-        let finished: Vec<String> = self
+    fn still(&mut self, key: StillKey, settings: &AppSettings) -> Result<Option<Cached>, String> {
+        let finished: Vec<_> = self
             .loading_stills
             .iter()
             .filter(|(_, (_, loading))| loading.is_finished())
@@ -1314,37 +1271,46 @@ impl Engine {
             let Some((file, loading)) = self.loading_stills.remove(&done) else {
                 continue;
             };
-            if let Ok(still) = self.settle_still(path_of(&done), file, loading.join()) {
+            if let Ok(still) = self.settle_still(&done.source, file, loading.join()) {
                 self.cache.insert(CacheKey::Still(done), still);
             }
         }
         if let Some(still) = self.cache.get(&CacheKey::Still(key.clone())) {
             return Ok(Some(still));
         }
-        let file = self.known_failure(path)?;
+        let file = self.known_failure(&key.source)?;
         let loading = self.loading_stills.remove(&key);
+        let path = &key.source.path;
+        let size = key.size;
         let background = !self.context.shares_one_gl_context();
         if self.decoders.warming() && background {
-            let loading = loading.unwrap_or_else(|| (file, self.load_in_background(path, size)));
+            let loading =
+                loading.unwrap_or_else(|| (file, self.load_in_background(path, size, settings)));
             self.loading_stills.insert(key, loading);
             return Ok(None);
         }
         self.still_loads += 1;
         let loading = loading.or_else(|| {
             (background && self.decoders.preemptible())
-                .then(|| (file, self.load_in_background(path, size)))
+                .then(|| (file, self.load_in_background(path, size, settings)))
         });
         let still = match loading {
             Some((file, loading)) => match self.decoders.join(loading) {
-                Ok(joined) => self.settle_still(path, file, joined),
+                Ok(joined) => self.settle_still(&key.source, file, joined),
                 Err(loading) => {
                     self.loading_stills.insert(key, (file, loading));
                     return Err(PREEMPTED.to_string());
                 }
             },
             None => {
-                let loaded = load_still(&self.app, &self.context, &self.settings, path, size);
-                self.settle_still(path, file, Ok(loaded))
+                let loaded = load_still(
+                    &self.app.state::<AppState>(),
+                    &self.context,
+                    settings,
+                    path,
+                    size,
+                );
+                self.settle_still(&key.source, file, Ok(loaded))
             }
         }?;
         self.cache.insert(CacheKey::Still(key), still.clone());
@@ -1353,12 +1319,12 @@ impl Engine {
 
     fn settle_still(
         &mut self,
-        path: &str,
+        key: &SourceKey,
         file: Option<ffmpeg::FileKey>,
         loaded: std::thread::Result<Result<Cached, String>>,
     ) -> Result<Cached, String> {
-        let loaded = loaded.unwrap_or_else(|_| Err(unreadable(path)));
-        self.remember_failure(path, file, loaded)
+        let loaded = loaded.unwrap_or_else(|_| Err(unreadable(&key.path)));
+        self.remember_failure(key, file, loaded)
     }
 
     fn ramp_offsets(
@@ -1516,16 +1482,25 @@ impl Engine {
         }
         let reference = timelapse::frame_path(Path::new(path), None);
         let look_path = reference.as_deref().unwrap_or(path);
+        let look = self.look(project, frame, &clip.id, clip.look.as_deref(), true);
+        let neutral = Value::Null;
+        let look_value = look.as_ref().map_or(&neutral, |look| &look.json);
+        let local = ticks - clip.start;
+        let still_settings = (kind == MediaKind::Image).then(|| {
+            rapidroom_stills::decode_settings(
+                &self.settings,
+                path,
+                look_value,
+                seconds(clip.source_in + local.max(0)),
+            )
+        });
         let full = match kind {
             MediaKind::Sequence => (project.settings.width, project.settings.height),
-            _ => match self.full_size(path, kind)? {
+            _ => match self.full_size(path, still_settings.as_ref())? {
                 Some(size) => size,
                 None => return Ok(None),
             },
         };
-        let look = self.look(project, frame, &clip.id, clip.look.as_deref(), true);
-        let neutral = Value::Null;
-        let look_value = look.as_ref().map_or(&neutral, |look| &look.json);
         let output = SourceTransform::from_adjustments(look_path, look_value).output_size(full);
         let canvas = frame.canvas;
         let stabilizing = kind == MediaKind::Video
@@ -1571,8 +1546,9 @@ impl Engine {
             full,
             look,
             decode,
+            still_settings,
             stabilizing,
-            local: ticks - clip.start,
+            local,
             local_frame: timeline_frame.saturating_sub(project.frame_of(clip.start)),
             timeline_frame,
         }))
@@ -2074,6 +2050,7 @@ impl Engine {
         let mut temporal_input = None;
         let mut retime = None;
         let mut transparent = false;
+        let mut alignment = None;
         let shutter_at = |time: f64| {
             look.as_deref()
                 .and_then(|look| look::shutter_at(look, Some(time)))
@@ -2083,9 +2060,19 @@ impl Engine {
             MediaKind::Image => {
                 let time = seconds(clip.source_in + local.max(0));
                 shutter = shutter_at(time);
-                let still = self.still(path, decode)?;
+                let settings = basis
+                    .still_settings
+                    .as_ref()
+                    .expect("still decode settings");
+                let key = StillKey {
+                    source: SourceKey::new(path, settings.decode_lateral_ca),
+                    size: decode,
+                };
+                let source_id = hash_of(&key);
+                let still = self.still(key, settings)?;
                 transparent = still.as_ref().is_some_and(|still| still.transparent);
-                (still.map(|still| still.slot), 0u64, Some(time), None)
+                alignment = still.as_ref().and_then(|still| still.alignment);
+                (still.map(|still| still.slot), source_id, Some(time), None)
             }
             MediaKind::Sequence => {
                 let Some(sequence) = project.sequences.get(&clip.media) else {
@@ -2450,6 +2437,7 @@ impl Engine {
                             .as_deref()
                             .unwrap_or(look_path),
                         is_raw,
+                        alignment,
                         full_size: full,
                         time: source_time,
                         source_peak: source_peak.filter(|_| reference.is_none()),
@@ -2463,11 +2451,11 @@ impl Engine {
                         ),
                         maps: &maps,
                         follows: &[],
-                        stamps: kind == MediaKind::Video,
+                        retouch: kind == MediaKind::Video,
                         footage: kind != MediaKind::Image || reference.is_some(),
                         view,
                         grain_frame: timeline_frame,
-                        noise_scale: temporal_input.as_ref().map_or(1.0, TemporalInput::spatial),
+                        noise_key: hash_of(path),
                     },
                     look.as_deref().unwrap_or(&neutral_look),
                     options,
@@ -2494,6 +2482,7 @@ impl Engine {
                         Cached {
                             slot: slot.clone(),
                             transparent: false,
+                            alignment: None,
                         },
                     );
                 }
@@ -3059,17 +3048,18 @@ impl Engine {
                                 &LookTarget {
                                     path: "adjustment-layer",
                                     is_raw: false,
+                                    alignment: None,
                                     full_size: project.size(),
                                     time: Some(seconds(local.max(0))),
                                     source_peak: None,
                                     white_balance: None,
                                     maps: &[],
                                     follows: &follows,
-                                    stamps: false,
+                                    retouch: false,
                                     footage: true,
                                     view: FrameView::default(),
                                     grain_frame: project.frame_of(ticks),
-                                    noise_scale: 1.0,
+                                    noise_key: hash_of(canvas_id),
                                 },
                                 look,
                                 options,

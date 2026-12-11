@@ -39,6 +39,7 @@ import { mergeExifChunkIntoLibrary, useRapidRoomNavigation } from './useRapidRoo
 import { normalizeFolderListing } from '../utils/folderListing';
 import { guardOfflineCommand, isOfflineBrowsing } from '../utils/offlinePolicy';
 import { applySmartAlbumRules, parseSmartAlbumRules } from '../utils/smartAlbums';
+import { isClassicPreset } from '../utils/rapidroom/classicPreset';
 
 interface CachedEditorState {
   adjustments: Adjustments;
@@ -227,7 +228,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     const { setLibrary } = useLibraryStore.getState();
     const { setUI } = useUIStore.getState();
 
-    if (!projectPath && selectedImage?.path && cachedEditStateRef.current) {
+    if (!useEditorStore.getState().softProof && !projectPath && selectedImage?.path && cachedEditStateRef.current) {
       globalImageCache.set(selectedImage.path, cachedEditStateRef.current);
     }
     if (transformWrapperRef.current) {
@@ -252,7 +253,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       clearLibrarySelection();
     }
     setUI({ activeView: 'library', slideDirection: 1 });
-    if (useSettingsStore.getState().appSettings?.workspacePreset === 'lightroom') {
+    if (isClassicPreset(useSettingsStore.getState().appSettings?.workspacePreset)) {
       useUIStore.getState().setPanel(Panel.Adjustments);
     }
   }, [refs]);
@@ -286,7 +287,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       if (openInEditor) {
         setUI({ activeView: 'editor' });
-        if (useSettingsStore.getState().appSettings?.workspacePreset === 'lightroom') {
+        if (isClassicPreset(useSettingsStore.getState().appSettings?.workspacePreset)) {
           useUIStore.getState().setPanel(Panel.Adjustments);
         }
       }
@@ -298,7 +299,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       flushEditorDraft();
       debouncedSetHistory.flush();
 
-      if (selectedImage?.path && cachedEditStateRef.current) {
+      if (!useEditorStore.getState().softProof && selectedImage?.path && cachedEditStateRef.current) {
         globalImageCache.set(selectedImage.path, cachedEditStateRef.current);
       }
 
@@ -381,8 +382,8 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           originalSize: cached.originalSize,
           histogram: cached.histogram,
           waveform: cached.waveform,
-          finalPreviewUrl: cached.finalPreviewUrl,
-          uncroppedAdjustedPreviewUrl: cached.uncroppedPreviewUrl,
+          finalPreviewUrl: useEditorStore.getState().softProof ? null : cached.finalPreviewUrl,
+          uncroppedAdjustedPreviewUrl: useEditorStore.getState().softProof ? null : cached.uncroppedPreviewUrl,
         });
 
         let cacheUnverified = true;

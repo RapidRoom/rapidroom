@@ -68,6 +68,7 @@ const BLOCKED_COMMANDS: &[&str] = &[
     "create_mcp_virtual_copy",
     "create_virtual_copy",
     "cull_images",
+    "delete_files_by_choice",
     "delete_files_from_disk",
     "delete_files_permanently",
     "delete_files_with_associated",
@@ -108,6 +109,7 @@ const BLOCKED_COMMANDS: &[&str] = &[
     "video_rename_project",
     "video_save_project",
     "video_write_subtitles",
+    "write_batch_style_photos",
     "write_jpeg_metadata_for_paths",
 ];
 

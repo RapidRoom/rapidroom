@@ -20,12 +20,14 @@ interface StorageUsage {
   thumbnails: number;
   aiDenoise: number;
   aiUpscale: number;
+  aiShakeReduction: number;
   aiMaps: number;
   searchIndex: number;
   metadata: number;
   offlineSnapshots: number;
   immich: number;
   immichProjects: number;
+  immichExports: number;
   models: number;
   logs: number;
   videoProxies: number;
@@ -93,6 +95,14 @@ const storageEntries: Array<StorageItem | StorageGroup> = [
     },
   },
   {
+    key: 'aiShakeReduction',
+    color: 'bg-[#9a9fb8]',
+    limit: {
+      get: (settings) => settings?.aiShakeReductionCacheLimitGb ?? 25,
+      set: (settings, gb) => ({ ...settings, aiShakeReductionCacheLimitGb: gb }),
+    },
+  },
+  {
     key: 'aiMaps',
     color: 'bg-[#ad94a2]',
     limit: {
@@ -113,6 +123,7 @@ const storageEntries: Array<StorageItem | StorageGroup> = [
       }),
     },
   },
+  { key: 'immichExports', color: 'bg-[#a2b59a]' },
   videoCache,
   { key: 'metadata', color: 'bg-[#8aa3a4]' },
   { key: 'offlineSnapshots', color: 'bg-[#a0a08a]' },
@@ -376,6 +387,11 @@ export default function DataManagementSettings({
       message: t('settings.data.modals.aiUpscaleMessage'),
       success: t('settings.data.statuses.aiUpscaleSuccess'),
     },
+    aiShakeReduction: {
+      invoke: Invokes.ClearAiShakeReductionCache,
+      message: t('settings.data.modals.aiShakeReductionMessage'),
+      success: t('settings.data.statuses.aiShakeReductionSuccess'),
+    },
     aiMaps: {
       invoke: Invokes.ClearAiMapsCache,
       message: t('settings.data.modals.aiMapsMessage'),
@@ -394,6 +410,11 @@ export default function DataManagementSettings({
     immich: {
       invoke: Invokes.ClearImmichCache,
       message: t('settings.data.modals.immichMessage'),
+      success: t('settings.data.statuses.cleared'),
+    },
+    immichExports: {
+      invoke: Invokes.ClearImmichExports,
+      message: t('settings.data.modals.immichExportsMessage'),
       success: t('settings.data.statuses.cleared'),
     },
     metadata: {
@@ -519,7 +540,9 @@ export default function DataManagementSettings({
 
   const immichConfigured = !!appSettings?.immich?.serverUrl?.trim();
   const visibleEntries = storageEntries.filter(
-    ({ key }) => key !== 'immich' || immichConfigured || (usage?.immich ?? 0) > 0,
+    ({ key }) =>
+      (key !== 'immich' || immichConfigured || (usage?.immich ?? 0) > 0) &&
+      (key !== 'immichExports' || immichConfigured || (usage?.immichExports ?? 0) > 0),
   );
 
   const tooltipOf = (key: StorageKey) => {

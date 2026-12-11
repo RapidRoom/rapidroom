@@ -1,0 +1,14 @@
+{
+  "id": "classic-look-part-2",
+  "title": "Classic look, part 2: histogram, module bar, filmstrip, grid and panel backgrounds",
+  "category": "feature",
+  "landed": "2026-12-07",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation with Claude; design from PR #489, values sampled from the maintainer's screenshots)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Part 2 of 3. Under the Classic and Classic dark presets: the histogram gets its own grey with clipping triangles in the top corners and the shot's ISO, focal length, aperture and shutter underneath; the Library and Develop module bar becomes black text tabs with the active module in white; the filmstrip is black with an info bar (photo count, selection, file name); grid and filmstrip cells are grey with a large index number and letterboxed thumbnails, and a selected cell is lighter with a dark outline. Panel backgrounds now come from the Classic greys under every colour theme, so Classic text keeps its contrast under the Dark, Light and Grey themes; the surround of the photo canvas still follows the colour theme. 48×48 icon buttons keep their padding under Classic. Every text colour is at least 4.5:1 against the surface it sits on, in both variants. The default look is unchanged. The video workspace shares the shell, so it gets the Classic greys too. Masks follow in part 3. No rendering change."
+}

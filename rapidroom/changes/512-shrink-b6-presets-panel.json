@@ -1,0 +1,14 @@
+{
+  "id": "shrink-b6-presets-panel",
+  "title": "Give RapidRoom its own presets panel",
+  "category": "ci",
+  "landed": "2026-12-07",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original refactor)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Moves the existing panel, its RapidRoom-specific parts, and its tests into RapidRoom-owned files. The standard and Lightroom layouts use the same panel as before. RapidRAW's panel stays on the upstream sync path. Future upstream panel changes may be ported to RapidRoom's copy by hand."
+}

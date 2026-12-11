@@ -22,6 +22,7 @@ struct Transform {
     peak_map: vec4<f32>,
     peak_u: vec4<f32>,
     peak_v: vec4<f32>,
+    clipping: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> transform: Transform;
@@ -209,7 +210,18 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     if (is_original) {
         return present(sample_layer(original_tex, uv, transform.original_size, transform.original_size));
     }
-    let colour = over_checker(sample_layer(tex, uv, transform.image_size, transform.texture_size), in.pos.xy);
+    let sampled = sample_layer(tex, uv, transform.image_size, transform.texture_size);
+    if (transform.clipping.x > 0.5) {
+        let straight = sampled.rgb / max(sampled.a, 0.000001);
+        var thresholded: vec3<f32>;
+        if (transform.clipping.x < 1.5) {
+            thresholded = select(vec3<f32>(0.0), vec3<f32>(1.0), straight >= vec3<f32>(transform.clipping.y));
+        } else {
+            thresholded = select(vec3<f32>(0.0), vec3<f32>(1.0), straight > vec3<f32>(transform.clipping.z));
+        }
+        return present(over_checker(vec4<f32>(thresholded * sampled.a, sampled.a), in.pos.xy));
+    }
+    let colour = over_checker(sampled, in.pos.xy);
     if (transform.peak.x <= 0.0 || transform.peak_map.x <= 0.5) {
         return present(colour);
     }

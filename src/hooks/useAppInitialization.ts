@@ -32,6 +32,7 @@ import { toast } from 'react-toastify';
 import type { i18n as I18n } from 'i18next';
 import type { ExternalEditSession, OpenedFiles } from '../store/useProcessStore';
 import { withoutSharpnessFilter } from '../utils/focusScores';
+import { useApplyClassicLook } from './rapidroom/useClassicLook';
 
 interface PreloadedLibraryData {
   currentPath?: string;
@@ -539,6 +540,8 @@ export const useAppInitialization = ({
         });
     }
   }, [appSettings?.enableFolderImageCounts, appSettings?.folderTreeSort?.key]);
+
+  useApplyClassicLook();
 
   useEffect(() => {
     const root = document.documentElement;

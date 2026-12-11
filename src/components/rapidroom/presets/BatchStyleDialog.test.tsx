@@ -1,0 +1,306 @@
+// @vitest-environment jsdom
+import { act, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import i18n from 'i18next';
+import { initReactI18next } from 'react-i18next';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { mockCommand } from '../../../test/tauriMock';
+import { INITIAL_ADJUSTMENTS, type Adjustments } from '../../../utils/adjustments';
+import type { AppliedPreset } from '../../../utils/appliedPreset';
+import { preparePresetApplication } from '../../../utils/presetApplication';
+import { changeStyleStack } from '../../../utils/styleStack';
+import { useEditorStore } from '../../../store/useEditorStore';
+import { useLibraryStore } from '../../../store/useLibraryStore';
+import type { Preset } from '../../../types/editor';
+import type { ImageFile } from '../../../types/library';
+import { buildBatchStyleMenu } from '../../../hooks/rapidroom/useBatchStyleMenu';
+import { usePresetCatalog } from '../../../store/usePresetCatalog';
+import { useRecentPresetsStore } from '../../../utils/rapidroom/recentPresets';
+import overlay from '../../../i18n/locales/rapidroom/en.json';
+import BatchStyleDialog, { runBatchStyle } from './BatchStyleDialog';
+
+const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto');
+const { TextEncoder } = await vi.importActual<{ TextEncoder: typeof globalThis.TextEncoder }>('node:util');
+
+const { toast } = vi.hoisted(() => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
+vi.mock('react-toastify', () => ({ toast }));
+
+const warm: Preset = { id: 'warm', name: 'Warm', presetType: 'style', adjustments: { exposure: 1 } };
+const size: [number, number] = [640, 480];
+const dimensions = { width: size[0], height: size[1] };
+const photo = (id: string) => `/photos/${id}.jpg`;
+const fullPath = photo('full');
+const a = photo('a');
+const b = photo('b');
+const failedPath = photo('failed');
+const controls = (exposure = 0): Adjustments => ({ ...INITIAL_ADJUSTMENTS, exposure });
+
+interface Saved {
+  adjustments: Adjustments | null;
+  appliedPreset: AppliedPreset | null;
+}
+
+interface Write {
+  path: string;
+  expected: string;
+  next: string;
+}
+
+const disk = new Map<string, string>();
+const reads = vi.fn();
+const writes = vi.fn();
+let root: Root;
+let host: HTMLDivElement;
+
+function fullPhoto(path = fullPath, firstStyle = 'one', firstAmount = 100) {
+  const stack = [firstStyle, 'two', 'three'].reduce<NonNullable<AppliedPreset['stack']> | null>(
+    (prior, id, index) =>
+      changeStyleStack(
+        prior,
+        prior?.result ?? controls(),
+        { preset: { ...warm, id }, amount: index === 0 ? firstAmount : 100 },
+        dimensions,
+      ),
+    null,
+  )!;
+  const appliedPreset = { id: 'three', name: 'Three', amount: 100, adjustmentsHash: 'unused-for-stack', stack };
+  disk.set(path, JSON.stringify({ adjustments: stack.result, appliedPreset }));
+}
+
+const button = (label: string) =>
+  [...document.querySelectorAll('button')].find((element) => element.textContent === label)!;
+const click = (label: string) => act(async () => button(label).click());
+const until = (assertion: () => void) =>
+  act(async () => {
+    await vi.waitFor(assertion);
+  });
+
+function start(paths: string[]) {
+  let operation!: Promise<void>;
+  act(() => {
+    operation = runBatchStyle(paths, warm);
+  });
+  return operation;
+}
+
+beforeEach(async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
+  Object.defineProperty(globalThis, 'TextEncoder', { value: TextEncoder, configurable: true });
+  if (!HTMLDialogElement.prototype.showModal) {
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+  }
+  await i18n.use(initReactI18next).init({
+    lng: 'en',
+    resources: {
+      en: {
+        translation: {
+          ...overlay,
+          modals: { confirm: { cancel: 'Cancel' } },
+          contextMenus: { editor: { undo: 'Undo' } },
+        },
+      },
+    },
+  });
+  toast.mockClear();
+  disk.clear();
+  reads.mockReset();
+  writes.mockReset();
+  mockCommand('read_batch_style_photo', (args) => {
+    const path = String(args?.path);
+    reads(path);
+    const saved = disk.get(path) ?? '{"adjustments":null,"appliedPreset":null}';
+    const before = JSON.parse(saved) as Saved;
+    return { saved, adjustments: before.adjustments, record: before.appliedPreset, size, cameraModel: null };
+  });
+  mockCommand('write_batch_style_photos', (args) => writes(args?.edits));
+  writes.mockImplementation((edits: Write[]) => {
+    const failed: { path: string; error: string }[] = [];
+    const succeeded = edits
+      .filter(({ path, expected, next }) => {
+        // Like write_style_sidecar: refuse when the sidecar no longer holds the expected edit.
+        const current = disk.get(path) ?? '{"adjustments":null,"appliedPreset":null}';
+        const error = path === failedPath ? 'read-only' : current !== expected ? 'changed' : null;
+        if (error) failed.push({ path, error });
+        else disk.set(path, next);
+        return !error;
+      })
+      .map(({ path }) => path);
+    return { succeeded, failed };
+  });
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () => root.render(<BatchStyleDialog />));
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  useEditorStore.setState({ selectedImage: null });
+  useLibraryStore.setState({ imageList: [] });
+  usePresetCatalog.setState({ presets: [], loaded: false });
+  useRecentPresetsStore.getState().clearRecentPresets();
+});
+
+it('prompts with the full-stack count and writes nothing on Cancel', async () => {
+  fullPhoto();
+  const operation = start([a, fullPath]);
+  await until(() => expect(document.querySelector('dialog')?.textContent).toContain('1 photo already has 3 Styles'));
+  expect(writes).not.toHaveBeenCalled();
+  await click('Cancel');
+  await operation;
+  expect(writes).not.toHaveBeenCalled();
+});
+
+it('resets the chosen Style to 100 on a three-Style photo and only asks to skip a fourth Style', async () => {
+  fullPhoto(a, warm.id, 40);
+  fullPhoto();
+  const unchanged = disk.get(fullPath);
+
+  const operation = start([a, fullPath]);
+  await until(() => expect(document.querySelector('dialog')?.textContent).toContain('1 photo already has 3 Styles'));
+  expect(writes).not.toHaveBeenCalled();
+  await click('Skip those');
+  await act(async () => operation);
+
+  const applied = JSON.parse(disk.get(a)!) as Saved;
+  expect(applied.appliedPreset?.stack?.entries.map(({ presetId, amount }) => [presetId, amount])).toEqual([
+    [warm.id, 100],
+    ['two', 100],
+    ['three', 100],
+  ]);
+  expect(disk.get(fullPath)).toBe(unchanged);
+});
+
+it('applies to each remaining baseline like Develop, reports partial failure and restores every success from one Undo', async () => {
+  fullPhoto();
+  const originals = new Map([
+    [a, JSON.stringify({ adjustments: controls(2), appliedPreset: null })],
+    [b, JSON.stringify({ adjustments: controls(-2), appliedPreset: null })],
+    [fullPath, disk.get(fullPath)!],
+  ]);
+  for (const [path, saved] of originals) disk.set(path, saved);
+
+  const expected = [a, b].map((path) => {
+    const adjustments = (JSON.parse(originals.get(path)!) as Saved).adjustments!;
+    useEditorStore.setState({ selectedImage: { ...dimensions, path, isReady: true } as never, adjustments });
+    return preparePresetApplication(warm, 100).application.result;
+  });
+  useEditorStore.setState({ selectedImage: null });
+
+  const operation = start([a, b, fullPath, failedPath]);
+  await until(() => expect(button('Skip those')).toBeDefined());
+  expect(writes).not.toHaveBeenCalled();
+  await click('Skip those');
+  await act(async () => operation);
+
+  expect([a, b].map((path) => (JSON.parse(disk.get(path)!) as Saved).adjustments)).toEqual(expected);
+  expect(disk.get(fullPath)).toBe(originals.get(fullPath));
+  expect(disk.has(failedPath)).toBe(false);
+  const renderNotice = toast.mock.calls[0][0] as (props: { closeToast(): void }) => ReactNode;
+  await act(async () =>
+    root.render(
+      <>
+        <BatchStyleDialog />
+        {renderNotice({ closeToast: vi.fn() })}
+      </>,
+    ),
+  );
+  expect(host.textContent).toContain('Style applied to 2 photos · 1 failed');
+  expect(toast.error).toHaveBeenCalledWith('failed.jpg: read-only');
+  expect(host.textContent).toContain('1 skipped (3 Styles)');
+  await click('Undo');
+  await until(() => expect(toast).toHaveBeenLastCalledWith('Restored 2 photos'));
+  expect(disk).toEqual(originals);
+});
+
+it('allows cancellation during an in-flight chunk and starts no later writes', async () => {
+  const paths = Array.from({ length: 24 }, (_, index) => photo(String(index)));
+  let finishChunk!: () => void;
+  writes.mockImplementationOnce(
+    (edits: Write[]) =>
+      new Promise((resolve) => {
+        finishChunk = () => resolve({ succeeded: edits.map(({ path }) => path), failed: [] });
+      }),
+  );
+  const operation = start(paths);
+  await until(() => expect(writes).toHaveBeenCalledTimes(1));
+  await click('Cancel');
+  await act(async () => {
+    finishChunk();
+    await operation;
+  });
+  expect(writes).toHaveBeenCalledTimes(1);
+  const notice = toast.mock.calls[0][0] as (props: { closeToast(): void }) => ReactNode;
+  await act(async () => root.render(notice({ closeToast: vi.fn() })));
+  expect(host.textContent).toContain('Style applied to 8 photos · Canceled');
+});
+
+it('asks above 200 photos before reading or writing the selection', async () => {
+  const paths = Array.from({ length: 201 }, (_, index) => photo(String(index)));
+  const operation = start(paths);
+  await until(() => expect(document.querySelector('dialog')?.textContent).toContain('Apply this Style to 201 photos?'));
+  expect(reads).not.toHaveBeenCalled();
+  await click('Cancel');
+  await operation;
+  expect(writes).not.toHaveBeenCalled();
+});
+
+it('offers recent and favorite Styles and an All picker, excluding Tools and videos', async () => {
+  const video = photo('video');
+  useLibraryStore.setState({ imageList: [{ path: a }, { path: video, is_video: true }] as ImageFile[] });
+  usePresetCatalog.setState({
+    loaded: true,
+    presets: [
+      { preset: { ...warm, favorite: true } },
+      { preset: { ...warm, id: 'tool', presetType: 'tool', favorite: true } },
+    ],
+  });
+  useRecentPresetsStore.getState().recordRecentPreset(warm.id);
+  const [item] = buildBatchStyleMenu(i18n.t, [a, video]);
+  expect(item.label).toBe('Apply Style');
+  expect(item.submenu?.map(({ label }) => label)).toEqual(['Recently used', 'Favorites', 'All…']);
+  expect(item.submenu?.slice(0, 2).map((group) => group.submenu?.map(({ label }) => label))).toEqual([
+    ['Warm'],
+    ['Warm'],
+  ]);
+  await act(async () => {
+    item.submenu?.[2].onClick?.();
+  });
+  await click('Warm');
+  await until(() => expect(toast).toHaveBeenCalledTimes(1));
+  expect(reads.mock.calls).toEqual([[a]]);
+});
+
+it('Undo keeps a photo edited after the batch and names it', async () => {
+  const operation = start([a, b]);
+  await act(async () => operation);
+  const edited = JSON.stringify({ adjustments: controls(5), appliedPreset: null });
+  disk.set(b, edited);
+  const renderNotice = toast.mock.calls[0][0] as (props: { closeToast(): void }) => ReactNode;
+  await act(async () =>
+    root.render(
+      <>
+        <BatchStyleDialog />
+        {renderNotice({ closeToast: vi.fn() })}
+      </>,
+    ),
+  );
+  await click('Undo');
+  await until(() => expect(toast).toHaveBeenLastCalledWith('Restored 1 photo · 1 failed'));
+  expect(toast.error).toHaveBeenLastCalledWith('b.jpg: changed');
+  expect(disk.get(b)).toBe(edited);
+  expect(disk.get(a)).toBe('{"adjustments":null,"appliedPreset":null}');
+});
+
+it('leaves out the photo the Editor is still opening', async () => {
+  useEditorStore.setState({ selectedImage: { ...dimensions, path: b, isReady: false } as never });
+  const operation = start([a, b]);
+  await act(async () => operation);
+  expect(reads.mock.calls).toEqual([[a]]);
+  expect(writes.mock.calls.flat(2).map(({ path }: Write) => path)).toEqual([a]);
+  expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('b.jpg: The photo is still opening'));
+});

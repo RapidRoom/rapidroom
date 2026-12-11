@@ -89,7 +89,12 @@ PY
 }
 
 render_changed() {
-  jq -e '[.jobs[].steps[] | select(.name == "Compare with ci-reference.json" or .name == "Determinism (run 1 vs run 2)") | .conclusion] | any(. == "failure")' "$1" >/dev/null
+  jq -e 'any(.jobs[].steps[];
+    if .name == "Report render differences" then
+      .conclusion == "success" or .conclusion == "failure"
+    else
+      (.name == "Compare with ci-reference.json" or .name == "Determinism (run 1 vs run 2)") and .conclusion == "failure"
+    end)' "$1" >/dev/null
 }
 
 report_human() {

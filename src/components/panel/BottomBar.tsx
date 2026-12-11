@@ -7,6 +7,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useTranslation } from 'react-i18next';
 
 import Filmstrip from './Filmstrip';
+import { useClassicVariant } from '../../hooks/rapidroom/useClassicLook';
 import ViewerZoom from './ViewerZoom';
 import Timeline from '../video/timeline/Timeline';
 import { useVideoKind } from '../../store/videoIntegration';
@@ -340,6 +341,7 @@ export default function BottomBar({
         ]
       : []),
   ];
+  const classic = useClassicVariant() !== null;
   const showFilmstripTab = layoutMode !== 'compact' && hasBottomFilmstrip;
   const numSelected = multiSelectedPaths.length;
   const total = totalImages ?? 0;
@@ -351,7 +353,7 @@ export default function BottomBar({
   const shouldAnimate = !isInstantTransition && (!isResizing || isCollapsed);
 
   return (
-    <div className="shrink-0 bg-bg-secondary rounded-lg flex flex-col">
+    <div className={`shrink-0 bg-bg-secondary rounded-lg flex flex-col${classic ? ' classic-filmstrip-dock' : ''}`}>
       {!isLibraryView && hasBottomFilmstrip && (
         <div
           className={clsx(

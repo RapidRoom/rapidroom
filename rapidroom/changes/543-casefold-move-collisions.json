@@ -7,8 +7,7 @@
   "source": "rapidroom",
   "commits": [],
   "upstream_issues": [],
-  "upstream_prs": [],
+  "upstream_prs": ["CyberTimon/RapidRAW#2409"],
   "rendering_change": false,
-  "rapidroom_only": true,
   "notes": "Follow-up to PR #543 (review item R1). Tracks planned destination filenames in move_files_on_disk_with_partial using Unicode-aware to_lowercase() so distinct source files whose destinations differ only by case (such as photo.xmp and photo.XMP moving together onto exFAT or APFS) abort before any file operation rather than overwriting during cross-device copy. Exact duplicate (source, destination) entries from shared RAW+JPEG sidecars are still deduplicated, and skipped identical-bytes destination XMPs participate in the same planned-destination table."
 }

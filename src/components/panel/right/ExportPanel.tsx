@@ -38,7 +38,10 @@ import { SelectedImage } from '../../../types/editor';
 import { AppSettings } from '../../../types/settings';
 import { Panel } from '../../../types/ui';
 import ExportPresetsList from './ExportPresetsList';
-import RapidRoomExportOptions, { RapidRoomOutputSharpening } from '../../rapidroom/export/RapidRoomExportOptions';
+import RapidRoomExportOptions, {
+  RapidRoomExportPrivacy,
+  RapidRoomOutputSharpening,
+} from '../../rapidroom/export/RapidRoomExportOptions';
 import {
   captureClickedEditorEdit,
   flushAndResolveCurrentEdit,
@@ -66,6 +69,7 @@ import ImmichExportOptions, { useImmichExportAvailable, useImmichExportChoice } 
 import { prepareImmichExport } from '../../../utils/immichApi';
 import { formatBytes } from '../../../utils/formatBytes';
 import { guardOfflineCommand } from '../../../utils/offlinePolicy';
+import { confirmExportGpuLimit } from '../../../utils/rapidroom/exportGpuLimit';
 import { watermarkExportSettings } from '../../../utils/watermark';
 
 interface ExportPanelProps {
@@ -128,7 +132,7 @@ export default function ExportPanel({
   isVisible = true,
   onClose,
 }: ExportPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const resizeModeOptions = useMemo(
     () => [
@@ -214,6 +218,8 @@ export default function ExportPanel({
     setPreserveTimestamps,
     stripGps,
     setStripGps,
+    stripPrivateMetadata,
+    setStripPrivateMetadata,
     exportMasks,
     setExportMasks,
     exportOriginal,
@@ -318,6 +324,7 @@ export default function ExportPanel({
     dpi,
     dpiParsed: dpiField.parsed,
     outputSharpening,
+    stripPrivateMetadata,
     isVisible,
     isPanelReallyActive,
     onClose,
@@ -443,6 +450,7 @@ export default function ExportPanel({
     rapidRoom.instagramExportRequest,
     instagramRatio,
     rapidRoom.instagramFrames,
+    rapidRoom.printProfile,
     pathsToExport,
     selectedImage?.path,
     fileFormat,
@@ -468,6 +476,7 @@ export default function ExportPanel({
     keepMetadata,
     preserveTimestamps,
     stripGps,
+    stripPrivateMetadata,
     filenameTemplate,
     watermark,
     debouncedEstimateSize,
@@ -606,6 +615,19 @@ export default function ExportPanel({
 
     try {
       const selectedFormat: FileFormat = FILE_FORMATS.find((format) => format.id === fileFormat) ?? FILE_FORMATS[0];
+
+      if (
+        !(await confirmExportGpuLimit({
+          paths: pathsToExport,
+          exportSettings,
+          outputFormat: selectedFormat.extensions[0],
+          currentEditPath: clickedEdit.path,
+          currentEditAdjustments: clickedEdit.adjustments,
+          t,
+          locale: i18n?.language,
+        }))
+      )
+        return;
 
       let outputFolderOrFile = '';
       const isOriginalFolder = !rapidRoom.isInstagramFolder && destination === 'originalFolder';
@@ -1030,13 +1052,18 @@ export default function ExportPanel({
                       trackClassName="bg-surface"
                     />
                     {keepMetadata && (
-                      <div className="pl-2 border-l-2 border-surface">
+                      <div className="space-y-4 pl-2 border-l-2 border-surface">
                         <Switch
                           label={t('export.metadata.removeGps')}
                           checked={stripGps}
                           onChange={setStripGps}
                           disabled={isExporting}
                           trackClassName="bg-surface"
+                        />
+                        <RapidRoomExportPrivacy
+                          stripPrivateMetadata={stripPrivateMetadata}
+                          setStripPrivateMetadata={setStripPrivateMetadata}
+                          disabled={isExporting}
                         />
                       </div>
                     )}

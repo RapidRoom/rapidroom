@@ -11,6 +11,7 @@ import {
   PenPoint,
   Point,
   cubicAt,
+  deletePenPoint,
   handleOf,
   hasHandles,
   isSmoothPoint,
@@ -322,8 +323,9 @@ export function PenMaskShape({ corners = false, ...props }: ShapeMaskProps & { c
   });
   const deletePoint = (index: number) => {
     if (points.length <= minPoints) return;
-    select(points[(index - 1 + points.length) % points.length].id);
-    props.onChange(withPoints(points.filter((_, i) => i !== index)));
+    const next = deletePenPoint(points, closed, index, corners);
+    setSelection({ id: next.selectedId, last: next.lastId });
+    props.onChange(withPoints(next.points));
   };
 
   useEffect(() => {
