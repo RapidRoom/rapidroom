@@ -281,6 +281,9 @@ export default function MetadataPanel() {
     if (!selectedImage) return EMPTY_TAGS;
     return state.imageList.find((img) => img.path === selectedImage.path)?.tags ?? EMPTY_TAGS;
   });
+  const captureTimeOverride = useLibraryStore((state) =>
+    selectedImage ? state.imageList.find((img) => img.path === selectedImage.path)?.capture_time_override : null,
+  );
 
   const targetPaths = !editable
     ? []
@@ -516,7 +519,12 @@ export default function MetadataPanel() {
                     </Text>
                   )}
                   {selectedImage && isPhotoFile(selectedImage.path) ? (
-                    <CaptureTime path={selectedImage.path} exif={selectedImage.exif} editable />
+                    <CaptureTime
+                      path={selectedImage.path}
+                      exif={selectedImage.exif}
+                      editable
+                      override={captureTimeOverride}
+                    />
                   ) : (
                     (!hidesEmpty || selectedImage?.exif?.DateTimeOriginal) && (
                       <Text
