@@ -412,19 +412,71 @@ pub async fn import_files(
 
     tauri::async_runtime::spawn_blocking(move || {
         let mut summary = crate::library::file_transfer::TransferSummary::default();
-        for (i, source_path_str) in source_paths.iter().enumerate() {
-            let _ = app_handle.emit(
-                "import-progress",
-                serde_json::json!({ "current": i, "total": total_files, "path": source_path_str }),
-            );
+        let index = crate::library::import_index::ImportIndex::for_app(&app_handle)
+            .inspect_err(|e| log::warn!("Import index unavailable: {e}"))
+            .ok();
 
-            let import_result = rapidroom_file_ops::import_source(
+        // Resolve every destination first so the batch can be planned as a whole: a RAW+JPEG
+        // pair keeps one suffix and two card folders never fight over a name.
+        let mut resolved = Vec::with_capacity(total_files);
+        for (i, source_path_str) in source_paths.iter().enumerate() {
+            #[cfg(target_os = "android")]
+            if crate::platform::android::is_android_content_uri(source_path_str) {
+                resolved.push(None);
+                continue;
+            }
+            resolved.push(Some(rapidroom_file_ops::resolve_import_destination(
                 source_path_str,
                 i,
                 total_files,
                 &destination_folder,
                 &settings,
+            )));
+        }
+        let wanted: Vec<_> = resolved
+            .iter()
+            .flatten()
+            .flatten()
+            .map(|(source, dest, _)| (source.clone(), dest.clone()))
+            .collect();
+        let mut planned = match crate::library::import_plan::plan_destinations(&wanted) {
+            Ok(plan) => plan.into_iter(),
+            Err(e) => {
+                log::warn!("Import planning failed, falling back to per-file names: {e}");
+                wanted
+                    .into_iter()
+                    .map(|(_, dest)| dest)
+                    .collect::<Vec<_>>()
+                    .into_iter()
+            }
+        };
+
+        for (i, (source_path_str, resolved)) in source_paths.iter().zip(resolved).enumerate() {
+            let _ = app_handle.emit(
+                "import-progress",
+                serde_json::json!({ "current": i, "total": total_files, "path": source_path_str }),
             );
+
+            let import_result = match resolved {
+                None => rapidroom_file_ops::import_source(
+                    source_path_str,
+                    i,
+                    total_files,
+                    &destination_folder,
+                    &settings,
+                ),
+                Some(Err(e)) => Err(e),
+                Some(Ok((source, _, capture))) => {
+                    let dest = planned.next().expect("one planned destination per source");
+                    rapidroom_file_ops::import_to(
+                        &source,
+                        &dest,
+                        capture,
+                        &settings,
+                        index.as_ref(),
+                    )
+                }
+            };
 
             if let Err(e) = import_result {
                 eprintln!("Failed to import {}: {}", source_path_str, e);
