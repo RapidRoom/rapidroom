@@ -1,0 +1,84 @@
+// The Masks panel's list of masks, pinned above the mask's sections while they scroll, after
+// Greycard's Adjustments list (docs/guide/masks.md "The Masks tab", panel/mask.slint at
+// 787755d9a8). It holds about six rows, fewer in a short window, before it scrolls inside
+// itself, and its title folds it to one line that names what is being edited.
+import { useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import Text from '../ui/Text';
+import { TextColors, TextVariants } from '../../types/typography';
+
+const FOLD_KEY = 'rapidroom.masks.listFolded';
+
+// The sticky frame sits on the panel's scroll container, so it must be that container's child.
+export const PINNED_MASK_LIST_CLASS = 'sticky top-0 z-20 -mx-3 -mt-3 px-3 pt-3 pb-1';
+
+const readFolded = () => {
+  try {
+    return globalThis.localStorage?.getItem(FOLD_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+const writeFolded = (folded: boolean) => {
+  try {
+    globalThis.localStorage?.setItem(FOLD_KEY, folded ? '1' : '0');
+  } catch {
+    // Remembering the fold is a convenience only.
+  }
+};
+
+export default function PinnedMaskList({
+  title,
+  editing,
+  children,
+}: {
+  title: string;
+  editing: string | null;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const [folded, setFolded] = useState(readFolded);
+  const toggle = () =>
+    setFolded((was) => {
+      writeFolded(!was);
+      return !was;
+    });
+
+  return (
+    <>
+      <button
+        type="button"
+        className="flex items-center gap-1 w-full min-w-0 mb-2 text-left"
+        aria-expanded={!folded}
+        data-tooltip={folded ? t('editor.masks.list.unfold') : t('editor.masks.list.fold')}
+        onClick={(e) => {
+          e.stopPropagation();
+          toggle();
+        }}
+      >
+        <Text as="span" color={TextColors.secondary} className="shrink-0 flex">
+          {folded ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+        </Text>
+        <Text as="span" variant={TextVariants.heading} className="shrink-0">
+          {title}
+        </Text>
+        {folded && editing && (
+          <Text as="span" color={TextColors.secondary} className="truncate min-w-0">
+            {`· ${editing}`}
+          </Text>
+        )}
+      </button>
+      {!folded && (
+        <div
+          data-testid="pinned-mask-list-rows"
+          className="overflow-y-auto overflow-x-hidden"
+          style={{ maxHeight: 'min(15rem, 30vh)' }}
+        >
+          {children}
+        </div>
+      )}
+    </>
+  );
+}
