@@ -1,0 +1,13 @@
+{
+  "id": "release-2-6-0",
+  "title": "Set the RapidRoom release version to 2.6.0",
+  "category": "platform",
+  "landed": "2026-12-12",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Use 2.6.0 in the app, Tauri bundles, npm package metadata and Rust app crate."
+}
