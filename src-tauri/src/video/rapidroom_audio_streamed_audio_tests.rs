@@ -91,7 +91,7 @@ fn video_cache_prunes_a_wav_stage_left_by_a_previous_process() {
     let dir = tempfile::tempdir().unwrap();
     let target = dir.path().join(NESTED_AUDIO_DIR).join("nested.wav");
     let session_start = std::time::SystemTime::now();
-    let old = filetime::FileTime::from_unix_time(1, 0);
+    let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1);
     write_wav_cache(&target, |output| {
         output.write_all(b"valid cache payload").unwrap();
         let stage = std::fs::read_dir(target.parent().unwrap())
@@ -107,10 +107,11 @@ fn video_cache_prunes_a_wav_stage_left_by_a_previous_process() {
             stage.file_name().unwrap().to_string_lossy()
         ));
         std::fs::copy(&stage, &orphan).unwrap();
-        filetime::set_file_mtime(&orphan, old).unwrap();
-        filetime::set_file_mtime(
+        std::fs::set_times(&orphan, std::fs::FileTimes::new().set_modified(old)).unwrap();
+        std::fs::set_times(
             &stage,
-            filetime::FileTime::from_system_time(session_start + std::time::Duration::from_secs(1)),
+            std::fs::FileTimes::new()
+                .set_modified(session_start + std::time::Duration::from_secs(1)),
         )
         .unwrap();
         crate::video::proxy::prune_cache(dir.path(), u64::MAX, session_start);

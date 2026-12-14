@@ -2092,9 +2092,9 @@ mod tests {
         assert_ne!(first, second);
 
         // Same pathname, byte count and timestamp, different external asset contents.
-        let time = filetime::FileTime::from_last_modification_time(&fs::metadata(&lut).unwrap());
+        let time = fs::metadata(&lut).unwrap().modified().unwrap();
         fs::write(&lut, cube.replacen("0 0 0", "1 0 0", 1)).unwrap();
-        filetime::set_file_mtime(&lut, time).unwrap();
+        fs::set_times(&lut, fs::FileTimes::new().set_modified(time)).unwrap();
         let (third, skipped) = run_item(&path, &ident(), &DenoiseJob::testing(), |identity| {
             let recipe = RenderedRecipe::load(&path, identity)?.unwrap();
             assert_eq!(recipe.lut.unwrap().data[0], 1.0);

@@ -114,7 +114,7 @@ struct Case { color: vec4<f32>, points: array<PointColor, 8>, }
         })
         .unwrap();
     rx.recv_timeout(Duration::from_secs(30)).unwrap().unwrap();
-    let bytes = slice.get_mapped_range();
+    let bytes = slice.get_mapped_range().expect("read back shader result");
     bytes
         .as_chunks::<16>()
         .0

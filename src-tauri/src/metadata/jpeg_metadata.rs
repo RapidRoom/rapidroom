@@ -1069,12 +1069,12 @@ mod tests {
     #[test]
     fn preserves_permissions_and_mtime_and_refuses_read_only_files() {
         let (_dir, path) = file(&jpeg());
-        let old = filetime::FileTime::from_unix_time(1_500_000_000, 123_000_000);
-        filetime::set_file_mtime(&path, old).unwrap();
+        let old = std::time::UNIX_EPOCH + std::time::Duration::new(1_500_000_000, 123_000_000);
+        fs::set_times(&path, fs::FileTimes::new().set_modified(old)).unwrap();
         let perms = fs::metadata(&path).unwrap().permissions();
         write(&path, 1, None).unwrap();
         let meta = fs::metadata(&path).unwrap();
-        assert_eq!(filetime::FileTime::from_last_modification_time(&meta), old);
+        assert_eq!(meta.modified().unwrap(), old);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
