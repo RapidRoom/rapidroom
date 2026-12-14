@@ -226,6 +226,9 @@
     },
     "library": {
       "findDuplicates": "Rechercher les doublons dans la vue"
+    },
+    "colors": {
+      "none": "Aucun"
     }
   },
   "denoiseQueue": {

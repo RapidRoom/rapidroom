@@ -64,7 +64,7 @@ pub struct MonochromeSettings {
     pub highlight_b: f32,
     pub toning_balance: f32,
     _pad1: f32,
-    _pad2: f32,
+    pub texel_scale: f32,
     _pad3: f32,
 }
 
@@ -506,7 +506,7 @@ fn parse_monochrome_settings(
             0.0
         },
         _pad1: 0.0,
-        _pad2: 0.0,
+        texel_scale: 1.0,
         _pad3: 0.0,
     }
 }

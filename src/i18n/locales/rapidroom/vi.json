@@ -213,6 +213,9 @@
     },
     "library": {
       "findDuplicates": "Tìm bản trùng trong chế độ xem"
+    },
+    "colors": {
+      "none": "Không"
     }
   },
   "denoiseQueue": {

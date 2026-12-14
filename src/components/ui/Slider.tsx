@@ -51,7 +51,7 @@ export const SliderDensityScope = ({ density, children, ...divProps }: SliderDen
   </SliderDensityContext.Provider>
 );
 
-export interface SliderMarker {
+interface SliderMarker {
   color: string;
   value: number;
 }

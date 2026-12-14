@@ -219,6 +219,9 @@
     },
     "library": {
       "findDuplicates": "Hitta dubbletter i vyn"
+    },
+    "colors": {
+      "none": "Inget"
     }
   },
   "denoiseQueue": {

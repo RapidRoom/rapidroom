@@ -20,9 +20,9 @@ const loadBundledClerkUI = async () => {
   Object.assign(globalThis, { __internal_ClerkUICtor: ui.ClerkUI });
 };
 
-export const CLOUD_API_BASE_URL = 'https://www.getrapidraw.com/api';
+const CLOUD_API_BASE_URL = 'https://www.getrapidraw.com/api';
 
-export interface CloudUsage {
+interface CloudUsage {
   requests: number;
   limit: number;
   month: string;

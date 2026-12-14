@@ -4,14 +4,14 @@ use crate::library::file_ops::card_mode_test_support::CardMode;
 fn input_wav(path: &Path) {
     let samples: Vec<_> = (0..SAMPLE_RATE * 3)
         .flat_map(|i| {
-            let left = ((i % 997) as i16) * 11;
-            let right = ((i % 457) as i16) * -12;
+            let left = (i % 997) as f32 / 1000.0;
+            let right = -((i % 457) as f32) / 500.0;
             [left.to_le_bytes(), right.to_le_bytes()]
                 .into_iter()
                 .flatten()
         })
         .collect();
-    std::fs::write(path, wav(&samples).unwrap()).unwrap();
+    std::fs::write(path, wav(CHANNELS, samples.clone())).unwrap();
 }
 
 #[test]
@@ -22,10 +22,10 @@ fn streamed_reverse_matches_full_decode_across_blocks() {
     let target = dir.path().join("cache/reversed.wav");
     input_wav(&source);
 
-    let mut samples = decode_s16(&source, SAMPLE_RATE, CHANNELS, None).unwrap();
+    let mut samples = decode_bytes(&source, SAMPLE_RATE, "stereo", None, None).unwrap();
     assert!(samples.len() > REVERSE_BUFFER_BYTES * 2);
     samples.as_chunks_mut::<FRAME_BYTES>().0.reverse();
-    let reference = wav(&samples).unwrap();
+    let reference = wav(CHANNELS, samples.clone());
 
     write_reversed_wav(&source, &target).unwrap();
     assert_eq!(std::fs::read(target).unwrap(), reference);
@@ -72,7 +72,7 @@ fn streamed_nested_mix_matches_the_preview_mix_and_its_silence_padding() {
             .take(pcm_bytes(0.125))
             .all(|byte| *byte == 0)
     );
-    let reference = wav(&samples).unwrap();
+    let reference = wav(CHANNELS, samples.clone());
 
     write_wav_cache(&target, |output| {
         write_nested_wav(&project, duration, output)
@@ -138,5 +138,5 @@ fn failed_wav_cache_write_preserves_previous_file() {
     );
     assert_eq!(std::fs::read(&target).unwrap(), b"old cache");
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
-    assert!(wav_header(MAX_WAV_PCM_BYTES + FRAME_BYTES).is_err());
+    assert!(streamed_wav_header(MAX_WAV_PCM_BYTES + FRAME_BYTES).is_err());
 }

@@ -235,6 +235,9 @@
     },
     "library": {
       "findDuplicates": "Найти дубликаты в просмотре"
+    },
+    "colors": {
+      "none": "Нет"
     }
   },
   "denoiseQueue": {

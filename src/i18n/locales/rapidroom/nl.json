@@ -213,6 +213,9 @@
     },
     "library": {
       "findDuplicates": "Duplicaten in deze weergave zoeken"
+    },
+    "colors": {
+      "none": "Geen"
     }
   },
   "denoiseQueue": {

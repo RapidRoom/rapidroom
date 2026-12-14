@@ -82,6 +82,7 @@ import {
 } from './overlays/ShapeMaskOverlay';
 import { PenPoint, newPenPoint } from '../../../utils/maskShapes';
 import {
+  boxKey,
   countPatchesOfType,
   createSubMask,
   geometryAnchor,
@@ -607,6 +608,7 @@ const MaskOverlay = memo(
     const [p, setP] = useState<MaskParameters>(subMask.parameters ?? {});
     const pRef = useRef<MaskParameters>(p);
     const isDragging = useRef(false);
+    const shownBox = useEditorStore((state) => state.shownBoxes[subMask.id]);
 
     const dragStartPointer = useRef<Coord | null>(null);
     const dragStartParams = useRef<MaskParameters | null>(null);
@@ -1090,7 +1092,8 @@ const MaskOverlay = memo(
     }
 
     if (subMask.type === Mask.AiSubject || subMask.type === Mask.QuickEraser) {
-      const { startX, startY, endX, endY } = p;
+      const [startX, startY, endX, endY] =
+        shownBox?.from === boxKey(p) ? shownBox.box : [p.startX, p.startY, p.endX, p.endY];
       if (startX !== undefined && startY !== undefined && endX !== undefined && endY !== undefined) {
         const isPoint = Math.abs(startX - endX) < 1e-6 && Math.abs(startY - endY) < 1e-6;
         if (isPoint) {

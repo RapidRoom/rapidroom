@@ -217,6 +217,7 @@ export interface AppSettings {
   lightroomPathMappings?: Record<string, string>;
   taggingShortcuts?: string[];
   libraryDisplayMode?: LibraryDisplayMode;
+  cullingSlots?: number;
   grouping?: GroupingMode;
   requireMatchingExif?: boolean;
   groupEditedFiles?: boolean;

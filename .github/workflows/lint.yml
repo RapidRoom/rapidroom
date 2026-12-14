@@ -36,13 +36,18 @@ jobs:
         run: npm run typecheck
 
       - name: Check Formatting
+        if: ${{ !cancelled() }}
         run: npm run format:check
-        continue-on-error: true
 
       - name: Reject new ESLint errors
+        if: ${{ !cancelled() }}
         env:
           LINT_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
         run: node rapidroom/check-lint-ratchet.mjs --base "$LINT_BASE"
+
+      - name: Check Dead Code
+        if: ${{ !cancelled() }}
+        run: npm run knip
 
       - name: Check Translation Sync
         run: npm run i18n:check

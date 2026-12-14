@@ -208,6 +208,9 @@
     },
     "library": {
       "findDuplicates": "보기에서 중복 찾기"
+    },
+    "colors": {
+      "none": "없음"
     }
   },
   "denoiseQueue": {

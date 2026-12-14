@@ -1,0 +1,13 @@
+{
+  "id": "770-upstream-pre-library",
+  "title": "Sync RapidRAW through the Turkish locale and pre-library updates",
+  "category": "feature",
+  "landed": "2026-12-14",
+  "authors": ["CyberTimon", "RayJW", "friedPotat0", "kadrxy"],
+  "source": "CyberTimon/RapidRAW (upstream merge)",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/cc69316aa5195e154dece3e565bcc6bf4a19c507"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "Photo culling elimination, Turkish translations, video audio tools, GPU updates, and upstream changes to sharpening, denoise, shake reduction and RapidRes."
+}

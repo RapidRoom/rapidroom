@@ -67,7 +67,16 @@ const getCurrentZoomPercent = (editor: { baseRenderSize?: { renderScale: number 
 };
 
 const SPEED_EDIT_IMAGE_DIRECTIONS: Record<string, number> = { KeyQ: -1, KeyE: 1 };
-const NON_TEXT_INPUT_TYPES = new Set(['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color', 'file']);
+export const NON_TEXT_INPUT_TYPES = new Set([
+  'checkbox',
+  'radio',
+  'range',
+  'button',
+  'submit',
+  'reset',
+  'color',
+  'file',
+]);
 
 let fullscreenChange: Promise<void> = Promise.resolve();
 

@@ -208,6 +208,9 @@
     },
     "library": {
       "findDuplicates": "表示中の重複を検索"
+    },
+    "colors": {
+      "none": "なし"
     }
   },
   "denoiseQueue": {
