@@ -1283,19 +1283,25 @@ const VOICE_DIR: &str = "deepfilternet3";
 const VOICE_ASSETS: [ModelAsset; 3] = [
     ModelAsset {
         filename: "deepfilternet3/enc.onnx",
-        url: "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/deepfilternet3/enc.onnx?download=true",
+        url: std::borrow::Cow::Borrowed(
+            "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/deepfilternet3/enc.onnx?download=true",
+        ),
         sha256: Some("7c5399d3da8a50ebef1c1a0ae421b33376aa5e45d0e92df16da7e83c9c131916"),
         name: "Voice Isolation Encoder",
     },
     ModelAsset {
         filename: "deepfilternet3/erb_dec.onnx",
-        url: "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/deepfilternet3/erb_dec.onnx?download=true",
+        url: std::borrow::Cow::Borrowed(
+            "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/deepfilternet3/erb_dec.onnx?download=true",
+        ),
         sha256: Some("ab669a1d10afe20911728b33053a452071042317a90581092b325da7b2f9d895"),
         name: "Voice Isolation Mask Decoder",
     },
     ModelAsset {
         filename: "deepfilternet3/df_dec.onnx",
-        url: "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/deepfilternet3/df_dec.onnx?download=true",
+        url: std::borrow::Cow::Borrowed(
+            "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/deepfilternet3/df_dec.onnx?download=true",
+        ),
         sha256: Some("23114ce3b0f6464b763ee62f7bb8aab6b2a129a21eabd5bcfe59413db05f278a"),
         name: "Voice Isolation Filter Decoder",
     },
@@ -1307,7 +1313,9 @@ const STEMS_DIR: &str = "htdemucs";
 
 const STEMS_ASSETS: [ModelAsset; 1] = [ModelAsset {
     filename: "htdemucs/htdemucs_fwd.onnx",
-    url: "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/htdemucs_fwd.onnx?download=true",
+    url: std::borrow::Cow::Borrowed(
+        "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/htdemucs_fwd.onnx?download=true",
+    ),
     sha256: Some("2d4b9ac28eb380c0d862ce157e0782871f4dfd86c316c31c1953995b79ee2b61"),
     name: "Instrument Separation Model",
 }];

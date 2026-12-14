@@ -80,8 +80,8 @@ describe('GUI sub-mask shapes for the MCP schema', () => {
   it('matches the committed fixture', async () => {
     const created = Object.values(Mask).map((type) => {
       const subMask = createPanelSubMask(type, IMAGE, GEOMETRY, SubMaskMode.Additive);
-      // i18n is not loaded here, so translated default names come back undefined.
-      return { ...subMask, id: `gui-${type}`, name: subMask.name ?? type };
+      // i18n is not loaded here, so translated default names can be empty.
+      return { ...subMask, id: `gui-${type}`, name: subMask.name || type };
     });
     const fixture = [...created, ...created.map(drawn)];
     const formatted = await prettier.format(JSON.stringify(fixture), { parser: 'json' });

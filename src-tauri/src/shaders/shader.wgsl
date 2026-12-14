@@ -48,7 +48,7 @@ struct MonochromeSettings {
     highlight_b: f32,
     toning_balance: f32,
     _pad1: f32,
-    texel_scale: f32,
+    _pad2: f32,
     _pad3: f32,
 }
 
@@ -117,7 +117,7 @@ struct GlobalAdjustments {
     color_grading_global: ColorGradeSettings,
     color_grading_blending: f32,
     color_grading_balance: f32,
-    _pad2: f32,
+    texel_scale: f32,
     _pad3: f32,
 
     color_calibration: ColorCalibrationSettings,

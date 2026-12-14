@@ -100,7 +100,7 @@ pub(super) fn scan_recursive(
     let mut images = Vec::new();
     let mut sidecars_by_path = SidecarIndex::new();
 
-    for entry in WalkDir::new(path)
+    for entry in walkdir::WalkDir::new(path)
         .into_iter()
         .filter_entry(|entry| {
             entry.depth() == 0 || !entry.file_name().to_string_lossy().starts_with('.')
@@ -188,7 +188,7 @@ pub fn list_images_recursive_blocking(
     Ok(collect_image_files(
         images,
         |entry| ListedImage {
-            modified: modified_secs(entry.metadata().map_err(std::io::Error::from), entry.path()),
+            modified: modified_secs(fs::metadata(entry.path()), entry.path()),
             file_name: entry.file_name().to_string_lossy().into_owned(),
             path: entry.into_path(),
         },

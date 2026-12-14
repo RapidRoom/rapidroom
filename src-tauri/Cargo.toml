@@ -73,6 +73,7 @@ regex = "1.13.2"
 memmap2 = "0.9.12"
 ttf-parser = "0.25.1"
 flate2 = "1.1.11"
+filetime = "0.2"
 half = { version = "2.7.1", features = ["bytemuck"] }
 glam = "0.34"
 quick-xml = { version = "0.42", features = ["serialize"] }

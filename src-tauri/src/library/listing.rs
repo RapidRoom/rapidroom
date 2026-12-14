@@ -21,7 +21,6 @@ use std::sync::atomic::Ordering;
 use std::{fs, thread};
 use sysinfo::Disks;
 use tauri::{AppHandle, Emitter, Manager};
-use walkdir::WalkDir;
 #[path = "rapidroom_listing.rs"]
 mod rapidroom_listing;
 pub(crate) use rapidroom_listing::exif_for_path;

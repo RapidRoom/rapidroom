@@ -128,8 +128,8 @@ impl<'a> Document<'a> {
                         if count > MAX_NODES {
                             return Err(Error::Unsafe("node count exceeds 200000"));
                         }
-                        let name = std::str::from_utf8(a.key.as_ref()).map_err(malformed)?;
-                        let raw = std::str::from_utf8(a.value.as_ref()).map_err(malformed)?;
+                        let name = a.key.as_ref();
+                        let raw = a.value.as_ref();
                         if raw.contains('<') {
                             return Err(malformed("unescaped attribute markup"));
                         }
@@ -153,9 +153,7 @@ impl<'a> Document<'a> {
                     }
                     let empty = matches!(event, Event::Empty(_));
                     nodes.push(Node {
-                        name: std::str::from_utf8(start.name().as_ref())
-                            .map_err(malformed)?
-                            .into(),
+                        name: start.name().as_ref().into(),
                         parent: stack.last().copied(),
                         attributes,
                         start: offset..finish,
@@ -176,7 +174,7 @@ impl<'a> Document<'a> {
                     nodes[index].end = offset..finish;
                 }
                 Event::Text(text) => {
-                    let text = text.decode().map_err(malformed)?;
+                    let text = text.as_ref();
                     if stack.is_empty() && !text.trim().trim_start_matches('\u{feff}').is_empty() {
                         return Err(malformed("text outside root"));
                     }
@@ -188,7 +186,7 @@ impl<'a> Document<'a> {
                     if stack.is_empty() {
                         return Err(malformed("reference outside root"));
                     }
-                    let raw = reference.decode().map_err(malformed)?;
+                    let raw = reference.as_ref();
                     let decoded = quick_xml::escape::unescape(&format!("&{raw};"))
                         .map_err(malformed)?
                         .into_owned();
@@ -302,11 +300,10 @@ impl<'a> Document<'a> {
         let mut result = String::new();
         loop {
             match reader.read_event().ok()? {
-                Event::Text(t) => result.push_str(&t.decode().ok()?),
-                Event::CData(t) => result.push_str(&t.decode().ok()?),
-                Event::GeneralRef(r) => result.push_str(
-                    &quick_xml::escape::unescape(&format!("&{};", r.decode().ok()?)).ok()?,
-                ),
+                Event::Text(t) => result.push_str(t.as_ref()),
+                Event::CData(t) => result.push_str(t.as_ref()),
+                Event::GeneralRef(r) => result
+                    .push_str(&quick_xml::escape::unescape(&format!("&{};", r.as_ref())).ok()?),
                 Event::Comment(_) | Event::PI(_) => {}
                 Event::Eof => return Some(result),
                 _ => return None,

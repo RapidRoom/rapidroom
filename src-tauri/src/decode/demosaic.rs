@@ -797,7 +797,7 @@ impl<'a> Mosaic<'a> {
                 drop(pass);
                 x0 += cols;
             }
-            last = Some(queue.submit(Some(encoder.finish())));
+            last = queue.submit(Some(encoder.finish()));
         }
         drop((scratch, raw));
         device

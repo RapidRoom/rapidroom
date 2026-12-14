@@ -110,6 +110,7 @@ pub fn create_blank_focus_map(device: &wgpu::Device) -> (wgpu::Texture, wgpu::Te
         format: wgpu::TextureFormat::R8Unorm,
         usage: wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let view = texture.create_view(&Default::default());
     (texture, view)
@@ -144,6 +145,7 @@ pub fn upload_focus_map(
         format: wgpu::TextureFormat::R8Unorm,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     for (mip, level) in levels.iter().enumerate() {
         queue.write_texture(

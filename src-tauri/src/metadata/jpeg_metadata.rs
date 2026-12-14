@@ -655,12 +655,10 @@ fn edit(
             target_os = "ios"
         ))]
         copy_attributes(&original, temp.as_file())?;
-        filetime::set_file_handle_times(
-            temp.as_file(),
-            Some(filetime::FileTime::from_last_access_time(&meta)),
-            Some(filetime::FileTime::from_last_modification_time(&meta)),
-        )
-        .map_err(|e| e.to_string())?;
+        let times = fs::FileTimes::new()
+            .set_accessed(meta.accessed().map_err(|e| e.to_string())?)
+            .set_modified(meta.modified().map_err(|e| e.to_string())?);
+        temp.as_file().set_times(times).map_err(|e| e.to_string())?;
         temp.as_file().sync_all().map_err(|e| e.to_string())?;
         original
             .seek(SeekFrom::Start(0))
