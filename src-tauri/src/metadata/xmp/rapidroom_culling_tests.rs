@@ -32,6 +32,12 @@ struct Case {
     flag_explicit: bool,
     newest_wins: bool,
     xmp_newer: bool,
+    direct: bool,
+    omit_base_rating: bool,
+    omit_base_label: bool,
+    omit_their_rating: bool,
+    omit_their_label: bool,
+    agreement: Option<SyncBase>,
 }
 
 fn case(
@@ -55,6 +61,12 @@ fn case(
         flag_explicit: false,
         newest_wins: false,
         xmp_newer: false,
+        direct: true,
+        omit_base_rating: false,
+        omit_base_label: false,
+        omit_their_rating: false,
+        omit_their_label: false,
+        agreement: None,
     }
 }
 
@@ -114,8 +126,23 @@ fn rrdata_value(meta: &Meta) -> Value {
 }
 
 fn resolve_case(case: &Case) -> Resolution {
-    let base = case.base.clone().map(fields);
-    let theirs = fields(case.theirs.clone());
+    let mut base = case.base.clone().map(fields);
+    if let Some(base) = &mut base {
+        if case.omit_base_rating {
+            base.rating = None;
+        }
+        if case.omit_base_label {
+            base.label = None;
+        }
+    }
+    let mut theirs = fields(case.theirs.clone());
+    if case.omit_their_rating {
+        theirs.rating = None;
+    }
+    if case.omit_their_label {
+        theirs.label = None;
+    }
+    let agreement = case.agreement.clone().unwrap_or_default();
     let mut current = ImageMetadata::default();
     current.meta.rating = case.current.rating.clamp(0, 5) as u8;
     current.meta.flag = case.current.flag;
@@ -124,12 +151,12 @@ fn resolve_case(case: &Case) -> Resolution {
     current.flag_is_explicit = case.flag_explicit;
     resolve(Input {
         base: base.as_ref(),
-        agreement: &SyncBase::default(),
+        agreement: &agreement,
         current: &current,
         theirs: &theirs,
-        packet_rating: Some(case.theirs.rating as i8),
+        packet_rating: (!case.omit_their_rating).then_some(case.theirs.rating as i8),
         policy: case.policy,
-        direct: true,
+        direct: case.direct,
         newest_wins: case.newest_wins,
         xmp_newer: case.xmp_newer,
     })
@@ -654,8 +681,256 @@ fn every_documented_culling_rule() {
                 false,
             )
         },
+        Case {
+            flag_explicit: true,
+            ..newest(
+                47,
+                v(3, NONE, None),
+                v(3, PICK, None),
+                v(3, REJECT, None),
+                v(3, REJECT, None),
+                true,
+            )
+        },
+        Case {
+            flag_explicit: true,
+            ..newest(
+                48,
+                v(3, NONE, None),
+                v(3, PICK, None),
+                v(3, REJECT, None),
+                v(3, PICK, None),
+                false,
+            )
+        },
+        Case {
+            flag_explicit: true,
+            direct: false,
+            ..newest(
+                49,
+                v(3, NONE, None),
+                v(3, PICK, None),
+                v(3, REJECT, None),
+                v(3, REJECT, None),
+                true,
+            )
+        },
+        Case {
+            flag_explicit: true,
+            direct: false,
+            ..newest(
+                50,
+                v(3, NONE, None),
+                v(3, PICK, None),
+                v(3, REJECT, None),
+                v(3, PICK, None),
+                false,
+            )
+        },
+        Case {
+            flag_explicit: true,
+            direct: false,
+            ..newest(
+                51,
+                v(3, NONE, None),
+                v(3, PICK, None),
+                v(4, NONE, None),
+                v(4, PICK, None),
+                true,
+            )
+        },
+        Case {
+            flag_explicit: true,
+            direct: false,
+            expected_rrdata: v(5, REJECT, None),
+            expected_xmp: v(-1, REJECT, None),
+            ..newest(
+                52,
+                v(3, NONE, None),
+                v(5, REJECT, None),
+                v(4, PICK, None),
+                v(5, REJECT, None),
+                false,
+            )
+        },
+        Case {
+            flag_explicit: true,
+            expected_xmp: v(-1, REJECT, None),
+            ..case(
+                53,
+                Some(v(3, NONE, None)),
+                v(5, REJECT, None),
+                v(4, PICK, None),
+                v(5, REJECT, None),
+                v(5, REJECT, None),
+                All,
+            )
+        },
+        Case {
+            flag_explicit: true,
+            ..newest(
+                54,
+                v(3, NONE, None),
+                v(5, REJECT, None),
+                v(4, PICK, None),
+                v(4, PICK, None),
+                true,
+            )
+        },
+        newest(
+            55,
+            v(-1, REJECT, None),
+            v(5, REJECT, None),
+            v(4, PICK, None),
+            v(4, PICK, None),
+            false,
+        ),
+        Case {
+            newest_wins: true,
+            agreement: Some(SyncBase {
+                rating: Some(5),
+                label: Some(String::new()),
+                ..Default::default()
+            }),
+            ..case(
+                56,
+                None,
+                v(5, REJECT, None),
+                v(4, NONE, None),
+                v(4, NONE, None),
+                v(4, NONE, None),
+                All,
+            )
+        },
+        Case {
+            newest_wins: true,
+            direct: false,
+            agreement: Some(SyncBase {
+                rating: Some(5),
+                label: Some(String::new()),
+                ..Default::default()
+            }),
+            ..case(
+                57,
+                None,
+                v(5, REJECT, None),
+                v(4, NONE, None),
+                v(4, NONE, None),
+                v(4, NONE, None),
+                All,
+            )
+        },
+        Case {
+            policy: AllWithLabelEdit,
+            omit_base_label: true,
+            ..newest(
+                58,
+                v(3, NONE, None),
+                v(3, NONE, Some("blue")),
+                v(3, NONE, Some("green")),
+                v(3, NONE, Some("green")),
+                true,
+            )
+        },
+        Case {
+            policy: AllWithLabelEdit,
+            omit_base_label: true,
+            ..newest(
+                59,
+                v(3, NONE, None),
+                v(3, NONE, Some("blue")),
+                v(3, NONE, Some("green")),
+                v(3, NONE, Some("blue")),
+                false,
+            )
+        },
+        Case {
+            policy: AllWithLabelEdit,
+            omit_their_label: true,
+            ..newest(
+                60,
+                v(3, NONE, Some("red")),
+                v(3, NONE, Some("blue")),
+                v(3, NONE, None),
+                v(3, NONE, None),
+                true,
+            )
+        },
+        Case {
+            rating_explicit: true,
+            omit_base_rating: true,
+            ..newest(
+                61,
+                v(0, NONE, None),
+                v(5, NONE, None),
+                v(4, NONE, None),
+                v(4, NONE, None),
+                true,
+            )
+        },
+        Case {
+            rating_explicit: true,
+            omit_base_rating: true,
+            ..newest(
+                62,
+                v(0, NONE, None),
+                v(5, NONE, None),
+                v(4, NONE, None),
+                v(5, NONE, None),
+                false,
+            )
+        },
+        Case {
+            rating_explicit: true,
+            omit_their_rating: true,
+            ..newest(
+                63,
+                v(3, NONE, None),
+                v(5, NONE, None),
+                v(0, NONE, None),
+                v(0, NONE, None),
+                true,
+            )
+        },
+        Case {
+            flag_explicit: true,
+            ..case(
+                64,
+                Some(v(3, NONE, None)),
+                v(3, PICK, None),
+                v(4, NONE, None),
+                v(4, PICK, None),
+                v(4, PICK, None),
+                All,
+            )
+        },
+        Case {
+            rating_explicit: true,
+            newest_wins: true,
+            ..case(
+                65,
+                None,
+                v(5, NONE, None),
+                v(2, NONE, None),
+                v(5, NONE, None),
+                v(5, NONE, None),
+                All,
+            )
+        },
+        Case {
+            rating_explicit: true,
+            ..case(
+                66,
+                None,
+                v(5, NONE, None),
+                v(2, NONE, None),
+                v(5, NONE, None),
+                v(2, NONE, None),
+                Label,
+            )
+        },
     ];
-    assert_eq!(cases.len(), 46);
+    assert_eq!(cases.len(), 66);
     for (index, case) in cases.iter().enumerate() {
         assert_eq!(case.id as usize, index + 1);
         assert_case(case);
@@ -672,5 +947,11 @@ fn every_documented_culling_rule() {
         flag_explicit: false,
         newest_wins: true,
         xmp_newer: false,
+        direct: true,
+        omit_base_rating: false,
+        omit_base_label: false,
+        omit_their_rating: false,
+        omit_their_label: false,
+        agreement: None,
     });
 }

@@ -58,6 +58,7 @@ pub(crate) fn resolve(input: Input<'_>) -> Resolution {
         newest_wins,
         xmp_newer,
     } = input;
+    let has_base = base.is_some();
     let empty = Fields::default();
     let base = base.unwrap_or(&empty);
     let mut changes = fields::merge(base, theirs, &current.meta);
@@ -68,8 +69,7 @@ pub(crate) fn resolve(input: Input<'_>) -> Resolution {
             Some(_) => ours.rating != base.rating,
             None => current.rating_is_explicit,
         };
-    let local_flag = direct
-        && policy.writes_rating()
+    let local_flag = policy.writes_rating()
         && match base.flag {
             Some(_) => {
                 ours.flag != base.flag
@@ -99,17 +99,22 @@ pub(crate) fn resolve(input: Input<'_>) -> Resolution {
         changes.label = None;
     }
     let external_flag_change = changes.flag;
+    changes.keywords = None;
     let mut rrdata = current.meta.clone();
     changes.apply(&mut rrdata);
 
     let packet_rating = packet_rating.map_or(0, i16::from);
-    let base_rating = signed_rating(base).or(agreement.rating);
+    let base_rating = signed_rating(base)
+        .or_else(|| has_base.then_some(0))
+        .or(agreement.rating);
     if newest_wins
         && policy.writes_rating()
         && let Some(agreed) = base_rating
     {
-        let ours_rating = if signed_rating(base).is_some() {
+        let ours_rating = if has_base {
             signed_rating(&ours).unwrap_or(0)
+        } else if agreed > 0 && current.flag == Some(ImageFlag::Reject) {
+            i16::from(current.rating)
         } else {
             rapidroom_rating(current).unwrap_or(0)
         };
@@ -139,19 +144,35 @@ pub(crate) fn resolve(input: Input<'_>) -> Resolution {
         } else {
             rrdata.rating = current.rating;
             rrdata.rating_is_explicit = current.rating_is_explicit;
-            if packet_rating == -1 {
+            if packet_rating == -1 || ours_rating == -1 || local_flag {
                 rrdata.flag = current.flag;
                 rrdata.flag_is_explicit = current.flag_is_explicit;
             }
         }
     }
+    let agreed_flag = base.flag.or_else(|| has_base.then_some(None));
+    if newest_wins
+        && policy.writes_rating()
+        && packet_rating >= 0
+        && agreed_flag.is_some()
+        && ours.flag != agreed_flag
+        && theirs.flag != agreed_flag
+        && theirs.flag != ours.flag
+    {
+        if xmp_wins(&theirs.flag, &ours.flag, &agreed_flag, xmp_newer) {
+            rrdata.flag = theirs.flag.flatten();
+        } else {
+            rrdata.flag = current.flag;
+            rrdata.flag_is_explicit = current.flag_is_explicit;
+        }
+    }
     if newest_wins && !matches!(policy, XmpCullingUpdate::Preserve) {
-        let agreed = base
-            .label
-            .as_ref()
-            .map(|label| label.clone().unwrap_or_default())
-            .or_else(|| agreement.label.clone())
-            .map(|label| label.to_lowercase());
+        let agreed = if has_base {
+            Some(base.label.clone().flatten().unwrap_or_default())
+        } else {
+            agreement.label.clone()
+        }
+        .map(|label| label.to_lowercase());
         if let Some(agreed) = agreed {
             let external = theirs
                 .label
@@ -195,11 +216,8 @@ pub(crate) fn resolve(input: Input<'_>) -> Resolution {
     let new_base = SyncBase {
         file: None,
         keywords: None,
-        rating: signed_rating(&xmp),
-        label: xmp
-            .label
-            .as_ref()
-            .map(|label| label.clone().unwrap_or_default()),
+        rating: Some(signed_rating(&xmp).unwrap_or(0)),
+        label: Some(xmp.label.clone().flatten().unwrap_or_default()),
     };
     Resolution {
         rrdata,

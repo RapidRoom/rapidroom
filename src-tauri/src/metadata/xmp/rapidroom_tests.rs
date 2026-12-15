@@ -756,3 +756,255 @@ fn separate_reject_agreement_allows_a_later_unreject_and_rerate() {
         assert_eq!(saved.extra[rapidroom::SYNC_BASE_KEY]["rating"], 4);
     });
 }
+
+#[test]
+fn culling_resolution_never_reimports_rewritten_or_private_keywords() {
+    let check = |local: &[&str], external: &str, private: bool| {
+        let p = Photo::new();
+        if private {
+            let path = vec![external.to_owned()];
+            let id = path_key(&path);
+            let mut tree = Tree::default();
+            tree.nodes.insert(
+                id.clone(),
+                Node {
+                    id,
+                    path,
+                    name: external.to_owned(),
+                    flags: KeywordFlags {
+                        private: true,
+                        ..Default::default()
+                    },
+                    synonyms: Vec::new(),
+                    parent: None,
+                    children: Vec::new(),
+                },
+            );
+            RULES.with(|rules| rules.replace(Some(Arc::new(tree))));
+        }
+        p.edit(|metadata| {
+            metadata.keywords = local.iter().map(|name| vec![(*name).to_owned()]).collect()
+        });
+        fs::write(&p.xmp, test_packet(4, false).replace("Hawaii", external)).unwrap();
+        assert!(write_now(&p.raw, &p.sidecar, true));
+        let expected: Vec<Vec<String>> =
+            local.iter().map(|name| vec![(*name).to_owned()]).collect();
+        assert_eq!(load_sidecar(&p.sidecar).keywords, expected);
+        assert_eq!(load_sidecar(&p.sidecar).rating, 4);
+        assert_eq!(p.base().known_keywords(), expected);
+        assert_eq!(p.base().rating, Some(4));
+        let exported: Vec<String> = local.iter().map(|name| (*name).to_owned()).collect();
+        assert_eq!(extract_xmp_tags(&p.packet()), exported);
+    };
+    check(&[], "Deleted", false);
+    check(&["Renamed"], "Original", false);
+    check(&["Public"], "Secret", true);
+}
+
+#[test]
+fn omitted_base_attributes_resolve_real_newest_wins_conflicts() {
+    with_newest_wins(true, || {
+        let labelled = Photo::new();
+        labelled.rate(3);
+        assert_eq!(labelled.base().label, None);
+        assert_eq!(
+            load_sidecar(&labelled.sidecar).extra[rapidroom::SYNC_BASE_KEY]["label"],
+            ""
+        );
+        let local = labelled.edit(|metadata| metadata.label = Some("blue".into()));
+        fs::write(
+            &labelled.xmp,
+            labelled
+                .packet()
+                .replace("xmp:Rating", r#"xmp:Label="Green" xmp:Rating"#),
+        )
+        .unwrap();
+        fs::File::open(&labelled.sidecar)
+            .unwrap()
+            .set_modified(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap();
+        assert!(rapidroom::sync_xmp_retaining_subjects(
+            &labelled.raw,
+            &labelled.sidecar,
+            &local,
+            false,
+            rapidroom::XmpCullingUpdate::AllWithLabelEdit,
+            |_| true
+        ));
+        assert_eq!(labelled.base().label.flatten().as_deref(), Some("green"));
+        assert_eq!(
+            load_sidecar(&labelled.sidecar).label.as_deref(),
+            Some("green")
+        );
+        drop(labelled);
+
+        let rated = Photo::new();
+        let initial = load_sidecar(&rated.sidecar);
+        assert!(sync_metadata_to_xmp(
+            &rated.raw,
+            &rated.sidecar,
+            &initial,
+            true
+        ));
+        assert!(!rated.packet().contains("xmp:Rating"));
+        assert_eq!(rated.base().rating, None);
+        assert_eq!(
+            load_sidecar(&rated.sidecar).extra[rapidroom::SYNC_BASE_KEY]["rating"],
+            0
+        );
+        let local = rated.edit(|metadata| apply_user_rating(metadata, 5));
+        fs::write(
+            &rated.xmp,
+            rated
+                .packet()
+                .replace(r#"rdf:about="""#, r#"rdf:about="" xmp:Rating="4""#),
+        )
+        .unwrap();
+        fs::File::open(&rated.sidecar)
+            .unwrap()
+            .set_modified(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap();
+        assert!(sync_metadata_to_xmp(
+            &rated.raw,
+            &rated.sidecar,
+            &local,
+            true
+        ));
+        assert_eq!(rated.base().rating, Some(4));
+        assert_eq!(load_sidecar(&rated.sidecar).rating, 4);
+    });
+}
+
+#[test]
+fn separate_flag_conflicts_follow_mtime_on_every_write_path() {
+    with_newest_wins(true, || {
+        for direct in [false, true] {
+            for xmp_newer in [false, true] {
+                let p = Photo::new();
+                p.rate(3);
+                let local =
+                    p.edit(|metadata| sidecar::apply_user_flag(metadata, Some(ImageFlag::Pick)));
+                fs::write(
+                    &p.xmp,
+                    test_packet(3, false).replace(r#"pick="0""#, r#"pick="-1""#),
+                )
+                .unwrap();
+                fs::File::open(if xmp_newer { &p.sidecar } else { &p.xmp })
+                    .unwrap()
+                    .set_modified(std::time::SystemTime::UNIX_EPOCH)
+                    .unwrap();
+                assert_eq!(
+                    fs::metadata(&p.xmp).unwrap().modified().unwrap()
+                        > fs::metadata(&p.sidecar).unwrap().modified().unwrap(),
+                    xmp_newer
+                );
+                let expected = if xmp_newer {
+                    ImageFlag::Reject
+                } else {
+                    ImageFlag::Pick
+                };
+                if direct {
+                    assert!(sync_metadata_to_xmp(&p.raw, &p.sidecar, &local, true));
+                } else {
+                    assert!(write_now(&p.raw, &p.sidecar, false));
+                }
+                assert_eq!(p.base().rating, Some(3));
+                assert_eq!(
+                    p.base().flag,
+                    Some(Some(expected)),
+                    "direct: {direct}, xmp_newer: {xmp_newer}, packet: {}",
+                    p.packet()
+                );
+                let saved = load_sidecar(&p.sidecar);
+                assert_eq!(saved.rating, 3);
+                assert_eq!(saved.flag, Some(expected));
+            }
+        }
+
+        let reconciled = Photo::new();
+        reconciled.rate(3);
+        reconciled.edit(|metadata| sidecar::apply_user_flag(metadata, Some(ImageFlag::Pick)));
+        fs::write(
+            &reconciled.xmp,
+            test_packet(3, false).replace(r#"pick="0""#, r#"pick="-1""#),
+        )
+        .unwrap();
+        fs::File::open(&reconciled.sidecar)
+            .unwrap()
+            .set_modified(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap();
+        assert!(
+            reconcile_file(&reconciled.raw, &reconciled.sidecar, &reconciled.xmp, true).changed
+        );
+        assert_eq!(
+            load_sidecar(&reconciled.sidecar).flag,
+            Some(ImageFlag::Reject)
+        );
+        assert_eq!(reconciled.base().flag, Some(Some(ImageFlag::Reject)));
+    });
+}
+
+#[test]
+fn non_direct_newest_writes_keep_local_flag_decisions() {
+    with_newest_wins(true, || {
+        let rated = Photo::new();
+        rated.rate(3);
+        rated.edit(|metadata| sidecar::apply_user_flag(metadata, Some(ImageFlag::Pick)));
+        fs::write(&rated.xmp, test_packet(4, false)).unwrap();
+        assert!(write_now(&rated.raw, &rated.sidecar, false));
+        assert_eq!(rated.base().rating, Some(4));
+        assert_eq!(rated.base().flag, Some(Some(ImageFlag::Pick)));
+        assert_eq!(load_sidecar(&rated.sidecar).rating, 4);
+        assert_eq!(load_sidecar(&rated.sidecar).flag, Some(ImageFlag::Pick));
+        drop(rated);
+
+        let rejected = Photo::new();
+        rejected.rate(3);
+        rejected.edit(|metadata| {
+            metadata.rating = 5;
+            sidecar::apply_user_flag(metadata, Some(ImageFlag::Reject));
+        });
+        fs::write(&rejected.xmp, test_packet(4, true)).unwrap();
+        fs::File::open(&rejected.xmp)
+            .unwrap()
+            .set_modified(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap();
+        assert!(write_now(&rejected.raw, &rejected.sidecar, false));
+        assert_eq!(extract_xmp_rating(&rejected.packet()), Some(-1));
+        assert_eq!(rejected.base().flag, Some(Some(ImageFlag::Reject)));
+        let saved = load_sidecar(&rejected.sidecar);
+        assert_eq!(saved.rating, 5);
+        assert_eq!(saved.flag, Some(ImageFlag::Reject));
+    });
+}
+
+#[test]
+fn syncbase_only_fallback_allows_unreject_after_separate_reject() {
+    with_newest_wins(true, || {
+        let p = Photo::new();
+        p.rate(3);
+        fs::write(
+            &p.xmp,
+            test_packet(5, false).replace(r#"pick="0""#, r#"pick="-1""#),
+        )
+        .unwrap();
+        save_develop(&p);
+        assert_eq!(p.base().rating, Some(5));
+        assert_eq!(
+            load_sidecar(&p.sidecar).extra[rapidroom::SYNC_BASE_KEY]["rating"],
+            5
+        );
+        index::note_paths_deleted(std::slice::from_ref(&p.xmp));
+        index::drain();
+        assert!(index::xmp_state(&p.xmp).is_none());
+
+        fs::write(&p.xmp, test_packet(4, false)).unwrap();
+        save_develop(&p);
+        assert_eq!(p.base().rating, Some(4));
+        assert_eq!(p.base().flag, Some(None));
+        let saved = load_sidecar(&p.sidecar);
+        assert_eq!(saved.rating, 4);
+        assert!(saved.flag.is_none());
+        assert_eq!(saved.extra[rapidroom::SYNC_BASE_KEY]["rating"], 4);
+    });
+}
