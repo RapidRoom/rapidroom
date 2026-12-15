@@ -134,7 +134,9 @@ def main():
     # The OpenVINO GPU plugin links the system OpenCL loader, which stays a weak dependency (Recommends in
     # the .deb and RPM). linuxdeploy must neither bundle it nor fail on a build host without it.
     excluded = [x for x in env.get('LINUXDEPLOY_EXCLUDED_LIBRARIES', '').split(';') if x]
-    env['LINUXDEPLOY_EXCLUDED_LIBRARIES'] = ';'.join([*excluded, 'libOpenCL.so*'])
+    if 'libOpenCL.so*' not in excluded:
+        excluded.append('libOpenCL.so*')
+    env['LINUXDEPLOY_EXCLUDED_LIBRARIES'] = ';'.join(excluded)
     OPENVINO.staged(root)  # Shipping packages must not silently use the stock fallback.
     if 'appimage' in args.bundles.split(','):
         OPENVINO.appimagetool()
