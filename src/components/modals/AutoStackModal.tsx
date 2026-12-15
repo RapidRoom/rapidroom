@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useTranslation } from 'react-i18next';
 import { Invokes } from '../../types/invokes';
+import { guardOfflineCommand } from '../../utils/offlinePolicy';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { acceptStackUpdates, StackUpdate } from '../../utils/photoStacks';
 
@@ -42,7 +43,7 @@ export default function AutoStackModal() {
     }
   };
   const apply = async () => {
-    if (!groups?.length) return;
+    if (!groups?.length || !guardOfflineCommand(Invokes.ApplyPhotoStacks)) return;
     setBusy(true);
     setError('');
     try {
