@@ -35,19 +35,6 @@ interface ImportSettings {
   organizeByDate: boolean;
 }
 
-export const confirmPermanentDelete = (message: string, remove: () => Promise<unknown>) =>
-  useUIStore.getState().setUI({
-    confirmModalState: {
-      confirmOnEnter: false,
-      confirmText: i18n.t('library.delete.deletePermanently'),
-      confirmVariant: 'destructive',
-      isOpen: true,
-      message,
-      onConfirm: () => void remove(),
-      title: i18n.t('library.delete.trashFailedTitle'),
-    },
-  });
-
 export const transferFiles = (kind: JobKind.Copy | JobKind.Move, sourcePaths: string[], destinationFolder: string) =>
   useProcessStore.getState().runJob(kind, { progress: { total: sourcePaths.length }, detail: destinationFolder }, () =>
     kind === JobKind.Copy

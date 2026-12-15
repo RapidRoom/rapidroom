@@ -336,11 +336,11 @@ fn receipt_identity(path: &Path, expected: &MoveFileStamp) -> std::io::Result<Mo
     if &open_move_file_stamp(&file)? != expected || &move_file_stamp(path)? != expected {
         return Err(changed());
     }
-    let timestamp = filetime::FileTime::from_system_time(expected.modified);
+    let modified = crate::library::two_phase_rename::system_time_parts(expected.modified);
     Ok(MoveReceipt {
         file_id: expected.identity,
         len: expected.len,
-        modified: (timestamp.unix_seconds(), timestamp.nanoseconds()),
+        modified,
         digest: digest.finalize().to_string(),
     })
 }
