@@ -1676,6 +1676,7 @@ const ImageCanvas = memo(
     const isGuidedPerspectiveActive = useEditorStore((state) => state.isGuidedPerspectiveActive);
     const isRelightPickerActive = useEditorStore((state) => state.isRelightPickerActive);
     const keyPickerMaskId = useEditorStore((state) => state.keyPickerMaskId);
+    const isMaskOverlayHidden = useEditorStore((state) => state.isMaskOverlayHidden && !state.maskHover);
     const activeRelightLightId = useEditorStore((state) => state.activeRelightLightId);
     const activeCenterMarker = useEditorStore((state) => state.activeCenterMarker);
     const isCenterMarkerSectionOpen = useUIStore(
@@ -3918,7 +3919,7 @@ const ImageCanvas = memo(
           ? (hoveredMarkerId === currentActiveSubMaskId && !isCloneOrHealActive) || isMaskControlHovered
             ? 1
             : 0
-          : isMaskControlHovered
+          : isMaskControlHovered || (isMasking && isMaskOverlayHidden)
             ? 0
             : 1;
 

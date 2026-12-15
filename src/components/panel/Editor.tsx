@@ -87,6 +87,7 @@ import { preserveCompareViewport } from '../../utils/compareViewport';
 import { interpretWheel, movedBeyondClick } from '../../utils/canvasControls';
 import { getVisibleImageRegion } from '../../utils/previewResolution';
 import { getDevicePixelRatio } from '../../utils/displayScale';
+import { MaskOverlayCache, maskHoverOverlayDef, maskOverlayKey } from '../../utils/rapidroom/maskHover';
 
 const parseRgb = (rgbStr: string): [number, number, number, number] => {
   const match = rgbStr.match(/[\d.]+/g);
@@ -268,6 +269,7 @@ export default function Editor({
   const activeAiPatchContainerId = useEditorStore((s) => s.activeAiPatchContainerId);
   const activeAiSubMaskId = useEditorStore((s) => s.activeAiSubMaskId);
   const isMaskControlHovered = useEditorStore((s) => s.isMaskControlHovered);
+  const maskHover = useEditorStore((s) => s.maskHover);
   const wgpuPhase = useEditorStore((s) => s.wgpuPhase);
   const clippingPreview = useEditorStore((s) => s.clippingPreview);
   const previewShowsInfluence = useEditorStore((s) => s.previewShowsInfluence);
@@ -329,6 +331,12 @@ export default function Editor({
   const pendingOverlayRequestRef = useRef<any>(null);
   const lastOverlayRequestRef = useRef<any>(null);
   const maskOverlayViewRef = useRef<MaskOverlayView | null>(null);
+  const shownMaskOverlayUrlRef = useRef<string | null>(null);
+  const maskOverlayRequestSeqRef = useRef(0);
+  const maskOverlayCachedSeqRef = useRef(0);
+  const [maskOverlayCache] = useState(
+    () => new MaskOverlayCache<MaskOverlayView>((url) => shownMaskOverlayUrlRef.current === url),
+  );
   const refreshMaskOverlayRef = useRef<() => void>(() => {});
   const animationFrameId = useRef<number | null>(null);
   const physicsFrameId = useRef<number | null>(null);
@@ -1673,7 +1681,7 @@ export default function Editor({
   const processOverlayQueue = useCallback(async () => {
     if (isGeneratingOverlayRef.current || !pendingOverlayRequestRef.current) return;
 
-    const { maskDef, jsAdjustments, isLive, sourceFrame } = pendingOverlayRequestRef.current;
+    const { maskDef, jsAdjustments, isLive, sourceFrame, seq, cacheKey } = pendingOverlayRequestRef.current;
     pendingOverlayRequestRef.current = null;
 
     const overlayView = getMaskOverlayView(isLive ? 0 : MASK_OVERLAY_MARGIN);
@@ -1723,6 +1731,13 @@ export default function Editor({
         const image = new Image();
         image.src = url;
         await image.decode().catch(() => {});
+        // An overlay made for an edit that has since changed must not enter the cache.
+        const cacheable = !!cacheKey && useEditorStore.getState().adjustments === jsAdjustments;
+        if (cacheKey && cacheable) maskOverlayCache.put(cacheKey, url, overlayView);
+        if (seq < maskOverlayCachedSeqRef.current || (!isLive && pendingOverlayRequestRef.current)) {
+          if (!cacheable) URL.revokeObjectURL(url);
+          return;
+        }
         maskOverlayViewRef.current = overlayView;
         setMaskOverlay({ url, region: overlayView.region });
       } else {
@@ -1739,28 +1754,51 @@ export default function Editor({
         requestAnimationFrame(processOverlayQueue);
       }
     }
-  }, [getMaskOverlayView]);
+  }, [getMaskOverlayView, maskOverlayCache]);
 
   useEffect(() => {
     const url = maskOverlay?.url;
+    shownMaskOverlayUrlRef.current = url ?? null;
     if (!url) return;
     return () => {
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setTimeout(() => {
+        if (!maskOverlayCache.has(url)) URL.revokeObjectURL(url);
+      }, 1000);
     };
-  }, [maskOverlay?.url]);
+  }, [maskOverlay?.url, maskOverlayCache]);
+
+  useEffect(() => () => maskOverlayCache.clear(), [maskOverlayCache]);
 
   const requestMaskOverlay = useCallback(
     (maskDef: any, currentAdjustments: any, isLive = false) => {
       lastOverlayRequestRef.current = maskDef;
+      const seq = ++maskOverlayRequestSeqRef.current;
+      const sourceFrame = maskFrameRef.current;
+      let cacheKey: string | null = null;
+      if (!isLive && maskDef?.visible) {
+        maskOverlayCache.sync(currentAdjustments);
+        cacheKey = maskOverlayKey(maskDef, sourceFrame);
+        const needed = getMaskOverlayView(0);
+        const cached = needed && maskOverlayCache.get(cacheKey, needed);
+        if (cached) {
+          pendingOverlayRequestRef.current = null;
+          maskOverlayCachedSeqRef.current = seq;
+          maskOverlayViewRef.current = cached.view;
+          setMaskOverlay({ url: cached.url, region: cached.view.region });
+          return;
+        }
+      }
       pendingOverlayRequestRef.current = {
         maskDef,
         jsAdjustments: currentAdjustments,
         isLive,
-        sourceFrame: maskFrameRef.current,
+        sourceFrame,
+        seq,
+        cacheKey,
       };
       processOverlayQueue();
     },
-    [processOverlayQueue],
+    [processOverlayQueue, getMaskOverlayView, maskOverlayCache],
   );
 
   refreshMaskOverlayRef.current = () => {
@@ -2264,6 +2302,9 @@ export default function Editor({
         };
       }
     }
+    if (activePanel === Panel.Masks && maskHover) {
+      maskDefForOverlay = maskHoverOverlayDef(adjustments.masks, maskHover) ?? maskDefForOverlay;
+    }
 
     requestMaskOverlay(isVideoPlaying ? null : maskDefForOverlay, useEditorStore.getState().adjustments);
   }, [
@@ -2274,6 +2315,7 @@ export default function Editor({
     activeAiPatchContainerId,
     imageRenderSize,
     isVideoPlaying,
+    maskHover,
   ]);
 
   useEffect(() => {
