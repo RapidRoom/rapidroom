@@ -473,7 +473,7 @@ fn strip_prefix_ignore_case<'a>(name: &'a str, prefix: &str) -> Option<&'a str> 
 
 /// DateTimeOriginal plus SubSecTimeOriginal, so bursts sort in shooting order.
 fn capture_time(path: &Path, facts: &PhotoFacts) -> DateTime<Utc> {
-    let base = crate::metadata::exif_processing::get_creation_date_from_path(path);
+    let base = crate::library::capture_dates::name_date_or_legacy(path);
     let sub_seconds = facts
         .exif()
         .get("SubSecTimeOriginal")

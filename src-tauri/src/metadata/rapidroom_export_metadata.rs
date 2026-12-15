@@ -1,5 +1,13 @@
 use super::*;
 
+/// `{year}` in the Copyright text becomes the photo's capture year in the exported file only.
+pub fn expand_copyright_year(value: String, capture_year: Option<i32>) -> String {
+    match capture_year {
+        Some(year) => value.replace("{year}", &year.to_string()),
+        None => value,
+    }
+}
+
 pub fn set_iso(
     metadata: &mut Metadata,
     iso: u32,

@@ -19,6 +19,7 @@ interface FlagTogglesProps {
   onToggle(flag: ImageFlag): void;
   inactiveClassName: string;
   disabled?: boolean;
+  disabledReason?: string;
   size?: number;
   showShortcuts?: boolean;
   className?: string;
@@ -29,6 +30,7 @@ export default function FlagToggles({
   onToggle,
   inactiveClassName,
   disabled = false,
+  disabledReason,
   size = 18,
   showShortcuts = false,
   className,
@@ -52,7 +54,7 @@ export default function FlagToggles({
             onClick={() => onToggle(option)}
             aria-pressed={isActive}
             aria-label={t(FLAG_TOOLTIP_KEYS[option])}
-            data-tooltip={t(FLAG_TOOLTIP_KEYS[option])}
+            data-tooltip={disabled && disabledReason ? disabledReason : t(FLAG_TOOLTIP_KEYS[option])}
             {...shortcut(showShortcuts && !disabled ? FLAG_SHORTCUTS[option] : null)}
           >
             <Icon

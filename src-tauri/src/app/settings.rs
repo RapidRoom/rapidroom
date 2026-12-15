@@ -799,6 +799,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub enable_folder_image_counts: Option<bool>,
     #[serde(default)]
+    pub enable_offline_browsing: Option<bool>,
+    #[serde(default)]
     pub display_edit_icon: Option<bool>,
     #[serde(default)]
     pub enable_xmp_sync: Option<bool>,
@@ -976,6 +978,12 @@ pub struct AppSettings {
     pub slider_reset_target: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duplicate_keep_rules: Option<Value>,
+    /// Offer "Import from card" when a memory card is mounted; `None` means on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_detection: Option<bool>,
+    /// Saved card import settings (name, destination, folders, file names), owned by the UI.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub import_presets: Option<Value>,
 }
 
 const UI_SCALE_MIN: f64 = 0.5;
@@ -1094,6 +1102,7 @@ impl Default for AppSettings {
             #[cfg(not(target_os = "android"))]
             high_res_zoom_multiplier: Some(1.0),
             enable_folder_image_counts: Some(false),
+            enable_offline_browsing: Some(true),
             display_edit_icon: Some(true),
             enable_xmp_sync: Some(true),
             create_xmp_if_missing: Some(false),
@@ -1193,6 +1202,8 @@ impl Default for AppSettings {
             },
             slider_reset_target: None,
             duplicate_keep_rules: None,
+            card_detection: None,
+            import_presets: None,
         }
     }
 }

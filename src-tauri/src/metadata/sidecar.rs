@@ -77,6 +77,8 @@ pub struct ImageMetadata {
     /// Source file (mtime ns, size) when `exif` was read from it; see `read_rrexif_sidecar`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exif_stamp: Option<(u128, u64)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture_time_override: Option<String>,
     #[serde(flatten)]
     pub extra: serde_json::Map<String, Value>,
 }
@@ -96,6 +98,7 @@ impl Default for ImageMetadata {
             tags: None,
             exif: None,
             exif_stamp: None,
+            capture_time_override: None,
             extra: serde_json::Map::new(),
         }
     }

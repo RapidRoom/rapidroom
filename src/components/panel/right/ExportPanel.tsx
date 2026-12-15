@@ -68,6 +68,7 @@ import {
 import ImmichExportOptions, { useImmichExportAvailable, useImmichExportChoice } from '../../immich/ImmichExportOptions';
 import { prepareImmichExport } from '../../../utils/immichApi';
 import { formatBytes } from '../../../utils/formatBytes';
+import { guardOfflineCommand } from '../../../utils/offlinePolicy';
 import { confirmExportGpuLimit } from '../../../utils/rapidroom/exportGpuLimit';
 import { watermarkExportSettings } from '../../../utils/watermark';
 
@@ -573,6 +574,7 @@ export default function ExportPanel({
     </>
   );
   const handleExport = async () => {
+    if (!guardOfflineCommand(Invokes.ExportImages)) return;
     if (
       numImages === 0 ||
       submittingExport.current ||
