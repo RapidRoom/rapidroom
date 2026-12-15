@@ -1,0 +1,348 @@
+use super::*;
+use crate::catalog::keywords::{KeywordFlags, Node, Tree, path_key};
+use crate::library::file_ops::card_mode_test_support::CardMode;
+use crate::metadata::sidecar::{self, Gps, ImageFlag, Location, apply_user_rating};
+
+thread_local! {
+    pub(crate) static RULES: std::cell::RefCell<Option<Arc<Tree>>> = const { std::cell::RefCell::new(None) };
+}
+
+struct Photo {
+    _catalog: MutexGuard<'static, ()>,
+    _dir: tempfile::TempDir,
+    raw: PathBuf,
+    sidecar: PathBuf,
+    xmp: PathBuf,
+}
+
+impl Photo {
+    fn new() -> Self {
+        let catalog = index::rapidroom_tests::catalog_guard();
+        configure(&crate::app::settings::AppSettings {
+            enable_xmp_sync: Some(true),
+            create_xmp_if_missing: Some(true),
+            ..Default::default()
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let raw = dir.path().join("IMG.ARW");
+        let sidecar = get_primary_sidecar_path(&raw);
+        let xmp = raw.with_extension("xmp");
+        fs::write(&raw, []).unwrap();
+        fs::write(
+            &sidecar,
+            serde_json::to_vec(&ImageMetadata::default()).unwrap(),
+        )
+        .unwrap();
+        Self {
+            _catalog: catalog,
+            _dir: dir,
+            raw,
+            sidecar,
+            xmp,
+        }
+    }
+
+    fn edit(&self, change: impl FnOnce(&mut ImageMetadata)) -> ImageMetadata {
+        sidecar::update_sidecar_file(&self.sidecar, change).unwrap()
+    }
+
+    fn rate(&self, rating: u8) {
+        let snapshot = self.edit(|metadata| apply_user_rating(metadata, rating));
+        assert!(sync_metadata_to_xmp(
+            &self.raw,
+            &self.sidecar,
+            &snapshot,
+            true
+        ));
+    }
+
+    fn packet(&self) -> String {
+        fs::read_to_string(&self.xmp).unwrap()
+    }
+
+    fn base(&self) -> Fields {
+        let state = index::xmp_state(&self.xmp).unwrap();
+        let packet = self.packet();
+        assert_eq!(state.hash, content_hash(packet.as_bytes()));
+        let actual = fields::read(&rdf::parse(&packet).unwrap(), &Fields::default(), &[]);
+        assert_eq!(actual.to_json(), state.base);
+        actual
+    }
+}
+
+impl Drop for Photo {
+    fn drop(&mut self) {
+        RULES.with(|rules| rules.replace(None));
+        configure(&crate::app::settings::AppSettings::default());
+    }
+}
+
+#[test]
+fn rating_writes_all_fields_and_external_rating_does_not_clear_them() {
+    let p = Photo::new();
+    assert!(targets(&p.raw, LISTING_TTL).unwrap().existing.is_empty());
+    let mut wanted = Meta {
+        flag: Some(ImageFlag::Pick),
+        label: Some("blue".into()),
+        title: "Final & approved".into(),
+        caption: "Waves < dusk".into(),
+        creator: "Photographer".into(),
+        copyright: "© 2026".into(),
+        keywords: vec![vec!["Places".into(), "Beach".into()]],
+        location: Some(Location {
+            sublocation: "Shore".into(),
+            city: "Honolulu".into(),
+            state: "Hawaii".into(),
+            country: "United States".into(),
+            country_code: "USA".into(),
+        }),
+        gps: Some(Gps {
+            lat: 21.25,
+            lon: -157.75,
+            alt: Some(-1.25),
+        }),
+        ..Default::default()
+    };
+    p.edit(|metadata| metadata.meta = wanted.clone());
+    p.rate(4);
+    wanted.rating = 4;
+    assert_eq!(p.base(), Fields::from_meta(&wanted));
+    assert_eq!(
+        recorded_meta(&p.raw, &p.sidecar).unwrap().title,
+        wanted.title
+    );
+    let changed = p.packet().replace("xmp:Rating=\"4\"", "xmp:Rating=\"2\" ");
+    fs::write(&p.xmp, changed).unwrap();
+    assert!(reconcile(&p.raw, &p.sidecar, true).changed);
+    wanted.rating = 2;
+    assert_eq!(
+        Fields::from_meta(&load_sidecar(&p.sidecar).meta),
+        Fields::from_meta(&wanted)
+    );
+    assert_eq!(p.base(), Fields::from_meta(&wanted));
+}
+
+#[test]
+fn keyword_rename_and_final_removal_reach_both_bags() {
+    let p = Photo::new();
+    p.edit(|m| m.keywords = vec![vec!["Vacation".into()]]);
+    assert!(write_now(&p.raw, &p.sidecar, false));
+    assert_eq!(extract_xmp_tags(&p.packet()), ["Vacation"]);
+    p.edit(|m| m.keywords = vec![vec!["Travel".into()]]);
+    assert!(write_now(&p.raw, &p.sidecar, true));
+    assert_eq!(extract_xmp_tags(&p.packet()), ["Travel"]);
+    assert_eq!(extract_xmp_hierarchy(&p.packet()), ["Travel"]);
+    p.edit(|m| m.keywords.clear());
+    assert!(write_now(&p.raw, &p.sidecar, false));
+    assert!(extract_xmp_tags(&p.packet()).is_empty());
+    assert!(extract_xmp_hierarchy(&p.packet()).is_empty());
+    assert!(p.base().known_keywords().is_empty());
+    assert!(load_shown(&p.raw, &p.sidecar, true).keywords.is_empty());
+}
+
+#[test]
+fn private_packet_entries_leave_while_public_beach_and_export_rules_survive() {
+    let p = Photo::new();
+    let mut tree = Tree::default();
+    for (name, flags) in [
+        (
+            "Private",
+            KeywordFlags {
+                private: true,
+                ..Default::default()
+            },
+        ),
+        (
+            "SecretClient",
+            KeywordFlags {
+                private: true,
+                ..Default::default()
+            },
+        ),
+        (
+            "Group",
+            KeywordFlags {
+                container: true,
+                ..Default::default()
+            },
+        ),
+        ("Beach", KeywordFlags::default()),
+        (
+            "Internal",
+            KeywordFlags {
+                include_on_export: false,
+                ..Default::default()
+            },
+        ),
+    ] {
+        let path = vec![name.to_owned()];
+        let id = path_key(&path);
+        tree.nodes.insert(
+            id.clone(),
+            Node {
+                id,
+                path,
+                name: name.to_owned(),
+                flags,
+                synonyms: vec![format!("{name} alias")],
+                parent: None,
+                children: Vec::new(),
+            },
+        );
+    }
+    RULES.with(|rules| rules.replace(Some(Arc::new(tree))));
+    let packet = test_packet(2, false).replace("Hawaii", "SecretClient</rdf:li><rdf:li>Private</rdf:li><rdf:li>Beach")
+        .replace("</dc:subject>", r#"</dc:subject><lr:hierarchicalSubject xmlns:lr="http://ns.adobe.com/lightroom/1.0/"><rdf:Bag><rdf:li>Private|Beach</rdf:li><rdf:li>Beach</rdf:li></rdf:Bag></lr:hierarchicalSubject>"#);
+    fs::write(&p.xmp, packet).unwrap();
+    p.edit(|m| {
+        m.keywords = vec![
+            vec!["Beach".into()],
+            vec!["Group".into()],
+            vec!["Internal".into()],
+        ]
+    });
+    p.rate(5);
+    let output = p.packet();
+    assert_eq!(extract_xmp_tags(&output), ["Beach", "Beach alias"]);
+    assert_eq!(
+        extract_xmp_hierarchy(&output),
+        ["Beach", "Group", "Internal"]
+    );
+    assert!(!output.contains("Private") && !output.contains("SecretClient"));
+    assert_eq!(p.base().known_keywords().len(), 3);
+}
+
+#[test]
+fn preserved_culling_uses_the_actual_packet_as_base() {
+    let p = Photo::new();
+    fs::write(&p.xmp, test_packet(2, true)).unwrap();
+    let snapshot = p.edit(|m| {
+        apply_user_rating(m, 5);
+        m.label = Some("green".into());
+    });
+    for culling in [
+        rapidroom::XmpCullingUpdate::Preserve,
+        rapidroom::XmpCullingUpdate::Label,
+    ] {
+        assert!(rapidroom::sync_xmp_retaining_subjects(
+            &p.raw,
+            &p.sidecar,
+            &snapshot,
+            false,
+            culling,
+            |_| true
+        ));
+        let actual = p.base();
+        assert_eq!(actual.rating, Some(2));
+        assert_eq!(actual.flag, Some(Some(ImageFlag::Pick)));
+        assert_eq!(
+            actual.label.is_some(),
+            matches!(culling, rapidroom::XmpCullingUpdate::Label)
+        );
+    }
+}
+
+#[test]
+fn permanent_refusals_are_finished_jobs() {
+    let p = Photo::new();
+    p.edit(|m| apply_user_rating(m, 5));
+    {
+        let _card = CardMode::on(p.raw.parent().unwrap());
+        assert!(write_now(&p.raw, &p.sidecar, false));
+        assert!(!p.xmp.exists());
+    }
+    for content in ["<!DOCTYPE x><x/>", "<broken>"] {
+        if content == "<broken>" {
+            for n in 0..100 {
+                let name = if n == 0 {
+                    "xmp.bak".into()
+                } else {
+                    format!("xmp.bak.{n}")
+                };
+                fs::write(p.raw.with_extension(name), []).unwrap();
+            }
+        }
+        fs::write(&p.xmp, content).unwrap();
+        assert!(write_now(&p.raw, &p.sidecar, false));
+        assert_eq!(p.packet(), content);
+        assert!(index::xmp_state(&p.xmp).is_none());
+    }
+}
+
+#[test]
+fn concurrent_keyword_and_rating_edits_use_the_latest_sidecar() {
+    let p = Photo::new();
+    let (raw, sidecar) = (&p.raw, &p.sidecar);
+    let start = std::sync::Barrier::new(2);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let stale = sidecar::update_sidecar_file(sidecar, |m| apply_user_rating(m, 4)).unwrap();
+            start.wait();
+            assert!(sync_metadata_to_xmp(raw, sidecar, &stale, true));
+        });
+        scope.spawn(|| {
+            sidecar::update_sidecar_file(sidecar, |m| m.keywords = vec![vec!["Shore".into()]])
+                .unwrap();
+            start.wait();
+            assert!(write_now(raw, sidecar, true));
+        });
+    });
+    let actual = p.base();
+    assert_eq!(actual.rating, Some(4));
+    assert_eq!(extract_xmp_tags(&p.packet()), ["Shore"]);
+}
+
+#[test]
+fn queued_writes_respect_ownership_and_dual_sidecar_mtimes() {
+    let p = Photo::new();
+    let jpeg = p.raw.with_extension("JPG");
+    let jpeg_xmp = p.raw.with_extension("JPG.xmp");
+    let jpeg_sidecar = get_primary_sidecar_path(&jpeg);
+    let darktable = p.raw.with_extension("ARW.xmp");
+    fs::write(&jpeg, []).unwrap();
+    fs::write(&p.xmp, test_packet(1, false)).unwrap();
+    fs::write(&darktable, test_packet(3, false)).unwrap();
+    fs::File::open(&p.xmp)
+        .unwrap()
+        .set_modified(std::time::SystemTime::UNIX_EPOCH)
+        .unwrap();
+    p.edit(|m| apply_user_rating(m, 4));
+    sidecar::update_sidecar_file(&jpeg_sidecar, |m| apply_user_rating(m, 5)).unwrap();
+    assert!(write_now(&p.raw, &p.sidecar, false));
+    assert!(write_now(&jpeg, &jpeg_sidecar, false));
+    assert_eq!(p.packet(), test_packet(1, false));
+    assert_eq!(
+        extract_xmp_rating(&fs::read_to_string(darktable).unwrap()),
+        Some(4)
+    );
+    assert_eq!(
+        extract_xmp_rating(&fs::read_to_string(jpeg_xmp).unwrap()),
+        Some(5)
+    );
+}
+
+#[test]
+fn newest_wins_conflicts_record_the_actual_rating() {
+    rapidroom::TEST_POLICY.with(|policy| {
+        policy.set(Some(XmpPolicy {
+            newest_wins: true,
+            ..Default::default()
+        }))
+    });
+    let p = Photo::new();
+    p.rate(3);
+    let saved = p.edit(|m| apply_user_rating(m, 5));
+    fs::write(
+        &p.xmp,
+        p.packet().replace("xmp:Rating=\"3\"", "xmp:Rating=\"1\""),
+    )
+    .unwrap();
+    fs::File::open(&p.sidecar)
+        .unwrap()
+        .set_modified(std::time::SystemTime::UNIX_EPOCH)
+        .unwrap();
+    assert!(sync_metadata_to_xmp(&p.raw, &p.sidecar, &saved, true));
+    assert_eq!(p.base().rating, Some(1));
+    assert_eq!(load_sidecar(&p.sidecar).rating, 1);
+    rapidroom::TEST_POLICY.with(|policy| policy.set(None));
+}

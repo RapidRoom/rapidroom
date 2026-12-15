@@ -184,7 +184,15 @@ fn lookup(
         }
         current = elements[idx].parent;
     }
-    String::new()
+    match prefix {
+        "rdf" => RDF,
+        "xmp" => "http://ns.adobe.com/xap/1.0/",
+        "dc" => "http://purl.org/dc/elements/1.1/",
+        "lr" => "http://ns.adobe.com/lightroom/1.0/",
+        "darktable" => "http://darktable.sf.net/",
+        _ => "",
+    }
+    .to_string()
 }
 
 fn scan_element(

@@ -1,9 +1,9 @@
 use crate::library::file_ops;
 use crate::library::sidecars::parse_virtual_path;
 use crate::library::tagging::{COLOR_TAG_PREFIX, USER_TAG_PREFIX};
-use crate::metadata::sidecar::{
-    ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating, get_primary_sidecar_path,
-};
+#[cfg(test)]
+use crate::metadata::sidecar::get_primary_sidecar_path;
+use crate::metadata::sidecar::{ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating};
 use crate::metadata::xmp_dom;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -12,11 +12,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
+#[path = "rapidroom_writer.rs"]
+pub(crate) mod rapidroom_writer;
 #[path = "../rapidroom_xmp.rs"]
 mod rapidroom_xmp;
 #[cfg(test)]
 pub(crate) use rapidroom_xmp::TEST_POLICY;
 use rapidroom_xmp::*;
+pub(crate) use rapidroom_xmp::{DARKTABLE_TAG_PREFIX, darktable_labels, new_xmp_path};
 pub(crate) use rapidroom_xmp::{
     SYNC_BASE_KEY, XmpCullingUpdate, XmpPolicy, import_xmp_subjects, load_sidecar_syncing_xmp,
     sync_xmp_retaining_subjects,

@@ -1,7 +1,9 @@
+use super::rapidroom::{self, XmpCullingUpdate};
 use super::rdf::{Doc, Key, Ns, Patch};
 use crate::catalog::export_keywords::{self, KeywordTarget};
 use crate::catalog::keywords::Tree;
 use crate::metadata::sidecar::{Gps, ImageFlag, Location, Meta, USER_TAG_PREFIX};
+use crate::metadata::xmp_dom;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
@@ -62,6 +64,13 @@ const fn key(ns: Ns, local: &'static str) -> Key {
     Key { ns, local }
 }
 
+const SUBJECT_ENCODING: Key = key(
+    Ns {
+        uris: &["https://rapidroom.org/ns/metadata/1.0/"],
+        prefix: "rr",
+    },
+    "SubjectEncoding",
+);
 const RATING: Key = key(XMP, "Rating");
 const LABEL: Key = key(XMP, "Label");
 const PICK: Key = key(XMP_DM, "pick");
@@ -191,10 +200,15 @@ impl Fields {
     }
 
     pub fn written(meta: &Meta) -> Fields {
-        let rules = export_keywords::rules();
+        Self::for_export(meta, export_keywords::rules().as_deref())
+    }
+
+    fn for_export(meta: &Meta, rules: Option<&Tree>) -> Fields {
         let mut fields = Fields::from_meta(meta);
+        if let Some(paths) = &mut fields.keywords {
+            paths.0.retain(|path| !meta.from_ai.contains(path));
+        }
         fields.keywords = rules
-            .as_deref()
             .zip(fields.keywords)
             .map(|(rules, Keywords(paths))| Keywords(export_keywords::visible(&paths, rules)));
         fields
@@ -400,7 +414,11 @@ fn split_paths(items: &[String], separator: char, known: &[Vec<String>]) -> Vec<
 }
 
 fn flat_keywords(subject: &[String], known: &[Vec<String>]) -> Vec<Vec<String>> {
-    let names = clean_keywords(subject.iter().map(|name| vec![name.clone()]));
+    let names = clean_keywords(
+        subject
+            .iter()
+            .map(|name| crate::metadata::sidecar::keyword_path(name)),
+    );
     let present: HashSet<&str> = names.iter().map(|name| name[0].as_str()).collect();
     let mut keywords: Vec<Vec<String>> = known
         .iter()
@@ -528,23 +546,16 @@ fn read_flag(
     })
 }
 
-fn has_legacy_keywords(doc: &Doc) -> bool {
-    [SUBJECT, HIERARCHY, TAGS_LIST].into_iter().any(|key| {
-        doc.list(key)
-            .is_some_and(|items| items.iter().any(|item| item.starts_with(USER_TAG_PREFIX)))
-    })
-}
-
 fn keyword_items(doc: &Doc, key: Key) -> Option<Vec<String>> {
-    doc.list(key).map(|items| {
-        items
-            .into_iter()
-            .map(|item| match item.strip_prefix(USER_TAG_PREFIX) {
-                Some(name) => name.to_string(),
-                None => item,
-            })
-            .collect()
-    })
+    let mut items = doc.list(key)?;
+    if doc.simple(SUBJECT_ENCODING).as_deref() != Some("literal-v1") {
+        for item in &mut items {
+            if let Some(name) = item.strip_prefix(USER_TAG_PREFIX) {
+                *item = name.to_owned();
+            }
+        }
+    }
+    Some(items)
 }
 
 fn read_keywords(doc: &Doc, known: &[Vec<String>]) -> Option<Keywords> {
@@ -570,11 +581,12 @@ fn read_keywords(doc: &Doc, known: &[Vec<String>]) -> Option<Keywords> {
         subject
             .unwrap_or_default()
             .into_iter()
-            .map(|name| vec![name]),
+            .map(|name| crate::metadata::sidecar::keyword_path(&name)),
     )
     .into_iter()
     .filter(|name| !covered.contains(&name[0]))
     .collect();
+    keywords.retain(|path| !path.join("|").starts_with(rapidroom::DARKTABLE_TAG_PREFIX));
     keywords.extend(extra);
     Some(Keywords(clean_keywords(keywords)))
 }
@@ -723,7 +735,13 @@ fn in_step<T: PartialEq>(
     }
 }
 
-fn write_label(patch: &mut Patch, doc: &Doc, meta: &Meta, base: &Fields) {
+fn write_label(
+    patch: &mut Patch,
+    doc: &Doc,
+    meta: &Meta,
+    base: &Fields,
+    parsed: &xmp_dom::Metadata,
+) {
     let label = meta
         .label
         .as_deref()
@@ -745,13 +763,13 @@ fn write_label(patch: &mut Patch, doc: &Doc, meta: &Meta, base: &Fields) {
             None => patch.clear(LABEL),
         }
     }
-    if doc.has(COLOR_LABELS) && !in_step(darktable_label(doc), &label, base) {
-        let items: Vec<String> = label
-            .as_deref()
-            .and_then(|color| DARKTABLE_LABELS.iter().position(|known| *known == color))
-            .map(|index| vec![index.to_string()])
-            .unwrap_or_default();
-        patch.put_list(COLOR_LABELS, "Seq", &items);
+    if let Some(labels) = rapidroom::darktable_labels(parsed, label.as_deref()) {
+        if labels.is_empty() {
+            patch.clear(COLOR_LABELS);
+        } else {
+            let items: Vec<_> = labels.iter().map(u8::to_string).collect();
+            patch.put_list(COLOR_LABELS, "Seq", &items);
+        }
     }
     if let Some(value) = doc.simple(COLOR_LABEL)
         && !in_step(numbered_label(Some(value)), &label, base)
@@ -797,9 +815,15 @@ fn windows_stars(value: i64) -> i64 {
 }
 
 fn write_rating(patch: &mut Patch, doc: &Doc, meta: &Meta) {
-    let rating = rating_value(meta);
+    let rating = if meta.flag == Some(ImageFlag::Reject) {
+        -1
+    } else {
+        rating_value(meta)
+    };
     let current = doc.simple(RATING).and_then(|value| parse_number(&value));
-    if current != Some(rating) && (current.is_some() || rating != 0) {
+    if current != Some(rating)
+        && (current.is_some() || rating != 0 || meta.rating_is_explicit || meta.flag_is_explicit)
+    {
         patch.put(RATING, &rating.to_string());
     }
     let stars = i64::from(meta.rating.min(5));
@@ -825,20 +849,27 @@ fn write_keywords(
     current: &Fields,
     wanted: &Fields,
     withheld: &[String],
-    rules: Option<&Tree>,
-    force: bool,
+    options: &PatchOptions,
 ) {
-    let (Some(rules), Some(Keywords(paths))) = (rules, &wanted.keywords) else {
+    let rules = options.rules;
+    let Some(Keywords(paths)) = &wanted.keywords else {
         return;
     };
     let shown = current
         .keywords
         .as_ref()
         .map(|Keywords(paths)| Keywords(export_keywords::visible(paths, rules)));
-    let (subject, hierarchical) =
+    let (mut subject, mut hierarchical) =
         export_keywords::export_keywords(paths, rules, KeywordTarget::Sidecar);
+    super::rapidroom_writer::keyword_order(
+        options.parsed,
+        paths,
+        rules,
+        &mut subject,
+        &mut hierarchical,
+    );
     let lists = [
-        (SUBJECT, None, subject),
+        (SUBJECT, Some('|'), subject),
         (HIERARCHY, Some('|'), hierarchical),
         (TAGS_LIST, Some('/'), joined(paths, "/")),
         (LAST_KEYWORD, Some('/'), joined(paths, "/")),
@@ -863,19 +894,46 @@ fn write_keywords(
                 })
         });
     let [(_, _, subject), (_, _, hierarchical), rest @ ..] = &lists;
-    let rules_changed =
-        force && !(same_items(doc, HIERARCHY, hierarchical) && same_items(doc, SUBJECT, subject));
-    if !differs(&shown, &wanted.keywords) && !has_legacy_keywords(doc) && !rules_changed && !leaked
-    {
+    let rules_changed = (options.rewrite
+        || paths.iter().any(|path| {
+            (1..=path.len()).any(|depth| {
+                rules.at(&path[..depth]).is_some_and(|node| {
+                    !node.synonyms.is_empty() || node.flags != Default::default()
+                })
+            })
+        }))
+        && !(same_items(doc, HIERARCHY, hierarchical) && same_items(doc, SUBJECT, subject));
+    let legacy = !options.parsed.literal_subjects
+        && matches!(
+            options.parsed.toolkit.as_deref(),
+            Some("RapidRAW" | "RapidRoom")
+        )
+        && options
+            .parsed
+            .tags
+            .iter()
+            .any(|term| term.starts_with(USER_TAG_PREFIX));
+    if !differs(&shown, &wanted.keywords) && !rules_changed && !leaked && !legacy {
         return;
     }
-    if paths.is_empty() {
+    if hierarchical.is_empty() && subject.is_empty() {
         for key in [HIERARCHY, SUBJECT, TAGS_LIST, LAST_KEYWORD, CATALOG_SETS] {
             patch.clear(key);
         }
         return;
     }
-    patch.put_list(HIERARCHY, "Bag", hierarchical);
+    if subject
+        .iter()
+        .chain(hierarchical)
+        .any(|term| term.starts_with(USER_TAG_PREFIX))
+    {
+        patch.put(SUBJECT_ENCODING, "literal-v1");
+    }
+    if hierarchical.is_empty() {
+        patch.clear(HIERARCHY);
+    } else {
+        patch.put_list(HIERARCHY, "Bag", hierarchical);
+    }
     if subject.is_empty() {
         patch.clear(SUBJECT);
     } else {
@@ -959,28 +1017,26 @@ fn write_gps(patch: &mut Patch, doc: &Doc, current: &Fields, wanted: &Fields) {
     }
 }
 
-pub fn patch(doc: &Doc, meta: &Meta, base: &Fields, keywords: bool) -> Option<String> {
-    let current = read(doc, base, base.known_keywords());
-    let wanted = Fields::written(meta);
-    let rules = export_keywords::rules();
-    let withheld = rules
-        .as_deref()
-        .map(|rules| export_keywords::withheld(&meta.keywords, rules))
-        .unwrap_or_default();
-    let mut patch = Patch::new(doc);
+pub struct PatchOptions<'a> {
+    pub parsed: &'a xmp_dom::Metadata,
+    pub culling: XmpCullingUpdate,
+    pub rewrite: bool,
+    pub rules: &'a Tree,
+}
 
-    write_rating(&mut patch, doc, meta);
-    write_flag(&mut patch, doc, meta, base);
-    write_label(&mut patch, doc, meta, base);
-    write_keywords(
-        &mut patch,
-        doc,
-        &current,
-        &wanted,
-        &withheld,
-        rules.as_deref(),
-        keywords,
-    );
+pub fn patch(doc: &Doc, meta: &Meta, base: &Fields, options: PatchOptions) -> Option<String> {
+    let current = read(doc, base, base.known_keywords());
+    let wanted = Fields::for_export(meta, Some(options.rules));
+    let withheld = export_keywords::withheld(&meta.keywords, options.rules);
+    let mut patch = Patch::new(doc);
+    if matches!(options.culling, XmpCullingUpdate::All) {
+        write_rating(&mut patch, doc, meta);
+        write_flag(&mut patch, doc, meta, base);
+    }
+    if !matches!(options.culling, XmpCullingUpdate::Preserve) {
+        write_label(&mut patch, doc, meta, base, options.parsed);
+    }
+    write_keywords(&mut patch, doc, &current, &wanted, &withheld, &options);
     write_text(&mut patch, TITLE, "Alt", &current.title, &wanted.title);
     write_text(
         &mut patch,

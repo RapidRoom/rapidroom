@@ -33,6 +33,12 @@ pub fn invalidate() {
 }
 
 pub fn rules() -> Option<Arc<Tree>> {
+    #[cfg(test)]
+    if let Some(tree) =
+        crate::metadata::xmp::rapidroom_tests::RULES.with(|rules| rules.borrow().clone())
+    {
+        return Some(tree);
+    }
     let generation = GENERATION.load(Ordering::SeqCst);
     if let Some((cached, tree)) = RULES
         .read()
