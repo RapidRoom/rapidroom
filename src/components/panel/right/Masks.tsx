@@ -29,7 +29,6 @@ import { TextWeights } from '../../../types/typography';
 import type { ParseKeys } from 'i18next';
 import type { LucideIcon } from 'lucide-react';
 import { Mask, MaskType } from '../../../types/masks';
-export type { MaskLine, MaskParameters } from '../../../types/masks';
 
 export interface MaskParameterConfig {
   defaultValue: number;
@@ -199,45 +198,6 @@ export const AI_GENERATIVE_CREATION_TYPES: Array<MaskType> = [
     icon: Pentagon,
     name: 'Polygon',
     type: Mask.Polygon,
-  },
-];
-
-export const OTHERS_MASK_TYPES: Array<MaskType> = [
-  {
-    disabled: false,
-    icon: BringToFront,
-    name: 'Depth',
-    type: Mask.AiDepth,
-  },
-  {
-    disabled: false,
-    icon: Droplet,
-    name: 'Color',
-    type: Mask.Color,
-  },
-  {
-    disabled: false,
-    icon: Sun,
-    name: 'Luminance',
-    type: Mask.Luminance,
-  },
-  {
-    disabled: false,
-    icon: Brush,
-    name: 'Brush',
-    type: Mask.Brush,
-  },
-  {
-    disabled: false,
-    icon: Droplets,
-    name: 'Flow',
-    type: Mask.Flow,
-  },
-  {
-    disabled: false,
-    icon: RectangleHorizontal,
-    name: 'Whole Image',
-    type: Mask.All,
   },
 ];
 

@@ -153,7 +153,7 @@ pub struct GlobalAdjustments {
     pub color_grading_global: ColorGradeSettings,
     pub color_grading_blending: f32,
     pub color_grading_balance: f32,
-    _pad2: f32,
+    pub texel_scale: f32,
     _pad3: f32,
 
     pub color_calibration: ColorCalibrationSettings,
@@ -815,7 +815,7 @@ fn get_global_adjustments_from_json(
         } else {
             0.0
         },
-        _pad2: 0.0,
+        texel_scale: 1.0,
         _pad3: 0.0,
 
         color_calibration: color_cal_settings,

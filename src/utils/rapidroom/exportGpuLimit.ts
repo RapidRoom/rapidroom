@@ -18,7 +18,7 @@ export interface ExportClampPreflight {
   clamped: ExportClampedPhoto[];
 }
 
-export function isExportClampPreflight(value: unknown): value is ExportClampPreflight {
+function isExportClampPreflight(value: unknown): value is ExportClampPreflight {
   return (
     typeof value === 'object' &&
     value !== null &&
@@ -27,7 +27,7 @@ export function isExportClampPreflight(value: unknown): value is ExportClampPref
   );
 }
 
-export function formatExportDimension(value: number, locale?: string): string {
+function formatExportDimension(value: number, locale?: string): string {
   return value.toLocaleString(locale);
 }
 

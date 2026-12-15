@@ -193,7 +193,7 @@ fn file_stamp(path: &Path) -> io::Result<FileStamp> {
     if !meta.is_file() {
         return Err(io::Error::other("expected a regular file"));
     }
-    let modified = filetime::FileTime::from_last_modification_time(&meta);
+    let modified = filetime::FileTime::from_system_time(meta.modified()?);
     Ok(FileStamp {
         identity: entry_identity(&meta)?,
         size: meta.len(),

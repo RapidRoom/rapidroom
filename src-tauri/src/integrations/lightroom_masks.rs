@@ -1054,14 +1054,14 @@ struct Element {
 
 fn element_from_start(start: &BytesStart) -> Element {
     Element {
-        name: String::from_utf8_lossy(start.name().as_ref()).into_owned(),
+        name: start.name().as_ref().to_owned(),
         attributes: start
             .attributes()
             .with_checks(false)
             .filter_map(Result::ok)
             .map(|attribute| {
                 (
-                    String::from_utf8_lossy(attribute.key.as_ref()).into_owned(),
+                    attribute.key.as_ref().to_owned(),
                     attribute
                         .normalized_value(XmlVersion::Implicit1_0)
                         .map(|value| value.into_owned())
@@ -1094,18 +1094,16 @@ fn parse_xml_tree(content: &str) -> Option<Element> {
                 stack.last_mut()?.children.push(element);
             }
             Event::Text(text) => {
-                if let Ok(text) = text.decode() {
-                    stack.last_mut()?.text.push_str(&text);
-                }
+                stack.last_mut()?.text.push_str(text.as_ref());
             }
             Event::GeneralRef(reference) => {
-                let raw = reference.decode().ok()?;
+                let raw = reference.as_ref();
                 stack
                     .last_mut()?
                     .text
                     .push_str(&quick_xml::escape::unescape(&format!("&{raw};")).ok()?);
             }
-            Event::CData(text) => stack.last_mut()?.text.push_str(&text.decode().ok()?),
+            Event::CData(text) => stack.last_mut()?.text.push_str(text.as_ref()),
             Event::DocType(_) => return None,
             Event::Eof => break,
             _ => {}

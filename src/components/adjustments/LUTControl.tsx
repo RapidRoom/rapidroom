@@ -152,7 +152,15 @@ export default function LUTControl({
       isActive = false;
       cancelAnimationFrame(frame);
     };
-  }, [isExpanded, selectedImagePath, isImageReady, entries, installedFrame, baselineExposure, cameraExposureCompensation]);
+  }, [
+    isExpanded,
+    selectedImagePath,
+    isImageReady,
+    entries,
+    installedFrame,
+    baselineExposure,
+    cameraExposureCompensation,
+  ]);
 
   useEffect(() => {
     useLutStore.setState({ browsing: isExpanded });

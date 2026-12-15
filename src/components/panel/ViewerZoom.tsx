@@ -151,7 +151,9 @@ export default function ViewerZoom({
     const value = parseFloat(percentInputValue);
     if (!isNaN(value)) {
       const originalPercent = value / 100;
-      const clampedPercent = canvas ? Math.max(0.1, Math.min(2.0, originalPercent)) : clampZoomPercent(originalPercent, fit);
+      const clampedPercent = canvas
+        ? Math.max(0.1, Math.min(2.0, originalPercent))
+        : clampZoomPercent(originalPercent, fit);
       onZoomChange(clampedPercent);
     }
     setIsEditingPercent(false);

@@ -1,3 +1,4 @@
+use crate::adjustments::capture_sharpening;
 use crate::adjustments::rapidroom_lateral_ca::{self, LateralCa};
 use crate::ai::base_cache::{BaseCache, CachedBase, HALF_CHUNK, entry_key, source_string};
 use crate::ai::shake_reduction;
@@ -105,7 +106,7 @@ impl Layer {
     pub(crate) fn key(self, source: &str) -> String {
         let base = shake_reduction::tag(self.method.tag(), self.steady);
         let tag = rapidroom_lateral_ca::cache_tag(&base, self.alignment);
-        entry_key(source, &tag)
+        entry_key(source, &capture_sharpening::tag(&tag, source))
     }
 }
 
@@ -592,7 +593,7 @@ pub fn ensure_generated(
         true,
         session,
         move |session, base, progress| {
-            let input = shake_reduction::steadied(base, &path, steady, alignment)?;
+            let input = capture_sharpening::ai_input(base, &path, steady, alignment)?;
             run_denoiser(&input, session.as_ref(), progress)
         },
     );
@@ -624,7 +625,7 @@ pub fn generate_for_base(
         key,
         load_session(app_handle.clone(), layer.method),
         |session, base, progress| {
-            let input = shake_reduction::steadied(base, path, layer.steady, layer.alignment)?;
+            let input = capture_sharpening::ai_input(base, path, layer.steady, layer.alignment)?;
             run_denoiser(&input, session.as_ref(), progress)
         },
     )

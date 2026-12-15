@@ -3,9 +3,7 @@
   "title": "A GPU test checks that the demosaic tile budget never changes pixels",
   "category": "ci",
   "landed": "2026-12-05",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (with Claude Code)",
   "commits": [],
   "upstream_issues": [],

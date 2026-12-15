@@ -104,7 +104,11 @@
     }
   ],
   "provenance": {
-    "application_pins": ["src-tauri/src/ai_processing.rs", "src-tauri/src/tree_denoise.rs", "src-tauri/src/ai/okeinla_denoise.rs"],
+    "application_pins": [
+      "src-tauri/src/ai_processing.rs",
+      "src-tauri/src/tree_denoise.rs",
+      "src-tauri/src/ai/okeinla_denoise.rs"
+    ],
     "tokenizer": "Observed SHA-256 of the compatible CLIP tokenizer used in the 2026-10-16 installed-app offline keyword rehearsal. The application currently checks only its existence."
   }
 }

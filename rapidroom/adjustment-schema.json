@@ -3818,7 +3818,7 @@
     },
     {
       "source": "src/components/adjustments/LUTControl.tsx",
-      "line": 312,
+      "line": 320,
       "valueExpression": "lutIntensity",
       "changeExpression": "(e) => onIntensityChange(Number(e.target.value))",
       "labelExpression": "t('ui.lut.intensity')",
@@ -3829,7 +3829,7 @@
     },
     {
       "source": "src/components/adjustments/LUTControl.tsx",
-      "line": 312,
+      "line": 320,
       "valueExpression": "lutIntensity",
       "changeExpression": "(e) => onIntensityChange(Number(e.target.value))",
       "labelExpression": "t('ui.lut.intensity')",

@@ -58,7 +58,7 @@ const nameCollator = new Intl.Collator(undefined, { numeric: true });
 
 // Folder tree order: compare folder names level by level, so a folder comes
 // right before its sub-folders and "2024-02" sorts before "2024-10".
-export const compareFolders = (pathA: string, pathB: string): number => {
+const compareFolders = (pathA: string, pathB: string): number => {
   const folderOf = (path: string) => path.split('?vc=')[0].split(/[\\/]/).slice(0, -1);
   const a = folderOf(pathA);
   const b = folderOf(pathB);

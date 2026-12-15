@@ -3,9 +3,7 @@
   "title": "Refer to maintainers by role, not personal name, in tracked files",
   "category": "privacy",
   "landed": "2026-10-25",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "commits": [],
   "upstream_issues": [],

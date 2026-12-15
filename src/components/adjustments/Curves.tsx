@@ -38,7 +38,7 @@ const CHANNEL_COLORS: Record<ActiveChannel, string> = {
   [ActiveChannel.Blue]: '#4D96FF',
 };
 
-export interface ChannelConfig {
+interface ChannelConfig {
   [index: string]: ColorData;
   [ActiveChannel.Luma]: ColorData;
   [ActiveChannel.Red]: ColorData;

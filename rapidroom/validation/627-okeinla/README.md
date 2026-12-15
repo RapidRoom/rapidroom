@@ -4,13 +4,13 @@
 
 Each panel shows Original (no denoise) | Best | Okeinla 1.1, at the same place and the same default settings.
 
-| Panel | What to look at |
-|---|---|
+| Panel                | What to look at                 |
+| -------------------- | ------------------------------- |
 | `sky-cloud-edge.png` | flat sky noise, soft cloud edge |
-| `dark-hedge.png` | deep shadows, thin stems |
-| `flowers.png` | small saturated detail |
-| `willow-leaves.png` | fine texture |
-| `planter-grass.png` | wood grain, grass |
+| `dark-hedge.png`     | deep shadows, thin stems        |
+| `flowers.png`        | small saturated detail          |
+| `willow-leaves.png`  | fine texture                    |
+| `planter-grass.png`  | wood grain, grass               |
 
 ## How they were made
 
@@ -22,6 +22,7 @@ Each panel shows Original (no denoise) | Best | Okeinla 1.1, at the same place a
 ## Half-float DNG (review of #696)
 
 The crops above come from the first version, which wrote Float32 DNGs (290 MB for this file). The branch now writes 16-bit floats with Deflate (`cf5079ae`, 87.5 MB). Same file, same branch build:
+
 - the linear data differs from the Float32 DNG by at most 0.049% (relative);
 - RapidRoom's 16-bit export differs by at most 0.145% of full scale (mean 0.008%), so the crops are unchanged at 8 bits for practical purposes;
 - LibRaw's linear development differs by +0.02%;

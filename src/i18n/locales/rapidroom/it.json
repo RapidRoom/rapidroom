@@ -226,6 +226,9 @@
     },
     "library": {
       "findDuplicates": "Trova duplicati nella vista"
+    },
+    "colors": {
+      "none": "Nessuno"
     }
   },
   "denoiseQueue": {

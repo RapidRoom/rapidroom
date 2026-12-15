@@ -19,8 +19,8 @@ export interface ClippingPreviewTarget {
 }
 
 // Match RapidRoom's existing clipping thresholds in `src-tauri/src/shaders/shader.wgsl`.
-export const HIGHLIGHT_CLIP_THRESHOLD = 0.998;
-export const SHADOW_CLIP_THRESHOLD = 0.002;
+const HIGHLIGHT_CLIP_THRESHOLD = 0.998;
+const SHADOW_CLIP_THRESHOLD = 0.002;
 
 const MODE_ATTRIBUTE = 'data-clipping-preview';
 const SLIDER_ATTRIBUTE = 'data-clipping-slider';

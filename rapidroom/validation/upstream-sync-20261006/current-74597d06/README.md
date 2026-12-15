@@ -261,4 +261,3 @@ corpus, reference, manifest, tolerance and approval log remain unchanged.
 ### sony-a7rv-pixls-6235-as-shot-absolute.png
 
 ![Measured CC0 comparison](sony-a7rv-pixls-6235-as-shot-absolute.png)
-

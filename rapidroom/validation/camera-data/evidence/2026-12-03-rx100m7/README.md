@@ -6,12 +6,12 @@ One private RX100 VII frame (DSC-RX100M7, 9 mm = 24 mm equivalent, f/4.5, 5472x3
 - Radius is a fraction of the half diagonal. "Camera radius / RapidRoom radius" is the residual against the camera's own JPEG.
 
 | radius band | main vs camera | this PR vs camera |
-|---|---:|---:|
-| 0.00-0.20 | 0.935 | 0.998 |
-| 0.20-0.40 | 0.934 | 1.002 |
-| 0.40-0.60 | 0.932 | 1.006 |
-| 0.60-0.75 | 0.928 | 1.008 |
-| 0.75-0.90 | 0.927 | 1.008 |
+| ----------- | -------------: | ----------------: |
+| 0.00-0.20   |          0.935 |             0.998 |
+| 0.20-0.40   |          0.934 |             1.002 |
+| 0.40-0.60   |          0.932 |             1.006 |
+| 0.60-0.75   |          0.928 |             1.008 |
+| 0.75-0.90   |          0.927 |             1.008 |
 
 On main the Sony table is rejected (11 knots, not 16), so Auto uses Lensfun's fixed-lens entry: the shape matches the camera, but the photo is framed about 7 % tighter. With this PR the table is used and the photo is within 0.8 % of the camera's scale (at most 0.7 % of the half diagonal, about 23 px at 5472 px wide).
 

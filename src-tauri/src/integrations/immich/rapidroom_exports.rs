@@ -580,7 +580,7 @@ mod tests {
         let path = folder.join(name);
         fs::write(&path, vec![0u8; bytes]).unwrap();
         let modified = SystemTime::now() - mtime_age;
-        filetime::set_file_mtime(&path, filetime::FileTime::from_system_time(modified)).unwrap();
+        fs::set_times(&path, fs::FileTimes::new().set_modified(modified)).unwrap();
         path
     }
 

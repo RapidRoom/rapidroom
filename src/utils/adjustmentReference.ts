@@ -34,7 +34,7 @@ const HSL_BANDS = Object.keys(INITIAL_ADJUSTMENTS.hsl);
 const CURVE_CHANNELS = Object.keys(INITIAL_ADJUSTMENTS.curves);
 const CALIBRATION_PRIMARIES = ['red', 'green', 'blue'];
 
-export interface SliderRange {
+interface SliderRange {
   min: number;
   max: number;
   step: number;
@@ -188,7 +188,7 @@ export const collectSliderRanges = (sources: Record<string, string>) => {
 };
 
 // The GUI parameters of each mask type, from SUB_MASK_CONFIG in MasksPanel.tsx.
-export const parseMaskConfig = (source: string): Record<string, MaskPanelConfig> => {
+const parseMaskConfig = (source: string): Record<string, MaskPanelConfig> => {
   const start = source.indexOf('const SUB_MASK_CONFIG');
   if (start < 0) throw new Error('SUB_MASK_CONFIG not found in MasksPanel.tsx');
   const open = source.indexOf('{', source.indexOf('=', start));
@@ -250,7 +250,7 @@ const rowsFor = (path: string, value: unknown, inMasks: boolean): Row[] => {
   return [row(path, value)];
 };
 
-export const referenceRows = (ranges: Record<string, SliderRange>): Row[] =>
+const referenceRows = (ranges: Record<string, SliderRange>): Row[] =>
   Object.entries(INITIAL_ADJUSTMENTS).flatMap(([key, value]) =>
     rowsFor(key, value, key in INITIAL_MASK_ADJUSTMENTS).map((row) => ({ ...row, range: ranges[row.path] })),
   );

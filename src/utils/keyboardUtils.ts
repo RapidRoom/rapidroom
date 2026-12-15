@@ -129,6 +129,12 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     section: 'library',
   },
   {
+    action: 'cull_remove',
+    description: 'settings.keybinds.actions.cull_remove',
+    defaultCombo: ['Backspace'],
+    section: 'library',
+  },
+  {
     action: 'preview_prev',
     description: 'settings.keybinds.actions.preview_prev',
     defaultCombo: ['ArrowLeft'],

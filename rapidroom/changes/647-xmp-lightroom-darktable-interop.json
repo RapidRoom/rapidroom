@@ -3,9 +3,7 @@
   "title": "XMP sync keeps Lightroom keyword hierarchies and darktable colour labels, reads darktable sidecar names, and can take the latest change",
   "category": "feature",
   "landed": "2026-12-04",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (with Claude Code), following RapidReady (on370/rapidready@013c5bfc, MIT) for darktable labels, naming and newest-wins",
   "commits": [],
   "upstream_issues": [],

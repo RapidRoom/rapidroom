@@ -204,7 +204,7 @@ export enum WatermarkSourceKind {
   Text = 'text',
 }
 
-export interface TextWatermark {
+interface TextWatermark {
   text: string;
   font: string | null;
   weight: number;

@@ -107,7 +107,12 @@ pub(crate) fn read_buffer<T>(
     rx.recv()
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?;
-    let data = consume(&buffer.slice(..).get_mapped_range());
+    let data = consume(
+        &buffer
+            .slice(..)
+            .get_mapped_range()
+            .map_err(|e| e.to_string())?,
+    );
     buffer.unmap();
     Ok(data)
 }
@@ -170,14 +175,17 @@ pub(crate) fn read_texture_rows<T>(
         .map_err(|e| format!("Failed receiving GPU map result: {}", e))?;
     map_result.map_err(|e| e.to_string())?;
 
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mapped = buffer_slice.get_mapped_range();
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<_, String> {
+        let mapped = buffer_slice
+            .get_mapped_range()
+            .map_err(|e| format!("Failed mapping readback buffer: {}", e))?;
         let data = consume(&mapped, padded_bytes_per_row as usize);
         drop(mapped);
         output_buffer.unmap();
-        data
+        Ok(data)
     }))
-    .map_err(|_| "GPU device was lost while reading back the image".to_string())
+    .map_err(|_| "GPU device was lost while reading back the image".to_string())?
+    .map_err(|e| e.to_string())
 }
 
 #[repr(C)]
@@ -372,7 +380,7 @@ pub struct AnalyticsReadback {
     pub device: Arc<wgpu::Device>,
     pub buffer: wgpu::Buffer,
     pub pool: ReadbackPool,
-    pub submission: wgpu::SubmissionIndex,
+    pub submission: Option<wgpu::SubmissionIndex>,
     pub analytics: AnalyticsConfig,
     pub width: u32,
     pub height: u32,
@@ -411,7 +419,7 @@ fn complete_analytics_readback(readback: AnalyticsReadback) {
         });
 
     if let Err(e) = readback.device.poll(wgpu::PollType::Wait {
-        submission_index: Some(readback.submission),
+        submission_index: readback.submission,
         timeout: Some(std::time::Duration::from_secs(60)),
     }) {
         log::error!("Async analytics readback poll failed: {}", e);
@@ -421,7 +429,7 @@ fn complete_analytics_readback(readback: AnalyticsReadback) {
     if let Ok(Ok(())) = rx.recv() {
         let analytics = readback.analytics;
         let mapped = PooledReadback {
-            view: Some(readback.buffer.slice(..).get_mapped_range()),
+            view: readback.buffer.slice(..).get_mapped_range().ok(),
             buffer: readback.buffer,
             pool: readback.pool,
         };
@@ -530,6 +538,7 @@ impl GpuProcessor {
             format: wgpu::TextureFormat::Rgba16Float,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::STORAGE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         };
 
         let ping_pong_texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -555,6 +564,7 @@ impl GpuProcessor {
                 | wgpu::TextureUsages::STORAGE_BINDING
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let tile_output_texture_view = tile_output_texture.create_view(&Default::default());
 
@@ -624,6 +634,7 @@ impl GpuProcessor {
                     usage: wgpu::TextureUsages::TEXTURE_BINDING
                         | wgpu::TextureUsages::STORAGE_BINDING,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 })
                 .create_view(&Default::default())
         };
@@ -1139,6 +1150,7 @@ impl GpuProcessor {
                         | wgpu::TextureUsages::COPY_DST
                         | wgpu::TextureUsages::COPY_SRC,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 },
                 TextureDataOrder::MipMajor,
                 &data,
@@ -1533,6 +1545,7 @@ impl GpuProcessor {
                 | wgpu::TextureUsages::COPY_DST
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         };
         let device = &self.context.device;
         let working_texture = device.create_texture(&descriptor("Working Output Texture"));
@@ -1684,6 +1697,7 @@ impl GpuProcessor {
                     | wgpu::TextureUsages::STORAGE_BINDING
                     | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             });
         let view = texture.create_view(&Default::default());
         let created = Arc::new(HighPrecisionTile { texture, view });
@@ -1724,6 +1738,7 @@ impl GpuProcessor {
         if request.lut.is_none() {
             request.adjustments.global.has_lut = 0;
         }
+        request.adjustments.global.texel_scale = input.scale;
         let input_texture_view = &input.texture_view;
         let gf_coeffs_view = &input.gf_coeffs_view;
         let tone_base_view = &input.tone_base_view;

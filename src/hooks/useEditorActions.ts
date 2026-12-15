@@ -74,7 +74,7 @@ interface LoadedMetadata {
   adjustments: (Adjustments & { is_null?: boolean }) | null;
 }
 
-export interface BatchSidecarFailure {
+interface BatchSidecarFailure {
   path: string;
   error: string;
 }

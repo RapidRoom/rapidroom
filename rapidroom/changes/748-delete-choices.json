@@ -3,9 +3,7 @@
   "title": "Delete asks which files of a shot go: this file only, whole shot, RAW only or derivatives only",
   "category": "feature",
   "landed": "2026-12-05",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "idea from RapidReady (on370, MIT); implemented in RapidRoom",
   "commits": [],
   "upstream_issues": [],

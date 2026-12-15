@@ -190,6 +190,9 @@
     },
     "library": {
       "findDuplicates": "Najít duplikáty v zobrazení"
+    },
+    "colors": {
+      "none": "Žádný"
     }
   },
   "denoiseQueue": {

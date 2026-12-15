@@ -77,7 +77,7 @@ export function classicTokens(): ClassicTokens {
 }
 
 /** The pointed slider handle, tip up, drawn with its rim so one image carries both colours. */
-export function classicHandleImage(tokens: Pick<ClassicTokens, 'sliderHandle' | 'sliderHandleRim'>): string {
+function classicHandleImage(tokens: Pick<ClassicTokens, 'sliderHandle' | 'sliderHandleRim'>): string {
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 11 15">` +
     `<polygon points="5.5,0.7 10.3,5.6 10.3,14.3 0.7,14.3 0.7,5.6" fill="${tokens.sliderHandle}" ` +

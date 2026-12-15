@@ -99,6 +99,7 @@ struct Case { color: vec4<f32>, domain_min: vec4<f32>, domain_max: vec4<f32>, }
             format: wgpu::TextureFormat::Rgba16Float,
             usage: wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         },
         wgpu::util::TextureDataOrder::MipMajor,
         bytemuck::cast_slice(&texels),
@@ -141,7 +142,7 @@ struct Case { color: vec4<f32>, domain_min: vec4<f32>, domain_max: vec4<f32>, }
         })
         .unwrap();
     rx.recv_timeout(Duration::from_secs(30)).unwrap().unwrap();
-    let bytes = slice.get_mapped_range();
+    let bytes = slice.get_mapped_range().expect("read back shader result");
     bytes
         .as_chunks::<16>()
         .0

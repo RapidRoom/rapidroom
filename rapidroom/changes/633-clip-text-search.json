@@ -3,9 +3,7 @@
   "title": "Library: search photos by description and Find similar, on this computer",
   "category": "feature",
   "landed": "2026-12-05",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "julyx10/lap (idea, GPL-3.0-or-later)",
   "upstream_issues": [],
   "upstream_prs": [],

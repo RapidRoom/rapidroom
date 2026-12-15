@@ -3,9 +3,7 @@
   "title": "The raw-decode GPU device uses the MemoryUsage allocation hint, so about 190 MiB less GPU memory stays held during every render after a raw develop",
   "category": "performance",
   "landed": "2026-12-05",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (with Claude Code)",
   "commits": [],
   "upstream_issues": [],

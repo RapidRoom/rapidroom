@@ -64,7 +64,7 @@ const aliases: Record<string, string[]> = {
   colorNoiseReduction: ['colour noise reduction detail'],
 };
 
-export const humanize = (id: string): string =>
+const humanize = (id: string): string =>
   id
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/[._]/g, ' ')

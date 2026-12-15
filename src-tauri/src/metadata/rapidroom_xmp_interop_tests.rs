@@ -1,6 +1,5 @@
 use super::*;
 use crate::library::file_ops::card_mode_test_support::CardMode;
-use filetime::{FileTime, set_file_mtime};
 
 /// As Lightroom Classic writes a raw's sidecar: `Places > Europe > Paris`
 /// and `Animals > dog` (synonym `canine`) with "export containing keywords",
@@ -193,7 +192,14 @@ fn sorted(mut items: Vec<String>) -> Vec<String> {
 }
 
 fn at(path: &Path, seconds: i64) {
-    set_file_mtime(path, FileTime::from_unix_time(1_800_000_000 + seconds, 0)).unwrap();
+    std::fs::set_times(
+        path,
+        std::fs::FileTimes::new().set_modified(
+            std::time::UNIX_EPOCH
+                + std::time::Duration::from_secs((1_800_000_000 + seconds) as u64),
+        ),
+    )
+    .unwrap();
 }
 
 #[test]

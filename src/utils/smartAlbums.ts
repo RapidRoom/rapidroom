@@ -16,7 +16,7 @@ import { editAlbumTree } from './albums';
 import { LibraryViewMode } from '../types/settings';
 import { getGroupingMode } from './groupingMode';
 
-export const SMART_ALBUM_RULES_VERSION = 1;
+const SMART_ALBUM_RULES_VERSION = 1;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

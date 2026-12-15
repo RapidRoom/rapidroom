@@ -11,7 +11,7 @@ import { prepareAdjustmentsPayload } from '../utils/backendPayload';
 
 // What the focus map depends on beyond the photo: lens and perspective corrections.
 // Framing (crop, rotation, flips) is followed directly on the GPU display without rebuilding the map.
-export const FOCUS_MAP_WARP_KEYS = [
+const FOCUS_MAP_WARP_KEYS = [
   'lensDistortionAmount',
   'lensDistortionEnabled',
   'lensTcaAmount',
@@ -31,7 +31,7 @@ export const FOCUS_MAP_WARP_KEYS = [
 export const DEFAULT_FOCUS_PEAKING_SENSITIVITY = 0.5;
 export const FOCUS_MAP_WARP_DEBOUNCE_MS = 400;
 
-export function focusMapWarpSignature(adjustments: Record<string, unknown>): string {
+function focusMapWarpSignature(adjustments: Record<string, unknown>): string {
   return JSON.stringify(FOCUS_MAP_WARP_KEYS.map((key) => adjustments[key] ?? null));
 }
 

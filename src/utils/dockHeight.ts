@@ -1,5 +1,5 @@
 export const DEFAULT_DOCK_HEIGHT = 240;
-export const MIN_EDITOR_HEIGHT = 160;
+const MIN_EDITOR_HEIGHT = 160;
 
 export function clampDockHeight(
   height: number,

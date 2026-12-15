@@ -3,7 +3,7 @@ import { findAlbum, useLibraryStore } from '../store/useLibraryStore';
 import { Invokes } from '../types/invokes';
 import type { AlbumItem } from '../types/library';
 
-export interface AlbumsSnapshot {
+interface AlbumsSnapshot {
   tree: AlbumItem[];
   revision: number;
 }

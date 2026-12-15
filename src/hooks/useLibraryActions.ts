@@ -28,13 +28,13 @@ import {
 import { getGroupingMode } from '../utils/groupingMode';
 
 const resolveTargetPaths = (paths?: string[], exact = false) => {
-  const { multiSelectedPaths, imageList } = useLibraryStore.getState();
+  const { multiSelectedPaths, imageList, cullingPanePaths: shownPanes } = useLibraryStore.getState();
   const selectedImage = photoEditorImage();
 
   const inCullingPanes =
     useUIStore.getState().activeView === 'library' &&
     useSettingsStore.getState().appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull;
-  const shownSelection = inCullingPanes ? cullingPanePaths(multiSelectedPaths) : multiSelectedPaths;
+  const shownSelection = inCullingPanes ? (shownPanes ?? cullingPanePaths(multiSelectedPaths)) : multiSelectedPaths;
 
   const selectedPaths = (
     paths || (shownSelection.length > 0 ? shownSelection : selectedImage ? [selectedImage.path] : [])

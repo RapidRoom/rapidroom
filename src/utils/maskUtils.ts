@@ -44,6 +44,32 @@ export const geometryAnchor = (adjustments: Partial<Adjustments>): Record<string
 
 export const geometryKey = (adjustments: Partial<Adjustments>) => JSON.stringify(geometryAnchor(adjustments));
 
+const BOX_KEYS = [
+  'startX',
+  'startY',
+  'endX',
+  'endY',
+  'boxSpaceWidth',
+  'boxSpaceHeight',
+  'rotation',
+  'flipHorizontal',
+  'flipVertical',
+  'orientationSteps',
+  'anchor',
+] as const;
+
+export type SubjectBox = [number, number, number, number];
+
+export const boxInputs = (subMask: SubMask) => ({
+  type: subMask.type,
+  parameters: Object.fromEntries(
+    BOX_KEYS.filter((key) => subMask.parameters?.[key] !== undefined).map((key) => [key, subMask.parameters[key]]),
+  ),
+});
+
+export const boxKey = (parameters: Partial<Record<(typeof BOX_KEYS)[number], unknown>> | undefined) =>
+  JSON.stringify(BOX_KEYS.map((key) => parameters?.[key] ?? null));
+
 const anchorContainers = <T extends { subMasks: Array<SubMask> }>(
   containers: Array<T> | undefined,
   anchor: () => Record<string, unknown>,
@@ -56,7 +82,9 @@ const anchorContainers = <T extends { subMasks: Array<SubMask> }>(
       ? {
           ...container,
           subMasks: container.subMasks.map((subMask) =>
-            subMask.parameters?.anchor ? subMask : { ...subMask, parameters: { ...subMask.parameters, anchor: anchor() } },
+            subMask.parameters?.anchor
+              ? subMask
+              : { ...subMask, parameters: { ...subMask.parameters, anchor: anchor() } },
           ),
         }
       : container,
@@ -99,7 +127,7 @@ export const stripAiMaskResults = (masks: Array<MaskContainer>): Array<MaskConta
     }),
   }));
 
-export const mergeAiMaskResults = (masks: Array<MaskContainer>, source: Array<MaskContainer>): Array<MaskContainer> => {
+const mergeAiMaskResults = (masks: Array<MaskContainer>, source: Array<MaskContainer>): Array<MaskContainer> => {
   const results = new Map(
     source
       .flatMap((container) => container.subMasks)

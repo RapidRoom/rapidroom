@@ -337,6 +337,7 @@ fn export(
     }
     crate::video::timelapse::ensure(app_handle, project, cancel)?;
     crate::video::reverse::ensure(app_handle, project, cancel)?;
+    crate::video::separation::ensure(app_handle, project, cancel)?;
 
     let hdr = request.dynamic != Dynamic::Sdr;
     let ten_bit = hdr || request.codec == Codec::ProRes;

@@ -18,7 +18,7 @@ import { LibraryViewMode } from '../types/settings';
 import type { FolderNode, ImageFile } from '../types/library';
 import { CARD_OPENED_ALBUM_ID, isPathInCardRoot } from '../utils/cardMode';
 
-export interface RapidRoomTransformWrapper {
+interface RapidRoomTransformWrapper {
   getZoomIntent?(): number | null;
   resetTransform(duration?: number): void;
 }
@@ -26,7 +26,7 @@ export interface RapidRoomTransformWrapper {
 type LibraryState = ReturnType<typeof useLibraryStore.getState>;
 type SetLibrary = LibraryState['setLibrary'];
 
-export type RapidRoomLoadExifFn = (
+type RapidRoomLoadExifFn = (
   files: ImageFile[],
   expectedFolderPath: string | null,
   sortKey: string,
@@ -54,7 +54,7 @@ type RapidRoomSelectAlbumFn = (
   expectedCardRoot?: string | null,
 ) => Promise<boolean | undefined>;
 
-export interface RapidRoomNavigationActions {
+interface RapidRoomNavigationActions {
   handleImageSelect: (path: string, openInEditor?: boolean) => Promise<void>;
   handleSelectSubfolder: RapidRoomSelectSubfolderFn;
   handleSelectAlbum: RapidRoomSelectAlbumFn;
