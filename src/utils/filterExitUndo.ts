@@ -7,7 +7,7 @@ import { ImageFlag } from '../types/library';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
-import { computeCurrentSortedLibrary } from '../hooks/useSortedLibrary';
+import { computeCurrentSortedLibrary, runLibrarySearch } from '../hooks/useSortedLibrary';
 import { afterPendingLibraryMetadataWrites, enqueueLibraryMetadataWrite } from './libraryMetadataWrites';
 
 interface MetadataSnapshot {
@@ -111,6 +111,15 @@ function restoreMetadata(snapshot: Snapshot) {
   }
 }
 
+export function restoreLibraryMetadata(snapshot: Snapshot): Promise<void> {
+  restoreMetadata(snapshot);
+  return new Promise((resolve) => {
+    afterPendingLibraryMetadataWrites(() => {
+      void runLibrarySearch().then(resolve);
+    });
+  });
+}
+
 export function showFilterExitUndo(activePath: string, count: number, snapshot: Snapshot, selection: string[]) {
   releasePreviousToast?.();
   const scope = filterExitScope();
@@ -145,8 +154,7 @@ export function showFilterExitUndo(activePath: string, count: number, snapshot: 
         if (filterExitScope() !== scope) return;
         const loaded = new Set(useLibraryStore.getState().imageList.map((image) => image.path));
         if ([...snapshot.keys()].some((path) => !loaded.has(path))) return;
-        restoreMetadata(snapshot);
-        afterPendingLibraryMetadataWrites(() => {
+        void restoreLibraryMetadata(snapshot).then(() => {
           const current =
             view === 'editor'
               ? useEditorStore.getState().selectedImage?.path

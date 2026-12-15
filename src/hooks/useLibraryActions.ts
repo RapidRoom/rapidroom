@@ -1,4 +1,9 @@
-import { snapshotLibraryMetadata, showFilterExitUndo, filterExitScope } from '../utils/filterExitUndo';
+import {
+  filterExitScope,
+  restoreLibraryMetadata,
+  showFilterExitUndo,
+  snapshotLibraryMetadata,
+} from '../utils/filterExitUndo';
 import { useCallback } from 'react';
 import {
   applyKeywordChange,
@@ -25,7 +30,7 @@ import { LibraryDisplayMode, LibraryViewMode } from '../types/settings';
 import { cullingPanePaths } from '../utils/cullingPanes';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { computeCurrentSortedLibrary } from './useSortedLibrary';
+import { computeCurrentSortedLibrary, runLibrarySearch } from './useSortedLibrary';
 import { expandStackPaths } from '../utils/photoStacks';
 import { expandGroupedPaths } from '../utils/imageGrouping';
 import { applyTagChange, type TagChange } from '../utils/tagChange';
@@ -38,6 +43,7 @@ import {
   getPendingLibraryVisibleOrder,
 } from '../utils/libraryMetadataWrites';
 import { getGroupingMode } from '../utils/groupingMode';
+import { forgetLibraryChange, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 
 const resolveTargetPaths = (paths?: string[], exact = false) => {
   const { multiSelectedPaths, imageList, cullingPanePaths: shownPanes } = useLibraryStore.getState();
@@ -119,6 +125,22 @@ function trackMetadataExit(paths: string[]) {
   };
 }
 
+const recordMetadataChange = (label: string, before: ReturnType<typeof snapshotLibraryMetadata>) => {
+  const after = snapshotLibraryMetadata([...before.keys()]);
+  const changed = [...after].some(([path, value]) => {
+    const previous = before.get(path);
+    return previous?.rating !== value.rating || previous.flag !== value.flag || previous.color !== value.color;
+  });
+  if (!changed) return null;
+  const change: LibraryChange = {
+    label,
+    undo: () => restoreLibraryMetadata(before),
+    redo: () => restoreLibraryMetadata(after),
+  };
+  recordLibraryChange(change);
+  return change;
+};
+
 export const advanceWhenSaved = (
   changedPaths: string[],
   undoSnapshot?: ReturnType<typeof trackMetadataExit>['snapshot'],
@@ -185,6 +207,17 @@ export const advanceWhenSaved = (
   };
 };
 
+const metadataWriteCallbacks = (paths: string[], exit: ReturnType<typeof trackMetadataExit>) => {
+  const advance = advanceWhenSaved(paths, exit.snapshot);
+  return {
+    visibleOrder: advance.visibleOrder,
+    onSaved: () => {
+      advance.onSaved?.();
+      void runLibrarySearch();
+    },
+  };
+};
+
 const applyWithAutoAdvance = (changedPaths: string[], apply: () => void) => {
   const { onSaved } = advanceWhenSaved(changedPaths);
   apply();
@@ -203,6 +236,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const finalRating = toggle && newRating === currentRating && !isRejected ? 0 : newRating;
 
     const exit = trackMetadataExit(pathsToRate);
+    let change: LibraryChange | null = null;
     enqueueLibraryMetadataWrite({
       apply: () =>
         exit.capture(() => {
@@ -240,12 +274,17 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
           rating: finalRating,
           ...(applyToStack ? { applyToStack: true } : {}),
         }),
-      ...advanceWhenSaved(pathsToRate, exit.snapshot),
+      ...metadataWriteCallbacks(pathsToRate, exit),
       onError: (err) => {
+        if (change) forgetLibraryChange(change);
         console.error(err);
         toast.error(`Failed to apply rating: ${err}`);
       },
     });
+    change = recordMetadataChange(
+      i18n.t('library.navigator.actions.rating', { count: selectedPaths.length }),
+      exit.snapshot().metadata,
+    );
   }, []);
 
   const handleSetFlag = useCallback((flag: ImageFlag | null, paths?: string[], options?: { exact?: boolean }) => {
@@ -254,6 +293,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
     const { setLibrary } = useLibraryStore.getState();
     const exit = trackMetadataExit(expandedPaths);
+    let change: LibraryChange | null = null;
     enqueueLibraryMetadataWrite({
       apply: () =>
         exit.capture(() => {
@@ -272,12 +312,17 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
           flag,
           ...(applyToStack ? { applyToStack: true } : {}),
         }),
-      ...advanceWhenSaved(expandedPaths, exit.snapshot),
+      ...metadataWriteCallbacks(expandedPaths, exit),
       onError: (err) => {
+        if (change) forgetLibraryChange(change);
         console.error(err);
         toast.error(`Failed to update flag: ${err}`);
       },
     });
+    change = recordMetadataChange(
+      i18n.t('library.navigator.actions.flag', { count: expandedPaths.length }),
+      exit.snapshot().metadata,
+    );
   }, []);
 
   const handleToggleFlag = useCallback(
@@ -308,6 +353,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const finalColor = color !== null && color === currentColor ? null : color;
 
     const exit = trackMetadataExit(pathsToUpdate);
+    let change: LibraryChange | null = null;
     enqueueLibraryMetadataWrite({
       apply: () =>
         exit.capture(() => {
@@ -331,11 +377,16 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
             }));
         }),
       save: () => invoke(Invokes.SetColorLabelForPaths, { paths: pathsToUpdate, color: finalColor }),
-      ...advanceWhenSaved(pathsToUpdate, exit.snapshot),
+      ...metadataWriteCallbacks(pathsToUpdate, exit),
       onError: (error) => {
+        if (change) forgetLibraryChange(change);
         toast.error(`Failed to set color label: ${error}`);
       },
     });
+    change = recordMetadataChange(
+      i18n.t('library.navigator.actions.colorLabel', { count: selectedPaths.length }),
+      exit.snapshot().metadata,
+    );
   }, []);
 
   const handleTagsChanged = useCallback((changedPaths: string[], change: TagChange, failedPaths: string[] = []) => {

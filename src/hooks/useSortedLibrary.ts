@@ -87,7 +87,7 @@ const storeSearchAnswer = (generation: number, query: string, scope: string, pat
   state.setLibrary({ searchMatches: { query, scope, paths } });
 };
 
-const runLibrarySearch = (): Promise<void> => {
+export const runLibrarySearch = (): Promise<void> => {
   const generation = ++searchGeneration;
   const state = useLibraryStore.getState();
   const { currentFolderPath, imageList, isViewLoading, searchMatches, setLibrary } = state;

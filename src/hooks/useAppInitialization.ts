@@ -16,15 +16,7 @@ import { useProcessStore } from '../store/useProcessStore';
 import { THEMES, DEFAULT_THEME_ID, ThemeProps } from '../utils/themes';
 import { COPYABLE_ADJUSTMENT_KEYS, PasteMode, withAdjustmentLayout, withNewGroupKeys } from '../utils/adjustments';
 import { setLocalUiScale } from '../utils/displayScale';
-import {
-  FilterCriteria,
-  ImageFile,
-  RawStatus,
-  EditedStatus,
-  FlagStatus,
-  SupportedTypes,
-  type FolderNode,
-} from '../types/library';
+import { FilterCriteria, ImageFile, RawStatus, SupportedTypes, type FolderNode } from '../types/library';
 import { Invokes } from '../types/invokes';
 import { AppSettings, LibraryViewMode, Theme, ThumbnailSize, ThumbnailAspectRatio } from '../types/settings';
 import { useTranslation } from 'react-i18next';
@@ -32,6 +24,7 @@ import { toast } from 'react-toastify';
 import type { i18n as I18n } from 'i18next';
 import type { ExternalEditSession, OpenedFiles } from '../store/useProcessStore';
 import { withoutSharpnessFilter } from '../utils/focusScores';
+import { legacyFilterPills, mergeFilterPills, persistedFilterCriteria } from '../utils/rapidroom/legacyFilters';
 import { useApplyClassicLook } from './rapidroom/useClassicLook';
 
 const PERSISTED_PILL = /^-?(rating|type|edited|flag|label|color)\s*[:<>=]|^kw:none$/i;
@@ -224,6 +217,14 @@ export const useAppInitialization = ({
           handleSettingsChange(settings);
         }
 
+        if (filterCriteria) {
+          settings.libraryFilter = mergeFilterPills(settings.libraryFilter ?? [], legacyFilterPills(filterCriteria));
+          const persisted = persistedFilterCriteria(filterCriteria);
+          if (Object.keys(persisted).length > 0) settings.filterCriteria = persisted;
+          else delete settings.filterCriteria;
+          handleSettingsChange(settings);
+        }
+
         const reconciledWorkspace = reconcileWorkspace(settings?.workspace, isTetheringSupported, isTerminalSupported);
         settings.workspace = reconciledWorkspace;
 
@@ -238,12 +239,8 @@ export const useAppInitialization = ({
         if (filterCriteria) {
           setFilterCriteria((prev: FilterCriteria) => ({
             ...prev,
-            ...withoutSharpnessFilter(filterCriteria),
+            ...withoutSharpnessFilter(settings.filterCriteria ?? {}),
             ratingOperator: filterCriteria.ratingOperator ?? (filterCriteria.ratingExact ? 'eq' : 'gte'),
-            rawStatus: filterCriteria.rawStatus || RawStatus.All,
-            editedStatus: filterCriteria.editedStatus || EditedStatus.All,
-            flagStatus: filterCriteria.flagStatus || FlagStatus.All,
-            colors: filterCriteria.colors || [],
           }));
         }
 
@@ -431,9 +428,12 @@ export const useAppInitialization = ({
 
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
-    const persisted = withoutSharpnessFilter(filterCriteria);
-    if (JSON.stringify(appSettings.filterCriteria) !== JSON.stringify(persisted)) {
-      handleSettingsChange({ ...appSettings, filterCriteria: persisted });
+    const persisted = persistedFilterCriteria(withoutSharpnessFilter(filterCriteria));
+    if (JSON.stringify(appSettings.filterCriteria ?? {}) !== JSON.stringify(persisted)) {
+      handleSettingsChange({
+        ...appSettings,
+        filterCriteria: Object.keys(persisted).length > 0 ? persisted : undefined,
+      });
     }
   }, [filterCriteria, appSettings, handleSettingsChange]);
 

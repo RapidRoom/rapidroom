@@ -1,4 +1,4 @@
-import { targetAlbumId, useNavigatorStore } from '../store/useNavigatorStore';
+import { isLibraryViewId, isPathsViewId, targetAlbumId, useNavigatorStore } from '../store/useNavigatorStore';
 import { rescanFolder, setTargetAlbum, removeFromAlbum, removeFolderFromLibrary } from '../utils/libraryOps';
 import { canGoToFolder, goToFolder, openSmartAlbumEditor } from '../store/useOrganizeStore';
 import { buildBatchStyleMenu, useBatchStyleCatalog } from './rapidroom/useBatchStyleMenu';
@@ -146,6 +146,7 @@ import { globalImageCache } from '../utils/ImageLRUCache';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
 import type { ParseKeys, TFunction } from 'i18next';
+import { nextLibraryRedo, nextLibraryUndo, redoLibraryChange, undoLibraryChange } from '../utils/libraryUndo';
 
 const FILE_LABELS = {
   copy: [
@@ -438,8 +439,10 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           };
         } else {
           return {
-            label: item.name,
+            label: item.kind === 'quick' ? t('library.navigator.views.quick') : item.name,
             icon: ResolvedIcon,
+            disabled: item.kind === 'smart',
+            tooltip: item.kind === 'smart' ? t('library.smartAlbums.manualMembershipDisabled') : undefined,
             onClick: () => {
               invoke(Invokes.AddToAlbum, { albumId: item.id, paths: pathsToAdd })
                 .then(() => {
@@ -454,6 +457,34 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
     },
     [albumIcons, t],
   );
+
+  const libraryUndoOptions = useCallback((): Option[] => {
+    const undo = nextLibraryUndo();
+    const redo = nextLibraryRedo();
+    const options: Option[] = [
+      ...(undo
+        ? [
+            {
+              icon: Undo,
+              label: t('library.navigator.menu.undoAction', { action: undo.label }),
+              shortcut: 'undo',
+              onClick: () => void undoLibraryChange(),
+            },
+          ]
+        : []),
+      ...(redo
+        ? [
+            {
+              icon: Redo,
+              label: t('library.navigator.menu.redoAction', { action: redo.label }),
+              shortcut: 'redo',
+              onClick: () => void redoLibraryChange(),
+            },
+          ]
+        : []),
+    ];
+    return options.length > 0 ? [...options, { type: OPTION_SEPARATOR }] : [];
+  }, [t]);
 
   const applyImportedXmpMetadata = useCallback(
     (targetPath: string, metadata: ImportedXmpMetadata, pause?: XmpImportSavePause) => {
@@ -1808,7 +1839,11 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                     : [{ label: t('contextMenus.thumbnail.noAlbums'), disabled: true }],
               },
             ]),
-        ...(activeAlbumId && !isSmartAlbumActive && (!isImmichAlbumId(activeAlbumId) || immichAlbumOf(activeAlbumId))
+        ...(activeAlbumId &&
+        !isSmartAlbumActive &&
+        !isLibraryViewId(activeAlbumId) &&
+        !isPathsViewId(activeAlbumId) &&
+        (!isImmichAlbumId(activeAlbumId) || immichAlbumOf(activeAlbumId))
           ? [
               {
                 label: fileLabel(t, 'removeFromAlbum', finalSelection),
@@ -1895,6 +1930,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
       if (!path) {
         showContextMenu(event.clientX, event.clientY, [
+          ...libraryUndoOptions(),
           {
             icon: RefreshCw,
             label: t('contextMenus.folders.refresh'),
@@ -2164,7 +2200,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       ];
       showContextMenu(event.clientX, event.clientY, options);
     },
-    [props, showContextMenu, albumIcons, importMatchingXmpSidecarsInFolder, t],
+    [props, showContextMenu, albumIcons, importMatchingXmpSidecarsInFolder, libraryUndoOptions, t],
   );
 
   const handleAlbumTreeContextMenu = useCallback(
@@ -2283,6 +2319,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       const isMoveDisabled = moveOptions.length === 0 && isAtRoot;
 
       const options: Option[] = [
+        ...(item ? [] : libraryUndoOptions()),
         ...(item?.id.startsWith('lightroom-import:')
           ? [
               {
@@ -2458,7 +2495,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
       showContextMenu(event.clientX, event.clientY, options);
     },
-    [showContextMenu, albumIcons, t],
+    [showContextMenu, albumIcons, libraryUndoOptions, t],
   );
 
   const handleMainLibraryContextMenu = useCallback(
@@ -2531,6 +2568,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           };
 
       const options = [
+        ...libraryUndoOptions(),
         { label: t('contextMenus.library.refreshView'), icon: RefreshCw, onClick: props.handleLibraryRefresh },
         { type: OPTION_SEPARATOR },
         pasteOption,
@@ -2572,7 +2610,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
       showContextMenu(event.clientX, event.clientY, options);
     },
-    [props, showContextMenu, t],
+    [props, showContextMenu, libraryUndoOptions, t],
   );
 
   const handleFolderDrop = useCallback(

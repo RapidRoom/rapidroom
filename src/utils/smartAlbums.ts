@@ -6,7 +6,6 @@ import {
   FlagStatus,
   RawStatus,
   SortDirection,
-  type FilterCriteria,
   type SearchCriteria,
   type SmartAlbum,
   type SmartAlbumRules,
@@ -15,6 +14,7 @@ import {
 import { editAlbumTree } from './albums';
 import { LibraryViewMode } from '../types/settings';
 import { getGroupingMode } from './groupingMode';
+import { legacyFilterPills, mergeFilterPills, rapidRoomFilterCriteria } from './rapidroom/legacyFilters';
 
 const SMART_ALBUM_RULES_VERSION = 1;
 
@@ -104,8 +104,11 @@ export function captureSmartAlbumRules(scopePath: string, base?: SmartAlbumRules
 
 export function applySmartAlbumRules(rules: SmartAlbumRules) {
   useLibraryStore.getState().setLibrary({
-    filterCriteria: structuredClone(rules.filter) as FilterCriteria,
-    searchCriteria: structuredClone(rules.search) as SearchCriteria,
+    filterCriteria: rapidRoomFilterCriteria(rules.filter),
+    searchCriteria: {
+      ...structuredClone(rules.search),
+      tags: mergeFilterPills(rules.search.tags, legacyFilterPills(rules.filter)),
+    } as SearchCriteria,
     sortCriteria: structuredClone(rules.sort) as SortCriteria,
     similaritySearch: null,
     smartAlbumGrouping: rules.grouping,
