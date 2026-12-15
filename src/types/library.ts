@@ -71,6 +71,8 @@ export interface FilterCriteria {
   denoiseStatus?: 'all' | 'marked' | 'done';
   sharpness?: 'all' | 'blurry' | 'sharp';
   sharpnessLevel?: 'low' | 'medium' | 'high';
+  noKeywords?: boolean;
+  editedSinceExport?: boolean;
 }
 
 export interface Folder {
@@ -84,6 +86,7 @@ export interface StackMember {
   id: string;
   position: number;
 }
+export type ExifSortValues = [string | null, number | null, number | null, number | null, number | null];
 
 export interface ImageFile {
   stack?: StackMember | null;
@@ -92,15 +95,19 @@ export interface ImageFile {
   path: string;
   rating: number;
   flag: ImageFlag | null;
-  tags: Array<string> | null;
-  exif: { [key: string]: string } | null;
-  is_virtual_copy: boolean;
-  is_cloud_placeholder: boolean;
+  label?: string | null;
+  tags?: string[] | null;
+  keywords?: Array<Array<string>>;
+  from_ai?: Array<Array<string>>;
+  exif?: { [key: string]: string } | null;
+  is_virtual_copy?: boolean;
+  is_cloud_placeholder?: boolean;
   is_raw: boolean;
-  is_video: boolean;
+  is_video?: boolean;
   is_video_project?: boolean;
   group_id: string | null;
   needs_ai?: boolean;
+  is_offline?: boolean;
 }
 
 export interface SortCriteria {
@@ -112,7 +119,7 @@ export interface SortCriteria {
 export interface SearchCriteria {
   tags: string[];
   text: string;
-  mode: 'AND' | 'OR';
+  mode?: 'AND' | 'OR';
 }
 
 export interface SmartAlbumRules {
@@ -248,12 +255,17 @@ export interface CullingSuggestions {
 
 export type AlbumItem = Album | SmartAlbum | AlbumGroup;
 
+export type AlbumKind = 'manual' | 'smart' | 'quick';
+
 export interface Album {
   type: 'album';
   id: string;
   name: string;
   icon?: string;
   images: string[];
+  kind?: AlbumKind;
+  rule?: string;
+  count?: number;
 }
 
 export interface SmartAlbum {
@@ -270,6 +282,7 @@ export interface AlbumGroup {
   name: string;
   icon?: string;
   children: AlbumItem[];
+  count?: number;
 }
 
 export interface FolderNode {

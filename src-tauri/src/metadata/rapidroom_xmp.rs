@@ -518,7 +518,7 @@ pub fn merge_xmp_metadata_fields(content: &str, metadata: &mut ImageMetadata) {
         return;
     }
 
-    let mut current_tags = metadata.tags.clone().unwrap_or_default();
+    let mut current_tags = metadata.legacy_tags().unwrap_or_default();
     merge_subject_keywords(&mut current_tags, &packet, |_| false);
 
     if let Some(label) = xmp_label {
@@ -529,7 +529,7 @@ pub fn merge_xmp_metadata_fields(content: &str, metadata: &mut ImageMetadata) {
     }
 
     if !current_tags.is_empty() {
-        metadata.tags = Some(current_tags);
+        metadata.set_legacy_tags(current_tags);
     }
 }
 
@@ -586,12 +586,12 @@ pub fn sync_metadata_from_xmp_with(
     merge_rating_without_base(metadata, parsed.rating);
     let mut changed = before != (metadata.rating, metadata.flag);
 
-    let mut current_tags = metadata.tags.clone().unwrap_or_default();
+    let mut current_tags = metadata.legacy_tags().unwrap_or_default();
     merge_subject_keywords(&mut current_tags, &packet, |_| false);
     merge_label_without_base(&mut current_tags, xmp_label.as_deref());
 
-    if current_tags != metadata.tags.as_deref().unwrap_or_default() {
-        metadata.tags = Some(current_tags);
+    if current_tags != metadata.legacy_tags().as_deref().unwrap_or_default() {
+        metadata.set_legacy_tags(current_tags);
         changed = true;
     }
     changed
@@ -624,7 +624,7 @@ pub fn newest_wins_from_xmp(
         base.rating = Some(ours);
     }
 
-    let mut tags = metadata.tags.clone().unwrap_or_default();
+    let mut tags = metadata.legacy_tags().unwrap_or_default();
     base.keywords = Some(merge_keywords_since(
         &mut tags,
         packet,
@@ -646,7 +646,7 @@ pub fn newest_wins_from_xmp(
         base.label = Some(theirs);
     }
 
-    metadata.tags = (!tags.is_empty()).then_some(tags);
+    metadata.set_legacy_tags(tags);
     let changed = before != serde_json::to_value(&*metadata).ok();
     // A photo without a `.rrdata` has no edits of its own to protect, so a new
     // base alone is not worth creating one for.
@@ -1071,7 +1071,8 @@ pub fn write_xmp(
     let saved = fs::read(sidecar_path)
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok());
-    let saved_tags = saved.as_ref().map_or(&metadata.tags, |saved| &saved.tags);
+    let current_tags = metadata.legacy_tags();
+    let saved_tags = saved.as_ref().map_or(&current_tags, |saved| &saved.tags);
     let saved_tags = saved_tags.as_deref().unwrap_or_default();
     // A packet created here from the skeleton (new or repaired) has no base.
     let base = if policy.newest_wins && existing.is_some() && !repaired {

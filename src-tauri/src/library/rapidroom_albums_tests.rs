@@ -2,6 +2,9 @@ use super::*;
 
 fn album(id: &str, name: &str, images: &[&str]) -> AlbumItem {
     AlbumItem::Album {
+        count: 0,
+        kind: Default::default(),
+        rule: None,
         id: id.to_string(),
         name: name.to_string(),
         icon: None,
@@ -92,6 +95,7 @@ fn locked_update_merges_without_dropping_concurrent_path_changes() {
 
     // Merging the imported group under the lock preserves the moved path in unrelated albums.
     let imported_group = AlbumItem::Group {
+        count: 0,
         id: "lightroom-import:cat".to_string(),
         name: "Lightroom".to_string(),
         icon: None,
@@ -209,6 +213,7 @@ fn smart_album_rules_survive_storage_formats_and_photo_path_sync() {
         }),
     };
     let tree = vec![AlbumItem::Group {
+        count: 0,
         id: "group-1".to_string(),
         name: "Automatic".to_string(),
         icon: None,
@@ -253,4 +258,25 @@ fn smart_album_rules_survive_storage_formats_and_photo_path_sync() {
         saved[0]["children"][0]["rules"]["scope"]["recursive"],
         false
     );
+}
+
+#[test]
+fn opening_a_rapidroom_library_preserves_rules_offline_members_and_rename_receipts() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("albums.json");
+    let original = serde_json::json!([{
+        "type":"group","name":"Travel","id":"g","icon":null,
+        "lastRename":"08ec26f2-9f84-4758-a789-b1897ecf0001",
+        "children":[
+            {"type":"album","id":"a","name":"Offline","icon":null,"images":["/mnt/offline/beach.ARW","/mnt/offline/beach.ARW?vc=1"]},
+            {"type":"smart","id":"s","name":"Stars","icon":null,"rules":{"version":1,"scope":{"path":"/mnt/offline"},"filters":{"rating":4},"unknown":{"keep":true}}}
+        ]
+    }]);
+    let bytes = serde_json::to_vec(&original).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let mut file = read_album_file(&path).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    write_album_file(&path, &mut file).unwrap();
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(saved, original);
 }

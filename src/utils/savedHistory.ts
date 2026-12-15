@@ -6,7 +6,7 @@ import { toast } from 'react-toastify';
 import { v4 as uuid } from 'uuid';
 import { normalizeLoadedAdjustments, type Adjustments } from './adjustments';
 import { describeHistoryChange, initialHistoryDetails, sameAdjustmentValue, type HistoryDetails } from './editHistory';
-import { debouncedSetHistory, useEditorStore } from '../store/useEditorStore';
+import { debouncedSetHistory, seedPersistedHistory, takeHistoryRecord, useEditorStore } from '../store/useEditorStore';
 import { Invokes } from '../types/invokes';
 
 export const MAX_SNAPSHOTS = 20;
@@ -72,6 +72,7 @@ let deferredCacheMismatchPath: string | null = null;
 export const hasDeferredCacheHistoryMismatch = (path: string) => deferredCacheMismatchPath === path;
 
 export interface LoadSavedHistoryOptions {
+  catalogBase?: Adjustments;
   /** True while cached adjustments have not yet been verified against disk metadata. */
   unverifiedCache?: boolean | (() => boolean);
 }
@@ -106,11 +107,12 @@ function boundedLabel(label: string): string {
 const boundedName = (name: string) => [...name.trim()].slice(0, MAX_SNAPSHOT_NAME).join('');
 
 export function serializeHistory(
-  editor: { history: Adjustments[]; historyDetails: Array<HistoryDetails | null>; historyIndex: number },
+  editor: { history: (Adjustments | null)[]; historyDetails: Array<HistoryDetails | null>; historyIndex: number },
   saved: Pick<SavedHistoryState, 'snapshots' | 'compacted' | 'stepIds'>,
   adjustments: Adjustments,
 ): SavedHistory | null {
   if (!sameAdjustmentValue(editor.history[editor.historyIndex], adjustments)) return null;
+  if (!editor.history.every((step): step is Adjustments => step !== null)) return null;
   const steps = editor.history.map((value, index) => {
     const details = editor.historyDetails[index] ?? initialHistoryDetails();
     return {
@@ -160,6 +162,9 @@ export async function loadSavedHistory(path: string, options?: LoadSavedHistoryO
   )
     return;
   const { history } = read;
+  // Resolve the portable history before adding lazy catalog steps to the same undo stack.
+  if (!history && options?.catalogBase && editor.history[0] === options.catalogBase)
+    seedPersistedHistory(path, options.catalogBase);
   const index = history ? history.steps.findIndex((step) => step.id === history.currentStepId) : -1;
   const diskCurrent = history && index >= 0 ? normalizeLoadedAdjustments(history.steps[index].adjustments) : null;
   const restorable = Boolean(
@@ -213,6 +218,8 @@ export async function loadSavedHistory(path: string, options?: LoadSavedHistoryO
       useEditorStore.setState({
         history: history.steps.map((step) => normalizeLoadedAdjustments(step.adjustments)),
         historyDetails: history.steps.map(toStepDetails),
+        historyLabels: history.steps.map((s) => s.label),
+        historySteps: history.steps.map(() => ({})),
         historyIndex: index,
       });
     } else if (mergeable && history) {
@@ -226,6 +233,8 @@ export async function loadSavedHistory(path: string, options?: LoadSavedHistoryO
       useEditorStore.setState({
         history: mergedHistory.slice(overflow),
         historyDetails: mergedDetails.slice(overflow),
+        historyLabels: mergedDetails.slice(overflow).map((s) => s?.label ?? ''),
+        historySteps: mergedDetails.slice(overflow).map(() => ({})),
         historyIndex: Math.max(0, index + editor.historyIndex - overflow),
       });
     }
@@ -262,7 +271,8 @@ export function editorDraftWrite(path: string, adjustments: Adjustments): () => 
     }
     history = serializeHistory(useEditorStore.getState(), useSavedHistoryStore.getState(), adjustments);
   }
-  if (!history) return () => invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments });
+  const record = takeHistoryRecord(adjustments);
+  if (!history) return () => invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments, ...record });
   const stepIds = history.steps.map((step) => step.id);
   const compacted = history.compactedSteps;
   useSavedHistoryStore.setState({ stepIds, compacted });
@@ -272,6 +282,7 @@ export function editorDraftWrite(path: string, adjustments: Adjustments): () => 
       path,
       adjustments,
       history: request,
+      ...record,
     });
     if (useSavedHistoryStore.getState().path === path)
       useSavedHistoryStore.setState({

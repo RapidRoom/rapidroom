@@ -734,7 +734,7 @@ pub(crate) fn save_develop_metadata(
     settings: &AppSettings,
     update: impl FnOnce(&mut ImageMetadata),
 ) -> Result<ImageMetadata, String> {
-    save_develop_metadata_with_history(source, sidecar, settings, None, update)
+    save_develop_metadata_with_history(source, sidecar, settings, None, None, update)
         .map(|(metadata, _)| metadata)
 }
 
@@ -745,13 +745,36 @@ pub(crate) fn save_develop_metadata_with_history(
     sidecar: &Path,
     settings: &AppSettings,
     history: Option<(Value, Value)>,
+    record: Option<crate::metadata::history::Record>,
     update: impl FnOnce(&mut ImageMetadata),
 ) -> Result<(ImageMetadata, Option<String>), String> {
     let _guard = crate::library::jpeg_culling::action_guard()?;
-    let (metadata, warning) =
-        crate::metadata::sidecar::update_sidecar_file_with(sidecar, update, |metadata| {
+    let before = std::cell::RefCell::new(None);
+    let (metadata, warning) = crate::metadata::sidecar::update_sidecar_file_with(
+        sidecar,
+        |metadata| {
+            if record.is_some() {
+                before.replace(Some(metadata.adjustments.clone()));
+            }
+            update(metadata);
+        },
+        |metadata| {
+            if let (Some(record), Some(previous)) = (record.as_ref(), before.take())
+                && previous != metadata.adjustments
+            {
+                crate::metadata::history::record(
+                    source,
+                    sidecar,
+                    &previous,
+                    &metadata.adjustments,
+                    record,
+                );
+            }
+            crate::catalog::index::note_sidecar_written(source, sidecar, metadata);
+            crate::catalog::lrbridge::record_change(&[source.to_path_buf()]);
             crate::library::rapidroom_history::write_requested_history(sidecar, metadata, history)
-        })?;
+        },
+    )?;
     if settings.enable_xmp_sync.unwrap_or(false) {
         sync_metadata_to_xmp(
             source,
@@ -1137,7 +1160,6 @@ pub(super) fn apply_compare_defaults(
 
 /// Snapshot the active draft without flushing it over the source photo's sidecar.
 /// Keep all other sidecar metadata, including fields introduced by newer versions.
-#[cfg(feature = "mcp")]
 pub(crate) fn create_virtual_copy_from_draft(
     path: &str,
     adjustments: Value,
@@ -1207,12 +1229,12 @@ pub(crate) fn set_assistant_metadata(
             );
         }
         if let Some(color) = changes.get("colorLabel") {
-            let mut tags = metadata.tags.take().unwrap_or_default();
+            let mut tags = metadata.legacy_tags().unwrap_or_default();
             tags.retain(|tag| !tag.starts_with(COLOR_TAG_PREFIX));
             if let Some(color) = color.as_str() {
                 tags.push(format!("{COLOR_TAG_PREFIX}{color}"));
             }
-            metadata.tags = (!tags.is_empty()).then_some(tags);
+            metadata.set_legacy_tags(tags);
         }
     })
 }
@@ -1221,6 +1243,7 @@ pub(crate) fn save_metadata_and_update_thumbnail_blocking(
     path: String,
     adjustments: Value,
     history: Option<(Value, Value)>,
+    record: crate::metadata::history::Record,
     app_handle: AppHandle,
 ) -> Result<(ImageMetadata, Option<String>), String> {
     let state = app_handle.state::<AppState>();
@@ -1265,6 +1288,7 @@ pub(crate) fn save_metadata_and_update_thumbnail_blocking(
         &sidecar_path,
         &settings,
         history,
+        Some(record),
         update,
     )?;
 

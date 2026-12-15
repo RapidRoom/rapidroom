@@ -20,7 +20,7 @@ fn paths_that_could_not_be_written_are_reported_and_the_rest_are_saved() {
     for photo in [&good_a, &good_b] {
         let (_, sidecar) = parse_virtual_path(&photo.to_string_lossy());
         assert_eq!(
-            crate::metadata::sidecar::load_sidecar(&sidecar).tags,
+            crate::metadata::sidecar::load_sidecar(&sidecar).legacy_tags(),
             Some(vec![tag.clone()])
         );
     }

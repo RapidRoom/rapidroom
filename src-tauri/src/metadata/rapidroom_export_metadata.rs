@@ -23,37 +23,6 @@ pub fn build_minimal_export_xmp(xmp: &ExportXmp, source_xmp: Option<&str>) -> Op
     build_export_xmp_with_merge(xmp, source_xmp, false)
 }
 
-pub fn build_export_xmp_with_merge(
-    xmp: &ExportXmp,
-    source_xmp: Option<&str>,
-    merge_source: bool,
-) -> Option<String> {
-    let mut keywords = xmp.keywords.clone();
-    for tag in source_xmp.map(xmp::extract_xmp_tags).unwrap_or_default() {
-        push_keyword(&mut keywords, &tag);
-    }
-
-    let description = export_xmp_description(xmp, &keywords, &xmp.hierarchy);
-    if merge_source
-        && let Some(merged) = source_xmp.and_then(|source| merge_source_xmp(source, &keywords, xmp))
-    {
-        return Some(merged);
-    }
-    if description.is_empty() {
-        return None;
-    }
-
-    Some(format!(
-        "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n\
-<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"RapidRAW\">\n \
-<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n\
-{} </rdf:RDF>\n\
-</x:xmpmeta>\n\
-<?xpacket end=\"w\"?>",
-        description
-    ))
-}
-
 #[cfg(test)]
 pub fn find_png_chunk(bytes: &[u8], wanted: &[u8; 4]) -> Option<usize> {
     let mut pos = 8usize;

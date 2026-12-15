@@ -1,3 +1,4 @@
+use crate::metadata::xmp::rapidroom as xmp;
 pub mod candidates;
 pub mod embeddings;
 pub mod hierarchy;
@@ -6,7 +7,7 @@ pub mod search;
 use anyhow::Result;
 use futures::stream::{self, StreamExt};
 use image::{DynamicImage, imageops::FilterType};
-use ndarray::{Array, Axis};
+use ndarray::{Array, Axis, Ix2};
 use ort::session::Session;
 use ort::value::Tensor;
 use rayon::prelude::*;
@@ -27,7 +28,6 @@ use crate::library::tagging::candidates::TAG_CANDIDATES;
 use crate::library::tagging::hierarchy::TAG_HIERARCHY;
 use crate::library::thumbnails;
 use crate::metadata::sidecar::ImageMetadata;
-use crate::metadata::xmp;
 #[path = "rapidroom_mod.rs"]
 mod rapidroom_mod;
 use rapidroom_mod::*;
@@ -36,8 +36,11 @@ pub use rapidroom_mod::{clip_image_embedding, clip_text_embedding};
 #[allow(unused_imports)]
 pub use rapidroom_mod::generate_tags_and_embedding_with_clip;
 
-pub const COLOR_TAG_PREFIX: &str = "color:";
-pub const USER_TAG_PREFIX: &str = "user:";
+use crate::ai::models::ClipModels;
+use crate::catalog::keywords::{Moves, clean_name, path_key, rewrite_lists};
+pub use crate::metadata::sidecar::{COLOR_TAG_PREFIX, USER_TAG_PREFIX};
+
+const CLIP_INPUT_SIZE: usize = 224;
 
 fn preprocess_clip_image(image: &DynamicImage) -> Array<f32, ndarray::Ix4> {
     let input_size = 224;
@@ -188,7 +191,7 @@ fn limit_tags(
 
 fn needs_ai_tags(path: &Path) -> bool {
     let (_, sidecar_path) = parse_virtual_path(&path.to_string_lossy());
-    match crate::metadata::sidecar::load_sidecar(&sidecar_path).tags {
+    match crate::metadata::sidecar::load_sidecar(&sidecar_path).legacy_tags() {
         None => true,
         Some(tags) => !tags
             .iter()
@@ -338,7 +341,7 @@ fn modify_tags_for_path(
     crate::metadata::sidecar::update_sidecar_file_with(
         &sidecar_path,
         |current| {
-            let mut tags = current.tags.clone().unwrap_or_default();
+            let mut tags = current.legacy_tags().unwrap_or_default();
             let before = xmp::xmp_label(&tags);
             if xmp_sync.is_some() {
                 xmp::import_xmp_subjects(&source_path, &sidecar_path, &mut tags, current);
@@ -347,7 +350,7 @@ fn modify_tags_for_path(
             tags.sort_unstable();
             tags.dedup();
             label_changed.set(before != xmp::xmp_label(&tags));
-            current.tags = if tags.is_empty() { None } else { Some(tags) };
+            current.set_legacy_tags(tags);
         },
         |metadata| {
             if let Some(create_if_missing) = xmp_sync {
@@ -457,3 +460,157 @@ mod card_mode_tests;
 #[cfg(test)]
 #[path = "rapidroom_tagging_tag_write_tests.rs"]
 mod tag_write_tests;
+
+pub fn clip_embeddings(
+    clip: &ClipModels,
+    image: Option<&DynamicImage>,
+    texts: &[String],
+) -> Result<(Vec<f32>, Vec<Vec<f32>>)> {
+    let image_input = match image {
+        Some(image) => preprocess_clip_image(image),
+        None => Array::zeros((1, 3, CLIP_INPUT_SIZE, CLIP_INPUT_SIZE)),
+    };
+    let text_inputs: Vec<String> = if texts.is_empty() {
+        vec!["a photo".to_string()]
+    } else {
+        texts.to_vec()
+    };
+
+    let encodings = clip
+        .tokenizer
+        .encode_batch(text_inputs.clone(), true)
+        .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+
+    let max_len = encodings
+        .iter()
+        .map(|e| e.get_ids().len())
+        .max()
+        .unwrap_or(0);
+
+    let mut ids_data = Vec::new();
+    let mut mask_data = Vec::new();
+    for encoding in encodings {
+        let mut ids = encoding
+            .get_ids()
+            .iter()
+            .map(|&i| i as i64)
+            .collect::<Vec<_>>();
+        let mut mask = encoding
+            .get_attention_mask()
+            .iter()
+            .map(|&m| m as i64)
+            .collect::<Vec<_>>();
+        ids.resize(max_len, 0);
+        mask.resize(max_len, 0);
+        ids_data.extend_from_slice(&ids);
+        mask_data.extend_from_slice(&mask);
+    }
+
+    let ids_array = Array::from_shape_vec((text_inputs.len(), max_len), ids_data)?;
+    let mask_array = Array::from_shape_vec((text_inputs.len(), max_len), mask_data)?;
+
+    let image_val = Tensor::from_array(image_input.into_dyn().as_standard_layout().into_owned())?;
+    let ids_val = Tensor::from_array(ids_array.into_dyn().as_standard_layout().into_owned())?;
+    let mask_val = Tensor::from_array(mask_array.into_dyn().as_standard_layout().into_owned())?;
+
+    let mut clip_session = clip.model.lock().unwrap();
+    let outputs = crate::ai::models::gpu_inference(
+        clip_session.run(ort::inputs![ids_val, image_val, mask_val]),
+    )?;
+
+    let image_embeds = outputs["image_embeds"]
+        .try_extract_array::<f32>()?
+        .to_owned()
+        .into_dimensionality::<Ix2>()?;
+    let text_embeds = outputs["text_embeds"]
+        .try_extract_array::<f32>()?
+        .to_owned()
+        .into_dimensionality::<Ix2>()?;
+
+    let image_embed = normalized(image_embeds.row(0).iter().copied());
+    let text_embeds = if texts.is_empty() {
+        Vec::new()
+    } else {
+        text_embeds
+            .axis_iter(Axis(0))
+            .map(|row| normalized(row.iter().copied()))
+            .collect()
+    };
+    Ok((image_embed, text_embeds))
+}
+
+fn normalized(values: impl Iterator<Item = f32>) -> Vec<f32> {
+    let values: Vec<f32> = values.collect();
+    let norm = values.iter().map(|v| v * v).sum::<f32>().sqrt();
+    if norm > 0.0 {
+        values.iter().map(|v| v / norm).collect()
+    } else {
+        values
+    }
+}
+
+fn normalize_keywords(keywords: Vec<Vec<String>>) -> Vec<Vec<String>> {
+    let mut normalized: Vec<Vec<String>> = Vec::new();
+    for keyword in keywords {
+        let path: Vec<String> = keyword.iter().filter_map(|name| clean_name(name)).collect();
+        if !path.is_empty() && !normalized.iter().any(|p| path_key(p) == path_key(&path)) {
+            normalized.push(path);
+        }
+    }
+    normalized
+}
+
+#[tauri::command]
+pub fn add_keywords_for_paths(
+    paths: Vec<String>,
+    keywords: Vec<Vec<String>>,
+    from_ai: Option<bool>,
+) -> Result<(), String> {
+    let keywords = normalize_keywords(keywords);
+    let keys: HashSet<String> = keywords.iter().map(|k| path_key(k)).collect();
+    let from_ai = from_ai.unwrap_or(false);
+    crate::library::sidecars::update_keyword_metadata_for_paths(&paths, |metadata| {
+        let meta = &mut metadata.meta;
+        let present: HashSet<String> = meta.keywords.iter().map(|k| path_key(k)).collect();
+        let fresh: Vec<Vec<String>> = keywords
+            .iter()
+            .filter(|keyword| !present.contains(&path_key(keyword)))
+            .cloned()
+            .collect();
+        if from_ai {
+            rewrite_lists(
+                &mut meta.keywords,
+                &mut meta.from_ai,
+                &Moves::default(),
+                &[],
+                &fresh,
+            );
+        } else {
+            meta.keywords.extend(fresh);
+            meta.from_ai
+                .retain(|keyword| !keys.contains(&path_key(keyword)));
+        }
+    })?;
+    crate::catalog::keywords::note_added(keywords);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn remove_keywords_for_paths(
+    paths: Vec<String>,
+    keywords: Vec<Vec<String>>,
+) -> Result<(), String> {
+    let keywords = normalize_keywords(keywords);
+    let keys: HashSet<String> = keywords.iter().map(|k| path_key(k)).collect();
+    crate::library::sidecars::update_keyword_metadata_for_paths(&paths, |metadata| {
+        metadata
+            .meta
+            .keywords
+            .retain(|keyword| !keys.contains(&path_key(keyword)));
+        metadata
+            .meta
+            .from_ai
+            .retain(|keyword| !keys.contains(&path_key(keyword)));
+    })?;
+    Ok(())
+}

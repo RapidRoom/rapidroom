@@ -109,7 +109,10 @@
       "importLightroom": "Import Lightroom Collections…",
       "lightroomCatalog": "Lightroom Catalog",
       "relinkLightroom": "Relink Lightroom Folders…",
-      "selectLightroomCatalog": "Select Lightroom Catalog"
+      "selectLightroomCatalog": "Select Lightroom Catalog",
+      "confirmDeleteAlbum": "Confirmer la suppression de l'album",
+      "confirmDeleteGroupEmpty": "Confirmer la suppression du groupe d'albums",
+      "confirmDeleteGroupNested": "Confirmer la suppression du groupe & des albums imbriqués"
     },
     "dialogs": {
       "importXmpAdjustmentsTitle": "Import XMP Adjustments",
@@ -117,7 +120,8 @@
     },
     "editor": {
       "exportInstagram": "Export for Instagram",
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "tagging": "Marquage"
     },
     "folders": {
       "importMatchingXmpSidecars": "Import XMP Adjustments",
@@ -143,7 +147,13 @@
       "importedXmpAdjustments": "Imported XMP adjustments.",
       "importingMatchingXmpSidecars": "Importing matching XMP sidecars…",
       "noMatchingXmpSidecars": "No matching XMP sidecars found.",
-      "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}."
+      "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}.",
+      "failedChangeIcon": "Échec de la modification de l'icône : {{err}}",
+      "failedDelete": "Échec de la suppression : {{err}}",
+      "failedMove": "Échec du déplacement des fichiers : {{err}}",
+      "failedMoveError": "Échec du déplacement : {{err}}",
+      "failedMoveInvalid": "Échec du déplacement : Groupe cible introuvable ou invalide.",
+      "failedRemoveImages": "Échec de la suppression des images : {{err}}"
     },
     "xmpImportReport": {
       "alreadyAppliedPhoto": "Development settings skipped: the photo packet marks them AlreadyApplied. Existing RapidRoom edits are preserved.",
@@ -578,7 +588,8 @@
     },
     "jobs": {
       "kinds": {
-        "searchIndex": "Index de recherche"
+        "searchIndex": "Index de recherche",
+        "aiTagging": "Étiquetage IA"
       }
     },
     "sort": {
@@ -826,6 +837,9 @@
       "markedToast": "Copies marquées comme rejetées : {{extras}}. Elles sont toujours sur le disque. Pour les supprimer, filtrez par {{rejected}} puis utilisez {{deleteRejected}}.",
       "preferRaw": "RAW",
       "preferJpeg": "JPEG"
+    },
+    "culling": {
+      "done": "Terminé"
     }
   },
   "permanentDelete": {
@@ -982,7 +996,9 @@
       "clearAiTagsDesc": "Ceci supprimera toutes les étiquettes générées par l'IA de vos fichiers .rrdata dans tous les dossiers racine actifs. Les étiquettes ajoutées par l'utilisateur seront conservées.",
       "clearAiTagsTitle": "Effacer les étiquettes IA",
       "clearAllTagsDesc": "Ceci supprimera toutes les étiquettes générées par l'IA et celles ajoutées par l'utilisateur de vos fichiers .rrdata dans tous les dossiers racine actifs. Les étiquettes de couleur seront conservées.",
-      "clearAllTagsTitle": "Effacer toutes les étiquettes"
+      "clearAllTagsTitle": "Effacer toutes les étiquettes",
+      "maxAiTags": "Maximum d'étiquettes IA",
+      "maxAiTagsDesc": "Le nombre maximal d'étiquettes que l'étiquetage IA ajoute à une photo."
     },
     "thanks": {
       "list": {

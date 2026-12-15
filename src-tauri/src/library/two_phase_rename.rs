@@ -1419,6 +1419,9 @@ mod tests {
                     images: changes,
                 };
                 let album = AlbumItem::Album {
+                    count: 0,
+                    kind: Default::default(),
+                    rule: None,
                     id: "best".into(),
                     name: "Best".into(),
                     icon: None,

@@ -1,4 +1,5 @@
-use crate::library::albums::add_to_album;
+use crate::decode::formats::is_video_project_file;
+use crate::library::albums::add_paths;
 use crate::library::batch_rename::{RenameOptions, RenameOutcome, RenamePreview, UndoInfo};
 use crate::library::sidecars::parse_virtual_path;
 #[cfg(target_os = "android")]
@@ -244,6 +245,13 @@ fn is_sync_unsupported(e: &std::io::Error) -> bool {
     matches!(e.raw_os_error(), Some(code) if code == libc::ENOTSUP || code == libc::EOPNOTSUPP)
 }
 
+pub(crate) fn copy_entry(app_handle: &AppHandle, source: &Path, dest: &Path) -> Result<(), String> {
+    if is_video_project_file(source) {
+        return crate::video::project_files::copy_project(app_handle, source, dest);
+    }
+    fs::copy(source, dest).map(drop).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn duplicate_file(
     path: String,
@@ -253,10 +261,28 @@ pub fn duplicate_file(
     let dest_path_str = rapidroom_file_ops::duplicate_file_on_disk_with(&path, Some(&app_handle))?;
 
     if let Some(album_id) = target_album_id {
-        let _ = add_to_album(album_id, vec![dest_path_str.clone()], app_handle);
+        let _ = add_paths(&album_id, vec![dest_path_str.clone()], &app_handle);
     }
 
     Ok(dest_path_str)
+}
+
+const VIDEO_COMPANION_SUFFIXES: [&str; 4] = [".LRF", ".LRV", ".THM", "M01.XML"];
+
+fn strip_suffix_ignore_case<'a>(name: &'a str, suffix: &str) -> Option<&'a str> {
+    let cut = name
+        .len()
+        .checked_sub(suffix.len())
+        .filter(|&cut| cut > 0)?;
+    name.get(cut..)?
+        .eq_ignore_ascii_case(suffix)
+        .then(|| &name[..cut])
+}
+
+pub fn video_companion_stem(name: &str) -> Option<&str> {
+    VIDEO_COMPANION_SUFFIXES
+        .iter()
+        .find_map(|suffix| strip_suffix_ignore_case(name, suffix))
 }
 
 pub(crate) fn find_all_associated_files(source_image_path: &Path) -> Result<Vec<PathBuf>, String> {
@@ -310,6 +336,11 @@ pub async fn move_files(
             &destination_folder,
             &receipts,
             |renames| {
+                let moved = renames
+                    .iter()
+                    .map(|(old, new)| (PathBuf::from(old), PathBuf::from(new)))
+                    .collect::<Vec<_>>();
+                crate::catalog::index::note_paths_moved(&moved);
                 crate::library::albums::sync_album_path_changes_checked(
                     &app_handle,
                     Some(renames),

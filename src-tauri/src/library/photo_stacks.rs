@@ -908,7 +908,10 @@ mod tests {
         ];
         let (_, sidecar) = parse_virtual_path(&paths[0]);
         let original = ImageMetadata {
-            rating: 4,
+            meta: crate::metadata::sidecar::Meta {
+                rating: 4,
+                ..Default::default()
+            },
             adjustments: serde_json::json!({"exposure": 1.2}),
             ..Default::default()
         };

@@ -774,7 +774,8 @@ pub async fn check_export_gpu_limit(
                 .filter(|(loaded_path, _)| *loaded_path == source_path)
                 .map(|(_, dims)| *dims)
                 .or_else(|| {
-                    crate::decode::image_loader::still_dimensions(&source_path, &app_settings)
+                    crate::decode::image_loader::still_frame(&source_path, &app_settings)
+                        .map(|(size, _)| size)
                 });
             let Some(source_size) = source_size else {
                 continue;

@@ -1639,7 +1639,10 @@ mod card_mode_tests {
 
     fn rated(rating: u8) -> ImageMetadata {
         ImageMetadata {
-            rating,
+            meta: crate::metadata::sidecar::Meta {
+                rating,
+                ..Default::default()
+            },
             ..Default::default()
         }
     }

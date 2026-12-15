@@ -114,7 +114,10 @@
       "importLightroom": "Import Lightroom Catalog…",
       "lightroomCatalog": "Lightroom Catalog",
       "relinkLightroom": "Relink Lightroom Folders…",
-      "selectLightroomCatalog": "Select Lightroom Catalog"
+      "selectLightroomCatalog": "Select Lightroom Catalog",
+      "confirmDeleteAlbum": "Potvrďte smazání alba",
+      "confirmDeleteGroupEmpty": "Potvrďte odstranění skupiny alb",
+      "confirmDeleteGroupNested": "Potvrďte smazání skupiny a všechna vnořená alba"
     },
     "dialogs": {
       "importXmpAdjustmentsTitle": "Import XMP Adjustments",
@@ -122,7 +125,8 @@
     },
     "editor": {
       "exportInstagram": "Export for Instagram",
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "tagging": "Otagování"
     },
     "folders": {
       "importMatchingXmpSidecars": "Import XMP Adjustments",
@@ -145,7 +149,13 @@
       "importedMatchingXmpSidecars_other": "Imported matching XMP sidecars: {{count}}.",
       "importedXmpAdjustments": "Imported XMP adjustments.",
       "importingMatchingXmpSidecars": "Importing matching XMP sidecars…",
-      "noMatchingXmpSidecars": "No matching XMP sidecars found."
+      "noMatchingXmpSidecars": "No matching XMP sidecars found.",
+      "failedChangeIcon": "Ikonu se nepodařilo změnit: {{err}}",
+      "failedDelete": "Smazání se nezdařilo: {{err}}",
+      "failedMove": "Nepodařilo se přesunout soubory: {{err}}",
+      "failedMoveError": "Přesun se nezdařil: {{err}}",
+      "failedMoveInvalid": "Přesun se nezdařil: Cílová skupina nebyla nalezena nebo je neplatná.",
+      "failedRemoveImages": "Nepodařilo se odstranit snímky: {{err}}"
     },
     "xmpImportReport": {
       "alreadyAppliedPhoto": "Development settings skipped: the photo packet marks them AlreadyApplied. Existing RapidRoom edits are preserved.",
@@ -538,7 +548,8 @@
     },
     "jobs": {
       "kinds": {
-        "searchIndex": "Vyhledávací index"
+        "searchIndex": "Vyhledávací index",
+        "aiTagging": "AI štítkování"
       }
     },
     "sort": {
@@ -789,6 +800,9 @@
       "markedToast": "Označeno jako zamítnuté: {{extras}}. Soubory jsou stále na disku. Chcete-li je odstranit, filtrujte podle {{rejected}} a použijte {{deleteRejected}}.",
       "preferRaw": "RAW",
       "preferJpeg": "JPEG"
+    },
+    "culling": {
+      "done": "Hotovo"
     }
   },
   "permanentDelete": {
@@ -942,7 +956,9 @@
       "clearAiTagsDesc": "Tím odstraníte všechny značky generované AI z vašich souborů .rrdata ve všech aktivních kořenových složkách. Uživatelem přidané značky zůstanou zachovány.",
       "clearAiTagsTitle": "Vymazat značky AI",
       "clearAllTagsDesc": "Tím odstraníte všechny značky generované AI i přidané uživatelem z vašich souborů .rrdata ve všech aktivních kořenových složkách. Barevné štítky zůstanou zachovány.",
-      "clearAllTagsTitle": "Vymazat všechny značky"
+      "clearAllTagsTitle": "Vymazat všechny značky",
+      "maxAiTags": "Maximální počet značek AI",
+      "maxAiTagsDesc": "Nejvyšší počet značek, které AI přidá k jedné fotce."
     },
     "thanks": {
       "list": {

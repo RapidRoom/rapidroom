@@ -1,5 +1,5 @@
 use crate::app::{settings::load_settings, state::AppState};
-use crate::decode::image_loader::still_dimensions;
+use crate::decode::image_loader::still_frame;
 use crate::library::file_ops::{ensure_card_writable, is_cloud_placeholder};
 use crate::library::preset_application::{AppliedPreset, has_relative_masks, parse_record};
 use crate::library::rapidroom_history::emit_warning;
@@ -76,7 +76,7 @@ pub(crate) async fn read_batch_style_photo(
         );
         crate::adjustments::develop_defaults::resolve_in_place(&mut metadata.adjustments, &source);
         let size = (needs_size || record.as_ref().is_some_and(has_relative_masks))
-            .then(|| still_dimensions(&source, &settings))
+            .then(|| still_frame(&source, &settings).map(|(size, _)| size))
             .flatten();
         let camera_model = needs_camera
             .then(|| {

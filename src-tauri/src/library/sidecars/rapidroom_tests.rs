@@ -70,7 +70,7 @@ mod batch_analysis_publication_tests {
         update_sidecar(&sidecar, |metadata| {
             metadata.rating = 4;
             metadata.rating_is_explicit = true;
-            metadata.tags = Some(vec!["concurrent-tag".into()]);
+            metadata.set_legacy_tags(vec!["concurrent-tag".into()]);
         })
         .unwrap();
         // The ordinary writer intentionally serializes known fields only.
@@ -85,7 +85,7 @@ mod batch_analysis_publication_tests {
         publish_tx.send(()).unwrap();
         let metadata = worker.join().unwrap().unwrap();
         assert_eq!(metadata.rating, 4);
-        assert_eq!(metadata.tags, Some(vec!["concurrent-tag".into()]));
+        assert_eq!(metadata.legacy_tags(), Some(vec!["concurrent-tag".into()]));
         let latest = read_analysis_sidecar(&sidecar).unwrap();
         assert_eq!(
             latest["adjustments"],
@@ -115,7 +115,7 @@ mod batch_analysis_publication_tests {
                 _ => {
                     update_sidecar(&sidecar, |metadata| {
                         metadata.rating = 5;
-                        metadata.tags = Some(vec!["keep-new-edit".into()]);
+                        metadata.set_legacy_tags(vec!["keep-new-edit".into()]);
                         match change {
                             "adjustments" => metadata.adjustments["exposure"] = json!(1.25),
                             "denoise" => metadata.denoise = Some(json!({"marked": true})),
@@ -200,7 +200,7 @@ mod xmp_and_compare_tests {
         );
         assert_eq!(imported.metadata.rating, 4);
         assert_eq!(
-            imported.metadata.tags,
+            imported.metadata.legacy_tags(),
             Some(vec!["user:crop-test".to_string()])
         );
         assert!(imported.sidecar_path.exists());
@@ -219,7 +219,9 @@ mod xmp_and_compare_tests {
         let sidecar = source.with_extension("jpg.rrdata");
         let tags = vec!["user:beach".to_owned()];
         let existing = crate::metadata::sidecar::ImageMetadata {
-            tags: Some(tags.clone()),
+            meta: crate::metadata::sidecar::Meta {
+                ..crate::metadata::sidecar::Meta::from_tags(tags.clone())
+            },
             ..Default::default()
         };
         fs::write(&sidecar, serde_json::to_vec(&existing).unwrap()).unwrap();
@@ -232,7 +234,7 @@ mod xmp_and_compare_tests {
 
         let imported =
             import_xmp_adjustments_to_sidecar(source.to_str().unwrap(), &xmp, None).unwrap();
-        assert_eq!(imported.metadata.tags, Some(tags.clone()));
+        assert_eq!(imported.metadata.legacy_tags(), Some(tags.clone()));
         crate::metadata::xmp::sync_metadata_to_xmp(&source, &sidecar, &imported.metadata, false);
         assert_eq!(
             crate::metadata::xmp::extract_xmp_tags(&fs::read_to_string(xmp).unwrap()),
@@ -248,7 +250,9 @@ mod xmp_and_compare_tests {
         let sidecar = source.with_extension("jpg.rrdata");
         let tags = vec!["user:beach".to_owned()];
         let existing = crate::metadata::sidecar::ImageMetadata {
-            tags: Some(tags.clone()),
+            meta: crate::metadata::sidecar::Meta {
+                ..crate::metadata::sidecar::Meta::from_tags(tags.clone())
+            },
             ..Default::default()
         };
         fs::write(&sidecar, serde_json::to_vec(&existing).unwrap()).unwrap();
@@ -256,7 +260,7 @@ mod xmp_and_compare_tests {
 
         let imported =
             import_xmp_adjustments_to_sidecar(source.to_str().unwrap(), &xmp, None).unwrap();
-        assert_eq!(imported.metadata.tags, Some(tags.clone()));
+        assert_eq!(imported.metadata.legacy_tags(), Some(tags.clone()));
         crate::metadata::xmp::sync_metadata_to_xmp(&source, &sidecar, &imported.metadata, false);
         assert_eq!(
             crate::metadata::xmp::extract_xmp_tags(&fs::read_to_string(xmp).unwrap()),
@@ -289,8 +293,8 @@ mod xmp_and_compare_tests {
 
         assert_eq!(imported.metadata.rating, 3);
         assert_eq!(
-            imported.metadata.tags,
-            Some(vec!["user:portfolio".to_string(), "color:red".to_string()])
+            imported.metadata.legacy_tags(),
+            Some(vec!["color:red".to_string(), "user:portfolio".to_string()])
         );
         assert_eq!(imported.metadata.adjustments, Value::Null);
 
@@ -692,7 +696,6 @@ mod lightroom_xmp_import_tests {
     use super::*;
     use crate::library::file_ops::CARD_READ_ONLY_ERROR;
     use crate::library::file_ops::card_mode_test_support::{CardMode, folders, path_str, snapshot};
-    use crate::library::listing::resolve_image_metadata;
 
     #[test]
     fn refused_table_only_import_reports_groups_without_replacing_edits() {
@@ -1094,15 +1097,7 @@ mod lightroom_xmp_import_tests {
         )
         .unwrap();
         let shown = |xmp_sync: bool| {
-            resolve_image_metadata(
-                &raw,
-                &sidecar,
-                true,
-                xmp_sync,
-                &AppSettings::default(),
-                false,
-            )
-            .rating
+            crate::library::listing::photo_metadata(&raw, &sidecar, xmp_sync).rating
         };
         let import = |attributes: &str| {
             fs::write(&xmp, lightroom_xmp(attributes)).unwrap();
@@ -1179,7 +1174,7 @@ mod lightroom_xmp_import_tests {
         assert_eq!(library_sidecar.rating, 2);
         assert!(
             library_sidecar
-                .tags
+                .legacy_tags()
                 .is_some_and(|tags| tags.contains(&"user:keep".to_string()))
         );
     }
@@ -1350,7 +1345,10 @@ mod lens_params_tests {
         )
         .unwrap();
         let [a, b, c] = [0.0061844_f32, -0.0313122, 0.0314815].map(f64::from);
-        assert_eq!(profile.distortion, Some([1.0 - a - b - c, c, b, a, 0.0]));
+        assert_eq!(
+            profile.distortion,
+            Some([1.0 - a - b - c, c, b, a, 0.0, 0.0, 0.0])
+        );
         assert!((profile.distortion_scale - 1.5f64.hypot(1.0) / f64::from(1.613_f32)).abs() < 1e-7);
     }
 
@@ -1790,7 +1788,6 @@ mod flag_tests {
     use crate::app::settings::AppSettings;
     use crate::library::file_ops::CARD_READ_ONLY_ERROR;
     use crate::library::file_ops::card_mode_test_support::{CardMode, folders, path_str, snapshot};
-    use crate::library::listing::resolve_image_metadata;
     use crate::metadata::exif_processing::rating_samples::{sony_arw, xmp_packet};
     use crate::metadata::sidecar::{ImageFlag, ImageMetadata, load_sidecar};
     use crate::metadata::xmp::extract_xmp_rating;
@@ -1828,8 +1825,7 @@ mod flag_tests {
     }
 
     fn shown(raw: &Path, sidecar: &Path, xmp_sync: bool) -> (u8, Option<ImageFlag>) {
-        let metadata =
-            resolve_image_metadata(raw, sidecar, true, xmp_sync, &AppSettings::default(), false);
+        let metadata = crate::library::listing::photo_metadata(raw, sidecar, xmp_sync);
         (metadata.rating, metadata.flag)
     }
 
@@ -1923,7 +1919,7 @@ mod flag_tests {
             std::thread::sleep(std::time::Duration::from_millis(30));
             let mut latest = load_sidecar(&shot.sidecar);
             apply_user_rating(&mut latest, rating);
-            latest.tags = Some(vec![format!("tag-{rating}")]);
+            latest.set_legacy_tags(vec![format!("tag-{rating}")]);
             let bytes = serde_json::to_vec_pretty(&latest).unwrap();
             write_file_atomic_unmerged(&shot.sidecar, &bytes).unwrap();
             drop(guard);
@@ -1942,21 +1938,21 @@ mod flag_tests {
             .unwrap();
         });
         assert_eq!(after_paste.rating, 5);
-        assert_eq!(after_paste.tags, Some(vec!["tag-5".to_string()]));
+        assert_eq!(after_paste.legacy_tags(), Some(vec!["tag-5".to_string()]));
         assert_eq!(after_paste.adjustments["exposure"], 1.5);
 
         let after_lens = run_while_rating_updates(4, |p, s| {
             super::super::apply_auto_lens_correction_to_path(p, s, None).unwrap();
         });
         assert_eq!(after_lens.rating, 4);
-        assert_eq!(after_lens.tags, Some(vec!["tag-4".to_string()]));
+        assert_eq!(after_lens.legacy_tags(), Some(vec!["tag-4".to_string()]));
         assert_eq!(after_lens.adjustments["lensCorrectionMode"], "auto");
 
         let after_reset = run_while_rating_updates(3, |p, s| {
             super::super::reset_adjustments_for_path(p, true, s, None).unwrap();
         });
         assert_eq!(after_reset.rating, 3);
-        assert_eq!(after_reset.tags, Some(vec!["tag-3".to_string()]));
+        assert_eq!(after_reset.legacy_tags(), Some(vec!["tag-3".to_string()]));
         assert_eq!(after_reset.adjustments["exposure"], 0.0);
     }
 
@@ -2066,7 +2062,7 @@ mod flag_tests {
 
         let saved = load_sidecar(&shot.sidecar);
         assert_eq!(saved.adjustments["exposure"], serde_json::json!(1.25));
-        assert_eq!(saved.tags, Some(vec!["user:keep".to_string()]));
+        assert_eq!(saved.legacy_tags(), Some(vec!["user:keep".to_string()]));
         assert_eq!(saved.rating, 5);
         let leftovers: Vec<_> = fs::read_dir(shot.dir.path())
             .unwrap()

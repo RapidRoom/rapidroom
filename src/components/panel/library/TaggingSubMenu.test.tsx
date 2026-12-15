@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import TaggingSubMenu from './TaggingSubMenu';
 import { useLibraryStore } from '../../../store/useLibraryStore';
-import { Invokes } from '../../../types/invokes';
+
 import type { AppSettings } from '../../../types/settings';
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -31,6 +31,8 @@ const photo = (path: string, tags: string[]) => ({
   exif: null,
   group_id: 'group-1',
   tags,
+  keywords: tags.map((t) => [t.slice(5)]),
+  from_ai: [],
   flag: null,
 });
 
@@ -39,7 +41,7 @@ it('adds a keyword to group members that lack it even when the shown photo alrea
   useLibraryStore.setState({
     imageList: [photo('/a.raw', ['user:beach']), photo('/a.jpg', [])] as never,
   });
-  const onTagsChanged = vi.fn();
+  const onTagsChanged = vi.fn().mockResolvedValue(true);
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
@@ -48,8 +50,7 @@ it('adds a keyword to group members that lack it even when the shown photo alrea
       root.render(
         <TaggingSubMenu
           paths={['/a.raw']}
-          initialTags={[{ tag: 'beach', isUser: true }]}
-          onTagsChanged={onTagsChanged}
+          onKeywordsChanged={onTagsChanged}
           appSettings={{ grouping: 'filename' } as unknown as AppSettings}
           hideContextMenu={() => {}}
         />,
@@ -63,11 +64,7 @@ it('adds a keyword to group members that lack it even when the shown photo alrea
     await act(async () => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     });
-    expect(mocks.invoke).toHaveBeenCalledWith(Invokes.AddTagForPaths, {
-      paths: expect.arrayContaining(['/a.raw', '/a.jpg']),
-      tag: 'user:beach',
-    });
-    expect(onTagsChanged).toHaveBeenCalledWith(['/a.raw'], { add: 'user:beach' }, []);
+    expect(onTagsChanged).toHaveBeenCalledWith(expect.arrayContaining(['/a.raw', '/a.jpg']), { add: [['beach']] });
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -84,8 +81,7 @@ it('still does nothing when the only photo written already has the keyword', asy
       root.render(
         <TaggingSubMenu
           paths={['/a.raw']}
-          initialTags={[{ tag: 'beach', isUser: true }]}
-          onTagsChanged={vi.fn()}
+          onKeywordsChanged={vi.fn()}
           appSettings={{ grouping: 'off' } as unknown as AppSettings}
           hideContextMenu={() => {}}
         />,

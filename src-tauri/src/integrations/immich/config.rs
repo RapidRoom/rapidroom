@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
 use super::secrets;
@@ -90,7 +91,7 @@ pub fn save_api_key(app_handle: &AppHandle, api_key: &str) -> Result<ApiKeyInfo,
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        write_api_key_file(&path, api_key)?;
+        write_private_key(&path, api_key.as_bytes()).map_err(|e| e.to_string())?;
     }
     Ok(ApiKeyInfo {
         api_key: api_key.to_string(),
@@ -98,27 +99,22 @@ pub fn save_api_key(app_handle: &AppHandle, api_key: &str) -> Result<ApiKeyInfo,
     })
 }
 
-#[cfg(unix)]
-fn write_api_key_file(path: &Path, api_key: &str) -> Result<(), String> {
+fn write_private_key(path: &Path, api_key: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)
-        .map_err(|error| error.to_string())?;
-    file.set_permissions(fs::Permissions::from_mode(0o600))
-        .map_err(|error| error.to_string())?;
-    file.write_all(api_key.as_bytes())
-        .map_err(|error| error.to_string())
-}
-
-#[cfg(not(unix))]
-fn write_api_key_file(path: &Path, api_key: &str) -> Result<(), String> {
-    fs::write(path, api_key).map_err(|error| error.to_string())
+    let dir = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("Missing API key directory"))?;
+    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        temp.as_file()
+            .set_permissions(fs::Permissions::from_mode(0o600))?;
+    }
+    temp.write_all(api_key)?;
+    temp.as_file().sync_all()?;
+    temp.persist(path)?;
+    Ok(())
 }
 
 #[cfg(all(test, unix))]
@@ -130,7 +126,7 @@ mod tests {
     fn fallback_key_is_owner_only_and_survives_rewrite() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("immich-api-key");
-        write_api_key_file(&path, "first").unwrap();
+        write_private_key(&path, b"first").unwrap();
         assert_eq!(
             fs::metadata(&path).unwrap().permissions().mode() & 0o777,
             0o600
@@ -138,7 +134,7 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).unwrap(), "first");
 
         fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
-        write_api_key_file(&path, "second").unwrap();
+        write_private_key(&path, b"second").unwrap();
         assert_eq!(
             fs::metadata(&path).unwrap().permissions().mode() & 0o777,
             0o600

@@ -36,7 +36,7 @@ export function snapshotLibraryMetadata(paths: string[]): Snapshot {
         {
           rating: imageRatings[path] ?? image?.rating ?? 0,
           flag: image?.flag ?? null,
-          color: image?.tags?.find((tag) => tag.startsWith('color:'))?.slice(6) ?? null,
+          color: image?.label ?? image?.tags?.find((tag) => tag.startsWith('color:'))?.slice(6) ?? null,
         },
       ];
     }),
@@ -67,6 +67,7 @@ function restoreFields(snapshot: Snapshot, fields: Field[], ratingWrite = false)
               ? null
               : image.flag,
           tags: fields.includes('color') ? tags : image.tags,
+          label: fields.includes('color') ? value.color : image.label,
         };
       }),
     };

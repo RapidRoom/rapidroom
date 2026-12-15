@@ -92,7 +92,10 @@
       "importLightroom": "Import Lightroom Catalog…",
       "lightroomCatalog": "Lightroom Catalog",
       "relinkLightroom": "Relink Lightroom Folders…",
-      "selectLightroomCatalog": "Select Lightroom Catalog"
+      "selectLightroomCatalog": "Select Lightroom Catalog",
+      "confirmDeleteAlbum": "Albüm Silmeyi Onayla",
+      "confirmDeleteGroupEmpty": "Albüm Grubu Silmeyi Onayla",
+      "confirmDeleteGroupNested": "Grubu ve İçindeki Tüm Albümleri Silmeyi Onayla"
     },
     "colors": {
       "none": "Yok"
@@ -103,7 +106,8 @@
     },
     "editor": {
       "exportInstagram": "Export for Instagram",
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "tagging": "Etiketleme"
     },
     "folders": {
       "importMatchingXmpSidecars": "Import XMP Adjustments",
@@ -127,7 +131,13 @@
       "importedMatchingXmpSidecars_other": "Imported matching XMP sidecars: {{count}}.",
       "importedXmpAdjustments": "Imported XMP adjustments.",
       "importingMatchingXmpSidecars": "Importing matching XMP sidecars…",
-      "noMatchingXmpSidecars": "No matching XMP sidecars found."
+      "noMatchingXmpSidecars": "No matching XMP sidecars found.",
+      "failedChangeIcon": "Simge değiştirilemedi: {{err}}",
+      "failedDelete": "Silinemedi: {{err}}",
+      "failedMove": "Dosyalar taşınamadı: {{err}}",
+      "failedMoveError": "Taşınamadı: {{err}}",
+      "failedMoveInvalid": "Taşınamadı: Hedef grup bulunamadı veya geçersiz.",
+      "failedRemoveImages": "Görüntüler kaldırılamadı: {{err}}"
     },
     "xmpImportReport": {
       "alreadyAppliedPhoto": "Development settings skipped: the photo packet marks them AlreadyApplied. Existing RapidRoom edits are preserved.",
@@ -441,7 +451,8 @@
     },
     "jobs": {
       "kinds": {
-        "searchIndex": "Search index"
+        "searchIndex": "Search index",
+        "aiTagging": "Yapay zekâ etiketleme"
       }
     },
     "photoCounts": {
@@ -727,6 +738,9 @@
       "undoLast_one": "Undo last rename ({{count}} photo)",
       "undoLast_other": "Undo last rename ({{count}} photos)",
       "undone": "Rename undone"
+    },
+    "culling": {
+      "done": "Bitti"
     }
   },
   "permanentDelete": {
@@ -832,6 +846,13 @@
       "onHover": "On hover",
       "shootingInfo": "Show shooting info in editor and culling",
       "shootingInfoDesc": "Lens, focal length, aperture, shutter speed and ISO above each photo. Long lens names shorten first."
+    },
+    "themes": {
+      "system": "Sistem"
+    },
+    "tagging": {
+      "maxAiTags": "En Fazla Yapay Zekâ Etiketi",
+      "maxAiTagsDesc": "Yapay zekâ etiketlemenin bir fotoğrafa ekleyeceği en fazla etiket sayısı."
     }
   },
   "stacks": {

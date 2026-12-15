@@ -115,7 +115,10 @@
       "importLightroom": "Import Lightroom Collections…",
       "lightroomCatalog": "Lightroom Catalog",
       "relinkLightroom": "Relink Lightroom Folders…",
-      "selectLightroomCatalog": "Select Lightroom Catalog"
+      "selectLightroomCatalog": "Select Lightroom Catalog",
+      "confirmDeleteAlbum": "Подтвердить удаление альбома",
+      "confirmDeleteGroupEmpty": "Подтвердить удаление группы альбомов",
+      "confirmDeleteGroupNested": "Удалить группу и все вложенные альбомы"
     },
     "dialogs": {
       "importXmpAdjustmentsTitle": "Import XMP Adjustments",
@@ -123,7 +126,8 @@
     },
     "editor": {
       "exportInstagram": "Export for Instagram",
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "tagging": "Теги"
     },
     "folders": {
       "importMatchingXmpSidecars": "Import XMP Adjustments",
@@ -151,7 +155,13 @@
       "importedXmpAdjustments": "Imported XMP adjustments.",
       "importingMatchingXmpSidecars": "Importing matching XMP sidecars…",
       "noMatchingXmpSidecars": "No matching XMP sidecars found.",
-      "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}."
+      "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}.",
+      "failedChangeIcon": "Не удалось изменить значок: {{err}}",
+      "failedDelete": "Не удалось удалить: {{err}}",
+      "failedMove": "Не удалось переместить файлы: {{err}}",
+      "failedMoveError": "Не удалось переместить: {{err}}",
+      "failedMoveInvalid": "Не удалось переместить: целевая группа не найдена или недействительна.",
+      "failedRemoveImages": "Не удалось удалить изображения: {{err}}"
     },
     "xmpImportReport": {
       "alreadyAppliedPhoto": "Development settings skipped: the photo packet marks them AlreadyApplied. Existing RapidRoom edits are preserved.",
@@ -595,7 +605,8 @@
     },
     "jobs": {
       "kinds": {
-        "searchIndex": "Поисковый индекс"
+        "searchIndex": "Поисковый индекс",
+        "aiTagging": "ИИ-теги"
       }
     },
     "sort": {
@@ -846,6 +857,9 @@
       "markedToast": "Отмечено как отклонённые: {{extras}}. Файлы всё ещё на диске. Чтобы удалить их, отфильтруйте по «{{rejected}}» и используйте «{{deleteRejected}}».",
       "preferRaw": "RAW",
       "preferJpeg": "JPEG"
+    },
+    "culling": {
+      "done": "Готово"
     }
   },
   "permanentDelete": {
@@ -1004,7 +1018,9 @@
       "clearAiTagsDesc": "Это приведет к очистке всех автоматически сгенерированных ИИ тегов в файлах .rrdata во всех активных корневых папках. Пользовательские теги сохранятся.",
       "clearAiTagsTitle": "Удалить теги ИИ",
       "clearAllTagsDesc": "Это приведет к очистке всех тегов (сгенерированных ИИ и созданных вами) в файлах .rrdata во всех активных корневых папках. Цветовые метки сохранятся.",
-      "clearAllTagsTitle": "Удалить абсолютно все теги"
+      "clearAllTagsTitle": "Удалить абсолютно все теги",
+      "maxAiTags": "Максимум ИИ-тегов",
+      "maxAiTagsDesc": "Наибольшее число тегов, которое ИИ добавляет к одному фото."
     },
     "thanks": {
       "list": {

@@ -103,7 +103,7 @@ impl PhotoFacts {
 
     pub fn color_label(&self) -> Option<String> {
         self.sidecar()
-            .tags
+            .legacy_tags()
             .as_ref()?
             .iter()
             .find_map(|tag| tag.strip_prefix(COLOR_TAG_PREFIX))
@@ -493,9 +493,13 @@ mod tests {
 
     fn facts(rating: u8, tags: &[&str], exif: &[(&str, &str)]) -> PhotoFacts {
         let sidecar = ImageMetadata {
-            rating,
-            rating_is_explicit: true,
-            tags: Some(tags.iter().map(|t| t.to_string()).collect()),
+            meta: crate::metadata::sidecar::Meta {
+                rating,
+                rating_is_explicit: true,
+                ..crate::metadata::sidecar::Meta::from_tags(
+                    tags.iter().map(|t| t.to_string()).collect(),
+                )
+            },
             ..ImageMetadata::default()
         };
         let exif = exif

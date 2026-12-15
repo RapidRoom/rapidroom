@@ -291,9 +291,11 @@ mod tests {
 
         let image = sample_image();
         let xmp = ExportXmp::from_metadata(&ImageMetadata {
-            rating: 4,
-            rating_is_explicit: true,
-            tags: Some(vec!["user:Landscape".to_string()]),
+            meta: crate::metadata::sidecar::Meta {
+                rating: 4,
+                rating_is_explicit: true,
+                ..crate::metadata::sidecar::Meta::from_tags(vec!["user:Landscape".to_string()])
+            },
             ..Default::default()
         });
 

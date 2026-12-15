@@ -1,0 +1,13 @@
+{
+  "id": "770-upstream-library",
+  "title": "Index the photo library and organize photos with hierarchical keywords",
+  "category": "feature",
+  "landed": "2026-12-14",
+  "authors": ["CyberTimon", "RayJW", "yojen7"],
+  "source": "CyberTimon/RapidRAW (upstream merge)",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/c444f6a906ef804410a1354cdd4e5ef29b3f3bda"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "Adds the indexed catalog, Lightroom integration, System theme, thumbnail batching and embedded DNG lens corrections. Preserves RapidRoom smart album rules and portable sidecars."
+}

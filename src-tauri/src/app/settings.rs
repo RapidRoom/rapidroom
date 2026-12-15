@@ -698,6 +698,13 @@ pub fn default_video_cache_limit_gb() -> u32 {
     50
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct KeywordSet {
+    pub name: String,
+    pub keywords: Vec<Vec<String>>,
+}
+
 pub fn default_tagging_shortcuts_option() -> Option<Vec<String>> {
     Some(vec![
         "portrait".to_string(),
@@ -741,6 +748,8 @@ pub struct AppSettings {
     pub live_preview_quality: Option<String>,
     pub sort_criteria: Option<SortCriteria>,
     pub filter_criteria: Option<FilterCriteria>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library_filter: Option<Vec<String>>,
     pub theme: Option<String>,
     #[serde(default)]
     pub font_family: Option<String>,
@@ -759,6 +768,10 @@ pub struct AppSettings {
     pub custom_ai_tags: Option<Vec<String>>,
     #[serde(default)]
     pub ai_tag_count: Option<u32>,
+    #[serde(default)]
+    pub keyword_sets: Vec<KeywordSet>,
+    #[serde(default)]
+    pub active_keyword_set: u32,
     pub thumbnail_size: Option<String>,
     pub thumbnail_aspect_ratio: Option<String>,
     pub ai_provider: Option<String>,
@@ -782,6 +795,8 @@ pub struct AppSettings {
     pub linux_wgpu_renderer_migrated_v1: Option<bool>,
     #[serde(default)]
     pub ai_cache_limits_migrated_v1: Option<bool>,
+    #[serde(default)]
+    pub keyword_sets_migrated_v1: Option<bool>,
     #[serde(default)]
     pub library_view_mode: Option<String>,
     #[serde(default = "default_export_presets")]
@@ -895,6 +910,8 @@ pub struct AppSettings {
     pub check_for_updates: Option<bool>,
     #[serde(default)]
     pub folder_icons: Option<HashMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_album_id: Option<String>,
     #[serde(default)]
     pub folder_capture_time_shift_minutes: Option<HashMap<String, i32>>,
     #[serde(default)]
@@ -983,6 +1000,45 @@ pub struct AppSettings {
 const UI_SCALE_MIN: f64 = 0.5;
 const UI_SCALE_MAX: f64 = 2.0;
 
+fn migrate_tagging_shortcuts(settings: &mut AppSettings) {
+    let shortcuts: Vec<Vec<String>> = settings
+        .tagging_shortcuts
+        .iter()
+        .flatten()
+        .map(|shortcut| {
+            shortcut
+                .split('>')
+                .map(str::trim)
+                .filter(|segment| !segment.is_empty())
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .filter(|keyword| !keyword.is_empty())
+        .collect();
+    if shortcuts.is_empty() {
+        return;
+    }
+    if settings.keyword_sets.is_empty() {
+        settings.keyword_sets.push(KeywordSet::default());
+    }
+    let same = |a: &[String], b: &[String]| {
+        a.len() == b.len()
+            && a.iter()
+                .zip(b)
+                .all(|(x, y)| x.to_lowercase() == y.to_lowercase())
+    };
+    let keywords = &mut settings.keyword_sets[0].keywords;
+    for shortcut in shortcuts {
+        if keywords.iter().any(|existing| same(existing, &shortcut)) {
+            continue;
+        }
+        match keywords.iter_mut().find(|existing| existing.is_empty()) {
+            Some(slot) => *slot = shortcut,
+            None => keywords.push(shortcut),
+        }
+    }
+}
+
 fn clamp_ui_scale(scale: f64) -> f64 {
     if scale.is_finite() {
         scale.clamp(UI_SCALE_MIN, UI_SCALE_MAX)
@@ -1056,6 +1112,7 @@ impl Default for AppSettings {
             live_preview_quality: Some("high".to_string()),
             sort_criteria: None,
             filter_criteria: None,
+            library_filter: None,
             theme: Some("dark".to_string()),
             font_family: None,
             decorations: Some(false),
@@ -1068,6 +1125,8 @@ impl Default for AppSettings {
             tagging_shortcuts: default_tagging_shortcuts_option(),
             custom_ai_tags: Some(Vec::new()),
             ai_tag_count: Some(10),
+            keyword_sets: Vec::new(),
+            active_keyword_set: 0,
             #[cfg(target_os = "android")]
             thumbnail_size: Some("small".to_string()),
             #[cfg(not(target_os = "android"))]
@@ -1084,6 +1143,7 @@ impl Default for AppSettings {
             linux_gpu_optimization_migrated_v1: Some(true),
             linux_wgpu_renderer_migrated_v1: Some(true),
             ai_cache_limits_migrated_v1: Some(true),
+            keyword_sets_migrated_v1: None,
             library_view_mode: Some("flat".to_string()),
             export_presets: default_export_presets(),
             last_selected_export_preset_id: None,
@@ -1154,6 +1214,7 @@ impl Default for AppSettings {
             check_for_updates: Some(true),
             folder_icons: Some(HashMap::new()),
             folder_capture_time_shift_minutes: Some(HashMap::new()),
+            target_album_id: None,
             raw_preprocessing_color_nr: Some(0.5),
             capture_sharpening: Some(100.0),
             apply_preprocessing_to_non_raws: Some(false),
@@ -1316,6 +1377,7 @@ pub fn load_settings(app_handle: AppHandle) -> Result<AppSettings, String> {
     if !wgpu_renderer_available() {
         settings.use_wgpu_renderer = Some(false);
     }
+    crate::metadata::xmp::configure(&settings);
     Ok(settings)
 }
 
@@ -1478,6 +1540,12 @@ fn read_settings_from_disk(app_handle: &AppHandle) -> Result<AppSettings, String
         settings_modified = true;
     }
 
+    if !settings.keyword_sets_migrated_v1.unwrap_or(false) {
+        migrate_tagging_shortcuts(&mut settings);
+        settings.keyword_sets_migrated_v1 = Some(true);
+        settings_modified = true;
+    }
+
     let is_first_migration = settings.copy_paste_settings.known_adjustments.is_empty();
 
     if is_first_migration {
@@ -1539,6 +1607,14 @@ pub fn save_settings(mut settings: AppSettings, app_handle: AppHandle) -> Result
     crate::library::file_ops::write_file_atomic(&path, json_string.as_bytes())
         .map_err(|e| e.to_string())?;
     *settings_cache() = None;
+    crate::metadata::xmp::configure(&settings);
+    crate::catalog::index::set_edit_context(&settings);
+    if previous
+        .as_ref()
+        .is_none_or(|previous| previous.root_folders != settings.root_folders)
+    {
+        std::thread::spawn(crate::catalog::folders::reload);
+    }
     crate::integrations::immich::apply_settings(&settings.immich);
     crate::render::gpu::display::invalidate_displays();
 
@@ -1563,3 +1639,30 @@ pub fn save_settings(mut settings: AppSettings, app_handle: AppHandle) -> Result
 #[cfg(test)]
 #[path = "rapidroom_settings_tests.rs"]
 mod rapidroom_tests;
+
+#[cfg(test)]
+#[test]
+fn rapidroom_settings_survive_catalog_defaults_and_first_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    let legacy = serde_json::json!({
+        "theme":"grey","lastRootPath":"/mnt/offline","enableXmpSync":true,
+        "folderCaptureTimeShiftMinutes":{"/mnt/offline":-90},
+        "taggingShortcuts":["Travel > Hawaii","Beach"],
+        "customAiTags":["beach"],"aiTagCount":7,"enableAiTagging":true
+    });
+    let bytes = serde_json::to_vec(&legacy).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let mut settings = read_settings_file(&path).unwrap();
+    migrate_tagging_shortcuts(&mut settings);
+    migrate_tagging_shortcuts(&mut settings);
+    let slots = &settings.keyword_sets[0].keywords;
+    assert_eq!(slots[0], ["Travel", "Hawaii"]);
+    assert_eq!(slots[1], ["Beach"]);
+    assert_eq!(slots.iter().filter(|path| !path.is_empty()).count(), 2);
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    let saved: Value = serde_json::from_str(&settings_to_disk_json(&settings).unwrap()).unwrap();
+    for (key, value) in legacy.as_object().unwrap() {
+        assert_eq!(&saved[key], value, "{key}");
+    }
+}

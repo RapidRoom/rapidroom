@@ -12,10 +12,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
-#[path = "rapidroom_xmp.rs"]
+#[path = "../rapidroom_xmp.rs"]
 mod rapidroom_xmp;
 #[cfg(test)]
-pub(crate) use rapidroom_xmp::TEST_POLICY;
+use rapidroom_xmp::TEST_POLICY;
 use rapidroom_xmp::*;
 pub(crate) use rapidroom_xmp::{
     SYNC_BASE_KEY, XmpCullingUpdate, XmpPolicy, import_xmp_subjects, load_sidecar_syncing_xmp,
@@ -28,14 +28,6 @@ pub fn extract_xmp_rating(content: &str) -> Option<i8> {
 }
 
 const XMP_REJECTED_RATING: i8 = -1;
-
-pub fn xmp_rating(metadata: &ImageMetadata) -> String {
-    if metadata.flag == Some(ImageFlag::Reject) {
-        XMP_REJECTED_RATING.to_string()
-    } else {
-        metadata.rating.to_string()
-    }
-}
 
 pub fn xmp_label(tags: &[String]) -> Option<String> {
     tags.iter()
@@ -50,19 +42,11 @@ pub fn xmp_label(tags: &[String]) -> Option<String> {
         })
 }
 
-pub fn xmp_subject_bag<S: AsRef<str>>(items: &[S]) -> String {
-    let mut bag = String::from("<dc:subject>\n    <rdf:Bag>\n");
-    for item in items {
-        bag.push_str(&format!("     <rdf:li>{}</rdf:li>\n", item.as_ref()));
-    }
-    bag.push_str("    </rdf:Bag>\n   </dc:subject>");
-    bag
-}
-
 pub fn extract_xmp_label(content: &str) -> Option<String> {
     packet_label(&xmp_dom::metadata(content))
 }
 
+#[cfg(test)]
 pub fn extract_xmp_tags(content: &str) -> Vec<String> {
     xmp_dom::metadata(content).tags
 }
@@ -176,11 +160,11 @@ mod folder_xmp_scan_tests {
 }
 
 #[cfg(test)]
-#[path = "rapidroom_xmp_xmp_safety_tests.rs"]
+#[path = "../rapidroom_xmp_xmp_safety_tests.rs"]
 mod xmp_safety_tests;
 
 /// Lightroom/darktable interop (#647): real files on disk through the same
 /// read and write paths as listing, the editor and tag edits.
 #[cfg(test)]
-#[path = "rapidroom_xmp_interop_tests.rs"]
+#[path = "../rapidroom_xmp_interop_tests.rs"]
 mod interop_tests;

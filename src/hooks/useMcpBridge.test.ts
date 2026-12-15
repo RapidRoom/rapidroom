@@ -417,7 +417,7 @@ describe('MCP editor bridge review', () => {
     debouncedSetHistory(gui);
     await command('apply-adjustments', { ...gui, contrast: 20 });
     expect(responses).toHaveLength(1);
-    expect(useEditorStore.getState().history.map((entry) => [entry.exposure, entry.contrast])).toEqual([
+    expect(useEditorStore.getState().history.map((entry) => [entry?.exposure, entry?.contrast])).toEqual([
       [0, 0],
       [1, 0],
       [1, 20],
@@ -548,7 +548,7 @@ describe('MCP editor bridge review', () => {
     );
     expect(responses.at(-1)?.error).toMatch(/edit changed/);
     expect(useEditorStore.getState().adjustments).toEqual(edited);
-    expect(useEditorStore.getState().history.map((entry) => entry.exposure)).toEqual([0, 1]);
+    expect(useEditorStore.getState().history.map((entry) => entry?.exposure)).toEqual([0, 1]);
   });
 
   it('rejects a queued single-mask snapshot after navigation without selecting the old photo', async () => {

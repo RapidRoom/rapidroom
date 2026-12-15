@@ -1,10 +1,13 @@
+import { RAPIDROOM_REPO_URL, RAPIDROOM_VERSION, UPSTREAM_REPO_URL } from '../../utils/rapidroom';
+import { isPathInCardRoot } from '../../utils/cardMode';
+import { AlertTriangle, MemoryStick } from 'lucide-react';
+import SmartAlbumControls from './library/SmartAlbumControls';
+import AiSearchBanner from './library/AiSearchBanner';
 import React, { useState, useEffect, useMemo } from 'react';
-import clsx from 'clsx';
 import { getVersion } from '@tauri-apps/api/app';
 import { open } from '@tauri-apps/plugin-shell';
 import {
-  AlertTriangle,
-  Check,
+  CheckCheck,
   Folder,
   FolderInput,
   Home,
@@ -16,14 +19,14 @@ import {
   Users,
   LayoutGrid,
   Columns,
-  SlidersHorizontal,
   Rows3,
-  MemoryStick,
-  Presentation,
+  X,
 } from 'lucide-react';
+import clsx from 'clsx';
 import CullingView from './library/CullingView';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
+import type { ParseKeys } from 'i18next';
 import Button from '../ui/Button';
 import { ThemeProps, THEMES, DEFAULT_THEME_ID } from '../../utils/themes';
 import {
@@ -34,40 +37,59 @@ import {
   LibraryDisplayMode,
   THUMBNAIL_SIZE_STEPS,
 } from '../../types/settings';
-import { ImageFile, RawStatus, EditedStatus, FlagStatus } from '../../types/library';
+import { ImageFile } from '../../types/library';
 import { GroupBadgeInfo, GroupId } from '../../utils/imageGrouping';
 import { ImportState, Status } from '../../types/export';
 import Text from '../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
-import { findAlbumItem, useLibraryStore } from '../../store/useLibraryStore';
-import { Job, useProcessStore } from '../../store/useProcessStore';
+import { selectActiveSmartAlbum, useLibraryStore } from '../../store/useLibraryStore';
+import {
+  QUICK_ALBUM_ID,
+  SystemView,
+  isLibraryViewId,
+  isPathsViewId,
+  systemViewId,
+  useNavigatorStore,
+} from '../../store/useNavigatorStore';
+import { reviewKindOf } from '../../store/useReviewStore';
+import { useProcessStore } from '../../store/useProcessStore';
 import { useUIStore } from '../../store/useUIStore';
 import { useShortcut } from '../../hooks/useShortcuts';
+import { isSearchPending } from '../../hooks/useSortedLibrary';
+import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import SettingsPanel from './SettingsPanel';
 
 import LibraryGrid from './library/LibraryGrid';
-import EmptyFolderPhotos from '../ui/EmptyFolderPhotos';
+import PhotoGroupsView from './library/PhotoGroupsView';
 import { JobsMenu } from './library/JobsMenu';
 import { SearchInput, ViewOptionsDropdown } from './library/LibraryHeader';
-import SmartAlbumControls from './library/SmartAlbumControls';
-import AiSearchBanner from './library/AiSearchBanner';
-import { RAPIDROOM_REPO_URL, RAPIDROOM_VERSION, UPSTREAM_REPO_URL } from '../../utils/rapidroom';
-import { executeAppAction } from '../../utils/appActions';
-import { isPresentationImage } from '../../utils/libraryPresentation';
-import { isPathInCardRoot } from '../../utils/cardMode';
-import { sharpnessFilterActive } from '../../utils/focusScores';
-import { useLibraryFocusScores } from '../../hooks/useFocusScores';
+import FilterPills from './library/FilterPills';
+
+const ALBUM_TITLE_PREFIX = 'Album: ';
+
+const EMPTY_VIEW_KEYS: Partial<Record<SystemView, ParseKeys>> = {
+  all: 'library.grid.emptyViews.all',
+  recentlyAdded: 'library.grid.emptyViews.recentlyAdded',
+  recentlyEdited: 'library.grid.emptyViews.recentlyEdited',
+};
+
+const emptyViewKey = (albumId: string | null): ParseKeys | null => {
+  if (!albumId || albumId === QUICK_ALBUM_ID) return null;
+  const view = (Object.keys(EMPTY_VIEW_KEYS) as Array<SystemView>).find((key) => systemViewId(key) === albumId);
+  if (view) return EMPTY_VIEW_KEYS[view] ?? null;
+  return isLibraryViewId(albumId) || isPathsViewId(albumId) ? 'library.grid.emptyViews.other' : null;
+};
 
 interface MainLibraryProps {
+  onBrowseCard?: () => void;
+  cardBrowseRoot?: string | null;
   activePath: string | null;
   aiModelDownloadStatus: string | null;
-  aiTaggingJob: Job | null;
   appSettings: AppSettings | null;
   currentFolderPath: string | null;
-  cardBrowseRoot: string | null;
   groupBadgeInfo: Map<GroupId, GroupBadgeInfo> | null;
   imageList: Array<ImageFile>;
-  matchingPhotoCount?: number;
+  unfilteredCount: number;
   imageRatings: Record<string, number>;
   importState: ImportState;
   isLoading: boolean;
@@ -86,7 +108,6 @@ interface MainLibraryProps {
   onImportClick(): void;
   onLibraryRefresh(): void;
   onOpenFolder(): void;
-  onBrowseCard(): void;
   onSettingsChange(settings: AppSettings): Promise<void>;
   onThumbnailAspectRatioChange(aspectRatio: ThumbnailAspectRatio): void;
   onThumbnailSizeChange(size: ThumbnailSize): void;
@@ -189,21 +210,19 @@ const compareVersions = (v1: string, v2: string) => {
 
 export default function MainLibrary(props: MainLibraryProps) {
   const { t } = useTranslation();
-  const isCardFolder = isPathInCardRoot(props.currentFolderPath, props.cardBrowseRoot);
   const settingsShortcut = useShortcut('open_settings');
-  const presentationShortcut = useShortcut('toggle_fullscreen');
   const setUI = useUIStore((state) => state.setUI);
-  useLibraryFocusScores();
   const [appVersion, setAppVersion] = useState('');
   const [isUpdateAvailable, setIsUpdateAvailable] = useState(false);
   const [latestVersion, setLatestVersion] = useState('');
   const [isBusyDelayed, setIsBusyDelayed] = useState(false);
   const [isBusyLoaderMounted, setIsBusyLoaderMounted] = useState(false);
   const [isProgressHovered, setIsProgressHovered] = useState(false);
-  // Upstream's touch selection mode is Android-only; RapidRoom keeps its desktop header.
-  const selectionModeActive = false;
-  const isSettingsOpen = useUIStore((state) => state.isSettingsOpen);
+  const [selectionModeActive, setSelectionModeActive] = useState(false);
   const lightsOutMode = useUIStore((state) => state.lightsOutMode);
+  const isCardFolder = isPathInCardRoot(props.currentFolderPath, props.cardBrowseRoot ?? null);
+  const isSettingsOpen = useUIStore((state) => state.isSettingsOpen);
+  const resolvedTheme = useResolvedTheme(props.theme);
 
   const libraryDisplayMode = props.appSettings?.libraryDisplayMode || LibraryDisplayMode.Grid;
 
@@ -216,70 +235,29 @@ export default function MainLibrary(props: MainLibraryProps) {
     }
   };
 
-  const searchCriteria = useLibraryStore((state) => state.searchCriteria);
-  const hasSimilaritySearch = useLibraryStore((state) => state.similaritySearch !== null);
-  const totalPhotos = useLibraryStore((state) => state.imageList.length);
-  const filterCriteria = useLibraryStore((state) => state.filterCriteria);
-  const hasFilters =
-    hasSimilaritySearch ||
-    searchCriteria.tags.length > 0 ||
-    searchCriteria.text.trim() !== '' ||
-    filterCriteria.rating !== 0 ||
-    (filterCriteria.colors?.length ?? 0) > 0 ||
-    (!!filterCriteria.rawStatus && filterCriteria.rawStatus !== RawStatus.All) ||
-    (!!filterCriteria.editedStatus && filterCriteria.editedStatus !== EditedStatus.All) ||
-    (!!filterCriteria.flagStatus && filterCriteria.flagStatus !== FlagStatus.All) ||
-    (!!filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all') ||
-    sharpnessFilterActive(filterCriteria);
-  const activeAlbumId = useLibraryStore((state) => state.activeAlbumId);
-  const activeAlbum = useLibraryStore((state) =>
-    state.activeAlbumId ? findAlbumItem(state.albumTree, state.activeAlbumId) : null,
-  );
-  const smartAlbumError = useLibraryStore((state) => state.smartAlbumError);
-  const matchingPhotos = props.matchingPhotoCount ?? props.imageList.length;
-  const hasUnfilteredImages = useLibraryStore((state) => state.imageList.length > 0);
+  const setLibrary = useLibraryStore((state) => state.setLibrary);
   const isAlbumOpen = useLibraryStore((state) => state.activeAlbumId !== null);
-
-  const translatedRatingFilterOptions = useMemo(
-    () => [
-      { value: 0, label: t('library.filters.rating.all') },
-      { value: -1, label: t('library.filters.rating.unrated') },
-      { value: 1, label: t('library.filters.rating.oneAndUp') },
-      { value: 2, label: t('library.filters.rating.twoAndUp') },
-      { value: 3, label: t('library.filters.rating.threeAndUp') },
-      { value: 4, label: t('library.filters.rating.fourAndUp') },
-      { value: 5, label: t('library.filters.rating.fiveOnly') },
-    ],
-    [t],
+  const emptyViewText = useLibraryStore((state) => emptyViewKey(state.activeAlbumId));
+  const isGridDropTarget = useNavigatorStore(
+    (state) => !!state.fileDropFolder && state.fileDropFolder === props.currentFolderPath,
   );
 
-  const translatedRawStatusOptions = useMemo(
-    () => [
-      { key: RawStatus.All, label: t('library.filters.raw.all') },
-      { key: RawStatus.RawOnly, label: t('library.filters.raw.rawOnly') },
-      { key: RawStatus.NonRawOnly, label: t('library.filters.raw.nonRawOnly') },
-    ],
-    [t],
+  const isSystemView = useLibraryStore(
+    (state) =>
+      isLibraryViewId(state.activeAlbumId) ||
+      isPathsViewId(state.activeAlbumId) ||
+      state.activeAlbumId === QUICK_ALBUM_ID,
   );
-
-  const translatedEditedStatusOptions = useMemo(
-    () => [
-      { key: EditedStatus.All, label: t('library.filters.edited.all') },
-      { key: EditedStatus.EditedOnly, label: t('library.filters.edited.editedOnly') },
-      { key: EditedStatus.UneditedOnly, label: t('library.filters.edited.uneditedOnly') },
-    ],
-    [t],
-  );
-
-  const translatedFlagStatusOptions = useMemo(
-    () => [
-      { key: FlagStatus.All, label: t('library.filters.flag.all') },
-      { key: FlagStatus.Picked, label: t('library.filters.flag.picked') },
-      { key: FlagStatus.Unflagged, label: t('library.filters.flag.unflagged') },
-      { key: FlagStatus.ExcludeRejected, label: t('library.filters.flag.excludeRejected') },
-      { key: FlagStatus.Rejected, label: t('library.filters.flag.rejected') },
-    ],
-    [t],
+  const activeAlbum = useLibraryStore(selectActiveSmartAlbum);
+  const smartAlbumError = useLibraryStore((state) => state.smartAlbumError);
+  const reviewKind = useLibraryStore((state) => reviewKindOf(state.activeAlbumId));
+  const folderTitle =
+    isSystemView && props.currentFolderPath?.startsWith(ALBUM_TITLE_PREFIX)
+      ? props.currentFolderPath.slice(ALBUM_TITLE_PREFIX.length)
+      : props.currentFolderPath;
+  const isSearching = useLibraryStore((state) => isSearchPending(state, props.appSettings));
+  const isFiltered = useLibraryStore(
+    (state) => state.searchCriteria.tags.length > 0 || !!state.searchCriteria.text.trim() || !!state.pathFilter,
   );
 
   const translatedThumbnailAspectRatioOptions = useMemo(
@@ -298,12 +276,12 @@ export default function MainLibrary(props: MainLibraryProps) {
       { key: 'rating', label: t('library.sort.rating') },
       { key: 'date_taken', label: t('library.sort.dateTaken') },
       { key: 'folder_date', label: t('library.sort.folderDate') },
+      { key: 'sharpness', label: t('library.sort.sharpness') },
       { key: 'focal_length', label: t('library.sort.focalLength') },
       { key: 'iso', label: t('library.sort.iso') },
       { key: 'shutter_speed', label: t('library.sort.shutterSpeed') },
       { key: 'aperture', label: t('library.sort.aperture') },
       { key: 'edited', label: t('library.sort.editedStatus') },
-      { key: 'sharpness', label: t('library.sort.sharpness') },
     ],
     [t],
   );
@@ -314,7 +292,7 @@ export default function MainLibrary(props: MainLibraryProps) {
       (state.thumbnailProgress?.total ?? 0) > 0 &&
       (state.thumbnailProgress?.current ?? 0) < (state.thumbnailProgress?.total ?? 0),
   );
-  const isBusy = props.isLoading || isGeneratingThumbnails;
+  const isBusy = props.isLoading || isGeneratingThumbnails || isSearching;
 
   useEffect(() => {
     let timer: number | undefined;
@@ -381,9 +359,8 @@ export default function MainLibrary(props: MainLibraryProps) {
       return null;
     }
     const hasLastPath = !!props.appSettings.lastRootPath || !!props.appSettings.rootFolders?.length;
-    const currentThemeId = props.theme || DEFAULT_THEME_ID;
     const selectedTheme: ThemeProps | undefined =
-      THEMES.find((t: ThemeProps) => t.id === currentThemeId) ||
+      THEMES.find((t: ThemeProps) => t.id === resolvedTheme) ||
       THEMES.find((t: ThemeProps) => t.id === DEFAULT_THEME_ID);
     const splashImage = selectedTheme?.splashImage;
 
@@ -601,156 +578,168 @@ export default function MainLibrary(props: MainLibraryProps) {
   return (
     <div
       className={clsx(
-        'lights-out-content relative z-20 flex-1 flex flex-col h-full min-w-0 min-h-0 rounded-lg overflow-visible',
+        'lights-out-content relative z-20 flex-1 flex flex-col min-w-0 min-h-0 rounded-lg overflow-visible',
         lightsOutMode !== 'off' ? 'bg-black' : 'bg-bg-secondary',
+        isGridDropTarget && 'ring-2 ring-inset ring-accent/60',
       )}
+      data-library-grid
     >
       <header
-        className="lights-out-chrome relative z-10 p-3 shrink-0 flex justify-between items-center border-b border-surface gap-4"
+        className="lights-out-chrome p-3 shrink-0 flex justify-between items-center border-b border-surface gap-4"
         onMouseEnter={() => setIsProgressHovered(true)}
         onMouseLeave={() => setIsProgressHovered(false)}
       >
-        <div className="min-w-0">
-          <Text variant={TextVariants.headline}>{t('library.header.title')}</Text>
-          <p className="text-sm text-text-secondary tabular-nums" data-testid="library-photo-count">
-            {t(hasFilters ? 'library.photoCounts.filtered' : 'library.photoCounts.total', {
-              count: matchingPhotos,
-              total: totalPhotos,
-            })}
-            {props.libraryViewMode === LibraryViewMode.Recursive && ` ${t('library.photoCounts.recursive')}`}
-          </p>
-          {isCardFolder && (
-            <div
-              className="mt-1 flex items-center gap-1 text-xs min-w-0"
-              data-tooltip={t('library.cardMode.badgeTooltip')}
-              role="status"
-            >
-              <MemoryStick size={14} className="text-emerald-400 shrink-0" />
-              <span className="font-semibold text-emerald-400 whitespace-nowrap">{t('library.cardMode.badge')}</span>
-              <span className="text-text-secondary truncate">· {t('library.cardMode.badgeDetail')}</span>
+        {selectionModeActive && props.isAndroid ? (
+          <>
+            <div className="min-w-0">
+              <Text variant={TextVariants.headline}>{t('library.header.selectItems')}</Text>
             </div>
-          )}
-          {!props.isAndroid && (
-            <div className="flex items-center gap-2">
-              {props.currentFolderPath ? (
-                <Text className="truncate" data-tooltip={props.currentFolderPath}>
-                  {props.currentFolderPath}
-                </Text>
-              ) : (
-                <p className="text-sm invisible select-none pointer-events-none h-5 overflow-hidden"></p>
+            <div className="flex items-center gap-3 shrink-0">
+              {props.multiSelectedPaths.length < props.imageList.length && (
+                <Button
+                  className="h-12 px-4 bg-surface text-text-primary shadow-none"
+                  onClick={() => setLibrary({ multiSelectedPaths: props.imageList.map((img: ImageFile) => img.path) })}
+                >
+                  <CheckCheck size={16} className="mr-2" />
+                  {t('library.header.selectAll')}
+                </Button>
               )}
-              <div
-                className={`flex items-center gap-2 overflow-hidden transition-all duration-300 whitespace-nowrap ${
-                  isBusyDelayed ? 'max-w-xs opacity-100' : 'max-w-0 opacity-0'
-                }`}
-                onTransitionEnd={(e) => {
-                  if (e.propertyName === 'opacity' && !isBusyDelayed) {
-                    setIsBusyLoaderMounted(false);
-                  }
+              {props.multiSelectedPaths.length === props.imageList.length && props.imageList.length > 0 && (
+                <Button
+                  className="h-12 px-4 bg-surface text-text-primary shadow-none"
+                  onClick={() => setLibrary({ multiSelectedPaths: [] })}
+                >
+                  {t('library.header.deselectAll')}
+                </Button>
+              )}
+              <Button
+                className="h-12 px-4 bg-surface text-text-primary shadow-none"
+                onClick={() => {
+                  setSelectionModeActive(false);
+                  if (props.multiSelectedPaths.length > 0) props.onClearSelection();
                 }}
               >
-                {isBusyLoaderMounted && <Loader2 size={14} className="animate-spin text-text-secondary shrink-0" />}
+                <X size={16} className="mr-2" />
+                {t('library.header.cancel')}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="min-w-0">
+              <Text variant={TextVariants.headline}>{t('library.header.title')}</Text>
+              <p className="text-sm text-text-secondary tabular-nums" data-testid="library-photo-count">
+                {t(isFiltered ? 'library.photoCounts.filtered' : 'library.photoCounts.total', {
+                  count: isFiltered ? props.imageList.length : props.unfilteredCount,
+                  total: props.unfilteredCount,
+                })}
+                {props.libraryViewMode === LibraryViewMode.Recursive && ` ${t('library.photoCounts.recursive')}`}
+              </p>
+              {isCardFolder && (
                 <div
-                  className={`flex items-center transition-all duration-300 ease-out overflow-hidden ${
-                    isProgressHovered && isBusyDelayed && hasThumbnailWork
-                      ? 'max-w-xs opacity-100'
-                      : 'max-w-0 opacity-0'
-                  }`}
+                  className="mt-1 flex items-center gap-1 text-xs min-w-0"
+                  data-tooltip={t('library.cardMode.badgeTooltip')}
+                  role="status"
                 >
-                  <ThumbnailProgressCount />
+                  <MemoryStick size={14} className="text-emerald-400 shrink-0" />
+                  <span className="font-semibold text-emerald-400 whitespace-nowrap">
+                    {t('library.cardMode.badge')}
+                  </span>
+                  <span className="text-text-secondary truncate">· {t('library.cardMode.badgeDetail')}</span>
                 </div>
+              )}
+
+              {!props.isAndroid && (
+                <div className="flex items-center gap-2">
+                  {folderTitle ? (
+                    <Text className="truncate" data-tooltip={folderTitle}>
+                      {folderTitle}
+                    </Text>
+                  ) : (
+                    <p className="text-sm invisible select-none pointer-events-none h-5 overflow-hidden"></p>
+                  )}
+
+                  <div
+                    className={`flex items-center gap-2 overflow-hidden transition-all duration-300 whitespace-nowrap ${
+                      isBusyDelayed ? 'max-w-xs opacity-100' : 'max-w-0 opacity-0'
+                    }`}
+                    onTransitionEnd={(e) => {
+                      if (e.propertyName === 'opacity' && !isBusyDelayed) {
+                        setIsBusyLoaderMounted(false);
+                      }
+                    }}
+                  >
+                    {isBusyLoaderMounted && <Loader2 size={14} className="animate-spin text-text-secondary shrink-0" />}
+                    <div
+                      className={`flex items-center transition-all duration-300 ease-out overflow-hidden ${
+                        isProgressHovered && isBusyDelayed && hasThumbnailWork
+                          ? 'max-w-xs opacity-100'
+                          : 'max-w-0 opacity-0'
+                      }`}
+                    >
+                      <ThumbnailProgressCount />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="flex items-center gap-4 shrink-0">
+              <DisplayModeSwitch displayMode={libraryDisplayMode} setDisplayMode={setLibraryDisplayMode} t={t} />
+
+              <div className="flex items-center bg-surface p-1 rounded-lg gap-1 border border-border-color/20">
+                <SearchInput />
+                <SmartAlbumControls />
+                <ViewOptionsDropdown
+                  libraryViewMode={props.libraryViewMode}
+                  onSelectSize={props.onThumbnailSizeChange}
+                  onSelectAspectRatio={props.onThumbnailAspectRatioChange}
+                  onLibraryRefresh={props.onLibraryRefresh}
+                  setLibraryViewMode={props.setLibraryViewMode}
+                  thumbnailSize={props.thumbnailSize}
+                  thumbnailAspectRatio={props.thumbnailAspectRatio}
+                  thumbnailSizeOptions={THUMBNAIL_SIZE_STEPS}
+                  thumbnailAspectRatioOptions={translatedThumbnailAspectRatioOptions}
+                  sortOptions={translatedSortOptions}
+                />
+                <JobsMenu onNavigateToFolder={props.onNavigateToFolder} />
+                {props.isAndroid && (
+                  <Button
+                    className="h-12 w-12 bg-accent text-button-text shadow-none p-0 flex items-center justify-center"
+                    onClick={() => setSelectionModeActive(true)}
+                    data-tooltip={t('library.tooltips.select')}
+                  >
+                    <CheckCheck className="w-6 h-6" />
+                  </Button>
+                )}
+                {!props.isAndroid && (
+                  <Button
+                    className="h-12 w-12 bg-transparent text-text-primary shadow-none p-0 flex items-center justify-center"
+                    onClick={props.onNavigateToCommunity}
+                    data-tooltip={t('library.tooltips.communityPresets')}
+                  >
+                    <Users className="w-5 h-5" />
+                  </Button>
+                )}
+                {!props.isAndroid && !props.cardBrowseRoot && props.onBrowseCard && (
+                  <Button onClick={props.onBrowseCard} data-tooltip={t('library.cardMode.browseTooltip')}>
+                    <MemoryStick className="h-5 w-5" />
+                  </Button>
+                )}
+                <Button
+                  className="h-12 w-12 bg-transparent text-text-primary shadow-none p-0 flex items-center justify-center"
+                  onClick={props.onGoHome}
+                  data-tooltip={t('library.tooltips.goHome')}
+                >
+                  <Home className="w-5 h-5" />
+                </Button>
               </div>
             </div>
-          )}
-        </div>
-        <div className="flex items-center gap-4 shrink-0">
-          {props.imageList.some(isPresentationImage) && (
-            <Button
-              variant="ghost"
-              aria-label={t('library.presentation.title')}
-              data-tooltip={t('library.presentation.title')}
-              onClick={() => executeAppAction('toggle_fullscreen')}
-              {...presentationShortcut}
-            >
-              <Presentation size={18} />
-            </Button>
-          )}
-          {props.importState.status === Status.Importing && (
-            <Text as="div" color={TextColors.accent} className="flex items-center gap-2 animate-pulse">
-              <FolderInput size={16} />
-              <span className="whitespace-nowrap tabular-nums">
-                {t('library.import.progress', {
-                  current: props.importState.progress?.current,
-                  total: props.importState.progress?.total,
-                })}
-              </span>
-            </Text>
-          )}
-          {props.importState.status === Status.Success && (
-            <Text as="div" color={TextColors.success} className="flex items-center gap-2">
-              <Check size={16} />
-              <span>{t('library.import.complete')}</span>
-            </Text>
-          )}
-          {props.importState.status === Status.Error && (
-            <Text as="div" color={TextColors.error} className="flex items-center gap-2">
-              <AlertTriangle size={16} />
-              <span>{t('library.import.failed')}</span>
-            </Text>
-          )}
-          <DisplayModeSwitch displayMode={libraryDisplayMode} setDisplayMode={setLibraryDisplayMode} t={t} />
-
-          <div className="flex items-center bg-surface p-1 rounded-lg gap-1 border border-border-color/20">
-            <SearchInput indexingProgress={props.aiTaggingJob?.progress} isIndexing={!!props.aiTaggingJob} />
-            <SmartAlbumControls />
-            <ViewOptionsDropdown
-              libraryViewMode={props.libraryViewMode}
-              onSelectSize={props.onThumbnailSizeChange}
-              onSelectAspectRatio={props.onThumbnailAspectRatioChange}
-              onLibraryRefresh={props.onLibraryRefresh}
-              setLibraryViewMode={props.setLibraryViewMode}
-              thumbnailSize={props.thumbnailSize}
-              thumbnailAspectRatio={props.thumbnailAspectRatio}
-              thumbnailSizeOptions={THUMBNAIL_SIZE_STEPS}
-              thumbnailAspectRatioOptions={translatedThumbnailAspectRatioOptions}
-              ratingFilterOptions={translatedRatingFilterOptions}
-              rawStatusOptions={translatedRawStatusOptions}
-              editedStatusOptions={translatedEditedStatusOptions}
-              flagStatusOptions={translatedFlagStatusOptions}
-              sortOptions={translatedSortOptions}
-            />
-            <JobsMenu onNavigateToFolder={props.onNavigateToFolder} />
-            {!props.isAndroid && !props.cardBrowseRoot && (
-              <Button
-                className="h-12 w-12 bg-transparent text-text-primary shadow-none p-0 flex items-center justify-center"
-                onClick={props.onBrowseCard}
-                data-tooltip={t('library.cardMode.browseTooltip')}
-              >
-                <MemoryStick className="w-5 h-5" />
-              </Button>
-            )}
-            {!props.isAndroid && (
-              <Button
-                className="h-12 w-12 bg-transparent text-text-primary shadow-none p-0 flex items-center justify-center"
-                onClick={props.onNavigateToCommunity}
-                data-tooltip={t('library.tooltips.communityPresets')}
-              >
-                <Users className="w-5 h-5" />
-              </Button>
-            )}
-            <Button
-              className="h-12 w-12 bg-transparent text-text-primary shadow-none p-0 flex items-center justify-center"
-              onClick={props.onGoHome}
-              data-tooltip={t('library.tooltips.goHome')}
-            >
-              <Home className="w-5 h-5" />
-            </Button>
-          </div>
-        </div>
+          </>
+        )}
       </header>
 
+      <FilterPills />
       <AiSearchBanner />
-
       {activeAlbum?.type === 'smart' && smartAlbumError ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
           <AlertTriangle className="h-12 w-12 text-text-secondary mb-4" />
@@ -768,7 +757,16 @@ export default function MainLibrary(props: MainLibraryProps) {
           </Text>
         </div>
       ) : props.imageList.length > 0 ? (
-        libraryDisplayMode === LibraryDisplayMode.Cull ? (
+        reviewKind ? (
+          <PhotoGroupsView
+            kind={reviewKind}
+            imageList={props.imageList}
+            onContextMenu={props.onContextMenu}
+            onImageClick={props.onImageClick}
+            onImageDoubleClick={props.onImageDoubleClick}
+            onRequestThumbnails={props.onRequestThumbnails}
+          />
+        ) : libraryDisplayMode === LibraryDisplayMode.Cull ? (
           <CullingView {...props} />
         ) : (
           <LibraryGrid
@@ -778,42 +776,24 @@ export default function MainLibrary(props: MainLibraryProps) {
             thumbnailSizeOptions={THUMBNAIL_SIZE_STEPS}
           />
         )
-      ) : props.aiTaggingJob || props.aiModelDownloadStatus || props.importState.status === Status.Importing ? (
+      ) : props.aiModelDownloadStatus || props.importState.status === Status.Importing ? (
         <div className="flex-1 flex flex-col items-center justify-center" onContextMenu={props.onEmptyAreaContextMenu}>
           <Loader2 className="h-12 w-12 text-secondary animate-spin mb-4" />
           <Text variant={TextVariants.heading} color={TextColors.secondary}>
             {props.aiModelDownloadStatus
               ? t('library.status.downloading', { status: props.aiModelDownloadStatus })
-              : props.aiTaggingJob
-                ? t('library.status.indexing', {
-                    current: props.aiTaggingJob.progress.current,
-                    total: props.aiTaggingJob.progress.total,
+              : props.importState?.progress?.total && props.importState.progress.total > 0
+                ? t('library.status.importing', {
+                    current: props.importState.progress?.current,
+                    total: props.importState.progress?.total,
                   })
-                : props.importState.status === Status.Importing &&
-                    props.importState?.progress?.total &&
-                    props.importState.progress.total > 0
-                  ? t('library.status.importing', {
-                      current: props.importState.progress?.current,
-                      total: props.importState.progress?.total,
-                    })
-                  : t('library.status.processing')}
+                : t('library.status.processing')}
           </Text>
           <Text className="mt-2">{t('library.status.moment')}</Text>
         </div>
-      ) : props.isLoading ? (
+      ) : props.isLoading || isSearching ? (
         <div className="flex-1" onContextMenu={props.onEmptyAreaContextMenu} />
-      ) : totalPhotos === 0 &&
-        props.currentFolderPath &&
-        !activeAlbumId &&
-        props.libraryViewMode === LibraryViewMode.Flat ? (
-        <div className="flex-1 flex items-center justify-center p-8" onContextMenu={props.onEmptyAreaContextMenu}>
-          <EmptyFolderPhotos
-            key={props.currentFolderPath}
-            path={props.currentFolderPath}
-            onShowSubfolders={() => props.setLibraryViewMode(LibraryViewMode.Recursive)}
-          />
-        </div>
-      ) : hasSimilaritySearch || searchCriteria.tags.length > 0 || searchCriteria.text ? (
+      ) : isFiltered ? (
         <div
           className="flex-1 flex flex-col items-center justify-center text-text-secondary text-center"
           onContextMenu={props.onEmptyAreaContextMenu}
@@ -822,21 +802,13 @@ export default function MainLibrary(props: MainLibraryProps) {
           <Text variant={TextVariants.heading} color={TextColors.secondary}>
             {t('library.search.noResults')}
           </Text>
-          <Text className="mt-2 max-w-sm">
-            {t('library.search.noResultsDesc')}
-            {!props.appSettings?.enableAiTagging && t('library.search.noResultsAiHint')}
-          </Text>
         </div>
       ) : (
         <div className="flex-1 flex flex-col items-center justify-center" onContextMenu={props.onEmptyAreaContextMenu}>
-          {hasUnfilteredImages ? (
-            <SlidersHorizontal className="h-12 w-12 mb-4 text-text-secondary" />
-          ) : (
-            <Images className="h-12 w-12 mb-4 text-text-secondary" />
-          )}
+          <Images className="h-12 w-12 mb-4 text-text-secondary" />
           <Text>
-            {hasUnfilteredImages
-              ? t('library.filters.noMatch')
+            {emptyViewText
+              ? t(emptyViewText)
               : isAlbumOpen
                 ? t('library.grid.emptyAlbum')
                 : t('library.grid.emptyFolder')}

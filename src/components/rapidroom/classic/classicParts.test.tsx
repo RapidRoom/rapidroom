@@ -129,7 +129,7 @@ describe('default look', () => {
   it('keeps the grid cell classes', () => {
     mount('rapidroom', thumbnail());
     expect((container.firstElementChild as HTMLElement).className).toBe(
-      'w-full h-full bg-surface rounded-md overflow-hidden cursor-pointer group relative flex flex-col transition-all duration-150 transform-gpu [-webkit-mask-image:-webkit-radial-gradient(white,black)]',
+      'w-full h-full bg-surface rounded-md overflow-hidden cursor-pointer group relative flex flex-col transition-all duration-150 [-webkit-mask-image:-webkit-radial-gradient(white,black)]',
     );
   });
 });

@@ -53,7 +53,9 @@ fn export_with_keywords(format: &str) -> Vec<u8> {
         format,
         ExportMetadataPrivacy::gps_only(false),
         &ExportXmp::from_metadata(&ImageMetadata {
-            tags: Some(keywords),
+            meta: crate::metadata::sidecar::Meta {
+                ..crate::metadata::sidecar::Meta::from_tags(keywords)
+            },
             ..ImageMetadata::default()
         }),
         None,
@@ -66,13 +68,15 @@ fn export_with_keywords(format: &str) -> Vec<u8> {
 #[test]
 fn keywords_drop_color_labels_and_user_prefix() {
     let keywords = ExportXmp::from_metadata(&ImageMetadata {
-        tags: Some(tags(&[
-            "color:red",
-            "user:Beach",
-            "Beach",
-            "sunset",
-            "user: ",
-        ])),
+        meta: crate::metadata::sidecar::Meta {
+            ..crate::metadata::sidecar::Meta::from_tags(tags(&[
+                "color:red",
+                "user:Beach",
+                "Beach",
+                "sunset",
+                "user: ",
+            ]))
+        },
         ..ImageMetadata::default()
     })
     .keywords;
@@ -82,7 +86,9 @@ fn keywords_drop_color_labels_and_user_prefix() {
 #[test]
 fn packet_escapes_xml() {
     let xmp = ExportXmp::from_metadata(&ImageMetadata {
-        tags: Some(tags(&["Tom & Jerry", "<b>"])),
+        meta: crate::metadata::sidecar::Meta {
+            ..crate::metadata::sidecar::Meta::from_tags(tags(&["Tom & Jerry", "<b>"]))
+        },
         ..ImageMetadata::default()
     });
     let packet = build_export_xmp(&xmp, None).unwrap();
@@ -208,7 +214,9 @@ fn webp_export_carries_keywords_with_vp8x_flag() {
     assert_eq!(&simple[12..16], b"VP8 ");
     assert!(convert_webp_to_extended(&mut simple));
     let xmp = ExportXmp::from_metadata(&ImageMetadata {
-        tags: Some(tags(&["Beach"])),
+        meta: crate::metadata::sidecar::Meta {
+            ..crate::metadata::sidecar::Meta::from_tags(tags(&["Beach"]))
+        },
         ..ImageMetadata::default()
     });
     embed_xmp(
@@ -233,11 +241,17 @@ fn webp_export_carries_keywords_with_vp8x_flag() {
 #[test]
 fn exports_write_hierarchical_keywords_as_lightroom_does() {
     let metadata = ImageMetadata {
-        tags: Some(vec!["user:Places|Europe|Paris".into(), "user:beach".into()]),
+        meta: crate::metadata::sidecar::Meta {
+            ..crate::metadata::sidecar::Meta::from_tags(vec![
+                "user:Places|Europe|Paris".into(),
+                "user:beach".into(),
+            ])
+        },
         ..Default::default()
     };
     let packet = build_export_xmp(&ExportXmp::from_metadata(&metadata), None).unwrap();
     let parsed = crate::metadata::xmp_dom::metadata(&packet);
-    assert_eq!(parsed.tags, ["Places", "Europe", "Paris", "beach"]);
-    assert_eq!(parsed.hierarchy, ["Places|Europe|Paris"]);
+    // Catalog exports put the leaf first and include stand-alone paths in both bags.
+    assert_eq!(parsed.tags, ["Paris", "Europe", "Places", "beach"]);
+    assert_eq!(parsed.hierarchy, ["Places|Europe|Paris", "beach"]);
 }

@@ -39,8 +39,6 @@ struct CloudInpaintResponse {
     color: String,
 }
 
-/// Identifies what is uploaded, not just where it came from: the picture sent for a replace has the other
-/// patches applied, so two replaces on one file are different sources.
 pub fn generate_source_id(path_str: &str, image: &DynamicImage) -> Result<String> {
     let path = Path::new(path_str);
     let metadata = fs::metadata(path)?;

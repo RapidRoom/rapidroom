@@ -150,7 +150,7 @@ fn score_source(source_path: &Path) -> Result<Option<DynamicImage>, String> {
         return Ok(try_load_embedded_raw_preview(source_path, ANALYSIS_DIM));
     }
     let bytes = read_file_mapped(source_path).map_err(|e| e.to_string())?;
-    image_loader::load_display_image(&bytes, &source_path.to_string_lossy())
+    image_loader::load_display_image(&bytes, &source_path.to_string_lossy(), None)
         .map(Some)
         .map_err(|e| e.to_string())
 }

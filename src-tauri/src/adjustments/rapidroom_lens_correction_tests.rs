@@ -24,7 +24,9 @@ fn sigma_20_200_matches_sony_exif_and_loads_measured_lensfun_profile() {
             0.0,
             f64::from(-0.0645567_f32),
             0.0,
-            f64::from(0.0117469_f32)
+            f64::from(0.0117469_f32),
+            0.0,
+            0.0
         ])
     );
     assert!(profile.tca.is_none());
@@ -57,7 +59,7 @@ fn sigma_lensfun_profiles_preserve_the_measured_anchors() {
                 if k1 == 0.0 && k2 == 0.0 {
                     assert!(profile.distortion.is_none());
                 } else {
-                    assert_eq!(profile.distortion, Some([1.0, 0.0, k1, 0.0, k2]));
+                    assert_eq!(profile.distortion, Some([1.0, 0.0, k1, 0.0, k2, 0.0, 0.0]));
                 }
                 assert!((profile.distortion_scale.powi(2) - 3.25).abs() < 1e-12);
                 for step in 0..=100 {

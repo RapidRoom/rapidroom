@@ -2,11 +2,11 @@ import { copyFilesWithSummary } from '../utils/fileTransfers';
 import { refreshAlbumTree, removePathsFromAlbum } from '../utils/albums';
 import { isImmichAlbumId } from '../utils/immichApi';
 import { createElement, useCallback } from 'react';
+import i18n from 'i18next';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { toast } from 'react-toastify';
 import { useTranslation } from 'react-i18next';
-import i18n from 'i18next';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
@@ -34,6 +34,19 @@ interface ImportSettings {
   filenameTemplate: string;
   organizeByDate: boolean;
 }
+
+export const confirmPermanentDelete = (message: string, remove: () => Promise<unknown>) =>
+  useUIStore.getState().setUI({
+    confirmModalState: {
+      confirmOnEnter: false,
+      confirmText: i18n.t('library.delete.deletePermanently'),
+      confirmVariant: 'destructive',
+      isOpen: true,
+      message,
+      onConfirm: () => void remove(),
+      title: i18n.t('library.delete.trashFailedTitle'),
+    },
+  });
 
 export const transferFiles = (kind: JobKind.Copy | JobKind.Move, sourcePaths: string[], destinationFolder: string) =>
   useProcessStore.getState().runJob(kind, { progress: { total: sourcePaths.length }, detail: destinationFolder }, () =>

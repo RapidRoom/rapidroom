@@ -1,3 +1,4 @@
+import { useResolvedTheme } from './useResolvedTheme';
 import { useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useShallow } from 'zustand/react/shallow';
@@ -32,6 +33,8 @@ import type { i18n as I18n } from 'i18next';
 import type { ExternalEditSession, OpenedFiles } from '../store/useProcessStore';
 import { withoutSharpnessFilter } from '../utils/focusScores';
 import { useApplyClassicLook } from './rapidroom/useClassicLook';
+
+const PERSISTED_PILL = /^-?(rating|type|edited|flag|label|color)\s*[:<>=]|^kw:none$/i;
 
 interface PreloadedLibraryData {
   currentPath?: string;
@@ -142,6 +145,7 @@ export const useAppInitialization = ({
   const {
     sortCriteria,
     filterCriteria,
+    filterPills,
     currentFolderPath,
     expandedFolders,
     activeAlbumId,
@@ -153,6 +157,7 @@ export const useAppInitialization = ({
     useShallow((state) => ({
       sortCriteria: state.sortCriteria,
       filterCriteria: state.filterCriteria,
+      filterPills: state.searchCriteria.tags,
       currentFolderPath: state.currentFolderPath,
       expandedFolders: state.expandedFolders,
       activeAlbumId: state.activeAlbumId,
@@ -228,6 +233,8 @@ export const useAppInitialization = ({
 
         if (settings?.sortCriteria) setSortCriteria(settings.sortCriteria);
 
+        if (settings.libraryFilter?.length)
+          useLibraryStore.getState().setSearchCriteria({ tags: settings.libraryFilter });
         if (filterCriteria) {
           setFilterCriteria((prev: FilterCriteria) => ({
             ...prev,
@@ -540,11 +547,19 @@ export const useAppInitialization = ({
     }
   }, [appSettings?.enableFolderImageCounts, appSettings?.folderTreeSort?.key]);
 
+  useEffect(() => {
+    if (isInitialMount.current || !appSettings) return;
+    const kept = filterPills.filter((pill) => PERSISTED_PILL.test(pill));
+    if (JSON.stringify(appSettings.libraryFilter ?? []) !== JSON.stringify(kept)) {
+      handleSettingsChange({ ...appSettings, libraryFilter: kept });
+    }
+  }, [filterPills, appSettings, handleSettingsChange]);
   useApplyClassicLook();
+  const resolvedTheme = useResolvedTheme(theme);
 
   useEffect(() => {
     const root = document.documentElement;
-    const currentThemeId = theme || DEFAULT_THEME_ID;
+    const currentThemeId = resolvedTheme || DEFAULT_THEME_ID;
 
     const baseTheme =
       THEMES.find((t: ThemeProps) => t.id === currentThemeId) ||
@@ -563,5 +578,5 @@ export const useAppInitialization = ({
         ? '-apple-system, BlinkMacSystemFont, system-ui, sans-serif'
         : "'Poppins', system-ui, sans-serif";
     root.style.setProperty('--font-family', fontStack);
-  }, [theme, appSettings?.fontFamily]);
+  }, [resolvedTheme, appSettings?.fontFamily]);
 };

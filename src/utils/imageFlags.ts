@@ -11,9 +11,24 @@ export const FLAG_FILL_CLASSES = {
   [ImageFlag.Pick]: 'bg-green-700',
   [ImageFlag.Reject]: 'bg-red-600',
 };
+const imageIndexes = new WeakMap<ImageFile[], Map<string, number>>();
+
+export const findImageIndex = (imageList: ImageFile[], path?: string | null): number => {
+  if (!path) return -1;
+  let index = imageIndexes.get(imageList);
+  if (!index) {
+    index = new Map();
+    for (let i = 0; i < imageList.length; i++) if (!index.has(imageList[i].path)) index.set(imageList[i].path, i);
+    imageIndexes.set(imageList, index);
+  }
+  return index.get(path) ?? -1;
+};
+
+export const findImage = (imageList: ImageFile[], path?: string | null): ImageFile | undefined =>
+  imageList[findImageIndex(imageList, path)];
 
 export const getImageFlag = (imageList: ImageFile[], path?: string | null): ImageFlag | null =>
-  imageList.find((image) => image.path === path)?.flag ?? null;
+  findImage(imageList, path)?.flag ?? null;
 
 // Sets `flag` on `paths`; with `onlyFrom`, only on images that currently have that flag.
 export const withFlag = (imageList: ImageFile[], paths: string[], flag: ImageFlag | null, onlyFrom?: ImageFlag) => {

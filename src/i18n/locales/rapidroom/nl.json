@@ -102,7 +102,10 @@
       "importLightroom": "Import Lightroom Catalog…",
       "lightroomCatalog": "Lightroom Catalog",
       "relinkLightroom": "Relink Lightroom Folders…",
-      "selectLightroomCatalog": "Select Lightroom Catalog"
+      "selectLightroomCatalog": "Select Lightroom Catalog",
+      "confirmDeleteAlbum": "Album verwijderen bevestigen",
+      "confirmDeleteGroupEmpty": "Albumgroep verwijderen bevestigen",
+      "confirmDeleteGroupNested": "Groep en alle geneste albums verwijderen bevestigen"
     },
     "dialogs": {
       "importXmpAdjustmentsTitle": "Import XMP Adjustments",
@@ -110,7 +113,8 @@
     },
     "editor": {
       "exportInstagram": "Export for Instagram",
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "tagging": "Tags toevoegen"
     },
     "folders": {
       "importMatchingXmpSidecars": "Import XMP Adjustments",
@@ -131,7 +135,13 @@
       "importedMatchingXmpSidecars_other": "Imported matching XMP sidecars: {{count}}.",
       "importedXmpAdjustments": "Imported XMP adjustments.",
       "importingMatchingXmpSidecars": "Importing matching XMP sidecars…",
-      "noMatchingXmpSidecars": "No matching XMP sidecars found."
+      "noMatchingXmpSidecars": "No matching XMP sidecars found.",
+      "failedChangeIcon": "Pictogram kon niet worden gewijzigd: {{err}}",
+      "failedDelete": "Verwijderen mislukt: {{err}}",
+      "failedMove": "Bestanden verplaatsen mislukt: {{err}}",
+      "failedMoveError": "Verplaatsen mislukt: {{err}}",
+      "failedMoveInvalid": "Verplaatsen mislukt: doelgroep niet gevonden of ongeldig.",
+      "failedRemoveImages": "Afbeeldingen verwijderen mislukt: {{err}}"
     },
     "xmpImportReport": {
       "alreadyAppliedPhoto": "Development settings skipped: the photo packet marks them AlreadyApplied. Existing RapidRoom edits are preserved.",
@@ -549,7 +559,8 @@
     },
     "jobs": {
       "kinds": {
-        "searchIndex": "Zoekindex"
+        "searchIndex": "Zoekindex",
+        "aiTagging": "AI-tagging"
       }
     },
     "sort": {
@@ -794,6 +805,9 @@
       "markedToast": "Als afgewezen gemarkeerd: {{extras}}. Ze staan nog op de schijf. Filter op {{rejected}} en gebruik {{deleteRejected}} om ze te verwijderen.",
       "preferRaw": "RAW",
       "preferJpeg": "JPEG"
+    },
+    "culling": {
+      "done": "Gereed"
     }
   },
   "permanentDelete": {
@@ -946,7 +960,9 @@
       "clearAiTagsDesc": "Dit verwijdert alle door AI gegenereerde tags uit uw .rrdata-bestanden in alle actieve hoofdmappen. Door gebruikers toegevoegde tags blijven behouden.",
       "clearAiTagsTitle": "AI-tags wissen",
       "clearAllTagsDesc": "Dit verwijdert alle door AI gegenereerde en door gebruikers toegevoegde tags uit uw .rrdata-bestanden in alle actieve hoofdmappen. Kleurlabels blijven behouden.",
-      "clearAllTagsTitle": "Alle tags wissen"
+      "clearAllTagsTitle": "Alle tags wissen",
+      "maxAiTags": "Maximum AI-tags",
+      "maxAiTagsDesc": "Het hoogste aantal tags dat AI-tagging aan één foto toevoegt."
     },
     "thanks": {
       "list": {

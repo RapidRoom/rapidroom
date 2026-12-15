@@ -18,8 +18,11 @@ fn fingerprint(keep_metadata: bool, rating: u8, framing: Option<&InstagramFramin
     }))
     .unwrap();
     let metadata = ImageMetadata {
-        rating,
-        rating_is_explicit: rating > 0,
+        meta: crate::metadata::sidecar::Meta {
+            rating,
+            rating_is_explicit: rating > 0,
+            ..Default::default()
+        },
         ..ImageMetadata::default()
     };
     records.fingerprint(

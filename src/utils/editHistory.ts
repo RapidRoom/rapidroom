@@ -10,6 +10,125 @@ export interface HistoryDetails {
   timestamp: number | null;
   source?: 'lightroom-catalog' | 'xmp';
 }
+const KEY_NAMES: Record<string, string> = {
+  aiPatches: 'AI Patches',
+  aspectRatio: 'Aspect Ratio',
+  flipHorizontal: 'Flip Horizontal',
+  flipVertical: 'Flip Vertical',
+  orientationSteps: 'Rotation',
+  lutPath: 'LUT',
+  lutIntensity: 'LUT Intensity',
+  lutData: 'LUT Data',
+  lutName: 'LUT Name',
+  lutSize: 'LUT Size',
+  chromaticAberrationBlueYellow: 'Chromatic Aberration Blue/Yellow',
+  chromaticAberrationRedCyan: 'Chromatic Aberration Red/Cyan',
+  centré: 'Centré',
+  centréX: 'Centré Center',
+  centréY: 'Centré Center',
+  lumaNoiseReduction: 'Luma Noise Reduction',
+  colorNoiseReduction: 'Color Noise Reduction',
+  lensMaker: 'Lens Maker',
+  lensModel: 'Lens Model',
+  lensDistortionAmount: 'Lens Distortion',
+  lensVignetteAmount: 'Lens Vignette',
+  lensTcaAmount: 'Lens TCA',
+  lensDistortionEnabled: 'Enable Lens Distortion',
+  lensTcaEnabled: 'Enable Lens TCA',
+  lensVignetteEnabled: 'Enable Lens Vignette',
+  transformDistortion: 'Transform Distortion',
+  transformVertical: 'Transform Vertical',
+  transformHorizontal: 'Transform Horizontal',
+  transformRotate: 'Transform Rotate',
+  transformAspect: 'Transform Aspect',
+  transformScale: 'Transform Scale',
+  transformXOffset: 'Transform X Offset',
+  transformYOffset: 'Transform Y Offset',
+  colorGrading: 'Color Grading',
+  colorCalibration: 'Color Calibration',
+  toneMapper: 'Tone Mapper',
+  showClipping: 'Show Clipping',
+  activeTools: 'Tool Visibility',
+  flareAmount: 'Flare Amount',
+  glowAmount: 'Glow Amount',
+  halationAmount: 'Halation Amount',
+  grainAmount: 'Grain Amount',
+  grainRoughness: 'Grain Roughness',
+  grainSize: 'Grain Size',
+  vignetteAmount: 'Vignette Amount',
+  vignetteCenterX: 'Vignette Center',
+  vignetteCenterY: 'Vignette Center',
+  vignetteFeather: 'Vignette Feather',
+  vignetteMidpoint: 'Vignette Midpoint',
+  vignetteRoundness: 'Vignette Roundness',
+  dehaze: 'Dehaze',
+  exposure: 'Exposure',
+  blacks: 'Blacks',
+  whites: 'Whites',
+  shadows: 'Shadows',
+  highlights: 'Highlights',
+  contrast: 'Contrast',
+  brightness: 'Brightness',
+  clarity: 'Clarity',
+  structure: 'Structure',
+  sharpness: 'Sharpness',
+  saturation: 'Saturation',
+  temperature: 'Temperature',
+  tint: 'Tint',
+  vibrance: 'Vibrance',
+  hsl: 'HSL',
+  monochromeEnabled: 'Black & White',
+  monochromeFilm: 'B&W Film',
+  monochromeFilterHue: 'B&W Filter',
+  monochromeFilterStrength: 'B&W Filter',
+  monochromeMix: 'B&W Mix',
+  monochromeToning: 'Toning',
+  curves: 'Curves',
+  crop: 'Crop',
+  masks: 'Masks',
+  rating: 'Rating',
+};
+
+const MAX_CHANGES = 6;
+const UPSTREAM_CROP_RATIOS = [
+  [1, 1],
+  [4, 3],
+  [3, 4],
+  [3, 2],
+  [2, 3],
+  [5, 4],
+  [4, 5],
+  [16, 9],
+  [9, 16],
+  [2, 1],
+];
+
+const CLOCK_KEY_GROUPS: Record<string, string> = {
+  aspectRatio: 'crop',
+  pointCurves: 'curves',
+  parametricCurve: 'curves',
+};
+
+const formatKey = (key: string) =>
+  KEY_NAMES[key] ?? key.replace(/([A-Z])/g, ' $1').replace(/^./, (str) => str.toUpperCase());
+
+const summarizeChanges = (changes: string[]) => {
+  const unique = Array.from(new Set(changes));
+  if (unique.length === 0) return 'Adjustment';
+  const extra = unique.length - MAX_CHANGES;
+  return unique.slice(0, MAX_CHANGES).join(', ') + (extra > 0 ? ` (+${extra} more)` : '');
+};
+
+const formatValue = (value: unknown) => {
+  if (typeof value === 'number') return `${value > 0 ? '+' : ''}${Number(value.toFixed(2))}`;
+  if (typeof value === 'boolean') return value ? 'On' : 'Off';
+  return null;
+};
+
+const withValue = (name: string, value: unknown) => {
+  const formatted = formatValue(value);
+  return formatted === null ? name : `${name} ${formatted}`;
+};
 
 const definedKeys = (value: object) =>
   Array.isArray(value)
@@ -212,3 +331,21 @@ export function historyMenuPlacement(
   const top = below >= Math.min(160, maxHeight) ? anchor.bottom + 12 : Math.max(8, anchor.top - maxHeight - 12);
   return { left, top, width, maxHeight: Math.min(maxHeight, Math.max(1, viewportHeight - top - 8)) };
 }
+
+export function describeHistoryKeys(keys: string[]): string {
+  const names = keys.map((key) => (key.startsWith('m.') ? 'masks' : key.replace(/^a\./, '')));
+  const shown = names.length > 1 ? names.filter((name) => name !== 'activeTools') : names;
+  return summarizeChanges(shown.map((name) => formatKey(CLOCK_KEY_GROUPS[name] ?? name)));
+}
+
+export const formatHistoryTime = (time: number, language: string) => {
+  const date = new Date(time);
+  const now = new Date();
+  const options: Intl.DateTimeFormatOptions =
+    date.toDateString() === now.toDateString()
+      ? { hour: '2-digit', minute: '2-digit' }
+      : date.getFullYear() === now.getFullYear()
+        ? { month: 'short', day: 'numeric' }
+        : { year: 'numeric', month: 'short', day: 'numeric' };
+  return date.toLocaleString(language, options);
+};

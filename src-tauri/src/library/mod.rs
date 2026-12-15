@@ -10,6 +10,7 @@ pub mod file_transfer;
 pub mod focus_score;
 pub mod folder_counts;
 pub mod folders;
+pub mod history;
 pub mod jpeg_culling;
 pub mod linux_mounts;
 pub mod listing;
