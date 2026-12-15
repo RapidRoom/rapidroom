@@ -88,6 +88,12 @@ export function captureSmartAlbumRules(scopePath: string, base?: SmartAlbumRules
     ? base.scope.recursive !== false
     : useSettingsStore.getState().appSettings?.libraryViewMode !== LibraryViewMode.Flat;
   const filter = structuredClone(filterCriteria);
+  const {
+    noKeywords: _noKeywords,
+    ratingOperator: _ratingOperator,
+    ratingExact: _ratingExact,
+    ...baseFilter
+  } = base?.filter ?? {};
   const search = structuredClone(searchCriteria);
   const sort = structuredClone(sortCriteria);
 
@@ -95,7 +101,7 @@ export function captureSmartAlbumRules(scopePath: string, base?: SmartAlbumRules
     ...base,
     version: SMART_ALBUM_RULES_VERSION,
     scope: { ...base?.scope, type: 'folder', path: scopePath, recursive },
-    filter: { ...base?.filter, ...filter },
+    filter: { ...baseFilter, ...filter },
     search: { ...base?.search, ...search },
     sort: { ...base?.sort, ...sort },
     grouping,

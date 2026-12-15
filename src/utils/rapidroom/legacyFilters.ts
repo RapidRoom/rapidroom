@@ -50,12 +50,13 @@ export const migrateLegacyFilterSettings = <
   settings: T,
 ): T => {
   if (!settings.filterCriteria) return settings;
-  const migrated = {
-    ...settings,
-    libraryFilter: mergeFilterPills(settings.libraryFilter ?? [], legacyFilterPills(settings.filterCriteria)),
-  };
+  const libraryFilter = mergeFilterPills(settings.libraryFilter ?? [], legacyFilterPills(settings.filterCriteria));
   const persisted = persistedFilterCriteria(settings.filterCriteria);
-  if (Object.keys(persisted).length > 0) migrated.filterCriteria = persisted;
-  else delete migrated.filterCriteria;
-  return migrated;
+  const filterCriteria = Object.keys(persisted).length > 0 ? persisted : undefined;
+  if (
+    JSON.stringify(settings.libraryFilter ?? []) === JSON.stringify(libraryFilter) &&
+    JSON.stringify(settings.filterCriteria) === JSON.stringify(filterCriteria)
+  )
+    return settings;
+  return { ...settings, libraryFilter, filterCriteria };
 };

@@ -42,6 +42,15 @@ describe('legacy filter migration', () => {
     expect(original.filterCriteria.sharpness).toBe('blurry');
   });
 
+  it('does not change settings when only RapidRoom filters remain', () => {
+    const settings = {
+      libraryFilter: ['rating>=3'],
+      filterCriteria: { denoiseStatus: 'marked' as const, sharpnessLevel: 'high' as const },
+    };
+
+    expect(migrateLegacyFilterSettings(settings)).toBe(settings);
+  });
+
   it('translates v1 smart-album filters without hiding them in filterCriteria', () => {
     applySmartAlbumRules({
       version: 1,

@@ -8,6 +8,7 @@ import { RawStatus, SortDirection, type AlbumItem, type ImageFile, type SmartAlb
 import { LibraryViewMode, type AppSettings } from '../types/settings';
 import { resetAlbumSyncState } from './albums';
 import {
+  applySmartAlbumRules,
   captureSmartAlbumRules,
   parseSmartAlbumRules,
   saveCurrentFiltersAsSmartAlbum,
@@ -160,6 +161,43 @@ describe('smart album persistence', () => {
       filter: { rating: 5, colors: ['blue'], futureFilter: 'keep' },
       grouping: 'raw',
     });
+  });
+
+  it('does not resurrect legacy no-keyword or rating rules when updating an album', async () => {
+    const smart: SmartAlbum = {
+      type: 'smart',
+      id: 'legacy',
+      name: 'Legacy',
+      rules: {
+        version: 1,
+        scope: { type: 'folder', path: '/photos', recursive: true },
+        filter: {
+          colors: [],
+          rating: 4,
+          ratingOperator: 'eq',
+          ratingExact: true,
+          noKeywords: true,
+          rawStatus: RawStatus.All,
+        },
+        search: { tags: [], text: '', mode: 'AND' },
+        sort: { key: 'name', order: 'asc' },
+        grouping: 'off',
+      },
+    };
+    const readTree = mockAlbumPersistence([smart]);
+    useLibraryStore.setState({
+      filterCriteria: { colors: [], rating: 0, rawStatus: RawStatus.All },
+      searchCriteria: { tags: [], text: '', mode: 'AND' },
+    });
+
+    await updateSmartAlbumFromCurrentView('legacy');
+
+    const updated = readTree()[0] as SmartAlbum;
+    expect(updated.rules.filter.noKeywords).toBeUndefined();
+    expect(updated.rules.filter.ratingOperator).toBeUndefined();
+    expect(updated.rules.filter.ratingExact).toBeUndefined();
+    applySmartAlbumRules(updated.rules);
+    expect(useLibraryStore.getState().searchCriteria.tags).not.toContain('kw:none');
   });
 
   it('rejects unsupported versions instead of treating them as empty rules', () => {

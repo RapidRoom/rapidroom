@@ -24,10 +24,9 @@ import { toast } from 'react-toastify';
 import type { i18n as I18n } from 'i18next';
 import type { ExternalEditSession, OpenedFiles } from '../store/useProcessStore';
 import { withoutSharpnessFilter } from '../utils/focusScores';
-import { migrateLegacyFilterSettings, persistedFilterCriteria } from '../utils/rapidroom/legacyFilters';
+import { migrateLegacyFilterSettings } from '../utils/rapidroom/legacyFilters';
 import { useApplyClassicLook } from './rapidroom/useClassicLook';
-
-const PERSISTED_PILL = /^-?(rating|type|edited|flag|label|color)\s*[:<>=]|^kw:none$/i;
+import { useLibraryFilterPersistence } from './rapidroom/useLibraryFilterPersistence';
 
 interface PreloadedLibraryData {
   currentPath?: string;
@@ -137,8 +136,6 @@ export const useAppInitialization = ({
 
   const {
     sortCriteria,
-    filterCriteria,
-    filterPills,
     currentFolderPath,
     expandedFolders,
     activeAlbumId,
@@ -149,8 +146,6 @@ export const useAppInitialization = ({
   } = useLibraryStore(
     useShallow((state) => ({
       sortCriteria: state.sortCriteria,
-      filterCriteria: state.filterCriteria,
-      filterPills: state.searchCriteria.tags,
       currentFolderPath: state.currentFolderPath,
       expandedFolders: state.expandedFolders,
       activeAlbumId: state.activeAlbumId,
@@ -218,8 +213,11 @@ export const useAppInitialization = ({
         }
 
         if (filterCriteria) {
-          settings = migrateLegacyFilterSettings(settings);
-          handleSettingsChange(settings);
+          const migrated = migrateLegacyFilterSettings(settings);
+          if (migrated !== settings) {
+            settings = migrated;
+            handleSettingsChange(settings);
+          }
         }
 
         const reconciledWorkspace = reconcileWorkspace(settings?.workspace, isTetheringSupported, isTerminalSupported);
@@ -425,17 +423,6 @@ export const useAppInitialization = ({
 
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
-    const persisted = persistedFilterCriteria(withoutSharpnessFilter(filterCriteria));
-    if (JSON.stringify(appSettings.filterCriteria ?? {}) !== JSON.stringify(persisted)) {
-      handleSettingsChange({
-        ...appSettings,
-        filterCriteria: Object.keys(persisted).length > 0 ? persisted : undefined,
-      });
-    }
-  }, [filterCriteria, appSettings, handleSettingsChange]);
-
-  useEffect(() => {
-    if (isInitialMount.current || !appSettings) return;
     if (appSettings.language && appSettings.language !== i18n.language) {
       i18n.changeLanguage(appSettings.language);
     }
@@ -544,13 +531,7 @@ export const useAppInitialization = ({
     }
   }, [appSettings?.enableFolderImageCounts, appSettings?.folderTreeSort?.key]);
 
-  useEffect(() => {
-    if (isInitialMount.current || !appSettings) return;
-    const kept = filterPills.filter((pill) => PERSISTED_PILL.test(pill));
-    if (JSON.stringify(appSettings.libraryFilter ?? []) !== JSON.stringify(kept)) {
-      handleSettingsChange({ ...appSettings, libraryFilter: kept });
-    }
-  }, [filterPills, appSettings, handleSettingsChange]);
+  useLibraryFilterPersistence();
   useApplyClassicLook();
   const resolvedTheme = useResolvedTheme(theme);
 
