@@ -42,6 +42,9 @@ export interface TauriEventPayloads {
     path: string;
     rating: number;
     tags: string[] | null;
+    label?: string | null;
+    keywords?: string[][];
+    from_ai?: string[][];
     stack?: StackMember | null;
     needs_ai: boolean;
   };

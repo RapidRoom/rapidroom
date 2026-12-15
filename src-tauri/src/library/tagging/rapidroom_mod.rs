@@ -283,7 +283,7 @@ pub(super) fn index_one(ctx: &IndexContext, job: IndexJob) {
         if let Err(error) =
             crate::metadata::sidecar::update_sidecar_file(&sidecar_path, |current| {
                 let mut tags: HashSet<String> = current
-                    .tags
+                    .legacy_tags()
                     .clone()
                     .unwrap_or_default()
                     .into_iter()
@@ -291,7 +291,7 @@ pub(super) fn index_one(ctx: &IndexContext, job: IndexJob) {
                 tags.extend(ai_tags.iter().cloned());
                 let mut final_tags: Vec<String> = tags.into_iter().collect();
                 final_tags.sort_unstable();
-                current.tags = Some(final_tags);
+                current.set_legacy_tags(final_tags);
             })
         {
             log::error!("Failed to save generated tags: {error}");
@@ -439,7 +439,7 @@ pub(super) fn clear_tags_in_tree(
             // `keep` sees it as the label it is and a colour-keeping clear cannot drop it.
             crate::metadata::rapidroom_sidecar::adopt_rapidready_color_label(&mut metadata);
             let xmp = xmp_sync.zip(rrdata_source_path(path));
-            let mut tags = metadata.tags.clone().unwrap_or_default();
+            let mut tags = metadata.legacy_tags().unwrap_or_default();
             let keep_subjects = keep(USER_TAG_PREFIX);
             if keep_subjects && let Some((_, source)) = &xmp {
                 xmp::import_xmp_subjects(source, path, &mut tags, &mut metadata);
@@ -448,15 +448,18 @@ pub(super) fn clear_tags_in_tree(
                 }
             }
             tags.retain(|tag| keep(tag));
-            let changed = tags != metadata.tags.as_deref().unwrap_or_default();
+            let changed = tags != metadata.legacy_tags().as_deref().unwrap_or_default();
             if changed {
-                metadata.tags = (!tags.is_empty()).then_some(tags);
-                document["tags"] = serde_json::json!(metadata.tags);
+                metadata.set_legacy_tags(tags);
+                document["tags"] = serde_json::json!(metadata.legacy_tags());
                 let Ok(bytes) = serde_json::to_vec_pretty(&document) else {
                     continue;
                 };
                 if crate::library::file_ops::write_file_atomic_unmerged(path, &bytes).is_err() {
                     continue;
+                }
+                if rrdata_source_path(path).is_some() {
+                    crate::metadata::sidecar::note_rapidroom_sidecar_written(path, &metadata);
                 }
                 updated_count += 1;
             }

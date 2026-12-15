@@ -1,3 +1,6 @@
+import { isLibraryViewId, isPathsViewId, targetAlbumId, useNavigatorStore } from '../store/useNavigatorStore';
+import { rescanFolder, setTargetAlbum, removeFromAlbum, removeFolderFromLibrary } from '../utils/libraryOps';
+import { canGoToFolder, goToFolder, openSmartAlbumEditor } from '../store/useOrganizeStore';
 import { buildBatchStyleMenu, useBatchStyleCatalog } from './rapidroom/useBatchStyleMenu';
 import { useJpegMetadataReports } from './useJpegMetadataReports';
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
@@ -143,6 +146,7 @@ import { globalImageCache } from '../utils/ImageLRUCache';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
 import type { ParseKeys, TFunction } from 'i18next';
+import { nextLibraryRedo, nextLibraryUndo, redoLibraryChange, undoLibraryChange } from '../utils/libraryUndo';
 
 const FILE_LABELS = {
   copy: [
@@ -350,7 +354,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
     handleCopyAdjustments,
     handlePasteAdjustments,
   } = useEditorActions();
-  const { handleRate, handleSetFlag, handleSetColorLabel, handleTagsChanged } = useLibraryActions();
+  const { handleRate, handleSetFlag, handleSetColorLabel, handleTagsChanged, handleKeywordsChanged } =
+    useLibraryActions();
 
   const buildFlagMenu = useCallback(
     (paths?: string[], keys = true) => flagMenu(t, (flag) => handleSetFlag(flag, paths), keys),
@@ -434,8 +439,10 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           };
         } else {
           return {
-            label: item.name,
+            label: item.kind === 'quick' ? t('library.navigator.views.quick') : item.name,
             icon: ResolvedIcon,
+            disabled: item.kind === 'smart',
+            tooltip: item.kind === 'smart' ? t('library.smartAlbums.manualMembershipDisabled') : undefined,
             onClick: () => {
               invoke(Invokes.AddToAlbum, { albumId: item.id, paths: pathsToAdd })
                 .then(() => {
@@ -450,6 +457,34 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
     },
     [albumIcons, t],
   );
+
+  const libraryUndoOptions = useCallback((): Option[] => {
+    const undo = nextLibraryUndo();
+    const redo = nextLibraryRedo();
+    const options: Option[] = [
+      ...(undo
+        ? [
+            {
+              icon: Undo,
+              label: t('library.navigator.menu.undoAction', { action: undo.label }),
+              shortcut: 'undo',
+              onClick: () => void undoLibraryChange(),
+            },
+          ]
+        : []),
+      ...(redo
+        ? [
+            {
+              icon: Redo,
+              label: t('library.navigator.menu.redoAction', { action: redo.label }),
+              shortcut: 'redo',
+              onClick: () => void redoLibraryChange(),
+            },
+          ]
+        : []),
+    ];
+    return options.length > 0 ? [...options, { type: OPTION_SEPARATOR }] : [];
+  }, [t]);
 
   const applyImportedXmpMetadata = useCallback(
     (targetPath: string, metadata: ImportedXmpMetadata, pause?: XmpImportSavePause) => {
@@ -1067,8 +1102,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               customComponent: TaggingSubMenu,
               customProps: {
                 paths: [selectedImage.path],
-                initialTags: commonTags,
-                onTagsChanged: handleTagsChanged,
+                onKeywordsChanged: handleKeywordsChanged,
                 appSettings,
               },
             },
@@ -1132,6 +1166,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       buildFlagMenu,
       buildColorLabelMenu,
       handleTagsChanged,
+      handleKeywordsChanged,
       buildEditInOptions,
       showContextMenu,
       t,
@@ -1148,7 +1183,9 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       const { appSettings } = useSettingsStore.getState();
       const { activeView, setUI, setPanel } = useUIStore.getState();
       const { setProcess } = useProcessStore.getState();
-      const isSmartAlbumActive = activeAlbumId ? findAlbumItem(albumTree, activeAlbumId)?.type === 'smart' : false;
+      const activeAlbum = activeAlbumId ? findAlbumItem(albumTree, activeAlbumId) : null;
+      const isSmartAlbumActive =
+        activeAlbum?.type === 'smart' || (activeAlbum?.type === 'album' && activeAlbum.kind === 'smart');
 
       const isTargetInSelection = multiSelectedPaths.includes(path);
       let finalSelection: string[];
@@ -1397,7 +1434,9 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           return;
         }
         try {
-          await removePathsFromAlbum(activeAlbumId, finalSelection);
+          if (activeAlbum?.type === 'album' && activeAlbum.kind === 'quick')
+            await removeFromAlbum(activeAlbumId, finalSelection);
+          else await removePathsFromAlbum(activeAlbumId, finalSelection);
         } catch (e) {
           toast.error(t('contextMenus.toasts.failedRemoveImages', { err: e }));
         }
@@ -1771,8 +1810,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               customComponent: TaggingSubMenu,
               customProps: {
                 paths: finalSelection,
-                initialTags: commonTags,
-                onTagsChanged: handleTagsChanged,
+                onKeywordsChanged: handleKeywordsChanged,
                 appSettings,
               },
             },
@@ -1801,7 +1839,11 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                     : [{ label: t('contextMenus.thumbnail.noAlbums'), disabled: true }],
               },
             ]),
-        ...(activeAlbumId && !isSmartAlbumActive && (!isImmichAlbumId(activeAlbumId) || immichAlbumOf(activeAlbumId))
+        ...(activeAlbumId &&
+        !isSmartAlbumActive &&
+        !isLibraryViewId(activeAlbumId) &&
+        !isPathsViewId(activeAlbumId) &&
+        (!isImmichAlbumId(activeAlbumId) || immichAlbumOf(activeAlbumId))
           ? [
               {
                 label: fileLabel(t, 'removeFromAlbum', finalSelection),
@@ -1812,6 +1854,9 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
             ]
           : []),
         { type: OPTION_SEPARATOR },
+        ...(isSingleSelection && canGoToFolder(path)
+          ? [{ label: t('library.smartAlbum.goToFolder'), icon: Folder, onClick: () => void goToFolder(path) }]
+          : []),
         {
           disabled: !isSingleSelection,
           icon: Folder,
@@ -1885,6 +1930,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
       if (!path) {
         showContextMenu(event.clientX, event.clientY, [
+          ...libraryUndoOptions(),
           {
             icon: RefreshCw,
             label: t('contextMenus.folders.refresh'),
@@ -1911,8 +1957,18 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           }
         : { icon: Pin, label: t('contextMenus.folders.pin'), onClick: () => props.handleTogglePinFolder(targetPath) };
 
+      const indexedRoot = useNavigatorStore.getState().roots?.find((root) => root.path === targetPath);
       const options = [
         pinOption,
+        ...(indexedRoot
+          ? [
+              {
+                icon: RefreshCw,
+                label: t('library.navigator.menu.rescan'),
+                onClick: () => void rescanFolder(targetPath),
+              },
+            ]
+          : []),
         { type: OPTION_SEPARATOR },
         {
           icon: FolderPlus,
@@ -2070,6 +2126,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                   }
 
                   handleSettingsChange(newSettings);
+                  if (indexedRoot) void removeFolderFromLibrary(indexedRoot);
                 }
               },
             }
@@ -2143,7 +2200,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       ];
       showContextMenu(event.clientX, event.clientY, options);
     },
-    [props, showContextMenu, albumIcons, importMatchingXmpSidecarsInFolder, t],
+    [props, showContextMenu, albumIcons, importMatchingXmpSidecarsInFolder, libraryUndoOptions, t],
   );
 
   const handleAlbumTreeContextMenu = useCallback(
@@ -2262,6 +2319,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       const isMoveDisabled = moveOptions.length === 0 && isAtRoot;
 
       const options: Option[] = [
+        ...(item ? [] : libraryUndoOptions()),
         ...(item?.id.startsWith('lightroom-import:')
           ? [
               {
@@ -2301,6 +2359,24 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                 icon: FileEdit,
                 onClick: () => setUI({ albumActionTarget: item.id, isRenameAlbumModalOpen: true }),
               },
+              ...(item.type === 'album' && !isImmichAlbumId(item.id)
+                ? item.kind === 'smart'
+                  ? [
+                      {
+                        label: t('library.smartAlbum.editTitle'),
+                        icon: Edit,
+                        onClick: () => openSmartAlbumEditor({ id: item.id, name: item.name, rule: item.rule ?? '' }),
+                      },
+                    ]
+                  : [
+                      {
+                        label: t('library.navigator.menu.setTargetAlbum'),
+                        icon: Folder,
+                        disabled: targetAlbumId() === item.id,
+                        onClick: () => setTargetAlbum(item.id),
+                      },
+                    ]
+                : []),
               ...(item.type === 'smart'
                 ? [
                     {
@@ -2419,7 +2495,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
       showContextMenu(event.clientX, event.clientY, options);
     },
-    [showContextMenu, albumIcons, t],
+    [showContextMenu, albumIcons, libraryUndoOptions, t],
   );
 
   const handleMainLibraryContextMenu = useCallback(
@@ -2492,6 +2568,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           };
 
       const options = [
+        ...libraryUndoOptions(),
         { label: t('contextMenus.library.refreshView'), icon: RefreshCw, onClick: props.handleLibraryRefresh },
         { type: OPTION_SEPARATOR },
         pasteOption,
@@ -2533,10 +2610,41 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
       showContextMenu(event.clientX, event.clientY, options);
     },
+    [props, showContextMenu, libraryUndoOptions, t],
+  );
+
+  const handleFolderDrop = useCallback(
+    (point: { x: number; y: number }, destination: string, source: { paths: string[] } | { folder: string }) => {
+      if ('paths' in source && source.paths.length === 0) return;
+      const kind = 'folder' in source ? 'folder' : 'files';
+      const params =
+        'folder' in source
+          ? { path: source.folder, destination }
+          : { sourcePaths: source.paths, destinationFolder: destination };
+      showContextMenu(point.x, point.y, [
+        {
+          icon: FolderInput,
+          label: t('contextMenus.folders.moveFolderHere'),
+          onClick: () =>
+            void invoke(kind === 'folder' ? Invokes.MoveFolder : Invokes.MoveFiles, params)
+              .then(props.refreshAllFolderTrees)
+              .catch((error) => toast.error(String(error))),
+        },
+        {
+          icon: Copy,
+          label: t('contextMenus.folders.copyFolderHere'),
+          onClick: () =>
+            void invoke(kind === 'folder' ? Invokes.CopyFolder : Invokes.CopyFiles, params)
+              .then(props.refreshAllFolderTrees)
+              .catch((error) => toast.error(String(error))),
+        },
+      ]);
+    },
     [props, showContextMenu, t],
   );
 
   return {
+    handleFolderDrop,
     handleEditorContextMenu,
     handleThumbnailContextMenu,
     handleFolderTreeContextMenu,

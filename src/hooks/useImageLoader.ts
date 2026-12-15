@@ -77,7 +77,10 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
         try {
           await clearSessionCaches().catch((e) => console.warn('Cache clear failed:', e));
 
-          const metadata = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: selectedImage.path });
+          const metadata = await invoke<LoadedMetadata>(Invokes.LoadMetadata, {
+            path: selectedImage.path,
+            reconcile: true,
+          });
           if (!isEffectActive) return null;
 
           const initialAdjusts = adjustmentsFromMetadata(metadata.adjustments);
@@ -85,7 +88,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           markEditorDraftLoaded(selectedImage.path, initialAdjusts);
           setEditor({ adjustments: initialAdjusts });
           useEditorStore.getState().resetHistory(initialAdjusts, selectedImage.path);
-          void loadSavedHistory(selectedImage.path);
+          void loadSavedHistory(selectedImage.path, { catalogBase: initialAdjusts });
           return initialAdjusts;
         } catch (err) {
           // Never mark the photo ready while `adjustments` still holds the previous photo's recipe.

@@ -1302,8 +1302,8 @@ describe('smart album scopes', () => {
         smartAlbumError: null,
         smartAlbumGrouping: 'raw',
         imageList: files,
-        filterCriteria: { rating: 4 },
-        searchCriteria: { tags: ['iso>=1600'], mode: 'AND' },
+        filterCriteria: { rating: 0 },
+        searchCriteria: { tags: ['iso>=1600', 'rating>=4'], mode: 'AND' },
         sortCriteria: { key: 'iso', order: 'desc' },
       });
       expect(useSettingsStore.getState().appSettings?.grouping).toBe('off');

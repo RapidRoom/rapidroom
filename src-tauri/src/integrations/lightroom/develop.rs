@@ -1179,7 +1179,7 @@ mod tests {
             crate::metadata::sidecar::update_sidecar_file(&target, |m| {
                 m.rating = 5;
                 m.adjustments = json!({"exposure":1.25});
-                m.tags.get_or_insert_with(Vec::new).push("user:new".into());
+                m.keywords.push(vec!["new".into()]);
             })
             .unwrap();
             done_tx.send(()).unwrap();

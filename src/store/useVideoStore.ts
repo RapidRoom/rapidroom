@@ -82,7 +82,7 @@ import { DEFAULT_FPS, frameTicks, secondsToTicks, snapTicks, ticksToSeconds } fr
 import { debouncedSave, waitForPendingEditorSaves } from '../utils/editorAutosave';
 import { canvasToolState, useEditorStore } from './useEditorStore';
 import { useLibraryStore } from './useLibraryStore';
-import { computeCurrentSortedLibrary } from '../hooks/useSortedLibrary';
+
 import { useProcessStore } from './useProcessStore';
 import { useSettingsStore } from './useSettingsStore';
 import { useUIStore } from './useUIStore';
@@ -1599,7 +1599,8 @@ export const projectMedia = (paths: Array<string>) => {
   return usable.some((path) => !isAudioPath(path)) ? usable : [];
 };
 
-const inLibraryOrder = (paths: Array<string>) => {
+const inLibraryOrder = async (paths: Array<string>) => {
+  const { computeCurrentSortedLibrary } = await import('../hooks/useSortedLibrary');
   const order = new Map(computeCurrentSortedLibrary().map((image, index) => [image.path, index]));
   return paths
     .map((path, index) => ({ path, index, rank: order.get(path) ?? Number.MAX_SAFE_INTEGER }))
@@ -1608,7 +1609,7 @@ const inLibraryOrder = (paths: Array<string>) => {
 };
 
 export const createVideoProject = async (paths: Array<string>) => {
-  const usable = projectMedia(inLibraryOrder(paths));
+  const usable = projectMedia(await inLibraryOrder(paths));
   if (usable.length === 0) return;
   const current = claimOpen();
   try {

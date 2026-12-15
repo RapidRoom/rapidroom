@@ -164,10 +164,10 @@ impl Photo {
     /// Tag add/remove: import, edit, save, then write with the removal.
     fn edit_tags(&self, removed: Option<&str>, edit: impl Fn(&mut Vec<String>)) {
         let mut metadata = crate::metadata::sidecar::load_sidecar_unlocked(&self.sidecar);
-        let mut tags = metadata.tags.clone().unwrap_or_default();
+        let mut tags = metadata.legacy_tags().unwrap_or_default();
         import_xmp_subjects(&self.raw, &self.sidecar, &mut tags, &mut metadata);
         edit(&mut tags);
-        metadata.tags = Some(tags);
+        metadata.set_legacy_tags(tags);
         self.save(&metadata);
         sync_xmp_retaining_subjects(
             &self.raw,
@@ -180,8 +180,8 @@ impl Photo {
     }
 }
 
-fn tags(metadata: &ImageMetadata) -> Vec<&str> {
-    let mut tags: Vec<_> = metadata.tags.iter().flatten().map(String::as_str).collect();
+fn tags(metadata: &ImageMetadata) -> Vec<String> {
+    let mut tags: Vec<_> = metadata.legacy_tags().unwrap_or_default();
     tags.sort_unstable();
     tags
 }
@@ -278,6 +278,7 @@ fn darktable_round_trip_keeps_labels_internal_tags_and_name() {
 
 #[test]
 fn darktable_labels_follow_rapidroom_label_changes_only() {
+    let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
     let _card = CardMode::off();
     let _policy = Policy::set(false, false);
     let p = photo();
@@ -288,12 +289,12 @@ fn darktable_labels_follow_rapidroom_label_changes_only() {
     )
     .unwrap();
     let mut metadata = p.load();
-    assert!(tags(&metadata).contains(&"color:green"));
+    assert!(tags(&metadata).contains(&"color:green".to_string()));
 
     let mut set_label = |label: Option<&str>| {
-        let mut tags = metadata.tags.clone().unwrap_or_default();
+        let mut tags = metadata.legacy_tags().unwrap_or_default();
         apply_label(&mut tags, label);
-        metadata.tags = Some(tags);
+        metadata.set_legacy_tags(tags);
         p.write(&metadata);
         xmp_dom::metadata(&fs::read_to_string(p.darktable()).unwrap())
     };
@@ -371,14 +372,16 @@ fn new_sidecar_gets_a_hierarchy_and_the_chosen_name() {
     let _policy = Policy::set(true, false);
     let p = photo();
     let metadata = ImageMetadata {
-        rating: 4,
-        rating_is_explicit: true,
-        tags: Some(vec![
-            "user:Places|Europe|Paris".into(),
-            "user:beach".into(),
-            "ai-only".into(),
-            "color:purple".into(),
-        ]),
+        meta: crate::metadata::sidecar::Meta {
+            rating: 4,
+            rating_is_explicit: true,
+            ..crate::metadata::sidecar::Meta::from_tags(vec![
+                "user:Places|Europe|Paris".into(),
+                "user:beach".into(),
+                "ai-only".into(),
+                "color:purple".into(),
+            ])
+        },
         ..Default::default()
     };
     p.write(&metadata);
@@ -415,8 +418,11 @@ fn the_newest_of_two_sidecar_names_is_read_and_written() {
     assert_eq!(resolve_xmp_path(&p.raw), Some(p.darktable()));
 
     p.write(&ImageMetadata {
-        rating: 5,
-        rating_is_explicit: true,
+        meta: crate::metadata::sidecar::Meta {
+            rating: 5,
+            rating_is_explicit: true,
+            ..Default::default()
+        },
         ..Default::default()
     });
     assert_eq!(fs::read_to_string(p.adobe()).unwrap(), LIGHTROOM);
@@ -438,7 +444,9 @@ fn lightroom_240_pair_with_hierarchy_stays_one_keyword_and_removes_cleanly() {
         );
     fs::write(p.adobe(), &packet).unwrap();
     p.save(&ImageMetadata {
-        tags: Some(vec!["user:beach".into()]),
+        meta: crate::metadata::sidecar::Meta {
+            ..crate::metadata::sidecar::Meta::from_tags(vec!["user:beach".into()])
+        },
         ..Default::default()
     });
     assert_eq!(tags(&p.load()), ["user:beach"]);
@@ -527,7 +535,7 @@ fn newest_wins_saves_do_not_undo_unloaded_lightroom_edits() {
     assert_eq!(packet.rating, Some(4));
     assert_eq!(packet.label, None);
     let synced = p.load();
-    assert!(!tags(&synced).contains(&"user:beach"));
+    assert!(!tags(&synced).contains(&"user:beach".to_string()));
     assert!(!tags(&synced).iter().any(|t| t.starts_with("color:")));
     assert_eq!(synced.rating, 4);
 }
@@ -539,17 +547,22 @@ fn newest_wins_keeps_rapidroom_edits_the_xmp_never_saw() {
     let p = photo();
     // Tags made while no XMP existed; darktable creates one later.
     p.save(&ImageMetadata {
-        rating: 5,
-        rating_is_explicit: true,
-        tags: Some(vec!["user:family".into(), "color:red".into()]),
+        meta: crate::metadata::sidecar::Meta {
+            rating: 5,
+            rating_is_explicit: true,
+            ..crate::metadata::sidecar::Meta::from_tags(vec![
+                "user:family".into(),
+                "color:red".into(),
+            ])
+        },
         ..Default::default()
     });
     at(&p.sidecar, 0);
     fs::write(p.darktable(), DARKTABLE).unwrap();
     at(&p.darktable(), 100);
     let synced = p.load();
-    assert!(tags(&synced).contains(&"user:family"));
-    assert!(tags(&synced).contains(&"user:sunset"));
+    assert!(tags(&synced).contains(&"user:family".to_string()));
+    assert!(tags(&synced).contains(&"user:sunset".to_string()));
 
     // RapidRoom re-adds a keyword the XMP removed: the user's add stands.
     p.write(&synced);
@@ -560,7 +573,7 @@ fn newest_wins_keeps_rapidroom_edits_the_xmp_never_saw() {
     p.edit_tags(None, |tags| tags.push("user:sunset".into()));
     let packet = xmp_dom::metadata(&fs::read_to_string(p.darktable()).unwrap());
     assert!(packet.tags.contains(&"sunset".to_string()));
-    assert!(tags(&p.load()).contains(&"user:sunset"));
+    assert!(tags(&p.load()).contains(&"user:sunset".to_string()));
 }
 
 #[test]
@@ -576,7 +589,7 @@ fn newest_wins_lightroom_removing_a_new_rapidroom_keyword_sticks() {
     // Lightroom removes it before RapidRoom loads the photo again.
     fs::write(p.adobe(), packet.replace("<rdf:li>surf</rdf:li>", "")).unwrap();
     let synced = p.load();
-    assert!(!tags(&synced).contains(&"user:surf"));
+    assert!(!tags(&synced).contains(&"user:surf".to_string()));
     p.write(&synced);
     assert!(!fs::read_to_string(p.adobe()).unwrap().contains("surf"));
 }
@@ -589,7 +602,9 @@ fn recording_the_base_respects_held_sidecar_locks() {
     let p = photo();
     fs::write(p.adobe(), LIGHTROOM).unwrap();
     p.save(&ImageMetadata {
-        tags: Some(vec!["user:Animals|dog".into()]),
+        meta: crate::metadata::sidecar::Meta {
+            ..crate::metadata::sidecar::Meta::from_tags(vec!["user:Animals|dog".into()])
+        },
         ..Default::default()
     });
     let base = || SyncBase::read(&load_sidecar_unlocked(&p.sidecar));
@@ -630,20 +645,22 @@ fn flat_names_from_older_releases_rejoin_their_path() {
     fs::write(p.adobe(), LIGHTROOM).unwrap();
     // What main and 2.4.x saved after listing this folder.
     p.save(&ImageMetadata {
-        tags: Some(
-            [
-                "user:Paris",
-                "user:Europe",
-                "user:Places",
-                "user:beach",
-                "user:dog",
-                "user:Animals",
-                "user:canine",
-                "color:red",
-            ]
-            .map(String::from)
-            .to_vec(),
-        ),
+        meta: crate::metadata::sidecar::Meta {
+            ..crate::metadata::sidecar::Meta::from_tags(
+                [
+                    "user:Paris",
+                    "user:Europe",
+                    "user:Places",
+                    "user:beach",
+                    "user:dog",
+                    "user:Animals",
+                    "user:canine",
+                    "color:red",
+                ]
+                .map(String::from)
+                .to_vec(),
+            )
+        },
         ..Default::default()
     });
     let metadata = p.load();
@@ -782,7 +799,12 @@ fn a_flat_keyword_survives_another_apps_path_with_its_name() {
     let _policy = Policy::set(false, false);
     let p = photo();
     p.write(&ImageMetadata {
-        tags: Some(vec!["user:Paris".into(), "user:sunset".into()]),
+        meta: crate::metadata::sidecar::Meta {
+            ..crate::metadata::sidecar::Meta::from_tags(vec![
+                "user:Paris".into(),
+                "user:sunset".into(),
+            ])
+        },
         ..Default::default()
     });
     assert!(p.adobe().exists());
@@ -793,9 +815,9 @@ fn a_flat_keyword_survives_another_apps_path_with_its_name() {
     at(&p.darktable(), 100);
     let metadata = p.load();
     let tags = tags(&metadata);
-    assert!(tags.contains(&"user:Paris"), "{tags:?}");
-    assert!(tags.contains(&"user:Places|Paris"), "{tags:?}");
-    assert!(tags.contains(&"user:sunset"), "{tags:?}");
+    assert!(tags.contains(&"user:Paris".to_string()), "{tags:?}");
+    assert!(tags.contains(&"user:Places|Paris".to_string()), "{tags:?}");
+    assert!(tags.contains(&"user:sunset".to_string()), "{tags:?}");
 }
 
 #[test]
@@ -838,9 +860,13 @@ fn sibling(p: &Photo, name: &str) -> Photo {
 
 fn rated_with(rating: u8, tags: &[&str]) -> ImageMetadata {
     ImageMetadata {
-        rating,
-        rating_is_explicit: true,
-        tags: Some(tags.iter().map(|tag| tag.to_string()).collect()),
+        meta: crate::metadata::sidecar::Meta {
+            rating,
+            rating_is_explicit: true,
+            ..crate::metadata::sidecar::Meta::from_tags(
+                tags.iter().map(|tag| tag.to_string()).collect(),
+            )
+        },
         ..Default::default()
     }
 }
@@ -879,11 +905,7 @@ fn a_raw_jpeg_pair_never_takes_the_other_photos_edits() {
                 let mut metadata = raw.load();
                 metadata.rating = 1;
                 metadata.rating_is_explicit = true;
-                metadata
-                    .tags
-                    .as_mut()
-                    .unwrap()
-                    .retain(|tag| tag != "user:beach");
+                metadata.keywords.retain(|path| path != &["beach"]);
                 raw.save(&metadata);
                 sync_xmp_retaining_subjects(
                     &raw.raw,
@@ -1019,11 +1041,7 @@ fn a_jpeg_whose_raw_arrives_later_keeps_its_metadata() {
         // The JPEG's next edit goes to its own file, complete.
         let mut edited = loaded.clone();
         edited.rating = 2;
-        edited
-            .tags
-            .as_mut()
-            .unwrap()
-            .retain(|tag| tag != "user:beach");
+        edited.keywords.retain(|path| path != &["beach"]);
         jpeg.save(&edited);
         sync_xmp_retaining_subjects(
             &jpeg.raw,
@@ -1052,4 +1070,39 @@ fn a_jpeg_whose_raw_arrives_later_keeps_its_metadata() {
             assert_eq!(tags(&jpeg_now), ["color:green", "user:sunset"], "{case}");
         }
     }
+}
+
+#[test]
+fn private_catalog_keywords_are_filtered_from_saved_and_existing_subjects() {
+    let path = vec!["Private".to_string()];
+    let id = crate::catalog::keywords::path_key(&path);
+    let mut tree = crate::catalog::keywords::Tree::default();
+    tree.nodes.insert(
+        id.clone(),
+        crate::catalog::keywords::Node {
+            id,
+            name: "Private".to_string(),
+            parent: None,
+            synonyms: vec!["Secret".to_string()],
+            flags: crate::catalog::keywords::KeywordFlags {
+                private: true,
+                ..Default::default()
+            },
+            path,
+            children: Vec::new(),
+        },
+    );
+    let tags = vec![
+        "user:Private|Child".to_string(),
+        "user:Public".to_string(),
+        "Private|Child".to_string(),
+        "color:red".to_string(),
+    ];
+
+    let (visible, withheld) = visible_tags_with_rules(&tags, &tree);
+
+    assert_eq!(visible, ["user:Public", "color:red"]);
+    assert!(withheld.contains("Private"));
+    assert!(withheld.contains("Private|Child"));
+    assert!(withheld.contains("Secret"));
 }

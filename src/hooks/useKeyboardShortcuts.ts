@@ -1,3 +1,4 @@
+import { toggleSetKeyword } from '../store/useOrganizeStore';
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
 import { useCallback, useEffect, useRef } from 'react';
 import { toast } from 'react-toastify';
@@ -798,6 +799,13 @@ export const useKeyboardShortcuts = ({
           s.ui.requestPresetSearchFocus();
         },
       },
+      toggle_history: {
+        shouldFire: (s: StoreState) => s.ui.activeView === 'editor',
+        execute: (e: KeyboardEvent, s: StoreState) => {
+          e.preventDefault();
+          s.ui.setPanel(Panel.History);
+        },
+      },
       toggle_metadata: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent, s: StoreState) => {
@@ -1069,6 +1077,18 @@ export const useKeyboardShortcuts = ({
           handleSetColorLabel('purple', presentationTarget());
         },
       },
+      ...Object.fromEntries(
+        Array.from({ length: 9 }, (_, index) => [
+          `keyword_set_${index + 1}`,
+          {
+            shouldFire: (s: StoreState) => s.ui.activeView === 'library' || !!s.editor.selectedImage,
+            execute: (e: KeyboardEvent) => {
+              e.preventDefault();
+              toggleSetKeyword(index);
+            },
+          },
+        ]),
+      ),
       brush_size_up: {
         shouldFire: (s: StoreState) =>
           s.ui.activeView === 'editor' &&

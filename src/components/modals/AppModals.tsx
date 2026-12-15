@@ -1,3 +1,4 @@
+import type { ImageFlag } from '../../types/library';
 import { useShallow } from 'zustand/react/shallow';
 import { toast } from 'react-toastify';
 import { useTranslation } from 'react-i18next';
@@ -21,10 +22,11 @@ import CullingModal from './CullingModal';
 import DuplicatesModal from './DuplicatesModal';
 import { markExtrasRejected } from '../../utils/duplicateMarking';
 import CollageModal from './CollageModal';
+import OrganizeModals from './OrganizeModals';
 import { ProjectSwitcher, TimelapseModal } from '../../store/videoIntegration';
 import LightroomImportModal from './LightroomImportModal';
 import { AppSettings } from '../../types/settings';
-import { ImageFlag, AlbumItem, AlbumGroup, MergeSettings } from '../../types/library';
+import { AlbumItem, AlbumGroup, MergeSettings } from '../../types/library';
 import { CopyPasteSettings } from '../../utils/adjustments';
 
 export interface AppModalsProps {
@@ -267,16 +269,6 @@ export default function AppModals(props: AppModalsProps) {
         isOpen={cullingModalState.isOpen}
         onClose={() => setUI({ cullingModalState: { isOpen: false, pathsToCull: [] } })}
         imagePaths={cullingModalState.pathsToCull}
-        onApply={(action, paths) => {
-          if (action === 'reject') {
-            props.handleSetFlag(ImageFlag.Reject, paths);
-          } else if (action === 'rate_one') {
-            props.handleRate(1, paths, false);
-          } else if (action === 'delete') {
-            props.executeDelete(paths, { includeAssociated: false });
-          }
-          setUI({ cullingModalState: { isOpen: false, pathsToCull: [] } });
-        }}
       />
       <DuplicatesModal
         isOpen={duplicatesModalState.isOpen}
@@ -316,6 +308,7 @@ export default function AppModals(props: AppModalsProps) {
       />
       <TimelapseModal />
       <ProjectSwitcher />
+      <OrganizeModals />
     </>
   );
 }

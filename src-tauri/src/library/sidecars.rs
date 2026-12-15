@@ -6,7 +6,6 @@ use crate::app::state::AppState;
 use crate::decode::as_shot::as_shot;
 use crate::decode::baseline_exposure::BaselineOptions;
 use crate::decode::image_loader;
-use crate::library::albums::add_to_album;
 use crate::library::file_ops::{
     ensure_card_writable, ensure_card_writable_for_paths, is_card_read_only_path, write_file_atomic,
 };
@@ -21,7 +20,8 @@ use crate::metadata::sidecar::{
     ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating,
     update_sidecar_file_clearing_applied_preset_with, update_sidecar_file_with,
 };
-use crate::metadata::xmp::{load_sidecar_syncing_xmp, sync_metadata_to_xmp};
+use crate::metadata::xmp::rapidroom::XmpCullingUpdate;
+use crate::metadata::xmp::sync_metadata_to_xmp;
 use crate::render::adjustment_utils::{default_adjustments, effective_baseline_exposure};
 use crate::render::cache_utils::ThumbnailSourceFingerprint;
 use crate::render::gpu::context::get_or_init_gpu_context;
@@ -85,10 +85,22 @@ pub fn parse_virtual_path(virtual_path: &str) -> (PathBuf, PathBuf) {
 pub async fn save_metadata_and_update_thumbnail(
     path: String,
     adjustments: Value,
+    history_kind: Option<crate::metadata::history::Kind>,
+    history_label: Option<String>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        save_metadata_and_update_thumbnail_blocking(path, adjustments, None, app_handle).map(|_| ())
+        save_metadata_and_update_thumbnail_blocking(
+            path,
+            adjustments,
+            None,
+            crate::metadata::history::Record {
+                kind: history_kind.unwrap_or(crate::metadata::history::Kind::Edit),
+                label: history_label,
+            },
+            app_handle,
+        )
+        .map(|_| ())
     })
     .await
     .map_err(|error| error.to_string())?
@@ -498,6 +510,7 @@ pub async fn apply_auto_straighten_to_paths(
 fn update_metadata_for_paths(
     paths: &[String],
     app_handle: &AppHandle,
+    culling: XmpCullingUpdate,
     update: impl Fn(&mut ImageMetadata) + Sync,
 ) -> Result<(), String> {
     ensure_card_writable_for_paths(paths)?;
@@ -513,7 +526,7 @@ fn update_metadata_for_paths(
         .then(|| crate::library::jpeg_culling::capture(paths));
     update_metadata_with_jpeg(
         paths,
-        xmp_sync,
+        xmp_sync.map(|create| (create, culling)),
         settings.write_jpeg_metadata.unwrap_or(false),
         update,
     )?;
@@ -530,20 +543,23 @@ pub async fn set_color_label_for_paths(
     app_handle: AppHandle,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        update_metadata_for_paths(&paths, &app_handle, |metadata| {
-            let mut tags = metadata.tags.take().unwrap_or_default();
-            tags.retain(|tag| !tag.starts_with(COLOR_TAG_PREFIX));
+        update_metadata_for_paths(
+            &paths,
+            &app_handle,
+            XmpCullingUpdate::AllWithLabelEdit,
+            |metadata| {
+                let mut tags = metadata.legacy_tags().unwrap_or_default();
+                tags.retain(|tag| !tag.starts_with(COLOR_TAG_PREFIX));
 
-            if let Some(c) = &color
-                && !c.is_empty()
-            {
-                tags.push(format!("{}{}", COLOR_TAG_PREFIX, c));
-            }
+                if let Some(c) = &color
+                    && !c.is_empty()
+                {
+                    tags.push(format!("{}{}", COLOR_TAG_PREFIX, c));
+                }
 
-            if !tags.is_empty() {
-                metadata.tags = Some(tags);
-            }
-        })
+                metadata.set_legacy_tags(tags);
+            },
+        )
     })
     .await
     .map_err(|error| error.to_string())?
@@ -565,7 +581,7 @@ pub async fn set_rating_for_paths(
         } else {
             paths
         };
-        update_metadata_for_paths(&paths, &app_handle, |metadata| {
+        update_metadata_for_paths(&paths, &app_handle, XmpCullingUpdate::All, |metadata| {
             apply_user_rating(metadata, rating)
         })
     })
@@ -586,7 +602,7 @@ pub async fn set_flag_for_paths(
         } else {
             paths
         };
-        update_metadata_for_paths(&paths, &app_handle, |metadata| {
+        update_metadata_for_paths(&paths, &app_handle, XmpCullingUpdate::All, |metadata| {
             apply_user_flag(metadata, flag)
         })
     })
@@ -595,7 +611,11 @@ pub async fn set_flag_for_paths(
 }
 
 #[tauri::command]
-pub async fn load_metadata(path: String, app_handle: AppHandle) -> Result<ImageMetadata, String> {
+pub async fn load_metadata(
+    path: String,
+    reconcile: Option<bool>,
+    app_handle: AppHandle,
+) -> Result<ImageMetadata, String> {
     let (source_path, _) = parse_virtual_path(&path);
     crate::integrations::immich::fetch_edits(&app_handle, &source_path).await;
 
@@ -606,7 +626,11 @@ pub async fn load_metadata(path: String, app_handle: AppHandle) -> Result<ImageM
         let (source_path, sidecar_path) = parse_virtual_path(&path);
         let lens_db = crate::adjustments::lens_correction::database();
         let mut metadata = if enable_xmp_sync {
-            let mut metadata = load_sidecar_syncing_xmp(&source_path, &sidecar_path);
+            let mut metadata = crate::metadata::xmp::load_shown(
+                &source_path,
+                &sidecar_path,
+                reconcile.unwrap_or(false),
+            );
             apply_raw_defaults_and_resolve_auto_lens(
                 &mut metadata,
                 &source_path,
@@ -656,14 +680,50 @@ pub async fn create_virtual_copy(
     app_handle: AppHandle,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let new_virtual_path = create_virtual_copy_on_disk(&source_virtual_path)?;
-
-        if let Some(album_id) = target_album_id {
-            let _ = add_to_album(album_id, vec![new_virtual_path.clone()], app_handle);
-        }
-
-        Ok(new_virtual_path)
+        virtual_copy(&source_virtual_path, None, target_album_id, &app_handle)
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+pub(crate) fn resolve_for_editor(adjustments: &mut Value, source_path: &Path) {
+    crate::adjustments::develop_defaults::resolve_in_place(adjustments, source_path);
+    if crate::ai::jobs::has_ai_results(adjustments)
+        && let Some(source_id) = crate::ai::jobs::source_id(source_path)
+    {
+        crate::ai::jobs::reconcile_ai_results(adjustments, &Value::Null, &source_id, true);
+    }
+}
+
+pub(crate) fn virtual_copy(
+    source_virtual_path: &str,
+    adjustments: Option<Value>,
+    target_album_id: Option<String>,
+    app_handle: &AppHandle,
+) -> Result<String, String> {
+    let path = match adjustments {
+        Some(adjustments) => create_virtual_copy_from_draft(source_virtual_path, adjustments),
+        None => create_virtual_copy_on_disk(source_virtual_path),
+    }?;
+    let (source, sidecar) = parse_virtual_path(&path);
+    let metadata = crate::metadata::sidecar::load_sidecar(&sidecar);
+    crate::metadata::sidecar::notify_written(&source, &sidecar, &metadata);
+    if let Some(album_id) = target_album_id {
+        let _ = crate::library::albums::add_paths(&album_id, vec![path.clone()], app_handle);
+    }
+    Ok(path)
+}
+
+pub(crate) fn update_keyword_metadata_for_paths(
+    paths: &[String],
+    update: impl Fn(&mut ImageMetadata) + Sync,
+) -> Result<(), String> {
+    ensure_card_writable_for_paths(paths)?;
+    paths.par_iter().try_for_each(|path| {
+        let (source, sidecar) = parse_virtual_path(path);
+        crate::metadata::xmp::rapidroom::reconcile_before_keyword_edit(&source, &sidecar);
+        crate::metadata::sidecar::update_sidecar(&sidecar, &source, &update)
+            .map(drop)
+            .map_err(|e| format!("{path}: {e}"))
+    })
 }

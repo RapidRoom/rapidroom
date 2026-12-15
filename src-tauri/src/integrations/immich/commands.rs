@@ -161,8 +161,7 @@ pub async fn immich_get_images(
         registry::insert(item.path, item.image);
     }
 
-    let mut files =
-        crate::library::albums::get_album_images(local_paths, None, app_handle.clone()).await?;
+    let mut files = crate::library::albums::get_album_images(local_paths, None).await?;
     files.extend(placeholders);
     Ok(files)
 }

@@ -8,6 +8,10 @@ import {
 } from '../utils/editHistory';
 import { create } from 'zustand';
 import debounce from 'lodash.debounce';
+import { invoke } from '@tauri-apps/api/core';
+import { toast } from 'react-toastify';
+import i18n from 'i18next';
+import { Invokes } from '../types/invokes';
 import { Adjustments, INITIAL_ADJUSTMENTS, MaskContainer, CropGeometry, pickCropGeometry } from '../utils/adjustments';
 import {
   SelectedImage,
@@ -15,12 +19,17 @@ import {
   BrushSettings,
   HistogramData,
   OverlayMode,
+  type HistoryRecord,
+  type HistoryStep,
+  type PersistedHistoryStep,
   type SpeedEditTarget,
   type ImageDefaults,
 } from '../types/editor';
 import { CompareView } from '../types/settings';
 import { ImageDimensions } from '../hooks/useImageRenderSize';
 import { ToolType } from '../types/masks';
+import { describeHistoryKeys, sameAdjustmentValue as isSameValue } from '../utils/editHistory';
+import { adjustmentsFromMetadata } from '../utils/developDefaults';
 import { HslMixerProperty } from '../utils/hslMixer';
 import type { InfluenceTarget } from '../utils/rapidroom/influencePreview';
 import type { PrintProfileOptions } from '../utils/rapidroom/printProfile';
@@ -63,8 +72,10 @@ interface EditorState {
   previewOverride: Adjustments | null;
 
   // History State
-  history: Adjustments[];
   historyDetails: Array<HistoryDetails | null>;
+  history: (Adjustments | null)[];
+  historyLabels: string[];
+  historySteps: HistoryStep[];
   historyIndex: number;
 
   // Previews & Overlays
@@ -160,21 +171,6 @@ interface EditorState {
   dispatchReferenceView: (command: ReferenceViewCommand) => void;
 }
 
-type StoredHistory = Pick<EditorState, 'history' | 'historyDetails' | 'historyIndex'>;
-
-const MAX_STORED_HISTORIES = 20;
-const storedHistories = new Map<string, StoredHistory>();
-let historyPath: string | null = null;
-
-const restoreStoredHistory = (path: string, initialState: Adjustments): StoredHistory | null => {
-  const stored = storedHistories.get(path);
-  if (!stored || !sameAdjustmentValue(stored.history[stored.historyIndex], initialState)) return null;
-  storedHistories.delete(path);
-  const history = [...stored.history];
-  history[stored.historyIndex] = initialState;
-  return { ...stored, history };
-};
-
 export const croppedImageSize = (
   image: { width: number; height: number } | null | undefined,
   orientationSteps: number | undefined,
@@ -213,15 +209,242 @@ export const getZoomPercent = (
 
 /** The photo whose recipe and History the store holds; null between leaving one photo and loading the next. */
 export const loadedRecipePath = () => historyPath;
+type StoredHistory = Pick<
+  EditorState,
+  'history' | 'historyDetails' | 'historyLabels' | 'historySteps' | 'historyIndex'
+>;
 
 /** True while the open photo's own recipe has not arrived: `adjustments` still holds the previous photo's. */
 export const isAwaitingRecipe = (state: Pick<EditorState, 'selectedImage'>) =>
   !!state.selectedImage && !state.selectedImage.isReady && historyPath !== state.selectedImage.path;
+const MAX_HISTORY = 50;
+const MAX_STORED_HISTORIES = 20;
+const ORIGIN_STEP = 'origin';
+const storedHistories = new Map<string, StoredHistory>();
+const loadingSteps = new Set<string>();
+let historyPath: string | null = null;
+let historyGeneration = 0;
+let pendingStep: string | null = null;
+
+const freshHistory = (initialState: Adjustments): StoredHistory => ({
+  history: [initialState],
+  historyLabels: [''],
+  historyDetails: [initialHistoryDetails()],
+  historySteps: [{}],
+  historyIndex: 0,
+});
+
+const restoreStoredHistory = (path: string, initialState: Adjustments): StoredHistory | null => {
+  const stored = storedHistories.get(path);
+  if (!stored || !isSameValue(stored.history[stored.historyIndex], initialState)) return null;
+  storedHistories.delete(path);
+  const history = [...stored.history];
+  history[stored.historyIndex] = initialState;
+  return { ...stored, history };
+};
+
+const persistedLabel = ({ kind, label, keys }: PersistedHistoryStep) => {
+  if (label) {
+    if (kind === 'snapshot') return i18n.t('editor.snapshots.historyLabel', { name: label });
+    return kind === 'preset' ? `${i18n.t('editor.presets.types.preset')}: ${label}` : label;
+  }
+  switch (kind) {
+    case 'paste':
+      return i18n.t('contextMenus.editor.pasteAdjustments');
+    case 'reset':
+      return i18n.t('contextMenus.editor.resetAdjustments');
+    case 'import':
+      return i18n.t('editor.history.imported');
+    default:
+      return describeHistoryKeys(keys);
+  }
+};
+
+const persistedStep = ({ id, at }: PersistedHistoryStep): HistoryStep => ({ id, time: at });
+
+const indexOfStep = (steps: HistoryStep[], id: string | null) => (id ? steps.findIndex((step) => step.id === id) : -1);
+
+const startHistory = () => {
+  historyGeneration += 1;
+  pendingStep = null;
+};
+
+const loadHistoryEntry = (index: number) => {
+  const { history, historySteps } = useEditorStore.getState();
+  const id = historySteps[index]?.id;
+  const path = historyPath;
+  if (history[index] || !id || !path) return;
+  const key = `${path}\n${id}`;
+  if (loadingSteps.has(key)) return;
+  loadingSteps.add(key);
+  invoke<unknown>(Invokes.HistoryState, { path, id })
+    .then((loaded) => {
+      if (historyPath !== path) return;
+      const adjustments = adjustmentsFromMetadata(loaded);
+      useEditorStore.setState((state) => {
+        const at = indexOfStep(state.historySteps, id);
+        if (at < 0 || state.history[at]) return state;
+        const history = [...state.history];
+        history[at] = adjustments;
+        return { history };
+      });
+      if (pendingStep === id) {
+        pendingStep = null;
+        showHistoryEntry(indexOfStep(useEditorStore.getState().historySteps, id));
+      }
+    })
+    .catch(() => {
+      if (historyPath !== path) return;
+      if (pendingStep === id) pendingStep = null;
+      syncPersistedHistory(path, id);
+    })
+    .finally(() => loadingSteps.delete(key));
+};
+
+export const prefetchHistoryEntry = (index: number) => loadHistoryEntry(index);
+
+const syncedHistory = (state: EditorState, steps: PersistedHistoryStep[], failedId: string): StoredHistory => {
+  const live = new Set(steps.map((step) => step.id));
+  live.delete(failedId);
+  const first = indexOfStep(state.historySteps, steps[0]?.id ?? null);
+  const originMoved = first < 0 || state.historySteps[first - 1]?.id !== ORIGIN_STEP;
+  const synced: StoredHistory = {
+    history: [],
+    historyDetails: [],
+    historyLabels: [],
+    historySteps: [],
+    historyIndex: 0,
+  };
+  state.historySteps.forEach((step, i) => {
+    if (i === first && originMoved) {
+      synced.history.push(null);
+      synced.historyLabels.push('');
+      synced.historyDetails.push(null);
+      synced.historySteps.push({ id: ORIGIN_STEP });
+    }
+    const isCurrent = i === state.historyIndex;
+    const isLive =
+      !step.id || live.has(step.id) || (step.id === ORIGIN_STEP && !originMoved && failedId !== ORIGIN_STEP);
+    const isCached = !!state.history[i] && !(first >= 0 && i < first);
+    if (!isCurrent && !isLive && !isCached) return;
+    if (isCurrent) synced.historyIndex = synced.history.length;
+    synced.history.push(state.history[i]);
+    synced.historyLabels.push(state.historyLabels[i]);
+    synced.historyDetails.push(state.historyDetails[i]);
+    synced.historySteps.push(step);
+  });
+  return synced;
+};
+
+const syncPersistedHistory = (path: string, failedId: string) =>
+  invoke<PersistedHistoryStep[]>(Invokes.HistoryList, { path })
+    .catch((): PersistedHistoryStep[] => [])
+    .then((steps) => {
+      if (historyPath !== path) return;
+      useEditorStore.setState((state) => syncedHistory(state, steps, failedId));
+      if (indexOfStep(useEditorStore.getState().historySteps, pendingStep) < 0) pendingStep = null;
+    });
+
+const showHistoryEntry = (index: number) => {
+  const { history, historySteps, historyIndex } = useEditorStore.getState();
+  if (index < 0 || index >= history.length) return;
+  const entry = history[index];
+  if (!entry) {
+    pendingStep = historySteps[index].id ?? null;
+    loadHistoryEntry(index);
+    return;
+  }
+  pendingStep = null;
+  const undoneAt = Date.now();
+  useEditorStore.setState({
+    historyIndex: index,
+    adjustments: entry,
+    historySteps: historySteps.map((step, i) => (i > index && i <= historyIndex ? { ...step, undoneAt } : step)),
+  });
+  loadHistoryEntry(index - 1);
+  loadHistoryEntry(index + 1);
+};
+
+const historyTarget = ({ historySteps, historyIndex }: EditorState) => {
+  const pending = indexOfStep(historySteps, pendingStep);
+  return pending >= 0 ? pending : historyIndex;
+};
+
+export const historyTimeline = (state: EditorState) => {
+  const { historySteps: steps } = state;
+  const target = historyTarget(state);
+  return {
+    current: target > 0 ? (steps[target].time ?? 0) : null,
+    next: target < state.history.length - 1 ? (steps[target + 1].undoneAt ?? 0) : null,
+    newest: steps[steps.length - 1]?.time ?? 0,
+  };
+};
+
+export const seedPersistedHistory = (path: string, base: Adjustments) => {
+  const generation = historyGeneration;
+  invoke<PersistedHistoryStep[]>(Invokes.HistoryList, { path })
+    .then((steps) => {
+      if (generation !== historyGeneration || steps.length === 0) return;
+      useEditorStore.setState((state) => {
+        if (state.history[0] !== base || state.historySteps.some((step) => step.id)) return state;
+        const history = [...steps.map(() => null), ...state.history];
+        const historyLabels = ['', ...steps.map(persistedLabel), ...state.historyLabels.slice(1)];
+        const historySteps = [{ id: ORIGIN_STEP }, ...steps.map(persistedStep), ...state.historySteps.slice(1)];
+        const overflow = Math.max(0, history.length - MAX_HISTORY);
+        return {
+          history: history.slice(overflow),
+          historyLabels: historyLabels.slice(overflow),
+          historyDetails: [...steps.map(() => null), ...state.historyDetails].slice(overflow),
+          historySteps: historySteps.slice(overflow),
+          historyIndex: state.historyIndex + steps.length - overflow,
+        };
+      });
+    })
+    .catch((err) => console.error('Failed to load edit history:', err));
+};
 
 export const debouncedSetHistory = debounce((newAdj: Adjustments, label?: string) => {
   if (label) useEditorStore.getState().pushHistory(newAdj, label);
   else useEditorStore.getState().pushHistory(newAdj);
 }, 500);
+
+const historyRecords = new WeakMap<Adjustments, HistoryRecord>();
+
+export const markHistoryRecord = (adjustments: Adjustments, record: HistoryRecord) =>
+  historyRecords.set(adjustments, record);
+
+export const takeHistoryRecord = (adjustments: Adjustments) => {
+  const record = historyRecords.get(adjustments);
+  historyRecords.delete(adjustments);
+  return record;
+};
+
+export const clearPersistedHistory = async (path: string) => {
+  debouncedSetHistory.flush();
+  try {
+    const { debouncedSave: autosave, waitForPendingEditorSaves } = await import('../utils/editorAutosave');
+    autosave.flush();
+    await waitForPendingEditorSaves();
+    await invoke(Invokes.HistoryClear, { path });
+    const { selectedImage, adjustments, resetHistory } = useEditorStore.getState();
+    if (selectedImage?.path === path) resetHistory(adjustments, path);
+    const { clearSavedHistory } = await import('../utils/savedHistory');
+    await clearSavedHistory(path);
+  } catch (err) {
+    toast.error(i18n.t('editor.history.clearFailed', { err: String(err) }));
+  }
+};
+
+export const debouncedSave = debounce((path: string, adjustmentsToSave: Adjustments) => {
+  invoke(Invokes.SaveMetadataAndUpdateThumbnail, {
+    path,
+    adjustments: adjustmentsToSave,
+    ...takeHistoryRecord(adjustmentsToSave),
+  }).catch((err) => {
+    console.error('Auto-save failed:', err);
+    toast.error(`Failed to save changes: ${err}`);
+  });
+}, 300);
 
 type CanvasToolState = Pick<
   EditorState,
@@ -247,9 +470,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   selectedImage: null,
   adjustments: INITIAL_ADJUSTMENTS,
   previewOverride: null,
-  history: [INITIAL_ADJUSTMENTS],
-  historyDetails: [initialHistoryDetails()],
-  historyIndex: 0,
+  ...freshHistory(INITIAL_ADJUSTMENTS),
 
   finalPreviewUrl: null,
   uncroppedAdjustedPreviewUrl: null,
@@ -335,60 +556,57 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   setEditor: (updater) => set((state) => (typeof updater === 'function' ? updater(state) : updater)),
 
-  pushHistory: (newAdj, details) =>
+  pushHistory: (newAdj, label) => {
+    pendingStep = null;
     set((state) => {
       const newHistory = state.history.slice(0, state.historyIndex + 1);
-      const historyDetails = state.history
-        .slice(0, state.historyIndex + 1)
-        .map((_, index) => state.historyDetails[index] ?? null);
-      newHistory.push(newAdj);
-      const recorded =
-        details && typeof details === 'object'
-          ? details
+      const newLabels = state.historyLabels.slice(0, state.historyIndex + 1);
+      const newSteps = state.historySteps.slice(0, state.historyIndex + 1);
+      const details =
+        typeof label === 'object' && label
+          ? label
           : {
-              ...describeHistoryChange(
-                state.history[state.historyIndex] ?? INITIAL_ADJUSTMENTS,
-                newAdj,
-                typeof details === 'string' && details.startsWith('AI:') ? 'assistant' : 'user',
-              ),
-              ...(typeof details === 'string' && details.trim() ? { label: details } : {}),
+              ...describeHistoryChange(state.history[state.historyIndex] ?? INITIAL_ADJUSTMENTS, newAdj, 'user'),
+              ...(label ? { label } : {}),
             };
-      historyDetails.push(withStepId(recorded));
-      if (newHistory.length > 50) {
+      newLabels.push(details.label);
+      const historyDetails = state.historyDetails.slice(0, state.historyIndex + 1);
+      historyDetails.push(withStepId(details));
+      newHistory.push(newAdj);
+      newSteps.push({ time: Date.now() });
+      if (newHistory.length > MAX_HISTORY) {
         newHistory.shift();
+        newLabels.shift();
+        newSteps.shift();
         historyDetails.shift();
       }
-      return { history: newHistory, historyDetails, historyIndex: newHistory.length - 1 };
-    }),
+      return {
+        history: newHistory,
+        historyLabels: newLabels,
+        historySteps: newSteps,
+        historyDetails,
+        historyIndex: newHistory.length - 1,
+      };
+    });
+  },
 
   undo: () => {
     debouncedSetHistory.flush();
-    set((state) => {
-      if (state.historyIndex > 0) {
-        const newIndex = state.historyIndex - 1;
-        return { historyIndex: newIndex, adjustments: state.history[newIndex] };
-      }
-      return state;
-    });
+    showHistoryEntry(historyTarget(get()) - 1);
   },
 
   redo: () => {
     debouncedSetHistory.flush();
-    set((state) => {
-      if (state.historyIndex < state.history.length - 1) {
-        const newIndex = state.historyIndex + 1;
-        return { historyIndex: newIndex, adjustments: state.history[newIndex] };
-      }
-      return state;
-    });
+    showHistoryEntry(historyTarget(get()) + 1);
   },
 
   resetHistory: (initialState, path) => {
     debouncedSetHistory.cancel();
+    startHistory();
     if (path !== undefined) historyPath = path;
     const restored = path ? restoreStoredHistory(path, initialState) : null;
     set((state) => ({
-      ...(restored ?? { history: [initialState], historyDetails: [initialHistoryDetails()], historyIndex: 0 }),
+      ...(restored ?? freshHistory(initialState)),
       adjustments: initialState,
       ...(state.cropSessionSnapshot
         ? {
@@ -403,11 +621,12 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   stashHistory: () => {
     debouncedSetHistory.flush();
+    startHistory();
     if (!historyPath) return;
-    const { history, historyDetails, historyIndex } = get();
+    const { history, historyDetails, historyLabels, historySteps, historyIndex } = get();
     storedHistories.delete(historyPath);
     if (history.length > 1) {
-      storedHistories.set(historyPath, { history, historyDetails, historyIndex });
+      storedHistories.set(historyPath, { history, historyDetails, historyLabels, historySteps, historyIndex });
       if (storedHistories.size > MAX_STORED_HISTORIES) {
         storedHistories.delete(storedHistories.keys().next().value!);
       }
@@ -417,12 +636,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   goToHistoryIndex: (index) => {
     debouncedSetHistory.flush();
-    set((state) => {
-      if (index >= 0 && index < state.history.length) {
-        return { historyIndex: index, adjustments: state.history[index] };
-      }
-      return state;
-    });
+    showHistoryEntry(index);
   },
 
   dispatchReferenceView: (command) =>
@@ -440,6 +654,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       };
     }),
 }));
+
+useEditorStore.subscribe((state, previous) => {
+  if (state.adjustments !== previous.adjustments) pendingStep = null;
+});
 
 export const canvasToolActive = (state: EditorState) =>
   state.isWbPickerActive ||

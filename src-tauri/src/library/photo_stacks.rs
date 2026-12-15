@@ -120,6 +120,11 @@ fn persist_with(
             ));
         }
     }
+    for (path, _) in updates {
+        let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
+        let saved = metadata(&sidecar)?;
+        crate::metadata::sidecar::note_rapidroom_sidecar_written(&sidecar, &saved);
+    }
     Ok(updates
         .iter()
         .map(|(p, stack)| StackUpdate {
@@ -908,7 +913,10 @@ mod tests {
         ];
         let (_, sidecar) = parse_virtual_path(&paths[0]);
         let original = ImageMetadata {
-            rating: 4,
+            meta: crate::metadata::sidecar::Meta {
+                rating: 4,
+                ..Default::default()
+            },
             adjustments: serde_json::json!({"exposure": 1.2}),
             ..Default::default()
         };

@@ -34,7 +34,7 @@ fn malformed(e: impl std::fmt::Display) -> Error {
     Error::Malformed(e.to_string())
 }
 
-pub(crate) fn read_bytes(path: &Path) -> Result<Vec<u8>, String> {
+pub(crate) fn read_bytes(path: &Path) -> std::io::Result<Vec<u8>> {
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -42,23 +42,28 @@ pub(crate) fn read_bytes(path: &Path) -> Result<Vec<u8>, String> {
         use std::os::unix::fs::OpenOptionsExt;
         options.custom_flags(libc::O_NONBLOCK);
     }
-    let file = options.open(path).map_err(|e| e.to_string())?;
-    let metadata = file.metadata().map_err(|e| e.to_string())?;
+    let file = options.open(path)?;
+    let metadata = file.metadata()?;
     if !metadata.is_file() || metadata.len() > MAX_BYTES as u64 {
-        return Err("XMP requires a regular file of at most 16 MiB".into());
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "XMP requires a regular file of at most 16 MiB",
+        ));
     }
     let mut bytes = Vec::new();
-    file.take(MAX_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
+    file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes)?;
     if bytes.len() > MAX_BYTES {
-        return Err("XMP exceeds 16 MiB".into());
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "XMP exceeds 16 MiB",
+        ));
     }
     Ok(bytes)
 }
 
 pub(crate) fn read(path: &Path) -> Result<String, String> {
-    let content = String::from_utf8(read_bytes(path)?).map_err(|e| e.to_string())?;
+    let content = String::from_utf8(read_bytes(path).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
     validate(&content).map_err(|e| e.to_string())?;
     Ok(content)
 }
@@ -761,10 +766,6 @@ pub(crate) struct Changes<'a> {
     pub hierarchy: Option<&'a [String]>,
     pub color_labels: Option<&'a [u8]>,
     pub mark_subjects: bool,
-}
-
-pub(crate) fn update_sidecar(content: &str, changes: &Changes) -> Result<String, Error> {
-    update_values(content, changes)
 }
 
 fn update_values(content: &str, c: &Changes) -> Result<String, Error> {

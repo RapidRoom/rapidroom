@@ -1,4 +1,5 @@
 use super::*;
+use crate::metadata::xmp_dom;
 
 fn source(body: &str) -> String {
     format!(
@@ -23,8 +24,10 @@ fn oversized_source_xmp_falls_back_to_a_valid_jpeg_metadata_segment() {
     std::fs::write(&source_path, source_bytes).unwrap();
 
     let xmp = ExportXmp::from_metadata(&ImageMetadata {
-        rating: 3,
-        tags: Some(vec!["user:a".into()]),
+        meta: crate::metadata::sidecar::Meta {
+            rating: 3,
+            ..crate::metadata::sidecar::Meta::from_tags(vec!["user:a".into()])
+        },
         ..ImageMetadata::default()
     });
     let mut jpeg = vec![0xff, 0xd8, 0xff, 0xd9];
@@ -67,14 +70,20 @@ fn explicit_rating_and_flag_clears_replace_embedded_values() {
         (
             "<xmp:Rating>5</xmp:Rating>",
             ImageMetadata {
-                rating_is_explicit: true,
+                meta: crate::metadata::sidecar::Meta {
+                    rating_is_explicit: true,
+                    ..Default::default()
+                },
                 ..Default::default()
             },
         ),
         (
             "<xmp:Rating>-1</xmp:Rating>",
             ImageMetadata {
-                flag_is_explicit: true,
+                meta: crate::metadata::sidecar::Meta {
+                    flag_is_explicit: true,
+                    ..Default::default()
+                },
                 ..Default::default()
             },
         ),

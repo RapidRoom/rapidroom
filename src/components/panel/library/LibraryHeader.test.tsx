@@ -39,7 +39,7 @@ it('does not erase text entered while an AI search is running', async () => {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  await act(async () => root?.render(<SearchInput indexingProgress={{ current: 0, total: 0 }} isIndexing={false} />));
+  await act(async () => root?.render(<SearchInput />));
   const input = container.querySelector<HTMLInputElement>('input[type="text"]')!;
   const search = container.querySelector<HTMLButtonElement>('button[aria-label="library.aiSearch.button"]')!;
   await act(async () => search.click());

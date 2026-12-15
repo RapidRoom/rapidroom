@@ -87,7 +87,7 @@ fn assert_container_bomb_refused(bytes: &[u8], path: &str) {
     assert!(bytes.len() < 1024);
     for result in [
         load_image_with_orientation(bytes, None).map(|_| ()),
-        load_display_image(bytes, path).map(|_| ()),
+        load_display_image(bytes, path, None).map(|_| ()),
     ] {
         let error = result.unwrap_err();
         assert!(
@@ -135,7 +135,7 @@ fn avif_heif_bomb_probe() {
     let started = std::time::Instant::now();
     let result = match kind.as_str() {
         "open" => load_image_with_orientation(&bytes, None).map(|_| ()),
-        "thumbnail" => load_display_image(&bytes, &path).map(|_| ()),
+        "thumbnail" => load_display_image(&bytes, &path, None).map(|_| ()),
         _ => panic!("unknown probe kind"),
     };
     println!(

@@ -69,7 +69,8 @@ export default function SoftProofButton({ onKeyDown }: { onKeyDown(e: React.Keyb
       >
         <Printer size={20} />
       </button>
-      <ToolbarMenu className="w-80 max-w-[calc(100vw-1.5rem)]" isOpen={isOpen} title={t('printProof.title')}>
+      <ToolbarMenu className="w-80 max-w-[calc(100vw-1.5rem)]" isOpen={isOpen}>
+        <strong className="px-3">{t('printProof.title')}</strong>
         <div className="px-3 pb-1">
           <PrintProfileControl value={softProof} proof renderError={softProofError} onChange={setSoftProof} />
         </div>

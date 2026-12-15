@@ -1,8 +1,10 @@
 import { create } from 'zustand';
 import {
+  ExifSortValues,
   FilterCriteria,
-  ImageFile,
   RawStatus,
+  ImageFile,
+  RatingOperator,
   SortCriteria,
   SortDirection,
   Album,
@@ -33,6 +35,20 @@ export interface SimilaritySearch {
   weak: boolean;
 }
 
+interface LibraryGridLayout {
+  rows: Array<{ type: string; images?: ImageFile[]; justifiedWidths?: number[] }>;
+  itemWidth: number;
+  gap: number;
+}
+
+export type { SearchCriteria } from '../types/library';
+
+export interface SearchMatches {
+  query: string;
+  scope: string;
+  paths: Set<string> | null;
+}
+
 interface LibraryState {
   expandedStacks: Set<string>;
   stackPreviewOpen: boolean;
@@ -58,6 +74,7 @@ interface LibraryState {
   denoiseStatuses: Record<string, { marked: boolean; denoised: boolean }>;
   imageRatings: Record<string, number>;
   exifByPath: Record<string, Record<string, string>>;
+  exifSortValues: Record<string, ExifSortValues>;
   multiSelectedPaths: Array<string>;
   cullingPanePaths: string[] | null;
   selectionAnchorPath: string | null;
@@ -65,16 +82,20 @@ interface LibraryState {
   libraryActiveAdjustments: Adjustments;
 
   // Sorting & Filtering
-  sortCriteria: SortCriteria;
   filterCriteria: FilterCriteria;
+  sortCriteria: SortCriteria;
   searchCriteria: SearchCriteria;
   similaritySearch: SimilaritySearch | null;
+  ratingOperator: RatingOperator;
+  searchMatches: SearchMatches | null;
+  pathFilter: Set<string> | null;
 
   // UI State specific to the Library View
   isTreeLoading: boolean;
   isViewLoading: boolean;
   libraryScrollTop: number;
   listColumnWidths: ColumnWidths;
+  libraryGridLayout: LibraryGridLayout | null;
   libraryGridRows: Array<Array<{ path: string; center: number }>>;
 
   // Navigation History
@@ -112,6 +133,7 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   denoiseStatuses: {},
   imageRatings: {},
   exifByPath: {},
+  exifSortValues: {},
   multiSelectedPaths: [],
   cullingPanePaths: null,
   selectionAnchorPath: null,
@@ -121,11 +143,15 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   sortCriteria: { key: 'name', order: SortDirection.Ascending },
   filterCriteria: { colors: [], rating: 0, rawStatus: RawStatus.All },
   searchCriteria: { tags: [], text: '', mode: 'OR' },
+  ratingOperator: 'gte',
+  searchMatches: null,
+  pathFilter: null,
   similaritySearch: null,
 
   isTreeLoading: false,
   isViewLoading: false,
   libraryScrollTop: 0,
+  libraryGridLayout: null,
   libraryGridRows: [],
   listColumnWidths: {
     thumbnail: 4,
@@ -151,7 +177,6 @@ export const useLibraryStore = create<LibraryState>((set) => ({
       filterCriteria:
         typeof criteria === 'function' ? criteria(state.filterCriteria) : { ...state.filterCriteria, ...criteria },
     })),
-
   setSearchCriteria: (criteria) =>
     set((state) => ({
       searchCriteria:

@@ -19,7 +19,8 @@ import { CompareMode } from '../../../types/settings';
 import { SelectedImage } from '../../../types/editor';
 import type { Adjustments } from '../../../utils/adjustments';
 import AppliedPresetBadge from '../../ui/AppliedPresetBadge';
-import { ToolbarMenu, ToolbarMenuItem, useMenuDismiss } from './ToolbarMenu';
+import { Panel } from '../../../types/ui';
+import { ToolbarMenu, ToolbarMenuItem, ToolbarMenuSection, useMenuDismiss } from './ToolbarMenu';
 import { IconCalendar, IconClock, exifItems, videoFactItems } from './ExifIcons';
 import Text from '../../ui/Text';
 import ViewerZoom from '../ViewerZoom';
@@ -27,6 +28,7 @@ import { JobsMenu } from '../library/JobsMenu';
 import { TextColors, TextVariants, TextWeights } from '../../../types/typography';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
+import { showPanel } from '../../../store/useUIStore';
 import { useCompareAvailable, useHistoryList, useVideoKind, useViewerHeader } from '../../../store/videoIntegration';
 import { useDisplayStatus } from '../../../hooks/useDisplayStatus';
 import { useShortcut, useShortcuts } from '../../../hooks/useShortcuts';
@@ -111,20 +113,22 @@ function CompareButton({ compareMode, isComparing, onKeyDown, onSelectMode, onTo
         <ModeIcon size={20} />
       </button>
 
-      <ToolbarMenu isOpen={isMenuOpen} title={t('editor.compare.title')}>
-        {COMPARE_MODES.map(({ mode, icon, label }) => (
-          <ToolbarMenuItem
-            key={mode}
-            icon={icon}
-            isSelected={mode === compareMode}
-            label={t(label)}
-            onClick={() => {
-              onSelectMode(mode);
-              setIsMenuOpen(false);
-            }}
-            onKeyDown={onKeyDown}
-          />
-        ))}
+      <ToolbarMenu isOpen={isMenuOpen}>
+        <ToolbarMenuSection title={t('editor.compare.title')}>
+          {COMPARE_MODES.map(({ mode, icon, label }) => (
+            <ToolbarMenuItem
+              key={mode}
+              icon={icon}
+              isSelected={mode === compareMode}
+              label={t(label)}
+              onClick={() => {
+                onSelectMode(mode);
+                setIsMenuOpen(false);
+              }}
+              onKeyDown={onKeyDown}
+            />
+          ))}
+        </ToolbarMenuSection>
       </ToolbarMenu>
     </div>
   );
@@ -147,7 +151,7 @@ interface EditorToolbarProps {
   compareMode: CompareMode;
   isReferenceViewActive?: boolean;
   onToggleReferenceView?(): void;
-  adjustmentsHistory?: Adjustments[];
+  adjustmentsHistory?: (Adjustments | null)[];
   adjustmentsHistoryIndex?: number;
   goToAdjustmentsHistoryIndex?(index: number): void;
   showDateView: boolean;
@@ -293,6 +297,12 @@ const EditorToolbar = memo(
     const handleButtonKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
       if (e.key === 'Tab') return;
       e.currentTarget.blur();
+    };
+
+    const openHistory = (e: React.MouseEvent) => {
+      e.preventDefault();
+      if (inVideo || !e.shiftKey) setIsHistoryVisible((prev) => !prev);
+      else showPanel(Panel.History);
     };
 
     const isExpanded = isInfoHovered && (hasExif || isLoading);
@@ -559,10 +569,7 @@ const EditorToolbar = memo(
               disabled={!canUndo}
               onClick={onUndo}
               onKeyDown={handleButtonKeyDown}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setIsHistoryVisible((prev) => !prev);
-              }}
+              onContextMenu={openHistory}
               data-tooltip={t('editor.toolbar.tooltips.undo')}
               data-bench-id="undo"
               {...shortcut(['video_undo', 'undo'])}
@@ -574,10 +581,7 @@ const EditorToolbar = memo(
               disabled={!canRedo}
               onClick={onRedo}
               onKeyDown={handleButtonKeyDown}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setIsHistoryVisible((prev) => !prev);
-              }}
+              onContextMenu={openHistory}
               data-tooltip={t('editor.toolbar.tooltips.redo')}
               {...shortcut(['video_redo', 'redo'])}
             >
@@ -587,21 +591,22 @@ const EditorToolbar = memo(
             <ToolbarMenu
               className="w-96 max-w-[calc(100vw-1.5rem)]"
               isOpen={isHistoryVisible && history.labels.length > 1}
-              title={t('editor.toolbar.history')}
             >
-              {history.labels.map((label, i) => (
-                <ToolbarMenuItem
-                  key={i}
-                  detail={i > 0 ? i : undefined}
-                  isDimmed={i > history.index}
-                  isSelected={i === history.index}
-                  label={label || 'Initial State'}
-                  onClick={() => history.goTo(i)}
-                  onKeyDown={handleButtonKeyDown}
-                  tooltip={label}
-                  wrap
-                />
-              ))}
+              <ToolbarMenuSection title={t('editor.toolbar.history')}>
+                {history.labels.map((label, i) => (
+                  <ToolbarMenuItem
+                    key={i}
+                    detail={i > 0 ? i : undefined}
+                    isDimmed={i > history.index}
+                    isSelected={i === history.index}
+                    label={label || t('editor.history.initial')}
+                    onClick={() => history.goTo(i)}
+                    onKeyDown={handleButtonKeyDown}
+                    tooltip={label}
+                    wrap
+                  />
+                ))}
+              </ToolbarMenuSection>
             </ToolbarMenu>
           </div>
 

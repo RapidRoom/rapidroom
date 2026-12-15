@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import type { SelectedImage } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from './adjustments';
-import { useEditorStore } from '../store/useEditorStore';
+import { clearPersistedHistory, useEditorStore } from '../store/useEditorStore';
 import {
   createHistorySnapshot,
   editorDraftWrite,
@@ -299,6 +299,35 @@ describe('portable saved History', () => {
     expect(req.history.compactedSteps).toBe(3);
     expect(req.history.steps.slice(0, 2).map((s) => s.id)).toEqual(['disk-1', 'disk-2']);
     expect(req.history.steps).toHaveLength(3);
+  });
+
+  it('does not write another photo adjustments when switching photos during HistoryClear', async () => {
+    const firstPath = '/photos/clear-a.NEF';
+    const secondPath = '/photos/clear-b.NEF';
+    await openPhoto(firstPath, INITIAL_ADJUSTMENTS, null);
+    let finishClear!: () => void;
+    const cleared = new Promise<void>((resolve) => {
+      finishClear = resolve;
+    });
+    vi.mocked(invoke).mockImplementationOnce(() => cleared);
+
+    const clearing = clearPersistedHistory(firstPath);
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('history_clear', { path: firstPath }));
+    const second = { ...INITIAL_ADJUSTMENTS, exposure: 2 };
+    await openPhoto(secondPath, second, null);
+    finishClear();
+    await clearing;
+
+    expect(useEditorStore.getState().selectedImage?.path).toBe(secondPath);
+    expect(useEditorStore.getState().adjustments).toBe(second);
+    expect(invoke).not.toHaveBeenCalledWith('save_metadata_and_update_thumbnail', {
+      path: firstPath,
+      adjustments: second,
+    });
+    expect(invoke).not.toHaveBeenCalledWith(
+      'save_metadata_and_edit_history',
+      expect.objectContaining({ path: firstPath }),
+    );
   });
 
   it('keeps an unverified one-step stale cache read-only instead of overwriting newer disk steps', async () => {

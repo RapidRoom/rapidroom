@@ -93,6 +93,10 @@ fn corpus_full_frame_sony_files_do_not_grow_a_camera_crop() {
             continue;
         }
         let bytes = std::fs::read(&path).unwrap();
-        assert_eq!(developed_dimensions(&bytes), Some(expected), "{file}");
+        assert_eq!(
+            developed_frame(&bytes).map(|(size, _)| size),
+            Some(expected),
+            "{file}"
+        );
     }
 }

@@ -99,7 +99,10 @@
       "importLightroom": "Import Lightroom Catalog…",
       "lightroomCatalog": "Lightroom Catalog",
       "relinkLightroom": "Relink Lightroom Folders…",
-      "selectLightroomCatalog": "Select Lightroom Catalog"
+      "selectLightroomCatalog": "Select Lightroom Catalog",
+      "confirmDeleteAlbum": "Xác nhận xoá album",
+      "confirmDeleteGroupEmpty": "Xác nhận xoá nhóm album",
+      "confirmDeleteGroupNested": "Xác nhận xoá nhóm và mọi album bên trong"
     },
     "dialogs": {
       "importXmpAdjustmentsTitle": "Import XMP Adjustments",
@@ -107,7 +110,8 @@
     },
     "editor": {
       "exportInstagram": "Export for Instagram",
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "tagging": "Gắn thẻ"
     },
     "folders": {
       "importMatchingXmpSidecars": "Import XMP Adjustments",
@@ -131,7 +135,13 @@
       "importedXmpAdjustments": "Imported XMP adjustments.",
       "importingMatchingXmpSidecars": "Importing matching XMP sidecars…",
       "noMatchingXmpSidecars": "No matching XMP sidecars found.",
-      "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}."
+      "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}.",
+      "failedChangeIcon": "Không đổi được biểu tượng: {{err}}",
+      "failedDelete": "Không xoá được: {{err}}",
+      "failedMove": "Không chuyển được tệp: {{err}}",
+      "failedMoveError": "Không chuyển được: {{err}}",
+      "failedMoveInvalid": "Không chuyển được: không tìm thấy nhóm đích hoặc nhóm không hợp lệ.",
+      "failedRemoveImages": "Không bỏ được ảnh: {{err}}"
     },
     "xmpImportReport": {
       "alreadyAppliedPhoto": "Development settings skipped: the photo packet marks them AlreadyApplied. Existing RapidRoom edits are preserved.",
@@ -548,7 +558,8 @@
     },
     "jobs": {
       "kinds": {
-        "searchIndex": "Chỉ mục tìm kiếm"
+        "searchIndex": "Chỉ mục tìm kiếm",
+        "aiTagging": "Gắn thẻ bằng AI"
       }
     },
     "sort": {
@@ -817,6 +828,9 @@
       "markedToast": "Đã gắn cờ từ chối: {{extras}}. Tệp vẫn còn trên ổ đĩa. Để xóa, lọc theo {{rejected}} rồi dùng {{deleteRejected}}.",
       "preferRaw": "RAW",
       "preferJpeg": "JPEG"
+    },
+    "culling": {
+      "done": "Xong"
     }
   },
   "permanentDelete": {
@@ -976,7 +990,9 @@
       "clearAiTagsDesc": "This will remove all AI-generated tags from your .rrdata files in all active root folders. User-added tags will be kept.",
       "clearAiTagsTitle": "Clear AI Tags",
       "clearAllTagsDesc": "This will remove all AI-generated and user-added tags from your .rrdata files in all active root folders. Color labels will be kept.",
-      "clearAllTagsTitle": "Clear All Tags"
+      "clearAllTagsTitle": "Clear All Tags",
+      "maxAiTags": "Số thẻ AI tối đa",
+      "maxAiTagsDesc": "Số thẻ tối đa AI gắn cho một ảnh."
     },
     "thanks": {
       "list": {

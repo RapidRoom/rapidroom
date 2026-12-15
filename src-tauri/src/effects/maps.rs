@@ -184,7 +184,6 @@ fn map_file_name(kind: EffectMapKind, source_id: &str) -> String {
 }
 
 fn map_file_path(file_name: &str) -> Option<PathBuf> {
-    // A sidecar can carry any text after the prefix: only a bare file name stays inside the cache folder.
     if Path::new(file_name).file_name() != Some(std::ffi::OsStr::new(file_name)) {
         return None;
     }

@@ -56,6 +56,7 @@ fn any_on_network(paths: &[PathBuf]) -> bool {
 
 fn is_photo(path: &Path) -> bool {
     crate::decode::formats::is_supported_image_file(path)
+        || crate::decode::formats::is_video_file(path)
         || crate::decode::formats::is_video_project_file(path)
 }
 
@@ -72,6 +73,7 @@ fn belongs_to(file: &Path, photo: &Path) -> bool {
     let stem = photo.file_stem().map(|s| s.to_string_lossy());
     name.starts_with(&format!("{photo_name}."))
         || stem.is_some_and(|stem| name.starts_with(&format!("{stem}.")))
+        || crate::library::file_ops::is_video_companion_of(photo, &name)
 }
 
 /// Trashes `files` in one batch; after a failure each leftover is tried alone, so one bad file does
@@ -372,6 +374,39 @@ mod tests {
         assert!(is_plain_absolute(Path::new("/photos/a.raw")));
         assert!(!is_plain_absolute(Path::new("a.raw")));
         assert!(!is_plain_absolute(Path::new("/photos/../etc/a.raw")));
+    }
+
+    #[test]
+    fn refused_video_keeps_only_its_companions() {
+        let dir = tempfile::tempdir().unwrap();
+        let names = [
+            "GX123456.MP4",
+            "GX123456.LRV",
+            "GL123456.LRV",
+            "GX123456M01.XML",
+            "GL123457.LRV",
+        ];
+        let paths: Vec<PathBuf> = names.iter().map(|name| dir.path().join(name)).collect();
+        for path in &paths {
+            fs::write(path, "x").unwrap();
+        }
+        let trash = trash_except(&["GX123456.MP4"]);
+
+        let outcome = trash_files(&paths, &requests(&[&paths[0]]), &trash);
+
+        for path in &paths[..4] {
+            assert!(path.exists(), "{} must stay with its video", path.display());
+        }
+        assert!(
+            !paths[4].exists(),
+            "the unrelated GoPro file should still be trashed"
+        );
+        assert_eq!(outcome.trashed, 1);
+        assert_eq!(outcome.not_trashed.len(), 4);
+        assert_eq!(
+            outcome.unfinished_requests,
+            vec![paths[0].to_string_lossy().into_owned()]
+        );
     }
 
     #[test]

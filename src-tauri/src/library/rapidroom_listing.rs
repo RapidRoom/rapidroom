@@ -1,4 +1,5 @@
 use super::*;
+use crate::metadata::sidecar::{is_lock_file_name, remove_stale_lock_files};
 
 /// One photo's EXIF for the library: the sidecar snapshot if there is one,
 /// otherwise read from the file (in chunks on a network share).
@@ -136,7 +137,7 @@ pub(super) fn clean_stale_lock_files_in_background(
     dir: &Path,
     lock_files: Vec<PathBuf>,
 ) -> Option<thread::JoinHandle<usize>> {
-    if lock_files.is_empty() {
+    if lock_files.is_empty() || is_card_read_only_path(dir) {
         return None;
     }
     let first_try = LOCK_CLEANUP_TRIED
@@ -162,7 +163,7 @@ pub fn list_images_in_dir_blocking(
     // Older versions left a hidden lock file next to every photo they listed.
     clean_stale_lock_files_in_background(Path::new(&path), lock_files);
 
-    Ok(collect_image_files(
+    Ok(collect_card_images(
         images,
         |(entry, file_name)| {
             let path = entry.path();
@@ -185,7 +186,7 @@ pub fn list_images_recursive_blocking(
 
     let (images, sidecars_by_path) = scan_recursive(&path, &|| *videos_supported);
 
-    Ok(collect_image_files(
+    Ok(collect_card_images(
         images,
         |entry| ListedImage {
             modified: modified_secs(fs::metadata(entry.path()), entry.path()),

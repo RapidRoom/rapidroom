@@ -40,6 +40,7 @@ interface CropSectionsState {
 }
 
 interface ConfirmModalState {
+  confirmOnEnter?: boolean;
   confirmText?: string;
   confirmVariant?: string;
   defaultToSecondary?: boolean;
@@ -652,7 +653,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   panelLayout: {
     leftTop: [Panel.Metadata, Panel.FolderTree, Panel.Presets, Panel.Export],
     leftBottom: [],
-    rightTop: [Panel.Adjustments, Panel.Crop, Panel.Masks, Panel.Ai],
+    rightTop: [Panel.Adjustments, Panel.Crop, Panel.Masks, Panel.Ai, Panel.Presets, Panel.History],
     rightBottom: [],
     bottom: [],
   },

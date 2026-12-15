@@ -1,5 +1,22 @@
-import { snapshotLibraryMetadata, showFilterExitUndo, filterExitScope } from '../utils/filterExitUndo';
+import {
+  filterExitScope,
+  restoreLibraryMetadata,
+  showFilterExitUndo,
+  snapshotLibraryMetadata,
+} from '../utils/filterExitUndo';
 import { useCallback } from 'react';
+import {
+  applyKeywordChange,
+  hasKeyword,
+  keywordKey,
+  keywordLeaf,
+  keywordsOf,
+  resolveKeyword,
+  type KeywordChange,
+  type KeywordPath,
+} from '../utils/keywords';
+import { paintKeyword, useOrganizeStore } from '../store/useOrganizeStore';
+import { nameList, reportLibraryError, undoable } from '../utils/libraryOps';
 import { invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
@@ -13,7 +30,7 @@ import { LibraryDisplayMode, LibraryViewMode } from '../types/settings';
 import { cullingPanePaths } from '../utils/cullingPanes';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { computeCurrentSortedLibrary } from './useSortedLibrary';
+import { computeCurrentSortedLibrary, runLibrarySearch } from './useSortedLibrary';
 import { expandStackPaths } from '../utils/photoStacks';
 import { expandGroupedPaths } from '../utils/imageGrouping';
 import { applyTagChange, type TagChange } from '../utils/tagChange';
@@ -26,6 +43,7 @@ import {
   getPendingLibraryVisibleOrder,
 } from '../utils/libraryMetadataWrites';
 import { getGroupingMode } from '../utils/groupingMode';
+import { forgetLibraryChange, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 
 const resolveTargetPaths = (paths?: string[], exact = false) => {
   const { multiSelectedPaths, imageList, cullingPanePaths: shownPanes } = useLibraryStore.getState();
@@ -107,6 +125,22 @@ function trackMetadataExit(paths: string[]) {
   };
 }
 
+const recordMetadataChange = (label: string, before: ReturnType<typeof snapshotLibraryMetadata>) => {
+  const after = snapshotLibraryMetadata([...before.keys()]);
+  const changed = [...after].some(([path, value]) => {
+    const previous = before.get(path);
+    return previous?.rating !== value.rating || previous.flag !== value.flag || previous.color !== value.color;
+  });
+  if (!changed) return null;
+  const change: LibraryChange = {
+    label,
+    undo: () => restoreLibraryMetadata(before),
+    redo: () => restoreLibraryMetadata(after),
+  };
+  recordLibraryChange(change);
+  return change;
+};
+
 export const advanceWhenSaved = (
   changedPaths: string[],
   undoSnapshot?: ReturnType<typeof trackMetadataExit>['snapshot'],
@@ -173,6 +207,17 @@ export const advanceWhenSaved = (
   };
 };
 
+const metadataWriteCallbacks = (paths: string[], exit: ReturnType<typeof trackMetadataExit>) => {
+  const advance = advanceWhenSaved(paths, exit.snapshot);
+  return {
+    visibleOrder: advance.visibleOrder,
+    onSaved: () => {
+      advance.onSaved?.();
+      void runLibrarySearch();
+    },
+  };
+};
+
 const applyWithAutoAdvance = (changedPaths: string[], apply: () => void) => {
   const { onSaved } = advanceWhenSaved(changedPaths);
   apply();
@@ -191,6 +236,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const finalRating = toggle && newRating === currentRating && !isRejected ? 0 : newRating;
 
     const exit = trackMetadataExit(pathsToRate);
+    let change: LibraryChange | null = null;
     enqueueLibraryMetadataWrite({
       apply: () =>
         exit.capture(() => {
@@ -228,12 +274,17 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
           rating: finalRating,
           ...(applyToStack ? { applyToStack: true } : {}),
         }),
-      ...advanceWhenSaved(pathsToRate, exit.snapshot),
+      ...metadataWriteCallbacks(pathsToRate, exit),
       onError: (err) => {
+        if (change) forgetLibraryChange(change);
         console.error(err);
         toast.error(`Failed to apply rating: ${err}`);
       },
     });
+    change = recordMetadataChange(
+      i18n.t('library.navigator.actions.rating', { count: selectedPaths.length }),
+      exit.snapshot().metadata,
+    );
   }, []);
 
   const handleSetFlag = useCallback((flag: ImageFlag | null, paths?: string[], options?: { exact?: boolean }) => {
@@ -242,6 +293,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
     const { setLibrary } = useLibraryStore.getState();
     const exit = trackMetadataExit(expandedPaths);
+    let change: LibraryChange | null = null;
     enqueueLibraryMetadataWrite({
       apply: () =>
         exit.capture(() => {
@@ -260,12 +312,17 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
           flag,
           ...(applyToStack ? { applyToStack: true } : {}),
         }),
-      ...advanceWhenSaved(expandedPaths, exit.snapshot),
+      ...metadataWriteCallbacks(expandedPaths, exit),
       onError: (err) => {
+        if (change) forgetLibraryChange(change);
         console.error(err);
         toast.error(`Failed to update flag: ${err}`);
       },
     });
+    change = recordMetadataChange(
+      i18n.t('library.navigator.actions.flag', { count: expandedPaths.length }),
+      exit.snapshot().metadata,
+    );
   }, []);
 
   const handleToggleFlag = useCallback(
@@ -288,7 +345,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
     const primaryPath = paths ? selectedPaths[0] : selectedImage?.path || libraryActivePath;
     const primaryImage = imageList.find((img: ImageFile) => img.path === primaryPath);
-    let currentColor = null;
+    let currentColor = primaryImage?.label ?? null;
     if (primaryImage && primaryImage.tags) {
       const colorTag = primaryImage.tags.find((tag: string) => tag.startsWith('color:'));
       if (colorTag) currentColor = colorTag.substring(6);
@@ -296,32 +353,40 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const finalColor = color !== null && color === currentColor ? null : color;
 
     const exit = trackMetadataExit(pathsToUpdate);
+    let change: LibraryChange | null = null;
     enqueueLibraryMetadataWrite({
       apply: () =>
         exit.capture(() => {
           const pathSet = new Set(pathsToUpdate);
-          const previous = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image.tags]));
+          const previous = new Map(
+            useLibraryStore.getState().imageList.map(({ path, tags, label }) => [path, { tags, label }]),
+          );
           setLibrary((state) => ({
             imageList: state.imageList.map((image) => {
               if (!pathSet.has(image.path)) return image;
               const tags = (image.tags ?? []).filter((tag) => !tag.startsWith('color:'));
               if (finalColor) tags.push(`color:${finalColor}`);
-              return { ...image, tags };
+              return { ...image, tags, label: finalColor };
             }),
           }));
           return () =>
             setLibrary((state) => ({
               imageList: state.imageList.map((image) =>
-                pathSet.has(image.path) ? { ...image, tags: previous.get(image.path) ?? null } : image,
+                pathSet.has(image.path) ? { ...image, ...previous.get(image.path) } : image,
               ),
             }));
         }),
       save: () => invoke(Invokes.SetColorLabelForPaths, { paths: pathsToUpdate, color: finalColor }),
-      ...advanceWhenSaved(pathsToUpdate, exit.snapshot),
+      ...metadataWriteCallbacks(pathsToUpdate, exit),
       onError: (error) => {
+        if (change) forgetLibraryChange(change);
         toast.error(`Failed to set color label: ${error}`);
       },
     });
+    change = recordMetadataChange(
+      i18n.t('library.navigator.actions.colorLabel', { count: selectedPaths.length }),
+      exit.snapshot().metadata,
+    );
   }, []);
 
   const handleTagsChanged = useCallback((changedPaths: string[], change: TagChange, failedPaths: string[] = []) => {
@@ -334,9 +399,20 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
     applyWithAutoAdvance(pathsToUpdate, () =>
       useLibraryStore.getState().setLibrary((state) => ({
-        imageList: state.imageList.map((image) =>
-          pathSet.has(image.path) ? { ...image, tags: applyTagChange(image.tags, change) } : image,
-        ),
+        imageList: state.imageList.map((image) => {
+          if (!pathSet.has(image.path)) return image;
+          const tags = applyTagChange(image.tags, change);
+          const keywords: KeywordPath[] = [];
+          const from_ai: KeywordPath[] = [];
+          for (const tag of tags ?? []) {
+            if (tag.startsWith('color:')) continue;
+            const user = tag.startsWith('user:');
+            const path = (user ? tag.slice(5) : tag).split('|');
+            if (!hasKeyword(keywords, path)) keywords.push(path);
+            if (!user && !tags?.includes('user:' + tag)) from_ai.push(path);
+          }
+          return { ...image, tags, keywords, from_ai };
+        }),
       })),
     );
   }, []);
@@ -490,6 +566,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
   const handleLibraryImageSingleClick = useCallback(
     (path: string, event: Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey'>, visibleImagePaths?: string[]) => {
       const { selectionAnchorPath, libraryActivePath, setLibrary } = useLibraryStore.getState();
+      if (!event.shiftKey && !event.ctrlKey && !event.metaKey && paintKeyword(path)) return;
       handleMultiSelectClick(path, event, {
         shiftAnchor: selectionAnchorPath ?? libraryActivePath,
         updateLibraryActivePath: true,
@@ -529,6 +606,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
         return;
       }
 
+      if (!event.shiftKey && !event.ctrlKey && !event.metaKey && paintKeyword(path)) return;
       handleMultiSelectClick(path, event, {
         shiftAnchor: selectionAnchorPath ?? (inEditor ? selectedImage.path : libraryActivePath),
         updateLibraryActivePath: !inEditor,
@@ -708,6 +786,8 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
   }, []);
 
   return {
+    handleKeywordsChanged: (paths: string[], change: KeywordChange) =>
+      editKeywords(resolveTargetPaths(paths).expandedPaths, change),
     handleRate,
     handleSetFlag,
     handleToggleFlag,
@@ -723,3 +803,135 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     handleRenameAlbumItem,
   };
 }
+
+export interface KeywordWrite {
+  paths: string[];
+  change: KeywordChange;
+  fromAi?: boolean;
+}
+
+const resolveChange = (change: KeywordChange): KeywordChange => {
+  if (!change.add?.length) return change;
+  const { flatKeywords } = useOrganizeStore.getState();
+  return { ...change, add: change.add.map((path) => resolveKeyword(flatKeywords, path)) };
+};
+
+const sendKeywords = ({ paths, change, fromAi }: KeywordWrite) =>
+  change.add?.length
+    ? invoke(Invokes.AddKeywordsForPaths, { paths, keywords: change.add, fromAi })
+    : invoke(Invokes.RemoveKeywordsForPaths, { paths, keywords: change.remove });
+
+const revertKeywordWrites = (written: KeywordWrite[], images: Map<string, ImageFile>): KeywordWrite[] =>
+  [...written].reverse().flatMap(({ paths, change }) => {
+    const known = paths.filter((path) => images.has(path));
+    const had = (path: string, keyword: KeywordPath) => hasKeyword(keywordsOf(images.get(path)), keyword);
+    const fromAi = (path: string, keyword: KeywordPath) => hasKeyword(images.get(path)?.from_ai ?? [], keyword);
+    return [
+      ...(change.add ?? []).map((keyword) => ({
+        paths: known.filter((path) => !had(path, keyword)),
+        change: { remove: [keyword] },
+      })),
+      ...(change.remove ?? []).flatMap((keyword) => [
+        { paths: known.filter((path) => had(path, keyword) && !fromAi(path, keyword)), change: { add: [keyword] } },
+        { paths: known.filter((path) => fromAi(path, keyword)), change: { add: [keyword] }, fromAi: true },
+      ]),
+    ];
+  });
+
+export const writeKeywordBatch = async (writes: KeywordWrite[]) => {
+  const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
+  const commands = writes.flatMap(({ paths, change: requested, fromAi }): KeywordWrite[] => {
+    const change = resolveChange(requested);
+    return paths.length === 0
+      ? []
+      : [
+          ...(change.add?.length ? [{ paths, change: { add: change.add }, fromAi }] : []),
+          ...(change.remove?.length ? [{ paths, change: { remove: change.remove } }] : []),
+        ];
+  });
+  const written: KeywordWrite[] = [];
+  for (const command of commands) {
+    try {
+      await sendKeywords(command);
+      written.push(command);
+    } catch (err) {
+      reportLibraryError(err);
+      for (const undo of revertKeywordWrites(written, images).filter((write) => write.paths.length > 0)) {
+        await sendKeywords(undo).catch((undoErr) => console.error('Failed to revert keywords:', undoErr));
+      }
+      return false;
+    }
+  }
+  if (written.length === 0) return false;
+
+  const changes = new Map<string, KeywordWrite[]>();
+  written.forEach((write) => write.paths.forEach((path) => changes.set(path, [...(changes.get(path) ?? []), write])));
+  applyWithAutoAdvance([...changes.keys()], () =>
+    useLibraryStore.getState().setLibrary((state) => ({
+      imageList: state.imageList.map((image) =>
+        (changes.get(image.path) ?? []).reduce((next, { change, fromAi }) => {
+          const updated = applyKeywordChange(
+            { ...next, keywords: next.keywords ?? [], from_ai: next.from_ai ?? [] },
+            change,
+          );
+          const existing = new Set((next.keywords ?? []).map(keywordKey));
+          const added = (change.add ?? []).filter((keyword) => !existing.has(keywordKey(keyword)));
+          const ai = fromAi ? [...updated.from_ai, ...added] : updated.from_ai;
+          const tags = updated.keywords.map((path) => (hasKeyword(ai, path) ? '' : 'user:') + path.join('|'));
+          if (updated.label) tags.push('color:' + updated.label);
+          return { ...updated, from_ai: ai, tags: tags.length ? tags : null };
+        }, image),
+      ),
+    })),
+  );
+  return true;
+};
+
+export const writeKeywords = (paths: string[], change: KeywordChange) => writeKeywordBatch([{ paths, change }]);
+
+const keywordEdit = (paths: string[], requested: KeywordChange) => {
+  const change = resolveChange(requested);
+  const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
+  const has = (path: string, keyword: KeywordPath) => hasKeyword(keywordsOf(images.get(path)), keyword);
+  const fromAi = (path: string, keyword: KeywordPath) => hasKeyword(images.get(path)?.from_ai ?? [], keyword);
+  const apply: KeywordWrite[] = [];
+  const revert: KeywordWrite[] = [];
+  for (const keyword of change.add ?? []) {
+    const targets = paths.filter((path) => !has(path, keyword));
+    apply.push({ paths: targets, change: { add: [keyword] } });
+    revert.push({ paths: targets.filter((path) => images.has(path)), change: { remove: [keyword] } });
+  }
+  for (const keyword of change.remove ?? []) {
+    const holders = paths.filter((path) => has(path, keyword));
+    apply.push({ paths: holders, change: { remove: [keyword] } });
+    revert.push(
+      { paths: holders.filter((path) => !fromAi(path, keyword)), change: { add: [keyword] } },
+      { paths: holders.filter((path) => fromAi(path, keyword)), change: { add: [keyword] }, fromAi: true },
+    );
+  }
+  const changed = apply.filter((write) => write.paths.length > 0);
+  return { apply: changed, revert, count: new Set(changed.flatMap((write) => write.paths)).size };
+};
+
+export const editKeywords = async (paths: string[], change: KeywordChange, notify = false) => {
+  const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
+  const targets = expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping);
+  const { apply, revert, count } = keywordEdit(targets, change);
+  if (apply.length === 0) return true;
+  const isAdd = (change.add?.length ?? 0) > 0;
+  const name = nameList((isAdd ? change.add! : (change.remove ?? [])).map(keywordLeaf));
+  return undoable(
+    isAdd
+      ? i18n.t('library.navigator.actions.assignKeyword', { count, name })
+      : i18n.t('library.keywording.undo.remove', { count, name }),
+    () => writeKeywordBatch(apply),
+    () => writeKeywordBatch(revert),
+    {
+      message: !notify
+        ? undefined
+        : isAdd
+          ? i18n.t('library.keywording.undo.added', { count, name })
+          : i18n.t('library.keywording.undo.removed', { count, name }),
+    },
+  );
+};

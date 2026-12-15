@@ -1,10 +1,11 @@
 use super::*;
 use crate::library::file_ops::CARD_READ_ONLY_ERROR;
 use crate::library::file_ops::card_mode_test_support::{CardMode, folders, path_str, snapshot};
+use crate::metadata::xmp;
 
 fn tags_in(sidecar: &Path) -> Vec<String> {
     crate::metadata::sidecar::load_sidecar(sidecar)
-        .tags
+        .legacy_tags()
         .unwrap_or_default()
 }
 
@@ -18,7 +19,13 @@ fn clearing_ai_tags_preserves_keywords_from_an_unopened_xmp() {
     fs::write(
         &sidecar,
         serde_json::to_vec(&ImageMetadata {
-            tags: Some(vec!["Paris".into(), "ai-only".into(), "user:beach".into()]),
+            meta: crate::metadata::sidecar::Meta {
+                ..crate::metadata::sidecar::Meta::from_tags(vec![
+                    "Paris".into(),
+                    "ai-only".into(),
+                    "user:beach".into(),
+                ])
+            },
             ..Default::default()
         })
         .unwrap(),
@@ -37,7 +44,7 @@ fn clearing_ai_tags_preserves_keywords_from_an_unopened_xmp() {
     );
     assert_eq!(
         tags_in(&sidecar),
-        ["user:Paris", "user:beach", "user:client-x"]
+        ["color:blue", "user:Paris", "user:beach", "user:client-x"]
     );
     let written = fs::read_to_string(&xmp).unwrap();
     assert_eq!(
@@ -84,7 +91,7 @@ fn new_literal_prefix_round_trips_and_removes_without_touching_culling() {
     let loaded = xmp::load_sidecar_syncing_xmp(&photo, &rrdata);
     assert!(
         loaded
-            .tags
+            .legacy_tags()
             .as_ref()
             .unwrap()
             .contains(&"user:user:beach".into())
@@ -100,7 +107,7 @@ fn new_literal_prefix_round_trips_and_removes_without_touching_culling() {
     .unwrap();
     let after = xmp::load_sidecar_syncing_xmp(&photo, &rrdata);
     assert_eq!(
-        after.tags.unwrap(),
+        after.legacy_tags().unwrap(),
         ["color:blue", "user:Paris", "user:beach"]
     );
     assert_eq!(
@@ -118,7 +125,12 @@ fn known_legacy_double_prefix_is_migrated_once() {
     let sidecar = photo.with_extension("jpg.rrdata");
     let xmp_path = photo.with_extension("xmp");
     let metadata = ImageMetadata {
-        tags: Some(vec!["user:beach".into(), "user:user:beach".into()]),
+        meta: crate::metadata::sidecar::Meta {
+            ..crate::metadata::sidecar::Meta::from_tags(vec![
+                "user:beach".into(),
+                "user:user:beach".into(),
+            ])
+        },
         ..Default::default()
     };
     fs::write(&sidecar, serde_json::to_vec(&metadata).unwrap()).unwrap();
@@ -129,22 +141,22 @@ fn known_legacy_double_prefix_is_migrated_once() {
                 .replace("<x:xmpmeta ", "<x:xmpmeta x:xmptk=\"RapidRAW\" "),
             0,
             None,
-            metadata.tags.as_deref().unwrap(),
+            metadata.legacy_tags().as_deref().unwrap(),
         )
         .unwrap(),
     )
     .unwrap();
 
     let loaded = xmp::load_sidecar_syncing_xmp(&photo, &sidecar);
-    assert_eq!(loaded.tags, metadata.tags);
+    assert_eq!(loaded.legacy_tags(), metadata.legacy_tags());
     xmp::sync_metadata_to_xmp(&photo, &sidecar, &loaded, false);
     assert_eq!(
         xmp::extract_xmp_tags(&fs::read_to_string(&xmp_path).unwrap()),
         ["beach", "user:beach"]
     );
     assert_eq!(
-        xmp::load_sidecar_syncing_xmp(&photo, &sidecar).tags,
-        metadata.tags
+        xmp::load_sidecar_syncing_xmp(&photo, &sidecar).legacy_tags(),
+        metadata.legacy_tags()
     );
 }
 
@@ -202,7 +214,7 @@ fn editor_reload_waits_for_the_xmp_keyword_removal_transaction() {
             loaded
                 .recv_timeout(Duration::from_secs(5))
                 .unwrap()
-                .tags
+                .legacy_tags()
                 .is_none()
         );
         reader.join().unwrap();
@@ -220,7 +232,9 @@ fn removing_ordinary_tag_drops_its_unmarked_user_prefixed_keyword() {
     let sidecar = photo.with_extension("jpg.rrdata");
     let xmp_path = photo.with_extension("xmp");
     let metadata = ImageMetadata {
-        tags: Some(vec!["user:beach".into()]),
+        meta: crate::metadata::sidecar::Meta {
+            ..crate::metadata::sidecar::Meta::from_tags(vec!["user:beach".into()])
+        },
         ..Default::default()
     };
     fs::write(&sidecar, serde_json::to_vec(&metadata).unwrap()).unwrap();
@@ -244,7 +258,7 @@ fn removing_ordinary_tag_drops_its_unmarked_user_prefixed_keyword() {
     assert!(xmp::extract_xmp_tags(&packet).is_empty());
     assert!(
         xmp::load_sidecar_syncing_xmp(&photo, &sidecar)
-            .tags
+            .legacy_tags()
             .is_none()
     );
 }
@@ -258,7 +272,9 @@ fn removing_ordinary_tag_drops_its_keyword_from_a_lightroom_packet() {
     let sidecar = photo.with_extension("jpg.rrdata");
     let xmp_path = photo.with_extension("xmp");
     let metadata = ImageMetadata {
-        tags: Some(vec!["user:beach".into()]),
+        meta: crate::metadata::sidecar::Meta {
+            ..crate::metadata::sidecar::Meta::from_tags(vec!["user:beach".into()])
+        },
         ..Default::default()
     };
     fs::write(&sidecar, serde_json::to_vec(&metadata).unwrap()).unwrap();
@@ -273,7 +289,7 @@ fn removing_ordinary_tag_drops_its_keyword_from_a_lightroom_packet() {
     assert!(tags_in(&sidecar).is_empty());
     assert!(
         xmp::load_sidecar_syncing_xmp(&photo, &sidecar)
-            .tags
+            .legacy_tags()
             .is_none()
     );
 }
@@ -287,7 +303,9 @@ fn removing_a_keyword_keeps_other_xmp_keywords_after_a_stale_metadata_sync() {
     let sidecar = photo.with_extension("jpg.rrdata");
     let xmp = photo.with_extension("xmp");
     let stale = ImageMetadata {
-        tags: Some(vec!["user:beach".into()]),
+        meta: crate::metadata::sidecar::Meta {
+            ..crate::metadata::sidecar::Meta::from_tags(vec!["user:beach".into()])
+        },
         ..Default::default()
     };
     fs::write(&sidecar, serde_json::to_vec(&stale).unwrap()).unwrap();
@@ -357,7 +375,7 @@ fn tag_cleanup_and_user_edits_share_one_sidecar_transaction() {
         crate::metadata::sidecar::update_sidecar_file(&target, |m| {
             m.rating = 5;
             m.adjustments = serde_json::json!({"exposure":1.25});
-            m.tags.get_or_insert_with(Vec::new).push("user:new".into());
+            m.keywords.push(vec!["new".into()]);
         })
         .unwrap();
         done_tx.send(()).unwrap();
@@ -376,7 +394,7 @@ fn tag_cleanup_and_user_edits_share_one_sidecar_transaction() {
     assert_eq!(saved["adjustments"]["exposure"], 1.25);
     assert_eq!(
         saved["tags"],
-        serde_json::json!(["user:keep", "color:red", "user:new"])
+        serde_json::json!(["color:red", "user:keep", "user:new"])
     );
     for key in crate::metadata::sidecar::SIDECAR_OWNED_FIELDS {
         assert_eq!(saved[key], original[key]);
@@ -403,7 +421,7 @@ fn ai_tag_cleanup_never_touches_the_card() {
     assert_eq!(snapshot(&f.card), before);
     assert_eq!(
         tags_in(&f.library.join("IMG_0001.jpg.rrdata")),
-        vec!["user:keep", "color:red"]
+        vec!["color:red", "user:keep"]
     );
 }
 

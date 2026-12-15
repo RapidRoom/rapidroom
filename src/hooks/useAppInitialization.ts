@@ -1,3 +1,4 @@
+import { useResolvedTheme } from './useResolvedTheme';
 import { useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useShallow } from 'zustand/react/shallow';
@@ -15,15 +16,7 @@ import { useProcessStore } from '../store/useProcessStore';
 import { THEMES, DEFAULT_THEME_ID, ThemeProps } from '../utils/themes';
 import { COPYABLE_ADJUSTMENT_KEYS, PasteMode, withAdjustmentLayout, withNewGroupKeys } from '../utils/adjustments';
 import { setLocalUiScale } from '../utils/displayScale';
-import {
-  FilterCriteria,
-  ImageFile,
-  RawStatus,
-  EditedStatus,
-  FlagStatus,
-  SupportedTypes,
-  type FolderNode,
-} from '../types/library';
+import { FilterCriteria, ImageFile, RawStatus, SupportedTypes, type FolderNode } from '../types/library';
 import { Invokes } from '../types/invokes';
 import { AppSettings, LibraryViewMode, Theme, ThumbnailSize, ThumbnailAspectRatio } from '../types/settings';
 import { useTranslation } from 'react-i18next';
@@ -31,7 +24,9 @@ import { toast } from 'react-toastify';
 import type { i18n as I18n } from 'i18next';
 import type { ExternalEditSession, OpenedFiles } from '../store/useProcessStore';
 import { withoutSharpnessFilter } from '../utils/focusScores';
+import { migrateLegacyFilterSettings } from '../utils/rapidroom/legacyFilters';
 import { useApplyClassicLook } from './rapidroom/useClassicLook';
+import { useLibraryFilterPersistence } from './rapidroom/useLibraryFilterPersistence';
 
 interface PreloadedLibraryData {
   currentPath?: string;
@@ -141,7 +136,6 @@ export const useAppInitialization = ({
 
   const {
     sortCriteria,
-    filterCriteria,
     currentFolderPath,
     expandedFolders,
     activeAlbumId,
@@ -152,7 +146,6 @@ export const useAppInitialization = ({
   } = useLibraryStore(
     useShallow((state) => ({
       sortCriteria: state.sortCriteria,
-      filterCriteria: state.filterCriteria,
       currentFolderPath: state.currentFolderPath,
       expandedFolders: state.expandedFolders,
       activeAlbumId: state.activeAlbumId,
@@ -219,6 +212,14 @@ export const useAppInitialization = ({
           handleSettingsChange(settings);
         }
 
+        if (filterCriteria) {
+          const migrated = migrateLegacyFilterSettings(settings);
+          if (migrated !== settings) {
+            settings = migrated;
+            handleSettingsChange(settings);
+          }
+        }
+
         const reconciledWorkspace = reconcileWorkspace(settings?.workspace, isTetheringSupported, isTerminalSupported);
         settings.workspace = reconciledWorkspace;
 
@@ -228,15 +229,13 @@ export const useAppInitialization = ({
 
         if (settings?.sortCriteria) setSortCriteria(settings.sortCriteria);
 
+        if (settings.libraryFilter?.length)
+          useLibraryStore.getState().setSearchCriteria({ tags: settings.libraryFilter });
         if (filterCriteria) {
           setFilterCriteria((prev: FilterCriteria) => ({
             ...prev,
-            ...withoutSharpnessFilter(filterCriteria),
+            ...withoutSharpnessFilter(settings.filterCriteria ?? {}),
             ratingOperator: filterCriteria.ratingOperator ?? (filterCriteria.ratingExact ? 'eq' : 'gte'),
-            rawStatus: filterCriteria.rawStatus || RawStatus.All,
-            editedStatus: filterCriteria.editedStatus || EditedStatus.All,
-            flagStatus: filterCriteria.flagStatus || FlagStatus.All,
-            colors: filterCriteria.colors || [],
           }));
         }
 
@@ -424,14 +423,6 @@ export const useAppInitialization = ({
 
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
-    const persisted = withoutSharpnessFilter(filterCriteria);
-    if (JSON.stringify(appSettings.filterCriteria) !== JSON.stringify(persisted)) {
-      handleSettingsChange({ ...appSettings, filterCriteria: persisted });
-    }
-  }, [filterCriteria, appSettings, handleSettingsChange]);
-
-  useEffect(() => {
-    if (isInitialMount.current || !appSettings) return;
     if (appSettings.language && appSettings.language !== i18n.language) {
       i18n.changeLanguage(appSettings.language);
     }
@@ -540,11 +531,13 @@ export const useAppInitialization = ({
     }
   }, [appSettings?.enableFolderImageCounts, appSettings?.folderTreeSort?.key]);
 
+  useLibraryFilterPersistence();
   useApplyClassicLook();
+  const resolvedTheme = useResolvedTheme(theme);
 
   useEffect(() => {
     const root = document.documentElement;
-    const currentThemeId = theme || DEFAULT_THEME_ID;
+    const currentThemeId = resolvedTheme || DEFAULT_THEME_ID;
 
     const baseTheme =
       THEMES.find((t: ThemeProps) => t.id === currentThemeId) ||
@@ -563,5 +556,5 @@ export const useAppInitialization = ({
         ? '-apple-system, BlinkMacSystemFont, system-ui, sans-serif'
         : "'Poppins', system-ui, sans-serif";
     root.style.setProperty('--font-family', fontStack);
-  }, [theme, appSettings?.fontFamily]);
+  }, [resolvedTheme, appSettings?.fontFamily]);
 };

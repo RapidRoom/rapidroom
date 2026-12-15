@@ -41,13 +41,16 @@ export interface AiJobsStatus {
 }
 
 export enum JobKind {
-  AiTagging = 'aiTagging',
   Copy = 'copy',
   Export = 'export',
   ImmichDownload = 'immichDownload',
   Import = 'import',
+  KeywordRewrite = 'keywordRewrite',
+  KeywordSuggestions = 'keywordSuggestions',
+  LibraryScan = 'libraryScan',
   ModelDownload = 'modelDownload',
   Move = 'move',
+  AiTagging = 'aiTagging',
   SearchIndex = 'searchIndex',
 }
 
@@ -72,14 +75,18 @@ export interface Job {
   status: JobStatus;
   progress: Progress;
   detail: string | null;
+  stage?: string;
   error: string | null;
   skipped?: number;
   startedAt: number;
   finishedAt: number | null;
   transfer?: TransferRate;
+  libraryJobId?: string;
 }
 
-type JobUpdate = Partial<Pick<Job, 'status' | 'progress' | 'detail' | 'error' | 'skipped'>>;
+export type JobUpdate = Partial<
+  Pick<Job, 'status' | 'progress' | 'detail' | 'stage' | 'error' | 'skipped' | 'libraryJobId'>
+>;
 
 export const isJobActive = (status: JobStatus) =>
   status === JobStatus.Running || status === JobStatus.Cancelling || status === JobStatus.Paused;
@@ -105,7 +112,6 @@ const findActiveJob = (jobs: Record<string, Job>, kind: JobKind) =>
   Object.values(jobs).find((job) => job.kind === kind && isJobActive(job.status));
 
 export const selectAiTaggingJob = (state: ProcessState) => findActiveJob(state.jobs, JobKind.AiTagging) ?? null;
-
 export const selectAiModelDownloadProgress = (state: ProcessState) => {
   const progress = findActiveJob(state.jobs, JobKind.ModelDownload)?.progress;
   return progress?.current !== undefined && progress.total > 0 ? progress.current / progress.total : 0;
@@ -123,6 +129,8 @@ interface ProcessState {
   importState: ImportState;
   thumbnails: Record<string, string>;
   mediumThumbnails: Record<string, string>;
+  thumbnailRatios: Record<string, number>;
+  thumbnailRatiosVersion: number;
   thumbnailProgress: Progress;
   previews: Record<
     string,
@@ -223,6 +231,8 @@ export const useProcessStore = create<ProcessState>((set, get) => ({
   importState: { errorMessage: '', path: '', progress: { current: 0, total: 0 }, status: Status.Idle },
   thumbnails: {},
   mediumThumbnails: {},
+  thumbnailRatios: {},
+  thumbnailRatiosVersion: 0,
   thumbnailProgress: { current: 0, total: 0 },
   previews: {},
   copiedFilePaths: [],

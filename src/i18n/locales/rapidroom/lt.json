@@ -114,7 +114,10 @@
       "importLightroom": "Import Lightroom Catalog…",
       "lightroomCatalog": "Lightroom Catalog",
       "relinkLightroom": "Relink Lightroom Folders…",
-      "selectLightroomCatalog": "Select Lightroom Catalog"
+      "selectLightroomCatalog": "Select Lightroom Catalog",
+      "confirmDeleteAlbum": "Patvirtinti albumo trynimą",
+      "confirmDeleteGroupEmpty": "Patvirtinti albumų grupės trynimą",
+      "confirmDeleteGroupNested": "Patvirtinti grupės ir visų joje esančių albumų trynimą"
     },
     "dialogs": {
       "importXmpAdjustmentsTitle": "Import XMP Adjustments",
@@ -122,7 +125,8 @@
     },
     "editor": {
       "exportInstagram": "Export for Instagram",
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "tagging": "Žymėjimas"
     },
     "folders": {
       "importMatchingXmpSidecars": "Import XMP Adjustments",
@@ -145,7 +149,13 @@
       "importedMatchingXmpSidecars_other": "Imported matching XMP sidecars: {{count}}.",
       "importedXmpAdjustments": "Imported XMP adjustments.",
       "importingMatchingXmpSidecars": "Importing matching XMP sidecars…",
-      "noMatchingXmpSidecars": "No matching XMP sidecars found."
+      "noMatchingXmpSidecars": "No matching XMP sidecars found.",
+      "failedChangeIcon": "Nepavyko pakeisti piktogramos: {{err}}",
+      "failedDelete": "Nepavyko ištrinti: {{err}}",
+      "failedMove": "Nepavyko perkelti failų: {{err}}",
+      "failedMoveError": "Nepavyko perkelti: {{err}}",
+      "failedMoveInvalid": "Nepavyko perkelti: tikslinė grupė nerasta arba netinkama.",
+      "failedRemoveImages": "Nepavyko pašalinti nuotraukų: {{err}}"
     },
     "xmpImportReport": {
       "alreadyAppliedPhoto": "Development settings skipped: the photo packet marks them AlreadyApplied. Existing RapidRoom edits are preserved.",
@@ -493,7 +503,8 @@
     },
     "jobs": {
       "kinds": {
-        "searchIndex": "Paieškos indeksas"
+        "searchIndex": "Paieškos indeksas",
+        "aiTagging": "DI žymėjimas"
       }
     },
     "sort": {
@@ -702,6 +713,9 @@
       "markedToast": "Pažymėta kaip atmesta: {{extras}}. Failai vis dar diske. Norėdami juos pašalinti, filtruokite pagal {{rejected}} ir naudokite {{deleteRejected}}.",
       "preferRaw": "RAW",
       "preferJpeg": "JPEG"
+    },
+    "culling": {
+      "done": "Atlikta"
     }
   },
   "permanentDelete": {
@@ -826,6 +840,10 @@
         "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_window_fullscreen": "Perjungti viso ekrano režimą"
       }
+    },
+    "tagging": {
+      "maxAiTags": "Maksimalus DI žymų skaičius",
+      "maxAiTagsDesc": "Daugiausia žymų, kurias DI žymėjimas prideda vienai nuotraukai."
     }
   },
   "stacks": {

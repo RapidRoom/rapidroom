@@ -20,6 +20,7 @@ export interface KeybindDefinition {
     | 'videoPanels';
   context?: KeybindContext;
   tooltip?: ParseKeys;
+  descriptionValues?: Record<string, string | number>;
 }
 
 export interface KeybindSection {
@@ -377,6 +378,12 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     section: 'panels',
   },
   {
+    action: 'toggle_history',
+    description: 'settings.keybinds.actions.toggle_history',
+    defaultCombo: ['alt', 'KeyH'],
+    section: 'panels',
+  },
+  {
     action: 'toggle_metadata',
     description: 'settings.keybinds.actions.toggle_metadata',
     defaultCombo: ['KeyI'],
@@ -460,6 +467,13 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     defaultCombo: ['ctrl', 'shift', 'KeyO'],
     section: 'library',
   },
+  ...Array.from({ length: 9 }, (_, index): KeybindDefinition => ({
+    action: `keyword_set_${index + 1}`,
+    description: 'library.keywording.setShortcut',
+    descriptionValues: { number: index + 1 },
+    defaultCombo: ['alt', 'shift', `Digit${index + 1}`],
+    section: 'library',
+  })),
   { action: 'undo', description: 'settings.keybinds.actions.undo', defaultCombo: ['ctrl', 'KeyZ'], section: 'editing' },
   { action: 'redo', description: 'settings.keybinds.actions.redo', defaultCombo: ['ctrl', 'KeyY'], section: 'editing' },
   {
@@ -695,14 +709,16 @@ export function comboMapFor(
   osPlatform?: string,
 ): Map<string, string> {
   const map = new Map<string, string>();
-  for (const customized of [false, true]) {
-    for (const def of KEYBIND_DEFINITIONS) {
-      if (keybindContext(def) !== context) continue;
-      const custom = keybinds?.[def.action];
-      if ((custom !== undefined) !== customized) continue;
-      const combo = customized ? custom! : getDefaultCombo(def, osPlatform);
-      if (combo.length > 0) map.set(combo.join('+'), def.action);
-    }
+  const customized = new Set<string>();
+  for (const def of KEYBIND_DEFINITIONS) {
+    if (keybindContext(def) !== context) continue;
+    const isCustom = keybinds?.[def.action] !== undefined;
+    const combo = getEffectiveCombo(def, keybinds, osPlatform);
+    if (combo.length === 0) continue;
+    const key = combo.join('+');
+    if (!isCustom && customized.has(key)) continue;
+    if (isCustom) customized.add(key);
+    map.set(key, def.action);
   }
   return map;
 }
@@ -801,6 +817,11 @@ export function comboCandidates(event: KeyboardEvent, osPlatform?: string): stri
   const plus = plusCombo([...modifiers, 'Equal']);
   return plus.join('+') === combo.join('+') ? [combo] : [plus, combo];
 }
+
+export const actionFor = (event: KeyboardEvent, comboMap: Map<string, string>, osPlatform?: string) =>
+  comboCandidates(event, osPlatform)
+    .map((combo) => comboMap.get(combo.join('+')))
+    .find(Boolean);
 
 export const normalizeCombo = (event: KeyboardEvent, osPlatform?: string): string[] =>
   comboCandidates(event, osPlatform)[0] ?? [];

@@ -24,6 +24,7 @@ const WARP_DISTORTION: u32 = 8;
 const WARP_SONY: u32 = 16;
 const WARP_SONY_CLAMP: u32 = 32;
 const WARP_TCA_AUTO: u32 = 64;
+const WARP_GAIN_MAP: u32 = 128;
 const IDENTITY_SAMPLES: usize = 4096;
 static NO_ADJUSTMENTS: Value = Value::Null;
 
@@ -59,6 +60,10 @@ pub(crate) struct TransformParams {
     /// Remove Chromatic Aberration: red's and blue's `[k0, k1, k2, reach]`.
     tca_auto_red: [f32; 4],
     tca_auto_blue: [f32; 4],
+    lens_k_high: [f32; 2],
+    gain_size: [u32; 2],
+    gain_camera: [[f32; 4]; 3],
+    gain_inverse: [[f32; 4]; 3],
 }
 
 impl TransformParams {
@@ -615,10 +620,25 @@ fn warp(enc: &mut ComputeEncoder, geometry: &GeometryParams, src: &Slot, dst: &S
         (model.tca_auto.is_some(), WARP_TCA_AUTO),
         (model.has_vignetting, WARP_VIGNETTE),
         (model.k_distortion.abs() > 1e-5, WARP_DISTORTION),
+        (model.gain_map.is_some(), WARP_GAIN_MAP),
     ]
     .iter()
     .filter(|(on, _)| *on)
     .fold(0, |acc, (_, flag)| acc | flag);
+    let k = model.lens_k.map(|k| k as f32);
+    let gains = model.gain_map.as_ref().map(|map| {
+        let texels: Vec<[f32; 4]> = map.gains.iter().map(|&[r, g, b]| [r, g, b, 0.0]).collect();
+        enc.buffer("Lens Gain Map", bytemuck::cast_slice(&texels))
+    });
+    let (gain_size, gain_camera, gain_inverse) =
+        model.gain_map.as_ref().map_or(Default::default(), |map| {
+            let columns = |m: [[f32; 3]; 3]| m.map(|[x, y, z]| [x, y, z, 0.0]);
+            (
+                map.size.map(|n| n as u32),
+                columns(map.camera),
+                columns(map.camera_inverse),
+            )
+        });
     let params = TransformParams {
         grid: Grid::new(dst.size),
         inverse_x: column(0),
@@ -630,7 +650,7 @@ fn warp(enc: &mut ComputeEncoder, geometry: &GeometryParams, src: &Slot, dst: &S
         distortion: model.k_distortion as f32,
         auto_crop_scale: model.auto_crop_scale,
         warp_flags: flags,
-        lens_k: model.lens_k.map(|k| k as f32),
+        lens_k: [k[0], k[1], k[2], k[3]],
         sony_knots: model
             .sony_distortion
             .map(|sony| sony.gpu_knots())
@@ -653,6 +673,10 @@ fn warp(enc: &mut ComputeEncoder, geometry: &GeometryParams, src: &Slot, dst: &S
             .tca_auto
             .map_or([0.0; 4], |a| [a.blue[0], a.blue[1], a.blue[2], a.reach]),
         vignette_scale: model.vignette_scale as f32,
+        lens_k_high: [k[4], k[5]],
+        gain_size,
+        gain_camera,
+        gain_inverse,
         ..Default::default()
     };
     enc.run(
@@ -662,7 +686,10 @@ fn warp(enc: &mut ComputeEncoder, geometry: &GeometryParams, src: &Slot, dst: &S
         dst.size,
         &[&src.view],
         Out::F16(&dst.view),
-        Bind::default(),
+        Bind {
+            data: gains.as_ref(),
+            ..Default::default()
+        },
     );
 }
 

@@ -114,7 +114,10 @@
       "importLightroom": "Import Lightroom Catalog…",
       "lightroomCatalog": "Lightroom Catalog",
       "relinkLightroom": "Relink Lightroom Folders…",
-      "selectLightroomCatalog": "Select Lightroom Catalog"
+      "selectLightroomCatalog": "Select Lightroom Catalog",
+      "confirmDeleteAlbum": "Підтвердити видалення альбому",
+      "confirmDeleteGroupEmpty": "Підтвердити видалення групи альбомів",
+      "confirmDeleteGroupNested": "Підтвердити видалення групи й усіх вкладених альбомів"
     },
     "dialogs": {
       "importXmpAdjustmentsTitle": "Import XMP Adjustments",
@@ -122,7 +125,8 @@
     },
     "editor": {
       "exportInstagram": "Export for Instagram",
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "tagging": "Теги"
     },
     "folders": {
       "importMatchingXmpSidecars": "Import XMP Adjustments",
@@ -145,7 +149,13 @@
       "importedMatchingXmpSidecars_other": "Imported matching XMP sidecars: {{count}}.",
       "importedXmpAdjustments": "Imported XMP adjustments.",
       "importingMatchingXmpSidecars": "Importing matching XMP sidecars…",
-      "noMatchingXmpSidecars": "No matching XMP sidecars found."
+      "noMatchingXmpSidecars": "No matching XMP sidecars found.",
+      "failedChangeIcon": "Не вдалося змінити значок: {{err}}",
+      "failedDelete": "Не вдалося видалити: {{err}}",
+      "failedMove": "Не вдалося перемістити файли: {{err}}",
+      "failedMoveError": "Не вдалося перемістити: {{err}}",
+      "failedMoveInvalid": "Не вдалося перемістити: цільову групу не знайдено або вона недійсна.",
+      "failedRemoveImages": "Не вдалося вилучити зображення: {{err}}"
     },
     "xmpImportReport": {
       "alreadyAppliedPhoto": "Development settings skipped: the photo packet marks them AlreadyApplied. Existing RapidRoom edits are preserved.",
@@ -495,7 +505,8 @@
     },
     "jobs": {
       "kinds": {
-        "searchIndex": "Пошуковий індекс"
+        "searchIndex": "Пошуковий індекс",
+        "aiTagging": "Тегування ШІ"
       }
     },
     "sort": {
@@ -704,6 +715,9 @@
       "markedToast": "Позначено як відхилені: {{extras}}. Файли досі на диску. Щоб видалити їх, відфільтруйте за «{{rejected}}» і скористайтеся «{{deleteRejected}}».",
       "preferRaw": "RAW",
       "preferJpeg": "JPEG"
+    },
+    "culling": {
+      "done": "Готово"
     }
   },
   "permanentDelete": {
@@ -830,6 +844,10 @@
         "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_window_fullscreen": "Перемкнути повноекранний режим"
       }
+    },
+    "tagging": {
+      "maxAiTags": "Максимум тегів ШІ",
+      "maxAiTagsDesc": "Найбільша кількість тегів, яку ШІ додає до одного фото."
     }
   },
   "stacks": {

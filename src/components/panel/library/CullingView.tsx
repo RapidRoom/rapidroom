@@ -38,15 +38,25 @@ import { useProcessStore } from '../../../store/useProcessStore';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useUIStore } from '../../../store/useUIStore';
-import { comboCandidates, comboMapFor } from '../../../utils/keyboardUtils';
+import { actionFor, comboMapFor } from '../../../utils/keyboardUtils';
 import { useShortcut } from '../../../hooks/useShortcuts';
 import { NON_TEXT_INPUT_TYPES } from '../../../hooks/useKeyboardShortcuts';
 import { editLabel, isProjectPath, libraryName } from '../../../store/videoIntegration';
 import { useLibraryActions } from '../../../hooks/useLibraryActions';
 import { COLOR_LABELS, Color } from '../../../utils/adjustments';
-import { expandGroupedPaths } from '../../../utils/imageGrouping';
-import { keywordAddNeeded, reportFailedTagWrites } from '../../../utils/tagChange';
-import { toast } from 'react-toastify';
+import { libraryTimeline, useLibraryHistory } from '../../../utils/libraryUndo';
+import {
+  KeywordPath,
+  hasKeyword,
+  keywordKey,
+  keywordLabel,
+  keywordLeaf,
+  keywordsOf,
+  sortKeywords,
+} from '../../../utils/keywords';
+import KeywordField from './KeywordField';
+import KeywordSuggestionChips from './KeywordSuggestionChips';
+import { useAutoSuggestions } from '../../../store/useKeywordSuggestions';
 import { getGroupingMode } from '../../../utils/groupingMode';
 import { videoFacts } from '../../../utils/exif';
 import { photoItems, videoFactItems } from '../editor/ExifIcons';
@@ -60,6 +70,30 @@ const NOOP = () => {};
 const DEFAULT_SLOTS = 6;
 const MAX_SLOTS = 12;
 const ROW_LENGTHS = [1, 1, 2, 2, 2, 3, 3, 4, 4, 3, 4, 4, 4];
+const MAX_PREVIEW_REQUESTS = 2;
+
+const previewQueue: Array<() => Promise<void>> = [];
+let previewRequests = 0;
+
+const runPreviewQueue = () => {
+  while (previewRequests < MAX_PREVIEW_REQUESTS && previewQueue.length > 0) {
+    const request = previewQueue.shift()!;
+    previewRequests++;
+    void request().finally(() => {
+      previewRequests--;
+      runPreviewQueue();
+    });
+  }
+};
+
+const queuePreview = (request: () => Promise<void>) => {
+  previewQueue.push(request);
+  runPreviewQueue();
+  return () => {
+    const index = previewQueue.indexOf(request);
+    if (index !== -1) previewQueue.splice(index, 1);
+  };
+};
 
 function arrangeSlots(
   slots: string[],
@@ -152,6 +186,7 @@ export function CullingPreview({
 }) {
   const { t } = useTranslation();
   const thumbUrl = useProcessStore((s) => s.mediumThumbnails[image.path] || s.thumbnails[image.path]);
+  const setPreview = useProcessStore((state) => state.setPreview);
   const initialPreview = useProcessStore((s) => s.previews[image.path]);
   const safeThumbKey = cullingPreviewKey(thumbUrl || '');
   const [highResSrc, setHighResSrc] = useState<string | null>(
@@ -170,17 +205,10 @@ export function CullingPreview({
   const hasDragged = useRef(false);
   const zoomRef = useRef(zoom);
   const panRef = useRef(pan);
-  const [tagInputValue, setTagInputValue] = useState('');
   const [fitScale, setFitScale] = useState<number | null>(null);
-  const { handleRate, handleToggleFlag, handleSetColorLabel, handleTagsChanged } = useLibraryActions();
+  const { handleRate, handleToggleFlag, handleSetColorLabel, handleKeywordsChanged } = useLibraryActions();
   const removeShortcut = useShortcut('cull_remove');
-  const USER_TAG_PREFIX = 'user:';
-  const getPathsToUpdate = () =>
-    expandGroupedPaths(useLibraryStore.getState().imageList, [image.path], getGroupingMode());
-
-  const currentColor = useMemo(() => {
-    return image.tags?.find((t) => t.startsWith('color:'))?.substring(6) || null;
-  }, [image.tags]);
+  const currentColor = image.label ?? null;
 
   const colorLabel = useMemo(() => {
     return COLOR_LABELS.find((c: Color) => c.name === currentColor) || null;
@@ -191,15 +219,8 @@ export function CullingPreview({
   const hasRating = rating > 0 && image.flag !== ImageFlag.Reject;
   const hasAnyOverlay = showEditIcon || !!colorLabel || hasRating || !!image.flag;
 
-  const currentTags = useMemo(() => {
-    return (image.tags || [])
-      .filter((t) => !t.startsWith('color:'))
-      .map((t) => ({
-        tag: t.startsWith(USER_TAG_PREFIX) ? t.substring(USER_TAG_PREFIX.length) : t,
-        isUser: t.startsWith(USER_TAG_PREFIX),
-      }))
-      .sort((a, b) => a.tag.localeCompare(b.tag));
-  }, [image.tags]);
+  const currentKeywords = useMemo(() => sortKeywords(keywordsOf(image)), [image]);
+  const keywordPaths = useMemo(() => [image.path], [image.path]);
 
   const imageExif = useLibraryStore((s) => s.exifByPath[image.path] ?? image.exif);
   const { exifHeading, items, duration } = useMemo(() => {
@@ -216,43 +237,12 @@ export function CullingPreview({
   const imageWidth = (image as any).width || imageExif?.ExifImageWidth || imageExif?.PixelXDimension;
   const imageHeight = (image as any).height || imageExif?.ExifImageHeight || imageExif?.PixelYDimension;
 
-  const handleAddTag = async (tagToAdd: string) => {
-    const newTagValue = tagToAdd.trim().toLowerCase();
-    const pathsToUpdate = getPathsToUpdate();
-    if (newTagValue && keywordAddNeeded(pathsToUpdate, currentTags, newTagValue)) {
-      try {
-        const prefixedTag = `${USER_TAG_PREFIX}${newTagValue}`;
-        const result = await invoke(Invokes.AddTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
-        const failed = reportFailedTagWrites(result, pathsToUpdate.length);
-        handleTagsChanged([image.path], { add: prefixedTag }, failed);
-        setTagInputValue('');
-      } catch (err) {
-        console.error(`Failed to add tag: ${err}`);
-        toast.error(`Failed to add keyword: ${err}`);
-      }
-    }
+  const handleAddKeywords = (list: Array<KeywordPath>) => {
+    const missing = list.filter((keyword) => !hasKeyword(currentKeywords, keyword));
+    return missing.length === 0 || handleKeywordsChanged([image.path], { add: missing });
   };
 
-  const handleRemoveTag = async (tagToRemove: { tag: string; isUser: boolean }) => {
-    try {
-      const prefixedTag = tagToRemove.isUser ? `${USER_TAG_PREFIX}${tagToRemove.tag}` : tagToRemove.tag;
-      const pathsToUpdate = getPathsToUpdate();
-      const result = await invoke(Invokes.RemoveTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
-      const failed = reportFailedTagWrites(result, pathsToUpdate.length);
-      handleTagsChanged([image.path], { remove: prefixedTag }, failed);
-    } catch (err) {
-      console.error(`Failed to remove tag: ${err}`);
-      toast.error(`Failed to remove keyword: ${err}`);
-    }
-  };
-
-  const handleTagInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      handleAddTag(tagInputValue);
-    }
-    e.stopPropagation();
-  };
+  const handleRemoveKeyword = (keyword: KeywordPath) => handleKeywordsChanged([image.path], { remove: [keyword] });
 
   useEffect(() => {
     zoomRef.current = zoom;
@@ -301,7 +291,68 @@ export function CullingPreview({
       setRawPainted(false);
       wasCached.current = false;
     }
-  }, [initialPreview, safeThumbKey, failedPreviewKey, image.path]);
+
+    if (currentPreview || failedPreviewKey === safeThumbKey) return;
+    let active = true;
+    setIsLoading(true);
+    setHighResSrc(null);
+
+    const fetchPreviewWithAdjustments = async () => {
+      try {
+        const metadata = await invoke<{ adjustments?: unknown } | null>(Invokes.LoadMetadata, { path: image.path });
+        if (!active) return;
+
+        const adjustments = metadata?.adjustments ?? null;
+
+        const bytes = await invoke<Uint8Array>(Invokes.GeneratePreviewForPath, {
+          path: image.path,
+          jsAdjustments: adjustments,
+        });
+        if (!active) return;
+
+        const blob = new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' });
+        const localBlobUrl = URL.createObjectURL(blob);
+
+        setPreview(image.path, localBlobUrl, safeThumbKey);
+
+        if (active) {
+          setHighResSrc(localBlobUrl);
+          setIsLoading(false);
+        }
+      } catch (err) {
+        console.error('Error loading culling preview with adjustments:', err);
+
+        if (active) {
+          try {
+            const fallbackBytes = await invoke<Uint8Array>(Invokes.GeneratePreviewForPath, {
+              path: image.path,
+              jsAdjustments: null,
+            });
+            if (!active) return;
+            const blob = new Blob([new Uint8Array(fallbackBytes)], { type: 'image/jpeg' });
+            const localBlobUrl = URL.createObjectURL(blob);
+
+            setPreview(image.path, localBlobUrl, safeThumbKey);
+            setHighResSrc(localBlobUrl);
+          } catch (fallbackErr) {
+            console.error('Fallback preview generation also failed:', fallbackErr);
+          }
+          setIsLoading(false);
+        }
+      }
+    };
+
+    let dequeue: (() => void) | undefined;
+    const delayTimeout = setTimeout(() => {
+      dequeue = queuePreview(fetchPreviewWithAdjustments);
+    }, 200);
+
+    return () => {
+      active = false;
+      clearTimeout(delayTimeout);
+      dequeue?.();
+    };
+  }, [image.path, safeThumbKey, failedPreviewKey, initialPreview, setPreview]);
 
   useEffect(() => {
     if (syncViewport.isActive) {
@@ -388,6 +439,9 @@ export function CullingPreview({
     }
   };
 
+  const maxCSSScale = fitScale ? 10 / fitScale : 10;
+  const isMaxZoom = zoom >= maxCSSScale;
+
   const handleWheel = (e: React.WheelEvent) => {
     e.stopPropagation();
     if (!containerRef.current) return;
@@ -398,7 +452,6 @@ export function CullingPreview({
     const zoomFactor = Math.exp(-e.deltaY * 0.002);
 
     const minCSSScale = fitScale ? 0.01 / fitScale : 0.1;
-    const maxCSSScale = fitScale ? 10 / fitScale : 10;
 
     const newZoom = Math.min(Math.max(minCSSScale, zoom * zoomFactor), maxCSSScale);
     const scaleRatio = newZoom / zoom;
@@ -413,7 +466,6 @@ export function CullingPreview({
 
   const handleZoomIn = (e: React.MouseEvent) => {
     e.stopPropagation();
-    const maxCSSScale = fitScale ? 10 / fitScale : 10;
     const newZoom = Math.min(maxCSSScale, zoom * 1.25);
     const ratio = newZoom / zoom;
     updateViewport(newZoom, { x: pan.x * ratio, y: pan.y * ratio });
@@ -490,6 +542,8 @@ export function CullingPreview({
   const isRateMenuVisible = showRateBar && displayMenu;
   const isInfoMenuVisible = showInfoBar && displayMenu;
 
+  useAutoSuggestions(isInfoMenuVisible ? keywordPaths : [], 'culling');
+
   return (
     <div
       ref={containerRef}
@@ -546,6 +600,7 @@ export function CullingPreview({
               onAnimationComplete={() => setRawPainted(true)}
               src={highResSrc}
               className="absolute inset-0 w-full h-full object-contain"
+              style={{ imageRendering: isMaxZoom ? 'pixelated' : 'auto' }}
               alt={t('library.culling.altCullingPreviewHighRes')}
               draggable={false}
             />
@@ -768,50 +823,55 @@ export function CullingPreview({
                 variant={TextVariants.small}
                 className="text-white/50 text-[10px] uppercase tracking-wider mb-1.5 block"
               >
-                {t('library.culling.tags')}
+                {t('library.keywording.title')}
               </Text>
               <div className="flex flex-wrap gap-1 mb-2">
                 <AnimatePresence>
-                  {currentTags.map((tagItem) => (
+                  {currentKeywords.map((keyword) => (
                     <motion.div
-                      key={tagItem.tag}
+                      key={keywordKey(keyword)}
                       layout
                       initial={{ opacity: 0, scale: 0.8 }}
                       animate={{ opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.8 }}
-                      className="flex items-center gap-1 bg-white/10 px-2 py-0.5 rounded-md group cursor-pointer border border-transparent hover:border-white/20 transition-colors"
-                      onClick={() => handleRemoveTag(tagItem)}
+                      className="flex items-center gap-1 bg-white/10 px-2 py-0.5 rounded-md border border-transparent hover:border-white/20 transition-colors"
+                      data-tooltip={keywordLabel(keyword)}
                     >
                       <Text as="span" variant={TextVariants.small} className="text-white/90 text-xs">
-                        {tagItem.tag}
+                        {keywordLeaf(keyword)}
                       </Text>
-                      <X size={10} className="text-white/50 group-hover:text-white" />
+                      <button
+                        onClick={() => void handleRemoveKeyword(keyword)}
+                        className="text-white/50 hover:text-white"
+                        aria-label={t('library.keywording.remove', { keyword: keywordLeaf(keyword) })}
+                        data-tooltip={t('library.keywording.remove', { keyword: keywordLeaf(keyword) })}
+                      >
+                        <X size={10} />
+                      </button>
                     </motion.div>
                   ))}
                 </AnimatePresence>
-                {currentTags.length === 0 && (
+                {currentKeywords.length === 0 && (
                   <Text variant={TextVariants.small} className="italic text-white/40 text-xs">
-                    {t('library.culling.noTagsAdded')}
+                    {t('library.keywording.none')}
                   </Text>
                 )}
               </div>
-              <div className="flex items-center bg-bg-primary/40 border border-white/10 rounded-md px-2 py-1.5 focus-within:border-accent/50 transition-colors">
-                <input
-                  type="text"
-                  value={tagInputValue}
-                  onChange={(e) => setTagInputValue(e.target.value)}
-                  onKeyDown={handleTagInputKeyDown}
-                  placeholder={t('library.culling.addTagPlaceholder')}
-                  className="bg-transparent border-none outline-hidden text-xs w-full text-white placeholder-white/40"
-                />
-                <button
-                  onClick={() => handleAddTag(tagInputValue)}
-                  disabled={!tagInputValue.trim()}
-                  className="text-white/50 hover:text-white disabled:opacity-30 transition-colors"
-                >
-                  <Plus size={14} />
-                </button>
-              </div>
+              <KeywordField
+                key={image.path}
+                className="bg-bg-primary/40 border border-white/10 rounded-md px-2 py-1.5 focus-within:border-accent/50 transition-colors"
+                inputClassName="text-xs text-white! placeholder:text-white/40!"
+                onSubmit={(keyword) => handleAddKeywords([keyword])}
+                onSubmitList={handleAddKeywords}
+                placeholder={t('library.keywording.placeholder')}
+                addLabel={t('library.keywording.add')}
+              />
+              <KeywordSuggestionChips
+                className="mt-2"
+                paths={keywordPaths}
+                existing={currentKeywords}
+                onAccept={async (keyword) => handleAddKeywords([keyword])}
+              />
             </div>
           </motion.div>
         )}
@@ -1030,6 +1090,7 @@ const Row = ({
           flag={image.flag}
           stack={image.stack}
           tags={image.tags}
+          label={image.label}
           isEdited={image.is_edited}
           aspectRatio={thumbnailAspectRatio}
           isCloudPlaceholder={image.is_cloud_placeholder}
@@ -1125,7 +1186,6 @@ export default function CullingView(props: any) {
   const queueThumbnailRequest = useCallback(
     (path: string) => {
       if (!onRequestThumbnails) return;
-      if (useProcessStore.getState().thumbnails[path]) return;
       requestQueueRef.current.add(path);
       if (!requestTimeoutRef.current) {
         requestTimeoutRef.current = setTimeout(() => {
@@ -1232,7 +1292,7 @@ export default function CullingView(props: any) {
     const current = appSettings.cullingSlots ?? DEFAULT_SLOTS;
     handleSettingsChange({ ...appSettings, cullingSlots: Math.min(Math.max(current + delta, 1), MAX_SLOTS) });
   };
-  const [removedFrames, setRemovedFrames] = useState<Array<{ path: string; slot: number }>>([]);
+  const [removedFrames, setRemovedFrames] = useState<Array<{ path: string; slot: number; at: number }>>([]);
   const previousSelection = useRef<string[]>([]);
 
   const listOrder = useMemo(
@@ -1272,7 +1332,7 @@ export default function CullingView(props: any) {
       const nextSlots = arrangeSlots(shownSlots, selection, nextSelection, listOrder, slotCount);
       previousSelection.current = nextSelection;
       setSlots(nextSlots);
-      setRemovedFrames((prev) => [...prev, { path, slot }]);
+      setRemovedFrames((prev) => [...prev, { path, slot, at: Date.now() }]);
       const successor = nextSlots.length === shownSlots.length ? nextSlots[slot] : null;
       setHoveredCullingPath((hovered) => (hovered === path ? successor : hovered));
       setLibrary({
@@ -1313,22 +1373,24 @@ export default function CullingView(props: any) {
 
       const { appSettings, osPlatform } = useSettingsStore.getState();
       const comboMap = comboMapFor('photo', appSettings?.keybinds, osPlatform);
-      const action = comboCandidates(e, osPlatform)
-        .map((combo) => comboMap.get(combo.join('+')))
-        .find(Boolean);
+      const action = actionFor(e, comboMap, osPlatform);
 
       if (action === 'cull_remove') {
         const path = hoveredCullingPath ?? activePath;
         if (e.repeat || !path || !shownSlots.includes(path)) return;
         e.preventDefault();
         removeFrame(path);
-      } else if (action === 'undo' && restorableFrames.length > 0) {
+      } else if (
+        action === 'undo' &&
+        restorableFrames.length > 0 &&
+        restorableFrames[restorableFrames.length - 1].at > (libraryTimeline(useLibraryHistory.getState()).current ?? 0)
+      ) {
         e.preventDefault();
         undoRemove();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [hoveredCullingPath, activePath, shownSlots, restorableFrames, removeFrame, undoRemove]);
 
   useEffect(() => {
@@ -1381,7 +1443,7 @@ export default function CullingView(props: any) {
     <div className="flex w-full h-full min-h-0 bg-transparent">
       <div className="flex-1 flex flex-col overflow-hidden relative bg-transparent">
         {(displayCount > 0 || restorableFrames.length > 0) && (
-          <div className="flex items-center justify-between gap-3 px-2 pt-2 shrink-0 select-none">
+          <div className="flex items-center justify-between gap-3 px-3 pt-2 shrink-0 select-none">
             <Text variant={TextVariants.small} color={TextColors.secondary}>
               {displayCount < selectedCount &&
                 t('library.culling.shownOfSelected', { shown: displayCount, total: selectedCount })}

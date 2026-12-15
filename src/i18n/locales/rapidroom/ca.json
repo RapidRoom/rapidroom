@@ -109,7 +109,10 @@
       "importLightroom": "Import Lightroom Collections…",
       "lightroomCatalog": "Lightroom Catalog",
       "relinkLightroom": "Relink Lightroom Folders…",
-      "selectLightroomCatalog": "Select Lightroom Catalog"
+      "selectLightroomCatalog": "Select Lightroom Catalog",
+      "confirmDeleteAlbum": "Confirmar eliminació de l'àlbum",
+      "confirmDeleteGroupEmpty": "Confirmar eliminació del grup d'àlbums",
+      "confirmDeleteGroupNested": "Confirmar eliminació del grup i de tots els àlbums niuats"
     },
     "dialogs": {
       "importXmpAdjustmentsTitle": "Importar ajustaments XMP",
@@ -117,7 +120,8 @@
     },
     "editor": {
       "exportInstagram": "Export for Instagram",
-      "importXmpAdjustments": "Importar ajustaments XMP"
+      "importXmpAdjustments": "Importar ajustaments XMP",
+      "tagging": "Etiquetatge"
     },
     "folders": {
       "importMatchingXmpSidecars": "Importar ajustaments XMP",
@@ -143,7 +147,13 @@
       "importedXmpAdjustments": "S'han importat els ajustaments XMP.",
       "importingMatchingXmpSidecars": "S'estan important els fitxers XMP coincidents…",
       "noMatchingXmpSidecars": "No s'ha trobat cap fitxer XMP coincident.",
-      "unchangedMatchingXmpSidecars": "S'han omès {{count}} fitxers XMP coincidents sense canvis importables."
+      "unchangedMatchingXmpSidecars": "S'han omès {{count}} fitxers XMP coincidents sense canvis importables.",
+      "failedChangeIcon": "No s'ha pogut canviar la icona: {{err}}",
+      "failedDelete": "No s'ha pogut eliminar: {{err}}",
+      "failedMove": "No s'han pogut moure els fitxers: {{err}}",
+      "failedMoveError": "No s'ha pogut moure: {{err}}",
+      "failedMoveInvalid": "No s'ha pogut moure: el grup de destinació no s'ha trobat o no és vàlid.",
+      "failedRemoveImages": "No s'han pogut treure les imatges: {{err}}"
     },
     "xmpImportReport": {
       "alreadyAppliedPhoto": "Development settings skipped: the photo packet marks them AlreadyApplied. Existing RapidRoom edits are preserved.",
@@ -578,7 +588,8 @@
     },
     "jobs": {
       "kinds": {
-        "searchIndex": "Índex de cerca"
+        "searchIndex": "Índex de cerca",
+        "aiTagging": "Etiquetatge amb IA"
       }
     },
     "sort": {
@@ -826,6 +837,9 @@
       "markedToast": "Còpies marcades com a rebutjades: {{extras}}. Encara són al disc. Per treure-les, filtra per {{rejected}} i fes servir {{deleteRejected}}.",
       "preferRaw": "RAW",
       "preferJpeg": "JPEG"
+    },
+    "culling": {
+      "done": "Fet"
     }
   },
   "permanentDelete": {
@@ -982,7 +996,9 @@
       "clearAiTagsDesc": "Això eliminarà totes les etiquetes generades per IA dels vostres fitxers .rrdata a totes les carpetes arrel actives. Es mantindran les etiquetes afegides pels usuaris.",
       "clearAiTagsTitle": "Esborrar etiquetes d'IA",
       "clearAllTagsDesc": "Això eliminarà totes les etiquetes generades per IA i les afegides pels usuaris dels vostres fitxers .rrdata a totes les carpetes arrel actives. Es mantindran les etiquetes de color.",
-      "clearAllTagsTitle": "Esborrar totes les etiquetes"
+      "clearAllTagsTitle": "Esborrar totes les etiquetes",
+      "maxAiTags": "Màxim d'etiquetes d'IA",
+      "maxAiTagsDesc": "El màxim d'etiquetes que l'etiquetatge amb IA afegeix a una foto."
     },
     "thanks": {
       "list": {

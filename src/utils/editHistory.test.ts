@@ -153,7 +153,7 @@ describe('labelled editor history', () => {
     const store = useEditorStore.getState();
     expect(store.history).toHaveLength(50);
     expect(store.historyDetails).toHaveLength(50);
-    expect(store.history[0].exposure).toBe(0.11);
+    expect(store.history[0]?.exposure).toBe(0.11);
     expect(store.historyDetails.every((details) => details?.changedKeys.includes('exposure'))).toBe(true);
     expect(new Set(store.historyDetails.map((details) => details?.id)).size).toBe(50);
     store.resetHistory(INITIAL_ADJUSTMENTS);

@@ -15,15 +15,16 @@ import { Invokes } from '../types/invokes';
 import { Mask, MaskType } from '../types/masks';
 import { OPTION_SEPARATOR, Option, Panel } from '../types/ui';
 import { Adjustments, MaskContainer } from '../utils/adjustments';
-import { describeHistoryChange } from '../utils/editHistory';
+
 import { KEYBIND_DEFINITIONS, comboMapFor } from '../utils/keyboardUtils';
 import { StampContainer, Trackable, meanColor, withoutCutout } from '../utils/video/maskTracking';
 import { samplePreviewArea } from '../utils/backendPayload';
+import { libraryTimeline, redoLibraryChange, undoLibraryChange, useLibraryHistory } from '../utils/libraryUndo';
 import { fileName, locateItem, mediaOf, sequenceDuration } from '../utils/video/model';
 import { lookItemName } from '../utils/video/items';
 import { formatTimecode, fpsLabel, rateFromNumber, roundFps, sameRate } from '../utils/video/time';
 import type { VideoFacts } from '../utils/exif';
-import { useEditorStore } from './useEditorStore';
+import { debouncedSetHistory, historyTimeline, useEditorStore } from './useEditorStore';
 import { useLibraryStore } from './useLibraryStore';
 import { useSettingsStore } from './useSettingsStore';
 import { isPanelVisible, useUIStore, type UIState } from './useUIStore';
@@ -224,30 +225,72 @@ interface HistoryFlags {
 const projectHistory = (state: VideoState): HistoryFlags | null =>
   state.session?.kind === 'project' ? { canUndo: state.past.length > 0, canRedo: state.future.length > 0 } : null;
 
-const photoHistory = (state: EditorState, includePending: boolean) => ({
-  canUndo: state.historyIndex > 0 || (includePending && state.adjustments !== state.history[state.historyIndex]),
-  canRedo: state.historyIndex < state.history.length - 1,
-});
+interface Timeline {
+  current: number | null;
+  next: number | null;
+  newest: number;
+}
 
-const editHistoryOf = (project: HistoryFlags | null, photo: HistoryFlags) => {
-  const { undo, redo } = useEditorStore.getState();
-  return project ? { ...project, undo: undoProject, redo: redoProject } : { ...photo, undo, redo };
+const undoSide = (edits: Timeline, changes: Timeline) => {
+  if (changes.current !== null && (edits.current === null || changes.current >= edits.current)) return 'library';
+  return edits.current !== null ? 'editor' : null;
 };
 
-export const editHistory = () =>
-  editHistoryOf(projectHistory(getVideo()), photoHistory(useEditorStore.getState(), true));
+const redoSide = (edits: Timeline, changes: Timeline) => {
+  const edit = edits.next !== null && edits.next >= changes.newest ? edits.next : null;
+  const change = changes.next !== null && changes.next >= edits.newest ? changes.next : null;
+  if (change !== null && (edit === null || change > edit)) return 'library';
+  return edit !== null ? 'editor' : null;
+};
+
+const timelines = () =>
+  [historyTimeline(useEditorStore.getState()), libraryTimeline(useLibraryHistory.getState(), true)] as const;
+
+const undoPhoto = () => {
+  debouncedSetHistory.flush();
+  const side = undoSide(...timelines());
+  if (side === 'editor') useEditorStore.getState().undo();
+  else if (side === 'library') void undoLibraryChange();
+};
+
+const redoPhoto = () => {
+  debouncedSetHistory.flush();
+  const side = redoSide(...timelines());
+  if (side === 'editor') useEditorStore.getState().redo();
+  else if (side === 'library') void redoLibraryChange();
+};
+
+const photoHistory = (edits: Timeline, changes: Timeline, pending: boolean) => ({
+  canUndo: pending || undoSide(edits, changes) !== null,
+  canRedo: redoSide(edits, changes) !== null,
+  undo: undoPhoto,
+  redo: redoPhoto,
+});
+
+const projectEditHistory = (project: HistoryFlags) => ({ ...project, undo: undoProject, redo: redoProject });
+
+const photoEditHistory = () => {
+  const { adjustments, history, historyIndex } = useEditorStore.getState();
+  return photoHistory(...timelines(), adjustments !== history[historyIndex]);
+};
+
+export const editHistory = () => {
+  const project = projectHistory(getVideo());
+  return project ? projectEditHistory(project) : photoEditHistory();
+};
 
 export const useEditHistory = () => {
   const project = useVideoStore(useShallow(projectHistory));
-  const photo = useEditorStore(useShallow((state: EditorState) => photoHistory(state, false)));
-  return editHistoryOf(project, photo);
+  const edits = useEditorStore(useShallow(historyTimeline));
+  const changes = useLibraryHistory(useShallow((state) => libraryTimeline(state, true)));
+  return project ? projectEditHistory(project) : photoHistory(edits, changes, false);
 };
 
 export const useHistoryList = (open: boolean) => {
   const photo = useEditorStore(
     useShallow((state) => ({
-      history: state.history,
-      details: state.historyDetails,
+      labels: state.historyLabels,
+      steps: state.historySteps,
       index: state.historyIndex,
       goTo: state.goToHistoryIndex,
     })),
@@ -258,20 +301,11 @@ export const useHistoryList = (open: boolean) => {
     ),
   );
   return useMemo(() => {
-    if (!project) {
-      return {
-        labels: photo.history.map(
-          (snapshot, index) =>
-            photo.details[index]?.label ??
-            (index === 0 ? '' : describeHistoryChange(photo.history[index - 1], snapshot, 'user').label),
-        ),
-        index: photo.index,
-        goTo: photo.goTo,
-      };
-    }
+    if (!project) return photo;
     const { past, future } = project;
     return {
       labels: ['', ...past.map((step) => step.label), ...[...future].reverse().map((step) => step.label)],
+      steps: [],
       index: past.length,
       goTo: goToProjectHistory,
     };
@@ -306,7 +340,9 @@ const PROJECT_BLOCKED_ACTIONS = new Set([
   'delete_rejected',
   'copy_adjustments',
   'paste_adjustments',
-  ...KEYBIND_DEFINITIONS.filter((def) => def.action.startsWith('color_label_')).map((def) => def.action),
+  ...KEYBIND_DEFINITIONS.filter(
+    (def) => def.action.startsWith('color_label_') || def.action.startsWith('keyword_set_'),
+  ).map((def) => def.action),
 ]);
 
 export const projectMediaRating = () => {
