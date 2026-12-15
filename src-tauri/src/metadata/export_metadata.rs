@@ -72,7 +72,11 @@ fn encode_user_comment(comment: &str) -> Vec<u8> {
     }
 }
 
-fn apply_sidecar_field_overrides(metadata: &mut Metadata, map: &HashMap<String, String>) {
+fn apply_sidecar_field_overrides(
+    metadata: &mut Metadata,
+    map: &HashMap<String, String>,
+    capture_year: Option<i32>,
+) {
     let clean_s = |s: &String| s.replace('"', "").trim().to_string();
     let is_user_edit = |s: &str| !s.is_empty() && s != "...";
 
@@ -89,6 +93,7 @@ fn apply_sidecar_field_overrides(metadata: &mut Metadata, map: &HashMap<String, 
     match map.get("Copyright").map(clean_s) {
         Some(val) => {
             if is_user_edit(&val) {
+                let val = expand_copyright_year(val, capture_year);
                 metadata.set_tag(ExifTag::Copyright(val));
             }
         }
@@ -386,6 +391,7 @@ pub fn collect_metadata_from_source(
     is_srgb: bool,
 ) -> Option<Metadata> {
     let original_path = Path::new(original_path_str);
+    let capture_year = crate::library::capture_dates::name_capture_year(original_path);
     if !original_path.exists() {
         return None;
     }
@@ -453,7 +459,10 @@ pub fn collect_metadata_from_source(
             metadata.set_tag(ExifTag::Artist(clean_s(val)));
         }
         if let Some(val) = map.get("Copyright") {
-            metadata.set_tag(ExifTag::Copyright(clean_s(val)));
+            metadata.set_tag(ExifTag::Copyright(expand_copyright_year(
+                clean_s(val),
+                capture_year,
+            )));
         }
         if let Some(val) = map.get("UserComment") {
             metadata.set_tag(ExifTag::UserComment(encode_user_comment(&clean_s(val))));
@@ -631,7 +640,7 @@ pub fn collect_metadata_from_source(
     }
 
     if full_exif_copied && let Some(map) = read_rrexif_sidecar(original_path) {
-        apply_sidecar_field_overrides(&mut metadata, &map);
+        apply_sidecar_field_overrides(&mut metadata, &map, capture_year);
     }
 
     metadata.set_tag(ExifTag::Software("RapidRAW".to_string()));
@@ -1087,3 +1096,7 @@ mod export_xmp_merge_tests;
 #[cfg(test)]
 #[path = "rapidroom_export_metadata_xmp_keyword_tests.rs"]
 mod xmp_keyword_tests;
+
+#[cfg(test)]
+#[path = "rapidroom_export_metadata_copyright_year_tests.rs"]
+mod copyright_year_tests;

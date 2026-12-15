@@ -2,15 +2,15 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
-import CropPanel from './CropPanel';
-import { useUIStore } from '../../../store/useUIStore';
-import { useEditorStore } from '../../../store/useEditorStore';
-import { INITIAL_ADJUSTMENTS } from '../../../utils/adjustments';
-import { debouncedSetHistory } from '../../../hooks/useEditorActions';
-import { invoke } from '../../../test/tauriMock';
-import { Panel } from '../../../types/ui';
-import type { SelectedImage } from '../../../types/editor';
-vi.mock('../../../context/ContextMenuContext', () => ({ useContextMenu: () => ({ showContextMenu: vi.fn() }) }));
+import CropPanel from '../CropPanel';
+import { useUIStore } from '../../../../store/useUIStore';
+import { useEditorStore } from '../../../../store/useEditorStore';
+import { INITIAL_ADJUSTMENTS } from '../../../../utils/adjustments';
+import { debouncedSetHistory } from '../../../../hooks/useEditorActions';
+import { invoke } from '../../../../test/tauriMock';
+import { Panel } from '../../../../types/ui';
+import type { SelectedImage } from '../../../../types/editor';
+vi.mock('../../../../context/ContextMenuContext', () => ({ useContextMenu: () => ({ showContextMenu: vi.fn() }) }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
   Trans: ({ children }: { children: React.ReactNode }) => children,
@@ -47,14 +47,69 @@ it('mounting and changing embedded Lens/Transform panels preserves an existing r
   root = createRoot(node);
   await act(async () => root!.render(<CropPanel section="lens" />));
   expect(node.textContent).toContain('modals.lensCorrection.title');
-  expect(node.textContent).not.toContain('editor.crop.aspectRatioHeading');
-  expect(node.textContent).not.toContain('modals.transform.geometry');
+  expect(concealed(node, 'header')).toBe(true);
+  expect(concealed(node, 'transform')).toBe(true);
+  expect(concealed(node, 'lens')).toBe(false);
   expect(useEditorStore.getState().adjustments).toBe(adjustments);
   await act(async () => root!.render(<CropPanel section="transform" />));
   expect(node.textContent).toContain('modals.transform.title');
-  expect(node.textContent).not.toContain('modals.lensCorrection.title');
+  expect(concealed(node, 'lens')).toBe(true);
+  expect(concealed(node, 'transform')).toBe(false);
   expect(useEditorStore.getState().adjustments).toBe(adjustments);
   expect(useEditorStore.getState().history).toBe(history);
+});
+
+function parts(root: ParentNode, part: string) {
+  return [...root.querySelectorAll<HTMLElement>(`[data-crop-section="${part}"]`)];
+}
+
+function concealed(root: ParentNode, part: string) {
+  const nodes = parts(root, part);
+  expect(nodes.length).toBeGreaterThan(0);
+  return nodes.every((el) => el.hidden && el.hasAttribute('inert'));
+}
+
+it('conceals inactive regions without mounting their interactive controls', async () => {
+  invoke.mockImplementation(async (command) => (command === 'load_settings' ? {} : []));
+  useEditorStore.setState({
+    selectedImage: { path: '/test.raw', width: 4608, height: 3072, isReady: true, exif: {} } as SelectedImage,
+  });
+  useUIStore.setState({ cropSectionsState: { lens: true, transform: true } });
+  const host = document.createElement('div');
+  node = host;
+  document.body.append(host);
+  root = createRoot(host);
+  const render = (section: 'all' | 'transform' | 'lens') =>
+    act(async () => root!.render(<CropPanel section={section} />));
+
+  await render('all');
+  expect(host.textContent).toContain('editor.crop.aspectRatioHeading');
+  expect(host.querySelector('[data-crop-section="header"] input[type="range"]')).not.toBeNull();
+  for (const part of ['header', 'transform', 'lens']) {
+    expect(parts(host, part).length).toBeGreaterThan(0);
+    expect(parts(host, part).every((el) => !el.hidden && !el.hasAttribute('inert'))).toBe(true);
+  }
+
+  const bodyLabel = {
+    lens: 'modals.lensCorrection.modeManual',
+    transform: 'modals.transform.vertical',
+  };
+  for (const [shown, hidden] of [
+    ['lens', 'transform'],
+    ['transform', 'lens'],
+  ] as const) {
+    await render(shown);
+    expect(concealed(host, 'header')).toBe(true);
+    expect(concealed(host, hidden)).toBe(true);
+    const visible = parts(host, shown)[0];
+    expect(visible.hidden).toBe(false);
+    expect(visible.hasAttribute('inert')).toBe(false);
+    expect(visible.textContent).toContain(bodyLabel[shown]);
+    expect(host.textContent).not.toContain('editor.crop.aspectRatioHeading');
+    expect(host.textContent).not.toContain('editor.crop.labels.rotateLeft');
+    expect(host.querySelector('[data-crop-section="header"] input[type="range"]')).toBeNull();
+    expect(parts(host, hidden)[0].textContent).not.toContain(bodyLabel[hidden]);
+  }
 });
 
 it('reviewer: embedded Lens and Transform do not duplicate crop-only keyboard handlers', async () => {

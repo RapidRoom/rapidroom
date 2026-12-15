@@ -23,6 +23,7 @@ import { ImageDimensions } from '../hooks/useImageRenderSize';
 import { ToolType } from '../types/masks';
 import { HslMixerProperty } from '../utils/hslMixer';
 import type { InfluenceTarget } from '../utils/rapidroom/influencePreview';
+import type { MaskHoverTarget } from '../utils/rapidroom/maskHover';
 import type { PrintProfileOptions } from '../utils/rapidroom/printProfile';
 import type { ClippingPreviewTarget } from '../utils/rapidroom/clippingPreview';
 import {
@@ -131,6 +132,8 @@ interface EditorState {
   activeAiPatchContainerId: string | null;
   activeAiSubMaskId: string | null;
   isMaskControlHovered: boolean;
+  maskHover: MaskHoverTarget | null;
+  isMaskOverlayHidden: boolean;
   isGeneratingAiMask: boolean;
   isGeneratingAi: boolean;
   aiDenoiseProgress: Record<string, number>;
@@ -327,6 +330,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   aiUpscaleProgress: {},
   aiShakeReductionProgress: {},
   isMaskControlHovered: false,
+  maskHover: null,
+  isMaskOverlayHidden: false,
   wgpuPhase: 'hidden',
   patchesSentToBackend: new Set<string>(),
 

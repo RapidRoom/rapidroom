@@ -25,6 +25,7 @@ import {
   enqueueLibraryMetadataWrite,
   getPendingLibraryVisibleOrder,
 } from '../utils/libraryMetadataWrites';
+import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { getGroupingMode } from '../utils/groupingMode';
 
 const resolveTargetPaths = (paths?: string[], exact = false) => {
@@ -181,6 +182,7 @@ const applyWithAutoAdvance = (changedPaths: string[], apply: () => void) => {
 
 export function useLibraryActions(handleImageSelect?: (path: string, openInEditor?: boolean) => void) {
   const handleRate = useCallback((newRating: number, paths?: string[], toggle = true) => {
+    if (!guardOfflineCommand(Invokes.SetRatingForPaths)) return;
     const { imageRatings, imageList, setLibrary } = useLibraryStore.getState();
 
     const { selectedPaths, expandedPaths: pathsToRate, applyToStack } = resolveTargetPaths(paths);
@@ -237,6 +239,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
   }, []);
 
   const handleSetFlag = useCallback((flag: ImageFlag | null, paths?: string[], options?: { exact?: boolean }) => {
+    if (!guardOfflineCommand(Invokes.SetFlagForPaths)) return;
     const { expandedPaths, applyToStack } = resolveTargetPaths(paths, options?.exact);
     if (expandedPaths.length === 0) return;
 
@@ -280,6 +283,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
   );
 
   const handleSetColorLabel = useCallback((color: string | null, paths?: string[]) => {
+    if (!guardOfflineCommand(Invokes.SetColorLabelForPaths)) return;
     const { libraryActivePath, imageList, setLibrary } = useLibraryStore.getState();
     const selectedImage = photoEditorImage();
 
@@ -325,6 +329,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
   }, []);
 
   const handleTagsChanged = useCallback((changedPaths: string[], change: TagChange, failedPaths: string[] = []) => {
+    if (!guardOfflineCommand(Invokes.AddTagForPaths)) return;
     const { imageList } = useLibraryStore.getState();
     const groupingMode = getGroupingMode();
     const failed = new Set(failedPaths);
@@ -342,6 +347,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
   }, []);
 
   const handleUpdateExif = useCallback(async (paths: Array<string> | undefined, updates: Record<string, string>) => {
+    if (!guardOfflineCommand(Invokes.UpdateExifFields)) return;
     const { multiSelectedPaths, setLibrary } = useLibraryStore.getState();
     const { selectedImage, setEditor } = useEditorStore.getState();
 

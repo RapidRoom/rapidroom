@@ -19,6 +19,8 @@ vi.mock('@clerk/react', () => ({
   },
 }));
 vi.mock('@tauri-apps/plugin-os', () => ({ platform: () => 'linux' }));
+// The real Clerk UI module graph takes longer to import than act() waits for (#697).
+vi.mock('@clerk/ui', () => ({ ui: { ClerkUI: class {} } }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const settingsInitial = useSettingsStore.getState();

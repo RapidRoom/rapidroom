@@ -1,0 +1,15 @@
+/* Lightroom workspace shows Transform or Lens alone. The other regions stay
+   mounted and are concealed here, instead of unmounting them behind a
+   conditional that re-indents the upstream JSX. */
+[data-crop-mode='transform'] [data-crop-section='header'],
+[data-crop-mode='lens'] [data-crop-section='header'],
+[data-crop-mode='transform'] [data-crop-section='lens'],
+[data-crop-mode='lens'] [data-crop-section='transform'] {
+  display: none;
+}
+
+/* The concealed Lens sibling would otherwise make Tailwind's space-y-6
+   add a trailing margin to Transform in the embedded panel. */
+[data-crop-mode='transform'] [data-crop-section='transform'] {
+  margin-block-end: 0;
+}

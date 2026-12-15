@@ -5,6 +5,7 @@
 // Extracted from App.tsx (glue plan #512, item 14) so the upstream app shell
 // only keeps one hook call and prop spreads. Behaviour is unchanged.
 import { useEffect, useRef } from 'react';
+import { RapidRoomViewBoundary } from '../components/views/rapidroom/RapidRoomViewBoundary';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useUIStore } from '../store/useUIStore';
 import type { LibraryViewMode } from '../types/settings';
@@ -76,5 +77,6 @@ export function useRapidRoomApp({
     rootClasses,
     modalsProps: { ...modals, refreshImageList: handleLibraryRefresh },
     libraryViewProps: libraryView,
+    ViewBoundary: RapidRoomViewBoundary,
   };
 }
