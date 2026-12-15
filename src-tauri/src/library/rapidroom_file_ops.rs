@@ -2221,14 +2221,7 @@ mod associated_xmp_sidecar_tests {
         path.to_string_lossy().into_owned()
     }
 
-    fn catalog_guard() -> std::sync::MutexGuard<'static, ()> {
-        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        static DIRECTORY: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
-        let guard = LOCK.lock().unwrap();
-        let directory = DIRECTORY.get_or_init(|| tempfile::tempdir().unwrap());
-        crate::catalog::index::init(&directory.path().join("catalog"));
-        guard
-    }
+    use crate::catalog::index::rapidroom_tests::catalog_guard;
 
     fn record_xmp_state(path: &Path) {
         crate::catalog::index::set_xmp_state(

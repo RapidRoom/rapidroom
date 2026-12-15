@@ -1,3 +1,5 @@
+#[cfg(test)]
+pub(crate) mod rapidroom_tests;
 pub mod roots;
 pub mod rows;
 pub mod scanner;

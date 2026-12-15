@@ -681,15 +681,18 @@ fn sidecar_writes_and_interleaved_xmp_writes_are_readable_through_the_catalog() 
         r#"{"rating":1,"rating_is_explicit":true,"tags":["user:Family","user:Beach"],"adjustments":null}"#,
     )
     .unwrap();
-    index::init(&dir.path().join("catalog"));
+    let _catalog = index::rapidroom_tests::catalog_guard();
     crate::metadata::sidecar::update_sidecar_file(&sidecar, |metadata| {
         metadata.rating = 4;
     })
     .unwrap();
     index::flush();
+    let file = index::rows::FileRef::of(&raw).unwrap();
     let rating = index::get()
         .unwrap()
-        .read(|conn| conn.query_row("SELECT rating FROM images", [], |row| row.get::<_, i64>(0)))
+        .read(|conn| conn.query_row("SELECT images.rating FROM images JOIN files USING (file_id) JOIN dirs USING (dir_id)
+             WHERE root_id = ?1 AND rel_path = ?2 AND files.name = ?3 AND copy_tag = ''",
+            [&file.root.id, &file.rel_dir, &file.name], |row| row.get::<_, i64>(0)))
         .unwrap();
     assert_eq!(rating, 4);
 
@@ -722,5 +725,4 @@ fn sidecar_writes_and_interleaved_xmp_writes_are_readable_through_the_catalog() 
     assert_eq!(state.hash, content_hash(content.as_bytes()));
     assert_eq!(state.base["rating"], 4);
     configure(&crate::app::settings::AppSettings::default());
-    let _ = dir.keep();
 }

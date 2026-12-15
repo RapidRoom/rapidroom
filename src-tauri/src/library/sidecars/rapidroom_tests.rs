@@ -34,7 +34,7 @@ mod jpeg_rating_preservation_tests {
 mod batch_analysis_publication_tests {
     use super::*;
     use serde_json::json;
-    use std::sync::{OnceLock, mpsc};
+    use std::sync::mpsc;
 
     #[test]
     fn publication_preserves_metadata_written_during_analysis() {
@@ -97,9 +97,7 @@ mod batch_analysis_publication_tests {
 
     #[test]
     fn publication_updates_the_catalog_edited_flag() {
-        static INDEX_DIRECTORY: OnceLock<tempfile::TempDir> = OnceLock::new();
-        let index_directory = INDEX_DIRECTORY.get_or_init(|| tempfile::tempdir().unwrap());
-        crate::catalog::index::init(&index_directory.path().join("catalog"));
+        let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
         let directory = tempfile::tempdir().unwrap();
         let source = directory.path().join("auto-adjust.png");
         let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(&source);
