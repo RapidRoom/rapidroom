@@ -375,7 +375,7 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
         markEditorDraftLoaded(path, cached.adjustments);
         setEditor({ adjustments: cached.adjustments });
         resetHistory(cached.adjustments, path);
-        void loadSavedHistory(path, { unverifiedCache: () => cacheUnverified });
+        void loadSavedHistory(path, { catalogBase: cached.adjustments, unverifiedCache: () => cacheUnverified });
         prevAdjustmentsRef.current = { path, adjustments: cached.adjustments };
 
         setLibrary({ isViewLoading: false });
@@ -424,11 +424,11 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
               markEditorDraftLoaded(path, freshAdjustments);
               setEditor({ adjustments: freshAdjustments });
               resetHistory(freshAdjustments, path);
-              void loadSavedHistory(path);
+              void loadSavedHistory(path, { catalogBase: freshAdjustments });
               prevAdjustmentsRef.current = { path, adjustments: freshAdjustments };
               globalImageCache.set(path, { ...cached, adjustments: freshAdjustments });
             } else if (cacheMatchesDisk && hasDeferredCacheHistoryMismatch(path)) {
-              void loadSavedHistory(path);
+              void loadSavedHistory(path, { catalogBase: cached.adjustments });
             }
           })
           .catch((err) => console.error('Failed background metadata sync on cache hit:', err));

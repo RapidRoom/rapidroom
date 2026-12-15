@@ -283,7 +283,7 @@ export default function MetadataPanel() {
         focusValue !== undefined && focusValue !== null && focusValue !== '' ? String(focusValue) : null;
       // The metadata value stays exiftool's `inf`. The panel shows the infinity glyph.
       const focusDistance = focusText === 'inf' ? '∞' : focusText;
-      const handledKeys = [...cameraGridKeys, 'LensModel'];
+      const handledKeys = [...cameraGridKeys, 'LensModel', 'FocusDistance'];
       const otherExifEntries = Object.entries(exif)
         .filter(([key]) => !handledKeys.includes(key))
         .sort(([keyA], [keyB]) => keyA.localeCompare(keyB));

@@ -1007,7 +1007,7 @@ fn migrate_tagging_shortcuts(settings: &mut AppSettings) {
         .flatten()
         .map(|shortcut| {
             shortcut
-                .split('>')
+                .split(['>', '|'])
                 .map(str::trim)
                 .filter(|segment| !segment.is_empty())
                 .map(str::to_string)
@@ -1477,10 +1477,8 @@ fn read_settings_file(path: &Path) -> Result<AppSettings, String> {
         return Ok(AppSettings::default());
     }
     let content = fs::read_to_string(path).map_err(|error| error.to_string())?;
-    if !matches!(
-        serde_json::from_str::<Value>(&content),
-        Ok(Value::Object(_))
-    ) {
+    let json = content.strip_prefix('\u{feff}').unwrap_or(&content);
+    if !matches!(serde_json::from_str::<Value>(json), Ok(Value::Object(_))) {
         let backup = backup_corrupt_settings(path, &content)?;
         return Err(format!(
             "Settings file {} is not a valid JSON object. The original was copied to {}.",
@@ -1488,7 +1486,7 @@ fn read_settings_file(path: &Path) -> Result<AppSettings, String> {
             backup.display()
         ));
     }
-    Ok(settings_from_disk_json(&content))
+    Ok(settings_from_disk_json(json))
 }
 
 fn read_settings_from_disk(app_handle: &AppHandle) -> Result<AppSettings, String> {
