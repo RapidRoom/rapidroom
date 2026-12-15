@@ -278,6 +278,7 @@ fn darktable_round_trip_keeps_labels_internal_tags_and_name() {
 
 #[test]
 fn darktable_labels_follow_rapidroom_label_changes_only() {
+    let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
     let _card = CardMode::off();
     let _policy = Policy::set(false, false);
     let p = photo();

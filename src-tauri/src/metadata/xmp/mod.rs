@@ -443,7 +443,15 @@ fn reconcile_file(source: &Path, sidecar: &Path, path: &Path, explicit: bool) ->
             return Reconciled::default();
         }
         let parsed = crate::metadata::xmp_dom::metadata(&content);
-        let preview = rapidroom_writer::merge(path, sidecar, &current, &base, &xmp, &parsed, None);
+        let preview = rapidroom_writer::merge(
+            path,
+            sidecar,
+            &current,
+            state.as_ref().map(|_| &base),
+            &xmp,
+            &parsed,
+            None,
+        );
         let changed = preview != current.meta;
         let _guard = if changed {
             if !explicit {

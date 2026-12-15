@@ -1,3 +1,4 @@
+use super::super::fields::Fields;
 use super::*;
 
 /// How XMP sidecars are named and how edits on both sides are merged.
@@ -871,6 +872,7 @@ pub fn agreement_after_write(
     saved_tags: &[String],
     metadata: &ImageMetadata,
     base: &SyncBase,
+    actual: &Fields,
 ) -> SyncBase {
     let ours: Vec<&str> = saved_tags
         .iter()
@@ -888,16 +890,25 @@ pub fn agreement_after_write(
             keywords.push(keyword.clone());
         }
     }
-    let rating = rapidroom_rating(metadata).unwrap_or(0);
-    let label = xmp_label_of(saved_tags);
+    let culling = culling::resolve(culling::Input {
+        base: None,
+        agreement: base,
+        current: metadata,
+        theirs: actual,
+        packet_rating: written.rating,
+        policy: XmpCullingUpdate::Preserve,
+        direct: false,
+        newest_wins: false,
+        xmp_newer: false,
+    });
+    debug_assert_eq!(
+        (culling.xmp.rating, culling.xmp.flag, &culling.xmp.label),
+        (actual.rating, actual.flag, &actual.label)
+    );
     SyncBase {
         file: None,
         keywords: Some(keywords),
-        rating: (written.rating.map_or(0, i16::from) == rating)
-            .then_some(rating)
-            .or(base.rating),
-        label: (packet_label(written).unwrap_or_default() == label)
-            .then_some(label)
-            .or_else(|| base.label.clone()),
+        rating: culling.new_base.rating,
+        label: culling.new_base.label,
     }
 }

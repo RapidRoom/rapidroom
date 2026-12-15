@@ -667,3 +667,92 @@ fn newest_wins_imports_a_flag_only_edit() {
         assert_eq!(load_sidecar(&p.sidecar).flag, Some(ImageFlag::Pick));
     });
 }
+
+#[test]
+fn explicit_rating_clear_discards_a_rating_encoded_reject() {
+    for recorded in [false, true] {
+        let p = Photo::new();
+        if recorded {
+            p.rate(3);
+        }
+        fs::write(&p.xmp, test_packet(-1, false)).unwrap();
+        let snapshot = p.edit(|metadata| apply_user_rating(metadata, 0));
+        assert!(sync_metadata_to_xmp(&p.raw, &p.sidecar, &snapshot, true));
+        assert_eq!(p.base().rating, Some(0), "recorded base: {recorded}");
+        assert_eq!(p.base().flag, Some(None), "recorded base: {recorded}");
+        let saved = load_sidecar(&p.sidecar);
+        assert_eq!(saved.rating, 0);
+        assert!(saved.flag.is_none());
+    }
+}
+
+#[test]
+fn local_flag_edits_keep_stars_when_external_rating_reject_loses() {
+    for (initial, edited) in [(None, Some(ImageFlag::Pick)), (Some(ImageFlag::Pick), None)] {
+        let p = Photo::new();
+        p.rate(3);
+        if initial.is_some() {
+            let snapshot = p.edit(|metadata| sidecar::apply_user_flag(metadata, initial));
+            assert!(sync_metadata_to_xmp(&p.raw, &p.sidecar, &snapshot, true));
+        }
+        fs::write(&p.xmp, test_packet(-1, false)).unwrap();
+        let snapshot = p.edit(|metadata| sidecar::apply_user_flag(metadata, edited));
+        assert!(sync_metadata_to_xmp(&p.raw, &p.sidecar, &snapshot, true));
+        assert_eq!(p.base().rating, Some(3));
+        assert_eq!(p.base().flag, Some(edited));
+        let saved = load_sidecar(&p.sidecar);
+        assert_eq!(saved.rating, 3);
+        assert_eq!(saved.flag, edited);
+    }
+}
+
+#[test]
+fn external_rating_only_edit_keeps_a_local_flag_edit() {
+    with_newest_wins(true, || {
+        for (initial, edited) in [(None, Some(ImageFlag::Pick)), (Some(ImageFlag::Pick), None)] {
+            let p = Photo::new();
+            p.rate(3);
+            if initial.is_some() {
+                let snapshot = p.edit(|metadata| sidecar::apply_user_flag(metadata, initial));
+                assert!(sync_metadata_to_xmp(&p.raw, &p.sidecar, &snapshot, true));
+            }
+            fs::write(&p.xmp, test_packet(4, initial.is_some())).unwrap();
+            let snapshot = p.edit(|metadata| sidecar::apply_user_flag(metadata, edited));
+            assert!(sync_metadata_to_xmp(&p.raw, &p.sidecar, &snapshot, true));
+            assert_eq!(p.base().rating, Some(4));
+            assert_eq!(p.base().flag, Some(edited));
+            let saved = load_sidecar(&p.sidecar);
+            assert_eq!(saved.rating, 4);
+            assert_eq!(saved.flag, edited);
+        }
+    });
+}
+
+#[test]
+fn separate_reject_agreement_allows_a_later_unreject_and_rerate() {
+    with_newest_wins(true, || {
+        let p = Photo::new();
+        p.rate(3);
+        fs::write(
+            &p.xmp,
+            test_packet(5, false).replace(r#"pick="0""#, r#"pick="-1""#),
+        )
+        .unwrap();
+        save_develop(&p);
+        assert_eq!(p.base().rating, Some(5));
+        assert_eq!(p.base().flag, Some(Some(ImageFlag::Reject)));
+        assert_eq!(
+            load_sidecar(&p.sidecar).extra[rapidroom::SYNC_BASE_KEY]["rating"],
+            5
+        );
+
+        fs::write(&p.xmp, test_packet(4, false)).unwrap();
+        save_develop(&p);
+        assert_eq!(p.base().rating, Some(4));
+        assert_eq!(p.base().flag, Some(None));
+        let saved = load_sidecar(&p.sidecar);
+        assert_eq!(saved.rating, 4);
+        assert!(saved.flag.is_none());
+        assert_eq!(saved.extra[rapidroom::SYNC_BASE_KEY]["rating"], 4);
+    });
+}

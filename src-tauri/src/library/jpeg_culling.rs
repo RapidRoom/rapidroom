@@ -219,11 +219,27 @@ fn restore_one_with(
     })?;
     if settings.enable_xmp_sync.unwrap_or(false) {
         metadata.rating = exif_processing::resolve_rating(&item.source, &metadata);
-        xmp::sync_metadata_to_xmp(
+        let label = |fields: &Fields| {
+            fields
+                .tags
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .find_map(|tag| tag.strip_prefix(crate::library::tagging::COLOR_TAG_PREFIX))
+                .map(str::to_owned)
+        };
+        let culling = if label(&item.before) != label(&item.expected) {
+            xmp::rapidroom::XmpCullingUpdate::AllWithLabelEdit
+        } else {
+            xmp::rapidroom::XmpCullingUpdate::All
+        };
+        xmp::rapidroom::sync_xmp_retaining_subjects(
             &item.source,
             &item.sidecar,
             &metadata,
             settings.create_xmp_if_missing.unwrap_or(false),
+            culling,
+            |_| true,
         );
     }
     Ok(())

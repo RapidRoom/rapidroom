@@ -12,6 +12,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
+#[path = "rapidroom_culling.rs"]
+pub(crate) mod culling;
 #[path = "rapidroom_writer.rs"]
 pub(crate) mod rapidroom_writer;
 #[path = "../rapidroom_xmp.rs"]

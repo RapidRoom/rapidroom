@@ -96,48 +96,30 @@ pub(crate) fn merge(
     path: &Path,
     sidecar: &Path,
     current: &ImageMetadata,
-    base: &Fields,
+    base: Option<&Fields>,
     theirs: &Fields,
     parsed: &xmp_dom::Metadata,
     request: Option<&Request<'_>>,
 ) -> Meta {
-    let mut changes = fields::merge(base, theirs, &current.meta);
-    if let Some(request) = request.filter(|r| r.snapshot.is_some()) {
-        // Without a base, fields::merge already protects non-default values and
-        // explicit clears. Compare synced values as written (a reject hides stars).
-        let ours = base.written(&current.meta);
-        if request.culling.writes_rating() {
-            let local_rating = match base.rating {
-                Some(_) => ours.rating != base.rating,
-                None => current.rating_is_explicit,
-            };
-            if local_rating {
-                changes.rating = None;
-                // A reject encoded by the losing rating is part of that edit.
-                // An independent pick field alongside positive stars still merges.
-                if parsed.rating == Some(XMP_REJECTED_RATING) && current.rating > 0 {
-                    changes.flag = None;
-                }
-            }
-            if base.flag.is_some()
-                && ours.flag != base.flag
-                && (current.flag_is_explicit || changes.flag != Some(Some(ImageFlag::Pick)))
-            {
-                changes.flag = None;
-            }
-        }
-        let label_edit = match request.culling {
-            XmpCullingUpdate::Label | XmpCullingUpdate::AllWithLabelEdit => true,
-            XmpCullingUpdate::All => base.label.is_some() && ours.label != base.label,
-            XmpCullingUpdate::Preserve => false,
-        };
-        if label_edit {
-            changes.label = None;
-        }
-    }
-    if request.is_some_and(|r| r.rewrite) && base.keywords.is_none() {
-        changes.keywords = None;
-    } else if let Some(paths) = &mut changes.keywords {
+    let policy = XmpPolicy::current();
+    let agreed = SyncBase::for_xmp(current, path);
+    let resolution = super::culling::resolve(super::culling::Input {
+        base,
+        agreement: &agreed,
+        current,
+        theirs,
+        packet_rating: parsed.rating,
+        policy: request.map_or(XmpCullingUpdate::All, |request| request.culling),
+        direct: request.is_some_and(|request| request.snapshot.is_some()),
+        newest_wins: policy.newest_wins,
+        xmp_newer: is_newer(path, sidecar),
+    });
+    let mut merged = resolution.rrdata;
+    let mut keywords =
+        fields::merge(base.unwrap_or(&Fields::default()), theirs, &current.meta).keywords;
+    if request.is_some_and(|r| r.rewrite) && base.is_none_or(|base| base.keywords.is_none()) {
+        keywords = None;
+    } else if let Some(paths) = &mut keywords {
         let rules = export_keywords::rules();
         paths.0.retain(|path| {
             current.keywords.contains(path)
@@ -147,48 +129,21 @@ pub(crate) fn merge(
                         .is_none_or(|rules| !export_keywords::is_private(path, rules)))
         });
     }
-    let mut merged = current.meta.clone();
-    changes.apply(&mut merged);
-    if XmpPolicy::current().newest_wins {
-        let agreed = SyncBase::for_xmp(current, path);
-        let newer = is_newer(path, sidecar);
-        if let Some(rating) = agreed.rating {
-            let packet_rating = parsed.rating.map_or(0, i16::from);
-            let ours = rapidroom_rating(current).unwrap_or(0);
-            if xmp_wins(&packet_rating, &ours, &rating, newer) {
-                let mut imported = current.clone();
-                apply_xmp_rating(&mut imported, packet_rating);
-                merged.rating = imported.rating;
-                merged.rating_is_explicit = imported.rating_is_explicit;
-                merged.flag = theirs.flag.unwrap_or(imported.flag);
-                merged.flag_is_explicit = imported.flag_is_explicit;
-            } else {
-                merged.rating = current.rating;
-                // Only a losing rating edit loses its flag too. A flag-only
-                // change still goes through the ordinary field merge.
-                if packet_rating != rating && packet_rating != ours {
-                    merged.flag = current.flag;
-                }
-            }
-        }
-        if let Some(label) = agreed.label {
-            let theirs = packet_label(parsed).unwrap_or_default();
-            let ours = xmp_label_of(&current.legacy_tags().unwrap_or_default());
-            merged.label = if xmp_wins(&theirs, &ours, &label, newer) {
-                (!theirs.is_empty()).then(|| theirs.to_lowercase())
-            } else {
-                current.label.clone()
-            };
-        }
-        if let Some(old) = agreed.keywords {
-            let packet = PacketKeywords::new(parsed);
-            let present = packet.keywords();
-            merged.keywords.retain(|path| {
-                let term = path.join("|");
-                !old.contains(&term)
-                    || (current.keywords.contains(path) && present.contains(&term.as_str()))
-            });
-        }
+    Fields {
+        keywords,
+        ..Fields::default()
+    }
+    .apply(&mut merged);
+    if policy.newest_wins
+        && let Some(old) = agreed.keywords
+    {
+        let packet = PacketKeywords::new(parsed);
+        let present = packet.keywords();
+        merged.keywords.retain(|path| {
+            let term = path.join("|");
+            !old.contains(&term)
+                || (current.keywords.contains(path) && present.contains(&term.as_str()))
+        });
     }
     merged
 }
@@ -264,11 +219,13 @@ fn write_xmp(
     };
     let parsed = xmp_dom::metadata(content);
     let mut base = Fields::default();
+    let mut has_base = false;
     let mut agreed = SyncBase::default();
     let previous = metadata.meta.clone();
     if existing.is_some() && !repaired {
         if let Some(state) = index::xmp_state(path) {
             base = Fields::from_json(&state.base);
+            has_base = true;
         }
         agreed = SyncBase::for_xmp(metadata, path);
         let mut known = base.known_keywords().to_vec();
@@ -278,7 +235,7 @@ fn write_xmp(
             path,
             sidecar,
             metadata,
-            &base,
+            has_base.then_some(&base),
             &theirs,
             &parsed,
             Some(&request),
@@ -328,8 +285,14 @@ fn write_xmp(
     if policy.newest_wins {
         let (tags, _) =
             visible_tags_with_rules(&metadata.legacy_tags().unwrap_or_default(), &rules);
-        let agreement = agreement_after_write(&xmp_dom::metadata(output), &tags, metadata, &agreed)
-            .agreed_with(path);
+        let agreement = agreement_after_write(
+            &xmp_dom::metadata(output),
+            &tags,
+            metadata,
+            &agreed,
+            &actual,
+        )
+        .agreed_with(path);
         if agreement != SyncBase::read(metadata) {
             agreement.store(metadata);
             changed = true;
