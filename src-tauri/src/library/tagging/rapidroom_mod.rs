@@ -472,8 +472,8 @@ pub(super) fn clear_tags_in_tree(
                     &keep,
                 );
             }
-            if changed && let Some(source) = rrdata_source_path(path) {
-                crate::metadata::sidecar::notify_written(&source, path, &metadata);
+            if changed && rrdata_source_path(path).is_some() {
+                crate::metadata::sidecar::note_rapidroom_sidecar_written(path, &metadata);
             }
         }
     }

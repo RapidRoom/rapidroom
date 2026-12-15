@@ -7,7 +7,6 @@ use crate::catalog::index::{self, XmpState};
 use crate::decode::formats::{
     is_raw_file, is_supported_image_file, is_video_file, is_video_project_file,
 };
-use crate::library::file_ops::write_file_atomic;
 use crate::metadata::sidecar::{
     ImageMetadata, Meta, get_primary_sidecar_path, load_sidecar, try_load, update_sidecar,
 };
@@ -37,7 +36,6 @@ pub fn extract_xmp_hierarchy(content: &str) -> Vec<String> {
     extract_list(content, fields::HIERARCHY)
 }
 
-const NEW_XMP: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"RapidRAW\">\n <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  <rdf:Description rdf:about=\"\">\n  </rdf:Description>\n </rdf:RDF>\n</x:xmpmeta>\n";
 const LISTING_TTL: Duration = Duration::from_secs(10);
 const FRESH: Duration = Duration::from_secs(2);
 const XMP_LOCK_STRIPES: usize = 16;
@@ -62,7 +60,6 @@ struct Listing {
 
 struct Targets {
     existing: Vec<PathBuf>,
-    new: PathBuf,
 }
 
 #[derive(Default)]
@@ -223,22 +220,8 @@ fn listing(dir: &Path, max_age: Duration) -> Option<Arc<Listing>> {
     Some(listing)
 }
 
-pub fn forget_dir(dir: &Path) {
-    lock(&LISTINGS).remove(dir);
-}
-
-fn note_created(path: &Path) {
-    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-        return;
-    };
-    if let Some(listing) = lock(&LISTINGS).get_mut(listing_dir(path)) {
-        Arc::make_mut(listing).xmps.push(name.to_string());
-    }
-}
-
 fn targets(source: &Path, max_age: Duration) -> Option<Targets> {
     let name = source.file_name()?.to_str()?;
-    let stem = source.file_stem()?.to_str()?;
     if is_xmp(name) {
         return None;
     }
@@ -257,23 +240,27 @@ fn targets(source: &Path, max_age: Duration) -> Option<Targets> {
             .get(&xmp.to_lowercase())
             .is_some_and(|names| names.iter().any(|owner| owner.to_lowercase() == lower))
     };
-    let short = format!("{stem}.xmp");
     let full = format!("{name}.xmp");
-    Some(Targets {
-        existing: found
-            .xmps
-            .iter()
-            .filter(|xmp| owns(xmp))
-            .map(|xmp| source.with_file_name(xmp))
-            .collect(),
-        new: source.with_file_name(
-            if owns(&short) && !crate::app::settings::cached_xmp_policy().darktable_names {
-                short
-            } else {
-                full
-            },
-        ),
-    })
+    let mut existing: Vec<PathBuf> = found
+        .xmps
+        .iter()
+        .filter(|xmp| owns(xmp))
+        .map(|xmp| source.with_file_name(xmp))
+        .collect();
+    let darktable = rapidroom::XmpPolicy::current().darktable_names;
+    existing.sort_by_key(|path| {
+        let modified = fs::metadata(path)
+            .and_then(|metadata| metadata.modified())
+            .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+        let full_name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.eq_ignore_ascii_case(&full));
+        let preferred = full_name == darktable;
+        (std::cmp::Reverse(modified), if preferred { 0 } else { 1 })
+    });
+    existing.truncate(1);
+    Some(Targets { existing })
 }
 
 fn is_shared_sidecar(source: &Path, sidecar: &Path) -> bool {
@@ -374,6 +361,19 @@ fn record(path: &Path, stamp: Stamp, hash: String, base: &Fields) {
     );
 }
 
+fn record_rapidroom_write(path: &Path, metadata: &ImageMetadata) {
+    if let Some(stamp) = Stamp::read(path)
+        && let Ok(bytes) = fs::read(path)
+    {
+        record(
+            path,
+            stamp,
+            content_hash(&bytes),
+            &Fields::written(&metadata.meta),
+        );
+    }
+}
+
 fn reconcile(source_path: &Path, sidecar_path: &Path, explicit: bool) -> Reconciled {
     if !updates_xmp()
         || !is_shared_sidecar(source_path, sidecar_path)
@@ -387,7 +387,6 @@ fn reconcile(source_path: &Path, sidecar_path: &Path, explicit: bool) -> Reconci
     if targets.existing.is_empty() {
         return Reconciled::default();
     }
-    let _guard = lock_xmp(source_path);
     let mut outcome = Reconciled::default();
     for path in &targets.existing {
         let file = reconcile_file(source_path, sidecar_path, path, explicit);
@@ -488,11 +487,10 @@ fn reconcile_file(source: &Path, sidecar: &Path, path: &Path, explicit: bool) ->
     }
 }
 
-fn write_now(source: &Path, sidecar: &Path, keywords: bool) -> bool {
+fn write_now(source: &Path, sidecar: &Path, _keywords: bool) -> bool {
     if !updates_xmp() || crate::library::file_ops::is_card_read_only_path(source) {
         return true;
     }
-    let _guard = lock_xmp(source);
     let Some(targets) = targets(source, LISTING_TTL) else {
         return true;
     };
@@ -503,84 +501,17 @@ fn write_now(source: &Path, sidecar: &Path, keywords: bool) -> bool {
         return true;
     }
     let (metadata, _) = read_current(source, sidecar);
-    if targets.existing.is_empty() {
-        if !CREATE_XMP.load(Ordering::Relaxed) || Fields::is_blank(&metadata.meta) {
-            return true;
-        }
-        return match self::targets(source, FRESH) {
-            Some(fresh) if fresh.existing.is_empty() => {
-                write_xmp(&fresh.new, false, &metadata, false)
-            }
-            Some(_) => false,
-            None => true,
-        };
-    }
-    let mut done = true;
-    for path in &targets.existing {
-        done &= write_xmp(path, true, &metadata, keywords);
-    }
-    done
-}
-
-fn write_xmp(path: &Path, existing: bool, metadata: &ImageMetadata, keywords: bool) -> bool {
-    let before = Stamp::read(path);
-    if before.is_some() != existing {
-        forget_dir(listing_dir(path));
-        return false;
-    }
-    let state = index::xmp_state(path);
-    let wanted = Fields::written(&metadata.meta);
-    if existing
-        && !keywords
-        && state.as_ref().is_some_and(|state| {
-            Fields::from_json(&state.base) == wanted
-                && before
-                    .is_some_and(|stamp| index::xmp_stamp_matches((state.size, state.mtime), stamp))
-        })
+    if targets.existing.is_empty()
+        && (!CREATE_XMP.load(Ordering::Relaxed) || Fields::is_blank(&metadata.meta))
     {
         return true;
     }
-    let content = if existing {
-        match fs::read_to_string(path) {
-            Ok(content) => content,
-            Err(e) => {
-                log::warn!("Failed to read XMP sidecar {}: {}", path.display(), e);
-                return e.kind() == std::io::ErrorKind::InvalidData;
-            }
-        }
-    } else {
-        NEW_XMP.to_string()
-    };
-    let Some(doc) = rdf::parse(&content) else {
-        log::warn!("Unreadable XMP sidecar {}", path.display());
-        return true;
-    };
-    let base = state
-        .as_ref()
-        .map(|state| Fields::from_json(&state.base))
-        .unwrap_or_default();
-    let Some(updated) = fields::patch(&doc, &metadata.meta, &base, keywords) else {
-        if let Some(stamp) = before
-            && base != wanted
-        {
-            record(path, stamp, content_hash(content.as_bytes()), &wanted);
-        }
-        return true;
-    };
-    if Stamp::read(path) != before {
-        return false;
-    }
-    if let Err(e) = write_file_atomic(path, updated.as_bytes()) {
-        log::warn!("Failed to write XMP sidecar {}: {}", path.display(), e);
-        return false;
-    }
-    if !existing {
-        note_created(path);
-    }
-    if let Some(after) = Stamp::read(path) {
-        record(path, after, content_hash(updated.as_bytes()), &wanted);
-    }
-    true
+    rapidroom::sync_metadata_to_xmp(
+        source,
+        sidecar,
+        &metadata,
+        CREATE_XMP.load(Ordering::Relaxed),
+    )
 }
 
 #[cfg(test)]

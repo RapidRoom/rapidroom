@@ -67,14 +67,12 @@ pub fn sync_metadata_from_xmp(
     sync_metadata_from_xmp_with(source_path, sidecar_path, metadata, XmpPolicy::current())
 }
 
-static XMP_LOCK: Mutex<()> = Mutex::new(());
-
 pub fn sync_metadata_to_xmp(
     source_path: &Path,
     sidecar_path: &Path,
     metadata: &ImageMetadata,
     create_if_missing: bool,
-) {
+) -> bool {
     sync_xmp_retaining_subjects(
         source_path,
         sidecar_path,
@@ -82,7 +80,7 @@ pub fn sync_metadata_to_xmp(
         create_if_missing,
         XmpCullingUpdate::All,
         |_| true,
-    );
+    )
 }
 
 #[cfg(all(test, unix))]

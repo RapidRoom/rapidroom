@@ -952,11 +952,11 @@ pub fn sync_xmp_retaining_subjects(
     create_if_missing: bool,
     culling: XmpCullingUpdate,
     retain_subject: impl Fn(&str) -> bool,
-) {
+) -> bool {
     if sidecar_path != get_primary_sidecar_path(source_path)
         || file_ops::ensure_card_writable(source_path).is_err()
     {
-        return;
+        return false;
     }
     let policy = XmpPolicy::current();
     let written = write_xmp(
@@ -968,10 +968,11 @@ pub fn sync_xmp_retaining_subjects(
         retain_subject,
         policy,
     );
-    // After XMP_LOCK is released: the sidecar lock always comes first.
-    if let Some(agreed) = written.filter(|_| policy.newest_wins) {
-        remember_agreement(sidecar_path, &agreed);
+    // After the shared XMP lock is released: the sidecar lock always comes first.
+    if let Some(agreed) = written.as_ref().filter(|_| policy.newest_wins) {
+        remember_agreement(sidecar_path, agreed);
     }
+    written.is_some()
 }
 
 /// Newest-wins: record what this write left both sides agreeing on, so a later
@@ -998,6 +999,42 @@ pub fn remember_agreement(sidecar_path: &Path, agreed: &SyncBase) {
     }
 }
 
+fn visible_tags(saved_tags: &[String]) -> (Vec<String>, HashSet<String>) {
+    let Some(rules) = crate::catalog::export_keywords::rules() else {
+        return (saved_tags.to_vec(), HashSet::new());
+    };
+    let paths: Vec<Vec<String>> = saved_tags
+        .iter()
+        .filter(|tag| !tag.starts_with(COLOR_TAG_PREFIX))
+        .map(|tag| {
+            tag.strip_prefix(USER_TAG_PREFIX)
+                .unwrap_or(tag)
+                .split('|')
+                .map(str::to_string)
+                .collect()
+        })
+        .collect();
+    let visible: HashSet<Vec<String>> = crate::catalog::export_keywords::visible(&paths, &rules)
+        .into_iter()
+        .collect();
+    let withheld: HashSet<String> = crate::catalog::export_keywords::withheld(&paths, &rules)
+        .into_iter()
+        .collect();
+    let tags = saved_tags
+        .iter()
+        .filter(|tag| {
+            if tag.starts_with(COLOR_TAG_PREFIX) {
+                return true;
+            }
+            let keyword = tag.strip_prefix(USER_TAG_PREFIX).unwrap_or(tag);
+            let path: Vec<String> = keyword.split('|').map(str::to_string).collect();
+            visible.contains(&path)
+        })
+        .cloned()
+        .collect();
+    (tags, withheld)
+}
+
 /// Writes the packet; returns the agreed state when the XMP holds what was planned.
 pub fn write_xmp(
     source_path: &Path,
@@ -1008,7 +1045,7 @@ pub fn write_xmp(
     retain_subject: impl Fn(&str) -> bool,
     policy: XmpPolicy,
 ) -> Option<SyncBase> {
-    let _xmp = XMP_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let _xmp = crate::metadata::xmp::lock_xmp(source_path);
     let existing = resolve_xmp_path_with(source_path, policy);
     if existing.is_none() && !create_if_missing {
         return None;
@@ -1074,6 +1111,7 @@ pub fn write_xmp(
     let current_tags = metadata.legacy_tags();
     let saved_tags = saved.as_ref().map_or(&current_tags, |saved| &saved.tags);
     let saved_tags = saved_tags.as_deref().unwrap_or_default();
+    let (saved_tags, withheld) = visible_tags(saved_tags);
     // A packet created here from the skeleton (new or repaired) has no base.
     let base = if policy.newest_wins && existing.is_some() && !repaired {
         saved
@@ -1106,10 +1144,14 @@ pub fn write_xmp(
             && !saved_tags.contains(&user_tag(keyword))
     };
     let retain = |tag: &str| {
-        retain_subject(tag) && !tag.strip_prefix(USER_TAG_PREFIX).is_some_and(removed_here)
+        let keyword = tag.strip_prefix(USER_TAG_PREFIX).unwrap_or(tag);
+        retain_subject(tag)
+            && !withheld.contains(keyword)
+            && !tag.strip_prefix(USER_TAG_PREFIX).is_some_and(removed_here)
     };
-    let plan = plan_keywords(&packet, saved_tags, &retain, &removed_in_xmp);
-    let label = xmp_label(saved_tags);
+    let held_back = |keyword: &str| removed_in_xmp(keyword) || withheld.contains(keyword);
+    let plan = plan_keywords(&packet, &saved_tags, &retain, &held_back);
+    let label = xmp_label(&saved_tags);
     let keep_label = keeps_xmp_value(
         &packet_label(&parsed).unwrap_or_default(),
         &label.clone().unwrap_or_default(),
@@ -1155,8 +1197,9 @@ pub fn write_xmp(
         log::error!("Failed to write XMP: {}", error);
         return None;
     }
+    crate::metadata::xmp::record_rapidroom_write(&path, metadata);
     Some(
-        agreement_after_write(&xmp_dom::metadata(&updated), saved_tags, metadata, &base)
+        agreement_after_write(&xmp_dom::metadata(&updated), &saved_tags, metadata, &base)
             .agreed_with(&path),
     )
 }
