@@ -617,10 +617,9 @@ fn copy_and_publish(
     let mut temp = tempfile::NamedTempFile::new_in(dest_parent)?;
     copy_fn(source, temp.path())?;
     temp.as_file_mut().sync_all()?;
+    transfer::drop_cached_pages(temp.as_file());
     if !transfer::identical(source, temp.path())? {
-        return Err(std::io::Error::other(
-            "Source changed while copying; source retained",
-        ));
+        return Err(transfer::copy_mismatch(source));
     }
     temp.persist_noclobber(dest).map_err(|e| e.error)?;
     Ok(())
