@@ -467,6 +467,7 @@ pub(super) fn mask_schema(local_adjustments: Value, partial: bool) -> Value {
             "visible":{"type":"boolean","default":true},
             "invert":{"type":"boolean","default":false},
             "opacity":number(0.0,100.0,"Container opacity percent; default 100."),
+            "refineEdge":number(0.0,100.0,"Fits the combined mask's edge to the photo's edges (colour guided filter); 0, the default, is off."),
             "adjustments":local_adjustments,
             "subMasks":{"type":"array","items":{"oneOf":variants},"description":"Replaces this container's components, not sibling containers. Components compose in array order."}
         }),

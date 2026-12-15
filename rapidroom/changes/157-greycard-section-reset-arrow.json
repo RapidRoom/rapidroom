@@ -1,0 +1,14 @@
+{
+  "id": "greycard-section-reset-arrow",
+  "title": "Reset arrow in each adjustment section header, shown only while the section differs from its defaults",
+  "category": "feature",
+  "landed": "2026-12-11",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation with Claude Code); idea from Greycard",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Each adjustment section has a small reset arrow that appears while its values are off their defaults, and resets just that section as one undo step.",
+  "notes": "Works in the default layout, compact density and Classic. The arrow's space is always reserved, so headers do not shift. It uses the same reset as the section's context menu."
+}

@@ -22,6 +22,7 @@ pub struct FolderNode {
     pub has_subdirs: bool,
     pub modified: u64,
     pub created: u64,
+    pub offline: bool,
 }
 
 fn has_subdirs(path: &Path) -> bool {
@@ -131,6 +132,7 @@ fn scan_dir_lazy(
                 has_subdirs: has_any_subdirs,
                 modified: to_secs(mod_time),
                 created: to_secs(cre_time),
+                offline: false,
             }))
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -196,7 +198,51 @@ fn get_folder_tree_sync(
         has_subdirs,
         modified,
         created,
+        offline: false,
     })
+}
+
+fn get_folder_tree_with_snapshot(
+    path: String,
+    expanded_folders: Vec<String>,
+    show_image_counts: bool,
+    app_handle: &AppHandle,
+) -> Result<FolderNode, String> {
+    let offline_node = |path: String, image_count: usize| {
+        let name = Path::new(&path)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.clone());
+        FolderNode {
+            name,
+            path,
+            children: Vec::new(),
+            is_dir: true,
+            image_count,
+            has_subdirs: false,
+            modified: 0,
+            created: 0,
+            offline: true,
+        }
+    };
+    let live = |node: FolderNode| {
+        crate::library::offline::mark_online(&node.path, &[]);
+        Ok(node)
+    };
+    match get_folder_tree_sync(path.clone(), expanded_folders, show_image_counts) {
+        Ok(node) if node.children.is_empty() && !node.has_subdirs => {
+            // An empty root may be the bare mountpoint of a share that is gone.
+            match crate::library::offline::offline_folder_rows(app_handle, &path, false) {
+                Some(count) => Ok(offline_node(path, count)),
+                None => live(node),
+            }
+        }
+        Ok(node) => live(node),
+        Err(error) => match crate::library::offline::offline_folder_rows(app_handle, &path, true) {
+            Some(count) => Ok(offline_node(path, count)),
+            None => Err(error),
+        },
+    }
 }
 
 #[tauri::command]
@@ -228,9 +274,10 @@ pub async fn get_folder_tree(
     path: String,
     expanded_folders: Vec<String>,
     show_image_counts: bool,
+    app_handle: AppHandle,
 ) -> Result<FolderNode, String> {
     match tauri::async_runtime::spawn_blocking(move || {
-        get_folder_tree_sync(path, expanded_folders, show_image_counts)
+        get_folder_tree_with_snapshot(path, expanded_folders, show_image_counts, &app_handle)
     })
     .await
     {
@@ -245,12 +292,18 @@ pub async fn get_pinned_folder_trees(
     paths: Vec<String>,
     expanded_folders: Vec<String>,
     show_image_counts: bool,
+    app_handle: AppHandle,
 ) -> Result<Vec<FolderNode>, String> {
     let result = tauri::async_runtime::spawn_blocking(move || {
         let results: Vec<Result<FolderNode, String>> = paths
             .par_iter()
             .map(|path| {
-                get_folder_tree_sync(path.clone(), expanded_folders.clone(), show_image_counts)
+                get_folder_tree_with_snapshot(
+                    path.clone(),
+                    expanded_folders.clone(),
+                    show_image_counts,
+                    &app_handle,
+                )
             })
             .collect();
 

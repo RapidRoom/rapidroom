@@ -1,0 +1,18 @@
+{
+  "id": "capture-date-helpers",
+  "title": "Per-photo capture-date fixes and safe date-folder moves",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "on370/rapidready @ 013c5bfcb19d210d413a531bd241aac64afdafbf (MIT), adapted for RapidRoom",
+  "commits": [
+    "https://github.com/on370/rapidready/commit/013c5bfcb19d210d413a531bd241aac64afdafbf"
+  ],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Fix a photo's capture date without touching the original, see which photos sit in the wrong date folder, and move them there after a full preview.",
+  "notes": "Adds a per-photo capture date stored in the RapidRoom sidecar (originals and EXIF untouched; shared by virtual copies and both halves of a RAW+JPEG pair) used by display, sorting, rename and export file names and export Copyright {year}. Exported files keep the camera's DateTimeOriginal. The date is not written to XMP. Folder display shifts change the shown time and the mismatch badge; photos in a shifted folder are flagged but not moved until they have their own date. Mismatch badge, filter and counts read one backend folder-date parser, which also plans the move; photos up to 04:00 the next day still belong to a day folder. The move keeps event names and subfolders, replaces year/month parents (2024/2024-12-31 to 2025/2025-01-01, 2024/12-31 to 2025/01-01), skips anything it can't map safely, and runs through the normal move with its lock, receipts and album updates."
+}
