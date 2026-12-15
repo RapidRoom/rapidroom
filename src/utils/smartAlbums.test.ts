@@ -7,6 +7,7 @@ import { Invokes } from '../types/invokes';
 import { RawStatus, SortDirection, type AlbumItem, type ImageFile, type SmartAlbum } from '../types/library';
 import { LibraryViewMode, type AppSettings } from '../types/settings';
 import { resetAlbumSyncState } from './albums';
+import { useFolderDateStore } from './folderDates';
 import {
   captureSmartAlbumRules,
   parseSmartAlbumRules,
@@ -192,5 +193,36 @@ describe('smart album evaluation', () => {
 
     expect(actual).toEqual(expected);
     expect(actual).toEqual(['/higher.raw', '/high.raw']);
+  });
+
+  it('keeps the date-differs-from-folder filter through a rule round-trip (#745)', () => {
+    useLibraryStore.setState({
+      filterCriteria: { colors: [], rating: 0, rawStatus: RawStatus.All, dateMismatch: true },
+      searchCriteria: { tags: [], text: '', mode: 'AND' },
+      sortCriteria: { key: 'name', order: SortDirection.Ascending },
+    });
+    useFolderDateStore.setState({
+      windows: { '/photos/2026-01-01': { start: '2026-01-01T00:00:00', end: '2026-01-02T04:00:00' } },
+    });
+    const dated = (name: string, date: string): ImageFile => ({
+      ...photo(`/photos/2026-01-01/${name}`, 100),
+      exif: { DateTimeOriginal: date },
+    });
+    const imageList = [dated('a.raw', '2026:01:01 12:00:00'), dated('b.raw', '2026:01:05 12:00:00')];
+    const rules = parseSmartAlbumRules(JSON.parse(JSON.stringify(captureSmartAlbumRules('/photos'))))!;
+    expect(rules.filter.dateMismatch).toBe(true);
+    const visible = computeSortedLibrary(
+      {
+        imageList,
+        imageRatings: {},
+        filterCriteria: rules.filter,
+        searchCriteria: rules.search,
+        sortCriteria: rules.sort,
+      },
+      { appSettings: { grouping: 'off' } },
+    ).map((image) => image.path);
+    expect(visible).toEqual(['/photos/2026-01-01/b.raw']);
+    const junk = { ...JSON.parse(JSON.stringify(rules)), filter: { ...rules.filter, dateMismatch: 'yes' } };
+    expect(parseSmartAlbumRules(junk)!.filter.dateMismatch).toBe(false);
   });
 });

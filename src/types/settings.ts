@@ -2,6 +2,7 @@ import type { KeepRuleSettings } from '../utils/duplicateKeepRules';
 import type { CopyPasteSettings } from '../utils/adjustments';
 import type { WhiteBalanceMode } from '../utils/whiteBalance';
 import type { ExportPreset } from './export';
+import type { ImportPreset } from '../utils/importPresets';
 import type { FilterCriteria, SortCriteria, SortDirection } from './library';
 import type { CollapsibleSectionsState, Panel, PanelRegion, SavedRegions, UiVisibility } from './ui';
 import type { CustomVideoExportPreset, MediaPoolView, SavedVideoExport } from './video';
@@ -202,6 +203,8 @@ export interface AppSettings {
   copyPasteSettings?: Partial<CopyPasteSettings>;
   developDefaults?: DevelopDefaultsSettings;
   sliderResetTarget?: SliderResetTarget;
+  cardDetection?: boolean;
+  importPresets?: ImportPreset[];
   enableFocusMode?: boolean;
   enableToolFocusMode?: boolean;
   autoAdvanceOnRate?: boolean;

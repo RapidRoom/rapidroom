@@ -44,6 +44,7 @@ export interface TauriEventPayloads {
     tags: string[] | null;
     stack?: StackMember | null;
     needs_ai: boolean;
+    capture_time_override: string | null;
   };
   'import-complete': TransferSummary;
   'import-error': string;

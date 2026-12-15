@@ -44,10 +44,10 @@ const serialize = (p) =>
 const config = JSON.parse(fs.readFileSync(path.resolve(DIST, '../src-tauri/tauri.conf.json'), 'utf8'));
 const configured = config.app.security.csp;
 if (!configured || typeof configured !== 'object') throw new Error('Production CSP must be a directive map');
+// Sign-in talks to Clerk's host, but its UI ships with the app: no remote script origin (#697).
 const cloudOrigin = 'https://clerk.getrapidraw.com';
 const expected = {
   ...base,
-  'script-src': [...base['script-src'], cloudOrigin],
   'connect-src': [...base['connect-src'], cloudOrigin],
 };
 if (Object.keys(configured).sort().join(',') !== Object.keys(expected).sort().join(',')) {
@@ -172,6 +172,13 @@ const terminalLockedBeforeAuth =
   bridgeOrder.includes('lock_terminal_for_cloud_session') &&
   bridgeOrder.indexOf('lock_terminal_for_cloud_session') < bridgeOrder.findIndex((c) => c.startsWith('plugin:clerk|'));
 const terminalLockOk = cloud ? terminalLockedBeforeAuth : !bridgeOrder.includes('lock_terminal_for_cloud_session');
+// With Cloud on, the bundled Clerk UI must be in place (so the plugin never fetches it), and no script may
+// come from anywhere but the app (#697).
+const clerkUIBundled = await page.evaluate(() => typeof window.__internal_ClerkUICtor === 'function');
+const remoteScripts = await page.evaluate(() =>
+  [...document.scripts].map((s) => s.src).filter((src) => src && new URL(src).origin !== location.origin),
+);
+const clerkUIOk = (cloud ? clerkUIBundled : !clerkUIBundled) && !remoteScripts.length;
 const startupViolations = [...violations];
 let remoteScriptBlocked = null;
 if (probe) {
@@ -198,6 +205,8 @@ console.log(
       authBridgeCalls,
       bridgeOrder,
       terminalLockOk,
+      clerkUIBundled,
+      remoteScripts,
       authBackendStubbed: true,
       remoteScriptBlocked,
     },
@@ -213,6 +222,7 @@ if (
   (policyName === 'configured' && (startupViolations.length || clerkRequests.length)) ||
   (cloud ? !authBridgeCalls.length : authBridgeCalls.length) ||
   !terminalLockOk ||
+  !clerkUIOk ||
   (probe && !remoteScriptBlocked)
 )
   process.exitCode = 1;

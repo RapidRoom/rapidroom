@@ -19,6 +19,7 @@ import {
   SlidersHorizontal,
   Rows3,
   MemoryStick,
+  HardDriveDownload,
   Presentation,
   CloudOff,
 } from 'lucide-react';
@@ -56,8 +57,10 @@ import { RAPIDROOM_REPO_URL, RAPIDROOM_VERSION, UPSTREAM_REPO_URL } from '../../
 import { executeAppAction } from '../../utils/appActions';
 import { isPresentationImage } from '../../utils/libraryPresentation';
 import { isPathInCardRoot } from '../../utils/cardMode';
+import { countDateMismatches, useFolderDateStore, useLoadFolderDateWindows } from '../../utils/folderDates';
 import { sharpnessFilterActive } from '../../utils/focusScores';
 import { useLibraryFocusScores } from '../../hooks/useFocusScores';
+import { openCardImport } from '../../store/useCardImportStore';
 
 interface MainLibraryProps {
   activePath: string | null;
@@ -227,6 +230,16 @@ export default function MainLibrary(props: MainLibraryProps) {
   const searchCriteria = useLibraryStore((state) => state.searchCriteria);
   const hasSimilaritySearch = useLibraryStore((state) => state.similaritySearch !== null);
   const totalPhotos = useLibraryStore((state) => state.imageList.length);
+  const allImages = useLibraryStore((state) => state.imageList);
+  const libraryRoots = useLibraryStore((state) => state.rootPaths);
+  const allExif = useLibraryStore((state) => state.exifByPath);
+  const folderDateWindows = useFolderDateStore((state) => state.windows);
+  const captureShifts = props.appSettings?.folderCaptureTimeShiftMinutes;
+  useLoadFolderDateWindows(allImages, libraryRoots);
+  const dateMismatchCount = useMemo(
+    () => countDateMismatches(allImages, folderDateWindows, allExif, captureShifts).total,
+    [allImages, folderDateWindows, allExif, captureShifts],
+  );
   const filterCriteria = useLibraryStore((state) => state.filterCriteria);
   const hasFilters =
     hasSimilaritySearch ||
@@ -238,6 +251,7 @@ export default function MainLibrary(props: MainLibraryProps) {
     (!!filterCriteria.editedStatus && filterCriteria.editedStatus !== EditedStatus.All) ||
     (!!filterCriteria.flagStatus && filterCriteria.flagStatus !== FlagStatus.All) ||
     (!!filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all') ||
+    !!filterCriteria.dateMismatch ||
     sharpnessFilterActive(filterCriteria);
   const activeAlbumId = useLibraryStore((state) => state.activeAlbumId);
   const activeAlbum = useLibraryStore((state) =>
@@ -503,6 +517,15 @@ export default function MainLibrary(props: MainLibraryProps) {
                           <MemoryStick size={20} className="mr-2" /> {t('library.cardMode.browse')}
                         </Button>
                       )}
+                      {!props.isAndroid && (
+                        <Button
+                          className="rounded-md h-11 w-full flex justify-center items-center bg-surface text-text-primary shadow-md transition-transform duration-200 hover:scale-[1.01] active:scale-[.98]"
+                          onClick={() => void openCardImport()}
+                          size="lg"
+                        >
+                          <HardDriveDownload size={20} className="mr-2" /> {t('modals.cardImport.title')}
+                        </Button>
+                      )}
                     </div>
                   </div>
 
@@ -626,6 +649,7 @@ export default function MainLibrary(props: MainLibraryProps) {
               total: totalPhotos,
             })}
             {props.libraryViewMode === LibraryViewMode.Recursive && ` ${t('library.photoCounts.recursive')}`}
+            {dateMismatchCount > 0 && ` · ${t('library.items.dateMismatchCount', { count: dateMismatchCount })}`}
           </p>
           {isCardFolder && (
             <div
