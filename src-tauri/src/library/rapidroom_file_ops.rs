@@ -482,7 +482,7 @@ fn finish_move_bundle(
     bundle: MoveBundle,
     dest_dir: &Path,
     receipts: Option<&Path>,
-    moved: &mut HashSet<PathBuf>,
+    moved: &mut Vec<(PathBuf, PathBuf)>,
 ) -> Result<(), String> {
     // A retry may adopt an existing identical file. Check all members before
     // deleting anything, including those carried over from an earlier attempt.
@@ -547,9 +547,7 @@ fn finish_move_bundle(
                 member.source.display()
             )
         })?;
-        if member.is_image {
-            moved.insert(member.source);
-        }
+        moved.push((member.source, member.dest));
     }
     Ok(())
 }
@@ -660,11 +658,6 @@ pub(crate) fn move_files_and_update_references(
             |from, to| fs::copy(from, to).map(|_| ()),
         );
         if !renames.is_empty() {
-            let moved: Vec<(PathBuf, PathBuf)> = renames
-                .iter()
-                .map(|(old, new)| (PathBuf::from(old), PathBuf::from(new)))
-                .collect();
-            crate::catalog::index::note_paths_moved(&moved);
             match update(&renames) {
                 Ok(()) => {
                     for (source, dest) in &renames {
@@ -919,7 +912,7 @@ fn move_files_locked(
         );
     }
 
-    let mut moved = HashSet::new();
+    let mut moved = Vec::new();
     let mut result = Ok(());
     for mut bundle in bundles
         .into_iter()
@@ -951,7 +944,8 @@ fn move_files_locked(
         }
     }
 
-    renames.retain(|source, _| moved.contains(Path::new(source)));
+    renames.retain(|source, _| moved.iter().any(|(old, _)| old == Path::new(source)));
+    crate::catalog::index::note_paths_moved(&moved);
     completed.extend(renames);
     (completed, result)
 }
@@ -1408,6 +1402,15 @@ fn rename_intent_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
         .join("rename_intent.json"))
 }
 
+fn note_rename_paths_moved(outcome: &RenameOutcome) {
+    let moves: Vec<(PathBuf, PathBuf)> = outcome
+        .files
+        .iter()
+        .map(|change| (PathBuf::from(&change.from), PathBuf::from(&change.to)))
+        .collect();
+    crate::catalog::index::note_paths_moved(&moves);
+}
+
 fn recover_rename(app_handle: &AppHandle, intent_path: &Path) -> Result<usize, String> {
     crate::library::two_phase_rename::recover_and_finalize(intent_path, |record| {
         // These are derived caches. Invalidate rather than replay a path move,
@@ -1417,13 +1420,7 @@ fn recover_rename(app_handle: &AppHandle, intent_path: &Path) -> Result<usize, S
             crate::metadata::exif_cache::invalidate_cached_exif(Path::new(&change.to));
         }
         crate::metadata::exif_cache::flush_all_dirty_caches();
-        let moves: Vec<(PathBuf, PathBuf)> = record
-            .outcome
-            .images
-            .iter()
-            .map(|change| (PathBuf::from(&change.from), PathBuf::from(&change.to)))
-            .collect();
-        crate::catalog::index::note_paths_moved(&moves);
+        note_rename_paths_moved(&record.outcome);
         if let Ok(dir) = crate::library::thumbnails::resolve_thumbnail_cache_dir(app_handle) {
             let settings =
                 crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
@@ -2203,6 +2200,82 @@ mod associated_xmp_sidecar_tests {
 
     fn p(path: &Path) -> String {
         path.to_string_lossy().into_owned()
+    }
+
+    fn catalog_guard() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        static DIRECTORY: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
+        let guard = LOCK.lock().unwrap();
+        let directory = DIRECTORY.get_or_init(|| tempfile::tempdir().unwrap());
+        crate::catalog::index::init(&directory.path().join("catalog"));
+        guard
+    }
+
+    fn record_xmp_state(path: &Path) {
+        crate::catalog::index::set_xmp_state(
+            path,
+            &crate::catalog::index::XmpState {
+                hash: "before-move".into(),
+                size: 1,
+                mtime: 1,
+                base: serde_json::json!({}),
+            },
+        );
+        crate::catalog::index::flush();
+    }
+
+    #[test]
+    fn moving_a_photo_moves_its_xmp_catalog_state() {
+        let _catalog = catalog_guard();
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("source");
+        let destination = directory.path().join("destination");
+        fs::create_dir(&source).unwrap();
+        fs::create_dir(&destination).unwrap();
+        let photo = source.join("IMG.ARW");
+        let old_xmp = source.join("IMG.xmp");
+        let new_xmp = destination.join("IMG.xmp");
+        fs::write(&photo, b"photo").unwrap();
+        fs::write(&old_xmp, b"xmp").unwrap();
+        record_xmp_state(&old_xmp);
+
+        let outcome = move_files_and_update_references(
+            &[p(&photo)],
+            &p(&destination),
+            &directory.path().join("receipts"),
+            |_| Ok(()),
+        )
+        .unwrap();
+        assert!(outcome.error.is_none());
+        crate::catalog::index::drain();
+        assert!(crate::catalog::index::xmp_state(&old_xmp).is_none());
+        assert_eq!(
+            crate::catalog::index::xmp_state(&new_xmp).unwrap().hash,
+            "before-move"
+        );
+    }
+
+    #[test]
+    fn renaming_a_photo_moves_its_xmp_catalog_state() {
+        let _catalog = catalog_guard();
+        let directory = tempfile::tempdir().unwrap();
+        let photo = directory.path().join("IMG.ARW");
+        let old_xmp = directory.path().join("IMG.xmp");
+        let new_xmp = directory.path().join("renamed.xmp");
+        fs::write(&photo, b"photo").unwrap();
+        fs::write(&old_xmp, b"xmp").unwrap();
+        record_xmp_state(&old_xmp);
+
+        let outcome =
+            rename_files_on_disk(&[p(&photo)], "renamed", &RenameOptions::default()).unwrap();
+        note_rename_paths_moved(&outcome);
+        crate::catalog::index::drain();
+        assert!(new_xmp.is_file());
+        assert!(crate::catalog::index::xmp_state(&old_xmp).is_none());
+        assert_eq!(
+            crate::catalog::index::xmp_state(&new_xmp).unwrap().hash,
+            "before-move"
+        );
     }
 
     #[test]

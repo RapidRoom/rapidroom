@@ -722,6 +722,7 @@ pub(super) fn publish_analyzed_adjustments(
     let metadata = serde_json::from_value(latest.clone()).map_err(|e| e.to_string())?;
     let bytes = serde_json::to_vec_pretty(&latest).map_err(|e| e.to_string())?;
     write_file_atomic_unmerged(sidecar, &bytes).map_err(|e| e.to_string())?;
+    crate::metadata::sidecar::note_rapidroom_sidecar_written(sidecar, &metadata);
     Ok(metadata)
 }
 

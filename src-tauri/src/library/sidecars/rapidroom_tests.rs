@@ -34,7 +34,7 @@ mod jpeg_rating_preservation_tests {
 mod batch_analysis_publication_tests {
     use super::*;
     use serde_json::json;
-    use std::sync::mpsc;
+    use std::sync::{OnceLock, mpsc};
 
     #[test]
     fn publication_preserves_metadata_written_during_analysis() {
@@ -93,6 +93,41 @@ mod batch_analysis_publication_tests {
         );
         assert_eq!(latest["futureMetadata"], json!({"preserve": "latest"}));
         assert_eq!(latest["exportFraming"], json!({"aspect": "4:5"}));
+    }
+
+    #[test]
+    fn publication_updates_the_catalog_edited_flag() {
+        static INDEX_DIRECTORY: OnceLock<tempfile::TempDir> = OnceLock::new();
+        let index_directory = INDEX_DIRECTORY.get_or_init(|| tempfile::tempdir().unwrap());
+        crate::catalog::index::init(&index_directory.path().join("catalog"));
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("auto-adjust.png");
+        let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(&source);
+        fs::write(&source, b"source bytes").unwrap();
+        update_sidecar(&sidecar, |metadata| {
+            metadata.adjustments = json!({"exposure": 0});
+        })
+        .unwrap();
+        let snapshot = snapshot_analysis_sidecar(&sidecar).unwrap();
+        let source_hash = blake3::hash(&fs::read(&source).unwrap());
+        let mut analyzed: ImageMetadata = serde_json::from_value(snapshot.clone()).unwrap();
+        analyzed.adjustments["exposure"] = json!(1);
+
+        publish_analyzed_adjustments(&sidecar, &source, source_hash, &snapshot, analyzed).unwrap();
+        crate::catalog::index::flush();
+        let edited = crate::catalog::index::get()
+            .unwrap()
+            .read(|conn| {
+                conn.query_row(
+                    "SELECT images.edited FROM images JOIN files USING (file_id) WHERE files.name = ?1",
+                    ["auto-adjust.png"],
+                    |row| row.get::<_, i64>(0),
+                )
+            })
+            .unwrap();
+        assert_eq!(edited, 1);
+        crate::catalog::index::note_paths_deleted(&[source]);
+        crate::catalog::index::flush();
     }
 
     #[test]
