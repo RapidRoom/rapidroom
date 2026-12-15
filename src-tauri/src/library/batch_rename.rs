@@ -126,8 +126,9 @@ impl RenameOutcome {
 #[derive(Debug, Clone)]
 struct UnitFile {
     path: PathBuf,
-    /// Everything after `stem.`, kept as written: `ARW`, `ARW.xmp`, `ARW.a1b2c3.rrdata`.
+    /// Suffix kept as written: `ARW`, `ARW.xmp`, `ARW.a1b2c3.rrdata`, or `M01.XML`.
     rest: String,
+    dot: bool,
     kind: EntryKind,
     /// True for stem-only sidecars (`<stem>.xmp`, `<stem>.dop`, `<stem>.acr`).
     stem_sidecar: bool,
@@ -237,7 +238,10 @@ pub fn plan_rename(
             continue;
         };
         for file in &unit.files {
-            let to = unit.dir.join(format!("{}.{}", new_stem, file.rest));
+            let separator = if file.dot { "." } else { "" };
+            let to = unit
+                .dir
+                .join(format!("{}{separator}{}", new_stem, file.rest));
             entries.push(PreviewEntry {
                 from: file.path.to_string_lossy().into_owned(),
                 to: to.to_string_lossy().into_owned(),
@@ -432,17 +436,19 @@ fn classify_video_companion(
     if !crate::library::file_ops::is_video_companion_of(primary, name) {
         return None;
     }
-    let rest = if crate::library::file_ops::video_companion_stem(name)
+    let (rest, dot) = if crate::library::file_ops::video_companion_stem(name)
         .is_some_and(|owner| owner.eq_ignore_ascii_case(stem))
     {
         let rest = strip_prefix_ignore_case(name, stem)?;
-        rest.strip_prefix('.').unwrap_or(rest).to_string()
+        let dot = rest.starts_with('.');
+        (rest.strip_prefix('.').unwrap_or(rest).to_string(), dot)
     } else {
-        "LRV".to_string()
+        ("GL.LRV".to_string(), true)
     };
     Some(UnitFile {
         path: path.to_path_buf(),
         rest,
+        dot,
         kind: EntryKind::Sidecar,
         stem_sidecar: false,
         virtual_copy: None,
@@ -480,6 +486,7 @@ fn classify(name: &str, stem: &str, path: &Path) -> Option<UnitFile> {
     Some(UnitFile {
         path: path.to_path_buf(),
         rest: rest.to_string(),
+        dot: true,
         kind,
         stem_sidecar,
         virtual_copy,

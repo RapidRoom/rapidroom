@@ -267,7 +267,7 @@ pub fn duplicate_file(
     Ok(dest_path_str)
 }
 
-const VIDEO_COMPANION_SUFFIXES: [&str; 4] = [".LRF", ".LRV", ".THM", "M01.XML"];
+const VIDEO_COMPANION_SUFFIXES: [&str; 5] = [".LRF", ".GL.LRV", ".LRV", ".THM", "M01.XML"];
 
 fn strip_suffix_ignore_case<'a>(name: &'a str, suffix: &str) -> Option<&'a str> {
     let cut = name
@@ -295,13 +295,13 @@ pub fn is_video_companion_of(source: &Path, name: &str) -> bool {
     if video_companion_stem(name).is_some_and(|owner| owner.eq_ignore_ascii_case(stem)) {
         return true;
     }
-    stem.strip_prefix("GX")
-        .or_else(|| stem.strip_prefix("GH"))
-        .is_some_and(|number| {
-            number.len() == 6
-                && number.bytes().all(|byte| byte.is_ascii_digit())
-                && name.eq_ignore_ascii_case(&format!("GL{number}.LRV"))
-        })
+    stem.get(..2).is_some_and(|prefix| {
+        prefix.eq_ignore_ascii_case("GX") || prefix.eq_ignore_ascii_case("GH")
+    }) && stem.get(2..).is_some_and(|number| {
+        number.len() == 6
+            && number.bytes().all(|byte| byte.is_ascii_digit())
+            && name.eq_ignore_ascii_case(&format!("GL{number}.LRV"))
+    })
 }
 
 pub(crate) fn find_all_associated_files(source_image_path: &Path) -> Result<Vec<PathBuf>, String> {

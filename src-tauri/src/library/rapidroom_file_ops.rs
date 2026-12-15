@@ -1014,12 +1014,16 @@ fn deletion_stem_for(filename: &str) -> Option<&str> {
         filename.trim_end_matches(".rrexif")
     } else if crate::metadata::xmp::is_xmp_sidecar_path(Path::new(filename)) {
         let without_xmp = Path::new(filename).file_stem().and_then(|s| s.to_str())?;
-        return if crate::decode::formats::is_supported_image_file(without_xmp) {
+        return if crate::decode::formats::is_supported_image_file(without_xmp)
+            || crate::decode::formats::is_video_file(without_xmp)
+        {
             Path::new(without_xmp).file_stem().and_then(|s| s.to_str())
         } else {
             Some(without_xmp)
         };
-    } else if crate::decode::formats::is_supported_image_file(filename) {
+    } else if crate::decode::formats::is_supported_image_file(filename)
+        || crate::decode::formats::is_video_file(filename)
+    {
         filename
     } else {
         return None;
@@ -1035,6 +1039,7 @@ pub(crate) fn plan_associated_deletions(paths: &[String]) -> Result<DeletionPlan
     // Stems are matched per folder: deleting /a/IMG_1 and /b/IMG_2 must not
     // also trash /a/IMG_2 or /b/IMG_1.
     let mut stems_by_dir: HashMap<PathBuf, HashSet<String>> = HashMap::new();
+    let mut videos_by_dir: HashMap<PathBuf, Vec<PathBuf>> = HashMap::new();
     let mut deletions = HashSet::new();
     let mut files_to_trash = HashSet::new();
 
@@ -1061,6 +1066,12 @@ pub(crate) fn plan_associated_deletions(paths: &[String]) -> Result<DeletionPlan
                 .entry(parent.to_path_buf())
                 .or_default()
                 .insert(stem.to_string());
+            if crate::decode::formats::is_video_file(&source_path) {
+                videos_by_dir
+                    .entry(parent.to_path_buf())
+                    .or_default()
+                    .push(source_path);
+            }
         }
     }
 
@@ -1069,7 +1080,7 @@ pub(crate) fn plan_associated_deletions(paths: &[String]) -> Result<DeletionPlan
     }
 
     for (parent_dir, stems_to_delete) in stems_by_dir {
-        if let Ok(entries) = fs::read_dir(parent_dir) {
+        if let Ok(entries) = fs::read_dir(&parent_dir) {
             for entry in entries.filter_map(Result::ok) {
                 let entry_path = entry.path();
                 if !entry_path.is_file() {
@@ -1078,9 +1089,15 @@ pub(crate) fn plan_associated_deletions(paths: &[String]) -> Result<DeletionPlan
 
                 let entry_filename = entry.file_name();
                 let entry_filename_str = entry_filename.to_string_lossy();
+                let is_video_companion = videos_by_dir.get(&parent_dir).is_some_and(|videos| {
+                    videos.iter().any(|video| {
+                        crate::library::file_ops::is_video_companion_of(video, &entry_filename_str)
+                    })
+                });
 
-                if let Some(stem) = deletion_stem_for(&entry_filename_str)
-                    && stems_to_delete.contains(stem)
+                if is_video_companion
+                    || deletion_stem_for(&entry_filename_str)
+                        .is_some_and(|stem| stems_to_delete.contains(stem))
                 {
                     files_to_trash.insert(entry_path);
                 }
@@ -1089,7 +1106,9 @@ pub(crate) fn plan_associated_deletions(paths: &[String]) -> Result<DeletionPlan
     }
 
     for path in &files_to_trash {
-        if crate::decode::formats::is_supported_image_file(path) {
+        if crate::decode::formats::is_supported_image_file(path)
+            || crate::decode::formats::is_video_file(path)
+        {
             deletions.insert(path.to_string_lossy().into_owned());
         }
     }
@@ -4430,6 +4449,18 @@ mod video_companion_tests {
         fs::create_dir_all(&dst).unwrap();
         let p = |path: &Path| path.to_string_lossy().into_owned();
         let video = src.join("GX123456.MP4");
+        assert!(crate::library::file_ops::is_video_companion_of(
+            &src.join("gx123456.MP4"),
+            "gl123456.LRV"
+        ));
+        assert!(!crate::library::file_ops::is_video_companion_of(
+            &video,
+            "GL123457.LRV"
+        ));
+        assert!(!crate::library::file_ops::is_video_companion_of(
+            &src.join("GX123456.JPG"),
+            "GL123456.LRV"
+        ));
         for name in [
             "GX123456.MP4",
             "GX123456.LRV",
@@ -4453,8 +4484,34 @@ mod video_companion_tests {
             assert!(dst.join(name).is_file(), "move left {name} behind");
             assert!(!src.join(name).exists());
         }
-        let (delete, _) = plan_file_deletions(vec![p(&dst.join("GX123456.MP4"))]).unwrap();
-        for name in ["GX123456.LRV", "GX123456.THM", "GL123456.LRV"] {
+        let renamed = rename_files_on_disk(
+            &[p(&dst.join("GX123456.MP4"))],
+            "renamed",
+            &RenameOptions::default(),
+        )
+        .unwrap();
+        let destinations: HashSet<String> = renamed
+            .files
+            .iter()
+            .map(|change| {
+                Path::new(&change.to)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(
+            destinations,
+            HashSet::from([
+                "renamed.MP4".to_string(),
+                "renamed.LRV".to_string(),
+                "renamed.GL.LRV".to_string(),
+                "renamed.THM".to_string(),
+            ])
+        );
+        let (delete, _) = plan_file_deletions(vec![p(&dst.join("renamed.MP4"))]).unwrap();
+        for name in ["renamed.LRV", "renamed.THM", "renamed.GL.LRV"] {
             assert!(delete.contains(&dst.join(name)), "delete omitted {name}");
         }
 
@@ -4490,11 +4547,29 @@ mod video_companion_tests {
                 "renamed.MP4".to_string(),
                 "renamed.LRV".to_string(),
                 "renamed.THM".to_string(),
-                "renamed.M01.XML".to_string(),
+                "renamedM01.XML".to_string(),
             ])
         );
-        for name in destinations {
+        for name in &destinations {
             assert!(src.join(name).is_file());
+        }
+        for name in ["renamedM02.XML", "OTHERM01.XML", "renamed.GL.LRV.backup"] {
+            fs::write(src.join(name), name).unwrap();
+        }
+        let (associated, deletions) =
+            plan_associated_deletions(&[p(&src.join("renamed.MP4"))]).unwrap();
+        for name in &destinations {
+            assert!(
+                associated.contains(&src.join(name)),
+                "associated delete omitted {name}"
+            );
+        }
+        assert!(deletions.contains(&p(&src.join("renamed.MP4"))));
+        for name in ["renamedM02.XML", "OTHERM01.XML", "renamed.GL.LRV.backup"] {
+            assert!(
+                !associated.contains(&src.join(name)),
+                "false positive: {name}"
+            );
         }
     }
 }
