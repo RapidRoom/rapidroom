@@ -1,5 +1,6 @@
 pub mod albums;
 pub mod batch_rename;
+pub mod card_detect;
 pub mod culling;
 pub mod culling_preview;
 pub mod delete_choices;

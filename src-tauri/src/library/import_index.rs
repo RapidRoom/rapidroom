@@ -273,6 +273,47 @@ fn find_import(
     None
 }
 
+#[derive(Debug, Serialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CardPhoto {
+    pub path: String,
+    pub size: u64,
+}
+
+/// Every photo on a card (under `DCIM` when it has one), in path order. Hidden folders such as
+/// `.Trashes` are skipped.
+pub(crate) fn card_photos(root: &Path) -> Vec<CardPhoto> {
+    let start = ["DCIM", "dcim"]
+        .iter()
+        .map(|d| root.join(d))
+        .find(|d| d.is_dir())
+        .unwrap_or_else(|| root.to_path_buf());
+    let mut photos: Vec<CardPhoto> = walkdir::WalkDir::new(start)
+        .into_iter()
+        .filter_entry(|e| e.depth() == 0 || !e.file_name().to_string_lossy().starts_with('.'))
+        .filter_map(Result::ok)
+        .filter(|e| {
+            e.file_type().is_file() && crate::decode::formats::is_supported_image_file(e.path())
+        })
+        .filter_map(|e| {
+            let size = e.metadata().ok()?.len();
+            Some(CardPhoto {
+                path: e.path().to_string_lossy().into_owned(),
+                size,
+            })
+        })
+        .collect();
+    photos.sort_by(|a, b| a.path.cmp(&b.path));
+    photos
+}
+
+#[tauri::command]
+pub async fn list_card_photos(root: String) -> Result<Vec<CardPhoto>, String> {
+    tauri::async_runtime::spawn_blocking(move || card_photos(Path::new(&root)))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Marks which of `paths` were imported before, for the card import list.
 #[tauri::command]
 pub async fn check_already_imported(
@@ -468,5 +509,28 @@ mod tests {
         put(&s.archive.join("OTHER.JPG"), b"");
         let checks = check_already_imported_in(&s.index, &[empty], Some(&s.archive));
         assert_eq!(archived(&checks), [None]);
+    }
+
+    #[test]
+    fn card_listing_takes_photos_under_dcim_and_skips_hidden_folders_and_sidecars() {
+        let s = setup();
+        let card_root = s.card.parent().unwrap().parent().unwrap();
+        put(&s.card.join("DSC00002.ARW"), b"raw");
+        put(&s.card.join("DSC00001.JPG"), b"jpg");
+        put(&s.card.join("DSC00001.xmp"), b"xmp");
+        put(&card_root.join("DCIM/.Trashes/DSC00009.JPG"), b"old");
+        put(&card_root.join("PRIVATE/M4ROOT/THMBNL/C0001.JPG"), b"thumb");
+
+        let names: Vec<_> = card_photos(card_root)
+            .into_iter()
+            .map(|p| {
+                Path::new(&p.path)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(names, ["DSC00001.JPG", "DSC00002.ARW"]);
     }
 }
