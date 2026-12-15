@@ -448,7 +448,22 @@ impl Doc<'_> {
     }
 
     pub fn items(&self, key: Key) -> Option<Vec<Item>> {
-        let prop = *self.props(key).first()?;
+        self.property_items(*self.props(key).first()?)
+    }
+
+    pub fn all_items(&self, key: Key) -> Option<Vec<String>> {
+        let mut found = None;
+        for prop in self.props(key) {
+            if let Some(items) = self.property_items(prop) {
+                found
+                    .get_or_insert_with(Vec::new)
+                    .extend(items.into_iter().map(|item| item.text));
+            }
+        }
+        found
+    }
+
+    fn property_items(&self, prop: Prop) -> Option<Vec<Item>> {
         match prop {
             Prop::Attr(desc, idx) => Some(vec![Item {
                 lang: None,

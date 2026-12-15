@@ -132,7 +132,11 @@ fn keyword_rename_and_final_removal_reach_both_bags() {
     assert!(write_now(&p.raw, &p.sidecar, true));
     assert_eq!(extract_xmp_tags(&p.packet()), ["Travel"]);
     assert_eq!(extract_xmp_hierarchy(&p.packet()), ["Travel"]);
-    p.edit(|m| m.keywords.clear());
+    crate::library::tagging::remove_keywords_for_paths(
+        vec![p.raw.to_string_lossy().into_owned()],
+        vec![vec!["Travel".into()]],
+    )
+    .unwrap();
     assert!(write_now(&p.raw, &p.sidecar, false));
     assert!(extract_xmp_tags(&p.packet()).is_empty());
     assert!(extract_xmp_hierarchy(&p.packet()).is_empty());
@@ -193,6 +197,7 @@ fn private_packet_entries_leave_while_public_beach_and_export_rules_survive() {
     RULES.with(|rules| rules.replace(Some(Arc::new(tree))));
     let packet = test_packet(2, false).replace("Hawaii", "SecretClient</rdf:li><rdf:li>Private</rdf:li><rdf:li>Beach")
         .replace("</dc:subject>", r#"</dc:subject><lr:hierarchicalSubject xmlns:lr="http://ns.adobe.com/lightroom/1.0/"><rdf:Bag><rdf:li>Private|Beach</rdf:li><rdf:li>Beach</rdf:li></rdf:Bag></lr:hierarchicalSubject>"#);
+    let packet = packet.replace("</rdf:RDF>", r#"<rdf:Description rdf:about=""><dc:subject><rdf:Bag><rdf:li>Private|Hidden</rdf:li></rdf:Bag></dc:subject></rdf:Description></rdf:RDF>"#);
     fs::write(&p.xmp, packet).unwrap();
     p.edit(|m| {
         m.keywords = vec![
@@ -345,4 +350,42 @@ fn newest_wins_conflicts_record_the_actual_rating() {
     assert_eq!(p.base().rating, Some(1));
     assert_eq!(load_sidecar(&p.sidecar).rating, 1);
     rapidroom::TEST_POLICY.with(|policy| policy.set(None));
+}
+
+#[test]
+fn rating_an_xmp_only_photo_seeds_the_first_rrdata() {
+    let p = Photo::new();
+    fs::remove_file(&p.sidecar).unwrap();
+    fs::write(
+        &p.xmp,
+        test_packet(2, true).replace("<dc:subject>", "<dc:title>Keep this</dc:title><dc:subject>"),
+    )
+    .unwrap();
+    assert_eq!(load_shown(&p.raw, &p.sidecar, false).title, "Keep this");
+    assert!(!p.sidecar.exists());
+    p.rate(5);
+    let saved = load_sidecar(&p.sidecar);
+    assert_eq!(saved.title, "Keep this");
+    assert_eq!(saved.flag, Some(ImageFlag::Pick));
+    assert_eq!(p.base().title.as_deref(), Some("Keep this"));
+    assert_eq!(extract_xmp_tags(&p.packet()), ["Hawaii"]);
+}
+
+#[test]
+fn first_keyword_removal_keeps_unseen_external_keywords() {
+    let p = Photo::new();
+    p.edit(|m| m.keywords = vec![vec!["Vacation".into()]]);
+    fs::write(
+        &p.xmp,
+        test_packet(2, false).replace("Hawaii", "Hawaii</rdf:li><rdf:li>Vacation"),
+    )
+    .unwrap();
+    crate::library::tagging::remove_keywords_for_paths(
+        vec![p.raw.to_string_lossy().into_owned()],
+        vec![vec!["Vacation".into()]],
+    )
+    .unwrap();
+    assert!(write_now(&p.raw, &p.sidecar, false));
+    assert_eq!(extract_xmp_tags(&p.packet()), ["Hawaii"]);
+    assert_eq!(load_sidecar(&p.sidecar).keywords, [vec!["Hawaii"]]);
 }

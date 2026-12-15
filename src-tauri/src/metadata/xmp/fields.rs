@@ -205,6 +205,9 @@ impl Fields {
 
     fn for_export(meta: &Meta, rules: Option<&Tree>) -> Fields {
         let mut fields = Fields::from_meta(meta);
+        if meta.flag == Some(ImageFlag::Reject) {
+            fields.rating = Some(0);
+        }
         if let Some(paths) = &mut fields.keywords {
             paths.0.retain(|path| !meta.from_ai.contains(path));
         }
@@ -547,7 +550,7 @@ fn read_flag(
 }
 
 fn keyword_items(doc: &Doc, key: Key) -> Option<Vec<String>> {
-    let mut items = doc.list(key)?;
+    let mut items = doc.all_items(key)?;
     if doc.simple(SUBJECT_ENCODING).as_deref() != Some("literal-v1") {
         for item in &mut items {
             if let Some(name) = item.strip_prefix(USER_TAG_PREFIX) {

@@ -70,6 +70,10 @@ pub fn sync_metadata_from_xmp(
     sync_metadata_from_xmp_with(source_path, sidecar_path, metadata, XmpPolicy::current())
 }
 
+pub(crate) fn reconcile_before_keyword_edit(source: &Path, sidecar: &Path) {
+    super::reconcile(source, sidecar, true);
+}
+
 pub fn sync_metadata_to_xmp(
     source_path: &Path,
     sidecar_path: &Path,

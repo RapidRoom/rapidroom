@@ -714,6 +714,7 @@ pub(crate) fn update_keyword_metadata_for_paths(
     ensure_card_writable_for_paths(paths)?;
     paths.par_iter().try_for_each(|path| {
         let (source, sidecar) = parse_virtual_path(path);
+        crate::metadata::xmp::rapidroom::reconcile_before_keyword_edit(&source, &sidecar);
         crate::metadata::sidecar::update_sidecar(&sidecar, &source, &update)
             .map(drop)
             .map_err(|e| format!("{path}: {e}"))

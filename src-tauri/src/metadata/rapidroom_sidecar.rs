@@ -1102,6 +1102,13 @@ fn update_sidecar_file_inner<R>(
 ) -> Result<(ImageMetadata, R), String> {
     let _guard = lock_sidecar(sidecar_path).map_err(|e| e.to_string())?;
     let mut metadata = load_sidecar_unlocked(sidecar_path);
+    if crate::metadata::xmp::updates_xmp()
+        && !sidecar_path.exists()
+        && let Some(source) = rapidroom_source_path(sidecar_path)
+    {
+        metadata = crate::metadata::xmp::try_load_shown(&source, sidecar_path, false)
+            .map_err(|e| e.to_string())?;
+    }
     update(&mut metadata);
     let bytes = metadata_bytes_with_owned_override(sidecar_path, &metadata, override_owned)
         .map_err(|e| e.to_string())?;

@@ -96,10 +96,15 @@ pub(crate) fn merge(
     let direct = request.is_some_and(|r| r.snapshot.is_some());
     if direct {
         changes.rating = None;
-        changes.flag = None;
+        if !request.is_some_and(|r| matches!(r.culling, XmpCullingUpdate::All))
+            || current.flag_is_explicit
+            || changes.flag != Some(Some(ImageFlag::Pick))
+        {
+            changes.flag = None;
+        }
         changes.label = None;
     }
-    if request.is_some_and(|r| r.rewrite) {
+    if request.is_some_and(|r| r.rewrite) && base.keywords.is_none() {
         changes.keywords = None;
     } else if let Some(paths) = &mut changes.keywords {
         let rules = export_keywords::rules();
@@ -335,12 +340,12 @@ pub(crate) fn keyword_order(
             }
         }
     }
-    let mut ordered = SubjectKeywords::from_metadata(parsed)
-        .values
-        .iter()
-        .filter(|tag| subject.contains(tag))
-        .cloned()
-        .collect::<Vec<_>>();
+    let mut ordered = Vec::new();
+    for term in SubjectKeywords::from_metadata(parsed).values {
+        if subject.contains(&term) && !ordered.contains(&term) {
+            ordered.push(term);
+        }
+    }
     for path in paths {
         for name in path {
             if subject.contains(name) && !ordered.contains(name) {
@@ -358,6 +363,10 @@ pub(crate) fn keyword_order(
         parsed.hierarchy.is_empty()
             || parsed.hierarchy.contains(entry)
             || !parsed.tags.contains(entry)
+            || parsed
+                .hierarchy
+                .iter()
+                .any(|old| is_path(old) && names_in(old).any(|name| name == entry))
             || paths
                 .iter()
                 .any(|path| path.len() > 1 && path.contains(entry))
