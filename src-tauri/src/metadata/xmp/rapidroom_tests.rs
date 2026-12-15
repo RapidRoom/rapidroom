@@ -1008,3 +1008,57 @@ fn syncbase_only_fallback_allows_unreject_after_separate_reject() {
         assert_eq!(saved.extra[rapidroom::SYNC_BASE_KEY]["rating"], 4);
     });
 }
+
+fn without_pick(packet: String) -> String {
+    packet
+        .replace(r#" xmpDM:pick="0""#, "")
+        .replace(r#" xmpDM:pick="1""#, "")
+}
+
+#[test]
+fn omitted_pick_in_a_newer_external_edit_keeps_the_local_pick() {
+    for newest in [true, false] {
+        with_newest_wins(newest, || {
+            let p = Photo::new();
+            p.rate(3);
+            assert_eq!(
+                p.base().flag,
+                None,
+                "RapidRoom omits xmpDM:pick when unflagged"
+            );
+            p.edit(|metadata| sidecar::apply_user_flag(metadata, Some(ImageFlag::Pick)));
+            fs::write(&p.xmp, without_pick(test_packet(4, false))).unwrap();
+            assert!(write_now(&p.raw, &p.sidecar, false));
+            let saved = load_sidecar(&p.sidecar);
+            assert_eq!(saved.rating, 4, "newest_wins={newest}");
+            assert_eq!(saved.flag, Some(ImageFlag::Pick), "newest_wins={newest}");
+            assert_eq!(
+                p.base().flag,
+                Some(Some(ImageFlag::Pick)),
+                "newest_wins={newest}"
+            );
+        });
+    }
+}
+
+#[test]
+fn external_pick_imports_after_an_explicit_unflag_was_synced() {
+    for newest in [true, false] {
+        with_newest_wins(newest, || {
+            let p = Photo::new();
+            p.rate(3);
+            let snapshot = p.edit(|metadata| sidecar::apply_user_flag(metadata, None));
+            assert!(snapshot.flag_is_explicit);
+            assert!(sync_metadata_to_xmp(&p.raw, &p.sidecar, &snapshot, true));
+            assert_eq!(p.base().flag, None, "unflag omits xmpDM:pick");
+            fs::write(&p.xmp, test_packet(3, true)).unwrap();
+            assert!(write_now(&p.raw, &p.sidecar, false));
+            let saved = load_sidecar(&p.sidecar);
+            assert_eq!(saved.flag, Some(ImageFlag::Pick), "newest_wins={newest}");
+            assert!(
+                p.packet().contains(r#"xmpDM:pick="1""#),
+                "newest_wins={newest}"
+            );
+        });
+    }
+}

@@ -35,8 +35,10 @@ struct Case {
     direct: bool,
     omit_base_rating: bool,
     omit_base_label: bool,
+    omit_base_flag: bool,
     omit_their_rating: bool,
     omit_their_label: bool,
+    omit_their_flag: bool,
     agreement: Option<SyncBase>,
 }
 
@@ -64,8 +66,10 @@ fn case(
         direct: true,
         omit_base_rating: false,
         omit_base_label: false,
+        omit_base_flag: false,
         omit_their_rating: false,
         omit_their_label: false,
+        omit_their_flag: false,
         agreement: None,
     }
 }
@@ -134,6 +138,9 @@ fn resolve_case(case: &Case) -> Resolution {
         if case.omit_base_label {
             base.label = None;
         }
+        if case.omit_base_flag {
+            base.flag = None;
+        }
     }
     let mut theirs = fields(case.theirs.clone());
     if case.omit_their_rating {
@@ -141,6 +148,9 @@ fn resolve_case(case: &Case) -> Resolution {
     }
     if case.omit_their_label {
         theirs.label = None;
+    }
+    if case.omit_their_flag {
+        theirs.flag = None;
     }
     let agreement = case.agreement.clone().unwrap_or_default();
     let mut current = ImageMetadata::default();
@@ -929,8 +939,87 @@ fn every_documented_culling_rule() {
                 Label,
             )
         },
+        Case {
+            flag_explicit: true,
+            omit_base_flag: true,
+            omit_their_flag: true,
+            ..newest(
+                67,
+                v(3, NONE, None),
+                v(3, PICK, None),
+                v(4, NONE, None),
+                v(4, PICK, None),
+                true,
+            )
+        },
+        Case {
+            flag_explicit: true,
+            omit_base_flag: true,
+            omit_their_flag: true,
+            ..case(
+                68,
+                Some(v(3, NONE, None)),
+                v(3, PICK, None),
+                v(4, NONE, None),
+                v(4, PICK, None),
+                v(4, PICK, None),
+                All,
+            )
+        },
+        Case {
+            flag_explicit: true,
+            omit_base_flag: true,
+            ..case(
+                69,
+                Some(v(3, NONE, None)),
+                v(3, NONE, None),
+                v(3, PICK, None),
+                v(3, PICK, None),
+                v(3, PICK, None),
+                All,
+            )
+        },
+        Case {
+            flag_explicit: true,
+            omit_base_flag: true,
+            ..newest(
+                70,
+                v(3, NONE, None),
+                v(3, NONE, None),
+                v(3, REJECT, None),
+                v(3, REJECT, None),
+                true,
+            )
+        },
+        Case {
+            flag_explicit: true,
+            omit_base_flag: true,
+            direct: false,
+            ..case(
+                71,
+                Some(v(3, NONE, None)),
+                v(3, NONE, None),
+                v(3, PICK, None),
+                v(3, PICK, None),
+                v(3, PICK, None),
+                All,
+            )
+        },
+        Case {
+            rating_explicit: true,
+            omit_base_rating: true,
+            ..case(
+                72,
+                Some(v(0, NONE, None)),
+                v(0, NONE, None),
+                v(4, NONE, None),
+                v(4, NONE, None),
+                v(4, NONE, None),
+                All,
+            )
+        },
     ];
-    assert_eq!(cases.len(), 66);
+    assert_eq!(cases.len(), 72);
     for (index, case) in cases.iter().enumerate() {
         assert_eq!(case.id as usize, index + 1);
         assert_case(case);
@@ -950,8 +1039,10 @@ fn every_documented_culling_rule() {
         direct: true,
         omit_base_rating: false,
         omit_base_label: false,
+        omit_base_flag: false,
         omit_their_rating: false,
         omit_their_label: false,
+        omit_their_flag: false,
         agreement: None,
     });
 }

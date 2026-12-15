@@ -60,7 +60,25 @@ pub(crate) fn resolve(input: Input<'_>) -> Resolution {
     } = input;
     let has_base = base.is_some();
     let empty = Fields::default();
-    let base = base.unwrap_or(&empty);
+    let normalized_base;
+    // A recorded packet that omits xmp:Rating, xmpDM:pick or xmp:Label recorded
+    // "unrated", "no flag" and "no label" (RapidRoom's own writer omits them), so
+    // compare against those values rather than "unknown". No base (first start,
+    // 2.5/2.6 data without xmp_state) keeps the unknown semantics.
+    let base = match base {
+        Some(base) => {
+            normalized_base = Fields {
+                rating: base.rating.or(Some(0)),
+                flag: base.flag.or(Some(None)),
+                label: base.label.clone().or(Some(None)),
+                ..base.clone()
+            };
+            &normalized_base
+        }
+        None => &empty,
+    };
+    // An omitted xmpDM:pick in the current packet also means "no flag".
+    let their_flag = theirs.flag.or(Some(None));
     let mut changes = fields::merge(base, theirs, &current.meta);
     let ours = exported(base, &current.meta);
     let local_rating = direct
@@ -129,7 +147,7 @@ pub(crate) fn resolve(input: Input<'_>) -> Resolution {
                 rrdata.rating = theirs.rating.unwrap_or_default();
                 rrdata.rating_is_explicit = true;
                 let external_flag = match base.flag {
-                    Some(_) => theirs.flag != base.flag,
+                    Some(_) => their_flag != base.flag,
                     None => external_flag_change.is_some(),
                 };
                 if ours_rating == -1 && rrdata.flag == Some(ImageFlag::Reject) {
@@ -156,11 +174,11 @@ pub(crate) fn resolve(input: Input<'_>) -> Resolution {
         && packet_rating >= 0
         && agreed_flag.is_some()
         && ours.flag != agreed_flag
-        && theirs.flag != agreed_flag
-        && theirs.flag != ours.flag
+        && their_flag != agreed_flag
+        && their_flag != ours.flag
     {
-        if xmp_wins(&theirs.flag, &ours.flag, &agreed_flag, xmp_newer) {
-            rrdata.flag = theirs.flag.flatten();
+        if xmp_wins(&their_flag, &ours.flag, &agreed_flag, xmp_newer) {
+            rrdata.flag = their_flag.flatten();
         } else {
             rrdata.flag = current.flag;
             rrdata.flag_is_explicit = current.flag_is_explicit;
