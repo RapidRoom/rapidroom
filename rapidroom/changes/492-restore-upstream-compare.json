@@ -3,10 +3,7 @@
   "title": "Restore upstream split and side-by-side comparison modes",
   "category": "fix",
   "landed": "2026-10-30",
-  "authors": [
-    "CyberTimon",
-    "yojen7"
-  ],
+  "authors": ["CyberTimon", "yojen7"],
   "source": "CyberTimon/RapidRAW, restored and adapted for RapidRoom",
   "commits": [
     "https://github.com/CyberTimon/RapidRAW/commit/029cf3ed1b6e8fdc8c112f6fbb3289f6b4c745f0",

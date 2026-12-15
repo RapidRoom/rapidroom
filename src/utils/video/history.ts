@@ -80,11 +80,8 @@ const itemLabel = (before: VideoProject, after: VideoProject, t: TFunction) => {
 const lookLabel = (before: VideoProject, after: VideoProject) => {
   const id = Object.keys(after.looks).find((key) => after.looks[key] !== before.looks[key]);
   return id
-    ? describeHistoryChange(
-        before.looks[id] ?? INITIAL_ADJUSTMENTS,
-        after.looks[id] ?? INITIAL_ADJUSTMENTS,
-        'user',
-      ).label
+    ? describeHistoryChange(before.looks[id] ?? INITIAL_ADJUSTMENTS, after.looks[id] ?? INITIAL_ADJUSTMENTS, 'user')
+        .label
     : null;
 };
 

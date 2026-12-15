@@ -52,7 +52,7 @@ interface ConfirmModalState {
   title?: string;
 }
 
-export interface DeleteChoicesModalState {
+interface DeleteChoicesModalState {
   choices: Array<DeleteChoicePlan>;
   isOpen: boolean;
   note?: string;

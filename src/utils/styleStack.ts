@@ -4,7 +4,7 @@ import { sameAdjustmentValue } from './editHistory';
 import { mixPresetAdjustments } from './presetAmount';
 
 export const STYLE_STACK_LIMIT = 3;
-export const STYLE_STACK_LIMIT_MESSAGE = 'Up to 3 Styles. Remove one first.';
+const STYLE_STACK_LIMIT_MESSAGE = 'Up to 3 Styles. Remove one first.';
 
 export interface StyleEntry {
   presetId: string;
@@ -15,7 +15,7 @@ export interface StyleEntry {
 }
 
 type Segment = string | { id: string; fallback: unknown };
-export interface ManualOverride {
+interface ManualOverride {
   path: Segment[];
   value?: unknown;
   remove?: boolean;
@@ -116,7 +116,7 @@ export function keepManualStyleEdits(stack: StyleStack, current: Adjustments): S
   return { ...stack, overrides, result: current };
 }
 
-export function composeStyleStack(stack: StyleStack, size: { width: number; height: number }): Adjustments {
+function composeStyleStack(stack: StyleStack, size: { width: number; height: number }): Adjustments {
   let result = stack.base;
   for (const entry of stack.entries) {
     if (entry.bakedIn) continue;

@@ -1,4 +1,4 @@
-export interface ReferenceViewImage {
+interface ReferenceViewImage {
   readonly path: string;
   readonly label: string;
 }

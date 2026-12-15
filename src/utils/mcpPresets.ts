@@ -29,7 +29,7 @@ export async function presetCatalogSelector(prefix: string, id: string): Promise
   return `${prefix}:${Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
-export async function presetCatalogEntries() {
+async function presetCatalogEntries() {
   await loadPresetCatalog();
   const snapshot = usePresetCatalog.getState().presets;
   const entries = await Promise.all(

@@ -9,3 +9,6 @@ src/i18n/locales/*.json
 src/components/modals/CollageVariants.tsx
 packaging/*-sources.json
 eslint-suppressions.json
+
+# Archived validation reports and fixtures preserve the original output.
+rapidroom/validation/**/*.json

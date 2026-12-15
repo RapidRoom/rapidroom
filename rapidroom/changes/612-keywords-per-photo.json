@@ -3,9 +3,7 @@
   "title": "Adding or removing a keyword on several selected photos keeps each photo's other keywords",
   "category": "fix",
   "landed": "2026-12-03",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "upstream_issues": [],
   "upstream_prs": [],

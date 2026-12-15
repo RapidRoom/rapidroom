@@ -7,7 +7,7 @@ import { platform } from '@tauri-apps/plugin-os';
 import { useSettingsStore } from './useSettingsStore';
 import { Invokes } from '../types/invokes';
 
-export const isCloudAuthAllowed = () => {
+const isCloudAuthAllowed = () => {
   const { appSettings, persistedAiProvider } = useSettingsStore.getState();
   return appSettings?.aiProvider === 'cloud' && persistedAiProvider === 'cloud';
 };

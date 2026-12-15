@@ -3,13 +3,9 @@
   "title": "Use a verified OpenVINO CPU runtime by default in Linux trip builds",
   "category": "performance",
   "landed": "2026-10-12",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original runtime validation/session integration; pinned Microsoft/Intel runtime binaries supplied locally)",
-  "commits": [
-    "https://github.com/openvinotoolkit/openvino/commit/82bbf0292c5bd490bc25a383e63d6461d3ee05c5"
-  ],
+  "commits": ["https://github.com/openvinotoolkit/openvino/commit/82bbf0292c5bd490bc25a383e63d6461d3ee05c5"],
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": true,

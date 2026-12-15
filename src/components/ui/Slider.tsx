@@ -36,7 +36,7 @@ export type SliderDensity = 'comfortable' | 'compact';
 
 // Panels that opt into the Develop density setting provide it here. Everything
 // else keeps the stacked layout.
-export const SliderDensityContext = createContext<SliderDensity>('comfortable');
+const SliderDensityContext = createContext<SliderDensity>('comfortable');
 
 export const getAdjustmentDensity = (setting?: string): SliderDensity =>
   setting === 'compact' ? 'compact' : 'comfortable';

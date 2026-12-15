@@ -1,6 +1,6 @@
 import { hasPaddedSequence } from '../types/export';
 
-export type RenameGroupMode = 'selection' | 'auto' | 'stack';
+type RenameGroupMode = 'selection' | 'auto' | 'stack';
 
 export interface RenameOptions {
   groupMode: RenameGroupMode;
@@ -9,7 +9,7 @@ export interface RenameOptions {
 
 export const DEFAULT_RENAME_OPTIONS: RenameOptions = { groupMode: 'auto', groupSeconds: 1 };
 
-export interface RenamePreviewEntry {
+interface RenamePreviewEntry {
   from: string;
   to: string;
   kind: 'image' | 'sidecar';
@@ -24,7 +24,7 @@ export interface RenamePreview {
   conflictCount: number;
 }
 
-export interface PathChange {
+interface PathChange {
   from: string;
   to: string;
 }

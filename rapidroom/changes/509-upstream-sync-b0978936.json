@@ -5,7 +5,11 @@
   "landed": "2026-11-29",
   "authors": ["CyberTimon", "Taaanos", "briansayles", "lalibertemarc", "yojen7"],
   "source": "CyberTimon/RapidRAW main",
-  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/c8216a45", "https://github.com/CyberTimon/RapidRAW/commit/ad1dc9b9", "https://github.com/CyberTimon/RapidRAW/commit/b0978936"],
+  "commits": [
+    "https://github.com/CyberTimon/RapidRAW/commit/c8216a45",
+    "https://github.com/CyberTimon/RapidRAW/commit/ad1dc9b9",
+    "https://github.com/CyberTimon/RapidRAW/commit/b0978936"
+  ],
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": true,

@@ -5,7 +5,13 @@
   "landed": "2026-10-28",
   "authors": ["CyberTimon", "yojen7"],
   "source": "CyberTimon/RapidRAW",
-  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/c7b8283bce5c9bcfa038f7d4c7f5e3e336021c45","https://github.com/CyberTimon/RapidRAW/commit/526d0f38d5fb8cae9efddf085851976f90139d88","https://github.com/CyberTimon/RapidRAW/commit/34ea2ef648dad63ff539ca54559f354eb1b3d384","https://github.com/CyberTimon/RapidRAW/commit/0a2edce97c0d38d834de6b4cec78897309eefc0c","https://github.com/CyberTimon/RapidRAW/commit/e6289a0c1e35356406a0e67c2d61c0744e0ae5ba"],
+  "commits": [
+    "https://github.com/CyberTimon/RapidRAW/commit/c7b8283bce5c9bcfa038f7d4c7f5e3e336021c45",
+    "https://github.com/CyberTimon/RapidRAW/commit/526d0f38d5fb8cae9efddf085851976f90139d88",
+    "https://github.com/CyberTimon/RapidRAW/commit/34ea2ef648dad63ff539ca54559f354eb1b3d384",
+    "https://github.com/CyberTimon/RapidRAW/commit/0a2edce97c0d38d834de6b4cec78897309eefc0c",
+    "https://github.com/CyberTimon/RapidRAW/commit/e6289a0c1e35356406a0e67c2d61c0744e0ae5ba"
+  ],
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,

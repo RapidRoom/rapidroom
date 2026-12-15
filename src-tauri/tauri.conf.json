@@ -64,8 +64,12 @@
     "resources": ["resources", "lensfun_db", "../rapidroom/LICENSES/*.txt"],
     "category": "Photography",
     "linux": {
-      "deb": { "files": { "/usr/share/thumbnailers/rapidroom.thumbnailer": "../packaging/linux/rapidroom.thumbnailer" } },
-      "rpm": { "files": { "/usr/share/thumbnailers/rapidroom.thumbnailer": "../packaging/linux/rapidroom.thumbnailer" } }
+      "deb": {
+        "files": { "/usr/share/thumbnailers/rapidroom.thumbnailer": "../packaging/linux/rapidroom.thumbnailer" }
+      },
+      "rpm": {
+        "files": { "/usr/share/thumbnailers/rapidroom.thumbnailer": "../packaging/linux/rapidroom.thumbnailer" }
+      }
     },
     "fileAssociations": [
       {

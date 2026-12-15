@@ -1631,7 +1631,7 @@ const TONAL_ADJUSTMENT_KEYS = new Set(
   Object.keys(SECTION_KEY_OWNERS).filter((key) => !CANVAS_ADJUSTMENT_KEYS.has(key)),
 );
 
-export const omitTonalAdjustments = (adjustments: Adjustments): Adjustments => {
+const omitTonalAdjustments = (adjustments: Adjustments): Adjustments => {
   const result: Record<string, unknown> = {};
   for (const key in adjustments) {
     if (!TONAL_ADJUSTMENT_KEYS.has(key)) {
@@ -1672,7 +1672,7 @@ const areMasksWithoutAdjustmentsEqual = (
   return true;
 };
 
-export const areCanvasAdjustmentsEqual = (prev: Adjustments, next: Adjustments): boolean => {
+const areCanvasAdjustmentsEqual = (prev: Adjustments, next: Adjustments): boolean => {
   if (prev === next) return true;
   const prevRecord = prev as unknown as Record<string, unknown>;
   const nextRecord = next as unknown as Record<string, unknown>;

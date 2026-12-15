@@ -29,7 +29,6 @@ import { TextWeights } from '../../../types/typography';
 import type { ParseKeys } from 'i18next';
 import type { LucideIcon } from 'lucide-react';
 import { Mask, MaskType } from '../../../types/masks';
-export type { MaskLine, MaskParameters } from '../../../types/masks';
 
 export interface MaskParameterConfig {
   defaultValue: number;

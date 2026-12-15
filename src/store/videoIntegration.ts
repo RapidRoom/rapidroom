@@ -190,7 +190,7 @@ export const useMetadataFile = (): { file: MetadataFile | null; editable: boolea
 export const useLookEditable = () =>
   useVideoStore((state) => state.session?.kind !== 'project' || state.editorItemId !== null);
 
-export const useEditorTargetId = () =>
+const useEditorTargetId = () =>
   useVideoStore((state) => (state.session?.kind === 'project' ? state.editorItemId : null));
 
 export const useCompareAvailable = () => useVideoStore((state) => state.session?.kind !== 'project');

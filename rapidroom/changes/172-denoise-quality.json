@@ -3,11 +3,7 @@
   "title": "Blend AI denoise tiles in float32 and restore whole-image colour",
   "category": "fix",
   "landed": "2026-10-12",
-  "authors": [
-    "yojen7",
-    "vegidio",
-    "Duecki1"
-  ],
+  "authors": ["yojen7", "vegidio", "Duecki1"],
   "source": "rapidroom (adapted AGPL open-photo-ai tiling/wavelet and GPL-3.0-or-later CalibRaw reflection)",
   "commits": [
     "https://github.com/vegidio/open-photo-ai/commit/67f1dd10d17efcb191ce1bb099642e32b2918861",

@@ -3,9 +3,7 @@
   "title": "Keep earlier tethered captures when cameras reuse filenames",
   "category": "fix",
   "landed": "2026-12-02",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "upstream_issues": [],
   "upstream_prs": [],

@@ -40,7 +40,7 @@ export enum ToolType {
   SelectSubject = 'select-subject',
 }
 
-export interface MaskLine {
+interface MaskLine {
   brushSize: number;
   feather?: number;
   flow?: number;

@@ -9,7 +9,7 @@
 // marked control, so it does not need the Alt+drag gesture many Linux window
 // managers use to move a window. Slider reset stays a label click or double-click.
 
-export type InfluenceKind = 'hsl' | 'tone' | 'grading';
+type InfluenceKind = 'hsl' | 'tone' | 'grading';
 
 export interface InfluenceTarget {
   kind: InfluenceKind;

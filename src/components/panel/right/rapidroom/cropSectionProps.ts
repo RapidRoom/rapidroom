@@ -6,7 +6,7 @@ export type CropPanelSection = 'all' | 'transform' | 'lens';
 export type CropPanelPart = 'header' | 'transform' | 'lens';
 
 /** True when this part is not part of the panel the Lightroom workspace asked for. */
-export function cropSectionConcealed(mode: CropPanelSection, part: CropPanelPart): boolean {
+function cropSectionConcealed(mode: CropPanelSection, part: CropPanelPart): boolean {
   if (part === 'header') return mode !== 'all';
   if (part === 'transform') return mode === 'lens';
   return mode === 'transform';

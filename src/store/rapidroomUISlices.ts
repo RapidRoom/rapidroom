@@ -6,7 +6,7 @@ import type { UIState } from './useUIStore';
 
 const PRESET_SEARCH_FOCUS_REQUEST_TTL_MS = 1000;
 
-export type LightsOutMode = 'off' | 'dim' | 'black';
+type LightsOutMode = 'off' | 'dim' | 'black';
 
 export interface DenoiseModalState {
   isOpen: boolean;
