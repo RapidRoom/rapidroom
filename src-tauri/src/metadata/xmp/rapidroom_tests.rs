@@ -1028,6 +1028,10 @@ fn omitted_pick_in_a_newer_external_edit_keeps_the_local_pick() {
             );
             p.edit(|metadata| sidecar::apply_user_flag(metadata, Some(ImageFlag::Pick)));
             fs::write(&p.xmp, without_pick(test_packet(4, false))).unwrap();
+            fs::File::open(&p.sidecar)
+                .unwrap()
+                .set_modified(std::time::SystemTime::UNIX_EPOCH)
+                .unwrap();
             assert!(write_now(&p.raw, &p.sidecar, false));
             let saved = load_sidecar(&p.sidecar);
             assert_eq!(saved.rating, 4, "newest_wins={newest}");
