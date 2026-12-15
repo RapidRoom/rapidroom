@@ -69,6 +69,7 @@ export interface FilterCriteria {
   editedStatus?: EditedStatus;
   flagStatus?: FlagStatus;
   denoiseStatus?: 'all' | 'marked' | 'done';
+  dateMismatch?: boolean;
   sharpness?: 'all' | 'blurry' | 'sharp';
   sharpnessLevel?: 'low' | 'medium' | 'high';
 }
@@ -101,6 +102,7 @@ export interface ImageFile {
   is_video_project?: boolean;
   group_id: string | null;
   needs_ai?: boolean;
+  capture_time_override?: string | null;
 }
 
 export interface SortCriteria {
