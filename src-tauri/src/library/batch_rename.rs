@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::decode::formats::{is_raw_file, is_supported_image_file};
+use crate::decode::formats::{is_raw_file, is_supported_image_file, is_video_file};
 use crate::library::file_naming::{self, NamingContext, PhotoFacts};
 use crate::library::file_ops::ensure_card_writable_for_paths;
 use crate::library::sidecars::parse_virtual_path;
@@ -383,7 +383,9 @@ fn attach_files(units: &mut [PhotoUnit]) -> Result<(), String> {
         });
         let mut files = Vec::new();
         for (name, path) in dir_entries {
-            let Some(file) = classify(name, &unit.stem, path) else {
+            let Some(file) = classify(name, &unit.stem, path)
+                .or_else(|| classify_video_companion(name, &unit.stem, &unit.primary, path))
+            else {
                 continue;
             };
             // If a folder holds `IMG.CR2`, `IMG.CR2.xmp` and `IMG.CR2.jpg`, the
@@ -408,6 +410,7 @@ fn attach_files(units: &mut [PhotoUnit]) -> Result<(), String> {
 fn is_image_ext(ext: &str) -> bool {
     !ext.is_empty()
         && (is_supported_image_file(format!("x.{}", ext))
+            || is_video_file(format!("x.{}", ext))
             || PAIR_ONLY_EXTENSIONS
                 .iter()
                 .any(|e| e.eq_ignore_ascii_case(ext)))
@@ -418,6 +421,33 @@ fn is_image_name(name: &str) -> bool {
         .extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(is_image_ext)
+}
+
+fn classify_video_companion(
+    name: &str,
+    stem: &str,
+    primary: &Path,
+    path: &Path,
+) -> Option<UnitFile> {
+    if !crate::library::file_ops::is_video_companion_of(primary, name) {
+        return None;
+    }
+    let rest = if crate::library::file_ops::video_companion_stem(name)
+        .is_some_and(|owner| owner.eq_ignore_ascii_case(stem))
+    {
+        strip_prefix_ignore_case(name, stem)?
+            .strip_prefix('.')?
+            .to_string()
+    } else {
+        "LRV".to_string()
+    };
+    Some(UnitFile {
+        path: path.to_path_buf(),
+        rest,
+        kind: EntryKind::Sidecar,
+        stem_sidecar: false,
+        virtual_copy: None,
+    })
 }
 
 /// Decides whether a directory entry belongs to the photo with this stem.

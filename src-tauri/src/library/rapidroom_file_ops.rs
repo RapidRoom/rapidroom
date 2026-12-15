@@ -660,6 +660,11 @@ pub(crate) fn move_files_and_update_references(
             |from, to| fs::copy(from, to).map(|_| ()),
         );
         if !renames.is_empty() {
+            let moved: Vec<(PathBuf, PathBuf)> = renames
+                .iter()
+                .map(|(old, new)| (PathBuf::from(old), PathBuf::from(new)))
+                .collect();
+            crate::catalog::index::note_paths_moved(&moved);
             match update(&renames) {
                 Ok(()) => {
                     for (source, dest) in &renames {
@@ -1412,6 +1417,13 @@ fn recover_rename(app_handle: &AppHandle, intent_path: &Path) -> Result<usize, S
             crate::metadata::exif_cache::invalidate_cached_exif(Path::new(&change.to));
         }
         crate::metadata::exif_cache::flush_all_dirty_caches();
+        let moves: Vec<(PathBuf, PathBuf)> = record
+            .outcome
+            .images
+            .iter()
+            .map(|change| (PathBuf::from(&change.from), PathBuf::from(&change.to)))
+            .collect();
+        crate::catalog::index::note_paths_moved(&moves);
         if let Ok(dir) = crate::library::thumbnails::resolve_thumbnail_cache_dir(app_handle) {
             let settings =
                 crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
@@ -4150,7 +4162,10 @@ pub(super) fn associated_files(
         }
         if is_xmp && entry_path.file_stem() != Some(source_os_filename) {
             stem_xmps.push(entry_path);
-        } else if is_sidecar || is_xmp {
+        } else if is_sidecar
+            || is_xmp
+            || crate::library::file_ops::is_video_companion_of(source_image_path, &entry_filename)
+        {
             associated_files.push(entry_path);
         }
     }
@@ -4235,6 +4250,8 @@ pub(super) fn trash_planned_files(
         .filter(|path| !unfinished.contains(path))
         .cloned()
         .collect();
+    let deleted: Vec<PathBuf> = finished.iter().map(PathBuf::from).collect();
+    crate::catalog::index::note_paths_deleted(&deleted);
     sync_album_path_changes(app_handle, None, Some(&finished), None);
     Ok(outcome)
 }
@@ -4304,6 +4321,8 @@ pub fn delete_files_permanently(
             .into_iter()
             .collect();
     let finished: HashSet<String> = requests.difference(&unfinished).cloned().collect();
+    let deleted: Vec<PathBuf> = finished.iter().map(PathBuf::from).collect();
+    crate::catalog::index::note_paths_deleted(&deleted);
     sync_album_path_changes(&app_handle, None, Some(&finished), None);
     match failed.first() {
         None => Ok(()),

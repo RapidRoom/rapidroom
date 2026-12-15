@@ -1062,6 +1062,28 @@ pub fn load_sidecar_with_exif(sidecar_path: &Path, source_path: &Path) -> ImageM
     meta
 }
 
+fn rapidroom_source_path(sidecar_path: &Path) -> Option<PathBuf> {
+    let name = sidecar_path.file_name()?.to_str()?;
+    let (source, _) = crate::library::sidecars::parse_sidecar_name(name)?;
+    Some(sidecar_path.with_file_name(source))
+}
+
+pub fn note_rapidroom_sidecar_written(sidecar_path: &Path, metadata: &ImageMetadata) {
+    let Some(source) = rapidroom_source_path(sidecar_path) else {
+        return;
+    };
+    crate::catalog::index::note_sidecar_written(&source, sidecar_path, metadata);
+    crate::catalog::lrbridge::record_change(&[source]);
+}
+
+pub fn note_rapidroom_sidecar_removed(sidecar_path: &Path) {
+    let Some(source) = rapidroom_source_path(sidecar_path) else {
+        return;
+    };
+    crate::catalog::index::note_sidecar_removed(&source, sidecar_path);
+    crate::catalog::lrbridge::record_change(&[source]);
+}
+
 /// RapidRoom's locked, atomic sidecar updater.
 /// RapidRoom never deletes a sidecar that holds only defaults: RapidRoom sidecars also carry
 /// explicit unrated/unflagged choices, framing, denoise and stack membership.
@@ -1089,6 +1111,7 @@ fn update_sidecar_file_inner<R>(
             sidecar_path.display()
         )
     })?;
+    note_rapidroom_sidecar_written(sidecar_path, &metadata);
     let after = after_write(&metadata);
     Ok((metadata, after))
 }

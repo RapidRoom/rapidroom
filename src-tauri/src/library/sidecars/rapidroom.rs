@@ -770,8 +770,6 @@ pub(crate) fn save_develop_metadata_with_history(
                     record,
                 );
             }
-            crate::catalog::index::note_sidecar_written(source, sidecar, metadata);
-            crate::catalog::lrbridge::record_change(&[source.to_path_buf()]);
             crate::library::rapidroom_history::write_requested_history(sidecar, metadata, history)
         },
     )?;
@@ -1615,6 +1613,9 @@ pub(crate) fn clear_all_sidecars_blocking(root_path: String) -> Result<usize, St
         {
             if fs::remove_file(path).is_ok() {
                 deleted_count += 1;
+                if extension == "rrdata" {
+                    crate::metadata::sidecar::note_rapidroom_sidecar_removed(path);
+                }
             } else {
                 eprintln!("Failed to delete sidecar file: {:?}", path);
             }

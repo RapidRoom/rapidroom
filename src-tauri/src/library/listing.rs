@@ -10,7 +10,8 @@ use crate::catalog::index::{self, scanner};
 use crate::decode::formats::{is_supported_media_file, is_video_file, is_video_project_file};
 use crate::decode::rapidroom_image_loader::RawFile;
 use crate::library::file_ops::{
-    is_card_read_only_path, is_cloud_placeholder, read_file_mapped, video_companion_stem,
+    is_card_read_only_path, is_cloud_placeholder, is_video_companion_of, read_file_mapped,
+    video_companion_stem,
 };
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
 use crate::metadata::sidecar::{ImageFlag, Meta, get_primary_sidecar_path, is_image_edited};
@@ -1012,7 +1013,13 @@ fn companion_rows(entries: &DirEntries) -> Vec<Companion> {
         .companions
         .iter()
         .filter_map(|(name, stamp)| {
-            let owner = videos.get(&name_key(video_companion_stem(name)?))?;
+            let owner = videos
+                .get(&name_key(video_companion_stem(name)?))
+                .or_else(|| {
+                    videos
+                        .values()
+                        .find(|video| is_video_companion_of(Path::new(video), name))
+                })?;
             Some(Companion {
                 name: name.clone(),
                 stamp: stamp.unwrap_or_default(),

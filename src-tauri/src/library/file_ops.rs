@@ -1,4 +1,4 @@
-use crate::decode::formats::is_video_project_file;
+use crate::decode::formats::{is_video_file, is_video_project_file};
 use crate::library::albums::add_paths;
 use crate::library::batch_rename::{RenameOptions, RenameOutcome, RenamePreview, UndoInfo};
 use crate::library::sidecars::parse_virtual_path;
@@ -285,6 +285,25 @@ pub fn video_companion_stem(name: &str) -> Option<&str> {
         .find_map(|suffix| strip_suffix_ignore_case(name, suffix))
 }
 
+pub fn is_video_companion_of(source: &Path, name: &str) -> bool {
+    if !is_video_file(source) {
+        return false;
+    }
+    let Some(stem) = source.file_stem().and_then(|stem| stem.to_str()) else {
+        return false;
+    };
+    if video_companion_stem(name).is_some_and(|owner| owner.eq_ignore_ascii_case(stem)) {
+        return true;
+    }
+    stem.strip_prefix("GX")
+        .or_else(|| stem.strip_prefix("GH"))
+        .is_some_and(|number| {
+            number.len() == 6
+                && number.bytes().all(|byte| byte.is_ascii_digit())
+                && name.eq_ignore_ascii_case(&format!("GL{number}.LRV"))
+        })
+}
+
 pub(crate) fn find_all_associated_files(source_image_path: &Path) -> Result<Vec<PathBuf>, String> {
     associated_files(source_image_path, false, None)
 }
@@ -336,11 +355,6 @@ pub async fn move_files(
             &destination_folder,
             &receipts,
             |renames| {
-                let moved = renames
-                    .iter()
-                    .map(|(old, new)| (PathBuf::from(old), PathBuf::from(new)))
-                    .collect::<Vec<_>>();
-                crate::catalog::index::note_paths_moved(&moved);
                 crate::library::albums::sync_album_path_changes_checked(
                     &app_handle,
                     Some(renames),

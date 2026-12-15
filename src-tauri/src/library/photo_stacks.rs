@@ -120,6 +120,11 @@ fn persist_with(
             ));
         }
     }
+    for (path, _) in updates {
+        let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
+        let saved = metadata(&sidecar)?;
+        crate::metadata::sidecar::note_rapidroom_sidecar_written(&sidecar, &saved);
+    }
     Ok(updates
         .iter()
         .map(|(p, stack)| StackUpdate {
