@@ -199,13 +199,15 @@ impl Fields {
         }
     }
 
-    pub fn written(meta: &Meta) -> Fields {
-        Self::for_export(meta, export_keywords::rules().as_deref())
+    pub fn written(&self, meta: &Meta) -> Fields {
+        self.for_export(meta, export_keywords::rules().as_deref())
     }
 
-    fn for_export(meta: &Meta, rules: Option<&Tree>) -> Fields {
+    fn for_export(&self, meta: &Meta, rules: Option<&Tree>) -> Fields {
         let mut fields = Fields::from_meta(meta);
-        if meta.flag == Some(ImageFlag::Reject) {
+        if meta.flag == Some(ImageFlag::Reject)
+            && (self.flag != fields.flag || self.rating != fields.rating)
+        {
             fields.rating = Some(0);
         }
         if let Some(paths) = &mut fields.keywords {
@@ -262,7 +264,7 @@ impl Fields {
     }
 
     pub fn is_blank(meta: &Meta) -> bool {
-        Fields::written(meta) == Fields::from_meta(&Meta::default())
+        Fields::default().written(meta) == Fields::from_meta(&Meta::default())
     }
 
     pub fn seed(meta: &mut Meta, recorded: &Meta) {
@@ -817,8 +819,8 @@ fn windows_stars(value: i64) -> i64 {
     }
 }
 
-fn write_rating(patch: &mut Patch, doc: &Doc, meta: &Meta) {
-    let rating = if meta.flag == Some(ImageFlag::Reject) {
+fn write_rating(patch: &mut Patch, doc: &Doc, meta: &Meta, wanted: &Fields) {
+    let rating = if meta.flag == Some(ImageFlag::Reject) && wanted.rating == Some(0) {
         -1
     } else {
         rating_value(meta)
@@ -1029,11 +1031,11 @@ pub struct PatchOptions<'a> {
 
 pub fn patch(doc: &Doc, meta: &Meta, base: &Fields, options: PatchOptions) -> Option<String> {
     let current = read(doc, base, base.known_keywords());
-    let wanted = Fields::for_export(meta, Some(options.rules));
+    let wanted = current.for_export(meta, Some(options.rules));
     let withheld = export_keywords::withheld(&meta.keywords, options.rules);
     let mut patch = Patch::new(doc);
     if matches!(options.culling, XmpCullingUpdate::All) {
-        write_rating(&mut patch, doc, meta);
+        write_rating(&mut patch, doc, meta, &wanted);
         write_flag(&mut patch, doc, meta, base);
     }
     if !matches!(options.culling, XmpCullingUpdate::Preserve) {

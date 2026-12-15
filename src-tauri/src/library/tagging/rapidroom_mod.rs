@@ -458,6 +458,9 @@ pub(super) fn clear_tags_in_tree(
                 if crate::library::file_ops::write_file_atomic_unmerged(path, &bytes).is_err() {
                     continue;
                 }
+                if rrdata_source_path(path).is_some() {
+                    crate::metadata::sidecar::note_rapidroom_sidecar_written(path, &metadata);
+                }
                 updated_count += 1;
             }
             if let Some((create_if_missing, source)) = xmp
@@ -471,9 +474,6 @@ pub(super) fn clear_tags_in_tree(
                     xmp::XmpCullingUpdate::Preserve,
                     &keep,
                 );
-            }
-            if changed && rrdata_source_path(path).is_some() {
-                crate::metadata::sidecar::note_rapidroom_sidecar_written(path, &metadata);
             }
         }
     }

@@ -44,7 +44,7 @@ fn clearing_ai_tags_preserves_keywords_from_an_unopened_xmp() {
     );
     assert_eq!(
         tags_in(&sidecar),
-        ["user:Paris", "user:beach", "user:client-x"]
+        ["color:blue", "user:Paris", "user:beach", "user:client-x"]
     );
     let written = fs::read_to_string(&xmp).unwrap();
     assert_eq!(

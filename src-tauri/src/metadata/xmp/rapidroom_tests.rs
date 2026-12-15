@@ -389,3 +389,108 @@ fn first_keyword_removal_keeps_unseen_external_keywords() {
     assert_eq!(extract_xmp_tags(&p.packet()), ["Hawaii"]);
     assert_eq!(load_sidecar(&p.sidecar).keywords, [vec!["Hawaii"]]);
 }
+
+fn externally_culled_photo(pick: i8) -> Photo {
+    let p = Photo::new();
+    let original = test_packet(3, false).replace("xmp:Rating", r#"xmp:Label="Red" xmp:Rating"#);
+    fs::write(&p.xmp, &original).unwrap();
+    assert!(reconcile(&p.raw, &p.sidecar, true).changed);
+    assert_eq!(p.base().flag, Some(None));
+    let edited = original
+        .replace("Red", "Green")
+        .replace(r#"Rating="3""#, r#"Rating="5""#)
+        .replace(r#"pick="0""#, &format!(r#"pick="{pick}""#));
+    fs::write(&p.xmp, edited).unwrap();
+    p
+}
+
+fn assert_culling(p: &Photo, flag: ImageFlag, label: &str) {
+    let saved = load_sidecar(&p.sidecar);
+    assert_eq!(saved.rating, 5);
+    assert_eq!(saved.flag, Some(flag));
+    assert_eq!(saved.label.as_deref(), Some(label));
+    let packet = p.base();
+    assert_eq!(packet.rating, Some(5));
+    assert_eq!(packet.flag, Some(Some(flag)));
+    assert_eq!(packet.label.flatten().as_deref(), Some(label));
+}
+
+#[test]
+fn develop_save_keeps_external_stars_label_and_reject() {
+    let p = externally_culled_photo(-1);
+    crate::library::sidecars::save_develop_metadata(
+        &p.raw,
+        &p.sidecar,
+        &crate::app::settings::AppSettings {
+            enable_xmp_sync: Some(true),
+            ..Default::default()
+        },
+        |m| m.adjustments = serde_json::json!({"exposure": 1}),
+    )
+    .unwrap();
+    assert_culling(&p, ImageFlag::Reject, "green");
+    assert!(!reconcile(&p.raw, &p.sidecar, true).stale);
+    assert!(write_now(&p.raw, &p.sidecar, false));
+    assert_culling(&p, ImageFlag::Reject, "green");
+}
+
+#[test]
+fn tag_edit_and_reopen_keep_external_culling() {
+    let p = externally_culled_photo(1);
+    crate::library::tagging::modify_tags_for_path(
+        &p.raw.to_string_lossy(),
+        Some(true),
+        None,
+        |tags| tags.push("user:Beach".into()),
+    )
+    .unwrap();
+    assert_culling(&p, ImageFlag::Pick, "green");
+    assert!(!reconcile(&p.raw, &p.sidecar, true).stale);
+    assert!(write_now(&p.raw, &p.sidecar, false));
+    assert_culling(&p, ImageFlag::Pick, "green");
+    assert!(extract_xmp_tags(&p.packet()).contains(&"Beach".into()));
+}
+
+#[test]
+fn local_label_wins_only_its_own_conflict() {
+    let p = externally_culled_photo(1);
+    let saved = p.edit(|m| m.label = Some("blue".into()));
+    assert!(rapidroom::sync_xmp_retaining_subjects(
+        &p.raw,
+        &p.sidecar,
+        &saved,
+        false,
+        rapidroom::XmpCullingUpdate::Label,
+        |_| true
+    ));
+    assert_culling(&p, ImageFlag::Pick, "blue");
+}
+
+#[test]
+fn direct_writes_reconcile_but_never_write_lightroom_bridge_packets() {
+    use crate::catalog::lrbridge;
+    let p = Photo::new();
+    lrbridge::importing(&[p.raw.parent().unwrap().to_string_lossy().into_owned()]);
+    let snapshot = p.edit(|m| apply_user_rating(m, 3));
+    let sync = || sync_metadata_to_xmp(&p.raw, &p.sidecar, &snapshot, true);
+    let skipped = sync() && !p.xmp.exists();
+    let external = test_packet(5, true);
+    fs::write(&p.xmp, &external).unwrap();
+    let synced = sync();
+    lrbridge::imported();
+    assert!(skipped && synced);
+    assert_eq!(p.packet(), external);
+    assert_eq!(load_sidecar(&p.sidecar).flag, Some(ImageFlag::Pick));
+    assert_eq!(p.base().rating, Some(5));
+}
+
+#[test]
+fn stale_snapshot_cannot_replace_a_newer_imported_rating() {
+    let p = externally_culled_photo(1);
+    let stale = load_sidecar(&p.sidecar);
+    assert_eq!(stale.rating, 3);
+    assert!(reconcile(&p.raw, &p.sidecar, true).changed);
+    assert!(!load_sidecar(&p.sidecar).rating_is_explicit);
+    assert!(sync_metadata_to_xmp(&p.raw, &p.sidecar, &stale, true));
+    assert_culling(&p, ImageFlag::Pick, "green");
+}

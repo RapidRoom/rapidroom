@@ -31,6 +31,14 @@ pub(crate) fn sync(source: &Path, sidecar: &Path, request: Request<'_>) -> Outco
     {
         return Outcome::Refused;
     }
+    if crate::catalog::lrbridge::carries(source) {
+        if let Some(targets) = xmp::targets(source, Duration::ZERO) {
+            for path in targets.existing {
+                xmp::reconcile_file(source, sidecar, &path, true);
+            }
+        }
+        return Outcome::Done;
+    }
     sidecar::with_sidecar_lock(sidecar, || {
         let mut metadata = if sidecar.exists() {
             match sidecar::try_load(sidecar) {
@@ -46,6 +54,7 @@ pub(crate) fn sync(source: &Path, sidecar: &Path, request: Request<'_>) -> Outco
             return Outcome::Refused;
         };
         if let Some(snapshot) = request.snapshot
+            && metadata.rating == 0
             && !metadata.rating_is_explicit
             && snapshot.rating > 0
             && !metadata.flag_is_explicit
@@ -93,16 +102,21 @@ pub(crate) fn merge(
     request: Option<&Request<'_>>,
 ) -> Meta {
     let mut changes = fields::merge(base, theirs, &current.meta);
-    let direct = request.is_some_and(|r| r.snapshot.is_some());
-    if direct {
-        changes.rating = None;
-        if !request.is_some_and(|r| matches!(r.culling, XmpCullingUpdate::All))
-            || current.flag_is_explicit
-            || changes.flag != Some(Some(ImageFlag::Pick))
-        {
-            changes.flag = None;
+    if let Some(request) = request.filter(|r| r.snapshot.is_some()) {
+        let ours = Fields::from_meta(&current.meta);
+        if matches!(request.culling, XmpCullingUpdate::All) {
+            if ours.rating != base.rating {
+                changes.rating = None;
+            }
+            if ours.flag != base.flag
+                && (current.flag_is_explicit || changes.flag != Some(Some(ImageFlag::Pick)))
+            {
+                changes.flag = None;
+            }
         }
-        changes.label = None;
+        if !matches!(request.culling, XmpCullingUpdate::Preserve) && ours.label != base.label {
+            changes.label = None;
+        }
     }
     if request.is_some_and(|r| r.rewrite) && base.keywords.is_none() {
         changes.keywords = None;

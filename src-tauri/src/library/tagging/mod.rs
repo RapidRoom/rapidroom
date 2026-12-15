@@ -328,7 +328,7 @@ pub async fn start_background_indexing(
     Ok(())
 }
 
-fn modify_tags_for_path(
+pub(crate) fn modify_tags_for_path(
     path_str: &str,
     xmp_sync: Option<bool>,
     removed_tag: Option<&str>,

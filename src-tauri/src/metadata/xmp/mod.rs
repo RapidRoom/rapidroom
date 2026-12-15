@@ -414,7 +414,7 @@ fn reconcile_file(source: &Path, sidecar: &Path, path: &Path, explicit: bool) ->
         let in_step = || Reconciled {
             stale: exists
                 && Fields::from_meta(&Meta::default()).overlay(&base)
-                    != Fields::written(&current.meta),
+                    != base.written(&current.meta),
             ..Default::default()
         };
         if !explicit
@@ -498,14 +498,6 @@ fn reconcile_file(source: &Path, sidecar: &Path, path: &Path, explicit: bool) ->
 
 fn write_now(source: &Path, sidecar: &Path, keywords: bool) -> bool {
     if !updates_xmp() || crate::library::file_ops::is_card_read_only_path(source) {
-        return true;
-    }
-    if crate::catalog::lrbridge::carries(source) {
-        if let Some(targets) = targets(source, LISTING_TTL) {
-            for path in targets.existing {
-                reconcile_file(source, sidecar, &path, true);
-            }
-        }
         return true;
     }
     !matches!(

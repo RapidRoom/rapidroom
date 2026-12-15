@@ -1522,6 +1522,16 @@ pub(crate) mod card_mode_test_support {
         pub library: PathBuf,
     }
 
+    impl Folders {
+        pub fn rate_library_photo(&self, rating: u8) -> crate::metadata::sidecar::ImageMetadata {
+            use crate::metadata::sidecar::{apply_user_rating, update_sidecar_file};
+            update_sidecar_file(&self.library.join("IMG_0001.jpg.rrdata"), |m| {
+                apply_user_rating(m, rating);
+            })
+            .unwrap()
+        }
+    }
+
     pub fn folders() -> Folders {
         let dir = tempfile::tempdir().unwrap();
         let card = dir.path().join("card");
@@ -1693,7 +1703,7 @@ mod card_mode_tests {
         sync_metadata_to_xmp(
             &f.library.join("IMG_0001.jpg"),
             &f.library.join("IMG_0001.jpg.rrdata"),
-            &rated(5),
+            &f.rate_library_photo(5),
             true,
         );
         let xmp = fs::read_to_string(f.library.join("IMG_0001.xmp")).unwrap();
@@ -1720,7 +1730,7 @@ mod card_mode_tests {
         sync_metadata_to_xmp(
             &f.library.join("IMG_0001.jpg"),
             &f.library.join("IMG_0001.jpg.rrdata"),
-            &rated(4),
+            &f.rate_library_photo(4),
             true,
         );
         assert_eq!(

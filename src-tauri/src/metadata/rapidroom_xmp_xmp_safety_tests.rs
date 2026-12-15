@@ -194,7 +194,7 @@ fn xmp_write_back_refuses_the_card() {
     sync_metadata_to_xmp(
         &f.library.join("IMG_0001.jpg"),
         &f.library.join("IMG_0001.jpg.rrdata"),
-        &rated(5),
+        &f.rate_library_photo(5),
         true,
     );
     let xmp = fs::read_to_string(f.library.join("IMG_0001.xmp")).unwrap();
@@ -221,7 +221,7 @@ fn creating_a_missing_xmp_refuses_the_card() {
     sync_metadata_to_xmp(
         &f.library.join("IMG_0001.jpg"),
         &f.library.join("IMG_0001.jpg.rrdata"),
-        &rated(4),
+        &f.rate_library_photo(4),
         true,
     );
     assert_eq!(
