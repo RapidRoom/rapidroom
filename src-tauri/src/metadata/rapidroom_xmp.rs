@@ -753,8 +753,15 @@ pub fn backup_malformed_xmp(path: &Path, bytes: &[u8]) -> Result<(), String> {
 #[derive(Clone, Copy)]
 pub enum XmpCullingUpdate {
     All,
+    AllWithLabelEdit,
     Label,
     Preserve,
+}
+
+impl XmpCullingUpdate {
+    pub fn writes_rating(self) -> bool {
+        matches!(self, Self::All | Self::AllWithLabelEdit)
+    }
 }
 
 /// darktable keeps several labels; leave its list alone unless RapidRoom's label

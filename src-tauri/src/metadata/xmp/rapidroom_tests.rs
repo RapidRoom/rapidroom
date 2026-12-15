@@ -494,3 +494,176 @@ fn stale_snapshot_cannot_replace_a_newer_imported_rating() {
     assert!(sync_metadata_to_xmp(&p.raw, &p.sidecar, &stale, true));
     assert_culling(&p, ImageFlag::Pick, "green");
 }
+
+fn first_external_reject() -> Photo {
+    let p = Photo::new();
+    fs::write(
+        &p.xmp,
+        test_packet(4, false)
+            .replace("xmp:Rating", r#"xmp:Label="Green" xmp:Rating"#)
+            .replace(r#"pick="0""#, r#"pick="-1""#),
+    )
+    .unwrap();
+    assert!(index::xmp_state(&p.xmp).is_none());
+    p
+}
+
+fn save_develop(p: &Photo) {
+    crate::library::sidecars::save_develop_metadata(
+        &p.raw,
+        &p.sidecar,
+        &crate::app::settings::AppSettings {
+            enable_xmp_sync: Some(true),
+            ..Default::default()
+        },
+        |m| m.adjustments = serde_json::json!({"exposure": 1}),
+    )
+    .unwrap();
+}
+
+#[test]
+fn first_develop_save_imports_unseen_culling() {
+    let p = first_external_reject();
+    save_develop(&p);
+    let saved = load_sidecar(&p.sidecar);
+    assert_eq!(saved.rating, 4);
+    assert_eq!(saved.flag, Some(ImageFlag::Reject));
+    assert_eq!(saved.label.as_deref(), Some("green"));
+    let packet = p.base();
+    assert_eq!(packet.rating, Some(4));
+    assert_eq!(packet.flag, Some(Some(ImageFlag::Reject)));
+    assert_eq!(packet.label.flatten().as_deref(), Some("green"));
+}
+
+#[test]
+fn first_rating_edit_keeps_unseen_label_and_separate_reject() {
+    let p = first_external_reject();
+    p.rate(5);
+    assert_culling(&p, ImageFlag::Reject, "green");
+    assert!(write_now(&p.raw, &p.sidecar, false));
+    assert_culling(&p, ImageFlag::Reject, "green");
+}
+
+#[test]
+fn first_explicit_stars_replace_a_reject_encoded_as_rating() {
+    let p = Photo::new();
+    fs::write(&p.xmp, test_packet(-1, false)).unwrap();
+    p.rate(5);
+    assert_eq!(p.base().rating, Some(5));
+    assert_eq!(p.base().flag, Some(None));
+    let saved = load_sidecar(&p.sidecar);
+    assert_eq!(saved.rating, 5);
+    assert!(saved.flag.is_none());
+}
+
+#[test]
+fn first_explicit_clears_reach_the_packet() {
+    let p = first_external_reject();
+    let snapshot = p.edit(|m| {
+        apply_user_rating(m, 0);
+        sidecar::apply_user_flag(m, None);
+        m.label = None;
+    });
+    assert!(rapidroom::sync_xmp_retaining_subjects(
+        &p.raw,
+        &p.sidecar,
+        &snapshot,
+        false,
+        rapidroom::XmpCullingUpdate::AllWithLabelEdit,
+        |_| true
+    ));
+    let packet = p.base();
+    assert_eq!(packet.rating, Some(0));
+    assert_eq!(packet.flag, Some(None));
+    assert!(packet.label.flatten().is_none());
+    let saved = load_sidecar(&p.sidecar);
+    assert_eq!(saved.rating, 0);
+    assert!(saved.flag.is_none() && saved.label.is_none());
+}
+
+#[test]
+fn external_rerating_replaces_stars_hidden_by_local_reject() {
+    let p = Photo::new();
+    p.rate(5);
+    let rejected = p.edit(|m| sidecar::apply_user_flag(m, Some(ImageFlag::Reject)));
+    assert!(sync_metadata_to_xmp(&p.raw, &p.sidecar, &rejected, true));
+    assert_eq!(extract_xmp_rating(&p.packet()), Some(-1));
+    assert_eq!(load_sidecar(&p.sidecar).rating, 5);
+    fs::write(&p.xmp, test_packet(4, false)).unwrap();
+    save_develop(&p);
+    assert_eq!(p.base().rating, Some(4));
+    assert_eq!(p.base().flag, Some(None));
+    let saved = load_sidecar(&p.sidecar);
+    assert_eq!(saved.rating, 4);
+    assert!(saved.flag.is_none());
+}
+
+fn with_newest_wins(enabled: bool, test: impl FnOnce()) {
+    rapidroom::TEST_POLICY.with(|policy| {
+        let previous = policy.replace(Some(XmpPolicy {
+            newest_wins: enabled,
+            ..Default::default()
+        }));
+        test();
+        policy.set(previous);
+    });
+}
+
+#[test]
+fn newest_external_stars_keep_the_accompanying_pick_or_reject() {
+    with_newest_wins(true, || {
+        for (pick, flag) in [(1, ImageFlag::Pick), (-1, ImageFlag::Reject)] {
+            let p = Photo::new();
+            p.rate(3);
+            let local = p.edit(|m| apply_user_rating(m, 4));
+            fs::write(
+                &p.xmp,
+                test_packet(5, false).replace(r#"pick="0""#, &format!(r#"pick="{pick}""#)),
+            )
+            .unwrap();
+            fs::File::open(&p.sidecar)
+                .unwrap()
+                .set_modified(std::time::SystemTime::UNIX_EPOCH)
+                .unwrap();
+            assert!(sync_metadata_to_xmp(&p.raw, &p.sidecar, &local, true));
+            assert_eq!(p.base().rating, Some(5));
+            assert_eq!(p.base().flag, Some(Some(flag)));
+            let saved = load_sidecar(&p.sidecar);
+            assert_eq!(saved.rating, 5);
+            assert_eq!(saved.flag, Some(flag));
+        }
+    });
+}
+
+#[test]
+fn local_stars_discard_a_losing_rating_reject() {
+    for newest in [false, true] {
+        with_newest_wins(newest, || {
+            let p = Photo::new();
+            p.rate(3);
+            fs::write(&p.xmp, test_packet(-1, false)).unwrap();
+            fs::File::open(&p.xmp)
+                .unwrap()
+                .set_modified(std::time::SystemTime::UNIX_EPOCH)
+                .unwrap();
+            p.rate(5);
+            assert_eq!(p.base().rating, Some(5));
+            assert_eq!(p.base().flag, Some(None));
+            let saved = load_sidecar(&p.sidecar);
+            assert_eq!(saved.rating, 5);
+            assert!(saved.flag.is_none());
+        });
+    }
+}
+
+#[test]
+fn newest_wins_imports_a_flag_only_edit() {
+    with_newest_wins(true, || {
+        let p = Photo::new();
+        p.rate(3);
+        fs::write(&p.xmp, test_packet(3, true)).unwrap();
+        save_develop(&p);
+        assert_eq!(p.base().flag, Some(Some(ImageFlag::Pick)));
+        assert_eq!(load_sidecar(&p.sidecar).flag, Some(ImageFlag::Pick));
+    });
+}

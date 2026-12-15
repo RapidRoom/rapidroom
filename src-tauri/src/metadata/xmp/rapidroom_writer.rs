@@ -103,18 +103,35 @@ pub(crate) fn merge(
 ) -> Meta {
     let mut changes = fields::merge(base, theirs, &current.meta);
     if let Some(request) = request.filter(|r| r.snapshot.is_some()) {
-        let ours = Fields::from_meta(&current.meta);
-        if matches!(request.culling, XmpCullingUpdate::All) {
-            if ours.rating != base.rating {
+        // Without a base, fields::merge already protects non-default values and
+        // explicit clears. Compare synced values as written (a reject hides stars).
+        let ours = base.written(&current.meta);
+        if request.culling.writes_rating() {
+            let local_rating = match base.rating {
+                Some(_) => ours.rating != base.rating,
+                None => current.rating_is_explicit,
+            };
+            if local_rating {
                 changes.rating = None;
+                // A reject encoded by the losing rating is part of that edit.
+                // An independent pick field alongside positive stars still merges.
+                if parsed.rating == Some(XMP_REJECTED_RATING) && current.rating > 0 {
+                    changes.flag = None;
+                }
             }
-            if ours.flag != base.flag
+            if base.flag.is_some()
+                && ours.flag != base.flag
                 && (current.flag_is_explicit || changes.flag != Some(Some(ImageFlag::Pick)))
             {
                 changes.flag = None;
             }
         }
-        if !matches!(request.culling, XmpCullingUpdate::Preserve) && ours.label != base.label {
+        let label_edit = match request.culling {
+            XmpCullingUpdate::Label | XmpCullingUpdate::AllWithLabelEdit => true,
+            XmpCullingUpdate::All => base.label.is_some() && ours.label != base.label,
+            XmpCullingUpdate::Preserve => false,
+        };
+        if label_edit {
             changes.label = None;
         }
     }
@@ -136,17 +153,22 @@ pub(crate) fn merge(
         let agreed = SyncBase::for_xmp(current, path);
         let newer = is_newer(path, sidecar);
         if let Some(rating) = agreed.rating {
-            let theirs = parsed.rating.map_or(0, i16::from);
+            let packet_rating = parsed.rating.map_or(0, i16::from);
             let ours = rapidroom_rating(current).unwrap_or(0);
-            if xmp_wins(&theirs, &ours, &rating, newer) {
+            if xmp_wins(&packet_rating, &ours, &rating, newer) {
                 let mut imported = current.clone();
-                apply_xmp_rating(&mut imported, theirs);
+                apply_xmp_rating(&mut imported, packet_rating);
                 merged.rating = imported.rating;
                 merged.rating_is_explicit = imported.rating_is_explicit;
-                merged.flag = imported.flag;
+                merged.flag = theirs.flag.unwrap_or(imported.flag);
                 merged.flag_is_explicit = imported.flag_is_explicit;
             } else {
                 merged.rating = current.rating;
+                // Only a losing rating edit loses its flag too. A flag-only
+                // change still goes through the ordinary field merge.
+                if packet_rating != rating && packet_rating != ours {
+                    merged.flag = current.flag;
+                }
             }
         }
         if let Some(label) = agreed.label {

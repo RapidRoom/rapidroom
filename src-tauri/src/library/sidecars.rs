@@ -20,6 +20,7 @@ use crate::metadata::sidecar::{
     ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating,
     update_sidecar_file_clearing_applied_preset_with, update_sidecar_file_with,
 };
+use crate::metadata::xmp::rapidroom::XmpCullingUpdate;
 use crate::metadata::xmp::sync_metadata_to_xmp;
 use crate::render::adjustment_utils::{default_adjustments, effective_baseline_exposure};
 use crate::render::cache_utils::ThumbnailSourceFingerprint;
@@ -509,6 +510,7 @@ pub async fn apply_auto_straighten_to_paths(
 fn update_metadata_for_paths(
     paths: &[String],
     app_handle: &AppHandle,
+    culling: XmpCullingUpdate,
     update: impl Fn(&mut ImageMetadata) + Sync,
 ) -> Result<(), String> {
     ensure_card_writable_for_paths(paths)?;
@@ -524,7 +526,7 @@ fn update_metadata_for_paths(
         .then(|| crate::library::jpeg_culling::capture(paths));
     update_metadata_with_jpeg(
         paths,
-        xmp_sync,
+        xmp_sync.map(|create| (create, culling)),
         settings.write_jpeg_metadata.unwrap_or(false),
         update,
     )?;
@@ -541,18 +543,23 @@ pub async fn set_color_label_for_paths(
     app_handle: AppHandle,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        update_metadata_for_paths(&paths, &app_handle, |metadata| {
-            let mut tags = metadata.legacy_tags().unwrap_or_default();
-            tags.retain(|tag| !tag.starts_with(COLOR_TAG_PREFIX));
+        update_metadata_for_paths(
+            &paths,
+            &app_handle,
+            XmpCullingUpdate::AllWithLabelEdit,
+            |metadata| {
+                let mut tags = metadata.legacy_tags().unwrap_or_default();
+                tags.retain(|tag| !tag.starts_with(COLOR_TAG_PREFIX));
 
-            if let Some(c) = &color
-                && !c.is_empty()
-            {
-                tags.push(format!("{}{}", COLOR_TAG_PREFIX, c));
-            }
+                if let Some(c) = &color
+                    && !c.is_empty()
+                {
+                    tags.push(format!("{}{}", COLOR_TAG_PREFIX, c));
+                }
 
-            metadata.set_legacy_tags(tags);
-        })
+                metadata.set_legacy_tags(tags);
+            },
+        )
     })
     .await
     .map_err(|error| error.to_string())?
@@ -574,7 +581,7 @@ pub async fn set_rating_for_paths(
         } else {
             paths
         };
-        update_metadata_for_paths(&paths, &app_handle, |metadata| {
+        update_metadata_for_paths(&paths, &app_handle, XmpCullingUpdate::All, |metadata| {
             apply_user_rating(metadata, rating)
         })
     })
@@ -595,7 +602,7 @@ pub async fn set_flag_for_paths(
         } else {
             paths
         };
-        update_metadata_for_paths(&paths, &app_handle, |metadata| {
+        update_metadata_for_paths(&paths, &app_handle, XmpCullingUpdate::All, |metadata| {
             apply_user_flag(metadata, flag)
         })
     })

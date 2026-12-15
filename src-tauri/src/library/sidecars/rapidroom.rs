@@ -792,12 +792,17 @@ pub(super) fn update_metadata(
     xmp_sync: Option<bool>,
     update: impl Fn(&mut ImageMetadata) + Sync,
 ) -> Result<(), String> {
-    update_metadata_with_jpeg(paths, xmp_sync, false, update)
+    update_metadata_with_jpeg(
+        paths,
+        xmp_sync.map(|create| (create, XmpCullingUpdate::All)),
+        false,
+        update,
+    )
 }
 
 pub(super) fn update_metadata_with_jpeg(
     paths: &[String],
-    xmp_sync: Option<bool>,
+    xmp_sync: Option<(bool, XmpCullingUpdate)>,
     embed_jpeg: bool,
     update: impl Fn(&mut ImageMetadata) + Sync,
 ) -> Result<(), String> {
@@ -814,12 +819,14 @@ pub(super) fn update_metadata_with_jpeg(
             update(metadata);
         })?;
 
-        if let Some(create_xmp_if_missing) = xmp_sync {
-            sync_metadata_to_xmp(
+        if let Some((create_xmp_if_missing, culling)) = xmp_sync {
+            crate::metadata::xmp::rapidroom::sync_xmp_retaining_subjects(
                 &source_path,
                 &sidecar_path,
                 &metadata,
                 create_xmp_if_missing,
+                culling,
+                |_| true,
             );
         }
         Ok(())
@@ -1213,7 +1220,12 @@ pub(crate) fn set_assistant_metadata(
     changes: &Value,
     app: &AppHandle,
 ) -> Result<(), String> {
-    update_metadata_for_paths(paths, app, |metadata| {
+    let culling = if changes.get("colorLabel").is_some() {
+        XmpCullingUpdate::AllWithLabelEdit
+    } else {
+        XmpCullingUpdate::All
+    };
+    update_metadata_for_paths(paths, app, culling, |metadata| {
         if let Some(rating) = changes.get("rating").and_then(Value::as_u64) {
             apply_user_rating(metadata, rating as u8);
         }

@@ -205,8 +205,10 @@ impl Fields {
 
     fn for_export(&self, meta: &Meta, rules: Option<&Tree>) -> Fields {
         let mut fields = Fields::from_meta(meta);
+        // Keep a packet's separate reject and positive stars independent, even
+        // when a local edit changes the stars. A local reject still uses -1.
         if meta.flag == Some(ImageFlag::Reject)
-            && (self.flag != fields.flag || self.rating != fields.rating)
+            && (self.flag != fields.flag || self.rating.unwrap_or_default() == 0)
         {
             fields.rating = Some(0);
         }
@@ -1034,7 +1036,7 @@ pub fn patch(doc: &Doc, meta: &Meta, base: &Fields, options: PatchOptions) -> Op
     let wanted = current.for_export(meta, Some(options.rules));
     let withheld = export_keywords::withheld(&meta.keywords, options.rules);
     let mut patch = Patch::new(doc);
-    if matches!(options.culling, XmpCullingUpdate::All) {
+    if options.culling.writes_rating() {
         write_rating(&mut patch, doc, meta, &wanted);
         write_flag(&mut patch, doc, meta, base);
     }
