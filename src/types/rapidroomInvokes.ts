@@ -3,6 +3,8 @@ export enum RapidRoomInvokes {
   ValidatePrintProfile = 'validate_print_profile',
   FindDuplicateFiles = 'find_duplicate_files',
   BatchDenoiseImages = 'batch_denoise_images',
+  ClearOfflineSnapshots = 'clear_offline_snapshots',
+  GetCachedThumbnails = 'get_cached_thumbnails',
   CancelDenoise = 'cancel_denoise',
   ComputeFocusMap = 'compute_focus_map',
   GetAfAreas = 'get_af_areas',
