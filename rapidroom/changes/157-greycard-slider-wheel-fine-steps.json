@@ -1,0 +1,14 @@
+{
+  "id": "greycard-slider-wheel-fine-steps",
+  "title": "A focused slider takes the plain mouse wheel, with Lightroom-like arrow-key and wheel steps",
+  "category": "feature",
+  "landed": "2026-12-11",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation with Claude Code); rules from Greycard",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Click a slider (or Tab to it) and the mouse wheel and arrow keys move it; Shift+wheel still moves any slider. Ctrl makes wheel and arrow steps fine, Shift makes arrow steps big, and Exposure moves 0.1 EV (a third of a stop with Shift).",
+  "notes": "An unfocused slider still needs Shift+wheel, so scrolling a panel is never hijacked. A click arms the wheel only while the pointer stays on the slider. The step table is src/utils/rapidroom/sliderSteps.ts. Shift-drag fine adjust is unchanged. Exposure's wheel step changes from 0.01 to 0.1 EV."
+}
