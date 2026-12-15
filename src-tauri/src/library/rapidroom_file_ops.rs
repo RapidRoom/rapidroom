@@ -4343,3 +4343,85 @@ pub fn paths_on_network_share(paths: Vec<String>) -> bool {
         checked.insert(dir.clone()) && crate::library::linux_mounts::is_network_path(&dir)
     })
 }
+
+#[cfg(test)]
+mod video_companion_tests {
+    use super::*;
+
+    #[test]
+    fn companions_follow_video_moves_deletions_and_batch_renames() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+        let p = |path: &Path| path.to_string_lossy().into_owned();
+        let video = src.join("GX123456.MP4");
+        for name in [
+            "GX123456.MP4",
+            "GX123456.LRV",
+            "GX123456.THM",
+            "GL123456.LRV",
+        ] {
+            fs::write(src.join(name), name).unwrap();
+        }
+        let owned = find_files_owned_by_photo(&video).unwrap();
+        for name in ["GX123456.LRV", "GX123456.THM", "GL123456.LRV"] {
+            assert!(owned.contains(&src.join(name)), "missing {name}");
+        }
+
+        move_files_on_disk(&[p(&video)], &p(&dst)).unwrap();
+        for name in [
+            "GX123456.MP4",
+            "GX123456.LRV",
+            "GX123456.THM",
+            "GL123456.LRV",
+        ] {
+            assert!(dst.join(name).is_file(), "move left {name} behind");
+            assert!(!src.join(name).exists());
+        }
+        let (delete, _) = plan_file_deletions(vec![p(&dst.join("GX123456.MP4"))]).unwrap();
+        for name in ["GX123456.LRV", "GX123456.THM", "GL123456.LRV"] {
+            assert!(delete.contains(&dst.join(name)), "delete omitted {name}");
+        }
+
+        let clip = src.join("CLIP.MP4");
+        for name in ["CLIP.MP4", "CLIP.LRV", "CLIP.THM", "CLIPM01.XML"] {
+            fs::write(src.join(name), name).unwrap();
+        }
+        assert!(crate::library::file_ops::is_video_companion_of(
+            &clip,
+            "CLIPM01.XML"
+        ));
+        assert!(
+            find_files_owned_by_photo(&clip)
+                .unwrap()
+                .contains(&src.join("CLIPM01.XML"))
+        );
+        let renamed =
+            rename_files_on_disk(&[p(&clip)], "renamed", &RenameOptions::default()).unwrap();
+        let destinations: HashSet<String> = renamed
+            .files
+            .iter()
+            .map(|change| {
+                Path::new(&change.to)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(
+            destinations,
+            HashSet::from([
+                "renamed.MP4".to_string(),
+                "renamed.LRV".to_string(),
+                "renamed.THM".to_string(),
+                "renamed.M01.XML".to_string(),
+            ])
+        );
+        for name in destinations {
+            assert!(src.join(name).is_file());
+        }
+    }
+}

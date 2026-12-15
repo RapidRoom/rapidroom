@@ -435,9 +435,8 @@ fn classify_video_companion(
     let rest = if crate::library::file_ops::video_companion_stem(name)
         .is_some_and(|owner| owner.eq_ignore_ascii_case(stem))
     {
-        strip_prefix_ignore_case(name, stem)?
-            .strip_prefix('.')?
-            .to_string()
+        let rest = strip_prefix_ignore_case(name, stem)?;
+        rest.strip_prefix('.').unwrap_or(rest).to_string()
     } else {
         "LRV".to_string()
     };

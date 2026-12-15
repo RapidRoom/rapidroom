@@ -1490,8 +1490,11 @@ fn read_settings_file(path: &Path) -> Result<AppSettings, String> {
 }
 
 fn read_settings_from_disk(app_handle: &AppHandle) -> Result<AppSettings, String> {
-    let path = get_settings_path(app_handle)?;
-    let mut settings: AppSettings = read_settings_file(&path)?;
+    read_settings_from_path(&get_settings_path(app_handle)?)
+}
+
+fn read_settings_from_path(path: &Path) -> Result<AppSettings, String> {
+    let mut settings: AppSettings = read_settings_file(path)?;
 
     let all_current_keys = all_available_adjustments();
     let default_included = default_included_adjustments();
@@ -1574,7 +1577,7 @@ fn read_settings_from_disk(app_handle: &AppHandle) -> Result<AppSettings, String
     }
 
     if settings_modified && let Ok(json_string) = settings_to_disk_json(&settings) {
-        let _ = crate::library::file_ops::write_file_atomic(&path, json_string.as_bytes());
+        let _ = crate::library::file_ops::write_file_atomic(path, json_string.as_bytes());
     }
 
     Ok(settings)
@@ -1663,4 +1666,37 @@ fn rapidroom_settings_survive_catalog_defaults_and_first_save() {
     for (key, value) in legacy.as_object().unwrap() {
         assert_eq!(&saved[key], value, "{key}");
     }
+}
+
+#[cfg(test)]
+#[test]
+fn bom_settings_survive_the_complete_disk_migration() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    let legacy = serde_json::json!({
+        "theme":"grey",
+        "lastRootPath":"/mnt/offline",
+        "taggingShortcuts":["Travel|Hawaii","Place > Beach"],
+        "folderCaptureTimeShiftMinutes":{"/mnt/offline":-90},
+        "customAiTags":["beach"]
+    });
+    let mut bytes = b"\xef\xbb\xbf".to_vec();
+    bytes.extend(serde_json::to_vec(&legacy).unwrap());
+    fs::write(&path, bytes).unwrap();
+
+    let settings = read_settings_from_path(&path).unwrap();
+
+    assert_eq!(settings.root_folders, ["/mnt/offline"]);
+    assert_eq!(settings.keyword_sets_migrated_v1, Some(true));
+    assert_eq!(settings.keyword_sets[0].keywords[0], ["Travel", "Hawaii"]);
+    assert_eq!(settings.keyword_sets[0].keywords[1], ["Place", "Beach"]);
+    assert_eq!(
+        settings.folder_capture_time_shift_minutes.as_ref().unwrap()["/mnt/offline"],
+        -90
+    );
+    assert_eq!(settings.custom_ai_tags.as_deref().unwrap(), ["beach"]);
+    let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(saved["theme"], "grey");
+    assert_eq!(saved["lastRootPath"], "/mnt/offline");
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }

@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime};
 #[path = "../rapidroom_xmp.rs"]
 mod rapidroom_xmp;
 #[cfg(test)]
-use rapidroom_xmp::TEST_POLICY;
+pub(crate) use rapidroom_xmp::TEST_POLICY;
 use rapidroom_xmp::*;
 pub(crate) use rapidroom_xmp::{
     SYNC_BASE_KEY, XmpCullingUpdate, XmpPolicy, import_xmp_subjects, load_sidecar_syncing_xmp,

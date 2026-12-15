@@ -40,3 +40,22 @@ export const persistedFilterCriteria = (filter: Partial<FilterCriteria>): Partia
   ...(filter.denoiseStatus !== undefined ? { denoiseStatus: filter.denoiseStatus } : {}),
   ...(filter.sharpnessLevel !== undefined ? { sharpnessLevel: filter.sharpnessLevel } : {}),
 });
+
+export const migrateLegacyFilterSettings = <
+  T extends {
+    libraryFilter?: string[];
+    filterCriteria?: Partial<FilterCriteria>;
+  },
+>(
+  settings: T,
+): T => {
+  if (!settings.filterCriteria) return settings;
+  const migrated = {
+    ...settings,
+    libraryFilter: mergeFilterPills(settings.libraryFilter ?? [], legacyFilterPills(settings.filterCriteria)),
+  };
+  const persisted = persistedFilterCriteria(settings.filterCriteria);
+  if (Object.keys(persisted).length > 0) migrated.filterCriteria = persisted;
+  else delete migrated.filterCriteria;
+  return migrated;
+};

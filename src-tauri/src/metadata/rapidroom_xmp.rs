@@ -999,10 +999,10 @@ pub fn remember_agreement(sidecar_path: &Path, agreed: &SyncBase) {
     }
 }
 
-fn visible_tags(saved_tags: &[String]) -> (Vec<String>, HashSet<String>) {
-    let Some(rules) = crate::catalog::export_keywords::rules() else {
-        return (saved_tags.to_vec(), HashSet::new());
-    };
+pub(crate) fn visible_tags_with_rules(
+    saved_tags: &[String],
+    rules: &crate::catalog::keywords::Tree,
+) -> (Vec<String>, HashSet<String>) {
     let paths: Vec<Vec<String>> = saved_tags
         .iter()
         .filter(|tag| !tag.starts_with(COLOR_TAG_PREFIX))
@@ -1014,10 +1014,10 @@ fn visible_tags(saved_tags: &[String]) -> (Vec<String>, HashSet<String>) {
                 .collect()
         })
         .collect();
-    let visible: HashSet<Vec<String>> = crate::catalog::export_keywords::visible(&paths, &rules)
+    let visible: HashSet<Vec<String>> = crate::catalog::export_keywords::visible(&paths, rules)
         .into_iter()
         .collect();
-    let withheld: HashSet<String> = crate::catalog::export_keywords::withheld(&paths, &rules)
+    let withheld: HashSet<String> = crate::catalog::export_keywords::withheld(&paths, rules)
         .into_iter()
         .collect();
     let tags = saved_tags
@@ -1033,6 +1033,13 @@ fn visible_tags(saved_tags: &[String]) -> (Vec<String>, HashSet<String>) {
         .cloned()
         .collect();
     (tags, withheld)
+}
+
+fn visible_tags(saved_tags: &[String]) -> (Vec<String>, HashSet<String>) {
+    crate::catalog::export_keywords::rules().map_or_else(
+        || (saved_tags.to_vec(), HashSet::new()),
+        |rules| visible_tags_with_rules(saved_tags, &rules),
+    )
 }
 
 /// Writes the packet; returns the agreed state when the XMP holds what was planned.

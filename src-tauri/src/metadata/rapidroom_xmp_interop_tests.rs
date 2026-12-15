@@ -1070,3 +1070,38 @@ fn a_jpeg_whose_raw_arrives_later_keeps_its_metadata() {
         }
     }
 }
+
+#[test]
+fn private_catalog_keywords_are_filtered_from_saved_and_existing_subjects() {
+    let path = vec!["Private".to_string()];
+    let id = crate::catalog::keywords::path_key(&path);
+    let mut tree = crate::catalog::keywords::Tree::default();
+    tree.nodes.insert(
+        id.clone(),
+        crate::catalog::keywords::Node {
+            id,
+            name: "Private".to_string(),
+            parent: None,
+            synonyms: vec!["Secret".to_string()],
+            flags: crate::catalog::keywords::KeywordFlags {
+                private: true,
+                ..Default::default()
+            },
+            path,
+            children: Vec::new(),
+        },
+    );
+    let tags = vec![
+        "user:Private|Child".to_string(),
+        "user:Public".to_string(),
+        "Private|Child".to_string(),
+        "color:red".to_string(),
+    ];
+
+    let (visible, withheld) = visible_tags_with_rules(&tags, &tree);
+
+    assert_eq!(visible, ["user:Public", "color:red"]);
+    assert!(withheld.contains("Private"));
+    assert!(withheld.contains("Private|Child"));
+    assert!(withheld.contains("Secret"));
+}

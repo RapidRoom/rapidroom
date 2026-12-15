@@ -564,3 +564,163 @@ fn first_catalog_scan_keeps_rrdata_clears_and_unseen_xmp_keywords() {
     assert_eq!(metadata.meta.rating, 0);
     assert!(metadata.meta.flag.is_none());
 }
+
+#[cfg(test)]
+fn test_packet(rating: i32, pick: bool) -> String {
+    format!(
+        r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:xmpDM="http://ns.adobe.com/xmp/1.0/DynamicMedia/" xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Description rdf:about="" xmp:Rating="{rating}" xmpDM:pick="{}"><dc:subject><rdf:Bag><rdf:li>Hawaii</rdf:li></rdf:Bag></dc:subject></rdf:Description></rdf:RDF>"#,
+        i32::from(pick)
+    )
+}
+
+#[cfg(test)]
+#[test]
+fn positive_rating_and_explicit_clears_survive_preview_and_editor_reconcile() {
+    let dir = tempfile::tempdir().unwrap();
+    let raw = dir.path().join("IMG.ARW");
+    let sidecar = get_primary_sidecar_path(&raw);
+    let xmp = dir.path().join("IMG.xmp");
+    fs::write(&raw, []).unwrap();
+    fs::write(&xmp, test_packet(4, true)).unwrap();
+    fs::write(
+        &sidecar,
+        r#"{"rating":0,"rating_is_explicit":true,"flag_is_explicit":true,"adjustments":null}"#,
+    )
+    .unwrap();
+
+    let preview = reconcile_file(&raw, &sidecar, &xmp, false).pending.unwrap();
+    assert_eq!(preview.rating, 0);
+    assert!(preview.flag.is_none());
+
+    fs::write(&sidecar, r#"{"rating":0,"adjustments":null}"#).unwrap();
+    let changed = reconcile_file(&raw, &sidecar, &xmp, true);
+    assert!(changed.changed);
+    let saved = load_sidecar(&sidecar);
+    assert_eq!(saved.rating, 4);
+    assert_eq!(saved.flag, Some(crate::metadata::sidecar::ImageFlag::Pick));
+}
+
+#[cfg(test)]
+#[test]
+fn dual_sidecars_use_the_newest_file_and_preference_on_ties() {
+    let dir = tempfile::tempdir().unwrap();
+    let raw = dir.path().join("IMG.ARW");
+    let sidecar = get_primary_sidecar_path(&raw);
+    let adobe = dir.path().join("IMG.xmp");
+    let darktable = dir.path().join("IMG.ARW.xmp");
+    fs::write(&raw, []).unwrap();
+    fs::write(&sidecar, r#"{"rating":0,"adjustments":null}"#).unwrap();
+    fs::write(&adobe, test_packet(2, false)).unwrap();
+    fs::write(&darktable, test_packet(4, false)).unwrap();
+    let set_time = |path: &Path, time: std::time::SystemTime| {
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_times(std::fs::FileTimes::new().set_modified(time))
+            .unwrap();
+    };
+    let now = std::time::SystemTime::now();
+    set_time(&adobe, now - Duration::from_secs(60));
+    set_time(&darktable, now);
+
+    assert_eq!(
+        targets(&raw, FRESH).unwrap().existing,
+        std::slice::from_ref(&darktable)
+    );
+    assert_eq!(
+        reconcile_file(&raw, &sidecar, &darktable, false)
+            .pending
+            .unwrap()
+            .rating,
+        4
+    );
+
+    set_time(&adobe, now + Duration::from_secs(60));
+    assert_eq!(
+        targets(&raw, FRESH).unwrap().existing,
+        std::slice::from_ref(&adobe)
+    );
+    assert_eq!(
+        reconcile_file(&raw, &sidecar, &adobe, false)
+            .pending
+            .unwrap()
+            .rating,
+        2
+    );
+
+    set_time(&adobe, now);
+    set_time(&darktable, now);
+    rapidroom::TEST_POLICY.with(|policy| {
+        policy.set(Some(XmpPolicy {
+            darktable_names: true,
+            newest_wins: true,
+        }))
+    });
+    assert_eq!(targets(&raw, FRESH).unwrap().existing, [darktable]);
+    rapidroom::TEST_POLICY.with(|policy| {
+        policy.set(Some(XmpPolicy {
+            darktable_names: false,
+            newest_wins: true,
+        }))
+    });
+    assert_eq!(targets(&raw, FRESH).unwrap().existing, [adobe]);
+    rapidroom::TEST_POLICY.with(|policy| policy.set(None));
+}
+
+#[cfg(test)]
+#[test]
+fn sidecar_writes_and_interleaved_xmp_writes_are_readable_through_the_catalog() {
+    let dir = tempfile::tempdir().unwrap();
+    let raw = dir.path().join("IMG.ARW");
+    let sidecar = get_primary_sidecar_path(&raw);
+    let xmp = dir.path().join("IMG.xmp");
+    fs::write(&raw, []).unwrap();
+    fs::write(
+        &sidecar,
+        r#"{"rating":1,"rating_is_explicit":true,"tags":["user:Family","user:Beach"],"adjustments":null}"#,
+    )
+    .unwrap();
+    index::init(&dir.path().join("catalog"));
+    crate::metadata::sidecar::update_sidecar_file(&sidecar, |metadata| {
+        metadata.rating = 4;
+    })
+    .unwrap();
+    index::flush();
+    let rating = index::get()
+        .unwrap()
+        .read(|conn| conn.query_row("SELECT rating FROM images", [], |row| row.get::<_, i64>(0)))
+        .unwrap();
+    assert_eq!(rating, 4);
+
+    configure(&crate::app::settings::AppSettings {
+        enable_xmp_sync: Some(true),
+        create_xmp_if_missing: Some(true),
+        ..Default::default()
+    });
+    for _ in 0..8 {
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                assert!(write_now(&raw, &sidecar, false));
+            });
+            scope.spawn(|| {
+                let metadata = load_sidecar(&sidecar);
+                assert!(rapidroom::sync_metadata_to_xmp(
+                    &raw, &sidecar, &metadata, true
+                ));
+            });
+        });
+    }
+    index::flush();
+    let content = fs::read_to_string(&xmp).unwrap();
+    rdf::parse(&content).unwrap();
+    assert_eq!(rapidroom::extract_xmp_rating(&content), Some(4));
+    let tags = extract_xmp_tags(&content);
+    assert!(tags.contains(&"Family".to_string()));
+    assert!(tags.contains(&"Beach".to_string()));
+    let state = index::xmp_state(&xmp).unwrap();
+    assert_eq!(state.hash, content_hash(content.as_bytes()));
+    assert_eq!(state.base["rating"], 4);
+    configure(&crate::app::settings::AppSettings::default());
+    let _ = dir.keep();
+}

@@ -24,7 +24,7 @@ import { toast } from 'react-toastify';
 import type { i18n as I18n } from 'i18next';
 import type { ExternalEditSession, OpenedFiles } from '../store/useProcessStore';
 import { withoutSharpnessFilter } from '../utils/focusScores';
-import { legacyFilterPills, mergeFilterPills, persistedFilterCriteria } from '../utils/rapidroom/legacyFilters';
+import { migrateLegacyFilterSettings, persistedFilterCriteria } from '../utils/rapidroom/legacyFilters';
 import { useApplyClassicLook } from './rapidroom/useClassicLook';
 
 const PERSISTED_PILL = /^-?(rating|type|edited|flag|label|color)\s*[:<>=]|^kw:none$/i;
@@ -218,10 +218,7 @@ export const useAppInitialization = ({
         }
 
         if (filterCriteria) {
-          settings.libraryFilter = mergeFilterPills(settings.libraryFilter ?? [], legacyFilterPills(filterCriteria));
-          const persisted = persistedFilterCriteria(filterCriteria);
-          if (Object.keys(persisted).length > 0) settings.filterCriteria = persisted;
-          else delete settings.filterCriteria;
+          settings = migrateLegacyFilterSettings(settings);
           handleSettingsChange(settings);
         }
 
