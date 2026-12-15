@@ -1,0 +1,13 @@
+{
+  "id": "bundle-clerk-signin-ui",
+  "title": "Cloud sign-in uses Clerk's UI shipped with the app instead of a remote script",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": false,
+  "notes": "With Cloud AI on, the sign-in form used to be downloaded from Clerk's servers as a script and run inside the main window, where it could call any app command, such as starting a program or writing files. The sign-in UI (@clerk/ui 1.39.0) now ships with RapidRoom, and the window accepts scripts only from the app itself. Sign-in still talks to Clerk's servers for accounts and sessions. The same exposure exists upstream."
+}
