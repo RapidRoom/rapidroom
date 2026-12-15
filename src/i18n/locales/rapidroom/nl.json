@@ -288,6 +288,8 @@
         "unfold": "Unfold the list"
       },
       "settings": {
+        "refineEdge": "Rand verfijnen",
+        "refineEdgeTooltip": "Past de rand van het hele masker aan op de randen in de foto. 0 is uit.",
         "showOverlay": "Show Overlay",
         "showOverlayTooltip": "Paint the mask over the photo (O). Moving one of the mask's sliders hides it so you see the edit; resetting them shows it again."
       }

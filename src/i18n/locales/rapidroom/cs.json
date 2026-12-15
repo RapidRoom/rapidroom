@@ -265,6 +265,8 @@
         "unfold": "Unfold the list"
       },
       "settings": {
+        "refineEdge": "Upřesnit okraj",
+        "refineEdgeTooltip": "Přizpůsobí okraj celé masky hranám ve fotografii. 0 znamená vypnuto.",
         "showOverlay": "Show Overlay",
         "showOverlayTooltip": "Paint the mask over the photo (O). Moving one of the mask's sliders hides it so you see the edit; resetting them shows it again."
       }
