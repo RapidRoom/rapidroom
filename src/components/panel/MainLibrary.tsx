@@ -1,6 +1,6 @@
 import { RAPIDROOM_REPO_URL, RAPIDROOM_VERSION, UPSTREAM_REPO_URL } from '../../utils/rapidroom';
 import { isPathInCardRoot } from '../../utils/cardMode';
-import { AlertTriangle, MemoryStick } from 'lucide-react';
+import { AlertTriangle, MemoryStick, Presentation } from 'lucide-react';
 import SmartAlbumControls from './library/SmartAlbumControls';
 import AiSearchBanner from './library/AiSearchBanner';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -60,10 +60,14 @@ import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import SettingsPanel from './SettingsPanel';
 
 import LibraryGrid from './library/LibraryGrid';
+import EmptyFolderPhotos from '../ui/EmptyFolderPhotos';
 import PhotoGroupsView from './library/PhotoGroupsView';
 import { JobsMenu } from './library/JobsMenu';
 import { SearchInput, ViewOptionsDropdown } from './library/LibraryHeader';
 import FilterPills from './library/FilterPills';
+import { executeAppAction } from '../../utils/appActions';
+import { isPresentationImage } from '../../utils/libraryPresentation';
+import { useLibraryFocusScores } from '../../hooks/useFocusScores';
 
 const ALBUM_TITLE_PREFIX = 'Album: ';
 
@@ -211,7 +215,9 @@ const compareVersions = (v1: string, v2: string) => {
 export default function MainLibrary(props: MainLibraryProps) {
   const { t } = useTranslation();
   const settingsShortcut = useShortcut('open_settings');
+  const presentationShortcut = useShortcut('toggle_fullscreen');
   const setUI = useUIStore((state) => state.setUI);
+  useLibraryFocusScores();
   const [appVersion, setAppVersion] = useState('');
   const [isUpdateAvailable, setIsUpdateAvailable] = useState(false);
   const [latestVersion, setLatestVersion] = useState('');
@@ -684,6 +690,17 @@ export default function MainLibrary(props: MainLibraryProps) {
               )}
             </div>
             <div className="flex items-center gap-4 shrink-0">
+              {props.imageList.some(isPresentationImage) && (
+                <Button
+                  variant="ghost"
+                  aria-label={t('library.presentation.title')}
+                  data-tooltip={t('library.presentation.title')}
+                  onClick={() => executeAppAction('toggle_fullscreen')}
+                  {...presentationShortcut}
+                >
+                  <Presentation size={18} />
+                </Button>
+              )}
               <DisplayModeSwitch displayMode={libraryDisplayMode} setDisplayMode={setLibraryDisplayMode} t={t} />
 
               <div className="flex items-center bg-surface p-1 rounded-lg gap-1 border border-border-color/20">
@@ -793,6 +810,17 @@ export default function MainLibrary(props: MainLibraryProps) {
         </div>
       ) : props.isLoading || isSearching ? (
         <div className="flex-1" onContextMenu={props.onEmptyAreaContextMenu} />
+      ) : props.unfilteredCount === 0 &&
+        props.currentFolderPath &&
+        !isAlbumOpen &&
+        props.libraryViewMode === LibraryViewMode.Flat ? (
+        <div className="flex-1 flex items-center justify-center p-8" onContextMenu={props.onEmptyAreaContextMenu}>
+          <EmptyFolderPhotos
+            key={props.currentFolderPath}
+            path={props.currentFolderPath}
+            onShowSubfolders={() => props.setLibraryViewMode(LibraryViewMode.Recursive)}
+          />
+        </div>
       ) : isFiltered ? (
         <div
           className="flex-1 flex flex-col items-center justify-center text-text-secondary text-center"

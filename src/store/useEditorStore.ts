@@ -426,6 +426,7 @@ export const clearPersistedHistory = (path: string) => {
     .then(() => {
       const { selectedImage, adjustments, resetHistory } = useEditorStore.getState();
       if (selectedImage?.path === path) resetHistory(adjustments, path);
+      return import('../utils/savedHistory').then(({ clearSavedHistory }) => clearSavedHistory(path));
     })
     .catch((err) => toast.error(i18n.t('editor.history.clearFailed', { err: String(err) })));
 };

@@ -293,6 +293,13 @@ export function editorDraftWrite(path: string, adjustments: Adjustments): () => 
   };
 }
 
+export function clearSavedHistory(path: string): Promise<unknown> {
+  const saved = useSavedHistoryStore.getState();
+  if (saved.path === path && !saved.writable) return Promise.resolve();
+  if (saved.path === path) useSavedHistoryStore.setState({ compacted: 0, stepIds: [] });
+  return editorDraftWrite(path, useEditorStore.getState().adjustments)();
+}
+
 export function createHistorySnapshot(name: string) {
   const bounded = boundedName(name);
   const { snapshots } = useSavedHistoryStore.getState();

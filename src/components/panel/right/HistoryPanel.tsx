@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import HistoryList from '../editor/HistoryList';
 import SnapshotsSection from './SnapshotsSection';
+import PortableSnapshotsSection from '../../rapidroom/history/PortableSnapshotsSection';
 import CollapsibleSection from '../../ui/CollapsibleSection';
 import PanelHeader from '../../ui/PanelHeader';
 import Text from '../../ui/Text';
@@ -25,6 +26,7 @@ export default function HistoryPanel() {
       ) : (
         <div className="grow overflow-y-auto p-3 flex flex-col gap-2 custom-scrollbar">
           {isPhoto && <SnapshotsSection path={path} />}
+          {isPhoto && <PortableSnapshotsSection path={path} />}
           <CollapsibleSection
             title={t('editor.toolbar.history')}
             isOpen={isHistoryOpen}
