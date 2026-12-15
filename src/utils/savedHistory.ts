@@ -8,6 +8,7 @@ import { normalizeLoadedAdjustments, type Adjustments } from './adjustments';
 import { describeHistoryChange, initialHistoryDetails, sameAdjustmentValue, type HistoryDetails } from './editHistory';
 import { debouncedSetHistory, seedPersistedHistory, takeHistoryRecord, useEditorStore } from '../store/useEditorStore';
 import { Invokes } from '../types/invokes';
+import { queuePhotoWrite } from './photoWriteQueue';
 
 export const MAX_SNAPSHOTS = 20;
 const MAX_SNAPSHOT_NAME = 120;
@@ -295,9 +296,10 @@ export function editorDraftWrite(path: string, adjustments: Adjustments): () => 
 
 export function clearSavedHistory(path: string): Promise<unknown> {
   const saved = useSavedHistoryStore.getState();
-  if (saved.path === path && !saved.writable) return Promise.resolve();
-  if (saved.path === path) useSavedHistoryStore.setState({ compacted: 0, stepIds: [] });
-  return editorDraftWrite(path, useEditorStore.getState().adjustments)();
+  const editor = useEditorStore.getState();
+  if (saved.path !== path || !saved.writable || editor.selectedImage?.path !== path) return Promise.resolve();
+  useSavedHistoryStore.setState({ compacted: 0, stepIds: [] });
+  return queuePhotoWrite(path, editorDraftWrite(path, editor.adjustments));
 }
 
 export function createHistorySnapshot(name: string) {

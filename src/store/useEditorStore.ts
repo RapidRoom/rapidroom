@@ -419,16 +419,20 @@ export const takeHistoryRecord = (adjustments: Adjustments) => {
   return record;
 };
 
-export const clearPersistedHistory = (path: string) => {
+export const clearPersistedHistory = async (path: string) => {
   debouncedSetHistory.flush();
-  debouncedSave.flush();
-  return invoke(Invokes.HistoryClear, { path })
-    .then(() => {
-      const { selectedImage, adjustments, resetHistory } = useEditorStore.getState();
-      if (selectedImage?.path === path) resetHistory(adjustments, path);
-      return import('../utils/savedHistory').then(({ clearSavedHistory }) => clearSavedHistory(path));
-    })
-    .catch((err) => toast.error(i18n.t('editor.history.clearFailed', { err: String(err) })));
+  try {
+    const { debouncedSave: autosave, waitForPendingEditorSaves } = await import('../utils/editorAutosave');
+    autosave.flush();
+    await waitForPendingEditorSaves();
+    await invoke(Invokes.HistoryClear, { path });
+    const { selectedImage, adjustments, resetHistory } = useEditorStore.getState();
+    if (selectedImage?.path === path) resetHistory(adjustments, path);
+    const { clearSavedHistory } = await import('../utils/savedHistory');
+    await clearSavedHistory(path);
+  } catch (err) {
+    toast.error(i18n.t('editor.history.clearFailed', { err: String(err) }));
+  }
 };
 
 export const debouncedSave = debounce((path: string, adjustmentsToSave: Adjustments) => {
