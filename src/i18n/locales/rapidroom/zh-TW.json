@@ -79,7 +79,13 @@
     "folderShift": "Folder display time shift…",
     "hours": "Hours to add",
     "save": "Save",
-    "shifted": "{{shift}} display shift"
+    "shifted": "{{shift}} display shift",
+    "clearOverride": "Remove photo override",
+    "overrideDescription": "Set this photo's capture date and time. It is final: the folder display shift isn't added to it. A RAW+JPEG pair and its virtual copies share it. Only RapidRoom sidecars change; the original files and their EXIF stay untouched.",
+    "overrideSaveFailed": "Could not save the capture-date override: {{error}}",
+    "overrideValue": "Capture date and time",
+    "overridden": "photo date override",
+    "photoOverride": "Edit this photo's capture date…"
   },
   "commandPalette": {
     "cropRatio": "Crop {{ratio}}",
@@ -272,9 +278,15 @@
         "drawHint": "按一下以新增頂點。按一下第一個頂點以封閉形狀。按 Backspace 刪除最後一個頂點。",
         "editHint": "拖曳頂點即可移動。按一下輪廓可新增頂點；選取頂點後按 Delete 或按右鍵即可刪除。"
       },
+      "list": {
+        "fold": "Fold the list",
+        "unfold": "Unfold the list"
+      },
       "settings": {
         "refineEdge": "調整邊緣",
-        "refineEdgeTooltip": "讓整個遮罩的邊緣貼合照片中的邊緣。0 為關閉。"
+        "refineEdgeTooltip": "讓整個遮罩的邊緣貼合照片中的邊緣。0 為關閉。",
+        "showOverlay": "Show Overlay",
+        "showOverlayTooltip": "Paint the mask over the photo (O). Moving one of the mask's sliders hides it so you see the edit; resetting them shows it again."
       }
     },
     "metadata": {
@@ -395,7 +407,7 @@
   },
   "fileTransfers": {
     "copy": "{{completed}} copied ({{renamed}} renamed), {{skipped}} identical skipped, {{failed}} failed",
-    "import": "{{completed}} imported ({{renamed}} renamed), {{skipped}} identical skipped, {{failed}} failed"
+    "import": "{{completed}} imported and verified ({{renamed}} renamed), {{skipped}} identical skipped, {{failed}} failed"
   },
   "history": {
     "addSnapshot": "+ Snapshot",
@@ -483,7 +495,8 @@
         "blurry": "模糊",
         "sharp": "清晰",
         "hint": "清晰度用於比較在相近條件下拍攝的照片：高 ISO 夜景的分數會低於白天的照片。"
-      }
+      },
+      "dateMismatch": "Date differs from folder"
     },
     "header": {
       "search": {
@@ -561,6 +574,19 @@
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
+    },
+    "offline": {
+      "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
+      "banner": "離線：顯示 {{date}} 最後一次看到的清單",
+      "folderTooltip": "Offline folder · cached browsing only",
+      "retry": "Retry",
+      "partial": "此資料夾只有一部分已儲存供離線瀏覽。"
+    },
+    "items": {
+      "dateMismatch": "Capture date differs from folder",
+      "dateMismatchCount_one": "{{count}} date mismatch",
+      "dateMismatchCount_other": "{{count}} date mismatches",
+      "dateMismatchCount": "{{count}} date mismatches"
     }
   },
   "lightroomWorkspace": {
@@ -753,6 +779,34 @@
       "undoLast_other": "復原上次重新命名（{{count}} 張照片）",
       "undone": "已復原重新命名"
     },
+    "cardImport": {
+      "alreadyImported": "Imported",
+      "alreadyImportedTooltip": "Already imported as {{path}}",
+      "card": "From {{path}}",
+      "checking": "Checking which photos were imported before…",
+      "chooseDestination": "Choose…",
+      "deletePreset": "Delete preset",
+      "destination": "Destination",
+      "destinationOnCard": "This folder is on the card. Choose a folder on your computer or NAS.",
+      "empty": "No photos found on this card.",
+      "failed": "Could not import from the card: {{error}}",
+      "importAction": "Import",
+      "importSelected": "Import selected photos",
+      "inserted": "Memory card {{name}} inserted",
+      "listing": "Reading the card…",
+      "noDestination": "Choose a destination folder",
+      "noPreset": "No preset",
+      "photos": "Photos",
+      "preset": "Preset",
+      "presetName": "New preset name",
+      "presetSaved": "Preset {{name}} saved",
+      "savePreset": "Save as preset",
+      "selectAll": "Select all",
+      "selectNew": "Only new photos",
+      "summary": "On the card: {{total}} · already imported: {{imported}} · selected: {{selected}}",
+      "title": "Import from card",
+      "checkFailed": "Couldn't check which photos were imported before ({{error}}). All photos are ticked; a photo already in the destination under the same name is still skipped."
+    },
     "duplicates": {
       "title": "尋找重複檔案",
       "scope": "待檢查相片：{{total}}。只有位元組完全相同的檔案才算重複。",
@@ -842,6 +896,7 @@
         "searchIndexMessage": "確定要清除搜尋索引嗎？\n\n下次開啟每個資料夾時，其索引將在背景重建。",
         "confirmCacheTitle": "確認刪除快取",
         "confirmClearCache": "清除快取",
+        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected.",
         "immichExportsMessage": "確定要清除保留的 Immich 匯出檔案嗎?\n\n這些是未能上傳的匯出檔案,清除後無法復原。"
       },
       "resetLayoutButton": "重設版面配置",
@@ -864,6 +919,8 @@
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
         "workspaceDesc": "Panel layout for photo editing.",
+        "offlineSnapshots": "Offline Folder Snapshots",
+        "offlineSnapshotsDesc": "Cached folder lists, metadata, and thumbnail keys for read-only offline browsing. Clearing this does not delete photos.",
         "immichExports": "Immich 匯出檔案",
         "immichExportsDesc": "未能上傳到 Immich 的匯出檔案,保留下來以便復原。RapidRoom 啟動時會刪除保留超過 30 天的檔案。"
       },
@@ -872,7 +929,9 @@
       "videoWorkspace": "Video Workspace Layout",
       "videoWorkspaceDesc": "Panel layout for video editing.",
       "workspace": "Workspace Layout",
-      "workspaceDesc": "Panel layout for photo editing."
+      "workspaceDesc": "Panel layout for photo editing.",
+      "offlineBrowsing": "Offline folder browsing",
+      "offlineBrowsingDesc": "在應用程式快取中保留有限的資料夾清單、中繼資料（不含 GPS）和縮圖鍵，以便在磁碟機或共用資料夾無法使用時進行唯讀瀏覽。"
     },
     "general": {
       "autoAdvance": "評分後自動前進",
@@ -905,7 +964,9 @@
       "xmpNamingAdobe": "Lightroom (IMG_0001.xmp)",
       "xmpNamingDarktable": "darktable (IMG_0001.ARW.xmp)",
       "xmpNewestWins": "Take the Latest Change",
-      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins."
+      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins.",
+      "cardDetection": "Offer import when a memory card is inserted",
+      "cardDetectionDesc": "Watches for cards with a DCIM folder under /run/media and /media (Linux). Turn off to stop watching."
     },
     "keybinds": {
       "actions": {
@@ -1032,6 +1093,30 @@
         "scopeWholeImage": "示波器：整張影像"
       }
     }
+  },
+  "dateMoves": {
+    "action": "Move to the folder for its date…",
+    "close": "Close",
+    "confirm": "Move Photos",
+    "failed": "Could not move photos to their date folders: {{error}}",
+    "foldersToCreate": "Folders that will be created:",
+    "moved_one": "Moved {{count}} photo to its date folder.",
+    "moved_other": "Moved {{count}} photos to their date folders.",
+    "moved": "Moved {{count}} photos to their date folders.",
+    "noMismatches": "No selected photos have a capture date that differs from their folder.",
+    "notMoved": "Not moved (the date differs, but moving isn't safe):",
+    "partial": "Moved {{moved}} of {{total}} photos, then stopped: {{error}}",
+    "skip": {
+      "folderClockShift": "this folder has a clock shift, which stays with the folder; set the photo's own date first",
+      "folderNotMappable": "the folder's date can't be replaced safely",
+      "nameTaken": "a different file already has this name: {{destination}}",
+      "noCaptureDate": "no capture date",
+      "pairDatesDiffer": "the photos of this RAW+JPEG pair have different dates"
+    },
+    "summary_one": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photo will move.",
+    "summary_other": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
+    "summary": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
+    "title": "Move photos to their date folders?"
   },
   "deleteChoices": {
     "title": "Delete which files?",

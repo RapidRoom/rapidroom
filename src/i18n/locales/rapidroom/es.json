@@ -91,7 +91,13 @@
     "folderShift": "Folder display time shift…",
     "hours": "Hours to add",
     "save": "Save",
-    "shifted": "{{shift}} display shift"
+    "shifted": "{{shift}} display shift",
+    "clearOverride": "Remove photo override",
+    "overrideDescription": "Set this photo's capture date and time. It is final: the folder display shift isn't added to it. A RAW+JPEG pair and its virtual copies share it. Only RapidRoom sidecars change; the original files and their EXIF stay untouched.",
+    "overrideSaveFailed": "Could not save the capture-date override: {{error}}",
+    "overrideValue": "Capture date and time",
+    "overridden": "photo date override",
+    "photoOverride": "Edit this photo's capture date…"
   },
   "commandPalette": {
     "cropRatio": "Crop {{ratio}}",
@@ -290,9 +296,15 @@
         "drawHint": "Haz clic para añadir vértices. Haz clic en el primer vértice para cerrar la forma. Retroceso elimina el último vértice.",
         "editHint": "Arrastra un vértice para moverlo. Haz clic en el contorno para añadir uno; selecciona uno y pulsa Supr, o haz clic derecho sobre él, para eliminarlo."
       },
+      "list": {
+        "fold": "Fold the list",
+        "unfold": "Unfold the list"
+      },
       "settings": {
         "refineEdge": "Refinar borde",
-        "refineEdgeTooltip": "Ajusta el borde de toda la máscara a los bordes de la foto. 0 lo desactiva."
+        "refineEdgeTooltip": "Ajusta el borde de toda la máscara a los bordes de la foto. 0 lo desactiva.",
+        "showOverlay": "Show Overlay",
+        "showOverlayTooltip": "Paint the mask over the photo (O). Moving one of the mask's sliders hides it so you see the edit; resetting them shows it again."
       }
     },
     "metadata": {
@@ -413,7 +425,7 @@
   },
   "fileTransfers": {
     "copy": "{{completed}} copied ({{renamed}} renamed), {{skipped}} identical skipped, {{failed}} failed",
-    "import": "{{completed}} imported ({{renamed}} renamed), {{skipped}} identical skipped, {{failed}} failed"
+    "import": "{{completed}} imported and verified ({{renamed}} renamed), {{skipped}} identical skipped, {{failed}} failed"
   },
   "history": {
     "addSnapshot": "+ Snapshot",
@@ -507,7 +519,8 @@
         "blurry": "Borrosas",
         "sharp": "Nítidas",
         "hint": "La nitidez compara fotos tomadas en condiciones parecidas: una foto nocturna con ISO alto puntúa menos que una de día."
-      }
+      },
+      "dateMismatch": "Date differs from folder"
     },
     "header": {
       "search": {
@@ -589,6 +602,20 @@
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
+    },
+    "offline": {
+      "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
+      "banner": "Sin conexión: se muestra la lista vista por última vez el {{date}}",
+      "folderTooltip": "Offline folder · cached browsing only",
+      "retry": "Retry",
+      "partial": "Solo se guardó una parte de esta carpeta para la navegación sin conexión."
+    },
+    "items": {
+      "dateMismatch": "Capture date differs from folder",
+      "dateMismatchCount_one": "{{count}} date mismatch",
+      "dateMismatchCount_other": "{{count}} date mismatches",
+      "dateMismatchCount": "{{count}} date mismatches",
+      "dateMismatchCount_many": "{{count}} date mismatches"
     }
   },
   "lightroomWorkspace": {
@@ -784,6 +811,34 @@
       "undoLast_other": "Deshacer el último cambio de nombre ({{count}} fotos)",
       "undone": "Cambio de nombre deshecho"
     },
+    "cardImport": {
+      "alreadyImported": "Imported",
+      "alreadyImportedTooltip": "Already imported as {{path}}",
+      "card": "From {{path}}",
+      "checking": "Checking which photos were imported before…",
+      "chooseDestination": "Choose…",
+      "deletePreset": "Delete preset",
+      "destination": "Destination",
+      "destinationOnCard": "This folder is on the card. Choose a folder on your computer or NAS.",
+      "empty": "No photos found on this card.",
+      "failed": "Could not import from the card: {{error}}",
+      "importAction": "Import",
+      "importSelected": "Import selected photos",
+      "inserted": "Memory card {{name}} inserted",
+      "listing": "Reading the card…",
+      "noDestination": "Choose a destination folder",
+      "noPreset": "No preset",
+      "photos": "Photos",
+      "preset": "Preset",
+      "presetName": "New preset name",
+      "presetSaved": "Preset {{name}} saved",
+      "savePreset": "Save as preset",
+      "selectAll": "Select all",
+      "selectNew": "Only new photos",
+      "summary": "On the card: {{total}} · already imported: {{imported}} · selected: {{selected}}",
+      "title": "Import from card",
+      "checkFailed": "Couldn't check which photos were imported before ({{error}}). All photos are ticked; a photo already in the destination under the same name is still skipped."
+    },
     "duplicates": {
       "title": "Buscar archivos duplicados",
       "scope": "Fotos a revisar: {{total}}. Solo cuentan como duplicados los archivos con exactamente los mismos bytes.",
@@ -874,6 +929,7 @@
         "searchIndexMessage": "¿Seguro que quieres borrar el índice de búsqueda?\n\nEl índice de cada carpeta se reconstruirá en segundo plano la próxima vez que la abras.",
         "confirmCacheTitle": "Confirmar borrado de caché",
         "confirmClearCache": "Borrar caché",
+        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected.",
         "immichExportsMessage": "¿Seguro que quieres borrar las exportaciones de Immich conservadas?\n\nSon exportaciones que no se pudieron subir. Después no se podrán recuperar."
       },
       "resetLayoutButton": "Restablecer diseño",
@@ -896,6 +952,8 @@
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
         "workspaceDesc": "Panel layout for photo editing.",
+        "offlineSnapshots": "Offline Folder Snapshots",
+        "offlineSnapshotsDesc": "Cached folder lists, metadata, and thumbnail keys for read-only offline browsing. Clearing this does not delete photos.",
         "immichExports": "Exportaciones de Immich",
         "immichExportsDesc": "Exportaciones que no se pudieron subir a Immich, conservadas para que puedas recuperarlas. Al iniciarse, RapidRoom elimina las que llevan más de 30 días conservadas."
       },
@@ -904,7 +962,9 @@
       "videoWorkspace": "Video Workspace Layout",
       "videoWorkspaceDesc": "Panel layout for video editing.",
       "workspace": "Workspace Layout",
-      "workspaceDesc": "Panel layout for photo editing."
+      "workspaceDesc": "Panel layout for photo editing.",
+      "offlineBrowsing": "Offline folder browsing",
+      "offlineBrowsingDesc": "Guardar listas de carpetas limitadas, metadatos (sin GPS) y claves de miniaturas en la caché de la aplicación para navegar en modo de solo lectura cuando una unidad o recurso compartido no está disponible."
     },
     "general": {
       "autoAdvance": "Avanzar tras valorar",
@@ -937,7 +997,9 @@
       "xmpNamingAdobe": "Lightroom (IMG_0001.xmp)",
       "xmpNamingDarktable": "darktable (IMG_0001.ARW.xmp)",
       "xmpNewestWins": "Take the Latest Change",
-      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins."
+      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins.",
+      "cardDetection": "Offer import when a memory card is inserted",
+      "cardDetectionDesc": "Watches for cards with a DCIM folder under /run/media and /media (Linux). Turn off to stop watching."
     },
     "keybinds": {
       "actions": {
@@ -1072,6 +1134,32 @@
         "scopeWholeImage": "Ámbitos: imagen completa"
       }
     }
+  },
+  "dateMoves": {
+    "action": "Move to the folder for its date…",
+    "close": "Close",
+    "confirm": "Move Photos",
+    "failed": "Could not move photos to their date folders: {{error}}",
+    "foldersToCreate": "Folders that will be created:",
+    "moved_one": "Moved {{count}} photo to its date folder.",
+    "moved_other": "Moved {{count}} photos to their date folders.",
+    "moved": "Moved {{count}} photos to their date folders.",
+    "noMismatches": "No selected photos have a capture date that differs from their folder.",
+    "notMoved": "Not moved (the date differs, but moving isn't safe):",
+    "partial": "Moved {{moved}} of {{total}} photos, then stopped: {{error}}",
+    "skip": {
+      "folderClockShift": "this folder has a clock shift, which stays with the folder; set the photo's own date first",
+      "folderNotMappable": "the folder's date can't be replaced safely",
+      "nameTaken": "a different file already has this name: {{destination}}",
+      "noCaptureDate": "no capture date",
+      "pairDatesDiffer": "the photos of this RAW+JPEG pair have different dates"
+    },
+    "summary_one": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photo will move.",
+    "summary_other": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
+    "summary": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
+    "title": "Move photos to their date folders?",
+    "moved_many": "Moved {{count}} photos to their date folders.",
+    "summary_many": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move."
   },
   "deleteChoices": {
     "title": "Delete which files?",

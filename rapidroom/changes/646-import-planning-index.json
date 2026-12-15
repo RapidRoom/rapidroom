@@ -1,0 +1,12 @@
+{
+  "id": "import-planning-already-imported-index",
+  "title": "Import keeps RAW+JPEG pairs on one name, remembers what was imported, and dates the copies by capture time",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["yojen7", "on370"],
+  "source": "RapidReady (on370/rapidready@013c5bfcb19d210d413a531bd241aac64afdafbf, importer.rs, import_index.rs, scanner.rs by Ole N), adapted by yojen7 with Claude Code",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Import now plans the whole batch before copying. Photos that share a card folder and name (a RAW+JPEG pair) get the same -2, -3 suffix when their name is taken, so a second body's pair still pairs up; two card folders never fight over one name, and names that differ only in case are kept apart. Nothing in the archive is ever overwritten. Every verified copy is recorded in an import index (size, blake3 of the first 64 KiB and of the whole file, archive path) in the app data folder. A new backend check marks card photos that were imported before: a size and head match is only a candidate; the whole file must match the recorded hash and the archived copy must still be there, or for older imports a same-size archive file must hold the same bytes. Copied photos get their capture time as the file's modification time, so file managers sort a shoot correctly. The card import screen that uses the check comes with issue #646's later PRs."
+}

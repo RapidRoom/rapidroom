@@ -19,7 +19,9 @@ import {
   SlidersHorizontal,
   Rows3,
   MemoryStick,
+  HardDriveDownload,
   Presentation,
+  CloudOff,
 } from 'lucide-react';
 import CullingView from './library/CullingView';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -55,8 +57,10 @@ import { RAPIDROOM_REPO_URL, RAPIDROOM_VERSION, UPSTREAM_REPO_URL } from '../../
 import { executeAppAction } from '../../utils/appActions';
 import { isPresentationImage } from '../../utils/libraryPresentation';
 import { isPathInCardRoot } from '../../utils/cardMode';
+import { countDateMismatches, useFolderDateStore, useLoadFolderDateWindows } from '../../utils/folderDates';
 import { sharpnessFilterActive } from '../../utils/focusScores';
 import { useLibraryFocusScores } from '../../hooks/useFocusScores';
+import { openCardImport } from '../../store/useCardImportStore';
 
 interface MainLibraryProps {
   activePath: string | null;
@@ -102,10 +106,11 @@ interface MainLibraryProps {
 interface DisplayModeSwitchProps {
   displayMode: LibraryDisplayMode;
   setDisplayMode: (mode: LibraryDisplayMode) => void;
+  isOffline?: boolean;
   t: any;
 }
 
-function DisplayModeSwitch({ displayMode, setDisplayMode, t }: DisplayModeSwitchProps) {
+function DisplayModeSwitch({ displayMode, setDisplayMode, isOffline = false, t }: DisplayModeSwitchProps) {
   const options = useMemo(
     () => [
       {
@@ -145,14 +150,16 @@ function DisplayModeSwitch({ displayMode, setDisplayMode, t }: DisplayModeSwitch
         {options.map((opt) => {
           const Icon = opt.Icon;
           const isActive = displayMode === opt.id;
+          const disabled = isOffline && opt.id === LibraryDisplayMode.Cull;
           return (
             <button
               key={opt.id}
               onClick={() => setDisplayMode(opt.id)}
+              disabled={disabled}
               className={`relative z-10 flex-1 h-full flex items-center justify-center rounded-md transition-colors duration-200 outline-none focus:outline-none ${
                 isActive ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary'
               }`}
-              data-tooltip={opt.tooltip}
+              data-tooltip={disabled ? t('library.offline.actionUnavailable') : opt.tooltip}
               style={{ WebkitTapHighlightColor: 'transparent' }}
             >
               <Icon className="w-5 h-5" />
@@ -205,7 +212,11 @@ export default function MainLibrary(props: MainLibraryProps) {
   const isSettingsOpen = useUIStore((state) => state.isSettingsOpen);
   const lightsOutMode = useUIStore((state) => state.lightsOutMode);
 
-  const libraryDisplayMode = props.appSettings?.libraryDisplayMode || LibraryDisplayMode.Grid;
+  const offlineFolder = useLibraryStore((state) => state.offlineFolder);
+  const isOffline = offlineFolder !== null;
+  const savedDisplayMode = props.appSettings?.libraryDisplayMode || LibraryDisplayMode.Grid;
+  const libraryDisplayMode =
+    isOffline && savedDisplayMode === LibraryDisplayMode.Cull ? LibraryDisplayMode.Grid : savedDisplayMode;
 
   const setLibraryDisplayMode = (mode: LibraryDisplayMode) => {
     if (props.appSettings) {
@@ -219,6 +230,16 @@ export default function MainLibrary(props: MainLibraryProps) {
   const searchCriteria = useLibraryStore((state) => state.searchCriteria);
   const hasSimilaritySearch = useLibraryStore((state) => state.similaritySearch !== null);
   const totalPhotos = useLibraryStore((state) => state.imageList.length);
+  const allImages = useLibraryStore((state) => state.imageList);
+  const libraryRoots = useLibraryStore((state) => state.rootPaths);
+  const allExif = useLibraryStore((state) => state.exifByPath);
+  const folderDateWindows = useFolderDateStore((state) => state.windows);
+  const captureShifts = props.appSettings?.folderCaptureTimeShiftMinutes;
+  useLoadFolderDateWindows(allImages, libraryRoots);
+  const dateMismatchCount = useMemo(
+    () => countDateMismatches(allImages, folderDateWindows, allExif, captureShifts).total,
+    [allImages, folderDateWindows, allExif, captureShifts],
+  );
   const filterCriteria = useLibraryStore((state) => state.filterCriteria);
   const hasFilters =
     hasSimilaritySearch ||
@@ -230,6 +251,7 @@ export default function MainLibrary(props: MainLibraryProps) {
     (!!filterCriteria.editedStatus && filterCriteria.editedStatus !== EditedStatus.All) ||
     (!!filterCriteria.flagStatus && filterCriteria.flagStatus !== FlagStatus.All) ||
     (!!filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all') ||
+    !!filterCriteria.dateMismatch ||
     sharpnessFilterActive(filterCriteria);
   const activeAlbumId = useLibraryStore((state) => state.activeAlbumId);
   const activeAlbum = useLibraryStore((state) =>
@@ -495,6 +517,15 @@ export default function MainLibrary(props: MainLibraryProps) {
                           <MemoryStick size={20} className="mr-2" /> {t('library.cardMode.browse')}
                         </Button>
                       )}
+                      {!props.isAndroid && (
+                        <Button
+                          className="rounded-md h-11 w-full flex justify-center items-center bg-surface text-text-primary shadow-md transition-transform duration-200 hover:scale-[1.01] active:scale-[.98]"
+                          onClick={() => void openCardImport()}
+                          size="lg"
+                        >
+                          <HardDriveDownload size={20} className="mr-2" /> {t('modals.cardImport.title')}
+                        </Button>
+                      )}
                     </div>
                   </div>
 
@@ -618,6 +649,7 @@ export default function MainLibrary(props: MainLibraryProps) {
               total: totalPhotos,
             })}
             {props.libraryViewMode === LibraryViewMode.Recursive && ` ${t('library.photoCounts.recursive')}`}
+            {dateMismatchCount > 0 && ` · ${t('library.items.dateMismatchCount', { count: dateMismatchCount })}`}
           </p>
           {isCardFolder && (
             <div
@@ -667,8 +699,9 @@ export default function MainLibrary(props: MainLibraryProps) {
           {props.imageList.some(isPresentationImage) && (
             <Button
               variant="ghost"
+              disabled={isOffline}
               aria-label={t('library.presentation.title')}
-              data-tooltip={t('library.presentation.title')}
+              data-tooltip={isOffline ? t('library.offline.actionUnavailable') : t('library.presentation.title')}
               onClick={() => executeAppAction('toggle_fullscreen')}
               {...presentationShortcut}
             >
@@ -698,7 +731,12 @@ export default function MainLibrary(props: MainLibraryProps) {
               <span>{t('library.import.failed')}</span>
             </Text>
           )}
-          <DisplayModeSwitch displayMode={libraryDisplayMode} setDisplayMode={setLibraryDisplayMode} t={t} />
+          <DisplayModeSwitch
+            displayMode={libraryDisplayMode}
+            setDisplayMode={setLibraryDisplayMode}
+            isOffline={isOffline}
+            t={t}
+          />
 
           <div className="flex items-center bg-surface p-1 rounded-lg gap-1 border border-border-color/20">
             <SearchInput indexingProgress={props.aiTaggingJob?.progress} isIndexing={!!props.aiTaggingJob} />
@@ -748,6 +786,34 @@ export default function MainLibrary(props: MainLibraryProps) {
           </div>
         </div>
       </header>
+
+      {offlineFolder && (
+        <div
+          className="mx-3 mt-3 flex shrink-0 items-center gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-text-primary"
+          role="status"
+          data-testid="offline-folder-banner"
+        >
+          <CloudOff size={18} className="shrink-0 text-amber-400" />
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold">
+              {t('library.offline.banner', { date: new Date(offlineFolder.snapshotAt * 1000).toLocaleString() })}
+            </div>
+            <div className="text-xs text-text-secondary">
+              {t('library.offline.actionUnavailable')}
+              {offlineFolder.truncated && <> {t('library.offline.partial')}</>}
+            </div>
+          </div>
+          <Button
+            variant="ghost"
+            className="shrink-0 bg-surface px-3 py-1.5 text-xs"
+            disabled={props.isLoading}
+            onClick={props.onLibraryRefresh}
+          >
+            <RefreshCw size={14} className={props.isLoading ? 'animate-spin' : ''} />
+            {t('library.offline.retry')}
+          </Button>
+        </div>
+      )}
 
       <AiSearchBanner />
 
@@ -846,11 +912,12 @@ export default function MainLibrary(props: MainLibraryProps) {
       {props.isAndroid && (
         <Button
           className="absolute bottom-18 right-8 h-12 w-12 bg-accent text-button-text shadow-lg p-0 flex items-center justify-center z-50 border border-border-color/50"
+          disabled={isOffline}
           onClick={(e) => {
             e.stopPropagation();
             props.onImportClick();
           }}
-          data-tooltip={t('library.tooltips.importImages')}
+          data-tooltip={isOffline ? t('library.offline.actionUnavailable') : t('library.tooltips.importImages')}
         >
           <FolderInput className="w-6 h-6" />
         </Button>

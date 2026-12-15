@@ -27,6 +27,7 @@ import UndoToast from '../components/ui/UndoToast';
 import { RenameOptions, RenameOutcome, pathMapper } from '../utils/batchRename';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
+import { guardOfflineCommand } from '../utils/offlinePolicy';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -35,18 +36,26 @@ interface ImportSettings {
   organizeByDate: boolean;
 }
 
-export const transferFiles = (kind: JobKind.Copy | JobKind.Move, sourcePaths: string[], destinationFolder: string) =>
-  useProcessStore.getState().runJob(kind, { progress: { total: sourcePaths.length }, detail: destinationFolder }, () =>
-    kind === JobKind.Copy
-      ? followProjectCopy(sourcePaths, () => invoke(Invokes.CopyFiles, { sourcePaths, destinationFolder }))
-      : followProjectMove(sourcePaths, () => invoke(Invokes.MoveFiles, { sourcePaths, destinationFolder })).then(
-          async (res) => {
-            await refreshAlbumTree();
-            if (res.error) throw res.error;
-            return res.moved;
-          },
-        ),
-  );
+export const transferFiles = async (
+  kind: JobKind.Copy | JobKind.Move,
+  sourcePaths: string[],
+  destinationFolder: string,
+) => {
+  if (!guardOfflineCommand(kind === JobKind.Copy ? Invokes.CopyFiles : Invokes.MoveFiles)) return [];
+  return useProcessStore
+    .getState()
+    .runJob(kind, { progress: { total: sourcePaths.length }, detail: destinationFolder }, () =>
+      kind === JobKind.Copy
+        ? followProjectCopy(sourcePaths, () => invoke(Invokes.CopyFiles, { sourcePaths, destinationFolder }))
+        : followProjectMove(sourcePaths, () => invoke(Invokes.MoveFiles, { sourcePaths, destinationFolder })).then(
+            async (res) => {
+              await refreshAlbumTree();
+              if (res.error) throw res.error;
+              return res.moved;
+            },
+          ),
+    );
+};
 
 // A hung mount can block the check; the dialog only loses its network note then.
 interface DeleteOptions {
@@ -86,6 +95,7 @@ export function useFileOperations(
 
   const executeDelete = useCallback(
     async (pathsToDelete: Array<string>, options: DeleteOptions = { includeAssociated: false }) => {
+      if (!guardOfflineCommand('delete_files_from_disk')) return;
       if (!pathsToDelete || pathsToDelete.length === 0) return;
 
       const { libraryActivePath, setLibrary } = useLibraryStore.getState();
@@ -201,6 +211,7 @@ export function useFileOperations(
 
   const requestDeletePaths = useCallback(
     async (paths: string[], assistantRequest = false) => {
+      if (!guardOfflineCommand('delete_files_from_disk')) return;
       const { imageList } = useLibraryStore.getState();
       const { setUI } = useUIStore.getState();
 
@@ -282,6 +293,7 @@ export function useFileOperations(
   );
 
   const handleDeleteRejected = useCallback(async () => {
+    if (!guardOfflineCommand('delete_files_from_disk')) return;
     const { imageList } = useLibraryStore.getState();
     const rejectedPaths = imageList.filter((image) => image.flag === ImageFlag.Reject).map((image) => image.path);
 
@@ -316,6 +328,7 @@ export function useFileOperations(
 
   const handleCreateFolder = useCallback(
     async (folderName: string) => {
+      if (!guardOfflineCommand(Invokes.CreateFolder)) return;
       const { folderActionTarget } = useUIStore.getState();
 
       if (folderName && folderName.trim() !== '' && folderActionTarget) {
@@ -332,6 +345,7 @@ export function useFileOperations(
 
   const handleRenameFolder = useCallback(
     async (newName: string) => {
+      if (!guardOfflineCommand(Invokes.RenameFolder)) return;
       const { folderActionTarget } = useUIStore.getState();
       const { rootPaths, currentFolderPath, setLibrary } = useLibraryStore.getState();
       const { appSettings, handleSettingsChange } = useSettingsStore.getState();
@@ -432,6 +446,7 @@ export function useFileOperations(
   );
 
   const handleUndoRename = useCallback(async () => {
+    if (!guardOfflineCommand(Invokes.UndoLastRename)) return;
     try {
       const outcome: RenameOutcome = await invoke(Invokes.UndoLastRename);
       await applyRenameOutcome(outcome);
@@ -443,6 +458,7 @@ export function useFileOperations(
 
   const handleSaveRename = useCallback(
     async (nameTemplate: string, options: RenameOptions) => {
+      if (!guardOfflineCommand(Invokes.RenameFiles)) return;
       const { renameTargetPaths, setUI } = useUIStore.getState();
 
       if (renameTargetPaths.length > 0 && nameTemplate) {
@@ -479,6 +495,7 @@ export function useFileOperations(
   );
 
   const handleRenameFiles = useCallback((paths: Array<string>) => {
+    if (!guardOfflineCommand(Invokes.RenameFiles)) return;
     if (paths && paths.length > 0) {
       useUIStore.getState().setUI({ renameTargetPaths: paths, isRenameFileModalOpen: true });
     }
@@ -486,6 +503,7 @@ export function useFileOperations(
 
   const startImportFiles = useCallback(
     async (sourcePaths: string[], destinationFolder: string, settings: ImportSettings) => {
+      if (!guardOfflineCommand(Invokes.ImportFiles)) return;
       if (sourcePaths.length === 0 || !destinationFolder) return;
 
       useProcessStore.getState().setImportState({ destination: destinationFolder });
@@ -512,6 +530,7 @@ export function useFileOperations(
 
   const handleImportClick = useCallback(
     async (targetPath: string) => {
+      if (!guardOfflineCommand(Invokes.ImportFiles)) return;
       const { supportedTypes, osPlatform } = useSettingsStore.getState();
       const { setUI } = useUIStore.getState();
       const isAndroid = osPlatform === 'android';
@@ -608,6 +627,7 @@ export function useFileOperations(
 
   const handlePasteFiles = useCallback(
     async (mode = 'copy') => {
+      if (!guardOfflineCommand(mode === 'copy' ? Invokes.CopyFiles : Invokes.MoveFiles)) return;
       const { copiedFilePaths, setProcess } = useProcessStore.getState();
       const { currentFolderPath, setLibrary } = useLibraryStore.getState();
 

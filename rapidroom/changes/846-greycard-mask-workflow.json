@@ -1,0 +1,14 @@
+{
+  "id": "greycard-mask-workflow",
+  "title": "Masks panel: pinned mask list, hover to paint a mask or shape, overlay hides for an edit (O toggles), join glyphs on shape rows",
+  "category": "feature",
+  "landed": "2026-12-11",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation with Claude Code; ideas from Greycard's docs/guide/masks.md at jessolmstead/greycard@787755d9a8, no code copied)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Masks: the mask list stays pinned while you scroll, hovering a row paints that mask, and the red overlay steps aside while you edit (O brings it back).",
+  "notes": "The mask list is pinned above the mask's sections (about six rows, its own scroll, folds to one line). Hovering a mask or shape row paints it through the existing overlay path, with a small cache of painted overlays that any edit empties. The overlay hides when the mask's own sliders change while it has an edit and shows again when they are reset or a mask with no edit is chosen; O in the Masks panel and a Show Overlay switch toggle it (O no longer cycles RAW/JPEG variants in Masks, as in Crop). Shape rows show + / − / ∩ and a per-shape invert button. UI only."
+}

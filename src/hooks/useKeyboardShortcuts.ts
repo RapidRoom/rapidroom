@@ -707,12 +707,13 @@ export const useKeyboardShortcuts = ({
         },
       },
       cycle_variant: {
-        // The crop panel uses O for its overlay shortcut.
+        // The crop and masks panels use O for their overlay shortcuts.
         shouldFire: (s: StoreState) =>
           s.ui.activeView === 'editor' &&
           !!s.editor.selectedImage &&
           !programCanvas() &&
-          s.ui.activePanel !== Panel.Crop,
+          s.ui.activePanel !== Panel.Crop &&
+          s.ui.activePanel !== Panel.Masks,
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           if (e.repeat) return;
