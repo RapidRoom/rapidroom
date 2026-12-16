@@ -1,0 +1,14 @@
+{
+  "id": "appimage-opencl-loader-excluded",
+  "title": "Build the AppImage without bundling the OpenCL loader",
+  "category": "platform",
+  "landed": "2026-12-15",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rapidroom_only": true,
+  "rendering_change": false,
+  "notes": "The OpenVINO Intel GPU plugin links libOpenCL.so.1. On the Ubuntu 22.04 release runner, which has no OpenCL loader, linuxdeploy stopped the v2.6.0 AppImage with 'Could not find dependency: libOpenCL.so.1'. The package helper now passes libOpenCL.so* to linuxdeploy as an excluded library, so the AppImage uses the system loader like the .deb and RPM (weak dependency), and a host that has the loader no longer copies it in."
+}
