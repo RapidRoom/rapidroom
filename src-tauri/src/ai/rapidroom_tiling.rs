@@ -91,13 +91,13 @@ pub(super) fn normalize_upscale(pixels: &mut [f32], weights: &[f32]) {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn run_native_denoise(
     img: &Rgb32FImage,
-    session: &Mutex<Session>,
+    session: &Mutex<ModelSession>,
     accumulator: &mut [f32],
     width: usize,
     height: usize,
     job: &DenoiseJob,
     params: DenoiseTileParams,
-    on_progress: &dyn Fn(f32),
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
 ) -> std::result::Result<(), String> {
     let run_options = Arc::new(RunOptions::new().map_err(|e| e.to_string())?);
     job.attach_run_options(run_options.clone())?;
@@ -115,7 +115,9 @@ pub(super) fn run_native_denoise(
         let x0 = x as i32 - params.pad as i32;
         let y0 = y as i32 - params.pad as i32;
 
-        on_progress(i as f32 / total as f32);
+        if !on_progress(i as f32 / total as f32) {
+            return Err(CANCELLED.into());
+        }
         if i % 10 == 0 {
             let pct = (i as f32 / total as f32) * 100.0;
             job.progress(format!("Denoising… {:.0}%", pct));
@@ -125,29 +127,32 @@ pub(super) fn run_native_denoise(
         let input_values = crop.as_standard_layout().to_owned();
         let t_input = Tensor::from_array(input_values).map_err(|e| e.to_string())?;
 
-        let out = {
-            let mut sess = session.lock().unwrap();
-            let outputs = match sess.run_with_options(ort::inputs![t_input], &*run_options) {
-                Ok(outputs) => outputs,
-                Err(e) => {
-                    job.check()?;
-                    return Err(e.to_string());
-                }
-            };
-            let arr = outputs[0]
-                .try_extract_array::<f32>()
-                .map_err(|e| e.to_string())?
-                .to_owned();
-            arr.into_dimensionality::<ndarray::Ix4>()
-                .map_err(|e| format!("Unexpected output shape: {}", e))?
+        let out = session.lock().unwrap().run(|session| {
+            let outputs = session
+                .run_with_options(ort::inputs![&t_input], &*run_options)
+                .map_err(|e| match job.check() {
+                    Ok(()) => anyhow::Error::from(e),
+                    Err(_) => anyhow::anyhow!(CANCELLED),
+                })?;
+            let out = outputs[0]
+                .try_extract_array::<f32>()?
+                .to_owned()
+                .into_dimensionality::<ndarray::Ix4>()
+                .map_err(|e| anyhow::anyhow!("Unexpected output shape: {}", e))?;
+            anyhow::ensure!(
+                out.shape() == [1, 3, params.cs, params.cs],
+                "Unexpected NIND output shape"
+            );
+            anyhow::ensure!(out.iter().all(|p| p.is_finite()), INVALID_OUTPUT);
+            Ok(out)
+        });
+        let out = match out {
+            Ok(out) => out,
+            Err(e) => {
+                job.check()?;
+                return Err(e.to_string());
+            }
         };
-
-        if out.shape() != [1, 3, params.cs, params.cs] {
-            return Err("Unexpected NIND output shape".into());
-        }
-        if out.iter().any(|p| !p.is_finite()) {
-            return Err("NIND returned nonfinite pixels".into());
-        }
         for (cy, &wy) in ys.weights[yi].iter().enumerate() {
             for (cx, &wx) in xs.weights[xi].iter().enumerate() {
                 let pixel = (y + cy) * width + x + cx;
@@ -161,12 +166,12 @@ pub(super) fn run_native_denoise(
     Ok(())
 }
 /// Entry point for upstream's non-destructive AI denoise (`ai::denoise`). It uses
-/// RapidRoom's tiling and whole-image colour restoration (#172) and cannot be cancelled.
+/// RapidRoom's tiling and whole-image colour restoration (#172) and stops when `on_progress` returns false.
 pub fn run_ai_denoise_with_progress(
     rgb_img: &Rgb32FImage,
     intensity: f32,
-    session: &Mutex<Session>,
-    on_progress: &dyn Fn(f32),
+    session: &Mutex<ModelSession>,
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
 ) -> std::result::Result<DynamicImage, String> {
     run_ai_denoise_reporting(
         rgb_img,
@@ -179,9 +184,9 @@ pub fn run_ai_denoise_with_progress(
 pub(super) fn run_ai_denoise_reporting(
     rgb_img: &Rgb32FImage,
     intensity: f32,
-    session: &Mutex<Session>,
+    session: &Mutex<ModelSession>,
     job: &DenoiseJob,
-    on_progress: &dyn Fn(f32),
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
 ) -> std::result::Result<DynamicImage, String> {
     let (width, height) = rgb_img.dimensions();
     let params = select_tile_params(intensity);

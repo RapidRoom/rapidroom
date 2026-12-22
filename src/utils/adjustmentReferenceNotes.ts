@@ -9,6 +9,8 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
     'Fresh/reset RAW baseline policy: DNG BaselineExposure plus Offset takes precedence, including explicit zero; otherwise supported Sony A7C II/A7R V use +0.35 EV. Does not add the generic Settings scene lift. Missing/false on saved recipes keeps legacy behavior; baselineExposure still controls eligibility.',
   exposure:
     '+ brightens linear light before tone mapping: ×2^(value/0.8), so 1.0 is about +1.25 EV. The first slider for overall brightness.',
+  cameraMatch:
+    'Raws only. `true` starts from the tone and colour of the JPEG the camera embedded; it replaces the baseline exposure. On for new raws by default (Settings), `false` when the key is missing.',
   toneMapper:
     '`basic` (default; hard-clips above white) or `agx` (filmic, rolls highlights off). A Settings override can force AgX for raws.',
   brightness:

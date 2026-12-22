@@ -40,7 +40,7 @@ pollster = "1.0"
 bytemuck = { version = "1.25", features = ["derive"] }
 anyhow = "1.0.105"
 kamadak-exif = "0.6.2"
-rawler = { git = "https://github.com/dnglab/dnglab.git", rev = "e3f7cded75f550efe4432ec99080464952d5bb16" }
+rawler = { git = "https://github.com/dnglab/dnglab.git", rev = "70760326b5a4b1bebbf1b65267481462f1a03a32" }
 tokio = { version = "1", features = ["full"] }
 uuid = { version = "1.29", features = ["v4", "serde"] }
 walkdir = "3.1.0"
@@ -88,7 +88,9 @@ libc = "0.2.191"
 rgb = "0.8.53"
 imgref = "1.12.3"
 sysinfo = "0.40"
-tauri-plugin-http = "2.10.0"
+# =2.8.0: tauri-plugin-clerk 0.1.1 only strips the Origin header in the 2.8 fetch IPC format. From 2.9 on, Clerk
+# rejects sign-in (Origin + Authorization). Keep @tauri-apps/plugin-http in package.json on the same version.
+tauri-plugin-http = "=2.8.0"
 tauri-plugin-store = "2.5.1"
 zstd = "0.14"
 rusqlite = { version = "0.43.0", features = ["bundled", "functions"] }
@@ -208,7 +210,7 @@ strip = true
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("cargo-clippy"))'] }
 
-# RapidRoom pin of mainline dnglab e3f7cded plus the Sony in-camera aspect crop.
+# RapidRoom pin of mainline dnglab 70760326 plus the Sony in-camera aspect crop.
 # Fork fast-preview paths are not in this pin; previews use mainline IFDs.
 [patch."https://github.com/dnglab/dnglab.git"]
-rawler = { git = "https://github.com/yojen7/RapidRAW-DngLab.git", rev = "7ee1227d05cc09723595a3513872f1896e232b94" }
+rawler = { git = "https://github.com/yojen7/RapidRAW-DngLab.git", rev = "a6dd348491303be34934761755c8933f2d103cf1" }

@@ -186,7 +186,7 @@
   },
   "src/components/panel/right/MasksPanel.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 42
+      "count": 40
     }
   },
   "src/components/panel/right/MetadataPanel.tsx": {
@@ -196,7 +196,7 @@
   },
   "src/components/panel/right/PresetsPanel.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 42
+      "count": 41
     }
   },
   "src/components/panel/right/TetheringPanel.tsx": {
@@ -246,7 +246,7 @@
   },
   "src/hooks/useAppNavigation.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 9
+      "count": 8
     }
   },
   "src/hooks/useEditorActions.ts": {

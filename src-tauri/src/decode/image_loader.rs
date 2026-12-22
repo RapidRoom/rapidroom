@@ -2,8 +2,8 @@ use crate::adjustments::capture_sharpening::Capture;
 use crate::adjustments::rapidroom_lateral_ca as lateral_ca;
 use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::{AppState, LoadedImage};
+use crate::decode::as_shot;
 use crate::decode::avif::ContainerColor;
-use crate::decode::baseline_exposure::BaselineOptions;
 use crate::decode::formats::{is_raw_file, is_video_file};
 use crate::decode::hdr_source::{self, GainMap, HdrTransfer};
 use crate::decode::rapidroom_image_loader as rapidroom;
@@ -12,9 +12,9 @@ use crate::decode::white_balance::WhiteBalance;
 
 use crate::library::file_ops::read_file_mapped;
 use crate::library::sidecars::parse_virtual_path;
+use crate::metadata::sidecar;
 use crate::metadata::sidecar::ImageMetadata;
-use crate::metadata::{exif_processing, sidecar};
-use crate::render::adjustment_utils::effective_baseline_exposure;
+use crate::render::adjustment_utils::{CAMERA_MATCH_KEY, base_look};
 use crate::render::cache_utils::{
     DecodeFingerprint, DecodeFlights, DecodedImageCache, FlightRole, clear_source_caches,
 };
@@ -27,6 +27,7 @@ use crate::render::hdr::Headroom;
 use crate::render::image_processing::{
     apply_working_display_to_srgb, downscale_f32_image_if_needed,
 };
+use crate::render::options::resolve_render_options;
 use anyhow::{Context, Result, anyhow};
 use exif::{Reader as ExifReader, Tag};
 use glam::{DMat3, Mat3, Vec3};
@@ -51,6 +52,8 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
+pub const UNCALIBRATED: u16 = 0xFFFF;
+
 #[derive(serde::Serialize)]
 pub struct LoadImageResult {
     pub load_generation: usize,
@@ -63,6 +66,7 @@ pub struct LoadImageResult {
     /// False when the returned buffer was expanded from an f16 cache entry.
     /// A later `decoded-source-ready` event carries the full decode.
     pub source_exact: bool,
+    pub has_camera_match: bool,
     pub is_embedded_preview: bool,
 }
 
@@ -98,10 +102,12 @@ pub(crate) fn load_and_prepare_inner(
         crate::video::poster_frame(Path::new(path), adjustments["video"]["thumbnail"].as_f64())
             .map_err(|e| anyhow!(e))?
     } else {
-        load_base_image_from_bytes_inner(
+        let match_camera = adjustments[CAMERA_MATCH_KEY] == true;
+        load_base_image(
             bytes,
             path,
             use_fast_raw_dev,
+            match_camera,
             &lateral_ca::settings_for(settings, path, adjustments),
             cancel_token,
             persist_exif,
@@ -169,25 +175,27 @@ fn apply_ai_bases<'a>(
 
 pub fn load_base_image_from_bytes(
     bytes: &[u8],
-    path_for_ext_check: &str,
+    path: &str,
     use_fast_raw_dev: bool,
     settings: &AppSettings,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
 ) -> Result<DynamicImage> {
-    load_base_image_from_bytes_inner(
+    load_base_image(
         bytes,
-        path_for_ext_check,
+        path,
         use_fast_raw_dev,
+        true,
         settings,
         cancel_token,
         true,
     )
 }
 
-fn load_base_image_from_bytes_inner(
+fn load_base_image(
     bytes: &[u8],
     path_for_ext_check: &str,
     use_fast_raw_dev: bool,
+    match_camera: bool,
     settings: &AppSettings,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
     persist_exif: bool,
@@ -196,6 +204,7 @@ fn load_base_image_from_bytes_inner(
         bytes,
         path_for_ext_check,
         use_fast_raw_dev,
+        match_camera,
         settings,
         cancel_token,
         persist_exif,
@@ -215,6 +224,7 @@ fn decode_base_image(
     bytes: &[u8],
     path_for_ext_check: &str,
     use_fast_raw_dev: bool,
+    match_camera: bool,
     settings: &AppSettings,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
     persist_exif: bool,
@@ -281,6 +291,14 @@ fn decode_base_image(
     if decode_as_raw {
         // #672: align red and blue before the develop pass's colour noise reduction.
         let aligned = settings.decode_lateral_ca;
+        let is_matched = as_shot::has_camera_match(path_for_ext_check);
+        let embedded_preview = || {
+            let preview = embedded_preview_instead(bytes, path_for_ext_check)?;
+            record_embedded_preview(true);
+            as_shot::record_camera_match(path_for_ext_check, bytes, None);
+            lateral_ca::record_route(path_for_ext_check, aligned, false);
+            Some((preview, None))
+        };
         match panic::catch_unwind(move || {
             crate::decode::raw_processing::develop_raw_image(
                 bytes,
@@ -289,13 +307,17 @@ fn decode_base_image(
                 color_nr_amount,
                 remove_hot_pixels,
                 aligned,
+                match_camera && !is_matched,
                 cancel_token,
             )
         }) {
-            Ok(Ok((image, capture))) => {
+            Ok(Ok(developed)) => {
                 record_embedded_preview(false);
                 lateral_ca::record_route(path_for_ext_check, aligned, true);
-                Ok((image, Some(capture)))
+                if !is_matched {
+                    as_shot::record_camera_match(path_for_ext_check, bytes, developed.camera_match);
+                }
+                Ok((developed.image, Some(developed.capture)))
             }
             Ok(Err(e)) => {
                 let classified = classify_raw_develop_error(path_for_ext_check, e);
@@ -309,30 +331,11 @@ fn decode_base_image(
                     path_for_ext_check,
                     classified
                 );
-                embedded_preview_instead(bytes, path_for_ext_check)
-                    .inspect(|_| {
-                        record_embedded_preview(true);
-                        lateral_ca::record_route(
-                            path_for_ext_check,
-                            settings.decode_lateral_ca,
-                            false,
-                        );
-                    })
-                    .map(|image| (image, None))
-                    .ok_or(classified)
+                embedded_preview().ok_or(classified)
             }
             Err(_) => {
                 log::error!("Panic while processing RAW file: {}", path_for_ext_check);
-                embedded_preview_instead(bytes, path_for_ext_check)
-                    .inspect(|_| {
-                        record_embedded_preview(true);
-                        lateral_ca::record_route(
-                            path_for_ext_check,
-                            settings.decode_lateral_ca,
-                            false,
-                        );
-                    })
-                    .map(|image| (image, None))
+                embedded_preview()
                     .ok_or_else(|| anyhow!("Failed to process RAW file: {}", path_for_ext_check))
             }
         }
@@ -370,123 +373,19 @@ fn classify_raw_develop_error(path: &str, err: anyhow::Error) -> anyhow::Error {
     err
 }
 
-fn largest_tiff_jpeg_preview(buf: &[u8]) -> Option<DynamicImage> {
-    let le = match buf.get(..4)? {
-        [0x49, 0x49, 0x2A, 0x00] => true,
-        [0x4D, 0x4D, 0x00, 0x2A] => false,
-        _ => return None,
-    };
-    let rd16 = |o: usize| -> Option<u64> {
-        let b: [u8; 2] = buf.get(o..o + 2)?.try_into().ok()?;
-        Some(if le {
-            u16::from_le_bytes(b)
-        } else {
-            u16::from_be_bytes(b)
-        } as u64)
-    };
-    let rd32 = |o: usize| -> Option<u64> {
-        let b: [u8; 4] = buf.get(o..o + 4)?.try_into().ok()?;
-        Some(if le {
-            u32::from_le_bytes(b)
-        } else {
-            u32::from_be_bytes(b)
-        } as u64)
-    };
-
-    let mut candidates: Vec<(u64, u64)> = Vec::new();
-    let mut queue: Vec<u64> = vec![rd32(4)?];
-    let mut seen = HashMap::new();
-
-    while let Some(ifd) = queue.pop() {
-        if seen.insert(ifd, ()).is_some() || seen.len() > 64 {
-            continue;
-        }
-        let Some(n) = rd16(ifd as usize) else {
-            continue;
-        };
-
-        let mut compression: u64 = 0;
-        let mut strip: Option<(u64, u64)> = None;
-        let mut old_jpeg: Option<(u64, u64)> = None;
-
-        for i in 0..n {
-            let e = ifd as usize + 2 + (i as usize) * 12;
-            let (Some(tag), Some(count), Some(val)) = (rd16(e), rd32(e + 4), rd32(e + 8)) else {
-                continue;
-            };
-            match tag {
-                259 => compression = val,
-                273 if count == 1 => strip = Some((val, strip.map_or(0, |s| s.1))),
-                279 if count == 1 => strip = strip.map(|s| (s.0, val)).or(Some((0, val))),
-                513 => old_jpeg = Some((val, old_jpeg.map_or(0, |s| s.1))),
-                514 => old_jpeg = old_jpeg.map(|s| (s.0, val)).or(Some((0, val))),
-                330 => {
-                    if count == 1 {
-                        queue.push(val);
-                    } else {
-                        for j in 0..count.min(8) {
-                            if let Some(p) = rd32(val as usize + (j as usize) * 4) {
-                                queue.push(p);
-                            }
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        if matches!(compression, 6 | 7)
-            && let Some(s) = strip
-        {
-            candidates.push(s);
-        }
-        if let Some(oj) = old_jpeg {
-            candidates.push(oj);
-        }
-        if let Some(next) = rd32(ifd as usize + 2 + (n as usize) * 12)
-            && next != 0
-        {
-            queue.push(next);
-        }
-    }
-
-    candidates.sort_by_key(|&(_, len)| std::cmp::Reverse(len));
-
-    for (off, len) in candidates {
-        if let Some(bytes) = buf.get(off as usize..(off + len) as usize)
-            && let Ok(img) = image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg)
-        {
-            return Some(img);
-        }
-    }
-
-    None
+pub fn adobe_rgb_to_srgb(image: DynamicImage) -> DynamicImage {
+    let to_linear_srgb = OutputColorSpace::AdobeRgb.linear_srgb_decoder();
+    let mut rgb = image.into_rgb8();
+    rgb.as_chunks_mut::<3>().0.par_iter_mut().for_each(|pixel| {
+        *pixel =
+            to_linear_srgb(*pixel).map(|c| (srgb_encode(c.clamp(0.0, 1.0)) * 255.0).round() as u8);
+    });
+    DynamicImage::ImageRgb8(rgb)
 }
 
-#[allow(dead_code)]
-pub fn tiff_embedded_preview(bytes: &[u8]) -> Option<DynamicImage> {
-    let img = largest_tiff_jpeg_preview(bytes)?;
-
-    Some(
-        match exif_orientation(exif_processing::read_exif(bytes).as_ref()) {
-            Some(orientation) => apply_orientation(img, orientation),
-            None => img,
-        },
-    )
-}
-
-fn embedded_preview_fallback(bytes: &[u8]) -> Option<DynamicImage> {
-    rapidroom::embedded_preview(bytes, None)
-}
-
-pub fn safe_embedded_preview_fallback(bytes: &[u8], path: &str) -> Option<DynamicImage> {
-    match panic::catch_unwind(panic::AssertUnwindSafe(|| embedded_preview_fallback(bytes))) {
-        Ok(preview) => preview,
-        Err(_) => {
-            log::warn!("Embedded RAW preview extraction panicked for '{}'", path);
-            None
-        }
-    }
+pub fn embedded_raw_preview(bytes: &[u8], path: &str, min_size: u32) -> Option<DynamicImage> {
+    safe_embedded_preview(bytes, path, Some(min_size))
+        .filter(|preview| preview.width().max(preview.height()) >= min_size)
 }
 
 fn embedded_preview_paths() -> &'static Mutex<HashSet<String>> {
@@ -513,7 +412,7 @@ pub fn is_embedded_preview(path: &str) -> bool {
 }
 
 fn embedded_preview_instead(bytes: &[u8], path: &str) -> Option<DynamicImage> {
-    let preview = safe_embedded_preview_fallback(bytes, path)?;
+    let preview = safe_embedded_preview(bytes, path, None)?;
     log::warn!(
         "Using embedded preview fallback for '{}' ({}x{})",
         path,
@@ -1115,15 +1014,17 @@ pub fn load_display_image(bytes: &[u8], path: &str, fit: Option<u32>) -> Result<
     Ok(image)
 }
 
-fn is_exif_adobe_rgb(exif: &exif::Exif) -> bool {
-    let uncalibrated = exif
-        .get_field(Tag::ColorSpace, exif::In::PRIMARY)
+fn is_uncalibrated(exif: &exif::Exif) -> bool {
+    exif.get_field(Tag::ColorSpace, exif::In::PRIMARY)
         .and_then(|f| f.value.get_uint(0))
-        == Some(0xFFFF);
+        == Some(UNCALIBRATED as u32)
+}
+
+pub fn is_exif_adobe_rgb(exif: &exif::Exif) -> bool {
     let interop_r03 = exif
         .get_field(Tag::InteroperabilityIndex, exif::In::PRIMARY)
         .is_some_and(|f| f.display_value().to_string().contains("R03"));
-    uncalibrated && interop_r03
+    is_uncalibrated(exif) && interop_r03
 }
 
 fn with_linear_trc(mut profile: ColorProfile) -> ColorProfile {
@@ -1451,7 +1352,8 @@ pub async fn load_image(
         &load_settings(app_handle.clone()).unwrap_or_default(),
         &path,
     );
-    let baseline_options = BaselineOptions::from_settings(&settings);
+    let is_raw = is_raw_file(&source_path_str);
+    let render = resolve_render_options(&settings, is_raw);
 
     state
         .decoded_image_cache
@@ -1474,8 +1376,6 @@ pub async fn load_image(
         return Err("Load cancelled".to_string());
     }
 
-    let is_raw = is_raw_file(&source_path_str);
-
     if state.load_image_generation.load(Ordering::SeqCst) != my_generation {
         return Err("Load cancelled".to_string());
     }
@@ -1483,10 +1383,12 @@ pub async fn load_image(
     let (orig_width, orig_height) = pristine_arc.dimensions();
     let as_shot = crate::decode::as_shot::as_shot(&source_path_str);
     if is_raw {
+        let adjustments =
+            crate::adjustments::develop_defaults::resolve(&metadata.adjustments, &source_path);
         log::info!(
             "Baseline exposure for '{}': {:+.2} EV (DNG baseline {:+.2} EV, highlight preservation {:+.2} EV)",
             source_path_str,
-            effective_baseline_exposure(&metadata.adjustments, as_shot, baseline_options),
+            base_look(&adjustments, is_raw, as_shot, render).exposure,
             as_shot.exposure.dng_baseline.unwrap_or(0.0),
             as_shot.exposure.highlight_preservation
         );
@@ -1543,6 +1445,7 @@ pub async fn load_image(
         is_raw,
         as_shot_white_balance: as_shot.white_balance,
         source_exact,
+        has_camera_match: as_shot.camera_match.is_some(),
         is_embedded_preview: is_embedded_preview(&source_path_str),
     })
 }

@@ -4,7 +4,7 @@ use crate::app::state::{
 };
 use crate::render::analytics::{AnalyticsFrame, AnalyticsPixels};
 use crate::render::gpu::compute::Slot;
-use crate::render::gpu::context::{GpuContext, lock_or_reset};
+use crate::render::gpu::context::{GpuContext, capture_errors, lock_or_reset, reset_render_state};
 use crate::render::gpu::display::{DisplayLayer, DisplayOutput, align_texture_dimension};
 use crate::render::gpu::pipelines::guided_needs;
 use crate::render::gpu::processor::{
@@ -27,19 +27,21 @@ pub fn process_and_get_dynamic_image(
     request: RenderRequest,
     caller_id: &str,
 ) -> Result<DynamicImage, String> {
-    process_and_get_dynamic_image_inner(
-        context,
-        &state.gpu_processor,
-        source,
-        request,
-        caller_id,
-        RenderOutputPrecision::EightBit,
-        None,
-        None,
-        None,
-        None,
-        Some(state.gpu_image_cache_for(PreviewTarget::Editor)),
-    )
+    checked(context, state, || {
+        process_and_get_dynamic_image_inner(
+            context,
+            &state.gpu_processor,
+            source,
+            request,
+            caller_id,
+            RenderOutputPrecision::EightBit,
+            None,
+            None,
+            None,
+            None,
+            Some(state.gpu_image_cache_for(PreviewTarget::Editor)),
+        )
+    })
 }
 
 pub fn process_and_get_dynamic_image_oneshot(
@@ -49,19 +51,21 @@ pub fn process_and_get_dynamic_image_oneshot(
     request: RenderRequest,
     caller_id: &str,
 ) -> Result<DynamicImage, String> {
-    process_and_get_dynamic_image_inner(
-        context,
-        &state.gpu_processor,
-        source,
-        request,
-        caller_id,
-        RenderOutputPrecision::EightBit,
-        None,
-        None,
-        None,
-        None,
-        None,
-    )
+    checked(context, state, || {
+        process_and_get_dynamic_image_inner(
+            context,
+            &state.gpu_processor,
+            source,
+            request,
+            caller_id,
+            RenderOutputPrecision::EightBit,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+    })
 }
 
 pub fn process_and_get_dynamic_image_with_precision(
@@ -72,19 +76,36 @@ pub fn process_and_get_dynamic_image_with_precision(
     caller_id: &str,
     output_precision: RenderOutputPrecision,
 ) -> Result<DynamicImage, String> {
-    process_and_get_dynamic_image_inner(
-        context,
-        &state.gpu_processor,
-        source,
-        request,
-        caller_id,
-        output_precision,
-        None,
-        None,
-        None,
-        None,
-        None,
-    )
+    checked(context, state, || {
+        process_and_get_dynamic_image_inner(
+            context,
+            &state.gpu_processor,
+            source,
+            request,
+            caller_id,
+            output_precision,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+    })
+}
+
+fn checked(
+    context: &GpuContext,
+    state: &AppState,
+    render: impl FnOnce() -> Result<DynamicImage, String>,
+) -> Result<DynamicImage, String> {
+    match capture_errors(&context.device, render) {
+        (_, Some(error)) => {
+            log::error!("Discarding a GPU render that failed: {}", error);
+            reset_render_state(state);
+            Err(error.to_string())
+        }
+        (result, None) => result,
+    }
 }
 
 pub fn process_and_get_dynamic_image_with_analytics(
@@ -246,6 +267,10 @@ fn process_and_get_dynamic_image_inner(
 
     let cache = cache_lock.get_or_insert_with(GpuImageCache::default);
 
+    let upload = || match source.pixels {
+        SourcePixels::Cpu(image) => crate::render::gpu::compute::upload_image(context, image),
+        SourcePixels::Gpu(slot) => slot.clone(),
+    };
     if let Some(index) = cache.entries.iter().position(matches) {
         let entry = cache.entries.remove(index);
         cache.entries.push(entry);
@@ -254,12 +279,7 @@ fn process_and_get_dynamic_image_inner(
             Some(index) => cache.sources.remove(index),
             None => UploadedSource {
                 identity,
-                slot: match source.pixels {
-                    SourcePixels::Cpu(image) => {
-                        crate::render::gpu::compute::upload_image(context, image)
-                    }
-                    SourcePixels::Gpu(slot) => slot.clone(),
-                },
+                slot: upload(),
             },
         };
         let input = source.render(context, &uploaded.slot)?;
@@ -319,6 +339,7 @@ fn process_and_get_dynamic_image_inner(
         }
     }
 
+    let sources = &cache.sources;
     let cache = cache.entries.last().unwrap();
     let mask_upload_span = crate::app::perf_trace::span("gpu.mask_upload");
     let mask_view =
@@ -328,7 +349,18 @@ fn process_and_get_dynamic_image_inner(
     }
     mask_upload_span.gpu_sync(device);
     drop(mask_upload_span);
-    let denoised = processor.denoised(cache, &request, &mask_view)?;
+    let denoised = processor.denoised(cache, &request, &mask_view, || {
+        if !source.transform.effects || !crate::effects::lens_blur::is_enabled(source.adjustments) {
+            return Ok(cache.texture_view.clone());
+        }
+        let slot = sources
+            .iter()
+            .find(|s| s.identity == identity)
+            .map_or_else(upload, |s| s.slot.clone());
+        source
+            .render_with_lens_blur(context, &slot, false)
+            .map(|input| input.view)
+    })?;
     let source_entry = denoised.as_deref().unwrap_or(cache);
     let motion = processor.motion_blurred(source_entry, &request, &mask_view)?;
     let (input, mask_view) = match &motion {

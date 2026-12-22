@@ -31,7 +31,7 @@ static CACHE: BaseCache = BaseCache::new(
     "AI upscale",
 );
 
-type Session = Arc<Mutex<ort::session::Session>>;
+type Session = Arc<Mutex<crate::ai::models::ModelSession>>;
 
 pub fn initialize_cache_dir(cache_dir: &Path) {
     CACHE.initialize_dir(cache_dir);
@@ -418,7 +418,7 @@ fn input_for(
 fn run_upscaler(
     mut input: Rgb32FImage,
     session: &Session,
-    on_progress: &(dyn Fn(f32) + Sync),
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
 ) -> Result<Rgb32FImage, String> {
     let (w, h) = input.dimensions();
     let mut output = crate::ai::tiling::run_ai_upscale(&input, session, FACTOR, on_progress)
@@ -527,15 +527,29 @@ pub fn ensure_generated(
 
 pub fn has_cached_entry(path: &str, adjustments: &serde_json::Value) -> bool {
     let source = source_string(path);
-    let steady = shake_reduction::is_enabled(adjustments);
-    let alignment = rapidroom_lateral_ca::decoded(path, adjustments);
-    inputs(adjustments)
-        .into_iter()
-        .all(|input| CACHE.has_entry(&key(path, alignment, input, steady), &source))
+    wanted_keys(path, adjustments)
+        .iter()
+        .all(|key| CACHE.has_entry(key, &source))
 }
 
 pub fn is_generating(path: &str) -> bool {
     CACHE.is_pending_source(&source_string(path))
+}
+
+pub fn wanted_keys(path: &str, adjustments: &serde_json::Value) -> Vec<String> {
+    if !is_enabled(adjustments) {
+        return Vec::new();
+    }
+    let steady = shake_reduction::is_enabled(adjustments);
+    let alignment = rapidroom_lateral_ca::decoded(path, adjustments);
+    inputs(adjustments)
+        .into_iter()
+        .map(|input| key(path, alignment, input, steady))
+        .collect()
+}
+
+pub fn cancel(path: &str, keys: Option<&[String]>) {
+    CACHE.cancel(path, keys);
 }
 
 pub fn generate_for_base(

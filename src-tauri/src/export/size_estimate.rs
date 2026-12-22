@@ -73,7 +73,7 @@ fn encoded_preview(
         export_settings.render_options(output_format, settings, is_raw),
         render_output_precision(output_format, export_settings),
     )?;
-    let mut bytes = encode_image_to_bytes(&preview, output_format, export_settings, None)?;
+    let mut bytes = encode_image_to_bytes(&preview, output_format, export_settings, None, None)?;
     if let Some(options) = export_settings.gain_map_render_options(output_format, settings, is_raw)
     {
         bytes = gain_map::attach(
@@ -164,7 +164,7 @@ pub async fn estimate_export_sizes(
             settings.color_space_for("jpg"),
         )?;
         return Ok(Some(
-            encode_image_to_bytes(&preview, "jpg", &settings, None)?
+            encode_image_to_bytes(&preview, "jpg", &settings, None, None)?
                 .len()
                 .saturating_mul(paths.len()),
         ));

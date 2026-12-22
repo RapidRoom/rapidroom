@@ -1,10 +1,10 @@
 use crate::ai::denoising::DenoiseJob;
-use crate::ai::models::gpu_inference;
+use crate::ai::models::{CANCELLED, INVALID_OUTPUT, ModelSession};
 use crate::ai::upscale::GAMMA;
 use anyhow::Result;
 use image::{DynamicImage, Rgb, Rgb32FImage};
 use ndarray::Array4;
-use ort::session::{OutputSelector, RunOptions, Session};
+use ort::session::{OutputSelector, RunOptions};
 use ort::value::Tensor;
 use rayon::prelude::*;
 use std::sync::{Arc, Mutex};
@@ -77,7 +77,7 @@ fn run_tiled(
     img: &Rgb32FImage,
     params: TileParams,
     scale: u32,
-    on_progress: &dyn Fn(f32),
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
     infer_tile: impl Fn(Array4<f32>) -> Result<Array4<f32>> + Send,
 ) -> Result<Rgb32FImage> {
     let s = scale as usize;
@@ -108,8 +108,12 @@ fn run_tiled(
         let (sender, receiver) = std::sync::mpsc::sync_channel::<Result<Array4<f32>>>(1);
         let origins_ref = &origins;
         scope.spawn(move || {
-            for &(y0, x0) in origins_ref {
-                let tile = infer_tile(extract_upscale_tile(img, x0, y0, params.cs));
+            for (i, &(y0, x0)) in origins_ref.iter().enumerate() {
+                let tile = if on_progress(i as f32 / total as f32) {
+                    infer_tile(extract_upscale_tile(img, x0, y0, params.cs))
+                } else {
+                    Err(anyhow::anyhow!("Generation was cancelled"))
+                };
                 let failed = tile.is_err();
                 if sender.send(tile).is_err() || failed {
                     break;
@@ -117,8 +121,7 @@ fn run_tiled(
             }
         });
 
-        for (i, (&(y0, x0), tile)) in origins.iter().zip(receiver).enumerate() {
-            on_progress(i as f32 / total as f32);
+        for (&(y0, x0), tile) in origins.iter().zip(receiver) {
             let tile = tile?;
             let (tile_h, tile_w) = (tile.dim().2, tile.dim().3);
             if tile_h < params.cs * s || tile_w < params.cs * s {
@@ -188,30 +191,30 @@ fn run_tiled(
 pub fn run_ai_denoise(
     rgb_img: &Rgb32FImage,
     intensity: f32,
-    session: &Mutex<Session>,
+    session: &Mutex<ModelSession>,
     job: &DenoiseJob,
 ) -> std::result::Result<DynamicImage, String> {
-    run_ai_denoise_reporting(rgb_img, intensity, session, job, &|_| {})
+    run_ai_denoise_reporting(rgb_img, intensity, session, job, &|_| true)
 }
 
 pub fn run_ai_upscale(
     rgb_img: &Rgb32FImage,
-    session: &Mutex<Session>,
+    session: &Mutex<ModelSession>,
     scale: u32,
-    on_progress: &dyn Fn(f32),
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
 ) -> Result<Rgb32FImage> {
     run_tiled(rgb_img, UPSCALE_TILE, scale, on_progress, |crop| {
         let t_input = Tensor::from_array(crop)?;
         let run_options =
             RunOptions::new()?.with_outputs(OutputSelector::no_default().with(UPSCALE_TILE.output));
-        let mut sess = session.lock().unwrap();
-        let outputs = gpu_inference(sess.run_with_options(ort::inputs![t_input], &run_options))?;
-        outputs[0]
-            .try_extract_array::<f32>()?
-            .as_standard_layout()
-            .into_owned()
-            .into_dimensionality::<ndarray::Ix4>()
-            .map_err(|e| anyhow::anyhow!("Unexpected output shape: {}", e))
+        session.lock().unwrap().run(|session| {
+            session.run_with_options(ort::inputs![&t_input], &run_options)?[0]
+                .try_extract_array::<f32>()?
+                .as_standard_layout()
+                .into_owned()
+                .into_dimensionality::<ndarray::Ix4>()
+                .map_err(|e| anyhow::anyhow!("Unexpected output shape: {}", e))
+        })
     })
 }
 
@@ -229,20 +232,20 @@ mod upscale_memory_tests;
 
 pub fn run_ai_shake_reduction(
     rgb_img: &Rgb32FImage,
-    session: &Mutex<Session>,
-    on_progress: &dyn Fn(f32),
+    session: &Mutex<ModelSession>,
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
 ) -> Result<Rgb32FImage> {
     run_tiled(rgb_img, SHAKE_REDUCTION_TILE, 1, on_progress, |crop| {
         let t_input = Tensor::from_array(crop)?;
         let run_options = RunOptions::new()?
             .with_outputs(OutputSelector::no_default().with(SHAKE_REDUCTION_TILE.output));
-        let mut sess = session.lock().unwrap();
-        let outputs = gpu_inference(sess.run_with_options(ort::inputs![t_input], &run_options))?;
-        outputs[0]
-            .try_extract_array::<f32>()?
-            .as_standard_layout()
-            .into_owned()
-            .into_dimensionality::<ndarray::Ix4>()
-            .map_err(|e| anyhow::anyhow!("Unexpected output shape: {}", e))
+        session.lock().unwrap().run(|session| {
+            session.run_with_options(ort::inputs![&t_input], &run_options)?[0]
+                .try_extract_array::<f32>()?
+                .as_standard_layout()
+                .into_owned()
+                .into_dimensionality::<ndarray::Ix4>()
+                .map_err(|e| anyhow::anyhow!("Unexpected output shape: {}", e))
+        })
     })
 }

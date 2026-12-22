@@ -4,8 +4,12 @@
 use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use crate::app::settings::AppSettings;
 use crate::app::state::{AppState, PreviewTarget};
+use crate::decode::baseline_exposure::is_nikon_adobe_rgb;
 use crate::decode::formats::{has_non_raw_image_signature, is_raw_file};
-use crate::decode::image_loader::{get_or_decode_pristine, load_and_prepare_inner};
+use crate::decode::image_loader::{
+    UNCALIBRATED, adobe_rgb_to_srgb, get_or_decode_pristine, is_exif_adobe_rgb,
+    load_and_prepare_inner,
+};
 use crate::render::cache_utils::{
     DecodeFingerprint, DecodedImageCache, DecodedImageCacheHit, Flight, FlightGuard, SharedDecode,
     clear_preview_slot,
@@ -282,7 +286,13 @@ impl RawBytes for RawFile {
     }
 }
 
-type TiffJpegPreviews = (Vec<(u64, u64)>, Option<u16>);
+struct TiffJpegPreviews {
+    candidates: Vec<(u64, u64)>,
+    orientation: Option<u16>,
+    /// The camera wrote its previews in Adobe RGB. Read from the IFD entries
+    /// alone: parsing the EXIF would read 64 KB or more over a network share.
+    adobe_rgb: bool,
+}
 
 fn tiff_jpeg_previews<B: RawBytes + ?Sized>(buf: &B) -> Option<TiffJpegPreviews> {
     let le = match *buf.range(0, 4)? {
@@ -310,6 +320,7 @@ fn tiff_jpeg_previews<B: RawBytes + ?Sized>(buf: &B) -> Option<TiffJpegPreviews>
     let mut candidates: Vec<(u64, u64)> = Vec::new();
     let root_ifd = rd32(4)?;
     let mut orientation = None;
+    let (mut make, mut exif_ifd, mut is_dng) = (None, None, false);
     let mut queue: Vec<u64> = vec![root_ifd];
     let mut seen = HashMap::new();
 
@@ -336,6 +347,11 @@ fn tiff_jpeg_previews<B: RawBytes + ?Sized>(buf: &B) -> Option<TiffJpegPreviews>
             };
             match tag {
                 274 if ifd == root_ifd => orientation = Some(val as u16),
+                271 if ifd == root_ifd && typ == 2 && count > 4 => {
+                    make = buf.range(val, count.min(64));
+                }
+                34665 if ifd == root_ifd => exif_ifd = Some(val),
+                50706 => is_dng = true,
                 259 => compression = val,
                 273 if count == 1 => strip = Some((val, strip.map_or(0, |s| s.1))),
                 279 if count == 1 => strip = strip.map(|s| (s.0, val)).or(Some((0, val))),
@@ -371,7 +387,23 @@ fn tiff_jpeg_previews<B: RawBytes + ?Sized>(buf: &B) -> Option<TiffJpegPreviews>
         }
     }
 
-    Some((candidates, orientation))
+    let uncalibrated = |ifd: u64| {
+        let entries = rd16(ifd as usize).unwrap_or(0);
+        (0..entries)
+            .map(|i| ifd as usize + 2 + i as usize * 12)
+            .find(|&entry| rd16(entry) == Some(0xA001))
+            .and_then(|entry| rd16(entry + 8))
+            == Some(u64::from(UNCALIBRATED))
+    };
+    let is_nikon = || make.is_some_and(|make| make.windows(5).any(|name| name == b"NIKON"));
+    let adobe_rgb =
+        !is_dng && (exif_ifd.is_some_and(uncalibrated) || is_nikon() && is_nikon_adobe_rgb(buf));
+
+    Some(TiffJpegPreviews {
+        candidates,
+        orientation,
+        adobe_rgb,
+    })
 }
 
 fn preview_max_dim(img: &DynamicImage) -> u32 {
@@ -470,10 +502,8 @@ fn rawler_preview(bytes: &[u8], min_dim: Option<u32>) -> Option<(DynamicImage, O
     crate::decode::raw_processing::with_raw_source(bytes, |source| {
         let decoder = rawler::get_decoder(source).ok()?;
         let params = rawler::decoders::RawDecodeParams::default();
-        let orientation = decoder
-            .raw_metadata(source, &params)
-            .ok()
-            .and_then(|m| m.exif.orientation);
+        let metadata = decoder.raw_metadata(source, &params).ok();
+        let orientation = metadata.as_ref().and_then(|m| m.exif.orientation);
         let preview = decoder.preview_image(source, &params).ok().flatten();
         let img = match (preview, min_dim) {
             (Some(p), Some(min)) if preview_max_dim(&p) >= min => p,
@@ -484,6 +514,14 @@ fn rawler_preview(bytes: &[u8], min_dim: Option<u32>) -> Option<(DynamicImage, O
                 .into_iter()
                 .chain(preview)
                 .min_by_key(|img| preview_rank(preview_max_dim(img), min_dim))?,
+        };
+        let is_adobe_rgb = metadata.is_some_and(|m| m.exif.color_space == Some(UNCALIBRATED))
+            || crate::decode::raw_processing::panasonic_preview_exif(decoder.as_ref(), source)
+                .is_some_and(|exif| is_exif_adobe_rgb(&exif));
+        let img = if is_adobe_rgb {
+            adobe_rgb_to_srgb(img)
+        } else {
+            img
         };
         Some((img, orientation))
     })
@@ -502,8 +540,12 @@ fn tiff_embedded_preview<B: RawBytes + ?Sized>(
     buf: &B,
     min_dim: Option<u32>,
 ) -> Option<(DynamicImage, Option<u16>)> {
-    let (candidates, orientation) = tiff_jpeg_previews(buf)?;
-    Some((tiff_jpeg_preview(buf, &candidates, min_dim)?, orientation))
+    let previews = tiff_jpeg_previews(buf)?;
+    let mut preview = tiff_jpeg_preview(buf, &previews.candidates, min_dim)?;
+    if previews.adobe_rgb {
+        preview = adobe_rgb_to_srgb(preview);
+    }
+    Some((preview, previews.orientation))
 }
 
 pub(crate) fn embedded_preview(bytes: &[u8], min_dim: Option<u32>) -> Option<DynamicImage> {
@@ -1074,6 +1116,67 @@ mod embedded_preview_tests {
         f.extend_from_slice(ifd0_jpeg);
         f.extend_from_slice(sub_jpeg);
         f
+    }
+
+    /// A TIFF with a red JPEG preview, an Exif colour space and maybe a DNGVersion tag.
+    fn colour_tagged_tiff(le: bool, colour_space: u16, dng: bool) -> Vec<u8> {
+        let w16 = |v: u16| if le { v.to_le_bytes() } else { v.to_be_bytes() };
+        let w32 = |v: u32| if le { v.to_le_bytes() } else { v.to_be_bytes() };
+        let mut red = Vec::new();
+        DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+            64,
+            32,
+            image::Rgb([200, 40, 40]),
+        ))
+        .write_to(&mut Cursor::new(&mut red), image::ImageFormat::Jpeg)
+        .unwrap();
+        let entries = 3 + u32::from(dng);
+        let exif_off = 8 + 2 + entries * 12 + 4;
+        let jpeg_off = exif_off + 2 + 12 + 4;
+        let mut f = if le {
+            b"II*\0".to_vec()
+        } else {
+            b"MM\0*".to_vec()
+        };
+        f.extend(w32(8));
+        f.extend(w16(entries as u16));
+        let mut long = |tag: u16, val: u32| {
+            f.extend(w16(tag));
+            f.extend(w16(4));
+            f.extend(w32(1));
+            f.extend(w32(val));
+        };
+        long(513, jpeg_off);
+        long(514, red.len() as u32);
+        long(34665, exif_off);
+        if dng {
+            long(50706, 0x0104_0000);
+        }
+        f.extend(w32(0));
+        f.extend(w16(1));
+        f.extend(w16(0xA001));
+        f.extend(w16(3));
+        f.extend(w32(1));
+        f.extend(w16(colour_space));
+        f.extend([0, 0]);
+        f.extend(w32(0));
+        f.extend(red);
+        f
+    }
+
+    #[test]
+    fn adobe_rgb_previews_are_converted_but_srgb_and_dng_previews_are_not() {
+        for le in [true, false] {
+            let red = |colour_space, dng| {
+                let file = colour_tagged_tiff(le, colour_space, dng);
+                let preview = embedded_preview(&file, None).unwrap().to_rgb8();
+                assert_eq!(preview.dimensions(), (64, 32));
+                preview.get_pixel(8, 8)[0]
+            };
+            let srgb = red(1, false);
+            assert!(red(0xFFFF, false) > srgb + 10, "le={le}");
+            assert_eq!(red(0xFFFF, true), srgb, "le={le}");
+        }
     }
 
     fn dims(img: Option<DynamicImage>) -> Option<(u32, u32)> {

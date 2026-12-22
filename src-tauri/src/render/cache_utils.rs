@@ -1,6 +1,6 @@
 use crate::app::settings::AppSettings;
 use crate::app::state::{AppState, PreviewTarget};
-use crate::render::adjustment_utils::is_effect_enabled;
+use crate::render::adjustment_utils::{CAMERA_MATCH_KEY, is_effect_enabled};
 use crate::render::geometry::{get_geometry_params_from_json, is_geometry_identity};
 use half::f16;
 use half::slice::HalfFloatSliceExt;
@@ -229,6 +229,22 @@ impl ThumbnailSourceFingerprint {
     }
 }
 
+impl From<crate::catalog::index::rows::Stamp> for ThumbnailSourceFingerprint {
+    /// The catalog's stamp of the same file gives the same thumbnail cache key.
+    fn from(stamp: crate::catalog::index::rows::Stamp) -> Self {
+        let elapsed = std::time::Duration::from_nanos(stamp.mtime.unsigned_abs());
+        let modified = if stamp.mtime < 0 {
+            SystemTime::UNIX_EPOCH - elapsed
+        } else {
+            SystemTime::UNIX_EPOCH + elapsed
+        };
+        Self {
+            len: stamp.size,
+            modified,
+        }
+    }
+}
+
 pub(crate) fn calculate_thumbnail_source_hash(
     path: &str,
     adjustments: &serde_json::Value,
@@ -237,6 +253,7 @@ pub(crate) fn calculate_thumbnail_source_hash(
     let mut hasher = DefaultHasher::new();
     fingerprint.hash(&mut hasher);
     calculate_base_hash(adjustments).hash(&mut hasher);
+    (adjustments[CAMERA_MATCH_KEY] == true).hash(&mut hasher);
     (!is_geometry_identity(&get_geometry_params_from_json(path, adjustments))).hash(&mut hasher);
     // #672: the decoded base carries the recipe's lateral-CA alignment.
     crate::adjustments::rapidroom_lateral_ca::for_recipe(path, adjustments)

@@ -1,12 +1,13 @@
-import { useCallback } from 'react';
+import { type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import CommunityPage from '../panel/CommunityPage';
 import MainLibrary from '../panel/MainLibrary';
 import BottomBar from '../panel/BottomBar';
 import LibraryPresentation from '../panel/library/LibraryPresentation';
+import { CompactPanelSheet, LIBRARY_MOBILE_PANELS } from '../panel/PanelSwitcher';
 
-import { useUIStore } from '../../store/useUIStore';
+import { releaseEscapeHandler, usableActivePanel, useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useEditorStore } from '../../store/useEditorStore';
 import { selectAiModelDownloadStatus, useProcessStore } from '../../store/useProcessStore';
@@ -14,6 +15,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 
 import { ImageFile } from '../../types/library';
 import { LibraryViewMode, ThumbnailAspectRatio, ThumbnailSize } from '../../types/settings';
+import { Panel } from '../../types/ui';
 import { GroupBadgeInfo, GroupId } from '../../utils/imageGrouping';
 import { getImageFlag } from '../../utils/imageFlags';
 import { guardOfflineCommand, offlineReason } from '../../utils/offlinePolicy';
@@ -28,6 +30,12 @@ interface LibraryViewProps {
   libraryViewMode: LibraryViewMode;
   isAndroid: boolean;
   layoutMode: 'compact' | 'wide' | 'full';
+  isResizing: boolean;
+  compactEditorPanelHeight: number;
+  compactEditorPanelCollapsedHeight: number;
+  createResizeHandler: (stateKey: string, startSize: number) => (e: ReactPointerEvent<HTMLDivElement>) => void;
+  createResizeResetHandler: (stateKey: string) => () => void;
+  renderAppPanel: (panelId: Panel) => ReactNode;
   setThumbnailSize: (size: ThumbnailSize) => void;
   setThumbnailAspectRatio: (ratio: ThumbnailAspectRatio) => void;
   setLibraryViewMode: (mode: LibraryViewMode) => void;
@@ -59,6 +67,12 @@ export default function LibraryView({
   libraryViewMode,
   isAndroid,
   layoutMode,
+  isResizing,
+  compactEditorPanelHeight,
+  compactEditorPanelCollapsedHeight,
+  createResizeHandler,
+  createResizeResetHandler,
+  renderAppPanel,
   setThumbnailSize,
   setThumbnailAspectRatio,
   setLibraryViewMode,
@@ -80,13 +94,27 @@ export default function LibraryView({
   handleResetAdjustments,
   requestThumbnails,
 }: LibraryViewProps) {
-  const { activeView, libraryPresentation, setUI } = useUIStore(
+  const { activeView, libraryPresentation, setPanel, setUI } = useUIStore(
     useShallow((state) => ({
       activeView: state.activeView,
       libraryPresentation: state.libraryPresentation,
+      setPanel: state.setPanel,
       setUI: state.setUI,
     })),
   );
+  const libraryPanel = useUIStore((state) => {
+    const panel = usableActivePanel(state);
+    return panel && LIBRARY_MOBILE_PANELS.includes(panel) ? panel : null;
+  });
+  const panelRequest = useUIStore((state) => state.panelRequest);
+  const isCompactLibrary = layoutMode === 'compact' && activeView !== 'editor';
+  const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const [seenPanelRequest, setSeenPanelRequest] = useState(panelRequest);
+  if (panelRequest !== seenPanelRequest) {
+    setSeenPanelRequest(panelRequest);
+    setIsSheetOpen(isCompactLibrary && libraryPanel !== null);
+  }
+  const sheetPanel = isSheetOpen && isCompactLibrary ? libraryPanel : null;
 
   const {
     rootPaths,
@@ -139,6 +167,46 @@ export default function LibraryView({
   const handleNavigateToCommunity = useCallback(() => setUI({ activeView: 'community' }), [setUI]);
   const isOffline = offlineFolder !== null;
   const disabledReason = isOffline ? offlineReason() : undefined;
+
+  const isSheetShown = sheetPanel !== null;
+
+  useEffect(() => {
+    if (!isSheetShown) return;
+    const closeSheet = () => setIsSheetOpen(false);
+    useUIStore.getState().setCustomEscapeHandler(closeSheet);
+    return () => releaseEscapeHandler(closeSheet);
+  }, [isSheetShown]);
+
+  const bottomBar = (
+    <BottomBar
+      isCopied={isCopied}
+      isCopyDisabled={isOffline || multiSelectedPaths.length === 0}
+      isExportDisabled={isOffline || multiSelectedPaths.length === 0}
+      isLibraryView={true}
+      layoutMode={layoutMode}
+      isPasted={isPasted}
+      isPasteDisabled={
+        isOffline || useEditorStore.getState().copiedAdjustments === null || multiSelectedPaths.length === 0
+      }
+      isRatingDisabled={isOffline || multiSelectedPaths.length === 0}
+      isResetDisabled={isOffline || multiSelectedPaths.length === 0}
+      disabledReason={disabledReason}
+      multiSelectedPaths={multiSelectedPaths}
+      onCopy={handleCopyAdjustments}
+      onExportClick={() => {
+        if (!guardOfflineCommand(Invokes.ExportImages)) return;
+        setUI((state) => ({ isLibraryExportPanelVisible: !state.isLibraryExportPanelVisible }));
+      }}
+      onOpenCopyPasteSettings={() => setUI({ isCopyPasteSettingsModalOpen: true })}
+      onPaste={() => handlePasteAdjustments()}
+      onRate={handleRate}
+      onReset={() => handleResetAdjustments()}
+      rating={imageRatings[libraryActivePath || ''] || 0}
+      flag={getImageFlag(imageList, libraryActivePath)}
+      thumbnailAspectRatio={thumbnailAspectRatio}
+      totalImages={imageList.length}
+    />
+  );
 
   return (
     <div className="flex flex-row grow h-full min-h-0">
@@ -194,38 +262,25 @@ export default function LibraryView({
             onNavigateToCommunity={handleNavigateToCommunity}
           />
         )}
-        {rootPaths && rootPaths.length > 0 && (
-          <div className="lights-out-chrome shrink-0">
-            <BottomBar
-              isCopied={isCopied}
-              isCopyDisabled={isOffline || multiSelectedPaths.length === 0}
-              isExportDisabled={isOffline || multiSelectedPaths.length === 0}
-              isLibraryView={true}
-              layoutMode={layoutMode}
-              isPasted={isPasted}
-              isPasteDisabled={
-                isOffline || useEditorStore.getState().copiedAdjustments === null || multiSelectedPaths.length === 0
-              }
-              isRatingDisabled={isOffline || multiSelectedPaths.length === 0}
-              isResetDisabled={isOffline || multiSelectedPaths.length === 0}
-              disabledReason={disabledReason}
-              multiSelectedPaths={multiSelectedPaths}
-              onCopy={handleCopyAdjustments}
-              onExportClick={() => {
-                if (!guardOfflineCommand(Invokes.ExportImages)) return;
-                setUI((state) => ({ isLibraryExportPanelVisible: !state.isLibraryExportPanelVisible }));
-              }}
-              onOpenCopyPasteSettings={() => setUI({ isCopyPasteSettingsModalOpen: true })}
-              onPaste={() => handlePasteAdjustments()}
-              onRate={handleRate}
-              onReset={() => handleResetAdjustments()}
-              rating={imageRatings[libraryActivePath || ''] || 0}
-              flag={getImageFlag(imageList, libraryActivePath)}
-              thumbnailAspectRatio={thumbnailAspectRatio}
-              totalImages={imageList.length}
+        {rootPaths &&
+          rootPaths.length > 0 &&
+          (layoutMode === 'compact' ? (
+            <CompactPanelSheet
+              activePanel={sheetPanel}
+              bottomBar={bottomBar}
+              collapsedHeight={compactEditorPanelCollapsedHeight}
+              height={compactEditorPanelHeight}
+              isResizing={isResizing}
+              onClose={() => setIsSheetOpen(false)}
+              onPanelSelect={setPanel}
+              onResize={createResizeHandler('compact', compactEditorPanelHeight)}
+              onResizeReset={createResizeResetHandler('compact')}
+              panels={LIBRARY_MOBILE_PANELS}
+              renderPanel={renderAppPanel}
             />
-          </div>
-        )}
+          ) : (
+            <div className="lights-out-chrome shrink-0">{bottomBar}</div>
+          ))}
       </div>
     </div>
   );

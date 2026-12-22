@@ -8,7 +8,6 @@ use anyhow::Result;
 use futures::stream::{self, StreamExt};
 use image::{DynamicImage, imageops::FilterType};
 use ndarray::{Array, Axis, Ix2};
-use ort::session::Session;
 use ort::value::Tensor;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
@@ -513,19 +512,16 @@ pub fn clip_embeddings(
     let ids_val = Tensor::from_array(ids_array.into_dyn().as_standard_layout().into_owned())?;
     let mask_val = Tensor::from_array(mask_array.into_dyn().as_standard_layout().into_owned())?;
 
-    let mut clip_session = clip.model.lock().unwrap();
-    let outputs = crate::ai::models::gpu_inference(
-        clip_session.run(ort::inputs![ids_val, image_val, mask_val]),
-    )?;
-
-    let image_embeds = outputs["image_embeds"]
-        .try_extract_array::<f32>()?
-        .to_owned()
-        .into_dimensionality::<Ix2>()?;
-    let text_embeds = outputs["text_embeds"]
-        .try_extract_array::<f32>()?
-        .to_owned()
-        .into_dimensionality::<Ix2>()?;
+    let (image_embeds, text_embeds) = clip.model.lock().unwrap().run(|session| {
+        let outputs = session.run(ort::inputs![&ids_val, &image_val, &mask_val])?;
+        let embeds = |name: &str| -> Result<Array<f32, Ix2>> {
+            Ok(outputs[name]
+                .try_extract_array::<f32>()?
+                .to_owned()
+                .into_dimensionality::<Ix2>()?)
+        };
+        Ok((embeds("image_embeds")?, embeds("text_embeds")?))
+    })?;
 
     let image_embed = normalized(image_embeds.row(0).iter().copied());
     let text_embeds = if texts.is_empty() {
@@ -612,5 +608,6 @@ pub fn remove_keywords_for_paths(
             .from_ai
             .retain(|keyword| !keys.contains(&path_key(keyword)));
     })?;
+    crate::catalog::changed("keywords");
     Ok(())
 }

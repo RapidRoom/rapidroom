@@ -386,11 +386,6 @@ pub fn read_exposure_settings_in<B: RawBytes + ?Sized>(
     ExposureSettings::from_map(&edits).or_else(|| Some(file))
 }
 
-pub fn read_focal_length_35mm_from_path(path: &Path) -> Option<f32> {
-    let file = RawFile::open_or_read(path).ok()?;
-    focal_length_35mm(read_exif_in(&file)?)
-}
-
 pub fn focal_length_35mm(exif: Exif) -> Option<f32> {
     let field = exif.get_field(exif::Tag::FocalLengthIn35mmFilm, In::PRIMARY)?;
     let value = field.value.get_uint(0)? as f32;

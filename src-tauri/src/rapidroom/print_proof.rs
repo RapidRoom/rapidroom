@@ -607,7 +607,7 @@ pub(crate) mod tests {
             settings.print_profile = Some(options(&file));
             for depth in [TiffBitDepth::Eight, TiffBitDepth::Sixteen] {
                 settings.tiff_bit_depth = depth;
-                let bytes = encode_image_to_bytes(&image, "tiff", &settings, None).unwrap();
+                let bytes = encode_image_to_bytes(&image, "tiff", &settings, None, None).unwrap();
                 let mut decoder =
                     tiff::decoder::Decoder::new(std::io::Cursor::new(&bytes)).unwrap();
                 assert_eq!(
@@ -620,7 +620,7 @@ pub(crate) mod tests {
                     TiffBitDepth::Eight => assert_eq!(decoded.to_rgb8(), expected.to_rgb8()),
                 }
             }
-            let bytes = encode_image_to_bytes(&image, "png", &settings, None).unwrap();
+            let bytes = encode_image_to_bytes(&image, "png", &settings, None, None).unwrap();
             let mut decoder =
                 image::codecs::png::PngDecoder::new(std::io::Cursor::new(&bytes)).unwrap();
             assert_eq!(decoder.icc_profile().unwrap().unwrap(), profile);
@@ -628,11 +628,11 @@ pub(crate) mod tests {
                 image::load_from_memory(&bytes).unwrap().to_rgb16(),
                 expected.to_rgb16()
             );
-            let bytes = encode_image_to_bytes(&image, "jpeg", &settings, None).unwrap();
+            let bytes = encode_image_to_bytes(&image, "jpeg", &settings, None, None).unwrap();
             let mut decoder =
                 image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(bytes)).unwrap();
             assert_eq!(decoder.icc_profile().unwrap().unwrap(), profile);
-            assert!(encode_image_to_bytes(&image, "webp", &settings, None).is_err());
+            assert!(encode_image_to_bytes(&image, "webp", &settings, None, None).is_err());
         }
     }
 
@@ -644,7 +644,8 @@ pub(crate) mod tests {
         let source = dir.path().join("source.jpeg");
         let plain = export_settings(None, false);
         let source_bytes =
-            crate::export::encode::encode_image_to_bytes(&photo(), "jpeg", &plain, None).unwrap();
+            crate::export::encode::encode_image_to_bytes(&photo(), "jpeg", &plain, None, None)
+                .unwrap();
         std::fs::write(&source, source_bytes).unwrap();
         let (file, _) = fixture();
         let colour_space = |settings: &ExportSettings, name: &str| {

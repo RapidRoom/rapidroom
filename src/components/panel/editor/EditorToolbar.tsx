@@ -21,6 +21,7 @@ import type { Adjustments } from '../../../utils/adjustments';
 import AppliedPresetBadge from '../../ui/AppliedPresetBadge';
 import { Panel } from '../../../types/ui';
 import { ToolbarMenu, ToolbarMenuItem, ToolbarMenuSection, useMenuDismiss } from './ToolbarMenu';
+import HistoryList from './HistoryList';
 import { IconCalendar, IconClock, exifItems, videoFactItems } from './ExifIcons';
 import Text from '../../ui/Text';
 import ViewerZoom from '../ViewerZoom';
@@ -593,19 +594,7 @@ const EditorToolbar = memo(
               isOpen={isHistoryVisible && history.labels.length > 1}
             >
               <ToolbarMenuSection title={t('editor.toolbar.history')}>
-                {history.labels.map((label, i) => (
-                  <ToolbarMenuItem
-                    key={i}
-                    detail={i > 0 ? i : undefined}
-                    isDimmed={i > history.index}
-                    isSelected={i === history.index}
-                    label={label || t('editor.history.initial')}
-                    onClick={() => history.goTo(i)}
-                    onKeyDown={handleButtonKeyDown}
-                    tooltip={label}
-                    wrap
-                  />
-                ))}
+                <HistoryList />
               </ToolbarMenuSection>
             </ToolbarMenu>
           </div>

@@ -98,6 +98,7 @@ export type DefaultsSource = 'factory' | 'allCameras' | 'camera';
 
 export interface DevelopDefaultsSettings {
   presetId?: string | null;
+  cameraMatch?: boolean;
   autoLensCorrection?: boolean;
   applyToNonRaw?: boolean;
   cameras?: CameraDefaults[];
@@ -119,6 +120,7 @@ export interface AppSettings {
   videoCacheLimitGb?: number;
   aiConnectorAddress?: string;
   aiGpuAcceleration?: boolean;
+  aiObjectRemoval?: boolean;
   aiProvider?: string;
   decorations?: boolean;
   windowControls?: 'auto' | 'always' | 'hide';

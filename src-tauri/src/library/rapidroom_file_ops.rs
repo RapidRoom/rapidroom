@@ -1410,6 +1410,7 @@ pub fn rename_files(
     options: Option<RenameOptions>,
     app_handle: AppHandle,
 ) -> Result<RenameOutcome, String> {
+    crate::video::project_files::settle_writes(&paths)?;
     let _rename = RENAME_LOCK.lock().map_err(|e| e.to_string())?;
     let intent_path = rename_intent_path(&app_handle)?;
     recover_rename(&app_handle, &intent_path)?;
@@ -4479,6 +4480,8 @@ pub fn delete_files_by_choice(
     {
         return Err("Delete choices do not apply to Immich photos. Nothing was deleted.".into());
     }
+    crate::library::sidecars::ensure_online(&paths)?;
+    crate::video::project_files::settle_writes(&expected_files)?;
     let index = crate::export::derivatives::DerivativeIndex::load();
     let plan = crate::library::delete_choices::confirm_delete_choice(
         &paths,
@@ -4514,6 +4517,7 @@ pub fn delete_files_permanently(
         }
         ensure_card_writable(file)?;
     }
+    crate::video::project_files::settle_writes(&files)?;
     let failed = rapidroom_delete::delete_permanently(&files);
     let failed_paths: Vec<PathBuf> = failed.iter().map(|(path, _)| path.clone()).collect();
     let requests: HashSet<String> = requests.into_iter().collect();

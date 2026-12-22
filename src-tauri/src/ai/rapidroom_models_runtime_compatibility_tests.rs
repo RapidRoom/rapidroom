@@ -28,24 +28,23 @@ fn real_other_ai_features_on_selected_runtime() {
     let root = PathBuf::from(std::env::var("RAPIDROOM_AI_COMPAT_MODELS").unwrap());
     let out = PathBuf::from(std::env::var("RAPIDROOM_AI_COMPAT_OUT").unwrap());
     std::fs::create_dir_all(&out).unwrap();
-    let session = |file: &str, hash: &str| {
+    let raw_session = |file: &str, hash: &str| {
         let path = root.join(file);
         assert_eq!(
             checksum(&path),
             hash,
             "original checkpoint required: {file}"
         );
-        Mutex::new(
-            session_builder()
-                .unwrap()
-                .with_intra_threads(4)
-                .unwrap()
-                .with_execution_providers([ort::ep::CPU::default().build().error_on_failure()])
-                .unwrap()
-                .commit_from_file(path)
-                .unwrap(),
-        )
+        session_builder()
+            .unwrap()
+            .with_intra_threads(4)
+            .unwrap()
+            .with_execution_providers([ort::ep::CPU::default().build().error_on_failure()])
+            .unwrap()
+            .commit_from_file(path)
+            .unwrap()
     };
+    let session = |file: &str, hash: &str| Mutex::new(ModelSession::from(raw_session(file, hash)));
     let image = DynamicImage::ImageRgb8(ImageBuffer::from_fn(320, 240, |x, y| {
         let checker = if (x / 16 + y / 16) % 2 == 0 { 25 } else { 0 };
         if (110..210).contains(&x) && (80..200).contains(&y) {
@@ -60,11 +59,11 @@ fn real_other_ai_features_on_selected_runtime() {
     let mut rows = Vec::new();
     {
         let started = std::time::Instant::now();
-        let encoder = session(ENCODER_FILENAME, ENCODER_SHA256);
+        let encoder = Mutex::new(raw_session(ENCODER_FILENAME, ENCODER_SHA256));
         let embeddings = generate_image_embeddings(&image, &encoder).unwrap();
         assert!(embeddings.embeddings.iter().all(|v| v.is_finite()));
         drop(encoder);
-        let decoder = session(DECODER_FILENAME, DECODER_SHA256);
+        let decoder = Mutex::new(raw_session(DECODER_FILENAME, DECODER_SHA256));
         let mask = run_sam_decoder(
             &decoder,
             &embeddings,
@@ -100,7 +99,7 @@ fn real_other_ai_features_on_selected_runtime() {
     }
     {
         let started = std::time::Instant::now();
-        let model = session(LAMA_FILENAME, LAMA_SHA256);
+        let mut model = ModelSession::from(raw_session(LAMA_FILENAME, LAMA_SHA256));
         let mask = GrayImage::from_fn(320, 240, |x, y| {
             Luma([if (140..170).contains(&x) && (110..140).contains(&y) {
                 255
@@ -108,7 +107,7 @@ fn real_other_ai_features_on_selected_runtime() {
                 0
             }])
         });
-        let (filled, x0, y0) = run_lama_inpainting(&image, &mask, &model).unwrap();
+        let (filled, x0, y0) = run_lama_inpainting(&image, &mask, &mut model).unwrap();
         assert!(x0 + filled.width() <= image.width() && y0 + filled.height() <= image.height());
         filled.save(out.join("remove.png")).unwrap();
         rows.push(serde_json::json!({"feature":"LaMa remove","seconds":started.elapsed().as_secs_f64(),"shape":filled.dimensions()}));

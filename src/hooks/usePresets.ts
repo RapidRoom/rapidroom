@@ -8,6 +8,7 @@ import {
   flushCatalogWrites,
 } from '../store/usePresetCatalog';
 import { Adjustments, COPYABLE_ADJUSTMENT_KEYS, ADJUSTMENT_GROUPS, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
+import { getDefaultAdjustments } from '../utils/developDefaults';
 import { Folder } from '../types/library';
 import { Invokes } from '../types/invokes';
 import { Preset } from '../types/editor';
@@ -278,9 +279,10 @@ export function usePresets(currentAdjustments: Adjustments) {
     // Legacy saved presets have no per-photo baseline. Keep their existing
     // INITIAL-based conversion; the open photo cannot supply that provenance.
     if (oldType !== presetType) {
+      const defaults = getDefaultAdjustments();
       if (presetType === 'tool') {
         for (const key of Object.keys(newAdjustments)) {
-          if (JSON.stringify(newAdjustments[key]) === JSON.stringify(INITIAL_ADJUSTMENTS[key as keyof Adjustments])) {
+          if (JSON.stringify(newAdjustments[key]) === JSON.stringify(defaults[key as keyof Adjustments])) {
             delete newAdjustments[key];
           }
         }
@@ -289,7 +291,7 @@ export function usePresets(currentAdjustments: Adjustments) {
           if (!includeMasks && MASK_KEYS.includes(key)) continue;
           if (!includeCropTransform && GEOMETRY_KEYS.includes(key)) continue;
           if (newAdjustments[key] === undefined) {
-            newAdjustments[key] = INITIAL_ADJUSTMENTS[key as keyof Adjustments];
+            newAdjustments[key] = defaults[key as keyof Adjustments];
           }
         }
       }

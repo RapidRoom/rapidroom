@@ -405,7 +405,13 @@ function App() {
     const { originalSize, adjustments } = useEditorStore.getState();
     const halfScreenHeight = viewportSize.height > 0 ? Math.round(viewportSize.height * 0.5) : 340;
 
-    if (!selectedImage || originalSize.width === 0 || originalSize.height === 0 || viewportSize.width === 0) {
+    if (
+      activeView !== 'editor' ||
+      !selectedImage ||
+      originalSize.width === 0 ||
+      originalSize.height === 0 ||
+      viewportSize.width === 0
+    ) {
       return halfScreenHeight;
     }
     let effectiveRatio = originalSize.width / originalSize.height;
@@ -452,6 +458,7 @@ function App() {
   const {
     handleGoHome,
     handleBackToLibrary,
+    handleOpenCommunity,
     handleImageSelect,
     handleOpenImage,
     handleSelectSubfolder,
@@ -951,7 +958,7 @@ function App() {
         case Panel.Presets:
           return (
             <LookPanelFrame browsable>
-              <PresetsPanel onNavigateToCommunity={() => setUI({ activeView: 'community' })} />
+              <PresetsPanel onNavigateToCommunity={handleOpenCommunity} />
             </LookPanelFrame>
           );
         case Panel.Tethering:
@@ -1314,6 +1321,12 @@ function App() {
                     libraryViewMode={libraryViewMode}
                     isAndroid={isAndroid}
                     layoutMode={layoutMode}
+                    isResizing={isResizing}
+                    compactEditorPanelHeight={compactEditorPanelHeight}
+                    compactEditorPanelCollapsedHeight={compactEditorPanelCollapsedHeight}
+                    createResizeHandler={createResizeHandler}
+                    createResizeResetHandler={createResizeResetHandler}
+                    renderAppPanel={renderAppPanel}
                     setThumbnailSize={setThumbnailSize}
                     setThumbnailAspectRatio={setThumbnailAspectRatio}
                     setLibraryViewMode={setLibraryViewMode}

@@ -6,7 +6,7 @@
 use super::*;
 use image::{Rgb, RgbImage};
 
-fn geometry_session() -> Mutex<Session> {
+fn geometry_session() -> Mutex<crate::ai::models::ModelSession> {
     static INITIALIZED: std::sync::Once = std::sync::Once::new();
     INITIALIZED.call_once(|| {
         let name = if cfg!(target_os = "windows") {
@@ -30,7 +30,8 @@ fn geometry_session() -> Mutex<Session> {
             .commit_from_memory(include_bytes!(
                 "../../tests/fixtures/depth/channel-mean.onnx"
             ))
-            .unwrap(),
+            .unwrap()
+            .into(),
     )
 }
 

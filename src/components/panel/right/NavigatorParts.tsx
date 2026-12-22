@@ -96,7 +96,7 @@ export function SectionAction({
   shortcut,
 }: {
   label: string;
-  onClick(): void;
+  onClick(event: MouseEvent<HTMLButtonElement>): void;
   shortcut?: ShortcutAction;
 }) {
   const shortcutProps = useShortcut(shortcut);
@@ -105,7 +105,7 @@ export function SectionAction({
       className="p-0.5 rounded-md text-text-secondary hover:text-text-primary hover:bg-surface transition opacity-0 group-hover/sources:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
       onClick={(e) => {
         e.stopPropagation();
-        onClick();
+        onClick(e);
       }}
       data-tooltip={label}
       aria-label={label}
@@ -231,6 +231,7 @@ export function NavRow({
   tooltip,
   trailing,
   labelClassName,
+  navId,
   rowRef,
   onClick,
   onContextMenu,
@@ -245,6 +246,7 @@ export function NavRow({
   tooltip?: string;
   trailing?: ReactNode;
   labelClassName?: string;
+  navId?: string;
   rowRef?(element: HTMLElement | null): void;
   onClick?(event: MouseEvent): void;
   onContextMenu?(event: MouseEvent): void;
@@ -255,6 +257,7 @@ export function NavRow({
       <div
         ref={rowRef}
         className={rowClassName(isSelected, isDropTarget)}
+        data-nav-id={navId}
         onClick={onClick}
         onContextMenu={onContextMenu}
         data-tooltip={tooltip}

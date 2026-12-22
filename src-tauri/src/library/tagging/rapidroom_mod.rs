@@ -1,4 +1,5 @@
 use super::*;
+use crate::ai::models::ModelSession;
 
 /// CLIP's context length; longer token sequences break the position embeddings.
 pub(super) const CLIP_CONTEXT_LENGTH: usize = 77;
@@ -55,7 +56,7 @@ pub(super) struct ClipOutputs {
 /// One pass of the CLIP graph. It needs at least one text and one image, even when only one
 /// side's embedding is wanted.
 pub(super) fn run_clip(
-    clip_session_mutex: &Mutex<Session>,
+    clip_session_mutex: &Mutex<ModelSession>,
     tokenizer: &Tokenizer,
     texts: &[String],
     image_input: Array<f32, ndarray::Ix4>,
@@ -66,27 +67,25 @@ pub(super) fn run_clip(
     let ids_val = Tensor::from_array(ids_array.as_standard_layout().into_owned().into_dyn())?;
     let mask_val = Tensor::from_array(mask_array.as_standard_layout().into_owned().into_dyn())?;
 
-    let mut clip_session = clip_session_mutex.lock().unwrap();
-    let outputs = crate::ai::models::gpu_inference(
-        clip_session.run(ort::inputs![ids_val, image_val, mask_val]),
-    )?;
-
-    let extract = |name: &str| -> Result<Array<f32, ndarray::Ix2>> {
-        Ok(outputs[name]
-            .try_extract_array::<f32>()?
-            .to_owned()
-            .into_dimensionality::<ndarray::Ix2>()?)
-    };
-    Ok(ClipOutputs {
-        logits_per_image: extract("logits_per_image")?,
-        text_embeds: extract("text_embeds")?,
-        image_embeds: extract("image_embeds")?,
+    clip_session_mutex.lock().unwrap().run(|session| {
+        let outputs = session.run(ort::inputs![&ids_val, &image_val, &mask_val])?;
+        let extract = |name: &str| -> Result<Array<f32, ndarray::Ix2>> {
+            Ok(outputs[name]
+                .try_extract_array::<f32>()?
+                .to_owned()
+                .into_dimensionality::<ndarray::Ix2>()?)
+        };
+        Ok(ClipOutputs {
+            logits_per_image: extract("logits_per_image")?,
+            text_embeds: extract("text_embeds")?,
+            image_embeds: extract("image_embeds")?,
+        })
     })
 }
 /// Tags for `image` and its CLIP image embedding, from the same model run.
 pub fn generate_tags_and_embedding_with_clip(
     image: &DynamicImage,
-    clip_session_mutex: &Mutex<Session>,
+    clip_session_mutex: &Mutex<ModelSession>,
     tokenizer: &Tokenizer,
     custom_tags: Option<Vec<String>>,
     max_tags: usize,
@@ -130,7 +129,7 @@ pub fn generate_tags_and_embedding_with_clip(
 /// The CLIP image embedding alone, for photos that already have their tags.
 pub fn clip_image_embedding(
     image: &DynamicImage,
-    clip_session_mutex: &Mutex<Session>,
+    clip_session_mutex: &Mutex<ModelSession>,
     tokenizer: &Tokenizer,
 ) -> Result<Vec<f32>> {
     let outputs = run_clip(
@@ -145,7 +144,7 @@ pub fn clip_image_embedding(
 /// passed and its output ignored.
 pub fn clip_text_embedding(
     text: &str,
-    clip_session_mutex: &Mutex<Session>,
+    clip_session_mutex: &Mutex<ModelSession>,
     tokenizer: &Tokenizer,
 ) -> Result<Vec<f32>> {
     let outputs = run_clip(
@@ -478,5 +477,8 @@ pub(super) fn clear_tags_in_tree(
         }
     }
 
+    if updated_count > 0 {
+        crate::catalog::changed("keywords");
+    }
     Ok(updated_count)
 }

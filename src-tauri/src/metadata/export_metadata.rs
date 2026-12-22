@@ -1,8 +1,7 @@
 use crate::catalog::export_keywords::{self, KeywordTarget};
 use crate::decode::formats::is_raw_file;
 use crate::metadata::exif_processing::{
-    format_creation_datetime, read_focal_length_35mm_from_path, read_raw_metadata_from_path,
-    read_rrexif_sidecar,
+    format_creation_datetime, read_exif_from_path, read_raw_metadata_from_path, read_rrexif_sidecar,
 };
 use crate::metadata::export_privacy::ExportMetadataPrivacy;
 use crate::metadata::sidecar::{Gps, ImageMetadata, Location};
@@ -20,6 +19,7 @@ use quick_xml::{Reader, Writer};
 use rawler::decoders::RawMetadata;
 use rawler::exif::ExifGPS;
 use serde::Serialize;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::Cursor;
 use std::path::Path;
@@ -357,15 +357,10 @@ fn write_exif_metadata(
             .and_then(|reader| reader.into_dimensions().ok())
     };
 
-    let Some(mut metadata) =
-        collect_metadata_from_source(original_path_str, privacy, dimensions, is_srgb)
+    let Some(mut metadata) = export_exif(original_path_str, privacy, dimensions, is_srgb, xmp)
     else {
         return Ok(());
     };
-    xmp.apply_exif(&mut metadata);
-    if !privacy.strip_gps {
-        xmp.apply_gps(&mut metadata);
-    }
 
     if matches!(file_type, FileExtension::JPEG) {
         metadata.set_tag(ExifTag::ComponentsConfiguration(vec![1, 2, 3, 0]));
@@ -390,7 +385,23 @@ fn write_exif_metadata(
     Ok(())
 }
 
-pub fn collect_metadata_from_source(
+pub fn export_exif(
+    original_path_str: &str,
+    privacy: ExportMetadataPrivacy,
+    dimensions: Option<(u32, u32)>,
+    is_srgb: bool,
+    xmp: &ExportXmp,
+) -> Option<Metadata> {
+    let mut metadata =
+        collect_metadata_from_source(original_path_str, privacy, dimensions, is_srgb)?;
+    xmp.apply_exif(&mut metadata);
+    if !privacy.strip_gps {
+        xmp.apply_gps(&mut metadata);
+    }
+    Some(metadata)
+}
+
+fn collect_metadata_from_source(
     original_path_str: &str,
     privacy: ExportMetadataPrivacy,
     dimensions: Option<(u32, u32)>,
@@ -404,11 +415,12 @@ pub fn collect_metadata_from_source(
 
     let mut metadata = Metadata::new();
 
-    let full_exif_copied = !is_raw_file(original_path_str)
-        && copy_full_exif_from_source(&mut metadata, original_path, privacy);
+    let is_raw = is_raw_file(original_path_str);
+    let full_exif_copied =
+        !is_raw && copy_full_exif_from_source(&mut metadata, original_path, privacy);
     let mut source_read_success = full_exif_copied;
 
-    let raw_metadata = if is_raw_file(original_path_str) {
+    let raw_metadata = if is_raw {
         read_raw_metadata_from_path(original_path_str)
     } else {
         None
@@ -503,21 +515,12 @@ pub fn collect_metadata_from_source(
         {
             metadata.set_tag(ExifTag::FocalLength(vec![ur]));
         }
-        let equivalent_focal_length = if is_raw_file(original_path_str) {
-            read_focal_length_35mm_from_path(original_path).map(|value| value.round() as u16)
-        } else {
-            map.get("FocalLengthIn35mmFilm").and_then(|value| {
-                value
-                    .replace(" mm", "")
-                    .replace('"', "")
-                    .trim()
-                    .parse::<f32>()
-                    .ok()
-                    .map(|value| value.round() as u16)
-            })
-        };
-        if let Some(value) = equivalent_focal_length {
-            metadata.set_tag(ExifTag::FocalLengthIn35mmFormat(vec![value]));
+        if !is_raw && let Some(val) = map.get("FocalLengthIn35mmFilm") {
+            let cleaned = val.replace(" mm", "").replace("\"", "");
+            let trimmed = cleaned.trim();
+            if let Ok(f_val) = trimmed.parse::<f32>() {
+                metadata.set_tag(ExifTag::FocalLengthIn35mmFormat(vec![f_val.round() as u16]));
+            }
         }
         if let Some(val) = map.get("ISOSpeed").or(map.get("PhotographicSensitivity"))
             && let Ok(iso) = val.replace('"', "").trim().parse::<u32>()
@@ -532,11 +535,10 @@ pub fn collect_metadata_from_source(
         }
     }
 
-    if !source_read_success && let Ok(file) = std::fs::File::open(original_path) {
-        let mut bufreader = std::io::BufReader::new(&file);
-        let exifreader = exif::Reader::new();
-
-        if let Ok(exif_obj) = exifreader.read_from_container(&mut bufreader) {
+    if (is_raw || !source_read_success)
+        && let Some(exif_obj) = read_exif_from_path(original_path)
+    {
+        if !source_read_success {
             let get_string_val = |field: &exif::Field| -> String {
                 match &field.value {
                     exif::Value::Ascii(vec) => vec
@@ -627,16 +629,16 @@ pub fn collect_metadata_from_source(
             {
                 set_iso(&mut metadata, iso, sensitivity_type, recommended);
             }
-            if let Some(f) = exif_obj.get_field(exif::Tag::FocalLengthIn35mmFilm, exif::In::PRIMARY)
-                && let Some(val) = f.value.get_uint(0)
-            {
-                metadata.set_tag(ExifTag::FocalLengthIn35mmFormat(vec![val as u16]));
-            }
+        }
+        if let Some(f) = exif_obj.get_field(exif::Tag::FocalLengthIn35mmFilm, exif::In::PRIMARY)
+            && let Some(val) = f.value.get_uint(0)
+        {
+            metadata.set_tag(ExifTag::FocalLengthIn35mmFormat(vec![val as u16]));
         }
     }
 
     if !privacy.strip_gps {
-        if is_raw_file(original_path_str) {
+        if is_raw {
             if let Some(gps) = raw_metadata.and_then(|meta| meta.exif.gps) {
                 apply_gps_from_rawler(&mut metadata, gps);
             }
@@ -811,30 +813,15 @@ fn embed_xmp(
     privacy: ExportMetadataPrivacy,
     xmp: &ExportXmp,
 ) {
-    let source_xmp = if !privacy.should_copy_source_xmp() || is_raw_file(original_path_str) {
-        None
-    } else {
-        read_source_xmp(Path::new(original_path_str))
-    };
-    let unlocated;
-    let xmp = if privacy.strip_gps && (xmp.location.is_some() || xmp.gps.is_some()) {
-        unlocated = ExportXmp {
-            location: None,
-            gps: None,
-            ..xmp.clone()
-        };
-        &unlocated
-    } else {
-        xmp
-    };
-    let Some(packet) = build_export_xmp(xmp, source_xmp.as_deref()) else {
+    let (xmp, source_xmp) = export_xmp_sources(original_path_str, privacy, xmp);
+    let Some(packet) = build_export_xmp(&xmp, source_xmp.as_deref()) else {
         return;
     };
 
     match file_type {
         FileExtension::JPEG => {
             if !embed_jpeg_xmp(image_bytes, &packet)
-                && let Some(fallback) = build_minimal_export_xmp(xmp, source_xmp.as_deref())
+                && let Some(fallback) = build_minimal_export_xmp(&xmp, source_xmp.as_deref())
                 && fallback != packet
             {
                 embed_jpeg_xmp(image_bytes, &fallback);
@@ -845,6 +832,37 @@ fn embed_xmp(
         FileExtension::JXL => embed_jxl_xmp(image_bytes, &packet),
         _ => {}
     }
+}
+
+pub fn export_xmp_packet(
+    original_path_str: &str,
+    privacy: ExportMetadataPrivacy,
+    xmp: &ExportXmp,
+) -> Option<String> {
+    let (xmp, source_xmp) = export_xmp_sources(original_path_str, privacy, xmp);
+    build_export_xmp(&xmp, source_xmp.as_deref())
+}
+
+fn export_xmp_sources<'a>(
+    original_path_str: &str,
+    privacy: ExportMetadataPrivacy,
+    xmp: &'a ExportXmp,
+) -> (Cow<'a, ExportXmp>, Option<String>) {
+    let source_xmp = if !privacy.should_copy_source_xmp() || is_raw_file(original_path_str) {
+        None
+    } else {
+        read_source_xmp(Path::new(original_path_str))
+    };
+    let xmp = if privacy.strip_gps && (xmp.location.is_some() || xmp.gps.is_some()) {
+        Cow::Owned(ExportXmp {
+            location: None,
+            gps: None,
+            ..xmp.clone()
+        })
+    } else {
+        Cow::Borrowed(xmp)
+    };
+    (xmp, source_xmp)
 }
 
 fn read_source_xmp(path: &Path) -> Option<String> {
@@ -1273,6 +1291,7 @@ pub fn encode_converted_image(
                 image,
                 samples,
                 metadata.as_ref(),
+                None,
                 Some(working_icc_profile()),
                 None,
             )

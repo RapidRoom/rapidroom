@@ -81,10 +81,11 @@ pub enum Group {
     RangeMask,
     Live,
     Denoise,
+    Viewpoint,
 }
 
 impl Group {
-    const ALL: [Group; 13] = [
+    const ALL: [Group; 14] = [
         Group::Common,
         Group::Transform,
         Group::Relight,
@@ -98,6 +99,7 @@ impl Group {
         Group::RangeMask,
         Group::Live,
         Group::Denoise,
+        Group::Viewpoint,
     ];
 
     fn source(self) -> (&'static str, &'static [&'static str]) {
@@ -270,6 +272,10 @@ impl Group {
                     "dn_da3d_pick",
                     "dn_refine",
                 ],
+            ),
+            Group::Viewpoint => (
+                include_str!("../../shaders/viewpoint.wgsl"),
+                &["vp_splat", "vp_resolve"],
             ),
         }
     }

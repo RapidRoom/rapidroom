@@ -3,6 +3,8 @@
     "basic": {
       "blacks": "블랙",
       "brightness": "밝기",
+      "cameraMatch": "카메라에 맞춤",
+      "cameraMatchDesc": "카메라 자체 JPEG의 밝기와 색상을 사용합니다",
       "contrast": "대비",
       "exposure": "노출",
       "highlights": "하이라이트",
@@ -276,11 +278,13 @@
     "albums": {
       "alreadyAtRoot": "이미 루트에 있음",
       "alreadyHere": "이미 여기에 있음",
+      "current": "{{name}} (현재)",
       "deleteAlbum": "앨범 삭제",
       "deleteGroup": "그룹 삭제",
       "moveHere": "여기로 이동",
       "moveTo": "이동 위치...",
       "newAlbum": "새 앨범",
+      "newAlbumOrGroup": "새 앨범 또는 그룹",
       "newGroup": "새 그룹",
       "renameAlbum": "앨범 이름 변경",
       "renameGroup": "그룹 이름 변경",
@@ -294,6 +298,7 @@
     "colors": {
       "blue": "파랑",
       "green": "초록",
+      "none": "레이블 없음",
       "orange": "주황",
       "pink": "분홍",
       "purple": "보라",
@@ -791,6 +796,7 @@
       "clear": "기록 지우기",
       "clearFailed": "기록을 지우지 못했습니다: {{err}}",
       "clearMessage": "이 사진의 모든 기록 단계가 삭제됩니다. 현재 편집과 스냅숏은 유지됩니다.",
+      "clearProjectMessage": "이 프로젝트의 모든 기록 단계가 삭제됩니다. 프로젝트 자체는 그대로 유지됩니다.",
       "empty": "아직 기록이 없습니다",
       "imported": "가져온 편집",
       "initial": "초기 상태",
@@ -835,7 +841,13 @@
         "eraser": "지우개",
         "feather": "브러시 페더",
         "flow": "플로우",
-        "size": "브러시 크기"
+        "flowTooltip": "획을 그을 때마다 마스크를 점차 쌓습니다",
+        "mode": "모드",
+        "normal": "일반",
+        "normalTooltip": "마스크를 최대 강도로 칠합니다",
+        "size": "브러시 크기",
+        "smart": "스마트",
+        "smartTooltip": "칠한 영역과 비슷한 부분만 선택합니다"
       },
       "comingSoon": "출시 예정",
       "depthRange": {
@@ -854,7 +866,8 @@
         "grow": "확장",
         "tolerance": "허용 오차",
         "roundness": "둥글기",
-        "points": "패스"
+        "points": "패스",
+        "flow": "플로우"
       },
       "patches": {
         "copyName": "{{name}} 복사본",
@@ -1762,7 +1775,9 @@
       },
       "counts": {
         "roots": "라이브러리 폴더",
+        "foldersNotFound": "찾을 수 없는 라이브러리 폴더",
         "images": "사진",
+        "notFound": "디스크에서 찾을 수 없는 사진",
         "virtualCopies": "가상 사본",
         "rated": "별점 있음",
         "picks": "선택됨",
@@ -1861,7 +1876,8 @@
         "redo": "다시 실행",
         "deleted": "{{name}} 삭제됨",
         "merged": "{{name}}을(를) {{target}}에 병합함",
-        "removedFolder": "{{name}}을(를) 라이브러리에서 제거함"
+        "removedFolder": "{{name}}을(를) 라이브러리에서 제거함",
+        "addedToAlbum_other": "사진 {{count}}장을 {{name}}에 추가함"
       },
       "actions": {
         "addToAlbum_other": "사진 {{count}}장을 {{name}}에 추가",
@@ -1886,7 +1902,8 @@
       "cancelJob": "취소",
       "failed": "완료하지 못했습니다: {{err}}",
       "cantMoveFolder": "{{name}}을(를) 여기로 이동할 수 없습니다",
-      "photoOffline": "이 사진은 오프라인 상태입니다."
+      "alreadyInAlbum": "이미 {{name}}에 있음",
+      "fileOffline": "이 파일은 오프라인 상태입니다."
     },
     "duplicates": {
       "title": "중복",
@@ -1943,7 +1960,7 @@
       "linear": "선형",
       "liquify": "픽셀 유동화",
       "luminance": "휘도",
-      "matchBrush": "매치 브러시",
+      "matchBrush": "스마트 브러시",
       "others": "기타",
       "quickErase": "빠른 지우기",
       "quickEraser": "빠른 지우개",
@@ -2454,6 +2471,7 @@
     },
     "keybinds": {
       "actions": {
+        "add_to_target_album": "대상 앨범에 추가",
         "auto_straighten": "자동 수평 맞추기",
         "brush_size_down": "브러시 크기 줄이기",
         "brush_size_up": "브러시 크기 늘리기",
@@ -2567,6 +2585,7 @@
         "video_export_frame": "프레임 내보내기",
         "video_copy_adjustments": "조정값 복사",
         "video_paste_adjustments": "선택 항목에 조정값 붙여넣기",
+        "video_paste_properties": "선택 항목에 속성 붙여넣기",
         "video_freeze_frame": "재생 헤드 위치에 정지 프레임 만들기",
         "video_insert": "포커스된 미디어를 재생 헤드 위치에 삽입",
         "video_overwrite": "포커스된 미디어로 재생 헤드 위치에 덮어쓰기",
@@ -2667,6 +2686,8 @@
           "description": "마스크, 태그 지정, 간단한 생성형 교체를 이 컴퓨터에서 실행합니다.",
           "gpuAcceleration": "GPU 가속",
           "gpuAccelerationDesc": "노이즈 제거, 마스크, 깊이 맵, 태그 지정을 그래픽 카드에서 실행합니다. AI 기능이 충돌하거나 결과가 이상하면 끄세요.",
+          "objectRemoval": "AI 개체 제거",
+          "objectRemovalDesc": "빠른 지우기와 기본 인페인팅이 그림자와 반사까지 제거하고 더 사실적인 배경을 복원합니다. 처음 사용할 때 2.7GB를 다운로드하며 그래픽 메모리 8GB 이상을 권장합니다.",
           "title": "내장 AI"
         },
         "description": "AI 기능을 실행할 위치를 선택하세요.",
@@ -2718,6 +2739,8 @@
         "autoLensCorrectionDesc": "각 사진의 메타데이터에 있는 렌즈 프로필로 왜곡, 색수차, 비네팅을 보정합니다.",
         "cameraDefaults": "카메라별 기본값",
         "cameraDefaultsDesc": "이 카메라들의 사진에는 별도의 프리셋이 적용되고, 다른 카메라는 기본 프리셋을 사용합니다.",
+        "cameraMatch": "카메라 룩에 맞추기",
+        "cameraMatchDesc": "편집하지 않은 RAW 파일을 카메라가 내장한 JPEG의 밝기와 색상에서 시작합니다.",
         "cameraPresetMissing": "선택한 프리셋이 삭제되어 이 카메라는 기본 프리셋을 사용합니다.",
         "description": "기본값을 설정하면 RAW 썸네일이 내장 미리보기 대신 새로 렌더링되므로 처음에는 더 느리게 로드됩니다.",
         "lensCorrection": "자동 렌즈 보정",
@@ -2858,7 +2881,7 @@
       "amount": "양",
       "clearCustomTooltip": "AI 키워드 목록 지우기",
       "customList": "사용자 지정 AI 키워드 목록",
-      "customListDesc": "설정하면 AI 키워드 제안은 내장 목록 대신 이 키워드만 사용합니다. 영어만 지원합니다.",
+      "customListDesc": "AI 키워드 제안은 내장 목록과 함께 이 키워드도 고려합니다. 영어만 지원합니다.",
       "noCustomTags": "사용자 지정 AI 키워드가 없어 내장 목록을 사용합니다",
       "removeCustomTooltip": "\"{{tag}}\" 키워드 제거",
       "title": "키워드",
@@ -2893,7 +2916,8 @@
         "you": "RapidRAW를 사용하고 지원해 주셔서 감사합니다. 여러분의 관심이 이 프로젝트를 살아 숨 쉬고 발전하게 합니다.",
         "youLabel": "여러분",
         "deepfilternet": "동영상 오디오에서 음성을 배경 소음과 분리하는 음성 향상 모델을 제공해 주었습니다 (MIT/Apache-2.0).",
-        "demucs": "음악을 드럼, 베이스, 보컬 및 그 외 악기로 분리하는 Hybrid Transformer Demucs 모델을 제공해 주었습니다 (MIT)."
+        "demucs": "음악을 드럼, 베이스, 보컬 및 그 외 악기로 분리하는 Hybrid Transformer Demucs 모델을 제공해 주었습니다 (MIT).",
+        "depthAnything3": "리라이팅 효과의 표면 법선과 켄 번즈 3D 카메라를 위한 단안 깊이 모델을 제공합니다 (Apache-2.0)."
       },
       "title": "특별한 감사"
     },
@@ -2915,7 +2939,7 @@
         "description": "평점, 플래그, 색상 라벨, 키워드, 앨범을 가져온 Lightroom Classic 카탈로그로 다시 보냅니다.",
         "install": "Lightroom 플러그인 설치…",
         "chooseFolder": "Lightroom Modules 폴더 선택",
-        "installed": "{{path}}에 플러그인 설치됨",
+        "installed": "{{path}}에 플러그인 설치됨. 다음에 Lightroom을 시작할 때 로드됩니다.",
         "pluginMissing": "Lightroom 플러그인이 설치되지 않음",
         "applying": "Lightroom에서 변경 사항을 적용하는 중…",
         "missing_other": "이 카탈로그에 없는 사진 {{count}}장",
@@ -3510,7 +3534,8 @@
         "beats": "비트 감지",
         "upload": "Immich 업로드",
         "voice": "음성 분리",
-        "instruments": "악기 분리"
+        "instruments": "악기 분리",
+        "scene": "3D 장면"
       }
     },
     "keyframes": {
@@ -3706,6 +3731,8 @@
       "missing": "오프라인",
       "nextFrame": "다음 프레임",
       "paste": "붙여넣기",
+      "pasteAllProperties": "전체",
+      "pasteProperties": "속성 붙여넣기",
       "playInToOut": "시작 지점부터 끝 지점까지 재생",
       "playbackSettings": "재생 품질",
       "previousFrame": "이전 프레임",
@@ -3887,7 +3914,24 @@
       "mixed": "혼합",
       "beatsFailed": "비트를 찾지 못했습니다.",
       "noBeats": "비트가 없습니다.",
-      "customLayout": "사용자 지정 레이아웃"
+      "customLayout": "사용자 지정 레이아웃",
+      "camera": {
+        "title": "3D 카메라",
+        "moves": {
+          "pushIn": "푸시 인",
+          "pullOut": "풀 아웃",
+          "orbitLeft": "왼쪽 궤도",
+          "orbitRight": "오른쪽 궤도",
+          "rise": "상승",
+          "swoop": "스윕",
+          "vertigo": "버티고",
+          "float": "부유"
+        },
+        "push": "이동",
+        "zoom": "확대/축소",
+        "parallax": "시차",
+        "pivot": "피벗"
+      }
     },
     "presets": {
       "applyToSelection": "선택한 클립에 적용"
@@ -4015,8 +4059,8 @@
       "trim_other": "항목 {{count}}개 트리밍",
       "edit_one": "{{type}} 편집",
       "edit_other": "항목 {{count}}개 편집",
-      "speed": "속도 변경",
-      "transition": "전환 효과 편집",
+      "speed_other": "속도 변경",
+      "transition_other": "전환 효과 편집",
       "split": "분할",
       "join": "결합",
       "timeline": "타임라인 편집",

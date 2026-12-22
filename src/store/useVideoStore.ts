@@ -8,7 +8,7 @@ import i18n from 'i18next';
 import { Invokes } from '../types/invokes';
 import { KnownError, showError } from '../utils/errors';
 import { ImmichMediaRef, ImmichOriginal, immichMediaRefs, isImmichPath, linkImmichMedia } from '../utils/immichApi';
-import { describeProjectChange } from '../utils/video/history';
+import { ProjectChanges, applyProjectChanges, describeProjectChange, projectChanges } from '../utils/video/history';
 import {
   AdjustmentItem,
   AudioItem,
@@ -68,6 +68,7 @@ import {
   overlayTrackOf,
   placeMedia,
   removeItems,
+  removeMarkers,
   splitItem,
   tidy,
   trackHeights,
@@ -116,6 +117,15 @@ export type PlaybackQuality = 'auto' | 'full' | 'half' | 'quarter';
 interface ProjectStep {
   project: VideoProject;
   label: string;
+  id: string;
+  at: number;
+}
+
+interface StoredStep {
+  id: string;
+  at: number;
+  label: string;
+  changes?: string;
 }
 
 interface VideoState {
@@ -341,17 +351,107 @@ const writeProject = async (path: string, project: VideoProject, existingOnly = 
   await invoke(Invokes.VideoProjectSaved, { path });
 };
 
+let savedSteps = new Set<string>();
+let savedHistory = '';
+let historyLoad: Promise<void> = Promise.resolve();
+
+const historyHead = (project: VideoProject) => String(project.modified);
+
+const historyStates = ({ project, past, future }: VideoState) =>
+  project ? [...past.map((step) => step.project), project, ...[...future].reverse().map((step) => step.project)] : [];
+
+export const historySteps = ({ past, future }: Pick<VideoState, 'past' | 'future'>) => [
+  ...past,
+  ...[...future].reverse(),
+];
+
+const saveHistory = () =>
+  historyLoad.then(() => {
+    const video = getVideo();
+    const { project, session, past } = video;
+    if (!project || session?.kind !== 'project' || session.draft) return;
+    const head = historyHead(project);
+    const states = historyStates(video);
+    const steps: Array<StoredStep> = historySteps(video).map(({ id, at, label }, index) => ({
+      id,
+      at,
+      label,
+      ...(savedSteps.has(id) ? {} : { changes: JSON.stringify(projectChanges(states[index], states[index + 1])) }),
+    }));
+    const signature = [session.path, head, past.length, ...steps.map(({ id }) => id)].join('\n');
+    if (signature === savedHistory) return;
+    const saved = savedSteps;
+    const submit = saveSubmit
+      .catch(() => undefined)
+      .then(() =>
+        invoke(Invokes.VideoHistorySave, {
+          projectId: project.id,
+          path: session.path,
+          head,
+          cursor: past.length,
+          steps,
+        }),
+      );
+    saveSubmit = submit;
+    return submit.then(
+      () => {
+        steps.forEach(({ id }) => saved.add(id));
+        if (saved === savedSteps) savedHistory = signature;
+      },
+      (err) => console.error('Failed to save the project history:', err),
+    );
+  });
+
+const restoredHistory = (current: VideoProject, cursor: number, stored: Array<Required<StoredStep>>) => {
+  const changes = stored.map((step) => JSON.parse(step.changes) as ProjectChanges);
+  const states: Array<VideoProject> = [];
+  states[cursor] = current;
+  for (let index = cursor - 1; index >= 0; index -= 1) {
+    states[index] = applyProjectChanges(states[index + 1], changes[index], 0);
+  }
+  for (let index = cursor; index < changes.length; index += 1) {
+    states[index + 1] = applyProjectChanges(states[index], changes[index], 1);
+  }
+  const steps = stored.map(({ id, at, label }, index): ProjectStep => ({
+    id,
+    at,
+    label,
+    project: states[index < cursor ? index : index + 1],
+  }));
+  return { past: steps.slice(0, cursor), future: steps.slice(cursor).reverse() };
+};
+
+const loadHistory = async (session: ProjectSession) => {
+  const loaded = getVideo().project;
+  if (!loaded) return;
+  const stored = await invoke<{ cursor: number; steps: Array<Required<StoredStep>> } | null>(Invokes.VideoHistoryLoad, {
+    projectId: loaded.id,
+    path: session.path,
+    head: historyHead(loaded),
+  });
+  const { session: current, project, past, future } = getVideo();
+  const start = past[0]?.project ?? project;
+  if (!stored || current !== session || !start || historyHead(start) !== historyHead(loaded)) return;
+  const restored = restoredHistory(loaded, stored.cursor, stored.steps);
+  stored.steps.forEach(({ id }) => savedSteps.add(id));
+  setVideo({
+    past: [...restored.past, ...past].slice(-MAX_UNDO),
+    future: past.length > 0 ? future : restored.future,
+  });
+};
+
 const saveProject = debounce(() => {
   const { project, session } = getVideo();
   if (!project || session?.kind !== 'project' || session.draft) return;
   if (movingProjectSources.some((path) => isWithin(session.path, path))) return;
-  return writeProject(session.path, project, true).then(
+  const written = writeProject(session.path, project, true).then(
     () => true,
     (err) => {
       showError('video.toasts.saveFailed', err, { retry: () => saveProject() });
       return false;
     },
   );
+  return Promise.all([written, saveHistory()]).then(([saved]) => saved);
 }, SAVE_DELAY_MS);
 
 const NO_EDIT: { key: string; time: number; drag: number | null } = { key: '', time: 0, drag: null };
@@ -367,6 +467,8 @@ export const clampPlayhead = (project: VideoProject, time: Ticks) => {
 const stepTo = (before: VideoProject, after: VideoProject): ProjectStep => ({
   project: before,
   label: describeProjectChange(before, after, i18n.t),
+  id: crypto.randomUUID(),
+  at: Date.now(),
 });
 
 const recordedPast = (past: Array<ProjectStep>, project: VideoProject, next: VideoProject, mergeKey?: string) => {
@@ -380,19 +482,22 @@ const recordedPast = (past: Array<ProjectStep>, project: VideoProject, next: Vid
     : [...past.slice(-MAX_UNDO + 1), stepTo(project, next)];
 };
 
+const keptSelection = (project: VideoProject, selection: Array<string>) => {
+  const existing = new Set(
+    [...allItems(project), ...(project.captions?.items ?? []), ...project.markers].map(({ id }) => id),
+  );
+  const kept = selection.filter((id) => existing.has(id));
+  return kept.length === selection.length ? selection : kept;
+};
+
 const recordProject = (next: VideoProject, mergeKey?: string) => {
   const { project, past, selection, session } = getVideo();
   if (!project) return;
   const stored = { ...next, modified: Date.now() };
-  const existing = new Set([
-    ...allItems(next).map((item) => item.id),
-    ...(next.captions?.items ?? []).map((c) => c.id),
-  ]);
-  const kept = selection.filter((id) => existing.has(id));
   setVideo((state) => ({
     project: stored,
     playhead: clampPlayhead(next, state.playhead),
-    selection: kept.length === selection.length ? selection : kept,
+    selection: keptSelection(next, selection),
     past: session?.kind === 'project' ? recordedPast(past, project, stored, mergeKey) : past,
     future: [],
   }));
@@ -500,14 +605,11 @@ const syncEditorLook = () => {
   showEditorLook();
 };
 
-const historyStates = ({ project, past, future }: VideoState) =>
-  project ? [...past.map((step) => step.project), project, ...[...future].reverse().map((step) => step.project)] : [];
-
 const restoreHistory = (indexOf: (current: number, states: Array<VideoProject>) => number) => {
   flushEditorLook();
   const video = getVideo();
-  const { project, past, future, selection, playhead } = video;
-  const steps = [...past, ...[...future].reverse()];
+  const { project, past, selection, playhead } = video;
+  const steps = historySteps(video);
   const states = historyStates(video);
   const index = indexOf(past.length, states);
   if (!project || index === past.length || index < 0 || index > steps.length) return;
@@ -515,12 +617,12 @@ const restoreHistory = (indexOf: (current: number, states: Array<VideoProject>) 
   lastEdit = NO_EDIT;
   setVideo({
     project: restored,
-    selection: selection.filter((id) => locateItem(restored, id)),
+    selection: keptSelection(restored, selection),
     playhead: clampPlayhead(restored, playhead),
-    past: states.slice(0, index).map((state, step) => ({ project: state, label: steps[step].label })),
+    past: states.slice(0, index).map((state, step) => ({ ...steps[step], project: state })),
     future: states
       .slice(index + 1)
-      .map((state, offset) => ({ project: state, label: steps[index + offset].label }))
+      .map((state, offset) => ({ ...steps[index + offset], project: state }))
       .reverse(),
   });
   showEditorLook();
@@ -534,6 +636,12 @@ export const showSequence = (project: VideoProject, playhead: Ticks) => {
   setVideo({ project, selection: [], editorItemId: null, playhead: clampPlayhead(project, playhead) });
   saveProject();
   void focusPlayhead();
+};
+
+export const clearProjectHistory = () => {
+  if (!isProjectSession()) return;
+  setVideo({ past: [], future: [] });
+  return saveHistory();
 };
 
 export const undoProject = () => restoreHistory((current) => current - 1);
@@ -552,6 +660,7 @@ interface InstalledFrame {
   exif?: Record<string, string> | null;
   metadata?: unknown;
   as_shot_white_balance?: WhiteBalance;
+  has_camera_match?: boolean;
 }
 
 const historyKey = (path: string, itemId: string | null) => (itemId ? `${path}#${itemId}` : path);
@@ -593,6 +702,7 @@ const showInEditor = (
       exif: loaded?.exif ?? info.exif ?? null,
       metadata: loaded?.metadata ?? null,
       asShotWhiteBalance: loaded?.as_shot_white_balance,
+      hasCameraMatch: loaded?.has_camera_match,
       thumbnailUrl: useProcessStore.getState().thumbnails[path] ?? '',
       width,
       height,
@@ -910,6 +1020,8 @@ const mainOverlap = (project: VideoProject, item: TimelineItem) => {
   return index > 0 ? Math.max(0, itemEnd(items[index - 1]) - item.start) : 0;
 };
 
+export type SelectionPick = 'replace' | 'toggle' | 'range';
+
 export const selectItems = (ids: Array<string>, seek = true, linked = true) => {
   const { project, playhead, isPlaying } = getVideo();
   setVideo({ selection: project && linked ? linkedIds(project, ids) : ids });
@@ -940,7 +1052,7 @@ export const splitAtPlayhead = () => {
 export const deleteSelection = () => {
   const { selection, project } = getVideo();
   if (!project || selection.length === 0) return;
-  editProject((current) => removeCaptions(removeItems(current, selection), selection));
+  editProject((current) => removeMarkers(removeCaptions(removeItems(current, selection), selection), selection));
   setVideo({ selection: [] });
 };
 
@@ -1183,6 +1295,8 @@ const resetSessionState = (session: VideoSession | null, project: VideoProject |
   forgetInstalledFrame();
   editorStale = false;
   shownLook = null;
+  savedSteps = new Set();
+  savedHistory = '';
   setVideo({
     session,
     project,
@@ -1257,7 +1371,9 @@ const startProject = async (
   await ensureMedia(paths.filter((path) => placed.has(path)));
   if (!current()) return;
   const path = currentPath();
-  resetSessionState({ ...session, path }, tidy({ ...project, name: fileStem(path) }));
+  const openedSession: ProjectSession = { ...session, path };
+  resetSessionState(openedSession, tidy({ ...project, name: fileStem(path) }));
+  historyLoad = loadHistory(openedSession).catch((err) => console.error('Failed to load the project history:', err));
   handOffEditor();
   const first = mainTrack(project).items[0];
   if (first) setVideo({ selection: [first.id] });
@@ -1328,6 +1444,7 @@ const writeDraft = async (session: ProjectSession, project: VideoProject) => {
       session: { kind: 'project', path, draft: false },
       project: state.project && { ...state.project, name },
     }));
+    await saveHistory();
     if (edited) saveProject();
     if (path !== session.path) void focusPlayhead();
     void useUIStore.getState().libraryRefreshHandler?.();
@@ -1387,6 +1504,49 @@ const markOffline = (paths: Array<string>) => {
   }));
 };
 
+const baseOf = (path: string) => path.split('?vc=')[0];
+
+const movedPath = (path: string, moves: Array<readonly [string, string]>) => {
+  const [base, copy] = path.split('?vc=');
+  for (const [from, to] of moves) {
+    if (isWithin(base, from)) return `${to}${base.slice(from.length)}${copy === undefined ? '' : `?vc=${copy}`}`;
+  }
+  return undefined;
+};
+
+const rewritePaths = <T>(value: T, moved: (path: string) => string | undefined): T => {
+  if (typeof value === 'string') return (moved(value) ?? value) as T;
+  if (Array.isArray(value)) {
+    const next = value.map((item) => rewritePaths(item, moved));
+    return (next.some((item, index) => item !== value[index]) ? next : value) as T;
+  }
+  if (typeof value === 'object' && value !== null) {
+    const entries = Object.entries(value);
+    const next = entries.map(([key, item]) => [key, rewritePaths(item, moved)] as const);
+    return (next.some(([, item], index) => item !== entries[index][1]) ? Object.fromEntries(next) : value) as T;
+  }
+  return value;
+};
+
+const followMovedMedia = (moves: Array<readonly [string, string]>) => {
+  const { session, project, past, future, media } = getVideo();
+  if (session?.kind !== 'project' || !project || moves.length === 0) return;
+  const moved = (path: string) => movedPath(path, moves);
+  const next = rewritePaths(project, moved);
+  const nextPast = rewritePaths(past, moved);
+  const nextFuture = rewritePaths(future, moved);
+  if (next === project && nextPast === past && nextFuture === future) return;
+  setVideo({
+    project: next,
+    past: nextPast,
+    future: nextFuture,
+    media: Object.fromEntries(Object.entries(media).map(([path, info]) => [moved(path) ?? path, info])),
+  });
+  if (next === project) return;
+  saveProject();
+  void focusPlayhead();
+};
+
 const followProjectPath = async <T>(
   paths: Array<string>,
   change: () => Promise<T>,
@@ -1395,15 +1555,15 @@ const followProjectPath = async <T>(
   const { session } = getVideo();
   const open = session?.kind === 'project' ? session : null;
   const index = open ? paths.findIndex((path) => isWithin(open.path, path)) : -1;
-  if (index >= 0) await saveProject.flush();
+  if (open) await saveProject.flush();
   const result = await change();
   const moved = index >= 0 ? movedTo(result, index) : undefined;
   if (open && moved) moveProject(open, moved + open.path.slice(paths[index].length));
   void refreshRecentProjects();
-  markOffline(
-    paths.filter((path, position) => {
+  followMovedMedia(
+    paths.flatMap((path, position) => {
       const target = movedTo(result, position);
-      return !!target && target !== path;
+      return target && target !== path ? [[baseOf(path), baseOf(target)] as const] : [];
     }),
   );
   return result;
@@ -1437,7 +1597,7 @@ export const followProjectMove = (paths: Array<string>, move: () => Promise<Move
         const current = getVideo().session;
         if (current?.kind === 'project') moveProject(current, retarget(current.path));
         void refreshRecentProjects();
-        markOffline(Object.keys(outcome.moved));
+        followMovedMedia(Object.entries(outcome.moved).map(([from, to]) => [baseOf(from), baseOf(to)] as const));
         return outcome;
       } finally {
         movingProjectSources = [];
@@ -1475,8 +1635,9 @@ export const followProjectDelete = async (
 
 const leaveSessions = () => {
   pause();
-  saveProject.flush();
+  const saved = saveProject.flush();
   debouncedSave.flush();
+  return saved;
 };
 
 const loadProjectFile = async (path: string) => {
@@ -1665,13 +1826,19 @@ const releaseEditor = () => {
 export const closeVideoSession = () => {
   const { session } = getVideo();
   if (!session) return;
-  leaveSessions();
+  const saved = leaveSessions();
   resetSessionState(null, null);
   if (session.kind !== 'project') return;
   releaseEditor();
   useUIStore.getState().enterWorkspace('photo');
   if (session.draft) return;
   refreshProjectThumbnail(session.path);
+  const { currentFolderPath } = useLibraryStore.getState();
+  const refresh = () => {
+    if (useLibraryStore.getState().currentFolderPath === currentFolderPath)
+      void useUIStore.getState().libraryRefreshHandler?.();
+  };
+  void Promise.resolve(saved).then(refresh, refresh);
 };
 
 export const refreshProjectThumbnail = (path: string) => {

@@ -8,7 +8,7 @@ use crate::library::sidecars::parse_virtual_path;
 use crate::render::image_processing::apply_cpu_default_raw_processing;
 use base64::{Engine as _, engine::general_purpose};
 use image::{DynamicImage, GenericImageView, ImageFormat, Rgb, Rgb32FImage};
-use ort::session::{RunOptions, Session};
+use ort::session::RunOptions;
 use rayon::prelude::*;
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -228,7 +228,7 @@ fn event_sink(app_handle: &AppHandle) -> EventSink {
 #[derive(Clone)]
 enum DenoiseModels {
     Basic,
-    LegacyAi(Arc<Mutex<Session>>),
+    LegacyAi(Arc<Mutex<crate::ai::models::ModelSession>>),
     Tree {
         sessions: crate::ai::tree_denoise::Models,
         fast: bool,
@@ -1882,7 +1882,8 @@ mod tests {
                 .with_intra_threads(4)
                 .unwrap()
                 .commit_from_file(model)
-                .unwrap(),
+                .unwrap()
+                .into(),
         );
         let input = Rgb32FImage::from_fn(513, 257, |x, y| {
             Rgb([

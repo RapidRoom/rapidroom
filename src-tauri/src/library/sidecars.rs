@@ -4,7 +4,7 @@ use crate::adjustments::auto_adjust::{
 use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::AppState;
 use crate::decode::as_shot::as_shot;
-use crate::decode::baseline_exposure::BaselineOptions;
+use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader;
 use crate::library::file_ops::{
     ensure_card_writable, ensure_card_writable_for_paths, is_card_read_only_path, write_file_atomic,
@@ -22,9 +22,11 @@ use crate::metadata::sidecar::{
 };
 use crate::metadata::xmp::rapidroom::XmpCullingUpdate;
 use crate::metadata::xmp::sync_metadata_to_xmp;
-use crate::render::adjustment_utils::{default_adjustments, effective_baseline_exposure};
+use crate::render::adjustment_utils::{CAMERA_MATCH_KEY, base_look, default_adjustments};
 use crate::render::cache_utils::ThumbnailSourceFingerprint;
 use crate::render::gpu::context::get_or_init_gpu_context;
+use crate::render::options::resolve_render_options;
+use anyhow::Result;
 use image::DynamicImage;
 use rayon::prelude::*;
 use serde_json::Value;
@@ -451,14 +453,14 @@ pub async fn apply_auto_adjustments_to_paths(
         "auto adjustments",
         true,
         move |image, source_path, settings, adjustments| {
-            let auto_results = perform_auto_analysis(
-                image,
-                effective_baseline_exposure(
-                    adjustments,
-                    as_shot(source_path),
-                    BaselineOptions::from_settings(settings),
-                ),
+            let is_raw = is_raw_file(source_path);
+            let base = base_look(
+                adjustments,
+                is_raw,
+                as_shot(source_path),
+                resolve_render_options(settings, is_raw),
             );
+            let auto_results = perform_auto_analysis(image, base.exposure);
             let auto_adjustments_json = auto_results_to_json(&auto_results, mode);
 
             let mut active_tools = crate::render::adjustment_utils::active_tools(adjustments);
@@ -507,12 +509,27 @@ pub async fn apply_auto_straighten_to_paths(
     .await
 }
 
-fn update_metadata_for_paths(
+pub(crate) fn ensure_online(paths: &[String]) -> Result<(), String> {
+    let offline = paths
+        .iter()
+        .filter(|path| {
+            crate::catalog::index::roots::unavailable_source(&parse_virtual_path(path).0).is_some()
+        })
+        .count();
+    match offline {
+        0 => Ok(()),
+        1 => Err("This file is offline".to_string()),
+        count => Err(format!("{} files are offline", count)),
+    }
+}
+
+pub(crate) fn update_metadata_for_paths(
     paths: &[String],
     app_handle: &AppHandle,
     culling: XmpCullingUpdate,
     update: impl Fn(&mut ImageMetadata) + Sync,
 ) -> Result<(), String> {
+    ensure_online(paths)?;
     ensure_card_writable_for_paths(paths)?;
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
     let xmp_sync = settings
@@ -718,6 +735,7 @@ pub(crate) fn update_keyword_metadata_for_paths(
     paths: &[String],
     update: impl Fn(&mut ImageMetadata) + Sync,
 ) -> Result<(), String> {
+    ensure_online(paths)?;
     ensure_card_writable_for_paths(paths)?;
     paths.par_iter().try_for_each(|path| {
         let (source, sidecar) = parse_virtual_path(path);

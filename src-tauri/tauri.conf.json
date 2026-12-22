@@ -57,6 +57,13 @@
     },
     "macOSPrivateApi": true
   },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["rapidraw"]
+      }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",
@@ -244,6 +251,7 @@
           "mef",
           "ptx",
           "x3f",
+          "gpr",
           "jpg",
           "jpeg",
           "png",

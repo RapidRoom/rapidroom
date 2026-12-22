@@ -41,9 +41,10 @@ fn png_density(bytes: &[u8]) -> Option<Vec<u8>> {
 fn jpeg_png_density_preserves_pixels_and_icc() {
     let image = photo();
     for format in ["jpeg", "png"] {
-        let plain = encode_image_to_bytes(&image, format, &settings(None), None).unwrap();
+        let plain = encode_image_to_bytes(&image, format, &settings(None), None, None).unwrap();
         for dpi in [1, 300, 65535] {
-            let bytes = encode_image_to_bytes(&image, format, &settings(Some(dpi)), None).unwrap();
+            let bytes =
+                encode_image_to_bytes(&image, format, &settings(Some(dpi)), None, None).unwrap();
             assert_eq!(
                 image::load_from_memory(&bytes).unwrap(),
                 image::load_from_memory(&plain).unwrap()
@@ -106,7 +107,7 @@ fn tiff_resolution_preserves_eight_and_sixteen_bit_pixels_and_icc() {
     for depth in [TiffBitDepth::Eight, TiffBitDepth::Sixteen] {
         let mut settings = settings(Some(300));
         settings.tiff_bit_depth = depth;
-        let bytes = encode_image_to_bytes(&image, "tiff", &settings, None).unwrap();
+        let bytes = encode_image_to_bytes(&image, "tiff", &settings, None, None).unwrap();
         let mut decoder = tiff::decoder::Decoder::new(Cursor::new(&bytes)).unwrap();
         assert_eq!(decoder.dimensions().unwrap(), (7, 3));
         assert!(matches!(
@@ -135,7 +136,7 @@ fn kept_exif_source_density_is_overridden_only_for_supported_formats() {
     let dir = tempfile::tempdir().unwrap();
     let source_path = dir.path().join("source.jpeg");
     let image = photo();
-    let mut source = encode_image_to_bytes(&image, "jpeg", &settings(None), None).unwrap();
+    let mut source = encode_image_to_bytes(&image, "jpeg", &settings(None), None, None).unwrap();
     let mut metadata = Metadata::new();
     metadata.set_tag(ExifTag::XResolution(vec![uR64 {
         nominator: 72,
@@ -160,7 +161,8 @@ fn kept_exif_source_density_is_overridden_only_for_supported_formats() {
         ),
         ("jxl", FileExtension::JXL),
     ] {
-        let mut bytes = encode_image_to_bytes(&image, format, &settings(Some(300)), None).unwrap();
+        let mut bytes =
+            encode_image_to_bytes(&image, format, &settings(Some(300)), None, None).unwrap();
         let plain_pixels = if format != "jxl" {
             Some(image::load_from_memory(&bytes).unwrap())
         } else {
@@ -216,7 +218,7 @@ fn file_export_keeps_explicit_xmp_and_requested_dpi_without_changing_pixels() {
     let image = photo();
     fs::write(
         &source_path,
-        encode_image_to_bytes(&image, "jpeg", &settings(Some(72)), None).unwrap(),
+        encode_image_to_bytes(&image, "jpeg", &settings(Some(72)), None, None).unwrap(),
     )
     .unwrap();
     let xmp = export_metadata::ExportXmp::from_metadata(&ImageMetadata {
@@ -238,7 +240,7 @@ fn file_export_keeps_explicit_xmp_and_requested_dpi_without_changing_pixels() {
         let mut settings = settings(Some(300));
         settings.keep_metadata = true;
         let expected = image::load_from_memory(
-            &encode_image_to_bytes(&image, format, &settings, None).unwrap(),
+            &encode_image_to_bytes(&image, format, &settings, None, None).unwrap(),
         )
         .unwrap();
         let output = dir.path().join(format!("output.{format}"));
@@ -295,12 +297,12 @@ fn omitted_dpi_and_unsupported_formats_keep_existing_behavior_and_invalid_dpi_is
     }
     let mut invalid = settings(None);
     invalid.dpi = Some(0);
-    assert!(encode_image_to_bytes(&photo(), "png", &invalid, None).is_err());
+    assert!(encode_image_to_bytes(&photo(), "png", &invalid, None, None).is_err());
     let image = DynamicImage::ImageRgb8(photo().to_rgb8());
     for format in ["jxl", "webp"] {
         assert_eq!(
-            encode_image_to_bytes(&image, format, &settings(None), None).unwrap(),
-            encode_image_to_bytes(&image, format, &settings(Some(300)), None).unwrap()
+            encode_image_to_bytes(&image, format, &settings(None), None, None).unwrap(),
+            encode_image_to_bytes(&image, format, &settings(Some(300)), None, None).unwrap()
         );
     }
 }

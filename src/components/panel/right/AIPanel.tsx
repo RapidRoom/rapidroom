@@ -59,7 +59,7 @@ import {
 import { Mask, MaskType, SubMask, SubMaskMode, ToolType } from '../../../types/masks';
 import { formatMaskTypeName, getSubMaskName } from '../../../utils/maskNames';
 import { Adjustments, AiPatch } from '../../../utils/adjustments';
-import { OPTION_SEPARATOR, type Option } from '../../../types/ui';
+import { OPTION_SEPARATOR, Panel, type Option } from '../../../types/ui';
 import type { BrushSettings } from '../../../types/editor';
 import type { AiTask } from '../../../store/useProcessStore';
 import { countPatchesOfType, createSubMask, initialDrawParameters } from '../../../utils/maskUtils';
@@ -69,7 +69,7 @@ import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../..
 import { useEditorStore } from '../../../store/useEditorStore';
 import { useProcessStore } from '../../../store/useProcessStore';
 import AiModelDownloadNotice from '../../ui/AiModelDownloadNotice';
-import { useUIStore } from '../../../store/useUIStore';
+import { releaseEscapeHandler, usableActivePanel, useUIStore } from '../../../store/useUIStore';
 import { useEditorActions } from '../../../hooks/useEditorActions';
 import { useAiMasking } from '../../../hooks/useAiMasking';
 import { useCloudUsage } from '../../../hooks/useCloudUsage';
@@ -502,6 +502,7 @@ export default function AIPanel() {
 
   const activeAiTasks = useProcessStore((s) => s.activeAiTasks);
   const setCustomEscapeHandler = useUIStore((s) => s.setCustomEscapeHandler);
+  const isAiEditing = useUIStore((s) => usableActivePanel(s) === Panel.Ai);
 
   const { setAdjustments } = useEditorActions();
   const {
@@ -628,10 +629,10 @@ export default function AIPanel() {
         onSelectSubMask(null);
       }
     };
-    if (activePatchContainerId || renamingId) setCustomEscapeHandler(handler);
-    else setCustomEscapeHandler(null);
-    return () => setCustomEscapeHandler(null);
+    if ((isAiEditing && activePatchContainerId) || renamingId) setCustomEscapeHandler(handler);
+    return () => releaseEscapeHandler(handler);
   }, [
+    isAiEditing,
     activePatchContainerId,
     activeSubMaskId,
     isActiveContainerStandalone,

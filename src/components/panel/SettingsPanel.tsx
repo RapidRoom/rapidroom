@@ -665,6 +665,11 @@ const THANKS_CREDITS: Array<{ name: string; url: string; description: ParseKeys 
     url: 'https://github.com/DepthAnything/Depth-Anything-V2',
     description: 'settings.thanks.list.depth',
   },
+  {
+    name: 'Depth Anything 3',
+    url: 'https://github.com/ByteDance-Seed/Depth-Anything-3',
+    description: 'settings.thanks.list.depthAnything3',
+  },
   { name: 'nind-denoise', url: 'https://github.com/trougnouf/nind-denoise', description: 'settings.thanks.list.nind' },
   { name: 'FFTformer', url: 'https://github.com/kkkls/FFTformer', description: 'settings.thanks.list.fftformer' },
   {
@@ -1268,6 +1273,7 @@ export default function SettingsPanel({
                             { value: 'tr', label: 'Türkçe' },
                             { value: 'ru', label: 'Русский' },
                             { value: 'uk', label: 'Українська' },
+                            { value: 'ar-EG', label: 'العربية' },
                             { value: 'ja', label: '日本語' },
                             { value: 'ko', label: '한국어' },
                             { value: 'cs', label: 'Čeština' },
@@ -1755,6 +1761,23 @@ export default function SettingsPanel({
                                     id="ai-gpu-acceleration-toggle"
                                     onChange={(checked) =>
                                       onSettingsChange({ ...appSettings, aiGpuAcceleration: checked })
+                                    }
+                                  />
+                                </SettingItem>
+                              </div>
+                            )}
+                            {osPlatform === 'windows' && (appSettings?.aiGpuAcceleration ?? true) && (
+                              <div className="mt-8">
+                                <SettingItem
+                                  inline
+                                  label={t('settings.processing.ai.cpu.objectRemoval')}
+                                  description={t('settings.processing.ai.cpu.objectRemovalDesc')}
+                                >
+                                  <Switch
+                                    checked={appSettings?.aiObjectRemoval ?? false}
+                                    id="ai-object-removal-toggle"
+                                    onChange={(checked) =>
+                                      onSettingsChange({ ...appSettings, aiObjectRemoval: checked })
                                     }
                                   />
                                 </SettingItem>

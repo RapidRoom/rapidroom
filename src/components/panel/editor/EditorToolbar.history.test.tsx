@@ -73,9 +73,10 @@ describe('recorded history dropdown', () => {
     expect(menu.parentElement?.className).toContain('w-96');
     const items = [...menu.querySelectorAll('[role="menuitemradio"]')];
     expect(items).toHaveLength(3);
-    expect(items[2].getAttribute('data-tooltip')).toBe('Face and neck warmth: Exposure +0.35, Temperature +12');
-    expect(items[2].getAttribute('aria-checked')).toBe('true');
-    expect(items[2].textContent).toContain('2');
+    // Newest first, as in the History panel.
+    expect(items[0].getAttribute('data-tooltip')).toBe('Face and neck warmth: Exposure +0.35, Temperature +12');
+    expect(items[0].getAttribute('aria-checked')).toBe('true');
+    expect(items[0].textContent).toContain('2');
     expect(items[1].textContent).toContain('Style: Teal & Orange 60');
     await act(async () => (items[1] as HTMLButtonElement).click());
     expect(useEditorStore.getState().historyIndex).toBe(1);

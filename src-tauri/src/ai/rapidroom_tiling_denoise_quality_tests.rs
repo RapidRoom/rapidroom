@@ -29,7 +29,7 @@ fn real_nind_irregular_image_smoke() {
         .unwrap()
         .commit_from_file(model)
         .unwrap();
-    let session = Mutex::new(session);
+    let session = Mutex::new(session.into());
     let input = Rgb32FImage::from_fn(513, 257, |x, y| {
         let spot = if (x as i32 - 448).pow(2) + (y as i32 - 192).pow(2) < 5 {
             0.05

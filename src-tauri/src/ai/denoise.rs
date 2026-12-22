@@ -110,7 +110,7 @@ impl Layer {
     }
 }
 
-type Session = Arc<Mutex<ort::session::Session>>;
+type Session = Arc<Mutex<crate::ai::models::ModelSession>>;
 
 pub fn cache_epoch() -> u64 {
     CACHE.epoch()
@@ -526,7 +526,7 @@ fn restore_out_of_range(output: &mut Rgb32FImage, source: &Rgb32FImage) {
 fn run_denoiser(
     base: &DynamicImage,
     session: Option<&Session>,
-    on_progress: &(dyn Fn(f32) + Sync),
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
 ) -> Result<Rgb32FImage, String> {
     let source = base.to_rgb32f();
     let mut output = match session {
@@ -538,7 +538,8 @@ fn run_denoiser(
             remove_tile_grid(&mut denoised);
             denoised
         }
-        None => crate::ai::bm3d::denoise(&source, BM3D_INTENSITY, on_progress),
+        None => crate::ai::bm3d::denoise(&source, BM3D_INTENSITY, on_progress)
+            .ok_or("Denoise was cancelled")?,
     };
 
     restore_out_of_range(&mut output, &source);
@@ -606,6 +607,17 @@ pub fn has_cached_entry(path: &str, layer: Layer) -> bool {
 
 pub fn is_generating(path: &str) -> bool {
     CACHE.is_pending_source(&source_string(path))
+}
+
+pub fn wanted_keys(path: &str, adjustments: &serde_json::Value) -> Vec<String> {
+    is_enabled(adjustments)
+        .then(|| Layer::for_recipe(path, adjustments).key(&source_string(path)))
+        .into_iter()
+        .collect()
+}
+
+pub fn cancel(path: &str, keys: Option<&[String]>) {
+    CACHE.cancel(path, keys);
 }
 
 pub fn generate_for_base(

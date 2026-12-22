@@ -4,6 +4,7 @@
     "cameraExposureCompensation",
     "cameraLensCorrectionVersion",
     "lensDistortionParams",
+    "cameraMatch",
     "orientationSteps",
     "flipHorizontal",
     "flipVertical",

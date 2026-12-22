@@ -36,7 +36,7 @@ async function openBatch(
   selectImage = vi.fn(),
 ) {
   const openImage = vi.fn(() => Promise.resolve());
-  useProcessStore.getState().setProcess({ filesToOpen: { paths, skipped: 0 } });
+  useProcessStore.getState().setProcess({ filesToOpen: { paths, skipped: 0, immichAsset: null } });
   function Harness() {
     useExternalEditSession(selectImage, openImage, selectAlbum, generation);
     return null;

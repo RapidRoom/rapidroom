@@ -435,20 +435,18 @@ mod tests {
     fn tiff_source_embedded_xmp_tag_is_stripped_when_enabled() {
         let _mode = crate::library::file_ops::card_mode_test_support::CardMode::off();
         let dir = tempfile::tempdir().unwrap();
+        // The TIFF reader refuses an XMP packet of more than 1/32 of the pixel data.
+        let image = DynamicImage::ImageRgb8(image::RgbImage::new(128, 128));
         let source_tiff = dir.path().join("source.tiff");
 
         let mut source_meta = Metadata::new();
         source_meta.set_tag(ExifTag::Artist("Studio Artist".into()));
         source_meta.set_tag(ExifTag::Copyright("Copyright 2026".into()));
-        source_meta.set_tag(ExifTag::UnknownINT8U(
-            SOURCE_XMP.as_bytes().to_vec(),
-            TAG_TIFF_XML_PACKET,
-            ExifTagGroup::GENERIC,
-        ));
         let tiff_bytes = crate::metadata::tiff_metadata::encode_tiff_with_metadata(
-            &sample_image(),
+            &image,
             crate::metadata::tiff_metadata::TiffSamples::Eight,
             Some(&source_meta),
+            Some(SOURCE_XMP),
             None,
             None,
         )
@@ -459,7 +457,7 @@ mod tests {
         for (ext, file_type) in [("tiff", FileExtension::TIFF), ("jpg", FileExtension::JPEG)] {
             let off_out = dir.path().join(format!("tiff_off.{ext}"));
             save_image_with_metadata(
-                &sample_image(),
+                &image,
                 None,
                 &off_out,
                 source_tiff.to_str().unwrap(),
@@ -467,15 +465,15 @@ mod tests {
                 &export_settings(false, false),
             )
             .unwrap();
-            let off_meta = Metadata::new_from_vec(&fs::read(&off_out).unwrap(), file_type).unwrap();
+            let off_packet = read_xmp_from_bytes(ext, &fs::read(&off_out).unwrap());
             assert!(
-                has_tag_id(&off_meta, TAG_TIFF_XML_PACKET),
-                "{ext} OFF: expected TIFF 0x02BC XMLPacket to be preserved"
+                off_packet.is_some_and(|packet| packet.contains("XMP-BODY-SN-777")),
+                "{ext} OFF: expected the source XMP packet to be preserved"
             );
 
             let on_out = dir.path().join(format!("tiff_on.{ext}"));
             save_image_with_metadata(
-                &sample_image(),
+                &image,
                 None,
                 &on_out,
                 source_tiff.to_str().unwrap(),
@@ -487,6 +485,11 @@ mod tests {
             assert!(
                 !has_tag_id(&on_meta, TAG_TIFF_XML_PACKET),
                 "{ext} ON: expected TIFF 0x02BC XMLPacket to be stripped"
+            );
+            assert_eq!(
+                read_xmp_from_bytes(ext, &fs::read(&on_out).unwrap()),
+                None,
+                "{ext} ON: expected no XMP packet"
             );
             assert!(matches!(
                 on_meta.get_tag(&ExifTag::Artist(String::new())).next(),

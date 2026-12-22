@@ -90,15 +90,16 @@ pub(super) enum DevelopAlignment {
     Measure,
 }
 pub fn develop_for_ca(file_bytes: &[u8]) -> Result<Rgb32FImage> {
-    let (image, _) = develop_raw(
+    let developed = develop_raw(
         file_bytes,
         false,
         0.0,
         true,
         DevelopAlignment::Measure,
+        false,
         None,
     )?;
-    Ok(image.into_rgb32f())
+    Ok(developed.image.into_rgb32f())
 }
 pub(super) fn develop_raw(
     file_bytes: &[u8],
@@ -106,8 +107,9 @@ pub(super) fn develop_raw(
     denoise: f32,
     remove_hot_pixels: bool,
     alignment: DevelopAlignment,
+    match_camera: bool,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
-) -> Result<(DynamicImage, Capture)> {
+) -> Result<Developed> {
     let check_cancel = || -> Result<()> {
         if let Some((tracker, generation)) = &cancel_token
             && tracker.load(Ordering::SeqCst) != *generation
@@ -171,6 +173,17 @@ pub(super) fn develop_raw(
         floor: if measure { [0.0; 3] } else { floor },
         lateral_ca,
     };
+    let fit_camera = |size: Dim2, camera: &(dyn Fn(usize, usize) -> [f32; 3] + Sync)| {
+        let to_working = camera_to_working.as_ref().filter(|_| match_camera)?;
+        catch_unwind(AssertUnwindSafe(|| {
+            let preview = embedded_raw_preview(file_bytes, "", MATCH_PREVIEW_SIZE)?;
+            let scene =
+                camera_match::scene_proxy((size.w, size.h), camera, |p| to_working.pixel(&p));
+            camera_match::fit(&scene, &preview)
+        }))
+        .ok()
+        .flatten()
+    };
 
     if cfa_balance.is_some() {
         check_cancel()?;
@@ -182,26 +195,46 @@ pub(super) fn develop_raw(
         check_cancel()?;
         let camera = camera_to_working.camera(wb, clamp_limit);
         let finish = finish(Some(camera), mosaic.floor());
-        let (radius, image) = if fast_demosaic {
+        let binned = || {
             let (data, dim) = mosaic.bin();
-            check_cancel()?;
             let crop = default_crop(
                 raw_image.crop_area,
                 raw_image.active_area,
                 raw_image.dim(),
                 dim,
             );
-            let image = develop::finish_rgb(
-                &crop_rows(&data, dim.w, crop),
-                crop.d.w as u32,
-                crop.d.h as u32,
-                &finish,
-            );
+            (data, dim.w, crop)
+        };
+        let fit_binned = |data: &[[f32; 3]], stride: usize, crop: Rect| {
+            fit_camera(crop.d, &|x, y| {
+                let p = data[(crop.p.y + y) * stride + crop.p.x + x];
+                std::array::from_fn(|c| p[c] / wb[c])
+            })
+        };
+        let mut camera_match = None;
+        let (radius, image) = if fast_demosaic {
+            let (data, stride, crop) = binned();
+            check_cancel()?;
+            let image = rayon::in_place_scope(|scope| {
+                scope.spawn(|_| camera_match = fit_binned(&data, stride, crop));
+                develop::finish_rgb(
+                    &crop_rows(&data, stride, crop),
+                    crop.d.w as u32,
+                    crop.d.h as u32,
+                    &finish,
+                )
+            });
             (None, image)
         } else {
             let mut radius = None;
             let image = rayon::in_place_scope(|scope| {
                 scope.spawn(|_| radius = mosaic.blur_radius());
+                if match_camera {
+                    scope.spawn(|_| {
+                        let (data, stride, crop) = binned();
+                        camera_match = fit_binned(&data, stride, crop);
+                    });
+                }
                 mosaic.develop(
                     mosaic_crop(&raw_image, mosaic.domain()),
                     &finish,
@@ -214,7 +247,11 @@ pub(super) fn develop_raw(
             radius,
             camera: Some(camera.matrix),
         };
-        return Ok((DynamicImage::ImageRgb32F(image), capture));
+        return Ok(Developed {
+            image: DynamicImage::ImageRgb32F(image),
+            capture,
+            camera_match,
+        });
     }
 
     check_cancel()?;
@@ -230,6 +267,14 @@ pub(super) fn develop_raw(
     };
     let (width, channels) = (raw_image.width, raw_image.cpp);
     let crop = linear_crop(&raw_image);
+    let camera_match = (channels == 3)
+        .then(|| {
+            fit_camera(crop.d, &|x, y| {
+                let at = ((crop.p.y + y) * width + crop.p.x + x) * channels;
+                std::array::from_fn(|c| data[at + c])
+            })
+        })
+        .flatten();
 
     if let (Some(wb), Some(camera_to_working), 3) = (cfa_balance, &camera_to_working, channels) {
         let camera = camera_to_working.camera(wb, clamp_limit);
@@ -247,7 +292,11 @@ pub(super) fn develop_raw(
             crop.d.h as u32,
             &finish(Some(camera), [0.0; 3]),
         );
-        return Ok((DynamicImage::ImageRgb32F(image), capture));
+        return Ok(Developed {
+            image: DynamicImage::ImageRgb32F(image),
+            capture,
+            camera_match,
+        });
     }
 
     if measure && channels < 3 {
@@ -286,14 +335,15 @@ pub(super) fn develop_raw(
     check_cancel()?;
 
     let image = rgb_pixels_to_rgb(data, crop.d.w as u32, crop.d.h as u32)?;
-    Ok((
-        develop::enhance_aligned(
+    Ok(Developed {
+        image: develop::enhance_aligned(
             apply_orientation(DynamicImage::ImageRgb32F(image), orientation),
             denoise,
             lateral_ca,
         ),
-        Capture::default(),
-    ))
+        capture: Capture::default(),
+        camera_match,
+    })
 }
 pub(super) fn as_shot_white_balance_from_raw(raw_image: &RawImage) -> Option<WhiteBalance> {
     if raw_image.cpp == 1 && !matches!(raw_image.photometric, RawPhotometricInterpretation::Cfa(_))

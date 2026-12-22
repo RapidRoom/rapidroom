@@ -2,14 +2,17 @@ use image::DynamicImage;
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+use crate::adjustments::negative_conversion;
 use crate::app::state::AppState;
 use crate::decode::as_shot::AsShot;
 use crate::decode::baseline_exposure::BaselineOptions;
+use crate::decode::camera_match::CameraMatch;
 #[cfg(test)]
 use crate::render::geometry::apply_geometry_warp;
 use crate::render::geometry::{
     IntoCowImage, apply_coarse_rotation, apply_crop, apply_flip, apply_rotation, crop_in_pixels,
 };
+use crate::render::options::RenderOptions;
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
@@ -205,6 +208,7 @@ pub fn apply_all_transformations<'a, I: IntoCowImage<'a>>(
 
 const BASELINE_EXPOSURE_KEY: &str = "baselineExposure";
 const CAMERA_EXPOSURE_COMPENSATION_KEY: &str = "cameraExposureCompensation";
+pub const CAMERA_MATCH_KEY: &str = "cameraMatch";
 
 pub fn mark_baseline_exposure(adjustments: &mut Value) {
     if let Some(object) = adjustments.as_object_mut() {
@@ -348,7 +352,7 @@ fn uses_baseline_exposure(adjustments: &Value) -> bool {
             .unwrap_or(false)
 }
 
-pub fn effective_baseline_exposure(
+fn effective_baseline_exposure(
     adjustments: &Value,
     as_shot: AsShot,
     options: BaselineOptions,
@@ -368,6 +372,37 @@ pub fn effective_baseline_exposure(
         }
     } else {
         0.0
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct BaseLook {
+    pub agx: bool,
+    pub exposure: f32,
+    pub camera_match: Option<CameraMatch>,
+}
+
+pub fn base_look(
+    adjustments: &Value,
+    is_raw: bool,
+    as_shot: AsShot,
+    render: RenderOptions,
+) -> BaseLook {
+    let agx = render
+        .tonemapper_override
+        .map_or_else(|| adjustments["toneMapper"] == "agx", |mode| mode == 1);
+    let camera_match = as_shot.camera_match.filter(|_| {
+        negative_conversion::effective_is_raw(is_raw, adjustments)
+            && adjustments[CAMERA_MATCH_KEY] == true
+    });
+    let exposure = match &camera_match {
+        Some(camera_match) => camera_match.color(agx).exposure,
+        None => effective_baseline_exposure(adjustments, as_shot, render.baseline),
+    };
+    BaseLook {
+        agx,
+        exposure,
+        camera_match,
     }
 }
 

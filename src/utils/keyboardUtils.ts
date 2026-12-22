@@ -474,6 +474,12 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     defaultCombo: ['alt', 'shift', `Digit${index + 1}`],
     section: 'library',
   })),
+  {
+    action: 'add_to_target_album',
+    description: 'settings.keybinds.actions.add_to_target_album',
+    defaultCombo: ['shift', 'KeyB'],
+    section: 'library',
+  },
   { action: 'undo', description: 'settings.keybinds.actions.undo', defaultCombo: ['ctrl', 'KeyZ'], section: 'editing' },
   { action: 'redo', description: 'settings.keybinds.actions.redo', defaultCombo: ['ctrl', 'KeyY'], section: 'editing' },
   {
@@ -566,6 +572,7 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
   videoKeybind('video_paste', ['ctrl', 'KeyV'], 'videoEditing'),
   videoKeybind('video_copy_adjustments', ['ctrl', 'alt', 'KeyC'], 'videoEditing'),
   videoKeybind('video_paste_adjustments', ['ctrl', 'alt', 'KeyV'], 'videoEditing'),
+  videoKeybind('video_paste_properties', ['ctrl', 'shift', 'KeyV'], 'videoEditing'),
   videoKeybind('video_duplicate', ['ctrl', 'KeyD'], 'videoEditing'),
   videoKeybind('video_freeze_frame', ['shift', 'KeyR'], 'videoEditing'),
   videoKeybind('video_insert', ['Comma'], 'videoEditing', 'media'),

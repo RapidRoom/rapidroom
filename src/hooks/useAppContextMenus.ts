@@ -1,5 +1,15 @@
-import { isLibraryViewId, isPathsViewId, targetAlbumId, useNavigatorStore } from '../store/useNavigatorStore';
 import {
+  OPENED_ALBUM_ID,
+  QUICK_ALBUM_ID,
+  albumParentId,
+  isLibraryViewId,
+  isPathsViewId,
+  targetAlbumId,
+  useNavigatorStore,
+} from '../store/useNavigatorStore';
+import {
+  addToAlbum,
+  rootContaining,
   isOfflineFolder,
   rescanFolder,
   setTargetAlbum,
@@ -84,6 +94,8 @@ import {
   MonitorUp,
   AppWindow,
   Settings,
+  ListFilter,
+  CircleDot,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { findSimilar } from '../utils/aiSearch';
@@ -210,6 +222,24 @@ const fileLabel = (t: TFunction, label: keyof typeof FILE_LABELS, paths: Array<s
         : file;
   return t(key, { count: paths.length });
 };
+
+export const albumCreateOptions = (t: TFunction, target: string | null, parent: string | null): Option[] => [
+  {
+    label: t('contextMenus.albums.newAlbum'),
+    icon: Images,
+    onClick: () => useUIStore.getState().setUI({ albumActionTarget: target, isCreateAlbumModalOpen: true }),
+  },
+  {
+    label: t('library.smartAlbum.newTitle'),
+    icon: ListFilter,
+    onClick: () => openSmartAlbumEditor({ parent }),
+  },
+  {
+    label: t('contextMenus.albums.newGroup'),
+    icon: FolderPlus,
+    onClick: () => useUIStore.getState().setUI({ albumActionTarget: target, isCreateAlbumGroupModalOpen: true }),
+  },
+];
 
 interface ImportedXmpMetadata {
   adjustments?: (Partial<Adjustments> & { is_null?: boolean }) | null;
@@ -448,16 +478,9 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           return {
             label: item.kind === 'quick' ? t('library.navigator.views.quick') : item.name,
             icon: ResolvedIcon,
-            disabled: item.kind === 'smart',
+            disabled: item.kind === 'smart' || item.id === OPENED_ALBUM_ID,
             tooltip: item.kind === 'smart' ? t('library.smartAlbums.manualMembershipDisabled') : undefined,
-            onClick: () => {
-              invoke(Invokes.AddToAlbum, { albumId: item.id, paths: pathsToAdd })
-                .then(() => {
-                  console.log(`Added image(s) to ${item.name}`);
-                  return loadAlbumTree();
-                })
-                .catch((err) => toast.error(t('contextMenus.toasts.failedAddToAlbum', { err })));
-            },
+            onClick: () => void addToAlbum(item.id, pathsToAdd, true),
           };
         }
       });
@@ -1299,6 +1322,12 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
       const commonTags = getCommonTags(finalSelection);
 
+      const targetId = targetAlbumId();
+      const targetName =
+        targetId === QUICK_ALBUM_ID
+          ? t('library.navigator.views.quick')
+          : (findAlbumItem(albumTree, targetId)?.name ?? t('library.navigator.views.quick'));
+
       const selectionCount = finalSelection.length;
       const isSingleSelection = selectionCount === 1;
       const isEditingThisImage = activeView === 'editor' && selectedImage?.path === path;
@@ -1312,7 +1341,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       // A virtual copy owns only its own sidecar; it never offers the whole
       // family, even though its base path matches the original and other copies.
       const hasAssociatedFiles = finalSelection.some((selectedPath) => {
-        if (selectedPath.includes('?vc=')) return false;
+        if (selectedPath.includes('?vc=') || isProjectPath(selectedPath)) return false;
         const image = imageList.find((img) => img.path === selectedPath);
         if (image?.group_id != null) return true;
 
@@ -1324,7 +1353,9 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         };
         const basePath = getBasePath(selectedPath);
 
-        return imageList.some((img) => img.path !== selectedPath && getBasePath(img.path) === basePath);
+        return imageList.some(
+          (img) => img.path !== selectedPath && !isProjectPath(img.path) && getBasePath(img.path) === basePath,
+        );
       });
 
       let deleteSubmenu;
@@ -1852,6 +1883,12 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           ? []
           : [
               {
+                label: t('library.navigator.menu.addToTarget', { name: targetName }),
+                icon: CircleDot,
+                shortcut: keysActOnSelection ? 'add_to_target_album' : undefined,
+                onClick: () => void addToAlbum(targetId, finalSelection, true),
+              },
+              {
                 label: t('contextMenus.thumbnail.addToAlbum'),
                 icon: FolderPlus,
                 submenu:
@@ -1967,6 +2004,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       const { setUI } = useUIStore.getState();
       const targetPath = path;
       const isRoot = rootPaths.includes(targetPath);
+      const isUnavailable = rootContaining(useNavigatorStore.getState().roots ?? [], targetPath)?.state === 'offline';
       const copyPastedLabel = fileLabel(t, 'copyHere', copiedFilePaths);
       const movePastedLabel = fileLabel(t, 'moveHere', copiedFilePaths);
 
@@ -1999,7 +2037,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           },
         },
         {
-          disabled: isRoot,
+          disabled: isRoot || isUnavailable,
           icon: FileEdit,
           label: t('contextMenus.folders.renameFolder'),
           onClick: () => {
@@ -2154,6 +2192,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           : {
               icon: Trash2,
               isDestructive: true,
+              disabled: isUnavailable,
               label: t('contextMenus.folders.deleteFolder'),
               submenu: [
                 { label: t('contextMenus.editor.cancel'), icon: X, onClick: () => {} },
@@ -2336,7 +2375,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               });
             } else {
               opts.push({
-                label: isCurrentParent ? `${n.name} (Current)` : n.name,
+                label: isCurrentParent ? t('contextMenus.albums.current', { name: n.name }) : n.name,
                 icon: ResolvedIcon,
                 disabled: isCurrentParent,
                 onClick: isCurrentParent ? undefined : () => handleMove(n.id),
@@ -2350,6 +2389,11 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       const moveOptions = buildMoveSubmenu(albumTree);
       const isAtRoot = currentParentId === null;
       const isMoveDisabled = moveOptions.length === 0 && isAtRoot;
+      const newItemParent = !item
+        ? null
+        : item.type === 'group'
+          ? item.id
+          : (albumParentId(albumTree, item.id) ?? null);
 
       const options: Option[] = [
         ...(item ? [] : libraryUndoOptions()),
@@ -2373,16 +2417,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               { type: OPTION_SEPARATOR },
             ]
           : []),
-        {
-          label: t('contextMenus.albums.newAlbum'),
-          icon: Images,
-          onClick: () => setUI({ albumActionTarget: item?.id || null, isCreateAlbumModalOpen: true }),
-        },
-        {
-          label: t('contextMenus.albums.newGroup'),
-          icon: FolderPlus,
-          onClick: () => setUI({ albumActionTarget: item?.id || null, isCreateAlbumGroupModalOpen: true }),
-        },
+        ...albumCreateOptions(t, item?.id || null, newItemParent),
         ...(item
           ? [
               { type: OPTION_SEPARATOR },
@@ -2390,6 +2425,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                 label:
                   item.type === 'group' ? t('contextMenus.albums.renameGroup') : t('contextMenus.albums.renameAlbum'),
                 icon: FileEdit,
+                disabled: item.id === OPENED_ALBUM_ID,
                 onClick: () => setUI({ albumActionTarget: item.id, isRenameAlbumModalOpen: true }),
               },
               ...(item.type === 'album' && !isImmichAlbumId(item.id)
@@ -2405,7 +2441,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                       {
                         label: t('library.navigator.menu.setTargetAlbum'),
                         icon: Folder,
-                        disabled: targetAlbumId() === item.id,
+                        disabled: item.id === OPENED_ALBUM_ID || targetAlbumId() === item.id,
                         onClick: () => setTargetAlbum(item.id),
                       },
                     ]

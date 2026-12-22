@@ -1270,6 +1270,7 @@ pub(crate) fn save_metadata_and_update_thumbnail_blocking(
     let exif = crate::metadata::sidecar::load_sidecar_with_exif(&sidecar_path, &source_path).exif;
     let mut had_ai_work = false;
     let mut stripped_ai_results = false;
+    let mut dropped_ai_bases = Vec::new();
     let update = |current: &mut ImageMetadata| {
         if current.exif.is_none() {
             current.exif = exif;
@@ -1292,6 +1293,8 @@ pub(crate) fn save_metadata_and_update_thumbnail_blocking(
             lens_db,
             &source_path,
         );
+        dropped_ai_bases =
+            crate::ai::jobs::dropped_bases(&path, &current.adjustments, &final_adjustments);
         current.adjustments = final_adjustments;
     };
     let (metadata, history_warning) = save_develop_metadata_with_history(
@@ -1302,6 +1305,8 @@ pub(crate) fn save_metadata_and_update_thumbnail_blocking(
         Some(record),
         update,
     )?;
+
+    crate::ai::jobs::cancel_dropped(&path, &dropped_ai_bases);
 
     if stripped_ai_results {
         crate::ai::jobs::enqueue(&app_handle, std::slice::from_ref(&path), true);
@@ -1420,6 +1425,11 @@ pub(crate) fn apply_adjustments_to_path(
             // AI results pasted from another photo are dropped and regenerated for this one
             // by the AI job tracker (upstream).
             let mut pasted = adjustments.clone();
+            if let Some(camera_match) = pasted.get_mut(CAMERA_MATCH_KEY)
+                && !is_raw_file(&source_path)
+            {
+                *camera_match = Value::Bool(false);
+            }
             crate::video::ai_maps::drop_clip_maps(&mut pasted, &source_path);
             if let Some(source_id) = &source_id {
                 crate::ai::jobs::reconcile_ai_results(&mut pasted, &before_value, source_id, false);

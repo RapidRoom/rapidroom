@@ -9,7 +9,8 @@ use crate::metadata::exif_processing::{
 };
 use crate::metadata::history;
 use crate::render::adjustment_utils::{
-    differs_from_default, is_default_adjustments, is_effect_enabled, is_tool_active, is_unedited,
+    CAMERA_MATCH_KEY, differs_from_default, is_default_adjustments, is_effect_enabled,
+    is_tool_active, is_unedited,
 };
 
 const LENS_CORRECTION_KEYS: &[&str] = &[
@@ -36,11 +37,12 @@ pub enum ImageFlag {
     Reject,
 }
 
-fn deserialize_image_flag<'de, D>(deserializer: D) -> Result<Option<ImageFlag>, D::Error>
+fn readable_or_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
     D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned + Default,
 {
-    Ok(serde_json::from_value(Value::deserialize(deserializer)?).unwrap_or(None))
+    Ok(serde_json::from_value(Value::deserialize(deserializer)?).unwrap_or_default())
 }
 
 pub const COLOR_TAG_PREFIX: &str = "color:";
@@ -70,7 +72,9 @@ impl Location {
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct Gps {
+    #[serde(alias = "latitude")]
     pub lat: f64,
+    #[serde(alias = "longitude")]
     pub lon: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alt: Option<f64>,
@@ -85,7 +89,7 @@ pub struct Meta {
     pub rating_is_explicit: bool,
     pub rating: u8,
     #[serde(
-        deserialize_with = "deserialize_image_flag",
+        deserialize_with = "readable_or_default",
         skip_serializing_if = "Option::is_none"
     )]
     pub flag: Option<ImageFlag>,
@@ -107,6 +111,8 @@ pub struct Meta {
     pub location: Option<Location>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gps: Option<Gps>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cleared: Vec<String>,
 }
 
 pub fn keyword_path(text: &str) -> Vec<String> {
@@ -213,24 +219,47 @@ struct StoredMetadata {
     version: u32,
     rating: u8,
     #[serde(
-        deserialize_with = "deserialize_image_flag",
+        deserialize_with = "readable_or_default",
         skip_serializing_if = "Option::is_none"
     )]
     flag: Option<ImageFlag>,
     adjustments: Value,
     tags: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(
+        deserialize_with = "readable_or_default",
+        skip_serializing_if = "String::is_empty"
+    )]
     title: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(
+        deserialize_with = "readable_or_default",
+        skip_serializing_if = "String::is_empty"
+    )]
     caption: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(
+        deserialize_with = "readable_or_default",
+        skip_serializing_if = "String::is_empty"
+    )]
     creator: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(
+        deserialize_with = "readable_or_default",
+        skip_serializing_if = "String::is_empty"
+    )]
     copyright: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        deserialize_with = "readable_or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     location: Option<Location>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        deserialize_with = "readable_or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     gps: Option<Gps>,
+    #[serde(
+        deserialize_with = "readable_or_default",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    cleared: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     exif: Option<HashMap<String, String>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -302,6 +331,7 @@ impl From<StoredMetadata> for ImageMetadata {
             copyright: stored.copyright,
             location: stored.location.filter(|location| !location.is_empty()),
             gps: stored.gps,
+            cleared: stored.cleared,
             ..Meta::default()
         };
         meta_from_tags(&mut meta, stored.tags.unwrap_or_default());
@@ -340,6 +370,7 @@ impl From<ImageMetadata> for StoredMetadata {
             copyright: meta.copyright,
             location: meta.location.filter(|location| !location.is_empty()),
             gps: meta.gps,
+            cleared: meta.cleared,
             exif: metadata.exif,
             denoise: metadata.denoise,
             stack: metadata.stack,
@@ -465,6 +496,13 @@ pub fn is_image_edited(
             .any(|key| differs_from_default(adj, key, source_path));
     if ((has_lens_selection(adj) || has_lens_selection(&develop_defaults_json)) && lens_differs)
         || !is_geometry_identity(&user_geometry_params(adj))
+    {
+        return true;
+    }
+
+    if is_raw
+        && adj.get(CAMERA_MATCH_KEY).is_some()
+        && differs_from_default(adj, CAMERA_MATCH_KEY, source_path)
     {
         return true;
     }
@@ -605,7 +643,16 @@ pub fn update_sidecar_recorded(
         crate::metadata::xmp::seed(&mut metadata, recorded);
     }
     let previous_adjustments = metadata.adjustments.clone();
+    let previous_meta = metadata.meta.clone();
     update(&mut metadata);
+    if metadata.meta != previous_meta {
+        metadata.meta.cleared = crate::metadata::xmp::cleared_fields(
+            source_path,
+            sidecar_path,
+            &previous_meta,
+            &metadata.meta,
+        );
+    }
     if metadata.adjustments != previous_adjustments
         && !metadata.adjustments.is_null()
         && is_default_adjustments(&metadata.adjustments, source_path)
