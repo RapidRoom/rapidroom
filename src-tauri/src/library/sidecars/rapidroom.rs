@@ -321,6 +321,11 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
                     == Some(true)
             {
                 metadata.adjustments["cameraExposureCompensation"] = Value::Bool(false);
+                // The camera match already contains the camera's compensation, so a raw that was
+                // never edited must not get it back through its default match.
+                if imported.get("cameraMatch").is_none() {
+                    metadata.adjustments["cameraMatch"] = Value::Bool(false);
+                }
             }
             let imported_auto = imported["lensCorrectionMode"].as_str() == Some("auto");
             if imported_auto {
