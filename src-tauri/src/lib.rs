@@ -1033,7 +1033,6 @@ pub fn run() {
                     api.prevent_exit();
                     video::export::cancel_for_exit(app_handle);
                     video::project_files::finish_writes();
-                    metadata::exif_cache::flush_all_dirty_caches();
                     metadata::xmp::flush_pending();
                     catalog::index::flush();
                     metadata::exif_cache::flush_all_dirty_caches();
@@ -1052,7 +1051,6 @@ pub fn run() {
                 tauri::RunEvent::Exit => {
                     video::export::cancel_for_exit(app_handle);
                     video::project_files::finish_writes();
-                    metadata::exif_cache::flush_all_dirty_caches();
                     metadata::xmp::flush_pending();
                     catalog::index::flush();
                     metadata::exif_cache::flush_all_dirty_caches();

@@ -836,15 +836,7 @@ pub(crate) async fn export_images_impl(
                         obj.insert("masks".to_string(), serde_json::json!([]));
                     }
 
-                    let actual_output_format = output_path
-                        .extension()
-                        .and_then(|extension| extension.to_str())
-                        .unwrap_or(output_format.as_str());
-
-                    rapidroom_export::validate_instagram_destination(
-                        &export_settings,
-                        actual_output_format,
-                    )?;
+                    rapidroom_export::validate_instagram_destination(&export_settings, &extension)?;
 
                     let final_image = process_image_for_export(
                         &source_path_str,
