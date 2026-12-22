@@ -7,7 +7,7 @@ use ndarray::Array4;
 use ort::session::{OutputSelector, RunOptions, Session};
 use ort::value::Tensor;
 use rayon::prelude::*;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 #[path = "rapidroom_tiling.rs"]
 mod rapidroom_tiling;
 pub use rapidroom_tiling::run_ai_denoise_with_progress;
