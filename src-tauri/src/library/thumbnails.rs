@@ -1,7 +1,7 @@
 use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::{AppState, ThumbnailSource};
 use crate::catalog::index::rows::Stamp;
-use crate::decode::as_shot::as_shot;
+use crate::decode::as_shot::as_shot_for;
 use crate::decode::formats::{is_raw_file, is_video_file, is_video_project_file, may_have_alpha};
 use crate::decode::image_loader;
 use crate::library::file_ops::{is_cloud_placeholder, read_file_mapped, read_source_bytes};
@@ -96,20 +96,16 @@ pub fn thumbnail_render_key(settings: &AppSettings, is_raw: bool) -> String {
     )
 }
 
+/// The recipe part of a thumbnail's cache key. An unedited raw's in-camera crop is left out: it
+/// never changes for the same file, and reading it here would read every raw's header while
+/// browsing, even for thumbnails that are cached (#714).
 pub fn thumbnail_adjustments(metadata: Option<&ImageMetadata>, source_path: &Path) -> Vec<u8> {
-    match metadata {
-        Some(metadata) => serde_json::to_vec(&crate::adjustments::develop_defaults::resolve(
-            &metadata.adjustments,
-            source_path,
-        ))
-        .unwrap_or_default(),
-        None if crate::adjustments::develop_defaults::is_customized(source_path) => {
-            serde_json::to_vec(&crate::render::adjustment_utils::default_adjustments(
-                source_path,
-            ))
-            .unwrap_or_default()
-        }
-        None => Vec::new(),
+    let adjustments = metadata.map(|metadata| &metadata.adjustments);
+    match rapidroom_thumbnails::unedited_look(adjustments, source_path) {
+        Some(defaults) => serde_json::to_vec(&defaults).unwrap_or_default(),
+        None => adjustments.map_or_else(Vec::new, |adjustments| {
+            serde_json::to_vec(adjustments).unwrap_or_default()
+        }),
     }
 }
 
@@ -231,22 +227,9 @@ pub(crate) fn read_thumbnail_metadata(
         );
         None
     } else {
-        let mut metadata = fs::read_to_string(&sidecar_path)
+        fs::read_to_string(&sidecar_path)
             .ok()
-            .and_then(|content| crate::metadata::sidecar::parse_sidecar(&content));
-        resolve_unedited_metadata(&mut metadata, path_str);
-        metadata
-    }
-}
-
-pub(crate) fn resolve_unedited_metadata(metadata: &mut Option<ImageMetadata>, path_str: &str) {
-    let (source_path, _) = parse_virtual_path(path_str);
-    if !crate::adjustments::develop_defaults::is_customized(&source_path) {
-        return;
-    }
-    let meta = metadata.get_or_insert_with(ImageMetadata::default);
-    if crate::render::adjustment_utils::is_unedited(&meta.adjustments) {
-        crate::adjustments::develop_defaults::resolve_in_place(&mut meta.adjustments, &source_path);
+            .and_then(|content| crate::metadata::sidecar::parse_sidecar(&content))
     }
 }
 
@@ -266,49 +249,55 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
     let is_raw = is_raw_file(&source_path_str);
 
     let null_adjustments = serde_json::Value::Null;
-    let adjustments = metadata.map_or(&null_adjustments, |m| &m.adjustments);
+    let stored = metadata.map_or(&null_adjustments, |m| &m.adjustments);
+    let defaults = rapidroom_thumbnails::unedited_look(Some(stored), &source_path);
+    if is_raw
+        && preloaded_image.is_none()
+        && let Some(preview) = rapidroom_thumbnails::untouched_thumbnail(
+            defaults.as_ref().unwrap_or(stored),
+            settings,
+            &source_path,
+        )
+    {
+        return Ok(preview);
+    }
+    // Only now is the header worth reading for an in-camera crop.
+    let defaults = defaults.map(|mut defaults| {
+        crate::decode::raw_processing::apply_camera_crop_default_from_path(
+            &mut defaults,
+            &source_path,
+        );
+        defaults
+    });
+    let has_recipe = metadata.is_some() || defaults.is_some();
+    let adjustments = defaults.as_ref().unwrap_or(stored);
     let preloaded_image =
         rapidroom_thumbnails::checked_thumbnail_preload(preloaded_image, fingerprint);
     let prepared_base = preloaded_image
         .and_then(|img| cached_base_image(&app_handle.state::<AppState>(), img, adjustments));
 
-    let always_decode_raw = settings.always_decode_raw_thumbnails.unwrap_or(false);
     let thumbnail_size = settings.medium_thumbnail_resolution.unwrap_or(1280);
 
     let plain = adjustments.is_null()
         || (crate::adjustments::develop_defaults::only_matches_camera(&source_path)
             && is_default_adjustments(adjustments, &source_path));
-    let untouched = || {
-        plain
-            || (crate::adjustments::develop_defaults::keeps_embedded_preview(&source_path)
-                && is_default_adjustments(adjustments, &source_path))
-    };
 
-    if is_raw
-        && preloaded_image.is_none()
-        && !always_decode_raw
-        && untouched()
-        && let Some(preview) =
-            rapidroom_thumbnails::embedded_thumbnail(adjustments, settings, &source_path)
-    {
-        return Ok(preview);
-    }
-
-    if let (Some(context), Some(meta)) = (gpu_context, metadata)
+    if let Some(context) = gpu_context
+        && has_recipe
         && !plain
     {
         let state = app_handle.state::<AppState>();
 
         let base_cache_hash = crate::render::cache_utils::calculate_thumbnail_source_hash(
             path_str,
-            &meta.adjustments,
+            adjustments,
             Some(fingerprint),
         );
 
-        let crop_data: Option<Crop> = serde_json::from_value(meta.adjustments["crop"].clone()).ok();
+        let crop_data: Option<Crop> = serde_json::from_value(adjustments["crop"].clone()).ok();
 
         let thumbnail_transform = |base: &ThumbnailSource| {
-            let geometry = get_geometry_params_from_json(path_str, &meta.adjustments);
+            let geometry = get_geometry_params_from_json(path_str, adjustments);
             let warp = (!is_geometry_identity(&geometry)).then_some(geometry);
             let mut transform = SourceTransform {
                 warp,
@@ -322,8 +311,8 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
             } else {
                 1.0
             } * base.raw_scale_factor;
-            transform.frame = Frame::from_adjustments(&meta.adjustments).scale_crop(scale as f64);
-            rapidroom_thumbnails::apply_percent_crop(&mut transform.frame, &meta.adjustments, w, h);
+            transform.frame = Frame::from_adjustments(adjustments).scale_crop(scale as f64);
+            rapidroom_thumbnails::apply_percent_crop(&mut transform.frame, adjustments, w, h);
             (transform, scale)
         };
 
@@ -406,7 +395,7 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
             }
 
             let has_geometry =
-                !is_geometry_identity(&get_geometry_params_from_json(path_str, &meta.adjustments));
+                !is_geometry_identity(&get_geometry_params_from_json(path_str, adjustments));
             let processing_dim = processing_dim.min(texture_limit);
             let working_image = match with_alpha(&composite_image, &source_path, processing_dim) {
                 Some(rgba) => DynamicImage::ImageRgba32F(rgba),
@@ -452,8 +441,7 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
             base
         };
 
-        let adjustments =
-            crate::masks::anchor::anchored(&meta.adjustments, path_str, base.original_dims);
+        let adjustments = crate::masks::anchor::anchored(adjustments, path_str, base.original_dims);
         let (transform, total_scale) = thumbnail_transform(&base);
         let source_id = {
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -491,12 +479,12 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
         .bitmaps;
 
         let gpu_adjustments = get_all_adjustments_from_json(
-            &meta.adjustments,
+            &adjustments,
             is_raw,
-            as_shot(&source_path_str),
+            as_shot_for(&source_path_str, &adjustments),
             resolve_render_options(settings, is_raw),
         );
-        let lut_path = meta.adjustments["lutPath"].as_str();
+        let lut_path = adjustments["lutPath"].as_str();
         let lut = lut_path
             .and_then(|p| crate::adjustments::lut_processing::get_or_load_lut(&state, p).ok());
 
@@ -599,7 +587,7 @@ pub(crate) fn render_unedited(
     settings: &AppSettings,
     is_raw: bool,
 ) -> DynamicImage {
-    let as_shot = as_shot(source_path);
+    let as_shot = as_shot_for(source_path, adjustments);
     let render = resolve_render_options(settings, is_raw);
     let base = base_look(adjustments, is_raw, as_shot, render);
     let mut image = apply_exposure(image, base.exposure);
@@ -692,7 +680,7 @@ fn read_thumbnail_sidecar(
         enqueue_metadata(app_handle, path_str.to_string(), source_path, sidecar_path);
         return (None, 0, false, Vec::new());
     }
-    let mut metadata = fs::read_to_string(&sidecar_path)
+    let metadata = fs::read_to_string(&sidecar_path)
         .ok()
         .and_then(|content| crate::metadata::sidecar::parse_sidecar(&content));
     let adjustments_bytes = thumbnail_adjustments(metadata.as_ref(), &source_path);
@@ -707,7 +695,6 @@ fn read_thumbnail_sidecar(
         }
         None => (0, false),
     };
-    resolve_unedited_metadata(&mut metadata, path_str);
     (metadata, rating, is_edited, adjustments_bytes)
 }
 

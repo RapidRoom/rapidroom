@@ -14,8 +14,8 @@ use crate::library::listing::enqueue_metadata;
 use crate::library::sidecars::parse_virtual_path;
 use crate::library::thumbnails::{
     CHECKERBOARD_KEY, encode_thumbnail, generate_project_thumbnail,
-    generate_thumbnail_data_with_metadata, regenerate_thumbnails, resolve_unedited_metadata,
-    thumbnail_adjustments, thumbnail_render_key,
+    generate_thumbnail_data_with_metadata, regenerate_thumbnails, thumbnail_adjustments,
+    thumbnail_render_key,
 };
 use crate::metadata::sidecar::{ImageMetadata, is_image_edited};
 use crate::render::cache_utils::ThumbnailSourceFingerprint;
@@ -312,6 +312,32 @@ pub(crate) fn thumbnail_embedded_preview(
     )
 }
 
+/// The develop defaults an unedited photo is shown with, without its in-camera crop. `None` when
+/// it has edits, or when the defaults are the factory ones.
+pub(crate) fn unedited_look(
+    adjustments: Option<&serde_json::Value>,
+    source_path: &Path,
+) -> Option<serde_json::Value> {
+    (adjustments.is_none_or(crate::render::adjustment_utils::is_unedited)
+        && crate::adjustments::develop_defaults::is_customized(source_path))
+    .then(|| crate::render::adjustment_utils::uncropped_default_adjustments(source_path))
+}
+
+/// The camera's own preview for a raw whose recipe leaves the camera's look alone. It already
+/// has the in-camera crop.
+pub(crate) fn untouched_thumbnail(
+    adjustments: &serde_json::Value,
+    settings: &AppSettings,
+    source_path: &Path,
+) -> Option<DynamicImage> {
+    let untouched = adjustments.is_null()
+        || (crate::adjustments::develop_defaults::keeps_embedded_preview(source_path)
+            && crate::render::adjustment_utils::is_default_adjustments(adjustments, source_path));
+    untouched
+        .then(|| embedded_thumbnail(adjustments, settings, source_path))
+        .flatten()
+}
+
 /// The thumbnail-sized embedded preview of a raw file. On a network share
 /// the file is read range by range instead of mapped.
 pub(crate) fn embedded_thumbnail(
@@ -453,10 +479,6 @@ pub(crate) fn generate_single_thumbnail_and_cache_with(
             thumbnail_adjustments(None, &source_path),
         )
     };
-
-    if !sidecar_is_placeholder {
-        resolve_unedited_metadata(&mut metadata, path_str);
-    }
 
     if let Some(remote) =
         crate::integrations::immich::placeholder_thumbnail(app_handle, path_str, thumb_cache_dir)
@@ -630,6 +652,10 @@ fn thumbnail_proxy_min_dim(
     };
     Some(needed.min(full_max_dim).ceil() as usize)
 }
+
+#[cfg(test)]
+#[path = "rapidroom_thumbnails_raw_read_tests.rs"]
+mod raw_read_tests;
 
 #[cfg(test)]
 mod tests {

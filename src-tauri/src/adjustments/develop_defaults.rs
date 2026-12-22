@@ -171,7 +171,27 @@ impl DevelopDefaults {
 
 static CURRENT: RwLock<Option<Arc<DevelopDefaults>>> = RwLock::new(None);
 
+#[cfg(test)]
+thread_local! {
+    static TEST_DEFAULTS: std::cell::RefCell<Option<Arc<DevelopDefaults>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `test` with the app's own defaults (match camera on), on this thread only.
+#[cfg(test)]
+pub(crate) fn with_factory_settings<T>(test: impl FnOnce() -> T) -> T {
+    let defaults = build(&DevelopDefaultsSettings::default(), &[]);
+    TEST_DEFAULTS.set(Some(Arc::new(defaults)));
+    let result = test();
+    TEST_DEFAULTS.set(None);
+    result
+}
+
 fn current() -> Option<Arc<DevelopDefaults>> {
+    #[cfg(test)]
+    if let Some(defaults) = TEST_DEFAULTS.with_borrow(Clone::clone) {
+        return Some(defaults);
+    }
     CURRENT.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 

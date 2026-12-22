@@ -224,9 +224,15 @@ pub fn base_default_adjustments() -> Value {
     adjustments
 }
 
-pub fn default_adjustments(path: &std::path::Path) -> Value {
+/// `default_adjustments` without the in-camera crop, which only the raw's header holds.
+pub fn uncropped_default_adjustments(path: &std::path::Path) -> Value {
     let mut adjustments = base_default_adjustments();
     crate::adjustments::develop_defaults::apply_overlay(&mut adjustments, path);
+    adjustments
+}
+
+pub fn default_adjustments(path: &std::path::Path) -> Value {
+    let mut adjustments = uncropped_default_adjustments(path);
     crate::decode::raw_processing::apply_camera_crop_default_from_path(&mut adjustments, path);
     adjustments
 }

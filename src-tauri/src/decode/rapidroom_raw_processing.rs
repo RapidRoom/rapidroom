@@ -1,5 +1,11 @@
 use super::*;
 
+#[cfg(test)]
+thread_local! {
+    /// Header lookups this test thread has made.
+    pub(crate) static HEADER_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// A rawler header lookup (dimensions, as-shot, camera crop) by path. A local
 /// file is mapped whole, as before. On a network share only a prefix is read:
 /// see `read_raw_header_from`.
@@ -7,6 +13,8 @@ pub fn read_raw_header<T: std::fmt::Debug>(
     path: &std::path::Path,
     read: impl Fn(&[u8]) -> Option<T>,
 ) -> Option<T> {
+    #[cfg(test)]
+    HEADER_READS.with(|reads| reads.set(reads.get() + 1));
     read_raw_header_from(
         &crate::decode::rapidroom_image_loader::RawFile::open(path).ok()?,
         read,
