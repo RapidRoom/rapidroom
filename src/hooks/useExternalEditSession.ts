@@ -57,8 +57,10 @@ export function useExternalEditSession(
         return;
       }
       if (!(await confirmProjectLeave())) return;
+      // Showing the album takes an offline folder off the screen, which would refuse the photo.
+      const album = handleSelectAlbumRef.current(albumId, i18n.t('library.opened.title'), [], true);
       handleImageSelectRef.current(image.path);
-      await handleSelectAlbumRef.current(albumId, i18n.t('library.opened.title'), [], true);
+      await album;
     };
     if (immichAsset) {
       openImmichAsset(immichAsset).catch((error) => toast.error(i18n.t('immich.toasts.downloadFailed', { error })));

@@ -9,6 +9,7 @@ import { invoke, mockCommand } from '../test/tauriMock';
 import { Invokes } from '../types/invokes';
 import type { Album } from '../types/library';
 import { CARD_OPENED_ALBUM_ID } from '../utils/cardMode';
+import { isOfflineBrowsing } from '../utils/offlinePolicy';
 
 vi.mock('i18next', () => ({ default: { t: (key: string) => key } }));
 vi.mock('../store/videoIntegration', () => ({
@@ -103,4 +104,33 @@ it('drops a stale batch when navigation advances during album creation', async (
   expect(selectImage).not.toHaveBeenCalled();
   expect(selectAlbum).not.toHaveBeenCalled();
   expect(invoke).not.toHaveBeenCalledWith(Invokes.GetAlbums);
+});
+
+it('opens a linked Immich photo while an offline folder is on screen', async () => {
+  const path = '/cache/immich/a.arw';
+  mockCommand('immich_get_images', () => [{ path, is_virtual_copy: false }]);
+  useLibraryStore.setState({ offlineFolder: { path: '/nas', snapshotAt: 1, truncated: false } });
+  // Like `handleSelectAlbum`: the offline folder leaves the screen before the photos are listed.
+  let finish!: (listed: true) => void;
+  const selectAlbum = vi.fn(() => {
+    useLibraryStore.setState({ offlineFolder: null });
+    return new Promise<true>((resolve) => {
+      finish = resolve;
+    });
+  });
+  const offlineAtOpen: Array<boolean> = [];
+  const selectImage = vi.fn(() => offlineAtOpen.push(isOfflineBrowsing()));
+  useProcessStore.getState().setProcess({
+    filesToOpen: { paths: [], skipped: 0, immichAsset: '0a5e1c62-6c0f-4b3e-9d0a-0f6f1f0d2c11' },
+  });
+  function Harness() {
+    useExternalEditSession(selectImage, vi.fn(), selectAlbum, { current: 0 });
+    return null;
+  }
+  root = createRoot(document.createElement('div'));
+  await act(async () => root!.render(createElement(Harness)));
+
+  expect(selectImage).toHaveBeenCalledWith(path);
+  expect(offlineAtOpen).toEqual([false]);
+  await act(async () => finish(true));
 });
