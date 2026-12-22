@@ -224,16 +224,15 @@ mod tests {
         let refused = |command: &str, args: &serde_json::Value| offline_refusal(command, args);
         assert_eq!(refused("set_rating_for_paths", &rate), Some(OFFLINE_REASON));
         assert_eq!(refused("import_files", &import), Some(OFFLINE_REASON));
-        let delete_parent = serde_json::json!({ "path": parent });
-        assert_eq!(
-            refused("delete_folder", &delete_parent),
-            Some(OFFLINE_REASON)
-        );
-        assert_eq!(refused("create_folder", &delete_parent), None);
+        let whole_parent = serde_json::json!({ "path": parent });
+        for command in ["copy_folder", "delete_folder"] {
+            assert_eq!(refused(command, &whole_parent), Some(OFFLINE_REASON));
+        }
+        assert_eq!(refused("create_folder", &whole_parent), None);
         assert_eq!(refused("load_metadata", &rate), None);
 
         library.set_state(RootState::Online);
         assert_eq!(refused("set_rating_for_paths", &rate), None);
-        assert_eq!(refused("delete_folder", &delete_parent), None);
+        assert_eq!(refused("delete_folder", &whole_parent), None);
     }
 }

@@ -128,8 +128,9 @@ const BLOCKED_COMMANDS: &[&str] = &[
     "write_jpeg_metadata_for_paths",
 ];
 
-/// Blocked commands that remove or move the whole folder named by their `path`.
+/// Blocked commands that copy, move or remove the whole folder named by their `path`.
 const WHOLE_FOLDER_COMMANDS: &[&str] = &[
+    "copy_folder",
     "delete_folder",
     "delete_folder_permanently",
     "move_folder",
@@ -975,19 +976,19 @@ fn collect_strings<'a>(value: &'a serde_json::Value, out: &mut Vec<&'a str>) {
 
 /// The backend guard: refuses a file-writing command whose arguments name a path inside an
 /// offline folder, whether or not that folder was opened and whatever the snapshot setting is.
-/// Removing or moving a folder that contains an offline one is refused as well.
+/// Copying, moving or removing a folder that contains an offline one is refused as well.
 pub(crate) fn offline_refusal(command: &str, args: &serde_json::Value) -> Option<&'static str> {
     if !BLOCKED_COMMANDS.contains(&command) {
         return None;
     }
     let mut strings = Vec::new();
     collect_strings(args, &mut strings);
-    let removes_parent = WHOLE_FOLDER_COMMANDS.contains(&command)
+    let takes_offline_child = WHOLE_FOLDER_COMMANDS.contains(&command)
         && args
             .get("path")
             .and_then(|path| path.as_str())
             .is_some_and(|path| contains_offline_folder(Path::new(path)));
-    (removes_parent
+    (takes_offline_child
         || strings
             .iter()
             .any(|text| is_offline_path(&crate::library::sidecars::parse_virtual_path(text).0)))
