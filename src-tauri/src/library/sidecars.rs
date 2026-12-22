@@ -512,9 +512,7 @@ pub async fn apply_auto_straighten_to_paths(
 pub(crate) fn ensure_online(paths: &[String]) -> Result<(), String> {
     let offline = paths
         .iter()
-        .filter(|path| {
-            crate::catalog::index::roots::unavailable_source(&parse_virtual_path(path).0).is_some()
-        })
+        .filter(|path| crate::library::offline::is_offline_path(&parse_virtual_path(path).0))
         .count();
     match offline {
         0 => Ok(()),

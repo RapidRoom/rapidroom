@@ -1,6 +1,11 @@
 //! Read-only browsing of folders whose drive or share is unavailable.
 //!
-//! A live listing leaves a bounded snapshot of its rows in the app cache. When a later listing
+//! Upstream's catalog covers a library folder whose root is unavailable: its rows, tree and
+//! thumbnail keys come from the index, and the root's state feeds the write guard below. This
+//! file adds what the catalog does not have: folders outside the library, and a drive or share
+//! that left an empty mountpoint folder behind, which the catalog still takes for online (#853).
+//!
+//! For those, a live listing leaves a bounded snapshot of its rows in the app cache. When a later listing
 //! fails because the volume is gone (or the share's bare mountpoint is all that is left), the
 //! snapshot is shown instead and file-writing commands under that folder are refused.
 //! Nothing here writes beside the photos.
@@ -415,6 +420,28 @@ fn volume_of(path: &str, mounts: &[MountEntry]) -> Volume {
     }
 }
 
+/// Whether the catalog alone can show `folder` offline: a library folder on the system's own
+/// filesystem. A library folder on another volume keeps its snapshot, because its rows are
+/// dropped from the catalog when only the empty mountpoint is left (#853).
+fn catalog_covers(folder: &Path, volume: &Volume) -> bool {
+    !volume.network && volume.mount_point.is_none() && in_library(folder)
+}
+
+#[cfg(test)]
+pub(crate) fn catalog_covers_with(folder: &Path, mountinfo: &str) -> bool {
+    let volume = volume_of(
+        &folder.to_string_lossy(),
+        &crate::library::linux_mounts::parse_mountinfo(mountinfo),
+    );
+    catalog_covers(folder, &volume)
+}
+
+fn in_library(path: &Path) -> bool {
+    roots::library_roots()
+        .iter()
+        .any(|root| roots::rel_under(&root.mount, path).is_some())
+}
+
 fn save_snapshot_at(
     directory: &Path,
     path: &str,
@@ -470,6 +497,9 @@ pub(crate) fn record_snapshot(
     let images = images.to_vec();
     std::thread::spawn(move || {
         let volume = volume_of(&path, &read_mount_table());
+        if catalog_covers(Path::new(&path), &volume) {
+            return;
+        }
         if let Err(error) = save_snapshot_at(
             &directory,
             &path,
@@ -514,6 +544,7 @@ fn flush_pending() {
             log::warn!("Could not update offline folder EXIF: {error}");
         }
     }
+    let keys = keys_outside_catalog(keys, &read_mount_table());
     if let Err(error) = write_thumbnail_keys(&directory, keys, SystemTime::now()) {
         log::warn!("Could not record offline thumbnail keys: {error}");
     }
@@ -579,7 +610,7 @@ fn apply_exif_updates(
 
 /// Called whenever the thumbnail pipeline produces or finds a thumbnail, so offline browsing
 /// can find it again later without touching the original or its sidecar. Recorded even when
-/// folder snapshots are turned off, because offline catalog folders stay visible then.
+/// folder snapshots are turned off. Photos the catalog covers are left out when it is written.
 pub(crate) fn note_thumbnail(app_handle: &AppHandle, path: &str, small_thumbnail_path: &str) {
     let Some(key) = Path::new(small_thumbnail_path)
         .file_name()
@@ -600,6 +631,20 @@ pub(crate) fn note_thumbnail(app_handle: &AppHandle, path: &str, small_thumbnail
 fn source_folder(path: &str) -> PathBuf {
     let (source, _) = crate::library::sidecars::parse_virtual_path(path);
     source.parent().map(Path::to_path_buf).unwrap_or_default()
+}
+
+fn keys_outside_catalog(
+    mut keys: HashMap<String, String>,
+    mounts: &[MountEntry],
+) -> HashMap<String, String> {
+    let mut covered: HashMap<PathBuf, bool> = HashMap::new();
+    keys.retain(|path, _| {
+        let folder = source_folder(path);
+        !*covered.entry(folder).or_insert_with_key(|folder| {
+            catalog_covers(folder, &volume_of(&folder.to_string_lossy(), mounts))
+        })
+    });
+    keys
 }
 
 fn write_thumbnail_keys(
@@ -661,9 +706,33 @@ pub struct CachedThumbnail {
     preview_path: String,
 }
 
+/// Thumbnail keys of library photos, from the catalog. Outside the library, locating a photo's
+/// catalog root would probe its volume.
+fn catalog_keys(paths: &[String]) -> HashMap<String, String> {
+    let paths: Vec<&String> = paths
+        .iter()
+        .filter(|path| in_library(&crate::library::sidecars::parse_virtual_path(path).0))
+        .collect();
+    let Some(index) = crate::catalog::index::get().filter(|_| !paths.is_empty()) else {
+        return HashMap::new();
+    };
+    index
+        .read(|conn| {
+            let mut keys = HashMap::new();
+            for path in paths {
+                if let Some((key, ..)) = crate::catalog::query::stored_thumbnail(conn, path)? {
+                    keys.insert(path.clone(), key);
+                }
+            }
+            Ok(keys)
+        })
+        .unwrap_or_default()
+}
+
 fn cached_thumbnails_in(
     directory: &Path,
     thumbnail_dir: &Path,
+    catalog: &HashMap<String, String>,
     paths: Vec<String>,
 ) -> Vec<CachedThumbnail> {
     let mut folders: HashMap<PathBuf, Option<ThumbnailKeys>> = HashMap::new();
@@ -675,16 +744,22 @@ fn cached_thumbnails_in(
                 .map(|(stored, _)| stored)
                 .filter(|stored| Path::new(&stored.dir) == folder)
         });
-        let Some(key) = stored.as_ref().and_then(|stored| stored.keys.get(&path)) else {
+        // The recorded key also serves catalog rows that were stored before they had one.
+        let recorded = stored.as_ref().and_then(|stored| stored.keys.get(&path));
+        let cached = catalog
+            .get(&path)
+            .into_iter()
+            .chain(recorded)
+            .find_map(|key| {
+                let small = thumbnail_dir.join(format!("{key}_small.jpg"));
+                let medium = thumbnail_dir.join(format!("{key}_medium.jpg"));
+                let has_small = crate::library::rapidroom_thumbnails::cached_thumbnail(&small);
+                let has_medium = crate::library::rapidroom_thumbnails::cached_thumbnail(&medium);
+                (has_small || has_medium).then_some((small, medium, has_small, has_medium))
+            });
+        let Some((small, medium, has_small, has_medium)) = cached else {
             continue;
         };
-        let small = thumbnail_dir.join(format!("{key}_small.jpg"));
-        let medium = thumbnail_dir.join(format!("{key}_medium.jpg"));
-        let has_small = crate::library::rapidroom_thumbnails::cached_thumbnail(&small);
-        let has_medium = crate::library::rapidroom_thumbnails::cached_thumbnail(&medium);
-        if !has_small && !has_medium {
-            continue;
-        }
         let thumbnail = if has_small { &small } else { &medium };
         let preview = if has_medium { &medium } else { &small };
         found.push(CachedThumbnail {
@@ -705,7 +780,8 @@ pub async fn get_cached_thumbnails(
     let directory = snapshot_dir(&app_handle)?;
     let thumbnail_dir = crate::library::thumbnails::resolve_thumbnail_cache_dir(&app_handle)?;
     tauri::async_runtime::spawn_blocking(move || {
-        cached_thumbnails_in(&directory, &thumbnail_dir, paths)
+        let catalog = catalog_keys(&paths);
+        cached_thumbnails_in(&directory, &thumbnail_dir, &catalog, paths)
     })
     .await
     .map_err(|error| error.to_string())
@@ -899,11 +975,6 @@ fn unreachable_rows(app_handle: &AppHandle, path: &str, listing_failed: bool) ->
         .then_some(snapshot.images.len())
 }
 
-pub(crate) fn snapshot_seen_at(app_handle: &AppHandle, path: &str, recursive: bool) -> Option<u64> {
-    let directory = snapshot_dir(app_handle).ok()?;
-    read_snapshot(&directory, path, recursive).map(|snapshot| snapshot.seen_at)
-}
-
 pub(crate) fn mark_offline(path: &str) {
     let mut folders = OFFLINE_FOLDERS
         .lock()
@@ -993,6 +1064,15 @@ pub(crate) fn offline_refusal(command: &str, args: &serde_json::Value) -> Option
             .iter()
             .any(|text| is_offline_path(&crate::library::sidecars::parse_virtual_path(text).0)))
     .then_some(OFFLINE_REASON)
+}
+
+/// The last check before a sidecar is written, for writes that name no path in a command: a
+/// keyword rename, a catalog import or a background job over many photos.
+pub(crate) fn refuse_offline_write(path: &Path) -> std::io::Result<()> {
+    if is_offline_path(path) {
+        return Err(std::io::Error::other(OFFLINE_REASON));
+    }
+    Ok(())
 }
 
 pub(crate) fn refuse_offline_invoke<R: tauri::Runtime>(
@@ -1351,6 +1431,7 @@ mod tests {
         let found = cached_thumbnails_in(
             cache.path(),
             thumbs.path(),
+            &HashMap::new(),
             vec![
                 "/mnt/share/k/a.arw".to_string(),
                 "/mnt/share/k/b.arw".to_string(),
@@ -1364,6 +1445,34 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(paths, ["/mnt/share/k/a.arw", "/mnt/share/k/a.arw?vc=1"]);
         assert!(found[0].preview_path.ends_with("k1_medium.jpg"));
+    }
+
+    #[test]
+    fn a_catalog_key_wins_unless_its_thumbnail_is_gone() {
+        let cache = tempfile::tempdir().unwrap();
+        let thumbs = tempfile::tempdir().unwrap();
+        for name in ["recorded_small.jpg", "catalog_small.jpg"] {
+            fs::write(thumbs.path().join(name), [0xFF, 0xD8, 0, 0, 0xFF, 0xD9]).unwrap();
+        }
+        let path = "/mnt/share/k/a.arw".to_string();
+        write_thumbnail_keys(
+            cache.path(),
+            HashMap::from([(path.clone(), "recorded".to_string())]),
+            at(1),
+        )
+        .unwrap();
+        let shown = |key: &str| {
+            cached_thumbnails_in(
+                cache.path(),
+                thumbs.path(),
+                &HashMap::from([(path.clone(), key.to_string())]),
+                vec![path.clone()],
+            )
+            .remove(0)
+            .preview_path
+        };
+        assert!(shown("catalog").ends_with("catalog_small.jpg"));
+        assert!(shown("evicted").ends_with("recorded_small.jpg"));
     }
 
     #[test]

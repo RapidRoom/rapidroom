@@ -235,4 +235,48 @@ mod tests {
         assert_eq!(refused("set_rating_for_paths", &rate), None);
         assert_eq!(refused("delete_folder", &whole_parent), None);
     }
+
+    /// Keyword renames, catalog imports and undo name no path that the command guard could see.
+    #[test]
+    fn writers_without_a_path_argument_refuse_an_offline_library() {
+        use crate::library::file_ops::write_file_atomic_unmerged;
+        let library = offline_library(None);
+        let sidecar = PathBuf::from(library.path("a.ARW.rrdata"));
+        let before = fs::read(&sidecar).unwrap();
+        let journal = library.dir.path().join("undo.json");
+        let renamed = serde_json::json!({ "renamedAt": "1", "outcome": { "files": [
+            { "from": library.path("old.ARW"), "to": library.path("a.ARW") }], "images": [] } });
+        fs::write(&journal, renamed.to_string()).unwrap();
+        let link = library.dir.path().join("link.rrdata");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&sidecar, &link).unwrap();
+
+        assert!(write_file_atomic_unmerged(&sidecar, b"{}").is_err());
+        #[cfg(unix)]
+        assert!(write_file_atomic_unmerged(&link, b"{}").is_err());
+        assert!(crate::library::batch_rename::undo_from_journal(&journal).is_err());
+        assert_eq!(fs::read(&sidecar).unwrap(), before);
+        assert!(!Path::new(&library.path("old.ARW")).exists());
+
+        library.set_state(RootState::Online);
+        write_file_atomic_unmerged(&sidecar, b"{}").unwrap();
+        crate::library::batch_rename::undo_from_journal(&journal).unwrap();
+        assert!(Path::new(&library.path("old.ARW")).exists());
+    }
+
+    #[test]
+    fn only_local_library_folders_leave_offline_browsing_to_the_catalog() {
+        let library = offline_library(None);
+        let local = "24 1 0:22 / / rw - btrfs /dev/sda2 rw\n";
+        let mounted = format!(
+            "{local}40 24 8:1 / {} rw - ext4 /dev/sdb1 rw\n",
+            library.folder().display()
+        );
+        let covered = |folder: &Path, mounts: &str| {
+            crate::library::offline::catalog_covers_with(folder, mounts)
+        };
+        assert!(covered(&library.folder(), local));
+        assert!(!covered(&library.folder(), &mounted));
+        assert!(!covered(library.dir.path(), local));
+    }
 }

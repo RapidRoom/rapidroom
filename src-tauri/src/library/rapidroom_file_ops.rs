@@ -4211,6 +4211,7 @@ pub fn write_file_atomic_unmerged(path: &Path, contents: &[u8]) -> std::io::Resu
     if is_card_read_only_path(path) {
         return Err(card_read_only_io_error());
     }
+    crate::library::offline::refuse_offline_write(path)?;
     if path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("rrdata"))
@@ -4224,6 +4225,7 @@ pub fn write_file_atomic_unmerged(path: &Path, contents: &[u8]) -> std::io::Resu
     if is_card_read_only_path(&target) {
         return Err(card_read_only_io_error());
     }
+    crate::library::offline::refuse_offline_write(&target)?;
     let dir = target
         .parent()
         .filter(|dir| !dir.as_os_str().is_empty())

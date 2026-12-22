@@ -2110,13 +2110,13 @@ fn list_folder_with_snapshot(
 
     let ctx = ListingContext::current();
     let catalog_offline = |images: Vec<ImageFile>| {
+        // Keeps the folder write-protected until it lists live again. The root's own state turns
+        // online as soon as the share's empty mountpoint folder is left (#853).
         crate::library::offline::mark_offline(&path);
-        let snapshot_at = crate::library::offline::snapshot_seen_at(&app_handle, &path, recursive)
-            .or_else(|| catalog_last_seen_secs(&path, recursive));
         crate::library::offline::FolderListing {
             images,
             offline: true,
-            snapshot_at,
+            snapshot_at: catalog_last_seen_secs(&path, recursive),
             truncated: false,
         }
     };
@@ -2125,6 +2125,7 @@ fn list_folder_with_snapshot(
         if !files.is_empty() {
             return Ok(catalog_offline(files));
         }
+        // Not in the catalog yet, but maybe in a snapshot of an earlier version.
         return crate::library::offline::resolve_listing(
             &app_handle,
             &path,
