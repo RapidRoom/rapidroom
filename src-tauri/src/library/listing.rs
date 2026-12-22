@@ -179,7 +179,7 @@ pub fn start_metadata_workers(app_handle: tauri::AppHandle) {
                     0,
                     false,
                     &row,
-                    None,
+                    RowOrigin::Disk,
                 );
                 emit_image_metadata_loaded(&app_clone, &item.virtual_path, &file);
                 if Stamp::read(&item.sidecar_path) == stamp {
@@ -263,6 +263,15 @@ impl ImageFile {
     }
 }
 
+#[derive(Clone, Copy)]
+enum RowOrigin<'a> {
+    Disk,
+    Catalog {
+        primary_override: Option<&'a str>,
+        offline: bool,
+    },
+}
+
 fn image_file(
     source_path: &Path,
     virtual_path: String,
@@ -270,12 +279,14 @@ fn image_file(
     size: u64,
     is_cloud_placeholder: bool,
     row: &ImageRow,
-    primary_capture_override: Option<&str>,
+    origin: RowOrigin,
 ) -> ImageFile {
+    let is_offline = matches!(origin, RowOrigin::Catalog { offline: true, .. });
     if is_video_project_file(source_path) {
         return ImageFile {
             is_cloud_placeholder,
             size,
+            is_offline,
             ..ImageFile::placeholder(virtual_path, modified)
         };
     }
@@ -283,9 +294,12 @@ fn image_file(
     let is_virtual_copy = virtual_path.contains("?vc=");
     // A virtual copy shows its original's photo date (#745).
     let capture_time_override = if is_virtual_copy {
-        primary_capture_override
-            .map(str::to_string)
-            .or_else(|| crate::library::capture_dates::photo_capture_override(source_path))
+        match origin {
+            RowOrigin::Disk => crate::library::capture_dates::photo_capture_override(source_path),
+            RowOrigin::Catalog {
+                primary_override, ..
+            } => primary_override.map(str::to_string),
+        }
     } else {
         facts.capture_time_override.clone()
     };
@@ -312,8 +326,8 @@ fn image_file(
         is_video: is_video_file(source_path),
         is_video_project: false,
         group_id: None,
-        needs_ai: !row.pending && needs_ai(facts, source_path),
-        is_offline: false,
+        needs_ai: !is_offline && !row.pending && needs_ai(facts, source_path),
+        is_offline,
         capture_time_override,
     }
 }
@@ -333,6 +347,7 @@ pub fn assign_group_ids(files: &mut [ImageFile], settings: &AppSettings) {
         index: usize,
         source_path: PathBuf,
         key: String,
+        offline: bool,
     }
 
     let candidates: Vec<Candidate> = files
@@ -351,6 +366,7 @@ pub fn assign_group_ids(files: &mut [ImageFile], settings: &AppSettings) {
                 index,
                 source_path,
                 key,
+                offline: file.is_offline,
             }
         })
         .collect();
@@ -364,20 +380,25 @@ pub fn assign_group_ids(files: &mut [ImageFile], settings: &AppSettings) {
     }
 
     if require_matching_exif {
-        let groupable_paths: Vec<PathBuf> = stem_groups
+        let (offline, online): (Vec<&Candidate>, Vec<&Candidate>) = stem_groups
             .values()
             .filter(|candidates| candidates.len() >= 2)
-            .flat_map(|candidates| candidates.iter().map(|c| c.source_path.clone()))
-            .collect();
-        let exif_dates: HashMap<PathBuf, Option<chrono::DateTime<chrono::Utc>>> = groupable_paths
+            .flatten()
+            .partition(|candidate| candidate.offline);
+        let mut exif_dates: HashMap<PathBuf, Option<chrono::DateTime<chrono::Utc>>> = online
             .par_iter()
-            .map(|p| {
+            .map(|candidate| {
                 (
-                    p.clone(),
-                    crate::metadata::exif_processing::try_get_exif_creation_date(p),
+                    candidate.source_path.clone(),
+                    crate::metadata::exif_processing::try_get_exif_creation_date(
+                        &candidate.source_path,
+                    ),
                 )
             })
             .collect();
+        exif_dates.extend(rapidroom_offline::creation_dates(
+            offline.iter().map(|candidate| &candidate.source_path),
+        ));
 
         stem_groups.retain(|_, candidates| {
             if candidates.len() < 2 {
@@ -451,12 +472,14 @@ fn shown_exif(virtual_path: &str) -> Option<(String, HashMap<String, String>)> {
 
 const INDEXED_PHOTOS: &str =
     "FROM dirs d JOIN files f ON f.dir_id = d.dir_id JOIN images i ON i.file_id = f.file_id
-  WHERE d.root_id = ?1 AND d.rel_path = ?2
-    AND f.kind = 'photo' AND f.cloud = 0 AND f.exif_state IN (1, 2) AND i.pending = 0";
+  WHERE d.root_id = ?1 AND d.rel_path = ?2";
+const CURRENT_PHOTOS: &str =
+    "AND f.kind = 'photo' AND f.cloud = 0 AND f.exif_state IN (1, 2) AND i.pending = 0";
 
 fn indexed_photos<T>(
     paths: &[String],
     columns: &str,
+    filter: &str,
     read: impl Fn(&rusqlite::Row) -> rusqlite::Result<T>,
 ) -> Vec<Option<T>> {
     let mut found: Vec<Option<T>> = paths.iter().map(|_| None).collect();
@@ -480,7 +503,7 @@ fn indexed_photos<T>(
     index::barrier();
     let _ = index.read(|conn| {
         let mut statement = conn.prepare_cached(&format!(
-            "SELECT f.name, i.copy_tag, {columns} {INDEXED_PHOTOS}"
+            "SELECT f.name, i.copy_tag, {columns} {INDEXED_PHOTOS} {filter}"
         ))?;
         for (dir, wanted) in &by_dir {
             let Some((root, rel)) = roots::locate_dir(dir) else {
@@ -500,8 +523,8 @@ fn indexed_photos<T>(
     found
 }
 
-fn indexed_exif(paths: &[String]) -> Vec<Option<Option<HashMap<String, String>>>> {
-    indexed_photos(paths, "f.exif", |row| {
+fn indexed_exif(paths: &[String], filter: &str) -> Vec<Option<Option<HashMap<String, String>>>> {
+    indexed_photos(paths, "f.exif", filter, |row| {
         let map: HashMap<String, String> = row
             .get::<_, Option<String>>(2)?
             .and_then(|text| serde_json::from_str(&text).ok())
@@ -528,8 +551,22 @@ fn read_exif_files(paths: &[&String], is_hdd: bool) -> HashMap<String, HashMap<S
     }
 }
 
-fn exif_for_paths(paths: &[String], is_hdd: bool) -> HashMap<String, HashMap<String, String>> {
-    let indexed = indexed_exif(paths);
+fn exif_for_paths(
+    paths: &[String],
+    is_hdd: bool,
+    all_offline: bool,
+) -> HashMap<String, HashMap<String, String>> {
+    let (offline, online) = rapidroom_offline::split(paths, all_offline);
+    let mut exif = online_exif_for_paths(&online, is_hdd);
+    exif.extend(rapidroom_offline::exif(offline));
+    exif
+}
+
+fn online_exif_for_paths(
+    paths: &[String],
+    is_hdd: bool,
+) -> HashMap<String, HashMap<String, String>> {
+    let indexed = indexed_exif(paths, CURRENT_PHOTOS);
     let unindexed: Vec<&String> = paths
         .iter()
         .zip(&indexed)
@@ -567,10 +604,11 @@ impl From<ExifColumns> for SortValues {
     }
 }
 
-fn sort_values_for_paths(paths: &[String], is_hdd: bool) -> Vec<SortValues> {
-    let indexed = indexed_photos(
+fn indexed_sort_values(paths: &[String], filter: &str) -> Vec<Option<SortValues>> {
+    indexed_photos(
         paths,
         "i.capture_time, i.iso, i.shutter, i.aperture, i.focal",
+        filter,
         |row| {
             Ok(SortValues(
                 row.get(2)?,
@@ -580,7 +618,25 @@ fn sort_values_for_paths(paths: &[String], is_hdd: bool) -> Vec<SortValues> {
                 row.get(6)?,
             ))
         },
-    );
+    )
+}
+
+fn sort_values_for_paths(paths: &[String], is_hdd: bool, all_offline: bool) -> Vec<SortValues> {
+    let (offline, online) = rapidroom_offline::split(paths, all_offline);
+    let mut values: HashMap<String, SortValues> = online_sort_values(&online, is_hdd)
+        .into_iter()
+        .zip(online)
+        .map(|(values, path)| (path, values))
+        .collect();
+    values.extend(rapidroom_offline::sort_values(offline));
+    paths
+        .iter()
+        .map(|path| values.remove(path).unwrap_or_default())
+        .collect()
+}
+
+fn online_sort_values(paths: &[String], is_hdd: bool) -> Vec<SortValues> {
+    let indexed = indexed_sort_values(paths, CURRENT_PHOTOS);
     let unindexed: Vec<&String> = paths
         .iter()
         .zip(&indexed)
@@ -626,6 +682,7 @@ pub async fn read_exif_for_paths(
     paths: Vec<String>,
     folder_path: Option<String>,
     recursive: Option<bool>,
+    offline: Option<bool>,
     app_handle: AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<HashMap<String, HashMap<String, String>>, String> {
@@ -640,9 +697,14 @@ pub async fn read_exif_for_paths(
                 })
                 .collect()
         } else {
-            exif_for_paths(&paths, is_hdd)
+            exif_for_paths(&paths, is_hdd, offline.unwrap_or(false))
         };
-        if !is_read_only && let Some(folder_path) = folder_path.as_deref() {
+        // Rewriting the snapshot of an offline folder would move its "last seen" date.
+        if !is_read_only
+            && let Some(folder_path) = folder_path.as_deref()
+            && !offline.unwrap_or(false)
+            && !crate::library::offline::is_offline_path(Path::new(folder_path))
+        {
             crate::library::offline::queue_snapshot_exif(
                 &app_handle,
                 folder_path,
@@ -658,9 +720,13 @@ pub async fn read_exif_for_paths(
 #[tauri::command]
 pub async fn read_sort_values(
     paths: Vec<String>,
+    offline: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<SortValues>, String> {
-    read_exif_gated(state, move |is_hdd| sort_values_for_paths(&paths, is_hdd)).await
+    read_exif_gated(state, move |is_hdd| {
+        sort_values_for_paths(&paths, is_hdd, offline.unwrap_or(false))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1299,7 +1365,10 @@ fn rows_to_image_files(dir: &Path, files: &[FileRow]) -> Vec<ImageFile> {
                         file.stamp.size,
                         file.cloud,
                         image,
-                        primary_override,
+                        RowOrigin::Catalog {
+                            primary_override,
+                            offline: false,
+                        },
                     )
                 })
                 .collect::<Vec<_>>()
@@ -1384,18 +1453,18 @@ fn stored_image(
         .iter()
         .find(|row| row.copy_tag.is_empty())
         .and_then(|row| row.facts.capture_time_override.as_deref());
-    ImageFile {
-        is_offline: offline,
-        ..image_file(
-            source,
-            virtual_path,
-            file.stamp.modified_secs(),
-            file.stamp.size,
-            file.cloud,
-            image,
+    image_file(
+        source,
+        virtual_path,
+        file.stamp.modified_secs(),
+        file.stamp.size,
+        file.cloud,
+        image,
+        RowOrigin::Catalog {
             primary_override,
-        )
-    }
+            offline,
+        },
+    )
 }
 
 const VOLUME_SYSTEM_DIRS: [&str; 4] = [
@@ -1841,7 +1910,7 @@ fn disk_images(paths: Vec<String>) -> Vec<ImageFile> {
                 member.stamp.size,
                 member.cloud,
                 &row,
-                None,
+                RowOrigin::Disk,
             );
             (file, member.loose(row))
         })
@@ -1984,6 +2053,8 @@ fn collect_card_images<E: Send>(
 
 #[path = "rapidroom_listing.rs"]
 mod rapidroom_listing;
+#[path = "rapidroom_listing_offline.rs"]
+mod rapidroom_offline;
 pub(crate) use rapidroom_listing::exif_for_path;
 
 fn list_folder_with_snapshot(
@@ -2099,7 +2170,7 @@ fn build_image_file(row: rapidroom_listing::ListingRow, modified: u64, size: u64
         size,
         is_cloud_placeholder(&source),
         &row,
-        None,
+        RowOrigin::Disk,
     )
 }
 

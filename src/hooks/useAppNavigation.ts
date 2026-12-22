@@ -121,10 +121,10 @@ const loadExifForImages = async (
 
   const { exifByPath: previousExif, exifSortValues: previousSortValues } = useLibraryStore.getState();
   const knownSortValues: typeof previousSortValues = {};
-  const offline = useLibraryStore.getState().offlineFolder?.path === expectedFolderPath;
   const snapshotArgs = {
     folderPath: expectedFolderPath,
     recursive: useSettingsStore.getState().appSettings?.libraryViewMode === LibraryViewMode.Recursive,
+    ...(isOfflineBrowsing() ? { offline: true } : {}),
   };
   const knownExif: Record<string, Record<string, string>> = {};
   for (const file of files) {
@@ -133,7 +133,7 @@ const loadExifForImages = async (
     if (previousSortValues[file.path]) knownSortValues[file.path] = previousSortValues[file.path];
   }
 
-  if (files.length === 0 || offline) {
+  if (files.length === 0) {
     setLibrary({ imageList: files, exifByPath: knownExif, exifSortValues: knownSortValues });
     return;
   }
@@ -648,9 +648,7 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
         }
         setLibrary({
           offlineFolder:
-            listing.offline && listing.snapshotAt !== null && path
-              ? { path, snapshotAt: listing.snapshotAt, truncated: listing.truncated }
-              : null,
+            listing.offline && path ? { path, snapshotAt: listing.snapshotAt, truncated: listing.truncated } : null,
           ...(listing.offline ? { similaritySearch: null } : {}),
         });
 

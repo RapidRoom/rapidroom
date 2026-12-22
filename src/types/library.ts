@@ -297,8 +297,8 @@ export interface FolderListing {
 
 export interface OfflineFolder {
   path: string;
-  /** When a live listing last matched the snapshot (seconds). */
-  snapshotAt: number;
+  /** When a live listing last matched the snapshot (seconds), if known. */
+  snapshotAt: number | null;
   /** The folder had more photos than the snapshot keeps. */
   truncated?: boolean;
 }

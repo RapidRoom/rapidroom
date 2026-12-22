@@ -810,7 +810,9 @@ export default function MainLibrary(props: MainLibraryProps) {
           <CloudOff size={18} className="shrink-0 text-amber-400" />
           <div className="min-w-0 flex-1">
             <div className="font-semibold">
-              {t('library.offline.banner', { date: new Date(offlineFolder.snapshotAt * 1000).toLocaleString() })}
+              {offlineFolder.snapshotAt === null
+                ? t('library.offline.folderTooltip')
+                : t('library.offline.banner', { date: new Date(offlineFolder.snapshotAt * 1000).toLocaleString() })}
             </div>
             <div className="text-xs text-text-secondary">
               {t('library.offline.actionUnavailable')}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clearThumbnailQueue, requestThumbnails } from '../utils/thumbnails';
+import { clearThumbnailQueue, loadSortValues, requestThumbnails } from '../utils/thumbnails';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -46,5 +46,17 @@ describe('offline thumbnails', () => {
 
     requestThumbnails(['/offline/a.jpg', '/offline/missing.jpg']);
     expect(lookup).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('sorting an offline folder', () => {
+  it('asks for catalog values only', async () => {
+    mockCommand(Invokes.ReadSortValues, () => [[null, 800, null, null, null]]);
+    useLibraryStore.setState({ offlineFolder: { path: '/offline', snapshotAt: 123 } });
+
+    await loadSortValues(['/offline/a.jpg']);
+
+    expect(invoke).toHaveBeenCalledWith(Invokes.ReadSortValues, { paths: ['/offline/a.jpg'], offline: true });
+    expect(useLibraryStore.getState().exifSortValues['/offline/a.jpg']?.[1]).toBe(800);
   });
 });

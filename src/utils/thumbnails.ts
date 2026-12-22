@@ -20,13 +20,17 @@ let flushFrame: number | null = null;
 
 const EXIF_CHUNK_SIZE = 2000;
 
+// While an offline folder is shown, the backend answers from the catalog and never opens the files.
+const offlineArgs = () => (useLibraryStore.getState().offlineFolder ? { offline: true } : {});
+
 export const readSortValues = async (paths: string[]) => {
+  const offline = offlineArgs();
   const chunks: string[][] = [];
   for (let i = 0; i < paths.length; i += EXIF_CHUNK_SIZE) chunks.push(paths.slice(i, i + EXIF_CHUNK_SIZE));
   const values: Record<string, ExifSortValues> = {};
   await Promise.all(
     chunks.map((chunk) =>
-      invoke<ExifSortValues[]>(Invokes.ReadSortValues, { paths: chunk })
+      invoke<ExifSortValues[]>(Invokes.ReadSortValues, { paths: chunk, ...offline })
         .then((result) => chunk.forEach((path, i) => (values[path] = result[i])))
         .catch((err) => console.error('Failed to read sort values:', err)),
     ),
@@ -50,10 +54,12 @@ export const loadExif = async (paths: string[]) => {
   const missing = paths.filter((path) => !exifByPath[path] && !exifRequested.has(path));
   missing.forEach((path) => exifRequested.add(path));
   const generation = requestGeneration;
+  const offline = offlineArgs();
   for (let i = 0; i < missing.length; i += EXIF_CHUNK_SIZE) {
     try {
       const exif = await invoke<Record<string, Record<string, string>>>(Invokes.ReadExifForPaths, {
         paths: missing.slice(i, i + EXIF_CHUNK_SIZE),
+        ...offline,
       });
       if (generation !== requestGeneration) return;
       if (Object.keys(exif).length > 0) {
