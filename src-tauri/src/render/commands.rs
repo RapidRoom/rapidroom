@@ -504,6 +504,10 @@ pub async fn generate_uncropped_preview(
 
         let mask_definitions: Vec<MaskDefinition> = parse_mask_definitions(&adjustments_clone);
 
+        // Shapes were re-anchored to the unrotated frame above, and this
+        // source is unrotated: Refine edge must read its guide unrotated too.
+        let mut mask_adjustments = adjustments_clone.clone();
+        mask_adjustments["rotation"] = serde_json::json!(0.0);
         let mask_bitmaps = get_cached_or_generate_masks(
             &state,
             &path,
@@ -512,7 +516,7 @@ pub async fn generate_uncropped_preview(
             preview_height,
             scale_for_gpu,
             (0.0, 0.0),
-            &adjustments_clone,
+            &mask_adjustments,
             None,
         )
         .bitmaps;

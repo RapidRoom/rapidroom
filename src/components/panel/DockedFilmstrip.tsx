@@ -17,6 +17,7 @@ import { buildJustifiedRows } from './library/LibraryGrid';
 import { Row } from './library/LibraryItems';
 import { useFilmstripActivePath } from './Filmstrip';
 import { QuickFilterControls, useQuickFilterToggle } from './QuickFilter';
+import { followScrollBehavior } from '../../utils/rapidroom/followScrollBehavior';
 
 const OUTER_PADDING = 12;
 const ITEM_GAP = 12;
@@ -216,7 +217,7 @@ export default function DockedFilmstrip({
       const rowHeight = getRowHeight(activeRowIndex);
       element.scrollTo({ top: Math.max(0, rowTop - (size.height - rowHeight) / 2), behavior: 'instant' });
     } else {
-      listHandle.scrollToRow({ index: activeRowIndex, align: 'smart', behavior: 'smooth' });
+      listHandle.scrollToRow({ index: activeRowIndex, align: 'smart', behavior: followScrollBehavior() });
     }
     scrolledPathRef.current = activePath;
   }, [listHandle, activeRowIndex, activePath, getRowHeight, size.height]);

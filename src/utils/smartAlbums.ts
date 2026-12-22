@@ -74,6 +74,7 @@ export function parseSmartAlbumRules(value: unknown): SmartAlbumRules | null {
       ...(filter.editedStatus !== undefined ? { editedStatus } : {}),
       ...(filter.flagStatus !== undefined ? { flagStatus } : {}),
       ...(filter.denoiseStatus !== undefined ? { denoiseStatus } : {}),
+      ...(filter.dateMismatch !== undefined ? { dateMismatch: filter.dateMismatch === true } : {}),
     },
     search: { ...search, tags, text: search.text, mode: search.mode },
     sort: { ...sort, key: sort.key, order: sort.order },

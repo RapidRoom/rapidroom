@@ -706,6 +706,7 @@ pub fn render_look(
             MaskContent {
                 image: None,
                 patches,
+                frame: None,
             },
         );
         let containers = source

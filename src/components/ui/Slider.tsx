@@ -23,6 +23,16 @@ import { useSliderResetResolver } from '../../context/SliderResetContext';
 import { useLiveValues, useSliderKeyframe } from '../../context/SliderKeyframeContext';
 import { useClassicVariant } from '../../hooks/rapidroom/useClassicLook';
 import { classicSpacedSign } from '../../utils/rapidroom/classicTokens';
+import {
+  arrowKeyDirection,
+  nextSliderValue,
+  sliderSteps,
+  stepSizeForModifiers,
+  wheelAdjustsSlider,
+  type SliderStepSize,
+} from '../../utils/rapidroom/sliderSteps';
+import { adjacentSliderValue } from '../../utils/rapidroom/sliderFieldOrder';
+import { useSliderWheelFocus } from '../../hooks/rapidroom/useSliderWheelFocus';
 
 export type SliderChangeEvent =
   | React.ChangeEvent<HTMLInputElement>
@@ -47,7 +57,9 @@ interface SliderDensityScopeProps extends React.HTMLAttributes<HTMLDivElement> {
 
 export const SliderDensityScope = ({ density, children, ...divProps }: SliderDensityScopeProps) => (
   <SliderDensityContext.Provider value={density}>
-    <div {...divProps}>{children}</div>
+    <div data-slider-panel="" {...divProps}>
+      {children}
+    </div>
   </SliderDensityContext.Provider>
 );
 
@@ -161,8 +173,13 @@ const Slider = ({
   const liveEditRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const rangeInputRef = useRef<HTMLInputElement | null>(null);
+  const editStartRef = useRef<number | null>(null);
+  const editCancelledRef = useRef(false);
+  const editAppliedRef = useRef(false);
   const [isLabelHovered, setIsLabelHovered] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const wheelFocus = useSliderWheelFocus(containerRef, rangeInputRef);
+  const steps = useMemo(() => sliderSteps({ resetKey, min, max, step }), [resetKey, min, max, step]);
   const labelTextRef = useRef<HTMLSpanElement>(null);
   const labelRef = labelTextRef;
   const [isLabelTruncated, setIsLabelTruncated] = useState(false);
@@ -316,8 +333,29 @@ const Slider = ({
     };
   }, []);
 
-  const wheelStateRef = useRef({ disabled, value, min, max, step, decimalPlaces });
-  wheelStateRef.current = { disabled, value, min, max, step, decimalPlaces };
+  const wheelStateRef = useRef({ disabled });
+  wheelStateRef.current = { disabled };
+
+  const nudgeRef = useRef<(direction: 1 | -1, size: SliderStepSize) => void>(() => {});
+  nudgeRef.current = (direction, size) => {
+    claimSpeedEdit();
+    const clampedValue = nextSliderValue({ value, direction, size, steps, min, max, step });
+
+    if (clampedValue !== value && !isNaN(clampedValue)) {
+      isWheelActivelyChangingRef.current = true;
+      setDisplayValue(clampedValue);
+      setInputValue(String(clampedValue));
+
+      if (wheelTimeoutRef.current !== undefined) {
+        window.clearTimeout(wheelTimeoutRef.current);
+      }
+      wheelTimeoutRef.current = window.setTimeout(() => {
+        isWheelActivelyChangingRef.current = false;
+      }, 150);
+
+      onChange({ target: { value: clampedValue } });
+    }
+  };
 
   useEffect(() => {
     if (!disabled) return;
@@ -347,38 +385,14 @@ const Slider = ({
     if (!sliderElement) return;
 
     const handleWheel = (event: WheelEvent) => {
-      const { disabled, value, min, max, step, decimalPlaces } = wheelStateRef.current;
-      if (disabled || !event.shiftKey) {
+      const focused = wheelFocus.hasFocus() && !wheelFocus.midScroll(event);
+      if (wheelStateRef.current.disabled || !wheelAdjustsSlider({ focused, shiftKey: event.shiftKey })) {
         return;
       }
 
       event.preventDefault();
-      claimSpeedEdit();
-      const direction = -Math.sign(event.deltaY || event.deltaX);
-      const newValue = value + direction * step;
-      const roundedNewValue = parseFloat(newValue.toFixed(decimalPlaces));
-
-      const clampedValue = Math.max(min, Math.min(max, roundedNewValue));
-
-      if (clampedValue !== value && !isNaN(clampedValue)) {
-        isWheelActivelyChangingRef.current = true;
-        setDisplayValue(clampedValue);
-        setInputValue(String(clampedValue));
-
-        if (wheelTimeoutRef.current !== undefined) {
-          window.clearTimeout(wheelTimeoutRef.current);
-        }
-        wheelTimeoutRef.current = window.setTimeout(() => {
-          isWheelActivelyChangingRef.current = false;
-        }, 150);
-
-        const syntheticEvent = {
-          target: {
-            value: clampedValue,
-          },
-        };
-        onChangeRef.current(syntheticEvent);
-      }
+      const direction = wheelFocus.direction(event);
+      if (direction !== 0) nudgeRef.current(direction, event.ctrlKey ? 'fine' : 'normal');
     };
 
     sliderElement.addEventListener('wheel', handleWheel, { passive: false });
@@ -386,7 +400,7 @@ const Slider = ({
     return () => {
       sliderElement.removeEventListener('wheel', handleWheel);
     };
-  }, []);
+  }, [wheelFocus]);
 
   // Handle Dragging
   useEffect(() => {
@@ -585,6 +599,7 @@ const Slider = ({
       return;
     }
     e.preventDefault();
+    wheelFocus.press();
 
     const rect = e.currentTarget.getBoundingClientRect();
     const fraction = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
@@ -683,6 +698,9 @@ const Slider = ({
     if (disabled) return;
 
     const shown = formatValue(numericValue);
+    editStartRef.current = numericValue;
+    editCancelledRef.current = false;
+    editAppliedRef.current = false;
     liveEditRef.current = isLive ? parseFloat(shown) : null;
     if (isLive) setInputValue(shown);
     setIsEditing(true);
@@ -691,6 +709,7 @@ const Slider = ({
   const applyTypedValue = (next: number) => {
     if (next === liveEditRef.current) return;
     if (liveEditRef.current !== null) liveEditRef.current = next;
+    editAppliedRef.current = true;
     onChange({ target: { value: next } });
   };
 
@@ -710,6 +729,11 @@ const Slider = ({
   };
 
   const handleInputCommit = () => {
+    if (editCancelledRef.current) {
+      editCancelledRef.current = false;
+      setIsEditing(false);
+      return;
+    }
     if (disabled) {
       setInputValue(String(value));
       setIsEditing(false);
@@ -748,7 +772,10 @@ const Slider = ({
       e.currentTarget.blur();
     } else if (e.key === 'Escape') {
       e.stopPropagation();
-      setInputValue(String(value));
+      const start = editStartRef.current;
+      if (editAppliedRef.current && start !== null && start !== numericValue) onChange({ target: { value: start } });
+      editCancelledRef.current = true;
+      setInputValue(String(start ?? value));
       setIsEditing(false);
       e.currentTarget.blur();
     } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -757,15 +784,42 @@ const Slider = ({
       if (isNaN(currentNum)) {
         currentNum = value;
       }
-      const direction = e.key === 'ArrowUp' ? 1 : -1;
-      const newValue = currentNum + direction * step;
-      const snappedNewValue = snapToStep(newValue);
-      setInputValue(String(snappedNewValue));
-      applyTypedValue(snappedNewValue);
+      const newValue = nextSliderValue({
+        value: currentNum,
+        direction: arrowKeyDirection(e.key) as 1 | -1,
+        size: stepSizeForModifiers(e),
+        steps,
+        min,
+        max,
+        step,
+      });
+      setInputValue(String(newValue));
+      applyTypedValue(newValue);
+    } else if (e.key === 'Tab') {
+      const next = containerRef.current && adjacentSliderValue(containerRef.current, e.shiftKey ? -1 : 1);
+      if (next) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleInputCommit();
+        next.click();
+      }
     }
   };
 
   const handleRangeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const direction = arrowKeyDirection(e.key);
+    if (direction !== 0 && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      if (!disabled) nudgeRef.current(direction, stepSizeForModifiers(e));
+      return;
+    }
+    if (e.key === 'Escape') {
+      // The first Escape only gives the keys back; it does not also leave the view.
+      e.preventDefault();
+      wheelFocus.release();
+      e.currentTarget.blur();
+      return;
+    }
     if (e.ctrlKey || e.metaKey) {
       e.currentTarget.blur();
       return;
@@ -832,6 +886,7 @@ const Slider = ({
       className={`text-sm text-text-primary w-full text-right select-none ${isCompact ? 'tabular-nums ' : ''}${
         classic ? 'classic-slider-value ' : ''
       }${disabled ? '' : 'cursor-text'}`}
+      data-slider-value={disabled ? undefined : ''}
       onClick={disabled ? undefined : handleValueClick}
       onDoubleClick={disabled ? undefined : handleReset}
       data-tooltip={disabled ? undefined : t('ui.slider.clickToEdit')}
@@ -908,6 +963,7 @@ const Slider = ({
           disabled ? 'opacity-50 cursor-not-allowed' : ''
         }`}
         ref={containerRef}
+        data-slider-row=""
         data-speed-edit-id={speedEditId}
         {...influenceAttributes(disabled ? null : influence)}
         onPointerDownCapture={disabled ? undefined : claimSpeedEdit}
@@ -929,6 +985,7 @@ const Slider = ({
     <div
       className={`mb-2 group${keyframe ? ' relative group/keyframe' : ''} ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
       ref={containerRef}
+      data-slider-row=""
       data-speed-edit-id={speedEditId}
       {...influenceAttributes(disabled ? null : influence)}
       onPointerDownCapture={disabled ? undefined : claimSpeedEdit}

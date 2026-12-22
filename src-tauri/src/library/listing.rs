@@ -35,6 +35,7 @@ pub(crate) struct ImageFileMetadata {
     pub(crate) is_raw: bool,
     pub(crate) stack: Option<crate::library::photo_stacks::StackMember>,
     pub(crate) needs_ai: bool,
+    pub(crate) capture_time_override: Option<String>,
 }
 
 pub fn rating_and_edited(path_str: &str, settings: &AppSettings) -> (u8, bool) {
@@ -93,6 +94,14 @@ pub(crate) fn resolve_image_metadata(
         stack: metadata.stack.clone(),
         is_raw,
         needs_ai,
+        // A virtual copy shows its original's photo date (#745).
+        capture_time_override: if sidecar_path
+            == crate::metadata::sidecar::get_primary_sidecar_path(image_path)
+        {
+            metadata.capture_time_override
+        } else {
+            crate::library::capture_dates::photo_capture_override(image_path)
+        },
     }
 }
 
@@ -106,6 +115,7 @@ fn emit_image_metadata_loaded(app_handle: &AppHandle, path: &str, metadata: &Ima
             "is_edited": metadata.is_edited,
             "tags": metadata.tags,
             "needs_ai": metadata.needs_ai,
+            "capture_time_override": metadata.capture_time_override,
             "stack": if path.contains("?vc=") { None } else { metadata.stack.as_ref() },
         }),
     );
@@ -184,12 +194,14 @@ pub fn start_metadata_workers(app_handle: tauri::AppHandle) {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ImageFile {
     pub path: String,
-    modified: u64,
-    is_edited: bool,
-    rating: u8,
+    pub(crate) modified: u64,
+    #[serde(default)]
+    pub(crate) size: u64,
+    pub(crate) is_edited: bool,
+    pub(crate) rating: u8,
     flag: Option<ImageFlag>,
     tags: Option<Vec<String>>,
-    exif: Option<HashMap<String, String>>,
+    pub(crate) exif: Option<HashMap<String, String>>,
     is_virtual_copy: bool,
     is_cloud_placeholder: bool,
     is_raw: bool,
@@ -202,6 +214,8 @@ pub struct ImageFile {
     stack: Option<crate::library::photo_stacks::StackMember>,
     #[serde(default)]
     needs_ai: bool,
+    #[serde(default)]
+    capture_time_override: Option<String>,
 }
 
 impl ImageFile {
@@ -212,6 +226,7 @@ impl ImageFile {
         Self {
             path,
             modified,
+            size: 0,
             is_edited: false,
             rating: 0,
             flag: None,
@@ -225,6 +240,7 @@ impl ImageFile {
             group_id: None,
             stack: None,
             needs_ai: false,
+            capture_time_override: None,
         }
     }
 }
@@ -332,6 +348,9 @@ fn exif_read_pool() -> Option<&'static rayon::ThreadPool> {
 pub async fn read_exif_for_paths(
     paths: Vec<String>,
     read_only: Option<bool>,
+    folder_path: Option<String>,
+    recursive: Option<bool>,
+    app_handle: AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<HashMap<String, HashMap<String, String>>, String> {
     let is_hdd = state
@@ -352,6 +371,15 @@ pub async fn read_exif_for_paths(
         } else {
             paths.par_iter().filter_map(process_path).collect()
         };
+
+        if let Some(folder_path) = folder_path.as_deref() {
+            crate::library::offline::queue_snapshot_exif(
+                &app_handle,
+                folder_path,
+                recursive.unwrap_or(false),
+                &exif_data,
+            );
+        }
 
         Ok(exif_data)
     })
@@ -479,6 +507,7 @@ struct ListedImage {
     path: PathBuf,
     file_name: String,
     modified: u64,
+    size: u64,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -490,12 +519,14 @@ pub fn build_image_file(
     sidecar_path: &Path,
     sidecar_exists: bool,
     modified: u64,
+    size: u64,
     is_cloud_placeholder: bool,
     read_only: bool,
 ) -> ImageFile {
     if is_video_project_file(source_path) {
         return ImageFile {
             is_cloud_placeholder,
+            size,
             ..ImageFile::placeholder(virtual_path, modified)
         };
     }
@@ -522,6 +553,7 @@ pub fn build_image_file(
                 stack: None,
                 is_raw: crate::decode::formats::is_raw_file(source_path),
                 needs_ai: false,
+                capture_time_override: None,
             }
         } else {
             resolve_image_metadata(
@@ -537,6 +569,7 @@ pub fn build_image_file(
     ImageFile {
         path: virtual_path,
         modified,
+        size,
         is_edited: metadata.is_edited,
         tags: metadata.tags,
         exif: None,
@@ -554,6 +587,7 @@ pub fn build_image_file(
         },
         is_cloud_placeholder,
         needs_ai: metadata.needs_ai,
+        capture_time_override: metadata.capture_time_override,
     }
 }
 
@@ -592,6 +626,7 @@ fn collect_image_files<E: Send>(
                         &row.sidecar_path,
                         row.sidecar_exists,
                         image.modified,
+                        image.size,
                         is_cloud_placeholder,
                         false,
                     )
@@ -608,8 +643,8 @@ fn collect_image_files<E: Send>(
 pub async fn list_images_in_dir(
     path: String,
     app_handle: AppHandle,
-) -> Result<Vec<ImageFile>, String> {
-    tauri::async_runtime::spawn_blocking(move || list_images_in_dir_blocking(path, app_handle))
+) -> Result<crate::library::offline::FolderListing, String> {
+    tauri::async_runtime::spawn_blocking(move || list_folder_with_snapshot(path, false, app_handle))
         .await
         .map_err(|e| format!("Task failed: {}", e))?
 }
@@ -618,8 +653,8 @@ pub async fn list_images_in_dir(
 pub async fn list_images_recursive(
     path: String,
     app_handle: AppHandle,
-) -> Result<Vec<ImageFile>, String> {
-    tauri::async_runtime::spawn_blocking(move || list_images_recursive_blocking(path, app_handle))
+) -> Result<crate::library::offline::FolderListing, String> {
+    tauri::async_runtime::spawn_blocking(move || list_folder_with_snapshot(path, true, app_handle))
         .await
         .map_err(|e| format!("Task failed: {}", e))?
 }

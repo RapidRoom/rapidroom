@@ -526,6 +526,7 @@ export function ViewOptionsDropdown({
     (filterCriteria.editedStatus && filterCriteria.editedStatus !== EditedStatus.All) ||
     (filterCriteria.flagStatus && filterCriteria.flagStatus !== FlagStatus.All) ||
     (filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all') ||
+    !!filterCriteria.dateMismatch ||
     sharpnessFilterActive(filterCriteria) ||
     (filterCriteria.colors && filterCriteria.colors.length > 0);
 
@@ -668,6 +669,15 @@ export function ViewOptionsDropdown({
             />
           </ViewOptionSection>
 
+          <ViewOptionSection title={t('library.filters.dateMismatch')}>
+            <Switch
+              id="date-mismatch-filter"
+              label={t('library.filters.dateMismatch')}
+              checked={!!filterCriteria.dateMismatch}
+              onChange={(checked) => setFilterCriteria({ dateMismatch: checked })}
+              trackClassName="bg-surface"
+            />
+          </ViewOptionSection>
           <SharpnessFilterSection filterCriteria={filterCriteria} setFilterCriteria={setFilterCriteria} />
 
           <ViewOptionSection title={t('library.header.viewOptions.filterByEdited', 'Filter by Edit Status')}>

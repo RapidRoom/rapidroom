@@ -1,0 +1,15 @@
+{
+  "id": "mask-refine-edge",
+  "title": "Refine edge for masks",
+  "category": "feature",
+  "landed": "2026-12-11",
+  "authors": ["yojen7"],
+  "source": "Greycard by jessolmstead (jessolmstead/greycard@787755d9, refine_edge.rs and refine.rs, GPL-3.0-or-later), ported for RapidRoom with Claude Code; colour guided filter of He, Sun and Tang (2013) in the fast form of He and Sun (2015)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "A Refine Edge slider for each mask fits its edge to the photo's edges, so a roughly drawn mask follows a skyline or a subject.",
+  "notes": "Each mask has a Refine Edge slider (0 to 100, default 0) under Opacity. Above 0, the combined mask (all its components, after they are added, subtracted or intersected, before the mask's Invert and Opacity) is filtered with a colour guided filter against the photo in Oklab: where the photo has an edge near the mask's edge, the mask takes the photo's edge; where the photo is flat, a hard edge becomes a soft ramp. The slider sets the reach, from about 0.1 % to 1.5 % of the photo's long side each way, so the preview and exports of any size agree. The guide is the same photo colour and luminance masks read (lens and transform corrections applied, before the user's adjustments), and the filter's threshold follows Exposure. At 0, and for every mask saved before this change, the mask is exactly as before. Video masks are not refined, so the slider is hidden for video."
+}
