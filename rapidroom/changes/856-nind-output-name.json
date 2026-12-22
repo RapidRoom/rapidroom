@@ -1,0 +1,13 @@
+{
+  "id": "856-nind-output-name",
+  "title": "Make NIND noise reduction work again",
+  "category": "fix",
+  "landed": "2026-12-21",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Every NIND run failed with \"Invalid output name: output\" in 2.5.0 and 2.6.0. Upstream changes the model while loading it so that its result is called \"denoised\", and its own tile loop asks for that name. RapidRoom's tile loop still asked for the name in the model file. The local tests with the real model now load it the way the app does."
+}

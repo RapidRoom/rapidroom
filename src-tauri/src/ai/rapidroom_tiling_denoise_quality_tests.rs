@@ -23,13 +23,7 @@ fn extraction_reflects_repeatedly_on_tiny_images() {
 #[ignore = "Local real NIND checkpoint integration; set RAPIDROOM_NIND_MODEL and RAPIDROOM_NIND_OUTPUT, under flock"]
 fn real_nind_irregular_image_smoke() {
     let model = std::env::var("RAPIDROOM_NIND_MODEL").unwrap();
-    let session = crate::ai::models::session_builder()
-        .unwrap()
-        .with_intra_threads(4)
-        .unwrap()
-        .commit_from_file(model)
-        .unwrap();
-    let session = Mutex::new(session);
+    let session = Mutex::new(crate::ai::models::nind_test_session(model.as_ref()));
     let input = Rgb32FImage::from_fn(513, 257, |x, y| {
         let spot = if (x as i32 - 448).pow(2) + (y as i32 - 192).pow(2) < 5 {
             0.05

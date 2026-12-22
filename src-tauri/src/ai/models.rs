@@ -1631,6 +1631,18 @@ fn cached_ai_state<T>(
 
 pub const DENOISE_OUTPUT: &str = "denoised";
 
+/// The NIND session as the app builds it, on the CPU.
+#[cfg(test)]
+pub(crate) fn nind_test_session(path: &Path) -> Session {
+    build_session(
+        path,
+        SessionKind::Persistent,
+        false,
+        Some(denoise_crop_as_slice),
+    )
+    .unwrap()
+}
+
 fn denoise_crop_as_slice() -> ort::Result<Model> {
     let output_type = ValueType::Tensor {
         ty: TensorElementType::Float32,
