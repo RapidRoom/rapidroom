@@ -20,6 +20,7 @@ function denoiseExposurePolicies(paths: string[]) {
       baselineExposure: adjustments.baselineExposure,
       cameraExposureCompensation: adjustments.cameraExposureCompensation,
       cameraMatch: adjustments.cameraMatch,
+      toneMapper: adjustments.toneMapper,
     },
   };
 }

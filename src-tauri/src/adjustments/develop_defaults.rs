@@ -180,7 +180,25 @@ thread_local! {
 /// Runs `test` with the app's own defaults (match camera on), on this thread only.
 #[cfg(test)]
 pub(crate) fn with_factory_settings<T>(test: impl FnOnce() -> T) -> T {
-    let defaults = build(&DevelopDefaultsSettings::default(), &[]);
+    with_defaults(build(&DevelopDefaultsSettings::default(), &[]), test)
+}
+
+/// Runs `test` with `settings`, whose default preset holds `adjustments`.
+#[cfg(test)]
+pub(crate) fn with_preset_settings<T>(
+    settings: &DevelopDefaultsSettings,
+    adjustments: &Value,
+    test: impl FnOnce() -> T,
+) -> T {
+    let preset = json!([{"preset": {
+        "id": settings.preset_id, "name": "Test", "adjustments": adjustments,
+    }}]);
+    let presets: Vec<PresetItem> = serde_json::from_value(preset).unwrap();
+    with_defaults(build(settings, &presets), test)
+}
+
+#[cfg(test)]
+fn with_defaults<T>(defaults: DevelopDefaults, test: impl FnOnce() -> T) -> T {
     TEST_DEFAULTS.set(Some(Arc::new(defaults)));
     let result = test();
     TEST_DEFAULTS.set(None);
