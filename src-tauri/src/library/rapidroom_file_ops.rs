@@ -8,7 +8,7 @@ use crate::decode::formats::is_video_project_file;
 use crate::library::albums::finalize_rename_albums;
 use crate::library::batch_rename::{
     RenameOptions, RenameOutcome, RenamePreview, UndoInfo, apply_plan_with_intent,
-    finalize_undo_record, plan_rename, undo_from_journal_with_intent, undo_info,
+    finalize_undo_record, load_journal, plan_rename, undo_from_journal_with_intent, undo_info,
 };
 use crate::library::file_ops::ImportSettings;
 #[cfg(test)]
@@ -1429,7 +1429,34 @@ pub fn get_last_rename(app_handle: AppHandle) -> Option<UndoInfo> {
     undo_info(&rename_journal_path(&app_handle).ok()?)
 }
 
+#[cfg(test)]
+mod undo_rename_tests {
+    use super::*;
+
+    #[test]
+    fn an_undo_waits_for_the_files_under_their_current_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let journal = dir.path().join("last_rename.json");
+        assert!(renamed_files(&journal).is_empty());
+        let content = serde_json::json!({
+            "renamedAt": "1",
+            "outcome": { "images": [], "files": [{ "from": "/p/old.rrvideo", "to": "/p/new.rrvideo" }] },
+        });
+        fs::write(&journal, content.to_string()).unwrap();
+        assert_eq!(renamed_files(&journal), ["/p/new.rrvideo"]);
+    }
+}
+
+/// The files an undo moves back, where they are now.
+fn renamed_files(journal_path: &Path) -> Vec<String> {
+    load_journal(journal_path)
+        .map(|journal| journal.outcome.files.into_iter().map(|f| f.to).collect())
+        .unwrap_or_default()
+}
+
 pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> {
+    // A pending project save would write the project back under the name it is moved away from.
+    crate::video::project_files::settle_writes(&renamed_files(&rename_journal_path(&app_handle)?))?;
     let _rename = RENAME_LOCK.lock().map_err(|e| e.to_string())?;
     let intent_path = rename_intent_path(&app_handle)?;
     recover_rename(&app_handle, &intent_path)?;
