@@ -13,7 +13,8 @@
 use crate::app::settings::AppSettings;
 use crate::catalog::index::roots;
 use crate::library::linux_mounts::{
-    MountEntry, find_mount_for, is_remote_mount_entry, read_mount_table, resolve_existing,
+    MountEntry, find_mount_for, is_remote_mount_entry, is_unmounted_mountpoint, read_mount_table,
+    resolve_existing,
 };
 use crate::library::listing::ImageFile;
 use serde::{Deserialize, Serialize};
@@ -1006,6 +1007,69 @@ pub(crate) fn mark_online(path: &str, images: &[ImageFile]) {
     ANY_OFFLINE.store(!folders.is_empty(), Ordering::Relaxed);
 }
 
+/// Whether `folder` is, or lies in, a mount folder (such as `/mnt/<name>`) with nothing mounted.
+fn in_unmounted_mountpoint(folder: &Path, mounts: &[MountEntry]) -> bool {
+    let folder = resolve_existing(folder);
+    let volume = find_mount_for(mounts, &folder).map(|mount| mount.mount_point.as_path());
+    unmounted_above(&folder, volume, mounts)
+}
+
+fn unmounted_above(folder: &Path, volume: Option<&Path>, mounts: &[MountEntry]) -> bool {
+    is_unmounted_mountpoint(folder, mounts)
+        || folder
+            .ancestors()
+            .take_while(|above| Some(*above) != volume)
+            .any(|above| is_unmounted_mountpoint(above, mounts))
+}
+
+/// Whether a write-protected folder's drive or share is back. An empty folder never counts: it
+/// is all that an unmounted share leaves behind. Neither does one that holds files while its
+/// volume is still missing from the mount table.
+fn has_returned(folder: &Path, directory: Option<&Path>, mounts: &[MountEntry]) -> bool {
+    if in_unavailable_library(folder)
+        || !fs::read_dir(folder).is_ok_and(|mut entries| entries.next().is_some_and(|e| e.is_ok()))
+        || in_unmounted_mountpoint(folder, mounts)
+    {
+        return false;
+    }
+    let path = folder.to_string_lossy();
+    !directory
+        .and_then(|directory| any_snapshot(directory, &path))
+        .is_some_and(|snapshot| is_bare_mountpoint(&path, &snapshot, mounts))
+}
+
+fn lift_returned_in(directory: Option<&Path>, mounts: impl FnOnce() -> Vec<MountEntry>) -> bool {
+    if !ANY_OFFLINE.load(Ordering::Relaxed) {
+        return false;
+    }
+    let marked = OFFLINE_FOLDERS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone();
+    // Reading a share can block, so the list isn't locked meanwhile.
+    let mounts = mounts();
+    let returned: Vec<PathBuf> = marked
+        .into_iter()
+        .filter(|folder| has_returned(folder, directory, &mounts))
+        .collect();
+    if returned.is_empty() {
+        return false;
+    }
+    let mut folders = OFFLINE_FOLDERS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    folders.retain(|folder| !returned.contains(folder));
+    ANY_OFFLINE.store(!folders.is_empty(), Ordering::Relaxed);
+    true
+}
+
+/// Lifts the write guard of folders whose drive or share is back, without waiting for somebody
+/// to open them again. Returns whether any was lifted.
+pub(crate) fn lift_returned_folders() -> bool {
+    let directory = crate::catalog::app().and_then(|app| snapshot_dir(app).ok());
+    lift_returned_in(directory.as_deref(), read_mount_table)
+}
+
 /// A catalog root whose drive or share is gone. The innermost root decides, as in the catalog.
 fn in_unavailable_library(path: &Path) -> bool {
     roots::library_roots()
@@ -1516,6 +1580,66 @@ mod tests {
         mark_offline(folder);
         mark_online(&format!("{folder}/sub"), &[]);
         assert_eq!(offline_refusal("set_rating_for_paths", &rating), None);
+    }
+
+    #[test]
+    fn a_returned_drive_lifts_the_guard_without_opening_the_folder() {
+        let cache = tempfile::tempdir().unwrap();
+        let share = tempfile::tempdir().unwrap();
+        let folder = share.path().join("2024");
+        let path = folder.to_string_lossy().into_owned();
+        let file = format!("{path}/a.arw");
+        save_snapshot_at(
+            cache.path(),
+            &path,
+            false,
+            share_volume(share.path()),
+            vec![image(&file, 0)],
+            at(1),
+        )
+        .unwrap();
+        // Other tests mark folders of their own, so only this one's state counts.
+        let refused = || is_offline_path(Path::new(&file));
+        let check = |mounts: Vec<MountEntry>| {
+            lift_returned_in(Some(cache.path()), || mounts);
+            refused()
+        };
+        mark_offline(&path);
+
+        // Still away: no folder, then only the empty one an unmounted share leaves.
+        assert!(check(parse_mountinfo(ROOT_ONLY)));
+        fs::create_dir(&folder).unwrap();
+        assert!(check(parse_mountinfo(ROOT_ONLY)));
+        // Something wrote into the mountpoint while the share was away.
+        fs::write(&file, b"stray").unwrap();
+        assert!(check(parse_mountinfo(ROOT_ONLY)));
+
+        // Mounted, but not showing its files yet.
+        fs::remove_file(&file).unwrap();
+        assert!(check(mounts_with_share(share.path())));
+        fs::write(&file, b"photo").unwrap();
+        assert!(!check(mounts_with_share(share.path())));
+    }
+
+    #[test]
+    fn a_mount_folder_without_its_drive_never_counts_as_returned() {
+        // No snapshot is needed to tell.
+        let away = parse_mountinfo(ROOT_ONLY);
+        let nested = mounts_with_share(Path::new("/mnt/rapidroom-test/photos"));
+        for (folder, gone, mounted_below) in [
+            ("/mnt/rapidroom-test", true, true),
+            ("/mnt/rapidroom-test/photos/2024", true, false),
+            ("/home/a/photos", false, false),
+        ] {
+            // `resolve_existing` needs the folder on disk, so check the mount rule alone.
+            let rule = |mounts: &[MountEntry]| {
+                let folder = Path::new(folder);
+                let volume = find_mount_for(mounts, folder).map(|m| m.mount_point.as_path());
+                unmounted_above(folder, volume, mounts)
+            };
+            assert_eq!(rule(&away), gone, "{folder}");
+            assert_eq!(rule(&nested), mounted_below, "{folder}");
+        }
     }
 
     #[test]

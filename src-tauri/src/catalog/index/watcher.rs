@@ -151,6 +151,18 @@ pub fn announce_listed(changed: &[Arc<Root>]) {
     }
 }
 
+/// Lists the open folder again, so that it leaves its offline view.
+fn announce_open() {
+    let open = STATE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|state| state.open.clone());
+    if let Some(path) = open {
+        crate::library::listing::emit_folder_changed(&path.to_string_lossy());
+    }
+}
+
 pub fn note_open(path: &Path) {
     with_state(|state| state.open = Some(path.to_path_buf()));
 }
@@ -351,6 +363,9 @@ fn network_pass() {
             .any(|root| root.is_online() != root.mount.is_dir())
         {
             crate::catalog::folders::reload();
+        }
+        if crate::library::offline::lift_returned_folders() {
+            announce_open();
         }
         if Instant::now() < next_pass {
             continue;
