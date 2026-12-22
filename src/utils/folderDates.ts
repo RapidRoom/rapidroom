@@ -16,7 +16,7 @@ export const useFolderDateStore = create<FolderDateState>(() => ({ rootsKey: '',
 const requested = new Set<string>();
 
 /** Asks the backend once per folder; the parser lives only there (`folder_date_windows`). */
-export async function loadFolderDateWindows(folders: Iterable<string>, roots: string[]): Promise<void> {
+async function loadFolderDateWindows(folders: Iterable<string>, roots: string[]): Promise<void> {
   const rootsKey = roots.join('\n');
   if (useFolderDateStore.getState().rootsKey !== rootsKey) {
     requested.clear();

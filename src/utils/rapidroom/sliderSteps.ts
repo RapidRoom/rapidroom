@@ -12,7 +12,7 @@ export interface SliderSteps {
 }
 
 /** Sliders whose steps are not derived from their range, by adjustment key. */
-export const SLIDER_STEP_TABLE: Readonly<Record<string, SliderSteps>> = {
+const SLIDER_STEP_TABLE: Readonly<Record<string, SliderSteps>> = {
   exposure: { normal: 0.1, big: 1 / 3, fine: 0.01 },
 };
 
@@ -20,7 +20,7 @@ export const SLIDER_STEP_TABLE: Readonly<Record<string, SliderSteps>> = {
 const WHOLE_UNIT_SPAN = 100;
 const EPSILON = 1e-9;
 
-export const decimalPlacesOf = (step: number): number => {
+const decimalPlacesOf = (step: number): number => {
   const text = String(step);
   return text.includes('.') ? text.split('.')[1].length : 0;
 };
