@@ -239,7 +239,7 @@ mod tests {
     /// Keyword renames, catalog imports and undo name no path that the command guard could see.
     #[test]
     fn writers_without_a_path_argument_refuse_an_offline_library() {
-        use crate::library::file_ops::write_file_atomic_unmerged;
+        use crate::library::file_ops::{write_file_atomic_unmerged, write_unique_output};
         let library = offline_library(None);
         let sidecar = PathBuf::from(library.path("a.ARW.rrdata"));
         let before = fs::read(&sidecar).unwrap();
@@ -254,12 +254,14 @@ mod tests {
         assert!(write_file_atomic_unmerged(&sidecar, b"{}").is_err());
         #[cfg(unix)]
         assert!(write_file_atomic_unmerged(&link, b"{}").is_err());
+        assert!(write_unique_output(&library.folder(), "a_denoised", "tiff", b"job").is_err());
         assert!(crate::library::batch_rename::undo_from_journal(&journal).is_err());
         assert_eq!(fs::read(&sidecar).unwrap(), before);
         assert!(!Path::new(&library.path("old.ARW")).exists());
 
         library.set_state(RootState::Online);
         write_file_atomic_unmerged(&sidecar, b"{}").unwrap();
+        write_unique_output(&library.folder(), "a_denoised", "tiff", b"job").unwrap();
         crate::library::batch_rename::undo_from_journal(&journal).unwrap();
         assert!(Path::new(&library.path("old.ARW")).exists());
     }

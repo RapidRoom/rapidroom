@@ -4123,6 +4123,8 @@ pub fn new_output_tempfile(
     prefix: &str,
     suffix: &str,
 ) -> std::io::Result<tempfile::NamedTempFile> {
+    // A job queued while the drive was there may finish after it is gone.
+    crate::library::offline::refuse_offline_write(dir)?;
     let mut builder = tempfile::Builder::new();
     builder.prefix(prefix).suffix(suffix);
     #[cfg(unix)]
