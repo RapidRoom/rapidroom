@@ -337,11 +337,11 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
-            "--edit" => edit = iter.next().cloned(),
+            "--edit" => edit = iter.next().cloned().map(local_path),
             "--output" => output = iter.next().cloned(),
             "--format" => format = iter.next().cloned(),
             "--quality" => quality = iter.next().and_then(|q| q.parse().ok()),
-            s if !s.starts_with('-') => plain.push(s.to_string()),
+            s if !s.starts_with('-') => plain.push(local_path(s.to_string())),
             _ => {}
         }
     }
@@ -370,6 +370,22 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
         _ if plain.is_empty() => LaunchRequest::None,
         _ => LaunchRequest::OpenFiles(plain),
     }
+}
+
+/// A desktop entry with `%u` gets local files as paths or as `file://` links, depending on the
+/// file manager. Some leave `#` and `?` unescaped, and neither has a meaning in a file link.
+fn local_path(arg: String) -> String {
+    if !arg
+        .get(..7)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file://"))
+    {
+        return arg;
+    }
+    tauri::Url::parse(&arg.replace('#', "%23").replace('?', "%3F"))
+        .ok()
+        .and_then(|url| url.to_file_path().ok())
+        .and_then(|path| path.into_os_string().into_string().ok())
+        .unwrap_or(arg)
 }
 
 fn linked_immich_asset(link: &str) -> Option<String> {

@@ -170,3 +170,53 @@ fn headless_paths_and_unknown_caller_cwd_are_not_reinterpreted() {
     };
     assert_eq!(paths, vec!["photo.jpg".to_string()]);
 }
+
+#[test]
+fn file_links_from_a_file_manager_open_the_file() {
+    let opened = |arg: &str| match resolve_gui_launch_paths(parse(&[arg]), Path::new("/home/a")) {
+        LaunchRequest::OpenFiles(paths) => paths,
+        other => panic!("expected files to open, got {other:?}"),
+    };
+    for (link, path) in [
+        ("file:///p/a%20b.ARW", "/p/a b.ARW"),
+        ("file:///p/a b.ARW", "/p/a b.ARW"),
+        ("file:///p/%231.ARW", "/p/#1.ARW"),
+        ("file:///p/#1?.ARW", "/p/#1?.ARW"),
+        ("file:///p/100%25.ARW", "/p/100%.ARW"),
+        ("file:///p/%2520.ARW", "/p/%20.ARW"),
+        (
+            "file:///p/K%C3%B6ln%20%E6%9D%B1%E4%BA%AC.ARW",
+            "/p/Köln 東京.ARW",
+        ),
+        ("file:///p/Köln 東京.ARW", "/p/Köln 東京.ARW"),
+        ("file://localhost/p/a.ARW", "/p/a.ARW"),
+        ("FILE:///p/a.ARW", "/p/a.ARW"),
+        // A plain path is a name already, not something to decode.
+        ("/p/100%25 #1?.ARW", "/p/100%25 #1?.ARW"),
+        ("b%20c.ARW", "/home/a/b%20c.ARW"),
+    ] {
+        assert_eq!(opened(link), [path], "{link}");
+    }
+    let link = "rapidraw://immich/asset/0a5e1c62-6c0f-4b3e-9d0a-0f6f1f0d2c11";
+    assert_eq!(opened(link), [link]);
+    assert!(linked_immich_asset(link).is_some());
+
+    let LaunchRequest::EditSession(session) =
+        parse(&["--edit", "file:///p/a%20b.ARW", "--output", "/p/o.tif"])
+    else {
+        panic!("expected an edit session");
+    };
+    assert_eq!(session.source, "/p/a b.ARW");
+}
+
+#[test]
+fn the_desktop_entry_registers_immich_links_and_takes_urls() {
+    let entry = include_str!("../../linux/RapidRoom.desktop");
+    assert!(entry.contains("Exec={{exec}} %u\n"));
+    let types = entry.lines().find(|l| l.starts_with("MimeType=")).unwrap();
+    assert!(
+        types
+            .split(['=', ';'])
+            .any(|t| t == "x-scheme-handler/rapidraw")
+    );
+}
