@@ -1,7 +1,7 @@
 //! Best, Fast and Okeinla save the denoised sensor data as a new DNG. "Match camera" is fitted to
 //! the preview the camera stored in the raw, so the DNG needs that preview to look like its
 //! original. It also gives the library and other apps a thumbnail.
-use crate::decode::image_loader::embedded_raw_preview;
+use crate::decode::image_loader::safe_embedded_preview;
 use crate::decode::raw_processing::MATCH_PREVIEW_SIZE;
 use crate::render::geometry::apply_orientation;
 use image::DynamicImage;
@@ -9,7 +9,7 @@ use image::codecs::jpeg::JpegEncoder;
 use rawler::Orientation;
 
 const JPEG_QUALITY: u8 = 95;
-/// Some cameras only store a full-size JPEG.
+/// Enough for the library's thumbnails, which are made from a preview of at least 1216 px.
 const MAX_SIDE: u32 = 2048;
 
 const SHORT: u16 = 3;
@@ -21,7 +21,9 @@ const SUB_IFDS: u16 = 330;
 /// already in the DNG keeps its place; only the main directory is written again at the end, with
 /// a pointer to the preview.
 pub(super) fn with_camera_preview(dng: Vec<u8>, source: &[u8]) -> Vec<u8> {
-    let preview = embedded_raw_preview(source, "", MATCH_PREVIEW_SIZE);
+    // The smallest preview of at least this size, or else the largest one.
+    let preview = safe_embedded_preview(source, "", Some(MAX_SIDE))
+        .filter(|preview| preview.width().max(preview.height()) >= MATCH_PREVIEW_SIZE);
     match preview.and_then(|preview| append_preview(&dng, preview)) {
         Some(with_preview) => with_preview,
         None => dng,
@@ -130,6 +132,7 @@ pub(super) mod tests {
     use super::*;
     use crate::ai::tree_denoise::write_dng;
     use crate::decode::camera_match::CameraMatch;
+    use crate::decode::image_loader::embedded_raw_preview;
     use crate::decode::raw_processing::read_camera_match;
     use rawler::cfa::CFA;
     use rawler::decoders::{Camera, RawDecodeParams, RawMetadata};
@@ -318,6 +321,63 @@ pub(super) mod tests {
         );
     }
 
+    /// A camera file with two previews, `sides` px on their long side.
+    fn with_two_previews(sides: [u32; 2]) -> Vec<u8> {
+        let word = |bytes: &[u8], at: usize| {
+            u32::from_le_bytes(*bytes[at..].first_chunk().unwrap()) as usize
+        };
+        let sub_ifds = |bytes: &[u8]| {
+            let root = word(bytes, 4);
+            let count = usize::from(u16::from_le_bytes([bytes[root], bytes[root + 1]]));
+            (0..count)
+                .map(|n| root + 2 + n * 12)
+                .find(|at| bytes[*at..at + 2] == SUB_IFDS.to_le_bytes())
+                .unwrap()
+        };
+        let mut file = dng(&mosaic(0.02), 1, DngCompression::Uncompressed);
+        let mut previews = Vec::new();
+        for side in sides {
+            let height = side * H as u32 / W as u32;
+            let filter = image::imageops::FilterType::Triangle;
+            let preview = camera_jpeg().resize_exact(side, height, filter);
+            file = append_preview(&file, preview).unwrap();
+            let at = sub_ifds(&file);
+            previews.extend_from_slice(&file[at + 8..at + 12]);
+            // An unused tag, so that the next preview can be added.
+            file[at..at + 2].copy_from_slice(&(SUB_IFDS + 1).to_le_bytes());
+        }
+        file = append_preview(&file, camera_jpeg()).unwrap();
+        let at = sub_ifds(&file);
+        file[at + 4] = 2;
+        let list = (file.len() as u32).to_le_bytes();
+        file[at + 8..at + 12].copy_from_slice(&list);
+        file.extend_from_slice(&previews);
+        file
+    }
+
+    #[test]
+    fn the_copy_gets_a_preview_the_library_can_use() {
+        let denoised = dng(&mosaic(0.0), 1, DngCompression::Uncompressed);
+        // The camera's order varies.
+        for (sides, expected) in [
+            ([600, 1800], 1800),
+            ([1800, 600], 1800),
+            ([600, 3000], MAX_SIDE),
+            ([500, 900], 900),
+        ] {
+            let source = with_two_previews(sides);
+            let size = |bytes: &[u8], min: u32| {
+                let preview = safe_embedded_preview(bytes, "", Some(min)).unwrap();
+                preview.width().max(preview.height())
+            };
+            assert_eq!(size(&source, 480), *sides.iter().min().unwrap());
+            let copy = with_camera_preview(denoised.clone(), &source);
+            assert_eq!(size(&copy, 1), expected, "{sides:?}");
+            let look = read_camera_match(&source).unwrap();
+            assert_same_look(&look, &read_camera_match(&copy).unwrap());
+        }
+    }
+
     /// Real raws, rewritten the way Best and Fast do without running the model:
     /// `RAPIDROOM_CROP_CORPUS=<folder> cargo test --lib real_copies_keep -- --nocapture`.
     #[test]
@@ -349,6 +409,8 @@ pub(super) mod tests {
                 (Some(look), Some(copied)) => assert_same_look(&look, &copied),
                 (look, copied) => assert_eq!(look.is_some(), copied.is_some()),
             }
+            let preview = safe_embedded_preview(&copy, "", Some(1)).unwrap();
+            assert!(preview.width().max(preview.height()) >= 1216);
         }
     }
 }
