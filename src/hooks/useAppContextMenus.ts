@@ -1,5 +1,11 @@
 import { isLibraryViewId, isPathsViewId, targetAlbumId, useNavigatorStore } from '../store/useNavigatorStore';
-import { rescanFolder, setTargetAlbum, removeFromAlbum, removeFolderFromLibrary } from '../utils/libraryOps';
+import {
+  isOfflineFolder,
+  rescanFolder,
+  setTargetAlbum,
+  removeFromAlbum,
+  removeFolderFromLibrary,
+} from '../utils/libraryOps';
 import { canGoToFolder, goToFolder, openSmartAlbumEditor } from '../store/useOrganizeStore';
 import { buildBatchStyleMenu, useBatchStyleCatalog } from './rapidroom/useBatchStyleMenu';
 import { useJpegMetadataReports } from './useJpegMetadataReports';
@@ -1955,14 +1961,6 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         return;
       }
 
-      if (useLibraryStore.getState().offlineFolder?.path === path) {
-        showContextMenu(event.clientX, event.clientY, [
-          { label: t('contextMenus.library.refreshView'), icon: RefreshCw, onClick: props.handleLibraryRefresh },
-          { label: t('library.offline.actionUnavailable'), disabled: true },
-        ]);
-        return;
-      }
-
       const { rootPaths, currentFolderPath, folderTrees, setLibrary } = useLibraryStore.getState();
       const { copiedFilePaths, setProcess } = useProcessStore.getState();
       const { appSettings, handleSettingsChange } = useSettingsStore.getState();
@@ -2221,6 +2219,18 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               ],
             },
       ];
+      if (isOfflineFolder(targetPath)) {
+        const isShown = useLibraryStore.getState().offlineFolder?.path === targetPath;
+        showContextMenu(event.clientX, event.clientY, [
+          isShown
+            ? { label: t('contextMenus.library.refreshView'), icon: RefreshCw, onClick: props.handleLibraryRefresh }
+            : { label: t('contextMenus.folders.refresh'), icon: RefreshCw, onClick: props.refreshAllFolderTrees },
+          { label: t('library.offline.actionUnavailable'), disabled: true },
+          // Removing a root only changes the library settings; it is the last of the options.
+          ...(isRoot ? options.slice(-1) : []),
+        ]);
+        return;
+      }
       showContextMenu(event.clientX, event.clientY, options);
     },
     [props, showContextMenu, albumIcons, importMatchingXmpSidecarsInFolder, libraryUndoOptions, t],

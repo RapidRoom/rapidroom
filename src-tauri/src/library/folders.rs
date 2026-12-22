@@ -256,7 +256,7 @@ fn get_folder_tree_with_snapshot(
             // An empty root may be the bare mountpoint of a share that is gone.
             match crate::library::offline::offline_folder_rows(app_handle, &path, false) {
                 Some(count) => Ok(offline_node(path, count)),
-                None => live(node),
+                None => Ok(node),
             }
         }
         Ok(node) => live(node),

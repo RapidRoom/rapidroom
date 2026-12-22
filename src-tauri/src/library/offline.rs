@@ -6,6 +6,7 @@
 //! Nothing here writes beside the photos.
 
 use crate::app::settings::AppSettings;
+use crate::catalog::index::roots;
 use crate::library::linux_mounts::{
     MountEntry, find_mount_for, is_remote_mount_entry, read_mount_table, resolve_existing,
 };
@@ -125,6 +126,14 @@ const BLOCKED_COMMANDS: &[&str] = &[
     "video_write_subtitles",
     "write_batch_style_photos",
     "write_jpeg_metadata_for_paths",
+];
+
+/// Blocked commands that remove or move the whole folder named by their `path`.
+const WHOLE_FOLDER_COMMANDS: &[&str] = &[
+    "delete_folder",
+    "delete_folder_permanently",
+    "move_folder",
+    "rename_folder",
 ];
 
 static SNAPSHOT_WRITES: Mutex<()> = Mutex::new(());
@@ -568,11 +577,9 @@ fn apply_exif_updates(
 }
 
 /// Called whenever the thumbnail pipeline produces or finds a thumbnail, so offline browsing
-/// can find it again later without touching the original or its sidecar.
+/// can find it again later without touching the original or its sidecar. Recorded even when
+/// folder snapshots are turned off, because offline catalog folders stay visible then.
 pub(crate) fn note_thumbnail(app_handle: &AppHandle, path: &str, small_thumbnail_path: &str) {
-    if !ENABLED.load(Ordering::Relaxed) {
-        return;
-    }
     let Some(key) = Path::new(small_thumbnail_path)
         .file_name()
         .and_then(|name| name.to_str())
@@ -812,8 +819,10 @@ pub(crate) fn resolve_listing(
     ENABLED.store(enabled, Ordering::Relaxed);
     let directory = match snapshot_dir(app_handle) {
         Ok(directory) if enabled => directory,
-        _ => {
-            clear_offline_folders();
+        directory => {
+            if let Ok(images) = &live {
+                note_live_listing(directory.ok().as_deref(), path, images, read_mount_table);
+            }
             return live.map(FolderListing::live).map_err(|e| e.to_string());
         }
     };
@@ -838,6 +847,27 @@ pub(crate) fn resolve_listing(
     }
 }
 
+/// Lifts the write guard of a folder that lists live while snapshots are turned off. The bare
+/// mountpoint of a share that is gone also lists, as empty, and stays guarded.
+fn note_live_listing(
+    directory: Option<&Path>,
+    path: &str,
+    images: &[ImageFile],
+    mounts: impl FnOnce() -> Vec<MountEntry>,
+) {
+    let bare = images.is_empty()
+        && directory
+            .and_then(|directory| any_snapshot(directory, path))
+            .is_some_and(|snapshot| is_bare_mountpoint(path, &snapshot, &mounts()));
+    if !bare {
+        mark_online(path, images);
+    }
+}
+
+fn any_snapshot(directory: &Path, path: &str) -> Option<FolderSnapshot> {
+    read_snapshot(directory, path, false).or_else(|| read_snapshot(directory, path, true))
+}
+
 /// For the folder tree: the snapshot's row count when `path` should show as an offline folder,
 /// either because reading it failed or because it is an empty, bare mountpoint.
 pub(crate) fn offline_folder_rows(
@@ -845,26 +875,27 @@ pub(crate) fn offline_folder_rows(
     path: &str,
     listing_failed: bool,
 ) -> Option<usize> {
-    let enabled = crate::app::settings::load_settings(app_handle.clone())
-        .ok()?
-        .enable_offline_browsing
-        .unwrap_or(true);
-    if !enabled
-        || (!listing_failed
-            && !fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none()))
-    {
+    let rows = unreachable_rows(app_handle, path, listing_failed);
+    if rows.is_some() {
+        // The backend guard must refuse writes there too (e.g. Import or New folder from the
+        // tree onto a bare mountpoint), even when snapshots are turned off.
+        mark_offline(path);
+    } else if !listing_failed {
+        mark_online(path, &[]);
+    }
+    rows.filter(|_| {
+        crate::app::settings::load_settings(app_handle.clone())
+            .is_ok_and(|settings| settings.enable_offline_browsing.unwrap_or(true))
+    })
+}
+
+fn unreachable_rows(app_handle: &AppHandle, path: &str, listing_failed: bool) -> Option<usize> {
+    if !listing_failed && !fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none()) {
         return None;
     }
-    let directory = snapshot_dir(app_handle).ok()?;
-    let snapshot =
-        read_snapshot(&directory, path, false).or_else(|| read_snapshot(&directory, path, true))?;
-    let offline = listing_failed || is_bare_mountpoint(path, &snapshot, &read_mount_table());
-    if offline {
-        // The tree shows it offline, so the backend guard must refuse writes there too
-        // (e.g. Import or New folder from the tree onto a bare mountpoint).
-        mark_offline(path);
-    }
-    offline.then_some(snapshot.images.len())
+    let snapshot = any_snapshot(&snapshot_dir(app_handle).ok()?, path)?;
+    (listing_failed || is_bare_mountpoint(path, &snapshot, &read_mount_table()))
+        .then_some(snapshot.images.len())
 }
 
 pub(crate) fn snapshot_seen_at(app_handle: &AppHandle, path: &str, recursive: bool) -> Option<u64> {
@@ -903,13 +934,34 @@ pub(crate) fn mark_online(path: &str, images: &[ImageFile]) {
     ANY_OFFLINE.store(!folders.is_empty(), Ordering::Relaxed);
 }
 
-fn clear_offline_folders() {
-    if ANY_OFFLINE.swap(false, Ordering::Relaxed) {
-        OFFLINE_FOLDERS
+/// A catalog root whose drive or share is gone. The innermost root decides, as in the catalog.
+fn in_unavailable_library(path: &Path) -> bool {
+    roots::library_roots()
+        .iter()
+        .find(|root| roots::rel_under(&root.mount, path).is_some())
+        .is_some_and(|root| root.is_unavailable())
+}
+
+/// Whether `path` lies in a folder that is shown offline. Never touches the disk.
+pub(crate) fn is_offline_path(path: &Path) -> bool {
+    in_unavailable_library(path)
+        || (ANY_OFFLINE.load(Ordering::Relaxed)
+            && OFFLINE_FOLDERS
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .iter()
+                .any(|folder| path.starts_with(folder)))
+}
+
+fn contains_offline_folder(path: &Path) -> bool {
+    roots::library_roots()
+        .iter()
+        .any(|root| root.is_unavailable() && roots::rel_under(path, &root.mount).is_some())
+        || OFFLINE_FOLDERS
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .clear();
-    }
+            .iter()
+            .any(|folder| folder.starts_with(path))
 }
 
 fn collect_strings<'a>(value: &'a serde_json::Value, out: &mut Vec<&'a str>) {
@@ -921,31 +973,30 @@ fn collect_strings<'a>(value: &'a serde_json::Value, out: &mut Vec<&'a str>) {
     }
 }
 
-/// The backend guard: refuses a file-writing command whose arguments name a path inside a
-/// folder that is being shown from its offline snapshot. Costs one atomic load when no folder
-/// is offline.
+/// The backend guard: refuses a file-writing command whose arguments name a path inside an
+/// offline folder, whether or not that folder was opened and whatever the snapshot setting is.
+/// Removing or moving a folder that contains an offline one is refused as well.
 pub(crate) fn offline_refusal(command: &str, args: &serde_json::Value) -> Option<&'static str> {
-    if !ANY_OFFLINE.load(Ordering::Relaxed) || !BLOCKED_COMMANDS.contains(&command) {
+    if !BLOCKED_COMMANDS.contains(&command) {
         return None;
     }
-    let folders = OFFLINE_FOLDERS
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
     let mut strings = Vec::new();
     collect_strings(args, &mut strings);
-    strings
-        .iter()
-        .map(|text| crate::library::sidecars::parse_virtual_path(text).0)
-        .any(|path| folders.iter().any(|folder| path.starts_with(folder)))
-        .then_some(OFFLINE_REASON)
+    let removes_parent = WHOLE_FOLDER_COMMANDS.contains(&command)
+        && args
+            .get("path")
+            .and_then(|path| path.as_str())
+            .is_some_and(|path| contains_offline_folder(Path::new(path)));
+    (removes_parent
+        || strings
+            .iter()
+            .any(|text| is_offline_path(&crate::library::sidecars::parse_virtual_path(text).0)))
+    .then_some(OFFLINE_REASON)
 }
 
 pub(crate) fn refuse_offline_invoke<R: tauri::Runtime>(
     message: &tauri::ipc::InvokeMessage<R>,
 ) -> Option<&'static str> {
-    if !ANY_OFFLINE.load(Ordering::Relaxed) {
-        return None;
-    }
     match message.payload() {
         tauri::ipc::InvokeBody::Json(args) => offline_refusal(message.command(), args),
         _ => None,
@@ -958,7 +1009,6 @@ pub async fn clear_offline_snapshots(app_handle: AppHandle) -> Result<(), String
         let _guard = SNAPSHOT_WRITES
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        clear_offline_folders();
         let directory = snapshot_dir(&app_handle)?;
         match fs::remove_dir_all(directory) {
             Ok(()) => Ok(()),
@@ -1356,6 +1406,40 @@ mod tests {
         mark_offline(folder);
         mark_online(&format!("{folder}/sub"), &[]);
         assert_eq!(offline_refusal("set_rating_for_paths", &rating), None);
+    }
+
+    #[test]
+    fn guards_survive_live_listings_elsewhere_while_snapshots_are_off() {
+        let cache = tempfile::tempdir().unwrap();
+        let share = tempfile::tempdir().unwrap();
+        let path = share.path().to_string_lossy().into_owned();
+        let file = format!("{path}/a.arw");
+        save_snapshot_at(
+            cache.path(),
+            &path,
+            false,
+            share_volume(share.path()),
+            vec![image(&file, 0)],
+            at(1),
+        )
+        .unwrap();
+        mark_offline(&path);
+        let refused = || offline_refusal("move_files", &serde_json::json!({ "paths": [file] }));
+        let listed = |path: &str, images: &[ImageFile], mounts: Vec<MountEntry>| {
+            note_live_listing(Some(cache.path()), path, images, || mounts)
+        };
+
+        listed(
+            "/home/u/Pictures",
+            &[image("/home/u/Pictures/b.jpg", 0)],
+            Vec::new(),
+        );
+        assert_eq!(refused(), Some(OFFLINE_REASON));
+        // The bare mountpoint lists empty while the share is gone.
+        listed(&path, &[], parse_mountinfo(ROOT_ONLY));
+        assert_eq!(refused(), Some(OFFLINE_REASON));
+        listed(&path, &[], mounts_with_share(share.path()));
+        assert_eq!(refused(), None);
     }
 
     /// Listing cost on a local folder of 2,000 photos:

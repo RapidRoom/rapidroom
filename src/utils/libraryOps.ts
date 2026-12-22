@@ -380,6 +380,17 @@ const findFolderNode = (nodes: FolderNode[], path: string): FolderNode | null =>
   return null;
 };
 
+/** Whether `path` is, or lies in, a folder the library shows as offline, opened or not. */
+export const isOfflineFolder = (path: string) => {
+  const { offlineFolder, folderTrees, pinnedFolderTrees } = useLibraryStore.getState();
+  if (offlineFolder && isPathWithin(path, offlineFolder.path)) return true;
+  const root = (useNavigatorStore.getState().roots ?? [])
+    .filter((root) => isPathWithin(path, root.path))
+    .reduce<LibraryRoot | null>((best, root) => (best && best.path.length >= root.path.length ? best : root), null);
+  if (root && root.state !== 'online') return true;
+  return [...folderTrees, ...pinnedFolderTrees].some((tree) => findFolderNode([tree], path)?.offline === true);
+};
+
 const mergeFolderChildren = (previous: FolderNode[] | undefined, fresh: FolderNode[]): FolderNode[] => {
   const known = new Map(previous?.map((node) => [node.path, node]));
   return fresh.map((child) => {
