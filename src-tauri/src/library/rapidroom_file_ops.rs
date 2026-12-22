@@ -1280,8 +1280,11 @@ pub(crate) fn import_to(
         && let Some(image) = files.last()
     {
         if let Some(capture) = capture {
-            let mtime = filetime::FileTime::from_system_time(capture.into());
-            if let Err(error) = filetime::set_file_mtime(image.destination(), mtime) {
+            let stamped = fs::File::options()
+                .write(true)
+                .open(image.destination())
+                .and_then(|file| file.set_times(fs::FileTimes::new().set_modified(capture.into())));
+            if let Err(error) = stamped {
                 log::warn!(
                     "Could not set the capture time on {}: {error}",
                     image.destination().display()

@@ -163,7 +163,7 @@ fn list_live_folder(
         Ok(collect_image_files(
             images,
             |entry| {
-                let metadata = entry.metadata().map_err(std::io::Error::from);
+                let metadata = fs::metadata(entry.path());
                 let size = metadata.as_ref().map_or(0, fs::Metadata::len);
                 ListedImage {
                     modified: modified_secs(metadata, entry.path()),
