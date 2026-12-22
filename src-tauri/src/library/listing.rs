@@ -6,7 +6,7 @@ use crate::catalog::index::rows::{
     Companion, DirSnapshot, ExifColumns, FileRow, ImageRow, LooseImage, SidecarFacts, Stamp,
     StoredDir, StoredFile, default_row, exif_columns,
 };
-use crate::catalog::index::{self, scanner};
+use crate::catalog::index::{self, rapidroom_volumes as volumes, scanner};
 use crate::decode::formats::{is_supported_media_file, is_video_file, is_video_project_file};
 use crate::decode::rapidroom_image_loader::RawFile;
 use crate::library::file_ops::{
@@ -904,6 +904,22 @@ fn read_entries(dir: &Path, videos_supported: bool) -> std::io::Result<DirEntrie
     Ok(entries)
 }
 
+/// Whether `dir` has no photos, videos or folders that a listing would show.
+pub(crate) fn lists_nothing(dir: &Path, videos_supported: bool) -> std::io::Result<bool> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let shown = if entry.file_type()?.is_dir() {
+            !is_skipped_dir(&entry)
+        } else {
+            is_supported_media_file(entry.file_name(), || videos_supported)
+        };
+        if shown {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 fn xmp_owners(entries: &DirEntries) -> HashMap<String, Vec<String>> {
     let owners =
         crate::metadata::xmp::xmp_owners(entries.media.iter().map(|(name, _)| name.as_str()));
@@ -1238,6 +1254,15 @@ fn scan_dir(dir: &Path, ctx: &ListingContext) -> std::io::Result<DirListing> {
     {
         return Err(std::io::Error::other("library folder is offline"));
     }
+    let library_folder = location
+        .as_ref()
+        .filter(|(root, rel)| {
+            volumes::SUPPORTED && root.kind == roots::RootKind::Library && rel.is_empty()
+        })
+        .map(|(root, _)| root.id.clone());
+    let volume = library_folder
+        .as_ref()
+        .and_then(|_| volumes::current_volume(dir));
     let seq = index::current_seq();
     let entries = read_entries(dir, ctx.videos_supported)?;
     let stored = location
@@ -1246,16 +1271,24 @@ fn scan_dir(dir: &Path, ctx: &ListingContext) -> std::io::Result<DirListing> {
     let was_listed = stored
         .as_ref()
         .is_some_and(|stored| stored.listed_key.as_deref() == Some(ctx.key.as_str()));
+    let lists_nothing = entries.media.is_empty() && entries.subdirs.is_empty();
     if let Some((root, rel)) = &location
-        && root.network
         && rel.is_empty()
-        && entries.media.is_empty()
-        && entries.subdirs.is_empty()
+        && lists_nothing
         && stored
             .as_ref()
             .is_some_and(|s| !s.files.is_empty() || !s.subdirs.is_empty())
     {
-        return Err(std::io::Error::other("library folder is offline"));
+        let gone = match &library_folder {
+            Some(id) => !volumes::really_empty(id, dir, ctx.videos_supported),
+            None => root.network,
+        };
+        if gone {
+            return Err(std::io::Error::other("library folder is offline"));
+        }
+    } else if let Some(id) = &library_folder {
+        let same = !lists_nothing && volume == volumes::current_volume(dir);
+        volumes::note_volume(id, volume.filter(|_| same));
     }
     let xmp = reconcile_xmps(dir, &entries);
     let reusable = stored.as_ref().filter(|_| was_listed);
@@ -1604,10 +1637,13 @@ fn list_from_disk_io(
         walk_tree(base)
             .into_par_iter()
             .map(|dir| {
-                let listing = scan_dir(&dir, ctx).unwrap_or_else(|_| unreadable_dir(&dir, ctx));
-                (dir, listing)
+                let listing = match scan_dir(&dir, ctx) {
+                    Err(e) if volumes::SUPPORTED && dir == base => return Err(e),
+                    listing => listing.unwrap_or_else(|_| unreadable_dir(&dir, ctx)),
+                };
+                Ok((dir, listing))
             })
-            .collect()
+            .collect::<std::io::Result<_>>()?
     } else {
         vec![(base.to_path_buf(), scan_dir(base, ctx)?)]
     };
@@ -2110,8 +2146,7 @@ fn list_folder_with_snapshot(
 
     let ctx = ListingContext::current();
     let catalog_offline = |images: Vec<ImageFile>| {
-        // Keeps the folder write-protected until it lists live again. The root's own state turns
-        // online as soon as the share's empty mountpoint folder is left (#853).
+        // Keeps the folder write-protected until it lists live again.
         crate::library::offline::mark_offline(&path, &images);
         crate::library::offline::FolderListing {
             images,
@@ -2272,6 +2307,9 @@ mod embedded_rating_tests;
 #[cfg(test)]
 #[path = "rapidroom_listing_no_lock_files_tests.rs"]
 mod no_lock_files_tests;
+#[cfg(all(test, target_os = "linux"))]
+#[path = "rapidroom_listing_unmounted_tests.rs"]
+mod unmounted_tests;
 #[cfg(test)]
 #[path = "rapidroom_listing_virtual_copy_listing_tests.rs"]
 mod virtual_copy_listing_tests;

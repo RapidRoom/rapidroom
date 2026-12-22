@@ -798,6 +798,10 @@ pub fn forget_root(conn: &Connection, root_id: &str) -> rusqlite::Result<()> {
         "DELETE FROM meta WHERE key = ?1",
         [format!("scanned:{root_id}")],
     )?;
+    conn.execute(
+        "DELETE FROM meta WHERE key = ?1",
+        [super::rapidroom_volumes::meta_key(root_id)],
+    )?;
     Ok(())
 }
 
