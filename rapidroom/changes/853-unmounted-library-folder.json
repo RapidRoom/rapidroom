@@ -3,9 +3,7 @@
   "title": "Keep the catalog of a library drive or share that is unmounted but leaves its empty folder behind",
   "category": "fix",
   "landed": "2026-12-21",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "commits": [],
   "upstream_issues": [],
