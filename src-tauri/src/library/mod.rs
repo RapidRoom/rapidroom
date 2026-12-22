@@ -20,6 +20,7 @@ pub mod linux_mounts;
 pub mod listing;
 pub mod lrtemplate;
 pub mod offline;
+pub(crate) mod path_probe;
 pub mod photo_stacks;
 pub mod preset_application;
 pub mod preset_converter;

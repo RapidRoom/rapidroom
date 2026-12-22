@@ -343,6 +343,20 @@ fn pass_targets() -> Vec<(Arc<Root>, String)> {
     targets
 }
 
+fn availability_changed(library: &[Arc<Root>]) -> bool {
+    use crate::library::path_probe::{Question, ask_all};
+    let questions = library.iter().map(|root| {
+        let mount = root.mount.clone();
+        let question: Question = Box::new(move || mount.is_dir());
+        (root.mount.clone(), question)
+    });
+    let there = ask_all(questions.collect());
+    library
+        .iter()
+        .zip(there)
+        .any(|(root, there)| root.is_online() != there)
+}
+
 fn network_pass() {
     let mut delay = NETWORK_PASS_MIN;
     let mut next_pass = Instant::now() + delay;
@@ -358,10 +372,7 @@ fn network_pass() {
             }
             std::thread::sleep(Duration::from_secs(1));
         }
-        if roots::library_roots()
-            .iter()
-            .any(|root| root.is_online() != root.mount.is_dir())
-        {
+        if availability_changed(&roots::library_roots()) {
             crate::catalog::folders::reload();
         }
         if crate::library::offline::lift_returned_folders() {

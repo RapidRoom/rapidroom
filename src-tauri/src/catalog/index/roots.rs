@@ -387,7 +387,11 @@ fn make_root(mount: &Path, kind: RootKind) -> Root {
 
 pub fn library_root(mount: &Path, probe_network: bool) -> Root {
     let network = on_network_drive(mount);
-    let online = (probe_network || !network) && mount.is_dir();
+    let online = if network {
+        probe_network && crate::library::path_probe::answers(mount, Path::is_dir)
+    } else {
+        mount.is_dir()
+    };
     let info = if online && probe_network {
         volume_info(mount)
     } else {

@@ -256,7 +256,7 @@ impl Drop for Progress {
 }
 
 pub fn reachable(root: &Root) -> bool {
-    std::fs::read_dir(&root.mount).is_ok()
+    crate::library::path_probe::answers(&root.mount, |mount| std::fs::read_dir(mount).is_ok())
 }
 
 fn wait_until_idle() -> bool {
