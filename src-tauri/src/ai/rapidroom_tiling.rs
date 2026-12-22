@@ -1,4 +1,5 @@
 use super::*;
+use crate::ai::models::DENOISE_OUTPUT;
 
 #[derive(Clone, Copy)]
 pub(super) struct DenoiseTileParams {
@@ -99,8 +100,11 @@ pub(super) fn run_native_denoise(
     params: DenoiseTileParams,
     on_progress: &(dyn Fn(f32) -> bool + Sync),
 ) -> std::result::Result<(), String> {
-    let run_options = Arc::new(RunOptions::new().map_err(|e| e.to_string())?);
-    job.attach_run_options(run_options.clone())?;
+    // The app's session renames the output, but `ort` still lists the one in the model file.
+    // Options with a named output can't be shared, so a cancel takes effect before the next tile.
+    let run_options = RunOptions::new()
+        .map_err(|e| e.to_string())?
+        .with_outputs(OutputSelector::no_default().with(DENOISE_OUTPUT));
 
     let xs = crate::ai::denoise_quality::Axis::new(width, params.ucs, params.overlap)?;
     let ys = crate::ai::denoise_quality::Axis::new(height, params.ucs, params.overlap)?;
@@ -129,7 +133,7 @@ pub(super) fn run_native_denoise(
 
         let out = session.lock().unwrap().run(|session| {
             let outputs = session
-                .run_with_options(ort::inputs![&t_input], &*run_options)
+                .run_with_options(ort::inputs![&t_input], &run_options)
                 .map_err(|e| match job.check() {
                     Ok(()) => anyhow::Error::from(e),
                     Err(_) => anyhow::anyhow!(CANCELLED),

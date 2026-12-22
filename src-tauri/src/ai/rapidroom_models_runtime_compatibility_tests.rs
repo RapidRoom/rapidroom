@@ -114,7 +114,9 @@ fn real_other_ai_features_on_selected_runtime() {
     }
     {
         let started = std::time::Instant::now();
-        let model = session(DENOISE_FILENAME, DENOISE_SHA256);
+        let path = root.join(DENOISE_FILENAME);
+        assert_eq!(checksum(&path), DENOISE_SHA256);
+        let model = Mutex::new(nind_test_session(&path));
         let result =
             run_ai_denoise(&image.to_rgb32f(), 0.5, &model, &DenoiseJob::testing()).unwrap();
         assert_eq!(result.dimensions(), image.dimensions());

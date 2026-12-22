@@ -27,15 +27,9 @@ fn over_range_samples_round_trip_exactly_through_the_model_domain() {
 fn real_nind_highlight_excess_is_added_back_once() {
     use image::DynamicImage;
     let env = |k: &str| std::env::var(k).unwrap();
-    let session = Arc::new(Mutex::new(
-        crate::ai::models::session_builder()
-            .unwrap()
-            .with_intra_threads(4)
-            .unwrap()
-            .commit_from_file(env("RAPIDROOM_NIND_MODEL"))
-            .unwrap()
-            .into(),
-    ));
+    let session = Arc::new(Mutex::new(crate::ai::models::nind_test_session(
+        env("RAPIDROOM_NIND_MODEL").as_ref(),
+    )));
     let raw = env("RAPIDROOM_AI_DENOISE_RAW");
     let bytes = std::fs::read(&raw).unwrap();
     let base = crate::decode::rapidroom_image_loader::load_and_prepare_read_only(

@@ -2172,15 +2172,7 @@ mod tests {
     #[ignore = "Local NIND encoding integration; set RAPIDROOM_NIND_MODEL and RAPIDROOM_NIND_OUTPUT, under flock"]
     fn real_nind_encoded_rgb_smoke() {
         let model = std::env::var("RAPIDROOM_NIND_MODEL").unwrap();
-        let session = Mutex::new(
-            crate::ai::models::session_builder()
-                .unwrap()
-                .with_intra_threads(4)
-                .unwrap()
-                .commit_from_file(model)
-                .unwrap()
-                .into(),
-        );
+        let session = Mutex::new(crate::ai::models::nind_test_session(model.as_ref()));
         let input = Rgb32FImage::from_fn(513, 257, |x, y| {
             Rgb([
                 0.0001 + x as f32 / 6412.5,
