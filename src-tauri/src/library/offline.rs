@@ -14,9 +14,10 @@ use crate::app::settings::AppSettings;
 use crate::catalog::index::roots;
 use crate::library::linux_mounts::{
     MountEntry, find_mount_for, is_remote_mount_entry, is_unmounted_mountpoint, read_mount_table,
-    resolve_existing,
+    resolve_existing, resolve_outside_shares, volume_id,
 };
 use crate::library::listing::ImageFile;
+use crate::library::path_probe::{Question, ask_all};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -146,8 +147,22 @@ const WHOLE_FOLDER_COMMANDS: &[&str] = &[
 static SNAPSHOT_WRITES: Mutex<()> = Mutex::new(());
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static ANY_OFFLINE: AtomicBool = AtomicBool::new(false);
-static OFFLINE_FOLDERS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+static OFFLINE_FOLDERS: Mutex<Vec<OfflineFolder>> = Mutex::new(Vec::new());
 static PENDING: LazyLock<Mutex<Pending>> = LazyLock::new(Default::default);
+
+#[derive(Clone)]
+struct OfflineFolder {
+    path: PathBuf,
+    /// A few of the photos it showed, to recognise it by.
+    files: Vec<KnownFile>,
+}
+
+#[derive(Clone)]
+struct KnownFile {
+    path: PathBuf,
+    size: u64,
+    modified: u64,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -160,6 +175,9 @@ pub(crate) struct FolderSnapshot {
     /// Mount point of the volume that held the folder, unless that was the root filesystem.
     #[serde(default)]
     mount_point: Option<String>,
+    /// `linux_mounts::volume_id` of that volume. Snapshots saved by 2.6.0 don't have it.
+    #[serde(default)]
+    volume_id: Option<String>,
     #[serde(default)]
     truncated: bool,
     pub images: Vec<ImageFile>,
@@ -405,6 +423,7 @@ fn enforce_limits(
 struct Volume {
     network: bool,
     mount_point: Option<String>,
+    id: Option<String>,
 }
 
 fn volume_of(path: &str, mounts: &[MountEntry]) -> Volume {
@@ -413,10 +432,12 @@ fn volume_of(path: &str, mounts: &[MountEntry]) -> Volume {
             network: is_remote_mount_entry(mount),
             mount_point: (mount.mount_point != Path::new("/"))
                 .then(|| mount.mount_point.to_string_lossy().into_owned()),
+            id: volume_id(mount),
         },
         None => Volume {
             network: false,
             mount_point: None,
+            id: None,
         },
     }
 }
@@ -464,6 +485,7 @@ fn save_snapshot_at(
         captured_at: secs(now),
         network: volume.network,
         mount_point: volume.mount_point,
+        volume_id: volume.id,
         truncated: false,
         images,
         seen_at: 0,
@@ -472,6 +494,7 @@ fn save_snapshot_at(
     if let Some(previous) = previous
         && previous.network == snapshot.network
         && previous.mount_point == snapshot.mount_point
+        && previous.volume_id == snapshot.volume_id
         && previous.truncated == snapshot.truncated
         && serde_json::to_vec(&previous.images).ok() == serde_json::to_vec(&snapshot.images).ok()
     {
@@ -918,7 +941,7 @@ pub(crate) fn resolve_listing(
             Ok(FolderListing::live(images))
         }
         Resolved::Offline(listing) => {
-            mark_offline(path);
+            mark_offline(path, &listing.images);
             Ok(listing)
         }
         Resolved::Failed(error) => Err(error),
@@ -957,7 +980,7 @@ pub(crate) fn offline_folder_rows(
     if rows.is_some() {
         // The backend guard must refuse writes there too (e.g. Import or New folder from the
         // tree onto a bare mountpoint), even when snapshots are turned off.
-        mark_offline(path);
+        mark_offline(path, &[]);
     } else if !listing_failed {
         mark_online(path, &[]);
     }
@@ -976,13 +999,17 @@ fn unreachable_rows(app_handle: &AppHandle, path: &str, listing_failed: bool) ->
         .then_some(snapshot.images.len())
 }
 
-pub(crate) fn mark_offline(path: &str) {
+/// `images` are the rows shown for it, if there are any at hand.
+pub(crate) fn mark_offline(path: &str, images: &[ImageFile]) {
     let mut folders = OFFLINE_FOLDERS
         .lock()
         .unwrap_or_else(|error| error.into_inner());
     let path = PathBuf::from(path);
-    if !folders.contains(&path) {
-        folders.push(path);
+    let files = known_files(images);
+    match folders.iter_mut().find(|folder| folder.path == path) {
+        Some(folder) if !files.is_empty() => folder.files = files,
+        Some(_) => {}
+        None => folders.push(OfflineFolder { path, files }),
     }
     ANY_OFFLINE.store(true, Ordering::Relaxed);
 }
@@ -999,21 +1026,16 @@ pub(crate) fn mark_online(path: &str, images: &[ImageFile]) {
         .unwrap_or_else(|error| error.into_inner());
     let path = Path::new(path);
     folders.retain(|folder| {
-        !path.starts_with(folder)
+        !path.starts_with(&folder.path)
             && !images
                 .iter()
-                .any(|image| Path::new(&image.path).starts_with(folder))
+                .any(|image| Path::new(&image.path).starts_with(&folder.path))
     });
     ANY_OFFLINE.store(!folders.is_empty(), Ordering::Relaxed);
 }
 
-/// Whether `folder` is, or lies in, a mount folder (such as `/mnt/<name>`) with nothing mounted.
-fn in_unmounted_mountpoint(folder: &Path, mounts: &[MountEntry]) -> bool {
-    let folder = resolve_existing(folder);
-    let volume = find_mount_for(mounts, &folder).map(|mount| mount.mount_point.as_path());
-    unmounted_above(&folder, volume, mounts)
-}
-
+/// Whether `folder`, on the mount `volume`, is or lies in a mount folder (such as `/mnt/<name>`)
+/// with nothing mounted.
 fn unmounted_above(folder: &Path, volume: Option<&Path>, mounts: &[MountEntry]) -> bool {
     is_unmounted_mountpoint(folder, mounts)
         || folder
@@ -1022,35 +1044,130 @@ fn unmounted_above(folder: &Path, volume: Option<&Path>, mounts: &[MountEntry]) 
             .any(|above| is_unmounted_mountpoint(above, mounts))
 }
 
-/// Whether a write-protected folder's drive or share is back. An empty folder never counts: it
-/// is all that an unmounted share leaves behind. Neither does one that holds files while its
-/// volume is still missing from the mount table.
-fn has_returned(folder: &Path, directory: Option<&Path>, mounts: &[MountEntry]) -> bool {
-    if in_unavailable_library(folder)
-        || !fs::read_dir(folder).is_ok_and(|mut entries| entries.next().is_some_and(|e| e.is_ok()))
-        || in_unmounted_mountpoint(folder, mounts)
-    {
-        return false;
-    }
-    let path = folder.to_string_lossy();
-    !directory
-        .and_then(|directory| any_snapshot(directory, &path))
-        .is_some_and(|snapshot| is_bare_mountpoint(&path, &snapshot, mounts))
+/// Up to eight photos spread over a folder.
+fn known_files(images: &[ImageFile]) -> Vec<KnownFile> {
+    const FILES: usize = 8;
+    images
+        .iter()
+        .step_by(images.len().div_ceil(FILES).max(1))
+        .map(|image| KnownFile {
+            path: crate::library::sidecars::parse_virtual_path(&image.path).0,
+            size: image.size,
+            modified: image.modified,
+        })
+        .collect()
 }
 
-fn lift_returned_in(directory: Option<&Path>, mounts: impl FnOnce() -> Vec<MountEntry>) -> bool {
+/// Whether at least half of `files` are still there. Cameras reuse names, so size and time have
+/// to match as well. FAT stores times in steps of two seconds.
+fn has_known_files(files: &[KnownFile]) -> bool {
+    let found = files.iter().filter(|file| {
+        fs::metadata(&file.path).is_ok_and(|metadata| {
+            (file.size == 0 || metadata.len() == file.size)
+                && crate::library::listing::modified_secs(Ok(metadata), &file.path)
+                    .abs_diff(file.modified)
+                    <= 2
+        })
+    });
+    !files.is_empty() && found.count() * 2 >= files.len()
+}
+
+#[derive(Debug, PartialEq)]
+enum MountedVolume {
+    /// Nothing is mounted there, or something else is.
+    Missing,
+    Same,
+    /// Nothing says which volume it is.
+    Unknown,
+}
+
+/// What the mount table says about the volume of a write-protected folder. Doesn't touch the
+/// folder: that could start an automount, or hang on a share that doesn't answer.
+fn mounted_volume(
+    folder: &Path,
+    snapshot: Option<&FolderSnapshot>,
+    mounts: &[MountEntry],
+) -> MountedVolume {
+    if mounts.is_empty() {
+        return MountedVolume::Unknown;
+    }
+    let folder = resolve_outside_shares(folder, mounts);
+    let mount = find_mount_for(mounts, &folder);
+    if unmounted_above(&folder, mount.map(|m| m.mount_point.as_path()), mounts) {
+        return MountedVolume::Missing;
+    }
+    let Some(snapshot) = snapshot else {
+        return MountedVolume::Unknown;
+    };
+    if volume_unmounted(snapshot, mounts)
+        || (snapshot.network && !mount.is_some_and(is_remote_mount_entry))
+    {
+        return MountedVolume::Missing;
+    }
+    match (&snapshot.volume_id, mount.and_then(volume_id)) {
+        (Some(before), Some(now)) if *before == now => MountedVolume::Same,
+        (Some(_), Some(_)) => MountedVolume::Missing,
+        _ => MountedVolume::Unknown,
+    }
+}
+
+/// How to find out whether a write-protected folder's drive or share is back, or `None` when the
+/// mount table already says it isn't. An empty folder never counts: it is all that an unmounted
+/// share leaves behind.
+fn return_check(
+    folder: &OfflineFolder,
+    directory: Option<&Path>,
+    mounts: &[MountEntry],
+) -> Option<Question> {
+    if in_unavailable_library(&folder.path) {
+        return None;
+    }
+    let snapshot =
+        directory.and_then(|directory| any_snapshot(directory, &folder.path.to_string_lossy()));
+    match mounted_volume(&folder.path, snapshot.as_ref(), mounts) {
+        MountedVolume::Missing => None,
+        MountedVolume::Same => {
+            let path = folder.path.clone();
+            Some(Box::new(move || {
+                fs::read_dir(path)
+                    .is_ok_and(|mut entries| entries.next().is_some_and(|e| e.is_ok()))
+            }))
+        }
+        MountedVolume::Unknown => {
+            let files = match snapshot {
+                Some(snapshot) if folder.files.is_empty() => known_files(&snapshot.images),
+                _ => folder.files.clone(),
+            };
+            Some(Box::new(move || has_known_files(&files)))
+        }
+    }
+}
+
+fn lift_returned_in(
+    directory: Option<&Path>,
+    mounts: impl FnOnce() -> Vec<MountEntry>,
+    ask: impl FnOnce(Vec<(PathBuf, Question)>) -> Vec<bool>,
+) -> bool {
     if !ANY_OFFLINE.load(Ordering::Relaxed) {
         return false;
     }
+    // The answers can take a while, so the list isn't locked meanwhile.
     let marked = OFFLINE_FOLDERS
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .clone();
-    // Reading a share can block, so the list isn't locked meanwhile.
     let mounts = mounts();
-    let returned: Vec<PathBuf> = marked
+    let (paths, questions): (Vec<PathBuf>, Vec<_>) = marked
+        .iter()
+        .filter_map(|folder| {
+            let question = return_check(folder, directory, &mounts)?;
+            Some((folder.path.clone(), (folder.path.clone(), question)))
+        })
+        .unzip();
+    let returned: Vec<PathBuf> = paths
         .into_iter()
-        .filter(|folder| has_returned(folder, directory, &mounts))
+        .zip(ask(questions))
+        .filter_map(|(path, returned)| returned.then_some(path))
         .collect();
     if returned.is_empty() {
         return false;
@@ -1058,7 +1175,7 @@ fn lift_returned_in(directory: Option<&Path>, mounts: impl FnOnce() -> Vec<Mount
     let mut folders = OFFLINE_FOLDERS
         .lock()
         .unwrap_or_else(|error| error.into_inner());
-    folders.retain(|folder| !returned.contains(folder));
+    folders.retain(|folder| !returned.contains(&folder.path));
     ANY_OFFLINE.store(!folders.is_empty(), Ordering::Relaxed);
     true
 }
@@ -1067,7 +1184,7 @@ fn lift_returned_in(directory: Option<&Path>, mounts: impl FnOnce() -> Vec<Mount
 /// to open them again. Returns whether any was lifted.
 pub(crate) fn lift_returned_folders() -> bool {
     let directory = crate::catalog::app().and_then(|app| snapshot_dir(app).ok());
-    lift_returned_in(directory.as_deref(), read_mount_table)
+    lift_returned_in(directory.as_deref(), read_mount_table, ask_all)
 }
 
 /// A catalog root whose drive or share is gone. The innermost root decides, as in the catalog.
@@ -1086,7 +1203,7 @@ pub(crate) fn is_offline_path(path: &Path) -> bool {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .iter()
-                .any(|folder| path.starts_with(folder)))
+                .any(|folder| path.starts_with(&folder.path)))
 }
 
 fn contains_offline_folder(path: &Path) -> bool {
@@ -1097,7 +1214,7 @@ fn contains_offline_folder(path: &Path) -> bool {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .iter()
-            .any(|folder| folder.starts_with(path))
+            .any(|folder| folder.path.starts_with(path))
 }
 
 fn collect_strings<'a>(value: &'a serde_json::Value, out: &mut Vec<&'a str>) {
@@ -1194,6 +1311,7 @@ mod tests {
         Volume {
             network: true,
             mount_point: Some(share.to_string_lossy().into_owned()),
+            id: Some("share://nas/photos".into()),
         }
     }
 
@@ -1201,7 +1319,19 @@ mod tests {
         Volume {
             network: false,
             mount_point: None,
+            id: None,
         }
+    }
+
+    fn ask_here(questions: Vec<(PathBuf, Question)>) -> Vec<bool> {
+        questions.into_iter().map(|(_, ask)| ask()).collect()
+    }
+
+    /// A photo as `image` describes it.
+    fn write_photo(path: &str) {
+        let file = fs::File::create(path).unwrap();
+        file.set_len(456).unwrap();
+        file.set_modified(at(123)).unwrap();
     }
 
     fn not_found() -> std::io::Error {
@@ -1304,6 +1434,7 @@ mod tests {
             Volume {
                 network: false,
                 mount_point: Some(drive.to_string_lossy().into_owned()),
+                id: None,
             },
             vec![image(&format!("{photos}/a.jpg"), 0)],
             at(1),
@@ -1394,6 +1525,7 @@ mod tests {
             captured_at: 1,
             network: false,
             mount_point: None,
+            volume_id: None,
             truncated: false,
             images: vec![
                 image("/bounded/c.jpg", 0),
@@ -1546,7 +1678,7 @@ mod tests {
         let rating = serde_json::json!({ "paths": [file], "rating": 3 });
         assert_eq!(offline_refusal("set_rating_for_paths", &rating), None);
 
-        mark_offline(folder);
+        mark_offline(folder, &[]);
         assert_eq!(
             offline_refusal("set_rating_for_paths", &rating),
             Some(OFFLINE_REASON)
@@ -1577,7 +1709,7 @@ mod tests {
         mark_online("/mnt/build/tmp/747/guard-test", &[image(&file, 0)]);
         assert_eq!(offline_refusal("set_rating_for_paths", &rating), None);
         // A live listing of the folder itself, or of one inside it, also means it is back.
-        mark_offline(folder);
+        mark_offline(folder, &[]);
         mark_online(&format!("{folder}/sub"), &[]);
         assert_eq!(offline_refusal("set_rating_for_paths", &rating), None);
     }
@@ -1601,10 +1733,10 @@ mod tests {
         // Other tests mark folders of their own, so only this one's state counts.
         let refused = || is_offline_path(Path::new(&file));
         let check = |mounts: Vec<MountEntry>| {
-            lift_returned_in(Some(cache.path()), || mounts);
+            lift_returned_in(Some(cache.path()), || mounts, ask_here);
             refused()
         };
-        mark_offline(&path);
+        mark_offline(&path, &[]);
 
         // Still away: no folder, then only the empty one an unmounted share leaves.
         assert!(check(parse_mountinfo(ROOT_ONLY)));
@@ -1631,7 +1763,6 @@ mod tests {
             ("/mnt/rapidroom-test/photos/2024", true, false),
             ("/home/a/photos", false, false),
         ] {
-            // `resolve_existing` needs the folder on disk, so check the mount rule alone.
             let rule = |mounts: &[MountEntry]| {
                 let folder = Path::new(folder);
                 let volume = find_mount_for(mounts, folder).map(|m| m.mount_point.as_path());
@@ -1640,6 +1771,93 @@ mod tests {
             assert_eq!(rule(&away), gone, "{folder}");
             assert_eq!(rule(&nested), mounted_below, "{folder}");
         }
+    }
+
+    #[test]
+    fn a_folder_is_not_touched_before_its_share_is_mounted() {
+        let share = tempfile::tempdir().unwrap();
+        let path = share.path().to_string_lossy().into_owned();
+        write_photo(&format!("{path}/a.arw"));
+        mark_offline(&path, &[image(&format!("{path}/a.arw"), 0)]);
+        let asked = |mounts: Vec<MountEntry>| {
+            let mut asked = false;
+            lift_returned_in(
+                None,
+                || mounts,
+                |questions| {
+                    asked = questions.iter().any(|(folder, _)| folder == share.path());
+                    vec![false; questions.len()]
+                },
+            );
+            asked
+        };
+        // systemd's automount: listed as autofs until something looks inside.
+        let automount = format!(
+            "{ROOT_ONLY}39 22 0:35 / {path} rw,relatime shared:79 - autofs systemd-1 rw,fd=52\n"
+        );
+        assert!(!asked(parse_mountinfo(&automount)));
+        let mounted = format!(
+            "{automount}40 39 0:36 / {path} rw,relatime shared:80 - cifs //nas/photos rw\n"
+        );
+        assert!(asked(parse_mountinfo(&mounted)));
+        mark_online(&path, &[]);
+    }
+
+    #[test]
+    fn another_volume_at_the_same_place_does_not_lift_the_guard() {
+        let cache = tempfile::tempdir().unwrap();
+        let share = tempfile::tempdir().unwrap();
+        let path = share.path().to_string_lossy().into_owned();
+        let file = format!("{path}/IMG_0001.CR3");
+        // A backup has the same files, so only the address tells them apart.
+        write_photo(&file);
+        let rows = vec![image(&file, 0)];
+        let volume = share_volume(share.path());
+        save_snapshot_at(cache.path(), &path, false, volume, rows.clone(), at(1)).unwrap();
+        mark_offline(&path, &rows);
+        let refused = |source: &str| {
+            let mounts = parse_mountinfo(&format!(
+                "{ROOT_ONLY}40 22 0:36 / {path} rw,relatime shared:80 - cifs {source} rw\n"
+            ));
+            lift_returned_in(Some(cache.path()), || mounts, ask_here);
+            is_offline_path(Path::new(&file))
+        };
+        assert!(refused("//nas/backup"));
+        assert!(refused("//other/photos"));
+        assert!(!refused("//nas/photos/"));
+    }
+
+    #[test]
+    fn a_volume_without_a_known_identity_has_to_hold_the_known_photos() {
+        let cache = tempfile::tempdir().unwrap();
+        let share = tempfile::tempdir().unwrap();
+        let path = share.path().to_string_lossy().into_owned();
+        let files: Vec<String> = (1..=4).map(|n| format!("{path}/IMG_000{n}.CR3")).collect();
+        let rows: Vec<ImageFile> = files.iter().map(|file| image(file, 0)).collect();
+        let volume = share_volume(share.path());
+        save_snapshot_at(cache.path(), &path, false, volume, rows, at(1)).unwrap();
+        // 2.6.0 didn't record which volume it was.
+        let snapshot = snapshot_file(cache.path(), &path, false);
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&fs::read(&snapshot).unwrap()).unwrap();
+        assert!(json.as_object_mut().unwrap().remove("volumeId").is_some());
+        fs::write(&snapshot, json.to_string()).unwrap();
+        mark_offline(&path, &[]);
+        let refused = || {
+            let mounts = mounts_with_share(share.path());
+            lift_returned_in(Some(cache.path()), || mounts, ask_here);
+            is_offline_path(Path::new(&files[0]))
+        };
+        // Another card: the camera used the same names again.
+        for file in &files {
+            fs::write(file, b"another photo").unwrap();
+        }
+        assert!(refused());
+        write_photo(&files[0]);
+        assert!(refused());
+        // Some photos may have been moved or edited elsewhere meanwhile.
+        write_photo(&files[1]);
+        assert!(!refused());
     }
 
     #[test]
@@ -1657,7 +1875,7 @@ mod tests {
             at(1),
         )
         .unwrap();
-        mark_offline(&path);
+        mark_offline(&path, &[]);
         let refused = || offline_refusal("move_files", &serde_json::json!({ "paths": [file] }));
         let listed = |path: &str, images: &[ImageFile], mounts: Vec<MountEntry>| {
             note_live_listing(Some(cache.path()), path, images, || mounts)

@@ -23,7 +23,7 @@
 
 #![cfg_attr(any(target_os = "macos", target_os = "windows"), allow(dead_code))]
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// Kernel filesystem types that are always network filesystems.
 const REMOTE_FS_TYPES: &[&str] = &[
@@ -211,6 +211,72 @@ pub(crate) fn resolve_existing(path: &Path) -> PathBuf {
     std::fs::canonicalize(existing).unwrap_or_else(|_| existing.to_path_buf())
 }
 
+/// `path` with its symlinks resolved, without looking into an automount or a network share:
+/// that could start a mount or hang. What lies inside one is kept as written.
+pub(crate) fn resolve_outside_shares(path: &Path, mounts: &[MountEntry]) -> PathBuf {
+    const MAX_LINKS: usize = 40;
+    if mounts.is_empty() || !path.is_absolute() {
+        return path.to_path_buf();
+    }
+    let mut left: Vec<PathBuf> = steps(path);
+    let mut resolved = PathBuf::from("/");
+    let mut links = 0;
+    while let Some(step) = left.pop() {
+        if step == Path::new("..") {
+            resolved.pop();
+            continue;
+        }
+        let next = resolved.join(step);
+        let share = find_mount_for(mounts, &next)
+            .is_some_and(|mount| mount.fs_type == "autofs" || is_remote_mount_entry(mount));
+        if share {
+            return left.iter().rev().fold(next, |path, step| path.join(step));
+        }
+        match std::fs::read_link(&next) {
+            Ok(target) if links < MAX_LINKS => {
+                links += 1;
+                if target.is_absolute() {
+                    resolved = PathBuf::from("/");
+                }
+                left.extend(steps(&target));
+            }
+            _ => resolved = next,
+        }
+    }
+    resolved
+}
+
+/// The names in `path`, last one first.
+fn steps(path: &Path) -> Vec<PathBuf> {
+    path.components()
+        .rev()
+        .filter(|part| matches!(part, Component::Normal(_) | Component::ParentDir))
+        .map(|part| PathBuf::from(part.as_os_str()))
+        .collect()
+}
+
+/// What tells this volume from another one mounted at the same place: the share's address, or
+/// the filesystem's UUID. Never the device name, which changes between two connections.
+pub(crate) fn volume_id(mount: &MountEntry) -> Option<String> {
+    volume_id_in(mount, Path::new("/dev/disk/by-uuid"))
+}
+
+fn volume_id_in(mount: &MountEntry, by_uuid: &Path) -> Option<String> {
+    if is_remote_mount_entry(mount) {
+        let share = mount.source.trim_end_matches('/');
+        return (!share.is_empty()).then(|| format!("share:{share}"));
+    }
+    if !Path::new(&mount.source).is_absolute() {
+        return None;
+    }
+    let device = std::fs::canonicalize(&mount.source).ok()?;
+    std::fs::read_dir(by_uuid)
+        .ok()?
+        .filter_map(Result::ok)
+        .find(|entry| std::fs::canonicalize(entry.path()).is_ok_and(|path| path == device))
+        .map(|entry| format!("uuid:{}", entry.file_name().to_string_lossy()))
+}
+
 /// An empty directory at a conventional mount root is unavailable when its volume is gone.
 /// Only the mount root itself counts (`/mnt/<name>`, `/media/<name>`, `/media/<user>/<name>`,
 /// `/run/media/<user>/<name>`), so an empty folder deeper on a local disk is still an empty folder.
@@ -235,6 +301,64 @@ pub(crate) fn is_unmounted_mountpoint(path: &Path, mounts: &[MountEntry]) -> boo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_drive_keeps_its_identity_under_another_device_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let by_uuid = dir.path().join("by-uuid");
+        std::fs::create_dir(&by_uuid).unwrap();
+        let device = |name: &str| dir.path().join(name);
+        for name in ["sda1", "sdb1", "sdc1"] {
+            std::fs::write(device(name), b"").unwrap();
+        }
+        let link = |uuid: &str, name: &str| {
+            let _ = std::fs::remove_file(by_uuid.join(uuid));
+            std::os::unix::fs::symlink(format!("../{name}"), by_uuid.join(uuid)).unwrap();
+        };
+        let id = |name: &str| {
+            let mount = MountEntry {
+                mount_point: "/mnt/usb".into(),
+                fs_type: "ext4".into(),
+                source: device(name).to_string_lossy().into_owned(),
+            };
+            volume_id_in(&mount, &by_uuid)
+        };
+        link("AAAA-1111", "sda1");
+        link("BBBB-2222", "sdc1");
+        let before = id("sda1");
+        assert_eq!(before.as_deref(), Some("uuid:AAAA-1111"));
+        // Plugged in again as sdb1, while another drive took sda1.
+        link("AAAA-1111", "sdb1");
+        link("BBBB-2222", "sda1");
+        assert_eq!(id("sdb1"), before);
+        assert_ne!(id("sda1"), before);
+        assert_eq!(id("sdc1"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_are_resolved_up_to_a_share_and_not_inside_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        let link = |target: &Path, name: &str| {
+            std::os::unix::fs::symlink(target, root.join(name)).unwrap();
+        };
+        std::fs::create_dir(root.join("nas")).unwrap();
+        link(&root.join("nas"), "pictures");
+        link(Path::new("elsewhere"), "nas/2024");
+        for kind in ["autofs systemd-1", "cifs //nas/photos"] {
+            let mounts = parse_mountinfo(&format!(
+                "22 1 259:2 / / rw shared:1 - btrfs /dev/nvme0n1p3 rw\n\
+                 40 22 0:36 / {}/nas rw shared:80 - {kind} rw\n",
+                root.display()
+            ));
+            assert_eq!(
+                resolve_outside_shares(&root.join("pictures/2024/may"), &mounts),
+                root.join("nas/2024/may"),
+            );
+        }
+    }
 
     const SAMPLE: &str = "\
 22 1 259:2 / / rw,relatime shared:1 - btrfs /dev/nvme0n1p3 rw,seclabel,compress=zstd:1

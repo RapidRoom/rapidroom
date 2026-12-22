@@ -2112,7 +2112,7 @@ fn list_folder_with_snapshot(
     let catalog_offline = |images: Vec<ImageFile>| {
         // Keeps the folder write-protected until it lists live again. The root's own state turns
         // online as soon as the share's empty mountpoint folder is left (#853).
-        crate::library::offline::mark_offline(&path);
+        crate::library::offline::mark_offline(&path, &images);
         crate::library::offline::FolderListing {
             images,
             offline: true,
