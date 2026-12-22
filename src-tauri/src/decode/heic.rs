@@ -641,11 +641,21 @@ mod libheif {
     const CHROMA_INTERLEAVED_RGB: c_int = 10;
     const CHROMA_INTERLEAVED_RRGGBB_LE: c_int = 14;
     const CHANNEL_INTERLEAVED: c_int = 10;
+    const UNSUPPORTED_CODEC: c_int = 3000;
+
+    // The packages in our .deb's and .rpm's Recommends and Suggests.
+    fn missing_library(error: &str) -> anyhow::Error {
+        anyhow!(
+            "HEIC photos need libheif, which could not be loaded. Install libheif1 (Debian, \
+             Ubuntu) or libheif with RPM Fusion's libheif-freeworld (Fedora), then restart \
+             RapidRoom. ({error})"
+        )
+    }
 
     #[repr(C)]
     struct HeifError {
         code: c_int,
-        _subcode: c_int,
+        subcode: c_int,
         message: *const c_char,
     }
 
@@ -661,6 +671,13 @@ mod libheif {
                     .to_string_lossy()
                     .into_owned()
             };
+            if self.subcode == UNSUPPORTED_CODEC {
+                return Err(anyhow!(
+                    "The installed libheif cannot decode this photo's HEVC data. Install its HEVC \
+                     decoder: libheif-plugin-libde265 (Debian, Ubuntu) or RPM Fusion's \
+                     libheif-freeworld (Fedora), then restart RapidRoom. ({message})"
+                ));
+            }
             Err(anyhow!("libheif: {message}"))
         }
     }
@@ -812,7 +829,35 @@ mod libheif {
         let libheif = LIBHEIF
             .get_or_init(|| Libheif::load().map_err(|e| e.to_string()))
             .as_ref()
-            .map_err(|e| anyhow!("HEIC support needs libheif to be installed: {e}"))?;
+            .map_err(|e| missing_library(e))?;
         unsafe { libheif.decode(bytes, item) }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn a_missing_library_or_decoder_says_what_to_install() {
+            let missing = missing_library("libheif.so.1: cannot open").to_string();
+            for name in ["HEIC", "libheif1", "libheif-freeworld", "libheif.so.1"] {
+                assert!(missing.contains(name), "{missing}");
+            }
+            let fail = |subcode| {
+                HeifError {
+                    code: 4,
+                    subcode,
+                    message: c"Unsupported codec".as_ptr(),
+                }
+                .check()
+                .unwrap_err()
+                .to_string()
+            };
+            let codec = fail(UNSUPPORTED_CODEC);
+            for name in ["HEVC", "libheif-plugin-libde265", "libheif-freeworld"] {
+                assert!(codec.contains(name), "{codec}");
+            }
+            assert_eq!(fail(0), "libheif: Unsupported codec");
+        }
     }
 }
