@@ -300,6 +300,11 @@ pub fn detach_root(conn: &Connection, root_id: &str) -> rusqlite::Result<()> {
         "INSERT OR IGNORE INTO meta (key, value) VALUES (?1, ?2)",
         params![format!("detached:{root_id}"), now_ms().to_string()],
     )?;
+    // Added again, the folder may be on another drive with other photos.
+    conn.execute(
+        "DELETE FROM meta WHERE key = ?1",
+        [super::rapidroom_volumes::meta_key(root_id)],
+    )?;
     Ok(())
 }
 

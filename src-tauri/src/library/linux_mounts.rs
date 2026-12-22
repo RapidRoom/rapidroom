@@ -64,6 +64,8 @@ const REMOTE_FUSE_SUBTYPES: &[&str] = &[
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct MountEntry {
     pub mount_point: PathBuf,
+    /// The folder of the filesystem that is mounted: `/`, or a bind mount's or subvolume's path.
+    pub root: String,
     pub fs_type: String,
     pub source: String,
 }
@@ -106,12 +108,15 @@ pub(crate) fn parse_mountinfo(content: &str) -> Vec<MountEntry> {
         .lines()
         .filter_map(|line| {
             let (pre, post) = line.split_once(" - ")?;
-            let mount_point = pre.split(' ').nth(4)?;
+            let mut pre_fields = pre.split(' ').skip(3);
+            let root = pre_fields.next()?;
+            let mount_point = pre_fields.next()?;
             let mut post_fields = post.split(' ');
             let fs_type = post_fields.next()?;
             let source = post_fields.next().unwrap_or("");
             Some(MountEntry {
                 mount_point: PathBuf::from(unescape_mount_path(mount_point)),
+                root: unescape_mount_path(root),
                 fs_type: fs_type.to_string(),
                 source: unescape_mount_path(source),
             })
@@ -319,6 +324,7 @@ mod tests {
         let id = |name: &str| {
             let mount = MountEntry {
                 mount_point: "/mnt/usb".into(),
+                root: "/".into(),
                 fs_type: "ext4".into(),
                 source: device(name).to_string_lossy().into_owned(),
             };

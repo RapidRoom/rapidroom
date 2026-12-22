@@ -4,6 +4,7 @@ use crate::library::tagging::embeddings::{self, FolderEmbeddings};
 
 fn mount(path: &Path, fs_type: &str) -> MountEntry {
     MountEntry {
+        root: "/".into(),
         mount_point: path.to_path_buf(),
         fs_type: fs_type.to_string(),
         source: "test".to_string(),

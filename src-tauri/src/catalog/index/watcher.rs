@@ -1,6 +1,7 @@
 use super::roots::{self, Root};
 use super::rows::{self, Stamp};
 use crate::decode::formats::is_supported_media_file;
+use crate::library::linux_mounts::read_mount_table;
 use crate::library::listing::{
     ListingContext, Refreshed, emit_folder_changed, in_skipped_dir, refresh_dir,
 };
@@ -343,11 +344,12 @@ fn pass_targets() -> Vec<(Arc<Root>, String)> {
     targets
 }
 
-fn availability_changed(library: &[Arc<Root>]) -> bool {
+pub(crate) fn availability_changed(library: &[Arc<Root>]) -> bool {
     use crate::library::path_probe::{Question, ask_all};
     let questions = library.iter().map(|root| {
         let mount = root.mount.clone();
-        let question: Question = Box::new(move || mount.is_dir());
+        let is_there = super::rapidroom_volumes::presence_check(&root.id);
+        let question: Question = Box::new(move || is_there(&mount));
         (root.mount.clone(), question)
     });
     let there = ask_all(questions.collect());
@@ -360,6 +362,7 @@ fn availability_changed(library: &[Arc<Root>]) -> bool {
 fn network_pass() {
     let mut delay = NETWORK_PASS_MIN;
     let mut next_pass = Instant::now() + delay;
+    let mut mounts = read_mount_table();
     loop {
         let deadline = Instant::now() + NETWORK_PASS_MIN;
         while Instant::now() < deadline {
@@ -368,6 +371,12 @@ fn network_pass() {
             }
             if NUDGED.swap(false, Ordering::SeqCst) {
                 next_pass = Instant::now();
+                break;
+            }
+            // A drive or share came or went: a leftover folder must not stay writable for long.
+            let now = read_mount_table();
+            if now != mounts {
+                mounts = now;
                 break;
             }
             std::thread::sleep(Duration::from_secs(1));

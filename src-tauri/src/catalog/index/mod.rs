@@ -1,6 +1,7 @@
 mod rapidroom_migrate;
 #[cfg(test)]
 pub(crate) mod rapidroom_tests;
+pub mod rapidroom_volumes;
 pub mod roots;
 pub mod rows;
 pub mod scanner;

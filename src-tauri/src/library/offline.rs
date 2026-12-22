@@ -2,8 +2,8 @@
 //!
 //! Upstream's catalog covers a library folder whose root is unavailable: its rows, tree and
 //! thumbnail keys come from the index, and the root's state feeds the write guard below. This
-//! file adds what the catalog does not have: folders outside the library, and a drive or share
-//! that left an empty mountpoint folder behind, which the catalog still takes for online (#853).
+//! file adds what the catalog does not have: folders outside the library, and folders on another
+//! drive or share, with what it takes to recognise them again.
 //!
 //! For those, a live listing leaves a bounded snapshot of its rows in the app cache. When a later listing
 //! fails because the volume is gone (or the share's bare mountpoint is all that is left), the
@@ -443,8 +443,8 @@ fn volume_of(path: &str, mounts: &[MountEntry]) -> Volume {
 }
 
 /// Whether the catalog alone can show `folder` offline: a library folder on the system's own
-/// filesystem. A library folder on another volume keeps its snapshot, because its rows are
-/// dropped from the catalog when only the empty mountpoint is left (#853).
+/// filesystem. A library folder on another volume keeps its snapshot, which the write guard needs
+/// to recognise the volume when it returns.
 fn catalog_covers(folder: &Path, volume: &Volume) -> bool {
     !volume.network && volume.mount_point.is_none() && in_library(folder)
 }
