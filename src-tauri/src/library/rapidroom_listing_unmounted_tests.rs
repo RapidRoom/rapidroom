@@ -77,6 +77,7 @@ impl Library {
 
     /// What a reload of the library folders does.
     fn reload(&self) -> Arc<Root> {
+        index::drain();
         let root = set_library_roots(vec![library_root(&self.photos(), true)]).remove(0);
         assert!(!availability_changed(std::slice::from_ref(&root)));
         root
@@ -177,6 +178,7 @@ fn other_photos_in_the_same_place_do_not_replace_the_library() {
     library.reload();
     library.list(true).unwrap();
     let id = roots::root_id(&library.photos());
+    index::drain();
     let noted = volumes::noted_volume(&id);
 
     // A stray photo in the folder that the unmount left, then another share.
@@ -217,6 +219,7 @@ fn the_same_photos_on_a_new_volume_are_the_same_library() {
     library.reload();
     library.list(true).unwrap();
     let id = roots::root_id(&library.photos());
+    index::drain();
     let noted = volumes::noted_volume(&id);
 
     library.set_share("//new-nas/photos");
