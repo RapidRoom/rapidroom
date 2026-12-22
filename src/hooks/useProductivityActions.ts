@@ -19,6 +19,7 @@ function denoiseExposurePolicies(paths: string[]) {
     [selectedImage.path]: {
       baselineExposure: adjustments.baselineExposure,
       cameraExposureCompensation: adjustments.cameraExposureCompensation,
+      cameraMatch: adjustments.cameraMatch,
     },
   };
 }

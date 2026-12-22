@@ -3,6 +3,7 @@ pub mod bm3d;
 pub mod commands;
 pub mod connector;
 pub mod denoise;
+mod denoise_preview;
 pub mod denoise_quality;
 pub mod denoise_selective;
 pub mod denoising;

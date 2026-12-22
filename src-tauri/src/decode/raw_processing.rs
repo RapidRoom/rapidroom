@@ -66,7 +66,7 @@ fn metadata_orientation(decoder: &dyn Decoder, source: &RawSource) -> Result<Ori
 }
 
 const HIGHLIGHT_HEADROOM: f32 = 1000.0;
-const MATCH_PREVIEW_SIZE: u32 = 480;
+pub(crate) const MATCH_PREVIEW_SIZE: u32 = 480;
 
 thread_local! {
     static READING_PREFIX: Cell<bool> = const { Cell::new(false) };

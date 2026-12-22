@@ -483,8 +483,11 @@ impl RenderedRecipe {
         // Bind camera WB/baseline to this source, avoiding the editor's path-only cache.
         let bytes =
             crate::library::file_ops::read_file_mapped(&source).map_err(|e| e.to_string())?;
-        let as_shot = crate::decode::raw_processing::read_as_shot(&bytes)
+        let mut as_shot = crate::decode::raw_processing::read_as_shot(&bytes)
             .unwrap_or_else(crate::decode::as_shot::AsShot::reference);
+        if snapshot.adjustments[crate::render::adjustment_utils::CAMERA_MATCH_KEY] == true {
+            as_shot.camera_match = crate::decode::raw_processing::read_camera_match(&bytes);
+        }
         Ok(Some(Self {
             snapshot,
             lut,
@@ -1296,6 +1299,36 @@ mod tests {
     }
     fn ident() -> Value {
         json!({"method":"bm3d","pipeline":PIPELINE,"strength":15})
+    }
+
+    #[test]
+    fn a_baked_queue_copy_takes_the_camera_match_of_its_recipe() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("photo.dng");
+        fs::write(&source, crate::ai::denoise_preview::tests::original(1)).unwrap();
+        let path = source.to_string_lossy().into_owned();
+        set_denoise_mark(vec![path.clone()], true).unwrap();
+        let (_, sidecar) = parse_virtual_path(&path);
+        for (recipe, expected) in [
+            (json!({"exposure": 0.5, "cameraMatch": true}), true),
+            (json!({"exposure": 0.5, "cameraMatch": false}), false),
+            (json!({"exposure": 0.5}), false),
+        ] {
+            mutate(&sidecar, |v| {
+                v["adjustments"] = recipe.clone();
+                v["denoise"]["completed"] = json!([]);
+                Ok(())
+            })
+            .unwrap();
+            let mut seen = None;
+            run_item(&path, &ident(), &DenoiseJob::testing(), |identity| {
+                let recipe = RenderedRecipe::load(&path, identity)?.unwrap();
+                seen = Some(recipe.as_shot.camera_match.is_some());
+                output(identity)
+            })
+            .unwrap();
+            assert_eq!(seen, Some(expected), "{recipe}");
+        }
     }
 
     #[test]
