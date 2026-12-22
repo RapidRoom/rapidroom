@@ -1254,17 +1254,18 @@ fn scan_dir(dir: &Path, ctx: &ListingContext) -> std::io::Result<DirListing> {
     {
         return Err(std::io::Error::other("library folder is offline"));
     }
-    let library_folder = location
+    let library = location
         .as_ref()
-        .filter(|(root, rel)| {
-            volumes::SUPPORTED && root.kind == roots::RootKind::Library && rel.is_empty()
-        })
-        .map(|(root, _)| root.id.clone());
-    let volume = library_folder.as_ref().and_then(|_| {
-        // Starts an automount, so that the volume is there to see.
-        let _ = fs::read_dir(dir);
-        volumes::current_volume(dir)
-    });
+        .map(|(root, _)| root.clone())
+        .filter(|root| volumes::SUPPORTED && root.kind == roots::RootKind::Library);
+    let in_root = location.as_ref().is_some_and(|(_, rel)| rel.is_empty());
+    let noted = library
+        .as_ref()
+        .and_then(|root| volumes::noted_volume(&root.id));
+    let volume = library
+        .as_ref()
+        .filter(|_| in_root || noted.is_some())
+        .and_then(|root| volumes::volume_to_list(&root.mount, &noted));
     let seq = index::current_seq();
     let entries = read_entries(dir, ctx.videos_supported)?;
     let stored = location
@@ -1274,35 +1275,35 @@ fn scan_dir(dir: &Path, ctx: &ListingContext) -> std::io::Result<DirListing> {
         .as_ref()
         .is_some_and(|stored| stored.listed_key.as_deref() == Some(ctx.key.as_str()));
     let lists_nothing = entries.media.is_empty() && entries.subdirs.is_empty();
-    if let Some((root, rel)) = &location
-        && rel.is_empty()
+    let has_rows = stored
+        .as_ref()
+        .is_some_and(|s| !s.files.is_empty() || !s.subdirs.is_empty());
+    let gone = has_rows
+        && match &library {
+            // A share also lists empty when something is wrong on the server.
+            Some(root) if in_root && lists_nothing => {
+                root.network
+                    || volumes::on_share(dir)
+                    || !volumes::really_empty(&root.id, dir, ctx.videos_supported)
+            }
+            Some(root) if in_root || noted.is_some() => {
+                volume != volumes::current_volume(&root.mount)
+                    || !volumes::is_same_library(&root.id, &root.mount, &noted, &volume)
+            }
+            Some(_) => false,
+            None => {
+                in_root && lists_nothing && location.as_ref().is_some_and(|(root, _)| root.network)
+            }
+        };
+    if gone {
+        return Err(std::io::Error::other("library folder is offline"));
+    }
+    if let Some(root) = &library
+        && in_root
+        && !(has_rows && lists_nothing)
     {
-        let has_rows = stored
-            .as_ref()
-            .is_some_and(|s| !s.files.is_empty() || !s.subdirs.is_empty());
-        let gone = has_rows
-            && match &library_folder {
-                // A share also lists empty when something is wrong on the server.
-                Some(id) if lists_nothing => {
-                    root.network
-                        || volumes::on_share(dir)
-                        || !volumes::really_empty(id, dir, ctx.videos_supported)
-                }
-                Some(id) => {
-                    !volumes::is_same_library(id, dir, &volumes::noted_volume(id), &volume)
-                        || volume != volumes::current_volume(dir)
-                }
-                None => lists_nothing && root.network,
-            };
-        if gone {
-            return Err(std::io::Error::other("library folder is offline"));
-        }
-        if let Some(id) = &library_folder
-            && !(has_rows && lists_nothing)
-        {
-            let same = !lists_nothing && volume == volumes::current_volume(dir);
-            volumes::note_volume(id, volume.filter(|_| same));
-        }
+        let same = !lists_nothing && volume == volumes::current_volume(dir);
+        volumes::note_volume(&root.id, volume.filter(|_| same));
     }
     let xmp = reconcile_xmps(dir, &entries);
     let reusable = stored.as_ref().filter(|_| was_listed);

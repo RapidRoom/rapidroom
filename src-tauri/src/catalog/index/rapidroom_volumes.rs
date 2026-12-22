@@ -68,6 +68,17 @@ pub fn current_volume(folder: &Path) -> Option<String> {
     volume_at(folder, &mount_table())
 }
 
+/// The volume of the library folder `folder`, right before it or a folder in it is listed.
+pub fn volume_to_list(folder: &Path, noted: &Option<String>) -> Option<String> {
+    let volume = current_volume(folder);
+    if volume.is_some() && volume == *noted {
+        return volume;
+    }
+    // Starts an automount, so that its volume is there to see.
+    let _ = std::fs::read_dir(folder);
+    current_volume(folder)
+}
+
 /// Whether reading `folder` may hang or start a mount, also when a symlink leads there.
 pub fn on_share(folder: &Path) -> bool {
     if roots::on_network_drive(folder) {
@@ -104,7 +115,8 @@ fn has_rows(root_id: &str) -> bool {
     })
 }
 
-/// Whether `folder` holds a file or folder that the catalog has at the top of this library.
+/// Whether `folder` holds a file or folder that the catalog has at the top of this library. An
+/// empty folder proves nothing, because one can be left over in the folder under a mount.
 fn holds_known_name(root_id: &str, folder: &Path) -> bool {
     let known = super::get().and_then(|index| {
         index
@@ -124,7 +136,13 @@ fn holds_known_name(root_id: &str, folder: &Path) -> bool {
         return false;
     };
     entries.any(|entry| {
-        entry.is_ok_and(|entry| known.contains(entry.file_name().to_string_lossy().as_ref()))
+        entry.is_ok_and(|entry| {
+            known.contains(entry.file_name().to_string_lossy().as_ref())
+                && std::fs::read_dir(entry.path()).map_or_else(
+                    |_| !entry.path().is_dir(),
+                    |mut inside| inside.next().is_some(),
+                )
+        })
     })
 }
 

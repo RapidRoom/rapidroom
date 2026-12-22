@@ -246,6 +246,52 @@ fn a_mounted_share_that_lists_empty_keeps_its_rows() {
         assert!(!availability_changed(&roots::library_roots()));
     }
     assert_eq!(library.rows(), both());
+
+    // One folder of the share that was emptied does clear.
+    fs::create_dir(library.photos().join("japan")).unwrap();
+    assert!(library.refresh("japan").is_some());
+    assert_eq!(library.rows(), both()[..1]);
+}
+
+#[test]
+fn an_empty_known_folder_under_the_mount_does_not_clear_its_rows() {
+    let library = Library::new();
+    library.mount();
+    library.reload();
+    library.list(true).unwrap();
+    library.unmount();
+    let japan = library.photos().join("japan");
+    fs::create_dir(&japan).unwrap();
+
+    assert!(library.refresh("japan").is_none());
+    let path = japan.to_string_lossy().into_owned();
+    for recursive in [false, true] {
+        assert!(list_from_disk_io(&path, recursive, &ListingContext::current()).is_err());
+    }
+    library.assert_offline_with_rows();
+
+    fs::remove_dir(japan).unwrap();
+    library.mount();
+    library.assert_back();
+}
+
+#[test]
+fn a_library_of_videos_without_a_volume_can_be_scanned_without_ffmpeg() {
+    let library = Library::new();
+    fs::write(library.photos().join("a.mp4"), b"video").unwrap();
+    let context = |videos_supported| ListingContext {
+        key: format!("videos {videos_supported}"),
+        videos_supported,
+        ..ListingContext::current()
+    };
+    library.reload();
+    refresh_dir(&library.photos(), &context(true)).unwrap();
+    volumes::note_volume(&roots::root_id(&library.photos()), None);
+    assert_eq!(library.rows().len(), 1);
+
+    assert!(library.reload().is_online());
+    assert!(refresh_dir(&library.photos(), &context(false)).is_some());
+    assert!(library.reload().is_online());
 }
 
 #[test]
