@@ -498,7 +498,7 @@ pub(super) async fn render_preview_for_path(
             let mut all_adjustments = get_all_adjustments_from_json(
                 &js_adjustments,
                 is_raw,
-                crate::decode::as_shot::as_shot(&source_path_str),
+                crate::decode::as_shot::as_shot_for(&source_path_str, &js_adjustments),
                 render,
             );
             all_adjustments.global.show_clipping = 0;

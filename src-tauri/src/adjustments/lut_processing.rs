@@ -19,7 +19,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
 use crate::app::state::AppState;
-use crate::decode::as_shot::as_shot;
+use crate::decode::as_shot::as_shot_for;
 use crate::decode::baseline_exposure::BaselineOptions;
 use crate::export::tasks::ensure_export_not_cancelled;
 use crate::render::adjustment_utils::{
@@ -1156,8 +1156,12 @@ pub fn export_adjustments_as_lut(
         baseline: BaselineOptions::default(),
         ..resolve_render_options_from_handle(app_handle, false)
     };
-    let mut all_adjustments =
-        get_all_adjustments_from_json(js_adjustments, false, as_shot(source_path_str), render);
+    let mut all_adjustments = get_all_adjustments_from_json(
+        js_adjustments,
+        false,
+        as_shot_for(source_path_str, js_adjustments),
+        render,
+    );
 
     all_adjustments.global.show_clipping = 0;
     all_adjustments.global.vignette_amount = 0.0;

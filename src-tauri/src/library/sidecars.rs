@@ -3,7 +3,7 @@ use crate::adjustments::auto_adjust::{
 };
 use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::AppState;
-use crate::decode::as_shot::as_shot;
+use crate::decode::as_shot::as_shot_for;
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader;
 use crate::library::file_ops::{
@@ -457,7 +457,7 @@ pub async fn apply_auto_adjustments_to_paths(
             let base = base_look(
                 adjustments,
                 is_raw,
-                as_shot(source_path),
+                as_shot_for(source_path, adjustments),
                 resolve_render_options(settings, is_raw),
             );
             let auto_results = perform_auto_analysis(image, base.exposure);

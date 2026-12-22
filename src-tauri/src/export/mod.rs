@@ -31,7 +31,7 @@ use crate::adjustments::lut_processing::{export_adjustments_as_lut, get_or_load_
 use crate::app::launch_request::HeadlessExportSession;
 use crate::app::settings::load_settings;
 use crate::app::state::AppState;
-use crate::decode::as_shot::as_shot;
+use crate::decode::as_shot::as_shot_for;
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::prepare_base_image;
 use crate::export::encode::{save_image_with_metadata, set_timestamps_from_exif};
@@ -131,8 +131,12 @@ fn process_image_for_export_pipeline(
     renders
         .iter()
         .map(|(render, output_precision)| {
-            let mut all_adjustments =
-                get_all_adjustments_from_json(js_adjustments, is_raw, as_shot(path), *render);
+            let mut all_adjustments = get_all_adjustments_from_json(
+                js_adjustments,
+                is_raw,
+                as_shot_for(path, js_adjustments),
+                *render,
+            );
             all_adjustments.global.show_clipping = 0;
 
             process_and_get_dynamic_image_with_precision(

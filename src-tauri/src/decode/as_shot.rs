@@ -47,6 +47,43 @@ pub fn as_shot(path: &str) -> AsShot {
     })
 }
 
+/// `as_shot` for rendering `adjustments`. The camera match needs a decode of the whole raw, so
+/// a recipe that does not use it only gets what the header holds (#714).
+pub fn as_shot_for(path: &str, adjustments: &serde_json::Value) -> AsShot {
+    static HEADERS: OnceLock<Mutex<HashMap<String, (Fingerprint, AsShot)>>> = OnceLock::new();
+    let (source_path, _) = parse_virtual_path(path);
+    let source_path = source_path.to_string_lossy().into_owned();
+    if !is_raw_file(&source_path)
+        || adjustments[crate::render::adjustment_utils::CAMERA_MATCH_KEY] == true
+    {
+        return as_shot(path);
+    }
+    if let Some(cached) = cached(path) {
+        return cached;
+    }
+    let headers = HEADERS.get_or_init(|| Mutex::new(HashMap::new()));
+    let fingerprint = fingerprint(&source_path);
+    if let Some((_, header)) = headers
+        .lock()
+        .unwrap()
+        .get(&source_path)
+        .filter(|(cached, _)| *cached == fingerprint)
+    {
+        return *header;
+    }
+    let header = crate::decode::raw_processing::read_raw_header(
+        Path::new(&source_path),
+        crate::decode::raw_processing::read_as_shot,
+    )
+    .unwrap_or_else(AsShot::reference);
+    insert_bounded(
+        &mut headers.lock().unwrap(),
+        source_path,
+        (fingerprint, header),
+    );
+    header
+}
+
 pub fn as_shot_from_bytes(path: &str, file_bytes: &[u8]) -> AsShot {
     cached_or_read(path, |source_path| read_from_bytes(source_path, file_bytes))
 }

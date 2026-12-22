@@ -1,7 +1,7 @@
 use crate::adjustments::lut_processing::get_or_load_lut;
 use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::AppState;
-use crate::decode::as_shot::as_shot;
+use crate::decode::as_shot::as_shot_for;
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::{gain_layer_for, load_base_image_from_bytes};
 use crate::export::encode::encode_image_to_bytes;
@@ -409,7 +409,7 @@ pub async fn estimate_export_sizes(
         let lut = js_adjustments["lutPath"]
             .as_str()
             .and_then(|p| get_or_load_lut(&state, p).ok());
-        let source_as_shot = as_shot(&source_path_str);
+        let source_as_shot = as_shot_for(&source_path_str, &js_adjustments);
         let render = |render: RenderOptions, precision: RenderOutputPrecision| {
             let mut all_adjustments =
                 get_all_adjustments_from_json(&js_adjustments, is_raw, source_as_shot, render);

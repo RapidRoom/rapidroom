@@ -1,7 +1,7 @@
 use crate::adjustments::lut_processing::get_or_load_lut;
 use crate::app::settings::load_settings;
 use crate::app::state::AppState;
-use crate::decode::as_shot::as_shot;
+use crate::decode::as_shot::as_shot_for;
 use crate::export::encode::{
     encode_mask_alpha_to_png, save_image_with_metadata, set_timestamps_from_exif,
     write_export_bytes,
@@ -113,8 +113,12 @@ pub fn export_masks_for_image(
         let color_space = export_settings.color_space_for(extension);
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let render = export_settings.render_options(extension, &settings, is_raw);
-        let all_adjustments =
-            get_all_adjustments_from_json(js_adjustments, is_raw, as_shot(source_path_str), render);
+        let all_adjustments = get_all_adjustments_from_json(
+            js_adjustments,
+            is_raw,
+            as_shot_for(source_path_str, js_adjustments),
+            render,
+        );
         let lut_path = js_adjustments["lutPath"].as_str();
         let lut = lut_path.and_then(|p| get_or_load_lut(state, p).ok());
         let output_dir = output_path_obj.parent().unwrap_or(output_path_obj);
