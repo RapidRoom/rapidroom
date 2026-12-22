@@ -1,0 +1,25 @@
+{
+  "id": "770-upstream-sync-bbe1d7e9",
+  "title": "Sync RapidRAW through bbe1d7e9d (v1.7.4 and later)",
+  "category": "feature",
+  "landed": "2026-12-21",
+  "authors": ["CyberTimon", "akysil", "moamen-ui", "stackcoder", "Jonuco", "mdoering", "yojen7"],
+  "source": "CyberTimon/RapidRAW (upstream merge)",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/bbe1d7e9d"],
+  "upstream_issues": [],
+  "upstream_prs": [
+    "CyberTimon/RapidRAW#2431",
+    "CyberTimon/RapidRAW#2483",
+    "CyberTimon/RapidRAW#2515",
+    "CyberTimon/RapidRAW#2526",
+    "CyberTimon/RapidRAW#2531",
+    "CyberTimon/RapidRAW#2540",
+    "CyberTimon/RapidRAW#2561",
+    "CyberTimon/RapidRAW#2575",
+    "CyberTimon/RapidRAW#2577",
+    "CyberTimon/RapidRAW#2591"
+  ],
+  "rendering_change": true,
+  "highlight": "Raws without edits can start with the look of the camera's own JPEG, and AI object removal also erases shadows and reflections.",
+  "notes": "Adds Match camera (on by default for unedited raws), AI object removal, Depth Anything 3 relight, one brush with normal, flow and smart modes, GoPro GPR and HEIC on Linux, cancellable AI jobs, Immich links, Arabic and video timeline fixes. Library folders on a missing drive are listed from the catalog; RapidRoom keeps its snapshots for folders outside the library and for empty mountpoints, and refuses every sidecar write in an offline folder. The photo catalog moves to version 4 in place. rawler moves to dnglab 70760326 with RapidRoom's Sony aspect-ratio crop."
+}
