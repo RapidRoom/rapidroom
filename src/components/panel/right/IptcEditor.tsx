@@ -9,6 +9,7 @@ import { Invokes } from '../../../types/invokes';
 import { IptcFields, IptcLocation } from '../../../types/organize';
 import { bumpMetaRevision, useOrganizeStore } from '../../../store/useOrganizeStore';
 import { reportLibraryError, undoable } from '../../../utils/libraryOps';
+import { guardOfflineCommand } from '../../../utils/offlinePolicy';
 
 type TextField = 'title' | 'caption' | 'creator' | 'copyright';
 type LocationField = keyof IptcLocation;
@@ -91,7 +92,7 @@ const writeMeta = async (writes: Array<MetaWrite>) => {
 };
 
 const applyMetaPatch = async (paths: Array<string>, patch: IptcFields, label: string) => {
-  if (paths.length === 0) return false;
+  if (paths.length === 0 || !guardOfflineCommand(Invokes.SetMetaForPaths)) return false;
   let before: Array<FieldValues>;
   try {
     before = await loadShownValues(paths);
