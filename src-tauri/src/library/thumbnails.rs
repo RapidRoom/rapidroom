@@ -736,9 +736,11 @@ fn cached_thumbnail_for_photo(
         return None;
     }
     crate::app::storage::mark_used(&small_path);
+    let small_str = small_path.to_string_lossy();
+    crate::library::offline::note_thumbnail(app_handle, path_str, &small_str);
     Some(thumbnail_payload(
         path_str,
-        &small_path.to_string_lossy(),
+        &small_str,
         &medium_path.to_string_lossy(),
         rating,
         is_edited,
@@ -1098,6 +1100,7 @@ pub fn emit_thumbnail_generated(
     rating: u8,
     is_edited: bool,
 ) {
+    crate::library::offline::note_thumbnail(app_handle, path, small_thumbnail_path);
     let _ = app_handle.emit(
         "thumbnail-generated",
         thumbnail_payload(

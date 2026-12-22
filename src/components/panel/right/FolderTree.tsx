@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Menu,
   Clapperboard,
+  CloudOff,
   ListFilter,
   Loader2,
   Unplug,
@@ -636,9 +637,12 @@ const TreeNode = memo(function TreeNode({
   folderIcons,
   isLayoutDragging,
 }: TreeNodeProps) {
+  const { t } = useTranslation();
   const hasChildren = node.hasSubdirs || (node.children && node.children.length > 0);
   const isOpen = isExpanded && hasChildren;
   const isSelected = node.path === selectedPath;
+  const currentOffline = useLibraryStore((state) => state.offlineFolder?.path === node.path);
+  const isOffline = node.offline === true || currentOffline;
   const isPinned = pinnedFolders.includes(node.path);
   const isUnavailable = !!root && root.state !== 'online';
   const isFileDropTarget = useNavigatorStore((state) => state.fileDropFolder === node.path);
@@ -646,12 +650,12 @@ const TreeNode = memo(function TreeNode({
   const drop = useDroppable({
     id: `folder-${sectionId}-${node.path}`,
     data: { type: 'folder', path: node.path },
-    disabled: isLayoutDragging || isUnavailable,
+    disabled: isLayoutDragging || isUnavailable || isOffline,
   });
   const drag = useDraggable({
     id: `folder-drag-${sectionId}-${node.path}`,
     data: { type: 'navigator-folder', path: node.path, label: node.name, icon: Folder },
-    disabled: isLayoutDragging || isTopLevel,
+    disabled: isLayoutDragging || isTopLevel || isOffline,
   });
 
   const isDropTarget = (drop.isOver && acceptsFolderDrop(drop.active, node.path)) || isFileDropTarget;
@@ -698,6 +702,10 @@ const TreeNode = memo(function TreeNode({
     ResolvedIcon = ALBUM_ICONS[currentFolderIconKey];
   }
 
+  if (isOffline) {
+    ResolvedIcon = CloudOff;
+  }
+
   if (isDropTarget) {
     ResolvedIcon = MoveRight;
   }
@@ -711,9 +719,10 @@ const TreeNode = memo(function TreeNode({
           drop.setNodeRef(element);
           drag.setNodeRef(element);
         }}
-        className={rowClassName(isSelected, isDropTarget)}
+        className={clsx(rowClassName(isSelected, isDropTarget), isOffline && 'opacity-60')}
         onClick={handleNameClick}
         onContextMenu={(e) => onContextMenu(e, node.path, isPinned)}
+        data-tooltip={isOffline ? t('library.offline.folderTooltip') : undefined}
         {...drag.attributes}
         {...drag.listeners}
       >

@@ -1,0 +1,12 @@
+{
+  "id": "import-verify-reads-back-from-disk",
+  "title": "Import and move check each copy as read back from the disk, and say clearly when a copy is bad",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (issue #646, verified copy idea from RapidReady on370/rapidready@013c5bfcb19d210d413a531bd241aac64afdafbf)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Import, copy and cross-disk move already compared every copy with the original (full blake3) before publishing it, and delete-after-import already checked again before trashing the source. On Linux the check could read the copy from RAM (the page cache) rather than from the disk or NAS it was written to. After the fsync, RapidRoom now asks the kernel to drop the copy's cached pages, so the check reads it back from the medium. A bad copy now fails with a message that names the file, says the card or disk may be failing, and that nothing was published and the original was kept. The import summary says 'imported and verified'."
+}

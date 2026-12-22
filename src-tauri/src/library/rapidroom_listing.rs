@@ -97,7 +97,8 @@ pub(super) fn scan_dir(
 pub(super) fn scan_recursive(
     path: &str,
     videos_supported: &impl Fn() -> bool,
-) -> (Vec<walkdir::DirEntry>, SidecarIndex) {
+) -> std::io::Result<(Vec<walkdir::DirEntry>, SidecarIndex)> {
+    fs::read_dir(path)?;
     let mut images = Vec::new();
     let mut sidecars_by_path = SidecarIndex::new();
 
@@ -123,7 +124,7 @@ pub(super) fn scan_recursive(
             images.push(entry);
         }
     }
-    (images, sidecars_by_path)
+    Ok((images, sidecars_by_path))
 }
 /// Folders whose stale lock files were already tried this session.
 pub(super) static LOCK_CLEANUP_TRIED: std::sync::LazyLock<
@@ -167,8 +168,11 @@ pub fn list_images_in_dir_blocking(
         images,
         |(entry, file_name)| {
             let path = entry.path();
+            let metadata = entry.metadata();
+            let size = metadata.as_ref().map_or(0, fs::Metadata::len);
             ListedImage {
-                modified: modified_secs(entry.metadata(), &path),
+                modified: modified_secs(metadata, &path),
+                size,
                 path,
                 file_name,
             }
@@ -177,6 +181,7 @@ pub fn list_images_in_dir_blocking(
         &app_handle,
     ))
 }
+
 pub fn list_images_recursive_blocking(
     path: String,
     app_handle: AppHandle,
@@ -184,14 +189,20 @@ pub fn list_images_recursive_blocking(
     update_rotational_disk_flag(&path, &app_handle);
     let videos_supported = std::cell::LazyCell::new(|| crate::video::libav::get().is_some());
 
-    let (images, sidecars_by_path) = scan_recursive(&path, &|| *videos_supported);
+    let (images, sidecars_by_path) =
+        scan_recursive(&path, &|| *videos_supported).map_err(|e| e.to_string())?;
 
     Ok(collect_card_images(
         images,
-        |entry| ListedImage {
-            modified: modified_secs(fs::metadata(entry.path()), entry.path()),
-            file_name: entry.file_name().to_string_lossy().into_owned(),
-            path: entry.into_path(),
+        |entry| {
+            let metadata = fs::metadata(entry.path());
+            let size = metadata.as_ref().map_or(0, fs::Metadata::len);
+            ListedImage {
+                modified: modified_secs(metadata, entry.path()),
+                size,
+                file_name: entry.file_name().to_string_lossy().into_owned(),
+                path: entry.into_path(),
+            }
         },
         sidecars_by_path,
         &app_handle,

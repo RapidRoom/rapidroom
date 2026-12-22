@@ -55,6 +55,7 @@ pub struct SidecarFacts {
     pub keywords: Vec<Vec<String>>,
     pub from_ai: Vec<Vec<String>>,
     pub stack: Option<crate::library::photo_stacks::StackMember>,
+    pub capture_time_override: Option<String>,
     pub title: String,
     pub caption: String,
     pub edited: bool,
@@ -81,6 +82,7 @@ impl SidecarFacts {
         SidecarFacts {
             rating: crate::metadata::exif_processing::resolve_rating(source_path, metadata),
             stack: metadata.stack.clone(),
+            capture_time_override: metadata.capture_time_override.clone(),
             edited,
             edited_at: sidecar
                 .filter(|_| edited)
@@ -401,7 +403,8 @@ fn update_dir_counts(conn: &Connection, dir_id: i64) -> rusqlite::Result<()> {
 
 const IMAGE_COLUMNS: &str = "f.file_id, f.name, f.size, f.mtime, f.cloud, f.kind,
   i.copy_tag, i.sidecar_size, i.sidecar_mtime, i.rating, i.flag, i.label, i.keywords,
-  i.from_ai, i.title, i.caption, i.edited, i.edited_at, i.city, i.country, i.ai_adjustments, i.pending, i.rapidroom_stack";
+  i.from_ai, i.title, i.caption, i.edited, i.edited_at, i.city, i.country, i.ai_adjustments, i.pending, i.rapidroom_stack, i.rapidroom_capture_time_override";
+const IMAGE_COLUMN_COUNT: usize = 24;
 const IMAGE_FROM: &str = "FROM files f JOIN images i ON i.file_id = f.file_id";
 
 fn read_image(
@@ -426,6 +429,7 @@ fn read_image(
             .get::<_, Option<String>>(22)?
             .as_deref()
             .and_then(|stack| serde_json::from_str(stack).ok()),
+        capture_time_override: row.get(23)?,
     };
     let image = ImageRow {
         copy_tag: row.get(6)?,
@@ -484,6 +488,22 @@ pub fn read_dirs(
             .collect();
     }
     Ok(dirs)
+}
+
+pub fn read_last_seen_ms(
+    conn: &Connection,
+    root_id: &str,
+    rel_path: &str,
+    recursive: bool,
+) -> rusqlite::Result<Option<i64>> {
+    let (filter, extra) = if recursive {
+        subtree_filter(rel_path)
+    } else {
+        ("root_id = ?1 AND rel_path = ?2", vec![rel_path.to_string()])
+    };
+    let values = subtree_params(root_id, extra);
+    conn.prepare_cached(&format!("SELECT MAX(last_seen) FROM dirs WHERE {}", filter))?
+        .query_row(params_from_iter(values.iter()), |row| row.get(0))
 }
 
 pub fn read_dir_files(conn: &Connection, dir: &mut StoredDir) -> rusqlite::Result<()> {
@@ -553,7 +573,7 @@ pub fn read_root_files(conn: &Connection, root_id: &str) -> rusqlite::Result<Vec
     ))?;
     let mut rows = statement.query([root_id])?;
     while let Some(row) = rows.next()? {
-        if let Some(&position) = positions.get(&row.get::<_, i64>(22)?) {
+        if let Some(&position) = positions.get(&row.get::<_, i64>(IMAGE_COLUMN_COUNT)?) {
             push_image(&mut dirs[position].files, read_image(row)?);
         }
     }
@@ -583,9 +603,9 @@ fn insert_image(
     conn.prepare_cached(
         "INSERT INTO images (file_id, copy_tag, kind, is_raw, ext, rating, flag, label, title, caption,
            keywords, from_ai, edited, edited_at, city, country, sidecar_size, sidecar_mtime, added_at,
-           ai_adjustments, pending, rapidroom_stack)
+           ai_adjustments, pending, rapidroom_stack, rapidroom_capture_time_override)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19,
-           ?20, ?21, ?22)",
+           ?20, ?21, ?22, ?23)",
     )?
     .execute(params![
         file_id,
@@ -610,6 +630,7 @@ fn insert_image(
         facts.ai_adjustments,
         image.pending,
         facts.stack.as_ref().and_then(|stack| serde_json::to_string(stack).ok()),
+        facts.capture_time_override,
     ])?;
     let rowid = conn.last_insert_rowid();
     let copied: Vec<String> = EXIF_COLUMNS
@@ -632,7 +653,8 @@ fn update_image(conn: &Connection, file_id: i64, image: &ImageRow) -> rusqlite::
     conn.prepare_cached(
         "UPDATE images SET rating = ?3, flag = ?4, label = ?5, title = ?6, caption = ?7, keywords = ?8,
            from_ai = ?9, edited = ?10, edited_at = ?11, city = ?12, country = ?13,
-           sidecar_size = ?14, sidecar_mtime = ?15, ai_adjustments = ?16, pending = ?17, rapidroom_stack = ?18
+           sidecar_size = ?14, sidecar_mtime = ?15, ai_adjustments = ?16, pending = ?17, rapidroom_stack = ?18,
+           rapidroom_capture_time_override = ?19
          WHERE file_id = ?1 AND copy_tag = ?2",
     )?
     .execute(params![
@@ -654,6 +676,7 @@ fn update_image(conn: &Connection, file_id: i64, image: &ImageRow) -> rusqlite::
         facts.ai_adjustments,
         image.pending,
         facts.stack.as_ref().and_then(|stack| serde_json::to_string(stack).ok()),
+        facts.capture_time_override,
     ])?;
     Ok(())
 }

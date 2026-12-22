@@ -41,6 +41,7 @@ interface LoadedMetadata {
   keywords?: Array<KeywordPath>;
   from_ai?: Array<KeywordPath>;
   needs_ai: boolean;
+  capture_time_override?: string | null;
 }
 
 interface ThumbnailPayload {
@@ -297,6 +298,7 @@ export function useTauriListeners({
             meta?.keywords && !sameKeywords(meta.keywords, img.keywords ?? []) ? meta.keywords : img.keywords;
           const fromAi = meta?.from_ai && !sameKeywords(meta.from_ai, img.from_ai ?? []) ? meta.from_ai : img.from_ai;
           const needsAi = meta ? meta.needs_ai : img.needs_ai;
+          const captureTimeOverride = meta ? meta.capture_time_override : img.capture_time_override;
           if (
             isEdited === img.is_edited &&
             flag === img.flag &&
@@ -305,12 +307,24 @@ export function useTauriListeners({
             label === img.label &&
             keywords === img.keywords &&
             fromAi === img.from_ai &&
-            needsAi === img.needs_ai
+            needsAi === img.needs_ai &&
+            captureTimeOverride === img.capture_time_override
           )
             continue;
           if (!nextImageList) nextImageList = list.slice();
           nextImageList[i] = meta
-            ? { ...img, flag, is_edited: isEdited, stack, tags, label, keywords, from_ai: fromAi, needs_ai: needsAi }
+            ? {
+                ...img,
+                flag,
+                is_edited: isEdited,
+                stack,
+                tags,
+                label,
+                keywords,
+                from_ai: fromAi,
+                needs_ai: needsAi,
+                capture_time_override: captureTimeOverride,
+              }
             : { ...img, is_edited: isEdited };
         }
       }
@@ -411,11 +425,32 @@ export function useTauriListeners({
       }),
       listen('image-metadata-loaded', (event) => {
         if (!isEffectActive) return;
-        const { path, rating, flag, is_edited, tags, stack, label, keywords, from_ai, needs_ai } = event.payload;
+        const {
+          path,
+          rating,
+          flag,
+          is_edited,
+          tags,
+          stack,
+          label,
+          keywords,
+          from_ai,
+          needs_ai,
+          capture_time_override,
+        } = event.payload;
 
         ratingBuffer.current[path] = rating;
         editStatusBuffer.current[path] = is_edited;
-        metadataBuffer.current[path] = { flag, label, tags, stack, keywords, from_ai, needs_ai };
+        metadataBuffer.current[path] = {
+          flag,
+          label,
+          tags,
+          stack,
+          keywords,
+          from_ai,
+          needs_ai,
+          capture_time_override,
+        };
         scheduleFlush();
       }),
       listen<{ path: string }>('library-folder-changed', (event) => {

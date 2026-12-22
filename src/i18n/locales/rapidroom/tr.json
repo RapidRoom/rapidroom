@@ -69,10 +69,16 @@
   "captureTime": {
     "cameraZone": "Camera zone: {{zone}}",
     "cancel": "Cancel",
+    "clearOverride": "Remove photo override",
     "description": "Shift displayed capture times for photos directly in this folder. Original files, capture-time sorting and auto-stack stay unchanged. Enter 0 to reset.",
     "example": "Hawaii camera clock in Japan: +19 hours. Half and quarter hours are supported.",
     "folderShift": "Folder display time shift…",
     "hours": "Hours to add",
+    "overridden": "photo date override",
+    "overrideDescription": "Set this photo's capture date and time. It is final: the folder display shift isn't added to it. A RAW+JPEG pair and its virtual copies share it. Only RapidRoom sidecars change; the original files and their EXIF stay untouched.",
+    "overrideSaveFailed": "Could not save the capture-date override: {{error}}",
+    "overrideValue": "Capture date and time",
+    "photoOverride": "Edit this photo's capture date…",
     "save": "Save",
     "shifted": "{{shift}} display shift"
   },
@@ -179,6 +185,28 @@
       "unchangedForImage": "Existing edits kept; no supported adjustments were imported."
     }
   },
+  "dateMoves": {
+    "action": "Move to the folder for its date…",
+    "close": "Close",
+    "confirm": "Move Photos",
+    "failed": "Could not move photos to their date folders: {{error}}",
+    "foldersToCreate": "Folders that will be created:",
+    "moved_one": "Moved {{count}} photo to its date folder.",
+    "moved_other": "Moved {{count}} photos to their date folders.",
+    "noMismatches": "No selected photos have a capture date that differs from their folder.",
+    "notMoved": "Not moved (the date differs, but moving isn't safe):",
+    "partial": "Moved {{moved}} of {{total}} photos, then stopped: {{error}}",
+    "skip": {
+      "folderClockShift": "this folder has a clock shift, which stays with the folder; set the photo's own date first",
+      "folderNotMappable": "the folder's date can't be replaced safely",
+      "nameTaken": "a different file already has this name: {{destination}}",
+      "noCaptureDate": "no capture date",
+      "pairDatesDiffer": "the photos of this RAW+JPEG pair have different dates"
+    },
+    "summary_one": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photo will move.",
+    "summary_other": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
+    "title": "Move photos to their date folders?"
+  },
   "deleteChoices": {
     "choice": {
       "derivativesOnly": "Derivatives only",
@@ -247,6 +275,10 @@
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
     "highlightClipping": "Highlight clipping",
     "masks": {
+      "list": {
+        "fold": "Fold the list",
+        "unfold": "Unfold the list"
+      },
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
@@ -254,6 +286,12 @@
       "polygon": {
         "drawHint": "Click to add points. Click the first point to close the shape. Backspace removes the last point.",
         "editHint": "Drag a point to move it. Click the outline to add a point; select a point and press Delete, or right-click it, to remove it."
+      },
+      "settings": {
+        "refineEdge": "Refine Edge",
+        "refineEdgeTooltip": "Fits the whole mask's edge to the edges in the photo. 0 is off.",
+        "showOverlay": "Show Overlay",
+        "showOverlayTooltip": "Paint the mask over the photo (O). Moving one of the mask's sliders hides it so you see the edit; resetting them shows it again."
       }
     },
     "metadata": {
@@ -427,6 +465,7 @@
       "removeFromAlbum": "Remove from album"
     },
     "filters": {
+      "dateMismatch": "Date differs from folder",
       "flag": {
         "unflagged": "Unflagged"
       },
@@ -449,11 +488,23 @@
       "failed": "Import Failed!",
       "progress": "Importing... ({{current}}/{{total}})"
     },
+    "items": {
+      "dateMismatch": "Capture date differs from folder",
+      "dateMismatchCount_one": "{{count}} date mismatch",
+      "dateMismatchCount_other": "{{count}} date mismatches"
+    },
     "jobs": {
       "kinds": {
         "searchIndex": "Search index",
         "aiTagging": "Yapay zekâ etiketleme"
       }
+    },
+    "offline": {
+      "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
+      "banner": "Offline: showing the list last seen on {{date}}",
+      "folderTooltip": "Offline folder · cached browsing only",
+      "partial": "Only part of this folder was saved for offline browsing.",
+      "retry": "Retry"
     },
     "photoCounts": {
       "checkFailed": "Could not check subfolders. Refresh the folder to try again.",
@@ -565,6 +616,34 @@
     }
   },
   "modals": {
+    "cardImport": {
+      "alreadyImported": "Imported",
+      "alreadyImportedTooltip": "Already imported as {{path}}",
+      "card": "From {{path}}",
+      "checkFailed": "Couldn't check which photos were imported before ({{error}}). All photos are ticked; a photo already in the destination under the same name is still skipped.",
+      "checking": "Checking which photos were imported before…",
+      "chooseDestination": "Choose…",
+      "deletePreset": "Delete preset",
+      "destination": "Destination",
+      "destinationOnCard": "This folder is on the card. Choose a folder on your computer or NAS.",
+      "empty": "No photos found on this card.",
+      "failed": "Could not import from the card: {{error}}",
+      "importAction": "Import",
+      "importSelected": "Import selected photos",
+      "inserted": "Memory card {{name}} inserted",
+      "listing": "Reading the card…",
+      "noDestination": "Choose a destination folder",
+      "noPreset": "No preset",
+      "photos": "Photos",
+      "preset": "Preset",
+      "presetName": "New preset name",
+      "presetSaved": "Preset {{name}} saved",
+      "savePreset": "Save as preset",
+      "selectAll": "Select all",
+      "selectNew": "Only new photos",
+      "summary": "On the card: {{total}} · already imported: {{imported}} · selected: {{selected}}",
+      "title": "Import from card"
+    },
     "copyPaste": {
       "groups": {
         "tone": "Tone"
@@ -792,9 +871,14 @@
     "data": {
       "modals": {
         "immichExportsMessage": "Are you sure you want to clear the kept Immich exports?\n\nThese are exports that could not be uploaded. They cannot be recovered afterwards.",
+        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected.",
         "searchIndexMessage": "Are you sure you want to clear the search index?\n\nEach folder's index will be rebuilt in the background the next time you open it."
       },
+      "offlineBrowsing": "Offline folder browsing",
+      "offlineBrowsingDesc": "Keep bounded folder lists, metadata (without GPS) and thumbnail keys in the app cache for read-only browsing when a drive or share is unavailable.",
       "storage": {
+        "offlineSnapshots": "Offline Folder Snapshots",
+        "offlineSnapshotsDesc": "Cached folder lists, metadata, and thumbnail keys for read-only offline browsing. Clearing this does not delete photos.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoWorkspace": "Video Workspace Layout",
         "workspace": "Workspace Layout"
@@ -810,6 +894,8 @@
       "canvasBackgroundMidGrey": "Mid grey",
       "canvasBackgroundTheme": "Theme background",
       "canvasBackgroundWhite": "White",
+      "cardDetection": "Offer import when a memory card is inserted",
+      "cardDetectionDesc": "Watches for cards with a DCIM folder under /run/media and /media (Linux). Turn off to stop watching.",
       "compactAdjustments": "Compact Adjustment Sliders",
       "compactAdjustmentsDesc": "Lay each Develop slider out on one row, with its label and value beside the track, so more controls fit on a small screen.",
       "enableCompactAdjustments": "Enable Compact Sliders",

@@ -1,4 +1,4 @@
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 pub const PRAGMAS: &str = "
 PRAGMA journal_mode = WAL;
@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS images (
   keywords TEXT,
   from_ai TEXT,
   rapidroom_stack TEXT,
+  rapidroom_capture_time_override TEXT,
   edited INTEGER NOT NULL DEFAULT 0,
   ai_adjustments TEXT,
   pending INTEGER NOT NULL DEFAULT 0,

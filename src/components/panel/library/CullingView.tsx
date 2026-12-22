@@ -23,6 +23,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
 import { Invokes } from '../../../types/invokes';
+import { guardOfflineCommand } from '../../../utils/offlinePolicy';
 import { ImageFile, ImageFlag } from '../../../types/library';
 import { ThumbnailAspectRatio } from '../../../types/settings';
 import FlagToggles from './FlagToggles';
@@ -61,6 +62,7 @@ import { getGroupingMode } from '../../../utils/groupingMode';
 import { videoFacts } from '../../../utils/exif';
 import { photoItems, videoFactItems } from '../editor/ExifIcons';
 import { VideoBadge, VideoSkim } from './VideoOverlays';
+import { followScrollBehavior } from '../../../utils/rapidroom/followScrollBehavior';
 import { AfPointBoxes } from '../../rapidroom/AfPointsOverlay';
 import { useAfAreas } from '../../../hooks/useAfPoints';
 import { mapAfAreas } from '../../../utils/afPoints';
@@ -238,11 +240,15 @@ export function CullingPreview({
   const imageHeight = (image as any).height || imageExif?.ExifImageHeight || imageExif?.PixelYDimension;
 
   const handleAddKeywords = (list: Array<KeywordPath>) => {
+    if (!guardOfflineCommand(Invokes.AddKeywordsForPaths)) return false;
     const missing = list.filter((keyword) => !hasKeyword(currentKeywords, keyword));
     return missing.length === 0 || handleKeywordsChanged([image.path], { add: missing });
   };
 
-  const handleRemoveKeyword = (keyword: KeywordPath) => handleKeywordsChanged([image.path], { remove: [keyword] });
+  const handleRemoveKeyword = (keyword: KeywordPath) => {
+    if (!guardOfflineCommand(Invokes.RemoveKeywordsForPaths)) return;
+    return handleKeywordsChanged([image.path], { remove: [keyword] });
+  };
 
   useEffect(() => {
     zoomRef.current = zoom;
@@ -675,7 +681,7 @@ export function CullingPreview({
             </div>
 
             <div className="flex flex-col gap-4">
-              <CaptureTime path={image.path} exif={imageExif} />
+              <CaptureTime path={image.path} exif={imageExif} override={image.capture_time_override} />
               {imageWidth && imageHeight && (
                 <div>
                   <Text
@@ -1171,12 +1177,12 @@ export default function CullingView(props: any) {
         } else if (itemBottom > scrollTop + clientHeight) {
           element.scrollTo({
             top: itemBottom - clientHeight + SCROLL_OFFSET,
-            behavior: 'smooth',
+            behavior: followScrollBehavior(),
           });
         } else if (targetTop < scrollTop) {
           element.scrollTo({
             top: Math.max(0, targetTop - SCROLL_OFFSET),
-            behavior: 'smooth',
+            behavior: followScrollBehavior(),
           });
         }
       }

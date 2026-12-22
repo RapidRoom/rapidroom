@@ -7,6 +7,7 @@ import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photoStacks';
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
 import { copyFilesWithSummary } from '../utils/fileTransfers';
+import { requestDateFolderMove } from '../utils/dateFolderMoves';
 import { editAlbumTree, loadAlbumTree, refreshAlbumTree, removePathsFromAlbum } from '../utils/albums';
 import { editSmartAlbumRules, updateSmartAlbumFromCurrentView } from '../utils/smartAlbums';
 import { useCallback, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
@@ -1178,6 +1179,13 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       event.preventDefault();
       event.stopPropagation();
 
+      if (useLibraryStore.getState().offlineFolder) {
+        showContextMenu(event.clientX, event.clientY, [
+          { label: t('library.offline.actionUnavailable'), disabled: true },
+        ]);
+        return;
+      }
+
       const { selectedImage, copiedAdjustments } = useEditorStore.getState();
       const { multiSelectedPaths, imageList, albumTree, activeAlbumId, setLibrary } = useLibraryStore.getState();
       const { appSettings } = useSettingsStore.getState();
@@ -1798,6 +1806,13 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           ],
         },
         { icon: FileEdit, label: renameLabel, onClick: () => props.handleRenameFiles(finalSelection) },
+        {
+          photoOnly: true,
+          icon: FolderInput,
+          label: t('dateMoves.action'),
+          onClick: () =>
+            void requestDateFolderMove(finalSelection, props.refreshImageList, props.refreshAllFolderTrees),
+        },
         { type: OPTION_SEPARATOR },
         buildRatingMenu(finalSelection, keysActOnSelection),
         buildFlagMenu(finalSelection, keysActOnSelection),
@@ -1936,6 +1951,14 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
             label: t('contextMenus.folders.refresh'),
             onClick: () => props.refreshAllFolderTrees(),
           },
+        ]);
+        return;
+      }
+
+      if (useLibraryStore.getState().offlineFolder?.path === path) {
+        showContextMenu(event.clientX, event.clientY, [
+          { label: t('contextMenus.library.refreshView'), icon: RefreshCw, onClick: props.handleLibraryRefresh },
+          { label: t('library.offline.actionUnavailable'), disabled: true },
         ]);
         return;
       }
@@ -2502,6 +2525,14 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
     (event: ReactMouseEvent<HTMLElement>) => {
       event.preventDefault();
       event.stopPropagation();
+
+      if (useLibraryStore.getState().offlineFolder) {
+        showContextMenu(event.clientX, event.clientY, [
+          { label: t('contextMenus.library.refreshView'), icon: RefreshCw, onClick: props.handleLibraryRefresh },
+          { label: t('library.offline.actionUnavailable'), disabled: true },
+        ]);
+        return;
+      }
 
       const { copiedFilePaths, setProcess } = useProcessStore.getState();
       const { currentFolderPath, activeAlbumId, albumTree, imageList, setLibrary } = useLibraryStore.getState();

@@ -65,6 +65,7 @@ fn emit_image_metadata_loaded(app_handle: &AppHandle, path: &str, file: &ImageFi
             "from_ai": file.from_ai,
             "stack": file.stack,
             "needs_ai": file.needs_ai,
+            "capture_time_override": file.capture_time_override,
         }),
     );
 }
@@ -171,7 +172,15 @@ pub fn start_metadata_workers(app_handle: tauri::AppHandle) {
                     }
                 };
                 let row = index::sidecar_row(&metadata, &item.image_path, None);
-                let file = image_file(&item.image_path, item.virtual_path.clone(), 0, false, &row);
+                let file = image_file(
+                    &item.image_path,
+                    item.virtual_path.clone(),
+                    0,
+                    0,
+                    false,
+                    &row,
+                    None,
+                );
                 emit_image_metadata_loaded(&app_clone, &item.virtual_path, &file);
                 if Stamp::read(&item.sidecar_path) == stamp {
                     index::note_sidecar(&item.image_path, &item.sidecar_path, &metadata, stamp);
@@ -190,9 +199,11 @@ pub fn start_metadata_workers(app_handle: tauri::AppHandle) {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct ImageFile {
     pub path: String,
-    modified: u64,
-    is_edited: bool,
-    rating: u8,
+    pub(crate) modified: u64,
+    #[serde(default)]
+    pub(crate) size: u64,
+    pub(crate) is_edited: bool,
+    pub(crate) rating: u8,
     flag: Option<ImageFlag>,
     tags: Option<Vec<String>>,
     label: Option<String>,
@@ -201,7 +212,7 @@ pub struct ImageFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stack: Option<crate::library::photo_stacks::StackMember>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    exif: Option<HashMap<String, String>>,
+    pub(crate) exif: Option<HashMap<String, String>>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     is_virtual_copy: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -217,6 +228,8 @@ pub struct ImageFile {
     needs_ai: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     is_offline: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    capture_time_override: Option<String>,
 }
 
 impl ImageFile {
@@ -227,6 +240,7 @@ impl ImageFile {
         Self {
             path,
             modified,
+            size: 0,
             is_edited: false,
             rating: 0,
             flag: None,
@@ -244,6 +258,7 @@ impl ImageFile {
             group_id: None,
             needs_ai: false,
             is_offline: false,
+            capture_time_override: None,
         }
     }
 }
@@ -252,20 +267,33 @@ fn image_file(
     source_path: &Path,
     virtual_path: String,
     modified: u64,
+    size: u64,
     is_cloud_placeholder: bool,
     row: &ImageRow,
+    primary_capture_override: Option<&str>,
 ) -> ImageFile {
     if is_video_project_file(source_path) {
         return ImageFile {
             is_cloud_placeholder,
+            size,
             ..ImageFile::placeholder(virtual_path, modified)
         };
     }
     let facts = &row.facts;
+    let is_virtual_copy = virtual_path.contains("?vc=");
+    // A virtual copy shows its original's photo date (#745).
+    let capture_time_override = if is_virtual_copy {
+        primary_capture_override
+            .map(str::to_string)
+            .or_else(|| crate::library::capture_dates::photo_capture_override(source_path))
+    } else {
+        facts.capture_time_override.clone()
+    };
     ImageFile {
-        is_virtual_copy: virtual_path.contains("?vc="),
+        is_virtual_copy,
         path: virtual_path,
         modified,
+        size,
         is_edited: facts.edited,
         rating: facts.rating,
         flag: facts.flag,
@@ -286,6 +314,7 @@ fn image_file(
         group_id: None,
         needs_ai: !row.pending && needs_ai(facts, source_path),
         is_offline: false,
+        capture_time_override,
     }
 }
 
@@ -595,11 +624,15 @@ async fn read_exif_gated<T: Send + 'static>(
 pub async fn read_exif_for_paths(
     read_only: Option<bool>,
     paths: Vec<String>,
+    folder_path: Option<String>,
+    recursive: Option<bool>,
+    app_handle: AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<HashMap<String, HashMap<String, String>>, String> {
     read_exif_gated(state, move |is_hdd| {
-        if read_only.unwrap_or(false) || paths.iter().any(|p| is_card_read_only_path(Path::new(p)))
-        {
+        let is_read_only = read_only.unwrap_or(false)
+            || paths.iter().any(|p| is_card_read_only_path(Path::new(p)));
+        let exif_data = if is_read_only {
             paths
                 .iter()
                 .filter_map(|path| {
@@ -608,7 +641,16 @@ pub async fn read_exif_for_paths(
                 .collect()
         } else {
             exif_for_paths(&paths, is_hdd)
+        };
+        if !is_read_only && let Some(folder_path) = folder_path.as_deref() {
+            crate::library::offline::queue_snapshot_exif(
+                &app_handle,
+                folder_path,
+                recursive.unwrap_or(false),
+                &exif_data,
+            );
         }
+        exif_data
     })
     .await
 }
@@ -1241,11 +1283,24 @@ fn rows_to_image_files(dir: &Path, files: &[FileRow]) -> Vec<ImageFile> {
         .flat_map_iter(|file| {
             let source = dir.join(&file.name);
             let modified = file.stamp.modified_secs();
+            let primary_override = file
+                .images
+                .iter()
+                .find(|image| image.copy_tag.is_empty())
+                .and_then(|image| image.facts.capture_time_override.as_deref());
             file.images
                 .iter()
                 .map(|image| {
                     let virtual_path = virtual_path(&source.to_string_lossy(), &image.copy_tag);
-                    image_file(&source, virtual_path, modified, file.cloud, image)
+                    image_file(
+                        &source,
+                        virtual_path,
+                        modified,
+                        file.stamp.size,
+                        file.cloud,
+                        image,
+                        primary_override,
+                    )
                 })
                 .collect::<Vec<_>>()
         })
@@ -1324,14 +1379,21 @@ fn stored_image(
             sidecar_path,
         );
     }
+    let primary_override = file
+        .images
+        .iter()
+        .find(|row| row.copy_tag.is_empty())
+        .and_then(|row| row.facts.capture_time_override.as_deref());
     ImageFile {
         is_offline: offline,
         ..image_file(
             source,
             virtual_path,
             file.stamp.modified_secs(),
+            file.stamp.size,
             file.cloud,
             image,
+            primary_override,
         )
     }
 }
@@ -1446,17 +1508,15 @@ pub fn walk_tree(base: &Path) -> Vec<PathBuf> {
     dirs
 }
 
-fn list_from_disk(
+fn list_from_disk_io(
     path: &str,
     recursive: bool,
     ctx: &ListingContext,
-) -> Result<Vec<ImageFile>, String> {
+) -> std::io::Result<Vec<ImageFile>> {
     let base = Path::new(path);
     index::barrier();
     let listings: Vec<(PathBuf, DirListing)> = if recursive {
-        if !base.is_dir() {
-            return Ok(Vec::new());
-        }
+        fs::read_dir(base)?;
         walk_tree(base)
             .into_par_iter()
             .map(|dir| {
@@ -1465,10 +1525,7 @@ fn list_from_disk(
             })
             .collect()
     } else {
-        vec![(
-            base.to_path_buf(),
-            scan_dir(base, ctx).map_err(|e| e.to_string())?,
-        )]
+        vec![(base.to_path_buf(), scan_dir(base, ctx)?)]
     };
     let snapshots: Vec<Arc<DirSnapshot>> = listings
         .iter()
@@ -1606,40 +1663,12 @@ fn list_unavailable(path: &str, recursive: bool, ctx: &ListingContext) -> Option
     list_from_index(path, recursive, ctx)
 }
 
-pub fn list_images(path: &str, recursive: bool) -> Result<Vec<ImageFile>, String> {
-    let ctx = ListingContext::current();
-    if let Some(files) = list_unavailable(path, recursive, &ctx) {
-        return Ok(files);
-    }
-    let listed = Path::new(path)
-        .is_dir()
-        .then(|| list_from_index(path, recursive, &ctx))
-        .flatten();
-    let files = match listed {
-        Some(files) => {
-            spawn_verify(path, recursive);
-            files
-        }
-        None => match list_from_disk(path, recursive, &ctx) {
-            Ok(files) => {
-                index::scanner::schedule_folder(Path::new(path), recursive);
-                files
-            }
-            Err(e) => {
-                let library = roots::locate_dir(Path::new(path))
-                    .is_some_and(|(root, _)| root.kind == roots::RootKind::Library);
-                if library {
-                    crate::catalog::folders::reload();
-                    if let Some(files) = list_unavailable(path, recursive, &ctx) {
-                        return Ok(files);
-                    }
-                }
-                return Err(e);
-            }
-        },
-    };
-    index::watcher::watch_listed(Path::new(path), recursive);
-    Ok(files)
+fn catalog_last_seen_secs(path: &str, recursive: bool) -> Option<u64> {
+    let (root, rel) = roots::locate_dir(Path::new(path))?;
+    let ms = index::get()?
+        .read(|conn| index::rows::read_last_seen_ms(conn, &root.id, &rel, recursive))
+        .ok()??;
+    u64::try_from(ms / 1000).ok().filter(|secs| *secs > 0)
 }
 
 struct Member {
@@ -1809,8 +1838,10 @@ fn disk_images(paths: Vec<String>) -> Vec<ImageFile> {
                 &member.source,
                 member.virtual_path.clone(),
                 member.modified,
+                member.stamp.size,
                 member.cloud,
                 &row,
+                None,
             );
             (file, member.loose(row))
         })
@@ -1825,13 +1856,15 @@ pub(super) fn read_only_album_images(paths: Vec<String>) -> Vec<ImageFile> {
         .into_par_iter()
         .filter_map(|virtual_path| {
             let (path, sidecar_path) = parse_virtual_path(&virtual_path);
-            let modified = modified_secs(Ok(fs::metadata(&path).ok()?), &path);
+            let metadata = fs::metadata(&path).ok()?;
+            let size = metadata.len();
+            let modified = modified_secs(Ok(metadata), &path);
             let row = rapidroom_listing::ListingRow {
                 virtual_path,
                 sidecar_exists: sidecar_path.exists(),
                 sidecar_path,
             };
-            Some(build_image_file(row, modified))
+            Some(build_image_file(row, modified, size))
         })
         .collect();
     assign_group_ids(&mut images, &ListingContext::current().settings);
@@ -1912,6 +1945,7 @@ use rapidroom_listing::listing_rows;
 struct ListedImage {
     path: PathBuf,
     modified: u64,
+    size: u64,
     file_name: String,
 }
 
@@ -1939,7 +1973,7 @@ fn collect_card_images<E: Send>(
         .flat_map_iter(|(image, sidecars)| {
             listing_rows(&image.path, &image.file_name, sidecars)
                 .into_iter()
-                .map(|row| build_image_file(row, image.modified))
+                .map(|row| build_image_file(row, image.modified, image.size))
                 .collect::<Vec<_>>()
         })
         .collect();
@@ -1950,38 +1984,106 @@ fn collect_card_images<E: Send>(
 
 #[path = "rapidroom_listing.rs"]
 mod rapidroom_listing;
+pub(crate) use rapidroom_listing::exif_for_path;
+
+fn list_folder_with_snapshot(
+    path: String,
+    recursive: bool,
+    app_handle: AppHandle,
+) -> Result<crate::library::offline::FolderListing, String> {
+    update_rotational_disk_flag(&path, &app_handle);
+    if is_card_read_only_path(Path::new(&path)) {
+        let images = if recursive {
+            rapidroom_listing::list_images_recursive_blocking(path, app_handle)?
+        } else {
+            rapidroom_listing::list_images_in_dir_blocking(path, app_handle)?
+        };
+        return Ok(crate::library::offline::FolderListing::live(images));
+    }
+
+    let ctx = ListingContext::current();
+    let catalog_offline = |images: Vec<ImageFile>| {
+        crate::library::offline::mark_offline(&path);
+        let snapshot_at = crate::library::offline::snapshot_seen_at(&app_handle, &path, recursive)
+            .or_else(|| catalog_last_seen_secs(&path, recursive));
+        crate::library::offline::FolderListing {
+            images,
+            offline: true,
+            snapshot_at,
+            truncated: false,
+        }
+    };
+
+    if let Some(files) = list_unavailable(&path, recursive, &ctx) {
+        if !files.is_empty() {
+            return Ok(catalog_offline(files));
+        }
+        return crate::library::offline::resolve_listing(
+            &app_handle,
+            &path,
+            recursive,
+            Err(std::io::Error::other("library folder is offline")),
+            &ctx.settings,
+        );
+    }
+
+    let listed = Path::new(&path)
+        .is_dir()
+        .then(|| list_from_index(&path, recursive, &ctx))
+        .flatten();
+    let live: std::io::Result<Vec<ImageFile>> = match listed {
+        Some(files) => {
+            spawn_verify(&path, recursive);
+            index::watcher::watch_listed(Path::new(&path), recursive);
+            Ok(files)
+        }
+        None => match list_from_disk_io(&path, recursive, &ctx) {
+            Ok(files) => {
+                index::scanner::schedule_folder(Path::new(&path), recursive);
+                index::watcher::watch_listed(Path::new(&path), recursive);
+                Ok(files)
+            }
+            Err(e) => {
+                let library = roots::locate_dir(Path::new(&path))
+                    .is_some_and(|(root, _)| root.kind == roots::RootKind::Library);
+                if library {
+                    crate::catalog::folders::reload();
+                    if let Some(files) = list_unavailable(&path, recursive, &ctx)
+                        && !files.is_empty()
+                    {
+                        return Ok(catalog_offline(files));
+                    }
+                }
+                Err(e)
+            }
+        },
+    };
+    crate::library::offline::resolve_listing(&app_handle, &path, recursive, live, &ctx.settings)
+}
 
 pub fn list_images_in_dir_blocking(
     path: String,
     app_handle: AppHandle,
 ) -> Result<Vec<ImageFile>, String> {
-    list_for_app(path, false, app_handle)
+    let listing = list_folder_with_snapshot(path, false, app_handle)?;
+    if listing.offline {
+        return Err(crate::library::offline::OFFLINE_REASON.to_string());
+    }
+    Ok(listing.images)
 }
 
 pub fn list_images_recursive_blocking(
     path: String,
     app_handle: AppHandle,
 ) -> Result<Vec<ImageFile>, String> {
-    list_for_app(path, true, app_handle)
-}
-
-fn list_for_app(
-    path: String,
-    recursive: bool,
-    app_handle: AppHandle,
-) -> Result<Vec<ImageFile>, String> {
-    update_rotational_disk_flag(&path, &app_handle);
-    if is_card_read_only_path(Path::new(&path)) {
-        return if recursive {
-            rapidroom_listing::list_images_recursive_blocking(path, app_handle)
-        } else {
-            rapidroom_listing::list_images_in_dir_blocking(path, app_handle)
-        };
+    let listing = list_folder_with_snapshot(path, true, app_handle)?;
+    if listing.offline {
+        return Err(crate::library::offline::OFFLINE_REASON.to_string());
     }
-    list_images(&path, recursive)
+    Ok(listing.images)
 }
 
-fn build_image_file(row: rapidroom_listing::ListingRow, modified: u64) -> ImageFile {
+fn build_image_file(row: rapidroom_listing::ListingRow, modified: u64, size: u64) -> ImageFile {
     let virtual_path = row.virtual_path;
     let (source, _) = parse_virtual_path(&virtual_path);
     let metadata = if row.sidecar_exists {
@@ -1994,8 +2096,10 @@ fn build_image_file(row: rapidroom_listing::ListingRow, modified: u64) -> ImageF
         &source,
         virtual_path,
         modified,
+        size,
         is_cloud_placeholder(&source),
         &row,
+        None,
     )
 }
 
@@ -2003,8 +2107,8 @@ fn build_image_file(row: rapidroom_listing::ListingRow, modified: u64) -> ImageF
 pub async fn list_images_in_dir(
     path: String,
     app_handle: AppHandle,
-) -> Result<Vec<ImageFile>, String> {
-    tauri::async_runtime::spawn_blocking(move || list_images_in_dir_blocking(path, app_handle))
+) -> Result<crate::library::offline::FolderListing, String> {
+    tauri::async_runtime::spawn_blocking(move || list_folder_with_snapshot(path, false, app_handle))
         .await
         .map_err(|e| format!("Task failed: {}", e))?
 }
@@ -2013,8 +2117,8 @@ pub async fn list_images_in_dir(
 pub async fn list_images_recursive(
     path: String,
     app_handle: AppHandle,
-) -> Result<Vec<ImageFile>, String> {
-    tauri::async_runtime::spawn_blocking(move || list_images_recursive_blocking(path, app_handle))
+) -> Result<crate::library::offline::FolderListing, String> {
+    tauri::async_runtime::spawn_blocking(move || list_folder_with_snapshot(path, true, app_handle))
         .await
         .map_err(|e| format!("Task failed: {}", e))?
 }

@@ -3,6 +3,7 @@ import type { CopyPasteSettings } from '../utils/adjustments';
 import type { WhiteBalanceMode } from '../utils/whiteBalance';
 import type { ExportPreset } from './export';
 import type { KeywordSet } from './organize';
+import type { ImportPreset } from '../utils/importPresets';
 import type { FilterCriteria, SortCriteria, SortDirection } from './library';
 import type { CollapsibleSectionsState, Panel, PanelRegion, SavedRegions, UiVisibility } from './ui';
 import type { CustomVideoExportPreset, MediaPoolView, SavedVideoExport } from './video';
@@ -167,6 +168,7 @@ export interface AppSettings {
   adjustmentLayout?: AdjustmentLayout;
   adjustmentDensity?: 'comfortable' | 'compact';
   enableFolderImageCounts?: boolean;
+  enableOfflineBrowsing?: boolean;
   displayEditIcon?: boolean;
   removeHotPixels?: boolean;
   captureSharpening?: number;
@@ -204,6 +206,8 @@ export interface AppSettings {
   copyPasteSettings?: Partial<CopyPasteSettings>;
   developDefaults?: DevelopDefaultsSettings;
   sliderResetTarget?: SliderResetTarget;
+  cardDetection?: boolean;
+  importPresets?: ImportPreset[];
   enableFocusMode?: boolean;
   enableToolFocusMode?: boolean;
   autoAdvanceOnRate?: boolean;

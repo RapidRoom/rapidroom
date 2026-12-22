@@ -1,8 +1,14 @@
-import { invoke } from '@tauri-apps/api/core';
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { Invokes } from '../types/invokes';
 import { ExifSortValues } from '../types/library';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useProcessStore } from '../store/useProcessStore';
+
+interface CachedThumbnail {
+  path: string;
+  thumbnailPath: string;
+  previewPath: string;
+}
 
 const generated = new Set<string>();
 const pending = new Set<string>();
@@ -71,6 +77,30 @@ const flushRequests = () => {
 };
 
 export const requestThumbnails = (paths: string[]) => {
+  const offlineFolder = useLibraryStore.getState().offlineFolder;
+  if (offlineFolder) {
+    const missing = paths.filter((path) => !generated.has(path));
+    missing.forEach((path) => generated.add(path));
+    if (missing.length === 0) return;
+    const generation = requestGeneration;
+    void invoke<CachedThumbnail[]>(Invokes.GetCachedThumbnails, { paths: missing })
+      .then((cached) => {
+        if (generation !== requestGeneration) return;
+        if (useLibraryStore.getState().offlineFolder?.path !== offlineFolder.path) return;
+        useProcessStore.getState().setProcess((state) => {
+          const thumbnails = { ...state.thumbnails };
+          const mediumThumbnails = { ...state.mediumThumbnails };
+          for (const item of cached) {
+            thumbnails[item.path] = convertFileSrc(item.thumbnailPath.replace(/\\/g, '/'));
+            mediumThumbnails[item.path] = convertFileSrc(item.previewPath.replace(/\\/g, '/'));
+          }
+          return { thumbnails, mediumThumbnails };
+        });
+      })
+      .catch((error) => console.error('Failed to load cached offline thumbnails:', error));
+    return;
+  }
+
   let added = false;
   for (const path of paths) {
     if (!generated.has(path) && !pending.has(path)) {
@@ -86,6 +116,7 @@ export const markGenerated = (path: string) => {
 };
 
 export const retryThumbnail = (path: string) => {
+  if (useLibraryStore.getState().offlineFolder) return;
   if (retried.has(path)) return;
   retried.add(path);
   generated.delete(path);

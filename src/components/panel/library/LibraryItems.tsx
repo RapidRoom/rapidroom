@@ -35,6 +35,8 @@ import { useCtrlClickMenuGuard } from '../../../hooks/useCtrlClickMenuGuard';
 import { VideoBadge, VideoSkim } from './VideoOverlays';
 import { usePainterArmed } from '../../../store/useOrganizeStore';
 import { retryThumbnail } from '../../../utils/thumbnails';
+import { captureFolder, dateDiffersFromFolder, folderCaptureShift } from '../../../utils/captureTime';
+import { useFolderDateStore } from '../../../utils/folderDates';
 
 const BRUSH_PATHS = [
   'm14.622 17.897-10.68-2.913',
@@ -81,6 +83,7 @@ const ThumbnailComponent = ({
   selectionModeActive,
   onLoad,
   path,
+  captureTimeOverride,
   rating,
   flag,
   label,
@@ -118,6 +121,14 @@ const ThumbnailComponent = ({
     isImmichAlbumId(s.activeAlbumId) ? 'library.items.immichPlaceholder' : 'library.items.cloudPlaceholder',
   );
   const exifOverlay = useSettingsStore((s) => s.appSettings?.exifOverlay || ExifOverlay.Off);
+  const captureShifts = useSettingsStore((s) => s.appSettings?.folderCaptureTimeShiftMinutes);
+  const folderDateWindow = useFolderDateStore((s) => s.windows[captureFolder(path)]);
+  const dateMismatch = dateDiffersFromFolder(
+    folderDateWindow,
+    exif,
+    folderCaptureShift(path, captureShifts),
+    captureTimeOverride,
+  );
   const displayEditIcon = useSettingsStore((s) => s.appSettings?.displayEditIcon ?? true);
   const paintCursor = usePaintCursor();
   const showEditIcon = isEdited && displayEditIcon;
@@ -135,6 +146,7 @@ const ThumbnailComponent = ({
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `image-${path}`,
     data: { type: 'library-image', path },
+    disabled: useLibraryStore.getState().offlineFolder !== null,
   });
 
   const baseName = useMemo(() => libraryName(path), [path]);
@@ -333,6 +345,7 @@ const ThumbnailComponent = ({
         aiPaused={isAiPaused}
         stackPath={path}
         hasStack={!!stack}
+        dateMismatch={dateMismatch}
       />
       <DenoiseBadge path={path} />
 
@@ -528,6 +541,7 @@ const ListItemComponent = ({
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `image-${path}`,
     data: { type: 'library-image', path },
+    disabled: useLibraryStore.getState().offlineFolder !== null,
   });
 
   const baseName = useMemo(() => libraryName(path), [path]);
@@ -851,6 +865,7 @@ export const Row = ({
   onToggleRecursiveFolder,
   groupBadgeInfo,
   showFileInfo,
+  dateMismatchCounts,
 }: any): React.ReactElement | null => {
   const { t } = useTranslation();
   const classic = useClassicVariant() !== null;
@@ -928,6 +943,11 @@ export const Row = ({
           <Text variant={TextVariants.small} color={TextColors.secondary} className="ml-auto">
             {t('library.items.imagesCount', { count: row.count })}
           </Text>
+          {dateMismatchCounts?.[row.path] > 0 && (
+            <Text variant={TextVariants.small} className="text-amber-400">
+              {t('library.items.dateMismatchCount', { count: dateMismatchCounts[row.path] })}
+            </Text>
+          )}
         </div>
       </div>
     );
@@ -1004,6 +1024,7 @@ export const Row = ({
                 selectionModeActive={selectionModeActive}
                 onLoad={onImageLoad}
                 path={imageFile.path}
+                captureTimeOverride={imageFile.capture_time_override}
                 rating={imageRatings?.[imageFile.path] || 0}
                 flag={imageFile.flag}
                 label={imageFile.label}

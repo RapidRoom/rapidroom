@@ -502,6 +502,11 @@ export function ViewOptionsDropdown({
   const filters = useFilterPills();
   const filterCriteria = useLibraryStore((state) => state.filterCriteria);
   const setFilterCriteria = useLibraryStore((state) => state.setFilterCriteria);
+  const hasActiveFilter =
+    filters.tags.length > 0 ||
+    (!!filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all') ||
+    !!filterCriteria.dateMismatch ||
+    sharpnessFilterActive(filterCriteria);
   const lastClickedColor = useRef<string | null>(null);
   const chosen = (pills: Array<string>) => {
     const active = pills.filter(filters.isOn);
@@ -558,7 +563,7 @@ export function ViewOptionsDropdown({
       buttonContent={
         <>
           <SlidersHorizontal className="w-8 h-8" />
-          {filters.tags.length > 0 && <div className="absolute top-1 right-1 bg-accent rounded-full w-2.5 h-2.5" />}
+          {hasActiveFilter && <div className="absolute top-1 right-1 bg-accent rounded-full w-2.5 h-2.5" />}
         </>
       }
       buttonTitle={t('library.header.viewOptions.title')}
@@ -681,6 +686,15 @@ export function ViewOptionsDropdown({
             />
           </ViewOptionSection>
 
+          <ViewOptionSection title={t('library.filters.dateMismatch')}>
+            <Switch
+              id="date-mismatch-filter"
+              label={t('library.filters.dateMismatch')}
+              checked={!!filterCriteria.dateMismatch}
+              onChange={(checked) => setFilterCriteria({ dateMismatch: checked })}
+              trackClassName="bg-surface"
+            />
+          </ViewOptionSection>
           <SharpnessFilterSection filterCriteria={filterCriteria} setFilterCriteria={setFilterCriteria} />
 
           <ViewOptionSection title={t('library.header.viewOptions.filterByEdited', 'Filter by Edit Status')}>

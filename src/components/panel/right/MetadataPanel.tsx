@@ -194,6 +194,7 @@ export default function MetadataPanel() {
     selectedImage ? findImage(state.imageList, selectedImage.path) : undefined,
   );
   const currentColor = selectedFile?.label ?? null;
+  const captureTimeOverride = selectedFile?.capture_time_override ?? null;
 
   const targetPaths = !editable
     ? []
@@ -370,7 +371,12 @@ export default function MetadataPanel() {
                     </Text>
                   )}
                   {selectedImage && isPhotoFile(selectedImage.path) ? (
-                    <CaptureTime path={selectedImage.path} exif={selectedImage.exif} editable />
+                    <CaptureTime
+                      path={selectedImage.path}
+                      exif={selectedImage.exif}
+                      editable
+                      override={captureTimeOverride}
+                    />
                   ) : (
                     (!hidesEmpty || selectedImage?.exif?.DateTimeOriginal) && (
                       <Text

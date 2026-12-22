@@ -32,12 +32,14 @@ export const rapidRoomFilterCriteria = (filter: Partial<FilterCriteria>): Filter
   editedStatus: EditedStatus.All,
   flagStatus: FlagStatus.All,
   ...(filter.denoiseStatus !== undefined ? { denoiseStatus: filter.denoiseStatus } : {}),
+  ...(filter.dateMismatch !== undefined ? { dateMismatch: filter.dateMismatch } : {}),
   ...(filter.sharpness !== undefined ? { sharpness: filter.sharpness } : {}),
   ...(filter.sharpnessLevel !== undefined ? { sharpnessLevel: filter.sharpnessLevel } : {}),
 });
 
 export const persistedFilterCriteria = (filter: Partial<FilterCriteria>): Partial<FilterCriteria> => ({
   ...(filter.denoiseStatus !== undefined ? { denoiseStatus: filter.denoiseStatus } : {}),
+  ...(filter.dateMismatch !== undefined ? { dateMismatch: filter.dateMismatch } : {}),
   ...(filter.sharpnessLevel !== undefined ? { sharpnessLevel: filter.sharpnessLevel } : {}),
 });
 

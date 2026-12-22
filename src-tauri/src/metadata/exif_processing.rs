@@ -25,13 +25,14 @@ use rawler::lens::LensDescription;
 #[path = "rapidroom_exif_processing.rs"]
 mod rapidroom_exif_processing;
 use rapidroom_exif_processing::*;
+pub(crate) use rapidroom_exif_processing::{
+    creation_datetime_with_offset, read_exif_data_in, read_exif_in, read_exposure_settings_in,
+    read_focal_length_35mm_from_path, read_raw_metadata_in, read_source_exif_for_query,
+    sony_correction_metadata_in,
+};
 pub use rapidroom_exif_processing::{
     parse_capture_offset, read_embedded_rating, read_exif_for_query, read_rrexif_sidecar_read_only,
     recorded_capture_offset, resolve_rating,
-};
-pub(crate) use rapidroom_exif_processing::{
-    read_exif_data_in, read_exif_in, read_exposure_settings_in, read_focal_length_35mm_from_path,
-    read_raw_metadata_in, read_source_exif_for_query, sony_correction_metadata_in,
 };
 #[cfg(test)]
 pub use rapidroom_exif_processing::{read_image_rating, sony_correction_metadata};
@@ -57,7 +58,7 @@ fn normalize_creation_datetime(s: &str) -> Option<String> {
     Some(format!("{} {}", date.replace(':', "-"), time))
 }
 
-fn parse_creation_datetime(s: &str) -> Option<NaiveDateTime> {
+pub(crate) fn parse_creation_datetime(s: &str) -> Option<NaiveDateTime> {
     let clean = clean_creation_datetime_str(s);
     if clean.is_empty() {
         return None;

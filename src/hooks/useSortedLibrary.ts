@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
-import { captureSortTime } from '../utils/captureTime';
+import { captureSortTime, type FolderDateWindow } from '../utils/captureTime';
+import { isDateMismatch, useFolderDateStore } from '../utils/folderDates';
 import { compareSharpness, matchesSharpnessFilter } from '../utils/focusScores';
 import { useFocusScoreStore } from '../store/useFocusScoreStore';
 import { collapseStacks } from '../utils/photoStacks';
@@ -47,7 +48,10 @@ interface SearchState {
   searchMatches: SearchMatches | null;
 }
 
-type ViewSettings = Pick<AppSettings, 'grouping' | 'groupEditedFiles' | 'libraryViewMode'> | null | undefined;
+type ViewSettings =
+  | Pick<AppSettings, 'grouping' | 'groupEditedFiles' | 'libraryViewMode' | 'folderCaptureTimeShiftMinutes'>
+  | null
+  | undefined;
 
 const currentQuery = (state: SearchState) => serverQuery(state.searchCriteria);
 
@@ -154,6 +158,7 @@ const normalizeExifDate = (val: string | undefined): string =>
 const EXIF_SORT_KEYS = new Set(['date_taken', 'folder_date', 'iso', 'shutter_speed', 'aperture', 'focal_length']);
 const NUMERIC_SORT_KEYS = new Set(['iso', 'shutter_speed', 'aperture', 'focal_length', 'rating']);
 const NO_EXIF: Record<string, ExifSortValues> = {};
+const NO_WINDOWS: Record<string, FolderDateWindow | null> = {};
 
 export const matchesRatingFilter = (rating: number, filter: number, operator: RatingOperator = 'gte') => {
   if (filter === -1) return rating === 0;
@@ -327,6 +332,7 @@ function localSearch(libraryState: FilterState) {
 }
 interface FilterState extends SearchState {
   exifByPath?: Record<string, Record<string, string>>;
+  folderDateWindows?: Record<string, FolderDateWindow | null>;
   imageList: ImageFile[];
   imageRatings: Record<string, number>;
   pathFilter: Set<string> | null;
@@ -345,7 +351,13 @@ function filterLibrary(libraryState: FilterState, appSettings: ViewSettings): Im
   const { client } = compilePills(searchCriteria.tags);
   const filterCriteria = libraryState.filterCriteria ?? { colors: [], rating: 0, rawStatus: RawStatus.All };
   const focusScores = libraryState.focusScores ?? {};
+  const exifByPath = libraryState.exifByPath ?? {};
+  const captureShifts = appSettings?.folderCaptureTimeShiftMinutes;
+  // Callers that pass the raw library state (navigation, undo) read the loaded windows directly.
+  const folderDateWindows = libraryState.folderDateWindows ?? useFolderDateStore.getState().windows;
   const matchesFilter = (image: ImageFile): boolean => {
+    if (filterCriteria.dateMismatch && !isDateMismatch(image, folderDateWindows, exifByPath, captureShifts))
+      return false;
     if (filterCriteria.denoiseStatus === 'marked' && !libraryState.denoiseStatuses?.[image.path]?.marked) return false;
     if (filterCriteria.denoiseStatus === 'done' && !libraryState.denoiseStatuses?.[image.path]?.denoised) return false;
     if (
@@ -461,7 +473,12 @@ function computeGroupedLibrary(
   for (const image of list) {
     if (NUMERIC_SORT_KEYS.has(key)) values.set(image, getNumericSortValue(image));
     if (key === 'date_taken' || key === 'folder_date')
-      dates.set(image, sortValues[image.path]?.[0] ?? normalizeExifDate(image.exif?.DateTimeOriginal));
+      dates.set(
+        image,
+        image.capture_time_override?.slice(0, 10) ??
+          sortValues[image.path]?.[0] ??
+          normalizeExifDate((libraryState.exifByPath?.[image.path] ?? image.exif)?.DateTimeOriginal),
+      );
   }
   const nameOf = (image: ImageFile) => {
     let name = names.get(image);
@@ -479,8 +496,8 @@ function computeGroupedLibrary(
   };
 
   const compareCapture = (a: ImageFile, b: ImageFile) => {
-    const timeA = captureSortTime(libraryState.exifByPath?.[a.path] ?? a.exif);
-    const timeB = captureSortTime(libraryState.exifByPath?.[b.path] ?? b.exif);
+    const timeA = captureSortTime(libraryState.exifByPath?.[a.path] ?? a.exif, a.capture_time_override);
+    const timeB = captureSortTime(libraryState.exifByPath?.[b.path] ?? b.exif, b.capture_time_override);
     if (timeA !== null && timeB !== null) return timeA - timeB || a.modified - b.modified;
     const dateA = dates.get(a) ?? '';
     const dateB = dates.get(b) ?? '';
@@ -567,7 +584,8 @@ export function useSortedLibrary() {
   const expandedStacks = useLibraryStore((state) => state.expandedStacks);
   const exifByPath = useLibraryStore((state) =>
     EXIF_SORT_KEYS.has(state.sortCriteria.key) ||
-    state.searchCriteria.tags.some((tag) => ADVANCED_QUERY_REGEX.test(tag))
+    state.searchCriteria.tags.some((tag) => ADVANCED_QUERY_REGEX.test(tag)) ||
+    !!state.filterCriteria.dateMismatch
       ? state.exifByPath
       : undefined,
   );
@@ -588,9 +606,15 @@ export function useSortedLibrary() {
   const grouping = albumGrouping ?? settingsGrouping;
   const groupEditedFiles = useSettingsStore((state) => state.appSettings?.groupEditedFiles ?? true);
   const libraryViewMode = useSettingsStore((state) => state.appSettings?.libraryViewMode);
+  const dateMismatchFilter = !!filterCriteria.dateMismatch;
+  // Shifts only change the date-mismatch filter; sorting keeps the camera clock.
+  const folderCaptureTimeShiftMinutes = useSettingsStore((state) =>
+    dateMismatchFilter ? state.appSettings?.folderCaptureTimeShiftMinutes : undefined,
+  );
+  const folderDateWindows = useFolderDateStore((state) => (dateMismatchFilter ? state.windows : NO_WINDOWS));
   const viewSettings = useMemo(
-    () => ({ grouping, groupEditedFiles, libraryViewMode }),
-    [grouping, groupEditedFiles, libraryViewMode],
+    () => ({ grouping, groupEditedFiles, libraryViewMode, folderCaptureTimeShiftMinutes }),
+    [grouping, groupEditedFiles, libraryViewMode, folderCaptureTimeShiftMinutes],
   );
 
   const groupingMode: GroupingMode = grouping ?? 'off';
@@ -619,6 +643,7 @@ export function useSortedLibrary() {
         similaritySearch,
         expandedStacks,
         exifByPath,
+        folderDateWindows,
         focusScores,
         currentFolderPath,
         activeAlbumId,
@@ -640,6 +665,7 @@ export function useSortedLibrary() {
     similaritySearch,
     expandedStacks,
     exifByPath,
+    folderDateWindows,
     focusScores,
     currentFolderPath,
     activeAlbumId,

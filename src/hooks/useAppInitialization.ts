@@ -16,7 +16,14 @@ import { useProcessStore } from '../store/useProcessStore';
 import { THEMES, DEFAULT_THEME_ID, ThemeProps } from '../utils/themes';
 import { COPYABLE_ADJUSTMENT_KEYS, PasteMode, withAdjustmentLayout, withNewGroupKeys } from '../utils/adjustments';
 import { setLocalUiScale } from '../utils/displayScale';
-import { FilterCriteria, ImageFile, RawStatus, SupportedTypes, type FolderNode } from '../types/library';
+import {
+  FilterCriteria,
+  ImageFile,
+  RawStatus,
+  SupportedTypes,
+  type FolderListing,
+  type FolderNode,
+} from '../types/library';
 import { Invokes } from '../types/invokes';
 import { AppSettings, LibraryViewMode, Theme, ThumbnailSize, ThumbnailAspectRatio } from '../types/settings';
 import { useTranslation } from 'react-i18next';
@@ -30,7 +37,7 @@ import { useLibraryFilterPersistence } from './rapidroom/useLibraryFilterPersist
 
 interface PreloadedLibraryData {
   currentPath?: string;
-  images?: Promise<ImageFile[]>;
+  images?: Promise<FolderListing | ImageFile[]>;
   rootPaths?: string[];
   trees?: Promise<FolderNode[]>;
 }
@@ -311,7 +318,7 @@ export const useAppInitialization = ({
               expandedFolders: settings.lastFolderState?.expandedFolders ?? rootFolders,
               showImageCounts: settings.enableFolderImageCounts || settings.folderTreeSort?.key === 'imageCount',
             }),
-            images: isAlbum ? undefined : invoke<ImageFile[]>(command, { path: currentPath }),
+            images: isAlbum ? undefined : invoke<FolderListing | ImageFile[]>(command, { path: currentPath }),
           };
         }
 

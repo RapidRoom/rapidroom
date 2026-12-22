@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
-import { Layers, Loader2, Pause, SlidersHorizontal, Star as StarIcon } from 'lucide-react';
+import { CalendarClock, Layers, Loader2, Pause, SlidersHorizontal, Star as StarIcon } from 'lucide-react';
 import Text from '../../ui/Text';
 import { TextColors, TextVariants } from '../../../types/typography';
 import { ImageFlag } from '../../../types/library';
@@ -42,6 +42,7 @@ interface ThumbnailBadgesProps {
   aiPaused?: boolean;
   stackPath?: string;
   hasStack?: boolean;
+  dateMismatch?: boolean;
   children?: ReactNode;
 }
 
@@ -58,6 +59,7 @@ export function ThumbnailBadges({
   aiPaused = false,
   stackPath,
   hasStack = false,
+  dateMismatch = false,
   children,
 }: ThumbnailBadgesProps) {
   const { t } = useTranslation();
@@ -65,7 +67,7 @@ export function ThumbnailBadges({
   const hasColorLabel = !!colorLabel;
   const hasRating = rating > 0 && flag !== ImageFlag.Reject;
   const hasGroup = !!groupLabel;
-  const hasOtherBadge = isEdited || hasColorLabel || hasRating || !!flag || hasGroup || hasStack;
+  const hasOtherBadge = isEdited || hasColorLabel || hasRating || !!flag || hasGroup || hasStack || dateMismatch;
   const hasAnyOverlay = hasOtherBadge || aiPending;
 
   return (
@@ -85,8 +87,19 @@ export function ThumbnailBadges({
         >
           <div
             className={clsx(
+              'text-amber-300 flex items-center justify-center shrink-0 transition-all duration-200 ease-out overflow-hidden',
+              shown(dateMismatch, 'max-w-4'),
+            )}
+            data-tooltip={t('library.items.dateMismatch')}
+          >
+            <CalendarClock size={12} />
+          </div>
+
+          <div
+            className={clsx(
               'text-white flex items-center transition-all duration-200 ease-out overflow-hidden',
               shown(isEdited, 'max-w-3'),
+              isEdited && dateMismatch ? 'ml-1.5' : 'ml-0',
             )}
           >
             <SlidersHorizontal size={12} />

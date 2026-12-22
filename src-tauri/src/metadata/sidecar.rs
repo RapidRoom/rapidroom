@@ -237,6 +237,8 @@ struct StoredMetadata {
     snapshots: Vec<history::Snapshot>,
     #[serde(skip_serializing_if = "history::Blobs::is_empty")]
     blobs: history::Blobs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    capture_time_override: Option<String>,
     #[serde(flatten)]
     extra: serde_json::Map<String, Value>,
 }
@@ -254,6 +256,7 @@ pub struct ImageMetadata {
     pub exif_stamp: Option<(u128, u64)>,
     pub snapshots: Vec<history::Snapshot>,
     pub blobs: history::Blobs,
+    pub capture_time_override: Option<String>,
     pub extra: serde_json::Map<String, Value>,
 }
 
@@ -313,6 +316,7 @@ impl From<StoredMetadata> for ImageMetadata {
             exif_stamp: stored.exif_stamp,
             snapshots: stored.snapshots,
             blobs: stored.blobs,
+            capture_time_override: stored.capture_time_override,
             extra: stored.extra,
         }
     }
@@ -343,6 +347,7 @@ impl From<ImageMetadata> for StoredMetadata {
             exif_stamp: metadata.exif_stamp,
             snapshots: metadata.snapshots,
             blobs: metadata.blobs,
+            capture_time_override: metadata.capture_time_override,
             extra: metadata.extra,
         }
     }
@@ -361,6 +366,7 @@ impl Default for ImageMetadata {
             exif_stamp: None,
             snapshots: Vec::new(),
             blobs: history::Blobs::new(),
+            capture_time_override: None,
             extra: serde_json::Map::new(),
         }
     }
