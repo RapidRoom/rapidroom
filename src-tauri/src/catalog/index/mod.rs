@@ -1,3 +1,4 @@
+mod rapidroom_migrate;
 #[cfg(test)]
 pub(crate) mod rapidroom_tests;
 pub mod roots;
@@ -95,30 +96,10 @@ pub fn create_schema(conn: &Connection) -> rusqlite::Result<()> {
     crate::catalog::duplicates::ensure_schema(conn)
 }
 
-fn create(path: &Path) -> rusqlite::Result<Connection> {
-    let conn = Connection::open(path)?;
-    conn.execute_batch(schema::PRAGMAS)?;
-    create_schema(&conn)?;
-    conn.execute_batch(&format!("PRAGMA user_version = {}", schema::SCHEMA_VERSION))?;
-    Ok(conn)
-}
-
-fn recreate(path: &Path) -> rusqlite::Result<Connection> {
-    remove_db(path);
-    create(path)
-}
-
 fn open_writer(path: &Path) -> rusqlite::Result<Connection> {
-    let conn = Connection::open(path)?;
+    let mut conn = Connection::open(path)?;
     conn.execute_batch(schema::PRAGMAS)?;
-    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    let conn = if version != schema::SCHEMA_VERSION {
-        drop(conn);
-        recreate(path)?
-    } else {
-        create_schema(&conn)?;
-        conn
-    };
+    rapidroom_migrate::migrate(&mut conn)?;
     conn.set_prepared_statement_cache_capacity(64);
     Ok(conn)
 }
@@ -134,7 +115,8 @@ impl Index {
         let writer = match open_writer(path) {
             Err(e) if is_damaged(&e) => {
                 log::warn!("Library index is damaged, rebuilding it: {}", e);
-                recreate(path)
+                remove_db(path);
+                open_writer(path)
             }
             opened => opened,
         }?;
