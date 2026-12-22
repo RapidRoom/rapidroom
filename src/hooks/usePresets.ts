@@ -8,7 +8,6 @@ import {
   flushCatalogWrites,
 } from '../store/usePresetCatalog';
 import { Adjustments, COPYABLE_ADJUSTMENT_KEYS, ADJUSTMENT_GROUPS, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
-import { getDefaultAdjustments } from '../utils/developDefaults';
 import { Folder } from '../types/library';
 import { Invokes } from '../types/invokes';
 import { Preset } from '../types/editor';
@@ -279,10 +278,9 @@ export function usePresets(currentAdjustments: Adjustments) {
     // Legacy saved presets have no per-photo baseline. Keep their existing
     // INITIAL-based conversion; the open photo cannot supply that provenance.
     if (oldType !== presetType) {
-      const defaults = getDefaultAdjustments();
       if (presetType === 'tool') {
         for (const key of Object.keys(newAdjustments)) {
-          if (JSON.stringify(newAdjustments[key]) === JSON.stringify(defaults[key as keyof Adjustments])) {
+          if (JSON.stringify(newAdjustments[key]) === JSON.stringify(INITIAL_ADJUSTMENTS[key as keyof Adjustments])) {
             delete newAdjustments[key];
           }
         }
@@ -291,14 +289,14 @@ export function usePresets(currentAdjustments: Adjustments) {
           if (!includeMasks && MASK_KEYS.includes(key)) continue;
           if (!includeCropTransform && GEOMETRY_KEYS.includes(key)) continue;
           if (newAdjustments[key] === undefined) {
-            newAdjustments[key] = defaults[key as keyof Adjustments];
+            newAdjustments[key] = INITIAL_ADJUSTMENTS[key as keyof Adjustments];
           }
         }
       }
     }
 
     // Configuring metadata or type must retain explicit flags and legacy omissions.
-    for (const key of ['baselineExposure', 'cameraExposureCompensation'] as const) {
+    for (const key of ['baselineExposure', 'cameraExposureCompensation', 'cameraMatch'] as const) {
       const value = existingPreset.adjustments[key];
       if (value === undefined) delete newAdjustments[key];
       else newAdjustments[key] = value;
@@ -313,7 +311,7 @@ export function usePresets(currentAdjustments: Adjustments) {
     if (!Object.prototype.hasOwnProperty.call(newAdjustments, 'lensCorrectionMode'))
       delete newAdjustments.cameraLensCorrectionVersion;
     // Saved presets have their own policy provenance, including legacy omission.
-    for (const key of ['baselineExposure', 'cameraExposureCompensation']) {
+    for (const key of ['baselineExposure', 'cameraExposureCompensation', 'cameraMatch']) {
       if (Object.prototype.hasOwnProperty.call(existingPreset.adjustments, key)) {
         newAdjustments[key] = existingPreset.adjustments[key];
       } else {

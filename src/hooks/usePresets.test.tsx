@@ -9,6 +9,8 @@ import { Invokes } from '../types/invokes';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments } from '../utils/adjustments';
 import { mixAdjustments } from '../utils/presetAmount';
 import { usePresetCatalog } from '../store/usePresetCatalog';
+import { useEditorStore } from '../store/useEditorStore';
+import type { ImageDefaults, SelectedImage } from '../types/editor';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: ReturnType<typeof createRoot> | undefined;
@@ -99,4 +101,50 @@ it.each([
   expect(reapplied.baselineExposure).toBe(original.baselineExposure);
   expect(reapplied.cameraExposureCompensation).toBe(original.cameraExposureCompensation);
   expect(reapplied.exposure).toBe(original.exposure);
+});
+
+// A raw starts with the camera match and its camera's own defaults, which are not the preset's.
+function openRaw() {
+  const adjustments = normalizeLoadedAdjustments({ contrast: 12, cameraMatch: true } as typeof INITIAL_ADJUSTMENTS);
+  useEditorStore.setState({
+    selectedImage: { path: '/a.ARW', isRaw: true } as SelectedImage,
+    imageDefaults: { path: '/a.ARW', adjustments, camera: null, source: 'factory' } as unknown as ImageDefaults,
+  });
+}
+
+async function convert(adjustments: Preset['adjustments'], from: 'style' | 'tool', to: 'style' | 'tool') {
+  const initial = useEditorStore.getState();
+  openRaw();
+  try {
+    const { hook } = await mount({ id: 'p', name: 'P', adjustments, presetType: from });
+    let converted!: Preset;
+    await act(async () => {
+      converted = hook().configurePreset('p', 'P', false, false, to)!;
+    });
+    return converted.adjustments;
+  } finally {
+    useEditorStore.setState(initial, true);
+  }
+}
+
+it.each([true, false])(
+  'converting a preset with a raw open keeps its stored camera match (%s)',
+  async (cameraMatch) => {
+    // Contrast 12 is the open raw's default, not a neutral value to drop.
+    const stored = { exposure: 1, contrast: 12, cameraMatch };
+    expect(await convert({ ...stored, saturation: 0 }, 'style', 'tool')).toEqual(stored);
+  },
+);
+
+it.each([true, false])('a tool turned into a style keeps its stored camera match (%s)', async (cameraMatch) => {
+  expect((await convert({ exposure: 1, cameraMatch }, 'tool', 'style')).cameraMatch).toBe(cameraMatch);
+});
+
+it.each([
+  ['style', 'tool'],
+  ['tool', 'style'],
+] as const)('converting a preset from %s to %s with a raw open adds no camera match', async (from, to) => {
+  const converted = await convert({ exposure: 1 }, from, to);
+  expect(converted).not.toHaveProperty('cameraMatch');
+  if (to === 'style') expect(converted.contrast).toBe(INITIAL_ADJUSTMENTS.contrast);
 });
