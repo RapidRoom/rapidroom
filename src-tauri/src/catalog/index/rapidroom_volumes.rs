@@ -1,7 +1,8 @@
-//! Tells an emptied library folder from the bare folder that an unmounted drive or share leaves
-//! behind (#853). While a library folder lists photos, the catalog notes which volume it is on.
-//! When the folder turns up empty later, it only counts as emptied if that volume is still
-//! mounted there. A folder without a note counts as unmounted, which keeps its rows.
+//! Tells a library folder from what is there when its drive or share is not: the bare folder that
+//! an unmount leaves behind, or another volume (#853). While a library folder lists photos, the
+//! catalog notes which volume it is on. On any other volume the folder only counts as the same
+//! library if it holds something the catalog knows, such as after a disk was replaced by a copy.
+//! An empty folder without a note counts as unmounted, which keeps its rows.
 //!
 //! Only Linux has a mount table to ask. Other systems behave as they did before.
 
@@ -12,6 +13,7 @@ use crate::library::linux_mounts::{
 };
 use crate::library::listing::lists_nothing;
 use rusqlite::OptionalExtension;
+use std::collections::HashSet;
 use std::path::Path;
 
 pub const SUPPORTED: bool = cfg!(target_os = "linux");
@@ -39,8 +41,8 @@ fn mount_table() -> Vec<MountEntry> {
 }
 
 /// The volume that `folder` is on and where that is mounted, or `None` when nothing identifies
-/// it. The mount point counts too: a leftover folder can be on the same disk as a btrfs
-/// subvolume or bind mount that belongs there.
+/// it. The mount point and the mounted folder count too: a leftover folder and several btrfs
+/// subvolumes or bind mounts can be on the same disk.
 fn volume_at(folder: &Path, mounts: &[MountEntry]) -> Option<String> {
     let mount = find_mount_for(mounts, &resolve_outside_shares(folder, mounts))?;
     if mount.fs_type == AUTOFS {
@@ -55,7 +57,11 @@ fn volume_at(folder: &Path, mounts: &[MountEntry]) -> Option<String> {
         (!Path::new(&mount.source).starts_with("/dev"))
             .then(|| format!("{}:{}", mount.fs_type, mount.source))
     })?;
-    Some(format!("{id} at {}", mount.mount_point.display()))
+    let part = match mount.root.as_str() {
+        "/" => String::new(),
+        root => format!(" {root}"),
+    };
+    Some(format!("{id}{part} at {}", mount.mount_point.display()))
 }
 
 pub fn current_volume(folder: &Path) -> Option<String> {
@@ -72,7 +78,7 @@ pub fn on_share(folder: &Path) -> bool {
         .is_some_and(|mount| mount.fs_type == AUTOFS || is_remote_mount_entry(mount))
 }
 
-fn noted_volume(root_id: &str) -> Option<String> {
+pub fn noted_volume(root_id: &str) -> Option<String> {
     super::get()?
         .read(|conn| {
             conn.prepare_cached("SELECT value FROM meta WHERE key = ?1")?
@@ -98,6 +104,40 @@ fn has_rows(root_id: &str) -> bool {
     })
 }
 
+/// Whether `folder` holds a file or folder that the catalog has at the top of this library.
+fn holds_known_name(root_id: &str, folder: &Path) -> bool {
+    let known = super::get().and_then(|index| {
+        index
+            .read(|conn| {
+                conn.prepare_cached(
+                    "SELECT f.name FROM files f JOIN dirs d USING (dir_id)
+                       WHERE d.root_id = ?1 AND d.rel_path = ''
+                     UNION SELECT rel_path FROM dirs
+                       WHERE root_id = ?1 AND rel_path != '' AND instr(rel_path, '/') = 0",
+                )?
+                .query_map([root_id], |row| row.get(0))?
+                .collect::<rusqlite::Result<HashSet<String>>>()
+            })
+            .ok()
+    });
+    let (Some(known), Ok(mut entries)) = (known, std::fs::read_dir(folder)) else {
+        return false;
+    };
+    entries.any(|entry| {
+        entry.is_ok_and(|entry| known.contains(entry.file_name().to_string_lossy().as_ref()))
+    })
+}
+
+/// Whether `folder`, on the volume `current`, is the library that was noted on `noted`.
+pub fn is_same_library(
+    root_id: &str,
+    folder: &Path,
+    noted: &Option<String>,
+    current: &Option<String>,
+) -> bool {
+    noted.is_none() || noted == current || holds_known_name(root_id, folder)
+}
+
 /// Notes the volume of a library folder that lists photos or folders.
 pub fn note_volume(root_id: &str, volume: Option<String>) {
     if noted_volume(root_id) == volume {
@@ -117,8 +157,8 @@ pub fn note_volume(root_id: &str, volume: Option<String>) {
 }
 
 /// A check whether the library folder `root_id` is there, for the thread that may hang on it.
-/// The catalog is asked right away and the folder only when the check runs.
 pub fn presence_check(root_id: &str) -> impl FnOnce(&Path) -> bool + Send + 'static {
+    let id = root_id.to_string();
     let rows = SUPPORTED && has_rows(root_id);
     let noted = noted_volume(root_id).filter(|_| rows);
     move |folder| {
@@ -129,19 +169,28 @@ pub fn presence_check(root_id: &str) -> impl FnOnce(&Path) -> bool + Send + 'sta
             return true;
         }
         let mounts = mount_table();
-        if noted.is_some() && noted == volume_at(folder, &mounts) {
+        let current = volume_at(folder, &mounts);
+        if noted.is_some() && noted == current {
             return true;
         }
         // Reading an idle automount would mount it on every check. If that mount fails, the
         // folder gives an error instead of an empty list.
         let idle_automount = find_mount_for(&mounts, &resolve_outside_shares(folder, &mounts))
             .is_some_and(|mount| mount.fs_type == AUTOFS);
-        idle_automount || !lists_nothing(folder, true).unwrap_or(false)
+        if idle_automount {
+            return true;
+        }
+        match noted {
+            Some(_) => is_same_library(&id, folder, &noted, &current),
+            None => !lists_nothing(folder, true).unwrap_or(false),
+        }
     }
 }
 
 /// Whether a library folder that was just listed as empty really is. Looks again between two
 /// looks at the mount table, because the volume may have come or gone during that listing.
+/// Without FFmpeg, videos are not listed, so on its mounted volume a folder with only videos
+/// counts as empty.
 pub fn really_empty(root_id: &str, folder: &Path, videos_supported: bool) -> bool {
     let nothing = |videos| lists_nothing(folder, videos).unwrap_or(false);
     let noted = noted_volume(root_id);
@@ -149,8 +198,12 @@ pub fn really_empty(root_id: &str, folder: &Path, videos_supported: bool) -> boo
     if mounted() && nothing(videos_supported) && mounted() {
         return true;
     }
-    // Not empty, it only holds videos that can't be shown now.
-    !videos_supported && nothing(false) && !nothing(true)
+    // The same goes for the same library on another volume: its videos show that it isn't a bare
+    // folder.
+    !videos_supported
+        && is_same_library(root_id, folder, &noted, &current_volume(folder))
+        && nothing(false)
+        && !nothing(true)
 }
 
 #[cfg(test)]
@@ -173,6 +226,13 @@ mod tests {
             at("40 22 0:36 / /nowhere/photos rw - cifs //nas/other rw")
         );
         assert_ne!(share, at("40 22 0:36 / /nowhere rw - cifs //nas/photos rw"));
+        let part = |root| {
+            at(&format!(
+                "40 22 0:36 {root} /nowhere/photos rw - zfs tank rw"
+            ))
+        };
+        assert_ne!(part("/a"), part("/b"));
+        assert_ne!(part("/a"), part("/"));
         assert!(at("").is_some());
         assert!(at("40 22 0:36 / /nowhere/photos rw - zfs tank/photos rw").is_some());
         for unknown in ["ext4 /dev/no-such-device", "autofs systemd-1"] {

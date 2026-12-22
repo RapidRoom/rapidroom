@@ -1260,9 +1260,11 @@ fn scan_dir(dir: &Path, ctx: &ListingContext) -> std::io::Result<DirListing> {
             volumes::SUPPORTED && root.kind == roots::RootKind::Library && rel.is_empty()
         })
         .map(|(root, _)| root.id.clone());
-    let volume = library_folder
-        .as_ref()
-        .and_then(|_| volumes::current_volume(dir));
+    let volume = library_folder.as_ref().and_then(|_| {
+        // Starts an automount, so that the volume is there to see.
+        let _ = fs::read_dir(dir);
+        volumes::current_volume(dir)
+    });
     let seq = index::current_seq();
     let entries = read_entries(dir, ctx.videos_supported)?;
     let stored = location
@@ -1274,21 +1276,33 @@ fn scan_dir(dir: &Path, ctx: &ListingContext) -> std::io::Result<DirListing> {
     let lists_nothing = entries.media.is_empty() && entries.subdirs.is_empty();
     if let Some((root, rel)) = &location
         && rel.is_empty()
-        && lists_nothing
-        && stored
-            .as_ref()
-            .is_some_and(|s| !s.files.is_empty() || !s.subdirs.is_empty())
     {
-        let gone = match &library_folder {
-            Some(id) => !volumes::really_empty(id, dir, ctx.videos_supported),
-            None => root.network,
-        };
+        let has_rows = stored
+            .as_ref()
+            .is_some_and(|s| !s.files.is_empty() || !s.subdirs.is_empty());
+        let gone = has_rows
+            && match &library_folder {
+                // A share also lists empty when something is wrong on the server.
+                Some(id) if lists_nothing => {
+                    root.network
+                        || volumes::on_share(dir)
+                        || !volumes::really_empty(id, dir, ctx.videos_supported)
+                }
+                Some(id) => {
+                    !volumes::is_same_library(id, dir, &volumes::noted_volume(id), &volume)
+                        || volume != volumes::current_volume(dir)
+                }
+                None => lists_nothing && root.network,
+            };
         if gone {
             return Err(std::io::Error::other("library folder is offline"));
         }
-    } else if let Some(id) = &library_folder {
-        let same = !lists_nothing && volume == volumes::current_volume(dir);
-        volumes::note_volume(id, volume.filter(|_| same));
+        if let Some(id) = &library_folder
+            && !(has_rows && lists_nothing)
+        {
+            let same = !lists_nothing && volume == volumes::current_volume(dir);
+            volumes::note_volume(id, volume.filter(|_| same));
+        }
     }
     let xmp = reconcile_xmps(dir, &entries);
     let reusable = stored.as_ref().filter(|_| was_listed);

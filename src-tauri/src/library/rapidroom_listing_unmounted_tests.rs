@@ -45,27 +45,34 @@ impl Library {
         self.dir.path().join("drive")
     }
 
-    fn set_share(&self, share: Option<&str>) {
-        *volumes::TEST_MOUNTS.lock().unwrap() = share
-            .map(|share| MountEntry {
-                mount_point: self.photos().canonicalize().unwrap(),
-                fs_type: "cifs".into(),
-                source: share.into(),
-            })
-            .into_iter()
-            .collect();
+    fn set_mount(&self, fs_type: &str, source: &str) {
+        *volumes::TEST_MOUNTS.lock().unwrap() = vec![MountEntry {
+            mount_point: self.photos().canonicalize().unwrap(),
+            root: "/".into(),
+            fs_type: fs_type.into(),
+            source: source.into(),
+        }];
+    }
+
+    fn set_share(&self, share: &str) {
+        self.set_mount("cifs", share);
+    }
+
+    fn clear(&self) {
+        fs::remove_dir_all(self.photos()).unwrap();
+        fs::create_dir(self.photos()).unwrap();
     }
 
     fn mount(&self) {
         fs::remove_dir(self.photos()).unwrap();
         fs::rename(self.drive(), self.photos()).unwrap();
-        self.set_share(Some("//nas/photos"));
+        self.set_share("//nas/photos");
     }
 
     fn unmount(&self) {
         fs::rename(self.photos(), self.drive()).unwrap();
         fs::create_dir(self.photos()).unwrap();
-        self.set_share(None);
+        volumes::TEST_MOUNTS.lock().unwrap().clear();
     }
 
     /// What a reload of the library folders does.
@@ -159,19 +166,90 @@ fn an_unmounted_library_keeps_its_rows_and_returns_by_itself() {
     library.unmount();
     library.assert_offline_with_rows();
 
-    // Another share at the same place is not the one that is missing.
-    library.set_share(Some("//nas/other"));
-    assert!(!library.reload().is_online());
-
-    library.set_share(None);
     library.mount();
     library.assert_back();
+}
+
+#[test]
+fn other_photos_in_the_same_place_do_not_replace_the_library() {
+    let library = Library::new();
+    library.mount();
+    library.reload();
+    library.list(true).unwrap();
+    let id = roots::root_id(&library.photos());
+    let noted = volumes::noted_volume(&id);
+
+    // A stray photo in the folder that the unmount left, then another share.
+    library.unmount();
+    for stray in ["stray.jpg", "other/c.ARW"] {
+        let stray = library.photos().join(stray);
+        fs::create_dir_all(stray.parent().unwrap()).unwrap();
+        fs::write(stray, b"raw").unwrap();
+        library.assert_offline_with_rows();
+        assert_eq!(volumes::noted_volume(&id), noted);
+        roots::set_library_roots(vec![Root {
+            state: roots::RootState::Online,
+            ..(*roots::library_roots()[0]).clone()
+        }]);
+        library.set_share("//nas/other");
+    }
+    library.assert_offline_with_rows();
+
+    // Removed and added again, the folder takes what is there now.
+    index::submit_wait(1, {
+        let id = id.clone();
+        move |conn| index::rows::detach_root(conn, &id)
+    })
+    .unwrap();
+    assert!(library.reload().is_online());
+    assert_eq!(library.list(true).unwrap().len(), 2);
+    let names: Vec<String> = library.rows().into_iter().map(|(name, _)| name).collect();
+    assert_eq!(names, ["c.ARW", "stray.jpg"]);
+    index::drain();
+    let now = volumes::noted_volume(&id);
+    assert!(now.is_some() && now != noted);
+}
+
+#[test]
+fn the_same_photos_on_a_new_volume_are_the_same_library() {
+    let library = Library::new();
+    library.mount();
+    library.reload();
+    library.list(true).unwrap();
+    let id = roots::root_id(&library.photos());
+    let noted = volumes::noted_volume(&id);
+
+    library.set_share("//new-nas/photos");
+    fs::remove_file(library.photos().join("a.ARW")).unwrap();
+    assert!(library.reload().is_online());
+    assert!(library.refresh("").is_some());
+    assert_eq!(library.rows(), both()[1..]);
+    let now = volumes::noted_volume(&id);
+    assert!(now.is_some() && now != noted);
+}
+
+#[test]
+fn a_mounted_share_that_lists_empty_keeps_its_rows() {
+    let library = Library::new();
+    library.mount();
+    library.reload();
+    library.list(true).unwrap();
+    library.clear();
+    // Online, so the check that runs every minute has nothing to reload.
+    assert!(library.reload().is_online());
+    for _ in 0..2 {
+        assert!(library.refresh("").is_none());
+        assert!(library.list(true).is_err());
+        assert!(!availability_changed(&roots::library_roots()));
+    }
+    assert_eq!(library.rows(), both());
 }
 
 #[test]
 fn a_library_really_emptied_on_its_mounted_drive_becomes_empty() {
     let library = Library::new();
     library.mount();
+    library.set_mount("zfs", "tank/photos");
     library.reload();
     library.list(true).unwrap();
 
@@ -236,6 +314,16 @@ fn real_unmount() {
     assert_eq!(library.list(true).unwrap().len(), 2);
     unmount();
     library.assert_offline_with_rows();
+
+    // Another, empty folder of the same disk in its place.
+    let other = library.dir.path().join("other");
+    fs::create_dir(&other).unwrap();
+    run(Command::new("mount")
+        .arg("--bind")
+        .args([other, library.photos()]));
+    assert!(library.refresh("").is_none());
+    assert!(!library.reload().is_online());
+    unmount();
 
     // Another, empty volume in its place.
     run(Command::new("mount")
