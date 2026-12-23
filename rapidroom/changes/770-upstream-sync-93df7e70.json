@@ -1,14 +1,14 @@
 {
   "id": "770-upstream-sync-93df7e70",
-  "title": "Sync RapidRAW through 93df7e70b",
+  "title": "Sync RapidRAW through 1ffa50dc1",
   "category": "feature",
   "landed": "2026-12-23",
   "authors": ["CyberTimon", "moamen-ui"],
   "source": "CyberTimon/RapidRAW (upstream merge)",
-  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/93df7e70b"],
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/93df7e70b", "https://github.com/CyberTimon/RapidRAW/commit/1ffa50dc1"],
   "upstream_issues": [],
   "upstream_prs": ["CyberTimon/RapidRAW#2599"],
   "rendering_change": true,
   "highlight": "Shake reduction needs about half the graphics memory on Linux GPUs that support half precision, and no longer breaks photos on AMD GPUs.",
-  "notes": "Automatic lens correction now recognises camera names that differ only in spaces, such as the GFX 100S, GFX 100RF and some Olympus bodies, and ignores placeholder lens names. Photos from those cameras with automatic lens correction can change. Upscaling and shake reduction retry on the CPU when the GPU returns invalid values. Large raws need less graphics memory when AI denoise finishes. On Linux Wayland, the preview uses Display P3 when the monitor and compositor support it, and HDR preview is offered only when the surface supports it. The Arabic translation is updated."
+  "notes": "Automatic lens correction now recognises camera names that differ only in spaces, such as the GFX 100S, GFX 100RF and some Olympus bodies, and ignores placeholder lens names. Photos from those cameras with automatic lens correction can change. Upscaling and shake reduction retry on the CPU when the GPU returns invalid values. Large raws need less graphics memory when AI denoise finishes. On Linux Wayland, the preview uses Display P3 when the monitor and compositor support it, and HDR preview is offered only when the surface supports it. The Arabic translation is updated. Match camera is now a camera icon next to the tone mapper."
 }
