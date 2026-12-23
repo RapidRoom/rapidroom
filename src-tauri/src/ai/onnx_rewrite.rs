@@ -12,6 +12,7 @@
 //! Hardware, OS                Runs on  ORT   Original  Rewritten  Used
 //! Ryzen AI 9 HX 375, Linux    CPU      1.24  0.84 s    0.72 s     yes
 //! Radeon 890M, Linux          WebGPU   1.24  1.72 s    0.35 s     yes
+//! Arc 140V, Linux             WebGPU   1.25  1.26 s    0.68 s     yes
 //! Xeon 6975P, Linux (CI)      CPU      1.22  1.26 s    0.95 s     yes
 //! Core i7-8700B, macOS (CI)   CPU      1.22  2.86 s    2.15 s     yes
 //! EPYC 7763, Windows (CI)     CPU      1.22  2.42 s    2.30 s     yes
@@ -32,7 +33,7 @@
 //!   CPUs, so it's only used for WebGPU.
 //!
 //! Every output pixel still gets the same products added together, only in a different order, so
-//! the result changes only by float rounding: at most 3.6e-7 on a denoise tile on the CPU, and not
+//! the result changes only by float rounding: at most 6e-7 on a denoise tile on the CPU, and not
 //! at all on WebGPU. Layers with groups, dilations, output padding, automatic padding or shared
 //! weights are left as they are.
 //!
@@ -40,7 +41,7 @@
 //! which a model in memory doesn't have) or with subgraphs (they can use a weight by name), weights
 //! that are a graph input or output, layers of other operator domains, and stride-2 layers in
 //! models older than opset 11, which introduced `DepthToSpace`'s `CRD` mode. Models are mapped
-//! instead of read, so one without such layers costs no memory or disk reads.
+//! instead of read, so for one without such layers only the graph itself is read, not its weights.
 
 use anyhow::{Result, anyhow, bail, ensure};
 use memmap2::Mmap;
