@@ -1444,7 +1444,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               path: beforeBatch.selectedImage?.path,
               adjustments: beforeBatch.adjustments,
             }),
-          );
+          )
+          .catch((err) => toast.error(t('contextMenus.toasts.failedApplyAuto', { err })));
       };
 
       const onExportClick = () => {

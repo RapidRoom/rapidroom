@@ -309,10 +309,7 @@ fn store_path() -> Option<std::path::PathBuf> {
 
 fn with_store<T>(f: impl FnOnce(&mut Stored) -> T) -> T {
     let mut guard = STORE.lock().unwrap_or_else(PoisonError::into_inner);
-    f(guard.get_or_insert_with(|| match store_path() {
-        None if cfg!(test) => Stored::default(),
-        path => rapidroom::load(path),
-    }))
+    f(rapidroom::current(&mut guard))
 }
 
 fn change<T>(f: impl FnOnce(&mut Stored) -> T) -> Result<T, String> {
@@ -430,6 +427,7 @@ fn tree_node(tree: &Tree, id: &str, counts: &HashMap<String, (Vec<String>, u64)>
 pub fn tree_nodes() -> Result<Vec<TreeNode>, String> {
     let counts = used_counts()?;
     let stored = with_store(|stored| stored.clone());
+    rapidroom::report_unreadable(&stored);
     let tree = Tree::build(&stored, counts.values().map(|(path, _)| path.clone()));
     Ok(tree
         .roots()

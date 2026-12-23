@@ -1,4 +1,8 @@
 use super::*;
+use crate::catalog::keywords::{Tree, fold};
+
+const XP_KEYWORDS: u16 = 0x9C9E;
+const IPTC_BLOCKS: [u16; 2] = [0x83BB, 0x8649];
 
 /// `{year}` in the Copyright text becomes the photo's capture year in the exported file only.
 pub fn expand_copyright_year(value: String, capture_year: Option<i32>) -> String {
@@ -29,6 +33,134 @@ pub fn set_iso(
 
 pub fn build_minimal_export_xmp(xmp: &ExportXmp, source_xmp: Option<&str>) -> Option<String> {
     build_export_xmp_with_merge(xmp, source_xmp, false)
+}
+
+/// Copies of the keywords by digiKam, Windows and Media Pro. Exports leave them out.
+pub fn is_keyword_copy(name: &str) -> bool {
+    matches!(
+        name.rsplit(':').next(),
+        Some("TagsList" | "LastKeywordXMP" | "CatalogSets")
+    )
+}
+
+/// The source can hold private keywords that the `.rrdata` doesn't have.
+pub fn may_take_source_keywords(xmp: &ExportXmp, source: &Path) -> bool {
+    let Some(rules) = export_keywords::rules() else {
+        return false;
+    };
+    if xmp.withheld.as_ref().is_none_or(|found| !found.is_empty()) {
+        return false;
+    }
+    if !rules.nodes.values().any(|node| node.flags.private) {
+        return true;
+    }
+    let (mut paths, mut names) = (Vec::new(), Vec::new());
+    if let Some(packet) = read_source_xmp(source) {
+        names.extend(xmp::extract_xmp_tags(&packet));
+        let hierarchy = xmp::extract_xmp_hierarchy(&packet);
+        paths.extend(hierarchy.iter().map(|path| split_path(path, '|')));
+        paths.extend(keyword_copies(&packet));
+    }
+    if let Ok(exif) = Metadata::new_from_path(source) {
+        let blocks = |id| {
+            exif.get_tag_by_hex(id, None)
+                .map(|tag| tag.value_as_u8_vec(&exif.get_endian()))
+        };
+        for text in blocks(XP_KEYWORDS) {
+            let units: Vec<u16> = text
+                .chunks_exact(2)
+                .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+                .collect();
+            let text = String::from_utf16_lossy(&units);
+            names.extend(text.split([';', '\0']).map(str::to_string));
+        }
+        for block in IPTC_BLOCKS.into_iter().flat_map(blocks) {
+            names.extend(iptc_keywords(&block));
+        }
+    }
+    !has_private(&paths, &names, &rules)
+}
+
+fn split_path(path: &str, separator: char) -> Vec<String> {
+    path.split(separator)
+        .map(|name| name.trim().to_string())
+        .collect()
+}
+
+fn has_private(paths: &[Vec<String>], names: &[String], rules: &Tree) -> bool {
+    let private = |path: &[String]| export_keywords::is_private(path, rules);
+    let known: Vec<String> = paths.iter().flatten().map(|name| fold(name)).collect();
+    paths.iter().any(|path| private(path))
+        || names.iter().any(|name| {
+            let folded = fold(name.trim());
+            // A name without its parents counts as every keyword it could be.
+            private(&split_path(name, '|'))
+                || private(&split_path(name, '/'))
+                || !known.contains(&folded)
+                    && rules.nodes.values().any(|node| {
+                        (fold(&node.name) == folded
+                            || node.synonyms.iter().any(|s| fold(s.trim()) == folded))
+                            && private(&node.path)
+                    })
+        })
+}
+
+fn keyword_copies(packet: &str) -> Vec<Vec<String>> {
+    let mut reader = Reader::from_str(packet);
+    let mut found = Vec::new();
+    let mut add = |text: &str| {
+        let text = unescape(text).unwrap_or(Cow::Borrowed(text));
+        found.extend(['|', '/'].map(|separator| split_path(&text, separator)));
+    };
+    while let Ok(event) = reader.read_event() {
+        match event {
+            Event::Eof => break,
+            Event::Start(e) if is_keyword_copy(e.name().as_ref()) => {
+                let Ok(text) = reader.read_text(e.name()) else {
+                    break;
+                };
+                text.split(['<', '>']).for_each(&mut add);
+            }
+            Event::Start(e) | Event::Empty(e) => e
+                .attributes()
+                .with_checks(false)
+                .flatten()
+                .filter(|attribute| is_keyword_copy(attribute.key.as_ref()))
+                .for_each(|attribute| add(&attribute.value)),
+            _ => {}
+        }
+    }
+    found
+}
+
+fn iptc_keywords(block: &[u8]) -> Vec<String> {
+    const KEYWORD: [u8; 3] = [0x1C, 2, 25];
+    (0..block.len().saturating_sub(5))
+        .filter(|&at| block[at..at + 3] == KEYWORD)
+        .filter_map(|at| {
+            let length = u16::from_be_bytes([block[at + 3], block[at + 4]]) as usize;
+            block.get(at + 5..at + 5 + length)
+        })
+        .map(|text| match std::str::from_utf8(text) {
+            Ok(text) => text.to_string(),
+            Err(_) => text.iter().map(|&byte| byte as char).collect(),
+        })
+        .collect()
+}
+
+pub fn drop_source_keywords(metadata: &mut Metadata, source: &Path, xmp: &ExportXmp) {
+    let has_iptc = IPTC_BLOCKS
+        .iter()
+        .any(|id| metadata.get_tag_by_hex(*id, None).next().is_some());
+    let mut dropped = vec![XP_KEYWORDS];
+    if has_iptc && !may_take_source_keywords(xmp, source) {
+        dropped.extend(IPTC_BLOCKS);
+    }
+    for id in dropped {
+        metadata
+            .get_ifd_mut(ExifTagGroup::GENERIC, 0)
+            .remove_tag(id);
+    }
 }
 
 #[cfg(test)]

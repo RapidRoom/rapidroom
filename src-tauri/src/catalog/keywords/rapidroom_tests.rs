@@ -179,4 +179,13 @@ fn an_unreadable_keyword_list_is_not_taken_for_an_empty_one() {
     assert!(export_keywords::rules().is_none());
     note_added(vec![path(&["Rr867New"])]);
     assert_eq!(fs::read(&file).unwrap(), b"{ broken");
+
+    let copy = file.with_extension("json.damaged");
+    fs::write(&file, b"still broken").unwrap();
+    assert!(export_keywords::rules().is_none());
+    assert_eq!(fs::read(copy).unwrap(), b"{ broken");
+
+    let repaired = r#"{"keywords":[{"path":["Rr867Repaired"],"flags":{"private":true}}]}"#;
+    fs::write(&file, repaired).unwrap();
+    assert!(is_private(&path(&["Rr867Repaired"])));
 }

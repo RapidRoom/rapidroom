@@ -38,6 +38,7 @@ export interface TauriEventPayloads {
   'edit-history-warning': { path: string; warning: string };
   'merge-progress': string;
   'export-error': string;
+  'keyword-list-unreadable': string;
   'keyword-photos-skipped': { photos: number; name: string };
   'image-metadata-loaded': {
     flag: ImageFlag | null;
@@ -91,6 +92,7 @@ export function useRapidRoomListeners() {
   useSearchIndexJob();
   useEffect(() => {
     let isEffectActive = true;
+    let keywordListReported = false;
 
     const listeners = [
       listen('albums-changed', () => {
@@ -98,6 +100,12 @@ export function useRapidRoomListeners() {
       }),
       listen('edit-history-warning', (event) => {
         if (isEffectActive) showHistoryWarning(event.payload.path, event.payload.warning);
+      }),
+      listen('keyword-list-unreadable', (event) => {
+        // Sent with every reload of the keyword panel.
+        if (!isEffectActive || keywordListReported) return;
+        keywordListReported = true;
+        toast.error(i18n.t('library.keywordListUnreadable', { file: event.payload }), { autoClose: false });
       }),
       listen('keyword-photos-skipped', (event) => {
         const { photos, name } = event.payload;

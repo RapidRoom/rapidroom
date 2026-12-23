@@ -13,7 +13,7 @@ use little_exif::filetype::FileExtension;
 use little_exif::ifd::ExifTagGroup;
 use little_exif::metadata::Metadata;
 use little_exif::rational::{iR64, uR64};
-use quick_xml::escape::escape;
+use quick_xml::escape::{escape, unescape};
 use quick_xml::events::{BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
 use rawler::decoders::RawMetadata;
@@ -25,6 +25,7 @@ use std::io::Cursor;
 use std::path::Path;
 #[path = "rapidroom_export_metadata.rs"]
 mod rapidroom_export_metadata;
+pub(crate) use rapidroom_export_metadata::is_keyword_copy;
 use rapidroom_export_metadata::*;
 
 fn copy_full_exif_from_source(
@@ -394,6 +395,7 @@ pub fn export_exif(
 ) -> Option<Metadata> {
     let mut metadata =
         collect_metadata_from_source(original_path_str, privacy, dimensions, is_srgb)?;
+    drop_source_keywords(&mut metadata, Path::new(original_path_str), xmp);
     xmp.apply_exif(&mut metadata);
     if !privacy.strip_gps {
         xmp.apply_gps(&mut metadata);
@@ -853,7 +855,7 @@ fn export_xmp_sources<'a>(
     } else {
         read_source_xmp(Path::new(original_path_str))
     };
-    let xmp = if privacy.strip_gps && (xmp.location.is_some() || xmp.gps.is_some()) {
+    let mut xmp = if privacy.strip_gps && (xmp.location.is_some() || xmp.gps.is_some()) {
         Cow::Owned(ExportXmp {
             location: None,
             gps: None,
@@ -862,6 +864,9 @@ fn export_xmp_sources<'a>(
     } else {
         Cow::Borrowed(xmp)
     };
+    if source_xmp.is_some() && !may_take_source_keywords(&xmp, Path::new(original_path_str)) {
+        xmp.to_mut().withheld = None;
+    }
     (xmp, source_xmp)
 }
 
@@ -1002,6 +1007,7 @@ fn export_xmp_description(xmp: &ExportXmp, keywords: &[String], hierarchical: &[
 
 fn is_replaced_xmp_property(name: &str, xmp: &ExportXmp) -> bool {
     name.starts_with("crs:")
+        || is_keyword_copy(name)
         || matches!(
             name,
             "dc:subject"

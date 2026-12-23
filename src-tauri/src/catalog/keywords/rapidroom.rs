@@ -2,6 +2,31 @@ use super::*;
 use std::path::PathBuf;
 use tauri::AppHandle;
 
+/// A list that could not be read is tried again every time, so a repair needs no restart.
+pub(super) fn current(store: &mut Option<Stored>) -> &mut Stored {
+    let path = store_path();
+    let retry = path.is_some()
+        && store
+            .as_ref()
+            .is_some_and(|stored| stored.unreadable.is_some());
+    if store.is_none() || retry {
+        *store = Some(match path {
+            None if cfg!(test) => Stored::default(),
+            path => load(path),
+        });
+    }
+    store.as_mut().expect("just loaded")
+}
+
+pub(super) fn report_unreadable(stored: &Stored) {
+    if stored.unreadable.is_some()
+        && let Some(app) = crate::catalog::app()
+        && let Some(path) = store_path()
+    {
+        let _ = app.emit("keyword-list-unreadable", path.display().to_string());
+    }
+}
+
 pub(super) fn load(path: Option<PathBuf>) -> Stored {
     let unreadable = |reason: String| Stored {
         unreadable: Some(reason),
@@ -17,11 +42,14 @@ pub(super) fn load(path: Option<PathBuf>) -> Stored {
     };
     loaded.unwrap_or_else(|e| {
         log::warn!("Keyword store {} is unreadable: {}", path.display(), e);
-        if let Err(e) = std::fs::copy(&path, path.with_extension("json.damaged")) {
+        let copy = path.with_extension("json.damaged");
+        if !copy.exists()
+            && let Err(e) = std::fs::copy(&path, copy)
+        {
             log::warn!("Could not keep a copy of the keyword store: {}", e);
         }
         unreadable(format!(
-            "The keyword list {} could not be read ({e}). Repair or remove it, then restart RapidRoom",
+            "The keyword list {} could not be read ({e}). Repair it. Removing it makes all private keywords public",
             path.display()
         ))
     })

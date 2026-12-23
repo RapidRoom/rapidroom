@@ -683,6 +683,7 @@ pub(crate) fn update_export(
         let uri = doc.namespace(index, prefix);
         uri == Some("http://ns.adobe.com/camera-raw-settings/1.0/")
             || (uri.is_none() && prefix == "crs")
+            || crate::metadata::export_metadata::is_keyword_copy(local)
             || [
                 ("http://ns.adobe.com/tiff/1.0/", "tiff", "Orientation"),
                 ("http://ns.adobe.com/tiff/1.0/", "tiff", "ImageWidth"),
