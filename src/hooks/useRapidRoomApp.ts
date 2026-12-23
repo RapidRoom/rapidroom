@@ -32,7 +32,7 @@ export interface UseRapidRoomAppParams {
   modals: Pick<ProductivityActions, 'handleApplyDenoise' | 'handleBatchDenoise' | 'handleSaveDenoisedImage'> &
     Pick<FileOperations, 'handleUndoRename'> &
     Pick<LibraryActions, 'refreshAllFolderTrees'>;
-  libraryView: Pick<SortedLibrary, 'matchingPhotoCount'> & Pick<AppNavigation, 'handleBrowseCard'>;
+  libraryView: { matchingPhotoCount: SortedLibrary['total'] } & Pick<AppNavigation, 'handleBrowseCard'>;
 }
 
 export function useRapidRoomApp({

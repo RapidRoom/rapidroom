@@ -103,7 +103,10 @@
       "importLightroom": "Import Lightroom Collections…",
       "lightroomCatalog": "Lightroom Catalog",
       "relinkLightroom": "Relink Lightroom Folders…",
-      "selectLightroomCatalog": "Select Lightroom Catalog"
+      "selectLightroomCatalog": "Select Lightroom Catalog",
+      "confirmDeleteAlbum": "앨범 삭제 확인",
+      "confirmDeleteGroupEmpty": "앨범 그룹 삭제 확인",
+      "confirmDeleteGroupNested": "그룹 및 모든 하위 앨범 삭제 확인"
     },
     "dialogs": {
       "importXmpAdjustmentsTitle": "Import XMP Adjustments",
@@ -111,7 +114,8 @@
     },
     "editor": {
       "exportInstagram": "Export for Instagram",
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "tagging": "태그 지정"
     },
     "folders": {
       "importMatchingXmpSidecars": "Import XMP Adjustments",
@@ -133,7 +137,13 @@
       "importedXmpAdjustments": "Imported XMP adjustments.",
       "importingMatchingXmpSidecars": "Importing matching XMP sidecars…",
       "noMatchingXmpSidecars": "No matching XMP sidecars found.",
-      "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}."
+      "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}.",
+      "failedChangeIcon": "아이콘을 변경하지 못했습니다: {{err}}",
+      "failedDelete": "삭제하지 못했습니다: {{err}}",
+      "failedMove": "파일을 이동하지 못했습니다: {{err}}",
+      "failedMoveError": "이동하지 못했습니다: {{err}}",
+      "failedMoveInvalid": "이동하지 못했습니다: 대상 그룹을 찾을 수 없거나 유효하지 않습니다.",
+      "failedRemoveImages": "이미지를 제거하지 못했습니다: {{err}}"
     },
     "xmpImportReport": {
       "alreadyAppliedPhoto": "Development settings skipped: the photo packet marks them AlreadyApplied. Existing RapidRoom edits are preserved.",
@@ -567,7 +577,8 @@
     },
     "jobs": {
       "kinds": {
-        "searchIndex": "검색 색인"
+        "searchIndex": "검색 색인",
+        "aiTagging": "AI 태그 지정"
       }
     },
     "sort": {
@@ -853,6 +864,9 @@
       "markedToast": "거부로 표시됨: {{extras}}. 파일은 아직 디스크에 있습니다. 지우려면 {{rejected}}(으)로 필터링한 뒤 {{deleteRejected}}을(를) 사용하세요.",
       "preferRaw": "RAW",
       "preferJpeg": "JPEG"
+    },
+    "culling": {
+      "done": "완료"
     }
   },
   "permanentDelete": {
@@ -1012,7 +1026,9 @@
       "clearAiTagsDesc": "모든 활성 루트 폴더의 .rrdata 파일에서 AI가 생성한 태그를 모두 제거합니다. 사용자가 추가한 태그는 유지됩니다.",
       "clearAiTagsTitle": "AI 태그 지우기",
       "clearAllTagsDesc": "모든 활성 루트 폴더의 .rrdata 파일에서 AI가 생성한 태그와 사용자가 추가한 태그를 모두 제거합니다. 색상 레이블은 유지됩니다.",
-      "clearAllTagsTitle": "모든 태그 지우기"
+      "clearAllTagsTitle": "모든 태그 지우기",
+      "maxAiTags": "최대 AI 태그 수",
+      "maxAiTagsDesc": "AI 태그 지정이 사진 한 장에 추가하는 최대 태그 수입니다."
     },
     "thanks": {
       "list": {

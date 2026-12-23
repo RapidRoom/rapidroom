@@ -103,7 +103,10 @@
       "importLightroom": "Import Lightroom Collections…",
       "lightroomCatalog": "Lightroom Catalog",
       "relinkLightroom": "Relink Lightroom Folders…",
-      "selectLightroomCatalog": "Select Lightroom Catalog"
+      "selectLightroomCatalog": "Select Lightroom Catalog",
+      "confirmDeleteAlbum": "確認刪除相簿",
+      "confirmDeleteGroupEmpty": "確認刪除相簿組",
+      "confirmDeleteGroupNested": "確認刪除組及所有巢狀相簿"
     },
     "dialogs": {
       "importXmpAdjustmentsTitle": "Import XMP Adjustments",
@@ -111,7 +114,8 @@
     },
     "editor": {
       "exportInstagram": "Export for Instagram",
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "tagging": "標籤"
     },
     "folders": {
       "importMatchingXmpSidecars": "Import XMP Adjustments",
@@ -133,7 +137,13 @@
       "importedXmpAdjustments": "Imported XMP adjustments.",
       "importingMatchingXmpSidecars": "Importing matching XMP sidecars…",
       "noMatchingXmpSidecars": "No matching XMP sidecars found.",
-      "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}."
+      "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}.",
+      "failedChangeIcon": "更換圖示失敗：{{err}}",
+      "failedDelete": "刪除失敗：{{err}}",
+      "failedMove": "移動檔案失敗：{{err}}",
+      "failedMoveError": "移動失敗：{{err}}",
+      "failedMoveInvalid": "移動失敗：未找到目標組或目標組無效。",
+      "failedRemoveImages": "移除影像失敗：{{err}}"
     },
     "xmpImportReport": {
       "alreadyAppliedPhoto": "Development settings skipped: the photo packet marks them AlreadyApplied. Existing RapidRoom edits are preserved.",
@@ -567,7 +577,8 @@
     },
     "jobs": {
       "kinds": {
-        "searchIndex": "搜尋索引"
+        "searchIndex": "搜尋索引",
+        "aiTagging": "AI 標籤"
       }
     },
     "sort": {
@@ -853,6 +864,9 @@
       "markedToast": "已標為已拒絕：{{extras}}。檔案仍在磁碟上。如要刪除，請依「{{rejected}}」篩選，再使用「{{deleteRejected}}」。",
       "preferRaw": "RAW",
       "preferJpeg": "JPEG"
+    },
+    "culling": {
+      "done": "完成"
     }
   },
   "permanentDelete": {
@@ -1015,7 +1029,9 @@
       "clearAiTagsDesc": "這將從所有活動根資料夾中的 .rrdata 檔案中移除所有 AI 生成的標籤。使用者新增的標籤將被保留。",
       "clearAiTagsTitle": "清除 AI 標籤",
       "clearAllTagsDesc": "這將從所有活動根資料夾中的 .rrdata 檔案中移除所有 AI 生成和使用者新增的標籤。顏色標籤將被保留。",
-      "clearAllTagsTitle": "清除所有標籤"
+      "clearAllTagsTitle": "清除所有標籤",
+      "maxAiTags": "最大 AI 標籤數",
+      "maxAiTagsDesc": "AI 標籤為一張照片加入的最多標籤數。"
     },
     "thanks": {
       "list": {

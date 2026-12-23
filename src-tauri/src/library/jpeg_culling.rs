@@ -34,7 +34,7 @@ impl Fields {
             explicit: metadata.rating_is_explicit,
             flag: metadata.flag,
             flag_explicit: metadata.flag_is_explicit,
-            tags: metadata.tags.clone(),
+            tags: metadata.legacy_tags(),
         }
     }
     fn apply(&self, metadata: &mut ImageMetadata) {
@@ -42,7 +42,7 @@ impl Fields {
         metadata.rating_is_explicit = self.explicit;
         metadata.flag = self.flag;
         metadata.flag_is_explicit = self.flag_explicit;
-        metadata.tags = self.tags.clone();
+        metadata.set_legacy_tags(self.tags.clone().unwrap_or_default());
     }
 }
 struct UndoItem {
@@ -108,7 +108,7 @@ pub(crate) fn capture(paths: &[String]) -> HashMap<String, std::result::Result<F
 }
 fn tag_bytes(metadata: &ImageMetadata) -> usize {
     metadata
-        .tags
+        .legacy_tags()
         .as_deref()
         .unwrap_or_default()
         .iter()
@@ -143,7 +143,7 @@ fn write_one(path: &str, old: &Fields) -> Result<UndoItem, String> {
         i16::from(exif_processing::resolve_rating(&source, &metadata))
     };
     let label = metadata
-        .tags
+        .legacy_tags()
         .as_deref()
         .unwrap_or_default()
         .iter()
@@ -219,11 +219,27 @@ fn restore_one_with(
     })?;
     if settings.enable_xmp_sync.unwrap_or(false) {
         metadata.rating = exif_processing::resolve_rating(&item.source, &metadata);
-        xmp::sync_metadata_to_xmp(
+        let label = |fields: &Fields| {
+            fields
+                .tags
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .find_map(|tag| tag.strip_prefix(crate::library::tagging::COLOR_TAG_PREFIX))
+                .map(str::to_owned)
+        };
+        let culling = if label(&item.before) != label(&item.expected) {
+            xmp::rapidroom::XmpCullingUpdate::AllWithLabelEdit
+        } else {
+            xmp::rapidroom::XmpCullingUpdate::All
+        };
+        xmp::rapidroom::sync_xmp_retaining_subjects(
             &item.source,
             &item.sidecar,
             &metadata,
             settings.create_xmp_if_missing.unwrap_or(false),
+            culling,
+            |_| true,
         );
     }
     Ok(())
@@ -395,9 +411,12 @@ mod tests {
         let (_dir, path, sidecar) = fixture();
         let old = Fields::from(&ImageMetadata::default());
         let mut metadata = ImageMetadata {
-            rating: 3,
-            flag: Some(ImageFlag::Reject),
-            flag_is_explicit: true,
+            meta: crate::metadata::sidecar::Meta {
+                rating: 3,
+                flag: Some(ImageFlag::Reject),
+                flag_is_explicit: true,
+                ..Default::default()
+            },
             ..Default::default()
         };
         save(&sidecar, &metadata);
@@ -437,22 +456,28 @@ mod tests {
         let old = Fields::from(&ImageMetadata::default());
         jpeg_metadata::write(std::path::Path::new(&path), 2, Some("Approved")).unwrap();
         let mut metadata = ImageMetadata {
-            rating: 4,
-            rating_is_explicit: true,
+            meta: crate::metadata::sidecar::Meta {
+                rating: 4,
+                rating_is_explicit: true,
+                ..Default::default()
+            },
             ..Default::default()
         };
         save(&sidecar, &metadata);
         let mut rated = write_one(&path, &old).unwrap();
         assert!(String::from_utf8_lossy(&std::fs::read(&path).unwrap()).contains("Approved"));
         restore_one(&mut rated, &Default::default()).unwrap();
-        metadata.tags = Some(vec!["color:red".into(), "user:x".into()]);
+        metadata.set_legacy_tags(vec!["color:red".into(), "user:x".into()]);
         let old = Fields::from(&metadata);
-        metadata.tags = Some(vec!["user:x".into()]);
+        metadata.set_legacy_tags(vec!["user:x".into()]);
         save(&sidecar, &metadata);
         write_one(&path, &old).unwrap();
         let bytes = std::fs::read(&path).unwrap();
         assert!(!String::from_utf8_lossy(&bytes).contains("Approved"));
-        assert_eq!(sidecar::load_sidecar(&sidecar).tags, metadata.tags);
+        assert_eq!(
+            sidecar::load_sidecar(&sidecar).legacy_tags(),
+            metadata.legacy_tags()
+        );
     }
 
     #[test]
@@ -463,8 +488,11 @@ mod tests {
         assert!(write_one(&format!("{path}?vc=abcdef"), &old).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), before);
         let mut metadata = ImageMetadata {
-            rating: 4,
-            rating_is_explicit: true,
+            meta: crate::metadata::sidecar::Meta {
+                rating: 4,
+                rating_is_explicit: true,
+                ..Default::default()
+            },
             ..Default::default()
         };
         save(&sidecar, &metadata);
@@ -483,8 +511,11 @@ mod tests {
         let (_dir, path, sidecar) = fixture();
         let old = Fields::from(&ImageMetadata::default());
         let metadata = ImageMetadata {
-            rating: 4,
-            rating_is_explicit: true,
+            meta: crate::metadata::sidecar::Meta {
+                rating: 4,
+                rating_is_explicit: true,
+                ..Default::default()
+            },
             ..Default::default()
         };
         save(&sidecar, &metadata);
@@ -540,8 +571,11 @@ mod tests {
     fn partially_restored_undo_retains_its_token_and_retries_the_sidecar_write() {
         let (_dir, path, sidecar) = fixture();
         let metadata = ImageMetadata {
-            rating: 4,
-            rating_is_explicit: true,
+            meta: crate::metadata::sidecar::Meta {
+                rating: 4,
+                rating_is_explicit: true,
+                ..Default::default()
+            },
             ..Default::default()
         };
         save(&sidecar, &metadata);
@@ -584,8 +618,11 @@ mod tests {
     fn directory_sync_warning_keeps_write_undo_and_reports_successful_restoration() {
         let (_dir, path, sidecar) = fixture();
         let metadata = ImageMetadata {
-            rating: 4,
-            rating_is_explicit: true,
+            meta: crate::metadata::sidecar::Meta {
+                rating: 4,
+                rating_is_explicit: true,
+                ..Default::default()
+            },
             ..Default::default()
         };
         save(&sidecar, &metadata);
@@ -618,7 +655,9 @@ mod tests {
     fn undo_capture_is_deduplicated_and_bounds_tag_memory() {
         let (_dir, path, sidecar) = fixture();
         let metadata = ImageMetadata {
-            tags: Some(vec!["x".repeat(MAX_TAG_BYTES + 1)]),
+            meta: crate::metadata::sidecar::Meta {
+                ..crate::metadata::sidecar::Meta::from_tags(vec!["x".repeat(MAX_TAG_BYTES + 1)])
+            },
             ..Default::default()
         };
         save(&sidecar, &metadata);

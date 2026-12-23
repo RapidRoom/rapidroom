@@ -146,7 +146,7 @@ it("an edit made before the next photo's recipe loads never reaches that photo's
   const state = useEditorStore.getState();
   expect(state.adjustments.exposure).toBe(-0.3);
   expect(state.history).toHaveLength(1);
-  expect(state.history[0].exposure).toBe(-0.3);
+  expect(state.history[0]?.exposure).toBe(-0.3);
   expect(savesTo(B).filter((saved) => saved.exposure === 1.5)).toEqual([]);
 });
 
@@ -163,7 +163,7 @@ it("an edit made after the photo's recipe loads but before it has decoded is kep
   await act(async () => actions.setAdjustments({ contrast: 33 }));
   expect(useEditorStore.getState().adjustments.contrast).toBe(33);
   await settle(600);
-  expect(useEditorStore.getState().history.map((step) => step.contrast)).toEqual([0, 33]);
+  expect(useEditorStore.getState().history.map((step) => step?.contrast)).toEqual([0, 33]);
 
   releaseImage(loadedImage);
   await settle(1000);

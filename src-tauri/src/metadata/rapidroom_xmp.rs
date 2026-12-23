@@ -1,3 +1,4 @@
+use super::super::fields::Fields;
 use super::*;
 
 /// How XMP sidecars are named and how edits on both sides are merged.
@@ -221,7 +222,7 @@ pub fn new_xmp_path(image_path: &Path, policy: XmpPolicy) -> PathBuf {
 }
 
 pub struct SubjectKeywords {
-    values: Vec<String>,
+    pub(super) values: Vec<String>,
     unmarked: bool,
 }
 
@@ -518,7 +519,7 @@ pub fn merge_xmp_metadata_fields(content: &str, metadata: &mut ImageMetadata) {
         return;
     }
 
-    let mut current_tags = metadata.tags.clone().unwrap_or_default();
+    let mut current_tags = metadata.legacy_tags().unwrap_or_default();
     merge_subject_keywords(&mut current_tags, &packet, |_| false);
 
     if let Some(label) = xmp_label {
@@ -529,7 +530,7 @@ pub fn merge_xmp_metadata_fields(content: &str, metadata: &mut ImageMetadata) {
     }
 
     if !current_tags.is_empty() {
-        metadata.tags = Some(current_tags);
+        metadata.set_legacy_tags(current_tags);
     }
 }
 
@@ -586,12 +587,12 @@ pub fn sync_metadata_from_xmp_with(
     merge_rating_without_base(metadata, parsed.rating);
     let mut changed = before != (metadata.rating, metadata.flag);
 
-    let mut current_tags = metadata.tags.clone().unwrap_or_default();
+    let mut current_tags = metadata.legacy_tags().unwrap_or_default();
     merge_subject_keywords(&mut current_tags, &packet, |_| false);
     merge_label_without_base(&mut current_tags, xmp_label.as_deref());
 
-    if current_tags != metadata.tags.as_deref().unwrap_or_default() {
-        metadata.tags = Some(current_tags);
+    if current_tags != metadata.legacy_tags().as_deref().unwrap_or_default() {
+        metadata.set_legacy_tags(current_tags);
         changed = true;
     }
     changed
@@ -624,7 +625,7 @@ pub fn newest_wins_from_xmp(
         base.rating = Some(ours);
     }
 
-    let mut tags = metadata.tags.clone().unwrap_or_default();
+    let mut tags = metadata.legacy_tags().unwrap_or_default();
     base.keywords = Some(merge_keywords_since(
         &mut tags,
         packet,
@@ -646,7 +647,7 @@ pub fn newest_wins_from_xmp(
         base.label = Some(theirs);
     }
 
-    metadata.tags = (!tags.is_empty()).then_some(tags);
+    metadata.set_legacy_tags(tags);
     let changed = before != serde_json::to_value(&*metadata).ok();
     // A photo without a `.rrdata` has no edits of its own to protect, so a new
     // base alone is not worth creating one for.
@@ -753,156 +754,15 @@ pub fn backup_malformed_xmp(path: &Path, bytes: &[u8]) -> Result<(), String> {
 #[derive(Clone, Copy)]
 pub enum XmpCullingUpdate {
     All,
+    AllWithLabelEdit,
     Label,
     Preserve,
 }
 
-pub struct KeywordPlan {
-    subjects: Vec<String>,
-    hierarchy: Option<Vec<String>>,
-    literal: bool,
-}
-
-/// New `dc:subject` and `lr:hierarchicalSubject` lists. Existing entries keep
-/// their place unless their keyword was removed; RapidRoom's new keywords are
-/// appended. A path brings its names into `dc:subject`, as Lightroom and
-/// darktable write them, and those names leave with the last path using them.
-pub fn plan_keywords(
-    packet: &PacketKeywords,
-    saved_tags: &[String],
-    retain_subject: &impl Fn(&str) -> bool,
-    held_back: &impl Fn(&str) -> bool,
-) -> KeywordPlan {
-    let subjects = &packet.subjects;
-    let hierarchy = &packet.hierarchy;
-    let wanted: Vec<&str> = saved_tags
-        .iter()
-        .filter_map(|tag| tag.strip_prefix(USER_TAG_PREFIX))
-        .filter(|keyword| !held_back(keyword))
-        .collect();
-
-    let mut paths: Vec<&str> = hierarchy
-        .iter()
-        .map(String::as_str)
-        .filter(|entry| {
-            is_path(entry)
-                && (entry.starts_with(DARKTABLE_TAG_PREFIX) || retain_subject(&user_tag(entry)))
-        })
-        .collect();
-    for keyword in &wanted {
-        if is_path(keyword) && !paths.contains(keyword) {
-            paths.push(keyword);
-        }
+impl XmpCullingUpdate {
+    pub fn writes_rating(self) -> bool {
+        matches!(self, Self::All | Self::AllWithLabelEdit)
     }
-    let in_path = |name: &str| paths.iter().any(|path| names_in(path).any(|n| n == name));
-
-    let mut tags: Vec<String> = Vec::new();
-    let mut keyword_subjects: Vec<&str> = Vec::new();
-    let mut kept_aliases = HashSet::new();
-    for keyword in &subjects.values {
-        let as_keyword = if packet.covered(keyword) {
-            wanted.contains(&keyword.as_str())
-        } else {
-            // In an unmarked packet, a `user:`-prefixed subject may be the old
-            // spelling of the ordinary tag it names, so removing that tag drops it.
-            let removed_alias = subjects.unmarked
-                && keyword.starts_with(USER_TAG_PREFIX)
-                && !retain_subject(keyword);
-            retain_subject(&user_tag(keyword)) && !removed_alias
-        };
-        if (as_keyword || in_path(keyword)) && !tags.contains(keyword) {
-            if as_keyword {
-                if subjects.is_ambiguous_alias(keyword, saved_tags) {
-                    kept_aliases.insert(keyword.as_str());
-                }
-                keyword_subjects.push(keyword);
-            }
-            tags.push(keyword.clone());
-        }
-    }
-    let mut added: Vec<&str> = Vec::new();
-    for tag in saved_tags {
-        let Some(keyword) = tag.strip_prefix(USER_TAG_PREFIX) else {
-            continue;
-        };
-        if kept_aliases.contains(tag.as_str()) || held_back(keyword) {
-            continue;
-        }
-        let names: Vec<&str> = if is_path(keyword) {
-            names_in(keyword).filter(|name| !name.is_empty()).collect()
-        } else {
-            vec![keyword]
-        };
-        for name in names {
-            if !tags.iter().any(|tag| tag == name) {
-                tags.push(name.to_owned());
-                if name == keyword {
-                    added.push(keyword);
-                }
-            }
-        }
-    }
-
-    // Once a packet has a hierarchy, Lightroom and darktable read keywords from
-    // it, so every RapidRoom keyword needs an entry there. An existing flat
-    // keyword without one (a Lightroom synonym) is left as it is.
-    let hierarchy = (!hierarchy.is_empty() || !paths.is_empty()).then(|| {
-        let mut entries: Vec<String> = Vec::new();
-        let mut push = |entry: &str| {
-            if !entries.iter().any(|e| e == entry) {
-                entries.push(entry.to_owned());
-            }
-        };
-        for entry in hierarchy {
-            let keep = if is_path(entry) {
-                paths.contains(&entry.as_str())
-            } else if subjects.values.contains(entry) {
-                keyword_subjects.contains(&entry.as_str())
-            } else {
-                retain_subject(&user_tag(entry)) && wanted.contains(&entry.as_str())
-            };
-            if keep {
-                push(entry);
-            }
-        }
-        for path in &paths {
-            push(path);
-        }
-        let flat = wanted
-            .iter()
-            .copied()
-            .filter(|keyword| !is_path(keyword))
-            .filter(|keyword| {
-                hierarchy.is_empty()
-                    || added.contains(keyword)
-                    || in_path(keyword)
-                    || packet.covered(keyword)
-            });
-        let existing = keyword_subjects
-            .iter()
-            .copied()
-            .filter(|_| hierarchy.is_empty());
-        for keyword in existing.chain(flat) {
-            push(keyword);
-        }
-        entries
-    });
-    KeywordPlan {
-        subjects: tags,
-        hierarchy,
-        literal: kept_aliases.is_empty(),
-    }
-}
-
-/// Newest-wins when writing: keep a value the XMP changed since the base unless
-/// RapidRoom changed it too and the `.rrdata` is at least as new (`xmp_wins`).
-pub fn keeps_xmp_value<T: PartialEq>(
-    theirs: &T,
-    ours: &T,
-    base: Option<&T>,
-    xmp_newer: bool,
-) -> bool {
-    base.is_some_and(|base| theirs != base && (ours == base || xmp_newer))
 }
 
 /// darktable keeps several labels; leave its list alone unless RapidRoom's label
@@ -952,212 +812,57 @@ pub fn sync_xmp_retaining_subjects(
     create_if_missing: bool,
     culling: XmpCullingUpdate,
     retain_subject: impl Fn(&str) -> bool,
-) {
-    if sidecar_path != get_primary_sidecar_path(source_path)
-        || file_ops::ensure_card_writable(source_path).is_err()
-    {
-        return;
-    }
-    let policy = XmpPolicy::current();
-    let written = write_xmp(
-        source_path,
-        sidecar_path,
-        metadata,
-        create_if_missing,
-        culling,
-        retain_subject,
-        policy,
-    );
-    // After XMP_LOCK is released: the sidecar lock always comes first.
-    if let Some(agreed) = written.filter(|_| policy.newest_wins) {
-        remember_agreement(sidecar_path, &agreed);
-    }
-}
-
-/// Newest-wins: record what this write left both sides agreeing on, so a later
-/// removal in the other app is seen as a removal rather than a RapidRoom keyword.
-pub fn remember_agreement(sidecar_path: &Path, agreed: &SyncBase) {
-    use crate::metadata::sidecar::{
-        load_sidecar_unlocked, metadata_bytes_preserving_owned, with_sidecar_lock,
-    };
-    let recorded = with_sidecar_lock(sidecar_path, || {
-        if !sidecar_path.exists() {
-            return;
-        }
-        let mut metadata = load_sidecar_unlocked(sidecar_path);
-        if SyncBase::read(&metadata) == *agreed {
-            return;
-        }
-        agreed.store(&mut metadata);
-        if let Ok(bytes) = metadata_bytes_preserving_owned(sidecar_path, &metadata) {
-            let _ = file_ops::write_file_atomic_unmerged(sidecar_path, &bytes);
-        }
-    });
-    if recorded.is_none() {
-        log::debug!("XMP sync base not recorded for {}", sidecar_path.display());
-    }
-}
-
-/// Writes the packet; returns the agreed state when the XMP holds what was planned.
-pub fn write_xmp(
-    source_path: &Path,
-    sidecar_path: &Path,
-    metadata: &ImageMetadata,
-    create_if_missing: bool,
-    culling: XmpCullingUpdate,
-    retain_subject: impl Fn(&str) -> bool,
-    policy: XmpPolicy,
-) -> Option<SyncBase> {
-    let _xmp = XMP_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    let existing = resolve_xmp_path_with(source_path, policy);
-    if existing.is_none() && !create_if_missing {
-        return None;
-    }
-    let path = existing
-        .clone()
-        .unwrap_or_else(|| new_xmp_path(source_path, policy));
-    if file_ops::ensure_card_writable(&path).is_err() {
-        return None;
-    }
-    let bytes = if existing.is_some() {
-        match xmp_dom::read_bytes(&path) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                log::error!("XMP write refused: {}", error);
-                return None;
+) -> bool {
+    matches!(
+        rapidroom_writer::sync(
+            source_path,
+            sidecar_path,
+            rapidroom_writer::Request {
+                snapshot: Some(metadata),
+                create: create_if_missing,
+                rewrite: false,
+                culling,
+                retain: &retain_subject,
             }
-        }
-    } else {
-        xmp_dom::SKELETON.as_bytes().to_vec()
-    };
-    let parsed = std::str::from_utf8(&bytes).map_err(|e| xmp_dom::Error::Malformed(e.to_string()));
-    let validation = parsed.and_then(|content| xmp_dom::validate(content).map(|()| content));
-    let (content, repaired) = match validation {
-        Ok(content) => (content, false),
-        Err(xmp_dom::Error::Unsafe(reason)) => {
-            log::error!("XMP write refused: {}", reason);
-            return None;
-        }
-        Err(error) => {
-            if existing.is_some()
-                && let Err(backup_error) = backup_malformed_xmp(&path, &bytes)
-            {
-                log::error!("XMP repair refused: backup failed: {}", backup_error);
-                return None;
-            }
-            log::warn!("{}; original backed up before repair", error);
-            (xmp_dom::SKELETON, true)
-        }
-    };
-    let parsed = xmp_dom::metadata(content);
-    let rejected = if is_virtual_copy_sidecar(source_path, sidecar_path) {
-        parsed.rating == Some(XMP_REJECTED_RATING)
-    } else {
-        metadata.flag == Some(ImageFlag::Reject)
-    };
-    let rating = if rejected {
-        i16::from(XMP_REJECTED_RATING)
-    } else {
-        i16::from(metadata.rating)
-    };
-    // Use the current persisted tags, since another edit may have committed
-    // since this caller took its metadata snapshot.
-    #[derive(serde::Deserialize)]
-    struct Saved {
-        tags: Option<Vec<String>>,
-        #[serde(rename = "xmpSync")]
-        base: Option<SyncBase>,
-    }
-    let saved = fs::read(sidecar_path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok());
-    let saved_tags = saved.as_ref().map_or(&metadata.tags, |saved| &saved.tags);
-    let saved_tags = saved_tags.as_deref().unwrap_or_default();
-    // A packet created here from the skeleton (new or repaired) has no base.
-    let base = if policy.newest_wins && existing.is_some() && !repaired {
-        saved
-            .as_ref()
-            .map_or_else(
-                || SyncBase::read(metadata),
-                |saved| saved.base.clone().unwrap_or_default(),
-            )
-            .matching(&path)
-    } else {
-        SyncBase::default()
-    };
-    let packet = PacketKeywords::new(&parsed);
-    let present = packet.keywords();
-    // Newest-wins: an edit made in the XMP since the last sync is not undone
-    // here; the next load takes it into RapidRoom.
-    let removed_in_xmp = |keyword: &str| {
-        base.keywords
-            .as_ref()
-            .is_some_and(|base| base.iter().any(|b| b == keyword))
-            && !present.contains(&keyword)
-    };
-    let xmp_newer = existing.is_some() && is_newer(&path, sidecar_path);
-    // Newest-wins: a keyword RapidRoom removed since the last sync leaves the XMP
-    // even on writes that otherwise keep every subject.
-    let removed_here = |keyword: &str| {
-        base.keywords
-            .as_ref()
-            .is_some_and(|base| base.iter().any(|b| b == keyword))
-            && !saved_tags.contains(&user_tag(keyword))
-    };
-    let retain = |tag: &str| {
-        retain_subject(tag) && !tag.strip_prefix(USER_TAG_PREFIX).is_some_and(removed_here)
-    };
-    let plan = plan_keywords(&packet, saved_tags, &retain, &removed_in_xmp);
-    let label = xmp_label(saved_tags);
-    let keep_label = keeps_xmp_value(
-        &packet_label(&parsed).unwrap_or_default(),
-        &label.clone().unwrap_or_default(),
-        base.label.as_ref(),
-        xmp_newer,
-    );
-    let keep_rating = keeps_xmp_value(
-        &parsed.rating.map_or(0, i16::from),
-        &rating,
-        base.rating.as_ref(),
-        xmp_newer,
-    );
-    let (rating, label) = match culling {
-        XmpCullingUpdate::All => (
-            (!keep_rating).then_some(Some(rating)),
-            (!keep_label).then_some(label.as_deref()),
         ),
-        XmpCullingUpdate::Label => (None, (!keep_label).then_some(label.as_deref())),
-        XmpCullingUpdate::Preserve => (None, None),
-    };
-    let color_labels = label.and_then(|label| darktable_labels(&parsed, label));
-    let update = xmp_dom::update_sidecar(
-        content,
-        &xmp_dom::Changes {
-            rating,
-            label,
-            subjects: Some(&plan.subjects),
-            hierarchy: plan.hierarchy.as_deref(),
-            color_labels: color_labels.as_deref(),
-            mark_subjects: plan.literal,
-        },
-    );
-    let updated = match update {
-        Ok(updated) => updated,
-        Err(error) => {
-            log::error!("XMP write refused: {}", error);
-            return None;
-        }
-    };
-    if updated.as_bytes() != bytes
-        && let Err(error) = file_ops::write_file_atomic(&path, updated.as_bytes())
-    {
-        log::error!("Failed to write XMP: {}", error);
-        return None;
-    }
-    Some(
-        agreement_after_write(&xmp_dom::metadata(&updated), saved_tags, metadata, &base)
-            .agreed_with(&path),
+        rapidroom_writer::Outcome::Done
     )
+}
+
+pub(crate) fn visible_tags_with_rules(
+    saved_tags: &[String],
+    rules: &crate::catalog::keywords::Tree,
+) -> (Vec<String>, HashSet<String>) {
+    let paths: Vec<Vec<String>> = saved_tags
+        .iter()
+        .filter(|tag| !tag.starts_with(COLOR_TAG_PREFIX))
+        .map(|tag| {
+            tag.strip_prefix(USER_TAG_PREFIX)
+                .unwrap_or(tag)
+                .split('|')
+                .map(str::to_string)
+                .collect()
+        })
+        .collect();
+    let visible: HashSet<Vec<String>> = crate::catalog::export_keywords::visible(&paths, rules)
+        .into_iter()
+        .collect();
+    let withheld: HashSet<String> = crate::catalog::export_keywords::withheld(&paths, rules)
+        .into_iter()
+        .collect();
+    let tags = saved_tags
+        .iter()
+        .filter(|tag| {
+            if tag.starts_with(COLOR_TAG_PREFIX) {
+                return true;
+            }
+            let keyword = tag.strip_prefix(USER_TAG_PREFIX).unwrap_or(tag);
+            let path: Vec<String> = keyword.split('|').map(str::to_string).collect();
+            visible.contains(&path)
+        })
+        .cloned()
+        .collect();
+    (tags, withheld)
 }
 
 /// The base after a write: values both sides now hold, plus keywords whose
@@ -1167,6 +872,7 @@ pub fn agreement_after_write(
     saved_tags: &[String],
     metadata: &ImageMetadata,
     base: &SyncBase,
+    actual: &Fields,
 ) -> SyncBase {
     let ours: Vec<&str> = saved_tags
         .iter()
@@ -1184,16 +890,25 @@ pub fn agreement_after_write(
             keywords.push(keyword.clone());
         }
     }
-    let rating = rapidroom_rating(metadata).unwrap_or(0);
-    let label = xmp_label_of(saved_tags);
+    let culling = culling::resolve(culling::Input {
+        base: None,
+        agreement: base,
+        current: metadata,
+        theirs: actual,
+        packet_rating: written.rating,
+        policy: XmpCullingUpdate::Preserve,
+        direct: false,
+        newest_wins: false,
+        xmp_newer: false,
+    });
+    debug_assert_eq!(
+        (culling.xmp.rating, culling.xmp.flag, &culling.xmp.label),
+        (actual.rating, actual.flag, &actual.label)
+    );
     SyncBase {
         file: None,
         keywords: Some(keywords),
-        rating: (written.rating.map_or(0, i16::from) == rating)
-            .then_some(rating)
-            .or(base.rating),
-        label: (packet_label(written).unwrap_or_default() == label)
-            .then_some(label)
-            .or_else(|| base.label.clone()),
+        rating: culling.new_base.rating,
+        label: culling.new_base.label,
     }
 }

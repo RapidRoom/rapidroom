@@ -216,10 +216,9 @@ export function useRapidRoomNavigation({ refs, getActions }: UseRapidRoomNavigat
         contextGeneration = ++libraryContextGenerationRef.current;
         useLibraryStore.getState().setLibrary((state) => ({
           currentFolderPath: folder,
-          offlineFolder:
-            listing.offline && listing.snapshotAt !== null
-              ? { path: folder, snapshotAt: listing.snapshotAt, truncated: listing.truncated }
-              : null,
+          offlineFolder: listing.offline
+            ? { path: folder, snapshotAt: listing.snapshotAt, truncated: listing.truncated }
+            : null,
           activeAlbumId: null,
           rootPaths: needsRoot ? [...state.rootPaths, folder] : state.rootPaths,
           folderTrees: tree ? [...state.folderTrees, tree] : state.folderTrees,

@@ -913,6 +913,7 @@ pub fn update_capture_time_override(
     }
     let bytes = serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?;
     file_ops::write_file_atomic_unmerged(sidecar_path, &bytes).map_err(|e| e.to_string())?;
+    note_rapidroom_sidecar_written(sidecar_path, &metadata);
     Ok(metadata)
 }
 
@@ -972,7 +973,7 @@ pub(crate) fn adopt_rapidready_color_label(metadata: &mut ImageMetadata) {
         Some(Value::String(name)) => Some(name.trim().to_string()),
         _ => None,
     };
-    let tags = metadata.tags.as_deref().unwrap_or_default();
+    let tags = metadata.legacy_tags().unwrap_or_default();
     let has_prefixed = tags.iter().any(|tag| label_in(tag, PREFIXED).is_some());
     if top_level.is_none() && !has_prefixed {
         return;
@@ -992,11 +993,7 @@ pub(crate) fn adopt_rapidready_color_label(metadata: &mut ImageMetadata) {
     if matches!(metadata.extra.get("color"), Some(Value::String(_))) {
         metadata.extra.remove("color");
     }
-    metadata.tags = if rebuilt.is_empty() && metadata.tags.is_none() {
-        None
-    } else {
-        Some(rebuilt)
-    };
+    metadata.set_legacy_tags(rebuilt);
 }
 
 fn read_sidecar(sidecar_path: &Path) -> (ImageMetadata, bool) {
@@ -1096,6 +1093,28 @@ pub fn load_sidecar_with_exif(sidecar_path: &Path, source_path: &Path) -> ImageM
     meta
 }
 
+fn rapidroom_source_path(sidecar_path: &Path) -> Option<PathBuf> {
+    let name = sidecar_path.file_name()?.to_str()?;
+    let (source, _) = crate::library::sidecars::parse_sidecar_name(name)?;
+    Some(sidecar_path.with_file_name(source))
+}
+
+pub fn note_rapidroom_sidecar_written(sidecar_path: &Path, metadata: &ImageMetadata) {
+    let Some(source) = rapidroom_source_path(sidecar_path) else {
+        return;
+    };
+    crate::catalog::index::note_sidecar_written(&source, sidecar_path, metadata);
+    crate::catalog::lrbridge::record_change(&[source]);
+}
+
+pub fn note_rapidroom_sidecar_removed(sidecar_path: &Path) {
+    let Some(source) = rapidroom_source_path(sidecar_path) else {
+        return;
+    };
+    crate::catalog::index::note_sidecar_removed(&source, sidecar_path);
+    crate::catalog::lrbridge::record_change(&[source]);
+}
+
 /// RapidRoom's locked, atomic sidecar updater.
 /// RapidRoom never deletes a sidecar that holds only defaults: RapidRoom sidecars also carry
 /// explicit unrated/unflagged choices, framing, denoise and stack membership.
@@ -1114,6 +1133,13 @@ fn update_sidecar_file_inner<R>(
 ) -> Result<(ImageMetadata, R), String> {
     let _guard = lock_sidecar(sidecar_path).map_err(|e| e.to_string())?;
     let mut metadata = load_sidecar_unlocked(sidecar_path);
+    if crate::metadata::xmp::updates_xmp()
+        && !sidecar_path.exists()
+        && let Some(source) = rapidroom_source_path(sidecar_path)
+    {
+        metadata = crate::metadata::xmp::try_load_shown(&source, sidecar_path, false)
+            .map_err(|e| e.to_string())?;
+    }
     update(&mut metadata);
     let bytes = metadata_bytes_with_owned_override(sidecar_path, &metadata, override_owned)
         .map_err(|e| e.to_string())?;
@@ -1123,6 +1149,7 @@ fn update_sidecar_file_inner<R>(
             sidecar_path.display()
         )
     })?;
+    note_rapidroom_sidecar_written(sidecar_path, &metadata);
     let after = after_write(&metadata);
     Ok((metadata, after))
 }
@@ -1479,8 +1506,8 @@ mod rapidready_color_label_tests {
         serde_json::from_slice(&fs::read(sidecar).unwrap()).unwrap()
     }
 
-    fn tags(metadata: &ImageMetadata) -> Vec<&str> {
-        metadata.tags.iter().flatten().map(String::as_str).collect()
+    fn tags(metadata: &ImageMetadata) -> Vec<String> {
+        metadata.legacy_tags().unwrap_or_default()
     }
 
     #[test]
@@ -1550,17 +1577,7 @@ mod rapidready_color_label_tests {
         fs::write(&sidecar, LABELLED_IN_RAPIDREADY).unwrap();
 
         update_sidecar_file(&sidecar, |m| {
-            let others = m
-                .tags
-                .iter()
-                .flatten()
-                .filter(|t| !t.starts_with("color:"))
-                .cloned();
-            m.tags = Some(
-                std::iter::once("color:red".to_string())
-                    .chain(others)
-                    .collect(),
-            );
+            m.label = Some("red".into());
         })
         .unwrap();
 
@@ -1573,14 +1590,14 @@ mod rapidready_color_label_tests {
             r#"{"version":1,"rating":1,"adjustments":null,"tags":["user:trip","color:red"]}"#,
         )
         .unwrap();
-        assert_eq!(tags(&plain), ["user:trip", "color:red"]);
+        assert_eq!(tags(&plain), ["color:red", "user:trip"]);
 
         let odd = parse_sidecar_metadata(
             r#"{"version":1,"rating":1,"adjustments":null,"color":{"space":"p3"},"tags":null}"#,
         )
         .unwrap();
         assert_eq!(odd.extra["color"], serde_json::json!({"space": "p3"}));
-        assert!(odd.tags.is_none());
+        assert!(odd.legacy_tags().is_none());
     }
 
     #[test]

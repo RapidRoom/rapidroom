@@ -12,6 +12,7 @@ import { layoutSlot, useUIStore, workspaceSettingsKey } from '../../../store/use
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import Switch from '../../ui/Switch';
 import { formatBytes } from '../../../utils/formatBytes';
+import { forgetThumbnails } from '../../../utils/thumbnails';
 import { DEFAULT_IMMICH_SETTINGS } from '../../../utils/immichApi';
 import { useImmichStore } from '../../../store/useImmichStore';
 import { VideoCachePart, restoreAfterCacheClear } from '../../../store/videoIntegration';
@@ -463,7 +464,10 @@ export default function DataManagementSettings({
           await invoke(clearActions[key].invoke, clearActions[key].args);
           const videoPart = VIDEO_CACHE_PARTS[key];
           if (videoPart) restoreAfterCacheClear(videoPart);
-          if (key === 'thumbnails') onLibraryRefresh();
+          if (key === 'thumbnails') {
+            forgetThumbnails();
+            onLibraryRefresh();
+          }
           // Keep the banner and guards until the refresh shows the folder live.
           if (key === 'offlineSnapshots') onLibraryRefresh();
           return clearActions[key].success;

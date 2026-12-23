@@ -318,6 +318,7 @@ pub async fn apply_adjustments(
         }
         source
     };
+    let _busy = crate::video::busy();
     let (tx, rx) = tokio::sync::oneshot::channel();
 
     {

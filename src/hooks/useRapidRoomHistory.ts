@@ -18,6 +18,7 @@ export function useSavedHistorySync() {
       if (!path || !editor.selectedImage?.isReady || saved.path !== path || !saved.writable) return;
       const step = editor.history[editor.historyIndex];
       // A step that is not what the editor shows was not made on this photo's recipe.
+      if (!step) return;
       if (step !== editor.adjustments && !sameAdjustmentValue(step, editor.adjustments)) return;
       debouncedSave(path, step);
     };

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { debouncedSetHistory, useEditorStore } from '../../../store/useEditorStore';
 import { DockHeaderContext } from '../../panel/DockHeaderContext';
 import RenameFolderModal from '../../modals/RenameFolderModal';
+import SnapshotsSection from '../../panel/right/SnapshotsSection';
 import {
   MAX_SNAPSHOTS,
   createHistorySnapshot,
@@ -92,7 +93,8 @@ export default function HistoryPanel() {
         <p className="p-3 text-text-secondary">{t('history.selectPhoto')}</p>
       ) : (
         <div ref={rows} className="overflow-auto custom-scrollbar flex-1" onKeyDown={navigate}>
-          <h3 className="px-3 pt-3 text-xs text-text-secondary uppercase">{t('history.snapshots')}</h3>
+          {selectedImage && <SnapshotsSection path={selectedImage.path} />}
+          <h3 className="px-3 pt-3 text-xs text-text-secondary uppercase">{`${t('history.title')} ${t('history.snapshots')}`}</h3>
           {[...saved.snapshots].reverse().map((snapshot) => (
             <div key={snapshot.id} className="flex items-center gap-1 px-2">
               <button

@@ -1,9 +1,9 @@
 use crate::library::file_ops;
 use crate::library::sidecars::parse_virtual_path;
 use crate::library::tagging::{COLOR_TAG_PREFIX, USER_TAG_PREFIX};
-use crate::metadata::sidecar::{
-    ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating, get_primary_sidecar_path,
-};
+#[cfg(test)]
+use crate::metadata::sidecar::get_primary_sidecar_path;
+use crate::metadata::sidecar::{ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating};
 use crate::metadata::xmp_dom;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -12,11 +12,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
-#[path = "rapidroom_xmp.rs"]
+#[path = "rapidroom_culling.rs"]
+pub(crate) mod culling;
+#[path = "rapidroom_writer.rs"]
+pub(crate) mod rapidroom_writer;
+#[path = "../rapidroom_xmp.rs"]
 mod rapidroom_xmp;
 #[cfg(test)]
 pub(crate) use rapidroom_xmp::TEST_POLICY;
 use rapidroom_xmp::*;
+pub(crate) use rapidroom_xmp::{DARKTABLE_TAG_PREFIX, darktable_labels, new_xmp_path};
 pub(crate) use rapidroom_xmp::{
     SYNC_BASE_KEY, XmpCullingUpdate, XmpPolicy, import_xmp_subjects, load_sidecar_syncing_xmp,
     sync_xmp_retaining_subjects,
@@ -28,14 +33,6 @@ pub fn extract_xmp_rating(content: &str) -> Option<i8> {
 }
 
 const XMP_REJECTED_RATING: i8 = -1;
-
-pub fn xmp_rating(metadata: &ImageMetadata) -> String {
-    if metadata.flag == Some(ImageFlag::Reject) {
-        XMP_REJECTED_RATING.to_string()
-    } else {
-        metadata.rating.to_string()
-    }
-}
 
 pub fn xmp_label(tags: &[String]) -> Option<String> {
     tags.iter()
@@ -50,19 +47,11 @@ pub fn xmp_label(tags: &[String]) -> Option<String> {
         })
 }
 
-pub fn xmp_subject_bag<S: AsRef<str>>(items: &[S]) -> String {
-    let mut bag = String::from("<dc:subject>\n    <rdf:Bag>\n");
-    for item in items {
-        bag.push_str(&format!("     <rdf:li>{}</rdf:li>\n", item.as_ref()));
-    }
-    bag.push_str("    </rdf:Bag>\n   </dc:subject>");
-    bag
-}
-
 pub fn extract_xmp_label(content: &str) -> Option<String> {
     packet_label(&xmp_dom::metadata(content))
 }
 
+#[cfg(test)]
 pub fn extract_xmp_tags(content: &str) -> Vec<String> {
     xmp_dom::metadata(content).tags
 }
@@ -83,14 +72,16 @@ pub fn sync_metadata_from_xmp(
     sync_metadata_from_xmp_with(source_path, sidecar_path, metadata, XmpPolicy::current())
 }
 
-static XMP_LOCK: Mutex<()> = Mutex::new(());
+pub(crate) fn reconcile_before_keyword_edit(source: &Path, sidecar: &Path) {
+    super::reconcile(source, sidecar, true);
+}
 
 pub fn sync_metadata_to_xmp(
     source_path: &Path,
     sidecar_path: &Path,
     metadata: &ImageMetadata,
     create_if_missing: bool,
-) {
+) -> bool {
     sync_xmp_retaining_subjects(
         source_path,
         sidecar_path,
@@ -98,7 +89,7 @@ pub fn sync_metadata_to_xmp(
         create_if_missing,
         XmpCullingUpdate::All,
         |_| true,
-    );
+    )
 }
 
 #[cfg(all(test, unix))]
@@ -176,11 +167,11 @@ mod folder_xmp_scan_tests {
 }
 
 #[cfg(test)]
-#[path = "rapidroom_xmp_xmp_safety_tests.rs"]
+#[path = "../rapidroom_xmp_xmp_safety_tests.rs"]
 mod xmp_safety_tests;
 
 /// Lightroom/darktable interop (#647): real files on disk through the same
 /// read and write paths as listing, the editor and tag edits.
 #[cfg(test)]
-#[path = "rapidroom_xmp_interop_tests.rs"]
+#[path = "../rapidroom_xmp_interop_tests.rs"]
 mod interop_tests;

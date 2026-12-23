@@ -31,13 +31,11 @@ pub(crate) use rapidroom_exif_processing::{
     sony_correction_metadata_in,
 };
 pub use rapidroom_exif_processing::{
-    parse_capture_offset, read_exif_for_query, read_rrexif_sidecar_read_only,
+    parse_capture_offset, read_embedded_rating, read_exif_for_query, read_rrexif_sidecar_read_only,
     recorded_capture_offset, resolve_rating,
 };
 #[cfg(test)]
-pub use rapidroom_exif_processing::{
-    read_embedded_rating, read_image_rating, sony_correction_metadata,
-};
+pub use rapidroom_exif_processing::{read_image_rating, sony_correction_metadata};
 
 fn clean_creation_datetime_str(s: &str) -> &str {
     s.trim().trim_matches('"').trim_matches('\'').trim()
@@ -235,7 +233,7 @@ fn apex_f_number(aperture_value: f32) -> f32 {
     2f32.powf(aperture_value / 2.0)
 }
 
-fn exposure_time_in(map: &HashMap<String, String>) -> Option<f32> {
+pub fn exposure_time_in(map: &HashMap<String, String>) -> Option<f32> {
     let Some(text) = map.get("ExposureTime") else {
         return map
             .get("ShutterSpeedValue")?
@@ -255,7 +253,7 @@ fn exposure_time_in(map: &HashMap<String, String>) -> Option<f32> {
     }
 }
 
-fn iso_in(map: &HashMap<String, String>) -> Option<u32> {
+pub fn iso_in(map: &HashMap<String, String>) -> Option<u32> {
     map.get("ISOSpeed")
         .or(map.get("PhotographicSensitivity"))
         .or(map.get("ISOSpeedRatings"))?

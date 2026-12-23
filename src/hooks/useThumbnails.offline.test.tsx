@@ -1,40 +1,24 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useThumbnails } from './useThumbnails';
+import { clearThumbnailQueue, loadSortValues, requestThumbnails } from '../utils/thumbnails';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import type { AppSettings } from '../types/settings';
 import { Invokes } from '../types/invokes';
-import { invoke, mockCommand } from '../test/tauriMock';
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+import { invoke, mockCommand, resetTauriMock } from '../test/tauriMock';
 
 const initialLibrary = useLibraryStore.getState();
 const initialProcess = useProcessStore.getState();
 const initialSettings = useSettingsStore.getState();
-const roots: Root[] = [];
 
-afterEach(async () => {
-  for (const root of roots.splice(0)) await act(async () => root.unmount());
+afterEach(() => {
+  resetTauriMock();
+  clearThumbnailQueue();
   useLibraryStore.setState(initialLibrary, true);
   useProcessStore.setState(initialProcess, true);
   useSettingsStore.setState(initialSettings, true);
 });
-
-async function mountThumbnails() {
-  let thumbnails!: ReturnType<typeof useThumbnails>;
-  function Harness() {
-    thumbnails = useThumbnails();
-    return null;
-  }
-  const root = createRoot(document.createElement('div'));
-  roots.push(root);
-  await act(async () => root.render(createElement(Harness)));
-  return thumbnails;
-}
 
 describe('offline thumbnails', () => {
   it('loads only cached files and never queues missing originals', async () => {
@@ -47,13 +31,10 @@ describe('offline thumbnails', () => {
     });
     useLibraryStore.setState({ offlineFolder: { path: '/offline', snapshotAt: 123 } });
     useSettingsStore.setState({ appSettings: { libraryViewMode: 'flat' } as AppSettings });
-    const thumbnails = await mountThumbnails();
 
-    act(() => thumbnails.requestThumbnails(['/offline/a.jpg', '/offline/missing.jpg']));
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    requestThumbnails(['/offline/a.jpg', '/offline/missing.jpg']);
+    await Promise.resolve();
+    await Promise.resolve();
 
     expect(lookup).toHaveBeenCalledTimes(1);
     expect(invoke).toHaveBeenCalledWith(Invokes.GetCachedThumbnails, {
@@ -63,7 +44,19 @@ describe('offline thumbnails', () => {
     expect(useProcessStore.getState().thumbnails['/offline/a.jpg']).toContain(encodeURIComponent('/cache/a-small.jpg'));
     expect(useProcessStore.getState().thumbnails['/offline/missing.jpg']).toBeUndefined();
 
-    act(() => thumbnails.requestThumbnails(['/offline/a.jpg', '/offline/missing.jpg']));
+    requestThumbnails(['/offline/a.jpg', '/offline/missing.jpg']);
     expect(lookup).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('sorting an offline folder', () => {
+  it('asks for catalog values only', async () => {
+    mockCommand(Invokes.ReadSortValues, () => [[null, 800, null, null, null]]);
+    useLibraryStore.setState({ offlineFolder: { path: '/offline', snapshotAt: 123 } });
+
+    await loadSortValues(['/offline/a.jpg']);
+
+    expect(invoke).toHaveBeenCalledWith(Invokes.ReadSortValues, { paths: ['/offline/a.jpg'], offline: true });
+    expect(useLibraryStore.getState().exifSortValues['/offline/a.jpg']?.[1]).toBe(800);
   });
 });

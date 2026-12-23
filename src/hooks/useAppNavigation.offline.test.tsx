@@ -136,3 +136,36 @@ describe('Retry on an offline folder', () => {
     expect(useProcessStore.getState().thumbnails[`${FOLDER}/a.arw`]).toBe('asset://cache/k1_small.jpg');
   });
 });
+
+describe('Opening an offline catalog folder', () => {
+  it('shows the stored EXIF and sort values and stays read-only without a last-seen date', async () => {
+    const photo = `${FOLDER}/a.arw`;
+    const reads: unknown[] = [];
+    mockCommand(Invokes.ListImagesInDir, () => ({
+      images: [row(photo)],
+      offline: true,
+      snapshotAt: null,
+      truncated: false,
+    }));
+    mockCommand(Invokes.ReadSortValues, (args) => {
+      reads.push(args);
+      return [['2026-12-05T10:00:00', 800, null, null, null]];
+    });
+    mockCommand(Invokes.ReadExifForPaths, (args) => {
+      reads.push(args);
+      return { [photo]: { Model: 'ILCE-7CM2' } };
+    });
+    useLibraryStore.setState({ sortCriteria: { key: 'iso', order: 'asc' } as never });
+    const navigation = await mountNavigation();
+
+    await act(async () => navigation.handleSelectSubfolder(FOLDER));
+
+    const library = useLibraryStore.getState();
+    expect(library.offlineFolder).toEqual({ path: FOLDER, snapshotAt: null, truncated: false });
+    expect(guardOfflineCommand(Invokes.SetRatingForPaths)).toBe(false);
+    expect(library.exifByPath[photo]).toEqual({ Model: 'ILCE-7CM2' });
+    expect(library.exifSortValues[photo]?.[1]).toBe(800);
+    expect(reads).toHaveLength(2);
+    for (const args of reads) expect(args).toMatchObject({ offline: true });
+  });
+});

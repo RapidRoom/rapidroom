@@ -181,6 +181,21 @@ fn entry_identity(meta: &fs::Metadata) -> io::Result<EntryIdentity> {
     })
 }
 
+pub(crate) fn system_time_parts(time: std::time::SystemTime) -> (i64, u32) {
+    match time.duration_since(std::time::UNIX_EPOCH) {
+        Ok(elapsed) => (elapsed.as_secs() as i64, elapsed.subsec_nanos()),
+        Err(error) => {
+            let elapsed = error.duration();
+            let seconds = elapsed.as_secs() as i64;
+            if elapsed.subsec_nanos() == 0 {
+                (-seconds, 0)
+            } else {
+                (-seconds - 1, 1_000_000_000 - elapsed.subsec_nanos())
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct FileStamp {
     identity: EntryIdentity,
@@ -193,11 +208,11 @@ fn file_stamp(path: &Path) -> io::Result<FileStamp> {
     if !meta.is_file() {
         return Err(io::Error::other("expected a regular file"));
     }
-    let modified = filetime::FileTime::from_system_time(meta.modified()?);
+    let modified = system_time_parts(meta.modified()?);
     Ok(FileStamp {
         identity: entry_identity(&meta)?,
         size: meta.len(),
-        modified: (modified.unix_seconds(), modified.nanoseconds()),
+        modified,
     })
 }
 
@@ -1419,6 +1434,9 @@ mod tests {
                     images: changes,
                 };
                 let album = AlbumItem::Album {
+                    count: 0,
+                    kind: Default::default(),
+                    rule: None,
                     id: "best".into(),
                     name: "Best".into(),
                     icon: None,

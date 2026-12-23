@@ -25,6 +25,7 @@ macro_rules! cli_eprintln {
 mod adjustments;
 mod ai;
 mod app;
+mod catalog;
 mod decode;
 mod effects;
 mod export;
@@ -290,16 +291,7 @@ pub fn run() {
 
             if !is_headless {
                 crate::integrations::immich::start(&app_handle);
-            }
-
-            {
-                let disks_app_handle = app_handle.clone();
-                std::thread::spawn(move || {
-                    let disks = sysinfo::Disks::new_with_refreshed_list()
-                        .unwrap_or_else(|_| sysinfo::Disks::new().expect("sysinfo must support this platform"));
-                    let state = disks_app_handle.state::<AppState>();
-                    *state.disks_cache.lock().unwrap() = Some(disks);
-                });
+                crate::catalog::init(&app_handle);
             }
 
             if let Ok(config_dir) = app_handle.path().app_config_dir() {
@@ -431,6 +423,7 @@ pub fn run() {
             library::thumbnails::start_thumbnail_workers(app_handle.clone());
             library::listing::start_metadata_workers(app_handle.clone());
             ai::jobs::start_worker(app_handle.clone());
+            crate::catalog::start();
 
             let window_cfg = app.config().app.windows.first().unwrap().clone();
             let decorations = settings.decorations.unwrap_or(window_cfg.decorations);
@@ -647,7 +640,6 @@ pub fn run() {
             pending_open_paths: Mutex::new(Vec::new()),
             open_generation: AtomicUsize::new(0),
             pending_edit_session: Mutex::new(None),
-            thumbnail_cancellation_token: Arc::new(AtomicBool::new(false)),
             thumbnail_progress: Mutex::new(ThumbnailProgressTracker { total: 0, completed: 0 }),
             preview_worker_tx: Mutex::new(None),
             analytics_worker_tx: Mutex::new(None),
@@ -675,8 +667,6 @@ pub fn run() {
             thumbnail_manager: ThumbnailManager::new(),
             memory_budget: crate::app::memory_budget::MemoryBudget::from_total_ram(0.6),
             metadata_manager: MetadataManager::new(),
-            disks_cache: Mutex::new(None),
-            disks_cache_refreshing: AtomicBool::new(false),
             camera_session: Mutex::new(integrations::tethering::CameraSession::new()),
             #[cfg(feature = "mcp")]
             mcp: Default::default(),
@@ -714,7 +704,6 @@ pub fn run() {
             render::commands::get_image_dimensions,
             platform::main_window::frontend_ready,
             platform::haptics::haptic,
-            library::thumbnails::cancel_thumbnail_generation,
             render::commands::update_wgpu_transform,
             render::commands::release_original_preview,
             platform::viewer_window::open_viewer_window,
@@ -783,6 +772,7 @@ pub fn run() {
             library::listing::update_exif_fields,
             library::listing::get_supported_file_types,
             library::listing::read_exif_for_paths,
+            library::listing::read_sort_values,
             library::capture_dates::set_capture_time_override,
             library::capture_dates::folder_date_windows,
             library::capture_dates::preview_date_folder_moves,
@@ -795,6 +785,8 @@ pub fn run() {
             library::folders::get_pinned_folder_trees,
             library::thumbnails::update_thumbnail_queue,
             library::folders::create_folder,
+            library::folders::move_folder,
+            library::folders::copy_folder,
             library::folders::delete_folder,
             library::folders::delete_folder_permanently,
             library::file_ops::copy_files,
@@ -844,8 +836,18 @@ pub fn run() {
             library::sidecars::create_virtual_copy,
             platform::window_controls::get_window_control_state,
             library::albums::get_albums,
+            library::albums::get_albums_snapshot,
+            library::albums::list_smart_album_images,
             library::albums::save_albums,
+            library::tagging::add_tag_for_paths,
+            library::tagging::remove_tag_for_paths,
+            library::thumbnails::cancel_thumbnail_generation,
+            library::albums::album_create,
+            library::albums::album_update,
+            library::albums::album_delete,
+            library::albums::album_restore,
             library::albums::add_to_album,
+            library::albums::album_remove,
             library::albums::set_opened_album,
             library::albums::get_album_images,
             library::tagging::start_background_indexing,
@@ -853,10 +855,52 @@ pub fn run() {
             library::tagging::search::find_similar_images,
             library::tagging::search::cancel_search_index,
             library::tagging::search::set_search_index_paused,
+            library::history::history_list,
+            library::history::history_state,
+            library::history::history_clear,
+            library::history::snapshot_list,
+            library::history::snapshot_create,
+            library::history::snapshot_from_step,
+            library::history::snapshot_rename,
+            library::history::snapshot_update,
+            library::history::snapshot_delete,
+            library::history::snapshot_state,
+            library::history::snapshot_to_virtual_copy,
             library::tagging::clear_ai_tags,
             library::tagging::clear_all_tags,
-            library::tagging::add_tag_for_paths,
-            library::tagging::remove_tag_for_paths,
+            library::tagging::add_keywords_for_paths,
+            library::tagging::remove_keywords_for_paths,
+            catalog::background::note_user_activity,
+            catalog::folders::library_roots,
+            catalog::folders::library_rescan,
+            catalog::jobs::library_cancel_job,
+            catalog::query::library_query,
+            catalog::facets::library_list,
+            catalog::facets::library_counts,
+            catalog::facets::library_facets,
+            catalog::facets::library_complete,
+            catalog::keywords::keyword_tree,
+            catalog::keywords::keyword_create,
+            catalog::keywords::keyword_rename,
+            catalog::keywords::keyword_move,
+            catalog::keywords::keyword_merge,
+            catalog::keywords::keyword_delete,
+            catalog::keywords::keyword_restore,
+            catalog::keywords::keyword_set_synonyms,
+            catalog::keywords::keyword_set_flags,
+            catalog::keywords::keyword_export_list,
+            catalog::keywords::keyword_import_list,
+            catalog::suggest::keyword_suggestions,
+            catalog::suggest::keyword_dismiss_suggestion,
+            catalog::duplicates::duplicates_find,
+            catalog::iptc::set_meta_for_paths,
+            catalog::iptc::load_meta_for_paths,
+            catalog::importers::apply::import_catalog_preview,
+            catalog::importers::apply::import_catalog_apply,
+            catalog::importers::linked::linked_sync,
+            catalog::importers::linked::unlink_catalog,
+            catalog::lrbridge::lr_bridge_status,
+            catalog::lrbridge::lr_bridge_install_plugin,
             library::culling::cull_images,
             library::duplicates::find_duplicate_files,
             adjustments::lens_correction::get_lensfun_makers,
@@ -888,6 +932,7 @@ pub fn run() {
             video::commands::video_ffmpeg_version,
             video::encoders::video_encoders,
             video::commands::video_probe,
+            video::commands::video_existing_files,
             video::commands::video_seek,
             video::commands::video_filmstrip,
             video::commands::video_waveform,
@@ -965,6 +1010,8 @@ pub fn run() {
                     video::export::cancel_for_exit(app_handle);
                     video::project_files::finish_writes();
                     metadata::exif_cache::flush_all_dirty_caches();
+                    metadata::xmp::flush_pending();
+                    catalog::index::flush();
                     let code = resolve_exit_code(code, process_exit_code());
                     rapidroom::plugins::close_terminal_sessions(app_handle);
                     render::gpu::fallback::abandon_attempt();
@@ -981,6 +1028,8 @@ pub fn run() {
                     video::export::cancel_for_exit(app_handle);
                     video::project_files::finish_writes();
                     metadata::exif_cache::flush_all_dirty_caches();
+                    metadata::xmp::flush_pending();
+                    catalog::index::flush();
                     let code = process_exit_code();
                     rapidroom::plugins::close_terminal_sessions(app_handle);
                     render::gpu::fallback::abandon_attempt();

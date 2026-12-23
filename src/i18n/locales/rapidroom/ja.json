@@ -103,7 +103,10 @@
       "importLightroom": "Import Lightroom Collections…",
       "lightroomCatalog": "Lightroom Catalog",
       "relinkLightroom": "Relink Lightroom Folders…",
-      "selectLightroomCatalog": "Select Lightroom Catalog"
+      "selectLightroomCatalog": "Select Lightroom Catalog",
+      "confirmDeleteAlbum": "アルバムの削除を確認",
+      "confirmDeleteGroupEmpty": "アルバムグループの削除を確認",
+      "confirmDeleteGroupNested": "グループとすべてのネストされたアルバムの削除を確認"
     },
     "dialogs": {
       "importXmpAdjustmentsTitle": "Import XMP Adjustments",
@@ -111,7 +114,8 @@
     },
     "editor": {
       "exportInstagram": "Export for Instagram",
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "tagging": "タグ付け"
     },
     "folders": {
       "importMatchingXmpSidecars": "Import XMP Adjustments",
@@ -133,7 +137,13 @@
       "importedXmpAdjustments": "Imported XMP adjustments.",
       "importingMatchingXmpSidecars": "Importing matching XMP sidecars…",
       "noMatchingXmpSidecars": "No matching XMP sidecars found.",
-      "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}."
+      "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}.",
+      "failedChangeIcon": "アイコンの変更に失敗しました: {{err}}",
+      "failedDelete": "削除に失敗しました: {{err}}",
+      "failedMove": "ファイルの移動に失敗しました: {{err}}",
+      "failedMoveError": "移動に失敗しました: {{err}}",
+      "failedMoveInvalid": "移動に失敗しました: 対象グループが見つからないか無効です。",
+      "failedRemoveImages": "画像の削除に失敗しました: {{err}}"
     },
     "xmpImportReport": {
       "alreadyAppliedPhoto": "Development settings skipped: the photo packet marks them AlreadyApplied. Existing RapidRoom edits are preserved.",
@@ -567,7 +577,8 @@
     },
     "jobs": {
       "kinds": {
-        "searchIndex": "検索インデックス"
+        "searchIndex": "検索インデックス",
+        "aiTagging": "AI タグ付け"
       }
     },
     "sort": {
@@ -853,6 +864,9 @@
       "markedToast": "除外に設定: {{extras}}。ファイルはまだディスク上にあります。削除するには {{rejected}} で絞り込み、{{deleteRejected}} を使ってください。",
       "preferRaw": "RAW",
       "preferJpeg": "JPEG"
+    },
+    "culling": {
+      "done": "完了"
     }
   },
   "permanentDelete": {
@@ -1012,7 +1026,9 @@
       "clearAiTagsDesc": "アクティブなすべてのルートフォルダ内にある .rrdata ファイルから、AI生成されたタグを削除します。手動で追加したタグは維持されます。",
       "clearAiTagsTitle": "AIタグをクリア",
       "clearAllTagsDesc": "アクティブなすべてのルートフォルダ内にある .rrdata ファイルから、すべてのタグ（AI生成および手動）を削除します。カラーラベルは維持されます。",
-      "clearAllTagsTitle": "すべてのタグをクリア"
+      "clearAllTagsTitle": "すべてのタグをクリア",
+      "maxAiTags": "最大AIタグ数",
+      "maxAiTagsDesc": "AI タグ付けで 1 枚の写真に追加されるタグの上限です。"
     },
     "thanks": {
       "list": {

@@ -22,10 +22,12 @@ import { TFunction } from 'i18next';
 import { SignalHigh, SignalLow, SignalMedium } from 'lucide-react';
 import {
   useEditorStore,
-  debouncedSetHistory,
-  getZoomContentSize,
   isAwaitingRecipe,
   resolvedCopiedDefaults,
+  debouncedSave,
+  debouncedSetHistory,
+  getZoomContentSize,
+  markHistoryRecord,
 } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -58,7 +60,7 @@ import {
 import { type CompareMode } from '../types/settings';
 import { Invokes } from '../types/invokes';
 import { type Option, Panel } from '../types/ui';
-import { type SelectedImage } from '../types/editor';
+import type { HistoryRecord, SelectedImage } from '../types/editor';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import i18n from 'i18next';
 import { withAnchors } from '../utils/maskUtils';
@@ -365,6 +367,7 @@ const getCompareState = (mode: CompareMode, adjustments: Adjustments) =>
   mode === 'toggle'
     ? { showOriginal: true, previewOverride: originalComparisonAdjustments(adjustments), compareView: 'off' as const }
     : { showOriginal: false, previewOverride: null, compareView: mode };
+
 export const applyCrop = () => {
   useEditorStore.getState().setEditor({ isStraightenActive: false, liveRotation: null });
   useUIStore.getState().setPanel(Panel.Adjustments);
@@ -400,7 +403,7 @@ export function useEditorActions() {
   const setEditor = useEditorStore((s) => s.setEditor);
 
   const setAdjustments = useCallback(
-    (value: Partial<Adjustments> | ((prev: Adjustments) => Adjustments), label?: string) => {
+    (value: Partial<Adjustments> | ((prev: Adjustments) => Adjustments), label?: string, record?: HistoryRecord) => {
       // A labelled action gets its own history step instead of merging with pending slider edits.
       if (label) debouncedSetHistory.flush();
       setEditor((state) => {
@@ -411,6 +414,7 @@ export function useEditorActions() {
         if (state.selectedImage) {
           bufferEditorDraftDuringImport(state.selectedImage.path, newAdjustments);
         }
+        if (record) markHistoryRecord(newAdjustments, record);
         debouncedSetHistory(newAdjustments, label);
         return {
           adjustments: newAdjustments,

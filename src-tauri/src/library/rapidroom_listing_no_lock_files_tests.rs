@@ -1,5 +1,4 @@
-use super::{resolve_image_metadata, scan_dir};
-use crate::app::settings::AppSettings;
+use super::{photo_metadata, rapidroom_listing::scan_dir};
 use crate::library::rapidroom_file_ops::card_mode_test_support::{CardMode, snapshot};
 use crate::metadata::exif_processing::rating_samples::xmp_packet;
 use crate::metadata::xmp::load_sidecar_syncing_xmp;
@@ -13,14 +12,7 @@ fn list_and_read(dir: &Path, photos: &[&str]) {
     for name in photos {
         let photo = dir.join(name);
         let sidecar = dir.join(format!("{name}.rrdata"));
-        resolve_image_metadata(
-            &photo,
-            &sidecar,
-            sidecar.exists(),
-            true,
-            &AppSettings::default(),
-            false,
-        );
+        photo_metadata(&photo, &sidecar, true);
         load_sidecar_syncing_xmp(&photo, &sidecar);
     }
 }
@@ -69,7 +61,7 @@ fn importing_an_xmp_rating_writes_the_sidecar_and_leaves_no_lock_file() {
 
 #[test]
 fn stale_lock_files_are_cleaned_in_the_background_once_per_folder() {
-    use super::clean_stale_lock_files_in_background as clean;
+    use super::rapidroom_listing::clean_stale_lock_files_in_background as clean;
     let dir = tempfile::tempdir().unwrap();
     let stale = |name: &str| {
         let path = dir.path().join(name);

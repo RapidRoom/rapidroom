@@ -6,7 +6,6 @@ import {
   FlagStatus,
   RawStatus,
   SortDirection,
-  type FilterCriteria,
   type SearchCriteria,
   type SmartAlbum,
   type SmartAlbumRules,
@@ -15,6 +14,7 @@ import {
 import { editAlbumTree } from './albums';
 import { LibraryViewMode } from '../types/settings';
 import { getGroupingMode } from './groupingMode';
+import { legacyFilterPills, mergeFilterPills, rapidRoomFilterCriteria } from './rapidroom/legacyFilters';
 
 const SMART_ALBUM_RULES_VERSION = 1;
 
@@ -89,6 +89,12 @@ export function captureSmartAlbumRules(scopePath: string, base?: SmartAlbumRules
     ? base.scope.recursive !== false
     : useSettingsStore.getState().appSettings?.libraryViewMode !== LibraryViewMode.Flat;
   const filter = structuredClone(filterCriteria);
+  const {
+    noKeywords: _noKeywords,
+    ratingOperator: _ratingOperator,
+    ratingExact: _ratingExact,
+    ...baseFilter
+  } = base?.filter ?? {};
   const search = structuredClone(searchCriteria);
   const sort = structuredClone(sortCriteria);
 
@@ -96,7 +102,7 @@ export function captureSmartAlbumRules(scopePath: string, base?: SmartAlbumRules
     ...base,
     version: SMART_ALBUM_RULES_VERSION,
     scope: { ...base?.scope, type: 'folder', path: scopePath, recursive },
-    filter: { ...base?.filter, ...filter },
+    filter: { ...baseFilter, ...filter },
     search: { ...base?.search, ...search },
     sort: { ...base?.sort, ...sort },
     grouping,
@@ -105,8 +111,11 @@ export function captureSmartAlbumRules(scopePath: string, base?: SmartAlbumRules
 
 export function applySmartAlbumRules(rules: SmartAlbumRules) {
   useLibraryStore.getState().setLibrary({
-    filterCriteria: structuredClone(rules.filter) as FilterCriteria,
-    searchCriteria: structuredClone(rules.search) as SearchCriteria,
+    filterCriteria: rapidRoomFilterCriteria(rules.filter),
+    searchCriteria: {
+      ...structuredClone(rules.search),
+      tags: mergeFilterPills(rules.search.tags, legacyFilterPills(rules.filter)),
+    } as SearchCriteria,
     sortCriteria: structuredClone(rules.sort) as SortCriteria,
     similaritySearch: null,
     smartAlbumGrouping: rules.grouping,

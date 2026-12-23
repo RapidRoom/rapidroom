@@ -672,9 +672,17 @@ export function useMcpBridge(
                     active: index === current.historyIndex,
                     undone: index > current.historyIndex,
                     ...(current.historyDetails[index] ??
-                      (index === 0
-                        ? { label: 'Initial State', actor: 'user', changedKeys: [], timestamp: null }
-                        : { ...describeHistoryChange(current.history[index - 1], snapshot, 'user'), timestamp: null })),
+                      (index === 0 || !snapshot || !current.history[index - 1]
+                        ? {
+                            label: current.historyLabels[index] || 'Initial State',
+                            actor: 'user',
+                            changedKeys: [],
+                            timestamp: null,
+                          }
+                        : {
+                            ...describeHistoryChange(current.history[index - 1]!, snapshot, 'user'),
+                            timestamp: null,
+                          })),
                   })),
                 }
               : {

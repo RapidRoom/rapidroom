@@ -220,8 +220,10 @@ fn file_export_keeps_explicit_xmp_and_requested_dpi_without_changing_pixels() {
     )
     .unwrap();
     let xmp = export_metadata::ExportXmp::from_metadata(&ImageMetadata {
-        rating_is_explicit: true,
-        tags: Some(vec!["Literal &amp; token".to_string()]),
+        meta: crate::metadata::sidecar::Meta {
+            rating_is_explicit: true,
+            ..crate::metadata::sidecar::Meta::from_tags(vec!["Literal &amp; token".to_string()])
+        },
         ..Default::default()
     });
     for (format, file_type) in [

@@ -336,11 +336,11 @@ fn receipt_identity(path: &Path, expected: &MoveFileStamp) -> std::io::Result<Mo
     if &open_move_file_stamp(&file)? != expected || &move_file_stamp(path)? != expected {
         return Err(changed());
     }
-    let timestamp = filetime::FileTime::from_system_time(expected.modified);
+    let modified = crate::library::two_phase_rename::system_time_parts(expected.modified);
     Ok(MoveReceipt {
         file_id: expected.identity,
         len: expected.len,
-        modified: (timestamp.unix_seconds(), timestamp.nanoseconds()),
+        modified,
         digest: digest.finalize().to_string(),
     })
 }
@@ -482,7 +482,7 @@ fn finish_move_bundle(
     bundle: MoveBundle,
     dest_dir: &Path,
     receipts: Option<&Path>,
-    moved: &mut HashSet<PathBuf>,
+    moved: &mut Vec<(PathBuf, PathBuf)>,
 ) -> Result<(), String> {
     // A retry may adopt an existing identical file. Check all members before
     // deleting anything, including those carried over from an earlier attempt.
@@ -547,9 +547,7 @@ fn finish_move_bundle(
                 member.source.display()
             )
         })?;
-        if member.is_image {
-            moved.insert(member.source);
-        }
+        moved.push((member.source, member.dest));
     }
     Ok(())
 }
@@ -913,7 +911,7 @@ fn move_files_locked(
         );
     }
 
-    let mut moved = HashSet::new();
+    let mut moved = Vec::new();
     let mut result = Ok(());
     for mut bundle in bundles
         .into_iter()
@@ -945,7 +943,8 @@ fn move_files_locked(
         }
     }
 
-    renames.retain(|source, _| moved.contains(Path::new(source)));
+    renames.retain(|source, _| moved.iter().any(|(old, _)| old == Path::new(source)));
+    crate::catalog::index::note_paths_moved(&moved);
     completed.extend(renames);
     (completed, result)
 }
@@ -1014,12 +1013,16 @@ fn deletion_stem_for(filename: &str) -> Option<&str> {
         filename.trim_end_matches(".rrexif")
     } else if crate::metadata::xmp::is_xmp_sidecar_path(Path::new(filename)) {
         let without_xmp = Path::new(filename).file_stem().and_then(|s| s.to_str())?;
-        return if crate::decode::formats::is_supported_image_file(without_xmp) {
+        return if crate::decode::formats::is_supported_image_file(without_xmp)
+            || crate::decode::formats::is_video_file(without_xmp)
+        {
             Path::new(without_xmp).file_stem().and_then(|s| s.to_str())
         } else {
             Some(without_xmp)
         };
-    } else if crate::decode::formats::is_supported_image_file(filename) {
+    } else if crate::decode::formats::is_supported_image_file(filename)
+        || crate::decode::formats::is_video_file(filename)
+    {
         filename
     } else {
         return None;
@@ -1035,6 +1038,7 @@ pub(crate) fn plan_associated_deletions(paths: &[String]) -> Result<DeletionPlan
     // Stems are matched per folder: deleting /a/IMG_1 and /b/IMG_2 must not
     // also trash /a/IMG_2 or /b/IMG_1.
     let mut stems_by_dir: HashMap<PathBuf, HashSet<String>> = HashMap::new();
+    let mut videos_by_dir: HashMap<PathBuf, Vec<PathBuf>> = HashMap::new();
     let mut deletions = HashSet::new();
     let mut files_to_trash = HashSet::new();
 
@@ -1061,6 +1065,12 @@ pub(crate) fn plan_associated_deletions(paths: &[String]) -> Result<DeletionPlan
                 .entry(parent.to_path_buf())
                 .or_default()
                 .insert(stem.to_string());
+            if crate::decode::formats::is_video_file(&source_path) {
+                videos_by_dir
+                    .entry(parent.to_path_buf())
+                    .or_default()
+                    .push(source_path);
+            }
         }
     }
 
@@ -1069,7 +1079,7 @@ pub(crate) fn plan_associated_deletions(paths: &[String]) -> Result<DeletionPlan
     }
 
     for (parent_dir, stems_to_delete) in stems_by_dir {
-        if let Ok(entries) = fs::read_dir(parent_dir) {
+        if let Ok(entries) = fs::read_dir(&parent_dir) {
             for entry in entries.filter_map(Result::ok) {
                 let entry_path = entry.path();
                 if !entry_path.is_file() {
@@ -1078,9 +1088,15 @@ pub(crate) fn plan_associated_deletions(paths: &[String]) -> Result<DeletionPlan
 
                 let entry_filename = entry.file_name();
                 let entry_filename_str = entry_filename.to_string_lossy();
+                let is_video_companion = videos_by_dir.get(&parent_dir).is_some_and(|videos| {
+                    videos.iter().any(|video| {
+                        crate::library::file_ops::is_video_companion_of(video, &entry_filename_str)
+                    })
+                });
 
-                if let Some(stem) = deletion_stem_for(&entry_filename_str)
-                    && stems_to_delete.contains(stem)
+                if is_video_companion
+                    || deletion_stem_for(&entry_filename_str)
+                        .is_some_and(|stem| stems_to_delete.contains(stem))
                 {
                     files_to_trash.insert(entry_path);
                 }
@@ -1089,7 +1105,9 @@ pub(crate) fn plan_associated_deletions(paths: &[String]) -> Result<DeletionPlan
     }
 
     for path in &files_to_trash {
-        if crate::decode::formats::is_supported_image_file(path) {
+        if crate::decode::formats::is_supported_image_file(path)
+            || crate::decode::formats::is_video_file(path)
+        {
             deletions.insert(path.to_string_lossy().into_owned());
         }
     }
@@ -1471,6 +1489,15 @@ fn rename_intent_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
         .join("rename_intent.json"))
 }
 
+fn note_rename_paths_moved(outcome: &RenameOutcome) {
+    let moves: Vec<(PathBuf, PathBuf)> = outcome
+        .files
+        .iter()
+        .map(|change| (PathBuf::from(&change.from), PathBuf::from(&change.to)))
+        .collect();
+    crate::catalog::index::note_paths_moved(&moves);
+}
+
 fn recover_rename(app_handle: &AppHandle, intent_path: &Path) -> Result<usize, String> {
     crate::library::two_phase_rename::recover_and_finalize(intent_path, |record| {
         // These are derived caches. Invalidate rather than replay a path move,
@@ -1480,6 +1507,7 @@ fn recover_rename(app_handle: &AppHandle, intent_path: &Path) -> Result<usize, S
             crate::metadata::exif_cache::invalidate_cached_exif(Path::new(&change.to));
         }
         crate::metadata::exif_cache::flush_all_dirty_caches();
+        note_rename_paths_moved(&record.outcome);
         if let Ok(dir) = crate::library::thumbnails::resolve_thumbnail_cache_dir(app_handle) {
             let settings =
                 crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
@@ -1560,6 +1588,16 @@ pub(crate) mod card_mode_test_support {
         pub card: PathBuf,
         pub dcim: PathBuf,
         pub library: PathBuf,
+    }
+
+    impl Folders {
+        pub fn rate_library_photo(&self, rating: u8) -> crate::metadata::sidecar::ImageMetadata {
+            use crate::metadata::sidecar::{apply_user_rating, update_sidecar_file};
+            update_sidecar_file(&self.library.join("IMG_0001.jpg.rrdata"), |m| {
+                apply_user_rating(m, rating);
+            })
+            .unwrap()
+        }
     }
 
     pub fn folders() -> Folders {
@@ -1707,7 +1745,10 @@ mod card_mode_tests {
 
     fn rated(rating: u8) -> ImageMetadata {
         ImageMetadata {
-            rating,
+            meta: crate::metadata::sidecar::Meta {
+                rating,
+                ..Default::default()
+            },
             ..Default::default()
         }
     }
@@ -1730,7 +1771,7 @@ mod card_mode_tests {
         sync_metadata_to_xmp(
             &f.library.join("IMG_0001.jpg"),
             &f.library.join("IMG_0001.jpg.rrdata"),
-            &rated(5),
+            &f.rate_library_photo(5),
             true,
         );
         let xmp = fs::read_to_string(f.library.join("IMG_0001.xmp")).unwrap();
@@ -1757,7 +1798,7 @@ mod card_mode_tests {
         sync_metadata_to_xmp(
             &f.library.join("IMG_0001.jpg"),
             &f.library.join("IMG_0001.jpg.rrdata"),
-            &rated(4),
+            &f.rate_library_photo(4),
             true,
         );
         assert_eq!(
@@ -2256,6 +2297,75 @@ mod associated_xmp_sidecar_tests {
 
     fn p(path: &Path) -> String {
         path.to_string_lossy().into_owned()
+    }
+
+    use crate::catalog::index::rapidroom_tests::catalog_guard;
+
+    fn record_xmp_state(path: &Path) {
+        crate::catalog::index::set_xmp_state(
+            path,
+            &crate::catalog::index::XmpState {
+                hash: "before-move".into(),
+                size: 1,
+                mtime: 1,
+                base: serde_json::json!({}),
+            },
+        );
+        crate::catalog::index::flush();
+    }
+
+    #[test]
+    fn moving_a_photo_moves_its_xmp_catalog_state() {
+        let _catalog = catalog_guard();
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("source");
+        let destination = directory.path().join("destination");
+        fs::create_dir(&source).unwrap();
+        fs::create_dir(&destination).unwrap();
+        let photo = source.join("IMG.ARW");
+        let old_xmp = source.join("IMG.xmp");
+        let new_xmp = destination.join("IMG.xmp");
+        fs::write(&photo, b"photo").unwrap();
+        fs::write(&old_xmp, b"xmp").unwrap();
+        record_xmp_state(&old_xmp);
+
+        let outcome = move_files_and_update_references(
+            &[p(&photo)],
+            &p(&destination),
+            &directory.path().join("receipts"),
+            |_| Ok(()),
+        )
+        .unwrap();
+        assert!(outcome.error.is_none());
+        crate::catalog::index::drain();
+        assert!(crate::catalog::index::xmp_state(&old_xmp).is_none());
+        assert_eq!(
+            crate::catalog::index::xmp_state(&new_xmp).unwrap().hash,
+            "before-move"
+        );
+    }
+
+    #[test]
+    fn renaming_a_photo_moves_its_xmp_catalog_state() {
+        let _catalog = catalog_guard();
+        let directory = tempfile::tempdir().unwrap();
+        let photo = directory.path().join("IMG.ARW");
+        let old_xmp = directory.path().join("IMG.xmp");
+        let new_xmp = directory.path().join("renamed.xmp");
+        fs::write(&photo, b"photo").unwrap();
+        fs::write(&old_xmp, b"xmp").unwrap();
+        record_xmp_state(&old_xmp);
+
+        let outcome =
+            rename_files_on_disk(&[p(&photo)], "renamed", &RenameOptions::default()).unwrap();
+        note_rename_paths_moved(&outcome);
+        crate::catalog::index::drain();
+        assert!(new_xmp.is_file());
+        assert!(crate::catalog::index::xmp_state(&old_xmp).is_none());
+        assert_eq!(
+            crate::catalog::index::xmp_state(&new_xmp).unwrap().hash,
+            "before-move"
+        );
     }
 
     #[test]
@@ -4253,7 +4363,10 @@ pub(super) fn associated_files(
         }
         if is_xmp && entry_path.file_stem() != Some(source_os_filename) {
             stem_xmps.push(entry_path);
-        } else if is_sidecar || is_xmp {
+        } else if is_sidecar
+            || is_xmp
+            || crate::library::file_ops::is_video_companion_of(source_image_path, &entry_filename)
+        {
             associated_files.push(entry_path);
         }
     }
@@ -4338,6 +4451,8 @@ pub(super) fn trash_planned_files(
         .filter(|path| !unfinished.contains(path))
         .cloned()
         .collect();
+    let deleted: Vec<PathBuf> = finished.iter().map(PathBuf::from).collect();
+    crate::catalog::index::note_paths_deleted(&deleted);
     sync_album_path_changes(app_handle, None, Some(&finished), None);
     Ok(outcome)
 }
@@ -4407,6 +4522,8 @@ pub fn delete_files_permanently(
             .into_iter()
             .collect();
     let finished: HashSet<String> = requests.difference(&unfinished).cloned().collect();
+    let deleted: Vec<PathBuf> = finished.iter().map(PathBuf::from).collect();
+    crate::catalog::index::note_paths_deleted(&deleted);
     sync_album_path_changes(&app_handle, None, Some(&finished), None);
     match failed.first() {
         None => Ok(()),
@@ -4426,4 +4543,142 @@ pub fn paths_on_network_share(paths: Vec<String>) -> bool {
         let dir = physical.parent().unwrap_or(&physical).to_path_buf();
         checked.insert(dir.clone()) && crate::library::linux_mounts::is_network_path(&dir)
     })
+}
+
+#[cfg(test)]
+mod video_companion_tests {
+    use super::*;
+
+    #[test]
+    fn companions_follow_video_moves_deletions_and_batch_renames() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+        let p = |path: &Path| path.to_string_lossy().into_owned();
+        let video = src.join("GX123456.MP4");
+        assert!(crate::library::file_ops::is_video_companion_of(
+            &src.join("gx123456.MP4"),
+            "gl123456.LRV"
+        ));
+        assert!(!crate::library::file_ops::is_video_companion_of(
+            &video,
+            "GL123457.LRV"
+        ));
+        assert!(!crate::library::file_ops::is_video_companion_of(
+            &src.join("GX123456.JPG"),
+            "GL123456.LRV"
+        ));
+        for name in [
+            "GX123456.MP4",
+            "GX123456.LRV",
+            "GX123456.THM",
+            "GL123456.LRV",
+        ] {
+            fs::write(src.join(name), name).unwrap();
+        }
+        let owned = find_files_owned_by_photo(&video).unwrap();
+        for name in ["GX123456.LRV", "GX123456.THM", "GL123456.LRV"] {
+            assert!(owned.contains(&src.join(name)), "missing {name}");
+        }
+
+        move_files_on_disk(&[p(&video)], &p(&dst)).unwrap();
+        for name in [
+            "GX123456.MP4",
+            "GX123456.LRV",
+            "GX123456.THM",
+            "GL123456.LRV",
+        ] {
+            assert!(dst.join(name).is_file(), "move left {name} behind");
+            assert!(!src.join(name).exists());
+        }
+        let renamed = rename_files_on_disk(
+            &[p(&dst.join("GX123456.MP4"))],
+            "renamed",
+            &RenameOptions::default(),
+        )
+        .unwrap();
+        let destinations: HashSet<String> = renamed
+            .files
+            .iter()
+            .map(|change| {
+                Path::new(&change.to)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(
+            destinations,
+            HashSet::from([
+                "renamed.MP4".to_string(),
+                "renamed.LRV".to_string(),
+                "renamed.GL.LRV".to_string(),
+                "renamed.THM".to_string(),
+            ])
+        );
+        let (delete, _) = plan_file_deletions(vec![p(&dst.join("renamed.MP4"))]).unwrap();
+        for name in ["renamed.LRV", "renamed.THM", "renamed.GL.LRV"] {
+            assert!(delete.contains(&dst.join(name)), "delete omitted {name}");
+        }
+
+        let clip = src.join("CLIP.MP4");
+        for name in ["CLIP.MP4", "CLIP.LRV", "CLIP.THM", "CLIPM01.XML"] {
+            fs::write(src.join(name), name).unwrap();
+        }
+        assert!(crate::library::file_ops::is_video_companion_of(
+            &clip,
+            "CLIPM01.XML"
+        ));
+        assert!(
+            find_files_owned_by_photo(&clip)
+                .unwrap()
+                .contains(&src.join("CLIPM01.XML"))
+        );
+        let renamed =
+            rename_files_on_disk(&[p(&clip)], "renamed", &RenameOptions::default()).unwrap();
+        let destinations: HashSet<String> = renamed
+            .files
+            .iter()
+            .map(|change| {
+                Path::new(&change.to)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(
+            destinations,
+            HashSet::from([
+                "renamed.MP4".to_string(),
+                "renamed.LRV".to_string(),
+                "renamed.THM".to_string(),
+                "renamedM01.XML".to_string(),
+            ])
+        );
+        for name in &destinations {
+            assert!(src.join(name).is_file());
+        }
+        for name in ["renamedM02.XML", "OTHERM01.XML", "renamed.GL.LRV.backup"] {
+            fs::write(src.join(name), name).unwrap();
+        }
+        let (associated, deletions) =
+            plan_associated_deletions(&[p(&src.join("renamed.MP4"))]).unwrap();
+        for name in &destinations {
+            assert!(
+                associated.contains(&src.join(name)),
+                "associated delete omitted {name}"
+            );
+        }
+        assert!(deletions.contains(&p(&src.join("renamed.MP4"))));
+        for name in ["renamedM02.XML", "OTHERM01.XML", "renamed.GL.LRV.backup"] {
+            assert!(
+                !associated.contains(&src.join(name)),
+                "false positive: {name}"
+            );
+        }
+    }
 }

@@ -14,6 +14,7 @@ import {
   SHIFT_ADDS_TO_PHOTO_DATE,
   type CaptureExif,
 } from '../../utils/captureTime';
+import { guardOfflineCommand } from '../../utils/offlinePolicy';
 import Text from './Text';
 import { TextColors, TextVariants } from '../../types/typography';
 
@@ -162,6 +163,7 @@ export default function CaptureTime({ path, exif, editable = false, override }: 
           <button
             className="text-xs text-accent hover:underline text-left"
             onClick={() => {
+              if (!guardOfflineCommand(Invokes.SetCaptureTimeOverride)) return;
               photoGeneration.current++;
               const original = displayCaptureClock(exif, shift);
               setPhotoDraft(localOverride ?? (original ? `${original.date}T${original.time}` : ''));

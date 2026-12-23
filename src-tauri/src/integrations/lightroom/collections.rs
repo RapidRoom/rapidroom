@@ -7,7 +7,7 @@ use serde::Serialize;
 use tauri::AppHandle;
 
 use super::catalog::{Catalog, RootResolution, text};
-use crate::library::albums::{AlbumItem, get_albums, update_albums};
+use crate::library::albums::{AlbumItem, stored_albums, update_albums};
 
 const COLLECTION_SET: &str = "com.adobe.ag.library.group";
 const COLLECTION: &str = "com.adobe.ag.library.collection";
@@ -179,6 +179,7 @@ impl TreeBuilder<'_> {
                     self.group_count += 1;
                     let children = self.build(Some(row.id), &path);
                     items.push(AlbumItem::Group {
+                        count: 0,
                         id,
                         name: row.name.clone(),
                         icon: None,
@@ -191,6 +192,9 @@ impl TreeBuilder<'_> {
                     images.sort();
                     images.dedup();
                     items.push(AlbumItem::Album {
+                        count: 0,
+                        kind: Default::default(),
+                        rule: None,
                         id,
                         name: row.name.clone(),
                         icon: None,
@@ -322,6 +326,7 @@ fn read_import(
             replaces_previous_import: contains_item(existing, &group_id),
         },
         group: AlbumItem::Group {
+            count: 0,
             id: group_id,
             name: catalog.name(),
             icon: None,
@@ -399,7 +404,7 @@ pub async fn preview_lightroom_collections(
 ) -> Result<LightroomImportPreview, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let catalog = Catalog::open(Path::new(&path))?;
-        let albums = get_albums(app_handle)?;
+        let albums = stored_albums(&app_handle)?.unwrap_or_default();
         Ok(read_import(&catalog, &mappings, &albums)?.preview)
     })
     .await
@@ -414,7 +419,7 @@ pub async fn import_lightroom_collections(
 ) -> Result<LightroomImportPreview, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let catalog = Catalog::open(Path::new(&path))?;
-        let existing = get_albums(app_handle.clone())?;
+        let existing = stored_albums(&app_handle)?.unwrap_or_default();
         let import = read_import(&catalog, &mappings, &existing)?;
         update_albums(&app_handle, |current| {
             merge_import(current, import.group);
@@ -707,10 +712,14 @@ mod tests {
         let lib = library();
         let user_items = vec![
             AlbumItem::Group {
+                count: 0,
                 id: "trips".into(),
                 name: "Trips".into(),
                 icon: Some("plane".into()),
                 children: vec![AlbumItem::Album {
+                    count: 0,
+                    kind: Default::default(),
+                    rule: None,
                     id: "best".into(),
                     name: "Best".into(),
                     icon: None,
@@ -718,12 +727,18 @@ mod tests {
                 }],
             },
             AlbumItem::Album {
+                count: 0,
+                kind: Default::default(),
+                rule: None,
                 id: "alpha".into(),
                 name: "Alpha".into(),
                 icon: None,
                 images: Vec::new(),
             },
             AlbumItem::Album {
+                count: 0,
+                kind: Default::default(),
+                rule: None,
                 id: "zulu".into(),
                 name: "zulu".into(),
                 icon: Some("star".into()),
@@ -761,6 +776,7 @@ mod tests {
             panic!("Trips is a group");
         };
         trips.push(AlbumItem::Group {
+            count: 0,
             id: group_id.clone(),
             name: "Old Lightroom".into(),
             icon: Some("heart".into()),
@@ -768,6 +784,7 @@ mod tests {
         });
         // ...a second copy is left over from an older build...
         tree.push(AlbumItem::Group {
+            count: 0,
             id: group_id.clone(),
             name: "Lightroom Catalog".into(),
             icon: None,

@@ -109,7 +109,10 @@
       "importLightroom": "Sammlungen aus Lightroom importieren…",
       "lightroomCatalog": "Lightroom-Katalog",
       "relinkLightroom": "Lightroom-Ordner neu zuordnen…",
-      "selectLightroomCatalog": "Lightroom-Katalog auswählen"
+      "selectLightroomCatalog": "Lightroom-Katalog auswählen",
+      "confirmDeleteAlbum": "Album löschen bestätigen",
+      "confirmDeleteGroupEmpty": "Albumgruppe löschen bestätigen",
+      "confirmDeleteGroupNested": "Gruppe & alle verschachtelten Alben löschen"
     },
     "dialogs": {
       "importXmpAdjustmentsTitle": "Import XMP Adjustments",
@@ -117,7 +120,8 @@
     },
     "editor": {
       "exportInstagram": "Export for Instagram",
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "tagging": "Tagging"
     },
     "folders": {
       "importMatchingXmpSidecars": "Import XMP Adjustments",
@@ -141,7 +145,13 @@
       "importedXmpAdjustments": "Imported XMP adjustments.",
       "importingMatchingXmpSidecars": "Importing matching XMP sidecars…",
       "noMatchingXmpSidecars": "No matching XMP sidecars found.",
-      "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}."
+      "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}.",
+      "failedChangeIcon": "Fehler beim Ändern des Symbols: {{err}}",
+      "failedDelete": "Löschen fehlgeschlagen: {{err}}",
+      "failedMove": "Dateien verschieben fehlgeschlagen: {{err}}",
+      "failedMoveError": "Verschieben fehlgeschlagen: {{err}}",
+      "failedMoveInvalid": "Verschieben fehlgeschlagen: Zielgruppe nicht gefunden oder ungültig.",
+      "failedRemoveImages": "Bilder entfernen fehlgeschlagen: {{err}}"
     },
     "xmpImportReport": {
       "alreadyAppliedPhoto": "Development settings skipped: the photo packet marks them AlreadyApplied. Existing RapidRoom edits are preserved.",
@@ -578,7 +588,8 @@
     },
     "jobs": {
       "kinds": {
-        "searchIndex": "Suchindex"
+        "searchIndex": "Suchindex",
+        "aiTagging": "KI-Verschlagwortung"
       }
     },
     "sort": {
@@ -864,6 +875,9 @@
       "markedToast": "Als abgelehnt markiert: {{extras}}. Die Dateien sind noch auf der Festplatte. Zum Entfernen nach {{rejected}} filtern und {{deleteRejected}} verwenden.",
       "preferRaw": "RAW",
       "preferJpeg": "JPEG"
+    },
+    "culling": {
+      "done": "Fertig"
     }
   },
   "permanentDelete": {
@@ -1025,7 +1039,9 @@
       "clearAiTagsDesc": "Dies entfernt alle KI-generierten Tags aus Ihren .rrdata-Dateien. Benutzerdefinierte Tags bleiben erhalten.",
       "clearAiTagsTitle": "KI-Tags löschen",
       "clearAllTagsDesc": "Dies entfernt alle KI-generierten und benutzerdefinierten Tags aus Ihren .rrdata-Dateien. Farbmarkierungen bleiben erhalten.",
-      "clearAllTagsTitle": "Alle Tags löschen"
+      "clearAllTagsTitle": "Alle Tags löschen",
+      "maxAiTags": "Maximale KI-Tags",
+      "maxAiTagsDesc": "Wie viele Tags die KI-Verschlagwortung einem Foto höchstens gibt."
     },
     "thanks": {
       "list": {

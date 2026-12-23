@@ -111,7 +111,10 @@
       "importLightroom": "Import Lightroom Catalog…",
       "lightroomCatalog": "Lightroom Catalog",
       "relinkLightroom": "Relink Lightroom Folders…",
-      "selectLightroomCatalog": "Select Lightroom Catalog"
+      "selectLightroomCatalog": "Select Lightroom Catalog",
+      "confirmDeleteAlbum": "Bekräfta radering av album",
+      "confirmDeleteGroupEmpty": "Bekräfta radering av albumgrupp",
+      "confirmDeleteGroupNested": "Bekräfta radering av gruppen och alla underliggande album"
     },
     "dialogs": {
       "importXmpAdjustmentsTitle": "Import XMP Adjustments",
@@ -119,7 +122,8 @@
     },
     "editor": {
       "exportInstagram": "Export for Instagram",
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "tagging": "Taggning"
     },
     "folders": {
       "importMatchingXmpSidecars": "Import XMP Adjustments",
@@ -143,7 +147,13 @@
       "importedXmpAdjustments": "Imported XMP adjustments.",
       "importingMatchingXmpSidecars": "Importing matching XMP sidecars…",
       "noMatchingXmpSidecars": "No matching XMP sidecars found.",
-      "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}."
+      "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}.",
+      "failedChangeIcon": "Kunde inte ändra ikonen: {{err}}",
+      "failedDelete": "Kunde inte radera: {{err}}",
+      "failedMove": "Kunde inte flytta filerna: {{err}}",
+      "failedMoveError": "Kunde inte flytta: {{err}}",
+      "failedMoveInvalid": "Kunde inte flytta: målgruppen hittades inte eller är ogiltig.",
+      "failedRemoveImages": "Kunde inte ta bort bilderna: {{err}}"
     },
     "xmpImportReport": {
       "alreadyAppliedPhoto": "Development settings skipped: the photo packet marks them AlreadyApplied. Existing RapidRoom edits are preserved.",
@@ -580,7 +590,8 @@
     },
     "jobs": {
       "kinds": {
-        "searchIndex": "Sökindex"
+        "searchIndex": "Sökindex",
+        "aiTagging": "AI-taggning"
       }
     },
     "sort": {
@@ -890,6 +901,9 @@
       "markedToast": "Markerade som avvisade: {{extras}}. De finns kvar på disken. Filtrera på {{rejected}} och använd {{deleteRejected}} för att ta bort dem.",
       "preferRaw": "RAW",
       "preferJpeg": "JPEG"
+    },
+    "culling": {
+      "done": "Klart"
     }
   },
   "permanentDelete": {
@@ -1055,7 +1069,9 @@
       "clearAiTagsDesc": "This will remove all AI-generated tags from your .rrdata files in all active root folders. User-added tags will be kept.",
       "clearAiTagsTitle": "Clear AI Tags",
       "clearAllTagsDesc": "This will remove all AI-generated and user-added tags from your .rrdata files in all active root folders. Color labels will be kept.",
-      "clearAllTagsTitle": "Clear All Tags"
+      "clearAllTagsTitle": "Clear All Tags",
+      "maxAiTags": "Maximalt antal AI-taggar",
+      "maxAiTagsDesc": "Det högsta antalet taggar som AI-taggning lägger till på ett foto."
     },
     "thanks": {
       "list": {

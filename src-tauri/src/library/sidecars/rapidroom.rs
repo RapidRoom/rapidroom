@@ -722,6 +722,7 @@ pub(super) fn publish_analyzed_adjustments(
     let metadata = serde_json::from_value(latest.clone()).map_err(|e| e.to_string())?;
     let bytes = serde_json::to_vec_pretty(&latest).map_err(|e| e.to_string())?;
     write_file_atomic_unmerged(sidecar, &bytes).map_err(|e| e.to_string())?;
+    crate::metadata::sidecar::note_rapidroom_sidecar_written(sidecar, &metadata);
     Ok(metadata)
 }
 
@@ -734,7 +735,7 @@ pub(crate) fn save_develop_metadata(
     settings: &AppSettings,
     update: impl FnOnce(&mut ImageMetadata),
 ) -> Result<ImageMetadata, String> {
-    save_develop_metadata_with_history(source, sidecar, settings, None, update)
+    save_develop_metadata_with_history(source, sidecar, settings, None, None, update)
         .map(|(metadata, _)| metadata)
 }
 
@@ -745,13 +746,34 @@ pub(crate) fn save_develop_metadata_with_history(
     sidecar: &Path,
     settings: &AppSettings,
     history: Option<(Value, Value)>,
+    record: Option<crate::metadata::history::Record>,
     update: impl FnOnce(&mut ImageMetadata),
 ) -> Result<(ImageMetadata, Option<String>), String> {
     let _guard = crate::library::jpeg_culling::action_guard()?;
-    let (metadata, warning) =
-        crate::metadata::sidecar::update_sidecar_file_with(sidecar, update, |metadata| {
+    let before = std::cell::RefCell::new(None);
+    let (metadata, warning) = crate::metadata::sidecar::update_sidecar_file_with(
+        sidecar,
+        |metadata| {
+            if record.is_some() {
+                before.replace(Some(metadata.adjustments.clone()));
+            }
+            update(metadata);
+        },
+        |metadata| {
+            if let (Some(record), Some(previous)) = (record.as_ref(), before.take())
+                && previous != metadata.adjustments
+            {
+                crate::metadata::history::record(
+                    source,
+                    sidecar,
+                    &previous,
+                    &metadata.adjustments,
+                    record,
+                );
+            }
             crate::library::rapidroom_history::write_requested_history(sidecar, metadata, history)
-        })?;
+        },
+    )?;
     if settings.enable_xmp_sync.unwrap_or(false) {
         sync_metadata_to_xmp(
             source,
@@ -770,12 +792,17 @@ pub(super) fn update_metadata(
     xmp_sync: Option<bool>,
     update: impl Fn(&mut ImageMetadata) + Sync,
 ) -> Result<(), String> {
-    update_metadata_with_jpeg(paths, xmp_sync, false, update)
+    update_metadata_with_jpeg(
+        paths,
+        xmp_sync.map(|create| (create, XmpCullingUpdate::All)),
+        false,
+        update,
+    )
 }
 
 pub(super) fn update_metadata_with_jpeg(
     paths: &[String],
-    xmp_sync: Option<bool>,
+    xmp_sync: Option<(bool, XmpCullingUpdate)>,
     embed_jpeg: bool,
     update: impl Fn(&mut ImageMetadata) + Sync,
 ) -> Result<(), String> {
@@ -792,12 +819,14 @@ pub(super) fn update_metadata_with_jpeg(
             update(metadata);
         })?;
 
-        if let Some(create_xmp_if_missing) = xmp_sync {
-            sync_metadata_to_xmp(
+        if let Some((create_xmp_if_missing, culling)) = xmp_sync {
+            crate::metadata::xmp::rapidroom::sync_xmp_retaining_subjects(
                 &source_path,
                 &sidecar_path,
                 &metadata,
                 create_xmp_if_missing,
+                culling,
+                |_| true,
             );
         }
         Ok(())
@@ -1137,7 +1166,6 @@ pub(super) fn apply_compare_defaults(
 
 /// Snapshot the active draft without flushing it over the source photo's sidecar.
 /// Keep all other sidecar metadata, including fields introduced by newer versions.
-#[cfg(feature = "mcp")]
 pub(crate) fn create_virtual_copy_from_draft(
     path: &str,
     adjustments: Value,
@@ -1192,7 +1220,12 @@ pub(crate) fn set_assistant_metadata(
     changes: &Value,
     app: &AppHandle,
 ) -> Result<(), String> {
-    update_metadata_for_paths(paths, app, |metadata| {
+    let culling = if changes.get("colorLabel").is_some() {
+        XmpCullingUpdate::AllWithLabelEdit
+    } else {
+        XmpCullingUpdate::All
+    };
+    update_metadata_for_paths(paths, app, culling, |metadata| {
         if let Some(rating) = changes.get("rating").and_then(Value::as_u64) {
             apply_user_rating(metadata, rating as u8);
         }
@@ -1207,12 +1240,12 @@ pub(crate) fn set_assistant_metadata(
             );
         }
         if let Some(color) = changes.get("colorLabel") {
-            let mut tags = metadata.tags.take().unwrap_or_default();
+            let mut tags = metadata.legacy_tags().unwrap_or_default();
             tags.retain(|tag| !tag.starts_with(COLOR_TAG_PREFIX));
             if let Some(color) = color.as_str() {
                 tags.push(format!("{COLOR_TAG_PREFIX}{color}"));
             }
-            metadata.tags = (!tags.is_empty()).then_some(tags);
+            metadata.set_legacy_tags(tags);
         }
     })
 }
@@ -1221,6 +1254,7 @@ pub(crate) fn save_metadata_and_update_thumbnail_blocking(
     path: String,
     adjustments: Value,
     history: Option<(Value, Value)>,
+    record: crate::metadata::history::Record,
     app_handle: AppHandle,
 ) -> Result<(ImageMetadata, Option<String>), String> {
     let state = app_handle.state::<AppState>();
@@ -1265,6 +1299,7 @@ pub(crate) fn save_metadata_and_update_thumbnail_blocking(
         &sidecar_path,
         &settings,
         history,
+        Some(record),
         update,
     )?;
 
@@ -1591,6 +1626,9 @@ pub(crate) fn clear_all_sidecars_blocking(root_path: String) -> Result<usize, St
         {
             if fs::remove_file(path).is_ok() {
                 deleted_count += 1;
+                if extension == "rrdata" {
+                    crate::metadata::sidecar::note_rapidroom_sidecar_removed(path);
+                }
             } else {
                 eprintln!("Failed to delete sidecar file: {:?}", path);
             }

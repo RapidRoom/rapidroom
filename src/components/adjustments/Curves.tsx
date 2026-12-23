@@ -16,6 +16,7 @@ import {
 } from '../../utils/adjustments';
 import { composeParametricCurves } from '../../utils/presetAmount';
 import { Theme } from '../../types/settings';
+import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { OPTION_SEPARATOR } from '../../types/ui';
 import type { HistogramData } from '../../types/editor';
 import { useContextMenu } from '../../context/ContextMenuContext';
@@ -577,7 +578,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
     };
   }, [draggingPointIndex, draggingSplitKey, isParametricMode]);
 
-  const isLightTheme = theme === Theme.Light || theme === Theme.Arctic;
+  const isLightTheme = useResolvedTheme(theme) === Theme.Light || theme === Theme.Arctic;
   const histogramOpacity = isLightTheme ? 0.6 : 0.15;
 
   const channelConfig: ChannelConfig = useMemo(

@@ -603,6 +603,8 @@ pub(crate) async fn save_metadata_and_edit_history(
     path: String,
     adjustments: Value,
     history: Value,
+    history_kind: Option<crate::metadata::history::Kind>,
+    history_label: Option<String>,
     app_handle: AppHandle,
 ) -> Result<HistorySaveReport, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -613,6 +615,10 @@ pub(crate) async fn save_metadata_and_edit_history(
                 path,
                 adjustments,
                 Some((requested, history)),
+                crate::metadata::history::Record {
+                    kind: history_kind.unwrap_or(crate::metadata::history::Kind::Edit),
+                    label: history_label,
+                },
                 app_handle,
             )?;
         Ok(HistorySaveReport {

@@ -2,6 +2,7 @@ import type { KeepRuleSettings } from '../utils/duplicateKeepRules';
 import type { CopyPasteSettings } from '../utils/adjustments';
 import type { WhiteBalanceMode } from '../utils/whiteBalance';
 import type { ExportPreset } from './export';
+import type { KeywordSet } from './organize';
 import type { ImportPreset } from '../utils/importPresets';
 import type { FilterCriteria, SortCriteria, SortDirection } from './library';
 import type { CollapsibleSectionsState, Panel, PanelRegion, SavedRegions, UiVisibility } from './ui';
@@ -29,6 +30,7 @@ export enum Theme {
   MutedGreen = 'muted-green',
   Sepia = 'sepia',
   Snow = 'snow',
+  System = 'system',
 }
 
 export enum ThumbnailAspectRatio {
@@ -142,6 +144,7 @@ export interface AppSettings {
     expandedAlbumGroups?: string[];
   } | null;
   pinnedFolders?: string[];
+  libraryFilter?: Array<string>;
   lastRootPath: string | null;
   rootFolders?: string[];
   libraryViewMode?: LibraryViewMode;
@@ -213,6 +216,7 @@ export interface AppSettings {
   openTreeSections?: string[];
   folderIcons?: Record<string, string>;
   folderCaptureTimeShiftMinutes?: Record<string, number>;
+  targetAlbumId?: string | null;
   exifOverlay?: ExifOverlay;
   shootingInfoVisibility?: 'always' | 'hover' | 'off';
   language?: string;
@@ -235,6 +239,8 @@ export interface AppSettings {
   videoExportPresets?: Array<CustomVideoExportPreset>;
   videoMediaPool?: Partial<MediaPoolView>;
   immich?: ImmichSettings;
+  keywordSets?: KeywordSet[];
+  activeKeywordSet?: number;
   duplicateKeepRules?: KeepRuleSettings;
 }
 

@@ -156,7 +156,7 @@ pub fn update_albums(
         mutate(tree);
         ((), true)
     })?;
-    let _ = app_handle.emit("albums-changed", ());
+    notify_albums_changed(app_handle);
     Ok(())
 }
 pub(super) fn apply_path_changes_to_tree(
@@ -176,63 +176,7 @@ pub(super) fn apply_path_changes_to_tree(
         for node in nodes.iter_mut() {
             match node {
                 AlbumItem::Album { images, .. } => {
-                    let mut new_images = Vec::new();
-
-                    for img in images.drain(..) {
-                        let mut current_img = img;
-
-                        if let Some((old_folder, new_folder)) = folder_rename {
-                            let img_path = Path::new(&current_img);
-                            let old_path = Path::new(old_folder);
-                            if let Ok(stripped) = img_path.strip_prefix(old_path) {
-                                let new_img_path = Path::new(new_folder).join(stripped);
-                                current_img = new_img_path.to_string_lossy().into_owned();
-                                *changed = true;
-                            }
-                        }
-
-                        if let Some(r) = renames {
-                            if let Some(new_path) = r.get(&current_img) {
-                                current_img = new_path.clone();
-                                *changed = true;
-                            } else if let Some((base_path, vc_id)) = current_img.rsplit_once("?vc=")
-                                && let Some(new_base) = r.get(base_path)
-                            {
-                                current_img = format!("{}?vc={}", new_base, vc_id);
-                                *changed = true;
-                            }
-                        }
-
-                        let mut is_deleted = false;
-                        if let Some(d) = deletions {
-                            if d.contains(&current_img) {
-                                is_deleted = true;
-                            } else {
-                                let img_path = Path::new(&current_img);
-                                for del_path_str in d {
-                                    let del_path = Path::new(del_path_str);
-                                    if img_path.starts_with(del_path) {
-                                        is_deleted = true;
-                                        break;
-                                    }
-
-                                    if let Some((base_path, _)) = current_img.rsplit_once("?vc=")
-                                        && base_path == del_path_str
-                                    {
-                                        is_deleted = true;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-
-                        if !is_deleted {
-                            new_images.push(current_img);
-                        } else {
-                            *changed = true;
-                        }
-                    }
-                    *images = new_images;
+                    *changed |= follow_paths(images, renames, deletions, folder_rename);
                 }
                 AlbumItem::Group { children, .. } => {
                     process_nodes(children, renames, deletions, folder_rename, changed);
@@ -260,7 +204,7 @@ pub(crate) fn sync_album_path_changes_checked(
         )
     })?;
     if changed {
-        let _ = app_handle.emit("albums-changed", ());
+        notify_albums_changed(app_handle);
     }
     Ok(())
 }
@@ -300,7 +244,7 @@ pub(crate) fn finalize_rename_albums(
 ) -> Result<(), String> {
     let path = get_albums_path(app_handle)?;
     finalize_rename_albums_locked(&path, &mut lock_albums(), operation, renames)?;
-    let _ = app_handle.emit("albums-changed", ());
+    notify_albums_changed(app_handle);
     Ok(())
 }
 pub(super) fn validate_smart_album_scope_with_mounts(

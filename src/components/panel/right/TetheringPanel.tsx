@@ -420,6 +420,8 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
             {
               paths: [filePath],
               adjustments: autoApplyPreset.adjustments,
+              historyKind: 'preset',
+              historyLabel: autoApplyPreset.name,
             },
           );
           if (result?.failed?.length) {

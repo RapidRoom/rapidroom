@@ -72,6 +72,8 @@ export interface FilterCriteria {
   dateMismatch?: boolean;
   sharpness?: 'all' | 'blurry' | 'sharp';
   sharpnessLevel?: 'low' | 'medium' | 'high';
+  noKeywords?: boolean;
+  editedSinceExport?: boolean;
 }
 
 export interface Folder {
@@ -85,6 +87,7 @@ export interface StackMember {
   id: string;
   position: number;
 }
+export type ExifSortValues = [string | null, number | null, number | null, number | null, number | null];
 
 export interface ImageFile {
   stack?: StackMember | null;
@@ -94,15 +97,19 @@ export interface ImageFile {
   path: string;
   rating: number;
   flag: ImageFlag | null;
-  tags: Array<string> | null;
-  exif: { [key: string]: string } | null;
-  is_virtual_copy: boolean;
-  is_cloud_placeholder: boolean;
+  label?: string | null;
+  tags?: string[] | null;
+  keywords?: Array<Array<string>>;
+  from_ai?: Array<Array<string>>;
+  exif?: { [key: string]: string } | null;
+  is_virtual_copy?: boolean;
+  is_cloud_placeholder?: boolean;
   is_raw: boolean;
-  is_video: boolean;
+  is_video?: boolean;
   is_video_project?: boolean;
   group_id: string | null;
   needs_ai?: boolean;
+  is_offline?: boolean;
   capture_time_override?: string | null;
 }
 
@@ -115,7 +122,7 @@ export interface SortCriteria {
 export interface SearchCriteria {
   tags: string[];
   text: string;
-  mode: 'AND' | 'OR';
+  mode?: 'AND' | 'OR';
 }
 
 export interface SmartAlbumRules {
@@ -251,12 +258,17 @@ export interface CullingSuggestions {
 
 export type AlbumItem = Album | SmartAlbum | AlbumGroup;
 
+export type AlbumKind = 'manual' | 'smart' | 'quick';
+
 export interface Album {
   type: 'album';
   id: string;
   name: string;
   icon?: string;
   images: string[];
+  kind?: AlbumKind;
+  rule?: string;
+  count?: number;
 }
 
 export interface SmartAlbum {
@@ -273,6 +285,7 @@ export interface AlbumGroup {
   name: string;
   icon?: string;
   children: AlbumItem[];
+  count?: number;
 }
 
 export interface FolderListing {
@@ -284,8 +297,8 @@ export interface FolderListing {
 
 export interface OfflineFolder {
   path: string;
-  /** When a live listing last matched the snapshot (seconds). */
-  snapshotAt: number;
+  /** When a live listing last matched the snapshot (seconds), if known. */
+  snapshotAt: number | null;
   /** The folder had more photos than the snapshot keeps. */
   truncated?: boolean;
 }
