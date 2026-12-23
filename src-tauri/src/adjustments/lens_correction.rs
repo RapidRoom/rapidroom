@@ -153,7 +153,7 @@ pub struct MultiName {
     #[serde(rename = "@lang")]
     lang: Option<String>,
     #[serde(rename = "$value")]
-    value: String,
+    pub(crate) value: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
