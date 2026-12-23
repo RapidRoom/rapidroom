@@ -1424,3 +1424,7 @@ pub fn import_catalog_apply(
         .map_err(|e| e.to_string())?;
     Ok(id)
 }
+
+#[cfg(test)]
+#[path = "rapidroom_develop_tests.rs"]
+mod rapidroom_develop_tests;
