@@ -91,4 +91,4 @@ pub(super) fn finish_rewrite(moves: &Moves, kept: &[StoredKeyword], skipped: usi
 
 #[cfg(test)]
 #[path = "rapidroom_tests.rs"]
-mod tests;
+pub(super) mod tests;

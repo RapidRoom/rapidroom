@@ -118,6 +118,37 @@ fn missing_input_exits_non_zero() {
     assert_failed(&output, "Source path does not exist");
 }
 
+// #867: an export reads which keywords are private, and says so when it can't.
+#[cfg(target_os = "linux")]
+#[test]
+fn an_unreadable_keyword_list_is_reported() {
+    if !display_available() {
+        return;
+    }
+    for (list, readable) in [(r#"{"keywords":[]}"#, true), ("{ broken", false)] {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir
+            .path()
+            .join("data/io.github.CyberTimon.RapidRAW/library");
+        std::fs::create_dir_all(&library).unwrap();
+        std::fs::write(library.join("keywords.json"), list).unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_RapidRAW"));
+        command
+            .arg("export")
+            .arg(dir.path().join("missing.ARW"))
+            .arg("--output")
+            .arg(dir.path().join("out.jpg"))
+            .args(["--format", "jpeg", "--keep-metadata"]);
+        let output = run(command, dir.path(), false);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(
+            stderr.contains("exporting without keywords"),
+            !readable,
+            "list={list}\nstderr:\n{stderr}"
+        );
+    }
+}
+
 #[test]
 fn unwritable_output_exits_non_zero() {
     if !display_available() {

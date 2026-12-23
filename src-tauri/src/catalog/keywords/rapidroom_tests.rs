@@ -2,7 +2,7 @@ use super::*;
 use crate::catalog::export_keywords;
 use crate::catalog::index::rapidroom_tests::catalog_guard;
 use crate::catalog::index::roots::{library_root, set_library_roots};
-use crate::library::listing::{ListingContext, list_from_disk_io};
+use crate::library::listing::{ListingContext, refresh_dir};
 use crate::metadata::sidecar::{get_primary_sidecar_path, load_sidecar, update_sidecar};
 use std::fs;
 
@@ -45,7 +45,9 @@ impl Library {
         }
         let photos = library.dir.path().join("photos");
         set_library_roots(vec![library_root(&photos, true)]);
-        list_from_disk_io(&photos.to_string_lossy(), true, &ListingContext::current()).unwrap();
+        for folder in ["here", "drive"] {
+            refresh_dir(&photos.join(folder), &ListingContext::current()).unwrap();
+        }
         index::drain();
         change(|stored| stored_entry(stored, &path(&["Rr867Family"])).flags.private = true)
             .unwrap();
