@@ -80,6 +80,17 @@ jobs:
           cargo clippy --all-targets --all-features -- -D warnings
           cargo test --lib
 
+      # OpenVINO stays registered for the rest of a process, so this test runs on its own.
+      - name: Check that CPU sessions stay on ONNX Runtime once OpenVINO is registered
+        if: inputs.mode == 'check' && hashFiles('rapidroom/fetch-openvino.py') != ''
+        run: |
+          set -euo pipefail
+          resources="$RUNNER_TEMP/openvino-check"
+          mkdir -p "$resources/openvino-cpu"
+          python3 rapidroom/fetch-openvino.py --out "$resources/openvino-cpu/runtime" --appimagetool-out "$resources/appimagetool"
+          cd src-tauri
+          RAPIDROOM_OPENVINO_RESOURCES="$resources" cargo test --lib -- --ignored --nocapture cpu_sessions_stay_on_onnx_runtime
+
       - name: Check terminal feature
         if: inputs.mode == 'check'
         working-directory: src-tauri

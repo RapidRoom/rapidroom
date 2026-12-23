@@ -254,6 +254,7 @@ pub(super) fn ort_anyhow(error: impl std::fmt::Display) -> anyhow::Error {
 
 pub(super) fn cpu_session(path: &Path) -> Result<Session> {
     crate::ai::models::session_builder()
+        .and_then(crate::rapidroom::runtime::on_ort_cpu)
         .map_err(ort_anyhow)?
         .with_execution_providers([ort::ep::CPU::default().build()])
         .map_err(ort_anyhow)?

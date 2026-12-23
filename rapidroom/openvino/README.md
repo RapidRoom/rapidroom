@@ -27,7 +27,7 @@ python3 rapidroom/openvino/check_providers.py --run /usr/lib/RapidRoom/resources
 
 `check_providers.py` accepts a missing OpenVINO device only on such a processor, and its result lists the plugins that ran a model.
 
-The OpenVINO plugin is verified and registered when a denoise model first needs it. ONNX Runtime would then give its CPU device to any session that names no provider, so sessions must always name one.
+The OpenVINO plugin is verified and registered when a denoise model first needs it. ONNX Runtime would then give its CPU device to any session that names no provider, so every CPU session goes through `on_ort_cpu` (`src-tauri/src/rapidroom/runtime.rs`), which names ONNX Runtime's own CPU device. `ort`'s `CPU` execution provider doesn't do that; it only sets the memory arena. The ignored test `cpu_sessions_stay_on_onnx_runtime_after_openvino_is_registered` reads the provider from ONNX Runtime's profile; the hosted agent check runs it.
 
 The source distribution is `onnxruntime-ep-openvino==1.9.0`. The manifest pins seven original native binaries by size and SHA-256 and preserves their `$ORIGIN` dependency layout; no symlinks are needed. The native payload is **138,030,662 bytes / 131.636 MiB**, plus notices, of which `libopenvino_intel_gpu_plugin.so` is 39,652,905 bytes. Python, NPU, AUTO/HETERO/batch plugins and weights are absent. A Python interpreter is needed only to run the build-time staging tool.
 

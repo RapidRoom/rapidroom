@@ -705,16 +705,21 @@ pub(crate) fn environment() -> ort::Result<&'static Environment> {
 }
 
 pub fn load_session(path: &Path) -> ort::Result<Session> {
-    session_builder()?
+    crate::rapidroom::runtime::on_ort_cpu(session_builder()?)?
         .with_optimization_level(GraphOptimizationLevel::Level3)?
-        // Without a provider, ORT would pick OpenVINO's CPU device once that plugin is registered.
-        .with_execution_providers([CPU::default().build()])?
         .commit_from_file(path)
 }
 
 pub fn session_builder() -> ort::Result<SessionBuilder> {
     let builder =
         Session::builder(environment()?)?.with_auto_device(AutoDevicePolicy::PreferCPU)?;
+    #[cfg(all(
+        test,
+        feature = "native-openvino",
+        target_os = "linux",
+        target_arch = "x86_64"
+    ))]
+    let builder = cpu_provider_tests::profiled(builder)?;
     Ok(match performance_cores() {
         Some(cores) => builder.with_intra_threads(cores)?,
         None => builder,
@@ -998,6 +1003,8 @@ fn create_session(
     }
     if use_gpu {
         builder = add_gpu_provider(builder, model_path)?;
+    } else {
+        builder = crate::rapidroom::runtime::on_ort_cpu(builder)?;
     }
     let cpu = CPU::default()
         .with_arena_allocator(kind == SessionKind::Persistent)
@@ -2083,3 +2090,12 @@ mod runtime_compatibility_tests;
 #[cfg(test)]
 #[path = "rapidroom_models_download_stall_tests.rs"]
 mod download_stall_tests;
+
+#[cfg(all(
+    test,
+    feature = "native-openvino",
+    target_os = "linux",
+    target_arch = "x86_64"
+))]
+#[path = "rapidroom_models_cpu_provider_tests.rs"]
+mod cpu_provider_tests;

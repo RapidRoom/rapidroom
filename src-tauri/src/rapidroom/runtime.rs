@@ -23,6 +23,22 @@ pub(crate) fn ort_library_path(
     resource_path.join(library_name)
 }
 
+/// Puts a session on ONNX Runtime's own CPU provider. Naming its device is the only way: `ort`'s
+/// `CPU` provider just sets the memory arena, and a session with no provider moves to OpenVINO's
+/// CPU device once a denoise has registered that plugin (#858).
+pub(crate) fn on_ort_cpu(
+    builder: ort::session::builder::SessionBuilder,
+) -> ort::Result<ort::session::builder::SessionBuilder> {
+    #[cfg(target_os = "linux")]
+    if let Some(cpu) = crate::ai::models::environment()?
+        .devices()
+        .find(|device| device.ep().is_ok_and(|ep| ep == "CPUExecutionProvider"))
+    {
+        return Ok(builder.with_devices([cpu], None)?);
+    }
+    Ok(builder)
+}
+
 #[cfg(feature = "mcp")]
 pub(crate) fn start_mcp(
     app_handle: &tauri::AppHandle,
