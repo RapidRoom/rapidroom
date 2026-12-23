@@ -1,7 +1,9 @@
+//! From elhigu's `CyberTimon/RapidRAW#2301`; RapidRoom's additions are listed at the end.
+//!
 //! Replaces `ConvTranspose` layers with `Conv` layers that compute the same result, because ONNX
 //! Runtime runs `Conv` much faster on x86-64 CPUs (NCHWc kernels) and on WebGPU (a tiled matrix
 //! multiply). `optimized_model` does this in memory when a model is loaded, only where it was
-//! measured to help. The denoise model, the SAM3 image encoder and MoGe have such layers.
+//! measured to help. The denoise model and the SAM3 image encoder have such layers.
 //!
 //! One 504×504 denoise tile with the original and the rewritten model ((CI) rows were measured on
 //! GitHub Actions runners, DirectML is not tested):
@@ -33,24 +35,42 @@
 //! the result changes only by float rounding: at most 3.6e-7 on a denoise tile on the CPU, and not
 //! at all on WebGPU. Layers with groups, dilations, output padding, automatic padding or shared
 //! weights are left as they are.
+//!
+//! RapidRoom also leaves alone: models with external data (their files are found next to the model,
+//! which a model in memory doesn't have) or with subgraphs (they can use a weight by name), weights
+//! that are a graph input or output, layers of other operator domains, and stride-2 layers in
+//! models older than opset 11, which introduced `DepthToSpace`'s `CRD` mode. Models are mapped
+//! instead of read, so one without such layers costs no memory or disk reads.
 
 use anyhow::{Result, anyhow, bail, ensure};
+use memmap2::Mmap;
+use std::borrow::Cow;
 use std::collections::HashMap;
-use std::fs;
+use std::fs::File;
 use std::path::Path;
 
 const MODEL_GRAPH: u32 = 7;
+const MODEL_OPSET_IMPORT: u32 = 8;
+const OPSET_DOMAIN: u32 = 1;
+const OPSET_VERSION: u32 = 2;
+const CRD_MODE_OPSET: u64 = 11;
 const GRAPH_NODE: u32 = 1;
 const GRAPH_INITIALIZER: u32 = 5;
+const GRAPH_INPUT: u32 = 11;
+const GRAPH_OUTPUT: u32 = 12;
+const VALUE_INFO_NAME: u32 = 1;
 const NODE_INPUT: u32 = 1;
 const NODE_OUTPUT: u32 = 2;
 const NODE_NAME: u32 = 3;
 const NODE_OP_TYPE: u32 = 4;
 const NODE_ATTRIBUTE: u32 = 5;
+const NODE_DOMAIN: u32 = 7;
 const ATTRIBUTE_NAME: u32 = 1;
 const ATTRIBUTE_I: u32 = 3;
 const ATTRIBUTE_S: u32 = 4;
+const ATTRIBUTE_G: u32 = 6;
 const ATTRIBUTE_INTS: u32 = 8;
+const ATTRIBUTE_GRAPHS: u32 = 11;
 const ATTRIBUTE_TYPE: u32 = 20;
 const ATTRIBUTE_TYPE_INT: i64 = 2;
 const ATTRIBUTE_TYPE_STRING: i64 = 3;
@@ -59,6 +79,8 @@ const TENSOR_DIMS: u32 = 1;
 const TENSOR_DATA_TYPE: u32 = 2;
 const TENSOR_NAME: u32 = 8;
 const TENSOR_RAW_DATA: u32 = 9;
+const TENSOR_DATA_LOCATION: u32 = 14;
+const EXTERNAL: u64 = 1;
 const FLOAT: u64 = 1;
 
 #[derive(Clone, Copy)]
@@ -267,6 +289,23 @@ impl Node {
         string(&fields(&self.rest)?, NODE_NAME)
     }
 
+    fn is_conv_transpose(&self) -> Result<bool> {
+        Ok(self.op_type == "ConvTranspose"
+            && ["", "ai.onnx"].contains(&string(&fields(&self.rest)?, NODE_DOMAIN)?.as_str()))
+    }
+
+    fn has_subgraph(&self) -> Result<bool> {
+        for attribute in bytes_fields(&fields(&self.rest)?, NODE_ATTRIBUTE) {
+            if fields(attribute)?
+                .iter()
+                .any(|field| [ATTRIBUTE_G, ATTRIBUTE_GRAPHS].contains(&field.number))
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     fn attributes(&self) -> Result<HashMap<String, Attribute>> {
         let fields = fields(&self.rest)?;
         bytes_fields(&fields, NODE_ATTRIBUTE)
@@ -308,7 +347,8 @@ struct Initializer<'a> {
     name: String,
     dims: Vec<i64>,
     data_type: u64,
-    raw_data: Option<Vec<u8>>,
+    raw_data: Option<Cow<'a, [u8]>>,
+    external: bool,
     original: &'a [u8],
     other: Vec<u8>,
     changed: bool,
@@ -323,7 +363,8 @@ impl<'a> Initializer<'a> {
             data_type: varint(&fields, TENSOR_DATA_TYPE).unwrap_or(0),
             raw_data: bytes_fields(&fields, TENSOR_RAW_DATA)
                 .next()
-                .map(<[u8]>::to_vec),
+                .map(Cow::Borrowed),
+            external: varint(&fields, TENSOR_DATA_LOCATION) == Some(EXTERNAL),
             original: bytes,
             other: fields
                 .iter()
@@ -347,6 +388,16 @@ impl<'a> Initializer<'a> {
             .raw_data
             .as_ref()
             .ok_or_else(|| anyhow!("initializer {} has no raw data", self.name))?;
+        let len = self.dims.iter().try_fold(4usize, |len, &dim| {
+            len.checked_mul(usize::try_from(dim).ok()?)
+        });
+        ensure!(
+            len == Some(raw.len()),
+            "initializer {} has {} bytes for the shape {:?}",
+            self.name,
+            raw.len(),
+            self.dims
+        );
         Ok(raw
             .as_chunks::<4>()
             .0
@@ -361,7 +412,8 @@ impl<'a> Initializer<'a> {
             values
                 .iter()
                 .flat_map(|value| value.to_le_bytes())
-                .collect(),
+                .collect::<Vec<u8>>()
+                .into(),
         );
         self.changed = true;
     }
@@ -536,12 +588,36 @@ fn rewrite(model: &[u8], depth_to_space: bool) -> Result<Option<(Vec<u8>, usize)
     let parsed = bytes_fields(&graph, GRAPH_NODE)
         .map(Node::parse)
         .collect::<Result<Vec<_>>>()?;
-    if !parsed.iter().any(|node| node.op_type == "ConvTranspose") {
+    let mut has_conv_transpose = false;
+    for node in &parsed {
+        if node.has_subgraph()? {
+            return Ok(None);
+        }
+        has_conv_transpose |= node.is_conv_transpose()?;
+    }
+    if !has_conv_transpose {
         return Ok(None);
     }
+    let mut opset = None;
+    for import in bytes_fields(&model_fields, MODEL_OPSET_IMPORT) {
+        let import = fields(import)?;
+        if ["", "ai.onnx"].contains(&string(&import, OPSET_DOMAIN)?.as_str()) {
+            opset = varint(&import, OPSET_VERSION);
+        }
+    }
+    let depth_to_space = depth_to_space && opset.is_some_and(|version| version >= CRD_MODE_OPSET);
     let mut initializers = bytes_fields(&graph, GRAPH_INITIALIZER)
         .map(Initializer::parse)
         .collect::<Result<Vec<_>>>()?;
+    if initializers.iter().any(|initializer| initializer.external) {
+        return Ok(None);
+    }
+    let mut boundary = Vec::new();
+    for number in [GRAPH_INPUT, GRAPH_OUTPUT] {
+        for value in bytes_fields(&graph, number) {
+            boundary.push(string(&fields(value)?, VALUE_INFO_NAME)?);
+        }
+    }
     let index: HashMap<String, usize> = initializers
         .iter()
         .enumerate()
@@ -549,13 +625,14 @@ fn rewrite(model: &[u8], depth_to_space: bool) -> Result<Option<(Vec<u8>, usize)
         .collect();
 
     let mut uses: HashMap<&str, usize> = HashMap::new();
-    for input in parsed.iter().flat_map(|node| &node.inputs) {
+    let inputs = parsed.iter().flat_map(|node| &node.inputs);
+    for input in inputs.chain(&boundary) {
         *uses.entry(input.as_str()).or_default() += 1;
     }
     let mut nodes = Vec::with_capacity(parsed.len());
     let mut converted = 0;
     for node in &parsed {
-        let replacement = if node.op_type == "ConvTranspose" {
+        let replacement = if node.is_conv_transpose()? {
             conv_transpose_as_conv(node, &mut initializers, &index, &uses, depth_to_space)?
         } else {
             None
@@ -615,7 +692,9 @@ pub fn optimized_model(model_path: &Path, use_gpu: bool) -> Option<Vec<u8>> {
         true if cfg!(target_os = "linux") => true,
         _ => return None,
     };
-    match fs::read(model_path)
+    // Downloads replace a model by renaming a new file over it, so a mapped file never changes.
+    match File::open(model_path)
+        .and_then(|file| unsafe { Mmap::map(&file) })
         .map_err(anyhow::Error::from)
         .and_then(|model| rewrite(&model, depth_to_space))
     {
@@ -638,3 +717,7 @@ pub fn optimized_model(model_path: &Path, use_gpu: bool) -> Option<Vec<u8>> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "rapidroom_onnx_rewrite_tests.rs"]
+mod tests;
