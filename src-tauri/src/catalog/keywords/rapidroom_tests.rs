@@ -118,7 +118,7 @@ fn a_private_keyword_stays_private_on_photos_a_rename_could_not_reach() {
     library.plug_in();
 
     let renamed = path(&["Rr867Relatives", "Anna"]);
-    assert_eq!(library.keywords("here"), [renamed.clone()]);
+    assert_eq!(library.keywords("here"), std::slice::from_ref(&renamed));
     assert_eq!(library.keywords("drive"), [family_anna()]);
     assert!(is_private(&renamed));
     assert!(is_private(&family_anna()));
@@ -129,7 +129,7 @@ fn a_private_keyword_stays_private_on_photos_a_rename_could_not_reach() {
     )
     .unwrap();
     drop(editing());
-    assert_eq!(library.keywords("drive"), [renamed.clone()]);
+    assert_eq!(library.keywords("drive"), std::slice::from_ref(&renamed));
     assert!(is_private(&renamed));
     assert!(!stored("Rr867Family"));
 }
