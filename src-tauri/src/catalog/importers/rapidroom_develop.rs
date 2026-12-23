@@ -10,9 +10,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 struct Inner {
-    // Dropped before `_copy`, whose folder holds the database.
-    catalog: Mutex<Catalog>,
-    _copy: DbCopy,
+    // The catalog closes before the copy's folder is removed.
+    catalog: Mutex<(Catalog, DbCopy)>,
     not_transferred: Mutex<BTreeMap<String, usize>>,
 }
 
@@ -41,8 +40,7 @@ impl DevelopCatalog {
     pub(super) fn keep(mut copy: DbCopy, path: &Path) -> Option<Self> {
         let connection = copy.conns.pop()?;
         Some(Self(Arc::new(Inner {
-            catalog: Mutex::new(Catalog::from_copy(connection, path)),
-            _copy: copy,
+            catalog: Mutex::new((Catalog::from_copy(connection, path), copy)),
             not_transferred: Mutex::default(),
         })))
     }
@@ -55,12 +53,13 @@ impl DevelopCatalog {
             .parse()
             .map_err(|_| "it has no numeric id".to_string())
             .and_then(|id| {
-                let catalog = self
+                let guard = self
                     .0
                     .catalog
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner);
-                let photo = read_photo(&catalog, id)?.ok_or("the catalog has no edit for it")?;
+                let catalog = &guard.0;
+                let photo = read_photo(catalog, id)?.ok_or("the catalog has no edit for it")?;
                 Ok((photo, catalog.path().to_path_buf()))
             })
             .and_then(|((row, as_shot), catalog)| {
