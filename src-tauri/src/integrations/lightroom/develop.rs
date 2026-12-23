@@ -462,7 +462,7 @@ fn virtual_path(catalog: &Catalog, row: &DevelopRow, path: &Path) -> String {
 
 fn sidecar_bytes(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
+        Ok(bytes) => Ok((!bytes.is_empty()).then_some(bytes)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(format!("Could not read existing edits: {error}")),
     }
@@ -776,6 +776,17 @@ fn apply_import_with(
                 photo.preview.path
             ));
             continue;
+        }
+        if photo.sidecar_bytes.is_none() && photo.inherit_from.is_none() {
+            match crate::metadata::sidecar::sidecar_document(&photo.sidecar) {
+                Ok(document) => photo.document = document,
+                Err(error) => {
+                    result
+                        .errors
+                        .push(format!("{}: {error}", photo.preview.path));
+                    continue;
+                }
+            }
         }
         let mut changed = false;
         if !photo.preview.existing_edits || replace_edits {
@@ -1097,6 +1108,30 @@ mod tests {
         let saved: Value = serde_json::from_slice(&fs::read(&sidecar).unwrap()).unwrap();
         assert_eq!(saved["rating"], json!(3));
         assert_eq!(saved["adjustments"]["exposure"], json!(0.4));
+    }
+
+    #[test]
+    fn a_first_import_keeps_values_that_only_the_xmp_has() {
+        let p = crate::metadata::xmp::rapidroom_tests::seed::Listed::new("other.ARW");
+        let library = Library::new();
+        let raw = library.photo(1, "xmp-only", SETTINGS);
+        for empty in [false, true] {
+            let sidecar = parse_virtual_path(&raw.to_string_lossy()).1;
+            let _ = fs::remove_file(&sidecar);
+            if empty {
+                fs::write(&sidecar, b"").unwrap();
+            }
+            fs::copy(&p.xmp, raw.with_extension("xmp")).unwrap();
+            let preview = library.prepare();
+            library
+                .apply(&preview.fingerprint, &[1], false, false, false)
+                .unwrap();
+            let saved = crate::metadata::sidecar::load_sidecar(&sidecar);
+            assert_eq!(saved.adjustments["exposure"], json!(0.4));
+            assert_eq!(saved.rating, 4);
+            assert_eq!(saved.label.as_deref(), Some("red"));
+            assert_eq!(saved.keywords, [["Hawaii"]]);
+        }
     }
 
     #[test]

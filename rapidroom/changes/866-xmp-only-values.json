@@ -1,0 +1,13 @@
+{
+  "id": "866-xmp-only-values",
+  "title": "Keep ratings, labels and keywords that only the .xmp has",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Auto adjust, auto straighten, stacking, changing the photo date, applying a style, export framing, denoise marks, virtual copies and Lightroom edit imports created a photo's first .rrdata without the values its .xmp holds, and the next XMP sync then erased them there too. All of them now start from the .xmp. As a second guard, a value missing from the .rrdata only leaves the .xmp when it was cleared on purpose. An empty .rrdata counts as missing. Offline folder snapshots saved by 2.6.0 can be read again."
+}
