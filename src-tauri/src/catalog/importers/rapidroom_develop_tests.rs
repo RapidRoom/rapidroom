@@ -11,7 +11,7 @@ const HEIGHT: usize = 200;
 
 const EDIT: &str = r#"s = { ProcessVersion = "15.4", HasSettings = true,
   WhiteBalance = "Custom", Temperature = 3200, Tint = 20,
-  Exposure2012 = 1, Contrast2012 = 10, Dehaze = -15,
+  Exposure2012 = 1, Contrast2012 = 10, Dehaze = -15, Texture = -999999,
   CropLeft = 0.1, CropTop = 0.2, CropRight = 0.8, CropBottom = 0.9, CropAngle = 3,
   LensProfileEnable = 1, LensProfileDistortionScale = 80, LensProfileVignettingScale = 60,
   ToneCurvePV2012 = { 0, 0, 64, 50, 192, 210, 255, 255 },
@@ -151,6 +151,7 @@ fn both_lightroom_imports_give_the_same_edit() {
         assert_eq!(expected["lensCorrectionMode"], "auto");
         assert_eq!(expected["masks"].as_array().unwrap().len(), 1);
         assert_eq!(expected["whiteBalance"].is_null(), as_shot);
+        assert!(!expected.to_string().contains("999999"));
         let done = library.another_app(1, &photo, None);
         assert!(done.developed);
         assert_eq!(saved(&done.record), expected);
