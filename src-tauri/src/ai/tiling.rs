@@ -1,7 +1,7 @@
 use crate::ai::denoising::DenoiseJob;
 use crate::ai::models::{CANCELLED, INVALID_OUTPUT, ModelSession};
 use crate::ai::upscale::GAMMA;
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use image::{DynamicImage, Rgb, Rgb32FImage};
 use ndarray::Array4;
 use ort::session::{OutputSelector, RunOptions};
@@ -208,8 +208,10 @@ pub fn run_ai_upscale(
         let run_options =
             RunOptions::new()?.with_outputs(OutputSelector::no_default().with(UPSCALE_TILE.output));
         session.lock().unwrap().run(|session| {
-            session.run_with_options(ort::inputs![&t_input], &run_options)?[0]
-                .try_extract_array::<f32>()?
+            let outputs = session.run_with_options(ort::inputs![&t_input], &run_options)?;
+            let output = outputs[0].try_extract_array::<f32>()?;
+            ensure!(output.iter().all(|v| v.is_finite()), INVALID_OUTPUT);
+            output
                 .as_standard_layout()
                 .into_owned()
                 .into_dimensionality::<ndarray::Ix4>()
@@ -240,8 +242,10 @@ pub fn run_ai_shake_reduction(
         let run_options = RunOptions::new()?
             .with_outputs(OutputSelector::no_default().with(SHAKE_REDUCTION_TILE.output));
         session.lock().unwrap().run(|session| {
-            session.run_with_options(ort::inputs![&t_input], &run_options)?[0]
-                .try_extract_array::<f32>()?
+            let outputs = session.run_with_options(ort::inputs![&t_input], &run_options)?;
+            let output = outputs[0].try_extract_array::<f32>()?;
+            ensure!(output.iter().all(|v| v.is_finite()), INVALID_OUTPUT);
+            output
                 .as_standard_layout()
                 .into_owned()
                 .into_dimensionality::<ndarray::Ix4>()
