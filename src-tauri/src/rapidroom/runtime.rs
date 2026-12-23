@@ -23,6 +23,18 @@ pub(crate) fn ort_library_path(
     resource_path.join(library_name)
 }
 
+/// The WebGPU plugin offers a device even without Vulkan, and would run on a software driver (llvmpipe),
+/// which is several times slower than ONNX Runtime's CPU provider. `WGPU_BACKEND` counts: the app
+/// sets it to `gl` when the Vulkan driver is unusable.
+#[cfg(target_os = "linux")]
+pub(crate) fn hardware_vulkan_adapter() -> bool {
+    let instance =
+        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN))
+        .iter()
+        .any(|adapter| adapter.get_info().device_type != wgpu::DeviceType::Cpu)
+}
+
 /// Puts a session on ONNX Runtime's own CPU provider. Naming its device is the only way: `ort`'s
 /// `CPU` provider just sets the memory arena, and a session with no provider moves to OpenVINO's
 /// CPU device once a denoise has registered that plugin (#858).
