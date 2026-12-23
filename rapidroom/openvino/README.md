@@ -17,7 +17,7 @@ Up to 2.6 the packages loaded a separate OpenVINO build of ONNX Runtime 1.24.1, 
 python3 rapidroom/openvino/check_providers.py --run /usr/lib/RapidRoom/resources
 ```
 
-**Processors that are not from Intel.** The OpenVINO plugin registers there but offers no device: it only accepts Intel hardware. The provider that was built into ONNX Runtime 1.24.1 did run on AMD processors. Okeinla therefore uses WebGPU on such a computer when it has a Vulkan graphics card and GPU Acceleration is on; Best, Fast and DeepSharpen, and Okeinla otherwise, use ONNX Runtime's CPU provider. Best, Fast and DeepSharpen must not run on WebGPU 0.6.0: on an Arc 140V all three returned black tiles without an error. Okeinla took 0.52 s per tile there and differed from the CPU by at most 0.002 in a range of 1600. Seconds per tile on hosted runners, four threads:
+**Processors that are not from Intel.** The OpenVINO plugin registers there but offers no CPU device: it only accepts Intel hardware. The provider that was built into ONNX Runtime 1.24.1 did run on AMD processors. With GPU Acceleration on, Okeinla uses an Intel graphics card through OpenVINO if there is one (not tried next to such a processor), else another Vulkan card through WebGPU; Best, Fast and DeepSharpen, and Okeinla otherwise, use ONNX Runtime's CPU provider. Best, Fast and DeepSharpen must not run on WebGPU 0.6.0: on an Arc 140V all three returned black tiles without an error. Okeinla took 0.52 s per tile there and differed from the CPU by at most 0.002 in a range of 1600. Seconds per tile on hosted runners, four threads:
 
 | Model   | EPYC 7763, before | EPYC 7763, now | EPYC 9V45, before | EPYC 9V45, now |
 | ------- | ----------------- | -------------- | ----------------- | -------------- |

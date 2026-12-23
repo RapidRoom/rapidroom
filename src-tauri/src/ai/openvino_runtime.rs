@@ -109,8 +109,10 @@ fn register_at(root: &Path) -> Result<String> {
     let environment = crate::ai::models::environment()?;
     environment.register_ep_library(EP, root.join(PLUGIN))?;
     ensure!(
-        find(environment, DeviceType::CPU).is_some(),
-        "it only supports Intel processors"
+        [DeviceType::CPU, DeviceType::GPU]
+            .into_iter()
+            .any(|kind| find(environment, kind).is_some()),
+        "it only runs on Intel hardware and offers no device here"
     );
     Ok(manifest.binary_fingerprint)
 }
@@ -147,8 +149,8 @@ fn find(environment: &Environment, kind: DeviceType) -> Option<Device<'_>> {
     })
 }
 
-/// The CPU, or the Intel GPU when the system also has an OpenCL loader and Intel's compute
-/// runtime (optional package dependencies).
+/// The Intel CPU, or the Intel GPU when the system also has an OpenCL loader and Intel's compute
+/// runtime (optional package dependencies). An Intel GPU counts next to any processor.
 fn device(kind: DeviceType) -> Option<Device<'static>> {
     fingerprint()?;
     find(crate::ai::models::environment().ok()?, kind)
