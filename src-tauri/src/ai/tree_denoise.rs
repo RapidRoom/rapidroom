@@ -156,9 +156,10 @@ pub(super) fn model_session_on(
         let attempt = if crate::ai::openvino_runtime::has_gpu() {
             let name = format!("OpenVINO GPU {precision}");
             Some((name, openvino_gpu_session(path, precision)))
-        } else if !crate::ai::openvino_runtime::has_cpu() {
+        } else if precision == "FP32" && !crate::ai::openvino_runtime::has_cpu() {
             // OpenVINO only takes Intel devices, and ONNX Runtime's own CPU provider is about
-            // twice as slow with Okeinla, so other computers use the graphics card.
+            // twice as slow with Okeinla, so other computers use the graphics card. Never the
+            // float16 TreeNet graphs: WebGPU 0.6.0 returns black tiles for them without an error.
             crate::ai::models::webgpu_session(path)
                 .map(|session| ("WebGPU".to_string(), session.map_err(ort_anyhow)))
         } else {
