@@ -1,7 +1,7 @@
 use super::roots::{self, Root};
 use super::rows::{self, ExifColumns, ScanResult, Stamp, UnreadFile};
 use crate::catalog::fingerprint;
-use crate::decode::rapidroom_image_loader::{FileRanges, RawFile};
+use crate::decode::rapidroom_image_loader::{FileRanges, RawBytes, RawFile};
 use crate::library::listing::{ListingContext, emit_folder_changed, refresh_dir, walk_tree};
 use crate::metadata::exif_cache::{self, FolderCache};
 use rayon::prelude::*;
@@ -501,20 +501,21 @@ fn video_columns(path: &Path) -> Option<(HashMap<String, String>, ExifColumns)> 
     Some((exif, columns))
 }
 
+/// `None` when the file could not be read. A file without EXIF gives an empty map.
 fn photo_exif(
     path: &Path,
     network: bool,
     cached: Option<&HashMap<String, String>>,
-) -> HashMap<String, String> {
+) -> Option<HashMap<String, String>> {
     let primary = crate::metadata::sidecar::get_primary_sidecar_path(path);
     if primary.exists()
         && let Some(exif) = crate::metadata::sidecar::load_sidecar(&primary).exif
         && !exif.is_empty()
     {
-        return exif;
+        return Some(exif);
     }
     if let Some(exif) = cached.filter(|exif| !exif.is_empty()) {
-        return exif.clone();
+        return Some(exif.clone());
     }
     // A share sends only the parts the EXIF readers ask for. A network root is
     // never mapped, whatever the folder's own mount says.
@@ -523,10 +524,17 @@ fn photo_exif(
     } else {
         RawFile::open(path)
     };
-    file.map(|file| {
-        crate::metadata::exif_processing::read_exif_data_in(&path.to_string_lossy(), &file)
-    })
-    .unwrap_or_default()
+    let file = match file {
+        Ok(file) => file,
+        // An empty file cannot be mapped, and has no EXIF.
+        Err(_) => {
+            return std::fs::metadata(path)
+                .is_ok_and(|found| found.len() == 0)
+                .then(HashMap::new);
+        }
+    };
+    let exif = crate::metadata::exif_processing::read_exif_data_in(&path.to_string_lossy(), &file);
+    (!file.read_failed()).then_some(exif)
 }
 
 fn media_columns(
@@ -534,14 +542,14 @@ fn media_columns(
     kind: &str,
     network: bool,
     cached: Option<&HashMap<String, String>>,
-) -> (HashMap<String, String>, ExifColumns) {
+) -> Option<(HashMap<String, String>, ExifColumns)> {
     match kind {
-        "video" => video_columns(path).unwrap_or_default(),
-        "project" => Default::default(),
+        "video" => Some(video_columns(path).unwrap_or_default()),
+        "project" => Some(Default::default()),
         _ => {
-            let exif = photo_exif(path, network, cached);
+            let exif = photo_exif(path, network, cached)?;
             let columns = rows::exif_columns(&exif);
-            (exif, columns)
+            Some((exif, columns))
         }
     }
 }
@@ -564,13 +572,18 @@ fn scan_file(
         return None;
     }
     let cached = cache.get(name, stamp.mtime, stamp.size);
-    let (exif, columns) = catch_unwind(AssertUnwindSafe(|| {
+    let read = catch_unwind(AssertUnwindSafe(|| {
         media_columns(&path, kind, network, cached)
     }))
     .unwrap_or_else(|_| {
         log::warn!("Reading metadata of {} panicked", path.display());
-        Default::default()
+        Some(Default::default())
     });
+    // Storing nothing leaves the row unread, so the next scan tries again.
+    let Some((exif, columns)) = read else {
+        log::warn!("Could not read {}", path.display());
+        return None;
+    };
     let fingerprint = catch_unwind(AssertUnwindSafe(|| fingerprint::fingerprint(&path)))
         .unwrap_or_else(|_| {
             log::warn!("Fingerprinting {} panicked", path.display());

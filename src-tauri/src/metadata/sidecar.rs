@@ -595,20 +595,29 @@ pub fn try_load_stamped(
     Err(std::io::Error::other("sidecar keeps changing"))
 }
 
-pub fn fill_missing_exif(meta: &mut ImageMetadata, source_path: &Path) {
+/// An error means the photo could not be read and `meta` is as it was: saving a
+/// snapshot then would lose the camera data for good.
+pub fn fill_missing_exif(meta: &mut ImageMetadata, source_path: &Path) -> std::io::Result<()> {
+    use crate::decode::rapidroom_image_loader::{RawBytes, RawFile};
     if meta.exif.is_some() {
-        return;
+        return Ok(());
     }
-
-    let exif = read_rrexif_sidecar(source_path).or_else(|| {
-        let source_path_str = source_path.to_string_lossy();
-        let file = crate::decode::rapidroom_image_loader::RawFile::open_or_read(source_path);
-        let extracted =
-            crate::metadata::exif_processing::read_exif_data_in(&source_path_str, &file.ok()?);
-        (!extracted.is_empty()).then_some(extracted)
-    });
-
-    meta.exif = exif;
+    if let Some(exif) = read_rrexif_sidecar(source_path) {
+        meta.exif = Some(exif);
+        return Ok(());
+    }
+    // A placeholder's file is elsewhere: there is nothing to read.
+    if file_ops::is_cloud_placeholder(source_path) {
+        return Ok(());
+    }
+    let file = RawFile::open_or_read(source_path)?;
+    let source = source_path.to_string_lossy();
+    let exif = crate::metadata::exif_processing::read_exif_data_in(&source, &file);
+    if file.read_failed() {
+        return Err(std::io::Error::other("file read failed"));
+    }
+    meta.exif = (!exif.is_empty()).then_some(exif);
+    Ok(())
 }
 
 pub fn update_sidecar(
