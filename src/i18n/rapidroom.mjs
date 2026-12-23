@@ -19,6 +19,8 @@ import lt from './locales/rapidroom/lt.json' with { type: 'json' };
 import sv from './locales/rapidroom/sv.json' with { type: 'json' };
 import vi from './locales/rapidroom/vi.json' with { type: 'json' };
 import tr from './locales/rapidroom/tr.json' with { type: 'json' };
+import arEG from './locales/rapidroom/ar-EG.json' with { type: 'json' };
+
 const overlays = {
   en,
   de,
@@ -40,6 +42,7 @@ const overlays = {
   sv,
   vi,
   tr,
+  'ar-EG': arEG,
 };
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 

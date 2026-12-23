@@ -6,7 +6,7 @@ use crate::catalog::index::rows::{
     Companion, DirSnapshot, ExifColumns, FileRow, ImageRow, LooseImage, SidecarFacts, Stamp,
     StoredDir, StoredFile, default_row, exif_columns,
 };
-use crate::catalog::index::{self, scanner};
+use crate::catalog::index::{self, rapidroom_volumes as volumes, scanner};
 use crate::decode::formats::{is_supported_media_file, is_video_file, is_video_project_file};
 use crate::decode::rapidroom_image_loader::RawFile;
 use crate::library::file_ops::{
@@ -814,6 +814,8 @@ impl ListingContext {
             index::schema::SCHEMA_VERSION,
             resolve_tonemapper_override(&settings, true),
             resolve_tonemapper_override(&settings, false),
+            crate::library::thumbnails::thumbnail_render_key(&settings, true),
+            crate::library::thumbnails::thumbnail_render_key(&settings, false),
             settings.develop_defaults,
             presets.map(|stamp| (stamp.size, stamp.mtime)),
             videos_supported,
@@ -900,6 +902,22 @@ fn read_entries(dir: &Path, videos_supported: bool) -> std::io::Result<DirEntrie
         }
     }
     Ok(entries)
+}
+
+/// Whether `dir` has no photos, videos or folders that a listing would show.
+pub(crate) fn lists_nothing(dir: &Path, videos_supported: bool) -> std::io::Result<bool> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let shown = if entry.file_type()?.is_dir() {
+            !is_skipped_dir(&entry)
+        } else {
+            is_supported_media_file(entry.file_name(), || videos_supported)
+        };
+        if shown {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 fn xmp_owners(entries: &DirEntries) -> HashMap<String, Vec<String>> {
@@ -993,6 +1011,7 @@ fn unread_row(
         sidecar,
         pending: true,
         facts: SidecarFacts::default(),
+        thumb_key: None,
     }
 }
 
@@ -1057,6 +1076,11 @@ fn build_file_rows(
                         None => match crate::metadata::sidecar::try_load_stamped(&sidecar_path) {
                             Ok((metadata, read)) if read.is_some() => ImageRow {
                                 copy_tag: tag,
+                                thumb_key: Some(index::thumbnail_key(
+                                    &virtual_path,
+                                    stamp,
+                                    Some(&metadata),
+                                )),
                                 ..index::sidecar_row(&metadata, &source, read)
                             },
                             Ok(_) => return unread(tag),
@@ -1073,7 +1097,18 @@ fn build_file_rows(
                 })
                 .collect();
             if !images.iter().any(|image| image.copy_tag.is_empty()) {
-                let mut row = default_row("");
+                let previous_original = previous.and_then(|file| {
+                    file.images
+                        .iter()
+                        .find(|image| image.copy_tag.is_empty() && image.sidecar.is_none())
+                });
+                let thumb_key = previous_original
+                    .and_then(|image| image.thumb_key.clone())
+                    .or_else(|| index::unedited_thumbnail_key(&source, stamp));
+                let mut row = ImageRow {
+                    thumb_key,
+                    ..default_row("")
+                };
                 // No .rrdata yet. Cache the camera's stars with the source stamp, without
                 // downloading a cloud placeholder or creating a sidecar just to list it.
                 if !cloud
@@ -1081,15 +1116,8 @@ fn build_file_rows(
                     && !is_video_project_file(name)
                     && !is_video_file(name)
                 {
-                    row.facts.rating = previous
-                        .filter(|file| !file.cloud)
-                        .and_then(|file| {
-                            file.images.iter().find(|image| {
-                                image.copy_tag.is_empty()
-                                    && !image.pending
-                                    && image.sidecar.is_none()
-                            })
-                        })
+                    row.facts.rating = previous_original
+                        .filter(|image| !image.pending && previous.is_some_and(|file| !file.cloud))
                         .map(|image| image.facts.rating)
                         .or_else(|| crate::metadata::exif_processing::read_embedded_rating(&source))
                         .unwrap_or(0);
@@ -1152,7 +1180,9 @@ fn same_images(stored: &[ImageRow], images: &[ImageRow], visible_only: bool) -> 
                 previous.copy_tag == image.copy_tag
                     && previous.pending == image.pending
                     && previous.facts == image.facts
-                    && (visible_only || previous.sidecar == image.sidecar)
+                    && (visible_only
+                        || (previous.sidecar == image.sidecar
+                            && previous.thumb_key == image.thumb_key))
             })
         })
 }
@@ -1224,6 +1254,18 @@ fn scan_dir(dir: &Path, ctx: &ListingContext) -> std::io::Result<DirListing> {
     {
         return Err(std::io::Error::other("library folder is offline"));
     }
+    let library = location
+        .as_ref()
+        .map(|(root, _)| root.clone())
+        .filter(|root| volumes::SUPPORTED && root.kind == roots::RootKind::Library);
+    let in_root = location.as_ref().is_some_and(|(_, rel)| rel.is_empty());
+    let noted = library
+        .as_ref()
+        .and_then(|root| volumes::noted_volume(&root.id));
+    let volume = library
+        .as_ref()
+        .filter(|_| in_root || noted.is_some())
+        .and_then(|root| volumes::volume_to_list(&root.mount, &noted));
     let seq = index::current_seq();
     let entries = read_entries(dir, ctx.videos_supported)?;
     let stored = location
@@ -1232,16 +1274,36 @@ fn scan_dir(dir: &Path, ctx: &ListingContext) -> std::io::Result<DirListing> {
     let was_listed = stored
         .as_ref()
         .is_some_and(|stored| stored.listed_key.as_deref() == Some(ctx.key.as_str()));
-    if let Some((root, rel)) = &location
-        && root.network
-        && rel.is_empty()
-        && entries.media.is_empty()
-        && entries.subdirs.is_empty()
-        && stored
-            .as_ref()
-            .is_some_and(|s| !s.files.is_empty() || !s.subdirs.is_empty())
-    {
+    let lists_nothing = entries.media.is_empty() && entries.subdirs.is_empty();
+    let has_rows = stored
+        .as_ref()
+        .is_some_and(|s| !s.files.is_empty() || !s.subdirs.is_empty());
+    let gone = has_rows
+        && match &library {
+            // A share also lists empty when something is wrong on the server.
+            Some(root) if in_root && lists_nothing => {
+                root.network
+                    || volumes::on_share(dir)
+                    || !volumes::really_empty(&root.id, dir, ctx.videos_supported)
+            }
+            Some(root) if in_root || noted.is_some() => {
+                volume != volumes::current_volume(&root.mount)
+                    || !volumes::is_same_library(&root.id, &root.mount, &noted, &volume)
+            }
+            Some(_) => false,
+            None => {
+                in_root && lists_nothing && location.as_ref().is_some_and(|(root, _)| root.network)
+            }
+        };
+    if gone {
         return Err(std::io::Error::other("library folder is offline"));
+    }
+    if let Some(root) = &library
+        && in_root
+        && !(has_rows && lists_nothing)
+    {
+        let same = !lists_nothing && volume == volumes::current_volume(dir);
+        volumes::note_volume(&root.id, volume.filter(|_| same));
     }
     let xmp = reconcile_xmps(dir, &entries);
     let reusable = stored.as_ref().filter(|_| was_listed);
@@ -1540,7 +1602,8 @@ pub fn skipped_dir(path: &Path, metadata: Option<&fs::Metadata>) -> bool {
     }
     #[cfg(not(windows))]
     let _ = (metadata, VOLUME_SYSTEM_DIRS);
-    false
+    fs::read(path.join("CACHEDIR.TAG"))
+        .is_ok_and(|tag| tag.starts_with(b"Signature: 8a477f597d28d172789f06886806bc55"))
 }
 
 pub fn is_skipped_dir(entry: &fs::DirEntry) -> bool {
@@ -1589,10 +1652,13 @@ fn list_from_disk_io(
         walk_tree(base)
             .into_par_iter()
             .map(|dir| {
-                let listing = scan_dir(&dir, ctx).unwrap_or_else(|_| unreadable_dir(&dir, ctx));
-                (dir, listing)
+                let listing = match scan_dir(&dir, ctx) {
+                    Err(e) if volumes::SUPPORTED && dir == base => return Err(e),
+                    listing => listing.unwrap_or_else(|_| unreadable_dir(&dir, ctx)),
+                };
+                Ok((dir, listing))
             })
-            .collect()
+            .collect::<std::io::Result<_>>()?
     } else {
         vec![(base.to_path_buf(), scan_dir(base, ctx)?)]
     };
@@ -1776,7 +1842,10 @@ impl Member {
 
     fn row(&self) -> ImageRow {
         if is_video_project_file(&self.source) {
-            return default_row("");
+            return ImageRow {
+                thumb_key: index::unedited_thumbnail_key(&self.source, self.stamp),
+                ..default_row("")
+            };
         }
         if self.sidecar.is_some() && is_cloud_placeholder(&self.sidecar_path) {
             return self.unread();
@@ -1784,6 +1853,11 @@ impl Member {
         match crate::metadata::xmp::try_load_shown(&self.source, &self.sidecar_path, false) {
             Ok(metadata) => ImageRow {
                 copy_tag: self.copy_tag.clone(),
+                thumb_key: Some(index::thumbnail_key(
+                    &self.virtual_path,
+                    self.stamp,
+                    self.sidecar.map(|_| &metadata),
+                )),
                 ..index::sidecar_row(&metadata, &self.source, self.sidecar)
             },
             Err(e) => {
@@ -1887,10 +1961,22 @@ pub fn index_paths(paths: &[String]) {
     let seq = index::current_seq();
     let images: Vec<LooseImage> = paths
         .par_iter()
-        .filter_map(|path| Member::read(path.clone()))
-        .map(|member| member.loose(member.row()))
+        .filter_map(|path| match Member::read(path.clone()) {
+            Some(member) => Some(member.loose(member.row())),
+            None => remote_placeholder(path),
+        })
         .collect();
     index_loose(seq, images, true);
+}
+
+fn remote_placeholder(path: &str) -> Option<LooseImage> {
+    let source = PathBuf::from(path);
+    crate::integrations::immich::is_placeholder(&source).then(|| LooseImage {
+        source,
+        stamp: Stamp { size: 0, mtime: 0 },
+        cloud: true,
+        row: default_row(""),
+    })
 }
 
 fn disk_images(paths: Vec<String>) -> Vec<ImageFile> {
@@ -2063,6 +2149,7 @@ fn list_folder_with_snapshot(
     app_handle: AppHandle,
 ) -> Result<crate::library::offline::FolderListing, String> {
     update_rotational_disk_flag(&path, &app_handle);
+    index::watcher::note_open(Path::new(&path));
     if is_card_read_only_path(Path::new(&path)) {
         let images = if recursive {
             rapidroom_listing::list_images_recursive_blocking(path, app_handle)?
@@ -2074,13 +2161,12 @@ fn list_folder_with_snapshot(
 
     let ctx = ListingContext::current();
     let catalog_offline = |images: Vec<ImageFile>| {
-        crate::library::offline::mark_offline(&path);
-        let snapshot_at = crate::library::offline::snapshot_seen_at(&app_handle, &path, recursive)
-            .or_else(|| catalog_last_seen_secs(&path, recursive));
+        // Keeps the folder write-protected until it lists live again.
+        crate::library::offline::mark_offline(&path, &images);
         crate::library::offline::FolderListing {
             images,
             offline: true,
-            snapshot_at,
+            snapshot_at: catalog_last_seen_secs(&path, recursive),
             truncated: false,
         }
     };
@@ -2089,6 +2175,7 @@ fn list_folder_with_snapshot(
         if !files.is_empty() {
             return Ok(catalog_offline(files));
         }
+        // Not in the catalog yet, but maybe in a snapshot of an earlier version.
         return crate::library::offline::resolve_listing(
             &app_handle,
             &path,
@@ -2235,6 +2322,9 @@ mod embedded_rating_tests;
 #[cfg(test)]
 #[path = "rapidroom_listing_no_lock_files_tests.rs"]
 mod no_lock_files_tests;
+#[cfg(all(test, target_os = "linux"))]
+#[path = "rapidroom_listing_unmounted_tests.rs"]
+mod unmounted_tests;
 #[cfg(test)]
 #[path = "rapidroom_listing_virtual_copy_listing_tests.rs"]
 mod virtual_copy_listing_tests;

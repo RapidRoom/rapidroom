@@ -169,3 +169,14 @@ describe('Opening an offline catalog folder', () => {
     for (const args of reads) expect(args).toMatchObject({ offline: true });
   });
 });
+
+it('takes the offline folder off the screen as soon as an album opens beside the editor', async () => {
+  mockCommand(Invokes.GetAlbumImages, () => new Promise(() => {}));
+  showOfflineSnapshot();
+  const navigation = await mountNavigation();
+
+  act(() => {
+    void navigation.handleSelectAlbum('linked', 'Opened files', [], true);
+    expect(useLibraryStore.getState().offlineFolder).toBeNull();
+  });
+});

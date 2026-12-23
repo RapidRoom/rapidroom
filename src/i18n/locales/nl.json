@@ -3,6 +3,8 @@
     "basic": {
       "blacks": "Zwarttinten",
       "brightness": "Helderheid",
+      "cameraMatch": "Zoals camera",
+      "cameraMatchDesc": "Gebruikt de helderheid en kleuren van de JPEG van de camera zelf",
       "contrast": "Contrast",
       "exposure": "Belichting",
       "highlights": "Hooglichten",
@@ -276,11 +278,13 @@
     "albums": {
       "alreadyAtRoot": "Al in de hoofdmap",
       "alreadyHere": "Al hier",
+      "current": "{{name}} (huidig)",
       "deleteAlbum": "Album verwijderen",
       "deleteGroup": "Groep verwijderen",
       "moveHere": "Hier naartoe verplaatsen",
       "moveTo": "Verplaatsen naar...",
       "newAlbum": "Nieuw album",
+      "newAlbumOrGroup": "Nieuw album of nieuwe groep",
       "newGroup": "Nieuwe groep",
       "renameAlbum": "Album hernoemen",
       "renameGroup": "Groep hernoemen",
@@ -294,6 +298,7 @@
     "colors": {
       "blue": "Blauw",
       "green": "Groen",
+      "none": "Geen label",
       "orange": "Oranje",
       "pink": "Roze",
       "purple": "Paars",
@@ -791,6 +796,7 @@
       "clear": "Geschiedenis wissen",
       "clearFailed": "Geschiedenis wissen mislukt: {{err}}",
       "clearMessage": "Alle geschiedenisstappen van deze foto worden verwijderd. De huidige bewerkingen en momentopnamen blijven behouden.",
+      "clearProjectMessage": "Alle geschiedenisstappen van dit project worden verwijderd. Het project zelf blijft ongewijzigd.",
       "empty": "Nog geen geschiedenis",
       "imported": "Geïmporteerde bewerkingen",
       "initial": "Beginstatus",
@@ -835,7 +841,13 @@
         "eraser": "Gum",
         "feather": "Penseelrandvervaging",
         "flow": "Stroom",
-        "size": "Penseelgrootte"
+        "flowTooltip": "Bouwt het masker geleidelijk op met elke streek",
+        "mode": "Modus",
+        "normal": "Normaal",
+        "normalTooltip": "Schildert het masker op volle sterkte",
+        "size": "Penseelgrootte",
+        "smart": "Slim",
+        "smartTooltip": "Selecteert alleen gebieden die lijken op waar je overheen schildert"
       },
       "comingSoon": "Binnenkort beschikbaar",
       "depthRange": {
@@ -854,7 +866,8 @@
         "grow": "Groeien",
         "tolerance": "Tolerantie",
         "roundness": "Rondheid",
-        "points": "Pad"
+        "points": "Pad",
+        "flow": "Stroom"
       },
       "patches": {
         "copyName": "{{name}} kopie",
@@ -1767,7 +1780,9 @@
       },
       "counts": {
         "roots": "Bibliotheekmappen",
+        "foldersNotFound": "Bibliotheekmappen niet gevonden",
         "images": "Foto’s",
+        "notFound": "Foto’s niet gevonden op schijf",
         "virtualCopies": "Virtuele kopieën",
         "rated": "Beoordeeld",
         "picks": "Gekozen",
@@ -1870,7 +1885,9 @@
         "redo": "Opnieuw",
         "deleted": "{{name}} verwijderd",
         "merged": "{{name}} samengevoegd met {{target}}",
-        "removedFolder": "{{name}} verwijderd uit de bibliotheek"
+        "removedFolder": "{{name}} verwijderd uit de bibliotheek",
+        "addedToAlbum_one": "{{count}} foto toegevoegd aan {{name}}",
+        "addedToAlbum_other": "{{count}} foto's toegevoegd aan {{name}}"
       },
       "actions": {
         "addToAlbum_one": "{{count}} foto toevoegen aan {{name}}",
@@ -1903,7 +1920,8 @@
       "cancelJob": "Annuleren",
       "failed": "Kon dit niet voltooien: {{err}}",
       "cantMoveFolder": "{{name}} kan daar niet naartoe worden verplaatst",
-      "photoOffline": "Deze foto is offline."
+      "alreadyInAlbum": "Al in {{name}}",
+      "fileOffline": "Dit bestand is offline."
     },
     "duplicates": {
       "title": "Duplicaten",
@@ -1965,7 +1983,7 @@
       "linear": "Lineair",
       "liquify": "Uitvloeien",
       "luminance": "Luminantie",
-      "matchBrush": "Overeenkomstpenseel",
+      "matchBrush": "Slim penseel",
       "others": "Overige",
       "quickErase": "Snel wissen",
       "quickEraser": "Snel wissen",
@@ -2476,6 +2494,7 @@
     },
     "keybinds": {
       "actions": {
+        "add_to_target_album": "Toevoegen aan doelalbum",
         "auto_straighten": "Automatisch rechtzetten",
         "brush_size_down": "Penseelgrootte verkleinen",
         "brush_size_up": "Penseelgrootte vergroten",
@@ -2589,6 +2608,7 @@
         "video_export_frame": "Frame exporteren",
         "video_copy_adjustments": "Aanpassingen kopiëren",
         "video_paste_adjustments": "Aanpassingen plakken op selectie",
+        "video_paste_properties": "Eigenschappen plakken op selectie",
         "video_freeze_frame": "Stilstaand beeld bij afspeelkop",
         "video_insert": "Gefocuste media invoegen bij afspeelkop",
         "video_overwrite": "Overschrijven met gefocuste media bij afspeelkop",
@@ -2689,6 +2709,8 @@
           "description": "Voert maskers, tagging en eenvoudige generatieve vervanging uit op deze computer.",
           "gpuAcceleration": "GPU-versnelling",
           "gpuAccelerationDesc": "Voert ruisonderdrukking, maskers, dieptekaarten en tagging uit op de grafische kaart. Schakel dit uit als AI-functies crashen of er verkeerd uitzien.",
+          "objectRemoval": "AI-objectverwijdering",
+          "objectRemovalDesc": "Snel wissen en basis inpainting verwijderen ook schaduwen en weerspiegelingen en bouwen een realistischere achtergrond op. Downloadt 2,7 GB bij het eerste gebruik en werkt het best met minstens 8 GB grafisch geheugen.",
           "title": "Ingebouwde AI"
         },
         "description": "Kies waar AI-functies worden uitgevoerd.",
@@ -2740,6 +2762,8 @@
         "autoLensCorrectionDesc": "Corrigeert vertekening, chromatische aberratie en vignettering met het lensprofiel uit de metadata van elke foto.",
         "cameraDefaults": "Standaardwaarden per camera",
         "cameraDefaultsDesc": "Foto's van deze camera's krijgen een eigen voorinstelling; andere camera's gebruiken de standaardvoorinstelling.",
+        "cameraMatch": "Cameralook overnemen",
+        "cameraMatchDesc": "Onbewerkte RAW-bestanden beginnen met de helderheid en kleuren van de JPEG die de camera erin heeft opgeslagen.",
         "cameraPresetMissing": "De gekozen voorinstelling is verwijderd, daarom gebruikt deze camera de standaardvoorinstelling.",
         "description": "Met standaardwaarden worden RAW-miniaturen gerenderd in plaats van ingesloten voorbeelden te gebruiken, dus ze laden eerst trager.",
         "lensCorrection": "Automatische lenscorrectie",
@@ -2880,7 +2904,7 @@
       "amount": "Hoeveelheid",
       "clearCustomTooltip": "Lijst met AI-trefwoorden wissen",
       "customList": "Eigen lijst met AI-trefwoorden",
-      "customListDesc": "Indien ingesteld gebruiken de AI-trefwoordsuggesties alleen deze trefwoorden in plaats van de ingebouwde lijst. Alleen Engels.",
+      "customListDesc": "AI-trefwoordsuggesties houden naast de ingebouwde lijst ook rekening met deze trefwoorden. Alleen Engels.",
       "noCustomTags": "Geen eigen AI-trefwoorden, de ingebouwde lijst wordt gebruikt",
       "removeCustomTooltip": "Trefwoord \"{{tag}}\" verwijderen",
       "title": "Trefwoorden",
@@ -2916,7 +2940,8 @@
         "you": "Voor het gebruiken en ondersteunen van RapidRAW. Uw interesse houdt dit project levend en evoluerend.",
         "youLabel": "U",
         "deepfilternet": "Voor het spraakverbeteringsmodel dat stemmen scheidt van achtergrondgeluid in video-audio (MIT/Apache-2.0).",
-        "demucs": "Voor het Hybrid Transformer Demucs-model dat muziek splitst in drums, bas, zang en andere instrumenten (MIT)."
+        "demucs": "Voor het Hybrid Transformer Demucs-model dat muziek splitst in drums, bas, zang en andere instrumenten (MIT).",
+        "depthAnything3": "Voor het monoculaire dieptemodel achter de oppervlaktenormalen van het Relight-effect en de Ken Burns 3D-camera (Apache-2.0)."
       },
       "title": "Speciale dank"
     },
@@ -2938,7 +2963,7 @@
         "description": "Stuurt beoordelingen, markeringen, kleurlabels, trefwoorden en albums terug naar geïmporteerde Lightroom Classic-catalogi.",
         "install": "Lightroom-plug-in installeren…",
         "chooseFolder": "Kies de map Modules van Lightroom",
-        "installed": "Plug-in geïnstalleerd in {{path}}",
+        "installed": "Plug-in geïnstalleerd in {{path}}. Deze wordt geladen wanneer Lightroom opnieuw start.",
         "pluginMissing": "Lightroom-plug-in niet geïnstalleerd",
         "applying": "Lightroom past wijzigingen toe…",
         "missing_one": "{{count}} foto niet in deze catalogus",
@@ -3537,7 +3562,8 @@
         "beats": "Beatdetectie",
         "upload": "Immich-upload",
         "voice": "Stemscheiding",
-        "instruments": "Instrumentscheiding"
+        "instruments": "Instrumentscheiding",
+        "scene": "3D-scène"
       }
     },
     "keyframes": {
@@ -3733,6 +3759,8 @@
       "missing": "Ontbreekt",
       "nextFrame": "Volgend frame",
       "paste": "Plakken",
+      "pasteAllProperties": "Alle",
+      "pasteProperties": "Eigenschappen plakken",
       "playInToOut": "Afspelen van in- tot uit-punt",
       "playbackSettings": "Afspeelkwaliteit",
       "previousFrame": "Vorig frame",
@@ -3914,7 +3942,24 @@
       "mixed": "Gemengd",
       "beatsFailed": "Kon geen beats vinden.",
       "noBeats": "Geen beats gevonden.",
-      "customLayout": "Aangepaste indeling"
+      "customLayout": "Aangepaste indeling",
+      "camera": {
+        "title": "3D-camera",
+        "moves": {
+          "pushIn": "Inrijden",
+          "pullOut": "Uitrijden",
+          "orbitLeft": "Baan links",
+          "orbitRight": "Baan rechts",
+          "rise": "Stijgen",
+          "swoop": "Boog",
+          "vertigo": "Vertigo",
+          "float": "Zweven"
+        },
+        "push": "Rijden",
+        "zoom": "Zoom",
+        "parallax": "Parallax",
+        "pivot": "Draaipunt"
+      }
     },
     "presets": {
       "applyToSelection": "Toepassen op geselecteerde clips"
@@ -4042,8 +4087,10 @@
       "trim_other": "{{count}} items trimmen",
       "edit_one": "{{type}} bewerken",
       "edit_other": "{{count}} items bewerken",
-      "speed": "Snelheid wijzigen",
-      "transition": "Overgang bewerken",
+      "speed_one": "Snelheid wijzigen",
+      "speed_other": "Snelheid wijzigen",
+      "transition_one": "Overgang bewerken",
+      "transition_other": "Overgang bewerken",
       "split": "Splitsen",
       "join": "Samenvoegen",
       "timeline": "Tijdlijn bewerken",

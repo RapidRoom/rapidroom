@@ -1,4 +1,3 @@
-import { toggleSetKeyword } from '../store/useOrganizeStore';
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
 import { useCallback, useEffect, useRef } from 'react';
 import { toast } from 'react-toastify';
@@ -48,6 +47,10 @@ import {
   videoShortcutMatcher,
 } from '../store/videoIntegration';
 import { deleteActivePenPoint, hasActivePenPoint } from '../components/panel/editor/overlays/ShapeMaskOverlay';
+import { shortcutTargets, toggleSetKeyword } from '../store/useOrganizeStore';
+import { targetAlbumId } from '../store/useNavigatorStore';
+import { addToAlbum } from '../utils/libraryOps';
+import { isImmichAlbumId } from '../utils/immichApi';
 import { toggleFocusPeaking } from './useRapidRoomFocusPeaking';
 import { toggleAfPoints } from './useAfPoints';
 import { nextVariantPath } from '../utils/photoVariants';
@@ -1090,6 +1093,15 @@ export const useKeyboardShortcuts = ({
           },
         ]),
       ),
+      add_to_target_album: {
+        shouldFire: (s: StoreState) =>
+          (s.ui.activeView === 'library' || !!s.editor.selectedImage) && !isImmichAlbumId(s.library.activeAlbumId),
+        execute: (e: KeyboardEvent) => {
+          e.preventDefault();
+          if (e.repeat) return;
+          void addToAlbum(targetAlbumId(), shortcutTargets(), true);
+        },
+      },
       brush_size_up: {
         shouldFire: (s: StoreState) =>
           s.ui.activeView === 'editor' &&

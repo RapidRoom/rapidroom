@@ -1076,6 +1076,31 @@ mod lightroom_xmp_import_tests {
     }
 
     #[test]
+    fn an_xmp_exposure_on_a_never_edited_raw_gets_no_compensation_from_the_camera_match() {
+        let _mode = CardMode::off();
+        let import = |attributes: &str| {
+            let dir = tempfile::tempdir().unwrap();
+            let raw = dir.path().join("photo.ARW");
+            let xmp = dir.path().join("photo.xmp");
+            fs::write(&raw, b"untouched raw bytes").unwrap();
+            fs::write(&xmp, lightroom_xmp(attributes)).unwrap();
+            crate::adjustments::develop_defaults::with_factory_settings(|| {
+                assert_eq!(default_adjustments(&raw)["cameraMatch"], true);
+                import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None)
+            })
+            .unwrap()
+            .metadata
+            .adjustments
+        };
+        let exposed = import(r#"crs:Exposure2012="1.25""#);
+        assert_eq!(exposed["cameraExposureCompensation"], false);
+        assert_eq!(exposed["cameraMatch"], false);
+        // Without an exposure of its own the import keeps the photo's look.
+        let toned = import(r#"crs:Contrast2012="10""#);
+        assert_eq!(toned["cameraMatch"], true);
+    }
+
+    #[test]
     fn imports_a_rotated_crop_in_post_rotation_pixels() {
         // A 4800x3200 crop at (600, 400), straightened by 2.5 degrees. Lightroom
         // stores the crop corners in the unrotated image, normalised.

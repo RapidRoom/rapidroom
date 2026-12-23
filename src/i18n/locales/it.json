@@ -3,6 +3,8 @@
     "basic": {
       "blacks": "Neri",
       "brightness": "Luminosità",
+      "cameraMatch": "Come fotocamera",
+      "cameraMatchDesc": "Usa la luminosità e i colori del JPEG della fotocamera",
       "contrast": "Contrasto",
       "exposure": "Esposizione",
       "highlights": "Luci",
@@ -276,11 +278,13 @@
     "albums": {
       "alreadyAtRoot": "Già nella cartella principale",
       "alreadyHere": "Già qui",
+      "current": "{{name}} (attuale)",
       "deleteAlbum": "Elimina Album",
       "deleteGroup": "Elimina Gruppo",
       "moveHere": "Sposta Qui",
       "moveTo": "Sposta In...",
       "newAlbum": "Nuovo Album",
+      "newAlbumOrGroup": "Nuovo Album o Gruppo",
       "newGroup": "Nuovo Gruppo",
       "renameAlbum": "Rinomina Album",
       "renameGroup": "Rinomina Gruppo",
@@ -294,6 +298,7 @@
     "colors": {
       "blue": "Blu",
       "green": "Verde",
+      "none": "Nessuna Etichetta",
       "orange": "Arancione",
       "pink": "Rosa",
       "purple": "Viola",
@@ -839,6 +844,7 @@
       "clear": "Cancella Cronologia",
       "clearFailed": "Impossibile cancellare la cronologia: {{err}}",
       "clearMessage": "Tutti i passaggi della cronologia di questa foto verranno eliminati. Le modifiche attuali e le istantanee restano.",
+      "clearProjectMessage": "Tutti i passaggi della cronologia di questo progetto verranno eliminati. Il progetto resta invariato.",
       "empty": "Nessuna cronologia",
       "imported": "Modifiche importate",
       "initial": "Stato iniziale",
@@ -883,7 +889,13 @@
         "eraser": "Gomma",
         "feather": "Sfumatura Pennello",
         "flow": "Flusso",
-        "size": "Dimensione Pennello"
+        "flowTooltip": "Costruisce la maschera gradualmente a ogni tratto",
+        "mode": "Modalità",
+        "normal": "Normale",
+        "normalTooltip": "Dipinge la maschera a piena intensità",
+        "size": "Dimensione Pennello",
+        "smart": "Smart",
+        "smartTooltip": "Seleziona solo le aree simili a quelle su cui dipingi"
       },
       "comingSoon": "Prossimamente",
       "depthRange": {
@@ -902,7 +914,8 @@
         "grow": "Espandi",
         "tolerance": "Tolleranza",
         "roundness": "Arrotondamento",
-        "points": "Tracciato"
+        "points": "Tracciato",
+        "flow": "Flusso"
       },
       "patches": {
         "copyName": "{{name}} Copia",
@@ -1833,7 +1846,9 @@
       },
       "counts": {
         "roots": "Cartelle della libreria",
+        "foldersNotFound": "Cartelle della libreria non trovate",
         "images": "Foto",
+        "notFound": "Foto non trovate sul disco",
         "virtualCopies": "Copie virtuali",
         "rated": "Valutate",
         "picks": "Scelte",
@@ -1940,7 +1955,10 @@
         "redo": "Ripeti",
         "deleted": "{{name}} eliminato",
         "merged": "{{name}} unito a {{target}}",
-        "removedFolder": "{{name}} rimosso dalla libreria"
+        "removedFolder": "{{name}} rimosso dalla libreria",
+        "addedToAlbum_one": "{{count}} foto aggiunta a {{name}}",
+        "addedToAlbum_many": "{{count}} foto aggiunte a {{name}}",
+        "addedToAlbum_other": "{{count}} foto aggiunte a {{name}}"
       },
       "actions": {
         "addToAlbum_one": "Aggiungi {{count}} foto a {{name}}",
@@ -1981,7 +1999,8 @@
       "cancelJob": "Annulla",
       "failed": "Impossibile completare: {{err}}",
       "cantMoveFolder": "Impossibile spostare {{name}} qui",
-      "photoOffline": "Questa foto è offline."
+      "alreadyInAlbum": "Già in {{name}}",
+      "fileOffline": "Questo file è offline."
     },
     "duplicates": {
       "title": "Duplicati",
@@ -2048,7 +2067,7 @@
       "linear": "Lineare",
       "liquify": "Fluidifica",
       "luminance": "Luminanza",
-      "matchBrush": "Pennello di corrispondenza",
+      "matchBrush": "Pennello intelligente",
       "others": "Altri",
       "quickErase": "Cancellazione Rapida",
       "quickEraser": "Gomma Rapida",
@@ -2572,6 +2591,7 @@
     },
     "keybinds": {
       "actions": {
+        "add_to_target_album": "Aggiungi all'Album di Destinazione",
         "auto_straighten": "Raddrizza automaticamente",
         "brush_size_down": "Riduci dimensione pennello",
         "brush_size_up": "Aumenta dimensione pennello",
@@ -2685,6 +2705,7 @@
         "video_export_frame": "Esporta fotogramma",
         "video_copy_adjustments": "Copia regolazioni",
         "video_paste_adjustments": "Incolla regolazioni sulla selezione",
+        "video_paste_properties": "Incolla proprietà sulla selezione",
         "video_freeze_frame": "Fermo immagine all'indicatore di riproduzione",
         "video_insert": "Inserisci il media attivo all'indicatore di riproduzione",
         "video_overwrite": "Sovrascrivi con il media attivo all'indicatore di riproduzione",
@@ -2785,6 +2806,8 @@
           "description": "Esegue maschere, tagging e semplici sostituzioni generative su questo computer.",
           "gpuAcceleration": "Accelerazione GPU",
           "gpuAccelerationDesc": "Esegue riduzione del rumore, maschere, mappe di profondità e tagging sulla scheda grafica. Disattivala se le funzioni IA si bloccano o danno risultati errati.",
+          "objectRemoval": "Rimozione oggetti IA",
+          "objectRemovalDesc": "La cancellazione rapida e l'inpainting semplice rimuovono anche ombre e riflessi e ricostruiscono uno sfondo più realistico. Scarica 2,7 GB al primo utilizzo e funziona meglio con almeno 8 GB di memoria grafica.",
           "title": "AI Integrata"
         },
         "description": "Scegli dove vengono eseguite le funzioni IA.",
@@ -2836,6 +2859,8 @@
         "autoLensCorrectionDesc": "Corregge distorsione, aberrazione cromatica e vignettatura con il profilo dell'obiettivo presente nei metadati di ogni foto.",
         "cameraDefaults": "Valori predefiniti per fotocamera",
         "cameraDefaultsDesc": "Le foto di queste fotocamere ricevono un proprio preset; le altre fotocamere usano il preset predefinito.",
+        "cameraMatch": "Riprendi l'aspetto della fotocamera",
+        "cameraMatchDesc": "I file RAW non modificati partono dalla luminosità e dai colori del JPEG che la fotocamera vi ha incorporato.",
         "cameraPresetMissing": "Il preset scelto è stato eliminato, quindi questa fotocamera usa il preset predefinito.",
         "description": "Con i valori predefiniti impostati, le miniature RAW vengono generate invece di usare le anteprime incorporate, quindi all'inizio si caricano più lentamente.",
         "lensCorrection": "Correzione automatica dell'obiettivo",
@@ -2976,7 +3001,7 @@
       "amount": "Quantità",
       "clearCustomTooltip": "Svuota elenco parole chiave IA",
       "customList": "Elenco personalizzato di parole chiave IA",
-      "customListDesc": "Se impostato, i suggerimenti di parole chiave IA usano solo queste parole chiave invece dell'elenco integrato. Solo in inglese.",
+      "customListDesc": "I suggerimenti di parole chiave IA considerano anche queste parole chiave, oltre all'elenco integrato. Solo in inglese.",
       "noCustomTags": "Nessuna parola chiave IA personalizzata, viene usato l'elenco integrato",
       "removeCustomTooltip": "Rimuovi parola chiave \"{{tag}}\"",
       "title": "Parole chiave",
@@ -3013,7 +3038,8 @@
         "you": "Per utilizzare e supportare RapidRAW. Il tuo interesse mantiene questo progetto vivo e in evoluzione.",
         "youLabel": "Te",
         "deepfilternet": "Per il modello di miglioramento del parlato che separa le voci dal rumore di fondo nell'audio dei video (MIT/Apache-2.0).",
-        "demucs": "Per il modello Hybrid Transformer Demucs che separa la musica in batteria, basso, voce e altri strumenti (MIT)."
+        "demucs": "Per il modello Hybrid Transformer Demucs che separa la musica in batteria, basso, voce e altri strumenti (MIT).",
+        "depthAnything3": "Per il modello di profondità monoculare alla base delle normali di superficie dell'effetto Relight e della Camera 3D di Ken Burns (Apache-2.0)."
       },
       "title": "Ringraziamenti Speciali"
     },
@@ -3035,7 +3061,7 @@
         "description": "Invia valutazioni, contrassegni, etichette colore, parole chiave e album ai cataloghi Lightroom Classic importati.",
         "install": "Installa il plug-in di Lightroom…",
         "chooseFolder": "Scegli la cartella Modules di Lightroom",
-        "installed": "Plug-in installato in {{path}}",
+        "installed": "Plug-in installato in {{path}}. Verrà caricato al prossimo avvio di Lightroom.",
         "pluginMissing": "Plug-in di Lightroom non installato",
         "applying": "Lightroom sta applicando le modifiche…",
         "missing_one": "{{count}} foto non presente in questo catalogo",
@@ -3648,7 +3674,8 @@
         "beats": "Rilevamento battiti",
         "upload": "Caricamento su Immich",
         "voice": "Separazione della voce",
-        "instruments": "Separazione degli strumenti"
+        "instruments": "Separazione degli strumenti",
+        "scene": "Scena 3D"
       }
     },
     "keyframes": {
@@ -3846,6 +3873,8 @@
       "missing": "Mancante",
       "nextFrame": "Fotogramma successivo",
       "paste": "Incolla",
+      "pasteAllProperties": "Tutte",
+      "pasteProperties": "Incolla proprietà",
       "playInToOut": "Riproduci da attacco a stacco",
       "playbackSettings": "Qualità di riproduzione",
       "previousFrame": "Fotogramma precedente",
@@ -4029,7 +4058,24 @@
       "mixed": "Misto",
       "beatsFailed": "Impossibile trovare i battiti.",
       "noBeats": "Nessun battito trovato.",
-      "customLayout": "Layout personalizzato"
+      "customLayout": "Layout personalizzato",
+      "camera": {
+        "title": "Camera 3D",
+        "moves": {
+          "pushIn": "Avvicina",
+          "pullOut": "Allontana",
+          "orbitLeft": "Orbita a sinistra",
+          "orbitRight": "Orbita a destra",
+          "rise": "Sali",
+          "swoop": "Arco",
+          "vertigo": "Vertigo",
+          "float": "Fluttua"
+        },
+        "push": "Carrello",
+        "zoom": "Zoom",
+        "parallax": "Parallasse",
+        "pivot": "Perno"
+      }
     },
     "presets": {
       "applyToSelection": "Applica alle clip selezionate"
@@ -4166,8 +4212,12 @@
       "edit_one": "Modifica {{type}}",
       "edit_many": "Modifica {{count}} elementi",
       "edit_other": "Modifica {{count}} elementi",
-      "speed": "Cambia velocità",
-      "transition": "Modifica transizione",
+      "speed_one": "Cambia velocità",
+      "speed_many": "Cambia velocità",
+      "speed_other": "Cambia velocità",
+      "transition_one": "Modifica transizione",
+      "transition_many": "Modifica transizione",
+      "transition_other": "Modifica transizione",
       "split": "Dividi",
       "join": "Unisci",
       "timeline": "Modifica timeline",

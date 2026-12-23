@@ -1619,6 +1619,11 @@ export default function Editor({
         });
         const bounded = clampToBounds(next.positionX, next.positionY, next.scale);
         applyTransform(bounded.x, bounded.y, bounded.scale);
+      } else if (containerResized) {
+        const bounded = clampToBounds(posOldX, posOldY, scaleOld);
+        if (bounded.x !== posOldX || bounded.y !== posOldY || bounded.scale !== scaleOld) {
+          applyTransform(bounded.x, bounded.y, bounded.scale);
+        }
       }
     }
 

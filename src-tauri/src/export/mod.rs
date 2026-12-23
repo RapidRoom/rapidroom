@@ -31,7 +31,7 @@ use crate::adjustments::lut_processing::{export_adjustments_as_lut, get_or_load_
 use crate::app::launch_request::HeadlessExportSession;
 use crate::app::settings::load_settings;
 use crate::app::state::AppState;
-use crate::decode::as_shot::as_shot;
+use crate::decode::as_shot::as_shot_for;
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::prepare_base_image;
 use crate::export::encode::{save_image_with_metadata, set_timestamps_from_exif};
@@ -131,8 +131,12 @@ fn process_image_for_export_pipeline(
     renders
         .iter()
         .map(|(render, output_precision)| {
-            let mut all_adjustments =
-                get_all_adjustments_from_json(js_adjustments, is_raw, as_shot(path), *render);
+            let mut all_adjustments = get_all_adjustments_from_json(
+                js_adjustments,
+                is_raw,
+                as_shot_for(path, js_adjustments),
+                *render,
+            );
             all_adjustments.global.show_clipping = 0;
 
             process_and_get_dynamic_image_with_precision(
@@ -629,6 +633,7 @@ pub(crate) async fn export_images_impl(
                                 &app_handle_clone,
                                 &image_path_str,
                                 &mut adj,
+                                &cancellation_token_clone,
                             )
                             .map_err(|e| {
                                 format!("Failed to generate AI results for export: {}", e)
@@ -683,8 +688,12 @@ pub(crate) async fn export_images_impl(
                 if !is_current_edit
                     && matches!(adjustments_mode, ExportAdjustmentsMode::UseSidecars { .. })
                 {
-                    crate::ai::jobs::ensure_ready(&app_handle_clone, &image_path_str)
-                        .map_err(|e| format!("Failed to generate AI results for export: {}", e))?;
+                    crate::ai::jobs::ensure_ready(
+                        &app_handle_clone,
+                        &image_path_str,
+                        &cancellation_token_clone,
+                    )
+                    .map_err(|e| format!("Failed to generate AI results for export: {}", e))?;
                     loaded = None;
                 }
 
@@ -831,15 +840,7 @@ pub(crate) async fn export_images_impl(
                         obj.insert("masks".to_string(), serde_json::json!([]));
                     }
 
-                    let actual_output_format = output_path
-                        .extension()
-                        .and_then(|extension| extension.to_str())
-                        .unwrap_or(output_format.as_str());
-
-                    rapidroom_export::validate_instagram_destination(
-                        &export_settings,
-                        actual_output_format,
-                    )?;
+                    rapidroom_export::validate_instagram_destination(&export_settings, &extension)?;
 
                     let final_image = process_image_for_export(
                         &source_path_str,
@@ -852,7 +853,7 @@ pub(crate) async fn export_images_impl(
                         &state,
                         is_raw,
                         &app_handle_clone,
-                        actual_output_format,
+                        &extension,
                     )?;
                     if !export_settings.export_masks {
                         base_image = None;
@@ -894,7 +895,7 @@ pub(crate) async fn export_images_impl(
                             &state,
                             is_raw,
                             &app_handle_clone,
-                            actual_output_format,
+                            &extension,
                         )?;
                         drop(original_base);
                         ensure_export_not_cancelled(&cancellation_token_clone)?;

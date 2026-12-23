@@ -3,6 +3,8 @@
     "basic": {
       "blacks": "黑色",
       "brightness": "亮度",
+      "cameraMatch": "符合相機",
+      "cameraMatchDesc": "使用相機本身 JPEG 的亮度與色彩",
       "contrast": "對比",
       "exposure": "曝光",
       "highlights": "亮部",
@@ -276,11 +278,13 @@
     "albums": {
       "alreadyAtRoot": "已在根目錄",
       "alreadyHere": "已在此處",
+      "current": "{{name}}（目前）",
       "deleteAlbum": "刪除相簿",
       "deleteGroup": "刪除組",
       "moveHere": "移動至此",
       "moveTo": "移動到...",
       "newAlbum": "新建相簿",
+      "newAlbumOrGroup": "新建相簿或組",
       "newGroup": "新建組",
       "renameAlbum": "重新命名相簿",
       "renameGroup": "重新命名組",
@@ -294,6 +298,7 @@
     "colors": {
       "blue": "藍色",
       "green": "綠色",
+      "none": "無標籤",
       "orange": "橙色",
       "pink": "粉色",
       "purple": "紫色",
@@ -791,6 +796,7 @@
       "clear": "清除歷史記錄",
       "clearFailed": "無法清除歷史記錄：{{err}}",
       "clearMessage": "將刪除此照片的所有歷史步驟。目前的編輯和快照會保留。",
+      "clearProjectMessage": "將刪除此專案的所有歷史步驟。專案本身保持不變。",
       "empty": "尚無歷史記錄",
       "imported": "匯入的編輯",
       "initial": "初始狀態",
@@ -835,7 +841,13 @@
         "eraser": "橡皮擦",
         "feather": "畫筆羽化",
         "flow": "流量",
-        "size": "畫筆大小"
+        "flowTooltip": "每一筆逐漸疊加遮罩",
+        "mode": "模式",
+        "normal": "一般",
+        "normalTooltip": "以全強度繪製遮罩",
+        "size": "畫筆大小",
+        "smart": "智慧",
+        "smartTooltip": "僅選取與塗抹區域相似的部分"
       },
       "comingSoon": "即將推出",
       "depthRange": {
@@ -854,7 +866,8 @@
         "grow": "擴張",
         "tolerance": "容差",
         "roundness": "圓度",
-        "points": "路徑"
+        "points": "路徑",
+        "flow": "流量"
       },
       "patches": {
         "copyName": "{{name}} 副本",
@@ -1762,7 +1775,9 @@
       },
       "counts": {
         "roots": "圖庫資料夾",
+        "foldersNotFound": "找不到的圖庫資料夾",
         "images": "照片",
+        "notFound": "磁碟上找不到的照片",
         "virtualCopies": "虛擬拷貝",
         "rated": "已評星",
         "picks": "留用",
@@ -1861,7 +1876,8 @@
         "redo": "重做",
         "deleted": "已刪除 {{name}}",
         "merged": "已將 {{name}} 合併至 {{target}}",
-        "removedFolder": "已從圖庫中移除 {{name}}"
+        "removedFolder": "已從圖庫中移除 {{name}}",
+        "addedToAlbum_other": "已將 {{count}} 張照片新增至 {{name}}"
       },
       "actions": {
         "addToAlbum_other": "將 {{count}} 張照片新增至 {{name}}",
@@ -1886,7 +1902,8 @@
       "cancelJob": "取消",
       "failed": "無法完成：{{err}}",
       "cantMoveFolder": "無法將 {{name}} 移動到此處",
-      "photoOffline": "此照片處於離線狀態。"
+      "alreadyInAlbum": "已在 {{name}} 中",
+      "fileOffline": "此檔案處於離線狀態。"
     },
     "duplicates": {
       "title": "重複項目",
@@ -1943,7 +1960,7 @@
       "linear": "線性",
       "liquify": "液化",
       "luminance": "亮度",
-      "matchBrush": "匹配筆刷",
+      "matchBrush": "智慧筆刷",
       "others": "其他",
       "quickErase": "快速擦除",
       "quickEraser": "快速橡皮擦",
@@ -2454,6 +2471,7 @@
     },
     "keybinds": {
       "actions": {
+        "add_to_target_album": "新增至目標相簿",
         "auto_straighten": "自動拉直",
         "brush_size_down": "減小畫筆大小",
         "brush_size_up": "增大畫筆大小",
@@ -2567,6 +2585,7 @@
         "video_export_frame": "匯出影格",
         "video_copy_adjustments": "複製調整",
         "video_paste_adjustments": "將調整貼上至選取項目",
+        "video_paste_properties": "將屬性貼上至選取項目",
         "video_freeze_frame": "在播放磁頭處停格",
         "video_insert": "在播放磁頭處插入目前媒體",
         "video_overwrite": "在播放磁頭處以目前媒體覆寫",
@@ -2667,6 +2686,8 @@
           "description": "在這台電腦上執行遮色片、標籤和簡單的生成式取代。",
           "gpuAcceleration": "GPU 加速",
           "gpuAccelerationDesc": "在顯示卡上執行降噪、遮色片、深度圖和標籤。如果 AI 功能當機或結果異常，請關閉此選項。",
+          "objectRemoval": "AI 物件移除",
+          "objectRemovalDesc": "快速擦除和基礎影像修復會同時移除陰影和倒影，並重建更真實的背景。首次使用時下載 2.7 GB，建議顯示記憶體不低於 8 GB。",
           "title": "內建 AI"
         },
         "description": "選擇 AI 功能的執行位置。",
@@ -2718,6 +2739,8 @@
         "autoLensCorrectionDesc": "依據每張照片中繼資料中的鏡頭描述檔，校正變形、色差與暗角。",
         "cameraDefaults": "依相機設定預設值",
         "cameraDefaultsDesc": "這些相機拍攝的照片使用各自的預設集；其他相機使用預設預設集。",
+        "cameraMatch": "符合相機觀感",
+        "cameraMatchDesc": "未編輯的 RAW 檔案以相機內嵌 JPEG 的亮度與色彩作為起點。",
         "cameraPresetMissing": "所選預設集已被刪除，因此此相機使用預設預設集。",
         "description": "設定預設值後，RAW 縮圖會重新算繪而不使用內嵌預覽，因此首次載入較慢。",
         "lensCorrection": "自動鏡頭校正",
@@ -2858,7 +2881,7 @@
       "amount": "數量",
       "clearCustomTooltip": "清除 AI 關鍵字清單",
       "customList": "自訂 AI 關鍵字清單",
-      "customListDesc": "設定後，AI 關鍵字建議只會使用這些關鍵字，而非內建清單。僅支援英文。",
+      "customListDesc": "AI 關鍵字建議除內建清單外，也會考慮這些關鍵字。僅支援英文。",
       "noCustomTags": "沒有自訂 AI 關鍵字，正在使用內建清單",
       "removeCustomTooltip": "移除關鍵字 \"{{tag}}\"",
       "title": "關鍵字",
@@ -2893,7 +2916,8 @@
         "you": "感謝您使用和支援 RapidRAW。您的關注使本專案持續發展。",
         "youLabel": "您",
         "deepfilternet": "感謝提供將影片音訊中的語音與背景雜訊分離的語音增強模型（MIT/Apache-2.0）。",
-        "demucs": "感謝提供將音樂分離為鼓、貝斯、人聲和其他樂器的 Hybrid Transformer Demucs 模型（MIT）。"
+        "demucs": "感謝提供將音樂分離為鼓、貝斯、人聲和其他樂器的 Hybrid Transformer Demucs 模型（MIT）。",
+        "depthAnything3": "為「重新打光」效果的表面法線和 Ken Burns 的 3D 鏡頭提供單目深度模型（Apache-2.0）。"
       },
       "title": "特別鳴謝"
     },
@@ -2915,7 +2939,7 @@
         "description": "將評分、標記、色彩標籤、關鍵字和相簿傳回已匯入的 Lightroom Classic 目錄。",
         "install": "安裝 Lightroom 外掛程式…",
         "chooseFolder": "選擇 Lightroom 的 Modules 資料夾",
-        "installed": "外掛程式已安裝至 {{path}}",
+        "installed": "外掛程式已安裝至 {{path}}。下次啟動 Lightroom 時會載入。",
         "pluginMissing": "未安裝 Lightroom 外掛程式",
         "applying": "Lightroom 正在套用變更…",
         "missing_other": "{{count}} 張相片不在此目錄中",
@@ -3510,7 +3534,8 @@
         "beats": "節拍偵測",
         "upload": "Immich 上傳",
         "voice": "語音分離",
-        "instruments": "樂器分離"
+        "instruments": "樂器分離",
+        "scene": "3D 場景"
       }
     },
     "keyframes": {
@@ -3706,6 +3731,8 @@
       "missing": "遺失",
       "nextFrame": "下一個影格",
       "paste": "貼上",
+      "pasteAllProperties": "全部",
+      "pasteProperties": "貼上屬性",
       "playInToOut": "從入點播放到出點",
       "playbackSettings": "播放品質",
       "previousFrame": "上一個影格",
@@ -3887,7 +3914,24 @@
       "mixed": "混合",
       "beatsFailed": "無法偵測節拍。",
       "noBeats": "找不到節拍。",
-      "customLayout": "自訂版面配置"
+      "customLayout": "自訂版面配置",
+      "camera": {
+        "title": "3D 鏡頭",
+        "moves": {
+          "pushIn": "推進",
+          "pullOut": "拉遠",
+          "orbitLeft": "向左環繞",
+          "orbitRight": "向右環繞",
+          "rise": "升起",
+          "swoop": "弧線",
+          "vertigo": "眩暈",
+          "float": "漂浮"
+        },
+        "push": "推拉",
+        "zoom": "縮放",
+        "parallax": "視差",
+        "pivot": "支點"
+      }
     },
     "presets": {
       "applyToSelection": "套用到選取的片段"
@@ -4015,8 +4059,8 @@
       "trim_other": "修剪 {{count}} 個項目",
       "edit_one": "編輯{{type}}",
       "edit_other": "編輯 {{count}} 個項目",
-      "speed": "變更速度",
-      "transition": "編輯轉場",
+      "speed_other": "變更速度",
+      "transition_other": "編輯轉場",
       "split": "分割",
       "join": "合併",
       "timeline": "編輯時間軸",

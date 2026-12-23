@@ -69,7 +69,7 @@ fn real_nind_highlight_excess_is_added_back_once() {
 
     // Before the fix: unclamped model input, excess added on top of an unclamped output.
     let mut before =
-        crate::ai::tiling::run_ai_denoise_with_progress(&source, 0.5, &session, &|_| {})
+        crate::ai::tiling::run_ai_denoise_with_progress(&source, 0.5, &session, &|_| true)
             .unwrap()
             .into_rgb32f();
     before
@@ -80,7 +80,7 @@ fn real_nind_highlight_excess_is_added_back_once() {
     let after = run_denoiser(
         &DynamicImage::ImageRgb32F(source.clone()),
         Some(&session),
-        &|_| {},
+        &|_| true,
     )
     .unwrap();
 

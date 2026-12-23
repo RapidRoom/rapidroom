@@ -734,6 +734,7 @@ pub fn undo_from_journal_with_intent(
     let reversed = journal.outcome.reversed();
     let sources: Vec<String> = reversed.files.iter().map(|c| c.from.clone()).collect();
     ensure_card_writable_for_paths(&sources)?;
+    crate::library::sidecars::ensure_online(&sources)?;
 
     let moving: HashSet<&str> = reversed.files.iter().map(|c| c.from.as_str()).collect();
     for change in &reversed.files {

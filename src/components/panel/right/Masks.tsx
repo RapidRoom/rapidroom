@@ -32,7 +32,7 @@ import { Mask, MaskType } from '../../../types/masks';
 
 export interface MaskParameterConfig {
   defaultValue: number;
-  key: 'feather' | 'grow' | 'intensity' | 'pressure' | 'roundness' | 'tolerance';
+  key: 'feather' | 'flow' | 'grow' | 'intensity' | 'pressure' | 'roundness' | 'tolerance';
   max: number;
   min: number;
   multiplier?: number;
@@ -42,7 +42,6 @@ export interface MaskParameterConfig {
 export interface SubMaskConfig {
   parameters?: MaskParameterConfig[];
   showBrushTools?: boolean;
-  showFlowControl?: boolean;
   hideFeather?: boolean;
   hideToolSwitch?: boolean;
   defaultFeather?: number;
@@ -102,8 +101,6 @@ export const MASK_BASIC_TYPES: Array<MaskType> = [
   { disabled: false, icon: Square, name: 'Rectangle', type: Mask.Rectangle },
   { disabled: false, icon: PenTool, name: 'Pen', type: Mask.Pen },
   { disabled: false, icon: Pentagon, name: 'Polygon', type: Mask.Polygon },
-  { disabled: false, icon: Droplets, name: 'Flow', type: Mask.Flow },
-  { disabled: false, icon: Magnet, name: 'Match Brush', type: Mask.MatchBrush },
 ];
 
 export const MASK_RANGE_TYPES: Array<MaskType> = [

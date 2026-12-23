@@ -960,6 +960,14 @@ pub async fn move_photos_to_date_folders(
     if !confirmed {
         return Err("Move confirmation is required".into());
     }
+    let photos: Vec<String> = preview
+        .moves
+        .iter()
+        .flat_map(|planned| &planned.photos)
+        .map(|photo| photo.to_string_lossy().into_owned())
+        .collect();
+    crate::library::sidecars::ensure_online(&photos)?;
+    crate::video::project_files::settle_writes(&photos)?;
     // Immich placeholders are downloaded first, as in the normal move.
     for planned in &preview.moves {
         for photo in &planned.photos {

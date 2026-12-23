@@ -88,7 +88,7 @@ fn a_panicking_generator_releases_the_key_and_waiters_get_an_error() {
 fn a_request_after_a_panic_generates_again() {
     let _ = panics_with_waiter("retry-key");
     let result = attempt(&TEST_CACHE, "retry-key", || Ok(Rgb32FImage::new(4, 4)));
-    assert!(matches!(result, Attempt::Ran(Ok(()))));
+    assert!(matches!(result, Attempt::Ran(Ok(true))));
     assert!(!TEST_CACHE.is_pending("retry-key"));
     let again = attempt(&TEST_CACHE, "retry-key", || panic!("already cached"));
     assert!(matches!(again, Attempt::Cached));

@@ -77,7 +77,7 @@ fn upscale_rolling_weights_and_tile_gamma_match_full_frame_bits() {
             ])
         });
         let expected = full_frame_reference(&input, params);
-        let actual = run_tiled(&input, params, 2, &|_| {}, predict).unwrap();
+        let actual = run_tiled(&input, params, 2, &|_| true, predict).unwrap();
         assert_eq!(actual.dimensions(), expected.dimensions());
         for (i, (&actual, &expected)) in actual.iter().zip(expected.iter()).enumerate() {
             assert_eq!(actual.to_bits(), expected.to_bits(), "{w}x{h} sample {i}");

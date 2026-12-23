@@ -14,8 +14,8 @@ use crate::library::listing::enqueue_metadata;
 use crate::library::sidecars::parse_virtual_path;
 use crate::library::thumbnails::{
     CHECKERBOARD_KEY, encode_thumbnail, generate_project_thumbnail,
-    generate_thumbnail_data_with_metadata, metadata_adjustments_bytes, regenerate_thumbnails,
-    resolve_unedited_metadata, thumbnail_render_key,
+    generate_thumbnail_data_with_metadata, regenerate_thumbnails, thumbnail_adjustments,
+    thumbnail_render_key,
 };
 use crate::metadata::sidecar::{ImageMetadata, is_image_edited};
 use crate::render::cache_utils::ThumbnailSourceFingerprint;
@@ -217,15 +217,15 @@ pub(crate) fn thumbnail_cache_hash(
 }
 
 pub(crate) fn thumbnail_adjustment_bytes(path_str: &str) -> Vec<u8> {
-    let (_, sidecar_path) = parse_virtual_path(path_str);
-    let mut metadata = fs::read_to_string(&sidecar_path)
+    let (source_path, sidecar_path) = parse_virtual_path(path_str);
+    // Reading a cloud placeholder would download it.
+    if is_cloud_placeholder(&sidecar_path) {
+        return Vec::new();
+    }
+    let metadata = fs::read_to_string(&sidecar_path)
         .ok()
         .and_then(|content| crate::metadata::sidecar::parse_sidecar(&content));
-    let mut adjustments_bytes = metadata_adjustments_bytes(&metadata);
-    if resolve_unedited_metadata(&mut metadata, path_str) {
-        adjustments_bytes = metadata_adjustments_bytes(&metadata);
-    }
-    adjustments_bytes
+    thumbnail_adjustments(metadata.as_ref(), &source_path)
 }
 
 /// Invalidate keys affected by a rename, including virtual copies and swaps.
@@ -310,6 +310,32 @@ pub(crate) fn thumbnail_embedded_preview(
         || crate::decode::raw_processing::get_raw_dimensions(file_bytes),
         |resolution| image_loader::safe_embedded_preview(file_bytes, path, Some(resolution)),
     )
+}
+
+/// The develop defaults an unedited photo is shown with, without its in-camera crop. `None` when
+/// it has edits, or when the defaults are the factory ones.
+pub(crate) fn unedited_look(
+    adjustments: Option<&serde_json::Value>,
+    source_path: &Path,
+) -> Option<serde_json::Value> {
+    (adjustments.is_none_or(crate::render::adjustment_utils::is_unedited)
+        && crate::adjustments::develop_defaults::is_customized(source_path))
+    .then(|| crate::render::adjustment_utils::uncropped_default_adjustments(source_path))
+}
+
+/// The camera's own preview for a raw whose recipe leaves the camera's look alone. It already
+/// has the in-camera crop.
+pub(crate) fn untouched_thumbnail(
+    adjustments: &serde_json::Value,
+    settings: &AppSettings,
+    source_path: &Path,
+) -> Option<DynamicImage> {
+    let untouched = adjustments.is_null()
+        || (crate::adjustments::develop_defaults::keeps_embedded_preview(source_path)
+            && crate::render::adjustment_utils::is_default_adjustments(adjustments, source_path));
+    untouched
+        .then(|| embedded_thumbnail(adjustments, settings, source_path))
+        .flatten()
 }
 
 /// The thumbnail-sized embedded preview of a raw file. On a network share
@@ -422,7 +448,7 @@ pub(crate) fn generate_single_thumbnail_and_cache_with(
     let sidecar_is_placeholder = is_cloud_placeholder(&sidecar_path);
 
     let mut metadata: Option<ImageMetadata> = None;
-    let (rating, is_edited, mut adjustments_bytes) = if sidecar_is_placeholder {
+    let (rating, is_edited, adjustments_bytes) = if sidecar_is_placeholder {
         enqueue_metadata(
             app_handle,
             path_str.to_string(),
@@ -439,7 +465,7 @@ pub(crate) fn generate_single_thumbnail_and_cache_with(
         let info = (
             crate::metadata::exif_processing::resolve_rating(&source_path, &meta),
             is_image_edited(&meta.adjustments, &source_path, is_raw, tm),
-            serde_json::to_vec(&meta.adjustments).unwrap_or_default(),
+            thumbnail_adjustments(Some(&meta), &source_path),
         );
         metadata = Some(meta);
         info
@@ -450,13 +476,9 @@ pub(crate) fn generate_single_thumbnail_and_cache_with(
                 &ImageMetadata::default(),
             ),
             false,
-            Vec::new(),
+            thumbnail_adjustments(None, &source_path),
         )
     };
-
-    if !sidecar_is_placeholder && resolve_unedited_metadata(&mut metadata, path_str) {
-        adjustments_bytes = metadata_adjustments_bytes(&metadata);
-    }
 
     if let Some(remote) =
         crate::integrations::immich::placeholder_thumbnail(app_handle, path_str, thumb_cache_dir)
@@ -632,6 +654,10 @@ fn thumbnail_proxy_min_dim(
 }
 
 #[cfg(test)]
+#[path = "rapidroom_thumbnails_raw_read_tests.rs"]
+mod raw_read_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::library::file_ops::read_file_mapped;
@@ -709,10 +735,10 @@ mod tests {
         let proxy_min = thumbnail_proxy_min_dim(&mmap, 1280, Some(&crop));
         let proxy = if input_dimensions.2 && proxy_min.is_some() {
             let image = crate::decode::raw_processing::develop_raw_image(
-                &mmap, true, 0.0, 0.0, true, None, None,
+                &mmap, true, 0.0, 0.0, true, None, false, None,
             )
             .unwrap()
-            .0;
+            .image;
             assert!(image.to_rgb32f().as_raw().iter().all(|v| v.is_finite()));
             let scale = crate::decode::raw_processing::get_fast_demosaic_scale_factor(
                 &mmap,

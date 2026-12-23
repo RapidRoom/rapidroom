@@ -7,7 +7,7 @@ use crate::library::rapidroom_delete::{self, DeleteOutcome};
 use anyhow::Result;
 use rayon::prelude::*;
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
@@ -59,6 +59,97 @@ fn indexed_image_count(path: &Path) -> Option<usize> {
     (dirs > 0 && unlisted == 0).then_some(count as usize)
 }
 
+fn indexed_children(path: &Path, show_image_counts: bool) -> Option<(Vec<FolderNode>, usize)> {
+    let (root, rel_path) = roots::locate_dir(path)?;
+    let (filter, extra) = rows::subtree_filter(&rel_path);
+    let dirs: Vec<(String, i64)> = index::get()?
+        .read(|conn| {
+            conn.prepare_cached(&format!(
+                "SELECT rel_path, photo_count FROM dirs WHERE {filter}"
+            ))?
+            .query_map(
+                rusqlite::params_from_iter(rows::subtree_params(&root.id, extra)),
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?
+            .collect()
+        })
+        .ok()?;
+    let counts: HashMap<&str, usize> = dirs
+        .iter()
+        .map(|(rel, count)| (rel.as_str(), *count as usize))
+        .collect();
+    let mut subdirs: HashMap<&str, Vec<&str>> = HashMap::new();
+    for (rel, _) in &dirs {
+        if let Some(parent) = roots::rel_parent(rel) {
+            subdirs.entry(parent).or_default().push(rel);
+        }
+    }
+    fn nodes(
+        path: &Path,
+        rel: &str,
+        subdirs: &HashMap<&str, Vec<&str>>,
+        counts: &HashMap<&str, usize>,
+        show_image_counts: bool,
+    ) -> Vec<FolderNode> {
+        let mut children: Vec<FolderNode> = subdirs
+            .get(rel)
+            .into_iter()
+            .flatten()
+            .map(|child| {
+                let name = child.rsplit_once('/').map_or(*child, |(_, name)| name);
+                let child_path = path.join(name);
+                let grand_children = nodes(&child_path, child, subdirs, counts, show_image_counts);
+                let image_count = if show_image_counts { counts[child] } else { 0 };
+                FolderNode {
+                    name: name.to_string(),
+                    path: child_path.to_string_lossy().into_owned(),
+                    has_subdirs: !grand_children.is_empty(),
+                    children: grand_children,
+                    is_dir: true,
+                    image_count,
+                    modified: 0,
+                    created: 0,
+                    offline: true,
+                }
+            })
+            .collect();
+        children.sort_by_key(|a| a.name.to_lowercase());
+        children
+    }
+    let own_count = if show_image_counts {
+        counts.get(rel_path.as_str()).copied().unwrap_or(0)
+    } else {
+        0
+    };
+    Some((
+        nodes(path, &rel_path, &subdirs, &counts, show_image_counts),
+        own_count,
+    ))
+}
+
+fn folder_children(
+    path: &Path,
+    offline: bool,
+    expanded_folders: &HashSet<&str>,
+    show_image_counts: bool,
+    prefetch_one_level: bool,
+) -> Result<(Vec<FolderNode>, usize), String> {
+    if offline {
+        return indexed_children(path, show_image_counts)
+            .ok_or_else(|| format!("Directory is offline: {}", path.display()));
+    }
+    if !path.is_dir() {
+        return Err(format!("Directory does not exist: {}", path.display()));
+    }
+    scan_dir_lazy(
+        path,
+        expanded_folders,
+        show_image_counts,
+        prefetch_one_level,
+    )
+    .map_err(|e| e.to_string())
+}
+
 fn scan_dir_lazy(
     path: &Path,
     expanded_folders: &HashSet<&str>,
@@ -86,9 +177,7 @@ fn scan_dir_lazy(
         }
 
         if file_type.is_dir() {
-            if !is_skipped_dir(&entry) {
-                subdirs.push(entry);
-            }
+            subdirs.push(entry);
         } else if show_image_counts
             && file_type.is_file()
             && crate::decode::formats::is_supported_image_file(&file_name)
@@ -99,6 +188,7 @@ fn scan_dir_lazy(
 
     let mut children_folders = subdirs
         .into_par_iter()
+        .filter(|entry| !is_skipped_dir(entry))
         .filter_map(|entry| {
             let meta = entry.metadata().ok()?;
             let mod_time = meta.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
@@ -170,12 +260,17 @@ fn get_folder_tree_sync(
     show_image_counts: bool,
 ) -> Result<FolderNode, String> {
     let root_path = Path::new(&path);
-    if !root_path.is_dir() {
-        return Err(format!("Directory does not exist: {}", path));
-    }
+    let expanded_set: HashSet<&str> = expanded_folders.iter().map(|s| s.as_str()).collect();
+    let offline = roots::unavailable_root(root_path).is_some();
+    let (children, own_count) =
+        folder_children(root_path, offline, &expanded_set, show_image_counts, true)?;
 
-    let (modified, created) = root_path
-        .metadata()
+    let metadata = if offline {
+        None
+    } else {
+        root_path.metadata().ok()
+    };
+    let (modified, created) = metadata
         .map(|m| {
             let mod_time = m.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
             let cre_time = m.created().unwrap_or(mod_time);
@@ -191,11 +286,6 @@ fn get_folder_tree_sync(
             )
         })
         .unwrap_or((0, 0));
-
-    let expanded_set: HashSet<&str> = expanded_folders.iter().map(|s| s.as_str()).collect();
-
-    let (children, own_count) = scan_dir_lazy(root_path, &expanded_set, show_image_counts, true)
-        .map_err(|e| e.to_string())?;
 
     let has_subdirs = children.iter().any(|c| c.is_dir);
 
@@ -220,7 +310,7 @@ fn get_folder_tree_sync(
         has_subdirs,
         modified,
         created,
-        offline: false,
+        offline,
     })
 }
 
@@ -259,6 +349,7 @@ fn get_folder_tree_with_snapshot(
                 None => Ok(node),
             }
         }
+        Ok(node) if node.offline => Ok(node),
         Ok(node) => live(node),
         Err(error) => match crate::library::offline::offline_folder_rows(app_handle, &path, true) {
             Some(count) => Ok(offline_node(path, count)),
@@ -274,15 +365,11 @@ pub async fn get_folder_children(
     show_image_counts: bool,
 ) -> Result<Vec<FolderNode>, String> {
     match tauri::async_runtime::spawn_blocking(move || {
-        let root_path = Path::new(&path);
-        if !root_path.is_dir() {
-            return Err(format!("Directory does not exist: {}", path));
-        }
         let expanded_set: HashSet<&str> = expanded_folders.iter().map(String::as_str).collect();
-        let (children, _) = scan_dir_lazy(root_path, &expanded_set, show_image_counts, false)
-            .map_err(|e| e.to_string())?;
-
-        Ok(children)
+        let path = Path::new(&path);
+        let offline = roots::unavailable_root(path).is_some();
+        folder_children(path, offline, &expanded_set, show_image_counts, false)
+            .map(|(children, _)| children)
     })
     .await
     {
@@ -369,6 +456,7 @@ pub fn create_folder(path: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn rename_folder(path: String, new_name: String, app_handle: AppHandle) -> Result<(), String> {
+    crate::video::project_files::settle_writes(&[&path])?;
     let new_folder_str = rename_folder_on_disk(&path, &new_name)?;
     sync_album_path_changes(&app_handle, None, None, Some((&path, &new_folder_str)));
     Ok(())
@@ -400,6 +488,7 @@ pub(crate) fn rename_folder_on_disk(path: &str, new_name: &str) -> Result<String
 
 #[tauri::command]
 pub fn delete_folder(path: String, app_handle: AppHandle) -> Result<DeleteOutcome, String> {
+    crate::video::project_files::settle_writes(&[&path])?;
     let outcome = delete_folder_on_disk(&path)?;
     if outcome.not_trashed.is_empty() {
         crate::catalog::index::note_paths_deleted(&[PathBuf::from(&path)]);
@@ -429,6 +518,7 @@ pub fn move_folder(
     if target.exists() {
         return Err("A folder with that name already exists.".to_string());
     }
+    crate::video::project_files::settle_writes(&[source])?;
     fs::rename(source, &target).map_err(|e| e.to_string())?;
     crate::catalog::index::note_paths_moved(&[(source.to_path_buf(), target.clone())]);
     let target = target.to_string_lossy().into_owned();
@@ -521,6 +611,7 @@ pub(crate) fn delete_folder_on_disk(path: &str) -> Result<DeleteOutcome, String>
 #[tauri::command]
 pub fn delete_folder_permanently(path: String, app_handle: AppHandle) -> Result<(), String> {
     ensure_card_tree_writable(Path::new(&path))?;
+    crate::video::project_files::settle_writes(&[&path])?;
     fs::remove_dir_all(&path).map_err(|e| e.to_string())?;
 
     crate::catalog::index::note_paths_deleted(&[PathBuf::from(&path)]);

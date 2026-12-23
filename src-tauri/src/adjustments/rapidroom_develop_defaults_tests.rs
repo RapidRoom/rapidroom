@@ -35,7 +35,23 @@ fn rule(make: &str, model: &str, preset_id: Option<&str>) -> CameraDefaults {
 #[test]
 fn overlay_is_empty_without_customisation() {
     assert!(build_overlay(None, false, &[]).is_empty());
-    assert!(build(&DevelopDefaultsSettings::default(), &[]).is_empty());
+    let settings = DevelopDefaultsSettings {
+        camera_match: false,
+        ..Default::default()
+    };
+    assert!(build(&settings, &[]).is_empty());
+}
+
+/// The one switch for "Match camera": on by default, for raws only.
+#[test]
+fn camera_match_is_the_only_default_of_an_uncustomised_raw() {
+    let defaults = build(&DevelopDefaultsSettings::default(), &[]);
+    let (overlay, source) = defaults.pick(true, || None);
+    let overlay = overlay.unwrap();
+    assert_eq!(overlay.get(CAMERA_MATCH_KEY), Some(&json!(true)));
+    assert_eq!(overlay.len(), 1);
+    assert_eq!(source, DefaultsSource::Factory);
+    assert!(defaults.pick(false, || None).0.is_none());
 }
 
 #[test]
@@ -155,6 +171,7 @@ fn camera_rule_with_deleted_preset_uses_the_all_cameras_preset() {
     ))];
     let settings = DevelopDefaultsSettings {
         preset_id: Some("all".to_string()),
+        camera_match: false,
         cameras: vec![rule("Sony", "ILCE-7M4", Some("deleted"))],
         ..Default::default()
     };
@@ -179,6 +196,7 @@ fn camera_rule_with_no_preset_means_factory_for_that_camera() {
     ))];
     let settings = DevelopDefaultsSettings {
         preset_id: Some("all".to_string()),
+        camera_match: false,
         cameras: vec![rule("Fujifilm", "X-T5", Some(""))],
         ..Default::default()
     };

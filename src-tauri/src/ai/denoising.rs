@@ -5,10 +5,9 @@ use crate::app::state::AppState;
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::load_base_image_from_bytes;
 use crate::library::sidecars::parse_virtual_path;
-use crate::render::image_processing::apply_cpu_default_raw_processing;
 use base64::{Engine as _, engine::general_purpose};
 use image::{DynamicImage, GenericImageView, ImageFormat, Rgb, Rgb32FImage};
-use ort::session::{RunOptions, Session};
+use ort::session::RunOptions;
 use rayon::prelude::*;
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -228,7 +227,7 @@ fn event_sink(app_handle: &AppHandle) -> EventSink {
 #[derive(Clone)]
 enum DenoiseModels {
     Basic,
-    LegacyAi(Arc<Mutex<Session>>),
+    LegacyAi(Arc<Mutex<crate::ai::models::ModelSession>>),
     Tree {
         sessions: crate::ai::tree_denoise::Models,
         fast: bool,
@@ -381,19 +380,12 @@ async fn run_single_denoise(
     state: &AppState,
 ) -> Result<(), String> {
     let ai_session = denoise_session(&options, &job, &app_handle, state).await?;
-    let (source_path, _) = parse_virtual_path(&path);
-    let path_str = source_path.to_string_lossy().to_string();
     let denoise_result_handle = state.denoise_result.clone();
 
     tokio::task::spawn_blocking(move || {
         let outcome = denoise_image(&path, &options, &app_handle, ai_session, &job).and_then(
             |(image, original, raw)| {
-                let payload = build_previews(
-                    &image,
-                    original,
-                    uses_default_raw_tone(is_raw_file(&path_str), &options.method),
-                    &job,
-                )?;
+                let payload = build_previews(&image, original, &job)?;
                 store_result(
                     &denoise_result_handle,
                     &job,
@@ -536,13 +528,9 @@ fn run_batch(
             }
         };
 
-        if source_sidecar_path.exists()
-            && let Some(output_path_str) = output_path.to_str()
-        {
-            let (_, dest_sidecar_path) = parse_virtual_path(output_path_str);
-            if let Err(e) = copy_sidecar_to_new_output(&source_sidecar_path, &dest_sidecar_path) {
-                log::warn!("Failed to copy sidecar file for denoised image: {}", e);
-            }
+        let developed = is_raw && matches!(image, DenoisedOutput::Image(_));
+        if let Err(e) = copy_edits_to_output(&source_sidecar_path, &output_path, developed) {
+            log::warn!("Failed to copy sidecar file for denoised image: {}", e);
         }
 
         let _ = crate::metadata::exif_processing::write_rrexif_sidecar(&real_path, &output_path);
@@ -577,10 +565,43 @@ fn copy_denoised_sidecar(source: &Path, destination: &Path) -> std::io::Result<(
     fs::set_permissions(destination, fs::metadata(source)?.permissions())
 }
 
-/// Gives a freshly written output the source's edits. Never replaces a sidecar that already
-/// exists at the destination: those are edits the user made, and they stay.
+/// Gives a freshly written output the source's edits. A `developed` output already has the raw's
+/// tone mapper in it, so neither the edits nor the develop defaults may apply AgX again.
+fn copy_edits_to_output(source: &Path, output: &Path, developed: bool) -> std::io::Result<()> {
+    use crate::adjustments::develop_defaults::{TONE_MAPPER_KEY, resolve_in_place};
+    let (_, destination) = parse_virtual_path(&output.to_string_lossy());
+    let edited = source.exists();
+    if developed {
+        let mut metadata = if edited {
+            serde_json::from_slice(&denoised_sidecar_contents(source)?)?
+        } else {
+            serde_json::to_value(crate::metadata::sidecar::ImageMetadata::default())?
+        };
+        resolve_in_place(&mut metadata["adjustments"], output);
+        if metadata["adjustments"][TONE_MAPPER_KEY] == "agx" {
+            metadata["adjustments"][TONE_MAPPER_KEY] = "basic".into();
+            write_new_sidecar(&destination, &serde_json::to_vec_pretty(&metadata)?)?;
+            return if edited {
+                fs::set_permissions(destination, fs::metadata(source)?.permissions())
+            } else {
+                Ok(())
+            };
+        }
+    }
+    if edited {
+        copy_sidecar_to_new_output(source, &destination)
+    } else {
+        Ok(())
+    }
+}
+
 fn copy_sidecar_to_new_output(source: &Path, destination: &Path) -> std::io::Result<()> {
-    let contents = denoised_sidecar_contents(source)?;
+    write_new_sidecar(destination, &denoised_sidecar_contents(source)?)?;
+    fs::set_permissions(destination, fs::metadata(source)?.permissions())
+}
+
+/// Never replaces a sidecar that already exists: those are edits the user made, and they stay.
+fn write_new_sidecar(destination: &Path, contents: &[u8]) -> std::io::Result<()> {
     let _guard = crate::metadata::sidecar::lock_sidecar(destination)?;
     if destination.try_exists()? {
         return Err(std::io::Error::new(
@@ -588,8 +609,7 @@ fn copy_sidecar_to_new_output(source: &Path, destination: &Path) -> std::io::Res
             "the denoised file already has edits; keeping them",
         ));
     }
-    crate::metadata::sidecar::write_sidecar_locked(destination, &contents)?;
-    fs::set_permissions(destination, fs::metadata(source)?.permissions())
+    crate::metadata::sidecar::write_sidecar_locked(destination, contents)
 }
 
 /// Writes the result next to the source as `<stem>.<ext>`, or `<stem>_1.<ext>`, `<stem>_2.<ext>`...
@@ -695,13 +715,9 @@ fn save_denoised_next_to(
     )?;
 
     let (real_path, _) = crate::library::sidecars::parse_virtual_path(original_path_str);
-    if source_sidecar_path.exists()
-        && let Some(output_path_str) = output_path.to_str()
-    {
-        let (_, dest_sidecar_path) = crate::library::sidecars::parse_virtual_path(output_path_str);
-        if let Err(e) = copy_sidecar_to_new_output(&source_sidecar_path, &dest_sidecar_path) {
-            log::warn!("Failed to copy sidecar file for denoised image: {}", e);
-        }
+    let developed = is_raw && matches!(denoised_image, DenoisedOutput::Image(_));
+    if let Err(e) = copy_edits_to_output(&source_sidecar_path, &output_path, developed) {
+        log::warn!("Failed to copy sidecar file for denoised image: {}", e);
     }
 
     let _ = crate::metadata::exif_processing::write_rrexif_sidecar(
@@ -793,9 +809,43 @@ fn uses_default_raw_tone(is_raw: bool, method: &str) -> bool {
 }
 
 fn nind_raw_defaults(source_adjustments: &serde_json::Value) -> serde_json::Value {
+    use crate::render::adjustment_utils::CAMERA_MATCH_KEY;
     let mut defaults = crate::render::adjustment_utils::base_default_adjustments();
     crate::render::adjustment_utils::copy_exposure_policy(source_adjustments, &mut defaults);
+    if source_adjustments[CAMERA_MATCH_KEY] == true {
+        defaults[CAMERA_MATCH_KEY] = true.into();
+    }
     defaults
+}
+
+/// The look a photo without edits is shown with, or the look below its edits: exposure policy,
+/// camera match and tone mapper. The saved TIFF has it baked in, so it opens looking like the original.
+fn source_look(
+    image_path: &str,
+    overrides: &HashMap<String, serde_json::Value>,
+) -> serde_json::Value {
+    use crate::adjustments::develop_defaults::TONE_MAPPER_KEY;
+    let (source, _) = parse_virtual_path(image_path);
+    let adjustments = selected_exposure_policy(image_path, overrides);
+    let adjustments = crate::adjustments::develop_defaults::resolve(&adjustments, &source);
+    let mut look = nind_raw_defaults(&adjustments);
+    if adjustments[TONE_MAPPER_KEY] == "agx" {
+        look[TONE_MAPPER_KEY] = "agx".into();
+    }
+    look
+}
+
+/// Develops the linear result of a denoiser that worked on the decoded raw.
+fn develop_source_look(
+    image: DynamicImage,
+    path: &str,
+    look: &serde_json::Value,
+    settings: &crate::app::settings::AppSettings,
+) -> DynamicImage {
+    let mut image = crate::library::thumbnails::render_unedited(image, path, look, settings, true);
+    // The TIFF and the dialog's PNGs carry no profile, so readers take them as sRGB.
+    crate::render::image_processing::apply_working_display_to_srgb(&mut image, true);
+    image
 }
 
 fn nind_raw_view(
@@ -829,11 +879,11 @@ fn nind_raw_view(
     // Reuse the RAW renderer rather than approximating its display curve in
     // the save path. NIND receives the same encoded, default-developed look
     // that the original photo displays; its TIFF needs no second tone curve.
-    let default_adjustments = nind_raw_defaults(source_adjustments);
+    let default_adjustments = source_adjustments;
     let mut adjustments = crate::render::uniforms::get_all_adjustments_from_json(
-        &default_adjustments,
+        default_adjustments,
         true,
-        crate::decode::as_shot::as_shot(path),
+        crate::decode::as_shot::as_shot_for(path, default_adjustments),
         crate::render::options::resolve_render_options(settings, true),
     );
     adjustments.global.show_clipping = 0;
@@ -870,16 +920,30 @@ fn denoise_image(
     app_handle: &AppHandle,
     ai_session: DenoiseModels,
     job: &DenoiseJob,
-) -> Result<(DynamicImage, Rgb32FImage, Option<Vec<u8>>), String> {
-    denoise_image_with_settings(
+) -> Result<(DynamicImage, DynamicImage, Option<Vec<u8>>), String> {
+    let settings = load_settings(app_handle.clone()).unwrap_or_default();
+    let (image, original, raw) = denoise_image_with_settings(
         image_path,
         options,
         app_handle,
         ai_session,
         job,
-        load_settings(app_handle.clone()).unwrap_or_default(),
+        settings.clone(),
         None,
-    )
+    )?;
+    let (source, _) = parse_virtual_path(image_path);
+    let original = DynamicImage::ImageRgb32F(original);
+    let original = if uses_default_raw_tone(is_raw_file(&source), &options.method) {
+        develop_source_look(
+            original,
+            &source.to_string_lossy(),
+            &source_look(image_path, &options.exposure_policies),
+            &settings,
+        )
+    } else {
+        original
+    };
+    Ok((image, original, raw))
 }
 
 fn denoise_for_save(
@@ -954,6 +1018,8 @@ fn read_tree_dng(
         })?;
     let bytes = fs::read(&cached).map_err(|e| e.to_string())?;
     job.check()?;
+    // Added outside the cache, so the sensor DNGs and the queue's receipts stay valid.
+    let bytes = crate::ai::denoise_preview::with_camera_preview(bytes, source);
     Ok((cached, bytes))
 }
 
@@ -974,6 +1040,8 @@ fn read_okeinla_dng(
         })?;
     let bytes = fs::read(&cached).map_err(|e| e.to_string())?;
     job.check()?;
+    // Added outside the cache, so the sensor DNGs and the queue's receipts stay valid.
+    let bytes = crate::ai::denoise_preview::with_camera_preview(bytes, source);
     Ok((cached, bytes))
 }
 
@@ -1042,11 +1110,9 @@ fn denoise_image_with_settings(
             if let Some(recipe) = source_recipe {
                 recipe.render(path_str, &dynamic_img, &original_settings, app_handle, job)?
             } else {
-                let source_adjustments =
-                    selected_exposure_policy(image_path, &options.exposure_policies);
                 nind_raw_view(
                     path_str,
-                    &source_adjustments,
+                    &source_look(image_path, &options.exposure_policies),
                     &dynamic_img,
                     &original_settings,
                     app_handle,
@@ -1122,7 +1188,12 @@ fn denoise_image_with_settings(
         // linear result with the source recipe only after the native denoiser.
         out_dynamic = recipe.render(path_str, &out_dynamic, &original_settings, app_handle, job)?;
     } else if uses_default_raw_tone(is_raw, method) {
-        apply_cpu_default_raw_processing(&mut out_dynamic);
+        out_dynamic = develop_source_look(
+            out_dynamic,
+            path_str,
+            &source_look(image_path, &options.exposure_policies),
+            &original_settings,
+        );
     }
 
     Ok((out_dynamic, rgb_img_for_denoiser, raw_output))
@@ -1130,8 +1201,7 @@ fn denoise_image_with_settings(
 
 fn build_previews(
     out_dynamic: &DynamicImage,
-    original: Rgb32FImage,
-    is_raw: bool,
+    original_dynamic: DynamicImage,
     job: &DenoiseJob,
 ) -> Result<serde_json::Value, String> {
     job.progress("Finalizing data...");
@@ -1167,11 +1237,6 @@ fn build_previews(
     let data_url_denoised = format!("data:image/png;base64,{}", base64_str_denoised);
     job.check()?;
 
-    let mut original_dynamic = DynamicImage::ImageRgb32F(original);
-
-    if is_raw {
-        apply_cpu_default_raw_processing(&mut original_dynamic);
-    }
     let original_preview = if new_width != width {
         original_dynamic.resize(new_width, new_height, image::imageops::FilterType::Lanczos3)
     } else {
@@ -1826,6 +1891,237 @@ fn gaussian_blur_1ch(data: &[f32], width: usize, height: usize, sigma: f32) -> V
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adjustments::develop_defaults::with_factory_settings;
+    use crate::render::adjustment_utils::CAMERA_MATCH_KEY;
+
+    /// A raw with a camera preview, decoded once, so its camera match is known.
+    fn matched_raw(dir: &Path) -> String {
+        let source = dir.join("photo.dng");
+        let bytes = crate::ai::denoise_preview::tests::original(1);
+        fs::write(&source, &bytes).unwrap();
+        let path = source.to_string_lossy().into_owned();
+        let camera_match = crate::decode::raw_processing::read_camera_match(&bytes);
+        assert!(camera_match.is_some());
+        crate::decode::as_shot::record_camera_match(&path, &bytes, camera_match);
+        path
+    }
+
+    #[test]
+    fn a_baked_copy_takes_the_look_its_source_is_shown_with() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = matched_raw(dir.path());
+        let none = HashMap::new();
+        let matched = |look: serde_json::Value| look[CAMERA_MATCH_KEY] == true;
+        // Never edited: the default decides.
+        assert!(with_factory_settings(|| matched(source_look(&path, &none))));
+        assert!(!matched(source_look(&path, &none)));
+        // Edited: the recipe decides, the open editor's before the saved one.
+        let sidecar = parse_virtual_path(&path).1;
+        for (recipe, expected) in [
+            (serde_json::json!({"exposure": 0.5}), false),
+            (
+                serde_json::json!({"exposure": 0.5, "cameraMatch": false}),
+                false,
+            ),
+            (
+                serde_json::json!({"exposure": 0.5, "cameraMatch": true}),
+                true,
+            ),
+        ] {
+            let metadata = crate::metadata::sidecar::ImageMetadata {
+                adjustments: recipe,
+                ..Default::default()
+            };
+            fs::write(&sidecar, serde_json::to_string(&metadata).unwrap()).unwrap();
+            with_factory_settings(|| {
+                assert_eq!(matched(source_look(&path, &none)), expected);
+                let open = serde_json::json!({"baselineExposure": true, "cameraMatch": !expected});
+                let overrides = HashMap::from([(path.clone(), open)]);
+                assert_eq!(matched(source_look(&path, &overrides)), !expected);
+            });
+        }
+    }
+
+    #[test]
+    fn a_bm3d_copy_looks_like_its_original_and_gets_the_look_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = matched_raw(dir.path());
+        let settings = crate::app::settings::AppSettings::default();
+        let scene = DynamicImage::ImageRgb32F(Rgb32FImage::from_fn(16, 16, |x, y| {
+            let light = 0.004 + 0.5 * (x as f32 / 15.0).powi(2);
+            Rgb([light, light * (0.7 + y as f32 / 50.0), light * 0.8])
+        }));
+        let mut copies = Vec::new();
+        for with_match in [true, false] {
+            let original = |adjustments: serde_json::Value| {
+                // What the library shows for the untouched photo.
+                let mut shown = crate::library::thumbnails::render_unedited(
+                    scene.clone(),
+                    &path,
+                    &adjustments,
+                    &settings,
+                    true,
+                );
+                crate::render::image_processing::apply_working_display_to_srgb(&mut shown, true);
+                shown.to_rgb32f()
+            };
+            let develop = || {
+                let source = Path::new(&path);
+                let shown = original(crate::render::adjustment_utils::default_adjustments(source));
+                let look = source_look(&path, &HashMap::new());
+                (
+                    shown,
+                    develop_source_look(scene.clone(), &path, &look, &settings),
+                )
+            };
+            let (shown, developed) = if with_match {
+                with_factory_settings(develop)
+            } else {
+                develop()
+            };
+            let saved = write_denoised_output(
+                &DenoisedOutput::Image(developed),
+                dir.path(),
+                &format!("copy-{with_match}"),
+                true,
+                None,
+            )
+            .unwrap();
+            let saved_path = saved.to_string_lossy().into_owned();
+            // Even a recipe that asks for the match adds nothing to a developed file.
+            let reopened = crate::library::thumbnails::render_unedited(
+                image::open(&saved).unwrap(),
+                &saved_path,
+                &serde_json::json!({"cameraMatch": true}),
+                &settings,
+                false,
+            )
+            .to_rgb32f();
+            for (a, b) in shown.as_raw().iter().zip(reopened.as_raw()) {
+                assert!(
+                    (a.clamp(0.0, 1.0) - b).abs() < 1e-3,
+                    "{with_match}: {a} {b}"
+                );
+            }
+            copies.push(reopened);
+        }
+        let apart = copies[0]
+            .as_raw()
+            .iter()
+            .zip(copies[1].as_raw())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max);
+        assert!(apart > 0.02, "match on and off look the same: {apart}");
+    }
+
+    fn agx_defaults() -> crate::adjustments::develop_defaults::DevelopDefaultsSettings {
+        crate::adjustments::develop_defaults::DevelopDefaultsSettings {
+            preset_id: Some("agx".into()),
+            apply_to_non_raw: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_developed_copy_gets_its_tone_mapper_once_from_single_and_batch() {
+        use crate::adjustments::develop_defaults::{resolve, with_preset_settings};
+        let settings = crate::app::settings::AppSettings::default();
+        let scene = DynamicImage::ImageRgb32F(Rgb32FImage::from_fn(16, 16, |x, y| {
+            let light = 0.004 + 0.5 * (x as f32 / 15.0).powi(2);
+            Rgb([light, light * (0.7 + y as f32 / 50.0), light * 0.8])
+        }));
+        let render = |image: DynamicImage, path: &str, is_raw: bool| {
+            let sidecar = parse_virtual_path(path).1;
+            let edits = crate::metadata::sidecar::load_sidecar(&sidecar).adjustments;
+            let look = resolve(&edits, Path::new(path));
+            crate::library::thumbnails::render_unedited(image, path, &look, &settings, is_raw)
+        };
+        let agx = serde_json::json!({"toneMapper": "agx"});
+        let mut looks = Vec::new();
+        // No recipe: AgX comes from the develop defaults, which non-raw files get as well.
+        for recipe in [
+            Some(serde_json::json!({"toneMapper": "basic", "cameraMatch": true})),
+            Some(serde_json::json!({"toneMapper": "basic", "cameraMatch": false})),
+            Some(serde_json::json!({"toneMapper": "agx", "cameraMatch": true})),
+            Some(serde_json::json!({"toneMapper": "agx", "cameraMatch": false})),
+            None,
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = matched_raw(dir.path());
+            if let Some(recipe) = &recipe {
+                let metadata = serde_json::json!({"adjustments": recipe, "rating": 4});
+                fs::write(parse_virtual_path(&path).1, metadata.to_string()).unwrap();
+            }
+            with_preset_settings(&agx_defaults(), &agx, || {
+                let mut shown = render(scene.clone(), &path, true);
+                crate::render::image_processing::apply_working_display_to_srgb(&mut shown, true);
+                let shown = shown.to_rgb32f();
+                let develop = || {
+                    let look = source_look(&path, &HashMap::new());
+                    DenoisedOutput::Image(develop_source_look(
+                        scene.clone(),
+                        &path,
+                        &look,
+                        &settings,
+                    ))
+                };
+                let single = save_denoised_next_to(&path, &develop()).unwrap();
+                let batch = run_batch(&DenoiseJob::testing(), std::slice::from_ref(&path), |_| {
+                    Ok(develop())
+                });
+                for copy in [&single, &batch[0]] {
+                    let reopened = render(image::open(copy).unwrap(), copy, false).to_rgb32f();
+                    for (a, b) in shown.as_raw().iter().zip(reopened.as_raw()) {
+                        assert!((a.clamp(0.0, 1.0) - b).abs() < 1e-3, "{recipe:?}: {a} {b}");
+                    }
+                    let sidecar = parse_virtual_path(copy).1;
+                    let rating = crate::metadata::sidecar::load_sidecar(&sidecar).rating;
+                    assert_eq!(rating, if recipe.is_some() { 4 } else { 0 });
+                }
+                looks.push(shown);
+            });
+        }
+        // The recipes really look different, or this would prove nothing.
+        for (a, b) in [(0, 1), (0, 2), (1, 3), (2, 3)] {
+            let apart = looks[a].as_raw().iter().zip(looks[b].as_raw());
+            assert!(apart.map(|(a, b)| (a - b).abs()).fold(0.0, f32::max) > 0.02);
+        }
+    }
+
+    #[test]
+    fn nind_develops_a_raw_the_way_its_original_is_shown() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = matched_raw(dir.path());
+        let source = Path::new(&path);
+        let settings = crate::app::settings::AppSettings::default();
+        let developed = |look: &serde_json::Value| {
+            crate::render::uniforms::get_all_adjustments_from_json(
+                look,
+                true,
+                crate::decode::as_shot::as_shot_for(&path, look),
+                crate::render::options::resolve_render_options(&settings, true),
+            )
+        };
+        let views = || {
+            let look = source_look(&path, &HashMap::new());
+            let shown = crate::render::adjustment_utils::uncropped_default_adjustments(source);
+            (developed(&look), developed(&shown))
+        };
+        let (nind_on, shown_on) = with_factory_settings(views);
+        let (nind_off, shown_off) = views();
+        assert!(bytemuck::bytes_of(&nind_on) == bytemuck::bytes_of(&shown_on));
+        assert!(bytemuck::bytes_of(&nind_off) == bytemuck::bytes_of(&shown_off));
+        assert!(bytemuck::bytes_of(&nind_on) != bytemuck::bytes_of(&nind_off));
+
+        let agx = serde_json::json!({"toneMapper": "agx"});
+        let (nind_agx, shown_agx) = crate::adjustments::develop_defaults::with_preset_settings(
+            &agx_defaults(),
+            &agx,
+            views,
+        );
+        assert_eq!(nind_agx.global.tonemapper_mode, 1);
+        assert!(bytemuck::bytes_of(&nind_agx) == bytemuck::bytes_of(&shown_agx));
+    }
 
     #[test]
     fn nind_preserves_prepared_encoded_rgb() {

@@ -15,6 +15,7 @@ fn legacy_edits_keep_their_exposure_while_new_edits_follow_processing_settings()
             camera_baseline: None,
         },
         source_peak: 1.0,
+        camera_match: None,
     };
     let render = RenderOptions {
         tonemapper_override: None,
@@ -59,4 +60,51 @@ fn legacy_edits_keep_their_exposure_while_new_edits_follow_processing_settings()
         effective_baseline_exposure(&fresh, as_shot, BaselineOptions::default()),
         0.0
     );
+}
+
+/// Edits saved before "Match camera" existed carry no `cameraMatch` key. They
+/// must render exactly as before, on a raw that could be matched.
+#[test]
+fn edits_without_the_camera_match_key_ignore_an_available_match() {
+    use crate::decode::camera_match::{CameraMatch, ColorMatch};
+    let color = ColorMatch {
+        exposure: 3.0,
+        matrix: [[2.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 2.0]],
+    };
+    let unmatched = AsShot {
+        white_balance: WhiteBalance::reference(),
+        exposure: RawExposure {
+            scene_referred: true,
+            dng_baseline: Some(0.25),
+            highlight_preservation: 0.0,
+            camera_baseline: None,
+        },
+        source_peak: 1.0,
+        camera_match: None,
+    };
+    let matched = AsShot {
+        camera_match: Some(CameraMatch {
+            basic: color,
+            agx: color,
+            curve: std::array::from_fn(|i| i as f32),
+        }),
+        ..unmatched
+    };
+    let render = RenderOptions::default();
+    let uniforms = |adjustments: &Value, as_shot: AsShot| {
+        let all = get_all_adjustments_from_json(adjustments, true, as_shot, render);
+        bytemuck::bytes_of(&all).to_vec()
+    };
+    for tone_mapper in ["basic", "agx"] {
+        let edit = json!({ "exposure": 0.8, "baselineExposure": true, "toneMapper": tone_mapper });
+        assert_eq!(uniforms(&edit, matched), uniforms(&edit, unmatched));
+        for off in [json!(false), Value::Null] {
+            let mut edit = edit.clone();
+            edit[CAMERA_MATCH_KEY] = off;
+            assert_eq!(uniforms(&edit, matched), uniforms(&edit, unmatched));
+        }
+        let mut on = edit.clone();
+        on[CAMERA_MATCH_KEY] = json!(true);
+        assert_ne!(uniforms(&on, matched), uniforms(&on, unmatched));
+    }
 }

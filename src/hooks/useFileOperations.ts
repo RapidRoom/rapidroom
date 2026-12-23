@@ -77,6 +77,10 @@ const isOnNetworkShare = (paths: string[]) => {
   );
 };
 
+// Deleting an image also deletes its virtual copies.
+const isDeletedFrom = (deletedPaths: Array<string>, path: string) =>
+  deletedPaths.includes(path) || deletedPaths.includes(path.split('?vc=')[0]);
+
 export function useFileOperations(
   refreshImageList: () => Promise<void>,
   refreshAllFolderTrees: () => Promise<void>,
@@ -104,45 +108,77 @@ export function useFileOperations(
 
       // Determine the active path based on the current view
       const activePath = selectedImage && activeView === 'editor' ? selectedImage.path : libraryActivePath;
-      let nextImagePath: string | null = null;
+
       // A delete choice (#748) trashes the files its dialog listed, which can keep the selected
       // photo (RAW only, derivatives only) and take others.
       const removedPaths = options.choice ? (options.expectedFiles ?? []) : pathsToDelete;
-      // Deleting an image also deletes its virtual copies.
-      const isDeleted = (path: string) => removedPaths.includes(path) || removedPaths.includes(path.split('?vc=')[0]);
-      const isNextCandidate = (path: string) => !isDeleted(path) && (activeView !== 'editor' || canOpenInEditor(path));
 
-      if (activePath) {
-        const physicalPath = activePath.split('?vc=')[0];
-        const isActiveImageDeleted = removedPaths.some((p) => p === activePath || p === physicalPath);
+      const selectAfterDelete = (deletedPaths: Array<string>) => {
+        if (deletedPaths.length === 0) return;
+        let nextImagePath: string | null = null;
+        const isDeleted = (path: string) => isDeletedFrom(deletedPaths, path);
+        const isNextCandidate = (path: string) =>
+          !isDeleted(path) && (activeView !== 'editor' || canOpenInEditor(path));
 
-        if (isActiveImageDeleted) {
-          const currentIndex = sortedImageList.findIndex((img) => img.path === activePath);
-          if (currentIndex !== -1) {
-            const nextCandidate = sortedImageList.slice(currentIndex + 1).find((img) => isNextCandidate(img.path));
+        if (activePath) {
+          const physicalPath = activePath.split('?vc=')[0];
+          const isActiveImageDeleted = deletedPaths.some((p) => p === activePath || p === physicalPath);
 
-            if (nextCandidate) {
-              nextImagePath = nextCandidate.path;
-            } else {
-              const prevCandidate = sortedImageList
-                .slice(0, currentIndex)
-                .reverse()
-                .find((img) => isNextCandidate(img.path));
+          if (isActiveImageDeleted) {
+            const currentIndex = sortedImageList.findIndex((img) => img.path === activePath);
+            if (currentIndex !== -1) {
+              const nextCandidate = sortedImageList.slice(currentIndex + 1).find((img) => isNextCandidate(img.path));
 
-              if (prevCandidate) {
-                nextImagePath = prevCandidate.path;
+              if (nextCandidate) {
+                nextImagePath = nextCandidate.path;
+              } else {
+                const prevCandidate = sortedImageList
+                  .slice(0, currentIndex)
+                  .reverse()
+                  .find((img) => isNextCandidate(img.path));
+
+                if (prevCandidate) {
+                  nextImagePath = prevCandidate.path;
+                }
               }
+            }
+          } else {
+            nextImagePath = activePath;
+          }
+        }
+
+        if (selectedImage && activeView === 'editor') {
+          const physicalPath = selectedImage.path.split('?vc=')[0];
+          const isFileBeingEditedDeleted = deletedPaths.some((p) => p === selectedImage.path || p === physicalPath);
+
+          if (isFileBeingEditedDeleted) {
+            if (nextImagePath) {
+              handleImageSelect(nextImagePath);
+            } else {
+              handleBackToLibrary();
             }
           }
         } else {
-          nextImagePath = activePath;
+          if (nextImagePath) {
+            setLibrary({ multiSelectedPaths: [nextImagePath], libraryActivePath: nextImagePath });
+          } else {
+            setLibrary({ multiSelectedPaths: [], libraryActivePath: null });
+          }
+
+          if (selectedImage) {
+            const physicalPath = selectedImage.path.split('?vc=')[0];
+            if (deletedPaths.some((p) => p === selectedImage.path || p === physicalPath)) {
+              useEditorStore.getState().setEditor({ selectedImage: null });
+            }
+          }
         }
-      }
+      };
 
       try {
         const command = options.includeAssociated ? 'delete_files_with_associated' : 'delete_files_from_disk';
         let kept: Array<string> = [];
         let keptCount = 0;
+        const deletedPaths = () => removedPaths.filter((path) => !kept.includes(path));
         await followProjectDelete(
           removedPaths,
           async () => {
@@ -165,41 +201,17 @@ export function useFileOperations(
             kept = result.unfinishedRequests;
             keptCount = result.keptCount;
           },
-          () => removedPaths.filter((path) => !kept.includes(path)),
+          deletedPaths,
         );
         await refreshAlbumTree();
         await refreshImageList();
         if (keptCount > 0) toast.info(t('permanentDelete.kept', { count: keptCount }));
-        if (kept.length > 0) {
+        const isOpenPhotoKept =
+          !selectedImage || activeView !== 'editor' || !isDeletedFrom(deletedPaths(), selectedImage.path);
+        selectAfterDelete(deletedPaths());
+        if (kept.length > 0 && isOpenPhotoKept) {
           // The user kept some photos the trash refused; leave the selection on them.
           setLibrary({ multiSelectedPaths: kept, libraryActivePath: kept[0] });
-          return;
-        }
-
-        if (selectedImage && activeView === 'editor') {
-          const physicalPath = selectedImage.path.split('?vc=')[0];
-          const isFileBeingEditedDeleted = removedPaths.some((p) => p === selectedImage.path || p === physicalPath);
-
-          if (isFileBeingEditedDeleted) {
-            if (nextImagePath) {
-              handleImageSelect(nextImagePath);
-            } else {
-              handleBackToLibrary();
-            }
-          }
-        } else {
-          if (nextImagePath) {
-            setLibrary({ multiSelectedPaths: [nextImagePath], libraryActivePath: nextImagePath });
-          } else {
-            setLibrary({ multiSelectedPaths: [], libraryActivePath: null });
-          }
-
-          if (selectedImage) {
-            const physicalPath = selectedImage.path.split('?vc=')[0];
-            if (removedPaths.some((p) => p === selectedImage.path || p === physicalPath)) {
-              useEditorStore.getState().setEditor({ selectedImage: null });
-            }
-          }
         }
       } catch (err) {
         console.error('Failed to delete files:', err);

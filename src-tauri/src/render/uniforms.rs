@@ -1,7 +1,8 @@
 use crate::decode::as_shot::AsShot;
+use crate::decode::camera_match::{CameraMatch, KNOTS};
 use crate::decode::white_balance::{self, WhiteBalance};
 use crate::masks::generation::MaskDefinition;
-use crate::render::adjustment_utils::{effective_baseline_exposure, is_tool_active};
+use crate::render::adjustment_utils::{BaseLook, base_look, is_tool_active};
 use crate::render::color_space::{
     OutputTransform, TransferCurve, compression_uniform, srgb_decode, working_to_srgb,
 };
@@ -66,6 +67,31 @@ pub struct MonochromeSettings {
     _pad1: f32,
     _pad2: f32,
     _pad3: f32,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Pod, Zeroable, Default)]
+#[repr(C)]
+pub struct CameraMatchSettings {
+    matrix: GpuMat3,
+    curve: [[f32; 4]; KNOTS / 4],
+    pub enabled: u32,
+    white_level: f32,
+    hdr_knee_scene: f32,
+    hdr_knee_linear: f32,
+}
+
+impl CameraMatchSettings {
+    fn new(camera_match: &CameraMatch, agx: bool) -> Self {
+        let knee = camera_match.hdr_knee();
+        Self {
+            matrix: mat3_to_gpu_mat3(Mat3::from_cols_array_2d(&camera_match.color(agx).matrix)),
+            curve: bytemuck::cast(camera_match.curve),
+            enabled: 1,
+            white_level: camera_match.white_level(),
+            hdr_knee_scene: knee.scene,
+            hdr_knee_linear: knee.display,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Pod, Zeroable)]
@@ -182,6 +208,7 @@ pub struct GlobalAdjustments {
 
     pub monochrome: MonochromeSettings,
     pub frame_view: [[f32; 4]; 2],
+    pub camera_match: CameraMatchSettings,
     /// Purple then green: amount 0-1 (Lightroom 0-20), hue range lo, hi (0-1 of Lightroom's 0-100).
     pub defringe: [[f32; 4]; 2],
 }
@@ -541,12 +568,11 @@ fn get_global_adjustments_from_json(
     js_adjustments: &serde_json::Value,
     is_raw: bool,
     white_balance_gains: [f32; 3],
-    baseline_exposure: f32,
+    base: BaseLook,
     render: RenderOptions,
     source_peak: f32,
 ) -> GlobalAdjustments {
     let RenderOptions {
-        tonemapper_override,
         output_space,
         headroom,
         ..
@@ -628,7 +654,6 @@ fn get_global_adjustments_from_json(
         ColorCalibrationSettings::default()
     };
 
-    let tone_mapper = js_adjustments["toneMapper"].as_str().unwrap_or("basic");
     let output = OutputTransform::new(output_space, is_raw);
     let rgb_to_lms = white_balance::rgb_to_lms();
 
@@ -659,7 +684,7 @@ fn get_global_adjustments_from_json(
     GlobalAdjustments {
         lut_domain_min: [0.0; 4],
         lut_domain_max: [1.0, 1.0, 1.0, 0.0],
-        exposure: get_val("basic", "exposure", SCALES.exposure, None) + baseline_exposure,
+        exposure: get_val("basic", "exposure", SCALES.exposure, None) + base.exposure,
         brightness: get_val("basic", "brightness", SCALES.brightness, None),
         contrast: get_val("basic", "contrast", SCALES.contrast, None),
         highlights: get_val("basic", "highlights", SCALES.highlights, None),
@@ -757,8 +782,7 @@ fn get_global_adjustments_from_json(
         has_lut,
         lut_intensity,
 
-        tonemapper_mode: tonemapper_override
-            .unwrap_or_else(|| if tone_mapper == "agx" { 1 } else { 0 }),
+        tonemapper_mode: base.agx as u32,
         lut_is_scene_referred,
         vignette_center_x: get_val("vignette", "vignetteCenterX", 1.0, Some(0.5)),
         vignette_center_y: get_val("vignette", "vignetteCenterY", 1.0, Some(0.5)),
@@ -863,6 +887,10 @@ fn get_global_adjustments_from_json(
             MonochromeSettings::default()
         },
         frame_view: [[0.0; 4]; 2],
+        camera_match: base
+            .camera_match
+            .map(|camera_match| CameraMatchSettings::new(&camera_match, base.agx))
+            .unwrap_or_default(),
         defringe: defringe_uniform(js_adjustments, is_monochrome),
     }
 }
@@ -1059,7 +1087,7 @@ pub fn get_all_adjustments_from_json(
         js_adjustments,
         is_raw,
         white_balance::adaptation_log_gains(as_shot.white_balance, target_white_balance),
-        effective_baseline_exposure(js_adjustments, as_shot, render.baseline),
+        base_look(js_adjustments, is_raw, as_shot, render),
         render,
         as_shot.source_peak,
     );

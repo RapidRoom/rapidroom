@@ -26,9 +26,14 @@ RPM_LICENSE = 'AGPL-3.0-only'
 # machine must still install. The ICD loader is small and vendor-neutral, so it is Recommended.
 # Intel's runtime (hundreds of MB with its compiler) is Suggested only; people with an Intel GPU
 # install it for GPU AI. AppImages cannot declare dependencies.
+#
+# HEIC photos are decoded by the system's libheif, loaded when the first one is opened. Without it
+# only HEIC fails, with a message that names the package. Debian's and Ubuntu's libheif1 brings its
+# HEVC decoder along. Fedora's libheif has none; RPM Fusion's libheif-freeworld adds it.
 WEAK_DEPENDENCIES = {
-    'deb': {'Recommends': ['ocl-icd-libopencl1'], 'Suggests': ['intel-opencl-icd']},
-    'rpm': {'Recommends': ['libOpenCL.so.1()(64bit)'], 'Suggests': ['intel-opencl']},
+    'deb': {'Recommends': ['ocl-icd-libopencl1', 'libheif1'], 'Suggests': ['intel-opencl-icd']},
+    'rpm': {'Recommends': ['libOpenCL.so.1()(64bit)', 'libheif.so.1()(64bit)'],
+            'Suggests': ['intel-opencl', 'libheif-freeworld']},
 }
 
 
@@ -246,7 +251,7 @@ debuginfo, no build-id links: the restored native bytes must survive as-is.
 
 
 def check_weak_dependencies(package, kind):
-    """The finished package must carry the optional GPU dependencies, and none of them as hard ones."""
+    """The finished package must carry the optional dependencies, and none of them as hard ones."""
     if kind == 'deb':
         fields = {field: subprocess.check_output(['dpkg-deb', '--field', str(package), field], text=True)
                   for field in ('Depends', 'Recommends', 'Suggests')}

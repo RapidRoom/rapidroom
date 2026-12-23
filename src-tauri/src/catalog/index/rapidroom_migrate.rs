@@ -1,22 +1,29 @@
 use super::{create_schema, schema};
 use rusqlite::{Connection, TransactionBehavior};
 
-const ADDED_IMAGE_COLUMNS: [&str; 2] = ["rapidroom_stack", "rapidroom_capture_time_override"];
+const ADDED_IMAGE_COLUMNS: [&str; 3] = [
+    "thumb_key",
+    "rapidroom_stack",
+    "rapidroom_capture_time_override",
+];
 
 /// Brings a new or older catalog to the current schema in place. Keyword dismissals, XMP merge
 /// states, CLIP embeddings and the rows of offline folders exist only here, so an older catalog
 /// must never be rebuilt. The columns decide what is missing, not `user_version`: upstream's
 /// version 2 has `images.thumb_key`, while version 2 of an earlier RapidRoom build has
-/// `rapidroom_stack`. A catalog from a newer build keeps its version.
-///
-/// Next upstream sync: taking `thumb_key` must raise `SCHEMA_VERSION` above 3, and add the
-/// column here.
+/// `rapidroom_stack`, version 3 also has `rapidroom_capture_time_override`, and version 4 has all
+/// of them. A catalog from a newer build keeps its version.
 pub(super) fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     add_missing_columns(&tx)?;
     create_schema(&tx)?;
     let version: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version < schema::SCHEMA_VERSION {
+        // Audio files are no longer listed, and an offline folder is not listed again to drop them.
+        tx.execute_batch(
+            "DELETE FROM images WHERE file_id IN (SELECT file_id FROM files WHERE kind = 'audio');
+             DELETE FROM files WHERE kind = 'audio';",
+        )?;
         tx.execute_batch(&format!("PRAGMA user_version = {}", schema::SCHEMA_VERSION))?;
     }
     tx.commit()
@@ -59,6 +66,8 @@ INSERT INTO files (file_id, dir_id, name, size, mtime, kind, fp, exif, exif_stat
   VALUES (11, 7, 'DSC1.ARW', 100, 200, 'photo', 'fp1', '{"Model":"ILCE-7CM2"}', 1);
 INSERT INTO images (file_id, kind, rating, keywords, title, iso, added_at)
   VALUES (11, 'photo', 4, 'Places|Kyoto', 'Temple', 800, 1);
+INSERT INTO files (file_id, dir_id, name, size, mtime, kind) VALUES (12, 7, 'memo.wav', 1, 2, 'audio');
+INSERT INTO images (file_id, kind, title, added_at) VALUES (12, 'audio', 'Temple', 1);
 INSERT INTO xmp_state VALUES ('/mnt/nas/photos/japan/DSC1.xmp', 'abc', 5, 6, '{"rating":4}');
 INSERT INTO kw_embeds VALUES ('fp1', x'0102');
 INSERT INTO kw_text_embeds VALUES ('kyoto', x'0304');
@@ -70,6 +79,7 @@ INSERT INTO kw_dismissed VALUES ('fp1', 'Osaka');
         Upstream1,
         Upstream2,
         RapidRoom2,
+        RapidRoom3,
     }
 
     fn old_catalog(path: &Path, old: Old) {
@@ -90,6 +100,15 @@ INSERT INTO kw_dismissed VALUES ('fp1', 'Osaka');
                     "  from_ai TEXT,\n  rapidroom_stack TEXT,\n",
                 ),
                 r#"UPDATE images SET rapidroom_stack = '{"id":"s"}'; PRAGMA user_version = 2"#,
+            ),
+            Old::RapidRoom3 => (
+                V1.replace(
+                    "  from_ai TEXT,\n",
+                    "  from_ai TEXT,\n  rapidroom_stack TEXT,\n  rapidroom_capture_time_override TEXT,\n",
+                ),
+                r#"UPDATE images SET rapidroom_stack = '{"id":"s"}',
+                     rapidroom_capture_time_override = '2026-03-03T12:00:00';
+                   PRAGMA user_version = 3"#,
             ),
         };
         for batch in ["PRAGMA journal_mode = WAL", &schema, DATA, extra] {
@@ -132,27 +151,37 @@ INSERT INTO kw_dismissed VALUES ('fp1', 'Osaka');
             (name.as_str(), file.images[0].facts.rating),
             ("DSC1.ARW", 4)
         );
-        assert_eq!(file.images[0].facts.capture_time_override, None);
+        assert_eq!(dirs[0].files.len(), 1);
     }
 
     #[test]
     fn older_catalogs_are_upgraded_in_place_and_keep_their_data() {
-        for old in [Old::Upstream1, Old::Upstream2, Old::RapidRoom2] {
+        for old in [
+            Old::Upstream1,
+            Old::Upstream2,
+            Old::RapidRoom2,
+            Old::RapidRoom3,
+        ] {
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("index.db");
             old_catalog(&path, old);
             // The second round opens the upgraded catalog again.
             for _ in 0..2 {
                 let index = Index::open(&path).unwrap();
-                assert_eq!(text(&index, VERSION), "3");
+                assert_eq!(text(&index, VERSION), "4");
                 assert_data_kept(&index);
                 let stack = text(&index, "SELECT coalesce(rapidroom_stack, '') FROM images");
-                let expected = if old == Old::RapidRoom2 {
-                    r#"{"id":"s"}"#
-                } else {
-                    ""
+                let expected = match old {
+                    Old::RapidRoom2 | Old::RapidRoom3 => r#"{"id":"s"}"#,
+                    Old::Upstream1 | Old::Upstream2 => "",
                 };
                 assert_eq!(stack, expected);
+                let time = "SELECT coalesce(rapidroom_capture_time_override, '') FROM images";
+                let expected = match old {
+                    Old::RapidRoom3 => "2026-03-03T12:00:00",
+                    _ => "",
+                };
+                assert_eq!(text(&index, time), expected);
                 assert_eq!(text(&index, "SELECT listed_key FROM dirs"), "");
                 if old == Old::Upstream2 {
                     assert_eq!(text(&index, "SELECT thumb_key FROM images"), "thumb");
@@ -202,6 +231,49 @@ INSERT INTO kw_dismissed VALUES ('fp1', 'Osaka');
         assert_eq!(stored(), read);
     }
 
+    /// The thumbnail of an offline photo is found through `thumb_key`, so a catalog that lacked
+    /// the column has to fill it on the next listing, with or without a sidecar.
+    #[test]
+    fn thumbnail_keys_are_filled_for_edited_and_unedited_files() {
+        let _catalog = index::rapidroom_tests::catalog_guard();
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["edited.ARW", "unedited.ARW"] {
+            std::fs::write(dir.path().join(name), "raw").unwrap();
+        }
+        std::fs::write(
+            dir.path().join("edited.ARW.rrdata"),
+            r#"{"version":1,"rating":2,"adjustments":{"exposure":0.5}}"#,
+        )
+        .unwrap();
+        let ctx = crate::library::listing::ListingContext::current();
+        let stored = || -> Vec<(String, Option<String>)> {
+            crate::library::listing::refresh_dir(dir.path(), &ctx).unwrap();
+            index::barrier();
+            let (root, rel) = index::roots::locate_dir(dir.path()).unwrap();
+            let dirs = index::get()
+                .unwrap()
+                .read(|conn| rows::read_tree(conn, &root.id, &rel, false))
+                .unwrap();
+            let mut keys: Vec<_> = dirs[0]
+                .files
+                .iter()
+                .map(|(name, file)| (name.clone(), file.images[0].thumb_key.clone()))
+                .collect();
+            keys.sort();
+            keys
+        };
+        let first = stored();
+        assert_eq!(first.len(), 2);
+        assert!(first.iter().all(|(_, key)| key.is_some()));
+        assert_ne!(first[0].1, first[1].1);
+        index::submit_wait(1, |conn| {
+            conn.execute_batch("ALTER TABLE images DROP COLUMN thumb_key")?;
+            add_missing_columns(conn)
+        })
+        .unwrap();
+        assert_eq!(stored(), first);
+    }
+
     #[test]
     fn interrupted_and_newer_catalogs_are_kept_and_only_damaged_ones_are_rebuilt() {
         let dir = tempfile::tempdir().unwrap();
@@ -218,7 +290,7 @@ INSERT INTO kw_dismissed VALUES ('fp1', 'Osaka');
             .unwrap()
             .execute_batch("ALTER TABLE images ADD COLUMN rapidroom_stack TEXT")
             .unwrap();
-        for (version, expected) in [(0, "3"), (9, "9")] {
+        for (version, expected) in [(0, "4"), (9, "9")] {
             set_version(version);
             let index = Index::open(&path).unwrap();
             assert_eq!(text(&index, VERSION), expected);

@@ -194,6 +194,13 @@ jobs:
             echo "::error::.rpm must not hard-require OpenCL"
             exit 1
           fi
+          # HEIC needs the system's libheif, which is optional as well.
+          grep -Fq 'libheif1' <<< "$(dpkg-deb --field "$deb" Recommends)"
+          grep -Fq 'libheif.so.1()(64bit)' <<< "$(rpm -qp --recommends "$rpm")"
+          if { dpkg-deb --field "$deb" Depends; rpm -qp --requires "$rpm"; } | grep -Fq 'libheif'; then
+            echo "::error::packages must not hard-depend on libheif"
+            exit 1
+          fi
           (cd release-assets && sha256sum * > SHA256SUMS)
           cat release-assets/SHA256SUMS
 

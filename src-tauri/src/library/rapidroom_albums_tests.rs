@@ -162,6 +162,7 @@ fn empty_smart_album_mountpoint_is_unavailable_only_when_its_volume_is_gone() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().to_str().unwrap();
     let mount = |fs_type: &str| MountEntry {
+        root: "/".into(),
         mount_point: dir.path().to_path_buf(),
         fs_type: fs_type.to_string(),
         source: "test".to_string(),
@@ -186,6 +187,7 @@ fn smart_album_mountpoint_detection_resolves_scope_symlinks() {
     fs::create_dir(&target).unwrap();
     std::os::unix::fs::symlink(&target, &link).unwrap();
     let mounts = [MountEntry {
+        root: "/".into(),
         mount_point: target,
         fs_type: "autofs".to_string(),
         source: "test".to_string(),

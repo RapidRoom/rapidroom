@@ -228,6 +228,27 @@ export const createSubMask = (
   }
 };
 
+export const BRUSH_MODES = [Mask.Brush, Mask.Flow, Mask.MatchBrush];
+
+type MatchBrushFrame = Pick<Adjustments, 'rotation' | 'flipHorizontal' | 'flipVertical' | 'orientationSteps'>;
+
+const matchBrushFrame = (geometry: Partial<MatchBrushFrame>): MatchBrushFrame => ({
+  rotation: geometry.rotation || 0,
+  flipHorizontal: geometry.flipHorizontal || false,
+  flipVertical: geometry.flipVertical || false,
+  orientationSteps: geometry.orientationSteps || 0,
+});
+
+export const changeBrushMode = (subMask: SubMask, type: Mask, adjustments: Adjustments): Partial<SubMask> => {
+  const parameters = { ...createSubMask(type, { width: 0, height: 0 }).parameters, ...subMask.parameters };
+  if (type === Mask.Flow) {
+    parameters.lines = parameters.lines.map((line: { flow?: number }) => ({ ...line, flow: line.flow ?? 100 }));
+  }
+  if (type === Mask.MatchBrush) Object.assign(parameters, matchBrushFrame(parameters.anchor ?? adjustments));
+  const hasDefaultName = subMask.name === formatMaskTypeName(subMask.type);
+  return { type, parameters, ...(hasDefaultName && { name: formatMaskTypeName(type) }) };
+};
+
 const OFF_CANVAS = -10000;
 
 export const initialDrawParameters = (type: Mask): Record<string, unknown> | null => {
@@ -296,12 +317,7 @@ export const createPanelSubMask = (
     };
   }
 
-  if (type === Mask.MatchBrush && subMask.parameters) {
-    subMask.parameters.rotation = geometry?.rotation || 0;
-    subMask.parameters.flipHorizontal = geometry?.flipHorizontal || false;
-    subMask.parameters.flipVertical = geometry?.flipVertical || false;
-    subMask.parameters.orientationSteps = steps;
-  }
+  if (type === Mask.MatchBrush) Object.assign(subMask.parameters, matchBrushFrame(geometry ?? {}));
 
   if (type === Mask.AiDepth) {
     if (!subMask.parameters) subMask.parameters = {};

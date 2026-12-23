@@ -40,9 +40,9 @@ fn denoise_filters_right_and_bottom_edges_and_small_images() {
     let progress = ProgressReporter {
         counter: &counter,
         total_work: 1,
-        on_progress: &|_| {},
+        on_progress: &|_| true,
     };
-    let filtered = bm3d_process_joint(&channels, 40, 30, &params, &tables, &progress);
+    let filtered = bm3d_process_joint(&channels, 40, 30, &params, &tables, &progress).unwrap();
     let filtered_y = &filtered[0];
 
     for (px, py) in [(0, 0), (39, 0), (0, 29), (39, 29), (39, 15), (20, 29)] {
@@ -76,7 +76,7 @@ fn denoise_filters_right_and_bottom_edges_and_small_images() {
 
     // 8x8 is now filtered without panicking; <8px sides return without panicking.
     let small8 = noisy_image(8, 8);
-    let out8 = denoise(&small8, 0.8, &|_| {});
+    let out8 = denoise(&small8, 0.8, &|_| true).unwrap();
     assert_eq!(out8.dimensions(), (8, 8));
     let rmse = |img: &Rgb32FImage| -> f32 {
         let sum: f32 = (1..7)
@@ -91,7 +91,13 @@ fn denoise_filters_right_and_bottom_edges_and_small_images() {
     assert!(rmse(&out8) < rmse(&small8));
 
     let narrow = noisy_image(7, 20);
-    assert_eq!(denoise(&narrow, 0.5, &|_| {}).dimensions(), (7, 20));
+    assert_eq!(
+        denoise(&narrow, 0.5, &|_| true).unwrap().dimensions(),
+        (7, 20)
+    );
     let short = noisy_image(20, 7);
-    assert_eq!(denoise(&short, 0.5, &|_| {}).dimensions(), (20, 7));
+    assert_eq!(
+        denoise(&short, 0.5, &|_| true).unwrap().dimensions(),
+        (20, 7)
+    );
 }

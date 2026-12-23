@@ -21,7 +21,18 @@ fn edited(visibility: Option<serde_json::Value>) -> serde_json::Value {
 }
 
 fn global(adj: &serde_json::Value) -> GlobalAdjustments {
-    get_global_adjustments_from_json(adj, true, [0.0; 3], 0.0, RenderOptions::default(), 1.0)
+    get_global_adjustments_from_json(
+        adj,
+        true,
+        [0.0; 3],
+        BaseLook {
+            agx: false,
+            exposure: 0.0,
+            camera_match: None,
+        },
+        RenderOptions::default(),
+        1.0,
+    )
 }
 
 fn mask(adj: &serde_json::Value) -> MaskAdjustments {

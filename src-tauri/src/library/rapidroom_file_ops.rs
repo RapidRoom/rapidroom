@@ -8,7 +8,7 @@ use crate::decode::formats::is_video_project_file;
 use crate::library::albums::finalize_rename_albums;
 use crate::library::batch_rename::{
     RenameOptions, RenameOutcome, RenamePreview, UndoInfo, apply_plan_with_intent,
-    finalize_undo_record, plan_rename, undo_from_journal_with_intent, undo_info,
+    finalize_undo_record, load_journal, plan_rename, undo_from_journal_with_intent, undo_info,
 };
 use crate::library::file_ops::ImportSettings;
 #[cfg(test)]
@@ -1410,6 +1410,7 @@ pub fn rename_files(
     options: Option<RenameOptions>,
     app_handle: AppHandle,
 ) -> Result<RenameOutcome, String> {
+    crate::video::project_files::settle_writes(&paths)?;
     let _rename = RENAME_LOCK.lock().map_err(|e| e.to_string())?;
     let intent_path = rename_intent_path(&app_handle)?;
     recover_rename(&app_handle, &intent_path)?;
@@ -1428,7 +1429,34 @@ pub fn get_last_rename(app_handle: AppHandle) -> Option<UndoInfo> {
     undo_info(&rename_journal_path(&app_handle).ok()?)
 }
 
+#[cfg(test)]
+mod undo_rename_tests {
+    use super::*;
+
+    #[test]
+    fn an_undo_waits_for_the_files_under_their_current_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let journal = dir.path().join("last_rename.json");
+        assert!(renamed_files(&journal).is_empty());
+        let content = serde_json::json!({
+            "renamedAt": "1",
+            "outcome": { "images": [], "files": [{ "from": "/p/old.rrvideo", "to": "/p/new.rrvideo" }] },
+        });
+        fs::write(&journal, content.to_string()).unwrap();
+        assert_eq!(renamed_files(&journal), ["/p/new.rrvideo"]);
+    }
+}
+
+/// The files an undo moves back, where they are now.
+fn renamed_files(journal_path: &Path) -> Vec<String> {
+    load_journal(journal_path)
+        .map(|journal| journal.outcome.files.into_iter().map(|f| f.to).collect())
+        .unwrap_or_default()
+}
+
 pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> {
+    // A pending project save would write the project back under the name it is moved away from.
+    crate::video::project_files::settle_writes(&renamed_files(&rename_journal_path(&app_handle)?))?;
     let _rename = RENAME_LOCK.lock().map_err(|e| e.to_string())?;
     let intent_path = rename_intent_path(&app_handle)?;
     recover_rename(&app_handle, &intent_path)?;
@@ -4122,6 +4150,8 @@ pub fn new_output_tempfile(
     prefix: &str,
     suffix: &str,
 ) -> std::io::Result<tempfile::NamedTempFile> {
+    // A job queued while the drive was there may finish after it is gone.
+    crate::library::offline::refuse_offline_write(dir)?;
     let mut builder = tempfile::Builder::new();
     builder.prefix(prefix).suffix(suffix);
     #[cfg(unix)]
@@ -4210,6 +4240,7 @@ pub fn write_file_atomic_unmerged(path: &Path, contents: &[u8]) -> std::io::Resu
     if is_card_read_only_path(path) {
         return Err(card_read_only_io_error());
     }
+    crate::library::offline::refuse_offline_write(path)?;
     if path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("rrdata"))
@@ -4223,6 +4254,7 @@ pub fn write_file_atomic_unmerged(path: &Path, contents: &[u8]) -> std::io::Resu
     if is_card_read_only_path(&target) {
         return Err(card_read_only_io_error());
     }
+    crate::library::offline::refuse_offline_write(&target)?;
     let dir = target
         .parent()
         .filter(|dir| !dir.as_os_str().is_empty())
@@ -4479,6 +4511,8 @@ pub fn delete_files_by_choice(
     {
         return Err("Delete choices do not apply to Immich photos. Nothing was deleted.".into());
     }
+    crate::library::sidecars::ensure_online(&paths)?;
+    crate::video::project_files::settle_writes(&expected_files)?;
     let index = crate::export::derivatives::DerivativeIndex::load();
     let plan = crate::library::delete_choices::confirm_delete_choice(
         &paths,
@@ -4514,6 +4548,7 @@ pub fn delete_files_permanently(
         }
         ensure_card_writable(file)?;
     }
+    crate::video::project_files::settle_writes(&files)?;
     let failed = rapidroom_delete::delete_permanently(&files);
     let failed_paths: Vec<PathBuf> = failed.iter().map(|(path, _)| path.clone()).collect();
     let requests: HashSet<String> = requests.into_iter().collect();

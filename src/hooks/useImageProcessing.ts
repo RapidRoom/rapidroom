@@ -15,7 +15,7 @@ import {
   routeProgramRender,
   saveVideoLook,
 } from '../store/videoIntegration';
-import { Adjustments, COPYABLE_ADJUSTMENT_KEYS } from '../utils/adjustments';
+import { Adjustments, COPYABLE_ADJUSTMENT_KEYS, DetailsAdjustment } from '../utils/adjustments';
 import { includeWhiteBalanceOffsets } from '../utils/adjustmentCapture';
 import { Invokes } from '../types/invokes';
 import { Panel } from '../types/ui';
@@ -38,6 +38,14 @@ import { useClippingPreview } from './rapidroom/useClippingPreview';
 import { scopeMaskFor } from '../utils/rapidroom/scopeMask';
 
 const isWgpuRender = (buffer: ArrayBuffer) => new TextDecoder().decode(buffer.slice(0, 11)) === 'WGPU_RENDER';
+
+const AI_BASE_KEYS = [
+  DetailsAdjustment.AiDenoiseEnabled,
+  DetailsAdjustment.AiDenoiseMethod,
+  DetailsAdjustment.AiUpscaleEnabled,
+  DetailsAdjustment.ShakeReductionEnabled,
+  'activeTools',
+] as const;
 
 const isSameIgnoringCrop = (a: Adjustments, b: Adjustments) => {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)] as Array<keyof Adjustments>);
@@ -746,6 +754,7 @@ export function useImageProcessing(
 
         if (hasAdjustmentsChanged) {
           debouncedSave(selectedImage.path, adjustments);
+          if (AI_BASE_KEYS.some((key) => prev.adjustments[key] !== adjustments[key])) debouncedSave.flush();
           const isBatchResult = consumeBatchAdjustment(selectedImage.path, adjustments);
 
           const otherPaths = multiSelectedPaths.filter((p) => p !== selectedImage.path);

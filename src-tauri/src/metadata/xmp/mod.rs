@@ -23,6 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+pub use fields::LABEL_COLOURS;
 pub use writer::{flush_pending, schedule_keyword_rewrite, schedule_write};
 
 fn extract_list(content: &str, key: rdf::Key) -> Vec<String> {
@@ -92,6 +93,14 @@ pub fn xmp_rating(metadata: &ImageMetadata) -> String {
 
 pub fn xmp_label(label: Option<&str>) -> Option<String> {
     fields::english_label(label)
+}
+
+pub fn label_colour(text: &str) -> Option<String> {
+    fields::label_from_text(text).flatten()
+}
+
+pub fn gps_coordinate(text: &str) -> Option<f64> {
+    fields::parse_coord(text)
 }
 
 fn bag(name: &str, items: &[String]) -> String {
@@ -313,6 +322,31 @@ pub fn recorded_meta(source_path: &Path, sidecar_path: &Path) -> Option<Meta> {
 
 pub fn seed(metadata: &mut ImageMetadata, recorded: &Meta) {
     Fields::seed(&mut metadata.meta, recorded);
+}
+
+pub fn cleared_fields(
+    source_path: &Path,
+    sidecar_path: &Path,
+    before: &Meta,
+    meta: &Meta,
+) -> Vec<String> {
+    let was_blank = Fields::blank_names(before);
+    let mut cleared = Fields::blank_names(meta);
+    cleared.retain(|name| {
+        !was_blank.contains(name) || before.cleared.iter().any(|known| known == name)
+    });
+    if cleared.is_empty() {
+        return Vec::new();
+    }
+    let Some(recorded) = recorded_meta(source_path, sidecar_path) else {
+        return Vec::new();
+    };
+    let unrecorded = Fields::blank_names(&recorded);
+    cleared
+        .into_iter()
+        .filter(|name| !unrecorded.contains(name))
+        .map(str::to_string)
+        .collect()
 }
 
 fn seeded(source: &Path, sidecar: &Path, mut metadata: ImageMetadata) -> ImageMetadata {

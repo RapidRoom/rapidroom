@@ -1,6 +1,6 @@
 use super::roots::{self, Root};
 use crate::catalog::fingerprint;
-use crate::decode::formats::{is_audio_file, is_raw_file, is_video_file, is_video_project_file};
+use crate::decode::formats::{is_raw_file, is_video_file, is_video_project_file};
 use crate::library::sidecars::parse_sidecar_name;
 use crate::metadata::sidecar::{ImageFlag, ImageMetadata, Meta, is_image_edited};
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
@@ -116,6 +116,7 @@ pub struct ImageRow {
     pub sidecar: Option<Stamp>,
     pub pending: bool,
     pub facts: SidecarFacts,
+    pub thumb_key: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -190,8 +191,6 @@ pub fn media_kind(name: &str) -> &'static str {
         "project"
     } else if is_video_file(name) {
         "video"
-    } else if is_audio_file(name) {
-        "audio"
     } else {
         "photo"
     }
@@ -301,6 +300,11 @@ pub fn detach_root(conn: &Connection, root_id: &str) -> rusqlite::Result<()> {
         "INSERT OR IGNORE INTO meta (key, value) VALUES (?1, ?2)",
         params![format!("detached:{root_id}"), now_ms().to_string()],
     )?;
+    // Added again, the folder may be on another drive with other photos.
+    conn.execute(
+        "DELETE FROM meta WHERE key = ?1",
+        [super::rapidroom_volumes::meta_key(root_id)],
+    )?;
     Ok(())
 }
 
@@ -403,8 +407,9 @@ fn update_dir_counts(conn: &Connection, dir_id: i64) -> rusqlite::Result<()> {
 
 const IMAGE_COLUMNS: &str = "f.file_id, f.name, f.size, f.mtime, f.cloud, f.kind,
   i.copy_tag, i.sidecar_size, i.sidecar_mtime, i.rating, i.flag, i.label, i.keywords,
-  i.from_ai, i.title, i.caption, i.edited, i.edited_at, i.city, i.country, i.ai_adjustments, i.pending, i.rapidroom_stack, i.rapidroom_capture_time_override";
-const IMAGE_COLUMN_COUNT: usize = 24;
+  i.from_ai, i.title, i.caption, i.edited, i.edited_at, i.city, i.country, i.ai_adjustments, i.pending, i.thumb_key,
+  i.rapidroom_stack, i.rapidroom_capture_time_override";
+const IMAGE_COLUMN_COUNT: usize = 25;
 const IMAGE_FROM: &str = "FROM files f JOIN images i ON i.file_id = f.file_id";
 
 fn read_image(
@@ -426,10 +431,10 @@ fn read_image(
         country: row.get::<_, Option<String>>(19)?.unwrap_or_default(),
         ai_adjustments: row.get(20)?,
         stack: row
-            .get::<_, Option<String>>(22)?
+            .get::<_, Option<String>>(23)?
             .as_deref()
             .and_then(|stack| serde_json::from_str(stack).ok()),
-        capture_time_override: row.get(23)?,
+        capture_time_override: row.get(24)?,
     };
     let image = ImageRow {
         copy_tag: row.get(6)?,
@@ -439,6 +444,7 @@ fn read_image(
         }),
         pending: row.get(21)?,
         facts,
+        thumb_key: row.get(22)?,
     };
     Ok((
         row.get(0)?,
@@ -603,9 +609,9 @@ fn insert_image(
     conn.prepare_cached(
         "INSERT INTO images (file_id, copy_tag, kind, is_raw, ext, rating, flag, label, title, caption,
            keywords, from_ai, edited, edited_at, city, country, sidecar_size, sidecar_mtime, added_at,
-           ai_adjustments, pending, rapidroom_stack, rapidroom_capture_time_override)
+           ai_adjustments, pending, thumb_key, rapidroom_stack, rapidroom_capture_time_override)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19,
-           ?20, ?21, ?22, ?23)",
+           ?20, ?21, ?22, ?23, ?24)",
     )?
     .execute(params![
         file_id,
@@ -629,6 +635,7 @@ fn insert_image(
         now_ms(),
         facts.ai_adjustments,
         image.pending,
+        image.thumb_key,
         facts.stack.as_ref().and_then(|stack| serde_json::to_string(stack).ok()),
         facts.capture_time_override,
     ])?;
@@ -653,8 +660,8 @@ fn update_image(conn: &Connection, file_id: i64, image: &ImageRow) -> rusqlite::
     conn.prepare_cached(
         "UPDATE images SET rating = ?3, flag = ?4, label = ?5, title = ?6, caption = ?7, keywords = ?8,
            from_ai = ?9, edited = ?10, edited_at = ?11, city = ?12, country = ?13,
-           sidecar_size = ?14, sidecar_mtime = ?15, ai_adjustments = ?16, pending = ?17, rapidroom_stack = ?18,
-           rapidroom_capture_time_override = ?19
+           sidecar_size = ?14, sidecar_mtime = ?15, ai_adjustments = ?16, pending = ?17,
+           thumb_key = ?18, rapidroom_stack = ?19, rapidroom_capture_time_override = ?20
          WHERE file_id = ?1 AND copy_tag = ?2",
     )?
     .execute(params![
@@ -675,6 +682,7 @@ fn update_image(conn: &Connection, file_id: i64, image: &ImageRow) -> rusqlite::
         image.sidecar.map(|s| s.mtime),
         facts.ai_adjustments,
         image.pending,
+        image.thumb_key,
         facts.stack.as_ref().and_then(|stack| serde_json::to_string(stack).ok()),
         facts.capture_time_override,
     ])?;
@@ -987,6 +995,7 @@ pub fn default_row(copy_tag: &str) -> ImageRow {
         sidecar: None,
         pending: false,
         facts: SidecarFacts::default(),
+        thumb_key: None,
     }
 }
 
@@ -1070,6 +1079,41 @@ pub fn apply_sidecar(
         store_exif(conn, file_id, exif, &exif_columns(exif))?;
     }
     update_dir_counts(conn, dir_id)
+}
+
+pub fn project_paths(conn: &Connection) -> rusqlite::Result<Vec<PathBuf>> {
+    conn.prepare_cached(
+        "SELECT r.mount_path, d.rel_path, f.name FROM files f
+         JOIN dirs d ON d.dir_id = f.dir_id JOIN roots r ON r.root_id = d.root_id
+         WHERE f.kind = 'project' AND r.mount_path != ''",
+    )?
+    .query_map([], |row| {
+        let mount: String = row.get(0)?;
+        let rel_path: String = row.get(1)?;
+        let name: String = row.get(2)?;
+        Ok(roots::dir_path(Path::new(&mount), &rel_path).join(name))
+    })?
+    .collect()
+}
+
+pub fn note_written(
+    conn: &Connection,
+    seq: u64,
+    path: &Path,
+    stamp: Stamp,
+    thumb_key: Option<String>,
+) -> rusqlite::Result<()> {
+    let Some(file) = FileRef::of(path) else {
+        return Ok(());
+    };
+    let Some((dir_id, file_id)) = find_file(conn, &file)? else {
+        return Ok(());
+    };
+    touch_dir(conn, dir_id, seq)?;
+    update_file_stamp(conn, file_id, stamp, false, media_kind(&file.name), true)?;
+    conn.prepare_cached("UPDATE images SET thumb_key = ?2 WHERE file_id = ?1 AND copy_tag = ''")?
+        .execute(params![file_id, thumb_key])?;
+    Ok(())
 }
 
 pub fn store_exif(
@@ -1408,6 +1452,8 @@ pub fn apply_moves(
             .execute(params![file_id, to_dir, to.name])?;
         conn.prepare_cached("UPDATE files SET dir_id = ?2 WHERE owner_file = ?1")?
             .execute(params![file_id, to_dir])?;
+        conn.prepare_cached("UPDATE dirs SET listed_key = NULL WHERE dir_id = ?1")?
+            .execute([to_dir])?;
         conn.prepare_cached(
             "UPDATE images SET kind = ?2, is_raw = ?3, ext = ?4 WHERE file_id = ?1",
         )?
@@ -1457,8 +1503,9 @@ fn move_dir_tree(
     if let Some(parent_id) = new_parent {
         touch_dir(conn, parent_id, seq)?;
     }
-    let mut statement =
-        conn.prepare_cached("UPDATE dirs SET root_id = ?2, rel_path = ?3 WHERE dir_id = ?1")?;
+    let mut statement = conn.prepare_cached(
+        "UPDATE dirs SET root_id = ?2, rel_path = ?3, listed_key = NULL WHERE dir_id = ?1",
+    )?;
     for (dir_id, rel) in &moving {
         let suffix = &rel[rel_path.len()..];
         let target = format!("{}{}", new_rel, suffix);
@@ -1645,7 +1692,7 @@ pub fn exif_columns(exif: &HashMap<String, String>) -> ExifColumns {
     }
 }
 
-fn sidecar_copy_tag(sidecar: &Path) -> String {
+pub fn sidecar_copy_tag(sidecar: &Path) -> String {
     sidecar
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())

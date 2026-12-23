@@ -40,7 +40,6 @@ import {
   isVideoRetouch,
   pausePlayback,
   sampleKeyColor,
-  sampleMaskReference,
   shownStampContainer,
   stampWarpsNow,
   useFollowEpoch,
@@ -81,6 +80,7 @@ import {
   ShapeParameters,
 } from './overlays/ShapeMaskOverlay';
 import { PenPoint, newPenPoint } from '../../../utils/maskShapes';
+import { sampleMaskReference } from '../../../utils/backendPayload';
 import {
   boxKey,
   countPatchesOfType,
@@ -1715,6 +1715,7 @@ const ImageCanvas = memo(
     const [cursorPreview, setCursorPreview] = useState<CursorPreview>({ x: 0, y: 0, visible: false });
     const [pickerHover, setPickerHover] = useState<CursorPreview>({ x: 0, y: 0, visible: false });
     const wbDragRef = useRef<WbDrag | null>(null);
+    const maskPickRef = useRef(0);
     const [wbBox, setWbBox] = useState<WbDrag | null>(null);
     const [wbSample, setWbSample] = useState<WbSample | null>(null);
     const wbSampleStateRef = useRef({
@@ -2173,7 +2174,12 @@ const ImageCanvas = memo(
     const isInitialDrawing = (isMasking || isAiEditing) && activeSubMask?.parameters?.isInitialDraw === true;
 
     const isToolActive =
-      isBrushActive || isAiSubjectActive || isInitialDrawing || isParametricActive || !!keyPickerMaskId;
+      isBrushActive ||
+      isAiSubjectActive ||
+      isInitialDrawing ||
+      isParametricActive ||
+      isMixerPickerActive ||
+      !!keyPickerMaskId;
 
     useEffect(() => {
       if (maskOverlay && (isMasking || isAiEditing) && !isVideoPlaying) {
@@ -2881,14 +2887,11 @@ const ImageCanvas = memo(
           delete newParams.isInitialDraw;
 
           const activeId = isMasking ? activeMaskId : activeAiSubMaskId;
-          const sampling = sampleMaskReference(adjustments, x, y);
-          if (sampling) {
-            void sampling.then((reference) =>
-              updateSubMask(activeId, { parameters: { ...newParams, reference: reference ?? undefined } }),
-            );
-          } else {
-            updateSubMask(activeId, { parameters: newParams });
-          }
+          const pick = ++maskPickRef.current;
+          void sampleMaskReference(adjustments, x, y).then((reference) => {
+            if (pick !== maskPickRef.current) return;
+            updateSubMask(activeId, { parameters: { ...newParams, reference: reference ?? undefined } });
+          });
           return;
         }
 

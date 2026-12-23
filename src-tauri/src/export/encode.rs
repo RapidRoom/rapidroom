@@ -68,19 +68,29 @@ pub fn save_image_with_metadata(
         && export_settings.print_profile.is_none();
     let privacy = ExportMetadataPrivacy::from_settings(export_settings);
     let tiff_metadata =
-        if export_settings.keep_metadata && matches!(extension.as_str(), "tif" | "tiff") {
-            export_metadata::collect_metadata_from_source(
+        export_settings.keep_metadata && matches!(extension.as_str(), "tif" | "tiff");
+    let tiff_exif = tiff_metadata
+        .then(|| {
+            export_metadata::export_exif(
                 source_path_str,
                 privacy,
                 Some(image.dimensions()),
                 is_srgb,
+                export_xmp,
             )
-        } else {
-            None
-        };
+        })
+        .flatten();
+    let tiff_xmp = tiff_metadata
+        .then(|| export_metadata::export_xmp_packet(source_path_str, privacy, export_xmp))
+        .flatten();
 
-    let mut image_bytes =
-        encode_image_to_bytes(image, &extension, export_settings, tiff_metadata.as_ref())?;
+    let mut image_bytes = encode_image_to_bytes(
+        image,
+        &extension,
+        export_settings,
+        tiff_exif.as_ref(),
+        tiff_xmp.as_deref(),
+    )?;
 
     if export_settings.keep_metadata {
         export_metadata::write_image_with_metadata(
@@ -219,6 +229,7 @@ pub fn encode_image_to_bytes(
     output_format: &str,
     export_settings: &ExportSettings,
     tiff_metadata: Option<&little_exif::metadata::Metadata>,
+    tiff_xmp: Option<&str>,
 ) -> Result<Vec<u8>, String> {
     let jpeg_quality = export_settings.jpeg_quality;
     let tiff_bit_depth = export_settings.tiff_bit_depth;
@@ -342,6 +353,7 @@ pub fn encode_image_to_bytes(
                 image,
                 samples,
                 tiff_metadata,
+                tiff_xmp,
                 Some(icc),
                 export_settings.dpi,
             );

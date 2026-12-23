@@ -1,0 +1,80 @@
+//! #714: browsing must not read raw headers. Match camera is a default of every raw since the
+//! 1.7.4 sync, so "has develop defaults" no longer means that somebody set them up.
+use super::*;
+use crate::adjustments::develop_defaults::with_factory_settings;
+use crate::decode::raw_processing::HEADER_READS;
+
+fn header_reads(work: impl FnOnce()) -> usize {
+    let before = HEADER_READS.get();
+    work();
+    HEADER_READS.get() - before
+}
+
+#[test]
+fn looking_up_a_cached_thumbnail_reads_no_raw() {
+    let dir = tempfile::tempdir().unwrap();
+    let raw = dir.path().join("a.ARW");
+    fs::write(&raw, b"raw").unwrap();
+    let path = raw.to_string_lossy().into_owned();
+    let settings = AppSettings::default();
+    let rated: ImageMetadata = serde_json::from_str(r#"{"rating": 4}"#).unwrap();
+    assert_eq!(rated.rating, 4);
+    with_factory_settings(|| {
+        let mut keys = Vec::new();
+        let reads = header_reads(|| {
+            // The grid, the catalog row and a rating without edits all look up the same file.
+            keys.push(thumbnail_adjustment_bytes(&path));
+            keys.push(thumbnail_adjustments(None, &raw));
+            keys.push(thumbnail_adjustments(Some(&rated), &raw));
+            assert!(compute_thumbnail_cache_hash(&path, &keys[0], &settings).is_some());
+        });
+        assert_eq!(reads, 0);
+        assert!(String::from_utf8_lossy(&keys[0]).contains("cameraMatch"));
+        assert!(keys.iter().all(|key| *key == keys[0]));
+    });
+    // Switching match camera off changes the look, so it changes the key.
+    assert!(thumbnail_adjustments(None, &raw).is_empty());
+}
+
+#[test]
+fn an_unedited_raw_shows_its_embedded_preview_without_a_header_read() {
+    let Ok(corpus) = std::env::var("RAPIDROOM_CROP_CORPUS") else {
+        return;
+    };
+    for entry in fs::read_dir(corpus).unwrap() {
+        let path = entry.unwrap().path();
+        if !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("arw"))
+        {
+            continue;
+        }
+        with_factory_settings(|| {
+            let reads = header_reads(|| {
+                let look = unedited_look(None, &path).unwrap();
+                assert!(untouched_thumbnail(&look, &AppSettings::default(), &path).is_some());
+            });
+            assert_eq!(reads, 0, "{}", path.display());
+        });
+    }
+}
+
+/// An in-camera aspect crop is a crop in the recipe, which used to force a full decode.
+#[test]
+fn an_in_camera_crop_does_not_rule_out_the_embedded_preview() {
+    let raw = Path::new("/photos/a.ARW");
+    with_factory_settings(|| {
+        let look = unedited_look(None, raw).unwrap();
+        assert!(look.get("crop").is_none());
+        assert!(can_use_embedded_preview(
+            &look,
+            &AppSettings::default(),
+            || panic!("no header read"),
+            raw
+        ));
+        // A crop the person made still does.
+        let mut edited = look.clone();
+        edited["crop"] = serde_json::json!({"x":0,"y":0,"width":80,"height":80,"unit":"%"});
+        assert!(unedited_look(Some(&edited), raw).is_none());
+    });
+}

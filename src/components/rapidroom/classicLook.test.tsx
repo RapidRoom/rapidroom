@@ -104,6 +104,7 @@ describe('default look', () => {
       '--app-border-color': 'rgb(45, 45, 45)',
       '--app-hover-color': 'rgb(255, 255, 255)',
       '--app-menu-hover': 'rgb(24, 24, 24)',
+      '--app-color-scheme': 'dark',
     });
     for (const theme of THEMES) {
       expect(Object.keys(theme.cssVariables).filter((key) => key.includes('classic'))).toEqual([]);

@@ -1,3 +1,4 @@
+use crate::adjustments::develop_defaults::TONE_MAPPER_KEY;
 use crate::app::settings::load_settings;
 use crate::app::state::AppState;
 use crate::decode::formats::is_raw_file;
@@ -12,6 +13,7 @@ use crate::masks::source::MaskBase;
 use crate::platform::android::{
     is_android_content_uri, read_android_content_uri, resolve_android_content_uri_name,
 };
+use crate::render::adjustment_utils::CAMERA_MATCH_KEY;
 use crate::render::cache_utils::calculate_base_hash;
 use crate::render::gpu::context::get_or_init_gpu_context;
 use crate::render::gpu::output::process_and_get_dynamic_image;
@@ -181,10 +183,13 @@ pub async fn fetch_community_presets() -> Result<Vec<CommunityPreset>, String> {
         return Err(format!("GitHub returned an error: {}", response.status()));
     }
 
-    let presets: Vec<CommunityPreset> = response
+    let mut presets: Vec<CommunityPreset> = response
         .json()
         .await
         .map_err(|e| format!("Failed to parse manifest.json: {}", e))?;
+    for preset in &mut presets {
+        complete_base_look(&mut preset.adjustments);
+    }
 
     Ok(presets)
 }
@@ -530,6 +535,28 @@ fn get_presets_path(app_handle: &AppHandle) -> Result<std::path::PathBuf, String
     Ok(presets_dir.join("presets.json"))
 }
 
+fn complete_base_look(adjustments: &mut Value) {
+    if let Some(adjustments) = adjustments.as_object_mut()
+        && adjustments.contains_key(TONE_MAPPER_KEY)
+    {
+        adjustments
+            .entry(CAMERA_MATCH_KEY)
+            .or_insert(Value::Bool(false));
+    }
+}
+
+fn complete_base_looks(mut items: Vec<PresetItem>) -> Vec<PresetItem> {
+    items
+        .iter_mut()
+        .flat_map(|item| match item {
+            PresetItem::Preset(preset) => std::slice::from_mut(preset),
+            PresetItem::Folder(folder) => folder.children.as_mut_slice(),
+        })
+        .filter(|preset| preset.preset_type.as_deref() != Some("tool"))
+        .for_each(|preset| complete_base_look(&mut preset.adjustments));
+    items
+}
+
 static PRESET_LIBRARY_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn backup_presets(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -620,7 +647,7 @@ fn load_presets_at(path: &Path) -> Result<Vec<PresetItem>, String> {
         write_file_atomic(&marker, b"1\n").map_err(|e| e.to_string())?;
         write_file_atomic(&replacement_v2, b"1\n").map_err(|e| e.to_string())?;
     }
-    Ok(presets)
+    Ok(complete_base_looks(presets))
 }
 
 #[tauri::command]
@@ -705,7 +732,7 @@ fn parse_preset_file(file_path: &str) -> Result<(Vec<PresetItem>, Vec<String>), 
     if !is_legacy {
         let preset_file: PresetFile = serde_json::from_str(&content)
             .map_err(|e| format!("Failed to parse preset file: {}", e))?;
-        return Ok((preset_file.presets, Vec::new()));
+        return Ok((complete_base_looks(preset_file.presets), Vec::new()));
     }
 
     let mut not_imported = Vec::new();

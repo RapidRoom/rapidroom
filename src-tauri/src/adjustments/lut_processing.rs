@@ -19,10 +19,12 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
 use crate::app::state::AppState;
-use crate::decode::as_shot::as_shot;
+use crate::decode::as_shot::as_shot_for;
 use crate::decode::baseline_exposure::BaselineOptions;
 use crate::export::tasks::ensure_export_not_cancelled;
-use crate::render::adjustment_utils::copy_exposure_policy;
+use crate::render::adjustment_utils::{
+    CAMERA_MATCH_KEY, copy_exposure_policy, default_adjustments,
+};
 use crate::render::gpu::context::GpuContext;
 use crate::render::gpu::output::{
     process_and_get_dynamic_image, process_and_get_dynamic_image_oneshot,
@@ -1085,6 +1087,8 @@ pub async fn generate_lut_previews(
         let source = preview.render_source(&base_json);
 
         let render = resolve_render_options_from_handle(&app_handle, is_raw);
+        let (source_path, _) = crate::library::sidecars::parse_virtual_path(&loaded_image.path);
+        let camera_match = default_adjustments(&source_path)[CAMERA_MATCH_KEY].take();
 
         for request in luts {
             if LUT_PREVIEW_RUN.load(Ordering::SeqCst) != run
@@ -1096,7 +1100,8 @@ pub async fn generate_lut_previews(
                 "lutPath": "preview",
                 "lutIntensity": 100,
                 "lutIsSceneReferred": request.is_built_in,
-                "sectionVisibility": { "effects": true }
+                "sectionVisibility": { "effects": true },
+                CAMERA_MATCH_KEY: camera_match
             });
             copy_exposure_policy(&source_adjustments, &mut swatch_lut_json);
             let swatch_adjustments = get_all_adjustments_from_json(
@@ -1151,8 +1156,12 @@ pub fn export_adjustments_as_lut(
         baseline: BaselineOptions::default(),
         ..resolve_render_options_from_handle(app_handle, false)
     };
-    let mut all_adjustments =
-        get_all_adjustments_from_json(js_adjustments, false, as_shot(source_path_str), render);
+    let mut all_adjustments = get_all_adjustments_from_json(
+        js_adjustments,
+        false,
+        as_shot_for(source_path_str, js_adjustments),
+        render,
+    );
 
     all_adjustments.global.show_clipping = 0;
     all_adjustments.global.vignette_amount = 0.0;

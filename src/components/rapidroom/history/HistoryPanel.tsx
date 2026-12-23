@@ -24,6 +24,7 @@ export default function HistoryPanel() {
   const header = useContext(DockHeaderContext);
   const rows = useRef<HTMLDivElement>(null);
   const [naming, setNaming] = useState<{ id?: string; name: string } | null>(null);
+  const [snapshotsOpen, setSnapshotsOpen] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
   const selected = !!selectedImage?.isReady && saved.path === selectedImage.path;
   const editable = selected && saved.writable;
@@ -93,7 +94,13 @@ export default function HistoryPanel() {
         <p className="p-3 text-text-secondary">{t('history.selectPhoto')}</p>
       ) : (
         <div ref={rows} className="overflow-auto custom-scrollbar flex-1" onKeyDown={navigate}>
-          {selectedImage && <SnapshotsSection path={selectedImage.path} />}
+          {selectedImage && (
+            <SnapshotsSection
+              path={selectedImage.path}
+              isOpen={snapshotsOpen}
+              onToggle={() => setSnapshotsOpen((open) => !open)}
+            />
+          )}
           <h3 className="px-3 pt-3 text-xs text-text-secondary uppercase">{`${t('history.title')} ${t('history.snapshots')}`}</h3>
           {[...saved.snapshots].reverse().map((snapshot) => (
             <div key={snapshot.id} className="flex items-center gap-1 px-2">

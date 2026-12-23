@@ -2,10 +2,13 @@ use crate::adjustments::auto_ca::AutoCa;
 use crate::adjustments::capture_sharpening::Capture;
 use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use crate::decode::as_shot::AsShot;
+use crate::decode::camera_match::{self, CameraMatch};
 use crate::decode::demosaic::{Mosaic, black_levels, mosaic_domain};
 use crate::decode::develop::{self, Camera, Finish};
 use crate::decode::hot_pixels::repair_hot_pixels;
+use crate::decode::image_loader::embedded_raw_preview;
 use crate::decode::white_balance::WhiteBalance;
+use crate::metadata::exif_processing::read_exif;
 use crate::render::color_space::{GamutCompression, fit_gamut, gamut_limits, srgb_to_working};
 use crate::render::geometry::{Crop, apply_orientation};
 use crate::render::image_processing::smoothstep;
@@ -13,7 +16,9 @@ use anyhow::{Result, anyhow};
 use glam::Vec3;
 use image::{DynamicImage, ImageBuffer, Rgb, Rgb32FImage};
 use rawler::{
-    decoders::{Decoder, Orientation, RawDecodeParams},
+    decoders::{
+        Decoder, Orientation, RawDecodeParams, RawMetadata, WellKnownIFD, rw2::PanasonicTag,
+    },
     dng::opcodes::{Opcode, OpcodeStage},
     imgop::{
         Dim2, Point, Rect, matrix::FlatMatrix, raw::apply_linearization_table, xyz::Illuminant,
@@ -32,6 +37,8 @@ use std::sync::{
 #[path = "rapidroom_raw_processing.rs"]
 mod rapidroom_raw_processing;
 #[cfg(test)]
+pub(crate) use rapidroom_raw_processing::HEADER_READS;
+#[cfg(test)]
 pub use rapidroom_raw_processing::camera_crop_from_bytes;
 use rapidroom_raw_processing::*;
 pub use rapidroom_raw_processing::{
@@ -45,16 +52,21 @@ pub(crate) use rapidroom_raw_processing::daylight_color_matrix;
 #[allow(unused_imports)]
 pub(crate) use rapidroom_raw_processing::read_raw_header_from;
 
-fn metadata_orientation(decoder: &dyn Decoder, source: &RawSource) -> Result<Orientation> {
-    let metadata = decoder.raw_metadata(source, &RawDecodeParams::default())?;
-    Ok(metadata
+fn exif_orientation(metadata: &RawMetadata) -> Orientation {
+    metadata
         .exif
         .orientation
         .and_then(Orientation::from_u16)
-        .unwrap_or(Orientation::Normal))
+        .unwrap_or(Orientation::Normal)
+}
+
+fn metadata_orientation(decoder: &dyn Decoder, source: &RawSource) -> Result<Orientation> {
+    let metadata = decoder.raw_metadata(source, &RawDecodeParams::default())?;
+    Ok(exif_orientation(&metadata))
 }
 
 const HIGHLIGHT_HEADROOM: f32 = 1000.0;
+pub(crate) const MATCH_PREVIEW_SIZE: u32 = 480;
 
 thread_local! {
     static READING_PREFIX: Cell<bool> = const { Cell::new(false) };
@@ -94,6 +106,21 @@ where
         len *= 4;
     }
     read(&file_bytes.range(0, file_bytes.len())?, true)
+}
+
+pub(crate) fn panasonic_preview_exif(
+    decoder: &dyn Decoder,
+    source: &RawSource,
+) -> Option<exif::Exif> {
+    let root = decoder
+        .ifd(source, &RawDecodeParams::default(), WellKnownIFD::Root)
+        .ok()??;
+    read_exif(
+        root.get_entry(PanasonicTag::JpegData)?
+            .value
+            .get_data()
+            .ok()?,
+    )
 }
 
 #[inline]
@@ -219,6 +246,13 @@ impl CameraToWorking {
     }
 }
 
+pub struct Developed {
+    pub image: DynamicImage,
+    pub capture: Capture,
+    pub camera_match: Option<CameraMatch>,
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn develop_raw_image(
     file_bytes: &[u8],
     fast_demosaic: bool,
@@ -226,14 +260,16 @@ pub fn develop_raw_image(
     denoise: f32,
     remove_hot_pixels: bool,
     lateral_ca: Option<LateralCa>,
+    match_camera: bool,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
-) -> Result<(DynamicImage, Capture)> {
+) -> Result<Developed> {
     develop_raw(
         file_bytes,
         fast_demosaic,
         denoise,
         remove_hot_pixels,
         DevelopAlignment::Apply(lateral_ca),
+        match_camera,
         cancel_token,
     )
 }
@@ -445,6 +481,15 @@ fn cfa_white_balance(raw_image: &RawImage) -> Option<[f32; 3]> {
     }
 }
 
+pub fn read_camera_match(file_bytes: &[u8]) -> Option<CameraMatch> {
+    catch_unwind(AssertUnwindSafe(|| {
+        develop_raw_image(file_bytes, true, 0.0, 0.0, true, None, true, None)
+    }))
+    .ok()?
+    .ok()?
+    .camera_match
+}
+
 pub fn read_as_shot(file_bytes: &[u8]) -> Option<AsShot> {
     let source = RawSource::new_from_slice(file_bytes);
     let decoder = rawler::get_decoder(&source).ok()?;
@@ -471,6 +516,7 @@ pub fn read_as_shot(file_bytes: &[u8]) -> Option<AsShot> {
             &raw_image.model,
         ),
         source_peak: 1.0,
+        camera_match: None,
     })
 }
 

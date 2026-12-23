@@ -387,7 +387,12 @@ fn make_root(mount: &Path, kind: RootKind) -> Root {
 
 pub fn library_root(mount: &Path, probe_network: bool) -> Root {
     let network = on_network_drive(mount);
-    let online = (probe_network || !network) && mount.is_dir();
+    let is_there = super::rapidroom_volumes::presence_check(&root_id(mount));
+    let online = if network || super::rapidroom_volumes::on_share(mount) {
+        probe_network && crate::library::path_probe::answers(mount, is_there)
+    } else {
+        is_there(mount)
+    };
     let info = if online && probe_network {
         volume_info(mount)
     } else {

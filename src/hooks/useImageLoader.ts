@@ -25,6 +25,7 @@ interface LoadedMetadata {
 
 interface LoadedImageData {
   load_generation: number;
+  has_camera_match: boolean;
   as_shot_white_balance: { temperature: number; tint: number };
   exif: SelectedImage['exif'];
   height: number;
@@ -118,6 +119,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
                   loadGeneration: loadImageResult.load_generation,
                   asShotWhiteBalance: loadImageResult.as_shot_white_balance,
                   exif: loadImageResult.exif,
+                  hasCameraMatch: loadImageResult.has_camera_match,
                   height: loadImageResult.height,
                   isRaw: loadImageResult.is_raw,
                   isReady: true,

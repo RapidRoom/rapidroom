@@ -1,6 +1,7 @@
 use super::roots::{self, Root};
 use super::rows::{self, Stamp};
 use crate::decode::formats::is_supported_media_file;
+use crate::library::linux_mounts::read_mount_table;
 use crate::library::listing::{
     ListingContext, Refreshed, emit_folder_changed, in_skipped_dir, refresh_dir,
 };
@@ -26,6 +27,7 @@ struct State {
     listed: Option<(PathBuf, bool)>,
     network: Vec<Arc<Root>>,
     listed_network: Option<(PathBuf, bool)>,
+    open: Option<PathBuf>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -135,19 +137,35 @@ pub fn update_roots(library: &[Arc<Root>]) {
     });
 }
 
-pub fn announce_listed(arrived: &[Arc<Root>]) {
-    let listed = STATE
+pub fn announce_listed(changed: &[Arc<Root>]) {
+    let open = STATE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
-        .and_then(|state| state.listed_network.as_ref().map(|(path, _)| path.clone()));
-    if let Some(path) = listed
-        && arrived
+        .and_then(|state| state.open.clone());
+    if let Some(path) = open
+        && changed
             .iter()
             .any(|root| roots::rel_under(&root.mount, &path).is_some())
     {
         crate::library::listing::emit_folder_changed(&path.to_string_lossy());
     }
+}
+
+/// Lists the open folder again, so that it leaves its offline view.
+fn announce_open() {
+    let open = STATE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|state| state.open.clone());
+    if let Some(path) = open {
+        crate::library::listing::emit_folder_changed(&path.to_string_lossy());
+    }
+}
+
+pub fn note_open(path: &Path) {
+    with_state(|state| state.open = Some(path.to_path_buf()));
 }
 
 pub fn nudge_network() {
@@ -326,9 +344,25 @@ fn pass_targets() -> Vec<(Arc<Root>, String)> {
     targets
 }
 
+pub(crate) fn availability_changed(library: &[Arc<Root>]) -> bool {
+    use crate::library::path_probe::{Question, ask_all};
+    let questions = library.iter().map(|root| {
+        let mount = root.mount.clone();
+        let is_there = super::rapidroom_volumes::presence_check(&root.id);
+        let question: Question = Box::new(move || is_there(&mount));
+        (root.mount.clone(), question)
+    });
+    let there = ask_all(questions.collect());
+    library
+        .iter()
+        .zip(there)
+        .any(|(root, there)| root.is_online() != there)
+}
+
 fn network_pass() {
     let mut delay = NETWORK_PASS_MIN;
     let mut next_pass = Instant::now() + delay;
+    let mut mounts = read_mount_table();
     loop {
         let deadline = Instant::now() + NETWORK_PASS_MIN;
         while Instant::now() < deadline {
@@ -339,12 +373,19 @@ fn network_pass() {
                 next_pass = Instant::now();
                 break;
             }
+            // A drive or share came or went: a leftover folder must not stay writable for long.
+            let now = read_mount_table();
+            if now != mounts {
+                mounts = now;
+                break;
+            }
             std::thread::sleep(Duration::from_secs(1));
         }
-        if roots::library_roots().iter().any(|root| {
-            (root.network || !root.is_online()) && root.is_online() != root.mount.is_dir()
-        }) {
+        if availability_changed(&roots::library_roots()) {
             crate::catalog::folders::reload();
+        }
+        if crate::library::offline::lift_returned_folders() {
+            announce_open();
         }
         if Instant::now() < next_pass {
             continue;

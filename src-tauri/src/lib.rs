@@ -468,6 +468,24 @@ pub fn run() {
                     );
                 }
 
+                #[cfg(target_os = "linux")]
+                {
+                    let app_handle = app.handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        use tokio::signal::unix::{SignalKind, signal};
+
+                        if let (Ok(mut terminate), Ok(mut interrupt)) =
+                            (signal(SignalKind::terminate()), signal(SignalKind::interrupt()))
+                        {
+                            tokio::select! {
+                                _ = terminate.recv() => {}
+                                _ = interrupt.recv() => {}
+                            }
+                            app_handle.exit(0);
+                        }
+                    });
+                }
+
                 let scale = window.scale_factor().unwrap_or(1.0);
                 let default_w = (1280.0 * scale) as u32;
                 let default_h = (720.0 * scale) as u32;
@@ -878,6 +896,7 @@ pub fn run() {
             catalog::facets::library_list,
             catalog::facets::library_counts,
             catalog::facets::library_facets,
+            catalog::facets::library_facet_kinds,
             catalog::facets::library_complete,
             catalog::keywords::keyword_tree,
             catalog::keywords::keyword_create,
@@ -950,6 +969,8 @@ pub fn run() {
             video::captions::video_write_subtitles,
             video::project_files::video_save_project,
             video::project_files::video_project_saved,
+            video::history::video_history_load,
+            video::history::video_history_save,
             video::project_files::video_load_project,
             video::project_files::video_recent_projects,
             video::project_files::video_remove_recent_project,
@@ -991,6 +1012,7 @@ pub fn run() {
             video::ai_masks::video_ai_masks_ready,
             video::ai_maps::video_clip_maps,
             video::ai_maps::video_clip_maps_stop,
+            video::ai_maps::video_prepare_scene,
             video::ai_maps::video_depth_preview,
         ])
         .build(tauri::generate_context!())
@@ -1001,17 +1023,19 @@ pub fn run() {
                 tauri::RunEvent::Opened { urls } => open_paths(
                     app_handle,
                     urls.iter()
-                        .filter_map(|url| url.to_file_path().ok())
-                        .filter_map(|path| path.to_str().map(str::to_string))
+                        .filter_map(|url| match url.scheme() {
+                            "file" => url.to_file_path().ok()?.to_str().map(str::to_string),
+                            _ => Some(url.to_string()),
+                        })
                         .collect(),
                 ),
                 tauri::RunEvent::ExitRequested { api, code, .. } => {
                     api.prevent_exit();
                     video::export::cancel_for_exit(app_handle);
                     video::project_files::finish_writes();
-                    metadata::exif_cache::flush_all_dirty_caches();
                     metadata::xmp::flush_pending();
                     catalog::index::flush();
+                    metadata::exif_cache::flush_all_dirty_caches();
                     let code = resolve_exit_code(code, process_exit_code());
                     rapidroom::plugins::close_terminal_sessions(app_handle);
                     render::gpu::fallback::abandon_attempt();
@@ -1027,9 +1051,9 @@ pub fn run() {
                 tauri::RunEvent::Exit => {
                     video::export::cancel_for_exit(app_handle);
                     video::project_files::finish_writes();
-                    metadata::exif_cache::flush_all_dirty_caches();
                     metadata::xmp::flush_pending();
                     catalog::index::flush();
+                    metadata::exif_cache::flush_all_dirty_caches();
                     let code = process_exit_code();
                     rapidroom::plugins::close_terminal_sessions(app_handle);
                     render::gpu::fallback::abandon_attempt();

@@ -146,12 +146,17 @@ impl CachedBase {
     }
 }
 
+struct PendingRun {
+    path: String,
+    source: String,
+    cancelled: bool,
+}
+
 #[derive(Default)]
 struct CacheState {
     dir: Option<PathBuf>,
     entries: Vec<Arc<CachedBase>>,
-    /// Keys being generated, with the source each is for.
-    pending: HashMap<String, String>,
+    pending: HashMap<String, PendingRun>,
     epoch: u64,
 }
 
@@ -235,7 +240,7 @@ pub fn base_fingerprints(base: &DynamicImage) -> [u64; 2] {
 enum Attempt {
     Busy,
     Cached,
-    Ran(Result<(), String>),
+    Ran(Result<bool, String>),
 }
 
 struct PendingGuard<'a> {
@@ -303,12 +308,17 @@ impl BaseCache {
         }
     }
 
-    fn claim(&self, key: &str, source: &str) -> bool {
+    fn claim(&self, key: &str, path: &str, source: &str) -> bool {
         let mut state = self.state();
         if state.pending.contains_key(key) {
             return false;
         }
-        state.pending.insert(key.to_string(), source.to_string());
+        let run = PendingRun {
+            path: path.to_string(),
+            source: source.to_string(),
+            cancelled: false,
+        };
+        state.pending.insert(key.to_string(), run);
         true
     }
 
@@ -504,7 +514,25 @@ impl BaseCache {
 
     /// Whether any entry for `source` is being generated, whatever its key.
     pub fn is_pending_source(&self, source: &str) -> bool {
-        self.state().pending.values().any(|s| s == source)
+        self.state()
+            .pending
+            .values()
+            .any(|run| run.source == source)
+    }
+
+    fn is_cancelled(&self, key: &str) -> bool {
+        self.state()
+            .pending
+            .get(key)
+            .is_some_and(|run| run.cancelled)
+    }
+
+    pub fn cancel(&self, path: &str, keys: Option<&[String]>) {
+        for (key, run) in &mut self.state().pending {
+            if run.path == path && keys.is_none_or(|keys| keys.contains(key)) {
+                run.cancelled = true;
+            }
+        }
     }
 
     fn store(&self, job: Job, image: Rgb32FImage) {
@@ -536,9 +564,14 @@ impl BaseCache {
         );
     }
 
-    fn emit_result(&self, app_handle: &tauri::AppHandle, path: &str, result: &Result<(), String>) {
+    fn emit_result(
+        &self,
+        app_handle: &tauri::AppHandle,
+        path: &str,
+        result: &Result<bool, String>,
+    ) {
         match result {
-            Ok(()) => {
+            Ok(_) => {
                 let _ = app_handle.emit(&format!("{}-ready", self.event), path);
             }
             Err(error) => {
@@ -573,11 +606,11 @@ impl BaseCache {
     ) where
         S: Send + 'static,
         L: Future<Output = Result<S, String>> + Send + 'static,
-        R: FnOnce(S, &DynamicImage, &(dyn Fn(f32) + Sync)) -> Result<Rgb32FImage, String>
+        R: FnOnce(S, &DynamicImage, &(dyn Fn(f32) -> bool + Sync)) -> Result<Rgb32FImage, String>
             + Send
             + 'static,
     {
-        if !self.claim(&job.key, &job.source) {
+        if !self.claim(&job.key, &loaded_image.path, &job.source) {
             return;
         }
         let pending = PendingGuard {
@@ -611,11 +644,11 @@ impl BaseCache {
         refresh_thumbnail: bool,
         load: L,
         run: R,
-    ) -> Result<(), String>
+    ) -> Result<bool, String>
     where
         S: Send + 'static,
         L: Future<Output = Result<S, String>> + Send + 'static,
-        R: FnOnce(S, &DynamicImage, &(dyn Fn(f32) + Sync)) -> Result<Rgb32FImage, String>
+        R: FnOnce(S, &DynamicImage, &(dyn Fn(f32) -> bool + Sync)) -> Result<Rgb32FImage, String>
             + Send
             + 'static,
     {
@@ -624,12 +657,16 @@ impl BaseCache {
 
         let progress_handle = app_handle.clone();
         let loaded_path = loaded_image.path.clone();
-        tokio::task::spawn_blocking(move || {
+        let generated = tokio::task::spawn_blocking(move || {
             let image = run(session, &loaded_image.image, &|progress| {
-                self.emit_progress(&progress_handle, &loaded_image.path, progress)
-            })?;
-            self.store(job, image);
-            Ok::<(), String>(())
+                self.emit_progress(&progress_handle, &loaded_image.path, progress);
+                !self.is_cancelled(&job.key)
+            });
+            if self.is_cancelled(&job.key) {
+                return Ok(false);
+            }
+            self.store(job, image?);
+            Ok::<bool, String>(true)
         })
         .await
         .map_err(|e| format!("{} task failed: {}", self.label, e))??;
@@ -640,7 +677,7 @@ impl BaseCache {
             .unwrap_or_else(|e| e.into_inner())
             .as_ref()
             .is_some_and(|loaded| loaded.path == loaded_path);
-        if refresh_thumbnail && !is_open {
+        if generated && refresh_thumbnail && !is_open {
             let thumbnail_handle = app_handle.clone();
             crate::library::thumbnails::add_to_thumbnail_queue(&state, 1, app_handle);
             tauri::async_runtime::spawn_blocking(move || {
@@ -655,7 +692,7 @@ impl BaseCache {
             });
         }
 
-        Ok(())
+        Ok(generated)
     }
 
     pub fn generate_blocking<S, L, R>(
@@ -669,7 +706,7 @@ impl BaseCache {
     ) -> Result<bool, String>
     where
         L: Future<Output = Result<S, String>>,
-        R: FnOnce(S, &DynamicImage, &(dyn Fn(f32) + Sync)) -> Result<Rgb32FImage, String>,
+        R: FnOnce(S, &DynamicImage, &(dyn Fn(f32) -> bool + Sync)) -> Result<Rgb32FImage, String>,
     {
         let result = self.run_blocking(path, base, key, load, run, &|progress| {
             self.emit_progress(app_handle, path, progress)
@@ -679,7 +716,7 @@ impl BaseCache {
             Attempt::Cached => Ok(true),
             Attempt::Ran(result) => {
                 self.emit_result(app_handle, path, &result);
-                result.map(|()| true)
+                result
             }
         }
     }
@@ -698,10 +735,10 @@ impl BaseCache {
     ) -> Attempt
     where
         L: Future<Output = Result<S, String>>,
-        R: FnOnce(S, &DynamicImage, &(dyn Fn(f32) + Sync)) -> Result<Rgb32FImage, String>,
+        R: FnOnce(S, &DynamicImage, &(dyn Fn(f32) -> bool + Sync)) -> Result<Rgb32FImage, String>,
     {
         let source = source_string(path);
-        if !self.claim(&key, &source) {
+        if !self.claim(&key, path, &source) {
             return Attempt::Busy;
         }
         let _pending = PendingGuard {
@@ -720,11 +757,18 @@ impl BaseCache {
             source,
             fingerprint: fingerprints[0],
         };
+        let pending_key = job.key.clone();
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             tauri::async_runtime::block_on(load).and_then(|session| {
-                let image = run(session, base, progress)?;
-                self.store(job, image);
-                Ok(())
+                let image = run(session, base, &|value| {
+                    progress(value);
+                    !self.is_cancelled(&pending_key)
+                });
+                if self.is_cancelled(&pending_key) {
+                    return Ok(false);
+                }
+                self.store(job, image?);
+                Ok(true)
             })
         }));
         Attempt::Ran(result.unwrap_or_else(|payload| {
@@ -754,7 +798,7 @@ impl BaseCache {
             |(), _, _| Ok(layer),
             &|_| {},
         );
-        matches!(attempt, Attempt::Ran(Ok(())))
+        matches!(attempt, Attempt::Ran(Ok(true)))
     }
 
     fn files(&self) -> Vec<PathBuf> {

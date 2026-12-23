@@ -72,6 +72,7 @@ import {
   routeLookPaste,
   routeLookPatch,
 } from '../store/videoIntegration';
+import { isRawPath } from '../store/useVideoStore';
 
 interface LoadedMetadata {
   adjustments: (Adjustments & { is_null?: boolean }) | null;
@@ -793,6 +794,7 @@ export function useEditorActions() {
     if (!isCurrent()) return;
     const source = sourceAdjustments ? structuredClone(sourceAdjustments) : null;
     const file = library.imageList.find((item) => item.path === pathToCopyFrom);
+    const isRaw = editorSource ? selectedImage.isRaw : (file?.is_raw ?? isRawPath(pathToCopyFrom));
     let defaults: Adjustments;
     try {
       defaults = await createResetAdjustmentsWithLensDefaults(
@@ -812,7 +814,11 @@ export function useEditorActions() {
     if (!isCurrent()) return;
     // Unopened photos with no saved recipe use the same resolved fresh defaults
     // as their comparison baseline; saved objects keep their own interpretation.
-    const adjustmentsToCopy = captureAdjustments(source ?? defaults, COPYABLE_ADJUSTMENT_KEYS);
+    // Only raws have a camera match, so a copy from another photo leaves the target's alone.
+    const adjustmentsToCopy = captureAdjustments(
+      source ?? defaults,
+      isRaw ? COPYABLE_ADJUSTMENT_KEYS : COPYABLE_ADJUSTMENT_KEYS.filter((key) => key !== 'cameraMatch'),
+    );
     useEditorStore.getState().setEditor({
       copiedAdjustments: adjustmentsToCopy,
       copiedAdjustmentDefaults: { adjustments: adjustmentsToCopy, defaults: structuredClone(defaults) },

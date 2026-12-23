@@ -354,6 +354,7 @@ export interface Adjustments {
   cameraExposureCompensation: boolean;
   blacks: number;
   brightness: number;
+  cameraMatch: boolean;
   centré: number;
   centréX: number;
   centréY: number;
@@ -1161,7 +1162,7 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
   basic: [
     {
       label: 'modals.copyPaste.groups.exposureToneMapper',
-      keys: [BasicAdjustment.Exposure, 'toneMapper', 'baselineExposure', 'cameraExposureCompensation'],
+      keys: [BasicAdjustment.Exposure, 'toneMapper', 'cameraMatch', 'baselineExposure', 'cameraExposureCompensation'],
     },
     {
       label: 'modals.copyPaste.groups.tone',
@@ -1436,9 +1437,9 @@ export const withNewGroupKeys = (included: Array<string>): Array<string> => {
 
 const hasKey = (adjustments: object, key: string) => Object.prototype.hasOwnProperty.call(adjustments, key);
 
-export const copyableAdjustments = (source: Adjustments): Adjustments =>
+export const copyableAdjustments = (source: Adjustments, isRaw = true): Adjustments =>
   Object.fromEntries(
-    COPYABLE_ADJUSTMENT_KEYS.filter((key) => hasKey(source, key)).map((key) => [
+    COPYABLE_ADJUSTMENT_KEYS.filter((key) => hasKey(source, key) && (isRaw || key !== 'cameraMatch')).map((key) => [
       key,
       structuredClone(source[key as keyof Adjustments]),
     ]),
@@ -1486,6 +1487,7 @@ export const ADJUSTMENT_SECTIONS: Sections = {
     'baselineExposure',
     'cameraExposureCompensation',
     'toneMapper',
+    'cameraMatch',
   ],
   curves: CURVE_ADJUSTMENT_KEYS,
   color: [
