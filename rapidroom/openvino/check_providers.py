@@ -126,6 +126,16 @@ class Runtime:
             raise RuntimeError(f'wrong result {values}')
 
 
+def check_origin(plugin):
+    """The plugin's own libraries must come from its folder, not from a copy elsewhere (LD_LIBRARY_PATH)."""
+    folder = plugin.parent.resolve()
+    ours = {path.name for path in folder.glob('*.so*')}
+    loaded = {Path(line.split(maxsplit=5)[5].strip()) for line in open('/proc/self/maps') if '/' in line}
+    for path in sorted(loaded):
+        if path.name in ours and path.parent.resolve() != folder:
+            raise RuntimeError(f'it loaded {path} instead of the copy in {folder}')
+
+
 def check(resources, run=False):
     """Returns {provider: devices}; raises RuntimeError naming the provider that does not work."""
     runtime = Runtime(resources / RUNTIME)
@@ -136,6 +146,7 @@ def check(resources, run=False):
             if not (resources / file).is_file():
                 raise RuntimeError(f'{file} is missing')
             runtime.register(provider, resources / file)
+            check_origin(resources / file)
             devices = runtime.devices(provider)
             if not devices and (intel or provider != 'OpenVINOExecutionProvider'):
                 raise RuntimeError('it offers no device')

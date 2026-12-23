@@ -110,7 +110,8 @@ def verify_packages(root, target, kinds, adapter):
             runtime = OPENVINO.verify_tree(root, contents)
             # A process of its own: each package brings its own copy of ONNX Runtime.
             subprocess.run([sys.executable, str(root / 'rapidroom/openvino/check_providers.py'),
-                            str(contents / 'usr/lib/RapidRoom/resources')], check=True)
+                            str(contents / 'usr/lib/RapidRoom/resources')], check=True,
+                           env=OPENVINO.launch_environment(contents, kind))
             artifacts[kind] = {'openvino_runtime': runtime, 'path': str(package), 'sha256': sha(package),
                                'adapter_sha256': sha(installed), 'adapter_executable': True, 'adapter_payload_verified': True,
                                'existing_font_notices_retained': True, 'ai_plugins_register': True}
