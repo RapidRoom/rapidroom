@@ -10,6 +10,9 @@ runtime's C API, and fails with the runtime's own message.
   check_providers.py --download <new folder> ...   first fill the folder with the runtime and
                                                    WebGPU plugin pinned in src-tauri/build.rs
 
+OpenVINO only offers Intel devices. On another processor its plugin must still register, and the
+result says that no model ran on it.
+
 WebGPU needs a Vulkan driver for --run; Mesa's software driver (lavapipe) is enough.
 """
 import argparse
@@ -126,22 +129,24 @@ class Runtime:
 def check(resources, run=False):
     """Returns {provider: devices}; raises RuntimeError naming the provider that does not work."""
     runtime = Runtime(resources / RUNTIME)
-    found = {}
+    intel = 'GenuineIntel' in Path('/proc/cpuinfo').read_text()
+    found, ran = {}, []
     for provider, file in PLUGINS.items():
         try:
             if not (resources / file).is_file():
                 raise RuntimeError(f'{file} is missing')
             runtime.register(provider, resources / file)
             devices = runtime.devices(provider)
-            if not devices:
+            if not devices and (intel or provider != 'OpenVINOExecutionProvider'):
                 raise RuntimeError('it offers no device')
-            if run:
+            if run and devices:
                 # OpenVINO lists the Intel GPU first where there is one; the CPU is always last.
                 runtime.run(devices[-1])
+                ran.append(provider)
         except RuntimeError as error:
             raise RuntimeError(f'{provider} does not work with ONNX Runtime {runtime.version}: {error}') from None
         found[provider] = len(devices)
-    return {'onnxruntime': runtime.version, 'providers': found, 'ran_a_model': run}
+    return {'onnxruntime': runtime.version, 'devices': found, 'ran_a_model': ran}
 
 
 def download(folder):

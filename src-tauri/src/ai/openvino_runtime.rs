@@ -110,7 +110,7 @@ fn register_at(root: &Path) -> Result<String> {
     environment.register_ep_library(EP, root.join(PLUGIN))?;
     ensure!(
         find(environment, DeviceType::CPU).is_some(),
-        "The plugin offers no CPU device"
+        "it only supports Intel processors"
     );
     Ok(manifest.binary_fingerprint)
 }
@@ -133,7 +133,7 @@ pub(crate) fn fingerprint() -> Option<&'static str> {
                     Some(fingerprint)
                 }
                 Err(error) => {
-                    log::warn!("OpenVINO rejected; AI denoise uses ORT CPU: {error:#}");
+                    log::warn!("AI denoise runs without OpenVINO: {error:#}");
                     None
                 }
             }

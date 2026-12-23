@@ -434,7 +434,7 @@ pub fn cached_linear(
 ) -> Result<PathBuf> {
     let root = app.path().app_cache_dir()?.join("raw-denoise");
     crate::ai::device_fallback::run_with_cpu_retry(
-        &crate::ai::device_fallback::OPENVINO_GPU,
+        &crate::ai::device_fallback::DENOISE_GPU,
         model.gpu_path.is_some(),
         || job.check().is_err(),
         "Okeinla",

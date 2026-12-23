@@ -916,6 +916,14 @@ fn webgpu_device() -> Option<ort::device::Device<'static>> {
     webgpu_devices(environment).next()
 }
 
+/// A session on the graphics card, or `None` when WebGPU cannot be used here.
+#[cfg(target_os = "linux")]
+pub(crate) fn webgpu_session(model_path: &Path) -> Option<ort::Result<Session>> {
+    webgpu_device()?;
+    let kind = SessionKind::OneShot;
+    Some(create_session(model_path, kind, true, None, &[]))
+}
+
 #[cfg(target_os = "linux")]
 fn add_gpu_provider(builder: SessionBuilder, _model_path: &Path) -> ort::Result<SessionBuilder> {
     let device = webgpu_device().ok_or_else(|| ort::Error::new("No WebGPU adapter"))?;
@@ -1068,7 +1076,7 @@ pub fn reset_ai_sessions(ai_state_mutex: &Mutex<Option<AiState>>) {
     PARKED_SESSIONS.lock().unwrap().clear();
     GPU_FAILED.lock().unwrap().clear();
     SESSION_GENERATION.fetch_add(1, Ordering::Relaxed);
-    crate::ai::device_fallback::OPENVINO_GPU.reset();
+    crate::ai::device_fallback::DENOISE_GPU.reset();
     crate::ai::tree_denoise::clear_cpu_fallbacks();
 }
 

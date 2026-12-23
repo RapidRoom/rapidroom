@@ -1,8 +1,8 @@
-//! GPU first, CPU once: the retry and the memory for OpenVINO-backed denoise models.
+//! GPU first, CPU once: the retry and the memory for the raw denoise models.
 //!
-//! A model that runs on the Intel GPU through the OpenVINO plugin can still fail at compile time
-//! or mid-run (driver error, out of memory, a nonfinite output). The job then runs again on the
-//! CPU, once. If the CPU run succeeds the GPU is blamed: it is not tried again until the AI
+//! A model that runs on the GPU, through the OpenVINO or the WebGPU plugin, can still fail at
+//! compile time or mid-run (driver error, out of memory, a nonfinite output). The job then runs
+//! again on the CPU, once. If the CPU run succeeds the GPU is blamed: it is not tried again until the AI
 //! sessions are reset (the GPU Acceleration setting changes). If the CPU run fails too, the
 //! error belongs to the input, not the device, and the GPU stays available.
 use anyhow::{Result, anyhow};
@@ -34,8 +34,8 @@ impl DeviceHealth {
     }
 }
 
-/// The process-wide record for the OpenVINO GPU plugin.
-pub(crate) static OPENVINO_GPU: DeviceHealth = DeviceHealth::new();
+/// The process-wide record for the raw denoise models, whichever plugin runs them.
+pub(crate) static DENOISE_GPU: DeviceHealth = DeviceHealth::new();
 
 /// An error from work that ran on the GPU, kept apart from errors in the input or the cancel.
 #[derive(Debug)]
@@ -82,9 +82,7 @@ pub(crate) fn run_with_cpu_retry<T>(
     match run(false) {
         Ok(value) => {
             if health.record_gpu_failure() {
-                log::warn!(
-                    "OpenVINO GPU failed ({error:#}); using the CPU for AI denoise from now on"
-                );
+                log::warn!("The GPU failed ({error:#}); using the CPU for AI denoise from now on");
             }
             Ok(value)
         }

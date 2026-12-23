@@ -1,6 +1,6 @@
 # Native OpenVINO runtime (CPU, with the Intel GPU plugin) for Linux builds
 
-The `native-openvino` Cargo feature is enabled by default. On **Linux x86_64**, the locally staged, verified OpenVINO 2026.5.1 plugin accelerates Best, Fast, DeepSharpen and Okeinla on the CPU, and Okeinla on an Intel GPU when the system provides OpenCL and Intel's compute runtime. A missing, invalid or unloadable payload leaves those models on ONNX Runtime's own CPU provider. Unsupported platforms retain their existing provider. No provider, model or telemetry download is added.
+The `native-openvino` Cargo feature is enabled by default. On **Linux x86_64**, the locally staged, verified OpenVINO 2026.5.1 plugin accelerates Best, Fast, DeepSharpen and Okeinla on Intel processors, and Okeinla on an Intel GPU when the system provides OpenCL and Intel's compute runtime. A missing, invalid or unloadable payload leaves those models on ONNX Runtime's own CPU provider. Unsupported platforms retain their existing provider. No provider, model or telemetry download is added.
 
 ## One ONNX Runtime, two plugins
 
@@ -9,13 +9,23 @@ A process can load only one ONNX Runtime. Every AI model runs in the app's own o
 | Plugin         | File in `resources/`                                               | Needs ONNX Runtime | Used for                                                                 |
 | -------------- | ------------------------------------------------------------------ | ------------------ | ------------------------------------------------------------------------ |
 | WebGPU 0.6.0   | `libonnxruntime_providers_webgpu.so`                               | 1.24.4 or later    | masks, depth, upscaling, NIND denoise, shake reduction on any Vulkan GPU |
-| OpenVINO 1.9.0 | `openvino-cpu/runtime/libonnxruntime_providers_openvino_plugin.so` | 1.23.0 or later    | Best, Fast, DeepSharpen, Okeinla                                         |
+| OpenVINO 1.9.0 | `openvino-cpu/runtime/libonnxruntime_providers_openvino_plugin.so` | 1.23.0 or later    | Best, Fast, DeepSharpen, Okeinla on Intel hardware                       |
 
 Up to 2.6 the packages loaded a separate OpenVINO build of ONNX Runtime 1.24.1, which refuses the WebGPU plugin, so packaged builds never used WebGPU (#858). When you update any of the three, run `check_providers.py`: it loads the real files and runs a small model through each plugin with CPU fallback off.
 
 ```sh
 python3 rapidroom/openvino/check_providers.py --run /usr/lib/RapidRoom/resources
 ```
+
+**Processors that are not from Intel.** The OpenVINO plugin registers there but offers no device: it only accepts Intel hardware. The provider that was built into ONNX Runtime 1.24.1 did run on AMD processors. Okeinla therefore uses WebGPU on such a computer when it has a Vulkan graphics card and GPU Acceleration is on; Best, Fast and DeepSharpen, and Okeinla otherwise, use ONNX Runtime's CPU provider. Seconds per tile on hosted runners, four threads:
+
+| Model   | EPYC 7763, before | EPYC 7763, now | EPYC 9V45, before | EPYC 9V45, now |
+| ------- | ----------------- | -------------- | ----------------- | -------------- |
+| Fast    | 0.025             | 0.032-0.046    | 0.017-0.024       | 0.026          |
+| Best    | 0.092             | 0.155          | 0.045             | 0.106-0.121    |
+| Okeinla | 1.00              | 2.0            | 0.51-0.55         | 1.34-1.39      |
+
+`check_providers.py` accepts a missing OpenVINO device only on such a processor, and its result lists the plugins that ran a model.
 
 The OpenVINO plugin is verified and registered when a denoise model first needs it. ONNX Runtime would then give its CPU device to any session that names no provider, so sessions must always name one.
 
