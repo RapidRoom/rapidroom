@@ -601,6 +601,9 @@
       "dateMismatchCount_one": "{{count}} date mismatch",
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
+    },
+    "importCatalog": {
+      "startFromEditsTooltip": "RapidRoom에서 아직 편집하지 않은 사진은 자르기, 수평 맞추기, 마스크, 렌즈 프로필을 포함한 Lightroom 편집에서 시작합니다. 잡티 제거, AI 마스크, 카메라 프로필은 옮겨지지 않습니다."
     }
   },
   "lightroomWorkspace": {

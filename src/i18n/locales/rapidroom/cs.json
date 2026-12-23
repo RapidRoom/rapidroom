@@ -591,6 +591,9 @@
       "dateMismatchCount": "{{count}} date mismatches",
       "dateMismatchCount_few": "{{count}} date mismatches",
       "dateMismatchCount_many": "{{count}} date mismatches"
+    },
+    "importCatalog": {
+      "startFromEditsTooltip": "Fotky, které ještě nebyly upraveny v RapidRoom, začnou z úprav z Lightroomu včetně oříznutí, narovnání, masek a profilu objektivu. Odstranění skvrn, masky AI a profily fotoaparátu se nepřenesou."
     }
   },
   "lightroomWorkspace": {

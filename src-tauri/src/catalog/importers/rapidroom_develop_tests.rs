@@ -156,3 +156,143 @@ fn both_lightroom_imports_give_the_same_edit() {
         assert_eq!(saved(&done.record), expected);
     }
 }
+
+#[test]
+fn turned_photos_get_one_crop_and_one_turn() {
+    let codes = ["AB", "CD", "BC", "DA"];
+    for (exif, shown) in [(1, 0), (3, 1), (6, 2), (8, 3), (1, 2), (6, 0), (8, 1)] {
+        let library = Library::new();
+        let photo = library.photo(1, exif, codes[shown], EDIT);
+        let expected = library.albums_menu(1);
+        let done = library.another_app(1, &photo, None);
+        let adjustments = saved(&done.record);
+        assert_eq!(adjustments, expected);
+
+        // Upstream's own geometry, as an independent reference.
+        let size = if exif < 5 {
+            (WIDTH as u32, HEIGHT as u32)
+        } else {
+            (HEIGHT as u32, WIDTH as u32)
+        };
+        let xmp = "crs:CropLeft=\"0.1\" crs:CropTop=\"0.2\" crs:CropRight=\"0.8\" \
+            crs:CropBottom=\"0.9\" crs:CropAngle=\"3\"";
+        let reference = super::super::lightroom::develop_geometry(
+            xmp,
+            Some(codes[shown]),
+            u16::from(exif),
+            size,
+        )
+        .unwrap();
+        for side in ["x", "y", "width", "height"] {
+            let (ours, theirs) = (&adjustments["crop"][side], &reference["crop"][side]);
+            let difference = ours.as_f64().unwrap() - theirs.as_f64().unwrap();
+            assert!(
+                difference.abs() <= 1.0,
+                "{exif} {shown} {side}: {ours} {theirs}"
+            );
+        }
+        assert_eq!(
+            adjustments["rotation"].as_f64(),
+            reference["rotation"].as_f64()
+        );
+        let steps = adjustments["orientationSteps"].as_i64().unwrap_or(0);
+        assert_eq!(Some(steps), reference["orientationSteps"].as_i64());
+    }
+}
+
+#[test]
+fn mirrored_photos_keep_crop_and_flip_in_both_imports() {
+    let library = Library::new();
+    let photo = library.photo(1, 1, "BA", EDIT);
+    let expected = library.albums_menu(1);
+    assert_eq!(expected["flipHorizontal"], true);
+    assert!(expected["crop"].is_object());
+    assert_eq!(expected["rotation"], json!(3.0));
+    assert!(expected.get("masks").is_none());
+    let done = library.another_app(1, &photo, None);
+    assert_eq!(saved(&done.record), expected);
+}
+
+#[test]
+fn virtual_copies_get_their_own_edit() {
+    let library = Library::new();
+    let photo = library.photo(1, 1, "AB", "s = { Exposure2012 = 2 }");
+    library.as_shot(1);
+    library.catalog.virtual_copy(2, 1);
+    library.develop(2, "AB", EDIT);
+    let expected = library.albums_menu(2);
+    assert_eq!(expected["exposure"], json!(0.8));
+    let done = library.another_app(2, &photo, None);
+    assert_eq!(saved(&done.record), expected);
+}
+
+#[test]
+fn an_import_turns_off_the_default_camera_match() {
+    crate::adjustments::develop_defaults::with_factory_settings(|| {
+        let library = Library::new();
+        let photo = library.photo(1, 1, "AB", EDIT);
+        let untouched = crate::render::adjustment_utils::default_adjustments(&photo);
+        assert_eq!(untouched["cameraMatch"], true);
+        sidecar::update_sidecar_file(&get_primary_sidecar_path(&photo), |metadata| {
+            metadata.adjustments = untouched;
+        })
+        .unwrap();
+        let done = library.another_app(1, &photo, None);
+        assert!(done.developed);
+        assert_ne!(saved(&done.record)["cameraMatch"], true);
+        assert_eq!(saved(&done.record), library.albums_menu(1));
+    });
+}
+
+#[test]
+fn sync_leaves_earlier_imports_and_user_edits_alone() {
+    let library = Library::new();
+    let photo = library.photo(1, 1, "AB", EDIT);
+    let first = library.another_app(1, &photo, None);
+
+    // As stored before this conversion: another result, and no text hash.
+    let old = json!({"exposure": 1, "temperature": -42.0});
+    let sidecar = get_primary_sidecar_path(&photo);
+    let store = |adjustments: &Value| {
+        sidecar::update_sidecar_file(&sidecar, |m| m.adjustments = adjustments.clone()).unwrap();
+    };
+    store(&old);
+    let mut base = serde_json::to_value(&first.base).unwrap();
+    base.as_object_mut()
+        .unwrap()
+        .remove("develop_text")
+        .unwrap();
+    base["applied"] = json!(adjustments_hash(&old));
+    let base: PhotoBase = serde_json::from_value(base).unwrap();
+    assert!(!values_changed(&base.values, first.base.values.clone()));
+    let again = library.another_app(1, &photo, Some(base.clone()));
+    assert!(!again.developed);
+    assert_eq!(saved(&again.record), old);
+
+    // A change in Lightroom still arrives, and replaces what the import wrote.
+    library.develop(1, "AB", "s = { Exposure2012 = 0.5 }");
+    let synced = library.another_app(1, &photo, Some(base.clone()));
+    assert!(synced.developed);
+    assert_eq!(saved(&synced.record), library.albums_menu(1));
+
+    // Not over the user's own edit.
+    let own = json!({"exposure": 2});
+    store(&own);
+    let kept = library.another_app(1, &photo, Some(base));
+    assert!(!kept.developed);
+    assert_eq!(saved(&kept.record), own);
+}
+
+#[test]
+fn sync_follows_a_change_to_masks_only() {
+    let library = Library::new();
+    let photo = library.photo(1, 1, "AB", EDIT);
+    let first = library.another_app(1, &photo, None);
+    let unchanged = library.another_app(1, &photo, Some(first.base.clone()));
+    assert!(!unchanged.developed);
+    let (without_masks, _) = EDIT.split_once("MaskGroupBasedCorrections").unwrap();
+    library.develop(1, "AB", &format!("{without_masks} }}"));
+    let synced = library.another_app(1, &photo, Some(first.base));
+    assert!(synced.developed);
+    assert!(saved(&synced.record).get("masks").is_none());
+}

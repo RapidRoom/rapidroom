@@ -601,6 +601,9 @@
       "dateMismatchCount_one": "{{count}} date mismatch",
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
+    },
+    "importCatalog": {
+      "startFromEditsTooltip": "尚未在 RapidRoom 中編輯的照片會從其 Lightroom 編輯開始，包括裁切、拉直、遮色片和鏡頭描述檔。污點移除、AI 遮色片和相機描述檔不會轉換。"
     }
   },
   "lightroomWorkspace": {

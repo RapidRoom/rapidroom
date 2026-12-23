@@ -5,6 +5,7 @@ pub mod digikam;
 pub mod lightroom;
 pub mod linked;
 mod lua;
+mod rapidroom_develop;
 mod smart;
 
 use crate::metadata::xmp::label_colour;
@@ -83,6 +84,8 @@ pub struct ImportSource {
     pub keywords: Vec<SourceKeyword>,
     pub collections: Vec<SourceCollection>,
     pub warnings: Vec<String>,
+    #[serde(skip)]
+    pub develop: Option<rapidroom_develop::DevelopCatalog>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
@@ -113,6 +116,7 @@ pub struct SourceImage {
     pub gps: Option<Gps>,
     pub keywords: Vec<String>,
     pub develop: Option<String>,
+    pub develop_text: Option<String>,
     pub orientation: Option<String>,
 }
 
