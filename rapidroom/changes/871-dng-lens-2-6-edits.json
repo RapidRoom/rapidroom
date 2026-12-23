@@ -1,0 +1,13 @@
+{
+  "id": "dng-lens-keeps-2-6-edits",
+  "title": "Photos edited in 2.6 keep their shape when the DNG holds lens corrections",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "The lens corrections stored inside a DNG, and Lensfun matches that are new in 2.7, apply to unedited photos and new edits. Edits from 2.6 keep the geometry and brightness they were made with until Auto lens correction is chosen again or the photo is reset; masks then move with the picture. Okeinla copies of a DNG keep its lens corrections. The assistant tools' original picture and the LUT previews follow the photo's Match camera setting. With a manually chosen lens, a camera that Lensfun recognises only since 2.7 can still change the correction of an older edit."
+}

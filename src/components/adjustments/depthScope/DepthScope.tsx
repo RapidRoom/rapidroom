@@ -71,6 +71,7 @@ const WARP_KEYS = [
   'lensVignetteAmount',
   'lensTcaAmount',
   'lensCorrectionMode',
+  'cameraLensCorrectionVersion',
   'lensMaker',
   'lensModel',
   'lensDistortionEnabled',

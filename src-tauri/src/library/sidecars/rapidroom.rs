@@ -103,7 +103,7 @@ pub fn resolve_lens_params_in_adjustments(
     if adjustments["lensCorrectionMode"] == "auto"
         && let (Some(db), Some(exif)) = (lens_db, exif_data)
         && let Some((maker, model)) =
-            crate::adjustments::lens_correction::lens_identity_from_exif(db, exif)
+            crate::adjustments::lens_correction::lens_identity_from_exif(db, exif, adjustments)
     {
         adjustments["lensMaker"] = serde_json::json!(maker);
         adjustments["lensModel"] = serde_json::json!(model);
@@ -856,9 +856,18 @@ pub(crate) fn normalize_lens_policy_version(
         .as_object()
         .is_some_and(|source| source.contains_key("lensCorrectionMode"))
         && amount >= 100.0;
-    let version = if replacing { source } else { target }.get("cameraLensCorrectionVersion");
-    if version.and_then(Value::as_u64) == Some(1) {
-        map.insert("cameraLensCorrectionVersion".into(), serde_json::json!(1));
+    // A photo already on the current policy never loses it to an older preset or copied edit.
+    let kept = crate::adjustments::rapidroom_lens::lens_policy_version(target);
+    let version = if replacing && kept < crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION {
+        crate::adjustments::rapidroom_lens::lens_policy_version(source)
+    } else {
+        kept
+    };
+    if version > 0 {
+        map.insert(
+            "cameraLensCorrectionVersion".into(),
+            serde_json::json!(version),
+        );
     } else if target.get("cameraLensCorrectionVersion").is_some() {
         map.insert("cameraLensCorrectionVersion".into(), serde_json::json!(0));
     } else {
@@ -886,7 +895,8 @@ pub(crate) fn apply_default_raw_lens_policy(
         metadata.adjustments = default_adjustments(source_path);
     }
     metadata.adjustments["lensCorrectionMode"] = serde_json::json!("auto");
-    metadata.adjustments["cameraLensCorrectionVersion"] = serde_json::json!(1);
+    metadata.adjustments["cameraLensCorrectionVersion"] =
+        serde_json::json!(crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION);
     resolve_lens_params_in_adjustments(
         &mut metadata.adjustments,
         &metadata.exif,
@@ -979,12 +989,14 @@ pub(super) fn resolve_unresolved_auto_lens(
             crate::metadata::exif_processing::read_exif_for_query(sidecar_path, source_path);
     }
     let mut resolved = metadata.adjustments.clone();
-    resolved["cameraLensCorrectionVersion"] = serde_json::json!(1);
+    resolved["cameraLensCorrectionVersion"] =
+        serde_json::json!(crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION);
     resolve_lens_params_in_adjustments(&mut resolved, &metadata.exif, lens_db, source_path);
     if auto_resolution_matched(&resolved)
         || metadata.exif.as_ref().is_some_and(|exif| {
             crate::adjustments::rapidroom_lens::validated_distortion(source_path, exif).is_some()
         })
+        || crate::adjustments::lens_correction::has_embedded_profile(&source_path.to_string_lossy())
     {
         metadata.adjustments = resolved;
     }
@@ -998,9 +1010,7 @@ pub(crate) fn apply_raw_defaults_and_resolve_auto_lens(
     lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
 ) {
     apply_fresh_raw_defaults(metadata, source_path, sidecar_path, settings, lens_db);
-    if metadata.adjustments["lensCorrectionMode"].as_str() == Some("auto")
-        && metadata.adjustments["cameraLensCorrectionVersion"].as_u64() == Some(1)
-    {
+    if crate::adjustments::rapidroom_lens::auto_policy_version(&metadata.adjustments) > 0 {
         if metadata.exif.is_none() {
             metadata.exif =
                 crate::metadata::exif_processing::read_exif_for_query(sidecar_path, source_path);
@@ -1047,7 +1057,8 @@ pub(super) fn resolve_auto_lens_query(
         ..Default::default()
     };
     metadata.adjustments["lensCorrectionMode"] = serde_json::json!("auto");
-    metadata.adjustments["cameraLensCorrectionVersion"] = serde_json::json!(1);
+    metadata.adjustments["cameraLensCorrectionVersion"] =
+        serde_json::json!(crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION);
     resolve_lens_params_in_adjustments(
         &mut metadata.adjustments,
         &metadata.exif,
@@ -1138,8 +1149,8 @@ pub(super) fn apply_compare_defaults(
             source_path,
         );
     }
-    let saved_auto_recipe = metadata.adjustments["lensCorrectionMode"].as_str() == Some("auto")
-        && metadata.adjustments["cameraLensCorrectionVersion"].as_u64() == Some(1);
+    let saved_auto_recipe =
+        crate::adjustments::rapidroom_lens::auto_policy_version(&metadata.adjustments) > 0;
     let auto_lens = crate::decode::formats::is_raw_file(source_path)
         && ((fresh && settings.develop_defaults.auto_lens_correction) || saved_auto_recipe);
     if !auto_lens {
@@ -1159,8 +1170,11 @@ pub(super) fn apply_compare_defaults(
             metadata.exif_stamp = crate::metadata::exif_cache::get_file_stamp(source_path);
         }
     }
-    metadata.adjustments["lensCorrectionMode"] = serde_json::json!("auto");
-    metadata.adjustments["cameraLensCorrectionVersion"] = serde_json::json!(1);
+    if !saved_auto_recipe {
+        metadata.adjustments["lensCorrectionMode"] = serde_json::json!("auto");
+        metadata.adjustments["cameraLensCorrectionVersion"] =
+            serde_json::json!(crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION);
+    }
     resolve_lens_params_in_adjustments(
         &mut metadata.adjustments,
         &metadata.exif,
@@ -1586,10 +1600,6 @@ pub(crate) fn apply_auto_lens_correction_to_path(
                 {
                     obj.insert(key.to_string(), value);
                 }
-                obj.insert(
-                    "cameraLensCorrectionVersion".to_string(),
-                    serde_json::json!(1),
-                );
                 obj.remove("lensDistortionParams");
             }
 

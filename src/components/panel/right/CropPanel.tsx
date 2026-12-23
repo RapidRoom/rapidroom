@@ -50,6 +50,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useUIStore } from '../../../store/useUIStore';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OverlayMode } from '../../../types/editor';
+import { LENS_POLICY_VERSION } from '../../../utils/lensPolicyVersion';
 import { cropOverlayShortcutBlocked } from '../../../utils/rapidroom/cropShortcutGuard';
 import { cropSectionProps } from './rapidroom/cropSectionProps';
 import './rapidroom/cropSections.css';
@@ -308,6 +309,7 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
       lensTcaEnabled: defaults.lensTcaEnabled,
       lensVignetteEnabled: defaults.lensVignetteEnabled,
       lensCorrectionMode: defaults.lensCorrectionMode,
+      cameraLensCorrectionVersion: defaults.cameraLensCorrectionVersion,
     }));
     setResetCount((count) => count + 1);
   };
@@ -435,7 +437,7 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
       setAdjustments((prev) => ({
         ...prev,
         lensCorrectionMode: mode,
-        ...(mode === 'auto' ? { cameraLensCorrectionVersion: 1 as const } : {}),
+        ...(mode === 'auto' ? { cameraLensCorrectionVersion: LENS_POLICY_VERSION } : {}),
       }));
     },
     [setAdjustments],
@@ -493,6 +495,7 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
         lensTcaEnabled: defaults.lensTcaEnabled,
         lensVignetteEnabled: defaults.lensVignetteEnabled,
         lensCorrectionMode: defaults.lensCorrectionMode,
+        cameraLensCorrectionVersion: defaults.cameraLensCorrectionVersion,
       }));
     };
 

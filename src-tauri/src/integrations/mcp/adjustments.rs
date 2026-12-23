@@ -476,7 +476,7 @@ pub(super) fn adjustments_schema() -> Value {
     );
     properties.insert(
         "cameraLensCorrectionVersion".to_string(),
-        json!({ "type": "integer", "enum": [0, 1], "description": "Discrete lens-policy metadata. 0 or absent preserves the existing recipe; 1 opts Auto into validated camera correction fallback. Not an amount control." }),
+        json!({ "type": "integer", "enum": [0, 1, 2], "description": "Discrete lens-policy metadata. 0 or absent is Lensfun alone; 1 (edits from 2.6) also uses validated camera corrections; 2 (new edits) also uses the corrections stored in a DNG. Changing it on an existing edit changes its geometry. Not an amount control." }),
     );
     properties.insert(
         "lensBlurShape".to_string(),
@@ -493,6 +493,7 @@ pub(super) fn adjustments_schema() -> Value {
     for key in [
         "baselineExposure",
         "cameraExposureCompensation",
+        "cameraMatch",
         "aiDenoiseEnabled",
         "autoLateralCa",
         "negativeConversionEnabled",
@@ -1040,8 +1041,10 @@ pub(super) fn validate_adjustments(adjustments: &Value) -> Result<(), String> {
                 "motionBlurLayer" => validate_string_enum(value, key, MOTION_BLUR_LAYERS)?,
                 "lensCorrectionMode" => validate_string_enum(value, key, &["auto", "manual"])?,
                 "cameraLensCorrectionVersion" => {
-                    if !matches!(value.as_u64(), Some(0 | 1)) {
-                        return Err("cameraLensCorrectionVersion must be the integer 0 or 1".into());
+                    if !matches!(value.as_u64(), Some(0..=2)) {
+                        return Err(
+                            "cameraLensCorrectionVersion must be the integer 0, 1 or 2".into()
+                        );
                     }
                 }
                 "lensBlurShape" => {
@@ -1836,6 +1839,7 @@ mod tests {
     fn baseline_exposure_marker_has_typed_global_discovery_and_validation() {
         let schema = adjustments_schema();
         assert_eq!(schema["properties"]["baselineExposure"]["type"], "boolean");
+        assert_eq!(schema["properties"]["cameraMatch"]["type"], "boolean");
         for value in [json!(true), json!(false)] {
             validate_adjustments(&json!({"baselineExposure":value})).unwrap();
         }
@@ -1853,7 +1857,7 @@ mod tests {
         );
         assert_eq!(
             schema["properties"]["cameraLensCorrectionVersion"]["enum"],
-            json!([0, 1])
+            json!([0, 1, 2])
         );
         assert!(
             !crate::app::settings::all_available_adjustments()
@@ -1883,7 +1887,7 @@ mod tests {
                 &crate::app::settings::AppSettings::default(),
                 None,
             );
-            assert_eq!(metadata.adjustments["cameraLensCorrectionVersion"], 1);
+            assert_eq!(metadata.adjustments["cameraLensCorrectionVersion"], 2);
             let mut snapshot = json!({});
             for (key, value) in editor_schema["parameters"].as_object().unwrap() {
                 if !key.contains('.') {
@@ -1895,13 +1899,13 @@ mod tests {
                 .unwrap()
                 .extend(metadata.adjustments.as_object().unwrap().clone());
             validate_adjustments(&snapshot).unwrap();
-            for value in [json!(0), json!(1)] {
+            for value in [json!(0), json!(1), json!(2)] {
                 snapshot["cameraLensCorrectionVersion"] = value;
                 validate_adjustments(&snapshot).unwrap();
             }
             for value in [
                 json!(-1),
-                json!(2),
+                json!(3),
                 json!(0.5),
                 json!("1"),
                 json!(true),

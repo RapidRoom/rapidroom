@@ -38,8 +38,12 @@ pub const GEOMETRY_KEYS: &[&str] = &[
 fn hash_camera_policy(adjustments: &serde_json::Value, hasher: &mut DefaultHasher) {
     // Preserve all legacy cache identities. New camera recipes bind the actual
     // selected source/payload even if their numeric polynomial fields coincide.
-    if adjustments["cameraLensCorrectionVersion"].as_u64() == Some(1) {
+    let version = crate::adjustments::rapidroom_lens::lens_policy_version(adjustments);
+    if version > 0 {
         "camera_lens_recipe_v1".hash(hasher);
+        if version > 1 {
+            version.hash(hasher);
+        }
         adjustments["lensCorrectionMode"]
             .as_str()
             .unwrap_or("manual")

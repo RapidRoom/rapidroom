@@ -47,6 +47,7 @@ export default function LUTControl({
   const isImageReady = useEditorStore((state) => state.selectedImage?.isReady ?? false);
   const baselineExposure = useEditorStore((state) => state.adjustments.baselineExposure ?? false);
   const cameraExposureCompensation = useEditorStore((state) => state.adjustments.cameraExposureCompensation ?? false);
+  const cameraMatch = useEditorStore((state) => state.adjustments.cameraMatch ?? false);
 
   const [isExpanded, setIsExpanded] = useState(false);
   const entries = useLutStore((state) => state.entries);
@@ -101,7 +102,7 @@ export default function LUTControl({
     if (!isExpanded || !selectedImagePath || !isImageReady || entries.length === 0) {
       return;
     }
-    const cacheKey = `${selectedImagePath}#${installedFrame ?? ''}|${baselineExposure}|${cameraExposureCompensation}|${entries
+    const cacheKey = `${selectedImagePath}#${installedFrame ?? ''}|${baselineExposure}|${cameraExposureCompensation}|${cameraMatch}|${entries
       .map((entry) => `${entry.path}:${entry.isBuiltIn ? 1 : 0}`)
       .join(',')}`;
     const cached = previewCache.current.get(cacheKey);
@@ -141,7 +142,7 @@ export default function LUTControl({
     invoke('generate_lut_previews', {
       luts: entries.map((entry) => ({ path: entry.path, isBuiltIn: entry.isBuiltIn })),
       size: PREVIEW_SIZE,
-      jsAdjustments: { baselineExposure, cameraExposureCompensation },
+      jsAdjustments: { baselineExposure, cameraExposureCompensation, cameraMatch },
       onPreview,
     }).catch((err) => {
       if (!isActive) return;
@@ -160,6 +161,7 @@ export default function LUTControl({
     installedFrame,
     baselineExposure,
     cameraExposureCompensation,
+    cameraMatch,
   ]);
 
   useEffect(() => {
