@@ -5,7 +5,10 @@
   "landed": "2026-12-23",
   "authors": ["CyberTimon", "moamen-ui"],
   "source": "CyberTimon/RapidRAW (upstream merge)",
-  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/93df7e70b", "https://github.com/CyberTimon/RapidRAW/commit/1ffa50dc1"],
+  "commits": [
+    "https://github.com/CyberTimon/RapidRAW/commit/93df7e70b",
+    "https://github.com/CyberTimon/RapidRAW/commit/1ffa50dc1"
+  ],
   "upstream_issues": [],
   "upstream_prs": ["CyberTimon/RapidRAW#2599"],
   "rendering_change": true,
