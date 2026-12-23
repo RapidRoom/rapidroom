@@ -556,6 +556,7 @@
     "written_zero": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "keywordPhotosSkipped": "Photos that still have the old keyword “{{name}}”: {{photos}}. They could not be changed, or their drive is not connected. The old keyword keeps its settings and stays in the list until you merge or delete it.",
     "aiSearch": {
       "button": "Search by description",
       "buttonTooltip": "Search by description with on-device AI (Shift+Enter)",

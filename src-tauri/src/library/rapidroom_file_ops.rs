@@ -238,13 +238,24 @@ pub(crate) fn copy_files_with_app(
             if is_video_project_file(&source) {
                 let app = app_handle
                     .ok_or_else(|| "Copying a video project needs the application".to_string())?;
-                copy_entry(app, &source, &dest_path.join(filename))?;
-                return Ok(transfer::copied_plain());
+                let mut target = dest_path.join(filename);
+                if target.exists() {
+                    let name = source.file_stem().unwrap_or_default().to_string_lossy();
+                    target =
+                        crate::video::project_files::free_project_path(dest_path, &name, None)?;
+                }
+                copy_entry(app, &source, &target)?;
+                return Ok(transfer::copied_plain(&source, &target));
             }
             let in_place = source.parent().and_then(|p| p.canonicalize().ok())
                 == dest_path.canonicalize().ok();
             transfer::transfer(&source, &dest_path.join(filename), in_place)
         })();
+        if let Ok(outcome) = &result
+            && let Some(created) = outcome.copy_of(&source)
+        {
+            summary.created.push(created.to_string_lossy().into_owned());
+        }
         summary.record(result);
     }
     Ok(summary)
@@ -2636,6 +2647,32 @@ mod associated_xmp_sidecar_tests {
             assert_eq!(fs::read_to_string(src.join(name)).unwrap(), body);
             assert_eq!(fs::read_to_string(dst.join(name)).unwrap(), body);
         }
+    }
+
+    #[test]
+    fn copy_files_reports_only_the_photos_it_created() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+        for name in ["clash.ARW", "clash.ARW.rrdata", "same.ARW", "new.ARW"] {
+            fs::write(src.join(name), name).unwrap();
+        }
+        fs::write(dst.join("clash.ARW"), "older photo").unwrap();
+        fs::write(dst.join("same.ARW"), "same.ARW").unwrap();
+
+        let sources = ["clash.ARW", "same.ARW", "new.ARW", "missing.ARW"];
+        let summary = crate::library::file_ops::copy_files_blocking(
+            sources.map(|name| p(&src.join(name))).to_vec(),
+            p(&dst),
+        )
+        .unwrap();
+        assert_eq!(
+            summary.created,
+            [p(&dst.join("clash-2.ARW")), p(&dst.join("new.ARW"))]
+        );
+        assert_eq!((summary.identical_skipped, summary.failed), (1, 1));
     }
 
     #[test]

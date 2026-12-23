@@ -1,0 +1,13 @@
+{
+  "id": "undo-and-private-keywords",
+  "title": "Undo of a folder copy keeps existing photos, and private keywords stay private",
+  "category": "privacy",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Undo of a copy into a folder trashes only the photos the copy created. A renamed, moved, merged or deleted keyword keeps its old entry and private setting until every known photo is rewritten, and the app says how many are left. Headless exports read the keyword list; if it can't be read, keywords are left out and a warning is printed. Private keyword paths from the source file's own XMP no longer return in exports. A batch or folder rename clears the library undo list. Auto adjust and auto straighten report photos that could not be saved. Copying a video project onto one with the same name makes a second file."
+}

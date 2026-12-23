@@ -10,6 +10,9 @@ use std::path::Path;
 use std::sync::{Condvar, Mutex, PoisonError};
 use tauri::Emitter;
 
+mod rapidroom;
+pub use rapidroom::load_read_only;
+
 const FILE_NAME: &str = "keywords.json";
 const SEGMENT: char = '\u{1f}';
 const RECENT_KEPT: usize = 50;
@@ -81,6 +84,8 @@ pub struct StoredKeyword {
 struct Stored {
     keywords: Vec<StoredKeyword>,
     recent: Vec<Vec<String>>,
+    #[serde(skip)]
+    unreadable: Option<String>,
 }
 
 pub fn path_key(path: &[String]) -> String {
@@ -295,34 +300,27 @@ impl Tree {
 }
 
 fn store_path() -> Option<std::path::PathBuf> {
+    #[cfg(test)]
+    if let Some(dir) = rapidroom::tests::store_dir() {
+        return Some(dir.join(FILE_NAME));
+    }
     crate::catalog::data_dir().map(|dir| dir.join(FILE_NAME))
 }
 
 fn with_store<T>(f: impl FnOnce(&mut Stored) -> T) -> T {
     let mut guard = STORE.lock().unwrap_or_else(PoisonError::into_inner);
-    let stored = guard.get_or_insert_with(|| {
-        let Some(path) = store_path() else {
-            return Stored::default();
-        };
-        let loaded = match std::fs::read(&path) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Stored::default(),
-            Err(e) => Err(e.to_string()),
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(text),
-        };
-        loaded.unwrap_or_else(|e| {
-            log::warn!("Keyword store {} is unreadable: {}", path.display(), e);
-            if let Err(e) = std::fs::copy(&path, path.with_extension("json.damaged")) {
-                log::warn!("Could not keep a copy of the keyword store: {}", e);
-            }
-            Stored::default()
-        })
-    });
-    f(stored)
+    f(guard.get_or_insert_with(|| match store_path() {
+        None if cfg!(test) => Stored::default(),
+        path => rapidroom::load(path),
+    }))
 }
 
 fn change<T>(f: impl FnOnce(&mut Stored) -> T) -> Result<T, String> {
     let path = store_path().ok_or_else(unavailable)?;
     let result = with_store(|stored| {
+        if let Some(e) = &stored.unreadable {
+            return Err(e.clone());
+        }
         let result = f(stored);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(text)?;
@@ -389,8 +387,11 @@ fn used_counts() -> Result<HashMap<String, (Vec<String>, u64)>, String> {
 }
 
 pub fn read_tree() -> Result<Tree, String> {
+    let stored = with_store(|stored| match &stored.unreadable {
+        Some(e) => Err(e.clone()),
+        None => Ok(stored.clone()),
+    })?;
     let counts = used_counts()?;
-    let stored = with_store(|stored| stored.clone());
     Ok(Tree::build(
         &stored,
         counts.into_values().map(|(path, _)| path),
@@ -563,10 +564,10 @@ fn affected(moves: &Moves) -> Result<Affected, String> {
         .map_err(text)
 }
 
-fn rewrite_photo(path: &str, moves: &Moves) {
+fn rewrite_photo(path: &str, moves: &Moves) -> bool {
     let (source, sidecar) = parse_virtual_path(path);
     if !source.exists() {
-        return;
+        return false;
     }
     let updated = crate::metadata::sidecar::update_sidecar(&sidecar, &source, |metadata| {
         rewrite_lists(
@@ -577,10 +578,11 @@ fn rewrite_photo(path: &str, moves: &Moves) {
             &[],
         );
     });
-    match updated {
+    match &updated {
         Ok(_) => crate::metadata::xmp::schedule_keyword_rewrite(&source, &sidecar),
         Err(e) => log::warn!("Keyword change skipped {}: {}", path, e),
     }
+    updated.is_ok()
 }
 
 fn editing() -> std::sync::MutexGuard<'static, ()> {
@@ -613,20 +615,22 @@ fn in_background(label: String, work: impl FnOnce(&Job) + Send + 'static) {
     });
 }
 
-fn rewrite_photos(paths: Affected, moves: Moves, label: String) {
+fn rewrite_photos(paths: Affected, moves: Moves, kept: Vec<StoredKeyword>, label: String) {
     if paths.is_empty() {
         crate::catalog::changed("keywords");
         return;
     }
     in_background(label, move |job| {
         let total = paths.len();
+        let mut skipped = total;
         for (done, (path, ..)) in paths.iter().enumerate() {
             if job.cancelled() {
                 break;
             }
-            rewrite_photo(path, &moves);
+            skipped -= usize::from(rewrite_photo(path, &moves));
             job.progress(done + 1, total);
         }
+        rapidroom::finish_rewrite(&moves, &kept, skipped);
     });
 }
 
@@ -678,8 +682,8 @@ fn remap_store(stored: &mut Stored, moves: &Moves) {
 fn apply_move(from: Vec<String>, to: Option<Vec<String>>, label: String) -> Result<(), String> {
     let moves = Moves::single(from, to);
     let photos = affected(&moves)?;
-    change(|stored| remap_store(stored, &moves))?;
-    rewrite_photos(photos, moves, label);
+    let kept = change(|stored| rapidroom::remap_store_keeping(stored, &moves, &photos))?;
+    rewrite_photos(photos, moves, kept, label);
     Ok(())
 }
 
@@ -689,10 +693,12 @@ pub fn move_now(moves: &Moves) -> Result<(), String> {
     }
     let _editing = editing();
     let photos = affected(moves)?;
-    change(|stored| remap_store(stored, moves))?;
-    for (path, ..) in photos {
-        rewrite_photo(&path, moves);
-    }
+    let kept = change(|stored| rapidroom::remap_store_keeping(stored, moves, &photos))?;
+    let skipped = photos
+        .iter()
+        .filter(|(path, ..)| !rewrite_photo(path, moves))
+        .count();
+    rapidroom::finish_rewrite(moves, &kept, skipped);
     crate::catalog::changed("keywords");
     Ok(())
 }
@@ -827,21 +833,22 @@ fn remove_keyword(
     });
     let moves = Moves::single(from, to);
     let photos = affected(&moves)?;
-    let created = change(|stored| {
+    let (created, kept) = change(|stored| {
         let before: HashSet<String> = stored
             .keywords
             .iter()
             .map(|keyword| path_key(&keyword.path))
             .collect();
-        remap_store(stored, &moves);
-        stored
+        let kept = rapidroom::remap_store_keeping(stored, &moves, &photos);
+        let created = stored
             .keywords
             .iter()
             .filter(|keyword| !before.contains(&path_key(&keyword.path)))
             .map(|keyword| keyword.path.clone())
-            .collect()
+            .collect();
+        (created, kept)
     })?;
-    rewrite_photos(photos.clone(), moves, label);
+    rewrite_photos(photos.clone(), moves, kept, label);
     Ok(DeletedKeyword {
         entries,
         created,

@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import i18n from 'i18next';
+import { toast } from 'react-toastify';
 import { useSearchIndexJob } from './useSearchIndexJob';
 import { useSavedHistorySync } from './useRapidRoomHistory';
 import { showHistoryWarning } from '../utils/savedHistory';
@@ -36,6 +38,7 @@ export interface TauriEventPayloads {
   'edit-history-warning': { path: string; warning: string };
   'merge-progress': string;
   'export-error': string;
+  'keyword-photos-skipped': { photos: number; name: string };
   'image-metadata-loaded': {
     flag: ImageFlag | null;
     is_edited: boolean;
@@ -95,6 +98,11 @@ export function useRapidRoomListeners() {
       }),
       listen('edit-history-warning', (event) => {
         if (isEffectActive) showHistoryWarning(event.payload.path, event.payload.warning);
+      }),
+      listen('keyword-photos-skipped', (event) => {
+        const { photos, name } = event.payload;
+        if (isEffectActive)
+          toast.warning(i18n.t('library.keywordPhotosSkipped', { photos, name }), { autoClose: false });
       }),
       listen('denoise-progress', (event) => {
         if (isEffectActive && isActiveDenoiseEvent(event.payload))

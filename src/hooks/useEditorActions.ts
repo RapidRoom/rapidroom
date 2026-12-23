@@ -703,10 +703,10 @@ export function useEditorActions() {
       if (batchPaths.length === 0) return;
       batchPaths.forEach((p) => globalImageCache.delete(p));
       invoke(Invokes.ApplyAutoStraightenToPaths, { paths: batchPaths })
+        .catch((err) => toast.error(t('editor.crop.autoStraightenFailed', { error: String(err) })))
         .then(() =>
           reloadAdjustmentsForPaths(batchPaths, { path: selectedImage?.path, adjustments: beforeBatch.adjustments }),
-        )
-        .catch((err) => toast.error(t('editor.crop.autoStraightenFailed', { error: String(err) })));
+        );
     },
     [autoStraighten, t],
   );

@@ -457,6 +457,7 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "keywordPhotosSkipped": "Photos that still have the old keyword “{{name}}”: {{photos}}. They could not be changed, or their drive is not connected. The old keyword keeps its settings and stays in the list until you merge or delete it.",
     "smartAlbums": {
       "saveCurrent": "Save current filters as smart album",
       "saveUnavailable": "Open a folder to save its current view as a smart album",

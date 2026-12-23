@@ -139,3 +139,19 @@ fn export_merge_preserves_unrelated_subjects_and_rebound_prefixes() {
     assert!(output.contains("urn:foreign\">keep too"));
     xmp_dom::validate(&output).unwrap();
 }
+
+#[test]
+fn withheld_and_unknown_source_keywords_stay_out_of_the_hierarchy() {
+    let input = source(
+        r#"<h:hierarchicalSubject xmlns:h="http://ns.adobe.com/lightroom/1.0/"><r:Bag><r:li>Family|Anna</r:li><r:li>Places|Kauai</r:li></r:Bag></h:hierarchicalSubject>"#,
+    );
+    let mut xmp = ExportXmp::from_metadata(&ImageMetadata::default());
+    for (withheld, expected) in [
+        (Some(vec!["Family|Anna".to_string()]), vec!["Places|Kauai"]),
+        (None, vec![]),
+    ] {
+        xmp.withheld = withheld;
+        let output = build_export_xmp(&xmp, Some(&input)).unwrap();
+        assert_eq!(xmp::extract_xmp_hierarchy(&output), expected);
+    }
+}

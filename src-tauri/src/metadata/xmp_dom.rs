@@ -723,19 +723,13 @@ pub(crate) fn update_export(
         clean.replace_range(range, "");
     }
     let old = metadata(&clean);
-    let mut merged_hierarchy = old.hierarchy.clone();
-    for path in hierarchy {
-        if !merged_hierarchy.contains(path) {
-            merged_hierarchy.push(path.clone());
-        }
-    }
     update_values(
         &clean,
         &Changes {
             rating: Some(rating.or(old.rating.map(i16::from))),
             label: Some(label.or(old.label.as_deref())),
             subjects: Some(tags),
-            hierarchy: (!hierarchy.is_empty()).then_some(&merged_hierarchy),
+            hierarchy: Some(hierarchy),
             ..Changes::default()
         },
     )
