@@ -115,6 +115,10 @@ impl FileRanges {
     }
 
     fn read_at(&self, offset: u64, len: u64) -> Option<Vec<u8>> {
+        // A share that stopped answering times out on every read; ask only once.
+        if self.failed.get() {
+            return None;
+        }
         let read = self.read_exact_at(offset, len);
         if read.is_none() {
             self.failed.set(true);

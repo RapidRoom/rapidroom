@@ -1,6 +1,7 @@
 use super::roots::{self, Root};
 use super::rows::{self, ExifColumns, ScanResult, Stamp, UnreadFile};
 use crate::catalog::fingerprint;
+use crate::decode::rapidroom_image_loader::{FileRanges, RawFile};
 use crate::library::listing::{ListingContext, emit_folder_changed, refresh_dir, walk_tree};
 use crate::metadata::exif_cache::{self, FolderCache};
 use rayon::prelude::*;
@@ -515,17 +516,16 @@ fn photo_exif(
     if let Some(exif) = cached.filter(|exif| !exif.is_empty()) {
         return exif.clone();
     }
-    let path_str = path.to_string_lossy();
-    let exif = |bytes: &[u8]| {
-        crate::metadata::exif_processing::read_exif_data_from_bytes(&path_str, bytes)
-    };
-    if network {
-        std::fs::read(path).ok().map(|bytes| exif(&bytes))
+    // A share sends only the parts the EXIF readers ask for. A network root is
+    // never mapped, whatever the folder's own mount says.
+    let file = if network {
+        FileRanges::open(path).map(RawFile::Ranges)
     } else {
-        crate::library::file_ops::read_file_mapped(path)
-            .ok()
-            .map(|mmap| exif(&mmap))
-    }
+        RawFile::open(path)
+    };
+    file.map(|file| {
+        crate::metadata::exif_processing::read_exif_data_in(&path.to_string_lossy(), &file)
+    })
     .unwrap_or_default()
 }
 
@@ -644,3 +644,7 @@ fn fill_dir(dir: &Path, root: &Root, urgent: bool, gated: bool, progress: &mut P
         progress.advance(chunk.len());
     }
 }
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "rapidroom_scanner_tests.rs"]
+mod tests;

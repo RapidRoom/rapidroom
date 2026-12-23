@@ -602,11 +602,9 @@ pub fn fill_missing_exif(meta: &mut ImageMetadata, source_path: &Path) {
 
     let exif = read_rrexif_sidecar(source_path).or_else(|| {
         let source_path_str = source_path.to_string_lossy();
-        let extracted = if let Ok(mmap) = file_ops::read_file_mapped(source_path) {
-            read_exif_data_from_bytes(&source_path_str, &mmap)
-        } else {
-            read_exif_data_from_bytes(&source_path_str, &fs::read(source_path).ok()?)
-        };
+        let file = crate::decode::rapidroom_image_loader::RawFile::open_or_read(source_path);
+        let extracted =
+            crate::metadata::exif_processing::read_exif_data_in(&source_path_str, &file.ok()?);
         (!extracted.is_empty()).then_some(extracted)
     });
 
