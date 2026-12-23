@@ -197,7 +197,7 @@ pub struct GlobalAdjustments {
     pub pixelate: f32,
     pub point_color_input: u32,
     pub point_color_active: u32,
-    _pad_end4: f32,
+    pub defringe_input: u32,
 
     pub glow_amount: f32,
     pub halation_amount: f32,
@@ -865,7 +865,7 @@ fn get_global_adjustments_from_json(
         pixelate: get_val("pixelate", "pixelateAmount", 1.0, None),
         point_color_input: 0,
         point_color_active: 0,
-        _pad_end4: 0.0,
+        defringe_input: 0,
 
         glow_amount: get_val("creative", "glowAmount", SCALES.glow, None),
         halation_amount: get_val("creative", "halationAmount", SCALES.halation, None),

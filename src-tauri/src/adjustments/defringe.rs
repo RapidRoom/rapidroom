@@ -1,7 +1,7 @@
 //! Lightroom's Defringe: chroma of hues inside the Purple and Green ranges is
 //! reduced per pixel in Oklab, after the colour controls. This is the CPU
 //! reference for the `apply_defringe` stage in `shaders/shader.wgsl`, and the
-//! fringe colour eyedropper.
+//! fringe colour eyedropper's rule.
 //!
 //! Adapted from RAWmakase's `Effects::defringe_color` and `pick_fringe_hue`
 //! (`crates/rawmakase-engine/src/develop/effects.rs`), copyright 2026 RAWmakase
@@ -12,8 +12,8 @@
 //! to strong edges is not reproduced.
 //!
 //! The formula runs in the shader; here it is the reference the tests check it
-//! against and what the eyedropper's canvas picker will call, so outside tests
-//! only the parameter parsing is used.
+//! against, so outside tests only the parameter parsing and the eyedropper's
+//! rule are used.
 #![cfg_attr(not(test), allow(dead_code))]
 
 use serde_json::Value;
@@ -97,6 +97,29 @@ pub fn pick(hue: f32, chroma: f32, fringes: &mut [Fringe; 2]) -> Option<usize> {
     Some(i)
 }
 
+/// [`pick`] as the slider values the eyedropper writes. Amount is only listed
+/// when the pick turned it on.
+pub fn pick_patch(hue: f32, chroma: f32, mut fringes: [Fringe; 2]) -> Option<Value> {
+    let before = fringes;
+    let i = pick(hue, chroma, &mut fringes)?;
+    let color = ["Purple", "Green"][i];
+    let Fringe {
+        amount,
+        range: [lo, hi],
+    } = fringes[i];
+    let low = (lo * 100.0).round();
+    let mut patch = serde_json::Map::new();
+    let mut set = |field: &str, value: f32| {
+        patch.insert(format!("defringe{color}{field}"), (value as i64).into());
+    };
+    if amount != before[i].amount {
+        set("Amount", (amount * 20.0).round());
+    }
+    set("HueLo", low);
+    set("HueHi", low + ((hi - lo) * 100.0).round());
+    Some(Value::Object(patch))
+}
+
 /// The two colours' settings from adjustments JSON, in the shader's units.
 pub fn fringes_from_json(adjustments: &Value) -> [Fringe; 2] {
     let read = |color: &str, field: &str, default: f64, scale: f64| -> f32 {
@@ -122,6 +145,7 @@ pub fn fringes_from_json(adjustments: &Value) -> [Fringe; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn oklab(hue: f32, chroma: f32) -> [f32; 3] {
         let angle = hue * std::f32::consts::TAU;
@@ -170,5 +194,23 @@ mod tests {
         assert_eq!(fringes[0].amount, 0.25);
         assert!((fringes[0].range[1] - fringes[0].range[0] - 0.2).abs() < 1.0e-6);
         assert_eq!(pick(0.46, 0.1, &mut fringes), Some(1));
+    }
+
+    #[test]
+    fn a_pick_writes_slider_values_and_keeps_an_amount_already_set() {
+        let read = |amount: f64| fringes_from_json(&json!({ "defringePurpleAmount": amount }));
+        assert_eq!(
+            pick_patch(0.875, 0.1, read(0.0)),
+            Some(json!({
+                "defringePurpleAmount": 5,
+                "defringePurpleHueLo": 40,
+                "defringePurpleHueHi": 60,
+            }))
+        );
+        assert_eq!(
+            pick_patch(0.875, 0.1, read(12.0)),
+            Some(json!({ "defringePurpleHueLo": 40, "defringePurpleHueHi": 60 }))
+        );
+        assert_eq!(pick_patch(0.08, 0.2, read(0.0)), None);
     }
 }

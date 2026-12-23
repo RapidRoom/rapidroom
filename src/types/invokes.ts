@@ -127,6 +127,7 @@ enum UpstreamInvokes {
   TestAIConnectorConnection = 'test_ai_connector_connection',
   SamplePreviewArea = 'sample_preview_area',
   SamplePointColorInput = 'sample_point_color_input',
+  PickDefringeColor = 'pick_defringe_color',
   GetDepthPreview = 'get_depth_preview',
   UpdateMergePreview = 'update_merge_preview',
   DiscardMerge = 'discard_merge',
