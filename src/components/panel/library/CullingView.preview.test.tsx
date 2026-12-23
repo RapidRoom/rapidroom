@@ -2,11 +2,16 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { invoke } from '@tauri-apps/api/core';
 import { CullingPreview } from './CullingView';
 import { useProcessStore } from '../../../store/useProcessStore';
 import type { ImageFile } from '../../../types/library';
 
 const animation = vi.hoisted(() => ({ complete: undefined as (() => void) | undefined }));
+vi.mock('@tauri-apps/api/core', async (original) => ({
+  ...(await original<typeof import('@tauri-apps/api/core')>()),
+  invoke: vi.fn(async () => undefined),
+}));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../../../hooks/useLibraryActions', () => ({
   useLibraryActions: () => ({
@@ -158,6 +163,19 @@ describe('actual CullingPreview paint handoff', () => {
     expect(parseFloat(thumb()!.style.width)).toBeCloseTo(53.33333, 4);
   });
 
+  it('leaves the preview to the look-ahead queue instead of rendering the photo a second time', async () => {
+    vi.useFakeTimers();
+    try {
+      await mount();
+      await act(async () => vi.advanceTimersByTimeAsync(1000));
+      const commands = vi.mocked(invoke).mock.calls.map(([command]) => command);
+      expect(commands).not.toContain('generate_preview_for_path');
+      expect(commands).not.toContain('load_metadata');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps a cached RAW visible when the same thumbnail hash upgrades from small to medium', async () => {
     const hash = 'a'.repeat(64);
     const prefix = 'asset://cache/' + hash;
@@ -183,5 +201,20 @@ describe('actual CullingPreview paint handoff', () => {
     expect(Object.keys(previews)).toHaveLength(10);
     for (const path of protectedPaths) expect(previews[path].url).toBe('blob:' + path);
     expect(URL.revokeObjectURL).not.toHaveBeenCalledWith('blob:visible-0');
+  });
+
+  it('keeps all twelve displayed photos and the three prepared ones', () => {
+    const shown = Array.from({ length: 12 }, (_, i) => 'visible-' + i);
+    vi.spyOn(Date, 'now').mockReturnValue(1);
+    const add = (path: string) =>
+      useProcessStore.getState().setPreview(path, 'blob:' + path, 'key', { width: 7008, height: 4672 }, shown);
+    for (const path of shown) add(path);
+    for (let i = 0; i < 20; i++) add('prefetch-' + i);
+    // The queue touches displayed photos again; that must not push any out.
+    for (const path of shown) add(path);
+    const previews = useProcessStore.getState().previews;
+    expect(Object.keys(previews)).toHaveLength(16);
+    for (const path of shown) expect(previews[path].url).toBe('blob:' + path);
+    for (let i = 17; i < 20; i++) expect(previews['prefetch-' + i]).toBeDefined();
   });
 });

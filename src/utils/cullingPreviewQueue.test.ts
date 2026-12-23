@@ -115,6 +115,16 @@ describe('culling preview navigation work', () => {
     expect(services.render).toHaveBeenCalledTimes(1);
   });
 
+  it('prepares every photo of a full twelve-photo view, the active one first', async () => {
+    const { saved, queue } = harness();
+    const paths = Array.from({ length: 20 }, (_, i) => String(i));
+    const plan = cullingPreviewWindow(paths, paths.slice(0, 12), '11');
+    expect(plan).toEqual(['11', ...paths.slice(0, 11), '12', '13']);
+    queue.update(plan.map(request), '11');
+    for (let i = 0; i < 20; i++) await settle();
+    expect([...saved.keys()]).toEqual(plan);
+  });
+
   it('warms only the selected cached preview, including when returning to an earlier photo', async () => {
     const { services, saved, queue } = harness();
     const plan = [request('A'), request('B')];

@@ -1,0 +1,13 @@
+{
+  "id": "632-culling-double-preview",
+  "title": "Culling view: prepare each photo once",
+  "category": "performance",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "After the upstream library sync, the culling view developed every shown photo twice: once in the look-ahead queue and once in a direct request from the pane. Only the queue remains. It now covers all twelve panes, and the preview cache never drops a photo that is on screen."
+}
