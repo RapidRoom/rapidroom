@@ -58,6 +58,21 @@ pub(crate) fn gpu_error(session_on_gpu: bool, error: anyhow::Error) -> anyhow::E
     }
 }
 
+/// A tile that came back as one flat value although its input varies. WebGPU did that for some
+/// graphs without reporting an error (#858). The threshold skips tiles that are flat to begin with.
+pub(crate) fn went_flat<'a>(
+    input: impl IntoIterator<Item = &'a f32>,
+    output: impl IntoIterator<Item = &'a f32>,
+) -> bool {
+    let range = |values: &mut dyn Iterator<Item = &'a f32>| {
+        let (low, high) = values.fold((f32::INFINITY, f32::NEG_INFINITY), |(low, high), &v| {
+            (low.min(v), high.max(v))
+        });
+        high - low
+    };
+    range(&mut output.into_iter()) == 0. && range(&mut input.into_iter()) > 1. / 1024.
+}
+
 /// Runs `run(true)` on the GPU when `want_gpu` and the GPU has not failed yet, and `run(false)`
 /// otherwise. A GPU run that fails with a `GpuFailure` is repeated once on the CPU, unless the
 /// job was cancelled. Other errors (bad input, cancel) are returned as they are.
@@ -98,6 +113,14 @@ mod tests {
 
     fn device_lost() -> anyhow::Error {
         gpu_error(true, anyhow!("CL_DEVICE_NOT_AVAILABLE"))
+    }
+
+    #[test]
+    fn only_a_flat_tile_from_a_varied_input_is_refused() {
+        let varied: Vec<f32> = (0..64).map(|i| i as f32 / 64.).collect();
+        assert!(went_flat(&varied, &[0.; 64]));
+        assert!(!went_flat(&varied, &varied));
+        assert!(!went_flat(&[1.; 64], &[0.5; 64]));
     }
 
     #[test]

@@ -295,6 +295,10 @@ fn denoise_packed(
                 tile.iter().all(|v| v.is_finite()),
                 "{label} returned nonfinite pixels"
             );
+            ensure!(
+                !crate::ai::device_fallback::went_flat(&input, &tile),
+                "{label} returned a flat tile"
+            );
             let fitted = fit(&input, &tile, (th, tw), TILE, out_tile);
             let gain = fitted.gain as f32;
             let offsets = fitted.rgb_offsets();
@@ -745,6 +749,21 @@ mod tests {
         );
         assert!(result.is_err());
         assert_eq!(calls, 1);
+    }
+
+    /// WebGPU returned all zeros for some graphs without an error (#858). That must fail the
+    /// tile, so the job runs again on the CPU and nothing reaches the cache.
+    #[test]
+    fn a_black_tile_fails_instead_of_becoming_a_flat_block() {
+        let (w, h) = (TILE, TILE);
+        let run = |planes: &[f32]| {
+            let black = |_| Ok(vec![0f32; 3 * 4 * TILE * TILE]);
+            denoise_packed(planes, w, h, black, &DenoiseJob::testing(), "test")
+        };
+        let picture: Vec<f32> = (0..4 * w * h).map(|i| (i % w) as f32 / w as f32).collect();
+        let error = run(&picture).unwrap_err().to_string();
+        assert!(error.contains("flat tile"), "{error}");
+        assert!(run(&vec![0.25; 4 * w * h]).is_ok());
     }
 
     fn write_linear(raw: &RawImage) -> (tempfile::TempDir, PathBuf, RawImage) {
