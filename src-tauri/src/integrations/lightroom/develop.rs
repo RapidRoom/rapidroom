@@ -277,11 +277,10 @@ fn history_white_balance(catalog: &Catalog, id: i64) -> Option<(f64, f64)> {
     None
 }
 
-/// The develop row of one photo with its as-shot white balance, if the catalog has them.
-pub(crate) fn read_photo(
-    catalog: &Catalog,
-    id: i64,
-) -> Result<Option<(DevelopRow, Option<(f64, f64)>)>, String> {
+/// A photo's develop row and its as-shot white balance.
+type PhotoEdit = (DevelopRow, Option<(f64, f64)>);
+
+pub(crate) fn read_photo(catalog: &Catalog, id: i64) -> Result<Option<PhotoEdit>, String> {
     let row = read_rows(catalog, Some(id))?.pop();
     Ok(row.map(|row| {
         let as_shot = as_shot_white_balance(catalog, &row);
