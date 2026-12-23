@@ -34,7 +34,7 @@ export { WORKSPACE_LAYOUT_VERSION, type NormalizedWorkspace } from './rapidroomW
 
 export type SwitcherPlacement = 'bottom' | 'right' | 'left' | 'top';
 
-export interface CropSectionsState {
+interface CropSectionsState {
   transform: boolean;
   lens: boolean;
 }
@@ -52,7 +52,7 @@ interface ConfirmModalState {
   title?: string;
 }
 
-export interface DeleteChoicesModalState {
+interface DeleteChoicesModalState {
   choices: Array<DeleteChoicePlan>;
   isOpen: boolean;
   note?: string;
@@ -76,7 +76,7 @@ export interface MergeModalState {
   sourcePaths: Array<string>;
 }
 
-export const CLOSED_MERGE_MODAL_STATE: MergeModalState = {
+const CLOSED_MERGE_MODAL_STATE: MergeModalState = {
   error: null,
   isOpen: false,
   isProcessing: false,
@@ -119,13 +119,7 @@ const PHOTO_PANELS: Panel[] = [
   Panel.History,
 ];
 
-export const VIDEO_ONLY_PANELS: Panel[] = [
-  Panel.MediaPool,
-  Panel.Inspector,
-  Panel.Effects,
-  Panel.Captions,
-  Panel.Mixer,
-];
+const VIDEO_ONLY_PANELS: Panel[] = [Panel.MediaPool, Panel.Inspector, Panel.Effects, Panel.Captions, Panel.Mixer];
 
 const VIDEO_PANELS: Panel[] = [
   Panel.MediaPool,
@@ -181,7 +175,7 @@ const MIN_PORTRAIT_SPLIT = 0.2;
 const MAX_PORTRAIT_SPLIT = 0.8;
 export const MAX_PANEL_WIDTH = 600;
 export const MAX_TIMELINE_SHARE = 0.7;
-export const DEFAULT_FILMSTRIP_COLUMNS = 2;
+const DEFAULT_FILMSTRIP_COLUMNS = 2;
 export const MAX_FILMSTRIP_COLUMNS = 6;
 const MIN_REOPENED_PANEL_WIDTH = 250;
 

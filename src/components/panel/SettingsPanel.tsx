@@ -673,6 +673,12 @@ const THANKS_CREDITS: Array<{ name: string; url: string; description: ParseKeys 
     url: 'https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3',
     description: 'settings.thanks.list.parakeet',
   },
+  {
+    name: 'DeepFilterNet',
+    url: 'https://github.com/Rikorose/DeepFilterNet',
+    description: 'settings.thanks.list.deepfilternet',
+  },
+  { name: 'Demucs', url: 'https://github.com/facebookresearch/demucs', description: 'settings.thanks.list.demucs' },
   { name: 'FFmpeg', url: 'https://ffmpeg.org', description: 'settings.thanks.list.ffmpeg' },
   { name: 'libgphoto2', url: 'http://gphoto.org/', description: 'settings.thanks.list.libgphoto2' },
   {
@@ -1279,6 +1285,7 @@ export default function SettingsPanel({
                             { value: 'pt', label: 'Português' },
                             { value: 'sv', label: 'Svenska' },
                             { value: 'vi', label: 'Tiếng Việt' },
+                            { value: 'tr', label: 'Türkçe' },
                             { value: 'ru', label: 'Русский' },
                             { value: 'uk', label: 'Українська' },
                             { value: 'ja', label: '日本語' },

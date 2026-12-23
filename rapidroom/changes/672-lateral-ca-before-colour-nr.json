@@ -3,9 +3,7 @@
   "title": "Lens TCA no longer overcorrects raws: red and blue are aligned before the raw colour noise reduction",
   "category": "fix",
   "landed": "2026-12-04",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom",
   "upstream_issues": [],
   "upstream_prs": [],

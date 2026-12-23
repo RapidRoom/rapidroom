@@ -3,9 +3,7 @@
   "title": "A scheduled sync agent resolves upstream conflicts and merges gated syncs",
   "category": "ci",
   "landed": "2026-10-25",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "commits": [],
   "upstream_issues": [],

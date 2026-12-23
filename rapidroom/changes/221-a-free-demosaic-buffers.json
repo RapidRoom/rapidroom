@@ -3,9 +3,7 @@
   "title": "GPU raw develop frees the demosaic scratch and raw buffers before develop allocates, lowering peak GPU memory",
   "category": "performance",
   "landed": "2026-12-05",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (with Claude Code)",
   "commits": [],
   "upstream_issues": [],

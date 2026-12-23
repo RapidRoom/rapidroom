@@ -151,7 +151,10 @@ pub fn run() {
     {
         rapidroom::plugins::set_process_name();
         if !is_headless {
-            builder = builder.plugin(tauri_plugin_wayland_nvidia_quirk::init());
+            builder = builder.setup(|app| {
+                platform::wayland_nvidia_quirk::setup(app.handle());
+                Ok(())
+            });
         }
     }
 
@@ -292,7 +295,8 @@ pub fn run() {
             {
                 let disks_app_handle = app_handle.clone();
                 std::thread::spawn(move || {
-                    let disks = sysinfo::Disks::new_with_refreshed_list();
+                    let disks = sysinfo::Disks::new_with_refreshed_list()
+                        .unwrap_or_else(|_| sysinfo::Disks::new().expect("sysinfo must support this platform"));
                     let state = disks_app_handle.state::<AppState>();
                     *state.disks_cache.lock().unwrap() = Some(disks);
                 });
@@ -376,7 +380,7 @@ pub fn run() {
                 );
                 log::info!(
                     "Wayland Nvidia quirk status: {:?}",
-                    tauri_plugin_wayland_nvidia_quirk::status()
+                    platform::wayland_nvidia_quirk::status()
                 );
             }
 
@@ -774,6 +778,7 @@ pub fn run() {
             masks::generation::generate_mask_overlay,
             masks::anchor::reanchor_sub_masks,
             masks::anchor::reanchor_relight_lights,
+            masks::anchor::anchored_boxes,
             masks::generation::sample_mask_reference,
             library::listing::update_exif_fields,
             library::listing::get_supported_file_types,
@@ -890,6 +895,9 @@ pub fn run() {
             video::beats::video_beats,
             video::audio::video_audio_chunk,
             video::audio::video_duck_curves,
+            video::audio::video_item_loudness,
+            video::separation::video_separate,
+            video::separation::video_separation_status,
             video::captions::video_transcribe,
             video::captions::video_cancel_transcription,
             video::captions::video_speech_model_ready,

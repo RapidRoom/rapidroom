@@ -232,6 +232,9 @@
     },
     "library": {
       "findDuplicates": "Cerca duplicats a la vista"
+    },
+    "colors": {
+      "none": "Cap"
     }
   },
   "denoiseQueue": {

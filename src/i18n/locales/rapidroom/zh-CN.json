@@ -214,6 +214,9 @@
     },
     "library": {
       "findDuplicates": "在当前视图中查找重复项"
+    },
+    "colors": {
+      "none": "无"
     }
   },
   "denoiseQueue": {

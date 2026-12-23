@@ -1280,8 +1280,11 @@ pub(crate) fn import_to(
         && let Some(image) = files.last()
     {
         if let Some(capture) = capture {
-            let mtime = filetime::FileTime::from_system_time(capture.into());
-            if let Err(error) = filetime::set_file_mtime(image.destination(), mtime) {
+            let stamped = fs::File::options()
+                .write(true)
+                .open(image.destination())
+                .and_then(|file| file.set_times(fs::FileTimes::new().set_modified(capture.into())));
+            if let Err(error) = stamped {
                 log::warn!(
                     "Could not set the capture time on {}: {error}",
                     image.destination().display()
@@ -3520,9 +3523,9 @@ mod associated_xmp_sidecar_tests {
         fs::create_dir(&dst).unwrap();
         let source = src.join("old.ARW");
         let dest = dst.join("old.ARW");
-        let modified = filetime::FileTime::from_unix_time(-86_400, 123_456_789);
+        let modified = std::time::UNIX_EPOCH - std::time::Duration::new(86_399, 876_543_211);
         fs::write(&source, b"old photo").unwrap();
-        filetime::set_file_mtime(&source, modified).unwrap();
+        fs::set_times(&source, fs::FileTimes::new().set_modified(modified)).unwrap();
         assert!(fs::metadata(&source).unwrap().modified().unwrap() < std::time::UNIX_EPOCH);
 
         let (moved, result) = with_move_lock(|| {

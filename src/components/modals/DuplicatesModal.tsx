@@ -43,7 +43,7 @@ import {
 const TASK_ID = 'duplicates';
 const EMPTY_THUMBNAILS: Record<string, string> = {};
 
-export interface DuplicateFile {
+interface DuplicateFile {
   path: string;
   size: number;
   modified: number;

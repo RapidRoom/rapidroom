@@ -214,6 +214,9 @@
     },
     "library": {
       "findDuplicates": "在目前檢視中尋找重複項目"
+    },
+    "colors": {
+      "none": "無"
     }
   },
   "denoiseQueue": {

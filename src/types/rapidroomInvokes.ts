@@ -36,7 +36,6 @@ export enum RapidRoomInvokes {
   PtyWrite = 'pty_write',
   PtyResize = 'pty_resize',
   PtyAck = 'pty_ack',
-  PtyDetach = 'pty_detach',
   PtyClose = 'pty_close',
   IsRaw9Available = 'is_raw9_available',
   SetCardBrowseRoot = 'set_card_browse_root',

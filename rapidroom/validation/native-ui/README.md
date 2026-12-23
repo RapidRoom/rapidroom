@@ -452,4 +452,3 @@ GDK/compositor state, and captures only the owned app rectangle. It closes its
 own app at the end. This deliberately differs from the private Weston smoke,
 which cannot establish Hyprland capability behavior. Screenshots and receipts
 stay local; the native engine must include `native-ui-test`.
-

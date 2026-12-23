@@ -4,12 +4,12 @@ Local full60 on Intel Arc (LNL, Mesa 26.2.7, Vulkan) under the GPU lock, 2026-12
 
 Binaries are hosted `agent-build.yml` release builds:
 
-| role | commit | run |
-| --- | --- | --- |
-| before: RapidRoom main | `a8156b4d3` | 47599052580 |
-| after: this sync | `e64a2613c` | 47599685643 |
-| upstream before | `CyberTimon/RapidRAW@38903c11` | 47603579494 |
-| upstream after | `CyberTimon/RapidRAW@7a8b5d0d` | 47603575525 |
+| role                   | commit                         | run         |
+| ---------------------- | ------------------------------ | ----------- |
+| before: RapidRoom main | `a8156b4d3`                    | 47599052580 |
+| after: this sync       | `e64a2613c`                    | 47599685643 |
+| upstream before        | `CyberTimon/RapidRAW@38903c11` | 47603579494 |
+| upstream after         | `CyberTimon/RapidRAW@7a8b5d0d` | 47603575525 |
 
 ## Results (main → sync)
 

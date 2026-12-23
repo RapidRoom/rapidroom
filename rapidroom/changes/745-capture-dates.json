@@ -3,13 +3,9 @@
   "title": "Per-photo capture-date fixes and safe date-folder moves",
   "category": "feature",
   "landed": "2026-12-05",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "on370/rapidready @ 013c5bfcb19d210d413a531bd241aac64afdafbf (MIT), adapted for RapidRoom",
-  "commits": [
-    "https://github.com/on370/rapidready/commit/013c5bfcb19d210d413a531bd241aac64afdafbf"
-  ],
+  "commits": ["https://github.com/on370/rapidready/commit/013c5bfcb19d210d413a531bd241aac64afdafbf"],
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,

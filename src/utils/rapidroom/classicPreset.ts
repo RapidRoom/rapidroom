@@ -9,7 +9,7 @@
 export type WorkspacePreset = 'rapidroom' | 'classic';
 export type ClassicVariant = 'classic';
 
-export const WORKSPACE_PRESETS: readonly WorkspacePreset[] = ['rapidroom', 'classic'];
+const WORKSPACE_PRESETS: readonly WorkspacePreset[] = ['rapidroom', 'classic'];
 
 /** Maps any stored value, including `lightroom` and `classic-dark`, to a current preset id. */
 export function normalizeWorkspacePreset(value: unknown): WorkspacePreset {

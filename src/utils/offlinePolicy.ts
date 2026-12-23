@@ -7,7 +7,7 @@ import { Invokes } from '../types/invokes';
 // snapshot. Handlers call guardOfflineCommand before invoking them. The backend refuses the
 // file-writing ones on its own (src-tauri/src/library/offline.rs, BLOCKED_COMMANDS), so a
 // call site missed here fails with the same reason instead of writing.
-export const OFFLINE_BLOCKED_COMMANDS = [
+const OFFLINE_BLOCKED_COMMANDS = [
   Invokes.LoadImage,
   Invokes.LoadMetadata,
   Invokes.GetDefaultAdjustments,
@@ -65,7 +65,7 @@ const BLOCKED = new Set<string>(OFFLINE_BLOCKED_COMMANDS);
 
 export const isOfflineBrowsing = () => useLibraryStore.getState().offlineFolder !== null;
 
-export const offlineCommandReason = (command: string, offline = isOfflineBrowsing()) =>
+const offlineCommandReason = (command: string, offline = isOfflineBrowsing()) =>
   offline && BLOCKED.has(command) ? i18n.t('library.offline.actionUnavailable') : null;
 
 export const guardOfflineCommand = (command: string) => {

@@ -19,7 +19,7 @@ export interface AiTask {
   type: string;
 }
 
-export type AiJobKind =
+type AiJobKind =
   | 'shakeReduction'
   | 'denoise'
   | 'upscale'
@@ -79,7 +79,7 @@ export interface Job {
   transfer?: TransferRate;
 }
 
-export type JobUpdate = Partial<Pick<Job, 'status' | 'progress' | 'detail' | 'error' | 'skipped'>>;
+type JobUpdate = Partial<Pick<Job, 'status' | 'progress' | 'detail' | 'error' | 'skipped'>>;
 
 export const isJobActive = (status: JobStatus) =>
   status === JobStatus.Running || status === JobStatus.Cancelling || status === JobStatus.Paused;

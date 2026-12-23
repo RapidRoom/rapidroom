@@ -6,7 +6,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
 import { Invokes } from '../types/invokes';
 
-export type SkippedReason =
+type SkippedReason =
   | { reason: 'folderNotMappable' }
   | { reason: 'pairDatesDiffer' }
   | { reason: 'nameTaken'; destination: string }

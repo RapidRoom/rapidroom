@@ -7,7 +7,7 @@ import { platform } from '@tauri-apps/plugin-os';
 import { useSettingsStore } from './useSettingsStore';
 import { Invokes } from '../types/invokes';
 
-export const isCloudAuthAllowed = () => {
+const isCloudAuthAllowed = () => {
   const { appSettings, persistedAiProvider } = useSettingsStore.getState();
   return appSettings?.aiProvider === 'cloud' && persistedAiProvider === 'cloud';
 };
@@ -20,9 +20,9 @@ const loadBundledClerkUI = async () => {
   Object.assign(globalThis, { __internal_ClerkUICtor: ui.ClerkUI });
 };
 
-export const CLOUD_API_BASE_URL = 'https://www.getrapidraw.com/api';
+const CLOUD_API_BASE_URL = 'https://www.getrapidraw.com/api';
 
-export interface CloudUsage {
+interface CloudUsage {
   requests: number;
   limit: number;
   month: string;

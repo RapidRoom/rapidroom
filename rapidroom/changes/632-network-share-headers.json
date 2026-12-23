@@ -3,9 +3,7 @@
   "title": "EXIF and raw header lookups on network shares read only the file's headers, and no file there is memory-mapped",
   "category": "performance",
   "landed": "2026-12-04",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "commits": [],
   "upstream_issues": [],

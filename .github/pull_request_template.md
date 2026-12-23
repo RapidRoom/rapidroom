@@ -25,4 +25,6 @@ Who answers review on this PR: <!-- @handle, and the agent if one is involved --
 - [ ] Tested by a human in the running app
 - [ ] Rendering unchanged (regression check), **or** changed on purpose with before/after images below
 
+Model and tool used: <!-- Include the model/version and the coding tool, or “none”. -->
+
 ## Screenshots / before and after

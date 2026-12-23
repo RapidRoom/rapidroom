@@ -39,11 +39,11 @@ Selecting the optional core also affects the other AI features' runtime, even th
 
 `libopenvino_intel_gpu_plugin.so` sits next to the CPU plugin in the DEB, RPM and AppImage, verified by SHA-256 like every other file. It links `libOpenCL.so.1`, which the wheel does not contain; `stage-openvino.py` accepts that one system library besides the C/C++ runtime and rejects any other unknown dependency. Both OpenCL parts are **optional**, so a machine without them installs and runs on the CPU:
 
-| Package | Recommends | Suggests |
-|---|---|---|
-| `.deb` | `ocl-icd-libopencl1` (the ICD loader) | `intel-opencl-icd` (Intel's compute runtime) |
-| `.rpm` | `libOpenCL.so.1()(64bit)` | `intel-opencl` |
-| AppImage | none possible | none possible: install both from the distribution |
+| Package  | Recommends                            | Suggests                                          |
+| -------- | ------------------------------------- | ------------------------------------------------- |
+| `.deb`   | `ocl-icd-libopencl1` (the ICD loader) | `intel-opencl-icd` (Intel's compute runtime)      |
+| `.rpm`   | `libOpenCL.so.1()(64bit)`             | `intel-opencl`                                    |
+| AppImage | none possible                         | none possible: install both from the distribution |
 
 Intel's compute runtime is large (it carries the graphics compiler), so it is only suggested. `package_runtime.py` writes both fields and checks the finished packages. The GPU plugin loads only when a model asks for the GPU; a missing plugin, missing OpenCL, no Intel GPU or a model the GPU cannot compile falls back to the CPU and is remembered for the session.
 

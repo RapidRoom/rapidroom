@@ -8,7 +8,7 @@ const CACHE_SIZE = 64;
 const cache = new Map<string, Promise<AfArea[]>>();
 
 /** AF areas of a photo, read once per path (a failed read is not remembered). */
-export function loadAfAreas(path: string): Promise<AfArea[]> {
+function loadAfAreas(path: string): Promise<AfArea[]> {
   const cached = cache.get(path);
   if (cached) {
     cache.delete(path);

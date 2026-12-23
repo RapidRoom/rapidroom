@@ -38,7 +38,7 @@ type Phase = 'listing' | 'checking' | 'ready' | 'error';
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** Turns the card watcher on or off with the setting and offers an import when a card appears. */
-export function useCardDetection() {
+function useCardDetection() {
   const enabled = useSettingsStore((s) => (s.appSettings ? s.appSettings.cardDetection !== false : null));
   useEffect(() => {
     if (enabled === null) return;

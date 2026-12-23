@@ -196,6 +196,9 @@
     },
     "library": {
       "findDuplicates": "Знайти дублікати в перегляді"
+    },
+    "colors": {
+      "none": "Немає"
     }
   },
   "denoiseQueue": {

@@ -196,6 +196,9 @@
     },
     "library": {
       "findDuplicates": "Rasti dublikatus rodinyje"
+    },
+    "colors": {
+      "none": "Nėra"
     }
   },
   "denoiseQueue": {

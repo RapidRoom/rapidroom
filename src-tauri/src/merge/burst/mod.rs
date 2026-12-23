@@ -459,7 +459,7 @@ impl BurstSession {
         let finished = std::thread::scope(|scope| -> Result<bool, String> {
             let mut window: Vec<(Raster, Vec<f32>)> = vec![load(0)?];
             let mut upcoming = (count > 1).then(|| scope.spawn(move || load(1)));
-            for (k, frame) in self.frames.iter().enumerate() {
+            for (k, frame) in self.frames.iter().enumerate().take(count) {
                 context.report(format!("Blending '{}'", file_name(&frame.path)));
                 if let Some(handle) = upcoming.take() {
                     window.push(

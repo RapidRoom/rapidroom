@@ -89,6 +89,7 @@ fn manual_ca_samples_fractional_positions_and_preserves_unshifted_channels() {
         format: wgpu::TextureFormat::Rgba32Float,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     queue.write_texture(
         wgpu::TexelCopyTextureInfo {
@@ -211,7 +212,7 @@ fn manual_ca_samples_fractional_positions_and_preserves_unshifted_channels() {
         })
         .unwrap();
     rx.recv_timeout(Duration::from_secs(30)).unwrap().unwrap();
-    let data = slice.get_mapped_range();
+    let data = slice.get_mapped_range().expect("read back shader result");
     let actual: &[[f32; 4]] = bytemuck::cast_slice(&data);
     for (case, result) in cases.iter().zip(actual) {
         let [x, y, red, blue] = *case;

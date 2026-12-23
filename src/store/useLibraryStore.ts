@@ -15,7 +15,7 @@ import {
 import type { GroupingMode } from '../types/settings';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 
-export interface NavHistoryItem {
+interface NavHistoryItem {
   type: 'folder' | 'album';
   path: string;
   albumName?: string;
@@ -61,6 +61,7 @@ interface LibraryState {
   imageRatings: Record<string, number>;
   exifByPath: Record<string, Record<string, string>>;
   multiSelectedPaths: Array<string>;
+  cullingPanePaths: string[] | null;
   selectionAnchorPath: string | null;
   libraryActivePath: string | null;
   libraryActiveAdjustments: Adjustments;
@@ -115,6 +116,7 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   imageRatings: {},
   exifByPath: {},
   multiSelectedPaths: [],
+  cullingPanePaths: null,
   selectionAnchorPath: null,
   libraryActivePath: null,
   libraryActiveAdjustments: INITIAL_ADJUSTMENTS,

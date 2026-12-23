@@ -303,7 +303,7 @@ export interface GuideLine {
   p2: Coord;
 }
 
-export interface GuidedPerspective {
+interface GuidedPerspective {
   enabled: boolean;
   lines: GuideLine[];
   autoCrop: boolean;
@@ -653,7 +653,7 @@ export enum MonochromeFilm {
   Infrared = 'infrared',
 }
 
-export interface MonochromeMix {
+interface MonochromeMix {
   [index: string]: number;
   aquas: number;
   blues: number;
@@ -1134,7 +1134,7 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
   } as unknown as Adjustments);
 };
 
-export const MONOCHROME_ADJUSTMENT_KEYS = [
+const MONOCHROME_ADJUSTMENT_KEYS = [
   'monochromeEnabled',
   'monochromeFilm',
   'monochromeFilterHue',
@@ -1633,7 +1633,7 @@ const TONAL_ADJUSTMENT_KEYS = new Set(
   Object.keys(SECTION_KEY_OWNERS).filter((key) => !CANVAS_ADJUSTMENT_KEYS.has(key)),
 );
 
-export const omitTonalAdjustments = (adjustments: Adjustments): Adjustments => {
+const omitTonalAdjustments = (adjustments: Adjustments): Adjustments => {
   const result: Record<string, unknown> = {};
   for (const key in adjustments) {
     if (!TONAL_ADJUSTMENT_KEYS.has(key)) {
@@ -1674,7 +1674,7 @@ const areMasksWithoutAdjustmentsEqual = (
   return true;
 };
 
-export const areCanvasAdjustmentsEqual = (prev: Adjustments, next: Adjustments): boolean => {
+const areCanvasAdjustmentsEqual = (prev: Adjustments, next: Adjustments): boolean => {
   if (prev === next) return true;
   const prevRecord = prev as unknown as Record<string, unknown>;
   const nextRecord = next as unknown as Record<string, unknown>;
@@ -1766,13 +1766,13 @@ export const ADJUSTMENT_SECTION_TOOLS: Record<string, Array<AdjustmentSectionToo
   ],
 };
 
-export const ALL_ADJUSTMENT_TOOLS = Object.values(ADJUSTMENT_SECTION_TOOLS).flat();
+const ALL_ADJUSTMENT_TOOLS = Object.values(ADJUSTMENT_SECTION_TOOLS).flat();
 
 export const ADJUSTMENT_TOOLS_BY_ID: Record<string, AdjustmentSectionTool> = Object.fromEntries(
   ALL_ADJUSTMENT_TOOLS.map((tool) => [tool.id, tool]),
 );
 
-export const getAdjustmentSectionToolIds = (section: string): string[] =>
+const getAdjustmentSectionToolIds = (section: string): string[] =>
   (ADJUSTMENT_SECTION_TOOLS[section] ?? []).map((tool) => tool.id);
 
 export const withToolCollapsed = (settings: AppSettings, id: string, isCollapsed: boolean): AppSettings => {

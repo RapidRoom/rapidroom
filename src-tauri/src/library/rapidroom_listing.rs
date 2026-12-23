@@ -101,7 +101,7 @@ pub(super) fn scan_recursive(
     let mut images = Vec::new();
     let mut sidecars_by_path = SidecarIndex::new();
 
-    for entry in WalkDir::new(path)
+    for entry in walkdir::WalkDir::new(path)
         .into_iter()
         .filter_entry(|entry| {
             entry.depth() == 0 || !entry.file_name().to_string_lossy().starts_with('.')
@@ -163,7 +163,7 @@ fn list_live_folder(
         Ok(collect_image_files(
             images,
             |entry| {
-                let metadata = entry.metadata().map_err(std::io::Error::from);
+                let metadata = fs::metadata(entry.path());
                 let size = metadata.as_ref().map_or(0, fs::Metadata::len);
                 ListedImage {
                     modified: modified_secs(metadata, entry.path()),

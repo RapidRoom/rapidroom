@@ -3,9 +3,7 @@
   "title": "Stop rendering unused preset row thumbnails",
   "category": "performance",
   "landed": "2026-12-03",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "upstream_issues": [],
   "upstream_prs": [],

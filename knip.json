@@ -1,0 +1,7 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["bench/*.{js,mjs}", "i18next.config.ts", "rapidroom/validation/**/*.mjs"],
+  "ignoreDependencies": ["@clerk/clerk-js", "@clerk/shared"],
+  "ignore": ["src/components/panel/right/PresetsPanel.tsx", "rapidroom/validation/compact-sliders/*harness.tsx"],
+  "ignoreBinaries": ["flock"]
+}

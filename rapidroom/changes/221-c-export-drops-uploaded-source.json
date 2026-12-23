@@ -3,9 +3,7 @@
   "title": "Exports free the uploaded source frame once the source chain has replaced it, lowering peak GPU memory for warped, rotated or cropped exports",
   "category": "performance",
   "landed": "2026-12-05",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (with Claude Code)",
   "commits": [],
   "upstream_issues": [],

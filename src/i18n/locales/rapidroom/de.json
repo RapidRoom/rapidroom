@@ -223,6 +223,9 @@
     },
     "library": {
       "findDuplicates": "Duplikate in dieser Ansicht suchen"
+    },
+    "colors": {
+      "none": "Kein"
     }
   },
   "denoiseQueue": {

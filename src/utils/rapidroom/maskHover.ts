@@ -31,7 +31,7 @@ export function maskHoverOverlayDef(masks: MaskContainer[] | undefined, hover: M
   };
 }
 
-export type OverlayRegion = [number, number, number, number];
+type OverlayRegion = [number, number, number, number];
 
 export interface OverlayView {
   region: OverlayRegion;

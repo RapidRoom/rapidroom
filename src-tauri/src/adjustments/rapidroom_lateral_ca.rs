@@ -577,8 +577,9 @@ mod tests {
             alignment: Some(ca),
         }
         .key(&source);
-        // Unaligned layers keep main's key, so layers already on disk still serve them.
-        assert_eq!(unaligned, entry_key(&source, DenoiseMethod::Nind.tag()));
+        // Without alignment, only capture sharpening can change the base key.
+        let tag = crate::adjustments::capture_sharpening::tag(DenoiseMethod::Nind.tag(), &source);
+        assert_eq!(unaligned, entry_key(&source, &tag));
         assert_ne!(aligned, unaligned);
 
         // Main made the layer from the unaligned decode.

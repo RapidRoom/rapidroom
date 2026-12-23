@@ -6,7 +6,7 @@ import { Invokes } from '../../types/invokes';
 import Switch from '../ui/Switch';
 import Text from '../ui/Text';
 
-export type DevelopValueSource =
+type DevelopValueSource =
   | 'catalogDevelopSettings'
   | 'catalogDevelopSettingsAndAsShotHistory'
   | 'catalogOrientationAndPhotoExif'

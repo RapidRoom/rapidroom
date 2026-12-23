@@ -3,9 +3,7 @@
   "title": "Keep the decoded-source listener subscribed",
   "category": "performance",
   "landed": "2026-12-03",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "upstream_issues": [],
   "upstream_prs": [],

@@ -12,7 +12,7 @@ import { Invokes } from '../types/invokes';
 export const MAX_SNAPSHOTS = 20;
 const MAX_SNAPSHOT_NAME = 120;
 
-export interface HistorySnapshot {
+interface HistorySnapshot {
   id: string;
   name: string;
   createdAt: number;
@@ -25,7 +25,7 @@ export interface SavedHistory {
   steps: Array<HistoryDetails & { id: string; adjustments: Adjustments }>;
   snapshots: HistorySnapshot[];
 }
-export interface HistoryRead {
+interface HistoryRead {
   history: SavedHistory | null;
   warning: string | null;
   writable: boolean;

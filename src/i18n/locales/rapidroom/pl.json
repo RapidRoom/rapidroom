@@ -241,6 +241,9 @@
     },
     "library": {
       "findDuplicates": "Znajdź duplikaty w widoku"
+    },
+    "colors": {
+      "none": "Brak"
     }
   },
   "denoiseQueue": {

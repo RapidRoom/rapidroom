@@ -3,9 +3,7 @@
   "title": "An AI mask started on one photo is no longer computed from, or saved for, the photo you switched to",
   "category": "fix",
   "landed": "2026-12-03",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "upstream_issues": [],
   "upstream_prs": [],

@@ -927,6 +927,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub library_display_mode: Option<String>,
     #[serde(default)]
+    pub culling_slots: Option<u32>,
+    #[serde(default)]
     pub grouping: Option<String>,
     #[serde(default)]
     pub require_matching_exif: Option<bool>,
@@ -1173,6 +1175,7 @@ impl Default for AppSettings {
             folder_tree_sort: Some(FolderTreeSort::default()),
             lightroom_path_mappings: Some(HashMap::new()),
             library_display_mode: Some("grid".to_string()),
+            culling_slots: Some(6),
             grouping: Some("off".to_string()),
             require_matching_exif: Some(false),
             group_edited_files: Some(true),

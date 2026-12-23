@@ -12,7 +12,6 @@ The [Lensfun model documentation](https://lensfun.github.io/manual/v0.3.1/group_
 
 The Rust tests check extracted/interpolated coefficients, actual channel coordinates, and complete renderer output on a three-channel analytic image at Amount 0/50/100. Lensfun is not needed to run those tests: the recorded measurements are committed. Code and synthetic fixtures are original RapidRoom work under the repository licence; Lensfun's independent reference implementation is credited here, with no library implementation or native wrapper copied.
 
-
 ## Bundled Sony trip-lens data
 
 Run the same generator with --trip to capture trip-coordinates.json from the repository's mil-sony.xml through Lensfun's public C API. The file binds the database SHA256 and contains 48 actual-data coefficient/channel-coordinate records for the FE 35mm F1.4 GM and FE 24-70mm F2.8 GM II at full A7C II dimensions. The prime has constant-only poly3 data; the zoom has nonzero radial terms and duplicate 24/70mm anchors. The external measurements establish Lensfun's last-declaration-wins behavior for duplicate focal anchors, including interpolation and out-of-range endpoints. Rust reuses the same independent-coordinate assertions for these records. These are database/model checks, not photographs from those lenses or physical lens acceptance.

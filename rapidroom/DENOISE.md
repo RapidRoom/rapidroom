@@ -72,8 +72,8 @@ CalibRaw's scalar per-tile mean gain matching was inspected and deliberately lef
 
 Okeinla 1.1 is a NAFNet fine-tuned from RawNIND on 106 Sony A7C II scenes by Ayéda Okambawa. It denoises and demosaics a Bayer mosaic in one pass. The weights are GPL-3.0-only (author-declared), the NAFNet architecture notice is MIT, and the RawNIND and Okeinla training data are CC BY-SA 4.0. Notices: `src-tauri/resources/raw-denoise-licenses/Okeinla-GPL-3.0.txt` and `NAFNet-MIT.txt`. The training data is not redistributed and no weights are bundled.
 
-| Asset | Source | Bytes | SHA-256 |
-| ----- | ------ | ----: | ------- |
+| Asset                          | Source                                                                                                        |     Bytes | SHA-256                                                          |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------- | --------: | ---------------------------------------------------------------- |
 | `okeinla-1.1-model_bayer.onnx` | `onnx/model_bayer.onnx` at Hugging Face `AyedaOk/okeinla` revision `699e832c7af22515b7d746b23ad2fce9c678608d` | 117179233 | 7ea8dc9e562eb554e11ad808f551bdc8989258e222bb3846c23d21ce8acf9543 |
 
 **Network and consent.** Nothing is downloaded until the person picks Okeinla in the Denoise dialog and ticks the box that says it fetches about 117 MB from Hugging Face. The backend refuses the download unless the dialog passes that consent (`allowModelDownload`); the queue and the CLI never download and ask for the model to be installed first. The request goes to the immutable revision URL above; the file's size and SHA-256 are checked before it is used. No image data, paths or metadata leave the machine. Offline: the error says the model could not be fetched and points to the offline cache, where the model is an optional entry (`rapidroom/OFFLINE-MODELS.md`).
@@ -82,17 +82,17 @@ Okeinla 1.1 is a NAFNet fine-tuned from RawNIND on 106 Sony A7C II scenes by Ay�
 
 **Per-tile fit.** The raw output has an arbitrary scale (about −1/4400, negative) and a small offset per channel, so each tile is fitted back to its own source. The adapter fits one gain on samples with `0.001 < source < 0.999`. Selecting on the noisy source near black drops the negative half of the shadow noise, so the gain comes out too large and deep shadows are lifted; a gain alone also can't absorb the model's offset. RapidRoom fits one shared gain plus one offset per CFA channel, by least squares on every unclipped sample (`source < 0.999`, negative values included). Measured on four of the maintainer's high-ISO A7C II frames (crop means against the raw channel means, percent R G B; private frames, numbers only):
 
-| Crop | Adapter fit (gain, `> 0.001`) | Gain on all unclipped | Gain + channel offsets (used) |
-| ---- | ----------------------------- | --------------------- | ----------------------------- |
-| ISO 16000 dark sky | +8.7 +7.0 +4.8 | +1.6 +0.0 −2.0 | +0.2 −0.4 −1.3 |
-| ISO 16000 dark foliage | +2.8 +1.3 +2.4 | +1.7 +0.2 +1.3 | +0.7 +0.3 +0.4 |
-| ISO 20000 dark glass | +19.3 +20.1 +15.5 | −0.4 +0.3 −3.5 | −0.7 −1.0 +0.6 |
-| ISO 20000 window frames | +26.3 +25.6 +27.5 | +23.1 +22.5 +24.4 | −1.5 −4.4 −2.8 |
-| ISO 8000 smooth sky | +3.1 +0.5 +0.5 | +2.3 −0.3 −0.3 | −0.2 −0.3 −0.3 |
-| ISO 8000 shadow under beam | +3.6 +1.1 +2.1 | +3.5 +1.0 +2.1 | −3.2 +0.6 +0.7 |
-| ISO 6400 moss shadows | +0.4 +0.1 −0.1 | +0.3 +0.0 −0.1 | −0.1 +0.1 −0.3 |
-| ISO 20000 light string (bright) | −1.8 +2.1 +1.3 | −1.8 +2.0 +1.3 | −3.5 −1.2 −3.8 |
-| ISO 8000 moon (near clip) | −11.0 −0.9 −9.6 | −11.0 −0.9 −9.6 | −9.2 +0.3 −8.7 |
+| Crop                            | Adapter fit (gain, `> 0.001`) | Gain on all unclipped | Gain + channel offsets (used) |
+| ------------------------------- | ----------------------------- | --------------------- | ----------------------------- |
+| ISO 16000 dark sky              | +8.7 +7.0 +4.8                | +1.6 +0.0 −2.0        | +0.2 −0.4 −1.3                |
+| ISO 16000 dark foliage          | +2.8 +1.3 +2.4                | +1.7 +0.2 +1.3        | +0.7 +0.3 +0.4                |
+| ISO 20000 dark glass            | +19.3 +20.1 +15.5             | −0.4 +0.3 −3.5        | −0.7 −1.0 +0.6                |
+| ISO 20000 window frames         | +26.3 +25.6 +27.5             | +23.1 +22.5 +24.4     | −1.5 −4.4 −2.8                |
+| ISO 8000 smooth sky             | +3.1 +0.5 +0.5                | +2.3 −0.3 −0.3        | −0.2 −0.3 −0.3                |
+| ISO 8000 shadow under beam      | +3.6 +1.1 +2.1                | +3.5 +1.0 +2.1        | −3.2 +0.6 +0.7                |
+| ISO 6400 moss shadows           | +0.4 +0.1 −0.1                | +0.3 +0.0 −0.1        | −0.1 +0.1 −0.3                |
+| ISO 20000 light string (bright) | −1.8 +2.1 +1.3                | −1.8 +2.0 +1.3        | −3.5 −1.2 −3.8                |
+| ISO 8000 moon (near clip)       | −11.0 −0.9 −9.6               | −11.0 −0.9 −9.6       | −9.2 +0.3 −8.7                |
 
 The high-pass residual (a noise proxy) of the fitted output stayed within 0.84-1.05 of the adapter fit in all 16 crops, so the fit does not add noise. Bright crops move by a few percent either way; the moon's red/blue loss near clipping is the model's and remains. The script and all 16 crops' numbers are kept with the probe (`shadow_fit.py`, outside the repository, since the frames are private).
 
@@ -104,14 +104,14 @@ The high-pass residual (a noise proxy) of the fitted output stayed within 0.84-1
 
 **GPU against CPU** (same laptop, `rapidroom denoise` with an agent build of #704, runtime with the GPU plugin, other agents loading the machine, so single runs vary; whole-run wall time including decode, DNG write and model load, one CC0 corpus raw per row):
 
-| Raw | Method | iGPU (OpenVINO GPU) | CPU (OpenVINO CPU) |
-|---|---|---|---|
-| Canon R50 24 MP | Okeinla | 21 s, 22 s | 42 s, 44 s |
-| Canon R50 24 MP | Best | 82 s, 70 s | 96 s, 53 s |
-| Canon R50 24 MP | Fast | 50 s, 62 s, 51 s | 28 s, 17 s |
-| Sony A7C II 15 MP | Okeinla | 16 s | 31 s |
-| Sony A7C II 15 MP | Best | 61 s | 59 s |
-| Sony A7C II 15 MP | Fast | 43 s | 18 s |
+| Raw               | Method  | iGPU (OpenVINO GPU) | CPU (OpenVINO CPU) |
+| ----------------- | ------- | ------------------- | ------------------ |
+| Canon R50 24 MP   | Okeinla | 21 s, 22 s          | 42 s, 44 s         |
+| Canon R50 24 MP   | Best    | 82 s, 70 s          | 96 s, 53 s         |
+| Canon R50 24 MP   | Fast    | 50 s, 62 s, 51 s    | 28 s, 17 s         |
+| Sony A7C II 15 MP | Okeinla | 16 s                | 31 s               |
+| Sony A7C II 15 MP | Best    | 61 s                | 59 s               |
+| Sony A7C II 15 MP | Fast    | 43 s                | 18 s               |
 
 Okeinla is about twice as fast on the iGPU. Best is no faster and Fast is 2-3 times slower, so those two stay on the CPU. Pixels: the Okeinla DNG from the GPU differs from the CPU one by at most 0.05% of white (mean 0.0008 of 16383 codes); a Best DNG run on the GPU in FP16 differed by at most 0.15% of white (mean 0.005%), which is why changing Best's device would be a rendering change.
 

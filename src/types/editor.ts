@@ -69,7 +69,7 @@ export interface HistogramData {
   red: number[];
 }
 
-export interface ChannelConfig {
+interface ChannelConfig {
   [index: string]: ColorData;
   [ActiveChannel.Luma]: ColorData;
   [ActiveChannel.Red]: ColorData;

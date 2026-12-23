@@ -3,9 +3,7 @@
   "title": "Preserve the default RAW look in NIND and save denoised TIFFs without a second curve",
   "category": "fix",
   "landed": "2026-10-12",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation with Codex; shared RAW GPU renderer)",
   "commits": [],
   "upstream_issues": [

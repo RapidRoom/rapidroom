@@ -3,9 +3,9 @@
 // with CSS, so the DOM order is only the tie-break). Sliders in folded or switched-off
 // sections and disabled sliders are skipped. (Greycard's value field does the same.)
 
-export const SLIDER_ROW_ATTRIBUTE = 'data-slider-row';
-export const SLIDER_VALUE_ATTRIBUTE = 'data-slider-value';
-export const SLIDER_PANEL_ATTRIBUTE = 'data-slider-panel';
+const SLIDER_ROW_ATTRIBUTE = 'data-slider-row';
+const SLIDER_VALUE_ATTRIBUTE = 'data-slider-value';
+const SLIDER_PANEL_ATTRIBUTE = 'data-slider-panel';
 
 export interface PlacedItem<T> {
   item: T;
