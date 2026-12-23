@@ -74,7 +74,15 @@ pub(super) fn finish_rewrite(moves: &Moves, kept: &[StoredKeyword], skipped: usi
         }
         return;
     }
-    if kept.is_empty() || !affected(moves).is_ok_and(|photos| photos.is_empty()) {
+    // The index can list a photo twice, with an old row under a root it no longer belongs to.
+    let still_used = |photos: Affected| {
+        photos.iter().any(|(path, ..)| {
+            let metadata = crate::metadata::sidecar::load_sidecar(&parse_virtual_path(path).1);
+            let keywords = &metadata.meta.keywords;
+            keywords.iter().any(|path| moves.target(path).is_some())
+        })
+    };
+    if kept.is_empty() || affected(moves).map_or(true, still_used) {
         return;
     }
     let result = change(|stored| {

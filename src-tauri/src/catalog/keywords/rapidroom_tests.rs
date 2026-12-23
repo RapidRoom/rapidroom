@@ -18,6 +18,8 @@ pub(in crate::catalog::keywords) fn store_dir() -> Option<PathBuf> {
 struct Library {
     _catalog: std::sync::MutexGuard<'static, ()>,
     dir: tempfile::TempDir,
+    old: String,
+    new: String,
 }
 
 fn use_store(dir: Option<PathBuf>) {
@@ -27,11 +29,14 @@ fn use_store(dir: Option<PathBuf>) {
 }
 
 impl Library {
-    /// `here` stays connected, `drive` gets unplugged. Both hold a photo with `Rr867Family|Anna`.
-    fn new() -> Library {
+    /// `here` stays connected, `drive` gets unplugged. Both hold a photo with `<old>|Anna`.
+    /// The index is shared by all tests, so each one uses its own keyword.
+    fn new(name: &str) -> Library {
         let library = Library {
             _catalog: catalog_guard(),
             dir: tempfile::tempdir().unwrap(),
+            old: format!("{name}Family"),
+            new: format!("{name}Relatives"),
         };
         use_store(Some(library.dir.path().join("store")));
         for folder in ["here", "drive"] {
@@ -39,7 +44,7 @@ impl Library {
             fs::create_dir_all(photo.parent().unwrap()).unwrap();
             fs::write(&photo, b"raw").unwrap();
             update_sidecar(&get_primary_sidecar_path(&photo), &photo, |metadata| {
-                metadata.meta.keywords = vec![family_anna()];
+                metadata.meta.keywords = vec![library.old_anna()];
             })
             .unwrap();
         }
@@ -49,8 +54,7 @@ impl Library {
             refresh_dir(&photos.join(folder), &ListingContext::current()).unwrap();
         }
         index::drain();
-        change(|stored| stored_entry(stored, &path(&["Rr867Family"])).flags.private = true)
-            .unwrap();
+        change(|stored| stored_entry(stored, &path(&[&library.old])).flags.private = true).unwrap();
         library
     }
 
@@ -60,6 +64,10 @@ impl Library {
             .join("photos")
             .join(folder)
             .join("IMG_1.ARW")
+    }
+
+    fn old_anna(&self) -> Vec<String> {
+        path(&[&self.old, "Anna"])
     }
 
     fn unplug(&self) {
@@ -97,10 +105,6 @@ fn path(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| name.to_string()).collect()
 }
 
-fn family_anna() -> Vec<String> {
-    path(&["Rr867Family", "Anna"])
-}
-
 fn is_private(keyword: &[String]) -> bool {
     export_keywords::is_private(keyword, &export_keywords::rules().unwrap())
 }
@@ -111,60 +115,57 @@ fn stored(name: &str) -> bool {
 
 #[test]
 fn a_private_keyword_stays_private_on_photos_a_rename_could_not_reach() {
-    let library = Library::new();
+    let library = Library::new("Rename");
     library.unplug();
-    rename_keyword(path_key(&path(&["Rr867Family"])), "Rr867Relatives").unwrap();
+    rename_keyword(path_key(&path(&[&library.old])), &library.new).unwrap();
     drop(editing());
     library.plug_in();
 
-    let renamed = path(&["Rr867Relatives", "Anna"]);
+    let renamed = path(&[&library.new, "Anna"]);
     assert_eq!(library.keywords("here"), std::slice::from_ref(&renamed));
-    assert_eq!(library.keywords("drive"), [family_anna()]);
+    assert_eq!(library.keywords("drive"), [library.old_anna()]);
     assert!(is_private(&renamed));
-    assert!(is_private(&family_anna()));
+    assert!(is_private(&library.old_anna()));
 
     merge_keyword(
-        path_key(&path(&["Rr867Family"])),
-        path_key(&path(&["Rr867Relatives"])),
+        path_key(&path(&[&library.old])),
+        path_key(&path(&[&library.new])),
     )
     .unwrap();
     drop(editing());
     assert_eq!(library.keywords("drive"), std::slice::from_ref(&renamed));
     assert!(is_private(&renamed));
-    assert!(!stored("Rr867Family"));
+    assert!(!stored(&library.old));
 }
 
 #[test]
 fn deleting_a_private_keyword_keeps_it_private_until_every_photo_is_rewritten() {
-    let library = Library::new();
+    let library = Library::new("Delete");
     library.unplug();
-    delete_keyword(path_key(&path(&["Rr867Family"]))).unwrap();
+    delete_keyword(path_key(&path(&[&library.old]))).unwrap();
     drop(editing());
     library.plug_in();
     assert!(library.keywords("here").is_empty());
-    assert!(is_private(&family_anna()));
+    assert!(is_private(&library.old_anna()));
 
-    delete_keyword(path_key(&path(&["Rr867Family"]))).unwrap();
+    delete_keyword(path_key(&path(&[&library.old]))).unwrap();
     drop(editing());
     assert!(library.keywords("drive").is_empty());
-    assert!(!stored("Rr867Family"));
+    assert!(!stored(&library.old));
 }
 
 #[test]
 fn a_rename_that_reaches_every_photo_leaves_no_old_keyword() {
-    let library = Library::new();
-    rename_keyword(path_key(&path(&["Rr867Family"])), "Rr867Relatives").unwrap();
+    let library = Library::new("Reached");
+    rename_keyword(path_key(&path(&[&library.old])), &library.new).unwrap();
     drop(editing());
-    assert_eq!(
-        library.keywords("drive"),
-        [path(&["Rr867Relatives", "Anna"])]
-    );
-    assert!(!stored("Rr867Family"));
+    assert_eq!(library.keywords("drive"), [path(&[&library.new, "Anna"])]);
+    assert!(!stored(&library.old));
 }
 
 #[test]
 fn an_unreadable_keyword_list_is_not_taken_for_an_empty_one() {
-    let library = Library::new();
+    let library = Library::new("Unreadable");
     let file = store_dir().unwrap().join(FILE_NAME);
     assert!(load(None).unreadable.is_some());
     assert!(
