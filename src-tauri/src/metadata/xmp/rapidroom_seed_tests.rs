@@ -141,7 +141,7 @@ fn export_framing_keeps_xmp_values() {
 #[test]
 fn a_denoise_mark_keeps_xmp_values() {
     assert_writer_keeps_xmp_values(|p| {
-        crate::ai::denoise_queue::set_denoise_mark(vec![p.path()], true).unwrap();
+        crate::ai::denoising::queue::set_denoise_mark(vec![p.path()], true).unwrap();
     });
 }
 
