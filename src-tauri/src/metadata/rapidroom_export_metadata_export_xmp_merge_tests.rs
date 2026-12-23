@@ -286,6 +286,14 @@ fn export_of(keywords: &[&[&str]], title: &str) -> ExportXmp {
 }
 
 type Paths<'a> = &'a [&'a [&'a str]];
+/// Name, `.rrdata` keywords, private keywords, embedded parent and child, embedded fields.
+type Case<'a> = (
+    &'a str,
+    Paths<'a>,
+    Paths<'a>,
+    (&'a str, &'a str),
+    &'a [&'a str],
+);
 
 #[test]
 fn private_keywords_embedded_in_the_source_are_not_exported() {
@@ -293,7 +301,7 @@ fn private_keywords_embedded_in_the_source_are_not_exported() {
     let family: Paths = &[&["Family"]];
     let anna: Paths = &[&["Family", "Anna"]];
     let renamed: Paths = &[&["Relatives", "Anna"]];
-    let cases: &[(&str, Paths, Paths, (&str, &str), &[&str])] = &[
+    let cases: &[Case] = &[
         ("in .rrdata", anna, family, ("Family", "Anna"), all),
         ("only embedded", &[], family, ("Family", "Anna"), all),
         ("other case", anna, family, ("family", "anna"), all),

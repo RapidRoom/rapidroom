@@ -68,8 +68,10 @@ pub fn may_take_source_keywords(xmp: &ExportXmp, source: &Path) -> bool {
         };
         for text in blocks(XP_KEYWORDS) {
             let units: Vec<u16> = text
-                .chunks_exact(2)
-                .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| u16::from_le_bytes(*pair))
                 .collect();
             let text = String::from_utf16_lossy(&units);
             names.extend(text.split([';', '\0']).map(str::to_string));
