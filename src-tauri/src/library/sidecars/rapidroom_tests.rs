@@ -1682,7 +1682,7 @@ mod lens_params_tests {
         assert_eq!(second.metadata.adjustments["lensTcaEnabled"], false);
         assert_eq!(
             second.metadata.adjustments["cameraLensCorrectionVersion"],
-            1
+            2
         );
     }
 
@@ -1814,7 +1814,7 @@ mod lens_params_tests {
         );
         assert_eq!(modern["lensDistortionParams"]["k1"], 1.25);
         assert_eq!(modern["lensVignetteAmount"], 25.0);
-        assert_eq!(modern["cameraLensCorrectionVersion"], 1);
+        assert_eq!(modern["cameraLensCorrectionVersion"], 2);
         assert_eq!(modern["lensDistortionAmount"], 40.0);
 
         let legacy = rewrite(
@@ -2362,10 +2362,7 @@ mod lens_policy_version_tests {
                 assert_eq!(recipe["lensCorrectionMode"], "manual");
                 assert_eq!(recipe["contrast"], 20);
                 assert!(recipe.get("cameraLensCorrectionVersion").is_none());
-            } else if explicit_lens {
-                assert_eq!(recipe["lensCorrectionMode"], "auto");
-                assert_eq!(recipe["cameraLensCorrectionVersion"], 2);
-            } else if enabled {
+            } else if explicit_lens || enabled {
                 assert_eq!(recipe["lensCorrectionMode"], "auto");
                 assert_eq!(recipe["cameraLensCorrectionVersion"], 2);
             } else {

@@ -1057,7 +1057,9 @@ mod tests {
             let [original, copy] =
                 [("original.dng", &raw), ("copy.dng", &copy)].map(|(name, image)| {
                     let path = dir.path().join(name);
-                    write(&path, image, &metadata).unwrap();
+                    let compression = rawler::dng::DngCompression::Uncompressed;
+                    crate::ai::tree_denoise::write_dng(&path, image, &metadata, compression)
+                        .unwrap();
                     crate::adjustments::lens_correction::lens_profile(path.to_str().unwrap(), &auto)
                         .unwrap_or_else(|| panic!("{pattern}: {name} has no lens profile"))
                 });

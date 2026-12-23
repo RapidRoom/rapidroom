@@ -108,7 +108,7 @@ fn only_new_edits_use_the_corrections_inside_a_dng_and_masks_follow_a_reselected
     // The mask of a 2.6 edit stays; choosing Auto again moves it with the picture.
     let mut edit = auto(Some(1));
     edit["masks"] = json!([{ "subMasks": [{ "type": "radial", "parameters": {
-        "centerX": 80.0, "centerY": 60.0, "radiusX": 20.0, "radiusY": 20.0,
+        "centerX": 80.0, "centerY": 60.0, "radiusX": 2.0, "radiusY": 2.0,
         "anchor": snapshot(&auto(Some(1)))
     } }] }]);
     let untouched = edit.clone();
@@ -122,7 +122,10 @@ fn only_new_edits_use_the_corrections_inside_a_dng_and_masks_follow_a_reselected
         .warped_point(80.0, 60.0)
         .unwrap();
     assert!((expected.0 - 80.0).abs() > 2.0, "{expected:?}");
-    assert!((mask["centerX"].as_f64().unwrap() - expected.0).abs() < 0.01);
+    assert!(
+        (mask["centerX"].as_f64().unwrap() - expected.0).abs() < 0.01,
+        "{mask} {expected:?}"
+    );
     assert!((mask["centerY"].as_f64().unwrap() - expected.1).abs() < 0.01);
 }
 
