@@ -696,7 +696,7 @@ impl ModelSession {
 
 static ENVIRONMENT: OnceCell<Environment> = OnceCell::new();
 
-fn environment() -> ort::Result<&'static Environment> {
+pub(crate) fn environment() -> ort::Result<&'static Environment> {
     ENVIRONMENT.get_or_try_init(|| {
         let environment = ort::init().with_name("AI").with_telemetry(false).build()?;
         crate::register_exit_handler();
@@ -707,6 +707,8 @@ fn environment() -> ort::Result<&'static Environment> {
 pub fn load_session(path: &Path) -> ort::Result<Session> {
     session_builder()?
         .with_optimization_level(GraphOptimizationLevel::Level3)?
+        // Without a provider, ORT would pick OpenVINO's CPU device once that plugin is registered.
+        .with_execution_providers([CPU::default().build()])?
         .commit_from_file(path)
 }
 
@@ -868,6 +870,18 @@ fn webgpu_devices(environment: &Environment) -> impl Iterator<Item = ort::device
         .filter(|device| device.ep().is_ok_and(|ep| ep == WEBGPU_EP))
 }
 
+/// The plugin offers a device even without Vulkan, and would run on a software driver (llvmpipe),
+/// which is several times slower than ONNX Runtime's CPU provider. `WGPU_BACKEND` counts: the app
+/// sets it to `gl` when the Vulkan driver is unusable.
+#[cfg(target_os = "linux")]
+fn hardware_vulkan_adapter() -> bool {
+    let instance =
+        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN))
+        .iter()
+        .any(|adapter| adapter.get_info().device_type != wgpu::DeviceType::Cpu)
+}
+
 #[cfg(target_os = "linux")]
 fn register_webgpu_plugin(environment: &Environment) -> bool {
     let path = std::env::var_os("ORT_DYLIB_PATH")
@@ -875,6 +889,8 @@ fn register_webgpu_plugin(environment: &Environment) -> bool {
         .unwrap_or_else(|| PathBuf::from(WEBGPU_PLUGIN_LIBRARY));
     let reason = if !path.exists() {
         format!("{} is missing", path.display())
+    } else if !hardware_vulkan_adapter() {
+        "no Vulkan GPU was found".to_string()
     } else if let Err(e) = environment.register_ep_library(WEBGPU_EP, &path) {
         e.to_string()
     } else if webgpu_devices(environment).next().is_none() {

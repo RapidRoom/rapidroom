@@ -45,11 +45,11 @@ def fetch(out, wheel=None):
             download(artifact, wheel)
         if wheel.is_symlink() or wheel.stat().st_size != artifact['bytes'] or STAGE.digest(wheel) != artifact['sha256']:
             raise ValueError('OpenVINO source artifact size/checksum mismatch')
-        source = folder / 'capi'
+        source = folder / 'native'
         source.mkdir()
         with zipfile.ZipFile(wheel) as archive:
             for row in manifest['files']:
-                member = 'onnxruntime/capi/' + row['file']
+                member = 'onnxruntime_ep_openvino/' + row['file']
                 matches = [info for info in archive.infolist() if info.filename == member]
                 if len(matches) != 1 or matches[0].file_size != row['bytes']:
                     raise ValueError('Missing, duplicate or wrong-sized native wheel member: ' + member)

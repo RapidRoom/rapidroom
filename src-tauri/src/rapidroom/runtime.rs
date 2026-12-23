@@ -9,6 +9,7 @@ pub(crate) fn handle_display_event(window: &tauri::Window, event: &tauri::Window
     }
 }
 
+/// One ONNX Runtime for every AI model: WebGPU and OpenVINO are both plugins of it.
 pub(crate) fn ort_library_path(
     resource_path: &std::path::Path,
     library_name: &str,
@@ -18,9 +19,7 @@ pub(crate) fn ort_library_path(
         target_os = "linux",
         target_arch = "x86_64"
     ))]
-    if let Some(accelerated) = crate::ai::openvino_runtime::configure(resource_path) {
-        return accelerated;
-    }
+    crate::ai::openvino_runtime::configure(resource_path);
     resource_path.join(library_name)
 }
 

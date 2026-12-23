@@ -101,21 +101,21 @@ pub(super) fn model_session(path: &Path) -> Result<ModelSession> {
         target_os = "linux",
         target_arch = "x86_64"
     ))]
-    if crate::ai::openvino_runtime::selected() && !force_cpu_probe() {
+    if crate::ai::openvino_runtime::has_cpu() && !force_cpu_probe() {
         let accelerated = (|| {
-            crate::ai::models::session_builder()
-                .map_err(ort_anyhow)?
-                .with_execution_providers([ort::ep::OpenVINO::default()
-                    .with_device_type("CPU")
-                    .with_num_threads(cpu_threads())
-                    .with_num_streams(1)
-                    .build()
-                    .error_on_failure()])
-                .map_err(ort_anyhow)?
-                .with_intra_threads(cpu_threads())
-                .map_err(ort_anyhow)?
-                .commit_from_file(path)
-                .map_err(ort_anyhow)
+            let builder = crate::ai::models::session_builder().map_err(ort_anyhow)?;
+            crate::ai::openvino_runtime::with_openvino(
+                builder,
+                ort::memory::DeviceType::CPU,
+                serde_json::json!({
+                    "INFERENCE_NUM_THREADS": cpu_threads().to_string(),
+                    "NUM_STREAMS": "1",
+                }),
+            )?
+            .with_intra_threads(cpu_threads())
+            .map_err(ort_anyhow)?
+            .commit_from_file(path)
+            .map_err(ort_anyhow)
         })();
         match accelerated {
             Ok(session) => {
@@ -153,7 +153,7 @@ pub(super) fn model_session_on(
     ))]
     if allow_gpu
         && !crate::ai::device_fallback::OPENVINO_GPU.gpu_failed()
-        && crate::ai::openvino_runtime::gpu_plugin()
+        && crate::ai::openvino_runtime::has_gpu()
     {
         match openvino_gpu_session(path, precision) {
             Ok(session) => {
@@ -183,17 +183,18 @@ pub(super) fn model_session_on(
     target_arch = "x86_64"
 ))]
 pub(super) fn openvino_gpu_session(path: &Path, precision: &str) -> Result<Session> {
-    crate::ai::models::session_builder()
-        .map_err(ort_anyhow)?
-        .with_execution_providers([ort::ep::OpenVINO::default()
-            .with_device_type("GPU")
-            .with_precision(precision)
-            .with_num_streams(1)
-            .build()
-            .error_on_failure()])
-        .map_err(ort_anyhow)?
-        .commit_from_file(path)
-        .map_err(ort_anyhow)
+    let builder = crate::ai::models::session_builder().map_err(ort_anyhow)?;
+    let hint = match precision {
+        "FP16" => "f16",
+        _ => "f32",
+    };
+    crate::ai::openvino_runtime::with_openvino(
+        builder,
+        ort::memory::DeviceType::GPU,
+        serde_json::json!({ "INFERENCE_PRECISION_HINT": hint, "NUM_STREAMS": "1" }),
+    )?
+    .commit_from_file(path)
+    .map_err(ort_anyhow)
 }
 
 /// CPU sessions built after a GPU failure, one per model file, shared by every later job.
@@ -1317,10 +1318,8 @@ mod tests {
             target_arch = "x86_64"
         ))]
         if let Some(resources) = std::env::var_os("RAPIDROOM_OPENVINO_RESOURCES") {
-            let core = crate::ai::openvino_runtime::configure(Path::new(&resources))
-                .expect("verified runtime");
-            // Load this runtime before session_builder creates the one environment.
-            ort::init_from(&core).unwrap();
+            crate::ai::openvino_runtime::configure(Path::new(&resources));
+            assert!(crate::ai::openvino_runtime::has_cpu());
         }
 
         let source = std::env::var("RAPIDROOM_TREE_RAW").unwrap();

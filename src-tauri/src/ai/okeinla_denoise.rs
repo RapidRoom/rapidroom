@@ -1020,17 +1020,17 @@ mod tests {
 
     /// Real model on a small crop. The model is 117 MB and is not fetched in CI:
     /// RAPIDROOM_OKEINLA_MODEL=<model_bayer.onnx> RAPIDROOM_OKEINLA_RAW=<Bayer raw>
-    /// [RAPIDROOM_OKEINLA_OUT=<dir for the DNG>], plus either ORT_DYLIB_PATH=<libonnxruntime.so>
-    /// for the CPU or RAPIDROOM_OKEINLA_ORT=<an onnxruntime-openvino libonnxruntime.so whose
-    /// directory has the OpenVINO GPU plugin> for the GPU. Run the GPU case under the GPU lock.
+    /// [RAPIDROOM_OKEINLA_OUT=<dir for the DNG>] and ORT_DYLIB_PATH=<libonnxruntime.so>; add
+    /// RAPIDROOM_OPENVINO_RESOURCES=<resources with openvino-cpu/runtime> for the GPU, under the
+    /// GPU lock.
     #[test]
     #[ignore = "Local model integration; see the doc comment"]
     fn real_model_crop_smoke() {
         let model_path = PathBuf::from(std::env::var("RAPIDROOM_OKEINLA_MODEL").unwrap());
         assert!(installed(&model_path).unwrap(), "wrong model file");
         let mut device = "CPU";
-        if let Some(core) = std::env::var_os("RAPIDROOM_OKEINLA_ORT") {
-            ort::init_from(&core).unwrap();
+        if let Some(resources) = std::env::var_os("RAPIDROOM_OPENVINO_RESOURCES") {
+            crate::ai::openvino_runtime::configure(Path::new(&resources));
             device = "GPU";
         }
         let session = match device {
