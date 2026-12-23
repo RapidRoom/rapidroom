@@ -96,6 +96,8 @@ pub(crate) struct FileRanges {
     file: std::fs::File,
     len: u64,
     chunks: std::cell::RefCell<HashMap<u64, std::rc::Rc<[u8]>>>,
+    /// The longest large prefix fetched so far.
+    head: std::cell::RefCell<Vec<u8>>,
     failed: std::cell::Cell<bool>,
 }
 
@@ -110,6 +112,7 @@ impl FileRanges {
             file,
             len,
             chunks: Default::default(),
+            head: Default::default(),
             failed: Default::default(),
         })
     }
@@ -149,6 +152,17 @@ impl FileRanges {
         Some(buf)
     }
 
+    /// `0..len`, fetching only what an earlier prefix didn't: header readers
+    /// retry on growing prefixes, up to the whole file (CR3).
+    fn prefix(&self, len: u64) -> Option<Vec<u8>> {
+        let mut head = self.head.borrow_mut();
+        let have = head.len() as u64;
+        if have < len {
+            head.extend_from_slice(&self.read_at(have, len - have)?);
+        }
+        head.get(..usize::try_from(len).ok()?).map(<[u8]>::to_vec)
+    }
+
     #[cfg(test)]
     pub(crate) fn chunks_read(&self) -> usize {
         self.chunks.borrow().len()
@@ -182,7 +196,11 @@ impl RawBytes for FileRanges {
             return None;
         }
         if len > 2 * FILE_RANGE_CHUNK {
-            return self.read_at(offset, len).map(Cow::Owned);
+            let read = match offset {
+                0 => self.prefix(len),
+                _ => self.read_at(offset, len),
+            };
+            return read.map(Cow::Owned);
         }
         let mut out = Vec::with_capacity(len as usize);
         let mut at = offset;

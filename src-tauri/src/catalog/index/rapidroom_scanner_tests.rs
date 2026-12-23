@@ -82,6 +82,21 @@ fn empty_cut_short_and_missing_files_read_the_same_either_way() {
 }
 
 #[test]
+fn growing_prefixes_are_read_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("photo.cr3");
+    let bytes: Vec<u8> = (0..8 << 20).map(|i| (i % 251) as u8).collect();
+    std::fs::write(&path, &bytes).unwrap();
+    let file = FileRanges::open(&path).unwrap();
+
+    let before = bytes_read();
+    for len in [1 << 20, 4 << 20, 2 << 20, bytes.len()] {
+        assert!(*file.range(0, len as u64).unwrap() == bytes[..len]);
+    }
+    assert!(bytes_read() - before < bytes.len() as u64 + 4096);
+}
+
+#[test]
 fn a_failed_read_is_not_retried() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("photo.arw");
