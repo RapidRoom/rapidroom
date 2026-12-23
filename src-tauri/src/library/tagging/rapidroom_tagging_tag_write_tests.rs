@@ -72,3 +72,22 @@ fn clearing_tags_indexes_the_rating_imported_during_sync() {
     index::note_paths_deleted(&[source]);
     index::flush();
 }
+
+#[test]
+fn keywords_cleared_while_xmp_sync_was_off_stay_cleared() {
+    use crate::metadata::xmp::rapidroom_tests::seed::{Listed, xmp_sync};
+
+    let p = Listed::new("IMG.ARW");
+    crate::metadata::sidecar::update_sidecar_file(&p.sidecar, |_| {}).unwrap();
+    p.sync();
+    xmp_sync(false);
+    let keep_labels = |tag: &str| tag.starts_with(COLOR_TAG_PREFIX);
+    assert_eq!(
+        clear_tags_in_tree(p.dir.path().to_str().unwrap(), None, keep_labels).unwrap(),
+        1
+    );
+    xmp_sync(true);
+    p.sync();
+    let cleared = (4, Some("red".to_string()), vec![]);
+    assert_eq!(p.values(), [cleared.clone(), cleared]);
+}

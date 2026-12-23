@@ -796,19 +796,11 @@ pub fn update_applied_preset_with_adjustments(
 
 /// Read just the sidecar. Missing sidecars are normal; malformed ones are errors.
 pub(crate) fn read_style_sidecar(path: &Path) -> Result<Value, String> {
-    match fs::read(path) {
-        Ok(bytes) => {
-            let metadata: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-            if !metadata.is_object() {
-                return Err("Invalid photo metadata".into());
-            }
-            Ok(metadata)
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            serde_json::to_value(ImageMetadata::default()).map_err(|e| e.to_string())
-        }
-        Err(error) => Err(error.to_string()),
+    let metadata = sidecar_document(path).map_err(|e| e.to_string())?;
+    if !metadata.is_object() {
+        return Err("Invalid photo metadata".into());
     }
+    Ok(metadata)
 }
 
 pub(crate) struct StyleSidecarExpectation<'a> {
@@ -876,13 +868,7 @@ pub fn update_export_framing(
     update: impl FnOnce(&Value) -> Result<Value, String>,
 ) -> Result<(), String> {
     let _guard = lock_sidecar(path).map_err(|e| e.to_string())?;
-    let mut metadata = match fs::read(path) {
-        Ok(bytes) => serde_json::from_slice::<Value>(&bytes).map_err(|e| e.to_string())?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            serde_json::to_value(ImageMetadata::default()).map_err(|e| e.to_string())?
-        }
-        Err(error) => return Err(error.to_string()),
-    };
+    let mut metadata = sidecar_document(path).map_err(|e| e.to_string())?;
     let framing = update(&metadata)?;
     metadata
         .as_object_mut()
@@ -897,7 +883,7 @@ pub fn update_capture_time_override(
     capture_time_override: Option<String>,
 ) -> Result<ImageMetadata, String> {
     let _guard = lock_sidecar(sidecar_path).map_err(|e| e.to_string())?;
-    let mut metadata = load_sidecar_unlocked(sidecar_path);
+    let mut metadata = metadata_to_update(sidecar_path).map_err(|e| e.to_string())?;
     metadata.capture_time_override = capture_time_override.clone();
     let bytes =
         metadata_bytes_preserving_owned(sidecar_path, &metadata).map_err(|e| e.to_string())?;
@@ -915,6 +901,44 @@ pub fn update_capture_time_override(
     file_ops::write_file_atomic_unmerged(sidecar_path, &bytes).map_err(|e| e.to_string())?;
     note_rapidroom_sidecar_written(sidecar_path, &metadata);
     Ok(metadata)
+}
+
+/// An empty `.rrdata`, as a power cut can leave behind, holds nothing and counts as missing.
+pub fn has_sidecar(path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|file| file.len() > 0)
+}
+
+/// What a photo's first `.rrdata` starts from. Listing a photo without one records its `.xmp`
+/// as merged, so a first `.rrdata` that leaves out the values recorded there reads as "the user
+/// cleared them", and the next sync erases them from the `.xmp` too (#866).
+fn first_sidecar(path: &Path) -> std::io::Result<ImageMetadata> {
+    match rapidroom_source_path(path) {
+        Some(source) if crate::metadata::xmp::updates_xmp() => {
+            crate::metadata::xmp::try_load_shown(&source, path, false)
+        }
+        _ => Ok(ImageMetadata::default()),
+    }
+}
+
+/// The metadata a writer changes, for a caller that holds the sidecar lock: the stored one, or
+/// `first_sidecar`. Every writer that can create a `.rrdata` starts from this or from
+/// `sidecar_document`.
+fn metadata_to_update(path: &Path) -> std::io::Result<ImageMetadata> {
+    if has_sidecar(path) {
+        Ok(load_sidecar_unlocked(path))
+    } else {
+        first_sidecar(path)
+    }
+}
+
+/// `metadata_to_update` for writers that change single fields of the stored JSON.
+pub fn sidecar_document(path: &Path) -> std::io::Result<Value> {
+    let document = match fs::read(path) {
+        Ok(bytes) if !bytes.trim_ascii().is_empty() => serde_json::from_slice(&bytes)?,
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+        _ => serde_json::to_value(first_sidecar(path)?)?,
+    };
+    Ok(document)
 }
 
 fn warn_unreadable(path: &Path, reason: &str) {
@@ -1132,15 +1156,10 @@ fn update_sidecar_file_inner<R>(
     after_write: impl FnOnce(&ImageMetadata) -> R,
 ) -> Result<(ImageMetadata, R), String> {
     let _guard = lock_sidecar(sidecar_path).map_err(|e| e.to_string())?;
-    let mut metadata = load_sidecar_unlocked(sidecar_path);
-    if crate::metadata::xmp::updates_xmp()
-        && !sidecar_path.exists()
-        && let Some(source) = rapidroom_source_path(sidecar_path)
-    {
-        metadata = crate::metadata::xmp::try_load_shown(&source, sidecar_path, false)
-            .map_err(|e| e.to_string())?;
-    }
+    let mut metadata = metadata_to_update(sidecar_path).map_err(|e| e.to_string())?;
+    let before = metadata.meta.clone();
     update(&mut metadata);
+    crate::metadata::xmp::mark_cleared(&before, &mut metadata.meta);
     let bytes = metadata_bytes_with_owned_override(sidecar_path, &metadata, override_owned)
         .map_err(|e| e.to_string())?;
     file_ops::write_file_atomic_unmerged(sidecar_path, &bytes).map_err(|error| {
@@ -1193,7 +1212,7 @@ pub fn update_primary_sidecar(
     if !create && !primary.exists() {
         return Ok(false);
     }
-    let mut metadata = load_sidecar_unlocked(primary);
+    let mut metadata = metadata_to_update(primary)?;
     update(&mut metadata);
     let bytes = metadata_bytes_preserving_owned(primary, &metadata)?;
     file_ops::write_file_atomic_unmerged(primary, &bytes)?;
@@ -1204,11 +1223,11 @@ pub fn update_primary_sidecar(
 /// primary sidecar under the write lock, else cache it in the `.rrexif` sidecar.
 pub fn persist_missing_exif(source_path: &Path, exif_map: HashMap<String, String>) {
     let primary = crate::metadata::sidecar::get_primary_sidecar_path(source_path);
-    if primary.exists() {
+    if has_sidecar(&primary) {
         let Ok(_guard) = lock_sidecar(&primary) else {
             return;
         };
-        if !primary.exists() {
+        if !has_sidecar(&primary) {
             save_exif_to_rrcache(source_path, exif_map);
             return;
         }

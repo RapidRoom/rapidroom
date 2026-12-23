@@ -206,7 +206,9 @@ pub struct ImageFile {
     flag: Option<ImageFlag>,
     tags: Option<Vec<String>>,
     label: Option<String>,
+    #[serde(default)]
     keywords: Vec<Vec<String>>,
+    #[serde(default)]
     from_ai: Vec<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stack: Option<crate::library::photo_stacks::StackMember>,
@@ -889,7 +891,10 @@ fn read_entries(dir: &Path, videos_supported: bool) -> std::io::Result<DirEntrie
             metadata.ok().map(|metadata| Stamp::of(&metadata))
         };
         if let Some((source_name, copy_id)) = parse_sidecar_name(&name) {
-            add_sidecar(&mut entries, source_name, copy_id, stamp());
+            let stamp = stamp();
+            if copy_id.is_some() || stamp.is_none_or(|stamp| stamp.size > 0) {
+                add_sidecar(&mut entries, source_name, copy_id, stamp);
+            }
         } else if is_supported_media_file(&name, || videos_supported) {
             entries.media.push((name, stamp()));
         } else if has_extension(&name, &["xmp"]) {

@@ -631,11 +631,11 @@ pub fn update_sidecar_recorded(
             "video projects have no sidecar",
         ));
     }
-    let recorded = (!sidecar_path.exists())
+    let recorded = (!has_sidecar(sidecar_path))
         .then(|| crate::metadata::xmp::recorded_meta(source_path, sidecar_path))
         .flatten();
     let _guard = lock_sidecar(sidecar_path)?;
-    let existed = sidecar_path.exists();
+    let existed = has_sidecar(sidecar_path);
     let (mut metadata, _) = read_sidecar(sidecar_path)?;
     if !existed && let Some(recorded) = &recorded {
         crate::metadata::xmp::seed(&mut metadata, recorded);

@@ -122,11 +122,7 @@ struct Receipt {
 }
 
 fn strict_json(path: &Path) -> Result<Value, String> {
-    if !path.exists() {
-        return serde_json::to_value(crate::metadata::sidecar::ImageMetadata::default())
-            .map_err(|e| e.to_string());
-    }
-    let value: Value = serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
+    let value = crate::metadata::sidecar::sidecar_document(path)
         .map_err(|e| format!("Invalid sidecar {}: {e}", path.display()))?;
     if !value.is_object() || (!value["adjustments"].is_null() && !value["adjustments"].is_object())
     {

@@ -96,6 +96,18 @@ mod batch_analysis_publication_tests {
     }
 
     #[test]
+    fn auto_adjust_keeps_values_that_only_the_xmp_has() {
+        crate::metadata::xmp::rapidroom_tests::seed::assert_writer_keeps_xmp_values(|p| {
+            let snapshot = snapshot_analysis_sidecar(&p.sidecar).unwrap();
+            let source_hash = blake3::hash(&fs::read(&p.photo).unwrap());
+            let mut analyzed: ImageMetadata = serde_json::from_value(snapshot.clone()).unwrap();
+            analyzed.adjustments = json!({"exposure": 1});
+            publish_analyzed_adjustments(&p.sidecar, &p.photo, source_hash, &snapshot, analyzed)
+                .unwrap();
+        });
+    }
+
+    #[test]
     fn publication_updates_the_catalog_edited_flag() {
         let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
         let directory = tempfile::tempdir().unwrap();
