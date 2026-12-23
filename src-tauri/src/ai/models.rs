@@ -516,7 +516,10 @@ impl AiModels {
     }
 
     pub fn esam3_decoder(&self) -> Result<Shared<ModelSession>> {
-        self.session(&self.esam3_decoder, ESAM3_DECODER_FILENAME, true)
+        // WebGPU saves about a second here, and on software Vulkan it lost the whole sky without an
+        // error. AMD and Nvidia cards are untested, so the CPU does it on Linux.
+        let gpu = !cfg!(target_os = "linux");
+        self.session(&self.esam3_decoder, ESAM3_DECODER_FILENAME, gpu)
     }
 
     pub fn depth_anything(&self) -> Result<Shared<ModelSession>> {

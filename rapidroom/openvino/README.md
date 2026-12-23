@@ -6,10 +6,10 @@ The `native-openvino` Cargo feature is enabled by default. On **Linux x86_64**, 
 
 A process can load only one ONNX Runtime. Every AI model runs in the app's own one, `resources/libonnxruntime.so` (1.25.1, pinned in `src-tauri/build.rs`), and both accelerators are [plugin execution providers](https://onnxruntime.ai/docs/execution-providers/plugin-ep-libraries.html) of it:
 
-| Plugin         | File in `resources/`                                               | Needs ONNX Runtime | Used for                                                                 |
-| -------------- | ------------------------------------------------------------------ | ------------------ | ------------------------------------------------------------------------ |
-| WebGPU 0.6.0   | `libonnxruntime_providers_webgpu.so`                               | 1.24.4 or later    | masks, depth, upscaling, NIND denoise, shake reduction on any Vulkan GPU |
-| OpenVINO 1.9.0 | `openvino-cpu/runtime/libonnxruntime_providers_openvino_plugin.so` | 1.23.0 or later    | Best, Fast, DeepSharpen, Okeinla on Intel hardware                       |
+| Plugin         | File in `resources/`                                               | Needs ONNX Runtime | Used for                                                                                                                                |
+| -------------- | ------------------------------------------------------------------ | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| WebGPU 0.6.0   | `libonnxruntime_providers_webgpu.so`                               | 1.24.4 or later    | the image encoder of sky, text and people masks, depth, relight, photo tags, upscaling, NIND denoise, shake reduction on any Vulkan GPU |
+| OpenVINO 1.9.0 | `openvino-cpu/runtime/libonnxruntime_providers_openvino_plugin.so` | 1.23.0 or later    | Best, Fast, DeepSharpen, Okeinla on Intel hardware                                                                                      |
 
 Up to 2.6 the packages loaded a separate OpenVINO build of ONNX Runtime 1.24.1, which refuses the WebGPU plugin, so packaged builds never used WebGPU (#858). When you update any of the three, run `check_providers.py`: it loads the real files and runs a small model through each plugin with CPU fallback off.
 
