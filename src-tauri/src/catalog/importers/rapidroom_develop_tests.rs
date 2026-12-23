@@ -5,6 +5,7 @@ use crate::merge::dng::{DngDescription, encode_linear_dng};
 use crate::merge::raster::Raster;
 use rusqlite::params;
 use serde_json::json;
+use std::collections::BTreeMap;
 
 const WIDTH: usize = 300;
 const HEIGHT: usize = 200;
@@ -108,6 +109,16 @@ impl Library {
     }
 
     fn another_app(&self, id: i64, photo: &Path, base: Option<PhotoBase>) -> Done {
+        self.another_app_report(id, photo, base).0
+    }
+
+    /// The import and what its notice counts as not transferred.
+    fn another_app_report(
+        &self,
+        id: i64,
+        photo: &Path,
+        base: Option<PhotoBase>,
+    ) -> (Done, BTreeMap<String, usize>) {
         let source = SourceApp::Lightroom.read(&self.path()).unwrap();
         let options = ApplyOptions {
             start_from_edits: true,
@@ -129,7 +140,8 @@ impl Library {
             base: base.as_ref(),
         };
         let tag = image.master_key.as_ref().map(|_| ctx.copy_tag(&image.key));
-        sync_photo(&work, &ctx, &HashMap::new(), photo, tag.as_deref()).unwrap()
+        let done = sync_photo(&work, &ctx, &HashMap::new(), photo, tag.as_deref()).unwrap();
+        (done, ctx.develop.as_ref().unwrap().not_transferred())
     }
 }
 
@@ -156,6 +168,23 @@ fn both_lightroom_imports_give_the_same_edit() {
         assert!(done.developed);
         assert_eq!(saved(&done.record), expected);
     }
+}
+
+#[test]
+fn an_edit_that_cannot_be_read_is_counted_in_the_notice() {
+    let library = Library::new();
+    let broken = EDIT.replace("64, 50", "64.5, 50");
+    let photo = library.photo(1, 1, "AB", &broken);
+    let (done, not_transferred) = library.another_app_report(1, &photo, None);
+    assert!(!done.developed);
+    assert!(saved(&done.record).is_null());
+    assert_eq!(not_transferred.get("unreadableEdit"), Some(&1));
+
+    library.photo(2, 1, "AB", EDIT);
+    let photo = library.dir.path().join("photo2.DNG");
+    let (done, not_transferred) = library.another_app_report(2, &photo, None);
+    assert!(done.developed);
+    assert_eq!(not_transferred.get("unreadableEdit"), None);
 }
 
 #[test]

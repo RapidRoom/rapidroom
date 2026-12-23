@@ -76,21 +76,27 @@ impl DevelopCatalog {
                     source.display(),
                     e
                 );
+                self.count("unreadableEdit");
                 return false;
             }
         };
         metadata.adjustments = converted.adjustments;
-        let mut counts = self
-            .0
-            .not_transferred
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        for item in converted.unsupported {
+        for item in &converted.unsupported {
             if item != "virtualCopyName" {
-                *counts.entry(item).or_default() += 1;
+                self.count(item);
             }
         }
         true
+    }
+
+    fn count(&self, item: &str) {
+        *self
+            .0
+            .not_transferred
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(item.to_string())
+            .or_default() += 1;
     }
 
     /// Settings that had no counterpart, with the number of photos that use them.

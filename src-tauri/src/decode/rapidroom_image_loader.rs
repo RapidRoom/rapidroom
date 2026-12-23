@@ -7,7 +7,7 @@ use crate::app::state::{AppState, PreviewTarget};
 use crate::decode::baseline_exposure::is_nikon_adobe_rgb;
 use crate::decode::formats::{has_non_raw_image_signature, is_raw_file};
 use crate::decode::image_loader::{
-    UNCALIBRATED, adobe_rgb_to_srgb, get_or_decode_pristine, is_exif_adobe_rgb,
+    UNCALIBRATED, adobe_rgb_to_srgb, exif_orientation, get_or_decode_pristine, is_exif_adobe_rgb,
     load_and_prepare_inner,
 };
 use crate::render::cache_utils::{
@@ -459,6 +459,54 @@ fn jpeg_headers<B: RawBytes + ?Sized>(buf: &B, offset: u64, len: u64) -> Option<
         }
         pos = end;
     }
+}
+
+/// `still_frame` for a JPEG or TIFF on a network share, read from its headers.
+/// `None` for anything else; the caller then reads the whole file.
+pub(super) fn shared_still_frame(path: &Path) -> Option<((u32, u32), u16)> {
+    crate::library::file_ops::on_network_share(path)
+        .then(|| still_frame_from_headers(&FileRanges::open(path).ok()?))
+        .flatten()
+}
+
+fn still_frame_from_headers<B: RawBytes + ?Sized>(buf: &B) -> Option<((u32, u32), u16)> {
+    let ((width, height), orientation) = match *buf.range(0, 4)? {
+        [0xFF, 0xD8, ..] => {
+            let Some(JpegHeaders::End(end)) = jpeg_headers(buf, 0, buf.len()) else {
+                return None;
+            };
+            let bytes = buf.range(0, end)?;
+            let size = ImageReader::with_format(Cursor::new(&*bytes), image::ImageFormat::Jpeg)
+                .into_dimensions()
+                .ok()?;
+            let exif = exif::Reader::new()
+                .read_from_container(&mut Cursor::new(&*bytes))
+                .ok();
+            (size, exif_orientation(exif.as_ref()))
+        }
+        [0x49, 0x49, 0x2A, 0x00] | [0x4D, 0x4D, 0x00, 0x2A] => {
+            let reader = || std::io::BufReader::new(RawReader::new(buf));
+            let mut image = ImageReader::with_format(reader(), image::ImageFormat::Tiff);
+            image.no_limits();
+            let orientation = tiff::decoder::Decoder::new(reader())
+                .and_then(|mut decoder| decoder.find_tag(tiff::tags::Tag::Orientation))
+                .ok()?
+                .and_then(|value| value.into_u16().ok())
+                .and_then(Orientation::from_u16);
+            (image.into_dimensions().ok()?, orientation)
+        }
+        _ => return None,
+    };
+    if buf.read_failed() {
+        return None;
+    }
+    let orientation = orientation.unwrap_or(Orientation::Normal);
+    let size = if crate::decode::develop::swaps_axes(orientation) {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    Some((size, orientation.to_u16()))
 }
 
 /// `into_dimensions` copies the whole stream before it parses the headers.
@@ -1256,6 +1304,61 @@ mod embedded_preview_tests {
         fn drop(&mut self) {
             unsafe { libc::munmap(self.ptr, self.len) };
         }
+    }
+
+    /// The Lightroom import asks every photo for its size and turn, so on a
+    /// network share only the headers may be read.
+    #[test]
+    fn a_still_on_a_share_gives_its_frame_without_reading_the_pixels() {
+        let dir = tempfile::tempdir().unwrap();
+        let noise = image::RgbImage::from_fn(1500, 1000, |x, y| {
+            let n = x
+                .wrapping_mul(2654435761)
+                .wrapping_add(y.wrapping_mul(40503))
+                >> 7;
+            image::Rgb([n as u8, (n >> 8) as u8, (n >> 16) as u8])
+        });
+        for orientation in 1..=8u8 {
+            let mut jpeg = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 100)
+                .encode_image(&noise)
+                .unwrap();
+            let mut app1 = vec![0xFF, 0xE1, 0, 34];
+            app1.extend(b"Exif\0\0MM\0\x2A\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0");
+            app1.extend([orientation, 0, 0, 0, 0, 0, 0]);
+            jpeg.splice(2..2, app1);
+
+            let mut tiff = Cursor::new(Vec::new());
+            let mut encoder = tiff::encoder::TiffEncoder::new(&mut tiff).unwrap();
+            let mut page = encoder
+                .new_image::<tiff::encoder::colortype::RGB8>(1500, 1000)
+                .unwrap();
+            page.encoder()
+                .write_tag(tiff::tags::Tag::Orientation, u16::from(orientation))
+                .unwrap();
+            page.write_data(noise.as_raw()).unwrap();
+
+            for (name, bytes) in [("a.jpg", jpeg), ("a.tif", tiff.into_inner())] {
+                let path = dir.path().join(name);
+                std::fs::write(&path, &bytes).unwrap();
+                let file = FileRanges::open(&path).unwrap();
+                let frame = still_frame_from_headers(&file);
+                let turned = orientation >= 5;
+                let size = if turned { (1000, 1500) } else { (1500, 1000) };
+                assert_eq!(frame, Some((size, u16::from(orientation))), "{name}");
+                let whole =
+                    crate::decode::image_loader::still_frame(&path, &AppSettings::default());
+                assert_eq!(frame, whole, "{name}");
+                assert!(bytes.len() as u64 > 6 * FILE_RANGE_CHUNK, "{name}");
+                assert!(file.chunks_read() <= 2, "{name}: {}", file.chunks_read());
+            }
+        }
+        // Not clean, or another format: the caller reads the whole file.
+        assert_eq!(
+            still_frame_from_headers(&b"\xFF\xD8\xFF\xE1\0\x02garbage"[..]),
+            None
+        );
+        assert_eq!(still_frame_from_headers(&b"\x89PNG\r\n\x1A\n"[..]), None);
     }
 
     /// Raw files store a full-size JPEG and a lossless raw strip after the
