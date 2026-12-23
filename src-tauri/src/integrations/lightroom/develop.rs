@@ -9,13 +9,13 @@ use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use rayon::prelude::*;
 use rusqlite::types::ValueRef;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::catalog::{Catalog, text};
-use crate::app::settings::AppSettings;
 use crate::catalog::importers::lightroom::develop_geometry;
 use crate::decode::image_loader::still_frame;
 use crate::library::file_ops::{is_card_read_only_path, write_file_atomic_unmerged};
@@ -374,9 +374,8 @@ pub(crate) fn map_adjustments(
     row: &DevelopRow,
     as_shot: Option<(f64, f64)>,
     path: &Path,
-    settings: &AppSettings,
+    frame: Option<((u32, u32), u16)>,
 ) -> Result<MappedDevelop, String> {
-    let frame = still_frame(path, settings);
     let settings = row.settings.as_ref().map_err(Clone::clone)?;
     let converted = catalog_develop_to_xmp(settings, as_shot)?;
     let mut xmp = converted.xmp;
@@ -589,12 +588,25 @@ fn prepare(path: &Path, mappings: &HashMap<String, String>) -> Result<PreparedIm
         file.push(suffix);
         hash_file(&mut hash, Path::new(&file))?;
     }
+    let sources: Vec<Option<PathBuf>> = rows
+        .iter()
+        .map(|row| {
+            locations
+                .get(&row.id)
+                .or_else(|| row.master.and_then(|id| locations.get(&id)))
+                .and_then(|location| roots.file_path(location))
+        })
+        .collect();
+    let frames: Vec<_> = sources
+        .par_iter()
+        .map(|source| {
+            source
+                .as_deref()
+                .and_then(|path| still_frame(path, &settings))
+        })
+        .collect();
     let mut photos = Vec::new();
-    for row in rows {
-        let source = locations
-            .get(&row.id)
-            .or_else(|| row.master.and_then(|id| locations.get(&id)))
-            .and_then(|location| roots.file_path(location));
+    for ((row, source), frame) in rows.into_iter().zip(sources).zip(frames) {
         let path = source.as_deref().unwrap_or_else(|| Path::new(""));
         let virtual_path = virtual_path(&catalog, &row, path);
         let (_, sidecar) = parse_virtual_path(&virtual_path);
@@ -656,7 +668,7 @@ fn prepare(path: &Path, mappings: &HashMap<String, String>) -> Result<PreparedIm
             mut sources,
         } = if found {
             let as_shot = as_shot_white_balance(&catalog, &row);
-            match map_adjustments(catalog.path(), &row, as_shot, path, &settings) {
+            match map_adjustments(catalog.path(), &row, as_shot, path, frame) {
                 Ok(mapped) => mapped,
                 Err(message) => {
                     error = Some(message);

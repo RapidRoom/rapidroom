@@ -2,6 +2,7 @@
 //! RapidRoom's own Lightroom catalog import.
 
 use super::DbCopy;
+use crate::decode::image_loader::still_frame;
 use crate::integrations::lightroom::catalog::Catalog;
 use crate::integrations::lightroom::develop::{map_adjustments, read_photo};
 use crate::metadata::sidecar::ImageMetadata;
@@ -64,7 +65,8 @@ impl DevelopCatalog {
             })
             .and_then(|((row, as_shot), catalog)| {
                 let settings = crate::catalog::index::current_settings();
-                map_adjustments(&catalog, &row, as_shot, source, &settings)
+                let frame = still_frame(source, &settings);
+                map_adjustments(&catalog, &row, as_shot, source, frame)
             });
         let converted = match converted {
             Ok(converted) => converted,
