@@ -84,6 +84,14 @@ it('writes a pick as its own undo step, apart from a slider move just before it'
   expect(useEditorStore.getState().adjustments).toMatchObject({ exposure: 1, defringePurpleAmount: 0 });
 });
 
+it('adds no undo step when the pick matches what is already set', async () => {
+  await act(async () => picker.start(event));
+  await act(async () => useEditorStore.getState().setEditor({ isDefringePickerActive: true }));
+  await act(async () => picker.start(event));
+  expect(useEditorStore.getState().history).toHaveLength(2);
+  expect(useEditorStore.getState().isDefringePickerActive).toBe(false);
+});
+
 it('changes nothing for a color that is not a fringe, and stays on for another try', async () => {
   mockCommand(Invokes.PickDefringeColor, () => null);
   const info = vi.spyOn(toast, 'info');

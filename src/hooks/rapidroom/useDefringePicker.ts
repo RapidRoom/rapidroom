@@ -74,9 +74,11 @@ export function useDefringePicker({ getCanvasPointer, imageRenderSize, zoomScale
           toast.info(t('adjustments.details.defringeNotFringe'));
           return;
         }
-        debouncedSetHistory.flush();
-        setAdjustments((prev) => ({ ...prev, ...patch }));
-        debouncedSetHistory.flush();
+        if (Object.entries(patch).some(([key, value]) => adjustments[key as keyof Adjustments] !== value)) {
+          debouncedSetHistory.flush();
+          setAdjustments((prev) => ({ ...prev, ...patch }));
+          debouncedSetHistory.flush();
+        }
         end();
       } catch (err) {
         console.error('Failed to pick a fringe color:', err);
