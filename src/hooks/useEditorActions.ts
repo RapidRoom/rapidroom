@@ -3,9 +3,11 @@ import { guardOfflineCommand } from '../utils/offlinePolicy';
 import {
   bufferEditorDraftDuringImport,
   flushEditorDraftForImage,
+  forgetCleanEditorDraft,
   markEditorDraftLoaded,
   waitForPendingEditorSaves,
 } from '../utils/editorAutosave';
+import { waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureOpenImage } from '../utils/developDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
@@ -148,7 +150,7 @@ export async function editorCloseGuard(
   try {
     flushEditorDraft();
     const outcome = await Promise.race<'saved' | 'failed' | 'timeout'>([
-      waitForPendingEditorSaves().then(
+      Promise.all([waitForPendingEditorSaves(), waitForPhotoWrites()]).then(
         () => 'saved' as const,
         () => 'failed' as const,
       ),
@@ -927,6 +929,7 @@ export function useEditorActions() {
         true,
       );
       if (openPath) {
+        forgetCleanEditorDraft();
         joinBatchEdit(edit, () =>
           setAdjustments(
             normalizeLensPolicyVersion(

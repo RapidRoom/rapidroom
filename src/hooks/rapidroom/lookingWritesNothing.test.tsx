@@ -6,6 +6,7 @@ import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
+import { toast } from 'react-toastify';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import type { ImageFile } from '../../types/library';
 import type { AppSettings } from '../../types/settings';
@@ -15,7 +16,7 @@ import { prepareEditorDraftForXmpImport } from '../../utils/editorAutosave';
 import { globalImageCache } from '../../utils/ImageLRUCache';
 import { useSavedHistoryStore } from '../../utils/savedHistory';
 import { useAppNavigation, type AppNavigationProps } from '../useAppNavigation';
-import { debouncedSave, useEditorActions } from '../useEditorActions';
+import { debouncedSave, editorCloseGuard, useEditorActions } from '../useEditorActions';
 import { useFileOperations } from '../useFileOperations';
 import { useImageLoader } from '../useImageLoader';
 import { useImageProcessing } from '../useImageProcessing';
@@ -429,4 +430,58 @@ it('an edit made while its photo is deleted leaves no file behind, and a failed 
   await edit(0.9);
   await wait(5000);
   expect([...disk.keys()]).toEqual([]);
+});
+
+it.each([
+  ['straightened', () => actions.handleAutoStraightenPaths([A])],
+  ['switched to other values', () => actions.handleEnableAdjustments([A], { rotation: 3 })],
+])('a photo %s in the Library keeps that when another one is opened meanwhile', async (_, command) => {
+  mockCommand(Invokes.ApplyAutoStraightenToPaths, async () => {
+    const before = disk.get(A);
+    await after(2000, () => {});
+    // The backend leaves a photo alone that changed while it was analysed.
+    if (disk.get(A) === before) disk.set(A, { ...INITIAL_ADJUSTMENTS, ...before, rotation: 3 });
+  });
+  mockBatch(Invokes.ApplyAdjustmentsToPaths, 2000, (args) => args.adjustments as Partial<Adjustments>);
+  await open(A, 1000);
+  await act(async () => void navigation.handleBackToLibrary());
+  await act(async () => command());
+  await wait(300);
+  await open(B, 5000);
+  expect(disk.get(A)?.rotation).toBe(3);
+  expect(saves()).toEqual([]);
+});
+
+it('a save that hangs stops a rename with a message and does not hold other photos back', async () => {
+  let answer = () => {};
+  const save = (args?: Record<string, unknown>) =>
+    args!.path === A
+      ? new Promise<void>((resolve) => (answer = resolve))
+      : after(10, () => void disk.set(args!.path as string, args!.adjustments as Adjustments));
+  mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, save);
+  mockCommand(Invokes.SaveMetadataAndEditHistory, (args) =>
+    save(args).then(() => ({ history: null, adjustments: args!.adjustments, historyWarning: null })),
+  );
+  const failed = vi.spyOn(toast, 'error');
+  await open(A, 1000);
+  await edit(0.7);
+  await open(B, 1000);
+  await act(async () => void files.handleUndoRename());
+  await edit(0.3);
+  await wait(31000);
+  expect(failed).toHaveBeenCalledTimes(1);
+  expect(invoke.mock.calls.some(([command]) => command === Invokes.UndoLastRename)).toBe(false);
+  expect(disk.get(B)?.exposure).toBe(0.3);
+  await act(async () => answer());
+});
+
+it('closing the window asks while a paste still waits for another one', async () => {
+  await paste(0.3, [A, B], 5000);
+  await paste(0.4, [A, B], 5000);
+  const ask = vi.fn(() => Promise.resolve(false));
+  let closes: boolean | undefined;
+  void editorCloseGuard(ask).then((answer) => (closes = answer));
+  await wait(3100);
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(closes).toBe(false);
 });

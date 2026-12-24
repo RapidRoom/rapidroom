@@ -178,9 +178,10 @@ export function useFileOperations(
         }
       };
 
-      const releaseSaves = await holdEditorSaves(selectedImage, removedPaths);
+      let releaseSaves: Awaited<ReturnType<typeof holdEditorSaves>> | undefined;
       let goneFor: Array<string> = [];
       try {
+        releaseSaves = await holdEditorSaves(selectedImage, removedPaths);
         const command = options.includeAssociated ? 'delete_files_with_associated' : 'delete_files_from_disk';
         let kept: Array<string> = [];
         let keptCount = 0;
@@ -228,7 +229,7 @@ export function useFileOperations(
         console.error('Failed to delete files:', err);
         toast.error(`Failed to delete files: ${err}`);
       } finally {
-        releaseSaves((path) => (isDeletedFrom(goneFor, path) ? null : path));
+        releaseSaves?.((path) => (isDeletedFrom(goneFor, path) ? null : path));
       }
     },
     [refreshImageList, handleBackToLibrary, sortedImageList, handleImageSelect, t],
@@ -474,9 +475,10 @@ export function useFileOperations(
 
   const handleUndoRename = useCallback(async () => {
     if (!guardOfflineCommand(Invokes.UndoLastRename)) return;
-    const releaseSaves = await holdEditorSaves(photoEditorImage());
+    let releaseSaves: Awaited<ReturnType<typeof holdEditorSaves>> | undefined;
     let follow = (path: string) => path;
     try {
+      releaseSaves = await holdEditorSaves(photoEditorImage());
       const outcome: RenameOutcome = await invoke(Invokes.UndoLastRename);
       follow = pathMapper(outcome);
       await applyRenameOutcome(outcome);
@@ -484,7 +486,7 @@ export function useFileOperations(
     } catch (err) {
       toast.error(i18n.t('modals.renameFile.undoFailed', { err }));
     } finally {
-      releaseSaves(follow);
+      releaseSaves?.(follow);
     }
   }, [applyRenameOutcome]);
 
@@ -494,9 +496,10 @@ export function useFileOperations(
       const { renameTargetPaths, setUI } = useUIStore.getState();
 
       if (renameTargetPaths.length > 0 && nameTemplate) {
-        const releaseSaves = await holdEditorSaves(photoEditorImage(), renameTargetPaths);
+        let releaseSaves: Awaited<ReturnType<typeof holdEditorSaves>> | undefined;
         let follow = (path: string) => path;
         try {
+          releaseSaves = await holdEditorSaves(photoEditorImage(), renameTargetPaths);
           let renamed: RenameOutcome | undefined;
           await followProjectRename(renameTargetPaths, async () => {
             const outcome = await invoke<RenameOutcome>(Invokes.RenameFiles, {
@@ -523,7 +526,7 @@ export function useFileOperations(
         } catch (err) {
           toast.error(`Failed to rename files: ${err}`);
         } finally {
-          releaseSaves(follow);
+          releaseSaves?.(follow);
         }
       }
       setUI({ renameTargetPaths: [] });
