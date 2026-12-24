@@ -376,6 +376,8 @@ export function SearchInput() {
         className="relative flex items-center bg-surface rounded-md h-12 overflow-hidden"
         initial={false}
         transition={{ type: 'spring', stiffness: 400, damping: 35 }}
+        // The header can wrap while the bar widens, which moves the anchor of the field list.
+        onAnimationComplete={() => setFieldsRect((rect) => rect && barRef.current!.getBoundingClientRect())}
         onClick={() => inputRef.current?.focus()}
       >
         <button

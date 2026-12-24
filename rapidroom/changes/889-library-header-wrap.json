@@ -1,0 +1,13 @@
+{
+  "id": "library-header-wrap",
+  "title": "Keep the library header buttons off the title in narrow windows",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "The library header buttons no longer cover the title in small windows; they move to a second row.",
+  "notes": "When title and buttons do not fit side by side, the toolbar moves to its own row; in narrower windows the view switch does too, and the buttons wrap further. Opening the search field can move them as well."
+}

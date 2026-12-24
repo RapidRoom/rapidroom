@@ -631,7 +631,7 @@ export default function MainLibrary(props: MainLibraryProps) {
       data-library-grid
     >
       <header
-        className="lights-out-chrome p-3 shrink-0 flex justify-between items-center border-b border-surface gap-4"
+        className="lights-out-chrome p-3 shrink-0 flex flex-wrap justify-between items-center border-b border-surface gap-x-4 gap-y-2"
         onMouseEnter={() => setIsProgressHovered(true)}
         onMouseLeave={() => setIsProgressHovered(false)}
       >
@@ -672,7 +672,7 @@ export default function MainLibrary(props: MainLibraryProps) {
           </>
         ) : (
           <>
-            <div className="min-w-0">
+            <div className="flex-1 min-w-min">
               <Text variant={TextVariants.headline}>{t('library.header.title')}</Text>
               <p className="text-sm text-text-secondary tabular-nums" data-testid="library-photo-count">
                 {t(isFiltered ? 'library.photoCounts.filtered' : 'library.photoCounts.total', {
@@ -692,12 +692,12 @@ export default function MainLibrary(props: MainLibraryProps) {
                   <span className="font-semibold text-emerald-400 whitespace-nowrap">
                     {t('library.cardMode.badge')}
                   </span>
-                  <span className="text-text-secondary truncate">· {t('library.cardMode.badgeDetail')}</span>
+                  <span className="w-0 flex-1 truncate text-text-secondary">· {t('library.cardMode.badgeDetail')}</span>
                 </div>
               )}
 
               {!props.isAndroid && (
-                <div className="flex items-center gap-2">
+                <div className="flex w-0 min-w-full items-center gap-2">
                   {folderTitle ? (
                     <Text className="truncate" data-tooltip={folderTitle}>
                       {folderTitle}
@@ -730,27 +730,29 @@ export default function MainLibrary(props: MainLibraryProps) {
                 </div>
               )}
             </div>
-            <div className="flex items-center gap-4 shrink-0">
-              {props.imageList.some(isPresentationImage) && (
-                <Button
-                  variant="ghost"
-                  disabled={isOffline}
-                  aria-label={t('library.presentation.title')}
-                  data-tooltip={isOffline ? t('library.offline.actionUnavailable') : t('library.presentation.title')}
-                  onClick={() => executeAppAction('toggle_fullscreen')}
-                  {...presentationShortcut}
-                >
-                  <Presentation size={18} />
-                </Button>
-              )}
-              <DisplayModeSwitch
-                displayMode={libraryDisplayMode}
-                setDisplayMode={setLibraryDisplayMode}
-                isOffline={isOffline}
-                t={t}
-              />
+            <div className="contents">
+              <div className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-x-4 gap-y-2">
+                {props.imageList.some(isPresentationImage) && (
+                  <Button
+                    variant="ghost"
+                    disabled={isOffline}
+                    aria-label={t('library.presentation.title')}
+                    data-tooltip={isOffline ? t('library.offline.actionUnavailable') : t('library.presentation.title')}
+                    onClick={() => executeAppAction('toggle_fullscreen')}
+                    {...presentationShortcut}
+                  >
+                    <Presentation size={18} />
+                  </Button>
+                )}
+                <DisplayModeSwitch
+                  displayMode={libraryDisplayMode}
+                  setDisplayMode={setLibraryDisplayMode}
+                  isOffline={isOffline}
+                  t={t}
+                />
+              </div>
 
-              <div className="flex items-center bg-surface p-1 rounded-lg gap-1 border border-border-color/20">
+              <div className="ms-auto flex max-w-full flex-wrap items-center justify-end bg-surface p-1 rounded-lg gap-1 border border-border-color/20">
                 <SearchInput />
                 <SmartAlbumControls />
                 <ViewOptionsDropdown
