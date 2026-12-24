@@ -288,6 +288,8 @@ pub struct LinkedLightroom {
 
 static LINKED: RwLock<Vec<LinkedLightroom>> = RwLock::new(Vec::new());
 static IMPORTING: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
+/// Photos whose `.xmp` was due while the import ran: their `.rrdata`, and whether keywords change.
+static HELD: Mutex<Vec<(PathBuf, PathBuf, bool)>> = Mutex::new(Vec::new());
 static DIRTY: Mutex<bool> = Mutex::new(false);
 static WAKE: Condvar = Condvar::new();
 static STARTED: AtomicBool = AtomicBool::new(false);
@@ -1047,20 +1049,38 @@ pub fn importing(roots: &[String]) {
 }
 
 pub fn imported() {
-    IMPORTING
-        .write()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clear();
+    let held = {
+        let mut importing = IMPORTING.write().unwrap_or_else(PoisonError::into_inner);
+        importing.clear();
+        std::mem::take(&mut *HELD.lock().unwrap_or_else(PoisonError::into_inner))
+    };
+    for (photo, sidecar, keywords) in held {
+        if keywords {
+            crate::metadata::xmp::schedule_keyword_rewrite(&photo, &sidecar);
+        } else {
+            crate::metadata::xmp::schedule_write(&photo, &sidecar);
+        }
+    }
     wake();
 }
 
-pub fn carries(path: &Path) -> bool {
-    linked::is_linked_photo(path)
-        || IMPORTING
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .iter()
-            .any(|root| rel_under(root, path).is_some())
+/// Whether Lightroom gets the changes of this photo, so its `.xmp` is left alone. While the import
+/// runs, nobody knows yet whether the catalog is linked afterwards, also if it is now: the write
+/// waits until it is done.
+pub fn carries(photo: &Path, sidecar: &Path, keywords: bool) -> bool {
+    let importing = IMPORTING.read().unwrap_or_else(PoisonError::into_inner);
+    let is_importing = importing
+        .iter()
+        .any(|root| rel_under(root, photo).is_some());
+    if is_importing {
+        HELD.lock().unwrap_or_else(PoisonError::into_inner).push((
+            photo.to_path_buf(),
+            sidecar.to_path_buf(),
+            keywords,
+        ));
+    }
+    drop(importing);
+    is_importing || linked::is_linked_photo(photo)
 }
 
 pub fn sync_all(full: bool) -> usize {
