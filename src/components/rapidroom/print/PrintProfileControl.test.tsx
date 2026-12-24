@@ -71,6 +71,32 @@ describe('local ICC profile controls', () => {
     expect(toggle.checked).toBe(false);
   });
 
+  it('offers the gamut warning and paper white for the proof only, both off, one switch each', async () => {
+    vi.mocked(invoke).mockResolvedValue(undefined);
+    const box = (key: string) =>
+      [...host.querySelectorAll('label')].find((label) => label.textContent === key)?.querySelector('input');
+    const base: PrintProfileOptions = {
+      profilePath: '/profiles/paper.icc',
+      intent: 'perceptual',
+      blackPointCompensation: false,
+    };
+    await mount(base, true);
+    expect(box('printProof.gamutWarning')!.checked).toBe(false);
+    expect(box('printProof.simulatePaper')!.checked).toBe(false);
+    await act(async () => box('printProof.gamutWarning')!.click());
+    expect(changed).toHaveBeenLastCalledWith({ ...base, gamutWarning: true });
+    await act(async () => box('printProof.simulatePaper')!.click());
+    expect(changed).toHaveBeenLastCalledWith({ ...base, gamutWarning: true, simulatePaper: true });
+    await act(async () => box('printProof.gamutWarning')!.click());
+    expect(changed).toHaveBeenLastCalledWith({ ...base, gamutWarning: false, simulatePaper: true });
+    expect(box('printProof.simulatePaper')!.checked).toBe(true);
+    await act(async () => root.unmount());
+    host.remove();
+    await mount(base);
+    expect(box('printProof.gamutWarning')).toBeUndefined();
+    expect(box('printProof.simulatePaper')).toBeUndefined();
+  });
+
   it('does not activate or replace a valid choice when another profile fails validation', async () => {
     const initial: PrintProfileOptions = {
       profilePath: '/profiles/valid.icc',
@@ -99,6 +125,29 @@ describe('local ICC profile controls', () => {
     expect(toggle.checked).toBe(false);
     expect(host.querySelector('[role="alert"]')!.textContent).toContain('Cannot open');
   });
+  it('gives keyboard focus back to the switch once the profile is checked', async () => {
+    let resolve!: () => void;
+    vi.mocked(invoke).mockReturnValueOnce(
+      new Promise<void>((done) => {
+        resolve = done;
+      }),
+    );
+    await mount({ profilePath: '/paper.icc', intent: 'relative', blackPointCompensation: true }, true);
+    const box = [...host.querySelectorAll('label')]
+      .find((label) => label.textContent === 'printProof.gamutWarning')!
+      .querySelector('input')!;
+    box.focus();
+    await act(async () => box.click());
+    expect(host.querySelector('fieldset')!.disabled).toBe(true);
+    // Browsers move focus from a disabled control to the page; jsdom keeps it.
+    const page = vi.spyOn(document, 'activeElement', 'get').mockReturnValue(document.body);
+    const focus = vi.spyOn(box, 'focus');
+    await act(async () => resolve());
+    page.mockRestore();
+    expect(focus).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(box);
+  });
+
   it('keeps a recipe reset off when active-profile validation completes late', async () => {
     let resolve!: () => void;
     vi.mocked(invoke).mockReturnValueOnce(
