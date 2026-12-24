@@ -77,10 +77,18 @@ const followOpenPhoto = async ({ path }: SelectedImage, id: number, undo: boolea
   const editor = useEditorStore.getState();
   if (editor.selectedImage?.path !== path || editor.adjustments !== seen) return;
   const fresh = adjustmentsFromMetadata(adjustments);
+  const known = new Map(editor.historyDetails.map((details, index) => [details?.id, editor.historySteps[index]]));
   markBatchAdjustment(path, fresh);
   markEditorDraftPersisted(path, fresh);
   editor.resetHistory(fresh);
-  void loadSavedHistory(path);
+  await loadSavedHistory(path);
+  // The file does not keep when a step was made and undone, and the redo order needs that.
+  useEditorStore.setState(({ historyDetails, historySteps }) => ({
+    historySteps: historySteps.map((step, index) => {
+      const id = historyDetails[index]?.id;
+      return (id && known.get(id)) || step;
+    }),
+  }));
   void loadAppliedPreset(path);
 };
 
