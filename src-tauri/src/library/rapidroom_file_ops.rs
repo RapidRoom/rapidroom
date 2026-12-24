@@ -14,6 +14,7 @@ use crate::library::file_ops::ImportSettings;
 #[cfg(test)]
 use crate::library::file_ops::write_file_atomic;
 use crate::library::file_transfer as transfer;
+use crate::library::rapidroom_file_actions;
 use crate::library::rapidroom_history::{history_image_name, history_path};
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
 use crate::metadata::exif_processing;
@@ -129,6 +130,7 @@ pub(crate) fn duplicate_file_on_disk_with(
     path: &str,
     app_handle: Option<&AppHandle>,
 ) -> Result<String, String> {
+    let _action = rapidroom_file_actions::begin(&[path])?;
     let (source_path, source_sidecar_path) = parse_virtual_path(path);
     ensure_card_writable(&source_path)?;
     if !source_path.is_file() {
@@ -227,6 +229,7 @@ pub(crate) fn copy_files_with_app(
             destination_folder
         ));
     }
+    crate::metadata::xmp::settle_writes(&source_paths)?;
     let mut seen = HashSet::new();
     let mut summary = transfer::TransferSummary::default();
     for source in source_paths.iter().map(|p| parse_virtual_path(p).0) {
@@ -235,6 +238,7 @@ pub(crate) fn copy_files_with_app(
         }
         let result = (|| {
             let filename = source.file_name().ok_or("Source has no filename")?;
+            let _action = rapidroom_file_actions::begin_photo(&source, &dest_path.join(filename))?;
             if is_video_project_file(&source) {
                 let app = app_handle
                     .ok_or_else(|| "Copying a video project needs the application".to_string())?;
@@ -660,6 +664,9 @@ pub(crate) fn move_files_and_update_references(
     update: impl FnOnce(&HashMap<String, String>) -> Result<(), String>,
 ) -> Result<MoveOutcome, String> {
     with_move_lock(|| {
+        let mut targets: Vec<PathBuf> = source_paths.iter().map(PathBuf::from).collect();
+        targets.push(Path::new(destination_folder).join("moved"));
+        let _action = rapidroom_file_actions::begin_removal(&targets)?;
         let (renames, mut result) = move_files_locked(
             source_paths,
             destination_folder,
@@ -685,11 +692,11 @@ pub(crate) fn move_files_and_update_references(
                 }
             }
         }
-        MoveOutcome {
+        Ok(MoveOutcome {
             moved: renames,
             error: result.err(),
-        }
-    })
+        })
+    })?
 }
 
 #[cfg(test)]
@@ -1299,6 +1306,7 @@ pub(crate) fn import_to(
     settings: &ImportSettings,
     index: Option<&crate::library::import_index::ImportIndex>,
 ) -> Result<transfer::TransferOutcome, String> {
+    let _action = rapidroom_file_actions::begin_photo(source_path, dest_file_path)?;
     if let Some(folder) = dest_file_path.parent() {
         fs::create_dir_all(folder)
             .map_err(|e| format!("Failed to create destination folder: {}", e))?;
@@ -1421,8 +1429,8 @@ pub fn rename_files(
     options: Option<RenameOptions>,
     app_handle: AppHandle,
 ) -> Result<RenameOutcome, String> {
-    crate::video::project_files::settle_writes(&paths)?;
-    let _rename = RENAME_LOCK.lock().map_err(|e| e.to_string())?;
+    let _rename = rapidroom_file_actions::lock_rename(&RENAME_LOCK)?;
+    let _action = rapidroom_file_actions::begin_rename(&paths)?;
     let intent_path = rename_intent_path(&app_handle)?;
     recover_rename(&app_handle, &intent_path)?;
     let outcome = rename_files_on_disk_with_intent(
@@ -1466,9 +1474,10 @@ fn renamed_files(journal_path: &Path) -> Vec<String> {
 }
 
 pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> {
+    let _rename = rapidroom_file_actions::lock_rename(&RENAME_LOCK)?;
     // A pending project save would write the project back under the name it is moved away from.
-    crate::video::project_files::settle_writes(&renamed_files(&rename_journal_path(&app_handle)?))?;
-    let _rename = RENAME_LOCK.lock().map_err(|e| e.to_string())?;
+    let _action =
+        rapidroom_file_actions::begin_rename(&renamed_files(&rename_journal_path(&app_handle)?))?;
     let intent_path = rename_intent_path(&app_handle)?;
     recover_rename(&app_handle, &intent_path)?;
     let outcome =
@@ -4530,11 +4539,12 @@ pub(super) fn trash_planned_files(
 pub fn plan_delete_choices(
     paths: Vec<String>,
 ) -> Result<Vec<crate::library::delete_choices::ChoiceSummary>, String> {
+    crate::metadata::xmp::settle_writes(&paths)?;
     let index = crate::export::derivatives::DerivativeIndex::load();
     crate::library::delete_choices::plan_all_choices(&paths, &index)
 }
 /// Trashes what the chosen delete choice plans, only if that is exactly the list the dialog showed.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_files_by_choice(
     paths: Vec<String>,
     choice: crate::library::delete_choices::DeleteChoice,
@@ -4549,7 +4559,7 @@ pub fn delete_files_by_choice(
         return Err("Delete choices do not apply to Immich photos. Nothing was deleted.".into());
     }
     crate::library::sidecars::ensure_online(&paths)?;
-    crate::video::project_files::settle_writes(&expected_files)?;
+    let _action = crate::library::rapidroom_file_actions::begin_removal(&expected_files)?;
     let index = crate::export::derivatives::DerivativeIndex::load();
     let plan = crate::library::delete_choices::confirm_delete_choice(
         &paths,
@@ -4572,7 +4582,7 @@ pub fn delete_files_by_choice(
 }
 /// Permanent delete for the files the trash refused, after the user said yes.
 /// `requests` are the paths from `unfinished_requests`; their albums are synced afterwards.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_files_permanently(
     files: Vec<String>,
     requests: Vec<String>,
@@ -4585,7 +4595,7 @@ pub fn delete_files_permanently(
         }
         ensure_card_writable(file)?;
     }
-    crate::video::project_files::settle_writes(&files)?;
+    let _action = crate::library::rapidroom_file_actions::begin_removal(&files)?;
     let failed = rapidroom_delete::delete_permanently(&files);
     let failed_paths: Vec<PathBuf> = failed.iter().map(|(path, _)| path.clone()).collect();
     let requests: HashSet<String> = requests.into_iter().collect();

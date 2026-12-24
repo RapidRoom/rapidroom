@@ -165,6 +165,7 @@ import { globalImageCache } from '../utils/ImageLRUCache';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
 import type { ParseKeys, TFunction } from 'i18next';
+import { libraryMetadataWritesSaved } from '../utils/libraryMetadataWrites';
 import { nextLibraryRedo, nextLibraryUndo, redoLibraryChange, undoLibraryChange } from '../utils/libraryUndo';
 
 const FILE_LABELS = {
@@ -2704,7 +2705,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           icon: FolderInput,
           label: t('contextMenus.folders.moveFolderHere'),
           onClick: () =>
-            void invoke(kind === 'folder' ? Invokes.MoveFolder : Invokes.MoveFiles, params)
+            void libraryMetadataWritesSaved()
+              .then(() => invoke(kind === 'folder' ? Invokes.MoveFolder : Invokes.MoveFiles, params))
               .then(props.refreshAllFolderTrees)
               .catch((error) => toast.error(String(error))),
         },
@@ -2712,7 +2714,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           icon: Copy,
           label: t('contextMenus.folders.copyFolderHere'),
           onClick: () =>
-            void invoke(kind === 'folder' ? Invokes.CopyFolder : Invokes.CopyFiles, params)
+            void libraryMetadataWritesSaved()
+              .then(() => invoke(kind === 'folder' ? Invokes.CopyFolder : Invokes.CopyFiles, params))
               .then(props.refreshAllFolderTrees)
               .catch((error) => toast.error(String(error))),
         },
