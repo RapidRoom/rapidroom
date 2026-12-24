@@ -537,7 +537,11 @@ fn is_same_file(a: &Path, b: &Path) -> bool {
         )
 }
 
-fn free_project_path(dir: &Path, name: &str, own: Option<&Path>) -> Result<PathBuf, String> {
+pub(crate) fn free_project_path(
+    dir: &Path,
+    name: &str,
+    own: Option<&Path>,
+) -> Result<PathBuf, String> {
     let stem = sanitized_name(name);
     (1u32..)
         .map(|n| match n {

@@ -26,6 +26,7 @@ describe('showTransferSummary for a stopped card import', () => {
           identicalSkipped: 1,
           failed: 2,
           errors: [],
+          created: [],
           stopped: {
             reason,
             imported: 2,

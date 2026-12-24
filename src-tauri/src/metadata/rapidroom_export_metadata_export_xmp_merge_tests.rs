@@ -139,3 +139,365 @@ fn export_merge_preserves_unrelated_subjects_and_rebound_prefixes() {
     assert!(output.contains("urn:foreign\">keep too"));
     xmp_dom::validate(&output).unwrap();
 }
+
+#[test]
+fn withheld_and_unknown_source_keywords_stay_out_of_the_hierarchy() {
+    let input = source(
+        r#"<h:hierarchicalSubject xmlns:h="http://ns.adobe.com/lightroom/1.0/"><r:Bag><r:li>Family|Anna</r:li><r:li>Places|Kauai</r:li></r:Bag></h:hierarchicalSubject>"#,
+    );
+    let mut xmp = ExportXmp::from_metadata(&ImageMetadata::default());
+    for (withheld, expected) in [
+        (Some(vec!["Family|Anna".to_string()]), vec!["Places|Kauai"]),
+        (None, vec![]),
+    ] {
+        xmp.withheld = withheld;
+        let output = build_export_xmp(&xmp, Some(&input)).unwrap();
+        assert_eq!(xmp::extract_xmp_hierarchy(&output), expected);
+    }
+}
+
+fn strings(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| name.to_string()).collect()
+}
+
+struct Rules;
+
+impl Rules {
+    fn private(paths: &[&[&str]]) -> Rules {
+        use crate::catalog::keywords::{KeywordFlags, Node, Tree, path_key};
+        let mut tree = Tree::default();
+        for path in paths {
+            let path = strings(path);
+            let id = path_key(&path);
+            let node = Node {
+                id: id.clone(),
+                name: path.last().unwrap().clone(),
+                parent: None,
+                synonyms: Vec::new(),
+                flags: KeywordFlags {
+                    private: true,
+                    ..Default::default()
+                },
+                path,
+                children: Vec::new(),
+            };
+            tree.nodes.insert(id, node);
+        }
+        crate::metadata::xmp::rapidroom_tests::RULES
+            .with(|rules| rules.replace(Some(std::sync::Arc::new(tree))));
+        Rules
+    }
+}
+
+impl Drop for Rules {
+    fn drop(&mut self) {
+        crate::metadata::xmp::rapidroom_tests::RULES.with(|rules| rules.replace(None));
+    }
+}
+
+const COPIES: &str = r#"<digiKam:TagsList xmlns:digiKam="http://www.digikam.org/ns/1.0/"><rdf:Seq><rdf:li>TOP/LEAF</rdf:li></rdf:Seq></digiKam:TagsList><MicrosoftPhoto:LastKeywordXMP xmlns:MicrosoftPhoto="http://ns.microsoft.com/photo/1.0/"><rdf:Bag><rdf:li>TOP/LEAF</rdf:li></rdf:Bag></MicrosoftPhoto:LastKeywordXMP><mediapro:CatalogSets xmlns:mediapro="http://ns.iview-multimedia.com/mediapro/1.0/"><rdf:Bag><rdf:li>TOP|LEAF</rdf:li></rdf:Bag></mediapro:CatalogSets>"#;
+const SUBJECT: &str = "<dc:subject><rdf:Bag><rdf:li>TOP</rdf:li><rdf:li>LEAF</rdf:li><rdf:li>Beach</rdf:li></rdf:Bag></dc:subject>";
+const HIERARCHY: &str = r#"<lr:hierarchicalSubject xmlns:lr="http://ns.adobe.com/lightroom/1.0/"><rdf:Bag><rdf:li>TOP|LEAF</rdf:li><rdf:li>Beach</rdf:li></rdf:Bag></lr:hierarchicalSubject>"#;
+
+fn packet(top: &str, leaf: &str, fields: &[&str]) -> String {
+    let body = fields.concat().replace("TOP", top).replace("LEAF", leaf);
+    source(&body)
+        .replace("<r:", "<rdf:")
+        .replace("</r:", "</rdf:")
+        .replace("xmlns:r=", "xmlns:rdf=")
+        .replace("r:about", "rdf:about")
+}
+
+fn iptc(top: &str) -> Vec<u8> {
+    let mut block = Vec::new();
+    for (dataset, value) in [(25u8, top), (120, "The caption")] {
+        block.extend([0x1C, 2, dataset, 0, value.len() as u8]);
+        block.extend(value.as_bytes());
+    }
+    block
+}
+
+fn xp_keywords(text: &str) -> Vec<u8> {
+    text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+}
+
+fn exif_with(tag: u16, bytes: Vec<u8>) -> Metadata {
+    let mut metadata = Metadata::new();
+    metadata.set_tag(ExifTag::UnknownINT8U(bytes, tag, ExifTagGroup::GENERIC));
+    metadata
+}
+
+struct Photo {
+    _dir: tempfile::TempDir,
+    path: std::path::PathBuf,
+}
+
+impl Photo {
+    fn new(name: &str, bytes: &[u8]) -> Photo {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        Photo { _dir: dir, path }
+    }
+
+    fn jpeg(packet: &str) -> Photo {
+        let mut bytes = Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(8, 8)
+            .write_to(&mut bytes, image::ImageFormat::Jpeg)
+            .unwrap();
+        let mut bytes = bytes.into_inner();
+        assert!(embed_jpeg_xmp(&mut bytes, packet));
+        Photo::new("source.jpg", &bytes)
+    }
+
+    fn tiff(metadata: &Metadata, packet: Option<&str>) -> Photo {
+        let bytes = crate::metadata::tiff_metadata::encode_tiff_with_metadata(
+            &image::DynamicImage::new_rgb8(8, 8),
+            crate::metadata::tiff_metadata::TiffSamples::Eight,
+            Some(metadata),
+            packet,
+            None,
+            None,
+        )
+        .unwrap();
+        Photo::new("source.tif", &bytes)
+    }
+
+    fn packet(&self, xmp: &ExportXmp) -> String {
+        let privacy = ExportMetadataPrivacy::gps_only(false);
+        export_xmp_packet(self.path.to_str().unwrap(), privacy, xmp).unwrap_or_default()
+    }
+
+    fn exif(&self, xmp: &ExportXmp) -> Metadata {
+        let privacy = ExportMetadataPrivacy::gps_only(false);
+        export_exif(self.path.to_str().unwrap(), privacy, None, true, xmp).unwrap()
+    }
+}
+
+fn export_of(keywords: &[&[&str]], title: &str) -> ExportXmp {
+    ExportXmp::from_metadata(&ImageMetadata {
+        meta: crate::metadata::sidecar::Meta {
+            keywords: keywords.iter().map(|path| strings(path)).collect(),
+            title: title.to_string(),
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+}
+
+type Paths<'a> = &'a [&'a [&'a str]];
+/// Name, `.rrdata` keywords, private keywords, embedded parent and child, embedded fields.
+type Case<'a> = (
+    &'a str,
+    Paths<'a>,
+    Paths<'a>,
+    (&'a str, &'a str),
+    &'a [&'a str],
+);
+
+#[test]
+fn private_keywords_embedded_in_the_source_are_not_exported() {
+    let all: &[&str] = &[SUBJECT, HIERARCHY, COPIES];
+    let family: Paths = &[&["Family"]];
+    let anna: Paths = &[&["Family", "Anna"]];
+    let renamed: Paths = &[&["Relatives", "Anna"]];
+    let cases: &[Case] = &[
+        ("in .rrdata", anna, family, ("Family", "Anna"), all),
+        ("only embedded", &[], family, ("Family", "Anna"), all),
+        ("other case", anna, family, ("family", "anna"), all),
+        (
+            "only embedded, other case",
+            &[],
+            family,
+            ("FAMILY", "anna"),
+            all,
+        ),
+        (
+            "renamed",
+            renamed,
+            &[&["Relatives"]],
+            ("Family", "Anna"),
+            all,
+        ),
+        (
+            "renamed, old one kept",
+            renamed,
+            &[&["Relatives"], &["Family"]],
+            ("Family", "Anna"),
+            all,
+        ),
+        ("private child", &[], anna, ("Family", "Anna"), all),
+        (
+            "private child, flat",
+            &[],
+            anna,
+            ("Family", "Anna"),
+            &[SUBJECT],
+        ),
+        (
+            "private parent in another field",
+            &[],
+            family,
+            ("Friends", "Anna"),
+            &[
+                SUBJECT,
+                r#"<digiKam:TagsList xmlns:digiKam="http://www.digikam.org/ns/1.0/" digiKam:TagsList="Family/Anna"/>"#,
+            ],
+        ),
+    ];
+    for (case, keywords, private, (top, leaf), fields) in cases {
+        let _rules = Rules::private(private);
+        let photo = Photo::jpeg(&packet(top, leaf, fields));
+        for title in ["", "A title"] {
+            let output = photo.packet(&export_of(keywords, title)).to_lowercase();
+            for name in ["family", "anna"] {
+                assert!(!output.contains(name), "{case}, title {title:?}:\n{output}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_unreadable_keyword_list_takes_no_source_keywords() {
+    let photo = Photo::jpeg(&packet("Family", "Anna", &[SUBJECT, HIERARCHY, COPIES]));
+    for title in ["", "A title"] {
+        let mut xmp = export_of(&[], title);
+        xmp.withheld = None;
+        let output = photo.packet(&xmp);
+        assert!(
+            !output.contains("Anna") && !output.contains("Beach"),
+            "{output}"
+        );
+    }
+}
+
+#[test]
+fn public_source_keywords_are_exported_without_the_copies_of_other_programs() {
+    let private: [Paths; 3] = [&[], &[&["Family"]], &[&["Family", "Anna"]]];
+    for private in private {
+        let _rules = Rules::private(private);
+        let photo = Photo::jpeg(&packet("Friends", "Anna", &[SUBJECT, HIERARCHY, COPIES]));
+        for title in ["", "A title"] {
+            let output = photo.packet(&export_of(&[], title));
+            assert_eq!(xmp::extract_xmp_tags(&output), ["Friends", "Anna", "Beach"]);
+            assert_eq!(
+                xmp::extract_xmp_hierarchy(&output),
+                ["Friends|Anna", "Beach"]
+            );
+            for copy in ["TagsList", "LastKeywordXMP", "CatalogSets"] {
+                assert!(!output.contains(copy), "{copy}, title {title:?}:\n{output}");
+            }
+        }
+    }
+}
+
+#[test]
+fn windows_and_iptc_keywords_of_the_source_are_not_exported() {
+    let has = |metadata: &Metadata, tag| metadata.get_tag_by_hex(tag, None).next().is_some();
+    let _rules = Rules::private(&[&["Family"]]);
+    let anna = export_of(&[&["Family", "Anna"]], "");
+    let nothing = export_of(&[], "");
+
+    let photo = Photo::tiff(&exif_with(0x9C9E, xp_keywords("Beach")), None);
+    assert!(has(&Metadata::new_from_path(&photo.path).unwrap(), 0x9C9E));
+    assert!(!has(&photo.exif(&nothing), 0x9C9E));
+
+    for block in [0x83BB, 0x8649] {
+        let public = Photo::tiff(&exif_with(block, iptc("Beach")), None);
+        assert!(has(&public.exif(&nothing), block));
+        assert!(!has(&public.exif(&anna), block));
+        let private = Photo::tiff(&exif_with(block, iptc("family")), None);
+        assert!(!has(&private.exif(&nothing), block));
+    }
+
+    let subject = packet("Friends", "Beach", &[SUBJECT]);
+    for (tag, bytes) in [
+        (0x9C9E, xp_keywords("Sea;Family")),
+        (0x83BB, iptc("Family")),
+    ] {
+        let photo = Photo::tiff(&exif_with(tag, bytes), Some(&subject));
+        assert!(!photo.packet(&nothing).contains("Beach"), "{tag:#x}");
+    }
+}
+
+const PRIVATE_FIELDS: &str = r#"<lr:weightedFlatSubject xmlns:lr="http://ns.adobe.com/lightroom/1.0/"><rdf:Bag><rdf:li>Anna</rdf:li></rdf:Bag></lr:weightedFlatSubject>
+<MicrosoftPhoto:LastKeywordIPTC xmlns:MicrosoftPhoto="http://ns.microsoft.com/photo/1.0/"><rdf:Bag><rdf:li>Anna</rdf:li></rdf:Bag></MicrosoftPhoto:LastKeywordIPTC>
+<mwg-kw:Keywords xmlns:mwg-kw="http://www.metadataworkinggroup.com/schemas/keywords/" rdf:parseType="Resource"><mwg-kw:Hierarchy><rdf:Bag><rdf:li rdf:parseType="Resource"><mwg-kw:Keyword>Anna</mwg-kw:Keyword></rdf:li></rdf:Bag></mwg-kw:Hierarchy></mwg-kw:Keywords>
+<pdf:Keywords xmlns:pdf="http://ns.adobe.com/pdf/1.3/">Anna</pdf:Keywords>
+<pdf:Keywords xmlns:pdf="http://ns.adobe.com/pdf/1.3/">Sea, Anna, Sun</pdf:Keywords>
+<xmp:Keywords xmlns:xmp="http://ns.adobe.com/xap/1.0/">Sea; Family/Anna</xmp:Keywords>
+<lr:weightedFlatSubject xmlns:lr="http://ns.adobe.com/lightroom/1.0/"><rdf:Bag><rdf:li>Family.Anna</rdf:li></rdf:Bag></lr:weightedFlatSubject>
+<acdsee:categories xmlns:acdsee="http://ns.acdsee.com/iptc/1.0/">&lt;Categories&gt;&lt;Category Assigned="1"&gt;Anna&lt;/Category&gt;&lt;/Categories&gt;</acdsee:categories>
+<photoshop:SupplementalCategories xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/"><rdf:Bag><rdf:li>Anna</rdf:li></rdf:Bag></photoshop:SupplementalCategories>
+<ics:TagStructure xmlns:ics="http://ns.idimager.com/ics/1.0/"><rdf:Bag><rdf:li ics:LabelName="Anna"/></rdf:Bag></ics:TagStructure>
+<mwg-rs:Regions xmlns:mwg-rs="http://www.metadataworkinggroup.com/schemas/regions/" rdf:parseType="Resource"><mwg-rs:RegionList><rdf:Bag><rdf:li><rdf:Description mwg-rs:Name="Anna" mwg-rs:Type="Face"/></rdf:li></rdf:Bag></mwg-rs:RegionList></mwg-rs:Regions>
+<MP:RegionInfo xmlns:MP="http://ns.microsoft.com/photo/1.2/" xmlns:MPRI="http://ns.microsoft.com/photo/1.2/t/RegionInfo#" xmlns:MPReg="http://ns.microsoft.com/photo/1.2/t/Region#" rdf:parseType="Resource"><MPRI:Regions><rdf:Bag><rdf:li MPReg:PersonDisplayName="Anna" MPReg:Rectangle="0.1, 0.1, 0.2, 0.2"/></rdf:Bag></MPRI:Regions></MP:RegionInfo>
+<iptcExt:PersonInImage xmlns:iptcExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"><rdf:Bag><rdf:li>Anna</rdf:li></rdf:Bag></iptcExt:PersonInImage>
+<iptcExt:PersonInImageWDetails xmlns:iptcExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"><rdf:Bag><rdf:li rdf:parseType="Resource"><iptcExt:PersonName><rdf:Alt><rdf:li xml:lang="x-default">Anna</rdf:li></rdf:Alt></iptcExt:PersonName></rdf:li></rdf:Bag></iptcExt:PersonInImageWDetails>
+<iptcExt:ImageRegion xmlns:iptcExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"><rdf:Bag><rdf:li rdf:parseType="Resource"><iptcExt:Name>Anna</iptcExt:Name></rdf:li></rdf:Bag></iptcExt:ImageRegion>
+<mediapro:People xmlns:mediapro="http://ns.iview-multimedia.com/mediapro/1.0/"><rdf:Bag><rdf:li>Anna</rdf:li></rdf:Bag></mediapro:People>
+<prism:person xmlns:prism="http://prismstandard.org/namespaces/basic/2.0/">Anna</prism:person>
+<xmpMM:Pantry xmlns:xmpMM="http://ns.adobe.com/xap/1.0/mm/"><rdf:Bag><rdf:li><rdf:Description><dc:subject><rdf:Bag><rdf:li>Anna</rdf:li></rdf:Bag></dc:subject></rdf:Description></rdf:li></rdf:Bag></xmpMM:Pantry>"#;
+const CAPTIONS: &str = r#"<dc:description><rdf:Alt><rdf:li xml:lang="x-default">Anna at sea</rdf:li></rdf:Alt></dc:description><photoshop:Headline xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/">Anna sails</photoshop:Headline>"#;
+
+#[test]
+fn names_of_people_leave_with_private_keywords_and_stay_otherwise() {
+    let family: Paths = &[&["Family", "Anna"]];
+    let all = Photo::jpeg(&packet("Friends", "Beach", &[PRIVATE_FIELDS, CAPTIONS]));
+    let names = |packet: &str| packet.matches("Anna").count();
+    for title in ["", "A title"] {
+        let mut unreadable = export_of(&[], title);
+        let public = all.packet(&unreadable);
+        for field in [
+            "weightedFlatSubject",
+            "Regions",
+            "RegionInfo",
+            "PersonInImage",
+        ] {
+            assert!(
+                public.contains(field),
+                "{field}, title {title:?}:\n{public}"
+            );
+        }
+        assert!(public.contains(r#"mwg-rs:Name="Anna""#));
+        unreadable.withheld = None;
+        let unreadable = all.packet(&unreadable);
+
+        let _rules = Rules::private(family);
+        let embedded = all.packet(&export_of(&[], title));
+        let in_rrdata = all.packet(&export_of(family, title));
+        for output in [unreadable, embedded, in_rrdata] {
+            assert_eq!(names(&output), 2, "title {title:?}:\n{output}");
+            assert!(output.contains("Anna at sea") && output.contains("Anna sails"));
+            assert!(
+                !output.contains("Regions") && !output.contains("Face"),
+                "{output}"
+            );
+            xmp_dom::validate(&output).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_private_name_in_any_keyword_or_person_field_is_found() {
+    let _rules = Rules::private(&[&["Family", "Anna"]]);
+    let public = "<dc:subject><rdf:Bag><rdf:li>Beach</rdf:li></rdf:Bag></dc:subject>";
+    for field in PRIVATE_FIELDS.lines() {
+        let photo = Photo::jpeg(&packet("", "", &[public, field]));
+        let output = photo.packet(&export_of(&[], ""));
+        assert!(
+            !output.contains("Anna") && !output.contains("Beach"),
+            "{field}\n{output}"
+        );
+        let photo = Photo::jpeg(&packet("", "", &[public, &field.replace("Anna", "Tom")]));
+        let output = photo.packet(&export_of(&[], ""));
+        assert!(
+            output.contains("Tom") && output.contains("Beach"),
+            "{field}\n{output}"
+        );
+    }
+
+    let flat = r#"<digiKam:TagsList xmlns:digiKam="http://www.digikam.org/ns/1.0/"><rdf:Seq><rdf:li>Anna</rdf:li></rdf:Seq></digiKam:TagsList>"#;
+    let photo = Photo::jpeg(&packet("Beach", "Anna", &[SUBJECT, flat]));
+    assert!(!photo.packet(&export_of(&[], "")).contains("Anna"));
+}

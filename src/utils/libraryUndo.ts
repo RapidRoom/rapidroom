@@ -42,6 +42,8 @@ export const recordLibraryChange = (change: LibraryChange) => {
 export const forgetLibraryChange = (change: LibraryChange) =>
   useLibraryHistory.setState(({ past }) => ({ past: past.filter((recorded) => recorded.change !== change) }));
 
+export const forgetLibraryChanges = () => useLibraryHistory.setState({ past: [], future: [] });
+
 export const nextLibraryUndo = () => useLibraryHistory.getState().past.at(-1)?.change ?? null;
 
 export const nextLibraryRedo = () => useLibraryHistory.getState().future.at(-1)?.change ?? null;

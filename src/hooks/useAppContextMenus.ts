@@ -1435,16 +1435,17 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
         const beforeBatch = useEditorStore.getState();
         invoke(Invokes.ApplyAutoAdjustmentsToPaths, { paths: batchPaths, mode })
+          .catch((err) => {
+            console.error('Failed to apply auto adjustments to paths:', err);
+            toast.error(t('contextMenus.toasts.failedApplyAuto', { err }));
+          })
           .then(() =>
             reloadAdjustmentsForPaths(batchPaths, {
               path: beforeBatch.selectedImage?.path,
               adjustments: beforeBatch.adjustments,
             }),
           )
-          .catch((err) => {
-            console.error('Failed to apply auto adjustments to paths:', err);
-            toast.error(t('contextMenus.toasts.failedApplyAuto', { err }));
-          });
+          .catch((err) => toast.error(t('contextMenus.toasts.failedApplyAuto', { err })));
       };
 
       const onExportClick = () => {

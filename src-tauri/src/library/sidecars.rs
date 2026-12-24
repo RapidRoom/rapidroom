@@ -318,12 +318,13 @@ async fn update_sidecars_from_images(
                 for _ in 0..paths.len() {
                     increment_thumbnail_progress(&state, &app_handle);
                 }
-                return;
+                return Err(e.to_string());
             }
         };
 
         let gpu_context = get_or_init_gpu_context(&state, &app_handle).ok();
 
+        let failed = std::sync::Mutex::new(Vec::new());
         let process = |path: &String| {
             let loaded_image =
                 (|| -> Result<Option<(DynamicImage, ThumbnailSourceFingerprint)>, String> {
@@ -395,7 +396,10 @@ async fn update_sidecars_from_images(
                         })
                         .map(|fingerprint| (image, fingerprint)))
                 })()
-                .map_err(|e| eprintln!("Failed to apply {} to {}: {}", operation, path, e))
+                .map_err(|e| {
+                    eprintln!("Failed to apply {} to {}: {}", operation, path, e);
+                    failed.lock().unwrap().push(format!("{path}: {e}"));
+                })
                 .ok()
                 .flatten();
 
@@ -435,9 +439,19 @@ async fn update_sidecars_from_images(
         } else {
             paths.iter().for_each(process);
         }
+        let failed = failed.into_inner().unwrap();
+        match failed.as_slice() {
+            [] => Ok(()),
+            [only] => Err(only.clone()),
+            [first, ..] => Err(format!(
+                "{} of {} photos were not changed. {first}",
+                failed.len(),
+                paths.len()
+            )),
+        }
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

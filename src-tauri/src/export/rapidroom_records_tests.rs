@@ -38,6 +38,44 @@ fn fingerprint(keep_metadata: bool, rating: u8, framing: Option<&InstagramFramin
 }
 
 #[test]
+fn marking_a_keyword_private_makes_earlier_exports_outdated() {
+    use crate::catalog::keywords::{KeywordFlags, Node, Tree, path_key};
+    let path = vec!["Family".to_string()];
+    let with_family = |private: bool| {
+        let mut tree = Tree::default();
+        let id = path_key(&path);
+        tree.nodes.insert(
+            id.clone(),
+            Node {
+                id,
+                path: path.clone(),
+                name: path[0].clone(),
+                flags: KeywordFlags {
+                    private,
+                    ..Default::default()
+                },
+                synonyms: Vec::new(),
+                parent: None,
+                children: Vec::new(),
+            },
+        );
+        crate::metadata::xmp::rapidroom_tests::RULES
+            .with(|rules| rules.replace(Some(std::sync::Arc::new(tree))));
+        [
+            fingerprint(true, 0, None),
+            fingerprint(true, 0, None),
+            fingerprint(false, 0, None),
+        ]
+    };
+    let public = with_family(false);
+    let private = with_family(true);
+    crate::metadata::xmp::rapidroom_tests::RULES.with(|rules| rules.replace(None));
+    assert_eq!(public[0], public[1]);
+    assert_ne!(public[0], private[0]);
+    assert_eq!(public[2], private[2], "without metadata nothing changes");
+}
+
+#[test]
 fn overwrite_fingerprint_covers_only_metadata_that_will_be_written() {
     assert_ne!(fingerprint(true, 3, None), fingerprint(true, 4, None));
     assert_eq!(fingerprint(false, 3, None), fingerprint(false, 4, None));
