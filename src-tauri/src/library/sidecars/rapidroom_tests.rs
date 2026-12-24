@@ -1506,8 +1506,8 @@ mod lens_params_tests {
         assert_eq!(actual["lensModel"], explicit["lensModel"]);
         assert_eq!(actual["lensCorrectionMode"], "auto");
         assert_eq!(explicit["lensCorrectionMode"], "auto");
-        assert_eq!(actual["cameraLensCorrectionVersion"], 1);
-        assert_eq!(explicit["cameraLensCorrectionVersion"], 1);
+        assert_eq!(actual["cameraLensCorrectionVersion"], 2);
+        assert_eq!(explicit["cameraLensCorrectionVersion"], 2);
         assert!(actual["lensDistortionParams"].is_null());
         assert!(explicit["lensDistortionParams"].is_null());
     }
@@ -1694,7 +1694,7 @@ mod lens_params_tests {
         assert_eq!(second.metadata.adjustments["lensTcaEnabled"], false);
         assert_eq!(
             second.metadata.adjustments["cameraLensCorrectionVersion"],
-            1
+            2
         );
     }
 
@@ -1826,7 +1826,7 @@ mod lens_params_tests {
         );
         assert_eq!(modern["lensDistortionParams"]["k1"], 1.25);
         assert_eq!(modern["lensVignetteAmount"], 25.0);
-        assert_eq!(modern["cameraLensCorrectionVersion"], 1);
+        assert_eq!(modern["cameraLensCorrectionVersion"], 2);
         assert_eq!(modern["lensDistortionAmount"], 40.0);
 
         let legacy = rewrite(
@@ -2374,12 +2374,9 @@ mod lens_policy_version_tests {
                 assert_eq!(recipe["lensCorrectionMode"], "manual");
                 assert_eq!(recipe["contrast"], 20);
                 assert!(recipe.get("cameraLensCorrectionVersion").is_none());
-            } else if explicit_lens {
+            } else if explicit_lens || enabled {
                 assert_eq!(recipe["lensCorrectionMode"], "auto");
-                assert_eq!(recipe["cameraLensCorrectionVersion"], 0);
-            } else if enabled {
-                assert_eq!(recipe["lensCorrectionMode"], "auto");
-                assert_eq!(recipe["cameraLensCorrectionVersion"], 1);
+                assert_eq!(recipe["cameraLensCorrectionVersion"], 2);
             } else {
                 assert!(recipe.get("lensCorrectionMode").is_none());
                 assert!(recipe.get("cameraLensCorrectionVersion").is_none());
@@ -2599,7 +2596,7 @@ mod explicit_auto_lens_readonly_tests {
         let sidecar_modified = sidecar.metadata().unwrap().modified().unwrap();
         let patch = resolve_auto_lens_query(&source, &sidecar, None, false).adjustments;
         assert_eq!(patch["lensCorrectionMode"], "auto");
-        assert_eq!(patch["cameraLensCorrectionVersion"], 1);
+        assert_eq!(patch["cameraLensCorrectionVersion"], 2);
         assert!(patch.get("exposure").is_none());
         assert!(patch.get("lensDistortionAmount").is_none());
         assert_eq!(std::fs::read(&source).unwrap(), source_bytes);

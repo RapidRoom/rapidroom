@@ -62,8 +62,9 @@ pub fn snapshot(source: &Value) -> Value {
         "lensCorrectionMode".into(),
         json!(if auto { "auto" } else { "manual" }),
     );
-    if auto && source["cameraLensCorrectionVersion"].as_u64() == Some(1) {
-        out.insert("cameraLensCorrectionVersion".into(), json!(1));
+    let version = crate::adjustments::rapidroom_lens::auto_policy_version(source);
+    if version > 0 {
+        out.insert("cameraLensCorrectionVersion".into(), json!(version));
     }
     for key in NAMES {
         let name = source[key]
@@ -147,6 +148,10 @@ impl Geometry {
             warp_key: warp_part(snapshot),
         }
     }
+
+    fn same_warp(&self, other: &Self) -> bool {
+        self.warp_key == other.warp_key || rapidroom_anchor::same_params(self, other)
+    }
 }
 
 struct Reanchor<'a> {
@@ -161,7 +166,7 @@ impl Reanchor<'_> {
     }
 
     fn warped(&self, working: (f64, f64)) -> (f64, f64) {
-        let moved = match self.from.warp_key == self.to.warp_key {
+        let moved = match self.from.same_warp(self.to) {
             true => Some(working),
             false => self
                 .from
@@ -532,7 +537,7 @@ impl<'a> Resolver<'a> {
         };
         match BITMAPS.contains(&kind.as_str()) {
             true => {
-                if from.warp_key != to.warp_key {
+                if !from.same_warp(&to) {
                     params.insert(
                         SOURCE_WARP.into(),
                         json!({ "from": from.params, "to": to.params }),

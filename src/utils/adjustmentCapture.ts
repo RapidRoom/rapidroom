@@ -1,5 +1,5 @@
 import { ADJUSTMENT_GROUPS, CURVE_ADJUSTMENT_KEYS, type Adjustments } from './adjustments';
-import { copyLensPolicyVersion } from './lensPolicyVersion';
+import { copyLensPolicyVersion, lensPolicyVersion } from './lensPolicyVersion';
 
 const owns = (value: Partial<Adjustments>, key: string) => Object.prototype.hasOwnProperty.call(value, key);
 const exposurePolicies = ['baselineExposure', 'cameraExposureCompensation'];
@@ -28,7 +28,8 @@ export function captureAdjustments(
   // An intentional component/policy edit needs its interpretation, even when
   // its mode or numeric Exposure happens to equal the source photo's default.
   if (defaults && keys.includes('lensCorrectionMode')) {
-    const versionChanged = (source.cameraLensCorrectionVersion ?? 0) !== (defaults.cameraLensCorrectionVersion ?? 0);
+    // An edit from 2.6 differs from today's defaults by version alone; that is not a choice of lens policy.
+    const versionChanged = lensPolicyVersion(source) > 0 !== lensPolicyVersion(defaults) > 0;
     if (lensKeys.some((key) => owns(patch, key)) || (source.lensCorrectionMode === 'auto' && versionChanged)) {
       patch.lensCorrectionMode = source.lensCorrectionMode;
     }

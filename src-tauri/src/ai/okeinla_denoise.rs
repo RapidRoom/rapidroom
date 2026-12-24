@@ -14,6 +14,7 @@ use ort::session::{RunOptions, Session};
 use ort::value::Tensor;
 use rawler::{
     decoders::RawDecodeParams,
+    dng::opcodes::{Opcode, OpcodeList},
     imgop::{Dim2, Point, Rect},
     rawimage::{BlackLevel, RawImage, RawImageData, RawPhotometricInterpretation, WhiteLevel},
     rawsource::RawSource,
@@ -364,6 +365,9 @@ fn infer(
 /// Takes the source by value so its sensor buffer is replaced, not copied.
 fn linear_raw(mut raw: RawImage, a: Area, rgb: Vec<f32>) -> Result<RawImage> {
     ensure!(rgb.len() == 3 * a.w * a.h, "Invalid denoised image size");
+    let stage = raw
+        .active_area
+        .unwrap_or_else(|| Rect::new(Point::zero(), Dim2::new(raw.width, raw.height)));
     raw.width = a.w;
     raw.height = a.h;
     raw.cpp = 3;
@@ -396,11 +400,33 @@ fn linear_raw(mut raw: RawImage, a: Area, rgb: Vec<f32>) -> Result<RawImage> {
     raw.default_crop_area = None;
     raw.blackareas.clear();
     raw.linearization_table = None;
-    // Opcode lists address the sensor layout of the source; they don't apply to this image.
+    // OpcodeList1 and 2 address the sensor layout of the source; they don't apply to this image.
     // Sources with an OpcodeList2 (a lens-shading gain map) are refused by `check_source`.
     raw.dng_opcodes_1 = None;
     raw.dng_opcodes_2 = None;
-    raw.dng_opcodes_3 = None;
+    // OpcodeList3 works on the demosaiced active area, which this image is. Aligning to the Bayer
+    // pattern can trim a row or column; the lens corrections are relative to the picture and
+    // hold for that, the other opcodes address pixels.
+    if (a.x, a.y, a.w, a.h) != (stage.p.x, stage.p.y, stage.d.w, stage.d.h) {
+        raw.dng_opcodes_3 = raw.dng_opcodes_3.map(|list| {
+            OpcodeList::new(
+                list.opcodes()
+                    .iter()
+                    .filter(|op| {
+                        matches!(
+                            op,
+                            Opcode::WarpRectilinear(_)
+                                | Opcode::WarpRectilinear2(_)
+                                | Opcode::WarpFisheye(_)
+                                | Opcode::GainMap(_)
+                                | Opcode::FixVignetteRadial(_)
+                        )
+                    })
+                    .cloned()
+                    .collect(),
+            )
+        });
+    }
     raw.gain_table_map = None;
     raw.transparency_mask = None;
     raw.semantic_masks.clear();
@@ -466,7 +492,15 @@ fn cached_linear_at(
     let metadata = decoder.raw_metadata(&source, &RawDecodeParams::default())?;
     let a = area(&raw)?;
     check_source(&raw)?;
-    let identity = serde_json::json!({"pipeline":PIPELINE,"providers":[model.profile.as_str()],"source":blake3::hash(bytes).to_hex().as_str(),"model":MODEL.sha256,"shape":[raw.width,raw.height,a.x,a.y,a.w,a.h],"black":black_levels(&raw.blacklevel),"white":raw.whitelevel.0});
+    let mut identity = serde_json::json!({"pipeline":PIPELINE,"providers":[model.profile.as_str()],"source":blake3::hash(bytes).to_hex().as_str(),"model":MODEL.sha256,"shape":[raw.width,raw.height,a.x,a.y,a.w,a.h],"black":black_levels(&raw.blacklevel),"white":raw.whitelevel.0});
+    // Copies cached before OpcodeList3 was kept lack the lens corrections of their source.
+    if raw
+        .dng_opcodes_3
+        .as_ref()
+        .is_some_and(|list| !list.is_empty())
+    {
+        identity["opcodes3"] = true.into();
+    }
     let key = blake3::hash(&serde_json::to_vec(&identity)?)
         .to_hex()
         .to_string();
@@ -974,6 +1008,75 @@ mod tests {
             error.contains("gain map") && error.contains("Best or Fast"),
             "{error}"
         );
+    }
+
+    /// Drone DNGs keep warp and vignetting in OpcodeList3. The copy must give the lens
+    /// correction the same profile as its original, also when Bayer alignment trims a row.
+    #[test]
+    fn a_copy_keeps_the_lens_corrections_of_its_dng() {
+        use rawler::dng::opcodes::{FixVignetteRadial, WarpRectilinear, WarpRectilinearCoeffs};
+        let auto = serde_json::json!({
+            "lensCorrectionMode": "auto", "cameraLensCorrectionVersion": 2,
+        });
+        for pattern in ["RGGB", "GBRG"] {
+            let mut raw = sensor(pattern, 602, 402);
+            raw.dng_opcodes_3 = Some(OpcodeList::new(vec![
+                Opcode::WarpRectilinear(WarpRectilinear {
+                    version: 0x0103_0000,
+                    flags: 1,
+                    coeffs: vec![WarpRectilinearCoeffs {
+                        k_r0: 1.,
+                        k_r1: -0.08,
+                        k_r2: 0.02,
+                        k_r3: 0.,
+                        k_t0: 0.,
+                        k_t1: 0.,
+                    }],
+                    c_x: 0.5,
+                    c_y: 0.5,
+                }),
+                Opcode::FixVignetteRadial(FixVignetteRadial {
+                    version: 0x0103_0000,
+                    flags: 1,
+                    k: [0.6, 0., 0., 0., 0.],
+                    c_x: 0.5,
+                    c_y: 0.5,
+                }),
+            ]));
+            assert!(check_source(&raw).is_ok());
+            let a = area(&raw).unwrap();
+            assert_eq!((a.w, a.h) == (602, 402), pattern == "RGGB");
+            let copy = linear_raw(raw.clone(), a, vec![0.3; 3 * a.w * a.h]).unwrap();
+            let metadata = rawler::decoders::RawMetadata {
+                exif: Default::default(),
+                make: "DJI".into(),
+                model: "FC7303".into(),
+                lens: None,
+                unique_image_id: None,
+                rating: None,
+            };
+            let dir = tempfile::tempdir().unwrap();
+            let [original, copy] =
+                [("original.dng", &raw), ("copy.dng", &copy)].map(|(name, image)| {
+                    let path = dir.path().join(name);
+                    let compression = rawler::dng::DngCompression::Uncompressed;
+                    crate::ai::tree_denoise::write_dng(&path, image, &metadata, compression)
+                        .unwrap();
+                    crate::adjustments::lens_correction::lens_profile(path.to_str().unwrap(), &auto)
+                        .unwrap_or_else(|| panic!("{pattern}: {name} has no lens profile"))
+                });
+            assert_eq!(copy.distortion, original.distortion);
+            assert!((copy.distortion_scale - original.distortion_scale).abs() < 1e-6);
+            let (copy, original) = (copy.gain_map.unwrap(), original.gain_map.unwrap());
+            for (a, b) in copy
+                .gains
+                .iter()
+                .flatten()
+                .zip(original.gains.iter().flatten())
+            {
+                assert!((a - b).abs() < 0.003, "{pattern}: {a} vs {b}");
+            }
+        }
     }
 
     #[test]

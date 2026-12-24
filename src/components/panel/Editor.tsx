@@ -2236,6 +2236,7 @@ export default function Editor({
       'lensVignetteAmount',
       'lensTcaAmount',
       'lensCorrectionMode',
+      'cameraLensCorrectionVersion',
       'lensMaker',
       'lensModel',
       'lensDistortionEnabled',

@@ -108,12 +108,11 @@ pub fn geometry_signature(source: &str, adjustments: &Value) -> String {
     if adjustments["crop"]["unit"].as_str() == Some("%") {
         geometry["crop"]["unit"] = json!("%");
     }
-    if adjustments["lensCorrectionMode"].as_str() == Some("auto")
-        && adjustments["cameraLensCorrectionVersion"].as_u64() == Some(1)
-    {
+    let policy = crate::adjustments::rapidroom_lens::auto_policy_version(adjustments);
+    if policy > 0 {
         // Keep every legacy signature intact; an Auto camera policy can change
         // distortion even when its stored Lensfun coefficients are identical.
-        geometry["cameraLensCorrectionVersion"] = json!(1);
+        geometry["cameraLensCorrectionVersion"] = json!(policy);
     }
     hex::encode(Sha256::digest(geometry.to_string().as_bytes()))
 }
@@ -475,7 +474,7 @@ mod framing_geometry_regression {
             assert!(!sidecar.exists());
             assert_eq!(std::fs::read(&raw).unwrap(), bytes);
             if enabled {
-                assert_eq!(save["cameraLensCorrectionVersion"], 1);
+                assert_eq!(save["cameraLensCorrectionVersion"], 2);
             } else {
                 assert!(save["lensCorrectionMode"].is_null());
             }
