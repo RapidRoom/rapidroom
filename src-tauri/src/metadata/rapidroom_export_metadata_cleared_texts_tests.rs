@@ -337,7 +337,7 @@ fn an_undone_entry_leaves_the_text_of_the_source_alone() {
 fn with_saved_exif(photo: Photo) -> Photo {
     let sidecar = get_primary_sidecar_path(&photo.path);
     update_sidecar(&sidecar, &photo.path, |metadata| {
-        crate::metadata::sidecar::fill_missing_exif(metadata, &photo.path)
+        crate::metadata::sidecar::fill_missing_exif(metadata, &photo.path).unwrap();
     })
     .unwrap();
     photo
