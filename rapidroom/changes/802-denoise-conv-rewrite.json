@@ -1,0 +1,14 @@
+{
+  "id": "802-denoise-conv-rewrite",
+  "title": "Faster NIND noise reduction on the GPU and on x86-64 CPUs",
+  "category": "performance",
+  "landed": "2026-12-23",
+  "authors": ["elhigu", "yojen7"],
+  "source": "elhigu/RapidRAW (open upstream PR CyberTimon/RapidRAW#2301), with RapidRoom guards and tests",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/f147379529f28d1c26ebcb5a7f0821671471321f"],
+  "upstream_issues": [],
+  "upstream_prs": ["CyberTimon/RapidRAW#2301"],
+  "rendering_change": true,
+  "highlight": "NIND AI denoise runs about 1.9 times as fast on an Intel Arc 140V when it uses the GPU",
+  "notes": "When a model is loaded, its ConvTranspose layers are replaced in memory with Conv layers that compute the same result and that ONNX Runtime runs faster. This changes NIND (WebGPU on Linux and x86-64 CPUs) and the SAM3 mask encoder (WebGPU only); other models are untouched. On WebGPU the output is identical. On the CPU it differs by float rounding (at most 6e-7), so a few saved 16-bit values can change by one step. Cached AI denoise results stay valid. On ARM CPUs, Windows GPUs and Macs with Apple Silicon nothing changes."
+}
