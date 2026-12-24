@@ -10,7 +10,7 @@ import type { SelectedImage } from '../../types/editor';
 import { Invokes } from '../../types/invokes';
 import type { Adjustments } from '../adjustments';
 import { loadAppliedPreset, waitForAppliedPresetWrites } from '../appliedPreset';
-import { batchMarks, markBatchAdjustment, markBatchEdit, type BatchMark } from '../autoSyncBatch';
+import { batchesOf, markBatchAdjustment, markBatchEdit, type BatchMark } from '../autoSyncBatch';
 import { adjustmentsFromMetadata } from '../developDefaults';
 import { flushEditorDraftForImage, markEditorDraftPersisted, waitForPendingEditorSaves } from '../editorAutosave';
 import { globalImageCache } from '../ImageLRUCache';
@@ -56,7 +56,7 @@ interface SwapReport {
 let lastId = 0;
 
 const isBatchState = (id: number, undone: boolean, adjustments?: Adjustments | null) =>
-  !!adjustments && !!batchMarks(adjustments)?.some((mark) => mark.id === id && mark.undone === undone);
+  !!adjustments && !!batchesOf(adjustments).batches?.some((mark) => mark.id === id && mark.undone === undone);
 
 /** Moves the Editor to its state before or after the batch, or reads the photo again. */
 const followOpenPhoto = async ({ path }: SelectedImage, id: number, undo: boolean) => {
@@ -117,7 +117,12 @@ const swap = async (id: number, undo: boolean) => {
     return false;
   }
   const seen = useEditorStore.getState().adjustments;
-  const { restored, skipped, failed } = await invoke<SwapReport>('swap_batch_edits', { id, undo });
+  const report = await invoke<SwapReport | null>('swap_batch_edits', { id, undo });
+  if (!report) {
+    toast.error(i18n.t('library.batchEdits.gone'));
+    return NOTHING_STEPPED;
+  }
+  const { restored, skipped, failed } = report;
   await followSwap(restored, id, undo, seen);
   if (skipped) toast.info(i18n.t('library.batchEdits.skipped', { count: skipped }));
   if (failed.length) toast.error(i18n.t('library.navigator.failed', { err: failed[0].error }));
@@ -185,13 +190,14 @@ export const sendBatchEdit = <T>(
 export const joinBatchEdit = (edit: BatchEdit | null, update: () => void) => {
   if (!edit) return update();
   debouncedSetHistory.flush();
-  const before = useEditorStore.getState().adjustments;
+  const { adjustments: before, history: earlier } = useEditorStore.getState();
+  // The backend's values for the same step arrive later: keep one step.
+  const isAmending = isBatchState(edit.id, false, before);
+  if (!isAmending && earlier.some((entry) => isBatchState(edit.id, false, entry))) return update();
   update();
   debouncedSetHistory.flush();
   const { adjustments, selectedImage } = useEditorStore.getState();
   if (adjustments === before || !selectedImage) return;
-  // The backend's values for the same step arrive later: keep one step.
-  const isAmending = isBatchState(edit.id, false, before);
   if (!isAmending) markBatchEdit(before, { id: edit.id, undone: true });
   markBatchEdit(adjustments, { id: edit.id, undone: false });
   markBatchAdjustment(selectedImage.path, adjustments);
@@ -214,7 +220,3 @@ export const undoBatchEdit = async ({ change }: BatchEdit) => {
   forgetLibraryChange(change);
   await change.undo();
 };
-
-/** True while the open photo still shows what the batch gave it. */
-export const showsBatchEdit = (edit: BatchEdit | null) =>
-  !!edit && isBatchState(edit.id, false, useEditorStore.getState().adjustments);

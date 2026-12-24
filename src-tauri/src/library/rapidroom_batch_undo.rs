@@ -147,7 +147,6 @@ impl Drop for NotedWrite<'_> {
                 );
             }
         }
-        batches.drop_oldest(MAX_BYTES);
     }
 }
 
@@ -161,24 +160,26 @@ pub(crate) fn follow_ai_result(path: &str, before: &Value, after: &Value) {
     }
 }
 
-#[derive(Debug)]
 struct Swapped {
     before: Value,
     after: Value,
     warning: Option<String>,
 }
 
-/// `None` when the photo was edited after the batch.
-fn swap_photo(
-    id: u64,
-    path: &str,
-    undo: bool,
-    settings: &AppSettings,
-) -> Result<Option<Swapped>, String> {
+enum Outcome {
+    Swapped(Swapped),
+    /// Edited, moved or deleted after the batch.
+    Skipped,
+    /// The Editor's own undo was here first.
+    Unneeded,
+}
+
+fn swap_photo(id: u64, path: &str, undo: bool, settings: &AppSettings) -> Result<Outcome, String> {
     let (source, sidecar) = parse_virtual_path(path);
     ensure_online(&[path.to_string()])?;
-    if !source.is_file() {
-        return Err("Photo is unavailable".into());
+    // Without a photo or virtual copy, a write here would bring back a lone sidecar.
+    if !source.is_file() || (path.contains("?vc=") && !sidecar.exists()) {
+        return Ok(Outcome::Skipped);
     }
     let _guard = lock_sidecar(&sidecar).map_err(|e| e.to_string())?;
     let mut document = sidecar_document(&sidecar).map_err(|e| e.to_string())?;
@@ -186,11 +187,18 @@ fn swap_photo(
     let next: Edits = {
         let batches = batches();
         let photo = batches.kept.get(&id).and_then(|photos| photos.get(path));
-        let photo = photo.ok_or("The earlier edits are no longer available")?;
-        if photo.undone == undo || photo.written != hashes(&current) {
-            return Ok(None);
+        let Some(photo) = photo else {
+            return Ok(Outcome::Skipped);
+        };
+        let next = serde_json::from_slice(&photo.other).map_err(|e| e.to_string())?;
+        if photo.written != hashes(&current) {
+            return Ok(if hashes(&next) == hashes(&current) {
+                Outcome::Unneeded
+            } else {
+                Outcome::Skipped
+            });
         }
-        serde_json::from_slice(&photo.other).map_err(|e| e.to_string())?
+        next
     };
     let fields = document.as_object_mut().ok_or("Invalid photo metadata")?;
     fields.insert("adjustments".into(), next[0].clone());
@@ -225,7 +233,7 @@ fn swap_photo(
     }
     let [before, _] = current;
     let [after, _] = next;
-    Ok(Some(Swapped {
+    Ok(Outcome::Swapped(Swapped {
         before,
         after,
         warning,
@@ -239,44 +247,47 @@ pub(crate) struct SwapReport {
     failed: Vec<BatchSidecarFailure>,
 }
 
+/// `None` when the earlier edits were dropped to save memory.
 fn swap_photos(
     id: u64,
     undo: bool,
     settings: &AppSettings,
     swapped: impl Fn(&str, Swapped) + Sync,
-) -> Result<SwapReport, String> {
-    let paths: Vec<(String, bool)> = match batches().kept.get(&id) {
-        Some(photos) => photos
-            .iter()
-            .filter(|(_, photo)| photo.undone != undo)
-            .map(|(path, photo)| (path.clone(), photo.is_visible))
-            .collect(),
-        None => return Err("The earlier edits are no longer available".into()),
-    };
+) -> Option<SwapReport> {
+    let paths: Vec<(String, bool)> = batches()
+        .kept
+        .get(&id)?
+        .iter()
+        .filter(|(_, photo)| photo.undone != undo)
+        .map(|(path, photo)| (path.clone(), photo.is_visible))
+        .collect();
     let report = Mutex::new(SwapReport::default());
     paths.par_iter().for_each(|(path, is_visible)| {
         let result = swap_photo(id, path, undo, settings);
         let mut report = report.lock().unwrap();
         match result {
-            Ok(Some(photo)) => {
+            Ok(Outcome::Swapped(photo)) => {
                 report.restored.push(path.clone());
                 drop(report);
                 swapped(path, photo);
             }
-            Ok(None) => report.skipped += usize::from(*is_visible),
+            Ok(Outcome::Skipped) => report.skipped += usize::from(*is_visible),
+            Ok(Outcome::Unneeded) => {}
             Err(error) => report.failed.push(BatchSidecarFailure {
                 path: path.clone(),
                 error,
             }),
         }
     });
-    Ok(report.into_inner().unwrap())
+    Some(report.into_inner().unwrap())
 }
 
-/// How many photos the batch visibly changed.
+/// Called once a batch is done: how many photos it visibly changed.
 #[tauri::command]
 pub(crate) fn count_batch_edits(id: u64) -> usize {
-    batches().kept.get(&id).map_or(0, |photos| {
+    let mut batches = batches();
+    batches.drop_oldest(MAX_BYTES);
+    batches.kept.get(&id).map_or(0, |photos| {
         photos.values().filter(|photo| photo.is_visible).count()
     })
 }
@@ -286,7 +297,7 @@ pub(crate) async fn swap_batch_edits(
     id: u64,
     undo: bool,
     app_handle: AppHandle,
-) -> Result<SwapReport, String> {
+) -> Result<Option<SwapReport>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         use crate::ai::jobs;
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
@@ -306,7 +317,7 @@ pub(crate) async fn swap_batch_edits(
             drop(work);
             add_to_thumbnail_queue(&app_handle.state::<AppState>(), 1, &app_handle);
             let _ = thumbnails.lock().unwrap().send(path.to_string());
-        })?;
+        });
         let (open, resolved) = ai_work.into_inner().unwrap();
         jobs::enqueue(&app_handle, &open, false);
         jobs::resolve(&app_handle, &resolved);

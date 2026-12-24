@@ -33,7 +33,6 @@ export interface StyleEdit {
 }
 
 export interface BatchStyleResult extends BatchSidecarResult {
-  edits: StyleEdit[];
   canceled: boolean;
   skipped: number;
 }
@@ -138,12 +137,11 @@ async function writeChunk(
   const succeeded = new Set(response.succeeded);
   for (const edit of chunk) {
     if (!succeeded.has(edit.path)) continue;
-    result.edits.push(edit);
     updated?.(edit);
   }
 }
 
-const emptyResult = (): BatchStyleResult => ({ succeeded: [], failed: [], edits: [], canceled: false, skipped: 0 });
+const emptyResult = (): BatchStyleResult => ({ succeeded: [], failed: [], canceled: false, skipped: 0 });
 
 export async function applyStyleToSelection(
   paths: string[],

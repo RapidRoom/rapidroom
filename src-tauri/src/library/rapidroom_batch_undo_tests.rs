@@ -212,3 +212,42 @@ fn oldest_batches_go_first_and_the_newest_stays() {
     assert_eq!(batches.kept.keys().copied().collect::<Vec<_>>(), [3]);
     assert_eq!(batches.newest_dropped, 2);
 }
+
+#[test]
+fn moved_or_deleted_photos_are_skipped_and_not_recreated() {
+    let shots = Shots::new(&[None, None]);
+    let copy = format!("{}?vc=abc123", shots.paths[1]);
+    let copy_sidecar = parse_virtual_path(&copy).1;
+    fs::write(
+        &copy_sidecar,
+        r#"{"version":1,"rating":0,"adjustments":null}"#,
+    )
+    .unwrap();
+    let shots = Shots {
+        paths: vec![shots.paths[0].clone(), copy],
+        ..shots
+    };
+    shots.paste(108, json!({"contrast": 12.5}));
+    assert_eq!(swap(108, true).restored.len(), 2);
+    fs::remove_file(parse_virtual_path(&shots.paths[0]).0).unwrap();
+    fs::remove_file(shots.sidecar(0)).unwrap();
+    fs::remove_file(&copy_sidecar).unwrap();
+    let redone = swap(108, false);
+    assert_eq!((redone.restored.len(), redone.skipped), (0, 2));
+    assert!(redone.failed.is_empty());
+    assert!(!shots.sidecar(0).exists() && !copy_sidecar.exists());
+}
+
+#[test]
+fn photo_already_taken_back_in_the_editor_is_no_later_edit() {
+    let shots = Shots::new(&[Some(
+        json!({"version": 1, "rating": 0, "adjustments": {"exposure": 1.0}}),
+    )]);
+    shots.paste(109, json!({"contrast": 12.5}));
+    update_sidecar_file(&shots.sidecar(0), |m| {
+        m.adjustments = json!({"exposure": 1.0})
+    })
+    .unwrap();
+    let undone = swap(109, true);
+    assert_eq!((undone.restored.len(), undone.skipped), (0, 0));
+}

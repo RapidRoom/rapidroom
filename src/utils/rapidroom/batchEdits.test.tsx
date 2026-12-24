@@ -261,3 +261,16 @@ it('an edit of only the photo open in the Editor stays an Editor step', () => {
   editHistory().undo();
   expect(useEditorStore.getState().adjustments.contrast).toBe(0);
 });
+
+it('says that a batch dropped from memory cannot be undone, and leaves the older step alone', async () => {
+  await paste([open]);
+  const older = nextLibraryUndo();
+  useEditorStore.setState({ copiedAdjustments: { contrast: 40 } });
+  await paste([open]);
+  mockCommand('swap_batch_edits', () => null);
+  await undoLibraryChange();
+  expect(toast.error).toHaveBeenCalledWith('library.batchEdits.gone');
+  expect(disk.get(open)).toMatchObject({ contrast: 40 });
+  expect(nextLibraryUndo()).toBe(older);
+  expect(nextLibraryRedo()).toBeNull();
+});

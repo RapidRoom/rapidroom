@@ -607,10 +607,11 @@
     "batchEdits": {
       "auto_other": "自動調整 {{count}} 張照片",
       "edit_other": "變更 {{count}} 張照片的調整",
+      "gone": "無法再復原或重做：另一組調整已不在記憶體中",
       "lens_other": "校正 {{count}} 張照片的鏡頭",
       "paste_other": "將調整貼到 {{count}} 張照片",
       "reset_other": "重置 {{count}} 張照片",
-      "skipped_other": "{{count}} 張照片之後又被編輯過，已保持不變",
+      "skipped_other": "{{count}} 張照片之後又被編輯、移動或刪除，已保持不變",
       "straighten_other": "拉直 {{count}} 張照片",
       "style_other": "將樣式套用到 {{count}} 張照片"
     }

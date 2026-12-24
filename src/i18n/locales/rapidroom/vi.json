@@ -605,10 +605,11 @@
     "batchEdits": {
       "auto_other": "Tự chỉnh {{count}} ảnh",
       "edit_other": "Thay đổi chỉnh sửa của {{count}} ảnh",
+      "gone": "Không thể hoàn tác hoặc làm lại nữa: các chỉnh sửa kia không còn trong bộ nhớ",
       "lens_other": "Sửa lỗi ống kính của {{count}} ảnh",
       "paste_other": "Dán chỉnh sửa vào {{count}} ảnh",
       "reset_other": "Đặt lại {{count}} ảnh",
-      "skipped_other": "{{count}} ảnh đã được chỉnh sửa sau đó nên được giữ nguyên",
+      "skipped_other": "{{count}} ảnh đã được chỉnh sửa, di chuyển hoặc xóa sau đó nên được giữ nguyên",
       "straighten_other": "Cân thẳng {{count}} ảnh",
       "style_other": "Áp dụng phong cách cho {{count}} ảnh"
     }

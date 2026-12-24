@@ -313,7 +313,9 @@ it('Undo keeps a photo edited after the batch and says so', async () => {
     ),
   );
   await click('Undo');
-  await until(() => expect(toast.info).toHaveBeenCalledWith('1 photo was edited since and keeps its edits'));
+  await until(() =>
+    expect(toast.info).toHaveBeenCalledWith('1 photo was edited, moved or deleted since and was left alone'),
+  );
   expect(disk.get(b)).toBe(edited);
   expect(disk.get(a)).toBe('{"adjustments":null,"appliedPreset":null}');
 });

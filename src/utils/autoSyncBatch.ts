@@ -21,13 +21,11 @@ export interface BatchMark {
 
 const marks = new WeakMap<Adjustments, BatchMark[]>();
 
-export const batchMarks = (adjustments: Adjustments) => marks.get(adjustments);
-
 export const markBatchEdit = (adjustments: Adjustments, mark: BatchMark) =>
   marks.set(adjustments, [...(marks.get(adjustments) ?? []), mark]);
 
 /** Sent with a save, so that Library undo doesn't take the save for a later edit of the photo. */
-export const batchesOf = (adjustments: Adjustments) => {
+export const batchesOf = (adjustments: Adjustments): { batches?: BatchMark[] } => {
   const batches = marks.get(adjustments);
   return batches ? { batches } : {};
 };

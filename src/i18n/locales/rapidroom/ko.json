@@ -607,10 +607,11 @@
     "batchEdits": {
       "auto_other": "사진 {{count}}장 자동 조정",
       "edit_other": "사진 {{count}}장의 조정값 변경",
+      "gone": "더 이상 실행 취소하거나 다시 실행할 수 없습니다. 다른 조정값이 메모리에 남아 있지 않습니다",
       "lens_other": "사진 {{count}}장의 렌즈 보정",
       "paste_other": "사진 {{count}}장에 조정값 붙여넣기",
       "reset_other": "사진 {{count}}장의 조정값 초기화",
-      "skipped_other": "사진 {{count}}장은 이후에 편집되어 그대로 두었습니다",
+      "skipped_other": "사진 {{count}}장은 이후에 편집, 이동 또는 삭제되어 그대로 두었습니다",
       "straighten_other": "사진 {{count}}장의 수평 맞추기",
       "style_other": "사진 {{count}}장에 스타일 적용"
     }
