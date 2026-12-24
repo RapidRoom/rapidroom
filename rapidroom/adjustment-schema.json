@@ -3117,7 +3117,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 84,
+      "line": 85,
       "valueExpression": "adjustments.sharpness",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.Sharpness, e.target.value)",
       "labelExpression": "t('adjustments.details.sharpness')",
@@ -3128,7 +3128,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 95,
+      "line": 96,
       "valueExpression": "adjustments.sharpnessThreshold ?? 15",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.SharpnessThreshold, e.target.value)",
       "labelExpression": "t('adjustments.details.threshold')",
@@ -3139,7 +3139,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 117,
+      "line": 118,
       "valueExpression": "adjustments.clarity",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.Clarity, e.target.value)",
       "labelExpression": "t('adjustments.details.clarity')",
@@ -3150,7 +3150,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 128,
+      "line": 129,
       "valueExpression": "adjustments.dehaze",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.Dehaze, e.target.value)",
       "labelExpression": "t('adjustments.details.dehaze')",
@@ -3161,7 +3161,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 139,
+      "line": 140,
       "valueExpression": "adjustments.structure",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.Structure, e.target.value)",
       "labelExpression": "t('adjustments.details.structure')",
@@ -3172,7 +3172,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 155,
+      "line": 156,
       "valueExpression": "adjustments.centré",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.Centré, e.target.value)",
       "labelExpression": "t('adjustments.details.centre')",
@@ -3183,7 +3183,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 178,
+      "line": 179,
       "valueExpression": "adjustments.lumaNoiseReduction",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.LumaNoiseReduction, e.target.value)",
       "labelExpression": "t('adjustments.details.luminance')",
@@ -3194,7 +3194,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 188,
+      "line": 189,
       "valueExpression": "adjustments.colorNoiseReduction",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.ColorNoiseReduction, e.target.value)",
       "labelExpression": "t('adjustments.details.color')",
@@ -3205,7 +3205,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 230,
+      "line": 231,
       "valueExpression": "adjustments.aiDenoiseAmount ?? 100",
       "changeExpression": "(e: SliderChangeEvent) =>\n                        handleAdjustmentChange(DetailsAdjustment.AiDenoiseAmount, String(e.target.value))",
       "labelExpression": "t('adjustments.effects.amount')",
@@ -3216,7 +3216,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 244,
+      "line": 245,
       "valueExpression": "adjustments.aiDenoiseDetail ?? 15",
       "changeExpression": "(e: SliderChangeEvent) =>\n                        handleAdjustmentChange(DetailsAdjustment.AiDenoiseDetail, String(e.target.value))",
       "labelExpression": "t('adjustments.details.aiDenoiseDetail')",
@@ -3227,7 +3227,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 320,
+      "line": 321,
       "valueExpression": "adjustments.aiUpscaleDetail ?? 30",
       "changeExpression": "(e: SliderChangeEvent) =>\n                    handleAdjustmentChange(DetailsAdjustment.AiUpscaleDetail, String(e.target.value))",
       "labelExpression": "t('adjustments.details.aiUpscaleDetail')",
@@ -3238,7 +3238,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 353,
+      "line": 354,
       "valueExpression": "adjustments.chromaticAberrationRedCyan",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.ChromaticAberrationRedCyan, e.target.value)",
       "labelExpression": "t('adjustments.details.redCyan')",
@@ -3249,7 +3249,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 363,
+      "line": 364,
       "valueExpression": "adjustments.chromaticAberrationBlueYellow",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.ChromaticAberrationBlueYellow, e.target.value)",
       "labelExpression": "t('adjustments.details.blueYellow')",
@@ -3260,7 +3260,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 376,
+      "line": 375,
       "valueExpression": "adjustments.defringePurpleAmount",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.DefringePurpleAmount, e.target.value)",
       "labelExpression": "t('adjustments.details.defringePurpleAmount')",
@@ -3271,7 +3271,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 387,
+      "line": 386,
       "valueExpression": "adjustments.defringePurpleHueLo",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.DefringePurpleHueLo, e.target.value)",
       "labelExpression": "t('adjustments.details.defringePurpleHueLo')",
@@ -3282,7 +3282,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 398,
+      "line": 397,
       "valueExpression": "adjustments.defringePurpleHueHi",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.DefringePurpleHueHi, e.target.value)",
       "labelExpression": "t('adjustments.details.defringePurpleHueHi')",
@@ -3293,7 +3293,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 409,
+      "line": 408,
       "valueExpression": "adjustments.defringeGreenAmount",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.DefringeGreenAmount, e.target.value)",
       "labelExpression": "t('adjustments.details.defringeGreenAmount')",
@@ -3304,7 +3304,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 420,
+      "line": 419,
       "valueExpression": "adjustments.defringeGreenHueLo",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.DefringeGreenHueLo, e.target.value)",
       "labelExpression": "t('adjustments.details.defringeGreenHueLo')",
@@ -3315,7 +3315,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 431,
+      "line": 430,
       "valueExpression": "adjustments.defringeGreenHueHi",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.DefringeGreenHueHi, e.target.value)",
       "labelExpression": "t('adjustments.details.defringeGreenHueHi')",
@@ -3326,7 +3326,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 458,
+      "line": 457,
       "valueExpression": "adjustments.negativeRedWeight ?? 1",
       "changeExpression": "(e: SliderChangeEvent) =>\n                handleFloatAdjustmentChange(DetailsAdjustment.NegativeRedWeight, String(e.target.value))",
       "labelExpression": "t('adjustments.details.negativeRed')",
@@ -3337,7 +3337,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 472,
+      "line": 471,
       "valueExpression": "adjustments.negativeGreenWeight ?? 1",
       "changeExpression": "(e: SliderChangeEvent) =>\n                handleFloatAdjustmentChange(DetailsAdjustment.NegativeGreenWeight, String(e.target.value))",
       "labelExpression": "t('adjustments.details.negativeGreen')",
@@ -3348,7 +3348,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 486,
+      "line": 485,
       "valueExpression": "adjustments.negativeBlueWeight ?? 1",
       "changeExpression": "(e: SliderChangeEvent) =>\n                handleFloatAdjustmentChange(DetailsAdjustment.NegativeBlueWeight, String(e.target.value))",
       "labelExpression": "t('adjustments.details.negativeBlue')",
@@ -3359,7 +3359,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 500,
+      "line": 499,
       "valueExpression": "adjustments.negativeExposure ?? 0",
       "changeExpression": "(e: SliderChangeEvent) =>\n                handleFloatAdjustmentChange(DetailsAdjustment.NegativeExposure, String(e.target.value))",
       "labelExpression": "t('adjustments.details.negativeExposure')",
@@ -3370,7 +3370,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 512,
+      "line": 511,
       "valueExpression": "adjustments.negativeContrast ?? 1",
       "changeExpression": "(e: SliderChangeEvent) =>\n                handleFloatAdjustmentChange(DetailsAdjustment.NegativeContrast, String(e.target.value))",
       "labelExpression": "t('adjustments.details.negativeContrast')",

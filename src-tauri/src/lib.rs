@@ -734,6 +734,8 @@ pub fn run() {
             platform::viewer_window::release_viewer_video,
             render::commands::sample_preview_area,
             render::commands::sample_point_color_input,
+            render::commands::pick_defringe_color,
+            render::commands::prepare_defringe_picker,
             platform::android::resolve_android_content_uri_name,
             render::cache_utils::clear_session_caches,
             render::cache_utils::clear_image_caches,

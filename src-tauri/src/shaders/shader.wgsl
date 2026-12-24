@@ -144,7 +144,7 @@ struct GlobalAdjustments {
     _pad_end1: f32,
     point_color_input: u32,
     point_color_active: u32,
-    _pad_end4: f32,
+    defringe_input: u32,
 
     glow_amount: f32,
     halation_amount: f32,
@@ -1258,8 +1258,12 @@ fn defringe_step(x: f32) -> f32 {
     return t * t * (3.0 - 2.0 * t);
 }
 
+fn defringe_lab(display: vec3<f32>) -> vec3<f32> {
+    return working_to_oklab(sign(display) * srgb_to_linear(abs(display)));
+}
+
 fn apply_defringe(display: vec3<f32>) -> vec3<f32> {
-    var lab = working_to_oklab(sign(display) * srgb_to_linear(abs(display)));
+    var lab = defringe_lab(display);
     var changed = false;
     for (var i = 0u; i < 2u; i = i + 1u) {
         let row = adjustments.global.defringe[i];
@@ -2327,6 +2331,12 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
             let mask_curved_srgb = apply_all_curves(final_rgb, i);
             final_rgb = mix(final_rgb, mask_curved_srgb, influence);
         }
+    }
+
+    if (adjustments.global.defringe_input == 1u) {
+        let lab = defringe_lab(final_rgb);
+        store_output(id.xy, vec4<f32>(lab.x / 4.0, (lab.y + 1.0) / 2.0, (lab.z + 1.0) / 2.0, 1.0));
+        return;
     }
 
     if (has_feature(F_DEFRINGE) && !is_monochrome) {
