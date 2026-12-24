@@ -263,3 +263,41 @@ fn layers_it_cannot_rewrite_are_left_alone() {
     assert!(rewrite(&simple(vec![]), true).unwrap().is_some());
     assert!(rewrite(&simple(vec![stride_2()]), true).unwrap().is_some());
 }
+
+#[test]
+fn leaves_a_layer_alone_when_the_new_tensor_name_is_taken() {
+    let square = [ints_attribute("strides", &[2, 2])];
+    let weight = initializer("weight", &[2, 3, 2, 2]);
+    let other = |output: &str| Node::new("other", "Identity", names(&["x"]), names(&[output]), &[]);
+    let model = |output: &str| {
+        model_of(
+            &[layer("y", &square), other(output)],
+            std::slice::from_ref(&weight),
+            &["y"],
+            17,
+        )
+    };
+    assert!(rewrite(&model("free"), true).unwrap().is_some());
+    assert!(
+        rewrite(&model("y_before_depth_to_space"), true)
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn opens_the_original_when_the_rewrite_is_refused() {
+    let open = |model: Option<&[u8]>| match model {
+        Some(b"good") => Ok("rewritten"),
+        Some(_) => Err("refused"),
+        None => Ok("original"),
+    };
+    assert_eq!(or_original(Some(b"good".to_vec()), open), Ok("rewritten"));
+    assert_eq!(or_original(Some(b"bad".to_vec()), open), Ok("original"));
+    assert_eq!(or_original(None, open), Ok("original"));
+    let broken = |_: Option<&[u8]>| Err::<(), _>("missing file");
+    assert_eq!(
+        or_original(Some(b"bad".to_vec()), broken),
+        Err("missing file")
+    );
+}
