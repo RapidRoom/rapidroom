@@ -21,7 +21,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Manager};
@@ -189,6 +189,16 @@ pub(crate) fn follow_ai_result(path: &str, before: &Value, after: &Value) {
         if photo.written[0] == head(before) {
             photo.written[0] = head(after);
         }
+    }
+}
+
+/// The earlier edits stay with their photos when these get other names, also when two swap theirs.
+pub(crate) fn follow_rename(renamed: &HashMap<String, String>) {
+    for photos in batches().kept.values_mut() {
+        *photos = std::mem::take(photos)
+            .into_iter()
+            .map(|(path, photo)| (renamed.get(&path).cloned().unwrap_or(path), photo))
+            .collect();
     }
 }
 

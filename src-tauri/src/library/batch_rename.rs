@@ -109,7 +109,7 @@ impl RenameOutcome {
             .collect()
     }
 
-    fn reversed(&self) -> RenameOutcome {
+    pub(crate) fn reversed(&self) -> RenameOutcome {
         let flip = |changes: &[PathChange]| {
             changes
                 .iter()
@@ -577,7 +577,7 @@ fn assign_groups(units: &[PhotoUnit], options: &RenameOptions) -> Vec<(usize, us
     groups
 }
 
-fn mark_conflicts(entries: &mut [PreviewEntry]) -> usize {
+pub(crate) fn mark_conflicts(entries: &mut [PreviewEntry]) -> usize {
     let sources: HashSet<String> = entries.iter().map(|e| e.from.clone()).collect();
     let sources_folded: HashSet<String> = sources.iter().map(|s| s.to_lowercase()).collect();
 
@@ -724,7 +724,7 @@ pub fn undo_info(journal_path: &Path) -> Option<UndoInfo> {
 
 /// Adds what RapidRoom saved for the renamed photos since the rename (`.rrdata`, `.xmp`, `.rrexif`,
 /// history, virtual copies), so a rating or edit made since goes back with its photo.
-fn add_files_saved_since(reversed: &mut RenameOutcome) -> Result<(), String> {
+pub(crate) fn add_files_saved_since(reversed: &mut RenameOutcome) -> Result<(), String> {
     let photos: Vec<(PathBuf, PathBuf)> = reversed
         .images
         .iter()

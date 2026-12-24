@@ -747,6 +747,19 @@
       "undo": {
         "photosGone": "{{action}}: фотографии перемещены или удалены"
       }
+    },
+    "renameSteps": {
+      "changed": "Оставлено как есть, потому что файл с тех пор изменился: {{names}}",
+      "gone": "Больше не существует: {{names}}",
+      "moveByDate_few": "Переместить {{count}} фото в папки по датам",
+      "moveByDate_many": "Переместить {{count}} фото в папки по датам",
+      "moveByDate_one": "Переместить {{count}} фото в папку по дате",
+      "moveByDate_other": "Переместить {{count}} фото в папки по датам",
+      "rename_few": "Переименовать {{count}} фото",
+      "rename_many": "Переименовать {{count}} фото",
+      "rename_one": "Переименовать {{count}} фото",
+      "rename_other": "Переименовать {{count}} фото",
+      "taken": "Оставлено как есть, потому что имя занято: {{names}}"
     }
   },
   "lightroomWorkspace": {

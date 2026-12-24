@@ -2,12 +2,12 @@ import { invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { refreshAlbumTree } from './albums';
-import { trackPhotoMove } from './filterExitUndo';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
 import { Invokes } from '../types/invokes';
 import { libraryMetadataWritesSaved } from './libraryMetadataWrites';
-import { moveWithEdits } from './rapidroom/moveWithEdits';
+import { whileUndoWaits } from './libraryUndo';
+import { moveByDate, recordDateMove, type DateMove } from './rapidroom/dateFolderSteps';
 
 type SkippedReason =
   | { reason: 'folderNotMappable' }
@@ -25,11 +25,6 @@ export interface DateFolderMovePreview {
   }>;
   skipped: Array<{ source: string } & SkippedReason>;
   foldersToCreate: string[];
-}
-
-interface MoveOutcome {
-  moved: Record<string, string>;
-  error?: string | null;
 }
 
 const fileName = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
@@ -83,16 +78,14 @@ export async function requestDateFolderMove(
             : async () => {
                 try {
                   await libraryMetadataWritesSaved();
-                  const result = await trackPhotoMove(
-                    moveWithEdits(
-                      preview.moves.flatMap((planned) => planned.photos),
-                      () => invoke<MoveOutcome>(Invokes.MovePhotosToDateFolders, { preview, roots, confirmed: true }),
-                      (outcome) => outcome.moved,
-                    ),
-                  );
-                  await refreshAlbumTree();
-                  await refreshAllFolderTrees();
-                  await refreshImageList();
+                  let result: DateMove = { moved: {} };
+                  await whileUndoWaits(async () => {
+                    result = await moveByDate(preview, roots);
+                    if (Object.keys(result.moved).length > 0) recordDateMove(preview, roots, result);
+                    await refreshAlbumTree();
+                    await refreshAllFolderTrees();
+                    await refreshImageList();
+                  });
                   const moved = Object.keys(result.moved).length;
                   if (result.error && moved > 0) {
                     toast.warn(i18n.t('dateMoves.partial', { moved, total, error: result.error }));
