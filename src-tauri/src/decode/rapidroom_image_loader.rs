@@ -206,7 +206,7 @@ impl FileRanges {
     fn prefix(&self, len: u64) -> Option<Vec<u8>> {
         let mut head = self.head.borrow_mut();
         // Start with the chunks the smaller requests already fetched.
-        while (head.len() as u64) < len && head.len() as u64 % FILE_RANGE_CHUNK == 0 {
+        while (head.len() as u64) < len && (head.len() as u64).is_multiple_of(FILE_RANGE_CHUNK) {
             let index = head.len() as u64 / FILE_RANGE_CHUNK;
             let Some(chunk) = self.chunks.borrow().get(&index).cloned() else {
                 break;
