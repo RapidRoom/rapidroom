@@ -24,8 +24,9 @@ pub(crate) struct Listed {
 
 impl Listed {
     pub(crate) fn new(name: &str) -> Self {
-        let card = CardMode::off();
+        // In this order everywhere, or two tests can wait for each other forever.
         let catalog = index::rapidroom_tests::catalog_guard();
+        let card = CardMode::off();
         let dir = tempfile::tempdir().unwrap();
         let photo = dir.path().join(name);
         fs::write(&photo, b"photo").unwrap();
