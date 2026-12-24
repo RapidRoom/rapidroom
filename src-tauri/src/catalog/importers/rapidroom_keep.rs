@@ -2,8 +2,7 @@
 //! app. By default it stays; `ApplyOptions::use_app_values` takes the other one.
 
 use super::*;
-use crate::library::file_ops::is_cloud_placeholder;
-use crate::metadata::exif_processing::{read_embedded_rating, resolve_rating};
+use crate::metadata::exif_processing::resolve_rating;
 use crate::metadata::sidecar::Meta;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -156,8 +155,7 @@ fn joined(ours: &Location, theirs: &Location) -> Option<Location> {
 /// version copied them into the sidecar.
 fn rating_is_set(ours: &Meta, source: &Path) -> bool {
     ours.rating_is_explicit
-        || ours.rating > 0
-            && (is_cloud_placeholder(source) || read_embedded_rating(source) != Some(ours.rating))
+        || ours.rating > 0 && resolve_rating(source, &ImageMetadata::default()) != ours.rating
 }
 
 /// The other app's values without those that would replace one set in RapidRoom.
