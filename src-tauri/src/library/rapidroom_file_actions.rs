@@ -1,5 +1,6 @@
 //! Keeps two file actions (rename, move, delete, copy, import, folder actions) out of the same
 //! folder at the same time. They run on worker threads, so the window no longer keeps them apart.
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
@@ -8,6 +9,7 @@ use std::time::{Duration, Instant};
 /// the others for good.
 const WAIT: Duration = Duration::from_secs(30);
 const TOO_LONG: &str = "Another file action is taking too long";
+const RENAMED: &str = "Photos in this folder were just renamed. Check the selection and try again";
 
 static ACTIONS: Mutex<Queue> = Mutex::new(Queue {
     next: 0,
@@ -19,22 +21,33 @@ static FINISHED: Condvar = Condvar::new();
 /// with it, so a long import cannot keep a rename waiting past the photo it is copying.
 struct Queue {
     next: u64,
-    entries: Vec<(u64, Vec<Area>)>,
+    entries: Vec<Entry>,
 }
 
-impl Queue {
-    fn must_wait(&self, id: u64) -> bool {
-        let Some(at) = self.entries.iter().position(|(entry, _)| *entry == id) else {
-            return false;
-        };
-        let (older, rest) = self.entries.split_at(at);
-        older
-            .iter()
-            .flat_map(|(_, areas)| areas)
-            .any(|older| rest[0].1.iter().any(|area| area.overlaps(older)))
+struct Entry {
+    id: u64,
+    areas: HashSet<Area>,
+    /// Gives photos other names, so names chosen before it can mean other photos after it.
+    renames: bool,
+}
+
+impl Entry {
+    fn overlaps(&self, other: &Self) -> bool {
+        let mut areas = self.areas.iter();
+        areas.any(|area| other.areas.iter().any(|other| area.overlaps(other)))
     }
 }
 
+impl Queue {
+    /// The older actions that share a folder with `id`.
+    fn before(&self, id: u64) -> impl Iterator<Item = &Entry> {
+        let entry = self.entries.iter().find(|entry| entry.id == id);
+        let older = self.entries.iter().take_while(move |entry| entry.id != id);
+        older.filter(move |older| entry.is_some_and(|entry| entry.overlaps(older)))
+    }
+}
+
+#[derive(PartialEq, Eq, Hash)]
 enum Area {
     /// The files directly in a folder.
     Files(PathBuf),
@@ -43,15 +56,6 @@ enum Area {
 }
 
 impl Area {
-    fn of(target: &Path) -> Self {
-        let path = crate::library::sidecars::parse_virtual_path(&target.to_string_lossy()).0;
-        if path.is_dir() {
-            Self::Tree(real_path(&path))
-        } else {
-            Self::Files(real_path(path.parent().unwrap_or(&path)))
-        }
-    }
-
     fn overlaps(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Files(a), Self::Files(b)) => a == b,
@@ -61,6 +65,33 @@ impl Area {
             (Self::Tree(a), Self::Tree(b)) => a.starts_with(b) || b.starts_with(a),
         }
     }
+}
+
+/// The folders of `targets`, each once: a batch can have thousands of photos in one folder.
+fn areas_of<P: AsRef<Path>>(targets: &[P]) -> HashSet<Area> {
+    let mut folders: HashMap<PathBuf, PathBuf> = HashMap::new();
+    let mut areas = HashSet::new();
+    for target in targets {
+        let target = target.as_ref().to_string_lossy();
+        let path = crate::library::sidecars::parse_virtual_path(&target).0;
+        let found = path.metadata();
+        if found.as_ref().is_ok_and(|found| found.is_dir()) {
+            areas.insert(Area::Tree(real_path(&path)));
+            continue;
+        }
+        let parent = path.parent().unwrap_or(&path);
+        let folder = folders
+            .entry(parent.to_path_buf())
+            .or_insert_with(|| real_path(parent));
+        // Can become a folder, like the target of a folder copy.
+        if found.is_err()
+            && let Some(name) = path.file_name()
+        {
+            areas.insert(Area::Tree(folder.join(name)));
+        }
+        areas.insert(Area::Files(folder.clone()));
+    }
+    areas
 }
 
 /// The same folder can be reached through a link. The last parts may not exist yet.
@@ -80,7 +111,7 @@ pub struct FileAction(u64);
 
 impl Drop for FileAction {
     fn drop(&mut self) {
-        queue().entries.retain(|(id, _)| *id != self.0);
+        queue().entries.retain(|entry| entry.id != self.0);
         FINISHED.notify_all();
     }
 }
@@ -94,29 +125,57 @@ fn queue() -> MutexGuard<'static, Queue> {
 ///
 /// Can wait for a long time, so commands that call this must not run on the window's thread.
 pub fn begin<P: AsRef<Path>>(targets: &[P]) -> Result<FileAction, String> {
-    let action = begin_within(Some(WAIT), targets)?;
-    crate::video::project_files::settle_writes(targets)?;
+    begin_settled(targets, false).map(|(action, _)| action)
+}
+
+/// `begin` for an action that gives photos other names.
+pub fn begin_rename<P: AsRef<Path>>(targets: &[P]) -> Result<FileAction, String> {
+    begin_settled(targets, true).map(|(action, _)| action)
+}
+
+/// `begin` for an action that takes photos away. Refuses if it had to wait for a rename: the names
+/// it was given can belong to other photos now.
+pub fn begin_removal<P: AsRef<Path>>(targets: &[P]) -> Result<FileAction, String> {
+    let (action, renamed) = begin_settled(targets, false)?;
+    if renamed {
+        return Err(RENAMED.into());
+    }
     Ok(action)
+}
+
+fn begin_settled<P: AsRef<Path>>(
+    targets: &[P],
+    renames: bool,
+) -> Result<(FileAction, bool), String> {
+    let start = || {
+        let action = begin_within(Some(WAIT), targets, renames)?;
+        crate::video::project_files::settle_writes(targets)?;
+        Ok(action)
+    };
+    // Commands run on the async workers; those that wait here must not use them all up.
+    tokio::task::block_in_place(start)
 }
 
 /// One photo of a copy or import. It waits as long as needed: a refused photo would be missing
 /// from the batch.
 pub fn begin_photo(source: &Path, destination: &Path) -> Result<FileAction, String> {
-    begin_within(None, &[source, destination])
+    begin_within(None, &[source, destination], false).map(|(action, _)| action)
 }
 
+/// The action, and whether a rename came before it.
 fn begin_within<P: AsRef<Path>>(
     timeout: Option<Duration>,
     targets: &[P],
-) -> Result<FileAction, String> {
+    renames: bool,
+) -> Result<(FileAction, bool), String> {
     // Asks the disk, so before the queue is locked.
-    let areas = targets.iter().map(|target| Area::of(target.as_ref()));
-    let areas = areas.collect();
+    let areas = areas_of(targets);
     let mut queue = queue();
     let id = queue.next;
     queue.next += 1;
-    queue.entries.push((id, areas));
-    let blocked = |queue: &mut Queue| queue.must_wait(id);
+    queue.entries.push(Entry { id, areas, renames });
+    let renamed = queue.before(id).any(|older| older.renames);
+    let blocked = |queue: &mut Queue| queue.before(id).next().is_some();
     let (queue, timed_out) = match timeout {
         Some(timeout) => {
             let (queue, waited) = FINISHED
@@ -135,12 +194,12 @@ fn begin_within<P: AsRef<Path>>(
     if timed_out {
         return Err(TOO_LONG.into());
     }
-    Ok(action)
+    Ok((action, renamed))
 }
 
 /// The rename journal belongs to one rename or undo at a time.
 pub fn lock_rename(lock: &Mutex<()>) -> Result<MutexGuard<'_, ()>, String> {
-    lock_within(lock, WAIT).ok_or_else(|| TOO_LONG.into())
+    tokio::task::block_in_place(|| lock_within(lock, WAIT)).ok_or_else(|| TOO_LONG.into())
 }
 
 /// `None` after `timeout`. A holder that crashed is over, although it left the lock poisoned.
