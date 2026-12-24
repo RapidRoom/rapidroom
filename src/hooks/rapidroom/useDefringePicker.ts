@@ -35,7 +35,29 @@ export function useDefringePicker({ getCanvasPointer, imageRenderSize, zoomScale
       !!state.adjustments.monochromeEnabled ||
       !isToolActive(getActiveTools(state.adjustments), 'chromaticAberration'),
   );
-  const isPending = useRef(false);
+  const pending = useRef<number | null>(null);
+  const generation = useRef(0);
+
+  // A sample belongs to the session, photo and edit it was taken in; leaving any
+  // of them frees the next click without waiting for it.
+  useEffect(
+    () =>
+      useEditorStore.subscribe((next, previous) => {
+        if (
+          next.isDefringePickerActive !== previous.isDefringePickerActive ||
+          next.selectedImage?.path !== previous.selectedImage?.path ||
+          next.adjustments !== previous.adjustments
+        ) {
+          generation.current++;
+          pending.current = null;
+        }
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    if (isActive) invoke(Invokes.PrepareDefringePicker).catch(console.error);
+  }, [isActive]);
 
   useEffect(() => {
     if (isActive && isBlocked) end();
@@ -48,19 +70,14 @@ export function useDefringePicker({ getCanvasPointer, imageRenderSize, zoomScale
       const { isDefringePickerActive, selectedImage, adjustments } = useEditorStore.getState();
       const stage = event.target.getStage();
       const position = stage && getCanvasPointer(stage);
-      if (!isDefringePickerActive || isPending.current || !selectedImage?.isReady || !position) return;
+      if (!isDefringePickerActive || pending.current !== null || !selectedImage?.isReady || !position) return;
       const x = position.x / imageRenderSize.width;
       const y = position.y / imageRenderSize.height;
       if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return;
       const { path } = selectedImage;
-      const isStale = () => {
-        const current = useEditorStore.getState();
-        return (
-          !current.isDefringePickerActive || current.selectedImage?.path !== path || current.adjustments !== adjustments
-        );
-      };
-
-      isPending.current = true;
+      const request = ++generation.current;
+      pending.current = request;
+      const isStale = () => generation.current !== request;
       try {
         const patch = await invoke<Partial<Adjustments> | null>(Invokes.PickDefringeColor, {
           path,
@@ -84,7 +101,7 @@ export function useDefringePicker({ getCanvasPointer, imageRenderSize, zoomScale
         console.error('Failed to pick a fringe color:', err);
         if (!isStale()) toast.error(t('adjustments.details.defringePickFailed'));
       } finally {
-        isPending.current = false;
+        if (pending.current === request) pending.current = null;
       }
     },
     [getCanvasPointer, imageRenderSize.width, imageRenderSize.height, zoomScale, setAdjustments, t],

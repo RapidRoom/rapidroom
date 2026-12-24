@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": false,
   "rapidroom_only": true,
-  "notes": "A picker button beside the Defringe sliders. Clicking a purple or green fringe sets that color's hue range (20 wide) and turns its amount on (5) if it was 0, as one undo step. The color is read as it enters the Defringe stage, so an active Defringe does not change what is picked. Other colors and near-greys change nothing. Not available for masks (Defringe is a global adjustment) or in Black & White."
+  "notes": "A picker button beside the Defringe sliders. Clicking on or right beside a purple or green fringe sets that color's hue range (20 wide) and turns its amount on (5) if it was 0, as one undo step. The color is read as it enters the Defringe stage, so an active Defringe does not change what is picked. A click with no such color nearby, or inside an area filled with it (a sky, leaf or petal), changes nothing; the edge of a colored area, or sky seen through fine branches, can still be taken for a fringe. Not available for masks (Defringe is a global adjustment) or in Black & White."
 }

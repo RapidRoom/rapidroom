@@ -51,12 +51,12 @@ pub(crate) use rapidroom_commands::generate_preview_with_geometry_for_path;
 use rapidroom_commands::*;
 pub use rapidroom_commands::{
     __cmd__generate_culling_preview_for_path, __cmd__pick_defringe_color,
-    __cmd__sample_point_color_input, __cmd__warm_culling_decode,
+    __cmd__prepare_defringe_picker, __cmd__sample_point_color_input, __cmd__warm_culling_decode,
     __tauri_command_name_generate_culling_preview_for_path,
-    __tauri_command_name_pick_defringe_color, __tauri_command_name_sample_point_color_input,
-    __tauri_command_name_warm_culling_decode, generate_culling_preview_for_path,
-    generate_preview_bytes_for_path, pick_defringe_color, sample_point_color_input,
-    warm_culling_decode,
+    __tauri_command_name_pick_defringe_color, __tauri_command_name_prepare_defringe_picker,
+    __tauri_command_name_sample_point_color_input, __tauri_command_name_warm_culling_decode,
+    generate_culling_preview_for_path, generate_preview_bytes_for_path, pick_defringe_color,
+    prepare_defringe_picker, sample_point_color_input, warm_culling_decode,
 };
 #[cfg(feature = "mcp")]
 pub(crate) use rapidroom_commands::{

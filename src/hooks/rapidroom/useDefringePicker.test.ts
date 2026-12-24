@@ -35,7 +35,11 @@ const slow = () => {
 };
 let root: Root, picker: ReturnType<typeof useDefringePicker>;
 
+const prepare = vi.fn(() => null);
+
 beforeEach(async () => {
+  prepare.mockClear();
+  mockCommand(Invokes.PrepareDefringePicker, prepare);
   mockCommand(Invokes.PickDefringeColor, () => patch);
   const adjustments = structuredClone(INITIAL_ADJUSTMENTS);
   useEditorStore.setState({ adjustments, selectedImage: photo('/owned/a.raw'), isDefringePickerActive: true });
@@ -132,6 +136,30 @@ it('drops a sample after Escape', async () => {
     await pending;
   });
   expect(useEditorStore.getState().adjustments).toBe(before);
+});
+
+it('takes the first click of a new session while a pick from before Escape still runs', async () => {
+  const answerOld = slow();
+  let old!: Promise<void>;
+  await act(async () => {
+    old = picker.start(event);
+  });
+  await act(async () => void cancelCanvasTool());
+  await act(async () => useEditorStore.getState().setEditor({ isDefringePickerActive: true }));
+  mockCommand(Invokes.PickDefringeColor, () => ({ ...patch, defringePurpleHueLo: 20, defringePurpleHueHi: 40 }));
+  await act(async () => picker.start(event));
+  expect(useEditorStore.getState().adjustments).toMatchObject({ defringePurpleHueLo: 20 });
+  await act(async () => {
+    answerOld(patch);
+    await old;
+  });
+  expect(useEditorStore.getState().adjustments).toMatchObject({ defringePurpleHueLo: 20 });
+});
+
+it('prepares the sampler when the picker is switched on', async () => {
+  expect(prepare).toHaveBeenCalledOnce();
+  await act(async () => useEditorStore.getState().setEditor({ isDefringePickerActive: false }));
+  expect(prepare).toHaveBeenCalledOnce();
 });
 
 it.each([
