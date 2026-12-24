@@ -1,8 +1,73 @@
 use super::*;
 use crate::catalog::keywords::{Tree, fold};
+use crate::metadata::xmp_dom::{self, PhotoProperty};
+use image::ImageFormat;
+use std::fs::File;
+use std::io::BufReader;
+use tiff::decoder::{Decoder, Limits};
+use tiff::tags::{Tag, Type, ValueBuffer};
 
+const TIFF_XMP: u16 = 0x02BC;
+const DUBLIN_CORE: &str = "http://purl.org/dc/elements/1.1/";
 const XP_KEYWORDS: u16 = 0x9C9E;
 const IPTC_BLOCKS: [u16; 2] = [0x83BB, 0x8649];
+
+/// The `image` crate limits a TIFF tag to a 32nd of the size of the pixel data, which drops
+/// the whole packet of a small photo.
+pub fn read_tiff_xmp(path: &Path) -> Option<String> {
+    tiff_xmp(path).unwrap_or_else(|error| {
+        log::warn!("Could not use the XMP of {}: {error}", path.display());
+        None
+    })
+}
+
+fn tiff_xmp(path: &Path) -> Result<Option<String>, Box<dyn std::error::Error>> {
+    let mut limits = Limits::default();
+    limits.decoding_buffer_size = xmp_dom::MAX_BYTES;
+    let mut decoder = Decoder::new(BufReader::new(File::open(path)?))?.with_limits(limits);
+    let mut value = ValueBuffer::empty(Type::BYTE);
+    let tag = Tag::Unknown(TIFF_XMP);
+    if decoder.image_ifd().find_tag_buf(tag, &mut value)?.is_none() {
+        return Ok(None);
+    }
+    let packet = std::str::from_utf8(value.as_bytes())?.trim_end_matches('\0');
+    xmp_dom::validate(packet).map_err(|error| error.to_string())?;
+    Ok(Some(packet.to_string()))
+}
+
+fn is_tiff(path: &Path) -> bool {
+    image::ImageReader::open(path)
+        .and_then(|reader| reader.with_guessed_format())
+        .is_ok_and(|reader| reader.format() == Some(ImageFormat::Tiff))
+}
+
+/// A TIFF can hold more XMP than one JPEG segment. Its title, caption, creator and copyright
+/// still go into the shorter packet.
+pub fn with_tiff_source_texts(xmp: &ExportXmp, source: &Path, packet: Option<&str>) -> ExportXmp {
+    let mut xmp = xmp.clone();
+    let Some(Ok(mut found)) = packet
+        .filter(|_| is_tiff(source))
+        .map(|packet| xmp_dom::photo_properties(packet, DUBLIN_CORE))
+    else {
+        return xmp;
+    };
+    let mut text = |name: &str| match found.remove(name)? {
+        PhotoProperty::Scalar(text) => meta_text(&text),
+        PhotoProperty::List(texts) => meta_text(&texts.join(", ")),
+        PhotoProperty::Structured => None,
+    };
+    for (field, value, name) in [
+        ("title", &mut xmp.title, "title"),
+        ("caption", &mut xmp.caption, "description"),
+        ("creator", &mut xmp.creator, "creator"),
+        ("copyright", &mut xmp.copyright, "rights"),
+    ] {
+        if value.is_none() && !xmp.cleared.iter().any(|cleared| cleared == field) {
+            *value = text(name);
+        }
+    }
+    xmp
+}
 
 /// `{year}` in the Copyright text becomes the photo's capture year in the exported file only.
 pub fn expand_copyright_year(value: String, capture_year: Option<i32>) -> String {
@@ -115,6 +180,10 @@ pub fn may_take_source_keywords(xmp: &ExportXmp, source: &Path) -> bool {
     }
     if !rules.nodes.values().any(|node| node.flags.private) {
         return true;
+    }
+    // A packet that can't be read may name a private keyword.
+    if is_tiff(source) && tiff_xmp(source).is_err() {
+        return false;
     }
     let (mut paths, mut names) = (Vec::new(), Vec::new());
     if let Some(packet) = read_source_xmp(source) {
