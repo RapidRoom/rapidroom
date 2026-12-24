@@ -35,7 +35,7 @@ pub const GEOMETRY_KEYS: &[&str] = &[
     "guidedPerspective",
 ];
 
-fn hash_camera_policy(adjustments: &serde_json::Value, hasher: &mut DefaultHasher) {
+pub(crate) fn hash_camera_policy(adjustments: &serde_json::Value, hasher: &mut DefaultHasher) {
     // Preserve all legacy cache identities. New camera recipes bind the actual
     // selected source/payload even if their numeric polynomial fields coincide.
     let version = crate::adjustments::rapidroom_lens::lens_policy_version(adjustments);

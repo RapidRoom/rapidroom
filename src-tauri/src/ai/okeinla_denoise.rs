@@ -416,6 +416,8 @@ fn linear_raw(mut raw: RawImage, a: Area, rgb: Vec<f32>) -> Result<RawImage> {
                         matches!(
                             op,
                             Opcode::WarpRectilinear(_)
+                                | Opcode::WarpRectilinear2(_)
+                                | Opcode::WarpFisheye(_)
                                 | Opcode::GainMap(_)
                                 | Opcode::FixVignetteRadial(_)
                         )
