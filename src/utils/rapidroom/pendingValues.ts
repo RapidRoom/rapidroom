@@ -19,16 +19,25 @@ const VALUES = ['flag', 'label', 'tags', 'keywords', 'from_ai', 'is_edited', 'st
 
 export const usePendingValues = create<{ reading: boolean }>(() => ({ reading: false }));
 
+interface WaitingAction {
+  at: number;
+  isDropped: boolean;
+}
+
 interface Waiter {
   paths: string[];
+  action: WaitingAction;
   done: (read: boolean) => void;
 }
 
 const waiters: Waiter[] = [];
+/** What the user asked for and what still waits for values, oldest first. */
+const waitingActions: WaitingAction[] = [];
 // Photos that did not answer; asked again when the folder is opened again or an action needs them.
 const unreadable = new Set<string>();
 let actions: Promise<void> | null = null;
-let isActing = false;
+/** When the user asked for the waiting action that runs right now. */
+let actingFor: number | null = null;
 
 const pendingPaths = (paths?: string[]) => {
   const wanted = paths && new Set(paths);
@@ -121,16 +130,36 @@ const refuse = () => {
   toast.warning(i18n.t('library.pendingValues.notRead'));
 };
 
-/** Whether the values of `paths` are known, once they were read. Tells the user if they are not. */
-export const valuesRead = async (paths: string[]): Promise<boolean> => {
+const startWaiting = (): WaitingAction => {
+  const action = { at: Date.now(), isDropped: false };
+  waitingActions.push(action);
+  return action;
+};
+
+const stopWaiting = (action: WaitingAction) => {
+  if (waitingActions.includes(action)) waitingActions.splice(waitingActions.indexOf(action), 1);
+};
+
+const readFor = async (action: WaitingAction, paths: string[]): Promise<boolean> => {
   const open = pendingPaths(paths);
-  if (open.length === 0) return true;
+  if (action.isDropped || open.length === 0) return !action.isDropped;
   open.forEach((path) => unreadable.delete(path));
-  const read = new Promise<boolean>((done) => waiters.push({ paths: open, done }));
+  const read = new Promise<boolean>((done) => waiters.push({ paths: open, action, done }));
   void readPending();
   if (await read) return true;
-  refuse();
+  if (!action.isDropped) refuse();
   return false;
+};
+
+/** Whether the values of `paths` are known, once they were read. Tells the user if they are not. */
+export const valuesRead = async (paths: string[]): Promise<boolean> => {
+  if (pendingPaths(paths).length === 0) return true;
+  const action = startWaiting();
+  try {
+    return await readFor(action, paths);
+  } finally {
+    stopWaiting(action);
+  }
 };
 
 /**
@@ -138,14 +167,16 @@ export const valuesRead = async (paths: string[]): Promise<boolean> => {
  * user asked. False if there is nothing to wait for: the caller goes on right away.
  */
 export const runWhenRead = (paths: string[] | undefined, action: () => void): boolean => {
-  if (isActing || (!actions && pendingPaths(paths).length === 0)) return false;
+  if (actingFor !== null || (!actions && pendingPaths(paths).length === 0)) return false;
+  const waiting = startWaiting();
   const next = (actions ?? Promise.resolve()).then(async () => {
-    if (!(await valuesRead(paths ?? pendingPaths()))) return;
-    isActing = true;
+    const isRead = await readFor(waiting, paths ?? pendingPaths()).finally(() => stopWaiting(waiting));
+    if (!isRead) return;
+    actingFor = waiting.at;
     try {
       action();
     } finally {
-      isActing = false;
+      actingFor = null;
     }
   });
   const tail = next
@@ -157,8 +188,20 @@ export const runWhenRead = (paths: string[] | undefined, action: () => void): bo
   return true;
 };
 
-/** Undo waits for the actions above, which are not in the history yet. */
-export const waitingActions = () => actions;
+/** When the user asked for the change that is made right now. */
+export const askedAt = () => actingFor ?? Date.now();
+
+/** When the user asked for the newest action that still waits. It is not in the undo history yet. */
+export const newestWaitingAt = () => waitingActions.at(-1)?.at ?? null;
+
+/** Undo of an action that still waits: it is not carried out at all. */
+export const dropNewestWaiting = () => {
+  const action = waitingActions.pop();
+  if (!action) return;
+  action.isDropped = true;
+  const waiter = waiters.findIndex((entry) => entry.action === action);
+  if (waiter >= 0) waiters.splice(waiter, 1)[0].done(false);
+};
 
 /** For actions on the whole folder, such as deleting rejected photos. */
 export const guardPendingValues = () => {

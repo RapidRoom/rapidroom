@@ -498,7 +498,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               icon: Undo,
               label: t('library.navigator.menu.undoAction', { action: undo.label }),
               shortcut: 'undo',
-              onClick: () => void undoLibraryChange(),
+              onClick: () => void undoLibraryChange(undo),
             },
           ]
         : []),
@@ -508,7 +508,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               icon: Redo,
               label: t('library.navigator.menu.redoAction', { action: redo.label }),
               shortcut: 'redo',
-              onClick: () => void redoLibraryChange(),
+              onClick: () => void redoLibraryChange(redo),
             },
           ]
         : []),

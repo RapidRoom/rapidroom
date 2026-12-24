@@ -287,3 +287,21 @@ fn an_offline_snapshot_never_replaces_values_with_unread_ones() {
     assert!(pending(&rows).is_empty());
     sync(false);
 }
+
+#[test]
+fn a_background_check_and_the_grid_do_not_wait_for_each_other() {
+    let f = Folder::new();
+    f.raw("a.ARW", 3);
+    let release = std::sync::RwLock::new(());
+    let hold = release.write().unwrap();
+    // Every thread the grid lists with is busy.
+    rayon::in_place_scope(|scope| {
+        scope.spawn_broadcast(|_, _| drop(release.read()));
+        let (done, checked) = std::sync::mpsc::channel();
+        let (dir, ctx) = (f.dir.path().to_path_buf(), complete());
+        std::thread::spawn(move || done.send(refresh_dir(&dir, &ctx).is_some()));
+        let result = checked.recv_timeout(std::time::Duration::from_secs(20));
+        drop(hold);
+        assert_eq!(result, Ok(true));
+    });
+}

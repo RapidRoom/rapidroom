@@ -13,7 +13,7 @@ import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
 import { FlagStatus, ImageFlag, type ImageFile } from '../../types/library';
 import { assignKeyword } from '../libraryOps';
-import { undoLibraryChange } from '../libraryUndo';
+import { canUndoLibraryChange, forgetLibraryChanges, undoLibraryChange } from '../libraryUndo';
 import { guardPendingValues, usePendingValues } from './pendingValues';
 
 vi.mock('react-toastify', () => ({
@@ -86,6 +86,7 @@ const hook = async <T>(use: () => T) => {
 beforeEach(() => {
   resetTauriMock();
   vi.clearAllMocks();
+  forgetLibraryChanges();
   requests = [];
   disk = {};
   mockCommand(Invokes.ReadPendingValues, (args) => {
@@ -257,6 +258,11 @@ describe('actions on photos whose values are not read yet', () => {
     expect(calls(Invokes.RemoveKeywordsForPaths).map(({ paths }) => paths)).toEqual([['/nas/b.ARW']]);
   });
 
+  const pendingAgain = (path: string) =>
+    useLibraryStore.setState(({ imageList }) => ({
+      imageList: imageList.map((entry) => (entry.path === path ? { ...entry, is_pending: true } : entry)),
+    }));
+
   it('are what undo takes back, not an older change', async () => {
     disk = { '/nas/a.ARW': { rating: 1 }, '/nas/b.ARW': { rating: 2 } };
     const actions = await hook(() => useLibraryActions());
@@ -264,15 +270,70 @@ describe('actions on photos whose values are not read yet', () => {
     await answerAll();
     actions.handleRate(5, ['/nas/a.ARW']);
     await flush();
-    useLibraryStore.setState(({ imageList }) => ({
-      imageList: imageList.map((entry) => (entry.path === '/nas/b.ARW' ? { ...entry, is_pending: true } : entry)),
-    }));
+    pendingAgain('/nas/b.ARW');
+    actions.handleRate(3, ['/nas/b.ARW']);
+    await undoLibraryChange();
+    await answerAll();
+    expect([shown('/nas/a.ARW').rating, shown('/nas/b.ARW').rating]).toEqual([5, 2]);
+    await undoLibraryChange();
+    expect(shown('/nas/a.ARW').rating).toBe(1);
+    expect(calls(Invokes.SetRatingForPaths).some(({ paths }) => (paths as string[]).includes('/nas/b.ARW'))).toBe(
+      false,
+    );
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('are never written when undo came first', async () => {
+    disk['/nas/a.ARW'] = { rating: 4 };
+    const actions = await hook(() => useLibraryActions());
+    open('/nas', ['/nas/a.ARW']);
+    expect(canUndoLibraryChange()).toBe(false);
+    actions.handleRate(3, ['/nas/a.ARW']);
+    void editKeywords(['/nas/a.ARW'], { add: [['Kyoto']] });
+    for (let i = 0; i < 2; i++) {
+      expect(canUndoLibraryChange()).toBe(true);
+      await undoLibraryChange();
+    }
+    expect(canUndoLibraryChange()).toBe(false);
+    await answerAll();
+    expect(shown('/nas/a.ARW').rating).toBe(4);
+    expect([Invokes.SetRatingForPaths, Invokes.AddKeywordsForPaths].flatMap(calls)).toEqual([]);
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('do not make undo touch another folder when theirs was left', async () => {
+    disk = { '/nas/a.ARW': { rating: 1 }, '/nas/b.ARW': { rating: 2 } };
+    const actions = await hook(() => useLibraryActions());
+    open('/nas', Object.keys(disk));
+    await answerAll();
+    actions.handleRate(5, ['/nas/a.ARW']);
+    await flush();
+    pendingAgain('/nas/b.ARW');
     actions.handleRate(3, ['/nas/b.ARW']);
     const undo = undoLibraryChange();
-    await answerAll();
+    useLibraryStore.setState({ currentFolderPath: '/other', imageList: [] });
     await undo;
-    await flush();
+    await answerAll();
+    expect(calls(Invokes.SetRatingForPaths)).toEqual([{ paths: ['/nas/a.ARW'], rating: 5 }]);
+  });
+
+  it('are undone from the newest to the oldest while some still wait', async () => {
+    disk = { '/nas/a.ARW': { rating: 1 }, '/nas/b.ARW': { rating: 2 } };
+    const actions = await hook(() => useLibraryActions());
+    open('/nas', Object.keys(disk));
+    await answerAll();
+    Object.keys(disk).forEach(pendingAgain);
+    actions.handleRate(5, ['/nas/a.ARW']);
+    actions.handleRate(3, ['/nas/b.ARW']);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await answerNext();
+    expect(shown('/nas/a.ARW').rating).toBe(5);
+    expect(shown('/nas/b.ARW').is_pending).toBe(true);
+    await undoLibraryChange();
+    await answerAll();
     expect([shown('/nas/a.ARW').rating, shown('/nas/b.ARW').rating]).toEqual([5, 2]);
+    await undoLibraryChange();
+    expect(shown('/nas/a.ARW').rating).toBe(1);
   });
 
   it('do not hold back the next folder when the share hangs', async () => {
