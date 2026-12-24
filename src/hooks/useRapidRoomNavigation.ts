@@ -29,7 +29,8 @@ type LibraryState = ReturnType<typeof useLibraryStore.getState>;
 type SetLibrary = LibraryState['setLibrary'];
 
 type RapidRoomLoadExifFn = (
-  files: ImageFile[],
+  listed: ImageFile[],
+  listedAt: number,
   expectedFolderPath: string | null,
   sortKey: string,
   setLibrary: SetLibrary,
@@ -190,7 +191,6 @@ export function useRapidRoomNavigation({ refs, getActions }: UseRapidRoomNavigat
       const listing = normalizeFolderListing(
         await invoke<FolderListing | ImageFile[]>(command, { path: folder, allowPending: true }),
       );
-      const files = keepLibraryMetadataWrites(listing.images, listedAt);
       if (!current()) return;
       const state = useLibraryStore.getState();
       const needsRoot = !state.rootPaths.some((root) => isPathInCardRoot(folder, root));
@@ -228,14 +228,23 @@ export function useRapidRoomNavigation({ refs, getActions }: UseRapidRoomNavigat
           folderTrees: tree ? [...state.folderTrees, tree] : state.folderTrees,
           expandedFolders: new Set([...state.expandedFolders, folder]),
           imageRatings: Object.fromEntries(
-            files.filter((file) => file.rating !== undefined).map((file) => [file.path, file.rating]),
+            keepLibraryMetadataWrites(listing.images, listedAt)
+              .filter((file) => file.rating !== undefined)
+              .map((file) => [file.path, file.rating]),
           ),
           libraryScrollTop: 0,
           ...(typeof updater === 'function' ? updater(state) : updater),
         }));
       };
       // Session context only: an external open does not add a permanent configured root.
-      await loadExifForImages(files, folder, useLibraryStore.getState().sortCriteria.key, commitLibrary, canCommit);
+      await loadExifForImages(
+        listing.images,
+        listedAt,
+        folder,
+        useLibraryStore.getState().sortCriteria.key,
+        commitLibrary,
+        canCommit,
+      );
       if (!current() || useLibraryStore.getState().currentFolderPath !== folder) return;
       // Delayed metadata may continue for this context after selection increments the image generation.
       handedOff = true;
