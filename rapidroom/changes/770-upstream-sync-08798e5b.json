@@ -24,5 +24,5 @@
   "upstream_prs": [],
   "rendering_change": true,
   "highlight": "Duplicates and culling results now open in the normal library grid, the mask overlay has an eye button and the O key, and brushes can be larger.",
-  "notes": "Also: tighter panels, menus and dropdowns, Hue moves into Presence, new inpainting shapes start with a hard edge, and color grading tints raws that open in black and white through match camera. RapidRoom's mask overlay switch gives way to upstream's eye button and shortcut; the overlay still hides itself for an edit. Up and Down in the library grid move by a row again."
+  "notes": "Also: tighter panels, menus and dropdowns, Hue moves into Presence, new inpainting shapes start with a hard edge, and color grading tints raws that open in black and white through match camera. RapidRoom's mask overlay switch gives way to upstream's eye button and shortcut; the overlay still hides itself for an edit. Up and Down in the library grid move by a row again, and Delete no longer offers Remove from album in library views, smart albums and duplicates or culling results."
 }
