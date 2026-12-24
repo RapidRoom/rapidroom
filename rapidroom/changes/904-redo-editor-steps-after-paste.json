@@ -1,0 +1,13 @@
+{
+  "id": "904-redo-editor-steps-after-paste",
+  "title": "Redo brings back slider steps made after a paste in the Library",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "After undoing a paste (or another batch edit) from the Library, the editor read the photo's history again and forgot when each step had been undone. Redo then repeated only the Library steps. The steps now keep their place in the undo and redo order."
+}
