@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
 import type { SelectedImage } from '../../types/editor';
@@ -10,7 +10,9 @@ import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
+import { editStack } from '../../utils/photoStacks';
 import { debouncedSave, debouncedSetHistory, useEditorActions } from '../useEditorActions';
+import { useRapidRoomNavigation } from '../useRapidRoomNavigation';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const initial = [
@@ -23,6 +25,7 @@ const image = (path: string, isReady = true) =>
   ({ path, width: 6000, height: 4000, isRaw: false, exif: {}, isReady, thumbnailUrl: '' }) as SelectedImage;
 let root: Root;
 let actions: ReturnType<typeof useEditorActions>;
+let click: (path: string) => void;
 
 beforeEach(async () => {
   resetTauriMock();
@@ -39,13 +42,17 @@ beforeEach(async () => {
     selectedImage: image('/old.jpg'),
     adjustments: { ...INITIAL_ADJUSTMENTS, exposure: -1 },
   });
-  useLibraryStore.setState({ libraryActivePath: '/new.jpg', multiSelectedPaths: ['/new.jpg'] });
   function Harness() {
     actions = useEditorActions();
+    click = useRapidRoomNavigation({
+      refs: { transformWrapperRef: { current: null }, selectedImagePathRef: { current: null } },
+      getActions: vi.fn(),
+    }).beginImageSelection;
     return null;
   }
   root = createRoot(document.createElement('div'));
   await act(async () => root.render(createElement(Harness)));
+  click('/new.jpg');
 });
 
 afterEach(async () => {
@@ -75,4 +82,13 @@ it("reads the clicked photo from disk while the editor still holds the previous 
   useEditorStore.setState({ selectedImage: image('/new.jpg', false) });
   await act(async () => actions.handleCopyAdjustments());
   expect(copied()).toBe(1.5);
+});
+
+it('copies the open photo in the editor after another photo became the cover of its stack', async () => {
+  useUIStore.setState({ activeView: 'editor' });
+  click('/old.jpg');
+  mockCommand(Invokes.EditPhotoStack, () => []);
+  await act(async () => editStack(['/new.jpg'], 'cover'));
+  await act(async () => actions.handleCopyAdjustments());
+  expect(copied()).toBe(-1);
 });

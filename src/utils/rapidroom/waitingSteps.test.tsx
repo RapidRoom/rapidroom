@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { invoke } from '@tauri-apps/api/core';
 import { INITIAL_ADJUSTMENTS } from '../adjustments';
 import { useEditorStore } from '../../store/useEditorStore';
 import { photoEditHistory } from '../../store/videoIntegration';
+import { useLibraryStore } from '../../store/useLibraryStore';
+import { useUIStore } from '../../store/useUIStore';
 import type { SelectedImage } from '../../types/editor';
+import type { ImageFile } from '../../types/library';
+import { runWhenRead } from './pendingValues';
 import {
   forgetLibraryChanges,
   recordLibraryChange,
@@ -27,6 +32,7 @@ vi.mock('react-toastify', () => {
 });
 
 const initialEditor = useEditorStore.getState();
+const initialUi = useUIStore.getState();
 let written: string[];
 let writes: Array<(ok?: boolean) => void>;
 
@@ -55,6 +61,7 @@ beforeEach(() => {
   writes = [];
   forgetLibraryChanges();
   useEditorStore.setState(initialEditor, true);
+  useUIStore.setState(initialUi, true);
 });
 
 afterEach(async () => {
@@ -118,20 +125,55 @@ it("picks the editor's or the library's step when the press is carried out", asy
   expect(exposure()).toBe(0);
 });
 
-it.each(['another photo', 'a newer edit'])('does not carry out a waiting editor undo on %s', async (meanwhile) => {
-  editExposure();
-  record('paste');
-  photoEditHistory().undo();
-  photoEditHistory().undo();
-  vi.advanceTimersByTime(10);
-  if (meanwhile === 'another photo')
-    useEditorStore.setState({ selectedImage: { path: '/b.jpg', isReady: true } as SelectedImage });
-  else {
-    const edited = { ...INITIAL_ADJUSTMENTS, exposure: 2 };
-    useEditorStore.getState().setEditor({ adjustments: edited });
-    useEditorStore.getState().pushHistory(edited);
-  }
-  const before = exposure();
+it.each(['another photo', 'a newer edit', 'the other view', 'a photo that loads again'])(
+  'does not carry out a waiting editor undo on %s',
+  async (meanwhile) => {
+    editExposure();
+    record('paste');
+    photoEditHistory().undo();
+    photoEditHistory().undo();
+    vi.advanceTimersByTime(10);
+    if (meanwhile === 'another photo')
+      useEditorStore.setState({ selectedImage: { path: '/b.jpg', isReady: true } as SelectedImage });
+    else if (meanwhile === 'the other view') useUIStore.setState({ activeView: 'editor' });
+    else if (meanwhile === 'a photo that loads again') {
+      useEditorStore.getState().stashHistory();
+      useEditorStore.setState({ selectedImage: { path: '/a.jpg', isReady: false } as SelectedImage });
+    } else {
+      const edited = { ...INITIAL_ADJUSTMENTS, exposure: 2 };
+      useEditorStore.getState().setEditor({ adjustments: edited });
+      useEditorStore.getState().pushHistory(edited);
+    }
+    const before = exposure();
+    await finishWrites();
+    expect(exposure()).toBe(before);
+  },
+);
+
+it('does not drop a newer rating that still waits for its values', async () => {
+  ['a', 'b'].forEach(record);
+  void undoLibraryChange();
+  void undoLibraryChange();
+  const rate = vi.fn();
+  let answer = (_: ImageFile[]) => {};
+  vi.mocked(invoke).mockReturnValueOnce(new Promise((done) => (answer = done)));
+  useLibraryStore.setState({ imageList: [{ path: '/slow.jpg', is_pending: true } as ImageFile] });
+  runWhenRead(['/slow.jpg'], rate);
   await finishWrites();
-  expect(exposure()).toBe(before);
+  answer([{ path: '/slow.jpg' } as ImageFile]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(written).toEqual(['undo b']);
+  expect(rate).toHaveBeenCalledOnce();
+});
+
+it('lets the editor undo its own steps while a library step hangs, and forgets the presses behind it', async () => {
+  ['a', 'b'].forEach(record);
+  void undoLibraryChange();
+  void undoLibraryChange();
+  vi.advanceTimersByTime(11_000);
+  editExposure();
+  photoEditHistory().undo();
+  expect(exposure()).toBe(0);
+  await finishWrites();
+  expect(written).toEqual(['undo b']);
 });

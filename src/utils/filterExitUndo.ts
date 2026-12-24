@@ -110,11 +110,13 @@ export const trackPhotoMove = <T extends { moved: Record<string, string> }>(move
 /** Whether the app took `path` elsewhere, also by a move that is still running. */
 export async function wasTakenAway(path: string) {
   while (moving) await moving;
+  // A photo that came back under this path is listed again.
+  if (useLibraryStore.getState().imageList.some((image) => image.path === path)) return false;
   return gonePhotos.has(path) || gonePhotos.has(path.split('?vc=')[0]);
 }
 
 /** False when none of the photos of the step is left. */
-function restoreMetadata(step: StepSnapshot) {
+function restoreMetadata(step: StepSnapshot, onFailed: () => void) {
   const current = snapshotLibraryMetadata([...step.keys()]);
   const listed = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
   const isGone = (path: string) => !listed.has(path) && (gonePhotos.has(path) || gonePhotos.has(path.split('?vc=')[0]));
@@ -157,6 +159,7 @@ function restoreMetadata(step: StepSnapshot) {
         onError: (error) => {
           console.error(error);
           toast.error(`Failed to undo: ${error}`);
+          onFailed();
         },
       });
     });
@@ -164,12 +167,13 @@ function restoreMetadata(step: StepSnapshot) {
   return snapshot.size > 0;
 }
 
-export async function restoreLibraryMetadata(snapshot: StepSnapshot): Promise<typeof NOTHING_STEPPED | void> {
+export async function restoreLibraryMetadata(snapshot: StepSnapshot): Promise<typeof NOTHING_STEPPED | boolean> {
   while (moving) await moving;
-  if (!restoreMetadata(snapshot)) return NOTHING_STEPPED;
+  let isDone = true;
+  if (!restoreMetadata(snapshot, () => (isDone = false))) return NOTHING_STEPPED;
   return new Promise((resolve) => {
     afterPendingLibraryMetadataWrites(() => {
-      void runLibrarySearch().then(() => resolve());
+      void runLibrarySearch().then(() => resolve(isDone));
     });
   });
 }

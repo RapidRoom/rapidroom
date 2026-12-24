@@ -74,6 +74,7 @@ import {
   routeLookPatch,
 } from '../store/videoIntegration';
 import { isRawPath } from '../store/useVideoStore';
+import { requestedImagePath } from './useRapidRoomNavigation';
 
 interface LoadedMetadata {
   adjustments: (Adjustments & { is_null?: boolean }) | null;
@@ -791,7 +792,7 @@ export function useEditorActions() {
     // A click selects the photo at once and the editor session follows: copy what was clicked.
     const editingPath =
       useUIStore.getState().activeView === 'editor' && selectedImage
-        ? (libraryActivePath ?? selectedImage.path)
+        ? (requestedImagePath() ?? selectedImage.path)
         : undefined;
     const pathToCopyFrom =
       pathOverride || editingPath || libraryActivePath || multiSelectedPaths[0] || selectedImage?.path;

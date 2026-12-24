@@ -78,3 +78,31 @@ it('only says that the photos are gone when there is no step before', async () =
 
   expect(shown()).toEqual([expect.stringMatching(/^library\.navigator\.undo\.photosGone /)]);
 });
+
+it('does not go on to a rating that was given while the undo waited for the move', async () => {
+  mockCommand(Invokes.SetRatingForPaths, () => undefined);
+  await flag('/a.raw');
+  let finish = (_: { moved: Record<string, string> }) => {};
+  void trackPhotoMove(new Promise<{ moved: Record<string, string> }>((done) => (finish = done)));
+  const undo = undoLibraryChange();
+  await act(async () => actions.handleRate(5, ['/b.raw']));
+  await act(async () => {
+    finish({ moved: { '/a.raw': '/dest/a.raw' } });
+    await undo;
+  });
+  expect(useLibraryStore.getState().imageRatings['/b.raw']).toBe(5);
+  expect(useLibraryHistory.getState().past).toHaveLength(1);
+});
+
+it('keeps a step whose write failed, and drops the presses that waited for it', async () => {
+  await flag('/a.raw');
+  await flag('/b.raw');
+  mockCommand(Invokes.SetFlagForPaths, () => Promise.reject(new Error('the share is gone')));
+  invoke.mockClear();
+  await act(async () => {
+    void undoLibraryChange();
+    void undoLibraryChange();
+  });
+  expect(flagWrites()).toHaveLength(1);
+  expect(useLibraryHistory.getState().past).toHaveLength(2);
+});

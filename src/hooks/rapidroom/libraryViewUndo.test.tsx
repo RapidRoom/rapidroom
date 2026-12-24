@@ -5,8 +5,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
 import type { SelectedImage } from '../../types/editor';
+import { type AppSettings } from '../../types/settings';
 import { Panel } from '../../types/ui';
 import { INITIAL_ADJUSTMENTS } from '../../utils/adjustments';
 import { forgetLibraryChanges, recordLibraryChange } from '../../utils/libraryUndo';
@@ -88,4 +90,14 @@ it("leaves the previous photo's history alone while the clicked photo is still l
   await press('KeyZ');
   expect(undone).toHaveBeenCalledOnce();
   expect(exposure()).toBe(2.49);
+});
+
+it('keeps to the Library steps while Auto Sync would send the old slider value to the other selected photos', async () => {
+  useSettingsStore.setState({ appSettings: { copyPasteSettings: { autoSync: true } } as AppSettings });
+  useLibraryStore.setState({ multiSelectedPaths: ['/a.jpg', '/b.jpg'] });
+  await press('KeyZ');
+  expect(undone).toHaveBeenCalledOnce();
+  expect(exposure()).toBe(2.49);
+  useSettingsStore.setState({ appSettings: null });
+  useLibraryStore.setState({ multiSelectedPaths: [] });
 });

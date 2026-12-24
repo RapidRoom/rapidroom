@@ -1,35 +1,47 @@
-import { debouncedSetHistory, historyTimeline, useEditorStore } from '../../store/useEditorStore';
+import { debouncedSetHistory, historyTimeline, isAwaitingRecipe, useEditorStore } from '../../store/useEditorStore';
+import { useUIStore } from '../../store/useUIStore';
 
 // Undo and redo pressed while a library step is still being written wait here, in the order pressed.
 // Only a few: a held key must not go on undoing long after it was let go.
 const MAX_WAITING = 3;
+// A step that takes longer, for example on a share that hangs, must not hold back undo in the editor,
+// and nobody expects the presses behind it any more.
+const MAX_WAIT_MS = 10_000;
 
 let isRunning = false;
+let startedAt = 0;
+/** The user did something new since the running step began. */
+let isOutdated = false;
 let waiting: Array<() => void> = [];
 let pressing: (() => void) | null = null;
 
-export const isStepRunning = () => isRunning;
+const isOverdue = () => Date.now() - startedAt > MAX_WAIT_MS;
+
+export const isStepRunning = () => isRunning && !isOverdue();
 
 export const waitForStep = (press: () => void) => {
   if (!isRunning) return false;
-  if (waiting.length < MAX_WAITING) waiting.push(press);
+  if (!isOverdue() && waiting.length < MAX_WAITING) waiting.push(press);
   return true;
 };
 
 export const dropWaitingSteps = () => {
   waiting = [];
+  isOutdated = true;
 };
 
 /** Returns the key press that led to the step, to carry it out again if the step turns out to be empty. */
 export const startStep = (otherwise: () => void) => {
   isRunning = true;
+  isOutdated = false;
+  startedAt = Date.now();
   return pressing ?? otherwise;
 };
 
 export const finishStep = (failed: boolean, again?: () => void) => {
   isRunning = false;
-  if (failed) dropWaitingSteps();
-  else if (again) waiting.unshift(again);
+  if (failed || isOverdue()) dropWaitingSteps();
+  else if (again && !isOutdated) waiting.unshift(again);
   while (!isRunning && waiting.length > 0) waiting.shift()!();
 };
 
@@ -47,6 +59,7 @@ export function inPressOrder(press: () => void) {
   return () => {
     const pressedAt = Date.now();
     const path = useEditorStore.getState().selectedImage?.path;
+    const { activeView } = useUIStore.getState();
     const carryOut = () => {
       pressing = pressLater;
       try {
@@ -58,9 +71,16 @@ export function inPressOrder(press: () => void) {
     const pressLater = () => {
       debouncedSetHistory.flush();
       const editor = useEditorStore.getState();
-      // Not on another photo, and not over an edit made after the key.
-      if (editor.selectedImage?.path === path && historyTimeline(editor).newest <= pressedAt) carryOut();
+      // Not on another photo or in the other view, and not over an edit made after the key.
+      if (
+        editor.selectedImage?.path === path &&
+        !isAwaitingRecipe(editor) &&
+        useUIStore.getState().activeView === activeView &&
+        historyTimeline(editor).newest <= pressedAt
+      )
+        carryOut();
     };
-    if (!waitForStep(pressLater)) carryOut();
+    if (isStepRunning()) waitForStep(pressLater);
+    else carryOut();
   };
 }
