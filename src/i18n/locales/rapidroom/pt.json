@@ -43,6 +43,9 @@
   },
   "adjustments": {
     "color": {
+      "grading": {
+        "midtones": "Médios"
+      },
       "whiteBalancePreset": {
         "label": "BB",
         "history": "Balanço de branco: {{preset}}",
@@ -66,7 +69,7 @@
         "renameTitle": "Renomear predefinição de curva",
         "save": "Salvar predefinição de curva",
         "saveTitle": "Salvar predefinição de curva",
-        "select": "Aplicar predefinição de curva…"
+        "select": "Predefinição…"
       }
     },
     "details": {
@@ -288,6 +291,11 @@
     "afPoints": "Pontos AF",
     "afPointsNone": "Nenhum ponto AF registrado",
     "affectedAreas": "Áreas afetadas",
+    "ai": {
+      "settings": {
+        "componentPropertiesTitle": "Opções: {{name}}"
+      }
+    },
     "crop": {
       "presets": {
         "instagramGrid": {
@@ -302,7 +310,8 @@
           "desc": "Stories do Instagram 9:16",
           "name": "Instagram 9:16"
         }
-      }
+      },
+      "title": "Cortar"
     },
     "focusPeaking": "Realce de foco",
     "focusPeakingNeedsWgpu": "O realce de foco requer a renderização direta WGPU (Configurações › Processamento › Renderização Direta WGPU).",
@@ -321,6 +330,7 @@
         "unfold": "Expandir a lista"
       },
       "settings": {
+        "componentPropertiesTitle": "Opções: {{name}}",
         "refineEdge": "Refinar borda",
         "refineEdgeTooltip": "Ajusta a borda de toda a máscara às bordas da foto. 0 desativa.",
         "showOverlay": "Mostrar sobreposição",
@@ -351,6 +361,7 @@
       "newXmp": "Salvar nova predefinição XMP (Ctrl+Shift+N)",
       "recentFolder": "Usados recentemente",
       "search": "Pesquisar predefinições ou grupos",
+      "title": "Presets",
       "tooltips": {
         "favorite": "Adicionar aos favoritos",
         "unfavorite": "Remover dos favoritos"
@@ -498,6 +509,11 @@
   "library": {
     "keywordListUnreadable": "Não é possível ler a lista de palavras-chave {{file}}. Até que ela seja reparada, não é possível editar palavras-chave, as exportações não recebem palavras-chave e os arquivos .xmp não são atualizados. Remover o arquivo torna públicas todas as palavras-chave privadas.",
     "keywordPhotosSkipped": "Fotos que ainda têm a palavra-chave antiga “{{name}}”: {{photos}}. Não foi possível alterá-las, ou a unidade delas não está conectada. A palavra-chave antiga mantém suas configurações. Conecte a unidade e depois mescle a palavra-chave antiga com a nova, ou exclua-a.",
+    "navigator": {
+      "views": {
+        "recentlyAdded": "Recém-adicionadas"
+      }
+    },
     "smartAlbums": {
       "saveCurrent": "Salvar os filtros atuais como álbum inteligente",
       "saveUnavailable": "Abra uma pasta para salvar a visualização atual como álbum inteligente",
@@ -523,7 +539,7 @@
       "badge": "Modo cartão · somente leitura",
       "badgeDetail": "Nada é gravado neste cartão",
       "badgeTooltip": "O RapidRoom nunca grava neste cartão: não cria arquivos sidecar nem XMP, não renomeia nem exclui. As edições ficam na memória até você importar as fotos.",
-      "browse": "Navegar em um cartão de memória com segurança",
+      "browse": "Ver cartão com segurança",
       "browseFailed": "Falha ao navegar no cartão: {{error}}",
       "browseTooltip": "Navegar em um cartão de memória em modo somente leitura",
       "editNotSaved": "O modo cartão é somente leitura: as edições ficam na memória e não são salvas no cartão. Importe a foto para mantê-las.",
@@ -539,7 +555,8 @@
         "matchExactlyTooltip": "A mostrar apenas esta classificação. Clique para incluir classificações superiores.",
         "oneOnly": "Apenas 1",
         "threeOnly": "Apenas 3",
-        "twoOnly": "Apenas 2"
+        "twoOnly": "Apenas 2",
+        "unrated": "Sem nota"
       },
       "sharpness": {
         "title": "Filtrar por nitidez",
@@ -553,7 +570,8 @@
     "header": {
       "search": {
         "editFilter": "Editar o filtro {{filter}}",
-        "removeFilter": "Remover o filtro {{filter}}"
+        "removeFilter": "Remover o filtro {{filter}}",
+        "searchOrQuery": "Pesquisar ou consultar"
       }
     },
     "import": {
@@ -1255,6 +1273,11 @@
         "jumpCut": "Jump cut"
       }
     },
+    "mixer": {
+      "integrated": "Integr.",
+      "momentary": "Instant.",
+      "shortTerm": "Curto"
+    },
     "montage": {
       "layouts": {
         "pictureInPicture": "Picture-in-picture"
@@ -1267,6 +1290,9 @@
     },
     "gpuRenderer": {
       "message": "A edição de vídeo precisa de {{setting}}. Ative em {{settings}} › {{category}} e reinicie o RapidRoom."
+    },
+    "timeline": {
+      "main": "V1"
     }
   },
   "ui": {
@@ -1330,6 +1356,8 @@
   },
   "masks": {
     "types": {
+      "depth": "Profundi\u00addade",
+      "luminance": "Lumi\u00adnância",
       "polygon": "Polígono"
     }
   },

@@ -38,6 +38,9 @@
   },
   "adjustments": {
     "color": {
+      "grading": {
+        "midtones": "Midden"
+      },
       "whiteBalancePreset": {
         "label": "WB",
         "history": "Witbalans: {{preset}}",
@@ -66,7 +69,7 @@
         "renameTitle": "Curvevoorinstelling hernoemen",
         "save": "Curvevoorinstelling opslaan",
         "saveTitle": "Curvevoorinstelling opslaan",
-        "select": "Curvevoorinstelling toepassen…"
+        "select": "Curvepreset…"
       }
     },
     "details": {
@@ -285,9 +288,17 @@
     "unmark": "Markering voor ruisonderdrukking verwijderen"
   },
   "editor": {
+    "adjustments": {
+      "title": "Aanpassen"
+    },
     "afPoints": "AF-punten",
     "afPointsNone": "Geen AF-punten vastgelegd",
     "affectedAreas": "Getroffen gebieden",
+    "ai": {
+      "settings": {
+        "componentPropertiesTitle": "Opties {{name}}"
+      }
+    },
     "crop": {
       "presets": {
         "instagramGrid": {
@@ -302,7 +313,8 @@
           "desc": "Instagram Stories 9:16",
           "name": "Instagram 9:16"
         }
-      }
+      },
+      "title": "Bijsnijden"
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Voor focus peaking is WGPU directe rendering nodig (Instellingen › Verwerking › WGPU directe rendering).",
@@ -321,6 +333,7 @@
         "unfold": "Lijst uitklappen"
       },
       "settings": {
+        "componentPropertiesTitle": "Opties {{name}}",
         "refineEdge": "Rand verfijnen",
         "refineEdgeTooltip": "Past de rand van het hele masker aan op de randen in de foto. 0 is uit.",
         "showOverlay": "Overlay tonen",
@@ -348,6 +361,7 @@
       "newXmp": "Nieuwe XMP-voorinstelling opslaan (Ctrl+Shift+N)",
       "recentFolder": "Recent gebruikt",
       "search": "Zoek voorinstellingen of groepen",
+      "title": "Presets",
       "tooltips": {
         "favorite": "Toevoegen aan favorieten",
         "unfavorite": "Verwijderen uit favorieten"
@@ -520,7 +534,7 @@
       "badge": "Kaartmodus · alleen-lezen",
       "badgeDetail": "Er wordt niets naar deze kaart geschreven",
       "badgeTooltip": "RapidRoom schrijft nooit naar deze kaart: geen sidecars, XMP-bestanden, hernoemingen of verwijderingen. Bewerkingen blijven in het geheugen tot je de foto's importeert.",
-      "browse": "Veilig door een geheugenkaart bladeren",
+      "browse": "Kaart veilig bekijken",
       "browseFailed": "Bladeren op de kaart mislukt: {{error}}",
       "browseTooltip": "Geheugenkaart alleen-lezen doorbladeren",
       "editNotSaved": "Kaartmodus is alleen-lezen: bewerkingen blijven in het geheugen en worden niet op de kaart opgeslagen. Importeer de foto om ze te behouden.",
@@ -539,12 +553,14 @@
       },
       "dateMismatch": "Datum wijkt af van map",
       "rating": {
+        "all": "Alles",
         "fourOnly": "Alleen 4",
         "matchAtLeastTooltip": "Deze beoordeling en hogere beoordelingen worden getoond. Klik om alleen deze beoordeling te tonen.",
         "matchExactlyTooltip": "Alleen deze beoordeling wordt getoond. Klik om ook hogere beoordelingen te tonen.",
         "oneOnly": "Alleen 1",
         "threeOnly": "Alleen 3",
-        "twoOnly": "Alleen 2"
+        "twoOnly": "Alleen 2",
+        "unrated": "Zonder score"
       }
     },
     "header": {
@@ -1223,10 +1239,20 @@
       "transition_one": "Overgang bewerken",
       "transition_other": "Overgang bewerken"
     },
+    "inspector": {
+      "types": {
+        "adjustment": "Aanpas\u00adsingslaag"
+      }
+    },
     "jobs": {
       "kinds": {
         "tracking": "Volgen"
       }
+    },
+    "mixer": {
+      "integrated": "Totaal",
+      "momentary": "Moment",
+      "shortTerm": "Kort"
     },
     "timelapse": {
       "name": "Timelapse {{name}}",
@@ -1235,6 +1261,13 @@
     },
     "gpuRenderer": {
       "message": "Videobewerking vereist {{setting}}. Schakel het in via {{settings}} › {{category}} en start RapidRoom opnieuw."
+    },
+    "timeline": {
+      "adjustmentLayer": "Aanpas\u00adsingslaag",
+      "main": "V1"
+    },
+    "transitions": {
+      "zoomBlur": "Zoom\u00advervaging"
     }
   },
   "ui": {
@@ -1294,7 +1327,8 @@
   },
   "masks": {
     "types": {
-      "polygon": "Veelhoek"
+      "polygon": "Veelhoek",
+      "retouch": "Retouche"
     }
   },
   "printProof": {

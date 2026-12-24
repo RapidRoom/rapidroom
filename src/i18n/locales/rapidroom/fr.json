@@ -43,6 +43,11 @@
   },
   "adjustments": {
     "color": {
+      "colorGrading": "Étalonnage",
+      "grading": {
+        "highlights": "Clairs",
+        "midtones": "Moyens"
+      },
       "whiteBalancePreset": {
         "label": "BB",
         "history": "Balance des blancs : {{preset}}",
@@ -66,7 +71,7 @@
         "renameTitle": "Renommer le préréglage de courbe",
         "save": "Enregistrer le préréglage de courbe",
         "saveTitle": "Enregistrer le préréglage de courbe",
-        "select": "Appliquer un préréglage de courbe…"
+        "select": "Préréglage…"
       }
     },
     "details": {
@@ -288,6 +293,11 @@
     "afPoints": "Points AF",
     "afPointsNone": "Aucun point AF enregistré",
     "affectedAreas": "Zones concernées",
+    "ai": {
+      "settings": {
+        "componentPropertiesTitle": "Options {{name}}"
+      }
+    },
     "crop": {
       "presets": {
         "instagramGrid": {
@@ -302,7 +312,8 @@
           "desc": "Stories Instagram 9:16",
           "name": "Instagram 9:16"
         }
-      }
+      },
+      "title": "Recadrage"
     },
     "focusPeaking": "Accentuation de la mise au point",
     "focusPeakingNeedsWgpu": "L'accentuation de la mise au point nécessite le rendu direct WGPU (Paramètres › Traitement › Rendu direct WGPU).",
@@ -321,6 +332,7 @@
         "unfold": "Déplier la liste"
       },
       "settings": {
+        "componentPropertiesTitle": "Options {{name}}",
         "refineEdge": "Affiner le bord",
         "refineEdgeTooltip": "Ajuste le bord de tout le masque aux contours de la photo. 0 le désactive.",
         "showOverlay": "Afficher la superposition",
@@ -350,7 +362,8 @@
       "lightroomXmp": "Exporter en XMP Lightroom…",
       "newXmp": "Enregistrer un nouveau paramètre prédéfini XMP (Ctrl+Maj+N)",
       "recentFolder": "Utilisés récemment",
-      "search": "Rechercher des paramètres prédéfinis ou des groupes",
+      "search": "Rechercher préréglages ou groupes",
+      "title": "Presets",
       "tooltips": {
         "favorite": "Ajouter aux favoris",
         "unfavorite": "Retirer des favoris"
@@ -526,7 +539,7 @@
       "badge": "Mode carte · lecture seule",
       "badgeDetail": "Rien n'est écrit sur cette carte",
       "badgeTooltip": "RapidRoom n'écrit jamais sur cette carte : ni fichiers annexes, ni fichiers XMP, ni renommages, ni suppressions. Les retouches restent en mémoire jusqu'à ce que vous importiez les photos.",
-      "browse": "Parcourir une carte mémoire sans risque",
+      "browse": "Voir la carte sans risque",
       "browseFailed": "Échec du parcours de la carte : {{error}}",
       "browseTooltip": "Parcourir une carte mémoire en lecture seule",
       "editNotSaved": "Le mode carte est en lecture seule : les retouches restent en mémoire et ne sont pas enregistrées sur la carte. Importez la photo pour les conserver.",
@@ -542,7 +555,8 @@
         "matchExactlyTooltip": "Affiche uniquement cette note. Cliquez pour inclure les notes supérieures.",
         "oneOnly": "1 uniquement",
         "threeOnly": "3 uniquement",
-        "twoOnly": "2 uniquement"
+        "twoOnly": "2 uniquement",
+        "unrated": "Sans note"
       },
       "sharpness": {
         "title": "Filtrer par netteté",
@@ -556,7 +570,8 @@
     "header": {
       "search": {
         "editFilter": "Modifier le filtre {{filter}}",
-        "removeFilter": "Retirer le filtre {{filter}}"
+        "removeFilter": "Retirer le filtre {{filter}}",
+        "searchOrQuery": "Rechercher ou filtrer"
       }
     },
     "import": {
@@ -1268,16 +1283,28 @@
       }
     },
     "mixer": {
-      "master": "Général"
+      "integrated": "Intégr.",
+      "master": "Général",
+      "momentary": "Instant.",
+      "shortTerm": "Court"
+    },
+    "thumbnail": {
+      "fromFrame": "Image comme miniature"
     },
     "timelapse": {
       "name": "Timelapse {{name}}"
     },
     "gpuRenderer": {
       "message": "Le montage vidéo nécessite {{setting}}. Activez-le dans {{settings}} › {{category}}, puis relancez RapidRoom."
+    },
+    "timeline": {
+      "main": "V1"
     }
   },
   "ui": {
+    "exportPresets": {
+      "placeholder": "Choisir un préréglage..."
+    },
     "waveform": {
       "maskBadge": "Masque",
       "tooltips": {

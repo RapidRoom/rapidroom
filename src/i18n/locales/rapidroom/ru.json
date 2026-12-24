@@ -47,7 +47,17 @@
     "smoothness": "Плавность"
   },
   "adjustments": {
+    "basic": {
+      "mappers": {
+        "basic": "Базовый"
+      },
+      "toneMapper": "Тонмаппер"
+    },
     "color": {
+      "colorGrading": "Грейдинг",
+      "grading": {
+        "midtones": "Средние"
+      },
       "whiteBalancePreset": {
         "label": "ББ",
         "history": "Баланс белого: {{preset}}",
@@ -71,7 +81,7 @@
         "renameTitle": "Переименование пресета кривой",
         "save": "Сохранить пресет кривой",
         "saveTitle": "Сохранение пресета кривой",
-        "select": "Применить пресет кривой…"
+        "select": "Пресет кривой…"
       }
     },
     "details": {
@@ -296,8 +306,16 @@
     "afPoints": "Точки АФ",
     "afPointsNone": "Точки АФ не записаны",
     "affectedAreas": "Затронутые области",
+    "ai": {
+      "settings": {
+        "componentPropertiesTitle": "{{name}}: опции"
+      }
+    },
     "crop": {
       "presets": {
+        "free": {
+          "name": "Любое"
+        },
         "instagramGrid": {
           "desc": "Сетка профиля Instagram 3:4",
           "name": "Instagram 3:4"
@@ -309,8 +327,12 @@
         "instagramStories": {
           "desc": "Instagram Stories 9:16",
           "name": "Instagram 9:16"
+        },
+        "original": {
+          "name": "Исходн."
         }
-      }
+      },
+      "title": "Кадрирование"
     },
     "focusPeaking": "Фокус-пикинг",
     "focusPeakingNeedsWgpu": "Для фокус-пикинга нужен прямой рендеринг WGPU (Настройки › Обработка › Прямой рендеринг WGPU).",
@@ -329,6 +351,7 @@
         "unfold": "Развернуть список"
       },
       "settings": {
+        "componentPropertiesTitle": "{{name}}: опции",
         "refineEdge": "Уточнить край",
         "refineEdgeTooltip": "Подгоняет край всей маски к границам на фото. 0 — выключено.",
         "showOverlay": "Показывать наложение",
@@ -452,6 +475,9 @@
         "print": "Печать",
         "screen": "Экран"
       }
+    },
+    "status": {
+      "exportSingle": "Экспорт: {{label}}"
     }
   },
   "fileTransfers": {
@@ -532,7 +558,7 @@
       "badge": "Режим карты · только чтение",
       "badgeDetail": "На эту карту ничего не записывается",
       "badgeTooltip": "RapidRoom никогда не записывает на эту карту: ни сопутствующих файлов, ни XMP, ни переименований, ни удалений. Правки хранятся в памяти, пока вы не импортируете фото.",
-      "browse": "Безопасный просмотр карты памяти",
+      "browse": "Безопасный просмотр карты",
       "browseFailed": "Не удалось открыть карту для просмотра: {{error}}",
       "browseTooltip": "Просмотреть карту памяти без записи",
       "editNotSaved": "В режиме карты доступно только чтение: правки хранятся в памяти и не сохраняются на карту. Импортируйте фото, чтобы сохранить их.",
@@ -1176,6 +1202,9 @@
           "unavailableTitle": "Вход в облако недоступен"
         }
       },
+      "colorManagement": {
+        "modeAuto": "Авто (профиль системы)"
+      },
       "preprocessing": {
         "autoLensCorrection": "Автокоррекция объектива для новых RAW",
         "autoLensCorrectionDesc": "Применяет доступные коррекции при первом открытии или сбросе фото RAW. Сохранённые правки сохраняют свои настройки.",
@@ -1287,6 +1316,25 @@
     },
     "gpuRenderer": {
       "message": "Для видеомонтажа нужен {{setting}}. Включите его в {{settings}} › {{category}} и перезапустите RapidRoom."
+    },
+    "inspector": {
+      "types": {
+        "adjustment": "Коррек\u00adтирующий слой"
+      }
+    },
+    "mixer": {
+      "integrated": "Общая",
+      "shortTerm": "Кратк."
+    },
+    "thumbnail": {
+      "fromFrame": "Кадр как миниатюра"
+    },
+    "timeline": {
+      "adjustmentLayer": "Коррек\u00adтирующий слой",
+      "main": "V1"
+    },
+    "transitions": {
+      "push": "Вытал\u00adкивание"
     }
   },
   "ui": {
@@ -1354,7 +1402,11 @@
   },
   "masks": {
     "types": {
-      "polygon": "Многоугольник"
+      "all": "Всё фото",
+      "heal": "Лечение",
+      "polygon": "Много\u00adугольник",
+      "radial": "Круговой градиент",
+      "rectangle": "Прямо\u00adугольник"
     }
   },
   "printProof": {
@@ -1363,14 +1415,14 @@
     "exportEnabled": "Преобразовывать в выбранный ICC-профиль",
     "chooseProfile": "Выберите локальный ICC-профиль…",
     "intent": "Метод цветопередачи",
-    "relative": "Относительный колориметрический",
+    "relative": "Относит. колориметр.",
     "perceptual": "Перцепционный",
     "bpc": "Компенсация точки черного",
     "displayAssumption": "Только для просмотра. Предполагается монитор sRGB; белый цвет бумаги не имитируется.",
     "exportFormats": "Только профили RGB. JPEG, PNG и TIFF; выбранный профиль встраивается, даже если метаданные выключены.",
     "exportTitle": "Выходной цветовой профиль",
     "profilePath": "Путь к ICC-профилю",
-    "useProfile": "Использовать профиль"
+    "useProfile": "Применить"
   },
   "immich": {
     "close": {

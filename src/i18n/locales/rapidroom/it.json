@@ -66,7 +66,7 @@
         "renameTitle": "Rinomina predefinito curva",
         "save": "Salva predefinito curva",
         "saveTitle": "Salva predefinito curva",
-        "select": "Applica predefinito curva…"
+        "select": "Preset curva…"
       }
     },
     "details": {
@@ -292,6 +292,11 @@
     "afPoints": "Punti AF",
     "afPointsNone": "Nessun punto AF registrato",
     "affectedAreas": "Aree interessate",
+    "ai": {
+      "settings": {
+        "componentPropertiesTitle": "Opzioni {{name}}"
+      }
+    },
     "crop": {
       "presets": {
         "instagramGrid": {
@@ -306,7 +311,8 @@
           "desc": "Storie Instagram 9:16",
           "name": "Instagram 9:16"
         }
-      }
+      },
+      "title": "Ritaglio"
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Il focus peaking richiede il rendering diretto WGPU (Impostazioni › Elaborazione › Rendering diretto WGPU).",
@@ -325,6 +331,7 @@
         "unfold": "Espandi l'elenco"
       },
       "settings": {
+        "componentPropertiesTitle": "Opzioni {{name}}",
         "refineEdge": "Migliora bordo",
         "refineEdgeTooltip": "Adatta il bordo dell'intera maschera ai contorni della foto. 0 lo disattiva.",
         "showOverlay": "Mostra sovrapposizione",
@@ -355,6 +362,7 @@
       "newXmp": "Salva nuovo predefinito XMP (Ctrl+Maiusc+N)",
       "recentFolder": "Usati di recente",
       "search": "Cerca predefiniti o gruppi",
+      "title": "Preset",
       "tooltips": {
         "favorite": "Aggiungi ai preferiti",
         "unfavorite": "Rimuovi dai preferiti"
@@ -527,7 +535,7 @@
       "badge": "Modalità scheda · sola lettura",
       "badgeDetail": "Su questa scheda non viene scritto nulla",
       "badgeTooltip": "RapidRoom non scrive mai su questa scheda: niente file sidecar, file XMP, rinomine o eliminazioni. Le modifiche restano in memoria finché non importi le foto.",
-      "browse": "Sfoglia una scheda di memoria in sicurezza",
+      "browse": "Sfoglia scheda in sicurezza",
       "browseFailed": "Impossibile sfogliare la scheda: {{error}}",
       "browseTooltip": "Sfoglia una scheda di memoria in sola lettura",
       "editNotSaved": "La modalità scheda è in sola lettura: le modifiche restano in memoria e non vengono salvate sulla scheda. Importa la foto per conservarle.",
@@ -543,7 +551,8 @@
         "matchExactlyTooltip": "Mostra solo questa valutazione. Fai clic per includere le valutazioni superiori.",
         "oneOnly": "Solo 1",
         "threeOnly": "Solo 3",
-        "twoOnly": "Solo 2"
+        "twoOnly": "Solo 2",
+        "unrated": "Senza voto"
       },
       "sharpness": {
         "title": "Filtra per nitidezza",
@@ -1265,6 +1274,14 @@
         "jumpCut": "Jump cut"
       }
     },
+    "mixer": {
+      "integrated": "Integr.",
+      "momentary": "Istant.",
+      "shortTerm": "Breve"
+    },
+    "thumbnail": {
+      "fromFrame": "Fotogramma come miniatura"
+    },
     "timelapse": {
       "name": "Timelapse {{name}}",
       "photoCount_one": "{{count}} foto",
@@ -1272,6 +1289,9 @@
     },
     "gpuRenderer": {
       "message": "Il montaggio video richiede {{setting}}. Attivalo in {{settings}} › {{category}}, poi riavvia RapidRoom."
+    },
+    "timeline": {
+      "main": "V1"
     }
   },
   "ui": {
@@ -1335,7 +1355,8 @@
   },
   "masks": {
     "types": {
-      "polygon": "Poligono"
+      "polygon": "Poligono",
+      "rectangle": "Rettan\u00adgolo"
     }
   },
   "printProof": {

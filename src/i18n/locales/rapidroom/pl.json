@@ -71,7 +71,7 @@
         "renameTitle": "Zmiana nazwy presetu krzywej",
         "save": "Zapisz preset krzywej",
         "saveTitle": "Zapisywanie presetu krzywej",
-        "select": "Zastosuj preset krzywej…"
+        "select": "Preset krzywej…"
       }
     },
     "details": {
@@ -293,9 +293,19 @@
     "unmark": "Usuń oznaczenie do odszumienia"
   },
   "editor": {
+    "adjustments": {
+      "sections": {
+        "basic": "Podstawy"
+      }
+    },
     "afPoints": "Punkty AF",
     "afPointsNone": "Nie zapisano punktów AF",
     "affectedAreas": "Obszary objęte zmianą",
+    "ai": {
+      "settings": {
+        "componentPropertiesTitle": "Opcje: {{name}}"
+      }
+    },
     "crop": {
       "presets": {
         "instagramGrid": {
@@ -310,7 +320,8 @@
           "desc": "Relacje na Instagramie 9:16",
           "name": "Instagram 9:16"
         }
-      }
+      },
+      "title": "Kadrowanie"
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking wymaga bezpośredniego renderowania WGPU (Ustawienia › Przetwarzanie › Bezpośrednie renderowanie WGPU).",
@@ -329,6 +340,7 @@
         "unfold": "Rozwiń listę"
       },
       "settings": {
+        "componentPropertiesTitle": "Opcje: {{name}}",
         "refineEdge": "Popraw krawędź",
         "refineEdgeTooltip": "Dopasowuje krawędź całej maski do krawędzi na zdjęciu. 0 wyłącza.",
         "showOverlay": "Pokaż nakładkę",
@@ -535,7 +547,7 @@
       "badge": "Tryb karty · tylko do odczytu",
       "badgeDetail": "Nic nie jest zapisywane na tej karcie",
       "badgeTooltip": "RapidRoom nigdy nie zapisuje na tej karcie: żadnych plików pobocznych ani XMP, żadnych zmian nazw ani usuwania. Edycje pozostają w pamięci, dopóki nie zaimportujesz zdjęć.",
-      "browse": "Przeglądaj bezpiecznie kartę pamięci",
+      "browse": "Bezpieczny podgląd karty",
       "browseFailed": "Nie udało się przejrzeć karty: {{error}}",
       "browseTooltip": "Przeglądaj kartę pamięci w trybie tylko do odczytu",
       "editNotSaved": "Tryb karty jest tylko do odczytu: edycje pozostają w pamięci i nie są zapisywane na karcie. Zaimportuj zdjęcie, aby je zachować.",
@@ -546,12 +558,14 @@
         "unflagged": "Bez oznaczenia"
       },
       "rating": {
+        "all": "Wszystkie",
         "fourOnly": "tylko 4",
         "matchAtLeastTooltip": "Pokazuje tę ocenę i wyższe. Kliknij, aby pokazać tylko tę ocenę.",
         "matchExactlyTooltip": "Pokazuje tylko tę ocenę. Kliknij, aby uwzględnić wyższe oceny.",
         "oneOnly": "tylko 1",
         "threeOnly": "tylko 3",
-        "twoOnly": "tylko 2"
+        "twoOnly": "tylko 2",
+        "unrated": "Bez oceny"
       },
       "sharpness": {
         "title": "Filtruj według ostrości",
@@ -1176,6 +1190,9 @@
           "unavailableTitle": "Logowanie do chmury jest niedostępne"
         }
       },
+      "colorManagement": {
+        "modeAuto": "Auto (profil systemowy)"
+      },
       "preprocessing": {
         "autoLensCorrection": "Automatyczna korekcja obiektywu dla nowych RAW",
         "autoLensCorrectionDesc": "Stosuje dostępne korekcje przy pierwszym otwarciu lub resetowaniu zdjęcia RAW. Zapisane edycje zachowują ustawienia.",
@@ -1286,6 +1303,16 @@
     },
     "gpuRenderer": {
       "message": "Edycja wideo wymaga {{setting}}. Włącz to w {{settings}} › {{category}} i uruchom ponownie RapidRoom."
+    },
+    "mixer": {
+      "integrated": "Całość",
+      "shortTerm": "Krótka"
+    },
+    "timeline": {
+      "main": "V1"
+    },
+    "transitions": {
+      "dissolve": "Rozpusz\u00adczanie"
     }
   },
   "ui": {
@@ -1353,6 +1380,9 @@
   },
   "masks": {
     "types": {
+      "clone": "Stempel",
+      "heal": "Naprawa",
+      "luminance": "Lumi\u00adnancja",
       "polygon": "Wielokąt"
     }
   },

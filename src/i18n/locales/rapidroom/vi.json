@@ -33,6 +33,9 @@
   },
   "adjustments": {
     "color": {
+      "grading": {
+        "midtones": "Giữa"
+      },
       "whiteBalancePreset": {
         "label": "CBT",
         "history": "Cân bằng trắng: {{preset}}",
@@ -56,7 +59,7 @@
         "renameTitle": "Đổi tên preset đường cong",
         "save": "Lưu preset đường cong",
         "saveTitle": "Lưu preset đường cong",
-        "select": "Áp dụng preset đường cong…"
+        "select": "Preset đường cong…"
       }
     },
     "effects": {
@@ -273,6 +276,11 @@
     "unmark": "Bỏ đánh dấu khử nhiễu"
   },
   "editor": {
+    "adjustments": {
+      "sections": {
+        "curves": "Curve"
+      }
+    },
     "afPoints": "Điểm lấy nét AF",
     "afPointsNone": "Không có điểm AF nào được ghi lại",
     "affectedAreas": "Vùng bị ảnh hưởng",
@@ -518,7 +526,8 @@
         "matchExactlyTooltip": "Đang chỉ hiện đúng mức sao này. Bấm để gồm cả các mức sao cao hơn.",
         "oneOnly": "Chỉ 1 sao",
         "threeOnly": "Chỉ 3 sao",
-        "twoOnly": "Chỉ 2 sao"
+        "twoOnly": "Chỉ 2 sao",
+        "unrated": "Chưa chấm"
       },
       "sharpness": {
         "title": "Lọc theo độ nét",
@@ -1208,6 +1217,9 @@
     },
     "gpuRenderer": {
       "message": "Dựng video cần {{setting}}. Bật trong {{settings}} › {{category}}, rồi mở lại RapidRoom."
+    },
+    "timeline": {
+      "main": "V1"
     }
   },
   "windowControls": {
