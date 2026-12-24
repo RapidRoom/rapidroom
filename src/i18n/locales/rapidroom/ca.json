@@ -394,6 +394,7 @@
     "viewer": {
       "windowTitle": "Visor del RapidRoom"
     },
+    "changeSkippedLoading": "La foto encara s'està obrint i no s'ha canviat res. Torneu-ho a provar quan s'hagi carregat.",
     "pasteSkippedLoading": "No s'ha enganxat res a la foto que encara s'està obrint. Torneu a enganxar quan s'hagi carregat.",
     "toasts": {
       "embeddedPreview": "RapidRoom no ha pogut descodificar aquest fitxer RAW, així que estàs veient i editant la previsualització JPEG incrustada de la càmera. Espera menys qualitat i menys marge d'edició que amb un RAW real."
