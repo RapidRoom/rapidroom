@@ -14,6 +14,7 @@ import {
   rescanFolder,
   setTargetAlbum,
   removeFromAlbum,
+  followFolderMove,
   removeFolderFromLibrary,
 } from '../utils/libraryOps';
 import { canGoToFolder, goToFolder, openSmartAlbumEditor } from '../store/useOrganizeStore';
@@ -114,6 +115,7 @@ import {
   editorMenu,
   followProjectCopy,
   followProjectDelete,
+  followProjectRename,
   isPhotoFile,
   isProjectPath,
   editLabel,
@@ -166,7 +168,6 @@ import { sendBatchEdit, startBatchEdit } from '../utils/rapidroom/batchEdits';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
 import type { ParseKeys, TFunction } from 'i18next';
-import { noteMovedPhotos } from '../utils/filterExitUndo';
 import {
   forgetLibraryChanges,
   nextLibraryRedo,
@@ -2705,31 +2706,37 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
   const handleFolderDrop = useCallback(
     (point: { x: number; y: number }, destination: string, source: { paths: string[] } | { folder: string }) => {
       if ('paths' in source && source.paths.length === 0) return;
-      const kind = 'folder' in source ? 'folder' : 'files';
-      const params =
-        'folder' in source
-          ? { path: source.folder, destination }
-          : { sourcePaths: source.paths, destinationFolder: destination };
+      const move = async () => {
+        if ('paths' in source) {
+          await transferFiles(JobKind.Move, source.paths, destination);
+          useLibraryStore.getState().setLibrary({ multiSelectedPaths: [] });
+          return;
+        }
+        const [moved] = await followProjectRename([source.folder], async () => [
+          await invoke<string>(Invokes.MoveFolder, { path: source.folder, destination }),
+        ]);
+        followFolderMove(source.folder, moved);
+        forgetLibraryChanges();
+      };
+      const copy = () =>
+        'paths' in source
+          ? copyFilesWithSummary(source.paths, destination)
+          : invoke(Invokes.CopyFolder, { path: source.folder, destination });
+      const run = async (work: () => Promise<unknown>, failed: ParseKeys) => {
+        await work().catch((err) => toast.error(t(failed, { err })));
+        props.refreshAllFolderTrees();
+        props.handleLibraryRefresh();
+      };
       showContextMenu(point.x, point.y, [
         {
           icon: FolderInput,
           label: t('contextMenus.folders.moveFolderHere'),
-          onClick: () =>
-            void invoke<{ moved: Record<string, string> }>(
-              kind === 'folder' ? Invokes.MoveFolder : Invokes.MoveFiles,
-              params,
-            )
-              .then((result) => (kind === 'folder' ? forgetLibraryChanges() : noteMovedPhotos(result.moved)))
-              .then(props.refreshAllFolderTrees)
-              .catch((error) => toast.error(String(error))),
+          onClick: () => void run(move, 'contextMenus.toasts.failedMove'),
         },
         {
           icon: Copy,
           label: t('contextMenus.folders.copyFolderHere'),
-          onClick: () =>
-            void invoke(kind === 'folder' ? Invokes.CopyFolder : Invokes.CopyFiles, params)
-              .then(props.refreshAllFolderTrees)
-              .catch((error) => toast.error(String(error))),
+          onClick: () => void run(copy, 'contextMenus.toasts.failedCopy'),
         },
       ]);
     },
