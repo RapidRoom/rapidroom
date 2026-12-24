@@ -8,6 +8,7 @@ use crate::catalog::{
     export_keywords,
     index::{self, rows::Stamp},
 };
+use crate::metadata::rapidroom_location::keep_removed;
 use crate::metadata::sidecar::{self, Meta};
 
 pub(crate) enum Outcome {
@@ -122,11 +123,13 @@ pub(crate) fn mark_cleared(before: &Meta, meta: &mut Meta) {
         return;
     }
     let was_blank = Fields::blank_names(before);
-    meta.cleared = Fields::blank_names(meta)
+    let mut cleared = Fields::blank_names(meta)
         .into_iter()
         .filter(|name| !was_blank.contains(name) || before.cleared.iter().any(|c| c == name))
         .map(str::to_string)
         .collect();
+    keep_removed(meta, &mut cleared);
+    meta.cleared = cleared;
 }
 
 /// The recorded base without the values that `.rrdata` lacks but nobody cleared (#866). Those

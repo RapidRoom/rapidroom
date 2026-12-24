@@ -1,5 +1,6 @@
 use super::*;
 use crate::catalog::keywords::{Tree, fold};
+use crate::metadata::rapidroom_location::{FILE_GPS, same_place};
 use crate::metadata::xmp_dom::{self, PhotoProperty};
 use image::ImageFormat;
 use std::fs::File;
@@ -301,6 +302,113 @@ fn iptc_keywords(block: &[u8]) -> Vec<String> {
             Err(_) => text.iter().map(|&byte| byte as char).collect(),
         })
         .collect()
+}
+
+pub fn exif_place(metadata: &Metadata) -> Option<(f64, f64)> {
+    let axis = |value: &ExifTag, side: &ExifTag, negative: &str| {
+        let (ExifTag::GPSLatitude(parts) | ExifTag::GPSLongitude(parts)) =
+            metadata.get_tag(value).next()?
+        else {
+            return None;
+        };
+        let (ExifTag::GPSLatitudeRef(side) | ExifTag::GPSLongitudeRef(side)) =
+            metadata.get_tag(side).next()?
+        else {
+            return None;
+        };
+        let degrees: f64 = parts
+            .iter()
+            .zip([1.0, 60.0, 3600.0])
+            .map(|(part, share)| f64::from(part.nominator) / f64::from(part.denominator) / share)
+            .sum();
+        Some(if side.starts_with(negative) {
+            -degrees
+        } else {
+            degrees
+        })
+    };
+    Some((
+        axis(
+            &ExifTag::GPSLatitude(Vec::new()),
+            &ExifTag::GPSLatitudeRef(String::new()),
+            "S",
+        )?,
+        axis(
+            &ExifTag::GPSLongitude(Vec::new()),
+            &ExifTag::GPSLongitudeRef(String::new()),
+            "W",
+        )?,
+    ))
+}
+
+/// Whether what the source says about `place` belongs to another place than the photo's.
+fn is_old_place(place: Option<(f64, f64)>, xmp: &ExportXmp) -> bool {
+    xmp.gps.as_ref().map_or_else(
+        || xmp.cleared.iter().any(|name| name == FILE_GPS),
+        |gps| place.is_none_or(|place| !same_place(place, (gps.lat, gps.lon))),
+    )
+}
+
+/// The GPS block of the source leaves as a whole when the photo has another location or none:
+/// its altitude, direction and destination belong to the old place.
+pub fn apply_location(metadata: &mut Metadata, xmp: &ExportXmp) {
+    let has_gps = metadata
+        .get_ifd(ExifTagGroup::GPS, 0)
+        .is_some_and(|ifd| !ifd.get_tags().is_empty());
+    let is_removed = xmp.cleared.iter().any(|name| name == FILE_GPS);
+    if (has_gps || is_removed) && is_old_place(exif_place(metadata), xmp) {
+        let mut kept = Metadata::new();
+        for ifd in metadata.get_ifds() {
+            if ifd.get_ifd_type() == ExifTagGroup::GPS {
+                continue;
+            }
+            // The Photoshop block can hold a copy of the EXIF and XMP of the source.
+            for tag in ifd.get_tags().iter().filter(|tag| tag.as_u16() != 0x8649) {
+                kept.get_ifd_mut(ifd.get_ifd_type(), ifd.get_generic_ifd_nr())
+                    .set_tag(tag.clone());
+            }
+        }
+        *metadata = kept;
+    }
+    xmp.apply_gps(metadata);
+}
+
+fn is_location(uri: Option<&str>, prefix: &str, local: &str) -> bool {
+    let is =
+        |expected: &str, canonical: &str| uri.map_or(prefix == canonical, |uri| uri == expected);
+    (local.starts_with("GPS") && is("http://ns.adobe.com/exif/1.0/", "exif"))
+        || (matches!(local, "LocationCreated" | "LocationShown")
+            && is("http://iptc.org/std/Iptc4xmpExt/2008-02-29/", "Iptc4xmpExt"))
+        || ((local.starts_with("Gps") || local.ends_with("Altitude"))
+            && is("http://www.dji.com/drone-dji/1.0/", "drone-dji"))
+}
+
+/// The source's XMP without the place that is no longer the photo's. `None` when the packet
+/// can't be read, because the place could still be in it.
+pub fn without_old_location(packet: String, source: &Path, xmp: &ExportXmp) -> Option<String> {
+    let is_removed = xmp.cleared.iter().any(|name| name == FILE_GPS);
+    if xmp.gps.is_none() && !is_removed {
+        return Some(packet);
+    }
+    let packet = packet.trim_end_matches('\0');
+    let found = xmp_dom::photo_properties(packet, "http://ns.adobe.com/exif/1.0/").ok()?;
+    let axis = |name: &str| match found.get(name)? {
+        PhotoProperty::Scalar(value) => xmp::fields::parse_coord(value),
+        _ => None,
+    };
+    let has_place = found.contains_key("GPSLatitude") || found.contains_key("GPSLongitude");
+    let exif = Metadata::new_from_path(source)
+        .ok()
+        .and_then(|metadata| exif_place(&metadata));
+    let is_old = is_removed
+        || (has_place && is_old_place(axis("GPSLatitude").zip(axis("GPSLongitude")), xmp))
+        || (exif.is_some() && is_old_place(exif, xmp));
+    if !is_old {
+        return Some(packet.to_string());
+    }
+    xmp_dom::without_properties(packet, is_location)
+        .inspect_err(|error| log::warn!("Left the source's XMP out of an export: {error}"))
+        .ok()
 }
 
 pub fn drop_source_keywords(metadata: &mut Metadata, source: &Path, xmp: &ExportXmp) {

@@ -1,6 +1,7 @@
 //! Title, caption, creator and copyright that were cleared in the app (#884). The source file
 //! still has the old text, so `Meta::cleared` remembers the clear and exports leave the text out.
 
+use crate::metadata::rapidroom_location::{FILE_GPS, is_removed, keep_removed};
 use crate::metadata::sidecar::{ImageMetadata, Meta};
 use crate::metadata::xmp_dom::{self, PhotoProperty};
 use little_exif::ifd::ExifTagGroup;
@@ -89,7 +90,7 @@ pub fn cleared_texts(meta: &Meta) -> Vec<String> {
         .collect()
 }
 
-/// What an export leaves out: the cleared texts, and ImageDescription with the title or the
+/// What an export leaves out: a removed location, the cleared texts, and ImageDescription with the title or the
 /// caption. It stays while the panel still shows it as the title.
 pub fn cleared_in_export(metadata: &ImageMetadata) -> Vec<String> {
     let mut cleared = cleared_texts(&metadata.meta);
@@ -101,6 +102,9 @@ pub fn cleared_in_export(metadata: &ImageMetadata) -> Vec<String> {
             .is_some_and(|exif| exif.contains_key("ImageDescription"));
     if is_cleared("title") || (is_cleared("caption") && !shown_as_title) {
         cleared.push(DESCRIPTION.to_string());
+    }
+    if is_removed(&metadata.meta) {
+        cleared.push(FILE_GPS.to_string());
     }
     cleared
 }
@@ -125,6 +129,7 @@ pub fn cleared_description(metadata: &ImageMetadata) -> Option<String> {
 pub fn with_cleared_texts(meta: &Meta, mut cleared: Vec<String>) -> Vec<String> {
     cleared.retain(|name| TEXTS.iter().all(|text| text.name != name));
     cleared.extend(cleared_texts(meta));
+    keep_removed(meta, &mut cleared);
     cleared
 }
 

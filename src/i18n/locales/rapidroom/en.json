@@ -1257,5 +1257,21 @@
     "exportTitle": "Output colour profile",
     "profilePath": "ICC profile path",
     "useProfile": "Use profile"
+  },
+  "photoLocation": {
+    "copy": "Copy Location",
+    "enter": "Coordinates or map link",
+    "mixed": "Different locations",
+    "none": "This photo has no location.",
+    "paste": "Paste Location",
+    "pasted": "Location pasted",
+    "remove": "Remove Location",
+    "removed": "Location removed",
+    "errors": {
+      "link": "There are no coordinates in this link. Links from Google Maps, Apple Maps and OpenStreetMap work.",
+      "range": "Latitude goes from −90 to 90, longitude from −180 to 180, and minutes and seconds stay below 60.",
+      "shortLink": "Short links only work online. Open the link in a browser and copy the long address from there.",
+      "unreadable": "Enter coordinates such as 48.1372, 11.5761 or a map link."
+    }
   }
 }

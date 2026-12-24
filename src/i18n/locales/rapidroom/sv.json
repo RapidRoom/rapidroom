@@ -1245,5 +1245,21 @@
     "exportTitle": "Output colour profile",
     "profilePath": "ICC profile path",
     "useProfile": "Use profile"
+  },
+  "photoLocation": {
+    "copy": "Kopiera position",
+    "enter": "Koordinater eller kartlänk",
+    "mixed": "Olika positioner",
+    "none": "Det här fotot har ingen position.",
+    "paste": "Klistra in position",
+    "pasted": "Positionen har klistrats in",
+    "remove": "Ta bort position",
+    "removed": "Positionen har tagits bort",
+    "errors": {
+      "link": "Det finns inga koordinater i länken. Länkar från Google Maps, Apple Maps och OpenStreetMap fungerar.",
+      "range": "Latituden går från −90 till 90, longituden från −180 till 180, och minuter och sekunder är mindre än 60.",
+      "shortLink": "Korta länkar fungerar bara online. Öppna länken i en webbläsare och kopiera den långa adressen därifrån.",
+      "unreadable": "Ange koordinater som 48.1372, 11.5761 eller en kartlänk."
+    }
   }
 }

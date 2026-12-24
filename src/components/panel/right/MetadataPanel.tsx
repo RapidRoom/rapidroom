@@ -24,6 +24,8 @@ import SharpnessRow from './SharpnessRow';
 import { getGroupingMode } from '../../../utils/groupingMode';
 import KeywordEditor from './KeywordEditor';
 import IptcEditor from './IptcEditor';
+import LocationSection from './rapidroom/LocationSection';
+import { usePhotoLocations } from '../../../utils/rapidroom/photoLocations';
 
 interface CameraSetting {
   format?(value: string): string | number;
@@ -297,7 +299,9 @@ export default function MetadataPanel() {
       return { cameraGridSettings, lensSetting, cameraMakeModelSetting, focusDistance, gpsData, otherExifEntries };
     }, [selectedImage?.exif, t]);
 
-  const hasGps = gpsData.lat !== null && gpsData.lon !== null;
+  const locations = usePhotoLocations(targetPaths, selectedImage?.path);
+  const isRelocated = !!locations.active && !locations.active.fromFile;
+  const hasGps = !editable && gpsData.lat !== null && gpsData.lon !== null;
   const videoFacts = useVideoFacts(selectedImage?.path ?? null);
   const hidesEmpty = !!selectedImage && !isPhotoFile(selectedImage.path);
   const shownGridSettings = hidesEmpty ? cameraGridSettings.filter((item) => item.value !== '-') : cameraGridSettings;
@@ -667,6 +671,15 @@ export default function MetadataPanel() {
               </>
             )}
 
+            {editable && (
+              <LocationSection
+                Item={MetadataItem}
+                activePath={selectedImage.path}
+                locations={locations}
+                targetPaths={targetPaths}
+              />
+            )}
+
             {hasGps && gpsData?.lat && gpsData?.lon && (
               <div>
                 <Text variant={TextVariants.heading} className="mb-3">
@@ -700,9 +713,12 @@ export default function MetadataPanel() {
                   {t('editor.metadata.extendedExif.title')}
                 </Text>
                 <div className="bg-surface border border-surface rounded-xl p-3 flex flex-col gap-0.5 overflow-hidden">
-                  {otherExifEntries.map(([tag, value]) => (
-                    <MetadataItem key={tag} label={formatExifTag(tag)} value={value} />
-                  ))}
+                  {otherExifEntries.map(
+                    ([tag, value]) =>
+                      !(isRelocated && tag.startsWith('GPS')) && (
+                        <MetadataItem key={tag} label={formatExifTag(tag)} value={value} />
+                      ),
+                  )}
                 </div>
               </div>
             )}

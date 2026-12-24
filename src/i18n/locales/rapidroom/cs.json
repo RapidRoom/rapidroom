@@ -1216,5 +1216,21 @@
     "exportTitle": "Output colour profile",
     "profilePath": "ICC profile path",
     "useProfile": "Use profile"
+  },
+  "photoLocation": {
+    "copy": "Kopírovat polohu",
+    "enter": "Souřadnice nebo odkaz na mapu",
+    "mixed": "Různé polohy",
+    "none": "Tato fotka nemá polohu.",
+    "paste": "Vložit polohu",
+    "pasted": "Poloha vložena",
+    "remove": "Odebrat polohu",
+    "removed": "Poloha odebrána",
+    "errors": {
+      "link": "V tomto odkazu nejsou souřadnice. Fungují odkazy z Google Maps, Apple Maps a OpenStreetMap.",
+      "range": "Zeměpisná šířka je od −90 do 90, zeměpisná délka od −180 do 180 a minuty a sekundy jsou menší než 60.",
+      "shortLink": "Krátké odkazy fungují jen online. Otevřete odkaz v prohlížeči a zkopírujte odtud dlouhou adresu.",
+      "unreadable": "Zadejte souřadnice, například 48.1372, 11.5761, nebo odkaz na mapu."
+    }
   }
 }

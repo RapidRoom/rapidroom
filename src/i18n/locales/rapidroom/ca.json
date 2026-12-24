@@ -1246,5 +1246,21 @@
     "exportTitle": "Output colour profile",
     "profilePath": "ICC profile path",
     "useProfile": "Use profile"
+  },
+  "photoLocation": {
+    "copy": "Copiar la ubicació",
+    "enter": "Coordenades o enllaç de mapa",
+    "mixed": "Ubicacions diferents",
+    "none": "Aquesta foto no té ubicació.",
+    "paste": "Enganxar la ubicació",
+    "pasted": "Ubicació enganxada",
+    "remove": "Eliminar la ubicació",
+    "removed": "Ubicació eliminada",
+    "errors": {
+      "link": "Aquest enllaç no conté coordenades. Funcionen els enllaços de Google Maps, Apple Maps i OpenStreetMap.",
+      "range": "La latitud va de −90 a 90, la longitud de −180 a 180, i els minuts i segons han de ser inferiors a 60.",
+      "shortLink": "Els enllaços curts només funcionen en línia. Obre l'enllaç en un navegador i copia'n l'adreça llarga.",
+      "unreadable": "Introdueix coordenades com ara 48.1372, 11.5761 o un enllaç de mapa."
+    }
   }
 }

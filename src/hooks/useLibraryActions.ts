@@ -47,7 +47,7 @@ import { getGroupingMode } from '../utils/groupingMode';
 import { runWhenRead, valuesRead } from '../utils/rapidroom/pendingValues';
 import { forgetLibraryChange, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 
-const resolveTargetPaths = (paths?: string[], exact = false) => {
+export const resolveTargetPaths = (paths?: string[], exact = false) => {
   const { multiSelectedPaths, imageList, cullingPanePaths: shownPanes } = useLibraryStore.getState();
   const selectedImage = photoEditorImage();
 

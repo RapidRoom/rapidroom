@@ -1235,5 +1235,21 @@
     "exportTitle": "Output colour profile",
     "profilePath": "ICC profile path",
     "useProfile": "Use profile"
+  },
+  "photoLocation": {
+    "copy": "Sao chép vị trí",
+    "enter": "Tọa độ hoặc liên kết bản đồ",
+    "mixed": "Các vị trí khác nhau",
+    "none": "Ảnh này không có vị trí.",
+    "paste": "Dán vị trí",
+    "pasted": "Đã dán vị trí",
+    "remove": "Xóa vị trí",
+    "removed": "Đã xóa vị trí",
+    "errors": {
+      "link": "Liên kết này không có tọa độ. Có thể dùng liên kết từ Google Maps, Apple Maps và OpenStreetMap.",
+      "range": "Vĩ độ từ −90 đến 90, kinh độ từ −180 đến 180, phút và giây nhỏ hơn 60.",
+      "shortLink": "Liên kết rút gọn chỉ hoạt động khi trực tuyến. Hãy mở liên kết trong trình duyệt và sao chép địa chỉ dài ở đó.",
+      "unreadable": "Nhập tọa độ như 48.1372, 11.5761 hoặc liên kết bản đồ."
+    }
   }
 }

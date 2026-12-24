@@ -1163,5 +1163,21 @@
     "exportTitle": "Output colour profile",
     "profilePath": "ICC profile path",
     "useProfile": "Use profile"
+  },
+  "photoLocation": {
+    "copy": "Kopijuoti vietą",
+    "enter": "Koordinatės arba žemėlapio nuoroda",
+    "mixed": "Skirtingos vietos",
+    "none": "Ši nuotrauka neturi vietos.",
+    "paste": "Įklijuoti vietą",
+    "pasted": "Vieta įklijuota",
+    "remove": "Pašalinti vietą",
+    "removed": "Vieta pašalinta",
+    "errors": {
+      "link": "Šioje nuorodoje nėra koordinačių. Tinka „Google Maps“, „Apple Maps“ ir „OpenStreetMap“ nuorodos.",
+      "range": "Platuma yra nuo −90 iki 90, ilguma nuo −180 iki 180, o minutės ir sekundės mažesnės už 60.",
+      "shortLink": "Trumposios nuorodos veikia tik prisijungus prie interneto. Atverkite nuorodą naršyklėje ir nukopijuokite ilgąjį adresą.",
+      "unreadable": "Įveskite koordinates, pvz., 48.1372, 11.5761, arba žemėlapio nuorodą."
+    }
   }
 }

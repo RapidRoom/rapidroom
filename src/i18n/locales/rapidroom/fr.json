@@ -1246,5 +1246,21 @@
     "exportTitle": "Output colour profile",
     "profilePath": "ICC profile path",
     "useProfile": "Use profile"
+  },
+  "photoLocation": {
+    "copy": "Copier la localisation",
+    "enter": "Coordonnées ou lien de carte",
+    "mixed": "Localisations différentes",
+    "none": "Cette photo n'a pas de localisation.",
+    "paste": "Coller la localisation",
+    "pasted": "Localisation collée",
+    "remove": "Supprimer la localisation",
+    "removed": "Localisation supprimée",
+    "errors": {
+      "link": "Ce lien ne contient pas de coordonnées. Les liens Google Maps, Apple Maps et OpenStreetMap fonctionnent.",
+      "range": "La latitude va de −90 à 90, la longitude de −180 à 180, et les minutes et secondes restent inférieures à 60.",
+      "shortLink": "Les liens courts ne fonctionnent qu'en ligne. Ouvrez le lien dans un navigateur et copiez-y l'adresse longue.",
+      "unreadable": "Saisissez des coordonnées comme 48.1372, 11.5761 ou un lien de carte."
+    }
   }
 }

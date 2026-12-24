@@ -18,6 +18,7 @@ import {
 } from '../utils/libraryOps';
 import { canGoToFolder, goToFolder, openSmartAlbumEditor } from '../store/useOrganizeStore';
 import { buildBatchStyleMenu, useBatchStyleCatalog } from './rapidroom/useBatchStyleMenu';
+import { buildLocationMenu } from '../utils/rapidroom/locationMenu';
 import { useJpegMetadataReports } from './useJpegMetadataReports';
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photoStacks';
@@ -1123,6 +1124,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         { libraryOnly: true, ...buildRatingMenu() },
         { libraryOnly: true, ...buildFlagMenu() },
         { libraryOnly: true, ...buildColorLabelMenu() },
+        { libraryOnly: true, ...buildLocationMenu(t, selectedImage.path, [selectedImage.path]) },
         {
           libraryOnly: true,
           label: t('contextMenus.editor.tagging'),
@@ -1855,6 +1857,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         buildRatingMenu(finalSelection, keysActOnSelection),
         buildFlagMenu(finalSelection, keysActOnSelection),
         buildColorLabelMenu(finalSelection, keysActOnSelection),
+        buildLocationMenu(t, path, finalSelection),
         {
           label: t('contextMenus.editor.tagging'),
           icon: Tag,
