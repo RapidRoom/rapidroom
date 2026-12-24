@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke, mockCommand } from '../test/tauriMock';
 import { useUIStore } from '../store/useUIStore';
 import { useSettingsStore } from '../store/useSettingsStore';
+import { redoLibraryChange, undoLibraryChange, useLibraryHistory } from '../utils/libraryUndo';
 import { useLibraryActions } from './useLibraryActions';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
@@ -29,6 +30,7 @@ afterEach(() => {
   useLibraryStore.setState(initialLibraryState, true);
   useUIStore.setState(initialUIState, true);
   useSettingsStore.setState(initialSettingsState, true);
+  useLibraryHistory.setState({ past: [], future: [] });
 });
 
 async function mountLibraryActions(handleImageSelect: (path: string) => void) {
@@ -339,6 +341,75 @@ describe('filtered selection after atomic metadata writes', () => {
       [Invokes.SetRatingForPaths, { paths: ['/a.raw'], rating: 3 }],
       [Invokes.SetFlagForPaths, { paths: ['/a.raw'], flag: ImageFlag.Reject }],
     ]);
+    await unmount();
+  });
+
+  it('undo and redo of a step leave the values alone that another program changed meanwhile', async () => {
+    filteredSelection();
+    useLibraryStore.setState({ imageRatings: { '/a.raw': 2, '/b.raw': 0 } });
+    const writes = () =>
+      invoke.mock.calls.filter(([command]) => (command as string).startsWith('set_')).map(([, args]) => args);
+    for (const command of [Invokes.SetFlagForPaths, Invokes.SetRatingForPaths, Invokes.SetColorLabelForPaths])
+      mockCommand(command, () => undefined);
+    const { actions, unmount } = await mountLibraryActions(vi.fn());
+    await act(async () => actions.handleSetFlag(ImageFlag.Pick, ['/a.raw']));
+    useLibraryStore.setState((state) => ({
+      imageRatings: { ...state.imageRatings, '/a.raw': 5 },
+      imageList: state.imageList.map((image) => ({ ...image, tags: ['color:red'], label: 'red' })),
+    }));
+
+    invoke.mockClear();
+    await act(() => undoLibraryChange());
+    expect(writes()).toEqual([{ paths: ['/a.raw'], flag: null }]);
+    await act(() => redoLibraryChange());
+    expect(writes().slice(1)).toEqual([{ paths: ['/a.raw'], flag: ImageFlag.Pick }]);
+    expect(useLibraryStore.getState().imageRatings['/a.raw']).toBe(5);
+    expect(useLibraryStore.getState().imageList[0].tags).toEqual(['color:red']);
+    await unmount();
+  });
+
+  it('undo of a step reaches photos of a folder that is no longer shown', async () => {
+    filteredSelection();
+    const writes: unknown[] = [];
+    mockCommand(Invokes.SetFlagForPaths, (args) => void writes.push(args));
+    const { actions, unmount } = await mountLibraryActions(vi.fn());
+    await act(async () => actions.handleSetFlag(ImageFlag.Pick, ['/a.raw']));
+    useLibraryStore.setState({ imageList: [], imageRatings: {} });
+
+    await act(() => undoLibraryChange());
+    expect(writes).toEqual([
+      { paths: ['/a.raw'], flag: ImageFlag.Pick },
+      { paths: ['/a.raw'], flag: null },
+    ]);
+    await unmount();
+  });
+
+  it('undo of a rating keeps a reject that the step did not change, and brings back one it cleared', async () => {
+    filteredSelection();
+    const reject = (path: string) =>
+      useLibraryStore.setState((state) => ({
+        imageList: state.imageList.map((image) => (image.path === path ? { ...image, flag: ImageFlag.Reject } : image)),
+      }));
+    useLibraryStore.setState({ imageRatings: { '/a.raw': 2, '/b.raw': 2 } });
+    reject('/b.raw');
+    // Like the backend: a positive rating clears a reject.
+    const flags: Record<string, ImageFlag | null> = { '/a.raw': null, '/b.raw': ImageFlag.Reject };
+    mockCommand(Invokes.SetRatingForPaths, (args) => {
+      for (const path of args!.paths as string[])
+        if (Number(args!.rating) > 0 && flags[path] === ImageFlag.Reject) flags[path] = null;
+    });
+    mockCommand(Invokes.SetFlagForPaths, (args) => {
+      for (const path of args!.paths as string[]) flags[path] = args!.flag as ImageFlag | null;
+    });
+    const { actions, unmount } = await mountLibraryActions(vi.fn());
+    await act(async () => actions.handleRate(4, ['/a.raw', '/b.raw']));
+    expect(flags['/b.raw']).toBeNull();
+    flags['/a.raw'] = ImageFlag.Reject;
+    reject('/a.raw');
+
+    await act(() => undoLibraryChange());
+    expect(useLibraryStore.getState().imageRatings).toEqual({ '/a.raw': 2, '/b.raw': 2 });
+    expect(flags).toEqual({ '/a.raw': ImageFlag.Reject, '/b.raw': ImageFlag.Reject });
     await unmount();
   });
 
