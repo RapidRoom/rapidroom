@@ -18,7 +18,7 @@ type FieldId = TextField | LocationField;
 const TEXT_FIELDS: Array<TextField> = ['title', 'caption', 'creator', 'copyright'];
 const LOCATION_FIELDS: Array<LocationField> = ['sublocation', 'city', 'state', 'country', 'countryCode'];
 
-type FieldValues = Record<FieldId, string>;
+type FieldValues = Record<FieldId, string> & { cleared?: Array<string> };
 
 const EMPTY_VALUES: FieldValues = {
   title: '',
@@ -36,6 +36,7 @@ const isLocationField = (field: FieldId): field is LocationField => (LOCATION_FI
 
 type StoredMeta = Partial<Record<TextField, string>> & {
   location?: Partial<Record<string, string>> | null;
+  cleared?: Array<string>;
 };
 
 const readValues = (meta: StoredMeta = {}): FieldValues => {
@@ -50,6 +51,7 @@ const readValues = (meta: StoredMeta = {}): FieldValues => {
     state: location.state ?? '',
     country: location.country ?? '',
     countryCode: location.country_code ?? '',
+    cleared: meta.cleared,
   };
 };
 
@@ -74,7 +76,9 @@ interface MetaWrite {
 const restoreWrites = (paths: Array<string>, before: Array<FieldValues>, fields: Array<FieldId>) => {
   const groups = new Map<string, MetaWrite>();
   paths.forEach((path, index) => {
-    const patch = fields.reduce((next, field) => withField(next, field, before[index][field]), {} as IptcFields);
+    const values = before[index];
+    const untouched = fields.filter((field) => !values[field] && !values.cleared?.includes(field));
+    const patch = fields.reduce((next, field) => withField(next, field, values[field]), { untouched } as IptcFields);
     const key = JSON.stringify(patch);
     const group = groups.get(key);
     if (group) group.paths.push(path);
@@ -134,6 +138,7 @@ function IptcField({
   }, [value]);
 
   const commit = () => {
+    if (!editingRef.current) return;
     editingRef.current = false;
     const next = draft.trim();
     if (next !== value.trim() || (mixed && next)) onSave(next);
@@ -156,8 +161,10 @@ function IptcField({
   const shared = {
     value: draft,
     placeholder: mixed ? t('metadata.iptc.mixed') : undefined,
-    onFocus: () => (editingRef.current = true),
-    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(e.target.value),
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      editingRef.current = true;
+      setDraft(e.target.value);
+    },
     onBlur: commit,
     onKeyDown: handleKeyDown,
     className: clsx(
