@@ -1,5 +1,8 @@
 import PointColorPanel from './PointColor';
 import WhiteBalancePresetControl from '../rapidroom/WhiteBalancePresetControl';
+import MaskLightSwitch from '../rapidroom/MaskLightSwitch';
+import { useMaskLight } from '../../hooks/rapidroom/useMaskLight';
+import { maskLightMode, withMaskLightMode } from '../../utils/rapidroom/maskLight';
 import { useEffect, useState, useMemo, memo, CSSProperties, ReactNode } from 'react';
 import { Pipette, Sliders } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -893,8 +896,12 @@ function ColorPanel({
     );
   };
 
-  const kelvinAsShot =
-    !isForMask && getWhiteBalanceMode(appSettings) === WhiteBalanceMode.Kelvin ? asShotWhiteBalance : undefined;
+  const maskLight = useMaskLight(isForMask);
+  const maskMode = maskLightMode(adjustments);
+  const maskBase = maskMode === 'absolute' ? maskLight?.photo : undefined;
+  const globalBase = getWhiteBalanceMode(appSettings) === WhiteBalanceMode.Kelvin ? asShotWhiteBalance : undefined;
+  const kelvinAsShot = isForMask ? maskBase : globalBase;
+  const pickWhiteBalance = isForMask ? maskLight?.togglePicker : toggleWbPicker;
   const isKelvinMode = !!kelvinAsShot;
   const displayedWhiteBalance = kelvinAsShot
     ? resolveWhiteBalance(kelvinAsShot, adjustments)
@@ -959,19 +966,21 @@ function ColorPanel({
       {!hiddenTools.includes('whiteBalance') && (
         <AdjustmentSubSection
           actions={
-            !isForMask && (
+            (!isForMask || maskLight) && (
               <div className="flex items-center gap-1">
-                <HeaderToggleButton
-                  isActive={isKelvinMode}
-                  onClick={toggleWhiteBalanceMode}
-                  tooltip={t('adjustments.color.kelvinModeTooltip')}
-                >
-                  K
-                </HeaderToggleButton>
-                {toggleWbPicker && (
+                {!isForMask && (
                   <HeaderToggleButton
-                    isActive={isWbPickerActive}
-                    onClick={toggleWbPicker}
+                    isActive={isKelvinMode}
+                    onClick={toggleWhiteBalanceMode}
+                    tooltip={t('adjustments.color.kelvinModeTooltip')}
+                  >
+                    K
+                  </HeaderToggleButton>
+                )}
+                {pickWhiteBalance && (
+                  <HeaderToggleButton
+                    isActive={maskLight ? maskLight.isPicking : isWbPickerActive}
+                    onClick={pickWhiteBalance}
                     tooltip={t('adjustments.color.wbPickerTooltip')}
                   >
                     <Pipette size={16} />
@@ -985,6 +994,14 @@ function ColorPanel({
           title={t('adjustments.color.whiteBalance')}
         >
           {!isForMask && <WhiteBalancePresetControl adjustments={adjustments} setAdjustments={setAdjustments} />}
+          {maskLight && (
+            <MaskLightSwitch
+              mode={maskMode}
+              onChange={(mode) =>
+                setAdjustments((prev: Adjustments) => withMaskLightMode(prev, mode, maskLight.photo) as Adjustments)
+              }
+            />
+          )}
           <Slider
             key={isKelvinMode ? 'kelvinTemperature' : 'temperature'}
             defaultValue={kelvinAsShot?.temperature}

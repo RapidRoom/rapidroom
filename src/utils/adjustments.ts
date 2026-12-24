@@ -716,6 +716,9 @@ export interface MaskAdjustments {
   temperature: number;
   tint: number;
   vibrance: number;
+  // Set only on masks balanced for their own light (utils/rapidroom/maskLight.ts).
+  whiteBalance?: WhiteBalance | null;
+  whiteBalanceMode?: 'relative' | 'absolute';
   whites: number;
 }
 

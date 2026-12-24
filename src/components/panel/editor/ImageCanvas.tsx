@@ -105,6 +105,7 @@ import {
   withKelvinWhiteBalance,
   withRelativeWhiteBalance,
 } from '../../../utils/whiteBalance';
+import { withPickedMaskLight } from '../../../utils/rapidroom/maskLight';
 
 const WGPU_HANDOFF_FADE_MS = 180;
 
@@ -2752,7 +2753,9 @@ const ImageCanvas = memo(
       setPickerHover((p: CursorPreview) => (p.visible ? { ...p, visible: false } : p));
     }, []);
 
-    const isKelvinWhiteBalance = getWhiteBalanceMode(appSettings) === WhiteBalanceMode.Kelvin;
+    const wbPickerMaskId = useEditorStore((s) => s.wbPickerMaskId);
+    const isKelvinWhiteBalance =
+      wbPickerMaskId !== null || getWhiteBalanceMode(appSettings) === WhiteBalanceMode.Kelvin;
     const asShotWhiteBalance = selectedImage?.asShotWhiteBalance;
 
     const applyWbPick = useCallback(
@@ -2774,9 +2777,11 @@ const ImageCanvas = memo(
           if (asShotWhiteBalance) {
             const picked = { temperature: sample.temperature, tint: sample.tint };
             setAdjustments((prev: Adjustments) =>
-              isKelvinWhiteBalance
-                ? withKelvinWhiteBalance(prev, picked)
-                : withRelativeWhiteBalance(prev, toRelativeWhiteBalance(asShotWhiteBalance, picked)),
+              wbPickerMaskId !== null
+                ? withPickedMaskLight(prev, wbPickerMaskId, picked)
+                : isKelvinWhiteBalance
+                  ? withKelvinWhiteBalance(prev, picked)
+                  : withRelativeWhiteBalance(prev, toRelativeWhiteBalance(asShotWhiteBalance, picked)),
             );
           }
           onWbPicked?.();
@@ -2784,7 +2789,7 @@ const ImageCanvas = memo(
           console.error('Failed to pick white balance:', err);
         }
       },
-      [setAdjustments, onWbPicked, asShotWhiteBalance, isKelvinWhiteBalance],
+      [setAdjustments, onWbPicked, asShotWhiteBalance, isKelvinWhiteBalance, wbPickerMaskId],
     );
 
     useEffect(() => {
@@ -4187,7 +4192,7 @@ const ImageCanvas = memo(
                               scale={imageRenderSize.scale}
                               zoomScale={effectiveZoomScale}
                               hidden={isShowingOriginal}
-                              disabled={isToolActive}
+                              disabled={isToolActive || isWbPickerActive}
                               getPointer={getCanvasPointer}
                               setIsMaskHovered={setIsMaskHovered}
                             />
@@ -4226,7 +4231,7 @@ const ImageCanvas = memo(
                                     imageHeight={effectiveImageDimensions.height}
                                     imageWidth={effectiveImageDimensions.width}
                                     isSelected={renderSubMask.id === activeId}
-                                    isToolActive={isToolActive}
+                                    isToolActive={isToolActive || isWbPickerActive}
                                     showBrushStrokes={showBrushStrokes}
                                     key={renderSubMask.id}
                                     onMaskInteractionEnd={handleMaskInteractionEnd}

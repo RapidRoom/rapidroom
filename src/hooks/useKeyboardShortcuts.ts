@@ -357,7 +357,7 @@ export const useKeyboardShortcuts = ({
         shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage?.isReady,
         execute: (_event: unknown, s: StoreState) => {
           s.ui.setPanel(Panel.Adjustments);
-          s.editor.setEditor({ isWbPickerActive: true, mixerPickerProperty: null });
+          s.editor.setEditor({ isWbPickerActive: true, wbPickerMaskId: null, mixerPickerProperty: null });
         },
       },
       color_mixer_picker: {

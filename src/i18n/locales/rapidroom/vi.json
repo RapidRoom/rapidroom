@@ -48,6 +48,12 @@
         "fluorescent": "Đèn huỳnh quang",
         "flash": "Đèn flash"
       },
+      "maskLight": {
+        "relative": "Tương đối",
+        "absolute": "Tuyệt đối",
+        "relativeTooltip": "Dịch cân bằng trắng của ảnh trong mặt nạ này",
+        "absoluteTooltip": "Đặt ánh sáng trong mặt nạ này theo Kelvin, bất kể cân bằng trắng của ảnh"
+      },
       "toggleMixerExpanded": "Bộ trộn màu mở rộng"
     },
     "curves": {

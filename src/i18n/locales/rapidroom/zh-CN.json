@@ -45,6 +45,12 @@
         "fluorescent": "荧光灯",
         "flash": "闪光灯"
       },
+      "maskLight": {
+        "relative": "相对",
+        "absolute": "绝对",
+        "relativeTooltip": "在此蒙版内偏移照片的白平衡",
+        "absoluteTooltip": "以开尔文设定此蒙版内的光线，不受照片白平衡影响"
+      },
       "toggleMixerExpanded": "展开颜色混合器"
     },
     "curves": {

@@ -1,5 +1,6 @@
 import { v4 as uuid } from 'uuid';
 import type { Adjustments } from './adjustments';
+import { maskLightChange, withoutMaskLight } from './rapidroom/maskLight';
 
 export interface HistoryDetails {
   actor: 'user' | 'assistant' | 'system' | 'imported';
@@ -201,7 +202,10 @@ function maskChanges(before: Adjustments['masks'], after: Adjustments['masks']):
       continue;
     }
     if (sameAdjustmentValue(old, mask)) continue;
-    const local = nestedChanges(old.adjustments, mask.adjustments, name);
+    const look = (item: typeof mask) => item.adjustments && withoutMaskLight(item.adjustments);
+    const local = nestedChanges(look(old), look(mask), name);
+    const light = maskLightChange(old.adjustments, mask.adjustments);
+    if (light) local.unshift(`${name}: ${light}`);
     if (!sameAdjustmentValue(old.subMasks, mask.subMasks)) {
       const modified = mask.subMasks.filter(
         (sub) =>

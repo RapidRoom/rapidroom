@@ -13,6 +13,12 @@
         "shade": "Gölge",
         "tungsten": "Tungsten"
       },
+      "maskLight": {
+        "relative": "Göreli",
+        "absolute": "Mutlak",
+        "relativeTooltip": "Fotoğrafın beyaz dengesini bu maskede kaydırır",
+        "absoluteTooltip": "Fotoğrafın beyaz dengesinden bağımsız olarak bu maskedeki ışığı Kelvin olarak ayarlar"
+      },
       "toggleMixerExpanded": "Genişletilmiş Renk Karıştırıcı"
     },
     "curves": {
