@@ -54,7 +54,7 @@ export function listenerCount(event?: string) {
 // Stand-in for the IPC Channel: tests can push messages with channel.onmessage(...).
 export class Channel<T = unknown> {
   id = nextEventId++;
-  constructor(public onmessage: (message: T) => void = () => {}) {}
+  onmessage: (message: T) => void = () => {};
 }
 
 export function convertFileSrc(filePath: string, protocol = 'asset') {

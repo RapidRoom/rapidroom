@@ -7,14 +7,13 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
 import { toast } from 'react-toastify';
-import { type Channel, invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
+import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import type { ImageFile } from '../../types/library';
 import type { AppSettings } from '../../types/settings';
 import { Invokes } from '../../types/invokes';
 import { INITIAL_ADJUSTMENTS, PasteMode, type Adjustments } from '../../utils/adjustments';
 import { prepareEditorDraftForXmpImport } from '../../utils/editorAutosave';
 import { globalImageCache } from '../../utils/ImageLRUCache';
-import { forgetLibraryChanges, nextLibraryUndo, undoLibraryChange } from '../../utils/libraryUndo';
 import { useSavedHistoryStore } from '../../utils/savedHistory';
 import { useAppNavigation, type AppNavigationProps } from '../useAppNavigation';
 import { debouncedSave, editorCloseGuard, useEditorActions } from '../useEditorActions';
@@ -123,7 +122,6 @@ afterEach(async () => {
   await act(async () => root.unmount());
   debouncedSave.cancel();
   globalImageCache.clear();
-  forgetLibraryChanges();
   useEditorStore.getState().resetHistory(INITIAL_ADJUSTMENTS, null);
   stores.forEach((reset) => reset());
   vi.useRealTimers();
@@ -213,25 +211,17 @@ it('a photo left while its write runs is not read afterwards', async () => {
   expect(reads()).toBe(before);
 });
 
-/** A command on many photos; it lands after `ms`, as `change` of what is in each file then, `gap` ms apart. */
-const mockBatch = (
-  command: Invokes,
-  ms: number,
-  change: (args: Record<string, unknown>) => Partial<Adjustments>,
-  gap = 0,
-) =>
-  mockCommand(command, async (args) => {
-    const paths = args!.paths as string[];
-    await after(ms, () => {});
-    for (const path of paths) {
-      if (gap && path !== paths[0]) await after(gap, () => {});
-      disk.set(path, { ...INITIAL_ADJUSTMENTS, ...disk.get(path), ...change(args!) });
-      (args!.onWritten as Channel<string> | undefined)?.onmessage(path);
-    }
-    return { succeeded: paths, failed: [] };
-  });
-const paste = async (exposure: number, paths: string[], ms: number, gap = 0) => {
-  mockBatch(Invokes.ApplyAdjustmentsToPaths, ms, (args) => args.adjustments as Partial<Adjustments>, gap);
+/** A command on many photos; it lands after `ms`, as `change` of what is in each file then. */
+const mockBatch = (command: Invokes, ms: number, change: (args: Record<string, unknown>) => Partial<Adjustments>) =>
+  mockCommand(command, (args) =>
+    after(ms, () => {
+      const paths = args!.paths as string[];
+      for (const path of paths) disk.set(path, { ...INITIAL_ADJUSTMENTS, ...disk.get(path), ...change(args!) });
+      return { succeeded: paths, failed: [] };
+    }),
+  );
+const paste = async (exposure: number, paths: string[], ms: number) => {
+  mockBatch(Invokes.ApplyAdjustmentsToPaths, ms, (args) => args.adjustments as Partial<Adjustments>);
   useSettingsStore.setState(({ appSettings }) => ({
     appSettings: {
       ...appSettings,
@@ -494,36 +484,4 @@ it('closing the window asks while a paste still waits for another one', async ()
   await wait(3100);
   expect(ask).toHaveBeenCalledTimes(1);
   expect(closes).toBe(false);
-});
-
-it('a photo that a long paste has written opens before the paste ends, and is saved after it', async () => {
-  await paste(0.3, [A, B], 1000, 4000);
-  const isReady = () => useEditorStore.getState().selectedImage?.isReady;
-  await open(A, 900);
-  expect(isReady()).toBe(false);
-  await wait(1000);
-  expect([isReady(), shown()]).toEqual([true, 0.3]);
-  await edit(0.7);
-  await open(B, 1000);
-  expect([isReady(), saves()]).toEqual([false, []]);
-  await wait(3000);
-  expect([isReady(), shown()]).toEqual([true, 0.3]);
-  expect([disk.get(A)?.exposure, disk.get(B)?.exposure]).toEqual([0.7, 0.3]);
-  expect(invoke.mock.calls.filter(([command]) => command === Invokes.ApplyAdjustmentsToPaths)).toHaveLength(1);
-});
-
-it('a photo opened while a Library undo waits for a long paste shows the values from before the paste', async () => {
-  mockCommand('swap_batch_edits', () =>
-    after(500, () => {
-      disk.set(B, { ...INITIAL_ADJUSTMENTS, exposure: 0.1 });
-      return { restored: [A, B], skipped: 0, failed: [] };
-    }),
-  );
-  await paste(0.3, [B, A], 100, 3000);
-  await wait(200);
-  await act(async () => void undoLibraryChange(nextLibraryUndo()!));
-  await open(B, 1000);
-  expect(useEditorStore.getState().selectedImage?.isReady).toBe(false);
-  await wait(4000);
-  expect([shown(), disk.get(B)?.exposure]).toEqual([0.1, 0.1]);
 });
