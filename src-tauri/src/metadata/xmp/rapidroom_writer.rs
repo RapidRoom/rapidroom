@@ -16,6 +16,29 @@ pub(crate) enum Outcome {
     Retry,
 }
 
+/// Brings what another program changed in the `.xmp` into an existing `.rrdata` before the user's
+/// own edit, so that edit is the newest change (#877). A photo without a `.rrdata` starts from its
+/// `.xmp` anyway. Reads nothing when the `.xmp` is still the recorded one.
+pub(crate) fn take_in_outside_change(source: &Path, sidecar: &Path) {
+    if !xmp::updates_xmp()
+        || !xmp::is_shared_sidecar(source, sidecar)
+        || !sidecar::has_sidecar(sidecar)
+    {
+        return;
+    }
+    let Some(path) = xmp::targets(source, xmp::FRESH).and_then(|mut found| found.existing.pop())
+    else {
+        return;
+    };
+    let recorded = Stamp::read(&path).is_none_or(|stamp| {
+        index::xmp_state(&path)
+            .is_some_and(|state| index::xmp_stamp_matches((state.size, state.mtime), stamp))
+    });
+    if !recorded {
+        xmp::reconcile_file(source, sidecar, &path, true);
+    }
+}
+
 pub(crate) struct Request<'a> {
     pub snapshot: Option<&'a ImageMetadata>,
     pub create: bool,
