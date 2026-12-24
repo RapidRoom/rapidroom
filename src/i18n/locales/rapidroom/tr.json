@@ -33,9 +33,9 @@
       "defringeGreenAmount": "Yeşil miktarı",
       "defringeGreenHueHi": "Yeşil ton bitişi",
       "defringeGreenHueLo": "Yeşil ton başlangıcı",
-      "defringeNotFringe": "That color is not a purple or green fringe.",
-      "defringePickerTooltip": "Pick the fringe color on the photo",
-      "defringePickFailed": "Could not sample this color. Try again on the photo.",
+      "defringeNotFringe": "Bu renk mor ya da yeşil bir saçak değil.",
+      "defringePickerTooltip": "Saçak rengini fotoğraftan seç",
+      "defringePickFailed": "Bu renk örneklenemedi. Fotoğraf üzerinde yeniden deneyin.",
       "defringePurpleAmount": "Mor miktarı",
       "defringePurpleHueHi": "Mor ton bitişi",
       "defringePurpleHueLo": "Mor ton başlangıcı",
@@ -167,9 +167,9 @@
       "notTransferredItems": {
         "aiDenoise": "Yapay Zekâ Gürültü Giderme",
         "aiMasks": "yapay zekâ maskeleri (özne, gökyüzü, kişiler, nesneler)",
-        "localAdjustments": "RapidRAW'da kaydırıcısı olmayan yerel ayarlar (hare, saçaklanma giderme veya renk tonu gibi)",
+        "localAdjustments": "RapidRoom'da kaydırıcısı olmayan yerel ayarlar (hare, saçaklanma giderme veya renk tonu gibi)",
         "maskBrushTable": "Fırça tabloları içe aktarılmadı",
-        "masks": "RapidRAW'ın içe aktaramadığı türde maskeler",
+        "masks": "RapidRoom'un içe aktaramadığı türde maskeler",
         "pointColor": "Point Color",
         "profileLook": "profil görünümü (renk tablosu)",
         "unsupportedDevelopSettings": "RapidRoom'da karşılığı olmayan Lightroom geliştirme ayarları",
@@ -398,6 +398,9 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom Görüntüleyici"
+    },
+    "toasts": {
+      "embeddedPreview": "RapidRoom bu RAW dosyasını çözemedi; bu nedenle kameranın gömülü JPEG önizlemesini görüntülüyor ve düzenliyorsunuz. Gerçek bir RAW dosyasına göre daha düşük kalite ve daha az düzenleme payı bekleyin."
     }
   },
   "errorBoundary": {
@@ -500,8 +503,8 @@
     "written_other": "{{count}} dosyaya JPEG meta verisi yazıldı."
   },
   "library": {
-    "keywordListUnreadable": "The keyword list {{file}} can’t be read. Until it is repaired, keywords can’t be edited, exports get no keywords and .xmp files are not updated. Removing the file makes all private keywords public.",
-    "keywordPhotosSkipped": "Photos that still have the old keyword “{{name}}”: {{photos}}. They could not be changed, or their drive is not connected. The old keyword keeps its settings. Connect the drive, then merge the old keyword into the new one, or delete it.",
+    "keywordListUnreadable": "Anahtar kelime listesi {{file}} okunamıyor. Onarılana kadar anahtar kelimeler düzenlenemez, dışa aktarılan dosyalara anahtar kelime yazılmaz ve .xmp dosyaları güncellenmez. Dosyayı kaldırmak tüm özel anahtar kelimeleri herkese açık hale getirir.",
+    "keywordPhotosSkipped": "Eski “{{name}}” anahtar kelimesini hâlâ taşıyan fotoğraflar: {{photos}}. Değiştirilemediler ya da sürücüleri bağlı değil. Eski anahtar kelime ayarlarını korur. Sürücüyü bağlayın, ardından eski anahtar kelimeyi yenisiyle birleştirin ya da silin.",
     "changedCopiesStay": "Kopyalandıktan sonra değiştirildiği için kalıyor: {{names}}",
     "aiSearch": {
       "button": "Açıklamaya göre ara",
@@ -676,7 +679,8 @@
       "startFromEditsTooltip": "RapidRoom'da henüz düzenlenmemiş fotoğraflar; kırpma, düzeltme, maskeler ve lens profili dahil Lightroom düzenlemeleriyle başlar. Leke giderme, yapay zekâ maskeleri ve kamera profilleri aktarılmaz.",
       "useValues": "{{app}} değerlerini kullan",
       "valuesDiffer_one": "{{count}} fotoğrafın puanları, bayrakları, etiketleri, metinleri veya konumları RapidRoom ile {{app}} arasında farklı.",
-      "valuesDiffer_other": "{{count}} fotoğrafın puanları, bayrakları, etiketleri, metinleri veya konumları RapidRoom ile {{app}} arasında farklı."
+      "valuesDiffer_other": "{{count}} fotoğrafın puanları, bayrakları, etiketleri, metinleri veya konumları RapidRoom ile {{app}} arasında farklı.",
+      "keepSyncedTooltip": "RapidRoom, Lightroom bu kataloğu kapattığında katalogdaki değişiklikleri alır. Lightroom'daki RapidRAW eklentisiyle burada yapılan değişiklikler de kataloğa geri yazılır."
     },
     "navigator": {
       "undo": {
@@ -737,10 +741,10 @@
       "card": "Kaynak: {{path}}",
       "checkFailed": "Daha önce hangi fotoğrafların içe aktarıldığı denetlenemedi ({{error}}). Tüm fotoğraflar işaretli; hedefte aynı adla bulunan fotoğraf yine atlanır.",
       "checking": "Daha önce içe aktarılan fotoğraflar denetleniyor… ({{current}}/{{total}})",
-      "cardRemoved": "Card removed: {{imported}} of {{total}} imported",
-      "destinationFull": "Destination full: {{imported}} of {{total}} imported",
-      "destinationMissing": "Destination folder is gone: {{imported}} of {{total}} imported",
-      "notImported": "Not imported:",
+      "cardRemoved": "Kart çıkarıldı: {{total}} fotoğraftan {{imported}} tanesi içe aktarıldı",
+      "destinationFull": "Hedefte yer kalmadı: {{total}} fotoğraftan {{imported}} tanesi içe aktarıldı",
+      "destinationMissing": "Hedef klasör artık yok: {{total}} fotoğraftan {{imported}} tanesi içe aktarıldı",
+      "notImported": "İçe aktarılmayanlar:",
       "chooseDestination": "Seç…",
       "deletePreset": "Ön ayarı sil",
       "destination": "Hedef",
@@ -909,7 +913,8 @@
         "pointColor": "nokta rengi",
         "profileLook": "profil renk ve arama tabloları",
         "virtualCopyName": "sanal kopya adı (yalnızca burada gösterilir)",
-        "whiteBalance": "çekim anı referansı olmayan beyaz dengesi"
+        "whiteBalance": "çekim anı referansı olmayan beyaz dengesi",
+        "unreadableEdit": "okunamayan düzenlemelerin tamamı"
       },
       "sources": {
         "catalogDevelopSettings": "Katalog geliştirme ayarları",
@@ -1090,7 +1095,8 @@
       "videoWorkspace": "Video Çalışma Alanı Düzeni",
       "videoWorkspaceDesc": "Video düzenleme için panel düzeni.",
       "workspace": "Çalışma Alanı Düzeni",
-      "workspaceDesc": "Fotoğraf düzenleme için panel düzeni."
+      "workspaceDesc": "Fotoğraf düzenleme için panel düzeni.",
+      "totalUsed": "RapidRoom bu cihazda {{size}} kullanıyor."
     },
     "general": {
       "autoAdvance": "Puanlamadan Sonra Otomatik İlerle",
@@ -1125,7 +1131,8 @@
       "xmpNamingDesc": "Yeni XMP dosyalarının nasıl adlandırılacağı. RapidRoom her iki adı da okur; bir fotoğrafta ikisi de varsa en son değiştirileni kullanır.",
       "xmpNewestWins": "En Son Değişikliği Al",
       "xmpNewestWinsDesc": "Bir puan, etiket veya anahtar kelime başka bir uygulamada değiştiğinde RapidRoom değişikliği, kaldırmalar dahil, alır. Her iki uygulama da aynı puanı veya etiketi değiştirdiyse en son kaydedilen dosya geçerli olur.",
-      "enableAutoAdvance": "Otomatik İlerlemeyi Etkinleştir"
+      "enableAutoAdvance": "Otomatik İlerlemeyi Etkinleştir",
+      "nativeTitlebarDesc": "RapidRoom'un kendi başlık çubuğu yerine sistemin pencere başlık çubuğunu kullanır."
     },
     "keybinds": {
       "actions": {
@@ -1192,11 +1199,18 @@
         "autoLensCorrection": "Yeni RAW dosyaları için otomatik lens düzeltme",
         "autoLensCorrectionDesc": "Bir RAW fotoğraf ilk açıldığında veya sıfırlandığında mevcut lens düzeltmelerini uygula. Kayıtlı düzenlemeler ayarlarını korur.",
         "enableAutoLensCorrection": "Varsayılan olarak otomatik lens düzeltme kullan"
-      }
+      },
+      "ffmpegDesc": "Video ve sesi çözer ve kodlar. RapidRoom kendi kopyasını içerir.",
+      "restartRequired": "Bu değişiklikleri uygulamak için RapidRoom'u yeniden başlatın."
     },
     "thanks": {
       "list": {
         "u2net": "Yapay zekâ ile gökyüzü ve ön plan algılama özelliklerinde kullanılan sağlam mimariyi sağladığı için."
+      }
+    },
+    "library": {
+      "lightroom": {
+        "stopSyncingMessage": "RapidRoom, {{name}} kataloğundaki değişiklikleri okumayı ve bu kataloğa değişiklik göndermeyi bırakır. Daha önce içe aktarılmış fotoğraflar, anahtar kelimeler ve albümler kalır."
       }
     }
   },
@@ -1270,6 +1284,9 @@
       "speed_other": "Hızı Değiştir",
       "transition_one": "Geçişi Düzenle",
       "transition_other": "Geçişi Düzenle"
+    },
+    "gpuRenderer": {
+      "message": "Video düzenleme için {{setting}} gerekir. {{settings}} › {{category}} bölümünden açın, ardından RapidRoom'u yeniden başlatın."
     }
   },
   "windowControls": {
@@ -1278,5 +1295,10 @@
     "hide": "Gizle",
     "preference": "Pencere denetimleri",
     "preferenceDescription": "Otomatik, bilinen birleştiricilerde desteklenmeyen denetimleri gizler. Her zaman göster ve Gizle, uygulamanın başlık çubuğu denetimlerini geçersiz kılar; Kapat her zaman kullanılabilir."
+  },
+  "immich": {
+    "close": {
+      "message": "Immich'i bekleyen düzenlemeler: {{number}}. Bunlar bu bilgisayarda kalır ve RapidRoom bir sonraki çalıştığında Immich'e erişilebiliyorsa gönderilir."
+    }
   }
 }
