@@ -1444,7 +1444,27 @@ pub fn generate_filename_from_template(
     total: usize,
     file_date: &DateTime<Utc>,
 ) -> String {
-    let facts = crate::library::file_naming::PhotoFacts::new(original_path);
+    let sidecar_path = crate::metadata::sidecar::get_primary_sidecar_path(original_path);
+    generate_filename_for_sidecar(
+        template,
+        original_path,
+        &sidecar_path,
+        sequence,
+        total,
+        file_date,
+    )
+}
+
+/// Like `generate_filename_from_template`, for the virtual copy whose `.rrdata` is `sidecar_path`.
+pub fn generate_filename_for_sidecar(
+    template: &str,
+    original_path: &std::path::Path,
+    sidecar_path: &std::path::Path,
+    sequence: usize,
+    total: usize,
+    file_date: &DateTime<Utc>,
+) -> String {
+    let facts = crate::library::file_naming::PhotoFacts::of_sidecar(original_path, sidecar_path);
     crate::library::file_naming::render_lenient(
         template,
         &crate::library::file_naming::NamingContext {

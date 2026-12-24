@@ -46,6 +46,7 @@ const MIN_MEMBER_WIDTH: usize = 2;
 /// Metadata of one photo, read only when a template asks for it.
 pub struct PhotoFacts {
     source_path: std::path::PathBuf,
+    sidecar_path: std::path::PathBuf,
     sidecar: OnceCell<ImageMetadata>,
     shown: OnceCell<ImageMetadata>,
     exif: OnceCell<HashMap<String, String>>,
@@ -53,8 +54,15 @@ pub struct PhotoFacts {
 
 impl PhotoFacts {
     pub fn new(source_path: &Path) -> Self {
+        let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(source_path);
+        Self::of_sidecar(source_path, &sidecar)
+    }
+
+    /// The facts of the photo, or of the virtual copy whose `.rrdata` is `sidecar_path`.
+    pub fn of_sidecar(source_path: &Path, sidecar_path: &Path) -> Self {
         PhotoFacts {
             source_path: source_path.to_path_buf(),
+            sidecar_path: sidecar_path.to_path_buf(),
             sidecar: OnceCell::new(),
             shown: OnceCell::new(),
             exif: OnceCell::new(),
@@ -69,6 +77,7 @@ impl PhotoFacts {
     ) -> Self {
         PhotoFacts {
             source_path: source_path.to_path_buf(),
+            sidecar_path: crate::metadata::sidecar::get_primary_sidecar_path(source_path),
             shown: OnceCell::from(sidecar.clone()),
             sidecar: OnceCell::from(sidecar),
             exif: OnceCell::from(exif),
@@ -76,11 +85,8 @@ impl PhotoFacts {
     }
 
     fn sidecar(&self) -> &ImageMetadata {
-        self.sidecar.get_or_init(|| {
-            crate::metadata::sidecar::load_sidecar(
-                &crate::metadata::sidecar::get_primary_sidecar_path(&self.source_path),
-            )
-        })
+        self.sidecar
+            .get_or_init(|| crate::metadata::sidecar::load_sidecar(&self.sidecar_path))
     }
 
     /// The values the library shows, some of which may only be in the `.xmp`.
@@ -88,7 +94,7 @@ impl PhotoFacts {
         self.shown.get_or_init(|| {
             crate::metadata::xmp::rapidroom::with_shown_values(
                 &self.source_path,
-                &crate::metadata::sidecar::get_primary_sidecar_path(&self.source_path),
+                &self.sidecar_path,
                 self.sidecar().clone(),
             )
         })
@@ -122,12 +128,9 @@ impl PhotoFacts {
             if let Some(exif) = self.sidecar().exif.clone() {
                 return exif;
             }
-            crate::metadata::sidecar::load_sidecar_with_exif(
-                &crate::metadata::sidecar::get_primary_sidecar_path(&self.source_path),
-                &self.source_path,
-            )
-            .exif
-            .unwrap_or_default()
+            crate::metadata::sidecar::load_sidecar_with_exif(&self.sidecar_path, &self.source_path)
+                .exif
+                .unwrap_or_default()
         })
     }
 
