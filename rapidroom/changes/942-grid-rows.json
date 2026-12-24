@@ -1,0 +1,13 @@
+{
+  "id": "942-grid-rows",
+  "title": "Up and Down in the library grid move by one row again",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Up and Down in the library grid select the photo above or below again. Since the upstream sync of 14 December they moved to the previous or next photo, like Left and Right."
+}

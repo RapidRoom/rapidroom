@@ -37,7 +37,7 @@ export interface SimilaritySearch {
   weak: boolean;
 }
 
-interface LibraryGridLayout {
+export interface LibraryGridLayout {
   rows: Array<{ type: string; images?: ImageFile[]; justifiedWidths?: number[] }>;
   itemWidth: number;
   gap: number;
@@ -99,7 +99,6 @@ interface LibraryState {
   libraryScrollTop: number;
   listColumnWidths: ColumnWidths;
   libraryGridLayout: LibraryGridLayout | null;
-  libraryGridRows: Array<Array<{ path: string; center: number }>>;
 
   // Navigation History
   navHistory: NavHistoryItem[];
@@ -160,7 +159,6 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   isViewLoading: false,
   libraryScrollTop: 0,
   libraryGridLayout: null,
-  libraryGridRows: [],
   listColumnWidths: {
     thumbnail: 4,
     name: 20,
