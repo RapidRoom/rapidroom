@@ -927,7 +927,7 @@ pub(crate) fn xmp_only_metadata(path: &Path) -> Option<ImageMetadata> {
     }
     first_sidecar(path)
         .ok()
-        .filter(|metadata| metadata.meta != Meta::default())
+        .filter(|metadata| metadata.meta != Default::default())
 }
 
 /// The metadata a writer changes, for a caller that holds the sidecar lock: the stored one, or
