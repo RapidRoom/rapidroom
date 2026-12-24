@@ -638,7 +638,7 @@
       "edit_many": "Modifier les ajustements de {{count}} photos",
       "edit_one": "Modifier les ajustements de {{count}} photo",
       "edit_other": "Modifier les ajustements de {{count}} photos",
-      "gone": "Impossible d'annuler ou de rétablir : les autres ajustements ne sont plus en mémoire",
+      "gone": "Impossible d'annuler ou de rétablir : RapidRoom n'a plus ces ajustements en mémoire",
       "lens_many": "Corriger l'objectif de {{count}} photos",
       "lens_one": "Corriger l'objectif de {{count}} photo",
       "lens_other": "Corriger l'objectif de {{count}} photos",

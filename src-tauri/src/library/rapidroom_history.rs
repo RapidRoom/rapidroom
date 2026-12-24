@@ -463,6 +463,43 @@ pub(crate) fn append_history_locked(
     append_step_locked(sidecar, before, after, label, actor)
 }
 
+/// A Library undo or redo of the step from `before` to `after`. It moves to the step that already
+/// holds `after`: with a new step, the Editor's next undo would bring the undone edits back.
+pub(crate) fn step_history_locked(
+    sidecar: &Path,
+    source: &Path,
+    before: &Value,
+    after: &Value,
+    undo: bool,
+) -> Result<(), String> {
+    if let Some(mut history) = read_document(&history_path(sidecar))? {
+        let holds = |step: &HistoryStep, adjustments: &Value| {
+            !crate::metadata::history::has_changes(source, &step.adjustments, adjustments)
+        };
+        let index = history.current_index();
+        let target = if undo {
+            history.steps[..index]
+                .iter()
+                .rev()
+                .find(|step| holds(step, after))
+        } else {
+            history.steps[index + 1..]
+                .iter()
+                .find(|step| holds(step, after))
+        };
+        if let Some(target) = target.filter(|_| holds(history.current(), before)) {
+            history.current_step_id = target.id;
+            return write_document(sidecar, &mut history);
+        }
+    }
+    let label = if undo {
+        "Undo (Library)"
+    } else {
+        "Redo (Library)"
+    };
+    append_history_locked(sidecar, before, after, label, Actor::User)
+}
+
 // A Style can change the stack without changing the rendered controls.
 pub(crate) fn append_style_history_locked(
     sidecar: &Path,

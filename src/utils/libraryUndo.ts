@@ -37,7 +37,8 @@ export const recordLibraryChange = (change: LibraryChange) => {
   debouncedSetHistory.flush();
   recordings += 1;
   useLibraryHistory.setState(({ past }) => ({
-    past: [...past, { change, at: askedAt() }].slice(-HISTORY_LIMIT),
+    // A change that waited for values comes before what the user did meanwhile.
+    past: [...past, { change, at: askedAt() }].sort((a, b) => a.at - b.at).slice(-HISTORY_LIMIT),
     future: [],
   }));
 };

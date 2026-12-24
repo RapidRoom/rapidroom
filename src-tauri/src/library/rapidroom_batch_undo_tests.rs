@@ -1,4 +1,5 @@
 use super::*;
+use crate::library::rapidroom_history::read_history;
 use crate::library::sidecars::{apply_adjustments_to_path, reset_adjustments_for_path};
 use crate::metadata::sidecar::{apply_user_rating, update_sidecar_file};
 use serde_json::json;
@@ -258,4 +259,46 @@ fn photo_already_taken_back_in_the_editor_is_no_later_edit() {
     .unwrap();
     let undone = swap(109, true);
     assert_eq!((undone.restored.len(), undone.skipped), (0, 0));
+}
+
+#[test]
+fn undo_and_redo_move_along_the_saved_history() {
+    let shots = Shots::new(&[
+        None,
+        Some(json!({"version": 1, "rating": 0, "adjustments": {"exposure": 1.0}})),
+    ]);
+    shots.paste(111, json!({"contrast": 12.5}));
+    let read = |index: usize| {
+        let history = read_history(&shots.sidecar(index)).history.unwrap();
+        (
+            history.steps.len(),
+            history.current().adjustments["contrast"].as_f64(),
+        )
+    };
+    let pasted = [read(0), read(1)];
+    assert_eq!(pasted, [(2, Some(12.5)), (2, Some(12.5))]);
+    swap(111, true);
+    // With a new step for the undo, the Editor's next undo would paste again.
+    assert_eq!([read(0), read(1)], [(2, None), (2, None)]);
+    swap(111, false);
+    assert_eq!([read(0), read(1)], pasted);
+}
+
+#[test]
+fn a_failed_save_does_not_make_a_later_edit_part_of_the_batch() {
+    let shots = Shots::new(&[Some(
+        json!({"version": 1, "rating": 0, "adjustments": {"exposure": 1.0}}),
+    )]);
+    shots.paste(112, json!({"contrast": 12.5}));
+    let edited = |m: &mut ImageMetadata| m.adjustments["exposure"] = json!(2.0);
+    update_sidecar_file(&shots.sidecar(0), edited).unwrap();
+    let marks = [BatchMark {
+        id: 112,
+        undone: false,
+    }];
+    in_batch(&marks, &shots.paths[0], || {
+        drop(note_write(&shots.sidecar(0)));
+    });
+    assert_eq!(swap(112, true).skipped, 1);
+    assert_eq!(shots.read(0)["adjustments"]["exposure"], 2.0);
 }

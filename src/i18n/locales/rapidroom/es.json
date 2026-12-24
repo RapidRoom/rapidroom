@@ -638,7 +638,7 @@
       "edit_many": "Cambiar los ajustes de {{count}} fotos",
       "edit_one": "Cambiar los ajustes de {{count}} foto",
       "edit_other": "Cambiar los ajustes de {{count}} fotos",
-      "gone": "Esto ya no se puede deshacer ni rehacer: los otros ajustes ya no están en la memoria",
+      "gone": "Esto ya no se puede deshacer ni rehacer: RapidRoom ya no tiene esos ajustes en la memoria",
       "lens_many": "Corregir la lente de {{count}} fotos",
       "lens_one": "Corregir la lente de {{count}} foto",
       "lens_other": "Corregir la lente de {{count}} fotos",

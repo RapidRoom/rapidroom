@@ -11,17 +11,23 @@ import { useUIStore } from '../../store/useUIStore';
 import { editHistory } from '../../store/videoIntegration';
 import { mockCommand, resetTauriMock } from '../../test/tauriMock';
 import type { SelectedImage } from '../../types/editor';
+import { Invokes } from '../../types/invokes';
+import type { ImageFile } from '../../types/library';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../adjustments';
 import type { BatchMark } from '../autoSyncBatch';
 import { markEditorDraftLoaded, waitForPendingEditorSaves } from '../editorAutosave';
 import {
+  forgetLibraryChanges,
   nextLibraryRedo,
   nextLibraryUndo,
+  recordLibraryChange,
   redoLibraryChange,
   undoLibraryChange,
   useLibraryHistory,
 } from '../libraryUndo';
 import { loadSavedHistory } from '../savedHistory';
+import { startBatchEdit, undoBatchEdit } from './batchEdits';
+import { runWhenRead } from './pendingValues';
 
 vi.mock('i18next', () => ({
   default: {
@@ -296,4 +302,36 @@ it('says that a batch dropped from memory cannot be undone, and leaves the older
   expect(disk.get(open)).toMatchObject({ contrast: 40 });
   expect(nextLibraryUndo()).toBe(older);
   expect(nextLibraryRedo()).toBeNull();
+});
+
+it('stays one step in the Editor when an older rating is written after the paste', async () => {
+  const image = { path: other, is_pending: true, keywords: [], rating: 0 } as unknown as ImageFile;
+  let answer = (_: unknown) => {};
+  mockCommand(Invokes.ReadPendingValues, () => new Promise((resolve) => (answer = resolve)));
+  useLibraryStore.setState({ imageList: [image], imageRatings: {} });
+  openPhoto(open);
+  const rate = vi.fn(() =>
+    recordLibraryChange({ label: 'rating', undo: () => Promise.resolve(), redo: () => Promise.resolve() }),
+  );
+  expect(runWhenRead([other], rate)).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await paste([open, other]);
+  answer([{ ...image, is_pending: undefined }]);
+  await vi.waitFor(() => expect(rate).toHaveBeenCalled());
+
+  editHistory().undo();
+  await vi.waitFor(() => expect(nextLibraryRedo()).not.toBeNull());
+  expect([disk.get(open), disk.get(other)]).toEqual([{ exposure: 1 }, null]);
+  expect(nextLibraryUndo()?.label).toBe('rating');
+  useLibraryStore.setState({ imageList: [] });
+});
+
+it('the Undo button of a Style does nothing once a rename has given its paths to other photos', async () => {
+  const step = startBatchEdit('style', [other], false)!;
+  write(other, { contrast: 20 }, [{ id: step.id, undone: false }]);
+  await step.finish(Promise.resolve());
+  forgetLibraryChanges();
+  await undoBatchEdit(step);
+  expect(disk.get(other)).toEqual({ contrast: 20 });
+  expect(toast.error).toHaveBeenCalledWith('library.batchEdits.gone');
 });

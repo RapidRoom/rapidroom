@@ -619,7 +619,7 @@
       "auto_other": "{{count}} Fotos automatisch anpassen",
       "edit_one": "Einstellungen von {{count}} Foto ändern",
       "edit_other": "Einstellungen von {{count}} Fotos ändern",
-      "gone": "Das lässt sich nicht mehr rückgängig machen oder wiederholen: Die anderen Einstellungen sind nicht mehr im Speicher",
+      "gone": "Das lässt sich nicht mehr rückgängig machen oder wiederholen: RapidRoom hat diese Einstellungen nicht mehr im Speicher",
       "lens_one": "Objektiv von {{count}} Foto korrigieren",
       "lens_other": "Objektiv von {{count}} Fotos korrigieren",
       "paste_one": "Einstellungen in {{count}} Foto einfügen",

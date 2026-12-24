@@ -217,6 +217,13 @@ export const joinBatchEdit = (edit: BatchEdit | null, update: () => void) => {
 /** For an Undo button that stays: also undoes a batch that isn't the newest step any more. */
 export const undoBatchEdit = async ({ change }: BatchEdit) => {
   if (nextLibraryUndo() === change) return undoLibraryChange(change);
+  const { past, future } = useLibraryHistory.getState();
+  if (future.some((undone) => undone.change === change)) return;
+  // Forgotten, for example by a rename: another photo can have the path now.
+  if (!past.some((recorded) => recorded.change === change)) {
+    toast.error(i18n.t('library.batchEdits.gone'));
+    return;
+  }
   forgetLibraryChange(change);
   await change.undo();
 };

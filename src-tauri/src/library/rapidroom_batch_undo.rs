@@ -7,8 +7,11 @@
 use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::AppState;
 use crate::library::file_ops::write_file_atomic_unmerged;
-use crate::library::rapidroom_history::{Actor, append_history_locked, emit_warning};
-use crate::library::sidecars::{BatchSidecarFailure, ensure_online, parse_virtual_path};
+use crate::library::rapidroom_history::{emit_warning, step_history_locked};
+use crate::library::sidecars::{
+    BatchSidecarFailure, apply_raw_defaults_and_resolve_auto_lens, ensure_online,
+    parse_virtual_path,
+};
 use crate::library::thumbnails::{add_to_thumbnail_queue, stream_thumbnail_regeneration};
 use crate::metadata::history::{has_changes, head};
 use crate::metadata::sidecar::{
@@ -122,6 +125,10 @@ impl Drop for NotedWrite<'_> {
             return;
         };
         let after = edits_of(&document);
+        // Also a write that failed: what the photo holds then may be a later edit.
+        if self.before == after {
+            return;
+        }
         let written = hashes(&after);
         let mut batches = batches();
         for mark in &self.marks {
@@ -133,7 +140,7 @@ impl Drop for NotedWrite<'_> {
                 if photo.undone == mark.undone {
                     photo.written = written.clone();
                 }
-            } else if !mark.undone && self.before != after {
+            } else if !mark.undone {
                 let source = parse_virtual_path(&self.path).0;
                 photos.insert(
                     self.path.clone(),
@@ -152,19 +159,27 @@ impl Drop for NotedWrite<'_> {
 
 /// The batches that left the photo's saved edits as they are now, for the Editor that loads them.
 pub(crate) fn marks_of(path: &str) -> Vec<BatchMark> {
-    let sidecar = parse_virtual_path(path).1;
-    let batches = batches();
-    let mut saved = None;
-    let marks = batches.kept.iter().filter_map(|(&id, photos)| {
-        let photo = photos.get(path)?;
-        let saved =
-            saved.get_or_insert_with(|| Some(hashes(&edits_of(&sidecar_document(&sidecar).ok()?))));
-        (saved.as_ref() == Some(&photo.written)).then_some(BatchMark {
-            id,
-            undone: photo.undone,
+    let noted: Vec<_> = batches()
+        .kept
+        .iter()
+        .filter_map(|(&id, photos)| {
+            let Photo {
+                undone, written, ..
+            } = photos.get(path)?;
+            let undone = *undone;
+            Some((BatchMark { id, undone }, written.clone()))
         })
-    });
-    marks.collect()
+        .collect();
+    if noted.is_empty() {
+        return Vec::new();
+    }
+    // Read without the lock: on a hanging share it would stop every other batch.
+    let Ok(document) = sidecar_document(&parse_virtual_path(path).1) else {
+        return Vec::new();
+    };
+    let saved = hashes(&edits_of(&document));
+    let current = noted.into_iter().filter(|(_, written)| *written == saved);
+    current.map(|(mark, _)| mark).collect()
 }
 
 /// A background AI result finished what the batch asked for; it is not an edit of the user.
@@ -233,17 +248,25 @@ fn swap_photo(id: u64, path: &str, undo: bool, settings: &AppSettings) -> Result
         photo.undone = undo;
     }
 
-    let shown = |adjustments: &Value| match adjustments {
-        Value::Null => crate::render::adjustment_utils::default_adjustments(&source),
-        edited => edited.clone(),
-    };
-    let label = if undo {
-        "Undo (Library)"
-    } else {
-        "Redo (Library)"
+    // As the batch commands and the Editor resolve them.
+    let shown = |adjustments: &Value| {
+        let mut metadata = metadata.clone();
+        metadata.adjustments = adjustments.clone();
+        let lens_db = crate::adjustments::lens_correction::database();
+        apply_raw_defaults_and_resolve_auto_lens(
+            &mut metadata,
+            &source,
+            &sidecar,
+            settings,
+            lens_db,
+        );
+        match metadata.adjustments {
+            Value::Null => crate::render::adjustment_utils::default_adjustments(&source),
+            resolved => resolved,
+        }
     };
     let (before, after) = (shown(&current[0]), shown(&next[0]));
-    let warning = append_history_locked(&sidecar, &before, &after, label, Actor::User).err();
+    let warning = step_history_locked(&sidecar, &source, &before, &after, undo).err();
     if settings.enable_xmp_sync.unwrap_or(false) {
         let create = settings.create_xmp_if_missing.unwrap_or(false);
         crate::metadata::xmp::sync_metadata_to_xmp(&source, &sidecar, &metadata, create);
@@ -300,7 +323,7 @@ fn swap_photos(
 }
 
 /// Called once a batch is done: how many photos it visibly changed.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn count_batch_edits(id: u64) -> usize {
     let mut batches = batches();
     batches.drop_oldest(MAX_BYTES);

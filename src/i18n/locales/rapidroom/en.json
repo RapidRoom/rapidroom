@@ -599,7 +599,7 @@
       "auto_other": "Auto adjust {{count}} photos",
       "edit_one": "Change the edits of {{count}} photo",
       "edit_other": "Change the edits of {{count}} photos",
-      "gone": "This can’t be undone or redone any more: the other edits are no longer in memory",
+      "gone": "This can’t be undone or redone any more: RapidRoom no longer has those edits in memory",
       "lens_one": "Correct the lens of {{count}} photo",
       "lens_other": "Correct the lens of {{count}} photos",
       "paste_one": "Paste edits onto {{count}} photo",
