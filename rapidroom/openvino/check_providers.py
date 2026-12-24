@@ -10,8 +10,9 @@ runtime's C API, and fails with the runtime's own message.
   check_providers.py --download <new folder> ...   first fill the folder with the runtime and
                                                    WebGPU plugin pinned in src-tauri/build.rs
 
-OpenVINO only offers Intel devices. On another processor its plugin must still register, and the
-result says that no model ran on it.
+OpenVINO's plugin only offers Intel devices. On another processor it must still register, and the
+result says that no model ran on it. There the app calls OpenVINO's own C API instead, so that is
+loaded, and with --run given a model, on every processor.
 
 WebGPU needs a Vulkan driver for --run; Mesa's software driver (lavapipe) is enough.
 """
@@ -22,6 +23,7 @@ from pathlib import Path
 import re
 import struct
 import sys
+import tempfile
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,6 +32,7 @@ PLUGINS = {
     'WebGpuExecutionProvider': 'libonnxruntime_providers_webgpu.so',
     'OpenVINOExecutionProvider': 'openvino-cpu/runtime/libonnxruntime_providers_openvino_plugin.so',
 }
+OPENVINO_C = 'openvino-cpu/runtime/libopenvino_c.so.2651'
 API_VERSION = 22
 # Positions in OrtApi (onnxruntime_c_api.h). ONNX Runtime only ever appends to this table.
 API = {
@@ -126,6 +129,43 @@ class Runtime:
             raise RuntimeError(f'wrong result {values}')
 
 
+def check_direct(path, run):
+    """OpenVINO through its C API on the CPU, as the app uses it when the plugin has no CPU device."""
+    class Property(ctypes.Structure):
+        _fields_ = [('key', ctypes.c_char_p), ('value', ctypes.c_char_p)]
+    class Shape(ctypes.Structure):
+        _fields_ = [('rank', ctypes.c_int64), ('dims', ctypes.POINTER(ctypes.c_int64))]
+    library = ctypes.CDLL(str(path))
+    library.ov_get_last_err_msg.restype = ctypes.c_char_p
+    def call(name, *arguments):
+        status = getattr(library, name)(*arguments)
+        if status:
+            raise RuntimeError(f'{name} failed ({status}): {(library.ov_get_last_err_msg() or b"").decode()}')
+    def create(name, *arguments):
+        result = ctypes.c_void_p()
+        call(name, *arguments, ctypes.byref(result))
+        return result
+    core = create('ov_core_create')
+    if not run:
+        return
+    with tempfile.NamedTemporaryFile(suffix='.onnx') as file:
+        file.write(model())
+        file.flush()
+        properties = (Property * 1)((b'INFERENCE_PRECISION_HINT', b'f32'))
+        compiled = create('ov_core_compile_model_from_file_props', core, file.name.encode(), b'CPU',
+                          ctypes.c_size_t(1), properties)
+    request = create('ov_compiled_model_create_infer_request', compiled)
+    source = (ctypes.c_float * 4)(0, 1, 2, -3)
+    shape = Shape(1, (ctypes.c_int64 * 1)(4))
+    call('ov_infer_request_set_input_tensor_by_index', request, ctypes.c_size_t(0),
+         create('ov_tensor_create_from_host_ptr', 4, shape, source))  # 4 is F32
+    call('ov_infer_request_infer', request)
+    result = create('ov_tensor_data', create('ov_infer_request_get_output_tensor_by_index', request, ctypes.c_size_t(0)))
+    values = list(ctypes.cast(result, ctypes.POINTER(ctypes.c_float))[:4])
+    if values != [0, 2, 6, 6]:
+        raise RuntimeError(f'wrong result {values}')
+
+
 def check_origin(plugin):
     """The plugin's own libraries must come from its folder, not from a copy elsewhere (LD_LIBRARY_PATH)."""
     folder = plugin.parent.resolve()
@@ -157,6 +197,15 @@ def check(resources, run=False):
         except RuntimeError as error:
             raise RuntimeError(f'{provider} does not work with ONNX Runtime {runtime.version}: {error}') from None
         found[provider] = len(devices)
+    try:
+        if not (resources / OPENVINO_C).is_file():
+            raise RuntimeError(f'{OPENVINO_C} is missing')
+        check_direct(resources / OPENVINO_C, run)
+        check_origin(resources / OPENVINO_C)
+        if run:
+            ran.append('OpenVINO without the plugin')
+    except (RuntimeError, OSError) as error:
+        raise RuntimeError(f'OpenVINO without its plugin does not work: {error}') from None
     return {'onnxruntime': runtime.version, 'devices': found, 'ran_a_model': ran}
 
 
