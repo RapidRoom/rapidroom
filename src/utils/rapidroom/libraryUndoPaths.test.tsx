@@ -1,11 +1,26 @@
 // @vitest-environment jsdom
+import { toast } from 'react-toastify';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { JobKind, useProcessStore } from '../../store/useProcessStore';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
-import { copyFilesInto } from '../libraryOps';
-import { nextLibraryUndo, undoLibraryChange, useLibraryHistory } from '../libraryUndo';
+import { copyFilesInto, copyFolder, moveFiles, moveFolder, parentFolder } from '../libraryOps';
+import {
+  nextLibraryRedo,
+  nextLibraryUndo,
+  recordLibraryChange,
+  redoLibraryChange,
+  undoLibraryChange,
+  useLibraryHistory,
+} from '../libraryUndo';
+import { pasteFiles } from './pasteFiles';
 
-vi.mock('i18next', () => ({ default: { t: (key: string) => key, language: 'en' } }));
+vi.mock('i18next', () => ({
+  default: {
+    t: (key: string, options?: { count?: number }) => `${key} ${options?.count ?? ''}`.trim(),
+    language: 'en',
+  },
+}));
 vi.mock('react-toastify', () => {
   const toast = Object.assign(vi.fn(), {
     error: vi.fn(),
@@ -18,42 +33,227 @@ vi.mock('react-toastify', () => {
   return { toast };
 });
 
-const summary = (created: string[], failed = 0) => ({
-  completed: created.length,
-  renamed: 0,
-  identicalSkipped: 0,
-  failed,
-  errors: [],
-  created,
-});
+const disk = new Map<string, string>();
+const copied = new Map<string, string>();
+/** Photos the backend can't copy or move. */
+const locked = new Set<string>();
 
-const deleted = () =>
-  invoke.mock.calls.filter(([command]) => command === Invokes.DeleteFilesFromDisk).map(([, args]) => args?.paths);
+const files = () => Object.fromEntries([...disk].sort());
+const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+const outcome = { trashed: 1, notTrashed: [], unfinishedRequests: [], trashError: null, network: false };
+
+// Behaves like copy_files, move_files, copy_folder, move_folder and rapidroom_copy_undo.rs.
+const mockDisk = () => {
+  mockCommand(Invokes.CopyFiles, (args) => {
+    const created: string[] = [];
+    let failed = 0;
+    for (const source of args?.sourcePaths as string[]) {
+      if (locked.has(source) || !disk.has(source)) {
+        failed += 1;
+        continue;
+      }
+      let target = `${args?.destinationFolder}/${nameOf(source)}`;
+      while (disk.has(target)) target += '-2';
+      disk.set(target, disk.get(source)!);
+      copied.set(target, disk.get(source)!);
+      created.push(target);
+    }
+    return { completed: created.length, renamed: 0, identicalSkipped: 0, failed, errors: [], created };
+  });
+  mockCommand('undo_copied_files', (args) => {
+    const present = (args?.paths as string[]).filter((path) => disk.has(path));
+    const changed = present.filter((path) => disk.get(path) !== copied.get(path));
+    present.filter((path) => !changed.includes(path)).forEach((path) => disk.delete(path));
+    return { ...outcome, changed };
+  });
+  mockCommand(Invokes.MoveFiles, (args) => {
+    const moved: Record<string, string> = {};
+    for (const source of args?.sourcePaths as string[]) {
+      const target = `${args?.destinationFolder}/${nameOf(source)}`;
+      if (locked.has(source) || !disk.has(source) || disk.has(target)) return { moved, error: `cannot move ${source}` };
+      disk.set(target, disk.get(source)!);
+      disk.delete(source);
+      moved[source] = target;
+    }
+    return { moved, error: null };
+  });
+  mockCommand(Invokes.VideoExistingFiles, (args) => (args?.paths as string[]).filter((path) => disk.has(path)));
+  const transferFolder = (from: string, into: string, keep: boolean) => {
+    const target = `${into.replace(/\/$/, '')}/${nameOf(from)}`;
+    for (const [path, content] of [...disk].filter(([path]) => path.startsWith(`${from}/`))) {
+      disk.set(target + path.slice(from.length), content);
+      if (!keep) disk.delete(path);
+    }
+    return target;
+  };
+  mockCommand(Invokes.CopyFolder, ({ path, destination } = {}) => transferFolder(`${path}`, `${destination}`, true));
+  mockCommand(Invokes.MoveFolder, ({ path, destination } = {}) => transferFolder(`${path}`, `${destination}`, false));
+  mockCommand('undo_copied_folder', (args) => {
+    const inside = [...disk.keys()].filter((path) => path.startsWith(`${args?.path}/`));
+    if (inside.some((path) => disk.get(path) === 'added')) return null;
+    inside.forEach((path) => disk.delete(path));
+    return outcome;
+  });
+};
+
+const recordOlderStep = () => {
+  const undo = vi.fn(() => Promise.resolve());
+  recordLibraryChange({ label: 'rating', undo, redo: () => Promise.resolve() });
+  return undo;
+};
+
+const setClipboard = (paths: string[]) => useProcessStore.setState({ copiedFilePaths: paths });
 
 beforeEach(() => {
   resetTauriMock();
-  invoke.mockClear();
+  vi.clearAllMocks();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
   useLibraryHistory.setState({ past: [], future: [] });
-  mockCommand(Invokes.DeleteFilesFromDisk, () => ({
-    trashed: 1,
-    notTrashed: [],
-    unfinishedRequests: [],
-    trashError: null,
-    network: false,
-  }));
+  disk.clear();
+  copied.clear();
+  locked.clear();
+  for (const name of ['1', '2', '3']) disk.set(`/a/${name}`, `photo ${name}`);
+  disk.set('/b/1', 'another photo');
+  mockDisk();
 });
 
-it('undo of a copy trashes only the photos the copy created', async () => {
-  mockCommand(Invokes.CopyFiles, () => summary(['/b/DSC1-2.ARW']));
-  await copyFilesInto(['/a/DSC1.ARW', '/a/DSC2.ARW'], '/b');
+it('undo and redo of a pasted copy touch only the photos the copy created', async () => {
+  const before = files();
+  setClipboard(['/a/1', '/a/2?vc=x', '/a/2']);
+  await pasteFiles(JobKind.Copy, '/b');
+  const after = files();
+  expect(after).toEqual({ ...before, '/b/1-2': 'photo 1', '/b/2': 'photo 2' });
+  expect(nextLibraryUndo()?.label).toBe('library.navigator.actions.copyFiles 2');
+
   await undoLibraryChange();
-  expect(deleted()).toEqual([['/b/DSC1-2.ARW']]);
+  expect(files()).toEqual(before);
+  await redoLibraryChange();
+  expect(files()).toEqual(after);
+  await undoLibraryChange();
+  expect(files()).toEqual(before);
+  expect(useProcessStore.getState().copiedFilePaths).toHaveLength(3);
 });
 
-it('a copy that created nothing leaves nothing to undo', async () => {
-  for (const failed of [0, 1]) {
-    mockCommand(Invokes.CopyFiles, () => summary([], failed));
-    await copyFilesInto(['/a/DSC1.ARW'], '/b');
-    expect(nextLibraryUndo()).toBeNull();
-  }
+it('a copy next to the original gets an undo step', async () => {
+  const before = files();
+  setClipboard(['/a/1']);
+  await pasteFiles(JobKind.Copy, '/a');
+  expect(files()).toEqual({ ...before, '/a/1-2': 'photo 1' });
+  await undoLibraryChange();
+  expect(files()).toEqual(before);
+});
+
+it('a copy that failed halfway takes back what was copied, and one that created nothing records no step', async () => {
+  const before = files();
+  locked.add('/a/2');
+  await copyFilesInto(['/a/1', '/a/2'], '/b');
+  expect(nextLibraryUndo()?.label).toBe('library.navigator.actions.copyFiles 1');
+  await undoLibraryChange();
+  expect(files()).toEqual(before);
+
+  useLibraryHistory.setState({ past: [], future: [] });
+  await copyFilesInto(['/a/2'], '/b');
+  expect(nextLibraryUndo()).toBeNull();
+});
+
+it('a copy that somebody changed stays, is named, and is not copied a second time by a redo', async () => {
+  await copyFilesInto(['/a/2', '/a/3'], '/b');
+  disk.set('/b/3', 'changed');
+  await undoLibraryChange();
+  expect(files()).toMatchObject({ '/b/3': 'changed' });
+  expect(disk.has('/b/2')).toBe(false);
+  expect(toast.info).toHaveBeenCalledWith('library.changedCopiesStay');
+  expect(nextLibraryRedo()).toBeNull();
+});
+
+it('undo and redo of a pasted move bring every photo back to its own folder', async () => {
+  disk.set('/c/4', 'photo 4');
+  const before = files();
+  setClipboard(['/a/2', '/c/4']);
+  await pasteFiles(JobKind.Move, '/b');
+  const after = files();
+  expect(after).toEqual({
+    '/a/1': 'photo 1',
+    '/a/3': 'photo 3',
+    '/b/1': 'another photo',
+    '/b/2': 'photo 2',
+    '/b/4': 'photo 4',
+  });
+  expect(useProcessStore.getState().copiedFilePaths).toEqual([]);
+
+  await undoLibraryChange();
+  expect(files()).toEqual(before);
+  await redoLibraryChange();
+  expect(files()).toEqual(after);
+});
+
+it('a move that stopped halfway takes back what was moved and leaves the rest on the clipboard', async () => {
+  const before = files();
+  setClipboard(['/a/2', '/a/1', '/a/3']);
+  await pasteFiles(JobKind.Move, '/b');
+  expect(toast.error).toHaveBeenCalledWith('contextMenus.toasts.failedMove');
+  expect(useProcessStore.getState().copiedFilePaths).toEqual(['/a/1', '/a/3']);
+  expect(nextLibraryUndo()?.label).toBe('library.navigator.actions.moveFiles 1');
+  await undoLibraryChange();
+  expect(files()).toEqual(before);
+});
+
+it('a photo that cannot go back keeps the step, and no older step runs before it', async () => {
+  const older = recordOlderStep();
+  await moveFiles(['/a/2', '/a/3'], '/b');
+  disk.set('/a/3', 'a new photo with that name');
+  await undoLibraryChange();
+  await undoLibraryChange();
+  expect(files()).toMatchObject({ '/a/2': 'photo 2', '/a/3': 'a new photo with that name', '/b/3': 'photo 3' });
+  expect(older).not.toHaveBeenCalled();
+
+  disk.delete('/a/3');
+  await undoLibraryChange();
+  expect(files()).toMatchObject({ '/a/2': 'photo 2', '/a/3': 'photo 3' });
+  await undoLibraryChange();
+  expect(older).toHaveBeenCalledOnce();
+});
+
+it('when a moved photo is gone the others go back, and older steps that name it end', async () => {
+  const older = recordOlderStep();
+  await moveFiles(['/a/2', '/a/3'], '/b');
+  disk.delete('/b/3');
+  await undoLibraryChange();
+  expect(files()).toEqual({ '/a/1': 'photo 1', '/a/2': 'photo 2', '/b/1': 'another photo' });
+  await undoLibraryChange();
+  expect(older).not.toHaveBeenCalled();
+});
+
+it('undo and redo of a moved and of a copied folder', async () => {
+  const before = files();
+  await moveFolder('/a', '/b');
+  const moved = files();
+  expect(moved).toMatchObject({ '/b/a/1': 'photo 1', '/b/1': 'another photo' });
+  await undoLibraryChange();
+  expect(files()).toEqual(before);
+  await redoLibraryChange();
+  expect(files()).toEqual(moved);
+  await undoLibraryChange();
+
+  await copyFolder('/a', '/b');
+  const copy = files();
+  expect(Object.keys(copy)).toHaveLength(7);
+  await undoLibraryChange();
+  expect(files()).toEqual(before);
+  await redoLibraryChange();
+  expect(files()).toEqual(copy);
+  disk.set('/b/a/new', 'added');
+  await undoLibraryChange();
+  expect(files()).toEqual({ ...copy, '/b/a/new': 'added' });
+  expect(toast.info).toHaveBeenCalledWith('library.changedCopiesStay');
+  expect(invoke).not.toHaveBeenCalledWith(Invokes.DeleteFolder, expect.anything());
+});
+
+it.each([
+  ['/photos/trip/1.raw', '/photos/trip'],
+  ['/photos', '/'],
+  ['D:\\photos\\1.raw', 'D:\\photos'],
+  ['D:\\photos', 'D:\\'],
+])('the undo of a move sends %s back into %s', (path, folder) => {
+  expect(parentFolder(path)).toBe(folder);
 });

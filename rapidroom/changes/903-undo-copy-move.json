@@ -1,0 +1,13 @@
+{
+  "id": "903-undo-copy-move",
+  "title": "Ctrl+Z in the Library takes back copying and moving photos and folders",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Pasting photos (folder menu, grid menu, Ctrl+Shift+V) and dropping photos or folders on a folder now record an undo step. Undoing a copy moves only the files that the copy created to the trash; a copy that was changed or replaced since stays whole and is named. A copied folder goes only while it holds nothing but the copy. Undoing a move never replaces a file; when something cannot go back, the step stays and no older step runs before it. If a copy or move stops halfway, the step covers what was really copied or moved, and photos that were not moved stay on the clipboard."
+}

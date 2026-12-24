@@ -461,6 +461,7 @@
   "library": {
     "keywordListUnreadable": "The keyword list {{file}} can’t be read. Until it is repaired, keywords can’t be edited, exports get no keywords and .xmp files are not updated. Removing the file makes all private keywords public.",
     "keywordPhotosSkipped": "Photos that still have the old keyword “{{name}}”: {{photos}}. They could not be changed, or their drive is not connected. The old keyword keeps its settings. Connect the drive, then merge the old keyword into the new one, or delete it.",
+    "changedCopiesStay": "複製後已變更，因此保留：{{names}}",
     "smartAlbums": {
       "saveCurrent": "Save current filters as smart album",
       "saveUnavailable": "Open a folder to save its current view as a smart album",

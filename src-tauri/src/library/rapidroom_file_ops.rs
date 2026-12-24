@@ -261,6 +261,7 @@ pub(crate) fn copy_files_with_app(
         if let Ok(outcome) = &result
             && let Some(created) = outcome.copy_of(&source)
         {
+            crate::library::rapidroom_copy_undo::note_copy(created, outcome);
             summary.created.push(created.to_string_lossy().into_owned());
         }
         summary.record(result);

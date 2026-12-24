@@ -29,7 +29,13 @@ import { showTransferSummary, type TransferSummary } from './fileTransfers';
 import { writeKeywords } from '../hooks/useLibraryActions';
 import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
-import { offerLibraryUndo, recordLibraryChange } from './libraryUndo';
+import {
+  forgetLibraryChanges,
+  forgetUndoneChanges,
+  NOTHING_STEPPED,
+  offerLibraryUndo,
+  recordLibraryChange,
+} from './libraryUndo';
 import { valuesRead } from './rapidroom/pendingValues';
 
 export const reportLibraryError = (err: unknown) => {
@@ -37,21 +43,41 @@ export const reportLibraryError = (err: unknown) => {
   toast.error(i18n.t('library.navigator.failed', { err: String(err) }));
 };
 
+interface UndoableOptions {
+  record?: boolean;
+  message?: string;
+  movesFiles?: boolean;
+  onError?: (err: unknown) => void;
+  /** Runs once the step is recorded, and after each undo and redo: a slow folder takes seconds. */
+  refresh?: () => Promise<unknown>;
+}
+
 export const undoable = async (
-  label: string,
+  label: string | (() => string),
   apply: () => Promise<unknown>,
   revert: () => Promise<unknown>,
-  { record = true, message, movesFiles }: { record?: boolean; message?: string; movesFiles?: boolean } = {},
+  { record = true, message, movesFiles, onError = reportLibraryError, refresh }: UndoableOptions = {},
 ) => {
+  const refreshed = (step: () => Promise<unknown>) => async () => {
+    const outcome = await step();
+    await refresh?.();
+    return outcome;
+  };
   try {
     if ((await apply()) === false) return false;
     if (!record) return true;
-    const change = { label, movesFiles, undo: revert, redo: apply };
+    const change = {
+      label: typeof label === 'string' ? label : label(),
+      movesFiles,
+      undo: refreshed(revert),
+      redo: refreshed(apply),
+    };
     recordLibraryChange(change);
     if (message) offerLibraryUndo(change, message);
+    await refresh?.();
     return true;
   } catch (err) {
-    reportLibraryError(err);
+    onError(err);
     return false;
   }
 };
@@ -88,7 +114,10 @@ export const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).po
 export const parentFolder = (path: string) => {
   const trimmed = path.replace(/[\\/]+$/, '');
   const index = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
-  return index > 0 ? trimmed.slice(0, index) : trimmed;
+  if (index < 0) return trimmed;
+  // `/` and `D:\` keep their separator: `D:` alone is the drive's current folder.
+  const isRoot = index === 0 || /^[a-z]:$/i.test(trimmed.slice(0, index));
+  return trimmed.slice(0, isRoot ? index + 1 : index);
 };
 
 const joinPath = (folder: string, name: string) =>
@@ -454,12 +483,15 @@ export const loadFolderChildren = async (path: string) => {
   }));
 };
 
-const moveFolder = async (source: string, destination: string) => {
+export const moveFolder = async (source: string, destination: string) => {
   const target = joinPath(destination, baseName(source));
-  if (isPathWithin(destination, source) || samePath(parentFolder(source), destination)) return;
   const { folderTrees, pinnedFolderTrees } = useLibraryStore.getState();
   const destinationNode = findFolderNode([...folderTrees, ...pinnedFolderTrees], destination);
-  if (destinationNode?.children?.some((child) => samePath(child.path, target))) {
+  if (
+    isPathWithin(destination, source) ||
+    samePath(parentFolder(source), destination) ||
+    destinationNode?.children?.some((child) => samePath(child.path, target))
+  ) {
     toast.error(i18n.t('library.navigator.cantMoveFolder', { name: baseName(source) }));
     return;
   }
@@ -471,7 +503,6 @@ const moveFolder = async (source: string, destination: string) => {
       return [to];
     });
     followFolderMove(from, to);
-    await refreshFolders();
     return to;
   };
   await undoable(
@@ -480,59 +511,87 @@ const moveFolder = async (source: string, destination: string) => {
       moved = await relocate(source, destination);
     },
     () => relocate(moved, parentFolder(source)),
-    { movesFiles: true },
+    { movesFiles: true, refresh: refreshFolders },
   );
 };
 
-export const copyFilesInto = async (paths: string[], destination: string) => {
+const reportTransferError = (key: 'failedCopy' | 'failedMove') => (err: unknown) => {
+  console.error(err);
+  toast.error(i18n.t(`contextMenus.toasts.${key}`, { err }));
+};
+
+/** Tells what an undo of a copy left on the disk. Such a step is used up: a redo would copy it twice. */
+const keptCopies = (changed: string[], refusedCount: number) => {
+  if (changed.length > 0) toast.info(i18n.t('library.changedCopiesStay', { names: nameList(changed.map(baseName)) }));
+  if (refusedCount > 0) toast.info(i18n.t('permanentDelete.kept', { count: refusedCount }));
+  return changed.length + refusedCount > 0 ? NOTHING_STEPPED : true;
+};
+
+interface CopyOptions {
+  /** Photos that are already in `destination` are duplicated there instead of left out. */
+  inPlace?: boolean;
+  alwaysSummary?: boolean;
+}
+
+export const copyFilesInto = async (
+  paths: string[],
+  destination: string,
+  { inPlace = false, alwaysSummary = false }: CopyOptions = {},
+) => {
   const sources = [...new Set(paths.map((path) => path.split('?vc=')[0]))].filter(
-    (path) => !samePath(parentFolder(path), destination),
+    (path) => inPlace || !samePath(parentFolder(path), destination),
   );
   if (sources.length === 0) return;
-  let created: string[] = [];
+  let created: string[] | null = null;
   const copy = async () => {
     const summary = (await transferFiles(JobKind.Copy, sources, destination)) as TransferSummary | never[];
     if (Array.isArray(summary)) return false;
+    const before = created;
+    if (summary.failed > 0 || summary.created.length === 0 || (alwaysSummary && !before))
+      showTransferSummary(summary, 'copy');
+    if (summary.created.length === 0) return false;
     created = summary.created;
-    if (summary.failed > 0 || created.length === 0) showTransferSummary(summary, 'copy');
-    await refreshFolders();
-    return created.length > 0;
+    if (before && before.join('\n') !== created.join('\n')) forgetUndoneChanges();
+    return true;
   };
   await undoable(
-    i18n.t('library.navigator.actions.copyFiles', { count: sources.length, name: baseName(destination) }),
+    () => i18n.t('library.navigator.actions.copyFiles', { count: created?.length ?? 0, name: baseName(destination) }),
     copy,
     async () => {
-      const result = await trashOrAskPermanent(
-        'files',
-        () => invoke<DeleteOutcome>(Invokes.DeleteFilesFromDisk, { paths: created }),
-        (outcome) =>
-          invoke('delete_files_permanently', {
-            files: outcome.notTrashed,
-            requests: outcome.unfinishedRequests,
-          }),
+      const copies = created ?? [];
+      let changed: string[] = [];
+      let refused: string[] = [];
+      let refusedCount = 0;
+      await followProjectDelete(
+        copies,
+        async () => {
+          const result = await trashOrAskPermanent(
+            'files',
+            async () => {
+              const outcome = await invoke<DeleteOutcome & { changed: string[] }>('undo_copied_files', {
+                paths: copies,
+              });
+              changed = outcome.changed;
+              return outcome;
+            },
+            (outcome) =>
+              invoke('delete_files_permanently', {
+                files: outcome.notTrashed,
+                requests: outcome.unfinishedRequests,
+              }),
+          );
+          refused = result.unfinishedRequests;
+          refusedCount = result.keptCount;
+        },
+        () => copies.filter((path) => !changed.includes(path) && !refused.includes(path)),
       );
-      await refreshFolders();
-      if (result.keptCount > 0) toast.info(i18n.t('permanentDelete.kept', { count: result.keptCount }));
+      return keptCopies(changed, refusedCount);
     },
-    { movesFiles: true },
+    { movesFiles: true, onError: reportTransferError('failedCopy'), refresh: refreshFolders },
   );
 };
 
-const removeFolder = async (path: string, onRemoved: () => unknown) => {
-  let removed = false;
-  await followProjectDelete([path], async () => {
-    const result = await trashOrAskPermanent(
-      'folder',
-      () => invoke<DeleteOutcome>(Invokes.DeleteFolder, { path }),
-      () => invoke(Invokes.DeleteFolderPermanently, { path }),
-    );
-    removed = !result.declined;
-    if (result.keptCount > 0) toast.info(i18n.t('permanentDelete.kept', { count: result.keptCount }));
-  });
-  if (removed) await onRemoved();
-};
-
-const copyFolder = async (source: string, destination: string) => {
+export const copyFolder = async (source: string, destination: string) => {
   let copied = '';
   await undoable(
     i18n.t('library.navigator.actions.copy', { name: baseName(source) }),
@@ -542,49 +601,95 @@ const copyFolder = async (source: string, destination: string) => {
         .runJob(JobKind.Copy, { detail: destination }, () =>
           followProjectCopy([source], () => invoke<string>(Invokes.CopyFolder, { path: source, destination })),
         );
-      await refreshFolders();
     },
-    () =>
-      removeFolder(copied, async () => {
-        const { currentFolderPath, setLibrary } = useLibraryStore.getState();
-        if (currentFolderPath && isPathWithin(currentFolderPath, copied))
-          setLibrary({ currentFolderPath: destination });
-        await refreshFolders();
-      }),
-    { movesFiles: true },
+    async () => {
+      let isChanged = false;
+      let refusedCount = 0;
+      await followProjectDelete(
+        [copied],
+        async () => {
+          const result = await trashOrAskPermanent(
+            'folder',
+            async () => {
+              const outcome = await invoke<DeleteOutcome | null>('undo_copied_folder', { path: copied });
+              isChanged = !outcome;
+              return (
+                outcome ?? { trashed: 0, notTrashed: [], unfinishedRequests: [], trashError: null, network: false }
+              );
+            },
+            () => invoke(Invokes.DeleteFolderPermanently, { path: copied }),
+          );
+          refusedCount = result.keptCount;
+        },
+        () => (isChanged || refusedCount > 0 ? [] : [copied]),
+      );
+      const { currentFolderPath, setLibrary } = useLibraryStore.getState();
+      const isGone = !isChanged && refusedCount === 0;
+      if (isGone && currentFolderPath && isPathWithin(currentFolderPath, copied))
+        setLibrary({ currentFolderPath: destination });
+      return keptCopies(isChanged ? [copied] : [], refusedCount);
+    },
+    { movesFiles: true, refresh: refreshFolders },
   );
 };
 
 const transferMove = async (paths: string[], destination: string) => {
-  const renames = (await transferFiles(JobKind.Move, paths, destination)) as Record<string, string>;
-  useLibraryStore.getState().setLibrary({ multiSelectedPaths: [] });
-  await refreshFolders();
-  return renames;
+  let moved: Record<string, string> = {};
+  try {
+    await transferFiles(JobKind.Move, paths, destination, (renames) => {
+      moved = renames;
+    });
+  } catch (err) {
+    reportTransferError('failedMove')(err);
+  }
+  if (Object.keys(moved).length > 0) useLibraryStore.getState().setLibrary({ multiSelectedPaths: [] });
+  return moved;
 };
 
-const moveFiles = async (paths: string[], destination: string) => {
-  try {
-    const renames = await transferMove(paths, destination);
-    const originals = Object.keys(renames);
-    if (originals.length === 0) return true;
+/** Returns the new path of every photo that was moved, also when the move stopped halfway. */
+export const moveFiles = async (paths: string[], destination: string) => {
+  let moves: Record<string, string> = {};
+  const moveBack = async () => {
+    const current = Object.values(moves);
+    const found = new Set(await invoke<string[]>(Invokes.VideoExistingFiles, { paths: current }));
+    const present = Object.entries(moves).filter(([, path]) => found.has(path) || found.size === 0);
     const byFolder = new Map<string, string[]>();
-    originals.forEach((original) => {
+    present.forEach(([original, path]) => {
       const folder = parentFolder(original);
-      byFolder.set(folder, [...(byFolder.get(folder) ?? []), renames[original]]);
+      byFolder.set(folder, [...(byFolder.get(folder) ?? []), path]);
     });
-    recordLibraryChange({
-      label: i18n.t('library.navigator.actions.moveFiles', { count: originals.length, name: baseName(destination) }),
-      movesFiles: true,
-      undo: async () => {
-        for (const [folder, current] of byFolder) await transferMove(current, folder);
-      },
-      redo: () => transferMove(originals, destination),
-    });
+    const back = new Set<string>();
+    for (const [folder, group] of byFolder)
+      Object.keys(await transferMove(group, folder)).forEach((path) => back.add(path));
+    if (back.size < present.length) {
+      moves = Object.fromEntries(present.filter(([, path]) => !back.has(path)));
+      if (back.size > 0) forgetUndoneChanges();
+      return false;
+    }
+    // Older steps name the photos where they were; one that is gone can have been replaced there.
+    if (present.length < current.length) forgetLibraryChanges();
+    moves = Object.fromEntries(present);
     return true;
-  } catch (err) {
-    reportLibraryError(err);
-    return false;
-  }
+  };
+  await undoable(
+    () =>
+      i18n.t('library.navigator.actions.moveFiles', {
+        count: Object.keys(moves).length,
+        name: baseName(destination),
+      }),
+    async () => {
+      const wanted = Object.keys(moves);
+      const moved = await transferMove(wanted.length > 0 ? wanted : paths, destination);
+      const count = Object.keys(moved).length;
+      if (count === 0) return false;
+      if (count < wanted.length) forgetUndoneChanges();
+      moves = moved;
+      return true;
+    },
+    moveBack,
+    { movesFiles: true, refresh: refreshFolders },
+  );
+  return moves;
 };
 
 const setLibraryFolders = async (folders: string[]) => {
