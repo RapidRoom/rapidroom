@@ -55,6 +55,9 @@ const open = async (paths: string[], images = paths.map((path) => image(path))) 
   await settle();
 };
 
+const answer = <T,>(command: string, handler: (args: T) => unknown) =>
+  mockCommand(command, (args) => handler(args as T));
+
 const settle = () => act(() => vi.advanceTimersByTimeAsync(200));
 
 const field = () => node.querySelector<HTMLInputElement>('input[aria-label="photoLocation.enter"]')!;
@@ -81,15 +84,15 @@ beforeEach(() => {
   useCopiedLocation.setState({ gps: null });
   useSettingsStore.setState({ appSettings: { grouping: 'off' } } as never);
   useLibraryStore.setState({ offlineFolder: null, applyMetadataToStack: false, imageRatings: {} } as never);
-  mockCommand('load_locations_for_paths', ({ paths }: { paths: string[] }) =>
+  answer('load_locations_for_paths', ({ paths }: { paths: string[] }) =>
     Object.fromEntries(paths.map((path) => [path, shown(path)])),
   );
-  mockCommand('set_location_for_paths', ({ paths, gps }: { paths: string[]; gps: Coordinates | null }) => {
+  answer('set_location_for_paths', ({ paths, gps }: { paths: string[]; gps: Coordinates | null }) => {
     const before = Object.fromEntries(paths.map((path) => [path, own[path] ?? { gps: null, removed: false }]));
     for (const path of paths) own[path] = { gps, removed: gps === null };
     return before;
   });
-  mockCommand('restore_locations', ({ locations }: { locations: Record<string, Own> }) => {
+  answer('restore_locations', ({ locations }: { locations: Record<string, Own> }) => {
     Object.assign(own, locations);
   });
   node = document.body.appendChild(document.createElement('div'));
@@ -169,6 +172,12 @@ it('changes a selection with different locations in one undo step', async () => 
   await act(async () => redoLibraryChange());
   await settle();
   expect(field().value).toBe('10, 20');
+});
+
+it('keeps the GPS rows of a file without a position', async () => {
+  await open(['/a.jpg']);
+  expect(field().value).toBe('');
+  expect(node.textContent).toContain('GPS Img Direction');
 });
 
 it('reads a large selection only until two photos differ', async () => {

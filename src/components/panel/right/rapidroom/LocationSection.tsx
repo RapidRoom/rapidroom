@@ -18,6 +18,7 @@ import {
 interface LocationSectionProps {
   Item: ComponentType<{ label: string; value: unknown }>;
   activePath: string;
+  fileGps: { lat: number | null; lon: number | null };
   locations: LoadedLocations;
   targetPaths: string[];
 }
@@ -95,11 +96,12 @@ function LocationInput({ isMixed, targetPaths, value }: { isMixed: boolean; targ
   );
 }
 
-export default function LocationSection({ Item, activePath, locations, targetPaths }: LocationSectionProps) {
+export default function LocationSection({ Item, activePath, fileGps, locations, targetPaths }: LocationSectionProps) {
   const { t } = useTranslation();
   const copied = useCopiedLocation((state) => state.gps);
   const { active, shared, isMixed } = locations;
   const gps = shared?.gps ?? null;
+  const { lat, lon } = fileGps;
   const buttons = [
     { id: 'copy', icon: Copy, disabled: !active?.gps, run: () => copyLocation(activePath) },
     { id: 'paste', icon: ClipboardPaste, disabled: !copied, run: () => pasteLocation(targetPaths) },
@@ -128,12 +130,12 @@ export default function LocationSection({ Item, activePath, locations, targetPat
       </div>
       <div className="bg-surface border border-surface rounded-xl p-3 flex flex-col gap-3">
         {/* The map is a request to openstreetmap.org. It stays with the photo's own GPS, as before. */}
-        {gps && shared?.fromFile && (
+        {gps && active?.fromFile && lat !== null && lon !== null && (
           <div className="relative rounded-md overflow-hidden shadow-sm">
-            <OpenStreetMapEmbed lat={gps.lat} lon={gps.lon} />
+            <OpenStreetMapEmbed lat={lat} lon={lon} />
             <a
               className="absolute inset-0 cursor-pointer hover:bg-black/10 transition-colors"
-              href={`https://www.openstreetmap.org/?mlat=${gps.lat}&mlon=${gps.lon}#map=15/${gps.lat}/${gps.lon}`}
+              href={`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=15/${lat}/${lon}`}
               rel="noopener noreferrer"
               target="_blank"
               data-tooltip={t('editor.metadata.gps.clickToOpenTooltip')}

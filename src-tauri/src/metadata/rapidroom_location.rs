@@ -16,6 +16,8 @@ pub const FILE_GPS: &str = "file_gps";
 
 /// About eleven metres. An altitude and the other GPS values of the file still fit this place.
 const SAME_PLACE: f64 = 1e-4;
+/// About one metre: the same coordinates, rounded by another program.
+const SAME_GPS: f64 = 1e-5;
 
 /// What the `.rrdata` says, without the file's own GPS.
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
@@ -28,6 +30,7 @@ pub struct OwnLocation {
 #[serde(rename_all = "camelCase")]
 pub struct ShownLocation {
     pub gps: Option<Gps>,
+    /// Also when an `.xmp` repeats the GPS of the file.
     pub from_file: bool,
     pub removed: bool,
 }
@@ -43,9 +46,13 @@ pub fn keep_removed(meta: &Meta, cleared: &mut Vec<String>) {
     }
 }
 
-pub fn same_place(a: (f64, f64), b: (f64, f64)) -> bool {
+fn within(limit: f64, a: (f64, f64), b: (f64, f64)) -> bool {
     let around = (a.1 - b.1).abs();
-    (a.0 - b.0).abs() < SAME_PLACE && around.min(360.0 - around) < SAME_PLACE
+    (a.0 - b.0).abs() < limit && around.min(360.0 - around) < limit
+}
+
+pub fn same_place(a: (f64, f64), b: (f64, f64)) -> bool {
+    within(SAME_PLACE, a, b)
 }
 
 fn own(meta: &Meta) -> OwnLocation {
@@ -115,17 +122,19 @@ fn shown(path: &str) -> ShownLocation {
     let (source, sidecar) = parse_virtual_path(path);
     let metadata = load_shown(&source, &sidecar, false);
     let OwnLocation { gps, removed } = own(&metadata.meta);
-    if gps.is_some() || removed {
+    if removed {
         return ShownLocation {
-            gps,
-            from_file: false,
             removed,
+            ..Default::default()
         };
     }
-    let gps = file_gps(&metadata, &source, &sidecar);
+    let file = file_gps(&metadata, &source, &sidecar);
     ShownLocation {
-        from_file: gps.is_some(),
-        gps,
+        from_file: file.as_ref().is_some_and(|file| {
+            gps.as_ref()
+                .is_none_or(|gps| within(SAME_GPS, (gps.lat, gps.lon), (file.lat, file.lon)))
+        }),
+        gps: gps.or(file),
         removed: false,
     }
 }

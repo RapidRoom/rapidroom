@@ -151,6 +151,8 @@ fn a_location_goes_to_the_xmp_and_comes_back_and_undo_restores_the_files_own() {
     assert_eq!(photo.shown().gps.as_ref(), Some(&sydney));
     assert!(photo.set(Some(sydney.clone())).is_empty(), "no change");
 
+    assert!(!photo.shown().from_file);
+
     // Only the .xmp is left, as after an import on another computer.
     let saved = std::fs::read(photo.sidecar()).unwrap();
     std::fs::remove_file(photo.sidecar()).unwrap();
@@ -218,6 +220,9 @@ fn the_altitude_stays_only_with_its_place_and_wrong_places_are_refused() {
     assert_eq!(photo.shown().gps, Some(gps(48.1372, 11.5761, Some(519.5))));
     photo.set(Some(gps(48.2, 11.5761, None)));
     assert_eq!(photo.shown().gps, Some(gps(48.2, 11.5761, None)));
+    // As an .xmp that repeats the GPS of the file.
+    photo.set(Some(gps(48.137167, 11.576111, None)));
+    assert!(photo.shown().from_file);
     for wrong in [
         gps(90.1, 0.0, None),
         gps(0.0, -180.1, None),

@@ -300,7 +300,8 @@ export default function MetadataPanel() {
     }, [selectedImage?.exif, t]);
 
   const locations = usePhotoLocations(targetPaths, selectedImage?.path);
-  const isRelocated = !!locations.active && !locations.active.fromFile;
+  const { active: location } = locations;
+  const isRelocated = !!location && (location.removed || (!!location.gps && !location.fromFile));
   const hasGps = !editable && gpsData.lat !== null && gpsData.lon !== null;
   const videoFacts = useVideoFacts(selectedImage?.path ?? null);
   const hidesEmpty = !!selectedImage && !isPhotoFile(selectedImage.path);
@@ -675,6 +676,7 @@ export default function MetadataPanel() {
               <LocationSection
                 Item={MetadataItem}
                 activePath={selectedImage.path}
+                fileGps={gpsData}
                 locations={locations}
                 targetPaths={targetPaths}
               />
