@@ -48,6 +48,21 @@ it('keeps exposure and lens policy context when their numeric defaults match', (
   expect(defaultPresetEditGroups(changes)).toEqual(['tone']);
 });
 
+it('does not count the lens policy of an edit from 2.6 as a change', () => {
+  const defaults = {
+    ...normalizeLoadedAdjustments({ ...INITIAL_ADJUSTMENTS, lensCorrectionMode: 'auto' }),
+    cameraLensCorrectionVersion: 2 as const,
+  };
+  const edit = { ...defaults, contrast: 12, cameraLensCorrectionVersion: 1 as const };
+  expect([...capturePresetEditGroups(edit, defaults).keys()]).toEqual(['tone']);
+  const withLens = { ...edit, lensDistortionAmount: 60 };
+  expect(capturePresetEditGroups(withLens, defaults).get('geometry')).toEqual({
+    lensDistortionAmount: 60,
+    lensCorrectionMode: 'auto',
+    cameraLensCorrectionVersion: 1,
+  });
+});
+
 it('ignores property order when identifying a changed group', () => {
   const defaults = normalizeLoadedAdjustments(INITIAL_ADJUSTMENTS);
   const source = {

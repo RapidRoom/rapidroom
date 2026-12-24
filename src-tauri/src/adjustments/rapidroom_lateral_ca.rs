@@ -191,7 +191,10 @@ pub fn with_editor_defaults(adjustments: &Value) -> std::borrow::Cow<'_, Value> 
     if adjustments.is_object() {
         std::borrow::Cow::Borrowed(adjustments)
     } else {
-        std::borrow::Cow::Owned(json!({ "lensCorrectionMode": "auto" }))
+        std::borrow::Cow::Owned(json!({
+            "lensCorrectionMode": "auto",
+            "cameraLensCorrectionVersion": crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION,
+        }))
     }
 }
 

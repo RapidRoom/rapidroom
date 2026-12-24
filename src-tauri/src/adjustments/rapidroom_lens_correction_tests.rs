@@ -13,7 +13,7 @@ fn sigma_20_200_matches_sony_exif_and_loads_measured_lensfun_profile() {
         ("FocalLength".into(), "20 mm".into()),
         ("FNumber".into(), "3.5".into()),
     ]);
-    let (maker, model) = lens_identity_from_exif(&db, &exif).unwrap();
+    let (maker, model) = lens_identity_from_exif(&db, &exif, &serde_json::Value::Null).unwrap();
     assert_eq!(maker, "Sigma");
     assert!(model.contains("20-200mm"));
     let profile = profile_from_exif(&db, &exif, None).unwrap();

@@ -683,6 +683,8 @@ pub(super) fn original_adjustments() -> Result<Value, String> {
 pub(super) fn original_adjustments_for(current: &Value) -> Result<Value, String> {
     let mut original = original_adjustments()?;
     crate::render::adjustment_utils::copy_exposure_policy(current, &mut original);
+    let camera_match = crate::render::adjustment_utils::CAMERA_MATCH_KEY;
+    original[camera_match] = json!(current[camera_match].as_bool().unwrap_or(false));
     Ok(original)
 }
 
@@ -1508,12 +1510,16 @@ mod tests {
         let mut selected = defaults.clone();
         selected["baselineExposure"] = json!(false);
         selected["cameraExposureCompensation"] = json!(true);
+        selected["cameraMatch"] = json!(true);
         selected["exposure"] = json!(1.25);
         selected["crop"] = json!({"x":500,"y":100,"width":1800,"height":2400,"unit":"px"});
         selected["toneMapper"] = json!("linear");
 
         let source = side_by_side_original_adjustments_for(&selected, false).unwrap();
         assert_eq!(source["baselineExposure"], selected["baselineExposure"]);
+        assert_eq!(source["cameraMatch"], true);
+        let edited_in_2_6 = original_adjustments_for(&json!({"exposure":1})).unwrap();
+        assert_eq!(edited_in_2_6["cameraMatch"], false);
         assert_eq!(
             source["cameraExposureCompensation"],
             selected["cameraExposureCompensation"]
@@ -1523,6 +1529,7 @@ mod tests {
 
         let aligned = side_by_side_original_adjustments_for(&selected, true).unwrap();
         assert_eq!(aligned["baselineExposure"], selected["baselineExposure"]);
+        assert_eq!(aligned["cameraMatch"], true);
         assert_eq!(
             aligned["cameraExposureCompensation"],
             selected["cameraExposureCompensation"]
