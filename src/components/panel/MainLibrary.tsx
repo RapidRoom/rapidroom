@@ -728,27 +728,29 @@ export default function MainLibrary(props: MainLibraryProps) {
                 </div>
               )}
             </div>
-            <div className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-x-4 gap-y-2">
-              {props.imageList.some(isPresentationImage) && (
-                <Button
-                  variant="ghost"
-                  disabled={isOffline}
-                  aria-label={t('library.presentation.title')}
-                  data-tooltip={isOffline ? t('library.offline.actionUnavailable') : t('library.presentation.title')}
-                  onClick={() => executeAppAction('toggle_fullscreen')}
-                  {...presentationShortcut}
-                >
-                  <Presentation size={18} />
-                </Button>
-              )}
-              <DisplayModeSwitch
-                displayMode={libraryDisplayMode}
-                setDisplayMode={setLibraryDisplayMode}
-                isOffline={isOffline}
-                t={t}
-              />
+            <div className="contents">
+              <div className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-x-4 gap-y-2">
+                {props.imageList.some(isPresentationImage) && (
+                  <Button
+                    variant="ghost"
+                    disabled={isOffline}
+                    aria-label={t('library.presentation.title')}
+                    data-tooltip={isOffline ? t('library.offline.actionUnavailable') : t('library.presentation.title')}
+                    onClick={() => executeAppAction('toggle_fullscreen')}
+                    {...presentationShortcut}
+                  >
+                    <Presentation size={18} />
+                  </Button>
+                )}
+                <DisplayModeSwitch
+                  displayMode={libraryDisplayMode}
+                  setDisplayMode={setLibraryDisplayMode}
+                  isOffline={isOffline}
+                  t={t}
+                />
+              </div>
 
-              <div className="flex max-w-full flex-wrap items-center justify-end bg-surface p-1 rounded-lg gap-1 border border-border-color/20">
+              <div className="ms-auto flex max-w-full flex-wrap items-center justify-end bg-surface p-1 rounded-lg gap-1 border border-border-color/20">
                 <SearchInput />
                 <SmartAlbumControls />
                 <ViewOptionsDropdown
