@@ -327,8 +327,9 @@ export const useProcessStore = create<ProcessState>((set, get) => ({
       newPreviews[path] = { url, thumbKey, timestamp: Date.now(), dimensions };
 
       const keys = Object.keys(newPreviews);
-      if (keys.length > MAX_PREVIEW_CACHE_SIZE) {
-        const candidates = keys.filter((key) => key !== path && !protectedPaths.slice(-6).includes(key));
+      // The culling view shows up to twelve photos and prepares three more; keep room for all of them.
+      if (keys.length > Math.max(MAX_PREVIEW_CACHE_SIZE, protectedPaths.length + 4)) {
+        const candidates = keys.filter((key) => key !== path && !protectedPaths.includes(key));
         const oldestPath = candidates.reduce<string | null>(
           (oldest, key) => (!oldest || newPreviews[key].timestamp < newPreviews[oldest].timestamp ? key : oldest),
           null,
