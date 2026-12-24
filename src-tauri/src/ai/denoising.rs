@@ -5,6 +5,7 @@ use crate::app::state::AppState;
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::load_base_image_from_bytes;
 use crate::library::sidecars::parse_virtual_path;
+use crate::metadata::sidecar::write_new_sidecar;
 use base64::{Engine as _, engine::general_purpose};
 use image::{DynamicImage, GenericImageView, ImageFormat, Rgb, Rgb32FImage};
 use ort::session::RunOptions;
@@ -569,13 +570,14 @@ fn copy_denoised_sidecar(source: &Path, destination: &Path) -> std::io::Result<(
 /// tone mapper in it, so neither the edits nor the develop defaults may apply AgX again.
 fn copy_edits_to_output(source: &Path, output: &Path, developed: bool) -> std::io::Result<()> {
     use crate::adjustments::develop_defaults::{TONE_MAPPER_KEY, resolve_in_place};
+    use crate::metadata::sidecar::{copy_xmp_only_values, has_sidecar, xmp_only_metadata};
     let (_, destination) = parse_virtual_path(&output.to_string_lossy());
-    let edited = source.exists();
+    let edited = has_sidecar(source);
     if developed {
         let mut metadata = if edited {
             serde_json::from_slice(&denoised_sidecar_contents(source)?)?
         } else {
-            serde_json::to_value(crate::metadata::sidecar::ImageMetadata::default())?
+            serde_json::to_value(xmp_only_metadata(source).unwrap_or_default())?
         };
         resolve_in_place(&mut metadata["adjustments"], output);
         if metadata["adjustments"][TONE_MAPPER_KEY] == "agx" {
@@ -591,25 +593,13 @@ fn copy_edits_to_output(source: &Path, output: &Path, developed: bool) -> std::i
     if edited {
         copy_sidecar_to_new_output(source, &destination)
     } else {
-        Ok(())
+        copy_xmp_only_values(source, &destination)
     }
 }
 
 fn copy_sidecar_to_new_output(source: &Path, destination: &Path) -> std::io::Result<()> {
     write_new_sidecar(destination, &denoised_sidecar_contents(source)?)?;
     fs::set_permissions(destination, fs::metadata(source)?.permissions())
-}
-
-/// Never replaces a sidecar that already exists: those are edits the user made, and they stay.
-fn write_new_sidecar(destination: &Path, contents: &[u8]) -> std::io::Result<()> {
-    let _guard = crate::metadata::sidecar::lock_sidecar(destination)?;
-    if destination.try_exists()? {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::AlreadyExists,
-            "the denoised file already has edits; keeping them",
-        ));
-    }
-    crate::metadata::sidecar::write_sidecar_locked(destination, contents)
 }
 
 /// Writes the result next to the source as `<stem>.<ext>`, or `<stem>_1.<ext>`, `<stem>_2.<ext>`...
@@ -2772,6 +2762,18 @@ mod tests {
         let saved = save_denoised_next_to(&paths[0], &image).unwrap();
         assert!(saved.ends_with("a_Denoised_1.png"));
         assert_eq!(fs::read(&existing).unwrap(), b"user file");
+    }
+
+    #[test]
+    fn a_denoised_copy_keeps_values_that_only_the_xmp_has() {
+        for developed in [false, true] {
+            let p = crate::metadata::xmp::rapidroom_tests::seed::Listed::new("IMG.ARW");
+            let output = p.dir.path().join("IMG_Denoised.tiff");
+            copy_edits_to_output(&p.sidecar, &output, developed).unwrap();
+            let saved = parse_virtual_path(&output.to_string_lossy()).1;
+            assert_eq!(crate::metadata::sidecar::load_sidecar(&saved).rating, 4);
+            assert!(!p.sidecar.exists());
+        }
     }
 
     #[test]

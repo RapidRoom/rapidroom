@@ -80,6 +80,11 @@ impl Listed {
     }
 }
 
+/// Forgets the photo's cached file list.
+pub(crate) fn forget(p: &Listed) {
+    forget_dir(p.dir.path());
+}
+
 impl Drop for Listed {
     fn drop(&mut self) {
         configure(&crate::app::settings::AppSettings::default());
