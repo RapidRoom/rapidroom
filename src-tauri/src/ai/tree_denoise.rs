@@ -158,8 +158,11 @@ pub(super) fn model_session(path: &Path) -> Result<ModelSession> {
             crate::ai::openvino_runtime::with_openvino(
                 builder,
                 ort::memory::DeviceType::CPU,
+                // Without the hint OpenVINO computes in bf16 on processors that have it (server Xeons),
+                // and the result differs from every other computer's.
                 serde_json::json!({
                     "INFERENCE_NUM_THREADS": cpu_threads().to_string(),
+                    "INFERENCE_PRECISION_HINT": "f32",
                     "NUM_STREAMS": "1",
                 }),
             )?
