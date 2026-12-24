@@ -607,6 +607,9 @@
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "部分照片的评分、旗标、标签和关键字尚未读取。请稍后重试。"
+    },
     "importCatalog": {
       "comparingValues": "正在与 RapidRoom 中设置的值进行比较…",
       "keepValues": "保留在 RapidRoom 中设置的值",

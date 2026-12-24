@@ -597,6 +597,9 @@
       "dateMismatchCount_few": "{{count}} date mismatches",
       "dateMismatchCount_many": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "Hodnocení, příznaky, štítky a klíčová slova některých fotek ještě nebyly načteny. Zkuste to za chvíli znovu."
+    },
     "importCatalog": {
       "comparingValues": "Porovnávání s hodnotami nastavenými v RapidRoom…",
       "keepValues": "Ponechat hodnoty nastavené v RapidRoom",

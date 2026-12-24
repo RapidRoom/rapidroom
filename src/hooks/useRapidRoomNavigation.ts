@@ -185,7 +185,9 @@ export function useRapidRoomNavigation({ refs, getActions }: UseRapidRoomNavigat
       const settings = useSettingsStore.getState().appSettings;
       const command =
         settings?.libraryViewMode === LibraryViewMode.Recursive ? Invokes.ListImagesRecursive : Invokes.ListImagesInDir;
-      const listing = normalizeFolderListing(await invoke<FolderListing | ImageFile[]>(command, { path: folder }));
+      const listing = normalizeFolderListing(
+        await invoke<FolderListing | ImageFile[]>(command, { path: folder, allowPending: true }),
+      );
       const files = listing.images;
       if (!current()) return;
       const state = useLibraryStore.getState();

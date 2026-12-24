@@ -636,6 +636,9 @@
       "dateMismatchCount": "{{count}} date mismatches",
       "dateMismatchCount_many": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "Les notes, drapeaux, libellés et mots-clés de certaines photos n'ont pas encore été lus. Réessayez dans un instant."
+    },
     "importCatalog": {
       "comparingValues": "Comparaison avec les valeurs définies dans RapidRoom…",
       "keepValues": "Garder les valeurs définies dans RapidRoom",

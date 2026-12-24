@@ -642,7 +642,11 @@ pub fn update_sidecar_recorded(
         ));
     }
     let recorded = (!has_sidecar(sidecar_path))
-        .then(|| crate::metadata::xmp::recorded_meta(source_path, sidecar_path))
+        .then(|| {
+            // The listing may not have read the .xmp yet.
+            let _ = crate::metadata::xmp::try_load_shown(source_path, sidecar_path, false);
+            crate::metadata::xmp::recorded_meta(source_path, sidecar_path)
+        })
         .flatten();
     let _guard = lock_sidecar(sidecar_path)?;
     let existed = has_sidecar(sidecar_path);

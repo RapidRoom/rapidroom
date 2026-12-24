@@ -620,6 +620,9 @@
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "Betyg, flaggor, etiketter och nyckelord för vissa foton har inte lästs än. Försök igen om en stund."
+    },
     "importCatalog": {
       "comparingValues": "Jämför med värdena i RapidRoom…",
       "keepValues": "Behåll värdena som angetts i RapidRoom",

@@ -14,7 +14,6 @@ use crate::library::file_ops::{
 };
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
 use crate::metadata::sidecar::{ImageFlag, Meta, get_primary_sidecar_path, is_image_edited};
-use crate::metadata::xmp::load_shown;
 use crate::render::options::resolve_tonemapper_override;
 use anyhow::Result;
 use rayon::prelude::*;
@@ -229,6 +228,8 @@ pub struct ImageFile {
     needs_ai: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     is_offline: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) is_pending: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     capture_time_override: Option<String>,
 }
@@ -259,6 +260,7 @@ impl ImageFile {
             group_id: None,
             needs_ai: false,
             is_offline: false,
+            is_pending: false,
             capture_time_override: None,
         }
     }
@@ -293,6 +295,7 @@ fn image_file(
     }
     let facts = &row.facts;
     let is_virtual_copy = virtual_path.contains("?vc=");
+    let is_pending = row.pending && !is_offline && !waits_for_cloud(&virtual_path);
     // A virtual copy shows its original's photo date (#745).
     let capture_time_override = if is_virtual_copy {
         match origin {
@@ -329,6 +332,7 @@ fn image_file(
         group_id: None,
         needs_ai: !is_offline && !row.pending && needs_ai(facts, source_path),
         is_offline,
+        is_pending,
         capture_time_override,
     }
 }
@@ -472,8 +476,8 @@ fn shown_exif(virtual_path: &str) -> Option<(String, HashMap<String, String>)> {
 const INDEXED_PHOTOS: &str =
     "FROM dirs d JOIN files f ON f.dir_id = d.dir_id JOIN images i ON i.file_id = f.file_id
   WHERE d.root_id = ?1 AND d.rel_path = ?2";
-const CURRENT_PHOTOS: &str =
-    "AND f.kind = 'photo' AND f.cloud = 0 AND f.exif_state IN (1, 2) AND i.pending = 0";
+const CURRENT_PHOTOS: &str = "AND f.kind = 'photo' AND f.cloud = 0 AND f.exif_state IN (1, 2)
+     AND (i.pending = 0 OR i.sidecar_size IS NULL)";
 
 fn indexed_photos<T>(
     paths: &[String],
@@ -807,6 +811,7 @@ pub struct ListingContext {
     pub settings: AppSettings,
     pub key: String,
     pub videos_supported: bool,
+    pub fill: Fill,
 }
 
 fn presets_stamp(settings: &AppSettings) -> Option<Stamp> {
@@ -842,6 +847,7 @@ impl ListingContext {
             settings,
             key,
             videos_supported,
+            fill: Fill::All,
         }
     }
 }
@@ -977,27 +983,18 @@ fn reconcile_xmps(dir: &Path, entries: &DirEntries) -> XmpView {
                 .get(xmp_name)
                 .is_some_and(|stored| index::xmp_stamp_matches((stored.size, stored.mtime), stamp))
         });
-        for name in names {
-            if is_video_project_file(name) {
-                continue;
-            }
-            let needs_view = !unchanged
-                || entries
-                    .sidecars
-                    .get(name)
-                    .is_none_or(|list| list.iter().all(|(tag, _)| tag.is_some()));
-            if !needs_view {
-                continue;
-            }
-            let source = dir.join(name);
-            let sidecar = get_primary_sidecar_path(&source);
-            if !unchanged {
+        for name in names.iter().filter(|name| !is_video_project_file(name)) {
+            let has_sidecar = entries
+                .sidecars
+                .get(name)
+                .is_some_and(|list| list.iter().any(|(tag, _)| tag.is_none()));
+            let another = view.shown.remove(name).is_some();
+            if !unchanged || another {
                 view.touched.insert(name.clone());
+            } else if !has_sidecar && !view.touched.contains(name) {
+                view.shown
+                    .insert(name.clone(), recorded_values(&stamps[xmp_name].base));
             }
-            let mut metadata = load_shown(&source, &sidecar, false);
-            metadata.meta.rating =
-                crate::metadata::exif_processing::resolve_rating(&source, &metadata);
-            view.shown.insert(name.clone(), metadata.meta);
         }
     }
     view
@@ -1039,7 +1036,9 @@ fn build_file_rows(
     dir: &Path,
     entries: &DirEntries,
     stored: Option<&StoredDir>,
+    was_listed: bool,
     xmp: &XmpView,
+    fill: Fill,
 ) -> Vec<FileRow> {
     let stored_files: HashMap<&str, &StoredFile> = stored
         .map(|dir| {
@@ -1054,16 +1053,40 @@ fn build_file_rows(
         .par_iter()
         .map(|(name, stamp)| {
             let source = dir.join(name);
+            // A link to nowhere has no values to wait for.
+            let dead_link = stamp.is_none() && source.is_symlink();
             let stamp = stamp.unwrap_or_default();
             let cloud = is_cloud_placeholder(&source);
-            let previous = stored_files
+            let known = stored_files
                 .get(name.as_str())
-                .filter(|file| file.stamp == stamp && !xmp.touched.contains(name));
+                .filter(|file| file.stamp == stamp);
+            let touched = xmp.touched.contains(name);
+            let previous = known.filter(|_| was_listed && !touched);
             let sidecars = entries
                 .sidecars
                 .get(name)
                 .filter(|_| !is_video_project_file(name));
-            let shown = |row: ImageRow| match xmp.shown.get(name) {
+            let meta = if touched {
+                (!fill.is_over()).then(|| rapidroom_pending::shown_values(&source))
+            } else {
+                xmp.shown.get(name).cloned()
+            };
+            let xmp_unread = touched && meta.is_none();
+            let later = |tag: &str, sidecar: Option<Stamp>| {
+                rapidroom_pending::later(known.copied(), tag, sidecar)
+            };
+            // Left to whoever listed the folder: the grid reads these itself.
+            let waiting = |tag: &str, sidecar: Option<Stamp>| {
+                previous
+                    .filter(|_| matches!(fill, Fill::Changed))
+                    .and_then(|file| {
+                        file.images.iter().find(|image| {
+                            image.pending && image.copy_tag == tag && image.sidecar == sidecar
+                        })
+                    })
+                    .cloned()
+            };
+            let shown = |row: ImageRow| match &meta {
                 Some(meta) if row.copy_tag.is_empty() => ImageRow {
                     facts: row.facts.with_meta(meta),
                     ..row
@@ -1083,6 +1106,9 @@ fn build_file_rows(
                     if is_cloud_placeholder(&sidecar_path) || xmp.pending.contains(name) {
                         return unread(tag);
                     }
+                    if tag.is_empty() && xmp_unread {
+                        return later(&tag, *sidecar_stamp);
+                    }
                     let reused = previous.and_then(|file| {
                         file.images.iter().find(|image| {
                             image.copy_tag == tag
@@ -1091,6 +1117,14 @@ fn build_file_rows(
                                 && image.sidecar == *sidecar_stamp
                         })
                     });
+                    if reused.is_none() {
+                        if let Some(row) = waiting(&tag, *sidecar_stamp) {
+                            return row;
+                        }
+                        if fill.is_over() {
+                            return later(&tag, *sidecar_stamp);
+                        }
+                    }
                     shown(match reused {
                         Some(image) => image.clone(),
                         None => match crate::metadata::sidecar::try_load_stamped(&sidecar_path) {
@@ -1125,24 +1159,42 @@ fn build_file_rows(
                 let thumb_key = previous_original
                     .and_then(|image| image.thumb_key.clone())
                     .or_else(|| index::unedited_thumbnail_key(&source, stamp));
-                let mut row = ImageRow {
-                    thumb_key,
-                    ..default_row("")
-                };
                 // No .rrdata yet. Cache the camera's stars with the source stamp, without
                 // downloading a cloud placeholder or creating a sidecar just to list it.
-                if !cloud
-                    && !xmp.shown.contains_key(name)
+                let needs_rating = !cloud
+                    && !dead_link
+                    && !touched
                     && !is_video_project_file(name)
-                    && !is_video_file(name)
-                {
-                    row.facts.rating = previous_original
-                        .filter(|image| !image.pending && previous.is_some_and(|file| !file.cloud))
-                        .map(|image| image.facts.rating)
-                        .or_else(|| crate::metadata::exif_processing::read_embedded_rating(&source))
-                        .unwrap_or(0);
-                }
-                images.insert(0, shown(row));
+                    && match &meta {
+                        Some(meta) => meta.rating == 0 && !meta.rating_is_explicit,
+                        None => !is_video_file(name),
+                    };
+                let row = waiting("", None).unwrap_or_else(|| {
+                    if xmp_unread {
+                        return ImageRow {
+                            thumb_key,
+                            ..later("", None)
+                        };
+                    }
+                    let mut row = shown(ImageRow {
+                        thumb_key,
+                        ..default_row("")
+                    });
+                    if needs_rating {
+                        let rating = previous_original
+                            .filter(|image| {
+                                meta.is_none()
+                                    && !image.pending
+                                    && previous.is_some_and(|file| !file.cloud)
+                            })
+                            .map(|image| image.facts.rating)
+                            .or_else(|| rapidroom_pending::camera_rating(&source, fill));
+                        row.pending = rating.is_none();
+                        row.facts.rating = rating.unwrap_or(later("", None).facts.rating);
+                    }
+                    row
+                });
+                images.insert(0, row);
             }
             FileRow {
                 name: name.clone(),
@@ -1326,8 +1378,7 @@ fn scan_dir(dir: &Path, ctx: &ListingContext) -> std::io::Result<DirListing> {
         volumes::note_volume(&root.id, volume.filter(|_| same));
     }
     let xmp = reconcile_xmps(dir, &entries);
-    let reusable = stored.as_ref().filter(|_| was_listed);
-    let files = build_file_rows(dir, &entries, reusable, &xmp);
+    let files = build_file_rows(dir, &entries, stored.as_ref(), was_listed, &xmp, ctx.fill);
     let companions = companion_rows(&entries);
     let stored_subdirs: HashSet<&String> = stored.iter().flat_map(|s| &s.subdirs).collect();
     let disk_subdirs: HashSet<&String> = entries.subdirs.iter().collect();
@@ -1364,6 +1415,7 @@ fn scan_dir(dir: &Path, ctx: &ListingContext) -> std::io::Result<DirListing> {
             root,
             rel_path,
             listed_key: Some(ctx.key.clone()),
+            keeps_read: matches!(ctx.fill, Fill::Changed),
             subdirs: entries.subdirs.clone(),
             files: files.clone(),
             companions,
@@ -1394,6 +1446,7 @@ fn unreadable_dir(dir: &Path, ctx: &ListingContext) -> DirListing {
                 root,
                 rel_path,
                 listed_key: Some(ctx.key.clone()),
+                keeps_read: false,
                 subdirs: Vec::new(),
                 files: Vec::new(),
                 companions: Vec::new(),
@@ -1520,6 +1573,7 @@ fn stored_image(
 ) -> ImageFile {
     if image.pending
         && !offline
+        && waits_for_cloud(&virtual_path)
         && let Some(app) = crate::catalog::app()
     {
         let (_, sidecar_path) = parse_virtual_path(&virtual_path);
@@ -1715,7 +1769,7 @@ pub struct Refreshed {
 
 pub fn refresh_dir(dir: &Path, ctx: &ListingContext) -> Option<Refreshed> {
     index::barrier();
-    let listing = scan_dir(dir, ctx).ok()?;
+    let listing = crate::catalog::background::list(|| scan_dir(dir, ctx)).ok()?;
     if let Some(snapshot) = listing.snapshot {
         write_snapshots(vec![snapshot], false);
     }
@@ -1739,7 +1793,7 @@ pub fn emit_folder_changed(path: &str) {
 }
 
 fn verify_listing(path: &str, recursive: bool, generation: u64) {
-    let ctx = ListingContext::current();
+    let ctx = ListingContext::for_changes();
     let mut queue = vec![PathBuf::from(path)];
     let mut changed = false;
     while let Some(dir) = queue.pop() {
@@ -1901,6 +1955,19 @@ impl Member {
         )
     }
 
+    fn listed(&self, row: ImageRow) -> (ImageFile, LooseImage) {
+        let file = image_file(
+            &self.source,
+            self.virtual_path.clone(),
+            self.modified,
+            self.stamp.size,
+            self.cloud,
+            &row,
+            RowOrigin::Disk,
+        );
+        (file, self.loose(row))
+    }
+
     fn loose(&self, row: ImageRow) -> LooseImage {
         LooseImage {
             source: self.source.clone(),
@@ -2007,19 +2074,7 @@ fn disk_images(paths: Vec<String>) -> Vec<ImageFile> {
     let (result, loose): (Vec<ImageFile>, Vec<LooseImage>) = paths
         .into_par_iter()
         .filter_map(Member::read)
-        .map(|member| {
-            let row = member.row();
-            let file = image_file(
-                &member.source,
-                member.virtual_path.clone(),
-                member.modified,
-                member.stamp.size,
-                member.cloud,
-                &row,
-                RowOrigin::Disk,
-            );
-            (file, member.loose(row))
-        })
+        .map(|member| member.listed(member.row()))
         .unzip();
     index_loose(seq, loose, false);
     result
@@ -2055,7 +2110,7 @@ pub fn album_images(paths: Vec<String>) -> Vec<ImageFile> {
         .filter(|(_, found)| found.is_none())
         .map(|(path, _)| path)
         .collect();
-    let mut result: Vec<ImageFile> = indexed.into_iter().flatten().collect();
+    let mut result = read_pending(indexed.into_iter().flatten().collect(), &ctx.settings);
     result.extend(disk_images(unindexed));
     assign_group_ids(&mut result, &ctx.settings);
     result
@@ -2100,7 +2155,7 @@ pub fn library_images() -> Result<Vec<ImageFile>, String> {
             dir_paths.push(dir_path);
         }
     }
-    let mut result: Vec<ImageFile> = listed
+    let result: Vec<ImageFile> = listed
         .par_iter()
         .flat_map_iter(|(dir, name, file, offline)| {
             let source = dir_paths[*dir].join(name);
@@ -2110,6 +2165,7 @@ pub fn library_images() -> Result<Vec<ImageFile>, String> {
             })
         })
         .collect();
+    let mut result = read_pending(result, &ctx.settings);
     result.extend(disk_images(unlisted));
     assign_group_ids(&mut result, &ctx.settings);
     Ok(result)
@@ -2161,11 +2217,16 @@ fn collect_card_images<E: Send>(
 mod rapidroom_listing;
 #[path = "rapidroom_listing_offline.rs"]
 mod rapidroom_offline;
+#[path = "rapidroom_listing_pending.rs"]
+pub(crate) mod rapidroom_pending;
 pub(crate) use rapidroom_listing::exif_for_path;
+pub use rapidroom_pending::Fill;
+use rapidroom_pending::{read_pending, recorded_values, waits_for_cloud};
 
 fn list_folder_with_snapshot(
     path: String,
     recursive: bool,
+    allow_pending: bool,
     app_handle: AppHandle,
 ) -> Result<crate::library::offline::FolderListing, String> {
     update_rotational_disk_flag(&path, &app_handle);
@@ -2179,7 +2240,8 @@ fn list_folder_with_snapshot(
         return Ok(crate::library::offline::FolderListing::live(images));
     }
 
-    let ctx = ListingContext::current();
+    let mut ctx = ListingContext::current();
+    let allow_pending = ctx.allow_pending(allow_pending);
     let catalog_offline = |images: Vec<ImageFile>| {
         // Keeps the folder write-protected until it lists live again.
         crate::library::offline::mark_offline(&path, &images);
@@ -2236,6 +2298,13 @@ fn list_folder_with_snapshot(
             }
         },
     };
+    let live = live.map(|files| {
+        if allow_pending {
+            files
+        } else {
+            read_pending(files, &ctx.settings)
+        }
+    });
     crate::library::offline::resolve_listing(&app_handle, &path, recursive, live, &ctx.settings)
 }
 
@@ -2243,7 +2312,7 @@ pub fn list_images_in_dir_blocking(
     path: String,
     app_handle: AppHandle,
 ) -> Result<Vec<ImageFile>, String> {
-    let listing = list_folder_with_snapshot(path, false, app_handle)?;
+    let listing = list_folder_with_snapshot(path, false, false, app_handle)?;
     if listing.offline {
         return Err(crate::library::offline::OFFLINE_REASON.to_string());
     }
@@ -2254,7 +2323,7 @@ pub fn list_images_recursive_blocking(
     path: String,
     app_handle: AppHandle,
 ) -> Result<Vec<ImageFile>, String> {
-    let listing = list_folder_with_snapshot(path, true, app_handle)?;
+    let listing = list_folder_with_snapshot(path, true, false, app_handle)?;
     if listing.offline {
         return Err(crate::library::offline::OFFLINE_REASON.to_string());
     }
@@ -2284,21 +2353,27 @@ fn build_image_file(row: rapidroom_listing::ListingRow, modified: u64, size: u64
 #[tauri::command]
 pub async fn list_images_in_dir(
     path: String,
+    allow_pending: Option<bool>,
     app_handle: AppHandle,
 ) -> Result<crate::library::offline::FolderListing, String> {
-    tauri::async_runtime::spawn_blocking(move || list_folder_with_snapshot(path, false, app_handle))
-        .await
-        .map_err(|e| format!("Task failed: {}", e))?
+    tauri::async_runtime::spawn_blocking(move || {
+        list_folder_with_snapshot(path, false, allow_pending.unwrap_or(false), app_handle)
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
 }
 
 #[tauri::command]
 pub async fn list_images_recursive(
     path: String,
+    allow_pending: Option<bool>,
     app_handle: AppHandle,
 ) -> Result<crate::library::offline::FolderListing, String> {
-    tauri::async_runtime::spawn_blocking(move || list_folder_with_snapshot(path, true, app_handle))
-        .await
-        .map_err(|e| format!("Task failed: {}", e))?
+    tauri::async_runtime::spawn_blocking(move || {
+        list_folder_with_snapshot(path, true, allow_pending.unwrap_or(false), app_handle)
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
 }
 
 #[tauri::command]
@@ -2342,6 +2417,9 @@ mod embedded_rating_tests;
 #[cfg(test)]
 #[path = "rapidroom_listing_no_lock_files_tests.rs"]
 mod no_lock_files_tests;
+#[cfg(test)]
+#[path = "rapidroom_listing_outside_tests.rs"]
+mod outside_tests;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "rapidroom_listing_unmounted_tests.rs"]
 mod unmounted_tests;

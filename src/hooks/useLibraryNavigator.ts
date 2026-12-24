@@ -21,7 +21,7 @@ import { takeUserImport } from '../store/useOrganizeStore';
 import { LibraryChangedEvent, LibraryJobEvent } from '../types/organize';
 import { adoptLibraryFolders } from '../utils/libraryOps';
 import { comboCandidates, comboMapFor } from '../utils/keyboardUtils';
-import { nextLibraryRedo, nextLibraryUndo, redoLibraryChange, undoLibraryChange } from '../utils/libraryUndo';
+import { canUndoLibraryChange, nextLibraryRedo, redoLibraryChange, undoLibraryChange } from '../utils/libraryUndo';
 
 export const SYSTEM_VIEW_LABELS: Record<SystemView, ParseKeys> = {
   all: 'library.navigator.views.all',
@@ -161,7 +161,7 @@ export function useLibraryNavigator({
       const comboMap = comboMapFor('photo', appSettings?.keybinds, osPlatform);
       const combos = comboCandidates(event, osPlatform).map((combo) => combo.join('+'));
       const action = combos.map((combo) => comboMap.get(combo)).find(Boolean);
-      if (action === 'undo' && nextLibraryUndo()) {
+      if (action === 'undo' && canUndoLibraryChange()) {
         event.preventDefault();
         void undoLibraryChange();
       } else if ((action === 'redo' || combos.includes('ctrl+shift+KeyZ')) && nextLibraryRedo()) {

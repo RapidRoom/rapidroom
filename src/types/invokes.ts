@@ -83,6 +83,7 @@ enum UpstreamInvokes {
   IsWgpuRendererSupported = 'is_wgpu_renderer_supported',
   ListImagesInDir = 'list_images_in_dir',
   ListImagesRecursive = 'list_images_recursive',
+  ReadPendingValues = 'read_pending_values',
   LibraryQuery = 'library_query',
   LoadImage = 'load_image',
   LoadMetadata = 'load_metadata',

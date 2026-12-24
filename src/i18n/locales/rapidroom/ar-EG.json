@@ -723,6 +723,9 @@
       "supportUpstream": "ادعم RapidRAW على Ko-fi",
       "upstreamBy": "من تطوير"
     },
+    "pendingValues": {
+      "notRead": "لم تتم قراءة تقييمات بعض الصور وأعلامها وتسمياتها وكلماتها المفتاحية بعد. حاول مرة أخرى بعد لحظات."
+    },
     "importCatalog": {
       "comparingValues": "جارٍ المقارنة بالقيم المعيّنة في RapidRoom…",
       "keepValues": "الاحتفاظ بالقيم المحددة في RapidRoom",

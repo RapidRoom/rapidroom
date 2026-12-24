@@ -4,6 +4,7 @@ import { toast } from 'react-toastify';
 import { create } from 'zustand';
 import ActionToast from '../components/ui/ActionToast';
 import { debouncedSetHistory } from '../store/useEditorStore';
+import { askedAt, dropNewestWaiting, newestWaitingAt } from './rapidroom/pendingValues';
 
 export interface LibraryChange {
   label: string;
@@ -34,7 +35,7 @@ export const recordLibraryChange = (change: LibraryChange) => {
   debouncedSetHistory.flush();
   recordings += 1;
   useLibraryHistory.setState(({ past }) => ({
-    past: [...past, { change, at: Date.now() }].slice(-HISTORY_LIMIT),
+    past: [...past, { change, at: askedAt() }].slice(-HISTORY_LIMIT),
     future: [],
   }));
 };
@@ -48,14 +49,23 @@ export const nextLibraryUndo = () => useLibraryHistory.getState().past.at(-1)?.c
 
 export const nextLibraryRedo = () => useLibraryHistory.getState().future.at(-1)?.change ?? null;
 
+/** Whether the user's newest action still waits for values, so that it isn't recorded yet. */
+const isNewestWaiting = (recordedAt = 0) => (newestWaitingAt() ?? -1) >= recordedAt;
+
+export const canUndoLibraryChange = () => nextLibraryUndo() !== null || isNewestWaiting();
+
 const reachable = (recorded: RecordedChange | undefined, fromEditor: boolean) =>
   recorded && !(fromEditor && recorded.change.movesFiles) ? recorded : undefined;
 
-export const libraryTimeline = ({ past, future }: LibraryHistory, fromEditor = false) => ({
-  current: reachable(past.at(-1), fromEditor)?.at ?? null,
-  next: reachable(future.at(-1), fromEditor)?.undoneAt ?? null,
-  newest: future[0]?.at ?? past.at(-1)?.at ?? 0,
-});
+export const libraryTimeline = ({ past, future }: LibraryHistory, fromEditor = false) => {
+  const newest = future[0]?.at ?? past.at(-1)?.at ?? 0;
+  if (isNewestWaiting(newest)) return { current: newestWaitingAt(), next: null, newest: newestWaitingAt()! };
+  return {
+    current: reachable(past.at(-1), fromEditor)?.at ?? null,
+    next: reachable(future.at(-1), fromEditor)?.undoneAt ?? null,
+    newest,
+  };
+};
 
 const showUndoToast = (message: string, action: string, onAction: () => void) => {
   const content = createElement(ActionToast, {
@@ -76,12 +86,12 @@ const showStepToast = (change: LibraryChange, wasUndo: boolean) =>
       ? i18n.t('library.navigator.undo.undone', { action: change.label })
       : i18n.t('library.navigator.undo.redone', { action: change.label }),
     wasUndo ? i18n.t('library.navigator.undo.redo') : i18n.t('library.filterExit.undo'),
-    () => void (wasUndo ? redoLibraryChange() : undoLibraryChange()),
+    () => void (wasUndo ? redoLibraryChange(change) : undoLibraryChange(change)),
   );
 
 export const offerLibraryUndo = (change: LibraryChange, message: string) =>
   showUndoToast(message, i18n.t('library.filterExit.undo'), () => {
-    if (nextLibraryUndo() === change) void undoLibraryChange();
+    if (nextLibraryUndo() === change) void undoLibraryChange(change);
   });
 
 const push = (toPast: boolean, recorded: RecordedChange) =>
@@ -89,10 +99,15 @@ const push = (toPast: boolean, recorded: RecordedChange) =>
     toPast ? { past: [...state.past, recorded] } : { future: [...state.future, recorded] },
   );
 
-const step = async (isUndo: boolean) => {
+const step = async (isUndo: boolean, wanted?: LibraryChange) => {
   const { past, future } = useLibraryHistory.getState();
   const recorded = (isUndo ? past : future).at(-1);
-  if (isStepping || !recorded) return;
+  if (isStepping || (wanted && recorded?.change !== wanted)) return;
+  if (!wanted && isNewestWaiting(isUndo ? recorded?.at : recorded?.undoneAt)) {
+    if (isUndo) dropNewestWaiting();
+    return;
+  }
+  if (!recorded) return;
   isStepping = true;
   const steppedAt = Date.now();
   const recordingsBefore = recordings;
@@ -113,6 +128,7 @@ const step = async (isUndo: boolean) => {
   }
 };
 
-export const undoLibraryChange = () => step(true);
+/** Undoes the newest action, or only `wanted` if that is the newest recorded one. */
+export const undoLibraryChange = (wanted?: LibraryChange) => step(true, wanted);
 
-export const redoLibraryChange = () => step(false);
+export const redoLibraryChange = (wanted?: LibraryChange) => step(false, wanted);
