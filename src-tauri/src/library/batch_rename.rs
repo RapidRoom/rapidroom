@@ -732,7 +732,12 @@ fn add_files_saved_since(reversed: &mut RenameOutcome) -> Result<(), String> {
         .map(|change| (PathBuf::from(&change.from), PathBuf::from(&change.to)))
         .collect();
     let now: HashSet<PathBuf> = photos.iter().map(|(from, _)| from.clone()).collect();
-    let then: HashSet<PathBuf> = photos.iter().map(|(_, to)| to.clone()).collect();
+    // An old name can be in use by a photo that goes back to its own old name too.
+    let now_and_then: HashSet<PathBuf> = photos
+        .iter()
+        .flat_map(|(from, to)| [from, to])
+        .cloned()
+        .collect();
     let mut known: HashSet<PathBuf> = reversed
         .files
         .iter()
@@ -784,7 +789,7 @@ fn add_files_saved_since(reversed: &mut RenameOutcome) -> Result<(), String> {
         let old = photo.with_extension(file.extension().unwrap_or_default());
         if known.contains(&file)
             || has_remaining_sidecar_owner(&file, &now)
-            || has_remaining_sidecar_owner(&old, &then)
+            || has_remaining_sidecar_owner(&old, &now_and_then)
         {
             continue;
         }
@@ -1344,6 +1349,15 @@ mod tests {
             ]
         );
 
+        // Another raw imported as `trip`: both own `trip.xmp`, so it stays.
+        let since = ["trip.CR3", "trip.xmp", "trip.ARW.rrdata"];
+        let (files, undone) = undo_after(&["IMG.ARW"], &["IMG.ARW"], &since);
+        undone.unwrap();
+        assert_eq!(
+            files,
+            vec!["IMG.ARW", "IMG.ARW.rrdata", "trip.CR3", "trip.xmp"]
+        );
+
         // A raw that now has the old name would take `IMG.xmp` over.
         let since = ["IMG.ARW", "trip.xmp", "trip.JPG.rrdata"];
         let (files, undone) = undo_after(&["IMG.JPG"], &["IMG.JPG"], &since);
@@ -1352,6 +1366,31 @@ mod tests {
             files,
             vec!["IMG.ARW", "IMG.JPG", "IMG.JPG.rrdata", "trip.xmp"]
         );
+    }
+
+    /// `A.ARW` became `B.ARW` and `B.JPG` became `C.JPG`: the raw leaves the name `B` again.
+    #[test]
+    fn undo_of_a_chain_takes_every_xmp_along() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path().join("photos");
+        fs::create_dir(&d).unwrap();
+        let journal = dir.path().join("last_rename.json");
+        let change = |from: &str, to: &str| PathChange {
+            from: p(&d.join(from)),
+            to: p(&d.join(to)),
+        };
+        let changes = vec![change("A.ARW", "B.ARW"), change("B.JPG", "C.JPG")];
+        let outcome = RenameOutcome {
+            files: changes.clone(),
+            images: changes,
+        };
+        save_journal(&journal, &outcome).unwrap();
+        for name in ["B.ARW", "B.xmp", "C.JPG", "C.xmp"] {
+            touch(&d, name);
+        }
+        undo_from_journal(&journal).unwrap();
+        assert_eq!(names(&d), vec!["A.ARW", "A.xmp", "B.JPG", "B.xmp"]);
+        assert_eq!(fs::read_to_string(d.join("B.xmp")).unwrap(), "C.xmp");
     }
 
     #[test]
