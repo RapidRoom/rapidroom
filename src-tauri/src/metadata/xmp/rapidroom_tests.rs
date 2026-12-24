@@ -491,7 +491,7 @@ fn direct_writes_reconcile_but_never_write_lightroom_bridge_packets() {
 fn a_write_due_during_a_lightroom_import_is_made_up_for_unless_the_catalog_is_linked() {
     use crate::catalog::importers::linked;
     use crate::catalog::lrbridge;
-    for keep_synced in [false, true] {
+    for (was_linked, keep_synced) in [(false, false), (false, true), (true, false), (true, true)] {
         let p = Photo::new();
         let root = p.raw.parent().unwrap().to_string_lossy().into_owned();
         let external = test_packet(5, false).replace(
@@ -500,25 +500,33 @@ fn a_write_due_during_a_lightroom_import_is_made_up_for_unless_the_catalog_is_li
         );
         fs::write(&p.xmp, &external).unwrap();
         assert!(reconcile(&p.raw, &p.sidecar, true).changed);
-
-        lrbridge::importing(std::slice::from_ref(&root));
-        p.edit(|m| apply_user_rating(m, 3));
-        schedule_write(&p.raw, &p.sidecar);
-        flush_pending();
-        let during = p.packet();
         let catalog = format!("{root}/Catalog.lrcat");
-        if keep_synced {
+        let link = || {
             linked::link(linked::LinkedCatalog {
                 app: crate::catalog::importers::SourceApp::Lightroom,
                 source_id: root.clone(),
                 path: catalog.clone(),
-                roots: vec![root],
+                roots: vec![root.clone()],
                 start_from_edits: false,
                 size: 0,
                 modified: 0,
                 synced_at: None,
                 attempt: None,
             });
+        };
+        if was_linked {
+            link();
+        }
+
+        lrbridge::importing(std::slice::from_ref(&root));
+        p.edit(|m| apply_user_rating(m, 3));
+        schedule_write(&p.raw, &p.sidecar);
+        flush_pending();
+        let during = p.packet();
+        if keep_synced {
+            link();
+        } else {
+            linked::unlink(Path::new(&catalog));
         }
         lrbridge::imported();
         flush_pending();
@@ -529,7 +537,7 @@ fn a_write_due_during_a_lightroom_import_is_made_up_for_unless_the_catalog_is_li
         if keep_synced {
             assert_eq!(after, external);
         } else {
-            assert_eq!(p.base().rating, Some(3));
+            assert_eq!(p.base().rating, Some(3), "was linked: {was_linked}");
             assert!(after.contains(r#"x:Note="kept""#));
         }
     }

@@ -1065,11 +1065,9 @@ pub fn imported() {
 }
 
 /// Whether Lightroom gets the changes of this photo, so its `.xmp` is left alone. While the import
-/// runs, nobody knows yet whether the catalog stays linked: the write waits until it is done.
+/// runs, nobody knows yet whether the catalog is linked afterwards, also if it is now: the write
+/// waits until it is done.
 pub fn carries(photo: &Path, sidecar: &Path, keywords: bool) -> bool {
-    if linked::is_linked_photo(photo) {
-        return true;
-    }
     let importing = IMPORTING.read().unwrap_or_else(PoisonError::into_inner);
     let is_importing = importing
         .iter()
@@ -1081,7 +1079,8 @@ pub fn carries(photo: &Path, sidecar: &Path, keywords: bool) -> bool {
             keywords,
         ));
     }
-    is_importing
+    drop(importing);
+    is_importing || linked::is_linked_photo(photo)
 }
 
 pub fn sync_all(full: bool) -> usize {
