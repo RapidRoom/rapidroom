@@ -1943,6 +1943,7 @@ mod flag_tests {
             false,
             &settings,
             None,
+            &Default::default(),
         )
         .unwrap_err();
         assert!(paste_err.contains("Failed to save metadata"), "{paste_err}");
@@ -2004,6 +2005,7 @@ mod flag_tests {
                 false,
                 s,
                 None,
+                &Default::default(),
             )
             .unwrap();
         });
@@ -2024,6 +2026,46 @@ mod flag_tests {
         assert_eq!(after_reset.rating, 3);
         assert_eq!(after_reset.legacy_tags(), Some(vec!["tag-3".to_string()]));
         assert_eq!(after_reset.adjustments["exposure"], 0.0);
+    }
+
+    // Tethering applies its automatic preset through the batch path.
+    #[test]
+    fn a_batch_applied_preset_is_named_in_the_history_and_can_be_undone() {
+        use crate::metadata::history::Kind;
+
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("capture.jpg");
+        fs::write(&photo, b"photo").unwrap();
+        let path = path_str(&photo);
+        let step = super::super::StepName::new(
+            Some(Kind::Preset),
+            Some("Warm".into()),
+            Some("Preset: Warm".into()),
+        );
+        super::super::apply_adjustments_to_path(
+            &path,
+            &serde_json::json!({ "exposure": 1.25 }),
+            false,
+            &AppSettings::default(),
+            None,
+            &step,
+        )
+        .unwrap();
+        let sidecar = crate::library::sidecars::parse_virtual_path(&path).1;
+
+        // What the History panel shows: the preset's step, with the unedited photo before it.
+        let history = crate::library::rapidroom_history::read_history(&sidecar)
+            .history
+            .unwrap();
+        assert_eq!(history.current().label, "Preset: Warm");
+        assert_eq!(history.steps.len(), 2);
+        assert_ne!(history.steps[0].adjustments["exposure"], 1.25);
+
+        let saved = load_sidecar(&sidecar).adjustments;
+        let log = crate::metadata::history::steps(&photo, &sidecar, &saved);
+        assert_eq!(log.steps.len(), 1);
+        assert_eq!(log.steps[0].kind, "preset");
+        assert_eq!(log.steps[0].label.as_deref(), Some("Warm"));
     }
 
     #[test]

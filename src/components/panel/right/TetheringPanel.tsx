@@ -422,6 +422,7 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
               adjustments: autoApplyPreset.adjustments,
               historyKind: 'preset',
               historyLabel: autoApplyPreset.name,
+              historyTitle: `${t('editor.presets.types.preset')}: ${autoApplyPreset.name}`,
             },
           );
           if (result?.failed?.length) {

@@ -1400,12 +1400,33 @@ pub struct BatchSidecarResult {
     pub succeeded: Vec<String>,
     pub failed: Vec<BatchSidecarFailure>,
 }
+/// How a batch apply names its History step; a paste or sync sends nothing.
+#[derive(Default)]
+pub(crate) struct StepName {
+    record: Option<crate::metadata::history::Record>,
+    title: Option<String>,
+}
+
+impl StepName {
+    pub(crate) fn new(
+        kind: Option<crate::metadata::history::Kind>,
+        label: Option<String>,
+        title: Option<String>,
+    ) -> Self {
+        Self {
+            record: kind.map(|kind| crate::metadata::history::Record { kind, label }),
+            title,
+        }
+    }
+}
+
 pub(crate) fn apply_adjustments_to_path(
     path: &str,
     adjustments: &Value,
     regenerates_ai: bool,
     settings: &AppSettings,
     lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
+    step: &StepName,
 ) -> Result<(bool, Option<String>), String> {
     let (source_path, sidecar_path) = parse_virtual_path(path);
 
@@ -1483,11 +1504,23 @@ pub(crate) fn apply_adjustments_to_path(
             existing_metadata.adjustments = new_adjustments;
         },
         |saved| {
+            let before = before.borrow();
+            if let Some(record) = &step.record
+                && *before != saved.adjustments
+            {
+                crate::metadata::history::record(
+                    &source_path,
+                    &sidecar_path,
+                    &before,
+                    &saved.adjustments,
+                    record,
+                );
+            }
             append_history_locked(
                 &sidecar_path,
-                &before.borrow(),
+                &before,
                 &saved.adjustments,
-                "Paste / Sync (Library)",
+                step.title.as_deref().unwrap_or("Paste / Sync (Library)"),
                 Actor::User,
             )
             .err()

@@ -40,7 +40,14 @@ impl Shots {
         let marks = [BatchMark { id, undone: false }];
         let paste = |path: &String| {
             in_batch(&marks, path, || {
-                apply_adjustments_to_path(path, &adjustments, false, &AppSettings::default(), None)
+                apply_adjustments_to_path(
+                    path,
+                    &adjustments,
+                    false,
+                    &AppSettings::default(),
+                    None,
+                    &Default::default(),
+                )
             })
             .is_ok()
         };
