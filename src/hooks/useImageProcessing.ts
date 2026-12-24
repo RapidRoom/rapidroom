@@ -701,7 +701,10 @@ export function useImageProcessing(
   }, [isComparing, setEditor]);
 
   useEffect(() => {
-    if (!selectedImage?.isReady) return;
+    if (!selectedImage?.isReady) {
+      prevAdjustmentsRef.current = null;
+      return;
+    }
 
     if (dragIdleTimer.current) clearTimeout(dragIdleTimer.current);
 

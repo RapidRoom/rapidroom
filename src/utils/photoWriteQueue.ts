@@ -57,6 +57,11 @@ export function queuePhotoWrite(
   return next;
 }
 
+/** Resolves once the photo's own writes have ended, also when one failed. */
+export async function waitForPhotoWrite(path: string): Promise<void> {
+  for (let write = pending.get(path); write; write = pending.get(path)) await write.catch(() => {});
+}
+
 export async function waitForPhotoWrites(): Promise<void> {
   let failure: PromiseRejectedResult | undefined;
   while (pending.size) {
