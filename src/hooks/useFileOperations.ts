@@ -28,6 +28,7 @@ import { RenameOptions, RenameOutcome, pathMapper } from '../utils/batchRename';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
+import { forgetLibraryChanges } from '../utils/libraryUndo';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -374,6 +375,7 @@ export function useFileOperations(
             await invoke(Invokes.RenameFolder, { path: oldPath, newName: trimmedNewName });
             return [newPath];
           });
+          forgetLibraryChanges();
           await refreshAlbumTree();
 
           const isInRenamedFolder = (p: string) =>
@@ -427,6 +429,7 @@ export function useFileOperations(
   const applyRenameOutcome = useCallback(
     async (outcome: RenameOutcome) => {
       if (outcome.images.length === 0) return;
+      forgetLibraryChanges();
       const mapPath = pathMapper(outcome);
       const { selectedImage } = useEditorStore.getState();
       const { libraryActivePath, multiSelectedPaths, setLibrary } = useLibraryStore.getState();

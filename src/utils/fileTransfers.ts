@@ -10,6 +10,7 @@ export interface TransferSummary {
   identicalSkipped: number;
   failed: number;
   errors: string[];
+  created: string[];
   /** A card import that gave up before the end of the batch. */
   stopped?: {
     reason: 'cardRemoved' | 'destinationFull' | 'destinationMissing';
