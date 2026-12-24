@@ -44,6 +44,7 @@ export interface IptcFields {
   creator?: string;
   copyright?: string;
   location?: IptcLocation;
+  untouched?: Array<string>;
 }
 
 export interface LibraryRootInfo {

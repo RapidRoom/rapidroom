@@ -4,6 +4,9 @@ use crate::metadata::exif_processing::{
     format_creation_datetime, read_exif_from_path, read_raw_metadata_from_path, read_rrexif_sidecar,
 };
 use crate::metadata::export_privacy::ExportMetadataPrivacy;
+use crate::metadata::rapidroom_cleared_texts::{
+    cleared_texts, drop_exif_texts, without_cleared_texts,
+};
 use crate::metadata::sidecar::{Gps, ImageMetadata, Location};
 use crate::metadata::xmp;
 use crate::render::color_space::working_icc_profile;
@@ -719,7 +722,10 @@ impl ExportXmp {
         let withheld = tree
             .as_deref()
             .map(|tree| export_keywords::withheld(&meta.keywords, tree));
-        let edited_exif = |key: &str| edited_exif(metadata, key);
+        let cleared = cleared_texts(meta);
+        let edited_exif = |field: &str, key: &str| {
+            edited_exif(metadata, key).filter(|_| cleared.iter().all(|name| name != field))
+        };
         Self {
             keywords,
             hierarchical,
@@ -733,17 +739,18 @@ impl ExportXmp {
             label: xmp::xmp_label(meta.label.as_deref()),
             title: meta_text(&meta.title),
             caption: meta_text(&meta.caption),
-            creator: meta_text(&meta.creator).or_else(|| edited_exif("Artist")),
-            copyright: meta_text(&meta.copyright).or_else(|| edited_exif("Copyright")),
+            creator: meta_text(&meta.creator).or_else(|| edited_exif("creator", "Artist")),
+            copyright: meta_text(&meta.copyright).or_else(|| edited_exif("copyright", "Copyright")),
             location: meta
                 .location
                 .clone()
                 .filter(|location| !location.is_empty()),
-            cleared: meta.cleared.clone(),
+            cleared,
         }
     }
 
     pub fn apply_exif(&self, metadata: &mut Metadata) {
+        drop_exif_texts(metadata, &self.cleared);
         if let Some(creator) = &self.creator {
             metadata.set_tag(ExifTag::Artist(creator.clone()));
         }
@@ -872,6 +879,9 @@ fn export_xmp_sources<'a>(
     if source_xmp.is_some() && !may_take_source_keywords(&xmp, Path::new(original_path_str)) {
         xmp.to_mut().withheld = None;
         source_xmp = source_xmp.and_then(|packet| without_keywords_and_people(&packet));
+    }
+    if !xmp.cleared.is_empty() {
+        source_xmp = source_xmp.and_then(|packet| without_cleared_texts(&packet, &xmp.cleared));
     }
     (xmp, source_xmp)
 }
