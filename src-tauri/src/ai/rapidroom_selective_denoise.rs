@@ -10,7 +10,7 @@ use crate::render::adjustment_utils::is_tool_active;
 use crate::render::color_space::working_luma;
 use crate::render::geometry::{WarpModel, get_geometry_params_from_json, is_geometry_identity};
 use crate::render::source::{Affine, Frame, apply, inverse};
-use image::{DynamicImage, GenericImageView, GrayImage};
+use image::{DynamicImage, GrayImage};
 use rayon::prelude::*;
 use serde_json::Value;
 use std::borrow::Cow;
@@ -82,9 +82,7 @@ impl Mix {
         adjustments: &Value,
         amount: f32,
     ) -> Option<Self> {
-        if mixing_masks(adjustments).next().is_none() {
-            return None;
-        }
+        mixing_masks(adjustments).next()?;
         let anchored = crate::masks::anchor::anchored(adjustments, path, original);
         let adjustments = &*anchored;
         let definitions = definitions(adjustments);

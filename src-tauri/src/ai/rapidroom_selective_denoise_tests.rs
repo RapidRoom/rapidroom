@@ -71,7 +71,7 @@ fn the_amount_lands_where_the_mask_is_after_lens_rotation_flip_and_crop() {
         let content = MaskContent::default();
         let mask =
             generate_mask_bitmap(definition, width, height, 1.0, (40.0, 60.0), content).unwrap();
-        assert!(mask.iter().any(|v| *v == 255) && mask.iter().any(|v| *v == 0));
+        assert!(mask.contains(&255) && mask.contains(&0));
         let worst = shown
             .pixels()
             .zip(mask.iter())
