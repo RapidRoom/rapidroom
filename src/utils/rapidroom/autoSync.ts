@@ -119,8 +119,8 @@ const keepStep = (id: string | undefined, step: SyncedStep) => {
   if (id) syncedSteps.set(id, step);
 };
 
-/** A swap starts this long after the last key press that joined it, like the sync of an edit. */
-const PRESS_PAUSE_MS = 50;
+/** A swap starts this long after the last key press that joined it. A held-down key gives a step about every 55 ms. */
+const PRESS_PAUSE_MS = 100;
 
 /** The swap that waits for its turn. Further key presses join it, so that each photo is written once. */
 let waiting: { steps: SyncedStep[]; paths: string[]; undo: boolean; pressedAt: number; turn?: Promise<void> } | null =

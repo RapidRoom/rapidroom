@@ -247,7 +247,7 @@ it('sends one command for a held-down key', async () => {
   for (const exposure of [3, 4, 5]) await edit({ exposure });
   for (let i = 0; i < 3; i += 1) {
     await act(async () => editor().undo());
-    await wait(33);
+    await wait(60);
   }
   expect(commands('swap_batch_edits')).toHaveLength(0);
   await wait(1000);
