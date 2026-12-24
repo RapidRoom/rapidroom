@@ -283,6 +283,6 @@ fn sync_off_and_virtual_copies_leave_the_outside_change_alone() {
     xmp_sync(false);
     update_metadata(&[p.path()], None, |m| apply_user_rating(m, 1)).unwrap();
     let saved = load_sidecar(&p.sidecar);
-    assert_eq!((saved.rating, saved.label), (1, None));
+    assert_eq!((saved.rating, saved.label.as_deref()), (1, None));
     assert_eq!(fs::read_to_string(&p.xmp).unwrap(), outside);
 }
