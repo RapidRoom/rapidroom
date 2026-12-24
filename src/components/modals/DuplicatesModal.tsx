@@ -39,6 +39,7 @@ import {
   normalizeKeepRules,
   reclaimableBytes,
 } from '../../utils/duplicateKeepRules';
+import { guardPendingValues } from '../../utils/rapidroom/pendingValues';
 
 const TASK_ID = 'duplicates';
 const EMPTY_THUMBNAILS: Record<string, string> = {};
@@ -164,6 +165,7 @@ export default function DuplicatesModal({ isOpen, onClose, imagePaths, onMarkRej
   };
 
   const handleStart = async () => {
+    if (!guardPendingValues()) return;
     const run = ++runId.current;
     saveRules(rules);
     setProgress(null);

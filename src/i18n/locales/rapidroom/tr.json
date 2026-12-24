@@ -649,6 +649,9 @@
       "supportUpstream": "RapidRAW'ı Ko-fi üzerinden destekleyin",
       "upstreamBy": "geliştiren:"
     },
+    "pendingValues": {
+      "notRead": "Bazı fotoğrafların puanları, bayrakları, etiketleri ve anahtar kelimeleri henüz okunmadı. Birazdan tekrar deneyin."
+    },
     "importCatalog": {
       "startFromEditsTooltip": "RapidRoom'da henüz düzenlenmemiş fotoğraflar; kırpma, düzeltme, maskeler ve lens profili dahil Lightroom düzenlemeleriyle başlar. Leke giderme, yapay zekâ maskeleri ve kamera profilleri aktarılmaz."
     }

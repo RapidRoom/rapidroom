@@ -618,6 +618,9 @@
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "Bewertungen, Markierungen, Farbmarkierungen und Stichwörter einiger Fotos wurden noch nicht gelesen. Versuche es gleich noch einmal."
+    },
     "importCatalog": {
       "startFromEditsTooltip": "Fotos, die in RapidRoom noch nicht bearbeitet wurden, starten mit ihren Lightroom-Bearbeitungen, inklusive Freistellen, Ausrichten, Masken und Objektivprofil. Bereichsreparatur, KI-Masken und Kameraprofile werden nicht übernommen."
     }

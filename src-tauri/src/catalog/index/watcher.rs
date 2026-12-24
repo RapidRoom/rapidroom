@@ -300,7 +300,7 @@ fn handle(paths: HashSet<PathBuf>) {
     if dirs.is_empty() {
         return;
     }
-    let ctx = ListingContext::current();
+    let ctx = ListingContext::for_changes();
     for dir in dirs {
         if let Some(refreshed) = refresh_dir(&dir, &ctx) {
             announce(&dir, &refreshed, true);
@@ -394,7 +394,7 @@ fn network_pass() {
         if targets.is_empty() {
             continue;
         }
-        let ctx = ListingContext::current();
+        let ctx = ListingContext::for_changes();
         let mut changed = false;
         for (root, rel) in targets {
             if !super::scanner::reachable(&root) {

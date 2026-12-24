@@ -607,6 +607,9 @@
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "部分相片的評分、旗標、標籤和關鍵字尚未讀取。請稍後再試。"
+    },
     "importCatalog": {
       "startFromEditsTooltip": "尚未在 RapidRoom 中編輯的照片會從其 Lightroom 編輯開始，包括裁切、拉直、遮色片和鏡頭描述檔。污點移除、AI 遮色片和相機描述檔不會轉換。"
     }

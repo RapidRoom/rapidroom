@@ -1,0 +1,14 @@
+{
+  "id": "632-rows-before-ratings",
+  "title": "A folder on a slow drive or network share shows its photos before their ratings, labels, flags and keywords are read",
+  "category": "performance",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Listing a folder opened every raw without a sidecar for the camera's stars, and loaded every photo with an .xmp one after another, before the first photo was shown. The grid now waits at most 0.4 seconds for these values; the photos not read by then are shown at once and marked pending, and the grid reads them in the background, several at a time. A fast disk finishes in time and shows no pending photo. An unchanged .xmp is taken from the catalog instead of being looked up again, and changed ones are read in parallel. Rating, flagging, labelling, keyword edits and undo wait for the values of a pending photo, so they start from the real ones. A folder that is left early is finished in the background. A private keyword that is renamed or deleted while photos are unread keeps its old entry, so it stays private on them. Deleting rejected photos, auto-culling, finding duplicates and exporting a filtered view are refused with a message until all values are there. A pending photo matches no value filter, and a grid sorted by rating or edited state is sorted once at the end. Smart albums, albums, headless export and MCP tools still get complete values. The catalog schema is unchanged."
+}

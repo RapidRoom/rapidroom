@@ -554,6 +554,9 @@
       "dateMismatchCount_few": "{{count}} date mismatches",
       "dateMismatchCount_many": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "Оцінки, прапорці, колірні мітки та ключові слова деяких фотографій ще не прочитано. Спробуйте ще раз за мить."
+    },
     "importCatalog": {
       "startFromEditsTooltip": "Фото, ще не змінені в RapidRoom, починають із правок Lightroom, включно з кадруванням, вирівнюванням, масками та профілем об’єктива. Видалення плям, ШІ-маски та профілі камери не переносяться."
     }

@@ -4,6 +4,7 @@ import { toast } from 'react-toastify';
 import { create } from 'zustand';
 import ActionToast from '../components/ui/ActionToast';
 import { debouncedSetHistory } from '../store/useEditorStore';
+import { waitingActions } from './rapidroom/pendingValues';
 
 export interface LibraryChange {
   label: string;
@@ -90,6 +91,7 @@ const push = (toPast: boolean, recorded: RecordedChange) =>
   );
 
 const step = async (isUndo: boolean) => {
+  await waitingActions();
   const { past, future } = useLibraryHistory.getState();
   const recorded = (isUndo ? past : future).at(-1);
   if (isStepping || !recorded) return;

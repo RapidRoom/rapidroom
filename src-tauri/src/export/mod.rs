@@ -1225,6 +1225,7 @@ pub async fn run_headless_export(
     if source_path.is_dir() {
         let images = crate::library::listing::list_images_recursive(
             session.source.clone(),
+            None,
             app_handle.clone(),
         )
         .await?;

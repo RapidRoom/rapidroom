@@ -598,6 +598,9 @@
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "The ratings, flags, labels and keywords of some photos have not been read yet. Try again in a moment."
+    },
     "importCatalog": {
       "startFromEditsTooltip": "Photos not yet edited in RapidRoom start from their Lightroom edits, including crop, straighten, masks and lens profile. Spot removal, AI masks and camera profiles don't carry over."
     }

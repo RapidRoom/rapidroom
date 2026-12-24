@@ -606,6 +606,9 @@
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "De waarderingen, vlaggen, labels en trefwoorden van sommige foto's zijn nog niet gelezen. Probeer het zo meteen opnieuw."
+    },
     "importCatalog": {
       "startFromEditsTooltip": "Foto’s die nog niet in RapidRoom zijn bewerkt, beginnen met hun Lightroom-bewerkingen, inclusief uitsnijden, rechtzetten, maskers en lensprofiel. Vlekverwijdering, AI-maskers en cameraprofielen worden niet overgenomen."
     }

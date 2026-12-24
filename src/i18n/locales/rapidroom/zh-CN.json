@@ -607,6 +607,9 @@
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "部分照片的评分、旗标、标签和关键字尚未读取。请稍后重试。"
+    },
     "importCatalog": {
       "startFromEditsTooltip": "尚未在 RapidRoom 中编辑的照片将从其 Lightroom 编辑开始，包括裁剪、拉直、蒙版和镜头配置文件。污点去除、AI 蒙版和相机配置文件不会转换。"
     }

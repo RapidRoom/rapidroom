@@ -654,6 +654,9 @@
       "dateMismatchCount_few": "{{count}} date mismatches",
       "dateMismatchCount_many": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "Oceny, flagi, etykiety i słowa kluczowe niektórych zdjęć nie zostały jeszcze odczytane. Spróbuj ponownie za chwilę."
+    },
     "importCatalog": {
       "startFromEditsTooltip": "Zdjęcia nieedytowane jeszcze w RapidRoom zaczynają od edycji z Lightrooma, w tym kadrowania, prostowania, masek i profilu obiektywu. Usuwanie plam, maski AI i profile aparatu nie są przenoszone."
     }

@@ -23,6 +23,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { showCullingResults } from '../../store/useReviewStore';
 import { useModalGate } from '../../store/useUIStore';
 import { getImageFlag } from '../../utils/imageFlags';
+import { guardPendingValues } from '../../utils/rapidroom/pendingValues';
 
 const CULL_TASK_ID = 'culling';
 const PROTECTED_RATING = 2;
@@ -84,6 +85,7 @@ export default function CullingModal({ isOpen, onClose, imagePaths }: CullingMod
   }, [isOpen]);
 
   const handleStartCulling = async () => {
+    if (!guardPendingValues()) return;
     const run = ++runId.current;
     const { imageRatings, imageList } = useLibraryStore.getState();
     const keep = new Set(

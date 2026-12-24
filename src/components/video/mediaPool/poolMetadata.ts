@@ -29,6 +29,7 @@ const requested = new Set<string>();
 const dated = new Set<string>();
 
 const withLibrary = (meta: PoolMeta, image: ImageFile, ratings: Record<string, number>): PoolMeta => {
+  if (image.is_pending) return meta;
   const next = {
     ...meta,
     rating: ratings[image.path] ?? image.rating ?? 0,

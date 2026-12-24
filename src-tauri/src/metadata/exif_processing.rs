@@ -30,11 +30,13 @@ pub(crate) use rapidroom_exif_processing::{
     read_raw_metadata_in, read_source_exif_for_query, sony_correction_metadata_in,
 };
 pub use rapidroom_exif_processing::{
-    parse_capture_offset, read_embedded_rating, read_exif_for_query, read_rrexif_sidecar_read_only,
-    recorded_capture_offset, resolve_rating,
+    parse_capture_offset, read_exif_for_query, read_rrexif_sidecar_read_only,
+    recorded_capture_offset, resolve_rating, try_embedded_rating,
 };
 #[cfg(test)]
-pub use rapidroom_exif_processing::{read_image_rating, sony_correction_metadata};
+pub use rapidroom_exif_processing::{
+    read_embedded_rating, read_image_rating, sony_correction_metadata,
+};
 
 fn clean_creation_datetime_str(s: &str) -> &str {
     s.trim().trim_matches('"').trim_matches('\'').trim()

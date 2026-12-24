@@ -607,6 +607,9 @@
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "一部の写真のレーティング、フラグ、ラベル、キーワードはまだ読み込まれていません。少し待ってからもう一度お試しください。"
+    },
     "importCatalog": {
       "startFromEditsTooltip": "RapidRoom でまだ編集していない写真は、切り抜き、角度補正、マスク、レンズプロファイルを含む Lightroom の編集から始まります。スポット修正、AI マスク、カメラプロファイルは引き継がれません。"
     }

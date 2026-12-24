@@ -54,6 +54,7 @@ impl Library {
             refresh_dir(&photos.join(folder), &ListingContext::current()).unwrap();
         }
         index::drain();
+        update_index("UPDATE images SET pending = 0");
         change(|stored| stored_entry(stored, &path(&[&library.old])).flags.private = true).unwrap();
         library
     }
@@ -99,6 +100,10 @@ impl Drop for Library {
         set_library_roots(Vec::new());
         use_store(None);
     }
+}
+
+fn update_index(changes: &'static str) {
+    index::submit_wait(1, move |conn| conn.execute_batch(changes)).unwrap();
 }
 
 fn path(names: &[&str]) -> Vec<String> {
@@ -160,6 +165,29 @@ fn a_rename_that_reaches_every_photo_leaves_no_old_keyword() {
     rename_keyword(path_key(&path(&[&library.old])), &library.new).unwrap();
     drop(editing());
     assert_eq!(library.keywords("drive"), [path(&[&library.new, "Anna"])]);
+    assert!(!stored(&library.old));
+}
+
+/// A slow folder shows its photos before their keywords are read (#632).
+#[test]
+fn a_private_keyword_stays_private_while_photos_are_unread() {
+    let library = Library::new("Unread");
+    update_index("UPDATE images SET pending = 1, keywords = NULL");
+    rename_keyword(path_key(&path(&[&library.old])), &library.new).unwrap();
+    drop(editing());
+    assert_eq!(library.keywords("here"), [library.old_anna()]);
+    assert!(is_private(&library.old_anna()));
+
+    for folder in ["here", "drive"] {
+        let folder = library.photo(folder);
+        refresh_dir(folder.parent().unwrap(), &ListingContext::current()).unwrap();
+    }
+    index::drain();
+    // The other rows belong to other tests.
+    update_index("UPDATE images SET pending = 0");
+    delete_keyword(path_key(&path(&[&library.old]))).unwrap();
+    drop(editing());
+    assert!(library.keywords("here").is_empty());
     assert!(!stored(&library.old));
 }
 

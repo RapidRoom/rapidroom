@@ -607,6 +607,9 @@
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "일부 사진의 별점, 플래그, 라벨, 키워드를 아직 읽지 못했습니다. 잠시 후 다시 시도하세요."
+    },
     "importCatalog": {
       "startFromEditsTooltip": "RapidRoom에서 아직 편집하지 않은 사진은 자르기, 수평 맞추기, 마스크, 렌즈 프로필을 포함한 Lightroom 편집에서 시작합니다. 잡티 제거, AI 마스크, 카메라 프로필은 옮겨지지 않습니다."
     }

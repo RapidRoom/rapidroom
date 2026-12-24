@@ -636,6 +636,9 @@
       "dateMismatchCount": "{{count}} date mismatches",
       "dateMismatchCount_many": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "Les valoracions, marques, etiquetes i paraules clau d'algunes fotos encara no s'han llegit. Torna-ho a provar d'aquí a un moment."
+    },
     "importCatalog": {
       "startFromEditsTooltip": "Les fotos encara no editades a RapidRoom parteixen de les edicions de Lightroom, inclosos el retall, l’adreçament, les màscares i el perfil d’objectiu. L’eliminació de taques, les màscares d’IA i els perfils de càmera no es traslladen."
     }
