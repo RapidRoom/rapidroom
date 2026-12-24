@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "A step remembered all three values and wrote back each one that differed, so a rating that another program had changed in between was lost by undoing a flag. Undo and redo now write only what the step itself changed."
+  "notes": "A step remembered all three values and wrote back each one that differed, so a rating that another program had changed in between was lost by undoing a flag. Undo and redo now write only what the step itself changed. They also reach photos of a folder that is no longer shown: undoing a first flag there wrote nothing and still reported success."
 }
