@@ -292,6 +292,8 @@ pub fn run() {
             if !is_headless {
                 crate::integrations::immich::start(&app_handle);
                 crate::catalog::init(&app_handle);
+            } else {
+                crate::catalog::keywords::load_read_only(&app_handle);
             }
 
             if let Ok(config_dir) = app_handle.path().app_config_dir() {

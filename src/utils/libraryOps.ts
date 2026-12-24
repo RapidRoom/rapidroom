@@ -25,6 +25,7 @@ import { loadKeywordTree, useOrganizeStore } from '../store/useOrganizeStore';
 import { transferFiles } from '../hooks/useFileOperations';
 import { refreshLibrarySearch } from '../hooks/useSortedLibrary';
 import { trashOrAskPermanent, type DeleteOutcome } from './permanentDelete';
+import { showTransferSummary, type TransferSummary } from './fileTransfers';
 import { writeKeywords } from '../hooks/useLibraryActions';
 import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
@@ -488,10 +489,14 @@ export const copyFilesInto = async (paths: string[], destination: string) => {
     (path) => !samePath(parentFolder(path), destination),
   );
   if (sources.length === 0) return;
-  const copies = sources.map((path) => joinPath(destination, baseName(path)));
+  let created: string[] = [];
   const copy = async () => {
-    await transferFiles(JobKind.Copy, sources, destination);
+    const summary = (await transferFiles(JobKind.Copy, sources, destination)) as TransferSummary | never[];
+    if (Array.isArray(summary)) return false;
+    created = summary.created;
+    if (summary.failed > 0 || created.length === 0) showTransferSummary(summary, 'copy');
     await refreshFolders();
+    return created.length > 0;
   };
   await undoable(
     i18n.t('library.navigator.actions.copyFiles', { count: sources.length, name: baseName(destination) }),
@@ -499,7 +504,7 @@ export const copyFilesInto = async (paths: string[], destination: string) => {
     async () => {
       const result = await trashOrAskPermanent(
         'files',
-        () => invoke<DeleteOutcome>(Invokes.DeleteFilesFromDisk, { paths: copies }),
+        () => invoke<DeleteOutcome>(Invokes.DeleteFilesFromDisk, { paths: created }),
         (outcome) =>
           invoke('delete_files_permanently', {
             files: outcome.notTrashed,
