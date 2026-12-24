@@ -1615,8 +1615,8 @@ export default function SettingsPanel({
                     </div>
                   </SettingsSection>
 
-                  <SettingsSection title={t('settings.library.title')} tooltip={t('settings.library.description')}>
-                    <LibrarySettings appSettings={appSettings} onSettingsChange={onSettingsChange} />
+                  <SettingsSection title={t('settings.library.title')}>
+                    <LibrarySettings />
                   </SettingsSection>
 
                   <SettingsSection title={t('settings.tagging.title')}>
