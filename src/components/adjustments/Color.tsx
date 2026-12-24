@@ -17,6 +17,7 @@ import {
   MonochromeFilm,
   MonochromeToning,
   Adjustments,
+  MaskAdjustments,
   ColorGrading,
   getAdjustmentToolOrder,
   getHiddenAdjustmentTools,
@@ -998,7 +999,10 @@ function ColorPanel({
             <MaskLightSwitch
               mode={maskMode}
               onChange={(mode) =>
-                setAdjustments((prev: Adjustments) => withMaskLightMode(prev, mode, maskLight.photo) as Adjustments)
+                setAdjustments(
+                  (prev: Adjustments) =>
+                    withMaskLightMode(prev as MaskAdjustments, mode, maskLight.photo) as Adjustments,
+                )
               }
             />
           )}
