@@ -74,7 +74,8 @@ pub fn sync_metadata_from_xmp(
     sync_metadata_from_xmp_with(source_path, sidecar_path, metadata, XmpPolicy::current())
 }
 
-/// `metadata`, read from `sidecar`, with the values the library shows for the photo. Reads only.
+/// `metadata`, read from `sidecar`, with the values the library shows for the photo. Like a
+/// listing, it may record the `.xmp` in the catalog, but it writes nothing next to the photo.
 pub(crate) fn with_shown_values(
     source: &Path,
     sidecar: &Path,

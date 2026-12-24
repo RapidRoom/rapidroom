@@ -67,4 +67,15 @@ fn a_file_from_another_app_keeps_values_that_only_the_xmp_has() {
     let (_, saved) = parse_virtual_path(&renamed.to_string_lossy());
     assert_eq!(crate::metadata::sidecar::load_sidecar(&saved).rating, 4);
     assert!(!p.sidecar.exists());
+
+    // Edits left behind by a file that is gone stay, also when the photo's own `.rrdata` is empty.
+    fs::write(&p.sidecar, b"").unwrap();
+    fs::remove_file(&renamed).unwrap();
+    fs::write(&saved, b"earlier edits").unwrap();
+    fs::write(&output, b"external edit").unwrap();
+    assert_eq!(
+        finish_original(&app, &p.photo, &p.sidecar, &output).unwrap(),
+        renamed
+    );
+    assert_eq!(fs::read(&saved).unwrap(), b"earlier edits");
 }

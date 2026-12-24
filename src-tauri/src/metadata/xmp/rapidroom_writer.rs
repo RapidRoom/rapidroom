@@ -129,6 +129,15 @@ pub(crate) fn trusted_base(base: &Fields, current: &ImageMetadata, agreed: &Sync
     base.overlay(&unset)
 }
 
+/// A value the user cleared stays cleared if the `.xmp` was never read and is older.
+fn without_cleared(theirs: &Fields, meta: &Meta) -> Fields {
+    let mut fields = theirs.to_json();
+    if let Some(fields) = fields.as_object_mut() {
+        fields.retain(|name, _| !meta.cleared.contains(name));
+    }
+    Fields::from_json(&fields)
+}
+
 pub(crate) fn merge(
     path: &Path,
     sidecar: &Path,
@@ -142,6 +151,10 @@ pub(crate) fn merge(
     let agreed = SyncBase::for_xmp(current, path);
     let trusted = base.map(|base| trusted_base(base, current, &agreed));
     let base = trusted.as_ref();
+    let unread = base.is_none() && agreed == SyncBase::default();
+    let uncleared =
+        (unread && !is_newer(path, sidecar)).then(|| without_cleared(theirs, &current.meta));
+    let theirs = uncleared.as_ref().unwrap_or(theirs);
     let resolution = super::culling::resolve(super::culling::Input {
         base,
         agreement: &agreed,
