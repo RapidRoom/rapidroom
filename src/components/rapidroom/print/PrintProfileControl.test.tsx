@@ -125,6 +125,29 @@ describe('local ICC profile controls', () => {
     expect(toggle.checked).toBe(false);
     expect(host.querySelector('[role="alert"]')!.textContent).toContain('Cannot open');
   });
+  it('gives keyboard focus back to the switch once the profile is checked', async () => {
+    let resolve!: () => void;
+    vi.mocked(invoke).mockReturnValueOnce(
+      new Promise<void>((done) => {
+        resolve = done;
+      }),
+    );
+    await mount({ profilePath: '/paper.icc', intent: 'relative', blackPointCompensation: true }, true);
+    const box = [...host.querySelectorAll('label')]
+      .find((label) => label.textContent === 'printProof.gamutWarning')!
+      .querySelector('input')!;
+    box.focus();
+    await act(async () => box.click());
+    expect(host.querySelector('fieldset')!.disabled).toBe(true);
+    // Browsers move focus from a disabled control to the page; jsdom keeps it.
+    const page = vi.spyOn(document, 'activeElement', 'get').mockReturnValue(document.body);
+    const focus = vi.spyOn(box, 'focus');
+    await act(async () => resolve());
+    page.mockRestore();
+    expect(focus).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(box);
+  });
+
   it('keeps a recipe reset off when active-profile validation completes late', async () => {
     let resolve!: () => void;
     vi.mocked(invoke).mockReturnValueOnce(

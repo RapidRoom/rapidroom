@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
+import { ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Invokes } from '../../../types/invokes';
 import { DEFAULT_PRINT_PROFILE, PrintProfileOptions } from '../../../utils/rapidroom/printProfile';
@@ -28,6 +29,7 @@ export default function PrintProfileControl({
   const [draftPath, setDraftPath] = useState(value?.profilePath ?? '');
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
+  const focused = useRef<Element | null>(null);
   const options = value ?? chosen;
   useLayoutEffect(() => {
     request.current += 1;
@@ -36,9 +38,16 @@ export default function PrintProfileControl({
       request.current += 1;
     };
   }, [value, selectionGeneration]);
+  // Disabling the fieldset drops keyboard focus to the page.
+  useEffect(() => {
+    if (busy) return;
+    if (document.activeElement === document.body) (focused.current as HTMLElement | null)?.focus();
+    focused.current = null;
+  }, [busy]);
 
   async function validate(next: PrintProfileOptions, enable: boolean) {
     const id = ++request.current;
+    focused.current = document.activeElement;
     setBusy(true);
     setError(null);
     try {
@@ -108,17 +117,24 @@ export default function PrintProfileControl({
       </div>
       <label className="flex justify-between items-center gap-2">
         {t('printProof.intent')}
-        <select
-          className="bg-surface rounded p-1"
-          value={options.intent}
-          onChange={(event) =>
-            void validate({ ...options, intent: event.target.value as PrintProfileOptions['intent'] }, value !== null)
-          }
-          disabled={!options.profilePath}
-        >
-          <option value="relative">{t('printProof.relative')}</option>
-          <option value="perceptual">{t('printProof.perceptual')}</option>
-        </select>
+        <span className="relative">
+          <select
+            className="appearance-none rounded border border-border-color bg-surface p-1 pr-5 text-text-primary"
+            value={options.intent}
+            onChange={(event) =>
+              void validate({ ...options, intent: event.target.value as PrintProfileOptions['intent'] }, value !== null)
+            }
+            disabled={!options.profilePath}
+          >
+            <option value="relative">{t('printProof.relative')}</option>
+            <option value="perceptual">{t('printProof.perceptual')}</option>
+          </select>
+          <ChevronDown
+            aria-hidden="true"
+            size={14}
+            className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2"
+          />
+        </span>
       </label>
       <label className="flex items-center gap-2">
         <input
