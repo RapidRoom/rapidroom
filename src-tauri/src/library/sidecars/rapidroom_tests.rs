@@ -2513,6 +2513,21 @@ mod photo_stack_virtual_copy_tests {
     }
 
     #[test]
+    fn a_virtual_copy_can_be_copied_when_the_originals_sidecar_is_damaged() {
+        let _mode = CardMode::off();
+        let f = folders();
+        let photo = f.library.join("one.jpg");
+        fs::write(&photo, b"fixture").unwrap();
+        let first = create_virtual_copy_on_disk(photo.to_str().unwrap()).unwrap();
+        let (_, original) = parse_virtual_path(&photo.to_string_lossy());
+        fs::write(&original, b"{damaged").unwrap();
+        let second = create_virtual_copy_on_disk(&first).unwrap();
+        assert_ne!(first, second);
+        assert!(parse_virtual_path(&second).1.is_file());
+        assert_eq!(fs::read(&original).unwrap(), b"{damaged");
+    }
+
+    #[test]
     fn whole_stack_metadata_keeps_virtual_paths_in_single_and_mixed_selections() {
         let _mode = CardMode::off();
         let f = folders();
