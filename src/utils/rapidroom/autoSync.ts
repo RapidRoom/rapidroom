@@ -1,0 +1,154 @@
+import { invoke } from '@tauri-apps/api/core';
+import { isResettingHistory, useEditorStore } from '../../store/useEditorStore';
+import { Invokes } from '../../types/invokes';
+import { includeWhiteBalanceOffsets } from '../adjustmentCapture';
+import { COPYABLE_ADJUSTMENT_KEYS, type Adjustments } from '../adjustments';
+import { dropBatchAdjustment, markBatchAdjustment } from '../autoSyncBatch';
+import { prepareEditorDraftsForBatch } from '../editorAutosave';
+import { globalImageCache } from '../ImageLRUCache';
+import { copyLensPolicyVersion } from '../lensPolicyVersion';
+import { timesForgotten } from '../libraryUndo';
+import { queuePhotosWrite } from '../photoWriteQueue';
+import { nextBatchId, sendBatchEdit, showSwapReport, swapBatch, type SwapReport } from './batchEdits';
+
+// #925: with Auto Sync, an edit of the open photo also goes to the other selected photos. What one
+// History step wrote to them is one batch in the backend, which keeps their earlier edits. Undo, redo
+// and jumps in the History swap the batches of the steps they cross, whatever is selected by then.
+
+interface SyncedStep {
+  id: number;
+  paths: string[];
+  /** How many photos the batch visibly changed; known once its commands have ended. */
+  count: number;
+  forgotten: number;
+}
+
+/** By the id of the History step. */
+const syncedSteps = new Map<string, SyncedStep>();
+
+/** The newest sync, while its edit is not a History step yet: that step will follow `base`. */
+let open: { base: Adjustments | null; to: Adjustments; step?: SyncedStep } | null = null;
+
+const changesBetween = (from: Adjustments, to: Adjustments, includedKeys: string[]): Partial<Adjustments> => {
+  const changes: Partial<Adjustments> = {};
+  for (const key of Object.keys(to) as Array<keyof Adjustments>) {
+    if (includedKeys.includes(key as string) && JSON.stringify(to[key]) !== JSON.stringify(from[key]))
+      changes[key] = to[key];
+  }
+  if (
+    includedKeys.includes('lensCorrectionMode') &&
+    to.cameraLensCorrectionVersion !== from.cameraLensCorrectionVersion
+  ) {
+    changes.lensCorrectionMode = to.lensCorrectionMode;
+  }
+  includeWhiteBalanceOffsets(to, changes, includedKeys);
+  return changes;
+};
+
+const send = (step: SyncedStep, paths: string[], adjustments: Partial<Adjustments>) => {
+  const logFailure = (reason: unknown) => console.error('Failed to apply adjustments to multi-selection:', reason);
+  const forgetImages = () => paths.forEach((path) => globalImageCache.delete(path));
+  forgetImages();
+  sendBatchEdit(
+    step,
+    paths,
+    async (batch) => {
+      try {
+        const result = await invoke<{ failed?: Array<{ path: string; error: string }> } | undefined>(
+          Invokes.ApplyAdjustmentsToPaths,
+          { adjustments, ...batch },
+        );
+        if (result?.failed?.length) logFailure(result.failed);
+      } finally {
+        step.count = await invoke<number>('count_batch_edits', { id: step.id });
+      }
+    },
+    true,
+  )
+    .catch(logFailure)
+    .finally(forgetImages);
+};
+
+/** Sends what the open photo's edit changed to the other selected photos, one batch per History step. */
+export const syncToSelection = (
+  paths: string[],
+  from: Adjustments,
+  to: Adjustments,
+  includedKeys = COPYABLE_ADJUSTMENT_KEYS,
+) => {
+  const { history, historyDetails, historyIndex } = useEditorStore.getState();
+  const continued = open?.to === from ? open : null;
+  const start = history.indexOf(continued ? continued.base : from);
+  const unsaved = history[historyIndex] === to ? historyIndex : historyIndex + 1;
+  const first = start < 0 ? unsaved : start + 1;
+  // A pause during a drag makes a History step before the slider is let go.
+  const states = history.slice(first, historyIndex + 1) as Adjustments[];
+  if (states.at(-1) !== to) states.push(to);
+  open = null;
+  let before = from;
+  states.forEach((state, index) => {
+    const changes = changesBetween(before, state, includedKeys);
+    before = state;
+    let step = index === 0 ? continued?.step : undefined;
+    if (Object.keys(changes).length > 0) {
+      step ??= { id: nextBatchId(), paths: [], count: 0, forgotten: timesForgotten() };
+      step.paths = [...new Set([...step.paths, ...paths])];
+      send(step, paths, copyLensPolicyVersion(state, changes));
+    }
+    if (first + index > historyIndex) open = { base: history[historyIndex], to, step };
+    else if (step) keepStep(historyDetails[first + index]?.id, step);
+  });
+};
+
+const keepStep = (id: string | undefined, step: SyncedStep) => {
+  if (id) syncedSteps.set(id, step);
+};
+
+let runningSwaps = 0;
+const reports: Array<SwapReport | null> = [];
+
+const swapSteps = async (steps: SyncedStep[], undo: boolean) => {
+  const paths = [...new Set(steps.flatMap((step) => step.paths))];
+  const forgetImages = () => paths.forEach((path) => globalImageCache.delete(path));
+  forgetImages();
+  prepareEditorDraftsForBatch(paths);
+  runningSwaps += 1;
+  try {
+    await queuePhotosWrite(paths, async () => {
+      for (const { id, count, forgotten } of steps) {
+        // After a rename, another photo can have the path.
+        if (forgotten !== timesForgotten()) reports.push(null);
+        else if (count) reports.push(await swapBatch(id, undo));
+      }
+    });
+  } catch (err) {
+    reports.push({ restored: [], skipped: 0, failed: [{ path: paths[0], error: String(err) }] });
+  }
+  forgetImages();
+  runningSwaps -= 1;
+  // One message for a held-down Ctrl+Z.
+  if (!runningSwaps) showSwapReport(reports.splice(0));
+};
+
+useEditorStore.subscribe((state, previous) => {
+  const path = state.selectedImage?.path;
+  if (path !== previous.selectedImage?.path || isResettingHistory()) dropBatchAdjustment(state.adjustments);
+  if (state.history !== previous.history) {
+    const isNewStep =
+      open &&
+      previous.history[previous.historyIndex] === open.base &&
+      state.history[state.historyIndex - 1] === open.base;
+    if (isNewStep && open?.step) keepStep(state.historyDetails[state.historyIndex]?.id, open.step);
+    return;
+  }
+  if (!path || state.historyIndex === previous.historyIndex) return;
+  open = null;
+  // The next sync starts from here: the other photos have their own values for this step.
+  markBatchAdjustment(path, state.adjustments);
+  const undo = state.historyIndex < previous.historyIndex;
+  const [low, high] = [state.historyIndex, previous.historyIndex].sort((a, b) => a - b);
+  const crossed = state.historyDetails
+    .slice(low + 1, high + 1)
+    .flatMap((details) => syncedSteps.get(details?.id ?? '') ?? []);
+  if (crossed.length > 0) void swapSteps(undo ? crossed.reverse() : crossed, undo);
+});

@@ -15,15 +15,13 @@ import {
   routeProgramRender,
   saveVideoLook,
 } from '../store/videoIntegration';
-import { Adjustments, COPYABLE_ADJUSTMENT_KEYS, DetailsAdjustment } from '../utils/adjustments';
-import { includeWhiteBalanceOffsets } from '../utils/adjustmentCapture';
+import { Adjustments, DetailsAdjustment } from '../utils/adjustments';
 import { Invokes } from '../types/invokes';
 import { Panel } from '../types/ui';
 import { debouncedSave, getOriginalAdjustments } from './useEditorActions';
 import { originalComparisonAdjustments } from '../utils/originalAdjustments';
 import { comparisonReferencePath } from '../utils/referenceView';
-import { globalImageCache, releasePreviewUrl } from '../utils/ImageLRUCache';
-import { copyLensPolicyVersion } from '../utils/lensPolicyVersion';
+import { releasePreviewUrl } from '../utils/ImageLRUCache';
 
 interface TransformWrapper {
   instance: {
@@ -36,6 +34,7 @@ import { getDevicePixelRatio } from '../utils/displayScale';
 import { useInfluencePreview } from './rapidroom/useInfluencePreview';
 import { useClippingPreview } from './rapidroom/useClippingPreview';
 import { scopeMaskFor } from '../utils/rapidroom/scopeMask';
+import { syncToSelection } from '../utils/rapidroom/autoSync';
 
 const isWgpuRender = (buffer: ArrayBuffer) => new TextDecoder().decode(buffer.slice(0, 11)) === 'WGPU_RENDER';
 
@@ -757,41 +756,11 @@ export function useImageProcessing(
         if (hasAdjustmentsChanged) {
           debouncedSave(selectedImage.path, adjustments);
           if (AI_BASE_KEYS.some((key) => prev.adjustments[key] !== adjustments[key])) debouncedSave.flush();
-          const isBatchResult = consumeBatchAdjustment(selectedImage.path, adjustments);
+          const from = consumeBatchAdjustment(selectedImage.path) ?? prev.adjustments;
 
           const otherPaths = multiSelectedPaths.filter((p) => p !== selectedImage.path);
-          if (!isBatchResult && appSettings?.copyPasteSettings?.autoSync && otherPaths.length > 0) {
-            const delta: Partial<Adjustments> = {};
-            const includedKeys = appSettings?.copyPasteSettings?.includedAdjustments || COPYABLE_ADJUSTMENT_KEYS;
-            for (const key of Object.keys(adjustments) as Array<keyof Adjustments>) {
-              if (includedKeys.includes(key as string)) {
-                if (JSON.stringify(adjustments[key]) !== JSON.stringify(prev.adjustments[key])) {
-                  delta[key] = adjustments[key];
-                }
-              }
-            }
-            if (
-              includedKeys.includes('lensCorrectionMode') &&
-              adjustments.cameraLensCorrectionVersion !== prev.adjustments.cameraLensCorrectionVersion
-            ) {
-              delta.lensCorrectionMode = adjustments.lensCorrectionMode;
-            }
-            includeWhiteBalanceOffsets(adjustments, delta, includedKeys);
-            if (Object.keys(delta).length > 0) {
-              otherPaths.forEach((p) => globalImageCache.delete(p));
-              invoke<{ failed?: Array<{ path: string; error: string }> } | undefined>(Invokes.ApplyAdjustmentsToPaths, {
-                paths: otherPaths,
-                adjustments: copyLensPolicyVersion(adjustments, delta),
-              })
-                .then((result) => {
-                  if (result?.failed?.length) {
-                    console.error('Failed to apply adjustments to multi-selection:', result.failed);
-                  }
-                })
-                .catch((err) => {
-                  console.error('Failed to apply adjustments to multi-selection:', err);
-                });
-            }
+          if (from !== adjustments && appSettings?.copyPasteSettings?.autoSync && otherPaths.length > 0) {
+            syncToSelection(otherPaths, from, adjustments, appSettings.copyPasteSettings.includedAdjustments);
           }
 
           prevAdjustmentsRef.current = { path: selectedImage.path, adjustments };
