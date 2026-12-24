@@ -13,8 +13,11 @@ use serde::{Deserialize, Serialize};
 use crate::decode::formats::{is_raw_file, is_supported_image_file, is_video_file};
 use crate::library::file_naming::{self, NamingContext, PhotoFacts};
 use crate::library::file_ops::ensure_card_writable_for_paths;
+use crate::library::file_transfer::has_remaining_sidecar_owner;
+use crate::library::rapidroom_file_ops::{find_files_owned_by_photo_in, list_files_in};
 use crate::library::sidecars::parse_virtual_path;
 use crate::library::two_phase_rename::{FileMove, RenameFinalization};
+use crate::metadata::xmp::is_xmp_sidecar_path;
 
 /// Sidecars named after the image file: `IMG.ARW.xmp`.
 const IMAGE_SIDECAR_EXTENSIONS: &[&str] =
@@ -719,8 +722,89 @@ pub fn undo_info(journal_path: &Path) -> Option<UndoInfo> {
     })
 }
 
-/// Moves the files of the last rename back. Refuses if any of them was moved,
-/// deleted or replaced since, or if an old name has been taken.
+/// Adds what RapidRoom saved for the renamed photos since the rename (`.rrdata`, `.xmp`, `.rrexif`,
+/// history, virtual copies), so a rating or edit made since goes back with its photo.
+fn add_files_saved_since(reversed: &mut RenameOutcome) -> Result<(), String> {
+    let photos: Vec<(PathBuf, PathBuf)> = reversed
+        .images
+        .iter()
+        .filter(|change| !change.from.contains("?vc="))
+        .map(|change| (PathBuf::from(&change.from), PathBuf::from(&change.to)))
+        .collect();
+    let now: HashSet<PathBuf> = photos.iter().map(|(from, _)| from.clone()).collect();
+    // An old name can be in use by a photo that goes back to its own old name too.
+    let now_and_then: HashSet<PathBuf> = photos
+        .iter()
+        .flat_map(|(from, to)| [from, to])
+        .cloned()
+        .collect();
+    let mut known: HashSet<PathBuf> = reversed
+        .files
+        .iter()
+        .map(|change| PathBuf::from(&change.from))
+        .collect();
+    let mut listings: HashMap<&Path, Vec<PathBuf>> = HashMap::new();
+    let mut named_after_stem = Vec::new();
+    for (from, to) in &photos {
+        let (Some(folder), Some(name), Some(old_name)) =
+            (from.parent(), from.file_name(), to.file_name())
+        else {
+            continue;
+        };
+        let listed = listings
+            .entry(folder)
+            .or_insert_with(|| list_files_in(folder));
+        for file in find_files_owned_by_photo_in(from, listed)? {
+            if known.contains(&file) || is_video_file(&file) {
+                continue;
+            }
+            let file_name = file.file_name().unwrap_or_default().to_string_lossy();
+            // `IMG.ARW.rrdata`, `IMG.ARW.<copy>.rrdata`, `IMG.ARW.xmp`: only this photo's.
+            if let Some(rest) = file_name
+                .strip_prefix(&*name.to_string_lossy())
+                .filter(|rest| rest.starts_with('.'))
+            {
+                let old = to.with_file_name(format!("{}{rest}", old_name.to_string_lossy()));
+                if let Some(id) = rest
+                    .strip_suffix(".rrdata")
+                    .and_then(|id| id.strip_prefix('.'))
+                {
+                    reversed.images.push(PathChange {
+                        from: format!("{}?vc={id}", from.to_string_lossy()),
+                        to: format!("{}?vc={id}", to.to_string_lossy()),
+                    });
+                }
+                reversed.files.push(PathChange {
+                    from: file.to_string_lossy().into_owned(),
+                    to: old.to_string_lossy().into_owned(),
+                });
+                known.insert(file);
+            } else if is_xmp_sidecar_path(&file) {
+                named_after_stem.push((file, to));
+            }
+        }
+    }
+    // `IMG.xmp` can belong to another photo with this stem, under either name. Then it stays.
+    for (file, photo) in named_after_stem {
+        let old = photo.with_extension(file.extension().unwrap_or_default());
+        if known.contains(&file)
+            || has_remaining_sidecar_owner(&file, &now)
+            || has_remaining_sidecar_owner(&old, &now_and_then)
+        {
+            continue;
+        }
+        reversed.files.push(PathChange {
+            from: file.to_string_lossy().into_owned(),
+            to: old.to_string_lossy().into_owned(),
+        });
+        known.insert(file);
+    }
+    Ok(())
+}
+
+/// Moves the files of the last rename back, with those RapidRoom saved for the photos since.
+/// Refuses if any of the renamed files was moved or deleted since, or if an old name has been
+/// taken.
 #[cfg(test)]
 pub fn undo_from_journal(journal_path: &Path) -> Result<RenameOutcome, String> {
     undo_from_journal_with_intent(journal_path, None)
@@ -731,7 +815,8 @@ pub fn undo_from_journal_with_intent(
     intent_path: Option<&Path>,
 ) -> Result<RenameOutcome, String> {
     let journal = load_journal(journal_path).ok_or("There is no rename to undo.")?;
-    let reversed = journal.outcome.reversed();
+    let mut reversed = journal.outcome.reversed();
+    add_files_saved_since(&mut reversed)?;
     let sources: Vec<String> = reversed.files.iter().map(|c| c.from.clone()).collect();
     ensure_card_writable_for_paths(&sources)?;
     crate::library::sidecars::ensure_online(&sources)?;
@@ -1178,6 +1263,161 @@ mod tests {
         assert_eq!(undone.image_map()[&p(&d.join("trip.ARW"))], p(&raw));
         assert!(!journal.exists());
         assert!(undo_from_journal(&journal).is_err());
+    }
+
+    /// Renames `renamed` to "trip", adds `since`, and undoes the rename.
+    fn undo_after(
+        before: &[&str],
+        renamed: &[&str],
+        since: &[&str],
+    ) -> (Vec<String>, Result<RenameOutcome, String>) {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path().join("photos");
+        fs::create_dir(&d).unwrap();
+        let journal = dir.path().join("last_rename.json");
+        for name in before {
+            touch(&d, name);
+        }
+        let paths: Vec<_> = renamed.iter().map(|name| p(&d.join(name))).collect();
+        save_journal(&journal, &rename(&paths, "trip").unwrap()).unwrap();
+        for name in since {
+            touch(&d, name);
+        }
+        let undone = undo_from_journal(&journal);
+        (names(&d), undone)
+    }
+
+    #[test]
+    fn undo_takes_along_what_was_saved_for_the_photo_since() {
+        let since = [
+            "trip.ARW.rrdata",
+            "trip.ARW.rrhistory",
+            "trip.ARW.rrexif",
+            "trip.ARW.a1b2c3.rrdata",
+            "trip.JPG.xmp",
+            "trip.xmp",
+        ];
+        let (files, undone) = undo_after(&["IMG.ARW", "IMG.JPG"], &["IMG.ARW"], &since);
+        let images = undone.unwrap().image_map();
+        assert_eq!(
+            files,
+            vec![
+                "IMG.ARW",
+                "IMG.ARW.a1b2c3.rrdata",
+                "IMG.ARW.rrdata",
+                "IMG.ARW.rrexif",
+                "IMG.ARW.rrhistory",
+                "IMG.JPG",
+                "IMG.JPG.xmp",
+                "IMG.xmp",
+            ]
+        );
+        assert!(
+            images
+                .iter()
+                .any(|(from, to)| from.ends_with("trip.ARW?vc=a1b2c3")
+                    && to.ends_with("IMG.ARW?vc=a1b2c3"))
+        );
+    }
+
+    #[test]
+    fn undo_leaves_the_files_of_another_photo_with_the_same_name() {
+        // A raw imported as `trip` after the rename owns `trip.xmp`.
+        let (files, undone) = undo_after(
+            &["IMG.JPG"],
+            &["IMG.JPG"],
+            &[
+                "trip.ARW",
+                "trip.ARW.rrdata",
+                "trip.xmp",
+                "trip.JPG.rrdata",
+                "trip.JPG.jpg",
+                "trip.JPG.jpg.rrdata",
+            ],
+        );
+        undone.unwrap();
+        assert_eq!(
+            files,
+            vec![
+                "IMG.JPG",
+                "IMG.JPG.rrdata",
+                "trip.ARW",
+                "trip.ARW.rrdata",
+                "trip.JPG.jpg",
+                "trip.JPG.jpg.rrdata",
+                "trip.xmp",
+            ]
+        );
+
+        // Another raw imported as `trip`: both own `trip.xmp`, so it stays.
+        let since = ["trip.CR3", "trip.xmp", "trip.ARW.rrdata"];
+        let (files, undone) = undo_after(&["IMG.ARW"], &["IMG.ARW"], &since);
+        undone.unwrap();
+        assert_eq!(
+            files,
+            vec!["IMG.ARW", "IMG.ARW.rrdata", "trip.CR3", "trip.xmp"]
+        );
+
+        // A raw that now has the old name would take `IMG.xmp` over.
+        let since = ["IMG.ARW", "trip.xmp", "trip.JPG.rrdata"];
+        let (files, undone) = undo_after(&["IMG.JPG"], &["IMG.JPG"], &since);
+        undone.unwrap();
+        assert_eq!(
+            files,
+            vec!["IMG.ARW", "IMG.JPG", "IMG.JPG.rrdata", "trip.xmp"]
+        );
+    }
+
+    /// `A.ARW` became `B.ARW` and `B.JPG` became `C.JPG`: the raw leaves the name `B` again.
+    #[test]
+    fn undo_of_a_chain_takes_every_xmp_along() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path().join("photos");
+        fs::create_dir(&d).unwrap();
+        let journal = dir.path().join("last_rename.json");
+        let change = |from: &str, to: &str| PathChange {
+            from: p(&d.join(from)),
+            to: p(&d.join(to)),
+        };
+        let changes = vec![change("A.ARW", "B.ARW"), change("B.JPG", "C.JPG")];
+        let outcome = RenameOutcome {
+            files: changes.clone(),
+            images: changes,
+        };
+        save_journal(&journal, &outcome).unwrap();
+        for name in ["B.ARW", "B.xmp", "C.JPG", "C.xmp"] {
+            touch(&d, name);
+        }
+        undo_from_journal(&journal).unwrap();
+        assert_eq!(names(&d), vec!["A.ARW", "A.xmp", "B.JPG", "B.xmp"]);
+        assert_eq!(fs::read_to_string(d.join("B.xmp")).unwrap(), "C.xmp");
+    }
+
+    #[test]
+    fn undo_never_replaces_a_file_under_the_old_name() {
+        let since = ["IMG.ARW.rrdata", "trip.ARW.rrdata"];
+        let (files, undone) = undo_after(&["IMG.ARW"], &["IMG.ARW"], &since);
+        let error = undone.unwrap_err();
+        assert!(error.contains("IMG.ARW.rrdata already exists"), "{error}");
+        assert_eq!(files, vec!["IMG.ARW.rrdata", "trip.ARW", "trip.ARW.rrdata"]);
+    }
+
+    /// Undoing a move is a move back, which looks up the photo's files again.
+    #[test]
+    fn moving_back_takes_along_what_was_saved_for_the_photo_since() {
+        let dir = tempfile::tempdir().unwrap();
+        let (home, away) = (dir.path().join("home"), dir.path().join("away"));
+        fs::create_dir(&home).unwrap();
+        fs::create_dir(&away).unwrap();
+        let photo = touch(&home, "IMG.ARW");
+        let move_to = crate::library::rapidroom_file_ops::move_files_on_disk;
+        move_to(&[p(&photo)], &p(&away)).unwrap();
+        for name in ["IMG.ARW.rrdata", "IMG.ARW.a1b2c3.rrdata", "IMG.xmp"] {
+            touch(&away, name);
+        }
+        move_to(&[p(&away.join("IMG.ARW"))], &p(&home)).unwrap();
+        assert!(names(&away).is_empty());
+        assert_eq!(names(&home).len(), 4);
     }
 
     #[test]
