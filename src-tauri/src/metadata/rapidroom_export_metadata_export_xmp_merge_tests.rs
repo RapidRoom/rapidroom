@@ -419,3 +419,82 @@ fn windows_and_iptc_keywords_of_the_source_are_not_exported() {
         assert!(!photo.packet(&nothing).contains("Beach"), "{tag:#x}");
     }
 }
+
+const PRIVATE_FIELDS: &str = r#"<lr:weightedFlatSubject xmlns:lr="http://ns.adobe.com/lightroom/1.0/"><rdf:Bag><rdf:li>Anna</rdf:li></rdf:Bag></lr:weightedFlatSubject>
+<MicrosoftPhoto:LastKeywordIPTC xmlns:MicrosoftPhoto="http://ns.microsoft.com/photo/1.0/"><rdf:Bag><rdf:li>Anna</rdf:li></rdf:Bag></MicrosoftPhoto:LastKeywordIPTC>
+<mwg-kw:Keywords xmlns:mwg-kw="http://www.metadataworkinggroup.com/schemas/keywords/" rdf:parseType="Resource"><mwg-kw:Hierarchy><rdf:Bag><rdf:li rdf:parseType="Resource"><mwg-kw:Keyword>Anna</mwg-kw:Keyword></rdf:li></rdf:Bag></mwg-kw:Hierarchy></mwg-kw:Keywords>
+<pdf:Keywords xmlns:pdf="http://ns.adobe.com/pdf/1.3/">Anna</pdf:Keywords>
+<acdsee:categories xmlns:acdsee="http://ns.acdsee.com/iptc/1.0/">&lt;Categories&gt;&lt;Category Assigned="1"&gt;Anna&lt;/Category&gt;&lt;/Categories&gt;</acdsee:categories>
+<photoshop:SupplementalCategories xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/"><rdf:Bag><rdf:li>Anna</rdf:li></rdf:Bag></photoshop:SupplementalCategories>
+<ics:TagStructure xmlns:ics="http://ns.idimager.com/ics/1.0/"><rdf:Bag><rdf:li ics:LabelName="Anna"/></rdf:Bag></ics:TagStructure>
+<mwg-rs:Regions xmlns:mwg-rs="http://www.metadataworkinggroup.com/schemas/regions/" rdf:parseType="Resource"><mwg-rs:RegionList><rdf:Bag><rdf:li><rdf:Description mwg-rs:Name="Anna" mwg-rs:Type="Face"/></rdf:li></rdf:Bag></mwg-rs:RegionList></mwg-rs:Regions>
+<MP:RegionInfo xmlns:MP="http://ns.microsoft.com/photo/1.2/" xmlns:MPRI="http://ns.microsoft.com/photo/1.2/t/RegionInfo#" xmlns:MPReg="http://ns.microsoft.com/photo/1.2/t/Region#" rdf:parseType="Resource"><MPRI:Regions><rdf:Bag><rdf:li MPReg:PersonDisplayName="Anna" MPReg:Rectangle="0.1, 0.1, 0.2, 0.2"/></rdf:Bag></MPRI:Regions></MP:RegionInfo>
+<iptcExt:PersonInImage xmlns:iptcExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"><rdf:Bag><rdf:li>Anna</rdf:li></rdf:Bag></iptcExt:PersonInImage>
+<iptcExt:PersonInImageWDetails xmlns:iptcExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"><rdf:Bag><rdf:li rdf:parseType="Resource"><iptcExt:PersonName><rdf:Alt><rdf:li xml:lang="x-default">Anna</rdf:li></rdf:Alt></iptcExt:PersonName></rdf:li></rdf:Bag></iptcExt:PersonInImageWDetails>
+<iptcExt:ImageRegion xmlns:iptcExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"><rdf:Bag><rdf:li rdf:parseType="Resource"><iptcExt:Name>Anna</iptcExt:Name></rdf:li></rdf:Bag></iptcExt:ImageRegion>
+<mediapro:People xmlns:mediapro="http://ns.iview-multimedia.com/mediapro/1.0/"><rdf:Bag><rdf:li>Anna</rdf:li></rdf:Bag></mediapro:People>
+<prism:person xmlns:prism="http://prismstandard.org/namespaces/basic/2.0/">Anna</prism:person>
+<xmpMM:Pantry xmlns:xmpMM="http://ns.adobe.com/xap/1.0/mm/"><rdf:Bag><rdf:li><rdf:Description><dc:subject><rdf:Bag><rdf:li>Anna</rdf:li></rdf:Bag></dc:subject></rdf:Description></rdf:li></rdf:Bag></xmpMM:Pantry>"#;
+const CAPTIONS: &str = r#"<dc:description><rdf:Alt><rdf:li xml:lang="x-default">Anna at sea</rdf:li></rdf:Alt></dc:description><photoshop:Headline xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/">Anna sails</photoshop:Headline>"#;
+
+#[test]
+fn names_of_people_leave_with_private_keywords_and_stay_otherwise() {
+    let family: Paths = &[&["Family", "Anna"]];
+    let all = Photo::jpeg(&packet("Friends", "Beach", &[PRIVATE_FIELDS, CAPTIONS]));
+    let names = |packet: &str| packet.matches("Anna").count();
+    for title in ["", "A title"] {
+        let mut unreadable = export_of(&[], title);
+        let public = all.packet(&unreadable);
+        for field in [
+            "weightedFlatSubject",
+            "Regions",
+            "RegionInfo",
+            "PersonInImage",
+        ] {
+            assert!(
+                public.contains(field),
+                "{field}, title {title:?}:\n{public}"
+            );
+        }
+        assert!(public.contains(r#"mwg-rs:Name="Anna""#));
+        unreadable.withheld = None;
+        let unreadable = all.packet(&unreadable);
+
+        let _rules = Rules::private(family);
+        let embedded = all.packet(&export_of(&[], title));
+        let in_rrdata = all.packet(&export_of(family, title));
+        for output in [unreadable, embedded, in_rrdata] {
+            assert_eq!(names(&output), 2, "title {title:?}:\n{output}");
+            assert!(output.contains("Anna at sea") && output.contains("Anna sails"));
+            assert!(
+                !output.contains("Regions") && !output.contains("Face"),
+                "{output}"
+            );
+            xmp_dom::validate(&output).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_private_name_in_any_keyword_or_person_field_is_found() {
+    let _rules = Rules::private(&[&["Family", "Anna"]]);
+    let public = "<dc:subject><rdf:Bag><rdf:li>Beach</rdf:li></rdf:Bag></dc:subject>";
+    for field in PRIVATE_FIELDS.lines() {
+        let photo = Photo::jpeg(&packet("", "", &[public, field]));
+        let output = photo.packet(&export_of(&[], ""));
+        assert!(
+            !output.contains("Anna") && !output.contains("Beach"),
+            "{field}\n{output}"
+        );
+        let photo = Photo::jpeg(&packet("", "", &[public, &field.replace("Anna", "Tom")]));
+        let output = photo.packet(&export_of(&[], ""));
+        assert!(
+            output.contains("Tom") && output.contains("Beach"),
+            "{field}\n{output}"
+        );
+    }
+
+    let flat = r#"<digiKam:TagsList xmlns:digiKam="http://www.digikam.org/ns/1.0/"><rdf:Seq><rdf:li>Anna</rdf:li></rdf:Seq></digiKam:TagsList>"#;
+    let photo = Photo::jpeg(&packet("Beach", "Anna", &[SUBJECT, flat]));
+    assert!(!photo.packet(&export_of(&[], "")).contains("Anna"));
+}

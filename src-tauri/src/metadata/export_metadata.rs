@@ -850,7 +850,7 @@ fn export_xmp_sources<'a>(
     privacy: ExportMetadataPrivacy,
     xmp: &'a ExportXmp,
 ) -> (Cow<'a, ExportXmp>, Option<String>) {
-    let source_xmp = if !privacy.should_copy_source_xmp() || is_raw_file(original_path_str) {
+    let mut source_xmp = if !privacy.should_copy_source_xmp() || is_raw_file(original_path_str) {
         None
     } else {
         read_source_xmp(Path::new(original_path_str))
@@ -866,6 +866,7 @@ fn export_xmp_sources<'a>(
     };
     if source_xmp.is_some() && !may_take_source_keywords(&xmp, Path::new(original_path_str)) {
         xmp.to_mut().withheld = None;
+        source_xmp = source_xmp.and_then(|packet| without_keywords_and_people(&packet));
     }
     (xmp, source_xmp)
 }
