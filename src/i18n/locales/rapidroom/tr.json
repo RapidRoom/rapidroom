@@ -1013,7 +1013,10 @@
   "printProof": {
     "bpc": "Siyah nokta dengelemesi",
     "chooseProfile": "Yerel bir ICC profili seç…",
-    "displayAssumption": "Yalnızca görüntüleme. sRGB monitör varsayılır; kâğıt beyazı benzetilmez.",
+    "gamutWarning": "Renk gamı uyarısı",
+    "gamutWarningTooltip": "Macenta, bu profilin basamayacağı renkleri gösterir",
+    "simulatePaper": "Kâğıt beyazını benzet",
+    "viewOnly": "Yalnızca görüntüleme. sRGB monitör varsayılır.",
     "enabled": "Yazıcı/kâğıt renklerini önizle",
     "exportEnabled": "Seçilen ICC profiline dönüştür",
     "exportFormats": "Yalnızca RGB profilleri. JPEG, PNG ve TIFF; seçilen profil, meta veri kapalı olsa bile gömülür.",

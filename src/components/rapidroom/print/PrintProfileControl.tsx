@@ -131,7 +131,29 @@ export default function PrintProfileControl({
         />
         {t('printProof.bpc')}
       </label>
-      <p className="text-text-secondary">{proof ? t('printProof.displayAssumption') : t('printProof.exportFormats')}</p>
+      {proof && (
+        <>
+          <label className="flex items-center gap-2" data-tooltip={t('printProof.gamutWarningTooltip')}>
+            <input
+              type="checkbox"
+              checked={!!options.gamutWarning}
+              disabled={!options.profilePath}
+              onChange={(event) => void validate({ ...options, gamutWarning: event.target.checked }, value !== null)}
+            />
+            {t('printProof.gamutWarning')}
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={!!options.simulatePaper}
+              disabled={!options.profilePath}
+              onChange={(event) => void validate({ ...options, simulatePaper: event.target.checked }, value !== null)}
+            />
+            {t('printProof.simulatePaper')}
+          </label>
+        </>
+      )}
+      <p className="text-text-secondary">{proof ? t('printProof.viewOnly') : t('printProof.exportFormats')}</p>
       {(error || renderError) && (
         <p role="alert" className="text-red-400 break-words">
           {error || renderError}
