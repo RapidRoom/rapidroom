@@ -88,9 +88,22 @@ function restoreFields(snapshot: Snapshot, fields: Field[], ratingWrite = false)
 const gonePhotos = new Set<string>();
 /** Undo and redo leave deleted and moved photos alone: a write would create a sidecar without a photo. */
 export const noteGonePhotos = (paths: string[]) => paths.forEach((path) => gonePhotos.add(path));
-export const noteMovedPhotos = (moved: Record<string, string>) => {
-  noteGonePhotos(Object.keys(moved));
-  Object.values(moved).forEach((path) => gonePhotos.delete(path));
+let moving: Promise<unknown> | null = null;
+/** Undo and redo wait for `move`; the photos that it took elsewhere leave the grid at once. */
+export const trackPhotoMove = <T extends { moved: Record<string, string> }>(move: Promise<T>): Promise<T> => {
+  const tracked = move.then((result) => {
+    noteGonePhotos(Object.keys(result.moved));
+    Object.values(result.moved).forEach((path) => gonePhotos.delete(path));
+    useLibraryStore.getState().setLibrary(({ imageList }) => ({
+      imageList: imageList.filter(({ path }) => !Object.hasOwn(result.moved, path.split('?vc=')[0])),
+    }));
+    return result;
+  });
+  const done = Promise.allSettled([moving, tracked]).then(() => {
+    if (moving === done) moving = null;
+  });
+  moving = done;
+  return tracked;
 };
 
 function restoreMetadata(step: StepSnapshot) {
@@ -142,7 +155,8 @@ function restoreMetadata(step: StepSnapshot) {
   }
 }
 
-export function restoreLibraryMetadata(snapshot: StepSnapshot): Promise<void> {
+export async function restoreLibraryMetadata(snapshot: StepSnapshot): Promise<void> {
+  while (moving) await moving;
   restoreMetadata(snapshot);
   return new Promise((resolve) => {
     afterPendingLibraryMetadataWrites(() => {
