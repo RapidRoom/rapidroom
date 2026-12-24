@@ -1769,7 +1769,8 @@ pub struct Refreshed {
 
 pub fn refresh_dir(dir: &Path, ctx: &ListingContext) -> Option<Refreshed> {
     index::barrier();
-    let listing = scan_dir(dir, ctx).ok()?;
+    // In a pool of its own, so that the folder the user opens never waits for a slow share here.
+    let listing = crate::catalog::background::run(|| scan_dir(dir, ctx)).ok()?;
     if let Some(snapshot) = listing.snapshot {
         write_snapshots(vec![snapshot], false);
     }
