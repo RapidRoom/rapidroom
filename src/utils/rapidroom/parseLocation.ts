@@ -19,6 +19,7 @@ const toNumber = (text: string) => Number(text.replace(',', '.'));
 const normalize = (text: string) =>
   text
     .replace(/[\s\u200b\u200e\u200f\ufeff]+/g, ' ')
+    .replace(/[！-～]/g, (wide) => String.fromCharCode(wide.charCodeAt(0) - 0xfee0))
     .replace(/[−–—]/g, '-')
     .replace(/[º˚]|\bdeg\b\.?/gi, '°')
     .replace(/[′’‘´`ʹ]|\bmin\b\.?/gi, "'")
@@ -26,6 +27,7 @@ const normalize = (text: string) =>
     .trim()
     .replace(/^[([](.*)[)\]]$/, '$1')
     .replace(/^lat(?:itude)?\b[\s:=]*(.+?)[\s,;]+(?:long?(?:itude)?|lng)\b[\s:=]*(.+)$/i, '$1; $2')
+    .replace(/^(?:long?(?:itude)?|lng)\b[\s:=]*(.+?)[\s,;]+lat(?:itude)?\b[\s:=]*(.+)$/i, '$2; $1')
     .trim();
 
 interface Angle {
@@ -70,10 +72,13 @@ const checked = (lat: number, lon: number, alt?: number): ParsedLocation =>
     ? { lat: round(lat), lon: round(lon), ...(alt === undefined ? {} : { alt }) }
     : { error: 'range' };
 
+const LONGEST_TEXT = 200;
+
 const parseText = (input: string, language: string): ParsedLocation => {
+  if (input.length > LONGEST_TEXT) return { error: 'unreadable' };
   const text = normalize(input);
-  // "48,137" is rather half of a location with a decimal comma than two whole degrees.
-  if (/^[+-]?\d+,[+-]?\d+$/.test(text)) return { error: 'unreadable' };
+  // "48,137" is rather half of a location with a decimal comma than two whole degrees, and "12/30" a date.
+  if (/^[+-]?\d+[,/][+-]?\d+$/.test(text)) return { error: 'unreadable' };
   const found = new Map<string, ParsedLocation>();
   for (const separator of text.matchAll(/\s*[,;/]\s*|\s+|(?<=[NSEWO])(?=[\d+-])|(?<=[\d°'"])(?=[NSEWO])/gi)) {
     const first = parseAngle(text.slice(0, separator.index), language);
@@ -126,8 +131,11 @@ const firstOf = (url: URL, names: string[], language: string) => {
 
 const fromGoogle = (url: URL, language: string) => {
   // The pin. The part after @ is only the middle of the map.
-  const pin = [...url.pathname.matchAll(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/g)].at(-1);
-  if (pin) return checked(Number(pin[1]), Number(pin[2]));
+  const pins = new Map(
+    [...url.pathname.matchAll(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/g)].map((pin) => [pin[0], pin]),
+  );
+  if (pins.size > 1) return null;
+  for (const pin of pins.values()) return checked(Number(pin[1]), Number(pin[2]));
   const named = /\/maps\/(?:place|search)\/([^/@]+)/.exec(url.pathname);
   const middle = /\/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(url.pathname);
   return (
@@ -158,7 +166,7 @@ const parseLink = (url: URL, language: string): ParsedLocation => {
   let place: ParsedLocation | null = null;
   if (isOpenStreetMap) place = fromOpenStreetMap(url, language);
   else if (host === 'maps.apple.com')
-    place = firstOf(url, ['coordinate', 'll', 'q', 'daddr', 'center', 'sll'], language);
+    place = firstOf(url, ['coordinate', 'daddr', 'll', 'q', 'center', 'sll'], language);
   else if (/(?:^|\.)google(?:\.[a-z]{2,3}){1,2}$/.test(host) && /^\/maps\b|^\/?$/.test(url.pathname))
     place = fromGoogle(url, language);
   return place ?? { error: 'link' };
@@ -170,6 +178,8 @@ export const parseLocation = (input: string, language = 'en'): ParsedLocation =>
   if (/^geo:/i.test(text)) return parseGeo(text, language);
   const isBareLink = /^[a-z\d-]+(?:\.[a-z\d-]+)+\//i.test(text) && /[a-z]{2,}\//i.test(text);
   if (/^https?:\/\//i.test(text) || isBareLink) {
+    // `new URL` would join two links on two lines into one.
+    if (/\s/.test(text)) return { error: 'link' };
     const link = isBareLink ? `https://${text}` : text;
     return URL.canParse(link) ? parseLink(new URL(link), language) : { error: 'link' };
   }

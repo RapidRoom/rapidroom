@@ -19,6 +19,9 @@ const PLACES: Array<[string, { lat: number; lon: number; alt?: number }, string?
   ['11.576124 E, 48.137154 N', MUNICH],
   ['Latitude: 48.137154, Longitude: 11.576124', MUNICH],
   ['lat=48.137154 lng=11.576124', MUNICH],
+  ['Longitude: 11.576124, Latitude: 48.137154', MUNICH],
+  ['lng=11.576124 lat=48.137154', MUNICH],
+  ['４８.１３７１５４， １１.５７６１２４', MUNICH],
   ['48.137154° N, 11.576124° O', MUNICH, 'de'],
   ['-33.856784, 151.215297', SYDNEY],
   ['−33.856784, 151.215297', SYDNEY],
@@ -68,6 +71,8 @@ const PLACES: Array<[string, { lat: number; lon: number; alt?: number }, string?
   ['https://maps.apple.com/?ll=48.137154,11.576124&q=Marienplatz', MUNICH],
   ['https://maps.apple.com/place?address=Marienplatz&coordinate=48.137154,11.576124&name=Marienplatz', MUNICH],
   ['https://maps.apple.com/?q=48.137154,11.576124&sll=1,2', MUNICH],
+  // The map is moved away from the destination.
+  ['https://maps.apple.com/?ll=48.2,11.6&daddr=48.137154,11.576124', MUNICH],
 
   ['https://www.openstreetmap.org/?mlat=48.137154&mlon=11.576124#map=15/48.2/11.6', MUNICH],
   ['https://www.openstreetmap.org/#map=17/48.137154/11.576124&layers=N', MUNICH],
@@ -89,6 +94,10 @@ const REFUSED: Array<[string, string]> = [
   ['https://google.com.example.com/maps/@48.1,11.5,17z', 'link'],
   ['geo:0,0?q=Marienplatz', 'link'],
   ['https://', 'link'],
+  // Two places: none of them is taken on a guess.
+  ['https://www.google.com/maps/dir/A/B/data=!3d48.137154!4d11.576124!3d-33.856784!4d151.215297', 'link'],
+  ['https://www.google.com/maps/@48.1,11.5,17z\nhttps://www.google.com/maps/@50.1,8.6,17z', 'link'],
+  ['https://www.openstreetmap.org/#map=17/48.1/11.5\nhttps://www.openstreetmap.org/#map=17/50.1/8.6', 'link'],
   ['91.5, 11.5', 'range'],
   ['48.1, 180.5', 'range'],
   ['151.215297, -33.856784', 'range'],
@@ -107,6 +116,8 @@ const REFUSED: Array<[string, string]> = [
   ['-48.1 S, 11.5 E', 'unreadable'],
   ['2026-12-23 10:15', 'unreadable'],
   ['192.168.0.1', 'unreadable'],
+  ['12/30', 'unreadable'],
+  ['04/05', 'unreadable'],
 ];
 
 describe('parseLocation', () => {
@@ -116,6 +127,12 @@ describe('parseLocation', () => {
 
   it.each(REFUSED)('refuses %s: %s', (text, error) => {
     expect(parseLocation(text)).toEqual({ error });
+  });
+
+  it('refuses a long text without trying every way to split it', () => {
+    const start = performance.now();
+    expect(parseLocation('1 '.repeat(50_000))).toEqual({ error: 'unreadable' });
+    expect(performance.now() - start).toBeLessThan(500);
   });
 
   it('reads what it writes', () => {
