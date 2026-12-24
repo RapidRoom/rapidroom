@@ -264,12 +264,16 @@ pub fn camera_of(path: &Path) -> Option<Camera> {
     camera
 }
 
-pub fn auto_lens_correction_adjustments() -> [(&'static str, Value); 4] {
+pub fn auto_lens_correction_adjustments() -> [(&'static str, Value); 5] {
     [
         ("lensCorrectionMode", json!("auto")),
         ("lensDistortionEnabled", json!(true)),
         ("lensTcaEnabled", json!(true)),
         ("lensVignetteEnabled", json!(true)),
+        (
+            "cameraLensCorrectionVersion",
+            json!(crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION),
+        ),
     ]
 }
 

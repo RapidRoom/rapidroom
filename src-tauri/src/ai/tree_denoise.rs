@@ -761,7 +761,7 @@ pub(super) fn cache_hit(dir: &Path, key: &str) -> Option<PathBuf> {
     (blake3::hash(&bytes).to_hex().as_str() == record.hash).then_some(path)
 }
 /// Best and Fast write `Uncompressed`; their DNGs must stay byte-identical.
-pub(super) fn write_dng(
+pub(crate) fn write_dng(
     path: &Path,
     raw: &RawImage,
     metadata: &rawler::decoders::RawMetadata,

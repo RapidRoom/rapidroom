@@ -1,3 +1,4 @@
+use crate::adjustments::rapidroom_lens::{LENS_POLICY_VERSION, LensNames, auto_policy_version};
 use crate::decode::raw_processing::{EmbeddedLens, embedded_lens};
 use crate::library::file_ops::read_file_mapped;
 use crate::library::sidecars::parse_virtual_path;
@@ -152,7 +153,7 @@ pub struct MultiName {
     #[serde(rename = "@lang")]
     lang: Option<String>,
     #[serde(rename = "$value")]
-    value: String,
+    pub(crate) value: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
@@ -213,7 +214,7 @@ struct ResolvedLens {
 }
 
 type ShotKey = (String, String, String, [Option<u32>; 3]);
-type ProfileKey = (ShotKey, Option<(String, String)>);
+type ProfileKey = (ShotKey, Option<(String, String)>, LensNames);
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Shot {
@@ -640,15 +641,15 @@ impl LensDatabase {
             .copied()
     }
 
-    fn camera_crop(&self, make: &str, model: &str) -> Option<f32> {
+    fn camera_crop(&self, make: &str, model: &str, names: LensNames) -> Option<f32> {
         self.cameras
             .iter()
-            .find(|c| any_name_matches(&c.maker, make) && any_name_matches(&c.model, model))
+            .find(|c| names.any_matches(&c.maker, make) && names.any_matches(&c.model, model))
             .map(|c| c.cropfactor)
             .filter(|c| *c > 0.01)
     }
 
-    fn lens_on_camera_mount(&self, make: &str, model: &str) -> Option<&Lens> {
+    fn lens_on_camera_mount(&self, make: &str, model: &str, names: LensNames) -> Option<&Lens> {
         if make.is_empty() || model.is_empty() {
             return None;
         }
@@ -656,7 +657,7 @@ impl LensDatabase {
         let mounts: Vec<&str> = self
             .cameras
             .iter()
-            .filter(|c| any_name_matches(&c.maker, make) && any_name_matches(&c.model, model))
+            .filter(|c| names.any_matches(&c.maker, make) && names.any_matches(&c.model, model))
             .map(|c| c.mount.trim())
             .filter(|m| !m.is_empty())
             .collect();
@@ -732,16 +733,26 @@ impl LensDatabase {
         .or_else(|| best(false, self.lenses.iter().collect()))
     }
 
-    fn detect_lens(&self, shot: &Shot, camera_crop: Option<f32>) -> Option<&Lens> {
-        shot.lens_model
-            .contains(|c: char| c.is_ascii_digit())
+    fn detect_lens(
+        &self,
+        shot: &Shot,
+        camera_crop: Option<f32>,
+        names: LensNames,
+    ) -> Option<&Lens> {
+        names
+            .is_lens_name(&shot.lens_model)
             .then(|| self.lens_by_fuzzy_model(&shot.make, &shot.lens_model, camera_crop))
             .flatten()
-            .or_else(|| self.lens_on_camera_mount(&shot.make, &shot.model))
+            .or_else(|| self.lens_on_camera_mount(&shot.make, &shot.model, names))
     }
 
-    fn resolve(&self, shot: &Shot, selection: &Option<(String, String)>) -> Option<ResolvedLens> {
-        let camera_crop = self.camera_crop(&shot.make, &shot.model);
+    fn resolve(
+        &self,
+        shot: &Shot,
+        selection: &Option<(String, String)>,
+        names: LensNames,
+    ) -> Option<ResolvedLens> {
+        let camera_crop = self.camera_crop(&shot.make, &shot.model, names);
         let (lens, calibration_eligible) = match selection {
             Some((maker, model)) => (self.lens_by_name(maker, model)?, true),
             None => crate::adjustments::rapidroom_lens::automatic_lens(
@@ -749,7 +760,7 @@ impl LensDatabase {
                 &shot.make,
                 &shot.model,
                 &shot.lens_model,
-                || self.detect_lens(shot, camera_crop),
+                || self.detect_lens(shot, camera_crop, names),
             )?,
         };
         let profile = if calibration_eligible {
@@ -1025,18 +1036,27 @@ fn embedded(source: &str) -> Option<Arc<ResolvedLens>> {
 fn resolve(path: &str, adjustments: &Value) -> Option<Arc<ResolvedLens>> {
     let selection = lens_selection(adjustments)?;
     let source = source_key(path);
-    let auto = selection.is_none();
-    lensfun(&source, selection).or_else(|| auto.then(|| embedded(&source)).flatten())
+    let uses_embedded = auto_policy_version(adjustments) >= LENS_POLICY_VERSION;
+    lensfun(&source, selection, LensNames::of(adjustments))
+        .or_else(|| uses_embedded.then(|| embedded(&source)).flatten())
 }
 
-fn lensfun(source: &str, selection: Option<(String, String)>) -> Option<Arc<ResolvedLens>> {
+pub(crate) fn has_embedded_profile(path: &str) -> bool {
+    embedded(&source_key(path)).is_some()
+}
+
+fn lensfun(
+    source: &str,
+    selection: Option<(String, String)>,
+    names: LensNames,
+) -> Option<Arc<ResolvedLens>> {
     let db = database()?;
     let shot = shot_of(source);
-    let key = (shot.key(), selection);
+    let key = (shot.key(), selection, names);
     if let Some(cached) = profile_cache().lock().unwrap().get(&key) {
         return cached.clone();
     }
-    let resolved = db.resolve(&shot, &key.1).map(Arc::new);
+    let resolved = db.resolve(&shot, &key.1, names).map(Arc::new);
     let mut cache = profile_cache().lock().unwrap();
     if cache.len() >= MAX_CACHED_PROFILES {
         cache.clear();
@@ -1224,8 +1244,9 @@ pub(crate) fn lens_correction_info(path: String, selection: Value) -> Option<Len
 pub(crate) fn lens_identity_from_exif(
     db: &LensDatabase,
     exif: &HashMap<String, String>,
+    adjustments: &Value,
 ) -> Option<(String, String)> {
-    db.resolve(&Shot::from_exif(exif), &None)
+    db.resolve(&Shot::from_exif(exif), &None, LensNames::of(adjustments))
         .map(|resolved| (resolved.info.maker, resolved.info.model))
 }
 
@@ -1235,7 +1256,7 @@ pub(crate) fn profile_from_exif(
     exif: &HashMap<String, String>,
     selection: Option<(String, String)>,
 ) -> Option<LensProfile> {
-    db.resolve(&Shot::from_exif(exif), &selection)
+    db.resolve(&Shot::from_exif(exif), &selection, LensNames::Current)
         .map(|resolved| resolved.profile)
 }
 

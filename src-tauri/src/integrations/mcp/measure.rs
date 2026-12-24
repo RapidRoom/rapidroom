@@ -262,13 +262,9 @@ pub(super) fn geometry(value: &Value) -> Value {
     geometry.insert("lensCorrectionMode".into(), json!(mode));
     geometry.insert(
         "cameraLensCorrectionVersion".into(),
-        json!(
-            if mode == "auto" && value["cameraLensCorrectionVersion"].as_u64() == Some(1) {
-                1
-            } else {
-                0
-            }
-        ),
+        json!(crate::adjustments::rapidroom_lens::auto_policy_version(
+            value
+        )),
     );
     Value::Object(geometry)
 }
