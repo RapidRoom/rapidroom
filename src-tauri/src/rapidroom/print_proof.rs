@@ -9,7 +9,10 @@
 use crate::export::settings::ExportSettings;
 use crate::render::color_space::OutputColorSpace;
 use image::{DynamicImage, RgbaImage};
-use lcms2::{DisallowCache, Flags, Intent, PixelFormat, Profile, ThreadContext, Transform};
+use lcms2::{
+    CIELab, CIELabExt, CIExyY, DisallowCache, Flags, Intent, PixelFormat, Profile, ThreadContext,
+    Transform,
+};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::fs::File;
@@ -48,6 +51,12 @@ pub struct PrintProfileOptions {
     pub intent: PrintIntent,
     #[serde(default = "default_bpc")]
     pub black_point_compensation: bool,
+    /// Soft proof only: marks colours the profile cannot reproduce. Exports ignore it.
+    #[serde(default)]
+    pub gamut_warning: bool,
+    /// Soft proof only: shows the paper's white instead of the monitor's. Exports ignore it.
+    #[serde(default)]
+    pub simulate_paper: bool,
 }
 
 impl PrintProfileOptions {
@@ -227,54 +236,188 @@ pub(crate) fn convert_for_export(
 }
 
 type ProofTransform = Transform<[u8; 4], [u8; 4], ThreadContext, DisallowCache>;
-/// Keyed by the profile's content, not its path or mtime: a file replaced in
-/// place builds a new transform. Reading and hashing a profile (at most 16 MiB,
-/// usually under 1 MiB) costs far less than building the transform.
-type ProofKey = (blake3::Hash, PrintIntent, bool);
 
-static PROOF_CACHE: Mutex<Option<(ProofKey, Arc<ProofTransform>)>> = Mutex::new(None);
+struct Proof {
+    transform: ProofTransform,
+    gamut: Option<GamutTable>,
+}
 
-fn proof_transform(options: &PrintProfileOptions) -> Result<Arc<ProofTransform>, String> {
+const GAMUT_GRID: usize = 33;
+/// ΔE2000 between a colour and its print. The tables of real profiles lose up to
+/// about 2 on colours they can print, so a smaller limit marks those too.
+const GAMUT_TOLERANCE: f32 = 3.0;
+const GAMUT_COLOUR: [u8; 3] = [255, 0, 255];
+
+/// How far each sRGB colour moves on the way to the printer/paper and back, as a
+/// grid over sRGB. The round trip always uses the colorimetric tables: perceptual
+/// ones move every colour on purpose. Black point compensation applies both ways,
+/// so a paper's lifted black does not count as a lost colour, unless the user
+/// turned it off and shadows really are clipped.
+struct GamutTable(Vec<f32>);
+
+impl GamutTable {
+    fn new(
+        context: &ThreadContext,
+        srgb: &Profile<ThreadContext>,
+        printer: &Profile<ThreadContext>,
+        cmyk: bool,
+        options: &PrintProfileOptions,
+    ) -> Result<Self, lcms2::Error> {
+        let d50 = CIExyY {
+            x: 0.3457,
+            y: 0.3585,
+            Y: 1.0,
+        };
+        let lab_profile = Profile::new_lab4_context(context, &d50)?;
+        let compensate =
+            options.black_point_compensation || options.intent == PrintIntent::Perceptual;
+        let colours: Vec<[f64; 3]> = (0..GAMUT_GRID.pow(3))
+            .map(|i| {
+                [
+                    i / GAMUT_GRID.pow(2),
+                    i / GAMUT_GRID % GAMUT_GRID,
+                    i % GAMUT_GRID,
+                ]
+                .map(|step| step as f64 / (GAMUT_GRID - 1) as f64)
+            })
+            .collect();
+        let source = (srgb, PixelFormat::RGB_DBL);
+        let target = (&lab_profile, PixelFormat::Lab_DBL);
+        let wanted: Vec<[f64; 3]> = colorimetric(context, source, target, compensate, &colours)?;
+        // 16-bit device values clip like the real ones; floating point would not.
+        let printed: Vec<[f64; 3]> = if cmyk {
+            let paper = (printer, PixelFormat::CMYK_16);
+            let ink: Vec<[u16; 4]> = colorimetric(context, source, paper, compensate, &colours)?;
+            colorimetric(context, paper, target, compensate, &ink)?
+        } else {
+            let paper = (printer, PixelFormat::RGB_16);
+            let ink: Vec<[u16; 3]> = colorimetric(context, source, paper, compensate, &colours)?;
+            colorimetric(context, paper, target, compensate, &ink)?
+        };
+        let lab = |v: &[f64; 3]| CIELab {
+            L: v[0],
+            a: v[1],
+            b: v[2],
+        };
+        Ok(Self(
+            wanted
+                .iter()
+                .zip(&printed)
+                .map(|(wanted, printed)| {
+                    lab(wanted).cie2000_delta_e(&lab(printed), 1.0, 1.0, 1.0) as f32
+                })
+                .collect(),
+        ))
+    }
+
+    fn is_outside(&self, pixel: &[u8; 4]) -> bool {
+        let axis = |value: u8| {
+            let position = f32::from(value) * (GAMUT_GRID - 1) as f32 / 255.0;
+            let step = (position as usize).min(GAMUT_GRID - 2);
+            (step, position - step as f32)
+        };
+        let ((r, fr), (g, fg), (b, fb)) = (axis(pixel[0]), axis(pixel[1]), axis(pixel[2]));
+        let mix = |from: f32, to: f32, amount: f32| from + (to - from) * amount;
+        let along_b = |r: usize, g: usize| {
+            let at = (r * GAMUT_GRID + g) * GAMUT_GRID + b;
+            mix(self.0[at], self.0[at + 1], fb)
+        };
+        let along_g = |r: usize| mix(along_b(r, g), along_b(r, g + 1), fg);
+        mix(along_g(r), along_g(r + 1), fr) > GAMUT_TOLERANCE
+    }
+}
+
+fn colorimetric<I: bytemuck::Pod, O: bytemuck::Pod>(
+    context: &ThreadContext,
+    from: (&Profile<ThreadContext>, PixelFormat),
+    to: (&Profile<ThreadContext>, PixelFormat),
+    black_point_compensation: bool,
+    source: &[I],
+) -> Result<Vec<O>, lcms2::Error> {
+    let mut flags = Flags::NO_CACHE | Flags::default();
+    if black_point_compensation {
+        flags = flags | Flags::BLACKPOINT_COMPENSATION;
+    }
+    let intent = Intent::RelativeColorimetric;
+    let transform =
+        Transform::new_flags_context(context, from.0, from.1, to.0, to.1, intent, flags)?;
+    let mut target = vec![O::zeroed(); source.len()];
+    transform.transform_pixels(source, &mut target);
+    Ok(target)
+}
+
+/// Keyed by the profile's content as well as its path: a file replaced in place
+/// builds a new transform. Reading and hashing a profile (at most 16 MiB, usually
+/// under 1 MiB) costs far less than building the transform.
+type ProofKey = (blake3::Hash, PrintProfileOptions);
+
+static PROOF_CACHE: Mutex<Option<(ProofKey, Arc<Proof>)>> = Mutex::new(None);
+
+fn proof_for(options: &PrintProfileOptions) -> Result<Arc<Proof>, String> {
     let bytes = read_profile(&options.profile_path)?;
-    let key = (
-        blake3::hash(&bytes),
-        options.intent,
-        options.black_point_compensation,
-    );
-    if let Some((cached, transform)) = PROOF_CACHE.lock().unwrap().as_ref()
+    let key = (blake3::hash(&bytes), options.clone());
+    if let Some((cached, proof)) = PROOF_CACHE.lock().unwrap().as_ref()
         && *cached == key
     {
-        return Ok(Arc::clone(transform));
+        return Ok(Arc::clone(proof));
     }
     let context = ThreadContext::new();
     let srgb = builtin(&context, OutputColorSpace::Srgb)?;
-    let proof = parse_profile(&context, &bytes, true)?;
-    let transform = Arc::new(
-        Transform::new_proofing_context(
-            &context,
-            &srgb,
-            PixelFormat::RGBA_8,
-            &srgb,
-            PixelFormat::RGBA_8,
-            &proof,
-            options.intent.lcms(),
-            Intent::RelativeColorimetric,
-            options.flags() | Flags::SOFT_PROOFING,
-        )
-        .map_err(|_| "ICC profile cannot be used for soft proofing".to_string())?,
-    );
-    *PROOF_CACHE.lock().unwrap() = Some((key, Arc::clone(&transform)));
-    Ok(transform)
+    let printer = parse_profile(&context, &bytes, true)?;
+    let error = |_| "ICC profile cannot be used for soft proofing".to_string();
+    let transform = Transform::new_proofing_context(
+        &context,
+        &srgb,
+        PixelFormat::RGBA_8,
+        &srgb,
+        PixelFormat::RGBA_8,
+        &printer,
+        options.intent.lcms(),
+        if options.simulate_paper {
+            Intent::AbsoluteColorimetric
+        } else {
+            Intent::RelativeColorimetric
+        },
+        options.flags() | Flags::SOFT_PROOFING,
+    )
+    .map_err(error)?;
+    let cmyk = &bytes[16..20] == b"CMYK";
+    let gamut = options
+        .gamut_warning
+        .then(|| GamutTable::new(&context, &srgb, &printer, cmyk, options))
+        .transpose()
+        .map_err(error)?;
+    let proof = Arc::new(Proof { transform, gamut });
+    *PROOF_CACHE.lock().unwrap() = Some((key, Arc::clone(&proof)));
+    Ok(proof)
 }
 
 /// Soft-proofs an sRGB preview frame in place. The display is assumed to be sRGB.
+/// With the gamut warning on, returns how many pixels it marked.
 pub(crate) fn soft_proof(
     image: &mut RgbaImage,
     options: &PrintProfileOptions,
-) -> Result<(), String> {
-    let transform = proof_transform(options)?;
-    transform_parallel(&transform, bytemuck::cast_slice_mut(image.as_mut()));
-    Ok(())
+) -> Result<usize, String> {
+    let proof = proof_for(options)?;
+    let pixels: &mut [[u8; 4]] = bytemuck::cast_slice_mut(image.as_mut());
+    let Some(gamut) = &proof.gamut else {
+        transform_parallel(&proof.transform, pixels);
+        return Ok(0);
+    };
+    Ok(pixels
+        .par_chunks_mut(PIXELS_PER_TASK)
+        .map(|chunk| {
+            let outside: Vec<bool> = chunk.iter().map(|pixel| gamut.is_outside(pixel)).collect();
+            proof.transform.transform_in_place(chunk);
+            let marked = chunk
+                .iter_mut()
+                .zip(outside)
+                .filter(|(_, outside)| *outside);
+            marked
+                .map(|(pixel, _)| pixel[..3].copy_from_slice(&GAMUT_COLOUR))
+                .count()
+        })
+        .sum())
 }
 
 /// Preview hook: `None` returns the frame untouched.
@@ -300,7 +443,7 @@ pub async fn validate_print_profile(
 ) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
         if proof {
-            soft_proof(&mut RgbaImage::new(1, 1), &options)
+            soft_proof(&mut RgbaImage::new(1, 1), &options).map(|_| ())
         } else {
             let pixel = DynamicImage::new_rgb16(1, 1);
             convert_export(&pixel, OutputColorSpace::Srgb, &options).map(|_| ())
@@ -369,9 +512,15 @@ impl CliProfile {
             profile_path,
             intent: self.intent,
             black_point_compensation: self.bpc,
+            gamut_warning: false,
+            simulate_paper: false,
         }))
     }
 }
+
+#[cfg(test)]
+#[path = "print_proof_paper_tests.rs"]
+mod paper_tests;
 
 #[cfg(test)]
 pub(crate) mod tests {
@@ -381,7 +530,7 @@ pub(crate) mod tests {
     use std::io::Write;
 
     /// The proof cache is process-wide; tests that assert hits and misses take turns.
-    static CACHE_TESTS: Mutex<()> = Mutex::new(());
+    pub(crate) static CACHE_TESTS: Mutex<()> = Mutex::new(());
 
     fn xy(x: f64, y: f64) -> CIExyY {
         CIExyY { x, y, Y: 1.0 }
@@ -409,6 +558,8 @@ pub(crate) mod tests {
             profile_path: file.path().to_string_lossy().into(),
             intent: PrintIntent::Relative,
             black_point_compensation: true,
+            gamut_warning: false,
+            simulate_paper: false,
         }
     }
 
@@ -489,14 +640,14 @@ pub(crate) mod tests {
         let mut proofed = source.clone();
         soft_proof(&mut proofed, &options).unwrap();
         assert!(proofed.pixels().all(|p| p[3] == 77));
-        let first = proof_transform(&options).unwrap();
-        assert!(Arc::ptr_eq(&first, &proof_transform(&options).unwrap()));
+        let first = proof_for(&options).unwrap();
+        assert!(Arc::ptr_eq(&first, &proof_for(&options).unwrap()));
         let mut perceptual = options.clone();
         perceptual.intent = PrintIntent::Perceptual;
-        assert!(!Arc::ptr_eq(&first, &proof_transform(&perceptual).unwrap()));
+        assert!(!Arc::ptr_eq(&first, &proof_for(&perceptual).unwrap()));
         let mut no_bpc = options.clone();
         no_bpc.black_point_compensation = false;
-        assert!(!Arc::ptr_eq(&first, &proof_transform(&no_bpc).unwrap()));
+        assert!(!Arc::ptr_eq(&first, &proof_for(&no_bpc).unwrap()));
         // An RGB output profile with sRGB primaries and in-gamut colours round-trips
         // closely; the proof must not invent a large shift.
         for (a, b) in source.pixels().zip(proofed.pixels()) {
@@ -514,7 +665,7 @@ pub(crate) mod tests {
         let (file, original) = fixture();
         let options = options(&file);
         let modified = file.as_file().metadata().unwrap().modified().unwrap();
-        let first = proof_transform(&options).unwrap();
+        let first = proof_for(&options).unwrap();
         let mut replaced = original.clone();
         // Change a byte in the profile description tag area, keeping length.
         let at = replaced.len() - 1;
@@ -525,10 +676,10 @@ pub(crate) mod tests {
             std::fs::metadata(file.path()).unwrap().len(),
             original.len() as u64
         );
-        let second = proof_transform(&options).unwrap();
+        let second = proof_for(&options).unwrap();
         assert!(!Arc::ptr_eq(&first, &second));
         std::fs::write(file.path(), &original).unwrap();
-        assert!(!Arc::ptr_eq(&second, &proof_transform(&options).unwrap()));
+        assert!(!Arc::ptr_eq(&second, &proof_for(&options).unwrap()));
     }
 
     #[test]
