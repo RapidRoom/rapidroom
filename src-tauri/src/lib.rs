@@ -285,6 +285,7 @@ pub fn run() {
                 crate::ai::shake_reduction::initialize_cache_dir(&cache_dir);
                 crate::effects::maps::initialize_cache_dir(cache_dir.clone());
                 crate::metadata::exif_cache::initialize_cache_dir(cache_dir.clone());
+                crate::adjustments::rapidroom_ca_fits::initialize_cache_dir(&cache_dir);
                 crate::app::storage::initialize_caches(cache_dir);
             }
             crate::library::rapidroom_file_ops::recover_interrupted_rename(&app_handle, !is_headless);
