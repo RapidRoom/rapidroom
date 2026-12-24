@@ -8,5 +8,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "The library scanner, the EXIF lookup for photos not indexed yet and the EXIF fill-in on metadata edits read the whole file from a network share. They now use the ranged reader, which parses with the same code. Each byte of a file is fetched once while its header is searched; CR3 still needs the whole file. After a failed read it stops asking the share for more of that file."
+  "notes": "The library scanner, the EXIF lookup for photos not indexed yet and the EXIF fill-in on metadata edits read the whole file from a network share. They now use the ranged reader, which parses with the same code. Growing header prefixes fetch nothing twice; CR3 still needs the whole file. A photo that could not be read is no longer stored as one without EXIF or with a fingerprint of part of the file: the next scan reads it again. A metadata edit on an unread photo now saves nothing and reports it, and a failed re-read no longer marks an old EXIF snapshot as current."
 }
