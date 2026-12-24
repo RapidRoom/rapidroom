@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { libraryMetadataWritesSaved } from './libraryMetadataWrites';
 
 /** The delete dialog's choices; planned in Rust (`library::delete_choices`). */
 export type DeleteChoice = 'selected' | 'wholeShot' | 'rawOnly' | 'derivativesOnly';
@@ -25,7 +26,9 @@ export const planDeleteChoices = async (paths: Array<string>): Promise<Array<Del
     timer = setTimeout(() => resolve(null), PLAN_TIMEOUT_MS);
   });
   const plans = await Promise.race([
-    invoke<Array<DeleteChoicePlan>>('plan_delete_choices', { paths }).catch(() => null),
+    libraryMetadataWritesSaved()
+      .then(() => invoke<Array<DeleteChoicePlan>>('plan_delete_choices', { paths }))
+      .catch(() => null),
     timeout,
   ]).finally(() => clearTimeout(timer));
   if (!Array.isArray(plans)) return null;

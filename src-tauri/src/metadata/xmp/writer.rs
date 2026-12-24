@@ -1,7 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
+
+#[path = "rapidroom_writer_settle.rs"]
+mod settle;
+pub use settle::settle_writes;
 
 const DEBOUNCE: Duration = Duration::from_secs(2);
 const RETRIES: u32 = 6;
@@ -18,7 +22,7 @@ struct Job {
 #[derive(Default)]
 struct Queue {
     pending: HashMap<PathBuf, Job>,
-    busy: usize,
+    writing: Vec<PathBuf>,
     started: bool,
 }
 
@@ -89,6 +93,26 @@ fn write_all(jobs: Vec<(PathBuf, Job)>) -> Vec<(PathBuf, Job)> {
         .collect()
 }
 
+/// Writes jobs taken from the queue while `writing` names them, for whoever has to wait for them.
+fn write_jobs(
+    mut queue: MutexGuard<'static, Queue>,
+    jobs: Vec<(PathBuf, Job)>,
+) -> MutexGuard<'static, Queue> {
+    let sources: Vec<PathBuf> = jobs.iter().map(|(source, _)| source.clone()).collect();
+    queue.writing.extend_from_slice(&sources);
+    drop(queue);
+    let failed = write_all(jobs);
+    queue = self::queue();
+    for (source, job) in failed {
+        retry(&mut queue, source, job);
+    }
+    let mut done: HashSet<PathBuf> = sources.into_iter().collect();
+    // Two threads can write the same photo: only one entry each is taken out.
+    queue.writing.retain(|source| !done.remove(source));
+    WAKE.notify_all();
+    queue
+}
+
 fn run() {
     let mut queue = queue();
     loop {
@@ -114,15 +138,7 @@ fn run() {
             .into_iter()
             .filter_map(|source| queue.pending.remove_entry(&source))
             .collect();
-        queue.busy += 1;
-        drop(queue);
-        let failed = write_all(jobs);
-        queue = self::queue();
-        for (source, job) in failed {
-            retry(&mut queue, source, job);
-        }
-        queue.busy -= 1;
-        WAKE.notify_all();
+        queue = write_jobs(queue, jobs);
     }
 }
 
@@ -134,7 +150,7 @@ pub fn flush_pending() {
         let jobs: Vec<(PathBuf, Job)> = queue().pending.drain().collect();
         let failed = write_all(jobs);
         let mut queue = queue();
-        while queue.busy > 0 {
+        while !queue.writing.is_empty() {
             queue = WAKE.wait(queue).unwrap_or_else(PoisonError::into_inner);
         }
         for (source, job) in failed {

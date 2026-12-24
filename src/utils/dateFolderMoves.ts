@@ -6,6 +6,7 @@ import { trackPhotoMove } from './filterExitUndo';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
 import { Invokes } from '../types/invokes';
+import { libraryMetadataWritesSaved } from './libraryMetadataWrites';
 
 type SkippedReason =
   | { reason: 'folderNotMappable' }
@@ -80,6 +81,7 @@ export async function requestDateFolderMove(
             ? () => {}
             : async () => {
                 try {
+                  await libraryMetadataWritesSaved();
                   const result = await trackPhotoMove(
                     invoke<MoveOutcome>(Invokes.MovePhotosToDateFolders, { preview, roots, confirmed: true }),
                   );

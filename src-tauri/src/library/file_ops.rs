@@ -60,7 +60,7 @@ pub fn preview_rename_files(
     rapidroom_file_ops::preview_rename_files(paths, name_template, options)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rename_files(
     paths: Vec<String>,
     name_template: String,
@@ -75,7 +75,7 @@ pub fn get_last_rename(app_handle: AppHandle) -> Option<UndoInfo> {
     rapidroom_file_ops::get_last_rename(app_handle)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> {
     rapidroom_file_ops::undo_last_rename(app_handle)
 }
@@ -252,7 +252,7 @@ pub(crate) fn copy_entry(app_handle: &AppHandle, source: &Path, dest: &Path) -> 
     fs::copy(source, dest).map(drop).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn duplicate_file(
     path: String,
     target_album_id: Option<String>,
@@ -430,25 +430,25 @@ pub fn show_in_finder(path: String) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_files_from_disk(
     paths: Vec<String>,
     app_handle: AppHandle,
 ) -> Result<DeleteOutcome, String> {
     crate::library::sidecars::ensure_online(&paths)?;
-    crate::video::project_files::settle_writes(&paths)?;
+    let _action = crate::library::rapidroom_file_actions::begin_removal(&paths)?;
     let paths = crate::integrations::immich::trash_remote(&app_handle, paths, false)?;
     let (files, deletions) = rapidroom_file_ops::plan_file_deletions(paths)?;
     trash_planned_files(&app_handle, files, deletions)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_files_with_associated(
     paths: Vec<String>,
     app_handle: AppHandle,
 ) -> Result<DeleteOutcome, String> {
     crate::library::sidecars::ensure_online(&paths)?;
-    crate::video::project_files::settle_writes(&paths)?;
+    let _action = crate::library::rapidroom_file_actions::begin_removal(&paths)?;
     let paths = crate::integrations::immich::trash_remote(&app_handle, paths, true)?;
     let (files, deletions) = rapidroom_file_ops::plan_associated_deletions(&paths)?;
     trash_planned_files(&app_handle, files, deletions)

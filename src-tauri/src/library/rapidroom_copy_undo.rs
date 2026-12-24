@@ -17,7 +17,6 @@ use crate::library::rapidroom_file_ops::{
     find_files_owned_by_photo_in, list_files_in, trash_planned_files,
 };
 use crate::library::sidecars::ensure_online;
-use crate::video::project_files::settle_writes;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -282,7 +281,7 @@ pub struct CopyUndo {
 pub fn undo_copied_files(paths: Vec<String>, app_handle: AppHandle) -> Result<CopyUndo, String> {
     ensure_online(&paths)?;
     crate::library::file_ops::ensure_card_writable_for_paths(&paths)?;
-    settle_writes(&paths)?;
+    let _action = crate::library::rapidroom_file_actions::begin_removal(&paths)?;
     let (files, requests, changed) = plan(&paths);
     let outcome = trash_planned_files(&app_handle, files, requests)?;
     Ok(CopyUndo { outcome, changed })
@@ -298,7 +297,7 @@ pub fn undo_copied_folder(
     app_handle: AppHandle,
 ) -> Result<Option<DeleteOutcome>, String> {
     ensure_card_tree_writable(Path::new(&path))?;
-    settle_writes(&[&path])?;
+    let _action = crate::library::rapidroom_file_actions::begin_removal(&[&path])?;
     if !Path::new(&path).is_dir() {
         return Ok(Some(DeleteOutcome::default()));
     }

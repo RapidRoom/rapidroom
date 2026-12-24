@@ -167,7 +167,7 @@ pub fn undo_merged_moves(
         .flat_map(|file| [file.from.clone(), file.to.clone()])
         .collect();
     crate::library::sidecars::ensure_online(&paths)?;
-    crate::video::project_files::settle_writes(&paths)?;
+    let _action = crate::library::rapidroom_file_actions::begin(&paths)?;
     undo_merged(&photos, |renames| {
         crate::library::albums::sync_album_path_changes_checked(
             &app_handle,
