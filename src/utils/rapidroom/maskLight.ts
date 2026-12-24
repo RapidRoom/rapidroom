@@ -48,18 +48,25 @@ export const withPickedMaskLight = (adjustments: Adjustments, maskId: string, li
 export const maskSectionKeys = (keys: string[]): string[] =>
   keys.includes('whiteBalance') ? [...keys, 'whiteBalanceMode'] : keys;
 
-const describe = (mask: MaskAdjustments | undefined): string => {
+const signed = (value: number): string => `${value > 0 ? '+' : ''}${value}`;
+
+const absoluteLight = (mask: MaskAdjustments | undefined): WhiteBalance | null => {
   const light: WhiteBalance | null | undefined = mask?.whiteBalance;
-  if (!mask || maskLightMode(mask) === 'relative' || !light) return 'Relative';
-  const tint = Math.round(light.tint);
-  return `${Math.round(light.temperature)} K, Tint ${tint > 0 ? '+' : ''}${tint}`;
+  if (!mask || !light || maskLightMode(mask) === 'relative') return null;
+  return { temperature: Math.round(light.temperature), tint: Math.round(light.tint) };
 };
 
-/** The History text for a changed light, or null. */
+/** The History text for a changed light, or null. Short: the narrow panel cuts it after two lines. */
 export const maskLightChange = (
   before: MaskAdjustments | undefined,
   after: MaskAdjustments | undefined,
 ): string | null => {
-  const [from, to] = [describe(before), describe(after)];
-  return from === to ? null : `White Balance ${from} → ${to}`;
+  const [from, to] = [absoluteLight(before), absoluteLight(after)];
+  if (!to) return from ? 'White Balance Relative' : null;
+  if (!from) return `White Balance ${to.temperature} K, Tint ${signed(to.tint)}`;
+  const changes = [
+    from.temperature !== to.temperature && `Temperature ${from.temperature} K → ${to.temperature} K`,
+    from.tint !== to.tint && `Tint ${signed(from.tint)} → ${signed(to.tint)}`,
+  ].filter(Boolean);
+  return changes.length ? changes.join(', ') : null;
 };

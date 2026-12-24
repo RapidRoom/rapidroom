@@ -67,8 +67,8 @@ describe('mask light', () => {
     const label = (before: Adjustments, after: Adjustments) => describeHistoryChange(before, after, 'user').label;
     const relative = edit({});
     const at = (temperature: number) => edit(withMaskLight(INITIAL_MASK_ADJUSTMENTS, { temperature, tint: 4 }));
-    expect(label(relative, at(3200))).toBe('Lamp: White Balance Relative → 3200 K, Tint +4');
-    expect(label(at(3200), at(2900))).toBe('Lamp: White Balance 3200 K, Tint +4 → 2900 K, Tint +4');
-    expect(label(at(3200), relative)).toBe('Lamp: White Balance 3200 K, Tint +4 → Relative');
+    expect(label(relative, at(3200))).toBe('Lamp: White Balance 3200 K, Tint +4');
+    expect(label(at(3200), at(2900))).toBe('Lamp: Temperature 3200 K → 2900 K');
+    expect(label(at(3200), relative)).toBe('Lamp: White Balance Relative');
   });
 });
