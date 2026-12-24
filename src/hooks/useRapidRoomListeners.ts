@@ -49,6 +49,7 @@ export interface TauriEventPayloads {
     needs_ai: boolean;
     capture_time_override: string | null;
   };
+  'import-check-progress': { checkId: number; current: number; total: number };
   'import-complete': TransferSummary;
   'import-error': string;
   'import-progress': { current: number; path: string; total: number };

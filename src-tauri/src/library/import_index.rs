@@ -15,11 +15,16 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
 use crate::library::file_transfer::{hash_file, identical_hash};
+use crate::library::rapidroom_import_batch::WatchedFolder;
+
+/// Checks up to this id were stopped. Ids only grow, so a stop that overtakes its check works.
+static STOPPED_CHECKS: AtomicU64 = AtomicU64::new(0);
 
 const HEAD_BYTES: u64 = 64 * 1024;
 
@@ -160,12 +165,17 @@ fn outside_archive(entry: &walkdir::DirEntry) -> bool {
 }
 
 /// Same-size archive files, by size, for the sizes on the card only.
-fn archive_files_by_size(archive: &Path, wanted: &HashSet<u64>) -> HashMap<u64, Vec<PathBuf>> {
+fn archive_files_by_size(
+    archive: &Path,
+    wanted: &HashSet<u64>,
+    stopped: &dyn Fn() -> bool,
+) -> HashMap<u64, Vec<PathBuf>> {
     let mut by_size: HashMap<u64, Vec<PathBuf>> = HashMap::new();
     for entry in walkdir::WalkDir::new(archive)
         .into_iter()
         .filter_entry(|e| !outside_archive(e))
         .filter_map(Result::ok)
+        .take_while(|_| !stopped())
         .filter(|e| e.file_type().is_file())
     {
         if let Ok(meta) = entry.metadata()
@@ -180,41 +190,68 @@ fn archive_files_by_size(archive: &Path, wanted: &HashSet<u64>) -> HashMap<u64, 
     by_size
 }
 
-/// Finds which `sources` were imported before. `archive` is searched for photos imported before
-/// the index existed (or by another tool); matches found there are added to the index.
+#[cfg(test)]
 pub(crate) fn check_already_imported_in(
     index: &ImportIndex,
     sources: &[PathBuf],
     archive: Option<&Path>,
 ) -> Vec<ImportCheck> {
+    check_sources(index, sources, archive, &|| false, &mut |_| {}).unwrap()
+}
+
+/// Finds which `sources` were imported before. `archive` is searched for photos imported before
+/// the index existed (or by another tool); matches found there are added to the index.
+/// `checked` hears how many photos are done. A check that is stopped, or whose card goes away,
+/// returns no list at all, so it can't mark or untick anything.
+pub(crate) fn check_sources(
+    index: &ImportIndex,
+    sources: &[PathBuf],
+    archive: Option<&Path>,
+    stopped: &dyn Fn() -> bool,
+    checked: &mut dyn FnMut(usize),
+) -> Result<Vec<ImportCheck>, String> {
+    let folder = sources.first().and_then(|source| source.parent());
+    let card = folder.map(WatchedFolder::watch);
+    let interrupted = || {
+        if stopped() {
+            Err("The check was stopped".to_string())
+        } else if card.as_ref().is_some_and(WatchedFolder::gone) {
+            Err("The card was removed".to_string())
+        } else {
+            Ok(())
+        }
+    };
     let indexed_sizes = index.sizes().unwrap_or_default();
     let card_sizes: HashSet<u64> = sources.iter().filter_map(|p| file_size(p)).collect();
     let archive_by_size = archive
         .filter(|a| a.is_dir())
-        .map(|a| archive_files_by_size(a, &card_sizes))
+        .map(|a| archive_files_by_size(a, &card_sizes, stopped))
         .unwrap_or_default();
     let mut archive_heads: HashMap<PathBuf, Option<blake3::Hash>> = HashMap::new();
     // A card photo is never proof for another card photo (a duplicate on the card, or a card
     // folder chosen inside the destination).
     let on_card: HashSet<&Path> = sources.iter().map(PathBuf::as_path).collect();
 
-    sources
-        .iter()
-        .map(|source| {
-            let archived_as = find_import(
-                index,
-                source,
-                &indexed_sizes,
-                &archive_by_size,
-                &mut archive_heads,
-                &on_card,
-            );
-            ImportCheck {
-                path: source.to_string_lossy().into_owned(),
-                archived_as: archived_as.map(|p| p.to_string_lossy().into_owned()),
-            }
-        })
-        .collect()
+    let mut checks = Vec::with_capacity(sources.len());
+    for source in sources {
+        checked(checks.len());
+        interrupted()?;
+        let archived_as = find_import(
+            index,
+            source,
+            &indexed_sizes,
+            &archive_by_size,
+            &mut archive_heads,
+            &on_card,
+        );
+        checks.push(ImportCheck {
+            path: source.to_string_lossy().into_owned(),
+            archived_as: archived_as.map(|p| p.to_string_lossy().into_owned()),
+        });
+    }
+    interrupted()?;
+    checked(checks.len());
+    Ok(checks)
 }
 
 fn find_import(
@@ -231,20 +268,8 @@ fn find_import(
         return None;
     }
     let head = head_hash(source).ok()?;
-    let mut full: Option<blake3::Hash> = None;
-
-    for (full_hex, target) in index.candidates(size, &head).unwrap_or_default() {
-        // Same size is not enough: a different frame saved later under that name (uncompressed
-        // raws all have one size) must not stand in for this one.
-        if file_size(&target) != Some(size) || head_hash(&target).ok() != Some(head) {
-            continue;
-        }
-        if full.is_none() {
-            full = Some(hash_file(source).ok()?);
-        }
-        if full.is_some_and(|h| h.to_hex().as_str() == full_hex) {
-            return Some(target);
-        }
+    if let Some(target) = find_indexed(index, source, size, &head, None) {
+        return Some(target);
     }
 
     for candidate in in_archive.into_iter().flatten() {
@@ -271,6 +296,43 @@ fn find_import(
         return Some(candidate.clone());
     }
     None
+}
+
+/// The archived copy the index knows for `source`, only below `folder` when one is given.
+fn find_indexed(
+    index: &ImportIndex,
+    source: &Path,
+    size: u64,
+    head: &blake3::Hash,
+    folder: Option<&Path>,
+) -> Option<PathBuf> {
+    let mut full: Option<blake3::Hash> = None;
+    for (full_hex, target) in index.candidates(size, head).unwrap_or_default() {
+        // Same size is not enough: a different frame saved later under that name (uncompressed
+        // raws all have one size) must not stand in for this one.
+        if folder.is_some_and(|folder| !target.starts_with(folder))
+            || file_size(&target) != Some(size)
+            || head_hash(&target).ok() != Some(*head)
+        {
+            continue;
+        }
+        if full.is_none() {
+            full = Some(hash_file(source).ok()?);
+        }
+        if full.is_some_and(|h| h.to_hex().as_str() == full_hex) {
+            return Some(target);
+        }
+    }
+    None
+}
+
+/// Whether an earlier import left a verified copy of `source` below `folder`, under any name.
+pub(crate) fn is_imported_into(index: &ImportIndex, source: &Path, folder: &Path) -> bool {
+    let Some(size) = file_size(source).filter(|&s| s > 0) else {
+        return false;
+    };
+    head_hash(source)
+        .is_ok_and(|head| find_indexed(index, source, size, &head, Some(folder)).is_some())
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq, Eq)]
@@ -319,19 +381,41 @@ pub async fn list_card_photos(root: String) -> Result<Vec<CardPhoto>, String> {
 pub async fn check_already_imported(
     paths: Vec<String>,
     archive_folder: Option<String>,
+    check_id: u64,
     app_handle: tauri::AppHandle,
 ) -> Result<Vec<ImportCheck>, String> {
+    use tauri::Emitter;
+
     tauri::async_runtime::spawn_blocking(move || {
         let index = ImportIndex::for_app(&app_handle)?;
+        let total = paths.len();
         let sources: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
-        Ok(check_already_imported_in(
+        // The dialog redraws its whole list for each count, so not one per photo.
+        let mut told: Option<std::time::Instant> = None;
+        check_sources(
             &index,
             &sources,
             archive_folder.as_deref().map(Path::new),
-        ))
+            &|| STOPPED_CHECKS.load(Ordering::Relaxed) >= check_id,
+            &mut |current| {
+                if current < total && told.is_some_and(|at| at.elapsed().as_millis() < 100) {
+                    return;
+                }
+                told = Some(std::time::Instant::now());
+                let _ = app_handle.emit(
+                    "import-check-progress",
+                    serde_json::json!({ "checkId": check_id, "current": current, "total": total }),
+                );
+            },
+        )
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn cancel_import_check(check_id: u64) {
+    STOPPED_CHECKS.fetch_max(check_id, Ordering::Relaxed);
 }
 
 #[cfg(test)]
@@ -500,6 +584,71 @@ mod tests {
 
         let checks = check_already_imported_in(&s.index, &[a, b], Some(card_root));
         assert_eq!(archived(&checks), [None, None]);
+    }
+
+    /// Three photos, all imported before, and a check that `interrupt`s after the first.
+    fn interrupted_check(interrupt: impl Fn(&Setup)) -> (Result<Vec<ImportCheck>, String>, usize) {
+        let s = setup();
+        let photos: Vec<PathBuf> = (1..=3)
+            .map(|n| {
+                let photo = put(&s.card.join(format!("DSC0000{n}.ARW")), &[n; 70_000]);
+                record_import(&s, &photo, &s.archive.join(format!("DSC0000{n}.ARW")));
+                photo
+            })
+            .collect();
+        let stop = std::cell::Cell::new(false);
+        let mut done = 0;
+        let result = check_sources(&s.index, &photos, None, &|| stop.get(), &mut |current| {
+            done = current;
+            if current == 1 {
+                interrupt(&s);
+                if s.card.is_dir() {
+                    stop.set(true);
+                }
+            }
+        });
+        (result, done)
+    }
+
+    #[test]
+    fn a_stopped_check_reads_no_further_and_marks_nothing() {
+        let (result, done) = interrupted_check(|_| {});
+        assert_eq!(result, Err("The check was stopped".into()));
+        assert_eq!(done, 1);
+    }
+
+    #[test]
+    fn a_card_pulled_during_the_check_fails_it() {
+        let (result, done) = interrupted_check(|s| {
+            fs::rename(&s.card, s.card.with_extension("pulled")).unwrap();
+        });
+        assert_eq!(result, Err("The card was removed".into()));
+        assert_eq!(done, 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn one_unreadable_photo_stays_unmarked_and_the_check_goes_on() {
+        use std::os::unix::fs::PermissionsExt;
+        let s = setup();
+        let photos: Vec<PathBuf> = (1..=3)
+            .map(|n| {
+                let photo = put(&s.card.join(format!("DSC0000{n}.ARW")), &[n; 70_000]);
+                record_import(&s, &photo, &s.archive.join(format!("DSC0000{n}.ARW")));
+                photo
+            })
+            .collect();
+        fs::set_permissions(&photos[1], fs::Permissions::from_mode(0o000)).unwrap();
+
+        let mut done = Vec::new();
+        let checks = check_sources(&s.index, &photos, None, &|| false, &mut |n| done.push(n));
+        let marked: Vec<bool> = checks
+            .unwrap()
+            .iter()
+            .map(|c| c.archived_as.is_some())
+            .collect();
+        assert_eq!(marked, [true, false, true]);
+        assert_eq!(done, [0, 1, 2, 3]);
     }
 
     #[test]
