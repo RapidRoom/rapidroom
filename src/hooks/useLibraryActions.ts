@@ -254,6 +254,8 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const exit = trackMetadataExit(pathsToRate);
     let change: LibraryChange | null = null;
     enqueueLibraryMetadataWrite({
+      paths: pathsToRate,
+      values: { rating: finalRating },
       apply: () =>
         exit.capture(() => {
           const previous = useLibraryStore.getState();
@@ -312,6 +314,8 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const exit = trackMetadataExit(expandedPaths);
     let change: LibraryChange | null = null;
     enqueueLibraryMetadataWrite({
+      paths: expandedPaths,
+      values: { flag },
       apply: () =>
         exit.capture(() => {
           const { imageList: previous } = useLibraryStore.getState();
@@ -373,6 +377,8 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const exit = trackMetadataExit(pathsToUpdate);
     let change: LibraryChange | null = null;
     enqueueLibraryMetadataWrite({
+      paths: pathsToUpdate,
+      values: { color: finalColor },
       apply: () =>
         exit.capture(() => {
           const pathSet = new Set(pathsToUpdate);
