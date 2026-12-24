@@ -1872,6 +1872,17 @@ mod tests {
     }
 
     #[test]
+    fn a_snapshot_written_by_2_6_0_is_still_read() {
+        // The bytes 2.6.0 writes, with only the path, rating and tags changed.
+        let old = r#"{"version":2,"path":"/mnt/photos","recursive":true,"capturedAt":1798061534,"network":false,"mountPoint":"/mnt","truncated":false,"images":[{"path":"/mnt/photos/a.dng","modified":1798060167,"size":24524288,"is_edited":true,"rating":4,"flag":null,"tags":["color:red","user:Hawaii"],"exif":null,"is_virtual_copy":false,"is_cloud_placeholder":false,"is_raw":true,"is_video":false,"is_video_project":false,"group_id":null,"stack":null,"needs_ai":false,"capture_time_override":null}]}"#;
+        let cache = tempfile::tempdir().unwrap();
+        fs::write(snapshot_file(cache.path(), "/mnt/photos", true), old).unwrap();
+        let snapshot = read_snapshot(cache.path(), "/mnt/photos", true).unwrap();
+        assert_eq!(snapshot.images.len(), 1);
+        assert_eq!(snapshot.images[0].rating, 4);
+    }
+
+    #[test]
     fn guards_survive_live_listings_elsewhere_while_snapshots_are_off() {
         let cache = tempfile::tempdir().unwrap();
         let share = tempfile::tempdir().unwrap();

@@ -153,8 +153,12 @@ impl Photo {
         }
         metadata
     }
+    /// Notes cleared fields, as every RapidRoom updater does.
     fn save(&self, metadata: &ImageMetadata) {
-        fs::write(&self.sidecar, serde_json::to_vec_pretty(metadata).unwrap()).unwrap();
+        let before = crate::metadata::sidecar::load_sidecar_unlocked(&self.sidecar);
+        let mut metadata = metadata.clone();
+        crate::metadata::xmp::mark_cleared(&before.meta, &mut metadata.meta);
+        fs::write(&self.sidecar, serde_json::to_vec_pretty(&metadata).unwrap()).unwrap();
     }
     /// An ordinary RapidRoom save followed by its XMP sync.
     fn write(&self, metadata: &ImageMetadata) {

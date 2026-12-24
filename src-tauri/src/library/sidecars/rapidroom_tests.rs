@@ -96,6 +96,18 @@ mod batch_analysis_publication_tests {
     }
 
     #[test]
+    fn auto_adjust_keeps_values_that_only_the_xmp_has() {
+        crate::metadata::xmp::rapidroom_tests::seed::assert_writer_keeps_xmp_values(|p| {
+            let snapshot = snapshot_analysis_sidecar(&p.sidecar).unwrap();
+            let source_hash = blake3::hash(&fs::read(&p.photo).unwrap());
+            let mut analyzed: ImageMetadata = serde_json::from_value(snapshot.clone()).unwrap();
+            analyzed.adjustments = json!({"exposure": 1});
+            publish_analyzed_adjustments(&p.sidecar, &p.photo, source_hash, &snapshot, analyzed)
+                .unwrap();
+        });
+    }
+
+    #[test]
     fn publication_updates_the_catalog_edited_flag() {
         let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
         let directory = tempfile::tempdir().unwrap();
@@ -2498,6 +2510,21 @@ mod photo_stack_virtual_copy_tests {
                 .stack
                 .is_some()
         );
+    }
+
+    #[test]
+    fn a_virtual_copy_can_be_copied_when_the_originals_sidecar_is_damaged() {
+        let _mode = CardMode::off();
+        let f = folders();
+        let photo = f.library.join("one.jpg");
+        fs::write(&photo, b"fixture").unwrap();
+        let first = create_virtual_copy_on_disk(photo.to_str().unwrap()).unwrap();
+        let (_, original) = parse_virtual_path(&photo.to_string_lossy());
+        fs::write(&original, b"{damaged").unwrap();
+        let second = create_virtual_copy_on_disk(&first).unwrap();
+        assert_ne!(first, second);
+        assert!(parse_virtual_path(&second).1.is_file());
+        assert_eq!(fs::read(&original).unwrap(), b"{damaged");
     }
 
     #[test]

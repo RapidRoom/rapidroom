@@ -449,8 +449,11 @@ pub(super) fn clear_tags_in_tree(
             tags.retain(|tag| keep(tag));
             let changed = tags != metadata.legacy_tags().as_deref().unwrap_or_default();
             if changed {
+                let before = metadata.meta.clone();
                 metadata.set_legacy_tags(tags);
+                crate::metadata::xmp::mark_cleared(&before, &mut metadata.meta);
                 document["tags"] = serde_json::json!(metadata.legacy_tags());
+                document["cleared"] = serde_json::json!(metadata.meta.cleared);
                 let Ok(bytes) = serde_json::to_vec_pretty(&document) else {
                     continue;
                 };
