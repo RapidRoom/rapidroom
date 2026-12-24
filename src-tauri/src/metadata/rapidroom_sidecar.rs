@@ -920,6 +920,16 @@ fn first_sidecar(path: &Path) -> std::io::Result<ImageMetadata> {
     }
 }
 
+/// The first `.rrdata` for a copy of a photo that has none itself, if its `.xmp` holds values.
+pub(crate) fn xmp_only_metadata(path: &Path) -> Option<ImageMetadata> {
+    if has_sidecar(path) {
+        return None;
+    }
+    first_sidecar(path)
+        .ok()
+        .filter(|metadata| metadata.meta != Meta::default())
+}
+
 /// The metadata a writer changes, for a caller that holds the sidecar lock: the stored one, or
 /// `first_sidecar`. Every writer that can create a `.rrdata` starts from this or from
 /// `sidecar_document`.

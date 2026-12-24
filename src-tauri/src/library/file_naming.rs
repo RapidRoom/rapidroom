@@ -46,6 +46,7 @@ const MIN_MEMBER_WIDTH: usize = 2;
 pub struct PhotoFacts {
     source_path: std::path::PathBuf,
     sidecar: OnceCell<ImageMetadata>,
+    shown: OnceCell<ImageMetadata>,
     exif: OnceCell<HashMap<String, String>>,
 }
 
@@ -54,6 +55,7 @@ impl PhotoFacts {
         PhotoFacts {
             source_path: source_path.to_path_buf(),
             sidecar: OnceCell::new(),
+            shown: OnceCell::new(),
             exif: OnceCell::new(),
         }
     }
@@ -66,6 +68,7 @@ impl PhotoFacts {
     ) -> Self {
         PhotoFacts {
             source_path: source_path.to_path_buf(),
+            shown: OnceCell::from(sidecar.clone()),
             sidecar: OnceCell::from(sidecar),
             exif: OnceCell::from(exif),
         }
@@ -75,6 +78,17 @@ impl PhotoFacts {
         self.sidecar.get_or_init(|| {
             crate::metadata::sidecar::load_sidecar(
                 &crate::metadata::sidecar::get_primary_sidecar_path(&self.source_path),
+            )
+        })
+    }
+
+    /// The rating and label the library shows, which may only be in the `.xmp`.
+    fn shown(&self) -> &ImageMetadata {
+        self.shown.get_or_init(|| {
+            crate::metadata::xmp::with_shown_values(
+                &self.source_path,
+                &crate::metadata::sidecar::get_primary_sidecar_path(&self.source_path),
+                self.sidecar().clone(),
             )
         })
     }
@@ -98,11 +112,11 @@ impl PhotoFacts {
     }
 
     pub fn rating(&self) -> u8 {
-        crate::metadata::exif_processing::resolve_rating(&self.source_path, self.sidecar()).min(5)
+        crate::metadata::exif_processing::resolve_rating(&self.source_path, self.shown()).min(5)
     }
 
     pub fn color_label(&self) -> Option<String> {
-        self.sidecar()
+        self.shown()
             .legacy_tags()
             .as_ref()?
             .iter()

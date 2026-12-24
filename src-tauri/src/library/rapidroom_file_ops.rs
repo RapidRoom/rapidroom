@@ -189,6 +189,11 @@ pub(crate) fn duplicate_file_on_disk_with(
             fs::copy(&source_history, history_path(&dest_sidecar_path))
                 .map_err(|e| e.to_string())?;
         }
+    } else if let Some(metadata) = crate::metadata::sidecar::xmp_only_metadata(&source_sidecar_path)
+    {
+        let bytes = serde_json::to_vec_pretty(&metadata).map_err(|e| e.to_string())?;
+        write_file_atomic_unmerged(&get_primary_sidecar_path(&dest_path), &bytes)
+            .map_err(|e| e.to_string())?;
     }
 
     let mut source_rrexif_name = source_path.file_name().unwrap().to_os_string();

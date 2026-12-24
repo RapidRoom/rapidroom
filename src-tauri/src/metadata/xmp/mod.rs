@@ -50,6 +50,7 @@ pub(crate) mod rapidroom;
 pub(crate) use rapidroom::{
     XmpPolicy, extract_xmp_label, extract_xmp_rating, is_xmp_sidecar_path,
     load_sidecar_syncing_xmp, merge_xmp_metadata_fields, resolve_xmp_path, sync_metadata_to_xmp,
+    with_shown_values,
 };
 static CREATE_XMP: AtomicBool = AtomicBool::new(false);
 static UPDATE_XMP: AtomicBool = AtomicBool::new(false);
@@ -305,7 +306,9 @@ pub fn derived_meta<'a>(bases: impl IntoIterator<Item = &'a serde_json::Value>) 
 fn states_meta(paths: &[PathBuf]) -> Option<Meta> {
     let states: Vec<XmpState> = paths
         .iter()
-        .filter_map(|path| index::xmp_state(path))
+        .filter_map(|path| {
+            index::xmp_state(path).or_else(|| rapidroom::state_without_catalog(path))
+        })
         .collect();
     derived_meta(states.iter().map(|state| &state.base))
 }
