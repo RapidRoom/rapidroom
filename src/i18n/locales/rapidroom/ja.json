@@ -1121,6 +1121,8 @@
         "enableAutoLensCorrection": "レンズ補正の初期設定を自動にする"
       },
       "ffmpegDesc": "動画と音声のデコードとエンコードを行います。RapidRoom には専用のコピーが同梱されています。",
+      "renderScaleHalf": "0.50x（半分）",
+      "renderScaleNative": "1.0x（ネイティブ）",
       "restartRequired": "これらの変更を適用するには RapidRoom を再起動してください。"
     },
     "tagging": {

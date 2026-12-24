@@ -1183,6 +1183,8 @@
         "performance": "Performances"
       },
       "ffmpegDesc": "Décode et encode la vidéo et l'audio. RapidRoom fournit sa propre copie.",
+      "renderScaleHalf": "0.50x (Moitié)",
+      "renderScaleNative": "1.0x (Natif)",
       "restartRequired": "Redémarrez RapidRoom pour appliquer ces modifications."
     },
     "tagging": {

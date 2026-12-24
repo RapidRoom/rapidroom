@@ -2,11 +2,10 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { Check, FileEdit, Trash2 } from 'lucide-react';
-import CollapsibleSection from '../../ui/CollapsibleSection';
 import RenameFolderModal from '../../modals/RenameFolderModal';
 import Text from '../../ui/Text';
 import { ToolbarMenuItem } from '../../panel/editor/ToolbarMenu';
-import { SectionAction } from '../../panel/right/NavigatorParts';
+import { SectionAction, SectionBody, SectionHeader } from '../../panel/right/NavigatorParts';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { useUIStore } from '../../../store/useUIStore';
 import { TextColors } from '../../../types/typography';
@@ -74,23 +73,28 @@ export default function PortableSnapshotsSection({ path }: { path: string }) {
 
   return (
     <>
-      <CollapsibleSection
+      <SectionHeader
         title={`${t('history.title')} ${t('history.snapshots')}`}
         isOpen={isOpen}
         onToggle={() => setIsOpen((open) => !open)}
-        canToggleVisibility={false}
-        isContentVisible
-        actions={
+        action={
           writable && snapshots.length < MAX_SNAPSHOTS ? (
             <SectionAction label={t('history.addSnapshot')} onClick={() => setNaming({ name: '' })} />
           ) : undefined
         }
-      >
-        {warning && <Text color={TextColors.error}>{warning}</Text>}
+      />
+      <SectionBody isOpen={isOpen}>
+        {warning && (
+          <Text color={TextColors.error} className="px-1">
+            {warning}
+          </Text>
+        )}
         {snapshots.length === 0 ? (
-          <Text color={TextColors.secondary}>{t('editor.snapshots.empty')}</Text>
+          <Text color={TextColors.secondary} className="px-1">
+            {t('editor.snapshots.empty')}
+          </Text>
         ) : (
-          <div className="-mx-3 flex flex-col">
+          <div className="-mx-1 flex flex-col">
             {[...snapshots].reverse().map((snapshot) => (
               <ToolbarMenuItem
                 key={snapshot.id}
@@ -111,8 +115,12 @@ export default function PortableSnapshotsSection({ path }: { path: string }) {
             ))}
           </div>
         )}
-        {compacted > 0 && <Text color={TextColors.secondary}>{t('history.compacted', { count: compacted })}</Text>}
-      </CollapsibleSection>
+        {compacted > 0 && (
+          <Text color={TextColors.secondary} className="px-1">
+            {t('history.compacted', { count: compacted })}
+          </Text>
+        )}
+      </SectionBody>
       <RenameFolderModal
         isOpen={naming !== null}
         currentName={naming?.name ?? ''}

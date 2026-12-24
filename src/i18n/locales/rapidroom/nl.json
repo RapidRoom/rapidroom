@@ -486,7 +486,7 @@
     "selectPhoto": "Open een foto in de editor om de geschiedenis te bekijken.",
     "snapshotActions": "Acties voor momentopname",
     "snapshotName": "Naam van momentopname",
-    "snapshots": "Momentopnamen",
+    "snapshots": "Kopieën",
     "steps": "Bewerkingsstappen",
     "system": "Systeem",
     "title": "Geschiedenis",
@@ -1157,6 +1157,8 @@
         "enableAutoLensCorrection": "Automatische lenscorrectie standaard gebruiken"
       },
       "ffmpegDesc": "Decodeert en codeert video en audio. RapidRoom levert een eigen kopie mee.",
+      "renderScaleHalf": "0.50x (Half)",
+      "renderScaleNative": "1.0x (Volledig)",
       "restartRequired": "Start RapidRoom opnieuw om deze wijzigingen toe te passen."
     },
     "tagging": {

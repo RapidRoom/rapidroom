@@ -1104,6 +1104,8 @@
         "enableAutoLensCorrection": "默认使用自动镜头校正"
       },
       "ffmpegDesc": "解码和编码视频与音频。RapidRoom 自带一份副本。",
+      "renderScaleHalf": "0.50x（一半）",
+      "renderScaleNative": "1.0x（原生）",
       "restartRequired": "重启 RapidRoom 以应用这些更改。"
     },
     "tagging": {

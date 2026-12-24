@@ -1043,6 +1043,8 @@
         "enableAutoLensCorrection": "Pagal numatytąją nuostatą naudoti automatinę objektyvo korekciją"
       },
       "ffmpegDesc": "Dekoduoja ir koduoja vaizdo įrašus bei garsą. RapidRoom turi savo kopiją.",
+      "renderScaleHalf": "0.50x (Pusė)",
+      "renderScaleNative": "1.0x (Tikroji)",
       "restartRequired": "Iš naujo paleiskite RapidRoom, kad pakeitimai įsigaliotų."
     },
     "view": {
@@ -1270,7 +1272,7 @@
     "selectPhoto": "Atidarykite nuotrauką redaktoriuje, kad matytumėte jos istoriją.",
     "snapshotActions": "Momentinės kopijos veiksmai",
     "snapshotName": "Momentinės kopijos pavadinimas",
-    "snapshots": "Momentinės kopijos",
+    "snapshots": "Kopijos",
     "steps": "Redagavimo žingsniai",
     "system": "Sistema",
     "title": "Istorija",

@@ -484,7 +484,7 @@
     "selectPhoto": "Abra uma foto no editor para ver o histórico dela.",
     "snapshotActions": "Ações do instantâneo",
     "snapshotName": "Nome do instantâneo",
-    "snapshots": "Instantâneos",
+    "snapshots": "Snapshots",
     "steps": "Etapas de edição",
     "system": "Sistema",
     "title": "Histórico",
@@ -1180,6 +1180,8 @@
         "enableAutoLensCorrection": "Utilizar a correção automática da objetiva por predefinição"
       },
       "ffmpegDesc": "Decodifica e codifica vídeo e áudio. O RapidRoom inclui sua própria cópia.",
+      "renderScaleHalf": "0.50x (Metade)",
+      "renderScaleNative": "1.0x (Nativa)",
       "restartRequired": "Reinicie o RapidRoom para aplicar estas alterações."
     },
     "tagging": {

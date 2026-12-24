@@ -1311,6 +1311,8 @@
         "enableAutoLensCorrection": "استخدام التصحيح التلقائي للعدسة افتراضيًا"
       },
       "ffmpegDesc": "يفك ترميز الفيديو والصوت ويرمّزهما. يأتي RapidRoom بنسخته الخاصة.",
+      "renderScaleHalf": "0.50x (النصف)",
+      "renderScaleNative": "1.0x (الأصلية)",
       "restartRequired": "أعد تشغيل RapidRoom لتطبيق التغييرات."
     },
     "tagging": {

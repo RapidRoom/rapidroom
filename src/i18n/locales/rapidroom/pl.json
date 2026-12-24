@@ -1208,6 +1208,8 @@
         "enableAutoLensCorrection": "Domyślnie używaj automatycznej korekcji obiektywu"
       },
       "ffmpegDesc": "Dekoduje i koduje wideo oraz dźwięk. RapidRoom ma własną kopię.",
+      "renderScaleHalf": "0.50x (Połowa)",
+      "renderScaleNative": "1.0x (Natywna)",
       "restartRequired": "Uruchom ponownie RapidRoom, aby zastosować te zmiany."
     },
     "tagging": {
