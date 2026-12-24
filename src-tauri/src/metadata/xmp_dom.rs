@@ -34,7 +34,16 @@ fn malformed(e: impl std::fmt::Display) -> Error {
     Error::Malformed(e.to_string())
 }
 
+#[cfg(test)]
+pub(crate) static READS: std::sync::Mutex<Vec<std::path::PathBuf>> =
+    std::sync::Mutex::new(Vec::new());
+
 pub(crate) fn read_bytes(path: &Path) -> std::io::Result<Vec<u8>> {
+    #[cfg(test)]
+    READS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push(path.to_path_buf());
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(unix)]

@@ -2780,3 +2780,6 @@ fn lightroom_uuid_sidecars_list_under_their_source_photo() {
         Some(("trip.v2.ARW.jpg", None))
     );
 }
+
+#[path = "rapidroom_outside_change_tests.rs"]
+mod outside_change_tests;
