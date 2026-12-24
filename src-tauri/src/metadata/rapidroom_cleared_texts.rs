@@ -2,6 +2,7 @@
 //! still has the old text, so `Meta::cleared` remembers the clear and exports leave the text out.
 
 use crate::metadata::sidecar::{ImageMetadata, Meta};
+use crate::metadata::xmp::fields::Fields;
 use crate::metadata::xmp_dom::{self, PhotoProperty};
 use little_exif::ifd::ExifTagGroup;
 use little_exif::metadata::Metadata;
@@ -14,6 +15,7 @@ const ACDSEE: (&str, &str) = ("http://ns.acdsee.com/iptc/1.0/", "acdsee");
 
 const IPTC_BLOCKS: [u16; 2] = [0x83BB, 0x8649];
 const DESCRIPTION: &str = "description";
+const UNTOUCHED: &str = ":untouched";
 
 struct Text {
     name: &'static str,
@@ -72,7 +74,7 @@ fn listed<'a>(cleared: &'a [String]) -> impl Iterator<Item = &'static Text> + 'a
 /// Stands next to a name in `Meta::cleared` when only the undo of a first entry emptied the text:
 /// the `.xmp` drops its value, and the text of the source stays in exports.
 fn untouched_mark(name: &str) -> String {
-    format!("{name}:untouched")
+    format!("{name}{UNTOUCHED}")
 }
 
 /// The texts the user cleared and has not filled again.
@@ -138,10 +140,18 @@ pub fn with_cleared_texts(meta: &Meta, mut cleared: Vec<String>) -> Vec<String> 
     cleared
 }
 
-/// Carries the marks of undone entries over to a new list, as long as it has the names.
+/// Carries the marks of undone entries over to a new list, as long as it has the names, and the
+/// names of a newer version.
 pub fn keep_untouched(meta: &Meta, cleared: &mut Vec<String>) {
     let marks: Vec<_> = cleared.iter().map(|name| untouched_mark(name)).collect();
     cleared.extend(marks.into_iter().filter(|mark| meta.cleared.contains(mark)));
+    cleared.extend(meta.cleared.iter().filter(|name| !is_known(name)).cloned());
+}
+
+fn is_known(name: &str) -> bool {
+    let name = name.strip_suffix(UNTOUCHED).unwrap_or(name);
+    Fields::blank_names(&Meta::default()).contains(&name)
+        || TEXTS.iter().any(|text| text.name == name)
 }
 
 /// Records the texts a patch from the metadata panel clears. Undoing a first entry also sends an
