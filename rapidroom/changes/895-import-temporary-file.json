@@ -1,0 +1,13 @@
+{
+  "id": "import-removes-its-temporary-file",
+  "title": "An import whose destination folder is renamed away no longer leaves a .tmp file in it",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The temporary copy is now also reached through the open folder and removed only if it is the file this import created. Linux and macOS only. Nothing can be removed when the drive itself is gone. Copying files between folders uses the same code."
+}
