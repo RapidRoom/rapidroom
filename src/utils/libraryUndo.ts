@@ -28,6 +28,8 @@ const HISTORY_LIMIT = 100;
 const TOAST_ID = 'library-undo';
 
 export const useLibraryHistory = create<LibraryHistory>(() => ({ past: [], future: [] }));
+/** Returned by an undo or redo that had nothing left to change: the step is used up, without a toast. */
+export const NOTHING_STEPPED = 'nothing';
 let isStepping = false;
 let recordings = 0;
 
@@ -35,7 +37,8 @@ export const recordLibraryChange = (change: LibraryChange) => {
   debouncedSetHistory.flush();
   recordings += 1;
   useLibraryHistory.setState(({ past }) => ({
-    past: [...past, { change, at: askedAt() }].slice(-HISTORY_LIMIT),
+    // A change that waited for values comes before what the user did meanwhile.
+    past: [...past, { change, at: askedAt() }].sort((a, b) => a.at - b.at).slice(-HISTORY_LIMIT),
     future: [],
   }));
 };
@@ -113,10 +116,9 @@ const step = async (isUndo: boolean, wanted?: LibraryChange) => {
   const recordingsBefore = recordings;
   useLibraryHistory.setState(isUndo ? { past: past.slice(0, -1) } : { future: future.slice(0, -1) });
   try {
-    if ((await (isUndo ? recorded.change.undo() : recorded.change.redo())) === false) {
-      push(isUndo, recorded);
-      return;
-    }
+    const outcome = await (isUndo ? recorded.change.undo() : recorded.change.redo());
+    if (outcome === false) push(isUndo, recorded);
+    if (outcome === false || outcome === NOTHING_STEPPED) return;
     if (!isUndo) push(true, recorded);
     else if (recordings === recordingsBefore) push(false, { ...recorded, undoneAt: steppedAt });
     showStepToast(recorded.change, isUndo);

@@ -164,6 +164,7 @@ import { useLibraryActions } from './useLibraryActions';
 import { transferFiles } from './useFileOperations';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { globalImageCache } from '../utils/ImageLRUCache';
+import { sendBatchEdit, startBatchEdit } from '../utils/rapidroom/batchEdits';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
 import type { ParseKeys, TFunction } from 'i18next';
@@ -1435,25 +1436,28 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       const handleApplyAutoAdjustmentsToSelection = (mode: AutoAdjustMode) => {
         const editingPath = activeView === 'editor' ? selectedImage?.path : undefined;
         const batchPaths = finalSelection.filter((p) => p !== editingPath);
-        if (batchPaths.length < finalSelection.length) {
-          handleAutoAdjustments(mode);
-        }
+        const edit = startBatchEdit('auto', finalSelection);
+        const adjusted = batchPaths.length < finalSelection.length ? handleAutoAdjustments(mode, edit) : undefined;
         if (batchPaths.length === 0) return;
         batchPaths.forEach((p) => globalImageCache.delete(p));
 
         const beforeBatch = useEditorStore.getState();
-        invoke(Invokes.ApplyAutoAdjustmentsToPaths, { paths: batchPaths, mode })
+        const work = sendBatchEdit(edit, batchPaths, (batch) =>
+          invoke(Invokes.ApplyAutoAdjustmentsToPaths, { paths: batchPaths, mode, ...batch }),
+        )
           .catch((err) => {
             console.error('Failed to apply auto adjustments to paths:', err);
             toast.error(t('contextMenus.toasts.failedApplyAuto', { err }));
           })
           .then(() =>
-            reloadAdjustmentsForPaths(batchPaths, {
-              path: beforeBatch.selectedImage?.path,
-              adjustments: beforeBatch.adjustments,
-            }),
+            reloadAdjustmentsForPaths(
+              batchPaths,
+              { path: beforeBatch.selectedImage?.path, adjustments: beforeBatch.adjustments },
+              edit,
+            ),
           )
           .catch((err) => toast.error(t('contextMenus.toasts.failedApplyAuto', { err })));
+        void edit?.finish(Promise.all([adjusted, work]));
       };
 
       const onExportClick = () => {
