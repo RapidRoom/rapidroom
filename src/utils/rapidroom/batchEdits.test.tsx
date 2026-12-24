@@ -338,6 +338,58 @@ it('the Undo button of a Style does nothing once a rename has given its paths to
   expect(toast.error).toHaveBeenCalledWith('library.batchEdits.gone');
 });
 
+const pause = () => new Promise((resolve) => setTimeout(resolve, 5));
+const rate = async (label: string) => {
+  await pause();
+  recordLibraryChange({ label, undo: () => Promise.resolve(), redo: () => Promise.resolve() });
+};
+const slide = async (exposure: number) => {
+  await pause();
+  actions().setAdjustments({ exposure }, 'Exposure');
+  debouncedSave(open, useEditorStore.getState().adjustments);
+  await debouncedSave.flush();
+  await waitForPendingEditorSaves();
+};
+
+const state = () => {
+  const { exposure, contrast } = useEditorStore.getState().adjustments;
+  return [exposure, contrast, nextLibraryUndo()?.label ?? null];
+};
+const walk = async (direction: 'undo' | 'redo', states: unknown[][]) => {
+  for (const expected of states) {
+    const [exposure] = state();
+    await pause();
+    editHistory()[direction]();
+    await vi.waitFor(() => expect(state()).toEqual(expected));
+    if (exposure !== expected[0]) {
+      debouncedSave(open, useEditorStore.getState().adjustments);
+      await debouncedSave.flush();
+      await waitForPendingEditorSaves();
+    }
+    await pause();
+  }
+};
+
+it('redo reaches slider steps that followed a paste into the open photo', async () => {
+  openPhoto(open);
+  await paste([open, other]);
+  await slide(2);
+  await slide(3);
+  const paste2 = 'library.batchEdits.paste 2';
+  const states = [
+    [3, 20, paste2],
+    [2, 20, paste2],
+    [1, 20, paste2],
+    [1, 0, null],
+  ];
+  expect(state()).toEqual(states[0]);
+  for (let round = 0; round < 2; round += 1) {
+    await walk('undo', states.slice(1));
+    await walk('redo', states.slice(0, -1).reverse());
+    expect(editHistory().canRedo).toBe(false);
+  }
+});
+
 it('redo reaches slider steps that followed a paste in the Library, in their order', async () => {
   const step = (id: string, adjustments: Edits) => ({
     id,
@@ -366,19 +418,6 @@ it('redo reaches slider steps that followed a paste in the Library, in their ord
     follow();
     return report;
   });
-  const pause = () => new Promise((resolve) => setTimeout(resolve, 5));
-  const rate = async (label: string) => {
-    await pause();
-    recordLibraryChange({ label, undo: () => Promise.resolve(), redo: () => Promise.resolve() });
-  };
-  const slide = async (exposure: number) => {
-    await pause();
-    actions().setAdjustments({ exposure }, 'Exposure');
-    debouncedSave(open, useEditorStore.getState().adjustments);
-    await debouncedSave.flush();
-    await waitForPendingEditorSaves();
-  };
-
   const unpasted = { ...structuredClone(INITIAL_ADJUSTMENTS), exposure: 1 };
   disk.set(open, unpasted);
   await paste([open, other]);
@@ -391,24 +430,6 @@ it('redo reaches slider steps that followed a paste in the Library, in their ord
   await rate('rating');
   await slide(3);
 
-  const state = () => {
-    const { exposure, contrast } = useEditorStore.getState().adjustments;
-    return [exposure, contrast, nextLibraryUndo()?.label ?? null];
-  };
-  const walk = async (direction: 'undo' | 'redo', states: unknown[][]) => {
-    for (const expected of states) {
-      const [exposure] = state();
-      await pause();
-      editHistory()[direction]();
-      await vi.waitFor(() => expect(state()).toEqual(expected));
-      if (exposure !== expected[0]) {
-        debouncedSave(open, useEditorStore.getState().adjustments);
-        await debouncedSave.flush();
-        await waitForPendingEditorSaves();
-      }
-      await pause();
-    }
-  };
   const paste2 = 'library.batchEdits.paste 2';
   const states = [
     [3, 20, 'rating'],
