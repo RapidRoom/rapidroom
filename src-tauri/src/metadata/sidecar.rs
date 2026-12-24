@@ -8,6 +8,7 @@ use crate::metadata::exif_processing::{
     truncate_large_exif,
 };
 use crate::metadata::history;
+use crate::metadata::rapidroom_cleared_texts::with_cleared_texts;
 use crate::render::adjustment_utils::{
     CAMERA_MATCH_KEY, differs_from_default, is_default_adjustments, is_effect_enabled,
     is_tool_active, is_unedited,
@@ -653,12 +654,13 @@ pub fn update_sidecar_recorded(
     let previous_meta = metadata.meta.clone();
     update(&mut metadata);
     if metadata.meta != previous_meta {
-        metadata.meta.cleared = crate::metadata::xmp::cleared_fields(
+        let cleared = crate::metadata::xmp::cleared_fields(
             source_path,
             sidecar_path,
             &previous_meta,
             &metadata.meta,
         );
+        metadata.meta.cleared = with_cleared_texts(&metadata.meta, cleared);
     }
     if metadata.adjustments != previous_adjustments
         && !metadata.adjustments.is_null()

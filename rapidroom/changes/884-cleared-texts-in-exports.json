@@ -1,0 +1,13 @@
+{
+  "id": "884-cleared-texts-in-exports",
+  "title": "A title, caption, creator or copyright you cleared no longer comes back in exports",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Clearing one of these fields in the metadata panel is now remembered in the .rrdata, the panel keeps showing it as empty, and exports leave the text out of XMP and EXIF (with the Windows copies). When one of them is cleared, the source's IPTC block is left out as a whole. Fields that were never touched are exported as before, and so are photos whose field was emptied before this version: clear it again to record it."
+}

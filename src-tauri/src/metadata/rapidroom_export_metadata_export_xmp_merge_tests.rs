@@ -762,3 +762,6 @@ fn a_tiff_without_a_packet_or_with_a_padded_one_gives_no_warning() {
         assert!(warnings.is_empty(), "{warnings:?}");
     }
 }
+
+#[path = "rapidroom_export_metadata_cleared_texts_tests.rs"]
+mod cleared_texts_tests;

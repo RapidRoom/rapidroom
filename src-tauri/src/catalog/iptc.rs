@@ -1,4 +1,5 @@
 use crate::library::sidecars::{parse_virtual_path, update_keyword_metadata_for_paths};
+use crate::metadata::rapidroom_cleared_texts::{cleared_texts, record_cleared_texts};
 use crate::metadata::sidecar::Meta;
 use crate::metadata::xmp::load_shown;
 use rayon::prelude::*;
@@ -32,6 +33,7 @@ pub struct MetaPatch {
     pub copyright: Option<String>,
     #[serde(deserialize_with = "present")]
     pub location: Option<Option<LocationPatch>>,
+    pub untouched: Vec<String>,
 }
 
 fn set_text(value: &Option<String>, target: &mut String) {
@@ -46,6 +48,16 @@ impl MetaPatch {
         set_text(&self.caption, &mut meta.caption);
         set_text(&self.creator, &mut meta.creator);
         set_text(&self.copyright, &mut meta.copyright);
+        record_cleared_texts(
+            meta,
+            [
+                ("title", &self.title),
+                ("caption", &self.caption),
+                ("creator", &self.creator),
+                ("copyright", &self.copyright),
+            ],
+            &self.untouched,
+        );
         match &self.location {
             Some(Some(patch)) => {
                 let mut location = meta.location.take().unwrap_or_default();
@@ -78,13 +90,15 @@ pub async fn load_meta_for_paths(paths: Vec<String>) -> Result<HashMap<String, M
                 let metadata = load_shown(&source, &sidecar, false);
                 let mut meta = metadata.meta;
                 if let Some(exif) = &metadata.exif {
-                    for (field, key) in [
-                        (&mut meta.title, "ImageDescription"),
-                        (&mut meta.caption, "UserComment"),
-                        (&mut meta.creator, "Artist"),
-                        (&mut meta.copyright, "Copyright"),
+                    let cleared = cleared_texts(&meta);
+                    for (name, field, key) in [
+                        ("title", &mut meta.title, "ImageDescription"),
+                        ("caption", &mut meta.caption, "UserComment"),
+                        ("creator", &mut meta.creator, "Artist"),
+                        ("copyright", &mut meta.copyright, "Copyright"),
                     ] {
                         if field.is_empty()
+                            && cleared.iter().all(|known| known != name)
                             && let Some(value) = exif.get(key)
                         {
                             *field = value.trim().trim_matches('"').trim().to_string();
