@@ -348,6 +348,9 @@ const PROJECT_BLOCKED_ACTIONS = new Set([
   'copy_adjustments',
   'paste_adjustments',
   'add_to_target_album',
+  'copy_location',
+  'paste_location',
+  'remove_location',
   ...KEYBIND_DEFINITIONS.filter(
     (def) => def.action.startsWith('color_label_') || def.action.startsWith('keyword_set_'),
   ).map((def) => def.action),

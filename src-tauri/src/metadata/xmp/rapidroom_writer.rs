@@ -9,6 +9,7 @@ use crate::catalog::{
     index::{self, rows::Stamp},
 };
 use crate::metadata::rapidroom_cleared_texts::keep_untouched;
+use crate::metadata::rapidroom_location::{is_removed, keep_removed, repeats_removed};
 use crate::metadata::sidecar::{self, Meta};
 
 pub(crate) enum Outcome {
@@ -129,6 +130,7 @@ pub(crate) fn mark_cleared(before: &Meta, meta: &mut Meta) {
         .map(str::to_string)
         .collect();
     keep_untouched(meta, &mut cleared);
+    keep_removed(meta, &mut cleared);
     meta.cleared = cleared;
 }
 
@@ -139,6 +141,7 @@ pub(crate) fn trusted_base(base: &Fields, current: &ImageMetadata, agreed: &Sync
     let cleared = |name: &str| {
         meta.cleared.iter().any(|cleared| cleared == name)
             || match name {
+                "gps" => is_removed(meta),
                 "rating" => meta.rating_is_explicit || agreed.rating.is_some_and(|r| r != 0),
                 "flag" => meta.flag_is_explicit || agreed.rating == Some(-1),
                 "label" => agreed.label.as_ref().is_some_and(|label| !label.is_empty()),
@@ -161,7 +164,11 @@ fn without_cleared(theirs: &Fields, meta: &Meta) -> Fields {
     if let Some(fields) = fields.as_object_mut() {
         fields.retain(|name, _| !meta.cleared.contains(name));
     }
-    Fields::from_json(&fields)
+    let mut fields = Fields::from_json(&fields);
+    if is_removed(meta) {
+        fields.gps = None;
+    }
+    fields
 }
 
 pub(crate) fn merge(
@@ -180,7 +187,13 @@ pub(crate) fn merge(
     let unread = base.is_none() && agreed == SyncBase::default();
     let uncleared =
         (unread && !is_newer(path, sidecar)).then(|| without_cleared(theirs, &current.meta));
-    let theirs = uncleared.as_ref().unwrap_or(theirs);
+    let mut theirs = uncleared.unwrap_or_else(|| theirs.clone());
+    if let Some(Some(gps)) = &theirs.gps
+        && repeats_removed(gps, current, sidecar)
+    {
+        theirs.gps = None;
+    }
+    let theirs = &theirs;
     let resolution = super::culling::resolve(super::culling::Input {
         base,
         agreement: &agreed,

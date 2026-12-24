@@ -1229,5 +1229,21 @@
     "exportTitle": "Output colour profile",
     "profilePath": "ICC profile path",
     "useProfile": "Use profile"
+  },
+  "photoLocation": {
+    "copy": "Standort kopieren",
+    "enter": "Koordinaten oder Kartenlink",
+    "mixed": "Verschiedene Standorte",
+    "none": "Dieses Foto hat keinen Standort.",
+    "paste": "Standort einfügen",
+    "pasted": "Standort eingefügt",
+    "remove": "Standort entfernen",
+    "removed": "Standort entfernt",
+    "errors": {
+      "link": "In diesem Link stehen keine Koordinaten. Links von Google Maps, Apple Maps und OpenStreetMap funktionieren.",
+      "range": "Der Breitengrad reicht von −90 bis 90, der Längengrad von −180 bis 180, und Minuten und Sekunden liegen unter 60.",
+      "shortLink": "Kurzlinks funktionieren nur online. Öffne den Link in einem Browser und kopiere dort die lange Adresse.",
+      "unreadable": "Gib Koordinaten wie 48.1372, 11.5761 oder einen Kartenlink ein."
+    }
   }
 }

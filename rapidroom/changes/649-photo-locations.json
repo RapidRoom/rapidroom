@@ -1,0 +1,14 @@
+{
+  "id": "649-photo-locations",
+  "title": "Set, copy and remove the location of photos by pasting coordinates or a map link",
+  "category": "feature",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "**Photo locations**: paste coordinates or a Google Maps, Apple Maps or OpenStreetMap link in the metadata panel, for one photo or a selection, and copy a location from photo to photo.",
+  "notes": "Reads decimal degrees, degrees with minutes and seconds, geo: addresses and long map links on this computer; short links such as maps.app.goo.gl are refused because they need the internet. The location goes to the .rrdata, to the .xmp when XMP updating is on, and to exports, never to the photo file. A removed location is remembered, so the file's own GPS no longer shows in the panel or in exports. An export with a changed or removed location no longer carries the altitude, direction and XMP location of the old place, and \"Remove GPS Data\" now also leaves out the IPTC and Photoshop blocks of TIFF sources, which can name the place. Each change is one undo step. A new location is not shown on a map, and the city and country texts are not changed."
+}

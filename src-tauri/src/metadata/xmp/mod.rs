@@ -1,4 +1,4 @@
-mod fields;
+pub(crate) mod fields;
 #[cfg(test)]
 pub(crate) mod rapidroom_tests;
 mod rdf;

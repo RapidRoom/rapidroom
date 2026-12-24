@@ -35,6 +35,8 @@ impl ExportMetadataPrivacy {
     /// Returns true if a non-GPS EXIF/TIFF tag should be omitted from export.
     pub fn should_skip_exif_tag(self, tag: u16) -> bool {
         (self.strip_private_metadata && is_private_exif_tag(tag))
+            // They can hold the city, and a copy of the EXIF and XMP of the source.
+            || (self.strip_gps && matches!(tag, 0x83BB | 0x8649))
             || (!self.should_copy_source_xmp() && tag == TAG_TIFF_XML_PACKET)
     }
 
