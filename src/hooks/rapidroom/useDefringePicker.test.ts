@@ -138,6 +138,23 @@ it('drops a sample after Escape', async () => {
   expect(useEditorStore.getState().adjustments).toBe(before);
 });
 
+it('leaves the next photo and its picker alone when the editor closed during a pick', async () => {
+  const answer = slow();
+  let pending!: Promise<void>;
+  await act(async () => {
+    pending = picker.start(event);
+  });
+  await act(async () => root.unmount());
+  useEditorStore.getState().setEditor({ selectedImage: photo('/owned/b.raw'), isDefringePickerActive: true });
+  const before = useEditorStore.getState().adjustments;
+  await act(async () => {
+    answer(patch);
+    await pending;
+  });
+  expect(useEditorStore.getState().adjustments).toBe(before);
+  expect(useEditorStore.getState().isDefringePickerActive).toBe(true);
+});
+
 it('takes the first click of a new session while a pick from before Escape still runs', async () => {
   const answerOld = slow();
   let old!: Promise<void>;

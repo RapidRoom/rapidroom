@@ -40,20 +40,25 @@ export function useDefringePicker({ getCanvasPointer, imageRenderSize, zoomScale
 
   // A sample belongs to the session, photo and edit it was taken in; leaving any
   // of them frees the next click without waiting for it.
-  useEffect(
-    () =>
-      useEditorStore.subscribe((next, previous) => {
-        if (
-          next.isDefringePickerActive !== previous.isDefringePickerActive ||
-          next.selectedImage?.path !== previous.selectedImage?.path ||
-          next.adjustments !== previous.adjustments
-        ) {
-          generation.current++;
-          pending.current = null;
-        }
-      }),
-    [],
-  );
+  useEffect(() => {
+    const forget = () => {
+      generation.current++;
+      pending.current = null;
+    };
+    const unsubscribe = useEditorStore.subscribe((next, previous) => {
+      if (
+        next.isDefringePickerActive !== previous.isDefringePickerActive ||
+        next.selectedImage?.path !== previous.selectedImage?.path ||
+        next.adjustments !== previous.adjustments
+      ) {
+        forget();
+      }
+    });
+    return () => {
+      unsubscribe();
+      forget();
+    };
+  }, []);
 
   useEffect(() => {
     if (isActive) invoke(Invokes.PrepareDefringePicker).catch(console.error);
