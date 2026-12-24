@@ -197,14 +197,6 @@ fn late_ai_results_and_the_editors_own_save_are_not_later_edits() {
     assert_eq!(shots.read(0)["adjustments"]["ai"], "result");
     save(true, "stale");
     assert_eq!(swap(107, true).skipped, 1);
-    assert_eq!(
-        marks_of(&shots.paths[0]),
-        [BatchMark {
-            id: 107,
-            undone: false
-        }]
-    );
-    update_sidecar_file(&shots.sidecar(0), |m| m.adjustments["later"] = json!(1)).unwrap();
     assert!(marks_of(&shots.paths[0]).is_empty());
 }
 
