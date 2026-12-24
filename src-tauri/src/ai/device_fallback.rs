@@ -1,8 +1,8 @@
-//! GPU first, CPU once: the retry and the memory for OpenVINO-backed denoise models.
+//! GPU first, CPU once: the retry and the memory for the raw denoise models.
 //!
-//! A model that runs on the Intel GPU through the OpenVINO plugin can still fail at compile time
-//! or mid-run (driver error, out of memory, a nonfinite output). The job then runs again on the
-//! CPU, once. If the CPU run succeeds the GPU is blamed: it is not tried again until the AI
+//! A model that runs on the GPU, through the OpenVINO or the WebGPU plugin, can still fail at
+//! compile time or mid-run (driver error, out of memory, a nonfinite output). The job then runs
+//! again on the CPU, once. If the CPU run succeeds the GPU is blamed: it is not tried again until the AI
 //! sessions are reset (the GPU Acceleration setting changes). If the CPU run fails too, the
 //! error belongs to the input, not the device, and the GPU stays available.
 use anyhow::{Result, anyhow};
@@ -34,8 +34,8 @@ impl DeviceHealth {
     }
 }
 
-/// The process-wide record for the OpenVINO GPU plugin.
-pub(crate) static OPENVINO_GPU: DeviceHealth = DeviceHealth::new();
+/// The process-wide record for the raw denoise models, whichever plugin runs them.
+pub(crate) static DENOISE_GPU: DeviceHealth = DeviceHealth::new();
 
 /// An error from work that ran on the GPU, kept apart from errors in the input or the cancel.
 #[derive(Debug)]
@@ -56,6 +56,21 @@ pub(crate) fn gpu_error(session_on_gpu: bool, error: anyhow::Error) -> anyhow::E
     } else {
         error
     }
+}
+
+/// A tile that came back as one flat value although its input varies. WebGPU did that for some
+/// graphs without reporting an error (#858). The threshold skips tiles that are flat to begin with.
+pub(crate) fn went_flat<'a>(
+    input: impl IntoIterator<Item = &'a f32>,
+    output: impl IntoIterator<Item = &'a f32>,
+) -> bool {
+    let range = |values: &mut dyn Iterator<Item = &'a f32>| {
+        let (low, high) = values.fold((f32::INFINITY, f32::NEG_INFINITY), |(low, high), &v| {
+            (low.min(v), high.max(v))
+        });
+        high - low
+    };
+    range(&mut output.into_iter()) == 0. && range(&mut input.into_iter()) > 1. / 1024.
 }
 
 /// Runs `run(true)` on the GPU when `want_gpu` and the GPU has not failed yet, and `run(false)`
@@ -82,9 +97,7 @@ pub(crate) fn run_with_cpu_retry<T>(
     match run(false) {
         Ok(value) => {
             if health.record_gpu_failure() {
-                log::warn!(
-                    "OpenVINO GPU failed ({error:#}); using the CPU for AI denoise from now on"
-                );
+                log::warn!("The GPU failed ({error:#}); using the CPU for AI denoise from now on");
             }
             Ok(value)
         }
@@ -100,6 +113,14 @@ mod tests {
 
     fn device_lost() -> anyhow::Error {
         gpu_error(true, anyhow!("CL_DEVICE_NOT_AVAILABLE"))
+    }
+
+    #[test]
+    fn only_a_flat_tile_from_a_varied_input_is_refused() {
+        let varied: Vec<f32> = (0..64).map(|i| i as f32 / 64.).collect();
+        assert!(went_flat(&varied, &[0.; 64]));
+        assert!(!went_flat(&varied, &varied));
+        assert!(!went_flat(&[1.; 64], &[0.5; 64]));
     }
 
     #[test]

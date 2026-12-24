@@ -38,6 +38,7 @@ class PackageTests(unittest.TestCase):
             unrelated = tree / 'usr/bin/keep-me'
             unrelated.parent.mkdir(parents=True)
             unrelated.write_bytes(b'unchanged executable\n'); unrelated.chmod(0o755)
+            (tree / 'usr/lib/runtime.so').write_bytes(payload)  # Reproduce linuxdeploy's copy (#858).
             control = tree / 'DEBIAN'
             control.mkdir()
             (control / 'control').write_text('Package: runtime-test\nVersion: 1.0\nArchitecture: amd64\n'
@@ -58,6 +59,7 @@ class PackageTests(unittest.TestCase):
             PACKAGE.extract(package, 'deb', after, control=True)
             self.assertEqual(PACKAGE.verify_tree(root, after)['aliases_verified'], 1)
             self.assertEqual((after / PACKAGE.RUNTIME / 'runtime.so.1').readlink(), Path('runtime.so'))
+            self.assertFalse((after / 'usr/lib/runtime.so').exists())
             self.assertEqual((after / 'usr/bin/keep-me').read_bytes(), unrelated.read_bytes())
             self.assertEqual((after / 'usr/bin/keep-me').stat().st_mode & 0o777, 0o755)
             subprocess.run(['md5sum', '--check', 'DEBIAN/md5sums'], cwd=after,

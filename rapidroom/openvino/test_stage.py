@@ -77,6 +77,8 @@ class StageTests(unittest.TestCase):
         bundled = {row['file'] for row in manifest['files']} | set(manifest['aliases'])
         system = [name for name in plugin['needed'] if name not in bundled]
         self.assertEqual(set(system) - STAGE.SYSTEM_LIBRARIES, {'libOpenCL.so.1'})
+        # One process can load one ONNX Runtime: the plugin must use the app's, not bring its own (#858).
+        self.assertFalse([name for name in bundled if name.startswith('libonnxruntime.so')])
         self.assertEqual(manifest['bytes_unique'], sum(row['bytes'] for row in manifest['files']))
 
     def test_copy_failure_cleans_only_new_output(self):
