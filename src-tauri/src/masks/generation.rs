@@ -841,7 +841,7 @@ pub(crate) fn get_cached_or_generate_masks_for_loaded(
     )
 }
 
-fn hash_mask_definition(def: &MaskDefinition, hasher: &mut impl Hasher) {
+pub(crate) fn hash_mask_definition(def: &MaskDefinition, hasher: &mut impl Hasher) {
     (
         &def.id,
         &def.name,

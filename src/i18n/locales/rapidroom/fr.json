@@ -76,6 +76,7 @@
     },
     "details": {
       "aiDenoiseHint": "Pour les photos RAW à ISO élevés, utilisez le débruitage IA du menu de la photo. Ces curseurs servent aux retouches légères.",
+      "aiDenoiseMaskHint": "Pour doser le débruitage IA dans ce masque, activez-le d'abord pour la photo (Détails).",
       "defringe": "Suppression des franges",
       "defringeGreenAmount": "Intensité du vert",
       "defringeGreenHueHi": "Teinte verte jusqu'à",

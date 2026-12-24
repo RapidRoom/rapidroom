@@ -74,6 +74,7 @@
     },
     "details": {
       "aiDenoiseHint": "För RAW-foton med högt ISO, använd AI-brusreducering i fotomenyn. De här reglagen är för lätta justeringar.",
+      "aiDenoiseMaskHint": "Slå först på AI-brusreducering för fotot (Detaljer) för att blanda den i den här masken.",
       "defringe": "Ta bort färgfransar",
       "defringeGreenAmount": "Mängd grönt",
       "defringeGreenHueHi": "Grön nyans till",

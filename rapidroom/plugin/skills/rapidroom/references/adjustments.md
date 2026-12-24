@@ -174,12 +174,12 @@ The raw-photo GUI presets write the following absolute `whiteBalance` values and
 
 ### AI Denoise
 
-| Key                | Type    | Default | Slider range | Step | Masks | Notes                                                                                                                                                                                  |
-| ------------------ | ------- | ------- | ------------ | ---- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `aiDenoiseEnabled` | boolean | `false` |              |      |       | Turns on upstream non-destructive AI denoise: the model runs once per photo (cached on disk) and is blended into the base image. Global only. Separate from the Library denoise queue. |
-| `aiDenoiseMethod`  | string  | `"ai"`  |              |      |       | `ai` runs the NIND model; `bm3d` runs the model-free BM3D denoiser (upstream, the default in AI-free mode). Needs `aiDenoiseEnabled`.                                                  |
-| `aiDenoiseAmount`  | number  | `100`   | 0 to 100     | 1    |       | Blend of the AI-denoised base, 0–100; 0 leaves the image unchanged. Needs `aiDenoiseEnabled`.                                                                                          |
-| `aiDenoiseDetail`  | number  | `15`    | 0 to 100     | 1    |       | + keeps more of the original luminance texture while colour noise stays removed (0–100). Needs `aiDenoiseEnabled`.                                                                     |
+| Key                | Type    | Default | Slider range | Step | Masks | Notes                                                                                                                                                                                                                       |
+| ------------------ | ------- | ------- | ------------ | ---- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `aiDenoiseEnabled` | boolean | `false` |              |      |       | Turns on upstream non-destructive AI denoise: the model runs once per photo (cached on disk) and is blended into the base image. Global only. Separate from the Library denoise queue.                                      |
+| `aiDenoiseMethod`  | string  | `"ai"`  |              |      |       | `ai` runs the NIND model; `bm3d` runs the model-free BM3D denoiser (upstream, the default in AI-free mode). Needs `aiDenoiseEnabled`.                                                                                       |
+| `aiDenoiseAmount`  | number  | `100`   | 0 to 100     | 1    |       | Blend of the AI-denoised base, 0–100; 0 leaves the image unchanged. Needs `aiDenoiseEnabled`. A mask has `aiDenoiseMix` (-100 to 100) instead: it is added to this amount inside the mask, without running the model again. |
+| `aiDenoiseDetail`  | number  | `15`    | 0 to 100     | 1    |       | + keeps more of the original luminance texture while colour noise stays removed (0–100). Needs `aiDenoiseEnabled`.                                                                                                          |
 
 ### RapidRes
 

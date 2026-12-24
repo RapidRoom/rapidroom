@@ -29,6 +29,7 @@
     },
     "details": {
       "aiDenoiseHint": "Yüksek ISO'lu RAW fotoğraflar için fotoğraf menüsünden Yapay Zekâ Gürültü Giderme'yi kullanın. Bu kaydırıcılar hafif rötuşlar içindir.",
+      "aiDenoiseMaskHint": "Bu maskede Yapay Zekâ Gürültü Giderme'yi karıştırmak için önce fotoğrafta açın (Ayrıntılar).",
       "defringe": "Saçaklanmayı Gider",
       "defringeGreenAmount": "Yeşil miktarı",
       "defringeGreenHueHi": "Yeşil ton bitişi",

@@ -18,6 +18,7 @@ import {
 import { AppSettings } from '../../types/settings';
 import AdjustmentSubSection from './AdjustmentSubSection';
 import DefringeHeader from '../rapidroom/DefringeHeader';
+import MaskDenoiseMix from '../rapidroom/MaskDenoiseMix';
 import { canvasToolState, useEditorStore } from '../../store/useEditorStore';
 import { selectAiModelDownloadStatus, useProcessStore } from '../../store/useProcessStore';
 import { useVideoKind } from '../../store/videoIntegration';
@@ -196,6 +197,13 @@ function DetailsPanel({
             value={adjustments.colorNoiseReduction}
             onDragStateChange={onDragStateChange}
           />
+          {isForMask && !isVideo && (
+            <MaskDenoiseMix
+              value={adjustments.aiDenoiseMix}
+              onChange={(value) => handleAdjustmentChange(DetailsAdjustment.AiDenoiseMix, value)}
+              onDragStateChange={onDragStateChange}
+            />
+          )}
           {!isForMask && !isVideo && (
             <div className="mt-2">
               <SpatialEffect

@@ -80,6 +80,7 @@
     },
     "details": {
       "aiDenoiseHint": "Para fotos RAW con ISO alto, usa la reducción de ruido IA del menú de la foto. Estos controles son para retoques ligeros.",
+      "aiDenoiseMaskHint": "Para mezclar la reducción de ruido IA en esta máscara, actívala primero para la foto (Detalles).",
       "defringe": "Eliminar halos",
       "defringeGreenAmount": "Cantidad de verde",
       "defringeGreenHueHi": "Tono verde hasta",
