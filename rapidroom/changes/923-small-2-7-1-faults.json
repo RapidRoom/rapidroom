@@ -1,0 +1,13 @@
+{
+  "id": "small-faults-after-2-7-testing",
+  "title": "Fix undo, copy, menu, panel and message faults found while testing 2.7.0",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Ctrl+Z pressed during a slow write waits instead of being dropped; Ctrl+C right after a click copies; tall right-click menus start inside the window; the Adjustments header fits in windows narrower than 1600 px; undo of moved photos says so; Ctrl+Z in the Library includes this session's slider changes; no load error for a photo moved while loading."
+}
