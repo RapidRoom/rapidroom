@@ -245,6 +245,7 @@ fn sync(entry: &LinkedCatalog, path: &Path, job: &Job) {
     let options = ApplyOptions {
         start_from_edits: entry.start_from_edits,
         keep_synced: true,
+        use_app_values: false,
     };
     match apply::import(entry.app, path, options, Some(job)) {
         Ok(report) => job.finish(serde_json::to_string(&report).ok().as_deref()),

@@ -622,7 +622,14 @@
       "notRead": "Bewertungen, Markierungen, Farbmarkierungen und Stichwörter einiger Fotos wurden noch nicht gelesen. Versuche es gleich noch einmal."
     },
     "importCatalog": {
-      "startFromEditsTooltip": "Fotos, die in RapidRoom noch nicht bearbeitet wurden, starten mit ihren Lightroom-Bearbeitungen, inklusive Freistellen, Ausrichten, Masken und Objektivprofil. Bereichsreparatur, KI-Masken und Kameraprofile werden nicht übernommen."
+      "comparingValues": "Vergleich mit den Werten in RapidRoom läuft …",
+      "keepValues": "In RapidRoom gesetzte Werte behalten",
+      "keptNotSent": "Behaltene Werte werden erst an Lightroom gesendet, wenn du sie hier änderst.",
+      "replacesValues": "Ersetzt die abweichenden Werte in RapidRoom. Dies kann nicht rückgängig gemacht werden.",
+      "startFromEditsTooltip": "Fotos, die in RapidRoom noch nicht bearbeitet wurden, starten mit ihren Lightroom-Bearbeitungen, inklusive Freistellen, Ausrichten, Masken und Objektivprofil. Bereichsreparatur, KI-Masken und Kameraprofile werden nicht übernommen.",
+      "useValues": "Werte aus {{app}} übernehmen",
+      "valuesDiffer_one": "{{count}} Foto hat in RapidRoom und {{app}} unterschiedliche Bewertungen, Markierungen, Farbmarkierungen, Texte oder Orte.",
+      "valuesDiffer_other": "{{count}} Fotos haben in RapidRoom und {{app}} unterschiedliche Bewertungen, Markierungen, Farbmarkierungen, Texte oder Orte."
     }
   },
   "lightroomWorkspace": {

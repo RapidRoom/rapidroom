@@ -253,6 +253,8 @@ enum UpstreamInvokes {
   SetMetaForPaths = 'set_meta_for_paths',
   ImportCatalogPreview = 'import_catalog_preview',
   ImportCatalogApply = 'import_catalog_apply',
+  ImportCatalogConflicts = 'import_catalog_conflicts',
+  ImportCatalogStopCounting = 'import_catalog_stop_counting',
   HistoryList = 'history_list',
   HistoryState = 'history_state',
   SnapshotList = 'snapshot_list',

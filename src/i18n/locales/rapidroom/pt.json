@@ -640,7 +640,15 @@
       "notRead": "As classificações, sinalizações, etiquetas e palavras-chave de algumas fotos ainda não foram lidas. Tente novamente em instantes."
     },
     "importCatalog": {
-      "startFromEditsTooltip": "Fotos ainda não editadas no RapidRoom partem das edições do Lightroom, incluindo corte, endireitamento, máscaras e perfil de lente. Remoção de manchas, máscaras de IA e perfis de câmera não são transferidos."
+      "comparingValues": "Comparando com os valores definidos no RapidRoom…",
+      "keepValues": "Manter os valores definidos no RapidRoom",
+      "keptNotSent": "Os valores mantidos só são enviados ao Lightroom quando você os altera aqui.",
+      "replacesValues": "Os valores diferentes no RapidRoom são substituídos. Esta ação não pode ser desfeita.",
+      "startFromEditsTooltip": "Fotos ainda não editadas no RapidRoom partem das edições do Lightroom, incluindo corte, endireitamento, máscaras e perfil de lente. Remoção de manchas, máscaras de IA e perfis de câmera não são transferidos.",
+      "useValues": "Usar os valores do {{app}}",
+      "valuesDiffer_many": "{{count}} fotos têm classificações, marcações, etiquetas, textos ou locais diferentes no RapidRoom e no {{app}}.",
+      "valuesDiffer_one": "{{count}} foto tem classificações, marcações, etiquetas, textos ou locais diferentes no RapidRoom e no {{app}}.",
+      "valuesDiffer_other": "{{count}} fotos têm classificações, marcações, etiquetas, textos ou locais diferentes no RapidRoom e no {{app}}."
     }
   },
   "lightroomWorkspace": {

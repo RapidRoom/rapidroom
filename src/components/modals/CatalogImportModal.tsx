@@ -13,6 +13,8 @@ import { Invokes } from '../../types/invokes';
 import { CatalogApp, CatalogPreview } from '../../types/organize';
 import { noteUserImport, openCatalogImport, useOrganizeStore } from '../../store/useOrganizeStore';
 import LibraryModalFrame from './LibraryModalFrame';
+import ImportValueChoice from '../rapidroom/ImportValueChoice';
+import { stopImportCount, useImportConflicts } from '../../hooks/rapidroom/useImportConflicts';
 
 const COUNT_KEYS = [
   'roots',
@@ -71,14 +73,18 @@ export default function CatalogImportModal() {
   const setOrganize = useOrganizeStore((state) => state.setOrganize);
   const [phase, setPhase] = useState<Phase>('loading');
   const [preview, setPreview] = useState<CatalogPreview | null>(null);
+  const [readTarget, setReadTarget] = useState<typeof target>(null);
   const [error, setError] = useState('');
   const [startFromEdits, setStartFromEdits] = useState(false);
   const [keepSynced, setKeepSynced] = useState(true);
+  const [useAppValues, setUseAppValues] = useState(false);
 
   useEffect(() => {
     if (!target) return;
     setPreview(null);
+    setReadTarget(null);
     setStartFromEdits(false);
+    setUseAppValues(false);
     if (!target.path) {
       setPhase('choosing');
       return;
@@ -87,8 +93,12 @@ export default function CatalogImportModal() {
     setPhase('loading');
     invoke<CatalogPreview>(Invokes.ImportCatalogPreview, { app: target.app, path: target.path })
       .then((result) => {
-        if (cancelled) return;
+        if (cancelled) {
+          stopImportCount();
+          return;
+        }
         setPreview(result);
+        setReadTarget(target);
         setKeepSynced(!result.importedBefore || !!result.linked);
         setPhase('ready');
       })
@@ -102,6 +112,7 @@ export default function CatalogImportModal() {
     };
   }, [target]);
 
+  const conflicts = useImportConflicts(readTarget === target ? readTarget : null);
   const counts = useMemo(() => (preview ? countsOf(preview) : {}), [preview]);
   const warnings = Array.isArray(preview?.warnings) ? preview.warnings : [];
   const shownCounts = COUNT_KEYS.filter((key) => (counts[key] ?? 0) > 0);
@@ -119,7 +130,7 @@ export default function CatalogImportModal() {
       const jobId = await invoke<string>(Invokes.ImportCatalogApply, {
         app: target.app,
         path: target.path,
-        options: { startFromEdits, keepSynced },
+        options: { startFromEdits, keepSynced, useAppValues },
       });
       noteUserImport(jobId);
       close();
@@ -212,6 +223,16 @@ export default function CatalogImportModal() {
                 </Text>
               )}
             </div>
+
+            <ImportValueChoice
+              appName={APP_NAMES[app]}
+              count={conflicts}
+              disabled={phase === 'starting'}
+              onChange={setUseAppValues}
+              // Once linked, a value changed here since the last import is sent.
+              startsLink={app === 'lightroom' && keepSynced && !preview?.linked}
+              useAppValues={useAppValues}
+            />
 
             {app === 'lightroom' && (
               <>

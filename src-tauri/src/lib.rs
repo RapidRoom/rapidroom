@@ -922,6 +922,8 @@ pub fn run() {
             catalog::iptc::load_meta_for_paths,
             catalog::importers::apply::import_catalog_preview,
             catalog::importers::apply::import_catalog_apply,
+            catalog::importers::apply::rapidroom_keep::import_catalog_conflicts,
+            catalog::importers::apply::rapidroom_keep::import_catalog_stop_counting,
             catalog::importers::linked::linked_sync,
             catalog::importers::linked::unlink_catalog,
             catalog::lrbridge::lr_bridge_status,

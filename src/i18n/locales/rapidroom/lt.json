@@ -556,7 +556,16 @@
       "notRead": "Kai kurių nuotraukų įvertinimai, vėliavėlės, žymos ir raktažodžiai dar neperskaityti. Netrukus bandykite dar kartą."
     },
     "importCatalog": {
-      "startFromEditsTooltip": "RapidRoom dar neredaguotos nuotraukos pradeda nuo Lightroom pakeitimų, įskaitant apkirpimą, ištiesinimą, kaukes ir objektyvo profilį. Dėmių šalinimas, DI kaukės ir fotoaparato profiliai neperkeliami."
+      "comparingValues": "Lyginama su RapidRoom nustatytomis reikšmėmis…",
+      "keepValues": "Palikti RapidRoom nustatytas reikšmes",
+      "keptNotSent": "Paliktos reikšmės nesiunčiamos į Lightroom, kol jų čia nepakeisite.",
+      "replacesValues": "Besiskiriančios RapidRoom reikšmės pakeičiamos. Šio veiksmo anuliuoti negalima.",
+      "startFromEditsTooltip": "RapidRoom dar neredaguotos nuotraukos pradeda nuo Lightroom pakeitimų, įskaitant apkirpimą, ištiesinimą, kaukes ir objektyvo profilį. Dėmių šalinimas, DI kaukės ir fotoaparato profiliai neperkeliami.",
+      "useValues": "Naudoti reikšmes iš {{app}}",
+      "valuesDiffer_few": "{{count}} nuotraukų RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos.",
+      "valuesDiffer_many": "{{count}} nuotraukos RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos.",
+      "valuesDiffer_one": "{{count}} nuotraukos RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos.",
+      "valuesDiffer_other": "{{count}} nuotraukų RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos."
     }
   },
   "modals": {

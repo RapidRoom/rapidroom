@@ -624,7 +624,14 @@
       "notRead": "Betyg, flaggor, etiketter och nyckelord för vissa foton har inte lästs än. Försök igen om en stund."
     },
     "importCatalog": {
-      "startFromEditsTooltip": "Foton som ännu inte redigerats i RapidRoom utgår från sina redigeringar i Lightroom, inklusive beskärning, uträtning, masker och objektivprofil. Fläckborttagning, AI-masker och kameraprofiler följer inte med."
+      "comparingValues": "Jämför med värdena i RapidRoom…",
+      "keepValues": "Behåll värdena som angetts i RapidRoom",
+      "keptNotSent": "Värden som behålls skickas inte till Lightroom förrän du ändrar dem här.",
+      "replacesValues": "De avvikande värdena i RapidRoom ersätts. Detta kan inte ångras.",
+      "startFromEditsTooltip": "Foton som ännu inte redigerats i RapidRoom utgår från sina redigeringar i Lightroom, inklusive beskärning, uträtning, masker och objektivprofil. Fläckborttagning, AI-masker och kameraprofiler följer inte med.",
+      "useValues": "Använd värdena från {{app}}",
+      "valuesDiffer_one": "{{count}} foto har olika betyg, flaggor, etiketter, texter eller platser i RapidRoom och {{app}}.",
+      "valuesDiffer_other": "{{count}} foton har olika betyg, flaggor, etiketter, texter eller platser i RapidRoom och {{app}}."
     }
   },
   "lightroomWorkspace": {
