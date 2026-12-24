@@ -657,7 +657,11 @@ pub(crate) fn generate_project_thumbnail(
         if !still_current() {
             return None;
         }
-        write_thumbnail_pair(&small_path, &small_data, &medium_path, &medium_data).ok()?;
+        write_thumbnail_pair(&small_path, &small_data, &medium_path, &medium_data)
+            .inspect_err(|error| {
+                emit_thumbnail_cache_setup_error(app_handle, path_str, &error.to_string());
+            })
+            .ok()?;
     }
     if !still_current() {
         return None;

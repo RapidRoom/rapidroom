@@ -13,9 +13,9 @@ use crate::library::file_ops::is_cloud_placeholder;
 use crate::library::listing::enqueue_metadata;
 use crate::library::sidecars::parse_virtual_path;
 use crate::library::thumbnails::{
-    CHECKERBOARD_KEY, encode_thumbnail, generate_project_thumbnail,
-    generate_thumbnail_data_with_metadata, regenerate_thumbnails, thumbnail_adjustments,
-    thumbnail_render_key,
+    CHECKERBOARD_KEY, emit_thumbnail_cache_setup_error, encode_thumbnail,
+    generate_project_thumbnail, generate_thumbnail_data_with_metadata, regenerate_thumbnails,
+    thumbnail_adjustments, thumbnail_render_key,
 };
 use crate::metadata::sidecar::{ImageMetadata, is_image_edited};
 use crate::render::cache_utils::ThumbnailSourceFingerprint;
@@ -556,7 +556,11 @@ pub(crate) fn generate_single_thumbnail_and_cache_with(
         )
         && fingerprint.matches(&source_path)
     {
-        write_thumbnail_pair(&small_path, &small_data, &medium_path, &medium_data).ok()?;
+        write_thumbnail_pair(&small_path, &small_data, &medium_path, &medium_data)
+            .inspect_err(|error| {
+                emit_thumbnail_cache_setup_error(app_handle, path_str, &error.to_string());
+            })
+            .ok()?;
         return Some((
             small_path.to_string_lossy().into_owned(),
             medium_path.to_string_lossy().into_owned(),

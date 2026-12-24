@@ -514,6 +514,7 @@
     "keywordListUnreadable": "No es pot llegir la llista de paraules clau {{file}}. Fins que no es repari, no es poden editar les paraules clau, les exportacions no en porten i els fitxers .xmp no s'actualitzen. Si s'elimina el fitxer, totes les paraules clau privades passen a ser públiques.",
     "keywordPhotosSkipped": "Fotos que encara tenen la paraula clau antiga «{{name}}»: {{photos}}. No s'han pogut canviar, o la seva unitat no està connectada. La paraula clau antiga conserva la seva configuració. Connecteu la unitat i després fusioneu la paraula clau antiga amb la nova, o elimineu-la.",
     "aiTaggingFolderUnreadable": "L’etiquetatge amb IA no ha pogut llegir una carpeta: {{error}}",
+    "thumbnailCacheFailed": "No es poden desar les miniatures: {{error}}",
     "changedCopiesStay": "S'ha modificat després de copiar-ho, per això es queda: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Desar els filtres actuals com a àlbum intel·ligent",

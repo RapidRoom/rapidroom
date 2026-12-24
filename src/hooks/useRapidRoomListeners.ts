@@ -66,6 +66,7 @@ export interface TauriEventPayloads {
   'panorama-error': string;
   'panorama-progress': string;
   'preview-update-uncropped': string;
+  'thumbnail-generation-error': { path: string; reason: string };
   'thumbnail-generated': {
     data?: string;
     is_edited?: boolean;
@@ -96,6 +97,7 @@ export function useRapidRoomListeners() {
     let isEffectActive = true;
     let keywordListReported = false;
     let indexingErrorReported = false;
+    let thumbnailErrorReported = false;
 
     const listeners = [
       listen('albums-changed', () => {
@@ -119,6 +121,12 @@ export function useRapidRoomListeners() {
         if (!isEffectActive || indexingErrorReported) return;
         indexingErrorReported = true;
         toast.error(i18n.t('library.aiTaggingFolderUnreadable', { error: event.payload }), { autoClose: false });
+      }),
+      // Sent for every photo whose thumbnail can't be stored.
+      listen('thumbnail-generation-error', (event) => {
+        if (!isEffectActive || thumbnailErrorReported) return;
+        thumbnailErrorReported = true;
+        toast.error(i18n.t('library.thumbnailCacheFailed', { error: event.payload.reason }), { autoClose: false });
       }),
       listen('denoise-progress', (event) => {
         if (isEffectActive && isActiveDenoiseEvent(event.payload))

@@ -492,6 +492,7 @@
     "keywordListUnreadable": "キーワードリスト {{file}} を読み取れません。修復されるまで、キーワードは編集できず、書き出しにキーワードは付かず、.xmp ファイルは更新されません。このファイルを削除すると、非公開のキーワードがすべて公開扱いになります。",
     "keywordPhotosSkipped": "古いキーワード「{{name}}」が残っている写真: {{photos}} 枚。変更できなかったか、ドライブが接続されていません。古いキーワードは設定を保ったままです。ドライブを接続してから、古いキーワードを新しいキーワードに統合するか、削除してください。",
     "aiTaggingFolderUnreadable": "AI タグ付けがフォルダーを読み込めませんでした: {{error}}",
+    "thumbnailCacheFailed": "サムネイルを保存できません: {{error}}",
     "changedCopiesStay": "コピー後に変更されたため、残します: {{names}}",
     "smartAlbums": {
       "saveCurrent": "現在のフィルターをスマートアルバムとして保存",
