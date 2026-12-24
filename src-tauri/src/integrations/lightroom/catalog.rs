@@ -118,6 +118,15 @@ impl Catalog {
         Ok(catalog)
     }
 
+    /// A connection to a copy the caller keeps, of the catalog at `path`.
+    pub(crate) fn from_copy(connection: Connection, path: &Path) -> Self {
+        Self {
+            connection,
+            path: path.to_path_buf(),
+            _snapshot: None,
+        }
+    }
+
     pub fn path(&self) -> &Path {
         &self.path
     }

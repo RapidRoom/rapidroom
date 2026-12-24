@@ -630,6 +630,9 @@
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches",
       "dateMismatchCount_many": "{{count}} date mismatches"
+    },
+    "importCatalog": {
+      "startFromEditsTooltip": "Fotos ainda não editadas no RapidRoom partem das edições do Lightroom, incluindo corte, endireitamento, máscaras e perfil de lente. Remoção de manchas, máscaras de IA e perfis de câmera não são transferidos."
     }
   },
   "lightroomWorkspace": {

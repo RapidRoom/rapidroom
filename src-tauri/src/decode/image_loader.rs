@@ -522,7 +522,7 @@ fn decode_container(rgb: Rgb32FImage, color: ContainerColor) -> Decoded {
     }
 }
 
-fn exif_orientation(exif: Option<&exif::Exif>) -> Option<Orientation> {
+pub(super) fn exif_orientation(exif: Option<&exif::Exif>) -> Option<Orientation> {
     exif.and_then(|exif| {
         exif.get_field(Tag::Orientation, exif::In::PRIMARY)?
             .value
@@ -545,6 +545,9 @@ pub fn still_frame(source_path: &Path, settings: &AppSettings) -> Option<((u32, 
                 .flatten()
                 .map(|(size, orientation)| (size, orientation.to_u16()))
         });
+    }
+    if let Some(frame) = crate::decode::rapidroom_image_loader::shared_still_frame(source_path) {
+        return Some(frame);
     }
     let bytes = read_file_mapped(source_path).ok()?;
     if crate::decode::avif::is_avif(&bytes) || crate::decode::heic::is_heif(&bytes) {

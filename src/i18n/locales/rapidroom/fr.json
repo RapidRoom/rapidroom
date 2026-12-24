@@ -630,6 +630,9 @@
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches",
       "dateMismatchCount_many": "{{count}} date mismatches"
+    },
+    "importCatalog": {
+      "startFromEditsTooltip": "Les photos pas encore retouchées dans RapidRoom partent de leurs retouches Lightroom, y compris le recadrage, le redressement, les masques et le profil d’objectif. La suppression des défauts, les masques IA et les profils d’appareil ne sont pas repris."
     }
   },
   "lightroomWorkspace": {
