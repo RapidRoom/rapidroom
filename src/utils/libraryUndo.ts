@@ -49,7 +49,11 @@ export const recordLibraryChange = (change: LibraryChange) => {
 export const forgetLibraryChange = (change: LibraryChange) =>
   useLibraryHistory.setState(({ past }) => ({ past: past.filter((recorded) => recorded.change !== change) }));
 
+let forgettings = 0;
+export const timesForgotten = () => forgettings;
+
 export const forgetLibraryChanges = () => {
+  forgettings += 1;
   dropWaitingSteps();
   useLibraryHistory.setState({ past: [], future: [] });
 };
