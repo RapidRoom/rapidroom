@@ -68,19 +68,28 @@ const followOpenPhoto = async ({ path }: SelectedImage, id: number, undo: boolea
     markEditorDraftPersisted(path, next);
     goToHistoryIndex(target);
     // The Library's step brings the Editor's one back; it must not be offered on its own.
-    useEditorStore.setState(({ historySteps }) => ({
-      historySteps: historySteps.map((step, index) => (index > target ? { ...step, undoneAt: 0 } : step)),
-    }));
+    if (undo)
+      useEditorStore.setState(({ historySteps }) => ({
+        historySteps: historySteps.map((step, index) => (index === historyIndex ? { ...step, undoneAt: 0 } : step)),
+      }));
     return;
   }
   const { adjustments } = await invoke<{ adjustments: unknown }>(Invokes.LoadMetadata, { path });
   const editor = useEditorStore.getState();
   if (editor.selectedImage?.path !== path || editor.adjustments !== seen) return;
   const fresh = adjustmentsFromMetadata(adjustments);
+  const known = new Map(editor.historyDetails.map((details, index) => [details?.id, editor.historySteps[index]]));
   markBatchAdjustment(path, fresh);
   markEditorDraftPersisted(path, fresh);
   editor.resetHistory(fresh);
-  void loadSavedHistory(path);
+  await loadSavedHistory(path);
+  // The file does not keep when a step was made and undone, and the redo order needs that.
+  useEditorStore.setState(({ historyDetails, historySteps }) => ({
+    historySteps: historySteps.map((step, index) => {
+      const id = historyDetails[index]?.id;
+      return (id && known.get(id)) || step;
+    }),
+  }));
   void loadAppliedPreset(path);
 };
 
