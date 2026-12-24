@@ -246,7 +246,9 @@ pub fn get_or_init_gpu_context(
     let surface_opt: Option<(wgpu::Surface, PlatformSurface)> = None;
 
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::HighPerformance,
+        // `WGPU_POWER_PREF=low` picks the integrated card of a hybrid laptop.
+        power_preference:
+            wgpu::PowerPreference::from_env().unwrap_or(wgpu::PowerPreference::HighPerformance),
         compatible_surface: surface_opt.as_ref().map(|(surface, _)| surface),
         ..Default::default()
     }))
