@@ -1,0 +1,14 @@
+{
+  "id": "858-openvino-amd",
+  "title": "AMD processors keep OpenVINO for Best, Fast, DeepSharpen and Okeinla denoise in the Linux packages",
+  "category": "performance",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "rapidroom_only": true,
+  "notes": "Follow-up to the move to one ONNX Runtime (858-webgpu-in-packages): its OpenVINO plugin only accepts Intel processors, so on others these models fell back to ONNX Runtime's slower CPU code. They now call the same OpenVINO libraries through OpenVINO's C API, which adds one 0.4 MB library. Tile times on three hosted AMD EPYC processors are those of 2.6: compared with ONNX Runtime's CPU code, Best, DeepSharpen and Okeinla are 1.6 to 2.7 times as fast and Fast 1.2 to 1.5 times. Tiles differ from ONNX Runtime's by at most one 16-bit float step (0.0005), and by 0.012 in a range of 2904 for Okeinla. If OpenVINO fails, the job runs again on ONNX Runtime. Intel processors keep the plugin."
+}
