@@ -10,8 +10,7 @@ use crate::catalog::index::{self, rapidroom_volumes as volumes, scanner};
 use crate::decode::formats::{is_supported_media_file, is_video_file, is_video_project_file};
 use crate::decode::rapidroom_image_loader::RawFile;
 use crate::library::file_ops::{
-    is_card_read_only_path, is_cloud_placeholder, is_video_companion_of, read_file_mapped,
-    video_companion_stem,
+    is_card_read_only_path, is_cloud_placeholder, is_video_companion_of, video_companion_stem,
 };
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
 use crate::metadata::sidecar::{ImageFlag, Meta, get_primary_sidecar_path, is_image_edited};
@@ -458,10 +457,8 @@ fn shown_exif(virtual_path: &str) -> Option<(String, HashMap<String, String>)> {
         HashMap::new()
     } else if is_video_file(&source_path_str) {
         crate::metadata::sidecar::read_exif_data(&source_path_str, &[])
-    } else if let Ok(mmap) = read_file_mapped(&source_path) {
-        crate::metadata::sidecar::read_exif_data(&source_path_str, &mmap)
-    } else if let Ok(bytes) = fs::read(&source_path) {
-        crate::metadata::sidecar::read_exif_data(&source_path_str, &bytes)
+    } else if let Ok(file) = RawFile::open_or_read(&source_path) {
+        crate::metadata::sidecar::read_exif_data_from_file(&source_path_str, &file, false)
     } else {
         HashMap::new()
     };
@@ -737,34 +734,52 @@ pub async fn update_exif_fields(
     updates: HashMap<String, String>,
 ) -> Result<(), String> {
     crate::library::file_ops::ensure_card_writable_for_paths(&paths)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        paths.par_iter().for_each(|path| {
-            let original_path = Path::new(&path);
-            let primary_path = crate::metadata::sidecar::get_primary_sidecar_path(original_path);
+    tauri::async_runtime::spawn_blocking(move || write_exif_fields(&paths, &updates))
+        .await
+        .map_err(|e| format!("Task failed: {}", e))?
+}
 
-            let _ = crate::metadata::sidecar::update_sidecar(
-                &primary_path,
-                original_path,
-                |metadata| {
-                    crate::metadata::sidecar::fill_missing_exif(metadata, original_path);
-                    let exif_data = metadata.exif.get_or_insert_default();
+pub(crate) fn write_exif_fields(
+    paths: &[String],
+    updates: &HashMap<String, String>,
+) -> Result<(), String> {
+    let save = |path: &String| {
+        let original_path = Path::new(path);
+        let primary_path = crate::metadata::sidecar::get_primary_sidecar_path(original_path);
+        // Read before the sidecar is locked or created: an unread file saves nothing.
+        let mut source = crate::metadata::sidecar::load_sidecar(&primary_path);
+        if let Err(e) = crate::metadata::sidecar::fill_missing_exif(&mut source, original_path) {
+            log::warn!("Could not read {}: {}", original_path.display(), e);
+            return false;
+        }
 
-                    for (k, v) in &updates {
-                        let trimmed = v.trim();
-                        if trimmed.is_empty() {
-                            exif_data.remove(k);
-                        } else {
-                            exif_data.insert(k.clone(), trimmed.to_string());
-                        }
+        let _ =
+            crate::metadata::sidecar::update_sidecar(&primary_path, original_path, |metadata| {
+                if metadata.exif.is_none() {
+                    metadata.exif = source.exif.take();
+                }
+                let exif_data = metadata.exif.get_or_insert_default();
+
+                for (k, v) in updates {
+                    let trimmed = v.trim();
+                    if trimmed.is_empty() {
+                        exif_data.remove(k);
+                    } else {
+                        exif_data.insert(k.clone(), trimmed.to_string());
                     }
-                },
-            );
-            crate::adjustments::lens_correction::forget_lens_profiles(path);
-        });
-        Ok(())
-    })
-    .await
-    .map_err(|e| format!("Task failed: {}", e))?
+                }
+            });
+        crate::adjustments::lens_correction::forget_lens_profiles(path);
+        true
+    };
+    let unread = paths.par_iter().map(save).filter(|saved| !saved).count();
+    if unread > 0 {
+        return Err(format!(
+            "Could not read {unread} of {} photos, so their metadata was not changed",
+            paths.len()
+        ));
+    }
+    Ok(())
 }
 
 fn update_rotational_disk_flag(path: &str, app_handle: &AppHandle) {
