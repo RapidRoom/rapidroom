@@ -77,6 +77,7 @@
     },
     "details": {
       "aiDenoiseHint": "Per le foto RAW ad alti ISO, usa la riduzione rumore IA dal menu della foto. Questi cursori servono per piccoli ritocchi.",
+      "aiDenoiseMaskHint": "Per miscelare la riduzione rumore IA in questa maschera, attivala prima per la foto (Dettagli).",
       "defringe": "Rimozione frange",
       "defringeGreenAmount": "Fattore verde",
       "defringeGreenHueHi": "Tonalità verde fino a",

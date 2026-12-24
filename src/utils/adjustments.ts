@@ -107,6 +107,7 @@ export enum DetailsAdjustment {
   AiDenoiseDetail = 'aiDenoiseDetail',
   AiDenoiseEnabled = 'aiDenoiseEnabled',
   AiDenoiseMethod = 'aiDenoiseMethod',
+  AiDenoiseMix = 'aiDenoiseMix',
   AiUpscaleDetail = 'aiUpscaleDetail',
   AiUpscaleEnabled = 'aiUpscaleEnabled',
   Clarity = 'clarity',
@@ -348,6 +349,8 @@ export interface Adjustments {
   aiDenoiseDetail: number;
   aiDenoiseEnabled: boolean;
   aiDenoiseMethod: DenoiseMethod;
+  /** Masks only (#314): added to the photo's aiDenoiseAmount inside the mask. */
+  aiDenoiseMix?: number;
   aiPatches: Array<AiPatch>;
   aiUpscaleDetail: number;
   aiUpscaleEnabled: boolean;
@@ -677,6 +680,7 @@ export interface MonochromeToning {
 }
 
 export interface MaskAdjustments {
+  aiDenoiseMix: number;
   activeTools: ActiveTools;
   [index: string]: any;
   blacks: number;
@@ -807,6 +811,7 @@ export const getDefaultCurves = (): Curves => ({
 export const DEFAULT_PARAMETRIC_CURVE = getDefaultParametricCurve();
 
 export const INITIAL_MASK_ADJUSTMENTS: MaskAdjustments = {
+  aiDenoiseMix: 0,
   activeTools: {},
   blacks: 0,
   brightness: 0,
@@ -1523,6 +1528,7 @@ export const ADJUSTMENT_SECTIONS: Sections = {
     DetailsAdjustment.AiDenoiseMethod,
     DetailsAdjustment.AiDenoiseAmount,
     DetailsAdjustment.AiDenoiseDetail,
+    DetailsAdjustment.AiDenoiseMix,
     DetailsAdjustment.AiUpscaleEnabled,
     DetailsAdjustment.AiUpscaleDetail,
     DetailsAdjustment.ShakeReductionEnabled,

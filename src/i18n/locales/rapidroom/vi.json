@@ -73,6 +73,7 @@
     },
     "details": {
       "aiDenoiseHint": "Với ảnh RAW ISO cao, hãy dùng Khử nhiễu AI trong menu ảnh. Các thanh trượt này dành cho chỉnh nhẹ.",
+      "aiDenoiseMaskHint": "Để pha trộn Khử nhiễu AI trong mặt nạ này, trước hết hãy bật nó cho ảnh (Chi tiết).",
       "defringe": "Khử viền màu",
       "defringeGreenAmount": "Mức độ xanh lục",
       "defringeGreenHueHi": "Sắc xanh lục đến",

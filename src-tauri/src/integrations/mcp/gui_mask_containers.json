@@ -1,6 +1,7 @@
 [
   {
     "adjustments": {
+      "aiDenoiseMix": 0,
       "activeTools": {},
       "blacks": 0,
       "brightness": 0,
@@ -167,6 +168,7 @@
   },
   {
     "adjustments": {
+      "aiDenoiseMix": 0,
       "activeTools": {
         "whiteBalance": false,
         "colorPresence": false,

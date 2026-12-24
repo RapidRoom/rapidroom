@@ -80,6 +80,7 @@
     },
     "details": {
       "aiDenoiseHint": "Gebruik voor RAW-foto's met een hoge ISO-waarde AI-ruisonderdrukking in het fotomenu. Deze schuifregelaars zijn voor lichte correcties.",
+      "aiDenoiseMaskHint": "Zet AI-ruisonderdrukking eerst aan voor de foto (Details) om die in dit masker te mengen.",
       "defringe": "Kleurranden verwijderen",
       "defringeGreenAmount": "Hoeveelheid groen",
       "defringeGreenHueHi": "Groene kleurtoon tot",

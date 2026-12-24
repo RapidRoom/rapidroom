@@ -5,6 +5,7 @@ use super::adjustments;
 // The keys of `INITIAL_MASK_ADJUSTMENTS` (src/utils/adjustments.ts), plus the legacy
 // sectionVisibility; gui_mask_containers_round_trip_through_the_mcp_validator keeps them equal.
 pub(super) const LOCAL_ADJUSTMENTS: &[&str] = &[
+    "aiDenoiseMix",
     "blacks",
     "brightness",
     "clarity",
@@ -115,8 +116,16 @@ fn object(properties: Value, required: &[&str]) -> Value {
 pub(super) fn local_schema(global_properties: &Map<String, Value>) -> Value {
     let mut properties: Map<_, _> = LOCAL_ADJUSTMENTS
         .iter()
-        .map(|key| (key.to_string(), global_properties[*key].clone()))
+        .filter_map(|key| Some((key.to_string(), global_properties.get(*key)?.clone())))
         .collect();
+    properties.insert(
+        "aiDenoiseMix".into(),
+        number(
+            -100.0,
+            100.0,
+            "Added to the photo's aiDenoiseAmount inside the mask; needs aiDenoiseEnabled.",
+        ),
+    );
     properties.insert(
         "sectionVisibility".into(),
         json!({"type":"object","additionalProperties":{"type":"boolean"}}),

@@ -80,6 +80,7 @@
     },
     "details": {
       "aiDenoiseHint": "Per a fotos RAW amb ISO alta, feu servir la reducció de soroll IA del menú de la foto. Aquests controls són per a retocs lleugers.",
+      "aiDenoiseMaskHint": "Per barrejar la reducció de soroll IA en aquesta màscara, activeu-la primer per a la foto (Detalls).",
       "defringe": "Eliminar les franges",
       "defringeGreenAmount": "Quantitat de verd",
       "defringeGreenHueHi": "To verd fins a",

@@ -112,7 +112,8 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
     'Turns on upstream non-destructive AI denoise: the model runs once per photo (cached on disk) and is blended into the base image. Global only. Separate from the Library denoise queue.',
   aiDenoiseMethod:
     '`ai` runs the NIND model; `bm3d` runs the model-free BM3D denoiser (upstream, the default in AI-free mode). Needs `aiDenoiseEnabled`.',
-  aiDenoiseAmount: 'Blend of the AI-denoised base, 0–100; 0 leaves the image unchanged. Needs `aiDenoiseEnabled`.',
+  aiDenoiseAmount:
+    'Blend of the AI-denoised base, 0–100; 0 leaves the image unchanged. Needs `aiDenoiseEnabled`. A mask has `aiDenoiseMix` (-100 to 100) instead: it is added to this amount inside the mask, without running the model again.',
   aiDenoiseDetail:
     '+ keeps more of the original luminance texture while colour noise stays removed (0–100). Needs `aiDenoiseEnabled`.',
   aiUpscaleEnabled:

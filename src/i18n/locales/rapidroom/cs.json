@@ -85,6 +85,7 @@
     },
     "details": {
       "aiDenoiseHint": "U fotek RAW s vysokým ISO použijte AI odšumění z nabídky fotky. Tyto posuvníky jsou pro drobné doladění.",
+      "aiDenoiseMaskHint": "Chcete-li v této masce míchat AI odšumění, nejprve ho zapněte pro fotku (Detaily).",
       "defringe": "Odstranění barevných lemů",
       "defringeGreenAmount": "Míra pro zelenou",
       "defringeGreenHueHi": "Odstín zelené do",

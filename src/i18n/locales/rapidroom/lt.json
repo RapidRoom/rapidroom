@@ -85,6 +85,7 @@
     },
     "details": {
       "aiDenoiseHint": "Didelio ISO RAW nuotraukoms naudokite DI triukšmo slopinimą iš nuotraukos meniu. Šie slankikliai skirti lengvam pataisymui.",
+      "aiDenoiseMaskHint": "Norėdami maišyti DI triukšmo slopinimą šioje kaukėje, pirmiausia įjunkite jį nuotraukai (Detalumas).",
       "defringe": "Spalvotų apvadų šalinimas",
       "defringeGreenAmount": "Žalios spalvos stiprumas",
       "defringeGreenHueHi": "Žalias atspalvis iki",

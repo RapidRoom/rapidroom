@@ -67,6 +67,7 @@
     },
     "details": {
       "aiDenoiseHint": "고감도 RAW 사진에는 사진 메뉴의 AI 노이즈 제거를 사용하세요. 이 슬라이더는 가벼운 손질용입니다.",
+      "aiDenoiseMaskHint": "이 마스크에서 AI 노이즈 제거를 조절하려면 먼저 사진 전체에서 켜세요(디테일).",
       "defringe": "프린지 제거",
       "defringeGreenAmount": "녹색 양",
       "defringeGreenHueHi": "녹색 색조 끝",

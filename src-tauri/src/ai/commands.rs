@@ -22,6 +22,7 @@ use crate::ai::processing::{
     run_birefnet_model, run_depth_anything_model, run_esam3_boxes, run_esam3_decoder,
     run_esam3_image_encoder, run_esam3_zoomed_decoder, run_sam_decoder,
 };
+use crate::ai::rapidroom_selective_denoise::unmixed;
 use crate::app::settings::load_settings;
 use crate::app::state::{AiTaskGuard, AppState, LoadedImage};
 use crate::effects::maps::EffectMapKind;
@@ -29,7 +30,6 @@ use crate::masks::face::{
     FaceAnalysis, FacePart, FittedFace, analyze_faces, compose_face_mask, fit_faces,
 };
 use crate::render::cache_utils::calculate_geometry_hash;
-use crate::render::preview::get_cached_full_warped_image_for_loaded;
 
 const NO_FOREGROUND_FOUND: &str = "No foreground found";
 const NO_SKY_FOUND: &str = "No sky found";
@@ -155,8 +155,20 @@ fn mask_command_result(
 pub fn ai_cache_key(path: &str, adjustments: &serde_json::Value) -> String {
     let mut hasher = blake3::Hasher::new();
     hasher.update(path.as_bytes());
-    hasher.update(&calculate_geometry_hash(adjustments).to_le_bytes());
+    hasher.update(&calculate_geometry_hash(&unmixed(adjustments)).to_le_bytes());
     hasher.finalize().to_hex().to_string()
+}
+
+fn get_cached_full_warped_image_for_loaded(
+    state: &tauri::State<'_, AppState>,
+    image: &crate::app::state::LoadedImage,
+    adjustments: &serde_json::Value,
+) -> Result<Arc<DynamicImage>, String> {
+    crate::render::preview::get_cached_full_warped_image_for_loaded(
+        state,
+        image,
+        &unmixed(adjustments),
+    )
 }
 
 /// The photo a mask command was asked about, taken before the model is loaded. Loading can take

@@ -82,6 +82,7 @@
     },
     "details": {
       "aiDenoiseHint": "W przypadku zdjęć RAW z wysokim ISO użyj Odszumiania AI z menu zdjęcia. Te suwaki służą do drobnych poprawek.",
+      "aiDenoiseMaskHint": "Aby mieszać odszumianie AI w tej masce, najpierw włącz je dla zdjęcia (Detale).",
       "defringe": "Usuwanie obwódek",
       "defringeGreenAmount": "Siła dla zieleni",
       "defringeGreenHueHi": "Odcień zieleni do",

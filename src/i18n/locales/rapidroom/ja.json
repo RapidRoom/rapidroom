@@ -67,6 +67,7 @@
     },
     "details": {
       "aiDenoiseHint": "高感度で撮影した RAW 写真には、写真メニューの AI ノイズ低減を使用してください。これらのスライダーは軽い調整向けです。",
+      "aiDenoiseMaskHint": "このマスクで AI ノイズ除去の量を変えるには、先に写真全体でオンにしてください（ディテール）。",
       "defringe": "フリンジ除去",
       "defringeGreenAmount": "緑の適用量",
       "defringeGreenHueHi": "緑の色相の終点",

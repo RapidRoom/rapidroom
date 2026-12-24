@@ -209,7 +209,7 @@ export default function Controls() {
       const { adjustments } = useEditorStore.getState();
       const adjustmentsToCopy: Partial<Adjustments> = {};
       for (const key of sectionKeys) {
-        if (Object.prototype.hasOwnProperty.call(adjustments, key)) {
+        if (adjustments[key as keyof Adjustments] !== undefined) {
           adjustmentsToCopy[key] = JSON.parse(JSON.stringify(adjustments[key as keyof Adjustments]));
         }
       }

@@ -27,6 +27,7 @@ const KEY_NAMES: Record<string, string> = {
   centré: 'Centré',
   centréX: 'Centré Center',
   centréY: 'Centré Center',
+  aiDenoiseMix: 'AI Denoise',
   lumaNoiseReduction: 'Luma Noise Reduction',
   colorNoiseReduction: 'Color Noise Reduction',
   lensMaker: 'Lens Maker',
