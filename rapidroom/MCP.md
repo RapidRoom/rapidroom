@@ -140,6 +140,8 @@ Hidden masks and hidden or subtractive components are not counted; inversion is 
 
 `analyze` and `sample_region` measure the same rendered sRGB pixels before JPEG compression: exact channel clipping counts/percentages, RGB means/medians and unsmoothed 256-bin histograms. Luminance uses linearized sRGB with Rec.709 weights. `sample_region` may suggest neutral-patch RGB gain ratios without applying them; these ratios are not temperature/tint slider values. `render_region` returns a 1:1 PNG crop using native pixels or fractional coordinates after geometry. Non-integer rectangles default to fractions; integer rectangles default to pixels. Use `regionUnits: "fraction"` to disambiguate integer fractions. Resolved region edges are limited to 2048 pixels.
 
+`soft_proof` shows the photo through a local printer/paper ICC profile and returns the share of pixels the profile cannot print, marked in magenta ([user guide](docs/SOFT-PROOFING.md)).
+
 All four tools preserve edits, revision, history and sidecars. They reuse the existing renderer and the user's tone mapper. Neutral `stage: "original"` retains the active geometry and tone mapper. See the [tool reference](plugin/skills/rapidroom/references/tools.md#read-only-measurements) for exact units, coordinate conventions and limits.
 
 ## Security
