@@ -276,8 +276,7 @@ pub async fn start_background_indexing(
             }
             Err(e) => {
                 eprintln!("Failed to read directory '{}': {}", folder_path, e);
-                let _ = app_handle_clone
-                    .emit("indexing-error", format!("Failed to read directory: {}", e));
+                let _ = app_handle_clone.emit("indexing-error", e.to_string());
                 clear_handle(&app_handle_clone);
                 return;
             }

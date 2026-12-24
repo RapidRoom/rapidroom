@@ -519,6 +519,7 @@
   "library": {
     "keywordListUnreadable": "No se puede leer la lista de palabras clave {{file}}. Hasta que se repare, no se pueden editar las palabras clave, las exportaciones no llevan palabras clave y los archivos .xmp no se actualizan. Si se elimina el archivo, todas las palabras clave privadas pasan a ser públicas.",
     "keywordPhotosSkipped": "Fotos que aún tienen la palabra clave antigua «{{name}}»: {{photos}}. No se pudieron cambiar o su unidad no está conectada. La palabra clave antigua conserva su configuración. Conecta la unidad y después combina la palabra clave antigua con la nueva, o elimínala.",
+    "aiTaggingFolderUnreadable": "El etiquetado con IA no pudo leer una carpeta: {{error}}",
     "changedCopiesStay": "Se modificó después de copiarlo, por eso se queda: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Guardar los filtros actuales como álbum inteligente",

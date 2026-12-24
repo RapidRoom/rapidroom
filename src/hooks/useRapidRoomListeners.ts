@@ -60,6 +60,7 @@ export interface TauriEventPayloads {
   'import-start': { total: number };
   'indexing-finished': null;
   'indexing-cancelled': null;
+  'indexing-error': string;
   'open-with-files': OpenedFiles;
   'panorama-complete': { base64: string };
   'panorama-error': string;
@@ -94,6 +95,7 @@ export function useRapidRoomListeners() {
   useEffect(() => {
     let isEffectActive = true;
     let keywordListReported = false;
+    let indexingErrorReported = false;
 
     const listeners = [
       listen('albums-changed', () => {
@@ -112,6 +114,11 @@ export function useRapidRoomListeners() {
         const { photos, name } = event.payload;
         if (isEffectActive)
           toast.warning(i18n.t('library.keywordPhotosSkipped', { photos, name }), { autoClose: false });
+      }),
+      listen('indexing-error', (event) => {
+        if (!isEffectActive || indexingErrorReported) return;
+        indexingErrorReported = true;
+        toast.error(i18n.t('library.aiTaggingFolderUnreadable', { error: event.payload }), { autoClose: false });
       }),
       listen('denoise-progress', (event) => {
         if (isEffectActive && isActiveDenoiseEvent(event.payload))

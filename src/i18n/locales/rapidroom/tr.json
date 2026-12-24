@@ -513,6 +513,7 @@
   "library": {
     "keywordListUnreadable": "Anahtar kelime listesi {{file}} okunamıyor. Onarılana kadar anahtar kelimeler düzenlenemez, dışa aktarılan dosyalara anahtar kelime yazılmaz ve .xmp dosyaları güncellenmez. Dosyayı kaldırmak tüm özel anahtar kelimeleri herkese açık hale getirir.",
     "keywordPhotosSkipped": "Eski “{{name}}” anahtar kelimesini hâlâ taşıyan fotoğraflar: {{photos}}. Değiştirilemediler ya da sürücüleri bağlı değil. Eski anahtar kelime ayarlarını korur. Sürücüyü bağlayın, ardından eski anahtar kelimeyi yenisiyle birleştirin ya da silin.",
+    "aiTaggingFolderUnreadable": "Yapay zekâ etiketleme bir klasörü okuyamadı: {{error}}",
     "changedCopiesStay": "Kopyalandıktan sonra değiştirildiği için kalıyor: {{names}}",
     "aiSearch": {
       "button": "Açıklamaya göre ara",

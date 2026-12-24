@@ -525,6 +525,7 @@
   "library": {
     "keywordListUnreadable": "Nie można odczytać listy słów kluczowych {{file}}. Dopóki nie zostanie naprawiona, nie można edytować słów kluczowych, eksporty nie otrzymują słów kluczowych, a pliki .xmp nie są aktualizowane. Usunięcie tego pliku sprawi, że wszystkie prywatne słowa kluczowe staną się publiczne.",
     "keywordPhotosSkipped": "Zdjęcia, które nadal mają stare słowo kluczowe „{{name}}”: {{photos}}. Nie można było ich zmienić albo ich dysk nie jest podłączony. Stare słowo kluczowe zachowuje swoje ustawienia. Podłącz dysk, a następnie scal stare słowo kluczowe z nowym albo je usuń.",
+    "aiTaggingFolderUnreadable": "Tagowanie AI nie mogło odczytać folderu: {{error}}",
     "changedCopiesStay": "Zmieniono po skopiowaniu, więc pozostaje: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Zapisz bieżące filtry jako album inteligentny",

@@ -517,6 +517,7 @@
   "library": {
     "keywordListUnreadable": "La liste de mots-clés {{file}} est illisible. Tant qu'elle n'est pas réparée, les mots-clés ne peuvent pas être modifiés, les exports n'en reçoivent aucun et les fichiers .xmp ne sont pas mis à jour. Supprimer ce fichier rend publics tous les mots-clés privés.",
     "keywordPhotosSkipped": "Photos qui ont encore l'ancien mot-clé « {{name}} » : {{photos}}. Elles n'ont pas pu être modifiées, ou leur lecteur n'est pas connecté. L'ancien mot-clé conserve ses paramètres. Connectez le lecteur, puis fusionnez l'ancien mot-clé avec le nouveau, ou supprimez-le.",
+    "aiTaggingFolderUnreadable": "L’étiquetage IA n’a pas pu lire un dossier : {{error}}",
     "changedCopiesStay": "Modifié après la copie, donc conservé : {{names}}",
     "smartAlbums": {
       "saveCurrent": "Enregistrer les filtres actuels comme album dynamique",
