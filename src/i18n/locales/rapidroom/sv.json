@@ -1253,7 +1253,7 @@
         "jumpCut": "Hoppklipp"
       },
       "types": {
-        "adjustment": "Juste­rings­lager"
+        "adjustment": "Juste\u00adrings\u00adlager"
       }
     },
     "timelapse": {
@@ -1265,11 +1265,11 @@
       "message": "Videoredigering kräver {{setting}}. Aktivera det under {{settings}} › {{category}} och starta om RapidRoom."
     },
     "timeline": {
-      "adjustmentLayer": "Juste­rings­lager",
+      "adjustmentLayer": "Juste\u00adrings\u00adlager",
       "main": "V1"
     },
     "transitions": {
-      "zoomBlur": "Zoom­oskärpa"
+      "zoomBlur": "Zoom\u00adoskärpa"
     }
   },
   "ui": {

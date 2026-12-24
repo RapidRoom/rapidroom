@@ -1246,18 +1246,18 @@
     },
     "inspector": {
       "types": {
-        "adjustment": "Коригу­вальний шар"
+        "adjustment": "Коригу\u00adвальний шар"
       }
     },
     "mixer": {
       "shortTerm": "Коротка"
     },
     "timeline": {
-      "adjustmentLayer": "Коригу­вальний шар",
+      "adjustmentLayer": "Коригу\u00adвальний шар",
       "main": "V1"
     },
     "transitions": {
-      "push": "Виштов­хування"
+      "push": "Виштов\u00adхування"
     }
   },
   "history": {
