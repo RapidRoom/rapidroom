@@ -293,9 +293,10 @@ mod tests {
         assert_eq!(pick_patch(0.08, 0.2, read(0.0)), None);
     }
 
-    /// Width of the square test scenes; the click is on the middle pixel.
+    /// Width of the square test scenes. The click is on a pixel corner in the
+    /// middle, where the mean of the 16 pixel disc loses a thin fringe.
     const SIDE: usize = 41;
-    const MIDDLE: f32 = 20.5;
+    const MIDDLE: f32 = 20.0;
 
     fn srgb(rgb: [u8; 3]) -> [f32; 3] {
         let [r, g, b] = rgb.map(|v| {
