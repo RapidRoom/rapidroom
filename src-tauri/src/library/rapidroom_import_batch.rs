@@ -217,7 +217,7 @@ pub(crate) fn run_import_batch(
                 settings,
             ),
             Some(Err(e)) => Err(e),
-            Some(Ok((source, _, capture))) => {
+            Some(Ok((source, wanted, capture))) => {
                 let dest = planned.next().expect("one planned destination per source");
                 let known = skip_imported
                     && step.index.is_some_and(|index| {
@@ -226,7 +226,13 @@ pub(crate) fn run_import_batch(
                 if known {
                     Ok(TransferOutcome::Identical)
                 } else {
-                    import_to(&source, &dest, capture, settings, step)
+                    import_to(&source, &dest, capture, settings, step).map(|mut outcome| {
+                        // The plan already numbered the name, so the copy itself saw no collision.
+                        if let TransferOutcome::Copied { renamed, .. } = &mut outcome {
+                            *renamed |= dest != wanted;
+                        }
+                        outcome
+                    })
                 }
             }
         };
@@ -484,6 +490,49 @@ mod tests {
         assert_eq!((stop.imported, stop.missing.len()), (0, 4));
         assert!(!c.library.exists());
         assert!(removed.is_empty());
+    }
+
+    /// The temporary copy is reachable only through the folder's new name, which may also hold
+    /// files of others, even one that took the temporary name.
+    #[cfg(unix)]
+    #[test]
+    fn a_destination_renamed_while_copying_keeps_no_temporary_file() {
+        for taken_over in [false, true] {
+            let c = card();
+            let away = c.root.path().join("away");
+            fs::write(c.library.join(".tmpOther1"), b"not ours").unwrap();
+            let mut temporary = PathBuf::new();
+            let (summary, _) = import(&c, None, false, |from, to| {
+                copy_bytes(from, to)?;
+                fs::rename(&c.library, &away)?;
+                temporary = away.join(to.file_name().unwrap());
+                assert!(temporary.exists());
+                if taken_over {
+                    fs::write(away.join("new"), b"someone else's")?;
+                    fs::rename(away.join("new"), &temporary)?;
+                }
+                Ok(())
+            });
+            assert_eq!(
+                summary.stopped.unwrap().reason,
+                StopReason::DestinationMissing
+            );
+            assert_eq!(temporary.exists(), taken_over);
+            assert_eq!(fs::read(away.join(".tmpOther1")).unwrap(), b"not ours");
+            assert_eq!(
+                fs::read_dir(&away).unwrap().count(),
+                1 + usize::from(taken_over)
+            );
+        }
+    }
+
+    #[test]
+    fn photos_that_got_a_numbered_name_are_counted() {
+        let c = card();
+        fs::write(c.library.join("DSC00002.ARW"), b"another photo").unwrap();
+        let (summary, _) = import(&c, None, false, copy_bytes);
+        assert_eq!((summary.completed, summary.renamed), (4, 1));
+        assert_eq!(number(&c.library.join("DSC00002-2.ARW")), 2);
     }
 
     #[test]
