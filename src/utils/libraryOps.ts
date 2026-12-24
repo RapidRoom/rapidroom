@@ -387,7 +387,7 @@ const refreshFolders = async () => {
   await refreshOpenList();
 };
 
-const followFolderMove = (from: string, to: string) => {
+export const followFolderMove = (from: string, to: string) => {
   const { currentFolderPath, expandedFolders, setLibrary } = useLibraryStore.getState();
   setLibrary({
     expandedFolders: new Set([...expandedFolders].map((path) => relocatedPath(path, from, to))),

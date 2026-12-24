@@ -353,3 +353,22 @@ it('undo of a flag leaves moved photos alone until they are back', async () => {
   await restoreLibraryMetadata(step);
   expect(writes).toEqual([{ paths: [from], flag: null }]);
 });
+
+it('undo of a flag waits for a move that is running', async () => {
+  const path = '/nas/c.ARW';
+  const writes: unknown[] = [];
+  mockCommand(Invokes.SetFlagForPaths, (args) => void writes.push(args));
+  let finish!: (outcome: unknown) => void;
+  mockCommand(Invokes.MoveFiles, () => new Promise((resolve) => (finish = resolve)));
+  useLibraryStore.setState({ imageList: [{ path } as ImageFile] });
+  const move = transferFiles(JobKind.Move, [path], '/nas/b');
+  const undone = restoreLibraryMetadata(
+    new Map([[path, { rating: 0, flag: null, color: null, changed: ['flag'] }]]) as StepSnapshot,
+  );
+  await vi.waitFor(() => expect(finish).toBeDefined());
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(writes).toEqual([]);
+  finish({ moved: { [path]: '/nas/b/c.ARW' }, error: null });
+  await Promise.all([move, undone]);
+  expect(writes).toEqual([]);
+});

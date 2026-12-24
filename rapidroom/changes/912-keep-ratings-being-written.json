@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "On a slow drive a folder could be read again, for example because a new photo arrived, while a rating was still being written. The grid then fell back to the old rating although the file got the new one. What was being written during the reading is now put on top of it. Undo also leaves photos alone that were deleted or moved since: a write would create a sidecar without a photo."
+  "notes": "On a slow drive a folder could be read again, for example because a new photo arrived, while a rating was still being written. The grid then fell back to the old rating although the file got the new one. What was being written during the reading is now put on top of it. Undo also leaves photos alone that were deleted or moved since: a write would create a sidecar without a photo. Photos dropped on a folder in the tree leave the grid once they are moved, a failed move says so, and the grid follows an open folder that is moved."
 }

@@ -29,7 +29,7 @@ import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelet
 import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { guardPendingValues } from '../utils/rapidroom/pendingValues';
-import { noteGonePhotos, noteMovedPhotos } from '../utils/filterExitUndo';
+import { noteGonePhotos, trackPhotoMove } from '../utils/filterExitUndo';
 import { forgetLibraryChanges } from '../utils/libraryUndo';
 
 interface ImportSettings {
@@ -50,14 +50,13 @@ export const transferFiles = async (
     .runJob(kind, { progress: { total: sourcePaths.length }, detail: destinationFolder }, () =>
       kind === JobKind.Copy
         ? followProjectCopy(sourcePaths, () => invoke(Invokes.CopyFiles, { sourcePaths, destinationFolder }))
-        : followProjectMove(sourcePaths, () => invoke(Invokes.MoveFiles, { sourcePaths, destinationFolder })).then(
-            async (res) => {
-              noteMovedPhotos(res.moved);
-              await refreshAlbumTree();
-              if (res.error) throw res.error;
-              return res.moved;
-            },
-          ),
+        : trackPhotoMove(
+            followProjectMove(sourcePaths, () => invoke(Invokes.MoveFiles, { sourcePaths, destinationFolder })),
+          ).then(async (res) => {
+            await refreshAlbumTree();
+            if (res.error) throw res.error;
+            return res.moved;
+          }),
     );
 };
 
