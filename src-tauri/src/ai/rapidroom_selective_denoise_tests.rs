@@ -98,10 +98,10 @@ fn a_large_photo_keeps_a_sharp_mask_edge_in_place_although_the_mask_is_drawn_sma
         "maskDataBase64": format!("data:image/png;base64,{}", STANDARD.encode(png.into_inner())),
         "startX": 0.0, "startY": 0.0, "endX": 0.0, "endY": 0.0
     });
-    let adjustments = json!({ "masks": [mask] });
+    let mut adjustments = json!({ "masks": [mask] });
     let unused = || unreachable!("no colour or luminance mask");
     let mix = Mix::new(unused, size, size, "photo.jpg", &adjustments, 0.0).unwrap();
-    assert_eq!(mix.layers[0].1.dimensions(), (3600, 16));
+    assert_eq!(mix.layers[0].mask.dimensions(), (3600, 16));
 
     // Shrinking an AI mask takes three samples per pixel, good to a third of a photo pixel here.
     let ramp: Vec<f32> = (EDGE - 20..EDGE + 20)
@@ -110,6 +110,10 @@ fn a_large_photo_keeps_a_sharp_mask_edge_in_place_although_the_mask_is_drawn_sma
     assert_eq!((ramp[0], ramp[39]), (0.0, 1.0));
     let middle = 20.0 - ramp.iter().sum::<f32>();
     assert!(middle.abs() < 0.5, "edge moved by {middle} px");
+
+    adjustments["masks"][0]["subMasks"][0]["parameters"]["feather"] = json!(20.0);
+    let mix = Mix::new(unused, size, size, "photo.jpg", &adjustments, 0.0).unwrap();
+    assert_eq!(mix.layers[0].mask.dimensions(), (1800, 8));
 }
 
 #[test]

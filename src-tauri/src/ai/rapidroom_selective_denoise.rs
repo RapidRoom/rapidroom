@@ -19,9 +19,10 @@ use std::sync::Arc;
 
 pub const MIX_KEY: &str = "aiDenoiseMix";
 
-/// Longest side of the drawn masks. Every change to a mask draws it again for the whole photo;
-/// at full size a feather takes seconds, and the two pictures blended here differ only in noise.
-const MASK_SIDE: f32 = 3600.0;
+/// Longest side of the drawn masks, sharp and feathered. Every change to a mask draws it again for
+/// the whole photo, and a feather's cost climbs steeply with the size: at full size it takes
+/// seconds. The two pictures blended here differ only in noise.
+const MASK_SIDE: [f32; 2] = [3600.0, 1800.0];
 
 fn mix_of(mask: &Value) -> f32 {
     let adjustments = &mask["adjustments"];
@@ -66,12 +67,17 @@ pub fn hash(adjustments: &Value, hasher: &mut impl Hasher) {
     }
 }
 
+struct Layer {
+    mix: f32,
+    mask: GrayImage,
+    /// Mask pixels per decoded pixel.
+    drawn: f32,
+}
+
 pub struct Mix {
     size: (u32, u32),
     amount: f32,
-    layers: Vec<(f32, GrayImage)>,
-    /// Mask pixels per decoded pixel.
-    drawn: f32,
+    layers: Vec<Layer>,
     remap: Option<Remap>,
     /// Decoded (unwarped) pixel to mask pixel; `None` when they are the same.
     unframe: Option<Affine>,
@@ -95,8 +101,6 @@ impl Mix {
         let frame = Frame::from_adjustments(adjustments);
         let (width, height) = frame.oriented_size(size);
         let scale = size.0 as f32 / original.0.max(1) as f32;
-        let drawn = (MASK_SIDE / width.max(height) as f32).min(1.0);
-        let [width, height] = [width, height].map(|side| (side as f32 * drawn).ceil() as u32);
 
         let source = definitions
             .iter()
@@ -129,15 +133,20 @@ impl Mix {
         let layers: Vec<_> = definitions
             .iter()
             .filter_map(|(mix, definition)| {
-                let mask = generate_mask_bitmap(
-                    definition,
-                    width,
-                    height,
-                    scale * drawn,
-                    (0.0, 0.0),
-                    content,
-                )?;
-                Some((*mix, mask))
+                let soft = definition
+                    .sub_masks
+                    .iter()
+                    .any(|sub_mask| sub_mask.parameters["feather"].as_f64().unwrap_or(0.0) > 0.0);
+                let side = MASK_SIDE[usize::from(soft)];
+                let drawn = (side / width.max(height) as f32).min(1.0);
+                let [w, h] = [width, height].map(|side| (side as f32 * drawn).ceil() as u32);
+                let mask =
+                    generate_mask_bitmap(definition, w, h, scale * drawn, (0.0, 0.0), content)?;
+                Some(Layer {
+                    mix: *mix,
+                    mask,
+                    drawn,
+                })
             })
             .collect();
         if layers.is_empty() {
@@ -157,7 +166,6 @@ impl Mix {
             size,
             amount,
             layers,
-            drawn,
             remap,
             unframe: framed.then(|| inverse(&frame.to_working(size))),
         })
@@ -176,11 +184,12 @@ impl Mix {
             }
             None => (x, y),
         };
-        let (x, y) = (x * self.drawn - 0.5, y * self.drawn - 0.5);
         let added: f32 = self
             .layers
             .iter()
-            .map(|(mix, mask)| mix * coverage(mask, x, y))
+            .map(|Layer { mix, mask, drawn }| {
+                mix * coverage(mask, x * drawn - 0.5, y * drawn - 0.5)
+            })
             .sum();
         (self.amount + added).clamp(0.0, 1.0)
     }
