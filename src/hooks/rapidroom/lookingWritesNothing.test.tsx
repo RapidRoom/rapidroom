@@ -159,3 +159,39 @@ it('an edit survives coming back while it is still being written', async () => {
   expect(disk.get(A)?.exposure).toBe(0.7);
   expect(saves().map(([, args]) => args?.path)).toEqual([A]);
 });
+
+it.each([
+  ['opened', false],
+  ['opened again', true],
+])('a slider dragged as soon as a photo is %s is saved, also when its History cannot be', async (_, isAgain) => {
+  mockCommand(Invokes.ReadEditHistory, () => ({ history: null, warning: 'unreadable', writable: false }));
+  if (isAgain) {
+    await open(A, 1000);
+    await open(B, 10);
+    globalImageCache.clear();
+  }
+  await open(A, 1);
+  while (!useEditorStore.getState().selectedImage?.isReady) await wait(1);
+  await wait(10);
+  const { setEditor } = useEditorStore.getState();
+  await act(async () => setEditor({ isSliderDragging: true }));
+  await act(async () => actions.setAdjustments({ exposure: 0.7 }));
+  await wait(200);
+  await act(async () => setEditor({ isSliderDragging: false }));
+  await wait(2000);
+  expect(disk.get(A)?.exposure).toBe(0.7);
+});
+
+it('a photo left while its write runs is not read afterwards', async () => {
+  writeMs = 2000;
+  await open(A, 1000);
+  await act(async () => actions.setAdjustments({ exposure: 0.7 }));
+  await open(B, 100);
+  globalImageCache.clear();
+  const reads = () =>
+    invoke.mock.calls.filter(([command, args]) => command === Invokes.LoadMetadata && args?.path === A).length;
+  const before = reads();
+  await open(A, 100);
+  await open(B, 5000);
+  expect(reads()).toBe(before);
+});

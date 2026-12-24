@@ -705,6 +705,9 @@ export function useImageProcessing(
       prevAdjustmentsRef.current = null;
       return;
     }
+    if (prevAdjustmentsRef.current?.path !== selectedImage.path) {
+      prevAdjustmentsRef.current = { path: selectedImage.path, adjustments };
+    }
 
     if (dragIdleTimer.current) clearTimeout(dragIdleTimer.current);
 
@@ -742,11 +745,7 @@ export function useImageProcessing(
         if (!immediate) render();
 
         const prev = prevAdjustmentsRef.current;
-
-        if (!prev || prev.path !== selectedImage.path) {
-          prevAdjustmentsRef.current = { path: selectedImage.path, adjustments };
-          return;
-        }
+        if (!prev) return;
 
         const hasAdjustmentsChanged = prev.adjustments !== adjustments;
 

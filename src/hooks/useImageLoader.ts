@@ -80,6 +80,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           await clearSessionCaches().catch((e) => console.warn('Cache clear failed:', e));
 
           await waitForPhotoWrite(selectedImage.path);
+          if (!isEffectActive) return null;
           const metadata = await invoke<LoadedMetadata>(Invokes.LoadMetadata, {
             path: selectedImage.path,
             reconcile: true,
