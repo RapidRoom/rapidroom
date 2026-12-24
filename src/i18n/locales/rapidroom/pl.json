@@ -1314,7 +1314,7 @@
       "main": "V1"
     },
     "transitions": {
-      "dissolve": "Rozpusz\u00adczanie"
+      "dissolve": "Rozpusz­czanie"
     }
   },
   "ui": {
@@ -1384,7 +1384,7 @@
     "types": {
       "clone": "Stempel",
       "heal": "Naprawa",
-      "luminance": "Lumi\u00adnancja",
+      "luminance": "Luminancja",
       "polygon": "Wielokąt"
     }
   },

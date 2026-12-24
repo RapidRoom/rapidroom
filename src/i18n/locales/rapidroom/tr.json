@@ -734,7 +734,7 @@
   },
   "masks": {
     "types": {
-      "liquify": "Sıvı\u00adlaştırma",
+      "liquify": "Sıvılaştırma",
       "polygon": "Çokgen"
     }
   },
@@ -1296,7 +1296,7 @@
       "main": "V1"
     },
     "transitions": {
-      "zoomBlur": "Yakınlaş\u00adtırma Bulanıklığı"
+      "zoomBlur": "Yakınlaş­tırma Bulanıklığı"
     }
   },
   "windowControls": {

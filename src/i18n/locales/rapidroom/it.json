@@ -1358,7 +1358,7 @@
   "masks": {
     "types": {
       "polygon": "Poligono",
-      "rectangle": "Rettan\u00adgolo"
+      "rectangle": "Rettangolo"
     }
   },
   "printProof": {

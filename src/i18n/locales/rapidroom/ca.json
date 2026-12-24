@@ -1297,7 +1297,7 @@
       "message": "L'edició de vídeo necessita {{setting}}. Activa-ho a {{settings}} › {{category}} i reinicia RapidRoom."
     },
     "transitions": {
-      "zoomBlur": "Desen\u00adfocament de zoom"
+      "zoomBlur": "Desen­focament de zoom"
     }
   },
   "ui": {
@@ -1364,7 +1364,7 @@
   },
   "masks": {
     "types": {
-      "luminance": "Lumi\u00adnància",
+      "luminance": "Luminància",
       "polygon": "Polígon",
       "quickEraser": "Goma ràpida"
     }

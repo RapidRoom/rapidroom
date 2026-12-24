@@ -1396,8 +1396,8 @@
   },
   "masks": {
     "types": {
-      "liquify": "Zkapal\u00adnění",
-      "polygon": "Mnoho\u00adúhelník"
+      "liquify": "Zkapalnění",
+      "polygon": "Mnohoúhelník"
     }
   },
   "printProof": {

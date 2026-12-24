@@ -1386,8 +1386,8 @@
   },
   "masks": {
     "types": {
-      "polygon": "Daugia\u00adkampis",
-      "rectangle": "Stačia\u00adkampis",
+      "polygon": "Daugiakampis",
+      "rectangle": "Stačiakampis",
       "retouch": "Retušas"
     }
   },
