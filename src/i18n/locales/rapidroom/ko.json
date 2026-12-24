@@ -367,6 +367,7 @@
     "viewer": {
       "windowTitle": "RapidRoom 뷰어"
     },
+    "changeSkippedLoading": "사진을 아직 여는 중이라 아무것도 변경하지 않았습니다. 다 불러온 뒤에 다시 시도하세요.",
     "pasteSkippedLoading": "아직 여는 중인 사진에는 붙여넣지 않았습니다. 다 불러온 뒤에 다시 붙여넣으세요.",
     "toasts": {
       "embeddedPreview": "RapidRoom이 이 RAW 파일을 디코딩하지 못해 카메라에 포함된 JPEG 미리보기를 표시하고 편집하고 있습니다. 실제 RAW보다 화질이 낮고 편집 여유도 적습니다."

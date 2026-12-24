@@ -126,7 +126,10 @@ it("an edit made before the next photo's recipe loads never reaches that photo's
   const { actions } = await openEditor(() => new Promise((resolve) => (releaseB = resolve)));
 
   // The rotate shortcut fires before B's metadata has arrived.
+  const info = vi.spyOn(toast, 'info').mockImplementation(() => 'info');
   await act(async () => actions.handleRotate(90));
+  // The user is told that nothing was changed.
+  expect(info).toHaveBeenCalledTimes(1);
   // Ignored: the store still holds A's recipe, so any edit now would be built on it.
   expect(useEditorStore.getState().adjustments.orientationSteps ?? 0).toBe(0);
   await settle(100);

@@ -223,6 +223,13 @@ type StoredHistory = Pick<
 /** True while the open photo's own recipe has not arrived: `adjustments` still holds the previous photo's. */
 export const isAwaitingRecipe = (state: Pick<EditorState, 'selectedImage'>) =>
   !!state.selectedImage && !state.selectedImage.isReady && historyPath !== state.selectedImage.path;
+
+/** For a change that the user asks for: true, with a message, while it would be built on the previous photo's values. */
+export const refusesChange = () => {
+  if (!isAwaitingRecipe(useEditorStore.getState())) return false;
+  toast.info(i18n.t('editor.changeSkippedLoading'), { toastId: 'change-skipped-loading' });
+  return true;
+};
 const MAX_HISTORY = 50;
 const MAX_STORED_HISTORIES = 20;
 const ORIGIN_STEP = 'origin';
@@ -355,6 +362,7 @@ const syncPersistedHistory = (path: string, failedId: string) =>
     });
 
 const showHistoryEntry = (index: number) => {
+  if (refusesChange()) return;
   const { history, historySteps, historyIndex } = useEditorStore.getState();
   if (index < 0 || index >= history.length) return;
   const entry = history[index];

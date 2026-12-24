@@ -404,6 +404,7 @@
     "viewer": {
       "windowTitle": "Prohlížeč RapidRoom"
     },
+    "changeSkippedLoading": "Fotka se ještě otevírá, takže se nic nezměnilo. Až se načte, zkuste to znovu.",
     "pasteSkippedLoading": "Do fotky, která se ještě otevírá, nebylo vloženo. Až se načte, vložte znovu.",
     "ai": {
       "connection": {

@@ -50,6 +50,22 @@ it.each([
   expect(calls).toEqual(['rating 1', 'rating 2', name]);
 });
 
+it('the delete choices are still offered when a rating takes longer to save than the planning may', async () => {
+  vi.useFakeTimers();
+  mockCommand('plan_delete_choices', () => [{ choice: 'wholeShot', available: true, files: [photo], kept: [] }]);
+  enqueueLibraryMetadataWrite({
+    paths: [photo],
+    values: {},
+    apply: () => () => undefined,
+    save: () => new Promise((resolve) => setTimeout(resolve, 10_000)),
+    onError: vi.fn(),
+  });
+  const plans = planDeleteChoices([photo]);
+  await vi.advanceTimersByTimeAsync(11_000);
+  expect(await plans).toHaveLength(1);
+  vi.useRealTimers();
+});
+
 it('refuses a delete, with nothing done, when a rating hangs on a share', async () => {
   vi.useFakeTimers();
   const deleted = vi.fn();

@@ -375,6 +375,7 @@
     "viewer": {
       "windowTitle": "RapidRoom Viewer"
     },
+    "changeSkippedLoading": "The photo is still opening, so nothing was changed. Try again once it has loaded.",
     "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded.",
     "toasts": {
       "embeddedPreview": "RapidRoom couldn't decode this RAW file, so you're seeing and editing the camera's embedded JPEG preview. Expect lower quality and less editing headroom than a real RAW."

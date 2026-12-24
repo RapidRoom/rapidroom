@@ -391,6 +391,7 @@
     "viewer": {
       "windowTitle": "RapidRoom-Betrachter"
     },
+    "changeSkippedLoading": "Das Foto wird noch geöffnet, daher wurde nichts geändert. Versuche es erneut, sobald es geladen ist.",
     "pasteSkippedLoading": "In das Foto, das noch geöffnet wird, wurde nicht eingefügt. Füge erneut ein, sobald es geladen ist.",
     "toasts": {
       "embeddedPreview": "RapidRoom konnte diese RAW-Datei nicht dekodieren, daher siehst und bearbeitest du die eingebettete JPEG-Vorschau der Kamera. Rechne mit geringerer Qualität und weniger Bearbeitungsspielraum als bei einem echten RAW."

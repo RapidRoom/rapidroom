@@ -34,6 +34,8 @@ import { forgetLibraryChanges } from '../utils/libraryUndo';
 import { pasteFiles } from '../utils/rapidroom/pasteFiles';
 import { libraryMetadataWritesSaved } from '../utils/libraryMetadataWrites';
 import { holdEditorSaves } from '../utils/editorAutosave';
+import { globalImageCache } from '../utils/ImageLRUCache';
+import { moveWithEdits } from '../utils/rapidroom/moveWithEdits';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -55,7 +57,13 @@ export const transferFiles = async (
       kind === JobKind.Copy
         ? followProjectCopy(sourcePaths, () => invoke(Invokes.CopyFiles, { sourcePaths, destinationFolder }))
         : trackPhotoMove(
-            followProjectMove(sourcePaths, () => invoke(Invokes.MoveFiles, { sourcePaths, destinationFolder })),
+            followProjectMove(sourcePaths, () =>
+              moveWithEdits(
+                sourcePaths,
+                () => invoke<MoveOutcome>(Invokes.MoveFiles, { sourcePaths, destinationFolder }),
+                ({ moved }) => moved,
+              ),
+            ),
           ).then(async (res) => {
             onMoved?.(res);
             await refreshAlbumTree();
@@ -276,7 +284,13 @@ export function useFileOperations(
 
       // A shot with a RAW+JPEG pair or recorded exports offers which of its files go (#748). In a
       // local album the dialog with "Remove from album" (#637) shows instead.
-      const choices = assistantRequest || albumId ? null : await planDeleteChoices(pathsToDelete);
+      let choices: Awaited<ReturnType<typeof planDeleteChoices>> = null;
+      try {
+        if (!assistantRequest && !albumId) choices = await planDeleteChoices(pathsToDelete);
+      } catch (err) {
+        toast.error(`Failed to delete files: ${err}`);
+        return;
+      }
       if (choices) {
         setUI({
           deleteChoicesModalState: {
@@ -389,7 +403,8 @@ export function useFileOperations(
           const newPath = parentDir ? `${parentDir}${separator}${trimmedNewName}` : trimmedNewName;
 
           await followProjectRename([oldPath], async () => {
-            await invoke(Invokes.RenameFolder, { path: oldPath, newName: trimmedNewName });
+            const rename = () => invoke(Invokes.RenameFolder, { path: oldPath, newName: trimmedNewName });
+            await moveWithEdits([oldPath], rename, () => ({ [oldPath]: newPath }));
             return [newPath];
           });
           forgetLibraryChanges();
@@ -473,6 +488,7 @@ export function useFileOperations(
         // Renaming from the library must not open the editor.
         await handleImageSelect(mapPath(selectedImage.path), useUIStore.getState().activeView === 'editor');
       }
+      globalImageCache.deleteWhere((path) => movedImages.has(path));
     },
     [refreshImageList, handleImageSelect],
   );
