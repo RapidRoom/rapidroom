@@ -304,3 +304,24 @@ fn a_location_removed_without_reading_the_xmp_does_not_come_back_from_it() {
     let shown = block_on(load_locations_for_paths(vec![path.clone()])).unwrap();
     assert!(shown[&path].removed, "{shown:?}");
 }
+
+#[test]
+fn a_location_from_elsewhere_ends_the_removal() {
+    let _mode = CardMode::off();
+    let dir = tempfile::tempdir().unwrap();
+    let raw = dir.path().join("a.ARW");
+    std::fs::write(&raw, b"raw").unwrap();
+    let sidecar = get_primary_sidecar_path(&raw);
+    let removed = r#"{"version":1,"rating":0,"adjustments":null,"cleared":["file_gps","newer"]}"#;
+    std::fs::write(&sidecar, removed).unwrap();
+    update_sidecar(&sidecar, &raw, |metadata| metadata.meta.rating = 2).unwrap();
+    let cleared = load_sidecar(&sidecar).meta.cleared;
+    assert_eq!(cleared.iter().filter(|name| *name == FILE_GPS).count(), 1);
+    assert!(cleared.contains(&"newer".to_string()));
+    update_sidecar(&sidecar, &raw, |metadata| {
+        metadata.meta.gps = Some(gps(48.1, 11.5, None))
+    })
+    .unwrap();
+    let cleared = load_sidecar(&sidecar).meta.cleared;
+    assert_eq!(cleared, ["newer"]);
+}

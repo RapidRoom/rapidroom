@@ -156,6 +156,7 @@ pub fn keep_untouched(meta: &Meta, cleared: &mut Vec<String>) {
 fn is_known(name: &str) -> bool {
     let name = name.strip_suffix(UNTOUCHED).unwrap_or(name);
     Fields::blank_names(&Meta::default()).contains(&name)
+        || name == FILE_GPS
         || TEXTS.iter().any(|text| text.name == name)
 }
 
