@@ -19,6 +19,10 @@ use std::sync::Arc;
 
 pub const MIX_KEY: &str = "aiDenoiseMix";
 
+/// Longest side of the drawn masks. Every change to a mask draws it again for the whole photo;
+/// at full size a feather takes seconds, and the two pictures blended here differ only in noise.
+const MASK_SIDE: f32 = 3600.0;
+
 fn mix_of(mask: &Value) -> f32 {
     let adjustments = &mask["adjustments"];
     if mask["visible"] == false || !is_tool_active(adjustments, "noiseReduction") {
@@ -66,6 +70,8 @@ pub struct Mix {
     size: (u32, u32),
     amount: f32,
     layers: Vec<(f32, GrayImage)>,
+    /// Mask pixels per decoded pixel.
+    drawn: f32,
     remap: Option<Remap>,
     /// Decoded (unwarped) pixel to mask pixel; `None` when they are the same.
     unframe: Option<Affine>,
@@ -89,6 +95,8 @@ impl Mix {
         let frame = Frame::from_adjustments(adjustments);
         let (width, height) = frame.oriented_size(size);
         let scale = size.0 as f32 / original.0.max(1) as f32;
+        let drawn = (MASK_SIDE / width.max(height) as f32).min(1.0);
+        let [width, height] = [width, height].map(|side| (side as f32 * drawn).ceil() as u32);
 
         let source = definitions
             .iter()
@@ -121,8 +129,14 @@ impl Mix {
         let layers: Vec<_> = definitions
             .iter()
             .filter_map(|(mix, definition)| {
-                let mask =
-                    generate_mask_bitmap(definition, width, height, scale, (0.0, 0.0), content)?;
+                let mask = generate_mask_bitmap(
+                    definition,
+                    width,
+                    height,
+                    scale * drawn,
+                    (0.0, 0.0),
+                    content,
+                )?;
                 Some((*mix, mask))
             })
             .collect();
@@ -143,6 +157,7 @@ impl Mix {
             size,
             amount,
             layers,
+            drawn,
             remap,
             unframe: framed.then(|| inverse(&frame.to_working(size))),
         })
@@ -157,10 +172,11 @@ impl Mix {
         let (x, y) = match &self.unframe {
             Some(map) => {
                 let (x, y) = apply(map, (x as f64 - 0.5, y as f64 - 0.5));
-                (x as f32, y as f32)
+                (x as f32 + 0.5, y as f32 + 0.5)
             }
-            None => (x - 0.5, y - 0.5),
+            None => (x, y),
         };
+        let (x, y) = (x * self.drawn - 0.5, y * self.drawn - 0.5);
         let added: f32 = self
             .layers
             .iter()

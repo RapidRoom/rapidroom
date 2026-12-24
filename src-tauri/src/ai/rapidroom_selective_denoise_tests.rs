@@ -83,6 +83,36 @@ fn the_amount_lands_where_the_mask_is_after_lens_rotation_flip_and_crop() {
 }
 
 #[test]
+fn a_large_photo_keeps_a_sharp_mask_edge_in_place_although_the_mask_is_drawn_smaller() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    const EDGE: u32 = 6003;
+    let size = (9000, 40);
+    let subject = GrayImage::from_fn(size.0, size.1, |x, _| {
+        image::Luma([255 * u8::from(x >= EDGE)])
+    });
+    let mut png = std::io::Cursor::new(Vec::new());
+    subject.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let mut mask = radial(100.0);
+    mask["subMasks"][0]["type"] = json!("ai-subject");
+    mask["subMasks"][0]["parameters"] = json!({
+        "maskDataBase64": format!("data:image/png;base64,{}", STANDARD.encode(png.into_inner())),
+        "startX": 0.0, "startY": 0.0, "endX": 0.0, "endY": 0.0
+    });
+    let adjustments = json!({ "masks": [mask] });
+    let unused = || unreachable!("no colour or luminance mask");
+    let mix = Mix::new(unused, size, size, "photo.jpg", &adjustments, 0.0).unwrap();
+    assert_eq!(mix.layers[0].1.dimensions(), (3600, 16));
+
+    // Shrinking an AI mask takes three samples per pixel, good to a third of a photo pixel here.
+    let ramp: Vec<f32> = (EDGE - 20..EDGE + 20)
+        .map(|x| mix.amount_at(x as f32 + 0.5, 20.5))
+        .collect();
+    assert_eq!((ramp[0], ramp[39]), (0.0, 1.0));
+    let middle = 20.0 - ramp.iter().sum::<f32>();
+    assert!(middle.abs() < 0.5, "edge moved by {middle} px");
+}
+
+#[test]
 fn mixes_with_the_photo_amount_and_leaves_a_zero_amount_untouched() {
     let original = Rgb32FImage::from_fn(SIZE.0, SIZE.1, |x, y| {
         image::Rgb([0.1 + x as f32 / 977.0, 0.3, 0.2 + y as f32 / 733.0])
