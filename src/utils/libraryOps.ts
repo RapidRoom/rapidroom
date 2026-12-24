@@ -45,6 +45,7 @@ import {
   offerLibraryUndo,
   recordLibraryChange,
 } from './libraryUndo';
+import { moveWithEdits } from './rapidroom/moveWithEdits';
 import { valuesRead } from './rapidroom/pendingValues';
 
 export const reportLibraryError = (err: unknown) => {
@@ -515,7 +516,8 @@ export const moveFolder = async (source: string, destination: string) => {
   const relocate = async (from: string, into: string) => {
     let to = joinPath(into, baseName(from));
     await followProjectRename([from], async () => {
-      to = await invoke<string>(Invokes.MoveFolder, { path: from, destination: into });
+      const move = () => invoke<string>(Invokes.MoveFolder, { path: from, destination: into });
+      to = await moveWithEdits([from], move, (target) => ({ [from]: target }));
       return [to];
     });
     followFolderMove(from, to);
@@ -671,7 +673,8 @@ const transferMove = async (paths: string[], destination: string) => {
 
 /** For photos the target folder already held: they are copied back and stay there too. */
 const undoMergedMoves = async (paths: string[], photos: unknown[]) => {
-  const move = () => followProjectMove(paths, () => invoke<MoveOutcome>('undo_merged_moves', { photos }));
+  const undo = () => invoke<MoveOutcome>('undo_merged_moves', { photos });
+  const move = () => followProjectMove(paths, () => moveWithEdits(paths, undo, ({ moved }) => moved));
   const { moved, error } = await useProcessStore
     .getState()
     .runJob(JobKind.Move, { progress: { total: paths.length } }, move)

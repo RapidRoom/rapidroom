@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { JobKind } from '../../store/useProcessStore';
 import { useUIStore } from '../../store/useUIStore';
 import { toast } from 'react-toastify';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
@@ -17,7 +18,7 @@ import { globalImageCache } from '../../utils/ImageLRUCache';
 import { useSavedHistoryStore } from '../../utils/savedHistory';
 import { useAppNavigation, type AppNavigationProps } from '../useAppNavigation';
 import { debouncedSave, editorCloseGuard, useEditorActions } from '../useEditorActions';
-import { useFileOperations } from '../useFileOperations';
+import { transferFiles, useFileOperations } from '../useFileOperations';
 import { useImageLoader } from '../useImageLoader';
 import { useImageProcessing } from '../useImageProcessing';
 import { useSavedHistorySync } from '../useRapidRoomHistory';
@@ -446,6 +447,72 @@ it('the delete dialog lists the files as they are once the last edit is saved', 
   const { isOpen, choices } = useUIStore.getState().deleteChoicesModalState;
   expect(isOpen).toBe(true);
   expect(choices[0].files).toEqual([A, `${A}.rrdata`]);
+});
+
+const N = '/photos/day/N.ARW';
+const MOVED = '/photos/new/N.ARW';
+/** The disk after N went into another folder, or its folder got another name. */
+const mockMove = (command: Invokes, target: string, outcome: unknown) =>
+  mockCommand(command, () =>
+    after(1000, () => {
+      const values = disk.get(N);
+      if (values) disk.set(target, values);
+      disk.delete(N);
+      return outcome;
+    }),
+  );
+
+it.each([
+  ['moved', 'made meanwhile', 10, 900],
+  ['moved', 'still being written', 2000, -1],
+  ['in a folder that is renamed', 'made meanwhile', 10, 900],
+  ['in a folder that is renamed', 'still being written', 2000, -1],
+])('the open photo is %s: an edit %s and the next one go with it', async (how, _, ms, editAfter) => {
+  writeMs = ms;
+  const target = how === 'moved' ? MOVED : '/photos/night/N.ARW';
+  mockMove(Invokes.MoveFiles, target, { moved: { [N]: MOVED }, error: null });
+  mockMove(Invokes.RenameFolder, target, undefined);
+  useUIStore.setState({
+    activeView: 'editor',
+    folderActionTarget: '/photos/day',
+    imageSelectHandler: navigation.handleImageSelect,
+  });
+  await open(N, 1000);
+  if (editAfter < 0) await edit(0.7);
+  await act(async () => {
+    if (how === 'moved') void transferFiles(JobKind.Move, [N], '/photos/new');
+    else void files.handleRenameFolder('night');
+  });
+  if (editAfter > 0) {
+    await wait(editAfter);
+    await edit(0.7);
+  }
+  await wait(8000);
+  expect([useEditorStore.getState().selectedImage?.path, shown()]).toEqual([target, 0.7]);
+  expect(globalImageCache.get(N)).toBeUndefined();
+  await edit(0.9);
+  await wait(5000);
+  expect([...disk.keys()]).toEqual([target]);
+  expect(disk.get(target)?.exposure).toBe(0.9);
+});
+
+it('a photo moved from the Library is no longer the open one', async () => {
+  mockMove(Invokes.MoveFiles, MOVED, { moved: { [N]: MOVED }, error: null });
+  await open(N, 1000);
+  await act(async () => void navigation.handleBackToLibrary());
+  await act(async () => void transferFiles(JobKind.Move, [N], '/photos/new'));
+  await wait(5000);
+  expect(useEditorStore.getState().selectedImage).toBeNull();
+});
+
+it('a renamed photo is not remembered under its old name', async () => {
+  mockRename(10);
+  await open(A, 1000);
+  await open(B, 1000);
+  expect(globalImageCache.get(A)).toBeDefined();
+  await rename();
+  await wait(1000);
+  expect(globalImageCache.get(A)).toBeUndefined();
 });
 
 it.each([
