@@ -11,7 +11,7 @@ import { Invokes } from '../../types/invokes';
 import { refreshAlbumTree } from '../albums';
 import { pathMapper, type RenameOptions, type RenameOutcome } from '../batchRename';
 import { holdEditorSaves } from '../editorAutosave';
-import { dropFilterExitUndo, noteGonePhotos, noteNewPhotos } from '../filterExitUndo';
+import { dropFilterExitUndo, noteGonePhotos, noteNewPhotos, waitForMove } from '../filterExitUndo';
 import { globalImageCache } from '../ImageLRUCache';
 import { nextLibraryUndo, recordLibraryChange, undoLibraryChange, whileUndoWaits } from '../libraryUndo';
 import type { LibraryChange } from '../libraryUndo';
@@ -54,7 +54,7 @@ const followRename = async (outcome: RenameOutcome) => {
 };
 
 /** Without `paths`, the edits of all photos wait until the rename is done. */
-const carryOut = async (paths: string[] | undefined, rename: () => Promise<RenameOutcome>) => {
+const renameWithEdits = async (paths: string[] | undefined, rename: () => Promise<RenameOutcome>) => {
   const release = await holdEditorSaves(photoEditorImage(), paths);
   let follow = (path: string) => path;
   try {
@@ -72,10 +72,12 @@ const carryOut = async (paths: string[] | undefined, rename: () => Promise<Renam
   }
 };
 
+const carryOut = (...args: Parameters<typeof renameWithEdits>) => waitForMove(renameWithEdits(...args));
+
 /** Renames that the rename dialog's own undo would take back. */
 const forward = new WeakSet<LibraryChange>();
 
-const recordRename = (outcome: RenameOutcome, isForward = true) => {
+export const recordRename = (outcome: RenameOutcome, isForward = true) => {
   let done = outcome;
   let stamps = photoStamps(done.images.filter(isPhoto).map(({ to }) => to));
   const takeBack = async (isUndo: boolean) => {

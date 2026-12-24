@@ -36,7 +36,7 @@ import { refreshAlbumTree } from './albums';
 import { writeKeywords } from '../hooks/useLibraryActions';
 import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
-import { noteGonePhotos, noteNewPhotos, relocateGonePhotos } from './filterExitUndo';
+import { noteGonePhotos, noteNewPhotos, relocateGonePhotos, waitForMove } from './filterExitUndo';
 import { noteLibraryMetadataSaved } from './libraryMetadataWrites';
 import {
   forgetLibraryChanges,
@@ -554,7 +554,7 @@ export const renameFolder = async (path: string, name: string) => {
     const to = joinPath(parentFolder(from), newName);
     await followProjectRename([from], async () => {
       const run = () => invoke(Invokes.RenameFolder, { path: from, newName });
-      await moveWithEdits([from], run, () => ({ [from]: to }));
+      await waitForMove(moveWithEdits([from], run, () => ({ [from]: to })));
       return [to];
     });
     current = to;
