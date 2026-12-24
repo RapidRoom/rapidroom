@@ -368,6 +368,22 @@ describe('filtered selection after atomic metadata writes', () => {
     await unmount();
   });
 
+  it('undo of a step reaches photos of a folder that is no longer shown', async () => {
+    filteredSelection();
+    const writes: unknown[] = [];
+    mockCommand(Invokes.SetFlagForPaths, (args) => void writes.push(args));
+    const { actions, unmount } = await mountLibraryActions(vi.fn());
+    await act(async () => actions.handleSetFlag(ImageFlag.Pick, ['/a.raw']));
+    useLibraryStore.setState({ imageList: [], imageRatings: {} });
+
+    await act(() => undoLibraryChange());
+    expect(writes).toEqual([
+      { paths: ['/a.raw'], flag: ImageFlag.Pick },
+      { paths: ['/a.raw'], flag: null },
+    ]);
+    await unmount();
+  });
+
   it('undo of a rating keeps a reject that the step did not change, and brings back one it cleared', async () => {
     filteredSelection();
     const reject = (path: string) =>

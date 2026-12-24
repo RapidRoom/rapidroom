@@ -99,13 +99,10 @@ function restoreMetadata(step: StepSnapshot) {
     const groups = new Map<MetadataSnapshot[Field], string[]>();
     snapshot.forEach((value, path) => {
       // A positive rating clears Reject on disk even when its old value was unchanged.
+      const { changed } = step.get(path)!;
       const resendReject =
-        field === 'flag' &&
-        value.flag === ImageFlag.Reject &&
-        value.rating > 0 &&
-        value.rating !== current.get(path)?.rating;
-      const isWanted = step.get(path)?.changed.includes(field) && value[field] !== current.get(path)?.[field];
-      if (!isWanted && !resendReject) return;
+        field === 'flag' && value.flag === ImageFlag.Reject && value.rating > 0 && changed.includes('rating');
+      if (!changed.includes(field) && !resendReject) return;
       groups.set(value[field], [...(groups.get(value[field]) ?? []), path]);
     });
     groups.forEach((paths, value) => {
