@@ -165,7 +165,7 @@ jobs:
           deb_paths="$(dpkg-deb --fsys-tarfile "$deb" | tar -tf - | sed -e 's|^\./|/|' -e 's|/$||')"
           rpm_paths="$(rpm -qpl "$rpm")"
           for paths in "$deb_paths" "$rpm_paths"; do
-            for path in /usr/bin/rapidroom /usr/bin/rapidroom-mcp-stdio /usr/share/applications/RapidRoom.desktop /usr/share/thumbnailers/rapidroom.thumbnailer /usr/lib/RapidRoom/resources/libonnxruntime.so /usr/lib/RapidRoom/resources/libonnxruntime_providers_webgpu.so /usr/lib/RapidRoom/resources/openvino-cpu/runtime/libonnxruntime_providers_openvino_plugin.so /usr/lib/RapidRoom/resources/openvino-cpu/runtime/libopenvino_intel_cpu_plugin.so /usr/lib/RapidRoom/resources/openvino-cpu/runtime/libopenvino_intel_gpu_plugin.so; do
+            for path in /usr/bin/rapidroom /usr/bin/rapidroom-mcp-stdio /usr/share/applications/RapidRoom.desktop /usr/share/thumbnailers/rapidroom.thumbnailer /usr/lib/RapidRoom/resources/libonnxruntime.so /usr/lib/RapidRoom/resources/libonnxruntime_providers_webgpu.so /usr/lib/RapidRoom/resources/openvino-cpu/runtime/libonnxruntime_providers_openvino_plugin.so /usr/lib/RapidRoom/resources/openvino-cpu/runtime/libopenvino_c.so.2651 /usr/lib/RapidRoom/resources/openvino-cpu/runtime/libopenvino_intel_cpu_plugin.so /usr/lib/RapidRoom/resources/openvino-cpu/runtime/libopenvino_intel_gpu_plugin.so; do
               if ! grep -Fxq "$path" <<< "$paths"; then
                 echo "::error::Package is missing $path"
                 exit 1

@@ -1,6 +1,6 @@
 # Native OpenVINO runtime (CPU, with the Intel GPU plugin) for Linux builds
 
-The `native-openvino` Cargo feature is enabled by default. On **Linux x86_64**, the locally staged, verified OpenVINO 2026.5.1 plugin accelerates Best, Fast, DeepSharpen and Okeinla on Intel processors, and Okeinla on an Intel GPU when the system provides OpenCL and Intel's compute runtime. A missing, invalid or unloadable payload leaves those models on ONNX Runtime's own CPU provider. Unsupported platforms retain their existing provider. No provider, model or telemetry download is added.
+The `native-openvino` Cargo feature is enabled by default. On **Linux x86_64**, the locally staged, verified OpenVINO 2026.5.1 plugin accelerates Best, Fast, DeepSharpen and Okeinla on Intel processors (other processors call OpenVINO without the plugin, see below), and Okeinla on an Intel GPU when the system provides OpenCL and Intel's compute runtime. A missing, invalid or unloadable payload leaves those models on ONNX Runtime's own CPU provider. Unsupported platforms retain their existing provider. No provider, model or telemetry download is added.
 
 ## One ONNX Runtime, two plugins
 
@@ -17,25 +17,43 @@ Up to 2.6 the packages loaded a separate OpenVINO build of ONNX Runtime 1.24.1, 
 python3 rapidroom/openvino/check_providers.py --run /usr/lib/RapidRoom/resources
 ```
 
-**Processors that are not from Intel.** The OpenVINO plugin registers there but offers no CPU device: it only accepts Intel hardware. The provider that was built into ONNX Runtime 1.24.1 did run on AMD processors. With GPU Acceleration on, Okeinla uses an Intel graphics card through OpenVINO if there is one (not tried next to such a processor), else another Vulkan card through WebGPU; Best, Fast and DeepSharpen, and Okeinla otherwise, use ONNX Runtime's CPU provider. Best, Fast and DeepSharpen must not run on WebGPU 0.6.0: on an Arc 140V all three returned black tiles without an error. Okeinla took 0.52 s per tile there and differed from the CPU by at most 0.002 in a range of 1600. Seconds per tile on hosted runners, four threads:
+**Processors that are not from Intel.** The OpenVINO plugin registers there but offers no CPU device: it only accepts Intel hardware. OpenVINO itself has no such limit, so on those processors the app calls it without the plugin, through `libopenvino_c.so.2651` (`src-tauri/src/ai/rapidroom_openvino_direct.rs`). That is OpenVINO's own C API and uses the same libraries as the plugin. Only Best, Fast, DeepSharpen and Okeinla on the CPU use it, and only when the plugin offers no CPU device. `RAPIDROOM_OPENVINO_DIRECT=1` forces it on an Intel processor, for tests.
 
-| Model   | EPYC 7763, before | EPYC 7763, now | EPYC 9V45, before | EPYC 9V45, now |
-| ------- | ----------------- | -------------- | ----------------- | -------------- |
-| Fast    | 0.025             | 0.032-0.046    | 0.017-0.024       | 0.026          |
-| Best    | 0.092             | 0.155          | 0.045             | 0.106-0.121    |
-| Okeinla | 1.00              | 2.0            | 0.51-0.55         | 1.34-1.39      |
+- Same settings as the plugin: up to four threads, one stream and f32 precision. Without f32, OpenVINO 2026.5.1 calculates in bf16 on processors that have it (Zen 4, Zen 5, Xeons with AMX), and Okeinla's raw output then differs by up to 25 in a range of 2904, against 0.012 or less with f32.
+- If a model cannot be loaded, it uses ONNX Runtime's CPU provider. If a run fails or returns invalid values (or a flat tile, for Okeinla), the whole job is repeated once on ONNX Runtime, and denoise stays there until the GPU Acceleration setting changes. The log says so in each case.
+- The cache tag is the plugin's (`OpenVINO CPU` and the fingerprint). With f32 the two give the same bits wherever both ran on the same instruction set: AVX2 (Core Ultra 7 258V and EPYC 7763, Best and Fast) and AVX-512 (Xeon 8573C and EPYC 9V74 / 9V45, all four models).
+- With GPU Acceleration on, Okeinla still prefers a graphics card: an Intel one through OpenVINO (not tried next to such a processor), else another Vulkan card through WebGPU. Best, Fast and DeepSharpen must not run on WebGPU 0.6.0: on an Arc 140V all three returned black tiles without an error.
 
-`check_providers.py` accepts a missing OpenVINO device only on such a processor, and its result lists the plugins that ran a model.
+Seconds per tile on hosted runners, four threads, best of ten. Same photo, all three on the same machine:
+
+| Processor           | Model       | 2.6 (OpenVINO 2025.4.1) | ONNX Runtime 1.25.1 CPU | OpenVINO directly |
+| ------------------- | ----------- | ----------------------- | ----------------------- | ----------------- |
+| EPYC 7763 (AVX2)    | Best        | 0.095                   | 0.152                   | 0.094             |
+|                     | Fast        | 0.025                   | 0.029                   | 0.025             |
+|                     | DeepSharpen | 0.115                   | 0.190                   | 0.114             |
+|                     | Okeinla     | 1.04                    | 2.07                    | 1.05              |
+| EPYC 9V74 (AVX-512) | Best        | 0.079                   | 0.143                   | 0.078             |
+|                     | Fast        | 0.025                   | 0.030                   | 0.025             |
+|                     | DeepSharpen | 0.109                   | 0.187                   | 0.109             |
+|                     | Okeinla     | 0.89                    | 1.73                    | 0.89              |
+| EPYC 9V45 (AVX-512) | Best        | 0.039                   | 0.091                   | 0.039             |
+|                     | Fast        | 0.014                   | 0.021                   | 0.014             |
+|                     | DeepSharpen | 0.056                   | 0.126                   | 0.058             |
+|                     | Okeinla     | 0.47                    | 1.28                    | 0.47              |
+
+Peak memory for Okeinla was 712 MB, against about 1.4 GB on ONNX Runtime and 816 MB in 2.6.
+
+`check_providers.py` accepts a missing OpenVINO device only on such a processor. It also runs a model through the C API on every processor, and its result lists what ran.
 
 The OpenVINO plugin is verified and registered when a denoise model first needs it. ONNX Runtime would then give its CPU device to any session that names no provider, so every CPU session goes through `on_ort_cpu` (`src-tauri/src/rapidroom/runtime.rs`), which names ONNX Runtime's own CPU device. `ort`'s `CPU` execution provider doesn't do that; it only sets the memory arena. The ignored test `cpu_sessions_stay_on_onnx_runtime_after_openvino_is_registered` reads the provider from ONNX Runtime's profile; the hosted agent check runs it.
 
-The source distribution is `onnxruntime-ep-openvino==1.9.0`. The manifest pins seven original native binaries by size and SHA-256 and preserves their `$ORIGIN` dependency layout; no symlinks are needed. The native payload is **138,030,662 bytes / 131.636 MiB**, plus notices, of which `libopenvino_intel_gpu_plugin.so` is 39,652,905 bytes. Python, NPU, AUTO/HETERO/batch plugins and weights are absent. A Python interpreter is needed only to run the build-time staging tool.
+The source distributions are `onnxruntime-ep-openvino==1.9.0` and, for `libopenvino_c.so.2651` alone, Intel's `openvino==2026.5.1`, whose other libraries are byte for byte the ones in the first. The manifest pins eight original native binaries by size and SHA-256 and preserves their `$ORIGIN` dependency layout; no symlinks are needed. The native payload is **138,408,207 bytes / 131.996 MiB**, plus notices, of which `libopenvino_intel_gpu_plugin.so` is 39,652,905 bytes. Python, NPU, AUTO/HETERO/batch plugins and weights are absent. A Python interpreter is needed only to run the build-time staging tool.
 
-The GPU plugin is Apache-2.0 like the rest of OpenVINO; its oneDNN-for-GPU code and the OpenCL headers it was built with are covered by the oneDNN and runtime notice sets already shipped (the runtime notice lists the OpenCL ICD loader, headers and C++ bindings). The plugin itself is MIT (Intel). Its licence and third-party notices, the MIT ONNX Runtime licence and the 1.25.1 third-party notices are retained alongside the Apache-2.0 OpenVINO licence and runtime/oneTBB/oneDNN notice sets from [OpenVINO source `ab249a03430353404a8946c3dca889f7a469d78f`](https://github.com/openvinotoolkit/openvino/tree/ab249a03430353404a8946c3dca889f7a469d78f/licensing). The stage tool verifies and copies every notice. Local staging accepts a matching source directory. Official Linux releases also use `rapidroom/fetch-openvino.py`: a build-time-only fetch of the exact PyPI wheel pinned in `source-artifact.json`. The wheel is never installed, imported or executed; only the seven native libraries in the manifest are extracted and checked against the binary manifest. The [provider documentation](https://onnxruntime.ai/docs/execution-providers/OpenVINO-ExecutionProvider.html) describes the device options.
+The GPU plugin is Apache-2.0 like the rest of OpenVINO; its oneDNN-for-GPU code and the OpenCL headers it was built with are covered by the oneDNN and runtime notice sets already shipped (the runtime notice lists the OpenCL ICD loader, headers and C++ bindings). The plugin itself is MIT (Intel). The C API library is part of OpenVINO: the wheel it comes from carries the same Apache-2.0 licence and the same three third-party notices, byte for byte, as the ones shipped here. Its licence and third-party notices, the MIT ONNX Runtime licence and the 1.25.1 third-party notices are retained alongside the Apache-2.0 OpenVINO licence and runtime/oneTBB/oneDNN notice sets from [OpenVINO source `ab249a03430353404a8946c3dca889f7a469d78f`](https://github.com/openvinotoolkit/openvino/tree/ab249a03430353404a8946c3dca889f7a469d78f/licensing). The stage tool verifies and copies every notice. Local staging accepts a matching source directory. Official Linux releases also use `rapidroom/fetch-openvino.py`: a build-time-only fetch of the exact PyPI wheels pinned in `source-artifact.json`. The wheels are never installed, imported or executed; only the eight native libraries in the manifest are extracted and checked against the binary manifest. The [provider documentation](https://onnxruntime.ai/docs/execution-providers/OpenVINO-ExecutionProvider.html) describes the device options.
 
 ```sh
 python3 rapidroom/openvino/test_stage.py
-# Official release staging (or supply --wheel with the same checksum-pinned wheel):
+# Official release staging (or supply --wheel, once for each checksum-pinned wheel):
 python3 rapidroom/fetch-openvino.py --out src-tauri/resources/openvino-cpu/runtime \
   --appimagetool-out /local/build-tools/appimagetool.AppImage
 export APPIMAGETOOL=/local/build-tools/appimagetool.AppImage
@@ -56,7 +74,7 @@ npm run tauri build -- --no-bundle -- --locked
 
 The trip build must stage the complete CPU payload and notices before building or packaging. `build-linux-packages.py` refuses absent/incomplete staging. After Tauri/linuxdeploy finishes, it restores the verified original runtime subtree in DEB, RPM and AppImage: resource copying can flatten symlinks and deployment tools can rewrite ELF bytes, both of which startup correctly rejects. DEB metadata/checksums are regenerated; RPM is repackaged with `rpmbuild` from the restored tree with no strip, debuginfo or build-id links, so every file keeps its bytes, and with its library requirements generated from the binaries; the bundled libraries under `/usr/lib/RapidRoom` neither provide nor require anything; AppImage retains its original Type-2 runtime, rebuilds its SquashFS using a checksum-pinned `appimagetool`, and updates its desktop-integration digest. Signed or update-indexed AppImages are rejected: signing/index generation must happen after finalization. Every finished archive is reopened and all native bytes, manifest, notices and relative aliases are checked before release hashes are generated. `LINUX-PACKAGE-VERIFICATION.json` records the checks alongside release assets. A default-feature build with no staged payload is a functioning stock fallback, not an accelerated trip artifact. Inspect the packaged runtime and verify selection/inference in the built app. The output directory must be new. Stage checks fail before publication on missing/tampered binaries, unsupported ELF headers or escaped aliases; a failed copy cleans only its newly created output. The first denoise independently verifies the embedded binary/notice checksums and exact aliases, then registers the plugin. Missing, invalid or unloadable optional payloads retain the stock ORT CPU path. No global library search path is added.
 
-When the plugin loads but a model cannot initialize on it, that model uses ONNX Runtime's CPU provider. A build can explicitly omit this integration with Cargo `--no-default-features`.
+When the plugin or the C API loads but a model cannot initialize on it, that model uses ONNX Runtime's CPU provider. A build can explicitly omit this integration with Cargo `--no-default-features`.
 
 Best/Fast/DeepSharpen sessions request the OpenVINO CPU device with up to four threads and one stream. Each model's actual provider and core build information enter the sensor cache identity, preventing CPU/accelerated or mixed-fallback results from sharing a cache. Original float16 weights, tensor contracts and Sharpen default remain unchanged. This does not claim that every model graph node executes on OpenVINO.
 
