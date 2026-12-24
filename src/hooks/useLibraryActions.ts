@@ -236,7 +236,9 @@ const afterValues =
     const first = paths ? null : lead?.();
     const targets = [...selectedPaths].sort((a, b) => Number(b === first) - Number(a === first));
     // Which photos share a stack is one of the values.
-    const waits = runWhenRead(applyToStack ? undefined : expandedPaths, () => action(value, targets, option));
+    const waits = runWhenRead(applyToStack ? undefined : expandedPaths, (now) =>
+      action(value, targets.map(now), option),
+    );
     if (!waits) action(value, paths, option);
   };
 

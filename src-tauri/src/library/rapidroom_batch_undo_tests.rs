@@ -350,3 +350,19 @@ fn earlier_edits_follow_photos_that_swap_their_names() {
     assert_eq!(shots.read(0)["adjustments"]["exposure"], 2.0);
     assert_eq!(shots.read(1)["adjustments"]["exposure"], 1.0);
 }
+
+/// Another photo had the name before and is in another folder now.
+#[test]
+fn earlier_edits_come_back_when_a_photo_got_a_name_that_was_free_by_then() {
+    let edited = |exposure: f64| {
+        Some(json!({"version": 1, "rating": 0, "adjustments": {"exposure": exposure}}))
+    };
+    let shots = Shots::new(&[edited(1.0), edited(2.0)]);
+    shots.paste(939, json!({"exposure": 3.0}));
+    let [a, b] = [shots.paths[0].clone(), shots.paths[1].clone()];
+    follow_rename(&HashMap::from([(a.clone(), b.clone())]));
+    follow_rename(&HashMap::from([(b, a)]));
+    assert_eq!(swap(939, true).restored.len(), 2);
+    assert_eq!(shots.read(0)["adjustments"]["exposure"], 1.0);
+    assert_eq!(shots.read(1)["adjustments"]["exposure"], 2.0);
+}

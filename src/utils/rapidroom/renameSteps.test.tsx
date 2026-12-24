@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
+import { createElement } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { toast } from 'react-toastify';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { useLibraryActions } from '../../hooks/useLibraryActions';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
-import type { ImageFile } from '../../types/library';
+import { ImageFlag, type ImageFile } from '../../types/library';
 import type { AppSettings } from '../../types/settings';
 import { DEFAULT_RENAME_OPTIONS, type RenameOutcome } from '../batchRename';
 import { requestDateFolderMove, type DateFolderMovePreview } from '../dateFolderMoves';
@@ -258,6 +262,66 @@ it('asks again for thumbnails and camera data of names that belong to other phot
   vi.unstubAllGlobals();
 });
 
+it('an older step still reaches a renamed and undone photo when another folder is open', async () => {
+  flagStep('/p/a');
+  await rename({ a: 'x1' });
+  await undoLibraryChange();
+  useLibraryStore.setState({ imageList: [] });
+  await undoLibraryChange();
+  expect(flags).toEqual({ 'photo a': null });
+});
+
+/** The Library's own flag action, as a key press calls it. */
+const flagPhoto = (path: string) => {
+  let actions!: ReturnType<typeof useLibraryActions>;
+  const root = createRoot(document.createElement('div'));
+  const Harness = () => ((actions = useLibraryActions()), null);
+  flushSync(() => root.render(createElement(Harness)));
+  actions.handleSetFlag(ImageFlag.Pick, [path]);
+  root.unmount();
+};
+const later = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms));
+
+it.each(['rename', 'undo'])(
+  'a flag given during a swap (%s) goes to its photo, also when it is undone',
+  async (when) => {
+    const swap = { a: 'b', b: 'a' };
+    if (when === 'undo') await rename(swap);
+    let go = () => {};
+    const files = new Promise<void>((resolve) => (go = resolve));
+    const swapFiles = () => moveOnDisk(['a', 'b'].map((name, i) => ({ from: `/p/${name}`, to: `/p/${'ba'[i]}` })));
+    mockCommand(Invokes.RenameFiles, () => files.then(swapFiles));
+    mockCommand(Invokes.TakeBackRename, () => files.then(() => ({ outcome: swapFiles(), left: [] })));
+    const flagged = disk.get('/p/a')!;
+    const running = when === 'undo' ? undoLibraryChange() : rename(swap);
+    await later();
+    flagPhoto('/p/a');
+    await later();
+    expect(flags).toEqual({});
+    go();
+    await running;
+    await later();
+    expect(flags).toEqual({ [flagged]: ImageFlag.Pick });
+    await undoLibraryChange();
+    expect(flags).toEqual({ [flagged]: null });
+  },
+);
+
+it('an undo pressed after a flag that waits for a rename drops the flag, not the rename', async () => {
+  let go = () => {};
+  const files = new Promise<void>((resolve) => (go = resolve));
+  mockCommand(Invokes.RenameFiles, () => files.then(() => moveOnDisk([{ from: '/p/a', to: '/p/x1' }])));
+  const running = rename({ a: 'x1' });
+  await later();
+  flagPhoto('/p/a');
+  await undoLibraryChange();
+  go();
+  await running;
+  await later();
+  expect(flags).toEqual({});
+  expect(disk.get('/p/x1')).toBe('photo a');
+});
+
 it('an undo pressed while names are being swapped waits, and takes back the swap, not an older step', async () => {
   const before = files();
   flagStep('/p/a');
@@ -426,4 +490,25 @@ it('keeps the step while the photos cannot be read', async () => {
   await undoLibraryChange();
   expect(nextLibraryUndo()).not.toBeNull();
   expect(invoke).toHaveBeenCalledWith(Invokes.TakeBackRename, expect.objectContaining({ undo: true }));
+});
+
+it('the undo in the message of a rename never takes back another rename', async () => {
+  const undoInMessage = async (index: number) => {
+    const message = vi.mocked(toast.success).mock.calls[index][0] as unknown as (props: object) => {
+      props: { onUndo(): void };
+    };
+    message({}).props.onUndo();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+  await rename({ a: 'x1' });
+  const first = files();
+  await rename({ b: 'x2' });
+  const both = files();
+  await undoInMessage(0);
+  expect(files()).toEqual(both);
+  await undoLibraryChange();
+  await undoInMessage(1);
+  expect(files()).toEqual(first);
+  await undoInMessage(0);
+  expect(files()['/p/a']).toBe('photo a');
 });

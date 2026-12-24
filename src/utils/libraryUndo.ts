@@ -163,6 +163,7 @@ const push = (toPast: boolean, recorded: RecordedChange) =>
 const step = async (isUndo: boolean, wanted?: LibraryChange) => {
   if (unrecorded) {
     const pressedAt = Date.now();
+    if (isUndo && !wanted && isNewestWaiting(unrecorded.at)) return dropNewestWaiting();
     if (!isUndo || wanted || useUIStore.getState().activeView !== 'library') return;
     const change = await unrecorded.change;
     if (change && Date.now() - pressedAt < MAX_WAIT_MS) await step(true, change);

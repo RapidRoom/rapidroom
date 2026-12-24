@@ -9,14 +9,22 @@ import { useUIStore } from '../../store/useUIStore';
 import { followProjectRename, photoEditorImage } from '../../store/videoIntegration';
 import { Invokes } from '../../types/invokes';
 import { refreshAlbumTree } from '../albums';
+import { moveSyncSources } from '../autoSyncBatch';
 import { pathMapper, type RenameOptions, type RenameOutcome } from '../batchRename';
 import { holdEditorSaves } from '../editorAutosave';
 import { dropFilterExitUndo, noteGonePhotos, noteNewPhotos, waitForMove } from '../filterExitUndo';
 import { globalImageCache } from '../ImageLRUCache';
-import { nextLibraryUndo, recordLibraryChange, undoLibraryChange, whileUndoWaits } from '../libraryUndo';
+import {
+  nextLibraryUndo,
+  recordLibraryChange,
+  undoLibraryChange,
+  useLibraryHistory,
+  whileUndoWaits,
+} from '../libraryUndo';
 import type { LibraryChange } from '../libraryUndo';
 import { forgetNames } from '../thumbnails';
 import { photoKey, photoStamps, settleStep, type LeftPhoto } from './leftPhotos';
+import { holdRatings } from './pendingValues';
 
 // #938: renames as Library undo steps. Taking a rename back is itself a rename, in the backend too
 // (rapidroom_rename_undo.rs), so undo and redo are the same operation. Undo runs strictly in order:
@@ -31,6 +39,7 @@ const followRename = async (outcome: RenameOutcome) => {
   const mapPath = pathMapper(outcome);
   const oldPaths = outcome.images.map(({ from }) => from);
   const movedImages = new Set(oldPaths);
+  moveSyncSources(mapPath);
   dropFilterExitUndo();
   noteGonePhotos(oldPaths);
   noteNewPhotos(outcome.images.map(({ to }) => to));
@@ -72,7 +81,8 @@ const renameWithEdits = async (paths: string[] | undefined, rename: () => Promis
   }
 };
 
-const carryOut = (...args: Parameters<typeof renameWithEdits>) => waitForMove(renameWithEdits(...args));
+const carryOut = (...args: Parameters<typeof renameWithEdits>) =>
+  waitForMove(holdRatings(renameWithEdits(...args), pathMapper));
 
 /** Renames that the rename dialog's own undo would take back. */
 const forward = new WeakSet<LibraryChange>();
@@ -137,18 +147,24 @@ export const undoLastRename = async () => {
   }
 };
 
+/** For the message of one rename: does nothing once that is undone or a newer one came, so it never takes back another. */
+const undoThisRename = async (rename: LibraryChange | null) => {
+  const renames = useLibraryHistory.getState().past.filter(({ change }) => forward.has(change));
+  if (rename && renames.at(-1)?.change === rename) await undoLastRename();
+};
+
 export const renamePhotos = async (paths: string[], nameTemplate: string, options: RenameOptions) => {
   try {
     await whileUndoWaits(async () => {
       const outcome = await carryOut(paths, () =>
         invoke<RenameOutcome>(Invokes.RenameFiles, { nameTemplate, options, paths }),
       );
-      if (outcome.images.length > 0) recordRename(outcome);
+      const step = outcome.images.length > 0 ? recordRename(outcome) : null;
       toast.success(({ closeToast }) =>
         createElement(UndoToast, {
           closeToast,
           message: i18n.t('modals.renameFile.renamed', { count: outcome.files.length }),
-          onUndo: () => void undoLastRename(),
+          onUndo: () => void undoThisRename(step),
           undoLabel: i18n.t('modals.renameFile.undo'),
         }),
       );

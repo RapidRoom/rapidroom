@@ -12,18 +12,44 @@ use crate::library::two_phase_rename::{FileMove, RenameFinalization, execute_wit
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::PoisonError;
 
 /// Size and time of a photo's file. The file number is left out: some network drives and exFAT
 /// give a file another one after a while.
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 pub struct Stamp(u64, i64, u32);
+
+/// Ratings and labels that RapidRoom writes into a JPEG change its size. By the stamp after such a
+/// write: the one from before the first of them, which goes on standing for the file.
+static OWN_WRITES: LazyLock<Mutex<HashMap<Stamp, Stamp>>> = LazyLock::new(Mutex::default);
+
+/// Runs a write of the app itself into a photo's file, so that no undo takes it for a change by
+/// another program.
+pub(crate) fn own_write<R>(photo: &Path, write: impl FnOnce() -> R) -> R {
+    let before = stamp(photo);
+    let result = write();
+    if let (Ok(Some(before)), Ok(after)) = (before, fs::metadata(photo))
+        && let Ok(after) = stamp_of(&after)
+        && after != before
+    {
+        let mut writes = OWN_WRITES.lock().unwrap_or_else(PoisonError::into_inner);
+        writes.insert(after, before);
+    }
+    result
+}
+
+fn stamp_of(meta: &fs::Metadata) -> Result<Stamp, String> {
+    let modified = meta.modified().map_err(|e| e.to_string())?;
+    let (seconds, nanos) = crate::library::two_phase_rename::system_time_parts(modified);
+    Ok(Stamp(meta.len(), seconds, nanos))
+}
 
 /// `None` for a file that is gone. A folder that can't be read proves nothing.
 fn stamp(path: &Path) -> Result<Option<Stamp>, String> {
     if let Ok(meta) = fs::metadata(path) {
-        let modified = meta.modified().map_err(|e| e.to_string())?;
-        let (seconds, nanos) = crate::library::two_phase_rename::system_time_parts(modified);
-        return Ok(Some(Stamp(meta.len(), seconds, nanos)));
+        let now = stamp_of(&meta)?;
+        let writes = OWN_WRITES.lock().unwrap_or_else(PoisonError::into_inner);
+        return Ok(Some(writes.get(&now).cloned().unwrap_or(now)));
     }
     let folder = path.parent().unwrap_or(path);
     let is_gone = crate::library::rapidroom_delete::is_gone(path)
