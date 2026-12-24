@@ -686,3 +686,46 @@ pub(super) async fn render_preview_for_path(
     .await
     .map_err(|e| format!("Task execution failed: {}", e))?
 }
+
+/// Requests of which only the newest is worth its work.
+pub struct NewestRequest {
+    newest: std::sync::atomic::AtomicUsize,
+    turn: std::sync::Mutex<()>,
+}
+
+/// A slider of the Crop & Transform panel asks for the uncropped preview at every step, and the
+/// picture below it can take a second (AI Denoise mixed per mask, #314).
+pub static UNCROPPED: NewestRequest = NewestRequest::new();
+
+impl NewestRequest {
+    const fn new() -> Self {
+        Self {
+            newest: std::sync::atomic::AtomicUsize::new(0),
+            turn: std::sync::Mutex::new(()),
+        }
+    }
+
+    pub fn enter(&self) -> usize {
+        self.newest
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            + 1
+    }
+
+    /// One request at a time; `None` if a newer one came in while this one waited.
+    pub fn turn(&self, request: usize) -> Option<std::sync::MutexGuard<'_, ()>> {
+        let turn = self.turn.lock().unwrap_or_else(|e| e.into_inner());
+        (self.newest.load(std::sync::atomic::Ordering::SeqCst) == request).then_some(turn)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_request_that_waited_gives_way_to_a_newer_one() {
+    let requests = NewestRequest::new();
+    let first = requests.enter();
+    let turn = requests.turn(first).unwrap();
+    let (second, third) = (requests.enter(), requests.enter());
+    drop(turn);
+    assert!(requests.turn(second).is_none());
+    assert!(requests.turn(third).is_some());
+}
