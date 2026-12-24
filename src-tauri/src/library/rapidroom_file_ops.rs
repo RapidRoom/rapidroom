@@ -296,7 +296,8 @@ struct PlannedMove {
     dest: PathBuf,
     retain_source: bool,
     is_image: bool,
-    already_published: bool,
+    /// The target file as this move wrote it, or found it with the same content.
+    published: Option<MoveFileStamp>,
 }
 
 #[derive(Default)]
@@ -505,26 +506,27 @@ fn finish_move_bundle(
 ) -> Result<(), String> {
     // A retry may adopt an existing identical file. Check all members before
     // deleting anything, including those carried over from an earlier attempt.
-    let verify = |member: &PlannedMove| {
-        verify_published_move(member)
-            .map_err(|e| format!("Cannot verify {}: {e}", member.dest.display()))
+    // Photos can take long, so the app's sidecar writers do not wait for them.
+    let cannot_verify = |member: &PlannedMove, e| {
+        let dest = member.dest.display();
+        format!("Cannot verify {dest}: {e}")
     };
-    let verified: Vec<_> = bundle
-        .members
-        .iter()
-        .map(verify)
-        .collect::<Result<_, _>>()?;
+    let mut verified = Vec::with_capacity(bundle.members.len());
+    for member in &bundle.members {
+        let photo = member.is_image.then(|| verify_published_move(member));
+        verified.push(photo.transpose().map_err(|e| cannot_verify(member, e))?);
+    }
 
-    sync_move_publication(&bundle, dest_dir)?;
+    sync_move_publication(&bundle.members, dest_dir)?;
     let unchanged =
         |path: &Path, stamp: &MoveFileStamp| move_file_stamp(path).is_ok_and(|now| &now == stamp);
     // Journal the verified images before unlinking any companion in this bundle.
     if let Some(receipts) = receipts {
-        for (member, (source_stamp, dest_stamp)) in bundle.members.iter().zip(&verified) {
-            if !member.is_image
-                || member.retain_source
-                || crate::integrations::immich::is_remote(&member.source)
-            {
+        for (member, stamps) in bundle.members.iter().zip(&verified) {
+            let Some((source_stamp, dest_stamp)) = stamps else {
+                continue;
+            };
+            if member.retain_source || crate::integrations::immich::is_remote(&member.source) {
                 continue;
             }
             if !unchanged(&member.dest, dest_stamp) || !unchanged(&member.source, source_stamp) {
@@ -537,6 +539,14 @@ fn finish_move_bundle(
                 .map_err(|e| format!("Cannot record move of {}: {e}", member.source.display()))?;
         }
     }
+    let _writers = move_sidecars::hold_writers(&bundle.members);
+    for (member, stamps) in bundle.members.iter().zip(&mut verified) {
+        if stamps.is_none() {
+            let settled = move_sidecars::settle(member, dest_dir);
+            *stamps = Some(settled.map_err(|e| cannot_verify(member, e))?);
+        }
+    }
+    let verified = verified.into_iter().flatten();
     for (member, (source_stamp, dest_stamp)) in bundle.members.into_iter().zip(verified) {
         if member.retain_source {
             continue;
@@ -571,8 +581,8 @@ fn finish_move_bundle(
     Ok(())
 }
 
-fn sync_move_publication(bundle: &MoveBundle, dest_dir: &Path) -> Result<(), String> {
-    for member in &bundle.members {
+fn sync_move_publication(members: &[PlannedMove], dest_dir: &Path) -> Result<(), String> {
+    for member in members {
         #[cfg(windows)]
         {
             // Windows needs write access to flush a file. Read-only ("protected") photos can't be
@@ -623,11 +633,33 @@ fn sync_move_publication(bundle: &MoveBundle, dest_dir: &Path) -> Result<(), Str
     Ok(())
 }
 
-fn copy_and_publish(
+fn publish_move(
+    member: &mut PlannedMove,
+    link_fn: &mut impl FnMut(&Path, &Path) -> std::io::Result<()>,
+    copy_fn: &mut impl FnMut(&Path, &Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    if member.published.is_some() {
+        return Ok(());
+    }
+    if !member.retain_source {
+        let stamp = move_file_stamp(&member.source)?;
+        if link_fn(&member.source, &member.dest).is_ok() {
+            member.published = Some(stamp);
+            return Ok(());
+        }
+    }
+    let temp = verified_copy(&member.source, &member.dest, copy_fn)?;
+    let file = temp.persist_noclobber(&member.dest).map_err(|e| e.error)?;
+    member.published = Some(open_move_file_stamp(&file)?);
+    Ok(())
+}
+
+/// A checked copy of `source` next to `dest`, not yet under that name.
+fn verified_copy(
     source: &Path,
     dest: &Path,
     copy_fn: &mut impl FnMut(&Path, &Path) -> std::io::Result<()>,
-) -> std::io::Result<()> {
+) -> std::io::Result<tempfile::NamedTempFile> {
     let dest_parent = dest
         .parent()
         .ok_or_else(|| std::io::Error::other("Destination has no parent"))?;
@@ -638,8 +670,7 @@ fn copy_and_publish(
     if !transfer::identical(source, temp.path())? {
         return Err(transfer::copy_mismatch(source));
     }
-    temp.persist_noclobber(dest).map_err(|e| e.error)?;
-    Ok(())
+    Ok(temp)
 }
 
 #[cfg(test)]
@@ -852,15 +883,16 @@ fn move_files_locked(
                             &unique_source_images,
                         ));
 
-                let already_published = match fs::symlink_metadata(&dest_file_path) {
+                let published = match fs::symlink_metadata(&dest_file_path) {
                     Ok(meta)
                         if meta.is_file()
+                            && let Ok(stamp) = move_file_stamp(&dest_file_path)
                             && transfer::identical(file_to_move, &dest_file_path)
                                 .unwrap_or(false) =>
                     {
-                        true
+                        Some(stamp)
                     }
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
                     _ => {
                         let detail = if is_xmp {
                             " (XMP sidecar contents differ)"
@@ -897,7 +929,7 @@ fn move_files_locked(
                     dest: dest_file_path,
                     retain_source,
                     is_image: file_to_move == source_image_path,
-                    already_published,
+                    published,
                 });
             }
         }
@@ -941,14 +973,8 @@ fn move_files_locked(
         // remaining copy if the source disappeared during the move.
         bundle.members.sort_by_key(|member| member.is_image);
         result = (|| {
-            for member in &bundle.members {
-                if member.already_published {
-                    continue;
-                }
-                if !member.retain_source && link_fn(&member.source, &member.dest).is_ok() {
-                    continue;
-                }
-                copy_and_publish(&member.source, &member.dest, &mut copy_fn).map_err(|e| {
+            for member in &mut bundle.members {
+                publish_move(member, &mut link_fn, &mut copy_fn).map_err(|e| {
                     format!(
                         "Move failed during copy for {}: {e}",
                         member.source.display()
@@ -970,6 +996,9 @@ fn move_files_locked(
 
 #[path = "rapidroom_move_undo.rs"]
 pub mod move_undo;
+
+#[path = "rapidroom_move_sidecars.rs"]
+mod move_sidecars;
 
 pub(crate) type DeletionPlan = (Vec<PathBuf>, HashSet<String>);
 
@@ -3492,10 +3521,11 @@ mod associated_xmp_sidecar_tests {
             },
         );
 
-        assert!(result.is_err());
-        assert!(renames.is_empty());
-        assert_eq!(fs::read(&sidecar).unwrap(), b"new edit");
-        assert_eq!(fs::read(&image).unwrap(), b"raw");
+        assert_eq!(result, Ok(()));
+        assert_eq!(renames.len(), 1);
+        assert!(!sidecar.exists() && !image.exists());
+        assert_eq!(fs::read(dst.join("IMG.ARW.rrdata")).unwrap(), b"new edit");
+        assert_eq!(fs::read(dst.join("IMG.ARW")).unwrap(), b"raw");
     }
 
     #[test]
@@ -3698,7 +3728,7 @@ mod associated_xmp_sidecar_tests {
             dest: dest.clone(),
             retain_source: false,
             is_image: true,
-            already_published: true,
+            published: Some(move_file_stamp(&dest).unwrap()),
         };
         let (_, verified) = verify_published_move(&member).unwrap();
         fs::rename(&dest, dir.path().join("published.ARW")).unwrap();
