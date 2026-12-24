@@ -18,14 +18,15 @@ import {
 } from '../../../utils/editorAutosave';
 import { globalImageCache } from '../../../utils/ImageLRUCache';
 import { modalRoot } from '../../../utils/modalRoot';
+import { startBatchEdit, undoBatchEdit, type BatchEdit } from '../../../utils/rapidroom/batchEdits';
 import { recordRecentPreset } from '../../../utils/rapidroom/recentPresets';
-import { applyStyleToSelection, undoStyleSelection, type StyleEdit } from '../../../utils/rapidroom/batchStyles';
+import { applyStyleToSelection, type StyleEdit } from '../../../utils/rapidroom/batchStyles';
 import { loadSavedHistory } from '../../../utils/savedHistory';
 
 type BatchDialog =
   | { kind: 'pick'; paths: string[]; presets: Preset[] }
   | { kind: 'large' | 'full'; count: number; answer(confirmed: boolean): void }
-  | { kind: 'progress'; phase: 'reading' | 'writing' | 'undo'; current: number; total: number; cancel?(): void };
+  | { kind: 'progress'; phase: 'reading' | 'writing'; current: number; total: number; cancel?(): void };
 
 const useBatchDialog = create<{ dialog: BatchDialog | null }>(() => ({ dialog: null }));
 const show = (dialog: BatchDialog | null) => useBatchDialog.setState({ dialog });
@@ -73,38 +74,6 @@ async function settlePhotoWrites() {
   await waitForPendingEditorSaves();
 }
 
-async function undo(edits: StyleEdit[]) {
-  if (busy) return;
-  busy = true;
-  show({ kind: 'progress', phase: 'undo', current: 0, total: edits.length });
-  try {
-    await settlePhotoWrites();
-    const loading = photoStillOpening(edits.map(({ path }) => path));
-    const result = await undoStyleSelection(
-      edits.filter(({ path }) => path !== loading),
-      i18n.t('batchStyles.undoHistory'),
-      {
-        progress: (_phase, current, total) => show({ kind: 'progress', phase: 'undo', current, total }),
-        updated: updatePhoto,
-      },
-    );
-    if (loading) result.failed.push({ path: loading, error: OPENING_ERROR });
-    const message = [
-      i18n.t('batchStyles.restored', { count: result.succeeded.length }),
-      result.failed.length > 0 && i18n.t('batchStyles.failed', { count: result.failed.length }),
-    ]
-      .filter(Boolean)
-      .join(' · ');
-    toast(message);
-    reportFailures(result.failed);
-  } catch (error) {
-    toast.error(String(error));
-  } finally {
-    busy = false;
-    show(null);
-  }
-}
-
 export async function runBatchStyle(paths: string[], preset: Preset): Promise<void> {
   if (busy) return;
   busy = true;
@@ -116,7 +85,8 @@ export async function runBatchStyle(paths: string[], preset: Preset): Promise<vo
   try {
     await settlePhotoWrites();
     const loading = photoStillOpening(paths);
-    const result = await applyStyleToSelection(
+    let step: BatchEdit | null = null;
+    const applying = applyStyleToSelection(
       loading ? paths.filter((path) => path !== loading) : paths,
       preset,
       i18n.t('batchStyles.history', { name: preset.name }),
@@ -125,11 +95,17 @@ export async function runBatchStyle(paths: string[], preset: Preset): Promise<vo
         progress,
         confirm: (kind, count) => new Promise((answer) => show({ kind, count, answer })),
         updated: updatePhoto,
+        startWriting: () => {
+          step = startBatchEdit('style', paths, false)!;
+          void step.finish(applying);
+          return { batches: [{ id: step.id, undone: false }] };
+        },
       },
     );
+    const result = await applying;
     if (loading && !(result.canceled && !result.succeeded.length && !result.failed.length))
       result.failed.push({ path: loading, error: OPENING_ERROR });
-    const { succeeded, failed, skipped, canceled, edits } = result;
+    const { succeeded, failed, skipped, canceled } = result;
     if (canceled && !succeeded.length && !failed.length && !skipped) return;
     const message = [
       i18n.t('batchStyles.applied', { count: succeeded.length }),
@@ -146,7 +122,7 @@ export async function runBatchStyle(paths: string[], preset: Preset): Promise<vo
           <UndoToast
             message={message}
             undoLabel={i18n.t('contextMenus.editor.undo')}
-            onUndo={() => void undo(edits)}
+            onUndo={() => step && void undoBatchEdit(step).catch((error) => toast.error(String(error)))}
             closeToast={closeToast}
           />
         ),
@@ -236,9 +212,7 @@ export default function BatchStyleDialog() {
           <span>
             {dialog.phase === 'reading'
               ? t('batchStyles.reading', { current: dialog.current, total: dialog.total })
-              : dialog.phase === 'undo'
-                ? t('batchStyles.undoing', { current: dialog.current, total: dialog.total })
-                : t('batchStyles.writing', { current: dialog.current, total: dialog.total })}
+              : t('batchStyles.writing', { current: dialog.current, total: dialog.total })}
           </span>
           <progress className="mt-2 block w-full" max={Math.max(1, dialog.total)} value={dialog.current} />
         </div>

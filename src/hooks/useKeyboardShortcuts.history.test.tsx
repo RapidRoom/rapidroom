@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { debouncedSave, debouncedSetHistory, useEditorActions } from './useEditorActions';
+import { recordLibraryChange, useLibraryHistory } from '../utils/libraryUndo';
 import { executeAppAction } from '../utils/appActions';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
@@ -129,3 +130,20 @@ it.each(['shortcut', 'panel'])(
     expect(activeStyleStack()).toBeNull();
   },
 );
+
+it("Ctrl+Z in the Editor takes back a newer Library change before the photo's own edit", async () => {
+  await act(async () => actions.setAdjustments({ exposure: 0.7 }, 'Exposure'));
+  vi.advanceTimersByTime(10);
+  const undo = vi.fn(() => Promise.resolve(true));
+  recordLibraryChange({ label: 'Paste', undo, redo: vi.fn() });
+  const pressUndo = () =>
+    act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyZ', key: 'z', ctrlKey: true, bubbles: true }));
+    });
+  await pressUndo();
+  expect(undo).toHaveBeenCalledTimes(1);
+  expect(useEditorStore.getState().adjustments.exposure).toBe(0.7);
+  await pressUndo();
+  expect(useEditorStore.getState().adjustments.exposure).toBe(0);
+  useLibraryHistory.setState({ past: [], future: [] });
+});

@@ -69,7 +69,11 @@ describe('useEditorActions.handlePasteAdjustments', () => {
     expect(() => actions.handlePasteAdjustments(['/photos/a.raw'])).not.toThrow();
 
     expect(applied).toEqual([
-      { paths: ['/photos/a.raw'], adjustments: expect.objectContaining({ exposure: 1, contrast: 20 }) },
+      {
+        paths: ['/photos/a.raw'],
+        adjustments: expect.objectContaining({ exposure: 1, contrast: 20 }),
+        batches: [{ id: expect.any(Number), undone: false }],
+      },
     ]);
     await Promise.resolve();
     expect(useProcessStore.getState().isPasted).toBe(true);
@@ -185,6 +189,7 @@ describe('useEditorActions.handlePasteAdjustments', () => {
       {
         paths: ['/photos/a.raw'],
         adjustments: { exposure: 1, baselineExposure: false, cameraExposureCompensation: false },
+        batches: [{ id: expect.any(Number), undone: false }],
       },
     ]);
     await unmount();
@@ -212,6 +217,7 @@ describe('useEditorActions.handlePasteAdjustments', () => {
       {
         paths: ['/photos/a.raw'],
         adjustments: { exposure: 1, baselineExposure: false, cameraExposureCompensation: false },
+        batches: [{ id: expect.any(Number), undone: false }],
       },
     ]);
     await unmount();

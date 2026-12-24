@@ -9,6 +9,7 @@ use crate::decode::image_loader;
 use crate::library::file_ops::{
     ensure_card_writable, ensure_card_writable_for_paths, is_card_read_only_path, write_file_atomic,
 };
+use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
 use crate::library::rapidroom_history::{Actor, append_history_locked, emit_warning};
 use crate::library::tagging::COLOR_TAG_PREFIX;
 use crate::library::thumbnails::{
@@ -89,19 +90,22 @@ pub async fn save_metadata_and_update_thumbnail(
     adjustments: Value,
     history_kind: Option<crate::metadata::history::Kind>,
     history_label: Option<String>,
+    batches: Option<Vec<BatchMark>>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        save_metadata_and_update_thumbnail_blocking(
-            path,
-            adjustments,
-            None,
-            crate::metadata::history::Record {
-                kind: history_kind.unwrap_or(crate::metadata::history::Kind::Edit),
-                label: history_label,
-            },
-            app_handle,
-        )
+        in_batch(&batches.unwrap_or_default(), &path.clone(), || {
+            save_metadata_and_update_thumbnail_blocking(
+                path,
+                adjustments,
+                None,
+                crate::metadata::history::Record {
+                    kind: history_kind.unwrap_or(crate::metadata::history::Kind::Edit),
+                    label: history_label,
+                },
+                app_handle,
+            )
+        })
         .map(|_| ())
     })
     .await
@@ -112,9 +116,11 @@ pub async fn save_metadata_and_update_thumbnail(
 pub async fn apply_adjustments_to_paths(
     paths: Vec<String>,
     adjustments: Value,
+    batches: Option<Vec<BatchMark>>,
     app_handle: AppHandle,
 ) -> Result<BatchSidecarResult, String> {
     ensure_card_writable_for_paths(&paths)?;
+    let batches = batches.unwrap_or_default();
     let state = app_handle.state::<AppState>();
     add_to_thumbnail_queue(&state, paths.len(), &app_handle);
 
@@ -132,15 +138,16 @@ pub async fn apply_adjustments_to_paths(
         let thumbnails = stream_thumbnail_regeneration(&app_handle, &settings);
         paths
             .par_iter()
-            .for_each_with(
-                thumbnails,
-                |thumbnails, path| match apply_adjustments_to_path(
-                    path,
-                    &adjustments,
-                    regenerates_ai,
-                    &settings,
-                    lens_db,
-                ) {
+            .for_each_with(thumbnails, |thumbnails, path| {
+                match in_batch(&batches, path, || {
+                    apply_adjustments_to_path(
+                        path,
+                        &adjustments,
+                        regenerates_ai,
+                        &settings,
+                        lens_db,
+                    )
+                }) {
                     Ok((needs_ai_work, warning)) => {
                         emit_warning(&app_handle, path, warning);
                         if needs_ai_work {
@@ -156,8 +163,8 @@ pub async fn apply_adjustments_to_paths(
                             error,
                         });
                     }
-                },
-            );
+                }
+            });
 
         if regenerates_ai {
             crate::ai::jobs::enqueue(&app_handle, &ai_work.into_inner().unwrap(), false);
@@ -174,10 +181,12 @@ pub async fn apply_adjustments_to_paths(
 pub async fn reset_adjustments_for_paths(
     paths: Vec<String>,
     to_neutral: Option<bool>,
+    batches: Option<Vec<BatchMark>>,
     app_handle: AppHandle,
 ) -> Result<BatchSidecarResult, String> {
     ensure_card_writable_for_paths(&paths)?;
     let to_neutral = to_neutral.unwrap_or(false);
+    let batches = batches.unwrap_or_default();
     let state = app_handle.state::<AppState>();
     add_to_thumbnail_queue(&state, paths.len(), &app_handle);
 
@@ -188,11 +197,10 @@ pub async fn reset_adjustments_for_paths(
         let thumbnails = stream_thumbnail_regeneration(&app_handle, &settings);
         paths
             .par_iter()
-            .for_each_with(
-                thumbnails,
-                |thumbnails, path| match reset_adjustments_for_path(
-                    path, to_neutral, &settings, lens_db,
-                ) {
+            .for_each_with(thumbnails, |thumbnails, path| {
+                match in_batch(&batches, path, || {
+                    reset_adjustments_for_path(path, to_neutral, &settings, lens_db)
+                }) {
                     Ok(warning) => {
                         emit_warning(&app_handle, path, warning);
                         result.lock().unwrap().succeeded.push(path.clone());
@@ -205,8 +213,8 @@ pub async fn reset_adjustments_for_paths(
                             error,
                         });
                     }
-                },
-            );
+                }
+            });
         let result = result.into_inner().unwrap();
         if !result.succeeded.is_empty() {
             crate::ai::jobs::resolve(&app_handle, &result.succeeded);
@@ -251,9 +259,11 @@ pub fn run_batch_workers<T: Send>(items: impl Iterator<Item = T> + Send, work: i
 #[tauri::command]
 pub async fn apply_auto_lens_correction_to_paths(
     paths: Vec<String>,
+    batches: Option<Vec<BatchMark>>,
     app_handle: tauri::AppHandle,
 ) -> Result<BatchSidecarResult, String> {
     ensure_card_writable_for_paths(&paths)?;
+    let batches = batches.unwrap_or_default();
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
     let lens_db = crate::adjustments::lens_correction::database();
 
@@ -263,11 +273,10 @@ pub async fn apply_auto_lens_correction_to_paths(
         let result = std::sync::Mutex::new(BatchSidecarResult::default());
         paths
             .par_iter()
-            .for_each_with(
-                thumbnails,
-                |thumbnails, path| match apply_auto_lens_correction_to_path(
-                    path, &settings, lens_db,
-                ) {
+            .for_each_with(thumbnails, |thumbnails, path| {
+                match in_batch(&batches, path, || {
+                    apply_auto_lens_correction_to_path(path, &settings, lens_db)
+                }) {
                     Ok(warning) => {
                         emit_warning(&app_handle, path, warning);
                         result.lock().unwrap().succeeded.push(path.clone());
@@ -280,8 +289,8 @@ pub async fn apply_auto_lens_correction_to_paths(
                             error,
                         });
                     }
-                },
-            );
+                }
+            });
         result.into_inner().unwrap()
     })
     .await
@@ -292,6 +301,7 @@ const FULL_DECODE_WORKER_THREADS: usize = 2;
 
 async fn update_sidecars_from_images(
     paths: Vec<String>,
+    batches: Option<Vec<BatchMark>>,
     app_handle: AppHandle,
     operation: &'static str,
     fast_decode: bool,
@@ -324,6 +334,7 @@ async fn update_sidecars_from_images(
 
         let gpu_context = get_or_init_gpu_context(&state, &app_handle).ok();
 
+        let batches = batches.unwrap_or_default();
         let failed = std::sync::Mutex::new(Vec::new());
         let process = |path: &String| {
             let loaded_image =
@@ -369,13 +380,15 @@ async fn update_sidecars_from_images(
                         &mut existing_metadata.adjustments,
                     );
 
-                    let existing_metadata = publish_analyzed_adjustments(
-                        &sidecar_path,
-                        &source_path,
-                        source_hash,
-                        &snapshot,
-                        existing_metadata,
-                    )?;
+                    let existing_metadata = in_batch(&batches, path, || {
+                        publish_analyzed_adjustments(
+                            &sidecar_path,
+                            &source_path,
+                            source_hash,
+                            &snapshot,
+                            existing_metadata,
+                        )
+                    })?;
 
                     if enable_xmp_sync {
                         sync_metadata_to_xmp(
@@ -458,11 +471,13 @@ async fn update_sidecars_from_images(
 pub async fn apply_auto_adjustments_to_paths(
     paths: Vec<String>,
     mode: Option<AutoAdjustMode>,
+    batches: Option<Vec<BatchMark>>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
     let mode = mode.unwrap_or_default();
     update_sidecars_from_images(
         paths,
+        batches,
         app_handle,
         "auto adjustments",
         true,
@@ -505,10 +520,12 @@ pub async fn apply_auto_adjustments_to_paths(
 #[tauri::command]
 pub async fn apply_auto_straighten_to_paths(
     paths: Vec<String>,
+    batches: Option<Vec<BatchMark>>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
     update_sidecars_from_images(
         paths,
+        batches,
         app_handle,
         "auto straighten",
         false,

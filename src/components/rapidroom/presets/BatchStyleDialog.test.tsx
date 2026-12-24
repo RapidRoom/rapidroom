@@ -16,13 +16,16 @@ import type { ImageFile } from '../../../types/library';
 import { buildBatchStyleMenu } from '../../../hooks/rapidroom/useBatchStyleMenu';
 import { usePresetCatalog } from '../../../store/usePresetCatalog';
 import { useRecentPresetsStore } from '../../../utils/rapidroom/recentPresets';
+import { nextLibraryRedo, nextLibraryUndo, useLibraryHistory } from '../../../utils/libraryUndo';
 import overlay from '../../../i18n/locales/rapidroom/en.json';
 import BatchStyleDialog, { runBatchStyle } from './BatchStyleDialog';
 
 const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto');
 const { TextEncoder } = await vi.importActual<{ TextEncoder: typeof globalThis.TextEncoder }>('node:util');
 
-const { toast } = vi.hoisted(() => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
+const { toast } = vi.hoisted(() => ({
+  toast: Object.assign(vi.fn(), { error: vi.fn(), info: vi.fn(), dismiss: vi.fn(), isActive: () => false }),
+}));
 vi.mock('react-toastify', () => ({ toast }));
 
 const warm: Preset = { id: 'warm', name: 'Warm', presetType: 'style', adjustments: { exposure: 1 } };
@@ -47,6 +50,7 @@ interface Write {
 }
 
 const disk = new Map<string, string>();
+const batch = new Map<string, { before: string; after: string }>();
 const reads = vi.fn();
 const writes = vi.fn();
 let root: Root;
@@ -105,6 +109,8 @@ beforeEach(async () => {
     },
   });
   toast.mockClear();
+  toast.info.mockClear();
+  useLibraryHistory.setState({ past: [], future: [] });
   disk.clear();
   reads.mockReset();
   writes.mockReset();
@@ -115,7 +121,23 @@ beforeEach(async () => {
     const before = JSON.parse(saved) as Saved;
     return { saved, adjustments: before.adjustments, record: before.appliedPreset, size, cameraModel: null };
   });
-  mockCommand('write_batch_style_photos', (args) => writes(args?.edits));
+  mockCommand('write_batch_style_photos', (args) => {
+    const result = writes(args?.edits);
+    const succeeded: string[] = result.succeeded ?? [];
+    for (const { path, expected, next } of args?.edits as Write[])
+      if (succeeded.includes(path)) batch.set(path, { before: expected, after: next });
+    return result;
+  });
+  // Like rapidroom_batch_undo.rs.
+  batch.clear();
+  mockCommand('count_batch_edits', () => batch.size);
+  mockCommand('swap_batch_edits', () => {
+    const [restored, edited] = [true, false].map((isSame) =>
+      [...batch.keys()].filter((path) => (disk.get(path) === batch.get(path)!.after) === isSame),
+    );
+    restored.forEach((path) => disk.set(path, batch.get(path)!.before));
+    return { restored, skipped: edited.length, failed: [] };
+  });
   writes.mockImplementation((edits: Write[]) => {
     const failed: { path: string; error: string }[] = [];
     const succeeded = edits
@@ -213,8 +235,9 @@ it('applies to each remaining baseline like Develop, reports partial failure and
   expect(toast.error).toHaveBeenCalledWith('failed.jpg: read-only');
   expect(host.textContent).toContain('1 skipped (3 Styles)');
   await click('Undo');
-  await until(() => expect(toast).toHaveBeenLastCalledWith('Restored 2 photos'));
-  expect(disk).toEqual(originals);
+  await until(() => expect(disk).toEqual(originals));
+  expect(nextLibraryUndo()).toBeNull();
+  expect(nextLibraryRedo()?.label).toBe('Apply a Style to 2 photos');
 });
 
 it('allows cancellation during an in-flight chunk and starts no later writes', async () => {
@@ -275,7 +298,7 @@ it('offers recent and favorite Styles and an All picker, excluding Tools and vid
   expect(reads.mock.calls).toEqual([[a]]);
 });
 
-it('Undo keeps a photo edited after the batch and names it', async () => {
+it('Undo keeps a photo edited after the batch and says so', async () => {
   const operation = start([a, b]);
   await act(async () => operation);
   const edited = JSON.stringify({ adjustments: controls(5), appliedPreset: null });
@@ -290,8 +313,9 @@ it('Undo keeps a photo edited after the batch and names it', async () => {
     ),
   );
   await click('Undo');
-  await until(() => expect(toast).toHaveBeenLastCalledWith('Restored 1 photo · 1 failed'));
-  expect(toast.error).toHaveBeenLastCalledWith('b.jpg: changed');
+  await until(() =>
+    expect(toast.info).toHaveBeenCalledWith('1 photo was edited, moved or deleted since and was left alone'),
+  );
   expect(disk.get(b)).toBe(edited);
   expect(disk.get(a)).toBe('{"adjustments":null,"appliedPreset":null}');
 });
