@@ -297,7 +297,11 @@ function MenuItem({ option, path, hideContextMenu, iconSlot }: MenuItemProps) {
       >
         <div className="flex items-center gap-3">
           {option.color && <div className="w-3 h-3 rounded-full" style={{ backgroundColor: option.color }}></div>}
-          {option.icon ? <option.icon size={16} /> : iconSlot && !option.color && <span className="w-4 shrink-0" />}
+          {option.icon ? (
+            <option.icon className="shrink-0" size={16} />
+          ) : (
+            iconSlot && !option.color && <span className="w-4 shrink-0" />
+          )}
           <span>{option.label}</span>
         </div>
         <Shortcut keys={shortcut['data-shortcut']} className="ms-3" />

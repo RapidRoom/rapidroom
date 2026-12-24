@@ -402,6 +402,7 @@
         "showOriginal": "Rodyti originalą (B)"
       }
     },
+    "changeSkippedLoading": "Nuotrauka dar atveriama, todėl niekas nepakeista. Bandykite dar kartą, kai ji bus įkelta.",
     "pasteSkippedLoading": "Į dar atveriamą nuotrauką neįklijuota. Įklijuokite dar kartą, kai ji bus įkelta.",
     "toasts": {
       "embeddedPreview": "RapidRoom nepavyko iškoduoti šio RAW failo, todėl matote ir redaguojate įterptą fotoaparato JPEG peržiūrą. Tikėkitės prastesnės kokybės ir mažesnės redagavimo atsargos nei tikro RAW."

@@ -7,6 +7,7 @@ import Text from '../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
 import { lookTargetOf, useVideoStore } from '../../store/useVideoStore';
 import { mediaOf } from '../../utils/video/model';
+import PhotoPanelFrame from '../rapidroom/PhotoPanelFrame';
 
 type LookNeed = 'clip' | 'media';
 
@@ -52,7 +53,7 @@ export default function LookPanelFrame({
     return target.id === video.editorItemId ? 'target' : 'pending';
   });
 
-  if (state === 'photo') return <>{children}</>;
+  if (state === 'photo') return <PhotoPanelFrame>{children}</PhotoPanelFrame>;
 
   if (state === 'offline') return <PanelNotice message="video.lookTarget.offline" />;
 

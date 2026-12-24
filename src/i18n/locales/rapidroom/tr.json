@@ -365,6 +365,7 @@
         "none": "Puan yok"
       }
     },
+    "changeSkippedLoading": "Fotoğraf hâlâ açılıyor, bu yüzden hiçbir şey değiştirilmedi. Yüklendiğinde yeniden deneyin.",
     "pasteSkippedLoading": "Hâlâ açılmakta olan fotoğrafa yapıştırılmadı. Yüklendiğinde yeniden yapıştırın.",
     "presets": {
       "applied": "Uygulanan ön ayar",
