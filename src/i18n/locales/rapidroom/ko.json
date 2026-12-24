@@ -603,8 +603,10 @@
       "dateMismatchCount": "{{count}} date mismatches"
     },
     "importCatalog": {
+      "comparingValues": "RapidRoom에 설정된 값과 비교하는 중…",
       "keepValues": "RapidRoom에서 설정한 값 유지",
       "keptNotSent": "유지한 값은 여기서 변경하기 전까지 Lightroom으로 보내지 않습니다.",
+      "replacesValues": "RapidRoom의 다른 값이 대체됩니다. 이 작업은 되돌릴 수 없습니다.",
       "startFromEditsTooltip": "RapidRoom에서 아직 편집하지 않은 사진은 자르기, 수평 맞추기, 마스크, 렌즈 프로필을 포함한 Lightroom 편집에서 시작합니다. 잡티 제거, AI 마스크, 카메라 프로필은 옮겨지지 않습니다.",
       "useValues": "{{app}}의 값 사용",
       "valuesDiffer_other": "사진 {{count}}장의 평점, 플래그, 라벨, 텍스트 또는 위치가 RapidRoom과 {{app}}에서 서로 다릅니다."

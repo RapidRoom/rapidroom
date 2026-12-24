@@ -115,7 +115,7 @@ impl Library {
     }
 
     fn conflicts(&self) -> Value {
-        serde_json::to_value(preview(self.app, &self.path).unwrap()).unwrap()["conflicts"].clone()
+        json!(count(self.app, &self.path, &AtomicBool::new(false)).unwrap())
     }
 
     fn import(&self, options: Value, base: Option<PhotoBase>, linked: bool) -> Done {
@@ -468,4 +468,113 @@ fn an_xmp_that_was_not_read_yet_counts() {
     crate::metadata::xmp::configure(&settings(false));
     assert_eq!((asked, saved), (json!(1), 5));
     assert_eq!(library.sent(&recorded(&done)), None);
+}
+
+#[test]
+fn counting_stops_with_the_window() {
+    let library = Library::new(SourceApp::Lightroom);
+    library.rate(2);
+    library.here(|m| apply_user_rating(m, 5));
+    let path = library.path.to_string_lossy().into_owned();
+    let counted = |id: &str| {
+        let count = import_catalog_conflicts(library.app, path.clone(), id.into());
+        tauri::async_runtime::block_on(count).unwrap()
+    };
+    preview(library.app, &library.path).unwrap();
+    assert_eq!(counted("open"), Some(1));
+    import_catalog_stop_counting(Some("closed".into()));
+    assert_eq!(counted("closed"), None);
+    assert_eq!(counted("closed"), Some(1));
+}
+
+/// A sync that is cancelled after a photo must leave both records of it, the
+/// import's and the link's, at the same state.
+#[test]
+fn a_cancelled_sync_does_not_lose_a_kept_rating() {
+    let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
+    // One thread, so the first photo is done and the second is not.
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(1)
+        .build()
+        .unwrap();
+    pool.install(|| {
+        let library = Library::new(SourceApp::Lightroom);
+        library.rate(2);
+        library.sql(
+            "INSERT INTO AgLibraryFile (id_local, folder, baseName, extension) VALUES (2, 1, 'photo2', 'tif');
+            INSERT INTO Adobe_images (id_local, rootFile, rating) VALUES (2, 2, 3);",
+        );
+        std::fs::write(library.dir.path().join("photo2.tif"), camera_file(0)).unwrap();
+        library.here(|m| apply_user_rating(m, 5));
+        let photo = library.photo().to_string_lossy().into_owned();
+        let data = library.dir.path().join("data");
+        let key = lrbridge::catalog_key(&library.path);
+        crate::catalog::TEST_DATA_DIR.set(Some(data));
+        let sync = || {
+            let done = AtomicUsize::new(0);
+            let report = run_until(
+                library.app,
+                &library.path,
+                ApplyOptions::default(),
+                &|current, _| done.store(current, Ordering::Relaxed),
+                &|| done.load(Ordering::Relaxed) > 0,
+            )
+            .unwrap();
+            assert!(report.cancelled);
+            assert_eq!(report.matched, 1);
+        };
+        // The first import, as it leaves both records when it completes.
+        sync();
+        let first = library.import(json!({}), None, false);
+        let states = lightroom_photos(std::slice::from_ref(&first), &HashMap::new());
+        lrbridge::record_lightroom_state(&library.path, &states).unwrap();
+        assert_eq!(lrbridge::load_base(&key).photos[&photo].values.rating, 5);
+        linked::link(linked::LinkedCatalog {
+            app: library.app,
+            path: library.path.to_string_lossy().into_owned(),
+            source_id: String::new(),
+            roots: Vec::new(),
+            start_from_edits: false,
+            size: 0,
+            modified: 0,
+            synced_at: None,
+            attempt: None,
+        });
+
+        library.here(|m| apply_user_rating(m, 4));
+        sync();
+        library.here(|m| {
+            apply_user_rating(m, 5);
+            m.label = Some("green".into());
+        });
+
+        // The plug-in applies what the link sends, and the link notes it.
+        let bridge = lrbridge::load_base(&key);
+        let change = library.sent(&bridge).unwrap();
+        library.rate(change.rating.unwrap_or(2));
+        library.sql("UPDATE Adobe_images SET colorLabels = 'Green' WHERE id_local = 1");
+        let changes = lrbridge::ChangeFile {
+            batch: "1".into(),
+            photos: vec![change],
+            ..Default::default()
+        };
+        let ack = lrbridge::AckFile {
+            batch: "1".into(),
+            photos: vec![lrbridge::AckEntry {
+                id: photo.clone(),
+                status: "applied".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        note_pushed(
+            &library.path,
+            &lrbridge::apply_ack(&bridge, &changes, &ack, 0),
+        );
+        sync();
+        assert_eq!(library.saved().rating, 5);
+        linked::unlink(&library.path);
+        crate::catalog::TEST_DATA_DIR.set(None);
+    });
+    lrbridge::imported();
 }

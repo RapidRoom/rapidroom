@@ -650,8 +650,10 @@
       "dateMismatchCount_many": "{{count}} date mismatches"
     },
     "importCatalog": {
+      "comparingValues": "Porównywanie z wartościami ustawionymi w RapidRoom…",
       "keepValues": "Zachowaj wartości ustawione w RapidRoom",
       "keptNotSent": "Zachowane wartości trafią do Lightrooma dopiero, gdy zmienisz je tutaj.",
+      "replacesValues": "Różniące się wartości w RapidRoom zostaną zastąpione. Tej operacji nie można cofnąć.",
       "startFromEditsTooltip": "Zdjęcia nieedytowane jeszcze w RapidRoom zaczynają od edycji z Lightrooma, w tym kadrowania, prostowania, masek i profilu obiektywu. Usuwanie plam, maski AI i profile aparatu nie są przenoszone.",
       "useValues": "Użyj wartości z {{app}}",
       "valuesDiffer_few": "{{count}} zdjęcia mają różne oceny, flagi, etykiety, teksty lub lokalizacje w RapidRoom i {{app}}.",

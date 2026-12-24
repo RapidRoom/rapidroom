@@ -75,7 +75,6 @@ pub struct Preview {
     pub folders_not_found: usize,
     pub imported_before: bool,
     pub updates: usize,
-    pub conflicts: usize,
     pub linked: bool,
     pub warnings: Vec<String>,
 }
@@ -1190,8 +1189,7 @@ pub fn preview(app: SourceApp, path: &Path) -> Result<Preview, String> {
                 })
                 .count()
     };
-    let conflicts = rapidroom_keep::conflicts(&source, &ctx, &roots, &base);
-    Ok(Preview {
+    let preview = Preview {
         counts: source.summary(),
         found,
         not_found: source.images.len() - found,
@@ -1202,10 +1200,11 @@ pub fn preview(app: SourceApp, path: &Path) -> Result<Preview, String> {
             .count(),
         imported_before: !base.is_empty(),
         updates,
-        conflicts,
         linked: linked::is_linked(path),
-        warnings: source.warnings,
-    })
+        warnings: source.warnings.clone(),
+    };
+    rapidroom_keep::remember(app, path, source);
+    Ok(preview)
 }
 
 fn in_library(folder: &Path) -> bool {
@@ -1219,6 +1218,23 @@ pub fn run(
     path: &Path,
     options: ApplyOptions,
     job: Option<&Job>,
+) -> Result<ApplyReport, String> {
+    let progress = |current, total| {
+        if let Some(job) = job {
+            job.progress(current, total);
+        }
+    };
+    run_until(app, path, options, &progress, &|| {
+        job.is_some_and(Job::cancelled)
+    })
+}
+
+fn run_until(
+    app: SourceApp,
+    path: &Path,
+    options: ApplyOptions,
+    progress: &(dyn Fn(usize, usize) + Sync),
+    cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<ApplyReport, String> {
     let source = app.read(path)?;
     let source_id = source_id(path, source.catalog_id.as_deref());
@@ -1281,12 +1297,8 @@ pub fn run(
     let total = works.len();
     let processed = AtomicUsize::new(0);
     let step = || {
-        let current = processed.fetch_add(1, Ordering::Relaxed) + 1;
-        if let Some(job) = job {
-            job.progress(current, total);
-        }
+        progress(processed.fetch_add(1, Ordering::Relaxed) + 1, total);
     };
-    let cancelled = || job.is_some_and(Job::cancelled);
 
     let masters: Vec<Outcome> = works
         .par_iter()
@@ -1364,6 +1376,9 @@ pub fn run(
 
     if report.cancelled {
         next.collections = base.collections;
+        if app == SourceApp::Lightroom {
+            lrbridge::record_lightroom_state(path, &lightroom_photos(&done, &paths))?;
+        }
     } else {
         let lightroom = (app == SourceApp::Lightroom).then_some(path);
         let app_handle = crate::catalog::app().ok_or_else(keywords::unavailable)?;
@@ -1457,7 +1472,7 @@ pub fn import_catalog_apply(
 }
 
 #[path = "rapidroom_keep.rs"]
-mod rapidroom_keep;
+pub mod rapidroom_keep;
 use rapidroom_keep::Kept;
 
 #[cfg(test)]

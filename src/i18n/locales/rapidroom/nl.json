@@ -602,8 +602,10 @@
       "dateMismatchCount": "{{count}} date mismatches"
     },
     "importCatalog": {
+      "comparingValues": "Vergelijken met de waarden in RapidRoom…",
       "keepValues": "De in RapidRoom ingestelde waarden behouden",
       "keptNotSent": "Behouden waarden gaan pas naar Lightroom als je ze hier wijzigt.",
+      "replacesValues": "De afwijkende waarden in RapidRoom worden vervangen. Dit kan niet ongedaan worden gemaakt.",
       "startFromEditsTooltip": "Foto’s die nog niet in RapidRoom zijn bewerkt, beginnen met hun Lightroom-bewerkingen, inclusief uitsnijden, rechtzetten, maskers en lensprofiel. Vlekverwijdering, AI-maskers en cameraprofielen worden niet overgenomen.",
       "useValues": "De waarden uit {{app}} gebruiken",
       "valuesDiffer_one": "{{count}} foto heeft in RapidRoom en {{app}} verschillende beoordelingen, markeringen, labels, teksten of locaties.",

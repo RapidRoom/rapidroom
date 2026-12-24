@@ -594,8 +594,10 @@
       "dateMismatchCount": "{{count}} date mismatches"
     },
     "importCatalog": {
+      "comparingValues": "Comparing with the values set in RapidRoom…",
       "keepValues": "Keep the values set in RapidRoom",
       "keptNotSent": "Kept values are not sent to Lightroom until you change them here.",
+      "replacesValues": "This replaces the differing values in RapidRoom and can't be undone.",
       "startFromEditsTooltip": "Photos not yet edited in RapidRoom start from their Lightroom edits, including crop, straighten, masks and lens profile. Spot removal, AI masks and camera profiles don't carry over.",
       "useValues": "Use the values from {{app}}",
       "valuesDiffer_one": "{{count}} photo has different ratings, flags, labels, texts or locations in RapidRoom and {{app}}.",

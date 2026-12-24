@@ -1,10 +1,12 @@
+import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Text from '../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
 
 interface ImportValueChoiceProps {
   appName: string;
-  count: number;
+  /** `null` while the photos are being compared. */
+  count: number | null;
   disabled: boolean;
   onChange(useAppValues: boolean): void;
   startsLink: boolean;
@@ -22,6 +24,14 @@ export default function ImportValueChoice({
 }: ImportValueChoiceProps) {
   const { t } = useTranslation();
   if (count === 0) return null;
+  if (count === null) {
+    return (
+      <div className="flex items-center gap-2" role="status">
+        <Loader2 size={14} className="animate-spin text-text-secondary" />
+        <Text variant={TextVariants.small}>{t('library.importCatalog.comparingValues')}</Text>
+      </div>
+    );
+  }
   const options = [
     { value: false, label: t('library.importCatalog.keepValues') },
     { value: true, label: t('library.importCatalog.useValues', { app: appName }) },
@@ -54,6 +64,7 @@ export default function ImportValueChoice({
       {startsLink && !useAppValues && (
         <Text variant={TextVariants.small}>{t('library.importCatalog.keptNotSent')}</Text>
       )}
+      {useAppValues && <Text variant={TextVariants.small}>{t('library.importCatalog.replacesValues')}</Text>}
     </div>
   );
 }

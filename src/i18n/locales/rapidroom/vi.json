@@ -601,8 +601,10 @@
       "dateMismatchCount": "{{count}} date mismatches"
     },
     "importCatalog": {
+      "comparingValues": "Đang so sánh với các giá trị đã đặt trong RapidRoom…",
       "keepValues": "Giữ các giá trị đã đặt trong RapidRoom",
       "keptNotSent": "Các giá trị được giữ sẽ không gửi đến Lightroom cho đến khi bạn thay đổi chúng ở đây.",
+      "replacesValues": "Các giá trị khác biệt trong RapidRoom sẽ bị thay thế. Thao tác này không thể hoàn tác.",
       "startFromEditsTooltip": "Ảnh chưa chỉnh trong RapidRoom sẽ bắt đầu từ chỉnh sửa của Lightroom, gồm cả cắt, làm thẳng, mặt nạ và cấu hình ống kính. Xóa vết, mặt nạ AI và cấu hình máy ảnh không được chuyển sang.",
       "useValues": "Dùng các giá trị từ {{app}}",
       "valuesDiffer_other": "{{count}} ảnh có đánh giá, đánh dấu, nhãn, văn bản hoặc vị trí khác nhau giữa RapidRoom và {{app}}."

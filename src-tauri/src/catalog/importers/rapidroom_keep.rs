@@ -5,6 +5,8 @@ use super::*;
 use crate::library::file_ops::is_cloud_placeholder;
 use crate::metadata::exif_processing::{read_embedded_rating, resolve_rating};
 use crate::metadata::sidecar::Meta;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 /// About one metre, more than the rounding of coordinates stored in an .xmp.
 const SAME_PLACE: f64 = 1e-5;
@@ -299,22 +301,27 @@ fn is_conflict(work: &Work, source: &Path, sidecar_path: &Path) -> bool {
     after(false) != after(true)
 }
 
-/// Photos for which the import window has to ask.
-pub(super) fn conflicts(
+/// Photos for which the import window has to ask, or `None` when stopped.
+fn conflicts(
     source: &ImportSource,
     ctx: &Ctx,
     roots: &HashMap<String, PathBuf>,
     base: &Base,
-) -> usize {
+    stopped: &AtomicBool,
+) -> Option<usize> {
+    let stopped = || stopped.load(Ordering::Relaxed);
     let by_key: HashMap<&str, &SourceImage> = source
         .images
         .iter()
         .map(|image| (image.key.as_str(), image))
         .collect();
-    source
+    let count = source
         .images
         .par_iter()
         .filter(|image| {
+            if stopped() {
+                return false;
+            }
             let work = Work {
                 image,
                 values: ctx.values(image),
@@ -343,7 +350,82 @@ pub(super) fn conflicts(
             };
             is_conflict(&work, &path, &sidecar_path)
         })
-        .count()
+        .count();
+    (!stopped()).then_some(count)
+}
+
+/// The catalog the preview has just read, so that counting need not read it again.
+static READ: Mutex<Option<(SourceApp, PathBuf, ImportSource)>> = Mutex::new(None);
+static COUNTS: Mutex<BTreeMap<String, Arc<AtomicBool>>> = Mutex::new(BTreeMap::new());
+
+pub(super) fn remember(app: SourceApp, path: &Path, source: ImportSource) {
+    let source = ImportSource {
+        develop: None,
+        ..source
+    };
+    *READ.lock().unwrap_or_else(PoisonError::into_inner) = Some((app, path.to_path_buf(), source));
+}
+
+fn count(app: SourceApp, path: &Path, stopped: &AtomicBool) -> Result<Option<usize>, String> {
+    let read = READ
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take_if(|(known, at, _)| *known == app && at == path);
+    let source = match read {
+        _ if stopped.load(Ordering::Relaxed) => return Ok(None),
+        Some((.., source)) => source,
+        None => app.read(path)?,
+    };
+    let source_id = source_id(path, source.catalog_id.as_deref());
+    let base = load_base(&source_id);
+    let ctx = Ctx::new(&source, source_id, ApplyOptions::default());
+    // This mostly waits for the drive. Its own threads leave the shared ones to the app.
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(std::thread::available_parallelism().map_or(4, |count| count.get()))
+        .stack_size(8 * 1024 * 1024)
+        .thread_name(|index| format!("import-compare-{index}"))
+        .start_handler(|_| crate::decode::image_preload::set_current_thread_background(true))
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(pool.install(|| conflicts(&source, &ctx, &root_paths(&source), &base, stopped)))
+}
+
+fn stop_flag(id: &str) -> Arc<AtomicBool> {
+    COUNTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(id.to_string())
+        .or_default()
+        .clone()
+}
+
+/// Counts for the import window, which chooses `id`. `None` when it stopped the count.
+#[tauri::command]
+pub async fn import_catalog_conflicts(
+    app: SourceApp,
+    path: String,
+    id: String,
+) -> Result<Option<usize>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let counted = count(app, &catalog_path(app, &path), &stop_flag(&id));
+        COUNTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+        counted
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Also before the count has started: the window can close at any time. Without
+/// an `id` it only drops the catalog of a preview that nobody waits for.
+#[tauri::command]
+pub fn import_catalog_stop_counting(id: Option<String>) {
+    if let Some(id) = id {
+        stop_flag(&id).store(true, Ordering::Relaxed);
+    }
+    READ.lock().unwrap_or_else(PoisonError::into_inner).take();
 }
 
 #[cfg(test)]

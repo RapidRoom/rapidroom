@@ -632,8 +632,10 @@
       "dateMismatchCount_many": "{{count}} date mismatches"
     },
     "importCatalog": {
+      "comparingValues": "Comparando con los valores establecidos en RapidRoom…",
       "keepValues": "Mantener los valores definidos en RapidRoom",
       "keptNotSent": "Los valores mantenidos no se envían a Lightroom hasta que los cambies aquí.",
+      "replacesValues": "Se reemplazan los valores distintos en RapidRoom. Esta acción no se puede deshacer.",
       "startFromEditsTooltip": "Las fotos aún no editadas en RapidRoom parten de sus ediciones de Lightroom, incluidos el recorte, el enderezado, las máscaras y el perfil de objetivo. La eliminación de manchas, las máscaras de IA y los perfiles de cámara no se trasladan.",
       "useValues": "Usar los valores de {{app}}",
       "valuesDiffer_many": "{{count}} fotos tienen valoraciones, marcas, etiquetas, textos o ubicaciones diferentes en RapidRoom y {{app}}.",
