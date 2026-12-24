@@ -276,7 +276,13 @@ export function useFileOperations(
 
       // A shot with a RAW+JPEG pair or recorded exports offers which of its files go (#748). In a
       // local album the dialog with "Remove from album" (#637) shows instead.
-      const choices = assistantRequest || albumId ? null : await planDeleteChoices(pathsToDelete);
+      let choices: Awaited<ReturnType<typeof planDeleteChoices>> = null;
+      try {
+        if (!assistantRequest && !albumId) choices = await planDeleteChoices(pathsToDelete);
+      } catch (err) {
+        toast.error(`Failed to delete files: ${err}`);
+        return;
+      }
       if (choices) {
         setUI({
           deleteChoicesModalState: {

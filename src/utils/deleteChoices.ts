@@ -17,18 +17,18 @@ const PLAN_TIMEOUT_MS = 3000;
 
 /**
  * The choices for these paths, or null when only "this file only" applies (or planning failed or
- * took too long, e.g. on a slow share): then the plain confirmation is shown, as before.
+ * took too long, e.g. on a slow share): then the plain confirmation is shown, as before. Rejects
+ * when a rating asked for before does not get saved; that wait has its own, longer limit.
  */
 export const planDeleteChoices = async (paths: Array<string>): Promise<Array<DeleteChoicePlan> | null> => {
   if (paths.length === 0 || paths.some((path) => path.includes('?vc='))) return null;
+  await libraryMetadataWritesSaved();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), PLAN_TIMEOUT_MS);
   });
   const plans = await Promise.race([
-    libraryMetadataWritesSaved()
-      .then(() => invoke<Array<DeleteChoicePlan>>('plan_delete_choices', { paths }))
-      .catch(() => null),
+    invoke<Array<DeleteChoicePlan>>('plan_delete_choices', { paths }).catch(() => null),
     timeout,
   ]).finally(() => clearTimeout(timer));
   if (!Array.isArray(plans)) return null;
