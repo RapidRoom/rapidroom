@@ -4,6 +4,22 @@ use crate::metadata::sidecar::ImageMetadata;
 use serde_json::json;
 
 fn fingerprint(keep_metadata: bool, rating: u8, framing: Option<&InstagramFraming>) -> String {
+    let metadata = ImageMetadata {
+        meta: crate::metadata::sidecar::Meta {
+            rating,
+            rating_is_explicit: rating > 0,
+            ..Default::default()
+        },
+        ..ImageMetadata::default()
+    };
+    fingerprint_of(keep_metadata, &metadata, framing)
+}
+
+fn fingerprint_of(
+    keep_metadata: bool,
+    metadata: &ImageMetadata,
+    framing: Option<&InstagramFraming>,
+) -> String {
     let records = ExportRecords {
         file: None,
         app_version: "test".into(),
@@ -17,14 +33,6 @@ fn fingerprint(keep_metadata: bool, rating: u8, framing: Option<&InstagramFramin
         "stripGps": false
     }))
     .unwrap();
-    let metadata = ImageMetadata {
-        meta: crate::metadata::sidecar::Meta {
-            rating,
-            rating_is_explicit: rating > 0,
-            ..Default::default()
-        },
-        ..ImageMetadata::default()
-    };
     records.fingerprint(
         Path::new("/photos/source.ARW"),
         &json!({"exposure": 0.5}),
@@ -33,7 +41,7 @@ fn fingerprint(keep_metadata: bool, rating: u8, framing: Option<&InstagramFramin
         &AppSettings::default(),
         true,
         framing,
-        &ExportXmp::from_metadata(&metadata),
+        &ExportXmp::from_metadata(metadata),
     )
 }
 
@@ -102,4 +110,26 @@ fn overwrite_fingerprint_covers_only_metadata_that_will_be_written() {
         fingerprint(true, 3, Some(&first)),
         fingerprint(true, 3, Some(&second))
     );
+}
+
+#[test]
+fn clearing_a_text_makes_earlier_exports_outdated() {
+    let _mode = crate::library::file_ops::card_mode_test_support::CardMode::off();
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("photo.jpg");
+    std::fs::write(&photo, []).unwrap();
+    let saved = || {
+        crate::metadata::sidecar::load_sidecar(&crate::metadata::sidecar::get_primary_sidecar_path(
+            &photo,
+        ))
+    };
+    let before = [true, false].map(|keep| fingerprint_of(keep, &saved(), None));
+    crate::catalog::iptc::set_meta_for_paths(
+        vec![photo.to_str().unwrap().to_string()],
+        serde_json::from_value(json!({ "title": "" })).unwrap(),
+    )
+    .unwrap();
+    let after = [true, false].map(|keep| fingerprint_of(keep, &saved(), None));
+    assert_ne!(before[0], after[0]);
+    assert_eq!(before[1], after[1], "without metadata nothing changes");
 }
