@@ -14,6 +14,7 @@ import { JobKind } from '../store/useProcessStore';
 import { transferFiles, useFileOperations } from './useFileOperations';
 import { resetAlbumSyncState } from '../utils/albums';
 import { DEFAULT_RENAME_OPTIONS } from '../utils/batchRename';
+import { recordLibraryChange, undoLibraryChange } from '../utils/libraryUndo';
 import { useLibraryActions } from './useLibraryActions';
 import { useRapidRoomListeners } from './useRapidRoomListeners';
 
@@ -287,6 +288,23 @@ describe('album tree synchronization after file operations (#565)', () => {
       await opening;
       setVideo({ session: null, project: null });
     }
+  });
+
+  it('forgets earlier library changes after a rename, because their paths can now be other photos', async () => {
+    const undo = vi.fn(async () => {});
+    recordLibraryChange({ label: 'flag', undo, redo: undo });
+    mockCommand(Invokes.RenameFiles, () => ({
+      files: [{ from: '/p/IMG_1.ARW', to: '/p/IMG_2.ARW' }],
+      images: [{ from: '/p/IMG_1.ARW', to: '/p/IMG_2.ARW' }],
+      photoCount: 1,
+    }));
+    mockCommand(Invokes.GetAlbumsSnapshot, () => ({ tree: [], revision: 0 }));
+    const { getFileOps } = mountHooks();
+    await act(async () => {
+      await getFileOps().handleSaveRename('IMG_{sequence}', DEFAULT_RENAME_OPTIONS);
+    });
+    await undoLibraryChange();
+    expect(undo).not.toHaveBeenCalled();
   });
 
   it('reloads albumTree on albums-changed events and after move/delete', async () => {

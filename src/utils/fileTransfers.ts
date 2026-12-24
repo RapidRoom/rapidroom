@@ -9,6 +9,7 @@ export interface TransferSummary {
   identicalSkipped: number;
   failed: number;
   errors: string[];
+  created: string[];
 }
 
 export function showTransferSummary(summary: TransferSummary, operation: 'copy' | 'import'): void {

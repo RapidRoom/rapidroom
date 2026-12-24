@@ -21,6 +21,7 @@ pub struct TransferSummary {
     pub identical_skipped: usize,
     pub failed: usize,
     pub errors: Vec<String>,
+    pub created: Vec<String>,
 }
 
 impl TransferSummary {
@@ -48,10 +49,27 @@ pub enum TransferOutcome {
 }
 
 /// A copy that did not go through the photo bundle publisher, such as a video project.
-pub(crate) fn copied_plain() -> TransferOutcome {
+pub(crate) fn copied_plain(source: &Path, destination: &Path) -> TransferOutcome {
     TransferOutcome::Copied {
-        renamed: false,
-        files: Vec::new(),
+        renamed: source.file_name() != destination.file_name(),
+        files: vec![CopiedFile {
+            source: source.to_path_buf(),
+            destination: destination.to_path_buf(),
+            stem_sidecar: false,
+            hash: None,
+        }],
+    }
+}
+
+impl TransferOutcome {
+    pub fn copy_of(&self, source: &Path) -> Option<&Path> {
+        let TransferOutcome::Copied { files, .. } = self else {
+            return None;
+        };
+        files
+            .iter()
+            .find(|file| file.source == source)
+            .map(CopiedFile::destination)
     }
 }
 
