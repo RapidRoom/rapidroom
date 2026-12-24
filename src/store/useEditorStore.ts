@@ -229,6 +229,9 @@ const loadingSteps = new Set<string>();
 let historyPath: string | null = null;
 let historyGeneration = 0;
 let pendingStep: string | null = null;
+let resettingHistory = false;
+/** True while a loaded recipe replaces the History; that is not an edit. */
+export const isResettingHistory = () => resettingHistory;
 
 const freshHistory = (initialState: Adjustments): StoredHistory => ({
   history: [initialState],
@@ -614,6 +617,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     startHistory();
     if (path !== undefined) historyPath = path;
     const restored = path ? restoreStoredHistory(path, initialState) : null;
+    resettingHistory = true;
     set((state) => ({
       ...(restored ?? freshHistory(initialState)),
       adjustments: initialState,
@@ -626,6 +630,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
           }
         : {}),
     }));
+    resettingHistory = false;
   },
 
   stashHistory: () => {

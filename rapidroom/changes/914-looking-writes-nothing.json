@@ -1,0 +1,13 @@
+{
+  "id": "914-looking-writes-nothing",
+  "title": "Looking at a photo no longer writes an edit file next to it",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Switching quickly back and forth between photos in the editor could write a .rrdata and a .rrhistory with the untouched settings next to a photo that was only looked at. Photos with older steps in the catalog were written again each time they were opened. On slow storage an edit could also be lost: coming back to a photo while its edit was still being written showed the old values and saved them again. The editor now waits for that photo's own write before it reads the file. An edit made in the first moments after a photo opened is now saved right away also when its .rrhistory cannot be read or is still being read; it was only saved when the photo was left."
+}

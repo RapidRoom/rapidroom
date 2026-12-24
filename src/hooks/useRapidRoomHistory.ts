@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
 import { debouncedSave } from './useEditorActions';
-import { useEditorStore } from '../store/useEditorStore';
+import { isResettingHistory, useEditorStore } from '../store/useEditorStore';
 import { isApplyingLoadedHistory, isFlushingForSave, useSavedHistoryStore } from '../utils/savedHistory';
 import { sameAdjustmentValue } from '../utils/editHistory';
 
 /**
- * Save the photo's `.rrhistory` when History changes without a new edit: a jump to an earlier
+ * Save the photo's `.rrhistory` when the current step changes without a new edit: a jump to an earlier
  * step, a pushed step whose adjustments were already autosaved, or a snapshot change (#306).
  */
 export function useSavedHistorySync() {
@@ -26,10 +26,11 @@ export function useSavedHistorySync() {
       if (
         state.selectedImage?.path !== previous.selectedImage?.path ||
         isFlushingForSave() ||
-        isApplyingLoadedHistory()
+        isApplyingLoadedHistory() ||
+        isResettingHistory()
       )
         return;
-      if (state.history !== previous.history || state.historyIndex !== previous.historyIndex) saveCurrentStep();
+      if (state.history[state.historyIndex] !== previous.history[previous.historyIndex]) saveCurrentStep();
     });
     const unsubscribeSaved = useSavedHistoryStore.subscribe((state, previous) => {
       if (isApplyingLoadedHistory()) return;
