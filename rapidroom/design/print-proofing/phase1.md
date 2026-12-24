@@ -21,7 +21,7 @@ rapidroom export input.dng --output converted.png --format png --icc-profile out
 
 ## Soft proof (Linux)
 
-Use the printer button in the editor toolbar. Choose an RGB or CMYK **output-class** printer/paper profile, then turn on Preview printer/paper colours. LittleCMS proofs sRGB → printer/paper → sRGB, with relative or perceptual intent and optional BPC.
+Use the printer button in the editor toolbar. Choose an RGB or CMYK **output-class** printer/paper profile, then turn on Preview printer/paper colours. LittleCMS proofs sRGB → printer/paper → sRGB, with relative or perceptual intent and optional BPC. The user guide is [SOFT-PROOFING.md](../../docs/SOFT-PROOFING.md).
 
 - **Display:** the display is assumed to be sRGB. While the proof is on, previews use the CPU readback path instead of the wgpu display surface, so a display colour mode or monitor ICC profile set in Settings does not apply to the proof. There is no calibrated-monitor or physical-print accuracy claim.
 - **View state only:** the proof never enters adjustments, sidecars, Undo, recipes or exported pixels. It travels with each preview request, including the uncropped Crop preview. A late frame rendered for a different proof setting is dropped. Proof frames stay out of the photo-preview cache and the viewer window.
@@ -31,4 +31,4 @@ Profiles are local, read-only regular files of at most 16 MiB. An invalid, missi
 
 ## Not in this phase
 
-Paper-white and ink simulation, gamut warnings, monitor profiles for the proof, wide-gamut display, CMYK encoding, MCP and book support stay in #122. These opt-in transforms change output, so the PR carries before/after evidence and needs the maintainer's approval. A good-looking panel does not prove printer calibration.
+Monitor profiles for the proof, wide-gamut display, CMYK encoding and book support stay in #122. The gamut warning, paper white and the MCP tool followed in #863. These opt-in transforms change output, so the PR carries before/after evidence and needs the maintainer's approval. A good-looking panel does not prove printer calibration.
