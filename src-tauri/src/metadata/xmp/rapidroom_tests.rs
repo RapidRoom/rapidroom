@@ -488,6 +488,54 @@ fn direct_writes_reconcile_but_never_write_lightroom_bridge_packets() {
 }
 
 #[test]
+fn a_write_due_during_a_lightroom_import_is_made_up_for_unless_the_catalog_is_linked() {
+    use crate::catalog::importers::linked;
+    use crate::catalog::lrbridge;
+    for keep_synced in [false, true] {
+        let p = Photo::new();
+        let root = p.raw.parent().unwrap().to_string_lossy().into_owned();
+        let external = test_packet(5, false).replace(
+            "<rdf:Description",
+            r#"<rdf:Description xmlns:x="https://example.com/x/" x:Note="kept""#,
+        );
+        fs::write(&p.xmp, &external).unwrap();
+        assert!(reconcile(&p.raw, &p.sidecar, true).changed);
+
+        lrbridge::importing(std::slice::from_ref(&root));
+        p.edit(|m| apply_user_rating(m, 3));
+        schedule_write(&p.raw, &p.sidecar);
+        flush_pending();
+        let during = p.packet();
+        let catalog = format!("{root}/Catalog.lrcat");
+        if keep_synced {
+            linked::link(linked::LinkedCatalog {
+                app: crate::catalog::importers::SourceApp::Lightroom,
+                source_id: root.clone(),
+                path: catalog.clone(),
+                roots: vec![root],
+                start_from_edits: false,
+                size: 0,
+                modified: 0,
+                synced_at: None,
+                attempt: None,
+            });
+        }
+        lrbridge::imported();
+        flush_pending();
+        let after = p.packet();
+        linked::unlink(Path::new(&catalog));
+
+        assert_eq!(during, external);
+        if keep_synced {
+            assert_eq!(after, external);
+        } else {
+            assert_eq!(p.base().rating, Some(3));
+            assert!(after.contains(r#"x:Note="kept""#));
+        }
+    }
+}
+
+#[test]
 fn stale_snapshot_cannot_replace_a_newer_imported_rating() {
     let p = externally_culled_photo(1);
     let stale = load_sidecar(&p.sidecar);
