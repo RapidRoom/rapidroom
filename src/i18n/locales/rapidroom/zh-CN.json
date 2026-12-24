@@ -1283,6 +1283,22 @@
     "profilePath": "ICC 配置文件路径",
     "useProfile": "使用配置文件"
   },
+  "photoLocation": {
+    "copy": "复制位置",
+    "enter": "坐标或地图链接",
+    "mixed": "位置不同",
+    "none": "这张照片没有位置信息。",
+    "paste": "粘贴位置",
+    "pasted": "已粘贴位置",
+    "remove": "移除位置",
+    "removed": "已移除位置",
+    "errors": {
+      "link": "此链接中没有坐标。可使用 Google 地图、Apple 地图和 OpenStreetMap 的链接。",
+      "range": "纬度范围为 −90 到 90，经度范围为 −180 到 180，分和秒须小于 60。",
+      "shortLink": "短链接只能联网使用。请在浏览器中打开该链接，然后复制其中的长地址。",
+      "unreadable": "请输入坐标（例如 48.1372, 11.5761）或地图链接。"
+    }
+  },
   "immich": {
     "close": {
       "message": "等待同步到 Immich 的编辑：{{number}}。它们会保留在这台电脑上，并在下次运行 RapidRoom 且 Immich 可用时发送。"

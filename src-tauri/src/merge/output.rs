@@ -6,6 +6,7 @@ use crate::merge::dng::{DngDescription, encode_linear_dng};
 use crate::merge::panorama::projection::Projection;
 use crate::merge::raster::Raster;
 use crate::metadata::exif_processing::{read_exif_data_from_bytes, read_rrexif_sidecar};
+use crate::metadata::rapidroom_location::{OwnLocation, own_location, store};
 use crate::render::agx::agx;
 use crate::render::color_space::srgb_transfer;
 use crate::render::hdr::basic_raw_display;
@@ -201,6 +202,7 @@ fn encode_display_tiff(image: &Raster, metadata_source: &str) -> Result<Vec<u8>,
 #[derive(Clone, Debug)]
 pub struct SidecarUpdate {
     exif: HashMap<String, String>,
+    location: OwnLocation,
     tone_mapper: Option<&'static str>,
 }
 
@@ -269,6 +271,7 @@ pub fn prepare_output(output: MergeOutput) -> Result<PreparedOutput, String> {
         name_source: output.name_source,
         sidecar: SidecarUpdate {
             exif,
+            location: own_location(&output.metadata_source),
             tone_mapper: output.tone_mapper,
         },
     })
@@ -290,7 +293,10 @@ pub fn publish_output(
 
 /// Writes the merge's sidecar data in a single update. Safe to repeat.
 pub fn complete_sidecar(path: &Path, update: &SidecarUpdate) -> std::io::Result<()> {
-    if update.exif.is_empty() && update.tone_mapper.is_none() {
+    if update.exif.is_empty()
+        && update.location == OwnLocation::default()
+        && update.tone_mapper.is_none()
+    {
         return Ok(());
     }
     // A sidecar for an image that is gone would only be an orphan.
@@ -313,6 +319,7 @@ pub fn complete_sidecar(path: &Path, update: &SidecarUpdate) -> std::io::Result<
         if !update.exif.is_empty() {
             metadata.exif = Some(update.exif.clone());
         }
+        store(&mut metadata.meta, &update.location);
         if let Some(adjustments) = adjustments {
             metadata.adjustments = adjustments;
         }

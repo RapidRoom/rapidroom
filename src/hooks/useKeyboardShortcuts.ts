@@ -32,6 +32,7 @@ import { editStack } from '../utils/photoStacks';
 import { useLibraryActions } from './useLibraryActions';
 import { favoritePresetShortcutActions, useFavoritePresetCatalog } from './rapidroom/useFavoritePresetShortcuts';
 import { isFavoritePresetAction } from '../utils/rapidroom/presetShortcuts';
+import { locationActions } from '../utils/rapidroom/photoLocations';
 import { pointColorScope, selectedPointColorTarget, removePointColor } from '../utils/pointColorCommands';
 import { registerAppActions, executeAppAction } from '../utils/appActions';
 import { fitPercent as getFitPercent, getDpr, percentFromTransform, stepZoomIn, stepZoomOut } from '../utils/zoom';
@@ -292,6 +293,7 @@ export const useKeyboardShortcuts = ({
 
     const actions: Record<string, ShortcutAction> = {
       ...favoritePresetShortcutActions(setAdjustments),
+      ...locationActions,
       point_color_picker: {
         shouldFire: (s: StoreState) =>
           s.ui.activeView === 'editor' &&

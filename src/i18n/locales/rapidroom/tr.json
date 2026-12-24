@@ -1324,6 +1324,22 @@
     "preference": "Pencere denetimleri",
     "preferenceDescription": "Otomatik, bilinen birleştiricilerde desteklenmeyen denetimleri gizler. Her zaman göster ve Gizle, uygulamanın başlık çubuğu denetimlerini geçersiz kılar; Kapat her zaman kullanılabilir."
   },
+  "photoLocation": {
+    "copy": "Konumu Kopyala",
+    "enter": "Koordinatlar veya harita bağlantısı",
+    "mixed": "Farklı konumlar",
+    "none": "Bu fotoğrafın konumu yok.",
+    "paste": "Konumu Yapıştır",
+    "pasted": "Konum yapıştırıldı",
+    "remove": "Konumu Kaldır",
+    "removed": "Konum kaldırıldı",
+    "errors": {
+      "link": "Bu bağlantıda koordinat yok. Google Haritalar, Apple Haritalar ve OpenStreetMap bağlantıları çalışır.",
+      "range": "Enlem −90 ile 90, boylam −180 ile 180 arasındadır; dakika ve saniye 60’tan küçüktür.",
+      "shortLink": "Kısa bağlantılar yalnızca çevrimiçi çalışır. Bağlantıyı bir tarayıcıda açın ve oradaki uzun adresi kopyalayın.",
+      "unreadable": "48.1372, 11.5761 gibi koordinatlar veya bir harita bağlantısı girin."
+    }
+  },
   "immich": {
     "close": {
       "message": "Immich'i bekleyen düzenlemeler: {{number}}. Bunlar bu bilgisayarda kalır ve RapidRoom bir sonraki çalıştığında Immich'e erişilebiliyorsa gönderilir."

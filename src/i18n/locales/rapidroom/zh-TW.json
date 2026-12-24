@@ -1286,6 +1286,22 @@
     "profilePath": "ICC 描述檔路徑",
     "useProfile": "使用描述檔"
   },
+  "photoLocation": {
+    "copy": "複製位置",
+    "enter": "座標或地圖連結",
+    "mixed": "位置不同",
+    "none": "這張相片沒有位置資訊。",
+    "paste": "貼上位置",
+    "pasted": "已貼上位置",
+    "remove": "移除位置",
+    "removed": "已移除位置",
+    "errors": {
+      "link": "此連結中沒有座標。可使用 Google 地圖、Apple 地圖和 OpenStreetMap 的連結。",
+      "range": "緯度範圍為 −90 到 90，經度範圍為 −180 到 180，分和秒須小於 60。",
+      "shortLink": "短連結只能連線使用。請在瀏覽器中開啟該連結，然後複製其中的長網址。",
+      "unreadable": "請輸入座標（例如 48.1372, 11.5761）或地圖連結。"
+    }
+  },
   "immich": {
     "close": {
       "message": "等待同步到 Immich 的編輯：{{number}}。它們會保留在這台電腦上，並在下次執行 RapidRoom 且 Immich 可用時傳送。"

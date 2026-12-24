@@ -1366,6 +1366,22 @@
     "profilePath": "Pad naar ICC-profiel",
     "useProfile": "Profiel gebruiken"
   },
+  "photoLocation": {
+    "copy": "Locatie kopiëren",
+    "enter": "Coördinaten of kaartlink",
+    "mixed": "Verschillende locaties",
+    "none": "Deze foto heeft geen locatie.",
+    "paste": "Locatie plakken",
+    "pasted": "Locatie geplakt",
+    "remove": "Locatie verwijderen",
+    "removed": "Locatie verwijderd",
+    "errors": {
+      "link": "Deze link bevat geen coördinaten. Links van Google Maps, Apple Maps en OpenStreetMap werken.",
+      "range": "De breedtegraad loopt van −90 tot 90, de lengtegraad van −180 tot 180, en minuten en seconden zijn kleiner dan 60.",
+      "shortLink": "Korte links werken alleen online. Open de link in een browser en kopieer daar het lange adres.",
+      "unreadable": "Voer coördinaten in zoals 48.1372, 11.5761 of een kaartlink."
+    }
+  },
   "immich": {
     "close": {
       "message": "Bewerkingen die op Immich wachten: {{number}}. Ze blijven op deze computer en worden verstuurd zodra RapidRoom weer draait en Immich bereikbaar is."

@@ -1394,6 +1394,22 @@
     "profilePath": "Caminho do perfil ICC",
     "useProfile": "Usar perfil"
   },
+  "photoLocation": {
+    "copy": "Copiar Localização",
+    "enter": "Coordenadas ou link de mapa",
+    "mixed": "Localizações diferentes",
+    "none": "Esta foto não tem localização.",
+    "paste": "Colar Localização",
+    "pasted": "Localização colada",
+    "remove": "Remover Localização",
+    "removed": "Localização removida",
+    "errors": {
+      "link": "Este link não contém coordenadas. Funcionam links do Google Maps, do Apple Maps e do OpenStreetMap.",
+      "range": "A latitude vai de −90 a 90, a longitude de −180 a 180, e os minutos e segundos são menores que 60.",
+      "shortLink": "Links curtos só funcionam online. Abra o link em um navegador e copie de lá o endereço longo.",
+      "unreadable": "Digite coordenadas como 48.1372, 11.5761 ou um link de mapa."
+    }
+  },
   "immich": {
     "close": {
       "message": "Edições a aguardar envio para o Immich: {{number}}. Ficam neste computador e são enviadas da próxima vez que o RapidRoom estiver a correr e o Immich acessível."

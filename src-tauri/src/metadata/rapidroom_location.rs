@@ -1,0 +1,286 @@
+//! Where a photo was taken, as set in the app (#649). `Meta::gps` wins over the file's own GPS.
+//! `Meta::cleared` lists `gps` when the coordinates have to leave the `.xmp`, and `FILE_GPS` when
+//! the user removed the location, so that the file's own GPS stays hidden as well.
+
+use crate::library::file_ops::ensure_card_writable_for_paths;
+use crate::library::sidecars::{ensure_online, parse_virtual_path};
+use crate::metadata::exif_processing::read_exif_for_query;
+use crate::metadata::sidecar::{Gps, ImageMetadata, Meta, update_sidecar};
+use crate::metadata::xmp::load_shown;
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::Path;
+
+pub const FILE_GPS: &str = "file_gps";
+
+/// About eleven metres. An altitude and the other GPS values of the file still fit this place.
+const SAME_PLACE: f64 = 1e-4;
+/// About one metre: the same coordinates, rounded by another program.
+const SAME_GPS: f64 = 1e-5;
+
+/// What the `.rrdata` says, without the file's own GPS.
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+pub struct OwnLocation {
+    pub gps: Option<Gps>,
+    pub removed: bool,
+}
+
+#[derive(Serialize, Debug, Clone, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ShownLocation {
+    pub gps: Option<Gps>,
+    /// Also when an `.xmp` repeats the GPS of the file.
+    pub from_file: bool,
+    pub removed: bool,
+}
+
+pub fn is_removed(meta: &Meta) -> bool {
+    meta.gps.is_none() && meta.cleared.iter().any(|name| name == FILE_GPS)
+}
+
+/// `cleared` is made new from the fields of the `.xmp` with every change, and has no `FILE_GPS`.
+pub fn keep_removed(meta: &Meta, cleared: &mut Vec<String>) {
+    if is_removed(meta) && !cleared.iter().any(|name| name == FILE_GPS) {
+        cleared.push(FILE_GPS.to_string());
+    }
+}
+
+fn within(limit: f64, a: (f64, f64), b: (f64, f64)) -> bool {
+    let around = (a.1 - b.1).abs();
+    (a.0 - b.0).abs() < limit && around.min(360.0 - around) < limit
+}
+
+pub fn same_place(a: (f64, f64), b: (f64, f64)) -> bool {
+    within(SAME_PLACE, a, b)
+}
+
+/// Lightroom writes the file's own GPS to every `.xmp`. That is not a new place.
+pub fn repeats_removed(gps: &Gps, current: &ImageMetadata, sidecar: &Path) -> bool {
+    is_removed(&current.meta)
+        && file_gps(current, &sidecar.with_extension(""), sidecar)
+            .is_some_and(|file| same_place((gps.lat, gps.lon), (file.lat, file.lon)))
+}
+
+/// What a photo made from `path` starts with.
+pub fn own_location(path: &str) -> OwnLocation {
+    let (source, sidecar) = parse_virtual_path(path);
+    own(&load_shown(&source, &sidecar, false).meta)
+}
+
+fn own(meta: &Meta) -> OwnLocation {
+    OwnLocation {
+        gps: meta.gps.clone(),
+        removed: is_removed(meta),
+    }
+}
+
+pub fn store(meta: &mut Meta, location: &OwnLocation) {
+    meta.gps = location.gps.clone();
+    meta.cleared.retain(|name| name != FILE_GPS);
+    if location.removed && meta.gps.is_none() {
+        meta.cleared.push(FILE_GPS.to_string());
+    }
+}
+
+/// `48 deg 8 min 13.8 sec`, as the EXIF readers and the video probe write it.
+fn degrees(text: &str) -> Option<f64> {
+    let mut parts = text.split_whitespace();
+    let mut value = 0.0;
+    for (unit, share) in [("deg", 1.0), ("min", 60.0), ("sec", 3600.0)] {
+        value += parts.next()?.parse::<f64>().ok()? / share;
+        if parts.next()? != unit {
+            return None;
+        }
+    }
+    value.is_finite().then_some(value)
+}
+
+pub fn exif_gps(exif: &HashMap<String, String>) -> Option<Gps> {
+    let axis = |name: &str, negative: &str| {
+        let value = degrees(exif.get(name)?)?;
+        let side = exif.get(&format!("{name}Ref"))?.trim();
+        Some(if side.eq_ignore_ascii_case(negative) {
+            -value
+        } else {
+            value
+        })
+    };
+    let (lat, lon) = (axis("GPSLatitude", "S")?, axis("GPSLongitude", "W")?);
+    let below = exif
+        .get("GPSAltitudeRef")
+        .is_some_and(|side| side.trim() == "1" || side.contains("below"));
+    let alt = exif
+        .get("GPSAltitude")
+        .and_then(|text| text.split_whitespace().next()?.parse::<f64>().ok())
+        .filter(|alt| alt.is_finite())
+        .map(|alt| if below { -alt.abs() } else { alt });
+    // Cameras without a fix write zeros.
+    checked(&Gps { lat, lon, alt })
+        .ok()
+        .filter(|gps| (gps.lat, gps.lon) != (0.0, 0.0))
+}
+
+fn file_gps(metadata: &ImageMetadata, source: &Path, sidecar: &Path) -> Option<Gps> {
+    if let Some(exif) = metadata.exif.as_ref().filter(|exif| !exif.is_empty()) {
+        return exif_gps(exif);
+    }
+    if crate::decode::formats::is_video_file(source) {
+        return exif_gps(&crate::video::ffmpeg::probe(source).ok()?.as_exif());
+    }
+    exif_gps(&read_exif_for_query(sidecar, source)?)
+}
+
+fn shown(path: &str) -> ShownLocation {
+    let (source, sidecar) = parse_virtual_path(path);
+    let metadata = load_shown(&source, &sidecar, false);
+    let OwnLocation { gps, removed } = own(&metadata.meta);
+    if removed {
+        return ShownLocation {
+            removed,
+            ..Default::default()
+        };
+    }
+    let file = file_gps(&metadata, &source, &sidecar);
+    ShownLocation {
+        from_file: file.as_ref().is_some_and(|file| {
+            gps.as_ref()
+                .is_none_or(|gps| within(SAME_GPS, (gps.lat, gps.lon), (file.lat, file.lon)))
+        }),
+        gps: gps.or(file),
+        removed: false,
+    }
+}
+
+/// Rounded as in the `.xmp`, or the next sync would see another place.
+fn checked(gps: &Gps) -> Result<Gps, String> {
+    let round = |value: f64, scale: f64| (value * scale).round() / scale;
+    let alt = gps.alt.unwrap_or(0.0);
+    if !(-90.0..=90.0).contains(&gps.lat)
+        || !(-180.0..=180.0).contains(&gps.lon)
+        || !alt.is_finite()
+    {
+        return Err(format!("Not a location: {}, {}", gps.lat, gps.lon));
+    }
+    Ok(Gps {
+        lat: round(gps.lat, 1e7),
+        lon: round(gps.lon, 1e7),
+        alt: gps.alt.map(|alt| round(alt, 100.0)),
+    })
+}
+
+/// What to store for a photo, or `None` when it already has it.
+fn wanted(shown: &ShownLocation, gps: Option<&Gps>) -> Option<OwnLocation> {
+    let Some(gps) = gps else {
+        return shown.gps.is_some().then_some(OwnLocation {
+            gps: None,
+            removed: true,
+        });
+    };
+    let mut gps = gps.clone();
+    if let Some(old) = &shown.gps {
+        if gps.alt.is_none() && same_place((gps.lat, gps.lon), (old.lat, old.lon)) {
+            gps.alt = old.alt;
+        }
+        if gps == *old {
+            return None;
+        }
+    }
+    Some(OwnLocation {
+        gps: Some(gps),
+        removed: false,
+    })
+}
+
+fn write(path: &str, location: &OwnLocation) -> Result<OwnLocation, String> {
+    let (source, sidecar) = parse_virtual_path(path);
+    crate::metadata::xmp::rapidroom::reconcile_before_keyword_edit(&source, &sidecar);
+    let mut before = OwnLocation::default();
+    update_sidecar(&sidecar, &source, |metadata| {
+        before = own(&metadata.meta);
+        store(&mut metadata.meta, location);
+    })
+    .map_err(|error| format!("{path}: {error}"))?;
+    Ok(before)
+}
+
+/// Writes all photos or none, and gives back what they had.
+fn write_all(
+    locations: HashMap<String, OwnLocation>,
+) -> Result<HashMap<String, OwnLocation>, String> {
+    let paths: Vec<String> = locations.keys().cloned().collect();
+    ensure_online(&paths)?;
+    ensure_card_writable_for_paths(&paths)?;
+    let results: Vec<_> = locations
+        .into_par_iter()
+        .map(|(path, location)| write(&path, &location).map(|before| (path, before)))
+        .collect();
+    let failed = results
+        .iter()
+        .find_map(|result| result.as_ref().err().cloned());
+    let before: HashMap<_, _> = results.into_iter().flatten().collect();
+    let Some(error) = failed else {
+        return Ok(before);
+    };
+    for (path, location) in &before {
+        if let Err(error) = write(path, location) {
+            log::error!("Could not take back a location: {error}");
+        }
+    }
+    Err(error)
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn load_locations_for_paths(
+    paths: Vec<String>,
+) -> Result<HashMap<String, ShownLocation>, String> {
+    blocking(move || {
+        Ok(paths
+            .into_par_iter()
+            .map(|path| {
+                let location = shown(&path);
+                (path, location)
+            })
+            .collect())
+    })
+    .await
+}
+
+/// Sets the location, or removes it without `gps`. Answers with the changed photos and what
+/// their `.rrdata` had before, for `restore_locations`.
+#[tauri::command]
+pub async fn set_location_for_paths(
+    paths: Vec<String>,
+    gps: Option<Gps>,
+) -> Result<HashMap<String, OwnLocation>, String> {
+    blocking(move || {
+        ensure_online(&paths)?;
+        let gps = gps.as_ref().map(checked).transpose()?;
+        let changed = paths
+            .into_par_iter()
+            .filter_map(|path| {
+                let location = wanted(&shown(&path), gps.as_ref())?;
+                Some((path, location))
+            })
+            .collect();
+        write_all(changed)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn restore_locations(locations: HashMap<String, OwnLocation>) -> Result<(), String> {
+    blocking(move || write_all(locations).map(drop)).await
+}
+
+#[cfg(test)]
+#[path = "rapidroom_location_tests.rs"]
+mod tests;
