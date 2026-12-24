@@ -484,6 +484,54 @@ pub(crate) fn transfer_with(
     transfer_with_publish_hook(source, destination, in_place, copy, |_| {})
 }
 
+/// Removes a temporary copy whose folder was renamed or moved away while it was written:
+/// `NamedTempFile` knows only the old path. The open folder still leads to it, and it is removed
+/// only if it is the very file that was created here.
+#[cfg(unix)]
+struct StagedFile {
+    folder: fs::File,
+    name: std::ffi::CString,
+    created: (u64, u64),
+}
+
+#[cfg(unix)]
+impl StagedFile {
+    fn watch(temp: &tempfile::NamedTempFile) -> io::Result<Self> {
+        use std::os::unix::{ffi::OsStrExt, fs::MetadataExt};
+        let path = temp.path();
+        let meta = temp.as_file().metadata()?;
+        Ok(Self {
+            folder: fs::File::open(path.parent().unwrap_or(Path::new(".")))?,
+            name: std::ffi::CString::new(path.file_name().unwrap_or_default().as_bytes())?,
+            created: (meta.dev(), meta.ino()),
+        })
+    }
+}
+
+#[cfg(unix)]
+impl Drop for StagedFile {
+    fn drop(&mut self) {
+        use std::os::{fd::AsRawFd, fd::FromRawFd, unix::fs::MetadataExt};
+        let (folder, name) = (self.folder.as_raw_fd(), self.name.as_ptr());
+        let flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC;
+        // SAFETY: `folder` is open and `name` is NUL-terminated for both calls; the new
+        // descriptor belongs to `left` alone.
+        unsafe {
+            let left = libc::openat(folder, name, flags);
+            if left < 0 {
+                return;
+            }
+            let left = fs::File::from_raw_fd(left);
+            if left
+                .metadata()
+                .is_ok_and(|meta| (meta.dev(), meta.ino()) == self.created)
+            {
+                libc::unlinkat(folder, name, 0);
+            }
+        }
+    }
+}
+
 fn transfer_with_publish_hook(
     source: &Path,
     destination: &Path,
@@ -514,6 +562,9 @@ fn transfer_with_publish_hook(
             }
         }
         let attempt = (|| -> io::Result<Option<TransferOutcome>> {
+            // Declared first, so it is dropped after the temporary files have tried to remove themselves.
+            #[cfg(unix)]
+            let mut leftovers = Vec::new();
             let mut staged = Vec::new();
             let mut files = Vec::new();
             for member in &bundle {
@@ -531,6 +582,8 @@ fn transfer_with_publish_hook(
                     dest.parent()
                         .ok_or_else(|| io::Error::other("Destination has no parent"))?,
                 )?;
+                #[cfg(unix)]
+                leftovers.extend(StagedFile::watch(&temp));
                 let strip_stack = in_place && primary_rrdata(member, source);
                 if strip_stack {
                     fs::write(temp.path(), copied_sidecar_without_stack(&member.source)?)?;
