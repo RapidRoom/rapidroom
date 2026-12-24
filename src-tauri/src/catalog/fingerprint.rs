@@ -30,6 +30,10 @@ struct Source {
     size: u64,
     cache: Vec<(u64, Vec<u8>)>,
     header_read: u64,
+    /// A read of the file failed, so what was found may be incomplete.
+    failed: bool,
+    #[cfg(test)]
+    fails_from: Option<u64>,
 }
 
 #[cfg(unix)]
@@ -63,6 +67,12 @@ impl Source {
             size,
             cache: Vec::new(),
             header_read: 0,
+            failed: false,
+            #[cfg(test)]
+            fails_from: {
+                use crate::decode::rapidroom_image_loader::{Reader, fails_from};
+                fails_from(path, Reader::Fingerprint)
+            },
         };
         let head = source.header(0, size.min(SAMPLE))?;
         source.cache.push((0, head));
@@ -89,7 +99,15 @@ impl Source {
             return Some(bytes);
         }
         let mut buf = vec![0u8; usize::try_from(len).ok()?];
-        read_exact_at(&self.file, &mut buf, offset).ok()?;
+        #[cfg(test)]
+        if self.fails_from.is_some_and(|from| offset + len > from) {
+            self.failed = true;
+            return None;
+        }
+        if read_exact_at(&self.file, &mut buf, offset).is_err() {
+            self.failed = true;
+            return None;
+        }
         Some(buf)
     }
 
@@ -499,8 +517,12 @@ fn matroska(source: &mut Source) -> Option<Payload> {
     None
 }
 
+/// `None` too when a read failed: a fingerprint of part of a file would be kept
+/// as the photo's own.
 pub fn fingerprint(path: &Path) -> Option<Fingerprint> {
-    Source::open(path)?.fingerprint()
+    let mut source = Source::open(path)?;
+    let found = source.fingerprint();
+    found.filter(|_| !source.failed)
 }
 
 pub fn capture_key(exif: &HashMap<String, String>) -> Option<String> {
