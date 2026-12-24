@@ -3,6 +3,9 @@ use crate::catalog::keywords::{KeywordFlags, Node, Tree, path_key};
 use crate::library::file_ops::card_mode_test_support::CardMode;
 use crate::metadata::sidecar::{self, Gps, ImageFlag, Location, apply_user_rating};
 
+#[path = "rapidroom_seed_tests.rs"]
+pub(crate) mod seed;
+
 thread_local! {
     pub(crate) static RULES: std::cell::RefCell<Option<Arc<Tree>>> = const { std::cell::RefCell::new(None) };
 }
