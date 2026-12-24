@@ -516,7 +516,10 @@ impl AiModels {
     }
 
     pub fn esam3_decoder(&self) -> Result<Shared<ModelSession>> {
-        self.session(&self.esam3_decoder, ESAM3_DECODER_FILENAME, true)
+        // WebGPU saves about a second here, and on software Vulkan it lost the whole sky without an
+        // error. AMD and Nvidia cards are untested, so the CPU does it on Linux.
+        let gpu = !cfg!(target_os = "linux");
+        self.session(&self.esam3_decoder, ESAM3_DECODER_FILENAME, gpu)
     }
 
     pub fn depth_anything(&self) -> Result<Shared<ModelSession>> {
@@ -696,7 +699,7 @@ impl ModelSession {
 
 static ENVIRONMENT: OnceCell<Environment> = OnceCell::new();
 
-fn environment() -> ort::Result<&'static Environment> {
+pub(crate) fn environment() -> ort::Result<&'static Environment> {
     ENVIRONMENT.get_or_try_init(|| {
         let environment = ort::init().with_name("AI").with_telemetry(false).build()?;
         crate::register_exit_handler();
@@ -705,7 +708,7 @@ fn environment() -> ort::Result<&'static Environment> {
 }
 
 pub fn load_session(path: &Path) -> ort::Result<Session> {
-    session_builder()?
+    crate::rapidroom::runtime::on_ort_cpu(session_builder()?)?
         .with_optimization_level(GraphOptimizationLevel::Level3)?
         .commit_from_file(path)
 }
@@ -713,6 +716,13 @@ pub fn load_session(path: &Path) -> ort::Result<Session> {
 pub fn session_builder() -> ort::Result<SessionBuilder> {
     let builder =
         Session::builder(environment()?)?.with_auto_device(AutoDevicePolicy::PreferCPU)?;
+    #[cfg(all(
+        test,
+        feature = "native-openvino",
+        target_os = "linux",
+        target_arch = "x86_64"
+    ))]
+    let builder = cpu_provider_tests::profiled(builder)?;
     Ok(match performance_cores() {
         Some(cores) => builder.with_intra_threads(cores)?,
         None => builder,
@@ -875,6 +885,8 @@ fn register_webgpu_plugin(environment: &Environment) -> bool {
         .unwrap_or_else(|| PathBuf::from(WEBGPU_PLUGIN_LIBRARY));
     let reason = if !path.exists() {
         format!("{} is missing", path.display())
+    } else if !crate::rapidroom::runtime::hardware_vulkan_adapter() {
+        "no Vulkan GPU was found".to_string()
     } else if let Err(e) = environment.register_ep_library(WEBGPU_EP, &path) {
         e.to_string()
     } else if webgpu_devices(environment).next().is_none() {
@@ -898,6 +910,14 @@ fn webgpu_device() -> Option<ort::device::Device<'static>> {
         return None;
     }
     webgpu_devices(environment).next()
+}
+
+/// A session on the graphics card, or `None` when WebGPU cannot be used here.
+#[cfg(target_os = "linux")]
+pub(crate) fn webgpu_session(model_path: &Path) -> Option<ort::Result<Session>> {
+    webgpu_device()?;
+    let kind = SessionKind::OneShot;
+    Some(create_session(model_path, kind, true, None, &[]))
 }
 
 #[cfg(target_os = "linux")]
@@ -974,6 +994,8 @@ fn create_session(
     }
     if use_gpu {
         builder = add_gpu_provider(builder, model_path)?;
+    } else {
+        builder = crate::rapidroom::runtime::on_ort_cpu(builder)?;
     }
     let cpu = CPU::default()
         .with_arena_allocator(kind == SessionKind::Persistent)
@@ -1052,7 +1074,7 @@ pub fn reset_ai_sessions(ai_state_mutex: &Mutex<Option<AiState>>) {
     PARKED_SESSIONS.lock().unwrap().clear();
     GPU_FAILED.lock().unwrap().clear();
     SESSION_GENERATION.fetch_add(1, Ordering::Relaxed);
-    crate::ai::device_fallback::OPENVINO_GPU.reset();
+    crate::ai::device_fallback::DENOISE_GPU.reset();
     crate::ai::tree_denoise::clear_cpu_fallbacks();
 }
 
@@ -2059,3 +2081,12 @@ mod runtime_compatibility_tests;
 #[cfg(test)]
 #[path = "rapidroom_models_download_stall_tests.rs"]
 mod download_stall_tests;
+
+#[cfg(all(
+    test,
+    feature = "native-openvino",
+    target_os = "linux",
+    target_arch = "x86_64"
+))]
+#[path = "rapidroom_models_cpu_provider_tests.rs"]
+mod cpu_provider_tests;

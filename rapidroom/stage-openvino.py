@@ -48,7 +48,9 @@ def verify(source, manifest):
             raise ValueError("runtime checksum mismatch: " + name)
         with path.open("rb") as stream:
             header = stream.read(20)
-        if header != bytes.fromhex("7f454c4602010100000000000000000003003e00"):
+        # Byte 7 is the OS ABI: System V (0) or GNU (3), which linkers set for GNU-only symbol types.
+        if len(header) != 20 or header[7] not in (0, 3) or (
+                header[:7] + b"\0" + header[8:] != bytes.fromhex("7f454c4602010100000000000000000003003e00")):
             raise ValueError("runtime is not a little-endian x86_64 ELF shared object: " + name)
         if any(value != "$ORIGIN" for value in row["rpath"]):
             raise ValueError("unexpected runtime search path: " + name)
@@ -146,7 +148,7 @@ def main():
     except (ValueError, OSError) as error:
         parser.exit(2, str(error) + "\n")
     print(json.dumps({"verified": True, "bytes_unique": size, "mib_unique": size / 1024**2,
-                      "ort": manifest["ort"], "openvino": manifest["openvino"]}))
+                      "plugin": manifest["plugin"], "openvino": manifest["openvino"]}))
 
 
 if __name__ == "__main__":

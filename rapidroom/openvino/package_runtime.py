@@ -68,6 +68,11 @@ def restore_tree(root, contents):
             raise ValueError('Symlink in packaged runtime parent: ' + str(parent))
     shutil.rmtree(runtime)
     shutil.copytree(source, runtime, symlinks=True)
+    # linuxdeploy also copies libraries the plugin links into the AppImage's usr/lib. The launcher's
+    # LD_LIBRARY_PATH beats the plugin's RUNPATH, so OpenVINO would load from there, look for its
+    # CPU and GPU parts next to itself, find none and offer no device (#858).
+    for file in manifest(root)['files']:
+        (contents / 'usr/lib' / file['file']).unlink(missing_ok=True)
     verify_tree(root, contents)
 
 
@@ -98,6 +103,20 @@ def extract(package, kind, folder, control=False):
     subprocess.run([str(package), '--appimage-extract'], cwd=folder,
                    stdout=subprocess.DEVNULL, check=True)
     return folder / 'squashfs-root'
+
+
+# The list compiled into AppRun.wrapped (AppImageKit), in its order.
+APPIMAGE_LIBRARY_PATH = [
+    'usr/lib', 'usr/lib/i386-linux-gnu', 'usr/lib/x86_64-linux-gnu', 'usr/lib32', 'usr/lib64',
+    'lib', 'lib/i386-linux-gnu', 'lib/x86_64-linux-gnu', 'lib32', 'lib64']
+
+
+def launch_environment(contents, kind):
+    """The library path the app starts with: the list in the AppImage's own AppRun, else unchanged."""
+    if kind != 'appimage':
+        return dict(os.environ)
+    path = [f'{contents}/{folder}/' for folder in APPIMAGE_LIBRARY_PATH] + [os.environ.get('LD_LIBRARY_PATH', '')]
+    return {**os.environ, 'LD_LIBRARY_PATH': ':'.join(p for p in path if p)}
 
 
 def appimage_prefix(package):

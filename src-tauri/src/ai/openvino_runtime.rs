@@ -1,5 +1,10 @@
-//! Optional, pre-staged Linux x86_64 CPU runtime. No downloads or model changes.
+//! Optional, pre-staged OpenVINO plugin for the bundled ONNX Runtime on Linux x86_64. No downloads
+//! or model changes. One process can hold only one ONNX Runtime, so OpenVINO is a plugin of the
+//! same runtime that WebGPU uses, not a runtime of its own (#858).
 use anyhow::{Result, ensure};
+use ort::{
+    device::Device, environment::Environment, memory::DeviceType, session::builder::SessionBuilder,
+};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -14,7 +19,6 @@ const MANIFEST: &str = include_str!("../../../rapidroom/openvino/runtime-manifes
 
 #[derive(Deserialize)]
 struct Manifest {
-    ort: String,
     binary_fingerprint: String,
     files: Vec<RuntimeFile>,
     aliases: BTreeMap<String, String>,
@@ -27,14 +31,12 @@ struct RuntimeFile {
     sha256: String,
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-struct Runtime {
-    core: PathBuf,
-    fingerprint: String,
-    _library: libloading::Library,
-}
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-static RUNTIME: OnceLock<Option<Runtime>> = OnceLock::new();
+const EP: &str = "OpenVINOExecutionProvider";
+const PLUGIN: &str = "libonnxruntime_providers_openvino_plugin.so";
+
+static RESOURCES: OnceLock<PathBuf> = OnceLock::new();
+/// The fingerprint of the registered plugin, or `None` when there is none or it cannot be used.
+static RUNTIME: OnceLock<Option<String>> = OnceLock::new();
 
 fn filename(name: &str) -> bool {
     !name.is_empty()
@@ -100,107 +102,87 @@ fn verify_at(root: &Path, manifest: &Manifest) -> Result<()> {
     Ok(())
 }
 
-/// Preflight before touching ort's process-wide, irreversible library choice.
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-fn load_at(root: &Path) -> Result<Runtime> {
+fn register_at(root: &Path) -> Result<String> {
     let manifest: Manifest = serde_json::from_str(MANIFEST)?;
+    // Only checksum-pinned libraries are loaded; their $ORIGIN dependencies are checked too.
     verify_at(root, &manifest)?;
-    let core = root
-        .join(format!("libonnxruntime.so.{}", manifest.ort))
-        .canonicalize()?;
-    // Only the embedded checksum-pinned core is loaded. Its $ORIGIN dependencies
-    // were checked above; retain the handle for the process lifetime.
-    let library = unsafe { libloading::Library::new(&core)? };
-    unsafe {
-        let entry: libloading::Symbol<unsafe extern "system" fn() -> *const ort::sys::OrtApiBase> =
-            library.get(b"OrtGetApiBase\0")?;
-        let base = entry();
-        ensure!(!base.is_null(), "Runtime has no API base");
-        ensure!(
-            !(((*base).GetApi)(ort::MINOR_VERSION)).is_null(),
-            "Runtime has no compatible C API"
-        );
-        let version = ((*base).GetVersionString)();
-        ensure!(!version.is_null(), "Runtime has no version");
-        ensure!(
-            std::ffi::CStr::from_ptr(version).to_str()? == manifest.ort,
-            "Unexpected runtime version"
-        );
-    }
-    Ok(Runtime {
-        core,
-        fingerprint: manifest.binary_fingerprint,
-        _library: library,
-    })
+    let environment = crate::ai::models::environment()?;
+    environment.register_ep_library(EP, root.join(PLUGIN))?;
+    ensure!(
+        [DeviceType::CPU, DeviceType::GPU]
+            .into_iter()
+            .any(|kind| find(environment, kind).is_some()),
+        "it only runs on Intel hardware and offers no device here"
+    );
+    Ok(manifest.binary_fingerprint)
 }
 
-/// Called once by app setup, before any model session is created.
-pub(crate) fn configure(resources: &Path) -> Option<PathBuf> {
-    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    {
-        let runtime = RUNTIME.get_or_init(|| {
-            let root = resources.join("openvino-cpu/runtime");
-            if !root.exists() {
-                return None;
-            }
-            match load_at(&root) {
-                Ok(runtime) => Some(runtime),
-                Err(error) => {
-                    log::warn!(
-                        "Optional OpenVINO CPU runtime rejected; using bundled ORT CPU: {error:#}"
-                    );
-                    None
-                }
-            }
-        });
-        runtime.as_ref().map(|runtime| runtime.core.clone())
-    }
-    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-    {
-        let _ = resources;
-        None
-    }
-}
-
-pub(crate) fn selected() -> bool {
-    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    {
-        RUNTIME.get().is_some_and(Option::is_some)
-    }
-    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-    {
-        false
-    }
-}
-
-/// The staged runtime ships the Intel GPU plugin next to the CPU plugin (it also needs the
-/// system's OpenCL loader and Intel's compute runtime, which are optional package dependencies).
-/// Models that ask for the GPU (Okeinla, Best, Fast) check this first so a missing plugin logs
-/// no ORT error; a plugin that cannot load falls back to the CPU like any GPU failure.
-pub(crate) fn gpu_plugin() -> bool {
-    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    {
-        RUNTIME
-            .get()
-            .and_then(Option::as_ref)
-            .is_some_and(|runtime| {
-                runtime
-                    .core
-                    .with_file_name("libopenvino_intel_gpu_plugin.so")
-                    .is_file()
-            })
-    }
-    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-    {
-        false
-    }
+/// Called once by app setup: where the plugin is. It loads when a denoise model first asks for it.
+pub(crate) fn configure(resources: &Path) {
+    let _ = RESOURCES.set(resources.to_path_buf());
 }
 
 pub(crate) fn fingerprint() -> Option<&'static str> {
     RUNTIME
-        .get()
-        .and_then(|runtime| runtime.as_ref())
-        .map(|runtime| runtime.fingerprint.as_str())
+        .get_or_init(|| {
+            let root = RESOURCES.get()?.join("openvino-cpu/runtime");
+            if !root.exists() {
+                return None;
+            }
+            match register_at(&root) {
+                Ok(fingerprint) => {
+                    log::info!("AI denoise uses OpenVINO through {}", root.display());
+                    Some(fingerprint)
+                }
+                Err(error) => {
+                    log::warn!("AI denoise runs without OpenVINO: {error:#}");
+                    None
+                }
+            }
+        })
+        .as_deref()
+}
+
+fn find(environment: &Environment, kind: DeviceType) -> Option<Device<'_>> {
+    environment.devices().find(|device| {
+        device.ep().is_ok_and(|ep| ep == EP) && device.hardware_device().ty() == kind
+    })
+}
+
+/// The Intel CPU, or the Intel GPU when the system also has an OpenCL loader and Intel's compute
+/// runtime (optional package dependencies). An Intel GPU counts next to any processor.
+fn device(kind: DeviceType) -> Option<Device<'static>> {
+    fingerprint()?;
+    find(crate::ai::models::environment().ok()?, kind)
+}
+
+pub(crate) fn has_cpu() -> bool {
+    device(DeviceType::CPU).is_some()
+}
+
+/// Models that ask for the GPU (Okeinla) check this first, so a machine without one logs no error.
+pub(crate) fn has_gpu() -> bool {
+    device(DeviceType::GPU).is_some()
+}
+
+/// Adds OpenVINO on `kind` with OpenVINO's own device properties (`load_config`).
+pub(crate) fn with_openvino(
+    builder: SessionBuilder,
+    kind: DeviceType,
+    properties: serde_json::Value,
+) -> Result<SessionBuilder> {
+    let name = match kind {
+        DeviceType::GPU => "GPU",
+        _ => "CPU",
+    };
+    let device = device(kind).ok_or_else(|| anyhow::anyhow!("OpenVINO has no {name} device"))?;
+    let options = [(
+        format!("{EP}.load_config"),
+        serde_json::json!({ name: properties }).to_string(),
+    )];
+    builder
+        .with_devices([device], Some(&options[..]))
+        .map_err(|error| anyhow::anyhow!("{error}"))
 }
 
 #[cfg(test)]
@@ -210,8 +192,8 @@ mod tests {
     #[test]
     fn runtime_manifest_and_source_paths_are_closed() {
         let manifest: Manifest = serde_json::from_str(MANIFEST).unwrap();
-        assert_eq!(manifest.ort, "1.24.1");
-        assert_eq!(manifest.files.len(), 9);
+        assert_eq!(manifest.files.len(), 7);
+        assert!(manifest.files.iter().any(|file| file.file == PLUGIN));
         assert!(
             manifest
                 .files
@@ -228,7 +210,6 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         fs::write(root.path().join("lib.so"), b"expected").unwrap();
         let mut manifest = Manifest {
-            ort: "1.24.1".into(),
             binary_fingerprint: "fixture".into(),
             files: vec![RuntimeFile {
                 file: "lib.so".into(),

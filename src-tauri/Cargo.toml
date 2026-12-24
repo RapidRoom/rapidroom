@@ -15,7 +15,7 @@ tethering = ["dep:gphoto2"]
 mcp = ["dep:ab_glyph", "dep:rmcp", "dep:http", "dep:bytes", "dep:http-body", "dep:http-body-util", "dep:rapidroom-mcp-client"]
 native-ui-test = ["dep:tauri-plugin-wdio-webdriver"]
 terminal = ["dep:portable-pty"]
-native-openvino = ["ort/openvino"]
+native-openvino = []
 
 [dependencies]
 tauri = { version = "2.13", features = [ "macos-private-api", "rustls-tls", "protocol-asset" ] }

@@ -101,21 +101,24 @@ pub(super) fn model_session(path: &Path) -> Result<ModelSession> {
         target_os = "linux",
         target_arch = "x86_64"
     ))]
-    if crate::ai::openvino_runtime::selected() && !force_cpu_probe() {
+    if crate::ai::openvino_runtime::has_cpu() && !force_cpu_probe() {
         let accelerated = (|| {
-            crate::ai::models::session_builder()
-                .map_err(ort_anyhow)?
-                .with_execution_providers([ort::ep::OpenVINO::default()
-                    .with_device_type("CPU")
-                    .with_num_threads(cpu_threads())
-                    .with_num_streams(1)
-                    .build()
-                    .error_on_failure()])
-                .map_err(ort_anyhow)?
-                .with_intra_threads(cpu_threads())
-                .map_err(ort_anyhow)?
-                .commit_from_file(path)
-                .map_err(ort_anyhow)
+            let builder = crate::ai::models::session_builder().map_err(ort_anyhow)?;
+            crate::ai::openvino_runtime::with_openvino(
+                builder,
+                ort::memory::DeviceType::CPU,
+                // Without the hint OpenVINO computes in bf16 on processors that have it (server Xeons),
+                // and the result differs from every other computer's.
+                serde_json::json!({
+                    "INFERENCE_NUM_THREADS": cpu_threads().to_string(),
+                    "INFERENCE_PRECISION_HINT": "f32",
+                    "NUM_STREAMS": "1",
+                }),
+            )?
+            .with_intra_threads(cpu_threads())
+            .map_err(ort_anyhow)?
+            .commit_from_file(path)
+            .map_err(ort_anyhow)
         })();
         match accelerated {
             Ok(session) => {
@@ -137,8 +140,9 @@ pub(super) fn model_session(path: &Path) -> Result<ModelSession> {
     })
 }
 
-/// The Intel GPU through the OpenVINO plugin, when the staged runtime ships it and the GPU
-/// Acceleration setting is on and the GPU has not failed this session; otherwise (or if the
+/// The Intel GPU through the OpenVINO plugin, or the graphics card through WebGPU on a computer
+/// OpenVINO does not support (an AMD processor), when the GPU Acceleration setting is on and the
+/// GPU has not failed this session; otherwise (or if the
 /// model does not compile there) the CPU choice of `model_session`. A GPU that cannot compile
 /// the model is remembered like a mid-run failure, so later models skip the attempt.
 pub(super) fn model_session_on(
@@ -151,26 +155,37 @@ pub(super) fn model_session_on(
         target_os = "linux",
         target_arch = "x86_64"
     ))]
-    if allow_gpu
-        && !crate::ai::device_fallback::OPENVINO_GPU.gpu_failed()
-        && crate::ai::openvino_runtime::gpu_plugin()
-    {
-        match openvino_gpu_session(path, precision) {
-            Ok(session) => {
+    if allow_gpu && !crate::ai::device_fallback::DENOISE_GPU.gpu_failed() {
+        let attempt = if crate::ai::openvino_runtime::has_gpu() {
+            let name = format!("OpenVINO GPU {precision}");
+            Some((name, openvino_gpu_session(path, precision)))
+        } else if precision == "FP32" && !crate::ai::openvino_runtime::has_cpu() {
+            // No Intel processor or graphics card. ONNX Runtime's own CPU provider is about twice as
+            // slow with Okeinla as OpenVINO was, so use the graphics card. Never the
+            // float16 TreeNet graphs: WebGPU 0.6.0 returns black tiles for them without an error.
+            crate::ai::models::webgpu_session(path)
+                .map(|session| ("WebGPU".to_string(), session.map_err(ort_anyhow)))
+        } else {
+            None
+        };
+        match attempt {
+            Some((name, Ok(session))) => {
+                log::info!("AI denoise model {} runs on {name}", path.display());
                 return Ok(ModelSession {
                     session: Arc::new(Mutex::new(session)),
-                    profile: session_profile(&format!("OpenVINO GPU {precision}")),
+                    profile: session_profile(&name),
                     gpu_path: Some(path.to_path_buf()),
                 });
             }
-            Err(error) => {
+            Some((name, Err(error))) => {
                 let cpu = model_session(path)?;
-                // No Intel GPU, no OpenCL runtime or an unsupported graph: expected on many machines.
-                if crate::ai::device_fallback::OPENVINO_GPU.record_gpu_failure() {
-                    log::info!("OpenVINO GPU unavailable, using the CPU for AI denoise: {error:#}");
+                // No OpenCL runtime or an unsupported graph: expected on many machines.
+                if crate::ai::device_fallback::DENOISE_GPU.record_gpu_failure() {
+                    log::info!("{name} unavailable, using the CPU for AI denoise: {error:#}");
                 }
                 return Ok(cpu);
             }
+            None => {}
         }
     }
     let _ = (allow_gpu, precision);
@@ -183,17 +198,18 @@ pub(super) fn model_session_on(
     target_arch = "x86_64"
 ))]
 pub(super) fn openvino_gpu_session(path: &Path, precision: &str) -> Result<Session> {
-    crate::ai::models::session_builder()
-        .map_err(ort_anyhow)?
-        .with_execution_providers([ort::ep::OpenVINO::default()
-            .with_device_type("GPU")
-            .with_precision(precision)
-            .with_num_streams(1)
-            .build()
-            .error_on_failure()])
-        .map_err(ort_anyhow)?
-        .commit_from_file(path)
-        .map_err(ort_anyhow)
+    let builder = crate::ai::models::session_builder().map_err(ort_anyhow)?;
+    let hint = match precision {
+        "FP16" => "f16",
+        _ => "f32",
+    };
+    crate::ai::openvino_runtime::with_openvino(
+        builder,
+        ort::memory::DeviceType::GPU,
+        serde_json::json!({ "INFERENCE_PRECISION_HINT": hint, "NUM_STREAMS": "1" }),
+    )?
+    .commit_from_file(path)
+    .map_err(ort_anyhow)
 }
 
 /// CPU sessions built after a GPU failure, one per model file, shared by every later job.
@@ -223,7 +239,7 @@ pub(super) fn cpu_equivalent(session: &ModelSession) -> Result<ModelSession> {
 
 /// A session fit to use now: a GPU session is replaced by its CPU equivalent once the GPU failed.
 pub(super) fn usable(session: ModelSession) -> Result<ModelSession> {
-    if session.gpu_path.is_some() && crate::ai::device_fallback::OPENVINO_GPU.gpu_failed() {
+    if session.gpu_path.is_some() && crate::ai::device_fallback::DENOISE_GPU.gpu_failed() {
         cpu_equivalent(&session)
     } else {
         Ok(session)
@@ -241,6 +257,7 @@ pub(super) fn ort_anyhow(error: impl std::fmt::Display) -> anyhow::Error {
 
 pub(super) fn cpu_session(path: &Path) -> Result<Session> {
     crate::ai::models::session_builder()
+        .and_then(crate::rapidroom::runtime::on_ort_cpu)
         .map_err(ort_anyhow)?
         .with_execution_providers([ort::ep::CPU::default().build()])
         .map_err(ort_anyhow)?
@@ -845,7 +862,7 @@ pub fn cached_sensor(
     let root = app.path().app_cache_dir()?.join("raw-denoise");
     let on_gpu = models.iter().any(|m| m.gpu_path.is_some());
     crate::ai::device_fallback::run_with_cpu_retry(
-        &crate::ai::device_fallback::OPENVINO_GPU,
+        &crate::ai::device_fallback::DENOISE_GPU,
         on_gpu,
         || job.check().is_err(),
         "AI raw denoise",
@@ -1317,10 +1334,8 @@ mod tests {
             target_arch = "x86_64"
         ))]
         if let Some(resources) = std::env::var_os("RAPIDROOM_OPENVINO_RESOURCES") {
-            let core = crate::ai::openvino_runtime::configure(Path::new(&resources))
-                .expect("verified runtime");
-            // Load this runtime before session_builder creates the one environment.
-            ort::init_from(&core).unwrap();
+            crate::ai::openvino_runtime::configure(Path::new(&resources));
+            assert!(crate::ai::openvino_runtime::has_cpu());
         }
 
         let source = std::env::var("RAPIDROOM_TREE_RAW").unwrap();

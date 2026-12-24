@@ -263,7 +263,7 @@ Photographer mask-habit counts, adjusted-mask slider means and bounded natural-l
 
 ### Optional native OpenVINO CPU runtime
 
-The optional Linux CPU runtime is supplied from `onnxruntime-openvino==1.24.1` (ONNX Runtime by Microsoft, MIT; OpenVINO by Intel, Apache-2.0), retaining exact ORT wheel notices and OpenVINO runtime/oneTBB/oneDNN notices from [OpenVINO `82bbf0292c5bd490bc25a383e63d6461d3ee05c5`](https://github.com/openvinotoolkit/openvino/tree/82bbf0292c5bd490bc25a383e63d6461d3ee05c5/licensing). The verification/staging and RapidRoom session/cache integration are original work. Full notices are in `rapidroom/openvino/notices/` and copied with the staged runtime. No model weights are redistributed.
+The optional Linux OpenVINO plugin is supplied from `onnxruntime-ep-openvino==1.9.0` (plugin by Intel, MIT; OpenVINO by Intel, Apache-2.0), retaining the plugin, ONNX Runtime and OpenVINO runtime/oneTBB/oneDNN notices, the last three from [OpenVINO `ab249a03430353404a8946c3dca889f7a469d78f`](https://github.com/openvinotoolkit/openvino/tree/ab249a03430353404a8946c3dca889f7a469d78f/licensing). The verification/staging and RapidRoom session/cache integration are original work. Full notices are in `rapidroom/openvino/notices/` and copied with the staged runtime. No model weights are redistributed.
 
 ### AI denoise tiling and colour restoration
 
