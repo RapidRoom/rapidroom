@@ -930,6 +930,26 @@ pub(crate) fn xmp_only_metadata(path: &Path) -> Option<ImageMetadata> {
         .filter(|metadata| metadata.meta != Default::default())
 }
 
+/// Never replaces a sidecar that already exists: those are edits the user made, and they stay.
+pub(crate) fn write_new_sidecar(destination: &Path, contents: &[u8]) -> std::io::Result<()> {
+    let _guard = lock_sidecar(destination)?;
+    if destination.try_exists()? {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "the new file already has edits; keeping them",
+        ));
+    }
+    write_sidecar_locked(destination, contents)
+}
+
+/// Gives a copy of a photo without a `.rrdata` the values of the photo's `.xmp`.
+pub(crate) fn copy_xmp_only_values(source: &Path, destination: &Path) -> std::io::Result<()> {
+    match xmp_only_metadata(source) {
+        Some(metadata) => write_new_sidecar(destination, &serde_json::to_vec_pretty(&metadata)?),
+        None => Ok(()),
+    }
+}
+
 /// The metadata a writer changes, for a caller that holds the sidecar lock: the stored one, or
 /// `first_sidecar`. Every writer that can create a `.rrdata` starts from this or from
 /// `sidecar_document`.

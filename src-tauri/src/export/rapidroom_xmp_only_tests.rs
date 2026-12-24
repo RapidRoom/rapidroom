@@ -107,6 +107,23 @@ fn values_only_the_xmp_has_join_an_edited_photo() {
     });
 }
 
+/// The catalog of a new computer, or one made before XMP sync was on, has no record of the `.xmp`.
+#[test]
+fn values_the_user_cleared_stay_out_when_the_catalog_never_saw_the_xmp() {
+    with_and_without_catalog(|p| {
+        let unseen = p.xmp.with_extension("ARW.xmp");
+        fs::rename(&p.xmp, &unseen).unwrap();
+        crate::metadata::xmp::rapidroom_tests::seed::forget(p);
+        let cleared = r#"{"version":1,"cleared":["title","creator","keywords","label"]}"#;
+        fs::write(&p.sidecar, cleared).unwrap();
+        let written = packet(&p.path(), &loaded(&p.path(), &batch(), false));
+        for value in VALUES {
+            let kept = [">3<", ">Hilo<", ">Dawn caption<", ">Some Rights<"].contains(&value);
+            assert_eq!(written.contains(value), kept, "{value}: {written}");
+        }
+    });
+}
+
 #[test]
 fn a_virtual_copy_does_not_take_the_xmp_of_its_original() {
     with_and_without_catalog(|p| {
