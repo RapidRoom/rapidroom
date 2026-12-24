@@ -1,0 +1,13 @@
+{
+  "id": "877-zero-stars-bounce-back",
+  "title": "Keep a rating, flag or label the first time, also after another program changed the .xmp",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "With XMP sync on, setting 0 stars, removing a flag or clearing a label on a photo whose .xmp another program had just changed put the other program's value back once. RapidRoom now takes in the .xmp's change before the edit, as keyword edits already did, so the edit wins and changes in other fields still come in. An .xmp nobody else changed is still read once per photo."
+}

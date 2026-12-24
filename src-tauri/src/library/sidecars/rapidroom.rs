@@ -788,7 +788,7 @@ pub(crate) fn save_develop_metadata_with_history(
 
 /// `xmp_sync` is `Some(create_if_missing)` when XMP sync is on.
 #[cfg(test)]
-pub(super) fn update_metadata(
+pub(crate) fn update_metadata(
     paths: &[String],
     xmp_sync: Option<bool>,
     update: impl Fn(&mut ImageMetadata) + Sync,
@@ -810,6 +810,12 @@ pub(super) fn update_metadata_with_jpeg(
     ensure_card_writable_for_paths(paths)?;
     paths.par_iter().try_for_each(|path| {
         let (source_path, sidecar_path) = parse_virtual_path(path);
+        if xmp_sync.is_some() {
+            crate::metadata::xmp::rapidroom::rapidroom_writer::take_in_outside_change(
+                &source_path,
+                &sidecar_path,
+            );
+        }
 
         let metadata = update_sidecar(&sidecar_path, |metadata| {
             if embed_jpeg && crate::library::jpeg_culling::is_jpeg(&source_path) {
