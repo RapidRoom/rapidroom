@@ -160,6 +160,8 @@ fn asking_for_denoise_marks_leaves_the_xmp_of_unmarked_photos_alone() {
     let xmp = photo.with_extension("xmp");
     fs::write(&photo, b"photo").unwrap();
     fs::write(&xmp, PACKET).unwrap();
+    // The folder's file list is cached for a moment and doesn't have these files yet.
+    forget_dir(p.dir.path());
     let path = photo.to_string_lossy().into_owned();
     let status =
         tauri::async_runtime::block_on(crate::ai::denoising::queue::denoise_mark_status(vec![
