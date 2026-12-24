@@ -22,25 +22,39 @@ pub fn note_user_activity() {
     ACTIVE_AT.store(now_ms(), Ordering::Relaxed);
 }
 
+type Pool = OnceLock<Option<rayon::ThreadPool>>;
+
 pub fn run<R: Send>(work: impl FnOnce() -> R + Send) -> R {
-    match pool() {
-        Some(pool) => pool.install(work),
-        None => work(),
-    }
+    static POOL: Pool = OnceLock::new();
+    run_in(&POOL, "library-background", 2, work)
 }
 
-fn pool() -> Option<&'static rayon::ThreadPool> {
-    static POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
-    POOL.get_or_init(|| {
-        let threads =
-            std::thread::available_parallelism().map_or(2, |count| (count.get() / 2).max(1));
+/// Lists a folder nobody waits for. This mostly waits for the drive, so it gets a thread per core,
+/// but not the ones that list the folder the user opens.
+pub fn list<R: Send>(work: impl FnOnce() -> R + Send) -> R {
+    static POOL: Pool = OnceLock::new();
+    run_in(&POOL, "library-list", 1, work)
+}
+
+fn run_in<R: Send>(
+    pool: &'static Pool,
+    name: &'static str,
+    cores_per_thread: usize,
+    work: impl FnOnce() -> R + Send,
+) -> R {
+    let pool = pool.get_or_init(|| {
+        let threads = std::thread::available_parallelism()
+            .map_or(2, |count| (count.get() / cores_per_thread).max(1));
         rayon::ThreadPoolBuilder::new()
             .num_threads(threads)
             .stack_size(8 * 1024 * 1024)
-            .thread_name(|index| format!("library-background-{index}"))
+            .thread_name(move |index| format!("{name}-{index}"))
             .start_handler(|_| crate::decode::image_preload::set_current_thread_background(true))
             .build()
             .ok()
-    })
-    .as_ref()
+    });
+    match pool {
+        Some(pool) => pool.install(work),
+        None => work(),
+    }
 }
