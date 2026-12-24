@@ -50,7 +50,7 @@ use crate::export::tasks::{
 };
 use crate::export::watermark::{WatermarkCacheGuard, clear_watermark_cache};
 use crate::library::file_naming;
-use crate::library::file_ops::generate_filename_from_template;
+use crate::library::file_ops::generate_filename_for_sidecar;
 use crate::library::sidecars::parse_virtual_path;
 use crate::masks::generation::{
     MaskContent, MaskDefinition, build_warped_image_for_masks, generate_mask_bitmap,
@@ -501,6 +501,7 @@ pub(crate) async fn export_images_impl(
                 let new_stem = export_file_stem(
                     export_settings.filename_template.as_deref(),
                     &source_path,
+                    &sidecar_path,
                     global_index + 1,
                     total_paths,
                     copy_number,
@@ -1126,14 +1127,16 @@ fn resolve_export_output(
 fn export_file_stem(
     filename_template: Option<&str>,
     source_path: &std::path::Path,
+    sidecar_path: &std::path::Path,
     sequence: usize,
     total: usize,
     copy_number: Option<usize>,
 ) -> String {
     let file_date = crate::library::capture_dates::name_date_or_legacy(source_path);
-    let stem = generate_filename_from_template(
+    let stem = generate_filename_for_sidecar(
         filename_template.unwrap_or("{original_filename}_edited"),
         source_path,
+        sidecar_path,
         sequence,
         total,
         &file_date,
@@ -1165,10 +1168,11 @@ fn safe_export_stem(rendered: &str, source_path: &std::path::Path) -> String {
 
 #[tauri::command]
 pub async fn resolve_export_file_stem(path: String, filename_template: Option<String>) -> String {
-    let (source_path, _) = parse_virtual_path(&path);
+    let (source_path, sidecar_path) = parse_virtual_path(&path);
     export_file_stem(
         filename_template.as_deref(),
         &source_path,
+        &sidecar_path,
         1,
         1,
         path.contains("?vc=").then_some(1),
