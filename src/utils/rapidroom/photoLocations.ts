@@ -113,13 +113,11 @@ const sameGps = (a: Coordinates | null, b: Coordinates | null) =>
 /** Reads a large selection in parts, and only until two photos differ. */
 export const usePhotoLocations = (targetPaths: string[], activePath: string | undefined): LoadedLocations => {
   const revision = useOrganizeStore((state) => state.metaRevision);
-  const [loaded, setLoaded] = useState(NOTHING);
+  const [loaded, setLoaded] = useState<{ paths: string[]; locations: LoadedLocations } | null>(null);
   const paths = useMemo(
-    () => [...new Set([...(activePath && targetPaths.length > 0 ? [activePath] : []), ...targetPaths])],
+    () => [...new Set([...(activePath ? [activePath] : []), ...targetPaths])],
     [activePath, targetPaths.join('\n')],
   );
-
-  useEffect(() => setLoaded(NOTHING), [paths]);
 
   useEffect(() => {
     let cancelled = false;
@@ -135,11 +133,11 @@ export const usePhotoLocations = (targetPaths: string[], activePath: string | un
         for (const path of chunk.filter((path) => targets.has(path) && locations[path])) {
           shared ??= locations[path];
           if (sameGps(shared.gps, locations[path].gps)) continue;
-          setLoaded({ active, shared: null, isMixed: true });
+          setLoaded({ paths, locations: { active, shared: null, isMixed: true } });
           return;
         }
       }
-      setLoaded({ active, shared, isMixed: false });
+      setLoaded({ paths, locations: { active, shared, isMixed: false } });
     };
     // Selecting with the arrow keys must not read every photo on the way.
     const timer = setTimeout(() => load().catch(console.error), paths.length > 1 ? 150 : 0);
@@ -149,5 +147,6 @@ export const usePhotoLocations = (targetPaths: string[], activePath: string | un
     };
   }, [paths, revision]);
 
-  return loaded;
+  // Another photo's answer must not even be shown once: the map would ask for the place of this one.
+  return loaded?.paths === paths ? loaded.locations : NOTHING;
 };

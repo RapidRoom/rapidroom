@@ -55,6 +55,19 @@ pub fn same_place(a: (f64, f64), b: (f64, f64)) -> bool {
     within(SAME_PLACE, a, b)
 }
 
+/// Lightroom writes the file's own GPS to every `.xmp`. That is not a new place.
+pub fn repeats_removed(gps: &Gps, current: &ImageMetadata, sidecar: &Path) -> bool {
+    is_removed(&current.meta)
+        && file_gps(current, &sidecar.with_extension(""), sidecar)
+            .is_some_and(|file| same_place((gps.lat, gps.lon), (file.lat, file.lon)))
+}
+
+/// What a photo made from `path` starts with.
+pub fn own_location(path: &str) -> OwnLocation {
+    let (source, sidecar) = parse_virtual_path(path);
+    own(&load_shown(&source, &sidecar, false).meta)
+}
+
 fn own(meta: &Meta) -> OwnLocation {
     OwnLocation {
         gps: meta.gps.clone(),
@@ -62,7 +75,7 @@ fn own(meta: &Meta) -> OwnLocation {
     }
 }
 
-fn store(meta: &mut Meta, location: &OwnLocation) {
+pub fn store(meta: &mut Meta, location: &OwnLocation) {
     meta.gps = location.gps.clone();
     meta.cleared.retain(|name| name != FILE_GPS);
     if location.removed && meta.gps.is_none() {

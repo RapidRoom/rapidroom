@@ -1,5 +1,6 @@
 use super::*;
 use crate::catalog::keywords::{Tree, fold};
+use crate::library::sidecars::parse_virtual_path;
 use crate::metadata::rapidroom_location::{FILE_GPS, same_place};
 use crate::metadata::xmp_dom::{self, PhotoProperty};
 use image::ImageFormat;
@@ -373,14 +374,28 @@ pub fn apply_location(metadata: &mut Metadata, xmp: &ExportXmp) {
     xmp.apply_gps(metadata);
 }
 
-fn is_location(uri: Option<&str>, prefix: &str, local: &str) -> bool {
-    let is =
-        |expected: &str, canonical: &str| uri.map_or(prefix == canonical, |uri| uri == expected);
-    (local.starts_with("GPS") && is("http://ns.adobe.com/exif/1.0/", "exif"))
-        || (matches!(local, "LocationCreated" | "LocationShown")
-            && is("http://iptc.org/std/Iptc4xmpExt/2008-02-29/", "Iptc4xmpExt"))
-        || ((local.starts_with("Gps") || local.ends_with("Altitude"))
-            && is("http://www.dji.com/drone-dji/1.0/", "drone-dji"))
+/// In any namespace: every drone maker has its own.
+fn is_place(local: &str) -> bool {
+    let name = local.to_ascii_lowercase();
+    [
+        "gps",
+        "latitude",
+        "longitude",
+        "longtitude",
+        "altitude",
+        "lrftarget",
+    ]
+    .iter()
+    .any(|part| name.contains(part))
+        || matches!(local, "LocationCreated" | "LocationShown")
+}
+
+/// A converted image is a new file. The place that is no longer the photo's must not get into it.
+pub fn with_shown_location(mut metadata: Metadata, source: &str) -> Metadata {
+    let (source, sidecar) = parse_virtual_path(source);
+    let shown = xmp::load_shown(&source, &sidecar, false);
+    apply_location(&mut metadata, &ExportXmp::from_metadata(&shown));
+    metadata
 }
 
 /// The source's XMP without the place that is no longer the photo's. `None` when the packet
@@ -406,7 +421,7 @@ pub fn without_old_location(packet: String, source: &Path, xmp: &ExportXmp) -> O
     if !is_old {
         return Some(packet.to_string());
     }
-    xmp_dom::without_properties(packet, is_location)
+    xmp_dom::without_properties_anywhere(packet, |_, _, local| is_place(local))
         .inspect_err(|error| log::warn!("Left the source's XMP out of an export: {error}"))
         .ok()
 }

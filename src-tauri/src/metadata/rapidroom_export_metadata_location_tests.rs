@@ -7,8 +7,16 @@ use tauri::async_runtime::block_on;
 const PLACE: (f64, f64) = (48.137154, 11.576124);
 /// The place of the source in its XMP and in the Photoshop block of a TIFF.
 const OLD: &str = "48,8.229240N";
-const XMP: &str = r#"<e:GPSLatitude>48,8.229240N</e:GPSLatitude><e:GPSLongitude>11,34.567440E</e:GPSLongitude><e:GPSAltitude>5190/10</e:GPSAltitude><ext:LocationCreated xmlns:ext="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"><rdf:Bag><rdf:li rdf:parseType="Resource"><e:GPSLatitude>48,8.229240N</e:GPSLatitude></rdf:li></rdf:Bag></ext:LocationCreated><dji:GpsLatitude xmlns:dji="http://www.dji.com/drone-dji/1.0/">+48.137154</dji:GpsLatitude><photoshop:City xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/">Munich</photoshop:City>"#;
-const XMP_NAMES: [&str; 4] = [OLD, "GPSAltitude", "LocationCreated", "GpsLatitude"];
+const XMP: &str = r#"<e:GPSLatitude>48,8.229240N</e:GPSLatitude><e:GPSLongitude>11,34.567440E</e:GPSLongitude><e:GPSAltitude>5190/10</e:GPSAltitude><ext:LocationCreated xmlns:ext="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"><rdf:Bag><rdf:li rdf:parseType="Resource"><e:GPSLatitude>48,8.229240N</e:GPSLatitude></rdf:li></rdf:Bag></ext:LocationCreated><dji:GpsLatitude xmlns:dji="http://www.dji.com/drone-dji/1.0/">+48.137154</dji:GpsLatitude><dji:LRFTargetLat xmlns:dji="http://www.dji.com/drone-dji/1.0/">48.2</dji:LRFTargetLat><s:Latitude xmlns:s="https://www.skydio.com/drone-skydio/1.0/">48.137154</s:Latitude><mm:Pantry xmlns:mm="http://ns.adobe.com/xap/1.0/mm/"><rdf:Bag><rdf:li><rdf:Description e:GPSLongitude="11,34.567441E"/></rdf:li></rdf:Bag></mm:Pantry><photoshop:City xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/">Munich</photoshop:City>"#;
+const XMP_NAMES: [&str; 7] = [
+    OLD,
+    "GPSAltitude",
+    "LocationCreated",
+    "GpsLatitude",
+    "LRFTargetLat",
+    "s:Latitude",
+    "11,34.567441E",
+];
 
 fn source_exif() -> Metadata {
     let part = |nominator, denominator| uR64 {
@@ -136,7 +144,7 @@ fn every_format_has_the_new_place_and_nothing_of_the_old_one() {
             for output in exported(&photo, false) {
                 let format = output.format;
                 assert!(is_at(&output, PLACE), "{format}: {:?}", output.place);
-                assert_eq!(has_old(&output), [true; 4], "{format}");
+                assert_eq!(has_old(&output), [true; 7], "{format}");
                 assert!(output.gps.contains_key(&DIRECTION), "{format}");
             }
         };
@@ -144,7 +152,7 @@ fn every_format_has_the_new_place_and_nothing_of_the_old_one() {
             for output in exported(&photo, true) {
                 let format = output.format;
                 assert!(output.gps.is_empty(), "{format}: {:?}", output.gps);
-                assert_eq!(has_old(&output), [false; 4], "{format}");
+                assert_eq!(has_old(&output), [false; 7], "{format}");
                 assert!(!output.text.contains("Munich"), "{format}");
             }
         };
@@ -156,7 +164,7 @@ fn every_format_has_the_new_place_and_nothing_of_the_old_one() {
             let format = output.format;
             assert!(is_at(&output, (-33.856784, 151.215297)), "{format}");
             assert_eq!(output.gps.len(), 4, "{format}: {:?}", output.gps);
-            assert_eq!(has_old(&output), [false; 4], "{format}");
+            assert_eq!(has_old(&output), [false; 7], "{format}");
             assert!(output.text.contains("Munich"), "{format}");
         }
         stripped();
@@ -176,9 +184,26 @@ fn every_format_has_the_new_place_and_nothing_of_the_old_one() {
         for output in exported(&photo, false) {
             let format = output.format;
             assert!(output.gps.is_empty(), "{format}: {:?}", output.gps);
-            assert_eq!(has_old(&output), [false; 4], "{format}");
+            assert_eq!(has_old(&output), [false; 7], "{format}");
             assert!(output.text.contains("Munich"), "{format}");
         }
         stripped();
+    }
+}
+
+#[test]
+fn a_drones_own_place_goes_too_when_only_the_exif_has_the_photos() {
+    let _mode = CardMode::off();
+    let drone = r#"<dji:GpsLatitude xmlns:dji="http://www.dji.com/drone-dji/1.0/">+48.137154</dji:GpsLatitude>"#;
+    let photo = Photo::tiff(&source_exif(), Some(&packet("", "", &[drone])));
+    let gps = Some(Gps {
+        lat: -33.856784,
+        lon: 151.215297,
+        alt: None,
+    });
+    let path = photo.path.to_str().unwrap().to_string();
+    block_on(set_location_for_paths(vec![path], gps)).unwrap();
+    for output in exported(&photo, false) {
+        assert!(!output.text.contains("GpsLatitude"), "{}", output.format);
     }
 }

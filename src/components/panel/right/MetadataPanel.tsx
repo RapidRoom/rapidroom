@@ -302,7 +302,7 @@ export default function MetadataPanel() {
   const locations = usePhotoLocations(targetPaths, selectedImage?.path);
   const { active: location } = locations;
   const isRelocated = !!location && (location.removed || (!!location.gps && !location.fromFile));
-  const hasGps = !editable && gpsData.lat !== null && gpsData.lon !== null;
+  const hasGps = !editable && !!location?.fromFile && gpsData.lat !== null && gpsData.lon !== null;
   const videoFacts = useVideoFacts(selectedImage?.path ?? null);
   const hidesEmpty = !!selectedImage && !isPhotoFile(selectedImage.path);
   const shownGridSettings = hidesEmpty ? cameraGridSettings.filter((item) => item.value !== '-') : cameraGridSettings;

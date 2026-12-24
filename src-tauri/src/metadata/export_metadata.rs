@@ -1301,7 +1301,8 @@ pub fn encode_converted_image(
         ExportMetadataPrivacy::default(),
         Some(dimensions),
         false,
-    );
+    )
+    .map(|metadata| with_shown_location(metadata, source_path_str));
 
     match extension.to_lowercase().as_str() {
         "tif" | "tiff" => {

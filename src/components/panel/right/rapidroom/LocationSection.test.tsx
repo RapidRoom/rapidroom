@@ -8,6 +8,8 @@ import { useEditorStore } from '../../../../store/useEditorStore';
 import { useLibraryStore } from '../../../../store/useLibraryStore';
 import { useSettingsStore } from '../../../../store/useSettingsStore';
 import { useOrganizeStore } from '../../../../store/useOrganizeStore';
+import { useUIStore } from '../../../../store/useUIStore';
+import { useVideoStore } from '../../../../store/useVideoStore';
 import { buildLocationMenu } from '../../../../utils/rapidroom/locationMenu';
 import { useCopiedLocation, type ShownLocation } from '../../../../utils/rapidroom/photoLocations';
 import type { Coordinates } from '../../../../utils/rapidroom/parseLocation';
@@ -172,6 +174,31 @@ it('changes a selection with different locations in one undo step', async () => 
   await act(async () => redoLibraryChange());
   await settle();
   expect(field().value).toBe('10, 20');
+});
+
+it('never asks the map server for a location that was removed', async () => {
+  const asked: string[] = [];
+  const { setAttribute } = Element.prototype;
+  const spy = vi.spyOn(Element.prototype, 'setAttribute').mockImplementation(function (this: Element, name, value) {
+    if (this.tagName === 'IFRAME' && name === 'src') asked.push(value);
+    setAttribute.call(this, name, value);
+  });
+  files = { '/a.jpg': MUNICH };
+  own = { '/b.jpg': { gps: null, removed: true } };
+  await open(['/a.jpg']);
+  expect(asked).toHaveLength(1);
+  // A photo that was open before comes back with its EXIF at once.
+  useLibraryStore.setState({ multiSelectedPaths: ['/b.jpg'] } as never);
+  await act(async () => useEditorStore.setState({ selectedImage: { path: '/b.jpg', exif: EXIF } } as never));
+  await settle();
+  // A clip or photo that is open inside a video project.
+  useVideoStore.setState({ session: { kind: 'project' } } as never);
+  useUIStore.setState({ activeView: 'editor' } as never);
+  await settle();
+  expect(node.querySelector('input[aria-label="photoLocation.enter"]')).toBeNull();
+  expect(asked).toHaveLength(1);
+  useVideoStore.setState({ session: null } as never);
+  spy.mockRestore();
 });
 
 it('keeps the GPS rows of a file without a position', async () => {

@@ -246,3 +246,61 @@ fn a_batch_changes_every_photo_or_none() {
     assert!(block_on(set_location_for_paths(paths, Some(gps(1.0, 2.0, None)))).is_err());
     assert_eq!(photo.shown(), original);
 }
+
+/// As Lightroom writes it, with the GPS that `MUNICH` has in the file.
+const COPY: &str = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:exif="http://ns.adobe.com/exif/1.0/" exif:GPSLatitude="48,8.230000N" exif:GPSLongitude="11,34.566667E"/></rdf:RDF></x:xmpmeta>"#;
+const HOUR: std::time::Duration = std::time::Duration::from_secs(3600);
+
+fn write_packet(raw: &Path, packet: &str, time: std::time::SystemTime) {
+    let path = raw.with_extension("xmp");
+    std::fs::write(&path, packet).unwrap();
+    let file = std::fs::File::options().write(true).open(&path).unwrap();
+    file.set_modified(time).unwrap();
+}
+
+#[test]
+fn a_removed_location_does_not_come_back_when_lightroom_repeats_the_files_own() {
+    let photo = Photo::new(&exif(&[]));
+    let later = std::time::SystemTime::now() + HOUR;
+    photo.set(Some(gps(47.0, 11.0, None)));
+    photo.set(None);
+    write_packet(&photo.raw, COPY, later);
+    assert!(photo.shown().removed);
+    // Another place is a new one.
+    write_packet(&photo.raw, &COPY.replace("48,", "46,"), later + HOUR);
+    assert_eq!(photo.shown().gps.map(|gps| gps.lat), Some(46.1371667));
+}
+
+#[test]
+fn a_location_removed_after_an_older_rrdata_came_back_stays_removed() {
+    let photo = Photo::new(&exif(&[]));
+    let sidecar = std::fs::read(photo.sidecar()).unwrap();
+    photo.set(Some(gps(47.0, 11.0, None)));
+    std::fs::write(photo.sidecar(), sidecar).unwrap();
+    photo.set(None);
+    assert!(photo.shown().removed);
+    assert!(!photo.packet().contains("GPSLatitude"));
+}
+
+#[test]
+fn a_location_removed_without_reading_the_xmp_does_not_come_back_from_it() {
+    let photo = Photo::new(&exif(&[]));
+    let updating = |on| {
+        xmp::configure(&AppSettings {
+            enable_xmp_sync: Some(on),
+            ..Default::default()
+        });
+    };
+    updating(false);
+    let dir = tempfile::tempdir().unwrap();
+    let raw = dir.path().join("IMG.ARW");
+    std::fs::write(&raw, []).unwrap();
+    let old = COPY.replace("48,", "47,");
+    write_packet(&raw, &old, std::time::SystemTime::now() - HOUR);
+    std::fs::copy(photo.sidecar(), get_primary_sidecar_path(&raw)).unwrap();
+    let path = raw.to_string_lossy().into_owned();
+    block_on(set_location_for_paths(vec![path.clone()], None)).unwrap();
+    updating(true);
+    let shown = block_on(load_locations_for_paths(vec![path.clone()])).unwrap();
+    assert!(shown[&path].removed, "{shown:?}");
+}
