@@ -980,6 +980,19 @@ fn create_session(
     patch: Option<ModelPatch>,
     fixed_dims: &[(&str, i64)],
 ) -> ort::Result<Session> {
+    crate::ai::onnx_rewrite::open_optimized(model_path, use_gpu, |model| {
+        create_session_from(model, model_path, kind, use_gpu, patch, fixed_dims)
+    })
+}
+
+fn create_session_from(
+    model: Option<&[u8]>,
+    model_path: &Path,
+    kind: SessionKind,
+    use_gpu: bool,
+    patch: Option<ModelPatch>,
+    fixed_dims: &[(&str, i64)],
+) -> ort::Result<Session> {
     #[cfg(target_os = "macos")]
     let _compiling = use_gpu.then(|| COREML_COMPILE.lock().unwrap_or_else(|e| e.into_inner()));
     let mut builder = session_builder()?;
@@ -1003,12 +1016,18 @@ fn create_session(
     let mut builder = builder.with_execution_providers([cpu])?;
     let session = match patch {
         Some(patch) => {
-            let model = patch()?;
-            let mut session = builder.edit_from_file(model_path)?;
-            session.apply_model(&model)?;
+            let patch = patch()?;
+            let mut session = match model {
+                Some(model) => builder.edit_from_memory(model)?,
+                None => builder.edit_from_file(model_path)?,
+            };
+            session.apply_model(&patch)?;
             session.into_session()
         }
-        None => builder.commit_from_file(model_path),
+        None => match model {
+            Some(model) => builder.commit_from_memory(model),
+            None => builder.commit_from_file(model_path),
+        },
     }?;
     #[cfg(target_os = "macos")]
     if use_gpu && let Some(dir) = coreml_cache_dir(model_path) {
