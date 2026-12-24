@@ -28,8 +28,8 @@ use std::io::Cursor;
 use std::path::Path;
 #[path = "rapidroom_export_metadata.rs"]
 mod rapidroom_export_metadata;
-pub(crate) use rapidroom_export_metadata::is_keyword_copy;
 use rapidroom_export_metadata::*;
+pub(crate) use rapidroom_export_metadata::{build_minimal_export_xmp, is_keyword_copy};
 
 fn copy_full_exif_from_source(
     metadata: &mut Metadata,

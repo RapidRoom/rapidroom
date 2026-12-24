@@ -385,7 +385,7 @@ async fn upload_original(
     let xmp = xmp_to_send(source);
     let uploaded = session
         .client
-        .upload_with_sidecar(source, xmp.as_deref(), &modified, &modified, |_, _| {})
+        .upload_with_sidecar(source, xmp, &modified, &modified, |_, _| {})
         .await?;
     let id = uploaded.id;
 
@@ -415,11 +415,27 @@ async fn upload_original(
     Ok(id)
 }
 
-/// The photo's `.xmp`, unless XMP sync is off and the library ignores it too.
-fn xmp_to_send(source: &Path) -> Option<PathBuf> {
-    crate::metadata::xmp::updates_xmp()
-        .then(|| crate::metadata::xmp::rapidroom::resolve_xmp_path(source))
-        .flatten()
+/// What goes to Immich with an original that has an `.xmp`: not the file, which may hold what
+/// the user has since removed or marked private, but what an export of the photo would carry.
+/// `None` while XMP sync is off, and the library ignores the file too.
+fn xmp_to_send(source: &Path) -> Option<String> {
+    use crate::metadata::{export_metadata::ExportXmp, sidecar, xmp, xmp_dom};
+    if !xmp::updates_xmp() {
+        return None;
+    }
+    let path = xmp::rapidroom::resolve_xmp_path(source)?;
+    if let Err(error) = xmp_dom::read(&path) {
+        let photo = source.display();
+        log::warn!("Sending {photo} to Immich without its .xmp: {error}");
+        return None;
+    }
+    let rrdata = sidecar::get_primary_sidecar_path(source);
+    let metadata = sidecar::load_sidecar(&rrdata);
+    let shown = xmp::rapidroom::with_shown_values(source, &rrdata, metadata);
+    crate::metadata::export_metadata::build_minimal_export_xmp(
+        &ExportXmp::from_metadata(&shown),
+        None,
+    )
 }
 
 async fn cancelled(cancel: &AtomicBool) {
