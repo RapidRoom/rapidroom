@@ -3,7 +3,7 @@ import { debouncedSetHistory, isResettingHistory, useEditorStore } from '../../s
 import { Invokes } from '../../types/invokes';
 import { includeWhiteBalanceOffsets } from '../adjustmentCapture';
 import { COPYABLE_ADJUSTMENT_KEYS, INITIAL_ADJUSTMENTS, type Adjustments } from '../adjustments';
-import { dropBatchAdjustment, markBatchAdjustment } from '../autoSyncBatch';
+import { dropBatchAdjustment, isSyncSource, markBatchAdjustment, setSyncSource } from '../autoSyncBatch';
 import { describeHistoryChange, withStepId } from '../editHistory';
 import { prepareEditorDraftsForBatch } from '../editorAutosave';
 import { globalImageCache } from '../ImageLRUCache';
@@ -95,7 +95,7 @@ export const syncToSelection = (
   to: Adjustments,
   includedKeys = COPYABLE_ADJUSTMENT_KEYS,
 ) => {
-  const { history, historyIndex } = useEditorStore.getState();
+  const { history, historyIndex, selectedImage } = useEditorStore.getState();
   const isSaved = history.includes(from);
   // Until `from` is a History step itself, the edit goes on with the step that `from` began.
   const continued = !isSaved && open?.to === from ? open : null;
@@ -105,6 +105,7 @@ export const syncToSelection = (
   if (Object.keys(changes).length > 0) {
     step ??= { id: nextBatchId(), paths: [], count: 0, forgotten: timesForgotten() };
     step.paths = [...new Set([...step.paths, ...paths])];
+    if (selectedImage) setSyncSource(step.id, selectedImage.path);
     send(step, paths, copyLensPolicyVersion(to, changes));
     if (base >= 0 && historyIndex - base > (history[historyIndex] === to ? 1 : 0)) joinSteps(history[base], to);
   }
@@ -121,10 +122,20 @@ const keepStep = (id: string | undefined, step: SyncedStep) => {
 
 /** A swap starts this long after the last key press that joined it. A held-down key gives a step about every 55 ms. */
 const PRESS_PAUSE_MS = 100;
+/** The pause counts from when the press was drawn: with many photos that alone can take as long. */
+const notePress = (swap: { pressedAt: number }) => {
+  swap.pressedAt = performance.now();
+  setTimeout(() => (swap.pressedAt = performance.now()));
+};
 
 /** The swap that waits for its turn. Further key presses join it, so that each photo is written once. */
-let waiting: { steps: SyncedStep[]; paths: string[]; undo: boolean; pressedAt: number; turn?: Promise<void> } | null =
-  null;
+let waiting: {
+  steps: SyncedStep[];
+  paths: Set<string>;
+  undo: boolean;
+  pressedAt: number;
+  turn?: Promise<void>;
+} | null = null;
 let unfinished = 0;
 const reports: Array<SwapReport | null> = [];
 
@@ -133,22 +144,28 @@ const swapSteps = async (steps: SyncedStep[], undo: boolean) => {
   if (
     waiting?.turn &&
     waiting.undo === undo &&
-    paths.every((path) => waiting!.paths.includes(path)) &&
-    isNewestWrite(waiting.paths, waiting.turn)
+    paths.every((path) => waiting!.paths.has(path)) &&
+    isNewestWrite([...waiting.paths], waiting.turn)
   ) {
     waiting.steps.push(...steps);
-    waiting.pressedAt = Date.now();
+    notePress(waiting);
     return;
   }
   const forgetImages = () => paths.forEach((path) => globalImageCache.delete(path));
   forgetImages();
   prepareEditorDraftsForBatch(paths);
-  const swap: NonNullable<typeof waiting> = { steps: [...steps], paths, undo, pressedAt: Date.now() };
+  const swap: NonNullable<typeof waiting> = {
+    steps: [...steps],
+    paths: new Set(paths),
+    undo,
+    pressedAt: 0,
+  };
+  notePress(swap);
   waiting = swap;
   unfinished += 1;
   try {
     swap.turn = queuePhotosWrite(paths, async () => {
-      for (let left; (left = swap.pressedAt + PRESS_PAUSE_MS - Date.now()) > 0;)
+      for (let left; (left = swap.pressedAt + PRESS_PAUSE_MS - performance.now()) > 0;)
         await new Promise((resolve) => setTimeout(resolve, left));
       if (waiting === swap) waiting = null;
       // After a rename, another photo can have the path.
@@ -169,7 +186,11 @@ const swapSteps = async (steps: SyncedStep[], undo: boolean) => {
 
 useEditorStore.subscribe((state, previous) => {
   const path = state.selectedImage?.path;
-  if (path !== previous.selectedImage?.path || isResettingHistory()) dropBatchAdjustment(state.adjustments);
+  const isOtherPhoto = path !== previous.selectedImage?.path;
+  // An XMP import or a Style batch replaced the open photo's recipe: not an edit for the other photos.
+  if (path && !isOtherPhoto && isResettingHistory() && state.selectedImage?.isReady)
+    markBatchAdjustment(path, state.adjustments);
+  else if (isOtherPhoto || isResettingHistory()) dropBatchAdjustment(state.adjustments);
   if (state.history !== previous.history) {
     const isNewStep =
       open &&
@@ -186,6 +207,7 @@ useEditorStore.subscribe((state, previous) => {
   const [low, high] = [state.historyIndex, previous.historyIndex].sort((a, b) => a - b);
   const crossed = state.historyDetails
     .slice(low + 1, high + 1)
-    .flatMap((details) => syncedSteps.get(details?.id ?? '') ?? []);
+    .flatMap((details) => syncedSteps.get(details?.id ?? '') ?? [])
+    .filter((step) => step.forgotten !== timesForgotten() || isSyncSource(step.id, path));
   if (crossed.length > 0) void swapSteps(undo ? crossed.reverse() : crossed, undo);
 });
