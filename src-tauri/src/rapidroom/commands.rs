@@ -90,6 +90,7 @@ macro_rules! commands {
             crate::library::rapidroom_batch_styles::write_batch_style_photos,
             crate::library::rapidroom_batch_undo::count_batch_edits,
             crate::library::rapidroom_batch_undo::swap_batch_edits,
+            crate::library::rapidroom_write_batch::write_photo_first,
             crate::library::rapidroom_copy_undo::are_gone_from,
             crate::library::rapidroom_copy_undo::undo_copied_files,
             crate::library::rapidroom_copy_undo::undo_copied_folder,

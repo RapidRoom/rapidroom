@@ -338,7 +338,7 @@ pub(crate) async fn swap_batch_edits(
     undo: bool,
     app_handle: AppHandle,
 ) -> Result<Option<SwapReport>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::library::rapidroom_write_batch::spawn_write_batch(move || {
         use crate::ai::jobs;
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let thumbnails = Mutex::new(stream_thumbnail_regeneration(&app_handle, &settings));
