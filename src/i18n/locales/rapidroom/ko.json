@@ -626,6 +626,11 @@
       "startFromEditsTooltip": "RapidRoom에서 아직 편집하지 않은 사진은 자르기, 수평 맞추기, 마스크, 렌즈 프로필을 포함한 Lightroom 편집에서 시작합니다. 잡티 제거, AI 마스크, 카메라 프로필은 옮겨지지 않습니다.",
       "useValues": "{{app}}의 값 사용",
       "valuesDiffer_other": "사진 {{count}}장의 평점, 플래그, 라벨, 텍스트 또는 위치가 RapidRoom과 {{app}}에서 서로 다릅니다."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: 사진이 이동되었거나 삭제되었습니다"
+      }
     }
   },
   "lightroomWorkspace": {

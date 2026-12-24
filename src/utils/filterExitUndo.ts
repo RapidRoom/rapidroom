@@ -9,6 +9,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { computeCurrentSortedLibrary, runLibrarySearch } from '../hooks/useSortedLibrary';
 import { afterPendingLibraryMetadataWrites, enqueueLibraryMetadataWrite } from './libraryMetadataWrites';
+import { NOTHING_STEPPED } from './libraryUndo';
 
 interface MetadataSnapshot {
   rating: number;
@@ -106,6 +107,13 @@ export const trackPhotoMove = <T extends { moved: Record<string, string> }>(move
   return tracked;
 };
 
+/** Whether the app took `path` elsewhere, also by a move that is still running. */
+export async function wasTakenAway(path: string) {
+  while (moving) await moving;
+  return gonePhotos.has(path) || gonePhotos.has(path.split('?vc=')[0]);
+}
+
+/** False when none of the photos of the step is left. */
 function restoreMetadata(step: StepSnapshot) {
   const current = snapshotLibraryMetadata([...step.keys()]);
   const listed = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
@@ -153,14 +161,15 @@ function restoreMetadata(step: StepSnapshot) {
       });
     });
   }
+  return snapshot.size > 0;
 }
 
-export async function restoreLibraryMetadata(snapshot: StepSnapshot): Promise<void> {
+export async function restoreLibraryMetadata(snapshot: StepSnapshot): Promise<typeof NOTHING_STEPPED | void> {
   while (moving) await moving;
-  restoreMetadata(snapshot);
+  if (!restoreMetadata(snapshot)) return NOTHING_STEPPED;
   return new Promise((resolve) => {
     afterPendingLibraryMetadataWrites(() => {
-      void runLibrarySearch().then(resolve);
+      void runLibrarySearch().then(() => resolve());
     });
   });
 }

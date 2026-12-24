@@ -640,6 +640,11 @@
       "valuesDiffer_many": "{{count}} fotky má v RapidRoom a {{app}} různá hodnocení, příznaky, štítky, texty nebo místa.",
       "valuesDiffer_one": "{{count}} fotka má v RapidRoom a {{app}} různá hodnocení, příznaky, štítky, texty nebo místa.",
       "valuesDiffer_other": "{{count}} fotek má v RapidRoom a {{app}} různá hodnocení, příznaky, štítky, texty nebo místa."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: fotografie byly přesunuty nebo smazány"
+      }
     }
   },
   "lightroomWorkspace": {

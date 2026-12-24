@@ -245,7 +245,7 @@ export default function Controls() {
     <div className="flex flex-col h-full">
       <PanelHeader title={t('editor.adjustments.title')}>
         <button
-          className="p-2 rounded-full hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="p-2 max-[1599px]:p-1.5 rounded-full hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           disabled={!selectedImage}
           onClick={() => handleAutoAdjustments()}
           onContextMenu={handleAutoAdjustContextMenu}
@@ -255,7 +255,7 @@ export default function Controls() {
         </button>
         <button
           className={clsx(
-            'p-2 rounded-full transition-colors',
+            'p-2 max-[1599px]:p-1.5 max-[1599px]:-ml-1 rounded-full transition-colors',
             isWaveformVisible ? 'bg-surface hover:bg-card-active' : 'hover:bg-surface',
           )}
           onClick={onToggleWaveform}
@@ -265,7 +265,7 @@ export default function Controls() {
           <ChartArea size={18} />
         </button>
         <button
-          className="p-2 rounded-full hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="p-2 max-[1599px]:p-1.5 max-[1599px]:-ml-1 rounded-full hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           disabled={!selectedImage}
           onClick={handleResetAdjustments}
           data-tooltip={t('editor.adjustments.tooltips.resetAdjustments')}

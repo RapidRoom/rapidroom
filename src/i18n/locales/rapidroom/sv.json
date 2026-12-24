@@ -647,6 +647,11 @@
       "useValues": "Använd värdena från {{app}}",
       "valuesDiffer_one": "{{count}} foto har olika betyg, flaggor, etiketter, texter eller platser i RapidRoom och {{app}}.",
       "valuesDiffer_other": "{{count}} foton har olika betyg, flaggor, etiketter, texter eller platser i RapidRoom och {{app}}."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: fotona har flyttats eller tagits bort"
+      }
     }
   },
   "lightroomWorkspace": {

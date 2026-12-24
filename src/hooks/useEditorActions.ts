@@ -788,21 +788,27 @@ export function useEditorActions() {
     const settings = useSettingsStore.getState().appSettings;
     let sourceAdjustments: Adjustments | null = null;
 
-    const editingPath = useUIStore.getState().activeView === 'editor' ? selectedImage?.path : undefined;
+    // A click selects the photo at once and the editor session follows: copy what was clicked.
+    const editingPath =
+      useUIStore.getState().activeView === 'editor' && selectedImage
+        ? (libraryActivePath ?? selectedImage.path)
+        : undefined;
     const pathToCopyFrom =
       pathOverride || editingPath || libraryActivePath || multiSelectedPaths[0] || selectedImage?.path;
     if (!pathToCopyFrom) return;
-    const editorSource = selectedImage?.path === pathToCopyFrom;
+    const editorSource = selectedImage?.path === pathToCopyFrom && !isAwaitingRecipe(useEditorStore.getState());
+    const readyImage = editorSource && selectedImage.isReady ? selectedImage : null;
     const editorSnapshot = editorSource ? JSON.stringify(adjustments) : null;
     const isCurrent = () => {
       const current = useEditorStore.getState();
       const activeLibrary = useLibraryStore.getState();
       return (
         request === copyRequest &&
-        current.selectedImage === selectedImage &&
         useSettingsStore.getState().appSettings === settings &&
         (editorSource
-          ? current.adjustments === adjustments && JSON.stringify(current.adjustments) === editorSnapshot
+          ? current.selectedImage?.path === pathToCopyFrom &&
+            current.adjustments === adjustments &&
+            JSON.stringify(current.adjustments) === editorSnapshot
           : activeLibrary.libraryActivePath === libraryActivePath &&
             activeLibrary.multiSelectedPaths === multiSelectedPaths &&
             activeLibrary.currentFolderPath === library.currentFolderPath &&
@@ -810,7 +816,7 @@ export function useEditorActions() {
       );
     };
 
-    if (selectedImage && pathToCopyFrom === selectedImage.path) {
+    if (editorSource) {
       sourceAdjustments = structuredClone(adjustments);
     } else if (pathToCopyFrom) {
       try {
@@ -827,12 +833,12 @@ export function useEditorActions() {
     if (!isCurrent()) return;
     const source = sourceAdjustments ? structuredClone(sourceAdjustments) : null;
     const file = library.imageList.find((item) => item.path === pathToCopyFrom);
-    const isRaw = editorSource ? selectedImage.isRaw : (file?.is_raw ?? isRawPath(pathToCopyFrom));
+    const isRaw = readyImage ? readyImage.isRaw : (file?.is_raw ?? isRawPath(pathToCopyFrom));
     let defaults: Adjustments;
     try {
       defaults = await createResetAdjustmentsWithLensDefaults(
-        editorSource
-          ? selectedImage
+        readyImage
+          ? readyImage
           : {
               path: pathToCopyFrom,
               width: 0,

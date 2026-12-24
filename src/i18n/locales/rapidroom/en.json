@@ -625,6 +625,11 @@
       "useValues": "Use the values from {{app}}",
       "valuesDiffer_one": "{{count}} photo has different ratings, flags, labels, texts or locations in RapidRoom and {{app}}.",
       "valuesDiffer_other": "{{count}} photos have different ratings, flags, labels, texts or locations in RapidRoom and {{app}}."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: the photos were moved or deleted"
+      }
     }
   },
   "modals": {
