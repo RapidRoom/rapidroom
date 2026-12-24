@@ -1,0 +1,12 @@
+{
+  "id": "small-leftovers-2.7",
+  "title": "File names use the texts you set, virtual copies their own rating, and Immich gets the .xmp",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": ["CyberTimon/RapidRAW#1635"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "{title}, {author} and {copyright} in file names use what the metadata panel shows, also from the .xmp. Exporting a virtual copy names it from the copy's own metadata. Sending an original to Immich includes its .xmp while XMP sync is on. WGPU_POWER_PREF=low picks the integrated graphics card of a hybrid laptop. A never-set XMP sync switch shows off, as the app behaves."
+}
