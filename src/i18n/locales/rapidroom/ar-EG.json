@@ -717,6 +717,9 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "ادعم RapidRAW على Ko-fi",
       "upstreamBy": "من تطوير"
+    },
+    "importCatalog": {
+      "startFromEditsTooltip": "تبدأ الصور التي لم تُعدَّل بعد في RapidRoom من تعديلاتها في Lightroom، بما في ذلك القص والتسوية والأقنعة وملف تعريف العدسة. لا تُنقل إزالة البقع وأقنعة الذكاء الاصطناعي وملفات تعريف الكاميرا."
     }
   },
   "lightroomWorkspace": {

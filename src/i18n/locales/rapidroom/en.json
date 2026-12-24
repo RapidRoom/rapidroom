@@ -592,6 +592,9 @@
       "dateMismatchCount_one": "{{count}} date mismatch",
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
+    },
+    "importCatalog": {
+      "startFromEditsTooltip": "Photos not yet edited in RapidRoom start from their Lightroom edits, including crop, straighten, masks and lens profile. Spot removal, AI masks and camera profiles don't carry over."
     }
   },
   "modals": {
@@ -684,6 +687,7 @@
         "orientationAndMasks": "masks with an unsupported orientation",
         "pointColor": "point color",
         "profileLook": "profile color and lookup tables",
+        "unreadableEdit": "whole edits that could not be read",
         "virtualCopyName": "virtual-copy name (shown here only)",
         "whiteBalance": "white balance without an as-shot reference"
       },

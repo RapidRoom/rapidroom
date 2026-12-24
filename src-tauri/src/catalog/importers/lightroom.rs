@@ -1,4 +1,5 @@
 use super::lua::{self, Lua, format_number};
+use super::rapidroom_develop::{DevelopCatalog, text_hash};
 use super::smart::{self, EvalImage};
 use super::{
     CollectionKind, Gps, ImportSource, Location, SourceApp, SourceCollection, SourceImage,
@@ -25,7 +26,9 @@ pub fn is_locked(path: &Path) -> bool {
 
 pub fn read(path: &Path) -> Result<ImportSource, String> {
     let copy = open_copies(&[path])?;
-    read_catalog(&copy.conns[0], path.parent())
+    let mut source = read_catalog(&copy.conns[0], path.parent())?;
+    source.develop = DevelopCatalog::keep(copy, path);
+    Ok(source)
 }
 
 struct Extra {
@@ -724,6 +727,7 @@ pub(crate) fn read_catalog(
                         extras[i].edited = true;
                         if let Some(text) = decode_text(row.get_ref(1)?) {
                             source.images[i].develop = develop_xmp(&text);
+                            source.images[i].develop_text = Some(text_hash(&text));
                         }
                     }
                     Ok(())
