@@ -10,7 +10,6 @@ use crate::library::preset_converter;
 use crate::metadata::sidecar::{
     lock_sidecar, sidecar_document, update_sidecar_file as update_sidecar,
 };
-use crate::metadata::xmp::rapidroom::rapidroom_writer;
 use crate::metadata::xmp::{
     extract_xmp_label, extract_xmp_rating, extract_xmp_tags, is_xmp_sidecar_path,
     merge_xmp_metadata_fields, resolve_xmp_path,
@@ -811,8 +810,12 @@ pub(super) fn update_metadata_with_jpeg(
     ensure_card_writable_for_paths(paths)?;
     paths.par_iter().try_for_each(|path| {
         let (source_path, sidecar_path) = parse_virtual_path(path);
-        let packet = xmp_sync
-            .and_then(|_| rapidroom_writer::take_in_outside_change(&source_path, &sidecar_path));
+        if xmp_sync.is_some() {
+            crate::metadata::xmp::rapidroom::rapidroom_writer::take_in_outside_change(
+                &source_path,
+                &sidecar_path,
+            );
+        }
 
         let metadata = update_sidecar(&sidecar_path, |metadata| {
             if embed_jpeg && crate::library::jpeg_culling::is_jpeg(&source_path) {
@@ -824,17 +827,13 @@ pub(super) fn update_metadata_with_jpeg(
         })?;
 
         if let Some((create_xmp_if_missing, culling)) = xmp_sync {
-            rapidroom_writer::sync(
+            crate::metadata::xmp::rapidroom::sync_xmp_retaining_subjects(
                 &source_path,
                 &sidecar_path,
-                rapidroom_writer::Request {
-                    snapshot: Some(&metadata),
-                    packet,
-                    create: create_xmp_if_missing,
-                    rewrite: false,
-                    culling,
-                    retain: &|_| true,
-                },
+                &metadata,
+                create_xmp_if_missing,
+                culling,
+                |_| true,
             );
         }
         Ok(())

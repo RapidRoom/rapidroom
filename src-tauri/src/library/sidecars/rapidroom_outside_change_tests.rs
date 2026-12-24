@@ -212,9 +212,9 @@ fn undoing_a_rating_brings_back_the_stars_the_user_saw() {
     });
 }
 
-/// Guard, not a reproduction: rating reads every `.xmp` once, changed by another program or not.
+/// Guard, not a reproduction: only an `.xmp` that another program changed is read a second time.
 #[test]
-fn a_bulk_edit_reads_each_xmp_once() {
+fn a_bulk_edit_reads_an_unchanged_xmp_once() {
     for_both_policies(|_| {
         let (_p, photos) = three_rated_photos();
         write_outside(&photos[1].with_extension("xmp"), &packet(4, "", "Hawaii"));
@@ -234,35 +234,36 @@ fn a_bulk_edit_reads_each_xmp_once() {
                 .zip(&before)
                 .map(|(after, before)| after - before)
                 .collect::<Vec<_>>(),
-            [1; 3]
+            [1, 2, 1]
         );
         assert_eq!(ratings(&photos), [5; 3]);
     });
 }
 
-/// Guard, not a reproduction: a copy of an unchanged `.xmp` that was read is not used for a file
-/// that has changed since.
+/// Guard, not a reproduction: a change right before the write is kept, also when the file's size
+/// and time don't show it.
 #[test]
 fn an_xmp_that_changes_again_before_the_write_is_read_again() {
     let p = unrated();
     write_outside(&p.xmp, &packet(4, "", "Hawaii"));
-    let taken = rapidroom_writer::take_in_outside_change(&p.photo, &p.sidecar);
-    assert!(taken.is_some());
+    let time = fs::metadata(&p.xmp).unwrap().modified().unwrap();
+    rapidroom_writer::take_in_outside_change(&p.photo, &p.sidecar);
     let saved = update_sidecar(&p.sidecar, |m| apply_user_rating(m, 0)).unwrap();
-    fs::write(&p.xmp, packet(4, "Blue", "Kauai")).unwrap();
+    fs::write(&p.xmp, packet(4, "", "Kahuku")).unwrap();
+    let file = fs::File::options().write(true).open(&p.xmp).unwrap();
+    file.set_modified(time).unwrap();
     rapidroom_writer::sync(
         &p.photo,
         &p.sidecar,
         rapidroom_writer::Request {
             snapshot: Some(&saved),
-            packet: taken,
             create: false,
             rewrite: false,
             culling: XmpCullingUpdate::All,
             retain: &|_| true,
         },
     );
-    assert_both(&p, 0, Some("blue"), &["Kauai"]);
+    assert_both(&p, 0, None, &["Kahuku"]);
 }
 
 /// Guard, not a reproduction: with XMP sync off, and for a virtual copy, a rating leaves the

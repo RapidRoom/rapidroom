@@ -16,46 +16,31 @@ pub(crate) enum Outcome {
     Retry,
 }
 
-/// An `.xmp` as it was just read. The writer uses it instead of reading an unchanged file again.
-pub(crate) struct Packet {
-    path: PathBuf,
-    stamp: Stamp,
-    content: String,
-}
-
 /// Brings what another program changed in the `.xmp` into an existing `.rrdata` before the user's
 /// own edit, so that edit is the newest change (#877). A photo without a `.rrdata` starts from its
 /// `.xmp` anyway. Reads nothing when the `.xmp` is still the recorded one.
-pub(crate) fn take_in_outside_change(source: &Path, sidecar: &Path) -> Option<Packet> {
+pub(crate) fn take_in_outside_change(source: &Path, sidecar: &Path) {
     if !xmp::updates_xmp()
         || !xmp::is_shared_sidecar(source, sidecar)
         || !sidecar::has_sidecar(sidecar)
     {
-        return None;
+        return;
     }
-    let path = xmp::targets(source, xmp::FRESH)?.existing.pop()?;
-    let stamp = Stamp::read(&path)?;
-    if index::xmp_state(&path)
-        .is_some_and(|state| index::xmp_stamp_matches((state.size, state.mtime), stamp))
-    {
-        return None;
-    }
-    let mut content = None;
-    xmp::reconcile_file_with(source, sidecar, &path, true, |path| {
-        let read = xmp_dom::read(path)?;
-        content = Some(read.clone());
-        Ok(read)
+    let Some(path) = xmp::targets(source, xmp::FRESH).and_then(|mut found| found.existing.pop())
+    else {
+        return;
+    };
+    let recorded = Stamp::read(&path).is_none_or(|stamp| {
+        index::xmp_state(&path)
+            .is_some_and(|state| index::xmp_stamp_matches((state.size, state.mtime), stamp))
     });
-    Some(Packet {
-        path,
-        stamp,
-        content: content?,
-    })
+    if !recorded {
+        xmp::reconcile_file(source, sidecar, &path, true);
+    }
 }
 
 pub(crate) struct Request<'a> {
     pub snapshot: Option<&'a ImageMetadata>,
-    pub packet: Option<Packet>,
     pub create: bool,
     pub rewrite: bool,
     pub culling: XmpCullingUpdate,
@@ -229,7 +214,7 @@ fn write_xmp(
     source: &Path,
     sidecar: &Path,
     metadata: &mut ImageMetadata,
-    mut request: Request<'_>,
+    request: Request<'_>,
 ) -> Outcome {
     let guard = xmp::lock_xmp(source);
     let policy = XmpPolicy::current();
@@ -260,12 +245,7 @@ fn write_xmp(
         };
     }
     let bytes = if existing.is_some() {
-        let known = request
-            .packet
-            .take()
-            .filter(|packet| packet.path == path && Some(packet.stamp) == before)
-            .map(|packet| packet.content.into_bytes());
-        match known.map_or_else(|| xmp_dom::read_bytes(path), Ok) {
+        match xmp_dom::read_bytes(path) {
             Ok(bytes) => bytes,
             Err(error) => {
                 log::warn!("Cannot read {}: {error}", path.display());

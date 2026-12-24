@@ -432,22 +432,6 @@ fn reconcile(source_path: &Path, sidecar_path: &Path, explicit: bool) -> Reconci
 }
 
 fn reconcile_file(source: &Path, sidecar: &Path, path: &Path, explicit: bool) -> Reconciled {
-    reconcile_file_with(
-        source,
-        sidecar,
-        path,
-        explicit,
-        crate::metadata::xmp_dom::read,
-    )
-}
-
-fn reconcile_file_with(
-    source: &Path,
-    sidecar: &Path,
-    path: &Path,
-    explicit: bool,
-    read: impl FnOnce(&Path) -> Result<String, String>,
-) -> Reconciled {
     let run = || {
         let guard = lock_xmp(source);
         let Some(file) = Stamp::read(path) else {
@@ -476,7 +460,7 @@ fn reconcile_file_with(
         {
             return in_step();
         }
-        let Ok(content) = read(path) else {
+        let Ok(content) = crate::metadata::xmp_dom::read(path) else {
             return Reconciled::default();
         };
         let hash = content_hash(content.as_bytes());
@@ -566,7 +550,6 @@ fn write_now(source: &Path, sidecar: &Path, keywords: bool) -> bool {
             sidecar,
             Request {
                 snapshot: None,
-                packet: None,
                 create: CREATE_XMP.load(Ordering::Relaxed),
                 rewrite: keywords,
                 culling: rapidroom::XmpCullingUpdate::All,

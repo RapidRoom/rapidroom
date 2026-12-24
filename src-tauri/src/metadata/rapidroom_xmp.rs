@@ -819,7 +819,6 @@ pub fn sync_xmp_retaining_subjects(
             sidecar_path,
             rapidroom_writer::Request {
                 snapshot: Some(metadata),
-                packet: None,
                 create: create_if_missing,
                 rewrite: false,
                 culling,
