@@ -1,4 +1,5 @@
-//! GPU first, CPU once: the retry and the memory for the raw denoise models.
+//! GPU first, CPU once: the retry and the memory for the raw denoise models. The same goes for
+//! OpenVINO called directly on the CPU, with ONNX Runtime's own CPU provider as the second try (#858).
 //!
 //! A model that runs on the GPU, through the OpenVINO or the WebGPU plugin, can still fail at
 //! compile time or mid-run (driver error, out of memory, a nonfinite output). The job then runs
@@ -8,51 +9,58 @@
 use anyhow::{Result, anyhow};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-#[derive(Default)]
 pub(crate) struct DeviceHealth {
-    gpu_failed: AtomicBool,
+    failed: AtomicBool,
+    /// What can fail, and what replaces it, for the log.
+    engine: &'static str,
+    fallback: &'static str,
 }
 
 impl DeviceHealth {
-    pub(crate) const fn new() -> Self {
+    pub(crate) const fn new(engine: &'static str, fallback: &'static str) -> Self {
         Self {
-            gpu_failed: AtomicBool::new(false),
+            failed: AtomicBool::new(false),
+            engine,
+            fallback,
         }
     }
 
-    pub(crate) fn gpu_failed(&self) -> bool {
-        self.gpu_failed.load(Ordering::Acquire)
+    pub(crate) fn failed(&self) -> bool {
+        self.failed.load(Ordering::Acquire)
     }
 
     /// Returns true only for the call that flips the flag, so the log line appears once.
-    pub(crate) fn record_gpu_failure(&self) -> bool {
-        !self.gpu_failed.swap(true, Ordering::AcqRel)
+    pub(crate) fn record_failure(&self) -> bool {
+        !self.failed.swap(true, Ordering::AcqRel)
     }
 
     pub(crate) fn reset(&self) {
-        self.gpu_failed.store(false, Ordering::Release);
+        self.failed.store(false, Ordering::Release);
     }
 }
 
 /// The process-wide record for the raw denoise models, whichever plugin runs them.
-pub(crate) static DENOISE_GPU: DeviceHealth = DeviceHealth::new();
+pub(crate) static DENOISE_GPU: DeviceHealth = DeviceHealth::new("the GPU", "the CPU");
+/// The same for OpenVINO without its ONNX Runtime plugin.
+pub(crate) static DIRECT_OPENVINO: DeviceHealth =
+    DeviceHealth::new("OpenVINO", "ONNX Runtime's CPU provider");
 
-/// An error from work that ran on the GPU, kept apart from errors in the input or the cancel.
+/// An error from work that ran on the GPU or on OpenVINO directly, kept apart from errors in the input or the cancel.
 #[derive(Debug)]
-pub(crate) struct GpuFailure(pub anyhow::Error);
+pub(crate) struct EngineFailure(pub anyhow::Error);
 
-impl std::fmt::Display for GpuFailure {
+impl std::fmt::Display for EngineFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{:#}", self.0)
     }
 }
 
-impl std::error::Error for GpuFailure {}
+impl std::error::Error for EngineFailure {}
 
 /// Marks an error from `session_on_gpu` inference as the device's.
-pub(crate) fn gpu_error(session_on_gpu: bool, error: anyhow::Error) -> anyhow::Error {
+pub(crate) fn engine_error(session_on_gpu: bool, error: anyhow::Error) -> anyhow::Error {
     if session_on_gpu {
-        anyhow::Error::new(GpuFailure(error))
+        anyhow::Error::new(EngineFailure(error))
     } else {
         error
     }
@@ -73,36 +81,39 @@ pub(crate) fn went_flat<'a>(
     range(&mut output.into_iter()) == 0. && range(&mut input.into_iter()) > 1. / 1024.
 }
 
-/// Runs `run(true)` on the GPU when `want_gpu` and the GPU has not failed yet, and `run(false)`
-/// otherwise. A GPU run that fails with a `GpuFailure` is repeated once on the CPU, unless the
+/// Runs `run(true)` on the engine of `health` when it is wanted and has not failed yet, and
+/// `run(false)` otherwise. A run that fails with an `EngineFailure` is repeated once, unless the
 /// job was cancelled. Other errors (bad input, cancel) are returned as they are.
 pub(crate) fn run_with_cpu_retry<T>(
     health: &DeviceHealth,
-    want_gpu: bool,
+    wanted: bool,
     cancelled: impl Fn() -> bool,
     what: &str,
     mut run: impl FnMut(bool) -> Result<T>,
 ) -> Result<T> {
-    if !want_gpu || health.gpu_failed() {
+    if !wanted || health.failed() {
         return run(false);
     }
     let error = match run(true) {
         Ok(value) => return Ok(value),
         Err(error) => error,
     };
-    if cancelled() || error.downcast_ref::<GpuFailure>().is_none() {
+    if cancelled() || error.downcast_ref::<EngineFailure>().is_none() {
         return Err(error);
     }
-    log::warn!("{what} failed on the GPU, retrying on the CPU: {error:#}");
+    let (engine, fallback) = (health.engine, health.fallback);
+    log::warn!("{what} failed on {engine}, retrying on {fallback}: {error:#}");
     match run(false) {
         Ok(value) => {
-            if health.record_gpu_failure() {
-                log::warn!("The GPU failed ({error:#}); using the CPU for AI denoise from now on");
+            if health.record_failure() {
+                log::warn!(
+                    "AI denoise uses {fallback} from now on, because {engine} failed: {error:#}"
+                );
             }
             Ok(value)
         }
-        // The CPU failed as well, so the input is at fault and the GPU is not blamed.
-        Err(cpu) => Err(cpu.context(anyhow!("the GPU run failed first: {error:#}"))),
+        // The second try failed as well, so the input is at fault and the engine is not blamed.
+        Err(second) => Err(second.context(anyhow!("the run on {engine} failed first: {error:#}"))),
     }
 }
 
@@ -112,7 +123,7 @@ mod tests {
     use std::cell::RefCell;
 
     fn device_lost() -> anyhow::Error {
-        gpu_error(true, anyhow!("CL_DEVICE_NOT_AVAILABLE"))
+        engine_error(true, anyhow!("CL_DEVICE_NOT_AVAILABLE"))
     }
 
     #[test]
@@ -125,7 +136,7 @@ mod tests {
 
     #[test]
     fn a_failing_gpu_run_is_repeated_once_on_the_cpu_and_remembered() {
-        let health = DeviceHealth::new();
+        let health = DeviceHealth::new("the GPU", "the CPU");
         let runs = RefCell::new(Vec::new());
         let result = run_with_cpu_retry(
             &health,
@@ -143,7 +154,7 @@ mod tests {
         );
         assert_eq!(result.unwrap(), "cpu result");
         assert_eq!(*runs.borrow(), [true, false]);
-        assert!(health.gpu_failed());
+        assert!(health.failed());
         // The next job does not touch the GPU again.
         runs.borrow_mut().clear();
         run_with_cpu_retry(
@@ -175,7 +186,7 @@ mod tests {
 
     #[test]
     fn cancel_input_errors_and_cpu_runs_are_not_retried() {
-        let health = DeviceHealth::new();
+        let health = DeviceHealth::new("the GPU", "the CPU");
         let count = RefCell::new(0);
         // Cancelled while the GPU run failed: no CPU run, no blame.
         let result: Result<()> = run_with_cpu_retry(
@@ -212,17 +223,17 @@ mod tests {
             |gpu| {
                 assert!(!gpu);
                 *count.borrow_mut() += 1;
-                Err(gpu_error(false, anyhow!("out of memory")))
+                Err(engine_error(false, anyhow!("out of memory")))
             },
         );
         assert!(result.is_err());
         assert_eq!(*count.borrow(), 3);
-        assert!(!health.gpu_failed());
+        assert!(!health.failed());
     }
 
     #[test]
     fn when_the_cpu_fails_too_the_gpu_is_not_blamed() {
-        let health = DeviceHealth::new();
+        let health = DeviceHealth::new("the GPU", "the CPU");
         let result: Result<()> = run_with_cpu_retry(
             &health,
             true,
@@ -239,6 +250,6 @@ mod tests {
         let message = format!("{:#}", result.unwrap_err());
         assert!(message.contains("Unexpected output shape"), "{message}");
         assert!(message.contains("CL_DEVICE_NOT_AVAILABLE"), "{message}");
-        assert!(!health.gpu_failed());
+        assert!(!health.failed());
     }
 }

@@ -46,7 +46,7 @@ jobs:
           python3 rapidroom/fetch-openvino.py --out src-tauri/resources/openvino-cpu/runtime --appimagetool-out "$RUNNER_TEMP/appimagetool.AppImage"
           python3 rapidroom/stage-openvino.py --source src-tauri/resources/openvino-cpu/runtime --check-staged
           "$RUNNER_TEMP/appimagetool.AppImage" --appimage-extract-and-run --version
-      - name: Run a model through both plugins of the packaged ONNX Runtime
+      - name: Run a model through both plugins of the packaged ONNX Runtime, and through OpenVINO directly
         run: |
           sudo apt-get update
           sudo apt-get install -y libvulkan1 mesa-vulkan-drivers

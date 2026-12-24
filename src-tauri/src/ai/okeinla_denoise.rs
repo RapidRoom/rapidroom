@@ -6,12 +6,12 @@
 //! Adapter contract from Okeinla `benchmark/benchmark.py` (from AyedaOk/okeinla@8ce1e395, GPL-3.0).
 use crate::ai::denoise_quality::{Axis, reflect_index};
 use crate::ai::denoising::DenoiseJob;
+use crate::ai::rapidroom_denoise_session::DenoiseSession;
 use crate::ai::tree_denoise::{
     Area, CacheRecord, Model, ModelSession, area, black, black_levels, cache_hit, evict,
 };
 use anyhow::{Result, anyhow, ensure};
-use ort::session::{RunOptions, Session};
-use ort::value::Tensor;
+use ort::session::RunOptions;
 use rawler::{
     decoders::RawDecodeParams,
     imgop::{Dim2, Point, Rect},
@@ -328,7 +328,7 @@ fn infer(
     planes: &[f32],
     w: usize,
     h: usize,
-    session: &Arc<Mutex<Session>>,
+    session: &Arc<Mutex<DenoiseSession>>,
     job: &DenoiseJob,
 ) -> Result<Vec<f32>> {
     let options = Arc::new(RunOptions::new()?);
@@ -339,23 +339,13 @@ fn infer(
         w,
         h,
         |input| {
-            let input = Tensor::from_array(([1usize, 4, TILE, TILE], input.into_boxed_slice()))?;
-            let mut model = session.lock().unwrap();
-            job.check().map_err(anyhow::Error::msg)?;
-            let name = model.inputs()[0].name().to_string();
-            let values = match model.run_with_options(ort::inputs![name => input], &*options) {
-                Ok(v) => v,
-                Err(e) => {
-                    job.check().map_err(anyhow::Error::msg)?;
-                    return Err(e.into());
-                }
-            };
-            let (shape, values) = values[0].try_extract_tensor::<f32>()?;
+            let inputs = vec![(vec![1, 4, TILE, TILE], input)];
+            let (shape, values) = session.lock().unwrap().run(inputs, &options, job)?;
             ensure!(
-                shape.as_ref() == [1, 3, 2 * TILE as i64, 2 * TILE as i64],
+                shape == [1, 3, 2 * TILE as i64, 2 * TILE as i64],
                 "Unexpected Okeinla output shape"
             );
-            Ok(values.to_vec())
+            Ok(values)
         },
         job,
         "Denoising",
@@ -446,12 +436,10 @@ pub fn cached_linear(
             if gpu {
                 return cached_linear_at(bytes, &root, model, job);
             }
-            cached_linear_at(
-                bytes,
-                &root,
-                &crate::ai::tree_denoise::cpu_equivalent(model)?,
-                job,
-            )
+            let cpu = crate::ai::tree_denoise::cpu_equivalent(model)?;
+            crate::ai::tree_denoise::run_on_cpu(&[cpu], "Okeinla", job, |models| {
+                cached_linear_at(bytes, &root, &models[0], job)
+            })
         },
     )
 }
@@ -486,8 +474,8 @@ fn cached_linear_at(
     }
     job.progress("Preparing Bayer model input…");
     let planes = packed(&raw, a, job)?;
-    let rgb = infer(&planes, a.w / 2, a.h / 2, &model.session, job)
-        .map_err(|e| crate::ai::device_fallback::gpu_error(model.gpu_path.is_some(), e))?;
+    let rgb =
+        infer(&planes, a.w / 2, a.h / 2, &model.session, job).map_err(|e| model.engine_error(e))?;
     drop(planes);
     let linear = linear_raw(raw, a, rgb)?;
     job.check().map_err(anyhow::Error::msg)?;
@@ -1062,9 +1050,10 @@ mod tests {
             _ => crate::ai::tree_denoise::cpu_session(&model_path).unwrap(),
         };
         let model = ModelSession {
-            session: Arc::new(Mutex::new(session)),
+            session: Arc::new(Mutex::new(DenoiseSession::OnnxRuntime(session))),
             profile: device.into(),
             gpu_path: None,
+            direct_path: None,
         };
         let bytes = fs::read(std::env::var("RAPIDROOM_OKEINLA_RAW").unwrap()).unwrap();
         let source = RawSource::new_from_slice(&bytes);

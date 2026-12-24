@@ -3,7 +3,7 @@
   "platform": "linux-x86_64",
   "plugin": "1.9.0",
   "openvino": "2026.5.1",
-  "source_distribution": "onnxruntime-ep-openvino==1.9.0",
+  "source_distribution": "onnxruntime-ep-openvino==1.9.0, openvino==2026.5.1 (libopenvino_c.so.2651 only)",
   "files": [
     {
       "file": "libonnxruntime_providers_openvino_plugin.so",
@@ -33,6 +33,20 @@
         "libpthread.so.0",
         "libc.so.6",
         "ld-linux-x86-64.so.2"
+      ],
+      "rpath": ["$ORIGIN"]
+    },
+    {
+      "file": "libopenvino_c.so.2651",
+      "bytes": 377545,
+      "sha256": "292263e1fd8720be5666174cc09bbfd2d1a84b2fdb372312c3187b3da78a75d0",
+      "needed": [
+        "libopenvino.so.2651",
+        "libdl.so.2",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
       ],
       "rpath": ["$ORIGIN"]
     },
@@ -112,7 +126,7 @@
     }
   ],
   "aliases": {},
-  "bytes_unique": 138030662,
+  "bytes_unique": 138408207,
   "openvino_source_commit": "ab249a03430353404a8946c3dca889f7a469d78f",
   "notices": [
     {
@@ -156,5 +170,5 @@
       "sha256": "caf4040a8c3043c9fdc7638ccc61078b40ce623e69e3bcd2bc544ae70a368b2f"
     }
   ],
-  "binary_fingerprint": "3b8ab7a4608cd44838f6abd8c77ac0a549a6526c5e85713f62fddb4f2e63533e"
+  "binary_fingerprint": "df217af63851146da4495fc1e7e419da5d0bfe65c16b1ac4f0831e6b3b253fd4"
 }

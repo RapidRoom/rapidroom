@@ -80,6 +80,11 @@ class StageTests(unittest.TestCase):
         # One process can load one ONNX Runtime: the plugin must use the app's, not bring its own (#858).
         self.assertFalse([name for name in bundled if name.startswith('libonnxruntime.so')])
         self.assertEqual(manifest['bytes_unique'], sum(row['bytes'] for row in manifest['files']))
+        # Processors that are not from Intel reach OpenVINO only through its C API (#858).
+        self.assertIn('libopenvino_c.so.2651', bundled)
+        # It is part of the cache identity of every OpenVINO result, so it follows the files.
+        listed = '\n'.join(row['file'] + ':' + row['sha256'] for row in manifest['files'])
+        self.assertEqual(manifest['binary_fingerprint'], hashlib.sha256(listed.encode()).hexdigest())
 
     def test_copy_failure_cleans_only_new_output(self):
         invalid = copy.deepcopy(self.manifest)
