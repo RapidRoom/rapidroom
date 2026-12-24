@@ -10,11 +10,13 @@ import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import type { ImageFile } from '../../types/library';
 import type { AppSettings } from '../../types/settings';
 import { Invokes } from '../../types/invokes';
-import { INITIAL_ADJUSTMENTS, type Adjustments } from '../../utils/adjustments';
+import { INITIAL_ADJUSTMENTS, PasteMode, type Adjustments } from '../../utils/adjustments';
+import { prepareEditorDraftForXmpImport } from '../../utils/editorAutosave';
 import { globalImageCache } from '../../utils/ImageLRUCache';
 import { useSavedHistoryStore } from '../../utils/savedHistory';
 import { useAppNavigation, type AppNavigationProps } from '../useAppNavigation';
 import { debouncedSave, useEditorActions } from '../useEditorActions';
+import { useFileOperations } from '../useFileOperations';
 import { useImageLoader } from '../useImageLoader';
 import { useImageProcessing } from '../useImageProcessing';
 import { useSavedHistorySync } from '../useRapidRoomHistory';
@@ -32,6 +34,7 @@ const stores = [useEditorStore, useLibraryStore, useSettingsStore, useUIStore, u
 let root: Root;
 let navigation: ReturnType<typeof useAppNavigation>;
 let actions: ReturnType<typeof useEditorActions>;
+let files: ReturnType<typeof useFileOperations>;
 /** The fake disk; every write takes `writeMs` before it lands there. */
 let disk: Map<string, Adjustments>;
 let writeMs: number;
@@ -45,6 +48,9 @@ const open = async (path: string, ms: number) => {
   await act(async () => void navigation.handleImageSelect(path));
   await wait(ms);
 };
+const noRefresh = async () => {};
+const edit = (exposure: number) => act(async () => actions.setAdjustments({ exposure }));
+const shown = () => useEditorStore.getState().adjustments.exposure;
 const saves = () => invoke.mock.calls.filter(([command]) => String(command).startsWith('save_metadata'));
 
 beforeEach(async () => {
@@ -75,6 +81,9 @@ beforeEach(async () => {
   mockCommand(Invokes.HistoryList, () => []);
   mockCommand(Invokes.HistoryState, () => INITIAL_ADJUSTMENTS);
   mockCommand(Invokes.ApplyAdjustments, () => new ArrayBuffer(8));
+  mockCommand(Invokes.GetDefaultRawLensAdjustments, () => ({}));
+  mockCommand('get_default_adjustments', () => ({ adjustments: {}, camera: null, source: 'factory' }));
+  mockCommand('count_batch_edits', () => 1);
   mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, save);
   mockCommand(Invokes.SaveMetadataAndEditHistory, save);
 
@@ -94,6 +103,7 @@ beforeEach(async () => {
   function Harness() {
     navigation = useAppNavigation({ clearThumbnailQueue: () => {}, refs });
     actions = useEditorActions();
+    files = useFileOperations(noRefresh, noRefresh, navigation.handleImageSelect, navigation.handleBackToLibrary, []);
     useSavedHistorySync();
     useImageLoader(refs.cachedEditStateRef as unknown as RefObject<Record<string, unknown> | null>);
     useImageProcessing(refs.transformWrapperRef as never, refs.prevAdjustmentsRef as never, refs);
@@ -104,6 +114,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  // A save that a test leaves behind would block the next one.
+  await wait(20000);
   await act(async () => root.unmount());
   debouncedSave.cancel();
   globalImageCache.clear();
@@ -194,4 +206,175 @@ it('a photo left while its write runs is not read afterwards', async () => {
   await open(A, 100);
   await open(B, 5000);
   expect(reads()).toBe(before);
+});
+
+/** A command on many photos; it lands after `ms`, as `change` of what is in each file then. */
+const mockBatch = (command: Invokes, ms: number, change: (args: Record<string, unknown>) => Partial<Adjustments>) =>
+  mockCommand(command, (args) =>
+    after(ms, () => {
+      const paths = args!.paths as string[];
+      for (const path of paths) disk.set(path, { ...INITIAL_ADJUSTMENTS, ...disk.get(path), ...change(args!) });
+      return { succeeded: paths, failed: [] };
+    }),
+  );
+const paste = async (exposure: number, paths: string[], ms: number) => {
+  mockBatch(Invokes.ApplyAdjustmentsToPaths, ms, (args) => args.adjustments as Partial<Adjustments>);
+  useSettingsStore.setState(({ appSettings }) => ({
+    appSettings: {
+      ...appSettings,
+      copyPasteSettings: { mode: PasteMode.Replace, includedAdjustments: ['exposure'] },
+    } as AppSettings,
+  }));
+  useEditorStore.getState().setEditor({ copiedAdjustments: { ...INITIAL_ADJUSTMENTS, exposure } });
+  await act(async () => actions.handlePasteAdjustments(paths));
+};
+const mockReset = (ms: number) => mockBatch(Invokes.ResetAdjustmentsForPaths, ms, () => ({ exposure: 0, contrast: 5 }));
+
+it('a paste in the Library comes after the edit that is still being written', async () => {
+  writeMs = 2000;
+  await open(A, 1000);
+  await edit(0.7);
+  await open(B, 1000);
+  await act(async () => navigation.handleBackToLibrary());
+  await paste(0.3, [A, B], 10);
+  await wait(20000);
+  expect([disk.get(A)?.exposure, disk.get(B)?.exposure]).toEqual([0.3, 0.3]);
+});
+
+it('an edit right after a paste onto the open photo is not overtaken by it', async () => {
+  await open(A, 1000);
+  await paste(0.3, [A], 2000);
+  await edit(0.7);
+  await wait(5000);
+  expect([shown(), disk.get(A)?.exposure]).toEqual([0.7, 0.7]);
+});
+
+it.each([
+  ['before its values are read', 5],
+  ['while they are read', 15],
+  ['while it decodes', 30],
+])('a photo that is reset %s shows and keeps the reset values', async (_, ms) => {
+  disk.set(A, { ...INITIAL_ADJUSTMENTS, exposure: 0.4, contrast: 5 });
+  mockCommand(Invokes.GetDefaultRawLensAdjustments, () => ({ contrast: 5 }));
+  mockReset(500);
+  await open(A, ms);
+  expect(useEditorStore.getState().selectedImage?.isReady).toBe(false);
+  await act(async () => actions.handleResetAdjustments([A]));
+  await wait(5000);
+  expect([shown(), disk.get(A)?.exposure]).toEqual([0, 0]);
+  await edit(0.1);
+  await wait(1000);
+  expect(disk.get(A)).toMatchObject({ exposure: 0.1, contrast: 5 });
+});
+
+it.each([
+  ['from its file', false],
+  ['from the cache', true],
+])('an edit made during an XMP import survives coming back %s', async (_, isCached) => {
+  await open(A, 1000);
+  const { finish } = await prepareEditorDraftForXmpImport();
+  await edit(0.7);
+  await wait(500);
+  await open(B, 1000);
+  if (!isCached) globalImageCache.clear();
+  await open(A, 1000);
+  await act(async () => finish([]));
+  await wait(5000);
+  expect([shown(), disk.get(A)?.exposure]).toEqual([0.7, 0.7]);
+});
+
+it('a photo that is opening when an XMP import ends does not get the values of the last one', async () => {
+  disk.set(A, { ...INITIAL_ADJUSTMENTS, exposure: 0.4 });
+  await open(A, 1000);
+  const { finish } = await prepareEditorDraftForXmpImport();
+  await edit(0.5);
+  await open(B, 1000);
+  await edit(-0.2);
+  await wait(500);
+  globalImageCache.clear();
+  await open(A, 5);
+  await act(async () => finish([]));
+  await wait(5000);
+  expect([disk.get(A)?.exposure, disk.get(B)?.exposure]).toEqual([0.5, -0.2]);
+});
+
+it('a reset during an XMP import comes after the edit that the import held back', async () => {
+  mockReset(10);
+  await open(A, 1000);
+  const { finish } = await prepareEditorDraftForXmpImport();
+  await edit(0.7);
+  await wait(500);
+  await open(B, 1000);
+  await act(async () => actions.handleResetAdjustments([A]));
+  await act(async () => finish([]));
+  await wait(5000);
+  expect(disk.get(A)?.exposure).toBe(0);
+});
+
+const RENAMED = '/photos/C.ARW';
+const mockRename = (ms: number) =>
+  mockCommand(Invokes.RenameFiles, () =>
+    after(ms, () => {
+      const values = disk.get(A);
+      if (values) disk.set(RENAMED, values);
+      disk.delete(A);
+      useLibraryStore.setState({ imageList: [RENAMED, B].map((path) => ({ path }) as ImageFile) });
+      const change = [{ from: A, to: RENAMED }];
+      return { files: change, images: change };
+    }),
+  );
+const rename = () => {
+  useUIStore.setState({ renameTargetPaths: [A] });
+  return act(async () => void files.handleSaveRename('C', { groupMode: 'auto', groupSeconds: 1 }));
+};
+
+it.each([
+  ['made during a rename', 10, 900],
+  ['still being written when it is renamed', 2000, -1],
+])('an edit %s is saved under the new name', async (_, ms, editAfter) => {
+  writeMs = ms;
+  mockRename(1000);
+  await open(A, 1000);
+  if (editAfter < 0) await edit(0.7);
+  await rename();
+  if (editAfter > 0) {
+    await wait(editAfter);
+    await edit(0.7);
+  }
+  await wait(8000);
+  expect([...disk.keys()]).toEqual([RENAMED]);
+  expect(disk.get(RENAMED)?.exposure).toBe(0.7);
+  expect(useEditorStore.getState().selectedImage?.path).toBe(RENAMED);
+  expect(shown()).toBe(0.7);
+});
+
+it('a paste during a rename goes to the new name', async () => {
+  mockRename(1000);
+  await rename();
+  await paste(0.3, [A, B], 2000);
+  await wait(5000);
+  expect([...disk.keys()].sort()).toEqual([B, RENAMED]);
+  expect(disk.get(RENAMED)?.exposure).toBe(0.3);
+});
+
+it('an edit made while its photo is deleted leaves no file behind, and a failed delete keeps it', async () => {
+  const fails = Promise.withResolvers<void>();
+  mockCommand('delete_files_from_disk', () => fails.promise);
+  await open(A, 1000);
+  await act(async () => void files.executeDelete([A]));
+  await edit(0.7);
+  await wait(1000);
+  await act(async () => fails.reject(new Error('refused')));
+  await wait(1000);
+  expect(disk.get(A)?.exposure).toBe(0.7);
+
+  disk.clear();
+  mockCommand('delete_files_from_disk', () =>
+    after(1000, () => ({ trashed: 1, notTrashed: [], unfinishedRequests: [], trashError: null, network: false })),
+  );
+  await act(async () => void files.executeDelete([A]));
+  await wait(500);
+  await edit(0.9);
+  await wait(5000);
+  expect([...disk.keys()]).toEqual([]);
 });

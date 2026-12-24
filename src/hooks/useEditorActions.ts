@@ -573,7 +573,12 @@ export function useEditorActions() {
       debouncedSetHistory.flush();
       const edit = startBatchEdit('reset', pathsToReset);
       const before = useEditorStore.getState().adjustments;
-      const active = selectedImage?.isReady && pathsToReset.includes(selectedImage.path) ? selectedImage : null;
+      // A photo that still decodes is reset here too once its recipe has loaded; before that, the
+      // loader reads the recipe again after the command.
+      const active =
+        selectedImage && !isAwaitingRecipe(useEditorStore.getState()) && pathsToReset.includes(selectedImage.path)
+          ? selectedImage
+          : null;
       const otherPaths = pathsToReset.filter((path) => path !== active?.path);
       const resetTarget = (image: Parameters<typeof createResetAdjustmentsWithLensDefaults>[0]) =>
         toNeutral
@@ -582,10 +587,10 @@ export function useEditorActions() {
       const operations: Promise<void>[] = [];
       if (active) {
         operations.push(
-          resetTarget(active).then((reset) => {
+          // While it decodes, `active` does not say yet whether it is a raw.
+          resetTarget(active.isReady ? active : { path: active.path, width: 0, height: 0 }).then((reset) => {
             const current = useEditorStore.getState();
-            if (current.selectedImage !== active || !current.selectedImage.isReady || current.adjustments !== before)
-              return;
+            if (current.selectedImage?.path !== active.path || current.adjustments !== before) return;
             void rememberAppliedStyleStack(active.path, null, reset);
             joinBatchEdit(edit, () => setAdjustments(() => reset, 'Reset adjustments'));
             debouncedSetHistory.flush();
@@ -596,12 +601,15 @@ export function useEditorActions() {
       }
       if (otherPaths.length) {
         operations.push(
-          sendBatchEdit(edit, otherPaths, (batch) =>
-            invoke<BatchSidecarResult | undefined>(Invokes.ResetAdjustmentsForPaths, {
-              paths: otherPaths,
-              toNeutral,
-              ...batch,
-            }),
+          sendBatchEdit(
+            edit,
+            otherPaths,
+            (batch) =>
+              invoke<BatchSidecarResult | undefined>(Invokes.ResetAdjustmentsForPaths, {
+                toNeutral,
+                ...batch,
+              }),
+            true,
           ).then(async (raw) => {
             const { succeeded, failed } = resolveBatchResult(raw, otherPaths);
             const currentLibraryActivePath = useLibraryStore.getState().libraryActivePath;
@@ -679,7 +687,6 @@ export function useEditorActions() {
         operations.push(
           sendBatchEdit(edit, otherPaths, (batch) =>
             invoke<BatchSidecarResult | undefined>('apply_auto_lens_correction_to_paths', {
-              paths: otherPaths,
               ...batch,
             }),
           ).then(async (raw) => {
@@ -717,9 +724,7 @@ export function useEditorActions() {
       const straightened = batchPaths.length < paths.length ? autoStraighten(edit) : undefined;
       if (batchPaths.length === 0) return;
       batchPaths.forEach((p) => globalImageCache.delete(p));
-      const work = sendBatchEdit(edit, batchPaths, (batch) =>
-        invoke(Invokes.ApplyAutoStraightenToPaths, { paths: batchPaths, ...batch }),
-      )
+      const work = sendBatchEdit(edit, batchPaths, (batch) => invoke(Invokes.ApplyAutoStraightenToPaths, batch))
         .catch((err) => toast.error(t('editor.crop.autoStraightenFailed', { error: String(err) })))
         .then(() =>
           reloadAdjustmentsForPaths(
@@ -752,7 +757,6 @@ export function useEditorActions() {
         batchPaths,
         (batch) =>
           invoke<BatchSidecarResult | undefined>(Invokes.ApplyAdjustmentsToPaths, {
-            paths: batchPaths,
             adjustments: patch,
             ...batch,
           }),
@@ -917,7 +921,6 @@ export function useEditorActions() {
         pathsToUpdate,
         (batch) =>
           invoke<BatchSidecarResult | undefined>(Invokes.ApplyAdjustmentsToPaths, {
-            paths: pathsToUpdate,
             adjustments: adjustmentsToApply,
             ...batch,
           }),

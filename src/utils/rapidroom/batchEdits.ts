@@ -12,7 +12,12 @@ import type { Adjustments } from '../adjustments';
 import { loadAppliedPreset, waitForAppliedPresetWrites } from '../appliedPreset';
 import { batchesOf, markBatchAdjustment, markBatchEdit, type BatchMark } from '../autoSyncBatch';
 import { adjustmentsFromMetadata } from '../developDefaults';
-import { flushEditorDraftForImage, markEditorDraftPersisted, waitForPendingEditorSaves } from '../editorAutosave';
+import {
+  flushEditorDraftForImage,
+  markEditorDraftPersisted,
+  queueHeldDrafts,
+  waitForPendingEditorSaves,
+} from '../editorAutosave';
 import { globalImageCache } from '../ImageLRUCache';
 import {
   forgetLibraryChange,
@@ -23,7 +28,7 @@ import {
   useLibraryHistory,
   type LibraryChange,
 } from '../libraryUndo';
-import { queuePhotoWrite } from '../photoWriteQueue';
+import { queuePhotosWrite } from '../photoWriteQueue';
 import { loadSavedHistory } from '../savedHistory';
 
 // #888: one Library undo step for a command that edits many photos. The earlier edits stay in the
@@ -178,21 +183,19 @@ export const startBatchEdit = (
 };
 
 /**
- * Sends the command after the open photo's earlier saves. `holdsSaves` also keeps its later saves
- * back until the command is done; commands that refuse a photo changed meanwhile don't need it.
+ * Sends the command after the earlier saves of all its photos. `holdsSaves` also keeps their later
+ * saves back until the command is done; commands that refuse a photo changed meanwhile don't need it.
  */
 export const sendBatchEdit = <T>(
   edit: BatchEdit | null,
   paths: string[],
-  send: (batch: { batches?: BatchMark[] }) => Promise<T>,
+  send: (batch: { paths: string[]; batches?: BatchMark[] }) => Promise<T>,
   holdsSaves = false,
 ): Promise<T> => {
-  const run = () => send(edit ? { batches: [{ id: edit.id, undone: false }] } : {});
-  const open = photoEditorImage()?.path;
-  if (!edit || !open || !paths.includes(open)) return run();
-  return holdsSaves
-    ? (queuePhotoWrite(open, run) as Promise<T>)
-    : queuePhotoWrite(open, () => Promise.resolve()).then(run);
+  queueHeldDrafts(paths);
+  // After a rename meanwhile, the queue gives the new paths.
+  const run = (paths: string[]) => send({ paths, ...(edit ? { batches: [{ id: edit.id, undone: false }] } : {}) });
+  return holdsSaves ? queuePhotosWrite(paths, run) : queuePhotosWrite(paths, (now) => Promise.resolve(now)).then(run);
 };
 
 /** Runs the batch's change of the open photo as one Editor step that belongs to the batch. */

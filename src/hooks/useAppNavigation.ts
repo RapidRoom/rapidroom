@@ -31,6 +31,7 @@ import {
   markEditorDraftLoaded,
   waitForPendingEditorSaves,
 } from './useEditorActions';
+import { readSavedPhoto } from '../utils/editorAutosave';
 import { waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { notifyEmbeddedPreview } from './useImageLoader';
 import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions';
@@ -250,7 +251,7 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
   }, []);
 
   const handleGoHome = useCallback(() => {
-    void confirmProjectLeave().then((confirmed) => {
+    return confirmProjectLeave().then((confirmed) => {
       if (confirmed) goHome();
     });
   }, [goHome]);
@@ -300,7 +301,7 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
   }, [resetEditorView]);
 
   const handleBackToLibrary = useCallback(() => {
-    void confirmProjectLeave().then((confirmed) => {
+    return confirmProjectLeave().then((confirmed) => {
       if (confirmed) backToLibrary();
     });
   }, [backToLibrary]);
@@ -470,7 +471,11 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
 
         void waitForPendingEditorSaves()
           .then(() => waitForPhotoWrites())
-          .then(() => (isCurrentSelection() ? invoke<LoadedImageMetadata>(Invokes.LoadMetadata, { path }) : undefined))
+          .then(() =>
+            isCurrentSelection()
+              ? readSavedPhoto(path, () => invoke<LoadedImageMetadata>(Invokes.LoadMetadata, { path }))
+              : undefined,
+          )
           .then((metadata) => {
             if (!metadata || !isCurrentSelection()) return;
             const freshAdjustments = adjustmentsFromMetadata(metadata.adjustments);

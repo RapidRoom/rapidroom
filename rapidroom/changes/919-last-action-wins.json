@@ -1,0 +1,13 @@
+{
+  "id": "919-last-action-wins",
+  "title": "The last change to a photo wins, also on slow drives and during an import or rename",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "On a slow drive, a paste or reset and the save of an earlier edit could overwrite each other. A photo that was reset while it was still opening showed its old values, and the next edit saved them again. They now wait for each other. An edit made during an XMP import is no longer lost when you leave the photo and come back before the import ends, and a photo that is just opening at that moment no longer gets the sliders of the photo you came from. An edit made while the photo is renamed is saved under the new name, and one made while it is deleted no longer leaves an .rrdata file behind."
+}
