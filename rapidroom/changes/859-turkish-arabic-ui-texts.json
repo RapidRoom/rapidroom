@@ -1,0 +1,13 @@
+{
+  "id": "turkish-arabic-rapidroom-ui-texts",
+  "title": "Translate RapidRoom's own interface texts into Turkish and Arabic",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Replaces English placeholders in the Turkish and Arabic overlays. Translated by an AI model; not read by a native speaker."
+}
