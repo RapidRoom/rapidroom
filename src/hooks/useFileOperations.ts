@@ -28,6 +28,7 @@ import { RenameOptions, RenameOutcome, pathMapper } from '../utils/batchRename';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
+import { guardPendingValues } from '../utils/rapidroom/pendingValues';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -305,7 +306,7 @@ export function useFileOperations(
   );
 
   const handleDeleteRejected = useCallback(async () => {
-    if (!guardOfflineCommand('delete_files_from_disk')) return;
+    if (!guardOfflineCommand('delete_files_from_disk') || !guardPendingValues()) return;
     const { imageList } = useLibraryStore.getState();
     const rejectedPaths = imageList.filter((image) => image.flag === ImageFlag.Reject).map((image) => image.path);
 

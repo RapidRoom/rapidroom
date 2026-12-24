@@ -599,6 +599,9 @@
       "dateMismatchCount_one": "{{count}} date mismatch",
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
+    },
+    "pendingValues": {
+      "notRead": "Xếp hạng, cờ, nhãn và từ khóa của một số ảnh chưa được đọc xong. Hãy thử lại sau giây lát."
     }
   },
   "lightroomWorkspace": {

@@ -630,6 +630,9 @@
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches",
       "dateMismatchCount_many": "{{count}} date mismatches"
+    },
+    "pendingValues": {
+      "notRead": "Les valoracions, marques, etiquetes i paraules clau d'algunes fotos encara no s'han llegit. Torna-ho a provar d'aquí a un moment."
     }
   },
   "lightroomWorkspace": {

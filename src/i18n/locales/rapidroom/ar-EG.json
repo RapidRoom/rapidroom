@@ -717,6 +717,9 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "pendingValues": {
+      "notRead": "لم تتم قراءة تقييمات بعض الصور وأعلامها وتسمياتها وكلماتها المفتاحية بعد. حاول مرة أخرى بعد لحظات."
     }
   },
   "lightroomWorkspace": {

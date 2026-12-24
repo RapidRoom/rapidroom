@@ -601,6 +601,9 @@
       "dateMismatchCount_one": "{{count}} date mismatch",
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
+    },
+    "pendingValues": {
+      "notRead": "部分相片的評分、旗標、標籤和關鍵字尚未讀取。請稍後再試。"
     }
   },
   "lightroomWorkspace": {

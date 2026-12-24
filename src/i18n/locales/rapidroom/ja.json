@@ -601,6 +601,9 @@
       "dateMismatchCount_one": "{{count}} date mismatch",
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
+    },
+    "pendingValues": {
+      "notRead": "一部の写真のレーティング、フラグ、ラベル、キーワードはまだ読み込まれていません。少し待ってからもう一度お試しください。"
     }
   },
   "lightroomWorkspace": {

@@ -29,6 +29,7 @@ import { writeKeywords } from '../hooks/useLibraryActions';
 import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
 import { offerLibraryUndo, recordLibraryChange } from './libraryUndo';
+import { valuesRead } from './rapidroom/pendingValues';
 
 export const reportLibraryError = (err: unknown) => {
   console.error(err);
@@ -635,7 +636,8 @@ const writeFlags = async (changes: Array<{ path: string; flag: ImageFlag | null 
   }));
 };
 
-export const setPhotoFlags = (changes: Array<{ path: string; flag: ImageFlag | null }>, label: string) => {
+export const setPhotoFlags = async (changes: Array<{ path: string; flag: ImageFlag | null }>, label: string) => {
+  if (!(await valuesRead(changes.map(({ path }) => path)))) return false;
   const { imageList } = useLibraryStore.getState();
   const before = changes.map(({ path }) => ({
     path,

@@ -797,6 +797,7 @@ pub fn run() {
             library::capture_dates::move_photos_to_date_folders,
             library::listing::list_images_in_dir,
             library::listing::list_images_recursive,
+            library::listing::rapidroom_pending::read_pending_values,
             library::offline::clear_offline_snapshots,
             library::folders::get_folder_tree,
             library::folders::get_folder_children,

@@ -601,6 +601,9 @@
       "dateMismatchCount_one": "{{count}} date mismatch",
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
+    },
+    "pendingValues": {
+      "notRead": "일부 사진의 별점, 플래그, 라벨, 키워드를 아직 읽지 못했습니다. 잠시 후 다시 시도하세요."
     }
   },
   "lightroomWorkspace": {

@@ -592,6 +592,9 @@
       "dateMismatchCount_one": "{{count}} date mismatch",
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
+    },
+    "pendingValues": {
+      "notRead": "The ratings, flags, labels and keywords of some photos have not been read yet. Try again in a moment."
     }
   },
   "modals": {

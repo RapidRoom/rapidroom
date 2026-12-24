@@ -600,6 +600,9 @@
       "dateMismatchCount_one": "{{count}} date mismatch",
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
+    },
+    "pendingValues": {
+      "notRead": "De waarderingen, vlaggen, labels en trefwoorden van sommige foto's zijn nog niet gelezen. Probeer het zo meteen opnieuw."
     }
   },
   "lightroomWorkspace": {

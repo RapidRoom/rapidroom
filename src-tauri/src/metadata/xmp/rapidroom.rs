@@ -24,7 +24,7 @@ use rapidroom_xmp::*;
 pub(crate) use rapidroom_xmp::{DARKTABLE_TAG_PREFIX, darktable_labels, new_xmp_path};
 pub(crate) use rapidroom_xmp::{
     SYNC_BASE_KEY, XmpCullingUpdate, XmpPolicy, import_xmp_subjects, load_sidecar_syncing_xmp,
-    sync_xmp_retaining_subjects,
+    may_have_sidecars, sync_xmp_retaining_subjects,
 };
 pub use rapidroom_xmp::{is_xmp_sidecar_path, merge_xmp_metadata_fields};
 

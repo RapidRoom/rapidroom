@@ -49,7 +49,8 @@ const XMP_LOCK_STRIPES: usize = 16;
 pub(crate) mod rapidroom;
 pub(crate) use rapidroom::{
     XmpPolicy, extract_xmp_label, extract_xmp_rating, is_xmp_sidecar_path,
-    load_sidecar_syncing_xmp, merge_xmp_metadata_fields, resolve_xmp_path, sync_metadata_to_xmp,
+    load_sidecar_syncing_xmp, may_have_sidecars, merge_xmp_metadata_fields, resolve_xmp_path,
+    sync_metadata_to_xmp,
 };
 static CREATE_XMP: AtomicBool = AtomicBool::new(false);
 static UPDATE_XMP: AtomicBool = AtomicBool::new(false);

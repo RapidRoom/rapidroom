@@ -546,6 +546,9 @@
       "dateMismatchCount": "{{count}} date mismatches",
       "dateMismatchCount_few": "{{count}} date mismatches",
       "dateMismatchCount_many": "{{count}} date mismatches"
+    },
+    "pendingValues": {
+      "notRead": "Kai kurių nuotraukų įvertinimai, vėliavėlės, žymos ir raktažodžiai dar neperskaityti. Netrukus bandykite dar kartą."
     }
   },
   "modals": {

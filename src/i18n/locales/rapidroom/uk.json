@@ -548,6 +548,9 @@
       "dateMismatchCount": "{{count}} date mismatches",
       "dateMismatchCount_few": "{{count}} date mismatches",
       "dateMismatchCount_many": "{{count}} date mismatches"
+    },
+    "pendingValues": {
+      "notRead": "Оцінки, прапорці, колірні мітки та ключові слова деяких фотографій ще не прочитано. Спробуйте ще раз за мить."
     }
   },
   "modals": {
