@@ -1,7 +1,7 @@
 //! Optional, pre-staged OpenVINO plugin for the bundled ONNX Runtime on Linux x86_64. No downloads
 //! or model changes. One process can hold only one ONNX Runtime, so OpenVINO is a plugin of the
 //! same runtime that WebGPU uses, not a runtime of its own (#858).
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use ort::{
     device::Device, environment::Environment, memory::DeviceType, session::builder::SessionBuilder,
 };
@@ -35,8 +35,15 @@ const EP: &str = "OpenVINOExecutionProvider";
 const PLUGIN: &str = "libonnxruntime_providers_openvino_plugin.so";
 
 static RESOURCES: OnceLock<PathBuf> = OnceLock::new();
-/// The fingerprint of the registered plugin, or `None` when there is none or it cannot be used.
-static RUNTIME: OnceLock<Option<String>> = OnceLock::new();
+/// `None` when there are no OpenVINO files, or not exactly the pinned ones.
+static RUNTIME: OnceLock<Option<Runtime>> = OnceLock::new();
+
+struct Runtime {
+    folder: PathBuf,
+    fingerprint: String,
+    /// The plugin is registered and offers a device.
+    plugin: bool,
+}
 
 fn filename(name: &str) -> bool {
     !name.is_empty()
@@ -53,7 +60,8 @@ fn verify_at(root: &Path, manifest: &Manifest) -> Result<()> {
             "Invalid runtime filename"
         );
         let path = root.join(&file.file);
-        let metadata = fs::symlink_metadata(&path)?;
+        let metadata = fs::symlink_metadata(&path)
+            .with_context(|| format!("Missing runtime file: {}", file.file))?;
         ensure!(
             metadata.is_file() && metadata.len() == file.bytes,
             "Invalid runtime file: {}",
@@ -102,10 +110,11 @@ fn verify_at(root: &Path, manifest: &Manifest) -> Result<()> {
     Ok(())
 }
 
-fn register_at(root: &Path) -> Result<String> {
-    let manifest: Manifest = serde_json::from_str(MANIFEST)?;
-    // Only checksum-pinned libraries are loaded; their $ORIGIN dependencies are checked too.
-    verify_at(root, &manifest)?;
+fn register_at(root: &Path) -> Result<()> {
+    // The plugin looks for OpenVINO in LD_LIBRARY_PATH before its own folder. It takes the verified
+    // copy when that one is already loaded, so load it first and keep it.
+    // SAFETY: a checksum-pinned library, never unloaded.
+    std::mem::forget(unsafe { libloading::Library::new(root.join("libopenvino.so.2651"))? });
     let environment = crate::ai::models::environment()?;
     environment.register_ep_library(EP, root.join(PLUGIN))?;
     ensure!(
@@ -114,7 +123,7 @@ fn register_at(root: &Path) -> Result<String> {
             .any(|kind| find(environment, kind).is_some()),
         "it only runs on Intel hardware and offers no device here"
     );
-    Ok(manifest.binary_fingerprint)
+    Ok(())
 }
 
 /// Called once by app setup: where the plugin is. It loads when a denoise model first asks for it.
@@ -122,25 +131,53 @@ pub(crate) fn configure(resources: &Path) {
     let _ = RESOURCES.set(resources.to_path_buf());
 }
 
-pub(crate) fn fingerprint() -> Option<&'static str> {
+fn runtime() -> Option<&'static Runtime> {
     RUNTIME
         .get_or_init(|| {
-            let root = RESOURCES.get()?.join("openvino-cpu/runtime");
-            if !root.exists() {
+            let folder = RESOURCES.get()?.join("openvino-cpu/runtime");
+            if !folder.exists() {
                 return None;
             }
-            match register_at(&root) {
-                Ok(fingerprint) => {
-                    log::info!("AI denoise uses OpenVINO through {}", root.display());
-                    Some(fingerprint)
-                }
-                Err(error) => {
-                    log::warn!("AI denoise runs without OpenVINO: {error:#}");
-                    None
-                }
+            // OpenVINO's CPU part needs SSE4.2 and kills the app with an illegal instruction without
+            // it: AMD processors before 2011, and virtual machines with QEMU's basic processor.
+            if !std::arch::is_x86_feature_detected!("sse4.2") {
+                log::info!("AI denoise runs without OpenVINO: this processor has no SSE4.2");
+                return None;
             }
+            let manifest: Manifest = serde_json::from_str(MANIFEST).ok()?;
+            // Only checksum-pinned libraries are loaded; their $ORIGIN dependencies are checked too.
+            if let Err(error) = verify_at(&folder, &manifest) {
+                log::warn!("AI denoise runs without OpenVINO: {error:#}");
+                return None;
+            }
+            let plugin = register_at(&folder);
+            match &plugin {
+                Ok(()) => log::info!("AI denoise uses OpenVINO through {}", folder.display()),
+                Err(error) => log::info!("ONNX Runtime's OpenVINO plugin is not used: {error:#}"),
+            }
+            Some(Runtime {
+                plugin: plugin.is_ok(),
+                fingerprint: manifest.binary_fingerprint,
+                folder,
+            })
         })
-        .as_deref()
+        .as_ref()
+}
+
+/// The identity of the registered plugin, or `None` when it cannot be used here.
+pub(crate) fn fingerprint() -> Option<&'static str> {
+    runtime()
+        .filter(|runtime| runtime.plugin)
+        .map(|runtime| runtime.fingerprint.as_str())
+}
+
+/// OpenVINO without the plugin, for a processor the plugin does not support: the folder with the
+/// verified libraries and their identity. `RAPIDROOM_OPENVINO_DIRECT=1` asks for it on an Intel
+/// processor too, to test it there.
+pub(crate) fn direct() -> Option<(&'static Path, &'static str)> {
+    let forced = std::env::var_os("RAPIDROOM_OPENVINO_DIRECT").is_some_and(|value| value == "1");
+    let runtime = runtime().filter(|_| forced || !has_cpu())?;
+    Some((&runtime.folder, &runtime.fingerprint))
 }
 
 fn find(environment: &Environment, kind: DeviceType) -> Option<Device<'_>> {
@@ -192,7 +229,7 @@ mod tests {
     #[test]
     fn runtime_manifest_and_source_paths_are_closed() {
         let manifest: Manifest = serde_json::from_str(MANIFEST).unwrap();
-        assert_eq!(manifest.files.len(), 7);
+        assert_eq!(manifest.files.len(), 8);
         assert!(manifest.files.iter().any(|file| file.file == PLUGIN));
         assert!(
             manifest
@@ -225,6 +262,9 @@ mod tests {
         manifest.files[0].file = "lib.so".into();
         fs::write(root.path().join("lib.so"), b"modified").unwrap();
         assert!(verify_at(root.path(), &manifest).is_err());
+        fs::remove_file(root.path().join("lib.so")).unwrap();
+        let missing = verify_at(root.path(), &manifest).unwrap_err();
+        assert!(missing.to_string().contains("lib.so"), "{missing}");
         fs::write(root.path().join("lib.so"), b"expected").unwrap();
         manifest
             .aliases
