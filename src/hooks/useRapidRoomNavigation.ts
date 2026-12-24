@@ -29,7 +29,8 @@ type LibraryState = ReturnType<typeof useLibraryStore.getState>;
 type SetLibrary = LibraryState['setLibrary'];
 
 type RapidRoomLoadExifFn = (
-  files: ImageFile[],
+  listed: ImageFile[],
+  listedAt: number,
   expectedFolderPath: string | null,
   sortKey: string,
   setLibrary: SetLibrary,
@@ -235,7 +236,14 @@ export function useRapidRoomNavigation({ refs, getActions }: UseRapidRoomNavigat
         }));
       };
       // Session context only: an external open does not add a permanent configured root.
-      await loadExifForImages(files, folder, useLibraryStore.getState().sortCriteria.key, commitLibrary, canCommit);
+      await loadExifForImages(
+        listing.images,
+        listedAt,
+        folder,
+        useLibraryStore.getState().sortCriteria.key,
+        commitLibrary,
+        canCommit,
+      );
       if (!current() || useLibraryStore.getState().currentFolderPath !== folder) return;
       // Delayed metadata may continue for this context after selection increments the image generation.
       handedOff = true;

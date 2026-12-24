@@ -3,6 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useLibraryStore } from '../store/useLibraryStore';
+import { flagMedia, labelMedia, rateMedia } from '../components/video/mediaPool/poolMetadata';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
 import { mockCommand, resetTauriMock } from '../test/tauriMock';
@@ -169,6 +170,45 @@ it('a folder sorted by capture date keeps changes made while the dates are read'
   dates({});
   await settle();
   expect(shown()).toEqual(NEW);
+});
+
+it('a folder sorted by capture date drops a change whose write failed while the dates were read', async () => {
+  useLibraryStore.setState({ sortCriteria: { key: 'date_taken', order: 'asc' } });
+  mockCommand('read_sort_values', () => ({}));
+  let dates!: (value: unknown) => void;
+  mockCommand(Invokes.ReadExifForPaths, () => new Promise((resolve) => (dates = resolve)));
+  await change();
+  void navigation.handleSelectSubfolder('/photos', false, undefined, false, true);
+  await answer(Invokes.ListImagesInDir, [photo(OLD)]);
+  for (const write of WRITES) {
+    (await take(write)).fail();
+    await settle();
+  }
+  dates({});
+  await settle();
+  expect(shown()).toEqual(OLD);
+});
+
+it.each(['during', 'after'])('a folder read again %s a write of the media pool keeps its values', async (when) => {
+  void navigation.handleSelectSubfolder('/photos', false, undefined, false, true);
+  const listing = await take(Invokes.ListImagesInDir);
+  rateMedia([PATH], 5);
+  flagMedia([PATH], ImageFlag.Pick);
+  const labelled = labelMedia([PATH], 'blue');
+  await answer(Invokes.SetColorLabelForPaths);
+  await labelled;
+  if (when === 'after') for (const write of WRITES.slice(0, 2)) await answer(write);
+  listing.answer([photo(OLD)]);
+  await settle();
+  expect(shown()).toEqual(NEW);
+});
+
+it('a write of the media pool that failed is taken back', async () => {
+  rateMedia([PATH], 5);
+  expect(shown()).toMatchObject({ rating: 5, flag: null });
+  (await take(Invokes.SetRatingForPaths)).fail();
+  await settle();
+  expect(shown()).toEqual(OLD);
 });
 
 it('values read later keep a write that was running', async () => {

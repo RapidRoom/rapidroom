@@ -1,0 +1,13 @@
+{
+  "id": "916-refused-writes-media-pool",
+  "title": "A flag or label that could not be written no longer stays in the grid; the media pool keeps its ratings",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "In a folder sorted by capture date, a flag or label whose write failed while the dates were being read stayed in the grid until the next reload. Ratings, flags and labels set in the media pool of a video project fell back to the old ones when the folder was read again at the same moment, and stayed on screen when their write failed."
+}
