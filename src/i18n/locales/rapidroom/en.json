@@ -61,13 +61,9 @@
     "large_one": "Apply this Style to {{count}} photo?",
     "large_other": "Apply this Style to {{count}} photos?",
     "reading": "Checking photos ({{current}} of {{total}})",
-    "restored_one": "Restored {{count}} photo",
-    "restored_other": "Restored {{count}} photos",
     "skip": "Skip those",
     "skipped_one": "{{count}} skipped (3 Styles)",
     "skipped_other": "{{count}} skipped (3 Styles)",
-    "undoHistory": "Undo batch Style",
-    "undoing": "Restoring photos ({{current}} of {{total}})",
     "writing": "Applying Style ({{current}} of {{total}})"
   },
   "captureTime": {
@@ -600,6 +596,25 @@
     },
     "pendingValues": {
       "notRead": "The ratings, flags, labels and keywords of some photos have not been read yet. Try again in a moment."
+    },
+    "batchEdits": {
+      "auto_one": "Auto adjust {{count}} photo",
+      "auto_other": "Auto adjust {{count}} photos",
+      "edit_one": "Change the edits of {{count}} photo",
+      "edit_other": "Change the edits of {{count}} photos",
+      "gone": "This can’t be undone or redone any more: RapidRoom no longer has those edits in memory",
+      "lens_one": "Correct the lens of {{count}} photo",
+      "lens_other": "Correct the lens of {{count}} photos",
+      "paste_one": "Paste edits onto {{count}} photo",
+      "paste_other": "Paste edits onto {{count}} photos",
+      "reset_one": "Reset {{count}} photo",
+      "reset_other": "Reset {{count}} photos",
+      "skipped_one": "{{count}} photo was edited, moved or deleted since and was left alone",
+      "skipped_other": "{{count}} photos were edited, moved or deleted since and were left alone",
+      "straighten_one": "Straighten {{count}} photo",
+      "straighten_other": "Straighten {{count}} photos",
+      "style_one": "Apply a Style to {{count}} photo",
+      "style_other": "Apply a Style to {{count}} photos"
     },
     "importCatalog": {
       "comparingValues": "Comparing with the values set in RapidRoom…",
