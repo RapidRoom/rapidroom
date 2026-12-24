@@ -29,6 +29,7 @@ import { showTransferSummary, type TransferSummary } from './fileTransfers';
 import { writeKeywords } from '../hooks/useLibraryActions';
 import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
+import { noteLibraryMetadataSaved } from './libraryMetadataWrites';
 import { offerLibraryUndo, recordLibraryChange } from './libraryUndo';
 import { valuesRead } from './rapidroom/pendingValues';
 
@@ -631,7 +632,10 @@ export const rescanFolder = (path: string) =>
 const writeFlags = async (changes: Array<{ path: string; flag: ImageFlag | null }>) => {
   const groups = new Map<ImageFlag | null, string[]>();
   changes.forEach(({ path, flag }) => groups.set(flag, [...(groups.get(flag) ?? []), path]));
-  for (const [flag, paths] of groups) await invoke(Invokes.SetFlagForPaths, { paths, flag });
+  for (const [flag, paths] of groups) {
+    await invoke(Invokes.SetFlagForPaths, { paths, flag });
+    noteLibraryMetadataSaved({ paths, values: { flag } });
+  }
   const flags = new Map(changes.map(({ path, flag }) => [path, flag]));
   useLibraryStore.getState().setLibrary((state) => ({
     imageList: state.imageList.map((image) =>
