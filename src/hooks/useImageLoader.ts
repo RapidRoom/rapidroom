@@ -13,6 +13,7 @@ import { type SelectedImage } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
 import { waitForPhotoWrite } from '../utils/photoWriteQueue';
 import { debouncedSave, markEditorDraftLoaded } from './useEditorActions';
+import { wasTakenAway } from '../utils/filterExitUndo';
 
 export function notifyEmbeddedPreview(loadImageResult: { is_embedded_preview?: boolean }) {
   if (loadImageResult?.is_embedded_preview) {
@@ -96,9 +97,10 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           return initialAdjusts;
         } catch (err) {
           // Never mark the photo ready while `adjustments` still holds the previous photo's recipe.
+          const isMoved = await wasTakenAway(selectedImage.path);
           if (isEffectActive) {
             console.error('Failed to load metadata early:', err);
-            toast.error(`Failed to load image: ${err}`);
+            if (!isMoved) toast.error(`Failed to load image: ${err}`);
             setEditor({ selectedImage: null });
             setLibrary({ isViewLoading: false });
           }
@@ -141,9 +143,10 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           }
           notifyEmbeddedPreview(loadImageResult);
         } catch (err) {
+          const isMoved = await wasTakenAway(selectedImage.path);
           if (isEffectActive) {
             console.error('Failed to load image:', err);
-            toast.error(`Failed to load image: ${err}`);
+            if (!isMoved) toast.error(`Failed to load image: ${err}`);
             setEditor({ selectedImage: null });
           }
         } finally {

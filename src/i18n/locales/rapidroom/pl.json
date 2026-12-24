@@ -698,6 +698,11 @@
       "valuesDiffer_many": "{{count}} zdjęć ma różne oceny, flagi, etykiety, teksty lub lokalizacje w RapidRoom i {{app}}.",
       "valuesDiffer_one": "{{count}} zdjęcie ma różne oceny, flagi, etykiety, teksty lub lokalizacje w RapidRoom i {{app}}.",
       "valuesDiffer_other": "{{count}} zdjęcia ma różne oceny, flagi, etykiety, teksty lub lokalizacje w RapidRoom i {{app}}."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: zdjęcia zostały przeniesione lub usunięte"
+      }
     }
   },
   "lightroomWorkspace": {

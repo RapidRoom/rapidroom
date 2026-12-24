@@ -672,6 +672,11 @@
       "valuesDiffer_many": "{{count}} photos ont des notes, marqueurs, libellés, textes ou lieux différents dans RapidRoom et {{app}}.",
       "valuesDiffer_one": "{{count}} photo a des notes, marqueurs, libellés, textes ou lieux différents dans RapidRoom et {{app}}.",
       "valuesDiffer_other": "{{count}} photos ont des notes, marqueurs, libellés, textes ou lieux différents dans RapidRoom et {{app}}."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}} : les photos ont été déplacées ou supprimées"
+      }
     }
   },
   "lightroomWorkspace": {

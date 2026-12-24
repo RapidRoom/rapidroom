@@ -135,6 +135,7 @@ const recordMetadataChange = (label: string, before: StepSnapshot) => {
   const after = stepSnapshot(snapshotLibraryMetadata([...before.keys()]), before);
   const change: LibraryChange = {
     label,
+    passesOn: true,
     undo: () => restoreLibraryMetadata(before),
     redo: () => restoreLibraryMetadata(after),
   };

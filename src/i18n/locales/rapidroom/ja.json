@@ -627,6 +627,11 @@
       "startFromEditsTooltip": "RapidRoom でまだ編集していない写真は、切り抜き、角度補正、マスク、レンズプロファイルを含む Lightroom の編集から始まります。スポット修正、AI マスク、カメラプロファイルは引き継がれません。",
       "useValues": "{{app}} の値を使う",
       "valuesDiffer_other": "RapidRoom と {{app}} で評価、フラグ、ラベル、テキスト、位置情報のいずれかが異なる写真が {{count}} 枚あります。"
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}：写真は移動または削除されています"
+      }
     }
   },
   "lightroomWorkspace": {

@@ -627,6 +627,11 @@
       "startFromEditsTooltip": "尚未在 RapidRoom 中编辑的照片将从其 Lightroom 编辑开始，包括裁剪、拉直、蒙版和镜头配置文件。污点去除、AI 蒙版和相机配置文件不会转换。",
       "useValues": "使用 {{app}} 中的值",
       "valuesDiffer_other": "有 {{count}} 张照片在 RapidRoom 和 {{app}} 中的评分、标记、标签、文字或位置不同。"
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}：照片已被移动或删除"
+      }
     }
   },
   "lightroomWorkspace": {

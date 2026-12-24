@@ -698,6 +698,11 @@
       "valuesDiffer_many": "У {{count}} фотографий в RapidRoom и {{app}} различаются рейтинги, флажки, метки, тексты или места съёмки.",
       "valuesDiffer_one": "У {{count}} фотографии в RapidRoom и {{app}} различаются рейтинги, флажки, метки, тексты или места съёмки.",
       "valuesDiffer_other": "У {{count}} фотографии в RapidRoom и {{app}} различаются рейтинги, флажки, метки, тексты или места съёмки."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: фотографии перемещены или удалены"
+      }
     }
   },
   "lightroomWorkspace": {

@@ -672,6 +672,11 @@
       "valuesDiffer_many": "{{count}} fotos tienen valoraciones, marcas, etiquetas, textos o ubicaciones diferentes en RapidRoom y {{app}}.",
       "valuesDiffer_one": "{{count}} foto tiene valoraciones, marcas, etiquetas, textos o ubicaciones diferentes en RapidRoom y {{app}}.",
       "valuesDiffer_other": "{{count}} fotos tienen valoraciones, marcas, etiquetas, textos o ubicaciones diferentes en RapidRoom y {{app}}."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: las fotos se han movido o eliminado"
+      }
     }
   },
   "lightroomWorkspace": {

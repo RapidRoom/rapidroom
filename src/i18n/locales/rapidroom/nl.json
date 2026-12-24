@@ -634,6 +634,11 @@
       "useValues": "De waarden uit {{app}} gebruiken",
       "valuesDiffer_one": "{{count}} foto heeft in RapidRoom en {{app}} verschillende beoordelingen, markeringen, labels, teksten of locaties.",
       "valuesDiffer_other": "{{count}} foto’s hebben in RapidRoom en {{app}} verschillende beoordelingen, markeringen, labels, teksten of locaties."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: de foto’s zijn verplaatst of verwijderd"
+      }
     }
   },
   "lightroomWorkspace": {
