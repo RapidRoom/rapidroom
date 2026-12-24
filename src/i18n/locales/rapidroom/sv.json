@@ -298,7 +298,8 @@
     "affectedAreas": "Berörda områden",
     "ai": {
       "settings": {
-        "componentPropertiesTitle": "{{name}}: val"
+        "componentPropertiesTitle": "{{name}}: val",
+        "selectionPropertiesTitle": "Markering"
       }
     },
     "crop": {
@@ -336,6 +337,7 @@
       },
       "settings": {
         "componentPropertiesTitle": "{{name}}: val",
+        "maskPropertiesTitle": "Maskval",
         "refineEdge": "Förfina kant",
         "refineEdgeTooltip": "Anpassar hela maskens kant till kanterna i fotot. 0 är av.",
         "showOverlay": "Visa överlägg",

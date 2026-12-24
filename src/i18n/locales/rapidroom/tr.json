@@ -310,7 +310,10 @@
     "afPointsNone": "Kayıtlı AF noktası yok",
     "affectedAreas": "Etkilenen alanlar",
     "ai": {
-      "inpaintingTitle": "Onarım"
+      "inpaintingTitle": "Onarım",
+      "settings": {
+        "selectionPropertiesTitle": "Seçim"
+      }
     },
     "crop": {
       "presets": {

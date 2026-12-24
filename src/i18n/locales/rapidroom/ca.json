@@ -293,7 +293,8 @@
     "affectedAreas": "Zones afectades",
     "ai": {
       "settings": {
-        "componentPropertiesTitle": "Opcions: {{name}}"
+        "componentPropertiesTitle": "Opcions: {{name}}",
+        "selectionPropertiesTitle": "Selecció"
       }
     },
     "crop": {
@@ -332,6 +333,7 @@
       },
       "settings": {
         "componentPropertiesTitle": "Opcions: {{name}}",
+        "maskPropertiesTitle": "Màscara",
         "refineEdge": "Refina la vora",
         "refineEdgeTooltip": "Ajusta la vora de tota la màscara a les vores de la foto. 0 la desactiva.",
         "showOverlay": "Mostrar la superposició",

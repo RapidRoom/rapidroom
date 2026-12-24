@@ -308,7 +308,8 @@
     "affectedAreas": "Затронутые области",
     "ai": {
       "settings": {
-        "componentPropertiesTitle": "{{name}}: опции"
+        "componentPropertiesTitle": "{{name}}: опции",
+        "selectionPropertiesTitle": "Выделение"
       }
     },
     "crop": {

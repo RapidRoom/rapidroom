@@ -296,7 +296,8 @@
     "affectedAreas": "Getroffen gebieden",
     "ai": {
       "settings": {
-        "componentPropertiesTitle": "Opties {{name}}"
+        "componentPropertiesTitle": "Opties {{name}}",
+        "selectionPropertiesTitle": "Selectieopties"
       }
     },
     "crop": {
@@ -334,6 +335,7 @@
       },
       "settings": {
         "componentPropertiesTitle": "Opties {{name}}",
+        "maskPropertiesTitle": "Maskeropties",
         "refineEdge": "Rand verfijnen",
         "refineEdgeTooltip": "Past de rand van het hele masker aan op de randen in de foto. 0 is uit.",
         "showOverlay": "Overlay tonen",

@@ -303,7 +303,8 @@
     "affectedAreas": "Obszary objęte zmianą",
     "ai": {
       "settings": {
-        "componentPropertiesTitle": "Opcje: {{name}}"
+        "componentPropertiesTitle": "Opcje: {{name}}",
+        "selectionPropertiesTitle": "Zaznaczenie"
       }
     },
     "crop": {
@@ -341,6 +342,7 @@
       },
       "settings": {
         "componentPropertiesTitle": "Opcje: {{name}}",
+        "maskPropertiesTitle": "Opcje maski",
         "refineEdge": "Popraw krawędź",
         "refineEdgeTooltip": "Dopasowuje krawędź całej maski do krawędzi na zdjęciu. 0 wyłącza.",
         "showOverlay": "Pokaż nakładkę",

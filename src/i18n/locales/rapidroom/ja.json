@@ -279,7 +279,8 @@
     "affectedAreas": "影響を受ける領域",
     "ai": {
       "settings": {
-        "componentPropertiesTitle": "{{name}} の設定"
+        "componentPropertiesTitle": "{{name}} の設定",
+        "selectionPropertiesTitle": "選択範囲の設定"
       }
     },
     "crop": {
@@ -320,6 +321,7 @@
       },
       "settings": {
         "componentPropertiesTitle": "{{name}} の設定",
+        "maskPropertiesTitle": "マスク設定",
         "refineEdge": "境界線を調整",
         "refineEdgeTooltip": "マスク全体の境界を写真のエッジに合わせます。0 でオフ。",
         "showOverlay": "オーバーレイを表示",

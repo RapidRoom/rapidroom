@@ -293,7 +293,8 @@
     "affectedAreas": "Áreas afetadas",
     "ai": {
       "settings": {
-        "componentPropertiesTitle": "Opções: {{name}}"
+        "componentPropertiesTitle": "Opções: {{name}}",
+        "selectionPropertiesTitle": "Seleção"
       }
     },
     "crop": {
@@ -331,6 +332,7 @@
       },
       "settings": {
         "componentPropertiesTitle": "Opções: {{name}}",
+        "maskPropertiesTitle": "Máscara",
         "refineEdge": "Refinar borda",
         "refineEdgeTooltip": "Ajusta a borda de toda a máscara às bordas da foto. 0 desativa.",
         "showOverlay": "Mostrar sobreposição",

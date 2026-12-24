@@ -403,6 +403,9 @@
       "connection": {
         "backendLabel": "AI backend:",
         "cloudLabel": "Cloudová AI:"
+      },
+      "settings": {
+        "selectionPropertiesTitle": "Volby výběru"
       }
     },
     "toasts": {

@@ -304,7 +304,10 @@
     "afPointsNone": "AF taškų neužfiksuota",
     "affectedAreas": "Paveiktos sritys",
     "ai": {
-      "inpaintingTitle": "Užpildymas"
+      "inpaintingTitle": "Užpildymas",
+      "settings": {
+        "selectionPropertiesTitle": "Pasirinkimas"
+      }
     },
     "crop": {
       "presets": {

@@ -306,7 +306,8 @@
     "affectedAreas": "Області впливу",
     "ai": {
       "settings": {
-        "componentPropertiesTitle": "{{name}}: опції"
+        "componentPropertiesTitle": "{{name}}: опції",
+        "selectionPropertiesTitle": "Опції виділення"
       }
     },
     "crop": {
@@ -344,6 +345,7 @@
       },
       "settings": {
         "componentPropertiesTitle": "{{name}}: опції",
+        "maskPropertiesTitle": "Опції маски",
         "refineEdge": "Уточнити край",
         "refineEdgeTooltip": "Припасовує край усієї маски до меж на фото. 0 — вимкнено.",
         "showOverlay": "Показувати накладання",

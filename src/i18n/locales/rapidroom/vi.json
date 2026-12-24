@@ -284,6 +284,11 @@
     "afPoints": "Điểm lấy nét AF",
     "afPointsNone": "Không có điểm AF nào được ghi lại",
     "affectedAreas": "Vùng bị ảnh hưởng",
+    "ai": {
+      "settings": {
+        "selectionPropertiesTitle": "Vùng chọn"
+      }
+    },
     "crop": {
       "presets": {
         "instagramGrid": {
