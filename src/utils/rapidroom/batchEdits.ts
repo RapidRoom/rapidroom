@@ -1,8 +1,8 @@
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { waitForImageReady } from '../../hooks/useEditorActions';
-import { debouncedSetHistory, useEditorStore } from '../../store/useEditorStore';
+import { debouncedSetHistory, isAwaitingRecipe, useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useUIStore } from '../../store/useUIStore';
 import { photoEditorImage } from '../../store/videoIntegration';
@@ -28,7 +28,7 @@ import {
   useLibraryHistory,
   type LibraryChange,
 } from '../libraryUndo';
-import { queuePhotosWrite } from '../photoWriteQueue';
+import { queuePhotosWrite, readPhotosAfter } from '../photoWriteQueue';
 import { loadSavedHistory } from '../savedHistory';
 
 // #888: one Library undo step for a command that edits many photos. The earlier edits stay in the
@@ -101,7 +101,8 @@ const followOpenPhoto = async ({ path }: SelectedImage, id: number, undo: boolea
 const followSwap = async (restored: string[], id: number, undo: boolean, seen: Adjustments) => {
   restored.forEach((path) => globalImageCache.delete(path));
   const image = photoEditorImage();
-  if (image && restored.includes(image.path)) {
+  // A photo that is just opening is read after this step anyway.
+  if (image && restored.includes(image.path) && !isAwaitingRecipe(useEditorStore.getState())) {
     if (!image.isReady) {
       void waitForImageReady(image.path)
         .then((isReady) => (isReady ? followOpenPhoto(image, id, undo) : undefined))
@@ -156,10 +157,11 @@ export const startBatchEdit = (
   const id = (lastId = Math.max(Date.now(), lastId + 1));
   let count = paths.length;
   let done: Promise<void> = Promise.resolve();
-  const step = async (undo: boolean) => {
-    await done;
-    return count ? swap(id, undo) : NOTHING_STEPPED;
-  };
+  const step = (undo: boolean) =>
+    readPhotosAfter(
+      paths,
+      done.then(() => (count ? swap(id, undo) : NOTHING_STEPPED)),
+    );
   const change: LibraryChange = {
     get label() {
       return LABELS[action](count);
@@ -185,17 +187,20 @@ export const startBatchEdit = (
 /**
  * Sends the command after the earlier saves of all its photos. `holdsSaves` also keeps their later
  * saves back until the command is done; commands that refuse a photo changed meanwhile don't need it.
+ * `onWritten` then lets each photo be opened as soon as the command has written it.
  */
 export const sendBatchEdit = <T>(
   edit: BatchEdit | null,
   paths: string[],
-  send: (batch: { paths: string[]; batches?: BatchMark[] }) => Promise<T>,
+  send: (batch: { paths: string[]; batches?: BatchMark[]; onWritten?: Channel<string> }) => Promise<T>,
   holdsSaves = false,
 ): Promise<T> => {
   prepareEditorDraftsForBatch(paths);
   // After a rename meanwhile, the queue gives the new paths.
-  const run = (paths: string[]) => send({ paths, ...(edit ? { batches: [{ id: edit.id, undone: false }] } : {}) });
-  return holdsSaves ? queuePhotosWrite(paths, run) : queuePhotosWrite(paths, (now) => Promise.resolve(now)).then(run);
+  const run = (paths: string[], onWritten?: Channel<string>) =>
+    send({ paths, ...(edit && { batches: [{ id: edit.id, undone: false }] }), ...(onWritten && { onWritten }) });
+  if (!holdsSaves) return queuePhotosWrite(paths, (now) => Promise.resolve(now)).then((now) => run(now));
+  return queuePhotosWrite(paths, (now, landed) => run(now, now.length > 1 ? new Channel(landed) : undefined));
 };
 
 /** Runs the batch's change of the open photo as one Editor step that belongs to the batch. */

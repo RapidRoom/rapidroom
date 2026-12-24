@@ -33,7 +33,8 @@ use rayon::prelude::*;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::{fs, thread};
-use tauri::{AppHandle, Manager};
+use tauri::ipc::JavaScriptChannelId;
+use tauri::{AppHandle, Manager, Webview};
 use uuid::Uuid;
 use walkdir::WalkDir;
 
@@ -117,10 +118,13 @@ pub async fn apply_adjustments_to_paths(
     paths: Vec<String>,
     adjustments: Value,
     batches: Option<Vec<BatchMark>>,
+    on_written: Option<JavaScriptChannelId>,
+    webview: Webview,
     app_handle: AppHandle,
 ) -> Result<BatchSidecarResult, String> {
     ensure_card_writable_for_paths(&paths)?;
     let batches = batches.unwrap_or_default();
+    let written = on_written.map(|id| id.channel_on::<_, String>(webview));
     let state = app_handle.state::<AppState>();
     add_to_thumbnail_queue(&state, paths.len(), &app_handle);
 
@@ -164,6 +168,9 @@ pub async fn apply_adjustments_to_paths(
                         });
                     }
                 }
+                if let Some(written) = &written {
+                    let _ = written.send(path.clone());
+                }
             });
 
         if regenerates_ai {
@@ -182,11 +189,14 @@ pub async fn reset_adjustments_for_paths(
     paths: Vec<String>,
     to_neutral: Option<bool>,
     batches: Option<Vec<BatchMark>>,
+    on_written: Option<JavaScriptChannelId>,
+    webview: Webview,
     app_handle: AppHandle,
 ) -> Result<BatchSidecarResult, String> {
     ensure_card_writable_for_paths(&paths)?;
     let to_neutral = to_neutral.unwrap_or(false);
     let batches = batches.unwrap_or_default();
+    let written = on_written.map(|id| id.channel_on::<_, String>(webview));
     let state = app_handle.state::<AppState>();
     add_to_thumbnail_queue(&state, paths.len(), &app_handle);
 
@@ -213,6 +223,9 @@ pub async fn reset_adjustments_for_paths(
                             error,
                         });
                     }
+                }
+                if let Some(written) = &written {
+                    let _ = written.send(path.clone());
                 }
             });
         let result = result.into_inner().unwrap();
