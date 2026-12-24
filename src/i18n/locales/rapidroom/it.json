@@ -335,9 +335,7 @@
         "componentPropertiesTitle": "Opzioni {{name}}",
         "maskPropertiesTitle": "Maschera",
         "refineEdge": "Migliora bordo",
-        "refineEdgeTooltip": "Adatta il bordo dell'intera maschera ai contorni della foto. 0 lo disattiva.",
-        "showOverlay": "Mostra sovrapposizione",
-        "showOverlayTooltip": "Colora la maschera sopra la foto (O). Muovendo uno dei cursori della maschera si nasconde, così vedi la modifica; azzerandoli ricompare."
+        "refineEdgeTooltip": "Adatta il bordo dell'intera maschera ai contorni della foto. 0 lo disattiva."
       },
       "brush": {
         "smart": "Intelligente"

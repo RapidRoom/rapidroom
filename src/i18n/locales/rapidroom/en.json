@@ -314,9 +314,7 @@
       },
       "settings": {
         "refineEdge": "Refine Edge",
-        "refineEdgeTooltip": "Fits the whole mask's edge to the edges in the photo. 0 is off.",
-        "showOverlay": "Show Overlay",
-        "showOverlayTooltip": "Paint the mask over the photo (O). Moving one of the mask's sliders hides it so you see the edit; resetting them shows it again."
+        "refineEdgeTooltip": "Fits the whole mask's edge to the edges in the photo. 0 is off."
       }
     },
     "metadata": {

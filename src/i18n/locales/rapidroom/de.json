@@ -329,9 +329,7 @@
         "componentPropertiesTitle": "{{name}}-Optionen",
         "maskPropertiesTitle": "Maskenoptionen",
         "refineEdge": "Kante verbessern",
-        "refineEdgeTooltip": "Passt die Kante der ganzen Maske an die Kanten im Foto an. 0 ist aus.",
-        "showOverlay": "Überlagerung anzeigen",
-        "showOverlayTooltip": "Malt die Maske über das Foto (O). Bewegst du einen Regler der Maske, wird sie ausgeblendet, damit du die Änderung siehst; beim Zurücksetzen erscheint sie wieder."
+        "refineEdgeTooltip": "Passt die Kante der ganzen Maske an die Kanten im Foto an. 0 ist aus."
       }
     },
     "metadata": {

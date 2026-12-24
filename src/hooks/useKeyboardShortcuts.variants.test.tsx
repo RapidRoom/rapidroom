@@ -104,3 +104,16 @@ it('O leaves the photo alone while the crop panel is open (O cycles its overlay 
   await press('KeyO');
   expect(callbacks.handleImageSelect).not.toHaveBeenCalled();
 });
+
+it('O shows or hides the mask overlay while the masks panel is open, and leaves the photo alone', async () => {
+  useLibraryStore.setState({
+    ...library,
+    imageList: [image('/test.raw', true, '/test'), image('/test.jpg', false, '/test')],
+  });
+  await act(async () => useUIStore.setState({ activePanel: Panel.Masks }));
+  await press('KeyO');
+  expect(useEditorStore.getState().isMaskOverlayHidden).toBe(true);
+  await press('KeyO');
+  expect(useEditorStore.getState().isMaskOverlayHidden).toBe(false);
+  expect(callbacks.handleImageSelect).not.toHaveBeenCalled();
+});

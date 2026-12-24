@@ -337,9 +337,7 @@
         "componentPropertiesTitle": "Opties {{name}}",
         "maskPropertiesTitle": "Maskeropties",
         "refineEdge": "Rand verfijnen",
-        "refineEdgeTooltip": "Past de rand van het hele masker aan op de randen in de foto. 0 is uit.",
-        "showOverlay": "Overlay tonen",
-        "showOverlayTooltip": "Schilder het masker over de foto (O). Als je een schuifregelaar van het masker verschuift, wordt het verborgen zodat je de bewerking ziet; door de regelaars te herstellen verschijnt het weer."
+        "refineEdgeTooltip": "Past de rand van het hele masker aan op de randen in de foto. 0 is uit."
       }
     },
     "metadata": {

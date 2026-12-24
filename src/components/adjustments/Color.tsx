@@ -3,6 +3,7 @@ import WhiteBalancePresetControl from '../rapidroom/WhiteBalancePresetControl';
 import { useEffect, useState, useMemo, memo, CSSProperties, ReactNode } from 'react';
 import { Pipette, Sliders } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
 import Slider, { SliderChangeEvent } from '../ui/Slider';
 import ColorWheel from '../ui/ColorWheel';
@@ -15,6 +16,7 @@ import {
   MonochromeToning,
   Adjustments,
   ColorGrading,
+  getActiveTools,
   getAdjustmentToolOrder,
   getHiddenAdjustmentTools,
   areSectionPropsEqual,
@@ -23,6 +25,7 @@ import {
 import { AppSettings } from '../../types/settings';
 import Text from '../ui/Text';
 import SegmentedControl from '../ui/SegmentedControl';
+import { HIDDEN_CONTENT_CLASS } from '../ui/VisibilityToggle';
 import AdjustmentSubSection from './AdjustmentSubSection';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { canvasToolState, useEditorStore } from '../../store/useEditorStore';
@@ -41,6 +44,7 @@ import {
   withRelativeWhiteBalance,
 } from '../../utils/whiteBalance';
 import { TextColors, TextWeights } from '../../types/typography';
+import type { ShortcutProps } from '../../hooks/useShortcuts';
 import { useUIStore } from '../../store/useUIStore';
 import { HSL_MIXER_BANDS, HslMixerBand, HslMixerProperty } from '../../utils/hslMixer';
 import {
@@ -71,6 +75,7 @@ interface HeaderToggleButtonProps {
   isActive: boolean;
   onClick: () => void;
   tooltip: string;
+  shortcut?: ShortcutProps;
   children: ReactNode;
 }
 
@@ -100,13 +105,14 @@ const tabPillClassName = (isActive: boolean) =>
       : 'bg-bg-secondary text-text-secondary hover:text-text-primary hover:bg-bg-secondary/80'
   }`;
 
-export const HeaderToggleButton = ({ isActive, onClick, tooltip, children }: HeaderToggleButtonProps) => (
+export const HeaderToggleButton = ({ isActive, onClick, tooltip, shortcut, children }: HeaderToggleButtonProps) => (
   <button
     onClick={onClick}
     className={`min-w-6 h-6 px-1 flex items-center justify-center rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
       isActive ? 'bg-card-active text-text-primary' : 'hover:bg-bg-secondary text-text-secondary'
     }`}
     data-tooltip={tooltip}
+    {...shortcut}
   >
     {children}
   </button>
@@ -862,6 +868,9 @@ function ColorPanel({
   const isMonochrome = !isForMask && !!adjustments.monochromeEnabled;
   const isMonochromeMask = isForMask && isMonochromeImage;
   const showMonochromeMix = isMonochrome || isMonochromeMask;
+  const activeTools = getActiveTools(adjustments);
+  const isPresenceActive = activeTools.colorPresence !== false;
+  const isHueActive = activeTools.hue !== false;
   const gradingOrder = toolOrder.indexOf('colorGrading');
   const mixerOrder = toolOrder.indexOf('colorMixer');
 
@@ -1033,59 +1042,56 @@ function ColorPanel({
           order={toolOrder.indexOf('colorPresence')}
           title={isMonochrome ? t('adjustments.color.monochrome.blackWhite') : t('adjustments.color.presence')}
         >
-          {isMonochrome ? (
-            <MonochromePanel
-              adjustments={adjustments}
-              setAdjustments={setAdjustments}
-              appSettings={appSettings}
-              onDragStateChange={onDragStateChange}
-            />
-          ) : (
-            <>
-              <Slider
-                resetKey="vibrance"
-                label={t('adjustments.color.vibrance')}
-                max={100}
-                min={-100}
-                onChange={(e) => handleAdjustmentChange(ColorAdjustment.Vibrance, e.target.value)}
-                speedEditId={ColorAdjustment.Vibrance}
-                step={1}
-                value={adjustments.vibrance || 0}
+          <div className={clsx(!isPresenceActive && isHueActive && HIDDEN_CONTENT_CLASS)}>
+            {isMonochrome ? (
+              <MonochromePanel
+                adjustments={adjustments}
+                setAdjustments={setAdjustments}
+                appSettings={appSettings}
                 onDragStateChange={onDragStateChange}
               />
+            ) : (
+              <>
+                <Slider
+                  resetKey="vibrance"
+                  label={t('adjustments.color.vibrance')}
+                  max={100}
+                  min={-100}
+                  onChange={(e) => handleAdjustmentChange(ColorAdjustment.Vibrance, e.target.value)}
+                  speedEditId={ColorAdjustment.Vibrance}
+                  step={1}
+                  value={adjustments.vibrance || 0}
+                  onDragStateChange={onDragStateChange}
+                />
+                <Slider
+                  resetKey="saturation"
+                  label={t('adjustments.color.saturation')}
+                  max={100}
+                  min={-100}
+                  onChange={(e) => handleAdjustmentChange(ColorAdjustment.Saturation, e.target.value)}
+                  speedEditId={ColorAdjustment.Saturation}
+                  step={1}
+                  value={adjustments.saturation || 0}
+                  onDragStateChange={onDragStateChange}
+                />
+              </>
+            )}
+          </div>
+          {!isMonochrome && (
+            <div className={clsx(!isHueActive && isPresenceActive && HIDDEN_CONTENT_CLASS)}>
               <Slider
-                resetKey="saturation"
-                label={t('adjustments.color.saturation')}
-                max={100}
-                min={-100}
-                onChange={(e) => handleAdjustmentChange(ColorAdjustment.Saturation, e.target.value)}
-                speedEditId={ColorAdjustment.Saturation}
+                resetKey="hue"
+                label={t('adjustments.color.hue')}
+                max={180}
+                min={-180}
+                onChange={(e) => handleAdjustmentChange(ColorAdjustment.Hue, e.target.value)}
                 step={1}
-                value={adjustments.saturation || 0}
+                value={adjustments.hue || 0}
+                trackClassName="hue-range-track"
                 onDragStateChange={onDragStateChange}
               />
-            </>
+            </div>
           )}
-        </AdjustmentSubSection>
-      )}
-
-      {!showMonochromeMix && !hiddenTools.includes('hue') && (
-        <AdjustmentSubSection
-          id="hue"
-          order={toolOrder.indexOf('hue')}
-          title={isForMask ? t('adjustments.color.localHue') : t('adjustments.color.hue')}
-        >
-          <Slider
-            resetKey="hue"
-            label={t('adjustments.color.hue')}
-            max={180}
-            min={-180}
-            onChange={(e) => handleAdjustmentChange(ColorAdjustment.Hue, e.target.value)}
-            step={1}
-            value={adjustments.hue || 0}
-            trackClassName="hue-range-track"
-            onDragStateChange={onDragStateChange}
-          />
         </AdjustmentSubSection>
       )}
 

@@ -336,9 +336,7 @@
         "componentPropertiesTitle": "Options {{name}}",
         "maskPropertiesTitle": "Options masque",
         "refineEdge": "Affiner le bord",
-        "refineEdgeTooltip": "Ajuste le bord de tout le masque aux contours de la photo. 0 le désactive.",
-        "showOverlay": "Afficher la superposition",
-        "showOverlayTooltip": "Peint le masque sur la photo (O). Il est caché quand vous déplacez l'un de ses curseurs pour que vous voyiez la retouche ; les réinitialiser le réaffiche."
+        "refineEdgeTooltip": "Ajuste le bord de tout le masque aux contours de la photo. 0 le désactive."
       },
       "brush": {
         "smart": "Intelligent"

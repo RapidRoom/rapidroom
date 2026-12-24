@@ -306,9 +306,7 @@
       },
       "settings": {
         "refineEdge": "調整邊緣",
-        "refineEdgeTooltip": "讓整個遮罩的邊緣貼合照片中的邊緣。0 為關閉。",
-        "showOverlay": "顯示覆蓋",
-        "showOverlayTooltip": "將遮色片疊加顯示在照片上（O）。移動該遮色片的滑桿時會隱藏，方便查看編輯效果；重設滑桿後會再次顯示。"
+        "refineEdgeTooltip": "讓整個遮罩的邊緣貼合照片中的邊緣。0 為關閉。"
       }
     },
     "metadata": {

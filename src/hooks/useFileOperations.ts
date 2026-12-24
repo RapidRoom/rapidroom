@@ -36,6 +36,7 @@ import { libraryMetadataWritesSaved } from '../utils/libraryMetadataWrites';
 import { holdEditorSaves } from '../utils/editorAutosave';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { moveWithEdits } from '../utils/rapidroom/moveWithEdits';
+import { computeCurrentSortedLibrary } from './useSortedLibrary';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -136,8 +137,9 @@ export function useFileOperations(
         if (deletedPaths.length === 0) return;
         let nextImagePath: string | null = null;
         const isDeleted = (path: string) => isDeletedFrom(deletedPaths, path);
+        const shownPaths = new Set(computeCurrentSortedLibrary().map((image) => image.path));
         const isNextCandidate = (path: string) =>
-          !isDeleted(path) && (activeView !== 'editor' || canOpenInEditor(path));
+          !isDeleted(path) && shownPaths.has(path) && (activeView !== 'editor' || canOpenInEditor(path));
 
         if (activePath) {
           const physicalPath = activePath.split('?vc=')[0];
