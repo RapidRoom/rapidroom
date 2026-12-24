@@ -37,6 +37,13 @@ fn store() -> MutexGuard<'static, Option<Store>> {
     STORE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// The file is gone or stale: read it again at the next use.
+pub fn forget() {
+    if let Some(store) = store().as_mut() {
+        store.fits = None;
+    }
+}
+
 /// The stored result for `path` as it is now. `Some(None)` is a photo that was
 /// measured and gave no reliable fit.
 pub fn load(path: &Path, stamp: Stamp) -> Option<Fit> {

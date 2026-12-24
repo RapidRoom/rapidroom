@@ -468,6 +468,12 @@ pub fn is_measured(path: &std::path::Path) -> bool {
     in_memory || ca_fits::load(path, stamp).is_some()
 }
 
+/// For "clear metadata cache", which deletes the stored fits.
+pub fn forget_measurements() {
+    *raw_cache().lock().unwrap() = Default::default();
+    ca_fits::forget();
+}
+
 /// Full-size pre-NR inputs to develop, normally demosaiced camera channels
 /// before colour conversion and highlight reconstruction. All recipes of the
 /// same source reuse the fit, and later sessions read it back: a change that
