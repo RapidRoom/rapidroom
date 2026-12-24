@@ -636,6 +636,9 @@
       "dateMismatchCount": "{{count}} date mismatches",
       "dateMismatchCount_many": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "Las valoraciones, marcas, etiquetas y palabras clave de algunas fotos aún no se han leído. Inténtalo de nuevo en un momento."
+    },
     "importCatalog": {
       "comparingValues": "Comparando con los valores establecidos en RapidRoom…",
       "keepValues": "Mantener los valores definidos en RapidRoom",

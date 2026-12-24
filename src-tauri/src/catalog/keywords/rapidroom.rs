@@ -60,16 +60,32 @@ pub fn load_read_only(app_handle: &AppHandle) {
     *STORE.lock().unwrap_or_else(PoisonError::into_inner) = Some(load(path));
 }
 
+/// A photo that isn't read yet may hold a keyword that nobody knows of.
+fn has_unread_photos() -> bool {
+    index::get().is_none_or(|index| {
+        index
+            .read(|conn| {
+                conn.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM images WHERE pending = 1)",
+                    [],
+                    |row| row.get(0),
+                )
+            })
+            .unwrap_or(true)
+    })
+}
+
 pub(super) fn remap_store_keeping(
     stored: &mut Stored,
     moves: &Moves,
     photos: &Affected,
 ) -> Vec<StoredKeyword> {
+    let may_remain = !photos.is_empty() || has_unread_photos();
     let old: Vec<StoredKeyword> = stored
         .keywords
         .iter()
         .filter(|keyword| {
-            !photos.is_empty()
+            may_remain
                 && keyword.flags != KeywordFlags::default()
                 && moves.target(&keyword.path).is_some()
         })
@@ -110,7 +126,7 @@ pub(super) fn finish_rewrite(moves: &Moves, kept: &[StoredKeyword], skipped: usi
             keywords.iter().any(|path| moves.target(path).is_some())
         })
     };
-    if kept.is_empty() || affected(moves).map_or(true, still_used) {
+    if kept.is_empty() || has_unread_photos() || affected(moves).map_or(true, still_used) {
         return;
     }
     let result = change(|stored| {

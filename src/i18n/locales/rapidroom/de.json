@@ -618,6 +618,9 @@
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "Bewertungen, Markierungen, Farbmarkierungen und Stichwörter einiger Fotos wurden noch nicht gelesen. Versuche es gleich noch einmal."
+    },
     "importCatalog": {
       "comparingValues": "Vergleich mit den Werten in RapidRoom läuft …",
       "keepValues": "In RapidRoom gesetzte Werte behalten",

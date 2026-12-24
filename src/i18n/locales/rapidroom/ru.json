@@ -654,6 +654,9 @@
       "dateMismatchCount_few": "{{count}} date mismatches",
       "dateMismatchCount_many": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "Оценки, флажки, цветовые метки и ключевые слова некоторых фотографий ещё не прочитаны. Повторите попытку чуть позже."
+    },
     "importCatalog": {
       "comparingValues": "Сравнение со значениями, заданными в RapidRoom…",
       "keepValues": "Оставить значения, заданные в RapidRoom",

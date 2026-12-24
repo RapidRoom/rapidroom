@@ -407,7 +407,8 @@ export function useTauriListeners({
       }),
       listen<ThumbnailPayload>('thumbnail-generated', (event) => {
         if (!isEffectActive) return;
-        bufferThumbnail(event.payload);
+        // Read before the thumbnail was made: the photo may have been rated since.
+        bufferThumbnail({ ...event.payload, rating: undefined });
         scheduleFlush();
       }),
       listen<ThumbnailPayload[]>('thumbnails-cached', (event) => {

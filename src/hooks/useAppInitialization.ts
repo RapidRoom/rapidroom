@@ -318,7 +318,9 @@ export const useAppInitialization = ({
               expandedFolders: settings.lastFolderState?.expandedFolders ?? rootFolders,
               showImageCounts: settings.enableFolderImageCounts || settings.folderTreeSort?.key === 'imageCount',
             }),
-            images: isAlbum ? undefined : invoke<FolderListing | ImageFile[]>(command, { path: currentPath }),
+            images: isAlbum
+              ? undefined
+              : invoke<FolderListing | ImageFile[]>(command, { path: currentPath, allowPending: true }),
           };
         }
 

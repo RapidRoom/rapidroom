@@ -26,6 +26,7 @@ import { AppSettings, GroupingMode, LibraryViewMode } from '../types/settings';
 import { buildImageGroups, GroupBadgeInfo, GroupId } from '../utils/imageGrouping';
 import { compilePills } from '../utils/libraryFilter';
 import { loadSortValues } from '../utils/thumbnails';
+import { filtersByValues, settledSort, usePendingValues } from '../utils/rapidroom/pendingValues';
 
 const SEARCH_DEBOUNCE_MS = 120;
 const ALBUM_PREFIX = 'Album: ';
@@ -355,7 +356,9 @@ function filterLibrary(libraryState: FilterState, appSettings: ViewSettings): Im
   const captureShifts = appSettings?.folderCaptureTimeShiftMinutes;
   // Callers that pass the raw library state (navigation, undo) read the loaded windows directly.
   const folderDateWindows = libraryState.folderDateWindows ?? useFolderDateStore.getState().windows;
+  const needsValues = filtersByValues(libraryState.filterCriteria, searchCriteria.tags);
   const matchesFilter = (image: ImageFile): boolean => {
+    if (needsValues && image.is_pending) return false;
     if (filterCriteria.dateMismatch && !isDateMismatch(image, folderDateWindows, exifByPath, captureShifts))
       return false;
     if (filterCriteria.denoiseStatus === 'marked' && !libraryState.denoiseStatuses?.[image.path]?.marked) return false;
@@ -571,7 +574,11 @@ export function computeCurrentSortedLibrary(): ImageFile[] {
   const library = useLibraryStore.getState();
   const settings = useSettingsStore.getState().appSettings;
   return computeSortedLibrary(
-    { ...library, focusScores: useFocusScoreStore.getState().scores },
+    {
+      ...library,
+      sortCriteria: settledSort(library.sortCriteria, usePendingValues.getState().reading),
+      focusScores: useFocusScoreStore.getState().scores,
+    },
     { appSettings: { ...settings, grouping: selectSmartAlbumGrouping(library) ?? settings?.grouping } },
   );
 }
@@ -595,7 +602,9 @@ export function useSortedLibrary() {
   const searchCriteria = useLibraryStore((state) => state.searchCriteria);
   const searchMatches = useLibraryStore((state) => state.searchMatches);
   const pathFilter = useLibraryStore((state) => state.pathFilter);
-  const sortCriteria = useLibraryStore((state) => state.sortCriteria);
+  const chosenSort = useLibraryStore((state) => state.sortCriteria);
+  const isReadingValues = usePendingValues((state) => state.reading);
+  const sortCriteria = useMemo(() => settledSort(chosenSort, isReadingValues), [chosenSort, isReadingValues]);
   const currentFolderPath = useLibraryStore((state) => state.currentFolderPath);
   const activeAlbumId = useLibraryStore((state) => state.activeAlbumId);
   const isViewLoading = useLibraryStore((state) => state.isViewLoading);
