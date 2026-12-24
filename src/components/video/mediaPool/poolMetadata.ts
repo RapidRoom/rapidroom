@@ -6,9 +6,13 @@ import { Invokes } from '../../../types/invokes';
 import { ImageFile, ImageFlag } from '../../../types/library';
 import { MediaRef } from '../../../types/video';
 import { useLibraryStore } from '../../../store/useLibraryStore';
-import { restoreFlags } from '../../../utils/imageFlags';
+import { findImage } from '../../../utils/imageFlags';
 import { KeywordPath, sameKeywords } from '../../../utils/keywords';
-import { enqueueLibraryMetadataWrite, noteLibraryMetadataSaved } from '../../../utils/libraryMetadataWrites';
+import {
+  enqueueLibraryMetadataWrite,
+  keepLibraryMetadataWrites,
+  noteLibraryMetadataSaved,
+} from '../../../utils/libraryMetadataWrites';
 
 export interface PoolMeta {
   rating: number;
@@ -52,7 +56,9 @@ const loadFiles = async (paths: Array<string>) => {
   if (todo.length === 0) return;
   todo.forEach((path) => requested.add(path));
   try {
-    const files = await invoke<Array<ImageFile>>(Invokes.GetAlbumImages, { paths: todo });
+    const readAt = performance.now();
+    const read = await invoke<Array<ImageFile>>(Invokes.GetAlbumImages, { paths: todo });
+    const files = keepLibraryMetadataWrites(read, readAt);
     const { imageList, imageRatings } = useLibraryStore.getState();
     const shown = new Map(imageList.map((image) => [image.path, image]));
     const loaded = files.map((file): [string, PoolMeta] => {
@@ -126,18 +132,30 @@ const patchMedia = (
       : { imageRatings: { ...state.imageRatings, ...Object.fromEntries(paths.map((path) => [path, rating])) } }),
   }));
   return () => {
-    const known = paths.filter((path) => files[path]);
+    const before = new Map(
+      paths.map((path) => {
+        const image = findImage(imageList, path) ?? files[path];
+        return [path, { rating: imageRatings[path] ?? files[path]?.rating ?? 0, flag: image?.flag ?? null }];
+      }),
+    );
     usePoolMeta.setState((state) => ({
-      files: { ...state.files, ...Object.fromEntries(known.map((path) => [path, files[path]])) },
+      files: Object.fromEntries(
+        Object.entries(state.files).map(([path, meta]) => [
+          path,
+          files[path] && before.has(path) ? { ...meta, ...before.get(path) } : meta,
+        ]),
+      ),
     }));
     useLibraryStore.getState().setLibrary((state) => ({
-      imageList: restoreFlags(state.imageList, imageList, paths),
+      imageList: state.imageList.map((entry) =>
+        before.has(entry.path) ? { ...entry, flag: before.get(entry.path)!.flag } : entry,
+      ),
       ...(rating === undefined
         ? {}
         : {
             imageRatings: {
               ...state.imageRatings,
-              ...Object.fromEntries(paths.map((path) => [path, imageRatings[path] ?? 0])),
+              ...Object.fromEntries([...before].map(([path, values]) => [path, values.rating])),
             },
           }),
     }));
@@ -195,7 +213,11 @@ export const labelMedia = async (paths: Array<string>, color: string | null) => 
     patchMedia(
       paths,
       (meta) => ({ ...meta, label: next }),
-      (image) => ({ ...image, label: next }),
+      (image) => ({
+        ...image,
+        label: next,
+        tags: [...(image.tags ?? []).filter((tag) => !tag.startsWith('color:')), ...(next ? [`color:${next}`] : [])],
+      }),
     );
   } catch (err) {
     toast.error(`Failed to set color label: ${err}`);

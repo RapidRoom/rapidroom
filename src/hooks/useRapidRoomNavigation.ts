@@ -191,7 +191,6 @@ export function useRapidRoomNavigation({ refs, getActions }: UseRapidRoomNavigat
       const listing = normalizeFolderListing(
         await invoke<FolderListing | ImageFile[]>(command, { path: folder, allowPending: true }),
       );
-      const files = keepLibraryMetadataWrites(listing.images, listedAt);
       if (!current()) return;
       const state = useLibraryStore.getState();
       const needsRoot = !state.rootPaths.some((root) => isPathInCardRoot(folder, root));
@@ -229,7 +228,9 @@ export function useRapidRoomNavigation({ refs, getActions }: UseRapidRoomNavigat
           folderTrees: tree ? [...state.folderTrees, tree] : state.folderTrees,
           expandedFolders: new Set([...state.expandedFolders, folder]),
           imageRatings: Object.fromEntries(
-            files.filter((file) => file.rating !== undefined).map((file) => [file.path, file.rating]),
+            keepLibraryMetadataWrites(listing.images, listedAt)
+              .filter((file) => file.rating !== undefined)
+              .map((file) => [file.path, file.rating]),
           ),
           libraryScrollTop: 0,
           ...(typeof updater === 'function' ? updater(state) : updater),
