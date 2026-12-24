@@ -70,6 +70,12 @@ fn listed<'a>(cleared: &'a [String]) -> impl Iterator<Item = &'static Text> + 'a
         .filter(|text| cleared.iter().any(|name| name == text.name))
 }
 
+/// Stands next to a name in `Meta::cleared` when only the undo of a first entry emptied the text:
+/// the `.xmp` drops its value, and the text of the source stays in exports.
+fn untouched_mark(name: &str) -> String {
+    format!("{name}:untouched")
+}
+
 /// The texts the user cleared and has not filled again.
 pub fn cleared_texts(meta: &Meta) -> Vec<String> {
     let is_blank = |name: &str| {
@@ -85,7 +91,7 @@ pub fn cleared_texts(meta: &Meta) -> Vec<String> {
     };
     listed(&meta.cleared)
         .map(|text| text.name)
-        .filter(|name| is_blank(name))
+        .filter(|name| is_blank(name) && !meta.cleared.contains(&untouched_mark(name)))
         .map(str::to_string)
         .collect()
 }
@@ -124,13 +130,23 @@ pub fn cleared_description(metadata: &ImageMetadata) -> Option<String> {
     .then(|| title.to_string())
 }
 
-/// A cleared text stays listed until it is filled again. The other names in `Meta::cleared`
-/// follow what the `.xmp` had.
+/// The names in `Meta::cleared` follow what the `.xmp` had, but a cleared text stays listed until
+/// it is filled again.
 pub fn with_cleared_texts(meta: &Meta, mut cleared: Vec<String>) -> Vec<String> {
-    cleared.retain(|name| TEXTS.iter().all(|text| text.name != name));
-    cleared.extend(cleared_texts(meta));
+    for name in cleared_texts(meta) {
+        if !cleared.contains(&name) {
+            cleared.push(name);
+        }
+    }
+    keep_untouched(meta, &mut cleared);
     keep_removed(meta, &mut cleared);
     cleared
+}
+
+/// Carries the marks of undone entries over to a new list, as long as it has the names.
+pub fn keep_untouched(meta: &Meta, cleared: &mut Vec<String>) {
+    let marks: Vec<_> = cleared.iter().map(|name| untouched_mark(name)).collect();
+    cleared.extend(marks.into_iter().filter(|mark| meta.cleared.contains(mark)));
 }
 
 /// Records the texts a patch from the metadata panel clears. Undoing a first entry also sends an
@@ -144,9 +160,12 @@ pub fn record_cleared_texts(
         let Some(value) = value else {
             continue;
         };
-        meta.cleared.retain(|known| known != name);
-        if value.trim().is_empty() && !untouched.iter().any(|known| known == name) {
-            meta.cleared.push(name.to_string());
+        let mark = untouched_mark(name);
+        meta.cleared.retain(|known| known != name && *known != mark);
+        if value.trim().is_empty() {
+            let is_undone = untouched.iter().any(|known| known == name);
+            meta.cleared
+                .push(if is_undone { mark } else { name.to_string() });
         }
     }
 }

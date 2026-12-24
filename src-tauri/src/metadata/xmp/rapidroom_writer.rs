@@ -8,6 +8,7 @@ use crate::catalog::{
     export_keywords,
     index::{self, rows::Stamp},
 };
+use crate::metadata::rapidroom_cleared_texts::keep_untouched;
 use crate::metadata::rapidroom_location::keep_removed;
 use crate::metadata::sidecar::{self, Meta};
 
@@ -128,6 +129,7 @@ pub(crate) fn mark_cleared(before: &Meta, meta: &mut Meta) {
         .filter(|name| !was_blank.contains(name) || before.cleared.iter().any(|c| c == name))
         .map(str::to_string)
         .collect();
+    keep_untouched(meta, &mut cleared);
     keep_removed(meta, &mut cleared);
     meta.cleared = cleared;
 }

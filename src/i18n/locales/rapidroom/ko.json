@@ -10,11 +10,8 @@
     "history": "스타일: {{name}}",
     "large_other": "사진 {{count}}장에 이 스타일을 적용할까요?",
     "reading": "사진 확인 중 ({{current}} / {{total}})",
-    "restored_other": "사진 {{count}}장 복원",
     "skip": "해당 사진 건너뛰기",
     "skipped_other": "{{count}}장 건너뜀 (스타일 3개)",
-    "undoHistory": "스타일 일괄 적용 실행 취소",
-    "undoing": "사진 복원 중 ({{current}} / {{total}})",
     "writing": "스타일 적용 중 ({{current}} / {{total}})"
   },
   "pointColor": {
@@ -609,6 +606,17 @@
     },
     "pendingValues": {
       "notRead": "일부 사진의 별점, 플래그, 라벨, 키워드를 아직 읽지 못했습니다. 잠시 후 다시 시도하세요."
+    },
+    "batchEdits": {
+      "auto_other": "사진 {{count}}장 자동 조정",
+      "edit_other": "사진 {{count}}장의 조정값 변경",
+      "gone": "더 이상 실행 취소하거나 다시 실행할 수 없습니다. 다른 조정값이 메모리에 남아 있지 않습니다",
+      "lens_other": "사진 {{count}}장의 렌즈 보정",
+      "paste_other": "사진 {{count}}장에 조정값 붙여넣기",
+      "reset_other": "사진 {{count}}장의 조정값 초기화",
+      "skipped_other": "사진 {{count}}장은 이후에 편집, 이동 또는 삭제되어 그대로 두었습니다",
+      "straighten_other": "사진 {{count}}장의 수평 맞추기",
+      "style_other": "사진 {{count}}장에 스타일 적용"
     },
     "importCatalog": {
       "comparingValues": "RapidRoom에 설정된 값과 비교하는 중…",

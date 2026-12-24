@@ -268,7 +268,7 @@ const photoHistory = (edits: Timeline, changes: Timeline, pending: boolean) => (
 
 const projectEditHistory = (project: HistoryFlags) => ({ ...project, undo: undoProject, redo: redoProject });
 
-const photoEditHistory = () => {
+export const photoEditHistory = () => {
   const { adjustments, history, historyIndex } = useEditorStore.getState();
   return photoHistory(...timelines(), adjustments !== history[historyIndex]);
 };

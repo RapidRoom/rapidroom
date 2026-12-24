@@ -14,13 +14,9 @@
     "large_one": "Använd den här stilen på {{count}} foto?",
     "large_other": "Använd den här stilen på {{count}} foton?",
     "reading": "Kontrollerar foton ({{current}} av {{total}})",
-    "restored_one": "{{count}} foto återställdes",
-    "restored_other": "{{count}} foton återställdes",
     "skip": "Hoppa över dem",
     "skipped_one": "{{count}} foto hoppades över (3 stilar)",
     "skipped_other": "{{count}} foton hoppades över (3 stilar)",
-    "undoHistory": "Ångra stilen för de valda fotona",
-    "undoing": "Återställer foton ({{current}} av {{total}})",
     "writing": "Använder stil ({{current}} av {{total}})"
   },
   "pointColor": {
@@ -622,6 +618,25 @@
     },
     "pendingValues": {
       "notRead": "Betyg, flaggor, etiketter och nyckelord för vissa foton har inte lästs än. Försök igen om en stund."
+    },
+    "batchEdits": {
+      "auto_one": "Justera {{count}} foto automatiskt",
+      "auto_other": "Justera {{count}} foton automatiskt",
+      "edit_one": "Ändra justeringar för {{count}} foto",
+      "edit_other": "Ändra justeringar för {{count}} foton",
+      "gone": "Det här kan inte längre ångras eller göras om: de andra justeringarna finns inte kvar i minnet",
+      "lens_one": "Korrigera objektivet för {{count}} foto",
+      "lens_other": "Korrigera objektivet för {{count}} foton",
+      "paste_one": "Klistra in justeringar i {{count}} foto",
+      "paste_other": "Klistra in justeringar i {{count}} foton",
+      "reset_one": "Återställ {{count}} foto",
+      "reset_other": "Återställ {{count}} foton",
+      "skipped_one": "{{count}} foto har redigerats, flyttats eller tagits bort sedan dess och lämnas oförändrat",
+      "skipped_other": "{{count}} foton har redigerats, flyttats eller tagits bort sedan dess och lämnas oförändrade",
+      "straighten_one": "Räta upp {{count}} foto",
+      "straighten_other": "Räta upp {{count}} foton",
+      "style_one": "Använd en stil på {{count}} foto",
+      "style_other": "Använd en stil på {{count}} foton"
     },
     "importCatalog": {
       "comparingValues": "Jämför med värdena i RapidRoom…",

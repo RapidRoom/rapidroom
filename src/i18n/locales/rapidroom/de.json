@@ -14,13 +14,9 @@
     "large_one": "Diesen Stil auf {{count}} Foto anwenden?",
     "large_other": "Diesen Stil auf {{count}} Fotos anwenden?",
     "reading": "Fotos werden geprüft ({{current}} von {{total}})",
-    "restored_one": "{{count}} Foto wiederhergestellt",
-    "restored_other": "{{count}} Fotos wiederhergestellt",
     "skip": "Diese überspringen",
     "skipped_one": "{{count}} Foto übersprungen (3 Stile)",
     "skipped_other": "{{count}} Fotos übersprungen (3 Stile)",
-    "undoHistory": "Stilanwendung auf Auswahl rückgängig machen",
-    "undoing": "Fotos werden wiederhergestellt ({{current}} von {{total}})",
     "writing": "Stil wird angewendet ({{current}} von {{total}})"
   },
   "pointColor": {
@@ -620,6 +616,25 @@
     },
     "pendingValues": {
       "notRead": "Bewertungen, Markierungen, Farbmarkierungen und Stichwörter einiger Fotos wurden noch nicht gelesen. Versuche es gleich noch einmal."
+    },
+    "batchEdits": {
+      "auto_one": "{{count}} Foto automatisch anpassen",
+      "auto_other": "{{count}} Fotos automatisch anpassen",
+      "edit_one": "Einstellungen von {{count}} Foto ändern",
+      "edit_other": "Einstellungen von {{count}} Fotos ändern",
+      "gone": "Das lässt sich nicht mehr rückgängig machen oder wiederholen: RapidRoom hat diese Einstellungen nicht mehr im Speicher",
+      "lens_one": "Objektiv von {{count}} Foto korrigieren",
+      "lens_other": "Objektiv von {{count}} Fotos korrigieren",
+      "paste_one": "Einstellungen in {{count}} Foto einfügen",
+      "paste_other": "Einstellungen in {{count}} Fotos einfügen",
+      "reset_one": "{{count}} Foto zurücksetzen",
+      "reset_other": "{{count}} Fotos zurücksetzen",
+      "skipped_one": "{{count}} Foto wurde seitdem bearbeitet, verschoben oder gelöscht und bleibt unverändert",
+      "skipped_other": "{{count}} Fotos wurden seitdem bearbeitet, verschoben oder gelöscht und bleiben unverändert",
+      "straighten_one": "{{count}} Foto ausrichten",
+      "straighten_other": "{{count}} Fotos ausrichten",
+      "style_one": "Stil auf {{count}} Foto anwenden",
+      "style_other": "Stil auf {{count}} Fotos anwenden"
     },
     "importCatalog": {
       "comparingValues": "Vergleich mit den Werten in RapidRoom läuft …",

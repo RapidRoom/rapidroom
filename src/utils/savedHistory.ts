@@ -9,6 +9,7 @@ import { describeHistoryChange, initialHistoryDetails, sameAdjustmentValue, type
 import { debouncedSetHistory, seedPersistedHistory, takeHistoryRecord, useEditorStore } from '../store/useEditorStore';
 import { Invokes } from '../types/invokes';
 import { queuePhotoWrite } from './photoWriteQueue';
+import { batchesOf, setLoadedBatches, type BatchMark } from './autoSyncBatch';
 
 export const MAX_SNAPSHOTS = 20;
 const MAX_SNAPSHOT_NAME = 120;
@@ -30,6 +31,7 @@ interface HistoryRead {
   history: SavedHistory | null;
   warning: string | null;
   writable: boolean;
+  batches?: BatchMark[];
 }
 interface HistorySaveReport {
   history: SavedHistory | null;
@@ -140,6 +142,8 @@ export function serializeHistory(
 /** Read the photo's `.rrhistory` once its root adjustments are in the Editor. */
 export async function loadSavedHistory(path: string, options?: LoadSavedHistoryOptions): Promise<void> {
   const generation = ++loadGeneration;
+  const loaded = options?.catalogBase ?? useEditorStore.getState().adjustments;
+  setLoadedBatches(undefined);
   deferredCacheMismatchPath = null;
   applyingLoadedHistory = true;
   try {
@@ -168,6 +172,8 @@ export async function loadSavedHistory(path: string, options?: LoadSavedHistoryO
     seedPersistedHistory(path, options.catalogBase);
   const index = history ? history.steps.findIndex((step) => step.id === history.currentStepId) : -1;
   const diskCurrent = history && index >= 0 ? normalizeLoadedAdjustments(history.steps[index].adjustments) : null;
+  const isFromDisk = !options?.unverifiedCache || (diskCurrent && sameAdjustmentValue(diskCurrent, loaded));
+  if (read.batches && isFromDisk) setLoadedBatches({ path, adjustments: loaded, batches: read.batches });
   const restorable = Boolean(
     history &&
     index >= 0 &&
@@ -272,7 +278,7 @@ export function editorDraftWrite(path: string, adjustments: Adjustments): () => 
     }
     history = serializeHistory(useEditorStore.getState(), useSavedHistoryStore.getState(), adjustments);
   }
-  const record = takeHistoryRecord(adjustments);
+  const record = { ...takeHistoryRecord(adjustments), ...batchesOf(adjustments, path) };
   if (!history) return () => invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments, ...record });
   const stepIds = history.steps.map((step) => step.id);
   const compacted = history.compactedSteps;

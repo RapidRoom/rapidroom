@@ -41,6 +41,7 @@ import {
   canOpenInEditor,
   newVideoProject,
   openProjectSwitcher,
+  photoEditHistory,
   programCanvas,
   projectMediaRating,
   shortcutEditorState,
@@ -638,22 +639,18 @@ export const useKeyboardShortcuts = ({
       },
       undo: {
         shouldFire: (s: StoreState) =>
-          s.ui.activeView === 'editor' &&
-          !!s.editor.selectedImage &&
-          (s.editor.historyIndex > 0 || s.editor.adjustments !== s.editor.history[s.editor.historyIndex]),
-        execute: (e: KeyboardEvent, s: StoreState) => {
+          s.ui.activeView === 'editor' && !!s.editor.selectedImage && photoEditHistory().canUndo,
+        execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          s.editor.undo();
+          photoEditHistory().undo();
         },
       },
       redo: {
         shouldFire: (s: StoreState) =>
-          s.ui.activeView === 'editor' &&
-          !!s.editor.selectedImage &&
-          s.editor.historyIndex < s.editor.history.length - 1,
-        execute: (e: KeyboardEvent, s: StoreState) => {
+          s.ui.activeView === 'editor' && !!s.editor.selectedImage && photoEditHistory().canRedo,
+        execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          s.editor.redo();
+          photoEditHistory().redo();
         },
       },
       toggle_fullscreen: {

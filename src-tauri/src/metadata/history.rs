@@ -285,6 +285,12 @@ fn diff(source: &Path, before: &Value, after: &Value) -> Changes {
     changes
 }
 
+pub(crate) fn has_changes(source: &Path, before: &Value, after: &Value) -> bool {
+    let mut changes = diff(source, before, after);
+    changes.remove(WHOLE_KEY);
+    !changes.is_empty()
+}
+
 fn mask_order(value: &Value) -> Option<Vec<&str>> {
     value.as_array()?.iter().map(Value::as_str).collect()
 }
