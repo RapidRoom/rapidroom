@@ -221,6 +221,8 @@ export default function CardImportModal() {
         settings: options,
         sourcePaths,
         cardFolder: cardPath,
+        // Without a finished check, each photo is looked up just before its copy.
+        skipImported: checks.length === 0,
       });
     } catch (err) {
       useProcessStore.getState().setImportState({ status: Status.Error, errorMessage: String(err) });

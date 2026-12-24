@@ -7,13 +7,14 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::library::file_ops::ImportSettings;
-use crate::library::file_transfer::TransferSummary;
-use crate::library::import_index::ImportIndex;
+use crate::library::file_transfer::{TransferOutcome, TransferSummary};
+use crate::library::import_index::{ImportIndex, is_imported_into};
 use crate::library::rapidroom_file_ops::{import_source, import_to, resolve_import_destination};
 
 #[cfg(unix)]
@@ -100,6 +101,22 @@ pub(crate) struct ImportStep<'a> {
     pub in_library: bool,
 }
 
+/// How long the system may take to notice that a card in a USB reader is gone: it asks the reader
+/// every two seconds, and reads fail at once until then.
+const PULL_NOTICED_WITHIN: Duration = Duration::from_secs(3);
+
+/// Asks `check` until it gives something or the time is up.
+fn wait_for<T>(limit: Duration, mut check: impl FnMut() -> Option<T>) -> Option<T> {
+    let end = Instant::now() + limit;
+    loop {
+        let found = check();
+        if found.is_some() || Instant::now() >= end {
+            return found;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 pub(crate) fn trash_original(source: &Path) -> Result<(), String> {
     crate::library::rapidroom_delete::trash_import_source(
         source,
@@ -108,16 +125,21 @@ pub(crate) fn trash_original(source: &Path) -> Result<(), String> {
 }
 
 /// Imports the batch. `card_folder` is set by the card import; only then can the batch stop early.
+/// `skip_imported` is for an import that didn't wait for the "imported before?" check: each photo
+/// is looked up just before its copy, so one that is in the destination under another name stays one.
 pub(crate) fn run_import_batch(
     source_paths: &[String],
     destination_folder: &str,
     settings: &ImportSettings,
     card_folder: Option<&Path>,
+    skip_imported: bool,
     step: &mut ImportStep,
     emit: &mut dyn FnMut(&str, Value),
 ) -> TransferSummary {
     let total_files = source_paths.len();
     let watched = card_folder.map(|card| {
+        // A destination that doesn't exist yet has nothing to watch.
+        let _ = std::fs::create_dir_all(destination_folder);
         (
             WatchedFolder::watch(card),
             WatchedFolder::watch(Path::new(destination_folder)),
@@ -125,7 +147,7 @@ pub(crate) fn run_import_batch(
     });
     let stop_reason = |error: &str| {
         let (card, destination) = watched.as_ref()?;
-        if card.gone() {
+        if card.device.is_none() || card.gone() {
             Some(StopReason::CardRemoved)
         } else if destination.gone() {
             Some(StopReason::DestinationMissing)
@@ -173,6 +195,7 @@ pub(crate) fn run_import_batch(
     let mut imported = 0;
     let mut missing = Vec::new();
     let mut stopped = None;
+    let mut failed_in_a_row = 0;
     for (i, (source_path_str, resolved)) in source_paths.iter().zip(resolved).enumerate() {
         // Before anything is created: an unmounted share leaves a folder on this computer.
         if let Some(reason) = stop_reason("") {
@@ -196,7 +219,15 @@ pub(crate) fn run_import_batch(
             Some(Err(e)) => Err(e),
             Some(Ok((source, _, capture))) => {
                 let dest = planned.next().expect("one planned destination per source");
-                import_to(&source, &dest, capture, settings, step)
+                let known = skip_imported
+                    && step.index.is_some_and(|index| {
+                        is_imported_into(index, &source, Path::new(destination_folder))
+                    });
+                if known {
+                    Ok(TransferOutcome::Identical)
+                } else {
+                    import_to(&source, &dest, capture, settings, step)
+                }
             }
         };
 
@@ -206,14 +237,22 @@ pub(crate) fn run_import_batch(
             missing.push(source_path_str.clone());
         }
         match result {
-            Ok(outcome) => summary.record(Ok(outcome)),
+            Ok(outcome) => {
+                failed_in_a_row = 0;
+                summary.record(Ok(outcome));
+            }
             Err(mut error) => {
                 if !error.contains(source_path_str.as_str()) {
                     error = format!("{source_path_str}: {error}");
                 }
                 log::warn!("Failed to import {error}");
                 emit("import-error", json!(error));
-                let reason = stop_reason(&error);
+                failed_in_a_row += 1;
+                let reason = if failed_in_a_row == 2 && watched.is_some() {
+                    wait_for(PULL_NOTICED_WITHIN, || stop_reason(&error))
+                } else {
+                    stop_reason(&error)
+                };
                 summary.record(Err(error));
                 if let Some(reason) = reason {
                     stopped = Some((reason, i + 1));
@@ -311,6 +350,7 @@ mod tests {
             &c.library.to_string_lossy(),
             &settings,
             Some(&c.card),
+            false,
             &mut ImportStep {
                 index,
                 copy: &mut copy,
@@ -460,6 +500,7 @@ mod tests {
             &c.library.to_string_lossy(),
             &settings,
             Some(&c.card),
+            false,
             &mut ImportStep {
                 index: None,
                 copy: &mut copy_bytes,
@@ -491,6 +532,7 @@ mod tests {
             &c.library.to_string_lossy(),
             &settings,
             None,
+            false,
             &mut ImportStep {
                 index: None,
                 copy: &mut |_, _| Err(io::Error::from_raw_os_error(libc::ENOSPC)),
@@ -501,5 +543,82 @@ mod tests {
         );
         assert!(summary.stopped.is_none());
         assert_eq!(summary.failed, 4);
+    }
+
+    #[test]
+    fn importing_without_the_check_does_not_copy_a_renamed_photo_again() {
+        let c = card();
+        let index = ImportIndex::open(&c.root.path().join("app/import_index.db")).unwrap();
+        let run = |template: &str, library: &Path, skip_imported: bool| {
+            run_import_batch(
+                &c.photos,
+                &library.to_string_lossy(),
+                &ImportSettings {
+                    filename_template: template.into(),
+                    organize_by_date: false,
+                    date_folder_format: String::new(),
+                    delete_after_import: false,
+                },
+                Some(&c.card),
+                skip_imported,
+                &mut ImportStep {
+                    index: Some(&index),
+                    copy: &mut copy_bytes,
+                    trash: &mut |_| panic!("nothing is removed"),
+                    in_library: false,
+                },
+                &mut |_, _| {},
+            )
+        };
+        run("first_{sequence}", &c.library, false);
+        fs::remove_file(c.library.join("first_04.ARW"))
+            .or_else(|_| fs::remove_file(c.library.join("first_4.ARW")))
+            .unwrap();
+
+        let again = run("second_{sequence}", &c.library, true);
+        assert_eq!((again.identical_skipped, again.completed), (3, 1));
+        assert_eq!(c.library_files().len(), 4);
+
+        let backup = c.root.path().join("backup");
+        let second_drive = run("second_{sequence}", &backup, true);
+        assert_eq!(
+            second_drive.completed, 4,
+            "another destination gets its copies"
+        );
+    }
+
+    #[test]
+    fn a_pull_the_system_notices_late_stops_the_batch() {
+        let c = card();
+        let (from, to) = (c.card.clone(), c.pulled_to());
+        let mut failures = 0;
+        let (summary, _) = import(&c, None, false, |source, dest| {
+            if source.ends_with("DSC00001.ARW") {
+                return copy_bytes(source, dest);
+            }
+            failures += 1;
+            if failures == 1 {
+                let (from, to) = (from.clone(), to.clone());
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(500));
+                    fs::rename(from, to).unwrap();
+                });
+            }
+            Err(io::Error::from_raw_os_error(libc::EIO))
+        });
+        let stop = summary.stopped.unwrap();
+        assert_eq!(stop.reason, StopReason::CardRemoved);
+        assert_eq!((stop.imported, stop.missing.len()), (1, 3));
+        assert_eq!(failures, 2, "the rest is not tried");
+    }
+
+    #[test]
+    fn a_card_that_is_already_gone_stops_the_batch() {
+        let c = card();
+        c.pull();
+        let (summary, _) = import(&c, None, false, copy_bytes);
+        let stop = summary.stopped.unwrap();
+        assert_eq!(stop.reason, StopReason::CardRemoved);
+        assert_eq!((stop.imported, stop.missing.len()), (0, 4));
     }
 }

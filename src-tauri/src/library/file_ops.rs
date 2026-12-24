@@ -451,6 +451,7 @@ pub async fn import_files(
     destination_folder: String,
     settings: ImportSettings,
     card_folder: Option<String>,
+    skip_imported: Option<bool>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
     rapidroom_file_ops::ensure_import_writable(
@@ -470,6 +471,7 @@ pub async fn import_files(
             &destination_folder,
             &settings,
             card_folder.as_deref().map(Path::new),
+            skip_imported.unwrap_or(false),
             &mut crate::library::rapidroom_import_batch::ImportStep {
                 index: index.as_ref(),
                 copy: &mut crate::library::file_transfer::copy_bytes,

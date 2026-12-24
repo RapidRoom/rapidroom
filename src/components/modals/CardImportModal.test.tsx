@@ -104,6 +104,7 @@ describe('CardImportModal', () => {
       settings: expect.objectContaining({ filenameTemplate: '{original_filename}', organizeByDate: true }),
       sourcePaths: [photos[1].path, photos[2].path],
       cardFolder: CARD,
+      skipImported: false,
     });
     expect(useCardImportStore.getState().cardPath).toBeNull();
   });
@@ -174,7 +175,10 @@ describe('CardImportModal', () => {
 
     await act(async () => importButton().click());
 
-    expect(invoke).toHaveBeenCalledWith(Invokes.ImportFiles, expect.objectContaining({ cardFolder: CARD }));
+    expect(invoke).toHaveBeenCalledWith(
+      Invokes.ImportFiles,
+      expect.objectContaining({ cardFolder: CARD, skipImported: true }),
+    );
     expect(invoke).toHaveBeenCalledWith(
       Invokes.ImportFiles,
       expect.objectContaining({ sourcePaths: photos.map((p) => p.path) }),

@@ -268,20 +268,8 @@ fn find_import(
         return None;
     }
     let head = head_hash(source).ok()?;
-    let mut full: Option<blake3::Hash> = None;
-
-    for (full_hex, target) in index.candidates(size, &head).unwrap_or_default() {
-        // Same size is not enough: a different frame saved later under that name (uncompressed
-        // raws all have one size) must not stand in for this one.
-        if file_size(&target) != Some(size) || head_hash(&target).ok() != Some(head) {
-            continue;
-        }
-        if full.is_none() {
-            full = Some(hash_file(source).ok()?);
-        }
-        if full.is_some_and(|h| h.to_hex().as_str() == full_hex) {
-            return Some(target);
-        }
+    if let Some(target) = find_indexed(index, source, size, &head, None) {
+        return Some(target);
     }
 
     for candidate in in_archive.into_iter().flatten() {
@@ -308,6 +296,43 @@ fn find_import(
         return Some(candidate.clone());
     }
     None
+}
+
+/// The archived copy the index knows for `source`, only below `folder` when one is given.
+fn find_indexed(
+    index: &ImportIndex,
+    source: &Path,
+    size: u64,
+    head: &blake3::Hash,
+    folder: Option<&Path>,
+) -> Option<PathBuf> {
+    let mut full: Option<blake3::Hash> = None;
+    for (full_hex, target) in index.candidates(size, head).unwrap_or_default() {
+        // Same size is not enough: a different frame saved later under that name (uncompressed
+        // raws all have one size) must not stand in for this one.
+        if folder.is_some_and(|folder| !target.starts_with(folder))
+            || file_size(&target) != Some(size)
+            || head_hash(&target).ok() != Some(*head)
+        {
+            continue;
+        }
+        if full.is_none() {
+            full = Some(hash_file(source).ok()?);
+        }
+        if full.is_some_and(|h| h.to_hex().as_str() == full_hex) {
+            return Some(target);
+        }
+    }
+    None
+}
+
+/// Whether an earlier import left a verified copy of `source` below `folder`, under any name.
+pub(crate) fn is_imported_into(index: &ImportIndex, source: &Path, folder: &Path) -> bool {
+    let Some(size) = file_size(source).filter(|&s| s > 0) else {
+        return false;
+    };
+    head_hash(source)
+        .is_ok_and(|head| find_indexed(index, source, size, &head, Some(folder)).is_some())
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq, Eq)]
