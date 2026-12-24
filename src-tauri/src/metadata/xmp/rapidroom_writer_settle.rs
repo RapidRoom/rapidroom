@@ -1,0 +1,164 @@
+use super::*;
+use std::collections::HashSet;
+
+/// Lets metadata writes that were asked for before a rename, move, copy or delete reach the disk
+/// first: a rating, flag or edit that is being saved, and the `.xmp` files still queued for
+/// `targets` (photos, with their RAW+JPEG partner, or folders).
+pub fn settle_writes<P: AsRef<Path>>(targets: &[P]) -> Result<(), String> {
+    drop(crate::library::jpeg_culling::action_guard()?);
+    settle_within(SETTLE_WAIT, targets)
+}
+
+const SETTLE_WAIT: Duration = Duration::from_secs(30);
+
+fn settle_within<P: AsRef<Path>>(timeout: Duration, targets: &[P]) -> Result<(), String> {
+    let mut wanted = HashSet::new();
+    for target in targets {
+        let path =
+            crate::library::sidecars::parse_virtual_path(&target.as_ref().to_string_lossy()).0;
+        wanted.insert(path.with_extension(""));
+        wanted.insert(path);
+    }
+    let affected = |source: &Path| {
+        source.ancestors().any(|path| wanted.contains(path))
+            || wanted.contains(&source.with_extension(""))
+    };
+    let jobs = queue()
+        .pending
+        .extract_if(|source, _| affected(source))
+        .collect();
+    let failed = write_all(jobs);
+    let mut queue = queue();
+    for (source, job) in failed {
+        retry(&mut queue, source, job);
+    }
+    let (_queue, waited) = WAKE
+        .wait_timeout_while(queue, timeout, |queue| {
+            queue.writing.iter().any(|source| affected(source))
+        })
+        .unwrap_or_else(PoisonError::into_inner);
+    if waited.timed_out() {
+        return Err("Saving ratings and keywords is taking too long".into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::rapidroom_file_ops::{move_files_on_disk, rename_files_on_disk};
+    use crate::metadata::sidecar::{apply_user_rating, get_primary_sidecar_path, update_sidecar};
+    use crate::metadata::xmp::extract_xmp_rating;
+    use std::fs;
+
+    struct Shoot {
+        _catalog: MutexGuard<'static, ()>,
+        dir: tempfile::TempDir,
+    }
+
+    impl Shoot {
+        fn new() -> Self {
+            let catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
+            crate::metadata::xmp::configure(&crate::app::settings::AppSettings {
+                enable_xmp_sync: Some(true),
+                create_xmp_if_missing: Some(true),
+                ..Default::default()
+            });
+            let dir = tempfile::tempdir().unwrap();
+            Self {
+                _catalog: catalog,
+                dir,
+            }
+        }
+
+        /// A photo whose new rating is in the `.rrdata`, with the `.xmp` still queued.
+        fn rated(&self, name: &str) -> PathBuf {
+            let photo = self.dir.path().join(name);
+            fs::create_dir_all(photo.parent().unwrap()).unwrap();
+            fs::write(&photo, name).unwrap();
+            update_sidecar(&get_primary_sidecar_path(&photo), &photo, |metadata| {
+                apply_user_rating(metadata, 5)
+            })
+            .unwrap();
+            assert!(is_queued(&photo));
+            photo
+        }
+    }
+
+    fn is_queued(photo: &Path) -> bool {
+        queue().pending.contains_key(photo)
+    }
+
+    fn settle(target: &Path) -> String {
+        let target = target.to_string_lossy().into_owned();
+        crate::video::project_files::settle_writes(&[&target]).unwrap();
+        target
+    }
+
+    fn rating(xmp: &Path) -> Option<i32> {
+        extract_xmp_rating(&fs::read_to_string(xmp).unwrap()).map(i32::from)
+    }
+
+    #[test]
+    fn a_queued_xmp_is_written_before_its_photo_is_renamed_or_moved() {
+        let shoot = Shoot::new();
+        let (photo, other) = (shoot.rated("a/IMG.ARW"), shoot.rated("a/IMG_2.ARW"));
+        let target = settle(&photo);
+        rename_files_on_disk(&[target], "Trip", &Default::default()).unwrap();
+        let folder = photo.parent().unwrap();
+        assert_eq!(rating(&folder.join("Trip.xmp")), Some(5));
+
+        let target = settle(&other);
+        let into = shoot.dir.path().join("b");
+        fs::create_dir(&into).unwrap();
+        move_files_on_disk(&[target], &into.to_string_lossy()).unwrap();
+        assert_eq!(rating(&into.join("IMG_2.xmp")), Some(5));
+        assert!(!is_queued(&photo) && !is_queued(&other));
+    }
+
+    #[test]
+    fn partners_virtual_copies_and_folders_count_as_the_photo() {
+        let shoot = Shoot::new();
+        let jpeg = shoot.rated("a/IMG.JPG");
+        settle(&jpeg.with_extension("ARW"));
+        assert!(!is_queued(&jpeg));
+        let raw = shoot.rated("a/IMG.ARW");
+        settle(Path::new(&format!("{}?vc=a1b2c3", raw.display())));
+        assert!(!is_queued(&raw));
+        let nested = shoot.rated("a/day/IMG.ARW");
+        settle(jpeg.parent().unwrap());
+        assert!(!is_queued(&nested));
+    }
+
+    #[test]
+    fn it_waits_for_a_metadata_command_and_a_write_in_progress() {
+        let _shoot = Shoot::new();
+        let photo = PathBuf::from("/photos/IMG.ARW");
+        let saving = crate::library::jpeg_culling::action_guard().unwrap();
+        let (done, settled) = std::sync::mpsc::channel();
+        let target = photo.clone();
+        let waiting = std::thread::spawn(move || {
+            settle(&target);
+            done.send(()).unwrap();
+        });
+        let early = settled.recv_timeout(Duration::from_millis(200));
+        drop(saving);
+        waiting.join().unwrap();
+        assert!(early.is_err());
+
+        // Jobs of other tests must not start the writer in between.
+        let mut queued = queue();
+        let others = std::mem::take(&mut queued.pending);
+        let mut idle = WAKE.wait_while(queued, |queue| queue.busy > 0).unwrap();
+        idle.writing = vec![photo.clone()];
+        drop(idle);
+        let busy = settle_within(Duration::from_millis(50), &[&photo]);
+        let unrelated = settle_within(Duration::from_millis(50), &["/photos/IMG_2.ARW"]);
+        let mut queued = queue();
+        queued.writing.clear();
+        queued.pending.extend(others);
+        drop(queued);
+        assert!(busy.is_err());
+        assert!(unrelated.is_ok());
+    }
+}

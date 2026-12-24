@@ -1,0 +1,13 @@
+{
+  "id": "file-actions-wait-for-metadata-writes",
+  "title": "Rename, move, copy and delete wait until ratings and .xmp files are saved",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A photo renamed within a moment of rating it could be refused, because the rating was still being saved. The late .xmp writes that follow some changes also missed a photo that was renamed or moved in the meantime. Ratings, flags and .xmp files already asked for are now saved first, for photos and folders. The check that refuses a rename when a file changed is unchanged. A rating given while a rename is already running is not covered."
+}

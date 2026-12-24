@@ -30,6 +30,7 @@ import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { guardPendingValues } from '../utils/rapidroom/pendingValues';
 import { forgetLibraryChanges } from '../utils/libraryUndo';
+import { libraryMetadataWritesSaved } from '../utils/libraryMetadataWrites';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -464,6 +465,7 @@ export function useFileOperations(
   const handleUndoRename = useCallback(async () => {
     if (!guardOfflineCommand(Invokes.UndoLastRename)) return;
     try {
+      await libraryMetadataWritesSaved();
       const outcome: RenameOutcome = await invoke(Invokes.UndoLastRename);
       await applyRenameOutcome(outcome);
       toast.success(i18n.t('modals.renameFile.undone'));

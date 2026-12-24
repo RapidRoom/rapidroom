@@ -3,6 +3,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Condvar, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+#[path = "rapidroom_writer_settle.rs"]
+mod settle;
+pub use settle::settle_writes;
+
 const DEBOUNCE: Duration = Duration::from_secs(2);
 const RETRIES: u32 = 6;
 const FLUSH_ROUNDS: usize = 3;
@@ -19,6 +23,7 @@ struct Job {
 struct Queue {
     pending: HashMap<PathBuf, Job>,
     busy: usize,
+    writing: Vec<PathBuf>,
     started: bool,
 }
 
@@ -115,6 +120,7 @@ fn run() {
             .filter_map(|source| queue.pending.remove_entry(&source))
             .collect();
         queue.busy += 1;
+        queue.writing = jobs.iter().map(|(source, _)| source.clone()).collect();
         drop(queue);
         let failed = write_all(jobs);
         queue = self::queue();
@@ -122,6 +128,7 @@ fn run() {
             retry(&mut queue, source, job);
         }
         queue.busy -= 1;
+        queue.writing.clear();
         WAKE.notify_all();
     }
 }

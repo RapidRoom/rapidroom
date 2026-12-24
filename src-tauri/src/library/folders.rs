@@ -545,6 +545,7 @@ pub async fn copy_folder(
         return Err("A folder with that name already exists.".to_string());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        crate::metadata::xmp::settle_writes(&[&source])?;
         copy_tree(&app_handle, &source, &target)?;
         Ok(target.to_string_lossy().into_owned())
     })

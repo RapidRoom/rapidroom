@@ -27,6 +27,9 @@ export function afterPendingLibraryMetadataWrites(callback: () => void) {
   else runAfterSave(callback);
 }
 
+/** For actions that rename, move, copy or delete photos: the ratings and flags already asked for are saved first. */
+export const libraryMetadataWritesSaved = () => new Promise<void>(afterPendingLibraryMetadataWrites);
+
 // Save ratings and flags in action order. On failure, rebuild later optimistic
 // changes from the last saved state instead of restoring an outdated snapshot.
 async function savePending() {

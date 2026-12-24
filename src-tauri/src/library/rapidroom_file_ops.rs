@@ -227,6 +227,7 @@ pub(crate) fn copy_files_with_app(
             destination_folder
         ));
     }
+    crate::metadata::xmp::settle_writes(&source_paths)?;
     let mut seen = HashSet::new();
     let mut summary = transfer::TransferSummary::default();
     for source in source_paths.iter().map(|p| parse_virtual_path(p).0) {
@@ -4530,6 +4531,7 @@ pub(super) fn trash_planned_files(
 pub fn plan_delete_choices(
     paths: Vec<String>,
 ) -> Result<Vec<crate::library::delete_choices::ChoiceSummary>, String> {
+    crate::metadata::xmp::settle_writes(&paths)?;
     let index = crate::export::derivatives::DerivativeIndex::load();
     crate::library::delete_choices::plan_all_choices(&paths, &index)
 }
