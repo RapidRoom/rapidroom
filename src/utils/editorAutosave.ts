@@ -167,6 +167,7 @@ export async function waitForPendingEditorSaves(): Promise<void> {
 export const readSavedPhoto = <T>(path: string, read: () => Promise<T>): Promise<T> =>
   readAfterPhotoWrites(path, async () => {
     while (importSavePause?.has(path)) await importEnd;
+    if (queuedEditorDraft?.path === path) debouncedSave.flush();
     return read();
   });
 
@@ -258,10 +259,10 @@ export async function prepareEditorDraftForXmpImport(targetPath?: string): Promi
           : buffered.get(path)?.adjustments === snapshot),
     );
     const entries = [...writes.values()];
-    entries.forEach((draft) => {
+    entries.forEach((draft, index) => {
       debouncedSave(draft.path, draft.adjustments);
-      // The ordinary debounce has one slot, and a photo that is opened now reads its file at once.
-      debouncedSave.flush();
+      // The ordinary debounce has one slot; retain buffered writes to other photos.
+      if (index < entries.length - 1 || draft.path !== current?.path) debouncedSave.flush();
     });
     announceImportEnd();
   };
