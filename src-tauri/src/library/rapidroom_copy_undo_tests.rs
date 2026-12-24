@@ -217,6 +217,8 @@ fn a_change_that_kept_size_and_file_time_is_noticed() {
     let created = f.copy(&["A.ARW"]);
     let photo = f.to.join("A.ARW");
     let time = fs::metadata(&photo).unwrap().modified().unwrap();
+    // Older kernels move the change time on only every few milliseconds.
+    std::thread::sleep(std::time::Duration::from_millis(50));
     fs::write(&photo, "a.arw").unwrap();
     let file = fs::File::options().write(true).open(&photo).unwrap();
     file.set_modified(time).unwrap();
