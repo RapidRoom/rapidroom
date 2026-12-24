@@ -154,6 +154,25 @@ fn storing_exif_keeps_xmp_values() {
 }
 
 #[test]
+fn asking_for_denoise_marks_leaves_the_xmp_of_unmarked_photos_alone() {
+    let p = Listed::new("listed.jpg");
+    let photo = p.dir.path().join("new.jpg");
+    let xmp = photo.with_extension("xmp");
+    fs::write(&photo, b"photo").unwrap();
+    fs::write(&xmp, PACKET).unwrap();
+    // The folder's file list is cached for a moment and doesn't have these files yet.
+    forget_dir(p.dir.path());
+    let path = photo.to_string_lossy().into_owned();
+    let status =
+        tauri::async_runtime::block_on(crate::ai::denoising::queue::denoise_mark_status(vec![
+            path.clone(),
+        ]))
+        .unwrap();
+    assert!(!status[&path].marked && !status[&path].denoised);
+    assert!(index::xmp_state(&xmp).is_none());
+}
+
+#[test]
 fn a_virtual_copy_keeps_the_xmp_values_of_the_original() {
     assert_writer_keeps_xmp_values(|p| {
         let copy = crate::library::sidecars::create_virtual_copy_on_disk(&p.path()).unwrap();

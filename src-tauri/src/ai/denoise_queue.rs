@@ -201,6 +201,10 @@ fn mark_status(paths: Vec<String>) -> HashMap<String, MarkStatus> {
         .into_iter()
         .map(|path| {
             let (_, sidecar) = parse_virtual_path(&path);
+            // The badges ask for every photo in the list; without a sidecar there is no mark to read.
+            if !crate::metadata::sidecar::has_sidecar(&sidecar) {
+                return (path, MarkStatus::default());
+            }
             let status = strict_json(&sidecar)
                 .and_then(|v| queue(&v))
                 .map(|q| {

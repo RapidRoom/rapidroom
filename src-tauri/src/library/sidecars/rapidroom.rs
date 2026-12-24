@@ -1663,13 +1663,19 @@ pub(crate) fn create_virtual_copy_on_disk(source_virtual_path: &str) -> Result<S
             .ok_or("Virtual-copy sidecar must be an object")?
             .remove("stack");
         let json_string = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
-        write_file_atomic(&new_sidecar_path, json_string.as_bytes()).map_err(|e| e.to_string())?;
 
         // The library hides the original when only virtual copy sidecars exist.
         let primary_sidecar_path = crate::metadata::sidecar::get_primary_sidecar_path(&source_path);
-        let primary = sidecar_document(&primary_sidecar_path)
-            .and_then(|document| Ok(serde_json::to_vec_pretty(&document)?))
-            .map_err(|e| e.to_string())?;
+        let primary = if primary_sidecar_path.exists() {
+            None
+        } else {
+            let document = sidecar_document(&primary_sidecar_path).map_err(|e| e.to_string())?;
+            Some(serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?)
+        };
+        write_file_atomic(&new_sidecar_path, json_string.as_bytes()).map_err(|e| e.to_string())?;
+        let Some(primary) = primary else {
+            return Ok(new_virtual_path);
+        };
         match fs::OpenOptions::new()
             .write(true)
             .create_new(true)
