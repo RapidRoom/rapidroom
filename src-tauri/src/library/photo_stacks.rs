@@ -33,7 +33,7 @@ pub enum StackAction {
 }
 
 fn metadata(path: &Path) -> Result<ImageMetadata, String> {
-    if !path.exists() {
+    if !crate::metadata::sidecar::has_sidecar(path) {
         return Ok(ImageMetadata::default());
     }
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
@@ -84,12 +84,8 @@ fn persist_with(
         };
         // Validate the document but keep unknown destination-owned fields.
         metadata(&sidecar)?;
-        let mut value = match &old {
-            Some(bytes) => {
-                serde_json::from_slice::<serde_json::Value>(bytes).map_err(|e| e.to_string())?
-            }
-            None => serde_json::to_value(ImageMetadata::default()).map_err(|e| e.to_string())?,
-        };
+        let mut value =
+            crate::metadata::sidecar::sidecar_document(&sidecar).map_err(|e| e.to_string())?;
         value
             .as_object_mut()
             .ok_or("Sidecar must be an object")?
