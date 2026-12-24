@@ -109,3 +109,80 @@ fn oneshot_render_does_not_populate_shared_gpu_image_cache() {
         .collect();
     assert_eq!(after_ids, before_ids);
 }
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn defringe_probe_reads_the_colour_before_defringe() {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+    let context = GpuContext {
+        limits: device.limits(),
+        backend: adapter.get_info().backend,
+        instance,
+        adapter,
+        device: Arc::new(device),
+        queue: Arc::new(queue),
+        display: Default::default(),
+        pending_surface_size: Default::default(),
+        viewer_display: Default::default(),
+        pipelines: Default::default(),
+        compute: Default::default(),
+        motion_blur: Arc::new(std::sync::OnceLock::new()),
+    };
+    let gpu_processor = std::sync::Mutex::new(None);
+    let image = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+        32,
+        32,
+        image::Rgb([150, 70, 190]),
+    ));
+    let json = serde_json::Value::Null;
+    let render = |amount: f32, probe: u32| {
+        let source = RenderSource::new(&image, 1, &json, SourceTransform::default());
+        let mut adjustments = crate::render::uniforms::get_all_adjustments_from_json(
+            &json,
+            false,
+            crate::decode::as_shot::AsShot::reference(),
+            crate::render::options::resolve_render_options(&Default::default(), false),
+        );
+        adjustments.global.defringe = [[amount, 0.0, 1.0, 0.0]; 2];
+        adjustments.global.defringe_input = probe;
+        process_and_get_dynamic_image_inner(
+            &context,
+            &gpu_processor,
+            &source,
+            RenderRequest {
+                adjustments,
+                mask_bitmaps: &[],
+                mask_cache_key: None,
+                lut: None,
+                roi: None,
+                hsl_probe: false,
+                motion_blur: Default::default(),
+            },
+            "defringe_probe_test",
+            RenderOutputPrecision::SixteenBit,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+    };
+
+    let sample = |image: &DynamicImage| {
+        crate::render::point_color::average_sample(image, 0.5, 0.5, 0.25).unwrap()
+    };
+    let off = render(0.0, 1);
+    let on = render(1.0, 1);
+    assert_eq!(off.as_bytes(), on.as_bytes());
+    assert_ne!(render(0.0, 0).as_bytes(), render(1.0, 0).as_bytes());
+
+    let picked = sample(&on);
+    let fringes = crate::adjustments::defringe::fringes_from_json(&json);
+    let patch =
+        crate::adjustments::defringe::pick_patch(picked.hue / 360.0, picked.chroma, fringes)
+            .expect("a purple patch is a fringe colour");
+    assert_eq!(patch["defringePurpleAmount"], 5);
+}

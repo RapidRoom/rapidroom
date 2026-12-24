@@ -128,6 +128,7 @@ interface EditorState {
   mixerPickerProperty: HslMixerProperty | null;
   isPointColorPickerActive: boolean;
   pointColorPickerMaskId: string | null;
+  isDefringePickerActive: boolean;
   selectedPointColorId: string | null;
   isRelightPickerActive: boolean;
   activeRelightLightId: string | null;
@@ -456,6 +457,7 @@ type CanvasToolState = Pick<
   | 'activeCenterMarker'
   | 'mixerPickerProperty'
   | 'isPointColorPickerActive'
+  | 'isDefringePickerActive'
   | 'keyPickerMaskId'
 >;
 
@@ -465,6 +467,7 @@ export const canvasToolState = (activeTool: Partial<CanvasToolState> = {}): Canv
   activeCenterMarker: null,
   mixerPickerProperty: null,
   isPointColorPickerActive: false,
+  isDefringePickerActive: false,
   keyPickerMaskId: null,
   ...activeTool,
 });
@@ -530,6 +533,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   mixerPickerProperty: null,
   isPointColorPickerActive: false,
   pointColorPickerMaskId: null,
+  isDefringePickerActive: false,
   selectedPointColorId: null,
   isRelightPickerActive: false,
   activeRelightLightId: null,
@@ -669,6 +673,7 @@ export const canvasToolActive = (state: EditorState) =>
   state.isRelightPickerActive ||
   state.activeCenterMarker !== null ||
   state.mixerPickerProperty !== null ||
+  state.isDefringePickerActive ||
   state.keyPickerMaskId !== null ||
   state.isStraightenActive;
 

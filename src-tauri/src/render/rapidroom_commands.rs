@@ -4,7 +4,7 @@ use super::*;
 pub async fn sample_point_color_input(
     path: String,
     mask_id: Option<String>,
-    mut adjustments: serde_json::Value,
+    adjustments: serde_json::Value,
     x: f32,
     y: f32,
     radius: f32,
@@ -13,107 +13,233 @@ pub async fn sample_point_color_input(
     if adjustments["monochromeEnabled"].as_bool().unwrap_or(false) {
         return Err("Point Color sampling is unavailable in Black & White mode".into());
     }
-    if ![x, y, radius].iter().all(|value| value.is_finite())
-        || !(0.0..=1.0).contains(&x)
-        || !(0.0..=1.0).contains(&y)
-        || !(0.0..=0.1).contains(&radius)
-    {
+    if !valid_sample(x, y, radius) {
         return Err("Invalid Point Color sample coordinates".into());
     }
     tokio::task::spawn_blocking(move || {
-        let state = app_handle.state::<AppState>();
-        let context = get_or_init_gpu_context(&state, &app_handle)?;
-        let active_image = || {
-            state
-                .original_image
-                .lock()
-                .map_err(|_| "Image state unavailable".to_string())
-                .map(|image| image.as_ref().filter(|image| image.path == path).cloned())
-        };
-        let loaded_image = active_image()?.ok_or("Active image changed")?;
-        hydrate_adjustments(&state, &mut adjustments);
-        crate::video::frame_adjustments(&app_handle, &loaded_image, &mut adjustments);
-        crate::masks::anchor::resolve_loaded(&mut adjustments, &loaded_image, None);
-
-        let transform_hash =
-            loaded_image_cache_hash(&loaded_image, calculate_transform_hash(&adjustments));
-        let preview = state
-            .cached_preview_for(PreviewTarget::Editor)
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .filter(|cached| cached.transform_hash == transform_hash)
-            .map(|cached| cached.preview.clone())
-            .ok_or("Editor preview is not ready")?;
-        let source = preview.render_source(&adjustments).retouched(
-            preview.scale,
-            (
-                preview.unscaled_crop_offset.0 * preview.scale,
-                preview.unscaled_crop_offset.1 * preview.scale,
-            ),
-            loaded_image.is_raw,
-        );
-
-        let (width, height) = source.size();
-        let half = (radius * width as f32).max(1.0);
-        let x0 = (x * width as f32 - half).clamp(0.0, width as f32 - 1.0) as u32;
-        let y0 = (y * height as f32 - half).clamp(0.0, height as f32 - 1.0) as u32;
-        let x1 = ((x * width as f32 + half).ceil() as u32).clamp(x0 + 1, width);
-        let y1 = ((y * height as f32 + half).ceil() as u32).clamp(y0 + 1, height);
-
-        let editor_render = EditorRender::prepare(
-            &state,
-            &loaded_image,
-            &source,
-            &adjustments,
-            (width, height),
-            preview.scale,
-            preview.unscaled_crop_offset,
-            resolve_render_options_from_handle(&app_handle, loaded_image.is_raw),
-            state.load_image_generation.load(Ordering::SeqCst),
-        );
-        let roi = crate::render::gpu::processor::Roi {
-            x: x0,
-            y: y0,
-            width: x1 - x0,
-            height: y1 - y0,
-        };
-        let mut request = editor_render.request(Some(roi), false);
-        request.adjustments.global.point_color_input = 1;
-        if let Some(id) = mask_id {
-            let definitions = parse_mask_definitions(&adjustments);
-            if !definitions.iter().any(|mask| mask.id == id) {
-                return Err("Selected mask changed".into());
-            }
-            let index = definitions
-                .iter()
-                .filter(|mask| mask.visible && !mask.sub_masks.is_empty())
-                .take(crate::render::uniforms::MAX_MASKS)
-                .position(|mask| mask.id == id)
-                .ok_or("Selected mask is hidden, empty, or unavailable")?;
-            request.adjustments.global.point_color_input = index as u32 + 2;
-        }
-        let output = process_and_get_dynamic_image_with_precision(
-            &context,
-            &state,
-            &source,
-            request,
+        let (output, roi, (width, height)) = render_shader_input(
+            &app_handle,
+            &path,
+            adjustments,
             "sample_point_color_input",
-            RenderOutputPrecision::SixteenBit,
+            |width, height| {
+                let half = (radius * width as f32).max(1.0);
+                roi_around([x * width as f32, y * height as f32], half, (width, height))
+            },
+            |global, adjustments| {
+                global.point_color_input = 1;
+                if let Some(id) = mask_id {
+                    let definitions = parse_mask_definitions(adjustments);
+                    if !definitions.iter().any(|mask| mask.id == id) {
+                        return Err("Selected mask changed".into());
+                    }
+                    let index = definitions
+                        .iter()
+                        .filter(|mask| mask.visible && !mask.sub_masks.is_empty())
+                        .take(crate::render::uniforms::MAX_MASKS)
+                        .position(|mask| mask.id == id)
+                        .ok_or("Selected mask is hidden, empty, or unavailable")?;
+                    global.point_color_input = index as u32 + 2;
+                }
+                Ok(())
+            },
         )?;
-        if active_image()?.is_none() {
-            return Err("Active image changed".into());
-        }
         let (roi_width, roi_height) = (roi.width as f32, roi.height as f32);
         crate::render::point_color::average_sample(
             &output,
-            (x * width as f32 - x0 as f32) / roi_width,
-            (y * height as f32 - y0 as f32) / roi_height,
+            (x * width as f32 - roi.x as f32) / roi_width,
+            (y * height as f32 - roi.y as f32) / roi_height,
             radius * width as f32 / roi_width,
         )
     })
     .await
     .map_err(|error| format!("Point Color sampling task failed: {error}"))?
+}
+
+/// The Defringe eyedropper: the slider values for the fringe within `radius`
+/// (a share of the preview width) of `x`, `y`, as it enters the Defringe stage,
+/// or `None` when there is no fringe there.
+#[tauri::command]
+pub async fn pick_defringe_color(
+    path: String,
+    adjustments: serde_json::Value,
+    x: f32,
+    y: f32,
+    radius: f32,
+    app_handle: tauri::AppHandle,
+) -> Result<Option<serde_json::Value>, String> {
+    use crate::adjustments::defringe;
+    if !valid_sample(x, y, radius) {
+        return Err("Invalid sample coordinates".into());
+    }
+    tokio::task::spawn_blocking(move || {
+        let fringes = defringe::fringes_from_json(&adjustments);
+        let (output, roi, (width, height)) = render_shader_input(
+            &app_handle,
+            &path,
+            adjustments,
+            "pick_defringe_color",
+            |width, height| {
+                let margin = defringe::region_margin(radius * width as f32);
+                roi_around(
+                    [x * width as f32, y * height as f32],
+                    margin,
+                    (width, height),
+                )
+            },
+            |global, _| {
+                global.defringe_input = 1;
+                Ok(())
+            },
+        )?;
+        // The probe stores Oklab as L / 4 and (a, b + 1) / 2 in 16 bits.
+        let channel = |value: u16| f32::from(value) / f32::from(u16::MAX);
+        let pixels: Vec<[f32; 3]> = output
+            .to_rgba16()
+            .pixels()
+            .map(|p| {
+                [
+                    channel(p[0]) * 4.0,
+                    channel(p[1]) * 2.0 - 1.0,
+                    channel(p[2]) * 2.0 - 1.0,
+                ]
+            })
+            .collect();
+        Ok(defringe::pick_region(
+            &pixels,
+            roi.width as usize,
+            [
+                x * width as f32 - roi.x as f32,
+                y * height as f32 - roi.y as f32,
+            ],
+            radius * width as f32,
+            fringes,
+        ))
+    })
+    .await
+    .map_err(|error| format!("Defringe sampling task failed: {error}"))?
+}
+
+/// Compiles the 16-bit pipeline when the Defringe picker is switched on, so the
+/// first click does not wait for it. It is kept for the rest of the session.
+#[tauri::command]
+pub async fn prepare_defringe_picker(app_handle: tauri::AppHandle) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        let state = app_handle.state::<AppState>();
+        let context = get_or_init_gpu_context(&state, &app_handle)?;
+        // Without the processor lock: renders go on while this compiles.
+        if let Some(pipelines) = context.pipelines.get() {
+            crate::render::gpu::processor::GpuProcessor::high_precision_pipeline_of(
+                &context.device,
+                pipelines,
+                RenderOutputPrecision::SixteenBit,
+            );
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|error| format!("Defringe picker preparation failed: {error}"))?
+}
+
+fn valid_sample(x: f32, y: f32, radius: f32) -> bool {
+    [x, y, radius].iter().all(|value| value.is_finite())
+        && (0.0..=1.0).contains(&x)
+        && (0.0..=1.0).contains(&y)
+        && (0.0..=0.1).contains(&radius)
+}
+
+/// The square of `half` pixels each way around a point, cut to the image.
+fn roi_around(
+    [x, y]: [f32; 2],
+    half: f32,
+    (width, height): (u32, u32),
+) -> crate::render::gpu::processor::Roi {
+    let x0 = (x - half).clamp(0.0, width as f32 - 1.0) as u32;
+    let y0 = (y - half).clamp(0.0, height as f32 - 1.0) as u32;
+    let x1 = ((x + half).ceil() as u32).clamp(x0 + 1, width);
+    let y1 = ((y + half).ceil() as u32).clamp(y0 + 1, height);
+    crate::render::gpu::processor::Roi {
+        x: x0,
+        y: y0,
+        width: x1 - x0,
+        height: y1 - y0,
+    }
+}
+
+/// A region of the editor preview read where `probe` makes the shader stop and
+/// write its input, with that region and the preview's size.
+fn render_shader_input(
+    app_handle: &tauri::AppHandle,
+    path: &str,
+    mut adjustments: serde_json::Value,
+    label: &'static str,
+    region: impl FnOnce(u32, u32) -> crate::render::gpu::processor::Roi,
+    probe: impl FnOnce(
+        &mut crate::render::uniforms::GlobalAdjustments,
+        &serde_json::Value,
+    ) -> Result<(), String>,
+) -> Result<(DynamicImage, crate::render::gpu::processor::Roi, (u32, u32)), String> {
+    let state = app_handle.state::<AppState>();
+    let context = get_or_init_gpu_context(&state, app_handle)?;
+    let active_image = || {
+        state
+            .original_image
+            .lock()
+            .map_err(|_| "Image state unavailable".to_string())
+            .map(|image| image.as_ref().filter(|image| image.path == path).cloned())
+    };
+    let loaded_image = active_image()?.ok_or("Active image changed")?;
+    hydrate_adjustments(&state, &mut adjustments);
+    crate::video::frame_adjustments(app_handle, &loaded_image, &mut adjustments);
+    crate::masks::anchor::resolve_loaded(&mut adjustments, &loaded_image, None);
+
+    let transform_hash =
+        loaded_image_cache_hash(&loaded_image, calculate_transform_hash(&adjustments));
+    let preview = state
+        .cached_preview_for(PreviewTarget::Editor)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .filter(|cached| cached.transform_hash == transform_hash)
+        .map(|cached| cached.preview.clone())
+        .ok_or("Editor preview is not ready")?;
+    let source = preview.render_source(&adjustments).retouched(
+        preview.scale,
+        (
+            preview.unscaled_crop_offset.0 * preview.scale,
+            preview.unscaled_crop_offset.1 * preview.scale,
+        ),
+        loaded_image.is_raw,
+    );
+
+    let (width, height) = source.size();
+    let roi = region(width, height);
+
+    let editor_render = EditorRender::prepare(
+        &state,
+        &loaded_image,
+        &source,
+        &adjustments,
+        (width, height),
+        preview.scale,
+        preview.unscaled_crop_offset,
+        resolve_render_options_from_handle(app_handle, loaded_image.is_raw),
+        state.load_image_generation.load(Ordering::SeqCst),
+    );
+    let mut request = editor_render.request(Some(roi), false);
+    probe(&mut request.adjustments.global, &adjustments)?;
+    let output = process_and_get_dynamic_image_with_precision(
+        &context,
+        &state,
+        &source,
+        request,
+        label,
+        RenderOutputPrecision::SixteenBit,
+    )?;
+    if active_image()?.is_none() {
+        return Err("Active image changed".into());
+    }
+    Ok((output, roi, (width, height)))
 }
 #[tauri::command]
 pub async fn generate_culling_preview_for_path(
