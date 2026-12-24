@@ -456,7 +456,7 @@ pub fn create_folder(path: String) -> Result<(), String> {
 
 #[tauri::command(async)]
 pub fn rename_folder(path: String, new_name: String, app_handle: AppHandle) -> Result<(), String> {
-    crate::video::project_files::settle_writes(&[&path])?;
+    let _action = crate::library::rapidroom_file_actions::begin(&[&path])?;
     let new_folder_str = rename_folder_on_disk(&path, &new_name)?;
     sync_album_path_changes(&app_handle, None, None, Some((&path, &new_folder_str)));
     Ok(())
@@ -488,7 +488,7 @@ pub(crate) fn rename_folder_on_disk(path: &str, new_name: &str) -> Result<String
 
 #[tauri::command(async)]
 pub fn delete_folder(path: String, app_handle: AppHandle) -> Result<DeleteOutcome, String> {
-    crate::video::project_files::settle_writes(&[&path])?;
+    let _action = crate::library::rapidroom_file_actions::begin(&[&path])?;
     let outcome = delete_folder_on_disk(&path)?;
     if outcome.not_trashed.is_empty() {
         crate::catalog::index::note_paths_deleted(&[PathBuf::from(&path)]);
@@ -518,7 +518,7 @@ pub fn move_folder(
     if target.exists() {
         return Err("A folder with that name already exists.".to_string());
     }
-    crate::video::project_files::settle_writes(&[source])?;
+    let _action = crate::library::rapidroom_file_actions::begin(&[source, &target])?;
     fs::rename(source, &target).map_err(|e| e.to_string())?;
     crate::catalog::index::note_paths_moved(&[(source.to_path_buf(), target.clone())]);
     let target = target.to_string_lossy().into_owned();
@@ -545,7 +545,7 @@ pub async fn copy_folder(
         return Err("A folder with that name already exists.".to_string());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        crate::metadata::xmp::settle_writes(&[&source])?;
+        let _action = crate::library::rapidroom_file_actions::begin(&[&source, &target])?;
         copy_tree(&app_handle, &source, &target)?;
         Ok(target.to_string_lossy().into_owned())
     })
@@ -612,7 +612,7 @@ pub(crate) fn delete_folder_on_disk(path: &str) -> Result<DeleteOutcome, String>
 #[tauri::command(async)]
 pub fn delete_folder_permanently(path: String, app_handle: AppHandle) -> Result<(), String> {
     ensure_card_tree_writable(Path::new(&path))?;
-    crate::video::project_files::settle_writes(&[&path])?;
+    let _action = crate::library::rapidroom_file_actions::begin(&[&path])?;
     fs::remove_dir_all(&path).map_err(|e| e.to_string())?;
 
     crate::catalog::index::note_paths_deleted(&[PathBuf::from(&path)]);

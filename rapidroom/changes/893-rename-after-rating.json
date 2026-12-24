@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "A photo renamed within a moment of rating it could be refused, because the rating was still being saved. The late .xmp writes that follow some changes also missed a photo that was renamed or moved in the meantime. Ratings, flags and .xmp files already asked for are now saved first, for photos and folders. The check that refuses a rename when a file changed is unchanged. A rating given while a rename is already running is not covered."
+  "notes": "A photo renamed within a moment of rating it could be refused, because the rating was still being saved. The late .xmp writes that follow some changes also missed a photo that was renamed or moved in the meantime. Ratings, flags and .xmp files already asked for are now saved first, for photos and folders. The wait keeps the window responsive and ends with a message after 30 seconds. Because file actions no longer run on the window's thread, a rename, move, delete, duplicate, copy, import or folder action now waits for the one before it in the same folder. The check that refuses a rename when a file changed is unchanged. A rating given while a rename is already running is not covered."
 }

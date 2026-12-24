@@ -1,5 +1,5 @@
 use super::*;
-use std::sync::TryLockError;
+use crate::library::rapidroom_file_actions::lock_within;
 
 /// Lets metadata writes that were asked for before a rename, move, copy or delete reach the disk
 /// first: a rating, flag or edit that is being saved, and the `.xmp` files still queued for
@@ -7,25 +7,13 @@ use std::sync::TryLockError;
 ///
 /// Can wait for a long time, so commands that call this must not run on the window's thread.
 pub fn settle_writes<P: AsRef<Path>>(targets: &[P]) -> Result<(), String> {
-    wait_for_command(&crate::library::jpeg_culling::ACTION, SETTLE_WAIT)?;
+    let saving = &crate::library::jpeg_culling::ACTION;
+    drop(lock_within(saving, SETTLE_WAIT).ok_or(TOO_LONG)?);
     settle_within(SETTLE_WAIT, targets)
 }
 
 const SETTLE_WAIT: Duration = Duration::from_secs(30);
 const TOO_LONG: &str = "Saving ratings and keywords is taking too long";
-
-/// Not longer than `timeout`: a command that hangs on a share must not hold back every other file
-/// for good. One that crashed is over, although it left the lock poisoned.
-fn wait_for_command(command: &Mutex<()>, timeout: Duration) -> Result<(), String> {
-    let end = Instant::now() + timeout;
-    while let Err(TryLockError::WouldBlock) = command.try_lock() {
-        if Instant::now() >= end {
-            return Err(TOO_LONG.into());
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    Ok(())
-}
 
 fn settle_within<P: AsRef<Path>>(timeout: Duration, targets: &[P]) -> Result<(), String> {
     let mut wanted = HashSet::new();
@@ -179,9 +167,9 @@ mod tests {
     #[test]
     fn a_command_that_hangs_or_crashed_does_not_block_files_for_good() {
         static COMMAND: Mutex<()> = Mutex::new(());
-        let wait = || wait_for_command(&COMMAND, Duration::from_millis(50));
+        let wait = || lock_within(&COMMAND, Duration::from_millis(50)).is_some();
         let saving = COMMAND.lock().unwrap();
-        assert!(std::thread::spawn(wait).join().unwrap().is_err());
+        assert!(!std::thread::spawn(wait).join().unwrap());
         drop(saving);
 
         let crashed = std::thread::spawn(|| {
@@ -189,7 +177,7 @@ mod tests {
             panic!("a metadata command crashed");
         });
         assert!(crashed.join().is_err());
-        assert!(wait().is_ok());
+        assert!(wait());
     }
 
     #[test]

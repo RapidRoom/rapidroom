@@ -28,6 +28,7 @@ pub mod preset_xmp;
 pub mod presets;
 pub(crate) mod rapidroom_batch_styles;
 pub mod rapidroom_delete;
+pub mod rapidroom_file_actions;
 pub mod rapidroom_file_ops;
 pub mod rapidroom_history;
 pub mod rapidroom_lightroom_curves;
