@@ -17,6 +17,7 @@ import {
 } from '../../utils/adjustments';
 import { AppSettings } from '../../types/settings';
 import AdjustmentSubSection from './AdjustmentSubSection';
+import DefringeHeader from '../rapidroom/DefringeHeader';
 import { canvasToolState, useEditorStore } from '../../store/useEditorStore';
 import { selectAiModelDownloadStatus, useProcessStore } from '../../store/useProcessStore';
 import { useVideoKind } from '../../store/videoIntegration';
@@ -370,9 +371,7 @@ function DetailsPanel({
             value={adjustments.chromaticAberrationBlueYellow}
             onDragStateChange={onDragStateChange}
           />
-          <Text variant={TextVariants.label} className="pt-2">
-            {t('adjustments.details.defringe')}
-          </Text>
+          <DefringeHeader />
           <Slider
             resetKey="defringePurpleAmount"
             label={t('adjustments.details.defringePurpleAmount')}

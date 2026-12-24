@@ -1,0 +1,14 @@
+{
+  "id": "defringe-picker",
+  "title": "Defringe: pick the fringe color in the photo",
+  "category": "feature",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom with Claude; the color-to-range rule is adapted from pch/rawmakase@82b2f7e223fe1dd499f4865747c9b0a16ffd4dd4 (MIT)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "A picker button beside the Defringe sliders. Clicking on or right beside a purple or green fringe sets that color's hue range (20 wide) and turns its amount on (5) if it was 0, as one undo step. The color is read as it enters the Defringe stage, so an active Defringe does not change what is picked. A click with no such color nearby, or inside an area filled with it (a sky, leaf or petal), changes nothing; the edge of a colored area, or sky seen through fine branches, can still be taken for a fringe. Not available for masks (Defringe is a global adjustment) or in Black & White."
+}
