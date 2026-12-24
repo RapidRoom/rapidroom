@@ -253,7 +253,11 @@ const GAMUT_COLOUR: [u8; 3] = [255, 0, 255];
 /// ones move every colour on purpose. Black point compensation applies both ways,
 /// so a paper's lifted black does not count as a lost colour, unless the user
 /// turned it off and shadows really are clipped.
-struct GamutTable(Vec<f32>);
+struct GamutTable {
+    corners: Vec<f32>,
+    /// `Some` where all eight corners of a grid cell agree.
+    cells: Vec<Option<bool>>,
+}
 
 impl GamutTable {
     fn new(
@@ -299,31 +303,44 @@ impl GamutTable {
             a: v[1],
             b: v[2],
         };
-        Ok(Self(
-            wanted
-                .iter()
-                .zip(&printed)
-                .map(|(wanted, printed)| {
-                    lab(wanted).cie2000_delta_e(&lab(printed), 1.0, 1.0, 1.0) as f32
-                })
-                .collect(),
-        ))
+        let corners: Vec<f32> = wanted
+            .iter()
+            .zip(&printed)
+            .map(|(wanted, printed)| {
+                lab(wanted).cie2000_delta_e(&lab(printed), 1.0, 1.0, 1.0) as f32
+            })
+            .collect();
+        let plane = GAMUT_GRID.pow(2);
+        let cells = (0..corners.len())
+            .map(|at| {
+                let outside = corners[at] > GAMUT_TOLERANCE;
+                [0, plane, GAMUT_GRID, plane + GAMUT_GRID]
+                    .iter()
+                    .flat_map(|step| [at + step, at + step + 1])
+                    .all(|corner| {
+                        corners
+                            .get(corner)
+                            .is_some_and(|error| (*error > GAMUT_TOLERANCE) == outside)
+                    })
+                    .then_some(outside)
+            })
+            .collect();
+        Ok(Self { corners, cells })
     }
 
     fn is_outside(&self, pixel: &[u8; 4]) -> bool {
-        let axis = |value: u8| {
-            let position = f32::from(value) * (GAMUT_GRID - 1) as f32 / 255.0;
-            let step = (position as usize).min(GAMUT_GRID - 2);
-            (step, position - step as f32)
-        };
-        let ((r, fr), (g, fg), (b, fb)) = (axis(pixel[0]), axis(pixel[1]), axis(pixel[2]));
+        const STEPS: usize = GAMUT_GRID - 1;
+        let step = |value: u8| (usize::from(value) * STEPS / 255).min(STEPS - 1);
+        let [r, g, b, _] = *pixel;
+        let cell = (step(r) * GAMUT_GRID + step(g)) * GAMUT_GRID + step(b);
+        if let Some(outside) = self.cells[cell] {
+            return outside;
+        }
+        let part = |value: u8| f32::from(value) * STEPS as f32 / 255.0 - step(value) as f32;
         let mix = |from: f32, to: f32, amount: f32| from + (to - from) * amount;
-        let along_b = |r: usize, g: usize| {
-            let at = (r * GAMUT_GRID + g) * GAMUT_GRID + b;
-            mix(self.0[at], self.0[at + 1], fb)
-        };
-        let along_g = |r: usize| mix(along_b(r, g), along_b(r, g + 1), fg);
-        mix(along_g(r), along_g(r + 1), fr) > GAMUT_TOLERANCE
+        let along_b = |at: usize| mix(self.corners[at], self.corners[at + 1], part(b));
+        let along_g = |at: usize| mix(along_b(at), along_b(at + GAMUT_GRID), part(g));
+        mix(along_g(cell), along_g(cell + GAMUT_GRID.pow(2)), part(r)) > GAMUT_TOLERANCE
     }
 }
 

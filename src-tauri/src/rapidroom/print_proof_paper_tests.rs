@@ -202,6 +202,32 @@ fn gamut_warning_leaves_the_rest_of_the_proof_alone() {
     assert!(marked > 10_000 && marked < 120_000, "{marked}");
 }
 
+/// The per-cell shortcut must not change a single decision.
+#[test]
+fn gamut_cells_agree_with_the_interpolated_table() {
+    let _turn = turn();
+    let file = paper();
+    let warn = PrintProfileOptions {
+        gamut_warning: true,
+        ..options(&file)
+    };
+    let proof = proof_for(&warn).unwrap();
+    let fast = proof.gamut.as_ref().unwrap();
+    let slow = GamutTable {
+        corners: fast.corners.clone(),
+        cells: vec![None; fast.cells.len()],
+    };
+    for i in 0..1u32 << 18 {
+        let [r, g, b] = [i >> 12, i >> 6 & 63, i & 63].map(|v| (v * 255 / 63) as u8);
+        let pixel = [r, g, b, 255];
+        assert_eq!(
+            fast.is_outside(&pixel),
+            slow.is_outside(&pixel),
+            "{pixel:?}"
+        );
+    }
+}
+
 /// Both options off is LittleCMS's proof as it was before #863, byte for byte.
 #[test]
 fn the_proof_with_both_options_off_is_unchanged() {
