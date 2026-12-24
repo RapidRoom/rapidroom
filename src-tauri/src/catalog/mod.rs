@@ -31,7 +31,17 @@ pub fn app() -> Option<&'static AppHandle> {
     APP.get()
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TEST_DATA_DIR: std::cell::RefCell<Option<PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 pub fn data_dir() -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(dir) = TEST_DATA_DIR.with_borrow(Clone::clone) {
+        return Some(dir);
+    }
     app().and_then(library_dir)
 }
 
