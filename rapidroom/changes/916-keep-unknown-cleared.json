@@ -1,0 +1,13 @@
+{
+  "id": "916-keep-unknown-cleared",
+  "title": "A photo edited in 2.7 keeps what a newer version removed from it",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The .rrdata file lists the values you removed from a photo. RapidRoom 2.8 will add the location to that list. A rating, flag or text changed in 2.7 made the list new and dropped the names 2.7 does not know, so a removed location came back. Such names now stay."
+}
