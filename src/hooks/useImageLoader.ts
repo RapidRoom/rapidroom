@@ -11,7 +11,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { Invokes } from '../types/invokes';
 import { type SelectedImage } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
-import { waitForPhotoWrite } from '../utils/photoWriteQueue';
+import { readSavedPhoto } from '../utils/editorAutosave';
 import { debouncedSave, markEditorDraftLoaded } from './useEditorActions';
 
 export function notifyEmbeddedPreview(loadImageResult: { is_embedded_preview?: boolean }) {
@@ -79,13 +79,12 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
         try {
           await clearSessionCaches().catch((e) => console.warn('Cache clear failed:', e));
 
-          await waitForPhotoWrite(selectedImage.path);
-          if (!isEffectActive) return null;
-          const metadata = await invoke<LoadedMetadata>(Invokes.LoadMetadata, {
-            path: selectedImage.path,
-            reconcile: true,
-          });
-          if (!isEffectActive) return null;
+          const metadata = await readSavedPhoto(selectedImage.path, async () =>
+            isEffectActive
+              ? invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: selectedImage.path, reconcile: true })
+              : null,
+          );
+          if (!isEffectActive || !metadata) return null;
 
           const initialAdjusts = adjustmentsFromMetadata(metadata.adjustments);
 

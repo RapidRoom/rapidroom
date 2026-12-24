@@ -1443,7 +1443,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
         const beforeBatch = useEditorStore.getState();
         const work = sendBatchEdit(edit, batchPaths, (batch) =>
-          invoke(Invokes.ApplyAutoAdjustmentsToPaths, { paths: batchPaths, mode, ...batch }),
+          invoke(Invokes.ApplyAutoAdjustmentsToPaths, { mode, ...batch }),
         )
           .catch((err) => {
             console.error('Failed to apply auto adjustments to paths:', err);

@@ -31,6 +31,7 @@ import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { guardPendingValues } from '../utils/rapidroom/pendingValues';
 import { noteGonePhotos, trackPhotoMove } from '../utils/filterExitUndo';
 import { forgetLibraryChanges } from '../utils/libraryUndo';
+import { holdEditorSaves } from '../utils/editorAutosave';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -89,8 +90,8 @@ const withoutExtension = (path: string) => path.replace(/\.[^./\\]*$/, '');
 export function useFileOperations(
   refreshImageList: () => Promise<void>,
   refreshAllFolderTrees: () => Promise<void>,
-  handleImageSelect: (path: string, openInEditor?: boolean) => void,
-  handleBackToLibrary: () => void,
+  handleImageSelect: (path: string, openInEditor?: boolean) => void | Promise<void>,
+  handleBackToLibrary: () => void | Promise<void>,
   sortedImageList: ImageFile[],
 ) {
   const { t } = useTranslation();
@@ -119,7 +120,7 @@ export function useFileOperations(
       // photo (RAW only, derivatives only) and take others.
       const removedPaths = options.choice ? (options.expectedFiles ?? []) : pathsToDelete;
 
-      const selectAfterDelete = (deletedPaths: Array<string>) => {
+      const selectAfterDelete = async (deletedPaths: Array<string>) => {
         if (deletedPaths.length === 0) return;
         let nextImagePath: string | null = null;
         const isDeleted = (path: string) => isDeletedFrom(deletedPaths, path);
@@ -159,9 +160,9 @@ export function useFileOperations(
 
           if (isFileBeingEditedDeleted) {
             if (nextImagePath) {
-              handleImageSelect(nextImagePath);
+              await handleImageSelect(nextImagePath);
             } else {
-              handleBackToLibrary();
+              await handleBackToLibrary();
             }
           }
         } else {
@@ -171,16 +172,16 @@ export function useFileOperations(
             setLibrary({ multiSelectedPaths: [], libraryActivePath: null });
           }
 
-          if (selectedImage) {
-            const physicalPath = selectedImage.path.split('?vc=')[0];
-            if (deletedPaths.some((p) => p === selectedImage.path || p === physicalPath)) {
-              useEditorStore.getState().setEditor({ selectedImage: null });
-            }
-          }
+          // The user can have opened another photo meanwhile.
+          const open = photoEditorImage();
+          if (open && isDeleted(open.path)) useEditorStore.getState().setEditor({ selectedImage: null });
         }
       };
 
+      let releaseSaves: Awaited<ReturnType<typeof holdEditorSaves>> | undefined;
+      let goneFor: Array<string> = [];
       try {
+        releaseSaves = await holdEditorSaves(selectedImage, removedPaths);
         const command = options.includeAssociated ? 'delete_files_with_associated' : 'delete_files_from_disk';
         let kept: Array<string> = [];
         let keptCount = 0;
@@ -212,13 +213,14 @@ export function useFileOperations(
         const originals = deletedPaths().filter((path) => options.includeAssociated && !path.includes('?vc='));
         const stems = new Set(originals.map(withoutExtension));
         const siblings = listed.filter((path) => !path.includes('?vc=') && stems.has(withoutExtension(path)));
-        noteGonePhotos([...deletedPaths(), ...siblings]);
+        goneFor = [...deletedPaths(), ...siblings];
+        noteGonePhotos(goneFor);
         await refreshAlbumTree();
         await refreshImageList();
         if (keptCount > 0) toast.info(t('permanentDelete.kept', { count: keptCount }));
         const isOpenPhotoKept =
           !selectedImage || activeView !== 'editor' || !isDeletedFrom(deletedPaths(), selectedImage.path);
-        selectAfterDelete(deletedPaths());
+        await selectAfterDelete(deletedPaths());
         if (kept.length > 0 && isOpenPhotoKept) {
           // The user kept some photos the trash refused; leave the selection on them.
           setLibrary({ multiSelectedPaths: kept, libraryActivePath: kept[0] });
@@ -226,6 +228,8 @@ export function useFileOperations(
       } catch (err) {
         console.error('Failed to delete files:', err);
         toast.error(`Failed to delete files: ${err}`);
+      } finally {
+        releaseSaves?.((path) => (isDeletedFrom(goneFor, path) ? null : path));
       }
     },
     [refreshImageList, handleBackToLibrary, sortedImageList, handleImageSelect, t],
@@ -440,7 +444,6 @@ export function useFileOperations(
       if (outcome.images.length === 0) return;
       forgetLibraryChanges();
       const mapPath = pathMapper(outcome);
-      const { selectedImage } = useEditorStore.getState();
       const { libraryActivePath, multiSelectedPaths, setLibrary } = useLibraryStore.getState();
       const movedImages = new Set(outcome.images.map((change) => change.from));
 
@@ -461,9 +464,10 @@ export function useFileOperations(
         libraryActivePath: libraryActivePath ? mapPath(libraryActivePath) : null,
         multiSelectedPaths: multiSelectedPaths.map(mapPath),
       });
+      const { selectedImage } = useEditorStore.getState();
       if (selectedImage && movedImages.has(selectedImage.path)) {
         // Renaming from the library must not open the editor.
-        handleImageSelect(mapPath(selectedImage.path), useUIStore.getState().activeView === 'editor');
+        await handleImageSelect(mapPath(selectedImage.path), useUIStore.getState().activeView === 'editor');
       }
     },
     [refreshImageList, handleImageSelect],
@@ -471,12 +475,18 @@ export function useFileOperations(
 
   const handleUndoRename = useCallback(async () => {
     if (!guardOfflineCommand(Invokes.UndoLastRename)) return;
+    let releaseSaves: Awaited<ReturnType<typeof holdEditorSaves>> | undefined;
+    let follow = (path: string) => path;
     try {
+      releaseSaves = await holdEditorSaves(photoEditorImage());
       const outcome: RenameOutcome = await invoke(Invokes.UndoLastRename);
+      follow = pathMapper(outcome);
       await applyRenameOutcome(outcome);
       toast.success(i18n.t('modals.renameFile.undone'));
     } catch (err) {
       toast.error(i18n.t('modals.renameFile.undoFailed', { err }));
+    } finally {
+      releaseSaves?.(follow);
     }
   }, [applyRenameOutcome]);
 
@@ -486,7 +496,10 @@ export function useFileOperations(
       const { renameTargetPaths, setUI } = useUIStore.getState();
 
       if (renameTargetPaths.length > 0 && nameTemplate) {
+        let releaseSaves: Awaited<ReturnType<typeof holdEditorSaves>> | undefined;
+        let follow = (path: string) => path;
         try {
+          releaseSaves = await holdEditorSaves(photoEditorImage(), renameTargetPaths);
           let renamed: RenameOutcome | undefined;
           await followProjectRename(renameTargetPaths, async () => {
             const outcome = await invoke<RenameOutcome>(Invokes.RenameFiles, {
@@ -500,6 +513,7 @@ export function useFileOperations(
           });
           if (!renamed) throw new Error('Rename produced no outcome');
           const outcome = renamed;
+          follow = pathMapper(outcome);
           await applyRenameOutcome(outcome);
           toast.success(({ closeToast }) =>
             createElement(UndoToast, {
@@ -511,6 +525,8 @@ export function useFileOperations(
           );
         } catch (err) {
           toast.error(`Failed to rename files: ${err}`);
+        } finally {
+          releaseSaves?.(follow);
         }
       }
       setUI({ renameTargetPaths: [] });
