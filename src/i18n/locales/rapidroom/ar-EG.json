@@ -33,9 +33,9 @@
       "defringeGreenAmount": "مقدار الأخضر",
       "defringeGreenHueHi": "درجة الأخضر إلى",
       "defringeGreenHueLo": "درجة الأخضر من",
-      "defringeNotFringe": "That color is not a purple or green fringe.",
-      "defringePickerTooltip": "Pick the fringe color on the photo",
-      "defringePickFailed": "Could not sample this color. Try again on the photo.",
+      "defringeNotFringe": "هذا اللون ليس هالة بنفسجية أو خضراء.",
+      "defringePickerTooltip": "اختيار لون الهالة من الصورة",
+      "defringePickFailed": "تعذّر أخذ عينة من هذا اللون. حاول مجددًا على الصورة.",
       "defringePurpleAmount": "مقدار البنفسجي",
       "defringePurpleHueHi": "درجة البنفسجي إلى",
       "defringePurpleHueLo": "درجة البنفسجي من",
@@ -182,9 +182,9 @@
       "notTransferredItems": {
         "aiDenoise": "تقليل التشويش بالذكاء الاصطناعي",
         "aiMasks": "أقنعة الذكاء الاصطناعي (الموضوع والسماء والأشخاص والعناصر)",
-        "localAdjustments": "تعديلات موضعية لا يوفر RapidRAW شريط تمرير لها (مثل التموّج أو إزالة الهالات اللونية أو صبغة اللون)",
+        "localAdjustments": "تعديلات موضعية لا يوفر RapidRoom شريط تمرير لها (مثل التموّج أو إزالة الهالات اللونية أو صبغة اللون)",
         "maskBrushTable": "لم تُستورد جداول الفرشاة",
-        "masks": "أقنعة من نوع لا يستطيع RapidRAW استيراده",
+        "masks": "أقنعة من نوع لا يستطيع RapidRoom استيراده",
         "pointColor": "Point Color",
         "profileLook": "مظهر ملف التعريف (جدول ألوان)",
         "unsupportedDevelopSettings": "إعدادات تطوير من Lightroom لا يوجد لها عنصر تحكم في RapidRoom",
@@ -433,6 +433,9 @@
     },
     "viewer": {
       "windowTitle": "عارض RapidRoom"
+    },
+    "toasts": {
+      "embeddedPreview": "تعذّر على RapidRoom فك ترميز ملف RAW هذا، لذلك تعرض المعاينة بصيغة JPEG المضمّنة في الكاميرا وتعدّلها. توقّع جودة أقل ومرونة تعديل أقل مقارنةً بملف RAW الحقيقي."
     }
   },
   "errorBoundary": {
@@ -551,8 +554,8 @@
     "written_zero": "لم تُكتب بيانات JPEG الوصفية إلى أي ملف."
   },
   "library": {
-    "keywordListUnreadable": "The keyword list {{file}} can’t be read. Until it is repaired, keywords can’t be edited, exports get no keywords and .xmp files are not updated. Removing the file makes all private keywords public.",
-    "keywordPhotosSkipped": "Photos that still have the old keyword “{{name}}”: {{photos}}. They could not be changed, or their drive is not connected. The old keyword keeps its settings. Connect the drive, then merge the old keyword into the new one, or delete it.",
+    "keywordListUnreadable": "تعذّرت قراءة قائمة الوسوم {{file}}. إلى أن يتم إصلاحها، لا يمكن تعديل الوسوم، ولا تُكتب الوسوم في الملفات المصدَّرة، ولا تُحدَّث ملفات .xmp. إزالة الملف تجعل كل الوسوم الخاصة عامة.",
+    "keywordPhotosSkipped": "صور لا تزال تحمل الوسم القديم «{{name}}»: {{photos}}. تعذّر تغييرها أو أن وحدة التخزين الخاصة بها غير متصلة. يحتفظ الوسم القديم بإعداداته. وصّل وحدة التخزين، ثم ادمج الوسم القديم في الجديد أو احذفه.",
     "aiSearch": {
       "button": "البحث بالوصف",
       "buttonTooltip": "البحث بالوصف باستخدام ذكاء اصطناعي على الجهاز (Shift+Enter)",
@@ -781,7 +784,8 @@
       "valuesDiffer_one": "تختلف صورة واحدة في التقييم أو العلامة أو التسمية أو النصوص أو الموقع بين RapidRoom و{{app}}.",
       "valuesDiffer_other": "تختلف {{count}} صورة في التقييم أو العلامة أو التسمية أو النصوص أو الموقع بين RapidRoom و{{app}}.",
       "valuesDiffer_two": "تختلف {{count}} صورتان في التقييم أو العلامة أو التسمية أو النصوص أو الموقع بين RapidRoom و{{app}}.",
-      "valuesDiffer_zero": "لا توجد صور تختلف في التقييم أو العلامة أو التسمية أو النصوص أو الموقع بين RapidRoom و{{app}}."
+      "valuesDiffer_zero": "لا توجد صور تختلف في التقييم أو العلامة أو التسمية أو النصوص أو الموقع بين RapidRoom و{{app}}.",
+      "keepSyncedTooltip": "يقرأ RapidRoom تغييرات هذا الكتالوج كلما كان مغلقًا في Lightroom. ومع إضافة RapidRAW في Lightroom، تُرسل التغييرات التي تُجرى هنا إلى الكتالوج أيضًا."
     }
   },
   "lightroomWorkspace": {
@@ -837,10 +841,10 @@
       "card": "من {{path}}",
       "checkFailed": "تعذّر التحقق من الصور المستوردة سابقًا ({{error}}). جميع الصور محددة؛ وتُتخطى مع ذلك أي صورة موجودة في الوجهة بالاسم نفسه.",
       "checking": "جارٍ التحقق من الصور المستوردة سابقًا… ({{current}}/{{total}})",
-      "cardRemoved": "Card removed: {{imported}} of {{total}} imported",
-      "destinationFull": "Destination full: {{imported}} of {{total}} imported",
-      "destinationMissing": "Destination folder is gone: {{imported}} of {{total}} imported",
-      "notImported": "Not imported:",
+      "cardRemoved": "أُزيلت البطاقة: استُورد {{imported}} من {{total}}",
+      "destinationFull": "الوجهة ممتلئة: استُورد {{imported}} من {{total}}",
+      "destinationMissing": "مجلد الوجهة لم يعد موجودًا: استُورد {{imported}} من {{total}}",
+      "notImported": "لم تُستورد:",
       "chooseDestination": "اختيار…",
       "deletePreset": "حذف الإعداد المسبق",
       "destination": "الوجهة",
@@ -997,7 +1001,8 @@
         "pointColor": "لون النقطة",
         "profileLook": "ألوان ملف التعريف وجداول البحث",
         "virtualCopyName": "اسم النسخة الافتراضية (يُعرض هنا فقط)",
-        "whiteBalance": "توازن أبيض بلا مرجع وقت الالتقاط"
+        "whiteBalance": "توازن أبيض بلا مرجع وقت الالتقاط",
+        "unreadableEdit": "تعديلات كاملة تعذّرت قراءتها"
       },
       "hint": "راجع كل صورة قبل الاستيراد. تُحوَّل إعدادات Lightroom المدعومة إلى عناصر تحكم RapidRoom؛ وقد يختلف المظهر. تبقى الملفات الأصلية والكتالوج دون تغيير.",
       "importRatings": "استيراد تقييمات النجوم من الكتالوج",
@@ -1208,7 +1213,8 @@
       "videoWorkspace": "تخطيط مساحة عمل الفيديو",
       "videoWorkspaceDesc": "تخطيط اللوحات لتحرير الفيديو.",
       "workspace": "تخطيط مساحة العمل",
-      "workspaceDesc": "تخطيط اللوحات لتعديل الصور."
+      "workspaceDesc": "تخطيط اللوحات لتعديل الصور.",
+      "totalUsed": "يستخدم RapidRoom مساحة {{size}} على هذا الجهاز."
     },
     "general": {
       "autoAdvance": "الانتقال التلقائي بعد التقييم",
@@ -1243,7 +1249,8 @@
       "xmpNamingDarktable": "darktable (IMG_0001.ARW.xmp)",
       "xmpNamingDesc": "طريقة تسمية ملفات XMP الجديدة. يقرأ RapidRoom كلا الاسمين؛ وإذا كان للصورة كلاهما يستخدم الأحدث تغييرًا.",
       "xmpNewestWins": "أخذ أحدث تغيير",
-      "xmpNewestWinsDesc": "عند تغيّر تقييم أو تسمية أو وسم في تطبيق آخر، يأخذ RapidRoom التغيير، بما في ذلك الإزالة. وإذا غيّر التطبيقان التقييم أو التسمية نفسها، يفوز الملف المحفوظ أخيرًا."
+      "xmpNewestWinsDesc": "عند تغيّر تقييم أو تسمية أو وسم في تطبيق آخر، يأخذ RapidRoom التغيير، بما في ذلك الإزالة. وإذا غيّر التطبيقان التقييم أو التسمية نفسها، يفوز الملف المحفوظ أخيرًا.",
+      "nativeTitlebarDesc": "يستخدم شريط عنوان النافذة الخاص بالنظام بدلًا من شريط RapidRoom."
     },
     "keybinds": {
       "actions": {
@@ -1292,7 +1299,9 @@
         "autoLensCorrectionDesc": "تطبيق تصحيحات العدسة المتاحة عند فتح صورة RAW لأول مرة أو إعادة تعيينها. تحتفظ التعديلات المحفوظة بإعداداتها.",
         "baselineExposureDesc": "يطبق رفعًا ثابتًا للتعريض على التعديلات القديمة التي تستخدم التعريض المرجعي. أما تعديلات RAW الجديدة والمعاد تعيينها فتستخدم تعويض التعريض الخاص بالكاميرا/DNG بدلًا من هذا الرفع الثابت.",
         "enableAutoLensCorrection": "استخدام التصحيح التلقائي للعدسة افتراضيًا"
-      }
+      },
+      "ffmpegDesc": "يفك ترميز الفيديو والصوت ويرمّزهما. يأتي RapidRoom بنسخته الخاصة.",
+      "restartRequired": "أعد تشغيل RapidRoom لتطبيق التغييرات."
     },
     "tagging": {
       "clearAiTagsButton": "مسح",
@@ -1312,6 +1321,11 @@
       "onHover": "عند مرور المؤشر",
       "shootingInfo": "عرض معلومات التصوير في المحرر والفرز الانتقائي",
       "shootingInfoDesc": "العدسة والبعد البؤري وفتحة العدسة وسرعة الغالق وحساسية ISO أعلى كل صورة. تُختصر أسماء العدسات الطويلة أولًا."
+    },
+    "library": {
+      "lightroom": {
+        "stopSyncingMessage": "سيتوقف RapidRoom عن قراءة التغييرات من {{name}} وعن إرسال التغييرات إليه. تبقى الصور والوسوم والألبومات التي سبق استيرادها."
+      }
     }
   },
   "stacks": {
@@ -1392,5 +1406,15 @@
     "hide": "إخفاء",
     "preference": "أزرار النافذة",
     "preferenceDescription": "يخفي الخيار «تلقائي» الأزرار غير المدعومة في مديري النوافذ المعروفين. يتجاوز «إظهار دائمًا» و«إخفاء» أزرار شريط عنوان التطبيق؛ ويظل زر الإغلاق متاحًا."
+  },
+  "immich": {
+    "close": {
+      "message": "تعديلات بانتظار Immich: {{number}}. تبقى على هذا الكمبيوتر، وتُرسل في المرة التالية التي يعمل فيها RapidRoom ويكون Immich متاحًا."
+    }
+  },
+  "video": {
+    "gpuRenderer": {
+      "message": "يحتاج تحرير الفيديو إلى {{setting}}. فعّله من {{settings}} › {{category}}، ثم أعد تشغيل RapidRoom."
+    }
   }
 }

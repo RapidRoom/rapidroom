@@ -178,9 +178,9 @@
       "notTransferredItems": {
         "aiDenoise": "AI Denoise",
         "aiMasks": "AI masks (subject, sky, people, objects)",
-        "localAdjustments": "local adjustments RapidRAW has no slider for (such as moiré, defringe or colour tint)",
+        "localAdjustments": "local adjustments RapidRoom has no slider for (such as moiré, defringe or colour tint)",
         "maskBrushTable": "Brush tables not imported",
-        "masks": "masks of a kind RapidRAW can't import",
+        "masks": "masks of a kind RapidRoom can't import",
         "pointColor": "Point Color",
         "profileLook": "profile look (colour table)",
         "unsupportedDevelopSettings": "Lightroom develop settings with no RapidRoom control",
@@ -369,7 +369,10 @@
     "viewer": {
       "windowTitle": "RapidRoom Viewer"
     },
-    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded.",
+    "toasts": {
+      "embeddedPreview": "RapidRoom couldn't decode this RAW file, so you're seeing and editing the camera's embedded JPEG preview. Expect lower quality and less editing headroom than a real RAW."
+    }
   },
   "errorBoundary": {
     "description": "Your edits are kept. Restore the interface to carry on without restarting.",
@@ -624,7 +627,8 @@
       "startFromEditsTooltip": "Photos not yet edited in RapidRoom start from their Lightroom edits, including crop, straighten, masks and lens profile. Spot removal, AI masks and camera profiles don't carry over.",
       "useValues": "Use the values from {{app}}",
       "valuesDiffer_one": "{{count}} photo has different ratings, flags, labels, texts or locations in RapidRoom and {{app}}.",
-      "valuesDiffer_other": "{{count}} photos have different ratings, flags, labels, texts or locations in RapidRoom and {{app}}."
+      "valuesDiffer_other": "{{count}} photos have different ratings, flags, labels, texts or locations in RapidRoom and {{app}}.",
+      "keepSyncedTooltip": "RapidRoom picks up changes to this catalog whenever Lightroom has it closed. With the RapidRAW plugin in Lightroom, changes made here go back to the catalog too."
     }
   },
   "modals": {
@@ -959,7 +963,8 @@
       "workspace": "Workspace Layout",
       "workspaceDesc": "Panel layout for photo editing.",
       "offlineBrowsing": "Offline folder browsing",
-      "offlineBrowsingDesc": "Keep bounded folder lists, metadata (without GPS) and thumbnail keys in the app cache for read-only browsing when a drive or share is unavailable."
+      "offlineBrowsingDesc": "Keep bounded folder lists, metadata (without GPS) and thumbnail keys in the app cache for read-only browsing when a drive or share is unavailable.",
+      "totalUsed": "RapidRoom is using {{size}} on this device."
     },
     "general": {
       "autoAdvance": "Auto-Advance After Rating",
@@ -994,7 +999,8 @@
       "xmpNewestWins": "Take the Latest Change",
       "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins.",
       "cardDetection": "Offer import when a memory card is inserted",
-      "cardDetectionDesc": "Watches for cards with a DCIM folder under /run/media and /media (Linux). Turn off to stop watching."
+      "cardDetectionDesc": "Watches for cards with a DCIM folder under /run/media and /media (Linux). Turn off to stop watching.",
+      "nativeTitlebarDesc": "Uses the system window titlebar instead of RapidRoom's own."
     },
     "keybinds": {
       "actions": {
@@ -1041,7 +1047,9 @@
         "autoLensCorrectionDesc": "Apply available lens corrections when first opening or resetting a RAW photo. Saved edits keep their settings.",
         "baselineExposureDesc": "Applies a fixed exposure lift to older edits using baseline exposure. Fresh and reset RAW edits use camera/DNG exposure compensation instead of this fixed lift.",
         "enableAutoLensCorrection": "Use Auto lens correction by default"
-      }
+      },
+      "ffmpegDesc": "Decodes and encodes video and audio. RapidRoom ships its own copy.",
+      "restartRequired": "Restart RapidRoom to apply these changes."
     },
     "tagging": {
       "clearAiTagsButton": "Clear",
@@ -1063,6 +1071,11 @@
       "onHover": "On hover",
       "shootingInfo": "Show shooting info in editor and culling",
       "shootingInfoDesc": "Lens, focal length, aperture, shutter speed and ISO above each photo. Long lens names shorten first."
+    },
+    "library": {
+      "lightroom": {
+        "stopSyncingMessage": "RapidRoom stops reading changes from {{name}} and stops sending changes to it. Photos, keywords and albums that were already imported stay."
+      }
     }
   },
   "stacks": {
@@ -1126,6 +1139,9 @@
       "speed_other": "Change Speed",
       "transition_one": "Edit Transition",
       "transition_other": "Edit Transition"
+    },
+    "gpuRenderer": {
+      "message": "Video editing needs {{setting}}. Turn it on in {{settings}} › {{category}}, then relaunch RapidRoom."
     }
   },
   "history": {
@@ -1272,5 +1288,10 @@
     "exportTitle": "Output colour profile",
     "profilePath": "ICC profile path",
     "useProfile": "Use profile"
+  },
+  "immich": {
+    "close": {
+      "message": "Edits waiting for Immich: {{number}}. They stay on this computer and are sent the next time RapidRoom runs and Immich is reachable."
+    }
   }
 }
