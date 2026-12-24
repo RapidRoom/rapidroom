@@ -1,0 +1,13 @@
+{
+  "id": "922-move-own-sidecar-writes",
+  "title": "Moving photos no longer stops halfway when RapidRoom stores camera data in a photo's sidecar",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "RapidRoom stores camera data, ratings and labels in the .rrdata and .xmp files next to a photo, also while the photo is being moved. On a slow folder the move noticed that, stopped, and left the photo in both folders. Now a sidecar that changed during the move is copied once more and goes along, and RapidRoom's own writers wait while the source files are removed. Camera data stored in the target folder during the move no longer stops it either. If another program changes the copy in the target folder, or the photo itself, the move still stops and keeps both. This also covers undo of a move and moving photos to date folders."
+}
