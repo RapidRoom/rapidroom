@@ -2679,7 +2679,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           onClick: () =>
             void ('folder' in source
               ? copyFolder(source.folder, destination)
-              : copyFilesInto(source.paths, destination, { inPlace: true })),
+              : copyFilesInto(source.paths, destination, { inPlace: true, alwaysSummary: true })),
         },
       ]);
     },
