@@ -382,9 +382,10 @@ async fn upload_original(
     source: &Path,
 ) -> Result<String, String> {
     let modified = file_time(source);
+    let xmp = xmp_to_send(source);
     let uploaded = session
         .client
-        .upload(source, &modified, &modified, |_, _| {})
+        .upload_with_sidecar(source, xmp.as_deref(), &modified, &modified, |_, _| {})
         .await?;
     let id = uploaded.id;
 
@@ -412,6 +413,13 @@ async fn upload_original(
     )
     .await?;
     Ok(id)
+}
+
+/// The photo's `.xmp`, unless XMP sync is off and the library ignores it too.
+fn xmp_to_send(source: &Path) -> Option<PathBuf> {
+    crate::metadata::xmp::updates_xmp()
+        .then(|| crate::metadata::xmp::rapidroom::resolve_xmp_path(source))
+        .flatten()
 }
 
 async fn cancelled(cancel: &AtomicBool) {

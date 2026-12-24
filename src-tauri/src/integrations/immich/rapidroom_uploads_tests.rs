@@ -62,3 +62,46 @@ async fn uploaded_cache_path_uses_the_server_asset_name() {
     assert_eq!(target, cache_dir.path().join(ID).join("Server_Name.ARW"));
     server.await.unwrap();
 }
+
+#[tokio::test]
+async fn an_upload_with_a_sidecar_sends_the_xmp_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("IMG.jpg");
+    let xmp = dir.path().join("IMG.xmp");
+    std::fs::write(&photo, b"photo").unwrap();
+    std::fs::write(&xmp, b"<xmp-packet/>").unwrap();
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut request = Vec::new();
+        let mut chunk = [0; 4096];
+        while !String::from_utf8_lossy(&request).contains("<xmp-packet/>") {
+            let read = stream.read(&mut chunk).await.unwrap();
+            assert!(read > 0, "the request ended without the .xmp");
+            request.extend_from_slice(&chunk[..read]);
+        }
+        let body = r#"{"id":"00000000-0000-0000-0000-000000000001","status":"created"}"#;
+        let response = format!(
+            "HTTP/1.1 201 Created\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(response.as_bytes()).await.unwrap();
+        String::from_utf8_lossy(&request).into_owned()
+    });
+
+    let client = ImmichClient::new(&format!("http://{address}"), "test-key").unwrap();
+    client
+        .upload_with_sidecar(
+            &photo,
+            Some(&xmp),
+            "2026-01-01T00:00:00Z",
+            "2026-01-01T00:00:00Z",
+            |_, _| {},
+        )
+        .await
+        .unwrap();
+    let request = server.await.unwrap();
+    assert!(request.contains(r#"name="sidecarData"; filename="IMG.xmp""#));
+}

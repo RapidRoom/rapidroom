@@ -444,6 +444,19 @@ impl ImmichClient {
         modified_at: &str,
         progress: impl Fn(u64, u64) + Send + 'static,
     ) -> Result<UploadResult, String> {
+        self.upload_with_sidecar(path, None, created_at, modified_at, progress)
+            .await
+    }
+
+    /// Like `upload`, with the photo's `.xmp`, which Immich reads for the asset.
+    pub async fn upload_with_sidecar(
+        &self,
+        path: &Path,
+        sidecar: Option<&Path>,
+        created_at: &str,
+        modified_at: &str,
+        progress: impl Fn(u64, u64) + Send + 'static,
+    ) -> Result<UploadResult, String> {
         let file_name = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -479,11 +492,21 @@ impl ImmichClient {
             .file_name(file_name.clone())
             .mime_str(mime_for(&file_name))
             .map_err(|e| e.to_string())?;
-        let form = Form::new()
+        let mut form = Form::new()
             .text("fileCreatedAt", created_at.to_string())
             .text("fileModifiedAt", modified_at.to_string())
             .text("filename", file_name)
             .part("assetData", part);
+        if let Some(sidecar) = sidecar {
+            let data = tokio::fs::read(sidecar)
+                .await
+                .map_err(|e| format!("Cannot read '{}': {e}", sidecar.display()))?;
+            let name = sidecar.file_name().unwrap_or_default().to_string_lossy();
+            form = form.part(
+                "sidecarData",
+                Part::bytes(data).file_name(name.into_owned()),
+            );
+        }
         let upload = self.json(
             self.request_on(&self.uploads, Method::POST, "/assets")
                 .multipart(form),
