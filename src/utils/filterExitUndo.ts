@@ -85,15 +85,40 @@ function restoreFields(snapshot: Snapshot, fields: Field[], ratingWrite = false)
   });
 }
 
+const gonePhotos = new Set<string>();
+/** Undo and redo leave deleted and moved photos alone: a write would create a sidecar without a photo. */
+export const noteGonePhotos = (paths: string[]) => paths.forEach((path) => gonePhotos.add(path));
+let moving: Promise<unknown> | null = null;
+/** Undo and redo wait for `move`; the photos that it took elsewhere leave the grid at once. */
+export const trackPhotoMove = <T extends { moved: Record<string, string> }>(move: Promise<T>): Promise<T> => {
+  const tracked = move.then((result) => {
+    noteGonePhotos(Object.keys(result.moved));
+    Object.values(result.moved).forEach((path) => gonePhotos.delete(path));
+    useLibraryStore.getState().setLibrary(({ imageList }) => ({
+      imageList: imageList.filter(({ path }) => !Object.hasOwn(result.moved, path.split('?vc=')[0])),
+    }));
+    return result;
+  });
+  const done = Promise.allSettled([moving, tracked]).then(() => {
+    if (moving === done) moving = null;
+  });
+  moving = done;
+  return tracked;
+};
+
 function restoreMetadata(step: StepSnapshot) {
   const current = snapshotLibraryMetadata([...step.keys()]);
-  const loaded = new Set(useLibraryStore.getState().imageList.map((image) => image.path));
+  const listed = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
+  const isGone = (path: string) => !listed.has(path) && (gonePhotos.has(path) || gonePhotos.has(path.split('?vc=')[0]));
   const snapshot: Snapshot = new Map(
-    [...step].map(([path, { changed, ...value }]) => {
-      const now = current.get(path);
-      if (!now || !loaded.has(path)) return [path, value];
-      return [path, { ...now, ...Object.fromEntries(changed.map((field) => [field, value[field]])) }];
-    }),
+    [...step]
+      .filter(([path]) => !isGone(path))
+      .map(([path, { changed, ...value }]) => {
+        const now = current.get(path);
+        // The values of a pending photo were not read yet.
+        if (!now || !listed.has(path) || listed.get(path)?.is_pending) return [path, value];
+        return [path, { ...now, ...Object.fromEntries(changed.map((field) => [field, value[field]])) }];
+      }),
   );
   for (const field of FIELDS) {
     const groups = new Map<MetadataSnapshot[Field], string[]>();
@@ -108,6 +133,8 @@ function restoreMetadata(step: StepSnapshot) {
     groups.forEach((paths, value) => {
       const desired = new Map(paths.map((path) => [path, snapshot.get(path)!]));
       enqueueLibraryMetadataWrite({
+        paths,
+        values: { [field]: value },
         apply: () => {
           const before = snapshotLibraryMetadata(paths);
           restoreFields(desired, [field], field === 'rating');
@@ -128,7 +155,8 @@ function restoreMetadata(step: StepSnapshot) {
   }
 }
 
-export function restoreLibraryMetadata(snapshot: StepSnapshot): Promise<void> {
+export async function restoreLibraryMetadata(snapshot: StepSnapshot): Promise<void> {
+  while (moving) await moving;
   restoreMetadata(snapshot);
   return new Promise((resolve) => {
     afterPendingLibraryMetadataWrites(() => {
