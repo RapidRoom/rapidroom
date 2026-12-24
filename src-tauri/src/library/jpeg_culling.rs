@@ -477,6 +477,40 @@ mod tests {
         assert_eq!(p.values(), [(0, None, vec![]), (0, None, vec![])]);
     }
     #[test]
+    fn undo_brings_back_stars_another_program_had_added() {
+        let p = crate::metadata::xmp::rapidroom_tests::seed::Listed::new("culling.jpg");
+        let (_dir, jpeg, _) = fixture();
+        std::fs::copy(jpeg, &p.photo).unwrap();
+        let rate = |rating| {
+            sidecars::update_metadata(&[p.path()], Some(false), |m| {
+                sidecar::apply_user_rating(m, rating)
+            })
+            .unwrap();
+        };
+        let outside = std::fs::read(&p.xmp).unwrap();
+        rate(0);
+        assert_eq!(p.values().map(|side| side.0), [0, 0]);
+        std::fs::write(&p.xmp, outside).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&p.xmp)
+            .unwrap()
+            .set_modified(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap();
+        let mut before = capture(&[p.path()]);
+        rate(0);
+        assert_eq!(p.values().map(|side| side.0), [0, 0]);
+        let old = before.remove(&p.path()).unwrap().ok().unwrap();
+        let mut item = write_one(&p.path(), &old).unwrap();
+        let settings = crate::app::settings::AppSettings {
+            enable_xmp_sync: Some(true),
+            ..Default::default()
+        };
+        restore_one(&mut item, &settings).unwrap();
+        p.sync();
+        p.assert_kept();
+    }
+    #[test]
     fn culling_rating_preserves_an_external_label_but_explicit_colour_removal_clears_it() {
         let (_dir, path, sidecar) = fixture();
         let old = Fields::from(&ImageMetadata::default());
