@@ -93,6 +93,12 @@ export const noteMovedPhotos = (moved: Record<string, string>) => {
   noteGonePhotos(Object.keys(moved));
   noteNewPhotos(Object.values(moved));
 };
+/** Photos that are gone stay gone when their folder moves. `relocate` gives `null` for a path the folder now covers. */
+export const relocateGonePhotos = (relocate: (path: string) => string | null) => {
+  const paths = [...gonePhotos].map(relocate).filter((path) => path !== null);
+  gonePhotos.clear();
+  noteGonePhotos(paths);
+};
 
 function restoreMetadata(step: StepSnapshot) {
   const current = snapshotLibraryMetadata([...step.keys()]);

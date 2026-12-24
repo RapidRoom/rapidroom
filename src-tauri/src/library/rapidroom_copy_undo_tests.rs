@@ -209,3 +209,58 @@ fn a_copied_folder_goes_only_while_it_holds_just_the_copy() {
     fs::write(&photo, "another photo").unwrap();
     assert!(!is_folder_untouched(&folder));
 }
+
+#[test]
+fn a_change_that_kept_size_and_file_time_is_noticed() {
+    let f = Folders::new();
+    f.source(&["A.ARW"]);
+    let created = f.copy(&["A.ARW"]);
+    let photo = f.to.join("A.ARW");
+    let time = fs::metadata(&photo).unwrap().modified().unwrap();
+    fs::write(&photo, "a.arw").unwrap();
+    let file = fs::File::options().write(true).open(&photo).unwrap();
+    file.set_modified(time).unwrap();
+    assert_eq!(plan(&created).2, if cfg!(unix) { created } else { vec![] });
+}
+
+#[test]
+fn a_copy_that_was_edited_since_stays_but_a_rating_alone_does_not_keep_it() {
+    let f = Folders::new();
+    f.source(&["A.ARW", "B.ARW", "C.ARW"]);
+    let edited = |exposure: f64| format!(r#"{{"adjustments":{{"exposure":{exposure}}}}}"#);
+    fs::write(f.from.join("A.ARW.rrdata"), edited(0.5)).unwrap();
+    fs::write(f.from.join("B.ARW.rrdata"), edited(0.5)).unwrap();
+    let created = f.copy(&["A.ARW", "B.ARW", "C.ARW"]);
+    for name in ["A.ARW", "C.ARW"] {
+        let sidecar = get_primary_sidecar_path(&f.to.join(name));
+        update_sidecar_file(&sidecar, |metadata| apply_user_rating(metadata, 4)).unwrap();
+    }
+    fs::write(f.to.join("B.ARW.rrdata"), edited(1.5)).unwrap();
+    assert_eq!(names(plan(&created).2), names(["B.ARW"]));
+
+    fs::write(f.to.join("C.ARW.a1b2c3.rrdata"), edited(1.5)).unwrap();
+    assert_eq!(names(plan(&created).2), names(["B.ARW", "C.ARW"]));
+
+    let folder = f.to.join("trip");
+    let (photo, sidecar) = (folder.join("A.ARW"), folder.join("A.ARW.rrdata"));
+    fs::create_dir(&folder).unwrap();
+    fs::write(&photo, "raw").unwrap();
+    note_folder_copy(&folder, &[(folder.clone(), true), (photo, false)]);
+    fs::write(&sidecar, r#"{"rating":3,"adjustments":null}"#).unwrap();
+    assert!(is_folder_untouched(&folder));
+    fs::write(&sidecar, edited(1.5)).unwrap();
+    assert!(!is_folder_untouched(&folder));
+}
+
+#[test]
+fn an_xmp_stays_with_a_photo_that_came_after_the_copy() {
+    let f = Folders::new();
+    f.source(&["A.ARW", "A.DNG", "A.xmp"]);
+    f.write("A.CR3");
+    let created = f.copy(&["A.ARW"]);
+    assert_eq!(names(plan(&created).0), names(["A.ARW", "A.xmp"]));
+    transfer::transfer(&f.from.join("A.DNG"), &f.to.join("A.DNG"), false).unwrap();
+    let (files, _, changed) = plan(&created);
+    assert_eq!(names(files), names(["A.ARW"]));
+    assert_eq!(changed, [""; 0]);
+}

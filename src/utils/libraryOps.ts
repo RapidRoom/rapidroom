@@ -29,7 +29,7 @@ import { showTransferSummary, type TransferSummary } from './fileTransfers';
 import { writeKeywords } from '../hooks/useLibraryActions';
 import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
-import { noteGonePhotos, noteNewPhotos } from './filterExitUndo';
+import { noteGonePhotos, noteNewPhotos, relocateGonePhotos } from './filterExitUndo';
 import { noteLibraryMetadataSaved } from './libraryMetadataWrites';
 import {
   forgetLibraryChanges,
@@ -418,6 +418,7 @@ const refreshFolders = async () => {
 };
 
 const followFolderMove = (from: string, to: string) => {
+  relocateGonePhotos((path) => (isPathWithin(path, to) ? null : relocatedPath(path, from, to)));
   const { currentFolderPath, expandedFolders, setLibrary } = useLibraryStore.getState();
   setLibrary({
     expandedFolders: new Set([...expandedFolders].map((path) => relocatedPath(path, from, to))),
@@ -485,6 +486,12 @@ export const loadFolderChildren = async (path: string) => {
   }));
 };
 
+/** For an undo of a move with nothing left to move back. Older steps name the photos where they were. */
+const endHistory = () => {
+  forgetLibraryChanges();
+  return NOTHING_STEPPED;
+};
+
 export const moveFolder = async (source: string, destination: string) => {
   const target = joinPath(destination, baseName(source));
   const { folderTrees, pinnedFolderTrees } = useLibraryStore.getState();
@@ -512,7 +519,12 @@ export const moveFolder = async (source: string, destination: string) => {
     async () => {
       moved = await relocate(source, destination);
     },
-    () => relocate(moved, parentFolder(source)),
+    () =>
+      relocate(moved, parentFolder(source)).catch(async (err) => {
+        if (!(await invoke<boolean>('are_gone_from', { folder: destination, paths: [moved] }))) throw err;
+        reportLibraryError(err);
+        return endHistory();
+      }),
     { movesFiles: true, refresh: refreshFolders },
   );
 };
@@ -565,6 +577,7 @@ export const copyFilesInto = async (
       let changed: string[] = [];
       let refused: string[] = [];
       let refusedCount = 0;
+      const undone = () => copies.filter((path) => !changed.includes(path) && !refused.includes(path));
       await followProjectDelete(
         copies,
         async () => {
@@ -586,9 +599,9 @@ export const copyFilesInto = async (
           refused = result.unfinishedRequests;
           refusedCount = result.keptCount;
         },
-        () => copies.filter((path) => !changed.includes(path) && !refused.includes(path)),
+        undone,
       );
-      noteGonePhotos(copies);
+      noteGonePhotos(undone());
       return keptCopies(changed, refusedCount);
     },
     { movesFiles: true, onError: reportTransferError('failedCopy'), refresh: refreshFolders },
@@ -609,19 +622,18 @@ export const copyFolder = async (source: string, destination: string) => {
     async () => {
       let isChanged = false;
       let refusedCount = 0;
+      const remove = async (permanently: boolean) => {
+        const outcome = await invoke<DeleteOutcome | null>('undo_copied_folder', { path: copied, permanently });
+        isChanged = !outcome;
+        return outcome ?? { trashed: 0, notTrashed: [], unfinishedRequests: [], trashError: null, network: false };
+      };
       await followProjectDelete(
         [copied],
         async () => {
           const result = await trashOrAskPermanent(
             'folder',
-            async () => {
-              const outcome = await invoke<DeleteOutcome | null>('undo_copied_folder', { path: copied });
-              isChanged = !outcome;
-              return (
-                outcome ?? { trashed: 0, notTrashed: [], unfinishedRequests: [], trashError: null, network: false }
-              );
-            },
-            () => invoke(Invokes.DeleteFolderPermanently, { path: copied }),
+            () => remove(false),
+            () => remove(true),
           );
           refusedCount = result.keptCount;
         },
@@ -665,6 +677,8 @@ export const moveFiles = async (paths: string[], destination: string) => {
     const back = new Set<string>();
     for (const [folder, group] of byFolder)
       Object.keys(await transferMove(group, folder)).forEach((path) => back.add(path));
+    if (back.size === 0 && (await invoke<boolean>('are_gone_from', { folder: destination, paths: current })))
+      return endHistory();
     if (back.size < present.length) {
       moves = Object.fromEntries(present.filter(([, path]) => !back.has(path)));
       if (back.size > 0) forgetUndoneChanges();

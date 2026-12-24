@@ -4,7 +4,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { JobKind, useProcessStore } from '../../store/useProcessStore';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
-import { restoreLibraryMetadata, type StepSnapshot } from '../filterExitUndo';
+import { useUIStore } from '../../store/useUIStore';
+import { noteGonePhotos, restoreLibraryMetadata, type StepSnapshot } from '../filterExitUndo';
 import { copyFilesInto, copyFolder, moveFiles, moveFolder, parentFolder } from '../libraryOps';
 import {
   nextLibraryRedo,
@@ -38,6 +39,9 @@ const disk = new Map<string, string>();
 const copied = new Map<string, string>();
 /** Photos the backend can't copy or move. */
 const locked = new Set<string>();
+/** Folders that can't be read, as on a drive that is off. */
+const offline = new Set<string>();
+let isTrashRefused = false;
 
 const files = () => Object.fromEntries([...disk].sort());
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
@@ -88,10 +92,18 @@ const mockDisk = () => {
     return target;
   };
   mockCommand(Invokes.CopyFolder, ({ path, destination } = {}) => transferFolder(`${path}`, `${destination}`, true));
-  mockCommand(Invokes.MoveFolder, ({ path, destination } = {}) => transferFolder(`${path}`, `${destination}`, false));
+  mockCommand(Invokes.MoveFolder, ({ path, destination } = {}) => {
+    if (![...disk.keys()].some((file) => file.startsWith(`${path}/`))) throw new Error('No such folder');
+    return transferFolder(`${path}`, `${destination}`, false);
+  });
+  mockCommand('are_gone_from', ({ folder, paths } = {}) => {
+    const isThere = (path: string) => [...disk.keys()].some((file) => file === path || file.startsWith(`${path}/`));
+    return !offline.has(`${folder}`) && !(paths as string[]).some(isThere);
+  });
   mockCommand('undo_copied_folder', (args) => {
     const inside = [...disk.keys()].filter((path) => path.startsWith(`${args?.path}/`));
     if (inside.some((path) => disk.get(path) === 'added')) return null;
+    if (isTrashRefused && !args?.permanently) return { ...outcome, trashed: 0, notTrashed: [args?.path] };
     inside.forEach((path) => disk.delete(path));
     return outcome;
   });
@@ -116,6 +128,8 @@ beforeEach(() => {
   disk.clear();
   copied.clear();
   locked.clear();
+  offline.clear();
+  isTrashRefused = false;
   for (const name of ['1', '2', '3']) disk.set(`/a/${name}`, `photo ${name}`);
   disk.set('/b/1', 'another photo');
   mockDisk();
@@ -252,6 +266,68 @@ it('a flag step reaches a copy at the path of an earlier photo, but not after th
   await redoLibraryChange();
   await restoreLibraryMetadata(flagStep('/b/1'));
   expect(written).toHaveLength(2);
+});
+
+it('when all moved photos are gone the history ends, but not while their drive is off', async () => {
+  const older = recordOlderStep();
+  await moveFiles(['/a/2'], '/c');
+  disk.delete('/c/2');
+  offline.add('/c');
+  await undoLibraryChange();
+  expect(useLibraryHistory.getState().past).toHaveLength(2);
+  offline.clear();
+  await undoLibraryChange();
+  expect(useLibraryHistory.getState().past).toEqual([]);
+  expect(older).not.toHaveBeenCalled();
+});
+
+it('the same for a moved folder that is gone', async () => {
+  recordOlderStep();
+  await moveFolder('/a', '/b');
+  disk.set('/a/1', 'a new folder in the old place');
+  mockCommand(Invokes.MoveFolder, () => Promise.reject(new Error('A folder with that name already exists.')));
+  await undoLibraryChange();
+  expect(useLibraryHistory.getState().past).toHaveLength(2);
+  [...disk.keys()].filter((path) => path.startsWith('/b/a/')).forEach((path) => disk.delete(path));
+  await undoLibraryChange();
+  expect(useLibraryHistory.getState().past).toEqual([]);
+});
+
+it('steps still reach a copy that stayed after its undo', async () => {
+  const written: unknown[] = [];
+  mockCommand(Invokes.SetFlagForPaths, (args) => void written.push(args?.paths));
+  await copyFilesInto(['/a/2'], '/stay');
+  disk.set('/stay/2', 'changed');
+  await undoLibraryChange();
+  await restoreLibraryMetadata(flagStep('/stay/2'));
+  expect(written).toEqual([['/stay/2']]);
+});
+
+it('steps know which photos are gone after their folder moved', async () => {
+  const written: unknown[] = [];
+  mockCommand(Invokes.SetFlagForPaths, (args) => void written.push(args?.paths));
+  disk.set('/from/day/1', 'photo');
+  noteGonePhotos(['/to/day/1']);
+  await moveFolder('/from/day', '/to');
+  await restoreLibraryMetadata(flagStep('/to/day/1'));
+  expect(written).toEqual([['/to/day/1']]);
+
+  noteGonePhotos(['/to/day/2']);
+  await undoLibraryChange();
+  await restoreLibraryMetadata(flagStep('/from/day/2'));
+  expect(written).toHaveLength(1);
+});
+
+it('a photo that came into a copied folder while the question was open is not deleted for good', async () => {
+  isTrashRefused = true;
+  await copyFolder('/a', '/b');
+  const undone = undoLibraryChange();
+  await vi.waitFor(() => expect(useUIStore.getState().confirmModalState.isOpen).toBe(true));
+  disk.set('/b/a/new', 'added');
+  useUIStore.getState().confirmModalState.onConfirm?.();
+  await undone;
+  expect(disk.has('/b/a/new')).toBe(true);
+  expect(toast.info).toHaveBeenCalledWith('library.changedCopiesStay');
 });
 
 it('undo and redo of a moved and of a copied folder', async () => {
