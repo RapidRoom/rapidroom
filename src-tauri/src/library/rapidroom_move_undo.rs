@@ -95,26 +95,27 @@ fn move_back(photo: &MergedPhoto) -> Result<(String, String), String> {
         if !source.is_file() {
             continue;
         }
-        let already_published = fs::symlink_metadata(&dest).is_ok();
-        if already_published && !transfer::identical(&source, &dest).unwrap_or(false) {
-            return Err(format!("File already exists: {}", file.from));
+        let mut published = None;
+        if fs::symlink_metadata(&dest).is_ok() {
+            published = move_file_stamp(&dest).ok();
+            if published.is_none() || !transfer::identical(&source, &dest).unwrap_or(false) {
+                return Err(format!("File already exists: {}", file.from));
+            }
         }
         let is_shared = crate::metadata::xmp::is_xmp_sidecar_path(&source)
             && transfer::has_remaining_sidecar_owner(&source, &affected);
         members.push(PlannedMove {
             is_image: file.to == image.to,
             retain_source: file.existed || is_shared,
-            already_published,
+            published,
             source,
             dest,
         });
     }
-    for member in members.iter().filter(|member| !member.already_published) {
-        if !member.retain_source && fs::hard_link(&member.source, &member.dest).is_ok() {
-            continue;
-        }
+    for member in &mut members {
+        let mut link = |from: &Path, to: &Path| fs::hard_link(from, to);
         let mut copy = |from: &Path, to: &Path| fs::copy(from, to).map(|_| ());
-        copy_and_publish(&member.source, &member.dest, &mut copy)
+        publish_move(member, &mut link, &mut copy)
             .map_err(|e| format!("Move failed during copy for {}: {e}", image.to))?;
     }
     let mut moved = Vec::new();
