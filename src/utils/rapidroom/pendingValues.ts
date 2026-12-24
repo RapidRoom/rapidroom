@@ -8,6 +8,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { Invokes } from '../../types/invokes';
 import { EditedStatus, FlagStatus, type FilterCriteria, type ImageFile, type SortCriteria } from '../../types/library';
 import { LibraryViewMode } from '../../types/settings';
+import { keepLibraryMetadataWrites } from '../libraryMetadataWrites';
 
 // #632: a slow folder lists its photos first and marks those whose rating, flag, label and
 // keywords were not read yet as `is_pending`. This module reads them, and holds back every action
@@ -90,11 +91,12 @@ const readChunk = async (chunk: string[], isLast: boolean) => {
           recursive: useSettingsStore.getState().appSettings?.libraryViewMode === LibraryViewMode.Recursive,
         }
       : null;
+  const readAt = performance.now();
   const files = await invoke<ImageFile[]>(Invokes.ReadPendingValues, { paths: chunk, complete }).catch((err) => {
     console.error('Failed to read ratings and keywords:', err);
     return [];
   });
-  const read = new Map(files.map((file) => [file.path, file]));
+  const read = new Map(keepLibraryMetadataWrites(files, readAt).map((file) => [file.path, file]));
   chunk.filter((path) => !read.has(path)).forEach((path) => unreadable.add(path));
   store(asked, imageRatings, read);
 };

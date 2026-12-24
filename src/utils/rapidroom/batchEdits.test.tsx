@@ -13,7 +13,8 @@ import { mockCommand, resetTauriMock } from '../../test/tauriMock';
 import type { SelectedImage } from '../../types/editor';
 import { Invokes } from '../../types/invokes';
 import type { ImageFile } from '../../types/library';
-import { INITIAL_ADJUSTMENTS, type Adjustments } from '../adjustments';
+import { sameAdjustmentValue } from '../editHistory';
+import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../adjustments';
 import type { BatchMark } from '../autoSyncBatch';
 import { markEditorDraftLoaded, waitForPendingEditorSaves } from '../editorAutosave';
 import {
@@ -25,7 +26,7 @@ import {
   undoLibraryChange,
   useLibraryHistory,
 } from '../libraryUndo';
-import { loadSavedHistory } from '../savedHistory';
+import { loadSavedHistory, type SavedHistory } from '../savedHistory';
 import { startBatchEdit, undoBatchEdit } from './batchEdits';
 import { runWhenRead } from './pendingValues';
 
@@ -85,6 +86,13 @@ const swap = (id: number, undo: boolean) => {
     report.restored.push(path);
   }
   return report;
+};
+
+const readHistory = (path: string, history: SavedHistory | null = null) => {
+  const isCurrent = ([, photos]: [number, Map<string, Noted>]) =>
+    photos.get(path)?.written === JSON.stringify(disk.get(path));
+  const marks = [...batches].filter(isCurrent).map(([id, photos]) => ({ id, undone: photos.get(path)!.undone }));
+  return { history: structuredClone(history), warning: null, writable: history !== null, batches: marks };
 };
 
 const actions = () => {
@@ -151,13 +159,7 @@ beforeEach(() => {
   mockCommand('load_metadata', (args) => ({ adjustments: disk.get(String(args?.path)) ?? null }));
   mockCommand('load_applied_preset', () => null);
   mockCommand('save_applied_preset', () => null);
-  mockCommand('read_edit_history', (args) => {
-    const path = String(args?.path);
-    const isCurrent = ([, photos]: [number, Map<string, Noted>]) =>
-      photos.get(path)?.written === JSON.stringify(disk.get(path));
-    const marks = [...batches].filter(isCurrent).map(([id, photos]) => ({ id, undone: photos.get(path)!.undone }));
-    return { history: null, warning: null, writable: false, batches: marks };
-  });
+  mockCommand('read_edit_history', (args) => readHistory(String(args?.path)));
   mockCommand('count_batch_edits', (args) => {
     isCounted = true;
     return batches.get(Number(args?.id))?.size ?? 0;
@@ -334,4 +336,89 @@ it('the Undo button of a Style does nothing once a rename has given its paths to
   await undoBatchEdit(step);
   expect(disk.get(other)).toEqual({ contrast: 20 });
   expect(toast.error).toHaveBeenCalledWith('library.batchEdits.gone');
+});
+
+it('redo reaches slider steps that followed a paste in the Library, in their order', async () => {
+  const step = (id: string, adjustments: Edits) => ({
+    id,
+    label: id,
+    actor: 'user' as const,
+    timestamp: 1,
+    changedKeys: [],
+    adjustments: adjustments as Adjustments,
+  });
+  let file: SavedHistory | null = null;
+  // Behaves like step_history_locked in rapidroom_history.rs.
+  const follow = () => {
+    const current = normalizeLoadedAdjustments(disk.get(open) as Adjustments);
+    const holds = (saved: SavedHistory['steps'][number]) =>
+      sameAdjustmentValue(normalizeLoadedAdjustments(saved.adjustments), current);
+    file!.currentStepId = file!.steps.find(holds)!.id;
+  };
+  mockCommand('read_edit_history', () => readHistory(open, file));
+  mockCommand('save_metadata_and_edit_history', (args) => {
+    write(open, args?.adjustments as Edits, args?.batches as BatchMark[]);
+    file = structuredClone(args?.history as SavedHistory);
+    return { history: null, adjustments: args?.adjustments, historyWarning: null };
+  });
+  mockCommand('swap_batch_edits', (args) => {
+    const report = swap(Number(args?.id), Boolean(args?.undo));
+    follow();
+    return report;
+  });
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 5));
+  const rate = async (label: string) => {
+    await pause();
+    recordLibraryChange({ label, undo: () => Promise.resolve(), redo: () => Promise.resolve() });
+  };
+  const slide = async (exposure: number) => {
+    await pause();
+    actions().setAdjustments({ exposure }, 'Exposure');
+    debouncedSave(open, useEditorStore.getState().adjustments);
+    await debouncedSave.flush();
+    await waitForPendingEditorSaves();
+  };
+
+  const unpasted = { ...structuredClone(INITIAL_ADJUSTMENTS), exposure: 1 };
+  disk.set(open, unpasted);
+  await paste([open, other]);
+  const original = step('original', unpasted);
+  const pasted = step('pasted', disk.get(open)!);
+  file = { version: 1, currentStepId: 'pasted', compactedSteps: 0, steps: [original, pasted], snapshots: [] };
+  openPhoto(open);
+  await loadSavedHistory(open);
+  await slide(2);
+  await rate('rating');
+  await slide(3);
+
+  const state = () => {
+    const { exposure, contrast } = useEditorStore.getState().adjustments;
+    return [exposure, contrast, nextLibraryUndo()?.label ?? null];
+  };
+  const walk = async (direction: 'undo' | 'redo', states: unknown[][]) => {
+    for (const expected of states) {
+      const [exposure] = state();
+      await pause();
+      editHistory()[direction]();
+      await vi.waitFor(() => expect(state()).toEqual(expected));
+      if (exposure !== expected[0]) {
+        debouncedSave(open, useEditorStore.getState().adjustments);
+        await debouncedSave.flush();
+        await waitForPendingEditorSaves();
+      }
+      await pause();
+    }
+  };
+  const paste2 = 'library.batchEdits.paste 2';
+  const states = [
+    [3, 20, 'rating'],
+    [2, 20, 'rating'],
+    [2, 20, paste2],
+    [1, 20, paste2],
+    [1, 0, null],
+  ];
+  expect(state()).toEqual(states[0]);
+  await walk('undo', states.slice(1));
+  await walk('redo', states.slice(0, -1).reverse());
+  expect(editHistory().canRedo).toBe(false);
 });

@@ -17,6 +17,9 @@ interface MetadataSnapshot {
 }
 type Snapshot = Map<string, MetadataSnapshot>;
 type Field = keyof MetadataSnapshot;
+const FIELDS: Field[] = ['rating', 'flag', 'color'];
+/** One side of a step, with the fields that the step changed: undo and redo write only those. */
+export type StepSnapshot = Map<string, MetadataSnapshot & { changed: Field[] }>;
 const TOAST_ID = 'filter-exit';
 let releasePreviousToast: (() => void) | undefined;
 
@@ -42,6 +45,14 @@ export function snapshotLibraryMetadata(paths: string[]): Snapshot {
     }),
   );
 }
+
+export const stepSnapshot = (values: Snapshot, otherSide: Snapshot): StepSnapshot =>
+  new Map(
+    [...values].map(([path, value]) => [
+      path,
+      { ...value, changed: FIELDS.filter((field) => value[field] !== otherSide.get(path)?.[field]) },
+    ]),
+  );
 
 function restoreFields(snapshot: Snapshot, fields: Field[], ratingWrite = false) {
   useLibraryStore.getState().setLibrary((state) => {
@@ -74,23 +85,31 @@ function restoreFields(snapshot: Snapshot, fields: Field[], ratingWrite = false)
   });
 }
 
-function restoreMetadata(snapshot: Snapshot) {
-  const current = snapshotLibraryMetadata([...snapshot.keys()]);
-  for (const field of ['rating', 'flag', 'color'] as const) {
-    const groups = new Map<MetadataSnapshot[typeof field], string[]>();
+function restoreMetadata(step: StepSnapshot) {
+  const current = snapshotLibraryMetadata([...step.keys()]);
+  const loaded = new Set(useLibraryStore.getState().imageList.map((image) => image.path));
+  const snapshot: Snapshot = new Map(
+    [...step].map(([path, { changed, ...value }]) => {
+      const now = current.get(path);
+      if (!now || !loaded.has(path)) return [path, value];
+      return [path, { ...now, ...Object.fromEntries(changed.map((field) => [field, value[field]])) }];
+    }),
+  );
+  for (const field of FIELDS) {
+    const groups = new Map<MetadataSnapshot[Field], string[]>();
     snapshot.forEach((value, path) => {
       // A positive rating clears Reject on disk even when its old value was unchanged.
+      const { changed } = step.get(path)!;
       const resendReject =
-        field === 'flag' &&
-        value.flag === ImageFlag.Reject &&
-        value.rating > 0 &&
-        value.rating !== current.get(path)?.rating;
-      if (value[field] === current.get(path)?.[field] && !resendReject) return;
+        field === 'flag' && value.flag === ImageFlag.Reject && value.rating > 0 && changed.includes('rating');
+      if (!changed.includes(field) && !resendReject) return;
       groups.set(value[field], [...(groups.get(value[field]) ?? []), path]);
     });
     groups.forEach((paths, value) => {
       const desired = new Map(paths.map((path) => [path, snapshot.get(path)!]));
       enqueueLibraryMetadataWrite({
+        paths,
+        values: { [field]: value },
         apply: () => {
           const before = snapshotLibraryMetadata(paths);
           restoreFields(desired, [field], field === 'rating');
@@ -111,7 +130,7 @@ function restoreMetadata(snapshot: Snapshot) {
   }
 }
 
-export function restoreLibraryMetadata(snapshot: Snapshot): Promise<void> {
+export function restoreLibraryMetadata(snapshot: StepSnapshot): Promise<void> {
   restoreMetadata(snapshot);
   return new Promise((resolve) => {
     afterPendingLibraryMetadataWrites(() => {
@@ -120,7 +139,7 @@ export function restoreLibraryMetadata(snapshot: Snapshot): Promise<void> {
   });
 }
 
-export function showFilterExitUndo(activePath: string, count: number, snapshot: Snapshot, selection: string[]) {
+export function showFilterExitUndo(activePath: string, count: number, snapshot: StepSnapshot, selection: string[]) {
   releasePreviousToast?.();
   const scope = filterExitScope();
   let valid = true;
