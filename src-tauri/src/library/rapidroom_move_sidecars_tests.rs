@@ -62,6 +62,13 @@ impl Move {
         result
     }
 
+    /// What the app does when it lists the photo under that name.
+    fn show_camera_data(&self, photo: &Path) {
+        let bytes = fs::read(&self.source).unwrap();
+        let exif = read_exif_data(&photo.to_string_lossy(), &bytes);
+        assert!(exif["Make"].contains("Canon"));
+    }
+
     fn assert_moved_with_edits(&self) -> crate::metadata::sidecar::ImageMetadata {
         let left: Vec<_> = fs::read_dir(self.dir.path().join("from"))
             .unwrap()
@@ -79,17 +86,12 @@ fn sidecar(photo: &Path) -> PathBuf {
     crate::metadata::sidecar::get_primary_sidecar_path(photo)
 }
 
-fn show_camera_data(photo: &Path) {
-    let exif = read_exif_data(&photo.to_string_lossy(), &fs::read(photo).unwrap());
-    assert!(exif["Make"].contains("Canon"));
-}
-
 #[test]
 fn camera_data_stored_during_a_move_goes_along() {
     for hard_links in [true, false] {
         let photo = Move::new();
         let result = photo.run(hard_links, || {
-            show_camera_data(&photo.source);
+            photo.show_camera_data(&photo.source);
             assert_ne!(fs::read_to_string(sidecar(&photo.source)).unwrap(), EDITS);
         });
         assert_eq!(result, Ok(()), "hard links: {hard_links}");
@@ -102,7 +104,7 @@ fn camera_data_stored_during_a_move_goes_along() {
 fn camera_data_stored_in_the_target_folder_does_not_stop_the_move() {
     for hard_links in [true, false] {
         let photo = Move::new();
-        let result = photo.run(hard_links, || show_camera_data(&photo.dest));
+        let result = photo.run(hard_links, || photo.show_camera_data(&photo.dest));
         assert_eq!(result, Ok(()), "hard links: {hard_links}");
         let metadata = photo.assert_moved_with_edits();
         assert!(metadata.exif.unwrap()["Make"].contains("Canon"));
@@ -141,7 +143,7 @@ fn a_copy_changed_by_another_program_stops_the_move_and_loses_nothing() {
             fs::remove_file(sidecar(&photo.dest)).unwrap();
             fs::write(sidecar(&photo.dest), OTHER).unwrap();
             if also_the_source {
-                show_camera_data(&photo.source);
+                photo.show_camera_data(&photo.source);
             }
         });
         assert!(result.unwrap_err().contains("changed"));
