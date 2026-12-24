@@ -1,3 +1,8 @@
+thread_local! {
+    /// Makes this test's thread see no catalog, like a headless run.
+    pub(crate) static NOT_RUNNING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 pub(crate) fn catalog_guard() -> std::sync::MutexGuard<'static, ()> {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     static DIRECTORY: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();

@@ -303,12 +303,16 @@ fn finish_original(
     fs::rename(output, &output_path)
         .map_err(|e| format!("Failed to rename {} output: {}", app.name, e))?;
 
-    if source_sidecar.exists() {
-        let (_, dest_sidecar) = parse_virtual_path(&output_path.to_string_lossy());
+    let (_, dest_sidecar) = parse_virtual_path(&output_path.to_string_lossy());
+    let copied = if crate::metadata::sidecar::has_sidecar(source_sidecar) {
         let drop_crop = was_resized(source_path, &output_path);
-        if let Err(e) = copy_sidecar(source_sidecar, &dest_sidecar, drop_crop) {
-            log::warn!("Failed to copy sidecar file for {} output: {}", app.name, e);
-        }
+        copy_sidecar(source_sidecar, &dest_sidecar, drop_crop)
+    } else {
+        crate::metadata::sidecar::copy_xmp_only_values(source_sidecar, &dest_sidecar)
+            .map_err(|e| e.to_string())
+    };
+    if let Err(e) = copied {
+        log::warn!("Failed to copy sidecar file for {} output: {}", app.name, e);
     }
 
     let _ = crate::metadata::exif_processing::write_rrexif_sidecar(

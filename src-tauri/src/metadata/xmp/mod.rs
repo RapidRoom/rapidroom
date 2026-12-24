@@ -305,7 +305,9 @@ pub fn derived_meta<'a>(bases: impl IntoIterator<Item = &'a serde_json::Value>) 
 fn states_meta(paths: &[PathBuf]) -> Option<Meta> {
     let states: Vec<XmpState> = paths
         .iter()
-        .filter_map(|path| index::xmp_state(path))
+        .filter_map(|path| {
+            index::xmp_state(path).or_else(|| rapidroom::state_without_catalog(path))
+        })
         .collect();
     derived_meta(states.iter().map(|state| &state.base))
 }

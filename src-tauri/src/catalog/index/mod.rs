@@ -206,6 +206,10 @@ pub fn init(library_dir: &Path) {
 }
 
 pub fn get() -> Option<&'static Index> {
+    #[cfg(test)]
+    if rapidroom_tests::NOT_RUNNING.get() {
+        return None;
+    }
     INDEX.get()
 }
 

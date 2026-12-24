@@ -51,3 +51,31 @@ fn edit_in_original_ignores_unrelated_existing_and_app_written_images() {
     assert_eq!(fs::read(prior).unwrap(), b"changed size");
     assert_eq!(fs::read(export).unwrap(), b"app export");
 }
+
+#[test]
+fn a_file_from_another_app_keeps_values_that_only_the_xmp_has() {
+    let p = crate::metadata::xmp::rapidroom_tests::seed::Listed::new("IMG.jpg");
+    let app = EditInApp {
+        name: "GIMP".into(),
+        path: String::new(),
+        args: String::new(),
+        mode: EditInMode::Original,
+    };
+    let output = p.dir.path().join("IMG.tif");
+    fs::write(&output, b"external edit").unwrap();
+    let renamed = finish_original(&app, &p.photo, &p.sidecar, &output).unwrap();
+    let (_, saved) = parse_virtual_path(&renamed.to_string_lossy());
+    assert_eq!(crate::metadata::sidecar::load_sidecar(&saved).rating, 4);
+    assert!(!p.sidecar.exists());
+
+    // Edits left behind by a file that is gone stay, also when the photo's own `.rrdata` is empty.
+    fs::write(&p.sidecar, b"").unwrap();
+    fs::remove_file(&renamed).unwrap();
+    fs::write(&saved, b"earlier edits").unwrap();
+    fs::write(&output, b"external edit").unwrap();
+    assert_eq!(
+        finish_original(&app, &p.photo, &p.sidecar, &output).unwrap(),
+        renamed
+    );
+    assert_eq!(fs::read(&saved).unwrap(), b"earlier edits");
+}
