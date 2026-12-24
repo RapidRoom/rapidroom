@@ -401,11 +401,11 @@ async fn update_sidecars_from_images(
                     // #672: this base has no lateral-CA alignment, so a recipe with TCA decodes its own.
                     Ok(fingerprint
                         .filter(|_| {
-                            crate::adjustments::rapidroom_lateral_ca::for_recipe(
-                                path,
-                                &existing_metadata.adjustments,
-                            )
-                            .is_none()
+                            use crate::adjustments::rapidroom_lateral_ca::{
+                                for_recipe, for_thumbnail,
+                            };
+                            let recipe = for_thumbnail(path, &existing_metadata.adjustments);
+                            for_recipe(path, &recipe).is_none()
                         })
                         .map(|fingerprint| (image, fingerprint)))
                 })()

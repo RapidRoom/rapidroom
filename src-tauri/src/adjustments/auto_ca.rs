@@ -16,8 +16,9 @@
 
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
+
+use super::rapidroom_ca_fits::{self as ca_fits, Recent, Stamp};
 
 /// Red's and blue's source-radius scale relative to green: `1 + k0 + k1 r^2 + k2 r^4`
 /// with `r` the radius from the image centre in half diagonals and `reach` the end of the quartic.
@@ -437,11 +438,8 @@ fn fit_scale(shifts: &[Shift], c: usize) -> Option<[f32; 3]> {
     k.iter().all(|v| v.is_finite()).then_some(k)
 }
 
-const CACHE_LIMIT: usize = 64;
-
 type RawMeasurement = std::sync::Arc<OnceLock<Option<AutoCa>>>;
-type RawStamp = (u64, Option<std::time::SystemTime>);
-type RawCache = Mutex<HashMap<std::path::PathBuf, (RawStamp, RawMeasurement)>>;
+type RawCache = Mutex<Recent<std::path::PathBuf, (Stamp, RawMeasurement)>>;
 
 fn raw_cache() -> &'static RawCache {
     static CACHE: OnceLock<RawCache> = OnceLock::new();
@@ -452,15 +450,33 @@ pub fn enabled(adjustments: &serde_json::Value) -> bool {
     adjustments["autoLateralCa"].as_bool().unwrap_or(false)
 }
 
+fn stamp(path: &std::path::Path) -> Option<Stamp> {
+    let metadata = std::fs::metadata(path).ok()?;
+    Some((metadata.len(), metadata.modified().ok()))
+}
+
+/// Whether [`measure_raw`] would answer for `path` without measuring.
+pub fn is_measured(path: &std::path::Path) -> bool {
+    let Some(stamp) = stamp(path) else {
+        return false;
+    };
+    let in_memory = raw_cache()
+        .lock()
+        .unwrap()
+        .get(path)
+        .is_some_and(|(cached, entry)| *cached == stamp && entry.get().is_some());
+    in_memory || ca_fits::load(path, stamp).is_some()
+}
+
 /// Full-size pre-NR inputs to develop, normally demosaiced camera channels
 /// before colour conversion and highlight reconstruction. All recipes of the
-/// same source reuse the fit.
+/// same source reuse the fit, and later sessions read it back: a change that
+/// gives other fits has to raise `VERSION` in `rapidroom_ca_fits`.
 pub fn measure_raw(path: &std::path::Path) -> Option<AutoCa> {
     if crate::library::file_ops::is_cloud_placeholder(path) {
         return None;
     }
-    let metadata = std::fs::metadata(path).ok()?;
-    let stamp = (metadata.len(), metadata.modified().ok());
+    let stamp = stamp(path)?;
     let entry = {
         let mut cache = raw_cache().lock().unwrap();
         if let Some((cached_stamp, entry)) = cache.get(path)
@@ -468,26 +484,30 @@ pub fn measure_raw(path: &std::path::Path) -> Option<AutoCa> {
         {
             entry.clone()
         } else {
-            if cache.len() >= CACHE_LIMIT {
-                cache.clear();
-            }
             let entry = RawMeasurement::default();
             cache.insert(path.to_owned(), (stamp, entry.clone()));
             entry
         }
     };
     *entry.get_or_init(|| {
+        if let Some(fit) = ca_fits::load(path, stamp) {
+            return fit;
+        }
         let result = std::panic::catch_unwind(|| {
             let bytes = crate::library::file_ops::read_source_bytes(path)?;
             crate::decode::raw_processing::develop_for_ca(&bytes)
         });
         let image = result.ok()?.ok()?;
-        verdict(fit_shifts(
+        let fit = verdict(fit_shifts(
             bytemuck::cast_slice(image.as_raw()),
             image.width(),
             image.height(),
             [0.5, 0.5],
-        ))
+        ));
+        if self::stamp(path) == Some(stamp) {
+            ca_fits::save(path, stamp, fit);
+        }
+        fit
     })
 }
 
@@ -496,8 +516,8 @@ struct Entry {
     fit: Option<AutoCa>,
 }
 
-fn cache() -> &'static Mutex<HashMap<String, Entry>> {
-    static CACHE: OnceLock<Mutex<HashMap<String, Entry>>> = OnceLock::new();
+fn cache() -> &'static Mutex<Recent<String, Entry>> {
+    static CACHE: OnceLock<Mutex<Recent<String, Entry>>> = OnceLock::new();
     CACHE.get_or_init(Default::default)
 }
 
@@ -537,11 +557,10 @@ pub fn prime(path: &str, image: &image::DynamicImage) {
     let pixels: &[[f32; 3]] = bytemuck::cast_slice(rgb.as_raw());
     let (w, h) = (rgb.width(), rgb.height());
     let fit = verdict(fit_shifts(pixels, w, h, [0.5, 0.5]));
-    let mut cache = cache().lock().unwrap();
-    if cache.len() >= CACHE_LIMIT {
-        cache.clear();
-    }
-    cache.insert(path.to_owned(), Entry { long_edge, fit });
+    cache()
+        .lock()
+        .unwrap()
+        .insert(path.to_owned(), Entry { long_edge, fit });
 }
 
 /// [`prime`], when the edit asks for Remove Chromatic Aberration.
