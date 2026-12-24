@@ -27,11 +27,10 @@ interface PreviewServices {
 }
 
 export function cullingPreviewWindow(paths: string[], visible: string[], active: string | null): string[] {
-  const selected = visible.slice(-6);
   const index = active ? paths.indexOf(active) : -1;
   const neighbours = index < 0 ? [] : [paths[index + 1], paths[index + 2], paths[index - 1]];
-  const first = active && selected.includes(active) ? active : null;
-  return [...new Set([first, ...selected, ...neighbours].filter((path): path is string => Boolean(path)))];
+  const first = active && visible.includes(active) ? active : null;
+  return [...new Set([first, ...visible, ...neighbours].filter((path): path is string => Boolean(path)))];
 }
 
 export class CullingPreviewQueue {
@@ -48,7 +47,7 @@ export class CullingPreviewQueue {
 
   update(requests: CullingPreviewRequest[], active: string | null = null): void {
     this.paused = false;
-    this.requests = requests.slice(0, 9);
+    this.requests = requests;
     this.attempted.clear();
     const selected = this.requests.find((request) => request.path === active);
     const prior = this.selection?.request;
