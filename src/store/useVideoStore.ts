@@ -1572,9 +1572,11 @@ const followProjectPath = async <T>(
 export const followProjectRename = (paths: Array<string>, rename: () => Promise<Array<string>>) =>
   followProjectPath(paths, rename, (renamed, index) => renamed[index]);
 
-interface MoveOutcome {
+export interface MoveOutcome {
   moved: Record<string, string>;
   error: string | null;
+  /** By old path: photos that the target folder already held. The backend's note for the undo. */
+  merged?: Record<string, unknown>;
 }
 
 let projectMoveQueue: Promise<unknown> = Promise.resolve();

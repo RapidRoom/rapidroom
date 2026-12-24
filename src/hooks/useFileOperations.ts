@@ -1,4 +1,3 @@
-import { copyFilesWithSummary } from '../utils/fileTransfers';
 import { refreshAlbumTree, removePathsFromAlbum } from '../utils/albums';
 import { isImmichAlbumId } from '../utils/immichApi';
 import { createElement, useCallback } from 'react';
@@ -18,6 +17,7 @@ import {
   followProjectRename,
   photoEditorImage,
 } from '../store/videoIntegration';
+import type { MoveOutcome } from '../store/useVideoStore';
 import { JobKind, useProcessStore } from '../store/useProcessStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { ImageFlag, type ImageFile } from '../types/library';
@@ -31,6 +31,7 @@ import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { guardPendingValues } from '../utils/rapidroom/pendingValues';
 import { noteGonePhotos, trackPhotoMove } from '../utils/filterExitUndo';
 import { forgetLibraryChanges } from '../utils/libraryUndo';
+import { pasteFiles } from '../utils/rapidroom/pasteFiles';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -43,6 +44,7 @@ export const transferFiles = async (
   kind: JobKind.Copy | JobKind.Move,
   sourcePaths: string[],
   destinationFolder: string,
+  onMoved?: (outcome: MoveOutcome) => void,
 ) => {
   if (!guardOfflineCommand(kind === JobKind.Copy ? Invokes.CopyFiles : Invokes.MoveFiles)) return [];
   return useProcessStore
@@ -53,6 +55,7 @@ export const transferFiles = async (
         : trackPhotoMove(
             followProjectMove(sourcePaths, () => invoke(Invokes.MoveFiles, { sourcePaths, destinationFolder })),
           ).then(async (res) => {
+            onMoved?.(res);
             await refreshAlbumTree();
             if (res.error) throw res.error;
             return res.moved;
@@ -649,30 +652,10 @@ export function useFileOperations(
     [startImportFiles],
   );
 
-  const handlePasteFiles = useCallback(
-    async (mode = 'copy') => {
-      if (!guardOfflineCommand(mode === 'copy' ? Invokes.CopyFiles : Invokes.MoveFiles)) return;
-      const { copiedFilePaths, setProcess } = useProcessStore.getState();
-      const { currentFolderPath, setLibrary } = useLibraryStore.getState();
-
-      if (copiedFilePaths.length === 0 || !currentFolderPath) return;
-
-      try {
-        if (mode === 'copy') {
-          await copyFilesWithSummary(copiedFilePaths, currentFolderPath);
-        } else {
-          await transferFiles(JobKind.Move, copiedFilePaths, currentFolderPath);
-          setProcess({ copiedFilePaths: [] });
-          setLibrary({ multiSelectedPaths: [] });
-          await refreshAllFolderTrees();
-        }
-        await refreshImageList();
-      } catch (err) {
-        toast.error(`Failed to ${mode} files: ${err}`);
-      }
-    },
-    [refreshImageList, refreshAllFolderTrees],
-  );
+  const handlePasteFiles = useCallback(async (mode = 'copy') => {
+    const { currentFolderPath } = useLibraryStore.getState();
+    if (currentFolderPath) await pasteFiles(mode === 'copy' ? JobKind.Copy : JobKind.Move, currentFolderPath);
+  }, []);
 
   return {
     requestDeletePaths,

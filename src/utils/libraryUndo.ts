@@ -48,6 +48,9 @@ export const forgetLibraryChange = (change: LibraryChange) =>
 
 export const forgetLibraryChanges = () => useLibraryHistory.setState({ past: [], future: [] });
 
+/** After a step that moves files ended differently than before: later steps name files that are elsewhere. */
+export const forgetUndoneChanges = () => useLibraryHistory.setState({ future: [] });
+
 export const nextLibraryUndo = () => useLibraryHistory.getState().past.at(-1)?.change ?? null;
 
 export const nextLibraryRedo = () => useLibraryHistory.getState().future.at(-1)?.change ?? null;
@@ -118,12 +121,15 @@ const step = async (isUndo: boolean, wanted?: LibraryChange) => {
   try {
     const outcome = await (isUndo ? recorded.change.undo() : recorded.change.redo());
     if (outcome === false) push(isUndo, recorded);
+    if (outcome === NOTHING_STEPPED && recorded.change.movesFiles) forgetUndoneChanges();
     if (outcome === false || outcome === NOTHING_STEPPED) return;
     if (!isUndo) push(true, recorded);
     else if (recordings === recordingsBefore) push(false, { ...recorded, undoneAt: steppedAt });
     showStepToast(recorded.change, isUndo);
   } catch (err) {
     console.error('Library undo failed:', err);
+    // The steps beyond it name the files where they were before it.
+    if (recorded.change.movesFiles) push(isUndo, recorded);
     toast.error(i18n.t('library.navigator.failed', { err: String(err) }));
   } finally {
     isStepping = false;

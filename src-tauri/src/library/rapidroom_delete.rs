@@ -42,7 +42,7 @@ pub(crate) fn system_trash(paths: &[PathBuf]) -> Result<(), String> {
     }
 }
 
-fn is_gone(path: &Path) -> bool {
+pub(crate) fn is_gone(path: &Path) -> bool {
     matches!(fs::symlink_metadata(path), Err(e) if e.kind() == io::ErrorKind::NotFound)
 }
 
