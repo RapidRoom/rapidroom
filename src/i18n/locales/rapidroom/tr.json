@@ -494,7 +494,7 @@
     "selectPhoto": "Geçmişini görmek için Düzenleyicide bir fotoğraf açın.",
     "snapshotActions": "Anlık görüntü işlemleri",
     "snapshotName": "Anlık görüntü adı",
-    "snapshots": "Anlık Görüntüler",
+    "snapshots": "Kayıtları",
     "steps": "Düzenleme adımları",
     "system": "Sistem",
     "title": "Geçmiş",
@@ -1211,6 +1211,8 @@
         "enableAutoLensCorrection": "Varsayılan olarak otomatik lens düzeltme kullan"
       },
       "ffmpegDesc": "Video ve sesi çözer ve kodlar. RapidRoom kendi kopyasını içerir.",
+      "renderScaleHalf": "0.50x (Yarım)",
+      "renderScaleNative": "1.0x (Yerel)",
       "restartRequired": "Bu değişiklikleri uygulamak için RapidRoom'u yeniden başlatın."
     },
     "thanks": {

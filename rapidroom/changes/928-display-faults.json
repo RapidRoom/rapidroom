@@ -1,0 +1,14 @@
+{
+  "id": "928-display-faults",
+  "title": "Fix six display faults found while testing 2.7.0 in several languages",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Select lists are readable in the dark themes, the History panel title fits, and Russian and Ukrainian slider rows line up again.",
+  "notes": "Also removes a doubled label in Settings, translates the 1.0x (Native) option and shows default mask names in the app's language. Only the display is translated; saved names are unchanged."
+}

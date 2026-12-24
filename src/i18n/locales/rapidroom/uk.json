@@ -1054,6 +1054,8 @@
         "enableAutoLensCorrection": "Типово використовувати автокорекцію об'єктива"
       },
       "ffmpegDesc": "Декодує й кодує відео та звук. RapidRoom має власну копію.",
+      "renderScaleHalf": "0.50x (Половина)",
+      "renderScaleNative": "1.0x (Власна)",
       "restartRequired": "Перезапустіть RapidRoom, щоб застосувати ці зміни."
     },
     "view": {

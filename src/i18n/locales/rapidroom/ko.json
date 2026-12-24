@@ -1110,6 +1110,8 @@
         "auto": "자동"
       },
       "ffmpegDesc": "비디오와 오디오를 디코딩하고 인코딩합니다. RapidRoom에는 자체 사본이 포함되어 있습니다.",
+      "renderScaleHalf": "0.50x (절반)",
+      "renderScaleNative": "1.0x (네이티브)",
       "restartRequired": "변경 사항을 적용하려면 RapidRoom을 다시 시작하세요."
     },
     "tagging": {

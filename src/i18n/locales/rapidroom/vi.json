@@ -1124,6 +1124,8 @@
         "baselineExposureDesc": "Tăng phơi sáng một mức cố định theo phơi sáng nền cho các chỉnh sửa cũ. Chỉnh sửa RAW mới hoặc vừa đặt lại dùng bù phơi sáng của máy ảnh/DNG thay cho mức tăng cố định này.",
         "enableAutoLensCorrection": "Mặc định tự sửa lỗi ống kính"
       },
+      "renderScaleHalf": "0.50x (Một nửa)",
+      "renderScaleNative": "1.0x (Gốc)",
       "wgpu": "Kết xuất trực tiếp WGPU",
       "ffmpegDesc": "Giải mã và mã hoá video, âm thanh. RapidRoom có sẵn bản riêng.",
       "restartRequired": "Khởi động lại RapidRoom để áp dụng thay đổi."

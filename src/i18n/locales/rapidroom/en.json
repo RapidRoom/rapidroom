@@ -1055,6 +1055,8 @@
         "enableAutoLensCorrection": "Use Auto lens correction by default"
       },
       "ffmpegDesc": "Decodes and encodes video and audio. RapidRoom ships its own copy.",
+      "renderScaleHalf": "0.50x (Half)",
+      "renderScaleNative": "1.0x (Native)",
       "restartRequired": "Restart RapidRoom to apply these changes."
     },
     "tagging": {

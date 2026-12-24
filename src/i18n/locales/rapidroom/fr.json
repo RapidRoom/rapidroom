@@ -489,7 +489,7 @@
     "selectPhoto": "Ouvrez une photo dans l'éditeur pour voir son historique.",
     "snapshotActions": "Actions sur l'instantané",
     "snapshotName": "Nom de l'instantané",
-    "snapshots": "Instantanés",
+    "snapshots": "Clichés",
     "steps": "Étapes de retouche",
     "system": "Système",
     "title": "Historique",
@@ -1183,6 +1183,8 @@
         "performance": "Performances"
       },
       "ffmpegDesc": "Décode et encode la vidéo et l'audio. RapidRoom fournit sa propre copie.",
+      "renderScaleHalf": "0.50x (Moitié)",
+      "renderScaleNative": "1.0x (Natif)",
       "restartRequired": "Redémarrez RapidRoom pour appliquer ces modifications."
     },
     "tagging": {

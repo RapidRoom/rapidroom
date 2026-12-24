@@ -474,7 +474,7 @@
     "selectPhoto": "Öffne ein Foto im Editor, um seinen Verlauf zu sehen.",
     "snapshotActions": "Schnappschuss-Aktionen",
     "snapshotName": "Name des Schnappschusses",
-    "snapshots": "Schnappschüsse",
+    "snapshots": "Snapshots",
     "steps": "Bearbeitungsschritte",
     "system": "System",
     "title": "Verlauf",
@@ -1146,6 +1146,8 @@
       },
       "highDpi": "High-DPI-Rendering",
       "ffmpegDesc": "Dekodiert und kodiert Video und Audio. RapidRoom bringt eine eigene Kopie mit.",
+      "renderScaleHalf": "0.50x (Halb)",
+      "renderScaleNative": "1.0x (Nativ)",
       "restartRequired": "Starte RapidRoom neu, um diese Änderungen zu übernehmen."
     },
     "tagging": {

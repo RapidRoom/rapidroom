@@ -1217,6 +1217,8 @@
         "auto": "Automaticky"
       },
       "ffmpegDesc": "Dekóduje a kóduje video a zvuk. RapidRoom obsahuje vlastní kopii.",
+      "renderScaleHalf": "0.50x (Poloviční)",
+      "renderScaleNative": "1.0x (Nativní)",
       "restartRequired": "Pro použití změn restartujte RapidRoom."
     },
     "tagging": {
