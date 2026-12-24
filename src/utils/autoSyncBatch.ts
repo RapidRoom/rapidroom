@@ -1,4 +1,5 @@
 import type { Adjustments } from './adjustments';
+import { sameAdjustmentValue } from './editHistory';
 
 let batchResult: { path: string; adjustments: Adjustments } | undefined;
 
@@ -24,8 +25,16 @@ const marks = new WeakMap<Adjustments, BatchMark[]>();
 export const markBatchEdit = (adjustments: Adjustments, mark: BatchMark) =>
   marks.set(adjustments, [...(marks.get(adjustments) ?? []), mark]);
 
+let loaded: { path: string; adjustments: Adjustments; batches: BatchMark[] } | undefined;
+
+/** The Editor's form of the edits it loaded, and the batches that left the photo with them. */
+export const setLoadedBatches = (next: typeof loaded) => {
+  loaded = next;
+};
+
 /** Sent with a save, so that Library undo doesn't take the save for a later edit of the photo. */
-export const batchesOf = (adjustments: Adjustments): { batches?: BatchMark[] } => {
-  const batches = marks.get(adjustments);
-  return batches ? { batches } : {};
+export const batchesOf = (adjustments: Adjustments, path?: string): { batches?: BatchMark[] } => {
+  const isLoaded = loaded && loaded.path === path && sameAdjustmentValue(loaded.adjustments, adjustments);
+  const batches = [...(marks.get(adjustments) ?? []), ...(isLoaded ? loaded!.batches : [])];
+  return batches.length ? { batches } : {};
 };

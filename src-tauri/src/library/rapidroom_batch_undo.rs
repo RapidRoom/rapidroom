@@ -27,7 +27,7 @@ use tauri::{AppHandle, Manager};
 const MAX_BYTES: usize = 256 * 1024 * 1024;
 
 /// A write that leaves a photo as the batch left it, or as it was before it (`undone`).
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 pub struct BatchMark {
     id: u64,
     undone: bool,
@@ -148,6 +148,23 @@ impl Drop for NotedWrite<'_> {
             }
         }
     }
+}
+
+/// The batches that left the photo's saved edits as they are now, for the Editor that loads them.
+pub(crate) fn marks_of(path: &str) -> Vec<BatchMark> {
+    let sidecar = parse_virtual_path(path).1;
+    let batches = batches();
+    let mut saved = None;
+    let marks = batches.kept.iter().filter_map(|(&id, photos)| {
+        let photo = photos.get(path)?;
+        let saved =
+            saved.get_or_insert_with(|| Some(hashes(&edits_of(&sidecar_document(&sidecar).ok()?))));
+        (saved.as_ref() == Some(&photo.written)).then_some(BatchMark {
+            id,
+            undone: photo.undone,
+        })
+    });
+    marks.collect()
 }
 
 /// A background AI result finished what the batch asked for; it is not an edit of the user.

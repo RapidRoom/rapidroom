@@ -21,6 +21,7 @@ import {
   undoLibraryChange,
   useLibraryHistory,
 } from '../libraryUndo';
+import { loadSavedHistory } from '../savedHistory';
 
 vi.mock('i18next', () => ({
   default: {
@@ -144,7 +145,13 @@ beforeEach(() => {
   mockCommand('load_metadata', (args) => ({ adjustments: disk.get(String(args?.path)) ?? null }));
   mockCommand('load_applied_preset', () => null);
   mockCommand('save_applied_preset', () => null);
-  mockCommand('read_edit_history', () => ({ history: null, warning: null, writable: false }));
+  mockCommand('read_edit_history', (args) => {
+    const path = String(args?.path);
+    const isCurrent = ([, photos]: [number, Map<string, Noted>]) =>
+      photos.get(path)?.written === JSON.stringify(disk.get(path));
+    const marks = [...batches].filter(isCurrent).map(([id, photos]) => ({ id, undone: photos.get(path)!.undone }));
+    return { history: null, warning: null, writable: false, batches: marks };
+  });
   mockCommand('count_batch_edits', (args) => {
     isCounted = true;
     return batches.get(Number(args?.id))?.size ?? 0;
@@ -240,6 +247,22 @@ it('reads a photo again that was opened after the paste', async () => {
   await undoLibraryChange();
   expect(useEditorStore.getState().adjustments).toMatchObject({ exposure: 1, contrast: 0 });
   expect(disk.get(open)).toEqual({ exposure: 1 });
+});
+
+it('a photo opened after the paste is no later edit once its own edits are undone', async () => {
+  await paste([open, other]);
+  openPhoto(open);
+  await loadSavedHistory(open);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  actions().setAdjustments({ exposure: 2 }, 'Exposure');
+  debouncedSave(open, useEditorStore.getState().adjustments);
+  await debouncedSave.flush();
+  editHistory().undo();
+  editHistory().undo();
+  await vi.waitFor(() => expect(nextLibraryRedo()).not.toBeNull());
+  expect(toast.info).not.toHaveBeenCalled();
+  expect(disk.get(open)).toEqual({ exposure: 1 });
+  expect(disk.get(other)).toBeNull();
 });
 
 it('takes back a reset of the open photo together with the others', async () => {

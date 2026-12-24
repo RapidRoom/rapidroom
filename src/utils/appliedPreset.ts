@@ -180,7 +180,7 @@ function persistAppliedPreset(path: string, record: AppliedPreset | null, adjust
               path,
               record: saved,
               ...(saved?.stack ? { adjustments } : {}),
-              ...batchesOf(adjustments),
+              ...batchesOf(adjustments, path),
             });
             if (warning) showHistoryWarning(path, warning);
           },

@@ -81,6 +81,8 @@ pub(crate) struct HistoryRead {
     pub history: Option<HistoryDocument>,
     pub warning: Option<String>,
     pub writable: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    batches: Vec<BatchMark>,
 }
 
 #[derive(Debug, Serialize)]
@@ -413,11 +415,13 @@ pub(crate) fn read_history(sidecar: &Path) -> HistoryRead {
             history,
             warning: None,
             writable: true,
+            batches: Vec::new(),
         },
         Err(warning) => HistoryRead {
             history: None,
             warning: Some(warning),
             writable: false,
+            batches: Vec::new(),
         },
     }
 }
@@ -595,7 +599,10 @@ pub(crate) async fn read_edit_history(path: String) -> Result<HistoryRead, Strin
 fn read_edit_history_unlocked(path: &str) -> Result<HistoryRead, String> {
     let (_, sidecar) = parse_virtual_path(path);
     crate::library::sidecars::read_sidecar_report_snapshot(&sidecar)?;
-    Ok(read_history(&sidecar))
+    Ok(HistoryRead {
+        batches: crate::library::rapidroom_batch_undo::marks_of(path),
+        ..read_history(&sidecar)
+    })
 }
 
 /// The Editor autosave with its History: the sidecar is written first, then the history,
