@@ -149,6 +149,16 @@ it('undo gives every photo of a synced step its own value back, also with anothe
   expect(toast.info).not.toHaveBeenCalled();
 });
 
+it('an edit without Auto Sync that replaces an undone synced step stays with the open photo', async () => {
+  await edit({ exposure: 5 });
+  await press('undo');
+  await autoSync(false);
+  await edit({ exposure: 7 });
+  await press('undo');
+  await press('redo');
+  expect(exposures()).toEqual([7, 1, 2]);
+});
+
 it('a jump in the History takes back all steps it crosses, and the next edit syncs only its own change', async () => {
   await edit({ exposure: 5 });
   await select(a, b);

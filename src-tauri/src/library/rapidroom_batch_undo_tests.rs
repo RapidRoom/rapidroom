@@ -104,18 +104,18 @@ fn undo_and_redo_restore_exact_edits_and_leave_everything_else() {
 fn several_steps_at_once_end_like_one_after_the_other() {
     let edits = |exposure: f64| Some(json!({"version": 1, "adjustments": {"exposure": exposure}}));
     let shots = Shots::new(&[edits(1.0), edits(2.0)]);
-    for (id, exposure) in [(111, 3.0), (112, 4.0), (113, 5.0)] {
+    for (id, exposure) in [(121, 3.0), (122, 4.0), (123, 5.0)] {
         shots.paste(id, json!({ "exposure": exposure }));
     }
     let exposures = || [0, 1].map(|index| shots.read(index)["adjustments"]["exposure"].clone());
     let swap_all =
         |ids: &[u64], undo| swap_photos(ids, undo, &AppSettings::default(), |_, _| {}).unwrap();
-    let undone = swap_all(&[113, 112, 111], true);
+    let undone = swap_all(&[123, 122, 121], true);
     assert_eq!((undone.restored.len(), undone.skipped), (2, 0));
     assert_eq!(exposures(), [json!(1.0), json!(2.0)]);
-    swap(111, false);
+    swap(121, false);
     assert_eq!(exposures(), [json!(3.0), json!(3.0)]);
-    swap_all(&[112, 113], false);
+    swap_all(&[122, 123], false);
     assert_eq!(exposures(), [json!(5.0), json!(5.0)]);
 
     // An edit since stops the photo there; the other one goes on.
@@ -123,7 +123,7 @@ fn several_steps_at_once_end_like_one_after_the_other() {
         metadata.adjustments["exposure"] = json!(9.0)
     })
     .unwrap();
-    let undone = swap_all(&[113, 112, 111], true);
+    let undone = swap_all(&[123, 122, 121], true);
     assert_eq!((undone.restored.len(), undone.skipped), (1, 1));
     assert_eq!(exposures(), [json!(9.0), json!(2.0)]);
 }
