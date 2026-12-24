@@ -127,6 +127,7 @@ const BLOCKED_COMMANDS: &[&str] = &[
     "undo_copied_files",
     "undo_copied_folder",
     "undo_jpeg_metadata_write",
+    "undo_merged_moves",
     "update_exif_fields",
     "video_export",
     "video_export_frame",

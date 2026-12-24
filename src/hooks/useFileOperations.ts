@@ -17,6 +17,7 @@ import {
   followProjectRename,
   photoEditorImage,
 } from '../store/videoIntegration';
+import type { MoveOutcome } from '../store/useVideoStore';
 import { JobKind, useProcessStore } from '../store/useProcessStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { ImageFlag, type ImageFile } from '../types/library';
@@ -43,7 +44,7 @@ export const transferFiles = async (
   kind: JobKind.Copy | JobKind.Move,
   sourcePaths: string[],
   destinationFolder: string,
-  onMoved?: (moved: Record<string, string>) => void,
+  onMoved?: (outcome: MoveOutcome) => void,
 ) => {
   if (!guardOfflineCommand(kind === JobKind.Copy ? Invokes.CopyFiles : Invokes.MoveFiles)) return [];
   return useProcessStore
@@ -54,7 +55,7 @@ export const transferFiles = async (
         : trackPhotoMove(
             followProjectMove(sourcePaths, () => invoke(Invokes.MoveFiles, { sourcePaths, destinationFolder })),
           ).then(async (res) => {
-            onMoved?.(res.moved);
+            onMoved?.(res);
             await refreshAlbumTree();
             if (res.error) throw res.error;
             return res.moved;

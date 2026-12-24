@@ -968,6 +968,9 @@ fn move_files_locked(
     (completed, result)
 }
 
+#[path = "rapidroom_move_undo.rs"]
+pub mod move_undo;
+
 pub(crate) type DeletionPlan = (Vec<PathBuf>, HashSet<String>);
 
 /// A virtual copy owns only its own sidecar and history file.

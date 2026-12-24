@@ -268,6 +268,38 @@ it('a flag step reaches a copy at the path of an earlier photo, but not after th
   expect(written).toHaveLength(2);
 });
 
+it('undo of a move onto the same photo copies it back, and steps still reach the one that was there', async () => {
+  const written: unknown[] = [];
+  mockCommand(Invokes.SetFlagForPaths, (args) => void written.push(args?.paths));
+  disk.set('/both/2', 'photo 2');
+  const before = files();
+  mockCommand(Invokes.MoveFiles, () => {
+    disk.set('/both/3', 'photo 3');
+    ['/a/2', '/a/3'].forEach((path) => disk.delete(path));
+    return { moved: { '/a/2': '/both/2', '/a/3': '/both/3' }, error: null, merged: { '/a/2': 'note' } };
+  });
+  await moveFiles(['/a/2', '/a/3'], '/both');
+  mockDisk();
+  let isBlocked = true;
+  mockCommand('undo_merged_moves', ({ photos } = {}) => {
+    expect(photos).toEqual(['note']);
+    if (isBlocked) return { moved: {}, error: 'name taken' };
+    disk.set('/a/2', disk.get('/both/2')!);
+    return { moved: { '/both/2': '/a/2' }, error: null };
+  });
+
+  await undoLibraryChange();
+  expect(toast.error).toHaveBeenCalledWith('contextMenus.toasts.failedMove');
+  expect(files()).toEqual({ ...before, '/a/2': undefined });
+  expect(nextLibraryUndo()).not.toBeNull();
+  isBlocked = false;
+  await undoLibraryChange();
+  expect(files()).toEqual(before);
+  await restoreLibraryMetadata(flagStep('/both/2'));
+  await restoreLibraryMetadata(flagStep('/a/2'));
+  expect(written).toEqual([['/both/2'], ['/a/2']]);
+});
+
 it('when all moved photos are gone the history ends, but not while their drive is off', async () => {
   const older = recordOlderStep();
   await moveFiles(['/a/2'], '/c');

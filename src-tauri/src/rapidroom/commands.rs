@@ -93,6 +93,7 @@ macro_rules! commands {
             crate::library::rapidroom_copy_undo::are_gone_from,
             crate::library::rapidroom_copy_undo::undo_copied_files,
             crate::library::rapidroom_copy_undo::undo_copied_folder,
+            crate::library::rapidroom_file_ops::move_undo::undo_merged_moves,
             crate::library::rapidroom_history::read_edit_history,
             crate::library::rapidroom_history::save_metadata_and_edit_history,
             crate::export::export_framing::get_instagram_framing_preview,

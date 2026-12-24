@@ -8,7 +8,13 @@ import { findAlbum, useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
 import { JobKind, useProcessStore } from '../store/useProcessStore';
-import { followProjectCopy, followProjectDelete, followProjectRename } from '../store/videoIntegration';
+import {
+  followProjectCopy,
+  followProjectDelete,
+  followProjectMove,
+  followProjectRename,
+} from '../store/videoIntegration';
+import type { MoveOutcome } from '../store/useVideoStore';
 import {
   QUICK_ALBUM_ID,
   albumParentId,
@@ -26,6 +32,7 @@ import { transferFiles } from '../hooks/useFileOperations';
 import { refreshLibrarySearch } from '../hooks/useSortedLibrary';
 import { trashOrAskPermanent, type DeleteOutcome } from './permanentDelete';
 import { showTransferSummary, type TransferSummary } from './fileTransfers';
+import { refreshAlbumTree } from './albums';
 import { writeKeywords } from '../hooks/useLibraryActions';
 import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
@@ -650,33 +657,53 @@ export const copyFolder = async (source: string, destination: string) => {
 };
 
 const transferMove = async (paths: string[], destination: string) => {
-  let moved: Record<string, string> = {};
+  let outcome: MoveOutcome = { moved: {}, error: null };
   try {
-    await transferFiles(JobKind.Move, paths, destination, (renames) => {
-      moved = renames;
+    await transferFiles(JobKind.Move, paths, destination, (result) => {
+      outcome = result;
     });
   } catch (err) {
     reportTransferError('failedMove')(err);
   }
-  if (Object.keys(moved).length > 0) useLibraryStore.getState().setLibrary({ multiSelectedPaths: [] });
+  if (Object.keys(outcome.moved).length > 0) useLibraryStore.getState().setLibrary({ multiSelectedPaths: [] });
+  return outcome;
+};
+
+/** For photos the target folder already held: they are copied back and stay there too. */
+const undoMergedMoves = async (paths: string[], photos: unknown[]) => {
+  const move = () => followProjectMove(paths, () => invoke<MoveOutcome>('undo_merged_moves', { photos }));
+  const { moved, error } = await useProcessStore
+    .getState()
+    .runJob(JobKind.Move, { progress: { total: paths.length } }, move)
+    .catch((err: unknown) => ({ moved: {}, error: err }));
+  noteNewPhotos(Object.values(moved));
+  await refreshAlbumTree();
+  if (error) reportTransferError('failedMove')(error);
   return moved;
 };
 
 /** Returns the new path of every photo that was moved, also when the move stopped halfway. */
 export const moveFiles = async (paths: string[], destination: string) => {
   let moves: Record<string, string> = {};
+  let merged: Record<string, unknown> = {};
   const moveBack = async () => {
     const current = Object.values(moves);
     const found = new Set(await invoke<string[]>(Invokes.VideoExistingFiles, { paths: current }));
     const present = Object.entries(moves).filter(([, path]) => found.has(path) || found.size === 0);
     const byFolder = new Map<string, string[]>();
+    const inBoth = present.filter(([original]) => merged[original]);
     present.forEach(([original, path]) => {
+      if (merged[original]) return;
       const folder = parentFolder(original);
       byFolder.set(folder, [...(byFolder.get(folder) ?? []), path]);
     });
     const back = new Set<string>();
     for (const [folder, group] of byFolder)
-      Object.keys(await transferMove(group, folder)).forEach((path) => back.add(path));
+      Object.keys((await transferMove(group, folder)).moved).forEach((path) => back.add(path));
+    if (inBoth.length > 0) {
+      const [paths, photos] = [inBoth.map(([, path]) => path), inBoth.map(([original]) => merged[original])];
+      Object.keys(await undoMergedMoves(paths, photos)).forEach((path) => back.add(path));
+    }
     if (back.size === 0 && (await invoke<boolean>('are_gone_from', { folder: destination, paths: current })))
       return endHistory();
     if (back.size < present.length) {
@@ -697,11 +724,12 @@ export const moveFiles = async (paths: string[], destination: string) => {
       }),
     async () => {
       const wanted = Object.keys(moves);
-      const moved = await transferMove(wanted.length > 0 ? wanted : paths, destination);
-      const count = Object.keys(moved).length;
+      const outcome = await transferMove(wanted.length > 0 ? wanted : paths, destination);
+      const count = Object.keys(outcome.moved).length;
       if (count === 0) return false;
       if (count < wanted.length) forgetUndoneChanges();
-      moves = moved;
+      moves = outcome.moved;
+      merged = outcome.merged ?? {};
       return true;
     },
     moveBack,
