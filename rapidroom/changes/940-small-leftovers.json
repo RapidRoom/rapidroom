@@ -1,6 +1,6 @@
 {
   "id": "small-leftovers-2.7",
-  "title": "File names use the texts you set, virtual copies their own rating, and Immich gets the .xmp",
+  "title": "File names use the texts you set, virtual copies their own rating, and Immich gets what the .xmp adds",
   "category": "fix",
   "landed": "2026-12-24",
   "authors": ["yojen7"],
@@ -8,5 +8,5 @@
   "upstream_issues": ["CyberTimon/RapidRAW#1635"],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "{title}, {author} and {copyright} in file names use what the metadata panel shows, also from the .xmp. Exporting a virtual copy names it from the copy's own metadata. Sending an original to Immich includes its .xmp while XMP sync is on. WGPU_POWER_PREF=low picks the integrated graphics card of a hybrid laptop. A never-set XMP sync switch shows off, as the app behaves."
+  "notes": "{title}, {author} and {copyright} in file names use what the metadata panel shows, also from the .xmp. Exporting a virtual copy names it from the copy's own metadata. While XMP sync is on, sending an original with an .xmp to Immich also sends its keywords and texts, filtered as for an export: no private keywords, nothing you cleared. WGPU_POWER_PREF=low picks the integrated graphics card of a hybrid laptop. A never-set XMP sync switch shows off, as the app behaves, and the second copy of that switch under Library is gone."
 }
