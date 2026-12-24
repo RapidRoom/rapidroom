@@ -32,6 +32,7 @@ import {
   debouncedSetHistory,
   getZoomContentSize,
   markHistoryRecord,
+  refusesChange,
 } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -413,10 +414,10 @@ export function useEditorActions() {
 
   const setAdjustments = useCallback(
     (value: Partial<Adjustments> | ((prev: Adjustments) => Adjustments), label?: string, record?: HistoryRecord) => {
+      if (refusesChange()) return;
       // A labelled action gets its own history step instead of merging with pending slider edits.
       if (label) debouncedSetHistory.flush();
       setEditor((state) => {
-        if (isAwaitingRecipe(state)) return state;
         const prev = state.adjustments;
         const newAdjustments = withAnchors(typeof value === 'function' ? value(prev) : { ...prev, ...value });
         if (newAdjustments === prev) return state;
