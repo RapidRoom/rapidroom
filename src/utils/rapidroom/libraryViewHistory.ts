@@ -1,4 +1,4 @@
-import { useEditorStore } from '../../store/useEditorStore';
+import { isAwaitingRecipe, useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { isPanelVisible, useUIStore } from '../../store/useUIStore';
 import { photoEditHistory } from '../../store/videoIntegration';
@@ -14,6 +14,8 @@ export const libraryViewHistory = () => {
   if (
     path &&
     path === useLibraryStore.getState().libraryActivePath &&
+    // Until the clicked photo's recipe arrives, the history is still the previous photo's.
+    !isAwaitingRecipe(useEditorStore.getState()) &&
     PHOTO_PANELS.some((panel) => isPanelVisible(ui, panel))
   )
     return photoEditHistory();

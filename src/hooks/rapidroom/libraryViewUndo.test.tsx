@@ -81,3 +81,11 @@ it('keeps to the Library steps when no panel shows the photo', async () => {
   expect(undone).toHaveBeenCalledOnce();
   expect(exposure()).toBe(2.49);
 });
+
+it("leaves the previous photo's history alone while the clicked photo is still loading", async () => {
+  useEditorStore.setState({ selectedImage: { path: '/b.jpg', isReady: false } as SelectedImage });
+  useLibraryStore.setState({ libraryActivePath: '/b.jpg' });
+  await press('KeyZ');
+  expect(undone).toHaveBeenCalledOnce();
+  expect(exposure()).toBe(2.49);
+});
