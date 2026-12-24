@@ -1,5 +1,5 @@
 {
-  "id": "916-refused-writes-media-pool",
+  "id": "915-refused-writes-media-pool",
   "title": "A flag or label that could not be written no longer stays in the grid; the media pool keeps its ratings",
   "category": "fix",
   "landed": "2026-12-23",
