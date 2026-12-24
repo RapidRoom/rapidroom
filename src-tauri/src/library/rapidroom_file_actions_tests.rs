@@ -58,7 +58,7 @@ fn actions_wait_only_for_the_same_folder() {
     let b = photo(&day, "B.ARW");
     let above = photo(&dir.path().join("2026"), "C.ARW");
     let other = photo(&dir.path().join("2027"), "D.ARW");
-    let blocked = |target: &Path| begin_within(Some(Duration::ZERO), &[target]).is_err();
+    let blocked = |target: &Path| begin_within(Some(Duration::ZERO), &[target], false).is_err();
 
     let running = begin(&[&a]).unwrap();
     assert!(blocked(Path::new(&b)));
@@ -80,6 +80,51 @@ fn actions_wait_only_for_the_same_folder() {
     assert!(blocked(Path::new(&b)));
     assert!(blocked(&day.join("new/E.ARW")));
     assert!(!blocked(Path::new(&above)));
+
+    // The target of a folder copy does not exist yet when the copy starts.
+    let copy = dir.path().join("2028/day");
+    let _copy = begin(&[&dir.path().join("2027"), &copy]).unwrap();
+    fs::create_dir_all(&copy).unwrap();
+    assert!(blocked(&copy.join("A.ARW")));
+    assert!(blocked(&copy));
+}
+
+/// Commands run on the async workers. If those that wait use them all up, the app stands still.
+#[test]
+fn waiting_actions_leave_the_async_workers_free() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_path_buf();
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .build()
+        .unwrap();
+    let running = begin(&[&path]).unwrap();
+    for _ in 0..2 {
+        let path = path.clone();
+        runtime.spawn(async move { drop(begin(&[&path])) });
+    }
+    std::thread::sleep(SOON);
+    let (done, other) = channel();
+    runtime.spawn(async move { done.send(()) });
+    let other = other.recv_timeout(Duration::from_secs(5));
+    drop(running);
+    assert!(other.is_ok());
+}
+
+/// After `IMG_2` and `IMG_3` became `IMG_1` and `IMG_2`, `IMG_2` is not the photo that was chosen.
+#[test]
+fn a_delete_that_waited_for_a_rename_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let photos = ["IMG_2.ARW", "IMG_3.ARW"].map(|name| photo(dir.path(), name));
+    let rename = begin_rename(&photos).unwrap();
+    let target = photos[0].clone();
+    let delete = on_thread(move || begin_removal(&[&target]).map(drop));
+    assert!(delete.recv_timeout(SOON).is_err());
+    rename_files_on_disk(&photos, "IMG_{sequence}", &Default::default()).unwrap();
+    assert_eq!(fs::read_to_string(&photos[0]).unwrap(), "IMG_3.ARW");
+    drop(rename);
+    assert_eq!(delete.recv_timeout(LATE).unwrap().unwrap_err(), RENAMED);
+    assert!(begin_removal(&photos).is_ok());
 }
 
 #[test]
@@ -87,7 +132,7 @@ fn an_action_that_hangs_gives_a_message_and_a_crashed_one_is_over() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().to_path_buf();
     let running = begin(&[&path]).unwrap();
-    let error = begin_within(Some(SOON), &[&path]).unwrap_err();
+    let error = begin_within(Some(SOON), &[&path], false).unwrap_err();
     assert_eq!(error, "Another file action is taking too long");
     drop(running);
 
@@ -97,7 +142,7 @@ fn an_action_that_hangs_gives_a_message_and_a_crashed_one_is_over() {
         panic!("a file action crashed");
     });
     assert!(crashed.join().is_err());
-    assert!(begin_within(Some(SOON), &[&path]).is_ok());
+    assert!(begin_within(Some(SOON), &[&path], false).is_ok());
 }
 
 /// An import starts its next photo right away; without a turn a rename would never get in.
@@ -116,9 +161,11 @@ fn a_waiting_action_comes_before_the_next_photo_of_an_import() {
             wait.recv().unwrap();
         }
     });
-    while !queue().entries.iter().any(|(entry, areas)| {
-        *entry > id && areas.iter().any(|area| area.overlaps(&Area::of(&target)))
-    }) {
+    while !queue()
+        .entries
+        .iter()
+        .any(|entry| entry.id > id && entry.areas.contains(&Area::Files(real_path(dir.path()))))
+    {
         std::thread::sleep(Duration::from_millis(1));
     }
     drop(first);
@@ -221,4 +268,39 @@ fn photos_and_their_folder_are_renamed_at_once() {
     let names = names(&dir.path().join("night"));
     assert_eq!(names.len(), 400);
     assert!(names.iter().all(|name| name.starts_with('P')), "{names:?}");
+}
+
+/// The commands need the running app, so this reads their source: an upstream merge must not drop
+/// the call that keeps them apart.
+#[test]
+fn every_command_that_moves_files_away_starts_a_file_action() {
+    let sources = [
+        include_str!("rapidroom_file_ops.rs"),
+        include_str!("file_ops.rs"),
+        include_str!("folders.rs"),
+    ];
+    for command in [
+        "rename_files",
+        "undo_last_rename",
+        "delete_files_from_disk",
+        "delete_files_with_associated",
+        "delete_files_by_choice",
+        "delete_files_permanently",
+        "rename_folder",
+        "delete_folder",
+        "delete_folder_permanently",
+        "move_folder",
+        "copy_folder",
+    ] {
+        let start = format!("fn {command}(");
+        let body = sources
+            .iter()
+            .find_map(|source| source.split_once(&start))
+            .and_then(|(_, rest)| rest.split("\n}\n").next())
+            .unwrap_or_else(|| panic!("{command} is gone"));
+        assert!(
+            body.contains("let _action") && body.contains("rapidroom_file_actions::begin"),
+            "{command} does not start a file action"
+        );
+    }
 }

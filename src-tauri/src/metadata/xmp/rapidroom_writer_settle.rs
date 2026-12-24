@@ -7,9 +7,12 @@ use crate::library::rapidroom_file_actions::lock_within;
 ///
 /// Can wait for a long time, so commands that call this must not run on the window's thread.
 pub fn settle_writes<P: AsRef<Path>>(targets: &[P]) -> Result<(), String> {
-    let saving = &crate::library::jpeg_culling::ACTION;
-    drop(lock_within(saving, SETTLE_WAIT).ok_or(TOO_LONG)?);
-    settle_within(SETTLE_WAIT, targets)
+    // Some commands call this on an async worker, which must stay free for the others.
+    tokio::task::block_in_place(|| {
+        let saving = &crate::library::jpeg_culling::ACTION;
+        drop(lock_within(saving, SETTLE_WAIT).ok_or(TOO_LONG)?);
+        settle_within(SETTLE_WAIT, targets)
+    })
 }
 
 const SETTLE_WAIT: Duration = Duration::from_secs(30);
@@ -128,6 +131,24 @@ mod tests {
         let nested = shoot.rated("a/day/IMG.ARW");
         settle(jpeg.parent().unwrap());
         assert!(!is_queued(&nested));
+    }
+
+    #[test]
+    fn a_rating_given_while_an_action_waits_is_saved_before_it_starts() {
+        use crate::library::rapidroom_file_actions::begin;
+        let shoot = Shoot::new();
+        let photo = shoot.dir.path().join("a/IMG.ARW");
+        fs::create_dir(photo.parent().unwrap()).unwrap();
+        let running = begin(&[&photo]).unwrap();
+        let target = photo.clone();
+        let waiting = std::thread::spawn(move || {
+            let _action = begin(&[&target]).unwrap();
+            is_queued(&target)
+        });
+        std::thread::sleep(Duration::from_millis(100));
+        shoot.rated("a/IMG.ARW");
+        drop(running);
+        assert!(!waiting.join().unwrap());
     }
 
     #[test]

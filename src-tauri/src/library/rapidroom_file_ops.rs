@@ -666,7 +666,7 @@ pub(crate) fn move_files_and_update_references(
     with_move_lock(|| {
         let mut targets: Vec<PathBuf> = source_paths.iter().map(PathBuf::from).collect();
         targets.push(Path::new(destination_folder).join("moved"));
-        let _action = rapidroom_file_actions::begin(&targets)?;
+        let _action = rapidroom_file_actions::begin_removal(&targets)?;
         let (renames, mut result) = move_files_locked(
             source_paths,
             destination_folder,
@@ -1430,7 +1430,7 @@ pub fn rename_files(
     app_handle: AppHandle,
 ) -> Result<RenameOutcome, String> {
     let _rename = rapidroom_file_actions::lock_rename(&RENAME_LOCK)?;
-    let _action = rapidroom_file_actions::begin(&paths)?;
+    let _action = rapidroom_file_actions::begin_rename(&paths)?;
     let intent_path = rename_intent_path(&app_handle)?;
     recover_rename(&app_handle, &intent_path)?;
     let outcome = rename_files_on_disk_with_intent(
@@ -1477,7 +1477,7 @@ pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> 
     let _rename = rapidroom_file_actions::lock_rename(&RENAME_LOCK)?;
     // A pending project save would write the project back under the name it is moved away from.
     let _action =
-        rapidroom_file_actions::begin(&renamed_files(&rename_journal_path(&app_handle)?))?;
+        rapidroom_file_actions::begin_rename(&renamed_files(&rename_journal_path(&app_handle)?))?;
     let intent_path = rename_intent_path(&app_handle)?;
     recover_rename(&app_handle, &intent_path)?;
     let outcome =
@@ -4559,7 +4559,7 @@ pub fn delete_files_by_choice(
         return Err("Delete choices do not apply to Immich photos. Nothing was deleted.".into());
     }
     crate::library::sidecars::ensure_online(&paths)?;
-    let _action = crate::library::rapidroom_file_actions::begin(&expected_files)?;
+    let _action = crate::library::rapidroom_file_actions::begin_removal(&expected_files)?;
     let index = crate::export::derivatives::DerivativeIndex::load();
     let plan = crate::library::delete_choices::confirm_delete_choice(
         &paths,
@@ -4595,7 +4595,7 @@ pub fn delete_files_permanently(
         }
         ensure_card_writable(file)?;
     }
-    let _action = crate::library::rapidroom_file_actions::begin(&files)?;
+    let _action = crate::library::rapidroom_file_actions::begin_removal(&files)?;
     let failed = rapidroom_delete::delete_permanently(&files);
     let failed_paths: Vec<PathBuf> = failed.iter().map(|(path, _)| path.clone()).collect();
     let requests: HashSet<String> = requests.into_iter().collect();
