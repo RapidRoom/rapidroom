@@ -48,6 +48,9 @@
   },
   "adjustments": {
     "color": {
+      "grading": {
+        "midtones": "Střední"
+      },
       "whiteBalancePreset": {
         "label": "VB",
         "history": "Vyvážení bílé: {{preset}}",
@@ -71,7 +74,7 @@
         "renameTitle": "Přejmenování předvolby křivky",
         "save": "Uložit předvolbu křivky",
         "saveTitle": "Uložení předvolby křivky",
-        "select": "Použít předvolbu křivky…"
+        "select": "Předvolba křivky…"
       }
     },
     "details": {
@@ -315,7 +318,8 @@
         "phiGrid": {
           "name": "Mřížka Phi"
         }
-      }
+      },
+      "title": "Ořez"
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking vyžaduje přímé vykreslování WGPU (Nastavení › Zpracování › Přímé vykreslování WGPU).",
@@ -361,6 +365,7 @@
       "newXmp": "Uložit novou předvolbu XMP (Ctrl+Shift+N)",
       "recentFolder": "Nedávno použité",
       "search": "Hledat předvolby nebo skupiny",
+      "title": "Presety",
       "tooltips": {
         "favorite": "Přidat do oblíbených",
         "unfavorite": "Odebrat z oblíbených"
@@ -376,6 +381,7 @@
       "clear": "Zrušit referenci",
       "close": "Zavřít referenční zobrazení",
       "readOnly": "Pouze pro čtení",
+      "reference": "Reference",
       "replace": "Vybrat jinou referenci",
       "unavailable": "Referenční snímek není k dispozici",
       "active": "Aktivní",
@@ -397,6 +403,9 @@
       "connection": {
         "backendLabel": "AI backend:",
         "cloudLabel": "Cloudová AI:"
+      },
+      "settings": {
+        "selectionPropertiesTitle": "Volby výběru"
       }
     },
     "toasts": {
@@ -546,7 +555,7 @@
       "badge": "Režim karty · pouze pro čtení",
       "badgeDetail": "Na tuto kartu se nic nezapisuje",
       "badgeTooltip": "RapidRoom na tuto kartu nikdy nezapisuje: žádné doprovodné soubory, soubory XMP, přejmenování ani mazání. Úpravy zůstávají v paměti, dokud fotky neimportujete.",
-      "browse": "Bezpečně procházet paměťovou kartu",
+      "browse": "Bezpečně projít kartu",
       "browseFailed": "Kartu se nepodařilo projít: {{error}}",
       "browseTooltip": "Procházet paměťovou kartu pouze pro čtení",
       "editNotSaved": "Režim karty je pouze pro čtení: úpravy zůstávají v paměti a na kartu se neukládají. Chcete-li je zachovat, fotku importujte.",
@@ -570,7 +579,8 @@
         "matchExactlyTooltip": "Zobrazuje pouze toto hodnocení. Kliknutím zahrnete i vyšší hodnocení.",
         "oneOnly": "Pouze 1",
         "threeOnly": "Pouze 3",
-        "twoOnly": "Pouze 2"
+        "twoOnly": "Pouze 2",
+        "unrated": "Nehodnocené"
       }
     },
     "header": {
@@ -612,6 +622,7 @@
       "total_other": "{{count}} fotek"
     },
     "splash": {
+      "brand": "RapidRoom",
       "communityBuildOf": "komunitní sestavení aplikace",
       "photoBy": "Foto:",
       "rapidroomVersion": "RapidRoom {{version}}",
@@ -1308,7 +1319,11 @@
     "export": {
       "fps": "{{fps}} sn./s"
     },
+    "mixer": {
+      "integrated": "Celková"
+    },
     "timeline": {
+      "main": "V1",
       "quality": {
         "auto": "Automaticky"
       }
@@ -1387,7 +1402,8 @@
   },
   "masks": {
     "types": {
-      "polygon": "Mnohoúhelník"
+      "liquify": "Zkapal\u00adnění",
+      "polygon": "Mnoho\u00adúhelník"
     }
   },
   "printProof": {

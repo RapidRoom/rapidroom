@@ -38,10 +38,13 @@
   },
   "adjustments": {
     "color": {
+      "grading": {
+        "midtones": "Mitten"
+      },
       "whiteBalancePreset": {
         "label": "WA",
         "history": "Weißabgleich: {{preset}}",
-        "asShot": "Wie aufgenommen",
+        "asShot": "Aufnahme",
         "custom": "Benutzerdefiniert",
         "daylight": "Tageslicht",
         "cloudy": "Bewölkt",
@@ -61,7 +64,7 @@
         "renameTitle": "Kurvenvorgabe umbenennen",
         "save": "Kurvenvorgabe speichern",
         "saveTitle": "Kurvenvorgabe speichern",
-        "select": "Kurvenvorgabe anwenden…"
+        "select": "Kurvenvorgabe…"
       }
     },
     "details": {
@@ -77,7 +80,8 @@
       "defringePurpleHueHi": "Violetter Farbton bis",
       "defringePurpleHueLo": "Violetter Farbton von",
       "quickNoiseReduction": "Schnelle Rauschreduzierung (einfach)",
-      "removeChromaticAberration": "Chromatische Aberration entfernen"
+      "removeChromaticAberration": "Chromatische Aberration entfernen",
+      "shakeReduction": "Entwackeln"
     },
     "effects": {
       "relightLimit": "„Neu beleuchten“ verwendet höchstens {{max}} Lichter."
@@ -277,9 +281,18 @@
     "unmark": "Entrauschen-Vormerkung entfernen"
   },
   "editor": {
+    "adjustments": {
+      "title": "Anpassen"
+    },
     "afPoints": "AF-Punkte",
     "afPointsNone": "Keine AF-Punkte gespeichert",
     "affectedAreas": "Betroffene Bereiche",
+    "ai": {
+      "settings": {
+        "componentPropertiesTitle": "{{name}}-Optionen",
+        "selectionPropertiesTitle": "Auswahloptionen"
+      }
+    },
     "crop": {
       "presets": {
         "instagramGrid": {
@@ -313,6 +326,8 @@
         "unfold": "Liste ausklappen"
       },
       "settings": {
+        "componentPropertiesTitle": "{{name}}-Optionen",
+        "maskPropertiesTitle": "Maskenoptionen",
         "refineEdge": "Kante verbessern",
         "refineEdgeTooltip": "Passt die Kante der ganzen Maske an die Kanten im Foto an. 0 ist aus.",
         "showOverlay": "Überlagerung anzeigen",
@@ -340,6 +355,7 @@
       "newXmp": "Neue XMP-Vorgabe speichern (Strg+Umschalt+N)",
       "recentFolder": "Zuletzt verwendet",
       "search": "Vorgaben oder Gruppen suchen",
+      "title": "Presets",
       "tooltips": {
         "favorite": "Zu Favoriten hinzufügen",
         "unfavorite": "Aus Favoriten entfernen"
@@ -509,7 +525,7 @@
       "badge": "Kartenmodus · schreibgeschützt",
       "badgeDetail": "Auf diese Karte wird nichts geschrieben",
       "badgeTooltip": "RapidRoom schreibt nie auf diese Karte: keine Begleitdateien, keine XMP-Dateien, keine Umbenennungen oder Löschungen. Bearbeitungen bleiben im Arbeitsspeicher, bis du die Fotos importierst.",
-      "browse": "Speicherkarte sicher durchsuchen",
+      "browse": "Karte sicher durchsuchen",
       "browseFailed": "Die Karte konnte nicht durchsucht werden: {{error}}",
       "browseTooltip": "Speicherkarte schreibgeschützt durchsuchen",
       "editNotSaved": "Der Kartenmodus ist schreibgeschützt: Bearbeitungen bleiben im Arbeitsspeicher und werden nicht auf der Karte gespeichert. Importiere das Foto, um sie zu behalten.",
@@ -525,7 +541,8 @@
         "matchExactlyTooltip": "Zeigt nur diese Bewertung. Klicken, um höhere Bewertungen einzuschließen.",
         "oneOnly": "Nur 1",
         "threeOnly": "Nur 3",
-        "twoOnly": "Nur 2"
+        "twoOnly": "Nur 2",
+        "unrated": "Unbewertete"
       },
       "sharpness": {
         "title": "Nach Schärfe filtern",
@@ -539,7 +556,8 @@
     "header": {
       "search": {
         "editFilter": "Filter {{filter}} bearbeiten",
-        "removeFilter": "Filter {{filter}} entfernen"
+        "removeFilter": "Filter {{filter}} entfernen",
+        "searchOrQuery": "Suchen oder Abfrage"
       }
     },
     "import": {
@@ -1220,13 +1238,28 @@
     },
     "inspector": {
       "highCut": "Tiefpass",
-      "lowCut": "Hochpass"
+      "lowCut": "Hochpass",
+      "types": {
+        "adjustment": "Einstel\u00adlungs\u00adebene"
+      }
     },
     "reframe": {
       "progress": "Wird reframt… {{percent}}%"
     },
     "gpuRenderer": {
       "message": "Die Videobearbeitung benötigt {{setting}}. Aktiviere es unter {{settings}} › {{category}} und starte RapidRoom neu."
+    },
+    "thumbnail": {
+      "fromFrame": "Frame als Vorschaubild"
+    },
+    "timeline": {
+      "adjustmentLayer": "Einstel\u00adlungs\u00adebene",
+      "main": "V1"
+    },
+    "transitions": {
+      "dipToBlack": "Schwarz\u00adblende",
+      "lumaFade": "Luma-Über\u00adblendung",
+      "shake": "Erschüt\u00adterung"
     }
   },
   "ui": {
@@ -1286,7 +1319,11 @@
   },
   "masks": {
     "types": {
-      "polygon": "Polygon"
+      "foreground": "Vorder\u00adgrund",
+      "liquify": "Verflüs\u00adsigen",
+      "pen": "Stift",
+      "polygon": "Polygon",
+      "retouch": "Retusche"
     }
   },
   "printProof": {

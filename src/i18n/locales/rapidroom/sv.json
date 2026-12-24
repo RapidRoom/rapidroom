@@ -37,7 +37,15 @@
     "smoothness": "Mjukhet"
   },
   "adjustments": {
+    "basic": {
+      "mappers": {
+        "basic": "Standard"
+      }
+    },
     "color": {
+      "grading": {
+        "midtones": "Mellan"
+      },
       "whiteBalancePreset": {
         "label": "VB",
         "history": "Vitbalans: {{preset}}",
@@ -61,7 +69,7 @@
         "renameTitle": "Byt namn på kurvförinställning",
         "save": "Spara kurvförinställning",
         "saveTitle": "Spara kurvförinställning",
-        "select": "Tillämpa kurvförinställning…"
+        "select": "Kurvförval…"
       }
     },
     "details": {
@@ -280,9 +288,20 @@
     "unmark": "Ta bort märkning för brusreducering"
   },
   "editor": {
+    "adjustments": {
+      "sections": {
+        "basic": "Bas"
+      }
+    },
     "afPoints": "AF-punkter",
     "afPointsNone": "Inga AF-punkter registrerade",
     "affectedAreas": "Berörda områden",
+    "ai": {
+      "settings": {
+        "componentPropertiesTitle": "{{name}}: val",
+        "selectionPropertiesTitle": "Markering"
+      }
+    },
     "crop": {
       "presets": {
         "instagramGrid": {
@@ -297,7 +316,8 @@
           "desc": "Instagram Stories 9:16",
           "name": "Instagram 9:16"
         }
-      }
+      },
+      "title": "Beskärning"
     },
     "focusPeaking": "Fokusmarkering",
     "focusPeakingNeedsWgpu": "Fokusmarkering kräver direktrendering med WGPU (Inställningar › Bearbetning › Direktrendering med WGPU).",
@@ -316,6 +336,8 @@
         "unfold": "Fäll ut listan"
       },
       "settings": {
+        "componentPropertiesTitle": "{{name}}: val",
+        "maskPropertiesTitle": "Maskval",
         "refineEdge": "Förfina kant",
         "refineEdgeTooltip": "Anpassar hela maskens kant till kanterna i fotot. 0 är av.",
         "showOverlay": "Visa överlägg",
@@ -343,6 +365,7 @@
       "newXmp": "Spara ny XMP-förinställning (Ctrl+Skift+N)",
       "recentFolder": "Senast använda",
       "search": "Sök förinställningar eller grupper",
+      "title": "Förval",
       "tooltips": {
         "favorite": "Lägg till i favoriter",
         "unfavorite": "Ta bort från favoriter"
@@ -512,7 +535,7 @@
       "badge": "Kortläge · skrivskyddat",
       "badgeDetail": "Inget skrivs till det här kortet",
       "badgeTooltip": "RapidRoom skriver aldrig till det här kortet: inga metadatafiler, XMP-filer, namnbyten eller raderingar. Redigeringar ligger kvar i minnet tills du importerar fotona.",
-      "browse": "Bläddra säkert på ett minneskort",
+      "browse": "Bläddra säkert i kortet",
       "browseFailed": "Kunde inte bläddra på kortet: {{error}}",
       "browseTooltip": "Bläddra skrivskyddat på ett minneskort",
       "editNotSaved": "Kortläget är skrivskyddat: redigeringar ligger kvar i minnet och sparas inte på kortet. Importera fotot för att behålla dem.",
@@ -528,7 +551,8 @@
         "matchExactlyTooltip": "Visar bara det här betyget. Klicka för att ta med högre betyg.",
         "oneOnly": "Endast 1",
         "threeOnly": "Endast 3",
-        "twoOnly": "Endast 2"
+        "twoOnly": "Endast 2",
+        "unrated": "Utan betyg"
       },
       "sharpness": {
         "title": "Filtrera efter skärpa",
@@ -1231,6 +1255,9 @@
     "inspector": {
       "curves": {
         "jumpCut": "Hoppklipp"
+      },
+      "types": {
+        "adjustment": "Juste\u00adrings\u00adlager"
       }
     },
     "timelapse": {
@@ -1240,6 +1267,13 @@
     },
     "gpuRenderer": {
       "message": "Videoredigering kräver {{setting}}. Aktivera det under {{settings}} › {{category}} och starta om RapidRoom."
+    },
+    "timeline": {
+      "adjustmentLayer": "Juste\u00adrings\u00adlager",
+      "main": "V1"
+    },
+    "transitions": {
+      "zoomBlur": "Zoom\u00adoskärpa"
     }
   },
   "ui": {
@@ -1304,7 +1338,9 @@
   },
   "masks": {
     "types": {
-      "polygon": "Polygon"
+      "polygon": "Polygon",
+      "quickEraser": "Snabb\u00adsudd",
+      "retouch": "Retusch"
     }
   },
   "printProof": {

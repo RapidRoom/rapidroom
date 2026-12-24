@@ -1,6 +1,9 @@
 {
   "adjustments": {
     "color": {
+      "grading": {
+        "midtones": "المتوسطة"
+      },
       "toggleMixerExpanded": "خلاط الألوان الموسّع",
       "whiteBalancePreset": {
         "asShot": "كما التُقطت",
@@ -24,7 +27,7 @@
         "renameTitle": "إعادة تسمية الإعداد المسبق للمنحنى",
         "save": "حفظ الإعداد المسبق للمنحنى",
         "saveTitle": "حفظ الإعداد المسبق للمنحنى",
-        "select": "تطبيق إعداد مسبق للمنحنى…"
+        "select": "إعداد المنحنى…"
       }
     },
     "details": {
@@ -405,6 +408,7 @@
       "newXmp": "حفظ إعداد XMP مسبق جديد (Ctrl+Shift+N)",
       "recentFolder": "المستخدمة مؤخرًا",
       "search": "البحث في الإعدادات المسبقة أو المجموعات",
+      "title": "القوالب",
       "tooltips": {
         "favorite": "إضافة إلى المفضلة",
         "unfavorite": "إزالة من المفضلة"
@@ -1421,6 +1425,9 @@
   "video": {
     "gpuRenderer": {
       "message": "يحتاج تحرير الفيديو إلى {{setting}}. فعّله من {{settings}} › {{category}}، ثم أعد تشغيل RapidRoom."
+    },
+    "timeline": {
+      "main": "V1"
     }
   }
 }

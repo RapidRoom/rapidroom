@@ -24,7 +24,7 @@
         "renameTitle": "Eğri Ön Ayarını Yeniden Adlandır",
         "save": "Eğri ön ayarını kaydet",
         "saveTitle": "Eğri Ön Ayarını Kaydet",
-        "select": "Eğri ön ayarı uygula…"
+        "select": "Eğri ön ayarı…"
       }
     },
     "details": {
@@ -309,6 +309,12 @@
     "afPoints": "AF noktaları",
     "afPointsNone": "Kayıtlı AF noktası yok",
     "affectedAreas": "Etkilenen alanlar",
+    "ai": {
+      "inpaintingTitle": "Onarım",
+      "settings": {
+        "selectionPropertiesTitle": "Seçim"
+      }
+    },
     "crop": {
       "presets": {
         "instagramGrid": {
@@ -370,6 +376,7 @@
       "newXmp": "Yeni XMP ön ayarı kaydet (Ctrl+Shift+N)",
       "recentFolder": "Son kullanılanlar",
       "search": "Ön ayarlarda veya gruplarda ara",
+      "title": "Presetler",
       "tooltips": {
         "favorite": "Favorilere ekle",
         "unfavorite": "Favorilerden kaldır"
@@ -547,12 +554,14 @@
         "title": "Keskinliğe Göre Filtrele"
       },
       "rating": {
+        "all": "Tümü",
         "fourOnly": "Yalnızca 4",
         "matchAtLeastTooltip": "Bu puan ve üzeri gösteriliyor. Yalnızca bu puanı göstermek için tıklayın.",
         "matchExactlyTooltip": "Yalnızca bu puan gösteriliyor. Daha yüksek puanları da dahil etmek için tıklayın.",
         "oneOnly": "Yalnızca 1",
         "threeOnly": "Yalnızca 3",
-        "twoOnly": "Yalnızca 2"
+        "twoOnly": "Yalnızca 2",
+        "unrated": "Puansız"
       }
     },
     "header": {
@@ -731,6 +740,7 @@
   },
   "masks": {
     "types": {
+      "liquify": "Sıvı\u00adlaştırma",
       "polygon": "Çokgen"
     }
   },
@@ -1287,6 +1297,12 @@
     },
     "gpuRenderer": {
       "message": "Video düzenleme için {{setting}} gerekir. {{settings}} › {{category}} bölümünden açın, ardından RapidRoom'u yeniden başlatın."
+    },
+    "timeline": {
+      "main": "V1"
+    },
+    "transitions": {
+      "zoomBlur": "Yakınlaş\u00adtırma Bulanıklığı"
     }
   },
   "windowControls": {

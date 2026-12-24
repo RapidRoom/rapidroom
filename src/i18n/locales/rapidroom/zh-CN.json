@@ -1193,6 +1193,9 @@
     },
     "gpuRenderer": {
       "message": "视频编辑需要{{setting}}。请在 {{settings}} › {{category}} 中开启，然后重新启动 RapidRoom。"
+    },
+    "timeline": {
+      "main": "V1"
     }
   },
   "ui": {

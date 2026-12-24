@@ -43,6 +43,9 @@
   },
   "adjustments": {
     "color": {
+      "grading": {
+        "midtones": "Mitjans"
+      },
       "whiteBalancePreset": {
         "label": "BB",
         "history": "Balanç de blancs: {{preset}}",
@@ -66,7 +69,7 @@
         "renameTitle": "Reanomenar l'ajust preestablert de corba",
         "save": "Desar l'ajust preestablert de corba",
         "saveTitle": "Desar l'ajust preestablert de corba",
-        "select": "Aplicar un ajust preestablert de corba…"
+        "select": "Ajust de corba…"
       }
     },
     "details": {
@@ -288,6 +291,12 @@
     "afPoints": "Punts AF",
     "afPointsNone": "No hi ha cap punt AF registrat",
     "affectedAreas": "Zones afectades",
+    "ai": {
+      "settings": {
+        "componentPropertiesTitle": "Opcions: {{name}}",
+        "selectionPropertiesTitle": "Selecció"
+      }
+    },
     "crop": {
       "presets": {
         "instagramGrid": {
@@ -302,12 +311,14 @@
           "desc": "Històries d'Instagram 9:16",
           "name": "Instagram 9:16"
         }
-      }
+      },
+      "title": "Retallar"
     },
     "focusPeaking": "Ressaltat de l'enfocament",
     "focusPeakingNeedsWgpu": "El ressaltat de l'enfocament necessita la renderització directa WGPU (Configuració › Processament › Renderització directa WGPU).",
     "highlightClipping": "Retall de les altes llums",
     "masks": {
+      "maskingTitle": "Màscares",
       "params": {
         "intensity": "Intensitat",
         "pressure": "Pressió"
@@ -321,6 +332,8 @@
         "unfold": "Desplegar la llista"
       },
       "settings": {
+        "componentPropertiesTitle": "Opcions: {{name}}",
+        "maskPropertiesTitle": "Màscara",
         "refineEdge": "Refina la vora",
         "refineEdgeTooltip": "Ajusta la vora de tota la màscara a les vores de la foto. 0 la desactiva.",
         "showOverlay": "Mostrar la superposició",
@@ -351,6 +364,7 @@
       "newXmp": "Desar un ajust preestablert XMP nou (Ctrl+Maj+N)",
       "recentFolder": "Usats recentment",
       "search": "Cercar ajustos preestablerts o grups",
+      "title": "Presets",
       "tooltips": {
         "favorite": "Afegeix als preferits",
         "unfavorite": "Treu dels preferits"
@@ -524,7 +538,7 @@
       "badge": "Mode targeta · només lectura",
       "badgeDetail": "No s'escriu res en aquesta targeta",
       "badgeTooltip": "RapidRoom no escriu mai en aquesta targeta: no crea fitxers sidecar ni XMP, no reanomena ni elimina. Les edicions es queden a la memòria fins que importeu les fotos.",
-      "browse": "Explorar una targeta de memòria de manera segura",
+      "browse": "Explorar targeta sense risc",
       "browseFailed": "No s'ha pogut explorar la targeta: {{error}}",
       "browseTooltip": "Explorar una targeta de memòria en mode només lectura",
       "editNotSaved": "El mode targeta és només de lectura: les edicions es queden a la memòria i no es desen a la targeta. Importeu la foto per conservar-les.",
@@ -535,12 +549,14 @@
         "unflagged": "Sense marca"
       },
       "rating": {
+        "all": "Totes",
         "fourOnly": "Només 4",
         "matchAtLeastTooltip": "Es mostra aquesta valoració i superiors. Feu clic per mostrar només aquesta valoració.",
         "matchExactlyTooltip": "Es mostra només aquesta valoració. Feu clic per incloure valoracions superiors.",
         "oneOnly": "Només 1",
         "threeOnly": "Només 3",
-        "twoOnly": "Només 2"
+        "twoOnly": "Només 2",
+        "unrated": "Sense nota"
       },
       "sharpness": {
         "title": "Filtra per nitidesa",
@@ -1263,6 +1279,17 @@
         "jumpCut": "Jump cut"
       }
     },
+    "mixer": {
+      "integrated": "Integr.",
+      "momentary": "Instant.",
+      "shortTerm": "Curt"
+    },
+    "thumbnail": {
+      "fromFrame": "Fotograma com a miniatura"
+    },
+    "timeline": {
+      "main": "V1"
+    },
     "titles": {
       "presets": {
         "minimal": "Minimalista"
@@ -1274,9 +1301,15 @@
     },
     "gpuRenderer": {
       "message": "L'edició de vídeo necessita {{setting}}. Activa-ho a {{settings}} › {{category}} i reinicia RapidRoom."
+    },
+    "transitions": {
+      "zoomBlur": "Desen\u00adfocament de zoom"
     }
   },
   "ui": {
+    "exportPresets": {
+      "placeholder": "Tria un ajust..."
+    },
     "waveform": {
       "maskBadge": "Màscara",
       "tooltips": {
@@ -1337,7 +1370,9 @@
   },
   "masks": {
     "types": {
-      "polygon": "Polígon"
+      "luminance": "Lumi\u00adnància",
+      "polygon": "Polígon",
+      "quickEraser": "Goma ràpida"
     }
   },
   "printProof": {

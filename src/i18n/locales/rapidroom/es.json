@@ -43,6 +43,10 @@
   },
   "adjustments": {
     "color": {
+      "grading": {
+        "highlights": "Luces",
+        "midtones": "Medios"
+      },
       "whiteBalancePreset": {
         "label": "BB",
         "history": "Balance de blancos: {{preset}}",
@@ -71,7 +75,7 @@
         "renameTitle": "Renombrar ajuste preestablecido de curva",
         "save": "Guardar ajuste preestablecido de curva",
         "saveTitle": "Guardar ajuste preestablecido de curva",
-        "select": "Aplicar ajuste preestablecido de curva…"
+        "select": "Ajuste de curva…"
       }
     },
     "details": {
@@ -293,6 +297,12 @@
     "afPoints": "Puntos AF",
     "afPointsNone": "No hay puntos AF registrados",
     "affectedAreas": "Zonas afectadas",
+    "ai": {
+      "settings": {
+        "componentPropertiesTitle": "Opciones: {{name}}",
+        "selectionPropertiesTitle": "Selección"
+      }
+    },
     "crop": {
       "presets": {
         "instagramGrid": {
@@ -307,12 +317,14 @@
           "desc": "Historias de Instagram 9:16",
           "name": "Instagram 9:16"
         }
-      }
+      },
+      "title": "Recorte"
     },
     "focusPeaking": "Realce de enfoque",
     "focusPeakingNeedsWgpu": "El realce de enfoque necesita el renderizado directo WGPU (Ajustes › Procesamiento › Renderizado directo WGPU).",
     "highlightClipping": "Recorte de iluminaciones",
     "masks": {
+      "maskingTitle": "Máscaras",
       "params": {
         "intensity": "Intensidad",
         "pressure": "Presión"
@@ -326,6 +338,8 @@
         "unfold": "Expandir la lista"
       },
       "settings": {
+        "componentPropertiesTitle": "Opciones: {{name}}",
+        "maskPropertiesTitle": "Máscara",
         "refineEdge": "Refinar borde",
         "refineEdgeTooltip": "Ajusta el borde de toda la máscara a los bordes de la foto. 0 lo desactiva.",
         "showOverlay": "Mostrar superposición",
@@ -355,7 +369,8 @@
       "lightroomXmp": "Exportar XMP de Lightroom…",
       "newXmp": "Guardar nuevo ajuste preestablecido XMP (Ctrl+Mayús+N)",
       "recentFolder": "Usados recientemente",
-      "search": "Buscar ajustes preestablecidos o grupos",
+      "search": "Buscar preajustes o grupos",
+      "title": "Presets",
       "tooltips": {
         "favorite": "Añadir a favoritos",
         "unfavorite": "Quitar de favoritos"
@@ -529,7 +544,7 @@
       "badge": "Modo tarjeta · solo lectura",
       "badgeDetail": "No se escribe nada en esta tarjeta",
       "badgeTooltip": "RapidRoom nunca escribe en esta tarjeta: no crea archivos sidecar ni XMP, no renombra ni elimina. Las ediciones se quedan en la memoria hasta que importes las fotos.",
-      "browse": "Explorar una tarjeta de memoria de forma segura",
+      "browse": "Explorar tarjeta sin riesgo",
       "browseFailed": "Error al explorar la tarjeta: {{error}}",
       "browseTooltip": "Explorar una tarjeta de memoria en modo de solo lectura",
       "editNotSaved": "El modo tarjeta es de solo lectura: las ediciones se quedan en la memoria y no se guardan en la tarjeta. Importa la foto para conservarlas.",
@@ -540,12 +555,14 @@
         "unflagged": "Sin marca"
       },
       "rating": {
+        "all": "Todas",
         "fourOnly": "Solo 4",
         "matchAtLeastTooltip": "Se muestra esta valoración y superiores. Haz clic para mostrar solo esta valoración.",
         "matchExactlyTooltip": "Se muestra solo esta valoración. Haz clic para incluir valoraciones superiores.",
         "oneOnly": "Solo 1",
         "threeOnly": "Solo 3",
-        "twoOnly": "Solo 2"
+        "twoOnly": "Solo 2",
+        "unrated": "Sin puntuar"
       },
       "sharpness": {
         "title": "Filtrar por nitidez",
@@ -1273,15 +1290,29 @@
         "jumpCut": "Jump cut"
       }
     },
+    "mixer": {
+      "integrated": "Integr.",
+      "momentary": "Instant.",
+      "shortTerm": "Corto"
+    },
+    "thumbnail": {
+      "fromFrame": "Fotograma como miniatura"
+    },
     "timelapse": {
       "photoCount_one": "{{count}} foto",
       "summary_one": "{{count}} foto · {{duration}}"
     },
     "gpuRenderer": {
       "message": "La edición de vídeo necesita {{setting}}. Actívalo en {{settings}} › {{category}} y reinicia RapidRoom."
+    },
+    "timeline": {
+      "main": "V1"
     }
   },
   "ui": {
+    "exportPresets": {
+      "placeholder": "Elegir preajuste..."
+    },
     "waveform": {
       "maskBadge": "Máscara",
       "tooltips": {
@@ -1342,7 +1373,10 @@
   },
   "masks": {
     "types": {
-      "polygon": "Polígono"
+      "depth": "Profun\u00addidad",
+      "luminance": "Lumi\u00adnancia",
+      "polygon": "Polígono",
+      "rectangle": "Rectán\u00adgulo"
     }
   },
   "printProof": {

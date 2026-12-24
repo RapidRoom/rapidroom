@@ -48,10 +48,13 @@
   },
   "adjustments": {
     "color": {
+      "grading": {
+        "highlights": "Šviesos"
+      },
       "whiteBalancePreset": {
         "label": "BB",
         "history": "Baltos spalvos balansas: {{preset}}",
-        "asShot": "Kaip fotografuota",
+        "asShot": "Kaip kadre",
         "custom": "Pasirinktinis",
         "daylight": "Dienos šviesa",
         "cloudy": "Debesuota",
@@ -71,7 +74,7 @@
         "renameTitle": "Kreivės nustatymo pervadinimas",
         "save": "Išsaugoti kreivės nustatymą",
         "saveTitle": "Kreivės nustatymo išsaugojimas",
-        "select": "Taikyti kreivės nustatymą…"
+        "select": "Kreivės šablonas…"
       }
     },
     "details": {
@@ -291,9 +294,21 @@
     }
   },
   "editor": {
+    "adjustments": {
+      "sections": {
+        "basic": "Pagrindai"
+      },
+      "title": "Korekcija"
+    },
     "afPoints": "AF taškai",
     "afPointsNone": "AF taškų neužfiksuota",
     "affectedAreas": "Paveiktos sritys",
+    "ai": {
+      "inpaintingTitle": "Užpildymas",
+      "settings": {
+        "selectionPropertiesTitle": "Pasirinkimas"
+      }
+    },
     "crop": {
       "presets": {
         "instagramGrid": {
@@ -307,8 +322,12 @@
         "instagramStories": {
           "desc": "„Instagram Stories“ 9:16",
           "name": "Instagram 9:16"
+        },
+        "original": {
+          "name": "Pradinis"
         }
-      }
+      },
+      "title": "Kadravimas"
     },
     "focusPeaking": "Fokusavimo paryškinimas",
     "focusPeakingNeedsWgpu": "Fokusavimo paryškinimui reikia tiesioginio WGPU atvaizdavimo (Nustatymai › Apdorojimas › Tiesioginis WGPU atvaizdavimas).",
@@ -355,6 +374,7 @@
       "newXmp": "Išsaugoti naują XMP nustatymą (Ctrl+Shift+N)",
       "recentFolder": "Neseniai naudoti",
       "search": "Ieškoti nustatymų ar grupių",
+      "title": "Šablonai",
       "tooltips": {
         "favorite": "Pridėti į mėgstamiausius",
         "unfavorite": "Pašalinti iš mėgstamiausių"
@@ -384,6 +404,9 @@
     "pasteSkippedLoading": "Į dar atveriamą nuotrauką neįklijuota. Įklijuokite dar kartą, kai ji bus įkelta.",
     "toasts": {
       "embeddedPreview": "RapidRoom nepavyko iškoduoti šio RAW failo, todėl matote ir redaguojate įterptą fotoaparato JPEG peržiūrą. Tikėkitės prastesnės kokybės ir mažesnės redagavimo atsargos nei tikro RAW."
+    },
+    "viewer": {
+      "windowTitle": "RapidRoom žiūryklė"
     }
   },
   "errorBoundary": {
@@ -496,7 +519,7 @@
       "badge": "Kortelės režimas · tik skaityti",
       "badgeDetail": "Į šią kortelę niekas neįrašoma",
       "badgeTooltip": "„RapidRoom“ niekada nieko neįrašo į šią kortelę: jokių šalutinių ar XMP failų, jokio pervadinimo ar trynimo. Pakeitimai lieka atmintyje, kol importuosite nuotraukas.",
-      "browse": "Saugiai naršyti atminties kortelę",
+      "browse": "Saugiai naršyti kortelę",
       "browseFailed": "Nepavyko peržiūrėti kortelės: {{error}}",
       "browseTooltip": "Naršyti atminties kortelę tik skaitymui",
       "editNotSaved": "Kortelės režimas yra tik skaityti: pakeitimai lieka atmintyje ir į kortelę neįrašomi. Importuokite nuotrauką, kad juos išsaugotumėte.",
@@ -520,7 +543,8 @@
         "matchExactlyTooltip": "Rodomas tik šis įvertinimas. Spustelėkite, kad būtų įtraukti ir aukštesni.",
         "oneOnly": "Tik 1",
         "threeOnly": "Tik 3",
-        "twoOnly": "Tik 2"
+        "twoOnly": "Tik 2",
+        "unrated": "Neįvertintos"
       }
     },
     "header": {
@@ -562,6 +586,7 @@
       "total_other": "{{count}} nuotraukų"
     },
     "splash": {
+      "brand": "RapidRoom",
       "communityBuildOf": "bendruomenės versija, pagrindas –",
       "photoBy": "Nuotraukos autorius:",
       "rapidroomVersion": "RapidRoom {{version}}",
@@ -1212,9 +1237,11 @@
       "fps": "{{fps}} kadr./s"
     },
     "mixer": {
-      "master": "Pagrindinis"
+      "master": "Pagrindinis",
+      "shortTerm": "Trumpas"
     },
     "timeline": {
+      "main": "V1",
       "quality": {
         "auto": "Automatinė"
       }
@@ -1298,6 +1325,9 @@
     "treatment": "Apdorojimas"
   },
   "ui": {
+    "exportPresets": {
+      "placeholder": "Pasirinkite šabloną..."
+    },
     "waveform": {
       "maskBadge": "Kaukė",
       "tooltips": {
@@ -1362,7 +1392,9 @@
   },
   "masks": {
     "types": {
-      "polygon": "Daugiakampis"
+      "polygon": "Daugia\u00adkampis",
+      "rectangle": "Stačia\u00adkampis",
+      "retouch": "Retušas"
     }
   },
   "printProof": {

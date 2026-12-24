@@ -56,7 +56,7 @@
         "renameTitle": "カーブプリセット名の変更",
         "save": "カーブプリセットを保存",
         "saveTitle": "カーブプリセットの保存",
-        "select": "カーブプリセットを適用…"
+        "select": "カーブプリセット…"
       }
     },
     "details": {
@@ -269,9 +269,20 @@
     "unmark": "ノイズ低減の対象から外す"
   },
   "editor": {
+    "adjustments": {
+      "sections": {
+        "curves": "カーブ"
+      }
+    },
     "afPoints": "AF ポイント",
     "afPointsNone": "AF ポイントの記録はありません",
     "affectedAreas": "影響を受ける領域",
+    "ai": {
+      "settings": {
+        "componentPropertiesTitle": "{{name}} の設定",
+        "selectionPropertiesTitle": "選択範囲の設定"
+      }
+    },
     "crop": {
       "presets": {
         "instagramGrid": {
@@ -285,6 +296,9 @@
         "instagramStories": {
           "desc": "Instagram ストーリーズ 9:16",
           "name": "Instagram 9:16"
+        },
+        "original": {
+          "name": "元の比率"
         }
       }
     },
@@ -306,6 +320,8 @@
         "unfold": "リストを展開"
       },
       "settings": {
+        "componentPropertiesTitle": "{{name}} の設定",
+        "maskPropertiesTitle": "マスク設定",
         "refineEdge": "境界線を調整",
         "refineEdgeTooltip": "マスク全体の境界を写真のエッジに合わせます。0 でオフ。",
         "showOverlay": "オーバーレイを表示",
@@ -1199,6 +1215,14 @@
     },
     "gpuRenderer": {
       "message": "動画編集には{{setting}}が必要です。{{settings}} › {{category}} でオンにしてから、RapidRoom を再起動してください。"
+    },
+    "mixer": {
+      "integrated": "積分",
+      "momentary": "瞬時",
+      "shortTerm": "短期"
+    },
+    "timeline": {
+      "main": "V1"
     }
   },
   "ui": {
@@ -1256,6 +1280,7 @@
   },
   "masks": {
     "types": {
+      "luminance": "輝度",
       "polygon": "多角形"
     }
   },

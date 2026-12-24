@@ -47,7 +47,14 @@
     "smoothness": "Плавність"
   },
   "adjustments": {
+    "basic": {
+      "toneMapper": "Тонмапер"
+    },
     "color": {
+      "grading": {
+        "highlights": "Світла",
+        "midtones": "Середні"
+      },
       "whiteBalancePreset": {
         "label": "ББ",
         "history": "Баланс білого: {{preset}}",
@@ -71,7 +78,7 @@
         "renameTitle": "Перейменування пресету кривої",
         "save": "Зберегти пресет кривої",
         "saveTitle": "Збереження пресету кривої",
-        "select": "Застосувати пресет кривої…"
+        "select": "Пресет кривої…"
       }
     },
     "details": {
@@ -291,9 +298,18 @@
     }
   },
   "editor": {
+    "adjustments": {
+      "title": "Корекція"
+    },
     "afPoints": "Точки АФ",
     "afPointsNone": "Точки АФ не записано",
     "affectedAreas": "Області впливу",
+    "ai": {
+      "settings": {
+        "componentPropertiesTitle": "{{name}}: опції",
+        "selectionPropertiesTitle": "Опції виділення"
+      }
+    },
     "crop": {
       "presets": {
         "instagramGrid": {
@@ -308,7 +324,8 @@
           "desc": "Instagram Stories 9:16",
           "name": "Instagram 9:16"
         }
-      }
+      },
+      "title": "Кадрування"
     },
     "focusPeaking": "Фокус-пікінг",
     "focusPeakingNeedsWgpu": "Для фокус-пікінгу потрібен Прямий рендеринг WGPU (Налаштування › Обробка › Прямий рендеринг WGPU).",
@@ -327,6 +344,8 @@
         "unfold": "Розгорнути список"
       },
       "settings": {
+        "componentPropertiesTitle": "{{name}}: опції",
+        "maskPropertiesTitle": "Опції маски",
         "refineEdge": "Уточнити край",
         "refineEdgeTooltip": "Припасовує край усієї маски до меж на фото. 0 — вимкнено.",
         "showOverlay": "Показувати накладання",
@@ -455,6 +474,9 @@
         "print": "Друк",
         "screen": "Екран"
       }
+    },
+    "status": {
+      "exportSingle": "Експорт: {{label}}"
     }
   },
   "fileTransfers": {
@@ -503,7 +525,7 @@
       "badge": "Режим картки · лише читання",
       "badgeDetail": "На цю картку нічого не записується",
       "badgeTooltip": "RapidRoom ніколи не записує на цю картку: жодних супровідних файлів, XMP, перейменувань чи видалень. Правки залишаються в пам'яті, доки ви не імпортуєте фото.",
-      "browse": "Безпечно переглянути картку пам'яті",
+      "browse": "Безпечний перегляд картки",
       "browseFailed": "Не вдалося переглянути картку: {{error}}",
       "browseTooltip": "Переглянути картку пам'яті без запису",
       "editNotSaved": "У режимі картки доступне лише читання: правки залишаються в пам'яті й не зберігаються на картку. Імпортуйте фото, щоб зберегти їх.",
@@ -527,7 +549,8 @@
         "matchExactlyTooltip": "Показано лише цю оцінку. Клацніть, щоб додати вищі оцінки.",
         "oneOnly": "Лише 1",
         "threeOnly": "Лише 3",
-        "twoOnly": "Лише 2"
+        "twoOnly": "Лише 2",
+        "unrated": "Без оцінки"
       }
     },
     "header": {
@@ -569,6 +592,7 @@
       "total_other": "{{count}} фото"
     },
     "splash": {
+      "brand": "RapidRoom",
       "communityBuildOf": "збірка спільноти на основі",
       "photoBy": "Автор фото:",
       "rapidroomVersion": "RapidRoom {{version}}",
@@ -1021,6 +1045,9 @@
           "unavailableTitle": "Вхід у хмару недоступний"
         }
       },
+      "colorManagement": {
+        "modeAuto": "Авто (профіль системи)"
+      },
       "preprocessing": {
         "autoLensCorrection": "Автокорекція об'єктива для нових RAW",
         "autoLensCorrectionDesc": "Застосовувати доступну корекцію об'єктива під час першого відкриття або скидання RAW-фото. Збережені правки зберігають свої налаштування.",
@@ -1222,6 +1249,21 @@
     },
     "gpuRenderer": {
       "message": "Для відеомонтажу потрібен {{setting}}. Увімкніть його в {{settings}} › {{category}} і перезапустіть RapidRoom."
+    },
+    "inspector": {
+      "types": {
+        "adjustment": "Коригу\u00adвальний шар"
+      }
+    },
+    "mixer": {
+      "shortTerm": "Коротка"
+    },
+    "timeline": {
+      "adjustmentLayer": "Коригу\u00adвальний шар",
+      "main": "V1"
+    },
+    "transitions": {
+      "push": "Виштов\u00adхування"
     }
   },
   "history": {
@@ -1363,7 +1405,11 @@
   },
   "masks": {
     "types": {
-      "polygon": "Багатокутник"
+      "all": "Все фото",
+      "clone": "Штамп",
+      "heal": "Лікування",
+      "polygon": "Багато\u00adкутник",
+      "rectangle": "Прямо\u00adкутник"
     }
   },
   "printProof": {
