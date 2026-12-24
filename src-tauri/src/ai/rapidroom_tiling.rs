@@ -1,4 +1,5 @@
 use super::*;
+pub(super) use crate::ai::device_fallback::went_flat;
 use crate::ai::models::DENOISE_OUTPUT;
 
 #[derive(Clone, Copy)]
@@ -148,6 +149,7 @@ pub(super) fn run_native_denoise(
                 "Unexpected NIND output shape"
             );
             anyhow::ensure!(out.iter().all(|p| p.is_finite()), INVALID_OUTPUT);
+            anyhow::ensure!(!went_flat(&crop, &out), INVALID_OUTPUT);
             Ok(out)
         });
         let out = match out {

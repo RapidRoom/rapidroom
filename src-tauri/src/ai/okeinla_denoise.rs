@@ -296,6 +296,10 @@ fn denoise_packed(
                 tile.iter().all(|v| v.is_finite()),
                 "{label} returned nonfinite pixels"
             );
+            ensure!(
+                !crate::ai::device_fallback::went_flat(&input, &tile),
+                "{label} returned a flat tile"
+            );
             let fitted = fit(&input, &tile, (th, tw), TILE, out_tile);
             let gain = fitted.gain as f32;
             let offsets = fitted.rgb_offsets();
@@ -460,7 +464,7 @@ pub fn cached_linear(
 ) -> Result<PathBuf> {
     let root = app.path().app_cache_dir()?.join("raw-denoise");
     crate::ai::device_fallback::run_with_cpu_retry(
-        &crate::ai::device_fallback::OPENVINO_GPU,
+        &crate::ai::device_fallback::DENOISE_GPU,
         model.gpu_path.is_some(),
         || job.check().is_err(),
         "Okeinla",
@@ -779,6 +783,21 @@ mod tests {
         );
         assert!(result.is_err());
         assert_eq!(calls, 1);
+    }
+
+    /// WebGPU returned all zeros for some graphs without an error (#858). That must fail the
+    /// tile, so the job runs again on the CPU and nothing reaches the cache.
+    #[test]
+    fn a_black_tile_fails_instead_of_becoming_a_flat_block() {
+        let (w, h) = (TILE, TILE);
+        let run = |planes: &[f32]| {
+            let black = |_| Ok(vec![0f32; 3 * 4 * TILE * TILE]);
+            denoise_packed(planes, w, h, black, &DenoiseJob::testing(), "test")
+        };
+        let picture: Vec<f32> = (0..4 * w * h).map(|i| (i % w) as f32 / w as f32).collect();
+        let error = run(&picture).unwrap_err().to_string();
+        assert!(error.contains("flat tile"), "{error}");
+        assert!(run(&vec![0.25; 4 * w * h]).is_ok());
     }
 
     fn write_linear(raw: &RawImage) -> (tempfile::TempDir, PathBuf, RawImage) {
@@ -1123,17 +1142,17 @@ mod tests {
 
     /// Real model on a small crop. The model is 117 MB and is not fetched in CI:
     /// RAPIDROOM_OKEINLA_MODEL=<model_bayer.onnx> RAPIDROOM_OKEINLA_RAW=<Bayer raw>
-    /// [RAPIDROOM_OKEINLA_OUT=<dir for the DNG>], plus either ORT_DYLIB_PATH=<libonnxruntime.so>
-    /// for the CPU or RAPIDROOM_OKEINLA_ORT=<an onnxruntime-openvino libonnxruntime.so whose
-    /// directory has the OpenVINO GPU plugin> for the GPU. Run the GPU case under the GPU lock.
+    /// [RAPIDROOM_OKEINLA_OUT=<dir for the DNG>] and ORT_DYLIB_PATH=<libonnxruntime.so>; add
+    /// RAPIDROOM_OPENVINO_RESOURCES=<resources with openvino-cpu/runtime> for the GPU, under the
+    /// GPU lock.
     #[test]
     #[ignore = "Local model integration; see the doc comment"]
     fn real_model_crop_smoke() {
         let model_path = PathBuf::from(std::env::var("RAPIDROOM_OKEINLA_MODEL").unwrap());
         assert!(installed(&model_path).unwrap(), "wrong model file");
         let mut device = "CPU";
-        if let Some(core) = std::env::var_os("RAPIDROOM_OKEINLA_ORT") {
-            ort::init_from(&core).unwrap();
+        if let Some(resources) = std::env::var_os("RAPIDROOM_OPENVINO_RESOURCES") {
+            crate::ai::openvino_runtime::configure(Path::new(&resources));
             device = "GPU";
         }
         let session = match device {
