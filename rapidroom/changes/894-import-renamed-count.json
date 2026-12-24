@@ -1,0 +1,13 @@
+{
+  "id": "import-counts-numbered-names",
+  "title": "The import summary counts photos that got a number because of a name collision",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Since imports plan their names first (2.6.0), the summary said 0 renamed although photos got names such as DSC00002-2.ARW. Names from the file name template are not counted."
+}
