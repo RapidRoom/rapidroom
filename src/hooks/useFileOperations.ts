@@ -29,6 +29,7 @@ import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelet
 import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { guardPendingValues } from '../utils/rapidroom/pendingValues';
+import { noteGonePhotos, trackPhotoMove } from '../utils/filterExitUndo';
 import { forgetLibraryChanges } from '../utils/libraryUndo';
 
 interface ImportSettings {
@@ -49,13 +50,13 @@ export const transferFiles = async (
     .runJob(kind, { progress: { total: sourcePaths.length }, detail: destinationFolder }, () =>
       kind === JobKind.Copy
         ? followProjectCopy(sourcePaths, () => invoke(Invokes.CopyFiles, { sourcePaths, destinationFolder }))
-        : followProjectMove(sourcePaths, () => invoke(Invokes.MoveFiles, { sourcePaths, destinationFolder })).then(
-            async (res) => {
-              await refreshAlbumTree();
-              if (res.error) throw res.error;
-              return res.moved;
-            },
-          ),
+        : trackPhotoMove(
+            followProjectMove(sourcePaths, () => invoke(Invokes.MoveFiles, { sourcePaths, destinationFolder })),
+          ).then(async (res) => {
+            await refreshAlbumTree();
+            if (res.error) throw res.error;
+            return res.moved;
+          }),
     );
 };
 
@@ -83,6 +84,8 @@ const isOnNetworkShare = (paths: string[]) => {
 const isDeletedFrom = (deletedPaths: Array<string>, path: string) =>
   deletedPaths.includes(path) || deletedPaths.includes(path.split('?vc=')[0]);
 
+const withoutExtension = (path: string) => path.replace(/\.[^./\\]*$/, '');
+
 export function useFileOperations(
   refreshImageList: () => Promise<void>,
   refreshAllFolderTrees: () => Promise<void>,
@@ -104,7 +107,8 @@ export function useFileOperations(
       if (!guardOfflineCommand('delete_files_from_disk')) return;
       if (!pathsToDelete || pathsToDelete.length === 0) return;
 
-      const { libraryActivePath, setLibrary } = useLibraryStore.getState();
+      const { libraryActivePath, imageList, setLibrary } = useLibraryStore.getState();
+      const listed = imageList.map((image) => image.path);
       const selectedImage = photoEditorImage();
       const { activeView } = useUIStore.getState(); // <-- Check active view
 
@@ -205,6 +209,10 @@ export function useFileOperations(
           },
           deletedPaths,
         );
+        const originals = deletedPaths().filter((path) => options.includeAssociated && !path.includes('?vc='));
+        const stems = new Set(originals.map(withoutExtension));
+        const siblings = listed.filter((path) => !path.includes('?vc=') && stems.has(withoutExtension(path)));
+        noteGonePhotos([...deletedPaths(), ...siblings]);
         await refreshAlbumTree();
         await refreshImageList();
         if (keptCount > 0) toast.info(t('permanentDelete.kept', { count: keptCount }));
