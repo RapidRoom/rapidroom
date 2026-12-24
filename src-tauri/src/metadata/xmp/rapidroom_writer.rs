@@ -55,7 +55,7 @@ pub(crate) fn sync(source: &Path, sidecar: &Path, request: Request<'_>) -> Outco
     {
         return Outcome::Refused;
     }
-    if crate::catalog::lrbridge::carries(source) {
+    if crate::catalog::lrbridge::carries(source, sidecar, request.rewrite) {
         if let Some(targets) = xmp::targets(source, Duration::ZERO) {
             for path in targets.existing {
                 xmp::reconcile_file(source, sidecar, &path, true);
