@@ -217,6 +217,15 @@ fn file_names_use_the_rating_and_label_of_the_xmp() {
 }
 
 #[test]
+fn file_names_use_the_title_creator_and_copyright_of_the_xmp() {
+    with_and_without_catalog(|p| {
+        let template = Some("{title}_{author}_{copyright}");
+        let stem = crate::export::export_file_stem(template, &p.photo, 1, 1, None);
+        assert_eq!(stem, "Dawn title_Some Author_Some Rights");
+    });
+}
+
+#[test]
 fn a_duplicated_photo_keeps_the_values_of_the_xmp() {
     with_and_without_catalog(|p| {
         let copy = crate::library::file_ops::duplicate_file_on_disk(&p.path()).unwrap();
