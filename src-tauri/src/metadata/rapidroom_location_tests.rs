@@ -29,10 +29,13 @@ fn gps(lat: f64, lon: f64, alt: Option<f64>) -> Gps {
     Gps { lat, lon, alt }
 }
 
+/// Changed EXIF texts and the location they give.
+type Case<'a> = (&'a [(&'a str, &'a str)], Option<Gps>);
+
 #[test]
 fn the_files_own_gps_is_read_as_the_exif_readers_write_it() {
     let munich = gps(48.1371667, 11.5761111, Some(519.5));
-    let cases: [(&[(&str, &str)], Option<Gps>); 7] = [
+    let cases: [Case; 7] = [
         (&[], Some(munich.clone())),
         // RAW files and videos.
         (
