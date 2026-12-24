@@ -68,9 +68,10 @@ const followOpenPhoto = async ({ path }: SelectedImage, id: number, undo: boolea
     markEditorDraftPersisted(path, next);
     goToHistoryIndex(target);
     // The Library's step brings the Editor's one back; it must not be offered on its own.
-    useEditorStore.setState(({ historySteps }) => ({
-      historySteps: historySteps.map((step, index) => (index > target ? { ...step, undoneAt: 0 } : step)),
-    }));
+    if (undo)
+      useEditorStore.setState(({ historySteps }) => ({
+        historySteps: historySteps.map((step, index) => (index === historyIndex ? { ...step, undoneAt: 0 } : step)),
+      }));
     return;
   }
   const { adjustments } = await invoke<{ adjustments: unknown }>(Invokes.LoadMetadata, { path });
