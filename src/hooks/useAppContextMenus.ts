@@ -166,7 +166,14 @@ import { sendBatchEdit, startBatchEdit } from '../utils/rapidroom/batchEdits';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
 import type { ParseKeys, TFunction } from 'i18next';
-import { nextLibraryRedo, nextLibraryUndo, redoLibraryChange, undoLibraryChange } from '../utils/libraryUndo';
+import { noteMovedPhotos } from '../utils/filterExitUndo';
+import {
+  forgetLibraryChanges,
+  nextLibraryRedo,
+  nextLibraryUndo,
+  redoLibraryChange,
+  undoLibraryChange,
+} from '../utils/libraryUndo';
 
 const FILE_LABELS = {
   copy: [
@@ -2708,7 +2715,11 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           icon: FolderInput,
           label: t('contextMenus.folders.moveFolderHere'),
           onClick: () =>
-            void invoke(kind === 'folder' ? Invokes.MoveFolder : Invokes.MoveFiles, params)
+            void invoke<{ moved: Record<string, string> }>(
+              kind === 'folder' ? Invokes.MoveFolder : Invokes.MoveFiles,
+              params,
+            )
+              .then((result) => (kind === 'folder' ? forgetLibraryChanges() : noteMovedPhotos(result.moved)))
               .then(props.refreshAllFolderTrees)
               .catch((error) => toast.error(String(error))),
         },

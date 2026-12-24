@@ -5,11 +5,14 @@ import { toast } from 'react-toastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke, mockCommand, resetTauriMock } from '../test/tauriMock';
 import { Invokes } from '../types/invokes';
+import type { ImageFile } from '../types/library';
 import { useLibraryStore } from '../store/useLibraryStore';
+import { JobKind } from '../store/useProcessStore';
 import { useUIStore } from '../store/useUIStore';
 import { resetAlbumSyncState } from '../utils/albums';
 import type { DeleteOutcome } from '../utils/permanentDelete';
-import { useFileOperations } from './useFileOperations';
+import { restoreLibraryMetadata, type StepSnapshot } from '../utils/filterExitUndo';
+import { transferFiles, useFileOperations } from './useFileOperations';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -314,4 +317,39 @@ describe('delete inside an album offers to remove from the album instead (#637)'
     await act(async () => getFileOps().requestDeletePaths(['/p/A.ARW']));
     expect(useUIStore.getState().confirmModalState.secondaryText).toBeUndefined();
   });
+});
+
+it('undo of a flag does not write to photos that were deleted since', async () => {
+  const paths = ['/nas/a.ARW', '/nas/a.JPG', '/nas/a.ARW?vc=1', '/nas/b.ARW'];
+  const writes: unknown[] = [];
+  mockCommand(Invokes.SetFlagForPaths, (args) => void writes.push(args));
+  mockCommand('delete_files_with_associated', () => trashRefused({ notTrashed: [], unfinishedRequests: [] }));
+  useLibraryStore.setState({ imageList: paths.map((path) => ({ path }) as ImageFile) });
+  const getFileOps = mountFileOps();
+  await act(async () => getFileOps().executeDelete(['/nas/a.ARW'], { includeAssociated: true }));
+  useLibraryStore.setState({ imageList: [] });
+
+  const step: StepSnapshot = new Map(
+    paths.map((path) => [path, { rating: 0, flag: null, color: null, changed: ['flag'] }]),
+  );
+  await act(() => restoreLibraryMetadata(step));
+  expect(writes).toEqual([{ paths: ['/nas/b.ARW'], flag: null }]);
+});
+
+it('undo of a flag leaves moved photos alone until they are back', async () => {
+  const [from, to] = ['/nas/a.ARW', '/nas/b/a.ARW'];
+  const writes: unknown[] = [];
+  mockCommand(Invokes.SetFlagForPaths, (args) => void writes.push(args));
+  mockCommand(Invokes.MoveFiles, ({ sourcePaths } = {}) => ({
+    moved: { [(sourcePaths as string[])[0]]: (sourcePaths as string[])[0] === from ? to : from },
+    error: null,
+  }));
+  useLibraryStore.setState({ imageList: [] });
+  const step: StepSnapshot = new Map([[from, { rating: 0, flag: null, color: null, changed: ['flag'] }]]);
+  await transferFiles(JobKind.Move, [from], '/nas/b');
+  await restoreLibraryMetadata(step);
+  expect(writes).toEqual([]);
+  await transferFiles(JobKind.Move, [to], '/nas');
+  await restoreLibraryMetadata(step);
+  expect(writes).toEqual([{ paths: [from], flag: null }]);
 });

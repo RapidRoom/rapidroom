@@ -9,6 +9,7 @@ import { mockCommand, resetTauriMock } from '../test/tauriMock';
 import { Invokes } from '../types/invokes';
 import { ImageFlag, type ImageFile } from '../types/library';
 import { LibraryViewMode, type AppSettings } from '../types/settings';
+import { setPhotoFlags } from '../utils/libraryOps';
 import { forgetLibraryChanges, undoLibraryChange } from '../utils/libraryUndo';
 import { useAppNavigation } from './useAppNavigation';
 import { useLibraryActions } from './useLibraryActions';
@@ -187,4 +188,43 @@ it('a write that failed is not kept', async () => {
   listing.answer([photo(OLD)]);
   await settle();
   expect(shown()).toEqual(OLD);
+});
+
+it('flags set outside the write queue are kept too, the newest one last', async () => {
+  void navigation.handleSelectSubfolder('/photos', false, undefined, false, true);
+  const listing = await take(Invokes.ListImagesInDir);
+  actions.handleSetFlag(null, [PATH]);
+  await answer(Invokes.SetFlagForPaths);
+  const flagged = setPhotoFlags([{ path: PATH, flag: ImageFlag.Pick }], 'Reject the others');
+  await answer(Invokes.SetFlagForPaths);
+  await flagged;
+  listing.answer([photo(OLD)]);
+  await settle();
+  expect(shown().flag).toBe(ImageFlag.Pick);
+});
+
+it('a long reading keeps more than 100 writes', async () => {
+  void navigation.handleSelectSubfolder('/photos', false, undefined, false, true);
+  const listing = await take(Invokes.ListImagesInDir);
+  for (const path of [PATH, ...Array.from({ length: 100 }, (_, index) => `/photos/${index}.ARW`)]) {
+    actions.handleRate(5, [path]);
+    await answer(Invokes.SetRatingForPaths);
+  }
+  listing.answer([photo(OLD)]);
+  await settle();
+  expect(shown().rating).toBe(5);
+});
+
+it('undo of a rating keeps the reject of a photo whose values are not read yet', async () => {
+  useLibraryStore.setState({ imageList: [photo({ ...OLD, rating: 3 })], imageRatings: { [PATH]: 3 } });
+  actions.handleRate(0, [PATH]);
+  await answer(Invokes.SetRatingForPaths);
+  void navigation.handleSelectSubfolder('/photos', false, undefined, false, true);
+  await answer(Invokes.ListImagesInDir, [photo({ is_pending: true })]);
+  await take(Invokes.ReadPendingValues);
+  const undone = undoLibraryChange();
+  await answer(Invokes.SetRatingForPaths);
+  await answer(Invokes.SetFlagForPaths);
+  await undone;
+  expect(shown()).toMatchObject({ rating: 3, flag: ImageFlag.Reject });
 });

@@ -1,9 +1,12 @@
 import { ImageFlag, type ImageFile } from '../types/library';
 
-interface MetadataWrite {
+interface WrittenValues {
   paths: string[];
   /** What the write sets for all `paths`. */
   values: { rating?: number; flag?: ImageFlag | null; color?: string | null };
+}
+
+interface MetadataWrite extends WrittenValues {
   apply(): () => void;
   save(): Promise<unknown>;
   onError(error: unknown): void;
@@ -13,8 +16,8 @@ interface MetadataWrite {
 }
 
 const pending: MetadataWrite[] = [];
-const SAVED_LIMIT = 100;
-const saved: Array<{ write: MetadataWrite; at: number }> = [];
+const SAVED_LIMIT = 1000;
+const saved: Array<WrittenValues & { at: number }> = [];
 const savedCallbacks: Array<() => void> = [];
 
 export const getPendingLibraryVisibleOrder = () => pending[0]?.visibleOrder;
@@ -32,6 +35,12 @@ export function afterPendingLibraryMetadataWrites(callback: () => void) {
   else runAfterSave(callback);
 }
 
+/** For a write that does not go through `enqueueLibraryMetadataWrite`, once it is on the disk. */
+export const noteLibraryMetadataSaved = ({ paths, values }: WrittenValues) => {
+  saved.push({ paths, values, at: performance.now() });
+  saved.splice(0, saved.length - SAVED_LIMIT);
+};
+
 // Save ratings and flags in action order. On failure, rebuild later optimistic
 // changes from the last saved state instead of restoring an outdated snapshot.
 async function savePending() {
@@ -40,8 +49,7 @@ async function savePending() {
     try {
       await write.save();
       pending.shift();
-      saved.push({ write, at: performance.now() });
-      saved.splice(0, saved.length - SAVED_LIMIT);
+      noteLibraryMetadataSaved(write);
       if (write.onSaved) savedCallbacks.push(write.onSaved);
     } catch (error) {
       for (const item of [...pending].reverse()) item.undo();
@@ -53,7 +61,7 @@ async function savePending() {
   for (const callback of savedCallbacks.splice(0)) runAfterSave(callback);
 }
 
-const withWrite = (images: ImageFile[], { paths, values: { rating, flag, color } }: MetadataWrite) => {
+const withWrite = (images: ImageFile[], { paths, values: { rating, flag, color } }: WrittenValues) => {
   const written = new Set(paths);
   return images.map((image) => {
     if (!written.has(image.path)) return image;
@@ -75,7 +83,7 @@ const withWrite = (images: ImageFile[], { paths, values: { rating, flag, color }
  * before a write that was running meanwhile. This puts the written ones on them.
  */
 export const keepLibraryMetadataWrites = (images: ImageFile[], since: number): ImageFile[] =>
-  [...saved.filter(({ at }) => at >= since).map(({ write }) => write), ...pending].reduce(withWrite, images);
+  [...saved.filter(({ at }) => at >= since), ...pending].reduce(withWrite, images);
 
 export function enqueueLibraryMetadataWrite(write: Omit<MetadataWrite, 'undo'>) {
   const first = pending.length === 0;
