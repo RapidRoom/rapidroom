@@ -185,6 +185,13 @@ export async function restoreLibraryMetadata(snapshot: StepSnapshot): Promise<ty
   });
 }
 
+/** After a rename, its photos' names can belong to other photos. */
+export function dropFilterExitUndo() {
+  if (!releasePreviousToast) return;
+  releasePreviousToast();
+  toast.dismiss(TOAST_ID);
+}
+
 export function showFilterExitUndo(activePath: string, count: number, snapshot: StepSnapshot, selection: string[]) {
   releasePreviousToast?.();
   const scope = filterExitScope();

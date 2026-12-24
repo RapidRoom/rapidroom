@@ -2,7 +2,6 @@ import { invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { useLibraryStore } from '../../store/useLibraryStore';
-import { followProjectMove } from '../../store/videoIntegration';
 import { Invokes } from '../../types/invokes';
 import type { DateFolderMovePreview } from '../dateFolderMoves';
 import { trackPhotoMove } from '../filterExitUndo';

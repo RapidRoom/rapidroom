@@ -12,7 +12,7 @@ import { Invokes } from '../../types/invokes';
 import { refreshAlbumTree } from '../albums';
 import { pathMapper, type RenameOptions, type RenameOutcome } from '../batchRename';
 import { holdEditorSaves } from '../editorAutosave';
-import { noteGonePhotos, noteNewPhotos } from '../filterExitUndo';
+import { dropFilterExitUndo, noteGonePhotos, noteNewPhotos } from '../filterExitUndo';
 import { globalImageCache } from '../ImageLRUCache';
 import { nextLibraryUndo, recordLibraryChange, undoLibraryChange, whileUndoWaits } from '../libraryUndo';
 import type { LibraryChange } from '../libraryUndo';
@@ -31,6 +31,7 @@ const followRename = async (outcome: RenameOutcome) => {
   const mapPath = pathMapper(outcome);
   const oldPaths = outcome.images.map(({ from }) => from);
   const movedImages = new Set(oldPaths);
+  dropFilterExitUndo();
   noteGonePhotos(oldPaths);
   noteNewPhotos(outcome.images.map(({ to }) => to));
   const { libraryActivePath, multiSelectedPaths, setLibrary } = useLibraryStore.getState();
@@ -134,7 +135,8 @@ export const undoLastRename = async () => {
   if (newest && forward.has(newest)) return undoLibraryChange(newest);
   try {
     await whileUndoWaits(async () => {
-      recordRename(await carryOut(undefined, () => invoke(Invokes.UndoLastRename)), false);
+      const outcome = await carryOut(undefined, () => invoke(Invokes.UndoLastRename));
+      if (outcome.images.length > 0) recordRename(outcome, false);
     });
     toast.success(i18n.t('modals.renameFile.undone'));
   } catch (err) {
