@@ -4,9 +4,11 @@
 use crate::masks::generation::{
     MaskContent, MaskDefinition, build_mask_source, generate_mask_bitmap, hash_mask_definition,
 };
+use crate::masks::rapidroom_refine_edge::RefineFrame;
 use crate::masks::source::MaskSource;
 use crate::masks::transform::Remap;
 use crate::render::adjustment_utils::is_tool_active;
+use crate::render::cache_utils::GEOMETRY_KEYS;
 use crate::render::color_space::working_luma;
 use crate::render::geometry::{WarpModel, get_geometry_params_from_json, is_geometry_identity};
 use crate::render::source::{Affine, Frame, apply, inverse};
@@ -52,6 +54,21 @@ pub fn adds(adjustments: &Value) -> bool {
     mixing_masks(adjustments).any(|(mix, _)| mix > 0.0)
 }
 
+/// `adjustments` as the AI masks see the photo: without the masks if one mixes. Changing such a
+/// mask then keeps what the AI has already worked out about the photo.
+pub fn unmixed(adjustments: &Value) -> Cow<'_, Value> {
+    match (mixing_masks(adjustments).next(), adjustments.as_object()) {
+        (Some(_), Some(entries)) => Cow::Owned(Value::Object(
+            entries
+                .iter()
+                .filter(|(key, _)| *key != "masks")
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect(),
+        )),
+        _ => Cow::Borrowed(adjustments),
+    }
+}
+
 /// Adds nothing to `hasher` unless a mask mixes, so existing edits keep their cache keys.
 pub fn hash(adjustments: &Value, hasher: &mut impl Hasher) {
     let definitions = definitions(adjustments);
@@ -64,6 +81,15 @@ pub fn hash(adjustments: &Value, hasher: &mut impl Hasher) {
     for (mix, definition) in &definitions {
         mix.to_bits().hash(hasher);
         hash_mask_definition(definition, hasher);
+    }
+    // The picture a mask is measured on also has its vignette and fringes corrected.
+    if definitions
+        .iter()
+        .any(|(_, definition)| definition.requires_warped_image())
+    {
+        for key in GEOMETRY_KEYS {
+            adjustments[*key].to_string().hash(hasher);
+        }
     }
 }
 
@@ -113,22 +139,24 @@ impl Mix {
                     adjustments,
                 );
                 let decoded = crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments);
+                // No larger than the masks are drawn: less time and memory for the same mask.
+                let shrink = (width.max(height) as f32 / MASK_SIDE[0]).max(1.0);
+                let image =
+                    build_mask_source(&positive, shrink, is_raw, path, adjustments, decoded);
                 MaskSource::Image {
-                    image: Arc::new(build_mask_source(
-                        &positive,
-                        1.0,
-                        is_raw,
-                        path,
-                        adjustments,
-                        decoded,
-                    )),
-                    units: scale,
+                    units: scale * image.width() as f32 / size.0 as f32,
+                    image: Arc::new(image),
                 }
             });
-        // Retouching moves pixels after this step, so the masks must not follow it here.
+        // Retouching moves pixels after this step, so the masks must not follow it here. Refine
+        // Edge leaves out the photo's exposure, or every step of that slider would mix again.
         let content = MaskContent {
+            image: source.as_ref(),
             patches: &[],
-            ..MaskContent::of(adjustments, source.as_ref())
+            frame: Some(RefineFrame {
+                exposure: 0.0,
+                ..RefineFrame::from_adjustments(adjustments)
+            }),
         };
         let layers: Vec<_> = definitions
             .iter()

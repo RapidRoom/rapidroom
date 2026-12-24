@@ -1260,6 +1260,7 @@ fn mask_source<'a>(
     let source = match cached.take() {
         Some(source) => source,
         None => {
+            let adjustments = &*crate::ai::rapidroom_selective_denoise::unmixed(adjustments);
             let prepared = prepare_base_image(base, path, adjustments);
             build_mask_source(
                 &prepared,

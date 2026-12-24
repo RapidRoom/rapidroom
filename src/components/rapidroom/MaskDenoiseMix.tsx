@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useEditorStore } from '../../store/useEditorStore';
-import { DenoiseMethod, DetailsAdjustment } from '../../utils/adjustments';
+import { DenoiseMethod, DetailsAdjustment, isToolActive } from '../../utils/adjustments';
 import Slider from '../ui/Slider';
 
 interface MaskDenoiseMixProps {
@@ -12,7 +12,9 @@ interface MaskDenoiseMixProps {
 /** A mask's share of the photo's AI Denoise (#314): added to its Amount, without running the model again. */
 export default function MaskDenoiseMix({ value = 0, onChange, onDragStateChange }: MaskDenoiseMixProps) {
   const { t } = useTranslation();
-  const isEnabled = useEditorStore((state) => !!state.adjustments.aiDenoiseEnabled);
+  const isEnabled = useEditorStore(
+    (state) => !!state.adjustments.aiDenoiseEnabled && isToolActive(state.adjustments.activeTools, 'noiseReduction'),
+  );
   const isClassic = useEditorStore((state) => state.adjustments.aiDenoiseMethod === DenoiseMethod.Bm3d);
 
   if (!isEnabled) {

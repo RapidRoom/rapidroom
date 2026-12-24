@@ -163,3 +163,44 @@ fn only_a_visible_mask_with_a_value_counts() {
     adjustments["masks"][0]["subMasks"][0]["parameters"]["centerX"] = json!(240.0);
     assert_ne!(key(&adjustments), before);
 }
+
+#[test]
+fn the_keys_follow_what_the_mix_reads_and_nothing_else() {
+    let with = |kind: &str, parameters: Value| {
+        let mut mask = radial(-100.0);
+        mask["subMasks"][0]["type"] = json!(kind);
+        mask["subMasks"][0]["parameters"] = parameters;
+        json!({ "aiDenoiseEnabled": true, "exposure": 0.0, "lensVignetteAmount": 100, "masks": [mask] })
+    };
+    let changed = |adjustments: &Value, name: &str, value: Value| {
+        let mut changed = adjustments.clone();
+        changed[name] = value;
+        changed
+    };
+
+    // A luminance mask is measured on the picture after its vignette is corrected.
+    let luminance = with("luminance", json!({ "targetLuminance": 50.0 }));
+    let vignette = changed(&luminance, "lensVignetteAmount", json!(0));
+    assert_ne!(key(&luminance), key(&vignette));
+
+    // Exposure is not in the key, so Refine Edge must not follow it here.
+    let step = || {
+        DynamicImage::ImageRgb32F(Rgb32FImage::from_fn(SIZE.0, SIZE.1, |x, _| {
+            image::Rgb([if x < 280 { 0.05 } else { 0.4 }; 3])
+        }))
+    };
+    let mut refined = json!({ "exposure": 0.0, "masks": [radial(100.0)] });
+    refined["masks"][0]["refineEdge"] = json!(60.0);
+    let brighter = changed(&refined, "exposure", json!(3.0));
+    let [one, other] = [&refined, &brighter]
+        .map(|adjustments| Mix::new(step, SIZE, SIZE, "photo.jpg", adjustments, 0.0).unwrap());
+    assert_eq!(key(&refined), key(&brighter));
+    assert!(one.layers[0].mask == other.layers[0].mask);
+
+    // The AI masks read the photo without the mix, so moving a mask keeps their analysis.
+    let analysis = |min: f64| {
+        let depth = with("ai-depth", json!({ "minDepth": min }));
+        crate::ai::commands::ai_cache_key("photo.jpg", &depth)
+    };
+    assert_eq!(analysis(10.0), analysis(20.0));
+}

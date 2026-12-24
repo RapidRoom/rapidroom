@@ -31,6 +31,7 @@ const show = (adjustments: Partial<Adjustments>) => {
 };
 
 it('says how to turn AI Denoise on instead of showing a slider that does nothing', () => {
+  expect(show({ aiDenoiseEnabled: true, activeTools: { noiseReduction: false } })).toBeNull();
   expect(show({ aiDenoiseEnabled: false })).toBeNull();
   expect(container.textContent).toContain('turn it on for the photo first');
 });
