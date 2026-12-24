@@ -35,15 +35,18 @@ fn tiff_xmp(path: &Path) -> Result<Option<String>, Box<dyn std::error::Error>> {
     Ok(Some(packet.to_string()))
 }
 
+fn is_tiff(path: &Path) -> bool {
+    image::ImageReader::open(path)
+        .and_then(|reader| reader.with_guessed_format())
+        .is_ok_and(|reader| reader.format() == Some(ImageFormat::Tiff))
+}
+
 /// A TIFF can hold more XMP than one JPEG segment. Its title, caption, creator and copyright
 /// still go into the shorter packet.
 pub fn with_tiff_source_texts(xmp: &ExportXmp, source: &Path, packet: Option<&str>) -> ExportXmp {
     let mut xmp = xmp.clone();
-    let is_tiff = image::ImageReader::open(source)
-        .and_then(|reader| reader.with_guessed_format())
-        .is_ok_and(|reader| reader.format() == Some(ImageFormat::Tiff));
     let Some(Ok(mut found)) = packet
-        .filter(|_| is_tiff)
+        .filter(|_| is_tiff(source))
         .map(|packet| xmp_dom::photo_properties(packet, DUBLIN_CORE))
     else {
         return xmp;
@@ -53,10 +56,16 @@ pub fn with_tiff_source_texts(xmp: &ExportXmp, source: &Path, packet: Option<&st
         PhotoProperty::List(texts) => meta_text(&texts.join(", ")),
         PhotoProperty::Structured => None,
     };
-    xmp.title = xmp.title.or_else(|| text("title"));
-    xmp.caption = xmp.caption.or_else(|| text("description"));
-    xmp.creator = xmp.creator.or_else(|| text("creator"));
-    xmp.copyright = xmp.copyright.or_else(|| text("rights"));
+    for (field, value, name) in [
+        ("title", &mut xmp.title, "title"),
+        ("caption", &mut xmp.caption, "description"),
+        ("creator", &mut xmp.creator, "creator"),
+        ("copyright", &mut xmp.copyright, "rights"),
+    ] {
+        if value.is_none() && !xmp.cleared.iter().any(|cleared| cleared == field) {
+            *value = text(name);
+        }
+    }
     xmp
 }
 
@@ -171,6 +180,10 @@ pub fn may_take_source_keywords(xmp: &ExportXmp, source: &Path) -> bool {
     }
     if !rules.nodes.values().any(|node| node.flags.private) {
         return true;
+    }
+    // A packet that can't be read may name a private keyword.
+    if is_tiff(source) && tiff_xmp(source).is_err() {
+        return false;
     }
     let (mut paths, mut names) = (Vec::new(), Vec::new());
     if let Some(packet) = read_source_xmp(source) {

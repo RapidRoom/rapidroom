@@ -716,6 +716,36 @@ fn an_unusable_tiff_packet_warns_and_is_left_out() {
     }
 }
 
+#[test]
+fn an_unreadable_tiff_packet_takes_the_iptc_keywords_out() {
+    let _rules = Rules::private(&[&["Family"]]);
+    let packet = packet("Family", "Anna", &[SUBJECT, HIERARCHY]);
+    let damaged = packet.replace("</rdf:RDF>", "\u{1}</rdf:RDF>");
+    assert_ne!(damaged, packet);
+    for (case, packet, kept) in [
+        ("damaged", Some(damaged.as_str()), false),
+        ("none", None, true),
+    ] {
+        let source = Photo::tiff(&exif_with(0x83BB, iptc("Beach")), packet);
+        let exif = source.exif(&export_of(&[], ""));
+        let found = exif.get_tag_by_hex(0x83BB, None).next().is_some();
+        assert_eq!(found, kept, "{case}");
+    }
+}
+
+#[test]
+fn a_text_cleared_in_the_app_does_not_come_back_from_a_large_tiff_packet() {
+    let source = LITTLE.photo(sized_packet(200_000, &[TEXTS]).as_bytes());
+    let mut metadata = ImageMetadata::default();
+    metadata.meta.cleared = strings(&["title", "creator"]);
+    metadata.meta.caption = "Boats after the wind".to_string();
+    let [(_, jpeg), _] = exports(&source, &ExportXmp::from_metadata(&metadata));
+    for text in KEPT_TEXTS {
+        assert!(!jpeg.contains(text), "{text}");
+    }
+    assert!(jpeg.contains("Boats after the wind"));
+}
+
 /// Guard: nothing to warn about without a packet, and NULs after one are padding.
 #[test]
 fn a_tiff_without_a_packet_or_with_a_padded_one_gives_no_warning() {

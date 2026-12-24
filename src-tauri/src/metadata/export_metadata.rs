@@ -684,6 +684,7 @@ pub struct ExportXmp {
     creator: Option<String>,
     copyright: Option<String>,
     location: Option<Location>,
+    cleared: Vec<String>,
 }
 
 fn meta_text(value: &str) -> Option<String> {
@@ -738,6 +739,7 @@ impl ExportXmp {
                 .location
                 .clone()
                 .filter(|location| !location.is_empty()),
+            cleared: meta.cleared.clone(),
         }
     }
 
