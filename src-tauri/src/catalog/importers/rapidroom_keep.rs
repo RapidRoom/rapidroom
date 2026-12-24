@@ -132,7 +132,11 @@ fn parts(location: &Location) -> [&String; 5] {
 
 /// The place with its empty parts filled, or `None` when the two disagree.
 fn joined(ours: &Location, theirs: &Location) -> Option<Location> {
-    if places_differ(theirs, ours, |ours| !ours.is_empty()) {
+    let disagree = parts(ours).iter().zip(parts(theirs)).any(|(ours, theirs)| {
+        let (ours, theirs) = (ours.trim(), theirs.trim());
+        !ours.is_empty() && !theirs.is_empty() && ours != theirs
+    });
+    if disagree {
         return None;
     }
     let pick =
@@ -143,13 +147,6 @@ fn joined(ours: &Location, theirs: &Location) -> Option<Location> {
         state: pick(&ours.state, &theirs.state),
         country: pick(&ours.country, &theirs.country),
         country_code: pick(&ours.country_code, &theirs.country_code),
-    })
-}
-
-fn places_differ(theirs: &Location, ours: &Location, counts: impl Fn(&str) -> bool) -> bool {
-    parts(theirs).iter().zip(parts(ours)).any(|(theirs, ours)| {
-        let (theirs, ours) = (theirs.trim(), ours.trim());
-        !theirs.is_empty() && theirs != ours && counts(ours)
     })
 }
 
@@ -200,6 +197,42 @@ fn only_unset(theirs: &Values, ours: &Meta, source: &Path) -> Values {
     fill
 }
 
+fn near(a: &Gps, b: &Gps) -> bool {
+    (a.lat - b.lat).abs() < SAME_PLACE
+        && (a.lon - b.lon).abs() < SAME_PLACE
+        && a.alt.zip(b.alt).is_none_or(|(a, b)| (a - b).abs() < 1.0)
+}
+
+/// The other app's values without differences that are none: a value that only
+/// looks different, and parts of a place that only RapidRoom has.
+fn settled(theirs: &Values, ours: &Meta) -> Values {
+    let mut theirs = theirs.clone();
+    if label_of(&theirs.label) == label_of(&ours.label) {
+        theirs.label = ours.label.clone();
+    }
+    for (theirs, ours) in [
+        (&mut theirs.title, &ours.title),
+        (&mut theirs.caption, &ours.caption),
+        (&mut theirs.creator, &ours.creator),
+        (&mut theirs.copyright, &ours.copyright),
+    ] {
+        if theirs == ours.trim() {
+            *theirs = ours.clone();
+        }
+    }
+    if let (Some(place), Some(ours)) = (&mut theirs.location, &ours.location)
+        && let Some(joined) = joined(ours, place)
+    {
+        *place = joined;
+    }
+    if let (Some(gps), Some(ours)) = (&mut theirs.gps, &ours.gps)
+        && near(gps, ours)
+    {
+        *gps = ours.clone();
+    }
+    theirs
+}
+
 /// A base with which `merge_values` replaces every value the other app has.
 fn yielding(base: &Values, theirs: &Values, ours: &Meta) -> Values {
     fn give<T: PartialEq + Default + Clone>(base: &mut T, theirs: &T, ours: &T) {
@@ -223,62 +256,47 @@ fn yielding(base: &Values, theirs: &Values, ours: &Meta) -> Values {
 /// `merge_values` with the choice made in the import window.
 pub(super) fn merge(
     work: &Work,
-    ctx: &Ctx,
+    use_app_values: bool,
     source: &Path,
     metadata: &mut ImageMetadata,
     paths: &HashMap<String, Vec<String>>,
 ) -> usize {
     let theirs = &work.values;
     let base = work.base.map(|row| &row.value.values);
+    if use_app_values {
+        let theirs = settled(theirs, &metadata.meta);
+        let base = base.map(|base| yielding(base, &theirs, &metadata.meta));
+        return merge_values(&theirs, base.as_ref(), metadata, paths);
+    }
     match base {
-        None if !ctx.use_app_values => {
+        None => {
             let unset = only_unset(theirs, &metadata.meta, source);
             merge_values(&unset, None, metadata, paths)
-        }
-        Some(base) if ctx.use_app_values => {
-            let base = yielding(base, theirs, &metadata.meta);
-            merge_values(theirs, Some(&base), metadata, paths)
         }
         base => merge_values(theirs, base, metadata, paths),
     }
 }
 
-fn differs(theirs: &Values, ours: &Meta) -> bool {
-    let text = |theirs: &str, ours: &str| !theirs.is_empty() && theirs != ours.trim();
-    let near = |a: &Gps, b: &Gps| {
-        (a.lat - b.lat).abs() < SAME_PLACE
-            && (a.lon - b.lon).abs() < SAME_PLACE
-            && a.alt.zip(b.alt).is_none_or(|(a, b)| (a - b).abs() < 1.0)
-    };
-    theirs.rating > 0 && theirs.rating != ours.rating
-        || theirs.flag.is_some() && theirs.flag != ours.flag
-        || theirs.label.is_some() && label_of(&theirs.label) != label_of(&ours.label)
-        || text(&theirs.title, &ours.title)
-        || text(&theirs.caption, &ours.caption)
-        || text(&theirs.creator, &ours.creator)
-        || text(&theirs.copyright, &ours.copyright)
-        || theirs.location.as_ref().is_some_and(|theirs| {
-            let ours = ours.location.clone().unwrap_or_default();
-            places_differ(theirs, &ours, |_| true)
-        })
-        || theirs
-            .gps
-            .as_ref()
-            .is_some_and(|theirs| ours.gps.as_ref().is_none_or(|ours| !near(theirs, ours)))
-}
-
 /// Whether the two choices give this photo different values.
-fn is_conflict(work: &Work, ctx: &Ctx, source: &Path, sidecar_path: &Path) -> bool {
-    let Ok(mut metadata) = sidecar::try_load(sidecar_path) else {
+fn is_conflict(work: &Work, source: &Path, sidecar_path: &Path) -> bool {
+    let loaded = if sidecar_path.exists() {
+        sidecar::try_load(sidecar_path)
+    } else {
+        // The .xmp of a folder that is new to the library has not been read yet.
+        crate::metadata::xmp::try_load_shown(source, sidecar_path, false)
+    };
+    let Ok(ImageMetadata { meta, .. }) = loaded else {
         return false;
     };
-    if !sidecar_path.exists()
-        && let Some(recorded) = crate::metadata::xmp::recorded_meta(source, sidecar_path)
-    {
-        crate::metadata::xmp::seed(&mut metadata, &recorded);
-    }
-    merge(work, ctx, source, &mut metadata, &HashMap::new());
-    differs(&work.values, &metadata.meta)
+    let after = |use_app_values| {
+        let mut metadata = ImageMetadata {
+            meta: meta.clone(),
+            ..ImageMetadata::default()
+        };
+        merge(work, use_app_values, source, &mut metadata, &HashMap::new());
+        metadata.meta
+    };
+    after(false) != after(true)
 }
 
 /// Photos for which the import window has to ask.
@@ -302,7 +320,9 @@ pub(super) fn conflicts(
                 values: ctx.values(image),
                 base: base.images.get(&image.key),
             };
-            if !differs(&work.values, &Meta::default()) {
+            // Nothing to read from disk for a photo without values in the other app.
+            let mut blank = ImageMetadata::default();
+            if merge_values(&work.values, None, &mut blank, &HashMap::new()) == 0 {
                 return false;
             }
             let master = match &image.master_key {
@@ -321,7 +341,7 @@ pub(super) fn conflicts(
                 }
                 None => get_primary_sidecar_path(&path),
             };
-            is_conflict(&work, ctx, &path, &sidecar_path)
+            is_conflict(&work, &path, &sidecar_path)
         })
         .count()
 }

@@ -31,9 +31,11 @@ vi.mock('react-i18next', () => ({
 
 let root: Root;
 
-const show = async (app: CatalogApp, conflicts: number) => {
+const show = async (app: CatalogApp, conflicts: number, linked = false) => {
   invoke.mockImplementation(async (command: string) =>
-    command === 'import_catalog_preview' ? { images: 10, conflicts, importedBefore: false, warnings: [] } : 'job',
+    command === 'import_catalog_preview'
+      ? { images: 10, conflicts, importedBefore: linked, linked, warnings: [] }
+      : 'job',
   );
   await act(async () => useOrganizeStore.setState({ catalogImport: { app, path: '/photos/catalog' } }));
 };
@@ -84,6 +86,12 @@ describe('values set in RapidRoom and in the other app', () => {
     await act(async () => radios()[1].click());
     expect(document.body.textContent).not.toContain('keptNotSent');
     expect((await startImport()).useAppValues).toBe(true);
+  });
+
+  it('does not say that nothing is sent when the link is already on', async () => {
+    await show('lightroom', 1, true);
+    expect(radios()).toHaveLength(2);
+    expect(document.body.textContent).not.toContain('keptNotSent');
   });
 
   it('asks again for the next catalog', async () => {

@@ -7,7 +7,7 @@ interface ImportValueChoiceProps {
   count: number;
   disabled: boolean;
   onChange(useAppValues: boolean): void;
-  sendsToLightroom: boolean;
+  startsLink: boolean;
   useAppValues: boolean;
 }
 
@@ -17,7 +17,7 @@ export default function ImportValueChoice({
   count,
   disabled,
   onChange,
-  sendsToLightroom,
+  startsLink,
   useAppValues,
 }: ImportValueChoiceProps) {
   const { t } = useTranslation();
@@ -51,7 +51,7 @@ export default function ImportValueChoice({
           </label>
         ))}
       </div>
-      {sendsToLightroom && !useAppValues && (
+      {startsLink && !useAppValues && (
         <Text variant={TextVariants.small}>{t('library.importCatalog.keptNotSent')}</Text>
       )}
     </div>

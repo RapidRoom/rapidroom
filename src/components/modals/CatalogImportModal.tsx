@@ -221,7 +221,8 @@ export default function CatalogImportModal() {
               count={counts.conflicts ?? 0}
               disabled={phase === 'starting'}
               onChange={setUseAppValues}
-              sendsToLightroom={app === 'lightroom' && keepSynced}
+              // Once linked, a value changed here since the last import is sent.
+              startsLink={app === 'lightroom' && keepSynced && !preview?.linked}
               useAppValues={useAppValues}
             />
 

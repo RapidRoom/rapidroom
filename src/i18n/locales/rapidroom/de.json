@@ -618,8 +618,8 @@
       "keptNotSent": "Behaltene Werte werden erst an Lightroom gesendet, wenn du sie hier änderst.",
       "startFromEditsTooltip": "Fotos, die in RapidRoom noch nicht bearbeitet wurden, starten mit ihren Lightroom-Bearbeitungen, inklusive Freistellen, Ausrichten, Masken und Objektivprofil. Bereichsreparatur, KI-Masken und Kameraprofile werden nicht übernommen.",
       "useValues": "Werte aus {{app}} übernehmen",
-      "valuesDiffer_one": "{{count}} Foto hat in RapidRoom und {{app}} unterschiedliche Bewertungen, Flaggen, Farbmarkierungen, Texte oder Orte.",
-      "valuesDiffer_other": "{{count}} Fotos haben in RapidRoom und {{app}} unterschiedliche Bewertungen, Flaggen, Farbmarkierungen, Texte oder Orte."
+      "valuesDiffer_one": "{{count}} Foto hat in RapidRoom und {{app}} unterschiedliche Bewertungen, Markierungen, Farbmarkierungen, Texte oder Orte.",
+      "valuesDiffer_other": "{{count}} Fotos haben in RapidRoom und {{app}} unterschiedliche Bewertungen, Markierungen, Farbmarkierungen, Texte oder Orte."
     }
   },
   "lightroomWorkspace": {

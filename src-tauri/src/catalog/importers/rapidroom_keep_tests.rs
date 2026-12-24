@@ -260,8 +260,11 @@ fn what_counts_as_set_in_rapidroom() {
             "UPDATE Adobe_images SET pick = 1, colorLabels = 'Red';
             UPDATE AgLibraryIPTC SET caption = 'Theirs';",
         );
-        library.here(edit);
-        let before = library.saved();
+        // Written as is: an update works out `cleared` itself.
+        let mut before = ImageMetadata::default();
+        edit(&mut before);
+        let sidecar_path = get_primary_sidecar_path(&library.photo());
+        std::fs::write(sidecar_path, serde_json::to_vec(&before).unwrap()).unwrap();
         assert_eq!(library.conflicts(), json!(u8::from(asks)), "{name}");
         library.import(json!({}), None, false);
         let after = library.saved();
@@ -406,4 +409,63 @@ fn virtual_copies_are_asked_about_too() {
     sidecar::update_sidecar_file(&parse_virtual_path(&copy).1, |m| apply_user_rating(m, 5))
         .unwrap();
     assert_eq!(library.conflicts(), json!(1));
+}
+
+/// The window counts a photo exactly when the two choices leave different values.
+#[test]
+fn a_photo_counts_only_when_the_choice_changes_it() {
+    let place = |sublocation: &str, city: &str| {
+        Some(Location {
+            sublocation: sublocation.into(),
+            city: city.into(),
+            ..Location::default()
+        })
+    };
+    for (ours, asks) in [
+        (place("Gion", "Kyoto"), false),
+        (place("Gion", "Nara"), true),
+    ] {
+        let library = Library::new(SourceApp::Lightroom);
+        library.sql(
+            "UPDATE Adobe_images SET colorLabels = 'Red';
+            INSERT INTO AgHarvestedIptcMetadata VALUES (1, 1, 1);",
+        );
+        library.here(|m| {
+            m.location = ours;
+            m.label = Some("red".into());
+        });
+        assert_eq!(library.conflicts(), json!(u8::from(asks)));
+        let base = library.import(json!({}), None, false).base;
+        let kept = library.saved().meta;
+        library.import(json!({"useAppValues": true}), Some(base), false);
+        let used = library.saved().meta;
+        assert_eq!(kept != used, asks);
+        let place = used.location.unwrap();
+        assert_eq!(
+            (place.city.as_str(), place.country.as_str()),
+            ("Kyoto", "Japan")
+        );
+        // The other app has no such part, so nothing replaces it.
+        assert_eq!(place.sublocation, if asks { "" } else { "Gion" });
+    }
+}
+
+#[test]
+fn an_xmp_that_was_not_read_yet_counts() {
+    let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
+    let settings = |sync| crate::app::settings::AppSettings {
+        enable_xmp_sync: Some(sync),
+        ..Default::default()
+    };
+    crate::metadata::xmp::configure(&settings(true));
+    let library = Library::new(SourceApp::Lightroom);
+    library.rate(2);
+    let xmp = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="5"/></rdf:RDF></x:xmpmeta>"#;
+    std::fs::write(library.photo().with_extension("xmp"), xmp).unwrap();
+    let asked = library.conflicts();
+    let done = library.import(json!({}), None, false);
+    let saved = library.saved().rating;
+    crate::metadata::xmp::configure(&settings(false));
+    assert_eq!((asked, saved), (json!(1), 5));
+    assert_eq!(library.sent(&recorded(&done)), None);
 }

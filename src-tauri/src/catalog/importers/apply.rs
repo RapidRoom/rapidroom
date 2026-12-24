@@ -475,7 +475,7 @@ fn sync_photo(
         .filter(|_| ctx.start_from_edits);
     let existing = sidecar_path.exists();
     let mut probe = sidecar::load_sidecar(&sidecar_path);
-    let planned = rapidroom_keep::merge(work, ctx, source, &mut probe, paths);
+    let planned = rapidroom_keep::merge(work, ctx.use_app_values, source, &mut probe, paths);
     let develops = develop.is_some() && wants_develop(&work.values, base, &probe, source);
     let carried = base.and_then(|b| b.applied.clone());
 
@@ -506,7 +506,7 @@ fn sync_photo(
         {
             metadata.adjustments = seed;
         }
-        updates = rapidroom_keep::merge(work, ctx, source, metadata, paths);
+        updates = rapidroom_keep::merge(work, ctx.use_app_values, source, metadata, paths);
         if let Some(text) = develop
             && wants_develop(&work.values, base, metadata, source)
         {
