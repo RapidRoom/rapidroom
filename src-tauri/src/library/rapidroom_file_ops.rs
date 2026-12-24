@@ -15,6 +15,7 @@ use crate::library::file_ops::ImportSettings;
 use crate::library::file_ops::write_file_atomic;
 use crate::library::file_transfer as transfer;
 use crate::library::rapidroom_history::{history_image_name, history_path};
+use crate::library::rapidroom_import_batch::{ImportStep, trash_original};
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
 use crate::metadata::exif_processing;
 use crate::metadata::sidecar::lock_sidecars;
@@ -1241,7 +1242,18 @@ pub fn import_source(
         destination_folder,
         settings,
     )?;
-    import_to(&source_path, &wanted, capture, settings, None)
+    import_to(
+        &source_path,
+        &wanted,
+        capture,
+        settings,
+        &mut ImportStep {
+            index: None,
+            copy: &mut transfer::copy_bytes,
+            trash: &mut trash_original,
+            in_library: false,
+        },
+    )
 }
 
 /// Where one source would go before collision planning: the date folder and templated name, plus
@@ -1297,14 +1309,15 @@ pub(crate) fn import_to(
     dest_file_path: &Path,
     capture: Option<DateTime<Utc>>,
     settings: &ImportSettings,
-    index: Option<&crate::library::import_index::ImportIndex>,
+    step: &mut ImportStep,
 ) -> Result<transfer::TransferOutcome, String> {
     if let Some(folder) = dest_file_path.parent() {
         fs::create_dir_all(folder)
             .map_err(|e| format!("Failed to create destination folder: {}", e))?;
     }
 
-    let outcome = transfer::transfer(source_path, dest_file_path, false)?;
+    let outcome = transfer::transfer_with(source_path, dest_file_path, false, &mut *step.copy)?;
+    step.in_library = true;
     if let transfer::TransferOutcome::Copied { files, .. } = &outcome
         && let Some(image) = files.last()
     {
@@ -1320,7 +1333,7 @@ pub(crate) fn import_to(
                 );
             }
         }
-        if let (Some(index), Some(full)) = (index, image.hash()) {
+        if let (Some(index), Some(full)) = (step.index, image.hash()) {
             let recorded = fs::metadata(source_path)
                 .map_err(|e| e.to_string())
                 .and_then(|meta| {
@@ -1343,12 +1356,7 @@ pub(crate) fn import_to(
     if settings.delete_after_import
         && let transfer::TransferOutcome::Copied { files, .. } = &outcome
     {
-        transfer::remove_import_sources(files, |source| {
-            crate::library::rapidroom_delete::trash_import_source(
-                source,
-                &crate::library::rapidroom_delete::system_trash,
-            )
-        })?;
+        transfer::remove_import_sources(files, &mut *step.trash)?;
     }
 
     Ok(outcome)
@@ -3232,7 +3240,12 @@ mod associated_xmp_sidecar_tests {
             &dest,
             Some(capture),
             &import_settings(""),
-            Some(&index),
+            &mut ImportStep {
+                index: Some(&index),
+                copy: &mut transfer::copy_bytes,
+                trash: &mut trash_original,
+                in_library: false,
+            },
         )
         .unwrap();
 

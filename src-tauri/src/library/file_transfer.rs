@@ -22,6 +22,9 @@ pub struct TransferSummary {
     pub failed: usize,
     pub errors: Vec<String>,
     pub created: Vec<String>,
+    /// Set when a card import gave up before the end of the batch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<crate::library::rapidroom_import_batch::ImportStop>,
 }
 
 impl TransferSummary {
@@ -483,12 +486,14 @@ pub fn transfer(
     destination: &Path,
     in_place: bool,
 ) -> Result<TransferOutcome, String> {
-    transfer_with(source, destination, in_place, |from, to| {
-        fs::copy(from, to).map(|_| ())
-    })
+    transfer_with(source, destination, in_place, copy_bytes)
 }
 
-fn transfer_with(
+pub(crate) fn copy_bytes(from: &Path, to: &Path) -> io::Result<()> {
+    fs::copy(from, to).map(|_| ())
+}
+
+pub(crate) fn transfer_with(
     source: &Path,
     destination: &Path,
     in_place: bool,

@@ -37,6 +37,12 @@ type Phase = 'listing' | 'checking' | 'ready' | 'error';
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
+const NO_PHOTOS: CardPhoto[] = [];
+
+// Ids only grow, also across a reload of the window: the backend remembers the last one stopped.
+let lastCheckId = 0;
+const nextCheckId = () => (lastCheckId = Math.max(Date.now(), lastCheckId + 1));
+
 /** Turns the card watcher on or off with the setting and offers an import when a card appears. */
 function useCardDetection() {
   const enabled = useSettingsStore((s) => (s.appSettings ? s.appSettings.cardDetection !== false : null));
@@ -78,7 +84,9 @@ export default function CardImportModal() {
   const [newPresetName, setNewPresetName] = useState('');
   const [options, setOptions] = useState<ImportOptions>(DEFAULT_IMPORT_OPTIONS);
   const [destination, setDestination] = useState('');
-  const [photos, setPhotos] = useState<CardPhoto[]>([]);
+  const [listing, setListing] = useState({ card: '', photos: NO_PHOTOS });
+  const photos = listing.card === cardPath ? listing.photos : NO_PHOTOS;
+  const [checkedCount, setCheckedCount] = useState(0);
   const [checks, setChecks] = useState<ImportCheck[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [phase, setPhase] = useState<Phase>('listing');
@@ -87,21 +95,26 @@ export default function CardImportModal() {
 
   // A new card: start from the first preset, or the library folder unless it is on the card.
   useEffect(() => {
-    if (!cardPath) return;
+    if (!cardPath) {
+      setListing({ card: '', photos: NO_PHOTOS });
+      setPhase('listing');
+      return;
+    }
     const first = presets[0];
     const current = useLibraryStore.getState().currentFolderPath ?? '';
     setPresetName(first?.name ?? '');
     setOptions(first ?? DEFAULT_IMPORT_OPTIONS);
     setDestination(first?.destination ?? (current && !isInside(current, cardPath) ? current : ''));
-    setPhotos([]);
+    setListing({ card: '', photos: NO_PHOTOS });
     setChecks([]);
+    setSelected(new Set());
     setError('');
     setPhase('listing');
     let cancelled = false;
     invoke<CardPhoto[]>(Invokes.ListCardPhotos, { root: cardPath })
       .then((list) => {
         if (cancelled) return;
-        setPhotos(list);
+        setListing({ card: cardPath, photos: list });
         setSelected(new Set(list.map((p) => p.path)));
         setPhase('checking');
       })
@@ -119,15 +132,24 @@ export default function CardImportModal() {
   // Which photos were imported before, against the index and the chosen destination.
   useEffect(() => {
     if (!cardPath || phase === 'listing' || phase === 'error' || photos.length === 0) {
-      if (phase === 'checking' && photos.length === 0) setPhase('ready');
+      if (phase === 'checking' && photos.length === 0 && listing.card === cardPath) setPhase('ready');
       return;
     }
     let cancelled = false;
+    const checkId = nextCheckId();
     setPhase('checking');
     setCheckError('');
+    setCheckedCount(0);
+    // Until this check is through, nothing counts as imported and everything is ticked.
+    setChecks([]);
+    setSelected(new Set(photos.map((p) => p.path)));
+    const unlisten = listen('import-check-progress', ({ payload }) => {
+      if (!cancelled && payload.checkId === checkId) setCheckedCount(payload.current);
+    });
     invoke<ImportCheck[]>(Invokes.CheckAlreadyImported, {
       paths: photos.map((p) => p.path),
       archiveFolder: destination || null,
+      checkId,
     })
       .then((result) => {
         if (cancelled) return;
@@ -142,8 +164,11 @@ export default function CardImportModal() {
         setCheckError(String(err));
         setPhase('ready');
       });
+    // Closing the dialog, another card or destination, and starting the import all end up here.
     return () => {
       cancelled = true;
+      void unlisten.then((fn) => fn());
+      void invoke(Invokes.CancelImportCheck, { checkId });
     };
   }, [cardPath, photos, destination]);
 
@@ -151,7 +176,7 @@ export default function CardImportModal() {
   const importedCount = checks.filter((c) => c.archivedAs).length;
   const destinationOnCard = !!cardPath && !!destination && isInside(destination, cardPath);
   const canImport =
-    phase === 'ready' &&
+    (phase === 'ready' || phase === 'checking') &&
     !!destination &&
     !destinationOnCard &&
     selected.size > 0 &&
@@ -191,7 +216,14 @@ export default function CardImportModal() {
     close();
     useProcessStore.getState().setImportState({ destination });
     try {
-      await invoke(Invokes.ImportFiles, { destinationFolder: destination, settings: options, sourcePaths });
+      await invoke(Invokes.ImportFiles, {
+        destinationFolder: destination,
+        settings: options,
+        sourcePaths,
+        cardFolder: cardPath,
+        // Without a finished check, each photo is looked up just before its copy.
+        skipImported: checks.length === 0,
+      });
     } catch (err) {
       useProcessStore.getState().setImportState({ status: Status.Error, errorMessage: String(err) });
       toast.error(t('modals.cardImport.failed', { error: String(err) }));
@@ -370,7 +402,7 @@ export default function CardImportModal() {
             </div>
             <Text variant={TextVariants.small} className="mb-2" data-testid="card-import-status">
               {phase === 'listing' && t('modals.cardImport.listing')}
-              {phase === 'checking' && t('modals.cardImport.checking')}
+              {phase === 'checking' && t('modals.cardImport.checking', { current: checkedCount, total: photos.length })}
               {phase === 'error' && t('modals.cardImport.failed', { error })}
               {phase === 'ready' &&
                 (photos.length === 0
