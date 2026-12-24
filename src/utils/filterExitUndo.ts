@@ -108,6 +108,8 @@ function restoreMetadata(step: StepSnapshot) {
     groups.forEach((paths, value) => {
       const desired = new Map(paths.map((path) => [path, snapshot.get(path)!]));
       enqueueLibraryMetadataWrite({
+        paths,
+        values: { [field]: value },
         apply: () => {
           const before = snapshotLibraryMetadata(paths);
           restoreFields(desired, [field], field === 'rating');

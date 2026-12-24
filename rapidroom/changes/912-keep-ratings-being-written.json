@@ -1,0 +1,13 @@
+{
+  "id": "912-keep-ratings-being-written",
+  "title": "A folder that reloads keeps ratings, flags and labels that are still being written",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "On a slow drive a folder could be read again, for example because a new photo arrived, while a rating was still being written. The grid then fell back to the old rating although the file got the new one. What was being written during the reading is now put on top of it."
+}
