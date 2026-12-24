@@ -1,0 +1,13 @@
+{
+  "id": "881-tiff-source-xmp",
+  "title": "Exports from a TIFF keep the source's title and caption however large its XMP is",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Exporting from a TIFF dropped the whole XMP packet, without a warning, when the packet was larger than about a 32nd of the image's pixel data, so small TIFFs lost title, caption and creator. Packets up to 16 MiB are now read, and the log names the file when a packet is damaged or too large. A JPEG holds at most 64 KB of XMP: from a TIFF with more, the JPEG keeps title, caption, creator, copyright and what RapidRoom itself writes, and leaves out the other fields of the source."
+}
