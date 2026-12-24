@@ -74,6 +74,7 @@ enum UpstreamInvokes {
   HandleImportLegacyPresetsFromFile = 'handle_import_legacy_presets_from_file',
   ImportFiles = 'import_files',
   CheckAlreadyImported = 'check_already_imported',
+  CancelImportCheck = 'cancel_import_check',
   ListCardPhotos = 'list_card_photos',
   ListCards = 'list_cards',
   SetCardDetection = 'set_card_detection',

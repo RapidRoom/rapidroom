@@ -8,7 +8,13 @@ const openDialog = vi.fn();
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: (...args: unknown[]) => openDialog(...args) }));
-vi.mock('../../hooks/useRapidRoomListeners', () => ({ listen: () => Promise.resolve(() => undefined) }));
+const listeners = new Map<string, (event: { payload: unknown }) => void>();
+vi.mock('../../hooks/useRapidRoomListeners', () => ({
+  listen: (name: string, handler: (event: { payload: unknown }) => void) => {
+    listeners.set(name, handler);
+    return Promise.resolve(() => undefined);
+  },
+}));
 vi.mock('react-toastify', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -32,6 +38,7 @@ let root: Root | undefined;
 let container: HTMLDivElement;
 
 beforeEach(() => {
+  listeners.clear();
   invoke.mockReset();
   invoke.mockImplementation(async (command: string) => {
     if (command === Invokes.ListCardPhotos) return photos;
@@ -83,6 +90,7 @@ describe('CardImportModal', () => {
     expect(invoke).toHaveBeenCalledWith(Invokes.CheckAlreadyImported, {
       paths: photos.map((p) => p.path),
       archiveFolder: '/photos',
+      checkId: expect.any(Number),
     });
     expect(checkbox('A.ARW').checked).toBe(false);
     expect(checkbox('B.ARW').checked).toBe(true);
@@ -95,6 +103,7 @@ describe('CardImportModal', () => {
       destinationFolder: '/photos',
       settings: expect.objectContaining({ filenameTemplate: '{original_filename}', organizeByDate: true }),
       sourcePaths: [photos[1].path, photos[2].path],
+      cardFolder: CARD,
     });
     expect(useCardImportStore.getState().cardPath).toBeNull();
   });
@@ -129,5 +138,82 @@ describe('CardImportModal', () => {
     expect(alert?.textContent).toContain('modals.cardImport.checkFailed');
     expect(alert?.textContent).toContain('file is not a database');
     expect(photos.every((p) => checkbox(p.path.split('/').pop()!).checked)).toBe(true);
+  });
+
+  /** A card whose check is still running: `finish` lets the last one answer. */
+  function slowCheck() {
+    const check = { ids: [] as number[], finish: (_result: unknown) => undefined as void };
+    invoke.mockImplementation(async (command: string, args: { checkId: number }) => {
+      if (command === Invokes.ListCardPhotos) return photos;
+      if (command !== Invokes.CheckAlreadyImported) return null;
+      check.ids.push(args.checkId);
+      return new Promise((resolve) => (check.finish = resolve));
+    });
+    return check;
+  }
+  const stopped = () =>
+    invoke.mock.calls.filter(([command]) => command === Invokes.CancelImportCheck).map(([, args]) => args.checkId);
+  const status = () => container.querySelector('[data-testid="card-import-status"]')!.textContent;
+
+  it('counts the photos checked so far', async () => {
+    const check = slowCheck();
+    await mountFor(CARD);
+    expect(status()).toBe('modals.cardImport.checking {"current":0,"total":3}');
+
+    const progress = listeners.get('import-check-progress')!;
+    await act(async () => progress({ payload: { checkId: check.ids[0], current: 2, total: 3 } }));
+    expect(status()).toBe('modals.cardImport.checking {"current":2,"total":3}');
+    await act(async () => progress({ payload: { checkId: check.ids[0] - 1, current: 3, total: 3 } }));
+    expect(status()).toBe('modals.cardImport.checking {"current":2,"total":3}');
+  });
+
+  it('imports everything without waiting for the check, and stops it', async () => {
+    const check = slowCheck();
+    await mountFor(CARD);
+    expect(importButton().disabled).toBe(false);
+
+    await act(async () => importButton().click());
+
+    expect(invoke).toHaveBeenCalledWith(Invokes.ImportFiles, expect.objectContaining({ cardFolder: CARD }));
+    expect(invoke).toHaveBeenCalledWith(
+      Invokes.ImportFiles,
+      expect.objectContaining({ sourcePaths: photos.map((p) => p.path) }),
+    );
+    expect(stopped()).toEqual(check.ids);
+  });
+
+  it('stops the check when the dialog closes or another card is chosen', async () => {
+    const check = slowCheck();
+    await mountFor(CARD);
+    expect(stopped()).toEqual([]);
+
+    await act(async () => useCardImportStore.getState().openFor('/run/media/u/OTHER'));
+    await act(async () => undefined);
+    expect(stopped()).toContain(check.ids[0]);
+
+    await act(async () => useCardImportStore.getState().close());
+    expect(stopped()).toEqual(expect.arrayContaining(check.ids));
+  });
+
+  it('keeps everything ticked and unmarked when a later check fails', async () => {
+    const check = slowCheck();
+    await mountFor(CARD);
+    await act(async () => check.finish([{ path: photos[0].path, archivedAs: '/photos/2026/A.ARW' }]));
+    expect(checkbox('A.ARW').checked).toBe(false);
+
+    invoke.mockImplementation(async (command: string) => {
+      if (command === Invokes.CheckAlreadyImported) throw new Error('The card was removed');
+      return null;
+    });
+    openDialog.mockResolvedValue('/elsewhere');
+    const choose = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === 'modals.cardImport.chooseDestination',
+    )!;
+    await act(async () => choose.click());
+    await act(async () => undefined);
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('The card was removed');
+    expect(checkbox('A.ARW').checked).toBe(true);
+    expect(container.textContent).not.toContain('modals.cardImport.alreadyImported');
   });
 });
