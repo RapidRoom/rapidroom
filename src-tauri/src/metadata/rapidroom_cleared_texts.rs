@@ -159,7 +159,8 @@ pub fn record_cleared_texts(
         meta.cleared.retain(|known| known != name && *known != mark);
         if value.trim().is_empty() {
             let is_undone = untouched.iter().any(|known| known == name);
-            meta.cleared.push(if is_undone { mark } else { name.to_string() });
+            meta.cleared
+                .push(if is_undone { mark } else { name.to_string() });
         }
     }
 }

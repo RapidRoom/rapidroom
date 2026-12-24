@@ -369,7 +369,10 @@ fn an_undone_entry_does_not_come_back_from_the_xmp() {
         let xmp = || std::fs::read_to_string(photo.path.with_extension("xmp")).unwrap();
         send(serde_json::json!({ "location": { "city": "Hilo" }, field: "Typed by mistake" }));
         assert!(xmp().contains("Typed by mistake"), "{field}");
-        patch(&photo, serde_json::json!({ field: "", "untouched": [field] }));
+        patch(
+            &photo,
+            serde_json::json!({ field: "", "untouched": [field] }),
+        );
         let sidecar = get_primary_sidecar_path(&photo.path);
         update_sidecar_file(&sidecar, |metadata| metadata.meta.rating = 3).unwrap();
         assert_eq!(cleared_texts(&saved(&photo).meta), strings(&[]), "{field}");
