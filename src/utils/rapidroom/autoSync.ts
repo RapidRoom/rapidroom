@@ -1,9 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
-import { isResettingHistory, useEditorStore } from '../../store/useEditorStore';
+import { debouncedSetHistory, isResettingHistory, useEditorStore } from '../../store/useEditorStore';
 import { Invokes } from '../../types/invokes';
 import { includeWhiteBalanceOffsets } from '../adjustmentCapture';
-import { COPYABLE_ADJUSTMENT_KEYS, type Adjustments } from '../adjustments';
+import { COPYABLE_ADJUSTMENT_KEYS, INITIAL_ADJUSTMENTS, type Adjustments } from '../adjustments';
 import { dropBatchAdjustment, markBatchAdjustment } from '../autoSyncBatch';
+import { describeHistoryChange, withStepId } from '../editHistory';
 import { prepareEditorDraftsForBatch } from '../editorAutosave';
 import { globalImageCache } from '../ImageLRUCache';
 import { copyLensPolicyVersion } from '../lensPolicyVersion';
@@ -69,35 +70,49 @@ const send = (step: SyncedStep, paths: string[], adjustments: Partial<Adjustment
     .finally(forgetImages);
 };
 
-/** Sends what the open photo's edit changed to the other selected photos, one batch per History step. */
+/** A pause during a drag makes a History step before the slider is let go: makes one step of all since `base`. */
+const joinSteps = (before: Adjustments | null, to: Adjustments) => {
+  debouncedSetHistory.flush();
+  useEditorStore.setState((state) => {
+    const { history, historyDetails, historyLabels, historySteps } = state;
+    const base = history.indexOf(before);
+    if (base < 0) return state;
+    const details = withStepId(describeHistoryChange(before ?? INITIAL_ADJUSTMENTS, to, 'user'));
+    return {
+      history: [...history.slice(0, base + 1), to],
+      historyDetails: [...historyDetails.slice(0, base + 1), details],
+      historyLabels: [...historyLabels.slice(0, base + 1), details.label],
+      historySteps: [...historySteps.slice(0, base + 1), historySteps.at(-1)!],
+      historyIndex: base + 1,
+    };
+  });
+};
+
+/** Sends what the open photo's edit changed to the other selected photos, as one batch per History step. */
 export const syncToSelection = (
   paths: string[],
   from: Adjustments,
   to: Adjustments,
   includedKeys = COPYABLE_ADJUSTMENT_KEYS,
 ) => {
-  const { history, historyDetails, historyIndex } = useEditorStore.getState();
-  const continued = open?.to === from ? open : null;
-  const start = history.indexOf(continued ? continued.base : from);
-  const unsaved = history[historyIndex] === to ? historyIndex : historyIndex + 1;
-  const first = start < 0 ? unsaved : start + 1;
-  // A pause during a drag makes a History step before the slider is let go.
-  const states = history.slice(first, historyIndex + 1) as Adjustments[];
-  if (states.at(-1) !== to) states.push(to);
-  open = null;
-  let before = from;
-  states.forEach((state, index) => {
-    const changes = changesBetween(before, state, includedKeys);
-    before = state;
-    let step = index === 0 ? continued?.step : undefined;
-    if (Object.keys(changes).length > 0) {
-      step ??= { id: nextBatchId(), paths: [], count: 0, forgotten: timesForgotten() };
-      step.paths = [...new Set([...step.paths, ...paths])];
-      send(step, paths, copyLensPolicyVersion(state, changes));
-    }
-    if (first + index > historyIndex) open = { base: history[historyIndex], to, step };
-    else if (step) keepStep(historyDetails[first + index]?.id, step);
-  });
+  const { history, historyIndex } = useEditorStore.getState();
+  const isSaved = history.includes(from);
+  // Until `from` is a History step itself, the edit goes on with the step that `from` began.
+  const continued = !isSaved && open?.to === from ? open : null;
+  const base = history.indexOf(continued ? continued.base : from);
+  const changes = changesBetween(from, to, includedKeys);
+  let step = continued?.step;
+  if (Object.keys(changes).length > 0) {
+    step ??= { id: nextBatchId(), paths: [], count: 0, forgotten: timesForgotten() };
+    step.paths = [...new Set([...step.paths, ...paths])];
+    send(step, paths, copyLensPolicyVersion(to, changes));
+    if (base >= 0 && historyIndex - base > (history[historyIndex] === to ? 1 : 0)) joinSteps(history[base], to);
+  }
+  const now = useEditorStore.getState();
+  if (now.history[now.historyIndex] === to) {
+    open = null;
+    if (step) keepStep(now.historyDetails[now.historyIndex]?.id, step);
+  } else open = { base: now.history[now.historyIndex], to, step };
 };
 
 const keepStep = (id: string | undefined, step: SyncedStep) => {

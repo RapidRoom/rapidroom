@@ -185,7 +185,7 @@ it('changes that become one History step are one step for the other photos too',
   expect(exposures()).toEqual([6, 6, 6]);
 });
 
-it('a drag sends nothing until the slider is let go, and a pause in it makes two steps for all photos', async () => {
+it('a drag sends nothing until the slider is let go, and is one step for all photos despite a pause', async () => {
   await act(async () => editor().setEditor({ isSliderDragging: true }));
   for (const exposure of [3, 4, 5]) await slide({ exposure });
   await wait(600);
@@ -194,8 +194,8 @@ it('a drag sends nothing until the slider is let go, and a pause in it makes two
   await act(async () => editor().setEditor({ isSliderDragging: false }));
   await wait(1000);
   expect(exposures()).toEqual([6, 6, 6]);
-  await press('undo');
-  expect(exposures()).toEqual([5, 5, 5]);
+  expect(commands('apply_adjustments_to_paths')).toHaveLength(1);
+  expect(editor().history).toHaveLength(2);
   await press('undo');
   expect(exposures()).toEqual([0, 1, 2]);
 });
