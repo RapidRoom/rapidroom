@@ -1327,6 +1327,13 @@ mod tests {
         questions.into_iter().map(|(_, ask)| ask()).collect()
     }
 
+    /// `lift_returned_in` looks at the folders of every test, each with a snapshot folder of its
+    /// own, so tests that call it take turns.
+    fn lifting() -> std::sync::MutexGuard<'static, ()> {
+        static LIFTING: Mutex<()> = Mutex::new(());
+        LIFTING.lock().unwrap_or_else(|error| error.into_inner())
+    }
+
     /// A photo as `image` describes it.
     fn write_photo(path: &str) {
         let file = fs::File::create(path).unwrap();
@@ -1716,6 +1723,7 @@ mod tests {
 
     #[test]
     fn a_returned_drive_lifts_the_guard_without_opening_the_folder() {
+        let _turn = lifting();
         let cache = tempfile::tempdir().unwrap();
         let share = tempfile::tempdir().unwrap();
         let folder = share.path().join("2024");
@@ -1775,6 +1783,7 @@ mod tests {
 
     #[test]
     fn a_folder_is_not_touched_before_its_share_is_mounted() {
+        let _turn = lifting();
         let share = tempfile::tempdir().unwrap();
         let path = share.path().to_string_lossy().into_owned();
         write_photo(&format!("{path}/a.arw"));
@@ -1805,6 +1814,7 @@ mod tests {
 
     #[test]
     fn another_volume_at_the_same_place_does_not_lift_the_guard() {
+        let _turn = lifting();
         let cache = tempfile::tempdir().unwrap();
         let share = tempfile::tempdir().unwrap();
         let path = share.path().to_string_lossy().into_owned();
@@ -1829,6 +1839,7 @@ mod tests {
 
     #[test]
     fn a_volume_without_a_known_identity_has_to_hold_the_known_photos() {
+        let _turn = lifting();
         let cache = tempfile::tempdir().unwrap();
         let share = tempfile::tempdir().unwrap();
         let path = share.path().to_string_lossy().into_owned();
