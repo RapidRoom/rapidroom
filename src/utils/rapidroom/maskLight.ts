@@ -6,7 +6,7 @@ import { resolveWhiteBalance, toRelativeWhiteBalance, type WhiteBalance } from '
 export type MaskLightMode = 'relative' | 'absolute';
 
 export const maskLightMode = (mask: { [key: string]: unknown }): MaskLightMode =>
-  mask.whiteBalanceMode === 'absolute' ? 'absolute' : 'relative';
+  mask.whiteBalanceMode === 'absolute' && mask.whiteBalance ? 'absolute' : 'relative';
 
 /** The white balance the photo renders with; relative masks shift it. */
 export const photoWhiteBalance = (

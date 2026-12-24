@@ -99,7 +99,7 @@ export default function Controls() {
       sectionVisibility: state.adjustments.sectionVisibility,
       copiedSectionAdjustments: state.copiedSectionAdjustments,
       selectedImage: state.selectedImage,
-      isWbPickerActive: state.isWbPickerActive,
+      isWbPickerActive: state.isWbPickerActive && state.wbPickerMaskId === null,
       isWaveformVisible: state.isWaveformVisible,
       waveformHeight: state.waveformHeight,
       setEditor: state.setEditor,
@@ -119,8 +119,8 @@ export default function Controls() {
   );
 
   const toggleWbPicker = useCallback(
-    () => setEditor((state) => canvasToolState({ isWbPickerActive: !state.isWbPickerActive })),
-    [setEditor],
+    () => setEditor(canvasToolState({ isWbPickerActive: !isWbPickerActive })),
+    [setEditor, isWbPickerActive],
   );
 
   const onDragStateChange = useCallback(

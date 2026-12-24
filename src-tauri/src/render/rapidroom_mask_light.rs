@@ -2,12 +2,16 @@
 use crate::decode::white_balance::{self, WhiteBalance};
 use serde_json::Value;
 
-/// The light a mask is balanced for, given the photo's white balance. Only
-/// `whiteBalanceMode: "absolute"` opts in: presets applied to a mask have always left a
+/// Only `whiteBalanceMode: "absolute"` opts in: presets applied to a mask have always left a
 /// `whiteBalance` there that renders nothing. Without a stored light, and on photos that
 /// have no Kelvin scale (JPEG, TIFF), the mask stays relative.
+pub(super) fn has_own_light(adj: &Value, is_raw: bool) -> bool {
+    is_raw && adj["whiteBalanceMode"] == "absolute" && adj["whiteBalance"].is_object()
+}
+
+/// The light a mask is balanced for, given the photo's white balance.
 pub(super) fn mask_light(adj: &Value, photo: WhiteBalance, is_raw: bool) -> WhiteBalance {
-    if is_raw && adj["whiteBalanceMode"] == "absolute" {
+    if has_own_light(adj, is_raw) {
         return white_balance::from_adjustments(adj, photo);
     }
     photo.shifted(

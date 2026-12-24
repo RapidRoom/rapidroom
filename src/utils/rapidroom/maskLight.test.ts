@@ -9,7 +9,7 @@ import {
 } from '../adjustments';
 import { describeHistoryChange } from '../editHistory';
 import { resolveWhiteBalance } from '../whiteBalance';
-import { photoWhiteBalance, withMaskLight, withMaskLightMode, withPickedMaskLight } from './maskLight';
+import { maskLightMode, photoWhiteBalance, withMaskLight, withMaskLightMode, withPickedMaskLight } from './maskLight';
 
 const asShot = { temperature: 4100, tint: 6 };
 const edit = (mask: Partial<MaskAdjustments>): Adjustments => ({
@@ -45,6 +45,10 @@ describe('mask light', () => {
 
     const relative = withMaskLightMode(absolute, 'relative', photo);
     expect(relative).toEqual({ ...INITIAL_MASK_ADJUSTMENTS, temperature: -30, tint: 8 });
+  });
+
+  it('is relative while there is no light, as after an As Shot preset on the mask', () => {
+    expect(maskLightMode({ whiteBalanceMode: 'absolute', whiteBalance: null })).toBe('relative');
   });
 
   it('uses the as-shot white balance while the photo’s own is switched off', () => {

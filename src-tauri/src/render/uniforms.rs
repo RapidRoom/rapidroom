@@ -7,7 +7,7 @@ use crate::render::color_space::{
     OutputTransform, TransferCurve, compression_uniform, srgb_decode, working_to_srgb,
 };
 use crate::render::options::RenderOptions;
-use crate::render::rapidroom_mask_light::mask_light;
+use crate::render::rapidroom_mask_light::{has_own_light, mask_light};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat3, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
@@ -243,7 +243,7 @@ pub struct MaskAdjustments {
     pub wb_log_gain_l: f32,
     pub wb_log_gain_m: f32,
     pub wb_log_gain_s: f32,
-    _pad_wb: f32,
+    pub wb_absolute: f32,
     pub color_grading_shadows: ColorGradeSettings,
     pub color_grading_midtones: ColorGradeSettings,
     pub color_grading_highlights: ColorGradeSettings,
@@ -994,7 +994,7 @@ fn get_mask_adjustments_from_json(
         wb_log_gain_l,
         wb_log_gain_m,
         wb_log_gain_s,
-        _pad_wb: 0.0,
+        wb_absolute: f32::from(is_visible("whiteBalance") && has_own_light(adj, is_raw)),
         color_grading_shadows: if color_grading_visible {
             parse_color_grade_settings(&cg_obj["shadows"])
         } else {

@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": true,
   "highlight": "Mixed light: a mask can have its own white balance in Kelvin, which stays put when the photo's white balance changes.",
-  "notes": "RAW photos only. A Relative/Absolute switch and the picker in the mask's White Balance section. Only masks switched to Absolute render differently; every existing edit is unchanged. Older versions ignore the light and keep it in the sidecar."
+  "notes": "RAW photos only. A Relative/Absolute switch and the picker in the mask's White Balance section. Only masks switched to Absolute render differently; every existing edit is unchanged. Where such masks overlap, their lights mix. Older versions ignore the light and keep it in the sidecar."
 }
