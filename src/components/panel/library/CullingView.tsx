@@ -72,30 +72,6 @@ const NOOP = () => {};
 const DEFAULT_SLOTS = 6;
 const MAX_SLOTS = 12;
 const ROW_LENGTHS = [1, 1, 2, 2, 2, 3, 3, 4, 4, 3, 4, 4, 4];
-const MAX_PREVIEW_REQUESTS = 2;
-
-const previewQueue: Array<() => Promise<void>> = [];
-let previewRequests = 0;
-
-const runPreviewQueue = () => {
-  while (previewRequests < MAX_PREVIEW_REQUESTS && previewQueue.length > 0) {
-    const request = previewQueue.shift()!;
-    previewRequests++;
-    void request().finally(() => {
-      previewRequests--;
-      runPreviewQueue();
-    });
-  }
-};
-
-const queuePreview = (request: () => Promise<void>) => {
-  previewQueue.push(request);
-  runPreviewQueue();
-  return () => {
-    const index = previewQueue.indexOf(request);
-    if (index !== -1) previewQueue.splice(index, 1);
-  };
-};
 
 function arrangeSlots(
   slots: string[],
@@ -188,7 +164,6 @@ export function CullingPreview({
 }) {
   const { t } = useTranslation();
   const thumbUrl = useProcessStore((s) => s.mediumThumbnails[image.path] || s.thumbnails[image.path]);
-  const setPreview = useProcessStore((state) => state.setPreview);
   const initialPreview = useProcessStore((s) => s.previews[image.path]);
   const safeThumbKey = cullingPreviewKey(thumbUrl || '');
   const [highResSrc, setHighResSrc] = useState<string | null>(
@@ -297,68 +272,7 @@ export function CullingPreview({
       setRawPainted(false);
       wasCached.current = false;
     }
-
-    if (currentPreview || failedPreviewKey === safeThumbKey) return;
-    let active = true;
-    setIsLoading(true);
-    setHighResSrc(null);
-
-    const fetchPreviewWithAdjustments = async () => {
-      try {
-        const metadata = await invoke<{ adjustments?: unknown } | null>(Invokes.LoadMetadata, { path: image.path });
-        if (!active) return;
-
-        const adjustments = metadata?.adjustments ?? null;
-
-        const bytes = await invoke<Uint8Array>(Invokes.GeneratePreviewForPath, {
-          path: image.path,
-          jsAdjustments: adjustments,
-        });
-        if (!active) return;
-
-        const blob = new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' });
-        const localBlobUrl = URL.createObjectURL(blob);
-
-        setPreview(image.path, localBlobUrl, safeThumbKey);
-
-        if (active) {
-          setHighResSrc(localBlobUrl);
-          setIsLoading(false);
-        }
-      } catch (err) {
-        console.error('Error loading culling preview with adjustments:', err);
-
-        if (active) {
-          try {
-            const fallbackBytes = await invoke<Uint8Array>(Invokes.GeneratePreviewForPath, {
-              path: image.path,
-              jsAdjustments: null,
-            });
-            if (!active) return;
-            const blob = new Blob([new Uint8Array(fallbackBytes)], { type: 'image/jpeg' });
-            const localBlobUrl = URL.createObjectURL(blob);
-
-            setPreview(image.path, localBlobUrl, safeThumbKey);
-            setHighResSrc(localBlobUrl);
-          } catch (fallbackErr) {
-            console.error('Fallback preview generation also failed:', fallbackErr);
-          }
-          setIsLoading(false);
-        }
-      }
-    };
-
-    let dequeue: (() => void) | undefined;
-    const delayTimeout = setTimeout(() => {
-      dequeue = queuePreview(fetchPreviewWithAdjustments);
-    }, 200);
-
-    return () => {
-      active = false;
-      clearTimeout(delayTimeout);
-      dequeue?.();
-    };
-  }, [image.path, safeThumbKey, failedPreviewKey, initialPreview, setPreview]);
+  }, [image.path, safeThumbKey, failedPreviewKey, initialPreview]);
 
   useEffect(() => {
     if (syncViewport.isActive) {

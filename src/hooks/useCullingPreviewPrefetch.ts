@@ -29,6 +29,11 @@ async function invokeCullingWork<T>(command: string, args: Record<string, unknow
   return invoke<T>(command, args);
 }
 
+function shownPaths(): string[] {
+  const { cullingPanePaths, multiSelectedPaths } = useLibraryStore.getState();
+  return cullingPanePaths ?? multiSelectedPaths.slice(-6);
+}
+
 function createQueue(reportFailure: (path: string) => void): CullingPreviewQueue {
   return new CullingPreviewQueue({
     beginBatch: () => {
@@ -39,7 +44,7 @@ function createQueue(reportFailure: (path: string) => void): CullingPreviewQueue
       const state = useProcessStore.getState();
       const cached = state.previews[path];
       if (!cached || cached.thumbKey !== thumbKey) return false;
-      state.setPreview(path, cached.url, thumbKey, cached.dimensions);
+      state.setPreview(path, cached.url, thumbKey, cached.dimensions, shownPaths());
       return true;
     },
     loadAdjustments: async (path) => {
@@ -65,13 +70,7 @@ function createQueue(reportFailure: (path: string) => void): CullingPreviewQueue
     commit: ({ path, thumbKey }, preview) => {
       const state = useProcessStore.getState();
       if (cullingPreviewKey(state.mediumThumbnails[path] || state.thumbnails[path] || '') !== thumbKey) return false;
-      state.setPreview(
-        path,
-        preview.url,
-        thumbKey,
-        { width: preview.width, height: preview.height },
-        useLibraryStore.getState().multiSelectedPaths.slice(-6),
-      );
+      state.setPreview(path, preview.url, thumbKey, { width: preview.width, height: preview.height }, shownPaths());
       return true;
     },
     release: (url) => URL.revokeObjectURL(url),
