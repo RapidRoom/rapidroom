@@ -243,6 +243,18 @@ it('sends one command for the steps undone while an earlier write still runs', a
   expect(exposures()).toEqual([0, 1, 2]);
 });
 
+it('sends one command for a held-down key', async () => {
+  for (const exposure of [3, 4, 5]) await edit({ exposure });
+  for (let i = 0; i < 3; i += 1) {
+    await act(async () => editor().undo());
+    await wait(33);
+  }
+  expect(commands('swap_batch_edits')).toHaveLength(0);
+  await wait(1000);
+  expect(commands('swap_batch_edits')).toHaveLength(1);
+  expect(exposures()).toEqual([0, 1, 2]);
+});
+
 it('steps undone before and after another edit stay apart', async () => {
   for (const exposure of [5, 6]) await edit({ exposure });
   let finish = () => {};

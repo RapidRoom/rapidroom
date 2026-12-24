@@ -119,8 +119,12 @@ const keepStep = (id: string | undefined, step: SyncedStep) => {
   if (id) syncedSteps.set(id, step);
 };
 
+/** A swap starts this long after the last key press that joined it, like the sync of an edit. */
+const PRESS_PAUSE_MS = 50;
+
 /** The swap that waits for its turn. Further key presses join it, so that each photo is written once. */
-let waiting: { steps: SyncedStep[]; paths: string[]; undo: boolean; turn?: Promise<void> } | null = null;
+let waiting: { steps: SyncedStep[]; paths: string[]; undo: boolean; pressedAt: number; turn?: Promise<void> } | null =
+  null;
 let unfinished = 0;
 const reports: Array<SwapReport | null> = [];
 
@@ -133,16 +137,19 @@ const swapSteps = async (steps: SyncedStep[], undo: boolean) => {
     isNewestWrite(waiting.paths, waiting.turn)
   ) {
     waiting.steps.push(...steps);
+    waiting.pressedAt = Date.now();
     return;
   }
   const forgetImages = () => paths.forEach((path) => globalImageCache.delete(path));
   forgetImages();
   prepareEditorDraftsForBatch(paths);
-  const swap: NonNullable<typeof waiting> = { steps: [...steps], paths, undo };
+  const swap: NonNullable<typeof waiting> = { steps: [...steps], paths, undo, pressedAt: Date.now() };
   waiting = swap;
   unfinished += 1;
   try {
     swap.turn = queuePhotosWrite(paths, async () => {
+      for (let left; (left = swap.pressedAt + PRESS_PAUSE_MS - Date.now()) > 0;)
+        await new Promise((resolve) => setTimeout(resolve, left));
       if (waiting === swap) waiting = null;
       // After a rename, another photo can have the path.
       const known = swap.steps.filter((step) => step.forgotten === timesForgotten());
