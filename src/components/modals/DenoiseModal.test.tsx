@@ -49,7 +49,6 @@ async function mount(paths = ['/photos/a.raw']) {
   const refreshImageList = vi.fn(async () => {});
   const listenerProps = {
     refreshAllFolderTrees: vi.fn(),
-    handleSelectSubfolder: vi.fn(),
     refreshImageList,
     markGenerated: vi.fn(),
     prevAdjustmentsRef: { current: null },
