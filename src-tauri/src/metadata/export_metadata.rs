@@ -822,11 +822,14 @@ fn embed_xmp(
 
     match file_type {
         FileExtension::JPEG => {
-            if !embed_jpeg_xmp(image_bytes, &packet)
-                && let Some(fallback) = build_minimal_export_xmp(&xmp, source_xmp.as_deref())
-                && fallback != packet
-            {
-                embed_jpeg_xmp(image_bytes, &fallback);
+            if !embed_jpeg_xmp(image_bytes, &packet) {
+                let source = Path::new(original_path_str);
+                let xmp = with_tiff_source_texts(&xmp, source, source_xmp.as_deref());
+                if let Some(fallback) = build_minimal_export_xmp(&xmp, source_xmp.as_deref())
+                    && fallback != packet
+                {
+                    embed_jpeg_xmp(image_bytes, &fallback);
+                }
             }
         }
         FileExtension::PNG { .. } => embed_png_xmp(image_bytes, &packet),
@@ -872,12 +875,14 @@ fn export_xmp_sources<'a>(
 }
 
 fn read_source_xmp(path: &Path) -> Option<String> {
-    let mut decoder = image::ImageReader::open(path)
+    let reader = image::ImageReader::open(path)
         .ok()?
         .with_guessed_format()
-        .ok()?
-        .into_decoder()
         .ok()?;
+    if reader.format() == Some(image::ImageFormat::Tiff) {
+        return read_tiff_xmp(path);
+    }
+    let mut decoder = reader.into_decoder().ok()?;
     String::from_utf8(decoder.xmp_metadata().ok()??).ok()
 }
 

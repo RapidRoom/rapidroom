@@ -501,3 +501,234 @@ fn a_private_name_in_any_keyword_or_person_field_is_found() {
     let photo = Photo::jpeg(&packet("Beach", "Anna", &[SUBJECT, flat]));
     assert!(!photo.packet(&export_of(&[], "")).contains("Anna"));
 }
+
+/// A TIFF with its packet where and how a test wants it, which the encoders can't do.
+struct RawTiff {
+    big_endian: bool,
+    kind: u16,
+    after_pixels: bool,
+}
+
+const LITTLE: RawTiff = RawTiff {
+    big_endian: false,
+    kind: 1,
+    after_pixels: false,
+};
+
+impl RawTiff {
+    fn photo(&self, packet: &[u8]) -> Photo {
+        const SIDE: u32 = 64;
+        let short = |v: u16| match self.big_endian {
+            true => v.to_be_bytes(),
+            false => v.to_le_bytes(),
+        };
+        let long = |v: u32| match self.big_endian {
+            true => v.to_be_bytes(),
+            false => v.to_le_bytes(),
+        };
+        let pixels = [128u8; (SIDE * SIDE * 3) as usize];
+        let mut bytes = if self.big_endian { b"MM" } else { b"II" }.to_vec();
+        bytes.extend(short(42));
+        bytes.extend(long(0));
+        let mut blocks = [packet, &pixels[..]];
+        if self.after_pixels {
+            blocks.reverse();
+        }
+        let mut offsets = Vec::new();
+        for block in blocks {
+            offsets.push(bytes.len() as u32);
+            bytes.extend(block);
+            bytes.resize(bytes.len().next_multiple_of(2), 0);
+        }
+        if self.after_pixels {
+            offsets.reverse();
+        }
+        let bits = bytes.len() as u32;
+        bytes.extend([short(8), short(8), short(8)].concat());
+        let directory = long(bytes.len() as u32);
+        bytes[4..8].copy_from_slice(&directory);
+        let entries = [
+            (256, 4, 1, SIDE),
+            (257, 4, 1, SIDE),
+            (258, 3, 3, bits),
+            (262, 3, 1, 2),
+            (273, 4, 1, offsets[1]),
+            (277, 3, 1, 3),
+            (278, 4, 1, SIDE),
+            (279, 4, 1, pixels.len() as u32),
+            (700, self.kind, packet.len() as u32, offsets[0]),
+        ];
+        bytes.extend(short(entries.len() as u16));
+        for (tag, kind, count, value) in entries {
+            bytes.extend(short(tag));
+            bytes.extend(short(kind));
+            bytes.extend(long(count));
+            if kind == 3 && count == 1 {
+                bytes.extend([short(value as u16), [0, 0]].concat());
+            } else {
+                bytes.extend(long(value));
+            }
+        }
+        bytes.extend(long(0));
+        Photo::new("source.tif", &bytes)
+    }
+}
+
+const TEXTS: &str = r#"<dc:title><rdf:Alt><rdf:li xml:lang="x-default">Harbour at dawn</rdf:li></rdf:Alt></dc:title><dc:description><rdf:Alt><rdf:li xml:lang="x-default">Boats before the wind</rdf:li></rdf:Alt></dc:description><dc:creator><rdf:Seq><rdf:li>Sam Sample</rdf:li></rdf:Seq></dc:creator>"#;
+const KEPT_TEXTS: [&str; 3] = ["Harbour at dawn", "Boats before the wind", "Sam Sample"];
+
+fn sized_packet(size: usize, fields: &[&str]) -> String {
+    let history = format!(
+        r#"<f:History xmlns:f="urn:foreign">{}</f:History>"#,
+        "x".repeat(size)
+    );
+    packet("Family", "Anna", &[fields, &[history.as_str()]].concat())
+}
+
+/// The JPEG and the TIFF as an export writes them.
+fn exports(source: &Photo, xmp: &ExportXmp) -> [(&'static str, String); 2] {
+    let privacy = ExportMetadataPrivacy::gps_only(false);
+    let path = source.path.to_str().unwrap();
+    let image = image::DynamicImage::new_rgb8(16, 8);
+    let mut jpeg = Cursor::new(Vec::new());
+    image.write_to(&mut jpeg, image::ImageFormat::Jpeg).unwrap();
+    let mut jpeg = jpeg.into_inner();
+    write_image_with_metadata(&mut jpeg, path, "jpg", privacy, xmp, None, true).unwrap();
+    let tiff = crate::metadata::tiff_metadata::encode_tiff_with_metadata(
+        &image,
+        crate::metadata::tiff_metadata::TiffSamples::Eight,
+        export_exif(path, privacy, Some((16, 8)), true, xmp).as_ref(),
+        export_xmp_packet(path, privacy, xmp).as_deref(),
+        None,
+        None,
+    )
+    .unwrap();
+    [("JPEG", jpeg), ("TIFF", tiff)]
+        .map(|(format, bytes)| (format, String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+#[test]
+fn a_large_tiff_packet_keeps_title_caption_and_creator() {
+    for size in [6_000, 200_000] {
+        let source = LITTLE.photo(sized_packet(size, &[TEXTS]).as_bytes());
+        for (format, output) in exports(&source, &export_of(&[], "")) {
+            for text in KEPT_TEXTS {
+                assert!(output.contains(text), "{format}, {size} bytes: {text}");
+            }
+        }
+    }
+}
+
+#[test]
+fn tiff_packets_are_read_whatever_their_size_byte_order_type_and_place() {
+    for size in [3_000, 5_000, 50_000, 200_000] {
+        let written = sized_packet(size, &[TEXTS]);
+        for big_endian in [false, true] {
+            for kind in [1, 7] {
+                for after_pixels in [false, true] {
+                    let source = RawTiff {
+                        big_endian,
+                        kind,
+                        after_pixels,
+                    }
+                    .photo(written.as_bytes());
+                    assert!(
+                        source
+                            .packet(&export_of(&[], ""))
+                            .contains("Harbour at dawn"),
+                        "{size} bytes, big endian {big_endian}, type {kind}, after {after_pixels}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn private_keywords_leave_a_large_tiff_packet_and_title_and_caption_stay() {
+    let _rules = Rules::private(&[&["Family"]]);
+    let person = r#"<iptcExt:PersonInImage xmlns:iptcExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"><rdf:Bag><rdf:li>Anna</rdf:li></rdf:Bag></iptcExt:PersonInImage>"#;
+    for size in [6_000, 200_000] {
+        let written = sized_packet(size, &[TEXTS, SUBJECT, HIERARCHY, person]);
+        let source = LITTLE.photo(written.as_bytes());
+        for (format, output) in exports(&source, &export_of(&[], "")) {
+            for text in KEPT_TEXTS {
+                assert!(output.contains(text), "{format}, {size} bytes: {text}");
+            }
+            for name in ["Anna", "Family", "Beach", "PersonInImage"] {
+                assert!(!output.contains(name), "{format}, {size} bytes: {name}");
+            }
+        }
+    }
+}
+
+thread_local! {
+    static WARNINGS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+struct Warnings;
+
+impl log::Log for Warnings {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        metadata.level() <= log::Level::Warn
+    }
+
+    fn log(&self, record: &log::Record) {
+        if self.enabled(record.metadata()) {
+            WARNINGS.with_borrow_mut(|warnings| warnings.push(record.args().to_string()));
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+fn warnings_of<T>(run: impl FnOnce() -> T) -> (T, Vec<String>) {
+    static LOGGER: Warnings = Warnings;
+    let _ = log::set_logger(&LOGGER);
+    log::set_max_level(log::LevelFilter::Warn);
+    WARNINGS.take();
+    let result = run();
+    (result, WARNINGS.take())
+}
+
+#[test]
+fn an_unusable_tiff_packet_warns_and_is_left_out() {
+    let damaged = sized_packet(6_000, &[TEXTS]).replace("</f:History>", "</f:Other>");
+    let mut not_text = sized_packet(6_000, &[TEXTS]).into_bytes();
+    not_text.push(0xFF);
+    let too_large = sized_packet(xmp_dom::MAX_BYTES, &[TEXTS]);
+    for (case, bytes) in [
+        ("damaged", damaged.as_bytes()),
+        ("not UTF-8", &not_text),
+        ("over 16 MiB", too_large.as_bytes()),
+    ] {
+        let source = LITTLE.photo(bytes);
+        let (outputs, warnings) = warnings_of(|| exports(&source, &export_of(&[], "")));
+        for (format, output) in outputs {
+            assert!(!output.contains("Harbour at dawn"), "{case}, {format}");
+        }
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.contains("source.tif")),
+            "{case}: {warnings:?}"
+        );
+    }
+}
+
+/// Guard: nothing to warn about without a packet, and NULs after one are padding.
+#[test]
+fn a_tiff_without_a_packet_or_with_a_padded_one_gives_no_warning() {
+    let plain = Photo::tiff(&Metadata::new(), None);
+    let padded = format!("{}\0\0\0", packet("", "", &[TEXTS]));
+    let padded = Photo::tiff(&Metadata::new(), Some(&padded));
+    let large = RawTiff {
+        after_pixels: true,
+        ..LITTLE
+    }
+    .photo(packet("", "", &[TEXTS]).as_bytes());
+    for source in [plain, padded, large] {
+        let (_, warnings) = warnings_of(|| exports(&source, &export_of(&[], "")));
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+}
