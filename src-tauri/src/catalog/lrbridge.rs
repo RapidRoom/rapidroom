@@ -320,7 +320,7 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     write_file_atomic(path, &serde_json::to_vec(value).map_err(text)?).map_err(text)
 }
 
-fn load_base(key: &str) -> Base {
+pub(crate) fn load_base(key: &str) -> Base {
     base_file(key)
         .and_then(|path| read_json(&path))
         .unwrap_or_default()
