@@ -1,0 +1,12 @@
+{
+  "id": "settings-and-errors-between-app-halves",
+  "title": "Keep the portrait video layout, name tethered presets in History, and report tagging and thumbnail errors",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A portrait video project reopens in its portrait layout. A tethered capture's preset is named in History. An unreadable folder during AI tagging, and thumbnails that cannot be saved, are each reported once per run of the app."
+}
