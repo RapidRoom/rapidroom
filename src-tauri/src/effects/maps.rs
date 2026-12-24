@@ -1,4 +1,4 @@
-use crate::render::cache_utils::GEOMETRY_KEYS;
+use crate::render::cache_utils::{GEOMETRY_KEYS, hash_camera_policy};
 use crate::render::gpu::compute::MapKey;
 use crate::retouch::live::LiveRetouch;
 
@@ -307,6 +307,7 @@ pub fn effect_map_key(data_url: &str, adjustments: &serde_json::Value) -> MapKey
                     val.to_string().hash(&mut hasher);
                 }
             }
+            hash_camera_policy(adjustments, &mut hasher);
         }
         hasher.finish()
     };

@@ -89,9 +89,70 @@ fn source_data(path: &Path, exif: &HashMap<String, String>) -> Option<SonyCamera
     data
 }
 
+/// What Auto lens correction means for an edit, stored as `cameraLensCorrectionVersion`:
+/// absent or 0 is Lensfun alone, 1 (2.6) adds the camera's own Sony table, 2 (2.7) adds the
+/// corrections stored inside a DNG and Lensfun's looser camera names. An edit keeps the meaning
+/// it was made with, so its picture stays under its masks and crop.
+pub(crate) const LENS_POLICY_VERSION: u64 = 2;
+
+pub(crate) fn lens_policy_version(adjustments: &Value) -> u64 {
+    adjustments["cameraLensCorrectionVersion"]
+        .as_u64()
+        .unwrap_or(0)
+        .min(LENS_POLICY_VERSION)
+}
+
+/// The version of an Auto edit; 0 in Manual, where it has no effect.
+pub(crate) fn auto_policy_version(adjustments: &Value) -> u64 {
+    if adjustments["lensCorrectionMode"].as_str() == Some("auto") {
+        lens_policy_version(adjustments)
+    } else {
+        0
+    }
+}
+
+/// How Auto finds a camera and lens in Lensfun.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum LensNames {
+    /// The rules of 2.6, kept for edits made with them.
+    Exact,
+    Current,
+}
+
+impl LensNames {
+    pub(crate) fn of(adjustments: &Value) -> Self {
+        if adjustments["lensCorrectionMode"].as_str() == Some("auto")
+            && lens_policy_version(adjustments) < LENS_POLICY_VERSION
+        {
+            Self::Exact
+        } else {
+            Self::Current
+        }
+    }
+
+    pub(crate) fn any_matches(
+        self,
+        names: &[crate::adjustments::lens_correction::MultiName],
+        needle: &str,
+    ) -> bool {
+        match self {
+            Self::Exact => names
+                .iter()
+                .any(|name| name.value.trim().eq_ignore_ascii_case(needle)),
+            Self::Current => crate::adjustments::lens_correction::any_name_matches(names, needle),
+        }
+    }
+
+    pub(crate) fn is_lens_name(self, name: &str) -> bool {
+        match self {
+            Self::Exact => !name.is_empty(),
+            Self::Current => name.contains(|c: char| c.is_ascii_digit()),
+        }
+    }
+}
+
 fn is_camera_recipe(adjustments: &Value) -> bool {
-    adjustments["lensCorrectionMode"].as_str() == Some("auto")
-        && adjustments["cameraLensCorrectionVersion"].as_u64() == Some(1)
+    auto_policy_version(adjustments) >= 1
 }
 
 /// Select the production-validated component from the physical source.
@@ -451,8 +512,12 @@ mod tests {
             serde_json::to_vec(&exif).unwrap(),
         )
         .unwrap();
-        let (maker, model) =
-            crate::adjustments::lens_correction::lens_identity_from_exif(&db, &exif).unwrap();
+        let (maker, model) = crate::adjustments::lens_correction::lens_identity_from_exif(
+            &db,
+            &exif,
+            &camera_auto(),
+        )
+        .unwrap();
         assert_eq!(maker, "Tamron");
         assert!(model.contains("35-150mm"));
         let profile =
@@ -486,7 +551,12 @@ mod tests {
             exif.insert("Make".into(), make.into());
             exif.insert("Model".into(), model.into());
             assert!(
-                crate::adjustments::lens_correction::lens_identity_from_exif(&db, &exif).is_none()
+                crate::adjustments::lens_correction::lens_identity_from_exif(
+                    &db,
+                    &exif,
+                    &camera_auto()
+                )
+                .is_none()
             );
         }
         std::fs::remove_file(&path).unwrap();
@@ -824,3 +894,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "rapidroom_dng_lens_tests.rs"]
+mod dng_lens_tests;

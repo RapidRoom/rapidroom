@@ -1,0 +1,167 @@
+use std::collections::HashMap;
+use std::path::Path;
+
+use rawler::cfa::CFA;
+use rawler::decoders::Camera;
+use rawler::dng::opcodes::{
+    FixVignetteRadial, Opcode, OpcodeList, WarpRectilinear, WarpRectilinearCoeffs,
+};
+use rawler::pixarray::PixU16;
+use rawler::rawimage::{BlackLevel, CFAConfig, RawImage, RawPhotometricInterpretation, WhiteLevel};
+use serde_json::{Value, json};
+
+use crate::adjustments::lens_correction::{lens_identity_from_exif, load_bundled_db};
+use crate::masks::anchor::{resolve_anchors, snapshot};
+use crate::render::geometry::{WarpModel, get_geometry_params_from_json, is_geometry_identity};
+
+const DIMS: (u32, u32) = (600, 400);
+
+/// A drone-style DNG: Lensfun does not know it, and its OpcodeList3 holds a warp and a vignette.
+fn drone_dng(path: &Path) {
+    let (w, h) = (DIMS.0 as usize, DIMS.1 as usize);
+    let mut camera = Camera::new();
+    camera.cfa = CFA::new("RGGB");
+    camera.make = "DJI".into();
+    camera.model = "FC7303".into();
+    camera.clean_make = "DJI".into();
+    camera.clean_model = "FC7303".into();
+    camera.color_matrix.insert(
+        rawler::imgop::xyz::Illuminant::D65,
+        vec![
+            0.7374, -0.2389, -0.0551, -0.5435, 1.3162, 0.2519, -0.1006, 0.1795, 0.6552,
+        ],
+    );
+    let photometric = RawPhotometricInterpretation::Cfa(CFAConfig::new_from_camera(&camera));
+    let mut raw = RawImage::new(
+        camera,
+        PixU16::new_with(vec![4000; w * h], w, h),
+        1,
+        [2.4, 1., 1.6, f32::NAN],
+        photometric,
+        Some(BlackLevel::new(&[512u16, 512, 512, 512], 2, 2, 1)),
+        Some(WhiteLevel::new(vec![16383])),
+        false,
+    );
+    raw.dng_opcodes_3 = Some(OpcodeList::new(vec![
+        Opcode::WarpRectilinear(WarpRectilinear {
+            version: 0x0103_0000,
+            flags: 1,
+            coeffs: vec![WarpRectilinearCoeffs {
+                k_r0: 1.0,
+                k_r1: -0.08,
+                k_r2: 0.02,
+                k_r3: 0.0,
+                k_t0: 0.0,
+                k_t1: 0.0,
+            }],
+            c_x: 0.5,
+            c_y: 0.5,
+        }),
+        Opcode::FixVignetteRadial(FixVignetteRadial {
+            version: 0x0103_0000,
+            flags: 1,
+            k: [0.6, 0.0, 0.0, 0.0, 0.0],
+            c_x: 0.5,
+            c_y: 0.5,
+        }),
+    ]));
+    let metadata = rawler::decoders::RawMetadata {
+        exif: Default::default(),
+        make: "DJI".into(),
+        model: "FC7303".into(),
+        lens: None,
+        unique_image_id: None,
+        rating: None,
+    };
+    crate::ai::tree_denoise::write_dng(
+        path,
+        &raw,
+        &metadata,
+        rawler::dng::DngCompression::Uncompressed,
+    )
+    .unwrap();
+}
+
+fn auto(version: Option<u64>) -> Value {
+    let mut adjustments = json!({ "lensCorrectionMode": "auto" });
+    if let Some(version) = version {
+        adjustments["cameraLensCorrectionVersion"] = json!(version);
+    }
+    adjustments
+}
+
+#[test]
+fn only_new_edits_use_the_corrections_inside_a_dng_and_masks_follow_a_reselected_auto() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("drone.DNG");
+    drone_dng(&file);
+    let path = file.to_str().unwrap();
+
+    for version in [None, Some(0), Some(1)] {
+        let params = get_geometry_params_from_json(path, &auto(version));
+        assert!(is_geometry_identity(&params), "{version:?}: {params:?}");
+    }
+    let new = get_geometry_params_from_json(path, &auto(Some(2)));
+    let profile = new.lens.as_ref().expect("the DNG's own profile");
+    assert!(profile.distortion.is_some() && profile.gain_map.is_some());
+
+    // The mask of a 2.6 edit stays; choosing Auto again moves it with the picture.
+    let mut edit = auto(Some(1));
+    edit["masks"] = json!([{ "subMasks": [{ "type": "radial", "parameters": {
+        "centerX": 80.0, "centerY": 60.0, "radiusX": 2.0, "radiusY": 2.0,
+        "anchor": snapshot(&auto(Some(1)))
+    } }] }]);
+    let untouched = edit.clone();
+    resolve_anchors(&mut edit, None, path, DIMS);
+    assert_eq!(edit, untouched);
+
+    edit["cameraLensCorrectionVersion"] = json!(2);
+    resolve_anchors(&mut edit, None, path, DIMS);
+    let mask = &edit["masks"][0]["subMasks"][0]["parameters"];
+    let expected = WarpModel::new(&new, DIMS.0, DIMS.1)
+        .warped_point(80.0, 60.0)
+        .unwrap();
+    assert!((expected.0 - 80.0).abs() > 2.0, "{expected:?}");
+    assert!(
+        (mask["centerX"].as_f64().unwrap() - expected.0).abs() < 0.01,
+        "{mask} {expected:?}"
+    );
+    assert!((mask["centerY"].as_f64().unwrap() - expected.1).abs() < 0.01);
+}
+
+/// 2.6 compared Lensfun camera names with their spaces, so "GFX 100RF" was not "GFX100RF".
+#[test]
+fn an_edit_from_2_6_keeps_the_lensfun_matches_of_2_6() {
+    let db = load_bundled_db();
+    let identity = |model: &str, version: Option<u64>| {
+        let exif = HashMap::from([
+            ("Make".to_string(), "FUJIFILM".to_string()),
+            ("Model".to_string(), model.to_string()),
+        ]);
+        lens_identity_from_exif(&db, &exif, &auto(version))
+    };
+    let known = identity("GFX100RF", Some(1)).expect("2.6 knew this spelling");
+    assert_eq!(identity("GFX 100RF", Some(2)), Some(known));
+    for version in [None, Some(0), Some(1)] {
+        assert_eq!(identity("GFX 100RF", version), None, "{version:?}");
+    }
+}
+
+#[test]
+fn equal_corrections_under_two_policies_leave_a_bitmap_mask_alone() {
+    let mut edit = json!({
+        "lensCorrectionMode": "auto",
+        "cameraLensCorrectionVersion": 2,
+        "transformDistortion": 20.0,
+    });
+    let mut old = edit.clone();
+    old["cameraLensCorrectionVersion"] = json!(1);
+    edit["masks"] = json!([{ "subMasks": [{
+        "type": "ai-subject",
+        "parameters": { "anchor": snapshot(&old) }
+    }] }]);
+    resolve_anchors(&mut edit, None, "photo.ARW", DIMS);
+    let params = &edit["masks"][0]["subMasks"][0]["parameters"];
+    assert!(params["sourceWarp"].is_null(), "{params}");
+    assert_eq!(params["anchor"]["cameraLensCorrectionVersion"], 2);
+}

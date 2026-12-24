@@ -32,7 +32,8 @@ describe('sectionDiffersFromDefaults', () => {
   });
 
   it('only names keys that exist in the default adjustments', () => {
-    const known = new Set(Object.keys(INITIAL_ADJUSTMENTS));
+    // The lens policy version is optional: only raws get one from their defaults.
+    const known = new Set([...Object.keys(INITIAL_ADJUSTMENTS), 'cameraLensCorrectionVersion']);
     const missing = Object.entries(CLASSIC_SECTION_KEYS).flatMap(([id, keys]) =>
       keys.filter((key) => !known.has(key)).map((key) => `${id}.${key}`),
     );

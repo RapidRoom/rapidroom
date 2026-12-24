@@ -22,11 +22,15 @@ export const adjustmentValuesEqual = (a: unknown, b: unknown): boolean => {
 };
 
 /**
- * Keys a section resets but never shows. Sidecars written before these exposure-policy
- * markers load them as false while fresh defaults are true, so counting them would show the
+ * Keys a section resets but never shows. Sidecars written before these exposure- and
+ * lens-policy markers hold older values than fresh defaults, so counting them would show the
  * arrow on every older edit whose visible sliders are untouched.
  */
-export const SECTION_RESET_UNSHOWN_KEYS: readonly string[] = ['baselineExposure', 'cameraExposureCompensation'];
+export const SECTION_RESET_UNSHOWN_KEYS: readonly string[] = [
+  'baselineExposure',
+  'cameraExposureCompensation',
+  'cameraLensCorrectionVersion',
+];
 
 /** True when any of the section's keys (less `ignore`) holds something other than its default. */
 export const sectionDiffersFromDefaults = (
@@ -84,6 +88,7 @@ export const CLASSIC_SECTION_KEYS: Record<string, readonly string[]> = {
     'lensTcaEnabled',
     'lensVignetteEnabled',
     'lensCorrectionMode',
+    'cameraLensCorrectionVersion',
     DetailsAdjustment.AutoLateralCa,
     DetailsAdjustment.ChromaticAberrationRedCyan,
     DetailsAdjustment.ChromaticAberrationBlueYellow,

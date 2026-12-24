@@ -7,6 +7,7 @@ import { Mask, SubMask, SubMaskMode } from '../types/masks';
 import type { AdjustmentLayout, AppSettings } from '../types/settings';
 import type { WhiteBalance } from './whiteBalance';
 import defaultAdjustments from './defaultAdjustments.json';
+import { LENS_POLICY_VERSION } from './lensPolicyVersion';
 import { withAnchors } from './maskUtils';
 
 export enum ActiveChannel {
@@ -85,6 +86,7 @@ export const getAiDenoiseEnablePatch = (aiProvider?: string): Partial<Adjustment
 
 export const LENS_CORRECTION_AUTO: Partial<Adjustments> = {
   lensCorrectionMode: 'auto',
+  cameraLensCorrectionVersion: LENS_POLICY_VERSION,
   lensDistortionEnabled: true,
   lensTcaEnabled: true,
   lensVignetteEnabled: true,
@@ -435,7 +437,7 @@ export interface Adjustments {
   fogTemperature: number;
   fogTint: number;
   lensCorrectionMode: 'auto' | 'manual';
-  cameraLensCorrectionVersion?: 0 | 1;
+  cameraLensCorrectionVersion?: 0 | 1 | 2;
   lensDistortionAmount: number;
   lensVignetteAmount: number;
   lensTcaAmount: number;
