@@ -362,7 +362,7 @@ pub(crate) fn load_export_sidecar(
     } else {
         crate::metadata::sidecar::load_sidecar_with_camera_crop(sidecar_path, source_path)
     };
-    crate::metadata::xmp::with_shown_values(source_path, sidecar_path, metadata)
+    crate::metadata::xmp::rapidroom::with_shown_values(source_path, sidecar_path, metadata)
 }
 
 pub(crate) fn resolve_instagram_framing(

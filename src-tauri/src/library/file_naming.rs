@@ -85,7 +85,7 @@ impl PhotoFacts {
     /// The rating and label the library shows, which may only be in the `.xmp`.
     fn shown(&self) -> &ImageMetadata {
         self.shown.get_or_init(|| {
-            crate::metadata::xmp::with_shown_values(
+            crate::metadata::xmp::rapidroom::with_shown_values(
                 &self.source_path,
                 &crate::metadata::sidecar::get_primary_sidecar_path(&self.source_path),
                 self.sidecar().clone(),
