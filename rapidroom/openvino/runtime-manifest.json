@@ -40,14 +40,7 @@
       "file": "libopenvino_c.so.2651",
       "bytes": 377545,
       "sha256": "292263e1fd8720be5666174cc09bbfd2d1a84b2fdb372312c3187b3da78a75d0",
-      "needed": [
-        "libopenvino.so.2651",
-        "libdl.so.2",
-        "libstdc++.so.6",
-        "libm.so.6",
-        "libgcc_s.so.1",
-        "libc.so.6"
-      ],
+      "needed": ["libopenvino.so.2651", "libdl.so.2", "libstdc++.so.6", "libm.so.6", "libgcc_s.so.1", "libc.so.6"],
       "rpath": ["$ORIGIN"]
     },
     {
