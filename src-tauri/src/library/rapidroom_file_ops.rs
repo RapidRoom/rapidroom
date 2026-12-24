@@ -4536,7 +4536,7 @@ pub fn plan_delete_choices(
     crate::library::delete_choices::plan_all_choices(&paths, &index)
 }
 /// Trashes what the chosen delete choice plans, only if that is exactly the list the dialog showed.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_files_by_choice(
     paths: Vec<String>,
     choice: crate::library::delete_choices::DeleteChoice,
@@ -4574,7 +4574,7 @@ pub fn delete_files_by_choice(
 }
 /// Permanent delete for the files the trash refused, after the user said yes.
 /// `requests` are the paths from `unfinished_requests`; their albums are synced afterwards.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_files_permanently(
     files: Vec<String>,
     requests: Vec<String>,

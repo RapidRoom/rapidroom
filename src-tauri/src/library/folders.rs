@@ -454,7 +454,7 @@ pub fn create_folder(path: String) -> Result<(), String> {
     fs::create_dir_all(&path).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rename_folder(path: String, new_name: String, app_handle: AppHandle) -> Result<(), String> {
     crate::video::project_files::settle_writes(&[&path])?;
     let new_folder_str = rename_folder_on_disk(&path, &new_name)?;
@@ -486,7 +486,7 @@ pub(crate) fn rename_folder_on_disk(path: &str, new_name: &str) -> Result<String
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_folder(path: String, app_handle: AppHandle) -> Result<DeleteOutcome, String> {
     crate::video::project_files::settle_writes(&[&path])?;
     let outcome = delete_folder_on_disk(&path)?;
@@ -499,7 +499,7 @@ pub fn delete_folder(path: String, app_handle: AppHandle) -> Result<DeleteOutcom
     Ok(outcome)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn move_folder(
     path: String,
     destination: String,
@@ -609,7 +609,7 @@ pub(crate) fn delete_folder_on_disk(path: &str) -> Result<DeleteOutcome, String>
 }
 
 /// Permanent delete of a folder the trash refused, after the user said yes.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_folder_permanently(path: String, app_handle: AppHandle) -> Result<(), String> {
     ensure_card_tree_writable(Path::new(&path))?;
     crate::video::project_files::settle_writes(&[&path])?;

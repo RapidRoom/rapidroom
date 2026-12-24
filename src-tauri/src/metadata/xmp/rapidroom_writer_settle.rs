@@ -1,15 +1,31 @@
 use super::*;
-use std::collections::HashSet;
+use std::sync::TryLockError;
 
 /// Lets metadata writes that were asked for before a rename, move, copy or delete reach the disk
 /// first: a rating, flag or edit that is being saved, and the `.xmp` files still queued for
 /// `targets` (photos, with their RAW+JPEG partner, or folders).
+///
+/// Can wait for a long time, so commands that call this must not run on the window's thread.
 pub fn settle_writes<P: AsRef<Path>>(targets: &[P]) -> Result<(), String> {
-    drop(crate::library::jpeg_culling::action_guard()?);
+    wait_for_command(&crate::library::jpeg_culling::ACTION, SETTLE_WAIT)?;
     settle_within(SETTLE_WAIT, targets)
 }
 
 const SETTLE_WAIT: Duration = Duration::from_secs(30);
+const TOO_LONG: &str = "Saving ratings and keywords is taking too long";
+
+/// Not longer than `timeout`: a command that hangs on a share must not hold back every other file
+/// for good. One that crashed is over, although it left the lock poisoned.
+fn wait_for_command(command: &Mutex<()>, timeout: Duration) -> Result<(), String> {
+    let end = Instant::now() + timeout;
+    while let Err(TryLockError::WouldBlock) = command.try_lock() {
+        if Instant::now() >= end {
+            return Err(TOO_LONG.into());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Ok(())
+}
 
 fn settle_within<P: AsRef<Path>>(timeout: Duration, targets: &[P]) -> Result<(), String> {
     let mut wanted = HashSet::new();
@@ -23,22 +39,18 @@ fn settle_within<P: AsRef<Path>>(timeout: Duration, targets: &[P]) -> Result<(),
         source.ancestors().any(|path| wanted.contains(path))
             || wanted.contains(&source.with_extension(""))
     };
-    let jobs = queue()
+    let mut queued = queue();
+    let jobs = queued
         .pending
         .extract_if(|source, _| affected(source))
         .collect();
-    let failed = write_all(jobs);
-    let mut queue = queue();
-    for (source, job) in failed {
-        retry(&mut queue, source, job);
-    }
     let (_queue, waited) = WAKE
-        .wait_timeout_while(queue, timeout, |queue| {
+        .wait_timeout_while(write_jobs(queued, jobs), timeout, |queue| {
             queue.writing.iter().any(|source| affected(source))
         })
         .unwrap_or_else(PoisonError::into_inner);
     if waited.timed_out() {
-        return Err("Saving ratings and keywords is taking too long".into());
+        return Err(TOO_LONG.into());
     }
     Ok(())
 }
@@ -149,7 +161,9 @@ mod tests {
         // Jobs of other tests must not start the writer in between.
         let mut queued = queue();
         let others = std::mem::take(&mut queued.pending);
-        let mut idle = WAKE.wait_while(queued, |queue| queue.busy > 0).unwrap();
+        let mut idle = WAKE
+            .wait_while(queued, |queue| !queue.writing.is_empty())
+            .unwrap();
         idle.writing = vec![photo.clone()];
         drop(idle);
         let busy = settle_within(Duration::from_millis(50), &[&photo]);
@@ -160,5 +174,41 @@ mod tests {
         drop(queued);
         assert!(busy.is_err());
         assert!(unrelated.is_ok());
+    }
+
+    #[test]
+    fn a_command_that_hangs_or_crashed_does_not_block_files_for_good() {
+        static COMMAND: Mutex<()> = Mutex::new(());
+        let wait = || wait_for_command(&COMMAND, Duration::from_millis(50));
+        let saving = COMMAND.lock().unwrap();
+        assert!(std::thread::spawn(wait).join().unwrap().is_err());
+        drop(saving);
+
+        let crashed = std::thread::spawn(|| {
+            let _saving = COMMAND.lock().unwrap();
+            panic!("a metadata command crashed");
+        });
+        assert!(crashed.join().is_err());
+        assert!(wait().is_ok());
+    }
+
+    #[test]
+    fn a_second_file_action_waits_for_the_xmp_the_first_one_is_writing() {
+        let shoot = Shoot::new();
+        let photo = shoot.rated("a/IMG.ARW");
+        let target = photo.clone();
+        let (first, second) =
+            crate::metadata::sidecar::with_sidecar_lock(&get_primary_sidecar_path(&photo), || {
+                let first = std::thread::spawn(move || settle_within(SETTLE_WAIT, &[target]));
+                while is_queued(&photo) {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                (first, settle_within(Duration::from_millis(50), &[&photo]))
+            })
+            .unwrap();
+        assert!(second.is_err());
+        first.join().unwrap().unwrap();
+        assert!(photo.with_extension("xmp").exists());
+        settle_within(Duration::ZERO, &[&photo]).unwrap();
     }
 }

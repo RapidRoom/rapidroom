@@ -9,6 +9,8 @@ interface MetadataWrite {
   undo: () => void;
 }
 
+const SAVE_WAIT_MS = 30_000;
+
 const pending: MetadataWrite[] = [];
 const savedCallbacks: Array<() => void> = [];
 
@@ -28,7 +30,15 @@ export function afterPendingLibraryMetadataWrites(callback: () => void) {
 }
 
 /** For actions that rename, move, copy or delete photos: the ratings and flags already asked for are saved first. */
-export const libraryMetadataWritesSaved = () => new Promise<void>(afterPendingLibraryMetadataWrites);
+export const libraryMetadataWritesSaved = () =>
+  new Promise<void>((resolve, reject) => {
+    // A save that hangs on a share must not swallow the action without a word.
+    const timer = setTimeout(() => reject(new Error('Saving ratings and keywords is taking too long')), SAVE_WAIT_MS);
+    afterPendingLibraryMetadataWrites(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
 
 // Save ratings and flags in action order. On failure, rebuild later optimistic
 // changes from the last saved state instead of restoring an outdated snapshot.

@@ -60,7 +60,7 @@ pub fn preview_rename_files(
     rapidroom_file_ops::preview_rename_files(paths, name_template, options)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rename_files(
     paths: Vec<String>,
     name_template: String,
@@ -75,7 +75,7 @@ pub fn get_last_rename(app_handle: AppHandle) -> Option<UndoInfo> {
     rapidroom_file_ops::get_last_rename(app_handle)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> {
     rapidroom_file_ops::undo_last_rename(app_handle)
 }
@@ -252,12 +252,13 @@ pub(crate) fn copy_entry(app_handle: &AppHandle, source: &Path, dest: &Path) -> 
     fs::copy(source, dest).map(drop).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn duplicate_file(
     path: String,
     target_album_id: Option<String>,
     app_handle: AppHandle,
 ) -> Result<String, String> {
+    crate::metadata::xmp::settle_writes(&[&path])?;
     let dest_path_str = rapidroom_file_ops::duplicate_file_on_disk_with(&path, Some(&app_handle))?;
 
     if let Some(album_id) = target_album_id {
@@ -421,7 +422,7 @@ pub fn show_in_finder(path: String) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_files_from_disk(
     paths: Vec<String>,
     app_handle: AppHandle,
@@ -433,7 +434,7 @@ pub fn delete_files_from_disk(
     trash_planned_files(&app_handle, files, deletions)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_files_with_associated(
     paths: Vec<String>,
     app_handle: AppHandle,

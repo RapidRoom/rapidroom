@@ -5,6 +5,7 @@ import { refreshAlbumTree } from './albums';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
 import { Invokes } from '../types/invokes';
+import { libraryMetadataWritesSaved } from './libraryMetadataWrites';
 
 type SkippedReason =
   | { reason: 'folderNotMappable' }
@@ -79,6 +80,7 @@ export async function requestDateFolderMove(
             ? () => {}
             : async () => {
                 try {
+                  await libraryMetadataWritesSaved();
                   const result = await invoke<MoveOutcome>(Invokes.MovePhotosToDateFolders, {
                     preview,
                     roots,

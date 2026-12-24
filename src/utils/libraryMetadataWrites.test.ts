@@ -3,6 +3,7 @@ import { followProjectCopy, followProjectDelete, followProjectMove, followProjec
 import { invoke, mockCommand, resetTauriMock } from '../test/tauriMock';
 import { Invokes } from '../types/invokes';
 import { copyFilesWithSummary } from './fileTransfers';
+import { planDeleteChoices } from './deleteChoices';
 import { enqueueLibraryMetadataWrite } from './libraryMetadataWrites';
 
 vi.mock('react-toastify', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
@@ -21,6 +22,7 @@ it.each([
   ['copy', () => followProjectCopy([photo], change('copy'))],
   ['delete', () => followProjectDelete([photo], change('delete'))],
   ['paste', () => copyFilesWithSummary([photo], '/q')],
+  ['delete plan', () => planDeleteChoices([photo])],
 ])('%s waits for the ratings that were asked for before it', async (name, act) => {
   const calls: string[] = [];
   mockCommand('change_files', (args) => {
@@ -30,6 +32,10 @@ it.each([
   mockCommand(Invokes.CopyFiles, () => {
     calls.push('paste');
     return { completed: 1, renamed: 0, identicalSkipped: 0, failed: 0, errors: [], created: [] };
+  });
+  mockCommand('plan_delete_choices', () => {
+    calls.push('delete plan');
+    return [];
   });
   const saves = [1, 2].map((rating) => {
     const saved = Promise.withResolvers<void>();
@@ -47,4 +53,19 @@ it.each([
   saves.forEach((save) => save.resolve());
   await acting;
   expect(calls).toEqual(['rating 1', 'rating 2', name]);
+});
+
+it('refuses a delete, with nothing done, when a rating hangs on a share', async () => {
+  vi.useFakeTimers();
+  const deleted = vi.fn();
+  mockCommand('change_files', deleted);
+  const saved = Promise.withResolvers<void>();
+  enqueueLibraryMetadataWrite({ apply: () => () => undefined, save: () => saved.promise, onError: vi.fn() });
+  const refused = expect(followProjectDelete([photo], change('delete'))).rejects.toThrow('taking too long');
+  await vi.advanceTimersByTimeAsync(31_000);
+  await refused;
+  saved.resolve();
+  await vi.runAllTimersAsync();
+  vi.useRealTimers();
+  expect(deleted).not.toHaveBeenCalled();
 });
