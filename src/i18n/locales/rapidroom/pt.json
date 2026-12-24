@@ -393,6 +393,7 @@
     "viewer": {
       "windowTitle": "Visualizador do RapidRoom"
     },
+    "changeSkippedLoading": "A foto ainda está sendo aberta, por isso nada foi alterado. Tente novamente depois que ela carregar.",
     "pasteSkippedLoading": "Nada foi colado na foto que ainda está sendo aberta. Cole novamente depois que ela carregar.",
     "toasts": {
       "embeddedPreview": "O RapidRoom não conseguiu decodificar este arquivo RAW, então você está vendo e editando a pré-visualização JPEG incorporada da câmera. Espere qualidade menor e menos margem de edição do que com um RAW real."

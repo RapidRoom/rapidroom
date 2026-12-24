@@ -195,9 +195,12 @@ export function prepareEditorDraftsForBatch(paths: string[]): void {
 
 const HOLD_WAIT_MS = 30_000;
 const photoStem = (path: string) => path.split('?vc=')[0].replace(/\.[^./\\]*$/, '');
+/** Whether `path` is `parent`, a virtual copy of it or a file in it. */
+export const isAtOrIn = (path: string, parent: string) =>
+  path.startsWith(parent) && /^($|[/\\]|\?vc=)/.test(path.slice(parent.length));
 
 /**
- * Before a command renames or deletes photos: finishes their saves and holds new ones back. The
+ * Before a command renames, moves or deletes photos or folders: finishes their saves and holds new ones back. The
  * release saves them under the path that `follow` gives, or drops them for null. RAW+JPEG pairs
  * and virtual copies go along with their photo. Without `paths`, all photos are held. Rejects when
  * a save hangs, for example on a lost share, so that the command fails with a message.
@@ -205,7 +208,9 @@ const photoStem = (path: string) => path.split('?vc=')[0].replace(/\.[^./\\]*$/,
 export async function holdEditorSaves(image: SelectedImage | null, paths?: string[]) {
   flushEditorDraftForImage(image);
   const stems = paths && new Set(paths.map(photoStem));
-  const { settled, release } = holdPhotoWrites((path) => !stems || stems.has(photoStem(path)));
+  const { settled, release } = holdPhotoWrites(
+    (path) => !stems || stems.has(photoStem(path)) || paths!.some((folder) => isAtOrIn(path, folder)),
+  );
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tooLong = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error('Saving the latest edits is taking too long')), HOLD_WAIT_MS);

@@ -74,6 +74,10 @@ class ImageLRUCache {
     }
   }
 
+  deleteWhere(isGone: (key: string) => boolean): void {
+    [...this.cache.keys()].filter(isGone).forEach((key) => this.delete(key));
+  }
+
   clear(): void {
     for (const entry of this.cache.values()) {
       this.cleanupEntry(entry);
