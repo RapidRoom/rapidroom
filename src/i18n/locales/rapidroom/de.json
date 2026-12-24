@@ -645,6 +645,11 @@
       "useValues": "Werte aus {{app}} übernehmen",
       "valuesDiffer_one": "{{count}} Foto hat in RapidRoom und {{app}} unterschiedliche Bewertungen, Markierungen, Farbmarkierungen, Texte oder Orte.",
       "valuesDiffer_other": "{{count}} Fotos haben in RapidRoom und {{app}} unterschiedliche Bewertungen, Markierungen, Farbmarkierungen, Texte oder Orte."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: Die Fotos wurden verschoben oder gelöscht"
+      }
     }
   },
   "lightroomWorkspace": {

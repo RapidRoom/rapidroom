@@ -676,6 +676,11 @@
       "useValues": "{{app}} değerlerini kullan",
       "valuesDiffer_one": "{{count}} fotoğrafın puanları, bayrakları, etiketleri, metinleri veya konumları RapidRoom ile {{app}} arasında farklı.",
       "valuesDiffer_other": "{{count}} fotoğrafın puanları, bayrakları, etiketleri, metinleri veya konumları RapidRoom ile {{app}} arasında farklı."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: fotoğraflar taşınmış veya silinmiş"
+      }
     }
   },
   "lightroomWorkspace": {

@@ -624,6 +624,11 @@
       "startFromEditsTooltip": "Ảnh chưa chỉnh trong RapidRoom sẽ bắt đầu từ chỉnh sửa của Lightroom, gồm cả cắt, làm thẳng, mặt nạ và cấu hình ống kính. Xóa vết, mặt nạ AI và cấu hình máy ảnh không được chuyển sang.",
       "useValues": "Dùng các giá trị từ {{app}}",
       "valuesDiffer_other": "{{count}} ảnh có đánh giá, đánh dấu, nhãn, văn bản hoặc vị trí khác nhau giữa RapidRoom và {{app}}."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: ảnh đã bị di chuyển hoặc xóa"
+      }
     }
   },
   "lightroomWorkspace": {

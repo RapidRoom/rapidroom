@@ -671,6 +671,11 @@
       "valuesDiffer_many": "{{count}} foto hanno valutazioni, contrassegni, etichette, testi o luoghi diversi in RapidRoom e {{app}}.",
       "valuesDiffer_one": "{{count}} foto ha valutazioni, contrassegni, etichette, testi o luoghi diversi in RapidRoom e {{app}}.",
       "valuesDiffer_other": "{{count}} foto hanno valutazioni, contrassegni, etichette, testi o luoghi diversi in RapidRoom e {{app}}."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: le foto sono state spostate o eliminate"
+      }
     }
   },
   "lightroomWorkspace": {

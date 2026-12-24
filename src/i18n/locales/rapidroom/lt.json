@@ -595,6 +595,11 @@
       "valuesDiffer_many": "{{count}} nuotraukos RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos.",
       "valuesDiffer_one": "{{count}} nuotraukos RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos.",
       "valuesDiffer_other": "{{count}} nuotraukų RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: nuotraukos buvo perkeltos arba ištrintos"
+      }
     }
   },
   "modals": {

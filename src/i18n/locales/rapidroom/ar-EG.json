@@ -782,6 +782,11 @@
       "valuesDiffer_other": "تختلف {{count}} صورة في التقييم أو العلامة أو التسمية أو النصوص أو الموقع بين RapidRoom و{{app}}.",
       "valuesDiffer_two": "تختلف {{count}} صورتان في التقييم أو العلامة أو التسمية أو النصوص أو الموقع بين RapidRoom و{{app}}.",
       "valuesDiffer_zero": "لا توجد صور تختلف في التقييم أو العلامة أو التسمية أو النصوص أو الموقع بين RapidRoom و{{app}}."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: الصور اتنقلت أو اتمسحت"
+      }
     }
   },
   "lightroomWorkspace": {

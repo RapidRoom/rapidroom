@@ -52,6 +52,12 @@ const anchoredPosition = ({ rect, placement }: MenuAnchor, width: number, height
   };
 };
 
+const pointPosition = (x: number, y: number, width: number, height: number) => ({
+  left: clamp(x, VIEWPORT_MARGIN, window.innerWidth - width - VIEWPORT_MARGIN),
+  top: clamp(y, VIEWPORT_MARGIN, window.innerHeight - height - VIEWPORT_MARGIN),
+  origin: undefined,
+});
+
 interface SubMenuProps {
   cancelCloseSubmenu(): void;
   closeSubmenu(path: number[]): void;
@@ -181,6 +187,7 @@ function SubMenu({ cancelCloseSubmenu, closeSubmenu, hideContextMenu, options, p
           className={clsx(
             'backdrop-blur-md rounded-lg shadow-xl',
             !CustomComponent && 'bg-surface/95 p-2 w-max min-w-56 max-w-72',
+            !CustomComponent && 'max-h-[calc(100vh-10px)] overflow-y-auto custom-scrollbar',
             classic && !CustomComponent && 'classic-menu',
           )}
           data-theme-scope={defaultLook ? '' : undefined}
@@ -321,20 +328,22 @@ function ContextMenu() {
   const iconSlot = hasIcons(options);
   const customOption = customOf(options);
   const CustomComponent = customOption?.customComponent;
-  const [anchored, setAnchored] = useState<{ id: number; left: number; top: number; origin: string } | null>(null);
+  const [measured, setMeasured] = useState<{ id: number; left: number; top: number; origin?: string } | null>(null);
 
   useLayoutEffect(() => {
     const element = menuRef.current;
-    if (!isVisible || !anchor || !element) return;
-    setAnchored({ id: menuId, ...anchoredPosition(anchor, element.offsetWidth, element.offsetHeight) });
-  }, [isVisible, anchor, menuId, menuRef]);
+    if (!isVisible || !element) return;
+    const { offsetWidth, offsetHeight } = element;
+    const position = anchor
+      ? anchoredPosition(anchor, offsetWidth, offsetHeight)
+      : pointPosition(x, y, offsetWidth, offsetHeight);
+    setMeasured({ id: menuId, ...position });
+  }, [isVisible, anchor, x, y, menuId, menuRef]);
 
-  const placed = anchor && anchored?.id === menuId ? anchored : null;
-  const style = anchor
-    ? placed
-      ? { top: placed.top, left: placed.left, transformOrigin: placed.origin }
-      : { top: 0, left: 0, visibility: 'hidden' as const }
-    : { top: y, left: x };
+  const placed = measured?.id === menuId ? measured : null;
+  const style = placed
+    ? { top: placed.top, left: placed.left, transformOrigin: placed.origin }
+    : { top: 0, left: 0, visibility: 'hidden' as const };
 
   return (
     <AnimatePresence>
@@ -354,6 +363,7 @@ function ContextMenu() {
             className={clsx(
               'backdrop-blur-md rounded-lg shadow-xl',
               !CustomComponent && 'bg-surface/95 p-2 w-max min-w-64 max-w-80',
+              !CustomComponent && 'max-h-[calc(100vh-20px)] overflow-y-auto custom-scrollbar',
               classic && !CustomComponent && 'classic-menu',
             )}
             data-theme-scope={defaultLook ? '' : undefined}
@@ -387,13 +397,7 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
   const submenuTimeoutRef = useRef<any>(null);
 
   const showContextMenu = useCallback((x: number, y: number, options: Array<Option>, defaultLook = false) => {
-    const menuWidth = 320;
-    const menuHeight =
-      options.reduce((acc: number, opt: Option) => acc + (opt.type === OPTION_SEPARATOR ? 9 : 40), 0) + 16;
-    const adjustedX = x + menuWidth > window.innerWidth ? window.innerWidth - menuWidth - 10 : x;
-    const adjustedY = y + menuHeight > window.innerHeight ? window.innerHeight - menuHeight - 10 : y;
-
-    setMenuState({ isVisible: true, x: adjustedX, y: adjustedY, options, defaultLook });
+    setMenuState({ isVisible: true, x, y, options, defaultLook });
     setMenuId((id) => id + 1);
     setActiveSubmenu(null);
   }, []);
