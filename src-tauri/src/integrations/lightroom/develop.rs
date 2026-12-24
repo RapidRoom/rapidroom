@@ -9,12 +9,15 @@ use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use rayon::prelude::*;
 use rusqlite::types::ValueRef;
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::catalog::{Catalog, text};
+use crate::catalog::importers::lightroom::develop_geometry;
+use crate::decode::image_loader::still_frame;
 use crate::library::file_ops::{is_card_read_only_path, write_file_atomic_unmerged};
 use crate::library::lrtemplate::{catalog_as_shot_white_balance, catalog_develop_to_xmp};
 use crate::library::preset_converter::{
@@ -79,9 +82,9 @@ pub struct DevelopImportResult {
     pub errors: Vec<String>,
 }
 
-struct MappedDevelop {
-    adjustments: Value,
-    unsupported: Vec<String>,
+pub(crate) struct MappedDevelop {
+    pub adjustments: Value,
+    pub unsupported: Vec<String>,
     sources: BTreeMap<String, DevelopValueSource>,
 }
 
@@ -95,7 +98,7 @@ impl MappedDevelop {
     }
 }
 
-struct DevelopRow {
+pub(crate) struct DevelopRow {
     id: i64,
     master: Option<i64>,
     rating: Option<u8>,
@@ -157,7 +160,7 @@ fn column(catalog: &Catalog, table: &str, alias: &str, name: &str) -> String {
     }
 }
 
-fn read_rows(catalog: &Catalog) -> Result<Vec<DevelopRow>, String> {
+fn read_rows(catalog: &Catalog, only: Option<i64>) -> Result<Vec<DevelopRow>, String> {
     catalog.require_tables(&["Adobe_imageDevelopSettings"])?;
     for (table, columns) in [
         ("Adobe_images", &["id_local"][..]),
@@ -173,7 +176,7 @@ fn read_rows(catalog: &Catalog) -> Result<Vec<DevelopRow>, String> {
         && catalog.has_column("Adobe_AdditionalMetadata", "xmp");
     let query = format!(
         "SELECT i.id_local, {}, {}, {}, {}, d.text, {}, {}, {} FROM Adobe_images i
-        JOIN Adobe_imageDevelopSettings d ON d.image = i.id_local {} ORDER BY i.id_local",
+        JOIN Adobe_imageDevelopSettings d ON d.image = i.id_local {} {} ORDER BY i.id_local",
         column(catalog, "Adobe_images", "i", "masterImage"),
         column(catalog, "Adobe_images", "i", "rating"),
         column(catalog, "Adobe_images", "i", "orientation"),
@@ -186,6 +189,7 @@ fn read_rows(catalog: &Catalog) -> Result<Vec<DevelopRow>, String> {
         } else {
             ""
         },
+        only.map_or(String::new(), |id| format!("WHERE i.id_local = {id}")),
     );
     let mut statement = catalog
         .connection()
@@ -273,6 +277,22 @@ fn history_white_balance(catalog: &Catalog, id: i64) -> Option<(f64, f64)> {
     None
 }
 
+/// A photo's develop row and its as-shot white balance.
+type PhotoEdit = (DevelopRow, Option<(f64, f64)>);
+
+pub(crate) fn read_photo(catalog: &Catalog, id: i64) -> Result<Option<PhotoEdit>, String> {
+    let row = read_rows(catalog, Some(id))?.pop();
+    Ok(row.map(|row| {
+        let as_shot = as_shot_white_balance(catalog, &row);
+        (row, as_shot)
+    }))
+}
+
+fn as_shot_white_balance(catalog: &Catalog, row: &DevelopRow) -> Option<(f64, f64)> {
+    history_white_balance(catalog, row.id)
+        .or_else(|| row.master.and_then(|id| history_white_balance(catalog, id)))
+}
+
 fn rotation_steps(orientation: u16) -> Option<u8> {
     match orientation {
         1 => Some(0),
@@ -304,7 +324,7 @@ fn source_orientation(row: &DevelopRow, path: &Path) -> Option<u16> {
 /// Repeated previews and the import validation pass must hash identical
 /// adjustments. The shared XMP converter generates fresh mask UUIDs; catalog
 /// masks instead use their catalog/photo identity and structural position.
-fn stable_catalog_mask_ids(adjustments: &mut Value, catalog: &Catalog, id: i64) {
+fn stable_catalog_mask_ids(adjustments: &mut Value, catalog: &Path, id: i64) {
     fn assign(value: &mut Value, seed: &[u8], position: &str) {
         match value {
             Value::Object(object) => {
@@ -338,9 +358,8 @@ fn stable_catalog_mask_ids(adjustments: &mut Value, catalog: &Catalog, id: i64) 
         }
     }
     let identity = catalog
-        .path()
         .canonicalize()
-        .unwrap_or_else(|_| catalog.path().to_path_buf());
+        .unwrap_or_else(|_| catalog.to_path_buf());
     let seed =
         blake3::hash(format!("lightroom-masks:{}:{id}", identity.to_string_lossy()).as_bytes());
     if let Some(masks) = adjustments.get_mut("masks") {
@@ -348,14 +367,15 @@ fn stable_catalog_mask_ids(adjustments: &mut Value, catalog: &Catalog, id: i64) 
     }
 }
 
-fn map_adjustments(
-    catalog: &Catalog,
+/// Both Lightroom catalog imports convert a photo's edit here.
+pub(crate) fn map_adjustments(
+    catalog: &Path,
     row: &DevelopRow,
+    as_shot: Option<(f64, f64)>,
     path: &Path,
+    frame: Option<((u32, u32), u16)>,
 ) -> Result<MappedDevelop, String> {
     let settings = row.settings.as_ref().map_err(Clone::clone)?;
-    let as_shot = history_white_balance(catalog, row.id)
-        .or_else(|| row.master.and_then(|id| history_white_balance(catalog, id)));
     let converted = catalog_develop_to_xmp(settings, as_shot)?;
     let mut xmp = converted.xmp;
     let target_orientation = match row.orientation.as_str() {
@@ -363,13 +383,26 @@ fn map_adjustments(
         "BC" => Some(6),
         "CD" => Some(3),
         "DA" => Some(8),
+        "" => frame.map(|(_, orientation)| orientation),
         _ => None,
     };
-    let source_steps = source_orientation(row, path).and_then(rotation_steps);
+    let source_steps = frame
+        .map(|(_, orientation)| orientation)
+        .or_else(|| source_orientation(row, path))
+        .and_then(rotation_steps);
     let target_steps = target_orientation.and_then(rotation_steps);
     let geometry_supported = source_steps.is_some() && target_steps.is_some();
-    let dimensions = match (row.width, row.height) {
-        (Some(width), Some(height)) => {
+    // Crop and masks are in pixels of the photo as RapidRoom decodes it.
+    let decoded = frame.map(|((width, height), orientation)| {
+        let size = (f64::from(width), f64::from(height));
+        if (5..=8).contains(&orientation) {
+            (size.1, size.0)
+        } else {
+            size
+        }
+    });
+    let dimensions = match decoded.or(row.width.zip(row.height)) {
+        Some((width, height)) => {
             format!(" tiff:ImageWidth=\"{width}\" tiff:ImageLength=\"{height}\"")
         }
         _ => String::new(),
@@ -394,6 +427,7 @@ fn map_adjustments(
         }
     }
     if !geometry_supported {
+        let cropped = adjustments.get("crop").is_some();
         if let Some(map) = adjustments.as_object_mut() {
             for key in [
                 "crop",
@@ -408,7 +442,13 @@ fn map_adjustments(
                 map.remove(key);
             }
         }
-        unsupported.push("orientationAndCrop".into());
+        let mirrored = frame.and_then(|(size, orientation)| {
+            develop_geometry(&xmp, Some(row.orientation.as_str()), orientation, size)
+        });
+        match (mirrored, adjustments.as_object_mut()) {
+            (Some(geometry), Some(map)) => insert_mirrored_geometry(map, geometry, cropped),
+            _ => unsupported.push("orientationAndCrop".into()),
+        }
     }
     if !row.copy_name.is_empty() {
         unsupported.push("virtualCopyName".into());
@@ -425,9 +465,10 @@ fn map_adjustments(
         let source = if matches!(key.as_str(), "temperature" | "tint") && as_shot.is_some() {
             DevelopValueSource::DevelopSettingsAndAsShotHistory
         } else if key == "orientationSteps" {
-            if extract_namespaced_scalar(&row.xmp, "tiff", "Orientation")
-                .and_then(|v| v.parse::<u16>().ok())
-                .is_some_and(|v| (1..=8).contains(&v))
+            if frame.is_none()
+                && extract_namespaced_scalar(&row.xmp, "tiff", "Orientation")
+                    .and_then(|v| v.parse::<u16>().ok())
+                    .is_some_and(|v| (1..=8).contains(&v))
             {
                 DevelopValueSource::OrientationAndCatalogMetadata
             } else {
@@ -443,6 +484,26 @@ fn map_adjustments(
         unsupported,
         sources,
     })
+}
+
+/// Mirrored photos: masks have no mapping, but the crop, turn and flip do.
+fn insert_mirrored_geometry(
+    adjustments: &mut Map<String, Value>,
+    geometry: Map<String, Value>,
+    cropped: bool,
+) {
+    for (key, value) in geometry {
+        let unset = value.is_null() || value == false || value.as_f64() == Some(0.0);
+        if unset || !cropped && matches!(key.as_str(), "crop" | "rotation") {
+            continue;
+        }
+        if key == "crop"
+            && let (Some(width), Some(height)) = (value["width"].as_f64(), value["height"].as_f64())
+        {
+            adjustments.insert("aspectRatio".into(), json!(width / height));
+        }
+        adjustments.insert(key, value);
+    }
 }
 
 fn virtual_path(catalog: &Catalog, row: &DevelopRow, path: &Path) -> String {
@@ -513,7 +574,8 @@ fn prepare(path: &Path, mappings: &HashMap<String, String>) -> Result<PreparedIm
     let catalog = Catalog::open(path)?;
     let roots = catalog.resolve_roots(mappings)?;
     let locations = catalog.image_locations()?;
-    let rows = read_rows(&catalog)?;
+    let rows = read_rows(&catalog, None)?;
+    let settings = crate::catalog::index::current_settings();
     let mut hash = blake3::Hasher::new();
     let ordered: BTreeMap<_, _> = mappings.iter().collect();
     hash_field(
@@ -525,12 +587,25 @@ fn prepare(path: &Path, mappings: &HashMap<String, String>) -> Result<PreparedIm
         file.push(suffix);
         hash_file(&mut hash, Path::new(&file))?;
     }
+    let sources: Vec<Option<PathBuf>> = rows
+        .iter()
+        .map(|row| {
+            locations
+                .get(&row.id)
+                .or_else(|| row.master.and_then(|id| locations.get(&id)))
+                .and_then(|location| roots.file_path(location))
+        })
+        .collect();
+    let frames: Vec<_> = sources
+        .par_iter()
+        .map(|source| {
+            source
+                .as_deref()
+                .and_then(|path| still_frame(path, &settings))
+        })
+        .collect();
     let mut photos = Vec::new();
-    for row in rows {
-        let source = locations
-            .get(&row.id)
-            .or_else(|| row.master.and_then(|id| locations.get(&id)))
-            .and_then(|location| roots.file_path(location));
+    for ((row, source), frame) in rows.into_iter().zip(sources).zip(frames) {
         let path = source.as_deref().unwrap_or_else(|| Path::new(""));
         let virtual_path = virtual_path(&catalog, &row, path);
         let (_, sidecar) = parse_virtual_path(&virtual_path);
@@ -591,7 +666,8 @@ fn prepare(path: &Path, mappings: &HashMap<String, String>) -> Result<PreparedIm
             unsupported,
             mut sources,
         } = if found {
-            match map_adjustments(&catalog, &row, path) {
+            let as_shot = as_shot_white_balance(&catalog, &row);
+            match map_adjustments(catalog.path(), &row, as_shot, path, frame) {
                 Ok(mapped) => mapped,
                 Err(message) => {
                     error = Some(message);

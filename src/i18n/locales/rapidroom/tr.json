@@ -643,6 +643,9 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "RapidRAW'ı Ko-fi üzerinden destekleyin",
       "upstreamBy": "geliştiren:"
+    },
+    "importCatalog": {
+      "startFromEditsTooltip": "RapidRoom'da henüz düzenlenmemiş fotoğraflar; kırpma, düzeltme, maskeler ve lens profili dahil Lightroom düzenlemeleriyle başlar. Leke giderme, yapay zekâ maskeleri ve kamera profilleri aktarılmaz."
     }
   },
   "lightroomWorkspace": {

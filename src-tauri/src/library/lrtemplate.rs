@@ -427,6 +427,13 @@ pub fn lrtemplate_to_xmp(source: &str) -> Result<LrtemplateXmp, String> {
     settings_to_xmp(settings, root.get("title"), false)
 }
 
+/// Lightroom writes -999999 for a setting that has no value.
+fn drop_unset_values(settings: &mut LuaTable) {
+    settings
+        .fields
+        .retain(|(_, value)| !matches!(value, LuaValue::Num(n) if (n + 999_999.0).abs() < 1e-6));
+}
+
 /// Catalog develop rows contain a settings table directly, rather than the
 /// preset wrapper. They use the same bounded parser and XMP encoder.
 pub fn catalog_develop_to_xmp(
@@ -438,6 +445,7 @@ pub fn catalog_develop_to_xmp(
     }
     let mut settings =
         Parser::new(source.strip_prefix('\u{feff}').unwrap_or(source)).parse_chunk()?;
+    drop_unset_values(&mut settings);
     if let Some((temperature, tint)) = as_shot {
         if !temperature.is_finite() || temperature <= 0.0 || !tint.is_finite() {
             return Err("Invalid catalog as-shot white balance".into());
@@ -470,7 +478,9 @@ pub fn catalog_as_shot_white_balance(source: &str) -> Result<Option<(f64, f64)>,
     if source.len() > MAX_INPUT_BYTES {
         return Err("Catalog develop row is too large".into());
     }
-    let settings = Parser::new(source.strip_prefix('\u{feff}').unwrap_or(source)).parse_chunk()?;
+    let mut settings =
+        Parser::new(source.strip_prefix('\u{feff}').unwrap_or(source)).parse_chunk()?;
+    drop_unset_values(&mut settings);
     if matches!(settings.get("WhiteBalance"), Some(LuaValue::Str(value)) if value.eq_ignore_ascii_case("As Shot"))
         && let (Some(LuaValue::Num(temperature)), Some(LuaValue::Num(tint))) =
             (settings.get("Temperature"), settings.get("Tint"))

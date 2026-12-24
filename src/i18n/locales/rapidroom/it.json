@@ -630,6 +630,9 @@
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches",
       "dateMismatchCount_many": "{{count}} date mismatches"
+    },
+    "importCatalog": {
+      "startFromEditsTooltip": "Le foto non ancora modificate in RapidRoom partono dalle modifiche di Lightroom, inclusi ritaglio, raddrizzamento, maschere e profilo dell’obiettivo. Rimozione macchie, maschere IA e profili fotocamera non vengono trasferiti."
     }
   },
   "lightroomWorkspace": {

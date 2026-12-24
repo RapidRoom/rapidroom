@@ -612,6 +612,9 @@
       "dateMismatchCount_one": "{{count}} date mismatch",
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
+    },
+    "importCatalog": {
+      "startFromEditsTooltip": "Fotos, die in RapidRoom noch nicht bearbeitet wurden, starten mit ihren Lightroom-Bearbeitungen, inklusive Freistellen, Ausrichten, Masken und Objektivprofil. Bereichsreparatur, KI-Masken und Kameraprofile werden nicht übernommen."
     }
   },
   "lightroomWorkspace": {
