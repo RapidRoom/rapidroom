@@ -432,6 +432,22 @@ it('an edit made while its photo is deleted leaves no file behind, and a failed 
   expect([...disk.keys()]).toEqual([]);
 });
 
+it('the delete dialog lists the files as they are once the last edit is saved', async () => {
+  writeMs = 5000;
+  mockCommand('paths_on_network_share', () => false);
+  mockCommand('plan_delete_choices', () => {
+    const files = disk.has(A) ? [A, `${A}.rrdata`] : [A];
+    return ['selected', 'wholeShot'].map((choice) => ({ choice, available: true, files, kept: [] }));
+  });
+  await open(A, 1000);
+  await edit(0.7);
+  await act(async () => void files.requestDeletePaths([A]));
+  await wait(6000);
+  const { isOpen, choices } = useUIStore.getState().deleteChoicesModalState;
+  expect(isOpen).toBe(true);
+  expect(choices[0].files).toEqual([A, `${A}.rrdata`]);
+});
+
 it.each([
   ['straightened', () => actions.handleAutoStraightenPaths([A])],
   ['switched to other values', () => actions.handleEnableAdjustments([A], { rotation: 3 })],

@@ -1,4 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
+import { photoEditorImage } from '../store/videoIntegration';
+import { holdEditorSaves } from './editorAutosave';
 import { libraryMetadataWritesSaved } from './libraryMetadataWrites';
 
 /** The delete dialog's choices; planned in Rust (`library::delete_choices`). */
@@ -18,10 +20,12 @@ const PLAN_TIMEOUT_MS = 3000;
 /**
  * The choices for these paths, or null when only "this file only" applies (or planning failed or
  * took too long, e.g. on a slow share): then the plain confirmation is shown, as before. Rejects
- * when a rating asked for before does not get saved; that wait has its own, longer limit.
+ * when an edit or a rating made before does not get saved; those waits have their own, longer limit.
  */
 export const planDeleteChoices = async (paths: Array<string>): Promise<Array<DeleteChoicePlan> | null> => {
   if (paths.length === 0 || paths.some((path) => path.includes('?vc='))) return null;
+  // An edit's save can add files. Rust refuses a list that no longer matches, so it comes first.
+  (await holdEditorSaves(photoEditorImage(), paths))((path) => path);
   await libraryMetadataWritesSaved();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
