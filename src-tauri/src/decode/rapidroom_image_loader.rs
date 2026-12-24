@@ -96,10 +96,50 @@ pub(crate) struct FileRanges {
     file: std::fs::File,
     len: u64,
     chunks: std::cell::RefCell<HashMap<u64, std::rc::Rc<[u8]>>>,
+    /// The longest large prefix fetched so far.
+    head: std::cell::RefCell<Vec<u8>>,
     failed: std::cell::Cell<bool>,
+    /// Every read that reached the file, as `(offset, length)`.
+    #[cfg(test)]
+    reads: std::cell::RefCell<Vec<(u64, u64)>>,
+    #[cfg(test)]
+    fails_from: Option<u64>,
 }
 
 const FILE_RANGE_CHUNK: u64 = 256 << 10;
+
+/// Tests stand in for a share that drops: reads of a listed file by the listed
+/// reader fail when they reach past the offset.
+#[cfg(test)]
+pub(crate) static FAILING_READS: std::sync::Mutex<Vec<(std::path::PathBuf, Reader, u64)>> =
+    std::sync::Mutex::new(Vec::new());
+
+#[cfg(test)]
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Reader {
+    Header,
+    Fingerprint,
+}
+
+#[cfg(test)]
+pub(crate) fn fails_from(path: &Path, reader: Reader) -> Option<u64> {
+    let failing = FAILING_READS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    failing
+        .iter()
+        .find(|(listed, by, _)| listed == path && *by == reader)
+        .map(|(_, _, offset)| *offset)
+}
+
+/// Whether `path` is read by range, never mapped.
+fn read_by_range(path: &Path) -> bool {
+    #[cfg(test)]
+    if fails_from(path, Reader::Header).is_some() {
+        return true;
+    }
+    crate::library::file_ops::on_network_share(path)
+}
 
 impl FileRanges {
     pub(crate) fn open(path: &Path) -> std::io::Result<Self> {
@@ -110,11 +150,20 @@ impl FileRanges {
             file,
             len,
             chunks: Default::default(),
+            head: Default::default(),
             failed: Default::default(),
+            #[cfg(test)]
+            reads: Default::default(),
+            #[cfg(test)]
+            fails_from: fails_from(path, Reader::Header),
         })
     }
 
     fn read_at(&self, offset: u64, len: u64) -> Option<Vec<u8>> {
+        // A share that stopped answering times out on every read; ask only once.
+        if self.failed.get() {
+            return None;
+        }
         let read = self.read_exact_at(offset, len);
         if read.is_none() {
             self.failed.set(true);
@@ -123,6 +172,13 @@ impl FileRanges {
     }
 
     fn read_exact_at(&self, offset: u64, len: u64) -> Option<Vec<u8>> {
+        #[cfg(test)]
+        {
+            self.reads.borrow_mut().push((offset, len));
+            if self.fails_from.is_some_and(|from| offset + len > from) {
+                return None;
+            }
+        }
         let mut buf = vec![0; usize::try_from(len).ok()?];
         #[cfg(unix)]
         std::os::unix::fs::FileExt::read_exact_at(&self.file, &mut buf, offset).ok()?;
@@ -145,6 +201,30 @@ impl FileRanges {
         Some(buf)
     }
 
+    /// `0..len`, fetching only what an earlier prefix didn't: header readers
+    /// retry on growing prefixes, up to the whole file (CR3).
+    fn prefix(&self, len: u64) -> Option<Vec<u8>> {
+        let mut head = self.head.borrow_mut();
+        // Start with the chunks the smaller requests already fetched.
+        while (head.len() as u64) < len && (head.len() as u64).is_multiple_of(FILE_RANGE_CHUNK) {
+            let index = head.len() as u64 / FILE_RANGE_CHUNK;
+            let Some(chunk) = self.chunks.borrow().get(&index).cloned() else {
+                break;
+            };
+            head.extend_from_slice(&chunk);
+        }
+        let have = head.len() as u64;
+        if have < len {
+            head.extend_from_slice(&self.read_at(have, len - have)?);
+        }
+        head.get(..usize::try_from(len).ok()?).map(<[u8]>::to_vec)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn reads(&self) -> Vec<(u64, u64)> {
+        self.reads.borrow().clone()
+    }
+
     #[cfg(test)]
     pub(crate) fn chunks_read(&self) -> usize {
         self.chunks.borrow().len()
@@ -155,9 +235,16 @@ impl FileRanges {
             return Some(chunk.clone());
         }
         let start = index * FILE_RANGE_CHUNK;
-        let chunk: std::rc::Rc<[u8]> = self
-            .read_at(start, FILE_RANGE_CHUNK.min(self.len.checked_sub(start)?))?
-            .into();
+        let len = FILE_RANGE_CHUNK.min(self.len.checked_sub(start)?);
+        let in_head = self
+            .head
+            .borrow()
+            .get(usize::try_from(start).ok()?..usize::try_from(start + len).ok()?)
+            .map(std::rc::Rc::<[u8]>::from);
+        let chunk = match in_head {
+            Some(chunk) => chunk,
+            None => self.read_at(start, len)?.into(),
+        };
         self.chunks.borrow_mut().insert(index, chunk.clone());
         Some(chunk)
     }
@@ -178,7 +265,11 @@ impl RawBytes for FileRanges {
             return None;
         }
         if len > 2 * FILE_RANGE_CHUNK {
-            return self.read_at(offset, len).map(Cow::Owned);
+            let read = match offset {
+                0 => self.prefix(len),
+                _ => self.read_at(offset, len),
+            };
+            return read.map(Cow::Owned);
         }
         let mut out = Vec::with_capacity(len as usize);
         let mut at = offset;
@@ -204,7 +295,7 @@ impl RawFile {
     /// Like `read_file_mapped`: a local file that cannot be mapped (locked, empty)
     /// is an error.
     pub(crate) fn open(path: &Path) -> std::io::Result<Self> {
-        if crate::library::file_ops::on_network_share(path) {
+        if read_by_range(path) {
             FileRanges::open(path).map(Self::Ranges)
         } else {
             crate::library::file_ops::read_file_mapped(path)
@@ -215,7 +306,7 @@ impl RawFile {
 
     /// Like `open`, but a local file that cannot be mapped is read instead.
     pub(crate) fn open_or_read(path: &Path) -> std::io::Result<Self> {
-        if crate::library::file_ops::on_network_share(path) {
+        if read_by_range(path) {
             FileRanges::open(path).map(Self::Ranges)
         } else {
             crate::library::file_ops::read_source_bytes(path).map(Self::Whole)

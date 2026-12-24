@@ -883,7 +883,12 @@ pub fn refresh_exif_snapshot(
             let Ok(file) = RawFile::open(image_path) else {
                 return snapshot;
             };
-            read_exif_data_in(&image_path.to_string_lossy(), &file)
+            let fresh = read_exif_data_in(&image_path.to_string_lossy(), &file);
+            // Not stamped as read, so the next call tries again.
+            if file.read_failed() {
+                return snapshot;
+            }
+            fresh
         }
     };
     let merge = |current: &HashMap<String, String>| {
