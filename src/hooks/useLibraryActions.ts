@@ -3,6 +3,8 @@ import {
   restoreLibraryMetadata,
   showFilterExitUndo,
   snapshotLibraryMetadata,
+  stepSnapshot,
+  type StepSnapshot,
 } from '../utils/filterExitUndo';
 import { useCallback, useMemo } from 'react';
 import {
@@ -111,14 +113,15 @@ export const clearLibrarySelection = () => {
 };
 
 function trackMetadataExit(paths: string[]) {
-  let metadata = snapshotLibraryMetadata(paths);
+  let metadata: StepSnapshot = new Map();
   let hiddenPaths: string[] = [];
   const visiblePaths = () => new Set(computeCurrentSortedLibrary().map((image) => image.path));
   return {
     capture: (apply: () => () => void) => {
-      metadata = snapshotLibraryMetadata(paths);
+      const values = snapshotLibraryMetadata(paths);
       const before = visiblePaths();
       const undo = apply();
+      metadata = stepSnapshot(values, snapshotLibraryMetadata(paths));
       const after = visiblePaths();
       hiddenPaths = paths.filter((path) => before.has(path) && !after.has(path));
       return undo;
@@ -127,13 +130,9 @@ function trackMetadataExit(paths: string[]) {
   };
 }
 
-const recordMetadataChange = (label: string, before: ReturnType<typeof snapshotLibraryMetadata>) => {
-  const after = snapshotLibraryMetadata([...before.keys()]);
-  const changed = [...after].some(([path, value]) => {
-    const previous = before.get(path);
-    return previous?.rating !== value.rating || previous.flag !== value.flag || previous.color !== value.color;
-  });
-  if (!changed) return null;
+const recordMetadataChange = (label: string, before: StepSnapshot) => {
+  if (![...before.values()].some(({ changed }) => changed.length > 0)) return null;
+  const after = stepSnapshot(snapshotLibraryMetadata([...before.keys()]), before);
   const change: LibraryChange = {
     label,
     undo: () => restoreLibraryMetadata(before),
