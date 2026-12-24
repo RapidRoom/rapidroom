@@ -365,12 +365,18 @@ pub async fn check_already_imported(
         let index = ImportIndex::for_app(&app_handle)?;
         let total = paths.len();
         let sources: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+        // The dialog redraws its whole list for each count, so not one per photo.
+        let mut told: Option<std::time::Instant> = None;
         check_sources(
             &index,
             &sources,
             archive_folder.as_deref().map(Path::new),
             &|| STOPPED_CHECKS.load(Ordering::Relaxed) >= check_id,
             &mut |current| {
+                if current < total && told.is_some_and(|at| at.elapsed().as_millis() < 100) {
+                    return;
+                }
+                told = Some(std::time::Instant::now());
                 let _ = app_handle.emit(
                     "import-check-progress",
                     serde_json::json!({ "checkId": check_id, "current": current, "total": total }),
