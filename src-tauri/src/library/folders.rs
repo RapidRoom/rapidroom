@@ -577,7 +577,9 @@ fn copy_tree(app_handle: &AppHandle, source: &Path, target: &Path) -> Result<(),
             }
             Ok(())
         });
-    if copied.is_err() {
+    if copied.is_ok() {
+        crate::library::rapidroom_copy_undo::note_folder_copy(target, &created);
+    } else {
         for (path, is_dir) in created.iter().rev() {
             let removed = if *is_dir {
                 fs::remove_dir(path)

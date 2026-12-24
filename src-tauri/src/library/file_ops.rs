@@ -335,7 +335,7 @@ pub async fn move_files(
     source_paths: Vec<String>,
     destination_folder: String,
     app_handle: AppHandle,
-) -> Result<rapidroom_file_ops::MoveOutcome, String> {
+) -> Result<rapidroom_file_ops::move_undo::MovedFiles, String> {
     crate::video::project_files::settle_writes(&source_paths)?;
     // Immich placeholders are downloaded before they are moved (upstream).
     let sources: HashSet<PathBuf> = source_paths
@@ -351,18 +351,27 @@ pub async fn move_files(
         .map_err(|e| e.to_string())?
         .join("move-receipts");
     tauri::async_runtime::spawn_blocking(move || {
-        rapidroom_file_ops::move_files_and_update_references(
+        let albums = crate::library::albums::stored_albums(&app_handle).unwrap_or_default();
+        let move_with = || {
+            rapidroom_file_ops::move_files_and_update_references(
+                &source_paths,
+                &destination_folder,
+                &receipts,
+                |renames| {
+                    crate::library::albums::sync_album_path_changes_checked(
+                        &app_handle,
+                        Some(renames),
+                        None,
+                        None,
+                    )
+                },
+            )
+        };
+        rapidroom_file_ops::move_undo::note_merged(
             &source_paths,
             &destination_folder,
-            &receipts,
-            |renames| {
-                crate::library::albums::sync_album_path_changes_checked(
-                    &app_handle,
-                    Some(renames),
-                    None,
-                    None,
-                )
-            },
+            &albums.unwrap_or_default(),
+            move_with,
         )
     })
     .await
