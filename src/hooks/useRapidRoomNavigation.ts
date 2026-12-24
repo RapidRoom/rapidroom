@@ -18,6 +18,7 @@ import { LibraryViewMode } from '../types/settings';
 import type { FolderListing, FolderNode, ImageFile } from '../types/library';
 import { CARD_OPENED_ALBUM_ID, isPathInCardRoot } from '../utils/cardMode';
 import { normalizeFolderListing } from '../utils/folderListing';
+import { keepLibraryMetadataWrites } from '../utils/libraryMetadataWrites';
 
 interface RapidRoomTransformWrapper {
   getZoomIntent?(): number | null;
@@ -185,10 +186,11 @@ export function useRapidRoomNavigation({ refs, getActions }: UseRapidRoomNavigat
       const settings = useSettingsStore.getState().appSettings;
       const command =
         settings?.libraryViewMode === LibraryViewMode.Recursive ? Invokes.ListImagesRecursive : Invokes.ListImagesInDir;
+      const listedAt = performance.now();
       const listing = normalizeFolderListing(
         await invoke<FolderListing | ImageFile[]>(command, { path: folder, allowPending: true }),
       );
-      const files = listing.images;
+      const files = keepLibraryMetadataWrites(listing.images, listedAt);
       if (!current()) return;
       const state = useLibraryStore.getState();
       const needsRoot = !state.rootPaths.some((root) => isPathInCardRoot(folder, root));

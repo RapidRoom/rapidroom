@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { JobKind, useProcessStore } from '../../store/useProcessStore';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
+import { restoreLibraryMetadata, type StepSnapshot } from '../filterExitUndo';
 import { copyFilesInto, copyFolder, moveFiles, moveFolder, parentFolder } from '../libraryOps';
 import {
   nextLibraryRedo,
@@ -101,6 +102,9 @@ const recordOlderStep = () => {
   recordLibraryChange({ label: 'rating', undo, redo: () => Promise.resolve() });
   return undo;
 };
+
+const flagStep = (path: string): StepSnapshot =>
+  new Map([[path, { rating: 0, flag: null, color: null, changed: ['flag'] }]]);
 
 const setClipboard = (paths: string[]) => useProcessStore.setState({ copiedFilePaths: paths });
 
@@ -222,6 +226,32 @@ it('when a moved photo is gone the others go back, and older steps that name it 
   expect(files()).toEqual({ '/a/1': 'photo 1', '/a/2': 'photo 2', '/b/1': 'another photo' });
   await undoLibraryChange();
   expect(older).not.toHaveBeenCalled();
+});
+
+it('an older flag step reaches a moved photo again once the move is undone', async () => {
+  const written: unknown[] = [];
+  mockCommand(Invokes.SetFlagForPaths, (args) => void written.push(args?.paths));
+  await moveFiles(['/a/2'], '/b');
+  await restoreLibraryMetadata(flagStep('/a/2'));
+  expect(written).toEqual([]);
+  await undoLibraryChange();
+  await restoreLibraryMetadata(flagStep('/a/2'));
+  expect(written).toEqual([['/a/2']]);
+});
+
+it('a flag step reaches a copy at the path of an earlier photo, but not after the copy is undone', async () => {
+  const written: unknown[] = [];
+  mockCommand(Invokes.SetFlagForPaths, (args) => void written.push(args?.paths));
+  await moveFiles(['/b/1'], '/c');
+  await copyFilesInto(['/a/1'], '/b');
+  await restoreLibraryMetadata(flagStep('/b/1'));
+  expect(written).toEqual([['/b/1']]);
+  await undoLibraryChange();
+  await restoreLibraryMetadata(flagStep('/b/1'));
+  expect(written).toHaveLength(1);
+  await redoLibraryChange();
+  await restoreLibraryMetadata(flagStep('/b/1'));
+  expect(written).toHaveLength(2);
 });
 
 it('undo and redo of a moved and of a copied folder', async () => {

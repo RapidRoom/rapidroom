@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { refreshAlbumTree } from './albums';
+import { noteMovedPhotos } from './filterExitUndo';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
 import { Invokes } from '../types/invokes';
@@ -84,6 +85,7 @@ export async function requestDateFolderMove(
                     roots,
                     confirmed: true,
                   });
+                  noteMovedPhotos(result.moved);
                   await refreshAlbumTree();
                   await refreshAllFolderTrees();
                   await refreshImageList();

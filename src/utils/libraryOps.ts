@@ -29,6 +29,8 @@ import { showTransferSummary, type TransferSummary } from './fileTransfers';
 import { writeKeywords } from '../hooks/useLibraryActions';
 import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
+import { noteGonePhotos, noteNewPhotos } from './filterExitUndo';
+import { noteLibraryMetadataSaved } from './libraryMetadataWrites';
 import {
   forgetLibraryChanges,
   forgetUndoneChanges,
@@ -551,6 +553,7 @@ export const copyFilesInto = async (
       showTransferSummary(summary, 'copy');
     if (summary.created.length === 0) return false;
     created = summary.created;
+    noteNewPhotos(created);
     if (before && before.join('\n') !== created.join('\n')) forgetUndoneChanges();
     return true;
   };
@@ -585,6 +588,7 @@ export const copyFilesInto = async (
         },
         () => copies.filter((path) => !changed.includes(path) && !refused.includes(path)),
       );
+      noteGonePhotos(copies);
       return keptCopies(changed, refusedCount);
     },
     { movesFiles: true, onError: reportTransferError('failedCopy'), refresh: refreshFolders },
@@ -736,7 +740,10 @@ export const rescanFolder = (path: string) =>
 const writeFlags = async (changes: Array<{ path: string; flag: ImageFlag | null }>) => {
   const groups = new Map<ImageFlag | null, string[]>();
   changes.forEach(({ path, flag }) => groups.set(flag, [...(groups.get(flag) ?? []), path]));
-  for (const [flag, paths] of groups) await invoke(Invokes.SetFlagForPaths, { paths, flag });
+  for (const [flag, paths] of groups) {
+    await invoke(Invokes.SetFlagForPaths, { paths, flag });
+    noteLibraryMetadataSaved({ paths, values: { flag } });
+  }
   const flags = new Map(changes.map(({ path, flag }) => [path, flag]));
   useLibraryStore.getState().setLibrary((state) => ({
     imageList: state.imageList.map((image) =>
