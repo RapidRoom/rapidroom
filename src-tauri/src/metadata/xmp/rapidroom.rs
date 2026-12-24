@@ -1,3 +1,5 @@
+use super::fields::Fields;
+use crate::catalog::index;
 use crate::library::file_ops;
 use crate::library::sidecars::parse_virtual_path;
 use crate::library::tagging::{COLOR_TAG_PREFIX, USER_TAG_PREFIX};
@@ -70,6 +72,37 @@ pub fn sync_metadata_from_xmp(
     metadata: &mut ImageMetadata,
 ) -> bool {
     sync_metadata_from_xmp_with(source_path, sidecar_path, metadata, XmpPolicy::current())
+}
+
+/// `metadata`, read from `sidecar`, with the values the library shows for the photo. Reads only.
+pub(crate) fn with_shown_values(
+    source: &Path,
+    sidecar: &Path,
+    mut metadata: ImageMetadata,
+) -> ImageMetadata {
+    if index::get().is_some() {
+        return super::shown(source, sidecar, false, metadata);
+    }
+    // Without the catalog nothing tells which side changed, so the `.xmp` only fills gaps.
+    if let Some(recorded) = super::recorded_meta(source, sidecar) {
+        super::seed(&mut metadata, &recorded);
+    }
+    metadata
+}
+
+/// What the catalog would record for an `.xmp`, for headless runs, which don't open the catalog.
+pub(super) fn state_without_catalog(path: &Path) -> Option<index::XmpState> {
+    if index::get().is_some() {
+        return None;
+    }
+    let content = xmp_dom::read(path).ok()?;
+    let doc = super::rdf::parse(&content)?;
+    Some(index::XmpState {
+        hash: String::new(),
+        size: 0,
+        mtime: 0,
+        base: super::fields::read(&doc, &Fields::default(), &[]).to_json(),
+    })
 }
 
 pub(crate) fn reconcile_before_keyword_edit(source: &Path, sidecar: &Path) {

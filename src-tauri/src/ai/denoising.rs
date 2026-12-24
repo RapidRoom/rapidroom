@@ -570,12 +570,13 @@ fn copy_denoised_sidecar(source: &Path, destination: &Path) -> std::io::Result<(
 fn copy_edits_to_output(source: &Path, output: &Path, developed: bool) -> std::io::Result<()> {
     use crate::adjustments::develop_defaults::{TONE_MAPPER_KEY, resolve_in_place};
     let (_, destination) = parse_virtual_path(&output.to_string_lossy());
-    let edited = source.exists();
+    let edited = crate::metadata::sidecar::has_sidecar(source);
+    let xmp_only = crate::metadata::sidecar::xmp_only_metadata(source);
     if developed {
         let mut metadata = if edited {
             serde_json::from_slice(&denoised_sidecar_contents(source)?)?
         } else {
-            serde_json::to_value(crate::metadata::sidecar::ImageMetadata::default())?
+            serde_json::to_value(xmp_only.clone().unwrap_or_default())?
         };
         resolve_in_place(&mut metadata["adjustments"], output);
         if metadata["adjustments"][TONE_MAPPER_KEY] == "agx" {
@@ -590,6 +591,8 @@ fn copy_edits_to_output(source: &Path, output: &Path, developed: bool) -> std::i
     }
     if edited {
         copy_sidecar_to_new_output(source, &destination)
+    } else if let Some(metadata) = xmp_only {
+        write_new_sidecar(&destination, &serde_json::to_vec_pretty(&metadata)?)
     } else {
         Ok(())
     }
@@ -2772,6 +2775,18 @@ mod tests {
         let saved = save_denoised_next_to(&paths[0], &image).unwrap();
         assert!(saved.ends_with("a_Denoised_1.png"));
         assert_eq!(fs::read(&existing).unwrap(), b"user file");
+    }
+
+    #[test]
+    fn a_denoised_copy_keeps_values_that_only_the_xmp_has() {
+        for developed in [false, true] {
+            let p = crate::metadata::xmp::rapidroom_tests::seed::Listed::new("IMG.ARW");
+            let output = p.dir.path().join("IMG_Denoised.tiff");
+            copy_edits_to_output(&p.sidecar, &output, developed).unwrap();
+            let saved = parse_virtual_path(&output.to_string_lossy()).1;
+            assert_eq!(crate::metadata::sidecar::load_sidecar(&saved).rating, 4);
+            assert!(!p.sidecar.exists());
+        }
     }
 
     #[test]

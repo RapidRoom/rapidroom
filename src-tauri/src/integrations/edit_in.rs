@@ -309,6 +309,18 @@ fn finish_original(
         if let Err(e) = copy_sidecar(source_sidecar, &dest_sidecar, drop_crop) {
             log::warn!("Failed to copy sidecar file for {} output: {}", app.name, e);
         }
+    } else if let Some(metadata) = crate::metadata::sidecar::xmp_only_metadata(source_sidecar) {
+        let (_, dest_sidecar) = parse_virtual_path(&output_path.to_string_lossy());
+        let written = serde_json::to_vec_pretty(&metadata)
+            .map_err(std::io::Error::other)
+            .and_then(|bytes| fs::write(dest_sidecar, bytes));
+        if let Err(e) = written {
+            log::warn!(
+                "Failed to write sidecar file for {} output: {}",
+                app.name,
+                e
+            );
+        }
     }
 
     let _ = crate::metadata::exif_processing::write_rrexif_sidecar(
