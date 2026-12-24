@@ -57,13 +57,9 @@
     "large_one": "Apply this Style to {{count}} photo?",
     "large_other": "Apply this Style to {{count}} photos?",
     "reading": "Checking photos ({{current}} of {{total}})",
-    "restored_one": "Restored {{count}} photo",
-    "restored_other": "Restored {{count}} photos",
     "skip": "Skip those",
     "skipped_one": "{{count}} skipped (3 Styles)",
     "skipped_other": "{{count}} skipped (3 Styles)",
-    "undoHistory": "Undo batch Style",
-    "undoing": "Restoring photos ({{current}} of {{total}})",
     "writing": "Applying Style ({{current}} of {{total}})"
   },
   "captureTime": {
@@ -572,6 +568,24 @@
     },
     "pendingValues": {
       "notRead": "Bazı fotoğrafların puanları, bayrakları, etiketleri ve anahtar kelimeleri henüz okunmadı. Birazdan tekrar deneyin."
+    },
+    "batchEdits": {
+      "auto_one": "{{count}} fotoğrafı otomatik ayarla",
+      "auto_other": "{{count}} fotoğrafı otomatik ayarla",
+      "edit_one": "{{count}} fotoğrafın ayarlarını değiştir",
+      "edit_other": "{{count}} fotoğrafın ayarlarını değiştir",
+      "lens_one": "{{count}} fotoğrafın lensini düzelt",
+      "lens_other": "{{count}} fotoğrafın lensini düzelt",
+      "paste_one": "Ayarları {{count}} fotoğrafa yapıştır",
+      "paste_other": "Ayarları {{count}} fotoğrafa yapıştır",
+      "reset_one": "{{count}} fotoğrafı sıfırla",
+      "reset_other": "{{count}} fotoğrafı sıfırla",
+      "skipped_one": "{{count}} fotoğraf sonradan düzenlendiği için değiştirilmedi",
+      "skipped_other": "{{count}} fotoğraf sonradan düzenlendiği için değiştirilmedi",
+      "straighten_one": "{{count}} fotoğrafı düzleştir",
+      "straighten_other": "{{count}} fotoğrafı düzleştir",
+      "style_one": "{{count}} fotoğrafa stil uygula",
+      "style_other": "{{count}} fotoğrafa stil uygula"
     }
   },
   "lightroomWorkspace": {

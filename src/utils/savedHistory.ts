@@ -9,6 +9,7 @@ import { describeHistoryChange, initialHistoryDetails, sameAdjustmentValue, type
 import { debouncedSetHistory, seedPersistedHistory, takeHistoryRecord, useEditorStore } from '../store/useEditorStore';
 import { Invokes } from '../types/invokes';
 import { queuePhotoWrite } from './photoWriteQueue';
+import { batchesOf } from './autoSyncBatch';
 
 export const MAX_SNAPSHOTS = 20;
 const MAX_SNAPSHOT_NAME = 120;
@@ -272,7 +273,7 @@ export function editorDraftWrite(path: string, adjustments: Adjustments): () => 
     }
     history = serializeHistory(useEditorStore.getState(), useSavedHistoryStore.getState(), adjustments);
   }
-  const record = takeHistoryRecord(adjustments);
+  const record = { ...takeHistoryRecord(adjustments), ...batchesOf(adjustments) };
   if (!history) return () => invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments, ...record });
   const stepIds = history.steps.map((step) => step.id);
   const compacted = history.compactedSteps;

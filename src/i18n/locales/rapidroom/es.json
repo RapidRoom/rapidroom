@@ -18,15 +18,10 @@
     "large_one": "¿Aplicar este estilo a {{count}} foto?",
     "large_other": "¿Aplicar este estilo a {{count}} fotos?",
     "reading": "Comprobando fotos ({{current}} de {{total}})",
-    "restored_many": "{{count}} fotos restauradas",
-    "restored_one": "{{count}} foto restaurada",
-    "restored_other": "{{count}} fotos restauradas",
     "skip": "Omitir esas fotos",
     "skipped_many": "{{count}} fotos omitidas (3 estilos)",
     "skipped_one": "{{count}} foto omitida (3 estilos)",
     "skipped_other": "{{count}} fotos omitidas (3 estilos)",
-    "undoHistory": "Deshacer aplicación de estilo por lotes",
-    "undoing": "Restaurando fotos ({{current}} de {{total}})",
     "writing": "Aplicando estilo ({{current}} de {{total}})"
   },
   "pointColor": {
@@ -635,6 +630,32 @@
     },
     "pendingValues": {
       "notRead": "Las valoraciones, marcas, etiquetas y palabras clave de algunas fotos aún no se han leído. Inténtalo de nuevo en un momento."
+    },
+    "batchEdits": {
+      "auto_many": "Ajustar automáticamente {{count}} fotos",
+      "auto_one": "Ajustar automáticamente {{count}} foto",
+      "auto_other": "Ajustar automáticamente {{count}} fotos",
+      "edit_many": "Cambiar los ajustes de {{count}} fotos",
+      "edit_one": "Cambiar los ajustes de {{count}} foto",
+      "edit_other": "Cambiar los ajustes de {{count}} fotos",
+      "lens_many": "Corregir la lente de {{count}} fotos",
+      "lens_one": "Corregir la lente de {{count}} foto",
+      "lens_other": "Corregir la lente de {{count}} fotos",
+      "paste_many": "Pegar ajustes en {{count}} fotos",
+      "paste_one": "Pegar ajustes en {{count}} foto",
+      "paste_other": "Pegar ajustes en {{count}} fotos",
+      "reset_many": "Restablecer {{count}} fotos",
+      "reset_one": "Restablecer {{count}} foto",
+      "reset_other": "Restablecer {{count}} fotos",
+      "skipped_many": "{{count}} fotos se editaron después y conservan sus ajustes",
+      "skipped_one": "{{count}} foto se editó después y conserva sus ajustes",
+      "skipped_other": "{{count}} fotos se editaron después y conservan sus ajustes",
+      "straighten_many": "Enderezar {{count}} fotos",
+      "straighten_one": "Enderezar {{count}} foto",
+      "straighten_other": "Enderezar {{count}} fotos",
+      "style_many": "Aplicar un estilo a {{count}} fotos",
+      "style_one": "Aplicar un estilo a {{count}} foto",
+      "style_other": "Aplicar un estilo a {{count}} fotos"
     }
   },
   "lightroomWorkspace": {

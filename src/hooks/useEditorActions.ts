@@ -9,7 +9,14 @@ import {
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureOpenImage } from '../utils/developDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
-import { markBatchAdjustment } from '../utils/autoSyncBatch';
+import { markBatchAdjustment, markBatchEdit } from '../utils/autoSyncBatch';
+import {
+  joinBatchEdit,
+  sendBatchEdit,
+  showsBatchEdit,
+  startBatchEdit,
+  type BatchEdit,
+} from '../utils/rapidroom/batchEdits';
 import { normalizeLensPolicyVersion } from '../utils/lensPolicyVersion';
 import { getDpr, transformFromPercent } from '../utils/zoom';
 import { useCallback, useEffect, useMemo, useRef, type SyntheticEvent } from 'react';
@@ -177,7 +184,7 @@ export async function editorCloseGuard(
   }
 }
 
-const waitForImageReady = (path: string) =>
+export const waitForImageReady = (path: string) =>
   new Promise<boolean>((resolve) => {
     const finish = (ready: boolean) => {
       clearTimeout(timer);
@@ -222,6 +229,7 @@ export const withRotation = (adjustments: Adjustments, image: SelectedImage | nu
 export const reloadAdjustmentsForPaths = async (
   paths: string[],
   beforeBatch?: { path: string | undefined; adjustments: Adjustments },
+  edit: BatchEdit | null = null,
 ) => {
   const editor = useEditorStore.getState();
   const selectedImage = photoEditorImage();
@@ -243,6 +251,7 @@ export const reloadAdjustmentsForPaths = async (
       current.setEditor({ adjustments: normalized });
       current.resetHistory(normalized);
       markBatchAdjustment(selectedImage.path, normalized);
+      if (edit) markBatchEdit(normalized, { id: edit.id, undone: false });
     }
   }
   const library = useLibraryStore.getState();
@@ -450,7 +459,7 @@ export function useEditorActions() {
   );
 
   const handleAutoAdjustments = useCallback(
-    async (mode: AutoAdjustMode = AutoAdjustMode.Normal) => {
+    async (mode: AutoAdjustMode = AutoAdjustMode.Normal, edit: BatchEdit | null = null) => {
       const { selectedImage, adjustments: before } = useEditorStore.getState();
       if (!selectedImage?.isReady) return;
       debouncedSetHistory.flush();
@@ -462,13 +471,15 @@ export function useEditorActions() {
         const current = useEditorStore.getState();
         if (current.selectedImage !== selectedImage || !current.selectedImage.isReady || current.adjustments !== before)
           return;
-        setAdjustments(
-          (prev: Adjustments) => ({
-            ...prev,
-            ...autoAdjustments,
-            activeTools: mergeActiveTools(prev, autoAdjustments),
-          }),
-          'Auto adjustments',
+        joinBatchEdit(edit, () =>
+          setAdjustments(
+            (prev: Adjustments) => ({
+              ...prev,
+              ...autoAdjustments,
+              activeTools: mergeActiveTools(prev, autoAdjustments),
+            }),
+            'Auto adjustments',
+          ),
         );
       } catch (err) {
         toast.error(`Failed to apply auto adjustments: ${err}`);
@@ -478,7 +489,7 @@ export function useEditorActions() {
   );
 
   const autoStraighten = useCallback(
-    async (isBatch: boolean) => {
+    async (edit: BatchEdit | null) => {
       const { selectedImage, isAutoStraightening } = useEditorStore.getState();
       if (!selectedImage || isAutoStraightening) return;
       setEditor({ isAutoStraightening: true });
@@ -498,8 +509,7 @@ export function useEditorActions() {
         }
         setEditor({ liveRotation: null, isStraightenActive: false });
         const next = withRotation(request.adjustments, loadedImage, rotation);
-        setAdjustments(() => next);
-        if (isBatch) markBatchAdjustment(selectedImage.path, next);
+        joinBatchEdit(edit, () => setAdjustments(() => next));
       } catch (err) {
         toast.error(t('editor.crop.autoStraightenFailed', { error: String(err) }));
       } finally {
@@ -509,7 +519,7 @@ export function useEditorActions() {
     [setAdjustments, setEditor, t],
   );
 
-  const handleAutoStraighten = useCallback(() => autoStraighten(false), [autoStraighten]);
+  const handleAutoStraighten = useCallback(() => autoStraighten(null), [autoStraighten]);
 
   const toggleCompare = useCallback(() => {
     const mode = useSettingsStore.getState().appSettings?.compareMode ?? 'toggle';
@@ -566,6 +576,7 @@ export function useEditorActions() {
       if (!pathsToReset.length) return;
       pathsToReset.forEach((path) => globalImageCache.delete(path));
       debouncedSetHistory.flush();
+      const edit = startBatchEdit('reset', pathsToReset);
       const before = useEditorStore.getState().adjustments;
       const active = selectedImage?.isReady && pathsToReset.includes(selectedImage.path) ? selectedImage : null;
       const otherPaths = pathsToReset.filter((path) => path !== active?.path);
@@ -581,7 +592,7 @@ export function useEditorActions() {
             if (current.selectedImage !== active || !current.selectedImage.isReady || current.adjustments !== before)
               return;
             void rememberAppliedStyleStack(active.path, null, reset);
-            setAdjustments(() => reset, 'Reset adjustments');
+            joinBatchEdit(edit, () => setAdjustments(() => reset, 'Reset adjustments'));
             debouncedSetHistory.flush();
             if (useLibraryStore.getState().libraryActivePath === active.path)
               setLibrary({ libraryActiveAdjustments: reset });
@@ -590,10 +601,13 @@ export function useEditorActions() {
       }
       if (otherPaths.length) {
         operations.push(
-          invoke<BatchSidecarResult | undefined>(Invokes.ResetAdjustmentsForPaths, {
-            paths: otherPaths,
-            toNeutral,
-          }).then(async (raw) => {
+          sendBatchEdit(edit, otherPaths, (batch) =>
+            invoke<BatchSidecarResult | undefined>(Invokes.ResetAdjustmentsForPaths, {
+              paths: otherPaths,
+              toNeutral,
+              ...batch,
+            }),
+          ).then(async (raw) => {
             const { succeeded, failed } = resolveBatchResult(raw, otherPaths);
             const currentLibraryActivePath = useLibraryStore.getState().libraryActivePath;
             if (currentLibraryActivePath && succeeded.includes(currentLibraryActivePath)) {
@@ -611,7 +625,8 @@ export function useEditorActions() {
           }),
         );
       }
-      void Promise.all(operations).catch((error) => toast.error(`Failed to reset adjustments: ${error}`));
+      const work = Promise.all(operations).catch((error) => toast.error(`Failed to reset adjustments: ${error}`));
+      void edit?.finish(work);
     },
     [setAdjustments],
   );
@@ -630,6 +645,7 @@ export function useEditorActions() {
       if (!pathsToUpdate.length) return;
       pathsToUpdate.forEach((path) => globalImageCache.delete(path));
       debouncedSetHistory.flush();
+      const edit = startBatchEdit('lens', pathsToUpdate);
       const before = useEditorStore.getState().adjustments;
       const active = selectedImage?.isReady && pathsToUpdate.includes(selectedImage.path) ? selectedImage : null;
       const otherPaths = pathsToUpdate.filter((path) => path !== active?.path);
@@ -657,8 +673,7 @@ export function useEditorActions() {
               lensModel: lens.lensModel ?? null,
               lensDistortionParams: lens.lensDistortionParams ?? null,
             };
-            setAdjustments(() => next, 'Auto lens correction');
-            if (otherPaths.length > 0) markBatchAdjustment(active.path, next);
+            joinBatchEdit(edit, () => setAdjustments(() => next, 'Auto lens correction'));
             debouncedSetHistory.flush();
             if (useLibraryStore.getState().libraryActivePath === active.path)
               setLibrary({ libraryActiveAdjustments: next });
@@ -667,26 +682,32 @@ export function useEditorActions() {
       }
       if (otherPaths.length) {
         operations.push(
-          invoke<BatchSidecarResult | undefined>('apply_auto_lens_correction_to_paths', { paths: otherPaths }).then(
-            async (raw) => {
-              const { succeeded, failed } = resolveBatchResult(raw, otherPaths);
-              if (libraryActivePath && succeeded.includes(libraryActivePath)) {
-                const meta = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: libraryActivePath });
-                if (
-                  useLibraryStore.getState().libraryActivePath === libraryActivePath &&
-                  meta.adjustments &&
-                  !meta.adjustments.is_null
-                )
-                  setLibrary({ libraryActiveAdjustments: normalizeLoadedAdjustments(meta.adjustments) });
-              }
-              if (failed.length) {
-                toast.error(`Failed to apply auto lens correction: ${formatBatchFailure(failed)}`);
-              }
-            },
-          ),
+          sendBatchEdit(edit, otherPaths, (batch) =>
+            invoke<BatchSidecarResult | undefined>('apply_auto_lens_correction_to_paths', {
+              paths: otherPaths,
+              ...batch,
+            }),
+          ).then(async (raw) => {
+            const { succeeded, failed } = resolveBatchResult(raw, otherPaths);
+            if (libraryActivePath && succeeded.includes(libraryActivePath)) {
+              const meta = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: libraryActivePath });
+              if (
+                useLibraryStore.getState().libraryActivePath === libraryActivePath &&
+                meta.adjustments &&
+                !meta.adjustments.is_null
+              )
+                setLibrary({ libraryActiveAdjustments: normalizeLoadedAdjustments(meta.adjustments) });
+            }
+            if (failed.length) {
+              toast.error(`Failed to apply auto lens correction: ${formatBatchFailure(failed)}`);
+            }
+          }),
         );
       }
-      void Promise.all(operations).catch((error) => toast.error(`Failed to apply auto lens correction: ${error}`));
+      const work = Promise.all(operations).catch((error) =>
+        toast.error(`Failed to apply auto lens correction: ${error}`),
+      );
+      void edit?.finish(work);
     },
     [setAdjustments],
   );
@@ -697,17 +718,23 @@ export function useEditorActions() {
       const { selectedImage } = beforeBatch;
       const editingPath = useUIStore.getState().activeView === 'editor' ? selectedImage?.path : undefined;
       const batchPaths = paths.filter((path) => path !== editingPath);
-      if (batchPaths.length < paths.length) {
-        autoStraighten(batchPaths.length > 0);
-      }
+      const edit = startBatchEdit('straighten', paths);
+      const straightened = batchPaths.length < paths.length ? autoStraighten(edit) : undefined;
       if (batchPaths.length === 0) return;
       batchPaths.forEach((p) => globalImageCache.delete(p));
-      invoke(Invokes.ApplyAutoStraightenToPaths, { paths: batchPaths })
+      const work = sendBatchEdit(edit, batchPaths, (batch) =>
+        invoke(Invokes.ApplyAutoStraightenToPaths, { paths: batchPaths, ...batch }),
+      )
         .catch((err) => toast.error(t('editor.crop.autoStraightenFailed', { error: String(err) })))
         .then(() =>
-          reloadAdjustmentsForPaths(batchPaths, { path: selectedImage?.path, adjustments: beforeBatch.adjustments }),
+          reloadAdjustmentsForPaths(
+            batchPaths,
+            { path: selectedImage?.path, adjustments: beforeBatch.adjustments },
+            edit,
+          ),
         )
         .catch((err) => toast.error(t('editor.crop.autoStraightenFailed', { error: String(err) })));
+      void edit?.finish(Promise.all([straightened, work]));
     },
     [autoStraighten, t],
   );
@@ -719,28 +746,38 @@ export function useEditorActions() {
       const { selectedImage } = beforeBatch;
       const editingPath = useUIStore.getState().activeView === 'editor' ? selectedImage?.path : undefined;
       const batchPaths = paths.filter((path) => path !== editingPath);
+      const edit = startBatchEdit('edit', paths);
       if (batchPaths.length < paths.length) {
-        setAdjustments((prev: Adjustments) => ({ ...prev, ...patch }));
+        joinBatchEdit(edit, () => setAdjustments((prev: Adjustments) => ({ ...prev, ...patch })));
       }
       if (batchPaths.length === 0) return;
       batchPaths.forEach((p) => globalImageCache.delete(p));
-      invoke<BatchSidecarResult | undefined>(Invokes.ApplyAdjustmentsToPaths, {
-        paths: batchPaths,
-        adjustments: patch,
-      })
+      const work = sendBatchEdit(
+        edit,
+        batchPaths,
+        (batch) =>
+          invoke<BatchSidecarResult | undefined>(Invokes.ApplyAdjustmentsToPaths, {
+            paths: batchPaths,
+            adjustments: patch,
+            ...batch,
+          }),
+        true,
+      )
         .then(async (raw) => {
           const { succeeded, failed } = resolveBatchResult(raw, batchPaths);
           if (succeeded.length) {
-            await reloadAdjustmentsForPaths(succeeded, {
-              path: selectedImage?.path,
-              adjustments: beforeBatch.adjustments,
-            });
+            await reloadAdjustmentsForPaths(
+              succeeded,
+              { path: selectedImage?.path, adjustments: beforeBatch.adjustments },
+              edit,
+            );
           }
           if (failed.length) {
             toast.error(`Failed to apply adjustments: ${formatBatchFailure(failed)}`);
           }
         })
         .catch((err) => toast.error(`Failed to apply adjustments: ${err}`));
+      void edit?.finish(work);
     },
     [setAdjustments],
   );
@@ -879,23 +916,34 @@ export function useEditorActions() {
       pathsToUpdate.forEach((p) => globalImageCache.delete(p));
 
       const openPath = selectedImage && pathsToUpdate.includes(selectedImage.path) ? selectedImage.path : null;
+      const edit = startBatchEdit('paste', pathsToUpdate);
+      const sent = sendBatchEdit(
+        edit,
+        pathsToUpdate,
+        (batch) =>
+          invoke<BatchSidecarResult | undefined>(Invokes.ApplyAdjustmentsToPaths, {
+            paths: pathsToUpdate,
+            adjustments: adjustmentsToApply,
+            ...batch,
+          }),
+        true,
+      );
       if (openPath) {
-        setAdjustments(
-          normalizeLensPolicyVersion(
-            { ...adjustments, ...adjustmentsToApply },
-            adjustmentsToApply,
-            adjustments,
-          ) as Adjustments,
-          'Paste adjustments',
+        joinBatchEdit(edit, () =>
+          setAdjustments(
+            normalizeLensPolicyVersion(
+              { ...adjustments, ...adjustmentsToApply },
+              adjustmentsToApply,
+              adjustments,
+            ) as Adjustments,
+            'Paste adjustments',
+          ),
         );
       }
       const pastedSnapshot = openPath ? useEditorStore.getState().adjustments : null;
       const prePaste = adjustments as unknown as Record<string, unknown>;
 
-      invoke<BatchSidecarResult | undefined>(Invokes.ApplyAdjustmentsToPaths, {
-        paths: pathsToUpdate,
-        adjustments: adjustmentsToApply,
-      })
+      const work = sent
         .then(async (raw) => {
           const { succeeded, failed } = resolveBatchResult(raw, pathsToUpdate);
           if (succeeded.length > 0) {
@@ -945,9 +993,12 @@ export function useEditorActions() {
               .map((key) => [key, onDisk[key]]),
           );
           if (Object.keys(changes).length === 0) return;
-          setAdjustments((prev) => ({ ...prev, ...changes }) as Adjustments, 'Paste adjustments');
+          joinBatchEdit(showsBatchEdit(edit) ? edit : null, () =>
+            setAdjustments((prev) => ({ ...prev, ...changes }) as Adjustments, 'Paste adjustments'),
+          );
         })
         .catch((err) => toast.error(`Failed to paste adjustments: ${err}`));
+      void edit?.finish(work);
     },
     [setAdjustments],
   );

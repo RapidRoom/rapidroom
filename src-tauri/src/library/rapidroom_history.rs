@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter};
 use uuid::Uuid;
 
+use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
 use crate::library::sidecars::parse_virtual_path;
 use crate::metadata::sidecar::{ImageMetadata, load_sidecar_unlocked, lock_sidecar};
 
@@ -573,6 +574,7 @@ pub(crate) fn record_saved_step(
 
 /// A committed background AI result, recorded as one assistant step.
 pub(crate) fn record_ai_completion(app: &AppHandle, path: &str, before: &Value, after: &Value) {
+    crate::library::rapidroom_batch_undo::follow_ai_result(path, before, after);
     record_saved_step(
         app,
         path,
@@ -605,22 +607,25 @@ pub(crate) async fn save_metadata_and_edit_history(
     history: Value,
     history_kind: Option<crate::metadata::history::Kind>,
     history_label: Option<String>,
+    batches: Option<Vec<BatchMark>>,
     app_handle: AppHandle,
 ) -> Result<HistorySaveReport, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (_, sidecar) = parse_virtual_path(&path);
         let requested = adjustments.clone();
         let (metadata, history_warning) =
-            crate::library::sidecars::save_metadata_and_update_thumbnail_blocking(
-                path,
-                adjustments,
-                Some((requested, history)),
-                crate::metadata::history::Record {
-                    kind: history_kind.unwrap_or(crate::metadata::history::Kind::Edit),
-                    label: history_label,
-                },
-                app_handle,
-            )?;
+            in_batch(&batches.unwrap_or_default(), &path.clone(), || {
+                crate::library::sidecars::save_metadata_and_update_thumbnail_blocking(
+                    path,
+                    adjustments,
+                    Some((requested, history)),
+                    crate::metadata::history::Record {
+                        kind: history_kind.unwrap_or(crate::metadata::history::Kind::Edit),
+                        label: history_label,
+                    },
+                    app_handle,
+                )
+            })?;
         Ok(HistorySaveReport {
             history: read_history(&sidecar).history,
             adjustments: metadata.adjustments,

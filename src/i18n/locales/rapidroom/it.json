@@ -18,15 +18,10 @@
     "large_one": "Applicare questo stile a {{count}} foto?",
     "large_other": "Applicare questo stile a {{count}} foto?",
     "reading": "Verifica delle foto ({{current}} di {{total}})",
-    "restored_many": "{{count}} foto ripristinate",
-    "restored_one": "{{count}} foto ripristinata",
-    "restored_other": "{{count}} foto ripristinate",
     "skip": "Salta queste foto",
     "skipped_many": "{{count}} foto saltate (3 stili)",
     "skipped_one": "{{count}} foto saltata (3 stili)",
     "skipped_other": "{{count}} foto saltate (3 stili)",
-    "undoHistory": "Annulla l’applicazione dello stile in serie",
-    "undoing": "Ripristino delle foto ({{current}} di {{total}})",
     "writing": "Applicazione dello stile ({{current}} di {{total}})"
   },
   "pointColor": {
@@ -635,6 +630,32 @@
     },
     "pendingValues": {
       "notRead": "Valutazioni, contrassegni, etichette e parole chiave di alcune foto non sono ancora stati letti. Riprova tra un attimo."
+    },
+    "batchEdits": {
+      "auto_many": "Regola automaticamente {{count}} foto",
+      "auto_one": "Regola automaticamente {{count}} foto",
+      "auto_other": "Regola automaticamente {{count}} foto",
+      "edit_many": "Cambia le regolazioni di {{count}} foto",
+      "edit_one": "Cambia le regolazioni di {{count}} foto",
+      "edit_other": "Cambia le regolazioni di {{count}} foto",
+      "lens_many": "Correggi l'obiettivo di {{count}} foto",
+      "lens_one": "Correggi l'obiettivo di {{count}} foto",
+      "lens_other": "Correggi l'obiettivo di {{count}} foto",
+      "paste_many": "Incolla le regolazioni su {{count}} foto",
+      "paste_one": "Incolla le regolazioni su {{count}} foto",
+      "paste_other": "Incolla le regolazioni su {{count}} foto",
+      "reset_many": "Ripristina {{count}} foto",
+      "reset_one": "Ripristina {{count}} foto",
+      "reset_other": "Ripristina {{count}} foto",
+      "skipped_many": "{{count}} foto sono state modificate in seguito e mantengono le loro regolazioni",
+      "skipped_one": "{{count}} foto è stata modificata in seguito e mantiene le sue regolazioni",
+      "skipped_other": "{{count}} foto sono state modificate in seguito e mantengono le loro regolazioni",
+      "straighten_many": "Raddrizza {{count}} foto",
+      "straighten_one": "Raddrizza {{count}} foto",
+      "straighten_other": "Raddrizza {{count}} foto",
+      "style_many": "Applica uno stile a {{count}} foto",
+      "style_one": "Applica uno stile a {{count}} foto",
+      "style_other": "Applica uno stile a {{count}} foto"
     }
   },
   "lightroomWorkspace": {

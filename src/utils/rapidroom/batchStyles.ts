@@ -6,6 +6,7 @@ import { hashPresetAdjustments, type AppliedPreset } from '../appliedPreset';
 import { presetUnavailableReason } from '../presetBrowser';
 import { changeStyleStack, migrateAppliedStyle, STYLE_STACK_LIMIT, type StyleStack } from '../styleStack';
 import { sameAdjustmentValue } from '../editHistory';
+import type { BatchMark } from '../autoSyncBatch';
 
 const CHUNK_SIZE = 8;
 const CONFIRM_ABOVE = 200;
@@ -42,6 +43,8 @@ export interface BatchStyleControls {
   progress(phase: 'reading' | 'writing', current: number, total: number): void;
   confirm(kind: 'large' | 'full', count: number): Promise<boolean>;
   updated?(edit: StyleEdit): void;
+  /** Called before the first write; its result goes along with every write. */
+  startWriting?(): { batches?: BatchMark[] };
 }
 
 async function readPhoto(path: string, preset: Preset) {
@@ -109,6 +112,7 @@ async function planEdit(
 async function writeChunk(
   chunk: StyleEdit[],
   label: string,
+  batch: { batches?: BatchMark[] },
   result: BatchStyleResult,
   updated: BatchStyleControls['updated'],
 ) {
@@ -124,6 +128,7 @@ async function writeChunk(
         restoredBaseline: after.adjustments,
         label,
       })),
+      ...batch,
     });
   } catch (error) {
     response = { succeeded: [], failed: chunk.map(({ path }) => ({ path, error: String(error) })) };
@@ -180,6 +185,7 @@ export async function applyStyleToSelection(
   if (full && !(await controls.confirm('full', full))) return { ...emptyResult(), canceled: true };
 
   result.skipped = full;
+  const batch = (photos.length && controls.startWriting?.()) || {};
   controls.progress('writing', 0, photos.length);
   for (let i = 0; i < photos.length && !controls.signal.aborted; i += CHUNK_SIZE) {
     const plans = await Promise.all(
@@ -196,28 +202,12 @@ export async function applyStyleToSelection(
     await writeChunk(
       plans.filter((plan) => plan !== null),
       label,
+      batch,
       result,
       controls.updated,
     );
     controls.progress('writing', Math.min(i + CHUNK_SIZE, photos.length), photos.length);
   }
   result.canceled = controls.signal.aborted;
-  return result;
-}
-
-export async function undoStyleSelection(
-  edits: StyleEdit[],
-  label: string,
-  controls: Pick<BatchStyleControls, 'progress' | 'updated'>,
-): Promise<BatchStyleResult> {
-  const result = emptyResult();
-  controls.progress('writing', 0, edits.length);
-  for (let i = 0; i < edits.length; i += CHUNK_SIZE) {
-    const chunk = edits
-      .slice(i, i + CHUNK_SIZE)
-      .map(({ path, before, after }) => ({ path, before: after, after: before }));
-    await writeChunk(chunk, label, result, controls.updated);
-    controls.progress('writing', Math.min(i + CHUNK_SIZE, edits.length), edits.length);
-  }
   return result;
 }

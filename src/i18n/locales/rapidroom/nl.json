@@ -14,13 +14,9 @@
     "large_one": "Deze stijl toepassen op {{count}} foto?",
     "large_other": "Deze stijl toepassen op {{count}} foto’s?",
     "reading": "Foto’s controleren ({{current}} van {{total}})",
-    "restored_one": "{{count}} foto hersteld",
-    "restored_other": "{{count}} foto’s hersteld",
     "skip": "Deze overslaan",
     "skipped_one": "{{count}} foto overgeslagen (3 stijlen)",
     "skipped_other": "{{count}} foto’s overgeslagen (3 stijlen)",
-    "undoHistory": "Stijltoepassing op selectie ongedaan maken",
-    "undoing": "Foto’s herstellen ({{current}} van {{total}})",
     "writing": "Stijl toepassen ({{current}} van {{total}})"
   },
   "pointColor": {
@@ -605,6 +601,24 @@
     },
     "pendingValues": {
       "notRead": "De waarderingen, vlaggen, labels en trefwoorden van sommige foto's zijn nog niet gelezen. Probeer het zo meteen opnieuw."
+    },
+    "batchEdits": {
+      "auto_one": "{{count}} foto automatisch aanpassen",
+      "auto_other": "{{count}} foto's automatisch aanpassen",
+      "edit_one": "Aanpassingen van {{count}} foto wijzigen",
+      "edit_other": "Aanpassingen van {{count}} foto's wijzigen",
+      "lens_one": "Lens van {{count}} foto corrigeren",
+      "lens_other": "Lens van {{count}} foto's corrigeren",
+      "paste_one": "Aanpassingen op {{count}} foto plakken",
+      "paste_other": "Aanpassingen op {{count}} foto's plakken",
+      "reset_one": "{{count}} foto herstellen",
+      "reset_other": "{{count}} foto's herstellen",
+      "skipped_one": "{{count}} foto is sindsdien bewerkt en blijft ongewijzigd",
+      "skipped_other": "{{count}} foto's zijn sindsdien bewerkt en blijven ongewijzigd",
+      "straighten_one": "{{count}} foto rechtzetten",
+      "straighten_other": "{{count}} foto's rechtzetten",
+      "style_one": "Stijl toepassen op {{count}} foto",
+      "style_other": "Stijl toepassen op {{count}} foto's"
     }
   },
   "lightroomWorkspace": {

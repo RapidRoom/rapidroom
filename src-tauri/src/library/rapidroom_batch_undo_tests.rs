@@ -1,0 +1,214 @@
+use super::*;
+use crate::library::sidecars::{apply_adjustments_to_path, reset_adjustments_for_path};
+use crate::metadata::sidecar::{apply_user_rating, update_sidecar_file};
+use serde_json::json;
+use std::fs;
+use std::path::PathBuf;
+
+struct Shots {
+    _dir: tempfile::TempDir,
+    paths: Vec<String>,
+}
+
+impl Shots {
+    /// One photo per entry; `None` has no sidecar.
+    fn new(sidecars: &[Option<Value>]) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let mut paths = Vec::new();
+        for (index, sidecar) in sidecars.iter().enumerate() {
+            let source = dir.path().join(format!("photo{index}.jpg"));
+            fs::write(&source, b"photo").unwrap();
+            let path = source.to_string_lossy().to_string();
+            if let Some(document) = sidecar {
+                fs::write(parse_virtual_path(&path).1, document.to_string()).unwrap();
+            }
+            paths.push(path);
+        }
+        Self { _dir: dir, paths }
+    }
+
+    fn sidecar(&self, index: usize) -> PathBuf {
+        parse_virtual_path(&self.paths[index]).1
+    }
+
+    fn read(&self, index: usize) -> Value {
+        serde_json::from_slice(&fs::read(self.sidecar(index)).unwrap()).unwrap()
+    }
+
+    fn paste(&self, id: u64, adjustments: Value) -> Vec<bool> {
+        let marks = [BatchMark { id, undone: false }];
+        let paste = |path: &String| {
+            in_batch(&marks, path, || {
+                apply_adjustments_to_path(path, &adjustments, false, &AppSettings::default(), None)
+            })
+            .is_ok()
+        };
+        self.paths.iter().map(paste).collect()
+    }
+}
+
+fn swap(id: u64, undo: bool) -> SwapReport {
+    swap_photos(id, undo, &AppSettings::default(), |_, _| {}).unwrap()
+}
+
+fn masked() -> Value {
+    json!({
+        "exposure": 0.123456789012345,
+        "masks": [{
+            "id": "m1", "name": "Sky", "visible": true, "adjustments": {"exposure": -0.5},
+            "subMasks": [{
+                "id": "s1", "type": "ai-sky", "visible": true, "mode": "additive",
+                "parameters": {"maskDataBase64": "data:image/png;base64,AAAA", "sourceId": "x"}
+            }]
+        }]
+    })
+}
+
+#[test]
+fn undo_and_redo_restore_exact_edits_and_leave_everything_else() {
+    let shots = Shots::new(&[
+        None,
+        Some(json!({"version": 1, "rating": 2, "adjustments": masked(), "unknown": {"keep": 1}})),
+        Some(json!({"version": 1, "rating": 0, "adjustments": {"exposure": 1.0}})),
+    ]);
+    fs::write(shots.sidecar(2), b"{ broken").unwrap();
+    assert_eq!(
+        shots.paste(101, json!({"contrast": 12.5})),
+        [true, true, false]
+    );
+    assert_eq!(count_batch_edits(101), 2);
+    let pasted = [shots.read(0), shots.read(1)];
+    assert_eq!(pasted[1]["adjustments"]["contrast"], 12.5);
+    update_sidecar_file(&shots.sidecar(1), |metadata| apply_user_rating(metadata, 5)).unwrap();
+
+    let undone = swap(101, true);
+    assert_eq!((undone.restored.len(), undone.skipped), (2, 0));
+    assert!(undone.failed.is_empty());
+    assert_eq!(shots.read(0)["adjustments"], Value::Null);
+    assert_eq!(shots.read(1)["adjustments"], masked());
+    assert_eq!(shots.read(1)["rating"], 5);
+    assert_eq!(shots.read(1)["unknown"], json!({"keep": 1}));
+    assert_eq!(fs::read(shots.sidecar(2)).unwrap(), b"{ broken");
+
+    assert_eq!(swap(101, false).restored.len(), 2);
+    for (index, pasted) in pasted.iter().enumerate() {
+        assert_eq!(shots.read(index)["adjustments"], pasted["adjustments"]);
+    }
+    assert_eq!(shots.read(1)["rating"], 5);
+    assert_eq!(swap(101, true).restored.len(), 2);
+    assert_eq!(shots.read(1)["adjustments"], masked());
+}
+
+#[test]
+fn photo_edited_after_the_batch_is_skipped() {
+    let edited = || Some(json!({"version": 1, "rating": 0, "adjustments": {"exposure": 1.0}}));
+    let shots = Shots::new(&[edited(), edited()]);
+    shots.paste(102, json!({"contrast": 12.5}));
+    update_sidecar_file(&shots.sidecar(0), |metadata| {
+        metadata.adjustments["exposure"] = json!(2.0)
+    })
+    .unwrap();
+    let undone = swap(102, true);
+    assert_eq!(
+        (undone.restored, undone.skipped),
+        (vec![shots.paths[1].clone()], 1)
+    );
+    assert_eq!(shots.read(0)["adjustments"]["exposure"], 2.0);
+    assert_eq!(shots.read(0)["adjustments"]["contrast"], 12.5);
+
+    update_sidecar_file(&shots.sidecar(1), |metadata| {
+        metadata.adjustments["exposure"] = json!(3.0)
+    })
+    .unwrap();
+    assert_eq!(swap(102, false).skipped, 1);
+    assert_eq!(shots.read(1)["adjustments"], json!({"exposure": 3.0}));
+}
+
+#[test]
+fn reset_gives_the_applied_style_back() {
+    let style = json!({"id": "style-1", "name": "Warm"});
+    let shots = Shots::new(&[Some(json!({
+        "version": 1, "rating": 0, "adjustments": {"exposure": 1.5}, "appliedPreset": style
+    }))]);
+    let marks = [BatchMark {
+        id: 103,
+        undone: false,
+    }];
+    let path = &shots.paths[0];
+    in_batch(&marks, path, || {
+        reset_adjustments_for_path(path, true, &AppSettings::default(), None)
+    })
+    .unwrap();
+    assert_eq!(shots.read(0)["appliedPreset"], Value::Null);
+    swap(103, true);
+    assert_eq!(shots.read(0)["appliedPreset"], style);
+    assert_eq!(shots.read(0)["adjustments"], json!({"exposure": 1.5}));
+    swap(103, false);
+    assert_eq!(shots.read(0)["appliedPreset"], Value::Null);
+}
+
+#[test]
+fn batch_without_a_visible_change_counts_no_photos() {
+    let shots = Shots::new(&[None]);
+    shots.paste(104, json!({"contrast": 12.5}));
+    shots.paste(105, json!({"contrast": 12.5}));
+    assert_eq!((count_batch_edits(104), count_batch_edits(105)), (1, 0));
+
+    let unedited = Shots::new(&[None]);
+    let marks = [BatchMark {
+        id: 106,
+        undone: false,
+    }];
+    let path = &unedited.paths[0];
+    in_batch(&marks, path, || {
+        reset_adjustments_for_path(path, false, &AppSettings::default(), None)
+    })
+    .unwrap();
+    assert_eq!(count_batch_edits(106), 0);
+}
+
+#[test]
+fn late_ai_results_and_the_editors_own_save_are_not_later_edits() {
+    let shots = Shots::new(&[Some(
+        json!({"version": 1, "rating": 0, "adjustments": {"exposure": 1.0}}),
+    )]);
+    shots.paste(107, json!({"contrast": 12.5}));
+    let save = |undone: bool, key: &str| {
+        in_batch(&[BatchMark { id: 107, undone }], &shots.paths[0], || {
+            update_sidecar_file(&shots.sidecar(0), |m| m.adjustments[key] = json!(1)).unwrap()
+        })
+    };
+    save(false, "normalized");
+    let before = shots.read(0)["adjustments"].clone();
+    update_sidecar_file(&shots.sidecar(0), |m| m.adjustments["ai"] = json!("result")).unwrap();
+    follow_ai_result(&shots.paths[0], &before, &shots.read(0)["adjustments"]);
+    assert_eq!(swap(107, true).restored.len(), 1);
+    assert_eq!(shots.read(0)["adjustments"], json!({"exposure": 1.0}));
+
+    save(true, "normalized");
+    assert_eq!(swap(107, false).restored.len(), 1);
+    assert_eq!(shots.read(0)["adjustments"]["ai"], "result");
+    save(true, "stale");
+    assert_eq!(swap(107, true).skipped, 1);
+}
+
+#[test]
+fn oldest_batches_go_first_and_the_newest_stays() {
+    let photo = || Photo {
+        other: vec![0; 10],
+        written: Default::default(),
+        undone: false,
+        is_visible: true,
+    };
+    let mut batches = Batches::default();
+    for id in 1..=3 {
+        batches
+            .kept
+            .insert(id, BTreeMap::from([("a".into(), photo())]));
+    }
+    batches.drop_oldest(20);
+    assert_eq!(batches.kept.keys().copied().collect::<Vec<_>>(), [2, 3]);
+    batches.drop_oldest(0);
+    assert_eq!(batches.kept.keys().copied().collect::<Vec<_>>(), [3]);
+    assert_eq!(batches.newest_dropped, 2);
+}

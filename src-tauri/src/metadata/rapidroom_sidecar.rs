@@ -818,6 +818,7 @@ pub(crate) fn write_style_sidecar(
     expected: Option<StyleSidecarExpectation<'_>>,
 ) -> Result<Option<String>, String> {
     let _guard = lock_sidecar(path).map_err(|e| e.to_string())?;
+    let _noted = crate::library::rapidroom_batch_undo::note_write(path);
     let mut metadata = read_style_sidecar(path)?;
     let before = metadata["adjustments"].clone();
     if let Some(expected) = &expected
@@ -1156,6 +1157,7 @@ fn update_sidecar_file_inner<R>(
     after_write: impl FnOnce(&ImageMetadata) -> R,
 ) -> Result<(ImageMetadata, R), String> {
     let _guard = lock_sidecar(sidecar_path).map_err(|e| e.to_string())?;
+    let _noted = crate::library::rapidroom_batch_undo::note_write(sidecar_path);
     let mut metadata = metadata_to_update(sidecar_path).map_err(|e| e.to_string())?;
     let before = metadata.meta.clone();
     update(&mut metadata);
