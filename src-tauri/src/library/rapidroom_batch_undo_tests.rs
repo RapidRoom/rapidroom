@@ -49,7 +49,7 @@ impl Shots {
 }
 
 fn swap(id: u64, undo: bool) -> SwapReport {
-    swap_photos(id, undo, &AppSettings::default(), |_, _| {}).unwrap()
+    swap_photos(&[id], undo, &AppSettings::default(), |_, _| {}).unwrap()
 }
 
 fn masked() -> Value {
@@ -98,6 +98,34 @@ fn undo_and_redo_restore_exact_edits_and_leave_everything_else() {
     assert_eq!(shots.read(1)["rating"], 5);
     assert_eq!(swap(101, true).restored.len(), 2);
     assert_eq!(shots.read(1)["adjustments"], masked());
+}
+
+#[test]
+fn several_steps_at_once_end_like_one_after_the_other() {
+    let edits = |exposure: f64| Some(json!({"version": 1, "adjustments": {"exposure": exposure}}));
+    let shots = Shots::new(&[edits(1.0), edits(2.0)]);
+    for (id, exposure) in [(111, 3.0), (112, 4.0), (113, 5.0)] {
+        shots.paste(id, json!({ "exposure": exposure }));
+    }
+    let exposures = || [0, 1].map(|index| shots.read(index)["adjustments"]["exposure"].clone());
+    let swap_all =
+        |ids: &[u64], undo| swap_photos(ids, undo, &AppSettings::default(), |_, _| {}).unwrap();
+    let undone = swap_all(&[113, 112, 111], true);
+    assert_eq!((undone.restored.len(), undone.skipped), (2, 0));
+    assert_eq!(exposures(), [json!(1.0), json!(2.0)]);
+    swap(111, false);
+    assert_eq!(exposures(), [json!(3.0), json!(3.0)]);
+    swap_all(&[112, 113], false);
+    assert_eq!(exposures(), [json!(5.0), json!(5.0)]);
+
+    // An edit since stops the photo there; the other one goes on.
+    update_sidecar_file(&shots.sidecar(0), |metadata| {
+        metadata.adjustments["exposure"] = json!(9.0)
+    })
+    .unwrap();
+    let undone = swap_all(&[113, 112, 111], true);
+    assert_eq!((undone.restored.len(), undone.skipped), (1, 1));
+    assert_eq!(exposures(), [json!(9.0), json!(2.0)]);
 }
 
 #[test]

@@ -80,16 +80,17 @@ beforeEach(async () => {
   });
   mockCommand('count_batch_edits', (args) => batches.get(args!.id as number)?.size ?? 0);
   mockCommand('swap_batch_edits', (args) => {
+    const { ids, undo } = args as { ids: number[]; undo: boolean };
     const report = { restored: [] as string[], skipped: 0, failed: [] };
-    for (const [path, photo] of batches.get(args!.id as number)!) {
-      if (photo.undone === args!.undo) continue;
+    for (const [path, photo] of ids.flatMap((id) => [...batches.get(id)!])) {
+      if (photo.undone === undo) continue;
       const current = disk[path];
       if (JSON.stringify(current) !== photo.written) {
         report.skipped += 1;
         continue;
       }
       disk[path] = photo.other;
-      Object.assign(photo, { other: current, written: JSON.stringify(photo.other), undone: args!.undo });
+      Object.assign(photo, { other: current, written: JSON.stringify(photo.other), undone: undo });
       report.restored.push(path);
     }
     return report;
@@ -217,4 +218,31 @@ it('waits for a running save of a selected photo, and undo waits for the sync', 
   await wait();
   expect(exposures()).toEqual([0, 7, 2]);
   expect(commands('swap_batch_edits')).toHaveLength(1);
+});
+
+it('sends one command for the steps undone while an earlier write still runs', async () => {
+  for (const exposure of [5, 6, 7, 8]) await edit({ exposure });
+  let finish = () => {};
+  void queuePhotoWrite(b, () => new Promise<void>((resolve) => (finish = resolve)));
+  for (let i = 0; i < 3; i += 1) await act(async () => editor().undo());
+  finish();
+  await wait(1000);
+  expect(exposures()).toEqual([5, 5, 5]);
+  expect(commands('swap_batch_edits')).toHaveLength(1);
+  await press('undo');
+  expect(exposures()).toEqual([0, 1, 2]);
+});
+
+it('steps undone before and after another edit stay apart', async () => {
+  for (const exposure of [5, 6]) await edit({ exposure });
+  let finish = () => {};
+  void queuePhotoWrite(b, () => new Promise<void>((resolve) => (finish = resolve)));
+  await press('undo');
+  await edit({ contrast: 10 });
+  await press('undo');
+  await press('undo');
+  finish();
+  await wait(1000);
+  expect(exposures()).toEqual([0, 1, 2]);
+  expect(disk[b].contrast).toBeUndefined();
 });

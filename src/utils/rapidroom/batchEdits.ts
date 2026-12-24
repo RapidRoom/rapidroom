@@ -124,7 +124,9 @@ const settleEditor = async () => {
   await waitForPendingEditorSaves();
 };
 
-export const swapBatch = (id: number, undo: boolean) => invoke<SwapReport | null>('swap_batch_edits', { id, undo });
+/** Undoes or redoes the batches in this order. */
+export const swapBatches = (ids: number[], undo: boolean) =>
+  invoke<SwapReport | null>('swap_batch_edits', { ids, undo });
 
 /** Null stands for a batch that the backend no longer has. */
 export const showSwapReport = (reports: Array<SwapReport | null>) => {
@@ -143,7 +145,7 @@ const swap = async (id: number, paths: string[], undo: boolean) => {
     return false;
   }
   const seen = useEditorStore.getState().adjustments;
-  const report = await queuePhotosWrite(paths, () => swapBatch(id, undo));
+  const report = await queuePhotosWrite(paths, () => swapBatches([id], undo));
   if (!report) {
     showSwapReport([null]);
     return NOTHING_STEPPED;

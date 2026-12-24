@@ -8,8 +8,8 @@ import { prepareEditorDraftsForBatch } from '../editorAutosave';
 import { globalImageCache } from '../ImageLRUCache';
 import { copyLensPolicyVersion } from '../lensPolicyVersion';
 import { timesForgotten } from '../libraryUndo';
-import { queuePhotosWrite } from '../photoWriteQueue';
-import { nextBatchId, sendBatchEdit, showSwapReport, swapBatch, type SwapReport } from './batchEdits';
+import { isNewestWrite, queuePhotosWrite } from '../photoWriteQueue';
+import { nextBatchId, sendBatchEdit, showSwapReport, swapBatches, type SwapReport } from './batchEdits';
 
 // #925: with Auto Sync, an edit of the open photo also goes to the other selected photos. What one
 // History step wrote to them is one batch in the backend, which keeps their earlier edits. Undo, redo
@@ -104,30 +104,45 @@ const keepStep = (id: string | undefined, step: SyncedStep) => {
   if (id) syncedSteps.set(id, step);
 };
 
-let runningSwaps = 0;
+/** The swap that waits for its turn. Further key presses join it, so that each photo is written once. */
+let waiting: { steps: SyncedStep[]; paths: string[]; undo: boolean; turn?: Promise<void> } | null = null;
+let unfinished = 0;
 const reports: Array<SwapReport | null> = [];
 
 const swapSteps = async (steps: SyncedStep[], undo: boolean) => {
   const paths = [...new Set(steps.flatMap((step) => step.paths))];
+  if (
+    waiting?.turn &&
+    waiting.undo === undo &&
+    paths.every((path) => waiting!.paths.includes(path)) &&
+    isNewestWrite(waiting.paths, waiting.turn)
+  ) {
+    waiting.steps.push(...steps);
+    return;
+  }
   const forgetImages = () => paths.forEach((path) => globalImageCache.delete(path));
   forgetImages();
   prepareEditorDraftsForBatch(paths);
-  runningSwaps += 1;
+  const swap: NonNullable<typeof waiting> = { steps: [...steps], paths, undo };
+  waiting = swap;
+  unfinished += 1;
   try {
-    await queuePhotosWrite(paths, async () => {
-      for (const { id, count, forgotten } of steps) {
-        // After a rename, another photo can have the path.
-        if (forgotten !== timesForgotten()) reports.push(null);
-        else if (count) reports.push(await swapBatch(id, undo));
-      }
+    swap.turn = queuePhotosWrite(paths, async () => {
+      if (waiting === swap) waiting = null;
+      // After a rename, another photo can have the path.
+      const known = swap.steps.filter((step) => step.forgotten === timesForgotten());
+      if (known.length < swap.steps.length) reports.push(null);
+      const ids = known.filter((step) => step.count).map((step) => step.id);
+      if (ids.length > 0) reports.push(await swapBatches(ids, undo));
     });
+    await swap.turn;
   } catch (err) {
     reports.push({ restored: [], skipped: 0, failed: [{ path: paths[0], error: String(err) }] });
   }
   forgetImages();
-  runningSwaps -= 1;
+  unfinished -= 1;
   // One message for a held-down Ctrl+Z.
-  if (!runningSwaps) showSwapReport(reports.splice(0));
+  if (!unfinished) showSwapReport(reports.splice(0));
 };
 
 useEditorStore.subscribe((state, previous) => {

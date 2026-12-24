@@ -164,7 +164,7 @@ beforeEach(() => {
     isCounted = true;
     return batches.get(Number(args?.id))?.size ?? 0;
   });
-  mockCommand('swap_batch_edits', (args) => swap(Number(args?.id), Boolean(args?.undo)));
+  mockCommand('swap_batch_edits', (args) => swap((args?.ids as number[])[0], Boolean(args?.undo)));
 });
 
 afterEach(() => {
@@ -414,7 +414,7 @@ it('redo reaches slider steps that followed a paste in the Library, in their ord
     return { history: null, adjustments: args?.adjustments, historyWarning: null };
   });
   mockCommand('swap_batch_edits', (args) => {
-    const report = swap(Number(args?.id), Boolean(args?.undo));
+    const report = swap((args?.ids as number[])[0], Boolean(args?.undo));
     follow();
     return report;
   });

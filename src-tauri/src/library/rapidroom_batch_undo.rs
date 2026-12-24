@@ -21,7 +21,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Manager};
@@ -198,40 +198,63 @@ struct Swapped {
     warning: Option<String>,
 }
 
-enum Outcome {
-    Swapped(Swapped),
-    /// Edited, moved or deleted after the batch.
-    Skipped,
-    /// The Editor's own undo was here first.
-    Unneeded,
+struct Outcome {
+    /// `None` also when the Editor's own undo was here first.
+    swapped: Option<Swapped>,
+    /// Edited, moved or deleted after a batch that visibly changed it.
+    is_skipped: bool,
 }
 
-fn swap_photo(id: u64, path: &str, undo: bool, settings: &AppSettings) -> Result<Outcome, String> {
+/// Takes the photo through `ids` in their order, with one write.
+fn swap_photo(
+    ids: &[u64],
+    path: &str,
+    undo: bool,
+    settings: &AppSettings,
+) -> Result<Outcome, String> {
     let (source, sidecar) = parse_virtual_path(path);
     ensure_online(&[path.to_string()])?;
     // Without a photo or virtual copy, a write here would bring back a lone sidecar.
     if !source.is_file() || (path.contains("?vc=") && !sidecar.exists()) {
-        return Ok(Outcome::Skipped);
+        let batches = batches();
+        let is_skipped = ids.iter().any(|id| {
+            let photo = batches.kept.get(id).and_then(|photos| photos.get(path));
+            photo.is_some_and(|photo| photo.undone != undo && photo.is_visible)
+        });
+        return Ok(Outcome {
+            swapped: None,
+            is_skipped,
+        });
     }
     let _guard = lock_sidecar(&sidecar).map_err(|e| e.to_string())?;
     let mut document = sidecar_document(&sidecar).map_err(|e| e.to_string())?;
     let current = edits_of(&document);
-    let next: Edits = {
+    let mut next = current.clone();
+    let mut is_skipped = false;
+    let mut steps = Vec::new();
+    {
         let batches = batches();
-        let photo = batches.kept.get(&id).and_then(|photos| photos.get(path));
-        let Some(photo) = photo else {
-            return Ok(Outcome::Skipped);
-        };
-        let next = serde_json::from_slice(&photo.other).map_err(|e| e.to_string())?;
-        if photo.written != hashes(&current) {
-            return Ok(if hashes(&next) == hashes(&current) {
-                Outcome::Unneeded
-            } else {
-                Outcome::Skipped
-            });
+        for id in ids {
+            let photo = batches.kept.get(id).and_then(|photos| photos.get(path));
+            let Some(photo) = photo.filter(|photo| photo.undone != undo) else {
+                continue;
+            };
+            let other: Edits = serde_json::from_slice(&photo.other).map_err(|e| e.to_string())?;
+            if photo.written == hashes(&next) {
+                let left = serde_json::to_vec(&next).map_err(|e| e.to_string())?;
+                steps.push((*id, left, hashes(&other)));
+                next = other;
+            } else if hashes(&other) != hashes(&next) {
+                is_skipped |= photo.is_visible;
+            }
         }
-        next
-    };
+    }
+    if steps.is_empty() {
+        return Ok(Outcome {
+            swapped: None,
+            is_skipped,
+        });
+    }
     let fields = document.as_object_mut().ok_or("Invalid photo metadata")?;
     fields.insert("adjustments".into(), next[0].clone());
     if next[1] != current[1] {
@@ -242,10 +265,12 @@ fn swap_photo(id: u64, path: &str, undo: bool, settings: &AppSettings) -> Result
     let bytes = serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?;
     write_file_atomic_unmerged(&sidecar, &bytes).map_err(|e| e.to_string())?;
     note_rapidroom_sidecar_written(&sidecar, &metadata);
-    if let Some(photo) = batches().kept.get_mut(&id).and_then(|p| p.get_mut(path)) {
-        photo.other = serde_json::to_vec(&current).map_err(|e| e.to_string())?;
-        photo.written = hashes(&next);
-        photo.undone = undo;
+    for (id, left, written) in steps {
+        if let Some(photo) = batches().kept.get_mut(&id).and_then(|p| p.get_mut(path)) {
+            photo.other = left;
+            photo.written = written;
+            photo.undone = undo;
+        }
     }
 
     // As the batch commands and the Editor resolve them.
@@ -273,11 +298,14 @@ fn swap_photo(id: u64, path: &str, undo: bool, settings: &AppSettings) -> Result
     }
     let [before, _] = current;
     let [after, _] = next;
-    Ok(Outcome::Swapped(Swapped {
-        before,
-        after,
-        warning,
-    }))
+    Ok(Outcome {
+        swapped: Some(Swapped {
+            before,
+            after,
+            warning,
+        }),
+        is_skipped,
+    })
 }
 
 #[derive(Default, Serialize)]
@@ -287,39 +315,44 @@ pub(crate) struct SwapReport {
     failed: Vec<BatchSidecarFailure>,
 }
 
-/// `None` when the earlier edits were dropped to save memory.
+/// `None` when earlier edits were dropped to save memory.
 fn swap_photos(
-    id: u64,
+    ids: &[u64],
     undo: bool,
     settings: &AppSettings,
     swapped: impl Fn(&str, Swapped) + Sync,
 ) -> Option<SwapReport> {
-    let paths: Vec<(String, bool)> = batches()
-        .kept
-        .get(&id)?
-        .iter()
-        .filter(|(_, photo)| photo.undone != undo)
-        .map(|(path, photo)| (path.clone(), photo.is_visible))
-        .collect();
+    let (paths, is_dropped) = {
+        let batches = batches();
+        let kept = ids.iter().filter_map(|id| batches.kept.get(id));
+        let paths: BTreeSet<String> = kept
+            .flatten()
+            .filter(|(_, photo)| photo.undone != undo)
+            .map(|(path, _)| path.clone())
+            .collect();
+        let is_dropped = ids.iter().any(|id| !batches.kept.contains_key(id));
+        (paths, is_dropped)
+    };
     let report = Mutex::new(SwapReport::default());
-    paths.par_iter().for_each(|(path, is_visible)| {
-        let result = swap_photo(id, path, undo, settings);
+    paths.par_iter().for_each(|path| {
+        let result = swap_photo(ids, path, undo, settings);
         let mut report = report.lock().unwrap();
         match result {
-            Ok(Outcome::Swapped(photo)) => {
-                report.restored.push(path.clone());
-                drop(report);
-                swapped(path, photo);
+            Ok(outcome) => {
+                report.skipped += usize::from(outcome.is_skipped);
+                if let Some(photo) = outcome.swapped {
+                    report.restored.push(path.clone());
+                    drop(report);
+                    swapped(path, photo);
+                }
             }
-            Ok(Outcome::Skipped) => report.skipped += usize::from(*is_visible),
-            Ok(Outcome::Unneeded) => {}
             Err(error) => report.failed.push(BatchSidecarFailure {
                 path: path.clone(),
                 error,
             }),
         }
     });
-    Some(report.into_inner().unwrap())
+    (!is_dropped).then(|| report.into_inner().unwrap())
 }
 
 /// Called once a batch is done: how many photos it visibly changed.
@@ -332,9 +365,10 @@ pub(crate) fn count_batch_edits(id: u64) -> usize {
     })
 }
 
+/// Undoes or redoes the batches in the order of `ids`.
 #[tauri::command]
 pub(crate) async fn swap_batch_edits(
-    id: u64,
+    ids: Vec<u64>,
     undo: bool,
     app_handle: AppHandle,
 ) -> Result<Option<SwapReport>, String> {
@@ -343,7 +377,7 @@ pub(crate) async fn swap_batch_edits(
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let thumbnails = Mutex::new(stream_thumbnail_regeneration(&app_handle, &settings));
         let ai_work = Mutex::new((Vec::new(), Vec::new()));
-        let report = swap_photos(id, undo, &settings, |path, photo| {
+        let report = swap_photos(&ids, undo, &settings, |path, photo| {
             emit_warning(&app_handle, path, photo.warning);
             jobs::cancel_dropped(
                 path,
