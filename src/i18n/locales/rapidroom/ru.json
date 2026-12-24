@@ -648,6 +648,9 @@
       "dateMismatchCount": "{{count}} date mismatches",
       "dateMismatchCount_few": "{{count}} date mismatches",
       "dateMismatchCount_many": "{{count}} date mismatches"
+    },
+    "importCatalog": {
+      "startFromEditsTooltip": "Фото, ещё не изменённые в RapidRoom, начинают с правок Lightroom, включая кадрирование, выравнивание, маски и профиль объектива. Удаление пятен, ИИ-маски и профили камеры не переносятся."
     }
   },
   "lightroomWorkspace": {

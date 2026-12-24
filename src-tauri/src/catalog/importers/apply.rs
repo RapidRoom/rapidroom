@@ -1,3 +1,4 @@
+use super::rapidroom_develop::DevelopCatalog;
 use super::{
     CollectionKind, ImportDelta, ImportSource, ImportSummary, SourceApp, SourceCollection,
     SourceImage, SourceKeyword, SourceRoot, linked,
@@ -20,7 +21,7 @@ use crate::render::adjustment_utils::is_default_adjustments;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -55,6 +56,7 @@ pub struct ApplyReport {
     pub updates: usize,
     pub cancelled: bool,
     pub warnings: Vec<String>,
+    pub not_transferred: BTreeMap<String, usize>,
     pub folders: Vec<String>,
     #[serde(skip)]
     pub roots: Vec<String>,
@@ -105,6 +107,8 @@ struct Values {
     keywords: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     develop: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    develop_text: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
@@ -167,6 +171,7 @@ struct Ctx {
     source_id: String,
     keyword_paths: HashMap<String, Vec<String>>,
     start_from_edits: bool,
+    develop: Option<DevelopCatalog>,
 }
 
 fn hash_hex(text: &str) -> String {
@@ -187,6 +192,7 @@ impl Ctx {
             source_id,
             keyword_paths: source.keyword_paths(),
             start_from_edits: options.start_from_edits,
+            develop: source.develop.clone(),
         }
     }
 
@@ -226,6 +232,7 @@ impl Ctx {
                 .develop
                 .as_deref()
                 .map(|text| hash_hex(text)[..16].to_string()),
+            develop_text: image.develop_text.clone(),
         }
     }
 }
@@ -325,6 +332,18 @@ fn merge_values(
     count
 }
 
+/// Imports from before `develop_text` was recorded only compare `develop`.
+fn develop_changed(old: &Values, new: &Values) -> bool {
+    old.develop != new.develop || old.develop_text.is_some() && old.develop_text != new.develop_text
+}
+
+fn values_changed(old: &Values, mut new: Values) -> bool {
+    if old.develop_text.is_none() {
+        new.develop_text = None;
+    }
+    *old != new
+}
+
 fn wants_develop(
     current: &Values,
     base: Option<&PhotoBase>,
@@ -334,7 +353,7 @@ fn wants_develop(
     if current.develop.is_none() {
         return false;
     }
-    let changed = base.is_none_or(|b| b.applied.is_none() || b.values.develop != current.develop);
+    let changed = base.is_none_or(|b| b.applied.is_none() || develop_changed(&b.values, current));
     changed
         && match base.and_then(|b| b.applied.as_deref()) {
             Some(applied) => applied == adjustments_hash(&metadata.adjustments),
@@ -482,7 +501,10 @@ fn sync_photo(
         if let Some(text) = develop
             && wants_develop(&work.values, base, metadata, source)
         {
-            developed = apply_develop(text, work.image, source, metadata);
+            developed = match &ctx.develop {
+                Some(catalog) => catalog.apply(&work.image.key, source, metadata),
+                None => apply_develop(text, work.image, source, metadata),
+            };
         }
     })
     .map_err(|e| format!("{}: {}", sidecar_path.display(), e))?;
@@ -1161,7 +1183,7 @@ pub fn preview(app: SourceApp, path: &Path) -> Result<Preview, String> {
                 .filter(|image| {
                     base.images
                         .get(&image.key)
-                        .is_none_or(|row| row.value.values != ctx.values(image))
+                        .is_none_or(|row| values_changed(&row.value.values, ctx.values(image)))
                 })
                 .count()
     };
@@ -1352,6 +1374,7 @@ pub fn run(
         }
     }
     report.updates += report.folders_added;
+    report.not_transferred = ctx.develop.map(|c| c.not_transferred()).unwrap_or_default();
     save_base(&source_id, &next)?;
     Ok(report)
 }
@@ -1424,3 +1447,7 @@ pub fn import_catalog_apply(
         .map_err(|e| e.to_string())?;
     Ok(id)
 }
+
+#[cfg(test)]
+#[path = "rapidroom_develop_tests.rs"]
+mod rapidroom_develop_tests;

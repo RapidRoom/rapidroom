@@ -1,5 +1,6 @@
 import { createElement, useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
+import { announceNotTransferred } from '../utils/rapidroom/lightroomNotTransferred';
 import i18n from 'i18next';
 import type { ParseKeys } from 'i18next';
 import { toast } from 'react-toastify';
@@ -51,6 +52,7 @@ interface ImportReport {
   updates: number;
   cancelled: boolean;
   folders?: string[];
+  notTransferred?: Record<string, number>;
 }
 
 const announceImport = (id: string, label: string, report: ImportReport) => {
@@ -68,6 +70,7 @@ const announceImport = (id: string, label: string, report: ImportReport) => {
       }),
       { autoClose: 10000 },
     );
+    announceNotTransferred(report.notTransferred);
   } else if (report.updates > 0) {
     toast.info(i18n.t('library.importCatalog.synced', { count: report.updates, name: label }));
   }
