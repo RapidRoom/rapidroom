@@ -569,7 +569,12 @@
       "upstreamBy": "by"
     },
     "importCatalog": {
-      "startFromEditsTooltip": "RapidRoom'da henüz düzenlenmemiş fotoğraflar; kırpma, düzeltme, maskeler ve lens profili dahil Lightroom düzenlemeleriyle başlar. Leke giderme, yapay zekâ maskeleri ve kamera profilleri aktarılmaz."
+      "keepValues": "RapidRoom'da ayarlanan değerleri koru",
+      "keptNotSent": "Korunan değerler, burada değiştirilene kadar Lightroom'a gönderilmez.",
+      "startFromEditsTooltip": "RapidRoom'da henüz düzenlenmemiş fotoğraflar; kırpma, düzeltme, maskeler ve lens profili dahil Lightroom düzenlemeleriyle başlar. Leke giderme, yapay zekâ maskeleri ve kamera profilleri aktarılmaz.",
+      "useValues": "{{app}} değerlerini kullan",
+      "valuesDiffer_one": "{{count}} fotoğrafın puanları, bayrakları, etiketleri, metinleri veya konumları RapidRoom ile {{app}} arasında farklı.",
+      "valuesDiffer_other": "{{count}} fotoğrafın puanları, bayrakları, etiketleri, metinleri veya konumları RapidRoom ile {{app}} arasında farklı."
     }
   },
   "lightroomWorkspace": {

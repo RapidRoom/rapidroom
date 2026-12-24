@@ -603,7 +603,11 @@
       "dateMismatchCount": "{{count}} date mismatches"
     },
     "importCatalog": {
-      "startFromEditsTooltip": "尚未在 RapidRoom 中編輯的照片會從其 Lightroom 編輯開始，包括裁切、拉直、遮色片和鏡頭描述檔。污點移除、AI 遮色片和相機描述檔不會轉換。"
+      "keepValues": "保留在 RapidRoom 中設定的值",
+      "keptNotSent": "保留的值在您於此處變更之前不會傳送到 Lightroom。",
+      "startFromEditsTooltip": "尚未在 RapidRoom 中編輯的照片會從其 Lightroom 編輯開始，包括裁切、拉直、遮色片和鏡頭描述檔。污點移除、AI 遮色片和相機描述檔不會轉換。",
+      "useValues": "使用 {{app}} 中的值",
+      "valuesDiffer_other": "有 {{count}} 張照片在 RapidRoom 和 {{app}} 中的評分、標記、標籤、文字或位置不同。"
     }
   },
   "lightroomWorkspace": {

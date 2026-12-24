@@ -548,7 +548,14 @@
       "dateMismatchCount_many": "{{count}} date mismatches"
     },
     "importCatalog": {
-      "startFromEditsTooltip": "RapidRoom dar neredaguotos nuotraukos pradeda nuo Lightroom pakeitimų, įskaitant apkirpimą, ištiesinimą, kaukes ir objektyvo profilį. Dėmių šalinimas, DI kaukės ir fotoaparato profiliai neperkeliami."
+      "keepValues": "Palikti RapidRoom nustatytas reikšmes",
+      "keptNotSent": "Paliktos reikšmės nesiunčiamos į Lightroom, kol jų čia nepakeisite.",
+      "startFromEditsTooltip": "RapidRoom dar neredaguotos nuotraukos pradeda nuo Lightroom pakeitimų, įskaitant apkirpimą, ištiesinimą, kaukes ir objektyvo profilį. Dėmių šalinimas, DI kaukės ir fotoaparato profiliai neperkeliami.",
+      "useValues": "Naudoti reikšmes iš {{app}}",
+      "valuesDiffer_few": "{{count}} nuotraukų RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos.",
+      "valuesDiffer_many": "{{count}} nuotraukos RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos.",
+      "valuesDiffer_one": "{{count}} nuotraukos RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos.",
+      "valuesDiffer_other": "{{count}} nuotraukų RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos."
     }
   },
   "modals": {

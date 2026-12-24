@@ -632,7 +632,13 @@
       "dateMismatchCount_many": "{{count}} date mismatches"
     },
     "importCatalog": {
-      "startFromEditsTooltip": "Les fotos encara no editades a RapidRoom parteixen de les edicions de Lightroom, inclosos el retall, l’adreçament, les màscares i el perfil d’objectiu. L’eliminació de taques, les màscares d’IA i els perfils de càmera no es traslladen."
+      "keepValues": "Mantén els valors definits a RapidRoom",
+      "keptNotSent": "Els valors mantinguts no s’envien a Lightroom fins que no els canviïs aquí.",
+      "startFromEditsTooltip": "Les fotos encara no editades a RapidRoom parteixen de les edicions de Lightroom, inclosos el retall, l’adreçament, les màscares i el perfil d’objectiu. L’eliminació de taques, les màscares d’IA i els perfils de càmera no es traslladen.",
+      "useValues": "Fes servir els valors de {{app}}",
+      "valuesDiffer_many": "{{count}} fotos tenen valoracions, marques, etiquetes, textos o ubicacions diferents a RapidRoom i a {{app}}.",
+      "valuesDiffer_one": "{{count}} foto té valoracions, marques, etiquetes, textos o ubicacions diferents a RapidRoom i a {{app}}.",
+      "valuesDiffer_other": "{{count}} fotos tenen valoracions, marques, etiquetes, textos o ubicacions diferents a RapidRoom i a {{app}}."
     }
   },
   "lightroomWorkspace": {

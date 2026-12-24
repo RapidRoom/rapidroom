@@ -13,6 +13,7 @@ import { Invokes } from '../../types/invokes';
 import { CatalogApp, CatalogPreview } from '../../types/organize';
 import { noteUserImport, openCatalogImport, useOrganizeStore } from '../../store/useOrganizeStore';
 import LibraryModalFrame from './LibraryModalFrame';
+import ImportValueChoice from '../rapidroom/ImportValueChoice';
 
 const COUNT_KEYS = [
   'roots',
@@ -74,11 +75,13 @@ export default function CatalogImportModal() {
   const [error, setError] = useState('');
   const [startFromEdits, setStartFromEdits] = useState(false);
   const [keepSynced, setKeepSynced] = useState(true);
+  const [useAppValues, setUseAppValues] = useState(false);
 
   useEffect(() => {
     if (!target) return;
     setPreview(null);
     setStartFromEdits(false);
+    setUseAppValues(false);
     if (!target.path) {
       setPhase('choosing');
       return;
@@ -119,7 +122,7 @@ export default function CatalogImportModal() {
       const jobId = await invoke<string>(Invokes.ImportCatalogApply, {
         app: target.app,
         path: target.path,
-        options: { startFromEdits, keepSynced },
+        options: { startFromEdits, keepSynced, useAppValues },
       });
       noteUserImport(jobId);
       close();
@@ -212,6 +215,15 @@ export default function CatalogImportModal() {
                 </Text>
               )}
             </div>
+
+            <ImportValueChoice
+              appName={APP_NAMES[app]}
+              count={counts.conflicts ?? 0}
+              disabled={phase === 'starting'}
+              onChange={setUseAppValues}
+              sendsToLightroom={app === 'lightroom' && keepSynced}
+              useAppValues={useAppValues}
+            />
 
             {app === 'lightroom' && (
               <>

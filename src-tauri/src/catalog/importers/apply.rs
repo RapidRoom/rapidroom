@@ -34,6 +34,7 @@ static IMPORTING: Mutex<()> = Mutex::new(());
 pub struct ApplyOptions {
     pub start_from_edits: bool,
     pub keep_synced: bool,
+    pub use_app_values: bool,
 }
 
 #[derive(Serialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -74,6 +75,7 @@ pub struct Preview {
     pub folders_not_found: usize,
     pub imported_before: bool,
     pub updates: usize,
+    pub conflicts: usize,
     pub linked: bool,
     pub warnings: Vec<String>,
 }
@@ -118,6 +120,8 @@ struct PhotoBase {
     values: Values,
     #[serde(skip_serializing_if = "Option::is_none")]
     applied: Option<String>,
+    #[serde(skip_serializing_if = "Kept::is_empty")]
+    kept: Kept,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -171,6 +175,8 @@ struct Ctx {
     source_id: String,
     keyword_paths: HashMap<String, Vec<String>>,
     start_from_edits: bool,
+    use_app_values: bool,
+    linked: bool,
     develop: Option<DevelopCatalog>,
 }
 
@@ -192,6 +198,8 @@ impl Ctx {
             source_id,
             keyword_paths: source.keyword_paths(),
             start_from_edits: options.start_from_edits,
+            use_app_values: options.use_app_values,
+            linked: false,
             develop: source.develop.clone(),
         }
     }
@@ -467,7 +475,7 @@ fn sync_photo(
         .filter(|_| ctx.start_from_edits);
     let existing = sidecar_path.exists();
     let mut probe = sidecar::load_sidecar(&sidecar_path);
-    let planned = merge_values(&work.values, base.map(|b| &b.values), &mut probe, paths);
+    let planned = rapidroom_keep::merge(work, ctx, source, &mut probe, paths);
     let develops = develop.is_some() && wants_develop(&work.values, base, &probe, source);
     let carried = base.and_then(|b| b.applied.clone());
 
@@ -479,6 +487,7 @@ fn sync_photo(
             base: PhotoBase {
                 values: work.values.clone(),
                 applied: carried,
+                kept: rapidroom_keep::kept(work, ctx, source, &probe),
             },
             updates: 0,
             developed: false,
@@ -497,7 +506,7 @@ fn sync_photo(
         {
             metadata.adjustments = seed;
         }
-        updates = merge_values(&work.values, base.map(|b| &b.values), metadata, paths);
+        updates = rapidroom_keep::merge(work, ctx, source, metadata, paths);
         if let Some(text) = develop
             && wants_develop(&work.values, base, metadata, source)
         {
@@ -524,6 +533,7 @@ fn sync_photo(
             } else {
                 carried
             },
+            kept: rapidroom_keep::kept(work, ctx, source, &written),
         },
         updates: updates + usize::from(developed),
         developed,
@@ -585,14 +595,7 @@ pub(crate) fn note_pushed(catalog: &Path, update: &lrbridge::BaseUpdate) {
         let Some(row) = key.and_then(|key| base.images.get_mut(&key)) else {
             continue;
         };
-        let values = &mut row.value.values;
-        values.rating = photo.values.rating;
-        values.flag = match photo.values.pick.signum() {
-            1 => Some(ImageFlag::Pick),
-            -1 => Some(ImageFlag::Reject),
-            _ => None,
-        };
-        values.label = photo.values.label.clone();
+        rapidroom_keep::pushed(&mut row.value, &photo.values);
         let mut keywords: Vec<String> = photo
             .values
             .keywords
@@ -601,7 +604,7 @@ pub(crate) fn note_pushed(catalog: &Path, update: &lrbridge::BaseUpdate) {
             .collect();
         keywords.sort();
         keywords.dedup();
-        values.keywords = keywords;
+        row.value.values.keywords = keywords;
     }
     for (album_id, album) in &update.albums {
         if let Some(row) = base
@@ -1101,7 +1104,7 @@ fn lightroom_photos(done: &[Done], paths: &HashMap<String, Vec<String>>) -> Vec<
             LightroomState::Photo {
                 path: item.record.clone(),
                 lr_id: Some(item.key.clone()),
-                values: PhotoValues {
+                values: item.base.kept.over(PhotoValues {
                     rating: values.rating,
                     pick: match values.flag {
                         Some(ImageFlag::Pick) => 1,
@@ -1114,7 +1117,7 @@ fn lightroom_photos(done: &[Done], paths: &HashMap<String, Vec<String>>) -> Vec<
                         .iter()
                         .filter_map(|key| paths.get(key).cloned())
                         .collect(),
-                },
+                }),
             }
         })
         .collect()
@@ -1187,6 +1190,7 @@ pub fn preview(app: SourceApp, path: &Path) -> Result<Preview, String> {
                 })
                 .count()
     };
+    let conflicts = rapidroom_keep::conflicts(&source, &ctx, &roots, &base);
     Ok(Preview {
         counts: source.summary(),
         found,
@@ -1198,6 +1202,7 @@ pub fn preview(app: SourceApp, path: &Path) -> Result<Preview, String> {
             .count(),
         imported_before: !base.is_empty(),
         updates,
+        conflicts,
         linked: linked::is_linked(path),
         warnings: source.warnings,
     })
@@ -1218,7 +1223,10 @@ pub fn run(
     let source = app.read(path)?;
     let source_id = source_id(path, source.catalog_id.as_deref());
     let base = load_base(&source_id);
-    let ctx = Ctx::new(&source, source_id.clone(), options);
+    let ctx = Ctx {
+        linked: linked::is_linked(path),
+        ..Ctx::new(&source, source_id.clone(), options)
+    };
     let mut report = ApplyReport {
         source_id: source_id.clone(),
         photos: source.images.len(),
@@ -1447,6 +1455,10 @@ pub fn import_catalog_apply(
         .map_err(|e| e.to_string())?;
     Ok(id)
 }
+
+#[path = "rapidroom_keep.rs"]
+mod rapidroom_keep;
+use rapidroom_keep::Kept;
 
 #[cfg(test)]
 #[path = "rapidroom_develop_tests.rs"]
