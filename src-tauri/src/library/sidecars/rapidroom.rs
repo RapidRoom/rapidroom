@@ -702,6 +702,7 @@ pub(super) fn publish_analyzed_adjustments(
     }
 
     let _guard = lock_sidecar(sidecar).map_err(|e| e.to_string())?;
+    let _noted = crate::library::rapidroom_batch_undo::note_write(sidecar);
     let mut latest = read_analysis_sidecar(sidecar)?;
     // Analysis runs without either lock. Recheck its inputs before publishing,
     // and change only adjustments in the latest document, never a stale copy.

@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter};
 use uuid::Uuid;
 
+use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
 use crate::library::sidecars::parse_virtual_path;
 use crate::metadata::sidecar::{ImageMetadata, load_sidecar_unlocked, lock_sidecar};
 
@@ -80,6 +81,8 @@ pub(crate) struct HistoryRead {
     pub history: Option<HistoryDocument>,
     pub warning: Option<String>,
     pub writable: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    batches: Vec<BatchMark>,
 }
 
 #[derive(Debug, Serialize)]
@@ -412,11 +415,13 @@ pub(crate) fn read_history(sidecar: &Path) -> HistoryRead {
             history,
             warning: None,
             writable: true,
+            batches: Vec::new(),
         },
         Err(warning) => HistoryRead {
             history: None,
             warning: Some(warning),
             writable: false,
+            batches: Vec::new(),
         },
     }
 }
@@ -456,6 +461,43 @@ pub(crate) fn append_history_locked(
         return Ok(());
     }
     append_step_locked(sidecar, before, after, label, actor)
+}
+
+/// A Library undo or redo of the step from `before` to `after`. It moves to the step that already
+/// holds `after`: with a new step, the Editor's next undo would bring the undone edits back.
+pub(crate) fn step_history_locked(
+    sidecar: &Path,
+    source: &Path,
+    before: &Value,
+    after: &Value,
+    undo: bool,
+) -> Result<(), String> {
+    if let Some(mut history) = read_document(&history_path(sidecar))? {
+        let holds = |step: &HistoryStep, adjustments: &Value| {
+            !crate::metadata::history::has_changes(source, &step.adjustments, adjustments)
+        };
+        let index = history.current_index();
+        let target = if undo {
+            history.steps[..index]
+                .iter()
+                .rev()
+                .find(|step| holds(step, after))
+        } else {
+            history.steps[index + 1..]
+                .iter()
+                .find(|step| holds(step, after))
+        };
+        if let Some(target) = target.filter(|_| holds(history.current(), before)) {
+            history.current_step_id = target.id;
+            return write_document(sidecar, &mut history);
+        }
+    }
+    let label = if undo {
+        "Undo (Library)"
+    } else {
+        "Redo (Library)"
+    };
+    append_history_locked(sidecar, before, after, label, Actor::User)
 }
 
 // A Style can change the stack without changing the rendered controls.
@@ -573,6 +615,7 @@ pub(crate) fn record_saved_step(
 
 /// A committed background AI result, recorded as one assistant step.
 pub(crate) fn record_ai_completion(app: &AppHandle, path: &str, before: &Value, after: &Value) {
+    crate::library::rapidroom_batch_undo::follow_ai_result(path, before, after);
     record_saved_step(
         app,
         path,
@@ -593,7 +636,10 @@ pub(crate) async fn read_edit_history(path: String) -> Result<HistoryRead, Strin
 fn read_edit_history_unlocked(path: &str) -> Result<HistoryRead, String> {
     let (_, sidecar) = parse_virtual_path(path);
     crate::library::sidecars::read_sidecar_report_snapshot(&sidecar)?;
-    Ok(read_history(&sidecar))
+    Ok(HistoryRead {
+        batches: crate::library::rapidroom_batch_undo::marks_of(path),
+        ..read_history(&sidecar)
+    })
 }
 
 /// The Editor autosave with its History: the sidecar is written first, then the history,
@@ -605,22 +651,25 @@ pub(crate) async fn save_metadata_and_edit_history(
     history: Value,
     history_kind: Option<crate::metadata::history::Kind>,
     history_label: Option<String>,
+    batches: Option<Vec<BatchMark>>,
     app_handle: AppHandle,
 ) -> Result<HistorySaveReport, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (_, sidecar) = parse_virtual_path(&path);
         let requested = adjustments.clone();
         let (metadata, history_warning) =
-            crate::library::sidecars::save_metadata_and_update_thumbnail_blocking(
-                path,
-                adjustments,
-                Some((requested, history)),
-                crate::metadata::history::Record {
-                    kind: history_kind.unwrap_or(crate::metadata::history::Kind::Edit),
-                    label: history_label,
-                },
-                app_handle,
-            )?;
+            in_batch(&batches.unwrap_or_default(), &path.clone(), || {
+                crate::library::sidecars::save_metadata_and_update_thumbnail_blocking(
+                    path,
+                    adjustments,
+                    Some((requested, history)),
+                    crate::metadata::history::Record {
+                        kind: history_kind.unwrap_or(crate::metadata::history::Kind::Edit),
+                        label: history_label,
+                    },
+                    app_handle,
+                )
+            })?;
         Ok(HistorySaveReport {
             history: read_history(&sidecar).history,
             adjustments: metadata.adjustments,

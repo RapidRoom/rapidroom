@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::Path;
 
+use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppliedPreset {
@@ -147,9 +149,12 @@ pub async fn save_applied_preset(
     path: String,
     record: Option<AppliedPreset>,
     adjustments: Option<Value>,
+    batches: Option<Vec<BatchMark>>,
 ) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        save_applied_preset_blocking(path, record, adjustments)
+        in_batch(&batches.unwrap_or_default(), &path.clone(), || {
+            save_applied_preset_blocking(path, record, adjustments)
+        })
     })
     .await
     .map_err(|error| error.to_string())?

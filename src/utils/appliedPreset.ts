@@ -7,6 +7,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { isPathInCardRoot } from './cardMode';
 import { useEditorStore } from '../store/useEditorStore';
 import { queuePhotoWrite, registerPhotoWriteIntent } from './photoWriteQueue';
+import { batchesOf } from './autoSyncBatch';
 import { showHistoryWarning } from './savedHistory';
 import { keepManualStyleEdits, migrateAppliedStyle, type StyleStack } from './styleStack';
 
@@ -179,6 +180,7 @@ function persistAppliedPreset(path: string, record: AppliedPreset | null, adjust
               path,
               record: saved,
               ...(saved?.stack ? { adjustments } : {}),
+              ...batchesOf(adjustments, path),
             });
             if (warning) showHistoryWarning(path, warning);
           },
