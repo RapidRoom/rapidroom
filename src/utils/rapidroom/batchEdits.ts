@@ -15,7 +15,7 @@ import { adjustmentsFromMetadata } from '../developDefaults';
 import {
   flushEditorDraftForImage,
   markEditorDraftPersisted,
-  queueHeldDrafts,
+  prepareEditorDraftsForBatch,
   waitForPendingEditorSaves,
 } from '../editorAutosave';
 import { globalImageCache } from '../ImageLRUCache';
@@ -192,7 +192,7 @@ export const sendBatchEdit = <T>(
   send: (batch: { paths: string[]; batches?: BatchMark[] }) => Promise<T>,
   holdsSaves = false,
 ): Promise<T> => {
-  queueHeldDrafts(paths);
+  prepareEditorDraftsForBatch(paths);
   // After a rename meanwhile, the queue gives the new paths.
   const run = (paths: string[]) => send({ paths, ...(edit ? { batches: [{ id: edit.id, undone: false }] } : {}) });
   return holdsSaves ? queuePhotosWrite(paths, run) : queuePhotosWrite(paths, (now) => Promise.resolve(now)).then(run);

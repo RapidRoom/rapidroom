@@ -38,6 +38,7 @@ let files: ReturnType<typeof useFileOperations>;
 /** The fake disk; every write takes `writeMs` before it lands there. */
 let disk: Map<string, Adjustments>;
 let writeMs: number;
+let refreshMs: number;
 
 const after = async <T,>(ms: number, value: () => T) => {
   await new Promise((resolve) => setTimeout(resolve, ms));
@@ -48,7 +49,7 @@ const open = async (path: string, ms: number) => {
   await act(async () => void navigation.handleImageSelect(path));
   await wait(ms);
 };
-const noRefresh = async () => {};
+const refresh = () => after(refreshMs, () => {});
 const edit = (exposure: number) => act(async () => actions.setAdjustments({ exposure }));
 const shown = () => useEditorStore.getState().adjustments.exposure;
 const saves = () => invoke.mock.calls.filter(([command]) => String(command).startsWith('save_metadata'));
@@ -65,6 +66,7 @@ beforeEach(async () => {
   resetTauriMock();
   disk = new Map();
   writeMs = 10;
+  refreshMs = 0;
   const save = (args?: Record<string, unknown>) =>
     after(writeMs, () => {
       disk.set(args!.path as string, args!.adjustments as Adjustments);
@@ -103,7 +105,7 @@ beforeEach(async () => {
   function Harness() {
     navigation = useAppNavigation({ clearThumbnailQueue: () => {}, refs });
     actions = useEditorActions();
-    files = useFileOperations(noRefresh, noRefresh, navigation.handleImageSelect, navigation.handleBackToLibrary, []);
+    files = useFileOperations(refresh, refresh, navigation.handleImageSelect, navigation.handleBackToLibrary, []);
     useSavedHistorySync();
     useImageLoader(refs.cachedEditStateRef as unknown as RefObject<Record<string, unknown> | null>);
     useImageProcessing(refs.transformWrapperRef as never, refs.prevAdjustmentsRef as never, refs);
@@ -355,6 +357,56 @@ it('a paste during a rename goes to the new name', async () => {
   await wait(5000);
   expect([...disk.keys()].sort()).toEqual([B, RENAMED]);
   expect(disk.get(RENAMED)?.exposure).toBe(0.3);
+});
+
+it('a photo opened under its old name while the list refreshes after a rename is opened under the new one', async () => {
+  disk.set(A, { ...INITIAL_ADJUSTMENTS, exposure: 0.4 });
+  mockRename(100);
+  refreshMs = 1000;
+  await rename();
+  await wait(200);
+  await open(A, 5000);
+  expect(useEditorStore.getState().selectedImage?.path).toBe(RENAMED);
+  expect(shown()).toBe(0.4);
+});
+
+it('an edit that an XMP import holds back follows a rename', async () => {
+  mockRename(100);
+  await open(A, 1000);
+  const { finish } = await prepareEditorDraftForXmpImport();
+  await edit(0.7);
+  await wait(500);
+  await rename();
+  await wait(1000);
+  await act(async () => finish([]));
+  await wait(5000);
+  expect([...disk.keys()]).toEqual([RENAMED]);
+  expect(disk.get(RENAMED)?.exposure).toBe(0.7);
+});
+
+it('an XMP import that starts during a rename lets the held edit through first', async () => {
+  mockRename(1000);
+  await open(A, 1000);
+  await rename();
+  await edit(0.7);
+  await wait(500);
+  let atImport: number | undefined;
+  void prepareEditorDraftForXmpImport().then((pause) => {
+    atImport = disk.get(RENAMED)?.exposure;
+    pause.finish([]);
+  });
+  await wait(5000);
+  expect(atImport).toBe(0.7);
+  expect([...disk.keys()]).toEqual([RENAMED]);
+});
+
+it('an undo right after a paste onto the open photo is saved', async () => {
+  useUIStore.setState({ activeView: 'editor' });
+  await open(A, 1000);
+  await paste(0.3, [A], 500);
+  await act(async () => useEditorStore.getState().undo());
+  await open(B, 5000);
+  expect(disk.get(A)?.exposure).toBe(0);
 });
 
 it('an edit made while its photo is deleted leaves no file behind, and a failed delete keeps it', async () => {

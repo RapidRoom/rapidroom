@@ -36,24 +36,32 @@ interface BufferedWrite {
 interface Hold {
   covers: (path: string) => boolean;
   writes: BufferedWrite[];
+  released: Promise<void>;
 }
 let paused: BufferedWrite[] | null = null;
 const holds = new Set<Hold>();
 const reads = new Set<{ path: string; isOutdated: boolean }>();
 
+const outdateReads = (paths: string[]) => {
+  for (const read of reads) if (paths.includes(read.path)) read.isOutdated = true;
+};
 const holdBack = (held: BufferedWrite[], write: Omit<BufferedWrite, 'resolve' | 'reject' | 'done'>) => {
+  outdateReads(write.paths);
   const item = write as BufferedWrite;
   held.push(item);
   return (item.done = new Promise((resolve, reject) => Object.assign(item, { resolve, reject })));
 };
 const heldFor = (paths: string[]) =>
-  paused ?? [...holds].find(({ covers }) => paths.some((path) => covers(path)))?.writes;
+  paused ??
+  [...holds].find(({ covers, writes }) =>
+    paths.some((path) => covers(path) || writes.some((earlier) => earlier.paths.includes(path))),
+  )?.writes;
 
 function takeTurn<T>(paths: string[], run: () => Promise<T>): Promise<T> {
   const earlier = new Set(paths.flatMap((path) => pending.get(path) ?? []));
   const next = earlier.size ? Promise.allSettled(earlier).then(run) : run();
   for (const path of paths) pending.set(path, next);
-  for (const read of reads) if (paths.includes(read.path)) read.isOutdated = true;
+  outdateReads(paths);
   void next
     .finally(() => {
       for (const path of paths) if (pending.get(path) === next) pending.delete(path);
@@ -61,6 +69,14 @@ function takeTurn<T>(paths: string[], run: () => Promise<T>): Promise<T> {
     .catch(() => {});
   return next;
 }
+
+const takeItemsTurn = ({
+  paths,
+  write,
+  onConsumed,
+  intent,
+}: Pick<BufferedWrite, 'paths' | 'write' | 'onConsumed' | 'intent'>) =>
+  takeTurn(paths, () => (intent?.consumed ? (onConsumed?.() ?? Promise.resolve()) : write(paths)));
 
 /** `write` gets the photo's path, which is a new one when the photo was renamed meanwhile. */
 export function queuePhotoWrite(
@@ -71,8 +87,8 @@ export function queuePhotoWrite(
   intent?: PhotoWriteIntent,
 ): Promise<unknown> {
   const held = heldFor([path]);
-  if (held) return holdBack(held, { paths: [path], snapshot, write: ([now]) => write(now), onConsumed, intent });
-  return takeTurn([path], () => (intent?.consumed ? (onConsumed?.() ?? Promise.resolve()) : write(path)));
+  const item = { paths: [path], snapshot, write: ([now]: string[]) => write(now), onConsumed, intent };
+  return held ? holdBack(held, item) : takeItemsTurn(item);
 }
 
 /** One command that writes many photos: it runs after their earlier writes and before their later ones. */
@@ -81,17 +97,11 @@ export function queuePhotosWrite<T>(paths: string[], write: (paths: string[]) =>
   return held ? (holdBack(held, { paths, write }) as Promise<T>) : takeTurn(paths, () => write(paths));
 }
 
-const queueAgain = ({ paths, snapshot, write, onConsumed, intent, resolve, reject }: BufferedWrite) =>
-  void (
-    paths.length === 1
-      ? queuePhotoWrite(paths[0], (path) => write([path]), snapshot, onConsumed, intent)
-      : queuePhotosWrite(paths, write)
-  ).then(resolve, reject);
-
-/** Resolves once the photo's own writes have ended, also when one failed. */
-export async function waitForPhotoWrite(path: string): Promise<void> {
+/** Resolves once the photo's own writes have ended, also when one failed, and a rename or delete of it. */
+async function waitForPhotoWrite(path: string): Promise<void> {
   const next = () =>
     pending.get(path) ??
+    [...holds].find(({ covers }) => covers(path))?.released ??
     [paused ?? [], ...[...holds].map(({ writes }) => writes)].flat().find(({ paths }) => paths.includes(path))?.done;
   for (let write = next(); write; write = next()) await write.catch(() => {});
 }
@@ -117,25 +127,30 @@ export async function readAfterPhotoWrites<T>(path: string, read: () => Promise<
  * running ones. The release runs them under the path that `follow` gives, or drops them for null.
  */
 export function holdPhotoWrites(covers: (path: string) => boolean) {
-  const hold: Hold = { covers, writes: [] };
+  let announce = () => {};
+  const hold: Hold = { covers, writes: [], released: new Promise((resolve) => (announce = resolve)) };
   holds.add(hold);
   return {
     settled: Promise.allSettled([...pending].filter(([path]) => covers(path)).map(([, write]) => write)),
     release: (follow: (path: string) => string | null) => {
       if (!holds.delete(hold)) return;
+      const rename = (item: BufferedWrite) => (item.paths = item.paths.map(follow).filter((path) => path !== null));
+      paused?.forEach(rename);
+      // These came before an import that pauses the queue now and waits for them.
       for (const item of hold.writes) {
-        const paths = item.paths.map(follow).filter((path) => path !== null);
-        if (paths.length) queueAgain({ ...item, paths });
+        if (rename(item).length) void takeItemsTurn(item).then(item.resolve, item.reject);
         else item.resolve(undefined);
       }
+      announce();
     },
   };
 }
 
 export async function waitForPhotoWrites(): Promise<void> {
   let failure: PromiseRejectedResult | undefined;
-  while (pending.size) {
-    const results = await Promise.allSettled([...pending.values()]);
+  const running = () => [...pending.values(), ...[...holds].flatMap(({ writes }) => writes.map(({ done }) => done))];
+  while (running().length) {
+    const results = await Promise.allSettled(running());
     for (const result of results) if (result.status === 'rejected') failure ??= result;
   }
   if (failure) throw failure.reason;
@@ -154,8 +169,12 @@ export function pausePhotoWrites(): (resume: (path: string, snapshot?: Adjustmen
     paused = null;
     for (const item of buffer) {
       const [path] = item.paths;
-      if (item.intent || resume(path, item.snapshot)) queueAgain(item);
-      else if (item.onConsumed) void queuePhotoWrite(path, item.onConsumed).then(item.resolve, item.reject);
+      if (path && (item.intent || resume(path, item.snapshot)))
+        void (heldFor(item.paths) ? holdBack(heldFor(item.paths)!, { ...item }) : takeItemsTurn(item)).then(
+          item.resolve,
+          item.reject,
+        );
+      else if (path && item.onConsumed) void queuePhotoWrite(path, item.onConsumed).then(item.resolve, item.reject);
       else item.resolve(undefined);
     }
   };

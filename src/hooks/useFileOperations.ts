@@ -443,7 +443,6 @@ export function useFileOperations(
       if (outcome.images.length === 0) return;
       forgetLibraryChanges();
       const mapPath = pathMapper(outcome);
-      const { selectedImage } = useEditorStore.getState();
       const { libraryActivePath, multiSelectedPaths, setLibrary } = useLibraryStore.getState();
       const movedImages = new Set(outcome.images.map((change) => change.from));
 
@@ -464,6 +463,7 @@ export function useFileOperations(
         libraryActivePath: libraryActivePath ? mapPath(libraryActivePath) : null,
         multiSelectedPaths: multiSelectedPaths.map(mapPath),
       });
+      const { selectedImage } = useEditorStore.getState();
       if (selectedImage && movedImages.has(selectedImage.path)) {
         // Renaming from the library must not open the editor.
         await handleImageSelect(mapPath(selectedImage.path), useUIStore.getState().activeView === 'editor');

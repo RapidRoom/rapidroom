@@ -171,8 +171,13 @@ export const readSavedPhoto = <T>(path: string, read: () => Promise<T>): Promise
     return read();
   });
 
-/** During an import: a command on these photos comes after the edits that the import holds back. */
-export function queueHeldDrafts(paths: string[]): void {
+/**
+ * Before a command that writes these photos. The open photo's file no longer matches the last save
+ * then, so an undo right after the command is saved too. During an import, the command comes after
+ * the edits that the import holds back.
+ */
+export function prepareEditorDraftsForBatch(paths: string[]): void {
+  if (cleanEditorDraft && paths.includes(cleanEditorDraft.path)) cleanEditorDraft = undefined;
   for (const path of paths) {
     const queued = queuedBeforeImport?.path === path ? queuedBeforeImport : undefined;
     const draft = importSavePause?.get(path) ?? queued;
@@ -199,6 +204,16 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
   await settled;
   return (follow: Parameters<typeof release>[0]) => {
     debouncedSave.flush();
+    const move = ({ path, adjustments }: XmpEditorDraft) => {
+      const target = follow(path);
+      return target ? { path: target, adjustments } : undefined;
+    };
+    if (queuedBeforeImport) queuedBeforeImport = move(queuedBeforeImport);
+    for (const draft of importSavePause?.values().toArray() ?? []) {
+      const moved = move(draft);
+      importSavePause?.delete(draft.path);
+      if (moved) importSavePause?.set(moved.path, moved);
+    }
     release(follow);
   };
 }
