@@ -426,23 +426,23 @@ export const refreshFolders = async () => {
   await refreshOpenList();
 };
 
-const followFolderMove = (from: string, to: string) => {
+const followFolderMove = async (from: string, to: string) => {
   relocateGonePhotos((path) =>
     isPathWithin(path, to) && !isPathWithin(path, from) ? null : relocatedPath(path, from, to),
   );
   const { currentFolderPath, expandedFolders, rootPaths, setLibrary } = useLibraryStore.getState();
-  if (rootPaths.some((root) => isPathWithin(root, from)))
-    void setLibraryFolders(rootPaths.map((root) => relocatedPath(root, from, to)));
   setLibrary({
     expandedFolders: new Set([...expandedFolders].map((path) => relocatedPath(path, from, to))),
     ...(currentFolderPath && !currentFolderPath.startsWith('Album: ')
       ? { currentFolderPath: relocatedPath(currentFolderPath, from, to) }
       : {}),
   });
+  if (rootPaths.some((root) => isPathWithin(root, from)))
+    await setLibraryFolders(rootPaths.map((root) => relocatedPath(root, from, to)));
   const { appSettings, handleSettingsChange } = useSettingsStore.getState();
   const pins: string[] = appSettings?.pinnedFolders ?? [];
   if (appSettings && pins.some((pin) => isPathWithin(pin, from))) {
-    handleSettingsChange({
+    await handleSettingsChange({
       ...appSettings,
       pinnedFolders: pins.map((pin) => relocatedPath(pin, from, to)).sort((a, b) => a.localeCompare(b)),
     });
@@ -528,7 +528,7 @@ export const moveFolder = async (source: string, destination: string) => {
       to = await moveWithEdits([from], move, (target) => ({ [from]: target }));
       return [to];
     });
-    followFolderMove(from, to);
+    await followFolderMove(from, to);
     return to;
   };
   await undoable(
@@ -558,7 +558,7 @@ export const renameFolder = async (path: string, name: string) => {
       return [to];
     });
     current = to;
-    followFolderMove(from, to);
+    await followFolderMove(from, to);
     await refreshAlbumTree();
   };
   await whileUndoWaits(() =>
