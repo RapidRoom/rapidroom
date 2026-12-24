@@ -122,6 +122,11 @@ const keepStep = (id: string | undefined, step: SyncedStep) => {
 
 /** A swap starts this long after the last key press that joined it. A held-down key gives a step about every 55 ms. */
 const PRESS_PAUSE_MS = 100;
+/** The pause counts from when the press was drawn: with many photos that alone can take as long. */
+const notePress = (swap: { pressedAt: number }) => {
+  swap.pressedAt = performance.now();
+  setTimeout(() => (swap.pressedAt = performance.now()));
+};
 
 /** The swap that waits for its turn. Further key presses join it, so that each photo is written once. */
 let waiting: {
@@ -143,7 +148,7 @@ const swapSteps = async (steps: SyncedStep[], undo: boolean) => {
     isNewestWrite([...waiting.paths], waiting.turn)
   ) {
     waiting.steps.push(...steps);
-    waiting.pressedAt = performance.now();
+    notePress(waiting);
     return;
   }
   const forgetImages = () => paths.forEach((path) => globalImageCache.delete(path));
@@ -153,8 +158,9 @@ const swapSteps = async (steps: SyncedStep[], undo: boolean) => {
     steps: [...steps],
     paths: new Set(paths),
     undo,
-    pressedAt: performance.now(),
+    pressedAt: 0,
   };
+  notePress(swap);
   waiting = swap;
   unfinished += 1;
   try {
