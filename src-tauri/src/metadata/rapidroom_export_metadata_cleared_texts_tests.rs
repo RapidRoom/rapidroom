@@ -1,7 +1,10 @@
 use super::*;
 use crate::catalog::iptc::{load_meta_for_paths, set_meta_for_paths};
 use crate::library::file_ops::card_mode_test_support::CardMode;
-use crate::metadata::sidecar::{get_primary_sidecar_path, load_sidecar, update_sidecar};
+use crate::metadata::rapidroom_cleared_texts::cleared_texts;
+use crate::metadata::sidecar::{
+    get_primary_sidecar_path, load_sidecar, update_sidecar, update_sidecar_file,
+};
 
 const FIELDS: [(&str, &str); 4] = [
     ("title", "Harbour at dawn"),
@@ -330,6 +333,57 @@ fn an_undone_entry_leaves_the_text_of_the_source_alone() {
     for (format, output) in exported(&photo) {
         assert!(output.contains("Harbour at dawn"), "{format}");
         assert!(!output.contains("Typed by mistake"), "{format}");
+    }
+}
+
+struct XmpUpdates(#[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
+
+impl XmpUpdates {
+    fn on() -> Self {
+        let guard = crate::catalog::index::rapidroom_tests::catalog_guard();
+        crate::metadata::xmp::configure(&crate::app::settings::AppSettings {
+            enable_xmp_sync: Some(true),
+            create_xmp_if_missing: Some(true),
+            ..Default::default()
+        });
+        Self(guard)
+    }
+}
+
+impl Drop for XmpUpdates {
+    fn drop(&mut self) {
+        crate::metadata::xmp::configure(&Default::default());
+    }
+}
+
+#[test]
+fn an_undone_entry_does_not_come_back_from_the_xmp() {
+    let _updates = XmpUpdates::on();
+    let _mode = CardMode::off();
+    for (field, text) in FIELDS {
+        let photo = jpeg_source();
+        let send = |value: serde_json::Value| {
+            patch(&photo, value);
+            crate::metadata::xmp::flush_pending();
+        };
+        let xmp = || std::fs::read_to_string(photo.path.with_extension("xmp")).unwrap();
+        send(serde_json::json!({ "location": { "city": "Hilo" }, field: "Typed by mistake" }));
+        assert!(xmp().contains("Typed by mistake"), "{field}");
+        patch(&photo, serde_json::json!({ field: "", "untouched": [field] }));
+        let sidecar = get_primary_sidecar_path(&photo.path);
+        update_sidecar_file(&sidecar, |metadata| metadata.meta.rating = 3).unwrap();
+        assert_eq!(cleared_texts(&saved(&photo).meta), strings(&[]), "{field}");
+        crate::metadata::xmp::flush_pending();
+        assert!(!xmp().contains("Typed by mistake"), "{field}");
+        send(serde_json::json!({ "location": { "city": "Kona" } }));
+        assert_eq!(cleared_texts(&saved(&photo).meta), strings(&[]), "{field}");
+        for (format, output) in exported(&photo) {
+            assert!(output.contains(text), "{field} {format}");
+            assert!(!output.contains("Typed by mistake"), "{field} {format}");
+        }
+
+        send(serde_json::json!({ field: "" }));
+        assert_eq!(cleared_texts(&saved(&photo).meta), strings(&[field]));
     }
 }
 
