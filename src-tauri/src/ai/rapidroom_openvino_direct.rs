@@ -53,6 +53,7 @@ macro_rules! c_api {
 
 c_api! {
     ov_get_last_err_msg() -> *const c_char;
+    ov_free(*const c_char);
     ov_core_create(*mut Object) -> c_int;
     ov_core_free(Object);
     ov_core_compile_model_from_file_props(Object, *const c_char, *const c_char, usize, *const Property, *mut Object) -> c_int;
@@ -98,13 +99,15 @@ impl Api {
         if status == OK {
             return Ok(());
         }
-        // SAFETY: returns null or a C string that stays valid until the next failing call.
+        // SAFETY: returns null or a C string made for this call, released with OpenVINO's own function.
         let message = unsafe {
             let text = (self.ov_get_last_err_msg)();
             if text.is_null() {
                 String::new()
             } else {
-                CStr::from_ptr(text).to_string_lossy().trim().to_string()
+                let message = CStr::from_ptr(text).to_string_lossy().trim().to_string();
+                (self.ov_free)(text);
+                message
             }
         };
         bail!("OpenVINO error {status}: {message}")

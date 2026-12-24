@@ -111,6 +111,10 @@ fn verify_at(root: &Path, manifest: &Manifest) -> Result<()> {
 }
 
 fn register_at(root: &Path) -> Result<()> {
+    // The plugin looks for OpenVINO in LD_LIBRARY_PATH before its own folder. It takes the verified
+    // copy when that one is already loaded, so load it first and keep it.
+    // SAFETY: a checksum-pinned library, never unloaded.
+    std::mem::forget(unsafe { libloading::Library::new(root.join("libopenvino.so.2651"))? });
     let environment = crate::ai::models::environment()?;
     environment.register_ep_library(EP, root.join(PLUGIN))?;
     ensure!(
@@ -132,6 +136,12 @@ fn runtime() -> Option<&'static Runtime> {
         .get_or_init(|| {
             let folder = RESOURCES.get()?.join("openvino-cpu/runtime");
             if !folder.exists() {
+                return None;
+            }
+            // OpenVINO's CPU part needs SSE4.2 and kills the app with an illegal instruction without
+            // it: AMD processors before 2011, and virtual machines with QEMU's basic processor.
+            if !std::arch::is_x86_feature_detected!("sse4.2") {
+                log::info!("AI denoise runs without OpenVINO: this processor has no SSE4.2");
                 return None;
             }
             let manifest: Manifest = serde_json::from_str(MANIFEST).ok()?;
