@@ -2,16 +2,17 @@
 //! never one that was there before, was added later or was changed since by somebody else.
 //!
 //! RapidRoom's own files (`.rrdata`, `.rrhistory`, `.rrexif`) change whenever the photo is edited
-//! and go with the copy. So does its `.xmp` while RapidRoom updates `.xmp` files: who wrote it last
-//! can't be told then.
+//! and go with the copy. Its `.xmp` goes only if nobody but RapidRoom wrote to it: `write_xmp` notes
+//! each of RapidRoom's writes.
 
-use crate::library::file_ops::{ensure_card_tree_writable, find_files_owned_by_photo};
+use crate::library::file_ops::{
+    ensure_card_tree_writable, find_files_owned_by_photo, write_file_atomic,
+};
 use crate::library::file_transfer::{self as transfer, TransferOutcome};
 use crate::library::folders::delete_folder;
 use crate::library::rapidroom_delete::DeleteOutcome;
 use crate::library::rapidroom_file_ops::trash_planned_files;
 use crate::library::sidecars::ensure_online;
-use crate::metadata::xmp;
 use crate::video::project_files::settle_writes;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -97,18 +98,46 @@ pub(crate) fn note_folder_copy(folder: &Path, created: &[(PathBuf, bool)]) {
     );
 }
 
+/// Writes the `.xmp` of `source`. In a copy, a file that somebody else changed stays theirs.
+pub(crate) fn write_xmp(source: &Path, xmp: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let is_ours = |copied: &Copied| match copied.files.get(xmp) {
+        Some(written) => is_as_copied(xmp, written),
+        None => !xmp.exists(),
+    };
+    let ours: Vec<PathBuf> = {
+        let copies = copies();
+        source
+            .ancestors()
+            .filter(|path| copies.get(*path).is_some_and(is_ours))
+            .map(Path::to_path_buf)
+            .collect()
+    };
+    write_file_atomic(xmp, bytes)?;
+    if ours.is_empty() {
+        return Ok(());
+    }
+    let (stamp, hash) = (stamp(xmp), Some(blake3::hash(bytes)));
+    let mut copies = copies();
+    for path in ours {
+        if let Some(copied) = copies.get_mut(&path) {
+            let written = Written { stamp, hash };
+            copied.files.insert(xmp.to_path_buf(), written);
+        }
+    }
+    Ok(())
+}
+
 fn has_own_extension(path: &Path) -> bool {
     let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     OWN_EXTENSIONS.contains(&extension)
 }
 
-fn written_by_rapidroom(path: &Path) -> bool {
-    has_own_extension(path) || (xmp::updates_xmp() && xmp::is_xmp_sidecar_path(path))
+fn is_unchanged(path: &Path, written: &Written) -> bool {
+    has_own_extension(path) || is_as_copied(path, written)
 }
 
-fn is_unchanged(path: &Path, written: &Written) -> bool {
-    written_by_rapidroom(path)
-        || stamp(path) == written.stamp
+fn is_as_copied(path: &Path, written: &Written) -> bool {
+    stamp(path) == written.stamp
         || written
             .hash
             .is_some_and(|hash| transfer::hash_file(path).is_ok_and(|now| now == hash))
@@ -143,15 +172,34 @@ fn plan(paths: &[String]) -> (Vec<PathBuf>, HashSet<String>, Vec<String>) {
         files.extend(
             later
                 .into_iter()
-                .filter(|file| written_by_rapidroom(file) && !copied.found.contains(file)),
+                .filter(|file| has_own_extension(file) && !copied.found.contains(file)),
         );
     }
+    // A sidecar can belong to another photo with this name: one that stays keeps it. If the file is
+    // still what the copy wrote, only the other copies count, the rest did without it before.
+    let staying: HashSet<_> = changed
+        .iter()
+        .map(|path| stem_of(Path::new(path)))
+        .collect();
+    let is_as_copied_alone = |file: &Path| {
+        !staying.contains(&stem_of(file))
+            && photos
+                .iter()
+                .filter_map(|photo| copies[photo].files.get(file))
+                .any(|written| is_as_copied(file, written))
+    };
     files.retain(|file| {
         photos.contains(file)
             || has_own_extension(file)
+            || is_as_copied_alone(file)
             || !transfer::has_remaining_sidecar_owner(file, &photos)
     });
     (files.into_iter().collect(), requests, changed)
+}
+
+fn stem_of(path: &Path) -> Option<(PathBuf, String)> {
+    let stem = path.file_stem()?.to_string_lossy().to_lowercase();
+    Some((path.parent()?.to_path_buf(), stem))
 }
 
 /// Whether the folder still holds nothing but what the copy wrote.
@@ -163,7 +211,7 @@ fn is_folder_untouched(folder: &Path) -> bool {
     walkdir::WalkDir::new(folder).into_iter().all(|entry| {
         entry.is_ok_and(|entry| match copied.files.get(entry.path()) {
             Some(written) => is_unchanged(entry.path(), written),
-            None => entry.file_type().is_file() && written_by_rapidroom(entry.path()),
+            None => entry.file_type().is_file() && has_own_extension(entry.path()),
         })
     })
 }

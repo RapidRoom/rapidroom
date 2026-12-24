@@ -2,7 +2,17 @@ use super::*;
 use crate::app::settings::AppSettings;
 use crate::catalog::index::rapidroom_tests::catalog_guard;
 use crate::library::file_ops::copy_files_blocking;
+use crate::metadata::sidecar::{apply_user_rating, get_primary_sidecar_path, update_sidecar_file};
+use crate::metadata::xmp;
 use std::collections::BTreeSet;
+
+fn update_xmp(on: bool) {
+    xmp::configure(&AppSettings {
+        enable_xmp_sync: Some(on),
+        create_xmp_if_missing: Some(on),
+        ..Default::default()
+    });
+}
 
 struct Folders {
     _catalog: MutexGuard<'static, ()>,
@@ -14,7 +24,7 @@ struct Folders {
 impl Folders {
     fn new() -> Self {
         let catalog = catalog_guard();
-        xmp::configure(&AppSettings::default());
+        update_xmp(false);
         let dir = tempfile::tempdir().unwrap();
         let (from, to) = (dir.path().join("from"), dir.path().join("to"));
         fs::create_dir(&from).unwrap();
@@ -105,6 +115,18 @@ fn a_copy_that_somebody_changed_or_replaced_stays_with_all_its_files() {
 }
 
 #[test]
+fn a_sidecar_that_two_copies_share_stays_with_the_one_that_stays() {
+    let f = Folders::new();
+    f.source(&["A.ARW", "A.DNG", "A.xmp"]);
+    let created = f.copy(&["A.ARW", "A.DNG"]);
+    assert_eq!(names(plan(&created).0), names(["A.ARW", "A.DNG", "A.xmp"]));
+    f.write("A.DNG");
+    let (files, _, changed) = plan(&created);
+    assert_eq!(names(files), names(["A.ARW"]));
+    assert_eq!(names(changed), names(["A.DNG"]));
+}
+
+#[test]
 fn a_new_file_time_alone_does_not_count_as_a_change() {
     let f = Folders::new();
     f.source(&["A.ARW"]);
@@ -118,19 +140,45 @@ fn a_new_file_time_alone_does_not_count_as_a_change() {
 }
 
 #[test]
-fn an_xmp_that_rapidroom_updates_goes_with_the_copy() {
+fn an_xmp_goes_with_the_copy_unless_another_program_wrote_to_it() {
     let f = Folders::new();
-    f.source(&["A.ARW", "A.xmp"]);
-    let created = f.copy(&["A.ARW"]);
-    f.write("A.xmp");
-    xmp::configure(&AppSettings {
-        enable_xmp_sync: Some(true),
-        ..Default::default()
-    });
+    let packet = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about=""/></rdf:RDF></x:xmpmeta>"#;
+    f.source(&["A.ARW", "B.ARW", "C.ARW", "D.ARW"]);
+    for name in ["A.xmp", "B.xmp"] {
+        fs::write(f.from.join(name), packet).unwrap();
+    }
+    update_xmp(true);
+    let created = f.copy(&["A.ARW", "B.ARW", "C.ARW", "D.ARW"]);
+    let touch = |name: &str| fs::write(f.to.join(name), format!("{packet} ")).unwrap();
+    let rate = |name: &str, rating| {
+        let photo = f.to.join(name);
+        let sidecar = get_primary_sidecar_path(&photo);
+        update_sidecar_file(&sidecar, |metadata| apply_user_rating(metadata, rating)).unwrap();
+        xmp::schedule_write(&photo, &sidecar);
+        xmp::flush_pending();
+    };
+    touch("B.xmp");
+    for name in ["A.ARW", "B.ARW", "C.ARW"] {
+        rate(name, 4);
+        rate(name, 5);
+    }
+    touch("D.xmp");
+
     let (files, _, changed) = plan(&created);
-    xmp::configure(&AppSettings::default());
-    assert_eq!(changed, [""; 0]);
-    assert_eq!(names(files), names(["A.ARW", "A.xmp"]));
+    update_xmp(false);
+    let packets = ["A.xmp", "B.xmp", "C.xmp"].map(|name| fs::read_to_string(f.to.join(name)));
+    assert!(packets.iter().all(|p| p.as_ref().unwrap().contains("5")));
+    assert_eq!(names(changed), names(["B.ARW"]));
+    let expected = [
+        "A.ARW",
+        "A.ARW.rrdata",
+        "A.xmp",
+        "C.ARW",
+        "C.ARW.rrdata",
+        "C.xmp",
+        "D.ARW",
+    ];
+    assert_eq!(names(files), names(expected));
 }
 
 #[test]
