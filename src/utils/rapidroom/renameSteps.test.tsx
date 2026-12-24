@@ -21,6 +21,7 @@ import {
   useLibraryHistory,
 } from '../libraryUndo';
 import type { LeftPhoto } from './leftPhotos';
+import { markGenerated, requestThumbnails } from '../thumbnails';
 import { renamePhotos, undoLastRename } from './renameSteps';
 
 vi.mock('i18next', () => ({
@@ -231,6 +232,30 @@ it('an older step finds its own photo again after two photos swapped names', asy
   await undoLibraryChange();
   expect(files()['/p/a']).toBe('photo a');
   expect(flags).toEqual({ 'photo a': null });
+});
+
+it('asks again for thumbnails and camera data of names that belong to other photos now', async () => {
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => (queueMicrotask(run), 1));
+  const asked = vi.fn();
+  mockCommand('update_thumbnail_queue', (args) => asked(...(args?.paths as string[])));
+  mockCommand(Invokes.ReadExifForPaths, (args) =>
+    Object.fromEntries((args?.paths as string[]).map((path) => [path, { Model: disk.get(path) }])),
+  );
+  const show = async (...paths: string[]) => {
+    asked.mockClear();
+    requestThumbnails(paths);
+    await vi.waitFor(() => expect(useLibraryStore.getState().exifByPath[paths[0]]).toBeDefined());
+    paths.forEach(markGenerated);
+    return useLibraryStore.getState().exifByPath[paths[0]].Model;
+  };
+  await show('/p/a', '/p/b', '/p/c');
+  await rename({ a: 'b', b: 'a' });
+  expect(await show('/p/a', '/p/b', '/p/c')).toBe('photo b');
+  expect(asked).toHaveBeenCalledWith('/p/a', '/p/b');
+  await undoLibraryChange();
+  expect(await show('/p/a', '/p/b', '/p/c')).toBe('photo a');
+  expect(asked).toHaveBeenCalledWith('/p/a', '/p/b');
+  vi.unstubAllGlobals();
 });
 
 it('an undo pressed while names are being swapped waits, and takes back the swap, not an older step', async () => {

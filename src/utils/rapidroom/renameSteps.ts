@@ -5,7 +5,6 @@ import { toast } from 'react-toastify';
 import UndoToast from '../../components/ui/UndoToast';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
-import { useProcessStore } from '../../store/useProcessStore';
 import { useUIStore } from '../../store/useUIStore';
 import { followProjectRename, photoEditorImage } from '../../store/videoIntegration';
 import { Invokes } from '../../types/invokes';
@@ -16,6 +15,7 @@ import { dropFilterExitUndo, noteGonePhotos, noteNewPhotos } from '../filterExit
 import { globalImageCache } from '../ImageLRUCache';
 import { nextLibraryUndo, recordLibraryChange, undoLibraryChange, whileUndoWaits } from '../libraryUndo';
 import type { LibraryChange } from '../libraryUndo';
+import { forgetNames } from '../thumbnails';
 import { photoKey, photoStamps, settleStep, type LeftPhoto } from './leftPhotos';
 
 // #938: renames as Library undo steps. Taking a rename back is itself a rename, in the backend too
@@ -36,16 +36,7 @@ const followRename = async (outcome: RenameOutcome) => {
   noteNewPhotos(outcome.images.map(({ to }) => to));
   const { libraryActivePath, multiSelectedPaths, setLibrary } = useLibraryStore.getState();
 
-  useProcessStore.getState().setProcess((state) => {
-    const thumbnails = { ...state.thumbnails };
-    const mediumThumbnails = { ...state.mediumThumbnails };
-    movedImages.forEach((path) => {
-      delete thumbnails[path];
-      delete mediumThumbnails[path];
-    });
-    return { thumbnails, mediumThumbnails };
-  });
-
+  forgetNames(outcome.images.flatMap(({ from, to }) => [from, to]));
   await refreshAlbumTree();
   await useUIStore.getState().libraryRefreshHandler?.();
 
