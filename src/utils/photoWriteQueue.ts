@@ -114,7 +114,7 @@ export function queuePhotosWrite<T>(
   return held ? (holdBack(held, { paths, write }) as Promise<T>) : takeTurn(paths, (landed) => write(paths, landed));
 }
 
-/** Resolves once the photo's own writes have landed, also when one failed, and a rename or delete of it. */
+/** Resolves once the photo's own writes have ended, also when one failed, and a rename or delete of it. */
 async function waitForPhotoWrite(path: string): Promise<void> {
   const next = () =>
     landing.get(path) ??

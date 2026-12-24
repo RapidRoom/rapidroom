@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "A photo opened during a paste or reset onto many photos showed a spinner until the command was nearly done. The command now writes that photo first, and it opens with its new values while the other photos follow. Opening a photo during a lens correction or an undo of many photos no longer waits for their end either."
+  "notes": "A photo opened during a paste or reset onto many photos showed a spinner until the command was nearly done. The command now writes that photo first, and it opens with its new values while the other photos follow. A photo opened during a lens correction or an undo of many photos, or while the thumbnails of an XMP folder import are made, no longer waits for their end either."
 }
