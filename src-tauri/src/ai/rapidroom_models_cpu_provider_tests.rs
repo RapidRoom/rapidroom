@@ -8,10 +8,15 @@ use std::sync::OnceLock;
 
 static PROFILES: OnceLock<PathBuf> = OnceLock::new();
 
-/// Called by `session_builder` in tests: records a profile once the test below asked for it.
+/// Called by `session_builder` in tests: records a profile once the test below asked for it. The
+/// number keeps the files apart: ONNX Runtime only adds the time in seconds.
 pub(super) fn profiled(builder: SessionBuilder) -> ort::Result<SessionBuilder> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     Ok(match PROFILES.get() {
-        Some(folder) => builder.with_profiling(folder.join("session"))?,
+        Some(folder) => {
+            let number = NEXT.fetch_add(1, Ordering::Relaxed);
+            builder.with_profiling(folder.join(format!("session-{number}")))?
+        }
         None => builder,
     })
 }
