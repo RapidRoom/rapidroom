@@ -60,7 +60,7 @@ All legacy quality settings now retain context: Faster has a 12-pixel halo/24-pi
 
 ### Faster NIND inference (#802)
 
-`src-tauri/src/ai/onnx_rewrite.rs` replaces the model's `ConvTranspose` layers with `Conv` (and, on WebGPU, `Conv` plus `DepthToSpace`) in memory when the session is created. The model file and its hash stay the same. It is by elhigu, from the open upstream pull request `CyberTimon/RapidRAW#2301`. WebGPU output is identical to the original model's; CPU output differs by float rounding, at most 6e-7. The cache tag `nind-v7` therefore stays: the cache rounds each value to a half float with 7 mantissa bits, far coarser than that difference. The module comment has timings and lists what is left alone.
+`src-tauri/src/ai/onnx_rewrite.rs` replaces the model's `ConvTranspose` layers with `Conv` (and, on WebGPU, `Conv` plus `DepthToSpace`) in memory when the session is created. The model file and its hash stay the same. It is by elhigu, from the open upstream pull request `CyberTimon/RapidRAW#2301`. WebGPU output is identical to the original model's; CPU output differs by float rounding, at most 6e-7. The cache tag `nind-v7` stays on purpose, although a cached result can come from either version: the cache rounds each value to a half float with 7 mantissa bits, so a value next to a rounding border can land one step apart, which is not visible, while a new tag would make every photo denoise again for minutes. If ONNX Runtime refuses a rewritten model, the original file is opened instead. The module comment has timings and lists what is left alone.
 
 ## Seam and colour follow-up (#172, partial)
 

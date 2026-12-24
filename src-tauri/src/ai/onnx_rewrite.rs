@@ -46,7 +46,7 @@
 use anyhow::{Result, anyhow, bail, ensure};
 use memmap2::Mmap;
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::path::Path;
 
@@ -448,6 +448,7 @@ fn conv_transpose_as_conv(
     initializers: &mut [Initializer],
     index: &HashMap<String, usize>,
     uses: &HashMap<&str, usize>,
+    taken: &HashSet<&str>,
     depth_to_space: bool,
 ) -> Result<Option<Vec<Node>>> {
     let attributes = node.attributes()?;
@@ -529,6 +530,14 @@ fn conv_transpose_as_conv(
     {
         return Ok(None);
     }
+    let Some(spread) = node
+        .outputs
+        .first()
+        .map(|output| format!("{output}_before_depth_to_space"))
+        .filter(|spread| !taken.contains(spread.as_str()))
+    else {
+        return Ok(None);
+    };
     let bias = match node.inputs.get(2).filter(|name| !name.is_empty()) {
         Some(name) => match single_use(name) {
             Some(bias) if initializers[bias].data_type == FLOAT => Some(bias),
@@ -557,7 +566,6 @@ fn conv_transpose_as_conv(
             .collect();
         initializers[bias].set_floats(vec![channels], &repeated);
     }
-    let spread = format!("{}_before_depth_to_space", node.outputs[0]);
     Ok(Some(vec![
         Node::new(
             &name,
@@ -630,11 +638,25 @@ fn rewrite(model: &[u8], depth_to_space: bool) -> Result<Option<(Vec<u8>, usize)
     for input in inputs.chain(&boundary) {
         *uses.entry(input.as_str()).or_default() += 1;
     }
+    let taken: HashSet<&str> = parsed
+        .iter()
+        .flat_map(|node| &node.outputs)
+        .chain(&boundary)
+        .chain(index.keys())
+        .map(String::as_str)
+        .collect();
     let mut nodes = Vec::with_capacity(parsed.len());
     let mut converted = 0;
     for node in &parsed {
         let replacement = if node.is_conv_transpose()? {
-            conv_transpose_as_conv(node, &mut initializers, &index, &uses, depth_to_space)?
+            conv_transpose_as_conv(
+                node,
+                &mut initializers,
+                &index,
+                &uses,
+                &taken,
+                depth_to_space,
+            )?
         } else {
             None
         };
@@ -687,7 +709,29 @@ fn rewrite(model: &[u8], depth_to_space: bool) -> Result<Option<(Vec<u8>, usize)
     Ok(Some((out, converted)))
 }
 
-pub fn optimized_model(model_path: &Path, use_gpu: bool) -> Option<Vec<u8>> {
+/// Opens the rewritten model, or the original (`None`) when there is no rewrite or ONNX Runtime refuses it.
+pub fn open_optimized<T, E: std::fmt::Display>(
+    model_path: &Path,
+    use_gpu: bool,
+    open: impl Fn(Option<&[u8]>) -> std::result::Result<T, E>,
+) -> std::result::Result<T, E> {
+    or_original(optimized_model(model_path, use_gpu), open)
+}
+
+fn or_original<T, E: std::fmt::Display>(
+    model: Option<Vec<u8>>,
+    open: impl Fn(Option<&[u8]>) -> std::result::Result<T, E>,
+) -> std::result::Result<T, E> {
+    if let Some(model) = model {
+        match open(Some(&model)) {
+            Ok(opened) => return Ok(opened),
+            Err(e) => log::warn!("Rewritten model not usable, opening the original: {e}"),
+        }
+    }
+    open(None)
+}
+
+fn optimized_model(model_path: &Path, use_gpu: bool) -> Option<Vec<u8>> {
     let depth_to_space = match use_gpu {
         false if cfg!(target_arch = "x86_64") => false,
         true if cfg!(target_os = "linux") => true,
