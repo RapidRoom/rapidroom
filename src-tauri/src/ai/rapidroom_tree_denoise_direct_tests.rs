@@ -58,8 +58,9 @@ fn openvino_without_the_plugin_matches_onnx_runtime_and_falls_back_to_it() {
     crate::ai::openvino_runtime::configure(&resources);
     let cpu = fs::read_to_string("/proc/cpuinfo").unwrap();
     println!(
-        "{}",
-        cpu.lines().find(|l| l.contains("model name")).unwrap()
+        "{}, bf16: {}",
+        cpu.lines().find(|l| l.contains("model name")).unwrap(),
+        cpu.contains("bf16")
     );
     let job = DenoiseJob::testing();
 
@@ -86,10 +87,10 @@ fn openvino_without_the_plugin_matches_onnx_runtime_and_falls_back_to_it() {
         assert!(off <= 0.001, "{}: {off}", model.name);
         if let Some(plugin) = plugin {
             assert_eq!(direct.profile, plugin.profile);
-            // The plugin calculates in bf16 on a processor that has it, the direct path never.
-            if !cpu.contains("bf16") {
-                assert!(ours == denoise(&plugin, &job).unwrap(), "{}", model.name);
-            }
+            // Both ask for f32, so this also holds on a processor with bf16.
+            let off = difference(&ours, &denoise(&plugin, &job).unwrap());
+            println!("{}: largest difference from the plugin {off}", model.name);
+            assert_eq!(off, 0., "{}", model.name);
         }
         println!(
             "{}: OpenVINO {:.4} s, ONNX Runtime {:.4} s per tile, largest difference {off:.5}",
