@@ -1294,7 +1294,7 @@ export default function SettingsPanel({
                           description={t('settings.general.xmpSyncDesc')}
                         >
                           <Switch
-                            checked={appSettings?.enableXmpSync ?? true}
+                            checked={appSettings?.enableXmpSync ?? false}
                             id="enable-xmp-sync-toggle"
                             onChange={(checked) => {
                               const newSettings = { ...appSettings, enableXmpSync: checked };
@@ -1319,7 +1319,7 @@ export default function SettingsPanel({
                         </SettingItem>
 
                         <AnimatePresence initial={false}>
-                          {(appSettings?.enableXmpSync ?? true) && (
+                          {(appSettings?.enableXmpSync ?? false) && (
                             <motion.div
                               initial={{ height: 0, opacity: 0 }}
                               animate={{ height: 'auto', opacity: 1 }}
