@@ -122,18 +122,10 @@
   },
   "contextMenus": {
     "albums": {
-      "confirmDeleteAlbum": "Confirm Delete Album",
-      "confirmDeleteGroupEmpty": "Confirm Delete Album Group",
-      "confirmDeleteGroupNested": "Confirm Delete Group & All Nested Albums",
-      "current": "{{name}} (Current)",
       "importLightroom": "Import Lightroom Catalog…",
       "lightroomCatalog": "Lightroom Catalog",
-      "newAlbumOrGroup": "New Album or Group",
       "relinkLightroom": "Relink Lightroom Folders…",
       "selectLightroomCatalog": "Select Lightroom Catalog"
-    },
-    "colors": {
-      "none": "None"
     },
     "dialogs": {
       "importXmpAdjustmentsTitle": "Import XMP Adjustments",
@@ -141,13 +133,10 @@
     },
     "editor": {
       "exportInstagram": "Export for Instagram",
-      "importXmpAdjustments": "Import XMP Adjustments",
-      "tagging": "Tagging"
+      "importXmpAdjustments": "Import XMP Adjustments"
     },
     "folders": {
-      "copyFolderHere": "Copy Folder Here",
       "importMatchingXmpSidecars": "Import XMP Adjustments",
-      "moveFolderHere": "Move Folder Here",
       "openTerminal": "Open Terminal Here"
     },
     "library": {
@@ -160,8 +149,6 @@
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
       "couldNotOpenTerminal": "Could not open a terminal: {{err}}",
-      "failedChangeIcon": "Failed to change icon: {{err}}",
-      "failedDelete": "Failed to delete: {{err}}",
       "failedImportLightroomCollections": "Failed to import Lightroom collections: {{err}}",
       "failedImportMatchingXmpSidecars": "Failed to import matching XMP sidecars: {{err}}",
       "failedImportXmpAdjustments": "Failed to import XMP adjustments: {{err}}",
@@ -171,10 +158,6 @@
       "failedMatchingXmpSidecars_other": "Matching XMP sidecars failed to import: {{count}}.",
       "failedMatchingXmpSidecars_two": "Matching XMP sidecars failed to import: {{count}}.",
       "failedMatchingXmpSidecars_zero": "Matching XMP sidecars failed to import: {{count}}.",
-      "failedMove": "Failed to move files: {{err}}",
-      "failedMoveError": "Failed to move: {{err}}",
-      "failedMoveInvalid": "Failed to move: Target group not found or invalid.",
-      "failedRemoveImages": "Failed to remove images: {{err}}",
       "importedLightroomCollections": "Imported Lightroom collections from {{name}}.",
       "importedMatchingXmpSidecars_few": "Imported matching XMP sidecars: {{count}}.",
       "importedMatchingXmpSidecars_many": "Imported matching XMP sidecars: {{count}}.",
@@ -385,16 +368,6 @@
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
     "highlightClipping": "Highlight clipping",
-    "history": {
-      "clear": "Clear History",
-      "clearFailed": "Couldn't clear the history: {{err}}",
-      "clearMessage": "All history steps of this photo will be deleted. Its current edits and snapshots stay.",
-      "clearProjectMessage": "All history steps of this project will be deleted. The project itself stays as it is.",
-      "empty": "No history yet",
-      "imported": "Imported Edits",
-      "initial": "Initial State",
-      "snapshotFromStep": "Create Snapshot from This Step"
-    },
     "masks": {
       "list": {
         "fold": "Fold the list",
@@ -456,21 +429,6 @@
       "unavailable": "Reference image unavailable"
     },
     "shadowClipping": "Shadow clipping",
-    "snapshots": {
-      "apply": "Apply",
-      "create": "New Snapshot",
-      "defaultName": "Snapshot {{number}}",
-      "delete": "Delete",
-      "deleteMessage": "This snapshot is removed from the photo.",
-      "deleteTitle": "Delete {{name}}?",
-      "empty": "No snapshots yet",
-      "failed": "Snapshot action failed: {{err}}",
-      "historyLabel": "Snapshot: {{name}}",
-      "rename": "Rename",
-      "title": "Snapshots",
-      "update": "Update with Current Settings",
-      "virtualCopy": "Create Virtual Copy"
-    },
     "toolbar": {
       "tooltips": {
         "referenceView": "Reference View (Shift+R)",
@@ -622,59 +580,15 @@
       "editNotSaved": "Card mode is read-only: edits stay in memory and aren't saved to the card. Import the photo to keep them.",
       "opened": "Card opened read-only. RapidRoom won't change anything on it; import photos to keep your edits."
     },
-    "culling": {
-      "fewerSideBySide": "Show fewer images side by side",
-      "moreSideBySide": "Show more images side by side",
-      "removeFromComparison": "Remove from comparison and deselect",
-      "shownOfSelected": "Showing {{shown}} of {{total}} selected",
-      "undoRemove": "Undo removal"
-    },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
     },
-    "duplicates": {
-      "actions": {
-        "keep": "Keep {{name}}",
-        "reject": "Reject {{name}}"
-      },
-      "allResolved": "No duplicates left in this view",
-      "found_few": "{{count}} groups of duplicates in {{name}}",
-      "found_many": "{{count}} groups of duplicates in {{name}}",
-      "found_one": "{{count}} group of duplicates in {{name}}",
-      "found_other": "{{count}} groups of duplicates in {{name}}",
-      "found_two": "{{count}} groups of duplicates in {{name}}",
-      "found_zero": "{{count}} groups of duplicates in {{name}}",
-      "groups_few": "{{count}} groups",
-      "groups_many": "{{count}} groups",
-      "groups_one": "{{count}} group",
-      "groups_other": "{{count}} groups",
-      "groups_two": "{{count}} groups",
-      "groups_zero": "{{count}} groups",
-      "keep": "Keep",
-      "keepTooltip": "Flag this photo as a pick and the others in the group as rejected",
-      "menu": {
-        "clear": "Clear results",
-        "find": "Find Duplicates…"
-      },
-      "none": "No duplicates in {{name}}",
-      "photos_few": "{{count}} photos",
-      "photos_many": "{{count}} photos",
-      "photos_one": "{{count}} photo",
-      "photos_other": "{{count}} photos",
-      "photos_two": "{{count}} photos",
-      "photos_zero": "{{count}} photos",
-      "reject": "Reject",
-      "show": "Show",
-      "title": "Duplicates"
-    },
     "filters": {
-      "clearAll": "Clear All",
       "dateMismatch": "Date differs from folder",
       "flag": {
         "unflagged": "Unflagged"
       },
-      "or": "or",
       "rating": {
         "fourOnly": "4 only",
         "matchAtLeastTooltip": "Showing this rating and higher. Click to show only this rating.",
@@ -691,9 +605,6 @@
         "title": "Filter by Sharpness"
       }
     },
-    "folders": {
-      "none": "No library folders"
-    },
     "header": {
       "search": {
         "editFilter": "Edit filter {{filter}}",
@@ -704,45 +615,6 @@
       "complete": "Import Complete!",
       "failed": "Import Failed!",
       "progress": "Importing... ({{current}}/{{total}})"
-    },
-    "importCatalog": {
-      "cancel": "Cancel",
-      "done": "Import finished.",
-      "doneDetail": "Photos: {{photos}} · Albums: {{albums}} · New keywords: {{keywords}}",
-      "fileTypes": {
-        "captureone": "Capture One session or catalog",
-        "darktable": "darktable library",
-        "digikam": "digiKam database",
-        "lightroom": "Lightroom catalog"
-      },
-      "heading": "Import from Another App",
-      "import": "Import",
-      "keepSynced": "Keep in sync with Lightroom",
-      "keepSyncedTooltip": "RapidRAW picks up changes to this catalog whenever Lightroom has it closed. With the RapidRAW plugin in Lightroom, changes made here go back to the catalog too.",
-      "menu": {
-        "anotherApp": "Import from Another App…"
-      },
-      "showPhotos": "Show Photos",
-      "startFromEdits": "Start from Lightroom's edits",
-      "startFromEditsTooltip": "Photos not yet edited in RapidRAW start from their Lightroom edits, including crop and straighten. Masks, spot removal, lens corrections and camera profiles don't carry over.",
-      "synced_few": "{{count}} changes from {{name}} applied",
-      "synced_many": "{{count}} changes from {{name}} applied",
-      "synced_one": "{{count}} change from {{name}} applied",
-      "synced_other": "{{count}} changes from {{name}} applied",
-      "synced_two": "{{count}} changes from {{name}} applied",
-      "synced_zero": "{{count}} changes from {{name}} applied",
-      "title": {
-        "captureone": "Import from Capture One",
-        "darktable": "Import from darktable",
-        "digikam": "Import from digiKam",
-        "lightroom": "Import from Lightroom"
-      },
-      "warnings_few": "{{count}} warnings",
-      "warnings_many": "{{count}} warnings",
-      "warnings_one": "{{count}} warning",
-      "warnings_other": "{{count}} warnings",
-      "warnings_two": "{{count}} warnings",
-      "warnings_zero": "{{count}} warnings"
     },
     "items": {
       "dateMismatch": "Capture date differs from folder",
@@ -756,203 +628,7 @@
     },
     "jobs": {
       "kinds": {
-        "aiTagging": "AI tagging",
-        "keywordRewrite": "Keyword update",
-        "keywordSuggestions": "Keyword suggestions",
-        "libraryScan": "Library scan",
         "searchIndex": "Search index"
-      }
-    },
-    "keywording": {
-      "add": "Add keyword",
-      "addToSet": "Add to Keyword Set",
-      "dismiss": "Dismiss suggestion",
-      "editSets": "Edit keyword sets…",
-      "implied": "{{keyword}} · implied by a nested keyword",
-      "keywordSets": "Keyword sets",
-      "noSuggestions": "No suggestions",
-      "none": "No keywords",
-      "painter": "Keyword painter",
-      "painterArmed": "Keyword painter · {{keyword}}",
-      "partialTooltip": "{{keyword}} · on {{fits}} of {{total}} photos",
-      "placeholder": "Add keyword...",
-      "remove": "Remove {{keyword}}",
-      "removeKeyword": "Remove",
-      "setName": "Set {{number}}",
-      "sets": {
-        "cancel": "Cancel",
-        "clear": "Clear",
-        "deleteSet": "Delete set",
-        "name": "Set name",
-        "newSet": "New set",
-        "save": "Save",
-        "slot": "Keyword {{number}}",
-        "title": "Keyword Sets"
-      },
-      "suggest": "Suggest keywords",
-      "suggestFailed": "Keyword suggestions failed: {{error}}",
-      "suggestionCount": "{{keyword}} · {{fits}} of {{total}}",
-      "title": "Keywords",
-      "undo": {
-        "added_few": "Added {{name}} to {{count}} photos",
-        "added_many": "Added {{name}} to {{count}} photos",
-        "added_one": "Added {{name}} to {{count}} photo",
-        "added_other": "Added {{name}} to {{count}} photos",
-        "added_two": "Added {{name}} to {{count}} photos",
-        "added_zero": "Added {{name}} to {{count}} photos",
-        "painted_few": "Keyword painter · {{name}}: {{count}} photos",
-        "painted_many": "Keyword painter · {{name}}: {{count}} photos",
-        "painted_one": "Keyword painter · {{name}}: {{count}} photo",
-        "painted_other": "Keyword painter · {{name}}: {{count}} photos",
-        "painted_two": "Keyword painter · {{name}}: {{count}} photos",
-        "painted_zero": "Keyword painter · {{name}}: {{count}} photos",
-        "remove_few": "Remove {{name}} from {{count}} photos",
-        "remove_many": "Remove {{name}} from {{count}} photos",
-        "remove_one": "Remove {{name}} from {{count}} photo",
-        "remove_other": "Remove {{name}} from {{count}} photos",
-        "remove_two": "Remove {{name}} from {{count}} photos",
-        "remove_zero": "Remove {{name}} from {{count}} photos",
-        "removed_few": "Removed {{name}} from {{count}} photos",
-        "removed_many": "Removed {{name}} from {{count}} photos",
-        "removed_one": "Removed {{name}} from {{count}} photo",
-        "removed_other": "Removed {{name}} from {{count}} photos",
-        "removed_two": "Removed {{name}} from {{count}} photos",
-        "removed_zero": "Removed {{name}} from {{count}} photos"
-      },
-      "useAsPainter": "Use as Painter"
-    },
-    "navigator": {
-      "actions": {
-        "addFolder": "Add {{name}} to the library",
-        "addToAlbum_few": "Add {{count}} photos to {{name}}",
-        "addToAlbum_many": "Add {{count}} photos to {{name}}",
-        "addToAlbum_one": "Add {{count}} photo to {{name}}",
-        "addToAlbum_other": "Add {{count}} photos to {{name}}",
-        "addToAlbum_two": "Add {{count}} photos to {{name}}",
-        "addToAlbum_zero": "Add {{count}} photos to {{name}}",
-        "assignKeyword_few": "Assign {{name}} to {{count}} photos",
-        "assignKeyword_many": "Assign {{name}} to {{count}} photos",
-        "assignKeyword_one": "Assign {{name}} to {{count}} photo",
-        "assignKeyword_other": "Assign {{name}} to {{count}} photos",
-        "assignKeyword_two": "Assign {{name}} to {{count}} photos",
-        "assignKeyword_zero": "Assign {{name}} to {{count}} photos",
-        "changeIcon": "Change the icon of {{name}}",
-        "colorLabel_few": "Change the color label of {{count}} photos",
-        "colorLabel_many": "Change the color label of {{count}} photos",
-        "colorLabel_one": "Change the color label of {{count}} photo",
-        "colorLabel_other": "Change the color label of {{count}} photos",
-        "colorLabel_two": "Change the color label of {{count}} photos",
-        "colorLabel_zero": "Change the color label of {{count}} photos",
-        "copy": "Copy {{name}}",
-        "copyFiles_few": "Copy {{count}} files to {{name}}",
-        "copyFiles_many": "Copy {{count}} files to {{name}}",
-        "copyFiles_one": "Copy {{count}} file to {{name}}",
-        "copyFiles_other": "Copy {{count}} files to {{name}}",
-        "copyFiles_two": "Copy {{count}} files to {{name}}",
-        "copyFiles_zero": "Copy {{count}} files to {{name}}",
-        "create": "Create {{name}}",
-        "delete": "Delete {{name}}",
-        "edit": "Edit {{name}}",
-        "flag_few": "Change the flag of {{count}} photos",
-        "flag_many": "Change the flag of {{count}} photos",
-        "flag_one": "Change the flag of {{count}} photo",
-        "flag_other": "Change the flag of {{count}} photos",
-        "flag_two": "Change the flag of {{count}} photos",
-        "flag_zero": "Change the flag of {{count}} photos",
-        "merge": "Merge {{name}} into {{target}}",
-        "move": "Move {{name}}",
-        "moveFiles_few": "Move {{count}} files to {{name}}",
-        "moveFiles_many": "Move {{count}} files to {{name}}",
-        "moveFiles_one": "Move {{count}} file to {{name}}",
-        "moveFiles_other": "Move {{count}} files to {{name}}",
-        "moveFiles_two": "Move {{count}} files to {{name}}",
-        "moveFiles_zero": "Move {{count}} files to {{name}}",
-        "rating_few": "Change the rating of {{count}} photos",
-        "rating_many": "Change the rating of {{count}} photos",
-        "rating_one": "Change the rating of {{count}} photo",
-        "rating_other": "Change the rating of {{count}} photos",
-        "rating_two": "Change the rating of {{count}} photos",
-        "rating_zero": "Change the rating of {{count}} photos",
-        "removeFolder": "Remove {{name}} from the library",
-        "removeFromAlbum_few": "Remove {{count}} photos from {{name}}",
-        "removeFromAlbum_many": "Remove {{count}} photos from {{name}}",
-        "removeFromAlbum_one": "Remove {{count}} photo from {{name}}",
-        "removeFromAlbum_other": "Remove {{count}} photos from {{name}}",
-        "removeFromAlbum_two": "Remove {{count}} photos from {{name}}",
-        "removeFromAlbum_zero": "Remove {{count}} photos from {{name}}",
-        "rename": "Rename {{name}}"
-      },
-      "alreadyInAlbum": "Already in {{name}}",
-      "cancelJob": "Cancel",
-      "cantMoveFolder": "Can't move {{name}} there",
-      "failed": "Couldn't finish this: {{err}}",
-      "fileOffline": "This file is offline.",
-      "folderState": {
-        "scanning": "Scanning"
-      },
-      "menu": {
-        "addToFilter": "Add to Filter",
-        "addToTarget": "Add to {{name}}",
-        "assignToSelection_few": "Assign to {{count}} Selected Photos",
-        "assignToSelection_many": "Assign to {{count}} Selected Photos",
-        "assignToSelection_one": "Assign to Selected Photo",
-        "assignToSelection_other": "Assign to {{count}} Selected Photos",
-        "assignToSelection_two": "Assign to {{count}} Selected Photos",
-        "assignToSelection_zero": "Assign to {{count}} Selected Photos",
-        "deleteKeyword": "Delete Keyword",
-        "editSynonyms": "Edit Synonyms…",
-        "exportParents": "Export Parent Keywords",
-        "exportRules": "Export Rules",
-        "exportSynonyms": "Export Synonyms",
-        "includeOnExport": "Include on Export",
-        "mergeHere": "Merge Here",
-        "mergeInto": "Merge Into",
-        "moveTo": "Move To",
-        "newKeyword": "New Keyword",
-        "newKeywordHere": "New Keyword Here…",
-        "private": "Private",
-        "redoAction": "Redo {{action}}",
-        "renameKeyword": "Rename Keyword…",
-        "rescan": "Rescan",
-        "setTargetAlbum": "Set as Target Album",
-        "showPhotos": "Show Photos",
-        "topLevel": "Top Level",
-        "undoAction": "Undo {{action}}"
-      },
-      "modals": {
-        "editSynonyms": "Synonyms for {{name}}",
-        "keywordPlaceholder": "Keyword name",
-        "newKeyword": "New Keyword",
-        "renameKeyword": "Rename Keyword",
-        "synonymPlaceholder": "Synonym"
-      },
-      "sections": {
-        "browseBy": "Browse by",
-        "keywords": "Keywords",
-        "library": "Library"
-      },
-      "synonyms": "Synonyms: {{list}}",
-      "targetAlbum": "Target album",
-      "undo": {
-        "addedToAlbum_few": "Added {{count}} photos to {{name}}",
-        "addedToAlbum_many": "Added {{count}} photos to {{name}}",
-        "addedToAlbum_one": "Added {{count}} photo to {{name}}",
-        "addedToAlbum_other": "Added {{count}} photos to {{name}}",
-        "addedToAlbum_two": "Added {{count}} photos to {{name}}",
-        "addedToAlbum_zero": "Added {{count}} photos to {{name}}",
-        "deleted": "Deleted {{name}}",
-        "merged": "Merged {{name}} into {{target}}",
-        "redo": "Redo",
-        "redone": "Redone: {{action}}",
-        "removedFolder": "Removed {{name}} from the library",
-        "undone": "Undone: {{action}}"
-      },
-      "views": {
-        "all": "All photos",
-        "offline": "Offline",
-        "quick": "Quick album",
-        "recentlyAdded": "Recently added",
-        "recentlyEdited": "Recently edited"
       }
     },
     "offline": {
@@ -1008,58 +684,6 @@
       "previous": "Previous photo",
       "seconds": "{{seconds}} s",
       "title": "Presentation"
-    },
-    "review": {
-      "allReviewed": "Nothing left to review in this view",
-      "best": "Best",
-      "culling": "Culling",
-      "reasons": {
-        "blurry": "Blurry photos",
-        "capture": "Same capture",
-        "closedEyes": "Closed eyes",
-        "fingerprint": "Identical files",
-        "similar": "Similar shots"
-      },
-      "rejectSuggested_few": "Reject {{count}} suggested photos",
-      "rejectSuggested_many": "Reject {{count}} suggested photos",
-      "rejectSuggested_one": "Reject {{count}} suggested photo",
-      "rejectSuggested_other": "Reject {{count}} suggested photos",
-      "rejectSuggested_two": "Reject {{count}} suggested photos",
-      "rejectSuggested_zero": "Reject {{count}} suggested photos",
-      "score": "Score {{score}}",
-      "sharpness": "Sharpness {{sharpness}}"
-    },
-    "smartAlbum": {
-      "addGroup": "Add group",
-      "addRule": "Add rule",
-      "and": "and",
-      "cancel": "Cancel",
-      "clearValue": "Clear",
-      "create": "Create",
-      "editTitle": "Edit Smart Album",
-      "goToFolder": "Go to Folder",
-      "matches_few": "{{count}} photos match",
-      "matches_many": "{{count}} photos match",
-      "matches_one": "{{count}} photo matches",
-      "matches_other": "{{count}} photos match",
-      "matches_two": "{{count}} photos match",
-      "matches_zero": "{{count}} photos match",
-      "namePlaceholder": "Smart album name",
-      "newTitle": "New Smart Album",
-      "query": "Query",
-      "queryOnly": "This query has no rule view",
-      "quick": {
-        "noKeywords": "No keywords",
-        "unedited": "Unedited"
-      },
-      "removeGroup": "Remove group",
-      "removeRule": "Remove rule",
-      "rules": "Rules",
-      "save": "Save as Smart Album…",
-      "saveChanges": "Save",
-      "values": {
-        "raw": "RAW"
-      }
     },
     "smartAlbums": {
       "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
@@ -1141,14 +765,6 @@
       "polygon": "Polygon"
     }
   },
-  "metadata": {
-    "iptc": {
-      "details": "Title, Creator & Location",
-      "location": "Location",
-      "mixed": "Mixed",
-      "title": "Description"
-    }
-  },
   "modals": {
     "cardImport": {
       "alreadyImported": "Imported",
@@ -1191,9 +807,6 @@
       "noChanges": "This edit matches the photo’s defaults.",
       "noFolder": "No folder",
       "saveFailed": "Could not save this preset."
-    },
-    "culling": {
-      "done": "Done"
     },
     "denoise": {
       "batchProgressText": "Denoising {{current}} of {{total}}...",
@@ -1596,45 +1209,6 @@
         "toggle_window_fullscreen": "Toggle window fullscreen"
       }
     },
-    "library": {
-      "description": "Sharing ratings, labels and keywords with other apps through XMP files, and albums too with Lightroom Classic.",
-      "importDescription": "Brings ratings, labels, keywords and albums over from Lightroom Classic, Capture One, darktable or digiKam.",
-      "lightroom": {
-        "applying": "Lightroom is applying changes…",
-        "chooseFolder": "Choose the Lightroom Modules folder",
-        "closeLightroom": "Lightroom has this catalog open. Its changes are read once Lightroom is closed.",
-        "description": "Sends ratings, flags, color labels, keywords and albums back to imported Lightroom Classic catalogs.",
-        "failed_few": "{{count}} changes Lightroom couldn't apply",
-        "failed_many": "{{count}} changes Lightroom couldn't apply",
-        "failed_one": "{{count}} change Lightroom couldn't apply",
-        "failed_other": "{{count}} changes Lightroom couldn't apply",
-        "failed_two": "{{count}} changes Lightroom couldn't apply",
-        "failed_zero": "{{count}} changes Lightroom couldn't apply",
-        "install": "Install Lightroom Plugin…",
-        "installed": "Plugin installed in {{path}}. It loads the next time Lightroom starts.",
-        "lastRead": "read from Lightroom {{date}}",
-        "missing_few": "{{count}} photos not in this catalog",
-        "missing_many": "{{count}} photos not in this catalog",
-        "missing_one": "{{count}} photo not in this catalog",
-        "missing_other": "{{count}} photos not in this catalog",
-        "missing_two": "{{count}} photos not in this catalog",
-        "missing_zero": "{{count}} photos not in this catalog",
-        "neverApplied": "No changes sent yet",
-        "pluginMissing": "Lightroom plugin not installed",
-        "stopSyncing": "Stop Syncing",
-        "stopSyncingMessage": "RapidRAW stops reading changes from {{name}} and stops sending changes to it. Photos, keywords and albums that were already imported stay.",
-        "syncNow": "Sync Now",
-        "title": "Lightroom Classic",
-        "upToDate": "Up to date · last applied {{date}}",
-        "waiting_few": "{{count}} changes waiting for Lightroom",
-        "waiting_many": "{{count}} changes waiting for Lightroom",
-        "waiting_one": "{{count}} change waiting for Lightroom",
-        "waiting_other": "{{count}} changes waiting for Lightroom",
-        "waiting_two": "{{count}} changes waiting for Lightroom",
-        "waiting_zero": "{{count}} changes waiting for Lightroom"
-      },
-      "title": "Library"
-    },
     "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
     "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "processing": {
@@ -1656,32 +1230,12 @@
       "clearAiTagsDesc": "This will remove all AI-generated tags from your .rrdata files in all active root folders. User-added tags will be kept.",
       "clearAiTagsTitle": "Clear AI Tags",
       "clearAllTagsDesc": "This will remove all AI-generated and user-added tags from your .rrdata files in all active root folders. Color labels will be kept.",
-      "clearAllTagsTitle": "Clear All Tags",
-      "exportList": "Export…",
-      "importList": "Import…",
-      "keywordList": "Keyword List",
-      "keywordListDesc": "Imports or exports your keywords as a text file in the format Lightroom Classic uses.",
-      "listExported": "Keyword list exported",
-      "listFile": "Keyword list",
-      "listImported_few": "{{count}} new keywords imported",
-      "listImported_many": "{{count}} new keywords imported",
-      "listImported_one": "{{count}} new keyword imported",
-      "listImported_other": "{{count}} new keywords imported",
-      "listImported_two": "{{count}} new keywords imported",
-      "listImported_zero": "{{count}} new keywords imported",
-      "maxAiTags": "Maximum AI Tags",
-      "maxAiTagsDesc": "The most tags AI tagging adds to one photo."
+      "clearAllTagsTitle": "Clear All Tags"
     },
     "thanks": {
       "list": {
-        "deepfilternet": "For the speech enhancement model that separates voices from background noise in video audio (MIT/Apache-2.0).",
-        "demucs": "For the Hybrid Transformer Demucs model that separates music into drums, bass, vocals and other instruments (MIT).",
-        "depthAnything3": "For the monocular depth model behind the surface normals of the Relight effect and the Ken Burns 3D Camera (Apache-2.0).",
         "u2net": "For providing the robust architecture used for the AI sky and foreground detection capabilities."
       }
-    },
-    "themes": {
-      "system": "System"
     },
     "view": {
       "always": "Always",
@@ -1761,85 +1315,6 @@
         "scopeSelectedMask": "Scopes: selected mask only",
         "scopeWholeImage": "Scopes: whole image"
       }
-    }
-  },
-  "video": {
-    "audio": {
-      "loudnessLimited": "Some clips stay below the target because their volume is already at the maximum.",
-      "loudnessUnmeasured": "Some clips are too short or too quiet to measure.",
-      "separating": "Separating… {{percent}}%",
-      "separation": "Separation",
-      "separationFailed": "Could not separate this audio.",
-      "separationModes": {
-        "instruments": "Instruments",
-        "voice": "Voice"
-      },
-      "separationTips": {
-        "instruments": "Separates music into drums, bass, vocals and other instruments",
-        "voice": "Separates speech from background noise"
-      }
-    },
-    "export": {
-      "waiting_few": "Waiting for originals · {{count}} clips offline",
-      "waiting_many": "Waiting for originals · {{count}} clips offline",
-      "waiting_one": "Waiting for originals · {{count}} clip offline",
-      "waiting_other": "Waiting for originals · {{count}} clips offline",
-      "waiting_two": "Waiting for originals · {{count}} clips offline",
-      "waiting_zero": "Waiting for originals · {{count}} clips offline"
-    },
-    "history": {
-      "speed_few": "Change Speed",
-      "speed_many": "Change Speed",
-      "speed_one": "Change Speed",
-      "speed_other": "Change Speed",
-      "speed_two": "Change Speed",
-      "speed_zero": "Change Speed",
-      "transition_few": "Edit Transition",
-      "transition_many": "Edit Transition",
-      "transition_one": "Edit Transition",
-      "transition_other": "Edit Transition",
-      "transition_two": "Edit Transition",
-      "transition_zero": "Edit Transition"
-    },
-    "inspector": {
-      "channelModes": {
-        "left": "Left",
-        "mono": "Mono",
-        "right": "Right",
-        "stereo": "Stereo"
-      },
-      "channels": "Channels",
-      "duckFade": "Duck Fade",
-      "eq": {
-        "highMid": "High Mids",
-        "lowMid": "Low Mids"
-      }
-    },
-    "montage": {
-      "camera": {
-        "moves": {
-          "float": "Float",
-          "orbitLeft": "Orbit Left",
-          "orbitRight": "Orbit Right",
-          "pullOut": "Pull Out",
-          "pushIn": "Push In",
-          "rise": "Rise",
-          "swoop": "Swoop",
-          "vertigo": "Vertigo"
-        },
-        "parallax": "Parallax",
-        "pivot": "Pivot",
-        "push": "Push",
-        "title": "3D Camera",
-        "zoom": "Zoom"
-      }
-    },
-    "timeline": {
-      "normalizeLoudness": "Normalize Loudness",
-      "renameTrack": "Rename Track",
-      "splitChannels": "Split Channels",
-      "trimLinkedHint": "Drag to trim, {{alt}}+drag to roll, {{shift}}+drag to trim only this clip",
-      "volumeHint": "Drag to change the volume, {{alt}}+click to add or remove a keyframe"
     }
   },
   "windowControls": {
