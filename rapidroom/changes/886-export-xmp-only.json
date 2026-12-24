@@ -1,0 +1,13 @@
+{
+  "id": "886-export-xmp-only",
+  "title": "Exports contain the rating, keywords and texts of photos that only have an .xmp",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A photo rated or described in another program, and never changed in RapidRoom, was exported without its rating, label, flag, keywords, title, caption, creator, copyright and location. Exports now contain what the library shows, also from the command line, where RapidRoom reads the .xmp itself. \"Overwrite if changed\" exports such a photo again when its .xmp changed. The {rating}, {stars} and {label} parts of file names use the same values, and a denoised copy, a duplicate and a file that comes back from another app keep them. With XMP sync off, the .xmp is ignored, as in the library."
+}

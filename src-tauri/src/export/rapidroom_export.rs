@@ -351,7 +351,7 @@ pub(crate) fn load_export_sidecar(
         } => !is_current_edit || active_adjustments.is_none(),
         ExportAdjustmentsMode::GlobalOverride(_) => false,
     };
-    if uses_fresh_sidecar {
+    let metadata = if uses_fresh_sidecar {
         let lens_db = crate::adjustments::lens_correction::database();
         crate::library::sidecars::load_sidecar_with_raw_defaults(
             sidecar_path,
@@ -361,7 +361,8 @@ pub(crate) fn load_export_sidecar(
         )
     } else {
         crate::metadata::sidecar::load_sidecar_with_camera_crop(sidecar_path, source_path)
-    }
+    };
+    crate::metadata::xmp::rapidroom::with_shown_values(source_path, sidecar_path, metadata)
 }
 
 pub(crate) fn resolve_instagram_framing(

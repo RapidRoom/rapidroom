@@ -190,6 +190,12 @@ pub(crate) fn duplicate_file_on_disk_with(
             fs::copy(&source_history, history_path(&dest_sidecar_path))
                 .map_err(|e| e.to_string())?;
         }
+    } else {
+        crate::metadata::sidecar::copy_xmp_only_values(
+            &source_sidecar_path,
+            &crate::metadata::sidecar::get_primary_sidecar_path(&dest_path),
+        )
+        .map_err(|e| e.to_string())?;
     }
 
     let mut source_rrexif_name = source_path.file_name().unwrap().to_os_string();
