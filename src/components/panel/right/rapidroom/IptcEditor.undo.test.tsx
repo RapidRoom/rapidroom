@@ -9,12 +9,16 @@ import { forgetLibraryChanges, nextLibraryUndo } from '../../../../utils/library
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const enter = async (input: HTMLInputElement, text: string) => {
+const type = async (input: HTMLInputElement, text: string) => {
   await act(async () => input.focus());
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
+};
+
+const enter = async (input: HTMLInputElement, text: string) => {
+  await type(input, text);
   await act(async () => input.blur());
 };
 
@@ -42,4 +46,25 @@ it('undoing an entry tells a field that was never filled from one that was clear
   await act(async () => root.unmount());
   node.remove();
   forgetLibraryChanges();
+});
+
+it('a text that loads after the field has focus, or an entry left with Escape, is not saved as cleared', async () => {
+  invoke.mockClear();
+  let load = (_metas: unknown) => {};
+  mockCommand('load_meta_for_paths', () => new Promise((resolve) => (load = resolve)));
+  const node = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(node);
+  await act(async () => root.render(<IptcEditor targetPaths={['/a.jpg']} />));
+  const title = node.querySelector('input')!;
+  await act(async () => title.focus());
+  await act(async () => load({ '/a.jpg': { title: 'Harbour' } }));
+  await act(async () => title.blur());
+  expect(title.value).toBe('Harbour');
+
+  await type(title, '');
+  await act(async () => title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  expect(title.value).toBe('Harbour');
+  expect(invoke).toHaveBeenCalledTimes(1);
+  await act(async () => root.unmount());
+  node.remove();
 });

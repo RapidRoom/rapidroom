@@ -5,7 +5,7 @@ use crate::metadata::exif_processing::{
 };
 use crate::metadata::export_privacy::ExportMetadataPrivacy;
 use crate::metadata::rapidroom_cleared_texts::{
-    cleared_texts, drop_exif_texts, without_cleared_texts,
+    cleared_description, cleared_in_export, drop_exif_texts, without_cleared_texts,
 };
 use crate::metadata::sidecar::{Gps, ImageMetadata, Location};
 use crate::metadata::xmp;
@@ -688,6 +688,7 @@ pub struct ExportXmp {
     copyright: Option<String>,
     location: Option<Location>,
     cleared: Vec<String>,
+    cleared_description: Option<String>,
 }
 
 fn meta_text(value: &str) -> Option<String> {
@@ -722,7 +723,7 @@ impl ExportXmp {
         let withheld = tree
             .as_deref()
             .map(|tree| export_keywords::withheld(&meta.keywords, tree));
-        let cleared = cleared_texts(meta);
+        let cleared = cleared_in_export(metadata);
         let edited_exif = |field: &str, key: &str| {
             edited_exif(metadata, key).filter(|_| cleared.iter().all(|name| name != field))
         };
@@ -746,6 +747,7 @@ impl ExportXmp {
                 .clone()
                 .filter(|location| !location.is_empty()),
             cleared,
+            cleared_description: cleared_description(metadata),
         }
     }
 
@@ -881,7 +883,9 @@ fn export_xmp_sources<'a>(
         source_xmp = source_xmp.and_then(|packet| without_keywords_and_people(&packet));
     }
     if !xmp.cleared.is_empty() {
-        source_xmp = source_xmp.and_then(|packet| without_cleared_texts(&packet, &xmp.cleared));
+        source_xmp = source_xmp.and_then(|packet| {
+            without_cleared_texts(&packet, &xmp.cleared, xmp.cleared_description.as_deref())
+        });
     }
     (xmp, source_xmp)
 }

@@ -1,17 +1,19 @@
 //! Title, caption, creator and copyright that were cleared in the app (#884). The source file
 //! still has the old text, so `Meta::cleared` remembers the clear and exports leave the text out.
 
-use crate::metadata::sidecar::Meta;
-use crate::metadata::xmp_dom;
+use crate::metadata::sidecar::{ImageMetadata, Meta};
+use crate::metadata::xmp_dom::{self, PhotoProperty};
 use little_exif::ifd::ExifTagGroup;
 use little_exif::metadata::Metadata;
 
 const DC: (&str, &str) = ("http://purl.org/dc/elements/1.1/", "dc");
 const TIFF: (&str, &str) = ("http://ns.adobe.com/tiff/1.0/", "tiff");
 const EXIF: (&str, &str) = ("http://ns.adobe.com/exif/1.0/", "exif");
+const EXIF_EX: (&str, &str) = ("http://cipa.jp/exif/1.0/", "exifEX");
 const ACDSEE: (&str, &str) = ("http://ns.acdsee.com/iptc/1.0/", "acdsee");
 
 const IPTC_BLOCKS: [u16; 2] = [0x83BB, 0x8649];
+const DESCRIPTION: &str = "description";
 
 struct Text {
     name: &'static str,
@@ -19,26 +21,21 @@ struct Text {
     xmp: &'static [((&'static str, &'static str), &'static str)],
 }
 
-/// Where the source can hold each text. ImageDescription is under both title and caption: the
-/// metadata panel shows it as the title, and exports write the caption to it.
-static TEXTS: [Text; 4] = [
+/// Where the source can hold each text. ImageDescription is on its own: the metadata panel shows
+/// it as the title, and exports write the caption to it.
+static TEXTS: [Text; 5] = [
     Text {
         name: "title",
-        // ImageDescription, ImageTitle, XPTitle
-        exif: &[0x010E, 0xA436, 0x9C9B],
-        xmp: &[
-            (DC, "title"),
-            (TIFF, "ImageDescription"),
-            (ACDSEE, "caption"),
-        ],
+        // ImageTitle, XPTitle
+        exif: &[0xA436, 0x9C9B],
+        xmp: &[(DC, "title"), (EXIF_EX, "ImageTitle"), (ACDSEE, "caption")],
     },
     Text {
         name: "caption",
-        // ImageDescription, UserComment, XPComment, XPSubject
-        exif: &[0x010E, 0x9286, 0x9C9C, 0x9C9F],
+        // UserComment, XPComment, XPSubject
+        exif: &[0x9286, 0x9C9C, 0x9C9F],
         xmp: &[
             (DC, "description"),
-            (TIFF, "ImageDescription"),
             (EXIF, "UserComment"),
             (ACDSEE, "notes"),
         ],
@@ -47,12 +44,22 @@ static TEXTS: [Text; 4] = [
         name: "creator",
         // Artist, Photographer, XPAuthor
         exif: &[0x013B, 0xA437, 0x9C9D],
-        xmp: &[(DC, "creator"), (TIFF, "Artist"), (ACDSEE, "author")],
+        xmp: &[
+            (DC, "creator"),
+            (TIFF, "Artist"),
+            (EXIF_EX, "Photographer"),
+            (ACDSEE, "author"),
+        ],
     },
     Text {
         name: "copyright",
         exif: &[0x8298],
         xmp: &[(DC, "rights"), (TIFF, "Copyright")],
+    },
+    Text {
+        name: DESCRIPTION,
+        exif: &[0x010E],
+        xmp: &[(TIFF, "ImageDescription")],
     },
 ];
 
@@ -69,7 +76,8 @@ pub fn cleared_texts(meta: &Meta) -> Vec<String> {
             "title" => &meta.title,
             "caption" => &meta.caption,
             "creator" => &meta.creator,
-            _ => &meta.copyright,
+            "copyright" => &meta.copyright,
+            _ => return false,
         }
         .trim()
         .is_empty()
@@ -79,6 +87,37 @@ pub fn cleared_texts(meta: &Meta) -> Vec<String> {
         .filter(|name| is_blank(name))
         .map(str::to_string)
         .collect()
+}
+
+/// What an export leaves out: the cleared texts, and ImageDescription with the title or the
+/// caption. It stays while the panel still shows it as the title.
+pub fn cleared_in_export(metadata: &ImageMetadata) -> Vec<String> {
+    let mut cleared = cleared_texts(&metadata.meta);
+    let is_cleared = |name: &str| cleared.iter().any(|known| known == name);
+    let shown_as_title = metadata.meta.title.trim().is_empty()
+        && metadata
+            .exif
+            .as_ref()
+            .is_some_and(|exif| exif.contains_key("ImageDescription"));
+    if is_cleared("title") || (is_cleared("caption") && !shown_as_title) {
+        cleared.push(DESCRIPTION.to_string());
+    }
+    cleared
+}
+
+/// The cleared title, if the panel took it from ImageDescription and shows no caption with the same
+/// text. Many programs write the caption to that tag, so the source's XMP caption can repeat it.
+pub fn cleared_description(metadata: &ImageMetadata) -> Option<String> {
+    let text = |key: &str| {
+        let text = metadata.exif.as_ref()?.get(key)?;
+        Some(text.trim().trim_matches('"').trim())
+    };
+    let title = text("ImageDescription").filter(|title| !title.is_empty())?;
+    let cleared = cleared_texts(&metadata.meta);
+    (cleared.iter().any(|name| name == "title")
+        && metadata.meta.caption.trim().is_empty()
+        && text("UserComment") != Some(title))
+    .then(|| title.to_string())
 }
 
 /// A cleared text stays listed until it is filled again. The other names in `Meta::cleared`
@@ -119,8 +158,21 @@ pub fn drop_exif_texts(metadata: &mut Metadata, cleared: &[String]) {
 }
 
 /// `None` when the packet can't be read, because the text could still be in it.
-pub fn without_cleared_texts(packet: &str, cleared: &[String]) -> Option<String> {
-    let properties: Vec<_> = listed(cleared).flat_map(|text| text.xmp).collect();
+pub fn without_cleared_texts(
+    packet: &str,
+    cleared: &[String],
+    description: Option<&str>,
+) -> Option<String> {
+    let packet = packet.trim_end_matches('\0');
+    let mut cleared = cleared.to_vec();
+    if description.is_some_and(|text| {
+        xmp_dom::photo_properties(packet, DC.0).is_ok_and(|found| {
+            matches!(found.get("description"), Some(PhotoProperty::Scalar(caption)) if caption == text)
+        })
+    }) {
+        cleared.push("caption".to_string());
+    }
+    let properties: Vec<_> = listed(&cleared).flat_map(|text| text.xmp).collect();
     xmp_dom::without_properties(packet, |uri, prefix, local| {
         properties.iter().any(|((expected, canonical), name)| {
             local == *name && uri.map_or(prefix == *canonical, |uri| uri == *expected)

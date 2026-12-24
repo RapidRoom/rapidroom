@@ -707,8 +707,6 @@ pub(crate) fn update(
     )
 }
 
-/// Merge rendered-image metadata by namespace, retaining unspecified source
-/// ratings/labels while removing edits and dimensions that describe the source.
 /// Every top-level description counts, also one that leaves `rdf:about` out.
 pub(crate) fn without_properties(
     content: &str,
@@ -719,6 +717,8 @@ pub(crate) fn without_properties(
     Ok(doc.without(&subjects, dropped))
 }
 
+/// Merge rendered-image metadata by namespace, retaining unspecified source
+/// ratings/labels while removing edits and dimensions that describe the source.
 pub(crate) fn update_export(
     content: &str,
     rating: Option<i16>,

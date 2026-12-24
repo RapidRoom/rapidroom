@@ -138,6 +138,7 @@ function IptcField({
   }, [value]);
 
   const commit = () => {
+    if (!editingRef.current) return;
     editingRef.current = false;
     const next = draft.trim();
     if (next !== value.trim() || (mixed && next)) onSave(next);
@@ -160,8 +161,10 @@ function IptcField({
   const shared = {
     value: draft,
     placeholder: mixed ? t('metadata.iptc.mixed') : undefined,
-    onFocus: () => (editingRef.current = true),
-    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(e.target.value),
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      editingRef.current = true;
+      setDraft(e.target.value);
+    },
     onBlur: commit,
     onKeyDown: handleKeyDown,
     className: clsx(

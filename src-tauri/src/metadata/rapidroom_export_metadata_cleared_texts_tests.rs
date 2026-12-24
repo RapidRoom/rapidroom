@@ -30,6 +30,13 @@ fn source_exif() -> Metadata {
     exif.set_tag(windows_text(0x9C9C, caption));
     exif.set_tag(windows_text(0x9C9D, creator));
     exif.set_tag(windows_text(0x9C9F, caption));
+    for (tag, text) in [(0xA436, title), (0xA437, creator)] {
+        exif.set_tag(ExifTag::UnknownINT8U(
+            text.as_bytes().to_vec(),
+            tag,
+            ExifTagGroup::EXIF,
+        ));
+    }
     exif
 }
 
@@ -182,7 +189,7 @@ fn cleared_texts_leave_the_source_packet_however_it_is_written() {
         );
     let attributes = packet("", "", &[]).replace(
         r#"rdf:about="""#,
-        r#"rdf:about="" xmlns:tiff="http://ns.adobe.com/tiff/1.0/" xmlns:exif="http://ns.adobe.com/exif/1.0/" dc:title="Harbour at dawn" exif:UserComment="Boats before the wind" tiff:ImageDescription="Boats before the wind" tiff:Artist="Sam Sample" tiff:Copyright="Example Press""#,
+        r#"rdf:about="" xmlns:tiff="http://ns.adobe.com/tiff/1.0/" xmlns:exif="http://ns.adobe.com/exif/1.0/" xmlns:exifEX="http://cipa.jp/exif/1.0/" xmlns:acdsee="http://ns.acdsee.com/iptc/1.0/" dc:title="Harbour at dawn" exifEX:ImageTitle="Harbour at dawn" acdsee:caption="Harbour at dawn" acdsee:notes="Boats before the wind" exifEX:Photographer="Sam Sample" acdsee:author="Sam Sample" exif:UserComment="Boats before the wind" tiff:ImageDescription="Boats before the wind" tiff:Artist="Sam Sample" tiff:Copyright="Example Press""#,
     );
     let second_block = packet("", "", &[]).replace(
         "</rdf:RDF>",
@@ -193,6 +200,7 @@ fn cleared_texts_leave_the_source_packet_however_it_is_written() {
         ("another prefix", packet("", "", &[&aliased])),
         ("attributes and copies", attributes),
         ("second description", second_block),
+        ("padded", format!("{}\0\0", packet("", "", &[XMP]))),
     ] {
         let photo = Photo::jpeg(&written);
         for (field, old) in FIELDS {
@@ -222,16 +230,16 @@ fn cleared_texts_leave_the_exif_tags_with_their_windows_copies() {
     let gone = |names: &[&str], ids: &[u16]| {
         let exif = photo.exif(&cleared(names));
         for id in [
-            0x010E, 0x9286, 0x013B, 0x8298, 0x9C9B, 0x9C9C, 0x9C9D, 0x9C9F,
+            0x010E, 0x9286, 0x013B, 0x8298, 0x9C9B, 0x9C9C, 0x9C9D, 0x9C9F, 0xA436, 0xA437,
         ] {
             let found = exif.get_tag_by_hex(id, None).next().is_some();
             assert_eq!(found, !ids.contains(&id), "{names:?}, tag {id:#06x}");
         }
     };
     gone(&[], &[]);
-    gone(&["title"], &[0x010E, 0x9C9B]);
+    gone(&["title"], &[0x010E, 0x9C9B, 0xA436]);
     gone(&["caption"], &[0x010E, 0x9286, 0x9C9C, 0x9C9F]);
-    gone(&["creator"], &[0x013B, 0x9C9D]);
+    gone(&["creator"], &[0x013B, 0x9C9D, 0xA437]);
     gone(&["copyright"], &[0x8298]);
     gone(&["location", "keywords"], &[]);
 
@@ -322,5 +330,67 @@ fn an_undone_entry_leaves_the_text_of_the_source_alone() {
     for (format, output) in exported(&photo) {
         assert!(output.contains("Harbour at dawn"), "{format}");
         assert!(!output.contains("Typed by mistake"), "{format}");
+    }
+}
+
+/// Saves the EXIF of the photo in its `.rrdata`, as the app does.
+fn with_saved_exif(photo: Photo) -> Photo {
+    let sidecar = get_primary_sidecar_path(&photo.path);
+    update_sidecar(&sidecar, &photo.path, |metadata| {
+        crate::metadata::sidecar::fill_missing_exif(metadata, &photo.path)
+    })
+    .unwrap();
+    photo
+}
+
+fn shown(photo: &Photo) -> crate::metadata::sidecar::Meta {
+    let path = photo.path.to_str().unwrap().to_string();
+    let metas = tauri::async_runtime::block_on(load_meta_for_paths(vec![path.clone()]));
+    metas.unwrap().remove(&path).unwrap()
+}
+
+/// The panel shows ImageDescription as the title, so clearing the caption must not take it.
+#[test]
+fn a_cleared_caption_leaves_the_title_that_the_panel_shows() {
+    let _mode = CardMode::off();
+    let mut exif = Metadata::new();
+    exif.set_tag(ExifTag::ImageDescription("Harbour at dawn".to_string()));
+    exif.set_tag(ExifTag::UserComment(encode_user_comment("Comment")));
+    let photo = with_saved_exif(Photo::tiff(&exif, None));
+    assert_eq!(shown(&photo).title, "Harbour at dawn");
+    assert_ne!(shown(&photo).caption, "");
+
+    patch(&photo, serde_json::json!({ "caption": "" }));
+    assert_eq!(shown(&photo).title, "Harbour at dawn");
+    for (format, output) in exported(&photo) {
+        assert!(output.contains("Harbour at dawn"), "{format}");
+        assert!(!output.contains("Comment"), "{format}");
+    }
+    patch(&photo, serde_json::json!({ "title": "" }));
+    for (format, output) in exported(&photo) {
+        assert!(!output.contains("Harbour at dawn"), "{format}");
+    }
+}
+
+/// Lightroom writes the caption to ImageDescription too, and the panel shows that as the title.
+#[test]
+fn a_cleared_title_takes_the_same_text_out_of_the_xmp_caption_unless_it_is_shown_there() {
+    let _mode = CardMode::off();
+    for (caption, kept) in [("", false), ("Boats before the wind", true)] {
+        let mut exif = Metadata::new();
+        exif.set_tag(ExifTag::ImageDescription(
+            "Boats before the wind".to_string(),
+        ));
+        let photo = with_saved_exif(Photo::tiff(&exif, Some(&packet("", "", &[XMP]))));
+        assert_eq!(shown(&photo).title, "Boats before the wind");
+        if kept {
+            patch(&photo, serde_json::json!({ "caption": caption }));
+        }
+        patch(&photo, serde_json::json!({ "title": "" }));
+        for (format, output) in exported(&photo) {
+            let found = output.contains("Boats before the wind");
+            assert_eq!(found, kept, "{format}, caption {caption:?}");
+            assert!(output.contains("Sam Sample"), "{format}");
+        }
     }
 }
