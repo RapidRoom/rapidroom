@@ -7,10 +7,12 @@ import { editKeywords, useLibraryActions } from '../../hooks/useLibraryActions';
 import { useFileOperations } from '../../hooks/useFileOperations';
 import { computeCurrentSortedLibrary } from '../../hooks/useSortedLibrary';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import { paintKeyword, setPainter, toggleKeyword } from '../../store/useOrganizeStore';
 import { useUIStore } from '../../store/useUIStore';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
 import { FlagStatus, ImageFlag, type ImageFile } from '../../types/library';
+import { assignKeyword } from '../libraryOps';
 import { undoLibraryChange } from '../libraryUndo';
 import { guardPendingValues, usePendingValues } from './pendingValues';
 
@@ -141,6 +143,28 @@ describe('photos listed before their values', () => {
     expect(shown('/nas/a.ARW')).toMatchObject({ is_edited: true, rating: 4 });
   });
 
+  it('keep a rating that was set without waiting while they were read', async () => {
+    disk['/nas/a.ARW'] = { rating: 1 };
+    open('/nas', ['/nas/a.ARW']);
+    // The video media pool and Immich set stars directly; the answer on its way is older.
+    useLibraryStore.setState({ imageRatings: { '/nas/a.ARW': 4 } });
+    await answerNext();
+    disk['/nas/a.ARW'] = { rating: 4 };
+    await answerAll();
+    expect(shown('/nas/a.ARW').rating).toBe(4);
+  });
+
+  it('are asked for again when the same folder is loaded again', async () => {
+    open('/nas', ['/nas/a.ARW']);
+    await answerAll();
+    expect(shown('/nas/a.ARW').is_pending).toBe(true);
+    disk['/nas/a.ARW'] = { rating: 4 };
+    useLibraryStore.setState({ isViewLoading: true });
+    open('/nas', ['/nas/a.ARW']);
+    await answerAll();
+    expect(shown('/nas/a.ARW').rating).toBe(4);
+  });
+
   it('match no value filter and do not move a rating-sorted grid until all are read', async () => {
     disk = { '/nas/a.ARW': { rating: 0 }, '/nas/b.ARW': { rating: 5 }, '/nas/c.ARW': { rating: 3 } };
     const names = () => computeCurrentSortedLibrary().map((entry) => entry.path.slice(5, 6));
@@ -206,6 +230,62 @@ describe('actions on photos whose values are not read yet', () => {
     expect(calls(Invokes.AddKeywordsForPaths).map(({ paths }) => paths)).toEqual([['/nas/b.ARW']]);
     await undoLibraryChange();
     expect(calls(Invokes.RemoveKeywordsForPaths).map(({ paths }) => paths)).toEqual([['/nas/b.ARW']]);
+  });
+
+  it.each([
+    ['painting', () => (setPainter(['Kyoto']), paintKeyword('/nas/a.ARW'))],
+    ['the shortcut', () => void toggleKeyword(['Kyoto'], ['/nas/a.ARW'])],
+  ])('%s takes away a keyword the photo has, and undo puts it back', async (_, act) => {
+    disk = { '/nas/a.ARW': { keywords: [['Kyoto']] } };
+    open('/nas', Object.keys(disk));
+    act();
+    await flush();
+    await answerAll();
+    setPainter(null);
+    expect(shown('/nas/a.ARW').keywords).toEqual([]);
+    await undoLibraryChange();
+    expect(shown('/nas/a.ARW').keywords).toEqual([['Kyoto']]);
+  });
+
+  it('dropped on a keyword: undo leaves it on the photos that had it', async () => {
+    disk = { '/nas/a.ARW': { keywords: [['Kyoto']] }, '/nas/b.ARW': {} };
+    open('/nas', Object.keys(disk));
+    const drop = assignKeyword(Object.keys(disk), ['Kyoto']);
+    await answerAll();
+    await drop;
+    await undoLibraryChange();
+    expect(calls(Invokes.RemoveKeywordsForPaths).map(({ paths }) => paths)).toEqual([['/nas/b.ARW']]);
+  });
+
+  it('are what undo takes back, not an older change', async () => {
+    disk = { '/nas/a.ARW': { rating: 1 }, '/nas/b.ARW': { rating: 2 } };
+    const actions = await hook(() => useLibraryActions());
+    open('/nas', Object.keys(disk));
+    await answerAll();
+    actions.handleRate(5, ['/nas/a.ARW']);
+    await flush();
+    useLibraryStore.setState(({ imageList }) => ({
+      imageList: imageList.map((entry) => (entry.path === '/nas/b.ARW' ? { ...entry, is_pending: true } : entry)),
+    }));
+    actions.handleRate(3, ['/nas/b.ARW']);
+    const undo = undoLibraryChange();
+    await answerAll();
+    await undo;
+    await flush();
+    expect([shown('/nas/a.ARW').rating, shown('/nas/b.ARW').rating]).toEqual([5, 2]);
+  });
+
+  it('do not hold back the next folder when the share hangs', async () => {
+    const actions = await hook(() => useLibraryActions());
+    open('/nas', ['/nas/a.ARW']);
+    actions.handleRate(3, ['/nas/a.ARW']);
+    await flush();
+    // The answer for /nas/a.ARW never comes.
+    useLibraryStore.setState({ currentFolderPath: '/local', imageList: [image('/local/b.ARW')], imageRatings: {} });
+    await flush();
+    actions.handleRate(4, ['/local/b.ARW']);
+    await flush();
+    expect(calls(Invokes.SetRatingForPaths)).toEqual([{ paths: ['/local/b.ARW'], rating: 4 }]);
   });
 
   it('are refused when the photo cannot be read or its folder was left', async () => {

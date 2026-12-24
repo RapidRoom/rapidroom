@@ -4,6 +4,10 @@
 use super::*;
 use std::time::{Duration, Instant};
 
+/// The readers mostly wait for the share, so there are more of them than processor cores.
+const READERS: usize = 16;
+const CHUNK: usize = 64;
+
 /// A folder on a fast disk is complete within this time and never shows a pending photo.
 const READ_BEFORE_SHOWING: Duration = Duration::from_millis(400);
 
@@ -147,7 +151,7 @@ pub(super) fn read_values(paths: Vec<String>) -> Vec<ImageFile> {
     static POOL: std::sync::OnceLock<Option<rayon::ThreadPool>> = std::sync::OnceLock::new();
     let pool = POOL.get_or_init(|| {
         rayon::ThreadPoolBuilder::new()
-            .num_threads(rayon::current_num_threads())
+            .num_threads(READERS)
             .thread_name(|i| format!("pending-values-{i}"))
             .build()
             .ok()
@@ -180,6 +184,38 @@ pub(super) fn read_values(paths: Vec<String>) -> Vec<ImageFile> {
         });
     }
     files
+}
+
+/// Reads what is still pending in a folder that may have been left before the grid asked for
+/// everything. Searches and counts of the whole library would take those photos for unrated.
+pub(crate) fn read_rest(dir: &Path, is_stopped: impl Fn() -> bool) {
+    index::barrier();
+    let Some(stored) = roots::locate_dir(dir).and_then(|(root, rel)| stored_dir(&root.id, &rel))
+    else {
+        return;
+    };
+    let paths: Vec<String> = stored
+        .files
+        .iter()
+        .filter(|(_, file)| !file.cloud)
+        .flat_map(|(name, file)| {
+            let source = dir.join(name).to_string_lossy().into_owned();
+            file.images
+                .iter()
+                .filter(|image| image.pending)
+                .map(move |image| virtual_path(&source, &image.copy_tag))
+        })
+        .filter(|path| !waits_for_cloud(path))
+        .collect();
+    for chunk in paths.chunks(CHUNK) {
+        // Nothing read: the share is gone.
+        if is_stopped() || read_values(chunk.to_vec()).is_empty() {
+            return;
+        }
+    }
+    if !paths.is_empty() {
+        crate::catalog::changed("counts");
+    }
 }
 
 /// Completes a listing for callers that work with the values right away.

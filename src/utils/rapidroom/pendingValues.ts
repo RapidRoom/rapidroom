@@ -53,7 +53,7 @@ const settleWaiters = (finished: boolean) => {
   }
 };
 
-const store = (asked: Map<string, ImageFile>, read: Map<string, ImageFile>) =>
+const store = (asked: Map<string, ImageFile>, askedRatings: Record<string, number>, read: Map<string, ImageFile>) =>
   useLibraryStore.getState().setLibrary((state) => {
     const imageRatings = { ...state.imageRatings };
     const imageList = state.imageList.map((image) => {
@@ -61,6 +61,7 @@ const store = (asked: Map<string, ImageFile>, read: Map<string, ImageFile>) =>
       const before = asked.get(image.path);
       // Changed while the files were read, for example by a paste: read again.
       if (!values || !before || VALUES.some((key) => image[key] !== before[key])) return image;
+      if (state.imageRatings[image.path] !== askedRatings[image.path]) return image;
       const { is_pending: _, group_id: __, exif: ___, ...rest } = values;
       if (values.rating) imageRatings[image.path] = values.rating;
       else delete imageRatings[image.path];
@@ -70,7 +71,7 @@ const store = (asked: Map<string, ImageFile>, read: Map<string, ImageFile>) =>
   });
 
 const readChunk = async (chunk: string[], isLast: boolean) => {
-  const { imageList, currentFolderPath } = useLibraryStore.getState();
+  const { imageList, imageRatings, currentFolderPath } = useLibraryStore.getState();
   const wanted = new Set(chunk);
   const asked = new Map(imageList.filter((image) => wanted.has(image.path)).map((image) => [image.path, image]));
   const complete =
@@ -86,7 +87,7 @@ const readChunk = async (chunk: string[], isLast: boolean) => {
   });
   const read = new Map(files.map((file) => [file.path, file]));
   chunk.filter((path) => !read.has(path)).forEach((path) => unreadable.add(path));
-  store(asked, read);
+  store(asked, imageRatings, read);
 };
 
 const readPending = async () => {
@@ -100,10 +101,8 @@ const readPending = async () => {
       const open = pendingPaths().filter((path) => !unreadable.has(path));
       if (open.length === 0) break;
       const urgent = new Set(waiters.flatMap((waiter) => waiter.paths));
-      const chunk = [...open.filter((path) => urgent.has(path)), ...open.filter((path) => !urgent.has(path))].slice(
-        0,
-        CHUNK,
-      );
+      const first = open.filter((path) => urgent.has(path));
+      const chunk = (first.length > 0 ? first : open).slice(0, CHUNK);
       const { startJob, updateJob } = useProcessStore.getState();
       const progress = { current: done, total: done + open.length };
       if (jobId) updateJob(jobId, { progress });
@@ -158,6 +157,9 @@ export const runWhenRead = (paths: string[] | undefined, action: () => void): bo
   return true;
 };
 
+/** Undo waits for the actions above, which are not in the history yet. */
+export const waitingActions = () => actions;
+
 /** For actions on the whole folder, such as deleting rejected photos. */
 export const guardPendingValues = () => {
   if (pendingPaths().length === 0) return true;
@@ -181,7 +183,11 @@ export const settledSort = (sort: SortCriteria, reading: boolean): SortCriteria 
   reading && (sort.key === 'rating' || sort.key === 'edited') ? { ...sort, key: 'name' } : sort;
 
 useLibraryStore.subscribe((state, previous) => {
-  if (state.currentFolderPath !== previous.currentFolderPath) unreadable.clear();
+  // Also when the same folder is loaded again.
+  if (state.currentFolderPath !== previous.currentFolderPath || (state.isViewLoading && !previous.isViewLoading))
+    unreadable.clear();
+  // A share that hangs must not hold back what is done in the next folder.
+  if (state.currentFolderPath !== previous.currentFolderPath) settleWaiters(true);
   if (state.imageList === previous.imageList || usePendingValues.getState().reading) return;
   if (state.imageList.some((image) => image.is_pending && !unreadable.has(image.path))) void readPending();
 });

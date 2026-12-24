@@ -1053,6 +1053,8 @@ fn build_file_rows(
         .par_iter()
         .map(|(name, stamp)| {
             let source = dir.join(name);
+            // A link to nowhere has no values to wait for.
+            let dead_link = stamp.is_none() && source.is_symlink();
             let stamp = stamp.unwrap_or_default();
             let cloud = is_cloud_placeholder(&source);
             let known = stored_files
@@ -1160,6 +1162,7 @@ fn build_file_rows(
                 // No .rrdata yet. Cache the camera's stars with the source stamp, without
                 // downloading a cloud placeholder or creating a sidecar just to list it.
                 let needs_rating = !cloud
+                    && !dead_link
                     && !touched
                     && !is_video_project_file(name)
                     && match &meta {

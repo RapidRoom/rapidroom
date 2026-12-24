@@ -71,6 +71,7 @@ import { executeAppAction } from '../../utils/appActions';
 import { isPresentationImage } from '../../utils/libraryPresentation';
 import { countDateMismatches, useFolderDateStore, useLoadFolderDateWindows } from '../../utils/folderDates';
 import { sharpnessFilterActive } from '../../utils/focusScores';
+import { usePendingValues } from '../../utils/rapidroom/pendingValues';
 import { useLibraryFocusScores } from '../../hooks/useFocusScores';
 import { openCardImport } from '../../store/useCardImportStore';
 
@@ -284,6 +285,7 @@ export default function MainLibrary(props: MainLibraryProps) {
       ? props.currentFolderPath.slice(ALBUM_TITLE_PREFIX.length)
       : props.currentFolderPath;
   const isSearching = useLibraryStore((state) => isSearchPending(state, props.appSettings));
+  const isReadingValues = usePendingValues((state) => state.reading);
   const isFiltered = useLibraryStore(
     (state) =>
       state.searchCriteria.tags.length > 0 ||
@@ -882,7 +884,7 @@ export default function MainLibrary(props: MainLibraryProps) {
           </Text>
           <Text className="mt-2">{t('library.status.moment')}</Text>
         </div>
-      ) : props.isLoading || isSearching ? (
+      ) : props.isLoading || isSearching || (isFiltered && isReadingValues) ? (
         <div className="flex-1" onContextMenu={props.onEmptyAreaContextMenu} />
       ) : props.unfilteredCount === 0 &&
         props.currentFolderPath &&

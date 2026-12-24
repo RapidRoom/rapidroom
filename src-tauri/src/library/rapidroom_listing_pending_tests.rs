@@ -215,6 +215,31 @@ fn a_photo_that_cannot_be_reached_stays_pending() {
 }
 
 #[test]
+fn a_folder_left_early_is_completed_for_library_searches() {
+    let f = Folder::new();
+    every_kind(&f);
+    let expected = by_name(&f, list(&f, &complete()));
+    let f = {
+        drop(f);
+        Folder::new()
+    };
+    every_kind(&f);
+    list(&f, &over());
+    read_rest(f.dir.path(), || false);
+    let stored = list_from_index(&f.path(), false, &complete()).unwrap();
+    assert_eq!(by_name(&f, stored), expected);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_dead_link_does_not_keep_a_folder_pending() {
+    let f = Folder::new();
+    f.raw("a.ARW", 3);
+    std::os::unix::fs::symlink("/nowhere/b.ARW", f.file("b.ARW")).unwrap();
+    assert!(pending(&list(&f, &complete())).is_empty());
+}
+
+#[test]
 fn a_photo_waiting_for_its_download_is_not_read_by_the_grid() {
     let f = Folder::new();
     let row = ImageRow {
