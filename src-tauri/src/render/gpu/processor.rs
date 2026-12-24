@@ -1612,14 +1612,22 @@ impl GpuProcessor {
     }
 
     fn high_precision_pipeline(&self, precision: RenderOutputPrecision) -> &HighPrecisionPipeline {
+        Self::high_precision_pipeline_of(&self.context.device, &self.pipelines, precision)
+    }
+
+    /// Without a processor, so that a pipeline can be compiled outside its lock.
+    pub(crate) fn high_precision_pipeline_of<'a>(
+        device: &wgpu::Device,
+        pipelines: &'a GpuPipelines,
+        precision: RenderOutputPrecision,
+    ) -> &'a HighPrecisionPipeline {
         let slot = if precision == RenderOutputPrecision::SixteenBit {
-            &self.pipelines.sixteen_bit_pipeline
+            &pipelines.sixteen_bit_pipeline
         } else {
-            &self.pipelines.float_pipeline
+            &pipelines.float_pipeline
         };
         slot.get_or_init(|| {
-            let device = &self.context.device;
-            let mut entries = self.pipelines.main_bgl_entries.clone();
+            let mut entries = pipelines.main_bgl_entries.clone();
             entries[1].ty = wgpu::BindingType::StorageTexture {
                 access: wgpu::StorageTextureAccess::WriteOnly,
                 format: precision.texture_format(),

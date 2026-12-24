@@ -260,7 +260,9 @@ export default function Editor({
   const overlayRotation = useEditorStore((s) => s.overlayRotation);
   const isStraightenActive = useEditorStore((s) => s.isStraightenActive);
   const isWbPickerActive = useEditorStore((s) => s.isWbPickerActive);
-  const isMixerPickerActive = useEditorStore((s) => s.mixerPickerProperty !== null || s.isPointColorPickerActive);
+  const isMixerPickerActive = useEditorStore(
+    (s) => s.mixerPickerProperty !== null || s.isPointColorPickerActive || s.isDefringePickerActive,
+  );
   const isRelightPickerActive = useEditorStore((s) => s.isRelightPickerActive);
   const isKeyPickerActive = useEditorStore((s) => s.keyPickerMaskId !== null);
   const liveRotation = useEditorStore((s) => s.liveRotation);
