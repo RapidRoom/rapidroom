@@ -407,17 +407,36 @@ pub(crate) fn generate_single_thumbnail_and_cache(
     app_handle: &AppHandle,
     settings: &AppSettings,
 ) -> Option<(String, String, u8, bool)> {
-    generate_single_thumbnail_and_cache_with(
-        path_str,
-        thumb_cache_dir,
-        gpu_context,
-        preloaded_image,
-        force_regenerate,
-        app_handle,
-        settings,
-        |_| {},
-        None,
-    )
+    let mut preloaded_image = preloaded_image;
+    with_current_edits(path_str, || {
+        generate_single_thumbnail_and_cache_with(
+            path_str,
+            thumb_cache_dir,
+            gpu_context,
+            preloaded_image.take(),
+            force_regenerate,
+            app_handle,
+            settings,
+            |_| {},
+            None,
+        )
+    })
+}
+
+/// Runs `generate` again if the photo's edits changed meanwhile. An undo makes its own thumbnail,
+/// but one that was started for the undone edits can be ready last, and the grid keeps the last.
+fn with_current_edits<T>(path_str: &str, mut generate: impl FnMut() -> T) -> T {
+    const ATTEMPTS: usize = 3;
+    let mut edits = thumbnail_adjustment_bytes(path_str);
+    for _ in 1..ATTEMPTS {
+        let result = generate();
+        let edits_now = thumbnail_adjustment_bytes(path_str);
+        if edits_now == edits {
+            return result;
+        }
+        edits = edits_now;
+    }
+    generate()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -755,6 +774,45 @@ mod tests {
             "THUMBNAIL_QA {}",
             serde_json::json!({"input": input_dimensions, "preview": dimensions, "preview_seconds": seconds, "physical_read_bytes": io_read_bytes().zip(io_before).map(|(a,b)| a.saturating_sub(b)), "proxy_min_dim": proxy_min, "crop_fraction": fraction, "proxy": proxy})
         );
+    }
+
+    /// Paste makes a thumbnail, undo another one: whichever is ready last must show the edits the
+    /// photo has then.
+    #[test]
+    fn a_thumbnail_is_made_again_when_its_edits_changed_meanwhile() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("a.jpg");
+        fs::write(&photo, b"photo").unwrap();
+        let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(&photo);
+        let write = |exposure: f32| {
+            let metadata = serde_json::json!({
+                "version": 1, "rating": 0, "adjustments": { "exposure": exposure },
+            });
+            fs::write(&sidecar, metadata.to_string()).unwrap();
+        };
+        let path = photo.to_str().unwrap();
+        let shown = || thumbnail_adjustment_bytes(path);
+        write(2.0);
+        let pasted = shown();
+        let mut runs = 0;
+        let made_for = with_current_edits(path, || {
+            let edits = shown();
+            runs += 1;
+            if runs == 1 {
+                write(0.5);
+            }
+            edits
+        });
+        assert_ne!(made_for, pasted);
+        assert_eq!((made_for, runs), (shown(), 2));
+
+        // Edited again and again: it ends, and the edit that comes last makes its own.
+        let mut runs = 0;
+        with_current_edits(path, || {
+            runs += 1;
+            write(runs as f32);
+        });
+        assert_eq!(runs, 3);
     }
 
     #[test]
