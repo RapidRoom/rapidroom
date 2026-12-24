@@ -501,6 +501,13 @@ pub(crate) fn headless_export_settings(
         settings.output_sharpening = sharpening;
     }
     settings.print_profile = session.print_profile.clone();
+    if settings.keep_metadata
+        && let Err(e) = crate::catalog::keywords::read_tree()
+    {
+        cli_eprintln!(
+            "Warning: exporting without keywords, because private ones can't be told apart. {e}"
+        );
+    }
 
     let format = session
         .format

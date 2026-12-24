@@ -1,0 +1,13 @@
+{
+  "id": "undo-and-private-keywords",
+  "title": "Undo of a folder copy keeps existing photos, and private keywords stay private",
+  "category": "privacy",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Undo of a copy into a folder trashes only the photos the copy created. A renamed, moved, merged or deleted keyword keeps its old entry and private setting until every known photo is rewritten, and the app says how many are left. If the keyword list can't be read, exports contain no keywords, headless exports print a warning, and the app shows a message that stays; a repaired list is used without a restart. Exports take no keywords from the source file when the photo or the source file has a private keyword or the list can't be read; other photos keep them. In the same cases, exports also leave out the source's face regions, names of people and the keyword fields of other programs; titles and captions stay. The digiKam TagsList, Microsoft LastKeywordXMP, Media Pro CatalogSets and Windows XPKeywords copies are never exported. From a TIFF, the whole IPTC block and the Photoshop resources are left out in those cases too. Known gap: a private keyword that was renamed or deleted and exists only inside the source file is still exported. Overwrite if changed exports photos with metadata again after the private keywords change. A batch or folder rename clears the library undo list, also steps that have nothing to do with it, such as a deleted album. Auto adjust and auto straighten report photos that could not be saved. Copying a video project onto one with the same name makes a second file."
+}
