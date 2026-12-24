@@ -63,6 +63,12 @@
         "fluorescent": "Zářivka",
         "flash": "Blesk"
       },
+      "maskLight": {
+        "relative": "Relativní",
+        "absolute": "Absolutní",
+        "relativeTooltip": "Posune vyvážení bílé fotky v této masce",
+        "absoluteTooltip": "Nastaví světlo v této masce v kelvinech bez ohledu na vyvážení bílé fotky"
+      },
       "toggleMixerExpanded": "Rozšířené míchání barev"
     },
     "curves": {

@@ -53,6 +53,12 @@
         "fluorescent": "Fluorescentie",
         "flash": "Flitser"
       },
+      "maskLight": {
+        "relative": "Relatief",
+        "absolute": "Absoluut",
+        "relativeTooltip": "Verschuift de witbalans van de foto in dit masker",
+        "absoluteTooltip": "Stelt het licht in dit masker in Kelvin in, ongeacht de witbalans van de foto"
+      },
       "monochrome": {
         "tonings": {
           "selenium": "Seleen"

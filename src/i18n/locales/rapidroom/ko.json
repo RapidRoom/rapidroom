@@ -45,6 +45,12 @@
         "fluorescent": "형광등",
         "flash": "플래시"
       },
+      "maskLight": {
+        "relative": "상대",
+        "absolute": "절대",
+        "relativeTooltip": "이 마스크에서 사진의 화이트 밸런스를 이동합니다",
+        "absoluteTooltip": "사진의 화이트 밸런스와 관계없이 이 마스크의 빛을 켈빈으로 지정합니다"
+      },
       "toggleMixerExpanded": "확장 컬러 믹서"
     },
     "curves": {

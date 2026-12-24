@@ -63,6 +63,12 @@
         "fluorescent": "Liuminescencinė",
         "flash": "Blykstė"
       },
+      "maskLight": {
+        "relative": "Santykinis",
+        "absolute": "Absoliutus",
+        "relativeTooltip": "Pastumia nuotraukos baltos spalvos balansą šioje kaukėje",
+        "absoluteTooltip": "Nustato šios kaukės šviesą kelvinais, nepriklausomai nuo nuotraukos baltos spalvos balanso"
+      },
       "toggleMixerExpanded": "Išplėstas spalvų maišiklis"
     },
     "curves": {

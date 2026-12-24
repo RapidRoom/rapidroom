@@ -125,6 +125,8 @@ interface EditorState {
   isStraightenActive: boolean;
   isAutoStraightening: boolean;
   isWbPickerActive: boolean;
+  // The mask whose light the picker sets; null picks the photo's white balance.
+  wbPickerMaskId: string | null;
   mixerPickerProperty: HslMixerProperty | null;
   isPointColorPickerActive: boolean;
   pointColorPickerMaskId: string | null;
@@ -456,6 +458,7 @@ export const debouncedSave = debounce((path: string, adjustmentsToSave: Adjustme
 type CanvasToolState = Pick<
   EditorState,
   | 'isWbPickerActive'
+  | 'wbPickerMaskId'
   | 'isRelightPickerActive'
   | 'activeCenterMarker'
   | 'mixerPickerProperty'
@@ -466,6 +469,7 @@ type CanvasToolState = Pick<
 
 export const canvasToolState = (activeTool: Partial<CanvasToolState> = {}): CanvasToolState => ({
   isWbPickerActive: false,
+  wbPickerMaskId: null,
   isRelightPickerActive: false,
   activeCenterMarker: null,
   mixerPickerProperty: null,
@@ -533,6 +537,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   isStraightenActive: false,
   isAutoStraightening: false,
   isWbPickerActive: false,
+  wbPickerMaskId: null,
   mixerPickerProperty: null,
   isPointColorPickerActive: false,
   pointColorPickerMaskId: null,

@@ -58,6 +58,12 @@
         "fluorescent": "Fluorescent",
         "flash": "Flaix"
       },
+      "maskLight": {
+        "relative": "Relatiu",
+        "absolute": "Absolut",
+        "relativeTooltip": "Desplaça el balanç de blancs de la foto en aquesta màscara",
+        "absoluteTooltip": "Fixa la llum d'aquesta màscara en Kelvin, sigui quin sigui el balanç de blancs de la foto"
+      },
       "toggleMixerExpanded": "Mesclador de colors ampliat"
     },
     "curves": {

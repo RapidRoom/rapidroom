@@ -22,7 +22,7 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
   whites:
     'Selectively lifts or compresses bright tones above an edge-aware base, with local and mid-scale detail reinjection. It no longer applies a uniform gain to the whole image.',
   whiteBalance:
-    'Optional absolute Kelvin baseline {temperature: 2000–50000, tint: −150–150}; null uses the camera as-shot baseline. The relative temperature/tint offsets apply on top. Set both offsets to0 when setting an absolute target, as the GUI does.',
+    'Optional absolute Kelvin baseline {temperature: 2000–50000, tint: −150–150}; null uses the camera as-shot baseline. The relative temperature/tint offsets apply on top. Set both offsets to0 when setting an absolute target, as the GUI does. A mask on a RAW photo can carry its own: `whiteBalanceMode: "absolute"` plus `whiteBalance` in its adjustments is the light at that place (mixed light), whatever the global white balance; without the mode the mask’s `whiteBalance` does nothing.',
   blacks: '+ lifts the deepest tones (faded look); − deepens them.',
   'curves.<channel>':
     'Points `{x, y}` from 0 to 255, sorted by x, at most 16, after tone mapping. `luma` is applied to R, G and B alike. The renderer reads only `curves`.',

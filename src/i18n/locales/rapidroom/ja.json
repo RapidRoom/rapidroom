@@ -45,6 +45,12 @@
         "fluorescent": "蛍光灯",
         "flash": "フラッシュ"
       },
+      "maskLight": {
+        "relative": "相対",
+        "absolute": "絶対",
+        "relativeTooltip": "このマスク内で写真のホワイトバランスをずらします",
+        "absoluteTooltip": "写真のホワイトバランスに関係なく、このマスク内の光をケルビンで指定します"
+      },
       "toggleMixerExpanded": "カラーミキサーを展開"
     },
     "curves": {

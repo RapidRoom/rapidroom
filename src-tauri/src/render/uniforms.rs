@@ -7,6 +7,7 @@ use crate::render::color_space::{
     OutputTransform, TransferCurve, compression_uniform, srgb_decode, working_to_srgb,
 };
 use crate::render::options::RenderOptions;
+use crate::render::rapidroom_mask_light::mask_light;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat3, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
@@ -907,6 +908,7 @@ fn defringe_uniform(js_adjustments: &serde_json::Value, is_monochrome: bool) -> 
 fn get_mask_adjustments_from_json(
     adj: &serde_json::Value,
     global_white_balance: WhiteBalance,
+    is_raw: bool,
 ) -> MaskAdjustments {
     if adj.is_null() {
         return MaskAdjustments::default();
@@ -945,10 +947,7 @@ fn get_mask_adjustments_from_json(
     let [wb_log_gain_l, wb_log_gain_m, wb_log_gain_s] = if is_visible("whiteBalance") {
         white_balance::adaptation_log_gains(
             global_white_balance,
-            global_white_balance.shifted(
-                adj["temperature"].as_f64().unwrap_or(0.0),
-                adj["tint"].as_f64().unwrap_or(0.0),
-            ),
+            mask_light(adj, global_white_balance, is_raw),
         )
     } else {
         [0.0; 3]
@@ -1060,6 +1059,7 @@ pub fn get_all_adjustments_from_json(
     as_shot: AsShot,
     render: RenderOptions,
 ) -> AllAdjustments {
+    let has_kelvin = is_raw;
     let (is_raw, as_shot, render) =
         if crate::adjustments::negative_conversion::is_enabled(js_adjustments) {
             let exposure = AsShot::reference().exposure;
@@ -1104,7 +1104,7 @@ pub fn get_all_adjustments_from_json(
         .take(MAX_MASKS)
     {
         mask_adjustments[i] =
-            get_mask_adjustments_from_json(&mask_def.adjustments, target_white_balance);
+            get_mask_adjustments_from_json(&mask_def.adjustments, target_white_balance, has_kelvin);
         mask_count += 1;
     }
     global.point_color_active = u32::from(
