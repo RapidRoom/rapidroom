@@ -123,6 +123,7 @@ impl Library {
         let options = ApplyOptions {
             start_from_edits: true,
             keep_synced: true,
+            ..ApplyOptions::default()
         };
         let ctx = Ctx::new(&source, "src_test".into(), options);
         let image = source

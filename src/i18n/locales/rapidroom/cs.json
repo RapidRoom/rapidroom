@@ -593,7 +593,16 @@
       "dateMismatchCount_many": "{{count}} date mismatches"
     },
     "importCatalog": {
-      "startFromEditsTooltip": "Fotky, které ještě nebyly upraveny v RapidRoom, začnou z úprav z Lightroomu včetně oříznutí, narovnání, masek a profilu objektivu. Odstranění skvrn, masky AI a profily fotoaparátu se nepřenesou."
+      "comparingValues": "Porovnávání s hodnotami nastavenými v RapidRoom…",
+      "keepValues": "Ponechat hodnoty nastavené v RapidRoom",
+      "keptNotSent": "Ponechané hodnoty se do Lightroomu odešlou, až je tady změníte.",
+      "replacesValues": "Odlišné hodnoty v RapidRoom se nahradí. Tuto akci nelze vrátit zpět.",
+      "startFromEditsTooltip": "Fotky, které ještě nebyly upraveny v RapidRoom, začnou z úprav z Lightroomu včetně oříznutí, narovnání, masek a profilu objektivu. Odstranění skvrn, masky AI a profily fotoaparátu se nepřenesou.",
+      "useValues": "Použít hodnoty z {{app}}",
+      "valuesDiffer_few": "{{count}} fotky mají v RapidRoom a {{app}} různá hodnocení, příznaky, štítky, texty nebo místa.",
+      "valuesDiffer_many": "{{count}} fotky má v RapidRoom a {{app}} různá hodnocení, příznaky, štítky, texty nebo místa.",
+      "valuesDiffer_one": "{{count}} fotka má v RapidRoom a {{app}} různá hodnocení, příznaky, štítky, texty nebo místa.",
+      "valuesDiffer_other": "{{count}} fotek má v RapidRoom a {{app}} různá hodnocení, příznaky, štítky, texty nebo místa."
     }
   },
   "lightroomWorkspace": {
