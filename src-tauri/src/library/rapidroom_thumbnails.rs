@@ -470,11 +470,10 @@ pub(crate) fn generate_single_thumbnail_and_cache_with(
         metadata = Some(meta);
         info
     } else {
+        // The grid takes over this rating, so an .xmp counts here as it does in the listing.
+        let shown = crate::metadata::xmp::load_shown(&source_path, &sidecar_path, false);
         (
-            crate::metadata::exif_processing::resolve_rating(
-                &source_path,
-                &ImageMetadata::default(),
-            ),
+            crate::metadata::exif_processing::resolve_rating(&source_path, &shown),
             false,
             thumbnail_adjustments(None, &source_path),
         )

@@ -299,8 +299,13 @@ fn exif_summary(exif: &HashMap<String, String>) -> HashMap<String, String> {
         .collect()
 }
 
-/// Keeps EXIF read earlier for files whose size and modification time haven't changed.
+/// Keeps the saved values of photos not read yet, and EXIF read earlier for files whose size
+/// and modification time haven't changed.
 fn merge_previous_exif(images: &mut [ImageFile], previous: Option<&FolderSnapshot>) {
+    crate::library::listing::rapidroom_pending::settle_for_snapshot(
+        images,
+        previous.map_or(&[][..], |previous| &previous.images),
+    );
     let Some(previous) = previous else {
         return;
     };

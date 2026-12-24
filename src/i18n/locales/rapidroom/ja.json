@@ -607,6 +607,9 @@
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
     },
+    "pendingValues": {
+      "notRead": "一部の写真のレーティング、フラグ、ラベル、キーワードはまだ読み込まれていません。少し待ってからもう一度お試しください。"
+    },
     "importCatalog": {
       "comparingValues": "RapidRoom で設定した値と比較しています…",
       "keepValues": "RapidRoom で設定した値を残す",

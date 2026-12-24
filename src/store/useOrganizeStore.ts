@@ -9,6 +9,7 @@ import { Invokes } from '../types/invokes';
 import { ImageFile } from '../types/library';
 import { CatalogApp, KeywordNode, KeywordSet } from '../types/organize';
 import { expandGroupedPaths } from '../utils/imageGrouping';
+import { valuesRead } from '../utils/rapidroom/pendingValues';
 import { useLibraryStore } from './useLibraryStore';
 import { useSettingsStore } from './useSettingsStore';
 import { useUIStore } from './useUIStore';
@@ -125,7 +126,7 @@ export const shortcutTargets = () => {
 };
 
 export const toggleKeyword = async (keyword: KeywordPath, paths: Array<string>, notify = false) => {
-  if (paths.length === 0 || keyword.length === 0) return false;
+  if (paths.length === 0 || keyword.length === 0 || !(await valuesRead(paths))) return false;
   const pathSet = new Set(paths);
   const images = useLibraryStore.getState().imageList.filter((image) => pathSet.has(image.path));
   const everyHas = images.length > 0 && images.every((image) => hasKeyword(keywordsOf(image), keyword));
@@ -213,6 +214,7 @@ const startPaintRun = (keyword: KeywordPath): PaintRun => {
 };
 
 const paint = async (keyword: KeywordPath, paths: Array<string>) => {
+  if (!(await valuesRead(paths))) return;
   const listed = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
   const images = paths.flatMap((path) => listed.get(path) ?? []);
   const isAdding = images.length === 0 || images.some((image) => !hasKeyword(keywordsOf(image), keyword));

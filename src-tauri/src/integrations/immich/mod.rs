@@ -4,7 +4,7 @@ mod config;
 mod files;
 mod media;
 pub mod rapidroom_exports;
-mod registry;
+pub(crate) mod registry;
 mod resolve;
 mod secrets;
 mod sync;

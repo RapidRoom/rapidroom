@@ -649,6 +649,9 @@
       "supportUpstream": "RapidRAW'ı Ko-fi üzerinden destekleyin",
       "upstreamBy": "geliştiren:"
     },
+    "pendingValues": {
+      "notRead": "Bazı fotoğrafların puanları, bayrakları, etiketleri ve anahtar kelimeleri henüz okunmadı. Birazdan tekrar deneyin."
+    },
     "importCatalog": {
       "comparingValues": "RapidRoom'da ayarlanan değerlerle karşılaştırılıyor…",
       "keepValues": "RapidRoom'da ayarlanan değerleri koru",

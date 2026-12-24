@@ -71,6 +71,8 @@ import { formatBytes } from '../../../utils/formatBytes';
 import { guardOfflineCommand } from '../../../utils/offlinePolicy';
 import { confirmExportGpuLimit } from '../../../utils/rapidroom/exportGpuLimit';
 import { watermarkExportSettings } from '../../../utils/watermark';
+import { filtersByValues, guardPendingValues } from '../../../utils/rapidroom/pendingValues';
+import { useLibraryStore } from '../../../store/useLibraryStore';
 
 interface ExportPanelProps {
   exportState: ExportState;
@@ -575,6 +577,8 @@ export default function ExportPanel({
   );
   const handleExport = async () => {
     if (!guardOfflineCommand(Invokes.ExportImages)) return;
+    const { filterCriteria, searchCriteria } = useLibraryStore.getState();
+    if (isLibraryContext && filtersByValues(filterCriteria, searchCriteria.tags) && !guardPendingValues()) return;
     if (
       numImages === 0 ||
       submittingExport.current ||

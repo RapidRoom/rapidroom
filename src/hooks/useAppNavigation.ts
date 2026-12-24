@@ -668,7 +668,9 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
         if (preloadedImages) {
           listing = normalizeFolderListing(preloadedImages);
         } else {
-          listing = normalizeFolderListing(await invoke<FolderListing | ImageFile[]>(command, { path }));
+          listing = normalizeFolderListing(
+            await invoke<FolderListing | ImageFile[]>(command, { path, allowPending: true }),
+          );
           if (!isCurrentRequest() || useLibraryStore.getState().currentFolderPath !== path) return;
         }
         const files = listing.images;

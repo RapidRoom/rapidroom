@@ -2,7 +2,9 @@ use super::roots::{self, Root};
 use super::rows::{self, ExifColumns, ScanResult, Stamp, UnreadFile};
 use crate::catalog::fingerprint;
 use crate::decode::rapidroom_image_loader::{FileRanges, RawBytes, RawFile};
-use crate::library::listing::{ListingContext, emit_folder_changed, refresh_dir, walk_tree};
+use crate::library::listing::{
+    ListingContext, emit_folder_changed, rapidroom_pending, refresh_dir, walk_tree,
+};
 use crate::metadata::exif_cache::{self, FolderCache};
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -452,6 +454,7 @@ fn fill_folder(path: &Path, recursive: bool) {
             return;
         }
         fill_dir(&dir, &root, true, false, &mut progress);
+        rapidroom_pending::read_rest(&dir, is_stopped);
     }
 }
 

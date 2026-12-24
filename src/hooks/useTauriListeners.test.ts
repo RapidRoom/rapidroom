@@ -70,6 +70,20 @@ describe('useTauriListeners', () => {
   });
 });
 
+it('keeps a rating given while the thumbnail was made', async () => {
+  const path = '/photos/A.ARW';
+  useLibraryStore.setState({ imageRatings: { [path]: 5 } });
+  const { unmount } = await mountListeners();
+  const payload = { path, thumbnailPath: '/cache/a_small.jpg', previewPath: '/cache/a_medium.jpg', rating: 1 };
+  await act(async () => {
+    await emit('thumbnail-generated', { ...payload, is_edited: false });
+    await new Promise((done) => requestAnimationFrame(done));
+  });
+  expect(useProcessStore.getState().thumbnails[path]).toContain('a_small.jpg');
+  expect(useLibraryStore.getState().imageRatings[path]).toBe(5);
+  await unmount();
+});
+
 it('offers the actual Instagram folder only on successful backend completion', async () => {
   vi.mocked(showInstagramExportComplete).mockClear();
   const { unmount } = await mountListeners();
