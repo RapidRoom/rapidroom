@@ -16,6 +16,9 @@ import { INITIAL_ADJUSTMENTS, type Adjustments } from '../adjustments';
 import type { BatchMark } from '../autoSyncBatch';
 import { forgetLibraryChanges } from '../libraryUndo';
 import { queuePhotoWrite } from '../photoWriteQueue';
+import { loadSavedHistory, serializeHistory } from '../savedHistory';
+import { sendBatchEdit, startBatchEdit } from './batchEdits';
+import { moveWithEdits } from './moveWithEdits';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock('i18next', () => ({
@@ -56,6 +59,22 @@ const edit = async (edits: Edits) => {
 const press = async (key: 'undo' | 'redo') => {
   await act(async () => editor()[key]());
   await wait(1000);
+};
+/** Opens a photo that has the open photo's edits and saved History. */
+const openSaved = async (path: string) => {
+  const history = structuredClone(
+    serializeHistory(editor(), { snapshots: [], compacted: 0, stepIds: [] }, editor().adjustments),
+  );
+  const adjustments = structuredClone(editor().adjustments);
+  mockCommand('read_edit_history', () => ({ history, warning: null, writable: false }));
+  disk[path] = adjustments;
+  await act(async () => {
+    editor().setEditor({ selectedImage: { path, isReady: true, width: 10, height: 10 } as SelectedImage });
+    editor().setEditor({ adjustments });
+    editor().resetHistory(adjustments, path);
+    await loadSavedHistory(path);
+  });
+  await wait();
 };
 
 beforeEach(async () => {
@@ -267,4 +286,79 @@ it('steps undone before and after another edit stay apart', async () => {
   await wait(1000);
   expect(exposures()).toEqual([0, 1, 2]);
   expect(disk[b].contrast).toBeUndefined();
+});
+
+it('undo on a copy of the photo, which has the same saved History, changes only the copy', async () => {
+  await edit({ exposure: 5 });
+  await openSaved('/a_copy.jpg');
+  await press('undo');
+  expect(disk['/a_copy.jpg'].exposure).toBe(0);
+  expect(exposures()).toEqual([5, 5, 5]);
+});
+
+it('undo still reaches the other photos after the open one was moved to another folder', async () => {
+  await edit({ exposure: 5 });
+  await moveWithEdits(
+    [a],
+    async () => {},
+    () => ({ [a]: '/moved/a.jpg' }),
+  );
+  await openSaved('/moved/a.jpg');
+  await press('undo');
+  expect([disk[b].exposure, disk[c].exposure]).toEqual([1, 2]);
+});
+
+it('the first drag after opening a photo with saved History is one step despite a pause', async () => {
+  await select(a);
+  await edit({ contrast: 1 });
+  await openSaved(a);
+  await select(a, b, c);
+  await act(async () => editor().setEditor({ isSliderDragging: true }));
+  await slide({ exposure: 5 });
+  await wait(600);
+  await slide({ exposure: 6 });
+  await act(async () => editor().setEditor({ isSliderDragging: false }));
+  await wait(1000);
+  await press('undo');
+  expect(exposures()).toEqual([0, 1, 2]);
+});
+
+it('does not send an imported recipe of the open photo to the others', async () => {
+  const imported = { ...INITIAL_ADJUSTMENTS, exposure: 3 };
+  await act(async () => {
+    editor().setEditor({ adjustments: imported });
+    editor().resetHistory(imported);
+  });
+  await edit({ contrast: 10 });
+  expect(exposures()).toEqual([3, 1, 2]);
+  expect(disk[b].contrast).toBe(10);
+});
+
+it('a system clock that is set back does not hold up the undo', async () => {
+  await edit({ exposure: 5 });
+  await act(async () => editor().undo());
+  vi.setSystemTime(Date.now() - 3_600_000);
+  await wait(1000);
+  expect(exposures()).toEqual([0, 1, 2]);
+});
+
+it('a quick redo after two undos is not taken for a third undo', async () => {
+  for (const exposure of [3, 4, 5]) await edit({ exposure });
+  for (const key of ['undo', 'undo', 'redo'] as const) await act(async () => editor()[key]());
+  await wait(1000);
+  expect(exposures()).toEqual([4, 4, 4]);
+});
+
+it('undo of a paste in the Library waits for a running save of its photos', async () => {
+  const paste = startBatchEdit('paste', [b, c])!;
+  const send = (batch: object) => invoke('apply_adjustments_to_paths', { adjustments: { exposure: 5 }, ...batch });
+  await act(() => paste.finish(sendBatchEdit(paste, [b, c], send)));
+  let finish = () => {};
+  void queuePhotoWrite(b, () => new Promise<void>((resolve) => (finish = resolve)));
+  void paste.change.undo();
+  await wait();
+  expect(commands('swap_batch_edits')).toHaveLength(0);
+  finish();
+  await wait();
+  expect(exposures()).toEqual([0, 1, 2]);
 });

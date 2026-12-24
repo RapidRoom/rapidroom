@@ -223,7 +223,10 @@ export async function loadSavedHistory(path: string, options?: LoadSavedHistoryO
   try {
     if (restorable && history) {
       useEditorStore.setState({
-        history: history.steps.map((step) => normalizeLoadedAdjustments(step.adjustments)),
+        // The current entry stays the object that the Editor shows, so that later edits find it.
+        history: history.steps.map((step, i) =>
+          i === index ? editor.adjustments : normalizeLoadedAdjustments(step.adjustments),
+        ),
         historyDetails: history.steps.map(toStepDetails),
         historyLabels: history.steps.map((s) => s.label),
         historySteps: history.steps.map(() => ({})),
@@ -232,8 +235,8 @@ export async function loadSavedHistory(path: string, options?: LoadSavedHistoryO
     } else if (mergeable && history) {
       const diskPrefix = history.steps.slice(0, index + 1);
       const mergedHistory = [
-        ...diskPrefix.map((step) => normalizeLoadedAdjustments(step.adjustments)),
-        ...editor.history.slice(1),
+        ...diskPrefix.slice(0, index).map((step) => normalizeLoadedAdjustments(step.adjustments)),
+        ...editor.history,
       ];
       const mergedDetails = [...diskPrefix.map(toStepDetails), ...editor.historyDetails.slice(1)];
       const overflow = Math.max(0, mergedHistory.length - 50);
