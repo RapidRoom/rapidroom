@@ -159,11 +159,17 @@ fn split_path(path: &str, separator: char) -> Vec<String> {
 fn has_private(paths: &[Vec<String>], names: &[String], rules: &Tree) -> bool {
     let private = |path: &[String]| export_keywords::is_private(path, rules);
     let known: Vec<String> = paths.iter().flatten().map(|name| fold(name)).collect();
-    names.iter().any(|name| {
+    // Some programs keep all keywords in one text, separated by commas or semicolons.
+    let each = |name: &str| -> Vec<String> {
+        let parts = name.split([',', ';']).map(str::to_string);
+        std::iter::once(name.to_string()).chain(parts).collect()
+    };
+    names.iter().flat_map(|name| each(name)).any(|name| {
         let folded = fold(name.trim());
         // A name without its parents counts as every keyword it could be.
-        private(&split_path(name, '|'))
-            || private(&split_path(name, '/'))
+        ['|', '/', '.']
+            .iter()
+            .any(|separator| private(&split_path(&name, *separator)))
             || !known.contains(&folded)
                 && rules.nodes.values().any(|node| {
                     (fold(&node.name) == folded

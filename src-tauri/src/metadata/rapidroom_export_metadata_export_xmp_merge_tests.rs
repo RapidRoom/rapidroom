@@ -424,6 +424,9 @@ const PRIVATE_FIELDS: &str = r#"<lr:weightedFlatSubject xmlns:lr="http://ns.adob
 <MicrosoftPhoto:LastKeywordIPTC xmlns:MicrosoftPhoto="http://ns.microsoft.com/photo/1.0/"><rdf:Bag><rdf:li>Anna</rdf:li></rdf:Bag></MicrosoftPhoto:LastKeywordIPTC>
 <mwg-kw:Keywords xmlns:mwg-kw="http://www.metadataworkinggroup.com/schemas/keywords/" rdf:parseType="Resource"><mwg-kw:Hierarchy><rdf:Bag><rdf:li rdf:parseType="Resource"><mwg-kw:Keyword>Anna</mwg-kw:Keyword></rdf:li></rdf:Bag></mwg-kw:Hierarchy></mwg-kw:Keywords>
 <pdf:Keywords xmlns:pdf="http://ns.adobe.com/pdf/1.3/">Anna</pdf:Keywords>
+<pdf:Keywords xmlns:pdf="http://ns.adobe.com/pdf/1.3/">Sea, Anna, Sun</pdf:Keywords>
+<xmp:Keywords xmlns:xmp="http://ns.adobe.com/xap/1.0/">Sea; Family/Anna</xmp:Keywords>
+<lr:weightedFlatSubject xmlns:lr="http://ns.adobe.com/lightroom/1.0/"><rdf:Bag><rdf:li>Family.Anna</rdf:li></rdf:Bag></lr:weightedFlatSubject>
 <acdsee:categories xmlns:acdsee="http://ns.acdsee.com/iptc/1.0/">&lt;Categories&gt;&lt;Category Assigned="1"&gt;Anna&lt;/Category&gt;&lt;/Categories&gt;</acdsee:categories>
 <photoshop:SupplementalCategories xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/"><rdf:Bag><rdf:li>Anna</rdf:li></rdf:Bag></photoshop:SupplementalCategories>
 <ics:TagStructure xmlns:ics="http://ns.idimager.com/ics/1.0/"><rdf:Bag><rdf:li ics:LabelName="Anna"/></rdf:Bag></ics:TagStructure>

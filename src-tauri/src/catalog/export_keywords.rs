@@ -60,6 +60,20 @@ pub fn is_private(path: &[String], tree: &Tree) -> bool {
     })
 }
 
+/// The private keywords with their synonyms, to tell whether an earlier export still follows them.
+/// `None` when the list can't be read.
+pub fn private_keywords() -> Option<Vec<(Vec<String>, Vec<String>)>> {
+    let rules = rules()?;
+    let mut found: Vec<_> = rules
+        .nodes
+        .values()
+        .filter(|node| node.flags.private)
+        .map(|node| (node.path.clone(), node.synonyms.clone()))
+        .collect();
+    found.sort();
+    Some(found)
+}
+
 pub fn visible(paths: &[Vec<String>], tree: &Tree) -> Vec<Vec<String>> {
     paths
         .iter()
