@@ -1,5 +1,4 @@
 use super::*;
-use std::sync::mpsc::channel;
 use std::time::Duration;
 
 #[test]

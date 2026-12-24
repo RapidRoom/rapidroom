@@ -2,10 +2,14 @@
 //! commands ran in the shared rayon pool, which takes work from outside only once it has none of its
 //! own left, so the decode of the opened photo got its turn after the last write.
 
+use crate::app::settings::AppSettings;
+use crate::library::thumbnails::stream_thumbnail_regeneration;
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock, PoisonError};
+use tauri::AppHandle;
 use tauri::async_runtime::{JoinHandle, spawn_blocking};
 use tauri::ipc::Channel;
 
@@ -37,6 +41,23 @@ pub(crate) fn spawn_write_batch<R: Send + 'static>(
     work: impl FnOnce() -> R + Send + 'static,
 ) -> JoinHandle<R> {
     spawn_blocking(move || in_write_pool(work))
+}
+
+/// For the thumbnails of the photos that a batch writes. They start when it has ended and dropped the
+/// sender: side by side, they would slow the batch and the opening of a photo down.
+pub(crate) fn thumbnails_after_batch(
+    app_handle: &AppHandle,
+    settings: &AppSettings,
+) -> Sender<String> {
+    let (sender, written) = channel();
+    let thumbnails = stream_thumbnail_regeneration(app_handle, settings);
+    spawn_blocking(move || {
+        let written: Vec<String> = written.into_iter().collect();
+        written
+            .into_iter()
+            .try_for_each(|path| thumbnails.send(path))
+    });
+    sender
 }
 
 pub(crate) struct WriteBatch<'a> {

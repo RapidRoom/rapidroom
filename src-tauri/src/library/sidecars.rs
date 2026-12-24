@@ -11,12 +11,13 @@ use crate::library::file_ops::{
 };
 use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
 use crate::library::rapidroom_history::{Actor, append_history_locked, emit_warning};
-use crate::library::rapidroom_write_batch::{spawn_write_batch, write_batch};
+use crate::library::rapidroom_write_batch::{
+    spawn_write_batch, thumbnails_after_batch, write_batch,
+};
 use crate::library::tagging::COLOR_TAG_PREFIX;
 use crate::library::thumbnails::{
     add_to_thumbnail_queue, emit_thumbnail_cache_setup_error, emit_thumbnail_generated,
     generate_single_thumbnail_and_cache, increment_thumbnail_progress, resolve_thumbnail_cache_dir,
-    stream_thumbnail_regeneration,
 };
 use crate::metadata::sidecar::{
     ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating,
@@ -140,7 +141,7 @@ pub async fn apply_adjustments_to_paths(
 
         let ai_work = std::sync::Mutex::new(Vec::new());
         let result = std::sync::Mutex::new(BatchSidecarResult::default());
-        let thumbnails = stream_thumbnail_regeneration(&app_handle, &settings);
+        let thumbnails = thumbnails_after_batch(&app_handle, &settings);
         write_batch(&paths)
             .report_to(written)
             .for_each_with(thumbnails, |thumbnails, path| {
@@ -202,7 +203,7 @@ pub async fn reset_adjustments_for_paths(
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let lens_db = crate::adjustments::lens_correction::database();
         let result = std::sync::Mutex::new(BatchSidecarResult::default());
-        let thumbnails = stream_thumbnail_regeneration(&app_handle, &settings);
+        let thumbnails = thumbnails_after_batch(&app_handle, &settings);
         write_batch(&paths)
             .report_to(written)
             .for_each_with(thumbnails, |thumbnails, path| {
@@ -276,7 +277,7 @@ pub async fn apply_auto_lens_correction_to_paths(
     let lens_db = crate::adjustments::lens_correction::database();
 
     add_to_thumbnail_queue(&app_handle.state::<AppState>(), paths.len(), &app_handle);
-    let thumbnails = stream_thumbnail_regeneration(&app_handle, &settings);
+    let thumbnails = thumbnails_after_batch(&app_handle, &settings);
     spawn_write_batch(move || {
         let result = std::sync::Mutex::new(BatchSidecarResult::default());
         paths
