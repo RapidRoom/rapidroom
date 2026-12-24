@@ -19,9 +19,9 @@ Only printer (output) profiles work here, RGB or CMYK. A monitor profile or a co
 
 ## Using the gamut warning
 
-Magenta does not mean the print will be bad. It means those colours will come out visibly less strong than in the edit. If the area matters, for example petals that lose their detail, lower the saturation or luminance of that colour, or use a mask, until the detail holds in the proof. Small magenta spots can usually stay.
+Magenta does not mean the print will be bad. It means those colours will come out different from the edit, usually less strong. If the area matters, for example petals that lose their detail, lower the saturation or luminance of that colour, or use a mask, until the detail holds in the proof. Small magenta spots can usually stay.
 
-The warning sends each colour to the profile and back and marks it when the result differs by more than ΔE2000 3, a difference you would notice side by side. It always measures with the profile's colorimetric tables, also with the perceptual intent. Shadows are marked only when black point compensation is off and the intent is relative, because only then are they cut off. Coarse profiles can mark a few colours that would print well.
+The warning compares, for each colour, what the paper should show with what it can show, and marks the colour when they differ by more than ΔE2000 2, a small but visible difference. It always measures with the profile's colorimetric tables, also with the perceptual intent. Shadows are marked only when black point compensation is off and the intent is relative, because only then are they cut off. The limit is a compromise: smaller differences are not marked, and a coarse profile can mark a few colours that would print well.
 
 ## Limits
 

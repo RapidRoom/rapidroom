@@ -10,8 +10,8 @@ use crate::export::settings::ExportSettings;
 use crate::render::color_space::OutputColorSpace;
 use image::{DynamicImage, RgbaImage};
 use lcms2::{
-    CIELab, CIELabExt, CIExyY, DisallowCache, Flags, Intent, PixelFormat, Profile, ThreadContext,
-    Transform,
+    CIELab, CIELabExt, CIEXYZ, CIEXYZExt, CIExyY, DisallowCache, Flags, Intent, PixelFormat,
+    Profile, ThreadContext, Transform,
 };
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -243,16 +243,17 @@ struct Proof {
 }
 
 const GAMUT_GRID: usize = 33;
-/// ΔE2000 between a colour and its print. The tables of real profiles lose up to
-/// about 2 on colours they can print, so a smaller limit marks those too.
-const GAMUT_TOLERANCE: f32 = 3.0;
+/// ΔE2000 between the colour a print should have and the one it gets. The tables of
+/// real profiles are up to about 1.5 off on colours they can print.
+const GAMUT_TOLERANCE: f32 = 2.0;
 const GAMUT_COLOUR: [u8; 3] = [255, 0, 255];
 
-/// How far each sRGB colour moves on the way to the printer/paper and back, as a
-/// grid over sRGB. The round trip always uses the colorimetric tables: perceptual
-/// ones move every colour on purpose. Black point compensation applies both ways,
-/// so a paper's lifted black does not count as a lost colour, unless the user
-/// turned it off and shadows really are clipped.
+/// How far the print of each sRGB colour misses, as a grid over sRGB. The check
+/// always uses the colorimetric tables: perceptual ones move every colour on purpose.
+/// Both colours are compared as seen on the paper. With black point compensation the
+/// photo's tones are first fitted between paper white and ink black, so a paper's
+/// lifted black does not count as a miss, unless the user turned that off and
+/// shadows really are clipped.
 struct GamutTable {
     corners: Vec<f32>,
     /// `Some` where all eight corners of a grid cell agree.
@@ -287,27 +288,48 @@ impl GamutTable {
             .collect();
         let source = (srgb, PixelFormat::RGB_DBL);
         let target = (&lab_profile, PixelFormat::Lab_DBL);
-        let wanted: Vec<[f64; 3]> = colorimetric(context, source, target, compensate, &colours)?;
+        let wanted: Vec<[f64; 3]> = colorimetric(context, source, target, false, &colours)?;
         // 16-bit device values clip like the real ones; floating point would not.
         let printed: Vec<[f64; 3]> = if cmyk {
             let paper = (printer, PixelFormat::CMYK_16);
             let ink: Vec<[u16; 4]> = colorimetric(context, source, paper, compensate, &colours)?;
-            colorimetric(context, paper, target, compensate, &ink)?
+            colorimetric(context, paper, target, false, &ink)?
         } else {
             let paper = (printer, PixelFormat::RGB_16);
             let ink: Vec<[u16; 3]> = colorimetric(context, source, paper, compensate, &colours)?;
-            colorimetric(context, paper, target, compensate, &ink)?
+            colorimetric(context, paper, target, false, &ink)?
         };
         let lab = |v: &[f64; 3]| CIELab {
             L: v[0],
             a: v[1],
             b: v[2],
         };
+        let white = CIEXYZ::d50();
+        let ink_black = if compensate {
+            let neutral = CIELab {
+                L: printed[0][0],
+                a: 0.0,
+                b: 0.0,
+            };
+            neutral.to_xyz(white).Y
+        } else {
+            0.0
+        };
+        let on_paper = |v: &[f64; 3]| {
+            let colour = lab(v).to_xyz(white);
+            let fit = |value: f64, white: f64| value * (1.0 - ink_black) + white * ink_black;
+            CIEXYZ {
+                X: fit(colour.X, white.X),
+                Y: fit(colour.Y, white.Y),
+                Z: fit(colour.Z, white.Z),
+            }
+            .to_lab(white)
+        };
         let corners: Vec<f32> = wanted
             .iter()
             .zip(&printed)
             .map(|(wanted, printed)| {
-                lab(wanted).cie2000_delta_e(&lab(printed), 1.0, 1.0, 1.0) as f32
+                on_paper(wanted).cie2000_delta_e(&lab(printed), 1.0, 1.0, 1.0) as f32
             })
             .collect();
         let plane = GAMUT_GRID.pow(2);

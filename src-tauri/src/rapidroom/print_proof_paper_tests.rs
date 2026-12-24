@@ -44,12 +44,16 @@ fn mft2(input: [&dyn Fn(f64) -> f64; 3], output: [&dyn Fn(f64) -> f64; 3]) -> Ve
 /// L* 16, nothing beyond a*/b* ±40, on a dark, yellowish paper. The perceptual table
 /// halves all chroma, as real ones compress colours.
 fn paper() -> tempfile::NamedTempFile {
+    paper_with_black(PAPER_BLACK_L)
+}
+
+fn paper_with_black(black: f64) -> tempfile::NamedTempFile {
     const L_SCALE: f64 = 65280.0 / 65535.0 / 100.0;
     const AB_SCALE: f64 = 256.0 / 65535.0;
     // Real tables are coarse: colours the paper holds still come back up to ΔE 1 off.
     let coarse = |v: f64| (v * 64.0).round() / 64.0;
-    let l = |v: f64| coarse((v / L_SCALE - PAPER_BLACK_L) / (100.0 - PAPER_BLACK_L));
-    let l_back = |v: f64| (PAPER_BLACK_L + v * (100.0 - PAPER_BLACK_L)) * L_SCALE;
+    let l = |v: f64| coarse((v / L_SCALE - black) / (100.0 - black));
+    let l_back = |v: f64| (black + v * (100.0 - black)) * L_SCALE;
     let ab = |v: f64| coarse((v / AB_SCALE - 128.0 + PAPER_MAX_CHROMA) / (2.0 * PAPER_MAX_CHROMA));
     let ab_muted = |v: f64| (ab(v) - 0.5) / 2.0 + 0.5;
     let ab_back = |v: f64| (128.0 - PAPER_MAX_CHROMA + v * 2.0 * PAPER_MAX_CHROMA) * AB_SCALE;
@@ -157,6 +161,24 @@ fn gamut_warning_marks_only_colours_the_paper_cannot_hold() {
                 GAMUT_COLOUR,
                 "{outside:?} {intent:?}"
             );
+        }
+    }
+}
+
+/// On a paper with a weak black, like newsprint, small misses in deep shadows stay
+/// small: they are judged as seen on the paper, not stretched back to the photo.
+#[test]
+fn gamut_warning_leaves_shadows_alone_on_a_paper_with_weak_black() {
+    let _turn = turn();
+    let file = paper_with_black(43.0);
+    let warn = PrintProfileOptions {
+        gamut_warning: true,
+        ..options(&file)
+    };
+    for shade in 0..=60u8 {
+        for tint in [[0, 0, 0], [0, 6, 2], [6, 2, 0], [0, 0, 6]] {
+            let shadow = tint.map(|tint: u8| shade + tint);
+            assert_ne!(proofed(shadow, &warn), GAMUT_COLOUR, "{shadow:?}");
         }
     }
 }
