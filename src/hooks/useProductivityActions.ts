@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { dirname } from '@tauri-apps/api/path';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -50,6 +50,11 @@ const DESTINATION_UNWRITABLE = 'MERGE_DESTINATION_UNWRITABLE:';
 export function useProductivityActions(refreshImageList: () => Promise<void>) {
   const setUI = useUIStore((state) => state.setUI);
   const mergeRequest = useRef(0);
+  const isMergeOpen = useUIStore((state) => state.mergeModalState.isOpen);
+  // An answer that arrives after the window was closed must not reach the next merge.
+  useEffect(() => {
+    mergeRequest.current++;
+  }, [isMergeOpen]);
   // After the backend reports the image saved without its sidecar, saving again
   // only completes that sidecar, so there is no folder to choose.
   const sidecarPending = useRef(false);

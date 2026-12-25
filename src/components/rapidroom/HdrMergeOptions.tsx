@@ -31,11 +31,13 @@ export default function HdrDeghostOptions({
       <Text variant={TextVariants.heading} className="mb-2">
         {t('modals.hdr.deghost')}
       </Text>
-      <SegmentedControl
-        options={HDR_DEGHOST_LEVELS.map((id) => ({ id, label: t(DEGHOST_LABELS[id]) }))}
-        value={settings.deghost}
-        onChange={(deghost) => onChange({ deghost })}
-      />
+      <div role="group" aria-label={t('modals.hdr.deghost')}>
+        <SegmentedControl
+          options={HDR_DEGHOST_LEVELS.map((id) => ({ id, label: t(DEGHOST_LABELS[id]) }))}
+          value={settings.deghost}
+          onChange={(deghost) => onChange({ deghost })}
+        />
+      </div>
       <Switch
         className="mt-3"
         label={t('modals.hdr.showGhosts')}
