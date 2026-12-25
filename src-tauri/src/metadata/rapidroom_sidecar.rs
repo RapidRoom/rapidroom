@@ -980,8 +980,13 @@ pub(crate) fn write_style_sidecar(
     {
         return Err("The photo edit changed while applying or undoing the Style.".into());
     }
-    // Opening a photo must not leave a file next to it.
-    if adjustments.is_none() && metadata["appliedPreset"] == record {
+    // Opening a photo must not leave a file next to it. A stored null counts: a denoised copy
+    // without one takes the preset of its source.
+    let is_stored = match metadata.get("appliedPreset") {
+        Some(stored) => *stored == record,
+        None => record.is_null() && !path.exists(),
+    };
+    if is_stored && adjustments.is_none() {
         return Ok(None);
     }
     metadata
