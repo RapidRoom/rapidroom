@@ -3,9 +3,7 @@
   "title": "AI masks follow a renamed photo, and undo leaves deleted photos alone",
   "category": "fix",
   "landed": "2026-12-24",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "commits": [],
   "upstream_issues": [],
