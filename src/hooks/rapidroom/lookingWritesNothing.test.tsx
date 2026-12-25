@@ -846,7 +846,7 @@ it.each(['deleted', 'moved'])(
   },
 );
 
-it('a delete confirmed and files pasted after a rename that moved names up go to the photo that was chosen', async () => {
+it('after a rename that moved names up, a delete confirmed late is refused and cut files are the chosen ones', async () => {
   mockSlowList([B, RENAMED]);
   const images = [
     { from: B, to: RENAMED },
@@ -866,7 +866,7 @@ it('a delete confirmed and files pasted after a rename that moved names up go to
   await wait(6000);
   await act(async () => void onConfirm?.());
   await wait(1000);
-  expect([isOpen, deleted, useProcessStore.getState().copiedFilePaths]).toEqual([true, [[RENAMED]], [RENAMED]]);
+  expect([isOpen, deleted, useProcessStore.getState().copiedFilePaths]).toEqual([true, [], [RENAMED]]);
 });
 
 it.each([
@@ -907,7 +907,7 @@ it.each([
   },
 );
 
-it('"Remove from album" in a dialog open during a rename that moves names up takes out the chosen photo', async () => {
+it('"Remove from album" in a dialog open during a rename that moves names up takes out no other photo', async () => {
   mockSlowList([B, RENAMED]);
   const images = [
     { from: B, to: RENAMED },
@@ -926,7 +926,7 @@ it('"Remove from album" in a dialog open during a rename that moves names up tak
   await act(async () => void useUIStore.getState().confirmModalState.onSecondary?.());
   await wait(100);
   expect(invoke.mock.calls.find(([command]) => command === Invokes.SaveAlbums)?.[1]).toMatchObject({
-    tree: album([B]),
+    tree: album([B, RENAMED]),
   });
 });
 
@@ -1293,6 +1293,21 @@ it('the undo of a rating that waits for a move leaves a newer rating alone', asy
   await act(async () => library.handleRate(5, [A], false));
   await wait(5000);
   expect([ratings.get(A), ratings.get(B)]).toEqual([5, 0]);
+});
+
+it('rejected photos that the list shows under new names before the rename ends are not mistaken for others', async () => {
+  mockCommand('paths_on_network_share', () => false);
+  mockCommand('delete_files_from_disk', () => ({ notTrashed: [] }));
+  disk = new Map([A, B].map((path) => [path, onDisk(0)]));
+  await renameUp();
+  await wait(700);
+  // The folder watcher saw the files; the command still runs.
+  useLibraryStore.setState({ imageList: [{ path: B, flag: ImageFlag.Reject }, { path: RENAMED }] as ImageFile[] });
+  await act(async () => void files.handleDeleteRejected());
+  await wait(6000);
+  await act(async () => void useUIStore.getState().confirmModalState.onConfirm?.());
+  await wait(1000);
+  expect(invoke.mock.calls.filter(([command]) => command === 'delete_files_from_disk')).toEqual([]);
 });
 
 it('ratings keep their order on a photo that got another name between them', async () => {
