@@ -22,6 +22,7 @@ import { sendBatchEdit, startBatchEdit } from './batchEdits';
 import { moveWithEdits } from './moveWithEdits';
 import { DEFAULT_RENAME_OPTIONS } from '../batchRename';
 import { renamePhotos } from './renameSteps';
+import { waitForAppliedPresetWrites } from '../appliedPreset';
 import { commitPresetApplication, preparePresetApplication } from '../presetApplication';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -385,10 +386,15 @@ it('a Style and its Amount go to the other photos as in the Editor, on their own
   };
   disk[b].contrast = 10;
   await include(['contrast', 'appliedStyles']);
+  // The record's checksum takes real time, which the fake timers do not wait for.
+  const expectContrast = (values: number[]) =>
+    act(() =>
+      vi.waitFor(() => expect([a, b, c].map((path) => disk[path].contrast)).toEqual(values), { timeout: 4000 }),
+    );
   await apply(50);
-  expect([a, b, c].map((path) => disk[path].contrast)).toEqual([20, 25, 20]);
+  await expectContrast([20, 25, 20]);
   await apply(100);
-  expect([b, c].map((path) => disk[path].contrast)).toEqual([40, 40]);
+  await expectContrast([40, 40, 40]);
   expect(lists[b]).toMatchObject({ stack: { base: { contrast: 10 }, entries: [{ presetId: 'look', amount: 100 }] } });
   expect([disk[b].exposure, disk[c].exposure]).toEqual([1, 2]);
   expect(commands('apply_adjustments_to_paths')).toHaveLength(0);
@@ -399,6 +405,10 @@ it('a Style and its Amount go to the other photos as in the Editor, on their own
     adjustments: { contrast: 20 },
     dropsStyles: true,
   });
+  // The next tests wait for the saves of all photos.
+  const saved = vi.fn();
+  void waitForAppliedPresetWrites().then(saved);
+  await act(() => vi.waitFor(() => expect(saved).toHaveBeenCalled()));
 });
 
 it('a system clock that is set back does not hold up the undo', async () => {

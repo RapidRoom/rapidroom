@@ -2121,7 +2121,8 @@ mod flag_tests {
         };
         let import = |settings: &str| {
             let raw = path_str(&shot.raw);
-            import_xmp_adjustments_to_sidecar(&raw, &packet(settings), None).unwrap();
+            fs::write(&shot.xmp, packet(settings)).unwrap();
+            import_xmp_adjustments_to_sidecar(&raw, &shot.xmp, None).unwrap();
             styles_of(&shot.sidecar)
         };
         assert_eq!(import(r#"crs:Exposure2012="+1.00""#), ["one", "two"]);
