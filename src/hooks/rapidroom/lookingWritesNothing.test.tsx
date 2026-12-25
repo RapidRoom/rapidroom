@@ -87,7 +87,7 @@ beforeEach(async () => {
   mockCommand(Invokes.ApplyAdjustments, () => new ArrayBuffer(8));
   mockCommand(Invokes.GetDefaultRawLensAdjustments, () => ({}));
   mockCommand('get_default_adjustments', () => ({ adjustments: {}, camera: null, source: 'factory' }));
-  mockCommand('count_batch_edits', () => 1);
+  mockCommand('count_batch_edits', () => ({ count: 1 }));
   mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, save);
   mockCommand(Invokes.SaveMetadataAndEditHistory, save);
 

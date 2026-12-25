@@ -648,7 +648,8 @@
       "reset_other": "Đặt lại {{count}} ảnh",
       "skipped_other": "{{count}} ảnh đã được chỉnh sửa, di chuyển hoặc xóa sau đó nên được giữ nguyên",
       "straighten_other": "Cân thẳng {{count}} ảnh",
-      "style_other": "Áp dụng phong cách cho {{count}} ảnh"
+      "style_other": "Áp dụng phong cách cho {{count}} ảnh",
+      "tooLarge": "Thay đổi này quá lớn để giữ trong bộ nhớ. Để hoàn tác, RapidRoom sẽ đọc lịch sử đã lưu của từng ảnh; ảnh không có lịch sử sẽ giữ các chỉnh sửa mới"
     },
     "importCatalog": {
       "comparingValues": "Đang so sánh với các giá trị đã đặt trong RapidRoom…",

@@ -124,6 +124,13 @@ const settleEditor = async () => {
   await waitForPendingEditorSaves();
 };
 
+/** How many photos a finished batch visibly changed. */
+export const countBatchEdits = async (id: number) => {
+  const { count, isTooLarge } = await invoke<{ count: number; isTooLarge: boolean }>('count_batch_edits', { id });
+  if (count && isTooLarge) toast.warn(i18n.t('library.batchEdits.tooLarge'), { toastId: `batch-${id}` });
+  return count;
+};
+
 /** Undoes or redoes the batches in this order. */
 export const swapBatches = (ids: number[], undo: boolean) =>
   invoke<SwapReport | null>('swap_batch_edits', { ids, undo });
@@ -188,7 +195,7 @@ export const startBatchEdit = (
       .then(settleEditor)
       .catch(() => {})
       .then(async () => {
-        count = await invoke<number>('count_batch_edits', { id });
+        count = await countBatchEdits(id);
         if (!count) forgetLibraryChange(change);
       })
       .catch(console.error));

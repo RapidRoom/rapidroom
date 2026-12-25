@@ -77,7 +77,7 @@ fn undo_and_redo_restore_exact_edits_and_leave_everything_else() {
         shots.paste(101, json!({"contrast": 12.5})),
         [true, true, false]
     );
-    assert_eq!(count_batch_edits(101), 2);
+    assert_eq!(count_batch_edits(101).count, 2);
     let pasted = [shots.read(0), shots.read(1)];
     assert_eq!(pasted[1]["adjustments"]["contrast"], 12.5);
     update_sidecar_file(&shots.sidecar(1), |metadata| apply_user_rating(metadata, 5)).unwrap();
@@ -181,7 +181,10 @@ fn batch_without_a_visible_change_counts_no_photos() {
     let shots = Shots::new(&[None]);
     shots.paste(104, json!({"contrast": 12.5}));
     shots.paste(105, json!({"contrast": 12.5}));
-    assert_eq!((count_batch_edits(104), count_batch_edits(105)), (1, 0));
+    assert_eq!(
+        (count_batch_edits(104).count, count_batch_edits(105).count),
+        (1, 0)
+    );
 
     let unedited = Shots::new(&[None]);
     let marks = [BatchMark {
@@ -193,7 +196,7 @@ fn batch_without_a_visible_change_counts_no_photos() {
         reset_adjustments_for_path(path, false, &AppSettings::default(), None)
     })
     .unwrap();
-    assert_eq!(count_batch_edits(106), 0);
+    assert_eq!(count_batch_edits(106).count, 0);
 }
 
 #[test]
@@ -229,25 +232,143 @@ fn late_ai_results_and_the_editors_own_save_are_not_later_edits() {
     assert!(marks_of(&shots.paths[0]).is_empty());
 }
 
+/// A mask of about 6 KB that no compression makes small.
+fn large_masks(name: &str) -> Value {
+    let data: String = (0..200)
+        .map(|n| head(&json!(format!("{name}{n}"))))
+        .collect();
+    let mut masks = masked()["masks"].clone();
+    masks[0]["subMasks"][0]["parameters"]["maskDataBase64"] = json!(data);
+    masks
+}
+
+fn kept_parts(id: u64) -> Vec<usize> {
+    let batches = batches();
+    let photos = batches.kept[&id].values();
+    photos.map(|photo| photo.other.kept.len()).collect()
+}
+
+fn forget_parts(id: u64) {
+    for photo in batches().kept.get_mut(&id).unwrap().values_mut() {
+        photo.other.kept.clear();
+    }
+}
+
 #[test]
-fn oldest_batches_go_first_and_the_newest_stays() {
-    let photo = || Photo {
-        other: vec![0; 10],
-        written: Default::default(),
-        undone: false,
-        is_visible: true,
-    };
+fn oldest_batches_go_first_and_the_newest_keeps_what_fits() {
     let mut batches = Batches::default();
     for id in 1..=3 {
-        batches
-            .kept
-            .insert(id, BTreeMap::from([("a".into(), photo())]));
+        let side = NewSide {
+            small: vec![0; 10],
+            hashes: Default::default(),
+            parts: vec![],
+            lost: vec![(format!("part{id}"), vec![0; 40])],
+        };
+        let photo = Photo {
+            other: batches.keep(id, side, 100),
+            written: Default::default(),
+            undone: false,
+            is_visible: true,
+        };
+        let photos = BTreeMap::from([("a".into(), photo)]);
+        batches.kept.insert(id, photos);
     }
-    batches.drop_oldest(20);
     assert_eq!(batches.kept.keys().copied().collect::<Vec<_>>(), [2, 3]);
-    batches.drop_oldest(0);
+    assert_eq!(batches.newest_dropped, 1);
+    assert_eq!(batches.held.load(Relaxed), 100);
+
+    let lost = ["part3", "new"].map(|part| (part.to_string(), vec![0; 60]));
+    let kept = batches.hold_parts(3, lost.into(), 100);
+    assert_eq!(kept.into_keys().collect::<Vec<_>>(), ["part3"]);
     assert_eq!(batches.kept.keys().copied().collect::<Vec<_>>(), [3]);
-    assert_eq!(batches.newest_dropped, 2);
+    assert!(batches.too_large.contains(&3));
+    batches.kept.clear();
+    assert_eq!(batches.held.load(Relaxed), 0);
+}
+
+#[test]
+fn a_mask_is_kept_only_when_the_batch_changes_it_and_once_for_all_photos() {
+    let masks = large_masks("same");
+    let photo = || {
+        Some(
+            json!({"version": 1, "adjustments": {"exposure": 1.0, "masks": masks.clone()},
+            "appliedPreset": {"id": "s", "name": "x".repeat(5000)}}),
+        )
+    };
+    let shots = Shots::new(&[photo(), photo()]);
+    let texts = || [0, 1].map(|index| shots.read(index)["adjustments"].to_string());
+    let mut states = vec![texts()];
+    shots.paste(131, json!({"exposure": 2.0}));
+    states.push(texts());
+    shots.paste(132, json!({"masks": large_masks("other"), "contrast": 5}));
+    states.push(texts());
+    assert_eq!((kept_parts(131), kept_parts(132)), (vec![0, 0], vec![1, 1]));
+    {
+        let batches = batches();
+        let kept: Vec<_> = batches.kept[&132].values().map(|p| &p.other.kept).collect();
+        let shared = |part| Arc::ptr_eq(&kept[0][part], &kept[1][part]);
+        assert!(kept[0].keys().all(shared));
+    }
+
+    for (id, undo, state) in [
+        (132, true, 1),
+        (131, true, 0),
+        (131, false, 1),
+        (132, false, 2),
+    ] {
+        assert_eq!(swap(id, undo).restored.len(), 2);
+        assert_eq!(texts(), states[state]);
+    }
+}
+
+#[test]
+fn a_mask_that_the_batchs_own_photo_loses_later_is_kept() {
+    let masks = [large_masks("first"), large_masks("second")];
+    let shots = Shots::new(&[Some(
+        json!({"version": 1, "adjustments": {"exposure": 1.0, "masks": masks[0]}}),
+    )]);
+    let before = shots.read(0)["adjustments"].clone();
+    shots.paste(133, json!({"exposure": 2.0}));
+    // An AI result, then the Editor's save of the same step.
+    let pasted = shots.read(0)["adjustments"].clone();
+    let replace = |index: usize| {
+        update_sidecar_file(&shots.sidecar(0), |m| {
+            m.adjustments["masks"] = masks[index].clone()
+        })
+        .unwrap()
+    };
+    replace(1);
+    follow_ai_result(&shots.paths[0], &pasted, &shots.read(0)["adjustments"]);
+    let mark = [BatchMark {
+        id: 133,
+        undone: false,
+    }];
+    in_batch(&mark, &shots.paths[0], || replace(0));
+    in_batch(&mark, &shots.paths[0], || replace(1));
+    assert_eq!(swap(133, true).restored.len(), 1);
+    assert_eq!(shots.read(0)["adjustments"], before);
+}
+
+#[test]
+fn masks_too_large_to_keep_come_from_the_saved_history_or_the_photo_stays() {
+    let photo = |name| Some(json!({"version": 1, "adjustments": {"masks": large_masks(name)}}));
+    let shots = Shots::new(&[photo("one"), photo("two")]);
+    let before = [shots.read(0), shots.read(1)];
+    shots.paste(134, json!({"masks": []}));
+    let after = shots.read(1);
+    forget_parts(134);
+    fs::remove_file(crate::library::rapidroom_history::history_path(
+        &shots.sidecar(1),
+    ))
+    .unwrap();
+    let undone = swap(134, true);
+    assert_eq!(undone.restored, [shots.paths[0].clone()]);
+    assert_eq!(undone.failed[0].path, shots.paths[1]);
+    assert_eq!(
+        shots.read(0)["adjustments"]["masks"],
+        before[0]["adjustments"]["masks"]
+    );
+    assert_eq!(shots.read(1), after);
 }
 
 #[test]

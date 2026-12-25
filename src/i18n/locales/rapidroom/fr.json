@@ -698,7 +698,8 @@
       "straighten_other": "Redresser {{count}} photos",
       "style_many": "Appliquer un style à {{count}} photos",
       "style_one": "Appliquer un style à {{count}} photo",
-      "style_other": "Appliquer un style à {{count}} photos"
+      "style_other": "Appliquer un style à {{count}} photos",
+      "tooLarge": "Cette modification est trop volumineuse pour la mémoire. Pour l'annuler, RapidRoom lira l'historique enregistré de chaque photo ; une photo sans historique garde les nouveaux réglages"
     },
     "importCatalog": {
       "comparingValues": "Comparaison avec les valeurs définies dans RapidRoom…",

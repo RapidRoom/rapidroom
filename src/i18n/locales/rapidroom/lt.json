@@ -685,7 +685,8 @@
       "style_few": "Pritaikyti stilių {{count}} nuotraukoms",
       "style_many": "Pritaikyti stilių {{count}} nuotraukos",
       "style_one": "Pritaikyti stilių {{count}} nuotraukai",
-      "style_other": "Pritaikyti stilių {{count}} nuotraukų"
+      "style_other": "Pritaikyti stilių {{count}} nuotraukų",
+      "tooLarge": "Šis pakeitimas per didelis laikyti atmintyje. Kad jį anuliuotų, „RapidRoom“ nuskaitys kiekvienos nuotraukos išsaugotą istoriją; nuotrauka be istorijos išlaikys naujus koregavimus"
     },
     "importCatalog": {
       "comparingValues": "Lyginama su RapidRoom nustatytomis reikšmėmis…",

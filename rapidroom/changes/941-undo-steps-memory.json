@@ -1,0 +1,13 @@
+{
+  "id": "941-undo-steps-memory",
+  "title": "Undo for many photos needs far less memory",
+  "category": "performance",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "An undo step for paste, reset, auto tools, Styles and Auto Sync kept all edits of every photo, masks included. Now it keeps a mask only when the step changed it, and a mask that several photos share only once. The newest step no longer grows past the 256 MB limit because of masks: what does not fit is read from each photo's saved History at undo, and RapidRoom says so right after the command. A photo whose History does not have it is left as it is and reported."
+}

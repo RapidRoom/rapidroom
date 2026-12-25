@@ -721,7 +721,8 @@
       "style_few": "Použít styl na {{count}} fotky",
       "style_many": "Použít styl na {{count}} fotky",
       "style_one": "Použít styl na {{count}} fotku",
-      "style_other": "Použít styl na {{count}} fotek"
+      "style_other": "Použít styl na {{count}} fotek",
+      "tooLarge": "Tato změna je příliš velká pro paměť. Při vrácení zpět RapidRoom načte uloženou historii každé fotky; fotka bez historie si ponechá nové úpravy"
     },
     "importCatalog": {
       "comparingValues": "Porovnávání s hodnotami nastavenými v RapidRoom…",

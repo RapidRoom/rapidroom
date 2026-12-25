@@ -666,7 +666,8 @@
       "straighten_one": "{{count}} Foto ausrichten",
       "straighten_other": "{{count}} Fotos ausrichten",
       "style_one": "Stil auf {{count}} Foto anwenden",
-      "style_other": "Stil auf {{count}} Fotos anwenden"
+      "style_other": "Stil auf {{count}} Fotos anwenden",
+      "tooLarge": "Diese Änderung ist zu groß für den Speicher. Zum Rückgängigmachen liest RapidRoom den gespeicherten Verlauf jedes Fotos; ein Foto ohne ihn behält die neuen Einstellungen"
     },
     "importCatalog": {
       "comparingValues": "Vergleich mit den Werten in RapidRoom läuft …",

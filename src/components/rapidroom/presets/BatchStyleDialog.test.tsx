@@ -130,7 +130,7 @@ beforeEach(async () => {
   });
   // Like rapidroom_batch_undo.rs.
   batch.clear();
-  mockCommand('count_batch_edits', () => batch.size);
+  mockCommand('count_batch_edits', () => ({ count: batch.size }));
   mockCommand('swap_batch_edits', () => {
     const [restored, edited] = [true, false].map((isSame) =>
       [...batch.keys()].filter((path) => (disk.get(path) === batch.get(path)!.after) === isSame),
