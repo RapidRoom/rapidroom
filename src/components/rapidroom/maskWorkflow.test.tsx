@@ -101,7 +101,8 @@ describe('pinned mask list', () => {
     expect(list!.className).toContain('overflow-y-auto');
     expect(list!.style.maxHeight).not.toBe('');
     const frame = list!.parentElement!;
-    expect(frame.className).not.toContain('sticky');
+    // A positioned frame turns partly black in WebKit when masks are added or deleted.
+    expect(frame.className).not.toMatch(/\b(sticky|relative|absolute|fixed)\b/);
     const sections = [...frame.parentElement!.children].find((el) =>
       el.textContent!.includes('editor.masks.maskAdjustmentsTitle'),
     )!;

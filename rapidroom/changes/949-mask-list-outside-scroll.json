@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": false,
   "rapidroom_only": true,
-  "notes": "Only the sections below the mask list scroll now; the list is no longer a sticky element inside the scrolling area. In a very short panel the sections keep a minimum height and the whole panel scrolls."
+  "notes": "Only the sections below the mask list scroll now; the list is no longer a positioned (sticky) element, which WebKit could leave partly black. In a very short panel the sections keep a minimum height and the whole panel scrolls."
 }
