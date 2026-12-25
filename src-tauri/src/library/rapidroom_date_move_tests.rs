@@ -256,7 +256,8 @@ fn a_move_asks_little_of_the_disk() {
         );
         let of_one = questions.iter().filter(|q| q.contains("IMG_010"));
         println!("One photo: {:#?}", Vec::from_iter(of_one));
-        // OLDNUMBER
+        // Before #954 it was 86 for each photo, and 220 listings. Now 28, or 44 when other tests
+        // have opened the search index.
         assert!(questions.len() < 40 * 60, "{} questions", questions.len());
         assert!(count("list") < 20, "{} listings", count("list"));
         // A photo can be large, and a new hard link holds the same bytes.
