@@ -682,6 +682,17 @@ it('a photo opened during a long lens correction has its lens values before the 
   expect(disk.get(B)?.lensMaker).toBe('Sony');
 });
 
+it('an edit that is undone while a paste is still written does not come back', async () => {
+  writeMs = 15;
+  await open(A, 1000);
+  await paste(0.3, [A], 1000);
+  await edit(0.7);
+  await wait(500);
+  await act(async () => useEditorStore.getState().undo());
+  await wait(5000);
+  expect([shown(), disk.get(A)?.exposure]).toEqual([0.3, 0.3]);
+});
+
 it('a paste and an edit given while an XMP import still waits come before it', async () => {
   await open(A, 1000);
   writeMs = 2000;
@@ -760,15 +771,14 @@ it('after a rename that moves names up, a paste goes to the photo that the list 
 it('a move of a photo that is being renamed waits for that and its edits', async () => {
   mockRename(1000);
   const order: string[] = [];
-  let isRenamed = false;
   mockCommand(Invokes.MoveFiles, () => {
+    const isRenamed = useLibraryStore.getState().imageList.some(({ path }) => path === RENAMED);
     order.push(isRenamed ? 'moves after' : 'moves before');
     return { moved: {}, error: 'gone' };
   });
   await open(A, 1000);
   await rename();
   await edit(0.7);
-  setTimeout(() => (isRenamed = true), 1000);
   await act(async () => void transferFiles(JobKind.Move, [A], '/photos/new').catch(() => {}));
   await wait(5000);
   expect(order).toEqual(['moves after']);
@@ -826,9 +836,9 @@ it('a paste on the new name does not come before an edit that an XMP import hold
   const pause = await prepareEditorDraftForXmpImport();
   await edit(0.7);
   await wait(500);
+  await open(B, 1000);
   await rename();
   await wait(1500);
-  await act(async () => void navigation.handleBackToLibrary());
   await paste(0.3, [RENAMED, B], 10);
   await wait(6000);
   await act(async () => pause.finish([]));

@@ -227,25 +227,7 @@ export const coversPhotos = (paths: string[]) => {
  */
 export async function holdEditorSaves(image: SelectedImage | null, paths?: string[]) {
   flushEditorDraftForImage(image);
-  const { settled, showNames, release } = holdPhotoWrites(paths ? coversPhotos(paths) : () => true, paths);
-  // The edits that an import holds back follow once, as soon as a paste on the new name has to find them.
-  const followed = new Set<XmpEditorDraft>();
-  const moveDrafts = (follow: Parameters<typeof release>[0]) => {
-    const move = (draft: XmpEditorDraft) => {
-      const target = followed.has(draft) ? draft.path : follow(draft.path);
-      const moved = target ? { path: target, adjustments: draft.adjustments } : undefined;
-      if (moved) followed.add(moved);
-      return moved;
-    };
-    if (queuedBeforeImport) queuedBeforeImport = move(queuedBeforeImport);
-    const drafts = [...(importSavePause?.values() ?? [])].map((draft) => [draft, move(draft)] as const);
-    // Leaving the photo must not save it under the old name again.
-    const open = captureEditorDraft();
-    if (open && importSavePause?.get(open.path)?.adjustments === open.adjustments && follow(open.path) !== open.path)
-      persistedEditorDraft = open;
-    for (const [{ path }] of drafts) importSavePause?.delete(path);
-    for (const [, moved] of drafts) if (moved) importSavePause?.set(moved.path, moved);
-  };
+  const { settled, release } = holdPhotoWrites(paths ? coversPhotos(paths) : () => true, paths);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tooLong = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error('Saving the latest edits is taking too long')), HOLD_WAIT_MS);
@@ -258,7 +240,10 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
   } finally {
     clearTimeout(timer);
   }
-  const releaseSaves = (follow: Parameters<typeof release>[0]) => {
+  let isReleased = false;
+  return (follow: Parameters<typeof release>[0]) => {
+    if (isReleased) return;
+    isReleased = true;
     const open = captureEditorDraft();
     if (open && follow(open.path) !== open.path) {
       // Saved below under the new name; leaving the photo must not save it under the old one again.
@@ -266,15 +251,18 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
       persistedEditorDraft = open;
     }
     debouncedSave.flush();
-    moveDrafts(follow);
+    const move = ({ path, adjustments }: XmpEditorDraft) => {
+      const target = follow(path);
+      return target ? { path: target, adjustments } : undefined;
+    };
+    if (queuedBeforeImport) queuedBeforeImport = move(queuedBeforeImport);
+    for (const draft of [...(importSavePause?.values() ?? [])]) {
+      const moved = move(draft);
+      importSavePause?.delete(draft.path);
+      if (moved) importSavePause?.set(moved.path, moved);
+    }
     release(follow);
   };
-  return Object.assign(releaseSaves, {
-    showNames: (newPaths: string[], follow: Parameters<typeof release>[0]) => {
-      moveDrafts(follow);
-      showNames(newPaths);
-    },
-  });
 }
 
 function captureEditorDraft(): XmpEditorDraft | undefined {

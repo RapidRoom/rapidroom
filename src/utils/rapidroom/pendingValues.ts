@@ -129,8 +129,8 @@ const readPending = async () => {
   }
 };
 
-/** The renames and moves that run, with whether each succeeds. */
-const renaming = new Set<{ covers: (path: string) => boolean; succeeds: Promise<boolean> }>();
+/** The renames and moves that run. */
+const renaming = new Set<{ covers: (path: string) => boolean; ended: Promise<unknown> }>();
 const renameOf = (paths?: string[]) => [...renaming].find(({ covers }) => !paths || paths.some(covers));
 /** What each rename since the start called the photos. */
 const renames: Array<(path: string) => string> = [];
@@ -142,13 +142,9 @@ export const noteNewNames = (follow: (path: string) => string) => {
 
 /** Ratings, flags and labels given while `rename` runs wait for it, and go to the photos under their new names. */
 export const holdRatings = <T>(rename: Promise<T>, covers = (_path: string) => true): Promise<T> => {
-  const succeeds = rename.then(
-    () => true,
-    () => false,
-  );
-  const entry = { covers, succeeds };
+  const entry = { covers, ended: Promise.allSettled([rename]) };
   renaming.add(entry);
-  void succeeds.then(() => renaming.delete(entry));
+  void entry.ended.then(() => renaming.delete(entry));
   return rename;
 };
 
@@ -179,12 +175,28 @@ const readFor = async (action: WaitingAction, paths: string[]): Promise<boolean>
   return false;
 };
 
-/** Whether the values of `paths` are known, once they were read. Tells the user if they are not. */
-export const valuesRead = async (paths: string[]): Promise<boolean> => {
-  if (pendingPaths(paths).length === 0) return true;
+/** Waits for the renames and moves of `paths`, and gives the names that the photos have then. */
+export const namesNow = async (paths: string[]): Promise<string[]> => {
+  const known = renames.length;
+  const names = () => paths.map((path) => renames.slice(known).reduce((name, follow) => follow(name), path));
+  for (let rename; (rename = renameOf(names()));) {
+    await rename.ended;
+    // Until the rename is an undo step.
+    await new Promise((resume) => setTimeout(resume));
+  }
+  return names();
+};
+
+/**
+ * `paths` under the names they have once no rename runs and their values were read. Null, with a
+ * message, if they can't be read.
+ */
+export const valuesRead = async (paths: string[]): Promise<string[] | null> => {
+  if (!renameOf(paths) && pendingPaths(paths).length === 0) return paths;
   const action = startWaiting();
   try {
-    return await readFor(action, paths);
+    const names = await namesNow(paths);
+    return (await readFor(action, names)) ? names : null;
   } finally {
     stopWaiting(action);
   }
@@ -200,16 +212,14 @@ export const runWhenRead = (paths: string[] | undefined, action: (now: (path: st
   const known = renames.length;
   const now = (path: string) => renames.slice(known).reduce((name, follow) => follow(name), path);
   const next = (actions ?? Promise.resolve()).then(async () => {
-    let isAfterRename = false;
     for (let rename; (rename = renameOf(paths?.map(now)));) {
-      isAfterRename = (await rename.succeeds) || isAfterRename;
+      await rename.ended;
       // Until the rename is an undo step.
       await new Promise((resume) => setTimeout(resume));
     }
     const isRead = await readFor(waiting, paths?.map(now) ?? pendingPaths()).finally(() => stopWaiting(waiting));
     if (!isRead) return;
-    // The undo step of a rename has the time of its end.
-    actingFor = isAfterRename ? Date.now() : waiting.at;
+    actingFor = waiting.at;
     try {
       action(now);
     } finally {

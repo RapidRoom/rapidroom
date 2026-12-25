@@ -47,7 +47,7 @@ import {
 } from '../utils/libraryMetadataWrites';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { getGroupingMode } from '../utils/groupingMode';
-import { runWhenRead, valuesRead } from '../utils/rapidroom/pendingValues';
+import { askedAt, runWhenRead, valuesRead } from '../utils/rapidroom/pendingValues';
 import { forgetLibraryChange, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 
 export const resolveTargetPaths = (paths?: string[], exact = false) => {
@@ -951,14 +951,14 @@ const keywordEdit = (paths: string[], requested: KeywordChange) => {
   return { apply: changed, revert, count: new Set(changed.flatMap((write) => write.paths)).size };
 };
 
-export const editKeywords = async (paths: string[], change: KeywordChange, notify = false) => {
+export const editKeywords = async (paths: string[], change: KeywordChange, notify = false, at = askedAt()) => {
   if (
     !guardOfflineCommand((change.add?.length ?? 0) > 0 ? Invokes.AddKeywordsForPaths : Invokes.RemoveKeywordsForPaths)
   )
     return false;
   const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
-  const targets = expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping);
-  if (!(await valuesRead(targets))) return false;
+  const targets = await valuesRead(expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping));
+  if (!targets) return false;
   const { apply, revert, count } = keywordEdit(targets, change);
   if (apply.length === 0) return true;
   const isAdd = (change.add?.length ?? 0) > 0;
@@ -970,6 +970,7 @@ export const editKeywords = async (paths: string[], change: KeywordChange, notif
     () => writeKeywordBatch(apply),
     () => writeKeywordBatch(revert),
     {
+      at,
       message: !notify
         ? undefined
         : isAdd

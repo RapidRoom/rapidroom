@@ -8,7 +8,7 @@ import {
   readSavedPhoto,
   waitForPendingEditorSaves,
 } from '../utils/editorAutosave';
-import { waitForPhotoWrites } from '../utils/photoWriteQueue';
+import { readAfterPhotoWrites, waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureOpenImage } from '../utils/developDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
@@ -985,7 +985,9 @@ export function useEditorActions() {
           // (they are regenerated for this one). Take those disk values, but only for pasted
           // keys the user has not changed since the paste, and never a pre-paste value from a
           // stale read.
-          const meta = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: openPath });
+          const meta = await readAfterPhotoWrites(openPath, () =>
+            invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: openPath }),
+          );
           const loaded = meta.adjustments;
           const { selectedImage: current, adjustments: latest } = useEditorStore.getState();
           if (!loaded || loaded.is_null || current?.path !== openPath) return;

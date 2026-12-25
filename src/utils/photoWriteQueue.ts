@@ -33,8 +33,6 @@ interface BufferedWrite {
   write: (paths: string[], landed: Landed) => Promise<unknown>;
   onConsumed?: () => Promise<unknown>;
   intent?: PhotoWriteIntent;
-  /** The renames whose new names the user saw when choosing this command. */
-  sees?: Set<Hold>;
   /** Counts up in the order given. */
   turn?: number;
   resolve: (value: unknown) => void;
@@ -45,7 +43,6 @@ interface Hold {
   covers: (path: string) => boolean;
   /** What the command was given; all photos without it. */
   given?: string[];
-  newNames: Set<string>;
   /** Earlier holds that it waits for. */
   earlier: Hold[];
   writes: BufferedWrite[];
@@ -127,9 +124,7 @@ export function queuePhotosWrite<T>(
   write: (paths: string[], landed: Landed) => Promise<T>,
 ): Promise<T> {
   const held = heldFor(paths);
-  if (!held) return takeTurn(paths, (landed) => write(paths, landed));
-  const sees = new Set([...holds].filter(({ newNames }) => newNames.size > 0));
-  return holdBack(held, { paths, write, sees }) as Promise<T>;
+  return held ? (holdBack(held, { paths, write }) as Promise<T>) : takeTurn(paths, (landed) => write(paths, landed));
 }
 
 /** Whether nothing was queued for any of these photos after `write`. */
@@ -178,13 +173,10 @@ const runAgain = (item: BufferedWrite, released?: Hold) => {
 /**
  * Keeps new writes of the photos back while a command renames or deletes them; `settled` waits for the
  * running ones and for an earlier rename or delete of the same photos. The release runs them under the
- * path that `follow` gives, or drops them for null. `showNames` is for the moment when the user sees the
- * new names: what is chosen for them then waits for the earlier writes too, and keeps its path.
+ * path that `follow` gives, or drops them for null.
  */
-export function holdPhotoWrites(isHeld: (path: string) => boolean, given?: string[]) {
+export function holdPhotoWrites(covers: (path: string) => boolean, given?: string[]) {
   let announce = () => {};
-  const newNames = new Set<string>();
-  const covers = (path: string) => isHeld(path) || newNames.has(path);
   const earlier = [...holds].filter(
     (hold) =>
       !given ||
@@ -198,19 +190,15 @@ export function holdPhotoWrites(isHeld: (path: string) => boolean, given?: strin
     await Promise.allSettled([...pending].filter(([path]) => covers(path)).map(([, write]) => write));
   };
   const released = new Promise<void>((resolve) => (announce = resolve));
-  const hold: Hold = { covers, given, newNames, earlier, writes: [], released };
+  const hold: Hold = { covers, given, earlier, writes: [], released };
   holds.add(hold);
   // One that still runs would find no edits under the old name.
   for (const read of reads) if (covers(read.path)) read.isOutdated = true;
   return {
-    showNames: (paths: string[]) => paths.forEach((path) => newNames.add(path)),
     settled: settle(),
     release: (follow: (path: string) => string | null) => {
       if (!holds.delete(hold)) return;
-      const rename = (item: BufferedWrite) =>
-        (item.paths = item.paths
-          .map((path) => (item.sees?.has(hold) && newNames.has(path) ? path : follow(path)))
-          .filter((path) => path !== null));
+      const rename = (item: BufferedWrite) => (item.paths = item.paths.map(follow).filter((path) => path !== null));
       paused?.forEach(rename);
       for (const { writes } of holds) writes.forEach(rename);
       // These came before an import that pauses the queue now and waits for them.
