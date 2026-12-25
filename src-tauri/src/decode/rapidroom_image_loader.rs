@@ -608,6 +608,11 @@ const MAX_TIFF_ICC_BYTES: usize = 16 << 20;
 /// tag longer than a 32nd of the size of the pixel data. Grey and CMYK files stay without it:
 /// their pixels become RGB, which a profile made for them or a mismatched one would not fit.
 pub(crate) fn skipped_tiff_icc(bytes: &[u8]) -> Option<Vec<u8>> {
+    tiff_icc(bytes, false)
+}
+
+/// With `any_color`, that of a grey or CMYK file too, for a caller that checks it against the pixels.
+pub(crate) fn tiff_icc(bytes: &[u8], any_color: bool) -> Option<Vec<u8>> {
     if image::guess_format(bytes).ok()? != image::ImageFormat::Tiff {
         return None;
     }
@@ -616,10 +621,12 @@ pub(crate) fn skipped_tiff_icc(bytes: &[u8]) -> Option<Vec<u8>> {
         limits.decoding_buffer_size = MAX_TIFF_ICC_BYTES;
         let mut decoder = tiff::decoder::Decoder::new(Cursor::new(bytes))?.with_limits(limits);
         use tiff::ColorType::{CMYK, CMYKA, Gray, GrayA};
-        if matches!(
-            decoder.colortype()?,
-            Gray(_) | GrayA(_) | CMYK(_) | CMYKA(_)
-        ) {
+        if !any_color
+            && matches!(
+                decoder.colortype()?,
+                Gray(_) | GrayA(_) | CMYK(_) | CMYKA(_)
+            )
+        {
             return Ok(None);
         }
         let mut value = tiff::tags::ValueBuffer::empty(tiff::tags::Type::BYTE);
