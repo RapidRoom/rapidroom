@@ -28,3 +28,15 @@ it('the photo to keep is not suggested as a reject because its twin was', () => 
   follow({ '/a/x': '/b/x' });
   expect(useReviewStore.getState().suggestedRejects).toEqual([]);
 });
+
+it('after a rename of the joined photo, the photo that gets its old name is not in the results', () => {
+  useReviewStore.setState({ groups: { duplicates: [{ ...twins, paths: ['/a/x', '/b/x', '/c/x'] }], culling: null } });
+  const paths = () => [...useReviewStore.getState().groups.duplicates![0]!.paths].sort();
+  follow({ '/a/x': '/b/x' });
+  const swap = { '/b/x': '/b/w', '/b/w': '/b/x' };
+  follow(swap);
+  expect(paths()).toEqual(['/b/w', '/c/x']);
+  follow(swap);
+  follow({ '/b/x': '/a/x' });
+  expect(paths()).toEqual(['/a/x', '/b/x', '/c/x']);
+});
