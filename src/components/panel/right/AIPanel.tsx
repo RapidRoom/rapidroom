@@ -63,7 +63,7 @@ import { Adjustments, AiPatch } from '../../../utils/adjustments';
 import { OPTION_SEPARATOR, Panel, type Option } from '../../../types/ui';
 import type { BrushSettings } from '../../../types/editor';
 import type { AiTask } from '../../../store/useProcessStore';
-import { countPatchesOfType, createSubMask, initialDrawParameters } from '../../../utils/maskUtils';
+import { countPatchesOfType, createSubMask, initialDrawParameters, MAX_BRUSH_SIZE } from '../../../utils/maskUtils';
 import Text from '../../ui/Text';
 import PanelHeader from '../../ui/PanelHeader';
 import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../../types/typography';
@@ -239,7 +239,7 @@ const BrushTools = ({
       <Slider
         defaultValue={100}
         label={t('editor.ai.brush.size')}
-        max={200}
+        max={MAX_BRUSH_SIZE}
         min={1}
         onChange={(e) => onSettingsChange((current) => ({ ...(current ?? settings), size: Number(e.target.value) }))}
         step={1}
@@ -318,13 +318,7 @@ const CloneHealControls = ({
         <div className="flex justify-between items-center mb-2">
           <span className="text-sm font-medium text-text-secondary select-none">{t('editor.ai.cloneHeal.mode')}</span>
         </div>
-        <SegmentedControl
-          variant="embedded"
-          className="p-2 bg-card-active rounded-md"
-          options={modes}
-          value={subMask.type}
-          onChange={switchMode}
-        />
+        <SegmentedControl options={modes} value={subMask.type} onChange={switchMode} />
       </div>
       <Slider
         defaultValue={100}
@@ -686,6 +680,10 @@ export default function AIPanel() {
           subMask.parameters[param.key] = param.defaultValue / (param.multiplier || 1);
         }
       });
+    }
+
+    if (type === Mask.Radial || type === Mask.Rectangle || type === Mask.Pen) {
+      subMask.parameters.feather = 0;
     }
 
     if (type === Mask.Linear && subMask.parameters) {

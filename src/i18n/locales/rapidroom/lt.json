@@ -347,9 +347,7 @@
       },
       "settings": {
         "refineEdge": "Patikslinti kraštą",
-        "refineEdgeTooltip": "Pritaiko visos kaukės kraštą prie nuotraukos kraštų. 0 – išjungta.",
-        "showOverlay": "Rodyti perdengimą",
-        "showOverlayTooltip": "Nupiešia kaukę ant nuotraukos (O). Pajudinus kurį nors kaukės slankiklį ji paslepiama, kad matytumėte pakeitimą; atstačius slankiklius ji vėl rodoma."
+        "refineEdgeTooltip": "Pritaiko visos kaukės kraštą prie nuotraukos kraštų. 0 – išjungta."
       }
     },
     "metadata": {

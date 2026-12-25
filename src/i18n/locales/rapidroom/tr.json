@@ -349,9 +349,7 @@
       },
       "settings": {
         "refineEdge": "Kenarı İyileştir",
-        "refineEdgeTooltip": "Tüm maskenin kenarını fotoğraftaki kenarlara oturtur. 0 kapalıdır.",
-        "showOverlay": "Kaplamayı Göster",
-        "showOverlayTooltip": "Maskeyi fotoğrafın üzerine boyar (O). Maskenin bir kaydırıcısını oynatmak, düzenlemeyi görebilmeniz için kaplamayı gizler; sıfırlamak yeniden gösterir."
+        "refineEdgeTooltip": "Tüm maskenin kenarını fotoğraftaki kenarlara oturtur. 0 kapalıdır."
       }
     },
     "metadata": {

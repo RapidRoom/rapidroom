@@ -57,6 +57,7 @@ import SegmentedControl from '../../ui/SegmentedControl';
 import Input from '../../ui/Input';
 import Button from '../../ui/Button';
 import AdjustmentSection from '../../adjustments/AdjustmentSection';
+import { HeaderToggleButton } from '../../adjustments/Color';
 import ConnectedWaveform from '../editor/ConnectedWaveform';
 import Resizer from '../../ui/Resizer';
 import PanelHeader from '../../ui/PanelHeader';
@@ -99,7 +100,7 @@ import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OPTION_SEPARATOR, Orientation, Panel, type Option } from '../../../types/ui';
 import type { AppSettings } from '../../../types/settings';
 import type { BrushSettings, Preset } from '../../../types/editor';
-import { BRUSH_MODES, changeBrushMode, createPanelSubMask } from '../../../utils/maskUtils';
+import { BRUSH_MODES, changeBrushMode, createPanelSubMask, MAX_BRUSH_SIZE } from '../../../utils/maskUtils';
 import { usePresets, type UserPreset } from '../../../hooks/usePresets';
 import Text from '../../ui/Text';
 import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../../types/typography';
@@ -109,7 +110,7 @@ import { useBrushModes, useMaskCutout, useMaskTypes } from '../../../store/video
 import ToolTile, { ToolTileOverlay } from '../../ui/ToolTile';
 import PinnedMaskList, { PINNED_MASK_LIST_CLASS } from '../../rapidroom/PinnedMaskList';
 import { useMaskRowHover } from '../../../hooks/rapidroom/useMaskRowHover';
-import { toggleMaskOverlay, useMaskOverlayAutoOff } from '../../../hooks/rapidroom/useMaskOverlayAutoOff';
+import { useMaskOverlayAutoOff } from '../../../hooks/rapidroom/useMaskOverlayAutoOff';
 import { joinGlyph, nextJoinMode } from '../../../utils/rapidroom/maskJoin';
 import { useProcessStore } from '../../../store/useProcessStore';
 import AiModelDownloadNotice from '../../ui/AiModelDownloadNotice';
@@ -221,6 +222,7 @@ interface SettingsPanelProps {
   copiedSectionAdjustments: CopiedMaskSection | null;
   setCopiedSectionAdjustments: Dispatch<SetStateAction<CopiedMaskSection | null>>;
   onDragStateChange: (dragging: boolean) => void;
+  onShapeDragStateChange: (dragging: boolean) => void;
   isSettingsSectionOpen: boolean;
   setSettingsSectionOpen: Dispatch<SetStateAction<boolean>>;
   presets: UserPresetItem[];
@@ -329,7 +331,7 @@ const BrushTools = ({
       <Slider
         defaultValue={100}
         label={t('editor.masks.brush.size')}
-        max={200}
+        max={MAX_BRUSH_SIZE}
         min={1}
         onChange={(e: ChangeEvent<HTMLInputElement>) =>
           onSettingsChange((current) => ({ ...(current ?? settings), size: Number(e.target.value) }))
@@ -390,13 +392,7 @@ const BrushMode = ({
       <Text variant={TextVariants.label} className="mb-2 block select-none">
         {t('editor.masks.brush.mode')}
       </Text>
-      <SegmentedControl
-        variant="embedded"
-        className="p-2 bg-card-active rounded-md"
-        options={modes}
-        value={subMask.type}
-        onChange={switchMode}
-      />
+      <SegmentedControl options={modes} value={subMask.type} onChange={switchMode} />
     </div>
   );
 };
@@ -406,11 +402,13 @@ function MasksListRoot({
   onClick,
   title,
   editing,
+  actions,
 }: {
   children: React.ReactNode;
   onClick: () => void;
   title: string;
   editing: string | null;
+  actions: React.ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: 'mask-list-root' });
 
@@ -425,7 +423,7 @@ function MasksListRoot({
       className={`flex-col transition-colors ${PINNED_MASK_LIST_CLASS} ${isOver ? 'bg-surface' : 'bg-bg-secondary'}`}
       onClick={onClick}
     >
-      <PinnedMaskList title={title} editing={editing}>
+      <PinnedMaskList title={title} editing={editing} actions={actions}>
         {children}
       </PinnedMaskList>
     </motion.div>
@@ -482,6 +480,7 @@ function MasksPanelContent() {
     brushSettings,
     copiedMask,
     selectedImage,
+    isMaskOverlayHidden,
     isWaveformVisible,
     waveformHeight,
     setEditor,
@@ -493,6 +492,7 @@ function MasksPanelContent() {
       brushSettings: state.brushSettings,
       copiedMask: state.copiedMask,
       selectedImage: state.selectedImage,
+      isMaskOverlayHidden: state.isMaskOverlayHidden,
       isWaveformVisible: state.isWaveformVisible,
       waveformHeight: state.waveformHeight,
       setEditor: state.setEditor,
@@ -502,6 +502,7 @@ function MasksPanelContent() {
   const { isResizingWaveform, onToggleWaveform, setActiveWaveformChannel, handleWaveformResize } =
     useWaveformControls();
   const analyticsShortcut = useShortcut(isAdjustmentsPanelVisible ? null : 'toggle_analytics');
+  const maskOverlayShortcut = useShortcut('toggle_mask_overlay');
 
   const setBrushSettings = useCallback(
     (updater: (current: BrushSettings | null) => BrushSettings) => {
@@ -525,6 +526,10 @@ function MasksPanelContent() {
   );
   const onDragStateChange = useCallback(
     (isDragging: boolean) => setEditor({ isSliderDragging: isDragging }),
+    [setEditor],
+  );
+  const onShapeDragStateChange = useCallback(
+    (isDragging: boolean) => setEditor({ isSliderDragging: isDragging, isMaskShapeDragging: isDragging }),
     [setEditor],
   );
   const onSelectContainer = useCallback((id: string | null) => setEditor({ activeMaskContainerId: id }), [setEditor]);
@@ -1256,6 +1261,24 @@ function MasksPanelContent() {
                             .join(' \u00b7 ')
                         : null
                     }
+                    actions={
+                      <div
+                        className={clsx(
+                          'transition-opacity',
+                          !isMaskOverlayHidden && 'opacity-0 group-hover:opacity-100 focus-within:opacity-100',
+                        )}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <HeaderToggleButton
+                          isActive={isMaskOverlayHidden}
+                          onClick={() => setEditor({ isMaskOverlayHidden: !isMaskOverlayHidden })}
+                          tooltip={t('settings.keybinds.actions.toggle_mask_overlay')}
+                          shortcut={maskOverlayShortcut}
+                        >
+                          {isMaskOverlayHidden ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </HeaderToggleButton>
+                      </div>
+                    }
                   >
                     <AnimatePresence
                       initial={false}
@@ -1362,6 +1385,7 @@ function MasksPanelContent() {
                         copiedSectionAdjustments={copiedSectionAdjustments}
                         setCopiedSectionAdjustments={setCopiedSectionAdjustments}
                         onDragStateChange={onDragStateChange}
+                        onShapeDragStateChange={onShapeDragStateChange}
                         isSettingsSectionOpen={isSettingsSectionOpen}
                         setSettingsSectionOpen={setSettingsSectionOpen}
                         presets={presets}
@@ -2074,6 +2098,7 @@ function SettingsPanel({
   copiedSectionAdjustments,
   setCopiedSectionAdjustments,
   onDragStateChange,
+  onShapeDragStateChange,
   isSettingsSectionOpen,
   setSettingsSectionOpen,
   presets,
@@ -2085,7 +2110,6 @@ function SettingsPanel({
   const { t } = useTranslation();
   const { showContextMenu } = useContextMenu();
   const isActive = !!container;
-  const isMaskOverlayHidden = useEditorStore((s) => s.isMaskOverlayHidden);
   const presetButtonRef = useRef<HTMLButtonElement>(null);
   const faceMaskTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [textPrompt, setTextPrompt] = useState(activeSubMask?.parameters?.prompt || '');
@@ -2410,14 +2434,6 @@ function SettingsPanel({
           )}
 
           <Switch
-            checked={isActive && !isMaskOverlayHidden}
-            disabled={!isActive}
-            label={t('editor.masks.settings.showOverlay')}
-            tooltip={t('editor.masks.settings.showOverlayTooltip')}
-            onChange={toggleMaskOverlay}
-          />
-
-          <Switch
             checked={!!(isComponentMode ? activeSubMask.invert : displayContainer.invert)}
             label={isComponentMode ? t('editor.masks.settings.invertComponent') : t('editor.masks.settings.invertMask')}
             onChange={(v) =>
@@ -2466,7 +2482,7 @@ function SettingsPanel({
             <MaskRefineEdgeSlider
               value={displayContainer.refineEdge}
               onChange={(v) => handleMaskPropertyChange('refineEdge', v)}
-              onDragStateChange={onDragStateChange}
+              onDragStateChange={onShapeDragStateChange}
               resetKey={`${subMaskKey}refineEdge`}
             />
           )}
@@ -2486,7 +2502,7 @@ function SettingsPanel({
                     maxFade: activeSubMask.parameters?.maxFade ?? 15,
                   }}
                   onChange={handleSubMaskParametersChange}
-                  onDragStateChange={onDragStateChange}
+                  onDragStateChange={onShapeDragStateChange}
                 />
               )}
 
@@ -2501,7 +2517,7 @@ function SettingsPanel({
                   defaultMinFade={15}
                   defaultMaxFade={15}
                   onChange={handleDepthRangeChange}
-                  onDragStateChange={onDragStateChange}
+                  onDragStateChange={onShapeDragStateChange}
                 />
               )}
 
@@ -2530,7 +2546,7 @@ function SettingsPanel({
                     })
                   }
                   {...(param.key !== 'grow' && { fillOrigin: 'min' })}
-                  onDragStateChange={onDragStateChange}
+                  onDragStateChange={onShapeDragStateChange}
                 />
               ))}
 

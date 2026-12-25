@@ -147,6 +147,7 @@ interface EditorState {
   isMaskControlHovered: boolean;
   maskHover: MaskHoverTarget | null;
   isMaskOverlayHidden: boolean;
+  isMaskShapeDragging: boolean;
   isGeneratingAiMask: boolean;
   isGeneratingAi: boolean;
   aiDenoiseProgress: Record<string, number>;
@@ -570,6 +571,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   isMaskControlHovered: false,
   maskHover: null,
   isMaskOverlayHidden: false,
+  isMaskShapeDragging: false,
   wgpuPhase: 'hidden',
   patchesSentToBackend: new Set<string>(),
   shownBoxes: {},

@@ -1,7 +1,8 @@
 import type { ParseKeys } from 'i18next';
 import { favoritePresetKeybinds } from './rapidroom/presetShortcuts';
 
-export type KeybindContext = 'photo' | 'video' | 'media';
+// `masks` holds the keys that mean something else while the Masks panel is open.
+export type KeybindContext = 'photo' | 'masks' | 'video' | 'media';
 
 export interface KeybindDefinition {
   action: string;
@@ -525,6 +526,13 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     section: 'editing',
   },
   {
+    action: 'toggle_mask_overlay',
+    description: 'settings.keybinds.actions.toggle_mask_overlay',
+    defaultCombo: ['KeyO'],
+    section: 'editing',
+    context: 'masks',
+  },
+  {
     action: 'brush_size_up',
     description: 'settings.keybinds.actions.brush_size_up',
     defaultCombo: ['ctrl', 'ArrowUp'],
@@ -718,7 +726,8 @@ export function comboMapFor(
   const map = new Map<string, string>();
   const customized = new Set<string>();
   for (const def of KEYBIND_DEFINITIONS) {
-    if (keybindContext(def) !== context) continue;
+    const defContext = keybindContext(def);
+    if (defContext !== context && !(context === 'masks' && defContext === 'photo')) continue;
     const isCustom = keybinds?.[def.action] !== undefined;
     const combo = getEffectiveCombo(def, keybinds, osPlatform);
     if (combo.length === 0) continue;

@@ -26,9 +26,10 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { canvasToolState, useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { isProjectPath, photoEditorImage, videoKind } from '../store/videoIntegration';
+import { reviewKindOf } from '../store/useReviewStore';
 import { Invokes } from '../types/invokes';
 import { ImageFile, ImageFlag, AlbumItem, Album, AlbumGroup, type FolderNode } from '../types/library';
-import { LibraryDisplayMode, LibraryViewMode } from '../types/settings';
+import { LibraryDisplayMode } from '../types/settings';
 import { cullingPanePaths } from '../utils/cullingPanes';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -55,6 +56,7 @@ const resolveTargetPaths = (paths?: string[], exact = false) => {
 
   const inCullingPanes =
     useUIStore.getState().activeView === 'library' &&
+    !reviewKindOf(useLibraryStore.getState().activeAlbumId) &&
     useSettingsStore.getState().appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull;
   const shownSelection = inCullingPanes ? (shownPanes ?? cullingPanePaths(multiSelectedPaths)) : multiSelectedPaths;
 
@@ -540,12 +542,8 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       const isAlreadySelected = multiSelectedPaths.includes(path);
 
       if (shiftKey && shiftAnchor) {
-        const settings = useSettingsStore.getState();
-        // The grid supplies its rendered order, including folder grouping and collapsed sections.
-        const rangePaths =
-          settings.appSettings?.libraryViewMode === LibraryViewMode.Recursive && options.visibleImagePaths
-            ? options.visibleImagePaths
-            : computeCurrentSortedLibrary().map((image) => image.path);
+        // Ranges follow the rendered order and omit collapsed sections.
+        const rangePaths = options.visibleImagePaths ?? computeCurrentSortedLibrary().map((image) => image.path);
         const anchorIndex = rangePaths.indexOf(shiftAnchor);
         const currentIndex = rangePaths.indexOf(path);
 

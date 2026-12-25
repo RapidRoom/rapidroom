@@ -186,7 +186,7 @@ function SubMenu({ cancelCloseSubmenu, closeSubmenu, hideContextMenu, options, p
         <div
           className={clsx(
             'backdrop-blur-md rounded-lg shadow-xl',
-            !CustomComponent && 'bg-surface/95 p-2 w-max min-w-56 max-w-72',
+            !CustomComponent && 'bg-surface/95 p-1.5 w-max min-w-56 max-w-72',
             !CustomComponent && 'max-h-[calc(100vh-10px)] overflow-y-auto custom-scrollbar',
             classic && !CustomComponent && 'classic-menu',
           )}
@@ -264,7 +264,7 @@ function MenuItem({ option, path, hideContextMenu, iconSlot }: MenuItemProps) {
       <button
         className={clsx(
           `
-          w-full text-left px-3 py-2 text-sm rounded-md flex items-center gap-3 justify-between
+          w-full text-left px-3 py-1.5 text-sm rounded-md flex items-center gap-3 justify-between
           transition-colors duration-150
           ${option.isDestructive ? 'text-red-400 hover:bg-red-500/20' : 'text-text-primary hover:bg-menu-hover'}
           ${option.disabled ? 'text-text-secondary bg-transparent cursor-not-allowed' : ''}
@@ -366,7 +366,7 @@ function ContextMenu() {
           <div
             className={clsx(
               'backdrop-blur-md rounded-lg shadow-xl',
-              !CustomComponent && 'bg-surface/95 p-2 w-max min-w-64 max-w-80',
+              !CustomComponent && 'bg-surface/95 p-1.5 w-max min-w-64 max-w-80',
               !CustomComponent && 'max-h-[calc(100vh-20px)] overflow-y-auto custom-scrollbar',
               classic && !CustomComponent && 'classic-menu',
             )}

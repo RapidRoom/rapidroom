@@ -163,12 +163,9 @@ const setMask = (id: string, patch: Record<string, unknown>) =>
     }));
   });
 const hidden = () => useEditorStore.getState().isMaskOverlayHidden;
-const pressO = () =>
-  act(async () => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyO', key: 'o' }));
-  });
-const overlaySwitch = () =>
-  [...container.querySelectorAll('label')].find((l) => l.textContent?.includes('editor.masks.settings.showOverlay'))!;
+const eyeButton = () =>
+  container.querySelector<HTMLButtonElement>('[data-tooltip="settings.keybinds.actions.toggle_mask_overlay"]')!;
+const clickEye = () => act(async () => eyeButton().click());
 
 describe('overlay hides for an edit', () => {
   it("hides when the mask's own sliders change, and shows again when they are reset", async () => {
@@ -181,44 +178,21 @@ describe('overlay hides for an edit', () => {
     expect(hidden()).toBe(false);
   });
 
-  it('leaves it for shape controls, and O or the switch bring it back', async () => {
+  it('leaves it for shape controls, and the eye button brings it back', async () => {
     seedMasks(null);
     await mount();
     await setMask('m1', { adjustments: { ...INITIAL_MASK_ADJUSTMENTS, exposure: 0.5 } });
     expect(hidden()).toBe(true);
     await setMask('m1', { invert: true });
     expect(hidden()).toBe(true);
-    await pressO();
+    await clickEye();
     expect(hidden()).toBe(false);
+    expect(useEditorStore.getState().activeMaskContainerId).toBe('m1');
     await setMask('m1', { invert: false });
     expect(hidden()).toBe(false);
     // Turned on by hand, the next slider change hides it again.
     await setMask('m1', { adjustments: { ...INITIAL_MASK_ADJUSTMENTS, exposure: 0.7 } });
     expect(hidden()).toBe(true);
-    const input = overlaySwitch().querySelector('input')!;
-    expect(input.checked).toBe(false);
-    await act(async () => input.click());
-    expect(hidden()).toBe(false);
-  });
-
-  it('O ignores a text field and an unchosen mask, but not a switch that was just clicked', async () => {
-    seedMasks(null);
-    await mount();
-    const field = document.createElement('input');
-    field.type = 'text';
-    document.body.appendChild(field);
-    field.focus();
-    await pressO();
-    expect(hidden()).toBe(false);
-    field.remove();
-    const box = overlaySwitch().querySelector('input')!;
-    box.focus();
-    await pressO();
-    expect(hidden()).toBe(true);
-    await pressO();
-    await act(async () => useEditorStore.setState({ activeMaskContainerId: null }));
-    await pressO();
-    expect(hidden()).toBe(false);
   });
 
   it('shows the overlay when a mask with no edit is chosen', async () => {

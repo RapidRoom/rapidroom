@@ -6,7 +6,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { toast } from 'react-toastify';
 import { useTranslation } from 'react-i18next';
-import { useLibraryStore } from '../store/useLibraryStore';
+import { findAlbumItem, useLibraryStore } from '../store/useLibraryStore';
+import { isLibraryViewId, isPathsViewId } from '../store/useNavigatorStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import {
@@ -36,6 +37,7 @@ import { libraryMetadataWritesSaved } from '../utils/libraryMetadataWrites';
 import { holdEditorSaves } from '../utils/editorAutosave';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { moveWithEdits } from '../utils/rapidroom/moveWithEdits';
+import { computeCurrentSortedLibrary } from './useSortedLibrary';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -136,8 +138,9 @@ export function useFileOperations(
         if (deletedPaths.length === 0) return;
         let nextImagePath: string | null = null;
         const isDeleted = (path: string) => isDeletedFrom(deletedPaths, path);
+        const shownPaths = new Set(computeCurrentSortedLibrary().map((image) => image.path));
         const isNextCandidate = (path: string) =>
-          !isDeleted(path) && (activeView !== 'editor' || canOpenInEditor(path));
+          !isDeleted(path) && shownPaths.has(path) && (activeView !== 'editor' || canOpenInEditor(path));
 
         if (activePath) {
           const physicalPath = activePath.split('?vc=')[0];
@@ -278,8 +281,20 @@ export function useFileOperations(
           : `Are you sure you want to permanently delete these ${pathsToDelete.length} images? This action cannot be undone. Right-click for more options (e.g., deleting associated files).`;
       const confirmText = selectionHasVirtualCopies ? 'Delete All' : 'Delete Selected Only';
       const networkNote = (await isOnNetworkShare(pathsToDelete)) ? `\n\n${t('permanentDelete.networkNote')}` : '';
-      const { activeAlbumId } = useLibraryStore.getState();
-      const albumId = !assistantRequest && activeAlbumId && !isImmichAlbumId(activeAlbumId) ? activeAlbumId : null;
+      const { activeAlbumId, albumTree } = useLibraryStore.getState();
+      const activeAlbum = activeAlbumId ? findAlbumItem(albumTree, activeAlbumId) : null;
+      const isSmartAlbum =
+        activeAlbum?.type === 'smart' || (activeAlbum?.type === 'album' && activeAlbum.kind === 'smart');
+      // Library views, smart albums and the duplicates and culling results hold no list to take a photo out of.
+      const albumId =
+        !assistantRequest &&
+        activeAlbumId &&
+        !isSmartAlbum &&
+        !isImmichAlbumId(activeAlbumId) &&
+        !isLibraryViewId(activeAlbumId) &&
+        !isPathsViewId(activeAlbumId)
+          ? activeAlbumId
+          : null;
       const albumNote = albumId ? `\n\n${t('library.delete.albumNote')}` : '';
 
       // A shot with a RAW+JPEG pair or recorded exports offers which of its files go (#748). In a
