@@ -150,7 +150,7 @@ fn a_paste_can_be_taken_back_when_ai_masks_came_in_after_a_move() {
     use crate::library::rapidroom_batch_undo::{BatchMark, follow_ai_result, in_batch, marks_of};
     use crate::metadata::sidecar::update_sidecar_file;
     use serde_json::{Value, json};
-    let f = Folders::new(&[("from/A.ARW", "photo A")]);
+    let f = Folders::new(&[("from/A.ARW", "photo A"), ("to/A.ARW", "photo A")]);
     let read = |path: &str| -> Value {
         let sidecar = f.dir.path().join(format!("{path}.rrdata"));
         serde_json::from_slice(&fs::read(sidecar).unwrap()).unwrap()
@@ -176,6 +176,6 @@ fn a_paste_can_be_taken_back_when_ai_masks_came_in_after_a_move() {
     });
     let moved = f.move_photos(&["A.ARW"], &[]);
     assert_eq!(finish_mask("to/A.ARW", "mask"), 1);
-    undo(moved);
+    assert_eq!(undo(moved).0.error, None);
     assert_eq!(finish_mask("from/A.ARW", "late mask"), 1);
 }
