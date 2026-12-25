@@ -1,0 +1,13 @@
+{
+  "id": "927-open-during-paste",
+  "title": "Photos open while a paste, reset or lens correction of many photos runs",
+  "category": "performance",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A photo opened during a paste, a reset or a lens correction of many photos showed a spinner until the command was nearly done. The command now writes that photo first, and it opens with its new values while the other photos follow. Before, a photo opened during a lens correction could show its old lens values, and its next edit then removed the correction. A photo opened during a Library undo of such a command still waits for the whole undo. While the thumbnails of an XMP folder import are made, opening a photo no longer waits for the last of them. When two of these commands run at the same time, the second begins after the first."
+}

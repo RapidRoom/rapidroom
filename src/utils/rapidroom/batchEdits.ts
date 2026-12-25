@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { waitForImageReady } from '../../hooks/useEditorActions';
@@ -206,17 +206,22 @@ export const startBatchEdit = (
 /**
  * Sends the command after the earlier saves of all its photos. `holdsSaves` also keeps their later
  * saves back until the command is done; commands that refuse a photo changed meanwhile don't need it.
+ * `onWritten` then lets each photo be opened as soon as the command has written it.
  */
 export const sendBatchEdit = <T>(
   edit: Pick<BatchEdit, 'id'> | null,
   paths: string[],
-  send: (batch: { paths: string[]; batches?: BatchMark[] }) => Promise<T>,
+  send: (batch: { paths: string[]; batches?: BatchMark[]; onWritten?: Channel<string[]> }) => Promise<T>,
   holdsSaves = false,
 ): Promise<T> => {
   prepareEditorDraftsForBatch(paths);
   // After a rename meanwhile, the queue gives the new paths.
-  const run = (paths: string[]) => send({ paths, ...(edit ? { batches: [{ id: edit.id, undone: false }] } : {}) });
-  return holdsSaves ? queuePhotosWrite(paths, run) : queuePhotosWrite(paths, (now) => Promise.resolve(now)).then(run);
+  const run = (paths: string[], onWritten?: Channel<string[]>) =>
+    send({ paths, ...(edit && { batches: [{ id: edit.id, undone: false }] }), ...(onWritten && { onWritten }) });
+  if (!holdsSaves) return queuePhotosWrite(paths, (now) => Promise.resolve(now)).then((now) => run(now));
+  return queuePhotosWrite(paths, (now, landed) =>
+    run(now, now.length > 1 ? new Channel<string[]>((written) => written.forEach(landed)) : undefined),
+  );
 };
 
 /** Runs the batch's change of the open photo as one Editor step that belongs to the batch. */

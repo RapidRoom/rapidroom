@@ -365,7 +365,7 @@ fn write_xmp(
             return Outcome::Retry;
         }
         if existing.is_none() {
-            xmp::forget_dir(xmp::listing_dir(path));
+            note_created(path);
         }
     }
     let Some(after) = Stamp::read(path) else {

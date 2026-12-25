@@ -12,11 +12,12 @@ use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::AppState;
 use crate::library::file_ops::write_file_atomic_unmerged;
 use crate::library::rapidroom_history::{emit_warning, read_history, step_history_locked};
+use crate::library::rapidroom_write_batch::{spawn_write_batch, thumbnails_after_batch};
 use crate::library::sidecars::{
     BatchSidecarFailure, apply_raw_defaults_and_resolve_auto_lens, ensure_online,
     parse_virtual_path,
 };
-use crate::library::thumbnails::{add_to_thumbnail_queue, stream_thumbnail_regeneration};
+use crate::library::thumbnails::add_to_thumbnail_queue;
 use crate::metadata::history::{Blobs, has_changes, head, resolve, stash};
 use crate::metadata::sidecar::{
     ImageMetadata, lock_sidecar, note_rapidroom_sidecar_written, sidecar_document,
@@ -614,10 +615,15 @@ pub(crate) async fn swap_batch_edits(
     undo: bool,
     app_handle: AppHandle,
 ) -> Result<Option<SwapReport>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    let paths: Vec<String> = {
+        let batches = batches();
+        let kept = ids.iter().filter_map(|id| batches.kept.get(id));
+        kept.flat_map(|photos| photos.keys().cloned()).collect()
+    };
+    spawn_write_batch(&paths, move || {
         use crate::ai::jobs;
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
-        let thumbnails = Mutex::new(stream_thumbnail_regeneration(&app_handle, &settings));
+        let thumbnails = Mutex::new(thumbnails_after_batch(&app_handle, &settings));
         let ai_work = Mutex::new((Vec::new(), Vec::new()));
         let report = swap_photos(&ids, undo, &settings, |path, photo| {
             emit_warning(&app_handle, path, photo.warning);

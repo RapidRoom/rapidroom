@@ -1,0 +1,13 @@
+{
+  "id": "957-paste-speed",
+  "title": "Pasting onto thousands of photos takes seconds instead of a minute",
+  "category": "performance",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Paste, reset, undo, ratings and keywords for many photos saved one photo after the other, and each one waited for the drive. Photos are now saved side by side. Each file is still written and synced to the drive as safely as before. Unfinished files that a crash left next to photos are removed after a day."
+}

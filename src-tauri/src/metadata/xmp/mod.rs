@@ -44,7 +44,7 @@ pub fn extract_xmp_hierarchy(content: &str) -> Vec<String> {
 
 const LISTING_TTL: Duration = Duration::from_secs(10);
 const FRESH: Duration = Duration::from_secs(2);
-const XMP_LOCK_STRIPES: usize = 16;
+const XMP_LOCK_STRIPES: usize = 1024;
 
 pub(crate) mod rapidroom;
 pub(crate) use rapidroom::{
@@ -138,7 +138,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn lock_xmp(source: &Path) -> MutexGuard<'static, ()> {
     let mut hasher = DefaultHasher::new();
-    source.hash(&mut hasher);
+    rapidroom::xmp_lock_name(source).hash(&mut hasher);
     lock(&XMP_LOCKS[hasher.finish() as usize % XMP_LOCK_STRIPES])
 }
 
@@ -200,13 +200,17 @@ fn listing_dir(path: &Path) -> &Path {
         .unwrap_or(Path::new("."))
 }
 
-fn scan(dir: &Path) -> Option<Listing> {
+fn scan(dir: &Path, wanted: impl Fn(&str) -> bool) -> Option<Listing> {
+    let scanned = Instant::now();
     let mut xmps = Vec::new();
     let mut names = Vec::new();
     for entry in fs::read_dir(dir).ok()?.flatten() {
         let Ok(name) = entry.file_name().into_string() else {
             continue;
         };
+        if !wanted(&name) {
+            continue;
+        }
         if is_xmp(&name) {
             xmps.push(name);
         } else {
@@ -214,7 +218,7 @@ fn scan(dir: &Path) -> Option<Listing> {
         }
     }
     Some(Listing {
-        scanned: Instant::now(),
+        scanned,
         owners: xmp_owners(names.iter().map(String::as_str)),
         xmps,
     })
@@ -227,7 +231,7 @@ fn listing(dir: &Path, max_age: Duration) -> Option<Arc<Listing>> {
     {
         return Some(cached.clone());
     }
-    let listing = Arc::new(scan(dir)?);
+    let listing = Arc::new(scan(dir, |_| true)?);
     let mut cache = lock(&LISTINGS);
     if cache.len() > 256 {
         cache.clear();
@@ -246,12 +250,12 @@ fn targets(source: &Path, max_age: Duration) -> Option<Targets> {
         return None;
     }
     let dir = listing_dir(source);
-    let mut found = listing(dir, max_age)?;
+    let mut found = rapidroom::listing_for(source, dir, max_age)?;
     if !found
         .owners
         .contains_key(&format!("{name}.xmp").to_lowercase())
     {
-        found = listing(dir, max_age.min(FRESH))?;
+        found = rapidroom::listing_for(source, dir, max_age.min(FRESH))?;
     }
     let lower = name.to_lowercase();
     let owns = |xmp: &str| {
