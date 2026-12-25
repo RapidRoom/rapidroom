@@ -25,7 +25,7 @@ async function readStack(path: string) {
     await loadAppliedPreset(path);
     if (openPath() === path) return activeStyleStack();
   }
-  await waitForAppliedPresetWrites();
+  await waitForAppliedPresetWrites(path);
   const { before } = await readSavedPhoto(path, () => readStylePhoto(path, { needsSize: false, needsCamera: false }));
   return before.stack;
 }

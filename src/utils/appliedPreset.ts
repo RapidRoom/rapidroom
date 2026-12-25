@@ -82,8 +82,13 @@ function setRecord(path: string, record: AppliedPreset | null): void {
   useAppliedPresetStore.setState((state) => ({ records: { ...state.records, [path]: record } }));
 }
 
-export function waitForAppliedPresetWrites(): Promise<void[]> {
-  return Promise.all(writes.values());
+export function waitForAppliedPresetWrites(path?: string): Promise<unknown> {
+  return Promise.all(path === undefined ? writes.values() : [writes.get(path)]);
+}
+
+/** The photo's newest record while it is not in the file yet, otherwise undefined. */
+export function unsavedAppliedPreset(path: string): AppliedPreset | null | undefined {
+  return writes.has(path) ? useAppliedPresetStore.getState().records[path] : undefined;
 }
 
 export function cacheAppliedPreset(

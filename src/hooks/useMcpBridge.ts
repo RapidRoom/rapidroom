@@ -418,7 +418,7 @@ export function useMcpBridge(
             });
           } else if (command.kind === 'create-virtual-copy') {
             // The copy gets the list of Styles from the file.
-            await waitForAppliedPresetWrites();
+            await waitForAppliedPresetWrites(command.path);
             const imagePath = await invoke<string>('create_mcp_virtual_copy', {
               path: command.path,
               adjustments: current.adjustments,

@@ -16,6 +16,7 @@ import {
   loadAppliedPreset,
   rememberStyleSnapshot,
   styleSnapshot,
+  unsavedAppliedPreset,
   useAppliedPresetStore,
   waitForAppliedPresetWrites,
   type AppliedPreset,
@@ -66,12 +67,9 @@ export async function readStyles(path: string, adjustments: Adjustments): Promis
   const known = isOpen ? styleSnapshot(path, adjustments) : undefined;
   if (known !== undefined) return known;
   const { records } = useAppliedPresetStore.getState();
-  let record: AppliedPreset | null;
-  if (isOpen && Object.hasOwn(records, path)) record = records[path];
-  else {
-    await waitForAppliedPresetWrites();
-    record = await readSavedPhoto(path, () => invoke<AppliedPreset | null>('load_applied_preset', { path }));
-  }
+  const read = () => invoke<AppliedPreset | null>('load_applied_preset', { path });
+  const kept = isOpen && Object.hasOwn(records, path) ? records[path] : unsavedAppliedPreset(path);
+  const record = kept === undefined ? await readSavedPhoto(path, read) : kept;
   if (!record?.stack) return null;
   const { base, result } = record.stack;
   const stack = {
@@ -262,7 +260,7 @@ export async function pasteStylesInEditor(
   rememberStyleSnapshot(path, adjustments, stack);
   rememberStyleSnapshot(path, next.adjustments, next.stack);
   joinBatchEdit(edit, () => apply(next.adjustments));
-  await waitForAppliedPresetWrites();
+  await waitForAppliedPresetWrites(path);
   await waitForPendingEditorSaves();
   queueAiWork([path]);
   return true;
