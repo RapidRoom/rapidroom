@@ -289,10 +289,9 @@ const refreshKeywordData = async () => {
 
 export const assignKeyword = async (paths: string[], keyword: KeywordPath) => {
   const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
-  const wanted = await readAfterRenames(expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping));
-  if (!wanted) return;
-  const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
-  const targets = wanted.filter((path) => !hasKeyword(keywordsOf(images.get(path)), keyword));
+  const known = await readAfterRenames(expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping));
+  if (!known) return;
+  const targets = known.paths.filter((path) => !hasKeyword(keywordsOf(known.images.get(path)), keyword));
   if (targets.length === 0) return;
   await undoable(
     i18n.t('library.navigator.actions.assignKeyword', { count: targets.length, name: keyword[keyword.length - 1] }),

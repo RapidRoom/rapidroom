@@ -214,10 +214,10 @@ const startPaintRun = (keyword: KeywordPath): PaintRun => {
 };
 
 const paint = async (keyword: KeywordPath, touched: Array<string>) => {
-  const paths = await readAfterRenames(touched);
-  if (!paths) return;
-  const listed = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
-  const images = paths.flatMap((path) => listed.get(path) ?? []);
+  const known = await readAfterRenames(touched);
+  if (!known) return;
+  const { paths } = known;
+  const images = paths.flatMap((path) => known.images.get(path) ?? []);
   const isAdding = images.length === 0 || images.some((image) => !hasKeyword(keywordsOf(image), keyword));
   const before = new Map(images.map((image) => [image.path, presenceOf(image, keyword)]));
   if (!(await writeKeywordBatch([{ paths, change: isAdding ? { add: [keyword] } : { remove: [keyword] } }]))) return;

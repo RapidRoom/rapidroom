@@ -333,6 +333,54 @@ it('a keyword given during a swap goes to its photo, also when it is undone', as
   expect(keywords).toEqual({ 'photo a': [] });
 });
 
+it('a keyword change that waited for a rename still knows its photos when another folder is open', async () => {
+  const { assignKeyword } = await import('../libraryOps');
+  const tagged: Record<string, boolean> = { 'photo b': true };
+  const set = (paths: unknown, to: boolean) => {
+    for (const path of paths as string[]) tagged[disk.get(path)!] = to;
+  };
+  mockCommand(Invokes.AddKeywordsForPaths, (args) => set(args?.paths, true));
+  mockCommand(Invokes.RemoveKeywordsForPaths, (args) => set(args?.paths, false));
+  useLibraryStore.setState(({ imageList }) => ({
+    imageList: imageList.map((image) => (image.path === '/p/b' ? { ...image, keywords: [['sea']] } : image)),
+  }));
+  let go = () => {};
+  const files = new Promise<void>((resolve) => (go = resolve));
+  onTestFinished(() => go());
+  mockCommand(Invokes.RenameFiles, () => files.then(() => moveOnDisk([{ from: '/p/a', to: '/p/x' }])));
+  const running = rename({ a: 'x' });
+  await later();
+  const assigned = assignKeyword(['/p/b', '/p/c'], ['sea']);
+  await later();
+  useUIStore.setState({ libraryRefreshHandler: async () => {} });
+  useLibraryStore.setState({ currentFolderPath: '/q', imageList: [] });
+  go();
+  await Promise.all([running, assigned]);
+  await undoLibraryChange();
+  expect(tagged).toEqual({ 'photo b': true, 'photo c': false });
+});
+
+it('a keyword removed during a rename is removed also when another folder is open by then', async () => {
+  const removed = vi.fn();
+  mockCommand(Invokes.RemoveKeywordsForPaths, (args) => removed(args?.paths));
+  useLibraryStore.setState(({ imageList }) => ({
+    imageList: imageList.map((image) => (image.path === '/p/c' ? { ...image, keywords: [['sea']] } : image)),
+  }));
+  let go = () => {};
+  const files = new Promise<void>((resolve) => (go = resolve));
+  onTestFinished(() => go());
+  mockCommand(Invokes.RenameFiles, () => files.then(() => moveOnDisk([{ from: '/p/a', to: '/p/x' }])));
+  const running = rename({ a: 'x' });
+  await later();
+  const given = editKeywords(['/p/c'], { remove: [['sea']] });
+  await later();
+  useUIStore.setState({ libraryRefreshHandler: async () => {} });
+  useLibraryStore.setState({ currentFolderPath: '/q', imageList: [] });
+  go();
+  await Promise.all([running, given]);
+  expect(removed).toHaveBeenCalledWith(['/p/c']);
+});
+
 it('the message of a rename counts the photos, not their sidecars', async () => {
   mockCommand(Invokes.RenameFiles, () => {
     const images = [{ from: '/p/a', to: '/p/x' }];
