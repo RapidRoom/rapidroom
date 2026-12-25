@@ -721,6 +721,7 @@ fn unique_ids(values: &[Value], kind: &str) -> Result<(), String> {
     }
     Ok(())
 }
+#[cfg(test)]
 pub(super) fn validate_masks(value: &Value) -> Result<(), String> {
     validate_masks_with_baseline(value, None)
 }

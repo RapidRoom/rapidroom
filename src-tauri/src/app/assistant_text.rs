@@ -82,11 +82,7 @@ fn operational(key: &str) -> bool {
             | "filePaths"
             | "outputDirectory"
             | "lutPath"
-            | "lutData"
             | "lensBlurDepthMap"
-            | "fogDepthMap"
-            | "relightNormalMap"
-            | "motionBlurDepthMap"
             | "group_id"
     )
 }
@@ -249,6 +245,21 @@ fn opaque(key: &str, value: &str) -> bool {
         return !value.is_empty()
             && value.len() <= 128
             && value.bytes().all(|byte| byte.is_ascii_hexdigit());
+    }
+    if matches!(
+        key,
+        "lutData" | "fogDepthMap" | "relightNormalMap" | "motionBlurDepthMap"
+    ) {
+        if value.len() > "rrmap:".len()
+            && value.len() <= 256
+            && value.starts_with("rrmap:")
+            && value.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b':' | b'.')
+            })
+        {
+            return true;
+        }
+        return opaque("data", value);
     }
     if matches!(key, "data" | "maskDataBase64" | "mask_data_base64") {
         let value = match value.split_once(";base64,") {
