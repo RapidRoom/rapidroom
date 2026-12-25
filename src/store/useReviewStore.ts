@@ -83,19 +83,38 @@ const setGroups = (kind: ReviewKind, groups: Array<PhotoGroup> | null, suggested
     ...(suggestedRejects ? { suggestedRejects } : {}),
   }));
 
+// Photos that a move put onto their identical twin. Undo splits them again.
+const joined = new Set<string>();
+
 /** Renamed and moved photos stay in the results under their new paths. */
 export const followReviewPaths = (follow: (path: string) => string) => {
+  const { groups, suggestedRejects } = useReviewStore.getState();
+  const wasJoined = new Set(joined);
+  const followAll = (path: string) => (wasJoined.has(path) ? [...new Set([path, follow(path)])] : [follow(path)]);
+  const sources = new Map<string, Array<string>>();
+  groupPaths([...(groups.duplicates ?? []), ...(groups.culling ?? [])]).forEach((path) => {
+    if (follow(path) !== path) joined.delete(path);
+    sources.set(follow(path), [...(sources.get(follow(path)) ?? []), path]);
+  });
+  sources.forEach((from, to) => {
+    if (from.length > 1) joined.add(to);
+  });
   const moved = (group: PhotoGroup): PhotoGroup => ({
     ...group,
-    paths: group.paths.map(follow),
+    paths: [...new Set(group.paths.flatMap(followAll))],
     best: group.best && follow(group.best),
     scores:
-      group.scores && Object.fromEntries(Object.entries(group.scores).map(([path, score]) => [follow(path), score])),
+      group.scores &&
+      Object.fromEntries(
+        Object.entries(group.scores).flatMap(([path, score]) => followAll(path).map((to) => [to, score])),
+      ),
   });
-  useReviewStore.setState(({ groups: { duplicates, culling }, suggestedRejects }) => ({
-    groups: { duplicates: duplicates?.map(moved) ?? null, culling: culling?.map(moved) ?? null },
-    suggestedRejects: suggestedRejects.map(follow),
-  }));
+  // A twin that was to be kept is not suggested because the other one was.
+  const isSuggested = (path: string) => (sources.get(path) ?? []).every((from) => suggestedRejects.includes(from));
+  useReviewStore.setState({
+    groups: { duplicates: groups.duplicates?.map(moved) ?? null, culling: groups.culling?.map(moved) ?? null },
+    suggestedRejects: [...new Set(suggestedRejects.map(follow))].filter(isSuggested),
+  });
 };
 
 export const showReview = (kind: ReviewKind) => {
