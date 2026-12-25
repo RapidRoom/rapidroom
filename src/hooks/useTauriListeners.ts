@@ -131,26 +131,15 @@ const parseAnalyticsPacket = async (buffer: ArrayBuffer) => {
 
 interface TauriListenerProps {
   refreshAllFolderTrees: () => void;
-  handleSelectSubfolder: (
-    path: string,
-    isNewRoot?: boolean,
-    preloadedImages?: ImageFile[],
-    expandParents?: boolean,
-  ) => void;
   refreshImageList: () => void;
   prevAdjustmentsRef: React.RefObject<{ path: string; adjustments: Adjustments } | null>;
 }
 
-export function useTauriListeners({
-  refreshAllFolderTrees,
-  handleSelectSubfolder,
-  refreshImageList,
-  prevAdjustmentsRef,
-}: TauriListenerProps) {
-  const refs = useRef({ refreshAllFolderTrees, handleSelectSubfolder, refreshImageList });
+export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, prevAdjustmentsRef }: TauriListenerProps) {
+  const refs = useRef({ refreshAllFolderTrees, refreshImageList });
 
   useEffect(() => {
-    refs.current = { refreshAllFolderTrees, handleSelectSubfolder, refreshImageList };
+    refs.current = { refreshAllFolderTrees, refreshImageList };
   });
 
   const refreshOpenUneditedImage = async () => {
@@ -611,9 +600,13 @@ export function useTauriListeners({
           });
           showTransferSummary(event.payload, 'import');
           refs.current.refreshAllFolderTrees();
-          const currentPath = useLibraryStore.getState().currentFolderPath;
-          if (currentPath) {
-            refs.current.handleSelectSubfolder(currentPath, false);
+          // Reload the list without leaving the Editor; an album or view is not a folder path.
+          refs.current.refreshImageList();
+          const { currentFolderPath, cardBrowseRoot, offlineFolder } = useLibraryStore.getState();
+          if (currentFolderPath && !currentFolderPath.startsWith('Album: ') && !cardBrowseRoot && !offlineFolder) {
+            invoke(Invokes.StartBackgroundIndexing, { folderPath: currentFolderPath }).catch((err) => {
+              console.error('Failed to start background indexing:', err);
+            });
           }
         }
       }),
