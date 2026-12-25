@@ -191,6 +191,77 @@ fn a_private_keyword_stays_private_while_photos_are_unread() {
     assert!(!stored(&library.old));
 }
 
+/// `<old>` is public here and only `<old>|Anna` is private, so the merge makes a private entry.
+#[test]
+fn undo_of_a_merge_keeps_the_keyword_private_on_photos_it_cannot_reach() {
+    for (name, unplugged, tagged_earlier, tagged_later) in [
+        ("MergeAway", true, false, false),
+        ("MergeHere", false, false, false),
+        ("MergeEarlier", false, true, false),
+        ("MergeLater", false, false, true),
+    ] {
+        let library = Library::new(name);
+        let merged = path(&[&library.new, "Anna"]);
+        change(|stored| {
+            stored_entry(stored, &path(&[&library.old])).flags.private = false;
+            stored_entry(stored, &library.old_anna()).flags.private = true;
+            stored_entry(stored, &path(&[&library.new]));
+        })
+        .unwrap();
+        let tag_another = || {
+            let photo = library.photo("here").with_file_name("IMG_2.ARW");
+            fs::write(&photo, b"raw").unwrap();
+            update_sidecar(&get_primary_sidecar_path(&photo), &photo, |metadata| {
+                metadata.meta.keywords = vec![merged.clone()];
+            })
+            .unwrap();
+            refresh_dir(photo.parent().unwrap(), &ListingContext::current()).unwrap();
+            index::drain();
+            update_index("UPDATE images SET pending = 0");
+        };
+        if tagged_earlier {
+            tag_another();
+        }
+        let undo = merge_keyword(
+            path_key(&path(&[&library.old])),
+            path_key(&path(&[&library.new])),
+        )
+        .unwrap();
+        drop(editing());
+        assert_eq!(library.keywords("drive"), std::slice::from_ref(&merged));
+
+        if unplugged {
+            library.unplug();
+        }
+        if tagged_later {
+            tag_another();
+        }
+        restore_keyword(undo).unwrap();
+        drop(editing());
+        if unplugged {
+            library.plug_in();
+            assert_eq!(library.keywords("drive"), std::slice::from_ref(&merged));
+            assert!(is_private(&merged));
+        } else {
+            assert_eq!(library.keywords("drive"), [library.old_anna()]);
+            assert_eq!(stored_paths().contains(&merged), tagged_later);
+            assert_eq!(is_private(&merged), tagged_later);
+        }
+        assert_eq!(library.keywords("here"), [library.old_anna()]);
+        assert!(is_private(&library.old_anna()));
+    }
+}
+
+#[test]
+fn the_undo_is_named_after_the_keyword_that_was_deleted_not_one_of_its_children() {
+    let library = Library::new("Named");
+    let undo = delete_keyword(path_key(&path(&[&library.old]))).unwrap();
+    drop(editing());
+    assert_eq!(undo.name, library.old);
+    restore_keyword(undo).unwrap();
+    drop(editing());
+}
+
 #[test]
 fn an_unreadable_keyword_list_is_not_taken_for_an_empty_one() {
     let library = Library::new("Unreadable");

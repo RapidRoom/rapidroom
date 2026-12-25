@@ -106,27 +106,20 @@ pub(super) fn remap_store_keeping(
     kept
 }
 
+pub(super) fn report_skipped(event: &str, photos: usize, name: Option<&String>) {
+    log::warn!("{event}: {photos} photos, keyword {name:?}");
+    if let Some(app) = crate::catalog::app() {
+        let _ = app.emit(event, serde_json::json!({ "photos": photos, "name": name }));
+    }
+}
+
 pub(super) fn finish_rewrite(moves: &Moves, kept: &[StoredKeyword], skipped: usize) {
     if skipped > 0 {
         let name = moves.0.first().and_then(|(from, _)| from.last());
-        log::warn!("{} photos keep the old keyword {:?}", skipped, name);
-        if let Some(app) = crate::catalog::app() {
-            let _ = app.emit(
-                "keyword-photos-skipped",
-                serde_json::json!({ "photos": skipped, "name": name }),
-            );
-        }
+        report_skipped("keyword-photos-skipped", skipped, name);
         return;
     }
-    // The index can list a photo twice, with an old row under a root it no longer belongs to.
-    let still_used = |photos: Affected| {
-        photos.iter().any(|(path, ..)| {
-            let metadata = crate::metadata::sidecar::load_sidecar(&parse_virtual_path(path).1);
-            let keywords = &metadata.meta.keywords;
-            keywords.iter().any(|path| moves.target(path).is_some())
-        })
-    };
-    if kept.is_empty() || has_unread_photos() || affected(moves).map_or(true, still_used) {
+    if kept.is_empty() || has_unread_photos() || still_used(moves) {
         return;
     }
     let result = change(|stored| {
@@ -138,6 +131,57 @@ pub(super) fn finish_rewrite(moves: &Moves, kept: &[StoredKeyword], skipped: usi
     });
     if let Err(e) = result {
         log::warn!("Old keyword not removed from the list: {}", e);
+    }
+}
+
+/// The index can list a photo twice, with an old row under a root it no longer belongs to.
+fn still_used(moves: &Moves) -> bool {
+    affected(moves).map_or(true, |photos| {
+        photos.iter().any(|(path, ..)| {
+            let metadata = crate::metadata::sidecar::load_sidecar(&parse_virtual_path(path).1);
+            let keywords = &metadata.meta.keywords;
+            keywords.iter().any(|path| moves.target(path).is_some())
+        })
+    })
+}
+
+/// Undo of a merge: the entries the merge made leave the list again. One with settings, such as
+/// "private", stays at first, because a photo that can't be reached now keeps the keyword.
+pub(super) fn forget_created(created: &[Vec<String>], keep_settings: bool) -> Result<(), String> {
+    let leaves = |keyword: &StoredKeyword| {
+        created.contains(&keyword.path)
+            && !(keep_settings && keyword.flags != KeywordFlags::default())
+    };
+    if with_store(|stored| !stored.keywords.iter().any(leaves)) {
+        return Ok(());
+    }
+    change(|stored| stored.keywords.retain(|keyword| !leaves(keyword)))
+}
+
+/// A photo that got the keyword after the merge, such as a virtual copy, keeps it and its settings.
+/// A keyword that photos `already_used` before the merge goes back to what it was.
+pub(super) fn finish_restore(
+    created: &[Vec<String>],
+    already_used: &[Vec<String>],
+    skipped: usize,
+) {
+    if skipped > 0 || has_unread_photos() {
+        return;
+    }
+    let left = stored_paths();
+    let unused: Vec<Vec<String>> = created
+        .iter()
+        .filter(|path| {
+            left.contains(path)
+                && (already_used.contains(path) || !still_used(&Moves::single(path.to_vec(), None)))
+        })
+        .cloned()
+        .collect();
+    if let Err(e) = forget_created(&unused, false) {
+        log::warn!(
+            "Keyword of an undone merge not removed from the list: {}",
+            e
+        );
     }
 }
 

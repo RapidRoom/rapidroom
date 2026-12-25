@@ -496,6 +496,7 @@
   "library": {
     "keywordListUnreadable": "Không đọc được danh sách từ khóa {{file}}. Cho đến khi nó được sửa, không sửa được từ khóa, ảnh xuất không có từ khóa và tệp .xmp không được cập nhật. Xoá tệp này sẽ làm mọi từ khóa riêng tư trở thành công khai.",
     "keywordPhotosSkipped": "Các ảnh vẫn còn từ khóa cũ “{{name}}”: {{photos}}. Không thể thay đổi chúng, hoặc ổ đĩa chứa chúng chưa được kết nối. Từ khóa cũ vẫn giữ thiết lập của nó. Hãy kết nối ổ đĩa, rồi gộp từ khóa cũ vào từ khóa mới, hoặc xoá nó.",
+    "keywordUndoSkipped": "Các ảnh không được thay đổi khi hoàn tác cho từ khóa “{{name}}”: {{photos}}. Không thể thay đổi chúng, hoặc ổ đĩa chứa chúng chưa được kết nối.",
     "aiTaggingFolderUnreadable": "Gắn thẻ bằng AI không đọc được một thư mục: {{error}}",
     "thumbnailCacheFailed": "Không thể lưu ảnh nhỏ: {{error}}",
     "settingsSaveFailed": "Không thể lưu cài đặt: {{error}}",

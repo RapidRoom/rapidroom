@@ -450,6 +450,10 @@ pub(crate) fn map_adjustments(
             _ => unsupported.push("orientationAndCrop".into()),
         }
     }
+    // RapidRoom's own lens correction takes the place of Adobe's profile.
+    if adjustments.get("lensCorrectionMode").is_some() {
+        unsupported.retain(|item| item != "lensProfile");
+    }
     if !row.copy_name.is_empty() {
         unsupported.push("virtualCopyName".into());
     }
@@ -1092,6 +1096,23 @@ mod tests {
         for path in [raw.clone(), raw.with_extension("xmp"), library.path.clone()] {
             assert_eq!(fs::read(&path).unwrap(), before[&path].0);
         }
+    }
+
+    #[test]
+    fn a_lens_profile_that_becomes_lens_correction_is_not_reported() {
+        let _mode = CardMode::off();
+        let library = Library::new();
+        library.photo(
+            1,
+            "lens",
+            b"s = { LensProfileEnable = 1, LensProfileDistortionScale = 80, FutureScalar = 7 }",
+        );
+        let preview = library.prepare();
+        let photo = &preview.photos[0].preview;
+        assert_eq!(photo.adjustments["lensCorrectionMode"], "auto");
+        assert_eq!(photo.adjustments["lensDistortionAmount"], 80.0);
+        assert!(!photo.unsupported.contains(&"lensProfile".into()));
+        assert!(photo.unsupported.contains(&"FutureScalar".into()));
     }
 
     #[test]
