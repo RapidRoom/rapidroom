@@ -20,8 +20,9 @@ pub struct SortCriteria {
     pub order: String,
 }
 
+// The frontend saves only the parts of the filter that are not pills, so any key can be missing.
 #[derive(Serialize, Deserialize, Debug, Clone)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct FilterCriteria {
     pub rating: i8,
     pub raw_status: String,
@@ -39,6 +40,8 @@ pub struct FilterCriteria {
     pub rating_operator: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sharpness_level: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date_mismatch: Option<bool>,
 }
 
 impl Default for FilterCriteria {
@@ -53,6 +56,7 @@ impl Default for FilterCriteria {
             rating_exact: false,
             rating_operator: None,
             sharpness_level: None,
+            date_mismatch: None,
         }
     }
 }
