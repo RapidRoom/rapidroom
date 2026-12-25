@@ -55,6 +55,9 @@ pub(super) struct Retune {
     poses: Vec<(f64, Matrix3<f64>)>,
     automatic: usize,
     tuning: Option<GhostTuning>,
+    /// The local movement of each photo towards the current reference photo. It
+    /// is the slow part and the same for every strength.
+    flows: Vec<Option<Arc<FlowField>>>,
 }
 
 impl Retune {
@@ -64,13 +67,14 @@ impl Retune {
             poses: frames.iter().map(|f| (f.exposure, f.transform)).collect(),
             automatic,
             tuning: Deghost::default().tuning(),
+            flows: Vec::new(),
         }
     }
 
     /// The brightness always follows the automatic reference, so another
     /// reference photo changes the moving parts and the framing only.
     pub fn merge(
-        &self,
+        &mut self,
         frames: &mut [Frame],
         reference: usize,
         width: usize,
@@ -83,6 +87,7 @@ impl Retune {
             self.automatic,
             width,
             tuning,
+            &mut self.flows,
         )
     }
 
@@ -153,6 +158,9 @@ impl HdrSession {
         let Some(mut frames) = self.retune.aligned(&self.frames, reference, self.width) else {
             return;
         };
+        if reference != self.reference {
+            self.retune.flows.clear();
+        }
         let (merge, merged_preview) = self
             .retune
             .merge(&mut frames, reference, self.width, tuning);

@@ -23,7 +23,7 @@ use radiance::{Accumulator, FrameRole, PreviewFrame, exposure_ratio, ghost_masks
 use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 const PREVIEW_MAX_DIMENSION: usize = 1600;
 const DETECTION_MAX_DIMENSION: usize = 2000;
@@ -55,7 +55,7 @@ struct Frame {
     path: String,
     exposure: f64,
     transform: Matrix3<f64>,
-    flow: Option<FlowField>,
+    flow: Option<Arc<FlowField>>,
     preview: Raster,
     valid: Vec<f32>,
 }
@@ -291,6 +291,7 @@ fn merge_radiance(
     brightness: usize,
     width: usize,
     tuning: Option<GhostTuning>,
+    known_flows: &mut Vec<Option<Arc<FlowField>>>,
 ) -> (Merge, Raster) {
     let clip = frames
         .iter()
@@ -309,7 +310,8 @@ fn merge_radiance(
         .max(1e-3);
     refine_exposures(clip, frames, brightness);
     let estimator = FlowEstimator::new();
-    let mut flows: Vec<Option<FlowField>> = frames.iter().map(|_| None).collect();
+    known_flows.resize_with(frames.len(), || None);
+    let mut flows: Vec<Option<Arc<FlowField>>> = vec![None; frames.len()];
     let (masks, refined) = {
         let previews: Vec<PreviewFrame> = (0..frames.len())
             .map(|i| PreviewFrame {
@@ -319,14 +321,18 @@ fn merge_radiance(
             })
             .collect();
         let mut refine = |index: usize| {
-            let flow = local_flow(
-                estimator.as_ref()?,
-                frames,
-                sources,
-                reference,
-                index,
-                width,
-            )?;
+            if known_flows[index].is_none() {
+                known_flows[index] = local_flow(
+                    estimator.as_ref()?,
+                    frames,
+                    sources,
+                    reference,
+                    index,
+                    width,
+                )
+                .map(Arc::new);
+            }
+            let flow = known_flows[index].clone()?;
             let preview = &sources[index].preview;
             let local = scaled(
                 &frames[index].transform,
@@ -413,7 +419,7 @@ pub fn build_session(paths: &[String], context: &MergeContext) -> Result<HdrSess
 
     context.report("Merging exposures...");
     let sources = if scene { sources } else { Vec::new() };
-    let retune = Retune::new(&frames, sources, reference);
+    let mut retune = Retune::new(&frames, sources, reference);
     let (merge, merged_preview) = if scene {
         retune.merge(&mut frames, reference, width, Deghost::default().tuning())
     } else {

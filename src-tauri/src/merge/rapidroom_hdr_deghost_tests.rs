@@ -40,7 +40,7 @@ fn bracket() -> HdrSession {
         })
         .collect();
     let (mut frames, sources, reference, unaligned) = align_frames(loaded, EXPOSURES.to_vec());
-    let retune = Retune::new(&frames, sources, reference);
+    let mut retune = Retune::new(&frames, sources, reference);
     let (merge, merged_preview) =
         retune.merge(&mut frames, reference, width, Deghost::default().tuning());
     HdrSession {
