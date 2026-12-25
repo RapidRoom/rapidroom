@@ -2,26 +2,27 @@
 //! list. It is rounded, taken from the settings on disk, or left out, at any depth.
 
 use crate::app::settings::AppSettings;
-use serde::de::DeserializeOwned;
+use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::Value;
 use serde_path_to_error::Segment;
 use std::collections::HashSet;
 use std::sync::Mutex;
 
-/// Far more than a settings file can hold bad values; only stops a loop that makes no progress.
-const MAX_REPAIRS: usize = 10_000;
+/// Each repair reads all settings again, so after this many a bad value costs its whole key.
+const MAX_REPAIRS: usize = 500;
 
 enum Step {
     Key(String),
     Index(usize),
 }
 
-/// Reads `value` as `T`, with the paths that could not be read as they were. `kept` is a
-/// readable `T`: what a bad field or entry falls back on.
+/// Reads `value` as `T`, with the paths that could not be read as they were, and whether
+/// anything that was there had to be changed or left out. `kept` is a readable `T`: what a bad
+/// field or entry falls back on.
 pub(crate) fn read_leniently<T: DeserializeOwned>(
     mut value: Value,
     kept: &Value,
-) -> Result<(T, Vec<String>), serde_json::Error> {
+) -> Result<(T, Vec<String>, bool), serde_json::Error> {
     // serde refuses a file with a setting under its old name and its new one: the new one counts.
     if let Some(object) = value.as_object_mut()
         && object.contains_key("aiConnectorAddress")
@@ -29,12 +30,13 @@ pub(crate) fn read_leniently<T: DeserializeOwned>(
         object.remove("comfyuiAddress");
     }
     let mut unreadable = Vec::new();
+    let mut changed = false;
     loop {
         let error = match serde_path_to_error::deserialize::<_, T>(&value) {
-            Ok(read) => return Ok((read, unreadable)),
+            Ok(read) => return Ok((read, unreadable, changed)),
             Err(error) => error,
         };
-        if unreadable.len() >= MAX_REPAIRS {
+        if unreadable.len() >= 2 * MAX_REPAIRS {
             return Err(error.into_inner());
         }
         let mut path: Vec<Step> = error
@@ -50,15 +52,32 @@ pub(crate) fn read_leniently<T: DeserializeOwned>(
         if let Some(field) = message.strip_prefix("missing field `") {
             path.extend(field.split('`').next().map(|f| Step::Key(f.to_string())));
         }
-        // Where nothing can be done, the loss moves up to the entry or object around it.
-        while !path.is_empty() && !repair(&mut value, kept, &path) {
-            path.pop();
+        if unreadable.len() >= MAX_REPAIRS {
+            path.truncate(1);
         }
-        if path.is_empty() {
-            return Err(error.into_inner());
+        // Where nothing can be done, the loss moves up to the entry or object around it.
+        loop {
+            if path.is_empty() {
+                return Err(error.into_inner());
+            }
+            // Filling in a missing field takes nothing away.
+            let present = exists(&value, &path);
+            if repair(&mut value, kept, &path) {
+                changed |= present;
+                break;
+            }
+            path.pop();
         }
         unreadable.push(display(&path));
     }
+}
+
+fn exists(value: &Value, path: &[Step]) -> bool {
+    let found = path.iter().try_fold(value, |value, step| match step {
+        Step::Key(key) => value.get(key.as_str()),
+        Step::Index(index) => value.get(*index),
+    });
+    found.is_some()
 }
 
 /// Changes what is at `path`; false when there is nothing left to try there.
@@ -177,10 +196,20 @@ pub(crate) fn from_frontend(
     if !sent.is_object() {
         return Err("The settings to save are not an object".to_string());
     }
-    let default = AppSettings::default();
-    let kept =
-        serde_json::to_value(previous.unwrap_or(&default)).map_err(|error| error.to_string())?;
-    let (settings, unreadable) = read_leniently(sent, &kept).map_err(|error| error.to_string())?;
+    let default =
+        serde_json::to_value(AppSettings::default()).map_err(|error| error.to_string())?;
+    let mut kept = match previous {
+        Some(previous) => serde_json::to_value(previous).map_err(|error| error.to_string())?,
+        None => default.clone(),
+    };
+    // A number too large for its field is infinite, which JSON writes as null: no value to keep.
+    if AppSettings::deserialize(&kept).is_err() {
+        let (readable, ..) =
+            read_leniently::<AppSettings>(kept, &default).map_err(|error| error.to_string())?;
+        kept = serde_json::to_value(readable).map_err(|error| error.to_string())?;
+    }
+    let (settings, unreadable, _) =
+        read_leniently(sent, &kept).map_err(|error| error.to_string())?;
     report(&unreadable);
     Ok(settings)
 }

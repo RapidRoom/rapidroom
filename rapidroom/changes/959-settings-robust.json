@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "Dragging the bottom dock to its full height in a window of odd height, or typing a decimal export quality, stopped every later settings save; the quality also stopped the export. Both now give whole numbers. A value RapidRoom cannot read now costs only itself: it is rounded or the saved value is kept, and one bad export preset no longer removes the others."
+  "notes": "Dragging the bottom dock to its full height in a window of odd height, or typing a decimal export quality, stopped every later settings save; the quality also stopped the export. Both now give whole numbers. A value RapidRoom cannot read now costs only itself: it is rounded or the saved value is kept, and one bad export preset no longer removes the others. When loading has to drop or change something, the settings file is first copied next to it as settings.json.corrupt-<time>."
 }
