@@ -37,6 +37,9 @@ const isPhoto = ({ to }: { to: string }) => !to.includes('?vc=');
 
 const photoCount = ({ images }: RenameOutcome) => new Set(images.filter(isPhoto).map(({ to }) => photoKey(to))).size;
 
+/** Without sidecars and virtual copies, which come along. */
+const originalCount = ({ images }: RenameOutcome) => images.filter(isPhoto).length;
+
 /** Runs `follow` as soon as the list has the new names; it can still sort by their EXIF data after that. */
 const refreshList = async (images: RenameOutcome['images'], follow: () => Promise<void>) => {
   const oldPaths = new Set(images.map(({ from }) => from));
@@ -230,7 +233,7 @@ export const renamePhotos = async (chosen: string[], nameTemplate: string, optio
       toast.success(({ closeToast }) =>
         createElement(UndoToast, {
           closeToast,
-          message: i18n.t('modals.renameFile.renamed', { count: outcome.files.length }),
+          message: i18n.t('modals.renameFile.renamed', { count: originalCount(outcome) }),
           onUndo: () => void undoThisRename(step),
           undoLabel: i18n.t('modals.renameFile.undo'),
         }),

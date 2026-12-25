@@ -716,6 +716,9 @@ export function resolveKeybindMap(
   return result;
 }
 
+/** Redo for photos besides the shortcut of the user's choice, as in other editors. */
+export const REDO_ALT = 'ctrl+shift+KeyZ';
+
 export const keybindContext = (def: KeybindDefinition): KeybindContext => def.context ?? 'photo';
 
 export function comboMapFor(

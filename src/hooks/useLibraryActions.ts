@@ -51,7 +51,7 @@ import {
 } from '../utils/libraryMetadataWrites';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { getGroupingMode } from '../utils/groupingMode';
-import { askedAt, newestWaitingAt, runWhenRead, valuesRead } from '../utils/rapidroom/pendingValues';
+import { askedAt, newestWaitingAt, readAfterRenames, runWhenRead, valuesRead } from '../utils/rapidroom/pendingValues';
 import { forgetLibraryChange, NOTHING_STEPPED, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 
 export const resolveTargetPaths = (paths?: string[], exact = false) => {
@@ -946,9 +946,8 @@ export const writeKeywordBatch = async (wanted: KeywordWrite[]) => {
 
 export const writeKeywords = (paths: string[], change: KeywordChange) => writeKeywordBatch([{ paths, change }]);
 
-const keywordEdit = (paths: string[], requested: KeywordChange) => {
+const keywordEdit = (paths: string[], requested: KeywordChange, images: Map<string, ImageFile>) => {
   const change = resolveChange(requested);
-  const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
   const has = (path: string, keyword: KeywordPath) => hasKeyword(keywordsOf(images.get(path)), keyword);
   const fromAi = (path: string, keyword: KeywordPath) => hasKeyword(images.get(path)?.from_ai ?? [], keyword);
   const apply: KeywordWrite[] = [];
@@ -976,9 +975,9 @@ export const editKeywords = async (paths: string[], change: KeywordChange, notif
   )
     return false;
   const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
-  const targets = await valuesRead(expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping));
-  if (!targets) return false;
-  const { apply, revert, count } = keywordEdit(targets, change);
+  const known = await readAfterRenames(expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping));
+  if (!known) return false;
+  const { apply, revert, count } = keywordEdit(known.paths, change, known.images);
   if (apply.length === 0) return true;
   const isAdd = (change.add?.length ?? 0) > 0;
   const name = nameList((isAdd ? change.add! : (change.remove ?? [])).map(keywordLeaf));

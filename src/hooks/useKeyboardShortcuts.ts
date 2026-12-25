@@ -7,7 +7,13 @@ import { Panel } from '../types/ui';
 import { MAX_BRUSH_SIZE } from '../utils/maskUtils';
 import { ExifOverlay, LibraryDisplayMode, LibraryViewMode } from '../types/settings';
 import { ToolType } from '../types/masks';
-import { comboCandidates, comboMapFor, refreshKeyboardLayout, speedEditKeyCode } from '../utils/keyboardUtils';
+import {
+  REDO_ALT,
+  comboCandidates,
+  comboMapFor,
+  refreshKeyboardLayout,
+  speedEditKeyCode,
+} from '../utils/keyboardUtils';
 import {
   canvasToolState,
   cancelCanvasTool,
@@ -1413,9 +1419,9 @@ export const useKeyboardShortcuts = ({
       }
 
       const shortcuts = usableActivePanel(state.ui) === Panel.Masks ? masksComboMap : comboMap;
-      const action = comboCandidates(event, state.settings.osPlatform)
-        .map((combo) => shortcuts.get(combo.join('+')))
-        .find(Boolean);
+      const combos = comboCandidates(event, state.settings.osPlatform).map((combo) => combo.join('+'));
+      const action =
+        combos.map((combo) => shortcuts.get(combo)).find(Boolean) ?? (combos.includes(REDO_ALT) ? 'redo' : undefined);
 
       if (action && blocksPhotoAction(action)) {
         event.preventDefault();

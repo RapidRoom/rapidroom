@@ -237,6 +237,29 @@ export const valuesRead = async (paths: string[]): Promise<string[] | null> => {
   }
 };
 
+const listedByPath = () => new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
+
+/**
+ * Like `valuesRead`, with the photos by their new names. A photo that is not listed any more, because
+ * another folder is open, is as it was when the user asked.
+ */
+export const readAfterRenames = async (paths: string[]) => {
+  const asked = listedByPath();
+  const names = await valuesRead(paths);
+  if (!names) return null;
+  const images = listedByPath();
+  for (const [index, path] of paths.entries()) {
+    const image = asked.get(path);
+    if (!image || images.has(names[index])) continue;
+    if (image.is_pending) {
+      refuse();
+      return null;
+    }
+    images.set(names[index], { ...image, path: names[index] });
+  }
+  return { paths: names, images };
+};
+
 /**
  * Runs `action` after the values of `paths` (all photos without it) were read and no rename runs, in
  * the order the user asked. `now` gives the name that a photo has by then. False if there is nothing to wait for: the caller goes on right away.
