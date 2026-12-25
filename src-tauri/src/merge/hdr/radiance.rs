@@ -207,7 +207,8 @@ impl Comparison<'_> {
     fn ghosts(&self, image: &Raster, valid: &[f32]) -> Vec<f32> {
         let radiance = gaussian_blur(image, COMPARISON_BLUR);
         let level = levels(image, self.clip, 2);
-        let delta = NOISE_FLOOR * self.clip / self.role.exposure;
+        // Low ISO makes a photo darker, not noisier: judge its noise by its light.
+        let delta = NOISE_FLOOR * self.clip / self.role.exposure.max(self.role.light);
         let min_support = 1e-3 * self.role.exposure.min(self.base.exposure);
         (0..image.width * image.height)
             .into_par_iter()

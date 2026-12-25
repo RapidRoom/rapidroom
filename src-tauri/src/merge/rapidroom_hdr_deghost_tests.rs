@@ -164,3 +164,46 @@ fn photos_count_by_the_light_they_collected_not_by_iso() {
         assert!((share - 1.1).abs() < 1e-3, "photo {i}: {share}");
     }
 }
+
+/// Two photos with the same light, one at a quarter of the ISO, and a movement in
+/// the shadows. The low ISO makes that photo darker, not noisier.
+#[test]
+fn movement_in_the_shadows_is_seen_in_a_photo_with_low_iso() {
+    const SIDE: usize = 48;
+    let photo = |exposure: f32, moved: f32| {
+        let data = (0..SIDE * SIDE)
+            .flat_map(|i| {
+                let inside = (16..32).contains(&(i % SIDE)) && (16..32).contains(&(i / SIDE));
+                [exposure * if inside { moved } else { 0.01 }; 3]
+            })
+            .collect();
+        Raster::from_data(SIDE, SIDE, 3, data)
+    };
+    let (dark, middle) = (photo(0.25, 0.015), photo(1.0, 0.01));
+    let valid = vec![1.0; SIDE * SIDE];
+    let role = |exposure: f32, light: f32| FrameRole {
+        exposure,
+        light,
+        darkest: exposure < 1.0,
+        reference: exposure == 1.0,
+    };
+    let left_out = |light: f32| {
+        let frames =
+            [(&dark, role(0.25, light)), (&middle, role(1.0, 1.0))].map(|(image, role)| {
+                PreviewFrame {
+                    image,
+                    valid: &valid,
+                    role,
+                }
+            });
+        let (masks, _) = ghost_masks(1.0, &frames, 1, Deghost::Medium.tuning(), &mut |_| None);
+        masks[0].as_ref().unwrap().get(SIDE / 2, SIDE / 2, 0)
+    };
+    assert!(
+        left_out(1.0) > 0.9,
+        "same light, low ISO: {}",
+        left_out(1.0)
+    );
+    // A short shutter really is noisier: such a small difference stays in.
+    assert_eq!(left_out(0.25), 0.0);
+}
