@@ -940,6 +940,15 @@
     },
     "culling": {
       "done": "Done"
+    },
+    "hdr": {
+      "deghost": "Remove Ghosts",
+      "deghostOff": "Off",
+      "deghostLow": "Low",
+      "deghostMedium": "Medium",
+      "deghostHigh": "High",
+      "showGhosts": "Show Ghost Areas",
+      "showGhostsHint": "Red marks where moving things are taken from fewer photos."
     }
   },
   "permanentDelete": {

@@ -1017,6 +1017,15 @@
     },
     "culling": {
       "done": "Atlikta"
+    },
+    "hdr": {
+      "deghost": "Šalinti šešėlius",
+      "deghostOff": "Išjungta",
+      "deghostLow": "Mažas",
+      "deghostMedium": "Vidutinis",
+      "deghostHigh": "Didelis",
+      "showGhosts": "Rodyti šešėlių sritis",
+      "showGhostsHint": "Raudona žymi, kur judantys objektai imami iš mažiau nuotraukų."
     }
   },
   "permanentDelete": {

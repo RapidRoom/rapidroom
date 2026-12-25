@@ -1117,6 +1117,15 @@
     },
     "culling": {
       "done": "Gotowe"
+    },
+    "hdr": {
+      "deghost": "Usuń duchy",
+      "deghostOff": "Wył.",
+      "deghostLow": "Niska",
+      "deghostMedium": "Średnia",
+      "deghostHigh": "Wysoka",
+      "showGhosts": "Pokaż obszary duchów",
+      "showGhostsHint": "Czerwony oznacza miejsca, w których ruchome obiekty pochodzą z mniejszej liczby zdjęć."
     }
   },
   "permanentDelete": {

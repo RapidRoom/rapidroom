@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { dirname } from '@tauri-apps/api/path';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -10,7 +10,8 @@ import { Invokes } from '../types/invokes';
 import { guardOfflineCommand, offlineReason } from '../utils/offlinePolicy';
 import type { DenoiseMethod } from '../components/modals/DenoiseModal';
 import { useEditorStore } from '../store/useEditorStore';
-import { MergePreview, MergeSettings } from '../types/library';
+import { HdrSettings, MergePreview, MergeSettings } from '../types/library';
+import { rememberHdrSettings } from '../utils/rapidroom/hdrSettings';
 
 function denoiseExposurePolicies(paths: string[]) {
   const { selectedImage, adjustments } = useEditorStore.getState();
@@ -49,6 +50,11 @@ const DESTINATION_UNWRITABLE = 'MERGE_DESTINATION_UNWRITABLE:';
 export function useProductivityActions(refreshImageList: () => Promise<void>) {
   const setUI = useUIStore((state) => state.setUI);
   const mergeRequest = useRef(0);
+  const isMergeOpen = useUIStore((state) => state.mergeModalState.isOpen);
+  // An answer that arrives after the window was closed must not reach the next merge.
+  useEffect(() => {
+    mergeRequest.current++;
+  }, [isMergeOpen]);
   // After the backend reports the image saved without its sidecar, saving again
   // only completes that sidecar, so there is no folder to choose.
   const sidecarPending = useRef(false);
@@ -90,6 +96,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
         const preview: MergePreview = await invoke(Invokes.UpdateMergePreview, { settings });
         if (request !== mergeRequest.current) return;
         updateMerge({ isUpdatingPreview: false, preview });
+        if (useUIStore.getState().mergeModalState.kind === 'hdr') rememberHdrSettings(settings as HdrSettings);
       } catch (err) {
         if (request !== mergeRequest.current) return;
         console.error('Failed to update the merge preview:', err);

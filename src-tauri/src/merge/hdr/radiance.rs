@@ -1,3 +1,4 @@
+use super::deghost::GhostTuning;
 use crate::merge::raster::{Raster, gaussian_blur, map_pixels, max_filter};
 use crate::render::color_space::luminance;
 use crate::render::image_processing::smoothstep;
@@ -8,8 +9,6 @@ const NOISE_FLOOR: f32 = 0.003;
 const DARKEST_FALLBACK_WEIGHT: f32 = 1e-6;
 const REFERENCE_FALLBACK_WEIGHT: f32 = 1e-9;
 const COMPARISON_BLUR: f32 = 1.2;
-const GHOST_THRESHOLD: f32 = 0.25;
-const GHOST_SPREAD: usize = 4;
 const MIN_RATIO_SAMPLES: usize = 200;
 
 #[derive(Clone, Copy)]
@@ -137,12 +136,12 @@ pub struct PreviewFrame<'a> {
     pub role: FrameRole,
 }
 
-fn clean_mask(raw: Vec<f32>, width: usize, height: usize) -> Raster {
+fn clean_mask(raw: Vec<f32>, width: usize, height: usize, spread: usize) -> Raster {
     let inverted = Raster::from_data(width, height, 1, raw.iter().map(|v| 1.0 - v).collect());
     let mut opened = max_filter(&inverted, 1);
     opened.data.iter_mut().for_each(|v| *v = 1.0 - *v);
-    let dilated = max_filter(&opened, GHOST_SPREAD);
-    let mut feathered = gaussian_blur(&dilated, GHOST_SPREAD as f32);
+    let dilated = max_filter(&opened, spread);
+    let mut feathered = gaussian_blur(&dilated, spread as f32);
     feathered
         .data
         .iter_mut()
@@ -198,6 +197,7 @@ struct Comparison<'a> {
     estimate: &'a Raster,
     role: FrameRole,
     base: FrameRole,
+    threshold: f32,
 }
 
 impl Comparison<'_> {
@@ -218,7 +218,7 @@ impl Comparison<'_> {
                         ((measured + delta) / (self.estimate.data[i * 3 + c] + delta))
                             .ln()
                             .abs()
-                            > GHOST_THRESHOLD
+                            > self.threshold
                     });
                 if ghost { 1.0 } else { 0.0 }
             })
@@ -230,10 +230,14 @@ pub fn ghost_masks(
     clip: f32,
     frames: &[PreviewFrame],
     reference: usize,
+    tuning: Option<GhostTuning>,
     refine: &mut dyn FnMut(usize) -> Option<(Raster, Vec<f32>)>,
 ) -> (Vec<Option<Raster>>, Vec<Option<Refined>>) {
     let mut masks: Vec<Option<Raster>> = (0..frames.len()).map(|_| None).collect();
     let mut refined: Vec<Option<Refined>> = (0..frames.len()).map(|_| None).collect();
+    let Some(tuning) = tuning else {
+        return (masks, refined);
+    };
     let (width, height) = (frames[0].image.width, frames[0].image.height);
     let mut order: Vec<usize> = (0..frames.len()).filter(|&k| k != reference).collect();
     order.sort_by(|&a, &b| {
@@ -258,6 +262,7 @@ pub fn ghost_masks(
             estimate: &estimate,
             role: frame.role,
             base: base.role,
+            threshold: tuning.threshold,
         };
         let mut raw = comparison.ghosts(frame.image, frame.valid);
         let mut choice: Option<Refined> = None;
@@ -271,7 +276,7 @@ pub fn ghost_masks(
                 .map(|(&h, &l)| if h > 0.0 && l == 0.0 { 1.0 } else { 0.0 })
                 .collect();
             if fixed.iter().any(|&f| f > 0.0) {
-                let selection = clean_mask(fixed, width, height);
+                let selection = clean_mask(fixed, width, height, tuning.spread);
                 let mut image = frame.image.clone();
                 let mut valid = frame.valid.to_vec();
                 mix_selected(&mut image, &mut valid, &local, &local_valid, &selection);
@@ -283,7 +288,7 @@ pub fn ghost_masks(
                 });
             }
         }
-        let mask = clean_mask(raw, width, height);
+        let mask = clean_mask(raw, width, height, tuning.spread);
         let (image, valid) = choice.as_ref().map_or((frame.image, frame.valid), |c| {
             (&c.image, c.valid.as_slice())
         });

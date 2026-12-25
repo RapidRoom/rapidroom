@@ -1,0 +1,14 @@
+{
+  "id": "hdr-deghost-controls",
+  "title": "HDR merge: choose how strongly ghosts are removed and see where",
+  "category": "feature",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (controls on top of upstream's HDR merge)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "**HDR merge controls:** remove ghosts Off, Low, Medium or High, and see the affected areas in red.",
+  "notes": "For raw brackets. Medium is the previous automatic result and stays the default, with identical pixels. High takes everything that moved from one photo and leaves out the correction of small movements, which can tear edges. Changing the strength updates the preview without reading the raws again. The strength is remembered for the next merge; Auto Crop starts switched on, as before. JPEG brackets are blended without ghost masks as before and don't show the controls."
+}

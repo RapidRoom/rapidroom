@@ -1128,6 +1128,15 @@
     },
     "culling": {
       "done": "Готово"
+    },
+    "hdr": {
+      "deghost": "Устранение ореолов движения",
+      "deghostOff": "Выкл.",
+      "deghostLow": "Низкая",
+      "deghostMedium": "Средняя",
+      "deghostHigh": "Высокая",
+      "showGhosts": "Показать области движения",
+      "showGhostsHint": "Красным отмечено, где движущиеся объекты берутся из меньшего числа снимков."
     }
   },
   "permanentDelete": {

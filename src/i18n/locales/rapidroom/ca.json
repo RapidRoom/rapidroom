@@ -1092,6 +1092,15 @@
     },
     "culling": {
       "done": "Fet"
+    },
+    "hdr": {
+      "deghost": "Elimina els fantasmes",
+      "deghostOff": "Desactivat",
+      "deghostLow": "Baixa",
+      "deghostMedium": "Mitjana",
+      "deghostHigh": "Alta",
+      "showGhosts": "Mostra les zones fantasma",
+      "showGhostsHint": "El vermell marca on els elements en moviment es prenen de menys fotos."
     }
   },
   "permanentDelete": {

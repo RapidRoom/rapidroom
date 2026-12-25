@@ -1069,6 +1069,15 @@
     },
     "culling": {
       "done": "Gereed"
+    },
+    "hdr": {
+      "deghost": "Schimmen verwijderen",
+      "deghostOff": "Uit",
+      "deghostLow": "Laag",
+      "deghostMedium": "Gemiddeld",
+      "deghostHigh": "Hoog",
+      "showGhosts": "Schimgebieden tonen",
+      "showGhostsHint": "Rood geeft aan waar bewegende onderwerpen uit minder foto's komen."
     }
   },
   "permanentDelete": {

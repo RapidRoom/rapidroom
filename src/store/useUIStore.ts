@@ -28,6 +28,7 @@ import { DEFAULT_DOCK_HEIGHT } from '../utils/dockHeight';
 import { pickCropGeometry } from '../utils/adjustments';
 import type { LibraryPresentation } from '../utils/libraryPresentation';
 import type { DeleteChoice, DeleteChoicePlan } from '../utils/deleteChoices';
+import { rememberedHdrSettings } from '../utils/rapidroom/hdrSettings';
 
 export * from './rapidroomUISlices';
 export { WORKSPACE_LAYOUT_VERSION, type NormalizedWorkspace } from './rapidroomWorkspace';
@@ -888,7 +889,7 @@ export const openMergeModal = (kind: MergeKind, sourcePaths: Array<string>) => {
       ...CLOSED_MERGE_MODAL_STATE,
       isOpen: true,
       kind,
-      settings: DEFAULT_MERGE_SETTINGS[kind],
+      settings: kind === 'hdr' ? rememberedHdrSettings() : DEFAULT_MERGE_SETTINGS[kind],
       sourcePaths,
     },
   });
