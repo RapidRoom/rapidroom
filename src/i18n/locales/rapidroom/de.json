@@ -500,6 +500,9 @@
   "library": {
     "keywordListUnreadable": "Die Stichwortliste {{file}} kann nicht gelesen werden. Bis sie repariert ist, lassen sich Stichwörter nicht bearbeiten, Exporte erhalten keine Stichwörter und .xmp-Dateien werden nicht aktualisiert. Wird die Datei entfernt, werden alle privaten Stichwörter öffentlich.",
     "keywordPhotosSkipped": "Fotos, die noch das alte Stichwort „{{name}}“ haben: {{photos}}. Sie konnten nicht geändert werden, oder ihr Laufwerk ist nicht verbunden. Das alte Stichwort behält seine Einstellungen. Verbinde das Laufwerk und führe dann das alte Stichwort mit dem neuen zusammen, oder lösche es.",
+    "aiTaggingFolderUnreadable": "Die KI-Verschlagwortung konnte einen Ordner nicht lesen: {{error}}",
+    "thumbnailCacheFailed": "Miniaturansichten können nicht gespeichert werden: {{error}}",
+    "settingsSaveFailed": "Einstellungen können nicht gespeichert werden: {{error}}",
     "changedCopiesStay": "Nach dem Kopieren geändert, bleibt deshalb: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Aktuelle Filter als intelligentes Album speichern",

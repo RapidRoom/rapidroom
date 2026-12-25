@@ -6,6 +6,7 @@ import { SupportedTypes } from '../types/library';
 import { Invokes } from '../types/invokes';
 import { DEFAULT_THEME_ID } from '../utils/themes';
 import { setLightroomKeymapEnabled } from '../utils/keyboardUtils';
+import { noteSettingsSaved, reportSettingsSaveError } from '../utils/rapidroom/settingsSaveError';
 
 interface SettingsState {
   appSettings: AppSettings | null;
@@ -62,8 +63,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     try {
       await invoke(Invokes.SaveSettings, { settings: settingsToSave });
       set({ persistedAiProvider: newSettings.aiProvider ?? 'cpu' });
+      noteSettingsSaved();
     } catch (err) {
       console.error('Failed to save settings:', err);
+      reportSettingsSaveError(err);
     }
   },
 }));

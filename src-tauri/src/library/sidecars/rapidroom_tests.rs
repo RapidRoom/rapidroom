@@ -1943,6 +1943,7 @@ mod flag_tests {
             false,
             &settings,
             None,
+            &Default::default(),
         )
         .unwrap_err();
         assert!(paste_err.contains("Failed to save metadata"), "{paste_err}");
@@ -2004,6 +2005,7 @@ mod flag_tests {
                 false,
                 s,
                 None,
+                &Default::default(),
             )
             .unwrap();
         });

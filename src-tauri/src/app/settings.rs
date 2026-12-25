@@ -991,6 +991,10 @@ pub struct AppSettings {
     pub mcp_enabled: bool,
     pub video_workspace: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_portrait_workspace: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_layout: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video_export: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video_export_presets: Option<Value>,
@@ -1263,6 +1267,8 @@ impl Default for AppSettings {
             terminal_settings: None,
             mcp_enabled: false,
             video_workspace: None,
+            video_portrait_workspace: None,
+            video_layout: None,
             video_export: None,
             video_export_presets: None,
             video_media_pool: None,

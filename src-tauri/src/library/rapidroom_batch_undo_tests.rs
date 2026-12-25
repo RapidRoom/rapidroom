@@ -40,7 +40,14 @@ impl Shots {
         let marks = [BatchMark { id, undone: false }];
         let paste = |path: &String| {
             in_batch(&marks, path, || {
-                apply_adjustments_to_path(path, &adjustments, false, &AppSettings::default(), None)
+                apply_adjustments_to_path(
+                    path,
+                    &adjustments,
+                    false,
+                    &AppSettings::default(),
+                    None,
+                    &Default::default(),
+                )
             })
             .is_ok()
         };
@@ -301,4 +308,46 @@ fn a_failed_save_does_not_make_a_later_edit_part_of_the_batch() {
     });
     assert_eq!(swap(112, true).skipped, 1);
     assert_eq!(shots.read(0)["adjustments"]["exposure"], 2.0);
+}
+
+// Tethering applies its automatic preset through this path, to a photo without a sidecar.
+#[test]
+fn a_batch_applied_preset_is_named_in_the_history_and_can_be_undone() {
+    use crate::library::sidecars::StepName;
+    use crate::metadata::history::Kind;
+
+    let shots = Shots::new(&[None]);
+    let path = &shots.paths[0];
+    let library = tempfile::tempdir().unwrap();
+    crate::catalog::TEST_DATA_DIR.set(Some(library.path().to_path_buf()));
+    let step = StepName::new(
+        Some(Kind::Preset),
+        Some("Warm".into()),
+        Some("Preset: Warm".into()),
+    );
+    let preset = json!({ "exposure": 1.25 });
+    let mark = BatchMark {
+        id: 948,
+        undone: false,
+    };
+    in_batch(&[mark], path, || {
+        apply_adjustments_to_path(path, &preset, false, &AppSettings::default(), None, &step)
+    })
+    .unwrap();
+
+    // What the History panel shows: the preset's step, with the unedited photo before it.
+    let history = read_history(&shots.sidecar(0)).history.unwrap();
+    assert_eq!(history.current().label, "Preset: Warm");
+    assert_eq!(history.steps.len(), 2);
+    assert_ne!(history.steps[0].adjustments["exposure"], 1.25);
+    let saved = crate::metadata::sidecar::load_sidecar(&shots.sidecar(0)).adjustments;
+    let log = crate::metadata::history::steps(path.as_ref(), &shots.sidecar(0), &saved);
+    assert_eq!(log.steps.len(), 1);
+    assert_eq!(log.steps[0].kind, "preset");
+    assert_eq!(log.steps[0].label.as_deref(), Some("Warm"));
+    crate::catalog::TEST_DATA_DIR.set(None);
+
+    assert_eq!(count_batch_edits(948), 1);
+    assert_eq!(swap(948, true).restored, std::slice::from_ref(path));
+    assert_ne!(shots.read(0)["adjustments"]["exposure"], 1.25);
 }
