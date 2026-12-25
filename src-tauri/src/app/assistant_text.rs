@@ -507,6 +507,31 @@ enum EchoField {
     Prompt,
 }
 #[cfg(any(feature = "mcp", test))]
+impl EchoField {
+    /// The text in an entry with an id. A mask component keeps its prompt in `parameters`.
+    fn of(self, object: &serde_json::Map<String, Value>) -> Option<&str> {
+        match self {
+            Self::Name => object.get("name"),
+            Self::Prompt => object
+                .get("prompt")
+                .or_else(|| object.get("parameters")?.get("prompt")),
+        }
+        .and_then(Value::as_str)
+    }
+    fn set(self, object: &mut serde_json::Map<String, Value>, text: String) {
+        let slot = match self {
+            Self::Name => object.get_mut("name"),
+            Self::Prompt if object.contains_key("prompt") => object.get_mut("prompt"),
+            Self::Prompt => object
+                .get_mut("parameters")
+                .and_then(|parameters| parameters.get_mut("prompt")),
+        };
+        if let Some(slot) = slot {
+            *slot = Value::String(text);
+        }
+    }
+}
+#[cfg(any(feature = "mcp", test))]
 #[derive(Default)]
 pub(crate) struct NameEchoes(std::collections::VecDeque<NameEcho>);
 #[cfg(any(feature = "mcp", test))]
@@ -530,8 +555,8 @@ impl NameEchoes {
                 if let Some(id) = object.get("id").and_then(Value::as_str)
                     && id.len() <= 128
                 {
-                    for (field, key) in [(EchoField::Name, "name"), (EchoField::Prompt, "prompt")] {
-                        if let Some(text) = object.get(key).and_then(Value::as_str)
+                    for field in [EchoField::Name, EchoField::Prompt] {
+                        if let Some(text) = field.of(object)
                             && out.len() < 2048
                         {
                             out.push((id, field, text));
@@ -642,22 +667,35 @@ fn input_names(value: &mut Value, current: &Value, aliases: Option<(&NameEchoes,
                 if let Some(id) = object.get("id").and_then(Value::as_str).map(str::to_owned)
                     && current.get("id").and_then(Value::as_str) == Some(id.as_str())
                 {
-                    for (field, key) in [(EchoField::Name, "name"), (EchoField::Prompt, "prompt")] {
-                        if let Some(shown) = original.get(key).and_then(Value::as_str)
-                            && (current.get(key).and_then(Value::as_str) == Some(shown)
-                                || displayed.get(key).and_then(Value::as_str) == Some(shown)
+                    for field in [EchoField::Name, EchoField::Prompt] {
+                        let text = |value: &Value| {
+                            value
+                                .as_object()
+                                .and_then(|object| field.of(object))
+                                .map(str::to_owned)
+                        };
+                        if let Some(shown) = text(original)
+                            && let Some(raw) = text(current)
+                            && (raw == shown
+                                || text(displayed).as_deref() == Some(shown.as_str())
                                 || aliases.is_some_and(|(cache, path, revision)| {
-                                    current.get(key).and_then(Value::as_str).is_some_and(|raw| {
-                                        cache.matches(path, revision, &id, field, raw, shown)
-                                    })
+                                    cache.matches(path, revision, &id, field, &raw, &shown)
                                 }))
-                            && let Some(text) = current.get(key)
                         {
-                            object.insert(key.into(), text.clone());
+                            field.set(object, raw);
                         }
                     }
                 }
                 for (key, value) in object {
+                    // Any other text that comes back as it was shown was not changed.
+                    if let (Value::String(text), Some(shown), Some(raw)) =
+                        (&mut *value, original[key].as_str(), current[key].as_str())
+                        && !matches!(key.as_str(), "name" | "prompt")
+                        && displayed[key].as_str() == Some(shown)
+                    {
+                        *text = raw.to_owned();
+                        continue;
+                    }
                     names(
                         value,
                         &original[key],
