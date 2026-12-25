@@ -253,6 +253,16 @@ fn undo_of_a_merge_keeps_the_keyword_private_on_photos_it_cannot_reach() {
 }
 
 #[test]
+fn the_undo_is_named_after_the_keyword_that_was_deleted_not_one_of_its_children() {
+    let library = Library::new("Named");
+    let undo = delete_keyword(path_key(&path(&[&library.old]))).unwrap();
+    drop(editing());
+    assert_eq!(undo.name, library.old);
+    restore_keyword(undo).unwrap();
+    drop(editing());
+}
+
+#[test]
 fn an_unreadable_keyword_list_is_not_taken_for_an_empty_one() {
     let library = Library::new("Unreadable");
     let file = store_dir().unwrap().join(FILE_NAME);
