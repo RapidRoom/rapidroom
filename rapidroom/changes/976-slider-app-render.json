@@ -1,0 +1,13 @@
+{
+  "id": "slider-app-render",
+  "title": "Dragging a slider no longer renders the whole window at every step",
+  "category": "performance",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Fixes #976. The bridge for AI assistants listened to the adjustments with a React hook inside App, so every edit rendered App and everything below it. It now listens to the store directly, and only while the connection is on."
+}

@@ -381,6 +381,35 @@ describe('MCP editor bridge review', () => {
     expect(mirrors()).toHaveLength(1);
   });
 
+  it('mirrors slider steps without rendering its component again, and never under the wrong photo', async () => {
+    let renders = 0;
+    useEditorStore.setState({ selectedImage: image });
+    root = createRoot(document.createElement('div'));
+    const Harness = () => {
+      renders += 1;
+      useMcpBridge(async () => undefined);
+      return null;
+    };
+    await act(async () => root!.render(createElement(Harness)));
+    const before = renders;
+    const synced = () => invoke.mock.calls.filter(([name]) => name === 'sync_editor_state').map(([, args]) => args);
+    const first = synced().length;
+
+    await act(async () => useEditorStore.setState({ adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 1 } }));
+    expect(renders).toBe(before);
+    expect(synced().slice(first)).toEqual([
+      expect.objectContaining({ path, adjustments: expect.objectContaining({ exposure: 1 }) }),
+    ]);
+
+    await act(async () =>
+      useEditorStore.setState({
+        selectedImage: { ...image, path: '/photos/b.raw', isReady: false },
+        adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 2 },
+      }),
+    );
+    expect(synced()).toHaveLength(first + 1);
+  });
+
   it('stays idle in a build without MCP', async () => {
     mockCommand('mcp_control_status', () => ({ available: false, enabled: false, port: 0 }));
     await mount();
@@ -1169,8 +1198,13 @@ describe('adopt AI version without deleting the original RAW', () => {
   });
   it('rechecks original changes racing revision validation before writing an AI recipe', async () => {
     const { requestDeletePaths } = await adoptionHarness();
+    let editing = false;
     mockCommand('sync_editor_state', (args) => {
-      if (args?.path === path) useEditorStore.setState({ adjustments: { ...base, shadows: 16 } });
+      if (args?.path === path && !editing) {
+        editing = true; // the edit is mirrored too, without a further edit
+        useEditorStore.setState({ adjustments: { ...base, shadows: 16 } });
+        editing = false;
+      }
       return { imagePath: args?.path, editRevision: 'base-revision' };
     });
     await adopt();
