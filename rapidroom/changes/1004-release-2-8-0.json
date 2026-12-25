@@ -1,0 +1,13 @@
+{
+  "id": "1004-release-2-8-0",
+  "title": "Set the RapidRoom release version to 2.8.0",
+  "category": "platform",
+  "landed": "2026-12-25",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Use 2.8.0 in the app and the Tauri bundles. Cargo.toml and package.json keep no version, as upstream does (tauri.conf.json is the source)."
+}
