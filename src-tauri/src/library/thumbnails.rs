@@ -270,7 +270,10 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
         defaults
     });
     let has_recipe = metadata.is_some() || defaults.is_some();
-    let adjustments = defaults.as_ref().unwrap_or(stored);
+    let adjustments = &*crate::adjustments::rapidroom_lateral_ca::for_thumbnail(
+        path_str,
+        defaults.as_ref().unwrap_or(stored),
+    );
     let preloaded_image =
         rapidroom_thumbnails::checked_thumbnail_preload(preloaded_image, fingerprint);
     let prepared_base = preloaded_image
