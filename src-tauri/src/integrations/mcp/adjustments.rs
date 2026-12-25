@@ -1592,6 +1592,18 @@ pub(super) fn merge_adjustments(current: Value, changes: Value) -> Result<Value,
     Ok(Value::Object(current))
 }
 
+/// Merges `changes` and checks the result. A stored edit that is already outside the schema
+/// (an imported sidecar, say) can still be changed.
+pub(super) fn merge_checked(current: &Value, changes: Value) -> Result<Value, String> {
+    let merged = merge_adjustments(current.clone(), changes)?;
+    if let Err(error) = validate_adjustments_with_baseline(&merged, Some(current))
+        && validate_adjustments_with_baseline(current, Some(current)).is_ok()
+    {
+        return Err(error);
+    }
+    Ok(merged)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

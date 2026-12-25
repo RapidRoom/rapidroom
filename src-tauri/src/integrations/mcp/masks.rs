@@ -734,7 +734,7 @@ pub(super) fn validate_masks_with_baseline(
     if masks.len() > 256
         && baseline
             .and_then(Value::as_array)
-            .is_none_or(|baseline| baseline.len() != masks.len())
+            .is_none_or(|baseline| masks.len() > baseline.len())
     {
         return Err("MCP edits support at most 256 masks".into());
     }
@@ -776,7 +776,7 @@ pub(super) fn change_masks(
     if values.len() > 256
         && current
             .as_array()
-            .is_none_or(|current| current.len() != values.len())
+            .is_none_or(|current| values.len() > current.len())
     {
         return Err("MCP edits support at most 256 masks".into());
     }

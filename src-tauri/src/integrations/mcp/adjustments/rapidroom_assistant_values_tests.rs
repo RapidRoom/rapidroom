@@ -43,6 +43,21 @@ fn native_relight_anchor_is_accepted() {
 }
 
 #[test]
+fn an_edit_already_outside_the_schema_can_still_be_changed() {
+    let imported = json!({"exposure":99,"contrast":0});
+    assert!(validate_adjustments(&imported).is_err());
+    let merged = merge_checked(&imported, json!({"contrast":10})).unwrap();
+    assert_eq!(merged, json!({"exposure":99,"contrast":10}));
+
+    let split = json!({"parametricCurve":{"luma":{"split1":25,"split2":50,"split3":75}}});
+    assert!(validate_adjustments(&split).is_ok());
+    let crossed = json!({"parametricCurve":{"luma":{"split1":60}}});
+    let result = merge_checked(&split, crossed);
+    let whole = json!({"parametricCurve":{"luma":{"split1":60,"split2":50,"split3":75}}});
+    assert_eq!(result.is_ok(), validate_adjustments(&whole).is_ok());
+}
+
+#[test]
 fn stored_long_prompts_pass_but_changed_or_new_prompts_keep_the_limit() {
     let stored = with_prompt(&"x".repeat(1025));
     assert!(validate_adjustments(&stored).is_err());
@@ -58,10 +73,14 @@ fn stored_long_prompts_pass_but_changed_or_new_prompts_keep_the_limit() {
 
 #[test]
 fn stored_collection_sizes_pass_but_new_geometry_keeps_the_limits() {
-    let masks = (0..257)
-        .map(|index| json!({"id":format!("m{index}"),"subMasks":[]}))
-        .collect::<Vec<_>>();
-    let stored = json!({"masks":masks});
+    let masks_of = |count: usize| {
+        json!(
+            (0..count)
+                .map(|index| json!({"id":format!("m{index}"),"subMasks":[]}))
+                .collect::<Vec<_>>()
+        )
+    };
+    let stored = json!({"masks":masks_of(257)});
     assert!(validate_adjustments(&stored).is_err());
     assert!(validate_adjustments_with_baseline(&stored, Some(&stored)).is_ok());
 
@@ -83,6 +102,18 @@ fn stored_collection_sizes_pass_but_new_geometry_keeps_the_limits() {
         )
         .is_err()
     );
+
+    let mut larger = masks_of(258);
+    assert_eq!(
+        super::super::masks::change_masks(&larger, None, Some("m0"))
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        257
+    );
+    larger = json!({"masks":larger});
+    assert!(validate_adjustments_with_baseline(&stored, Some(&larger)).is_ok());
 
     for kind in ["pen", "polygon"] {
         let stored = json!({"masks":[{

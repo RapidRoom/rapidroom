@@ -544,8 +544,7 @@ async fn update_adjustments(app_handle: &AppHandle, arguments: &Value) -> Result
         .cloned()
         .unwrap_or_else(|| json!({}));
     adjustments::validate_adjustments_with_baseline(&changes, Some(&current_adjustments))?;
-    let merged = adjustments::merge_adjustments(current_adjustments.clone(), changes)?;
-    adjustments::validate_adjustments_with_baseline(&merged, Some(&current_adjustments))?;
+    let merged = adjustments::merge_checked(&current_adjustments, changes)?;
     ui::require_active_session(app_handle, Some(&path))?;
     let response = ui::request_ui(
         app_handle,
