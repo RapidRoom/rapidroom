@@ -1,6 +1,7 @@
 import { useEditorStore } from '../../store/useEditorStore';
 import { useUIStore } from '../../store/useUIStore';
 import { photoEditorImage } from '../../store/videoIntegration';
+import { moveSyncSources } from '../autoSyncBatch';
 import { flushEditorDraftForImage, holdEditorSaves, isAtOrIn } from '../editorAutosave';
 import { globalImageCache } from '../ImageLRUCache';
 
@@ -22,6 +23,7 @@ export async function moveWithEdits<T>(
   try {
     const result = await move();
     moved = Object.entries(movedBy(result));
+    moveSyncSources(follow);
     const open = photoEditorImage();
     if (open && follow(open.path) !== open.path) {
       const { activeView, imageSelectHandler } = useUIStore.getState();
