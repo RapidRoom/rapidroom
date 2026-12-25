@@ -118,6 +118,9 @@ export function queuePhotosWrite<T>(
 export const isNewestWrite = (paths: string[], write: Promise<unknown>) =>
   paths.every((path) => pending.get(path) === write);
 
+/** While a command on many photos runs, or waits for its turn. */
+export const areManyPhotosPending = () => pending.size > 1;
+
 /** Resolves once the photo's own writes have ended, also when one failed, and a rename or delete of it. */
 async function waitForPhotoWrite(path: string): Promise<void> {
   const next = () =>

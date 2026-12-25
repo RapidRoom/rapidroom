@@ -66,7 +66,7 @@ pub(crate) fn thumbnails_after_batch(
     sender
 }
 
-/// Each message costs the page a few milliseconds, so photos that nobody waits for share one.
+/// A fast drive takes thousands of photos a second: those that nobody waits for share a message.
 const REPORT_EVERY: Duration = Duration::from_millis(200);
 
 struct Report {

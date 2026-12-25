@@ -28,6 +28,7 @@ import { markEditorDraftLoaded } from './useEditorActions';
 import { KeywordPath, sameKeywords } from '../utils/keywords';
 import { refreshLibrarySearch } from './useSortedLibrary';
 import { findImageIndex } from '../utils/imageFlags';
+import { areManyPhotosPending } from '../utils/photoWriteQueue';
 import { markGenerated } from '../utils/thumbnails';
 
 const THUMBNAIL_REFRESH_LIMIT = 500;
@@ -195,8 +196,14 @@ export function useTauriListeners({
     const libraryScans: Record<string, LibraryScan> = {};
     const changedFolders = new Set<string>();
 
+    // A command on many photos changes their folder all the time, and each reload would slow it down:
+    // one reload follows after it.
     const refreshChangedFolders = () => {
       folderChangeTimer = null;
+      if (areManyPhotosPending()) {
+        folderChangeTimer = window.setTimeout(refreshChangedFolders, FOLDER_CHANGE_SETTLE_MS);
+        return;
+      }
       const currentPath = useLibraryStore.getState().currentFolderPath;
       const folders = [...changedFolders];
       changedFolders.clear();
@@ -214,6 +221,7 @@ export function useTauriListeners({
       const wait = Math.max(LIBRARY_VIEW_SETTLE_MS, libraryViewRefreshedAt + LIBRARY_VIEW_INTERVAL_MS - Date.now());
       libraryViewTimer = window.setTimeout(() => {
         libraryViewTimer = null;
+        if (areManyPhotosPending()) return refreshLibraryView();
         if (!isLibraryViewId(useLibraryStore.getState().activeAlbumId)) return;
         libraryViewRefreshedAt = Date.now();
         refs.current.refreshImageList();
