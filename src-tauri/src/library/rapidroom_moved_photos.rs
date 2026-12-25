@@ -33,7 +33,7 @@ pub(crate) fn folders() -> HashSet<PathBuf> {
 }
 
 /// The moment at which a job got its paths.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Since(usize);
 
 pub(crate) fn now() -> Since {

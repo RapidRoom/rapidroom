@@ -55,7 +55,10 @@ impl Library {
             refresh_dir(&photos.join(folder), &ListingContext::current()).unwrap();
         }
         index::drain();
-        update_index("UPDATE images SET pending = 0");
+        // Folders and photos of other tests count as read.
+        update_index(
+            "UPDATE images SET pending = 0; UPDATE dirs SET listed_key = '' WHERE listed_key IS NULL",
+        );
         change(|stored| stored_entry(stored, &path(&[&library.old])).flags.private = true).unwrap();
         library
     }
@@ -307,6 +310,67 @@ fn a_merge_waits_for_a_rename_of_its_photos_and_follows_a_later_one() {
     drop(editing());
     library.assert_renamed_with("here", &library.old_anna());
     library.assert_renamed_with("drive", &library.old_anna());
+}
+
+/// The index drops the photo when its old folder is listed in the middle of the move.
+#[cfg(unix)]
+#[test]
+fn a_private_keyword_stays_private_on_a_photo_moved_to_a_folder_that_cannot_be_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let library = Library::new("MovedAway");
+    let [photo, other] = ["here", "drive"].map(|folder| library.photo(folder));
+    let [here, drive] = [&photo, &other].map(|photo| photo.parent().unwrap().to_path_buf());
+    let list = |folder: &Path| {
+        refresh_dir(folder, &ListingContext::current()).unwrap();
+        index::drain();
+        update_index("UPDATE images SET pending = 0");
+    };
+    update_sidecar(&get_primary_sidecar_path(&other), &other, |metadata| {
+        metadata.meta.keywords.clear();
+    })
+    .unwrap();
+    list(&drive);
+    // The rows from before the library had its root.
+    update_index(
+        "DELETE FROM images WHERE file_id IN
+         (SELECT file_id FROM files JOIN dirs USING (dir_id) WHERE listed_key = '')",
+    );
+
+    let moved = other.with_file_name("MOVED.ARW");
+    let [from, to] = [&photo, &moved].map(|path| get_primary_sidecar_path(path));
+    fs::rename(&photo, &moved).unwrap();
+    fs::rename(&from, &to).unwrap();
+    list(&here);
+    index::note_paths_moved(&[(photo, moved), (from, to.clone())]);
+    let lock = |mode| fs::set_permissions(&drive, fs::Permissions::from_mode(mode)).unwrap();
+    lock(0o000);
+    rename_keyword(path_key(&path(&[&library.old])), &library.new).unwrap();
+    drop(editing());
+    lock(0o755);
+    assert_eq!(load_sidecar(&to).meta.keywords, [library.old_anna()]);
+    assert!(is_private(&library.old_anna()));
+
+    delete_keyword(path_key(&path(&[&library.old]))).unwrap();
+    drop(editing());
+    assert!(load_sidecar(&to).meta.keywords.is_empty());
+    assert!(!stored(&library.old));
+}
+
+#[test]
+fn a_move_that_ends_while_the_photos_are_looked_up_is_read_too() {
+    let library = Library::new("EndsBetween");
+    let mut moved = false;
+    let action = settle_moves(|| {
+        if !std::mem::replace(&mut moved, true) {
+            let running = begin_rename(&[library.photo("here")]).unwrap();
+            library.rename_photo("here");
+            drop(running);
+        }
+        Ok(HashSet::new())
+    });
+    drop(action.unwrap());
+    let here = library.photo("here").parent().unwrap().to_path_buf();
+    assert!(!unread_after_moves().contains(&here));
 }
 
 /// Photos had the target before the merge, and it was not in the list yet: the merge makes it private.
