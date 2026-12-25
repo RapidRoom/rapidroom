@@ -372,6 +372,7 @@
     "presets": {
       "applied": "Angewendete Vorgabe",
       "appliedFolder": "Angewendet",
+      "appliedStyles": "Angewendete Stile",
       "bakedIn": "fest übernommen",
       "bakedInNotice": "Früher angewendet und fest in die Bearbeitung übernommen. Entfernen behält die Bearbeitung bei.",
       "compatibleOnly": "Nur kompatible",
@@ -379,7 +380,10 @@
       "lightroomXmp": "Lightroom-XMP exportieren…",
       "newXmp": "Neue XMP-Vorgabe speichern (Strg+Umschalt+N)",
       "recentFolder": "Zuletzt verwendet",
+      "removeNumberedStyle": "Stil {{number}} entfernen: {{name}}",
+      "removeStyle": "{{name}} entfernen",
       "search": "Vorgaben oder Gruppen suchen",
+      "stylesNotSaved": "Die angewendeten Stile konnten nicht gespeichert werden.",
       "title": "Presets",
       "tooltips": {
         "favorite": "Zu Favoriten hinzufügen",

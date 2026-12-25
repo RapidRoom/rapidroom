@@ -247,27 +247,54 @@ export async function sendStyles(
   return result;
 }
 
-/** For the photo in the Editor, as one step there. False when it is not open any more. */
+const openImage = (path: string) => {
+  const { selectedImage } = useEditorStore.getState();
+  return selectedImage?.path === path && selectedImage.isReady ? selectedImage : null;
+};
+
+/** A turn among the photo's writes: after a rename or move of it, under its new name. Undefined when it was deleted. */
+const inTurn = <T>(path: string, run: (now: string) => Promise<T>): Promise<T | undefined> =>
+  sendBatchEdit<T | undefined>(null, [path], ({ paths: [now] }) => run(now), true);
+
+/** For the photo in the Editor, as one step there. One that is not open any more gets it in its file. */
 async function pasteStylesInEditor(
   path: string,
   change: StylesChange,
   edit: BatchEdit | null,
   apply: (next: Adjustments) => void,
-): Promise<boolean> {
-  if (!(await waitForImageReady(path))) return false;
-  const pasted = Object.keys(change.patch).length ? (await readFor(path, change, false)).pasted : null;
-  await loadAppliedPreset(path);
-  const { selectedImage, adjustments } = useEditorStore.getState();
-  if (selectedImage?.path !== path || !selectedImage.isReady) return false;
-  const stack = styleSnapshot(path, adjustments) ?? null;
-  const next = changeStyles({ adjustments, stack, pasted, size: selectedImage }, change);
-  rememberStyleSnapshot(path, adjustments, stack);
-  rememberStyleSnapshot(path, next.adjustments, next.stack);
-  joinBatchEdit(edit, () => apply(next.adjustments));
-  await waitForAppliedPresetWrites(path);
-  await waitForPendingEditorSaves();
-  queueAiWork([path]);
-  return true;
+): Promise<BatchSidecarResult> {
+  for (;;) {
+    // Not in its turn, because opening a photo waits for that. After a rename, it opens under its new name.
+    await waitForImageReady(path);
+    const photo = await inTurn(path, async (now) => {
+      try {
+        if (!openImage(now)) return { path: now };
+        const pasted = Object.keys(change.patch).length ? (await readFor(now, change, false)).pasted : null;
+        await loadAppliedPreset(now);
+        return { path: now, pasted };
+      } catch (error) {
+        return { path: now, error: String(error) };
+      }
+    });
+    if (!photo) return { succeeded: [], failed: [] };
+    if (photo.error !== undefined) return { succeeded: [], failed: [{ path: photo.path, error: photo.error }] };
+    const wasRenamed = photo.path !== path;
+    path = photo.path;
+    const image = 'pasted' in photo ? openImage(path) : null;
+    if (image) {
+      const { adjustments } = useEditorStore.getState();
+      const stack = styleSnapshot(path, adjustments) ?? null;
+      const next = changeStyles({ adjustments, stack, pasted: photo.pasted, size: image }, change);
+      rememberStyleSnapshot(path, adjustments, stack);
+      rememberStyleSnapshot(path, next.adjustments, next.stack);
+      joinBatchEdit(edit, () => apply(next.adjustments));
+      await waitForAppliedPresetWrites(path);
+      await waitForPendingEditorSaves();
+      await inTurn(path, async (now) => queueAiWork([now]));
+      return { succeeded: [path], failed: [] };
+    }
+    if (!wasRenamed || useEditorStore.getState().selectedImage?.path !== path) return sendStyles([path], change, edit);
+  }
 }
 
 /** Pastes to all the photos as one batch, and lists those that were left as they were. */
@@ -278,14 +305,11 @@ export async function pasteStyles(
   edit: BatchEdit | null,
   apply: (next: Adjustments) => void,
 ): Promise<BatchSidecarResult> {
-  const pasteOpen = async (path: string): Promise<BatchSidecarResult> => {
-    try {
-      if (!(await pasteStylesInEditor(path, change, edit, apply))) return await sendStyles([path], change, edit);
-      return { succeeded: [path], failed: [] };
-    } catch (error) {
-      return { succeeded: [], failed: [{ path, error: String(error) }] };
-    }
-  };
+  const pasteOpen = (path: string) =>
+    pasteStylesInEditor(path, change, edit, apply).catch((error): BatchSidecarResult => ({
+      succeeded: [],
+      failed: [{ path, error: String(error) }],
+    }));
   const results = await Promise.all([
     ...(openPath ? [pasteOpen(openPath)] : []),
     sendStyles(

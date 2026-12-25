@@ -3,6 +3,7 @@ use crate::catalog::export_keywords;
 use crate::catalog::index::rapidroom_tests::catalog_guard;
 use crate::catalog::index::roots::{library_root, set_library_roots};
 use crate::library::listing::{ListingContext, refresh_dir};
+use crate::library::rapidroom_file_actions::begin_rename;
 use crate::metadata::sidecar::{get_primary_sidecar_path, load_sidecar, update_sidecar};
 use std::fs;
 
@@ -249,6 +250,105 @@ fn undo_of_a_merge_keeps_the_keyword_private_on_photos_it_cannot_reach() {
         }
         assert_eq!(library.keywords("here"), [library.old_anna()]);
         assert!(is_private(&library.old_anna()));
+    }
+}
+
+impl Library {
+    /// What a rename of the photo does on the disk and in the index.
+    fn rename_photo(&self, folder: &str) {
+        let photo = self.photo(folder);
+        let renamed = photo.with_file_name("NEW.ARW");
+        let [from, to] = [&photo, &renamed].map(|path| get_primary_sidecar_path(path));
+        fs::rename(&photo, &renamed).unwrap();
+        fs::rename(&from, &to).unwrap();
+        index::note_paths_moved(&[(photo, renamed), (from, to)]);
+    }
+
+    fn assert_renamed_with(&self, folder: &str, keyword: &[String]) {
+        let photo = self.photo(folder);
+        assert!(!get_primary_sidecar_path(&photo).exists());
+        let sidecar = get_primary_sidecar_path(&photo.with_file_name("NEW.ARW"));
+        assert_eq!(load_sidecar(&sidecar).meta.keywords, [keyword.to_vec()]);
+    }
+}
+
+#[test]
+fn a_merge_waits_for_a_rename_of_its_photos_and_follows_a_later_one() {
+    let library = Library::new("Renaming");
+    let merged = path(&[&library.new, "Anna"]);
+    change(|stored| {
+        stored_entry(stored, &path(&[&library.new]));
+    })
+    .unwrap();
+    let (old, new) = (path(&[&library.old]), path(&[&library.new]));
+
+    let running = begin_rename(&[library.photo("here")]).unwrap();
+    let (from, into) = (path_key(&old), path_key(&new));
+    let merge = std::thread::spawn(move || merge_keyword(from, into).unwrap());
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert!(!merge.is_finished());
+    assert_eq!(library.keywords("here"), [library.old_anna()]);
+    library.rename_photo("here");
+    drop(running);
+    let undo = merge.join().unwrap();
+    drop(editing());
+    library.assert_renamed_with("here", &merged);
+    assert!(!stored(&library.old));
+
+    library.rename_photo("drive");
+    restore_keyword(undo).unwrap();
+    drop(editing());
+    library.assert_renamed_with("here", &library.old_anna());
+    library.assert_renamed_with("drive", &library.old_anna());
+}
+
+/// Photos had the target before the merge, and it was not in the list yet: the merge makes it private.
+#[cfg(unix)]
+#[test]
+fn undo_of_a_merge_makes_the_target_public_unless_a_missed_photo_has_it_from_the_merge() {
+    use std::os::unix::fs::PermissionsExt;
+    for (name, missed_by_merge) in [("MissedBoth", true), ("MissedUndo", false)] {
+        let library = Library::new(name);
+        let ocean = path(&[&library.new]);
+        let photo = library.photo("here").with_file_name("IMG_2.ARW");
+        fs::write(&photo, b"raw").unwrap();
+        update_sidecar(&get_primary_sidecar_path(&photo), &photo, |metadata| {
+            metadata.meta.keywords = vec![ocean.clone()];
+        })
+        .unwrap();
+        for folder in ["here", "drive"] {
+            let photo = library.photo(folder);
+            update_sidecar(&get_primary_sidecar_path(&photo), &photo, |metadata| {
+                metadata.meta.keywords = vec![path(&[&library.old])];
+            })
+            .unwrap();
+            refresh_dir(photo.parent().unwrap(), &ListingContext::current()).unwrap();
+        }
+        index::drain();
+        update_index("UPDATE images SET pending = 0");
+        assert!(!is_private(&ocean));
+
+        let drive = library.photo("drive").parent().unwrap().to_path_buf();
+        let lock = |mode| fs::set_permissions(&drive, fs::Permissions::from_mode(mode)).unwrap();
+        if missed_by_merge {
+            lock(0o555);
+        }
+        let undo = merge_keyword(path_key(&path(&[&library.old])), path_key(&ocean)).unwrap();
+        drop(editing());
+        assert!(is_private(&ocean));
+        lock(0o555);
+        restore_keyword(undo).unwrap();
+        drop(editing());
+        lock(0o755);
+
+        let left = if missed_by_merge {
+            &library.old
+        } else {
+            &library.new
+        };
+        assert_eq!(library.keywords("drive"), [path(&[left])]);
+        assert_eq!(is_private(&ocean), !missed_by_merge);
+        assert!(is_private(&path(&[&library.old])));
     }
 }
 

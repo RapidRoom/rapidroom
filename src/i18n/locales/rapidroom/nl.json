@@ -380,6 +380,7 @@
     "presets": {
       "applied": "Toegepaste voorinstelling",
       "appliedFolder": "Toegepast",
+      "appliedStyles": "Toegepaste stijlen",
       "bakedIn": "ingebakken",
       "bakedInNotice": "Eerder toegepast en in de bewerking opgenomen. Verwijderen behoudt de bewerking.",
       "compatibleOnly": "Alleen compatibele",
@@ -387,7 +388,10 @@
       "lightroomXmp": "Lightroom-XMP exporteren…",
       "newXmp": "Nieuwe XMP-voorinstelling opslaan (Ctrl+Shift+N)",
       "recentFolder": "Recent gebruikt",
+      "removeNumberedStyle": "Stijl {{number}} verwijderen: {{name}}",
+      "removeStyle": "{{name}} verwijderen",
       "search": "Zoek voorinstellingen of groepen",
+      "stylesNotSaved": "De toegepaste stijlen kunnen niet worden opgeslagen.",
       "title": "Presets",
       "tooltips": {
         "favorite": "Toevoegen aan favorieten",

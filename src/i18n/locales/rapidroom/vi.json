@@ -369,6 +369,7 @@
     "presets": {
       "applied": "Preset đã áp dụng",
       "appliedFolder": "Đã áp dụng",
+      "appliedStyles": "Kiểu đã áp dụng",
       "bakedIn": "đã gộp vào ảnh",
       "bakedInNotice": "Đã áp dụng từ trước và gộp vào ảnh. Gỡ ra thì chỉnh sửa vẫn được giữ.",
       "compatibleOnly": "Chỉ loại tương thích",
@@ -376,7 +377,10 @@
       "lightroomXmp": "Xuất XMP cho Lightroom…",
       "newXmp": "Lưu preset XMP mới (Ctrl+Shift+N)",
       "recentFolder": "Dùng gần đây",
+      "removeNumberedStyle": "Xóa kiểu {{number}}: {{name}}",
+      "removeStyle": "Xóa {{name}}",
       "search": "Tìm preset hoặc nhóm",
+      "stylesNotSaved": "Không thể lưu các kiểu đã áp dụng.",
       "tooltips": {
         "favorite": "Thêm vào Yêu thích",
         "unfavorite": "Bỏ khỏi Yêu thích"

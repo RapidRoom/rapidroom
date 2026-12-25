@@ -11,6 +11,7 @@ const FIXED: Record<string, string> = {
   'AI: Auto adjustments': 'history.labels.aiAuto',
   'AI: Background completion': 'history.labels.aiBackground',
   'AI: Reset adjustments': 'history.labels.aiReset',
+  'Auto adjustments': 'commandPalette.autoAdjustments',
   'Auto lens correction': 'modals.copyPaste.groups.lensCorrection',
   'Auto lens correction (Library)': 'history.labels.autoLensLibrary',
   'Baseline Exposure': 'settings.processing.preprocessing.baselineExposure',

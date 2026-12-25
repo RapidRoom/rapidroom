@@ -1,4 +1,6 @@
 use super::*;
+use crate::library::rapidroom_file_actions::begin_in;
+use crate::metadata::sidecar::{ImageMetadata, is_still_there, load_sidecar};
 use std::path::PathBuf;
 use tauri::AppHandle;
 
@@ -106,6 +108,53 @@ pub(super) fn remap_store_keeping(
     kept
 }
 
+/// The photos with these keywords, and when they had these names (#1013). A rename or move of them
+/// that runs now ends first: until then, the index has the old names.
+pub(super) fn affected_now(moves: &Moves) -> Result<(Affected, Since), String> {
+    let mut held = HashSet::new();
+    let mut _action = None;
+    loop {
+        let photos = affected(moves)?;
+        let folders: HashSet<PathBuf> = photos
+            .iter()
+            .filter_map(|(path, ..)| Some(parse_virtual_path(path).0.parent()?.to_path_buf()))
+            .collect();
+        if folders.is_subset(&held) {
+            return Ok((photos, moved_photos::now()));
+        }
+        held.extend(folders);
+        // The old one first: this one would wait for it.
+        _action = None;
+        _action = Some(begin_in(&held)?);
+    }
+}
+
+/// Changes a photo where it is now. No rename or move of it runs meanwhile. False when it is gone.
+pub(super) fn write_photo(
+    path: &str,
+    since: Since,
+    update: impl FnOnce(&mut ImageMetadata),
+) -> bool {
+    let written = since.write(path, |path| {
+        let (source, sidecar) = parse_virtual_path(path);
+        crate::metadata::sidecar::update_sidecar(&sidecar, &source, update).map_err(text)?;
+        crate::metadata::xmp::schedule_keyword_rewrite(&source, &sidecar);
+        Ok(())
+    });
+    if let Err(e) = &written {
+        log::warn!("Keyword change skipped {}: {}", path, e);
+    }
+    matches!(written, Ok(Some(())))
+}
+
+/// `None` when the photo can't be read now.
+pub(super) fn keywords_on(path: &str) -> Option<Vec<Vec<String>>> {
+    let (source, sidecar) = parse_virtual_path(path);
+    let is_readable =
+        source.exists() && crate::metadata::sidecar::refuse_unreadable_overwrite(&sidecar).is_ok();
+    is_readable.then(|| load_sidecar(&sidecar).meta.keywords)
+}
+
 pub(super) fn report_skipped(event: &str, photos: usize, name: Option<&String>) {
     log::warn!("{event}: {photos} photos, keyword {name:?}");
     if let Some(app) = crate::catalog::app() {
@@ -138,9 +187,9 @@ pub(super) fn finish_rewrite(moves: &Moves, kept: &[StoredKeyword], skipped: usi
 fn still_used(moves: &Moves) -> bool {
     affected(moves).map_or(true, |photos| {
         photos.iter().any(|(path, ..)| {
-            let metadata = crate::metadata::sidecar::load_sidecar(&parse_virtual_path(path).1);
-            let keywords = &metadata.meta.keywords;
-            keywords.iter().any(|path| moves.target(path).is_some())
+            is_still_there(path)
+                && keywords_on(path)
+                    .is_none_or(|keywords| keywords.iter().any(|path| moves.target(path).is_some()))
         })
     })
 }
@@ -159,20 +208,22 @@ pub(super) fn forget_created(created: &[Vec<String>], keep_settings: bool) -> Re
 }
 
 /// A photo that got the keyword after the merge, such as a virtual copy, keeps it and its settings.
-/// A keyword that photos `already_used` before the merge goes back to what it was.
+/// A keyword that photos `already_used` before the merge goes back to what it was. One that may be `left`
+/// on a photo that the undo missed stands for the merged keyword there, and keeps its settings.
 pub(super) fn finish_restore(
     created: &[Vec<String>],
     already_used: &[Vec<String>],
-    skipped: usize,
+    left: &HashSet<Vec<String>>,
 ) {
-    if skipped > 0 || has_unread_photos() {
+    if has_unread_photos() {
         return;
     }
-    let left = stored_paths();
+    let stored = stored_paths();
     let unused: Vec<Vec<String>> = created
         .iter()
         .filter(|path| {
-            left.contains(path)
+            stored.contains(path)
+                && !left.contains(*path)
                 && (already_used.contains(path) || !still_used(&Moves::single(path.to_vec(), None)))
         })
         .cloned()

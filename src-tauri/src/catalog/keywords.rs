@@ -2,6 +2,7 @@ use crate::catalog::index::{self, roots, rows};
 use crate::catalog::jobs::Job;
 use crate::library::file_ops::write_file_atomic;
 use crate::library::listing::virtual_path;
+use crate::library::rapidroom_moved_photos::{self as moved_photos, Since};
 use crate::library::sidecars::parse_virtual_path;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -562,12 +563,8 @@ fn affected(moves: &Moves) -> Result<Affected, String> {
         .map_err(text)
 }
 
-fn rewrite_photo(path: &str, moves: &Moves) -> bool {
-    let (source, sidecar) = parse_virtual_path(path);
-    if !source.exists() {
-        return false;
-    }
-    let updated = crate::metadata::sidecar::update_sidecar(&sidecar, &source, |metadata| {
+fn rewrite_photo(path: &str, since: Since, moves: &Moves) -> bool {
+    rapidroom::write_photo(path, since, |metadata| {
         rewrite_lists(
             &mut metadata.meta.keywords,
             &mut metadata.meta.from_ai,
@@ -575,12 +572,7 @@ fn rewrite_photo(path: &str, moves: &Moves) -> bool {
             &[],
             &[],
         );
-    });
-    match &updated {
-        Ok(_) => crate::metadata::xmp::schedule_keyword_rewrite(&source, &sidecar),
-        Err(e) => log::warn!("Keyword change skipped {}: {}", path, e),
-    }
-    updated.is_ok()
+    })
 }
 
 fn editing() -> std::sync::MutexGuard<'static, ()> {
@@ -613,7 +605,12 @@ fn in_background(label: String, work: impl FnOnce(&Job) + Send + 'static) {
     });
 }
 
-fn rewrite_photos(paths: Affected, moves: Moves, kept: Vec<StoredKeyword>, label: String) {
+fn rewrite_photos(
+    (paths, since): (Affected, Since),
+    moves: Moves,
+    kept: Vec<StoredKeyword>,
+    label: String,
+) {
     if paths.is_empty() {
         crate::catalog::changed("keywords");
         return;
@@ -625,7 +622,7 @@ fn rewrite_photos(paths: Affected, moves: Moves, kept: Vec<StoredKeyword>, label
             if job.cancelled() {
                 break;
             }
-            skipped -= usize::from(rewrite_photo(path, &moves));
+            skipped -= usize::from(rewrite_photo(path, since, &moves));
             job.progress(done + 1, total);
         }
         rapidroom::finish_rewrite(&moves, &kept, skipped);
@@ -679,9 +676,9 @@ fn remap_store(stored: &mut Stored, moves: &Moves) {
 
 fn apply_move(from: Vec<String>, to: Option<Vec<String>>, label: String) -> Result<(), String> {
     let moves = Moves::single(from, to);
-    let photos = affected(&moves)?;
+    let (photos, since) = rapidroom::affected_now(&moves)?;
     let kept = change(|stored| rapidroom::remap_store_keeping(stored, &moves, &photos))?;
-    rewrite_photos(photos, moves, kept, label);
+    rewrite_photos((photos, since), moves, kept, label);
     Ok(())
 }
 
@@ -690,11 +687,11 @@ pub fn move_now(moves: &Moves) -> Result<(), String> {
         return Ok(());
     }
     let _editing = editing();
-    let photos = affected(moves)?;
+    let (photos, since) = rapidroom::affected_now(moves)?;
     let kept = change(|stored| rapidroom::remap_store_keeping(stored, moves, &photos))?;
     let skipped = photos
         .iter()
-        .filter(|(path, ..)| !rewrite_photo(path, moves))
+        .filter(|(path, ..)| !rewrite_photo(path, since, moves))
         .count();
     rapidroom::finish_rewrite(moves, &kept, skipped);
     crate::catalog::changed("keywords");
@@ -808,6 +805,9 @@ pub struct DeletedKeyword {
     #[serde(default)]
     name: String,
     photos: Affected,
+    /// When the photos had these names.
+    #[serde(default = "moved_photos::now")]
+    since: Since,
 }
 
 pub fn delete_keyword(id: String) -> Result<DeletedKeyword, String> {
@@ -836,7 +836,7 @@ fn remove_keyword(
     });
     let name = from.last().cloned().unwrap_or_default();
     let moves = Moves::single(from, to);
-    let photos = affected(&moves)?;
+    let (photos, since) = rapidroom::affected_now(&moves)?;
     let used = used_counts()?;
     let (created, kept): (Vec<Vec<String>>, _) = change(|stored| {
         let before: HashSet<String> = stored
@@ -853,7 +853,7 @@ fn remove_keyword(
             .collect();
         (created, kept)
     })?;
-    rewrite_photos(photos.clone(), moves, kept, label);
+    rewrite_photos((photos.clone(), since), moves, kept, label);
     let already_used = created
         .iter()
         .filter(|path| used.contains_key(&path_key(path)))
@@ -865,6 +865,7 @@ fn remove_keyword(
         already_used,
         name,
         photos,
+        since,
     })
 }
 
@@ -875,34 +876,32 @@ fn restore_keyword(deleted: DeletedKeyword) -> Result<(), String> {
     let label = deleted.name;
     in_background(label.clone(), move |job| {
         let total = deleted.photos.len();
-        let mut skipped = total;
+        let mut skipped = 0;
+        let mut left = HashSet::new();
         for (done, (path, keywords, added)) in deleted.photos.iter().enumerate() {
-            let (source, sidecar) = parse_virtual_path(path);
-            if source.exists() && crate::metadata::sidecar::is_still_there(path) {
-                let updated =
-                    crate::metadata::sidecar::update_sidecar(&sidecar, &source, |metadata| {
-                        metadata
-                            .meta
-                            .keywords
-                            .retain(|keyword| !added.contains(keyword));
-                        for keyword in keywords {
-                            if !metadata.meta.keywords.contains(keyword) {
-                                metadata.meta.keywords.push(keyword.clone());
-                            }
-                        }
-                    });
-                skipped -= usize::from(updated.is_ok());
-                match updated {
-                    Ok(_) => crate::metadata::xmp::schedule_keyword_rewrite(&source, &sidecar),
-                    Err(e) => log::warn!("Keyword restore skipped {}: {}", path, e),
+            let is_restored = rapidroom::write_photo(path, deleted.since, |metadata| {
+                let current = &mut metadata.meta.keywords;
+                current.retain(|keyword| !added.contains(keyword));
+                for keyword in keywords {
+                    if !current.contains(keyword) {
+                        current.push(keyword.clone());
+                    }
                 }
+            });
+            if !is_restored {
+                skipped += 1;
+                let path = deleted.since.path_now(path);
+                let known = rapidroom::keywords_on(&path);
+                let may_hold =
+                    |keyword: &&Vec<String>| known.as_ref().is_none_or(|on| on.contains(keyword));
+                left.extend(added.iter().filter(may_hold).cloned());
             }
             job.progress(done + 1, total);
         }
         if skipped > 0 {
             rapidroom::report_skipped("keyword-undo-skipped", skipped, Some(&label));
         }
-        rapidroom::finish_restore(&deleted.created, &deleted.already_used, skipped);
+        rapidroom::finish_restore(&deleted.created, &deleted.already_used, &left);
     });
     Ok(())
 }

@@ -382,6 +382,7 @@
     "presets": {
       "applied": "Tillämpad förinställning",
       "appliedFolder": "Tillämpade",
+      "appliedStyles": "Tillämpade stilar",
       "bakedIn": "inbakad",
       "bakedInNotice": "Tillämpad tidigare och inbakad. Borttagning behåller redigeringen.",
       "compatibleOnly": "Endast kompatibla",
@@ -389,7 +390,10 @@
       "lightroomXmp": "Exportera Lightroom-XMP…",
       "newXmp": "Spara ny XMP-förinställning (Ctrl+Skift+N)",
       "recentFolder": "Senast använda",
+      "removeNumberedStyle": "Ta bort stil {{number}}: {{name}}",
+      "removeStyle": "Ta bort {{name}}",
       "search": "Sök förinställningar eller grupper",
+      "stylesNotSaved": "Det gick inte att spara de tillämpade stilarna.",
       "title": "Förval",
       "tooltips": {
         "favorite": "Lägg till i favoriter",

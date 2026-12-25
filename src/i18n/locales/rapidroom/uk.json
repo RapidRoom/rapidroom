@@ -395,6 +395,7 @@
     "presets": {
       "applied": "Застосований пресет",
       "appliedFolder": "Застосовано",
+      "appliedStyles": "Застосовані стилі",
       "bakedIn": "зафіксовано",
       "bakedInNotice": "Застосовано раніше й зафіксовано. Якщо прибрати, правка залишиться.",
       "compatibleOnly": "Лише сумісні",
@@ -402,7 +403,10 @@
       "lightroomXmp": "Експортувати XMP для Lightroom…",
       "newXmp": "Зберегти новий пресет XMP (Ctrl+Shift+N)",
       "recentFolder": "Нещодавно використані",
+      "removeNumberedStyle": "Вилучити стиль {{number}}: {{name}}",
+      "removeStyle": "Вилучити {{name}}",
       "search": "Пошук пресетів і груп",
+      "stylesNotSaved": "Не вдалося зберегти застосовані стилі.",
       "tooltips": {
         "favorite": "Додати в обране",
         "unfavorite": "Прибрати з обраного"

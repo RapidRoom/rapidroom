@@ -69,7 +69,7 @@ export async function requestDateFolderMove(
         isOpen: true,
         title: total === 0 ? i18n.t('dateMoves.title') : i18n.t('library.renameSteps.moveByDate', { count: total }),
         message: formatDateFolderMovePreview(preview),
-        messageClassName: 'max-h-96 overflow-y-auto text-xs font-mono custom-scrollbar whitespace-pre-wrap',
+        messageClassName: 'max-h-96 overflow-y-auto pr-3 text-xs font-mono custom-scrollbar whitespace-pre-wrap',
         // With nothing safe to move, the dialog only explains why; confirming closes it.
         confirmText: i18n.t(total === 0 ? 'dateMoves.close' : 'dateMoves.confirm'),
         onConfirm:

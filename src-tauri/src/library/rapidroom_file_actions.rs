@@ -186,6 +186,13 @@ pub fn begin_photo(source: &Path, destination: &Path) -> Result<FileAction, Stri
     begin_within(None, &[source, destination], false).map(|(action, _)| action)
 }
 
+/// For a job that needs the names of the photos in these folders: no rename or move changes them until
+/// this is dropped.
+pub fn begin_in(folders: &HashSet<PathBuf>) -> Result<FileAction, String> {
+    let areas = folders.iter().map(|folder| Area::Files(real_path(folder)));
+    wait_for(Some(WAIT), areas.collect(), false).map(|(action, _)| action)
+}
+
 /// The action, and whether a rename came before it.
 fn begin_within<P: AsRef<Path>>(
     timeout: Option<Duration>,

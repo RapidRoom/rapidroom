@@ -7,6 +7,7 @@ import { useEditorActions } from '../../hooks/useEditorActions';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { useUIStore } from '../../store/useUIStore';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import type { Preset, SelectedImage } from '../../types/editor';
 import type { AppSettings } from '../../types/settings';
@@ -14,13 +15,16 @@ import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, PasteMode, type Adjust
 import { loadAppliedPreset, useAppliedPresetStore, waitForAppliedPresetWrites } from '../appliedPreset';
 import '../presetApplication';
 import { changeStyleStack, keepManualStyleEdits, withoutStyles, type StyleStack } from '../styleStack';
+import { moveWithEdits } from './moveWithEdits';
 import { APPLIED_STYLES, changeStyles, DEFAULT_COPIED, styleStepsBetween, stylesToPaste } from './pasteStyles';
 
 const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto');
 const util = await vi.importActual<{ TextEncoder: typeof TextEncoder }>('node:util');
 Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
 Object.defineProperty(globalThis, 'TextEncoder', { value: util.TextEncoder, configurable: true });
-vi.mock('react-toastify', () => ({ toast: Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() }) }));
+vi.mock('react-toastify', () => ({
+  toast: Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() }),
+}));
 
 const size = { width: 6000, height: 4000 };
 const looks = shipped.presets.map(({ preset }) => preset as unknown as Preset);
@@ -246,18 +250,21 @@ describe('Copy and Paste with the keys', () => {
     expect(withoutStyles(disk.get(c)!.appliedPreset!.stack).contrast).toBe(10);
   });
 
-  it.each([true, false])('TRIAL keeps the Styles when another photo is opened during the copy (source open: %s)', async (isOpen) => {
-    const source = byHand(photo(), [[style, 150]])!;
-    await openPhoto(isOpen ? source : null);
-    disk.set(b, { adjustments: source.result, appliedPreset: { stack: source } });
-    disk.set(c, { adjustments: photo({ contrast: 10 }), appliedPreset: null });
-    const copy = actions.handleCopyAdjustments(isOpen ? undefined : b);
-    await openPhoto(null);
-    actions.handlePasteAdjustments([c]);
-    await copy;
-    await settle();
-    expect(written(c)).toEqual([55, [150]]);
-  });
+  it.each([true, false])(
+    'TRIAL keeps the Styles when another photo is opened during the copy (source open: %s)',
+    async (isOpen) => {
+      const source = byHand(photo(), [[style, 150]])!;
+      await openPhoto(isOpen ? source : null);
+      disk.set(b, { adjustments: source.result, appliedPreset: { stack: source } });
+      disk.set(c, { adjustments: photo({ contrast: 10 }), appliedPreset: null });
+      const copy = actions.handleCopyAdjustments(isOpen ? undefined : b);
+      await openPhoto(null);
+      actions.handlePasteAdjustments([c]);
+      await copy;
+      await settle();
+      expect(written(c)).toEqual([55, [150]]);
+    },
+  );
 
   it('takes them from the disk to the open photo as one step', async () => {
     await openPhoto(null);
@@ -273,6 +280,55 @@ describe('Copy and Paste with the keys', () => {
     expect(useEditorStore.getState().adjustments.contrast).toBe(4);
     expect(disk.get(open)!.appliedPreset).toBeNull();
   });
+
+  it.each(['stays open', 'is left', 'is moved again'])(
+    'waits for a move of the open photo, which %s, and pastes to it at its new place (#1013)',
+    async (then) => {
+      await openPhoto(null);
+      const source = byHand(photo(), [[style, 50]])!;
+      disk.set(b, { adjustments: source.result, appliedPreset: { stack: source } });
+      await actions.handleCopyAdjustments(b);
+      const [old, moved, last] = [open, `/moved${open}`, `/last${open}`];
+      const show = (path: string, isReady: boolean) =>
+        useEditorStore.setState({ selectedImage: { path, isReady, ...size } as SelectedImage });
+      let arrive = () => {};
+      const move = (from: string, to: string) =>
+        moveWithEdits(
+          [from],
+          async () => {
+            await new Promise<void>((done) => (arrive = done));
+            disk.set(to, disk.get(from)!);
+            disk.delete(from);
+          },
+          () => ({ [from]: to }),
+        );
+      useUIStore.setState({
+        activeView: 'editor',
+        imageSelectHandler: async (path: string) => show(then === 'is left' ? '/other.jpg' : path, false),
+      } as never);
+      const first = move(old, moved);
+      await vi.waitFor(() => expect(arrive.length).toBe(1));
+      actions.handlePasteAdjustments([old, c]);
+      await new Promise((resume) => setTimeout(resume, 30));
+      expect(invoke).not.toHaveBeenCalledWith('read_batch_style_photo', expect.objectContaining({ path: old }));
+      arrive();
+      await first;
+      let place = moved;
+      if (then === 'is moved again') {
+        arrive = () => {};
+        const second = move(moved, (place = last));
+        await vi.waitFor(() => expect(arrive.length).toBe(1));
+        arrive();
+        await second;
+      }
+      if (then !== 'is left') show(place, true);
+      await settle();
+      expect(written(place)).toEqual([22, [50]]);
+      expect(written(c)).toEqual([20, [50]]);
+      expect([...disk.keys()].sort()).toEqual([b, c, place].sort());
+      expect(useEditorStore.getState().adjustments.contrast).toBe(then === 'is left' ? 4 : 22);
+    },
+  );
 
   it('takes a Style that a paste without the list wrote over off the open photo', async () => {
     await openPhoto(byHand(photo(), [[style, 100]]));

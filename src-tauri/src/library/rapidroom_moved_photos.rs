@@ -3,6 +3,7 @@
 
 use crate::library::rapidroom_file_actions::begin_photo;
 use crate::library::sidecars::parse_virtual_path;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -22,7 +23,7 @@ pub(crate) fn note(moved: &[(PathBuf, PathBuf)]) {
 }
 
 /// The moment at which a job got its paths.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(crate) struct Since(usize);
 
 pub(crate) fn now() -> Since {
