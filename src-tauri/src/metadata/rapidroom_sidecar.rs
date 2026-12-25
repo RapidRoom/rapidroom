@@ -1080,9 +1080,14 @@ pub(crate) fn is_still_there(path: &str) -> bool {
 }
 
 /// An undo also names photos deleted since: they are left out, so that the others get their values.
-pub(crate) fn still_there(paths: &[String]) -> Vec<String> {
+/// An error when none is left, because then nothing is saved.
+pub(crate) fn still_there(paths: &[String]) -> Result<Vec<String>, String> {
     let there = paths.par_iter().filter(|path| is_still_there(path));
-    there.cloned().collect()
+    let there: Vec<String> = there.cloned().collect();
+    match paths.first() {
+        Some(path) if there.is_empty() => Err(format!("{path} is no longer there")),
+        _ => Ok(there),
+    }
 }
 
 /// A first `.rrdata` for a photo that was renamed, moved or deleted would lie there alone, and keep the

@@ -282,6 +282,14 @@ fn undo_and_redo_leave_out_photos_and_virtual_copies_deleted_since() {
     })
     .unwrap();
     assert_eq!(load_sidecar(&photo.sidecar()).meta.title, "Title");
+    // With no photo left nothing is saved, and the app must not show it as saved.
+    assert!(
+        block_on(set_location_for_paths(
+            vec![gone_path],
+            Some(gps(1.0, 2.0, None))
+        ))
+        .is_err()
+    );
     assert!(!gone_sidecar.exists() && !copy_sidecar.exists());
 }
 

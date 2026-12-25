@@ -20,7 +20,7 @@ export interface LibraryChange {
   movesFiles?: boolean;
   /** With nothing left to change, say so and let the key take the step before. */
   passesOn?: boolean;
-  /** Whether the photos that the undo of a step with `movesFiles` left in place have their old names free. */
+  /** Whether it is known that no other file has an old name of a photo that a refused undo left in place. */
   leavesNamesFree?(): boolean;
   undo(): Promise<unknown>;
   redo(): Promise<unknown>;

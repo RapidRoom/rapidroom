@@ -49,6 +49,10 @@ impl Since {
         copy.map_or_else(|| now.to_string(), |copy| format!("{now}?vc={copy}"))
     }
 
+    pub fn paths_now(self, paths: &[String]) -> Vec<String> {
+        paths.iter().map(|path| self.path_now(path)).collect()
+    }
+
     /// Runs `write` with the photo's path of now, and keeps renames and moves away from it until then.
     /// `None` when the photo or virtual copy is gone: a write would leave a lone sidecar behind.
     pub fn write<R>(
