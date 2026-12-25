@@ -1,0 +1,13 @@
+{
+  "id": "grid-scroll-layers",
+  "title": "The Library grid scrolls more smoothly",
+  "category": "performance",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Fixes #973. Each grid cell is a layer of its own again (as in 2.6.0), so scrolling moves the cells instead of painting them again. The white-to-black mask on the cell, which had no visible effect, is gone. Cell widths are whole pixels, so file names stay sharp in every row."
+}

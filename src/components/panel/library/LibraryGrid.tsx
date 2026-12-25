@@ -366,7 +366,10 @@ export default function LibraryGrid(props: any) {
     const columnCount = isListView
       ? 1
       : Math.max(1, Math.floor((availableWidth + ITEM_GAP) / (minThumbWidth + ITEM_GAP)));
-    const itemWidth = isListView ? availableWidth : (availableWidth - ITEM_GAP * (columnCount - 1)) / columnCount;
+    const itemWidth = isListView
+      ? availableWidth
+      : // Whole pixels: every cell is a layer of its own, and text in a layer at half a pixel looks soft.
+        Math.floor((availableWidth - ITEM_GAP * (columnCount - 1)) / columnCount);
 
     const totalBase =
       listColumnWidths.thumbnail +
