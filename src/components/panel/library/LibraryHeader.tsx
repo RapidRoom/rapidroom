@@ -83,17 +83,13 @@ function DropdownMenu({ buttonContent, buttonTitle, children, contentClassName =
         {isOpen && (
           <motion.div
             ref={menuRef}
-            className={`absolute right-0 mt-2 ${contentClassName} origin-top-right overflow-y-auto rounded-lg z-50`}
+            className={`absolute right-0 mt-2 ${contentClassName} origin-top-right overflow-y-auto rounded-lg shadow-xl z-50`}
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
             transition={{ duration: 0.1, ease: 'easeOut' }}
           >
-            <div
-              className="bg-surface/90 backdrop-blur-md rounded-lg shadow-xl"
-              role="menu"
-              aria-orientation="vertical"
-            >
+            <div className="bg-surface/90 backdrop-blur-md rounded-lg" role="menu" aria-orientation="vertical">
               {children}
             </div>
           </motion.div>

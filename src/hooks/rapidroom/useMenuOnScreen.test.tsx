@@ -13,9 +13,12 @@ function Menu({ position }: { position: 'absolute' | 'fixed' }) {
   );
 }
 
-const styleOf = async (right: number, position: 'absolute' | 'fixed') => {
+const styleOf = async (right: number, position: 'absolute' | 'fixed', windowWidth = 1280) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(840);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+    return Math.min(840, parseInt(this.style.maxWidth, 10) || 840);
+  });
+  vi.stubGlobal('innerWidth', windowWidth);
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ right, bottom: 200 } as DOMRect);
   vi.stubGlobal('innerHeight', 720);
   const host = document.createElement('div');
@@ -35,6 +38,13 @@ it('moves a menu that would run off the left edge, and lets it scroll at the bot
   const style = await styleOf(723, 'absolute');
   expect(style.marginRight).toBe('-125px');
   expect(style.maxHeight).toBe('504px');
+});
+
+it('makes a menu narrower than a window that cannot hold it', async () => {
+  const style = await styleOf(643, 'absolute', 800);
+  expect(style.maxWidth).toBe('784px');
+  // Right edge at 643 + 149 = 792, left edge at 792 - 784 = 8.
+  expect(style.marginRight).toBe('-149px');
 });
 
 it('leaves a menu with room at its button', async () => {

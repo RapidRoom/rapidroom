@@ -13,8 +13,11 @@ export function useMenuOnScreen(isOpen: boolean) {
       if (!menu || !anchor) return;
       menu.style.marginRight = '';
       menu.style.maxHeight = '';
+      menu.style.maxWidth = '';
       // In a portrait window, styles.css places the menu itself.
       if (getComputedStyle(menu).position === 'fixed') return;
+      // The app's window can be narrower than the menu; set before its width is read.
+      menu.style.maxWidth = `${window.innerWidth - 2 * GAP}px`;
       menu.style.marginRight = `${Math.min(0, anchor.right - menu.offsetWidth - GAP)}px`;
       menu.style.maxHeight = `${window.innerHeight - anchor.bottom - 2 * GAP}px`;
     };

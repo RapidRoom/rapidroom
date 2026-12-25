@@ -976,7 +976,7 @@
         "size": "Dateigrößen werden verglichen…",
         "head": "Dateianfänge werden verglichen…",
         "full": "Ganze Dateien werden verglichen…",
-        "sidecars": "Sidecar-Dateien werden gemessen…"
+        "sidecars": "Begleitdateien werden gemessen…"
       },
       "slowNote": "Ordner auf einer Netzwerkfreigabe können eine Weile dauern.",
       "groupHeader": "{{copies}} identische Kopien · je {{size}}",
@@ -987,7 +987,7 @@
       "noneFound": "Keine Duplikate gefunden",
       "noneFoundDesc": "{{total}} Dateien geprüft. Keine hat eine identische Kopie.",
       "resultsTitle": "Gruppen identischer Dateien: {{groups}}",
-      "reclaimable": "Platz der zusätzlichen Kopien samt Sidecars: {{size}}",
+      "reclaimable": "Platz der zusätzlichen Kopien samt Begleitdateien: {{size}}",
       "markRejected": "Zusätzliche als abgelehnt markieren ({{extras}})",
       "markedToast": "Als abgelehnt markiert: {{extras}}. Die Dateien sind noch auf der Festplatte. Zum Entfernen nach {{rejected}} filtern und {{deleteRejected}} verwenden.",
       "preferRaw": "RAW",
