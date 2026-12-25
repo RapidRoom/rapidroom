@@ -37,7 +37,7 @@ it('reports errors that repeat for every photo or folder once', async () => {
 
 it('says how many photos the undo of a keyword change could not reach', async () => {
   vi.spyOn(i18n, 't').mockImplementation(
-    ((key: string, options?: object) => `${key} ${JSON.stringify(options)}`) as typeof i18n.t,
+    ((key: string, options?: object) => `${key} ${JSON.stringify(options)}`) as unknown as typeof i18n.t,
   );
   const warning = vi.spyOn(toast, 'warning').mockReturnValue(1);
   const root = createRoot(document.createElement('div'));
