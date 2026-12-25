@@ -427,7 +427,8 @@ pub fn lrtemplate_to_xmp(source: &str) -> Result<LrtemplateXmp, String> {
     settings_to_xmp(settings, root.get("title"), false)
 }
 
-/// Lightroom writes -999999 for a setting that has no value, also for those of a mask.
+/// Lightroom writes -999999 for a setting that has no value. Dropped inside masks too, where it
+/// would come over as the strongest negative value.
 fn drop_unset_values(settings: &mut LuaTable) {
     settings
         .fields
