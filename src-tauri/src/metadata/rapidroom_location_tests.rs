@@ -247,6 +247,44 @@ fn a_batch_changes_every_photo_or_none() {
     assert_eq!(photo.shown(), original);
 }
 
+/// #980
+#[test]
+fn undo_and_redo_leave_out_photos_and_virtual_copies_deleted_since() {
+    let photo = Photo::new(&exif(&[]));
+    let gone = photo.raw.with_file_name("GONE.ARW");
+    std::fs::write(&gone, []).unwrap();
+    let gone_path = gone.to_string_lossy().into_owned();
+    let copy = format!("{}?vc=ab12cd", photo.path());
+    let copy_sidecar = parse_virtual_path(&copy).1;
+    update_sidecar(&copy_sidecar, &photo.raw, |_| {}).unwrap();
+    let paths = vec![photo.path(), copy, gone_path.clone()];
+    let original = photo.shown();
+    let before = block_on(set_location_for_paths(
+        paths.clone(),
+        Some(gps(1.0, 2.0, None)),
+    ))
+    .unwrap();
+    assert_eq!(before.len(), 3);
+    let gone_sidecar = get_primary_sidecar_path(&gone);
+    for file in [&gone, &gone_sidecar, &copy_sidecar] {
+        std::fs::remove_file(file).unwrap();
+    }
+
+    photo.restore(before);
+    assert_eq!(photo.shown(), original);
+    let redone = block_on(set_location_for_paths(
+        paths.clone(),
+        Some(gps(1.0, 2.0, None)),
+    ));
+    assert_eq!(redone.unwrap().len(), 1);
+    crate::library::sidecars::update_keyword_metadata_for_paths(&paths, |metadata| {
+        metadata.meta.title = "Title".into();
+    })
+    .unwrap();
+    assert_eq!(load_sidecar(&photo.sidecar()).meta.title, "Title");
+    assert!(!gone_sidecar.exists() && !copy_sidecar.exists());
+}
+
 /// As Lightroom writes it, with the GPS that `MUNICH` has in the file.
 const COPY: &str = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:exif="http://ns.adobe.com/exif/1.0/" exif:GPSLatitude="48,8.230000N" exif:GPSLongitude="11,34.566667E"/></rdf:RDF></x:xmpmeta>"#;
 const HOUR: std::time::Duration = std::time::Duration::from_secs(3600);

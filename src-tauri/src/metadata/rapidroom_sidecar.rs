@@ -6,6 +6,7 @@ use crate::library::file_ops;
 use crate::metadata::exif_cache::save_exif_to_rrcache;
 use crate::metadata::exif_processing::{read_rrexif_sidecar, truncate_large_exif};
 use crate::metadata::sidecar::{ImageFlag, ImageMetadata, remove_legacy_rating};
+use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -1062,14 +1063,32 @@ pub fn has_sidecar(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|file| file.len() > 0)
 }
 
-/// A first `.rrdata` for a photo that was renamed, moved or deleted would lie there alone, and keep the
-/// name taken when the rename is undone (#980).
-pub(crate) fn refuse_missing_photo(source: &Path) -> std::io::Result<()> {
-    if crate::library::rapidroom_delete::is_gone(source)
+fn is_missing(source: &Path) -> bool {
+    crate::library::rapidroom_delete::is_gone(source)
         && source.parent().is_some_and(Path::is_dir)
         && !crate::integrations::immich::is_placeholder(source)
         && !file_ops::is_cloud_placeholder(source)
-    {
+}
+
+/// False for a photo or virtual copy that was deleted, renamed or moved.
+pub(crate) fn is_still_there(path: &str) -> bool {
+    let (source, sidecar) = crate::library::sidecars::parse_virtual_path(path);
+    let is_copy_gone = path.contains("?vc=")
+        && crate::library::rapidroom_delete::is_gone(&sidecar)
+        && !file_ops::is_cloud_placeholder(&sidecar);
+    !is_missing(&source) && !is_copy_gone
+}
+
+/// An undo also names photos deleted since: they are left out, so that the others get their values.
+pub(crate) fn still_there(paths: &[String]) -> Vec<String> {
+    let there = paths.par_iter().filter(|path| is_still_there(path));
+    there.cloned().collect()
+}
+
+/// A first `.rrdata` for a photo that was renamed, moved or deleted would lie there alone, and keep the
+/// name taken when the rename is undone (#980).
+pub(crate) fn refuse_missing_photo(source: &Path) -> std::io::Result<()> {
+    if is_missing(source) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::NotFound,
             format!("{} is no longer there", source.display()),

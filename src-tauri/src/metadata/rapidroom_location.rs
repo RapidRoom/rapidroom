@@ -5,7 +5,7 @@
 use crate::library::file_ops::ensure_card_writable_for_paths;
 use crate::library::sidecars::{ensure_online, parse_virtual_path};
 use crate::metadata::exif_processing::read_exif_for_query;
-use crate::metadata::sidecar::{Gps, ImageMetadata, Meta, update_sidecar};
+use crate::metadata::sidecar::{Gps, ImageMetadata, Meta, still_there, update_sidecar};
 use crate::metadata::xmp::load_shown;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -204,16 +204,16 @@ fn write(path: &str, location: &OwnLocation) -> Result<OwnLocation, String> {
     Ok(before)
 }
 
-/// Writes all photos or none, and gives back what they had.
+/// Writes all photos that are still there or none, and gives back what they had.
 fn write_all(
     locations: HashMap<String, OwnLocation>,
 ) -> Result<HashMap<String, OwnLocation>, String> {
     let paths: Vec<String> = locations.keys().cloned().collect();
     ensure_online(&paths)?;
     ensure_card_writable_for_paths(&paths)?;
-    let results: Vec<_> = locations
+    let results: Vec<_> = still_there(&paths)
         .into_par_iter()
-        .map(|(path, location)| write(&path, &location).map(|before| (path, before)))
+        .map(|path| write(&path, &locations[&path]).map(|before| (path, before)))
         .collect();
     let failed = results
         .iter()

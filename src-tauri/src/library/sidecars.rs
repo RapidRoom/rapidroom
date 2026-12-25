@@ -20,7 +20,7 @@ use crate::library::thumbnails::{
     generate_single_thumbnail_and_cache, increment_thumbnail_progress, resolve_thumbnail_cache_dir,
 };
 use crate::metadata::sidecar::{
-    ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating,
+    ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating, still_there,
     update_sidecar_file_clearing_applied_preset_with, update_sidecar_file_with,
 };
 use crate::metadata::xmp::rapidroom::XmpCullingUpdate;
@@ -578,6 +578,7 @@ pub(crate) fn update_metadata_for_paths(
 ) -> Result<(), String> {
     ensure_online(paths)?;
     ensure_card_writable_for_paths(paths)?;
+    let paths = &still_there(paths);
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
     let xmp_sync = settings
         .enable_xmp_sync
@@ -784,7 +785,7 @@ pub(crate) fn update_keyword_metadata_for_paths(
 ) -> Result<(), String> {
     ensure_online(paths)?;
     ensure_card_writable_for_paths(paths)?;
-    paths.par_iter().try_for_each(|path| {
+    still_there(paths).par_iter().try_for_each(|path| {
         let (source, sidecar) = parse_virtual_path(path);
         crate::metadata::xmp::rapidroom::reconcile_before_keyword_edit(&source, &sidecar);
         crate::metadata::sidecar::update_sidecar(&sidecar, &source, &update)
