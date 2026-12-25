@@ -129,6 +129,23 @@ const readPending = async () => {
   }
 };
 
+let renaming: Promise<unknown> | null = null;
+/** What each rename since the start called the photos. */
+const renames: Array<(path: string) => string> = [];
+
+/** Ratings, flags and labels given while `rename` runs wait for it, and go to the photos under their new names. */
+export const holdRatings = <T>(rename: Promise<T>, follow: (result: T) => (path: string) => string): Promise<T> => {
+  const noted = rename.then((result) => {
+    renames.push(follow(result));
+    return result;
+  });
+  const ended = Promise.allSettled([renaming, noted]).then(() => {
+    if (renaming === ended) renaming = null;
+  });
+  renaming = ended;
+  return noted;
+};
+
 const refuse = () => {
   toast.warning(i18n.t('library.pendingValues.notRead'));
 };
@@ -168,18 +185,26 @@ export const valuesRead = async (paths: string[]): Promise<boolean> => {
 };
 
 /**
- * Runs `action` after the values of `paths` (all photos without it) were read, in the order the
- * user asked. False if there is nothing to wait for: the caller goes on right away.
+ * Runs `action` after the values of `paths` (all photos without it) were read and no rename runs, in
+ * the order the user asked. `now` gives the name that a photo has by then. False if there is nothing to wait for: the caller goes on right away.
  */
-export const runWhenRead = (paths: string[] | undefined, action: () => void): boolean => {
-  if (actingFor !== null || (!actions && pendingPaths(paths).length === 0)) return false;
+export const runWhenRead = (paths: string[] | undefined, action: (now: (path: string) => string) => void): boolean => {
+  if (actingFor !== null || (!actions && !renaming && pendingPaths(paths).length === 0)) return false;
   const waiting = startWaiting();
+  const known = renames.length;
+  const now = (path: string) => renames.slice(known).reduce((name, follow) => follow(name), path);
   const next = (actions ?? Promise.resolve()).then(async () => {
-    const isRead = await readFor(waiting, paths ?? pendingPaths()).finally(() => stopWaiting(waiting));
+    while (renaming) {
+      await renaming;
+      // Until the rename is an undo step.
+      await new Promise((resume) => setTimeout(resume));
+    }
+    const isRead = await readFor(waiting, paths?.map(now) ?? pendingPaths()).finally(() => stopWaiting(waiting));
     if (!isRead) return;
-    actingFor = waiting.at;
+    // With new names, it comes after the rename.
+    actingFor = renames.length > known ? Date.now() : waiting.at;
     try {
-      action();
+      action(now);
     } finally {
       actingFor = null;
     }

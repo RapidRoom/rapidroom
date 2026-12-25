@@ -703,6 +703,15 @@
     },
     "duplicates": {
       "photos_one": "{{count}} foto"
+    },
+    "renameSteps": {
+      "changed": "Lämnas som det är, eftersom filen har ändrats sedan dess: {{names}}",
+      "gone": "Finns inte längre: {{names}}",
+      "moveByDate_one": "Flytta {{count}} foto till dess datummapp",
+      "moveByDate_other": "Flytta {{count}} foton till deras datummappar",
+      "rename_one": "Byt namn på {{count}} foto",
+      "rename_other": "Byt namn på {{count}} foton",
+      "taken": "Lämnas som det är, eftersom namnet är upptaget: {{names}}"
     }
   },
   "lightroomWorkspace": {

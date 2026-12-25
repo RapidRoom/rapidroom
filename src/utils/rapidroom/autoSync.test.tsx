@@ -14,17 +14,28 @@ import type { SelectedImage } from '../../types/editor';
 import type { AppSettings } from '../../types/settings';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../adjustments';
 import type { BatchMark } from '../autoSyncBatch';
+import { globalImageCache } from '../ImageLRUCache';
 import { forgetLibraryChanges } from '../libraryUndo';
 import { queuePhotoWrite } from '../photoWriteQueue';
 import { loadSavedHistory, serializeHistory } from '../savedHistory';
 import { sendBatchEdit, startBatchEdit } from './batchEdits';
 import { moveWithEdits } from './moveWithEdits';
+import { DEFAULT_RENAME_OPTIONS } from '../batchRename';
+import { renamePhotos } from './renameSteps';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock('i18next', () => ({
   default: { t: (key: string, options?: { count?: number }) => `${key} ${options?.count ?? ''}`.trim() },
 }));
-vi.mock('react-toastify', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), info: vi.fn() }) }));
+vi.mock('react-toastify', () => ({
+  toast: Object.assign(vi.fn(), {
+    error: vi.fn(),
+    info: vi.fn(),
+    success: vi.fn(),
+    dismiss: vi.fn(),
+    isActive: () => false,
+  }),
+}));
 
 const [a, b, c] = ['/a.jpg', '/b.jpg', '/c.jpg'];
 type Edits = Partial<Adjustments>;
@@ -361,4 +372,33 @@ it('undo of a paste in the Library waits for a running save of its photos', asyn
   finish();
   await wait();
   expect(exposures()).toEqual([0, 1, 2]);
+});
+
+it('undo still reaches the other photos after all were renamed, under their new names', async () => {
+  await edit({ exposure: 5 });
+  const [x, y, z] = ['/x.jpg', '/y.jpg', '/z.jpg'];
+  const names: Record<string, string> = { [a]: x, [b]: y, [c]: z };
+  mockCommand('rename_files', () => {
+    const changes = Object.entries(names).map(([from, to]) => ({ from, to }));
+    disk = Object.fromEntries(Object.entries(disk).map(([path, edits]) => [names[path] ?? path, edits]));
+    for (const [id, photos] of batches)
+      batches.set(id, new Map([...photos].map(([path, photo]) => [names[path] ?? path, photo])));
+    return { files: changes, images: changes };
+  });
+  mockCommand('photo_stamps', () => ({}));
+  mockCommand('get_albums_snapshot', () => ({ tree: [], revision: 0 }));
+  useUIStore.setState({
+    imageSelectHandler: ((path: string) =>
+      editor().setEditor({ selectedImage: { ...editor().selectedImage!, path } })) as never,
+  });
+  const renaming = act(() => renamePhotos([a, b, c], 'template', DEFAULT_RENAME_OPTIONS));
+  await wait(500);
+  await renaming;
+  await wait(500);
+  expect(editor().selectedImage?.path).toBe(x);
+  globalImageCache.set(y, {} as never);
+  await press('undo');
+  expect([x, y, z].map((path) => disk[path].exposure)).toEqual([0, 1, 2]);
+  // Opening it must not show the edits from before the undo.
+  expect(globalImageCache.get(y)).toBeUndefined();
 });

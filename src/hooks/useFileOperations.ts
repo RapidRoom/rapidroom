@@ -1,7 +1,6 @@
 import { refreshAlbumTree, removePathsFromAlbum } from '../utils/albums';
 import { isImmichAlbumId } from '../utils/immichApi';
-import { createElement, useCallback } from 'react';
-import i18n from 'i18next';
+import { useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { toast } from 'react-toastify';
@@ -15,7 +14,6 @@ import {
   followProjectCopy,
   followProjectDelete,
   followProjectMove,
-  followProjectRename,
   photoEditorImage,
 } from '../store/videoIntegration';
 import type { MoveOutcome } from '../store/useVideoStore';
@@ -24,20 +22,18 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { ImageFlag, type ImageFile } from '../types/library';
 import { Invokes } from '../types/invokes';
 import { Status } from '../types/export';
-import UndoToast from '../components/ui/UndoToast';
-import { RenameOptions, RenameOutcome, pathMapper } from '../utils/batchRename';
+import type { RenameOptions } from '../utils/batchRename';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { guardPendingValues } from '../utils/rapidroom/pendingValues';
 import { noteGonePhotos, trackPhotoMove } from '../utils/filterExitUndo';
-import { forgetLibraryChanges } from '../utils/libraryUndo';
 import { pasteFiles } from '../utils/rapidroom/pasteFiles';
-import { libraryMetadataWritesSaved } from '../utils/libraryMetadataWrites';
 import { holdEditorSaves } from '../utils/editorAutosave';
-import { globalImageCache } from '../utils/ImageLRUCache';
 import { moveWithEdits } from '../utils/rapidroom/moveWithEdits';
 import { computeCurrentSortedLibrary } from './useSortedLibrary';
+import { renamePhotos, undoLastRename } from '../utils/rapidroom/renameSteps';
+import { renameFolder } from '../utils/libraryOps';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -109,13 +105,6 @@ export function useFileOperations(
   sortedImageList: ImageFile[],
 ) {
   const { t } = useTranslation();
-
-  const getParentDir = (filePath: string): string => {
-    const separator = filePath.includes('/') ? '/' : '\\';
-    const lastSeparatorIndex = filePath.lastIndexOf(separator);
-    if (lastSeparatorIndex === -1) return '';
-    return filePath.substring(0, lastSeparatorIndex);
-  };
 
   const executeDelete = useCallback(
     async (pathsToDelete: Array<string>, options: DeleteOptions = { includeAssociated: false }) => {
@@ -402,173 +391,22 @@ export function useFileOperations(
     [refreshAllFolderTrees],
   );
 
-  const handleRenameFolder = useCallback(
-    async (newName: string) => {
-      if (!guardOfflineCommand(Invokes.RenameFolder)) return;
-      const { folderActionTarget } = useUIStore.getState();
-      const { rootPaths, currentFolderPath, setLibrary } = useLibraryStore.getState();
-      const { appSettings, handleSettingsChange } = useSettingsStore.getState();
-
-      if (newName && newName.trim() !== '' && folderActionTarget) {
-        try {
-          const oldPath = folderActionTarget;
-          const trimmedNewName = newName.trim();
-          const parentDir = getParentDir(oldPath);
-          const separator = oldPath.includes('/') ? '/' : '\\';
-          const newPath = parentDir ? `${parentDir}${separator}${trimmedNewName}` : trimmedNewName;
-
-          await followProjectRename([oldPath], async () => {
-            const rename = () => invoke(Invokes.RenameFolder, { path: oldPath, newName: trimmedNewName });
-            await moveWithEdits([oldPath], rename, () => ({ [oldPath]: newPath }));
-            return [newPath];
-          });
-          forgetLibraryChanges();
-          await refreshAlbumTree();
-
-          const isInRenamedFolder = (p: string) =>
-            p === oldPath || p.startsWith(`${oldPath}/`) || p.startsWith(`${oldPath}\\`);
-          const renamePath = (p: string) => (isInRenamedFolder(p) ? newPath + p.slice(oldPath.length) : p);
-
-          const newAppSettings = appSettings ? { ...appSettings } : null;
-          let settingsChanged = false;
-
-          if (rootPaths.some(isInRenamedFolder)) {
-            const newRoots = rootPaths.map(renamePath);
-            setLibrary({ rootPaths: newRoots });
-            if (newAppSettings) {
-              newAppSettings.rootFolders = newRoots;
-              settingsChanged = true;
-            }
-          }
-          if (currentFolderPath && isInRenamedFolder(currentFolderPath)) {
-            setLibrary({ currentFolderPath: renamePath(currentFolderPath) });
-          } else if (
-            currentFolderPath &&
-            (currentFolderPath.startsWith('Album: ') ||
-              oldPath.startsWith(`${currentFolderPath}/`) ||
-              oldPath.startsWith(`${currentFolderPath}\\`))
-          ) {
-            await refreshImageList();
-          }
-
-          const currentPins = appSettings?.pinnedFolders || [];
-          if (currentPins.some(isInRenamedFolder)) {
-            const newPins = currentPins.map(renamePath).sort((a: string, b: string) => a.localeCompare(b));
-            if (newAppSettings) {
-              newAppSettings.pinnedFolders = newPins;
-              settingsChanged = true;
-            }
-          }
-
-          if (settingsChanged) {
-            if (newAppSettings) handleSettingsChange(newAppSettings);
-          }
-
-          await refreshAllFolderTrees();
-        } catch (err) {
-          toast.error(`Failed to rename folder: ${err}`);
-        }
-      }
-    },
-    [refreshAllFolderTrees, refreshImageList],
-  );
-
-  const applyRenameOutcome = useCallback(
-    async (outcome: RenameOutcome) => {
-      if (outcome.images.length === 0) return;
-      forgetLibraryChanges();
-      const mapPath = pathMapper(outcome);
-      const { libraryActivePath, multiSelectedPaths, setLibrary } = useLibraryStore.getState();
-      const movedImages = new Set(outcome.images.map((change) => change.from));
-
-      useProcessStore.getState().setProcess((state) => {
-        const thumbnails = { ...state.thumbnails };
-        const mediumThumbnails = { ...state.mediumThumbnails };
-        movedImages.forEach((path) => {
-          delete thumbnails[path];
-          delete mediumThumbnails[path];
-        });
-        return { thumbnails, mediumThumbnails };
-      });
-
-      await refreshAlbumTree();
-      await refreshImageList();
-
-      setLibrary({
-        libraryActivePath: libraryActivePath ? mapPath(libraryActivePath) : null,
-        multiSelectedPaths: multiSelectedPaths.map(mapPath),
-      });
-      const { selectedImage } = useEditorStore.getState();
-      if (selectedImage && movedImages.has(selectedImage.path)) {
-        // Renaming from the library must not open the editor.
-        await handleImageSelect(mapPath(selectedImage.path), useUIStore.getState().activeView === 'editor');
-      }
-      globalImageCache.deleteWhere((path) => movedImages.has(path));
-    },
-    [refreshImageList, handleImageSelect],
-  );
+  const handleRenameFolder = useCallback(async (newName: string) => {
+    if (!guardOfflineCommand(Invokes.RenameFolder)) return;
+    const { folderActionTarget } = useUIStore.getState();
+    if (newName?.trim() && folderActionTarget) await renameFolder(folderActionTarget, newName.trim());
+  }, []);
 
   const handleUndoRename = useCallback(async () => {
-    if (!guardOfflineCommand(Invokes.UndoLastRename)) return;
-    let releaseSaves: Awaited<ReturnType<typeof holdEditorSaves>> | undefined;
-    let follow = (path: string) => path;
-    try {
-      releaseSaves = await holdEditorSaves(photoEditorImage());
-      await libraryMetadataWritesSaved();
-      const outcome: RenameOutcome = await invoke(Invokes.UndoLastRename);
-      follow = pathMapper(outcome);
-      await applyRenameOutcome(outcome);
-      toast.success(i18n.t('modals.renameFile.undone'));
-    } catch (err) {
-      toast.error(i18n.t('modals.renameFile.undoFailed', { err }));
-    } finally {
-      releaseSaves?.(follow);
-    }
-  }, [applyRenameOutcome]);
+    if (guardOfflineCommand(Invokes.UndoLastRename)) await undoLastRename();
+  }, []);
 
-  const handleSaveRename = useCallback(
-    async (nameTemplate: string, options: RenameOptions) => {
-      if (!guardOfflineCommand(Invokes.RenameFiles)) return;
-      const { renameTargetPaths, setUI } = useUIStore.getState();
-
-      if (renameTargetPaths.length > 0 && nameTemplate) {
-        let releaseSaves: Awaited<ReturnType<typeof holdEditorSaves>> | undefined;
-        let follow = (path: string) => path;
-        try {
-          releaseSaves = await holdEditorSaves(photoEditorImage(), renameTargetPaths);
-          let renamed: RenameOutcome | undefined;
-          await followProjectRename(renameTargetPaths, async () => {
-            const outcome = await invoke<RenameOutcome>(Invokes.RenameFiles, {
-              nameTemplate,
-              options,
-              paths: renameTargetPaths,
-            });
-            renamed = outcome;
-            const byFrom = new Map(outcome.files.map((file) => [file.from, file.to]));
-            return renameTargetPaths.map((path) => byFrom.get(path) ?? path);
-          });
-          if (!renamed) throw new Error('Rename produced no outcome');
-          const outcome = renamed;
-          follow = pathMapper(outcome);
-          await applyRenameOutcome(outcome);
-          toast.success(({ closeToast }) =>
-            createElement(UndoToast, {
-              closeToast,
-              message: i18n.t('modals.renameFile.renamed', { count: outcome.files.length }),
-              onUndo: handleUndoRename,
-              undoLabel: i18n.t('modals.renameFile.undo'),
-            }),
-          );
-        } catch (err) {
-          toast.error(`Failed to rename files: ${err}`);
-        } finally {
-          releaseSaves?.(follow);
-        }
-      }
-      setUI({ renameTargetPaths: [] });
-    },
-    [applyRenameOutcome, handleUndoRename],
-  );
+  const handleSaveRename = useCallback(async (nameTemplate: string, options: RenameOptions) => {
+    if (!guardOfflineCommand(Invokes.RenameFiles)) return;
+    const { renameTargetPaths, setUI } = useUIStore.getState();
+    if (renameTargetPaths.length > 0 && nameTemplate) await renamePhotos(renameTargetPaths, nameTemplate, options);
+    setUI({ renameTargetPaths: [] });
+  }, []);
 
   const handleRenameFiles = useCallback((paths: Array<string>) => {
     if (!guardOfflineCommand(Invokes.RenameFiles)) return;

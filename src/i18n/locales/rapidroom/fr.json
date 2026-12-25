@@ -721,6 +721,17 @@
       "undo": {
         "photosGone": "{{action}} : les photos ont été déplacées ou supprimées"
       }
+    },
+    "renameSteps": {
+      "changed": "Laissé tel quel, car le fichier a changé depuis : {{names}}",
+      "gone": "N'existe plus : {{names}}",
+      "moveByDate_many": "Déplacer {{count}} photos dans les dossiers de leur date",
+      "moveByDate_one": "Déplacer {{count}} photo dans le dossier de sa date",
+      "moveByDate_other": "Déplacer {{count}} photos dans les dossiers de leur date",
+      "rename_many": "Renommer {{count}} photos",
+      "rename_one": "Renommer {{count}} photo",
+      "rename_other": "Renommer {{count}} photos",
+      "taken": "Laissé tel quel, car le nom est déjà pris : {{names}}"
     }
   },
   "lightroomWorkspace": {

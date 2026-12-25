@@ -709,6 +709,19 @@
       "undo": {
         "photosGone": "{{action}}: nuotraukos buvo perkeltos arba ištrintos"
       }
+    },
+    "renameSteps": {
+      "changed": "Palikta nepakeista, nes failas vėliau pasikeitė: {{names}}",
+      "gone": "Nebėra: {{names}}",
+      "moveByDate_few": "Perkelti {{count}} nuotraukas į jų datų aplankus",
+      "moveByDate_many": "Perkelti {{count}} nuotraukos į jų datų aplankus",
+      "moveByDate_one": "Perkelti {{count}} nuotrauką į datą atitinkantį aplanką",
+      "moveByDate_other": "Perkelti {{count}} nuotraukų į jų datų aplankus",
+      "rename_few": "Pervadinti {{count}} nuotraukas",
+      "rename_many": "Pervadinti {{count}} nuotraukos",
+      "rename_one": "Pervadinti {{count}} nuotrauką",
+      "rename_other": "Pervadinti {{count}} nuotraukų",
+      "taken": "Palikta nepakeista, nes pavadinimas užimtas: {{names}}"
     }
   },
   "modals": {

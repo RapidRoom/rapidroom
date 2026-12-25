@@ -4,8 +4,16 @@ import { toast } from 'react-toastify';
 import { create } from 'zustand';
 import ActionToast from '../components/ui/ActionToast';
 import { debouncedSetHistory } from '../store/useEditorStore';
+import { useUIStore } from '../store/useUIStore';
 import { askedAt, dropNewestWaiting, newestWaitingAt } from './rapidroom/pendingValues';
-import { dropWaitingSteps, finishStep, isStepRunning, startStep, waitForStep } from './rapidroom/waitingSteps';
+import {
+  dropWaitingSteps,
+  finishStep,
+  isStepRunning,
+  MAX_WAIT_MS,
+  startStep,
+  waitForStep,
+} from './rapidroom/waitingSteps';
 
 export interface LibraryChange {
   label: string;
@@ -46,6 +54,33 @@ export const recordLibraryChange = (change: LibraryChange) => {
   }));
 };
 
+let unrecorded: { at: number; change: Promise<LibraryChange | null> } | null = null;
+
+/**
+ * For an action that gives photos other names: until its step is recorded, an older step would reach
+ * other photos under the names it knows. An undo pressed meanwhile waits, and takes this action back.
+ */
+export const whileUndoWaits = async <T>(work: () => Promise<T>): Promise<T> => {
+  dropWaitingSteps();
+  const earlier = unrecorded?.change;
+  let settle = (_: LibraryChange | null) => {};
+  const entry = { at: Date.now(), change: new Promise<LibraryChange | null>((resolve) => (settle = resolve)) };
+  unrecorded = entry;
+  let change: LibraryChange | null = null;
+  try {
+    await earlier;
+    while (isStepRunning()) await new Promise((resume) => setTimeout(resume, 50));
+    const before = nextLibraryUndo();
+    const result = await work();
+    const newest = nextLibraryUndo();
+    if (newest !== before && newest?.movesFiles) change = newest;
+    return result;
+  } finally {
+    if (unrecorded === entry) unrecorded = null;
+    settle(change);
+  }
+};
+
 export const forgetLibraryChange = (change: LibraryChange) =>
   useLibraryHistory.setState(({ past }) => ({ past: past.filter((recorded) => recorded.change !== change) }));
 
@@ -68,7 +103,8 @@ export const nextLibraryRedo = () => useLibraryHistory.getState().future.at(-1)?
 /** Whether the user's newest action still waits for values, so that it isn't recorded yet. */
 const isNewestWaiting = (recordedAt = 0) => (newestWaitingAt() ?? -1) >= recordedAt;
 
-export const canUndoLibraryChange = () => nextLibraryUndo() !== null || isNewestWaiting() || isStepRunning();
+export const canUndoLibraryChange = () =>
+  nextLibraryUndo() !== null || isNewestWaiting() || isStepRunning() || unrecorded !== null;
 
 export const canRedoLibraryChange = () => nextLibraryRedo() !== null || isStepRunning();
 
@@ -76,6 +112,7 @@ const reachable = (recorded: RecordedChange | undefined, fromEditor: boolean) =>
   recorded && !(fromEditor && recorded.change.movesFiles) ? recorded : undefined;
 
 export const libraryTimeline = ({ past, future }: LibraryHistory, fromEditor = false) => {
+  if (unrecorded && !fromEditor) return { current: unrecorded.at, next: null, newest: unrecorded.at };
   const newest = future[0]?.at ?? past.at(-1)?.at ?? 0;
   if (isNewestWaiting(newest)) return { current: newestWaitingAt(), next: null, newest: newestWaitingAt()! };
   return {
@@ -124,6 +161,14 @@ const push = (toPast: boolean, recorded: RecordedChange) =>
   );
 
 const step = async (isUndo: boolean, wanted?: LibraryChange) => {
+  if (unrecorded) {
+    const pressedAt = Date.now();
+    if (isUndo && !wanted && isNewestWaiting(unrecorded.at)) return dropNewestWaiting();
+    if (!isUndo || wanted || useUIStore.getState().activeView !== 'library') return;
+    const change = await unrecorded.change;
+    if (change && Date.now() - pressedAt < MAX_WAIT_MS) await step(true, change);
+    return;
+  }
   if (waitForStep(() => void step(isUndo, wanted))) return;
   const { past, future } = useLibraryHistory.getState();
   const recorded = (isUndo ? past : future).at(-1);

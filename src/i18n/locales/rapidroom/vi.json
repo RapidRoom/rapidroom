@@ -669,6 +669,13 @@
       "undo": {
         "photosGone": "{{action}}: ảnh đã bị di chuyển hoặc xóa"
       }
+    },
+    "renameSteps": {
+      "changed": "Giữ nguyên vì tệp đã thay đổi sau đó: {{names}}",
+      "gone": "Không còn tồn tại: {{names}}",
+      "moveByDate_other": "Chuyển {{count}} ảnh vào thư mục theo ngày",
+      "rename_other": "Đổi tên {{count}} ảnh",
+      "taken": "Giữ nguyên vì tên đã được dùng: {{names}}"
     }
   },
   "lightroomWorkspace": {

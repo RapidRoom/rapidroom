@@ -651,6 +651,13 @@
       "undo": {
         "photosGone": "{{action}}：照片已被移动或删除"
       }
+    },
+    "renameSteps": {
+      "changed": "文件之后已更改，因此保持不变：{{names}}",
+      "gone": "已不存在：{{names}}",
+      "moveByDate_other": "将 {{count}} 张照片移到日期文件夹",
+      "rename_other": "重命名 {{count}} 张照片",
+      "taken": "名称已被占用，因此保持不变：{{names}}"
     }
   },
   "lightroomWorkspace": {

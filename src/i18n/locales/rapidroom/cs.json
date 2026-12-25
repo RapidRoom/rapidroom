@@ -745,6 +745,19 @@
       "undo": {
         "photosGone": "{{action}}: fotografie byly přesunuty nebo smazány"
       }
+    },
+    "renameSteps": {
+      "changed": "Ponecháno beze změny, protože soubor se mezitím změnil: {{names}}",
+      "gone": "Už neexistuje: {{names}}",
+      "moveByDate_few": "Přesunout {{count}} fotky do složek podle data",
+      "moveByDate_many": "Přesunout {{count}} fotky do složek podle data",
+      "moveByDate_one": "Přesunout {{count}} fotku do složky podle data",
+      "moveByDate_other": "Přesunout {{count}} fotek do složek podle data",
+      "rename_few": "Přejmenovat {{count}} fotky",
+      "rename_many": "Přejmenovat {{count}} fotky",
+      "rename_one": "Přejmenovat {{count}} fotku",
+      "rename_other": "Přejmenovat {{count}} fotek",
+      "taken": "Ponecháno beze změny, protože název je obsazený: {{names}}"
     }
   },
   "lightroomWorkspace": {

@@ -97,21 +97,26 @@ export const relocateGonePhotos = (relocate: (path: string) => string | null) =>
   noteGonePhotos(paths);
 };
 let moving: Promise<unknown> | null = null;
-/** Undo and redo wait for `move`; the photos that it took elsewhere leave the grid at once. */
-export const trackPhotoMove = <T extends { moved: Record<string, string> }>(move: Promise<T>): Promise<T> => {
-  const tracked = move.then((result) => {
-    noteGonePhotos(Object.keys(result.moved));
-    noteNewPhotos(Object.values(result.moved));
-    useLibraryStore.getState().setLibrary(({ imageList }) => ({
-      imageList: imageList.filter(({ path }) => !Object.hasOwn(result.moved, path.split('?vc=')[0])),
-    }));
-    return result;
-  });
-  const done = Promise.allSettled([moving, tracked]).then(() => {
+/** Undo, redo and the messages about missing photos wait for `move`. */
+export const waitForMove = <T>(move: Promise<T>): Promise<T> => {
+  const done = Promise.allSettled([moving, move]).then(() => {
     if (moving === done) moving = null;
   });
   moving = done;
-  return tracked;
+  return move;
+};
+/** Like `waitForMove`; the photos that it took elsewhere leave the grid at once. */
+export const trackPhotoMove = <T extends { moved: Record<string, string> }>(move: Promise<T>): Promise<T> => {
+  return waitForMove(
+    move.then((result) => {
+      noteGonePhotos(Object.keys(result.moved));
+      noteNewPhotos(Object.values(result.moved));
+      useLibraryStore.getState().setLibrary(({ imageList }) => ({
+        imageList: imageList.filter(({ path }) => !Object.hasOwn(result.moved, path.split('?vc=')[0])),
+      }));
+      return result;
+    }),
+  );
 };
 
 /** Whether the app took `path` elsewhere, also by a move that is still running. */
@@ -183,6 +188,13 @@ export async function restoreLibraryMetadata(snapshot: StepSnapshot): Promise<ty
       void runLibrarySearch().then(() => resolve(isDone));
     });
   });
+}
+
+/** After a rename, its photos' names can belong to other photos. */
+export function dropFilterExitUndo() {
+  if (!releasePreviousToast) return;
+  releasePreviousToast();
+  toast.dismiss(TOAST_ID);
 }
 
 export function showFilterExitUndo(activePath: string, count: number, snapshot: StepSnapshot, selection: string[]) {

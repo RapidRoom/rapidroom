@@ -720,6 +720,17 @@
       "views": {
         "recentlyAdded": "Recém-adicionadas"
       }
+    },
+    "renameSteps": {
+      "changed": "Ficou como estava, porque o arquivo mudou depois: {{names}}",
+      "gone": "Não existe mais: {{names}}",
+      "moveByDate_many": "Mover {{count}} fotos para as pastas de suas datas",
+      "moveByDate_one": "Mover {{count}} foto para a pasta de sua data",
+      "moveByDate_other": "Mover {{count}} fotos para as pastas de suas datas",
+      "rename_many": "Renomear {{count}} fotos",
+      "rename_one": "Renomear {{count}} foto",
+      "rename_other": "Renomear {{count}} fotos",
+      "taken": "Ficou como estava, porque o nome já está em uso: {{names}}"
     }
   },
   "lightroomWorkspace": {

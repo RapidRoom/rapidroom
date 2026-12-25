@@ -718,6 +718,19 @@
       "undo": {
         "photosGone": "{{action}}: фотографії переміщено або видалено"
       }
+    },
+    "renameSteps": {
+      "changed": "Залишено як є, бо файл відтоді змінився: {{names}}",
+      "gone": "Більше не існує: {{names}}",
+      "moveByDate_few": "Перемістити {{count}} фото в папки за датами",
+      "moveByDate_many": "Перемістити {{count}} фото в папки за датами",
+      "moveByDate_one": "Перемістити {{count}} фото в папку за датою",
+      "moveByDate_other": "Перемістити {{count}} фото в папки за датами",
+      "rename_few": "Перейменувати {{count}} фото",
+      "rename_many": "Перейменувати {{count}} фото",
+      "rename_one": "Перейменувати {{count}} фото",
+      "rename_other": "Перейменувати {{count}} фото",
+      "taken": "Залишено як є, бо ім'я зайняте: {{names}}"
     }
   },
   "modals": {

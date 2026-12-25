@@ -24,8 +24,8 @@ pub struct MergedPhoto {
 #[derive(Serialize)]
 pub struct MovedFiles {
     #[serde(flatten)]
-    outcome: MoveOutcome,
-    merged: HashMap<String, MergedPhoto>,
+    pub(crate) outcome: MoveOutcome,
+    pub(crate) merged: HashMap<String, MergedPhoto>,
 }
 
 fn lossy(path: &Path) -> String {

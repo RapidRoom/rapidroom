@@ -21,7 +21,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Manager};
@@ -189,6 +189,32 @@ pub(crate) fn follow_ai_result(path: &str, before: &Value, after: &Value) {
         if photo.written[0] == head(before) {
             photo.written[0] = head(after);
         }
+    }
+}
+
+/// The earlier edits stay with their photos when these get other names, also when two swap theirs.
+/// The edits of a photo that had a name before and is elsewhere now move to the name that became
+/// free, so that they don't get mixed up, and come back when the rename is undone.
+pub(crate) fn follow_rename(renamed: &HashMap<String, String>) {
+    let origins: HashMap<&str, &str> = renamed
+        .iter()
+        .map(|(from, to)| (to.as_str(), from.as_str()))
+        .collect();
+    let follow = |path: String| {
+        if let Some(to) = renamed.get(&path) {
+            return to.clone();
+        }
+        let mut free = path.as_str();
+        while let Some(from) = origins.get(free) {
+            free = from;
+        }
+        free.to_string()
+    };
+    for photos in batches().kept.values_mut() {
+        *photos = std::mem::take(photos)
+            .into_iter()
+            .map(|(path, photo)| (follow(path), photo))
+            .collect();
     }
 }
 
