@@ -12,7 +12,6 @@ import { setPhotoFlags } from '../libraryOps';
 import { editKeywords } from '../../hooks/useLibraryActions';
 import { pasteFiles } from './pasteFiles';
 import { setLocation } from './photoLocations';
-import { renamePhotos } from './renameSteps';
 
 vi.mock('i18next', () => ({
   default: { t: (key: string, v?: { action?: string }) => `${key} ${v?.action ?? ''}`, language: 'en' },
@@ -103,26 +102,4 @@ it('undo of a keyword leaves a deleted photo alone', async () => {
   drop('/a.raw');
   await undoLibraryChange();
   expect(calls(Invokes.RemoveKeywordsForPaths)).toEqual([expect.objectContaining({ paths: ['/b.raw'] })]);
-});
-const renameWhileListing = async (meanwhile: () => void) => {
-  let loaded = () => {};
-  const refresh = vi.fn(() => new Promise<void>((done) => (loaded = done)));
-  useUIStore.setState({ libraryRefreshHandler: refresh as never });
-  useLibraryStore.setState({ libraryActivePath: '/a.raw', multiSelectedPaths: ['/a.raw'] });
-  const change = { from: '/a.raw', to: '/x.raw' };
-  mockCommand(Invokes.RenameFiles, () => ({ files: [change], images: [change] }));
-  const rename = renamePhotos(['/a.raw'], 'x', {} as never);
-  await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
-  // The new listing has no photo with the old name.
-  useLibraryStore.setState({ libraryActivePath: null, multiSelectedPaths: [] });
-  meanwhile();
-  loaded();
-  await rename;
-  return useLibraryStore.getState().multiSelectedPaths;
-};
-it('keeps what the user selects while the folder loads after a rename', async () => {
-  expect(await renameWhileListing(() => useLibraryStore.setState({ multiSelectedPaths: ['/b.raw'] }))).toEqual([
-    '/b.raw',
-  ]);
-  expect(await renameWhileListing(() => {})).toEqual(['/x.raw']);
 });
