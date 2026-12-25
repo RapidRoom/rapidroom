@@ -83,6 +83,7 @@ fn medium_is_the_automatic_merge_also_after_other_choices() {
     let upstream = GhostTuning {
         threshold: 0.25,
         spread: 4,
+        follow: true,
     };
     assert_eq!(Deghost::default().tuning(), Some(upstream));
 

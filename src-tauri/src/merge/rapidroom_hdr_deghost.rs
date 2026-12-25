@@ -20,22 +20,29 @@ pub enum Deghost {
 }
 
 /// `threshold` is the brightness difference (natural log) that counts as
-/// movement, `spread` how far a found area grows in preview pixels.
+/// movement, `spread` how far a found area grows in preview pixels. With
+/// `follow` the photo is first bent to follow small movements, which keeps more
+/// photos in the merge but can leave torn edges on large ones.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GhostTuning {
     pub threshold: f32,
     pub spread: usize,
+    pub follow: bool,
 }
 
 impl Deghost {
     pub fn tuning(self) -> Option<GhostTuning> {
-        let (threshold, spread) = match self {
+        let (threshold, spread, follow) = match self {
             Deghost::Off => return None,
-            Deghost::Low => (0.5, 3),
-            Deghost::Medium => (0.25, 4),
-            Deghost::High => (0.12, 8),
+            Deghost::Low => (0.5, 3, true),
+            Deghost::Medium => (0.25, 4, true),
+            Deghost::High => (0.12, 8, false),
         };
-        Some(GhostTuning { threshold, spread })
+        Some(GhostTuning {
+            threshold,
+            spread,
+            follow,
+        })
     }
 }
 

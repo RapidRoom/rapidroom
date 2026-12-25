@@ -309,7 +309,9 @@ fn merge_radiance(
         .fold(0.0f32, f32::max)
         .max(1e-3);
     refine_exposures(clip, frames, brightness);
-    let estimator = FlowEstimator::new();
+    let estimator = tuning
+        .filter(|t| t.follow)
+        .and_then(|_| FlowEstimator::new());
     known_flows.resize_with(frames.len(), || None);
     let mut flows: Vec<Option<Arc<FlowField>>> = vec![None; frames.len()];
     let (masks, refined) = {
@@ -321,16 +323,10 @@ fn merge_radiance(
             })
             .collect();
         let mut refine = |index: usize| {
+            let estimator = estimator.as_ref()?;
             if known_flows[index].is_none() {
-                known_flows[index] = local_flow(
-                    estimator.as_ref()?,
-                    frames,
-                    sources,
-                    reference,
-                    index,
-                    width,
-                )
-                .map(Arc::new);
+                known_flows[index] =
+                    local_flow(estimator, frames, sources, reference, index, width).map(Arc::new);
             }
             let flow = known_flows[index].clone()?;
             let preview = &sources[index].preview;
