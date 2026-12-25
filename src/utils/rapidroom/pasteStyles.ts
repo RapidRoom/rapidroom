@@ -202,12 +202,16 @@ const queueAiWork = (paths: string[]) => {
   if (paths.length) void invoke(Invokes.QueueAiJobs, { paths }).catch(console.error);
 };
 
-/** For photos that are not open. Each can be opened as soon as its own part is written. */
+/**
+ * For photos that are not open. Each can be opened as soon as its own part is written. `start` is asked when
+ * their turn comes: with false, they stay as they are.
+ */
 export async function sendStyles(
   paths: string[],
   change: StylesChange,
   edit: Pick<BatchEdit, 'id'> | null,
   onWritten?: () => Promise<unknown>,
+  start = () => true,
 ): Promise<BatchSidecarResult> {
   const result: BatchSidecarResult = { succeeded: [], failed: [] };
   const needsSize = stylesNeedSize(change);
@@ -221,6 +225,7 @@ export async function sendStyles(
       chunk,
       async ({ paths: now, ...batch }) => {
         await earlier;
+        if (!start()) return;
         const plan = async (path: string): Promise<StyleEdit | null> => {
           try {
             const { before, pasted, size } = await readFor(path, change, needsSize);
@@ -247,45 +252,76 @@ export async function sendStyles(
   return result;
 }
 
-/** For the photo in the Editor, as one step there. False when it is not open any more. */
+const openImage = (path: string) => {
+  const { selectedImage } = useEditorStore.getState();
+  return selectedImage?.path === path && selectedImage.isReady ? selectedImage : null;
+};
+
+/** A turn among the photo's writes: after a rename or move of it, under its new name. Undefined when it was deleted. */
+const inTurn = <T>(path: string, run: (now: string) => Promise<T>): Promise<T | undefined> =>
+  sendBatchEdit<T | undefined>(null, [path], ({ paths: [now] }) => run(now), true);
+
+/** For the photo in the Editor, as one step there. One that is not open any more gets it in its file. */
 async function pasteStylesInEditor(
   path: string,
   change: StylesChange,
   edit: BatchEdit | null,
   apply: (next: Adjustments) => void,
-): Promise<boolean> {
-  if (!(await waitForImageReady(path))) return false;
-  const pasted = Object.keys(change.patch).length ? (await readFor(path, change, false)).pasted : null;
-  await loadAppliedPreset(path);
-  const { selectedImage, adjustments } = useEditorStore.getState();
-  if (selectedImage?.path !== path || !selectedImage.isReady) return false;
-  const stack = styleSnapshot(path, adjustments) ?? null;
-  const next = changeStyles({ adjustments, stack, pasted, size: selectedImage }, change);
-  rememberStyleSnapshot(path, adjustments, stack);
-  rememberStyleSnapshot(path, next.adjustments, next.stack);
-  joinBatchEdit(edit, () => apply(next.adjustments));
-  await waitForAppliedPresetWrites(path);
-  await waitForPendingEditorSaves();
-  queueAiWork([path]);
-  return true;
+  start?: () => boolean,
+): Promise<BatchSidecarResult> {
+  for (;;) {
+    // Not in its turn, because opening a photo waits for that. After a rename, it opens under its new name.
+    await waitForImageReady(path);
+    const photo = await inTurn(path, async (now) => {
+      try {
+        if (!openImage(now)) return { path: now };
+        const pasted = Object.keys(change.patch).length ? (await readFor(now, change, false)).pasted : null;
+        await loadAppliedPreset(now);
+        return { path: now, pasted };
+      } catch (error) {
+        return { path: now, error: String(error) };
+      }
+    });
+    if (!photo) return { succeeded: [], failed: [] };
+    if (photo.error !== undefined) return { succeeded: [], failed: [{ path: photo.path, error: photo.error }] };
+    const wasRenamed = photo.path !== path;
+    path = photo.path;
+    const image = 'pasted' in photo ? openImage(path) : null;
+    if (image) {
+      if (start?.() === false) return { succeeded: [], failed: [] };
+      const { adjustments } = useEditorStore.getState();
+      const stack = styleSnapshot(path, adjustments) ?? null;
+      const next = changeStyles({ adjustments, stack, pasted: photo.pasted, size: image }, change);
+      rememberStyleSnapshot(path, adjustments, stack);
+      rememberStyleSnapshot(path, next.adjustments, next.stack);
+      joinBatchEdit(edit, () => apply(next.adjustments));
+      await waitForAppliedPresetWrites(path);
+      await waitForPendingEditorSaves();
+      await inTurn(path, async (now) => queueAiWork([now]));
+      return { succeeded: [path], failed: [] };
+    }
+    if (!wasRenamed || useEditorStore.getState().selectedImage?.path !== path)
+      return sendStyles([path], change, edit, undefined, start);
+  }
 }
 
-/** Pastes to all the photos as one batch, and lists those that were left as they were. */
+/**
+ * Pastes to all the photos as one batch, and lists those that were left as they were. `start` is asked right
+ * before the open photo changes: with false, it stays as it is.
+ */
 export async function pasteStyles(
   paths: string[],
   openPath: string | null,
   change: StylesChange,
   edit: BatchEdit | null,
   apply: (next: Adjustments) => void,
+  start?: () => boolean,
 ): Promise<BatchSidecarResult> {
-  const pasteOpen = async (path: string): Promise<BatchSidecarResult> => {
-    try {
-      if (!(await pasteStylesInEditor(path, change, edit, apply))) return await sendStyles([path], change, edit);
-      return { succeeded: [path], failed: [] };
-    } catch (error) {
-      return { succeeded: [], failed: [{ path, error: String(error) }] };
-    }
-  };
+  const pasteOpen = (path: string) =>
+    pasteStylesInEditor(path, change, edit, apply, start).catch((error): BatchSidecarResult => ({
+      succeeded: [],
+      failed: [{ path, error: String(error) }],
+    }));
   const results = await Promise.all([
     ...(openPath ? [pasteOpen(openPath)] : []),
     sendStyles(

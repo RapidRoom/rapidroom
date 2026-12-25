@@ -397,6 +397,7 @@
     "presets": {
       "applied": "Uygulanan ön ayar",
       "appliedFolder": "Uygulandı",
+      "appliedStyles": "Uygulanan stiller",
       "bakedIn": "kalıcı olarak işlenmiş",
       "bakedInNotice": "Daha önce uygulandı ve düzenlemeye işlendi. Kaldırmak düzenlemeyi korur.",
       "compatibleOnly": "Yalnızca uyumlu olanlar",
@@ -404,7 +405,10 @@
       "lightroomXmp": "Lightroom XMP Dışa Aktar…",
       "newXmp": "Yeni XMP ön ayarı kaydet (Ctrl+Shift+N)",
       "recentFolder": "Son kullanılanlar",
+      "removeNumberedStyle": "{{number}}. stili kaldır: {{name}}",
+      "removeStyle": "Kaldır: {{name}}",
       "search": "Ön ayarlarda veya gruplarda ara",
+      "stylesNotSaved": "Uygulanan stiller kaydedilemedi.",
       "title": "Presetler",
       "tooltips": {
         "favorite": "Favorilere ekle",

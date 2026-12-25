@@ -366,6 +366,7 @@
     "presets": {
       "applied": "適用したプリセット",
       "appliedFolder": "適用済み",
+      "appliedStyles": "適用済みのスタイル",
       "bakedIn": "編集に組み込み済み",
       "bakedInNotice": "以前に適用され、編集に組み込まれています。削除しても編集結果は保持されます。",
       "compatibleOnly": "互換性のあるもののみ",
@@ -373,7 +374,10 @@
       "lightroomXmp": "Lightroom XMP を書き出し…",
       "newXmp": "新規 XMP プリセットを保存（Ctrl+Shift+N）",
       "recentFolder": "最近使用",
+      "removeNumberedStyle": "スタイル {{number}} を削除: {{name}}",
+      "removeStyle": "{{name}} を削除",
       "search": "プリセットやグループを検索",
+      "stylesNotSaved": "適用したスタイルを保存できませんでした。",
       "tooltips": {
         "favorite": "お気に入りに追加",
         "unfavorite": "お気に入りから削除"

@@ -1,4 +1,7 @@
 use super::*;
+use crate::library::listing::{ListingContext, emit_folder_changed, refresh_dir};
+use crate::library::rapidroom_file_actions::{FileAction, begin_in, moving_folders};
+use crate::metadata::sidecar::{ImageMetadata, is_still_there, load_sidecar};
 use std::path::PathBuf;
 use tauri::AppHandle;
 
@@ -106,6 +109,114 @@ pub(super) fn remap_store_keeping(
     kept
 }
 
+/// Folders that photos were renamed in or moved to, and that were not listed and read since.
+fn unread_after_moves() -> HashSet<PathBuf> {
+    let moved = moved_photos::folders();
+    if moved.is_empty() {
+        return moved;
+    }
+    let unread = index::get().and_then(|index| {
+        index
+            .read(|conn| {
+                conn.prepare_cached(
+                    "SELECT r.mount_path, d.rel_path FROM dirs d JOIN roots r ON r.root_id = d.root_id
+                     WHERE d.listed_key IS NULL OR EXISTS (SELECT 1 FROM files f
+                       JOIN images i ON i.file_id = f.file_id WHERE f.dir_id = d.dir_id AND i.pending = 1)",
+                )?
+                .query_map([], |row| {
+                    let (mount, rel): (String, String) = (row.get(0)?, row.get(1)?);
+                    Ok(roots::dir_path(Path::new(&mount), &rel))
+                })?
+                .collect::<rusqlite::Result<HashSet<PathBuf>>>()
+            })
+            .ok()
+    });
+    unread.map_or(moved.clone(), |unread| {
+        moved.intersection(&unread).cloned().collect()
+    })
+}
+
+/// Waits for the renames and moves that run in `folders` or anywhere else, then reads the photos that
+/// they left unread in the index: it forgets a photo whose old name is gone (#1013). No other rename
+/// or move there starts before the action is dropped. `more` gives further folders to hold.
+fn settle_moves(
+    mut more: impl FnMut() -> Result<HashSet<PathBuf>, String>,
+) -> Result<Option<FileAction>, String> {
+    let (mut held, mut read) = (HashSet::new(), HashSet::new());
+    let mut action = None;
+    loop {
+        index::barrier();
+        let mut unread = unread_after_moves();
+        let mut folders = more()?;
+        folders.extend(moving_folders());
+        folders.extend(unread.iter().cloned());
+        if !folders.is_subset(&held) {
+            held.extend(folders);
+            // The old one first: the new one would wait for it.
+            drop(action.take());
+            action = Some(begin_in(&held)?);
+            continue;
+        }
+        unread.retain(|folder| read.insert(folder.clone()));
+        if unread.is_empty() {
+            return Ok(action);
+        }
+        for folder in unread {
+            let refreshed = refresh_dir(&folder, &ListingContext::current());
+            if refreshed.is_some_and(|now| now.visible_change || now.new_media) {
+                emit_folder_changed(&folder.to_string_lossy());
+            }
+        }
+    }
+}
+
+/// The photos with these keywords, and when they had these names. A rename or move of them that runs
+/// now ends first: until then, the index has the old names.
+pub(super) fn affected_now(moves: &Moves) -> Result<(Affected, Since), String> {
+    let mut photos = Affected::new();
+    let _action = settle_moves(|| {
+        photos = affected(moves)?;
+        let folder_of = |(path, ..): &(String, _, _)| {
+            parse_virtual_path(path).0.parent().map(Path::to_path_buf)
+        };
+        Ok(photos.iter().filter_map(folder_of).collect())
+    })?;
+    Ok((photos, moved_photos::now()))
+}
+
+/// For the end of a rewrite: photos renamed meanwhile would count as unread.
+fn read_moved_photos() {
+    if let Err(e) = settle_moves(|| Ok(HashSet::new())) {
+        log::warn!("Photos moved during a keyword change were not read: {e}");
+    }
+}
+
+/// Changes a photo where it is now. No rename or move of it runs meanwhile. False when it is gone.
+pub(super) fn write_photo(
+    path: &str,
+    since: Since,
+    update: impl FnOnce(&mut ImageMetadata),
+) -> bool {
+    let written = since.write(path, |path| {
+        let (source, sidecar) = parse_virtual_path(path);
+        crate::metadata::sidecar::update_sidecar(&sidecar, &source, update).map_err(text)?;
+        crate::metadata::xmp::schedule_keyword_rewrite(&source, &sidecar);
+        Ok(())
+    });
+    if let Err(e) = &written {
+        log::warn!("Keyword change skipped {}: {}", path, e);
+    }
+    matches!(written, Ok(Some(())))
+}
+
+/// `None` when the photo can't be read now.
+pub(super) fn keywords_on(path: &str) -> Option<Vec<Vec<String>>> {
+    let (source, sidecar) = parse_virtual_path(path);
+    let is_readable =
+        source.exists() && crate::metadata::sidecar::refuse_unreadable_overwrite(&sidecar).is_ok();
+    is_readable.then(|| load_sidecar(&sidecar).meta.keywords)
+}
+
 pub(super) fn report_skipped(event: &str, photos: usize, name: Option<&String>) {
     log::warn!("{event}: {photos} photos, keyword {name:?}");
     if let Some(app) = crate::catalog::app() {
@@ -119,7 +230,11 @@ pub(super) fn finish_rewrite(moves: &Moves, kept: &[StoredKeyword], skipped: usi
         report_skipped("keyword-photos-skipped", skipped, name);
         return;
     }
-    if kept.is_empty() || has_unread_photos() || still_used(moves) {
+    if kept.is_empty() {
+        return;
+    }
+    read_moved_photos();
+    if has_unread_photos() || still_used(moves) {
         return;
     }
     let result = change(|stored| {
@@ -138,9 +253,9 @@ pub(super) fn finish_rewrite(moves: &Moves, kept: &[StoredKeyword], skipped: usi
 fn still_used(moves: &Moves) -> bool {
     affected(moves).map_or(true, |photos| {
         photos.iter().any(|(path, ..)| {
-            let metadata = crate::metadata::sidecar::load_sidecar(&parse_virtual_path(path).1);
-            let keywords = &metadata.meta.keywords;
-            keywords.iter().any(|path| moves.target(path).is_some())
+            is_still_there(path)
+                && keywords_on(path)
+                    .is_none_or(|keywords| keywords.iter().any(|path| moves.target(path).is_some()))
         })
     })
 }
@@ -159,20 +274,25 @@ pub(super) fn forget_created(created: &[Vec<String>], keep_settings: bool) -> Re
 }
 
 /// A photo that got the keyword after the merge, such as a virtual copy, keeps it and its settings.
-/// A keyword that photos `already_used` before the merge goes back to what it was.
+/// A keyword that photos `already_used` before the merge goes back to what it was. One that may be `left`
+/// on a photo that the undo missed stands for the merged keyword there, and keeps its settings.
 pub(super) fn finish_restore(
     created: &[Vec<String>],
     already_used: &[Vec<String>],
-    skipped: usize,
+    left: &HashSet<Vec<String>>,
 ) {
-    if skipped > 0 || has_unread_photos() {
+    if !created.is_empty() {
+        read_moved_photos();
+    }
+    if has_unread_photos() {
         return;
     }
-    let left = stored_paths();
+    let stored = stored_paths();
     let unused: Vec<Vec<String>> = created
         .iter()
         .filter(|path| {
-            left.contains(path)
+            stored.contains(path)
+                && !left.contains(*path)
                 && (already_used.contains(path) || !still_used(&Moves::single(path.to_vec(), None)))
         })
         .cloned()

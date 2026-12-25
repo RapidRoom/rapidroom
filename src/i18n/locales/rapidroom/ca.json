@@ -381,6 +381,7 @@
     "presets": {
       "applied": "Ajust preestablert aplicat",
       "appliedFolder": "Aplicats",
+      "appliedStyles": "Estils aplicats",
       "bakedIn": "integrat",
       "bakedInNotice": "Aplicat anteriorment i integrat a l’edició. En eliminar-lo es conserva l’edició.",
       "compatibleOnly": "Només compatibles",
@@ -388,7 +389,10 @@
       "lightroomXmp": "Exportar l'XMP de Lightroom…",
       "newXmp": "Desar un ajust preestablert XMP nou (Ctrl+Maj+N)",
       "recentFolder": "Usats recentment",
+      "removeNumberedStyle": "Treu l’estil {{number}}: {{name}}",
+      "removeStyle": "Treu {{name}}",
       "search": "Cercar ajustos preestablerts o grups",
+      "stylesNotSaved": "No s’han pogut desar els estils aplicats.",
       "title": "Presets",
       "tooltips": {
         "favorite": "Afegeix als preferits",

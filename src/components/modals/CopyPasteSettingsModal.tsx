@@ -17,7 +17,14 @@ interface CopyPasteSettingsModalProps {
   settings: CopyPasteSettings;
 }
 
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const SECTIONS = {
+  basic: 'editor.adjustments.sections.basic',
+  details: 'editor.adjustments.sections.details',
+  color: 'editor.adjustments.sections.color',
+  effects: 'editor.adjustments.sections.effects',
+  geometry: 'modals.transform.geometry',
+  masks: 'modals.copyPaste.groups.masks',
+} as const;
 
 const DEFAULT_SETTINGS: CopyPasteSettings = {
   mode: PasteMode.Merge,
@@ -157,7 +164,7 @@ export default function CopyPasteSettingsModal({ isOpen, onClose, onSave, settin
                 {Object.entries(ADJUSTMENT_GROUPS).map(([section, groups]) => (
                   <div key={section}>
                     <Text variant={TextVariants.heading} className="mb-2">
-                      {t(`editor.adjustments.sections.${section}`, { defaultValue: capitalize(section) })}
+                      {t(SECTIONS[section as keyof typeof SECTIONS])}
                     </Text>
                     {groups.map((group) => {
                       const isFullyChecked = group.keys.every((key) => localSettings.includedAdjustments.includes(key));
