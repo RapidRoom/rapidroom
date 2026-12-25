@@ -1,0 +1,12 @@
+{
+  "id": "noise-reduction-clean-pictures-991",
+  "title": "Color noise reduction no longer paints neon spots into pictures without noise",
+  "category": "fix",
+  "landed": "2026-12-25",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "Screenshots and graphics now stay as they are with Quick noise reduction Color. Changes pictures only when the measured noise is close to zero."
+}
