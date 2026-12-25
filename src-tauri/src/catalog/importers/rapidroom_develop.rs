@@ -82,7 +82,8 @@ impl DevelopCatalog {
         };
         metadata.adjustments = converted.adjustments;
         for item in &converted.unsupported {
-            if item != "virtualCopyName" {
+            // RapidRoom's own lens correction takes the place of Adobe's profile.
+            if item != "virtualCopyName" && item != "lensProfile" {
                 self.count(item);
             }
         }
