@@ -154,7 +154,7 @@ export default function HistoryPanel() {
                   key={details?.id ?? index}
                   data-history-row
                   aria-current={current ? 'step' : undefined}
-                  className={`w-full grid grid-cols-[1rem_minmax(0,1fr)_3.5rem_3.5rem_1.5rem] items-start gap-2 text-left px-3 py-2 hover:bg-surface ${current ? 'bg-surface' : ''}`}
+                  className={`w-full grid ${details?.display ? 'grid-cols-[1rem_minmax(0,1fr)_3.5rem_3.5rem_1.5rem]' : 'grid-cols-[1rem_minmax(0,1fr)_0_0_1.5rem]'} items-start gap-2 text-left px-3 py-2 hover:bg-surface ${current ? 'bg-surface' : ''}`}
                   title={`${actor(details?.actor)} · ${time(details?.timestamp)} · ${details ? displayHistoryLabel(details.label) : t('history.initial')}`}
                   onClick={() => {
                     if (imported) return;
