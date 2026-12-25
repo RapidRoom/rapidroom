@@ -593,6 +593,11 @@ impl MergeSession for HdrSession {
             name_source: self.name_source.clone(),
             metadata_source: self.frames[self.reference].path.clone(),
             keeps_lens_geometry: true,
+            lens: crate::merge::rapidroom_lens::for_source(
+                &self.frames[self.reference].path,
+                (self.width, self.height),
+                rect,
+            ),
             tone_mapper: matches!(self.merge, Merge::Radiance { .. }).then_some(tone_mapper),
             camera_look: self.look,
         })

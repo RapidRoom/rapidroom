@@ -144,6 +144,7 @@ pub struct MergeOutput {
     pub name_source: String,
     pub metadata_source: String,
     pub keeps_lens_geometry: bool,
+    pub lens: Option<rawler::dng::opcodes::WarpRectilinear>,
     pub tone_mapper: Option<&'static str>,
     /// The camera's look for the photo to start with, where it has one.
     pub camera_look: Option<CameraMatch>,
@@ -263,6 +264,7 @@ pub fn prepare_output(output: MergeOutput) -> Result<PreparedOutput, String> {
                 model: &model,
                 baseline_exposure: exposure,
                 preview: preview.as_ref(),
+                lens: output.lens.as_ref(),
             };
             (encode_linear_dng(&output.image, &description)?, "dng")
         }

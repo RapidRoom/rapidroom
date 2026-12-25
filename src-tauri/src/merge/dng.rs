@@ -7,6 +7,7 @@ use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use half::f16;
 pub use preview::{DngPreview, camera_look, opened_look, opens_with_camera_look};
+use rawler::dng::opcodes::{Opcode, OpcodeList, WarpRectilinear};
 use rayon::prelude::*;
 use std::io::Write;
 
@@ -30,6 +31,7 @@ pub struct DngDescription<'a> {
     pub model: &'a str,
     pub baseline_exposure: f32,
     pub preview: Option<&'a DngPreview>,
+    pub lens: Option<&'a WarpRectilinear>,
 }
 
 struct Entry {
@@ -250,6 +252,13 @@ pub fn encode_linear_dng(raster: &Raster, description: &DngDescription) -> Resul
     ];
     if let Some(preview) = description.preview {
         entries.push(preview.append(&mut out));
+    }
+    if let Some(warp) = description.lens {
+        let opcodes = OpcodeList::new(vec![Opcode::WarpRectilinear(warp.clone())]);
+        let bytes = opcodes
+            .to_bytes()
+            .map_err(|e| format!("Failed to encode DNG lens correction: {e}"))?;
+        entries.push(Entry::bytes(51022, &bytes));
     }
     let ifd_offset = append_directory(&mut out, entries);
     out[4..8].copy_from_slice(&ifd_offset.to_le_bytes());
