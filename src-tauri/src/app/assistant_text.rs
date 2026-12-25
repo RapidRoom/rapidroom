@@ -125,8 +125,9 @@ fn opaque(key: &str, value: &str) -> bool {
     if matches!(key, "lensMaker" | "lensModel")
         && !value.is_empty()
         && value.len() <= 128
-        && value.chars().all(|character| !character.is_control())
+        && bounded(value, value.len(), &mut TextBudget::default()) == value
     {
+        // A lens name that the usual cleaning leaves alone.
         return true;
     }
 
@@ -669,10 +670,15 @@ fn input_names(value: &mut Value, current: &Value, aliases: Option<(&NameEchoes,
             Value::Array(items) => {
                 for (index, item) in items.iter_mut().enumerate() {
                     let id = item.get("id").and_then(Value::as_str);
+                    let same =
+                        |item: &Value| id.is_some() && item.get("id").and_then(Value::as_str) == id;
+                    // Copies can share an id: the one in the same place comes first.
                     let matched = current.as_array().and_then(|items| {
-                        items.iter().position(|item| {
-                            id.is_some() && item.get("id").and_then(Value::as_str) == id
-                        })
+                        if items.get(index).is_some_and(same) {
+                            Some(index)
+                        } else {
+                            items.iter().position(same)
+                        }
                     });
                     let original = &original[index];
                     if let Some(index) = matched {
