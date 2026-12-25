@@ -102,7 +102,11 @@ export function stylesToPaste(
   if (!entries.length && mode === PasteMode.Merge) return null;
   const keys = included.filter((key) => Object.hasOwn(copied, key));
   const changed = mode === PasteMode.Merge ? defaults : undefined;
-  if (!stack || !entries.length) return { entries, edits: [], patch: captureAdjustments(copied, keys, changed) };
+  // Like an ordinary paste: a photo without a lens profile also clears the other photo's.
+  const withLens = (patch: Partial<Adjustments>) =>
+    Object.hasOwn(patch, 'lensMaker') && !patch.lensMaker ? { ...patch, lensDistortionParams: null } : patch;
+  if (!stack || !entries.length)
+    return { entries, edits: [], patch: withLens(captureAdjustments(copied, keys, changed)) };
   const own = withoutStyles(stack);
   const edits = editsAboveStyles(stack);
   const edited = new Set(edits.map(({ path }) => path[0]).filter((key) => key !== 'masks'));
@@ -111,7 +115,7 @@ export function stylesToPaste(
       edited.has(key) ||
       LINKED_KEYS.some((linked) => linked.includes(key) && linked.some((other) => edited.has(other))),
   );
-  const patch = { ...captureAdjustments(own, keys, changed), ...captureAdjustments(own, above) };
+  const patch = withLens({ ...captureAdjustments(own, keys, changed), ...captureAdjustments(own, above) });
   const isPasted = (key: string) => (key === 'masks' ? keys.includes(key) : Object.hasOwn(patch, key));
   return { entries, edits: edits.filter(({ path }) => isPasted(String(path[0]))), patch };
 }
