@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import UndoToast from '../../components/ui/UndoToast';
+import { requestedImagePath } from '../../hooks/useRapidRoomNavigation';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -70,10 +71,15 @@ const followRename = async (outcome: RenameOutcome, release: () => void) => {
   const switchEditor = async () => {
     const { selectedImage } = useEditorStore.getState();
     const { activeView, imageSelectHandler } = useUIStore.getState();
-    if (selectedImage && movedImages.has(selectedImage.path)) {
-      // Renaming from the library must not open the editor.
-      await imageSelectHandler?.(mapPath(selectedImage.path), activeView === 'editor');
-    }
+    const clicked = requestedImagePath();
+    // Clicked under its old name, and still opening.
+    const isOpening =
+      clicked &&
+      (selectedImage || activeView === 'editor') &&
+      useLibraryStore.getState().libraryActivePath === mapPath(clicked);
+    const path = [isOpening && clicked, selectedImage?.path].find((open) => open && movedImages.has(open));
+    // Renaming from the library must not open the editor.
+    if (path) await imageSelectHandler?.(mapPath(path), activeView === 'editor');
     globalImageCache.deleteWhere((path) => movedImages.has(path));
   };
   await refreshList(outcome.images, async () => {

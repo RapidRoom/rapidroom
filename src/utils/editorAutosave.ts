@@ -33,8 +33,8 @@ let importSavePause: Map<string, XmpEditorDraft> | undefined;
 let importEnd = Promise.resolve();
 /** The save that still waited for its delay when the import began. */
 let queuedBeforeImport: XmpEditorDraft | undefined;
-/** Edits made since the import began that a batch command on the same photo has queued. */
-const queuedForBatch = new Map<string, Adjustments>();
+/** The photos of the batch commands given since the import began, with the edits that those have queued. */
+const queuedForBatch = new Map<string, Adjustments | undefined>();
 
 export function markEditorDraftLoaded(path: string, adjustments: Adjustments): void {
   cleanEditorDraft = { path, adjustments };
@@ -197,10 +197,10 @@ export function prepareEditorDraftsForBatch(paths: string[]): void {
   for (const path of paths) {
     const queued = queuedBeforeImport?.path === path ? queuedBeforeImport : undefined;
     const draft = importSavePause?.get(path) ?? queued;
+    if (importSavePause) queuedForBatch.set(path, draft?.adjustments ?? queuedForBatch.get(path));
     if (!draft) continue;
     importSavePause?.delete(path);
     if (queued) queuedBeforeImport = undefined;
-    if (importSavePause) queuedForBatch.set(path, draft.adjustments);
     void queuePhotoWrite(path, editorDraftWrite(path, draft.adjustments), draft.adjustments).catch((err) =>
       toast.error(`Failed to save changes: ${err}`),
     );
@@ -351,6 +351,8 @@ export async function prepareEditorDraftForXmpImport(targetPath?: string): Promi
         !isEditorDraftSaved(path)
       )
         return true;
+      // A command given meanwhile and undone: its file gets the command first.
+      if (buffered.has(path) && queuedForBatch.has(path)) return true;
       return [buffered.get(path)?.adjustments, queuedForBatch.get(path)].some(
         (adjustments) => adjustments && adjustments !== snapshot?.adjustments,
       );

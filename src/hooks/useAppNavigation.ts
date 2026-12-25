@@ -31,7 +31,7 @@ import {
   markEditorDraftLoaded,
   waitForPendingEditorSaves,
 } from './useEditorActions';
-import { readSavedPhoto } from '../utils/editorAutosave';
+import { isEditorDraftSaved, readSavedPhoto } from '../utils/editorAutosave';
 import { waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { notifyEmbeddedPreview } from './useImageLoader';
 import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions';
@@ -485,6 +485,8 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
             if (
               !useEditorStore.getState().isSliderDragging &&
               useEditorStore.getState().adjustments === cached.adjustments &&
+              // Not an edit that was saved and undone meanwhile.
+              isEditorDraftSaved(path) &&
               !cacheMatchesDisk
             ) {
               markEditorDraftLoaded(path, freshAdjustments);

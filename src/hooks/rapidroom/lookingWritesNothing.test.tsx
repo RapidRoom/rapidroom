@@ -28,7 +28,7 @@ import { useLibraryActions } from '../useLibraryActions';
 import { useSavedHistorySync } from '../useRapidRoomHistory';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-vi.mock('../../utils/decodeImage', () => ({ decodeImage: () => Promise.resolve() }));
+vi.mock('../../utils/decodeImage', () => ({ decodeImage: () => after(decodeMs, () => {}) }));
 
 const A = '/photos/A.ARW';
 const B = '/photos/B.ARW';
@@ -46,6 +46,7 @@ let library: ReturnType<typeof useLibraryActions>;
 let disk: Map<string, Adjustments>;
 let writeMs: number;
 let refreshMs: number;
+let decodeMs = 0;
 
 const after = async <T,>(ms: number, value: () => T) => {
   await new Promise((resolve) => setTimeout(resolve, ms));
@@ -74,6 +75,7 @@ beforeEach(async () => {
   disk = new Map();
   writeMs = 10;
   refreshMs = 0;
+  decodeMs = 0;
   const save = (args?: Record<string, unknown>) =>
     after(writeMs, () => {
       disk.set(args!.path as string, args!.adjustments as Adjustments);
@@ -693,6 +695,43 @@ it('an edit that is undone while a paste is still written does not come back', a
   expect([shown(), disk.get(A)?.exposure]).toEqual([0.3, 0.3]);
 });
 
+it('a paste that is undone while the photo still decodes does not stay in the file', async () => {
+  mockCommand(Invokes.LoadImage, () =>
+    after(1000, () => ({ load_generation: 1, exif: {}, height: 400, width: 600, is_raw: true, metadata: null })),
+  );
+  await open(A, 300);
+  await paste(0.3, [A], 10);
+  await wait(200);
+  await act(async () => useEditorStore.getState().undo());
+  expect([isReady(), shown(), disk.get(A)?.exposure]).toEqual([false, 0, 0.3]);
+  await wait(5000);
+  expect([shown(), disk.get(A)?.exposure]).toEqual([0, 0]);
+});
+
+it('an edit that is undone while a photo opened again is still compared with its file does not come back', async () => {
+  await open(A, 1000);
+  await open(B, 1000);
+  mockCommand(Invokes.LoadMetadata, () => after(600, () => ({ adjustments: structuredClone(disk.get(A) ?? null) })));
+  await open(A, 5);
+  await edit(0.7);
+  await wait(1000);
+  await act(async () => useEditorStore.getState().undo());
+  await wait(5000);
+  expect([shown(), disk.get(A)?.exposure]).toEqual([0, 0]);
+});
+
+it('a paste that is undone while an XMP import runs does not stay in the file', async () => {
+  await open(A, 1000);
+  const pause = await prepareEditorDraftForXmpImport();
+  await paste(0.3, [A], 10);
+  await wait(500);
+  await act(async () => useEditorStore.getState().undo());
+  await wait(100);
+  await act(async () => pause.finish(pause.hasNewerDraft(A) ? [] : [A]));
+  await wait(5000);
+  expect([shown(), disk.get(A)?.exposure]).toEqual([0, 0]);
+});
+
 it('a paste and an edit given while an XMP import still waits come before it', async () => {
   await open(A, 1000);
   writeMs = 2000;
@@ -766,6 +805,19 @@ it('after a rename that moves names up, a paste goes to the photo that the list 
   await wait(8000);
   expect(disk.get(RENAMED)).toBeUndefined();
   expect([disk.get(A), disk.get(B)?.exposure]).toEqual([undefined, 0.3]);
+});
+
+it('a photo clicked just before the list shows its new name opens under that', async () => {
+  await open(B, 1000);
+  mockRename(1000);
+  [refreshMs, decodeMs] = [3000, 50];
+  await rename();
+  await wait(980);
+  await open(A, 500);
+  await edit(0.7);
+  await wait(8000);
+  expect([useEditorStore.getState().selectedImage?.path, shown()]).toEqual([RENAMED, 0.7]);
+  expect([[...disk.keys()], disk.get(RENAMED)?.exposure]).toEqual([[RENAMED], 0.7]);
 });
 
 it('a move of a photo that is being renamed waits for that and its edits', async () => {
@@ -883,6 +935,27 @@ it('a photo left just as its straightening is written keeps the result when it i
   await edit(0.7);
   await wait(6000);
   expect([disk.get(A)?.rotation, disk.get(A)?.exposure]).toEqual([3, 0.7]);
+});
+
+it('a straightened photo that is being renamed is not shown without its edits', async () => {
+  disk.set(A, { ...INITIAL_ADJUSTMENTS, exposure: 0.4 });
+  mockStraighten(1000);
+  mockCommand(Invokes.RenameFiles, async () => {
+    await after(15, () => disk.set(RENAMED, disk.get(A)!));
+    disk.delete(A);
+    await after(1000, () => {});
+    useLibraryStore.setState({ imageList: [RENAMED, B].map((path) => ({ path }) as ImageFile) });
+    const change = [{ from: A, to: RENAMED }];
+    return { files: change, images: change };
+  });
+  await open(A, 1000);
+  await act(async () => actions.handleAutoStraightenPaths([A, B]));
+  await wait(990);
+  await rename();
+  await wait(500);
+  await act(async () => actions.setAdjustments({ contrast: 9 }));
+  await wait(8000);
+  expect([disk.get(RENAMED)?.exposure, disk.get(RENAMED)?.contrast, disk.has(A)]).toEqual([0.4, 9, false]);
 });
 
 it('an XMP import wins over a straightening that ends while it runs', async () => {

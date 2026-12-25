@@ -29,7 +29,7 @@ import {
   useLibraryHistory,
   type LibraryChange,
 } from '../libraryUndo';
-import { outdateReads, queuePhotosWrite } from '../photoWriteQueue';
+import { outdateReads, queuePhotosWrite, readAfterPhotoWrites } from '../photoWriteQueue';
 import { loadSavedHistory } from '../savedHistory';
 
 // #888: one Library undo step for a command that edits many photos. The earlier edits stay in the
@@ -84,8 +84,10 @@ const followOpenPhoto = async ({ path }: SelectedImage, id: number, undo: boolea
   await readOpenPhotoAgain(path, seen);
 };
 
-const readOpenPhotoAgain = async (path: string, seen: Adjustments) => {
-  const { adjustments } = await invoke<{ adjustments: unknown }>(Invokes.LoadMetadata, { path });
+const readFile = (path: string) => invoke<{ adjustments: unknown }>(Invokes.LoadMetadata, { path });
+
+const readOpenPhotoAgain = async (path: string, seen: Adjustments, read = readFile) => {
+  const { adjustments } = await read(path);
   const editor = useEditorStore.getState();
   // Left meanwhile: it went into the cache as it was before.
   if (editor.selectedImage?.path !== path) globalImageCache.delete(path);
@@ -210,13 +212,16 @@ export const startBatchEdit = (
   return { id, at: useLibraryHistory.getState().past.at(-1)!.at, change, finish };
 };
 
+/** While a rename of the photo runs, its file may be gone from the old name. */
+const readAfterRename = (path: string) => readAfterPhotoWrites(path, () => readFile(path));
+
 /** For a command outside the queue: a photo that was opened before its write shows the result, unless it was edited since. */
 const followWritten = (paths: string[]) => {
   outdateReads(paths);
   paths.forEach((path) => globalImageCache.delete(path));
   const path = photoEditorImage()?.path;
   if (path && paths.includes(path) && isEditorDraftSaved(path))
-    readOpenPhotoAgain(path, useEditorStore.getState().adjustments).catch(console.error);
+    readOpenPhotoAgain(path, useEditorStore.getState().adjustments, readAfterRename).catch(console.error);
 };
 
 /**
