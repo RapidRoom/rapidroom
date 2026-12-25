@@ -516,7 +516,7 @@
     "labels": {
       "addMask": "Masque ajouté : {{name}}",
       "addPart": "ajout : {{name}}",
-      "adjustment": "Réglage",
+      "adjustment": "Ajustement",
       "cropCleared": "Recadrage supprimé",
       "deleteMask": "Masque supprimé : {{name}}",
       "maskArea": "zone du masque",
@@ -847,7 +847,7 @@
     "copyPaste": {
       "appliedStylesHint": "Les styles apportent tous leurs réglages, même ceux des groupes désactivés.",
       "groups": {
-        "appliedStyles": "Styles et leur intensité",
+        "appliedStyles": "Styles et leur quantité",
         "defringe": "Suppression des franges",
         "exposureToneMapper": "Exposition & Mappeur de tons",
         "tone": "Tonalité"

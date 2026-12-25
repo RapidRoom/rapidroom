@@ -1,0 +1,13 @@
+{
+  "id": "1001-text-audit",
+  "title": "Clearer new texts in 16 languages",
+  "category": "fix",
+  "landed": "2026-12-25",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Texts added since 2.7.0 now use the words that each language already has elsewhere, for example for Library, Reset, Develop and mask. In Lithuanian and Russian, the HDR ghost setting no longer speaks of shadows or halos. AI-assisted, not read by native speakers."
+}

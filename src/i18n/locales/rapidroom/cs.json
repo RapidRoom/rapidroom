@@ -873,7 +873,7 @@
     "copyPaste": {
       "appliedStylesHint": "Styly přenášejí všechna svá nastavení, i ze skupin, které jsou vypnuté.",
       "groups": {
-        "appliedStyles": "Styly a jejich míra",
+        "appliedStyles": "Styly a jejich množství",
         "defringe": "Odstranění barevných lemů",
         "exposureToneMapper": "Expozice a mapování tónů",
         "tone": "Tón"
