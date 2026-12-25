@@ -327,7 +327,7 @@ fn trusted_key(key: &str) -> bool {
                 collect_structural_keys(&value, &mut keys);
             }
         }
-        keys.extend("unit isLoading sourceVariant depth radius angle elevation cone lightness chroma picked hueShift saturationShift luminanceShift hueRange chromaRange lightnessRange smoothness k1 k2 k3 model radius_scale tca_vr tca_vb tca_poly3 cr cb br bb vig_k1 vig_k2 vig_k3".split_whitespace().map(str::to_owned));
+        keys.extend("unit refineEdge sectionVisibility viewPoints isLoading sourceVariant depth radius angle elevation cone lightness chroma picked hueShift saturationShift luminanceShift hueRange chromaRange lightnessRange smoothness k1 k2 k3 model radius_scale tca_vr tca_vb tca_poly3 cr cb br bb vig_k1 vig_k2 vig_k3".split_whitespace().map(str::to_owned));
         keys
     }).contains(key)
 }
@@ -561,16 +561,13 @@ impl NameEchoes {
             if shown.len() > FIELD {
                 continue;
             }
-            if let Some((_, _, raw)) = native
+            // Copied masks can share an id; the text is known only when all of them agree.
+            let mut texts = native
                 .iter()
-                .find(|(native_id, native_field, _)| *native_id == id && *native_field == field)
-                && native
-                    .iter()
-                    .filter(|(native_id, native_field, _)| {
-                        *native_id == id && *native_field == field
-                    })
-                    .count()
-                    == 1
+                .filter(|(native_id, native_field, _)| *native_id == id && *native_field == field)
+                .map(|(_, _, raw)| *raw);
+            if let Some(raw) = texts.next()
+                && texts.all(|text| text == raw)
             {
                 let native_hash = Self::hash(raw);
                 if self.0.iter().any(|e| {

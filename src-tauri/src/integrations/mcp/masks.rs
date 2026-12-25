@@ -262,7 +262,7 @@ fn parameters_schema(kind: &str) -> Value {
             p.insert(
                 "points".into(),
                 json!({"type":"array","items":object(Value::Object(point), &["x","y"]),
-                    "description":"Bezier anchors in original-image pixels; in/out are handle offsets from the anchor."}),
+                    "description":"Bezier anchors in original-image pixels; in/out are handle offsets from the anchor. New or changed outlines are limited to 10000 points."}),
             );
             p.insert("closed".into(), json!({"type":"boolean"}));
             p.insert(
@@ -274,7 +274,7 @@ fn parameters_schema(kind: &str) -> Value {
             p.insert(
                 "points".into(),
                 json!({"type":"array","items":object(json!({"x":coordinate(),"y":coordinate()}), &["x","y"]),
-                    "description":"Corners in original-image pixels, in drawing order; the outline closes back to the first. Renders from 3 points; a self-crossing outline fills every loop (non-zero winding)."}),
+                    "description":"Corners in original-image pixels, in drawing order; the outline closes back to the first. Renders from 3 points; a self-crossing outline fills every loop (non-zero winding). New or changed outlines are limited to 10000 points."}),
             );
             let fraction = number(0.0, 1.0, "Fraction of the cropped view.");
             p.insert(
@@ -626,6 +626,9 @@ fn validate(
 pub(super) fn validate_crop(value: &Value) -> Result<(), String> {
     validate(value, &crop_schema(), "crop", None)
 }
+const MAX_NEW_POINTS: usize = 10_000;
+const MAX_NEW_PROMPT: usize = 1024;
+
 fn local_adjustments_schema() -> Value {
     let global = adjustments::adjustments_schema();
     local_schema(
@@ -676,6 +679,30 @@ pub(super) fn validate_mask_with_baseline(
         unique_ids(sub_masks, "sub-mask")?;
         for component in sub_masks {
             let params = &component["parameters"];
+            // The schema names no limit, because what is already stored may be larger.
+            let stored = baseline
+                .and_then(|mask| mask["subMasks"].as_array())
+                .and_then(|items| items.iter().find(|item| item["id"] == component["id"]))
+                .map(|item| &item["parameters"]);
+            let new = |key: &str| stored.is_none_or(|stored| stored[key] != params[key]);
+            if params["points"]
+                .as_array()
+                .is_some_and(|points| points.len() > MAX_NEW_POINTS)
+                && new("points")
+            {
+                return Err(format!(
+                    "a new or changed outline supports at most {MAX_NEW_POINTS} points"
+                ));
+            }
+            if params["prompt"]
+                .as_str()
+                .is_some_and(|prompt| prompt.chars().count() > MAX_NEW_PROMPT)
+                && new("prompt")
+            {
+                return Err(format!(
+                    "a new or changed prompt supports at most {MAX_NEW_PROMPT} characters"
+                ));
+            }
             let present = AI_BOX.iter().filter(|key| !params[**key].is_null()).count();
             if matches!(
                 component["type"].as_str(),
