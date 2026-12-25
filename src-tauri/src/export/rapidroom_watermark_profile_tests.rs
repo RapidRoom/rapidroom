@@ -199,6 +199,30 @@ fn the_profile_of_a_small_tiff_logo_is_used() {
 }
 
 #[test]
+fn the_profile_of_a_small_grey_tiff_logo_is_used() {
+    let dir = TempDir::new().unwrap();
+    let logo = DynamicImage::ImageLuma8(stripes().to_luma8());
+    let icc = ColorProfile::new_gray_with_gamma(1.8).encode().unwrap();
+    let path = dir.path().join("logo.tif");
+    let mut encoder = tiff::encoder::TiffEncoder::new(fs::File::create(&path).unwrap()).unwrap();
+    let mut image = encoder
+        .new_image::<tiff::encoder::colortype::Gray8>(SIDE, SIDE)
+        .unwrap();
+    image
+        .encoder()
+        .write_tag(tiff::tags::Tag::IccProfile, icc.as_slice())
+        .unwrap();
+    image.write_data(logo.as_bytes()).unwrap();
+
+    let exported = export(&path, black(ColorType::Rgba8), OutputColorSpace::Srgb);
+    assert_close(
+        "grey tiff",
+        &stripe_colors(&exported),
+        &expected(&logo, &icc, OutputColorSpace::Srgb),
+    );
+}
+
+#[test]
 fn a_logo_without_a_usable_profile_stays_as_it_was() {
     let dir = TempDir::new().unwrap();
     let logo = stripes();

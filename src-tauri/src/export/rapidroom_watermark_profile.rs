@@ -1,7 +1,7 @@
 //! A watermark logo with a colour profile of its own, such as Adobe RGB or Display P3.
 
 use crate::decode::hdr_source::hdr_transfer;
-use crate::decode::rapidroom_image_loader::skipped_tiff_icc;
+use crate::decode::rapidroom_image_loader::tiff_icc;
 use crate::render::color_space::OutputColorSpace;
 use image::{DynamicImage, ImageDecoder, ImageReader, ImageResult, Rgba32FImage};
 use moxcms::{
@@ -29,7 +29,7 @@ pub(super) fn open_logo(path: &str) -> ImageResult<(DynamicImage, Option<LogoPro
     decoder.set_limits(limits)?;
     let icc = decoder.icc_profile().ok().flatten();
     let image = DynamicImage::from_decoder(decoder)?;
-    let icc = icc.or_else(|| skipped_tiff_icc(&std::fs::read(path).ok()?));
+    let icc = icc.or_else(|| tiff_icc(&std::fs::read(path).ok()?, true));
     let profile = icc.and_then(|icc| LogoProfile::new(&icc, &image));
     Ok((image, profile))
 }
