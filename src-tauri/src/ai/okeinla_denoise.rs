@@ -1138,7 +1138,13 @@ mod tests {
     fn real_model_crop_smoke() {
         let model_path = PathBuf::from(std::env::var("RAPIDROOM_OKEINLA_MODEL").unwrap());
         assert!(installed(&model_path).unwrap(), "wrong model file");
+        #[allow(unused_mut)]
         let mut device = "CPU";
+        #[cfg(all(
+            feature = "native-openvino",
+            target_os = "linux",
+            target_arch = "x86_64"
+        ))]
         if let Some(resources) = std::env::var_os("RAPIDROOM_OPENVINO_RESOURCES") {
             crate::ai::openvino_runtime::configure(Path::new(&resources));
             device = "GPU";
