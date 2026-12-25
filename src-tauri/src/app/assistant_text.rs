@@ -82,7 +82,11 @@ fn operational(key: &str) -> bool {
             | "filePaths"
             | "outputDirectory"
             | "lutPath"
+            | "lutData"
             | "lensBlurDepthMap"
+            | "fogDepthMap"
+            | "relightNormalMap"
+            | "motionBlurDepthMap"
             | "group_id"
     )
 }
@@ -99,6 +103,33 @@ fn opaque(key: &str, value: &str) -> bool {
         || (key == "kind" && matches!(value, "subject" | "sky" | "foreground"))
         || (key == "availability" && matches!(value, "available" | "unavailable" | "unknown"))
         || (key == "presetType" && matches!(value, "style" | "tool"))
+        || (key == "whiteBalanceMode" && matches!(value, "relative" | "absolute"))
+        || (key == "aiDenoiseMethod" && matches!(value, "ai" | "bm3d"))
+        || (key == "monochromeFilm"
+            && matches!(
+                value,
+                "neutral"
+                    | "panchromatic"
+                    | "balanced"
+                    | "orthoPanchromatic"
+                    | "extendedRed"
+                    | "orthochromatic"
+                    | "infrared"
+            ))
+    {
+        return true;
+    }
+    if key == "color"
+        && value.len() == 7
+        && value.starts_with('#')
+        && value[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return true;
+    }
+    if matches!(key, "lensMaker" | "lensModel")
+        && !value.is_empty()
+        && value.len() <= 128
+        && value.chars().all(|character| !character.is_control())
     {
         return true;
     }
@@ -158,6 +189,8 @@ fn opaque(key: &str, value: &str) -> bool {
             | "additive"
             | "subtractive"
             | "point"
+            | "spot"
+            | "directional"
             | "parametric"
             | "basic"
             | "agx"
@@ -234,6 +267,24 @@ fn opaque(key: &str, value: &str) -> bool {
 }
 
 #[cfg(any(feature = "mcp", test))]
+fn collect_structural_keys(value: &Value, keys: &mut std::collections::HashSet<String>) {
+    match value {
+        Value::Object(object) => {
+            for (key, value) in object {
+                keys.insert(key.clone());
+                collect_structural_keys(value, keys);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_structural_keys(item, keys);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[cfg(any(feature = "mcp", test))]
 fn trusted_key(key: &str) -> bool {
     use std::{collections::HashSet, sync::OnceLock};
     static KEYS: OnceLock<HashSet<String>> = OnceLock::new();
@@ -254,7 +305,18 @@ fn trusted_key(key: &str) -> bool {
         if let Ok(schema) = serde_json::from_str::<Value>(include_str!("../../../rapidroom/adjustment-schema.json"))
             && let Some(parameters) = schema["parameters"].as_object() {
             for key in parameters.keys() { keys.extend(key.split('.').map(str::to_owned)); }
+            collect_structural_keys(&schema["parameters"], &mut keys);
         }
+        for source in [
+            include_str!("../../../src/utils/defaultAdjustments.json"),
+            include_str!("../integrations/mcp/gui_mask_containers.json"),
+            include_str!("../integrations/mcp/gui_sub_masks.json"),
+        ] {
+            if let Ok(value) = serde_json::from_str::<Value>(source) {
+                collect_structural_keys(&value, &mut keys);
+            }
+        }
+        keys.extend("unit isLoading sourceVariant depth radius angle elevation cone lightness chroma picked hueShift saturationShift luminanceShift hueRange chromaRange lightnessRange smoothness k1 k2 k3 model radius_scale tca_vr tca_vb tca_poly3 cr cb br bb vig_k1 vig_k2 vig_k3".split_whitespace().map(str::to_owned));
         keys
     }).contains(key)
 }
@@ -427,6 +489,12 @@ pub(crate) fn project_input(value: &mut Value) {
 }
 
 #[cfg(any(feature = "mcp", test))]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EchoField {
+    Name,
+    Prompt,
+}
+#[cfg(any(feature = "mcp", test))]
 #[derive(Default)]
 pub(crate) struct NameEchoes(std::collections::VecDeque<NameEcho>);
 #[cfg(any(feature = "mcp", test))]
@@ -434,6 +502,7 @@ struct NameEcho {
     path: String,
     revision: String,
     id: String,
+    field: EchoField,
     native_hash: [u8; 32],
     shown: String,
 }
@@ -443,16 +512,19 @@ impl NameEchoes {
         use sha2::Digest;
         sha2::Sha256::digest(name.as_bytes()).into()
     }
-    fn named<'a>(value: &'a Value, out: &mut Vec<(&'a str, &'a str)>) {
+    fn named<'a>(value: &'a Value, out: &mut Vec<(&'a str, EchoField, &'a str)>) {
         match value {
             Value::Object(object) => {
-                if let (Some(id), Some(name)) = (
-                    object.get("id").and_then(Value::as_str),
-                    object.get("name").and_then(Value::as_str),
-                ) && id.len() <= 128
-                    && out.len() < 2048
+                if let Some(id) = object.get("id").and_then(Value::as_str)
+                    && id.len() <= 128
                 {
-                    out.push((id, name));
+                    for (field, key) in [(EchoField::Name, "name"), (EchoField::Prompt, "prompt")] {
+                        if let Some(text) = object.get(key).and_then(Value::as_str)
+                            && out.len() < 2048
+                        {
+                            out.push((id, field, text));
+                        }
+                    }
                 }
                 for value in object.values() {
                     Self::named(value, out);
@@ -474,14 +546,18 @@ impl NameEchoes {
         Self::named(current, &mut native);
         let mut displayed = Vec::new();
         Self::named(shown, &mut displayed);
-        for (id, shown) in displayed {
+        for (id, field, shown) in displayed {
             if shown.len() > FIELD {
                 continue;
             }
-            if let Some((_, raw)) = native.iter().find(|(native_id, _)| *native_id == id)
+            if let Some((_, _, raw)) = native
+                .iter()
+                .find(|(native_id, native_field, _)| *native_id == id && *native_field == field)
                 && native
                     .iter()
-                    .filter(|(native_id, _)| *native_id == id)
+                    .filter(|(native_id, native_field, _)| {
+                        *native_id == id && *native_field == field
+                    })
                     .count()
                     == 1
             {
@@ -490,6 +566,7 @@ impl NameEchoes {
                     e.path == path
                         && e.revision == revision
                         && e.id == id
+                        && e.field == field
                         && e.native_hash == native_hash
                         && e.shown == shown
                 }) {
@@ -499,6 +576,7 @@ impl NameEchoes {
                     path: path.into(),
                     revision: revision.into(),
                     id: id.into(),
+                    field,
                     native_hash,
                     shown: shown.into(),
                 });
@@ -511,12 +589,21 @@ impl NameEchoes {
     pub(crate) fn input(&self, value: &mut Value, current: &Value, path: &str, revision: &str) {
         input_names(value, current, Some((self, path, revision)));
     }
-    fn matches(&self, path: &str, revision: &str, id: &str, raw: &str, shown: &str) -> bool {
+    fn matches(
+        &self,
+        path: &str,
+        revision: &str,
+        id: &str,
+        field: EchoField,
+        raw: &str,
+        shown: &str,
+    ) -> bool {
         let hash = Self::hash(raw);
         self.0.iter().any(|e| {
             e.path == path
                 && e.revision == revision
                 && e.id == id
+                && e.field == field
                 && e.native_hash == hash
                 && e.shown == shown
         })
@@ -545,18 +632,21 @@ fn input_names(value: &mut Value, current: &Value, aliases: Option<(&NameEchoes,
             Value::Object(object) => {
                 if let Some(id) = object.get("id").and_then(Value::as_str)
                     && current.get("id").and_then(Value::as_str) == Some(id)
-                    && let Some(name) = original.get("name").and_then(Value::as_str)
-                    && (current.get("name").and_then(Value::as_str) == Some(name)
-                        || displayed.get("name").and_then(Value::as_str) == Some(name)
-                        || aliases.is_some_and(|(cache, path, revision)| {
-                            current
-                                .get("name")
-                                .and_then(Value::as_str)
-                                .is_some_and(|raw| cache.matches(path, revision, id, raw, name))
-                        }))
-                    && let Some(name) = current.get("name")
                 {
-                    object.insert("name".into(), name.clone());
+                    for (field, key) in [(EchoField::Name, "name"), (EchoField::Prompt, "prompt")] {
+                        if let Some(shown) = original.get(key).and_then(Value::as_str)
+                            && (current.get(key).and_then(Value::as_str) == Some(shown)
+                                || displayed.get(key).and_then(Value::as_str) == Some(shown)
+                                || aliases.is_some_and(|(cache, path, revision)| {
+                                    current.get(key).and_then(Value::as_str).is_some_and(|raw| {
+                                        cache.matches(path, revision, id, field, raw, shown)
+                                    })
+                                }))
+                            && let Some(text) = current.get(key)
+                        {
+                            object.insert(key.into(), text.clone());
+                        }
+                    }
                 }
                 for (key, value) in object {
                     names(

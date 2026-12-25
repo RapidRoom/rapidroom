@@ -983,7 +983,7 @@ describe('protected editing workflow', () => {
     const draft = { ...INITIAL_ADJUSTMENTS, exposure: 1.7 };
     useEditorStore.setState({ selectedImage: image, adjustments: draft });
     mockCommand('create_mcp_virtual_copy', (args) => {
-      expect(args).toEqual({ path, adjustments: draft });
+      expect(args).toEqual({ path, adjustments: draft, baseline: draft });
       return path + '?vc=abc123';
     });
     await mount();
