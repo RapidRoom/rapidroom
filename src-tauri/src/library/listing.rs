@@ -12,6 +12,7 @@ use crate::decode::rapidroom_image_loader::RawFile;
 use crate::library::file_ops::{
     is_card_read_only_path, is_cloud_placeholder, is_video_companion_of, video_companion_stem,
 };
+use crate::library::rapidroom_moved_photos;
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
 use crate::metadata::sidecar::{ImageFlag, Meta, get_primary_sidecar_path, is_image_edited};
 use crate::render::options::resolve_tonemapper_override;
@@ -1441,6 +1442,8 @@ fn unreadable_dir(dir: &Path, ctx: &ListingContext) -> DirListing {
     let seq = index::current_seq();
     let snapshot = roots::locate_dir(dir)
         .filter(|_| index::get().is_some())
+        // It can hold a photo that the index lost during a move, so it stays unread (#1017).
+        .filter(|_| !rapidroom_moved_photos::folders().contains(dir))
         .filter(|(root, rel)| {
             stored_dir(&root.id, rel).is_none_or(|s| s.files.is_empty() && s.subdirs.is_empty())
         })
@@ -1718,7 +1721,7 @@ pub fn walk_tree(base: &Path) -> Vec<PathBuf> {
     dirs
 }
 
-fn list_from_disk_io(
+pub(crate) fn list_from_disk_io(
     path: &str,
     recursive: bool,
     ctx: &ListingContext,
