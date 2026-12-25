@@ -1,0 +1,13 @@
+{
+  "id": "hot-pixel-small-light-tests",
+  "title": "Tests that the hot-pixel repair keeps stars and small lights",
+  "category": "ci",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Synthetic night mosaics check that lone hot and dead photosites are repaired while stars, clipped lights and fine detail stay, and that the CPU and GPU repair the same sites. Known limit, kept as an ignored test: a dim, sharp red light centred on a red photosite is still removed."
+}

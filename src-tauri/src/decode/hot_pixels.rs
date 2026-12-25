@@ -500,3 +500,7 @@ fn detect_gpu(
     release((raw, found, candidates, staging, sites));
     Ok(Some(repairs))
 }
+
+#[cfg(test)]
+#[path = "rapidroom_hot_pixels_tests.rs"]
+mod rapidroom_hot_pixels_tests;
