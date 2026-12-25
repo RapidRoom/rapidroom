@@ -14,6 +14,7 @@ use crate::library::file_ops::ImportSettings;
 #[cfg(test)]
 use crate::library::file_ops::write_file_atomic;
 use crate::library::file_transfer as transfer;
+use crate::library::rapidroom_file_actions;
 use crate::library::rapidroom_history::{history_image_name, history_path};
 use crate::library::rapidroom_import_batch::{ImportStep, trash_original};
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
@@ -130,6 +131,7 @@ pub(crate) fn duplicate_file_on_disk_with(
     path: &str,
     app_handle: Option<&AppHandle>,
 ) -> Result<String, String> {
+    let _action = rapidroom_file_actions::begin(&[path])?;
     let (source_path, source_sidecar_path) = parse_virtual_path(path);
     ensure_card_writable(&source_path)?;
     if !source_path.is_file() {
@@ -234,6 +236,7 @@ pub(crate) fn copy_files_with_app(
             destination_folder
         ));
     }
+    crate::metadata::xmp::settle_writes(&source_paths)?;
     let mut seen = HashSet::new();
     let mut summary = transfer::TransferSummary::default();
     for source in source_paths.iter().map(|p| parse_virtual_path(p).0) {
@@ -242,6 +245,7 @@ pub(crate) fn copy_files_with_app(
         }
         let result = (|| {
             let filename = source.file_name().ok_or("Source has no filename")?;
+            let _action = rapidroom_file_actions::begin_photo(&source, &dest_path.join(filename))?;
             if is_video_project_file(&source) {
                 let app = app_handle
                     .ok_or_else(|| "Copying a video project needs the application".to_string())?;
@@ -261,6 +265,7 @@ pub(crate) fn copy_files_with_app(
         if let Ok(outcome) = &result
             && let Some(created) = outcome.copy_of(&source)
         {
+            crate::library::rapidroom_copy_undo::note_copy(created, outcome);
             summary.created.push(created.to_string_lossy().into_owned());
         }
         summary.record(result);
@@ -295,7 +300,8 @@ struct PlannedMove {
     dest: PathBuf,
     retain_source: bool,
     is_image: bool,
-    already_published: bool,
+    /// The target file as this move wrote it, or found it with the same content.
+    published: Option<MoveFileStamp>,
 }
 
 #[derive(Default)]
@@ -504,26 +510,27 @@ fn finish_move_bundle(
 ) -> Result<(), String> {
     // A retry may adopt an existing identical file. Check all members before
     // deleting anything, including those carried over from an earlier attempt.
-    let verify = |member: &PlannedMove| {
-        verify_published_move(member)
-            .map_err(|e| format!("Cannot verify {}: {e}", member.dest.display()))
+    // Photos can take long, so the app's sidecar writers do not wait for them.
+    let cannot_verify = |member: &PlannedMove, e| {
+        let dest = member.dest.display();
+        format!("Cannot verify {dest}: {e}")
     };
-    let verified: Vec<_> = bundle
-        .members
-        .iter()
-        .map(verify)
-        .collect::<Result<_, _>>()?;
+    let mut verified = Vec::with_capacity(bundle.members.len());
+    for member in &bundle.members {
+        let photo = member.is_image.then(|| verify_published_move(member));
+        verified.push(photo.transpose().map_err(|e| cannot_verify(member, e))?);
+    }
 
-    sync_move_publication(&bundle, dest_dir)?;
+    sync_move_publication(&bundle.members, dest_dir)?;
     let unchanged =
         |path: &Path, stamp: &MoveFileStamp| move_file_stamp(path).is_ok_and(|now| &now == stamp);
     // Journal the verified images before unlinking any companion in this bundle.
     if let Some(receipts) = receipts {
-        for (member, (source_stamp, dest_stamp)) in bundle.members.iter().zip(&verified) {
-            if !member.is_image
-                || member.retain_source
-                || crate::integrations::immich::is_remote(&member.source)
-            {
+        for (member, stamps) in bundle.members.iter().zip(&verified) {
+            let Some((source_stamp, dest_stamp)) = stamps else {
+                continue;
+            };
+            if member.retain_source || crate::integrations::immich::is_remote(&member.source) {
                 continue;
             }
             if !unchanged(&member.dest, dest_stamp) || !unchanged(&member.source, source_stamp) {
@@ -536,6 +543,14 @@ fn finish_move_bundle(
                 .map_err(|e| format!("Cannot record move of {}: {e}", member.source.display()))?;
         }
     }
+    let _writers = move_sidecars::hold_writers(&bundle.members);
+    for (member, stamps) in bundle.members.iter().zip(&mut verified) {
+        if stamps.is_none() {
+            let settled = move_sidecars::settle(member, dest_dir);
+            *stamps = Some(settled.map_err(|e| cannot_verify(member, e))?);
+        }
+    }
+    let verified = verified.into_iter().flatten();
     for (member, (source_stamp, dest_stamp)) in bundle.members.into_iter().zip(verified) {
         if member.retain_source {
             continue;
@@ -570,8 +585,8 @@ fn finish_move_bundle(
     Ok(())
 }
 
-fn sync_move_publication(bundle: &MoveBundle, dest_dir: &Path) -> Result<(), String> {
-    for member in &bundle.members {
+fn sync_move_publication(members: &[PlannedMove], dest_dir: &Path) -> Result<(), String> {
+    for member in members {
         #[cfg(windows)]
         {
             // Windows needs write access to flush a file. Read-only ("protected") photos can't be
@@ -622,11 +637,33 @@ fn sync_move_publication(bundle: &MoveBundle, dest_dir: &Path) -> Result<(), Str
     Ok(())
 }
 
-fn copy_and_publish(
+fn publish_move(
+    member: &mut PlannedMove,
+    link_fn: &mut impl FnMut(&Path, &Path) -> std::io::Result<()>,
+    copy_fn: &mut impl FnMut(&Path, &Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    if member.published.is_some() {
+        return Ok(());
+    }
+    if !member.retain_source {
+        let stamp = move_file_stamp(&member.source)?;
+        if link_fn(&member.source, &member.dest).is_ok() {
+            member.published = Some(stamp);
+            return Ok(());
+        }
+    }
+    let temp = verified_copy(&member.source, &member.dest, copy_fn)?;
+    let file = temp.persist_noclobber(&member.dest).map_err(|e| e.error)?;
+    member.published = Some(open_move_file_stamp(&file)?);
+    Ok(())
+}
+
+/// A checked copy of `source` next to `dest`, not yet under that name.
+fn verified_copy(
     source: &Path,
     dest: &Path,
     copy_fn: &mut impl FnMut(&Path, &Path) -> std::io::Result<()>,
-) -> std::io::Result<()> {
+) -> std::io::Result<tempfile::NamedTempFile> {
     let dest_parent = dest
         .parent()
         .ok_or_else(|| std::io::Error::other("Destination has no parent"))?;
@@ -637,8 +674,7 @@ fn copy_and_publish(
     if !transfer::identical(source, temp.path())? {
         return Err(transfer::copy_mismatch(source));
     }
-    temp.persist_noclobber(dest).map_err(|e| e.error)?;
-    Ok(())
+    Ok(temp)
 }
 
 #[cfg(test)]
@@ -667,6 +703,9 @@ pub(crate) fn move_files_and_update_references(
     update: impl FnOnce(&HashMap<String, String>) -> Result<(), String>,
 ) -> Result<MoveOutcome, String> {
     with_move_lock(|| {
+        let mut targets: Vec<PathBuf> = source_paths.iter().map(PathBuf::from).collect();
+        targets.push(Path::new(destination_folder).join("moved"));
+        let _action = rapidroom_file_actions::begin_removal(&targets)?;
         let (renames, mut result) = move_files_locked(
             source_paths,
             destination_folder,
@@ -692,11 +731,11 @@ pub(crate) fn move_files_and_update_references(
                 }
             }
         }
-        MoveOutcome {
+        Ok(MoveOutcome {
             moved: renames,
             error: result.err(),
-        }
-    })
+        })
+    })?
 }
 
 #[cfg(test)]
@@ -851,15 +890,16 @@ fn move_files_locked(
                             &unique_source_images,
                         ));
 
-                let already_published = match fs::symlink_metadata(&dest_file_path) {
+                let published = match fs::symlink_metadata(&dest_file_path) {
                     Ok(meta)
                         if meta.is_file()
+                            && let Ok(stamp) = move_file_stamp(&dest_file_path)
                             && transfer::identical(file_to_move, &dest_file_path)
                                 .unwrap_or(false) =>
                     {
-                        true
+                        Some(stamp)
                     }
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
                     _ => {
                         let detail = if is_xmp {
                             " (XMP sidecar contents differ)"
@@ -896,7 +936,7 @@ fn move_files_locked(
                     dest: dest_file_path,
                     retain_source,
                     is_image: file_to_move == source_image_path,
-                    already_published,
+                    published,
                 });
             }
         }
@@ -940,14 +980,8 @@ fn move_files_locked(
         // remaining copy if the source disappeared during the move.
         bundle.members.sort_by_key(|member| member.is_image);
         result = (|| {
-            for member in &bundle.members {
-                if member.already_published {
-                    continue;
-                }
-                if !member.retain_source && link_fn(&member.source, &member.dest).is_ok() {
-                    continue;
-                }
-                copy_and_publish(&member.source, &member.dest, &mut copy_fn).map_err(|e| {
+            for member in &mut bundle.members {
+                publish_move(member, &mut link_fn, &mut copy_fn).map_err(|e| {
                     format!(
                         "Move failed during copy for {}: {e}",
                         member.source.display()
@@ -966,6 +1000,12 @@ fn move_files_locked(
     completed.extend(renames);
     (completed, result)
 }
+
+#[path = "rapidroom_move_undo.rs"]
+pub mod move_undo;
+
+#[path = "rapidroom_move_sidecars.rs"]
+mod move_sidecars;
 
 pub(crate) type DeletionPlan = (Vec<PathBuf>, HashSet<String>);
 
@@ -1317,6 +1357,7 @@ pub(crate) fn import_to(
     settings: &ImportSettings,
     step: &mut ImportStep,
 ) -> Result<transfer::TransferOutcome, String> {
+    let _action = rapidroom_file_actions::begin_photo(source_path, dest_file_path)?;
     if let Some(folder) = dest_file_path.parent() {
         fs::create_dir_all(folder)
             .map_err(|e| format!("Failed to create destination folder: {}", e))?;
@@ -1435,8 +1476,8 @@ pub fn rename_files(
     options: Option<RenameOptions>,
     app_handle: AppHandle,
 ) -> Result<RenameOutcome, String> {
-    crate::video::project_files::settle_writes(&paths)?;
-    let _rename = RENAME_LOCK.lock().map_err(|e| e.to_string())?;
+    let _rename = rapidroom_file_actions::lock_rename(&RENAME_LOCK)?;
+    let _action = rapidroom_file_actions::begin_rename(&paths)?;
     let intent_path = rename_intent_path(&app_handle)?;
     recover_rename(&app_handle, &intent_path)?;
     let outcome = rename_files_on_disk_with_intent(
@@ -1480,9 +1521,10 @@ fn renamed_files(journal_path: &Path) -> Vec<String> {
 }
 
 pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> {
+    let _rename = rapidroom_file_actions::lock_rename(&RENAME_LOCK)?;
     // A pending project save would write the project back under the name it is moved away from.
-    crate::video::project_files::settle_writes(&renamed_files(&rename_journal_path(&app_handle)?))?;
-    let _rename = RENAME_LOCK.lock().map_err(|e| e.to_string())?;
+    let _action =
+        rapidroom_file_actions::begin_rename(&renamed_files(&rename_journal_path(&app_handle)?))?;
     let intent_path = rename_intent_path(&app_handle)?;
     recover_rename(&app_handle, &intent_path)?;
     let outcome =
@@ -3488,10 +3530,11 @@ mod associated_xmp_sidecar_tests {
             },
         );
 
-        assert!(result.is_err());
-        assert!(renames.is_empty());
-        assert_eq!(fs::read(&sidecar).unwrap(), b"new edit");
-        assert_eq!(fs::read(&image).unwrap(), b"raw");
+        assert_eq!(result, Ok(()));
+        assert_eq!(renames.len(), 1);
+        assert!(!sidecar.exists() && !image.exists());
+        assert_eq!(fs::read(dst.join("IMG.ARW.rrdata")).unwrap(), b"new edit");
+        assert_eq!(fs::read(dst.join("IMG.ARW")).unwrap(), b"raw");
     }
 
     #[test]
@@ -3694,7 +3737,7 @@ mod associated_xmp_sidecar_tests {
             dest: dest.clone(),
             retain_source: false,
             is_image: true,
-            already_published: true,
+            published: Some(move_file_stamp(&dest).unwrap()),
         };
         let (_, verified) = verify_published_move(&member).unwrap();
         fs::rename(&dest, dir.path().join("published.ARW")).unwrap();
@@ -4549,11 +4592,12 @@ pub(super) fn trash_planned_files(
 pub fn plan_delete_choices(
     paths: Vec<String>,
 ) -> Result<Vec<crate::library::delete_choices::ChoiceSummary>, String> {
+    crate::metadata::xmp::settle_writes(&paths)?;
     let index = crate::export::derivatives::DerivativeIndex::load();
     crate::library::delete_choices::plan_all_choices(&paths, &index)
 }
 /// Trashes what the chosen delete choice plans, only if that is exactly the list the dialog showed.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_files_by_choice(
     paths: Vec<String>,
     choice: crate::library::delete_choices::DeleteChoice,
@@ -4568,7 +4612,7 @@ pub fn delete_files_by_choice(
         return Err("Delete choices do not apply to Immich photos. Nothing was deleted.".into());
     }
     crate::library::sidecars::ensure_online(&paths)?;
-    crate::video::project_files::settle_writes(&expected_files)?;
+    let _action = crate::library::rapidroom_file_actions::begin_removal(&expected_files)?;
     let index = crate::export::derivatives::DerivativeIndex::load();
     let plan = crate::library::delete_choices::confirm_delete_choice(
         &paths,
@@ -4591,7 +4635,7 @@ pub fn delete_files_by_choice(
 }
 /// Permanent delete for the files the trash refused, after the user said yes.
 /// `requests` are the paths from `unfinished_requests`; their albums are synced afterwards.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_files_permanently(
     files: Vec<String>,
     requests: Vec<String>,
@@ -4604,7 +4648,7 @@ pub fn delete_files_permanently(
         }
         ensure_card_writable(file)?;
     }
-    crate::video::project_files::settle_writes(&files)?;
+    let _action = crate::library::rapidroom_file_actions::begin_removal(&files)?;
     let failed = rapidroom_delete::delete_permanently(&files);
     let failed_paths: Vec<PathBuf> = failed.iter().map(|(path, _)| path.clone()).collect();
     let requests: HashSet<String> = requests.into_iter().collect();

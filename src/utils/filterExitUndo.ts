@@ -9,6 +9,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { computeCurrentSortedLibrary, runLibrarySearch } from '../hooks/useSortedLibrary';
 import { afterPendingLibraryMetadataWrites, enqueueLibraryMetadataWrite } from './libraryMetadataWrites';
+import { NOTHING_STEPPED } from './libraryUndo';
 
 interface MetadataSnapshot {
   rating: number;
@@ -88,12 +89,19 @@ function restoreFields(snapshot: Snapshot, fields: Field[], ratingWrite = false)
 const gonePhotos = new Set<string>();
 /** Undo and redo leave deleted and moved photos alone: a write would create a sidecar without a photo. */
 export const noteGonePhotos = (paths: string[]) => paths.forEach((path) => gonePhotos.add(path));
+export const noteNewPhotos = (paths: string[]) => paths.forEach((path) => gonePhotos.delete(path));
+/** Photos that are gone stay gone when their folder moves. `relocate` gives `null` for a path the folder now covers. */
+export const relocateGonePhotos = (relocate: (path: string) => string | null) => {
+  const paths = [...gonePhotos].map(relocate).filter((path) => path !== null);
+  gonePhotos.clear();
+  noteGonePhotos(paths);
+};
 let moving: Promise<unknown> | null = null;
 /** Undo and redo wait for `move`; the photos that it took elsewhere leave the grid at once. */
 export const trackPhotoMove = <T extends { moved: Record<string, string> }>(move: Promise<T>): Promise<T> => {
   const tracked = move.then((result) => {
     noteGonePhotos(Object.keys(result.moved));
-    Object.values(result.moved).forEach((path) => gonePhotos.delete(path));
+    noteNewPhotos(Object.values(result.moved));
     useLibraryStore.getState().setLibrary(({ imageList }) => ({
       imageList: imageList.filter(({ path }) => !Object.hasOwn(result.moved, path.split('?vc=')[0])),
     }));
@@ -106,7 +114,16 @@ export const trackPhotoMove = <T extends { moved: Record<string, string> }>(move
   return tracked;
 };
 
-function restoreMetadata(step: StepSnapshot) {
+/** Whether the app took `path` elsewhere, also by a move that is still running. */
+export async function wasTakenAway(path: string) {
+  while (moving) await moving;
+  // A photo that came back under this path is listed again.
+  if (useLibraryStore.getState().imageList.some((image) => image.path === path)) return false;
+  return gonePhotos.has(path) || gonePhotos.has(path.split('?vc=')[0]);
+}
+
+/** False when none of the photos of the step is left. */
+function restoreMetadata(step: StepSnapshot, onFailed: () => void) {
   const current = snapshotLibraryMetadata([...step.keys()]);
   const listed = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
   const isGone = (path: string) => !listed.has(path) && (gonePhotos.has(path) || gonePhotos.has(path.split('?vc=')[0]));
@@ -149,18 +166,21 @@ function restoreMetadata(step: StepSnapshot) {
         onError: (error) => {
           console.error(error);
           toast.error(`Failed to undo: ${error}`);
+          onFailed();
         },
       });
     });
   }
+  return snapshot.size > 0;
 }
 
-export async function restoreLibraryMetadata(snapshot: StepSnapshot): Promise<void> {
+export async function restoreLibraryMetadata(snapshot: StepSnapshot): Promise<typeof NOTHING_STEPPED | boolean> {
   while (moving) await moving;
-  restoreMetadata(snapshot);
+  let isDone = true;
+  if (!restoreMetadata(snapshot, () => (isDone = false))) return NOTHING_STEPPED;
   return new Promise((resolve) => {
     afterPendingLibraryMetadataWrites(() => {
-      void runLibrarySearch().then(resolve);
+      void runLibrarySearch().then(() => resolve(isDone));
     });
   });
 }

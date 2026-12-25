@@ -9,12 +9,15 @@ import {
 } from '../store/useNavigatorStore';
 import {
   addToAlbum,
+  copyFilesInto,
+  copyFolder,
+  moveFiles,
+  moveFolder,
   rootContaining,
   isOfflineFolder,
   rescanFolder,
   setTargetAlbum,
   removeFromAlbum,
-  followFolderMove,
   removeFolderFromLibrary,
 } from '../utils/libraryOps';
 import { canGoToFolder, goToFolder, openSmartAlbumEditor } from '../store/useOrganizeStore';
@@ -23,7 +26,7 @@ import { useJpegMetadataReports } from './useJpegMetadataReports';
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photoStacks';
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
-import { copyFilesWithSummary } from '../utils/fileTransfers';
+import { pasteFiles } from '../utils/rapidroom/pasteFiles';
 import { requestDateFolderMove } from '../utils/dateFolderMoves';
 import { editAlbumTree, loadAlbumTree, refreshAlbumTree, removePathsFromAlbum } from '../utils/albums';
 import { editSmartAlbumRules, updateSmartAlbumFromCurrentView } from '../utils/smartAlbums';
@@ -115,7 +118,6 @@ import {
   editorMenu,
   followProjectCopy,
   followProjectDelete,
-  followProjectRename,
   isPhotoFile,
   isProjectPath,
   editLabel,
@@ -161,20 +163,13 @@ import {
   debouncedSave,
 } from './useEditorActions';
 import { useLibraryActions } from './useLibraryActions';
-import { transferFiles } from './useFileOperations';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { sendBatchEdit, startBatchEdit } from '../utils/rapidroom/batchEdits';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
 import type { ParseKeys, TFunction } from 'i18next';
-import {
-  forgetLibraryChanges,
-  nextLibraryRedo,
-  nextLibraryUndo,
-  redoLibraryChange,
-  undoLibraryChange,
-} from '../utils/libraryUndo';
+import { nextLibraryRedo, nextLibraryUndo, redoLibraryChange, undoLibraryChange } from '../utils/libraryUndo';
 
 const FILE_LABELS = {
   copy: [
@@ -1443,7 +1438,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
         const beforeBatch = useEditorStore.getState();
         const work = sendBatchEdit(edit, batchPaths, (batch) =>
-          invoke(Invokes.ApplyAutoAdjustmentsToPaths, { paths: batchPaths, mode, ...batch }),
+          invoke(Invokes.ApplyAutoAdjustmentsToPaths, { mode, ...batch }),
         )
           .catch((err) => {
             console.error('Failed to apply auto adjustments to paths:', err);
@@ -2012,7 +2007,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       }
 
       const { rootPaths, currentFolderPath, folderTrees, setLibrary } = useLibraryStore.getState();
-      const { copiedFilePaths, setProcess } = useProcessStore.getState();
+      const { copiedFilePaths } = useProcessStore.getState();
       const { appSettings, handleSettingsChange } = useSettingsStore.getState();
       const { setUI } = useUIStore.getState();
       const targetPath = path;
@@ -2087,29 +2082,12 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           submenu: [
             {
               label: copyPastedLabel,
-              onClick: async () => {
-                try {
-                  await copyFilesWithSummary(copiedFilePaths, targetPath);
-                  if (targetPath === currentFolderPath) props.handleLibraryRefresh();
-                } catch (err) {
-                  toast.error(t('contextMenus.toasts.failedCopy', { err }));
-                }
-              },
+              onClick: () => void pasteFiles(JobKind.Copy, targetPath),
             },
             {
               label: movePastedLabel,
               disabled: copiedFilePaths.some(isImmichPath),
-              onClick: async () => {
-                try {
-                  await transferFiles(JobKind.Move, copiedFilePaths, targetPath);
-                  setProcess({ copiedFilePaths: [] });
-                  setLibrary({ multiSelectedPaths: [] });
-                  props.refreshAllFolderTrees();
-                  props.handleLibraryRefresh();
-                } catch (err) {
-                  toast.error(t('contextMenus.toasts.failedMove', { err }));
-                }
-              },
+              onClick: () => void pasteFiles(JobKind.Move, targetPath),
             },
           ],
         },
@@ -2593,8 +2571,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         return;
       }
 
-      const { copiedFilePaths, setProcess } = useProcessStore.getState();
-      const { currentFolderPath, activeAlbumId, albumTree, imageList, setLibrary } = useLibraryStore.getState();
+      const { copiedFilePaths } = useProcessStore.getState();
+      const { currentFolderPath, activeAlbumId, albumTree, imageList } = useLibraryStore.getState();
 
       const numCopied = copiedFilePaths.length;
       const copyPastedLabel = fileLabel(t, 'copyHere', copiedFilePaths);
@@ -2629,30 +2607,12 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               {
                 label: copyPastedLabel,
                 disabled: !currentFolderPath,
-                onClick: async () => {
-                  if (!currentFolderPath) return;
-                  try {
-                    await copyFilesWithSummary(copiedFilePaths, currentFolderPath);
-                    props.handleLibraryRefresh();
-                  } catch (err) {
-                    toast.error(t('contextMenus.toasts.failedCopy', { err }));
-                  }
-                },
+                onClick: () => void (currentFolderPath && pasteFiles(JobKind.Copy, currentFolderPath)),
               },
               {
                 label: movePastedLabel,
                 disabled: copiedFilePaths.some(isImmichPath),
-                onClick: async () => {
-                  try {
-                    await transferFiles(JobKind.Move, copiedFilePaths, currentFolderPath as string);
-                    setProcess({ copiedFilePaths: [] });
-                    setLibrary({ multiSelectedPaths: [] });
-                    props.refreshAllFolderTrees();
-                    props.handleLibraryRefresh();
-                  } catch (err) {
-                    toast.error(t('contextMenus.toasts.failedMove', { err }));
-                  }
-                },
+                onClick: () => void pasteFiles(JobKind.Move, currentFolderPath as string),
               },
             ],
           };
@@ -2706,41 +2666,24 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
   const handleFolderDrop = useCallback(
     (point: { x: number; y: number }, destination: string, source: { paths: string[] } | { folder: string }) => {
       if ('paths' in source && source.paths.length === 0) return;
-      const move = async () => {
-        if ('paths' in source) {
-          await transferFiles(JobKind.Move, source.paths, destination);
-          useLibraryStore.getState().setLibrary({ multiSelectedPaths: [] });
-          return;
-        }
-        const [moved] = await followProjectRename([source.folder], async () => [
-          await invoke<string>(Invokes.MoveFolder, { path: source.folder, destination }),
-        ]);
-        followFolderMove(source.folder, moved);
-        forgetLibraryChanges();
-      };
-      const copy = () =>
-        'paths' in source
-          ? copyFilesWithSummary(source.paths, destination)
-          : invoke(Invokes.CopyFolder, { path: source.folder, destination });
-      const run = async (work: () => Promise<unknown>, failed: ParseKeys) => {
-        await work().catch((err) => toast.error(t(failed, { err })));
-        props.refreshAllFolderTrees();
-        props.handleLibraryRefresh();
-      };
       showContextMenu(point.x, point.y, [
         {
           icon: FolderInput,
           label: t('contextMenus.folders.moveFolderHere'),
-          onClick: () => void run(move, 'contextMenus.toasts.failedMove'),
+          onClick: () =>
+            void ('folder' in source ? moveFolder(source.folder, destination) : moveFiles(source.paths, destination)),
         },
         {
           icon: Copy,
           label: t('contextMenus.folders.copyFolderHere'),
-          onClick: () => void run(copy, 'contextMenus.toasts.failedCopy'),
+          onClick: () =>
+            void ('folder' in source
+              ? copyFolder(source.folder, destination)
+              : copyFilesInto(source.paths, destination, { inPlace: true, alwaysSummary: true })),
         },
       ]);
     },
-    [props, showContextMenu, t],
+    [showContextMenu, t],
   );
 
   return {

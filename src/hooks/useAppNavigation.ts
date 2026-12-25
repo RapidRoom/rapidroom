@@ -31,6 +31,7 @@ import {
   markEditorDraftLoaded,
   waitForPendingEditorSaves,
 } from './useEditorActions';
+import { readSavedPhoto } from '../utils/editorAutosave';
 import { waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { notifyEmbeddedPreview } from './useImageLoader';
 import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions';
@@ -130,13 +131,15 @@ const listedPhotos = (
 };
 
 const loadExifForImages = async (
-  files: ImageFile[],
+  listed: ImageFile[],
+  listedAt: number,
   expectedFolderPath: string | null,
   sortKey: string,
   setLibrary: ReturnType<typeof useLibraryStore.getState>['setLibrary'],
   canCommit = () => useLibraryStore.getState().currentFolderPath === expectedFolderPath,
   readOnly = false,
 ) => {
+  const files = keepLibraryMetadataWrites(listed, listedAt);
   const exifSortKeys = ['date_taken', 'folder_date', 'iso', 'shutter_speed', 'aperture', 'focal_length'];
   const isExifSortActive = exifSortKeys.includes(sortKey);
   const paths = files.map((file) => file.path);
@@ -164,7 +167,6 @@ const loadExifForImages = async (
     return;
   }
   if (isExifSortActive) {
-    const startedAt = performance.now();
     if (!readOnly) Object.assign(knownSortValues, await readSortValues(paths.filter((path) => !knownSortValues[path])));
     if (!isCurrent()) return;
     for (let i = 0; i < paths.length; i += EXIF_CHUNK_SIZE) {
@@ -182,7 +184,7 @@ const loadExifForImages = async (
     }
 
     if (!isCurrent()) return;
-    setLibrary(listedPhotos(keepLibraryMetadataWrites(files, startedAt), knownExif, knownSortValues));
+    setLibrary(listedPhotos(keepLibraryMetadataWrites(listed, listedAt), knownExif, knownSortValues));
   } else {
     setLibrary(listedPhotos(files, knownExif, knownSortValues));
 
@@ -250,7 +252,7 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
   }, []);
 
   const handleGoHome = useCallback(() => {
-    void confirmProjectLeave().then((confirmed) => {
+    return confirmProjectLeave().then((confirmed) => {
       if (confirmed) goHome();
     });
   }, [goHome]);
@@ -300,7 +302,7 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
   }, [resetEditorView]);
 
   const handleBackToLibrary = useCallback(() => {
-    void confirmProjectLeave().then((confirmed) => {
+    return confirmProjectLeave().then((confirmed) => {
       if (confirmed) backToLibrary();
     });
   }, [backToLibrary]);
@@ -470,7 +472,11 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
 
         void waitForPendingEditorSaves()
           .then(() => waitForPhotoWrites())
-          .then(() => (isCurrentSelection() ? invoke<LoadedImageMetadata>(Invokes.LoadMetadata, { path }) : undefined))
+          .then(() =>
+            isCurrentSelection()
+              ? readSavedPhoto(path, () => invoke<LoadedImageMetadata>(Invokes.LoadMetadata, { path }))
+              : undefined,
+          )
           .then((metadata) => {
             if (!metadata || !isCurrentSelection()) return;
             const freshAdjustments = adjustmentsFromMetadata(metadata.adjustments);
@@ -696,7 +702,7 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
         });
         setLibrary({ imageRatings: initialRatings });
 
-        await loadExifForImages(files, path, sortCriteria.key, setLibrary, isCurrentRequest);
+        await loadExifForImages(listing.images, listedAt, path, sortCriteria.key, setLibrary, isCurrentRequest);
 
         if (!preserveEditor && !listing.offline && isCurrentRequest() && rapidRoom.mayIndexFolder()) {
           invoke(Invokes.StartBackgroundIndexing, { folderPath: path }).catch((err) => {
@@ -799,7 +805,7 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
         });
 
         const sortKey = useLibraryStore.getState().sortCriteria.key;
-        await loadExifForImages(files, albumFolderPath, sortKey, setLibrary, isCurrentAlbum, readOnly);
+        await loadExifForImages(listed, listedAt, albumFolderPath, sortKey, setLibrary, isCurrentAlbum, readOnly);
         return true;
       } catch (err) {
         console.error('Failed to load album images:', err);

@@ -394,6 +394,7 @@
     "viewer": {
       "windowTitle": "Visor del RapidRoom"
     },
+    "changeSkippedLoading": "La foto encara s'està obrint i no s'ha canviat res. Torneu-ho a provar quan s'hagi carregat.",
     "pasteSkippedLoading": "No s'ha enganxat res a la foto que encara s'està obrint. Torneu a enganxar quan s'hagi carregat.",
     "toasts": {
       "embeddedPreview": "RapidRoom no ha pogut descodificar aquest fitxer RAW, així que estàs veient i editant la previsualització JPEG incrustada de la càmera. Espera menys qualitat i menys marge d'edició que amb un RAW real."
@@ -512,6 +513,7 @@
   "library": {
     "keywordListUnreadable": "No es pot llegir la llista de paraules clau {{file}}. Fins que no es repari, no es poden editar les paraules clau, les exportacions no en porten i els fitxers .xmp no s'actualitzen. Si s'elimina el fitxer, totes les paraules clau privades passen a ser públiques.",
     "keywordPhotosSkipped": "Fotos que encara tenen la paraula clau antiga «{{name}}»: {{photos}}. No s'han pogut canviar, o la seva unitat no està connectada. La paraula clau antiga conserva la seva configuració. Connecteu la unitat i després fusioneu la paraula clau antiga amb la nova, o elimineu-la.",
+    "changedCopiesStay": "S'ha modificat després de copiar-ho, per això es queda: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Desar els filtres actuals com a àlbum intel·ligent",
       "saveUnavailable": "Obriu una carpeta per desar-ne la vista actual com a àlbum intel·ligent",
@@ -709,6 +711,11 @@
     },
     "duplicates": {
       "photos_one": "{{count}} foto"
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: les fotos s’han mogut o suprimit"
+      }
     }
   },
   "lightroomWorkspace": {
@@ -1174,6 +1181,8 @@
         "enableAutoLensCorrection": "Utilitza la correcció automàtica de l’objectiu per defecte"
       },
       "ffmpegDesc": "Descodifica i codifica vídeo i àudio. RapidRoom n'inclou la seva pròpia còpia.",
+      "renderScaleHalf": "0.50x (Meitat)",
+      "renderScaleNative": "1.0x (Nativa)",
       "restartRequired": "Reinicia RapidRoom per aplicar aquests canvis."
     },
     "tagging": {
@@ -1364,7 +1373,7 @@
   },
   "masks": {
     "types": {
-      "luminance": "Luminància",
+      "luminance": "Lumi\u00adnància",
       "polygon": "Polígon",
       "quickEraser": "Goma ràpida"
     }

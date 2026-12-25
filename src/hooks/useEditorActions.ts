@@ -3,9 +3,12 @@ import { guardOfflineCommand } from '../utils/offlinePolicy';
 import {
   bufferEditorDraftDuringImport,
   flushEditorDraftForImage,
+  forgetCleanEditorDraft,
   markEditorDraftLoaded,
+  readSavedPhoto,
   waitForPendingEditorSaves,
 } from '../utils/editorAutosave';
+import { waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureOpenImage } from '../utils/developDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
@@ -29,6 +32,7 @@ import {
   debouncedSetHistory,
   getZoomContentSize,
   markHistoryRecord,
+  refusesChange,
 } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -74,6 +78,7 @@ import {
   routeLookPatch,
 } from '../store/videoIntegration';
 import { isRawPath } from '../store/useVideoStore';
+import { requestedImagePath } from './useRapidRoomNavigation';
 
 interface LoadedMetadata {
   adjustments: (Adjustments & { is_null?: boolean }) | null;
@@ -148,7 +153,7 @@ export async function editorCloseGuard(
   try {
     flushEditorDraft();
     const outcome = await Promise.race<'saved' | 'failed' | 'timeout'>([
-      waitForPendingEditorSaves().then(
+      Promise.all([waitForPendingEditorSaves(), waitForPhotoWrites()]).then(
         () => 'saved' as const,
         () => 'failed' as const,
       ),
@@ -409,10 +414,10 @@ export function useEditorActions() {
 
   const setAdjustments = useCallback(
     (value: Partial<Adjustments> | ((prev: Adjustments) => Adjustments), label?: string, record?: HistoryRecord) => {
+      if (refusesChange()) return;
       // A labelled action gets its own history step instead of merging with pending slider edits.
       if (label) debouncedSetHistory.flush();
       setEditor((state) => {
-        if (isAwaitingRecipe(state)) return state;
         const prev = state.adjustments;
         const newAdjustments = withAnchors(typeof value === 'function' ? value(prev) : { ...prev, ...value });
         if (newAdjustments === prev) return state;
@@ -573,7 +578,12 @@ export function useEditorActions() {
       debouncedSetHistory.flush();
       const edit = startBatchEdit('reset', pathsToReset);
       const before = useEditorStore.getState().adjustments;
-      const active = selectedImage?.isReady && pathsToReset.includes(selectedImage.path) ? selectedImage : null;
+      // A photo that still decodes is reset here too once its recipe has loaded; before that, the
+      // loader reads the recipe again after the command.
+      const active =
+        selectedImage && !isAwaitingRecipe(useEditorStore.getState()) && pathsToReset.includes(selectedImage.path)
+          ? selectedImage
+          : null;
       const otherPaths = pathsToReset.filter((path) => path !== active?.path);
       const resetTarget = (image: Parameters<typeof createResetAdjustmentsWithLensDefaults>[0]) =>
         toNeutral
@@ -582,10 +592,10 @@ export function useEditorActions() {
       const operations: Promise<void>[] = [];
       if (active) {
         operations.push(
-          resetTarget(active).then((reset) => {
+          // While it decodes, `active` does not say yet whether it is a raw.
+          resetTarget(active.isReady ? active : { path: active.path, width: 0, height: 0 }).then((reset) => {
             const current = useEditorStore.getState();
-            if (current.selectedImage !== active || !current.selectedImage.isReady || current.adjustments !== before)
-              return;
+            if (current.selectedImage?.path !== active.path || current.adjustments !== before) return;
             void rememberAppliedStyleStack(active.path, null, reset);
             joinBatchEdit(edit, () => setAdjustments(() => reset, 'Reset adjustments'));
             debouncedSetHistory.flush();
@@ -596,12 +606,15 @@ export function useEditorActions() {
       }
       if (otherPaths.length) {
         operations.push(
-          sendBatchEdit(edit, otherPaths, (batch) =>
-            invoke<BatchSidecarResult | undefined>(Invokes.ResetAdjustmentsForPaths, {
-              paths: otherPaths,
-              toNeutral,
-              ...batch,
-            }),
+          sendBatchEdit(
+            edit,
+            otherPaths,
+            (batch) =>
+              invoke<BatchSidecarResult | undefined>(Invokes.ResetAdjustmentsForPaths, {
+                toNeutral,
+                ...batch,
+              }),
+            true,
           ).then(async (raw) => {
             const { succeeded, failed } = resolveBatchResult(raw, otherPaths);
             const currentLibraryActivePath = useLibraryStore.getState().libraryActivePath;
@@ -679,7 +692,6 @@ export function useEditorActions() {
         operations.push(
           sendBatchEdit(edit, otherPaths, (batch) =>
             invoke<BatchSidecarResult | undefined>('apply_auto_lens_correction_to_paths', {
-              paths: otherPaths,
               ...batch,
             }),
           ).then(async (raw) => {
@@ -717,9 +729,7 @@ export function useEditorActions() {
       const straightened = batchPaths.length < paths.length ? autoStraighten(edit) : undefined;
       if (batchPaths.length === 0) return;
       batchPaths.forEach((p) => globalImageCache.delete(p));
-      const work = sendBatchEdit(edit, batchPaths, (batch) =>
-        invoke(Invokes.ApplyAutoStraightenToPaths, { paths: batchPaths, ...batch }),
-      )
+      const work = sendBatchEdit(edit, batchPaths, (batch) => invoke(Invokes.ApplyAutoStraightenToPaths, batch))
         .catch((err) => toast.error(t('editor.crop.autoStraightenFailed', { error: String(err) })))
         .then(() =>
           reloadAdjustmentsForPaths(
@@ -752,7 +762,6 @@ export function useEditorActions() {
         batchPaths,
         (batch) =>
           invoke<BatchSidecarResult | undefined>(Invokes.ApplyAdjustmentsToPaths, {
-            paths: batchPaths,
             adjustments: patch,
             ...batch,
           }),
@@ -788,21 +797,27 @@ export function useEditorActions() {
     const settings = useSettingsStore.getState().appSettings;
     let sourceAdjustments: Adjustments | null = null;
 
-    const editingPath = useUIStore.getState().activeView === 'editor' ? selectedImage?.path : undefined;
+    // A click selects the photo at once and the editor session follows: copy what was clicked.
+    const editingPath =
+      useUIStore.getState().activeView === 'editor' && selectedImage
+        ? (requestedImagePath() ?? selectedImage.path)
+        : undefined;
     const pathToCopyFrom =
       pathOverride || editingPath || libraryActivePath || multiSelectedPaths[0] || selectedImage?.path;
     if (!pathToCopyFrom) return;
-    const editorSource = selectedImage?.path === pathToCopyFrom;
+    const editorSource = selectedImage?.path === pathToCopyFrom && !isAwaitingRecipe(useEditorStore.getState());
+    const readyImage = editorSource && selectedImage.isReady ? selectedImage : null;
     const editorSnapshot = editorSource ? JSON.stringify(adjustments) : null;
     const isCurrent = () => {
       const current = useEditorStore.getState();
       const activeLibrary = useLibraryStore.getState();
       return (
         request === copyRequest &&
-        current.selectedImage === selectedImage &&
         useSettingsStore.getState().appSettings === settings &&
         (editorSource
-          ? current.adjustments === adjustments && JSON.stringify(current.adjustments) === editorSnapshot
+          ? current.selectedImage?.path === pathToCopyFrom &&
+            current.adjustments === adjustments &&
+            JSON.stringify(current.adjustments) === editorSnapshot
           : activeLibrary.libraryActivePath === libraryActivePath &&
             activeLibrary.multiSelectedPaths === multiSelectedPaths &&
             activeLibrary.currentFolderPath === library.currentFolderPath &&
@@ -810,11 +825,13 @@ export function useEditorActions() {
       );
     };
 
-    if (selectedImage && pathToCopyFrom === selectedImage.path) {
+    if (editorSource) {
       sourceAdjustments = structuredClone(adjustments);
     } else if (pathToCopyFrom) {
       try {
-        const meta = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: pathToCopyFrom });
+        const meta = await readSavedPhoto(pathToCopyFrom, () =>
+          invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: pathToCopyFrom }),
+        );
         if (meta?.adjustments && !meta.adjustments.is_null) {
           sourceAdjustments = normalizeLoadedAdjustments(meta.adjustments);
         }
@@ -827,12 +844,12 @@ export function useEditorActions() {
     if (!isCurrent()) return;
     const source = sourceAdjustments ? structuredClone(sourceAdjustments) : null;
     const file = library.imageList.find((item) => item.path === pathToCopyFrom);
-    const isRaw = editorSource ? selectedImage.isRaw : (file?.is_raw ?? isRawPath(pathToCopyFrom));
+    const isRaw = readyImage ? readyImage.isRaw : (file?.is_raw ?? isRawPath(pathToCopyFrom));
     let defaults: Adjustments;
     try {
       defaults = await createResetAdjustmentsWithLensDefaults(
-        editorSource
-          ? selectedImage
+        readyImage
+          ? readyImage
           : {
               path: pathToCopyFrom,
               width: 0,
@@ -917,13 +934,13 @@ export function useEditorActions() {
         pathsToUpdate,
         (batch) =>
           invoke<BatchSidecarResult | undefined>(Invokes.ApplyAdjustmentsToPaths, {
-            paths: pathsToUpdate,
             adjustments: adjustmentsToApply,
             ...batch,
           }),
         true,
       );
       if (openPath) {
+        forgetCleanEditorDraft();
         joinBatchEdit(edit, () =>
           setAdjustments(
             normalizeLensPolicyVersion(

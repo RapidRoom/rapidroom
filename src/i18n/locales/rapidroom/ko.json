@@ -361,6 +361,7 @@
     "viewer": {
       "windowTitle": "RapidRoom 뷰어"
     },
+    "changeSkippedLoading": "사진을 아직 여는 중이라 아무것도 변경하지 않았습니다. 다 불러온 뒤에 다시 시도하세요.",
     "pasteSkippedLoading": "아직 여는 중인 사진에는 붙여넣지 않았습니다. 다 불러온 뒤에 다시 붙여넣으세요.",
     "toasts": {
       "embeddedPreview": "RapidRoom이 이 RAW 파일을 디코딩하지 못해 카메라에 포함된 JPEG 미리보기를 표시하고 편집하고 있습니다. 실제 RAW보다 화질이 낮고 편집 여유도 적습니다."
@@ -473,6 +474,7 @@
   "library": {
     "keywordListUnreadable": "키워드 목록 {{file}}을(를) 읽을 수 없습니다. 복구할 때까지 키워드를 편집할 수 없고, 내보낸 파일에 키워드가 들어가지 않으며, .xmp 파일이 업데이트되지 않습니다. 이 파일을 삭제하면 비공개 키워드가 모두 공개됩니다.",
     "keywordPhotosSkipped": "이전 키워드 “{{name}}”이(가) 아직 남아 있는 사진: {{photos}}장. 변경할 수 없었거나 드라이브가 연결되어 있지 않습니다. 이전 키워드의 설정은 유지됩니다. 드라이브를 연결한 다음 이전 키워드를 새 키워드에 병합하거나 삭제하세요.",
+    "changedCopiesStay": "복사한 뒤 변경되어 그대로 둡니다: {{names}}",
     "smartAlbums": {
       "saveCurrent": "현재 필터를 스마트 앨범으로 저장",
       "saveUnavailable": "현재 보기를 스마트 앨범으로 저장하려면 폴더를 여세요",
@@ -639,6 +641,11 @@
       "useValues": "{{app}}의 값 사용",
       "valuesDiffer_other": "사진 {{count}}장의 평점, 플래그, 라벨, 텍스트 또는 위치가 RapidRoom과 {{app}}에서 서로 다릅니다.",
       "keepSyncedTooltip": "Lightroom에서 이 카탈로그가 닫혀 있을 때마다 RapidRoom이 변경 사항을 가져옵니다. Lightroom에 RapidRAW 플러그인을 설치하면 여기서 한 변경도 카탈로그로 돌아갑니다."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: 사진이 이동되었거나 삭제되었습니다"
+      }
     }
   },
   "lightroomWorkspace": {
@@ -1104,6 +1111,8 @@
         "auto": "자동"
       },
       "ffmpegDesc": "비디오와 오디오를 디코딩하고 인코딩합니다. RapidRoom에는 자체 사본이 포함되어 있습니다.",
+      "renderScaleHalf": "0.50x (절반)",
+      "renderScaleNative": "1.0x (네이티브)",
       "restartRequired": "변경 사항을 적용하려면 RapidRoom을 다시 시작하세요."
     },
     "tagging": {

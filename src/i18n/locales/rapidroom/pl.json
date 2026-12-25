@@ -402,6 +402,7 @@
     "viewer": {
       "windowTitle": "Przeglądarka RapidRoom"
     },
+    "changeSkippedLoading": "Zdjęcie jeszcze się otwiera, więc nic nie zmieniono. Spróbuj ponownie, gdy się wczyta.",
     "pasteSkippedLoading": "Nie wklejono do zdjęcia, które jeszcze się otwiera. Wklej ponownie, gdy się wczyta.",
     "toasts": {
       "embeddedPreview": "RapidRoom nie mógł zdekodować tego pliku RAW, więc widzisz i edytujesz osadzony podgląd JPEG z aparatu. Spodziewaj się niższej jakości i mniejszego zapasu do edycji niż w prawdziwym pliku RAW."
@@ -524,6 +525,7 @@
   "library": {
     "keywordListUnreadable": "Nie można odczytać listy słów kluczowych {{file}}. Dopóki nie zostanie naprawiona, nie można edytować słów kluczowych, eksporty nie otrzymują słów kluczowych, a pliki .xmp nie są aktualizowane. Usunięcie tego pliku sprawi, że wszystkie prywatne słowa kluczowe staną się publiczne.",
     "keywordPhotosSkipped": "Zdjęcia, które nadal mają stare słowo kluczowe „{{name}}”: {{photos}}. Nie można było ich zmienić albo ich dysk nie jest podłączony. Stare słowo kluczowe zachowuje swoje ustawienia. Podłącz dysk, a następnie scal stare słowo kluczowe z nowym albo je usuń.",
+    "changedCopiesStay": "Zmieniono po skopiowaniu, więc pozostaje: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Zapisz bieżące filtry jako album inteligentny",
       "saveUnavailable": "Otwórz folder, aby zapisać jego bieżący widok jako album inteligentny",
@@ -729,6 +731,11 @@
       "valuesDiffer_one": "{{count}} zdjęcie ma różne oceny, flagi, etykiety, teksty lub lokalizacje w RapidRoom i {{app}}.",
       "valuesDiffer_other": "{{count}} zdjęcia ma różne oceny, flagi, etykiety, teksty lub lokalizacje w RapidRoom i {{app}}.",
       "keepSyncedTooltip": "RapidRoom pobiera zmiany z tego katalogu, gdy tylko Lightroom ma go zamkniętego. Z wtyczką RapidRAW w Lightroomie zmiany wprowadzone tutaj również wracają do katalogu."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: zdjęcia zostały przeniesione lub usunięte"
+      }
     }
   },
   "lightroomWorkspace": {
@@ -1202,6 +1209,8 @@
         "enableAutoLensCorrection": "Domyślnie używaj automatycznej korekcji obiektywu"
       },
       "ffmpegDesc": "Dekoduje i koduje wideo oraz dźwięk. RapidRoom ma własną kopię.",
+      "renderScaleHalf": "0.50x (Połowa)",
+      "renderScaleNative": "1.0x (Natywna)",
       "restartRequired": "Uruchom ponownie RapidRoom, aby zastosować te zmiany."
     },
     "tagging": {
@@ -1384,7 +1393,7 @@
     "types": {
       "clone": "Stempel",
       "heal": "Naprawa",
-      "luminance": "Luminancja",
+      "luminance": "Lumi\u00adnancja",
       "polygon": "Wielokąt"
     }
   },

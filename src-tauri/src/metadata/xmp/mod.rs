@@ -1,4 +1,4 @@
-mod fields;
+pub(crate) mod fields;
 #[cfg(test)]
 pub(crate) mod rapidroom_tests;
 mod rdf;
@@ -26,7 +26,7 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 pub use fields::LABEL_COLOURS;
-pub use writer::{flush_pending, schedule_keyword_rewrite, schedule_write};
+pub use writer::{flush_pending, schedule_keyword_rewrite, schedule_write, settle_writes};
 
 fn extract_list(content: &str, key: rdf::Key) -> Vec<String> {
     rdf::parse(content)

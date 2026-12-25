@@ -3,12 +3,14 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useLibraryStore } from '../store/useLibraryStore';
+import { flagMedia, labelMedia, rateMedia, usePoolMetadata } from '../components/video/mediaPool/poolMetadata';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
 import { mockCommand, resetTauriMock } from '../test/tauriMock';
 import { Invokes } from '../types/invokes';
 import { ImageFlag, type ImageFile } from '../types/library';
 import { LibraryViewMode, type AppSettings } from '../types/settings';
+import type { MediaRef } from '../types/video';
 import { setPhotoFlags } from '../utils/libraryOps';
 import { forgetLibraryChanges, undoLibraryChange } from '../utils/libraryUndo';
 import { useAppNavigation } from './useAppNavigation';
@@ -169,6 +171,100 @@ it('a folder sorted by capture date keeps changes made while the dates are read'
   dates({});
   await settle();
   expect(shown()).toEqual(NEW);
+});
+
+it('a folder sorted by capture date drops a change whose write failed while the dates were read', async () => {
+  useLibraryStore.setState({ sortCriteria: { key: 'date_taken', order: 'asc' } });
+  mockCommand('read_sort_values', () => ({}));
+  let dates!: (value: unknown) => void;
+  mockCommand(Invokes.ReadExifForPaths, () => new Promise((resolve) => (dates = resolve)));
+  await change();
+  void navigation.handleSelectSubfolder('/photos', false, undefined, false, true);
+  await answer(Invokes.ListImagesInDir, [photo(OLD)]);
+  for (const write of WRITES) {
+    (await take(write)).fail();
+    await settle();
+  }
+  dates({});
+  await settle();
+  expect(shown()).toEqual(OLD);
+});
+
+it.each(['during', 'after'])('a folder read again %s a write of the media pool keeps its values', async (when) => {
+  void navigation.handleSelectSubfolder('/photos', false, undefined, false, true);
+  const listing = await take(Invokes.ListImagesInDir);
+  rateMedia([PATH], 5);
+  flagMedia([PATH], ImageFlag.Pick);
+  const labelled = labelMedia([PATH], 'blue');
+  await answer(Invokes.SetColorLabelForPaths);
+  await labelled;
+  if (when === 'after') for (const write of WRITES.slice(0, 2)) await answer(write);
+  listing.answer([photo(OLD)]);
+  await settle();
+  expect(shown()).toEqual(NEW);
+});
+
+it('a write of the media pool that failed is taken back', async () => {
+  rateMedia([PATH], 5);
+  expect(shown()).toMatchObject({ rating: 5, flag: null });
+  (await take(Invokes.SetRatingForPaths)).fail();
+  await settle();
+  expect(shown()).toEqual(OLD);
+});
+
+it('a refused write of a clip whose folder was not shown puts back what the pool knew', async () => {
+  const path = '/clips/b.MP4';
+  const media = [{ id: 'b', path, kind: 'video' }] as MediaRef[];
+  let clips!: ReturnType<typeof usePoolMetadata>['files'];
+  function Pool() {
+    clips = usePoolMetadata(media, false).files;
+    return null;
+  }
+  await act(async () => root.render(createElement(Pool)));
+  await answer(Invokes.GetAlbumImages, [{ ...photo(OLD), path }]);
+
+  rateMedia([path], 5);
+  void labelMedia([path], 'blue');
+  await answer(Invokes.SetColorLabelForPaths);
+  (await take(Invokes.SetRatingForPaths)).fail();
+  await settle();
+  expect(clips[path]).toMatchObject({ rating: 2, flag: ImageFlag.Reject, label: 'blue' });
+
+  rateMedia([path], 5);
+  flagMedia([path], ImageFlag.Pick);
+  void navigation.handleSelectSubfolder('/clips', false, undefined, false, true);
+  await answer(Invokes.ListImagesInDir, [{ ...photo(OLD), path }]);
+  for (const write of WRITES.slice(0, 2)) {
+    (await take(write)).fail();
+    await settle();
+  }
+  const { imageList, imageRatings } = useLibraryStore.getState();
+  expect(imageRatings[path]).toBe(2);
+  expect(imageList[0].flag).toBe(ImageFlag.Reject);
+  expect(clips[path]).toMatchObject({ rating: 2, flag: ImageFlag.Reject });
+});
+
+it('a clip rated while the media pool still reads its values keeps the new rating', async () => {
+  const path = '/clips/c.MP4';
+  const media = [{ id: 'c', path, kind: 'video' }] as MediaRef[];
+  let clips!: ReturnType<typeof usePoolMetadata>['files'];
+  function Pool() {
+    clips = usePoolMetadata(media, false).files;
+    return null;
+  }
+  await act(async () => root.render(createElement(Pool)));
+  const reading = await take(Invokes.GetAlbumImages);
+  rateMedia([path], 5);
+  await answer(Invokes.SetRatingForPaths);
+  reading.answer([{ ...photo(OLD), path }]);
+  await settle();
+  expect(clips[path].rating).toBe(5);
+});
+
+it('a label set in the media pool replaces the old one in the grid', async () => {
+  void labelMedia([PATH], 'blue');
+  await answer(Invokes.SetColorLabelForPaths);
+  expect(shown()).toMatchObject({ label: 'blue', tags: ['tree', 'color:blue'] });
 });
 
 it('values read later keep a write that was running', async () => {

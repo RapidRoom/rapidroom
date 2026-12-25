@@ -1,0 +1,13 @@
+{
+  "id": "undo-rename-keeps-new-rating",
+  "title": "Undoing a rename keeps the rating and edits made since",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A photo without a rating or edits that was renamed, then rated or edited, lost them when the rename was undone: the new .rrdata and .xmp files stayed behind under the new name. The undo now also moves the .rrdata, .xmp, .rrexif and history files and the virtual copies saved for the photo since the rename. A file that belongs to another photo with the same name stays where it is, and the undo stops before it touches anything if one of the old names is taken."
+}

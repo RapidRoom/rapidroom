@@ -364,6 +364,7 @@
         "none": "Puan yok"
       }
     },
+    "changeSkippedLoading": "Fotoğraf hâlâ açılıyor, bu yüzden hiçbir şey değiştirilmedi. Yüklendiğinde yeniden deneyin.",
     "pasteSkippedLoading": "Hâlâ açılmakta olan fotoğrafa yapıştırılmadı. Yüklendiğinde yeniden yapıştırın.",
     "presets": {
       "applied": "Uygulanan ön ayar",
@@ -494,7 +495,7 @@
     "selectPhoto": "Geçmişini görmek için Düzenleyicide bir fotoğraf açın.",
     "snapshotActions": "Anlık görüntü işlemleri",
     "snapshotName": "Anlık görüntü adı",
-    "snapshots": "Anlık Görüntüler",
+    "snapshots": "Kayıtları",
     "steps": "Düzenleme adımları",
     "system": "Sistem",
     "title": "Geçmiş",
@@ -512,6 +513,7 @@
   "library": {
     "keywordListUnreadable": "Anahtar kelime listesi {{file}} okunamıyor. Onarılana kadar anahtar kelimeler düzenlenemez, dışa aktarılan dosyalara anahtar kelime yazılmaz ve .xmp dosyaları güncellenmez. Dosyayı kaldırmak tüm özel anahtar kelimeleri herkese açık hale getirir.",
     "keywordPhotosSkipped": "Eski “{{name}}” anahtar kelimesini hâlâ taşıyan fotoğraflar: {{photos}}. Değiştirilemediler ya da sürücüleri bağlı değil. Eski anahtar kelime ayarlarını korur. Sürücüyü bağlayın, ardından eski anahtar kelimeyi yenisiyle birleştirin ya da silin.",
+    "changedCopiesStay": "Kopyalandıktan sonra değiştirildiği için kalıyor: {{names}}",
     "aiSearch": {
       "button": "Açıklamaya göre ara",
       "buttonTooltip": "Cihazdaki yapay zekâ ile açıklamaya göre ara (Shift+Enter)",
@@ -689,6 +691,11 @@
       "valuesDiffer_one": "{{count}} fotoğrafın puanları, bayrakları, etiketleri, metinleri veya konumları RapidRoom ile {{app}} arasında farklı.",
       "valuesDiffer_other": "{{count}} fotoğrafın puanları, bayrakları, etiketleri, metinleri veya konumları RapidRoom ile {{app}} arasında farklı.",
       "keepSyncedTooltip": "RapidRoom, Lightroom bu kataloğu kapattığında katalogdaki değişiklikleri alır. Lightroom'daki RapidRAW eklentisiyle burada yapılan değişiklikler de kataloğa geri yazılır."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: fotoğraflar taşınmış veya silinmiş"
+      }
     }
   },
   "lightroomWorkspace": {
@@ -734,7 +741,7 @@
   },
   "masks": {
     "types": {
-      "liquify": "Sıvılaştırma",
+      "liquify": "Sıvı\u00adlaştırma",
       "polygon": "Çokgen"
     }
   },
@@ -1205,6 +1212,8 @@
         "enableAutoLensCorrection": "Varsayılan olarak otomatik lens düzeltme kullan"
       },
       "ffmpegDesc": "Video ve sesi çözer ve kodlar. RapidRoom kendi kopyasını içerir.",
+      "renderScaleHalf": "0.50x (Yarım)",
+      "renderScaleNative": "1.0x (Yerel)",
       "restartRequired": "Bu değişiklikleri uygulamak için RapidRoom'u yeniden başlatın."
     },
     "thanks": {

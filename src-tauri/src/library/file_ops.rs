@@ -60,7 +60,7 @@ pub fn preview_rename_files(
     rapidroom_file_ops::preview_rename_files(paths, name_template, options)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rename_files(
     paths: Vec<String>,
     name_template: String,
@@ -75,7 +75,7 @@ pub fn get_last_rename(app_handle: AppHandle) -> Option<UndoInfo> {
     rapidroom_file_ops::get_last_rename(app_handle)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> {
     rapidroom_file_ops::undo_last_rename(app_handle)
 }
@@ -252,7 +252,7 @@ pub(crate) fn copy_entry(app_handle: &AppHandle, source: &Path, dest: &Path) -> 
     fs::copy(source, dest).map(drop).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn duplicate_file(
     path: String,
     target_album_id: Option<String>,
@@ -335,7 +335,7 @@ pub async fn move_files(
     source_paths: Vec<String>,
     destination_folder: String,
     app_handle: AppHandle,
-) -> Result<rapidroom_file_ops::MoveOutcome, String> {
+) -> Result<rapidroom_file_ops::move_undo::MovedFiles, String> {
     crate::video::project_files::settle_writes(&source_paths)?;
     // Immich placeholders are downloaded before they are moved (upstream).
     let sources: HashSet<PathBuf> = source_paths
@@ -351,18 +351,27 @@ pub async fn move_files(
         .map_err(|e| e.to_string())?
         .join("move-receipts");
     tauri::async_runtime::spawn_blocking(move || {
-        rapidroom_file_ops::move_files_and_update_references(
+        let albums = crate::library::albums::stored_albums(&app_handle).unwrap_or_default();
+        let move_with = || {
+            rapidroom_file_ops::move_files_and_update_references(
+                &source_paths,
+                &destination_folder,
+                &receipts,
+                |renames| {
+                    crate::library::albums::sync_album_path_changes_checked(
+                        &app_handle,
+                        Some(renames),
+                        None,
+                        None,
+                    )
+                },
+            )
+        };
+        rapidroom_file_ops::move_undo::note_merged(
             &source_paths,
             &destination_folder,
-            &receipts,
-            |renames| {
-                crate::library::albums::sync_album_path_changes_checked(
-                    &app_handle,
-                    Some(renames),
-                    None,
-                    None,
-                )
-            },
+            &albums.unwrap_or_default(),
+            move_with,
         )
     })
     .await
@@ -421,25 +430,25 @@ pub fn show_in_finder(path: String) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_files_from_disk(
     paths: Vec<String>,
     app_handle: AppHandle,
 ) -> Result<DeleteOutcome, String> {
     crate::library::sidecars::ensure_online(&paths)?;
-    crate::video::project_files::settle_writes(&paths)?;
+    let _action = crate::library::rapidroom_file_actions::begin_removal(&paths)?;
     let paths = crate::integrations::immich::trash_remote(&app_handle, paths, false)?;
     let (files, deletions) = rapidroom_file_ops::plan_file_deletions(paths)?;
     trash_planned_files(&app_handle, files, deletions)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_files_with_associated(
     paths: Vec<String>,
     app_handle: AppHandle,
 ) -> Result<DeleteOutcome, String> {
     crate::library::sidecars::ensure_online(&paths)?;
-    crate::video::project_files::settle_writes(&paths)?;
+    let _action = crate::library::rapidroom_file_actions::begin_removal(&paths)?;
     let paths = crate::integrations::immich::trash_remote(&app_handle, paths, true)?;
     let (files, deletions) = rapidroom_file_ops::plan_associated_deletions(&paths)?;
     trash_planned_files(&app_handle, files, deletions)

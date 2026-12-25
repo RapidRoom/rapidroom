@@ -527,6 +527,10 @@
     @apply text-text-primary font-sans select-none;
   }
 
+  select {
+    color-scheme: var(--app-color-scheme);
+  }
+
   *:focus:not(:focus-visible) {
     outline: none !important;
   }
@@ -535,6 +539,11 @@
     /* Keep keyboard focus visible over component outline utilities. */
     outline: 2px solid color-mix(in srgb, var(--color-accent) 30%, var(--color-text-primary)) !important;
     outline-offset: 2px;
+  }
+
+  /* A clicked photo keeps the focus while the arrow keys move the selection: no second frame around it. */
+  [data-bench-id='thumbnail']:not([data-classic-state='selected']):focus-visible {
+    outline: none !important;
   }
 
   .enable-color-transitions *,

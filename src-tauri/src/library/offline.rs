@@ -124,7 +124,10 @@ const BLOCKED_COMMANDS: &[&str] = &[
     "snapshot_update",
     "start_background_indexing",
     "tether_capture",
+    "undo_copied_files",
+    "undo_copied_folder",
     "undo_jpeg_metadata_write",
+    "undo_merged_moves",
     "update_exif_fields",
     "video_export",
     "video_export_frame",
@@ -142,6 +145,7 @@ const WHOLE_FOLDER_COMMANDS: &[&str] = &[
     "delete_folder_permanently",
     "move_folder",
     "rename_folder",
+    "undo_copied_folder",
 ];
 
 static SNAPSHOT_WRITES: Mutex<()> = Mutex::new(());

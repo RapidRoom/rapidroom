@@ -400,6 +400,7 @@
     "viewer": {
       "windowTitle": "Visor de RapidRoom"
     },
+    "changeSkippedLoading": "La foto todavía se está abriendo y no se ha cambiado nada. Vuelve a intentarlo cuando se haya cargado.",
     "pasteSkippedLoading": "No se ha pegado nada en la foto que todavía se está abriendo. Vuelve a pegar cuando se haya cargado.",
     "toasts": {
       "embeddedPreview": "RapidRoom no pudo decodificar este archivo RAW, así que estás viendo y editando la vista previa JPEG incrustada de la cámara. Espera menor calidad y menos margen de edición que con un RAW real."
@@ -518,6 +519,7 @@
   "library": {
     "keywordListUnreadable": "No se puede leer la lista de palabras clave {{file}}. Hasta que se repare, no se pueden editar las palabras clave, las exportaciones no llevan palabras clave y los archivos .xmp no se actualizan. Si se elimina el archivo, todas las palabras clave privadas pasan a ser públicas.",
     "keywordPhotosSkipped": "Fotos que aún tienen la palabra clave antigua «{{name}}»: {{photos}}. No se pudieron cambiar o su unidad no está conectada. La palabra clave antigua conserva su configuración. Conecta la unidad y después combina la palabra clave antigua con la nueva, o elimínala.",
+    "changedCopiesStay": "Se modificó después de copiarlo, por eso se queda: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Guardar los filtros actuales como álbum inteligente",
       "saveUnavailable": "Abre una carpeta para guardar su vista actual como álbum inteligente",
@@ -715,6 +717,11 @@
     },
     "duplicates": {
       "photos_one": "{{count}} foto"
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: las fotos se han movido o eliminado"
+      }
     }
   },
   "lightroomWorkspace": {
@@ -1180,6 +1187,8 @@
         "enableAutoLensCorrection": "Usar la corrección automática del objetivo por defecto"
       },
       "ffmpegDesc": "Decodifica y codifica vídeo y audio. RapidRoom incluye su propia copia.",
+      "renderScaleHalf": "0.50x (Mitad)",
+      "renderScaleNative": "1.0x (Nativa)",
       "restartRequired": "Reinicia RapidRoom para aplicar estos cambios."
     },
     "tagging": {
@@ -1367,10 +1376,10 @@
   },
   "masks": {
     "types": {
-      "depth": "Profundidad",
-      "luminance": "Luminancia",
+      "depth": "Profun\u00addidad",
+      "luminance": "Lumi\u00adnancia",
       "polygon": "Polígono",
-      "rectangle": "Rectángulo"
+      "rectangle": "Rectán\u00adgulo"
     }
   },
   "printProof": {

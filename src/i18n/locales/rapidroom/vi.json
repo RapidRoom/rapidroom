@@ -381,6 +381,7 @@
     "viewer": {
       "windowTitle": "Trình xem RapidRoom"
     },
+    "changeSkippedLoading": "Ảnh vẫn đang mở nên chưa có gì thay đổi. Hãy thử lại khi ảnh đã tải xong.",
     "pasteSkippedLoading": "Chưa dán vào ảnh đang mở dở. Hãy dán lại khi ảnh đã tải xong.",
     "toasts": {
       "embeddedPreview": "RapidRoom không giải mã được tệp RAW này, nên bạn đang xem và chỉnh ảnh JPEG xem trước nằm trong tệp. Chất lượng sẽ thấp hơn và ít dư địa chỉnh hơn RAW thật."
@@ -490,6 +491,7 @@
   "library": {
     "keywordListUnreadable": "Không đọc được danh sách từ khóa {{file}}. Cho đến khi nó được sửa, không sửa được từ khóa, ảnh xuất không có từ khóa và tệp .xmp không được cập nhật. Xoá tệp này sẽ làm mọi từ khóa riêng tư trở thành công khai.",
     "keywordPhotosSkipped": "Các ảnh vẫn còn từ khóa cũ “{{name}}”: {{photos}}. Không thể thay đổi chúng, hoặc ổ đĩa chứa chúng chưa được kết nối. Từ khóa cũ vẫn giữ thiết lập của nó. Hãy kết nối ổ đĩa, rồi gộp từ khóa cũ vào từ khóa mới, hoặc xoá nó.",
+    "changedCopiesStay": "Đã thay đổi sau khi sao chép nên được giữ lại: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Lưu bộ lọc hiện tại thành album thông minh",
       "saveUnavailable": "Mở một thư mục để lưu chế độ xem hiện tại thành album thông minh",
@@ -657,6 +659,11 @@
       "useValues": "Dùng các giá trị từ {{app}}",
       "valuesDiffer_other": "{{count}} ảnh có đánh giá, đánh dấu, nhãn, văn bản hoặc vị trí khác nhau giữa RapidRoom và {{app}}.",
       "keepSyncedTooltip": "RapidRoom nhận các thay đổi của danh mục này mỗi khi Lightroom đã đóng nó. Khi cài plugin RapidRAW trong Lightroom, các thay đổi ở đây cũng được gửi về danh mục."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: ảnh đã bị di chuyển hoặc xóa"
+      }
     }
   },
   "lightroomWorkspace": {
@@ -1118,6 +1125,8 @@
         "baselineExposureDesc": "Tăng phơi sáng một mức cố định theo phơi sáng nền cho các chỉnh sửa cũ. Chỉnh sửa RAW mới hoặc vừa đặt lại dùng bù phơi sáng của máy ảnh/DNG thay cho mức tăng cố định này.",
         "enableAutoLensCorrection": "Mặc định tự sửa lỗi ống kính"
       },
+      "renderScaleHalf": "0.50x (Một nửa)",
+      "renderScaleNative": "1.0x (Gốc)",
       "wgpu": "Kết xuất trực tiếp WGPU",
       "ffmpegDesc": "Giải mã và mã hoá video, âm thanh. RapidRoom có sẵn bản riêng.",
       "restartRequired": "Khởi động lại RapidRoom để áp dụng thay đổi."

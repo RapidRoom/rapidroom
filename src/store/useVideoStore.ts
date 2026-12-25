@@ -26,6 +26,7 @@ import {
 } from '../types/video';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { forgetSentPatches, loadImage } from '../utils/backendPayload';
+import { libraryMetadataWritesSaved } from '../utils/libraryMetadataWrites';
 import { sameAdjustmentValue as isSameValue } from '../utils/editHistory';
 import { animateLook, lookTimeOf, recordLookEdit } from '../utils/video/lookAnimation';
 import type { WhiteBalance } from '../utils/whiteBalance';
@@ -1556,6 +1557,7 @@ const followProjectPath = async <T>(
   const open = session?.kind === 'project' ? session : null;
   const index = open ? paths.findIndex((path) => isWithin(open.path, path)) : -1;
   if (open) await saveProject.flush();
+  await libraryMetadataWritesSaved();
   const result = await change();
   const moved = index >= 0 ? movedTo(result, index) : undefined;
   if (open && moved) moveProject(open, moved + open.path.slice(paths[index].length));
@@ -1572,9 +1574,11 @@ const followProjectPath = async <T>(
 export const followProjectRename = (paths: Array<string>, rename: () => Promise<Array<string>>) =>
   followProjectPath(paths, rename, (renamed, index) => renamed[index]);
 
-interface MoveOutcome {
+export interface MoveOutcome {
   moved: Record<string, string>;
   error: string | null;
+  /** By old path: photos that the target folder already held. The backend's note for the undo. */
+  merged?: Record<string, unknown>;
 }
 
 let projectMoveQueue: Promise<unknown> = Promise.resolve();
@@ -1588,6 +1592,7 @@ export const followProjectMove = (paths: Array<string>, move: () => Promise<Move
       movingProjectSources = paths;
       try {
         await saving;
+        await libraryMetadataWritesSaved();
         const outcome = await move();
         const retarget = (path: string) => {
           const source = Object.keys(outcome.moved).find((source) => isWithin(path, source));
@@ -1615,6 +1620,7 @@ const isOpenWithin = (paths: Array<string>) => {
 
 export const followProjectCopy = async <T>(paths: Array<string>, copy: () => Promise<T>) => {
   if (isOpenWithin(paths)) await saveProject.flush();
+  await libraryMetadataWritesSaved();
   return copy();
 };
 
@@ -1628,6 +1634,7 @@ export const followProjectDelete = async (
     saveProject.cancel();
     closeVideoSession();
   }
+  await libraryMetadataWritesSaved();
   await remove();
   markOffline(deleted());
   void refreshRecentProjects();

@@ -395,6 +395,7 @@
     "viewer": {
       "windowTitle": "Visionneuse RapidRoom"
     },
+    "changeSkippedLoading": "La photo est encore en cours d'ouverture, rien n'a été modifié. Réessayez une fois qu'elle est chargée.",
     "pasteSkippedLoading": "Le collage n'a pas été appliqué à la photo encore en cours d'ouverture. Collez à nouveau une fois qu'elle est chargée.",
     "toasts": {
       "embeddedPreview": "RapidRoom n'a pas pu décoder ce fichier RAW : vous voyez et modifiez l'aperçu JPEG intégré de l'appareil. Attendez-vous à une qualité inférieure et à moins de latitude d'édition qu'avec un vrai RAW."
@@ -489,7 +490,7 @@
     "selectPhoto": "Ouvrez une photo dans l'éditeur pour voir son historique.",
     "snapshotActions": "Actions sur l'instantané",
     "snapshotName": "Nom de l'instantané",
-    "snapshots": "Instantanés",
+    "snapshots": "Clichés",
     "steps": "Étapes de retouche",
     "system": "Système",
     "title": "Historique",
@@ -516,6 +517,7 @@
   "library": {
     "keywordListUnreadable": "La liste de mots-clés {{file}} est illisible. Tant qu'elle n'est pas réparée, les mots-clés ne peuvent pas être modifiés, les exports n'en reçoivent aucun et les fichiers .xmp ne sont pas mis à jour. Supprimer ce fichier rend publics tous les mots-clés privés.",
     "keywordPhotosSkipped": "Photos qui ont encore l'ancien mot-clé « {{name}} » : {{photos}}. Elles n'ont pas pu être modifiées, ou leur lecteur n'est pas connecté. L'ancien mot-clé conserve ses paramètres. Connectez le lecteur, puis fusionnez l'ancien mot-clé avec le nouveau, ou supprimez-le.",
+    "changedCopiesStay": "Modifié après la copie, donc conservé : {{names}}",
     "smartAlbums": {
       "saveCurrent": "Enregistrer les filtres actuels comme album dynamique",
       "saveUnavailable": "Ouvrez un dossier pour enregistrer sa vue actuelle comme album dynamique",
@@ -709,6 +711,11 @@
       "valuesDiffer_one": "{{count}} photo a des notes, marqueurs, libellés, textes ou lieux différents dans RapidRoom et {{app}}.",
       "valuesDiffer_other": "{{count}} photos ont des notes, marqueurs, libellés, textes ou lieux différents dans RapidRoom et {{app}}.",
       "keepSyncedTooltip": "RapidRoom reprend les modifications de ce catalogue dès que Lightroom l’a fermé. Avec le module RapidRAW dans Lightroom, les modifications faites ici reviennent aussi dans le catalogue."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}} : les photos ont été déplacées ou supprimées"
+      }
     }
   },
   "lightroomWorkspace": {
@@ -1177,6 +1184,8 @@
         "performance": "Performances"
       },
       "ffmpegDesc": "Décode et encode la vidéo et l'audio. RapidRoom fournit sa propre copie.",
+      "renderScaleHalf": "0.50x (Moitié)",
+      "renderScaleNative": "1.0x (Natif)",
       "restartRequired": "Redémarrez RapidRoom pour appliquer ces modifications."
     },
     "tagging": {
