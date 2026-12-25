@@ -965,10 +965,7 @@
       "deghostMedium": "보통",
       "deghostHigh": "높음",
       "showGhosts": "고스트 영역 표시",
-      "showGhostsHint": "움직이는 피사체를 더 적은 사진에서 가져오는 부분을 빨간색으로 표시합니다.",
-      "reference": "기준 사진",
-      "referenceAuto": "자동",
-      "referenceHint": "움직이는 피사체는 가능한 한 이 사진에서 가져옵니다."
+      "showGhostsHint": "움직이는 피사체를 더 적은 사진에서 가져오는 부분을 빨간색으로 표시합니다."
     }
   },
   "permanentDelete": {

@@ -1,12 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { HDR_DEGHOST_LEVELS, HdrBracketPhoto, HdrSettings } from '../../types/library';
+import { HDR_DEGHOST_LEVELS, HdrSettings } from '../../types/library';
 import { TextVariants } from '../../types/typography';
-import Dropdown from '../ui/Dropdown';
 import SegmentedControl from '../ui/SegmentedControl';
 import Switch from '../ui/Switch';
 import Text from '../ui/Text';
-
-const AUTOMATIC = '';
 
 const DEGHOST_LABELS = {
   off: 'modals.hdr.deghostOff',
@@ -15,20 +12,19 @@ const DEGHOST_LABELS = {
   high: 'modals.hdr.deghostHigh',
 } as const;
 
-const photoLabel = ({ path, ev }: HdrBracketPhoto) =>
-  `${path.split(/[\\/]/).pop()} (${ev > 0 ? '+' : ev < 0 ? '−' : ''}${Math.abs(ev)} EV)`;
-
-interface HdrOptionProps {
+interface HdrDeghostOptionsProps {
   onChange(patch: Partial<HdrSettings>): void;
+  onShowGhostsChange(show: boolean): void;
   settings: HdrSettings;
+  showGhosts: boolean;
 }
 
-export function HdrDeghostOptions({
+export default function HdrDeghostOptions({
   onChange,
   onShowGhostsChange,
   settings,
   showGhosts,
-}: HdrOptionProps & { onShowGhostsChange(show: boolean): void; showGhosts: boolean }) {
+}: HdrDeghostOptionsProps) {
   const { t } = useTranslation();
   return (
     <>
@@ -48,32 +44,6 @@ export function HdrDeghostOptions({
         onChange={onShowGhostsChange}
         tooltip={t('modals.hdr.showGhostsHint')}
       />
-    </>
-  );
-}
-
-export function HdrReferenceOption({
-  bracket,
-  onChange,
-  settings,
-}: HdrOptionProps & { bracket: Array<HdrBracketPhoto> }) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <Text variant={TextVariants.heading} className="mb-2">
-        {t('modals.hdr.reference')}
-      </Text>
-      <Dropdown
-        options={[
-          { label: t('modals.hdr.referenceAuto'), value: AUTOMATIC },
-          ...bracket.map((photo) => ({ label: photoLabel(photo), value: photo.path })),
-        ]}
-        value={settings.reference ?? AUTOMATIC}
-        onChange={(path) => onChange({ reference: path || null })}
-      />
-      <Text variant={TextVariants.small} className="mt-2">
-        {t('modals.hdr.referenceHint')}
-      </Text>
     </>
   );
 }

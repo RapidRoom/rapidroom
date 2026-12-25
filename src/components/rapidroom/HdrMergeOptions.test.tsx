@@ -21,10 +21,7 @@ globalThis.ResizeObserver ??= class {
 
 const PREVIEW: MergePreview = {
   base64: 'data:image/jpeg;base64,RESULT',
-  bracket: [
-    { path: '/bracket/dark.arw', ev: -2 },
-    { path: '/bracket/middle.arw', ev: 0 },
-  ],
+  canDeghost: true,
   excludedCount: 0,
   height: 10,
   imageCount: 2,
@@ -80,17 +77,10 @@ const click = async (element: Element | null | undefined) => {
 };
 const picture = () => container.querySelector('img')?.getAttribute('src');
 
-it('sends the chosen strength and reference photo to the merge', async () => {
+it('sends the chosen strength to the merge', async () => {
   await show();
   await click(button('deghostHigh'));
-  expect(onSettingsChange).toHaveBeenLastCalledWith({ autoCrop: true, deghost: 'high', reference: null });
-  await click(button('referenceAuto'));
-  await click(button('dark.arw (−2 EV)'));
-  expect(onSettingsChange).toHaveBeenLastCalledWith({
-    autoCrop: true,
-    deghost: 'high',
-    reference: '/bracket/dark.arw',
-  });
+  expect(onSettingsChange).toHaveBeenLastCalledWith({ autoCrop: true, deghost: 'high' });
 });
 
 it('shows the ghost areas while the switch is on', async () => {
@@ -101,18 +91,17 @@ it('shows the ghost areas while the switch is on', async () => {
 });
 
 it('has no deghosting for photos that are not raws', async () => {
-  await show({ bracket: [], overlayBase64: null });
+  await show({ canDeghost: false, overlayBase64: null });
   expect(container.textContent).not.toContain('modals.hdr.deghost');
   expect(container.textContent).toContain('modals.merge.autoCrop');
 });
 
-it('starts the next merge with the last strength, but with the automatic reference', () => {
-  rememberHdrSettings({ autoCrop: false, deghost: 'low', reference: '/bracket/dark.arw' });
+it('starts the next merge with the last settings', () => {
+  rememberHdrSettings({ autoCrop: false, deghost: 'low' });
   openMergeModal('hdr', []);
   expect(useUIStore.getState().mergeModalState.settings).toEqual({
     autoCrop: false,
     deghost: 'low',
-    reference: null,
   } satisfies HdrSettings);
   localStorage.setItem('rapidroom.hdrMerge', '{"deghost":"extreme"}');
   openMergeModal('hdr', []);

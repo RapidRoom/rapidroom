@@ -3,7 +3,6 @@ use crate::decode::baseline_exposure::BaselineOptions;
 use crate::decode::formats::is_raw_file;
 use crate::library::sidecars::parse_virtual_path;
 use crate::merge::dng::{DngDescription, encode_linear_dng};
-use crate::merge::hdr::BracketPhoto;
 use crate::merge::panorama::projection::Projection;
 use crate::merge::raster::Raster;
 use crate::metadata::exif_processing::{read_exif_data_from_bytes, read_rrexif_sidecar};
@@ -123,7 +122,7 @@ pub struct MergePreview {
     pub excluded_count: usize,
     pub unaligned_count: usize,
     pub projection: Option<Projection>,
-    pub bracket: Vec<BracketPhoto>,
+    pub can_deghost: bool,
 }
 
 pub fn encode_jpeg_base64(image: &RgbImage) -> Result<String, String> {

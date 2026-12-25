@@ -1022,10 +1022,7 @@
       "deghostMedium": "Orta",
       "deghostHigh": "Yüksek",
       "showGhosts": "Hayalet Alanlarını Göster",
-      "showGhostsHint": "Kırmızı, hareketli nesnelerin daha az fotoğraftan alındığı yerleri gösterir.",
-      "reference": "Referans Fotoğraf",
-      "referenceAuto": "Otomatik",
-      "referenceHint": "Hareketli nesneler mümkün olduğunda bu fotoğraftan alınır."
+      "showGhostsHint": "Kırmızı, hareketli nesnelerin daha az fotoğraftan alındığı yerleri gösterir."
     }
   },
   "permanentDelete": {

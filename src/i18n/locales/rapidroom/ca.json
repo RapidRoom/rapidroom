@@ -1041,10 +1041,7 @@
       "deghostMedium": "Mitjana",
       "deghostHigh": "Alta",
       "showGhosts": "Mostra les zones fantasma",
-      "showGhostsHint": "El vermell marca on els elements en moviment es prenen de menys fotos.",
-      "reference": "Foto de referència",
-      "referenceAuto": "Automàtica",
-      "referenceHint": "Els elements en moviment es prenen d'aquesta foto quan és possible."
+      "showGhostsHint": "El vermell marca on els elements en moviment es prenen de menys fotos."
     }
   },
   "permanentDelete": {

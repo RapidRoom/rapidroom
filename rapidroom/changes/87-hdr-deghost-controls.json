@@ -1,6 +1,6 @@
 {
   "id": "hdr-deghost-controls",
-  "title": "HDR merge: choose how strongly ghosts are removed, see where, and pick the reference photo",
+  "title": "HDR merge: choose how strongly ghosts are removed and see where",
   "category": "feature",
   "landed": "2026-12-24",
   "authors": ["yojen7"],
@@ -9,6 +9,6 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "highlight": "**HDR merge controls:** remove ghosts Off, Low, Medium or High, see the affected areas in red, and choose which photo moving things come from.",
-  "notes": "For raw brackets. Medium is the previous automatic result and stays the default, with identical pixels. Changing a setting updates the preview without reading the raws again. The strength and Auto Crop are remembered for the next merge; the reference photo starts on Automatic each time. JPEG brackets are blended without ghost masks as before and don't show the controls."
+  "highlight": "**HDR merge controls:** remove ghosts Off, Low, Medium or High, and see the affected areas in red.",
+  "notes": "For raw brackets. Medium is the previous automatic result and stays the default, with identical pixels. High takes everything that moved from one photo and leaves out the correction of small movements, which can tear edges. Changing the strength updates the preview without reading the raws again. The strength and Auto Crop are remembered for the next merge. JPEG brackets are blended without ghost masks as before and don't show the controls."
 }

@@ -1006,10 +1006,7 @@
       "deghostMedium": "Mittel",
       "deghostHigh": "Hoch",
       "showGhosts": "Geisterbereiche anzeigen",
-      "showGhostsHint": "Rot markiert, wo bewegte Motive aus weniger Fotos stammen.",
-      "reference": "Referenzfoto",
-      "referenceAuto": "Automatisch",
-      "referenceHint": "Bewegte Motive stammen, wo möglich, aus diesem Foto."
+      "showGhostsHint": "Rot markiert, wo bewegte Motive aus weniger Fotos stammen."
     }
   },
   "permanentDelete": {

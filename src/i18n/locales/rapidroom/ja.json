@@ -982,10 +982,7 @@
       "deghostMedium": "中",
       "deghostHigh": "高",
       "showGhosts": "ゴースト領域を表示",
-      "showGhostsHint": "動く被写体をより少ない写真から取り込む部分を赤で示します。",
-      "reference": "基準の写真",
-      "referenceAuto": "自動",
-      "referenceHint": "動く被写体は、可能な限りこの写真から取り込まれます。"
+      "showGhostsHint": "動く被写体をより少ない写真から取り込む部分を赤で示します。"
     }
   },
   "permanentDelete": {

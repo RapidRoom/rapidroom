@@ -1018,10 +1018,7 @@
       "deghostMedium": "Gemiddeld",
       "deghostHigh": "Hoog",
       "showGhosts": "Schimgebieden tonen",
-      "showGhostsHint": "Rood geeft aan waar bewegende onderwerpen uit minder foto's komen.",
-      "reference": "Referentiefoto",
-      "referenceAuto": "Automatisch",
-      "referenceHint": "Bewegende onderwerpen komen waar mogelijk uit deze foto."
+      "showGhostsHint": "Rood geeft aan waar bewegende onderwerpen uit minder foto's komen."
     }
   },
   "permanentDelete": {

@@ -1066,10 +1066,7 @@
       "deghostMedium": "Średnia",
       "deghostHigh": "Wysoka",
       "showGhosts": "Pokaż obszary duchów",
-      "showGhostsHint": "Czerwony oznacza miejsca, w których ruchome obiekty pochodzą z mniejszej liczby zdjęć.",
-      "reference": "Zdjęcie odniesienia",
-      "referenceAuto": "Automatycznie",
-      "referenceHint": "Ruchome obiekty w miarę możliwości pochodzą z tego zdjęcia."
+      "showGhostsHint": "Czerwony oznacza miejsca, w których ruchome obiekty pochodzą z mniejszej liczby zdjęć."
     }
   },
   "permanentDelete": {

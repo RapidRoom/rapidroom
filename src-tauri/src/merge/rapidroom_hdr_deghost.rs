@@ -1,8 +1,7 @@
-//! Deghost strength, reference photo and ghost overlay of an HDR merge. The
+//! Deghost strength and ghost overlay of an HDR merge. The
 //! session keeps the small aligned sources, so a change never reads the raws again.
 use super::*;
 use image::RgbImage;
-use serde::Serialize;
 
 const OVERLAY_COLOR: [f32; 3] = [255.0, 40.0, 40.0];
 const OVERLAY_OPACITY: f32 = 0.6;
@@ -46,91 +45,60 @@ impl Deghost {
     }
 }
 
-/// A photo that can be the reference, darkest first, with its exposure relative
-/// to the automatic reference.
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct BracketPhoto {
-    pub path: String,
-    pub ev: f64,
-}
-
 /// What the masks are computed from.
 pub(super) struct Retune {
     sources: Vec<Source>,
-    /// EXIF exposure and position of every photo, relative to `automatic`.
-    poses: Vec<(f64, Matrix3<f64>)>,
-    automatic: usize,
+    /// The exposures before the merge refined them.
+    exposures: Vec<f64>,
     tuning: Option<GhostTuning>,
-    /// The local movement of each photo towards the current reference photo. It
-    /// is the slow part and the same for every strength.
+    /// The local movement of each photo towards the reference photo. It is the
+    /// slow part and the same for every strength.
     flows: Vec<Option<Arc<FlowField>>>,
 }
 
 impl Retune {
-    pub fn new(frames: &[Frame], sources: Vec<Source>, automatic: usize) -> Self {
+    pub fn new(frames: &[Frame], sources: Vec<Source>) -> Self {
         Retune {
             sources,
-            poses: frames.iter().map(|f| (f.exposure, f.transform)).collect(),
-            automatic,
+            exposures: frames.iter().map(|f| f.exposure).collect(),
             tuning: Deghost::default().tuning(),
             flows: Vec::new(),
         }
     }
 
-    /// The brightness always follows the automatic reference, so another
-    /// reference photo changes the moving parts and the framing only.
     pub fn merge(
         &mut self,
         frames: &mut [Frame],
         reference: usize,
         width: usize,
-        tuning: Option<GhostTuning>,
     ) -> (Merge, Raster) {
         merge_radiance(
             frames,
             &self.sources,
             reference,
-            self.automatic,
             width,
-            tuning,
+            self.tuning,
             &mut self.flows,
         )
     }
 
-    /// The frames as they were after the alignment, seen from `reference`.
-    fn aligned(&self, frames: &[Frame], reference: usize, width: usize) -> Option<Vec<Frame>> {
-        let back = self.poses[reference].1.try_inverse()?;
-        Some(
-            frames
-                .par_iter()
-                .zip(&self.sources)
-                .zip(&self.poses)
-                .enumerate()
-                .map(|(index, ((frame, source), &(exposure, transform)))| {
-                    let transform = if index == reference {
-                        Matrix3::identity()
-                    } else {
-                        transform * back
-                    };
-                    let scale = width as f64 / source.preview.width as f64;
-                    let (preview, valid) = align(
-                        source.preview.clone(),
-                        &scaled(&transform, scale),
-                        None,
-                        Interpolation::Bilinear,
-                    );
-                    Frame {
-                        path: frame.path.clone(),
-                        exposure,
-                        transform,
-                        flow: None,
-                        preview,
-                        valid,
-                    }
-                })
-                .collect(),
-        )
+    /// Takes the frames back to how they were after the alignment.
+    fn reset(&self, frames: &mut [Frame], width: usize) {
+        frames
+            .par_iter_mut()
+            .zip(&self.sources)
+            .zip(&self.exposures)
+            .for_each(|((frame, source), &exposure)| {
+                let scale = width as f64 / source.preview.width as f64;
+                (frame.preview, frame.valid) = align(
+                    source.preview.clone(),
+                    &scaled(&frame.transform, scale),
+                    None,
+                    Interpolation::Bilinear,
+                );
+                frame.exposure = exposure;
+                frame.flow = None;
+            });
     }
 }
 
@@ -146,36 +114,22 @@ fn tinted(display: &RgbImage, areas: &Raster) -> RgbImage {
 }
 
 impl HdrSession {
-    /// Merges the preview again if the deghosting or the reference photo changed.
-    pub(super) fn retune(&mut self, settings: &HdrSettings) {
-        let reference = settings
-            .reference
-            .as_ref()
-            .and_then(|path| self.frames.iter().position(|f| f.path == *path))
-            .unwrap_or(self.retune.automatic);
-        self.retune_with(reference, settings.deghost.tuning());
+    /// Merges the preview again if the deghosting changed.
+    pub(super) fn retune(&mut self, deghost: Deghost) {
+        let tuning = deghost.tuning();
+        if !self.can_deghost() || tuning == self.retune.tuning {
+            return;
+        }
+        self.retune.tuning = tuning;
+        self.retune.reset(&mut self.frames, self.width);
+        (self.merge, self.merged_preview) =
+            self.retune
+                .merge(&mut self.frames, self.reference, self.width);
     }
 
-    pub(super) fn retune_with(&mut self, reference: usize, tuning: Option<GhostTuning>) {
-        if matches!(self.merge, Merge::Fusion)
-            || (reference == self.reference && tuning == self.retune.tuning)
-        {
-            return;
-        }
-        let Some(mut frames) = self.retune.aligned(&self.frames, reference, self.width) else {
-            return;
-        };
-        if reference != self.reference {
-            self.retune.flows.clear();
-        }
-        let (merge, merged_preview) = self
-            .retune
-            .merge(&mut frames, reference, self.width, tuning);
-        self.frames = frames;
-        self.reference = reference;
-        self.merge = merge;
-        self.merged_preview = merged_preview;
-        self.retune.tuning = tuning;
+    /// Photos that aren't raws are blended without ghost masks.
+    pub(super) fn can_deghost(&self) -> bool {
+        matches!(self.merge, Merge::Radiance { .. })
     }
 
     /// How much is left out of the merge at each preview pixel, over all photos.
@@ -200,21 +154,6 @@ impl HdrSession {
             return Ok(None);
         };
         encode_jpeg_base64(&tinted(display, &crop(&areas, rect))).map(Some)
-    }
-
-    /// Empty when the photos aren't raws: those are blended without ghost masks.
-    pub(super) fn bracket(&self) -> Vec<BracketPhoto> {
-        if matches!(self.merge, Merge::Fusion) {
-            return Vec::new();
-        }
-        self.frames
-            .iter()
-            .zip(&self.retune.poses)
-            .map(|(frame, (exposure, _))| BracketPhoto {
-                path: frame.path.clone(),
-                ev: (exposure.log2() * 10.0).round() / 10.0,
-            })
-            .collect()
     }
 }
 

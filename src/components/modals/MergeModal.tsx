@@ -36,7 +36,7 @@ import {
   PanoramaSettings,
 } from '../../types/library';
 import { MergeModalState, useModalGate } from '../../store/useUIStore';
-import { HdrDeghostOptions, HdrReferenceOption } from '../rapidroom/HdrMergeOptions';
+import HdrDeghostOptions from '../rapidroom/HdrMergeOptions';
 
 const SETTINGS_COMMIT_DELAY_MS = 250;
 
@@ -342,7 +342,7 @@ export default function MergeModal({
   ];
 
   const renderHdrOptions = (hdr: HdrSettings) => [
-    ...(preview?.bracket?.length
+    ...(preview?.canDeghost
       ? [
           <div key="deghost">
             <HdrDeghostOptions
@@ -351,9 +351,6 @@ export default function MergeModal({
               showGhosts={showOverlay}
               onShowGhostsChange={setShowOverlay}
             />
-          </div>,
-          <div key="reference">
-            <HdrReferenceOption settings={hdr} onChange={updateSettings} bracket={preview.bracket} />
           </div>,
         ]
       : []),

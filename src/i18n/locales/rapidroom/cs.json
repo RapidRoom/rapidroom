@@ -1071,10 +1071,7 @@
       "deghostMedium": "Střední",
       "deghostHigh": "Vysoká",
       "showGhosts": "Zobrazit oblasti duchů",
-      "showGhostsHint": "Červená označuje, kde se pohyblivé objekty berou z méně snímků.",
-      "reference": "Referenční snímek",
-      "referenceAuto": "Automaticky",
-      "referenceHint": "Pohyblivé objekty se pokud možno berou z tohoto snímku."
+      "showGhostsHint": "Červená označuje, kde se pohyblivé objekty berou z méně snímků."
     }
   },
   "permanentDelete": {

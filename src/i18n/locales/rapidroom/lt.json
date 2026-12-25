@@ -993,10 +993,7 @@
       "deghostMedium": "Vidutinis",
       "deghostHigh": "Didelis",
       "showGhosts": "Rodyti šešėlių sritis",
-      "showGhostsHint": "Raudona žymi, kur judantys objektai imami iš mažiau nuotraukų.",
-      "reference": "Pagrindinė nuotrauka",
-      "referenceAuto": "Automatinė",
-      "referenceHint": "Judantys objektai, kai įmanoma, imami iš šios nuotraukos."
+      "showGhostsHint": "Raudona žymi, kur judantys objektai imami iš mažiau nuotraukų."
     }
   },
   "permanentDelete": {

@@ -965,10 +965,7 @@
       "deghostMedium": "中",
       "deghostHigh": "高",
       "showGhosts": "显示重影区域",
-      "showGhostsHint": "红色标出移动物体取自较少照片的位置。",
-      "reference": "参考照片",
-      "referenceAuto": "自动",
-      "referenceHint": "移动物体会尽可能取自这张照片。"
+      "showGhostsHint": "红色标出移动物体取自较少照片的位置。"
     }
   },
   "permanentDelete": {

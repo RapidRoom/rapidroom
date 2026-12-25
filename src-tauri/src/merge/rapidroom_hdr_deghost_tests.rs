@@ -40,9 +40,8 @@ fn bracket() -> HdrSession {
         })
         .collect();
     let (mut frames, sources, reference, unaligned) = align_frames(loaded, EXPOSURES.to_vec());
-    let mut retune = Retune::new(&frames, sources, reference);
-    let (merge, merged_preview) =
-        retune.merge(&mut frames, reference, width, Deghost::default().tuning());
+    let mut retune = Retune::new(&frames, sources);
+    let (merge, merged_preview) = retune.merge(&mut frames, reference, width);
     HdrSession {
         frames,
         reference,
@@ -58,14 +57,6 @@ fn bracket() -> HdrSession {
         merged_preview,
         retune,
     }
-}
-
-fn set(session: &mut HdrSession, deghost: Deghost, reference: Option<usize>) {
-    session.retune(&HdrSettings {
-        deghost,
-        reference: reference.map(|index| format!("/photos/{index}.arw")),
-        ..Default::default()
-    });
 }
 
 /// Brightness in the middle of the places the object was at in each photo.
@@ -89,9 +80,9 @@ fn medium_is_the_automatic_merge_also_after_other_choices() {
 
     let automatic = bracket();
     let mut session = bracket();
-    set(&mut session, Deghost::High, Some(0));
+    session.retune(Deghost::High);
     assert_ne!(session.merged_preview.data, automatic.merged_preview.data);
-    set(&mut session, Deghost::Medium, None);
+    session.retune(Deghost::Medium);
     assert_eq!(session.merged_preview.data, automatic.merged_preview.data);
     assert_eq!(
         session.ghost_areas().unwrap().data,
@@ -102,26 +93,16 @@ fn medium_is_the_automatic_merge_also_after_other_choices() {
 #[test]
 fn off_doubles_a_moving_object_and_high_takes_it_from_one_photo() {
     let mut session = bracket();
-    set(&mut session, Deghost::Off, None);
+    session.retune(Deghost::Off);
     assert!(session.ghost_areas().is_none());
     let [_, middle, bright] = at_objects(&session);
     assert!(middle < 0.7 * OBJECT, "the object is see-through: {middle}");
     assert!(bright > 1.3 * BACKGROUND, "and shows twice: {bright}");
 
-    set(&mut session, Deghost::High, None);
+    session.retune(Deghost::High);
     let [dark, middle, bright] = at_objects(&session);
     assert!(near(middle, OBJECT), "{middle}");
     assert!(near(dark, 0.042) && near(bright, 0.042), "{dark} {bright}");
-}
-
-#[test]
-fn another_reference_photo_moves_the_object_but_keeps_the_brightness() {
-    let mut session = bracket();
-    set(&mut session, Deghost::High, Some(2));
-    let [dark, middle, bright] = at_objects(&session);
-    assert!(near(bright, OBJECT), "{bright}");
-    assert!(near(dark, 0.042) && near(middle, 0.042), "{dark} {middle}");
-    assert_eq!(session.bracket()[2].ev, 2.0);
 }
 
 #[test]

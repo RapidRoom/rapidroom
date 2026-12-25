@@ -1040,10 +1040,7 @@
       "deghostMedium": "Média",
       "deghostHigh": "Alta",
       "showGhosts": "Mostrar áreas fantasma",
-      "showGhostsHint": "O vermelho marca onde o que se move vem de menos fotos.",
-      "reference": "Foto de referência",
-      "referenceAuto": "Automática",
-      "referenceHint": "O que se move vem desta foto sempre que possível."
+      "showGhostsHint": "O vermelho marca onde o que se move vem de menos fotos."
     }
   },
   "permanentDelete": {
