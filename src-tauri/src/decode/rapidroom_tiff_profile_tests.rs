@@ -5,6 +5,9 @@ use std::io::Cursor;
 use tiff::encoder::{TiffEncoder, colortype};
 use tiff::tags::Tag;
 
+/// Large enough that the `image` decoder reads the small profile itself.
+const SIDE: usize = 256;
+
 fn tiff_with_profile<C: colortype::ColorType>(pixel: &[C::Inner], icc: &[u8]) -> Vec<u8>
 where
     C::Inner: Copy,
@@ -14,11 +17,11 @@ where
         .iter()
         .copied()
         .cycle()
-        .take(64 * pixel.len())
+        .take(SIDE * SIDE * pixel.len())
         .collect();
     let mut bytes = Cursor::new(Vec::new());
     let mut encoder = TiffEncoder::new(&mut bytes).unwrap();
-    let mut image = encoder.new_image::<C>(8, 8).unwrap();
+    let mut image = encoder.new_image::<C>(SIDE as u32, SIDE as u32).unwrap();
     if !icc.is_empty() {
         image.encoder().write_tag(Tag::IccProfile, icc).unwrap();
     }
