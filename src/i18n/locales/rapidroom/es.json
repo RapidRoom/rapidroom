@@ -1044,8 +1044,8 @@
   "permanentDelete": {
     "confirm": "Eliminar definitivamente",
     "files": {
-      "local": "La papelera del sistema no ha podido recibir {{items}} elemento(s): {{error}}\n\n¿Eliminar definitivamente? Esta acción no se puede deshacer.",
-      "network": "Está en un recurso compartido de red sin papelera ({{items}} elemento(s)). ¿Eliminar definitivamente? Esta acción no se puede deshacer."
+      "local": "La papelera del sistema no ha podido recibir todo (elementos: {{items}}): {{error}}\n\n¿Eliminar definitivamente? Esta acción no se puede deshacer.",
+      "network": "Está en un recurso compartido de red sin papelera (elementos: {{items}}). ¿Eliminar definitivamente? Esta acción no se puede deshacer."
     },
     "folder": {
       "local": "La papelera del sistema no ha podido recibir esta carpeta: {{error}}\n\n¿Eliminarla definitivamente? Esta acción no se puede deshacer.",
@@ -1347,7 +1347,7 @@
   "dateMoves": {
     "action": "Mover a la carpeta de su fecha…",
     "close": "Cerrar",
-    "confirm": "Mover fotos",
+    "confirm": "Mover",
     "failed": "No se pudieron mover las fotos a las carpetas de sus fechas: {{error}}",
     "foldersToCreate": "Carpetas que se crearán:",
     "moved_one": "Se ha movido {{count}} foto a la carpeta de su fecha.",

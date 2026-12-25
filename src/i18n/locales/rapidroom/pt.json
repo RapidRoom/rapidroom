@@ -1037,8 +1037,8 @@
   "permanentDelete": {
     "confirm": "Excluir permanentemente",
     "files": {
-      "local": "A lixeira do sistema não conseguiu receber {{items}} item(ns): {{error}}\n\nExcluir permanentemente? Não é possível desfazer.",
-      "network": "Isto está em um compartilhamento de rede sem lixeira ({{items}} item(ns)). Excluir permanentemente? Não é possível desfazer."
+      "local": "A lixeira do sistema não conseguiu receber tudo (itens: {{items}}): {{error}}\n\nExcluir permanentemente? Não é possível desfazer.",
+      "network": "Isto está em um compartilhamento de rede sem lixeira (itens: {{items}}). Excluir permanentemente? Não é possível desfazer."
     },
     "folder": {
       "local": "A lixeira do sistema não conseguiu receber esta pasta: {{error}}\n\nExcluí-la permanentemente? Não é possível desfazer.",
@@ -1336,7 +1336,7 @@
   "dateMoves": {
     "action": "Mover para a pasta da data…",
     "close": "Fechar",
-    "confirm": "Mover fotos",
+    "confirm": "Mover",
     "failed": "Não foi possível mover as fotos para as pastas de suas datas: {{error}}",
     "foldersToCreate": "Pastas que serão criadas:",
     "moved_one": "{{count}} foto movida para a pasta de sua data.",

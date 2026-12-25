@@ -1256,7 +1256,7 @@
   "dateMoves": {
     "action": "撮影日のフォルダに移動…",
     "close": "閉じる",
-    "confirm": "写真を移動",
+    "confirm": "移動",
     "failed": "写真を日付フォルダに移動できませんでした: {{error}}",
     "foldersToCreate": "作成されるフォルダ:",
     "moved_one": "Moved {{count}} photo to its date folder.",

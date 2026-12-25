@@ -1040,8 +1040,8 @@
   "permanentDelete": {
     "confirm": "Elimina definitivamente",
     "files": {
-      "local": "Il cestino di sistema non ha potuto accogliere {{items}} elemento/i: {{error}}\n\nEliminare definitivamente? L'operazione non può essere annullata.",
-      "network": "Si trova su una condivisione di rete senza cestino ({{items}} elemento/i). Eliminare definitivamente? L'operazione non può essere annullata."
+      "local": "Il cestino di sistema non ha potuto accogliere tutto (elementi: {{items}}): {{error}}\n\nEliminare definitivamente? L'operazione non può essere annullata.",
+      "network": "Si trova su una condivisione di rete senza cestino (elementi: {{items}}). Eliminare definitivamente? L'operazione non può essere annullata."
     },
     "folder": {
       "local": "Il cestino di sistema non ha potuto accogliere questa cartella: {{error}}\n\nEliminarla definitivamente? L'operazione non può essere annullata.",
@@ -1337,7 +1337,7 @@
   "dateMoves": {
     "action": "Sposta nella cartella della sua data…",
     "close": "Chiudi",
-    "confirm": "Sposta foto",
+    "confirm": "Sposta",
     "failed": "Impossibile spostare le foto nelle cartelle delle loro date: {{error}}",
     "foldersToCreate": "Cartelle che verranno create:",
     "moved_one": "{{count}} foto spostata nella cartella della sua data.",

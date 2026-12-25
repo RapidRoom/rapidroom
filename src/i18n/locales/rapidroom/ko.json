@@ -1232,7 +1232,7 @@
   "dateMoves": {
     "action": "촬영 날짜 폴더로 이동…",
     "close": "닫기",
-    "confirm": "사진 이동",
+    "confirm": "이동",
     "failed": "사진을 날짜 폴더로 이동할 수 없습니다: {{error}}",
     "foldersToCreate": "새로 만들 폴더:",
     "moved_one": "Moved {{count}} photo to its date folder.",

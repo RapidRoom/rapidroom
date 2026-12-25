@@ -1856,7 +1856,9 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         {
           photoOnly: true,
           icon: FolderInput,
-          label: t('dateMoves.action'),
+          label: isSingleSelection
+            ? t('dateMoves.action')
+            : `${t('library.renameSteps.moveByDate', { count: selectionCount })}…`,
           onClick: () =>
             void requestDateFolderMove(finalSelection, props.refreshImageList, props.refreshAllFolderTrees),
         },

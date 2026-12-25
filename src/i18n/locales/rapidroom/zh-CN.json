@@ -1229,7 +1229,7 @@
   "dateMoves": {
     "action": "移到拍摄日期对应的文件夹…",
     "close": "关闭",
-    "confirm": "移动照片",
+    "confirm": "移动",
     "failed": "无法将照片移到日期文件夹：{{error}}",
     "foldersToCreate": "将创建的文件夹：",
     "moved_one": "Moved {{count}} photo to its date folder.",

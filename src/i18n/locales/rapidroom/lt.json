@@ -1364,7 +1364,7 @@
   "dateMoves": {
     "action": "Perkelti į datą atitinkantį aplanką…",
     "close": "Uždaryti",
-    "confirm": "Perkelti nuotraukas",
+    "confirm": "Perkelti",
     "failed": "Nepavyko perkelti nuotraukų į jų datų aplankus: {{error}}",
     "foldersToCreate": "Bus sukurti aplankai:",
     "moved_one": "Į datą atitinkantį aplanką perkelta {{count}} nuotrauka.",

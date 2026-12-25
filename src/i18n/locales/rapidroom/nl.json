@@ -1015,8 +1015,8 @@
   "permanentDelete": {
     "confirm": "Definitief verwijderen",
     "files": {
-      "local": "De systeemprullenbak kon {{items}} item(s) niet opnemen: {{error}}\n\nDefinitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
-      "network": "Dit staat op een netwerkshare zonder prullenbak ({{items}} item(s)). Definitief verwijderen? Dit kan niet ongedaan worden gemaakt."
+      "local": "De systeemprullenbak kon niet alles opnemen (items: {{items}}): {{error}}\n\nDefinitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
+      "network": "Dit staat op een netwerkshare zonder prullenbak (items: {{items}}). Definitief verwijderen? Dit kan niet ongedaan worden gemaakt."
     },
     "folder": {
       "local": "De systeemprullenbak kon deze map niet opnemen: {{error}}\n\nDefinitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
@@ -1311,7 +1311,7 @@
   "dateMoves": {
     "action": "Verplaatsen naar de map van de opnamedatum…",
     "close": "Sluiten",
-    "confirm": "Foto's verplaatsen",
+    "confirm": "Verplaatsen",
     "failed": "Kon de foto's niet naar hun datummappen verplaatsen: {{error}}",
     "foldersToCreate": "Mappen die worden aangemaakt:",
     "moved_one": "{{count}} foto naar de datummap verplaatst.",

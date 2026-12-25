@@ -1003,8 +1003,8 @@
   "permanentDelete": {
     "confirm": "Endgültig löschen",
     "files": {
-      "local": "Der Systempapierkorb konnte {{items}} Element(e) nicht aufnehmen: {{error}}\n\nEndgültig löschen? Dies kann nicht rückgängig gemacht werden.",
-      "network": "Dies liegt auf einer Netzwerkfreigabe ohne Papierkorb ({{items}} Element(e)). Endgültig löschen? Dies kann nicht rückgängig gemacht werden."
+      "local": "Der Systempapierkorb konnte nicht alles aufnehmen (Elemente: {{items}}): {{error}}\n\nEndgültig löschen? Dies kann nicht rückgängig gemacht werden.",
+      "network": "Dies liegt auf einer Netzwerkfreigabe ohne Papierkorb (Elemente: {{items}}). Endgültig löschen? Dies kann nicht rückgängig gemacht werden."
     },
     "folder": {
       "local": "Der Systempapierkorb konnte diesen Ordner nicht aufnehmen: {{error}}\n\nOrdner endgültig löschen? Dies kann nicht rückgängig gemacht werden.",
@@ -1029,7 +1029,7 @@
       "clearAiDenoise": "KI-Entrauschen-Cache leeren",
       "clearAiDenoiseButton": "Leeren",
       "clearAiDenoiseDesc": "Löscht die zwischengespeicherten KI-Entrauschen-Ergebnisse ({{size}}). Bilder mit aktiviertem KI-Entrauschen berechnen es beim nächsten Öffnen neu.",
-      "clearSidecars": "Alle Filialdateien löschen",
+      "clearSidecars": "Alle Begleitdateien löschen",
       "clearSidecarsButton": "Löschen",
       "clearSidecarsDesc": "Dies löscht alle .rrdata-Dateien (die Ihre Bearbeitungen enthalten) in Ihren Stammordnern:",
       "clearThumbnail": "Miniaturbild-Cache löschen",
@@ -1048,14 +1048,17 @@
       },
       "resetLayoutButton": "Layout zurücksetzen",
       "statuses": {
-        "clearingAi": "KI-Tags aus allen Filialdateien löschen...",
+        "clearingAi": "KI-Tags aus allen Begleitdateien löschen...",
         "clearingAiDenoise": "KI-Entrauschen-Cache wird geleert...",
-        "clearingAll": "Alle Tags aus Filialdateien löschen...",
+        "clearingAll": "Alle Tags aus Begleitdateien löschen...",
         "clearingCache": "Miniaturbild-Cache löschen...",
-        "deleting": "Filialdateien werden gelöscht, bitte warten...",
+        "deleting": "Begleitdateien werden gelöscht, bitte warten...",
         "failedToGetPath": "Protokolldateipfad konnte nicht abgerufen werden.",
         "processing": "Wird verarbeitet...",
-        "resettingLayout": "Arbeitsbereich wird zurückgesetzt..."
+        "resettingLayout": "Arbeitsbereich wird zurückgesetzt...",
+        "sidecarSuccess": "{{count}} Begleitdateien erfolgreich gelöscht.",
+        "sidecarSuccess_one": "{{count}} Begleitdatei erfolgreich gelöscht.",
+        "sidecarSuccess_other": "{{count}} Begleitdateien erfolgreich gelöscht."
       },
       "storage": {
         "searchIndex": "Suchindex",
@@ -1295,7 +1298,7 @@
   "dateMoves": {
     "action": "In den Ordner zum Aufnahmedatum verschieben…",
     "close": "Schließen",
-    "confirm": "Fotos verschieben",
+    "confirm": "Verschieben",
     "failed": "Die Fotos konnten nicht in ihre Datumsordner verschoben werden: {{error}}",
     "foldersToCreate": "Diese Ordner werden angelegt:",
     "moved_one": "{{count}} Foto in seinen Datumsordner verschoben.",
