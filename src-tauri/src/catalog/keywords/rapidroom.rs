@@ -2,6 +2,7 @@ use super::*;
 use crate::library::listing::{ListingContext, emit_folder_changed, refresh_dir};
 use crate::library::rapidroom_file_actions::{FileAction, begin_in, moving_folders};
 use crate::metadata::sidecar::{ImageMetadata, is_still_there, load_sidecar};
+use rusqlite::OptionalExtension;
 use std::path::PathBuf;
 use tauri::AppHandle;
 
@@ -63,9 +64,10 @@ pub fn load_read_only(app_handle: &AppHandle) {
     *STORE.lock().unwrap_or_else(PoisonError::into_inner) = Some(load(path));
 }
 
-/// A photo that isn't read yet may hold a keyword that nobody knows of.
+/// A photo that isn't read yet may hold a keyword that nobody knows of. The index can also have lost
+/// a photo in the middle of a move whose new folder can't be read now.
 fn has_unread_photos() -> bool {
-    index::get().is_none_or(|index| {
+    let is_pending = index::get().is_none_or(|index| {
         index
             .read(|conn| {
                 conn.query_row(
@@ -75,7 +77,8 @@ fn has_unread_photos() -> bool {
                 )
             })
             .unwrap_or(true)
-    })
+    });
+    is_pending || !unread_after_moves().is_empty()
 }
 
 pub(super) fn remap_store_keeping(
@@ -111,29 +114,31 @@ pub(super) fn remap_store_keeping(
 
 /// Folders that photos were renamed in or moved to, and that were not listed and read since.
 fn unread_after_moves() -> HashSet<PathBuf> {
-    let moved = moved_photos::folders();
-    if moved.is_empty() {
-        return moved;
-    }
-    let unread = index::get().and_then(|index| {
-        index
-            .read(|conn| {
-                conn.prepare_cached(
-                    "SELECT r.mount_path, d.rel_path FROM dirs d JOIN roots r ON r.root_id = d.root_id
-                     WHERE d.listed_key IS NULL OR EXISTS (SELECT 1 FROM files f
-                       JOIN images i ON i.file_id = f.file_id WHERE f.dir_id = d.dir_id AND i.pending = 1)",
-                )?
-                .query_map([], |row| {
-                    let (mount, rel): (String, String) = (row.get(0)?, row.get(1)?);
-                    Ok(roots::dir_path(Path::new(&mount), &rel))
-                })?
-                .collect::<rusqlite::Result<HashSet<PathBuf>>>()
+    let mut moved = moved_photos::folders();
+    // Other tests move photos at the same time.
+    #[cfg(test)]
+    moved.retain(|folder| tests::is_own(folder));
+    if let Some(index) = index::get() {
+        moved.retain(|folder| {
+            // An old row of the folder, under a root it no longer belongs to, stays unlisted.
+            roots::locate_dir(folder).is_some_and(|(root, rel)| {
+                let is_unread = index.read(|conn| {
+                    conn.prepare_cached(
+                        "SELECT d.listed_key IS NULL OR EXISTS (SELECT 1 FROM files f
+                           JOIN images i ON i.file_id = f.file_id WHERE f.dir_id = d.dir_id AND i.pending = 1)
+                         FROM dirs d WHERE d.root_id = ?1 AND d.rel_path = ?2",
+                    )?
+                    .query_row([&root.id, &rel], |row| row.get(0))
+                    .optional()
+                });
+                // A folder outside the library that nobody opened has no row.
+                is_unread.map_or(true, |is_unread| {
+                    is_unread.unwrap_or_else(|| folder.try_exists().unwrap_or(true))
+                })
             })
-            .ok()
-    });
-    unread.map_or(moved.clone(), |unread| {
-        moved.intersection(&unread).cloned().collect()
-    })
+        });
+    }
+    moved
 }
 
 /// Waits for the renames and moves that run in `folders` or anywhere else, then reads the photos that
@@ -145,10 +150,16 @@ fn settle_moves(
     let (mut held, mut read) = (HashSet::new(), HashSet::new());
     let mut action = None;
     loop {
+        let start = moved_photos::now();
+        let mut folders = moving_folders();
         index::barrier();
         let mut unread = unread_after_moves();
-        let mut folders = more()?;
+        folders.extend(more()?);
         folders.extend(moving_folders());
+        if moved_photos::now() != start {
+            // A move ended in between, so the lists can lack its photos.
+            continue;
+        }
         folders.extend(unread.iter().cloned());
         if !folders.is_subset(&held) {
             held.extend(folders);
