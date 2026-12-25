@@ -1,0 +1,13 @@
+{
+  "id": "lightroom-import-leftovers",
+  "title": "Lightroom import: mirrored photos keep their crop and are read once",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A photo that is mirrored in Lightroom was read completely a second time for its size, slow on a network drive, and lost its crop without a notice when that read failed. Lightroom's marker for \"no value\" is now also skipped inside masks. The notice after an import from another app no longer names the lens profile as lost: RapidRoom's own lens correction replaces it."
+}
