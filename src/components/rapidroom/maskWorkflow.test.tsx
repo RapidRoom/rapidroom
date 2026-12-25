@@ -253,3 +253,23 @@ describe('shape rows', () => {
     expect(invert().className).toContain('text-accent');
   });
 });
+
+it('adds no mask while the photo is still opening', async () => {
+  seedMasks();
+  const { adjustments, selectedImage } = useEditorStore.getState();
+  useEditorStore.setState({
+    adjustments: { ...adjustments, masks: [] },
+    activeMaskContainerId: null,
+    activeMaskId: null,
+    selectedImage: { ...selectedImage!, isReady: false },
+  });
+  await mount();
+  const masks = () => useEditorStore.getState().adjustments.masks;
+  const sky = () => container.querySelector('.lucide-cloud')!.parentElement!;
+  expect(sky().className).toContain('cursor-not-allowed');
+  await act(async () => sky().click());
+  expect(masks()).toEqual([]);
+  await act(async () => useEditorStore.setState({ selectedImage }));
+  await act(async () => sky().click());
+  expect(masks()).toHaveLength(1);
+});
