@@ -246,6 +246,8 @@ fn trusted_key(key: &str) -> bool {
             keys.extend(tools.iter().map(|tool| tool.to_string()));
         }
         keys.extend("spatial roundness closed inX inY outX outY parts aiSource mask_data_base64 boxSpaceWidth boxSpaceHeight highPrecisionAccumulation anchor cameraLensCorrectionVersion sourceWarp mirrored from to enhance primaries removal".split_whitespace().map(str::to_owned));
+        // Mask adjustments that are not global parameters.
+        keys.insert("aiDenoiseMix".to_owned());
         // Bitmap anchors serialize GeometryParams and LensProfile inside sourceWarp.
         keys.extend("distortion vertical horizontal rotate aspect scale x_offset y_offset lens_distortion_amount lens_vignette_amount lens_tca_amount lens_distortion_enabled lens_tca_enabled lens_vignette_enabled lens gain_map gains camera camera_inverse sony_distortion guided_lines guided_perspective_enabled tca vignetting distortion_scale vignetting_scale p1 p2".split_whitespace().map(str::to_owned));
         keys.extend("maskId subMaskId coordinateSpace originalGeometry kind viewRect samples sharedRender renderWidth renderHeight region whiteBalanceSuggestion neutralRGBGainSuggestion available applied assumption warning whiteBalanceAdvice".split_whitespace().map(str::to_owned));
@@ -633,6 +635,19 @@ mod tests {
         assert!(ids.contains(&"colorPresence") && ids.contains(&"fog"));
         for id in ids {
             assert!(trusted_key(id), "{id} must stay a trusted activeTools key");
+        }
+    }
+
+    // Also run without the `mcp` feature, unlike the round trip in integrations/mcp/masks.rs.
+    #[test]
+    fn every_gui_mask_adjustment_is_a_trusted_key() {
+        let containers: Value =
+            serde_json::from_str(include_str!("../integrations/mcp/gui_mask_containers.json"))
+                .unwrap();
+        for container in containers.as_array().unwrap() {
+            for key in container["adjustments"].as_object().unwrap().keys() {
+                assert!(trusted_key(key), "{key} must stay a trusted mask key");
+            }
         }
     }
 
