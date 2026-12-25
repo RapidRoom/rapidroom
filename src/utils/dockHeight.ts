@@ -7,5 +7,6 @@ export function clampDockHeight(
   availableHeight = viewportHeight,
 ): number {
   const maximum = Math.max(80, Math.min(viewportHeight * 0.85, availableHeight - MIN_EDITOR_HEIGHT));
-  return Math.max(80, Math.min(maximum, Number.isFinite(height) ? height : DEFAULT_DOCK_HEIGHT));
+  // Rust keeps the height as a whole number.
+  return Math.round(Math.max(80, Math.min(maximum, Number.isFinite(height) ? height : DEFAULT_DOCK_HEIGHT)));
 }
