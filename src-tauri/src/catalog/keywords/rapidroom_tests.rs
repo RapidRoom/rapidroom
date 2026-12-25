@@ -293,7 +293,7 @@ fn a_merge_waits_for_a_rename_of_its_photos_and_follows_a_later_one() {
     let undo = merge.join().unwrap();
     drop(editing());
     library.assert_renamed_with("here", &merged);
-    assert!(!stored(&library.old));
+    assert_eq!(library.keywords("drive"), [merged]);
 
     library.rename_photo("drive");
     restore_keyword(undo).unwrap();
