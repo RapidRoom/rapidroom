@@ -746,6 +746,10 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} zdjęcie już nie istnieje)",
+        "leftOut_few": "{{message}} ({{count}} zdjęcia już nie istnieją)",
+        "leftOut_many": "{{message}} ({{count}} zdjęć już nie istnieje)",
+        "leftOut_other": "{{message}} ({{count}} zdjęcia już nie istnieje)",
         "photosGone": "{{action}}: zdjęcia zostały przeniesione lub usunięte",
         "stuck": "Teraz nie można cofnąć: {{action}}",
         "skip": "Pomiń ten krok",

@@ -708,6 +708,8 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} foto bestaat niet meer)",
+        "leftOut_other": "{{message}} ({{count}} foto's bestaan niet meer)",
         "photosGone": "{{action}}: de foto’s zijn verplaatst of verwijderd",
         "stuck": "Kan nu niet ongedaan worden gemaakt: {{action}}",
         "skip": "Deze stap overslaan",

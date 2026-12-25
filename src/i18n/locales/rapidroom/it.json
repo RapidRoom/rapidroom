@@ -725,6 +725,9 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} foto non esiste più)",
+        "leftOut_many": "{{message}} ({{count}} foto non esistono più)",
+        "leftOut_other": "{{message}} ({{count}} foto non esistono più)",
         "photosGone": "{{action}}: le foto sono state spostate o eliminate",
         "stuck": "Impossibile annullare ora: {{action}}",
         "skip": "Salta questo passaggio",

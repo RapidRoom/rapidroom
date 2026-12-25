@@ -420,6 +420,39 @@ pub(crate) fn follow_rename(renamed: &HashMap<String, String>) {
         .collect();
 }
 
+/// The same for moves, and for folders that get another name or place. What a batch knows about the
+/// new place goes to the old one meanwhile, so that the way back brings everything back.
+pub(crate) fn follow_moves(moved: &[(PathBuf, PathBuf)]) {
+    let there: HashMap<&Path, &Path> = moved.iter().map(|(a, b)| (&**a, &**b)).collect();
+    let back: HashMap<&Path, &Path> = moved.iter().map(|(a, b)| (&**b, &**a)).collect();
+    let place = |path: &str, moved: &HashMap<&Path, &Path>| {
+        let (file, copy) = path.split_once("?vc=").unwrap_or((path, ""));
+        let part = Path::new(file)
+            .ancestors()
+            .find(|part| moved.contains_key(part))?;
+        let rest = Path::new(file).strip_prefix(part).ok()?;
+        let mut to = moved[part].to_path_buf();
+        // Joining an empty path would add a separator.
+        if !rest.as_os_str().is_empty() {
+            to.push(rest);
+        }
+        let mark = if copy.is_empty() { "" } else { "?vc=" };
+        Some(format!("{}{mark}{copy}", to.display()))
+    };
+    let renamed: HashMap<String, String> = {
+        let batches = batches();
+        let paths = batches.kept.values().flat_map(BTreeMap::keys);
+        let renamed = paths.filter_map(|path| match place(path, &there) {
+            Some(to) => Some((path.clone(), to)),
+            None => Some((place(path, &back)?, path.clone())),
+        });
+        renamed.collect()
+    };
+    if !renamed.is_empty() {
+        follow_rename(&renamed);
+    }
+}
+
 struct Swapped {
     before: Value,
     after: Value,

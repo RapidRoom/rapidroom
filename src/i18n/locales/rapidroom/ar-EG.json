@@ -807,6 +807,12 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_zero": "{{message}} (لا صور مفقودة)",
+        "leftOut_one": "{{message}} (صورة واحدة لم تعد موجودة)",
+        "leftOut_two": "{{message}} (صورتان لم تعودا موجودتين)",
+        "leftOut_few": "{{message}} ({{count}} صور لم تعد موجودة)",
+        "leftOut_many": "{{message}} ({{count}} صورةً لم تعد موجودة)",
+        "leftOut_other": "{{message}} ({{count}} صورة لم تعد موجودة)",
         "photosGone": "{{action}}: الصور اتنقلت أو اتمسحت",
         "stuck": "لا يمكن التراجع الآن عن: {{action}}",
         "skip": "تخطي هذه الخطوة",

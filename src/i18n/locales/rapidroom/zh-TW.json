@@ -656,6 +656,7 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_other": "{{message}}（{{count}} 張照片已不存在）",
         "photosGone": "{{action}}：照片已被移動或刪除",
         "stuck": "目前無法復原：{{action}}",
         "skip": "略過此步驟",

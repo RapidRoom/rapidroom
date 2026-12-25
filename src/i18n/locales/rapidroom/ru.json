@@ -757,6 +757,10 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} фото больше не существует)",
+        "leftOut_few": "{{message}} ({{count}} фото больше не существуют)",
+        "leftOut_many": "{{message}} ({{count}} фото больше не существуют)",
+        "leftOut_other": "{{message}} ({{count}} фото больше не существует)",
         "photosGone": "{{action}}: фотографии перемещены или удалены",
         "stuck": "Сейчас нельзя отменить: {{action}}",
         "skip": "Пропустить этот шаг",

@@ -706,6 +706,8 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} fotoğraf artık yok)",
+        "leftOut_other": "{{message}} ({{count}} fotoğraf artık yok)",
         "photosGone": "{{action}}: fotoğraflar taşınmış veya silinmiş",
         "stuck": "Şu anda geri alınamıyor: {{action}}",
         "skip": "Bu adımı atla",
