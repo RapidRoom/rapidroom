@@ -34,6 +34,9 @@ const isPhoto = ({ to }: { to: string }) => !to.includes('?vc=');
 
 const photoCount = ({ images }: RenameOutcome) => new Set(images.filter(isPhoto).map(({ to }) => photoKey(to))).size;
 
+/** Without sidecars and virtual copies, which come along. */
+const originalCount = ({ images }: RenameOutcome) => images.filter(isPhoto).length;
+
 const followRename = async (outcome: RenameOutcome) => {
   if (outcome.images.length === 0) return;
   const mapPath = pathMapper(outcome);
@@ -163,7 +166,7 @@ export const renamePhotos = async (paths: string[], nameTemplate: string, option
       toast.success(({ closeToast }) =>
         createElement(UndoToast, {
           closeToast,
-          message: i18n.t('modals.renameFile.renamed', { count: outcome.files.length }),
+          message: i18n.t('modals.renameFile.renamed', { count: originalCount(outcome) }),
           onUndo: () => void undoThisRename(step),
           undoLabel: i18n.t('modals.renameFile.undo'),
         }),

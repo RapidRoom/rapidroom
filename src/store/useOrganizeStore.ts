@@ -9,7 +9,7 @@ import { Invokes } from '../types/invokes';
 import { ImageFile } from '../types/library';
 import { CatalogApp, KeywordNode, KeywordSet } from '../types/organize';
 import { expandGroupedPaths } from '../utils/imageGrouping';
-import { valuesRead } from '../utils/rapidroom/pendingValues';
+import { readAfterRenames, valuesRead } from '../utils/rapidroom/pendingValues';
 import { useLibraryStore } from './useLibraryStore';
 import { useSettingsStore } from './useSettingsStore';
 import { useUIStore } from './useUIStore';
@@ -213,10 +213,11 @@ const startPaintRun = (keyword: KeywordPath): PaintRun => {
   return run;
 };
 
-const paint = async (keyword: KeywordPath, paths: Array<string>) => {
-  if (!(await valuesRead(paths))) return;
-  const listed = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
-  const images = paths.flatMap((path) => listed.get(path) ?? []);
+const paint = async (keyword: KeywordPath, touched: Array<string>) => {
+  const known = await readAfterRenames(touched);
+  if (!known) return;
+  const { paths } = known;
+  const images = paths.flatMap((path) => known.images.get(path) ?? []);
   const isAdding = images.length === 0 || images.some((image) => !hasKeyword(keywordsOf(image), keyword));
   const before = new Map(images.map((image) => [image.path, presenceOf(image, keyword)]));
   if (!(await writeKeywordBatch([{ paths, change: isAdding ? { add: [keyword] } : { remove: [keyword] } }]))) return;

@@ -146,6 +146,17 @@ export const holdRatings = <T>(rename: Promise<T>, follow: (result: T) => (path:
   return noted;
 };
 
+const renamesDone = async () => {
+  while (renaming) {
+    await renaming;
+    // Until the rename is an undo step.
+    await new Promise((resume) => setTimeout(resume));
+  }
+};
+
+const nameSince = (known: number) => (path: string) =>
+  renames.slice(known).reduce((name, follow) => follow(name), path);
+
 const refuse = () => {
   toast.warning(i18n.t('library.pendingValues.notRead'));
 };
@@ -184,6 +195,38 @@ export const valuesRead = async (paths: string[]): Promise<boolean> => {
   }
 };
 
+const listedByPath = () => new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
+
+/**
+ * Like `valuesRead`, but also waits for a running rename. `paths` under the names they have by then and
+ * the photos by those names, or null. A photo that is not listed any more, because another folder is
+ * open, is as it was when the user asked.
+ */
+export const readAfterRenames = async (paths: string[]) => {
+  if (!renaming) return (await valuesRead(paths)) ? { paths, images: listedByPath() } : null;
+  const action = startWaiting();
+  const now = nameSince(renames.length);
+  const asked = listedByPath();
+  try {
+    await renamesDone();
+    const names = paths.map(now);
+    if (!(await readFor(action, names))) return null;
+    const images = listedByPath();
+    for (const [index, path] of paths.entries()) {
+      const image = asked.get(path);
+      if (!image || images.has(names[index])) continue;
+      if (image.is_pending) {
+        refuse();
+        return null;
+      }
+      images.set(names[index], { ...image, path: names[index] });
+    }
+    return { paths: names, images };
+  } finally {
+    stopWaiting(action);
+  }
+};
+
 /**
  * Runs `action` after the values of `paths` (all photos without it) were read and no rename runs, in
  * the order the user asked. `now` gives the name that a photo has by then. False if there is nothing to wait for: the caller goes on right away.
@@ -192,13 +235,9 @@ export const runWhenRead = (paths: string[] | undefined, action: (now: (path: st
   if (actingFor !== null || (!actions && !renaming && pendingPaths(paths).length === 0)) return false;
   const waiting = startWaiting();
   const known = renames.length;
-  const now = (path: string) => renames.slice(known).reduce((name, follow) => follow(name), path);
+  const now = nameSince(known);
   const next = (actions ?? Promise.resolve()).then(async () => {
-    while (renaming) {
-      await renaming;
-      // Until the rename is an undo step.
-      await new Promise((resume) => setTimeout(resume));
-    }
+    await renamesDone();
     const isRead = await readFor(waiting, paths?.map(now) ?? pendingPaths()).finally(() => stopWaiting(waiting));
     if (!isRead) return;
     // With new names, it comes after the rename.

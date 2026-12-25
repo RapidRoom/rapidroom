@@ -42,6 +42,7 @@ import { open } from '@tauri-apps/plugin-shell';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { workspaceForPreset } from '../../utils/workspacePreset';
 import { isClassicPreset, normalizeWorkspacePreset, type WorkspacePreset } from '../../utils/rapidroom/classicPreset';
+import { conflictingActions } from '../../utils/rapidroom/keybindConflicts';
 import { useUIStore, WORKSPACE_LAYOUT_VERSION } from '../../store/useUIStore';
 import Button from '../ui/Button';
 import ConfirmModal from '../modals/ConfirmModal';
@@ -62,7 +63,6 @@ import {
   formatPhysicalKeyCode,
   getDefaultCombo,
   KeybindDefinition,
-  keybindContext,
   keyboardLayout,
   KEYBIND_DEFINITIONS,
   KEYBIND_SECTIONS,
@@ -1155,27 +1155,10 @@ export default function SettingsPanel({
     onSettingsChange({ ...appSettings, keybinds: newKeybinds });
   };
 
-  const conflictingKeys = useMemo(() => {
-    const map = new Map<string, Set<string>>();
-    const userKb = appSettings?.keybinds || {};
-    for (const def of KEYBIND_DEFINITIONS) {
-      const userCombo = userKb[def.action];
-      const effective = userCombo?.length
-        ? userCombo
-        : userCombo === undefined
-          ? getDefaultCombo(def, osPlatform)
-          : null;
-      if (!effective) continue;
-      const key = `${keybindContext(def)}:${effective.join('+')}`;
-      if (!map.has(key)) map.set(key, new Set());
-      map.get(key)!.add(def.action);
-    }
-    const keys = new Set<string>();
-    for (const [, actions] of map) {
-      if (actions.size > 1) actions.forEach((k) => keys.add(k));
-    }
-    return keys;
-  }, [appSettings?.keybinds, osPlatform]);
+  const conflictingKeys = useMemo(
+    () => conflictingActions(appSettings?.keybinds, osPlatform),
+    [appSettings?.keybinds, osPlatform],
+  );
 
   return (
     <>
