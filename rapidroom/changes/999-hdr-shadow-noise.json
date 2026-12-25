@@ -1,0 +1,14 @@
+{
+  "id": "hdr-shadow-noise",
+  "title": "HDR merge: less noise in the shadows",
+  "category": "fix",
+  "landed": "2026-12-25",
+  "authors": ["yojen7"],
+  "source": "rapidroom (weights of upstream's HDR merge)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "highlight": "**HDR merge:** less noise in the shadows, most of all for brackets that change the ISO.",
+  "notes": "Photos now count by the light they collected (exposure divided by ISO) instead of by exposure alone. Only new merges change. Without EXIF data the weights stay as they were."
+}

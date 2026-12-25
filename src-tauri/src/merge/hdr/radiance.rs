@@ -14,6 +14,9 @@ const MIN_RATIO_SAMPLES: usize = 200;
 #[derive(Clone, Copy)]
 pub struct FrameRole {
     pub exposure: f32,
+    /// The light collected: the exposure without the ISO. The noise of a photo
+    /// follows this, so it is what a photo counts for.
+    pub light: f32,
     pub darkest: bool,
     pub reference: bool,
 }
@@ -37,7 +40,7 @@ fn weight(role: FrameRole, level: f32, valid: f32) -> f32 {
     } else {
         0.0
     };
-    role.exposure * (usable * valid + fallback)
+    role.light * (usable * valid + fallback)
 }
 
 #[inline]
@@ -204,7 +207,8 @@ impl Comparison<'_> {
     fn ghosts(&self, image: &Raster, valid: &[f32]) -> Vec<f32> {
         let radiance = gaussian_blur(image, COMPARISON_BLUR);
         let level = levels(image, self.clip, 2);
-        let delta = NOISE_FLOOR * self.clip / self.role.exposure;
+        // Low ISO makes a photo darker, not noisier: judge its noise by its light.
+        let delta = NOISE_FLOOR * self.clip / self.role.exposure.max(self.role.light);
         let min_support = 1e-3 * self.role.exposure.min(self.base.exposure);
         (0..image.width * image.height)
             .into_par_iter()
