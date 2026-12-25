@@ -52,13 +52,14 @@ export interface BatchEdit {
   finish(work: Promise<unknown>): Promise<void>;
 }
 
-interface SwapReport {
+export interface SwapReport {
   restored: string[];
   skipped: number;
   failed: { path: string; error: string }[];
 }
 
 let lastId = 0;
+export const nextBatchId = () => (lastId = Math.max(Date.now(), lastId + 1));
 
 const isBatchState = (id: number, undone: boolean, adjustments?: Adjustments | null) =>
   !!adjustments && !!batchesOf(adjustments).batches?.some((mark) => mark.id === id && mark.undone === undone);
@@ -123,7 +124,20 @@ const settleEditor = async () => {
   await waitForPendingEditorSaves();
 };
 
-const swap = async (id: number, undo: boolean) => {
+/** Undoes or redoes the batches in this order. */
+export const swapBatches = (ids: number[], undo: boolean) =>
+  invoke<SwapReport | null>('swap_batch_edits', { ids, undo });
+
+/** Null stands for a batch that the backend no longer has. */
+export const showSwapReport = (reports: Array<SwapReport | null>) => {
+  if (reports.includes(null)) toast.error(i18n.t('library.batchEdits.gone'));
+  const skipped = Math.max(0, ...reports.map((report) => report?.skipped ?? 0));
+  if (skipped) toast.info(i18n.t('library.batchEdits.skipped', { count: skipped }));
+  const failure = reports.flatMap((report) => report?.failed ?? [])[0];
+  if (failure) toast.error(i18n.t('library.navigator.failed', { err: failure.error }));
+};
+
+const swap = async (id: number, paths: string[], undo: boolean) => {
   try {
     await settleEditor();
   } catch (err) {
@@ -131,15 +145,14 @@ const swap = async (id: number, undo: boolean) => {
     return false;
   }
   const seen = useEditorStore.getState().adjustments;
-  const report = await invoke<SwapReport | null>('swap_batch_edits', { id, undo });
+  const report = await queuePhotosWrite(paths, () => swapBatches([id], undo));
   if (!report) {
-    toast.error(i18n.t('library.batchEdits.gone'));
+    showSwapReport([null]);
     return NOTHING_STEPPED;
   }
-  const { restored, skipped, failed } = report;
+  const { restored, failed } = report;
   await followSwap(restored, id, undo, seen);
-  if (skipped) toast.info(i18n.t('library.batchEdits.skipped', { count: skipped }));
-  if (failed.length) toast.error(i18n.t('library.navigator.failed', { err: failed[0].error }));
+  showSwapReport([report]);
   if (restored.length) return true;
   return failed.length ? false : NOTHING_STEPPED;
 };
@@ -153,12 +166,12 @@ export const startBatchEdit = (
   const image = photoEditorImage();
   if (hasEditorStep && useUIStore.getState().activeView === 'editor' && paths.every((path) => path === image?.path))
     return null;
-  const id = (lastId = Math.max(Date.now(), lastId + 1));
+  const id = nextBatchId();
   let count = paths.length;
   let done: Promise<void> = Promise.resolve();
   const step = async (undo: boolean) => {
     await done;
-    return count ? swap(id, undo) : NOTHING_STEPPED;
+    return count ? swap(id, paths, undo) : NOTHING_STEPPED;
   };
   const change: LibraryChange = {
     get label() {
@@ -188,7 +201,7 @@ export const startBatchEdit = (
  * `onWritten` then lets each photo be opened as soon as the command has written it.
  */
 export const sendBatchEdit = <T>(
-  edit: BatchEdit | null,
+  edit: Pick<BatchEdit, 'id'> | null,
   paths: string[],
   send: (batch: { paths: string[]; batches?: BatchMark[]; onWritten?: Channel<string[]> }) => Promise<T>,
   holdsSaves = false,

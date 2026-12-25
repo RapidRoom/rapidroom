@@ -642,3 +642,36 @@ it('a photo opened during a long paste goes back to its earlier values with the 
   await wait(4000);
   expect([shown(), disk.get(B)?.exposure]).toEqual([0.1, 0.1]);
 });
+
+it('a photo opened while the undo of a paste runs shows its earlier values, and keeps them with the next edit', async () => {
+  mockCommand('swap_batch_edits', () =>
+    after(5000, () => {
+      for (const path of [A, B]) disk.set(path, { ...INITIAL_ADJUSTMENTS, exposure: 0.1 });
+      return { restored: [A, B], skipped: 0, failed: [] };
+    }),
+  );
+  await paste(0.3, [A, B], 10);
+  await wait(1000);
+  await act(async () => void undoLibraryChange(nextLibraryUndo()!));
+  await wait(300);
+  await open(A, 1000);
+  await wait(6000);
+  expect([isReady(), shown()]).toEqual([true, 0.1]);
+  await act(async () => actions.setAdjustments({ contrast: 9 }));
+  await wait(1000);
+  expect([disk.get(A)?.exposure, disk.get(A)?.contrast]).toEqual([0.1, 9]);
+});
+
+it('a photo opened during a long lens correction has its lens values before the end, and keeps them with the next edit', async () => {
+  mockBatch('apply_auto_lens_correction_to_paths' as Invokes, 1000, () => ({ lensMaker: 'Sony' }), 4000);
+  const lens = () => useEditorStore.getState().adjustments.lensMaker;
+  await act(async () => actions.handleAutoLensCorrection([A, B]));
+  await open(A, 900);
+  expect(isReady()).toBe(false);
+  await wait(1000);
+  expect([isReady(), lens(), disk.get(B)?.lensMaker]).toEqual([true, 'Sony', undefined]);
+  await edit(0.7);
+  await wait(6000);
+  expect([lens(), disk.get(A)?.lensMaker, disk.get(A)?.exposure]).toEqual(['Sony', 'Sony', 0.7]);
+  expect(disk.get(B)?.lensMaker).toBe('Sony');
+});

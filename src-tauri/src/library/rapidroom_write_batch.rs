@@ -45,7 +45,12 @@ fn in_write_pool<R: Send>(work: impl FnOnce() -> R + Send) -> R {
 pub(crate) fn spawn_write_batch<R: Send + 'static>(
     work: impl FnOnce() -> R + Send + 'static,
 ) -> JoinHandle<R> {
-    spawn_blocking(move || in_write_pool(work))
+    // One command at a time: a worker waiting for the end of one would otherwise help out in the next.
+    static TURN: Mutex<()> = Mutex::new(());
+    spawn_blocking(move || {
+        let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+        in_write_pool(work)
+    })
 }
 
 /// For the thumbnails of the photos that a batch writes. They start when it has ended and dropped the

@@ -140,7 +140,7 @@ export function flushEditorDraftForImage(selectedImage: SelectedImage | null): v
           debouncedSave(path, adjustments);
           if (!importSavePause) flushedDraft = { path, adjustments };
         }
-      }
+      } else flushedDraft = queuedEditorDraft;
     } else if (!matches(committedOrInFlight) && !matches(persistedEditorDraft)) {
       debouncedSave(path, adjustments);
       if (!importSavePause) flushedDraft = { path, adjustments };

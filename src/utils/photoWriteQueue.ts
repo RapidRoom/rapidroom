@@ -114,6 +114,10 @@ export function queuePhotosWrite<T>(
   return held ? (holdBack(held, { paths, write }) as Promise<T>) : takeTurn(paths, (landed) => write(paths, landed));
 }
 
+/** Whether nothing was queued for any of these photos after `write`. */
+export const isNewestWrite = (paths: string[], write: Promise<unknown>) =>
+  paths.every((path) => pending.get(path) === write);
+
 /** Resolves once the photo's own writes have ended, also when one failed, and a rename or delete of it. */
 async function waitForPhotoWrite(path: string): Promise<void> {
   const next = () =>
