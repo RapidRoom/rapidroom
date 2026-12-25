@@ -306,9 +306,20 @@ function App() {
     })),
   );
 
-  const { selectedImage, activeMaskContainerId, activeAiPatchContainerId, wgpuPhase, setEditor } = useEditorStore(
+  const {
+    selectedImage,
+    activeMaskContainerId,
+    activeAiPatchContainerId,
+    wgpuPhase,
+    orientationSteps,
+    aspectRatio,
+    setEditor,
+  } = useEditorStore(
     useShallow((state) => ({
       selectedImage: state.selectedImage,
+      // For the compact panel's height; App must not render at every other adjustment.
+      orientationSteps: state.adjustments.orientationSteps || 0,
+      aspectRatio: state.adjustments.aspectRatio,
       activeMaskContainerId: state.activeMaskContainerId,
       activeAiPatchContainerId: state.activeAiPatchContainerId,
       wgpuPhase: state.wgpuPhase,
@@ -403,7 +414,7 @@ function App() {
       : 520;
 
   const getDynamicCompactPanelHeight = () => {
-    const { originalSize, adjustments } = useEditorStore.getState();
+    const { originalSize } = useEditorStore.getState();
     const halfScreenHeight = viewportSize.height > 0 ? Math.round(viewportSize.height * 0.5) : 340;
 
     if (
@@ -416,12 +427,11 @@ function App() {
       return halfScreenHeight;
     }
     let effectiveRatio = originalSize.width / originalSize.height;
-    const orientationSteps = adjustments?.orientationSteps || 0;
     if (orientationSteps % 2 !== 0) {
       effectiveRatio = originalSize.height / originalSize.width;
     }
-    if (adjustments?.aspectRatio && adjustments.aspectRatio > 0) {
-      effectiveRatio = adjustments.aspectRatio;
+    if (aspectRatio && aspectRatio > 0) {
+      effectiveRatio = aspectRatio;
     }
     const desiredImageHeight = viewportSize.width / effectiveRatio;
     const topUiEstimation = !appSettings?.decorations && !isWindowFullScreen ? 110 : 60;
