@@ -51,9 +51,11 @@ pub(crate) fn note_merged(
 ) -> Result<MovedFiles, String> {
     let folder = Path::new(destination_folder);
     let mut merged = HashMap::new();
+    let taken = TakenNames::read(folder, source_paths.len());
     for source in source_paths.iter().map(|path| parse_virtual_path(path).0) {
-        let target = folder.join(source.file_name().unwrap_or_default());
-        if !target.is_file() {
+        let name = source.file_name().unwrap_or_default();
+        let target = folder.join(name);
+        if taken.is_free(name) || !target.is_file() {
             continue;
         }
         let Ok(mut files) = crate::library::file_ops::find_files_owned_by_photo(&source) else {
@@ -119,7 +121,11 @@ fn move_back(photo: &MergedPhoto) -> Result<(String, String), String> {
             .map_err(|e| format!("Move failed during copy for {}: {e}", image.to))?;
     }
     let mut moved = Vec::new();
-    let result = finish_move_bundle(MoveBundle { members }, folder, None, &mut moved);
+    let bundle = MoveBundle {
+        members,
+        is_linked: false,
+    };
+    let result = finish_move_bundle(bundle, folder, None, &mut moved);
     crate::catalog::index::note_paths_moved(&moved);
     result.map(|()| (image.to.clone(), image.from.clone()))
 }
