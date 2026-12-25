@@ -290,6 +290,38 @@ fn copies_that_share_an_id_keep_their_own_names() {
     assert_eq!(input["adjustments"], current);
 }
 
+/// The app test of 2.9 found this: the prompt of an AI text mask is in `parameters`.
+#[test]
+fn a_long_mask_prompt_survives_every_way_back() {
+    let current = with_prompt(&"p".repeat(1140));
+    for filler in [0, 16] {
+        let mut payload = json!({});
+        for index in 0..filler {
+            payload[format!("a{index:02}")] = json!("z".repeat(256));
+        }
+        payload["adjustments"] = current.clone();
+        let shown = crate::app::assistant_text::project(&payload)["adjustments"].clone();
+        assert_ne!(shown, current);
+        let mut echoes = crate::app::assistant_text::NameEchoes::default();
+        echoes.remember("photo", "revision", &current, &shown);
+
+        for key in ["adjustments", "changes"] {
+            let mut input = json!({key:shown.clone()});
+            echoes.input(&mut input, &current, "photo", "revision");
+            assert_eq!(input[key], current, "{key} {filler}");
+        }
+        let mut one = json!({"mask":shown["masks"][0].clone()});
+        one["mask"]["adjustments"] = json!({"exposure":1});
+        echoes.input(&mut one, &current, "photo", "revision");
+        assert_eq!(one["mask"]["subMasks"], current["masks"][0]["subMasks"]);
+        assert_eq!(one["mask"]["adjustments"]["exposure"], 1);
+
+        let mut changed = json!({"adjustments":with_prompt("a dog on the left")});
+        echoes.input(&mut changed, &current, "photo", "revision");
+        assert_eq!(changed["adjustments"], with_prompt("a dog on the left"));
+    }
+}
+
 #[test]
 fn prompts_restore_only_for_the_same_edit_and_id() {
     let current = json!({"aiPatches":[{
