@@ -49,7 +49,7 @@ fn publish_thumbnail(path: &Path, data: &[u8]) -> std::io::Result<()> {
     // The error is shown to the user: without the temporary file's name.
     let mut temp = tempfile::NamedTempFile::new_in(directory)
         .map_err(|error| std::io::Error::from(error.kind()))?;
-    temp.write_all(data)?;
+    temp.as_file_mut().write_all(data)?;
     temp.persist(path)?;
     Ok(())
 }
