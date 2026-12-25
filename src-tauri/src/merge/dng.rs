@@ -6,7 +6,7 @@ use crate::render::color_space::WORKING;
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use half::f16;
-pub use preview::{DngPreview, camera_look, opened_look};
+pub use preview::{DngPreview, camera_look, opened_look, opens_with_camera_look};
 use rayon::prelude::*;
 use std::io::Write;
 

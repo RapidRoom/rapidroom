@@ -43,19 +43,16 @@ fn camera_rendering(image: &Raster, look: &CameraMatch) -> Vec<u8> {
     working_display_to_srgb8(&shown.data)
 }
 
+/// Whether raws open with the look of their camera JPEG (Match Camera, on by default).
+pub fn opens_with_camera_look(reference: &str) -> bool {
+    default_adjustments(Path::new(reference))[CAMERA_MATCH_KEY] == true
+}
+
 /// The merge as it opens in the editor, for the merge window.
-pub fn opened_look(
-    image: &Raster,
-    rendition: Rendition,
-    look: Option<&CameraMatch>,
-    reference: &str,
-) -> RgbImage {
+pub fn opened_look(image: &Raster, rendition: Rendition, look: Option<&CameraMatch>) -> RgbImage {
     let (Rendition::Scene { agx, .. }, Some(look)) = (rendition, look) else {
         return rendition.to_srgb8(image);
     };
-    if default_adjustments(Path::new(reference))[CAMERA_MATCH_KEY] != true {
-        return rendition.to_srgb8(image);
-    }
     if agx {
         let color = look.color(agx);
         let matched = map_pixels(image, CHANNELS, |pixel, out| {

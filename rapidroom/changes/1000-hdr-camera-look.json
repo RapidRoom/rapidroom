@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": true,
   "highlight": "**HDR merge:** the result opens with the same colours as the middle photo.",
-  "notes": "A new merged DNG holds a preview of the merge with the camera look of its middle photo. Match Camera, which is on by default, takes the colours from it like from the JPEG in a raw. The merge window shows the same colours. DNGs merged earlier have no preview and keep their look. A raw without a camera JPEG gives no preview."
+  "notes": "A new merged DNG holds a preview of the merge with the camera look of its middle photo. Match Camera, which is on by default, takes the colours from it like from the JPEG in a raw. The merge window shows the same colours. DNGs merged earlier have no preview and keep their look. The result also opens with the tone curve its middle photo opens with (Standard by default) instead of always AgX: the camera match for AgX can turn dark orange tones yellow, in single raws too. A raw without a camera JPEG gives no preview and keeps AgX."
 }
