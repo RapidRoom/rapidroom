@@ -1230,7 +1230,10 @@ pub fn get_cached_or_generate_thumbnail_image(
     );
     if let (Ok(small_data), Ok(medium_data)) = encoded {
         let small_path = thumb_cache_dir.join(format!("{cache_hash}_small.jpg"));
-        let _ = write_thumbnail_pair(&small_path, &small_data, &cache_path, &medium_data);
+        let _ = write_thumbnail_pair(&small_path, &small_data, &cache_path, &medium_data)
+            .inspect_err(|error| {
+                rapidroom_thumbnails::report_thumbnail_write_error(app_handle, path_str, error)
+            });
     }
 
     Ok(thumb_image)
