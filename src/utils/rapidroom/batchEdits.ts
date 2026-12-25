@@ -87,6 +87,8 @@ const followOpenPhoto = async ({ path }: SelectedImage, id: number, undo: boolea
 const readOpenPhotoAgain = async (path: string, seen: Adjustments) => {
   const { adjustments } = await invoke<{ adjustments: unknown }>(Invokes.LoadMetadata, { path });
   const editor = useEditorStore.getState();
+  // Left meanwhile: it went into the cache as it was before.
+  if (editor.selectedImage?.path !== path) globalImageCache.delete(path);
   if (editor.selectedImage?.path !== path || editor.adjustments !== seen) return;
   const fresh = adjustmentsFromMetadata(adjustments);
   const known = new Map(editor.historyDetails.map((details, index) => [details?.id, editor.historySteps[index]]));

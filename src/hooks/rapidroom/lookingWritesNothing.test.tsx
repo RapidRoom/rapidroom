@@ -872,6 +872,19 @@ it('a photo opened while it is straightened shows the result, and keeps it with 
   expect([disk.get(A)?.rotation, disk.get(A)?.exposure]).toEqual([3, 0.7]);
 });
 
+it('a photo left just as its straightening is written keeps the result when it is edited later', async () => {
+  mockStraighten(1000);
+  await act(async () => actions.handleAutoStraightenPaths([A, B]));
+  await open(A, 996);
+  while (!disk.get(A)?.rotation) await wait(1);
+  await open(B, 1000);
+  await open(A, 1);
+  while (!isReady()) await wait(1);
+  await edit(0.7);
+  await wait(6000);
+  expect([disk.get(A)?.rotation, disk.get(A)?.exposure]).toEqual([3, 0.7]);
+});
+
 it('an XMP import wins over a straightening that ends while it runs', async () => {
   mockStraighten(1000);
   await open(A, 1000);
