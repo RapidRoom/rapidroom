@@ -679,7 +679,8 @@
       "straighten_one": "{{count}} fotoğrafı düzleştir",
       "straighten_other": "{{count}} fotoğrafı düzleştir",
       "style_one": "{{count}} fotoğrafa stil uygula",
-      "style_other": "{{count}} fotoğrafa stil uygula"
+      "style_other": "{{count}} fotoğrafa stil uygula",
+      "tooLarge": "Bu değişiklik bellekte tutulamayacak kadar büyük. Geri almak için RapidRoom her fotoğrafın kayıtlı geçmişini okur; geçmişi olmayan fotoğraf yeni ayarları korur"
     },
     "importCatalog": {
       "comparingValues": "RapidRoom'da ayarlanan değerlerle karşılaştırılıyor…",

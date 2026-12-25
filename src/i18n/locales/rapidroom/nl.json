@@ -678,7 +678,8 @@
       "straighten_one": "{{count}} foto rechtzetten",
       "straighten_other": "{{count}} foto's rechtzetten",
       "style_one": "Stijl toepassen op {{count}} foto",
-      "style_other": "Stijl toepassen op {{count}} foto's"
+      "style_other": "Stijl toepassen op {{count}} foto's",
+      "tooLarge": "Deze wijziging is te groot voor het geheugen. Om die ongedaan te maken leest RapidRoom de opgeslagen geschiedenis van elke foto; een foto zonder geschiedenis houdt de nieuwe aanpassingen"
     },
     "importCatalog": {
       "comparingValues": "Vergelijken met de waarden in RapidRoom…",

@@ -630,7 +630,8 @@
       "reset_other": "사진 {{count}}장의 조정값 초기화",
       "skipped_other": "사진 {{count}}장은 이후에 편집, 이동 또는 삭제되어 그대로 두었습니다",
       "straighten_other": "사진 {{count}}장의 수평 맞추기",
-      "style_other": "사진 {{count}}장에 스타일 적용"
+      "style_other": "사진 {{count}}장에 스타일 적용",
+      "tooLarge": "이 변경은 너무 커서 메모리에 보관할 수 없습니다. 실행 취소할 때 각 사진에 저장된 기록을 읽으며, 기록이 없는 사진은 새 조정값을 유지합니다"
     },
     "importCatalog": {
       "comparingValues": "RapidRoom에 설정된 값과 비교하는 중…",

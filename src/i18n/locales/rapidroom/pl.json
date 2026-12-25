@@ -717,7 +717,8 @@
       "style_few": "Zastosuj styl do {{count}} zdjęć",
       "style_many": "Zastosuj styl do {{count}} zdjęć",
       "style_one": "Zastosuj styl do {{count}} zdjęcia",
-      "style_other": "Zastosuj styl do {{count}} zdjęcia"
+      "style_other": "Zastosuj styl do {{count}} zdjęcia",
+      "tooLarge": "Ta zmiana jest zbyt duża, by trzymać ją w pamięci. Aby ją cofnąć, RapidRoom odczyta zapisaną historię każdego zdjęcia; zdjęcie bez historii zachowa nowe ustawienia"
     },
     "importCatalog": {
       "comparingValues": "Porównywanie z wartościami ustawionymi w RapidRoom…",
