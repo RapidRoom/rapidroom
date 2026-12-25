@@ -8,5 +8,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "A portrait video project reopens in its portrait layout. A tethered capture's preset is named in History. An unreadable folder during AI tagging, and thumbnails that cannot be saved, are each reported once per run of the app."
+  "notes": "A portrait video project reopens in its portrait layout. A tethered capture's preset is named in History, and Ctrl+Z in the library takes it back. An unreadable folder during AI tagging, and thumbnails that cannot be saved, are each reported once per run of the app."
 }
