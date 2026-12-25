@@ -407,11 +407,17 @@ pub(crate) fn map_adjustments(
         }
         _ => String::new(),
     };
-    if let Some(orientation) = target_orientation {
-        xmp = xmp.replacen("<rdf:Description ", &format!(
-            "<rdf:Description xmlns:tiff=\"http://ns.adobe.com/tiff/1.0/\" tiff:Orientation=\"{orientation}\"{dimensions} "
-        ), 1);
-    }
+    // Without a size the converter would read the whole photo for it.
+    let orientation = target_orientation
+        .map(|orientation| format!(" tiff:Orientation=\"{orientation}\""))
+        .unwrap_or_default();
+    xmp = xmp.replacen(
+        "<rdf:Description ",
+        &format!(
+            "<rdf:Description xmlns:tiff=\"http://ns.adobe.com/tiff/1.0/\"{orientation}{dimensions} "
+        ),
+        1,
+    );
     let preset = convert_xmp_sidecar_to_preset_for_image(&xmp, path)?;
     let mut unsupported = converted.unsupported;
     unsupported.extend(
