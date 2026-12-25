@@ -105,7 +105,14 @@ function formatBatchFailure(failed: BatchSidecarFailure[]): string {
   return failed.map((item) => item.error).join('\n');
 }
 
+type CopiedAdjustments = Pick<
+  ReturnType<typeof useEditorStore.getState>,
+  'copiedAdjustments' | 'copiedAdjustmentDefaults'
+>;
+
 let copyRequest = 0;
+/** The newest copy while it still reads the photo. Null at its end when it failed. */
+let runningCopy: Promise<CopiedAdjustments | null> | null = null;
 
 export { debouncedSetHistory };
 export {
@@ -786,15 +793,12 @@ export function useEditorActions() {
     [setAdjustments],
   );
 
-  const handleCopyAdjustments = useCallback(async (pathOrEvent?: string | SyntheticEvent) => {
-    if (!guardOfflineCommand(Invokes.LoadMetadata)) return;
-    if (routeLookCopy()) return;
+  const copyAdjustments = useCallback(async (pathOrEvent?: string | SyntheticEvent) => {
     const request = ++copyRequest;
     const pathOverride = typeof pathOrEvent === 'string' ? pathOrEvent : undefined;
-    const { selectedImage, adjustments } = useEditorStore.getState();
+    const { selectedImage, adjustments, copiedAdjustments: olderCopy } = useEditorStore.getState();
     const library = useLibraryStore.getState();
     const { libraryActivePath, multiSelectedPaths } = library;
-    const settings = useSettingsStore.getState().appSettings;
     let sourceAdjustments: Adjustments | null = null;
 
     // A click selects the photo at once and the editor session follows: copy what was clicked.
@@ -804,25 +808,16 @@ export function useEditorActions() {
         : undefined;
     const pathToCopyFrom =
       pathOverride || editingPath || libraryActivePath || multiSelectedPaths[0] || selectedImage?.path;
-    if (!pathToCopyFrom) return;
+    if (!pathToCopyFrom) return null;
     const editorSource = selectedImage?.path === pathToCopyFrom && !isAwaitingRecipe(useEditorStore.getState());
     const readyImage = editorSource && selectedImage.isReady ? selectedImage : null;
     const editorSnapshot = editorSource ? JSON.stringify(adjustments) : null;
-    const isCurrent = () => {
-      const current = useEditorStore.getState();
-      const activeLibrary = useLibraryStore.getState();
-      return (
-        request === copyRequest &&
-        useSettingsStore.getState().appSettings === settings &&
-        (editorSource
-          ? current.selectedImage?.path === pathToCopyFrom &&
-            current.adjustments === adjustments &&
-            JSON.stringify(current.adjustments) === editorSnapshot
-          : activeLibrary.libraryActivePath === libraryActivePath &&
-            activeLibrary.multiSelectedPaths === multiSelectedPaths &&
-            activeLibrary.currentFolderPath === library.currentFolderPath &&
-            activeLibrary.libraryActiveAdjustments === library.libraryActiveAdjustments)
-      );
+    const isNewest = () => request === copyRequest && useEditorStore.getState().copiedAdjustments === olderCopy;
+    // The older copy would be pasted as if it were this one.
+    const fail = (err: unknown) => {
+      toast.error(`Failed to load metadata for copying: ${err}`);
+      if (isNewest()) useEditorStore.getState().setEditor({ copiedAdjustments: null, copiedAdjustmentDefaults: null });
+      return null;
     };
 
     if (editorSource) {
@@ -836,32 +831,41 @@ export function useEditorActions() {
           sourceAdjustments = normalizeLoadedAdjustments(meta.adjustments);
         }
       } catch (err) {
-        if (isCurrent()) toast.error(`Failed to load metadata for copying: ${err}`);
-        return;
+        return fail(err);
       }
     }
 
-    if (!isCurrent()) return;
     const source = sourceAdjustments ? structuredClone(sourceAdjustments) : null;
     const file = library.imageList.find((item) => item.path === pathToCopyFrom);
     const isRaw = readyImage ? readyImage.isRaw : (file?.is_raw ?? isRawPath(pathToCopyFrom));
     let defaults: Adjustments;
+    let settings;
     try {
-      defaults = await createResetAdjustmentsWithLensDefaults(
-        readyImage
-          ? readyImage
-          : {
-              path: pathToCopyFrom,
-              width: 0,
-              height: 0,
-              isRaw: file?.is_raw,
-            },
-      );
+      do {
+        settings = useSettingsStore.getState().appSettings;
+        defaults = await createResetAdjustmentsWithLensDefaults(
+          readyImage
+            ? readyImage
+            : {
+                path: pathToCopyFrom,
+                width: 0,
+                height: 0,
+                isRaw: file?.is_raw,
+              },
+        );
+      } while (useSettingsStore.getState().appSettings !== settings);
     } catch (err) {
-      if (isCurrent()) toast.error(`Failed to load metadata for copying: ${err}`);
-      return;
+      return fail(err);
     }
-    if (!isCurrent()) return;
+    const current = useEditorStore.getState();
+    if (
+      editorSource &&
+      current.selectedImage?.path === pathToCopyFrom &&
+      JSON.stringify(current.adjustments) !== editorSnapshot
+    ) {
+      toast.info(i18n.t('editor.copySkippedChanged'));
+      return null;
+    }
     // Unopened photos with no saved recipe use the same resolved fresh defaults
     // as their comparison baseline; saved objects keep their own interpretation.
     // Only raws have a camera match, so a copy from another photo leaves the target's alone.
@@ -869,20 +873,37 @@ export function useEditorActions() {
       source ?? defaults,
       isRaw ? COPYABLE_ADJUSTMENT_KEYS : COPYABLE_ADJUSTMENT_KEYS.filter((key) => key !== 'cameraMatch'),
     );
-    useEditorStore.getState().setEditor({
+    const copied: CopiedAdjustments = {
       copiedAdjustments: adjustmentsToCopy,
       copiedAdjustmentDefaults: { adjustments: adjustmentsToCopy, defaults: structuredClone(defaults) },
-    });
-    useProcessStore.getState().setProcess({ isCopied: true });
+    };
+    if (isNewest()) {
+      useEditorStore.getState().setEditor(copied);
+      useProcessStore.getState().setProcess({ isCopied: true });
+    }
+    return copied;
   }, []);
 
-  const handlePasteAdjustments = useCallback(
-    (paths?: string[]) => {
-      if (!guardOfflineCommand(Invokes.ApplyAdjustmentsToPaths)) return;
-      if (routeLookPaste()) return;
+  const handleCopyAdjustments = useCallback(
+    async (pathOrEvent?: string | SyntheticEvent) => {
+      if (!guardOfflineCommand(Invokes.LoadMetadata)) return;
+      if (routeLookCopy()) return;
+      const copy = copyAdjustments(pathOrEvent);
+      runningCopy = copy;
+      try {
+        await copy;
+      } finally {
+        if (runningCopy === copy) runningCopy = null;
+      }
+    },
+    [copyAdjustments],
+  );
+
+  const pasteAdjustments = useCallback(
+    (pathsToPaste: string[], copied: CopiedAdjustments) => {
       const editorState = useEditorStore.getState();
-      const { copiedAdjustments, selectedImage, adjustments } = editorState;
-      const { multiSelectedPaths } = useLibraryStore.getState();
+      const { selectedImage, adjustments } = editorState;
+      const { copiedAdjustments } = copied;
       const { appSettings } = useSettingsStore.getState();
       const { setProcess } = useProcessStore.getState();
 
@@ -892,7 +913,7 @@ export function useEditorActions() {
       const includedAdjustments = appSettings.copyPasteSettings?.includedAdjustments ?? COPYABLE_ADJUSTMENT_KEYS;
       // Old/programmatically supplied clipboards have no source provenance;
       // retain their previous baseline instead of borrowing the target photo's.
-      const defaults = resolvedCopiedDefaults(editorState);
+      const defaults = resolvedCopiedDefaults(copied);
       const adjustmentsToApply = captureAdjustments(
         copiedAdjustments,
         includedAdjustments,
@@ -915,8 +936,7 @@ export function useEditorActions() {
         return;
       }
 
-      let pathsToUpdate =
-        paths || (multiSelectedPaths.length > 0 ? multiSelectedPaths : selectedImage ? [selectedImage.path] : []);
+      let pathsToUpdate = pathsToPaste;
       // The open photo's recipe has not loaded: its sidecar may be read before or after the backend
       // write, and `adjustments` is still the previous photo's. Leave it out and say so.
       if (selectedImage && isAwaitingRecipe(editorState) && pathsToUpdate.includes(selectedImage.path)) {
@@ -1013,6 +1033,20 @@ export function useEditorActions() {
       void edit?.finish(work);
     },
     [setAdjustments],
+  );
+
+  const handlePasteAdjustments = useCallback(
+    (paths?: string[]) => {
+      if (!guardOfflineCommand(Invokes.ApplyAdjustmentsToPaths)) return;
+      if (routeLookPaste()) return;
+      const { selectedImage } = useEditorStore.getState();
+      const { multiSelectedPaths } = useLibraryStore.getState();
+      const targets =
+        paths || (multiSelectedPaths.length > 0 ? multiSelectedPaths : selectedImage ? [selectedImage.path] : []);
+      if (!runningCopy) return pasteAdjustments(targets, useEditorStore.getState());
+      void runningCopy.then((copied) => copied && pasteAdjustments(targets, copied));
+    },
+    [pasteAdjustments],
   );
 
   const handleCropOrientationToggle = useCallback(() => {

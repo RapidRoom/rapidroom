@@ -536,19 +536,19 @@ it('failed or stale Tool resolver responses never save a partial preset', async 
   expect(presets.presets).toHaveLength(0);
 });
 
-it('copy failures, stale edits and out-of-order resolver replies retain the previous clipboard', async () => {
+it('a failed copy leaves no clipboard, stale edits and out-of-order resolver replies keep the previous one', async () => {
   await resetAndCurve();
   await act(async () => {
     await actions.handleCopyAdjustments();
   });
-  const prior = useEditorStore.getState().copiedAdjustments;
+  expect(useEditorStore.getState().copiedAdjustments).not.toBeNull();
   mockCommand(Invokes.GetDefaultRawLensAdjustments, () => {
     throw new Error('lookup unavailable');
   });
   await act(async () => {
     await actions.handleCopyAdjustments();
   });
-  expect(useEditorStore.getState().copiedAdjustments).toBe(prior);
+  expect(useEditorStore.getState().copiedAdjustments).toBeNull();
   const finishes: Array<(value: Partial<Adjustments>) => void> = [];
   mockCommand(Invokes.GetDefaultRawLensAdjustments, () => new Promise((resolve) => finishes.push(resolve)));
   let first!: Promise<void>;

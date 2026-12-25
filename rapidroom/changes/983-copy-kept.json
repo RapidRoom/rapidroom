@@ -1,0 +1,13 @@
+{
+  "id": "copy-kept",
+  "title": "Ctrl+C copies the selected photo, even when another one is selected right after it",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "A copy reads the photo's file and default settings first. Selecting another photo in that time dropped the copy without a message, and the next paste brought the edits of the photo copied before. A paste pressed while a copy runs now waits for it. A copy that fails says so and leaves nothing to paste. A slider moved in the Editor during the copy still voids it, now with a message."
+}

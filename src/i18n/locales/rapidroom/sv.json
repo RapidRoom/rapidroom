@@ -401,6 +401,7 @@
       "windowTitle": "RapidRoom Visning"
     },
     "changeSkippedLoading": "Fotot öppnas fortfarande, så inget ändrades. Försök igen när det har lästs in.",
+    "copySkippedChanged": "Bilden ändrades medan dess redigeringar kopierades. Kopiera dem igen.",
     "pasteSkippedLoading": "Inget klistrades in i fotot som fortfarande öppnas. Klistra in igen när det har lästs in.",
     "toasts": {
       "embeddedPreview": "RapidRoom kunde inte avkoda den här RAW-filen, så du ser och redigerar kamerans inbäddade JPEG-förhandsvisning. Räkna med lägre kvalitet och mindre redigeringsmarginal än med en riktig RAW-bild."

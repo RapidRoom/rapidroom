@@ -367,6 +367,7 @@
       "windowTitle": "RapidRoom 查看器"
     },
     "changeSkippedLoading": "照片仍在打开中，因此未作任何更改。请在它加载完成后重试。",
+    "copySkippedChanged": "复制编辑内容时照片发生了更改。请重新复制。",
     "pasteSkippedLoading": "没有粘贴到仍在打开中的照片上。请在它加载完成后重新粘贴。",
     "toasts": {
       "embeddedPreview": "RapidRoom 无法解码此 RAW 文件，因此您看到和编辑的是相机内嵌的 JPEG 预览。画质会低于真正的 RAW，可调整的空间也更小。"

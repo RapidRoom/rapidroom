@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'react-toastify';
 import { mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
 import type { SelectedImage } from '../../types/editor';
-import { INITIAL_ADJUSTMENTS } from '../../utils/adjustments';
+import { Theme } from '../../types/settings';
+import { INITIAL_ADJUSTMENTS, type Adjustments } from '../../utils/adjustments';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
@@ -59,6 +61,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   debouncedSetHistory.cancel();
   debouncedSave.cancel();
+  vi.restoreAllMocks();
 });
 
 const copied = () => useEditorStore.getState().copiedAdjustments?.exposure;
@@ -91,4 +94,140 @@ it('copies the open photo in the editor after another photo became the cover of 
   await act(async () => editStack(['/new.jpg'], 'cover'));
   await act(async () => actions.handleCopyAdjustments());
   expect(copied()).toBe(-1);
+});
+
+/** Copies /new.jpg and stops before the photo has been read. */
+const slowCopy = async (failure?: string) => {
+  let read!: () => void;
+  const isRead = new Promise<void>((resolve) => (read = resolve));
+  mockCommand(Invokes.LoadMetadata, async (args) => {
+    await isRead;
+    if (failure) throw new Error(failure);
+    return { adjustments: { ...INITIAL_ADJUSTMENTS, exposure: args?.path === '/new.jpg' ? 1.5 : 0.5 } };
+  });
+  let copy!: Promise<void>;
+  await act(async () => void (copy = actions.handleCopyAdjustments()));
+  return () =>
+    act(async () => {
+      read();
+      await copy;
+    });
+};
+
+describe('a photo selected while a copy still runs', () => {
+  const pasted = vi.fn();
+  const select = (...paths: string[]) =>
+    act(async () => useLibraryStore.setState({ libraryActivePath: paths[0], multiSelectedPaths: paths }));
+
+  beforeEach(async () => {
+    pasted.mockClear();
+    mockCommand(Invokes.ApplyAdjustmentsToPaths, (args) => {
+      pasted(args?.paths, (args?.adjustments as Partial<Adjustments>).exposure);
+      return { succeeded: args?.paths, failed: [] };
+    });
+    useSettingsStore.setState({ appSettings: { lastRootPath: null, theme: Theme.Dark } });
+    // Copied earlier.
+    const older = { ...INITIAL_ADJUSTMENTS, exposure: -3 };
+    useEditorStore.setState({
+      copiedAdjustments: older,
+      copiedAdjustmentDefaults: { adjustments: older, defaults: INITIAL_ADJUSTMENTS },
+    });
+    useUIStore.setState({ activeView: 'library' });
+    await select('/new.jpg');
+  });
+
+  it('does not void the copy', async () => {
+    const finish = await slowCopy();
+    await select('/b.jpg');
+    await finish();
+    expect(copied()).toBe(1.5);
+  });
+
+  it('gets the new copy with Ctrl+V, also when yet another one is selected or copied before it is done', async () => {
+    const finish = await slowCopy();
+    await select('/b.jpg');
+    await act(async () => actions.handlePasteAdjustments());
+    expect(pasted).not.toHaveBeenCalled();
+    await select('/c.jpg');
+    let second!: Promise<void>;
+    await act(async () => void (second = actions.handleCopyAdjustments()));
+    await finish();
+    await act(async () => second);
+    expect(pasted.mock.calls).toEqual([[['/b.jpg'], 1.5]]);
+    expect(copied()).toBe(0.5);
+  });
+
+  it('a copy from the Editor is what was shown when the key was pressed', async () => {
+    let answer!: () => void;
+    mockCommand(Invokes.GetDefaultAdjustments, async () => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return structuredClone(INITIAL_ADJUSTMENTS);
+    });
+    useUIStore.setState({ activeView: 'editor' });
+    click('/old.jpg');
+    let copy!: Promise<void>;
+    await act(async () => void (copy = actions.handleCopyAdjustments()));
+    await act(async () =>
+      useEditorStore.setState({ selectedImage: image('/b.jpg'), adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 2 } }),
+    );
+    await act(async () => {
+      answer();
+      await copy;
+    });
+    expect(copied()).toBe(-1);
+  });
+
+  it('a slider moved in the Editor voids the copy, says so and pastes nothing', async () => {
+    const info = vi.spyOn(toast, 'info');
+    let answer!: () => void;
+    mockCommand(Invokes.GetDefaultAdjustments, async () => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return structuredClone(INITIAL_ADJUSTMENTS);
+    });
+    useUIStore.setState({ activeView: 'editor' });
+    click('/old.jpg');
+    let copy!: Promise<void>;
+    await act(async () => void (copy = actions.handleCopyAdjustments()));
+    await act(async () => {
+      actions.setAdjustments((before) => ({ ...before, exposure: 2 }));
+      actions.handlePasteAdjustments(['/b.jpg']);
+      answer();
+      await copy;
+    });
+    expect(copied()).toBe(-3);
+    expect(pasted).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed copy says so, and neither the waiting paste nor a later one uses the older copy', async () => {
+    const error = vi.spyOn(toast, 'error');
+    const finish = await slowCopy('drive gone');
+    await select('/b.jpg');
+    await act(async () => actions.handlePasteAdjustments());
+    await finish();
+    await act(async () => actions.handlePasteAdjustments());
+    expect(pasted).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(String(error.mock.calls[0][0])).toContain('drive gone');
+  });
+
+  it('a copy reads the defaults again when the settings changed meanwhile', async () => {
+    const answers: Array<() => void> = [];
+    mockCommand(Invokes.GetDefaultAdjustments, async () => {
+      const contrast = answers.length;
+      await new Promise<void>((resolve) => answers.push(resolve));
+      return { adjustments: { ...INITIAL_ADJUSTMENTS, contrast } };
+    });
+    let copy!: Promise<void>;
+    await act(async () => void (copy = actions.handleCopyAdjustments()));
+    await act(async () => {
+      useSettingsStore.setState({ appSettings: { lastRootPath: null, theme: Theme.Light } });
+      answers[0]();
+    });
+    await act(async () => {
+      answers[1]();
+      await copy;
+    });
+    expect(useEditorStore.getState().copiedAdjustmentDefaults?.defaults.contrast).toBe(1);
+  });
 });

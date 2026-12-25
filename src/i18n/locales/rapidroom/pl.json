@@ -408,6 +408,7 @@
       "windowTitle": "Przeglądarka RapidRoom"
     },
     "changeSkippedLoading": "Zdjęcie jeszcze się otwiera, więc nic nie zmieniono. Spróbuj ponownie, gdy się wczyta.",
+    "copySkippedChanged": "Zdjęcie zmieniło się podczas kopiowania jego ustawień. Skopiuj je ponownie.",
     "pasteSkippedLoading": "Nie wklejono do zdjęcia, które jeszcze się otwiera. Wklej ponownie, gdy się wczyta.",
     "toasts": {
       "embeddedPreview": "RapidRoom nie mógł zdekodować tego pliku RAW, więc widzisz i edytujesz osadzony podgląd JPEG z aparatu. Spodziewaj się niższej jakości i mniejszego zapasu do edycji niż w prawdziwym pliku RAW."

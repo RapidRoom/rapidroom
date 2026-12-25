@@ -387,6 +387,7 @@
       "windowTitle": "Trình xem RapidRoom"
     },
     "changeSkippedLoading": "Ảnh vẫn đang mở nên chưa có gì thay đổi. Hãy thử lại khi ảnh đã tải xong.",
+    "copySkippedChanged": "Ảnh đã thay đổi trong khi đang sao chép các chỉnh sửa. Hãy sao chép lại.",
     "pasteSkippedLoading": "Chưa dán vào ảnh đang mở dở. Hãy dán lại khi ảnh đã tải xong.",
     "toasts": {
       "embeddedPreview": "RapidRoom không giải mã được tệp RAW này, nên bạn đang xem và chỉnh ảnh JPEG xem trước nằm trong tệp. Chất lượng sẽ thấp hơn và ít dư địa chỉnh hơn RAW thật."
