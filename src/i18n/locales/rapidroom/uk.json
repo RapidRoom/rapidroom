@@ -747,6 +747,7 @@
     },
     "copyPaste": {
       "groups": {
+        "appliedStyles": "Стилі та їхня інтенсивність",
         "tone": "Тон",
         "defringe": "Усунення кайми",
         "exposureToneMapper": "Експозиція та тональне відображення"

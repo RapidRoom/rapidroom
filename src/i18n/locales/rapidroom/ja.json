@@ -732,6 +732,7 @@
     },
     "copyPaste": {
       "groups": {
+        "appliedStyles": "スタイルと適用量",
         "defringe": "フリンジ除去",
         "exposureToneMapper": "露光量とトーンマッパー",
         "tone": "トーン"

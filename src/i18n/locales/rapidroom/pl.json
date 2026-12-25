@@ -811,6 +811,7 @@
     },
     "copyPaste": {
       "groups": {
+        "appliedStyles": "Style i ich siła",
         "defringe": "Usuwanie obwódek",
         "exposureToneMapper": "Ekspozycja i Mapowanie tonów",
         "tone": "Tony"

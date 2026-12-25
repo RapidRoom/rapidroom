@@ -788,6 +788,7 @@
     },
     "copyPaste": {
       "groups": {
+        "appliedStyles": "Stili e relative quantità",
         "defringe": "Rimozione frange",
         "exposureToneMapper": "Esposizione e Tone Mapper",
         "tone": "Tono"

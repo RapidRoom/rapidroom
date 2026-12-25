@@ -788,6 +788,7 @@
     },
     "copyPaste": {
       "groups": {
+        "appliedStyles": "Estilos e suas quantidades",
         "defringe": "Remover franjas",
         "exposureToneMapper": "Exposição e Mapeador de Tons",
         "tone": "Tons"

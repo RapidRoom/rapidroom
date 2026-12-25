@@ -1,0 +1,14 @@
+{
+  "id": "copy-styles",
+  "title": "Copy & Paste and Auto Sync take a photo's Styles with their Amounts to other photos",
+  "category": "feature",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Pasting replaces the list of Styles on the other photos and applies them on top of each photo's own edits, so removing a Style there gives back that photo's own values. A switch in the Copy & Paste settings, on by default, leaves the Styles out. A paste, an XMP import or Auto Sync without the Styles now takes a Style off the list once every value of it was written over. New assistant tools: apply_style_to_images, copy_styles and set_style_amount; list_applied_styles reads any photo. Older Styles without saved settings are copied as plain values.",
+  "highlight": "**Copy whole looks.** Ctrl+C and Ctrl+V now take a photo's Styles with their Amounts to other photos, and each photo keeps its own edits underneath."
+}

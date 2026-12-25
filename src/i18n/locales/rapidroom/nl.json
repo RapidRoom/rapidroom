@@ -769,6 +769,7 @@
     },
     "copyPaste": {
       "groups": {
+        "appliedStyles": "Stijlen en hun hoeveelheid",
         "defringe": "Kleurranden verwijderen",
         "exposureToneMapper": "Belichting & toonmapping",
         "tone": "Toon"

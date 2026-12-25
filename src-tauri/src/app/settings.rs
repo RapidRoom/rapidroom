@@ -304,8 +304,15 @@ pub fn all_available_adjustments() -> HashSet<String> {
     .collect()
 }
 
+/// What Copy & Paste knows: the adjustments and the photo's list of applied Styles.
+fn copyable_groups() -> HashSet<String> {
+    let mut groups = all_available_adjustments();
+    groups.insert("appliedStyles".to_string());
+    groups
+}
+
 pub fn default_included_adjustments() -> HashSet<String> {
-    let mut defaults = all_available_adjustments();
+    let mut defaults = copyable_groups();
 
     let off_by_default = [
         "crop",
@@ -360,7 +367,7 @@ impl Default for CopyPasteSettings {
         Self {
             mode: PasteMode::Merge,
             included_adjustments: default_included_adjustments(),
-            known_adjustments: all_available_adjustments(),
+            known_adjustments: copyable_groups(),
             auto_sync: false,
         }
     }
@@ -1521,7 +1528,7 @@ fn read_settings_from_disk(app_handle: &AppHandle) -> Result<AppSettings, String
 fn read_settings_from_path(path: &Path) -> Result<AppSettings, String> {
     let mut settings: AppSettings = read_settings_file(path)?;
 
-    let all_current_keys = all_available_adjustments();
+    let all_current_keys = copyable_groups();
     let default_included = default_included_adjustments();
     let mut settings_modified = false;
 

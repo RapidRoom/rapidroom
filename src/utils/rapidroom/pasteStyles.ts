@@ -1,0 +1,298 @@
+import { invoke } from '@tauri-apps/api/core';
+import { waitForImageReady, type BatchSidecarResult } from '../../hooks/useEditorActions';
+import { useEditorStore } from '../../store/useEditorStore';
+import { useLibraryStore } from '../../store/useLibraryStore';
+import type { Preset } from '../../types/editor';
+import { Invokes } from '../../types/invokes';
+import { captureAdjustments, lensKeys } from '../adjustmentCapture';
+import {
+  COPYABLE_ADJUSTMENT_KEYS,
+  CURVE_ADJUSTMENT_KEYS,
+  normalizeLoadedAdjustments,
+  PasteMode,
+  type Adjustments,
+} from '../adjustments';
+import {
+  loadAppliedPreset,
+  rememberStyleSnapshot,
+  styleSnapshot,
+  useAppliedPresetStore,
+  waitForAppliedPresetWrites,
+  type AppliedPreset,
+} from '../appliedPreset';
+import { sameAdjustmentValue } from '../editHistory';
+import { readSavedPhoto, waitForPendingEditorSaves } from '../editorAutosave';
+import { globalImageCache } from '../ImageLRUCache';
+import { withAnchors } from '../maskUtils';
+import {
+  applyStyleEntries,
+  changeStyleStack,
+  editsAboveStyles,
+  keepManualStyleEdits,
+  withoutStyles,
+  type ManualOverride,
+  type StyleEntry,
+  type StyleStack,
+} from '../styleStack';
+import { joinBatchEdit, sendBatchEdit, type BatchEdit } from './batchEdits';
+import {
+  CHUNK_SIZE,
+  hasRelativeMasks,
+  readStylePhoto,
+  reportFailures,
+  styleState,
+  writeChunk,
+  type StyleEdit,
+} from './batchStyles';
+
+// #379: Copy & Paste and Auto Sync of a photo's list of applied Styles. The other photo gets the Styles
+// themselves, with their Amounts, on top of its own edits, not the values they made of the first photo.
+
+/** The list's name in the Copy & Paste settings, next to the keys of the adjustments. */
+export const APPLIED_STYLES = 'appliedStyles';
+export const DEFAULT_COPIED = [...COPYABLE_ADJUSTMENT_KEYS, APPLIED_STYLES];
+
+/** Replaces the photo's list, or repeats steps like those in the Editor on it. `patch` is for its own edits. */
+export type StylesChange = { patch: Partial<Adjustments> } & (
+  { entries: StyleEntry[]; edits: ManualOverride[] } | { steps: StyleStep[] }
+);
+type StyleStep = { remove: string } | { preset: Preset; amount: number };
+
+const entriesOf = (stack: StyleStack | null | undefined) => stack?.entries ?? [];
+
+/** The Styles on a photo with these saved or shown adjustments. */
+export async function readStyles(path: string, adjustments: Adjustments): Promise<StyleStack | null> {
+  const isOpen = useEditorStore.getState().selectedImage?.path === path;
+  const known = isOpen ? styleSnapshot(path, adjustments) : undefined;
+  if (known !== undefined) return known;
+  const { records } = useAppliedPresetStore.getState();
+  let record: AppliedPreset | null;
+  if (isOpen && Object.hasOwn(records, path)) record = records[path];
+  else {
+    await waitForAppliedPresetWrites();
+    record = await readSavedPhoto(path, () => invoke<AppliedPreset | null>('load_applied_preset', { path }));
+  }
+  if (!record?.stack) return null;
+  const { base, result } = record.stack;
+  const stack = {
+    ...record.stack,
+    base: normalizeLoadedAdjustments(base),
+    result: normalizeLoadedAdjustments(result),
+  };
+  return keepManualStyleEdits(stack, adjustments);
+}
+
+/** Settings that are spread over several keys: one of them says nothing without the others. */
+const LINKED_KEYS = [
+  CURVE_ADJUSTMENT_KEYS,
+  ['whiteBalance', 'temperature', 'tint'],
+  ['exposure', 'baselineExposure', 'cameraExposureCompensation'],
+  lensKeys,
+];
+
+/** What a paste with these settings does to the Styles of a photo; null when it leaves the list alone. */
+export function stylesToPaste(
+  stack: StyleStack | null,
+  copied: Partial<Adjustments>,
+  defaults: Adjustments,
+  mode: PasteMode,
+  included: string[],
+): Extract<StylesChange, { entries: unknown }> | null {
+  if (!included.includes(APPLIED_STYLES)) return null;
+  // Older Styles that are baked in have no values to apply: theirs are among the photo's own edits.
+  const entries = entriesOf(stack).filter((entry) => !entry.bakedIn);
+  if (!entries.length && mode === PasteMode.Merge) return null;
+  const keys = included.filter((key) => Object.hasOwn(copied, key));
+  const changed = mode === PasteMode.Merge ? defaults : undefined;
+  if (!stack || !entries.length) return { entries, edits: [], patch: captureAdjustments(copied, keys, changed) };
+  const own = withoutStyles(stack);
+  const edits = editsAboveStyles(stack);
+  const edited = new Set(edits.map(({ path }) => path[0]).filter((key) => key !== 'masks'));
+  const above = keys.filter(
+    (key) =>
+      edited.has(key) ||
+      LINKED_KEYS.some((linked) => linked.includes(key) && linked.some((other) => edited.has(other))),
+  );
+  const patch = { ...captureAdjustments(own, keys, changed), ...captureAdjustments(own, above) };
+  const isPasted = (key: string) => (key === 'masks' ? keys.includes(key) : Object.hasOwn(patch, key));
+  return { entries, edits: edits.filter(({ path }) => isPasted(String(path[0]))), patch };
+}
+
+/** The steps that lead from one list to the other; null when both hold the same Styles and Amounts. */
+export function styleStepsBetween(from?: StyleStack | null, to?: StyleStack | null): StyleStep[] | null {
+  const [before, after] = [entriesOf(from), entriesOf(to)];
+  if (sameAdjustmentValue(before, after)) return null;
+  const isIn = (entries: StyleEntry[], { presetId, amount }: StyleEntry, withAmount: boolean) =>
+    entries.some((entry) => entry.presetId === presetId && (!withAmount || entry.amount === amount));
+  return [
+    ...before.filter((entry) => !isIn(after, entry, false)).map(({ presetId }) => ({ remove: presetId })),
+    ...after
+      .filter((entry) => !entry.bakedIn && !isIn(before, entry, true))
+      .map(({ presetId, name, amount, adjustments }) => ({ preset: { id: presetId, name, adjustments }, amount })),
+  ];
+}
+
+/** The backend settles these for each photo when any lens setting is pasted. */
+const LENS_RESULTS = ['lensMaker', 'lensModel', 'lensDistortionParams', 'cameraLensCorrectionVersion'];
+
+interface StyledPhoto {
+  adjustments: Adjustments;
+  stack: StyleStack | null;
+  /** The adjustments after an ordinary paste of the patch. */
+  pasted: Partial<Adjustments> | null | undefined;
+  size: { width: number; height: number };
+}
+
+export function changeStyles({ adjustments, stack, pasted, size }: StyledPhoto, change: StylesChange) {
+  const isRepeated = 'steps' in change && entriesOf(stack).some((entry) => !entry.bakedIn && hasRelativeMasks(entry));
+  if ((isRepeated || stylesNeedSize(change)) && !(size.width > 0 && size.height > 0))
+    throw new Error('Photo dimensions could not be read');
+  const withPatch = (own: Adjustments): Adjustments => {
+    const keys = Object.keys(change.patch);
+    if (!pasted || !keys.length) return own;
+    if (keys.some((key) => lensKeys.includes(key))) keys.push(...LENS_RESULTS);
+    const values = normalizeLoadedAdjustments(pasted as Adjustments);
+    return { ...own, ...Object.fromEntries(keys.filter((key) => key in values).map((key) => [key, values[key]])) };
+  };
+  let next: StyleStack | null = stack?.entries.length ? keepManualStyleEdits(stack, adjustments) : null;
+  let result: Adjustments;
+  if ('entries' in change) {
+    const own = withPatch(next ? withoutStyles(next) : adjustments);
+    const isMask = ({ path }: ManualOverride) => path[0] === 'masks';
+    // The same Styles again, as on the copied photo itself: its edits of their masks stay.
+    const isSame = !!next && sameAdjustmentValue(next.entries, change.entries) && !change.edits.some(isMask);
+    const kept = isSame ? editsAboveStyles(next!).filter(isMask) : [];
+    next = applyStyleEntries(own, change.entries, change.edits, size, kept);
+    result = next?.result ?? own;
+  } else {
+    for (const step of change.steps) {
+      if ('remove' in step && !next?.entries.some((entry) => entry.presetId === step.remove)) continue;
+      next = changeStyleStack(next, next?.result ?? adjustments, step, size);
+    }
+    result = withPatch(next?.result ?? adjustments);
+    if (next) next = next.entries.length ? keepManualStyleEdits(next, result) : null;
+  }
+  // The Editor would add these too, which would make other adjustments of them than the list is for.
+  result = withAnchors({ ...result });
+  return { adjustments: result, stack: next && { ...next, result } };
+}
+
+const stylesNeedSize = (change: StylesChange) =>
+  'entries' in change
+    ? change.entries.some(hasRelativeMasks)
+    : change.steps.some((step) => 'preset' in step && hasRelativeMasks(step.preset));
+
+const readFor = (path: string, change: StylesChange, needsSize: boolean) =>
+  readStylePhoto(path, {
+    needsSize,
+    needsCamera: false,
+    ...(Object.keys(change.patch).length ? { patch: change.patch } : {}),
+  });
+
+const showChange = ({ path, after }: StyleEdit) => {
+  globalImageCache.delete(path);
+  const library = useLibraryStore.getState();
+  if (library.libraryActivePath === path) library.setLibrary({ libraryActiveAdjustments: after.adjustments });
+};
+
+/** Like an ordinary paste: AI masks and effects are made for the photo they were pasted to. */
+const queueAiWork = (paths: string[]) => {
+  if (paths.length) void invoke(Invokes.QueueAiJobs, { paths }).catch(console.error);
+};
+
+/** For photos that are not open. Each can be opened as soon as its own part is written. */
+export async function sendStyles(
+  paths: string[],
+  change: StylesChange,
+  edit: Pick<BatchEdit, 'id'> | null,
+  onWritten?: () => Promise<unknown>,
+): Promise<BatchSidecarResult> {
+  const result: BatchSidecarResult = { succeeded: [], failed: [] };
+  const needsSize = stylesNeedSize(change);
+  let turn: Promise<unknown> = Promise.resolve();
+  for (let i = 0; i < paths.length; i += CHUNK_SIZE) {
+    const chunk = paths.slice(i, i + CHUNK_SIZE);
+    const earlier = turn;
+    // All take their place in the queue now, so that a later command comes after them.
+    turn = sendBatchEdit(
+      edit,
+      chunk,
+      async ({ paths: now, ...batch }) => {
+        await earlier;
+        const plan = async (path: string): Promise<StyleEdit | null> => {
+          try {
+            const { before, pasted, size } = await readFor(path, change, needsSize);
+            const [width, height] = size ?? [0, 0];
+            const next = changeStyles({ ...before, pasted, size: { width, height } }, change);
+            return { path, before, after: await styleState(next.adjustments, next.stack) };
+          } catch (error) {
+            result.failed.push({ path, error: String(error) });
+            return null;
+          }
+        };
+        const edits = (await Promise.all(now.map(plan))).filter((planned) => planned !== null);
+        const done = result.succeeded.length;
+        await writeChunk(edits, 'Paste / Sync (Library)', batch, result, showChange);
+        queueAiWork(result.succeeded.slice(done));
+        await onWritten?.();
+      },
+      true,
+    ).catch((error) => {
+      result.failed.push(...chunk.map((path) => ({ path, error: String(error) })));
+    });
+  }
+  await turn;
+  return result;
+}
+
+/** For the photo in the Editor, as one step there. False when it is not open any more. */
+export async function pasteStylesInEditor(
+  path: string,
+  change: StylesChange,
+  edit: BatchEdit | null,
+  apply: (next: Adjustments) => void,
+): Promise<boolean> {
+  if (!(await waitForImageReady(path))) return false;
+  const pasted = Object.keys(change.patch).length ? (await readFor(path, change, false)).pasted : null;
+  await loadAppliedPreset(path);
+  const { selectedImage, adjustments } = useEditorStore.getState();
+  if (selectedImage?.path !== path || !selectedImage.isReady) return false;
+  const stack = styleSnapshot(path, adjustments) ?? null;
+  const next = changeStyles({ adjustments, stack, pasted, size: selectedImage }, change);
+  rememberStyleSnapshot(path, adjustments, stack);
+  rememberStyleSnapshot(path, next.adjustments, next.stack);
+  joinBatchEdit(edit, () => apply(next.adjustments));
+  await waitForAppliedPresetWrites();
+  await waitForPendingEditorSaves();
+  queueAiWork([path]);
+  return true;
+}
+
+/** Pastes to all the photos as one batch, and lists those that were left as they were. */
+export async function pasteStyles(
+  paths: string[],
+  openPath: string | null,
+  change: StylesChange,
+  edit: BatchEdit | null,
+  apply: (next: Adjustments) => void,
+): Promise<BatchSidecarResult> {
+  const pasteOpen = async (path: string): Promise<BatchSidecarResult> => {
+    try {
+      if (!(await pasteStylesInEditor(path, change, edit, apply))) return await sendStyles([path], change, edit);
+      return { succeeded: [path], failed: [] };
+    } catch (error) {
+      return { succeeded: [], failed: [{ path, error: String(error) }] };
+    }
+  };
+  const results = await Promise.all([
+    ...(openPath ? [pasteOpen(openPath)] : []),
+    sendStyles(
+      paths.filter((path) => path !== openPath),
+      change,
+      edit,
+    ),
+  ]);
+  const failed = results.flatMap((result) => result.failed);
+  reportFailures(failed);
+  return { succeeded: results.flatMap((result) => result.succeeded), failed };
+}

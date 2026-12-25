@@ -738,6 +738,7 @@
     },
     "copyPaste": {
       "groups": {
+        "appliedStyles": "Stiliai ir jų kiekis",
         "tone": "Tonas",
         "defringe": "Spalvotų apvadų šalinimas",
         "exposureToneMapper": "Ekspozicija ir tonų parinkiklis"

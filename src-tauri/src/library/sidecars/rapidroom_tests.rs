@@ -2028,6 +2028,106 @@ mod flag_tests {
         assert_eq!(after_reset.adjustments["exposure"], 0.0);
     }
 
+    fn styled_sidecar(sidecar: &Path) {
+        let base = serde_json::json!({ "exposure": 0.5, "contrast": 3, "shadows": 0 });
+        let result = serde_json::json!({ "exposure": 0.5, "contrast": 40, "shadows": 30 });
+        let entry = |id: &str, adjustments: serde_json::Value| {
+            serde_json::json!({
+                "presetId": id, "name": id, "amount": 100, "adjustments": adjustments
+            })
+        };
+        let entries = [
+            entry(
+                "one",
+                serde_json::json!({ "contrast": 40, "activeTools": {} }),
+            ),
+            entry("two", serde_json::json!({ "contrast": 40, "shadows": 30 })),
+        ];
+        let document = serde_json::json!({
+            "version": 1,
+            "rating": 2,
+            "adjustments": result,
+            "appliedPreset": {
+                "id": "two", "name": "two", "amount": 100,
+                "adjustmentsHash": format!("sha256-v1:{}", "a".repeat(64)),
+                "stack": {
+                    "version": 1, "base": base, "entries": entries,
+                    "overrides": [], "result": result
+                }
+            }
+        });
+        fs::write(sidecar, document.to_string()).unwrap();
+    }
+
+    fn styles_of(sidecar: &Path) -> Vec<String> {
+        let disk: serde_json::Value = serde_json::from_slice(&fs::read(sidecar).unwrap()).unwrap();
+        let entries = disk["appliedPreset"]["stack"]["entries"].as_array();
+        let ids = entries.into_iter().flatten();
+        ids.map(|entry| entry["presetId"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn a_paste_takes_the_styles_it_wrote_over_off_the_list() {
+        let shot = camera_rated("4");
+        let settings = AppSettings::default();
+        let paste = |adjustments: serde_json::Value, drops_styles| {
+            let step = super::super::StepName {
+                drops_styles,
+                ..Default::default()
+            };
+            let path = path_str(&shot.raw);
+            super::super::apply_adjustments_to_path(
+                &path,
+                &adjustments,
+                false,
+                &settings,
+                None,
+                &step,
+            )
+            .unwrap();
+            styles_of(&shot.sidecar)
+        };
+        let contrast = || serde_json::json!({ "contrast": 7 });
+
+        styled_sidecar(&shot.sidecar);
+        assert_eq!(paste(contrast(), false), ["one", "two"]);
+        assert_eq!(
+            paste(serde_json::json!({ "exposure": 1 }), true),
+            ["one", "two"]
+        );
+        assert_eq!(paste(contrast(), true), ["two"]);
+        let disk: serde_json::Value =
+            serde_json::from_slice(&fs::read(&shot.sidecar).unwrap()).unwrap();
+        assert_eq!(disk["rating"], 2);
+        assert_eq!(disk["adjustments"]["contrast"], 7);
+        assert_eq!(disk["adjustments"]["shadows"], 30);
+
+        let both = serde_json::json!({ "contrast": 7, "shadows": 0 });
+        assert!(paste(both, true).is_empty());
+        let disk: serde_json::Value =
+            serde_json::from_slice(&fs::read(&shot.sidecar).unwrap()).unwrap();
+        assert!(disk["appliedPreset"].is_null());
+    }
+
+    #[test]
+    fn an_xmp_import_takes_the_styles_it_wrote_over_off_the_list() {
+        let shot = camera_rated("4");
+        styled_sidecar(&shot.sidecar);
+        let packet = |settings: &str| {
+            format!(
+                r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" {settings}/></rdf:RDF></x:xmpmeta>"#
+            )
+        };
+        let import = |settings: &str| {
+            let raw = path_str(&shot.raw);
+            import_xmp_adjustments_to_sidecar(&raw, &packet(settings), None).unwrap();
+            styles_of(&shot.sidecar)
+        };
+        assert_eq!(import(r#"crs:Exposure2012="+1.00""#), ["one", "two"]);
+        assert!(import(r#"crs:Contrast2012="+7" crs:Shadows2012="+5""#).is_empty());
+    }
+
     #[test]
     fn reset_clears_applied_preset_in_the_same_transaction_and_keeps_other_owned_fields() {
         let shot = camera_rated("4");

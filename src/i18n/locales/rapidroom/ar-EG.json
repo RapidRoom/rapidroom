@@ -906,6 +906,7 @@
     },
     "copyPaste": {
       "groups": {
+        "appliedStyles": "الأنماط ومقاديرها",
         "defringe": "إزالة الهالات اللونية",
         "exposureToneMapper": "التعريض ومخطط الدرجات",
         "tone": "الدرجة اللونية"

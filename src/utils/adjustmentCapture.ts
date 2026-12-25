@@ -3,7 +3,7 @@ import { copyLensPolicyVersion, lensPolicyVersion } from './lensPolicyVersion';
 
 const owns = (value: Partial<Adjustments>, key: string) => Object.prototype.hasOwnProperty.call(value, key);
 const exposurePolicies = ['baselineExposure', 'cameraExposureCompensation'];
-const lensKeys = ADJUSTMENT_GROUPS.geometry.find((group) => group.keys.includes('lensCorrectionMode'))!.keys;
+export const lensKeys = ADJUSTMENT_GROUPS.geometry.find((group) => group.keys.includes('lensCorrectionMode'))!.keys;
 
 export function captureAdjustments(
   source: Partial<Adjustments>,

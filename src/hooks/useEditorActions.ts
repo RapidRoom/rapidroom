@@ -1,4 +1,6 @@
-import { rememberAppliedStyleStack } from '../utils/appliedPreset';
+import { rememberAppliedStyleStack, rememberStyleSnapshot, styleSnapshot } from '../utils/appliedPreset';
+import { dropOverwrittenStyles } from '../utils/styleStack';
+import { pasteStyles, readStyles, stylesToPaste } from '../utils/rapidroom/pasteStyles';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import {
   bufferEditorDraftDuringImport,
@@ -843,6 +845,8 @@ export function useEditorActions() {
 
     if (!isCurrent()) return;
     const source = sourceAdjustments ? structuredClone(sourceAdjustments) : null;
+    const shown = editorSource ? adjustments : sourceAdjustments;
+    const styles = shown && (await readStyles(pathToCopyFrom, shown).catch(() => null));
     const file = library.imageList.find((item) => item.path === pathToCopyFrom);
     const isRaw = readyImage ? readyImage.isRaw : (file?.is_raw ?? isRawPath(pathToCopyFrom));
     let defaults: Adjustments;
@@ -871,7 +875,7 @@ export function useEditorActions() {
     );
     useEditorStore.getState().setEditor({
       copiedAdjustments: adjustmentsToCopy,
-      copiedAdjustmentDefaults: { adjustments: adjustmentsToCopy, defaults: structuredClone(defaults) },
+      copiedAdjustmentDefaults: { adjustments: adjustmentsToCopy, defaults: structuredClone(defaults), styles },
     });
     useProcessStore.getState().setProcess({ isCopied: true });
   }, []);
@@ -910,7 +914,11 @@ export function useEditorActions() {
         }
       }
 
-      if (Object.keys(adjustmentsToApply).length === 0) {
+      const copied = editorState.copiedAdjustmentDefaults;
+      const styles = (copied?.adjustments === copiedAdjustments && copied.styles) || null;
+      const styleChange = stylesToPaste(styles, copiedAdjustments, defaults, mode, includedAdjustments);
+
+      if (!styleChange && Object.keys(adjustmentsToApply).length === 0) {
         setProcess({ isPasted: true });
         return;
       }
@@ -929,28 +937,38 @@ export function useEditorActions() {
 
       const openPath = selectedImage && pathsToUpdate.includes(selectedImage.path) ? selectedImage.path : null;
       const edit = startBatchEdit('paste', pathsToUpdate);
+      if (styleChange) {
+        const work = pasteStyles(pathsToUpdate, openPath, styleChange, edit, (next) =>
+          setAdjustments(() => next, 'Paste adjustments'),
+        )
+          .then(({ succeeded }) => succeeded.length > 0 && setProcess({ isPasted: true }))
+          .catch((err) => toast.error(`Failed to paste adjustments: ${err}`));
+        void edit?.finish(work);
+        return;
+      }
       const sent = sendBatchEdit(
         edit,
         pathsToUpdate,
         (batch) =>
           invoke<BatchSidecarResult | undefined>(Invokes.ApplyAdjustmentsToPaths, {
             adjustments: adjustmentsToApply,
+            dropsStyles: true,
             ...batch,
           }),
         true,
       );
       if (openPath) {
         forgetCleanEditorDraft();
-        joinBatchEdit(edit, () =>
-          setAdjustments(
-            normalizeLensPolicyVersion(
-              { ...adjustments, ...adjustmentsToApply },
-              adjustmentsToApply,
-              adjustments,
-            ) as Adjustments,
-            'Paste adjustments',
-          ),
+        const next = withAnchors(
+          normalizeLensPolicyVersion(
+            { ...adjustments, ...adjustmentsToApply },
+            adjustmentsToApply,
+            adjustments,
+          ) as Adjustments,
         );
+        const stack = styleSnapshot(openPath, adjustments);
+        if (stack) rememberStyleSnapshot(openPath, next, dropOverwrittenStyles(stack, adjustmentsToApply, next));
+        joinBatchEdit(edit, () => setAdjustments(() => next, 'Paste adjustments'));
       }
       const pastedSnapshot = openPath ? useEditorStore.getState().adjustments : null;
       const prePaste = adjustments as unknown as Record<string, unknown>;

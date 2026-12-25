@@ -75,7 +75,7 @@ pub(super) fn validate_metadata(changes: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_image_path(path: &str) -> Result<(), String> {
+pub(super) fn validate_image_path(path: &str) -> Result<(), String> {
     if path.is_empty() || path.len() > 4096 || path.contains('\0') {
         return Err("Invalid image path".into());
     }

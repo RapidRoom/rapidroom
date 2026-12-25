@@ -815,6 +815,7 @@
     },
     "copyPaste": {
       "groups": {
+        "appliedStyles": "Styly a jejich míra",
         "defringe": "Odstranění barevných lemů",
         "exposureToneMapper": "Expozice a mapování tónů",
         "tone": "Tón"

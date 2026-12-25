@@ -8,6 +8,10 @@ import { describeHistoryChange, withStepId } from '../editHistory';
 import { prepareEditorDraftsForBatch } from '../editorAutosave';
 import { globalImageCache } from '../ImageLRUCache';
 import { copyLensPolicyVersion } from '../lensPolicyVersion';
+import { styleSnapshot } from '../appliedPreset';
+import { withoutStyles, type StyleStack } from '../styleStack';
+import { reportFailures } from './batchStyles';
+import { APPLIED_STYLES, sendStyles, styleStepsBetween, type StylesChange } from './pasteStyles';
 import { timesForgotten } from '../libraryUndo';
 import { isNewestWrite, queuePhotosWrite } from '../photoWriteQueue';
 import {
@@ -53,7 +57,14 @@ const changesBetween = (from: Adjustments, to: Adjustments, includedKeys: string
   return changes;
 };
 
-const send = (step: SyncedStep, paths: string[], adjustments: Partial<Adjustments>) => {
+/** The same Style steps as in the Editor, on each photo's own list. */
+const sendStyleSteps = (step: SyncedStep, paths: string[], change: StylesChange) => {
+  paths.forEach((path) => globalImageCache.delete(path));
+  const count = async () => (step.count = await countBatchEdits(step.id));
+  void sendStyles(paths, change, step, count).then(({ failed }) => reportFailures(failed));
+};
+
+const send = (step: SyncedStep, paths: string[], adjustments: Partial<Adjustments>, dropsStyles: boolean) => {
   const logFailure = (reason: unknown) => console.error('Failed to apply adjustments to multi-selection:', reason);
   const forgetImages = () => paths.forEach((path) => globalImageCache.delete(path));
   forgetImages();
@@ -64,7 +75,7 @@ const send = (step: SyncedStep, paths: string[], adjustments: Partial<Adjustment
       try {
         const result = await invoke<{ failed?: Array<{ path: string; error: string }> } | undefined>(
           Invokes.ApplyAdjustmentsToPaths,
-          { adjustments, ...batch },
+          { adjustments, ...(dropsStyles ? { dropsStyles } : {}), ...batch },
         );
         if (result?.failed?.length) logFailure(result.failed);
       } finally {
@@ -107,13 +118,24 @@ export const syncToSelection = (
   // Until `from` is a History step itself, the edit goes on with the step that `from` began.
   const continued = !isSaved && open?.to === from ? open : null;
   const base = history.indexOf(continued ? continued.base : from);
-  const changes = changesBetween(from, to, includedKeys);
+  const [before, after] = [from, to].map((adjustments) =>
+    selectedImage ? styleSnapshot(selectedImage.path, adjustments) : undefined,
+  );
+  const styleSteps = before === undefined ? null : styleStepsBetween(before, after);
+  const steps = includedKeys.includes(APPLIED_STYLES) ? styleSteps : null;
+  const ownEdits = (adjustments: Adjustments, stack?: StyleStack | null) =>
+    steps && stack ? withoutStyles(stack) : adjustments;
+  const changes = changesBetween(ownEdits(from, before), ownEdits(to, after), includedKeys);
+  // The list of masks is sent whole, with those of the Styles.
+  if (steps && changes.masks) changes.masks = to.masks;
   let step = continued?.step;
-  if (Object.keys(changes).length > 0) {
+  if (steps || Object.keys(changes).length > 0) {
     step ??= { id: nextBatchId(), paths: [], count: 0, forgotten: timesForgotten() };
     step.paths = [...new Set([...step.paths, ...paths])];
     if (selectedImage) setSyncSource(step.id, selectedImage.path, step);
-    send(step, paths, copyLensPolicyVersion(to, changes));
+    const patch = copyLensPolicyVersion(to, changes);
+    if (steps) sendStyleSteps(step, paths, { steps, patch });
+    else send(step, paths, patch, styleSteps !== null);
     if (base >= 0 && historyIndex - base > (history[historyIndex] === to ? 1 : 0)) joinSteps(history[base], to);
   }
   const now = useEditorStore.getState();

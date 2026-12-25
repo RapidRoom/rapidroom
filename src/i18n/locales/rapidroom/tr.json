@@ -798,6 +798,7 @@
     },
     "copyPaste": {
       "groups": {
+        "appliedStyles": "Stiller ve miktarları",
         "tone": "Ton",
         "defringe": "Saçaklanmayı Gider",
         "exposureToneMapper": "Pozlama ve Ton Eşleyici"

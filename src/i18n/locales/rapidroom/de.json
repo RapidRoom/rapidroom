@@ -754,6 +754,7 @@
     },
     "copyPaste": {
       "groups": {
+        "appliedStyles": "Stile und ihre Stärke",
         "defringe": "Farbsäume entfernen",
         "exposureToneMapper": "Belichtung & Tonemapper",
         "tone": "Tonwerte"

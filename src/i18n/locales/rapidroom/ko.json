@@ -715,6 +715,7 @@
     },
     "copyPaste": {
       "groups": {
+        "appliedStyles": "스타일과 적용량",
         "defringe": "프린지 제거",
         "exposureToneMapper": "노출 및 톤 매퍼",
         "tone": "톤"

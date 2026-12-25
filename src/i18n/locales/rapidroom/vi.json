@@ -733,6 +733,7 @@
     },
     "copyPaste": {
       "groups": {
+        "appliedStyles": "Kiểu và mức độ",
         "defringe": "Khử viền màu",
         "exposureToneMapper": "Phơi sáng và ánh xạ tông màu",
         "tone": "Tông"

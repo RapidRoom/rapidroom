@@ -19,7 +19,7 @@ use crate::library::thumbnails::{
 };
 use crate::metadata::sidecar::{
     ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating,
-    update_sidecar_file_clearing_applied_preset_with, update_sidecar_file_with,
+    update_sidecar_file_and_styles_with, update_sidecar_file_with,
 };
 use crate::metadata::xmp::rapidroom::XmpCullingUpdate;
 use crate::metadata::xmp::sync_metadata_to_xmp;
@@ -119,11 +119,13 @@ pub async fn apply_adjustments_to_paths(
     history_kind: Option<crate::metadata::history::Kind>,
     history_label: Option<String>,
     history_title: Option<String>,
+    drops_styles: Option<bool>,
     batches: Option<Vec<BatchMark>>,
     app_handle: AppHandle,
 ) -> Result<BatchSidecarResult, String> {
     ensure_card_writable_for_paths(&paths)?;
-    let step = StepName::new(history_kind, history_label, history_title);
+    let mut step = StepName::new(history_kind, history_label, history_title);
+    step.drops_styles = drops_styles.unwrap_or(false);
     let batches = batches.unwrap_or_default();
     let state = app_handle.state::<AppState>();
     add_to_thumbnail_queue(&state, paths.len(), &app_handle);

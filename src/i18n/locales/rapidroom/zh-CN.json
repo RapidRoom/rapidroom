@@ -715,6 +715,7 @@
     },
     "copyPaste": {
       "groups": {
+        "appliedStyles": "样式及其数量",
         "defringe": "去边",
         "exposureToneMapper": "曝光与色调映射",
         "tone": "色调"
