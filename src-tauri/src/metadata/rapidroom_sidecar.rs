@@ -1696,6 +1696,7 @@ mod poisoned_write_lock {
     #[test]
     fn a_panicking_update_does_not_disable_later_sidecar_writes() {
         let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("photo.jpg"), b"photo").unwrap();
         let sidecar = dir.path().join("photo.jpg.rrdata");
         let panicked = std::thread::spawn({
             let sidecar = sidecar.clone();

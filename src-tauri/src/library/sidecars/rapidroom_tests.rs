@@ -145,7 +145,7 @@ mod batch_analysis_publication_tests {
         for change in ["adjustments", "source", "denoise", "exif"] {
             let directory = tempfile::tempdir().unwrap();
             let source = directory.path().join("photo.png");
-            let sidecar = directory.path().join("photo.rrdata");
+            let sidecar = directory.path().join("photo.png.rrdata");
             fs::write(&source, b"original").unwrap();
             update_sidecar(&sidecar, |metadata| {
                 metadata.adjustments = json!({"rotation": 0, "exposure": 0.5});
@@ -197,6 +197,7 @@ mod xmp_and_compare_tests {
         fs::create_dir_all(&test_directory).unwrap();
 
         let source_path = test_directory.join("sample.jpg");
+        fs::write(&source_path, b"photo").unwrap();
         let xmp_path = test_directory.join("sample.xmp");
         fs::write(
             &xmp_path,
@@ -320,6 +321,7 @@ mod xmp_and_compare_tests {
         fs::create_dir_all(&test_directory).unwrap();
 
         let source_path = test_directory.join("sample.jpg");
+        fs::write(&source_path, b"photo").unwrap();
         let xmp_path = test_directory.join("sample.xmp");
         fs::write(
             &xmp_path,
@@ -1118,6 +1120,7 @@ mod lightroom_xmp_import_tests {
         // stores the crop corners in the unrotated image, normalised.
         let dir = tempfile::tempdir().unwrap();
         let raw = dir.path().join("IMG_1234.CR2");
+        fs::write(&raw, b"photo").unwrap();
         let xmp = dir.path().join("IMG_1234.xmp");
         fs::write(
             &xmp,

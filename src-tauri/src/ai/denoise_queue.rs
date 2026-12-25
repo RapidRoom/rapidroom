@@ -1937,7 +1937,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let raw = dir.path().join("photo.ARW");
         fs::write(&raw, b"unchanged RAW fixture").unwrap();
-        let selected = format!("{}?vc=selected", raw.display());
+        let selected = format!("{}?vc=a1b2c3", raw.display());
         let (_, sidecar) = parse_virtual_path(&selected);
         set_denoise_mark(vec![selected.clone()], true).unwrap();
         let identity = json!({"method":"nind","pipeline":PIPELINE});
