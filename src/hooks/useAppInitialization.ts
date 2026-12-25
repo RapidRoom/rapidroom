@@ -34,6 +34,7 @@ import { withoutSharpnessFilter } from '../utils/focusScores';
 import { migrateLegacyFilterSettings } from '../utils/rapidroom/legacyFilters';
 import { useApplyClassicLook } from './rapidroom/useClassicLook';
 import { useLibraryFilterPersistence } from './rapidroom/useLibraryFilterPersistence';
+import { patchSettings } from '../utils/rapidroom/patchSettings';
 
 interface PreloadedLibraryData {
   currentPath?: string;
@@ -381,7 +382,7 @@ export const useAppInitialization = ({
 
     if (currentWorkspaceStr !== newWorkspaceStr || (appSettings.videoLayout ?? 'landscape') !== videoLayout) {
       const timeoutId = setTimeout(() => {
-        handleSettingsChange({ ...appSettings, [key]: workspaceProps, videoLayout });
+        patchSettings({ [key]: workspaceProps, videoLayout });
       }, 500);
 
       return () => clearTimeout(timeoutId);
@@ -391,42 +392,42 @@ export const useAppInitialization = ({
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
     if (JSON.stringify(appSettings.uiVisibility) !== JSON.stringify(uiVisibility)) {
-      handleSettingsChange({ ...appSettings, uiVisibility });
+      patchSettings({ uiVisibility });
     }
   }, [uiVisibility, appSettings, handleSettingsChange]);
 
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
     if (JSON.stringify(appSettings.adjustmentLayout?.openSections) !== JSON.stringify(collapsibleSectionsState)) {
-      handleSettingsChange(withAdjustmentLayout(appSettings, { openSections: collapsibleSectionsState }));
+      patchSettings((settings) => withAdjustmentLayout(settings, { openSections: collapsibleSectionsState }));
     }
   }, [collapsibleSectionsState, appSettings, handleSettingsChange]);
 
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
     if (appSettings.thumbnailSize !== thumbnailSize) {
-      handleSettingsChange({ ...appSettings, thumbnailSize });
+      patchSettings({ thumbnailSize });
     }
   }, [thumbnailSize, appSettings, handleSettingsChange]);
 
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
     if (appSettings.thumbnailAspectRatio !== thumbnailAspectRatio) {
-      handleSettingsChange({ ...appSettings, thumbnailAspectRatio });
+      patchSettings({ thumbnailAspectRatio });
     }
   }, [thumbnailAspectRatio, appSettings, handleSettingsChange]);
 
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
     if (appSettings.libraryViewMode !== libraryViewMode) {
-      handleSettingsChange({ ...appSettings, libraryViewMode });
+      patchSettings({ libraryViewMode });
     }
   }, [libraryViewMode, appSettings, handleSettingsChange]);
 
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
     if (JSON.stringify(appSettings.sortCriteria) !== JSON.stringify(sortCriteria)) {
-      handleSettingsChange({ ...appSettings, sortCriteria });
+      patchSettings({ sortCriteria });
     }
   }, [sortCriteria, appSettings, handleSettingsChange]);
 
@@ -460,8 +461,7 @@ export const useAppInitialization = ({
       JSON.stringify(prevFolderState.expandedAlbumGroups || []) !== JSON.stringify(currentExpandedAlbums);
 
     if (pathChanged || expandedChanged || albumChanged || albumExpandedChanged) {
-      handleSettingsChange({
-        ...appSettings,
+      patchSettings({
         lastFolderState: {
           currentFolderPath,
           expandedFolders: currentExpanded,
