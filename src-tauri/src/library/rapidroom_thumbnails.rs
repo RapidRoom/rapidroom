@@ -227,7 +227,16 @@ pub(crate) fn thumbnail_cache_hash(
     if may_have_alpha(parse_virtual_path(path_str).0) {
         hasher.update(CHECKERBOARD_KEY);
     }
+    // Thumbnails of a TIFF made before large colour profiles were read can have the wrong colours.
+    if is_tiff_name(&parse_virtual_path(path_str).0) {
+        hasher.update(b"tiff-icc\0");
+    }
     hasher.finalize().to_hex().to_string()
+}
+
+fn is_tiff_name(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("tif") || ext.eq_ignore_ascii_case("tiff"))
 }
 
 pub(crate) fn thumbnail_adjustment_bytes(path_str: &str) -> Vec<u8> {

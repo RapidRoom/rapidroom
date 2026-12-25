@@ -515,6 +515,7 @@ fn embedded_hdr_peak(bytes: &[u8]) -> Option<f32> {
         .icc_profile()
         .ok()
         .flatten()
+        .or_else(|| crate::decode::rapidroom_image_loader::skipped_tiff_icc(bytes))
         .and_then(|icc| ColorProfile::new_from_slice(&icc).ok());
     profile
         .as_ref()
