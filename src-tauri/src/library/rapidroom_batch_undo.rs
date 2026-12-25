@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, Weak};
 use tauri::{AppHandle, Manager};
@@ -73,13 +73,13 @@ struct Side {
 }
 
 impl Side {
-    /// Packs the parts that the file no longer holds after a write.
-    fn lost_parts(&self, before: &Blobs, after: &Blobs) -> Vec<(String, Vec<u8>)> {
+    /// The parts that the file no longer holds after a write.
+    fn lost<'a>(&self, before: &'a Blobs, after: &Blobs) -> Vec<(String, &'a Value)> {
         let lost = self
             .parts
             .iter()
             .filter(|part| !self.kept.contains_key(*part) && !after.contains_key(*part));
-        lost.filter_map(|part| Some((part.clone(), pack(before.get(part)?))))
+        lost.filter_map(|part| Some((part.clone(), before.get(part)?)))
             .collect()
     }
 
@@ -127,6 +127,8 @@ struct Batches {
     too_large: BTreeSet<u64>,
     held: Arc<AtomicUsize>,
     parts: HashMap<String, Weak<Packed>>,
+    /// The photos of the batches, by sidecar.
+    paths: HashMap<PathBuf, String>,
 }
 
 static BATCHES: LazyLock<Mutex<Batches>> = LazyLock::new(Default::default);
@@ -164,19 +166,31 @@ impl Batches {
         }
     }
 
-    /// The photo's file changed with the batch and no longer holds the `lost` parts.
-    fn follow(
-        &mut self,
-        id: u64,
-        path: &str,
-        lost: Vec<(String, Vec<u8>)>,
-        update: impl FnOnce(&mut [String; 2]),
-    ) {
-        let lost = self.hold_parts(id, lost, MAX_BYTES);
-        if let Some(photo) = self.kept.get_mut(&id).and_then(|p| p.get_mut(path)) {
-            photo.other.kept.extend(lost);
-            update(&mut photo.written);
+    /// Any write of the photo's file: the batches keep the parts that it takes out.
+    fn keep_lost(&mut self, path: &str, before: &Blobs, after: &Blobs) {
+        let ids: Vec<u64> = self.kept.keys().rev().copied().collect();
+        for id in ids {
+            let photo = self.kept.get(&id).and_then(|photos| photos.get(path));
+            let lost = photo.map_or(vec![], |photo| photo.other.lost(before, after));
+            // Mostly shared already with the batch that this write belongs to.
+            let lost = lost.into_iter().map(|(part, value)| {
+                let is_shared = self.parts.get(&part).is_some_and(|p| p.strong_count() > 0);
+                (part, if is_shared { vec![] } else { pack(value) })
+            });
+            let lost = self.hold_parts(id, lost.collect(), MAX_BYTES);
+            if let Some(photo) = self.kept.get_mut(&id).and_then(|p| p.get_mut(path)) {
+                photo.other.kept.extend(lost);
+            }
         }
+    }
+
+    /// The photo of a sidecar when a batch counts on parts in that file.
+    fn path_of(&self, sidecar: &Path) -> Option<String> {
+        let path = self.paths.get(sidecar)?;
+        let mut photos = self.kept.values().filter_map(|photos| photos.get(path));
+        photos
+            .any(|photo| photo.other.kept.len() < photo.other.parts.len())
+            .then(|| path.clone())
     }
 
     /// Keeps what fits; many photos can share a part.
@@ -272,10 +286,10 @@ pub(crate) struct NotedWrite<'a> {
 
 /// Called by the sidecar writers right after taking the lock; notes the write when dropped.
 pub(crate) fn note_write(sidecar: &Path) -> Option<NotedWrite<'_>> {
-    let (path, marks) = WRITING.with_borrow(Clone::clone)?;
-    if parse_virtual_path(&path).1 != sidecar {
-        return None;
-    }
+    let (path, marks) = WRITING
+        .with_borrow(Clone::clone)
+        .filter(|(path, _)| parse_virtual_path(path).1 == sidecar)
+        .or_else(|| Some((batches().path_of(sidecar)?, Vec::new())))?;
     Some(NotedWrite {
         sidecar,
         path,
@@ -305,34 +319,37 @@ impl Drop for NotedWrite<'_> {
         let before = std::mem::take(&mut self.before);
         // The sidecar's lock is held: no other write of this photo comes in between.
         for BatchMark { id, undone } in self.marks.drain(..) {
-            let noted = batches()
+            let is_noted = |batches: &Batches| {
+                let photos = batches.kept.get(&id);
+                photos.is_some_and(|photos| photos.contains_key(&self.path))
+            };
+            let other =
+                (!undone && !is_noted(&batches())).then(|| NewSide::new(before.clone(), &after));
+            let mut batches = batches();
+            if id <= batches.newest_dropped {
+                continue;
+            }
+            if let Some(other) = other {
+                let photo = Photo {
+                    other: batches.keep(id, other, MAX_BYTES),
+                    written: written.clone(),
+                    undone: false,
+                    is_visible,
+                };
+                let sidecar = self.sidecar.to_path_buf();
+                batches.paths.insert(sidecar, self.path.clone());
+                let photos = batches.kept.entry(id).or_default();
+                photos.insert(self.path.clone(), photo);
+            } else if let Some(photo) = batches
                 .kept
-                .get(&id)
-                .and_then(|p| p.get(&self.path))
-                .cloned();
-            match noted {
-                Some(photo) if photo.undone == undone => {
-                    let lost = photo.other.lost_parts(&split(before.clone()).1, &after);
-                    batches().follow(id, &self.path, lost, |now| *now = written.clone());
-                }
-                None if !undone => {
-                    let other = NewSide::new(before.clone(), &after);
-                    let mut batches = batches();
-                    if id <= batches.newest_dropped {
-                        continue;
-                    }
-                    let photo = Photo {
-                        other: batches.keep(id, other, MAX_BYTES),
-                        written: written.clone(),
-                        undone: false,
-                        is_visible,
-                    };
-                    let photos = batches.kept.entry(id).or_default();
-                    photos.insert(self.path.clone(), photo);
-                }
-                _ => {}
+                .get_mut(&id)
+                .and_then(|p| p.get_mut(&self.path))
+                && photo.undone == undone
+            {
+                photo.written = written.clone();
             }
         }
+        batches().keep_lost(&self.path, &split(before).1, &after);
     }
 }
 
@@ -364,15 +381,10 @@ pub(crate) fn marks_of(path: &str) -> Vec<BatchMark> {
 /// A background AI result finished what the batch asked for; it is not an edit of the user.
 pub(crate) fn follow_ai_result(path: &str, before: &Value, after: &Value) {
     let mut batches = batches();
-    let head_before = head(before);
-    let followed = batches.kept.iter().filter_map(|(&id, photos)| {
-        let photo = photos.get(path)?;
-        let parts = |value: &Value| split([value.clone(), Value::Null]).1;
-        (photo.written[0] == head_before)
-            .then(|| (id, photo.other.lost_parts(&parts(before), &parts(after))))
-    });
-    for (id, lost) in followed.collect::<Vec<_>>() {
-        batches.follow(id, path, lost, |now| now[0] = head(after));
+    for photo in batches.kept.values_mut().filter_map(|p| p.get_mut(path)) {
+        if photo.written[0] == head(before) {
+            photo.written[0] = head(after);
+        }
     }
 }
 
@@ -459,6 +471,7 @@ fn swap_photo(
             photo.undone = undo;
         }
     }
+    batches().keep_lost(path, &split(current.clone()).1, &in_file);
 
     // As the batch commands and the Editor resolve them.
     let shown = |adjustments: &Value| {

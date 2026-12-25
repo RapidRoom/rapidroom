@@ -127,7 +127,8 @@ const settleEditor = async () => {
 /** How many photos a finished batch visibly changed. */
 export const countBatchEdits = async (id: number) => {
   const { count, isTooLarge } = await invoke<{ count: number; isTooLarge: boolean }>('count_batch_edits', { id });
-  if (count && isTooLarge) toast.warn(i18n.t('library.batchEdits.tooLarge'), { toastId: `batch-${id}` });
+  if (count && isTooLarge)
+    toast.warn(i18n.t('library.batchEdits.tooLarge'), { toastId: `batch-${id}`, autoClose: false });
   return count;
 };
 

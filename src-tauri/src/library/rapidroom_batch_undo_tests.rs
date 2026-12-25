@@ -300,9 +300,10 @@ fn a_mask_is_kept_only_when_the_batch_changes_it_and_once_for_all_photos() {
     let mut states = vec![texts()];
     shots.paste(131, json!({"exposure": 2.0}));
     states.push(texts());
+    assert_eq!(kept_parts(131), [0, 0]);
     shots.paste(132, json!({"masks": large_masks("other"), "contrast": 5}));
     states.push(texts());
-    assert_eq!((kept_parts(131), kept_parts(132)), (vec![0, 0], vec![1, 1]));
+    assert_eq!(kept_parts(132), [1, 1]);
     {
         let batches = batches();
         let kept: Vec<_> = batches.kept[&132].values().map(|p| &p.other.kept).collect();
@@ -347,6 +348,29 @@ fn a_mask_that_the_batchs_own_photo_loses_later_is_kept() {
     in_batch(&mark, &shots.paths[0], || replace(1));
     assert_eq!(swap(133, true).restored.len(), 1);
     assert_eq!(shots.read(0)["adjustments"], before);
+}
+
+#[test]
+fn a_mask_is_kept_when_any_other_write_takes_it_out() {
+    let masks = |x: Value| {
+        let points = vec![json!({"x": x, "y": 0.5}); 400];
+        json!([{"id": "m1", "subMasks": [{"id": "s1", "parameters": {"lines": points}}]}])
+    };
+    let shots = Shots::new(&[Some(
+        json!({"version": 1, "adjustments": {"exposure": 1.0, "masks": masks(json!(1.0))}}),
+    )]);
+    let before = shots.read(0)["adjustments"].to_string();
+    shots.paste(135, json!({"exposure": 2.0}));
+    fs::remove_file(crate::library::rapidroom_history::history_path(
+        &shots.sidecar(0),
+    ))
+    .unwrap();
+    // An edit in the Editor and its undo; JavaScript writes 1.0 as 1.
+    for value in [masks(json!(7)), masks(json!(1))] {
+        update_sidecar_file(&shots.sidecar(0), |m| m.adjustments["masks"] = value).unwrap();
+    }
+    assert_eq!(swap(135, true).restored.len(), 1);
+    assert_eq!(shots.read(0)["adjustments"].to_string(), before);
 }
 
 #[test]
