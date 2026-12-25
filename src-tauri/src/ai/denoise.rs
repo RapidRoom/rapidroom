@@ -1,7 +1,7 @@
 use crate::adjustments::capture_sharpening;
 use crate::adjustments::rapidroom_lateral_ca::{self, LateralCa};
 use crate::ai::base_cache::{BaseCache, CachedBase, HALF_CHUNK, entry_key, source_string};
-use crate::ai::shake_reduction;
+use crate::ai::{rapidroom_selective_denoise, shake_reduction};
 use crate::app::state::{AppState, LoadedImage};
 use crate::render::adjustment_utils::is_effect_enabled;
 use crate::render::color_space::working_luma;
@@ -43,7 +43,7 @@ pub fn is_enabled(adjustments: &serde_json::Value) -> bool {
 /// to generate missing results; a photo whose edit still has AI denoise on without a cached
 /// result for its method fails to export with this message instead of exporting without it.
 pub fn require_result(path: &str, adjustments: &serde_json::Value) -> Result<(), String> {
-    if !is_enabled(adjustments) || adjustments["aiDenoiseAmount"].as_f64() == Some(0.0) {
+    if !is_enabled(adjustments) || !is_used(adjustments) {
         return Ok(());
     }
     if has_cached_entry(path, Layer::for_recipe(path, adjustments)) {
@@ -129,6 +129,11 @@ pub fn blend_strength(adjustments: &serde_json::Value) -> (f32, f32) {
     (amount, detail)
 }
 
+/// Whether the denoised picture shows anywhere: through the photo's amount or a mask's (#314).
+pub fn is_used(adjustments: &serde_json::Value) -> bool {
+    blend_strength(adjustments).0 > 0.0 || rapidroom_selective_denoise::adds(adjustments)
+}
+
 pub fn blend_into(out: &mut [f32], denoised: &[f16], (amount, detail): (f32, f32)) {
     let luma_keep = 1.0 - amount * (1.0 - detail);
     let chroma_keep = 1.0 - amount;
@@ -165,7 +170,7 @@ pub fn apply_ai_denoise<'a>(
     }
 
     let strength = blend_strength(adjustments);
-    if strength.0 <= 0.0 {
+    if !is_used(adjustments) {
         return Cow::Borrowed(base);
     }
 
@@ -189,7 +194,21 @@ pub fn apply_ai_denoise<'a>(
     let denoised: &[f16] = resized.as_deref().unwrap_or(&entry.data);
 
     let mut out = base.to_rgb32f();
-    blend_into(&mut out, denoised, strength);
+    let mix = rapidroom_selective_denoise::Mix::new(
+        || {
+            let raw = denoised.par_iter().map(|v| v.to_f32()).collect();
+            DynamicImage::ImageRgb32F(Rgb32FImage::from_raw(w, h, raw).unwrap_or_default())
+        },
+        (w, h),
+        (entry.width, entry.height),
+        path,
+        adjustments,
+        strength.0,
+    );
+    match mix {
+        Some(mix) => mix.blend_into(&mut out, denoised, w, strength.1),
+        None => blend_into(&mut out, denoised, strength),
+    }
 
     Cow::Owned(DynamicImage::ImageRgb32F(out))
 }

@@ -286,6 +286,7 @@ fn every_command_that_moves_files_away_starts_a_file_action() {
         include_str!("folders.rs"),
         include_str!("rapidroom_copy_undo.rs"),
         include_str!("rapidroom_move_undo.rs"),
+        include_str!("rapidroom_rename_undo.rs"),
     ];
     for command in [
         "rename_files",
@@ -301,7 +302,9 @@ fn every_command_that_moves_files_away_starts_a_file_action() {
         "copy_folder",
         "undo_copied_files",
         "undo_copied_folder",
-        "undo_merged_moves",
+        "undo_merged",
+        "take_back_rename",
+        "remove_empty_folders",
     ] {
         let start = format!("fn {command}(");
         let body = sources

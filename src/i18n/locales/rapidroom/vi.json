@@ -48,6 +48,12 @@
         "fluorescent": "Đèn huỳnh quang",
         "flash": "Đèn flash"
       },
+      "maskLight": {
+        "relative": "Tương đối",
+        "absolute": "Tuyệt đối",
+        "relativeTooltip": "Dịch cân bằng trắng của ảnh trong mặt nạ này",
+        "absoluteTooltip": "Đặt ánh sáng trong mặt nạ này theo Kelvin, bất kể cân bằng trắng của ảnh"
+      },
       "toggleMixerExpanded": "Bộ trộn màu mở rộng"
     },
     "curves": {
@@ -67,6 +73,7 @@
     },
     "details": {
       "aiDenoiseHint": "Với ảnh RAW ISO cao, hãy dùng Khử nhiễu AI trong menu ảnh. Các thanh trượt này dành cho chỉnh nhẹ.",
+      "aiDenoiseMaskHint": "Để pha trộn Khử nhiễu AI trong mặt nạ này, trước hết hãy bật nó cho ảnh (Chi tiết).",
       "defringe": "Khử viền màu",
       "defringeGreenAmount": "Mức độ xanh lục",
       "defringeGreenHueHi": "Sắc xanh lục đến",
@@ -323,9 +330,7 @@
       },
       "settings": {
         "refineEdge": "Tinh chỉnh cạnh",
-        "refineEdgeTooltip": "Khớp cạnh của toàn bộ mặt nạ với các cạnh trong ảnh. 0 là tắt.",
-        "showOverlay": "Hiện lớp phủ",
-        "showOverlayTooltip": "Tô mask lên ảnh (O). Kéo một thanh trượt của mask sẽ ẩn lớp tô để bạn thấy chỉnh sửa; đặt lại các thanh đó thì lớp tô hiện lại."
+        "refineEdgeTooltip": "Khớp cạnh của toàn bộ mặt nạ với các cạnh trong ảnh. 0 là tắt."
       },
       "brush": {
         "smart": "Thông minh"
@@ -491,6 +496,9 @@
   "library": {
     "keywordListUnreadable": "Không đọc được danh sách từ khóa {{file}}. Cho đến khi nó được sửa, không sửa được từ khóa, ảnh xuất không có từ khóa và tệp .xmp không được cập nhật. Xoá tệp này sẽ làm mọi từ khóa riêng tư trở thành công khai.",
     "keywordPhotosSkipped": "Các ảnh vẫn còn từ khóa cũ “{{name}}”: {{photos}}. Không thể thay đổi chúng, hoặc ổ đĩa chứa chúng chưa được kết nối. Từ khóa cũ vẫn giữ thiết lập của nó. Hãy kết nối ổ đĩa, rồi gộp từ khóa cũ vào từ khóa mới, hoặc xoá nó.",
+    "aiTaggingFolderUnreadable": "Gắn thẻ bằng AI không đọc được một thư mục: {{error}}",
+    "thumbnailCacheFailed": "Không thể lưu ảnh nhỏ: {{error}}",
+    "settingsSaveFailed": "Không thể lưu cài đặt: {{error}}",
     "changedCopiesStay": "Đã thay đổi sau khi sao chép nên được giữ lại: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Lưu bộ lọc hiện tại thành album thông minh",
@@ -648,7 +656,8 @@
       "reset_other": "Đặt lại {{count}} ảnh",
       "skipped_other": "{{count}} ảnh đã được chỉnh sửa, di chuyển hoặc xóa sau đó nên được giữ nguyên",
       "straighten_other": "Cân thẳng {{count}} ảnh",
-      "style_other": "Áp dụng phong cách cho {{count}} ảnh"
+      "style_other": "Áp dụng phong cách cho {{count}} ảnh",
+      "tooLarge": "Thay đổi này quá lớn để giữ trong bộ nhớ. Để hoàn tác, RapidRoom sẽ đọc lịch sử đã lưu của từng ảnh; ảnh không có lịch sử sẽ giữ các chỉnh sửa mới"
     },
     "importCatalog": {
       "comparingValues": "Đang so sánh với các giá trị đã đặt trong RapidRoom…",
@@ -660,10 +669,23 @@
       "valuesDiffer_other": "{{count}} ảnh có đánh giá, đánh dấu, nhãn, văn bản hoặc vị trí khác nhau giữa RapidRoom và {{app}}.",
       "keepSyncedTooltip": "RapidRoom nhận các thay đổi của danh mục này mỗi khi Lightroom đã đóng nó. Khi cài plugin RapidRAW trong Lightroom, các thay đổi ở đây cũng được gửi về danh mục."
     },
+    "review": {
+      "isBlurry": "Bị mờ"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: ảnh đã bị di chuyển hoặc xóa"
+        "photosGone": "{{action}}: ảnh đã bị di chuyển hoặc xóa",
+        "stuck": "Hiện không thể hoàn tác: {{action}}",
+        "skip": "Bỏ qua bước này",
+        "forget": "Xóa các bước hoàn tác"
       }
+    },
+    "renameSteps": {
+      "changed": "Giữ nguyên vì tệp đã thay đổi sau đó: {{names}}",
+      "gone": "Không còn tồn tại: {{names}}",
+      "moveByDate_other": "Chuyển {{count}} ảnh vào thư mục theo ngày",
+      "rename_other": "Đổi tên {{count}} ảnh",
+      "taken": "Giữ nguyên vì tên đã được dùng: {{names}}"
     }
   },
   "lightroomWorkspace": {
@@ -1310,11 +1332,30 @@
     "relative": "Đo màu tương đối",
     "perceptual": "Cảm nhận",
     "bpc": "Bù điểm đen",
-    "displayAssumption": "Chỉ để xem. Giả định màn hình sRGB; không mô phỏng màu trắng của giấy.",
+    "gamutWarning": "Cảnh báo gam màu",
+    "gamutWarningTooltip": "Màu magenta đánh dấu các màu mà cấu hình này không in được",
+    "simulatePaper": "Mô phỏng màu trắng của giấy",
+    "viewOnly": "Chỉ để xem. Giả định màn hình sRGB.",
     "exportFormats": "Chỉ hồ sơ RGB. JPEG, PNG và TIFF; hồ sơ đã chọn được nhúng ngay cả khi tắt thông tin ảnh.",
     "exportTitle": "Hồ sơ màu đầu ra",
     "profilePath": "Đường dẫn hồ sơ ICC",
     "useProfile": "Dùng hồ sơ"
+  },
+  "photoLocation": {
+    "copy": "Sao chép vị trí",
+    "enter": "Tọa độ hoặc liên kết bản đồ",
+    "mixed": "Các vị trí khác nhau",
+    "none": "Ảnh này không có vị trí.",
+    "paste": "Dán vị trí",
+    "pasted": "Đã dán vị trí",
+    "remove": "Xóa vị trí",
+    "removed": "Đã xóa vị trí",
+    "errors": {
+      "link": "Liên kết này không có tọa độ. Có thể dùng liên kết từ Google Maps, Apple Maps và OpenStreetMap.",
+      "range": "Vĩ độ từ −90 đến 90, kinh độ từ −180 đến 180, phút và giây nhỏ hơn 60.",
+      "shortLink": "Liên kết rút gọn chỉ hoạt động khi trực tuyến. Hãy mở liên kết trong trình duyệt và sao chép địa chỉ dài ở đó.",
+      "unreadable": "Nhập tọa độ như 48.1372, 11.5761 hoặc liên kết bản đồ."
+    }
   },
   "immich": {
     "close": {

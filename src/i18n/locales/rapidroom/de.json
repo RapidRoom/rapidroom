@@ -53,6 +53,12 @@
         "fluorescent": "Leuchtstofflampe",
         "flash": "Blitz"
       },
+      "maskLight": {
+        "relative": "Relativ",
+        "absolute": "Absolut",
+        "relativeTooltip": "Verschiebt den Weißabgleich des Fotos in dieser Maske",
+        "absoluteTooltip": "Legt das Licht in dieser Maske in Kelvin fest, unabhängig vom Weißabgleich des Fotos"
+      },
       "toggleMixerExpanded": "Erweiterter Farbmischer"
     },
     "curves": {
@@ -69,6 +75,7 @@
     },
     "details": {
       "aiDenoiseHint": "Für RAW-Fotos mit hohem ISO-Wert nutze „KI-Entrauschen“ im Fotomenü. Diese Regler sind für leichte Korrekturen.",
+      "aiDenoiseMaskHint": "Um KI-Entrauschen in dieser Maske zu mischen, schalte es zuerst für das Foto ein (Details).",
       "defringe": "Farbsäume entfernen",
       "defringeGreenAmount": "Stärke Grün",
       "defringeGreenHueHi": "Grüner Farbton bis",
@@ -329,9 +336,7 @@
         "componentPropertiesTitle": "{{name}}-Optionen",
         "maskPropertiesTitle": "Maskenoptionen",
         "refineEdge": "Kante verbessern",
-        "refineEdgeTooltip": "Passt die Kante der ganzen Maske an die Kanten im Foto an. 0 ist aus.",
-        "showOverlay": "Überlagerung anzeigen",
-        "showOverlayTooltip": "Malt die Maske über das Foto (O). Bewegst du einen Regler der Maske, wird sie ausgeblendet, damit du die Änderung siehst; beim Zurücksetzen erscheint sie wieder."
+        "refineEdgeTooltip": "Passt die Kante der ganzen Maske an die Kanten im Foto an. 0 ist aus."
       }
     },
     "metadata": {
@@ -500,6 +505,9 @@
   "library": {
     "keywordListUnreadable": "Die Stichwortliste {{file}} kann nicht gelesen werden. Bis sie repariert ist, lassen sich Stichwörter nicht bearbeiten, Exporte erhalten keine Stichwörter und .xmp-Dateien werden nicht aktualisiert. Wird die Datei entfernt, werden alle privaten Stichwörter öffentlich.",
     "keywordPhotosSkipped": "Fotos, die noch das alte Stichwort „{{name}}“ haben: {{photos}}. Sie konnten nicht geändert werden, oder ihr Laufwerk ist nicht verbunden. Das alte Stichwort behält seine Einstellungen. Verbinde das Laufwerk und führe dann das alte Stichwort mit dem neuen zusammen, oder lösche es.",
+    "aiTaggingFolderUnreadable": "Die KI-Verschlagwortung konnte einen Ordner nicht lesen: {{error}}",
+    "thumbnailCacheFailed": "Miniaturansichten können nicht gespeichert werden: {{error}}",
+    "settingsSaveFailed": "Einstellungen können nicht gespeichert werden: {{error}}",
     "changedCopiesStay": "Nach dem Kopieren geändert, bleibt deshalb: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Aktuelle Filter als intelligentes Album speichern",
@@ -666,7 +674,8 @@
       "straighten_one": "{{count}} Foto ausrichten",
       "straighten_other": "{{count}} Fotos ausrichten",
       "style_one": "Stil auf {{count}} Foto anwenden",
-      "style_other": "Stil auf {{count}} Fotos anwenden"
+      "style_other": "Stil auf {{count}} Fotos anwenden",
+      "tooLarge": "Diese Änderung ist zu groß für den Speicher. Zum Rückgängigmachen liest RapidRoom den gespeicherten Verlauf jedes Fotos; ein Foto ohne ihn behält die neuen Einstellungen"
     },
     "importCatalog": {
       "comparingValues": "Vergleich mit den Werten in RapidRoom läuft …",
@@ -679,10 +688,25 @@
       "valuesDiffer_other": "{{count}} Fotos haben in RapidRoom und {{app}} unterschiedliche Bewertungen, Markierungen, Farbmarkierungen, Texte oder Orte.",
       "keepSyncedTooltip": "RapidRoom übernimmt Änderungen an diesem Katalog, sobald Lightroom ihn geschlossen hat. Mit dem RapidRAW-Plug-in in Lightroom gehen Änderungen von hier auch zurück in den Katalog."
     },
+    "review": {
+      "isBlurry": "Unscharf"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: Die Fotos wurden verschoben oder gelöscht"
+        "photosGone": "{{action}}: Die Fotos wurden verschoben oder gelöscht",
+        "stuck": "Lässt sich gerade nicht rückgängig machen: {{action}}",
+        "skip": "Schritt überspringen",
+        "forget": "Rückgängig-Schritte löschen"
       }
+    },
+    "renameSteps": {
+      "changed": "Unverändert, weil die Datei seitdem geändert wurde: {{names}}",
+      "gone": "Nicht mehr vorhanden: {{names}}",
+      "moveByDate_one": "{{count}} Foto in seinen Datumsordner verschieben",
+      "moveByDate_other": "{{count}} Fotos in ihre Datumsordner verschieben",
+      "rename_one": "{{count}} Foto umbenennen",
+      "rename_other": "{{count}} Fotos umbenennen",
+      "taken": "Unverändert, weil der Name vergeben ist: {{names}}"
     }
   },
   "lightroomWorkspace": {
@@ -1338,11 +1362,30 @@
     "relative": "Relativ farbmetrisch",
     "perceptual": "Perzeptiv",
     "bpc": "Tiefenkompensierung",
-    "displayAssumption": "Nur Ansicht. Geht von einem sRGB-Monitor aus und simuliert kein Papierweiß.",
+    "gamutWarning": "Farbumfang-Warnung",
+    "gamutWarningTooltip": "Magenta markiert Farben, die dieses Profil nicht drucken kann",
+    "simulatePaper": "Papierweiß simulieren",
+    "viewOnly": "Nur Ansicht. Geht von einem sRGB-Monitor aus.",
     "exportFormats": "Nur RGB-Profile. JPEG, PNG und TIFF; das gewählte Profil wird auch bei deaktivierten Metadaten eingebettet.",
     "exportTitle": "Ausgabe-Farbprofil",
     "profilePath": "Pfad zum ICC-Profil",
     "useProfile": "Profil verwenden"
+  },
+  "photoLocation": {
+    "copy": "Standort kopieren",
+    "enter": "Koordinaten oder Kartenlink",
+    "mixed": "Verschiedene Standorte",
+    "none": "Dieses Foto hat keinen Standort.",
+    "paste": "Standort einfügen",
+    "pasted": "Standort eingefügt",
+    "remove": "Standort entfernen",
+    "removed": "Standort entfernt",
+    "errors": {
+      "link": "In diesem Link stehen keine Koordinaten. Links von Google Maps, Apple Maps und OpenStreetMap funktionieren.",
+      "range": "Der Breitengrad reicht von −90 bis 90, der Längengrad von −180 bis 180, und Minuten und Sekunden liegen unter 60.",
+      "shortLink": "Kurzlinks funktionieren nur online. Öffne den Link in einem Browser und kopiere dort die lange Adresse.",
+      "unreadable": "Gib Koordinaten wie 48.1372, 11.5761 oder einen Kartenlink ein."
+    }
   },
   "immich": {
     "close": {

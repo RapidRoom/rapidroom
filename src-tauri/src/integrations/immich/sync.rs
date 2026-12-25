@@ -268,7 +268,7 @@ fn apply_remote(
 /// Checks for local changes and writes the remote edit (or the conflict copy) while
 /// holding the sidecar lock, so a local save cannot slip in between (#422). The conflict
 /// copy gets a fresh random name that no other writer uses, so it needs no file lock of
-/// its own (the in-process sidecar mutex is held anyway), and no lock file is left behind.
+/// its own, and no lock file is left behind.
 fn apply_remote_locked(source: &Path, remote: &MetadataEntry) -> Result<RemoteOutcome, String> {
     if let Some(parent) = source.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;

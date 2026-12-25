@@ -1,0 +1,745 @@
+// @vitest-environment jsdom
+import { createElement } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { toast } from 'react-toastify';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { editKeywords, useLibraryActions } from '../../hooks/useLibraryActions';
+import { useLibraryStore } from '../../store/useLibraryStore';
+import { reviewPaths, reviewViewId, useReviewStore } from '../../store/useReviewStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
+import { useUIStore } from '../../store/useUIStore';
+import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
+import { Invokes } from '../../types/invokes';
+import { ImageFlag, type ImageFile } from '../../types/library';
+import type { AppSettings } from '../../types/settings';
+import { DEFAULT_RENAME_OPTIONS, type RenameOutcome } from '../batchRename';
+import { requestDateFolderMove, type DateFolderMovePreview } from '../dateFolderMoves';
+import { restoreLibraryMetadata, type StepSnapshot } from '../filterExitUndo';
+import { renameFolder, setPhotoFlags } from '../libraryOps';
+import {
+  nextLibraryRedo,
+  nextLibraryUndo,
+  recordLibraryChange,
+  redoLibraryChange,
+  undoLibraryChange,
+  useLibraryHistory,
+} from '../libraryUndo';
+import type { LeftPhoto } from './leftPhotos';
+import { markGenerated, requestThumbnails } from '../thumbnails';
+import { namesNow } from './pendingValues';
+import { setLocation } from './photoLocations';
+import { renamePhotos, undoLastRename } from './renameSteps';
+
+vi.mock('i18next', () => ({
+  default: {
+    t: (key: string, options?: { count?: number; action?: string; names?: string }) =>
+      [key, options?.count, options?.action, options?.names].filter((part) => part !== undefined).join(' '),
+    language: 'en',
+  },
+}));
+vi.mock('react-toastify', () => ({
+  toast: Object.assign(vi.fn(), {
+    error: vi.fn(),
+    info: vi.fn(),
+    success: vi.fn(),
+    warn: vi.fn(),
+    warning: vi.fn(),
+    dismiss: vi.fn(),
+    isActive: () => false,
+  }),
+}));
+
+const disk = new Map<string, string>();
+const flags: Record<string, unknown> = {};
+let lastRename: RenameOutcome | null = null;
+/** The names that the next rename gives. */
+let names: Record<string, string> = {};
+
+const files = () => Object.fromEntries([...disk].sort());
+const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/'));
+
+const moveOnDisk = (changes: RenameOutcome['files']) => {
+  const contents = changes.map(({ from }) => disk.get(from)!);
+  changes.forEach(({ from }) => disk.delete(from));
+  changes.forEach(({ to }, index) => disk.set(to, contents[index]));
+  return { files: changes, images: changes };
+};
+
+// Behaves like rapidroom_rename_undo.rs.
+const takeBack = ({ renamed, stamps }: { renamed: RenameOutcome; stamps: Record<string, string> }) => {
+  let going = renamed.files.map(({ from, to }) => ({ from: to, to: from }));
+  const reasons = new Map<string, LeftPhoto['reason']>();
+  for (const { from } of going)
+    if (!disk.has(from)) reasons.set(from, 'gone');
+    else if (disk.get(from) !== stamps[from]) reasons.set(from, 'changed');
+  for (let size = -1; size !== reasons.size;) {
+    size = reasons.size;
+    going = going.filter(({ from }) => !reasons.has(from));
+    for (const { from, to } of going)
+      if (disk.has(to) && !going.some((other) => other.from === to)) reasons.set(from, 'taken');
+  }
+  const outcome = moveOnDisk(going);
+  const left = [...reasons].map(([path, reason]) => ({
+    path,
+    reason,
+    isNameTaken: disk.has(renamed.files.find(({ to }) => to === path)!.from),
+  }));
+  return { outcome, left };
+};
+
+const dates: Record<string, string> = {};
+const folders = new Set<string>();
+const planByDate = (paths: string[]): DateFolderMovePreview => {
+  const moves = paths.map((path) => ({
+    photos: [path],
+    destination: `/lib/${dates[nameOf(path)]}`,
+    captureDate: dates[nameOf(path)],
+    files: [path],
+  }));
+  const created = new Set(moves.map(({ destination }) => destination).filter((folder) => !folders.has(folder)));
+  return { moves, skipped: [], foldersToCreate: [...created] };
+};
+
+const mockDisk = () => {
+  mockCommand(Invokes.RenameFiles, (args) => {
+    const changes = (args?.paths as string[]).map((from) => ({ from, to: `${folderOf(from)}/${names[nameOf(from)]}` }));
+    return (lastRename = moveOnDisk(changes));
+  });
+  mockCommand(Invokes.UndoLastRename, () => {
+    if (!lastRename) throw new Error('There is no rename to undo.');
+    const changes = lastRename.files.map(({ from, to }) => ({ from: to, to: from }));
+    lastRename = null;
+    return moveOnDisk(changes);
+  });
+  mockCommand(Invokes.TakeBackRename, (args) => {
+    const taken = takeBack(args as Parameters<typeof takeBack>[0]);
+    if (taken.outcome.files.length > 0) lastRename = args?.undo ? null : taken.outcome;
+    return taken;
+  });
+  mockCommand(Invokes.PhotoStamps, (args) =>
+    Object.fromEntries(
+      (args?.paths as string[]).filter((path) => disk.has(path)).map((path) => [path, disk.get(path)]),
+    ),
+  );
+  mockCommand(Invokes.RenameFolder, ({ path, newName } = {}) => {
+    const inside = [...disk.keys()].filter((file) => file.startsWith(`${path}/`));
+    if (inside.length === 0) throw new Error('Path is not a directory.');
+    const target = `${folderOf(`${path}`)}/${newName}`;
+    moveOnDisk(inside.map((from) => ({ from, to: target + from.slice(`${path}`.length) })));
+  });
+  mockCommand('are_gone_from', ({ paths } = {}) =>
+    (paths as string[]).every((path) => ![...disk.keys()].some((file) => file.startsWith(`${path}/`))),
+  );
+  mockCommand(Invokes.PreviewDateFolderMoves, (args) => planByDate(args?.paths as string[]));
+  mockCommand(Invokes.MovePhotosToDateFolders, (args) => {
+    const preview = args?.preview as DateFolderMovePreview;
+    preview.foldersToCreate.forEach((folder) => folders.add(folder));
+    const changes = preview.moves.map(({ photos: [from], destination }) => ({
+      from,
+      to: `${destination}/${nameOf(from)}`,
+    }));
+    moveOnDisk(changes);
+    return { moved: Object.fromEntries(changes.map(({ from, to }) => [from, to])), error: null, merged: {} };
+  });
+  mockCommand(Invokes.MoveFiles, (args) => {
+    const sources = args?.sourcePaths as string[];
+    const changes = sources.map((from) => ({ from, to: `${args?.destinationFolder}/${nameOf(from)}` }));
+    if (changes.some(({ to }) => disk.has(to))) return { moved: {}, error: 'File already exists' };
+    moveOnDisk(changes);
+    return { moved: Object.fromEntries(changes.map(({ from, to }) => [from, to])), error: null };
+  });
+  mockCommand(Invokes.RemoveEmptyFolders, (args) =>
+    (args?.folders as string[]).filter(
+      (folder) => ![...disk.keys()].some((file) => file.startsWith(`${folder}/`)) && folders.delete(folder),
+    ),
+  );
+  mockCommand(Invokes.SetFlagForPaths, (args) => {
+    for (const path of args?.paths as string[]) flags[disk.get(path) ?? `nothing at ${path}`] = args?.flag;
+  });
+  mockCommand(Invokes.GetAlbumsSnapshot, () => ({ tree: [], revision: 0 }));
+};
+
+const list = () =>
+  useLibraryStore.setState({
+    imageList: [...disk.keys()].map((path) => ({ path, rating: 0, tags: [], flag: null }) as unknown as ImageFile),
+  });
+
+/** A step that notes on which photo, by its content, it was undone. */
+const flagStep = (path: string) => {
+  const side = (): StepSnapshot => new Map([[path, { rating: 0, flag: null, color: null, changed: ['flag'] }]]);
+  recordLibraryChange({
+    label: `flag ${path}`,
+    undo: () => restoreLibraryMetadata(side()),
+    redo: () => restoreLibraryMetadata(side()),
+  });
+};
+
+const rename = (changes: Record<string, string>) => {
+  names = changes;
+  return renamePhotos(
+    Object.keys(changes).map((name) => `/p/${name}`),
+    'template',
+    DEFAULT_RENAME_OPTIONS,
+  );
+};
+const shown = () =>
+  vi
+    .mocked(toast)
+    .mock.calls.map(([content]) => (content as { props?: { message: string } }).props?.message ?? content);
+
+beforeEach(() => {
+  resetTauriMock();
+  vi.clearAllMocks();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  useLibraryHistory.setState({ past: [], future: [] });
+  disk.clear();
+  folders.clear();
+  Object.keys(flags).forEach((key) => delete flags[key]);
+  lastRename = null;
+  for (const name of ['a', 'b', 'c']) disk.set(`/p/${name}`, `photo ${name}`);
+  mockDisk();
+  useUIStore.setState({ activeView: 'library', libraryRefreshHandler: async () => list() });
+  useLibraryStore.setState({ currentFolderPath: '/p', rootPaths: ['/p'], multiSelectedPaths: [] });
+  list();
+});
+
+it('undoes and redoes a rename in order with the steps around it, and says how many photos', async () => {
+  const before = files();
+  flagStep('/p/a');
+  await rename({ a: 'x1', b: 'x2', c: 'x3' });
+  flagStep('/p/x2');
+  const after = files();
+
+  await undoLibraryChange();
+  expect(flags).toEqual({ 'photo b': null });
+  await undoLibraryChange();
+  expect(files()).toEqual(before);
+  await undoLibraryChange();
+  expect(flags).toEqual({ 'photo b': null, 'photo a': null });
+
+  await redoLibraryChange();
+  await redoLibraryChange();
+  expect(files()).toEqual(after);
+  await redoLibraryChange();
+  expect(nextLibraryRedo()).toBeNull();
+  await undoLibraryChange();
+  await undoLibraryChange();
+  expect(files()).toEqual(before);
+  expect(shown()).toContain('library.navigator.undo.undone library.renameSteps.rename 3');
+});
+
+it('an older step finds its own photo again after two photos swapped names', async () => {
+  flagStep('/p/a');
+  await rename({ a: 'b', b: 'a' });
+  await rename({ a: 'z' });
+  await undoLibraryChange();
+  await undoLibraryChange();
+  await undoLibraryChange();
+  expect(files()['/p/a']).toBe('photo a');
+  expect(flags).toEqual({ 'photo a': null });
+});
+
+it('asks again for thumbnails and camera data of names that belong to other photos now', async () => {
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => (queueMicrotask(run), 1));
+  const asked = vi.fn();
+  mockCommand('update_thumbnail_queue', (args) => asked(...(args?.paths as string[])));
+  mockCommand(Invokes.ReadExifForPaths, (args) =>
+    Object.fromEntries((args?.paths as string[]).map((path) => [path, { Model: disk.get(path) }])),
+  );
+  const show = async (...paths: string[]) => {
+    asked.mockClear();
+    requestThumbnails(paths);
+    await vi.waitFor(() => expect(useLibraryStore.getState().exifByPath[paths[0]]).toBeDefined());
+    paths.forEach(markGenerated);
+    return useLibraryStore.getState().exifByPath[paths[0]].Model;
+  };
+  await show('/p/a', '/p/b', '/p/c');
+  await rename({ a: 'b', b: 'a' });
+  expect(await show('/p/a', '/p/b', '/p/c')).toBe('photo b');
+  expect(asked).toHaveBeenCalledWith('/p/a', '/p/b');
+  await undoLibraryChange();
+  expect(await show('/p/a', '/p/b', '/p/c')).toBe('photo a');
+  expect(asked).toHaveBeenCalledWith('/p/a', '/p/b');
+  vi.unstubAllGlobals();
+});
+
+it('an older step still reaches a renamed and undone photo when another folder is open', async () => {
+  flagStep('/p/a');
+  await rename({ a: 'x1' });
+  await undoLibraryChange();
+  useLibraryStore.setState({ imageList: [] });
+  await undoLibraryChange();
+  expect(flags).toEqual({ 'photo a': null });
+});
+
+/** The Library's own flag action, as a key press calls it. */
+const flagPhoto = (path: string) => {
+  let actions!: ReturnType<typeof useLibraryActions>;
+  const root = createRoot(document.createElement('div'));
+  const Harness = () => ((actions = useLibraryActions()), null);
+  flushSync(() => root.render(createElement(Harness)));
+  actions.handleSetFlag(ImageFlag.Pick, [path]);
+  root.unmount();
+};
+const later = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms));
+
+it.each(['rename', 'undo'])(
+  'a flag given during a swap (%s) goes to its photo, also when it is undone',
+  async (when) => {
+    const swap = { a: 'b', b: 'a' };
+    if (when === 'undo') await rename(swap);
+    let go = () => {};
+    const files = new Promise<void>((resolve) => (go = resolve));
+    onTestFinished(() => go());
+    const swapFiles = () => moveOnDisk(['a', 'b'].map((name, i) => ({ from: `/p/${name}`, to: `/p/${'ba'[i]}` })));
+    mockCommand(Invokes.RenameFiles, () => files.then(swapFiles));
+    mockCommand(Invokes.TakeBackRename, () => files.then(() => ({ outcome: swapFiles(), left: [] })));
+    const flagged = disk.get('/p/a')!;
+    const running = when === 'undo' ? undoLibraryChange() : rename(swap);
+    await later();
+    flagPhoto('/p/a');
+    await later();
+    expect(flags).toEqual({});
+    go();
+    await running;
+    await later();
+    expect(flags).toEqual({ [flagged]: ImageFlag.Pick });
+    await undoLibraryChange();
+    expect(flags).toEqual({ [flagged]: null });
+  },
+);
+
+it('a location, a keyword and Keep given during a rename go to the new name and are undone before it', async () => {
+  const before = files();
+  const calls = (command: Invokes) => invoke.mock.calls.filter(([name]) => name === command).map(([, args]) => args);
+  let go = () => {};
+  const renamed = new Promise<void>((resolve) => (go = resolve));
+  mockCommand(Invokes.RenameFiles, () => renamed.then(() => moveOnDisk([{ from: '/p/a', to: '/p/x1' }])));
+  mockCommand(Invokes.SetLocationForPaths, (args) =>
+    Object.fromEntries((args?.paths as string[]).map((path) => [path, { gps: null, removed: false }])),
+  );
+  for (const command of [Invokes.RestoreLocations, Invokes.AddKeywordsForPaths, Invokes.RemoveKeywordsForPaths])
+    mockCommand(command, () => undefined);
+  const running = rename({ a: 'x1' });
+  await later();
+  const given = [
+    setLocation({ lat: 1, lon: 2 }, ['/p/a']),
+    editKeywords(['/p/a'], { add: [['Sea']] }),
+    setPhotoFlags([{ path: '/p/a', flag: ImageFlag.Pick }], 'keep'),
+  ];
+  await later();
+  expect(calls(Invokes.SetLocationForPaths)).toEqual([]);
+  flagStep('/p/b');
+  go();
+  await Promise.all([running, ...given]);
+  expect(calls(Invokes.SetLocationForPaths)).toEqual([{ paths: ['/p/x1'], gps: { lat: 1, lon: 2 } }]);
+  expect(calls(Invokes.AddKeywordsForPaths)).toEqual([expect.objectContaining({ paths: ['/p/x1'] })]);
+  expect(calls(Invokes.SetFlagForPaths)).toEqual([{ paths: ['/p/x1'], flag: ImageFlag.Pick }]);
+  expect(nextLibraryUndo()?.label).toBe('flag /p/b');
+  for (let step = 0; step < 4; step++) await undoLibraryChange();
+  expect(files()).toMatchObject({ '/p/x1': 'photo a' });
+  await undoLibraryChange();
+  expect(files()).toEqual(before);
+});
+
+it('an undo pressed after an IPTC change that waits for a rename drops the change, not the rename', async () => {
+  let go = () => {};
+  const renamed = new Promise<void>((resolve) => (go = resolve));
+  mockCommand(Invokes.RenameFiles, () => renamed.then(() => moveOnDisk([{ from: '/p/a', to: '/p/x1' }])));
+  const running = rename({ a: 'x1' });
+  await later();
+  const names = namesNow(['/p/a']);
+  await undoLibraryChange();
+  go();
+  await running;
+  expect(await names).toBeNull();
+  expect(files()).toMatchObject({ '/p/x1': 'photo a' });
+});
+
+it('photos chosen while the list is read after a rename stay chosen', async () => {
+  let isRead = () => {};
+  useUIStore.setState({
+    libraryRefreshHandler: () => new Promise<void>((resolve) => (isRead = () => (list(), resolve()))),
+  });
+  useLibraryStore.setState({ multiSelectedPaths: ['/p/a'] });
+  const running = rename({ a: 'x1' });
+  await later();
+  useLibraryStore.setState({ multiSelectedPaths: ['/p/a', '/p/b'], libraryActivePath: '/p/b' });
+  isRead();
+  await running;
+  const { multiSelectedPaths, libraryActivePath } = useLibraryStore.getState();
+  expect([multiSelectedPaths, libraryActivePath]).toEqual([['/p/x1', '/p/b'], '/p/b']);
+});
+
+it('an undo pressed after a flag that waits for a rename drops the flag, not the rename', async () => {
+  let go = () => {};
+  const files = new Promise<void>((resolve) => (go = resolve));
+  onTestFinished(() => go());
+  mockCommand(Invokes.RenameFiles, () => files.then(() => moveOnDisk([{ from: '/p/a', to: '/p/x1' }])));
+  const running = rename({ a: 'x1' });
+  await later();
+  flagPhoto('/p/a');
+  const undone = undoLibraryChange();
+  go();
+  await Promise.all([running, undone]);
+  await later();
+  expect(flags).toEqual({});
+  expect(disk.get('/p/x1')).toBe('photo a');
+});
+
+it('an undo pressed while names are being swapped waits, and takes back the swap, not an older step', async () => {
+  const before = files();
+  flagStep('/p/a');
+  const running = rename({ a: 'b', b: 'a' });
+  const undone = undoLibraryChange();
+  await running;
+  await undone;
+  expect(files()).toEqual(before);
+  expect(flags).toEqual({});
+  expect(nextLibraryUndo()?.label).toBe('flag /p/a');
+});
+
+it.each([1, 3])('%i undos pressed during a rename take back what was done since, then the rename', async (presses) => {
+  const before = files();
+  flagStep('/p/a');
+  let go = () => {};
+  const renamed = new Promise<void>((resolve) => (go = resolve));
+  mockCommand(Invokes.RenameFiles, () => renamed.then(() => moveOnDisk([{ from: '/p/a', to: '/p/x1' }])));
+  const running = rename({ a: 'x1' });
+  await later();
+  flagStep('/p/b');
+  const undone = Array.from({ length: presses }, () => undoLibraryChange());
+  go();
+  await Promise.all([running, ...undone]);
+  await vi.waitFor(() => expect(flags).toEqual({ 'photo b': null }));
+  if (presses === 1) {
+    expect(disk.get('/p/x1')).toBe('photo a');
+    await undoLibraryChange();
+  }
+  await vi.waitFor(() => expect(nextLibraryUndo()?.label).toBe('flag /p/a'));
+  await later();
+  expect(files()).toEqual(before);
+  expect(flags).toEqual({ 'photo b': null });
+  await redoLibraryChange();
+  await redoLibraryChange();
+  expect(disk.get('/p/x1')).toBe('photo a');
+  expect(nextLibraryUndo()?.label).toBe('flag /p/b');
+});
+
+it('a second rename given while names move up reaches the photo that was chosen', async () => {
+  let go = () => {};
+  const renamed = new Promise<void>((resolve) => (go = resolve));
+  mockCommand(Invokes.RenameFiles, () =>
+    renamed.then(() =>
+      moveOnDisk([
+        { from: '/p/b', to: '/p/c' },
+        { from: '/p/a', to: '/p/b' },
+      ]),
+    ),
+  );
+  const first = rename({ b: 'c', a: 'b' });
+  const second = renamePhotos(['/p/b'], 'x', DEFAULT_RENAME_OPTIONS);
+  go();
+  await Promise.all([first, second]);
+  expect(invoke.mock.calls.filter(([name]) => name === Invokes.RenameFiles).at(-1)?.[1]).toMatchObject({
+    paths: ['/p/c'],
+  });
+});
+
+it('an undo that waited too long for a rename does not swallow the next one', async () => {
+  let go = () => {};
+  const renamed = new Promise<void>((resolve) => (go = resolve));
+  mockCommand(Invokes.RenameFiles, () => renamed.then(() => moveOnDisk([{ from: '/p/a', to: '/p/x1' }])));
+  const running = rename({ a: 'x1' });
+  await later();
+  flagStep('/p/b');
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  onTestFinished(() => clock.mockRestore());
+  const first = undoLibraryChange();
+  clock.mockReturnValue(now + 20_000);
+  const second = undoLibraryChange();
+  go();
+  await Promise.all([running, first, second]);
+  expect(flags).toEqual({ 'photo b': null });
+  expect(disk.get('/p/x1')).toBe('photo a');
+});
+
+it('an undo pressed during a rename that fails does not take back an older step', async () => {
+  flagStep('/p/a');
+  mockCommand(Invokes.RenameFiles, () => Promise.reject(new Error('collide')));
+  const running = rename({ a: 'b' });
+  const undone = undoLibraryChange();
+  await running;
+  await undone;
+  expect(flags).toEqual({});
+  await undoLibraryChange();
+  expect(flags).toEqual({ 'photo a': null });
+});
+
+it('a photo whose old name is taken stays and is named; no older step runs until the name is free', async () => {
+  flagStep('/p/a');
+  await rename({ a: 'x1', b: 'x2' });
+  disk.set('/p/a', 'a new photo');
+  list();
+  await undoLibraryChange();
+  await undoLibraryChange();
+  expect(files()).toMatchObject({ '/p/a': 'a new photo', '/p/x1': 'photo a', '/p/b': 'photo b' });
+  expect(toast.warning).toHaveBeenLastCalledWith('library.renameSteps.taken x1');
+  expect(flags).toEqual({});
+
+  disk.delete('/p/a');
+  await undoLibraryChange();
+  expect(files()).toMatchObject({ '/p/a': 'photo a' });
+  await undoLibraryChange();
+  expect(flags).toEqual({ 'photo a': null });
+});
+
+it('a photo that changed or is gone stays out, and older steps leave it alone', async () => {
+  flagStep('/p/b');
+  flagStep('/p/a');
+  await rename({ a: 'x1', b: 'x2', c: 'x3' });
+  disk.set('/p/x1', 'edited elsewhere');
+  disk.delete('/p/x3');
+  await undoLibraryChange();
+  expect(files()).toEqual({ '/p/x1': 'edited elsewhere', '/p/b': 'photo b' });
+  expect(vi.mocked(toast.warning).mock.calls).toEqual([
+    ['library.renameSteps.changed x1'],
+    ['library.renameSteps.gone x3'],
+  ]);
+  expect(shown()).toContain('library.navigator.undo.undone library.renameSteps.rename 1');
+  await undoLibraryChange();
+  await undoLibraryChange();
+  expect(flags).toEqual({ 'photo b': null });
+});
+
+it('older steps end when another photo has the name of one that changed', async () => {
+  flagStep('/p/a');
+  await rename({ a: 'x1', b: 'x2' });
+  disk.set('/p/x1', 'edited elsewhere');
+  disk.set('/p/a', 'a new photo');
+  list();
+  await undoLibraryChange();
+  expect(files()).toMatchObject({ '/p/b': 'photo b' });
+  await undoLibraryChange();
+  expect(flags).toEqual({});
+});
+
+it('the undo in the rename dialog is a step of its own once other steps came after the rename', async () => {
+  const before = files();
+  await rename({ a: 'x1' });
+  const renamed = files();
+  flagStep('/p/x1');
+  await undoLastRename();
+  expect(files()).toEqual(before);
+
+  await undoLibraryChange();
+  expect(files()).toEqual(renamed);
+  await undoLibraryChange();
+  expect(flags).toEqual({ 'photo a': null });
+  await undoLastRename();
+  expect(files()).toEqual(before);
+  expect(useLibraryHistory.getState().past).toEqual([]);
+});
+
+it('a renamed folder goes back with its place in the library, and older steps in it still work', async () => {
+  const save = vi.fn(async (appSettings: AppSettings) => useSettingsStore.setState({ appSettings }));
+  useSettingsStore.setState({
+    appSettings: { rootFolders: ['/p'], pinnedFolders: ['/p', '/other'] } as AppSettings,
+    handleSettingsChange: save,
+  });
+  const before = files();
+  const places = () => {
+    const { rootPaths, currentFolderPath } = useLibraryStore.getState();
+    const { rootFolders, pinnedFolders } = useSettingsStore.getState().appSettings!;
+    return { rootPaths, currentFolderPath, rootFolders, pinnedFolders };
+  };
+  flagStep('/p/a');
+  await renameFolder('/p', 'q');
+  expect(files()).toMatchObject({ '/q/a': 'photo a' });
+  expect(places()).toEqual({
+    rootPaths: ['/q'],
+    currentFolderPath: '/q',
+    rootFolders: ['/q'],
+    pinnedFolders: ['/other', '/q'],
+  });
+  await undoLibraryChange();
+  expect(files()).toEqual(before);
+  expect(places()).toMatchObject({ rootPaths: ['/p'], currentFolderPath: '/p', pinnedFolders: ['/other', '/p'] });
+  await undoLibraryChange();
+  expect(flags).toEqual({ 'photo a': null });
+  await redoLibraryChange();
+  await redoLibraryChange();
+  expect(files()).toMatchObject({ '/q/a': 'photo a' });
+});
+
+const moveByDate = async (...paths: string[]) => {
+  await requestDateFolderMove(paths, async () => list(), vi.fn());
+  await useUIStore.getState().confirmModalState.onConfirm?.();
+};
+
+it('photos moved to date folders go back, their new folders go away, and a redo brings both back', async () => {
+  Object.assign(dates, { a: '2025', b: '2026', c: '2026' });
+  folders.add('/lib/2025');
+  const before = files();
+  flagStep('/p/a');
+  await moveByDate('/p/a', '/p/b', '/p/c');
+  const after = files();
+  expect(after).toMatchObject({ '/lib/2025/a': 'photo a', '/lib/2026/b': 'photo b' });
+  useLibraryStore.setState({ currentFolderPath: '/lib/2026' });
+
+  await undoLibraryChange();
+  expect(files()).toEqual(before);
+  expect([...folders]).toEqual(['/lib/2025']);
+  expect(useLibraryStore.getState().currentFolderPath).toBe('/p');
+  expect(shown()).toContain('library.navigator.undo.undone library.renameSteps.moveByDate 3');
+  await undoLibraryChange();
+  expect(flags).toEqual({ 'photo a': null });
+
+  await redoLibraryChange();
+  await redoLibraryChange();
+  expect(files()).toEqual(after);
+  await undoLibraryChange();
+  expect(files()).toEqual(before);
+});
+
+it('an undo pressed while photos move to date folders takes back what was done since', async () => {
+  Object.assign(dates, { a: '2026' });
+  const moveOnDrive = invoke.getMockImplementation()!;
+  let go = () => {};
+  const moved = new Promise<void>((resolve) => (go = resolve));
+  invoke.mockImplementation(async (command, args) => {
+    if (command === Invokes.MovePhotosToDateFolders) await moved;
+    return moveOnDrive(command, args);
+  });
+  const running = moveByDate('/p/a');
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith(Invokes.MovePhotosToDateFolders, expect.anything()));
+  await later();
+  flagStep('/p/b');
+  const undone = undoLibraryChange();
+  go();
+  await Promise.all([running, undone]);
+  expect(flags).toEqual({ 'photo b': null });
+  expect(files()).toMatchObject({ '/lib/2026/a': 'photo a' });
+  await undoLibraryChange();
+  expect(files()).toMatchObject({ '/p/a': 'photo a' });
+});
+
+it('of the photos in date folders, one that cannot go back does not hold back the others', async () => {
+  Object.assign(dates, { a: '2026', b: '2026', c: '2026' });
+  await moveByDate('/p/a', '/p/b', '/p/c');
+  disk.set('/p/a', 'a new photo');
+  disk.delete('/lib/2026/c');
+  await undoLibraryChange();
+  expect(files()).toEqual({ '/p/a': 'a new photo', '/p/b': 'photo b', '/lib/2026/a': 'photo a' });
+  expect(toast.warning).toHaveBeenCalledWith('library.renameSteps.taken a');
+  expect(toast.warning).toHaveBeenCalledWith('library.renameSteps.gone c');
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+it('keeps the step while the photos cannot be read', async () => {
+  await rename({ a: 'x1' });
+  mockCommand(Invokes.TakeBackRename, () => Promise.reject(new Error('Could not read /p/x1')));
+  await undoLibraryChange();
+  expect(nextLibraryUndo()).not.toBeNull();
+  expect(invoke).toHaveBeenCalledWith(Invokes.TakeBackRename, expect.objectContaining({ undo: true }));
+});
+
+it('the undo in the message of a rename never takes back another rename', async () => {
+  const undoInMessage = async (index: number) => {
+    const message = vi.mocked(toast.success).mock.calls[index][0] as unknown as (props: object) => {
+      props: { onUndo(): void };
+    };
+    message({}).props.onUndo();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+  await rename({ a: 'x1' });
+  const first = files();
+  await rename({ b: 'x2' });
+  const both = files();
+  await undoInMessage(0);
+  expect(files()).toEqual(both);
+  await undoLibraryChange();
+  await undoInMessage(1);
+  expect(files()).toEqual(first);
+  await undoInMessage(0);
+  expect(files()['/p/a']).toBe('photo a');
+});
+
+/** Presses the button of the newest message. */
+const pressToast = () => {
+  const content = vi.mocked(toast).mock.calls.at(-1)![0] as { props: { action: string; onAction: () => void } };
+  content.props.onAction();
+  return content.props.action;
+};
+
+it('a rename that can not be undone can be cleared away, with the older steps that would reach other photos', async () => {
+  flagStep('/p/a');
+  await rename({ a: 'x1' });
+  disk.set('/p/a', 'a new photo');
+  list();
+  await undoLibraryChange();
+  expect(shown().at(-1)).toBe('library.navigator.undo.stuck library.renameSteps.rename 1');
+  expect(pressToast()).toBe('library.navigator.undo.forget');
+  expect(nextLibraryUndo()).toBeNull();
+  expect(flags).toEqual({});
+});
+
+it('after an undo of a swap that broke off, no older step is left that would reach the other photo', async () => {
+  flagStep('/p/a');
+  await rename({ a: 'b', b: 'a' });
+  mockCommand(Invokes.TakeBackRename, () => Promise.reject(new Error('taking too long')));
+  await undoLibraryChange();
+  expect(pressToast()).toBe('library.navigator.undo.forget');
+  await undoLibraryChange();
+  expect(flags).toEqual({});
+});
+
+it('a move to date folders whose undo broke off is not skipped alone', async () => {
+  flagStep('/p/a');
+  Object.assign(dates, { a: '2025' });
+  await moveByDate('/p/a');
+  mockCommand(Invokes.PhotoStamps, () => Promise.reject(new Error('taking too long')));
+  await undoLibraryChange();
+  expect(pressToast()).toBe('library.navigator.undo.forget');
+  await undoLibraryChange();
+  expect(flags).toEqual({});
+});
+
+it('a step that moves no files can be skipped alone', async () => {
+  flagStep('/p/a');
+  recordLibraryChange({ label: 'stuck', undo: async () => false, redo: async () => true });
+  await undoLibraryChange();
+  expect(nextLibraryUndo()?.label).toBe('stuck');
+  expect(pressToast()).toBe('library.navigator.undo.skip');
+  await undoLibraryChange();
+  expect(flags).toEqual({ 'photo a': null });
+});
+
+it('renamed and moved photos stay in the review results, also after undo', async () => {
+  useReviewStore.setState({
+    groups: {
+      duplicates: null,
+      culling: [{ reason: 'similar', paths: ['/p/a', '/p/b'], best: '/p/a', scores: { '/p/a': 9, '/p/b': 4 } }],
+    },
+    suggestedRejects: ['/p/b'],
+  });
+  onTestFinished(() => useReviewStore.setState({ groups: { duplicates: null, culling: null }, suggestedRejects: [] }));
+  const before = useReviewStore.getState().groups;
+  await rename({ a: 'x1', b: 'x2' });
+  expect(useReviewStore.getState().groups.culling).toEqual([
+    { reason: 'similar', paths: ['/p/x1', '/p/x2'], best: '/p/x1', scores: { '/p/x1': 9, '/p/x2': 4 } },
+  ]);
+  expect(useReviewStore.getState().suggestedRejects).toEqual(['/p/x2']);
+  expect(reviewPaths(reviewViewId('culling'))).toEqual(['/p/x1', '/p/x2']);
+  await undoLibraryChange();
+  expect(useReviewStore.getState().groups).toEqual(before);
+
+  Object.assign(dates, { a: '2025', b: '2025' });
+  await moveByDate('/p/a', '/p/b');
+  expect(reviewPaths(reviewViewId('culling'))).toEqual(['/lib/2025/a', '/lib/2025/b']);
+  await undoLibraryChange();
+  expect(useReviewStore.getState().groups).toEqual(before);
+});

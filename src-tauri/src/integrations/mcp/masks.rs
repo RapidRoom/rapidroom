@@ -5,6 +5,7 @@ use super::adjustments;
 // The keys of `INITIAL_MASK_ADJUSTMENTS` (src/utils/adjustments.ts), plus the legacy
 // sectionVisibility; gui_mask_containers_round_trip_through_the_mcp_validator keeps them equal.
 pub(super) const LOCAL_ADJUSTMENTS: &[&str] = &[
+    "aiDenoiseMix",
     "blacks",
     "brightness",
     "clarity",
@@ -115,12 +116,31 @@ fn object(properties: Value, required: &[&str]) -> Value {
 pub(super) fn local_schema(global_properties: &Map<String, Value>) -> Value {
     let mut properties: Map<_, _> = LOCAL_ADJUSTMENTS
         .iter()
-        .map(|key| (key.to_string(), global_properties[*key].clone()))
+        .filter_map(|key| Some((key.to_string(), global_properties.get(*key)?.clone())))
         .collect();
+    properties.insert(
+        "aiDenoiseMix".into(),
+        number(
+            -100.0,
+            100.0,
+            "Added to the photo's aiDenoiseAmount inside the mask; needs aiDenoiseEnabled.",
+        ),
+    );
     properties.insert(
         "sectionVisibility".into(),
         json!({"type":"object","additionalProperties":{"type":"boolean"}}),
     );
+    // Only masks balanced for their own light have these two.
+    properties.insert("whiteBalanceMode".into(), json!({
+        "type":"string","enum":["relative","absolute"],
+        "description":"RAW photos only. absolute: whiteBalance is the light inside this mask, whatever the photo's white balance; set temperature/tint to 0. relative (default): temperature/tint shift the photo's white balance."
+    }));
+    properties.insert(
+        "whiteBalance".into(),
+        global_properties["whiteBalance"].clone(),
+    );
+    properties["whiteBalance"]["description"] =
+        json!("The light in Kelvin; used only when whiteBalanceMode is absolute.");
     let mut schema = object(Value::Object(properties), &[]);
     schema["description"] = json!(
         "Sparse local adjustments; omitted nested defaults are filled on load/create. Updates preserve omitted existing values. Parametric split1 < split2 < split3 after defaults 25/50/75 are filled."
@@ -611,7 +631,13 @@ pub(super) fn validate_mask(value: &Value, partial: bool) -> Result<(), String> 
     validate_id(value["id"].as_str().expect("validated id"))?;
     if let Some(local) = value.get("adjustments") {
         // Reuse individual field bounds and curve ordering from global edits.
-        adjustments::validate_adjustments(local)?;
+        let mut fields = local.clone();
+        if let Some(fields) = fields.as_object_mut() {
+            // Masks only; the schema has checked them.
+            fields.remove("whiteBalanceMode");
+            fields.remove("aiDenoiseMix");
+        }
+        adjustments::validate_adjustments(&fields)?;
         if !partial {
             for channel in ["luma", "red", "green", "blue"] {
                 let settings = &local["parametricCurve"][channel];
@@ -1255,12 +1281,26 @@ mod tests {
 
         // upsert_mask on a GUI-made mask: the merged container is validated in full.
         let edit = json!({"id":"gui-loaded","adjustments":{"exposure":0.3,"motionBlurAmount":40,
-            "motionBlurType":"zoom","motionBlurLayer":"subject","pixelateAmount":10}});
+            "motionBlurType":"zoom","motionBlurLayer":"subject","pixelateAmount":10,"aiDenoiseMix":-40}});
         let updated = change_masks(&containers, Some(&edit), None).unwrap();
         assert_eq!(updated[1]["adjustments"]["motionBlurType"], "zoom");
+        assert_eq!(updated[1]["adjustments"]["aiDenoiseMix"], -40);
         assert_eq!(updated[0], containers[0]);
+        let light =
+            json!({"whiteBalanceMode":"absolute","whiteBalance":{"temperature":3200,"tint":4}});
+        let edit = json!({"id":"gui-loaded","adjustments":light});
+        let updated = change_masks(&containers, Some(&edit), None).unwrap();
+        for key in ["whiteBalanceMode", "whiteBalance"] {
+            assert_eq!(updated[1]["adjustments"][key], light[key]);
+        }
+        assert_eq!(crate::app::assistant_text::project(&updated), updated);
+        super::adjustments::validate_adjustments(&json!({ "masks": updated })).unwrap();
         for bad in [
+            json!({"whiteBalanceMode":"kept"}),
+            json!({"whiteBalance":{"temperature":1000,"tint":0}}),
             json!({"motionBlurAmount":101}),
+            json!({"aiDenoiseMix":101}),
+            json!({"aiDenoiseMix":"high"}),
             json!({"motionBlurAngle":-91}),
             json!({"motionBlurType":"warp"}),
             json!({"motionBlurLayer":null}),

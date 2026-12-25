@@ -270,7 +270,10 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
         defaults
     });
     let has_recipe = metadata.is_some() || defaults.is_some();
-    let adjustments = defaults.as_ref().unwrap_or(stored);
+    let adjustments = &*crate::adjustments::rapidroom_lateral_ca::for_thumbnail(
+        path_str,
+        defaults.as_ref().unwrap_or(stored),
+    );
     let preloaded_image =
         rapidroom_thumbnails::checked_thumbnail_preload(preloaded_image, fingerprint);
     let prepared_base = preloaded_image
@@ -657,7 +660,11 @@ pub(crate) fn generate_project_thumbnail(
         if !still_current() {
             return None;
         }
-        write_thumbnail_pair(&small_path, &small_data, &medium_path, &medium_data).ok()?;
+        write_thumbnail_pair(&small_path, &small_data, &medium_path, &medium_data)
+            .inspect_err(|error| {
+                rapidroom_thumbnails::report_thumbnail_write_error(app_handle, path_str, error)
+            })
+            .ok()?;
     }
     if !still_current() {
         return None;
@@ -1226,7 +1233,10 @@ pub fn get_cached_or_generate_thumbnail_image(
     );
     if let (Ok(small_data), Ok(medium_data)) = encoded {
         let small_path = thumb_cache_dir.join(format!("{cache_hash}_small.jpg"));
-        let _ = write_thumbnail_pair(&small_path, &small_data, &cache_path, &medium_data);
+        let _ = write_thumbnail_pair(&small_path, &small_data, &cache_path, &medium_data)
+            .inspect_err(|error| {
+                rapidroom_thumbnails::report_thumbnail_write_error(app_handle, path_str, error)
+            });
     }
 
     Ok(thumb_image)

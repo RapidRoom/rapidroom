@@ -45,6 +45,12 @@
         "fluorescent": "螢光燈",
         "flash": "閃光燈"
       },
+      "maskLight": {
+        "relative": "相對",
+        "absolute": "絕對",
+        "relativeTooltip": "在此遮罩內偏移照片的白平衡",
+        "absoluteTooltip": "以克耳文設定此遮罩內的光線，不受照片白平衡影響"
+      },
       "toggleMixerExpanded": "展開顏色混合器"
     },
     "curves": {
@@ -61,6 +67,7 @@
     },
     "details": {
       "aiDenoiseHint": "處理高感光度的 RAW 照片時，請使用照片選單中的 AI 降噪。這些滑桿僅供輕微修整。",
+      "aiDenoiseMaskHint": "要在此遮罩中混合 AI 降噪，請先為照片開啟它（細節）。",
       "defringe": "去邊",
       "defringeGreenAmount": "綠色數量",
       "defringeGreenHueHi": "綠色色相終點",
@@ -306,9 +313,7 @@
       },
       "settings": {
         "refineEdge": "調整邊緣",
-        "refineEdgeTooltip": "讓整個遮罩的邊緣貼合照片中的邊緣。0 為關閉。",
-        "showOverlay": "顯示覆蓋",
-        "showOverlayTooltip": "將遮色片疊加顯示在照片上（O）。移動該遮色片的滑桿時會隱藏，方便查看編輯效果；重設滑桿後會再次顯示。"
+        "refineEdgeTooltip": "讓整個遮罩的邊緣貼合照片中的邊緣。0 為關閉。"
       }
     },
     "metadata": {
@@ -474,6 +479,9 @@
   "library": {
     "keywordListUnreadable": "無法讀取關鍵字清單 {{file}}。修復之前無法編輯關鍵字，匯出的檔案不會帶有關鍵字，.xmp 檔案也不會更新。刪除此檔案會讓所有私人關鍵字變成公開。",
     "keywordPhotosSkipped": "仍帶有舊關鍵字「{{name}}」的照片：{{photos}} 張。這些照片無法變更，或其所在磁碟機未連接。舊關鍵字保留原有設定。請連接磁碟機，再將舊關鍵字併入新關鍵字，或將它刪除。",
+    "aiTaggingFolderUnreadable": "AI 標籤無法讀取某個資料夾：{{error}}",
+    "thumbnailCacheFailed": "無法儲存縮圖：{{error}}",
+    "settingsSaveFailed": "無法儲存設定：{{error}}",
     "changedCopiesStay": "複製後已變更，因此保留：{{names}}",
     "smartAlbums": {
       "saveCurrent": "將目前的篩選條件儲存為智慧相簿",
@@ -630,7 +638,8 @@
       "reset_other": "重置 {{count}} 張照片",
       "skipped_other": "{{count}} 張照片之後又被編輯、移動或刪除，已保持不變",
       "straighten_other": "拉直 {{count}} 張照片",
-      "style_other": "將樣式套用到 {{count}} 張照片"
+      "style_other": "將樣式套用到 {{count}} 張照片",
+      "tooLarge": "此變更過大，無法保存在記憶體中。復原時，RapidRoom 會讀取每張照片已儲存的歷史記錄；沒有歷史記錄的照片會保留新的調整"
     },
     "importCatalog": {
       "comparingValues": "正在與 RapidRoom 中設定的值進行比較…",
@@ -642,10 +651,23 @@
       "valuesDiffer_other": "有 {{count}} 張照片在 RapidRoom 和 {{app}} 中的評分、標記、標籤、文字或位置不同。",
       "keepSyncedTooltip": "只要 Lightroom 關閉了此目錄，RapidRoom 就會讀取其中的變更。在 Lightroom 中安裝 RapidRAW 外掛程式後，這裡所做的變更也會寫回目錄。"
     },
+    "review": {
+      "isBlurry": "模糊"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}：照片已被移動或刪除"
+        "photosGone": "{{action}}：照片已被移動或刪除",
+        "stuck": "目前無法復原：{{action}}",
+        "skip": "略過此步驟",
+        "forget": "清除復原步驟"
       }
+    },
+    "renameSteps": {
+      "changed": "檔案之後已變更，因此保持不變：{{names}}",
+      "gone": "已不存在：{{names}}",
+      "moveByDate_other": "將 {{count}} 張照片移到日期資料夾",
+      "rename_other": "重新命名 {{count}} 張照片",
+      "taken": "名稱已被使用，因此保持不變：{{names}}"
     }
   },
   "lightroomWorkspace": {
@@ -1271,11 +1293,30 @@
     "relative": "相對色度",
     "perceptual": "感知",
     "bpc": "黑點補償",
-    "displayAssumption": "僅供檢視。假設螢幕為 sRGB；不模擬紙張白色。",
+    "gamutWarning": "色域警告",
+    "gamutWarningTooltip": "洋紅色標示此描述檔無法列印的色彩",
+    "simulatePaper": "模擬紙張白色",
+    "viewOnly": "僅供檢視。假設螢幕為 sRGB。",
     "exportFormats": "僅支援 RGB 描述檔。適用於 JPEG、PNG 與 TIFF；即使關閉中繼資料，仍會嵌入所選的描述檔。",
     "exportTitle": "輸出色彩描述檔",
     "profilePath": "ICC 描述檔路徑",
     "useProfile": "使用描述檔"
+  },
+  "photoLocation": {
+    "copy": "複製位置",
+    "enter": "座標或地圖連結",
+    "mixed": "位置不同",
+    "none": "這張相片沒有位置資訊。",
+    "paste": "貼上位置",
+    "pasted": "已貼上位置",
+    "remove": "移除位置",
+    "removed": "已移除位置",
+    "errors": {
+      "link": "此連結中沒有座標。可使用 Google 地圖、Apple 地圖和 OpenStreetMap 的連結。",
+      "range": "緯度範圍為 −90 到 90，經度範圍為 −180 到 180，分和秒須小於 60。",
+      "shortLink": "短連結只能連線使用。請在瀏覽器中開啟該連結，然後複製其中的長網址。",
+      "unreadable": "請輸入座標（例如 48.1372, 11.5761）或地圖連結。"
+    }
   },
   "immich": {
     "close": {

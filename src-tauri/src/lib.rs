@@ -285,6 +285,7 @@ pub fn run() {
                 crate::ai::shake_reduction::initialize_cache_dir(&cache_dir);
                 crate::effects::maps::initialize_cache_dir(cache_dir.clone());
                 crate::metadata::exif_cache::initialize_cache_dir(cache_dir.clone());
+                crate::adjustments::rapidroom_ca_fits::initialize_cache_dir(&cache_dir);
                 crate::app::storage::initialize_caches(cache_dir);
             }
             crate::library::rapidroom_file_ops::recover_interrupted_rename(&app_handle, !is_headless);
@@ -360,6 +361,7 @@ pub fn run() {
             }
 
             setup_logging(&app_handle);
+            app::rapidroom_settings_repair::report(&[]);
 
             if let Some(backend) = &backend {
                 log::info!("Applied processing backend: {}", backend);
@@ -920,6 +922,9 @@ pub fn run() {
             catalog::duplicates::duplicates_find,
             catalog::iptc::set_meta_for_paths,
             catalog::iptc::load_meta_for_paths,
+            metadata::rapidroom_location::load_locations_for_paths,
+            metadata::rapidroom_location::set_location_for_paths,
+            metadata::rapidroom_location::restore_locations,
             catalog::importers::apply::import_catalog_preview,
             catalog::importers::apply::import_catalog_apply,
             catalog::importers::apply::rapidroom_keep::import_catalog_conflicts,

@@ -53,9 +53,9 @@ Lightroom import is uncalibrated: global adjustments and masks are not ready for
 - **Friendly with upstream.** We merge RapidRAW regularly and offer our fixes back as pull requests.
 - **Credit where it's due.** Original authors stay on the commits and are listed in [CREDITS.md](../CREDITS.md).
 
-## Where RapidRoom is heading: an editor you can talk to
+## An editor you can talk to
 
-We're building RapidRoom so that an AI assistant like Claude can do everything the interface can: move any slider, make masks, try different looks on virtual copies, build and apply presets, and export for Instagram or print. You describe what you want ("too cold and flat, I'd like it moodier with warm highlights"), and the assistant makes the edit and explains what it did.
+We're building RapidRoom so that an AI assistant like Claude can do everything the interface can, such as moving sliders, making masks, trying different looks on virtual copies, building and applying presets, and exporting for Instagram or print. You describe what you want ("too cold and flat, I'd like it moodier with warm highlights"), and the assistant makes the edit and explains what it did.
 
 Because the full interface stays in front of you, you see every change as it happens: the sliders move and the masks appear. That makes it a tutor as well as an assistant.
 
@@ -63,15 +63,13 @@ Because the full interface stays in front of you, you see every change as it hap
 - **Learning?** Ask it to walk you through it: which slider to reach for first, what it does, and why. Then try it yourself and ask for feedback.
 - **Exploring?** Ask for five or six different looks as virtual copies, and pick your favourite.
 
-You stay in charge. Every AI change shows up in the history and can be undone, and control stays on your machine. This is work in progress: an MCP server for agents is being brought in now, followed by live control of the open photo, a RapidRoom editing skill, and an optional built-in terminal for starting an assistant right inside the app. Follow along on the [project board](https://github.com/orgs/RapidRoom/projects/1).
+You stay in charge. Every AI change shows up in the history and can be undone, and control stays on your machine. The Linux packages include an [MCP server](../rapidroom/MCP.md) through which an assistant works on the open photo, and a built-in terminal for starting one inside the app. AI control is off until you switch it on. There is also a [RapidRoom editing skill](../rapidroom/plugin/README.md). This is work in progress: follow along on the [project board](https://github.com/orgs/RapidRoom/projects/1).
 
 ## Install
 
 ### Install from the package repository
 
 On Fedora, Debian and Ubuntu (x86_64), set up the signed package repository once, and `dnf upgrade` or `apt upgrade` will bring each new release.
-
-Fedora setup is available once a release RPM is indexed.
 
 ```bash
 sudo curl -fsSLo /etc/yum.repos.d/rapidroom.repo https://rapidroom.github.io/rapidroom/rapidroom.repo
@@ -103,7 +101,7 @@ npm run tauri build
 
 For the full feature tour, tethering, the CLI and system requirements, see the [RapidRAW README](../README.md).
 
-Keeping your photos on a NAS? Read [how to share a photo folder](../rapidroom/docs/SHARED-LIBRARY.md).
+Keeping your photos on a NAS? Read [how to share a photo folder](../rapidroom/docs/SHARED-LIBRARY.md). Printing? Read [how to see the print on screen first](../rapidroom/docs/SOFT-PROOFING.md).
 
 ## Get involved
 

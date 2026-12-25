@@ -186,3 +186,108 @@ fn defringe_probe_reads_the_colour_before_defringe() {
             .expect("a purple patch is a fringe colour");
     assert_eq!(patch["defringePurpleAmount"], 5);
 }
+
+/// A grey photo with full-frame masks, through the whole render shader; the centre pixel.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn overlapping_mask_lights_mix_instead_of_adding_up() {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+    let context = GpuContext {
+        limits: device.limits(),
+        backend: adapter.get_info().backend,
+        instance,
+        adapter,
+        device: Arc::new(device),
+        queue: Arc::new(queue),
+        display: Default::default(),
+        pending_surface_size: Default::default(),
+        viewer_display: Default::default(),
+        pipelines: Default::default(),
+        compute: Default::default(),
+        motion_blur: Arc::new(std::sync::OnceLock::new()),
+    };
+    let gpu_processor = std::sync::Mutex::new(None);
+    let grey = image::Rgb([0.2f32, 0.2, 0.2]);
+    let image = DynamicImage::ImageRgb32F(image::Rgb32FImage::from_pixel(32, 32, grey));
+    let render = |masks: &[(serde_json::Value, u8)]| {
+        let masks_json: Vec<_> = masks
+            .iter()
+            .map(|(adjustments, _)| {
+                serde_json::json!({"id":"m","name":"m","visible":true,"invert":false,"opacity":100,
+                    "adjustments":adjustments,
+                    "subMasks":[{"id":"s","type":"all","visible":true,"mode":"additive","parameters":{}}]})
+            })
+            .collect();
+        let json = serde_json::json!({ "masks": masks_json });
+        let source = RenderSource::new(&image, 1, &json, SourceTransform::default());
+        let out = process_and_get_dynamic_image_inner(
+            &context,
+            &gpu_processor,
+            &source,
+            RenderRequest {
+                adjustments: crate::render::uniforms::get_all_adjustments_from_json(
+                    &json,
+                    true,
+                    crate::decode::as_shot::AsShot::reference(),
+                    Default::default(),
+                ),
+                mask_bitmaps: &masks
+                    .iter()
+                    .map(|&(_, weight)| image::GrayImage::from_pixel(32, 32, image::Luma([weight])))
+                    .collect::<Vec<_>>(),
+                mask_cache_key: None,
+                lut: None,
+                roi: None,
+                hsl_probe: false,
+                motion_blur: Default::default(),
+            },
+            "mask_light_test",
+            RenderOutputPrecision::SixteenBit,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        out.to_rgb16().get_pixel(16, 16).0.map(i32::from)
+    };
+    let close = |a: [i32; 3], b: [i32; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() <= 24);
+    let light = |temperature: f64| serde_json::json!({"whiteBalanceMode":"absolute","whiteBalance":{"temperature":temperature,"tint":0.0}});
+    let (lamp, window) = (light(2700.0), light(9000.0));
+
+    let one = render(&[(lamp.clone(), 255)]);
+    let plain = render(&[]);
+    assert!(one[2] > plain[2] + 2000, "{one:?} {plain:?}");
+    // Equal lights give that light, also where two soft edges meet.
+    assert!(close(
+        render(&[(lamp.clone(), 255), (lamp.clone(), 255)]),
+        one
+    ));
+    assert!(close(
+        render(&[(lamp.clone(), 128), (lamp.clone(), 128)]),
+        one
+    ));
+    // Different lights: in between, whatever the order.
+    let mixed = render(&[(lamp.clone(), 255), (window.clone(), 255)]);
+    assert!(close(
+        mixed,
+        render(&[(window.clone(), 255), (lamp.clone(), 255)])
+    ));
+    let other = render(&[(window, 255)]);
+    assert!(
+        other[2] < mixed[2] && mixed[2] < one[2],
+        "{other:?} {mixed:?} {one:?}"
+    );
+    // Relative masks still add up, among themselves and on top of a light.
+    let warmer = serde_json::json!({"temperature": 20});
+    let shift = render(&[(warmer.clone(), 255)]);
+    let twice = render(&[(warmer.clone(), 255), (warmer.clone(), 255)]);
+    assert!(
+        twice[2] < shift[2] && shift[2] < plain[2],
+        "{twice:?} {shift:?}"
+    );
+    assert!(render(&[(lamp, 255), (warmer, 255)])[2] < one[2] - 1000);
+}

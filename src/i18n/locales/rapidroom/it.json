@@ -55,6 +55,12 @@
         "fluorescent": "Fluorescente",
         "flash": "Flash"
       },
+      "maskLight": {
+        "relative": "Relativo",
+        "absolute": "Assoluto",
+        "relativeTooltip": "Sposta il bilanciamento del bianco della foto in questa maschera",
+        "absoluteTooltip": "Imposta la luce di questa maschera in Kelvin, qualunque sia il bilanciamento del bianco della foto"
+      },
       "toggleMixerExpanded": "Mixer Colori espanso"
     },
     "curves": {
@@ -71,6 +77,7 @@
     },
     "details": {
       "aiDenoiseHint": "Per le foto RAW ad alti ISO, usa la riduzione rumore IA dal menu della foto. Questi cursori servono per piccoli ritocchi.",
+      "aiDenoiseMaskHint": "Per miscelare la riduzione rumore IA in questa maschera, attivala prima per la foto (Dettagli).",
       "defringe": "Rimozione frange",
       "defringeGreenAmount": "Fattore verde",
       "defringeGreenHueHi": "Tonalità verde fino a",
@@ -335,9 +342,7 @@
         "componentPropertiesTitle": "Opzioni {{name}}",
         "maskPropertiesTitle": "Maschera",
         "refineEdge": "Migliora bordo",
-        "refineEdgeTooltip": "Adatta il bordo dell'intera maschera ai contorni della foto. 0 lo disattiva.",
-        "showOverlay": "Mostra sovrapposizione",
-        "showOverlayTooltip": "Colora la maschera sopra la foto (O). Muovendo uno dei cursori della maschera si nasconde, così vedi la modifica; azzerandoli ricompare."
+        "refineEdgeTooltip": "Adatta il bordo dell'intera maschera ai contorni della foto. 0 lo disattiva."
       },
       "brush": {
         "smart": "Intelligente"
@@ -513,6 +518,9 @@
   "library": {
     "keywordListUnreadable": "Impossibile leggere l'elenco delle parole chiave {{file}}. Finché non viene riparato, le parole chiave non si possono modificare, le esportazioni non ne ricevono nessuna e i file .xmp non vengono aggiornati. Rimuovendo il file, tutte le parole chiave private diventano pubbliche.",
     "keywordPhotosSkipped": "Foto che hanno ancora la vecchia parola chiave «{{name}}»: {{photos}}. Non è stato possibile modificarle, oppure la loro unità non è collegata. La vecchia parola chiave mantiene le sue impostazioni. Collega l'unità, poi unisci la vecchia parola chiave a quella nuova, oppure eliminala.",
+    "aiTaggingFolderUnreadable": "Il tag IA non ha potuto leggere una cartella: {{error}}",
+    "thumbnailCacheFailed": "Impossibile salvare le miniature: {{error}}",
+    "settingsSaveFailed": "Impossibile salvare le impostazioni: {{error}}",
     "changedCopiesStay": "Modificato dopo la copia, quindi resta: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Salva i filtri attuali come album smart",
@@ -691,7 +699,8 @@
       "straighten_other": "Raddrizza {{count}} foto",
       "style_many": "Applica uno stile a {{count}} foto",
       "style_one": "Applica uno stile a {{count}} foto",
-      "style_other": "Applica uno stile a {{count}} foto"
+      "style_other": "Applica uno stile a {{count}} foto",
+      "tooLarge": "Questa modifica è troppo grande per la memoria. Per annullarla, RapidRoom leggerà la cronologia salvata di ogni foto; una foto senza cronologia mantiene le nuove regolazioni"
     },
     "importCatalog": {
       "comparingValues": "Confronto con i valori impostati in RapidRoom…",
@@ -711,10 +720,27 @@
     "duplicates": {
       "photos_one": "{{count}} foto"
     },
+    "review": {
+      "isBlurry": "Sfocata"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: le foto sono state spostate o eliminate"
+        "photosGone": "{{action}}: le foto sono state spostate o eliminate",
+        "stuck": "Impossibile annullare ora: {{action}}",
+        "skip": "Salta questo passaggio",
+        "forget": "Cancella i passaggi annullabili"
       }
+    },
+    "renameSteps": {
+      "changed": "Lasciato com'è, perché il file è cambiato in seguito: {{names}}",
+      "gone": "Non esiste più: {{names}}",
+      "moveByDate_many": "Sposta {{count}} foto nelle cartelle delle loro date",
+      "moveByDate_one": "Sposta {{count}} foto nella cartella della sua data",
+      "moveByDate_other": "Sposta {{count}} foto nelle cartelle delle loro date",
+      "rename_many": "Rinomina {{count}} foto",
+      "rename_one": "Rinomina {{count}} foto",
+      "rename_other": "Rinomina {{count}} foto",
+      "taken": "Lasciato com'è, perché il nome è già in uso: {{names}}"
     }
   },
   "lightroomWorkspace": {
@@ -1379,11 +1405,30 @@
     "relative": "Colorimetrico relativo",
     "perceptual": "Percettivo",
     "bpc": "Compensazione del punto nero",
-    "displayAssumption": "Solo visualizzazione. Presuppone un monitor sRGB; non simula il bianco della carta.",
+    "gamutWarning": "Avviso gamut",
+    "gamutWarningTooltip": "Il magenta indica i colori che questo profilo non può stampare",
+    "simulatePaper": "Simula il bianco della carta",
+    "viewOnly": "Solo visualizzazione. Presuppone un monitor sRGB.",
     "exportFormats": "Solo profili RGB. JPEG, PNG e TIFF; il profilo selezionato viene incorporato anche con i metadati disattivati.",
     "exportTitle": "Profilo colore di uscita",
     "profilePath": "Percorso del profilo ICC",
     "useProfile": "Usa profilo"
+  },
+  "photoLocation": {
+    "copy": "Copia Posizione",
+    "enter": "Coordinate o link a una mappa",
+    "mixed": "Posizioni diverse",
+    "none": "Questa foto non ha una posizione.",
+    "paste": "Incolla Posizione",
+    "pasted": "Posizione incollata",
+    "remove": "Rimuovi Posizione",
+    "removed": "Posizione rimossa",
+    "errors": {
+      "link": "Questo link non contiene coordinate. Funzionano i link di Google Maps, Apple Maps e OpenStreetMap.",
+      "range": "La latitudine va da −90 a 90, la longitudine da −180 a 180, e minuti e secondi sono inferiori a 60.",
+      "shortLink": "I link brevi funzionano solo online. Apri il link in un browser e copia da lì l'indirizzo lungo.",
+      "unreadable": "Inserisci coordinate come 48.1372, 11.5761 o il link a una mappa."
+    }
   },
   "immich": {
     "close": {

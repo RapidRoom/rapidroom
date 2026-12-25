@@ -11,6 +11,7 @@ import { findAlbum, findAlbumItem, selectionWith, useLibraryStore } from '../sto
 import { canvasToolState, useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { useProcessStore } from '../store/useProcessStore';
+import { reviewPaths } from '../store/useReviewStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { confirmProjectLeave, enterLibrary, routeLibraryOpen } from '../store/videoIntegration';
 import { Invokes } from '../types/invokes';
@@ -31,7 +32,7 @@ import {
   markEditorDraftLoaded,
   waitForPendingEditorSaves,
 } from './useEditorActions';
-import { readSavedPhoto } from '../utils/editorAutosave';
+import { isEditorDraftSaved, readSavedPhoto } from '../utils/editorAutosave';
 import { waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { notifyEmbeddedPreview } from './useImageLoader';
 import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions';
@@ -485,6 +486,8 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
             if (
               !useEditorStore.getState().isSliderDragging &&
               useEditorStore.getState().adjustments === cached.adjustments &&
+              // Not an edit that was saved and undone meanwhile.
+              isEditorDraftSaved(path) &&
               !cacheMatchesDisk
             ) {
               markEditorDraftLoaded(path, freshAdjustments);
@@ -847,7 +850,7 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
         handleSelectSubfolder(target.path, false, undefined, true, false, true);
       } else {
         const album = findAlbumItem(albumTree, target.path);
-        const images = album?.type === 'album' ? album.images : (target.images ?? []);
+        const images = album?.type === 'album' ? album.images : (reviewPaths(target.path) ?? target.images ?? []);
         handleSelectAlbum(target.path, album?.name ?? target.albumName!, images, false, true);
       }
     },

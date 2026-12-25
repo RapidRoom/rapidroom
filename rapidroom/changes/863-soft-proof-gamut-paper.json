@@ -1,0 +1,15 @@
+{
+  "id": "soft-proof-gamut-paper",
+  "title": "Soft proof: gamut warning, paper white and an assistant tool",
+  "category": "feature",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation; LittleCMS and lcms2, MIT)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "**Check a print on screen:** the soft proof can mark colours your printer and paper cannot reproduce, and show the paper's own white.",
+  "notes": "Two new switches in the Linux soft proof menu, both off by default. Gamut warning paints colours in magenta whose print misses the intended colour on the paper by more than ΔE2000 2, measured through the profile's colorimetric tables; black point compensation counts as intended, not as a lost colour. Simulate paper white shows the profile's media white (absolute colorimetric to the display). With both off the proof is byte for byte the earlier one, and exports, thumbnails and saved edits never see the options. The MCP tool soft_proof returns the proof and the share of pixels out of gamut. New user guide: rapidroom/docs/SOFT-PROOFING.md. The proof still assumes an sRGB monitor."
+}

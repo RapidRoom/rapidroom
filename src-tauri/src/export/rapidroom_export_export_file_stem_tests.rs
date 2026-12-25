@@ -5,6 +5,7 @@ fn stem(template: &str) -> String {
     export_file_stem(
         Some(template),
         Path::new("/photos/IMG_0001.jpg"),
+        Path::new("/photos/IMG_0001.jpg.rrdata"),
         1,
         1,
         None,
@@ -59,7 +60,14 @@ fn ordinary_templates_are_unchanged() {
     assert_eq!(stem("{original_filename}_edited"), "IMG_0001_edited");
     assert_eq!(stem("trip IMG-1 (final)"), "trip IMG-1 (final)");
     assert_eq!(
-        export_file_stem(Some("a<b>"), Path::new("/p/IMG_2.jpg"), 1, 1, Some(2)),
+        export_file_stem(
+            Some("a<b>"),
+            Path::new("/p/IMG_2.jpg"),
+            Path::new("/p/IMG_2.jpg.rrdata"),
+            1,
+            1,
+            Some(2)
+        ),
         "a_b__VC02"
     );
 }
@@ -72,7 +80,14 @@ fn templates_cannot_produce_windows_device_names() {
     assert_eq!(stem("LPT9. "), "_LPT9");
     assert_eq!(stem("{original_filename}."), "IMG_0001");
     assert_eq!(
-        export_file_stem(Some("AUX"), Path::new("/p/IMG_2.jpg"), 1, 1, Some(2)),
+        export_file_stem(
+            Some("AUX"),
+            Path::new("/p/IMG_2.jpg"),
+            Path::new("/p/IMG_2.jpg.rrdata"),
+            1,
+            1,
+            Some(2)
+        ),
         "_AUX_VC02"
     );
 }

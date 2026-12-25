@@ -42,6 +42,7 @@ import { usePresets, type UserPreset } from '../../../hooks/usePresets';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 
 import CompositionOverlays from '../editor/overlays/CompositionOverlays';
+import { applyTetherPreset } from '../../../utils/rapidroom/tetherPreset';
 import { IconAperture, IconShutter, IconIso } from '../editor/ExifIcons';
 import { useTetheringStore, CameraSetting } from '../../../store/useTetheringStore';
 
@@ -415,15 +416,8 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
 
       if (autoApplyPreset) {
         try {
-          const result = await invoke<{ failed?: Array<{ path: string; error: string }> } | undefined>(
-            Invokes.ApplyAdjustmentsToPaths,
-            {
-              paths: [filePath],
-              adjustments: autoApplyPreset.adjustments,
-              historyKind: 'preset',
-              historyLabel: autoApplyPreset.name,
-            },
-          );
+          const title = `${t('editor.presets.types.preset')}: ${autoApplyPreset.name}`;
+          const result = await applyTetherPreset(filePath, autoApplyPreset, title);
           if (result?.failed?.length) {
             toast.error(t('tethering.toasts.presetApplyFailed'));
           }

@@ -6,7 +6,7 @@ import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
 import { useUIStore } from '../../store/useUIStore';
 import { noteGonePhotos, restoreLibraryMetadata, type StepSnapshot } from '../filterExitUndo';
-import { copyFilesInto, copyFolder, moveFiles, moveFolder, parentFolder } from '../libraryOps';
+import { copyFilesInto, copyFolder, moveFiles, moveFolder, parentFolder, undoable } from '../libraryOps';
 import {
   nextLibraryRedo,
   nextLibraryUndo,
@@ -203,6 +203,25 @@ it('undo and redo of a pasted move bring every photo back to its own folder', as
   expect(files()).toEqual(before);
   await redoLibraryChange();
   expect(files()).toEqual(after);
+});
+
+it('what was done while a move ran is undone before the move', async () => {
+  const move = vi.fn();
+  let go = () => {};
+  const moved = new Promise<void>((resolve) => (go = resolve));
+  const running = undoable(
+    'move',
+    () => moved,
+    async () => move(),
+    { movesFiles: true },
+  );
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const undo = vi.fn(() => Promise.resolve());
+  recordLibraryChange({ label: 'paste', undo, redo: undo });
+  go();
+  await running;
+  await undoLibraryChange();
+  expect([undo, move].map((step) => step.mock.calls.length)).toEqual([1, 0]);
 });
 
 it('a move that stopped halfway takes back what was moved and leaves the rest on the clipboard', async () => {

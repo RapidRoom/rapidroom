@@ -29,7 +29,7 @@ const preview: DateFolderMovePreview = {
 };
 
 beforeEach(() => {
-  invoke.mockReset();
+  invoke.mockReset().mockResolvedValue({});
   refreshAlbumTree.mockReset();
   useLibraryStore.setState({ rootPaths: ['/lib', '/other'] });
   useUIStore.setState({ confirmModalState: { isOpen: false } });
@@ -61,8 +61,10 @@ describe('date-folder move confirmation (#745)', () => {
     expect(confirmation.isOpen).toBe(true);
     expect(confirmation.message).toContain('a.ARW.rrdata');
     await confirmation.onConfirm?.();
-    expect(invoke).toHaveBeenCalledTimes(2);
-    expect(invoke).toHaveBeenLastCalledWith(Invokes.MovePhotosToDateFolders, {
+    expect(
+      vi.mocked(invoke).mock.calls.filter(([command]) => command === Invokes.MovePhotosToDateFolders),
+    ).toHaveLength(1);
+    expect(invoke).toHaveBeenNthCalledWith(2, Invokes.MovePhotosToDateFolders, {
       preview,
       roots: ['/lib', '/other'],
       confirmed: true,

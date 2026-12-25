@@ -412,6 +412,7 @@ pub async fn generate_uncropped_preview(
     state: tauri::State<'_, AppState>,
     app_handle: tauri::AppHandle,
 ) -> Result<Response, String> {
+    let request = rapidroom_commands::UNCROPPED.enter();
     let loaded_image = {
         let image = state
             .original_image
@@ -458,6 +459,9 @@ pub async fn generate_uncropped_preview(
         let source_image = match cached_source {
             Some(cached) => cached,
             None => {
+                let Some(_turn) = rapidroom_commands::UNCROPPED.turn(request) else {
+                    return Ok(Response::new(Vec::<u8>::new()));
+                };
                 let base = base_image(&state, &loaded_image, &adjustments_clone);
                 let downscaled = Arc::new(downscale_f32_image(&base, target_dim, target_dim));
                 drop(base);

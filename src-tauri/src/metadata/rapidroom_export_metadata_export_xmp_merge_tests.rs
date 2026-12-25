@@ -765,3 +765,6 @@ fn a_tiff_without_a_packet_or_with_a_padded_one_gives_no_warning() {
 
 #[path = "rapidroom_export_metadata_cleared_texts_tests.rs"]
 mod cleared_texts_tests;
+
+#[path = "rapidroom_export_metadata_location_tests.rs"]
+mod location_tests;

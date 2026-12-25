@@ -7,12 +7,29 @@ export function markBatchAdjustment(path: string, adjustments: Adjustments): voi
   batchResult = { path, adjustments };
 }
 
-export function consumeBatchAdjustment(path: string, adjustments: Adjustments): boolean {
-  if (batchResult?.path !== path) return false;
-  const matches = batchResult.adjustments === adjustments;
-  if (matches) batchResult = undefined;
-  return matches;
+/** The adjustments that the other photos don't need: those a batch, an undo or a redo gave the photo. */
+export function consumeBatchAdjustment(path: string): Adjustments | undefined {
+  if (batchResult?.path !== path) return undefined;
+  const { adjustments } = batchResult;
+  batchResult = undefined;
+  return adjustments;
 }
+
+/** After another photo or recipe was loaded, unless that is the batch's result. */
+export function dropBatchAdjustment(loaded: Adjustments): void {
+  if (batchResult?.adjustments !== loaded) batchResult = undefined;
+}
+
+/** The open photo of each synced batch. A copy of that photo has the same steps in its saved History, but no part in them. */
+const syncSources = new Map<number, { path: string; synced: { paths: string[] } }>();
+export const setSyncSource = (id: number, path: string, synced: { paths: string[] }) =>
+  syncSources.set(id, { path, synced });
+export const isSyncSource = (id: number, path: string) => syncSources.get(id)?.path === path;
+export const moveSyncSources = (follow: (path: string) => string) =>
+  syncSources.forEach((source) => {
+    source.path = follow(source.path);
+    source.synced.paths = source.synced.paths.map(follow);
+  });
 
 /** Says that these adjustments are a photo's state after (or, `undone`, before) a Library batch edit. */
 export interface BatchMark {

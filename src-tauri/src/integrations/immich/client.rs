@@ -444,6 +444,19 @@ impl ImmichClient {
         modified_at: &str,
         progress: impl Fn(u64, u64) + Send + 'static,
     ) -> Result<UploadResult, String> {
+        self.upload_with_sidecar(path, None, created_at, modified_at, progress)
+            .await
+    }
+
+    /// Like `upload`, with an XMP packet, which Immich reads as the asset's sidecar.
+    pub async fn upload_with_sidecar(
+        &self,
+        path: &Path,
+        sidecar: Option<String>,
+        created_at: &str,
+        modified_at: &str,
+        progress: impl Fn(u64, u64) + Send + 'static,
+    ) -> Result<UploadResult, String> {
         let file_name = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -479,11 +492,15 @@ impl ImmichClient {
             .file_name(file_name.clone())
             .mime_str(mime_for(&file_name))
             .map_err(|e| e.to_string())?;
-        let form = Form::new()
+        let sidecar_name = format!("{file_name}.xmp");
+        let mut form = Form::new()
             .text("fileCreatedAt", created_at.to_string())
             .text("fileModifiedAt", modified_at.to_string())
             .text("filename", file_name)
             .part("assetData", part);
+        if let Some(packet) = sidecar {
+            form = form.part("sidecarData", Part::text(packet).file_name(sidecar_name));
+        }
         let upload = self.json(
             self.request_on(&self.uploads, Method::POST, "/assets")
                 .multipart(form),

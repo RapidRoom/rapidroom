@@ -139,6 +139,7 @@ import { useLibraryNavigator } from './hooks/useLibraryNavigator';
 import LibraryFileDrop, { photoAtPoint } from './components/panel/right/LibraryFileDrop';
 import { dropNavigatorItem, dropPhotosOnNavigator, isNavigatorDrag } from './components/panel/right/navigatorDrag';
 import { isLibraryViewId, isPathsViewId } from './store/useNavigatorStore';
+import { reviewPaths } from './store/useReviewStore';
 import { setFolderOpener } from './store/useOrganizeStore';
 
 const DND_MEASURING = { droppable: { strategy: MeasuringStrategy.Always } };
@@ -516,7 +517,8 @@ function App() {
             await handleSelectAlbum(
               activeAlbumId,
               shownName,
-              useLibraryStore.getState().imageList.map((image) => image.path),
+              // From the results, so that undoing a rename or move brings its photo back.
+              reviewPaths(activeAlbumId) ?? useLibraryStore.getState().imageList.map((image) => image.path),
               true,
             );
         }
@@ -606,7 +608,6 @@ function App() {
 
   useTauriListeners({
     refreshAllFolderTrees,
-    handleSelectSubfolder,
     refreshImageList: handleLibraryRefresh,
     prevAdjustmentsRef,
   });

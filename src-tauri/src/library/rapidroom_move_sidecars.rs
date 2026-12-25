@@ -7,25 +7,33 @@ use crate::metadata::sidecar::{
     ImageMetadata, SidecarWriteGuard, get_primary_sidecar_path, load_sidecar_unlocked,
     lock_sidecars,
 };
+use std::collections::BTreeSet;
 
-/// Keeps the app's own writers away from the sidecars of `members`. A writer that waited finds the
-/// `.rrdata` gone and keeps the camera data in its cache.
+/// Keeps the app's own writers away from the sidecars of `members`, in both folders. A writer that
+/// waited for the source finds the `.rrdata` gone and keeps the camera data in its cache.
 pub(super) fn hold_writers(members: &[PlannedMove]) -> Option<SidecarWriteGuard> {
     if members.iter().all(|member| member.is_image) {
         return None;
     }
-    let sidecars: Vec<_> = members
+    let sidecar = |path: &PathBuf, is_image: bool| {
+        if is_image {
+            return Some(get_primary_sidecar_path(path));
+        }
+        let is_rrdata = path.extension().is_some_and(|ext| ext == "rrdata");
+        is_rrdata.then(|| path.clone())
+    };
+    let sources: BTreeSet<_> = members
         .iter()
-        .filter_map(|member| {
-            if member.is_image {
-                return Some(get_primary_sidecar_path(&member.source));
-            }
-            let is_rrdata = member.source.extension().is_some_and(|ext| ext == "rrdata");
-            is_rrdata.then(|| member.source.clone())
-        })
+        .filter_map(|member| sidecar(&member.source, member.is_image))
         .collect();
+    // The app writes to the copies too, as soon as it lists the photos in the target folder.
+    let copies = members
+        .iter()
+        .filter_map(|member| sidecar(&member.dest, member.is_image));
+    let both: BTreeSet<_> = sources.iter().cloned().chain(copies).collect();
     // Without the lock a write is still noticed before the file is removed.
-    lock_sidecars(&sidecars)
+    lock_sidecars(&Vec::from_iter(both))
+        .or_else(|_| lock_sidecars(&Vec::from_iter(sources)))
         .map_err(|e| log::warn!("Moving without a sidecar lock: {e}"))
         .ok()
 }

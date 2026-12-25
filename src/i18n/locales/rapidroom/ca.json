@@ -58,6 +58,12 @@
         "fluorescent": "Fluorescent",
         "flash": "Flaix"
       },
+      "maskLight": {
+        "relative": "Relatiu",
+        "absolute": "Absolut",
+        "relativeTooltip": "Desplaça el balanç de blancs de la foto en aquesta màscara",
+        "absoluteTooltip": "Fixa la llum d'aquesta màscara en Kelvin, sigui quin sigui el balanç de blancs de la foto"
+      },
       "toggleMixerExpanded": "Mesclador de colors ampliat"
     },
     "curves": {
@@ -74,6 +80,7 @@
     },
     "details": {
       "aiDenoiseHint": "Per a fotos RAW amb ISO alta, feu servir la reducció de soroll IA del menú de la foto. Aquests controls són per a retocs lleugers.",
+      "aiDenoiseMaskHint": "Per barrejar la reducció de soroll IA en aquesta màscara, activeu-la primer per a la foto (Detalls).",
       "defringe": "Eliminar les franges",
       "defringeGreenAmount": "Quantitat de verd",
       "defringeGreenHueHi": "To verd fins a",
@@ -335,9 +342,7 @@
         "componentPropertiesTitle": "Opcions: {{name}}",
         "maskPropertiesTitle": "Màscara",
         "refineEdge": "Refina la vora",
-        "refineEdgeTooltip": "Ajusta la vora de tota la màscara a les vores de la foto. 0 la desactiva.",
-        "showOverlay": "Mostrar la superposició",
-        "showOverlayTooltip": "Pintar la màscara sobre la foto (O). En moure un dels controls de la màscara s'amaga perquè vegeu l'edició; en restablir-los es torna a mostrar."
+        "refineEdgeTooltip": "Ajusta la vora de tota la màscara a les vores de la foto. 0 la desactiva."
       },
       "brush": {
         "smart": "Intel·ligent"
@@ -513,6 +518,9 @@
   "library": {
     "keywordListUnreadable": "No es pot llegir la llista de paraules clau {{file}}. Fins que no es repari, no es poden editar les paraules clau, les exportacions no en porten i els fitxers .xmp no s'actualitzen. Si s'elimina el fitxer, totes les paraules clau privades passen a ser públiques.",
     "keywordPhotosSkipped": "Fotos que encara tenen la paraula clau antiga «{{name}}»: {{photos}}. No s'han pogut canviar, o la seva unitat no està connectada. La paraula clau antiga conserva la seva configuració. Connecteu la unitat i després fusioneu la paraula clau antiga amb la nova, o elimineu-la.",
+    "aiTaggingFolderUnreadable": "L’etiquetatge amb IA no ha pogut llegir una carpeta: {{error}}",
+    "thumbnailCacheFailed": "No es poden desar les miniatures: {{error}}",
+    "settingsSaveFailed": "No es poden desar els paràmetres: {{error}}",
     "changedCopiesStay": "S'ha modificat després de copiar-ho, per això es queda: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Desar els filtres actuals com a àlbum intel·ligent",
@@ -692,7 +700,8 @@
       "straighten_other": "Redreça {{count}} fotos",
       "style_many": "Aplica un estil a {{count}} fotos",
       "style_one": "Aplica un estil a {{count}} foto",
-      "style_other": "Aplica un estil a {{count}} fotos"
+      "style_other": "Aplica un estil a {{count}} fotos",
+      "tooLarge": "Aquest canvi és massa gran per a la memòria. Per desfer-lo, el RapidRoom llegirà l'historial desat de cada foto; una foto sense historial conserva els nous ajustaments"
     },
     "importCatalog": {
       "comparingValues": "S'està comparant amb els valors definits a RapidRoom…",
@@ -712,10 +721,27 @@
     "duplicates": {
       "photos_one": "{{count}} foto"
     },
+    "review": {
+      "isBlurry": "Borrosa"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: les fotos s’han mogut o suprimit"
+        "photosGone": "{{action}}: les fotos s’han mogut o suprimit",
+        "stuck": "Ara no es pot desfer: {{action}}",
+        "skip": "Omet aquest pas",
+        "forget": "Esborra els passos per desfer"
       }
+    },
+    "renameSteps": {
+      "changed": "Es deixa com està perquè el fitxer ha canviat després: {{names}}",
+      "gone": "Ja no existeix: {{names}}",
+      "moveByDate_many": "Mou {{count}} fotos a les carpetes de les seves dates",
+      "moveByDate_one": "Mou {{count}} foto a la carpeta de la seva data",
+      "moveByDate_other": "Mou {{count}} fotos a les carpetes de les seves dates",
+      "rename_many": "Canvia el nom de {{count}} fotos",
+      "rename_one": "Canvia el nom de {{count}} foto",
+      "rename_other": "Canvia el nom de {{count}} fotos",
+      "taken": "Es deixa com està perquè el nom ja s'utilitza: {{names}}"
     }
   },
   "lightroomWorkspace": {
@@ -1387,11 +1413,30 @@
     "relative": "Colorimètric relatiu",
     "perceptual": "Perceptiu",
     "bpc": "Compensació del punt negre",
-    "displayAssumption": "Només visualització. Es pressuposa un monitor sRGB; no simula el blanc del paper.",
+    "gamutWarning": "Avís de gamma",
+    "gamutWarningTooltip": "El magenta marca els colors que aquest perfil no pot imprimir",
+    "simulatePaper": "Simula el blanc del paper",
+    "viewOnly": "Només visualització. Es pressuposa un monitor sRGB.",
     "exportFormats": "Només perfils RGB. JPEG, PNG i TIFF; el perfil seleccionat s'incrusta fins i tot amb les metadades desactivades.",
     "exportTitle": "Perfil de color de sortida",
     "profilePath": "Ruta del perfil ICC",
     "useProfile": "Fer servir el perfil"
+  },
+  "photoLocation": {
+    "copy": "Copiar la ubicació",
+    "enter": "Coordenades o enllaç de mapa",
+    "mixed": "Ubicacions diferents",
+    "none": "Aquesta foto no té ubicació.",
+    "paste": "Enganxar la ubicació",
+    "pasted": "Ubicació enganxada",
+    "remove": "Eliminar la ubicació",
+    "removed": "Ubicació eliminada",
+    "errors": {
+      "link": "Aquest enllaç no conté coordenades. Funcionen els enllaços de Google Maps, Apple Maps i OpenStreetMap.",
+      "range": "La latitud va de −90 a 90, la longitud de −180 a 180, i els minuts i segons han de ser inferiors a 60.",
+      "shortLink": "Els enllaços curts només funcionen en línia. Obre l'enllaç en un navegador i copia'n l'adreça llarga.",
+      "unreadable": "Introdueix coordenades com ara 48.1372, 11.5761 o un enllaç de mapa."
+    }
   },
   "immich": {
     "close": {

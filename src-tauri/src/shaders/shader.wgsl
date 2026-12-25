@@ -186,7 +186,7 @@ struct MaskAdjustments {
     wb_log_gain_l: f32,
     wb_log_gain_m: f32,
     wb_log_gain_s: f32,
-    _pad_wb: f32,
+    wb_absolute: f32,
     color_grading_shadows: ColorGradeSettings,
     color_grading_midtones: ColorGradeSettings,
     color_grading_highlights: ColorGradeSettings,
@@ -1780,6 +1780,11 @@ fn camera_matched() -> bool {
     return has_feature(F_CAMERA_MATCH) && adjustments.global.camera_match.enabled == 1u;
 }
 
+fn camera_is_grey() -> bool {
+    let m = adjustments.global.camera_match.matrix;
+    return camera_matched() && all(m[0] == m[0].xxx) && all(m[1] == m[1].xxx) && all(m[2] == m[2].xxx);
+}
+
 fn camera_knot(index: i32) -> f32 {
     let knot = u32(clamp(index, 0, CAMERA_LAST_KNOT));
     return adjustments.global.camera_match.curve[knot / 4u][knot % 4u];
@@ -1797,7 +1802,10 @@ fn camera_tone(scene: f32) -> f32 {
 }
 
 fn camera_transform(scene: vec3<f32>) -> vec3<f32> {
-    let c = adjustments.global.camera_match.matrix * scene;
+    var c = scene;
+    if (!camera_is_grey()) {
+        c = adjustments.global.camera_match.matrix * scene;
+    }
     if (has_feature(F_AGX) && adjustments.global.tonemapper_mode == 1u) {
         return agx_full_transform(c);
     }
@@ -2042,6 +2050,9 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     var t_sharp_thresh = adjustments.global.sharpness_threshold;
     var t_hue = adjustments.global.hue;
 
+    var light_gains = vec3<f32>(0.0);
+    var light_weight = 0.0;
+
     var h0_h = adjustments.global.hsl[0].hue; var h0_s = adjustments.global.hsl[0].saturation; var h0_l = adjustments.global.hsl[0].luminance;
     var h1_h = adjustments.global.hsl[1].hue; var h1_s = adjustments.global.hsl[1].saturation; var h1_l = adjustments.global.hsl[1].luminance;
     var h2_h = adjustments.global.hsl[2].hue; var h2_s = adjustments.global.hsl[2].saturation; var h2_l = adjustments.global.hsl[2].luminance;
@@ -2066,6 +2077,10 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 
             t_saturation += m.saturation * influence;
             t_wb_log_gains += vec3<f32>(m.wb_log_gain_l, m.wb_log_gain_m, m.wb_log_gain_s) * influence;
+            if (m.wb_absolute > 0.0) {
+                light_gains += vec3<f32>(m.wb_log_gain_l, m.wb_log_gain_m, m.wb_log_gain_s) * influence;
+                light_weight += influence;
+            }
             t_vibrance += m.vibrance * influence;
 
             t_luma_nr += m.luma_noise_reduction * influence;
@@ -2088,6 +2103,11 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
             h6_h += m.hsl[6].hue * influence; h6_s += m.hsl[6].saturation * influence; h6_l += m.hsl[6].luminance * influence;
             h7_h += m.hsl[7].hue * influence; h7_s += m.hsl[7].saturation * influence; h7_l += m.hsl[7].luminance * influence;
         }
+    }
+
+    // Where masks with their own light overlap, their lights mix instead of adding up.
+    if (light_weight > 1.0) {
+        t_wb_log_gains -= light_gains * (1.0 - 1.0 / light_weight);
     }
 
     let final_hsl = array<HslColor, 8>(
@@ -2260,6 +2280,10 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         }
         composite_rgb_linear = apply_hue_shift(composite_rgb_linear, t_hue);
         composite_rgb_linear = apply_creative_color(composite_rgb_linear, t_saturation, t_vibrance);
+    }
+
+    if (camera_is_grey()) {
+        composite_rgb_linear = adjustments.global.camera_match.matrix * composite_rgb_linear;
     }
 
     if (influence_kind == INFLUENCE_GRADING) {

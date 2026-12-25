@@ -13,9 +13,9 @@ use crate::library::file_ops::is_cloud_placeholder;
 use crate::library::listing::enqueue_metadata;
 use crate::library::sidecars::parse_virtual_path;
 use crate::library::thumbnails::{
-    CHECKERBOARD_KEY, encode_thumbnail, generate_project_thumbnail,
-    generate_thumbnail_data_with_metadata, regenerate_thumbnails, thumbnail_adjustments,
-    thumbnail_render_key,
+    CHECKERBOARD_KEY, emit_thumbnail_cache_setup_error, encode_thumbnail,
+    generate_project_thumbnail, generate_thumbnail_data_with_metadata, regenerate_thumbnails,
+    thumbnail_adjustments, thumbnail_render_key,
 };
 use crate::metadata::sidecar::{ImageMetadata, is_image_edited};
 use crate::render::cache_utils::ThumbnailSourceFingerprint;
@@ -46,8 +46,10 @@ pub(crate) fn cached_thumbnail(path: &Path) -> bool {
 
 fn publish_thumbnail(path: &Path, data: &[u8]) -> std::io::Result<()> {
     let directory = path.parent().unwrap_or_else(|| Path::new("."));
-    let mut temp = tempfile::NamedTempFile::new_in(directory)?;
-    temp.write_all(data)?;
+    // The error is shown to the user: without the temporary file's name.
+    let mut temp = tempfile::NamedTempFile::new_in(directory)
+        .map_err(|error| std::io::Error::from(error.kind()))?;
+    temp.as_file_mut().write_all(data)?;
     temp.persist(path)?;
     Ok(())
 }
@@ -71,6 +73,18 @@ pub(crate) fn write_thumbnail_pair(
         ),
     }
     result
+}
+
+/// Tells the user that the cache can't be written. A folder that is gone was just cleared; it is
+/// made again for the next thumbnail.
+pub(crate) fn report_thumbnail_write_error(
+    app_handle: &AppHandle,
+    path: &str,
+    error: &std::io::Error,
+) {
+    if error.kind() != std::io::ErrorKind::NotFound {
+        emit_thumbnail_cache_setup_error(app_handle, path, &error.to_string());
+    }
 }
 
 pub(crate) type ThumbnailPreload<'a> = (&'a DynamicImage, ThumbnailSourceFingerprint);
@@ -213,7 +227,19 @@ pub(crate) fn thumbnail_cache_hash(
     if may_have_alpha(parse_virtual_path(path_str).0) {
         hasher.update(CHECKERBOARD_KEY);
     }
+    // Thumbnails of a TIFF made before large colour profiles were read can have the wrong colours.
+    if is_tiff_name(&parse_virtual_path(path_str).0) {
+        hasher.update(TIFF_PROFILE_KEY);
+    }
     hasher.finalize().to_hex().to_string()
+}
+
+/// In the cache keys of what is made from a TIFF, since #952 reads its large colour profile.
+pub(crate) const TIFF_PROFILE_KEY: &[u8] = b"tiff-icc\0";
+
+pub(crate) fn is_tiff_name(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("tif") || ext.eq_ignore_ascii_case("tiff"))
 }
 
 pub(crate) fn thumbnail_adjustment_bytes(path_str: &str) -> Vec<u8> {
@@ -556,7 +582,9 @@ pub(crate) fn generate_single_thumbnail_and_cache_with(
         )
         && fingerprint.matches(&source_path)
     {
-        write_thumbnail_pair(&small_path, &small_data, &medium_path, &medium_data).ok()?;
+        write_thumbnail_pair(&small_path, &small_data, &medium_path, &medium_data)
+            .inspect_err(|error| report_thumbnail_write_error(app_handle, path_str, error))
+            .ok()?;
         return Some((
             small_path.to_string_lossy().into_owned(),
             medium_path.to_string_lossy().into_owned(),

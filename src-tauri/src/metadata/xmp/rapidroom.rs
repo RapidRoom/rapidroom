@@ -12,8 +12,8 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
 #[path = "rapidroom_culling.rs"]
 pub(crate) mod culling;
 #[path = "rapidroom_writer.rs"]
@@ -56,6 +56,49 @@ pub fn extract_xmp_label(content: &str) -> Option<String> {
 #[cfg(test)]
 pub fn extract_xmp_tags(content: &str) -> Vec<String> {
     xmp_dom::metadata(content).tags
+}
+
+/// What the names of all `.xmp` files of a photo begin with. `IMG.ARW` and `IMG.JPG` can have the same
+/// one, so they share a lock.
+pub(super) fn xmp_lock_name(source: &Path) -> String {
+    let name = source.file_name().unwrap_or_default().to_string_lossy();
+    name.split('.').next().unwrap_or_default().to_lowercase()
+}
+
+/// When RapidRoom gave photos their first `.xmp`, by folder and `xmp_lock_name`.
+static CREATED: LazyLock<Mutex<HashMap<PathBuf, Instant>>> = LazyLock::new(Mutex::default);
+
+pub(super) fn note_created(xmp: &Path) {
+    let mut created = super::lock(&CREATED);
+    if created.len() == created.capacity() {
+        // An older listing is never used.
+        created.retain(|_, at| at.elapsed() < super::LISTING_TTL);
+    }
+    let photo = super::listing_dir(xmp).join(xmp_lock_name(xmp));
+    created.insert(photo, Instant::now());
+}
+
+/// `listing`, except that a new one, and one from before the photo got its `.xmp`, hold only the files
+/// that can decide which `.xmp` belongs to `source`. Sorting out all files of a big folder again for
+/// each photo of a batch took longer than writing them (#957).
+pub(super) fn listing_for(
+    source: &Path,
+    dir: &Path,
+    max_age: Duration,
+) -> Option<Arc<super::Listing>> {
+    let wanted = xmp_lock_name(source);
+    if !max_age.is_zero() {
+        let listing = super::listing(dir, max_age)?;
+        let created = super::lock(&CREATED).get(&dir.join(&wanted)).copied();
+        if created.is_none_or(|at| at < listing.scanned) {
+            return Some(listing);
+        }
+    }
+    let listing = super::scan(dir, |name| {
+        let start = name.split('.').next().unwrap_or_default();
+        start.eq_ignore_ascii_case(&wanted) || (!start.is_ascii() && start.to_lowercase() == wanted)
+    })?;
+    Some(Arc::new(listing))
 }
 
 /// The Adobe name (`IMG_0001.xmp`) or the darktable name (`IMG_0001.ARW.xmp`).

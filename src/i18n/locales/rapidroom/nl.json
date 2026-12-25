@@ -53,6 +53,12 @@
         "fluorescent": "Fluorescentie",
         "flash": "Flitser"
       },
+      "maskLight": {
+        "relative": "Relatief",
+        "absolute": "Absoluut",
+        "relativeTooltip": "Verschuift de witbalans van de foto in dit masker",
+        "absoluteTooltip": "Stelt het licht in dit masker in Kelvin in, ongeacht de witbalans van de foto"
+      },
       "monochrome": {
         "tonings": {
           "selenium": "Seleen"
@@ -74,6 +80,7 @@
     },
     "details": {
       "aiDenoiseHint": "Gebruik voor RAW-foto's met een hoge ISO-waarde AI-ruisonderdrukking in het fotomenu. Deze schuifregelaars zijn voor lichte correcties.",
+      "aiDenoiseMaskHint": "Zet AI-ruisonderdrukking eerst aan voor de foto (Details) om die in dit masker te mengen.",
       "defringe": "Kleurranden verwijderen",
       "defringeGreenAmount": "Hoeveelheid groen",
       "defringeGreenHueHi": "Groene kleurtoon tot",
@@ -337,9 +344,7 @@
         "componentPropertiesTitle": "Opties {{name}}",
         "maskPropertiesTitle": "Maskeropties",
         "refineEdge": "Rand verfijnen",
-        "refineEdgeTooltip": "Past de rand van het hele masker aan op de randen in de foto. 0 is uit.",
-        "showOverlay": "Overlay tonen",
-        "showOverlayTooltip": "Schilder het masker over de foto (O). Als je een schuifregelaar van het masker verschuift, wordt het verborgen zodat je de bewerking ziet; door de regelaars te herstellen verschijnt het weer."
+        "refineEdgeTooltip": "Past de rand van het hele masker aan op de randen in de foto. 0 is uit."
       }
     },
     "metadata": {
@@ -512,6 +517,9 @@
   "library": {
     "keywordListUnreadable": "De trefwoordenlijst {{file}} kan niet worden gelezen. Zolang ze niet is hersteld, kunnen trefwoorden niet worden bewerkt, krijgen exports geen trefwoorden en worden .xmp-bestanden niet bijgewerkt. Door het bestand te verwijderen worden alle privétrefwoorden openbaar.",
     "keywordPhotosSkipped": "Foto's die nog het oude trefwoord ‘{{name}}’ hebben: {{photos}}. Ze konden niet worden gewijzigd, of hun schijf is niet aangesloten. Het oude trefwoord behoudt zijn instellingen. Sluit de schijf aan en voeg dan het oude trefwoord samen met het nieuwe, of verwijder het.",
+    "aiTaggingFolderUnreadable": "AI-tagging kon een map niet lezen: {{error}}",
+    "thumbnailCacheFailed": "Miniaturen kunnen niet worden opgeslagen: {{error}}",
+    "settingsSaveFailed": "Instellingen kunnen niet worden opgeslagen: {{error}}",
     "changedCopiesStay": "Gewijzigd na het kopiëren, dus blijft staan: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Huidige filters opslaan als slim album",
@@ -678,7 +686,8 @@
       "straighten_one": "{{count}} foto rechtzetten",
       "straighten_other": "{{count}} foto's rechtzetten",
       "style_one": "Stijl toepassen op {{count}} foto",
-      "style_other": "Stijl toepassen op {{count}} foto's"
+      "style_other": "Stijl toepassen op {{count}} foto's",
+      "tooLarge": "Deze wijziging is te groot voor het geheugen. Om die ongedaan te maken leest RapidRoom de opgeslagen geschiedenis van elke foto; een foto zonder geschiedenis houdt de nieuwe aanpassingen"
     },
     "importCatalog": {
       "comparingValues": "Vergelijken met de waarden in RapidRoom…",
@@ -694,10 +703,25 @@
     "duplicates": {
       "photos_one": "{{count}} foto"
     },
+    "review": {
+      "isBlurry": "Onscherp"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: de foto’s zijn verplaatst of verwijderd"
+        "photosGone": "{{action}}: de foto’s zijn verplaatst of verwijderd",
+        "stuck": "Kan nu niet ongedaan worden gemaakt: {{action}}",
+        "skip": "Deze stap overslaan",
+        "forget": "Stappen voor ongedaan maken wissen"
       }
+    },
+    "renameSteps": {
+      "changed": "Ongewijzigd gelaten, omdat het bestand sindsdien is gewijzigd: {{names}}",
+      "gone": "Bestaat niet meer: {{names}}",
+      "moveByDate_one": "{{count}} foto naar de datummap verplaatsen",
+      "moveByDate_other": "{{count}} foto's naar hun datummappen verplaatsen",
+      "rename_one": "Naam van {{count}} foto wijzigen",
+      "rename_other": "Naam van {{count}} foto's wijzigen",
+      "taken": "Ongewijzigd gelaten, omdat de naam al bestaat: {{names}}"
     }
   },
   "lightroomWorkspace": {
@@ -1351,11 +1375,30 @@
     "relative": "Relatief colorimetrisch",
     "perceptual": "Perceptueel",
     "bpc": "Zwartpuntcompensatie",
-    "displayAssumption": "Alleen weergave. Gaat uit van een sRGB-monitor; simuleert geen papierwit.",
+    "gamutWarning": "Gamutwaarschuwing",
+    "gamutWarningTooltip": "Magenta markeert kleuren die dit profiel niet kan afdrukken",
+    "simulatePaper": "Papierwit simuleren",
+    "viewOnly": "Alleen weergave. Gaat uit van een sRGB-monitor.",
     "exportFormats": "Alleen RGB-profielen. JPEG, PNG en TIFF; het gekozen profiel wordt ook ingesloten als metadata uit staat.",
     "exportTitle": "Kleurprofiel voor uitvoer",
     "profilePath": "Pad naar ICC-profiel",
     "useProfile": "Profiel gebruiken"
+  },
+  "photoLocation": {
+    "copy": "Locatie kopiëren",
+    "enter": "Coördinaten of kaartlink",
+    "mixed": "Verschillende locaties",
+    "none": "Deze foto heeft geen locatie.",
+    "paste": "Locatie plakken",
+    "pasted": "Locatie geplakt",
+    "remove": "Locatie verwijderen",
+    "removed": "Locatie verwijderd",
+    "errors": {
+      "link": "Deze link bevat geen coördinaten. Links van Google Maps, Apple Maps en OpenStreetMap werken.",
+      "range": "De breedtegraad loopt van −90 tot 90, de lengtegraad van −180 tot 180, en minuten en seconden zijn kleiner dan 60.",
+      "shortLink": "Korte links werken alleen online. Open de link in een browser en kopieer daar het lange adres.",
+      "unreadable": "Voer coördinaten in zoals 48.1372, 11.5761 of een kaartlink."
+    }
   },
   "immich": {
     "close": {

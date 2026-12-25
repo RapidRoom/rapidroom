@@ -7,7 +7,7 @@ import { toast } from 'react-toastify';
 import ActionToast from '../components/ui/ActionToast';
 import { Invokes } from '../types/invokes';
 import { CullingSuggestions, ImageAnalysisResult, ImageFile, ImageFlag } from '../types/library';
-import { DuplicateGroup, PhotoGroup, ReviewKind } from '../types/organize';
+import { DuplicateGroup, PhotoGroup, PhotoGroupReason, ReviewKind } from '../types/organize';
 import { LibraryScope } from '../types/organize';
 import { findImage } from '../utils/imageFlags';
 import { reportLibraryError, setPhotoFlags } from '../utils/libraryOps';
@@ -17,10 +17,7 @@ import { useUIStore } from './useUIStore';
 
 export const REVIEW_KINDS: Array<ReviewKind> = ['duplicates', 'culling'];
 
-export const REVIEW_VIEW_IDS: Record<ReviewKind, string> = {
-  duplicates: pathsViewId('duplicates'),
-  culling: pathsViewId('culling'),
-};
+export const reviewViewId = (kind: ReviewKind) => pathsViewId(kind);
 
 export const REVIEW_TITLES: Record<ReviewKind, ParseKeys> = {
   duplicates: 'library.duplicates.title',
@@ -40,11 +37,45 @@ export const useReviewStore = create<ReviewState>(() => ({
 }));
 
 export const reviewKindOf = (albumId: string | null) =>
-  REVIEW_KINDS.find((kind) => REVIEW_VIEW_IDS[kind] === albumId) ?? null;
+  REVIEW_KINDS.find((kind) => reviewViewId(kind) === albumId) ?? null;
 
 export const groupPaths = (groups: Array<PhotoGroup> | null) => [
   ...new Set((groups ?? []).flatMap((group) => group.paths)),
 ];
+
+/** The photos of the results shown as this album; null for any other. */
+export const reviewPaths = (albumId: string) => {
+  const kind = reviewKindOf(albumId);
+  const groups = kind && useReviewStore.getState().groups[kind];
+  return groups && groupPaths(groups);
+};
+
+const INDEPENDENT_REASONS = new Set<PhotoGroupReason>(['blurry', 'closedEyes']);
+
+export const shownGroups = (groups: Array<PhotoGroup> | null, imageList: Array<ImageFile>) => {
+  const shown = new Set<string>();
+  return (groups ?? []).flatMap((group) => {
+    const isIndependent = INDEPENDENT_REASONS.has(group.reason);
+    const images = group.paths
+      .filter((path) => !shown.has(path))
+      .map((path) => findImage(imageList, path))
+      .filter((image): image is ImageFile => !!image);
+    if (images.length < (isIndependent ? 1 : 2)) return [];
+    images.forEach(({ path }) => shown.add(path));
+    return [{ group, images, isIndependent }];
+  });
+};
+
+const mergeOverlapping = (groups: Array<DuplicateGroup>) => {
+  const groupByPath = new Map<string, DuplicateGroup>();
+  groups.forEach((group) => {
+    const overlapping = new Set(group.paths.flatMap((path) => groupByPath.get(path) ?? []));
+    const paths = [...new Set([...[...overlapping].flatMap((other) => other.paths), ...group.paths])];
+    const merged = { ...group, paths };
+    paths.forEach((path) => groupByPath.set(path, merged));
+  });
+  return [...new Set(groupByPath.values())];
+};
 
 const setGroups = (kind: ReviewKind, groups: Array<PhotoGroup> | null, suggestedRejects?: Array<string>) =>
   useReviewStore.setState((state) => ({
@@ -52,12 +83,52 @@ const setGroups = (kind: ReviewKind, groups: Array<PhotoGroup> | null, suggested
     ...(suggestedRejects ? { suggestedRejects } : {}),
   }));
 
+// Photos that a move put onto their identical twin, with the paths that undo brings back.
+const joined = new Map<string, Array<string>>();
+
+/** Renamed and moved photos stay in the results under their new paths. */
+export const followReviewPaths = (follow: (path: string) => string) => {
+  const { groups, suggestedRejects } = useReviewStore.getState();
+  const wasJoined = new Map(joined);
+  // A rename of the joined photo is no undo: its old name can belong to another photo then.
+  const isSplit = (path: string) => !!wasJoined.get(path)?.includes(follow(path));
+  const followAll = (path: string) => (isSplit(path) ? [path, follow(path)] : [follow(path)]);
+  const sources = new Map<string, Array<string>>();
+  groupPaths([...(groups.duplicates ?? []), ...(groups.culling ?? [])]).forEach((path) => {
+    const others = wasJoined.get(path);
+    if (follow(path) !== path) joined.delete(path);
+    if (others && !isSplit(path)) joined.set(follow(path), others);
+    sources.set(follow(path), [...(sources.get(follow(path)) ?? []), path]);
+  });
+  sources.forEach((from, to) => {
+    if (from.length > 1)
+      joined.set(
+        to,
+        from.filter((path) => path !== to),
+      );
+  });
+  const moved = (group: PhotoGroup): PhotoGroup => ({
+    ...group,
+    paths: [...new Set(group.paths.flatMap(followAll))],
+    best: group.best && follow(group.best),
+    scores:
+      group.scores &&
+      Object.fromEntries(
+        Object.entries(group.scores).flatMap(([path, score]) => followAll(path).map((to) => [to, score])),
+      ),
+  });
+  // A twin that was to be kept is not suggested because the other one was.
+  const isSuggested = (path: string) => (sources.get(path) ?? []).every((from) => suggestedRejects.includes(from));
+  useReviewStore.setState({
+    groups: { duplicates: groups.duplicates?.map(moved) ?? null, culling: groups.culling?.map(moved) ?? null },
+    suggestedRejects: [...new Set(suggestedRejects.map(follow))].filter(isSuggested),
+  });
+};
+
 export const showReview = (kind: ReviewKind) => {
   const groups = useReviewStore.getState().groups[kind];
   if (!groups) return;
-  useNavigatorStore
-    .getState()
-    .actions?.openPaths(REVIEW_VIEW_IDS[kind], i18n.t(REVIEW_TITLES[kind]), groupPaths(groups));
+  useNavigatorStore.getState().actions?.openPaths(reviewViewId(kind), i18n.t(REVIEW_TITLES[kind]), groupPaths(groups));
 };
 
 export const clearReview = (kind: ReviewKind) => setGroups(kind, null, kind === 'culling' ? [] : undefined);
@@ -72,7 +143,7 @@ export const findDuplicates = async (scope: LibraryScope | null, name: string) =
   useReviewStore.setState({ isSearching: true });
   const origin = currentView();
   try {
-    const groups = await invoke<Array<DuplicateGroup>>(Invokes.DuplicatesFind, { scope });
+    const groups = mergeOverlapping(await invoke<Array<DuplicateGroup>>(Invokes.DuplicatesFind, { scope }));
     setGroups('duplicates', groups);
     if (groups.length === 0) {
       toast.info(i18n.t('library.duplicates.none', { name }));

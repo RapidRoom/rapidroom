@@ -861,6 +861,7 @@ struct DirEntries {
     xmps: Vec<(String, Option<Stamp>)>,
     companions: Vec<(String, Option<Stamp>)>,
     subdirs: Vec<String>,
+    leftovers: Vec<PathBuf>,
 }
 
 fn has_extension(name: &str, extensions: &[&str]) -> bool {
@@ -925,6 +926,8 @@ fn read_entries(dir: &Path, videos_supported: bool) -> std::io::Result<DirEntrie
             entries.xmps.push((name, stamp()));
         } else if video_companion_stem(&name).is_some() {
             entries.companions.push((name, stamp()));
+        } else if rapidroom_listing::is_leftover_name(&name) {
+            entries.leftovers.push(path);
         }
     }
     Ok(entries)
@@ -1377,6 +1380,7 @@ fn scan_dir(dir: &Path, ctx: &ListingContext) -> std::io::Result<DirListing> {
         let same = !lists_nothing && volume == volumes::current_volume(dir);
         volumes::note_volume(&root.id, volume.filter(|_| same));
     }
+    rapidroom_listing::clean_stale_lock_files_in_background(dir, &entries.leftovers);
     let xmp = reconcile_xmps(dir, &entries);
     let files = build_file_rows(dir, &entries, stored.as_ref(), was_listed, &xmp, ctx.fill);
     let companions = companion_rows(&entries);

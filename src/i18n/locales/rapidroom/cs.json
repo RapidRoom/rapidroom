@@ -63,6 +63,12 @@
         "fluorescent": "Zářivka",
         "flash": "Blesk"
       },
+      "maskLight": {
+        "relative": "Relativní",
+        "absolute": "Absolutní",
+        "relativeTooltip": "Posune vyvážení bílé fotky v této masce",
+        "absoluteTooltip": "Nastaví světlo v této masce v kelvinech bez ohledu na vyvážení bílé fotky"
+      },
       "toggleMixerExpanded": "Rozšířené míchání barev"
     },
     "curves": {
@@ -79,6 +85,7 @@
     },
     "details": {
       "aiDenoiseHint": "U fotek RAW s vysokým ISO použijte AI odšumění z nabídky fotky. Tyto posuvníky jsou pro drobné doladění.",
+      "aiDenoiseMaskHint": "Chcete-li v této masce míchat AI odšumění, nejprve ho zapněte pro fotku (Detaily).",
       "defringe": "Odstranění barevných lemů",
       "defringeGreenAmount": "Míra pro zelenou",
       "defringeGreenHueHi": "Odstín zelené do",
@@ -339,9 +346,7 @@
       },
       "settings": {
         "refineEdge": "Upřesnit okraj",
-        "refineEdgeTooltip": "Přizpůsobí okraj celé masky hranám ve fotografii. 0 znamená vypnuto.",
-        "showOverlay": "Zobrazit překrytí",
-        "showOverlayTooltip": "Vykreslí masku přes fotku (O). Posunutím některého posuvníku masky se skryje, abyste viděli úpravu; po jejich obnovení se zobrazí znovu."
+        "refineEdgeTooltip": "Přizpůsobí okraj celé masky hranám ve fotografii. 0 znamená vypnuto."
       }
     },
     "metadata": {
@@ -530,6 +535,9 @@
   "library": {
     "keywordListUnreadable": "Seznam klíčových slov {{file}} nelze přečíst. Dokud nebude opraven, nelze klíčová slova upravovat, exporty žádná nedostanou a soubory .xmp se neaktualizují. Odstraněním tohoto souboru se všechna soukromá klíčová slova stanou veřejnými.",
     "keywordPhotosSkipped": "Fotky, které stále mají staré klíčové slovo „{{name}}“: {{photos}}. Nebylo možné je změnit, nebo jejich disk není připojen. Staré klíčové slovo si ponechává své nastavení. Připojte disk a pak staré klíčové slovo slučte s novým, nebo ho smažte.",
+    "aiTaggingFolderUnreadable": "AI štítkování nemohlo přečíst složku: {{error}}",
+    "thumbnailCacheFailed": "Náhledy nelze uložit: {{error}}",
+    "settingsSaveFailed": "Nastavení nelze uložit: {{error}}",
     "changedCopiesStay": "Po zkopírování změněno, proto zůstává: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Uložit aktuální filtry jako chytré album",
@@ -721,7 +729,8 @@
       "style_few": "Použít styl na {{count}} fotky",
       "style_many": "Použít styl na {{count}} fotky",
       "style_one": "Použít styl na {{count}} fotku",
-      "style_other": "Použít styl na {{count}} fotek"
+      "style_other": "Použít styl na {{count}} fotek",
+      "tooLarge": "Tato změna je příliš velká pro paměť. Při vrácení zpět RapidRoom načte uloženou historii každé fotky; fotka bez historie si ponechá nové úpravy"
     },
     "importCatalog": {
       "comparingValues": "Porovnávání s hodnotami nastavenými v RapidRoom…",
@@ -736,10 +745,29 @@
       "valuesDiffer_other": "{{count}} fotek má v RapidRoom a {{app}} různá hodnocení, příznaky, štítky, texty nebo místa.",
       "keepSyncedTooltip": "RapidRoom načte změny tohoto katalogu, kdykoli ho má Lightroom zavřený. S pluginem RapidRAW v Lightroomu se změny provedené zde vracejí i do katalogu."
     },
+    "review": {
+      "isBlurry": "Rozmazané"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: fotografie byly přesunuty nebo smazány"
+        "photosGone": "{{action}}: fotografie byly přesunuty nebo smazány",
+        "stuck": "Teď nelze vrátit zpět: {{action}}",
+        "skip": "Přeskočit tento krok",
+        "forget": "Vymazat kroky zpět"
       }
+    },
+    "renameSteps": {
+      "changed": "Ponecháno beze změny, protože soubor se mezitím změnil: {{names}}",
+      "gone": "Už neexistuje: {{names}}",
+      "moveByDate_few": "Přesunout {{count}} fotky do složek podle data",
+      "moveByDate_many": "Přesunout {{count}} fotky do složek podle data",
+      "moveByDate_one": "Přesunout {{count}} fotku do složky podle data",
+      "moveByDate_other": "Přesunout {{count}} fotek do složek podle data",
+      "rename_few": "Přejmenovat {{count}} fotky",
+      "rename_many": "Přejmenovat {{count}} fotky",
+      "rename_one": "Přejmenovat {{count}} fotku",
+      "rename_other": "Přejmenovat {{count}} fotek",
+      "taken": "Ponecháno beze změny, protože název je obsazený: {{names}}"
     }
   },
   "lightroomWorkspace": {
@@ -1418,11 +1446,30 @@
     "relative": "Relativní kolorimetrický",
     "perceptual": "Perceptuální",
     "bpc": "Kompenzace černého bodu",
-    "displayAssumption": "Pouze zobrazení. Předpokládá monitor sRGB; nesimuluje bělobu papíru.",
+    "gamutWarning": "Varování o gamutu",
+    "gamutWarningTooltip": "Purpurová označuje barvy, které tento profil nedokáže vytisknout",
+    "simulatePaper": "Simulovat bělobu papíru",
+    "viewOnly": "Pouze zobrazení. Předpokládá monitor sRGB.",
     "exportFormats": "Pouze profily RGB. JPEG, PNG a TIFF; zvolený profil se vloží, i když jsou metadata vypnutá.",
     "exportTitle": "Výstupní barevný profil",
     "profilePath": "Cesta k profilu ICC",
     "useProfile": "Použít profil"
+  },
+  "photoLocation": {
+    "copy": "Kopírovat polohu",
+    "enter": "Souřadnice nebo odkaz na mapu",
+    "mixed": "Různé polohy",
+    "none": "Tato fotka nemá polohu.",
+    "paste": "Vložit polohu",
+    "pasted": "Poloha vložena",
+    "remove": "Odebrat polohu",
+    "removed": "Poloha odebrána",
+    "errors": {
+      "link": "V tomto odkazu nejsou souřadnice. Fungují odkazy z Google Maps, Apple Maps a OpenStreetMap.",
+      "range": "Zeměpisná šířka je od −90 do 90, zeměpisná délka od −180 do 180 a minuty a sekundy jsou menší než 60.",
+      "shortLink": "Krátké odkazy fungují jen online. Otevřete odkaz v prohlížeči a zkopírujte odtud dlouhou adresu.",
+      "unreadable": "Zadejte souřadnice, například 48.1372, 11.5761, nebo odkaz na mapu."
+    }
   },
   "metadata": {
     "iptc": {

@@ -28,8 +28,8 @@ use std::io::Cursor;
 use std::path::Path;
 #[path = "rapidroom_export_metadata.rs"]
 mod rapidroom_export_metadata;
-pub(crate) use rapidroom_export_metadata::is_keyword_copy;
 use rapidroom_export_metadata::*;
+pub(crate) use rapidroom_export_metadata::{build_minimal_export_xmp, is_keyword_copy};
 
 fn copy_full_exif_from_source(
     metadata: &mut Metadata,
@@ -401,7 +401,7 @@ pub fn export_exif(
     drop_source_keywords(&mut metadata, Path::new(original_path_str), xmp);
     xmp.apply_exif(&mut metadata);
     if !privacy.strip_gps {
-        xmp.apply_gps(&mut metadata);
+        apply_location(&mut metadata, xmp);
     }
     Some(metadata)
 }
@@ -887,6 +887,8 @@ fn export_xmp_sources<'a>(
             without_cleared_texts(&packet, &xmp.cleared, xmp.cleared_description.as_deref())
         });
     }
+    source_xmp = source_xmp
+        .and_then(|packet| without_old_location(packet, Path::new(original_path_str), &xmp));
     (xmp, source_xmp)
 }
 
@@ -1299,7 +1301,8 @@ pub fn encode_converted_image(
         ExportMetadataPrivacy::default(),
         Some(dimensions),
         false,
-    );
+    )
+    .map(|metadata| with_shown_location(metadata, source_path_str));
 
     match extension.to_lowercase().as_str() {
         "tif" | "tiff" => {

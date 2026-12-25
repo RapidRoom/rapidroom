@@ -254,11 +254,6 @@
       "count": 9
     }
   },
-  "src/hooks/useFileOperations.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
   "src/hooks/useImageLoader.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4

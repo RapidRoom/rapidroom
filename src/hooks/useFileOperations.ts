@@ -1,12 +1,12 @@
 import { refreshAlbumTree, removePathsFromAlbum } from '../utils/albums';
 import { isImmichAlbumId } from '../utils/immichApi';
-import { createElement, useCallback } from 'react';
-import i18n from 'i18next';
+import { useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { toast } from 'react-toastify';
 import { useTranslation } from 'react-i18next';
-import { useLibraryStore } from '../store/useLibraryStore';
+import { findAlbumItem, useLibraryStore } from '../store/useLibraryStore';
+import { isLibraryViewId, isPathsViewId } from '../store/useNavigatorStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import {
@@ -14,7 +14,6 @@ import {
   followProjectCopy,
   followProjectDelete,
   followProjectMove,
-  followProjectRename,
   photoEditorImage,
 } from '../store/videoIntegration';
 import type { MoveOutcome } from '../store/useVideoStore';
@@ -23,19 +22,20 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { ImageFlag, type ImageFile } from '../types/library';
 import { Invokes } from '../types/invokes';
 import { Status } from '../types/export';
-import UndoToast from '../components/ui/UndoToast';
-import { RenameOptions, RenameOutcome, pathMapper } from '../utils/batchRename';
+import type { RenameOptions } from '../utils/batchRename';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
-import { guardPendingValues } from '../utils/rapidroom/pendingValues';
+import { chosenSince, guardPendingValues } from '../utils/rapidroom/pendingValues';
 import { noteGonePhotos, trackPhotoMove } from '../utils/filterExitUndo';
-import { forgetLibraryChanges } from '../utils/libraryUndo';
 import { pasteFiles } from '../utils/rapidroom/pasteFiles';
-import { libraryMetadataWritesSaved } from '../utils/libraryMetadataWrites';
 import { holdEditorSaves } from '../utils/editorAutosave';
+import { RENAMED } from '../utils/photoWriteQueue';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { moveWithEdits } from '../utils/rapidroom/moveWithEdits';
+import { computeCurrentSortedLibrary } from './useSortedLibrary';
+import { renamePhotos, undoLastRename } from '../utils/rapidroom/renameSteps';
+import { renameFolder } from '../utils/libraryOps';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -51,19 +51,22 @@ export const transferFiles = async (
   onMoved?: (outcome: MoveOutcome) => void,
 ) => {
   if (!guardOfflineCommand(kind === JobKind.Copy ? Invokes.CopyFiles : Invokes.MoveFiles)) return [];
+  const now = chosenSince();
   return useProcessStore
     .getState()
     .runJob(kind, { progress: { total: sourcePaths.length }, detail: destinationFolder }, () =>
       kind === JobKind.Copy
         ? followProjectCopy(sourcePaths, () => invoke(Invokes.CopyFiles, { sourcePaths, destinationFolder }))
         : trackPhotoMove(
-            followProjectMove(sourcePaths, () =>
-              moveWithEdits(
+            followProjectMove(sourcePaths, async () => {
+              // It can have waited for another move, and a rename has ended meanwhile.
+              if (now(sourcePaths).some((path, index) => path !== sourcePaths[index])) throw new Error(RENAMED);
+              return moveWithEdits(
                 sourcePaths,
                 () => invoke<MoveOutcome>(Invokes.MoveFiles, { sourcePaths, destinationFolder }),
                 ({ moved }) => moved,
-              ),
-            ),
+              );
+            }),
           ).then(async (res) => {
             onMoved?.(res);
             await refreshAlbumTree();
@@ -71,6 +74,19 @@ export const transferFiles = async (
             return res.moved;
           }),
     );
+};
+
+/** For a dialog or menu that can stay open during a rename: the names by then, or none if a photo can't be told. */
+export const chosenForDelete = () => {
+  const now = chosenSince();
+  return (paths: string[]) => {
+    try {
+      return now(paths);
+    } catch (err) {
+      toast.error(`Failed to delete files: ${err}`);
+      return [];
+    }
+  };
 };
 
 // A hung mount can block the check; the dialog only loses its network note then.
@@ -108,13 +124,6 @@ export function useFileOperations(
 ) {
   const { t } = useTranslation();
 
-  const getParentDir = (filePath: string): string => {
-    const separator = filePath.includes('/') ? '/' : '\\';
-    const lastSeparatorIndex = filePath.lastIndexOf(separator);
-    if (lastSeparatorIndex === -1) return '';
-    return filePath.substring(0, lastSeparatorIndex);
-  };
-
   const executeDelete = useCallback(
     async (pathsToDelete: Array<string>, options: DeleteOptions = { includeAssociated: false }) => {
       if (!guardOfflineCommand('delete_files_from_disk')) return;
@@ -136,8 +145,9 @@ export function useFileOperations(
         if (deletedPaths.length === 0) return;
         let nextImagePath: string | null = null;
         const isDeleted = (path: string) => isDeletedFrom(deletedPaths, path);
+        const shownPaths = new Set(computeCurrentSortedLibrary().map((image) => image.path));
         const isNextCandidate = (path: string) =>
-          !isDeleted(path) && (activeView !== 'editor' || canOpenInEditor(path));
+          !isDeleted(path) && shownPaths.has(path) && (activeView !== 'editor' || canOpenInEditor(path));
 
         if (activePath) {
           const physicalPath = activePath.split('?vc=')[0];
@@ -176,6 +186,10 @@ export function useFileOperations(
             } else {
               await handleBackToLibrary();
             }
+          } else {
+            // Clicked while it was being deleted.
+            const open = photoEditorImage();
+            if (open && isDeleted(open.path)) await handleBackToLibrary();
           }
         } else {
           if (nextImagePath) {
@@ -241,6 +255,8 @@ export function useFileOperations(
         console.error('Failed to delete files:', err);
         toast.error(`Failed to delete files: ${err}`);
       } finally {
+        // Another photo can get the name.
+        globalImageCache.deleteWhere((path) => isDeletedFrom(goneFor, path));
         releaseSaves?.((path) => (isDeletedFrom(goneFor, path) ? null : path));
       }
     },
@@ -254,6 +270,8 @@ export function useFileOperations(
       const { setUI } = useUIStore.getState();
 
       const pathsToDelete = [...paths];
+      // The dialog can stay open while a rename gives these names to other photos.
+      const now = chosenForDelete();
       if (pathsToDelete.length === 0) {
         return;
       }
@@ -278,8 +296,20 @@ export function useFileOperations(
           : `Are you sure you want to permanently delete these ${pathsToDelete.length} images? This action cannot be undone. Right-click for more options (e.g., deleting associated files).`;
       const confirmText = selectionHasVirtualCopies ? 'Delete All' : 'Delete Selected Only';
       const networkNote = (await isOnNetworkShare(pathsToDelete)) ? `\n\n${t('permanentDelete.networkNote')}` : '';
-      const { activeAlbumId } = useLibraryStore.getState();
-      const albumId = !assistantRequest && activeAlbumId && !isImmichAlbumId(activeAlbumId) ? activeAlbumId : null;
+      const { activeAlbumId, albumTree } = useLibraryStore.getState();
+      const activeAlbum = activeAlbumId ? findAlbumItem(albumTree, activeAlbumId) : null;
+      const isSmartAlbum =
+        activeAlbum?.type === 'smart' || (activeAlbum?.type === 'album' && activeAlbum.kind === 'smart');
+      // Library views, smart albums and the duplicates and culling results hold no list to take a photo out of.
+      const albumId =
+        !assistantRequest &&
+        activeAlbumId &&
+        !isSmartAlbum &&
+        !isImmichAlbumId(activeAlbumId) &&
+        !isLibraryViewId(activeAlbumId) &&
+        !isPathsViewId(activeAlbumId)
+          ? activeAlbumId
+          : null;
       const albumNote = albumId ? `\n\n${t('library.delete.albumNote')}` : '';
 
       // A shot with a RAW+JPEG pair or recorded exports offers which of its files go (#748). In a
@@ -298,7 +328,11 @@ export function useFileOperations(
             isOpen: true,
             note: networkNote.trim() || undefined,
             onConfirm: (choice, expectedFiles) =>
-              executeDelete(pathsToDelete, { includeAssociated: false, choice, expectedFiles }),
+              executeDelete(now(pathsToDelete), {
+                includeAssociated: false,
+                choice,
+                expectedFiles: now(expectedFiles),
+              }),
           },
         });
         return;
@@ -316,10 +350,10 @@ export function useFileOperations(
               : modalMessage) +
             networkNote +
             albumNote,
-          onConfirm: () => executeDelete(pathsToDelete, { includeAssociated: false }),
+          onConfirm: () => executeDelete(now(pathsToDelete), { includeAssociated: false }),
           onSecondary: albumId
             ? () =>
-                void removePathsFromAlbum(albumId, pathsToDelete).catch((err) =>
+                void removePathsFromAlbum(albumId, now(pathsToDelete)).catch((err) =>
                   toast.error(t('contextMenus.toasts.failedRemoveImages', { err })),
                 )
             : undefined,
@@ -339,6 +373,7 @@ export function useFileOperations(
   const handleDeleteRejected = useCallback(async () => {
     if (!guardOfflineCommand('delete_files_from_disk') || !guardPendingValues()) return;
     const { imageList } = useLibraryStore.getState();
+    const now = chosenForDelete();
     const rejectedPaths = imageList.filter((image) => image.flag === ImageFlag.Reject).map((image) => image.path);
 
     if (rejectedPaths.length === 0) {
@@ -364,7 +399,7 @@ export function useFileOperations(
           affectedCopyCount > 0
             ? `${deleteMessage}\n\n${t('library.reject.virtualCopiesWarning', { count: affectedCopyCount })}`
             : deleteMessage,
-        onConfirm: () => executeDelete(rejectedPaths, { includeAssociated: false }),
+        onConfirm: () => executeDelete(now(rejectedPaths), { includeAssociated: false }),
         title: t('library.reject.deleteTitle'),
       },
     });
@@ -387,173 +422,23 @@ export function useFileOperations(
     [refreshAllFolderTrees],
   );
 
-  const handleRenameFolder = useCallback(
-    async (newName: string) => {
-      if (!guardOfflineCommand(Invokes.RenameFolder)) return;
-      const { folderActionTarget } = useUIStore.getState();
-      const { rootPaths, currentFolderPath, setLibrary } = useLibraryStore.getState();
-      const { appSettings, handleSettingsChange } = useSettingsStore.getState();
-
-      if (newName && newName.trim() !== '' && folderActionTarget) {
-        try {
-          const oldPath = folderActionTarget;
-          const trimmedNewName = newName.trim();
-          const parentDir = getParentDir(oldPath);
-          const separator = oldPath.includes('/') ? '/' : '\\';
-          const newPath = parentDir ? `${parentDir}${separator}${trimmedNewName}` : trimmedNewName;
-
-          await followProjectRename([oldPath], async () => {
-            const rename = () => invoke(Invokes.RenameFolder, { path: oldPath, newName: trimmedNewName });
-            await moveWithEdits([oldPath], rename, () => ({ [oldPath]: newPath }));
-            return [newPath];
-          });
-          forgetLibraryChanges();
-          await refreshAlbumTree();
-
-          const isInRenamedFolder = (p: string) =>
-            p === oldPath || p.startsWith(`${oldPath}/`) || p.startsWith(`${oldPath}\\`);
-          const renamePath = (p: string) => (isInRenamedFolder(p) ? newPath + p.slice(oldPath.length) : p);
-
-          const newAppSettings = appSettings ? { ...appSettings } : null;
-          let settingsChanged = false;
-
-          if (rootPaths.some(isInRenamedFolder)) {
-            const newRoots = rootPaths.map(renamePath);
-            setLibrary({ rootPaths: newRoots });
-            if (newAppSettings) {
-              newAppSettings.rootFolders = newRoots;
-              settingsChanged = true;
-            }
-          }
-          if (currentFolderPath && isInRenamedFolder(currentFolderPath)) {
-            setLibrary({ currentFolderPath: renamePath(currentFolderPath) });
-          } else if (
-            currentFolderPath &&
-            (currentFolderPath.startsWith('Album: ') ||
-              oldPath.startsWith(`${currentFolderPath}/`) ||
-              oldPath.startsWith(`${currentFolderPath}\\`))
-          ) {
-            await refreshImageList();
-          }
-
-          const currentPins = appSettings?.pinnedFolders || [];
-          if (currentPins.some(isInRenamedFolder)) {
-            const newPins = currentPins.map(renamePath).sort((a: string, b: string) => a.localeCompare(b));
-            if (newAppSettings) {
-              newAppSettings.pinnedFolders = newPins;
-              settingsChanged = true;
-            }
-          }
-
-          if (settingsChanged) {
-            if (newAppSettings) handleSettingsChange(newAppSettings);
-          }
-
-          await refreshAllFolderTrees();
-        } catch (err) {
-          toast.error(`Failed to rename folder: ${err}`);
-        }
-      }
-    },
-    [refreshAllFolderTrees, refreshImageList],
-  );
-
-  const applyRenameOutcome = useCallback(
-    async (outcome: RenameOutcome) => {
-      if (outcome.images.length === 0) return;
-      forgetLibraryChanges();
-      const mapPath = pathMapper(outcome);
-      const { libraryActivePath, multiSelectedPaths, setLibrary } = useLibraryStore.getState();
-      const movedImages = new Set(outcome.images.map((change) => change.from));
-
-      useProcessStore.getState().setProcess((state) => {
-        const thumbnails = { ...state.thumbnails };
-        const mediumThumbnails = { ...state.mediumThumbnails };
-        movedImages.forEach((path) => {
-          delete thumbnails[path];
-          delete mediumThumbnails[path];
-        });
-        return { thumbnails, mediumThumbnails };
-      });
-
-      await refreshAlbumTree();
-      await refreshImageList();
-
-      setLibrary({
-        libraryActivePath: libraryActivePath ? mapPath(libraryActivePath) : null,
-        multiSelectedPaths: multiSelectedPaths.map(mapPath),
-      });
-      const { selectedImage } = useEditorStore.getState();
-      if (selectedImage && movedImages.has(selectedImage.path)) {
-        // Renaming from the library must not open the editor.
-        await handleImageSelect(mapPath(selectedImage.path), useUIStore.getState().activeView === 'editor');
-      }
-      globalImageCache.deleteWhere((path) => movedImages.has(path));
-    },
-    [refreshImageList, handleImageSelect],
-  );
+  const handleRenameFolder = useCallback(async (newName: string) => {
+    if (!guardOfflineCommand(Invokes.RenameFolder)) return;
+    const { folderActionTarget } = useUIStore.getState();
+    if (newName?.trim() && folderActionTarget) await renameFolder(folderActionTarget, newName.trim());
+  }, []);
 
   const handleUndoRename = useCallback(async () => {
-    if (!guardOfflineCommand(Invokes.UndoLastRename)) return;
-    let releaseSaves: Awaited<ReturnType<typeof holdEditorSaves>> | undefined;
-    let follow = (path: string) => path;
-    try {
-      releaseSaves = await holdEditorSaves(photoEditorImage());
-      await libraryMetadataWritesSaved();
-      const outcome: RenameOutcome = await invoke(Invokes.UndoLastRename);
-      follow = pathMapper(outcome);
-      await applyRenameOutcome(outcome);
-      toast.success(i18n.t('modals.renameFile.undone'));
-    } catch (err) {
-      toast.error(i18n.t('modals.renameFile.undoFailed', { err }));
-    } finally {
-      releaseSaves?.(follow);
-    }
-  }, [applyRenameOutcome]);
+    if (guardOfflineCommand(Invokes.UndoLastRename)) await undoLastRename();
+  }, []);
 
-  const handleSaveRename = useCallback(
-    async (nameTemplate: string, options: RenameOptions) => {
-      if (!guardOfflineCommand(Invokes.RenameFiles)) return;
-      const { renameTargetPaths, setUI } = useUIStore.getState();
-
-      if (renameTargetPaths.length > 0 && nameTemplate) {
-        let releaseSaves: Awaited<ReturnType<typeof holdEditorSaves>> | undefined;
-        let follow = (path: string) => path;
-        try {
-          releaseSaves = await holdEditorSaves(photoEditorImage(), renameTargetPaths);
-          let renamed: RenameOutcome | undefined;
-          await followProjectRename(renameTargetPaths, async () => {
-            const outcome = await invoke<RenameOutcome>(Invokes.RenameFiles, {
-              nameTemplate,
-              options,
-              paths: renameTargetPaths,
-            });
-            renamed = outcome;
-            const byFrom = new Map(outcome.files.map((file) => [file.from, file.to]));
-            return renameTargetPaths.map((path) => byFrom.get(path) ?? path);
-          });
-          if (!renamed) throw new Error('Rename produced no outcome');
-          const outcome = renamed;
-          follow = pathMapper(outcome);
-          await applyRenameOutcome(outcome);
-          toast.success(({ closeToast }) =>
-            createElement(UndoToast, {
-              closeToast,
-              message: i18n.t('modals.renameFile.renamed', { count: outcome.files.length }),
-              onUndo: handleUndoRename,
-              undoLabel: i18n.t('modals.renameFile.undo'),
-            }),
-          );
-        } catch (err) {
-          toast.error(`Failed to rename files: ${err}`);
-        } finally {
-          releaseSaves?.(follow);
-        }
-      }
-      setUI({ renameTargetPaths: [] });
-    },
-    [applyRenameOutcome, handleUndoRename],
-  );
+  const handleSaveRename = useCallback(async (nameTemplate: string, options: RenameOptions) => {
+    if (!guardOfflineCommand(Invokes.RenameFiles)) return;
+    const { renameTargetPaths, setUI } = useUIStore.getState();
+    // First: while this rename runs, the dialog can be opened for other photos.
+    setUI({ renameTargetPaths: [] });
+    if (renameTargetPaths.length > 0 && nameTemplate) await renamePhotos(renameTargetPaths, nameTemplate, options);
+  }, []);
 
   const handleRenameFiles = useCallback((paths: Array<string>) => {
     if (!guardOfflineCommand(Invokes.RenameFiles)) return;

@@ -153,3 +153,33 @@ fn a_copy_changed_by_another_program_stops_the_move_and_loses_nothing() {
         assert_eq!(metadata.rating, 4);
     }
 }
+
+#[test]
+fn nobody_writes_to_either_folder_while_the_sources_are_removed() {
+    let photo = Move::new();
+    fs::copy(&photo.source, &photo.dest).unwrap();
+    let member = |source: &Path, dest: &Path, is_image| PlannedMove {
+        source: source.to_path_buf(),
+        dest: dest.to_path_buf(),
+        retain_source: false,
+        is_image,
+        published: None,
+    };
+    let members = [
+        member(&sidecar(&photo.source), &sidecar(&photo.dest), false),
+        member(&photo.source, &photo.dest, true),
+    ];
+    let writers = hold_writers(&members);
+    let (written, has_written) = mpsc::channel();
+    for photo in [&photo.source, &photo.dest] {
+        let (sidecar, written) = (sidecar(photo), written.clone());
+        std::thread::spawn(move || {
+            update_sidecar_file(&sidecar, |metadata| metadata.rating = 5).unwrap();
+            written.send(()).unwrap();
+        });
+    }
+    let wait = |millis| has_written.recv_timeout(std::time::Duration::from_millis(millis));
+    assert!(wait(300).is_err());
+    drop(writers);
+    assert!(wait(20_000).is_ok() && wait(20_000).is_ok());
+}

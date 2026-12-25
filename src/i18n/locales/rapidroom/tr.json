@@ -13,6 +13,12 @@
         "shade": "Gölge",
         "tungsten": "Tungsten"
       },
+      "maskLight": {
+        "relative": "Göreli",
+        "absolute": "Mutlak",
+        "relativeTooltip": "Fotoğrafın beyaz dengesini bu maskede kaydırır",
+        "absoluteTooltip": "Fotoğrafın beyaz dengesinden bağımsız olarak bu maskedeki ışığı Kelvin olarak ayarlar"
+      },
       "toggleMixerExpanded": "Genişletilmiş Renk Karıştırıcı"
     },
     "curves": {
@@ -29,6 +35,7 @@
     },
     "details": {
       "aiDenoiseHint": "Yüksek ISO'lu RAW fotoğraflar için fotoğraf menüsünden Yapay Zekâ Gürültü Giderme'yi kullanın. Bu kaydırıcılar hafif rötuşlar içindir.",
+      "aiDenoiseMaskHint": "Bu maskede Yapay Zekâ Gürültü Giderme'yi karıştırmak için önce fotoğrafta açın (Ayrıntılar).",
       "defringe": "Saçaklanmayı Gider",
       "defringeGreenAmount": "Yeşil miktarı",
       "defringeGreenHueHi": "Yeşil ton bitişi",
@@ -349,9 +356,7 @@
       },
       "settings": {
         "refineEdge": "Kenarı İyileştir",
-        "refineEdgeTooltip": "Tüm maskenin kenarını fotoğraftaki kenarlara oturtur. 0 kapalıdır.",
-        "showOverlay": "Kaplamayı Göster",
-        "showOverlayTooltip": "Maskeyi fotoğrafın üzerine boyar (O). Maskenin bir kaydırıcısını oynatmak, düzenlemeyi görebilmeniz için kaplamayı gizler; sıfırlamak yeniden gösterir."
+        "refineEdgeTooltip": "Tüm maskenin kenarını fotoğraftaki kenarlara oturtur. 0 kapalıdır."
       }
     },
     "metadata": {
@@ -513,6 +518,9 @@
   "library": {
     "keywordListUnreadable": "Anahtar kelime listesi {{file}} okunamıyor. Onarılana kadar anahtar kelimeler düzenlenemez, dışa aktarılan dosyalara anahtar kelime yazılmaz ve .xmp dosyaları güncellenmez. Dosyayı kaldırmak tüm özel anahtar kelimeleri herkese açık hale getirir.",
     "keywordPhotosSkipped": "Eski “{{name}}” anahtar kelimesini hâlâ taşıyan fotoğraflar: {{photos}}. Değiştirilemediler ya da sürücüleri bağlı değil. Eski anahtar kelime ayarlarını korur. Sürücüyü bağlayın, ardından eski anahtar kelimeyi yenisiyle birleştirin ya da silin.",
+    "aiTaggingFolderUnreadable": "Yapay zekâ etiketleme bir klasörü okuyamadı: {{error}}",
+    "thumbnailCacheFailed": "Küçük resimler kaydedilemiyor: {{error}}",
+    "settingsSaveFailed": "Ayarlar kaydedilemiyor: {{error}}",
     "changedCopiesStay": "Kopyalandıktan sonra değiştirildiği için kalıyor: {{names}}",
     "aiSearch": {
       "button": "Açıklamaya göre ara",
@@ -679,7 +687,8 @@
       "straighten_one": "{{count}} fotoğrafı düzleştir",
       "straighten_other": "{{count}} fotoğrafı düzleştir",
       "style_one": "{{count}} fotoğrafa stil uygula",
-      "style_other": "{{count}} fotoğrafa stil uygula"
+      "style_other": "{{count}} fotoğrafa stil uygula",
+      "tooLarge": "Bu değişiklik bellekte tutulamayacak kadar büyük. Geri almak için RapidRoom her fotoğrafın kayıtlı geçmişini okur; geçmişi olmayan fotoğraf yeni ayarları korur"
     },
     "importCatalog": {
       "comparingValues": "RapidRoom'da ayarlanan değerlerle karşılaştırılıyor…",
@@ -692,10 +701,25 @@
       "valuesDiffer_other": "{{count}} fotoğrafın puanları, bayrakları, etiketleri, metinleri veya konumları RapidRoom ile {{app}} arasında farklı.",
       "keepSyncedTooltip": "RapidRoom, Lightroom bu kataloğu kapattığında katalogdaki değişiklikleri alır. Lightroom'daki RapidRAW eklentisiyle burada yapılan değişiklikler de kataloğa geri yazılır."
     },
+    "review": {
+      "isBlurry": "Bulanık"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: fotoğraflar taşınmış veya silinmiş"
+        "photosGone": "{{action}}: fotoğraflar taşınmış veya silinmiş",
+        "stuck": "Şu anda geri alınamıyor: {{action}}",
+        "skip": "Bu adımı atla",
+        "forget": "Geri alma adımlarını temizle"
       }
+    },
+    "renameSteps": {
+      "changed": "Dosya sonradan değiştiği için olduğu gibi bırakıldı: {{names}}",
+      "gone": "Artık yok: {{names}}",
+      "moveByDate_one": "{{count}} fotoğrafı tarih klasörüne taşı",
+      "moveByDate_other": "{{count}} fotoğrafı tarih klasörüne taşı",
+      "rename_one": "{{count}} fotoğrafı yeniden adlandır",
+      "rename_other": "{{count}} fotoğrafı yeniden adlandır",
+      "taken": "Ad kullanımda olduğu için değiştirilmedi: {{names}}"
     }
   },
   "lightroomWorkspace": {
@@ -1035,7 +1059,10 @@
   "printProof": {
     "bpc": "Siyah nokta dengelemesi",
     "chooseProfile": "Yerel bir ICC profili seç…",
-    "displayAssumption": "Yalnızca görüntüleme. sRGB monitör varsayılır; kâğıt beyazı benzetilmez.",
+    "gamutWarning": "Renk gamı uyarısı",
+    "gamutWarningTooltip": "Macenta, bu profilin basamayacağı renkleri gösterir",
+    "simulatePaper": "Kâğıt beyazını benzet",
+    "viewOnly": "Yalnızca görüntüleme. sRGB monitör varsayılır.",
     "enabled": "Yazıcı/kâğıt renklerini önizle",
     "exportEnabled": "Seçilen ICC profiline dönüştür",
     "exportFormats": "Yalnızca RGB profilleri. JPEG, PNG ve TIFF; seçilen profil, meta veri kapalı olsa bile gömülür.",
@@ -1314,6 +1341,22 @@
     "hide": "Gizle",
     "preference": "Pencere denetimleri",
     "preferenceDescription": "Otomatik, bilinen birleştiricilerde desteklenmeyen denetimleri gizler. Her zaman göster ve Gizle, uygulamanın başlık çubuğu denetimlerini geçersiz kılar; Kapat her zaman kullanılabilir."
+  },
+  "photoLocation": {
+    "copy": "Konumu Kopyala",
+    "enter": "Koordinatlar veya harita bağlantısı",
+    "mixed": "Farklı konumlar",
+    "none": "Bu fotoğrafın konumu yok.",
+    "paste": "Konumu Yapıştır",
+    "pasted": "Konum yapıştırıldı",
+    "remove": "Konumu Kaldır",
+    "removed": "Konum kaldırıldı",
+    "errors": {
+      "link": "Bu bağlantıda koordinat yok. Google Haritalar, Apple Haritalar ve OpenStreetMap bağlantıları çalışır.",
+      "range": "Enlem −90 ile 90, boylam −180 ile 180 arasındadır; dakika ve saniye 60’tan küçüktür.",
+      "shortLink": "Kısa bağlantılar yalnızca çevrimiçi çalışır. Bağlantıyı bir tarayıcıda açın ve oradaki uzun adresi kopyalayın.",
+      "unreadable": "48.1372, 11.5761 gibi koordinatlar veya bir harita bağlantısı girin."
+    }
   },
   "immich": {
     "close": {

@@ -632,7 +632,7 @@ pub async fn import_matching_xmp_sidecars_in_folder(
                 };
                 let gpu_context = get_or_init_gpu_context(&state, &app_handle_clone).ok();
 
-                imported_paths.par_iter().for_each(|path| {
+                run_batch_workers(imported_paths.iter(), |path| {
                     let generated = generate_single_thumbnail_and_cache(
                         path,
                         &thumbnail_cache_dir,
@@ -1400,12 +1400,33 @@ pub struct BatchSidecarResult {
     pub succeeded: Vec<String>,
     pub failed: Vec<BatchSidecarFailure>,
 }
+/// How a batch apply names its History step; a paste or sync sends nothing.
+#[derive(Default)]
+pub(crate) struct StepName {
+    record: Option<crate::metadata::history::Record>,
+    title: Option<String>,
+}
+
+impl StepName {
+    pub(crate) fn new(
+        kind: Option<crate::metadata::history::Kind>,
+        label: Option<String>,
+        title: Option<String>,
+    ) -> Self {
+        Self {
+            record: kind.map(|kind| crate::metadata::history::Record { kind, label }),
+            title,
+        }
+    }
+}
+
 pub(crate) fn apply_adjustments_to_path(
     path: &str,
     adjustments: &Value,
     regenerates_ai: bool,
     settings: &AppSettings,
     lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
+    step: &StepName,
 ) -> Result<(bool, Option<String>), String> {
     let (source_path, sidecar_path) = parse_virtual_path(path);
 
@@ -1483,11 +1504,23 @@ pub(crate) fn apply_adjustments_to_path(
             existing_metadata.adjustments = new_adjustments;
         },
         |saved| {
+            let before = before.borrow();
+            if let Some(record) = &step.record
+                && *before != saved.adjustments
+            {
+                crate::metadata::history::record(
+                    &source_path,
+                    &sidecar_path,
+                    &before,
+                    &saved.adjustments,
+                    record,
+                );
+            }
             append_history_locked(
                 &sidecar_path,
-                &before.borrow(),
+                &before,
                 &saved.adjustments,
-                "Paste / Sync (Library)",
+                step.title.as_deref().unwrap_or("Paste / Sync (Library)"),
                 Actor::User,
             )
             .err()
@@ -1662,6 +1695,9 @@ pub(crate) fn clear_all_sidecars_blocking(root_path: String) -> Result<usize, St
 pub(crate) fn create_virtual_copy_on_disk(source_virtual_path: &str) -> Result<String, String> {
     let (source_path, source_sidecar_path) = parse_virtual_path(source_virtual_path);
     ensure_card_writable(&source_path)?;
+    if !source_path.is_file() {
+        return Err("Virtual copy source is not a file".into());
+    }
 
     let new_copy_id = crate::library::rapidroom_history::fresh_virtual_copy_id(&source_path);
     let new_virtual_path = format!("{}?vc={}", source_path.to_string_lossy(), new_copy_id);

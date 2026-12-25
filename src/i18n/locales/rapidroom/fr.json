@@ -60,6 +60,12 @@
         "fluorescent": "Fluorescent",
         "flash": "Flash"
       },
+      "maskLight": {
+        "relative": "Relatif",
+        "absolute": "Absolu",
+        "relativeTooltip": "Décale la balance des blancs de la photo dans ce masque",
+        "absoluteTooltip": "Fixe la lumière de ce masque en Kelvin, quelle que soit la balance des blancs de la photo"
+      },
       "toggleMixerExpanded": "Mélangeur de couleurs étendu"
     },
     "curves": {
@@ -76,6 +82,7 @@
     },
     "details": {
       "aiDenoiseHint": "Pour les photos RAW à ISO élevés, utilisez le débruitage IA du menu de la photo. Ces curseurs servent aux retouches légères.",
+      "aiDenoiseMaskHint": "Pour doser le débruitage IA dans ce masque, activez-le d'abord pour la photo (Détails).",
       "defringe": "Suppression des franges",
       "defringeGreenAmount": "Intensité du vert",
       "defringeGreenHueHi": "Teinte verte jusqu'à",
@@ -336,9 +343,7 @@
         "componentPropertiesTitle": "Options {{name}}",
         "maskPropertiesTitle": "Options masque",
         "refineEdge": "Affiner le bord",
-        "refineEdgeTooltip": "Ajuste le bord de tout le masque aux contours de la photo. 0 le désactive.",
-        "showOverlay": "Afficher la superposition",
-        "showOverlayTooltip": "Peint le masque sur la photo (O). Il est caché quand vous déplacez l'un de ses curseurs pour que vous voyiez la retouche ; les réinitialiser le réaffiche."
+        "refineEdgeTooltip": "Ajuste le bord de tout le masque aux contours de la photo. 0 le désactive."
       },
       "brush": {
         "smart": "Intelligent"
@@ -517,6 +522,9 @@
   "library": {
     "keywordListUnreadable": "La liste de mots-clés {{file}} est illisible. Tant qu'elle n'est pas réparée, les mots-clés ne peuvent pas être modifiés, les exports n'en reçoivent aucun et les fichiers .xmp ne sont pas mis à jour. Supprimer ce fichier rend publics tous les mots-clés privés.",
     "keywordPhotosSkipped": "Photos qui ont encore l'ancien mot-clé « {{name}} » : {{photos}}. Elles n'ont pas pu être modifiées, ou leur lecteur n'est pas connecté. L'ancien mot-clé conserve ses paramètres. Connectez le lecteur, puis fusionnez l'ancien mot-clé avec le nouveau, ou supprimez-le.",
+    "aiTaggingFolderUnreadable": "L’étiquetage IA n’a pas pu lire un dossier : {{error}}",
+    "thumbnailCacheFailed": "Impossible d’enregistrer les miniatures : {{error}}",
+    "settingsSaveFailed": "Impossible d’enregistrer les réglages : {{error}}",
     "changedCopiesStay": "Modifié après la copie, donc conservé : {{names}}",
     "smartAlbums": {
       "saveCurrent": "Enregistrer les filtres actuels comme album dynamique",
@@ -698,7 +706,8 @@
       "straighten_other": "Redresser {{count}} photos",
       "style_many": "Appliquer un style à {{count}} photos",
       "style_one": "Appliquer un style à {{count}} photo",
-      "style_other": "Appliquer un style à {{count}} photos"
+      "style_other": "Appliquer un style à {{count}} photos",
+      "tooLarge": "Cette modification est trop volumineuse pour la mémoire. Pour l'annuler, RapidRoom lira l'historique enregistré de chaque photo ; une photo sans historique garde les nouveaux réglages"
     },
     "importCatalog": {
       "comparingValues": "Comparaison avec les valeurs définies dans RapidRoom…",
@@ -712,10 +721,27 @@
       "valuesDiffer_other": "{{count}} photos ont des notes, marqueurs, libellés, textes ou lieux différents dans RapidRoom et {{app}}.",
       "keepSyncedTooltip": "RapidRoom reprend les modifications de ce catalogue dès que Lightroom l’a fermé. Avec le module RapidRAW dans Lightroom, les modifications faites ici reviennent aussi dans le catalogue."
     },
+    "review": {
+      "isBlurry": "Floue"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}} : les photos ont été déplacées ou supprimées"
+        "photosGone": "{{action}} : les photos ont été déplacées ou supprimées",
+        "stuck": "Impossible à annuler pour le moment : {{action}}",
+        "skip": "Ignorer cette étape",
+        "forget": "Effacer les étapes d’annulation"
       }
+    },
+    "renameSteps": {
+      "changed": "Laissé tel quel, car le fichier a changé depuis : {{names}}",
+      "gone": "N'existe plus : {{names}}",
+      "moveByDate_many": "Déplacer {{count}} photos dans les dossiers de leur date",
+      "moveByDate_one": "Déplacer {{count}} photo dans le dossier de sa date",
+      "moveByDate_other": "Déplacer {{count}} photos dans les dossiers de leur date",
+      "rename_many": "Renommer {{count}} photos",
+      "rename_one": "Renommer {{count}} photo",
+      "rename_other": "Renommer {{count}} photos",
+      "taken": "Laissé tel quel, car le nom est déjà pris : {{names}}"
     }
   },
   "lightroomWorkspace": {
@@ -1388,11 +1414,30 @@
     "relative": "Colorimétrie relative",
     "perceptual": "Perceptif",
     "bpc": "Compensation du point noir",
-    "displayAssumption": "Visualisation uniquement. Suppose un écran sRGB ; ne simule pas le blanc du papier.",
+    "gamutWarning": "Avertissement de gamut",
+    "gamutWarningTooltip": "Le magenta signale les couleurs que ce profil ne peut pas imprimer",
+    "simulatePaper": "Simuler le blanc du papier",
+    "viewOnly": "Visualisation uniquement. Suppose un écran sRGB.",
     "exportFormats": "Profils RVB uniquement. JPEG, PNG et TIFF ; le profil sélectionné est incorporé même si les métadonnées sont désactivées.",
     "exportTitle": "Profil colorimétrique de sortie",
     "profilePath": "Chemin du profil ICC",
     "useProfile": "Utiliser le profil"
+  },
+  "photoLocation": {
+    "copy": "Copier la localisation",
+    "enter": "Coordonnées ou lien de carte",
+    "mixed": "Localisations différentes",
+    "none": "Cette photo n'a pas de localisation.",
+    "paste": "Coller la localisation",
+    "pasted": "Localisation collée",
+    "remove": "Supprimer la localisation",
+    "removed": "Localisation supprimée",
+    "errors": {
+      "link": "Ce lien ne contient pas de coordonnées. Les liens Google Maps, Apple Maps et OpenStreetMap fonctionnent.",
+      "range": "La latitude va de −90 à 90, la longitude de −180 à 180, et les minutes et secondes restent inférieures à 60.",
+      "shortLink": "Les liens courts ne fonctionnent qu'en ligne. Ouvrez le lien dans un navigateur et copiez-y l'adresse longue.",
+      "unreadable": "Saisissez des coordonnées comme 48.1372, 11.5761 ou un lien de carte."
+    }
   },
   "immich": {
     "close": {

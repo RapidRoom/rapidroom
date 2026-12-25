@@ -63,11 +63,11 @@ import { Adjustments, AiPatch } from '../../../utils/adjustments';
 import { OPTION_SEPARATOR, Panel, type Option } from '../../../types/ui';
 import type { BrushSettings } from '../../../types/editor';
 import type { AiTask } from '../../../store/useProcessStore';
-import { countPatchesOfType, createSubMask, initialDrawParameters } from '../../../utils/maskUtils';
+import { countPatchesOfType, createSubMask, initialDrawParameters, MAX_BRUSH_SIZE } from '../../../utils/maskUtils';
 import Text from '../../ui/Text';
 import PanelHeader from '../../ui/PanelHeader';
 import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../../types/typography';
-import { useEditorStore } from '../../../store/useEditorStore';
+import { isPictureOpening, refusesNewMask, useEditorStore } from '../../../store/useEditorStore';
 import { useProcessStore } from '../../../store/useProcessStore';
 import AiModelDownloadNotice from '../../ui/AiModelDownloadNotice';
 import { releaseEscapeHandler, usableActivePanel, useUIStore } from '../../../store/useUIStore';
@@ -239,7 +239,7 @@ const BrushTools = ({
       <Slider
         defaultValue={100}
         label={t('editor.ai.brush.size')}
-        max={200}
+        max={MAX_BRUSH_SIZE}
         min={1}
         onChange={(e) => onSettingsChange((current) => ({ ...(current ?? settings), size: Number(e.target.value) }))}
         step={1}
@@ -318,13 +318,7 @@ const CloneHealControls = ({
         <div className="flex justify-between items-center mb-2">
           <span className="text-sm font-medium text-text-secondary select-none">{t('editor.ai.cloneHeal.mode')}</span>
         </div>
-        <SegmentedControl
-          variant="embedded"
-          className="p-2 bg-card-active rounded-md"
-          options={modes}
-          value={subMask.type}
-          onChange={switchMode}
-        />
+        <SegmentedControl options={modes} value={subMask.type} onChange={switchMode} />
       </div>
       <Slider
         defaultValue={100}
@@ -688,6 +682,10 @@ export default function AIPanel() {
       });
     }
 
+    if (type === Mask.Radial || type === Mask.Rectangle || type === Mask.Pen) {
+      subMask.parameters.feather = 0;
+    }
+
     if (type === Mask.Linear && subMask.parameters) {
       subMask.parameters.range = Math.min(imgW, imgH) * 0.1;
     }
@@ -698,6 +696,7 @@ export default function AIPanel() {
   };
 
   const handleAddAiPatchContainer = (type: Mask) => {
+    if (refusesNewMask()) return;
     const subMask = createMaskLogic(type);
 
     let name: string;
@@ -755,6 +754,7 @@ export default function AIPanel() {
     mode: SubMaskMode = SubMaskMode.Additive,
     insertIndex: number = -1,
   ) => {
+    if (refusesNewMask()) return;
     const subMask = createMaskLogic(type, mode);
     setAdjustments((prev: Adjustments) => ({
       ...prev,
@@ -1488,10 +1488,11 @@ export default function AIPanel() {
 
 function DraggableGridItem({ maskType, isGenerating, onClick }: DraggableGridItemProps) {
   const { t } = useTranslation();
+  const isOpening = useEditorStore(isPictureOpening);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `create-ai-${maskType.type}`,
     data: { type: 'Creation', maskType: maskType.type },
-    disabled: isGenerating,
+    disabled: isGenerating || isOpening,
   });
   return (
     <ToolTile
@@ -1500,7 +1501,7 @@ function DraggableGridItem({ maskType, isGenerating, onClick }: DraggableGridIte
       {...attributes}
       icon={maskType.icon}
       label={formatMaskTypeName(maskType.type)}
-      disabled={maskType.disabled || isGenerating}
+      disabled={maskType.disabled || isGenerating || isOpening}
       dragging={isDragging}
       onClick={onClick}
       data-tooltip={

@@ -58,6 +58,12 @@
         "fluorescent": "Lysrör",
         "flash": "Blixt"
       },
+      "maskLight": {
+        "relative": "Relativ",
+        "absolute": "Absolut",
+        "relativeTooltip": "Förskjuter fotots vitbalans i den här masken",
+        "absoluteTooltip": "Anger ljuset i den här masken i Kelvin, oavsett fotots vitbalans"
+      },
       "toggleMixerExpanded": "Utökad färgblandare"
     },
     "curves": {
@@ -74,6 +80,7 @@
     },
     "details": {
       "aiDenoiseHint": "För RAW-foton med högt ISO, använd AI-brusreducering i fotomenyn. De här reglagen är för lätta justeringar.",
+      "aiDenoiseMaskHint": "Slå först på AI-brusreducering för fotot (Detaljer) för att blanda den i den här masken.",
       "defringe": "Ta bort färgfransar",
       "defringeGreenAmount": "Mängd grönt",
       "defringeGreenHueHi": "Grön nyans till",
@@ -339,9 +346,7 @@
         "componentPropertiesTitle": "{{name}}: val",
         "maskPropertiesTitle": "Maskval",
         "refineEdge": "Förfina kant",
-        "refineEdgeTooltip": "Anpassar hela maskens kant till kanterna i fotot. 0 är av.",
-        "showOverlay": "Visa överlägg",
-        "showOverlayTooltip": "Måla masken över fotot (O). När du flyttar ett av maskens reglage döljs den så att du ser ändringen; när reglagen återställs visas den igen."
+        "refineEdgeTooltip": "Anpassar hela maskens kant till kanterna i fotot. 0 är av."
       }
     },
     "metadata": {
@@ -510,6 +515,9 @@
   "library": {
     "keywordListUnreadable": "Nyckelordslistan {{file}} kan inte läsas. Tills den har reparerats kan nyckelord inte redigeras, exporter får inga nyckelord och .xmp-filer uppdateras inte. Om filen tas bort blir alla privata nyckelord offentliga.",
     "keywordPhotosSkipped": "Foton som fortfarande har det gamla nyckelordet ”{{name}}”: {{photos}}. De kunde inte ändras, eller så är deras enhet inte ansluten. Det gamla nyckelordet behåller sina inställningar. Anslut enheten och slå sedan ihop det gamla nyckelordet med det nya, eller radera det.",
+    "aiTaggingFolderUnreadable": "AI-taggningen kunde inte läsa en mapp: {{error}}",
+    "thumbnailCacheFailed": "Miniatyrerna kan inte sparas: {{error}}",
+    "settingsSaveFailed": "Inställningarna kan inte sparas: {{error}}",
     "changedCopiesStay": "Ändrades efter kopieringen och blir därför kvar: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Spara aktuella filter som smart album",
@@ -675,7 +683,8 @@
       "straighten_one": "Räta upp {{count}} foto",
       "straighten_other": "Räta upp {{count}} foton",
       "style_one": "Använd en stil på {{count}} foto",
-      "style_other": "Använd en stil på {{count}} foton"
+      "style_other": "Använd en stil på {{count}} foton",
+      "tooLarge": "Den här ändringen är för stor för minnet. För att ångra den läser RapidRoom varje fotos sparade historik; ett foto utan historik behåller de nya justeringarna"
     },
     "importCatalog": {
       "comparingValues": "Jämför med värdena i RapidRoom…",
@@ -688,16 +697,31 @@
       "valuesDiffer_other": "{{count}} foton har olika betyg, flaggor, etiketter, texter eller platser i RapidRoom och {{app}}.",
       "keepSyncedTooltip": "RapidRoom hämtar ändringar i den här katalogen när Lightroom har stängt den. Med RapidRAW-tillägget i Lightroom går ändringar som görs här också tillbaka till katalogen."
     },
+    "review": {
+      "isBlurry": "Oskarp"
+    },
     "navigator": {
       "views": {
         "offline": "Frånkopplade"
       },
       "undo": {
-        "photosGone": "{{action}}: fotona har flyttats eller tagits bort"
+        "photosGone": "{{action}}: fotona har flyttats eller tagits bort",
+        "stuck": "Kan inte ångras just nu: {{action}}",
+        "skip": "Hoppa över steget",
+        "forget": "Rensa ångra-steg"
       }
     },
     "duplicates": {
       "photos_one": "{{count}} foto"
+    },
+    "renameSteps": {
+      "changed": "Lämnas som det är, eftersom filen har ändrats sedan dess: {{names}}",
+      "gone": "Finns inte längre: {{names}}",
+      "moveByDate_one": "Flytta {{count}} foto till dess datummapp",
+      "moveByDate_other": "Flytta {{count}} foton till deras datummappar",
+      "rename_one": "Byt namn på {{count}} foto",
+      "rename_other": "Byt namn på {{count}} foton",
+      "taken": "Lämnas som det är, eftersom namnet är upptaget: {{names}}"
     }
   },
   "lightroomWorkspace": {
@@ -1355,11 +1379,30 @@
     "relative": "Relativ färgmetrisk",
     "perceptual": "Perceptuell",
     "bpc": "Svartpunktskompensation",
-    "displayAssumption": "Endast visning. Förutsätter en sRGB-skärm; simulerar inte papprets vita.",
+    "gamutWarning": "Omfångsvarning",
+    "gamutWarningTooltip": "Magenta markerar färger som profilen inte kan skriva ut",
+    "simulatePaper": "Simulera papprets vita",
+    "viewOnly": "Endast visning. Förutsätter en sRGB-skärm.",
     "exportFormats": "Endast RGB-profiler. JPEG, PNG och TIFF; den valda profilen bäddas in även när metadata är avstängt.",
     "exportTitle": "Färgprofil för utdata",
     "profilePath": "Sökväg till ICC-profil",
     "useProfile": "Använd profilen"
+  },
+  "photoLocation": {
+    "copy": "Kopiera position",
+    "enter": "Koordinater eller kartlänk",
+    "mixed": "Olika positioner",
+    "none": "Det här fotot har ingen position.",
+    "paste": "Klistra in position",
+    "pasted": "Positionen har klistrats in",
+    "remove": "Ta bort position",
+    "removed": "Positionen har tagits bort",
+    "errors": {
+      "link": "Det finns inga koordinater i länken. Länkar från Google Maps, Apple Maps och OpenStreetMap fungerar.",
+      "range": "Latituden går från −90 till 90, longituden från −180 till 180, och minuter och sekunder är mindre än 60.",
+      "shortLink": "Korta länkar fungerar bara online. Öppna länken i en webbläsare och kopiera den långa adressen därifrån.",
+      "unreadable": "Ange koordinater som 48.1372, 11.5761 eller en kartlänk."
+    }
   },
   "immich": {
     "close": {

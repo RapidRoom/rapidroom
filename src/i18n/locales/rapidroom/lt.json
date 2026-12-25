@@ -63,6 +63,12 @@
         "fluorescent": "Liuminescencinė",
         "flash": "Blykstė"
       },
+      "maskLight": {
+        "relative": "Santykinis",
+        "absolute": "Absoliutus",
+        "relativeTooltip": "Pastumia nuotraukos baltos spalvos balansą šioje kaukėje",
+        "absoluteTooltip": "Nustato šios kaukės šviesą kelvinais, nepriklausomai nuo nuotraukos baltos spalvos balanso"
+      },
       "toggleMixerExpanded": "Išplėstas spalvų maišiklis"
     },
     "curves": {
@@ -79,6 +85,7 @@
     },
     "details": {
       "aiDenoiseHint": "Didelio ISO RAW nuotraukoms naudokite DI triukšmo slopinimą iš nuotraukos meniu. Šie slankikliai skirti lengvam pataisymui.",
+      "aiDenoiseMaskHint": "Norėdami maišyti DI triukšmo slopinimą šioje kaukėje, pirmiausia įjunkite jį nuotraukai (Detalumas).",
       "defringe": "Spalvotų apvadų šalinimas",
       "defringeGreenAmount": "Žalios spalvos stiprumas",
       "defringeGreenHueHi": "Žalias atspalvis iki",
@@ -347,9 +354,7 @@
       },
       "settings": {
         "refineEdge": "Patikslinti kraštą",
-        "refineEdgeTooltip": "Pritaiko visos kaukės kraštą prie nuotraukos kraštų. 0 – išjungta.",
-        "showOverlay": "Rodyti perdengimą",
-        "showOverlayTooltip": "Nupiešia kaukę ant nuotraukos (O). Pajudinus kurį nors kaukės slankiklį ji paslepiama, kad matytumėte pakeitimą; atstačius slankiklius ji vėl rodoma."
+        "refineEdgeTooltip": "Pritaiko visos kaukės kraštą prie nuotraukos kraštų. 0 – išjungta."
       }
     },
     "metadata": {
@@ -494,6 +499,9 @@
   "library": {
     "keywordListUnreadable": "Nepavyksta perskaityti raktažodžių sąrašo {{file}}. Kol jis nepataisytas, raktažodžių redaguoti negalima, eksportuojami failai raktažodžių negauna, o .xmp failai neatnaujinami. Pašalinus šį failą visi privatūs raktažodžiai taps vieši.",
     "keywordPhotosSkipped": "Nuotraukos, kurios vis dar turi seną raktažodį „{{name}}“: {{photos}}. Jų nepavyko pakeisti arba jų diskas neprijungtas. Senas raktažodis išlaiko savo nustatymus. Prijunkite diską, tada sujunkite seną raktažodį su nauju arba jį ištrinkite.",
+    "aiTaggingFolderUnreadable": "DI žymėjimas negalėjo nuskaityti aplanko: {{error}}",
+    "thumbnailCacheFailed": "Nepavyksta įrašyti miniatiūrų: {{error}}",
+    "settingsSaveFailed": "Nepavyksta įrašyti nustatymų: {{error}}",
     "changedCopiesStay": "Pakeista po kopijavimo, todėl lieka: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Išsaugoti dabartinius filtrus kaip išmanųjį albumą",
@@ -685,7 +693,8 @@
       "style_few": "Pritaikyti stilių {{count}} nuotraukoms",
       "style_many": "Pritaikyti stilių {{count}} nuotraukos",
       "style_one": "Pritaikyti stilių {{count}} nuotraukai",
-      "style_other": "Pritaikyti stilių {{count}} nuotraukų"
+      "style_other": "Pritaikyti stilių {{count}} nuotraukų",
+      "tooLarge": "Šis pakeitimas per didelis laikyti atmintyje. Kad jį anuliuotų, „RapidRoom“ nuskaitys kiekvienos nuotraukos išsaugotą istoriją; nuotrauka be istorijos išlaikys naujus koregavimus"
     },
     "importCatalog": {
       "comparingValues": "Lyginama su RapidRoom nustatytomis reikšmėmis…",
@@ -700,10 +709,29 @@
       "valuesDiffer_other": "{{count}} nuotraukų RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos.",
       "keepSyncedTooltip": "RapidRoom perima šio katalogo pakeitimus, kai Lightroom jį yra uždaręs. Su RapidRAW papildiniu Lightroom čia atlikti pakeitimai taip pat grįžta į katalogą."
     },
+    "review": {
+      "isBlurry": "Neryški"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: nuotraukos buvo perkeltos arba ištrintos"
+        "photosGone": "{{action}}: nuotraukos buvo perkeltos arba ištrintos",
+        "stuck": "Dabar negalima atšaukti: {{action}}",
+        "skip": "Praleisti šį žingsnį",
+        "forget": "Išvalyti atšaukimo žingsnius"
       }
+    },
+    "renameSteps": {
+      "changed": "Palikta nepakeista, nes failas vėliau pasikeitė: {{names}}",
+      "gone": "Nebėra: {{names}}",
+      "moveByDate_few": "Perkelti {{count}} nuotraukas į jų datų aplankus",
+      "moveByDate_many": "Perkelti {{count}} nuotraukos į jų datų aplankus",
+      "moveByDate_one": "Perkelti {{count}} nuotrauką į datą atitinkantį aplanką",
+      "moveByDate_other": "Perkelti {{count}} nuotraukų į jų datų aplankus",
+      "rename_few": "Pervadinti {{count}} nuotraukas",
+      "rename_many": "Pervadinti {{count}} nuotraukos",
+      "rename_one": "Pervadinti {{count}} nuotrauką",
+      "rename_other": "Pervadinti {{count}} nuotraukų",
+      "taken": "Palikta nepakeista, nes pavadinimas užimtas: {{names}}"
     }
   },
   "modals": {
@@ -1409,11 +1437,30 @@
     "relative": "Santykinis kolorimetrinis",
     "perceptual": "Percepcinis",
     "bpc": "Juodo taško kompensavimas",
-    "displayAssumption": "Tik peržiūra. Laikoma, kad monitorius yra sRGB; popieriaus baltumas neimituojamas.",
+    "gamutWarning": "Spalvų aprėpties įspėjimas",
+    "gamutWarningTooltip": "Purpurinė žymi spalvas, kurių šis profilis negali atspausdinti",
+    "simulatePaper": "Imituoti popieriaus baltumą",
+    "viewOnly": "Tik peržiūra. Laikoma, kad monitorius yra sRGB.",
     "exportFormats": "Tik RGB profiliai. JPEG, PNG ir TIFF; pasirinktas profilis įterpiamas net išjungus metaduomenis.",
     "exportTitle": "Išvesties spalvų profilis",
     "profilePath": "ICC profilio kelias",
     "useProfile": "Naudoti profilį"
+  },
+  "photoLocation": {
+    "copy": "Kopijuoti vietą",
+    "enter": "Koordinatės arba žemėlapio nuoroda",
+    "mixed": "Skirtingos vietos",
+    "none": "Ši nuotrauka neturi vietos.",
+    "paste": "Įklijuoti vietą",
+    "pasted": "Vieta įklijuota",
+    "remove": "Pašalinti vietą",
+    "removed": "Vieta pašalinta",
+    "errors": {
+      "link": "Šioje nuorodoje nėra koordinačių. Tinka „Google Maps“, „Apple Maps“ ir „OpenStreetMap“ nuorodos.",
+      "range": "Platuma yra nuo −90 iki 90, ilguma nuo −180 iki 180, o minutės ir sekundės mažesnės už 60.",
+      "shortLink": "Trumposios nuorodos veikia tik prisijungus prie interneto. Atverkite nuorodą naršyklėje ir nukopijuokite ilgąjį adresą.",
+      "unreadable": "Įveskite koordinates, pvz., 48.1372, 11.5761, arba žemėlapio nuorodą."
+    }
   },
   "immich": {
     "close": {

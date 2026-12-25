@@ -13,6 +13,12 @@
         "fluorescent": "Fluorescent",
         "flash": "Flash"
       },
+      "maskLight": {
+        "relative": "Relative",
+        "absolute": "Absolute",
+        "relativeTooltip": "Shifts the photo's white balance in this mask",
+        "absoluteTooltip": "Sets the light in this mask in Kelvin, whatever the photo's white balance"
+      },
       "toggleMixerExpanded": "Expanded Color Mixer"
     },
     "curves": {
@@ -29,6 +35,7 @@
     },
     "details": {
       "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
+      "aiDenoiseMaskHint": "To mix AI Denoise in this mask, turn it on for the photo first (Details).",
       "defringe": "Defringe",
       "defringeGreenAmount": "Green amount",
       "defringeGreenHueHi": "Green hue to",
@@ -314,9 +321,7 @@
       },
       "settings": {
         "refineEdge": "Refine Edge",
-        "refineEdgeTooltip": "Fits the whole mask's edge to the edges in the photo. 0 is off.",
-        "showOverlay": "Show Overlay",
-        "showOverlayTooltip": "Paint the mask over the photo (O). Moving one of the mask's sliders hides it so you see the edit; resetting them shows it again."
+        "refineEdgeTooltip": "Fits the whole mask's edge to the edges in the photo. 0 is off."
       }
     },
     "metadata": {
@@ -455,6 +460,9 @@
   "library": {
     "keywordListUnreadable": "The keyword list {{file}} can’t be read. Until it is repaired, keywords can’t be edited, exports get no keywords and .xmp files are not updated. Removing the file makes all private keywords public.",
     "keywordPhotosSkipped": "Photos that still have the old keyword “{{name}}”: {{photos}}. They could not be changed, or their drive is not connected. The old keyword keeps its settings. Connect the drive, then merge the old keyword into the new one, or delete it.",
+    "aiTaggingFolderUnreadable": "AI tagging couldn’t read a folder: {{error}}",
+    "thumbnailCacheFailed": "Thumbnails can’t be saved: {{error}}",
+    "settingsSaveFailed": "Settings can’t be saved: {{error}}",
     "changedCopiesStay": "Changed after copying, so it stays: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Save current filters as smart album",
@@ -619,7 +627,8 @@
       "straighten_one": "Straighten {{count}} photo",
       "straighten_other": "Straighten {{count}} photos",
       "style_one": "Apply a Style to {{count}} photo",
-      "style_other": "Apply a Style to {{count}} photos"
+      "style_other": "Apply a Style to {{count}} photos",
+      "tooLarge": "This change is too large to keep in memory. To undo it, RapidRoom will read each photo’s saved History; a photo without it keeps the new edits"
     },
     "importCatalog": {
       "comparingValues": "Comparing with the values set in RapidRoom…",
@@ -632,10 +641,25 @@
       "valuesDiffer_other": "{{count}} photos have different ratings, flags, labels, texts or locations in RapidRoom and {{app}}.",
       "keepSyncedTooltip": "RapidRoom picks up changes to this catalog whenever Lightroom has it closed. With the RapidRAW plugin in Lightroom, changes made here go back to the catalog too."
     },
+    "review": {
+      "isBlurry": "Blurry"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: the photos were moved or deleted"
+        "photosGone": "{{action}}: the photos were moved or deleted",
+        "stuck": "Can’t be undone right now: {{action}}",
+        "skip": "Skip this step",
+        "forget": "Clear undo steps"
       }
+    },
+    "renameSteps": {
+      "changed": "Left as it is, because the file changed since: {{names}}",
+      "gone": "No longer there: {{names}}",
+      "moveByDate_one": "Move {{count}} photo to its date folder",
+      "moveByDate_other": "Move {{count}} photos to their date folders",
+      "rename_one": "Rename {{count}} photo",
+      "rename_other": "Rename {{count}} photos",
+      "taken": "Left as it is, because the name is taken: {{names}}"
     }
   },
   "modals": {
@@ -1292,11 +1316,30 @@
     "relative": "Relative colorimetric",
     "perceptual": "Perceptual",
     "bpc": "Black point compensation",
-    "displayAssumption": "View only. Assumes an sRGB monitor; does not simulate paper white.",
+    "gamutWarning": "Gamut warning",
+    "gamutWarningTooltip": "Magenta marks colours this profile cannot print",
+    "simulatePaper": "Simulate paper white",
+    "viewOnly": "View only. Assumes an sRGB monitor.",
     "exportFormats": "RGB profiles only. JPEG, PNG and TIFF; the selected profile is embedded even with metadata off.",
     "exportTitle": "Output colour profile",
     "profilePath": "ICC profile path",
     "useProfile": "Use profile"
+  },
+  "photoLocation": {
+    "copy": "Copy Location",
+    "enter": "Coordinates or map link",
+    "mixed": "Different locations",
+    "none": "This photo has no location.",
+    "paste": "Paste Location",
+    "pasted": "Location pasted",
+    "remove": "Remove Location",
+    "removed": "Location removed",
+    "errors": {
+      "link": "There are no coordinates in this link. Links from Google Maps, Apple Maps and OpenStreetMap work.",
+      "range": "Latitude goes from −90 to 90, longitude from −180 to 180, and minutes and seconds stay below 60.",
+      "shortLink": "Short links only work online. Open the link in a browser and copy the long address from there.",
+      "unreadable": "Enter coordinates such as 48.1372, 11.5761 or a map link."
+    }
   },
   "immich": {
     "close": {

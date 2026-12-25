@@ -45,6 +45,12 @@
         "fluorescent": "蛍光灯",
         "flash": "フラッシュ"
       },
+      "maskLight": {
+        "relative": "相対",
+        "absolute": "絶対",
+        "relativeTooltip": "このマスク内で写真のホワイトバランスをずらします",
+        "absoluteTooltip": "写真のホワイトバランスに関係なく、このマスク内の光をケルビンで指定します"
+      },
       "toggleMixerExpanded": "カラーミキサーを展開"
     },
     "curves": {
@@ -61,6 +67,7 @@
     },
     "details": {
       "aiDenoiseHint": "高感度で撮影した RAW 写真には、写真メニューの AI ノイズ低減を使用してください。これらのスライダーは軽い調整向けです。",
+      "aiDenoiseMaskHint": "このマスクで AI ノイズ除去の量を変えるには、先に写真全体でオンにしてください（ディテール）。",
       "defringe": "フリンジ除去",
       "defringeGreenAmount": "緑の適用量",
       "defringeGreenHueHi": "緑の色相の終点",
@@ -323,9 +330,7 @@
         "componentPropertiesTitle": "{{name}} の設定",
         "maskPropertiesTitle": "マスク設定",
         "refineEdge": "境界線を調整",
-        "refineEdgeTooltip": "マスク全体の境界を写真のエッジに合わせます。0 でオフ。",
-        "showOverlay": "オーバーレイを表示",
-        "showOverlayTooltip": "写真にマスクを重ねて表示します（O）。マスクのスライダーを動かすと編集結果が見えるように非表示になり、スライダーをリセットすると再び表示されます。"
+        "refineEdgeTooltip": "マスク全体の境界を写真のエッジに合わせます。0 でオフ。"
       }
     },
     "metadata": {
@@ -491,6 +496,9 @@
   "library": {
     "keywordListUnreadable": "キーワードリスト {{file}} を読み取れません。修復されるまで、キーワードは編集できず、書き出しにキーワードは付かず、.xmp ファイルは更新されません。このファイルを削除すると、非公開のキーワードがすべて公開扱いになります。",
     "keywordPhotosSkipped": "古いキーワード「{{name}}」が残っている写真: {{photos}} 枚。変更できなかったか、ドライブが接続されていません。古いキーワードは設定を保ったままです。ドライブを接続してから、古いキーワードを新しいキーワードに統合するか、削除してください。",
+    "aiTaggingFolderUnreadable": "AI タグ付けがフォルダーを読み込めませんでした: {{error}}",
+    "thumbnailCacheFailed": "サムネイルを保存できません: {{error}}",
+    "settingsSaveFailed": "設定を保存できません: {{error}}",
     "changedCopiesStay": "コピー後に変更されたため、残します: {{names}}",
     "smartAlbums": {
       "saveCurrent": "現在のフィルターをスマートアルバムとして保存",
@@ -647,7 +655,8 @@
       "reset_other": "{{count}} 枚の写真の補正設定をリセット",
       "skipped_other": "{{count}} 枚の写真はその後に編集、移動、または削除されたため、そのままにしました",
       "straighten_other": "{{count}} 枚の写真の角度を自動補正",
-      "style_other": "{{count}} 枚の写真にスタイルを適用"
+      "style_other": "{{count}} 枚の写真にスタイルを適用",
+      "tooLarge": "この変更は大きすぎてメモリに保持できません。元に戻すときは各写真の保存済みの履歴を読み込みます。履歴がない写真は新しい補正設定のままになります"
     },
     "importCatalog": {
       "comparingValues": "RapidRoom で設定した値と比較しています…",
@@ -659,10 +668,23 @@
       "valuesDiffer_other": "RapidRoom と {{app}} で評価、フラグ、ラベル、テキスト、位置情報のいずれかが異なる写真が {{count}} 枚あります。",
       "keepSyncedTooltip": "Lightroom でこのカタログが閉じられているときに、RapidRoom がその変更を取り込みます。Lightroom に RapidRAW プラグインを入れると、ここでの変更もカタログに戻ります。"
     },
+    "review": {
+      "isBlurry": "ぼやけ"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}：写真は移動または削除されています"
+        "photosGone": "{{action}}：写真は移動または削除されています",
+        "stuck": "現在取り消せません: {{action}}",
+        "skip": "この手順をスキップ",
+        "forget": "取り消し履歴を消去"
       }
+    },
+    "renameSteps": {
+      "changed": "その後ファイルが変更されたため、そのままにしました: {{names}}",
+      "gone": "見つかりません: {{names}}",
+      "moveByDate_other": "{{count}} 枚の写真を日付フォルダに移動",
+      "rename_other": "{{count}} 枚の写真の名前を変更",
+      "taken": "名前が使用されているため、そのままにしました: {{names}}"
     }
   },
   "lightroomWorkspace": {
@@ -1296,11 +1318,30 @@
     "relative": "相対的な色域を維持",
     "perceptual": "知覚的",
     "bpc": "黒点の補正",
-    "displayAssumption": "表示のみです。sRGB モニターを前提としており、用紙の白はシミュレーションしません。",
+    "gamutWarning": "色域外警告",
+    "gamutWarningTooltip": "このプロファイルで印刷できない色をマゼンタで示します",
+    "simulatePaper": "用紙の白をシミュレート",
+    "viewOnly": "表示のみです。sRGB モニターを前提としています。",
     "exportFormats": "RGB プロファイルのみ。JPEG、PNG、TIFF に対応し、メタデータがオフでも選択したプロファイルを埋め込みます。",
     "exportTitle": "出力カラープロファイル",
     "profilePath": "ICC プロファイルのパス",
     "useProfile": "プロファイルを使用"
+  },
+  "photoLocation": {
+    "copy": "位置情報をコピー",
+    "enter": "座標または地図のリンク",
+    "mixed": "異なる位置情報",
+    "none": "この写真には位置情報がありません。",
+    "paste": "位置情報を貼り付け",
+    "pasted": "位置情報を貼り付けました",
+    "remove": "位置情報を削除",
+    "removed": "位置情報を削除しました",
+    "errors": {
+      "link": "このリンクには座標が含まれていません。Google マップ、Apple マップ、OpenStreetMap のリンクが使えます。",
+      "range": "緯度は−90～90、経度は−180～180、分と秒は60未満で入力してください。",
+      "shortLink": "短縮リンクはオンラインでしか使えません。リンクをブラウザーで開き、そこに表示される長いアドレスをコピーしてください。",
+      "unreadable": "48.1372, 11.5761 のような座標、または地図のリンクを入力してください。"
+    }
   },
   "immich": {
     "close": {

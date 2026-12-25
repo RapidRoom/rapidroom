@@ -4,9 +4,11 @@
 //! `folder_date_windows` for each folder's window, and the move planner uses the same parse,
 //! so the two always agree.
 
+use crate::library::rapidroom_folder_listing::{FolderListing, TakenNames};
 use crate::library::sidecars::parse_virtual_path;
 use crate::metadata::exif_processing;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, Utc};
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
@@ -112,14 +114,12 @@ fn capture_for_path(
 ) -> Option<EffectiveCapture> {
     let physical = parse_virtual_path(&path.to_string_lossy()).0;
     let sidecar_path = crate::metadata::sidecar::get_primary_sidecar_path(&physical);
-    let metadata = if sidecar_path.is_file() {
-        crate::metadata::sidecar::load_sidecar_unlocked(&sidecar_path)
-    } else {
-        crate::metadata::sidecar::ImageMetadata::default()
-    };
-    let exif = crate::library::listing::exif_for_path(&physical.to_string_lossy(), read_only)
-        .or(metadata.exif)
-        .unwrap_or_default();
+    let metadata = crate::metadata::sidecar::load_sidecar_unlocked(&sidecar_path);
+    // Camera data in the sidecar comes first there too: no need to read it again.
+    let exif = metadata
+        .exif
+        .or_else(|| crate::library::listing::exif_for_path(&physical.to_string_lossy(), read_only));
+    let exif = exif.unwrap_or_default();
     effective_capture(
         &exif,
         metadata.capture_time_override.as_deref(),
@@ -633,19 +633,15 @@ pub struct DateFolderMovePreview {
 
 /// Images that share `source`'s folder and exact stem: the other half of a RAW+JPEG pair.
 fn pair_photos(source: &Path) -> Vec<PathBuf> {
-    let (Some(parent), Some(stem)) = (source.parent(), source.file_stem()) else {
-        return vec![source.to_path_buf()];
-    };
-    let mut photos: Vec<PathBuf> = fs::read_dir(parent)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_stem() == Some(stem)
-                && crate::decode::formats::is_supported_image_file(path)
-                && path.is_file()
-        })
+    let folder = source.parent().map(FolderListing::read);
+    pair_photos_in(source, &folder.and_then(Result::ok).unwrap_or_default())
+}
+
+fn pair_photos_in(source: &Path, folder: &FolderListing) -> Vec<PathBuf> {
+    let mut photos: Vec<PathBuf> = folder
+        .files_with_stem_of(source)
+        .filter(|path| crate::decode::formats::is_supported_image_file(path))
+        .cloned()
         .collect();
     if !photos.contains(&source.to_path_buf()) {
         photos.push(source.to_path_buf());
@@ -676,7 +672,10 @@ pub fn plan_date_folder_moves(
     shifts: Option<&HashMap<String, i32>>,
 ) -> Result<DateFolderMovePreview, String> {
     let mut preview = DateFolderMovePreview::default();
+    let mut folders: HashMap<PathBuf, FolderListing> = HashMap::new();
+    let mut destinations: HashMap<PathBuf, TakenNames> = HashMap::new();
     let mut folders_to_create = BTreeSet::new();
+    let mut planned_folders: HashSet<PathBuf> = HashSet::new();
     let mut claimed: HashSet<String> = HashSet::new();
     let mut seen: HashSet<PathBuf> = HashSet::new();
     let mut sources: Vec<PathBuf> = paths
@@ -685,22 +684,36 @@ pub fn plan_date_folder_moves(
         .collect();
     sources.sort();
     sources.dedup();
+    let mut units = Vec::new();
     for source in sources {
-        if seen.contains(&source) || !source.is_file() {
-            continue;
-        }
-        let Some(folder) = source
-            .parent()
-            .and_then(|parent| folder_date(parent, roots))
-        else {
+        let Some(parent) = source.parent().filter(|_| !seen.contains(&source)) else {
             continue;
         };
-        let photos = pair_photos(&source);
+        let Some(folder) = folder_date(parent, roots) else {
+            continue;
+        };
+        if !folders.contains_key(parent) {
+            let listing = FolderListing::read(parent)
+                .map_err(|e| format!("Could not read {}: {e}", parent.display()))?;
+            folders.insert(parent.to_path_buf(), listing);
+        }
+        let listing = &folders[parent];
+        if !listing.has_file(&source) && !source.is_file() {
+            continue;
+        }
+        let photos = pair_photos_in(&source, listing);
         seen.extend(photos.iter().cloned());
-        let walls: Vec<Option<NaiveDateTime>> = photos
-            .iter()
-            .map(|photo| displayed_capture(photo, shifts).map(|capture| capture.wall))
-            .collect();
+        units.push((source, folder, photos));
+    }
+    let walls: Vec<Vec<Option<NaiveDateTime>>> = units
+        .par_iter()
+        .map(|(_, _, photos)| {
+            let displayed = |photo: &PathBuf| Some(displayed_capture(photo, shifts)?.wall);
+            photos.iter().map(displayed).collect()
+        })
+        .collect();
+    let count = units.len();
+    for ((source, folder, photos), walls) in units.into_iter().zip(walls) {
         let Some(wall) = walls
             .iter()
             .flatten()
@@ -740,23 +753,29 @@ pub fn plan_date_folder_moves(
         if source.parent() == Some(destination.as_path()) {
             continue;
         }
+        let listing = &folders[source.parent().unwrap_or(&source)];
         let mut files = Vec::new();
         for photo in &photos {
-            for file in crate::library::file_ops::find_files_owned_by_photo(photo)? {
+            for file in listing.owned_by(photo)? {
                 if !files.contains(&file) {
                     files.push(file);
                 }
             }
         }
+        let names = destinations
+            .entry(destination.clone())
+            .or_insert_with(|| TakenNames::read(&destination, count));
         let taken = files.iter().find_map(|file| {
             let target = destination.join(file.file_name()?);
-            let differs = match fs::symlink_metadata(&target) {
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
-                Ok(meta) if meta.is_file() => {
-                    !crate::library::file_transfer::identical(file, &target).unwrap_or(false)
-                }
-                _ => true,
-            };
+            let is_free = names.is_free(file.file_name()?);
+            let differs = !is_free
+                && match fs::symlink_metadata(&target) {
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+                    Ok(meta) if meta.is_file() => {
+                        !crate::library::file_transfer::identical(file, &target).unwrap_or(false)
+                    }
+                    _ => true,
+                };
             (differs || claimed.contains(&file_key(&target))).then_some(target)
         });
         if let Some(target) = taken {
@@ -770,7 +789,9 @@ pub fn plan_date_folder_moves(
                 claimed.insert(file_key(&destination.join(name)));
             }
         }
-        missing_folders(&destination, &folder.root, &mut folders_to_create);
+        if planned_folders.insert(destination.clone()) {
+            missing_folders(&destination, &folder.root, &mut folders_to_create);
+        }
         preview.moves.push(DateFolderMove {
             photos,
             destination,
@@ -956,7 +977,7 @@ pub async fn move_photos_to_date_folders(
     roots: Vec<String>,
     confirmed: bool,
     app_handle: AppHandle,
-) -> Result<crate::library::rapidroom_file_ops::MoveOutcome, String> {
+) -> Result<crate::library::rapidroom_file_ops::move_undo::MovedFiles, String> {
     if !confirmed {
         return Err("Move confirmation is required".into());
     }
@@ -981,30 +1002,44 @@ pub async fn move_photos_to_date_folders(
         .map_err(|e| e.to_string())?
         .join("move-receipts");
     tauri::async_runtime::spawn_blocking(move || {
-        execute_preview_with(
+        use crate::library::rapidroom_file_ops::move_undo::{MovedFiles, note_merged};
+        let albums = crate::library::albums::stored_albums(&app_handle).unwrap_or_default();
+        let albums = albums.unwrap_or_default();
+        let mut merged = HashMap::new();
+        let outcome = execute_preview_with(
             &preview,
             &to_roots(&roots),
             settings.folder_capture_time_shift_minutes.as_ref(),
             |group, destination| {
-                crate::library::rapidroom_file_ops::move_files_and_update_references(
-                    group,
-                    &destination.to_string_lossy(),
-                    &receipts,
-                    |renames| {
-                        crate::library::albums::sync_album_path_changes_checked(
-                            &app_handle,
-                            Some(renames),
-                            None,
-                            None,
-                        )
-                    },
-                )
+                let destination = destination.to_string_lossy();
+                let moved = note_merged(group, &destination, &albums, || {
+                    crate::library::rapidroom_file_ops::move_files_and_update_references(
+                        group,
+                        &destination,
+                        &receipts,
+                        |renames| {
+                            crate::library::albums::sync_album_path_changes_checked(
+                                &app_handle,
+                                Some(renames),
+                                None,
+                                None,
+                            )
+                        },
+                    )
+                })?;
+                merged.extend(moved.merged);
+                Ok(moved.outcome)
             },
-        )
+        )?;
+        Ok(MovedFiles { outcome, merged })
     })
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[cfg(all(test, target_os = "linux", target_env = "gnu"))]
+#[path = "rapidroom_date_move_tests.rs"]
+mod date_move_tests;
 
 #[cfg(test)]
 mod tests {
