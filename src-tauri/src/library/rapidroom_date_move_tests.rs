@@ -347,20 +347,30 @@ fn a_photo_that_changes_during_the_move_is_not_lost() {
                 .get("IMG_000.JPG")
                 .is_some_and(|photo| *photo == content)
         });
-        // Right after the last look, no question can tell any more. `meanwhile` asks one itself.
-        let is_last = remembers && at + 1 == questions.len();
-        assert!(
-            !*happened.lock().unwrap() || is_there || is_last,
-            "lost at {at}, deleted: {is_deleted}, remembers: {remembers}"
-        );
-        questions.len()
+        let is_lost = *happened.lock().unwrap() && !is_there;
+        (questions.len(), is_lost.then(|| questions[at - 1].clone()))
     };
     for (is_deleted, remembers) in [(true, false), (false, false), (true, true)] {
+        let mut lost = Vec::new();
         let mut at = 1;
-        while change(at, is_deleted, remembers) >= at {
+        loop {
+            let (count, lost_at) = change(at, is_deleted, remembers);
+            lost.extend(lost_at);
+            if count < at {
+                break;
+            }
             at += 1;
         }
         assert!(at > 30);
+        // Between the last look and the removal, no question can tell any more.
+        let last_look = |question: &String| {
+            question.starts_with("stat ") && question.ends_with("2026-01-01/IMG_000.JPG")
+        };
+        let is_last_look = remembers && lost.len() == 1 && last_look(&lost[0]);
+        assert!(
+            lost.is_empty() || is_last_look,
+            "deleted: {is_deleted}, remembers: {remembers}, lost at {lost:#?}"
+        );
     }
 }
 
