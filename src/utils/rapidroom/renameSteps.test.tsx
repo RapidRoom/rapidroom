@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { toast } from 'react-toastify';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { useLibraryActions } from '../../hooks/useLibraryActions';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
@@ -289,6 +289,7 @@ it.each(['rename', 'undo'])(
     if (when === 'undo') await rename(swap);
     let go = () => {};
     const files = new Promise<void>((resolve) => (go = resolve));
+    onTestFinished(() => go());
     const swapFiles = () => moveOnDisk(['a', 'b'].map((name, i) => ({ from: `/p/${name}`, to: `/p/${'ba'[i]}` })));
     mockCommand(Invokes.RenameFiles, () => files.then(swapFiles));
     mockCommand(Invokes.TakeBackRename, () => files.then(() => ({ outcome: swapFiles(), left: [] })));
@@ -310,13 +311,14 @@ it.each(['rename', 'undo'])(
 it('an undo pressed after a flag that waits for a rename drops the flag, not the rename', async () => {
   let go = () => {};
   const files = new Promise<void>((resolve) => (go = resolve));
+  onTestFinished(() => go());
   mockCommand(Invokes.RenameFiles, () => files.then(() => moveOnDisk([{ from: '/p/a', to: '/p/x1' }])));
   const running = rename({ a: 'x1' });
   await later();
   flagPhoto('/p/a');
-  await undoLibraryChange();
+  const undone = undoLibraryChange();
   go();
-  await running;
+  await Promise.all([running, undone]);
   await later();
   expect(flags).toEqual({});
   expect(disk.get('/p/x1')).toBe('photo a');
