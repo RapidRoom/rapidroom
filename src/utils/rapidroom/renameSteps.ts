@@ -5,6 +5,7 @@ import { toast } from 'react-toastify';
 import UndoToast from '../../components/ui/UndoToast';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import { followReviewPaths } from '../../store/useReviewStore';
 import { useUIStore } from '../../store/useUIStore';
 import { followProjectRename, photoEditorImage } from '../../store/videoIntegration';
 import { Invokes } from '../../types/invokes';
@@ -40,6 +41,7 @@ const followRename = async (outcome: RenameOutcome) => {
   const oldPaths = outcome.images.map(({ from }) => from);
   const movedImages = new Set(oldPaths);
   moveSyncSources(mapPath);
+  followReviewPaths(mapPath);
   dropFilterExitUndo();
   noteGonePhotos(oldPaths);
   noteNewPhotos(outcome.images.map(({ to }) => to));

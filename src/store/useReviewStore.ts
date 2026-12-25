@@ -43,6 +43,13 @@ export const groupPaths = (groups: Array<PhotoGroup> | null) => [
   ...new Set((groups ?? []).flatMap((group) => group.paths)),
 ];
 
+/** The photos of the results shown as this album; null for any other. */
+export const reviewPaths = (albumId: string) => {
+  const kind = reviewKindOf(albumId);
+  const groups = kind && useReviewStore.getState().groups[kind];
+  return groups && groupPaths(groups);
+};
+
 const INDEPENDENT_REASONS = new Set<PhotoGroupReason>(['blurry', 'closedEyes']);
 
 export const shownGroups = (groups: Array<PhotoGroup> | null, imageList: Array<ImageFile>) => {
@@ -75,6 +82,21 @@ const setGroups = (kind: ReviewKind, groups: Array<PhotoGroup> | null, suggested
     groups: { ...state.groups, [kind]: groups && groups.length > 0 ? groups : null },
     ...(suggestedRejects ? { suggestedRejects } : {}),
   }));
+
+/** Renamed and moved photos stay in the results under their new paths. */
+export const followReviewPaths = (follow: (path: string) => string) => {
+  const moved = (group: PhotoGroup): PhotoGroup => ({
+    ...group,
+    paths: group.paths.map(follow),
+    best: group.best && follow(group.best),
+    scores:
+      group.scores && Object.fromEntries(Object.entries(group.scores).map(([path, score]) => [follow(path), score])),
+  });
+  useReviewStore.setState(({ groups: { duplicates, culling }, suggestedRejects }) => ({
+    groups: { duplicates: duplicates?.map(moved) ?? null, culling: culling?.map(moved) ?? null },
+    suggestedRejects: suggestedRejects.map(follow),
+  }));
+};
 
 export const showReview = (kind: ReviewKind) => {
   const groups = useReviewStore.getState().groups[kind];
