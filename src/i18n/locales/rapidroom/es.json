@@ -729,7 +729,10 @@
     },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: las fotos se han movido o eliminado"
+        "photosGone": "{{action}}: las fotos se han movido o eliminado",
+        "stuck": "No se puede deshacer ahora: {{action}}",
+        "skip": "Omitir este paso",
+        "forget": "Borrar pasos para deshacer"
       }
     },
     "renameSteps": {

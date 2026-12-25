@@ -723,7 +723,10 @@
     },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}} : les photos ont été déplacées ou supprimées"
+        "photosGone": "{{action}} : les photos ont été déplacées ou supprimées",
+        "stuck": "Impossible à annuler pour le moment : {{action}}",
+        "skip": "Ignorer cette étape",
+        "forget": "Effacer les étapes d’annulation"
       }
     },
     "renameSteps": {

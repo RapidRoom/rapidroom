@@ -804,7 +804,10 @@
     },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: الصور اتنقلت أو اتمسحت"
+        "photosGone": "{{action}}: الصور اتنقلت أو اتمسحت",
+        "stuck": "لا يمكن التراجع الآن عن: {{action}}",
+        "skip": "تخطي هذه الخطوة",
+        "forget": "مسح خطوات التراجع"
       }
     },
     "renameSteps": {

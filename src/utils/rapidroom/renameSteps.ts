@@ -93,6 +93,7 @@ const forward = new WeakSet<LibraryChange>();
 
 export const recordRename = (outcome: RenameOutcome, isForward = true) => {
   let done = outcome;
+  let isNameTaken = false;
   let stamps = photoStamps(done.images.filter(isPhoto).map(({ to }) => to));
   const takeBack = async (isUndo: boolean) => {
     const known = await stamps;
@@ -109,6 +110,7 @@ export const recordRename = (outcome: RenameOutcome, isForward = true) => {
         return taken.outcome;
       },
     );
+    isNameTaken = left.some((photo) => photo.isNameTaken);
     const result = settleStep(photoCount(back), left, isUndo);
     if (result === false) {
       const gone = new Set([...back.files, ...back.images].map(({ from }) => from));
@@ -125,6 +127,7 @@ export const recordRename = (outcome: RenameOutcome, isForward = true) => {
       return i18n.t('library.renameSteps.rename', { count: photoCount(done) });
     },
     movesFiles: true,
+    leavesNamesFree: () => !isNameTaken,
     undo: () => takeBack(true),
     redo: () => takeBack(false),
   };

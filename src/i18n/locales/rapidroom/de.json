@@ -690,7 +690,10 @@
     },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: Die Fotos wurden verschoben oder gelöscht"
+        "photosGone": "{{action}}: Die Fotos wurden verschoben oder gelöscht",
+        "stuck": "Lässt sich gerade nicht rückgängig machen: {{action}}",
+        "skip": "Schritt überspringen",
+        "forget": "Rückgängig-Schritte löschen"
       }
     },
     "renameSteps": {

@@ -702,7 +702,10 @@
         "offline": "Frånkopplade"
       },
       "undo": {
-        "photosGone": "{{action}}: fotona har flyttats eller tagits bort"
+        "photosGone": "{{action}}: fotona har flyttats eller tagits bort",
+        "stuck": "Kan inte ångras just nu: {{action}}",
+        "skip": "Hoppa över steget",
+        "forget": "Rensa ångra-steg"
       }
     },
     "duplicates": {

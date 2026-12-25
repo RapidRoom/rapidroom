@@ -711,7 +711,10 @@
     },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: nuotraukos buvo perkeltos arba ištrintos"
+        "photosGone": "{{action}}: nuotraukos buvo perkeltos arba ištrintos",
+        "stuck": "Dabar negalima atšaukti: {{action}}",
+        "skip": "Praleisti šį žingsnį",
+        "forget": "Išvalyti atšaukimo žingsnius"
       }
     },
     "renameSteps": {

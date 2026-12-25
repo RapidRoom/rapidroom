@@ -653,7 +653,10 @@
     },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}：照片已被移动或删除"
+        "photosGone": "{{action}}：照片已被移动或删除",
+        "stuck": "目前无法撤销：{{action}}",
+        "skip": "跳过此步骤",
+        "forget": "清除撤销步骤"
       }
     },
     "renameSteps": {

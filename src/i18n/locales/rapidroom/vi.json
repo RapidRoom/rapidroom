@@ -671,7 +671,10 @@
     },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: ảnh đã bị di chuyển hoặc xóa"
+        "photosGone": "{{action}}: ảnh đã bị di chuyển hoặc xóa",
+        "stuck": "Hiện không thể hoàn tác: {{action}}",
+        "skip": "Bỏ qua bước này",
+        "forget": "Xóa các bước hoàn tác"
       }
     },
     "renameSteps": {

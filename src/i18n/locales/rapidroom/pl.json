@@ -743,7 +743,10 @@
     },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: zdjęcia zostały przeniesione lub usunięte"
+        "photosGone": "{{action}}: zdjęcia zostały przeniesione lub usunięte",
+        "stuck": "Teraz nie można cofnąć: {{action}}",
+        "skip": "Pomiń ten krok",
+        "forget": "Wyczyść kroki cofania"
       }
     },
     "renameSteps": {

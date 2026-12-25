@@ -514,3 +514,32 @@ it('the undo in the message of a rename never takes back another rename', async 
   await undoInMessage(0);
   expect(files()['/p/a']).toBe('photo a');
 });
+
+/** Presses the button of the newest message. */
+const pressToast = () => {
+  const content = vi.mocked(toast).mock.calls.at(-1)![0] as { props: { action: string; onAction: () => void } };
+  content.props.onAction();
+  return content.props.action;
+};
+
+it('a rename that can not be undone can be cleared away, with the older steps that would reach other photos', async () => {
+  flagStep('/p/a');
+  await rename({ a: 'x1' });
+  disk.set('/p/a', 'a new photo');
+  list();
+  await undoLibraryChange();
+  expect(shown().at(-1)).toBe('library.navigator.undo.stuck library.renameSteps.rename 1');
+  expect(pressToast()).toBe('library.navigator.undo.forget');
+  expect(nextLibraryUndo()).toBeNull();
+  expect(flags).toEqual({});
+});
+
+it('a step that moves no files can be skipped alone', async () => {
+  flagStep('/p/a');
+  recordLibraryChange({ label: 'stuck', undo: async () => false, redo: async () => true });
+  await undoLibraryChange();
+  expect(nextLibraryUndo()?.label).toBe('stuck');
+  expect(pressToast()).toBe('library.navigator.undo.skip');
+  await undoLibraryChange();
+  expect(flags).toEqual({ 'photo a': null });
+});

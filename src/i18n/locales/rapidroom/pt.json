@@ -719,7 +719,10 @@
     },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: as fotos foram movidas ou eliminadas"
+        "photosGone": "{{action}}: as fotos foram movidas ou eliminadas",
+        "stuck": "Não é possível desfazer agora: {{action}}",
+        "skip": "Ignorar esta etapa",
+        "forget": "Limpar etapas para desfazer"
       },
       "views": {
         "recentlyAdded": "Recém-adicionadas"
