@@ -1,10 +1,78 @@
 # Quick noise reduction: measurement and quality evaluation (#260)
 
-This slice supplies paired synthetic fixtures and a design contract. It does not
-implement an estimator, suggest slider values, or execute the production shader.
-The current manual values, saved edits and defaults remain unchanged. Issue #260
-stays open for a production-shader quality runner and any separately approved
-measurement/Estimate implementation.
+This folder holds paired synthetic fixtures, the design contract written with them, and
+the result of running the real filter. Manual values, saved edits and defaults are
+unchanged, and there is no estimator.
+
+## Result of the measured run (December 2026): no Estimate button
+
+**Decision:** no "Estimate" is built. The current filter already measures every
+photo's noise (`effects/denoise.rs::estimate`) and scales its thresholds to it, so
+the sliders are relative to the noise. A second measurement on top finds the same
+luminance value for every photo, and for colour the best value depends on the
+subject, which a noise measurement cannot see.
+
+The sections below this one were written for the filter before that rewrite
+(`85536c5b2`). Its comparison table and proposal no longer describe the code.
+
+**Method.** The app itself rendered everything (hosted build of `e87f485cd`, headless
+export, 16-bit TIFF, Intel Arc GPU); the filter code is identical to this branch.
+Fit and holdout photos were named before the first render, and the fitted values
+and the pass mark were frozen before the first holdout render. All photos are from the
+CC0 set (`rapidroom/regression/fetch-test-photos.sh`), A7C II and RX100 VII.
+
+- _Known truth:_ ISO 100–125 raws, plus sensor noise added before demosaicing at the
+  level measured in the real high-ISO raws of the same cameras. Fit: 6 photos at
+  ISO 800/3200/12800. Holdout: 6 other photos at ISO 1600/6400/25600 (RX100 VII: two levels).
+- _Real noise:_ one raw split into two with uncorrelated noise (this doubles the noise),
+  one denoised and scored against the other. Fit: 9 photos. Holdout: 12 photos.
+- _Synthetic:_ the scenes of `fixtures.py` as a 16-bit PNG with white noise of 4, 12
+  and 30 of 255, which also covers the non-raw path.
+
+Luminance was tried at 0/35/50/60/70/85 with colour 50, colour at 0/25/50/75/100 with
+luminance 50. Scores: luminance by SSIM over three scales and squared error, colour by
+squared error over four scales, on the display-encoded output.
+
+**Frozen candidates.** Fixed: luminance 60, colour 25. Estimate: luminance 60 (a
+noise-dependent rule came out as 60 at both ends), colour rising from 0 to 75 with the noise.
+To pass, the Estimate had to beat no noise reduction, cut the colour error by at least
+10 % against the fixed pair, and differ visibly at 100 %.
+
+Error left, compared with no noise reduction (1.00 = unchanged, lower is better):
+
+| Holdout                                | Luminance 60 | Best possible luminance | Colour, fixed 25 | Colour, Estimate | Best possible colour |
+| -------------------------------------- | ------------ | ----------------------- | ---------------- | ---------------- | -------------------- |
+| Known truth, ISO 1600–25600 (16 cases) | 0.20         | 0.19                    | 0.68             | 0.67             | 0.55                 |
+| Real noise, high-ISO photos (6)        | 0.56         | 0.56                    | 0.72             | 0.72             | 0.71                 |
+| Real noise, base-ISO photos (6)        | 0.71         | 0.71                    | 2.20             | 1.00             | 1.00                 |
+| All 28                                 | 0.33         | 0.32                    | 0.89             | 0.74             | 0.66                 |
+
+Real-noise rows score against a second noisy half, so they understate the gain; only
+the ranking counts there.
+
+**Why it is not built.**
+
+- Luminance is the same 60 for every photo, close to the best possible value. There is
+  nothing to measure.
+- Over all 28 cases the Estimate cuts the colour error by 16 % against the fixed pair, so it
+  does pass the 10 % number. That comes only from the base-ISO photos, where it does no more
+  than set colour to 0. From ISO 1600 up (22 cases) the two are equal (−1 % and +0.4 %).
+- At 100 % the two could not be told apart on the real high-ISO photos. At base ISO the
+  fixed value only loses faint browns in deep shadow.
+- In 5 of 28 cases the Estimate leaves more colour error than no noise reduction, up to 2.2
+  times: red leaves in shadow turn grey. This depends on the subject, not on the noise.
+
+**For users:** luminance 50–60 suits nearly every photo at any ISO; 50 is the point where
+the filter works at exactly the measured noise. Colour is at full strength from
+25–50; above that it only removes more real colour. At low ISO leave it at 0. Raws
+already get 50 % colour noise reduction while they are developed (a default setting).
+
+**Bug found, not fixed here:** on images without any noise (screenshots, graphics), colour
+noise reduction produces saturated blotches: 0.9 % of the pixels of an app screenshot were off by
+more than 8 of 255, at worst 217. Luminance alone is not affected.
+
+**Not tested:** other cameras, X-Trans, long-exposure or pattern noise, JPEGs from
+cameras, local masks, other GPUs, and preview sizes (only full-size export).
 
 ## Source comparison and decision
 
