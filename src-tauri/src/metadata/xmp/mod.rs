@@ -201,13 +201,16 @@ fn listing_dir(path: &Path) -> &Path {
         .unwrap_or(Path::new("."))
 }
 
-fn scan(dir: &Path) -> Option<Listing> {
+fn scan(dir: &Path, wanted: impl Fn(&str) -> bool) -> Option<Listing> {
     let mut xmps = Vec::new();
     let mut names = Vec::new();
     for entry in fs::read_dir(dir).ok()?.flatten() {
         let Ok(name) = entry.file_name().into_string() else {
             continue;
         };
+        if !wanted(&name) {
+            continue;
+        }
         if is_xmp(&name) {
             xmps.push(name);
         } else {
@@ -229,7 +232,7 @@ fn listing(dir: &Path, max_age: Duration) -> Option<Arc<Listing>> {
         return Some(cached.clone());
     }
     let forgotten = FORGOTTEN.load(Ordering::SeqCst);
-    let listing = Arc::new(scan(dir)?);
+    let listing = Arc::new(scan(dir, |_| true)?);
     let mut cache = lock(&LISTINGS);
     if cache.len() > 256 {
         cache.clear();
@@ -253,7 +256,11 @@ fn targets(source: &Path, max_age: Duration) -> Option<Targets> {
         return None;
     }
     let dir = listing_dir(source);
-    let mut found = listing(dir, max_age)?;
+    let mut found = if max_age.is_zero() {
+        rapidroom::listing_for(source, dir)?
+    } else {
+        listing(dir, max_age)?
+    };
     if !found
         .owners
         .contains_key(&format!("{name}.xmp").to_lowercase())

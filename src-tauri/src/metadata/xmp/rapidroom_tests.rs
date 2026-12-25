@@ -1126,8 +1126,8 @@ fn external_pick_imports_after_an_explicit_unflag_was_synced() {
     }
 }
 
-#[test]
-fn photos_that_can_have_the_same_xmp_share_its_lock() {
+/// Each photo with the `.xmp` files that can be its own, whichever of the photos are there.
+fn for_photos_with_the_same_start(check: impl Fn(&[&str], &HashMap<String, Vec<String>>)) {
     let names = [
         "IMG.ARW",
         "IMG.JPG",
@@ -1138,21 +1138,56 @@ fn photos_that_can_have_the_same_xmp_share_its_lock() {
         "a.b.jpeg",
         "a.jpeg",
     ];
-    // Any of the photos can be gone while the others are there.
     for present in 1..1usize << names.len() {
         let is_present = |(index, _): &(usize, &&str)| present >> index & 1 == 1;
-        let names = names.iter().enumerate().filter(is_present);
-        for (xmp, photos) in xmp_owners(names.map(|(_, name)| *name)) {
-            for photo in photos {
-                assert_eq!(
-                    rapidroom::xmp_lock_name(Path::new(&photo)),
-                    rapidroom::xmp_lock_name(Path::new(&xmp)),
-                );
-            }
-        }
+        let names: Vec<&str> = names
+            .iter()
+            .enumerate()
+            .filter(is_present)
+            .map(|(_, name)| *name)
+            .collect();
+        check(&names, &xmp_owners(names.iter().copied()));
     }
-    assert_ne!(
-        rapidroom::xmp_lock_name(Path::new("IMG.ARW")),
-        rapidroom::xmp_lock_name(Path::new("IMG_2.ARW")),
-    );
+}
+
+#[test]
+fn photos_that_can_have_the_same_xmp_share_its_lock() {
+    let lock_name = |name: &str| rapidroom::xmp_lock_name(Path::new(name));
+    for_photos_with_the_same_start(|_, owners| {
+        for (xmp, photos) in owners {
+            assert!(photos.iter().all(|name| lock_name(name) == lock_name(xmp)));
+        }
+    });
+    assert_ne!(lock_name("IMG.ARW"), lock_name("IMG_2.ARW"));
+}
+
+#[test]
+fn a_photo_finds_the_same_xmp_without_sorting_out_the_whole_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let xmps = [
+        "IMG.xmp",
+        "IMG.JPG.xmp",
+        "img.ARW.XMP",
+        "IMG_2.xmp",
+        "a.b.xmp",
+        "a.xmp",
+    ];
+    for name in xmps {
+        fs::write(dir.path().join(name), "").unwrap();
+    }
+    for_photos_with_the_same_start(|names, _| {
+        let photos: Vec<_> = names.iter().map(|name| dir.path().join(name)).collect();
+        photos
+            .iter()
+            .for_each(|photo| fs::write(photo, "").unwrap());
+        for photo in &photos {
+            let alone = targets(photo, Duration::ZERO).unwrap();
+            forget_dir(dir.path());
+            let whole = targets(photo, LISTING_TTL).unwrap();
+            assert_eq!((alone.new, alone.existing), (whole.new, whole.existing));
+        }
+        photos
+            .iter()
+            .for_each(|photo| fs::remove_file(photo).unwrap());
+    });
 }

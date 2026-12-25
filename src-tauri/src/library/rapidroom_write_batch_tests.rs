@@ -69,7 +69,7 @@ fn the_opened_photo_is_reported_at_once_and_the_others_together() {
     in_write_pool(|| {
         write_batch(&paths)
             .report_to(Some(page))
-            .for_each_with((), |(), _| std::thread::sleep(Duration::from_millis(2)));
+            .for_each_with((), |(), _| std::thread::sleep(Duration::from_millis(15)));
     });
     let messages: Vec<Vec<String>> = messages.into_iter().collect();
     assert!(messages[0].contains(&paths[1500]));

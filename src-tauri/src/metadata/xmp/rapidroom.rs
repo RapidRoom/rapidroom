@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 #[path = "rapidroom_culling.rs"]
 pub(crate) mod culling;
@@ -63,6 +63,17 @@ pub fn extract_xmp_tags(content: &str) -> Vec<String> {
 pub(super) fn xmp_lock_name(source: &Path) -> String {
     let name = source.file_name().unwrap_or_default().to_string_lossy();
     name.split('.').next().unwrap_or_default().to_lowercase()
+}
+
+/// `dir` as it is now, but only the files that can decide which `.xmp` belongs to `source`. Sorting
+/// out all files of a big folder again for each photo of a batch took longer than writing them (#957).
+pub(super) fn listing_for(source: &Path, dir: &Path) -> Option<Arc<super::Listing>> {
+    let wanted = xmp_lock_name(source);
+    let listing = super::scan(dir, |name| {
+        let start = name.split('.').next().unwrap_or_default();
+        start.eq_ignore_ascii_case(&wanted) || (!start.is_ascii() && start.to_lowercase() == wanted)
+    })?;
+    Some(Arc::new(listing))
 }
 
 /// The Adobe name (`IMG_0001.xmp`) or the darktable name (`IMG_0001.ARW.xmp`).
