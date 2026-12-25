@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
-import { JobKind } from '../../store/useProcessStore';
+import { JobKind, useProcessStore } from '../../store/useProcessStore';
 import { useUIStore } from '../../store/useUIStore';
 import { toast } from 'react-toastify';
 import { type Channel, invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
@@ -845,6 +845,29 @@ it.each(['deleted', 'moved'])(
     expect(error).toHaveBeenCalledWith(expect.stringContaining('just renamed or moved'));
   },
 );
+
+it('a delete confirmed and files pasted after a rename that moved names up go to the photo that was chosen', async () => {
+  mockSlowList([B, RENAMED]);
+  const images = [
+    { from: B, to: RENAMED },
+    { from: A, to: B },
+  ];
+  mockCommand(Invokes.RenameFiles, () => after(1000, () => ({ files: images, images })));
+  mockCommand('paths_on_network_share', () => false);
+  const deleted: unknown[] = [];
+  mockCommand('delete_files_from_disk', (args) => (deleted.push(args!.paths), { notTrashed: [] }));
+  useProcessStore.setState({ copiedFilePaths: [B] });
+  useLibraryStore.setState({ imageList: [{ path: A }, { path: B, flag: ImageFlag.Reject }] as ImageFile[] });
+  useUIStore.setState({ renameTargetPaths: [A, B] });
+  await act(async () => void files.handleSaveRename('B', { groupMode: 'auto', groupSeconds: 1 }));
+  await act(async () => void files.handleDeleteRejected());
+  await wait(100);
+  const { isOpen, onConfirm } = useUIStore.getState().confirmModalState;
+  await wait(6000);
+  await act(async () => void onConfirm?.());
+  await wait(1000);
+  expect([isOpen, deleted, useProcessStore.getState().copiedFilePaths]).toEqual([true, [[RENAMED]], [RENAMED]]);
+});
 
 it('an edit goes with a photo that is renamed when a move of it is refused', async () => {
   mockRename(1000);

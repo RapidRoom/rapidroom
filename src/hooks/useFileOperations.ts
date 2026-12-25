@@ -26,7 +26,7 @@ import type { RenameOptions } from '../utils/batchRename';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
-import { guardPendingValues } from '../utils/rapidroom/pendingValues';
+import { guardPendingValues, namesSince } from '../utils/rapidroom/pendingValues';
 import { noteGonePhotos, trackPhotoMove } from '../utils/filterExitUndo';
 import { pasteFiles } from '../utils/rapidroom/pasteFiles';
 import { holdEditorSaves } from '../utils/editorAutosave';
@@ -246,6 +246,8 @@ export function useFileOperations(
       const { setUI } = useUIStore.getState();
 
       const pathsToDelete = [...paths];
+      // The dialog can stay open while a rename gives these names to other photos.
+      const now = namesSince();
       if (pathsToDelete.length === 0) {
         return;
       }
@@ -302,7 +304,11 @@ export function useFileOperations(
             isOpen: true,
             note: networkNote.trim() || undefined,
             onConfirm: (choice, expectedFiles) =>
-              executeDelete(pathsToDelete, { includeAssociated: false, choice, expectedFiles }),
+              executeDelete(pathsToDelete.map(now), {
+                includeAssociated: false,
+                choice,
+                expectedFiles: expectedFiles.map(now),
+              }),
           },
         });
         return;
@@ -320,7 +326,7 @@ export function useFileOperations(
               : modalMessage) +
             networkNote +
             albumNote,
-          onConfirm: () => executeDelete(pathsToDelete, { includeAssociated: false }),
+          onConfirm: () => executeDelete(pathsToDelete.map(now), { includeAssociated: false }),
           onSecondary: albumId
             ? () =>
                 void removePathsFromAlbum(albumId, pathsToDelete).catch((err) =>
@@ -343,6 +349,7 @@ export function useFileOperations(
   const handleDeleteRejected = useCallback(async () => {
     if (!guardOfflineCommand('delete_files_from_disk') || !guardPendingValues()) return;
     const { imageList } = useLibraryStore.getState();
+    const now = namesSince();
     const rejectedPaths = imageList.filter((image) => image.flag === ImageFlag.Reject).map((image) => image.path);
 
     if (rejectedPaths.length === 0) {
@@ -368,7 +375,7 @@ export function useFileOperations(
           affectedCopyCount > 0
             ? `${deleteMessage}\n\n${t('library.reject.virtualCopiesWarning', { count: affectedCopyCount })}`
             : deleteMessage,
-        onConfirm: () => executeDelete(rejectedPaths, { includeAssociated: false }),
+        onConfirm: () => executeDelete(rejectedPaths.map(now), { includeAssociated: false }),
         title: t('library.reject.deleteTitle'),
       },
     });
@@ -404,8 +411,8 @@ export function useFileOperations(
   const handleSaveRename = useCallback(async (nameTemplate: string, options: RenameOptions) => {
     if (!guardOfflineCommand(Invokes.RenameFiles)) return;
     const { renameTargetPaths, setUI } = useUIStore.getState();
-    if (renameTargetPaths.length > 0 && nameTemplate) await renamePhotos(renameTargetPaths, nameTemplate, options);
     setUI({ renameTargetPaths: [] });
+    if (renameTargetPaths.length > 0 && nameTemplate) await renamePhotos(renameTargetPaths, nameTemplate, options);
   }, []);
 
   const handleRenameFiles = useCallback((paths: Array<string>) => {

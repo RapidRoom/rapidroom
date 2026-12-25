@@ -6,6 +6,7 @@ import UndoToast from '../../components/ui/UndoToast';
 import { requestedImagePath } from '../../hooks/useRapidRoomNavigation';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import { useProcessStore } from '../../store/useProcessStore';
 import { useUIStore } from '../../store/useUIStore';
 import { followProjectRename, photoEditorImage } from '../../store/videoIntegration';
 import { Invokes } from '../../types/invokes';
@@ -89,6 +90,9 @@ const followRename = async (outcome: RenameOutcome, release: () => void) => {
       libraryActivePath: libraryActivePath ? mapPath(libraryActivePath) : null,
       multiSelectedPaths: multiSelectedPaths.map(mapPath),
     });
+    // The files that are cut or copied, and those of a rename dialog that is open.
+    useProcessStore.setState(({ copiedFilePaths }) => ({ copiedFilePaths: copiedFilePaths.map(mapPath) }));
+    useUIStore.setState(({ renameTargetPaths }) => ({ renameTargetPaths: renameTargetPaths.map(mapPath) }));
     await switchEditor();
     release();
   });

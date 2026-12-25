@@ -167,6 +167,7 @@ import { useLibraryActions } from './useLibraryActions';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { sendBatchEdit, startBatchEdit } from '../utils/rapidroom/batchEdits';
+import { namesSince } from '../utils/rapidroom/pendingValues';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
 import type { ParseKeys, TFunction } from 'i18next';
@@ -1245,6 +1246,11 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         finalSelection = multiSelectedPaths;
       }
 
+      // The menu can stay open while a rename gives these names to other photos.
+      const now = namesSince();
+      const executeDelete: typeof props.executeDelete = (paths, options) =>
+        props.executeDelete(paths.map(now), options);
+
       const copyLabel = fileLabel(t, 'copy', finalSelection);
       const renameLabel = fileLabel(t, 'rename', finalSelection);
       const deleteLabel = fileLabel(t, 'delete', finalSelection);
@@ -1318,7 +1324,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                 label: t('contextMenus.thumbnail.confirmDelete'),
                 icon: Check,
                 isDestructive: true,
-                onClick: () => props.executeDelete(finalSelection, { includeAssociated: false }),
+                onClick: () => executeDelete(finalSelection, { includeAssociated: false }),
               },
             ],
           },
@@ -1372,7 +1378,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
             label: t('contextMenus.thumbnail.confirmDeleteVc'),
             icon: Check,
             isDestructive: true,
-            onClick: () => props.executeDelete(finalSelection, { includeAssociated: false }),
+            onClick: () => executeDelete(finalSelection, { includeAssociated: false }),
           },
         ];
       } else if (hasAssociatedFiles) {
@@ -1382,13 +1388,13 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
             label: t('contextMenus.thumbnail.deleteSelected'),
             icon: Check,
             isDestructive: true,
-            onClick: () => props.executeDelete(finalSelection, { includeAssociated: false }),
+            onClick: () => executeDelete(finalSelection, { includeAssociated: false }),
           },
           {
             label: t('contextMenus.thumbnail.deleteAssociated'),
             icon: Check,
             isDestructive: true,
-            onClick: () => props.executeDelete(finalSelection, { includeAssociated: true }),
+            onClick: () => executeDelete(finalSelection, { includeAssociated: true }),
           },
         ];
       } else {
@@ -1398,7 +1404,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
             label: t('contextMenus.thumbnail.confirmDelete'),
             icon: Check,
             isDestructive: true,
-            onClick: () => props.executeDelete(finalSelection, { includeAssociated: false }),
+            onClick: () => executeDelete(finalSelection, { includeAssociated: false }),
           },
         ];
       }
