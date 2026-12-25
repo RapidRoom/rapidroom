@@ -148,6 +148,10 @@ pub fn lock_sidecar(path: &Path) -> std::io::Result<SidecarWriteGuard> {
 // and rollback. Sort physical identities so another process takes OS locks in
 // the same order, including paths reached through symlinks.
 pub fn lock_sidecars(paths: &[PathBuf]) -> std::io::Result<SidecarWriteGuard> {
+    debug_assert!(
+        HELD.with(|held| held.borrow().is_empty()),
+        "a thread that holds a sidecar asks for another one, which can deadlock"
+    );
     let mut targets = Vec::with_capacity(paths.len());
     for path in paths {
         if file_ops::is_card_read_only_path(path) {
