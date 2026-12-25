@@ -9,7 +9,7 @@ fn other_work_gets_its_turn_while_a_batch_runs() {
     let (started, has_started) = channel();
     let (release, released) = channel::<()>();
     let released = Mutex::new(released);
-    let batch = spawn_write_batch(&[], move || {
+    let batch = spawn_write_batch(Vec::new(), move || {
         let paths: Vec<String> = (0..1000).map(|i| format!("/photo-{i}")).collect();
         write_batch(&paths).for_each_with(started, |started, _| {
             let _ = started.send(());
@@ -81,7 +81,7 @@ fn the_opened_photo_is_reported_at_once_and_the_others_together() {
 fn a_command_ends_before_the_next_one_begins() {
     let (started, has_started) = channel();
     let paths: Vec<String> = (0..64).map(|i| format!("/first/{i}")).collect();
-    let first = spawn_write_batch(&[], move || {
+    let first = spawn_write_batch(Vec::new(), move || {
         write_batch(&paths).for_each_with(started, |started, path| {
             let _ = started.send(());
             // The last worker of the command keeps the others waiting for it.
@@ -92,7 +92,7 @@ fn a_command_ends_before_the_next_one_begins() {
     has_started.recv().unwrap();
     let (first_ended, wait_for_first) = channel::<()>();
     let wait_for_first = Mutex::new(wait_for_first);
-    let second = spawn_write_batch(&[], move || {
+    let second = spawn_write_batch(Vec::new(), move || {
         let paths: Vec<String> = (0..64).map(|i| format!("/second/{i}")).collect();
         let in_time = AtomicBool::new(true);
         write_batch(&paths).for_each_with((), |(), _| {
