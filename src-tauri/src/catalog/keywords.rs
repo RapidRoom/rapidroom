@@ -856,13 +856,7 @@ fn remove_keyword(
 
 fn restore_keyword(deleted: DeletedKeyword) -> Result<(), String> {
     let _editing = editing();
-    if !deleted.created.is_empty() {
-        change(|stored| {
-            stored
-                .keywords
-                .retain(|keyword| !deleted.created.contains(&keyword.path))
-        })?;
-    }
+    rapidroom::forget_created(&deleted.created, true)?;
     set_entries(deleted.entries)?;
     let label = deleted
         .photos
@@ -873,6 +867,7 @@ fn restore_keyword(deleted: DeletedKeyword) -> Result<(), String> {
         .unwrap_or_default();
     in_background(label, move |job| {
         let total = deleted.photos.len();
+        let mut skipped = total;
         for (done, (path, keywords, added)) in deleted.photos.iter().enumerate() {
             let (source, sidecar) = parse_virtual_path(path);
             if source.exists() {
@@ -888,6 +883,7 @@ fn restore_keyword(deleted: DeletedKeyword) -> Result<(), String> {
                             }
                         }
                     });
+                skipped -= usize::from(updated.is_ok());
                 match updated {
                     Ok(_) => crate::metadata::xmp::schedule_keyword_rewrite(&source, &sidecar),
                     Err(e) => log::warn!("Keyword restore skipped {}: {}", path, e),
@@ -895,6 +891,7 @@ fn restore_keyword(deleted: DeletedKeyword) -> Result<(), String> {
             }
             job.progress(done + 1, total);
         }
+        rapidroom::finish_restore(&deleted.created, skipped);
     });
     Ok(())
 }

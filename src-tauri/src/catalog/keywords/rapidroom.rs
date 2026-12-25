@@ -141,6 +141,31 @@ pub(super) fn finish_rewrite(moves: &Moves, kept: &[StoredKeyword], skipped: usi
     }
 }
 
+/// Undo of a merge: the entries the merge made leave the list again. One with settings, such as
+/// "private", stays at first, because a photo that can't be reached now keeps the keyword.
+pub(super) fn forget_created(created: &[Vec<String>], keep_settings: bool) -> Result<(), String> {
+    let leaves = |keyword: &StoredKeyword| {
+        created.contains(&keyword.path)
+            && !(keep_settings && keyword.flags != KeywordFlags::default())
+    };
+    if with_store(|stored| !stored.keywords.iter().any(leaves)) {
+        return Ok(());
+    }
+    change(|stored| stored.keywords.retain(|keyword| !leaves(keyword)))
+}
+
+pub(super) fn finish_restore(created: &[Vec<String>], skipped: usize) {
+    if skipped > 0 || has_unread_photos() {
+        return;
+    }
+    if let Err(e) = forget_created(created, false) {
+        log::warn!(
+            "Keyword of an undone merge not removed from the list: {}",
+            e
+        );
+    }
+}
+
 #[cfg(test)]
 #[path = "rapidroom_tests.rs"]
 pub(super) mod tests;

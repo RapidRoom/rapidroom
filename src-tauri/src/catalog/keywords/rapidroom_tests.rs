@@ -191,6 +191,44 @@ fn a_private_keyword_stays_private_while_photos_are_unread() {
     assert!(!stored(&library.old));
 }
 
+/// `<old>` is public here and only `<old>|Anna` is private, so the merge makes a private entry.
+#[test]
+fn undo_of_a_merge_keeps_the_keyword_private_on_photos_it_cannot_reach() {
+    for unplugged in [true, false] {
+        let library = Library::new(if unplugged { "MergeAway" } else { "MergeHere" });
+        let merged = path(&[&library.new, "Anna"]);
+        change(|stored| {
+            stored_entry(stored, &path(&[&library.old])).flags.private = false;
+            stored_entry(stored, &library.old_anna()).flags.private = true;
+            stored_entry(stored, &path(&[&library.new]));
+        })
+        .unwrap();
+        let undo = merge_keyword(
+            path_key(&path(&[&library.old])),
+            path_key(&path(&[&library.new])),
+        )
+        .unwrap();
+        drop(editing());
+        assert_eq!(library.keywords("drive"), std::slice::from_ref(&merged));
+
+        if unplugged {
+            library.unplug();
+        }
+        restore_keyword(undo).unwrap();
+        drop(editing());
+        if unplugged {
+            library.plug_in();
+            assert_eq!(library.keywords("drive"), std::slice::from_ref(&merged));
+            assert!(is_private(&merged));
+        } else {
+            assert_eq!(library.keywords("drive"), [library.old_anna()]);
+            assert!(!stored_paths().contains(&merged));
+        }
+        assert_eq!(library.keywords("here"), [library.old_anna()]);
+        assert!(is_private(&library.old_anna()));
+    }
+}
+
 #[test]
 fn an_unreadable_keyword_list_is_not_taken_for_an_empty_one() {
     let library = Library::new("Unreadable");
