@@ -187,6 +187,37 @@ describe('focus peaking shortcut and focus-map scheduling', () => {
     expect(calls).toHaveLength(2);
   });
 
+  // The display hides a map that was built for other corrections, so a missing key switches peaking off.
+  it.each([
+    { lensMaker: 'Sigma', lensModel: '35mm F1.4 DG DN' },
+    { lensCorrectionMode: 'auto' },
+    { cameraLensCorrectionVersion: 1 },
+    { transformAspect: 10 },
+    { autoLateralCa: true },
+    { guidedPerspective: { enabled: true, lines: [] } },
+  ])('rebuilds the focus map after %o', (change) => {
+    useUIStore.setState({ focusPeaking: true });
+    const image = makeImage('/photos/portrait.nef');
+    function Harness({ adjustments }: { adjustments: Record<string, unknown> }) {
+      useRapidRoomFocusPeaking(image, adjustments, false);
+      return null;
+    }
+    const show = (adjustments: Record<string, unknown>) =>
+      act(() => {
+        root!.render(createElement(Harness, { adjustments }));
+      });
+    show({ ...INITIAL_ADJUSTMENTS, cameraLensCorrectionVersion: 2 });
+    act(() => {
+      vi.advanceTimersByTime(FOCUS_MAP_WARP_DEBOUNCE_MS);
+    });
+    expect(calls).toHaveLength(1);
+    show({ ...INITIAL_ADJUSTMENTS, cameraLensCorrectionVersion: 2, ...change });
+    act(() => {
+      vi.advanceTimersByTime(FOCUS_MAP_WARP_DEBOUNCE_MS);
+    });
+    expect(calls).toHaveLength(2);
+  });
+
   it('skips compute_focus_map when the WGPU renderer is explicitly disabled', () => {
     useSettingsStore.setState({
       appSettings: {

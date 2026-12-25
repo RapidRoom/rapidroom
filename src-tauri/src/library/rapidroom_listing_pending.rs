@@ -265,6 +265,22 @@ pub(crate) fn settle_for_snapshot(images: &mut [ImageFile], previous: &[ImageFil
     }
 }
 
+/// Snapshots saved by 2.6.0 have the label and the keywords only in `tags`.
+pub(crate) fn fill_from_tags(images: &mut [ImageFile]) {
+    for image in images {
+        if image.label.is_some() || !image.keywords.is_empty() {
+            continue;
+        }
+        if let Some(tags) = &image.tags {
+            let mut metadata = crate::metadata::sidecar::ImageMetadata::default();
+            metadata.set_legacy_tags(tags.clone());
+            image.label = metadata.meta.label;
+            image.keywords = metadata.meta.keywords;
+            image.from_ai = metadata.meta.from_ai;
+        }
+    }
+}
+
 #[derive(Deserialize)]
 pub struct ListedFolder {
     path: String,
