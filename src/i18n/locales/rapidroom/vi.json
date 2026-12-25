@@ -473,6 +473,18 @@
     "confirmDelete": "Xoá bản chụp nhanh đã đặt tên này? Trạng thái đã lưu trong đó sẽ bị gỡ bỏ.",
     "delete": "Xoá bản chụp nhanh",
     "initial": "Trạng thái ban đầu",
+    "labels": {
+      "addMask": "Thêm mask: {{name}}",
+      "addPart": "thêm {{name}}",
+      "adjustment": "Điều chỉnh",
+      "cropCleared": "Đã bỏ cắt ảnh",
+      "deleteMask": "Xóa mask: {{name}}",
+      "maskArea": "vùng mask",
+      "more": "(+{{number}} mục khác)",
+      "off": "{{name}}: tắt",
+      "on": "{{name}}: bật",
+      "removePart": "xóa thành phần"
+    },
     "rename": "Đổi tên bản chụp nhanh",
     "save": "Lưu",
     "selectPhoto": "Mở một ảnh trong trình chỉnh sửa để xem lịch sử của ảnh.",

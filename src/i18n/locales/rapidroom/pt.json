@@ -485,6 +485,18 @@
     "confirmDelete": "Excluir este instantâneo nomeado? O estado salvo nele será removido.",
     "delete": "Excluir instantâneo",
     "initial": "Estado inicial",
+    "labels": {
+      "addMask": "Máscara adicionada: {{name}}",
+      "addPart": "adicionado: {{name}}",
+      "adjustment": "Ajuste",
+      "cropCleared": "Recorte removido",
+      "deleteMask": "Máscara excluída: {{name}}",
+      "maskArea": "área da máscara",
+      "more": "(+{{number}} mais)",
+      "off": "{{name}}: desativado",
+      "on": "{{name}}: ativado",
+      "removePart": "componente removido"
+    },
     "rename": "Renomear instantâneo",
     "save": "Salvar",
     "selectPhoto": "Abra uma foto no editor para ver o histórico dela.",

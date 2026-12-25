@@ -449,6 +449,18 @@
     "confirmDelete": "이 이름의 스냅숏을 삭제하시겠습니까? 저장된 상태가 제거됩니다.",
     "delete": "스냅숏 삭제",
     "initial": "초기 상태",
+    "labels": {
+      "addMask": "마스크 추가: {{name}}",
+      "addPart": "{{name}} 추가",
+      "adjustment": "조정",
+      "cropCleared": "자르기 해제",
+      "deleteMask": "마스크 삭제: {{name}}",
+      "maskArea": "마스크 영역",
+      "more": "(외 {{number}}개)",
+      "off": "{{name}}: 꺼짐",
+      "on": "{{name}}: 켜짐",
+      "removePart": "구성 요소 제거"
+    },
     "rename": "스냅숏 이름 바꾸기",
     "save": "저장",
     "selectPhoto": "기록을 보려면 편집기에서 사진을 여세요.",

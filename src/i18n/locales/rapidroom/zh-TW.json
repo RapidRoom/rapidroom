@@ -449,6 +449,18 @@
     "confirmDelete": "要刪除這個具名快照嗎？它儲存的狀態將被移除。",
     "delete": "刪除快照",
     "initial": "初始狀態",
+    "labels": {
+      "addMask": "新增遮色片:{{name}}",
+      "addPart": "新增{{name}}",
+      "adjustment": "調整",
+      "cropCleared": "已清除裁切",
+      "deleteMask": "刪除遮色片:{{name}}",
+      "maskArea": "遮色片區域",
+      "more": "(另外 {{number}} 項)",
+      "off": "{{name}}:關",
+      "on": "{{name}}:開",
+      "removePart": "移除元件"
+    },
     "rename": "重新命名快照",
     "save": "儲存",
     "selectPhoto": "在編輯器中開啟照片即可檢視其歷史記錄。",

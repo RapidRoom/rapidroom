@@ -535,6 +535,18 @@
     "confirmDelete": "هل تريد حذف هذه اللقطة المسماة؟ ستُزال حالتها المحفوظة.",
     "delete": "حذف اللقطة",
     "initial": "الحالة الأولية",
+    "labels": {
+      "addMask": "إضافة قناع: {{name}}",
+      "addPart": "إضافة {{name}}",
+      "adjustment": "تعديل",
+      "cropCleared": "أُلغي الاقتصاص",
+      "deleteMask": "حذف القناع: {{name}}",
+      "maskArea": "منطقة القناع",
+      "more": "(+{{number}} أخرى)",
+      "off": "{{name}}: إيقاف",
+      "on": "{{name}}: تشغيل",
+      "removePart": "إزالة مكوّن"
+    },
     "rename": "إعادة تسمية اللقطة",
     "save": "حفظ",
     "selectPhoto": "افتح صورة في المحرر لعرض سجلها.",

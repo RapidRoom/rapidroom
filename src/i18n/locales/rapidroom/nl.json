@@ -487,6 +487,18 @@
     "confirmDelete": "Deze benoemde momentopname verwijderen? De opgeslagen toestand wordt verwijderd.",
     "delete": "Momentopname verwijderen",
     "initial": "Begintoestand",
+    "labels": {
+      "addMask": "Masker toegevoegd: {{name}}",
+      "addPart": "{{name}} toegevoegd",
+      "adjustment": "Aanpassing",
+      "cropCleared": "Uitsnede verwijderd",
+      "deleteMask": "Masker verwijderd: {{name}}",
+      "maskArea": "maskergebied",
+      "more": "(+{{number}} meer)",
+      "off": "{{name}} uit",
+      "on": "{{name}} aan",
+      "removePart": "onderdeel verwijderd"
+    },
     "rename": "Momentopname hernoemen",
     "save": "Opslaan",
     "selectPhoto": "Open een foto in de editor om de geschiedenis te bekijken.",

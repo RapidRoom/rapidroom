@@ -485,6 +485,18 @@
     "confirmDelete": "Radera den här namngivna ögonblicksbilden? Dess sparade läge tas bort.",
     "delete": "Radera ögonblicksbilden",
     "initial": "Ursprungligt läge",
+    "labels": {
+      "addMask": "Mask tillagd: {{name}}",
+      "addPart": "lade till {{name}}",
+      "adjustment": "Justering",
+      "cropCleared": "Beskärning borttagen",
+      "deleteMask": "Mask borttagen: {{name}}",
+      "maskArea": "maskområde",
+      "more": "(+{{number}} till)",
+      "off": "{{name}} av",
+      "on": "{{name}} på",
+      "removePart": "del borttagen"
+    },
     "rename": "Byt namn på ögonblicksbilden",
     "save": "Spara",
     "selectPhoto": "Öppna ett foto i redigeraren för att se dess historik.",

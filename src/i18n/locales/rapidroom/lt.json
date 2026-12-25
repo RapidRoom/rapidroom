@@ -1297,6 +1297,18 @@
     "confirmDelete": "Ištrinti šią pavadintą momentinę kopiją? Joje išsaugota būsena bus pašalinta.",
     "delete": "Ištrinti momentinę kopiją",
     "initial": "Pradinė būsena",
+    "labels": {
+      "addMask": "Pridėta kaukė: {{name}}",
+      "addPart": "pridėta: {{name}}",
+      "adjustment": "Koregavimas",
+      "cropCleared": "Apkarpymas pašalintas",
+      "deleteMask": "Ištrinta kaukė: {{name}}",
+      "maskArea": "kaukės sritis",
+      "more": "(dar +{{number}})",
+      "off": "{{name}}: išjungta",
+      "on": "{{name}}: įjungta",
+      "removePart": "dalis pašalinta"
+    },
     "rename": "Pervadinti momentinę kopiją",
     "save": "Išsaugoti",
     "selectPhoto": "Atidarykite nuotrauką redaktoriuje, kad matytumėte jos istoriją.",

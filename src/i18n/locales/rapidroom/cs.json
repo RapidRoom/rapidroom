@@ -501,6 +501,18 @@
     "confirmDelete": "Smazat tento pojmenovaný snímek? Jeho uložený stav bude odstraněn.",
     "delete": "Smazat snímek",
     "initial": "Počáteční stav",
+    "labels": {
+      "addMask": "Přidána maska: {{name}}",
+      "addPart": "přidáno: {{name}}",
+      "adjustment": "Úprava",
+      "cropCleared": "Oříznutí zrušeno",
+      "deleteMask": "Odstraněna maska: {{name}}",
+      "maskArea": "oblast masky",
+      "more": "(+{{number}} dalších)",
+      "off": "{{name}}: vypnuto",
+      "on": "{{name}}: zapnuto",
+      "removePart": "část odstraněna"
+    },
     "rename": "Přejmenovat snímek",
     "save": "Uložit",
     "selectPhoto": "Chcete-li zobrazit historii fotky, otevřete ji v Editoru.",

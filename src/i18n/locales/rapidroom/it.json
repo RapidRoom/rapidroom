@@ -486,6 +486,18 @@
     "confirmDelete": "Eliminare questa istantanea con nome? Lo stato salvato verrà rimosso.",
     "delete": "Elimina istantanea",
     "initial": "Stato iniziale",
+    "labels": {
+      "addMask": "Maschera aggiunta: {{name}}",
+      "addPart": "aggiunta: {{name}}",
+      "adjustment": "Regolazione",
+      "cropCleared": "Ritaglio rimosso",
+      "deleteMask": "Maschera eliminata: {{name}}",
+      "maskArea": "area della maschera",
+      "more": "(+{{number}} altre)",
+      "off": "{{name}}: disattivato",
+      "on": "{{name}}: attivo",
+      "removePart": "componente rimosso"
+    },
     "rename": "Rinomina istantanea",
     "save": "Salva",
     "selectPhoto": "Apri una foto nell'editor per vederne la cronologia.",

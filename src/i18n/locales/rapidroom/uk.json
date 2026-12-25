@@ -1311,6 +1311,18 @@
     "delete": "Видалити знімок",
     "steps": "Кроки редагування",
     "initial": "Початковий стан",
+    "labels": {
+      "addMask": "Додано маску: {{name}}",
+      "addPart": "додано: {{name}}",
+      "adjustment": "Корекція",
+      "cropCleared": "Кадрування скинуто",
+      "deleteMask": "Видалено маску: {{name}}",
+      "maskArea": "область маски",
+      "more": "(ще +{{number}})",
+      "off": "{{name}}: вимк.",
+      "on": "{{name}}: увімк.",
+      "removePart": "компонент видалено"
+    },
     "snapshotName": "Назва знімка",
     "save": "Зберегти",
     "cancel": "Скасувати",

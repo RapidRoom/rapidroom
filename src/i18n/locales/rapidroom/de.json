@@ -475,6 +475,18 @@
     "confirmDelete": "Diesen benannten Schnappschuss löschen? Sein gespeicherter Zustand wird entfernt.",
     "delete": "Schnappschuss löschen",
     "initial": "Ausgangszustand",
+    "labels": {
+      "addMask": "Maske hinzugefügt: {{name}}",
+      "addPart": "{{name}} hinzugefügt",
+      "adjustment": "Anpassung",
+      "cropCleared": "Zuschnitt entfernt",
+      "deleteMask": "Maske gelöscht: {{name}}",
+      "maskArea": "Maskenbereich",
+      "more": "(+{{number}} weitere)",
+      "off": "{{name}} aus",
+      "on": "{{name}} ein",
+      "removePart": "Teil entfernt"
+    },
     "rename": "Schnappschuss umbenennen",
     "save": "Speichern",
     "selectPhoto": "Öffne ein Foto im Editor, um seinen Verlauf zu sehen.",
