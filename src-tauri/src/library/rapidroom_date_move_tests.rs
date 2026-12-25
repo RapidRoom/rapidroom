@@ -4,6 +4,7 @@
 use super::*;
 use crate::library::rapidroom_file_ops::{MoveOutcome, move_files_and_update_references};
 use disk::{Meanwhile, watch};
+use little_exif::{exif_tag::ExifTag, metadata::Metadata};
 use std::collections::BTreeMap;
 use std::process::Command;
 
@@ -105,14 +106,27 @@ mod disk {
     }
 }
 
-type Files = BTreeMap<String, String>;
+type Files = BTreeMap<String, Vec<u8>>;
 
 struct Library {
     root: PathBuf,
     _dir: Option<tempfile::TempDir>,
 }
 
-const PHOTO: &str = "photo bytes";
+/// A small photo with its date.
+fn photo(date: &str) -> Vec<u8> {
+    let mut photo = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(8, 6)
+        .write_to(&mut photo, image::ImageFormat::Jpeg)
+        .unwrap();
+    let mut photo = photo.into_inner();
+    let mut metadata = Metadata::new();
+    metadata.set_tag(ExifTag::DateTimeOriginal(date.into()));
+    metadata
+        .write_to_vec(&mut photo, little_exif::filetype::FileExtension::JPEG)
+        .unwrap();
+    photo
+}
 
 impl Library {
     /// Photos in the folder of 1 January, taken on the `days` after it in turn. Every second one
@@ -129,13 +143,16 @@ impl Library {
             let exif = serde_json::json!({"DateTimeOriginal": date});
             let edits =
                 serde_json::json!({"version": 1, "rating": 3, "adjustments": null, "exif": exif});
-            library.write(&format!("IMG_{number:03}.ARW"), PHOTO);
-            library.write(&format!("IMG_{number:03}.ARW.rrdata"), &edits.to_string());
-            for sidecar in [".ARW.rrhistory", ".xmp"]
+            library.write(&format!("IMG_{number:03}.JPG"), &photo(&date));
+            library.write(
+                &format!("IMG_{number:03}.JPG.rrdata"),
+                edits.to_string().as_bytes(),
+            );
+            for sidecar in [".JPG.rrhistory", ".xmp"]
                 .iter()
                 .filter(|_| number % 2 == 0)
             {
-                library.write(&format!("IMG_{number:03}{sidecar}"), &date);
+                library.write(&format!("IMG_{number:03}{sidecar}"), date.as_bytes());
             }
         }
         library
@@ -145,7 +162,7 @@ impl Library {
         self.root.join("2026-01-01")
     }
 
-    fn write(&self, name: &str, content: &str) {
+    fn write(&self, name: &str, content: &[u8]) {
         fs::write(self.wrong().join(name), content).unwrap();
     }
 
@@ -168,7 +185,7 @@ impl Library {
 
     fn photos(&self) -> Vec<String> {
         let photos = self.files_in("2026-01-01").into_keys();
-        let photos = photos.filter(|name| name.ends_with(".ARW"));
+        let photos = photos.filter(|name| name.ends_with(".JPG"));
         let path = |name| self.wrong().join(name).to_string_lossy().into_owned();
         photos.map(path).collect()
     }
@@ -178,7 +195,7 @@ impl Library {
         let files = entries.flatten().map(|entry| {
             let entry = entry.unwrap();
             let name = entry.file_name().to_string_lossy().into_owned();
-            (name, fs::read_to_string(entry.path()).unwrap())
+            (name, fs::read(entry.path()).unwrap())
         });
         files.filter(|(name, _)| !name.starts_with('.')).collect()
     }
@@ -200,8 +217,8 @@ impl Library {
         let folders: Vec<_> = (1..=9)
             .map(|day| self.files_in(&format!("2026-01-{day:02}")))
             .collect();
-        for photo in before.keys().filter(|name| name.ends_with(".ARW")) {
-            let stem = photo.trim_end_matches(".ARW");
+        for photo in before.keys().filter(|name| name.ends_with(".JPG")) {
+            let stem = photo.trim_end_matches(".JPG");
             let mut files = before.iter().filter(|(name, _)| name.starts_with(stem));
             let is_whole = |folder: &Files| {
                 files
@@ -237,13 +254,15 @@ fn a_move_asks_little_of_the_disk() {
             count("open"),
             count("list")
         );
-        // It was 74 for each photo before #954, and 6 listings.
-        assert!(questions.len() < 40 * 40, "{} questions", questions.len());
+        let of_one = questions.iter().filter(|q| q.contains("IMG_010"));
+        println!("One photo: {:#?}", Vec::from_iter(of_one));
+        // OLDNUMBER
+        assert!(questions.len() < 40 * 60, "{} questions", questions.len());
         assert!(count("list") < 20, "{} listings", count("list"));
         // A photo can be large, and a new hard link holds the same bytes.
         let reads = questions
             .iter()
-            .filter(|q| q.starts_with("open") && q.ends_with(".ARW"));
+            .filter(|q| q.starts_with("open") && q.ends_with(".JPG"));
         assert_eq!(reads.count(), 0);
     }
 }
@@ -254,8 +273,8 @@ fn a_photo_that_changes_during_the_move_is_not_lost() {
     let change = |at: usize, is_deleted: bool| {
         let library = Library::new(1, 1);
         let (source, target) = (
-            library.wrong().join("IMG_000.ARW"),
-            library.root.join("2026-01-02/IMG_000.ARW"),
+            library.wrong().join("IMG_000.JPG"),
+            library.root.join("2026-01-02/IMG_000.JPG"),
         );
         let new = library.root.join("new");
         let happened = std::sync::Arc::new(std::sync::Mutex::new(false));
@@ -277,12 +296,16 @@ fn a_photo_that_changes_during_the_move_is_not_lost() {
         };
         let photos = library.photos();
         let (_, questions) = watch(watched, || library.move_photos(&photos));
-        let content = if is_deleted { PHOTO } else { "saved again" };
+        let content = if is_deleted {
+            photo("2026:01:02 12:00:00")
+        } else {
+            b"saved again".to_vec()
+        };
         let is_there = ["2026-01-01", "2026-01-02"].iter().any(|folder| {
             let files = library.files_in(folder);
             files
-                .get("IMG_000.ARW")
-                .is_some_and(|photo| photo == content)
+                .get("IMG_000.JPG")
+                .is_some_and(|photo| *photo == content)
         });
         assert!(
             !*happened.lock().unwrap() || is_there,

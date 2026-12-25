@@ -87,7 +87,7 @@ impl FolderListing {
 }
 
 /// From this many photos on, listing the target folder is cheaper than asking for each name.
-const MANY: usize = 10;
+const MANY: usize = 5;
 
 /// Tells which names in a target folder are certainly free, without asking the disk for each. The
 /// move itself never replaces a file, whatever this says.
