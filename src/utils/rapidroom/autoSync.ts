@@ -112,7 +112,7 @@ export const syncToSelection = (
   if (Object.keys(changes).length > 0) {
     step ??= { id: nextBatchId(), paths: [], count: 0, forgotten: timesForgotten() };
     step.paths = [...new Set([...step.paths, ...paths])];
-    if (selectedImage) setSyncSource(step.id, selectedImage.path);
+    if (selectedImage) setSyncSource(step.id, selectedImage.path, step);
     send(step, paths, copyLensPolicyVersion(to, changes));
     if (base >= 0 && historyIndex - base > (history[historyIndex] === to ? 1 : 0)) joinSteps(history[base], to);
   }

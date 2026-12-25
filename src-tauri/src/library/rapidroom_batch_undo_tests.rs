@@ -1,7 +1,7 @@
 use super::*;
-use crate::library::rapidroom_history::read_history;
+use crate::library::rapidroom_history::{history_path, read_history};
 use crate::library::sidecars::{apply_adjustments_to_path, reset_adjustments_for_path};
-use crate::metadata::sidecar::{apply_user_rating, update_sidecar_file};
+use crate::metadata::sidecar::{apply_user_rating, update_sidecar, update_sidecar_file};
 use serde_json::json;
 use std::fs;
 use std::path::PathBuf;
@@ -474,4 +474,69 @@ fn a_failed_save_does_not_make_a_later_edit_part_of_the_batch() {
     });
     assert_eq!(swap(112, true).skipped, 1);
     assert_eq!(shots.read(0)["adjustments"]["exposure"], 2.0);
+}
+
+#[test]
+fn earlier_edits_follow_photos_that_swap_their_names() {
+    let edited = |exposure: f64| {
+        Some(json!({"version": 1, "rating": 0, "adjustments": {"exposure": exposure}}))
+    };
+    let shots = Shots::new(&[edited(1.0), edited(2.0)]);
+    // Both look the same after it, so only their names tell them apart.
+    shots.paste(938, json!({"exposure": 3.0}));
+    let [first, second] = [shots.sidecar(0), shots.sidecar(1)];
+    let spare = first.with_extension("spare");
+    fs::rename(&first, &spare).unwrap();
+    fs::rename(&second, &first).unwrap();
+    fs::rename(&spare, &second).unwrap();
+    let [a, b] = [shots.paths[0].clone(), shots.paths[1].clone()];
+    follow_rename(&HashMap::from([(a.clone(), b.clone()), (b, a)]));
+    assert_eq!(swap(938, true).restored.len(), 2);
+    assert_eq!(shots.read(0)["adjustments"]["exposure"], 2.0);
+    assert_eq!(shots.read(1)["adjustments"]["exposure"], 1.0);
+}
+
+/// Another photo had the name before and is in another folder now.
+#[test]
+fn earlier_edits_come_back_when_a_photo_got_a_name_that_was_free_by_then() {
+    let edited = |exposure: f64| {
+        Some(json!({"version": 1, "rating": 0, "adjustments": {"exposure": exposure}}))
+    };
+    let shots = Shots::new(&[edited(1.0), edited(2.0)]);
+    shots.paste(939, json!({"exposure": 3.0}));
+    let [a, b] = [shots.paths[0].clone(), shots.paths[1].clone()];
+    follow_rename(&HashMap::from([(a.clone(), b.clone())]));
+    follow_rename(&HashMap::from([(b, a)]));
+    assert_eq!(swap(939, true).restored.len(), 2);
+    assert_eq!(shots.read(0)["adjustments"]["exposure"], 1.0);
+    assert_eq!(shots.read(1)["adjustments"]["exposure"], 2.0);
+}
+
+#[test]
+fn a_mask_that_a_late_ai_result_replaces_is_kept_also_after_a_rename() {
+    for (id, is_renamed) in [(9410, false), (9411, true)] {
+        let adjustments = json!({"exposure": 1.0, "masks": large_masks("before")});
+        let mut shots = Shots::new(&[Some(json!({"version": 1, "adjustments": adjustments}))]);
+        shots.paste(id, json!({"exposure": 2.0}));
+        let history = |shots: &Shots| history_path(&shots.sidecar(0));
+        fs::remove_file(history(&shots)).unwrap();
+        if is_renamed {
+            let old = (shots.paths[0].clone(), shots.sidecar(0));
+            shots.paths[0] = old.0.replace("photo0", "renamed");
+            fs::rename(&old.0, &shots.paths[0]).unwrap();
+            fs::rename(&old.1, shots.sidecar(0)).unwrap();
+            follow_rename(&HashMap::from([(old.0, shots.paths[0].clone())]));
+        }
+
+        let pasted = shots.read(0)["adjustments"].clone();
+        let (source, sidecar) = parse_virtual_path(&shots.paths[0]);
+        update_sidecar(&sidecar, &source, |metadata| {
+            metadata.adjustments["masks"] = large_masks("after");
+        })
+        .unwrap();
+        follow_ai_result(&shots.paths[0], &pasted, &shots.read(0)["adjustments"]);
+
+        assert_eq!(swap(id, true).restored.len(), 1, "renamed: {is_renamed}");
+        assert_eq!(shots.read(0)["adjustments"], adjustments);
+    }
 }

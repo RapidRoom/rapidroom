@@ -664,6 +664,13 @@
       "undo": {
         "photosGone": "{{action}}：写真は移動または削除されています"
       }
+    },
+    "renameSteps": {
+      "changed": "その後ファイルが変更されたため、そのままにしました: {{names}}",
+      "gone": "見つかりません: {{names}}",
+      "moveByDate_other": "{{count}} 枚の写真を日付フォルダに移動",
+      "rename_other": "{{count}} 枚の写真の名前を変更",
+      "taken": "名前が使用されているため、そのままにしました: {{names}}"
     }
   },
   "lightroomWorkspace": {

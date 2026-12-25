@@ -115,6 +115,7 @@ beforeEach(async () => {
   }
   root = createRoot(document.createElement('div'));
   await act(async () => root.render(createElement(Harness)));
+  useUIStore.setState({ imageSelectHandler: navigation.handleImageSelect, libraryRefreshHandler: refresh });
 });
 
 afterEach(async () => {

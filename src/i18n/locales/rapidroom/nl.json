@@ -699,6 +699,15 @@
       "undo": {
         "photosGone": "{{action}}: de foto’s zijn verplaatst of verwijderd"
       }
+    },
+    "renameSteps": {
+      "changed": "Ongewijzigd gelaten, omdat het bestand sindsdien is gewijzigd: {{names}}",
+      "gone": "Bestaat niet meer: {{names}}",
+      "moveByDate_one": "{{count}} foto naar de datummap verplaatsen",
+      "moveByDate_other": "{{count}} foto's naar hun datummappen verplaatsen",
+      "rename_one": "Naam van {{count}} foto wijzigen",
+      "rename_other": "Naam van {{count}} foto's wijzigen",
+      "taken": "Ongewijzigd gelaten, omdat de naam al bestaat: {{names}}"
     }
   },
   "lightroomWorkspace": {

@@ -1004,6 +1004,9 @@ fn move_files_locked(
 #[path = "rapidroom_move_undo.rs"]
 pub mod move_undo;
 
+#[path = "rapidroom_rename_undo.rs"]
+pub mod rename_undo;
+
 #[path = "rapidroom_move_sidecars.rs"]
 mod move_sidecars;
 
@@ -1486,7 +1489,7 @@ pub fn rename_files(
         &options.unwrap_or_default(),
         Some(&intent_path),
     )?;
-    recover_rename(&app_handle, &intent_path)
+    finish_rename(&app_handle, &intent_path, &outcome)
         .map_err(|e| format!("Files were renamed but reference updates could not finish: {e}"))?;
     Ok(outcome)
 }
@@ -1529,7 +1532,7 @@ pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> 
     recover_rename(&app_handle, &intent_path)?;
     let outcome =
         undo_from_journal_with_intent(&rename_journal_path(&app_handle)?, Some(&intent_path))?;
-    recover_rename(&app_handle, &intent_path)
+    finish_rename(&app_handle, &intent_path, &outcome)
         .map_err(|e| format!("Files were restored but reference updates could not finish: {e}"))?;
     Ok(outcome)
 }
@@ -1591,6 +1594,16 @@ fn note_rename_paths_moved(outcome: &RenameOutcome) {
         .map(|change| (PathBuf::from(&change.from), PathBuf::from(&change.to)))
         .collect();
     crate::catalog::index::note_paths_moved(&moves);
+}
+
+fn finish_rename(
+    app_handle: &AppHandle,
+    intent_path: &Path,
+    outcome: &RenameOutcome,
+) -> Result<(), String> {
+    recover_rename(app_handle, intent_path)?;
+    crate::library::rapidroom_batch_undo::follow_rename(&outcome.image_map());
+    Ok(())
 }
 
 fn recover_rename(app_handle: &AppHandle, intent_path: &Path) -> Result<usize, String> {

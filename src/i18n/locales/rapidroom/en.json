@@ -637,6 +637,15 @@
       "undo": {
         "photosGone": "{{action}}: the photos were moved or deleted"
       }
+    },
+    "renameSteps": {
+      "changed": "Left as it is, because the file changed since: {{names}}",
+      "gone": "No longer there: {{names}}",
+      "moveByDate_one": "Move {{count}} photo to its date folder",
+      "moveByDate_other": "Move {{count}} photos to their date folders",
+      "rename_one": "Rename {{count}} photo",
+      "rename_other": "Rename {{count}} photos",
+      "taken": "Left as it is, because the name is taken: {{names}}"
     }
   },
   "modals": {

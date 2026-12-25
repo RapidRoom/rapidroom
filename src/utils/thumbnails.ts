@@ -148,6 +148,24 @@ export const clearThumbnailQueue = () => {
   invoke('update_thumbnail_queue', { paths: [] }).catch(console.error);
 };
 
+const omit = <T>(values: Record<string, T>, keys: Set<string>) =>
+  Object.fromEntries(Object.entries(values).filter(([key]) => !keys.has(key)));
+
+/** For names that a rename gave or took away: what is known under them can belong to another photo. */
+export const forgetNames = (paths: string[]) => {
+  const names = new Set(paths);
+  for (const known of [generated, pending, retried, exifRequested, sortExifRequested])
+    names.forEach((name) => known.delete(name));
+  useProcessStore.getState().setProcess(({ thumbnails, mediumThumbnails }) => ({
+    thumbnails: omit(thumbnails, names),
+    mediumThumbnails: omit(mediumThumbnails, names),
+  }));
+  useLibraryStore.getState().setLibrary(({ exifByPath, exifSortValues }) => ({
+    exifByPath: omit(exifByPath, names),
+    exifSortValues: omit(exifSortValues, names),
+  }));
+};
+
 export const forgetThumbnails = () => {
   clearThumbnailQueue();
   useProcessStore.getState().setProcess({ thumbnails: {}, mediumThumbnails: {} });
