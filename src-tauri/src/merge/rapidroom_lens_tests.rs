@@ -169,6 +169,12 @@ fn a_lens_that_lensfun_knows_without_distortion_keeps_the_stored_one() {
         named.lens.as_ref().unwrap().distortion,
         unknown.lens.as_ref().unwrap().distortion
     );
+    let shown = directory.path().join("unknown.dng");
+    let shown = crate::adjustments::lens_correction::lens_correction_info(
+        shown.to_str().unwrap().into(),
+        auto.clone(),
+    );
+    assert_eq!(shown.unwrap().model, "No Such Lens 1mm");
     let models = [&named, &unknown].map(|p| WarpModel::new(p, size.0 as u32, size.1 as u32));
     assert_eq!(
         models[0].source_point(20.0, 30.0),
