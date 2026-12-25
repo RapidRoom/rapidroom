@@ -544,6 +544,17 @@ it('after an undo of a swap that broke off, no older step is left that would rea
   expect(flags).toEqual({});
 });
 
+it('a move to date folders whose undo broke off is not skipped alone', async () => {
+  flagStep('/p/a');
+  Object.assign(dates, { a: '2025' });
+  await moveByDate('/p/a');
+  mockCommand(Invokes.PhotoStamps, () => Promise.reject(new Error('taking too long')));
+  await undoLibraryChange();
+  expect(pressToast()).toBe('library.navigator.undo.forget');
+  await undoLibraryChange();
+  expect(flags).toEqual({});
+});
+
 it('a step that moves no files can be skipped alone', async () => {
   flagStep('/p/a');
   recordLibraryChange({ label: 'stuck', undo: async () => false, redo: async () => true });

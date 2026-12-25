@@ -982,6 +982,9 @@ mod failure_tests {
         let paths: Vec<PathBuf> = ["a.jpg", "b.jpg", "c.jpg"]
             .map(|n| f.library.join(n))
             .into();
+        for path in &paths {
+            std::fs::write(path, b"photo").unwrap();
+        }
         let (_, first) = parse_virtual_path(&paths[0].to_string_lossy());
         let original = b"{\"version\":1, \"rating\":5, \"adjustments\":null}";
         std::fs::write(&first, original).unwrap();
