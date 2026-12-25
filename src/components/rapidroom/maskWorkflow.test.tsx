@@ -91,7 +91,7 @@ const foldButton = () => container.querySelector<HTMLButtonElement>('button[aria
 const rows = () => container.querySelector<HTMLElement>('[data-testid="pinned-mask-list-rows"]');
 
 describe('pinned mask list', () => {
-  it('keeps the list in a sticky frame with its own capped scroll', async () => {
+  it('keeps the list outside the scrolling sections, with its own capped scroll', async () => {
     seedMasks();
     await mount();
     const list = rows();
@@ -101,12 +101,30 @@ describe('pinned mask list', () => {
     expect(list!.className).toContain('overflow-y-auto');
     expect(list!.style.maxHeight).not.toBe('');
     const frame = list!.parentElement!;
-    expect(frame.className).toContain('sticky');
-    expect(frame.className).toContain('top-0');
-    // The frame is a child of the panel's scroll container, so it sticks while the sections scroll.
-    expect(frame.parentElement!.className).toContain('overflow-y-auto');
-    // The mask's sections are outside the capped list.
-    expect(list!.textContent).not.toContain('editor.masks.maskAdjustmentsTitle');
+    // Positioned, the frame turns partly black in WebKit and the rows jump to the top after a drop.
+    for (const el of [frame, list!]) expect(el.className).not.toMatch(/\b(sticky|relative|absolute|fixed)\b/);
+    const sections = [...frame.parentElement!.children].find((el) =>
+      el.textContent!.includes('editor.masks.maskAdjustmentsTitle'),
+    )!;
+    expect(sections).not.toBe(frame);
+    expect(sections.className).toContain('overflow-y-auto');
+  });
+
+  it('lets the tool tiles and the sections scroll together once no mask is left', async () => {
+    seedMasks();
+    await mount();
+    await act(async () =>
+      useEditorStore.setState((s) => ({
+        adjustments: { ...s.adjustments, masks: [] },
+        activeMaskContainerId: null,
+        activeMaskId: null,
+      })),
+    );
+    const title = [...container.querySelectorAll('*')].find(
+      (el) => !el.children.length && el.textContent === 'editor.masks.maskAdjustmentsTitle',
+    )!;
+    expect(title.parentElement!.className).not.toContain('overflow-y-auto');
+    expect(title.parentElement!.parentElement!.className).toContain('overflow-y-auto');
   });
 
   it('folds to one line naming what is being edited, and remembers it', async () => {

@@ -108,7 +108,7 @@ import { useEditorStore } from '../../../store/useEditorStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useBrushModes, useMaskCutout, useMaskTypes } from '../../../store/videoIntegration';
 import ToolTile, { ToolTileOverlay } from '../../ui/ToolTile';
-import PinnedMaskList, { PINNED_MASK_LIST_CLASS } from '../../rapidroom/PinnedMaskList';
+import PinnedMaskList, { MASK_SECTIONS_CLASS, PINNED_MASK_LIST_CLASS } from '../../rapidroom/PinnedMaskList';
 import { useMaskRowHover } from '../../../hooks/rapidroom/useMaskRowHover';
 import { useMaskOverlayAutoOff } from '../../../hooks/rapidroom/useMaskOverlayAutoOff';
 import { joinGlyph, nextJoinMode } from '../../../utils/rapidroom/maskJoin';
@@ -1359,12 +1359,12 @@ function MasksPanelContent() {
               <AnimatePresence>
                 {isSettingsPanelEverOpened && (
                   <motion.div
-                    layout
+                    layout="position"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.2, ease: 'easeOut' }}
-                    className="grow shrink-0"
+                    className={adjustments.masks?.length ? MASK_SECTIONS_CLASS : 'grow shrink-0'}
                   >
                     <Text variant={TextVariants.heading} className="mb-2">
                       {t('editor.masks.maskAdjustmentsTitle')}
