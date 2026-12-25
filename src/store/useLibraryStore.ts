@@ -37,7 +37,7 @@ export interface SimilaritySearch {
   weak: boolean;
 }
 
-interface LibraryGridLayout {
+export interface LibraryGridLayout {
   rows: Array<{ type: string; images?: ImageFile[]; justifiedWidths?: number[] }>;
   itemWidth: number;
   gap: number;
@@ -99,7 +99,6 @@ interface LibraryState {
   libraryScrollTop: number;
   listColumnWidths: ColumnWidths;
   libraryGridLayout: LibraryGridLayout | null;
-  libraryGridRows: Array<Array<{ path: string; center: number }>>;
 
   // Navigation History
   navHistory: NavHistoryItem[];
@@ -107,7 +106,6 @@ interface LibraryState {
 
   // Actions
   setLibrary: (updater: Partial<LibraryState> | ((state: LibraryState) => Partial<LibraryState>)) => void;
-  clearSelection: () => void;
   setFilterCriteria: (criteria: Partial<FilterCriteria> | ((prev: FilterCriteria) => FilterCriteria)) => void;
   setSearchCriteria: (criteria: Partial<SearchCriteria> | ((prev: SearchCriteria) => SearchCriteria)) => void;
   setSortCriteria: (criteria: Partial<SortCriteria> | ((prev: SortCriteria) => SortCriteria)) => void;
@@ -160,7 +158,6 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   isViewLoading: false,
   libraryScrollTop: 0,
   libraryGridLayout: null,
-  libraryGridRows: [],
   listColumnWidths: {
     thumbnail: 4,
     name: 20,
@@ -177,8 +174,6 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   navIndex: -1,
 
   setLibrary: (updater) => set((state) => (typeof updater === 'function' ? updater(state) : updater)),
-
-  clearSelection: () => set({ multiSelectedPaths: [], libraryActivePath: null }),
 
   setFilterCriteria: (criteria) =>
     set((state) => ({

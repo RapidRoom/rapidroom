@@ -341,9 +341,7 @@
         "componentPropertiesTitle": "Opções: {{name}}",
         "maskPropertiesTitle": "Máscara",
         "refineEdge": "Refinar borda",
-        "refineEdgeTooltip": "Ajusta a borda de toda a máscara às bordas da foto. 0 desativa.",
-        "showOverlay": "Mostrar sobreposição",
-        "showOverlayTooltip": "Pinta a máscara sobre a foto (O). Mover um dos controles da máscara a oculta para você ver a edição; redefini-los a mostra novamente."
+        "refineEdgeTooltip": "Ajusta a borda de toda a máscara às bordas da foto. 0 desativa."
       },
       "brush": {
         "smart": "Inteligente"

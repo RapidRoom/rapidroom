@@ -330,9 +330,7 @@
       },
       "settings": {
         "refineEdge": "Tinh chỉnh cạnh",
-        "refineEdgeTooltip": "Khớp cạnh của toàn bộ mặt nạ với các cạnh trong ảnh. 0 là tắt.",
-        "showOverlay": "Hiện lớp phủ",
-        "showOverlayTooltip": "Tô mask lên ảnh (O). Kéo một thanh trượt của mask sẽ ẩn lớp tô để bạn thấy chỉnh sửa; đặt lại các thanh đó thì lớp tô hiện lại."
+        "refineEdgeTooltip": "Khớp cạnh của toàn bộ mặt nạ với các cạnh trong ảnh. 0 là tắt."
       },
       "brush": {
         "smart": "Thông minh"

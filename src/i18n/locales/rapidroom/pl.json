@@ -351,9 +351,7 @@
         "componentPropertiesTitle": "Opcje: {{name}}",
         "maskPropertiesTitle": "Opcje maski",
         "refineEdge": "Popraw krawędź",
-        "refineEdgeTooltip": "Dopasowuje krawędź całej maski do krawędzi na zdjęciu. 0 wyłącza.",
-        "showOverlay": "Pokaż nakładkę",
-        "showOverlayTooltip": "Maluje maskę na zdjęciu (O). Poruszenie jednym z suwaków maski ukrywa ją, aby było widać edycję; zresetowanie suwaków pokazuje ją ponownie."
+        "refineEdgeTooltip": "Dopasowuje krawędź całej maski do krawędzi na zdjęciu. 0 wyłącza."
       },
       "brush": {
         "smart": "Inteligentny"

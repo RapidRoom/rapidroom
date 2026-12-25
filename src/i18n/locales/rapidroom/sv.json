@@ -346,9 +346,7 @@
         "componentPropertiesTitle": "{{name}}: val",
         "maskPropertiesTitle": "Maskval",
         "refineEdge": "Förfina kant",
-        "refineEdgeTooltip": "Anpassar hela maskens kant till kanterna i fotot. 0 är av.",
-        "showOverlay": "Visa överlägg",
-        "showOverlayTooltip": "Måla masken över fotot (O). När du flyttar ett av maskens reglage döljs den så att du ser ändringen; när reglagen återställs visas den igen."
+        "refineEdgeTooltip": "Anpassar hela maskens kant till kanterna i fotot. 0 är av."
       }
     },
     "metadata": {

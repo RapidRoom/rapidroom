@@ -313,9 +313,7 @@
       },
       "settings": {
         "refineEdge": "调整边缘",
-        "refineEdgeTooltip": "让整个蒙版的边缘贴合照片中的边缘。0 为关闭。",
-        "showOverlay": "显示叠加",
-        "showOverlayTooltip": "将蒙版叠加显示在照片上（O）。移动该蒙版的滑块时蒙版会隐藏，以便查看编辑效果；重置滑块后再次显示。"
+        "refineEdgeTooltip": "让整个蒙版的边缘贴合照片中的边缘。0 为关闭。"
       }
     },
     "metadata": {

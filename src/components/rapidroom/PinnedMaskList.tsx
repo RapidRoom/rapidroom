@@ -32,10 +32,12 @@ const writeFolded = (folded: boolean) => {
 export default function PinnedMaskList({
   title,
   editing,
+  actions,
   children,
 }: {
   title: string;
   editing: string | null;
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -48,28 +50,31 @@ export default function PinnedMaskList({
 
   return (
     <>
-      <button
-        type="button"
-        className="flex items-center gap-1 w-full min-w-0 mb-2 text-left"
-        aria-expanded={!folded}
-        data-tooltip={folded ? t('editor.masks.list.unfold') : t('editor.masks.list.fold')}
-        onClick={(e) => {
-          e.stopPropagation();
-          toggle();
-        }}
-      >
-        <Text as="span" color={TextColors.secondary} className="shrink-0 flex">
-          {folded ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-        </Text>
-        <Text as="span" variant={TextVariants.heading} className="shrink-0">
-          {title}
-        </Text>
-        {folded && editing && (
-          <Text as="span" color={TextColors.secondary} className="truncate min-w-0">
-            {`· ${editing}`}
+      <div className="group flex items-center gap-2 mb-2">
+        <button
+          type="button"
+          className="flex items-center gap-1 flex-1 min-w-0 text-left"
+          aria-expanded={!folded}
+          data-tooltip={folded ? t('editor.masks.list.unfold') : t('editor.masks.list.fold')}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggle();
+          }}
+        >
+          <Text as="span" color={TextColors.secondary} className="shrink-0 flex">
+            {folded ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
           </Text>
-        )}
-      </button>
+          <Text as="span" variant={TextVariants.heading} className="shrink-0">
+            {title}
+          </Text>
+          {folded && editing && (
+            <Text as="span" color={TextColors.secondary} className="truncate min-w-0">
+              {`· ${editing}`}
+            </Text>
+          )}
+        </button>
+        {actions}
+      </div>
       {!folded && (
         <div
           data-testid="pinned-mask-list-rows"

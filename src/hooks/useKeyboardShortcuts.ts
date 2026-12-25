@@ -4,6 +4,7 @@ import { toast } from 'react-toastify';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ImageFile, ImageFlag } from '../types/library';
 import { Panel } from '../types/ui';
+import { MAX_BRUSH_SIZE } from '../utils/maskUtils';
 import { ExifOverlay, LibraryDisplayMode, LibraryViewMode } from '../types/settings';
 import { ToolType } from '../types/masks';
 import { comboCandidates, comboMapFor, refreshKeyboardLayout, speedEditKeyCode } from '../utils/keyboardUtils';
@@ -14,7 +15,7 @@ import {
   getZoomPercent,
   useEditorStore,
 } from '../store/useEditorStore';
-import { useLibraryStore } from '../store/useLibraryStore';
+import { LibraryGridLayout, useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import {
   isPanelVisible,
@@ -50,7 +51,7 @@ import {
 } from '../store/videoIntegration';
 import { deleteActivePenPoint, hasActivePenPoint } from '../components/panel/editor/overlays/ShapeMaskOverlay';
 import { shortcutTargets, toggleSetKeyword } from '../store/useOrganizeStore';
-import { targetAlbumId } from '../store/useNavigatorStore';
+import { isPathsViewId, targetAlbumId } from '../store/useNavigatorStore';
 import { addToAlbum } from '../utils/libraryOps';
 import { isImmichAlbumId } from '../utils/immichApi';
 import { toggleFocusPeaking } from './useRapidRoomFocusPeaking';
@@ -201,14 +202,15 @@ export const useKeyboardShortcuts = ({
 
     const { appSettings, osPlatform } = useSettingsStore.getState();
     const comboMap = comboMapFor('photo', appSettings?.keybinds, osPlatform);
+    const masksComboMap = comboMapFor('masks', appSettings?.keybinds, osPlatform);
     const matchVideoShortcut = videoShortcutMatcher(appSettings?.keybinds, osPlatform);
     const videoShortcut = (e: KeyboardEvent, s: StoreState) =>
       s.ui.activeView === 'editor' ? matchVideoShortcut(e) : null;
 
     const selectAdjacentImage = (s: StoreState, direction: number) => {
-      const currentIndex = getPreviewIndex(s);
-      if (currentIndex === -1) return;
       const list = sortedListRef.current;
+      const listIndex = getPreviewIndex(s);
+      const currentIndex = listIndex === -1 && direction < 0 ? 0 : listIndex;
       for (let step = 1; step < list.length; step++) {
         const { path } = list[(currentIndex + direction * step + list.length * step) % list.length];
         if (!canOpenInEditor(path)) continue;
@@ -1101,6 +1103,14 @@ export const useKeyboardShortcuts = ({
           void addToAlbum(targetAlbumId(), shortcutTargets(), true);
         },
       },
+      toggle_mask_overlay: {
+        shouldFire: (s: StoreState) =>
+          s.ui.activeView === 'editor' && !!s.editor.selectedImage && usableActivePanel(s.ui) === Panel.Masks,
+        execute: (e: KeyboardEvent, s: StoreState) => {
+          e.preventDefault();
+          s.editor.setEditor({ isMaskOverlayHidden: !s.editor.isMaskOverlayHidden });
+        },
+      },
       brush_size_up: {
         shouldFire: (s: StoreState) =>
           s.ui.activeView === 'editor' &&
@@ -1109,7 +1119,7 @@ export const useKeyboardShortcuts = ({
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           const currentSettings = s.editor.brushSettings ?? { size: 50, feather: 50, tool: ToolType.Brush };
-          const newSize = Math.min((currentSettings.size || 50) + 10, 200);
+          const newSize = Math.min((currentSettings.size || 50) + 10, MAX_BRUSH_SIZE);
           s.editor.setEditor({
             brushSettings: { ...currentSettings, size: newSize },
           });
@@ -1279,19 +1289,33 @@ export const useKeyboardShortcuts = ({
           };
           const isVertical = e.code === 'ArrowUp' || e.code === 'ArrowDown';
           const isNext = e.code === 'ArrowRight' || e.code === 'ArrowDown';
-          const gridRows: Array<Array<{ path: string; center: number }>> = s.library.libraryGridRows;
-          const rowIndex = isVertical ? gridRows.findIndex((row) => row.some((item) => item.path === activePath)) : -1;
+          const layout: LibraryGridLayout | null = s.library.libraryGridLayout;
+          const gridRows = layout ? layout.rows.filter((row) => row.type === 'images') : [];
+          const centers = (row: LibraryGridLayout['rows'][number]) => {
+            let x = 0;
+            return (row.images ?? []).map((image, i) => {
+              const width = row.justifiedWidths ? row.justifiedWidths[i] : layout!.itemWidth;
+              const center = x + width / 2;
+              x += width + layout!.gap;
+              return { path: image.path, center };
+            });
+          };
+          const rowIndex = isVertical
+            ? gridRows.findIndex((row) => row.images?.some((image) => image.path === activePath))
+            : -1;
           if (rowIndex !== -1) {
             const targetRow = gridRows[rowIndex + (isNext ? 1 : -1)];
             if (!targetRow) return;
-            const center = gridRows[rowIndex].find((item) => item.path === activePath)!.center;
-            const closest = targetRow.reduce((best, item) =>
+            const center = centers(gridRows[rowIndex]).find((item) => item.path === activePath)!.center;
+            const closest = centers(targetRow).reduce((best, item) =>
               Math.abs(item.center - center) < Math.abs(best.center - center) ? item : best,
             );
             selectPath(closest.path);
             return;
           }
-          const recursive = s.settings.appSettings?.libraryViewMode === LibraryViewMode.Recursive;
+          const recursive =
+            s.settings.appSettings?.libraryViewMode === LibraryViewMode.Recursive &&
+            !isPathsViewId(s.library.activeAlbumId);
           const navigationList = recursive
             ? sortedListRef.current.filter((img) => getParentFolder(img.path) === getParentFolder(activePath))
             : sortedListRef.current;
@@ -1388,8 +1412,9 @@ export const useKeyboardShortcuts = ({
         }
       }
 
+      const shortcuts = usableActivePanel(state.ui) === Panel.Masks ? masksComboMap : comboMap;
       const action = comboCandidates(event, state.settings.osPlatform)
-        .map((combo) => comboMap.get(combo.join('+')))
+        .map((combo) => shortcuts.get(combo.join('+')))
         .find(Boolean);
 
       if (action && blocksPhotoAction(action)) {

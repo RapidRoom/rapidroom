@@ -75,7 +75,8 @@ const canSpeedEdit = () => {
     !isSettingsOpen &&
     openModals === 0 &&
     focusedTag !== 'INPUT' &&
-    focusedTag !== 'TEXTAREA'
+    focusedTag !== 'TEXTAREA' &&
+    !document.querySelector('[data-dropdown-menu]')
   );
 };
 
@@ -237,7 +238,8 @@ export default function SpeedEditOverlay() {
       return pressed.join('+') === SPEED_EDIT_KEY;
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!canSpeedEdit()) return;
+      const isHeld = e.repeat && pressRef.current;
+      if (!isHeld && !canSpeedEdit()) return;
       if (!isSpeedEditTrigger(e)) {
         markUsed();
         return;

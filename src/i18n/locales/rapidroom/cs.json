@@ -346,9 +346,7 @@
       },
       "settings": {
         "refineEdge": "Upřesnit okraj",
-        "refineEdgeTooltip": "Přizpůsobí okraj celé masky hranám ve fotografii. 0 znamená vypnuto.",
-        "showOverlay": "Zobrazit překrytí",
-        "showOverlayTooltip": "Vykreslí masku přes fotku (O). Posunutím některého posuvníku masky se skryje, abyste viděli úpravu; po jejich obnovení se zobrazí znovu."
+        "refineEdgeTooltip": "Přizpůsobí okraj celé masky hranám ve fotografii. 0 znamená vypnuto."
       }
     },
     "metadata": {

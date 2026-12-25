@@ -279,6 +279,24 @@ describe('delete inside an album offers to remove from the album instead (#637)'
     expect(modal.onSecondary).toBeUndefined();
   });
 
+  it.each([
+    ['the duplicates results', 'paths:duplicates'],
+    ['a library view', 'library:all'],
+    ['a smart album', 's1'],
+  ])('has no second choice in %s, which hold no list of photos', async (_name, activeAlbumId) => {
+    mockCommand('paths_on_network_share', () => false);
+    useLibraryStore.setState({
+      activeAlbumId,
+      albumTree: [{ type: 'album', kind: 'smart', id: 's1', name: 'Best', images: [] }] as never,
+    });
+    const getFileOps = mountFileOps();
+    await act(async () => getFileOps().requestDeletePaths(['/p/A.ARW']));
+    const modal = useUIStore.getState().confirmModalState;
+    expect(modal.isOpen).toBe(true);
+    expect(modal.secondaryText).toBeUndefined();
+    expect(modal.message).not.toContain('library.delete.albumNote');
+  });
+
   it('removes the photos from the album and never calls a delete command', async () => {
     mockCommand('paths_on_network_share', () => false);
     mockCommand(Invokes.GetAlbumsSnapshot, () => ({ tree: [structuredClone(album)], revision: 1 }));

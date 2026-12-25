@@ -319,7 +319,6 @@ export default function LightroomDevelopSections() {
               }
               onDragStateChange={onDragStateChange}
             />
-            {part('color', ['hue'])}
           </details>
         </>,
       )}
