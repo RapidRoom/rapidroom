@@ -52,13 +52,14 @@ fn in_write_pool<R: Send>(is_share: bool, work: impl FnOnce() -> R + Send) -> R 
 /// Runs a command that writes many photos on the threads that all such commands share. `paths` are
 /// its photos.
 pub(crate) fn spawn_write_batch<R: Send + 'static>(
-    paths: &[String],
+    paths: Vec<String>,
     work: impl FnOnce() -> R + Send + 'static,
 ) -> JoinHandle<R> {
     // One command at a time: a worker waiting for the end of one would otherwise help out in the next.
     static TURN: Mutex<()> = Mutex::new(());
-    let is_share = paths.iter().any(|path| on_network_share(Path::new(path)));
     spawn_blocking(move || {
+        // Looks at the folders, so a share that hangs must not hold up the async threads.
+        let is_share = paths.iter().any(|path| on_network_share(Path::new(path)));
         let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
         in_write_pool(is_share, work)
     })
