@@ -26,6 +26,7 @@ import {
 } from '../libraryUndo';
 import type { LeftPhoto } from './leftPhotos';
 import { markGenerated, requestThumbnails } from '../thumbnails';
+import { namesNow } from './pendingValues';
 import { setLocation } from './photoLocations';
 import { renamePhotos, undoLastRename } from './renameSteps';
 
@@ -340,6 +341,20 @@ it('a location, a keyword and Keep given during a rename go to the new name and 
   expect(files()).toMatchObject({ '/p/x1': 'photo a' });
   await undoLibraryChange();
   expect(files()).toEqual(before);
+});
+
+it('an undo pressed after an IPTC change that waits for a rename drops the change, not the rename', async () => {
+  let go = () => {};
+  const renamed = new Promise<void>((resolve) => (go = resolve));
+  mockCommand(Invokes.RenameFiles, () => renamed.then(() => moveOnDisk([{ from: '/p/a', to: '/p/x1' }])));
+  const running = rename({ a: 'x1' });
+  await later();
+  const names = namesNow(['/p/a']);
+  await undoLibraryChange();
+  go();
+  await running;
+  expect(await names).toBeNull();
+  expect(files()).toMatchObject({ '/p/x1': 'photo a' });
 });
 
 it('photos chosen while the list is read after a rename stay chosen', async () => {

@@ -100,6 +100,7 @@ const applyMetaPatch = async (wanted: Array<string>, patch: IptcFields, label: s
   if (wanted.length === 0 || !guardOfflineCommand(Invokes.SetMetaForPaths)) return false;
   const at = askedAt();
   const paths = await namesNow(wanted);
+  if (!paths) return false;
   let before: Array<FieldValues>;
   try {
     before = await loadShownValues(paths);

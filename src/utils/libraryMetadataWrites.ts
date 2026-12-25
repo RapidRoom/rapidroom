@@ -23,6 +23,13 @@ const SAVED_LIMIT = 1000;
 const saved: Array<WrittenValues & { at: number; askedAt?: number }> = [];
 const savedCallbacks: Array<() => void> = [];
 
+/** Photos that a move took out of the list, with their values, while what the user gave them meanwhile is carried out. */
+let movedAway: ImageFile[] = [];
+export const photosMovedAway = () => movedAway;
+export const setPhotosMovedAway = (images: ImageFile[]) => {
+  movedAway = images;
+};
+
 export const getPendingLibraryVisibleOrder = () => pending[0]?.visibleOrder;
 
 function runAfterSave(callback: () => void) {
@@ -90,6 +97,10 @@ const withWrite = (images: ImageFile[], { paths, values: { rating, flag, color }
     }
     return next;
   });
+};
+
+export const writeMovedAway = (write: WrittenValues) => {
+  movedAway = withWrite(movedAway, write);
 };
 
 /**

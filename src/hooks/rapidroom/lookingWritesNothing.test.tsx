@@ -10,11 +10,12 @@ import { useUIStore } from '../../store/useUIStore';
 import { toast } from 'react-toastify';
 import { type Channel, invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import type { Preset } from '../../types/editor';
-import type { ImageFile } from '../../types/library';
+import { ImageFlag, type ImageFile } from '../../types/library';
 import type { AppSettings } from '../../types/settings';
 import { Invokes } from '../../types/invokes';
 import { INITIAL_ADJUSTMENTS, PasteMode, type Adjustments } from '../../utils/adjustments';
 import { prepareEditorDraftForXmpImport } from '../../utils/editorAutosave';
+import { setPhotoFlags } from '../../utils/libraryOps';
 import { globalImageCache } from '../../utils/ImageLRUCache';
 import { forgetLibraryChanges, nextLibraryUndo, undoLibraryChange } from '../../utils/libraryUndo';
 import { applyTetherPreset } from '../../utils/rapidroom/tetherPreset';
@@ -1042,6 +1043,37 @@ it('ratings given during a move go with the photo, and others are not held back'
     [A, 3],
     [MOVED, 5],
   ]);
+});
+
+it.each([
+  ['a rating', Invokes.SetRatingForPaths, () => library.handleRate(5, [N], false), [5, 3]],
+  ['the same rating again', Invokes.SetRatingForPaths, () => library.handleRate(3, [N]), [0, 3]],
+  ['two ratings', Invokes.SetRatingForPaths, () => [4, 5].map((value) => library.handleRate(value, [N])), [4, 5, 4]],
+  ['Reject', Invokes.SetFlagForPaths, () => library.handleToggleFlag(ImageFlag.Reject, [N]), ['reject', 'pick']],
+  ['the same flag again', Invokes.SetFlagForPaths, () => library.handleToggleFlag(ImageFlag.Pick, [N]), [null, 'pick']],
+  ['a label', Invokes.SetColorLabelForPaths, () => library.handleSetColorLabel('red', [N]), ['red', 'blue']],
+  [
+    'Keep or Reject',
+    Invokes.SetFlagForPaths,
+    () => setPhotoFlags([{ path: N, flag: ImageFlag.Reject }], ''),
+    ['reject', 'pick'],
+  ],
+])('the undo of %s given during a move brings the old value back', async (what, command, give, expected) => {
+  // Written values are remembered by path and time, and the clock starts again with each test.
+  const target = `/photos/${what}/N.ARW`;
+  const written: unknown[] = [];
+  mockCommand(command, (args) => void written.push(args!.rating ?? args!.flag ?? args!.color ?? null));
+  mockMove(Invokes.MoveFiles, target, { moved: { [N]: target }, error: null });
+  const image = { path: N, flag: ImageFlag.Pick, label: 'blue' } as ImageFile;
+  useLibraryStore.setState({ imageList: [image], imageRatings: { [N]: 3 } });
+  await act(async () => void transferFiles(JobKind.Move, [N], '/photos/new'));
+  await act(async () => void give());
+  await wait(500);
+  useLibraryStore.setState({ imageList: [], imageRatings: {} });
+  await wait(2000);
+  await act(async () => void undoLibraryChange());
+  await wait(1000);
+  expect(written).toEqual(expected);
 });
 
 it('the undo of a rating that waits for a move leaves a newer rating alone', async () => {

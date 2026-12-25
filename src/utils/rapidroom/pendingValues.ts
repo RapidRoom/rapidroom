@@ -182,8 +182,7 @@ const readFor = async (action: WaitingAction, paths: string[]): Promise<boolean>
   return false;
 };
 
-/** Waits for the renames and moves of `paths`, and gives the names that the photos have then. */
-export const namesNow = async (paths: string[]): Promise<string[]> => {
+const namesAfterRenames = async (paths: string[]): Promise<string[]> => {
   const now = namesSince();
   const names = () => paths.map(now);
   for (let rename; (rename = renameOf(names()));) {
@@ -194,6 +193,18 @@ export const namesNow = async (paths: string[]): Promise<string[]> => {
   return names();
 };
 
+/** The names that the photos have once no rename or move of them runs. Null if an undo dropped the action that asks. */
+export const namesNow = async (paths: string[]): Promise<string[] | null> => {
+  if (!renameOf(paths)) return paths;
+  const action = startWaiting();
+  try {
+    const names = await namesAfterRenames(paths);
+    return action.isDropped ? null : names;
+  } finally {
+    stopWaiting(action);
+  }
+};
+
 /**
  * `paths` under the names they have once no rename runs and their values were read. Null, with a
  * message, if they can't be read.
@@ -202,7 +213,7 @@ export const valuesRead = async (paths: string[]): Promise<string[] | null> => {
   if (!renameOf(paths) && pendingPaths(paths).length === 0) return paths;
   const action = startWaiting();
   try {
-    const names = await namesNow(paths);
+    const names = await namesAfterRenames(paths);
     return (await readFor(action, names)) ? names : null;
   } finally {
     stopWaiting(action);

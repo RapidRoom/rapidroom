@@ -34,6 +34,7 @@ import { trashOrAskPermanent, type DeleteOutcome } from './permanentDelete';
 import { showTransferSummary, type TransferSummary } from './fileTransfers';
 import { refreshAlbumTree } from './albums';
 import { writeKeywords } from '../hooks/useLibraryActions';
+import { findImage } from './imageFlags';
 import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
 import { noteGonePhotos, noteNewPhotos, relocateGonePhotos, waitForMove } from './filterExitUndo';
@@ -852,14 +853,13 @@ const writeFlags = async (changes: Array<{ path: string; flag: ImageFlag | null 
 
 export const setPhotoFlags = async (wanted: Array<{ path: string; flag: ImageFlag | null }>, label: string) => {
   const at = askedAt();
+  const listed = (path: string) => findImage(useLibraryStore.getState().imageList, path);
+  const given = wanted.map(({ path }) => listed(path));
   const names = await valuesRead(wanted.map(({ path }) => path));
   if (!names) return false;
   const changes = wanted.map(({ flag }, index) => ({ path: names[index], flag }));
-  const { imageList } = useLibraryStore.getState();
-  const before = changes.map(({ path }) => ({
-    path,
-    flag: imageList.find((image) => image.path === path)?.flag ?? null,
-  }));
+  // A move can have taken them out of the list.
+  const before = changes.map(({ path }, index) => ({ path, flag: (listed(path) ?? given[index])?.flag ?? null }));
   return undoable(
     label,
     () => writeFlags(changes),
