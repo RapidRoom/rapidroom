@@ -271,6 +271,23 @@ mod tests {
     }
 
     #[test]
+    fn saving_no_preset_for_a_photo_without_one_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.jpg").to_string_lossy().into_owned();
+        let sidecar = dir.path().join("photo.jpg.rrdata");
+        save_applied_preset_blocking(photo.clone(), None, None).unwrap();
+        assert!(!sidecar.exists());
+        save_applied_preset_blocking(photo.clone(), Some(record()), None).unwrap();
+        assert!(
+            load_applied_preset_blocking(photo.clone())
+                .unwrap()
+                .is_some()
+        );
+        save_applied_preset_blocking(photo.clone(), None, None).unwrap();
+        assert_eq!(load_applied_preset_blocking(photo).unwrap(), None);
+    }
+
+    #[test]
     fn concurrent_framing_preset_and_stale_edit_writers_preserve_both_owned_fields() {
         let dir = tempfile::tempdir().unwrap();
         let sidecar = dir.path().join("photo.rrdata");

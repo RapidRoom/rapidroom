@@ -980,6 +980,10 @@ pub(crate) fn write_style_sidecar(
     {
         return Err("The photo edit changed while applying or undoing the Style.".into());
     }
+    // Opening a photo must not leave a file next to it.
+    if adjustments.is_none() && metadata["appliedPreset"] == record {
+        return Ok(None);
+    }
     metadata
         .as_object_mut()
         .ok_or("Invalid photo metadata")?
