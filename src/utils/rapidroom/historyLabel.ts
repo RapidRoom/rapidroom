@@ -1,4 +1,5 @@
 import i18n from 'i18next';
+import { INITIAL_ADJUSTMENTS } from '../adjustments';
 import { displayMaskName, storedMaskTypeName } from './maskDisplayName';
 
 // History steps are saved with an English text (editHistory.ts, `.rrhistory`). This puts it into the
@@ -154,18 +155,24 @@ const TOOLS: Record<string, string> = {
   transform: TRANSFORM,
 };
 
+// Only for real settings: the assistant's "Relight Portrait" is not one.
+const SETTINGS = new Set(Object.keys(INITIAL_ADJUSTMENTS).map((key) => key.toLowerCase()));
+
 // The keys are put together here, so TypeScript can't check them; the test does.
 const t = i18n.t.bind(i18n) as unknown as (key: string, options?: Record<string, unknown>) => string;
 
 const nameOf = (name: string): string => {
   const camel = name.replace(/ /g, '').replace(/^./, (letter) => letter.toLowerCase());
-  const known = NAMES[camel.toLowerCase()];
+  // Own properties only: a name may be "Constructor".
+  const known = Object.hasOwn(NAMES, camel.toLowerCase()) ? NAMES[camel.toLowerCase()] : undefined;
   if (known) return typeof known === 'string' ? t(known) : known.map((key) => t(key)).join(': ');
   const key = PLACES.map((place) => `${place}.${camel}`).find((candidate) => i18n.exists(candidate));
   // Some places also have groups of names.
   const found: unknown = key && t(key, { returnObjects: true });
   const own = typeof found === 'string' && found ? found : undefined;
-  const tool = Object.keys(TOOLS).find((prefix) => new RegExp(`^${prefix}(?![a-z])`).test(camel));
+  const tool = SETTINGS.has(camel.toLowerCase())
+    ? Object.keys(TOOLS).find((prefix) => new RegExp(`^${prefix}(?![a-z])`).test(camel))
+    : undefined;
   if (!tool) return own ?? name;
   return own && own !== t(TOOLS[tool]) ? `${t(TOOLS[tool])}: ${own}` : t(TOOLS[tool]);
 };
@@ -185,10 +192,13 @@ const lastPart = (part: string, isChannel: boolean): string => {
   if (part === 'AI selection') return t('editor.masks.aiTitle');
   const added = /^add ([a-z-]+)$/.exec(part)?.[1];
   if (added) return t('history.labels.addPart', { name: storedMaskTypeName(added) });
+  // A renamed mask: what follows is the new name.
+  if (part.startsWith('Name ')) return part;
   const [, valueName, value] = VALUE.exec(part) ?? [];
   if (valueName) return `${nameOf(valueName)} ${value}`;
   const [, switched, state] = /^(.+) (on|off)$/.exec(part) ?? [];
-  if (switched) return t(`history.labels.${state}`, { name: nameOf(switched) });
+  // Only after a name known here: the assistant's own words may end in "on" too.
+  if (switched && nameOf(switched) !== switched) return t(`history.labels.${state}`, { name: nameOf(switched) });
   return isChannel ? channelOf(part) : nameOf(part);
 };
 
@@ -198,7 +208,7 @@ const change = (text: string): string => {
   const ratio = /^Crop (\d.*)$/.exec(text)?.[1];
   if (ratio) return `${t('lightroomWorkspace.crop')} ${ratio}`;
   const channel = /^Tone curve \((.+)\)$/.exec(text)?.[1];
-  if (channel) return `${t('lightroomWorkspace.curve')} (${nameOf(channel)})`;
+  if (channel) return `${t('lightroomWorkspace.curve')} (${t(`adjustments.curves.channels.${channel.toLowerCase()}`)})`;
   const parts = text.split(': ');
   return parts
     .map((part, index) => {
@@ -211,11 +221,31 @@ const change = (text: string): string => {
     .join(': ');
 };
 
+const NAMED = ['preset', 'style', 'snapshot'] as const;
+const prefixOf = (kind: (typeof NAMED)[number], translate: typeof t) =>
+  kind === 'snapshot'
+    ? translate('editor.snapshots.historyLabel', { name: '' })
+    : `${translate(`editor.presets.types.${kind}`)}: `;
+// Some of these steps are stored in the language that the app had at the time.
+let storedPrefixes: Array<[(typeof NAMED)[number], string]> | undefined;
+
+/** A step that carries a name the user typed. The name stays as it is. */
+const namedStep = (label: string): string | null => {
+  const [, ai = '', text] = /^(AI: )?(.*)$/s.exec(label)!;
+  storedPrefixes ??= Object.keys(i18n.options.resources ?? {}).flatMap((language) => {
+    const then = i18n.getFixedT(language) as unknown as typeof t;
+    return NAMED.map((kind): [(typeof NAMED)[number], string] => [kind, prefixOf(kind, then)]);
+  });
+  const [kind, prefix] = storedPrefixes.find(([, start]) => text.startsWith(start)) ?? [];
+  if (!kind) return null;
+  return `${ai}${prefixOf(kind, t)}${text.slice(prefix!.length)}`;
+};
+
 export function displayHistoryLabel(label: string): string {
   if (!i18n.isInitialized || i18n.language?.startsWith('en')) return label;
-  if (FIXED[label]) return t(FIXED[label]);
-  const [, type, preset] = /^(Preset|Style): (.*)$/s.exec(label) ?? [];
-  if (type) return `${t(`editor.presets.types.${type.toLowerCase()}`)}: ${preset}`;
+  if (Object.hasOwn(FIXED, label)) return t(FIXED[label]);
+  const named = namedStep(label);
+  if (named !== null) return named;
   const [, isAi = '', changes, more] = /^(AI: )?(.*?)(?: \(\+(\d+) more\))?$/s.exec(label)!;
   // Several stored names can have one name here, such as the parts of the lens correction.
   const shown = [...new Set(changes.split(', ').map(change))].join(', ');

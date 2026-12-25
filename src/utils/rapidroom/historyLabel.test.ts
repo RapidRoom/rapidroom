@@ -23,6 +23,17 @@ it.each([
   ['AI: Exposure 0 → +1', 'AI: Belichtung 0 → +1'],
   ['Point Color', 'Punktfarbe'],
   ['My own words', 'My own words'],
+  ['Vorgabe: Fog Morning', 'Vorgabe: Fog Morning'],
+  ['Schnappschuss: Contrast', 'Schnappschuss: Contrast'],
+  ['Snapshot: Contrast', 'Schnappschuss: Contrast'],
+  ['Instantané : Exposure', 'Schnappschuss: Exposure'],
+  ['AI: Preset: Fog Morning 50', 'AI: Vorgabe: Fog Morning 50'],
+  ['Preset: Constructor', 'Vorgabe: Constructor'],
+  ['Constructor', 'Constructor'],
+  ['Turned the glow on', 'Turned the glow on'],
+  ['AI: Relight Portrait', 'AI: Relight Portrait'],
+  ['Mask 1: Name Lights on', 'Maske 1: Name Lights on'],
+  ['Tone curve (Red)', 'Gradationskurve (Rot)'],
 ])('shows "%s" as "%s"', (stored, shown) => {
   expect(displayHistoryLabel(stored)).toBe(shown);
 });
