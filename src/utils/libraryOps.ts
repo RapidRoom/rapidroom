@@ -547,24 +547,26 @@ export const moveFolder = async (source: string, destination: string) => {
     let to = joinPath(into, baseName(from));
     await followProjectRename([from], async () => {
       const move = () => invoke<string>(Invokes.MoveFolder, { path: from, destination: into });
-      to = await moveWithEdits([from], move, (target) => ({ [from]: target }));
+      to = await waitForMove(moveWithEdits([from], move, (target) => ({ [from]: target })));
       return [to];
     });
     await followFolderMove(from, to);
     return to;
   };
-  await undoable(
-    i18n.t('library.navigator.actions.move', { name: baseName(source) }),
-    async () => {
-      moved = await relocate(source, destination);
-    },
-    () =>
-      relocate(moved, parentFolder(source)).catch(async (err) => {
-        if (!(await invoke<boolean>('are_gone_from', { folder: destination, paths: [moved] }))) throw err;
-        reportLibraryError(err);
-        return endHistory();
-      }),
-    { movesFiles: true, refresh: refreshFolders },
+  await whileUndoWaits((at) =>
+    undoable(
+      i18n.t('library.navigator.actions.move', { name: baseName(source) }),
+      async () => {
+        moved = await relocate(source, destination);
+      },
+      () =>
+        relocate(moved, parentFolder(source)).catch(async (err) => {
+          if (!(await invoke<boolean>('are_gone_from', { folder: destination, paths: [moved] }))) throw err;
+          reportLibraryError(err);
+          return endHistory();
+        }),
+      { at, movesFiles: true, refresh: refreshFolders },
+    ),
   );
 };
 
@@ -790,24 +792,26 @@ export const moveFiles = async (paths: string[], destination: string) => {
     moves = Object.fromEntries(present);
     return true;
   };
-  await undoable(
-    () =>
-      i18n.t('library.navigator.actions.moveFiles', {
-        count: Object.keys(moves).length,
-        name: baseName(destination),
-      }),
-    async () => {
-      const wanted = Object.keys(moves);
-      const outcome = await transferMove(wanted.length > 0 ? wanted : paths, destination);
-      const count = Object.keys(outcome.moved).length;
-      if (count === 0) return false;
-      if (count < wanted.length) forgetUndoneChanges();
-      moves = outcome.moved;
-      merged = outcome.merged ?? {};
-      return true;
-    },
-    moveBack,
-    { movesFiles: true, refresh: refreshFolders },
+  await whileUndoWaits((at, now) =>
+    undoable(
+      () =>
+        i18n.t('library.navigator.actions.moveFiles', {
+          count: Object.keys(moves).length,
+          name: baseName(destination),
+        }),
+      async () => {
+        const wanted = Object.keys(moves);
+        const outcome = await transferMove(wanted.length > 0 ? wanted : paths.map(now), destination);
+        const count = Object.keys(outcome.moved).length;
+        if (count === 0) return false;
+        if (count < wanted.length) forgetUndoneChanges();
+        moves = outcome.moved;
+        merged = outcome.merged ?? {};
+        return true;
+      },
+      moveBack,
+      { at, movesFiles: true, refresh: refreshFolders },
+    ),
   );
   return moves;
 };

@@ -7,11 +7,14 @@ import { useUIStore } from '../../store/useUIStore';
 import { Invokes } from '../../types/invokes';
 import { ImageFlag, type ImageFile } from '../../types/library';
 import { noteGonePhotos, noteNewPhotos } from '../filterExitUndo';
-import { forgetLibraryChanges, redoLibraryChange, undoLibraryChange } from '../libraryUndo';
-import { setPhotoFlags } from '../libraryOps';
+import { forgetLibraryChanges, recordLibraryChange, redoLibraryChange, undoLibraryChange } from '../libraryUndo';
+import { moveFiles, moveFolder, setPhotoFlags } from '../libraryOps';
+import { holdPhotoWrites } from '../photoWriteQueue';
 import { editKeywords } from '../../hooks/useLibraryActions';
+import { sendBatchEdit } from './batchEdits';
 import { pasteFiles } from './pasteFiles';
 import { setLocation } from './photoLocations';
+import { renamePhotos } from './renameSteps';
 
 vi.mock('i18next', () => ({
   default: { t: (key: string, v?: { action?: string }) => `${key} ${v?.action ?? ''}`, language: 'en' },
@@ -102,4 +105,82 @@ it('undo of a keyword leaves a deleted photo alone', async () => {
   drop('/a.raw');
   await undoLibraryChange();
   expect(calls(Invokes.RemoveKeywordsForPaths)).toEqual([expect.objectContaining({ paths: ['/b.raw'] })]);
+});
+
+const olderStep = () => {
+  const older = { label: 'older', undo: vi.fn(async () => {}), redo: async () => {} };
+  recordLibraryChange(older, Date.now() - 1000);
+  return older;
+};
+it('an undo pressed while a folder moves takes the move back, not the step before', async () => {
+  const older = olderStep();
+  let finish = (_: string) => {};
+  mockCommand(Invokes.MoveFolder, () => new Promise((done) => (finish = done as typeof finish)));
+  const move = moveFolder('/from/trip', '/to');
+  await vi.waitFor(() => expect(calls(Invokes.MoveFolder)).toHaveLength(1));
+  const undo = undoLibraryChange();
+  mockCommand(Invokes.MoveFolder, () => '/from/trip');
+  finish('/to/trip');
+  await Promise.all([move, undo]);
+  expect(calls(Invokes.MoveFolder).at(-1)).toEqual({ path: '/to/trip', destination: '/from' });
+  expect(older.undo).not.toHaveBeenCalled();
+});
+it('an undo pressed while photos move takes the move back, not the step before', async () => {
+  const older = olderStep();
+  let finish = (_: unknown) => {};
+  mockCommand(Invokes.MoveFiles, () => new Promise((done) => (finish = done)));
+  mockCommand(Invokes.VideoExistingFiles, () => ['/dest/a.raw']);
+  const move = moveFiles(['/a.raw'], '/dest');
+  await vi.waitFor(() => expect(calls(Invokes.MoveFiles)).toHaveLength(1));
+  const undo = undoLibraryChange();
+  mockCommand(Invokes.MoveFiles, () => ({ moved: { '/dest/a.raw': '/a.raw' }, error: null }));
+  finish({ moved: { '/a.raw': '/dest/a.raw' }, error: null });
+  await Promise.all([move, undo]);
+  expect(calls(Invokes.MoveFiles)).toHaveLength(2);
+  expect(older.undo).not.toHaveBeenCalled();
+});
+it('a move given while names shift takes the photo that was chosen, not the one that has its old name now', async () => {
+  let finish = (_: unknown) => {};
+  const changes = [
+    { from: '/b.raw', to: '/c.raw' },
+    { from: '/a.raw', to: '/b.raw' },
+  ];
+  mockCommand(Invokes.RenameFiles, () => new Promise((done) => (finish = done)));
+  mockCommand(Invokes.MoveFiles, () => ({ moved: { '/c.raw': '/dest/c.raw' }, error: null }));
+  useUIStore.setState({
+    libraryRefreshHandler: (async () =>
+      useLibraryStore.setState({ imageList: [image('/b.raw'), image('/c.raw')] })) as never,
+  });
+  const rename = renamePhotos(['/a.raw', '/b.raw'], 'x', {} as never);
+  await vi.waitFor(() => expect(calls(Invokes.RenameFiles)).toHaveLength(1));
+  const move = moveFiles(['/b.raw'], '/dest');
+  finish({ files: changes, images: changes });
+  await Promise.all([rename, move]);
+  expect(calls(Invokes.MoveFiles)).toEqual([expect.objectContaining({ sourcePaths: ['/c.raw'] })]);
+});
+it('a location given while a photo is renamed is undone under the new name, before the rename', async () => {
+  let finish = (_: unknown) => {};
+  const change = { from: '/a.raw', to: '/x.raw' };
+  mockCommand(Invokes.RenameFiles, () => new Promise((done) => (finish = done)));
+  useUIStore.setState({
+    libraryRefreshHandler: (async () =>
+      useLibraryStore.setState({ imageList: [image('/x.raw'), image('/b.raw')] })) as never,
+  });
+  const rename = renamePhotos(['/a.raw'], 'x', {} as never);
+  await vi.waitFor(() => expect(calls(Invokes.RenameFiles)).toHaveLength(1));
+  await new Promise((resume) => setTimeout(resume, 5));
+  const located = setLocation(gps as never, ['/a.raw']);
+  finish({ files: [change], images: [change] });
+  await Promise.all([rename, located]);
+  expect(calls(Invokes.SetLocationForPaths)).toEqual([{ paths: ['/x.raw'], gps }]);
+  await undoLibraryChange();
+  expect(calls(Invokes.RestoreLocations)).toEqual([{ locations: { '/x.raw': { gps: null, removed: false } } }]);
+});
+it('sends no batch when all its photos were deleted while it waited', async () => {
+  const { release } = holdPhotoWrites(() => true);
+  const send = vi.fn(async () => {});
+  const sent = sendBatchEdit(null, ['/a.raw', '/b.raw'], send);
+  release(() => null);
+  await sent;
+  expect(send).not.toHaveBeenCalled();
 });
