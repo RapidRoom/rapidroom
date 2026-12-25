@@ -957,6 +957,15 @@
     "culling": {
       "done": "완료",
       "progressCount": "{{current}}/{{total}}"
+    },
+    "hdr": {
+      "deghost": "고스트 제거",
+      "deghostOff": "끄기",
+      "deghostLow": "낮음",
+      "deghostMedium": "보통",
+      "deghostHigh": "높음",
+      "showGhosts": "고스트 영역 표시",
+      "showGhostsHint": "움직이는 피사체를 더 적은 사진에서 가져오는 부분을 빨간색으로 표시합니다."
     }
   },
   "permanentDelete": {

@@ -1014,6 +1014,15 @@
       "sourceExistingRecipe": "mevcut düzeltme",
       "sourceNoData": "Düzeltme verisi yok",
       "sourceUnavailable": "Düzeltme kaynakları kullanılamıyor"
+    },
+    "hdr": {
+      "deghost": "Hayalet Görüntüleri Kaldır",
+      "deghostOff": "Kapalı",
+      "deghostLow": "Düşük",
+      "deghostMedium": "Orta",
+      "deghostHigh": "Yüksek",
+      "showGhosts": "Hayalet Alanlarını Göster",
+      "showGhostsHint": "Kırmızı, hareketli nesnelerin daha az fotoğraftan alındığı yerleri gösterir."
     }
   },
   "permanentDelete": {

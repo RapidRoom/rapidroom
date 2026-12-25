@@ -974,6 +974,15 @@
     "culling": {
       "done": "完了",
       "progressCount": "{{current}}/{{total}}"
+    },
+    "hdr": {
+      "deghost": "ゴーストを除去",
+      "deghostOff": "オフ",
+      "deghostLow": "低",
+      "deghostMedium": "中",
+      "deghostHigh": "高",
+      "showGhosts": "ゴースト領域を表示",
+      "showGhostsHint": "動く被写体をより少ない写真から取り込む部分を赤で示します。"
     }
   },
   "permanentDelete": {

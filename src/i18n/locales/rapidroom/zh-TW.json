@@ -957,6 +957,15 @@
     "culling": {
       "done": "完成",
       "progressCount": "{{current}}/{{total}}"
+    },
+    "hdr": {
+      "deghost": "消除鬼影",
+      "deghostOff": "關閉",
+      "deghostLow": "低",
+      "deghostMedium": "中",
+      "deghostHigh": "高",
+      "showGhosts": "顯示鬼影區域",
+      "showGhostsHint": "紅色標出移動物體取自較少照片的位置。"
     }
   },
   "permanentDelete": {

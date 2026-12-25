@@ -3,9 +3,10 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { open } from '@tauri-apps/plugin-dialog';
-import { useUIStore } from '../store/useUIStore';
+import { closeMergeModal, openMergeModal, useUIStore } from '../store/useUIStore';
 import { invoke, mockCommand, resetTauriMock } from '../test/tauriMock';
 import { Invokes } from '../types/invokes';
+import { DEFAULT_MERGE_SETTINGS, type MergeKind, type MergeSettings } from '../types/library';
 import { useProductivityActions } from './useProductivityActions';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }));
@@ -147,3 +148,33 @@ it('saves changed settings as a new image instead of finishing the earlier sidec
     expect(saveCalls().map((args) => args?.destinationDir)).toEqual(['/card/DCIM', '/card/DCIM']);
   });
 });
+
+it.each<MergeKind>(['hdr', 'panorama'])(
+  'keeps a late %s preview of a closed window out of the next merge',
+  async (kind) => {
+    const remembered = '{"deghost":"high"}';
+    localStorage.setItem('rapidroom.hdrMerge', remembered);
+    let answer!: (preview: unknown) => void;
+    mockCommand(Invokes.UpdateMergePreview, () => new Promise((resolve) => (answer = resolve)));
+    mockCommand(Invokes.DiscardMerge, () => undefined);
+    await withMerge(async (actions) => {
+      await act(async () => openMergeModal(kind, ['/first/1.arw', '/first/2.arw']));
+      let update!: Promise<void>;
+      await act(async () => {
+        update = actions.handleMergeSettingsChange({
+          ...DEFAULT_MERGE_SETTINGS[kind],
+          autoCrop: false,
+        } as MergeSettings);
+      });
+      await act(async () => closeMergeModal());
+      await act(async () => openMergeModal('hdr', ['/second/1.arw', '/second/2.arw']));
+      await act(async () => {
+        answer({ base64: 'first' });
+        await update;
+      });
+    });
+    expect(useUIStore.getState().mergeModalState.preview).toBeNull();
+    expect(localStorage.getItem('rapidroom.hdrMerge')).toBe(remembered);
+    localStorage.removeItem('rapidroom.hdrMerge');
+  },
+);

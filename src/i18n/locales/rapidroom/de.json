@@ -998,6 +998,15 @@
     },
     "merge": {
       "start": "Starten"
+    },
+    "hdr": {
+      "deghost": "Geisterbilder entfernen",
+      "deghostOff": "Aus",
+      "deghostLow": "Niedrig",
+      "deghostMedium": "Mittel",
+      "deghostHigh": "Hoch",
+      "showGhosts": "Geisterbereiche anzeigen",
+      "showGhostsHint": "Rot markiert, wo bewegte Motive aus weniger Fotos stammen."
     }
   },
   "permanentDelete": {

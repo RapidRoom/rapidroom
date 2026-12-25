@@ -1039,6 +1039,15 @@
     },
     "culling": {
       "done": "Hecho"
+    },
+    "hdr": {
+      "deghost": "Eliminar fantasmas",
+      "deghostOff": "Desactivado",
+      "deghostLow": "Baja",
+      "deghostMedium": "Media",
+      "deghostHigh": "Alta",
+      "showGhosts": "Mostrar zonas fantasma",
+      "showGhostsHint": "El rojo marca dónde lo que se mueve se toma de menos fotos."
     }
   },
   "permanentDelete": {
