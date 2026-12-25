@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "A JPEG whose GPS position is only in its embedded XMP now shows it; a photo already in the library shows it after its metadata has been read again. Offline folders last seen with 2.6.0 show label dots and keywords again. Focus peaking no longer switches itself off when the lens profile, the correction mode, the aspect or the guide lines change."
+  "notes": "A JPEG whose GPS position is only in its embedded XMP now shows it; a photo that RapidRoom had already read shows it once the file changes. Offline folders last seen with 2.6.0 show label dots and keywords again. Focus peaking no longer switches itself off when the lens profile, the correction mode, the aspect or the guide lines change."
 }

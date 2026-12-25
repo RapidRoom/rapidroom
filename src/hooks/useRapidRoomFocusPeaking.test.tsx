@@ -194,6 +194,8 @@ describe('focus peaking shortcut and focus-map scheduling', () => {
     { cameraLensCorrectionVersion: 1 },
     { transformAspect: 10 },
     { autoLateralCa: true },
+    { lensVignetteAmount: 50 },
+    { lensVignetteEnabled: false },
     { guidedPerspective: { enabled: true, lines: [] } },
   ])('rebuilds the focus map after %o', (change) => {
     useUIStore.setState({ focusPeaking: true });

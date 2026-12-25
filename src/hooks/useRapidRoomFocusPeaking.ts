@@ -23,6 +23,8 @@ const FOCUS_MAP_WARP_KEYS = [
   'lensModel',
   'lensTcaAmount',
   'lensTcaEnabled',
+  'lensVignetteAmount',
+  'lensVignetteEnabled',
   'transformAspect',
   'transformDistortion',
   'transformHorizontal',
