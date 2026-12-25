@@ -669,6 +669,9 @@
       "valuesDiffer_other": "{{count}} ảnh có đánh giá, đánh dấu, nhãn, văn bản hoặc vị trí khác nhau giữa RapidRoom và {{app}}.",
       "keepSyncedTooltip": "RapidRoom nhận các thay đổi của danh mục này mỗi khi Lightroom đã đóng nó. Khi cài plugin RapidRAW trong Lightroom, các thay đổi ở đây cũng được gửi về danh mục."
     },
+    "review": {
+      "isBlurry": "Bị mờ"
+    },
     "navigator": {
       "undo": {
         "photosGone": "{{action}}: ảnh đã bị di chuyển hoặc xóa",

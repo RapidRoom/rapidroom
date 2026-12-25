@@ -727,6 +727,9 @@
     "duplicates": {
       "photos_one": "{{count}} foto"
     },
+    "review": {
+      "isBlurry": "Borrosa"
+    },
     "navigator": {
       "undo": {
         "photosGone": "{{action}}: las fotos se han movido o eliminado",

@@ -651,6 +651,9 @@
       "valuesDiffer_other": "有 {{count}} 张照片在 RapidRoom 和 {{app}} 中的评分、标记、标签、文字或位置不同。",
       "keepSyncedTooltip": "只要 Lightroom 关闭了此目录，RapidRoom 就会读取其中的更改。在 Lightroom 中安装 RapidRAW 插件后，这里所做的更改也会写回目录。"
     },
+    "review": {
+      "isBlurry": "模糊"
+    },
     "navigator": {
       "undo": {
         "photosGone": "{{action}}：照片已被移动或删除",

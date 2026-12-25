@@ -703,6 +703,9 @@
     "duplicates": {
       "photos_one": "{{count}} foto"
     },
+    "review": {
+      "isBlurry": "Onscherp"
+    },
     "navigator": {
       "undo": {
         "photosGone": "{{action}}: de foto’s zijn verplaatst of verwijderd",

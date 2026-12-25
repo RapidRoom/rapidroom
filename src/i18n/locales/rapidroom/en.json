@@ -641,6 +641,9 @@
       "valuesDiffer_other": "{{count}} photos have different ratings, flags, labels, texts or locations in RapidRoom and {{app}}.",
       "keepSyncedTooltip": "RapidRoom picks up changes to this catalog whenever Lightroom has it closed. With the RapidRAW plugin in Lightroom, changes made here go back to the catalog too."
     },
+    "review": {
+      "isBlurry": "Blurry"
+    },
     "navigator": {
       "undo": {
         "photosGone": "{{action}}: the photos were moved or deleted",

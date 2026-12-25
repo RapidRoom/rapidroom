@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mockCommand, resetTauriMock } from '../../../test/tauriMock';
@@ -14,13 +14,23 @@ import { FlagStatus, ImageFlag, type ImageFile } from '../../../types/library';
 import type { MainLibraryProps } from '../MainLibrary';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('./LibraryGrid', () => ({ default: () => null }));
+interface GridProps {
+  sections: { images: ImageFile[] }[];
+  renderItemActions(image: ImageFile, section: unknown, width: number): ReactNode;
+}
+vi.mock('./LibraryGrid', () => ({
+  default: ({ sections, renderItemActions }: GridProps) =>
+    sections.map((section) =>
+      section.images.map((image) => <section key={image.path}>{renderItemActions(image, section, 200)}</section>),
+    ),
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const initial = { library: useLibraryStore.getState(), review: useReviewStore.getState(), ui: useUIStore.getState() };
 const PATHS = ['/a.raw', '/b.raw', '/c.raw'];
 let root: Root;
+let host: HTMLElement;
 let actions: ReturnType<typeof useLibraryActions>;
 
 function Harness() {
@@ -49,7 +59,8 @@ beforeEach(async () => {
     libraryActivePath: '/b.raw',
     multiSelectedPaths: ['/b.raw'],
   });
-  root = createRoot(document.createElement('div'));
+  host = document.createElement('div');
+  root = createRoot(host);
   await act(async () => root.render(<Harness />));
 });
 
@@ -79,4 +90,22 @@ it('drops photos from the selection that a filter hides', async () => {
     })),
   );
   expect(selection()).toEqual({ multiSelectedPaths: ['/a.raw'], libraryActivePath: '/a.raw' });
+});
+
+it('says why the best photo of a group is a suggested reject', async () => {
+  await act(async () =>
+    useReviewStore.setState({
+      groups: {
+        duplicates: null,
+        culling: [
+          { reason: 'similar', paths: ['/a.raw', '/b.raw'], best: '/a.raw', scores: { '/a.raw': 0.8, '/b.raw': 0.4 } },
+          { reason: 'blurry', paths: ['/a.raw'], scores: { '/a.raw': 12 } },
+        ],
+      },
+      suggestedRejects: ['/a.raw', '/b.raw'],
+    }),
+  );
+  const [best, other] = [...host.querySelectorAll('section')].map((photo) => photo.textContent);
+  expect(best).toContain('library.review.isBlurry');
+  expect(other).not.toContain('library.review.isBlurry');
 });

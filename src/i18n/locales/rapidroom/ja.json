@@ -668,6 +668,9 @@
       "valuesDiffer_other": "RapidRoom と {{app}} で評価、フラグ、ラベル、テキスト、位置情報のいずれかが異なる写真が {{count}} 枚あります。",
       "keepSyncedTooltip": "Lightroom でこのカタログが閉じられているときに、RapidRoom がその変更を取り込みます。Lightroom に RapidRAW プラグインを入れると、ここでの変更もカタログに戻ります。"
     },
+    "review": {
+      "isBlurry": "ぼやけ"
+    },
     "navigator": {
       "undo": {
         "photosGone": "{{action}}：写真は移動または削除されています",
