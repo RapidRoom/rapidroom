@@ -133,6 +133,9 @@ const readPending = async () => {
 
 /** The renames and moves that run. */
 const renaming = new Set<{ covers: (path: string) => boolean; ended: Promise<unknown> }>();
+const everyPhoto = (_path: string) => true;
+/** Whether a rename runs. Until it ends, the names in the folder can belong to other photos than in the list. */
+export const isRenaming = () => [...renaming].some(({ covers }) => covers === everyPhoto);
 const renameOf = (paths?: string[]) => [...renaming].find(({ covers }) => !paths || paths.some(covers));
 /** What each rename since the start called the photos, and all names that it gave. */
 const renames: Array<{ follow: (path: string) => string; named: string[] }> = [];
@@ -143,13 +146,15 @@ export const namesSince = () => {
   return (path: string) => renames.slice(known).reduce((name, { follow }) => follow(name), path);
 };
 
-/** The same for photos that are to be moved or deleted. Throws if one is gone and another photo has its name. */
+/**
+ * The same for photos that are to be moved or deleted. Throws if another photo got one of the names: the list
+ * can show new names before the rename ends, so the choice can mean either photo.
+ */
 export const chosenSince = () => {
   const known = renames.length;
   const rename = (name: string, { follow, named }: (typeof renames)[number]) => {
-    const next = follow(name);
-    if (next === name && named.includes(name)) throw new Error(RENAMED);
-    return next;
+    if (named.includes(name)) throw new Error(RENAMED);
+    return follow(name);
   };
   return (paths: string[]) => paths.map((path) => renames.slice(known).reduce(rename, path));
 };
@@ -160,7 +165,7 @@ export const noteNewNames = (follow: (path: string) => string, named: string[]) 
 };
 
 /** Ratings, flags and labels given while `rename` runs wait for it, and go to the photos under their new names. */
-export const holdRatings = <T>(rename: Promise<T>, covers = (_path: string) => true): Promise<T> => {
+export const holdRatings = <T>(rename: Promise<T>, covers = everyPhoto): Promise<T> => {
   const entry = { covers, ended: Promise.allSettled([rename]) };
   renaming.add(entry);
   void entry.ended.then(() => renaming.delete(entry));
