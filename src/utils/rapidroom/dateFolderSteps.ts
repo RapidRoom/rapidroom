@@ -29,7 +29,7 @@ export const recordDateMove = (first: DateFolderMovePreview, roots: string[], { 
   let moves = moved;
   let notes = merged;
   let created = first.foldersToCreate;
-  let isNameTaken = false;
+  let areNamesFree = false;
   let stamps = photoStamps(Object.values(moves));
 
   /** The photos that can't go back. Half of a RAW+JPEG pair holds back the other half. */
@@ -48,11 +48,12 @@ export const recordDateMove = (first: DateFolderMovePreview, roots: string[], { 
   };
 
   const undo = async () => {
+    areNamesFree = false;
     const { left, stays } = await findLeft(await stamps);
-    isNameTaken = left.some((photo) => photo.isNameTaken);
     const free = Object.entries(moves).filter(([, path]) => !stays(path));
     const back = await sendBack(free, notes);
     const refused = free.filter(([, path]) => !back.has(path));
+    areNamesFree = refused.length === 0 && !left.some((photo) => photo.isNameTaken);
     const removed = await invoke<string[]>(Invokes.RemoveEmptyFolders, { folders: created }).catch(() => []);
     const { currentFolderPath, setLibrary } = useLibraryStore.getState();
     if (currentFolderPath && removed.some((folder) => isPathWithin(currentFolderPath, folder)))
@@ -104,7 +105,7 @@ export const recordDateMove = (first: DateFolderMovePreview, roots: string[], { 
       return i18n.t('library.renameSteps.moveByDate', { count: Object.keys(moves).length });
     },
     movesFiles: true,
-    leavesNamesFree: () => !isNameTaken,
+    leavesNamesFree: () => areNamesFree,
     undo,
     redo,
   });

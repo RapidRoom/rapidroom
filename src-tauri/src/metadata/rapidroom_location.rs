@@ -211,7 +211,7 @@ fn write_all(
     let paths: Vec<String> = locations.keys().cloned().collect();
     ensure_online(&paths)?;
     ensure_card_writable_for_paths(&paths)?;
-    let results: Vec<_> = still_there(&paths)
+    let results: Vec<_> = still_there(&paths)?
         .into_par_iter()
         .map(|path| write(&path, &locations[&path]).map(|before| (path, before)))
         .collect();

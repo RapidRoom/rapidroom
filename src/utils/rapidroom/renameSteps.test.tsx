@@ -535,6 +535,16 @@ it('a rename that can not be undone can be cleared away, with the older steps th
   expect(flags).toEqual({});
 });
 
+it('after an undo of a swap that broke off, no older step is left that would reach the other photo', async () => {
+  flagStep('/p/a');
+  await rename({ a: 'b', b: 'a' });
+  mockCommand(Invokes.TakeBackRename, () => Promise.reject(new Error('taking too long')));
+  await undoLibraryChange();
+  expect(pressToast()).toBe('library.navigator.undo.forget');
+  await undoLibraryChange();
+  expect(flags).toEqual({});
+});
+
 it('a step that moves no files can be skipped alone', async () => {
   flagStep('/p/a');
   recordLibraryChange({ label: 'stuck', undo: async () => false, redo: async () => true });
