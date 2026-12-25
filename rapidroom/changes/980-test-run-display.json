@@ -3,9 +3,7 @@
   "title": "Renamed photos stay in the Duplicates and Culling results; masks wait for the photo",
   "category": "fix",
   "landed": "2026-12-24",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "commits": [],
   "upstream_issues": [],

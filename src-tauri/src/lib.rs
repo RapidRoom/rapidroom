@@ -361,6 +361,7 @@ pub fn run() {
             }
 
             setup_logging(&app_handle);
+            app::rapidroom_settings_repair::report(&[]);
 
             if let Some(backend) = &backend {
                 log::info!("Applied processing backend: {}", backend);
