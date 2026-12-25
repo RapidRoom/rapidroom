@@ -2037,6 +2037,7 @@ mod flag_tests {
         let photo = dir.path().join("capture.jpg");
         fs::write(&photo, b"photo").unwrap();
         let path = path_str(&photo);
+        crate::catalog::TEST_DATA_DIR.set(Some(dir.path().join("library")));
         let step = super::super::StepName::new(
             Some(Kind::Preset),
             Some("Warm".into()),
@@ -2066,6 +2067,7 @@ mod flag_tests {
         assert_eq!(log.steps.len(), 1);
         assert_eq!(log.steps[0].kind, "preset");
         assert_eq!(log.steps[0].label.as_deref(), Some("Warm"));
+        crate::catalog::TEST_DATA_DIR.set(None);
     }
 
     #[test]
