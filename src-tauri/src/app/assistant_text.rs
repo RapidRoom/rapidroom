@@ -630,8 +630,8 @@ fn input_names(value: &mut Value, current: &Value, aliases: Option<(&NameEchoes,
     ) {
         match value {
             Value::Object(object) => {
-                if let Some(id) = object.get("id").and_then(Value::as_str)
-                    && current.get("id").and_then(Value::as_str) == Some(id)
+                if let Some(id) = object.get("id").and_then(Value::as_str).map(str::to_owned)
+                    && current.get("id").and_then(Value::as_str) == Some(id.as_str())
                 {
                     for (field, key) in [(EchoField::Name, "name"), (EchoField::Prompt, "prompt")] {
                         if let Some(shown) = original.get(key).and_then(Value::as_str)
@@ -639,7 +639,7 @@ fn input_names(value: &mut Value, current: &Value, aliases: Option<(&NameEchoes,
                                 || displayed.get(key).and_then(Value::as_str) == Some(shown)
                                 || aliases.is_some_and(|(cache, path, revision)| {
                                     current.get(key).and_then(Value::as_str).is_some_and(|raw| {
-                                        cache.matches(path, revision, id, field, raw, shown)
+                                        cache.matches(path, revision, &id, field, raw, shown)
                                     })
                                 }))
                             && let Some(text) = current.get(key)
