@@ -12,13 +12,20 @@ import { prepareAdjustmentsPayload } from '../utils/backendPayload';
 // What the focus map depends on beyond the photo: lens and perspective corrections.
 // Framing (crop, rotation, flips) is followed directly on the GPU display without rebuilding the map.
 const FOCUS_MAP_WARP_KEYS = [
+  'autoLateralCa',
+  'cameraLensCorrectionVersion',
+  'guidedPerspective',
+  'lensCorrectionMode',
   'lensDistortionAmount',
   'lensDistortionEnabled',
+  'lensDistortionParams',
+  'lensMaker',
+  'lensModel',
   'lensTcaAmount',
   'lensTcaEnabled',
-  'lensProfileMaker',
-  'lensProfileModel',
-  'transformAutoCrop',
+  'lensVignetteAmount',
+  'lensVignetteEnabled',
+  'transformAspect',
   'transformDistortion',
   'transformHorizontal',
   'transformRotate',
