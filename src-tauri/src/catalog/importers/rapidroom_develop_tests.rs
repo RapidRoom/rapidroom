@@ -63,6 +63,7 @@ impl Library {
             make: "Test",
             model: "Camera",
             baseline_exposure: 0.0,
+            preview: None,
         };
         let mut dng = encode_linear_dng(&raster, &description).unwrap();
         let entry = [0x12, 0x01, 3, 0, 1, 0, 0, 0, 1, 0];

@@ -1,8 +1,12 @@
+#[path = "rapidroom_dng_preview.rs"]
+mod preview;
+
 use crate::merge::raster::Raster;
 use crate::render::color_space::WORKING;
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use half::f16;
+pub use preview::{DngPreview, camera_look, opened_look, opens_with_camera_look};
 use rayon::prelude::*;
 use std::io::Write;
 
@@ -25,6 +29,7 @@ pub struct DngDescription<'a> {
     pub make: &'a str,
     pub model: &'a str,
     pub baseline_exposure: f32,
+    pub preview: Option<&'a DngPreview>,
 }
 
 struct Entry {
@@ -149,6 +154,37 @@ fn xyz_to_working() -> Vec<f64> {
         .collect()
 }
 
+fn append_directory(out: &mut Vec<u8>, mut entries: Vec<Entry>) -> u32 {
+    entries.sort_by_key(|entry| entry.tag);
+
+    let ifd_offset = out.len() as u32;
+    let mut data_offset = ifd_offset as usize + 2 + entries.len() * 12 + 4;
+    let mut directory = Vec::with_capacity(entries.len() * 12);
+    let mut extra = Vec::new();
+    for entry in &entries {
+        directory.extend_from_slice(&entry.tag.to_le_bytes());
+        directory.extend_from_slice(&entry.kind.to_le_bytes());
+        directory.extend_from_slice(&entry.count.to_le_bytes());
+        if entry.data.len() <= 4 {
+            let mut inline = [0u8; 4];
+            inline[..entry.data.len()].copy_from_slice(&entry.data);
+            directory.extend_from_slice(&inline);
+        } else {
+            directory.extend_from_slice(&(data_offset as u32).to_le_bytes());
+            extra.extend_from_slice(&entry.data);
+            if extra.len() % 2 == 1 {
+                extra.push(0);
+            }
+            data_offset = ifd_offset as usize + 2 + entries.len() * 12 + 4 + extra.len();
+        }
+    }
+    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    out.extend_from_slice(&directory);
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&extra);
+    ifd_offset
+}
+
 pub fn encode_linear_dng(raster: &Raster, description: &DngDescription) -> Result<Vec<u8>, String> {
     assert_eq!(raster.channels, CHANNELS, "DNG export expects RGB data");
     assert!(
@@ -212,33 +248,10 @@ pub fn encode_linear_dng(raster: &Raster, description: &DngDescription) -> Resul
         Entry::signed_rationals(50730, &[description.baseline_exposure as f64]),
         Entry::shorts(50778, &[ILLUMINANT_D65]),
     ];
-    entries.sort_by_key(|entry| entry.tag);
-
-    let ifd_offset = out.len() as u32;
-    out[4..8].copy_from_slice(&ifd_offset.to_le_bytes());
-    let mut data_offset = ifd_offset as usize + 2 + entries.len() * 12 + 4;
-    let mut directory = Vec::with_capacity(entries.len() * 12);
-    let mut extra = Vec::new();
-    for entry in &entries {
-        directory.extend_from_slice(&entry.tag.to_le_bytes());
-        directory.extend_from_slice(&entry.kind.to_le_bytes());
-        directory.extend_from_slice(&entry.count.to_le_bytes());
-        if entry.data.len() <= 4 {
-            let mut inline = [0u8; 4];
-            inline[..entry.data.len()].copy_from_slice(&entry.data);
-            directory.extend_from_slice(&inline);
-        } else {
-            directory.extend_from_slice(&(data_offset as u32).to_le_bytes());
-            extra.extend_from_slice(&entry.data);
-            if extra.len() % 2 == 1 {
-                extra.push(0);
-            }
-            data_offset = ifd_offset as usize + 2 + entries.len() * 12 + 4 + extra.len();
-        }
+    if let Some(preview) = description.preview {
+        entries.push(preview.append(&mut out));
     }
-    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-    out.extend_from_slice(&directory);
-    out.extend_from_slice(&0u32.to_le_bytes());
-    out.extend_from_slice(&extra);
+    let ifd_offset = append_directory(&mut out, entries);
+    out[4..8].copy_from_slice(&ifd_offset.to_le_bytes());
     Ok(out)
 }

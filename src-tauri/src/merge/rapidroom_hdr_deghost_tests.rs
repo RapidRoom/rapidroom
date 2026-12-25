@@ -51,6 +51,8 @@ fn bracket() -> HdrSession {
             exposure: 0.0,
             agx: true,
         },
+        look: None,
+        matched: false,
         width,
         height,
         unaligned,
