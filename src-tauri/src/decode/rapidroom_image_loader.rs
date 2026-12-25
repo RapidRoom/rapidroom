@@ -615,6 +615,13 @@ pub(crate) fn skipped_tiff_icc(bytes: &[u8]) -> Option<Vec<u8>> {
         let mut limits = tiff::decoder::Limits::default();
         limits.decoding_buffer_size = MAX_TIFF_ICC_BYTES;
         let mut decoder = tiff::decoder::Decoder::new(Cursor::new(bytes))?.with_limits(limits);
+        use tiff::ColorType::{CMYK, CMYKA, Gray, GrayA};
+        if matches!(
+            decoder.colortype()?,
+            Gray(_) | GrayA(_) | CMYK(_) | CMYKA(_)
+        ) {
+            return Ok(None);
+        }
         let mut value = tiff::tags::ValueBuffer::empty(tiff::tags::Type::BYTE);
         let found = decoder
             .image_ifd()

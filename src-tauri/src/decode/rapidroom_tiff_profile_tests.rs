@@ -49,27 +49,33 @@ where
 {
     let (small, large) = profiles();
     let expected = loaded(&tiff_with_profile::<C>(pixel, &small));
+    assert_ne!(expected, loaded(&tiff_with_profile::<C>(pixel, &[])));
     assert_eq!(loaded(&tiff_with_profile::<C>(pixel, &large)), expected);
+}
+
+fn assert_large_profile_is_left_out<C: colortype::ColorType>(pixel: &[C::Inner])
+where
+    C::Inner: Copy,
+    [C::Inner]: tiff::encoder::TiffValue,
+{
+    let (_, large) = profiles();
+    assert_eq!(
+        loaded(&tiff_with_profile::<C>(pixel, &large)),
+        loaded(&tiff_with_profile::<C>(pixel, &[]))
+    );
 }
 
 #[test]
 fn a_profile_larger_than_the_pixels_is_applied_like_a_small_one() {
-    let (_, large) = profiles();
-    let with_profile = loaded(&tiff_with_profile::<colortype::RGB8>(
-        &[200, 60, 40],
-        &large,
-    ));
-    let without = loaded(&tiff_with_profile::<colortype::RGB8>(&[200, 60, 40], &[]));
-    assert_ne!(with_profile, without);
     assert_large_profile_applies::<colortype::RGB8>(&[200, 60, 40]);
     assert_large_profile_applies::<colortype::RGB16>(&[51_000, 15_000, 10_000]);
 }
 
 #[test]
-fn a_large_profile_that_does_not_fit_the_pixels_does_not_break_the_file() {
-    assert_large_profile_applies::<colortype::Gray8>(&[90]);
-    assert_large_profile_applies::<colortype::Gray16>(&[23_000]);
-    assert_large_profile_applies::<colortype::CMYK8>(&[10, 200, 220, 5]);
+fn a_large_profile_that_does_not_fit_the_pixels_does_not_change_the_file() {
+    assert_large_profile_is_left_out::<colortype::Gray8>(&[90]);
+    assert_large_profile_is_left_out::<colortype::Gray16>(&[23_000]);
+    assert_large_profile_is_left_out::<colortype::CMYK8>(&[10, 200, 220, 5]);
     let pixel = [200, 60, 40];
     let damaged = loaded(&tiff_with_profile::<colortype::RGB8>(
         &pixel,
