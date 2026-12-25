@@ -606,7 +606,6 @@ function App() {
 
   useTauriListeners({
     refreshAllFolderTrees,
-    handleSelectSubfolder,
     refreshImageList: handleLibraryRefresh,
     prevAdjustmentsRef,
   });

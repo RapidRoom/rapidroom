@@ -1,0 +1,13 @@
+{
+  "id": "946-import-stays-in-editor",
+  "title": "An import that finishes no longer closes the photo you are editing",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When importing photos finished, RapidRoom opened the current folder again. That closed the photo open in the Editor, cleared the selection in the Library, and in All photos or an album it showed an empty list with an error. Now only the list is reloaded, as after a rename or an XMP import: the open photo and the selection stay. New photos in an open folder are still tagged automatically when that is switched on."
+}

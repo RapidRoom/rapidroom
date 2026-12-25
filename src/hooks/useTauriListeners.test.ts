@@ -27,7 +27,6 @@ afterEach(() => {
 async function mountListeners() {
   const props = {
     refreshAllFolderTrees: vi.fn(),
-    handleSelectSubfolder: vi.fn(),
     refreshImageList: vi.fn(),
     markGenerated: vi.fn(),
     prevAdjustmentsRef: { current: null },
@@ -67,6 +66,34 @@ describe('useTauriListeners', () => {
     await act(() => emit('export-complete'));
     expect(useProcessStore.getState().exportState.status).toBe(initialProcessState.exportState.status);
     expect(props.refreshAllFolderTrees).not.toHaveBeenCalled();
+  });
+});
+
+describe('import-complete', () => {
+  const summary = { completed: 1, renamed: 0, identicalSkipped: 0, failed: 0, errors: [] };
+  const importInto = async (library: Partial<typeof initialLibraryState>) => {
+    const indexing = vi.fn();
+    mockCommand('start_background_indexing', indexing);
+    useLibraryStore.setState(library);
+    const { props, unmount } = await mountListeners();
+    await act(() => emit('import-complete', summary));
+    await unmount();
+    return { props, indexing };
+  };
+
+  it('reloads the list where the user is and tags the new photos', async () => {
+    const { props, indexing } = await importInto({ currentFolderPath: '/photos' });
+    expect(props.refreshImageList).toHaveBeenCalledTimes(1);
+    expect(indexing).toHaveBeenCalledWith({ folderPath: '/photos' });
+  });
+
+  it.each([
+    ['an album or view', { currentFolderPath: 'Album: All photos' }],
+    ['a memory card', { currentFolderPath: '/card/DCIM', cardBrowseRoot: '/card' }],
+  ])('does not tag %s', async (_name, library) => {
+    const { props, indexing } = await importInto(library);
+    expect(props.refreshImageList).toHaveBeenCalledTimes(1);
+    expect(indexing).not.toHaveBeenCalled();
   });
 });
 
