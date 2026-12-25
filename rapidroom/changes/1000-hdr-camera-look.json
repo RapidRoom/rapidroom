@@ -1,0 +1,14 @@
+{
+  "id": "hdr-camera-look",
+  "title": "HDR merge: the result opens with the colours of the camera",
+  "category": "fix",
+  "landed": "2026-12-25",
+  "authors": ["yojen7"],
+  "source": "rapidroom (writer of upstream's merged DNG)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "highlight": "**HDR merge:** the result opens with the same colours as the middle photo.",
+  "notes": "A new merged DNG holds a preview of the merge with the camera look of its middle photo. Match Camera, which is on by default, takes the colours from it like from the JPEG in a raw. The merge window shows the same colours. DNGs merged earlier have no preview and keep their look. A raw without a camera JPEG gives no preview."
+}

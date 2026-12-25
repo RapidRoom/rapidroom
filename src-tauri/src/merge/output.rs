@@ -1,8 +1,9 @@
 use crate::app::settings::AppSettings;
 use crate::decode::baseline_exposure::BaselineOptions;
+use crate::decode::camera_match::CameraMatch;
 use crate::decode::formats::is_raw_file;
 use crate::library::sidecars::parse_virtual_path;
-use crate::merge::dng::{DngDescription, encode_linear_dng};
+use crate::merge::dng::{DngDescription, DngPreview, encode_linear_dng};
 use crate::merge::panorama::projection::Projection;
 use crate::merge::raster::Raster;
 use crate::metadata::exif_processing::{read_exif_data_from_bytes, read_rrexif_sidecar};
@@ -144,6 +145,8 @@ pub struct MergeOutput {
     pub metadata_source: String,
     pub keeps_lens_geometry: bool,
     pub tone_mapper: Option<&'static str>,
+    /// The camera's look for the photo to start with, where it has one.
+    pub camera_look: Option<CameraMatch>,
 }
 
 fn source_exif(path: &str) -> HashMap<String, String> {
@@ -251,10 +254,15 @@ pub fn prepare_output(output: MergeOutput) -> Result<PreparedOutput, String> {
             };
             let make = text("Make").unwrap_or_default();
             let model = text("Model").unwrap_or_default();
+            let preview = output
+                .camera_look
+                .map(|look| DngPreview::new(&output.image, &look))
+                .transpose()?;
             let description = DngDescription {
                 make: &make,
                 model: &model,
                 baseline_exposure: exposure,
+                preview: preview.as_ref(),
             };
             (encode_linear_dng(&output.image, &description)?, "dng")
         }

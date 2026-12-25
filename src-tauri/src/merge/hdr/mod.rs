@@ -3,8 +3,10 @@ mod deghost;
 mod exposure_fusion;
 mod radiance;
 
+use crate::decode::camera_match::CameraMatch;
 use crate::decode::formats::is_raw_file;
 use crate::merge::align::{AlignmentFeatures, estimate_transform, max_displacement, scaled, warp};
+use crate::merge::dng::{camera_look, opened_look};
 use crate::merge::flow::{FlowEstimator, FlowField, align, warp_along};
 use crate::merge::output::{MergeOutput, MergePreview, Rendition, encode_jpeg_base64};
 use crate::merge::raster::{
@@ -76,6 +78,7 @@ pub struct HdrSession {
     reference: usize,
     merge: Merge,
     rendition: Rendition,
+    look: Option<CameraMatch>,
     width: usize,
     height: usize,
     unaligned: usize,
@@ -417,6 +420,9 @@ pub fn build_session(paths: &[String], context: &MergeContext) -> Result<HdrSess
     } else {
         (Merge::Fusion, fuse_previews(&frames))
     };
+    let look = scene
+        .then(|| camera_look(&frames[reference].path))
+        .flatten();
     let rendition = Rendition::for_sources(scene, &frames[reference].path, context.settings)
         .with_agx(context.settings);
 
@@ -425,6 +431,7 @@ pub fn build_session(paths: &[String], context: &MergeContext) -> Result<HdrSess
         reference,
         merge,
         rendition,
+        look,
         width,
         height,
         unaligned,
@@ -533,7 +540,12 @@ impl MergeSession for HdrSession {
         let settings: HdrSettings = parse_settings(settings)?;
         self.retune(settings.deghost);
         let (rect, full) = self.crop_rects(&settings);
-        let display = self.rendition.to_srgb8(&crop(&self.merged_preview, &rect));
+        let display = opened_look(
+            &crop(&self.merged_preview, &rect),
+            self.rendition,
+            self.look.as_ref(),
+            &self.frames[self.reference].path,
+        );
         Ok(MergePreview {
             base64: encode_jpeg_base64(&display)?,
             width: full.width,
@@ -564,6 +576,7 @@ impl MergeSession for HdrSession {
             metadata_source: self.frames[self.reference].path.clone(),
             keeps_lens_geometry: true,
             tone_mapper: matches!(self.merge, Merge::Radiance { .. }).then_some("agx"),
+            camera_look: self.look,
         })
     }
 }

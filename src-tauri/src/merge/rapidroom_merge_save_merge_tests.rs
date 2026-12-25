@@ -44,6 +44,7 @@ impl MergeSession for TestMerge {
             metadata_source: self.source.clone(),
             keeps_lens_geometry: false,
             tone_mapper: self.hdr.then_some("agx"),
+            camera_look: None,
         })
     }
 }
