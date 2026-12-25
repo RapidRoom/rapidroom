@@ -140,7 +140,7 @@ export function RapidRoomAppliedStyles({
   if (entries.length === 0) return null;
   return (
     <section
-      aria-label="Applied Styles"
+      aria-label={t('editor.presets.appliedStyles')}
       className="mx-3 mb-2 rounded-lg border border-border-color bg-surface shrink-0 max-h-[45%] overflow-y-auto"
     >
       <button
@@ -161,7 +161,7 @@ export function RapidRoomAppliedStyles({
                 <button
                   type="button"
                   className="flex items-center gap-2 grow min-w-0 text-left"
-                  aria-label={`Remove Style ${index + 1}: ${entry.name}`}
+                  aria-label={t('editor.presets.removeNumberedStyle', { number: index + 1, name: entry.name })}
                   onClick={() => onRemove(entry.presetId)}
                 >
                   <span className="shrink-0 rounded-full bg-primary/20 min-w-5 h-5 text-center leading-5 text-primary">
@@ -171,7 +171,7 @@ export function RapidRoomAppliedStyles({
                 </button>
                 <button
                   type="button"
-                  aria-label={`Remove ${entry.name}`}
+                  aria-label={t('editor.presets.removeStyle', { name: entry.name })}
                   className="shrink-0 p-1"
                   onClick={() => onRemove(entry.presetId)}
                 >

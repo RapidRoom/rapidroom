@@ -390,6 +390,7 @@
     "presets": {
       "applied": "Zastosowany preset",
       "appliedFolder": "Zastosowane",
+      "appliedStyles": "Zastosowane style",
       "bakedIn": "trwale zastosowany",
       "bakedInNotice": "Zastosowany wcześniej i utrwalony w edycji. Usunięcie zachowuje edycję.",
       "compatibleOnly": "Tylko zgodne",
@@ -397,7 +398,10 @@
       "lightroomXmp": "Eksportuj XMP dla Lightrooma…",
       "newXmp": "Zapisz nowy preset XMP (Ctrl+Shift+N)",
       "recentFolder": "Ostatnio używane",
+      "removeNumberedStyle": "Usuń styl {{number}}: {{name}}",
+      "removeStyle": "Usuń {{name}}",
       "search": "Szukaj presetów lub grup",
+      "stylesNotSaved": "Nie udało się zapisać zastosowanych stylów.",
       "tooltips": {
         "favorite": "Dodaj do ulubionych",
         "unfavorite": "Usuń z ulubionych"

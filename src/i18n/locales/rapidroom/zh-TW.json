@@ -349,6 +349,7 @@
     "presets": {
       "applied": "已套用預設集",
       "appliedFolder": "已套用",
+      "appliedStyles": "已套用的樣式",
       "bakedIn": "已固化",
       "bakedInNotice": "先前已套用並固化至編輯結果中。移除後仍會保留編輯效果。",
       "compatibleOnly": "僅限相容項目",
@@ -356,7 +357,10 @@
       "lightroomXmp": "匯出 Lightroom XMP…",
       "newXmp": "儲存新的 XMP 預設集（Ctrl+Shift+N）",
       "recentFolder": "最近使用",
+      "removeNumberedStyle": "移除樣式 {{number}}：{{name}}",
+      "removeStyle": "移除 {{name}}",
       "search": "搜尋預設集或群組",
+      "stylesNotSaved": "無法儲存已套用的樣式。",
       "tooltips": {
         "favorite": "加入收藏",
         "unfavorite": "從收藏中移除"

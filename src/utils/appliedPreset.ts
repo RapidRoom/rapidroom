@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { create } from 'zustand';
 import { normalizeLoadedAdjustments, type Adjustments } from './adjustments';
@@ -202,7 +203,7 @@ function persistAppliedPreset(path: string, record: AppliedPreset | null, adjust
       }
     })
     .catch(() => {
-      if (generations.get(path) === generation) toast.error('Could not save the applied Styles.');
+      if (generations.get(path) === generation) toast.error(i18n.t('editor.presets.stylesNotSaved'));
     })
     .finally(() => {
       intent.release();

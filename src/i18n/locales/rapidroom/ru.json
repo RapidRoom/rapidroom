@@ -397,6 +397,7 @@
     "presets": {
       "applied": "Пресет применен",
       "appliedFolder": "Применённые",
+      "appliedStyles": "Применённые стили",
       "bakedIn": "встроен в обработку",
       "bakedInNotice": "Применён ранее и встроен в обработку. Удаление сохранит результат обработки.",
       "compatibleOnly": "Только совместимые",
@@ -404,7 +405,10 @@
       "lightroomXmp": "Экспорт XMP для Lightroom…",
       "newXmp": "Сохранить новый пресет XMP (Ctrl+Shift+N)",
       "recentFolder": "Недавно использованные",
+      "removeNumberedStyle": "Удалить стиль {{number}}: {{name}}",
+      "removeStyle": "Удалить {{name}}",
       "search": "Поиск пресетов и групп",
+      "stylesNotSaved": "Не удалось сохранить применённые стили.",
       "tooltips": {
         "favorite": "Добавить в избранное",
         "unfavorite": "Удалить из избранного"

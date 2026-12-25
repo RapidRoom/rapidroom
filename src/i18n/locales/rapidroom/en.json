@@ -357,6 +357,7 @@
     "presets": {
       "applied": "Applied preset",
       "appliedFolder": "Applied",
+      "appliedStyles": "Applied Styles",
       "bakedIn": "baked in",
       "bakedInNotice": "Applied earlier, baked in. Removing keeps the edit.",
       "compatibleOnly": "Compatible only",
@@ -364,7 +365,10 @@
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
       "recentFolder": "Recently used",
+      "removeNumberedStyle": "Remove Style {{number}}: {{name}}",
+      "removeStyle": "Remove {{name}}",
       "search": "Search presets or groups",
+      "stylesNotSaved": "Could not save the applied Styles.",
       "tooltips": {
         "favorite": "Add to favorites",
         "unfavorite": "Remove from favorites"

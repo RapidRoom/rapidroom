@@ -382,6 +382,7 @@
     "presets": {
       "applied": "Paramètre prédéfini appliqué",
       "appliedFolder": "Appliqués",
+      "appliedStyles": "Styles appliqués",
       "bakedIn": "intégré",
       "bakedInNotice": "Appliqué précédemment et intégré à la retouche. Le retirer conserve la retouche.",
       "compatibleOnly": "Compatibles uniquement",
@@ -389,7 +390,10 @@
       "lightroomXmp": "Exporter en XMP Lightroom…",
       "newXmp": "Enregistrer un nouveau paramètre prédéfini XMP (Ctrl+Maj+N)",
       "recentFolder": "Utilisés récemment",
+      "removeNumberedStyle": "Retirer le style {{number}} : {{name}}",
+      "removeStyle": "Retirer {{name}}",
       "search": "Rechercher préréglages ou groupes",
+      "stylesNotSaved": "Impossible d’enregistrer les styles appliqués.",
       "title": "Presets",
       "tooltips": {
         "favorite": "Ajouter aux favoris",

@@ -1,6 +1,7 @@
 import { rememberAppliedStyleStack, rememberStyleSnapshot, styleSnapshot } from '../utils/appliedPreset';
 import { dropOverwrittenStyles } from '../utils/styleStack';
 import { pasteStyles, readStyles, stylesToPaste } from '../utils/rapidroom/pasteStyles';
+import { holdAction } from '../utils/rapidroom/pendingValues';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import {
   bufferEditorDraftDuringImport,
@@ -121,7 +122,7 @@ let copyRequest = 0;
 /** The newest copy while it still reads the photo. Null at its end when it failed. */
 let runningCopy: Promise<CopiedAdjustments | null> | null = null;
 /** Pastes that wait for their copy, oldest first. */
-const waitingPastes = new Set<{ targets: string[] }>();
+const waitingPastes = new Set<{ targets: string[]; now: (path: string) => string }>();
 
 export { debouncedSetHistory };
 export {
@@ -964,9 +965,17 @@ export function useEditorActions() {
       const openPath = selectedImage && pathsToUpdate.includes(selectedImage.path) ? selectedImage.path : null;
       const edit = startBatchEdit('paste', pathsToUpdate);
       if (styleChange) {
-        const work = pasteStyles(pathsToUpdate, openPath, styleChange, edit, (next) =>
-          setAdjustments(() => next, 'Paste adjustments'),
+        // The Editor's own step comes only after the photo was read: until then an undo drops the paste.
+        const hold = edit ? null : holdAction();
+        const work = pasteStyles(
+          pathsToUpdate,
+          openPath,
+          styleChange,
+          edit,
+          (next) => setAdjustments(() => next, 'Paste adjustments'),
+          hold?.end,
         )
+          .finally(() => hold?.end())
           .then(({ succeeded }) => succeeded.length > 0 && setProcess({ isPasted: true }))
           .catch((err) => toast.error(`Failed to paste adjustments: ${err}`));
         void edit?.finish(work);
@@ -1069,13 +1078,14 @@ export function useEditorActions() {
       const { multiSelectedPaths } = useLibraryStore.getState();
       const targets =
         paths || (multiSelectedPaths.length > 0 ? multiSelectedPaths : selectedImage ? [selectedImage.path] : []);
-      const paste = { targets };
+      const paste = { targets, now: (path: string) => path };
       const run = (copied: CopiedAdjustments | null) => {
         if (copied?.copiedAdjustments) {
+          paste.targets = paste.targets.map(paste.now);
           // An older paste that still waits must not land on top of this one.
           for (const older of waitingPastes) {
             if (older === paste) break;
-            older.targets = older.targets.filter((p) => !paste.targets.includes(p));
+            older.targets = older.targets.filter((p) => !paste.targets.includes(older.now(p)));
           }
           if (paste.targets.length > 0) pasteAdjustments(paste.targets, copied);
         }
@@ -1083,11 +1093,16 @@ export function useEditorActions() {
       };
       if (!runningCopy) return run(useEditorStore.getState());
       waitingPastes.add(paste);
-      const notice = setTimeout(() => toast.info(i18n.t('editor.stillCopying'), { toastId: STILL_COPYING }), 1000);
+      // Not an undo step yet: an undo drops it, and a rename gives its photos other names.
+      const hold = holdAction();
+      paste.now = hold.now;
+      const notice = setTimeout(() => {
+        if (!hold.isDropped()) toast.info(i18n.t('editor.stillCopying'), { toastId: STILL_COPYING });
+      }, 1000);
       void runningCopy.then((copied) => {
         clearTimeout(notice);
         toast.dismiss(STILL_COPYING);
-        run(copied);
+        run(hold.end() ? copied : null);
       });
     },
     [pasteAdjustments],

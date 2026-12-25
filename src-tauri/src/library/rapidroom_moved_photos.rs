@@ -3,7 +3,8 @@
 
 use crate::library::rapidroom_file_actions::begin_photo;
 use crate::library::sidecars::parse_virtual_path;
-use std::collections::HashMap;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -21,8 +22,18 @@ pub(crate) fn note(moved: &[(PathBuf, PathBuf)]) {
     }
 }
 
+/// The folders that photos came to in this session.
+pub(crate) fn folders() -> HashSet<PathBuf> {
+    let moves = moves();
+    let places = moves.iter().flat_map(HashMap::values);
+    places
+        .filter_map(|path| path.parent())
+        .map(Path::to_path_buf)
+        .collect()
+}
+
 /// The moment at which a job got its paths.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(crate) struct Since(usize);
 
 pub(crate) fn now() -> Since {

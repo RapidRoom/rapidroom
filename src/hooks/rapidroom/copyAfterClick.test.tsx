@@ -12,7 +12,9 @@ import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
+import { recordLibraryChange, undoLibraryChange, useLibraryHistory } from '../../utils/libraryUndo';
 import { editStack } from '../../utils/photoStacks';
+import { noteNewNames } from '../../utils/rapidroom/pendingValues';
 import { debouncedSave, debouncedSetHistory, useEditorActions } from '../useEditorActions';
 import { useRapidRoomNavigation } from '../useRapidRoomNavigation';
 
@@ -121,6 +123,7 @@ describe('a photo selected while a copy still runs', () => {
 
   beforeEach(async () => {
     pasted.mockClear();
+    useLibraryHistory.setState({ past: [], future: [] });
     mockCommand(Invokes.ApplyAdjustmentsToPaths, (args) => {
       pasted(args?.paths, (args?.adjustments as Partial<Adjustments>).exposure);
       return { succeeded: args?.paths, failed: [] };
@@ -134,6 +137,27 @@ describe('a photo selected while a copy still runs', () => {
     });
     useUIStore.setState({ activeView: 'library' });
     await select('/new.jpg');
+  });
+
+  it('lets an undo take back a paste that still waits, not the step before it', async () => {
+    const undo = vi.fn(async () => true);
+    recordLibraryChange({ label: 'Rating', undo, redo: undo });
+    const finish = await slowCopy();
+    await select('/other.jpg');
+    await act(async () => actions.handlePasteAdjustments());
+    await act(async () => void (await undoLibraryChange()));
+    await finish();
+    expect(undo).not.toHaveBeenCalled();
+    expect(pasted).not.toHaveBeenCalled();
+  });
+
+  it('pastes to a photo under the name that it got while the paste waited', async () => {
+    const finish = await slowCopy();
+    await select('/other.jpg');
+    await act(async () => actions.handlePasteAdjustments());
+    noteNewNames((path) => (path === '/other.jpg' ? '/renamed.jpg' : path), ['/renamed.jpg']);
+    await finish();
+    expect(pasted.mock.calls).toEqual([[['/renamed.jpg'], 1.5]]);
   });
 
   it('does not void the copy', async () => {
@@ -157,27 +181,31 @@ describe('a photo selected while a copy still runs', () => {
     expect(copied()).toBe(0.5);
   });
 
-  it('an older paste that still waits does not land on top of a newer one', async () => {
-    let read!: () => void;
-    mockCommand(Invokes.LoadMetadata, async (args) => {
-      if (args?.path === '/new.jpg') await new Promise<void>((resolve) => (read = resolve));
-      return { adjustments: { ...INITIAL_ADJUSTMENTS, exposure: args?.path === '/new.jpg' ? 1.5 : 0.5 } };
-    });
-    let first!: Promise<void>;
-    await act(async () => void (first = actions.handleCopyAdjustments()));
-    await act(async () => actions.handlePasteAdjustments(['/x.jpg', '/y.jpg']));
-    await select('/b.jpg');
-    await act(async () => actions.handleCopyAdjustments());
-    await act(async () => actions.handlePasteAdjustments(['/x.jpg']));
-    await act(async () => {
-      read();
-      await first;
-    });
-    expect(pasted.mock.calls).toEqual([
-      [['/x.jpg'], 0.5],
-      [['/y.jpg'], 1.5],
-    ]);
-  });
+  it.each(['/x.jpg', '/renamed.jpg'])(
+    'an older paste that still waits does not land on top of a newer one (%s)',
+    async (name) => {
+      let read!: () => void;
+      mockCommand(Invokes.LoadMetadata, async (args) => {
+        if (args?.path === '/new.jpg') await new Promise<void>((resolve) => (read = resolve));
+        return { adjustments: { ...INITIAL_ADJUSTMENTS, exposure: args?.path === '/new.jpg' ? 1.5 : 0.5 } };
+      });
+      let first!: Promise<void>;
+      await act(async () => void (first = actions.handleCopyAdjustments()));
+      await act(async () => actions.handlePasteAdjustments(['/x.jpg', '/y.jpg']));
+      await select('/b.jpg');
+      await act(async () => actions.handleCopyAdjustments());
+      if (name !== '/x.jpg') noteNewNames((path) => (path === '/x.jpg' ? name : path), [name]);
+      await act(async () => actions.handlePasteAdjustments([name]));
+      await act(async () => {
+        read();
+        await first;
+      });
+      expect(pasted.mock.calls).toEqual([
+        [[name], 0.5],
+        [['/y.jpg'], 1.5],
+      ]);
+    },
+  );
 
   it('a copy is kept when its photo is left and selected again before it has loaded', async () => {
     let answer!: () => void;

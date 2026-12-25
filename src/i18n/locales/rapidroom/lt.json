@@ -391,6 +391,7 @@
     "presets": {
       "applied": "Pritaikytas nustatymas",
       "appliedFolder": "Pritaikyta",
+      "appliedStyles": "Pritaikyti stiliai",
       "bakedIn": "įlieta",
       "bakedInNotice": "Pritaikyta anksčiau ir įlieta. Pašalinus pakeitimai išlieka.",
       "compatibleOnly": "Tik suderinami",
@@ -398,7 +399,10 @@
       "lightroomXmp": "Eksportuoti „Lightroom“ XMP…",
       "newXmp": "Išsaugoti naują XMP nustatymą (Ctrl+Shift+N)",
       "recentFolder": "Neseniai naudoti",
+      "removeNumberedStyle": "Pašalinti stilių {{number}}: {{name}}",
+      "removeStyle": "Pašalinti {{name}}",
       "search": "Ieškoti nustatymų ar grupių",
+      "stylesNotSaved": "Nepavyko išsaugoti pritaikytų stilių.",
       "title": "Šablonai",
       "tooltips": {
         "favorite": "Pridėti į mėgstamiausius",

@@ -387,6 +387,7 @@
     "presets": {
       "applied": "Ajuste preestablecido aplicado",
       "appliedFolder": "Aplicados",
+      "appliedStyles": "Estilos aplicados",
       "bakedIn": "integrado",
       "bakedInNotice": "Aplicado anteriormente e integrado en la edición. Al quitarlo se conserva la edición.",
       "compatibleOnly": "Solo compatibles",
@@ -394,7 +395,10 @@
       "lightroomXmp": "Exportar XMP de Lightroom…",
       "newXmp": "Guardar nuevo ajuste preestablecido XMP (Ctrl+Mayús+N)",
       "recentFolder": "Usados recientemente",
+      "removeNumberedStyle": "Quitar el estilo {{number}}: {{name}}",
+      "removeStyle": "Quitar {{name}}",
       "search": "Buscar preajustes o grupos",
+      "stylesNotSaved": "No se pudieron guardar los estilos aplicados.",
       "title": "Presets",
       "tooltips": {
         "favorite": "Añadir a favoritos",

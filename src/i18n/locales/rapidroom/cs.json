@@ -382,6 +382,7 @@
     "presets": {
       "applied": "Použitá předvolba",
       "appliedFolder": "Použité",
+      "appliedStyles": "Použité styly",
       "bakedIn": "pevně začleněno",
       "bakedInNotice": "Použito dříve a pevně začleněno do úprav. Odebrání zachová úpravy.",
       "compatibleOnly": "Pouze kompatibilní",
@@ -389,7 +390,10 @@
       "lightroomXmp": "Exportovat XMP pro Lightroom…",
       "newXmp": "Uložit novou předvolbu XMP (Ctrl+Shift+N)",
       "recentFolder": "Nedávno použité",
+      "removeNumberedStyle": "Odebrat styl {{number}}: {{name}}",
+      "removeStyle": "Odebrat {{name}}",
       "search": "Hledat předvolby nebo skupiny",
+      "stylesNotSaved": "Použité styly se nepodařilo uložit.",
       "title": "Presety",
       "tooltips": {
         "favorite": "Přidat do oblíbených",
