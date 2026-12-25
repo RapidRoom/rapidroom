@@ -1,0 +1,12 @@
+{
+  "id": "quick-noise-measured-result-260",
+  "title": "Measure Quick noise reduction on real photos; no Estimate button",
+  "category": "ci",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Documentation only. The filter already measures each photo's noise, so luminance 50-60 suits nearly every photo and a measured suggestion adds nothing visible. Tested on A7C II and RX100 VII raws only."
+}
