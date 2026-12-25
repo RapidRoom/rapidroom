@@ -204,7 +204,7 @@ impl GainMap {
 #[derive(Serialize, Clone)]
 pub struct LensCorrectionInfo {
     maker: String,
-    model: String,
+    pub(crate) model: String,
     distortion: bool,
     tca: bool,
     vignetting: bool,
@@ -1054,7 +1054,11 @@ fn embedded(source: &str) -> Option<Arc<ResolvedLens>> {
             Arc::new(ResolvedLens {
                 info: LensCorrectionInfo {
                     maker: shot.make.clone(),
-                    model: shot.model.clone(),
+                    model: if shot.lens_model.is_empty() {
+                        shot.model.clone()
+                    } else {
+                        shot.lens_model.clone()
+                    },
                     distortion: profile.distortion.is_some(),
                     tca: profile.tca.is_some(),
                     vignetting: profile.gain_map.is_some(),
