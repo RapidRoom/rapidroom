@@ -195,6 +195,8 @@ pub(super) fn prune_embeddings(
 }
 /// Everything one indexing run shares between its photos.
 pub(super) struct IndexContext {
+    /// When the paths of the jobs were listed.
+    pub(super) since: crate::library::rapidroom_moved_photos::Since,
     pub(super) app_handle: AppHandle,
     pub(super) clip_models: Arc<crate::ai::models::ClipModels>,
     pub(super) gpu_context: Option<crate::render::gpu::context::GpuContext>,
@@ -238,7 +240,7 @@ impl IndexContext {
 }
 /// Tags (when the photo needs them) and the CLIP embedding for one photo, from one model run.
 pub(super) fn index_one(ctx: &IndexContext, job: IndexJob) {
-    let path_str = job.path.to_string_lossy().to_string();
+    let path_str = ctx.since.path_now(&job.path.to_string_lossy());
     let image = match thumbnails::get_cached_or_generate_thumbnail_image(
         &path_str,
         &ctx.app_handle,
@@ -273,13 +275,14 @@ pub(super) fn index_one(ctx: &IndexContext, job: IndexJob) {
     };
 
     if let (Some(embedding), Some(fingerprint)) = (embedding, job.fingerprint) {
-        ctx.add_embedding(&job.path, fingerprint, &embedding);
+        let path = ctx.since.path_now(&job.path.to_string_lossy());
+        ctx.add_embedding(Path::new(&path), fingerprint, &embedding);
     }
 
     if let Some(ai_tags) = tags {
         println!("Found AI tags for {}: {:?}", path_str, ai_tags);
-        let (_, sidecar_path) = parse_virtual_path(&path_str);
-        if let Err(error) =
+        let saved = ctx.since.write(&job.path.to_string_lossy(), |path| {
+            let (_, sidecar_path) = parse_virtual_path(path);
             crate::metadata::sidecar::update_sidecar_file(&sidecar_path, |current| {
                 let mut tags: HashSet<String> = current
                     .legacy_tags()
@@ -292,7 +295,8 @@ pub(super) fn index_one(ctx: &IndexContext, job: IndexJob) {
                 final_tags.sort_unstable();
                 current.set_legacy_tags(final_tags);
             })
-        {
+        });
+        if let Err(error) = saved {
             log::error!("Failed to save generated tags: {error}");
         }
     }

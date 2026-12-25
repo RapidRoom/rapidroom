@@ -703,7 +703,10 @@
     },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: fotoğraflar taşınmış veya silinmiş"
+        "photosGone": "{{action}}: fotoğraflar taşınmış veya silinmiş",
+        "stuck": "Şu anda geri alınamıyor: {{action}}",
+        "skip": "Bu adımı atla",
+        "forget": "Geri alma adımlarını temizle"
       }
     },
     "renameSteps": {

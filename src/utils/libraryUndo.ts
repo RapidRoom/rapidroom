@@ -20,6 +20,8 @@ export interface LibraryChange {
   movesFiles?: boolean;
   /** With nothing left to change, say so and let the key take the step before. */
   passesOn?: boolean;
+  /** Whether it is known that no other file has an old name of a photo that a refused undo left in place. */
+  leavesNamesFree?(): boolean;
   undo(): Promise<unknown>;
   redo(): Promise<unknown>;
 }
@@ -144,7 +146,7 @@ const showStepToast = (change: LibraryChange, wasUndo: boolean) =>
     () => void (wasUndo ? redoLibraryChange(change) : undoLibraryChange(change)),
   );
 
-const showGoneToast = (change: LibraryChange) => {
+export const showGoneToast = (change: Pick<LibraryChange, 'label'>) => {
   const message = i18n.t('library.navigator.undo.photosGone', { action: change.label });
   if (toast.isActive(TOAST_ID)) toast.update(TOAST_ID, { render: message, autoClose: 5000 });
   else toast(message, { toastId: TOAST_ID });
@@ -154,6 +156,23 @@ export const offerLibraryUndo = (change: LibraryChange, message: string) =>
   showUndoToast(message, i18n.t('library.filterExit.undo'), () => {
     if (nextLibraryUndo() === change) void undoLibraryChange(change);
   });
+
+/**
+ * An undo that was refused stays the next one, because it can work later. This lets the user go on
+ * without it. Older steps know the photos by their old names: if other files have those now, they go too.
+ */
+const offerSkip = (change: LibraryChange) => {
+  const isAlone = !change.movesFiles || !!change.leavesNamesFree?.();
+  showUndoToast(
+    i18n.t('library.navigator.undo.stuck', { action: change.label }),
+    i18n.t(isAlone ? 'library.navigator.undo.skip' : 'library.navigator.undo.forget'),
+    () => {
+      if (nextLibraryUndo() !== change) return;
+      if (isAlone) forgetLibraryChange(change);
+      else forgetLibraryChanges();
+    },
+  );
+};
 
 const push = (toPast: boolean, recorded: RecordedChange) =>
   useLibraryHistory.setState((state) =>
@@ -188,6 +207,7 @@ const step = async (isUndo: boolean, wanted?: LibraryChange) => {
     const outcome = await (isUndo ? recorded.change.undo() : recorded.change.redo());
     failed = outcome === false;
     if (failed) push(isUndo, recorded);
+    if (failed && isUndo) offerSkip(recorded.change);
     if (outcome === NOTHING_STEPPED && recorded.change.passesOn) {
       passesOn = !wanted;
       showGoneToast(recorded.change);
@@ -204,7 +224,10 @@ const step = async (isUndo: boolean, wanted?: LibraryChange) => {
     failed = true;
     console.error('Library undo failed:', err);
     // The steps beyond it name the files where they were before it.
-    if (recorded.change.movesFiles) push(isUndo, recorded);
+    if (recorded.change.movesFiles) {
+      push(isUndo, recorded);
+      if (isUndo) offerSkip(recorded.change);
+    }
     toast.error(i18n.t('library.navigator.failed', { err: String(err) }));
   } finally {
     finishStep(failed, passesOn ? press : undefined);

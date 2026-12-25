@@ -134,7 +134,15 @@ pub(crate) fn undo_merged(
     photos: &[MergedPhoto],
     update: impl FnOnce(&HashMap<String, String>) -> Result<(), String>,
 ) -> Result<MoveOutcome, String> {
+    let paths: Vec<_> = photos
+        .iter()
+        .flat_map(|photo| &photo.files)
+        .flat_map(|file| [file.from.clone(), file.to.clone()])
+        .collect();
+    crate::library::sidecars::ensure_online(&paths)?;
     with_move_lock(|| {
+        // After the move lock, as a move does: the other way round, the two wait for each other.
+        let _action = crate::library::rapidroom_file_actions::begin(&paths)?;
         let (mut moved, mut in_albums) = (HashMap::new(), HashMap::new());
         let mut result = Ok(());
         for photo in photos {
@@ -154,11 +162,11 @@ pub(crate) fn undo_merged(
         if !in_albums.is_empty() {
             result = result.and(update(&in_albums));
         }
-        MoveOutcome {
+        Ok(MoveOutcome {
             moved,
             error: result.err(),
-        }
-    })
+        })
+    })?
 }
 
 /// The photos stay in the folder they were moved to, because they were there before.
@@ -167,13 +175,6 @@ pub fn undo_merged_moves(
     photos: Vec<MergedPhoto>,
     app_handle: AppHandle,
 ) -> Result<MoveOutcome, String> {
-    let paths: Vec<_> = photos
-        .iter()
-        .flat_map(|photo| &photo.files)
-        .flat_map(|file| [file.from.clone(), file.to.clone()])
-        .collect();
-    crate::library::sidecars::ensure_online(&paths)?;
-    let _action = crate::library::rapidroom_file_actions::begin(&paths)?;
     undo_merged(&photos, |renames| {
         crate::library::albums::sync_album_path_changes_checked(
             &app_handle,

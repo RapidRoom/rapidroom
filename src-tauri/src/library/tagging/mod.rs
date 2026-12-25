@@ -249,6 +249,7 @@ pub async fn start_background_indexing(
             .map(|dir| embeddings::load(dir, &folder))
             .unwrap_or_default();
         let pruned;
+        let since = crate::library::rapidroom_moved_photos::now();
         let jobs: Vec<IndexJob> = match fs::read_dir(&folder_path) {
             Ok(entries) => {
                 let mut files = Vec::new();
@@ -301,6 +302,7 @@ pub async fn start_background_indexing(
         let gpu_context =
             crate::render::gpu::context::get_or_init_gpu_context(&state_clone, &app_handle).ok();
         let ctx = Arc::new(IndexContext {
+            since,
             app_handle: app_handle_clone.clone(),
             clip_models,
             gpu_context,

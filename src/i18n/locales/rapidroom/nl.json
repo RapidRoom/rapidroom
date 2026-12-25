@@ -705,7 +705,10 @@
     },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: de foto’s zijn verplaatst of verwijderd"
+        "photosGone": "{{action}}: de foto’s zijn verplaatst of verwijderd",
+        "stuck": "Kan nu niet ongedaan worden gemaakt: {{action}}",
+        "skip": "Deze stap overslaan",
+        "forget": "Stappen voor ongedaan maken wissen"
       }
     },
     "renameSteps": {

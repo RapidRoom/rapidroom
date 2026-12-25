@@ -643,7 +643,10 @@
     },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: the photos were moved or deleted"
+        "photosGone": "{{action}}: the photos were moved or deleted",
+        "stuck": "Can’t be undone right now: {{action}}",
+        "skip": "Skip this step",
+        "forget": "Clear undo steps"
       }
     },
     "renameSteps": {

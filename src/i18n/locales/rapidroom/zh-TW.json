@@ -653,7 +653,10 @@
     },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}：照片已被移動或刪除"
+        "photosGone": "{{action}}：照片已被移動或刪除",
+        "stuck": "目前無法復原：{{action}}",
+        "skip": "略過此步驟",
+        "forget": "清除復原步驟"
       }
     },
     "renameSteps": {

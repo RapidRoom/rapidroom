@@ -539,6 +539,7 @@ pub fn project_files() -> Vec<PathBuf> {
 }
 
 pub fn note_paths_moved(moves: &[(PathBuf, PathBuf)]) {
+    crate::ai::jobs::follow_moves(moves);
     if get().is_none() || moves.is_empty() {
         return;
     }

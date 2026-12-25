@@ -205,6 +205,7 @@ const startPaintRun = (keyword: KeywordPath): PaintRun => {
     after: new Map(),
     change: {
       label: i18n.t('library.keywording.painterArmed', { keyword: keywordLabel(keyword) }),
+      passesOn: true,
       undo: () => writeKeywordBatch(paintWrites(keyword, run.before, run.after)),
       redo: () => writeKeywordBatch(paintWrites(keyword, run.after, run.before)),
     },
@@ -219,7 +220,8 @@ const paint = async (keyword: KeywordPath, paths: Array<string>) => {
   const images = paths.flatMap((path) => listed.get(path) ?? []);
   const isAdding = images.length === 0 || images.some((image) => !hasKeyword(keywordsOf(image), keyword));
   const before = new Map(images.map((image) => [image.path, presenceOf(image, keyword)]));
-  if (!(await writeKeywordBatch([{ paths, change: isAdding ? { add: [keyword] } : { remove: [keyword] } }]))) return;
+  const written = await writeKeywordBatch([{ paths, change: isAdding ? { add: [keyword] } : { remove: [keyword] } }]);
+  if (written !== true) return;
   if (isAdding) rememberKeyword(keyword);
   const current = paintRun;
   const run =

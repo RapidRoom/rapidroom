@@ -7,7 +7,9 @@ import { Invokes } from '../../types/invokes';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { bumpMetaRevision, shortcutTargets, useOrganizeStore } from '../../store/useOrganizeStore';
 import { resolveTargetPaths } from '../../hooks/useLibraryActions';
+import { photosLeft } from '../filterExitUndo';
 import { reportLibraryError, undoable } from '../libraryOps';
+import { NOTHING_STEPPED } from '../libraryUndo';
 import { guardOfflineCommand } from '../offlinePolicy';
 import { valuesRead } from './pendingValues';
 import { formatCoordinates, type Coordinates } from './parseLocation';
@@ -41,15 +43,21 @@ export const setLocation = async (gps: Coordinates | null, paths?: string[], mes
   return undoable(
     i18n.t('library.navigator.actions.edit', { name: i18n.t('editor.metadata.gps.title') }),
     async () => {
-      before = await invoke<OwnLocations>(Invokes.SetLocationForPaths, { paths: targets, gps });
+      const paths = await photosLeft(targets);
+      if (paths.length === 0) return NOTHING_STEPPED;
+      before = await invoke<OwnLocations>(Invokes.SetLocationForPaths, { paths, gps });
       bumpMetaRevision();
       return Object.keys(before).length > 0;
     },
     async () => {
-      await invoke(Invokes.RestoreLocations, { locations: before });
+      const left = await photosLeft(Object.keys(before));
+      if (left.length === 0) return NOTHING_STEPPED;
+      await invoke(Invokes.RestoreLocations, {
+        locations: Object.fromEntries(left.map((path) => [path, before[path]])),
+      });
       bumpMetaRevision();
     },
-    { message },
+    { message, passesOn: true },
   );
 };
 

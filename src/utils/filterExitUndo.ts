@@ -119,22 +119,25 @@ export const trackPhotoMove = <T extends { moved: Record<string, string> }>(move
   );
 };
 
-/** Whether the app took `path` elsewhere, also by a move that is still running. */
-export async function wasTakenAway(path: string) {
+const isGone = (path: string) => gonePhotos.has(path) || gonePhotos.has(path.split('?vc=')[0]);
+
+/** Those of `paths` that the app did not delete or take elsewhere, also by a move that is still running. */
+export async function photosLeft(paths: string[]) {
   while (moving) await moving;
-  // A photo that came back under this path is listed again.
-  if (useLibraryStore.getState().imageList.some((image) => image.path === path)) return false;
-  return gonePhotos.has(path) || gonePhotos.has(path.split('?vc=')[0]);
+  // A photo that came back under its path is listed again.
+  const listed = new Set(useLibraryStore.getState().imageList.map((image) => image.path));
+  return paths.filter((path) => listed.has(path) || !isGone(path));
 }
+
+export const wasTakenAway = async (path: string) => (await photosLeft([path])).length === 0;
 
 /** False when none of the photos of the step is left. */
 function restoreMetadata(step: StepSnapshot, onFailed: () => void) {
   const current = snapshotLibraryMetadata([...step.keys()]);
   const listed = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
-  const isGone = (path: string) => !listed.has(path) && (gonePhotos.has(path) || gonePhotos.has(path.split('?vc=')[0]));
   const snapshot: Snapshot = new Map(
     [...step]
-      .filter(([path]) => !isGone(path))
+      .filter(([path]) => listed.has(path) || !isGone(path))
       .map(([path, { changed, ...value }]) => {
         const now = current.get(path);
         // The values of a pending photo were not read yet.

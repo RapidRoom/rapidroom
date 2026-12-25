@@ -723,7 +723,10 @@
     },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: les fotos s’han mogut o suprimit"
+        "photosGone": "{{action}}: les fotos s’han mogut o suprimit",
+        "stuck": "Ara no es pot desfer: {{action}}",
+        "skip": "Omet aquest pas",
+        "forget": "Esborra els passos per desfer"
       }
     },
     "renameSteps": {

@@ -747,7 +747,10 @@
     },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: fotografie byly přesunuty nebo smazány"
+        "photosGone": "{{action}}: fotografie byly přesunuty nebo smazány",
+        "stuck": "Teď nelze vrátit zpět: {{action}}",
+        "skip": "Přeskočit tento krok",
+        "forget": "Vymazat kroky zpět"
       }
     },
     "renameSteps": {

@@ -653,7 +653,10 @@
     },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: 사진이 이동되었거나 삭제되었습니다"
+        "photosGone": "{{action}}: 사진이 이동되었거나 삭제되었습니다",
+        "stuck": "지금은 실행 취소할 수 없음: {{action}}",
+        "skip": "이 단계 건너뛰기",
+        "forget": "실행 취소 단계 지우기"
       }
     },
     "renameSteps": {

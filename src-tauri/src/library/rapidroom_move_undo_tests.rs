@@ -125,3 +125,22 @@ fn undo_of_a_move_onto_the_same_photo_overwrites_nothing() {
     assert!(back.moved.is_empty() && renamed.is_empty());
     assert_eq!(f.files(), before);
 }
+
+/// #980: a move takes the move lock first, so an undo that holds its folders meanwhile stops both.
+#[test]
+fn an_undo_that_waits_for_a_move_keeps_no_folder_from_it() {
+    let f = Folders::new(&[("from/A.ARW", "photo A"), ("to/A.ARW", "photo A")]);
+    let moved = f.move_photos(&["A.ARW"], &[]);
+    std::thread::scope(|scope| {
+        let undone = with_move_lock(|| {
+            let undone = scope.spawn(|| undo(moved));
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let started = std::time::Instant::now();
+            drop(crate::library::rapidroom_file_actions::begin(&[f.path("from/A.ARW")]).unwrap());
+            assert!(started.elapsed() < std::time::Duration::from_secs(5));
+            undone
+        });
+        assert_eq!(undone.unwrap().join().unwrap().0.error, None);
+    });
+    assert!(f.files().contains_key("from/A.ARW"));
+}

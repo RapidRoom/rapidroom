@@ -670,7 +670,10 @@
     },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}：写真は移動または削除されています"
+        "photosGone": "{{action}}：写真は移動または削除されています",
+        "stuck": "現在取り消せません: {{action}}",
+        "skip": "この手順をスキップ",
+        "forget": "取り消し履歴を消去"
       }
     },
     "renameSteps": {
