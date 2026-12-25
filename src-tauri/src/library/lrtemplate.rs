@@ -518,8 +518,6 @@ fn settings_to_xmp(
             {
                 report("cameraProfile")
             }
-            ("LensProfileEnable", LuaValue::Num(n)) if *n != 0.0 => report("lensProfile"),
-            ("LensProfileEnable", LuaValue::Bool(true)) => report("lensProfile"),
             _ => {}
         }
         let scalar = match val {
@@ -1174,10 +1172,11 @@ mod tests {
                 "masks",
                 "pointColor",
                 "RetouchInfo",
-                "cameraProfile",
-                "lensProfile"
+                "cameraProfile"
             ]
         );
+        // RapidRoom's own lens correction takes the place of Adobe's profile.
+        assert_eq!(preset.adjustments["lensCorrectionMode"], "auto");
     }
 
     #[test]

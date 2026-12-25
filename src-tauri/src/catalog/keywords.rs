@@ -874,7 +874,7 @@ fn restore_keyword(deleted: DeletedKeyword) -> Result<(), String> {
         .next()
         .and_then(|path| path.last().cloned())
         .unwrap_or_default();
-    in_background(label, move |job| {
+    in_background(label.clone(), move |job| {
         let total = deleted.photos.len();
         let mut skipped = total;
         for (done, (path, keywords, added)) in deleted.photos.iter().enumerate() {
@@ -899,6 +899,9 @@ fn restore_keyword(deleted: DeletedKeyword) -> Result<(), String> {
                 }
             }
             job.progress(done + 1, total);
+        }
+        if skipped > 0 {
+            rapidroom::report_skipped("keyword-undo-skipped", skipped, Some(&label));
         }
         rapidroom::finish_restore(&deleted.created, &deleted.already_used, skipped);
     });

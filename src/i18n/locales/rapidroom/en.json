@@ -460,6 +460,7 @@
   "library": {
     "keywordListUnreadable": "The keyword list {{file}} can’t be read. Until it is repaired, keywords can’t be edited, exports get no keywords and .xmp files are not updated. Removing the file makes all private keywords public.",
     "keywordPhotosSkipped": "Photos that still have the old keyword “{{name}}”: {{photos}}. They could not be changed, or their drive is not connected. The old keyword keeps its settings. Connect the drive, then merge the old keyword into the new one, or delete it.",
+    "keywordUndoSkipped": "Photos that the undo for the keyword “{{name}}” did not change: {{photos}}. They could not be changed, or their drive is not connected.",
     "aiTaggingFolderUnreadable": "AI tagging couldn’t read a folder: {{error}}",
     "thumbnailCacheFailed": "Thumbnails can’t be saved: {{error}}",
     "settingsSaveFailed": "Settings can’t be saved: {{error}}",
@@ -738,7 +739,6 @@
         "aiMasks": "AI masks",
         "brushDabParameters": "radius or flow changes within a brush stroke (all stroke points are imported)",
         "cameraProfile": "camera profile",
-        "lensProfile": "Adobe lens profile",
         "localAdjustments": "unsupported local adjustments",
         "maskBrushTable": "encoded brush tables",
         "masks": "local masks",

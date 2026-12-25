@@ -34,3 +34,19 @@ it('reports errors that repeat for every photo or folder once', async () => {
   ]);
   await act(async () => root.unmount());
 });
+
+it('says how many photos the undo of a keyword change could not reach', async () => {
+  vi.spyOn(i18n, 't').mockImplementation(
+    ((key: string, options?: object) => `${key} ${JSON.stringify(options)}`) as typeof i18n.t,
+  );
+  const warning = vi.spyOn(toast, 'warning').mockReturnValue(1);
+  const root = createRoot(document.createElement('div'));
+  await act(async () => root.render(<Harness />));
+
+  await act(async () => {
+    await emit('keyword-undo-skipped', { photos: 3, name: 'Anna' });
+  });
+
+  expect(warning.mock.calls).toEqual([['library.keywordUndoSkipped {"photos":3,"name":"Anna"}', { autoClose: false }]]);
+  await act(async () => root.unmount());
+});

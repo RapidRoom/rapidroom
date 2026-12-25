@@ -106,16 +106,17 @@ pub(super) fn remap_store_keeping(
     kept
 }
 
+pub(super) fn report_skipped(event: &str, photos: usize, name: Option<&String>) {
+    log::warn!("{event}: {photos} photos, keyword {name:?}");
+    if let Some(app) = crate::catalog::app() {
+        let _ = app.emit(event, serde_json::json!({ "photos": photos, "name": name }));
+    }
+}
+
 pub(super) fn finish_rewrite(moves: &Moves, kept: &[StoredKeyword], skipped: usize) {
     if skipped > 0 {
         let name = moves.0.first().and_then(|(from, _)| from.last());
-        log::warn!("{} photos keep the old keyword {:?}", skipped, name);
-        if let Some(app) = crate::catalog::app() {
-            let _ = app.emit(
-                "keyword-photos-skipped",
-                serde_json::json!({ "photos": skipped, "name": name }),
-            );
-        }
+        report_skipped("keyword-photos-skipped", skipped, name);
         return;
     }
     if kept.is_empty() || has_unread_photos() || still_used(moves) {

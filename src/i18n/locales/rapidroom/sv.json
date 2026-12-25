@@ -515,6 +515,7 @@
   "library": {
     "keywordListUnreadable": "Nyckelordslistan {{file}} kan inte läsas. Tills den har reparerats kan nyckelord inte redigeras, exporter får inga nyckelord och .xmp-filer uppdateras inte. Om filen tas bort blir alla privata nyckelord offentliga.",
     "keywordPhotosSkipped": "Foton som fortfarande har det gamla nyckelordet ”{{name}}”: {{photos}}. De kunde inte ändras, eller så är deras enhet inte ansluten. Det gamla nyckelordet behåller sina inställningar. Anslut enheten och slå sedan ihop det gamla nyckelordet med det nya, eller radera det.",
+    "keywordUndoSkipped": "Foton som inte ändrades när åtgärden för nyckelordet ”{{name}}” ångrades: {{photos}}. De kunde inte ändras, eller så är deras enhet inte ansluten.",
     "aiTaggingFolderUnreadable": "AI-taggningen kunde inte läsa en mapp: {{error}}",
     "thumbnailCacheFailed": "Miniatyrerna kan inte sparas: {{error}}",
     "settingsSaveFailed": "Inställningarna kan inte sparas: {{error}}",
@@ -841,7 +842,6 @@
         "aiMasks": "AI-masker",
         "brushDabParameters": "ändringar av radie eller flöde inom ett penseldrag (alla punkter i draget importeras)",
         "cameraProfile": "kameraprofil",
-        "lensProfile": "Adobes objektivprofil",
         "localAdjustments": "lokala justeringar som inte stöds",
         "maskBrushTable": "kodade penseltabeller",
         "masks": "lokala masker",
