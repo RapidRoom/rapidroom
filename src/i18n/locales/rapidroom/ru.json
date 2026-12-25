@@ -365,7 +365,7 @@
         "maxDepth": "Максимальная глубина",
         "minFade": "Минимальный переход",
         "maxFade": "Максимальный переход",
-        "visible": "Видимо",
+        "visible": "Видимый",
         "invert": "Инвертировать",
         "name": "Имя",
         "whiteBalanceRelative": "Относительный баланс белого"
@@ -532,7 +532,7 @@
     "labels": {
       "addMask": "Добавлена маска: {{name}}",
       "addPart": "добавлено: {{name}}",
-      "adjustment": "Коррекция",
+      "adjustment": "Настройка",
       "cropCleared": "Кадрирование сброшено",
       "deleteMask": "Удалена маска: {{name}}",
       "maskArea": "область маски",
@@ -540,16 +540,16 @@
       "off": "{{name}}: выкл.",
       "on": "{{name}}: вкл.",
       "removePart": "компонент удалён",
-      "aiAuto": "AI: Автоматические корректировки",
+      "aiAuto": "AI: Автонастройки",
       "aiBackground": "AI: Результат добавлен",
-      "aiReset": "AI: Сброс корректировок",
+      "aiReset": "AI: Сброс настроек",
       "autoLensLibrary": "Автоматическая коррекция объектива (Библиотека)",
       "cameraExposureCompensation": "Компенсация экспозиции камеры",
       "editedOutside": "Изменено вне Истории",
       "lightroomDevelop": "Lightroom: Проявка",
       "pasteSyncLibrary": "Вставить / Синхронизировать (Библиотека)",
       "redoLibrary": "Повторить (Библиотека)",
-      "resetLibrary": "Сброс корректировок (Библиотека)",
+      "resetLibrary": "Сброс настроек (Библиотека)",
       "toolVisibility": "Видимость инструментов",
       "undoLibrary": "Отменить (Библиотека)",
       "aiMasks": "AI: Маски: {{name}}",
@@ -804,7 +804,7 @@
       "taskWithMask": "{{task}} «{{mask}}»"
     },
     "review": {
-      "isBlurry": "Размыто"
+      "isBlurry": "Нерезкое"
     },
     "navigator": {
       "undo": {
@@ -1130,7 +1130,7 @@
       "done": "Готово"
     },
     "hdr": {
-      "deghost": "Устранение ореолов движения",
+      "deghost": "Устранение двоения",
       "deghostOff": "Выкл.",
       "deghostLow": "Низкая",
       "deghostMedium": "Средняя",

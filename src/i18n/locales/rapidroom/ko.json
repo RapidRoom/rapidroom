@@ -485,14 +485,14 @@
       "removePart": "구성 요소 제거",
       "aiAuto": "AI: 자동 조정",
       "aiBackground": "AI: 결과 추가됨",
-      "aiReset": "AI: 조정 재설정",
-      "autoLensLibrary": "자동 렌즈 교정(라이브러리)",
+      "aiReset": "AI: 조정값 초기화",
+      "autoLensLibrary": "자동 렌즈 보정(라이브러리)",
       "cameraExposureCompensation": "카메라 노출 보정",
       "editedOutside": "기록 외부에서 편집됨",
       "lightroomDevelop": "Lightroom: 현상",
       "pasteSyncLibrary": "붙여넣기 / 동기화(라이브러리)",
       "redoLibrary": "다시 실행(라이브러리)",
-      "resetLibrary": "조정 재설정(라이브러리)",
+      "resetLibrary": "조정값 초기화(라이브러리)",
       "toolVisibility": "도구 표시",
       "undoLibrary": "실행 취소(라이브러리)",
       "aiMasks": "AI: 마스크: {{name}}",
@@ -773,7 +773,7 @@
     "copyPaste": {
       "appliedStylesHint": "스타일은 꺼진 그룹의 설정까지 모두 함께 적용합니다.",
       "groups": {
-        "appliedStyles": "스타일과 적용량",
+        "appliedStyles": "스타일과 양",
         "defringe": "프린지 제거",
         "exposureToneMapper": "노출 및 톤 매퍼",
         "tone": "톤"

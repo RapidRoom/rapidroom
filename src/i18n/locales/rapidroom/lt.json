@@ -1019,12 +1019,12 @@
       "done": "Atlikta"
     },
     "hdr": {
-      "deghost": "Šalinti šešėlius",
+      "deghost": "Šalinti judesio pėdsakus",
       "deghostOff": "Išjungta",
       "deghostLow": "Mažas",
       "deghostMedium": "Vidutinis",
       "deghostHigh": "Didelis",
-      "showGhosts": "Rodyti šešėlių sritis",
+      "showGhosts": "Rodyti judesio pėdsakų sritis",
       "showGhostsHint": "Raudona žymi, kur judantys objektai imami iš mažiau nuotraukų."
     }
   },
@@ -1345,12 +1345,12 @@
       "aiAuto": "AI: Automatiniai koregavimai",
       "aiBackground": "AI: Rezultatas pridėtas",
       "aiReset": "AI: Atstatyti koregavimus",
-      "autoLensLibrary": "Automatinis objektyvo taisymas (Biblioteka)",
+      "autoLensLibrary": "Automatinė objektyvo korekcija (Biblioteka)",
       "cameraExposureCompensation": "Fotoaparato ekspozicijos kompensavimas",
       "editedOutside": "Redaguota ne Istorijoje",
-      "lightroomDevelop": "Lightroom: Ryškinimas",
+      "lightroomDevelop": "Lightroom: Apdorojimas",
       "pasteSyncLibrary": "Įklijuoti / Sinchronizuoti (Biblioteka)",
-      "redoLibrary": "Perdaryti (Biblioteka)",
+      "redoLibrary": "Pakartoti (Biblioteka)",
       "resetLibrary": "Atstatyti koregavimus (Biblioteka)",
       "toolVisibility": "Įrankių matomumas",
       "undoLibrary": "Atšaukti (Biblioteka)",

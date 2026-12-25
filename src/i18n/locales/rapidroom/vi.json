@@ -51,8 +51,8 @@
       "maskLight": {
         "relative": "Tương đối",
         "absolute": "Tuyệt đối",
-        "relativeTooltip": "Dịch cân bằng trắng của ảnh trong mặt nạ này",
-        "absoluteTooltip": "Đặt ánh sáng trong mặt nạ này theo Kelvin, bất kể cân bằng trắng của ảnh"
+        "relativeTooltip": "Dịch cân bằng trắng của ảnh trong mask này",
+        "absoluteTooltip": "Đặt ánh sáng trong mask này theo Kelvin, bất kể cân bằng trắng của ảnh"
       },
       "toggleMixerExpanded": "Bộ trộn màu mở rộng"
     },
@@ -73,7 +73,7 @@
     },
     "details": {
       "aiDenoiseHint": "Với ảnh RAW ISO cao, hãy dùng Khử nhiễu AI trong menu ảnh. Các thanh trượt này dành cho chỉnh nhẹ.",
-      "aiDenoiseMaskHint": "Để pha trộn Khử nhiễu AI trong mặt nạ này, trước hết hãy bật nó cho ảnh (Chi tiết).",
+      "aiDenoiseMaskHint": "Để pha trộn Khử nhiễu AI trong mask này, trước hết hãy bật nó cho ảnh (Chi tiết).",
       "defringe": "Khử viền màu",
       "defringeGreenAmount": "Mức độ xanh lục",
       "defringeGreenHueHi": "Sắc xanh lục đến",
@@ -499,7 +499,7 @@
     "labels": {
       "addMask": "Thêm mask: {{name}}",
       "addPart": "thêm {{name}}",
-      "adjustment": "Điều chỉnh",
+      "adjustment": "Chỉnh sửa",
       "cropCleared": "Đã bỏ cắt ảnh",
       "deleteMask": "Xóa mask: {{name}}",
       "maskArea": "vùng mask",
@@ -507,21 +507,21 @@
       "off": "{{name}}: tắt",
       "on": "{{name}}: bật",
       "removePart": "xóa thành phần",
-      "aiAuto": "AI: Điều chỉnh tự động",
+      "aiAuto": "AI: Chỉnh tự động",
       "aiBackground": "AI: Đã thêm kết quả",
-      "aiReset": "AI: Đặt lại điều chỉnh",
-      "autoLensLibrary": "Tự động chỉnh ống kính (Thư viện)",
+      "aiReset": "AI: Đặt lại chỉnh sửa",
+      "autoLensLibrary": "Tự động sửa lỗi ống kính (Thư viện)",
       "cameraExposureCompensation": "Bù phơi sáng máy ảnh",
       "editedOutside": "Đã chỉnh sửa ngoài Lịch sử",
-      "lightroomDevelop": "Lightroom: Phát triển",
+      "lightroomDevelop": "Lightroom: Chỉnh ảnh",
       "pasteSyncLibrary": "Dán / Đồng bộ (Thư viện)",
       "redoLibrary": "Làm lại (Thư viện)",
-      "resetLibrary": "Đặt lại điều chỉnh (Thư viện)",
+      "resetLibrary": "Đặt lại chỉnh sửa (Thư viện)",
       "toolVisibility": "Hiển thị công cụ",
       "undoLibrary": "Hoàn tác (Thư viện)",
-      "aiMasks": "AI: Mặt nạ: {{name}}",
+      "aiMasks": "AI: Mask: {{name}}",
       "aiGenerateMap": "AI: Tạo bản đồ {{name}}",
-      "aiGenerateMask": "AI: Tạo mặt nạ {{name}}"
+      "aiGenerateMask": "AI: Tạo mask {{name}}"
     },
     "rename": "Đổi tên bản chụp nhanh",
     "save": "Lưu",

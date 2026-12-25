@@ -743,7 +743,7 @@
       "taskWithMask": "{{task}} «{{mask}}»"
     },
     "review": {
-      "isBlurry": "Розмите"
+      "isBlurry": "Нерізке"
     },
     "navigator": {
       "undo": {
@@ -1356,10 +1356,10 @@
       "off": "{{name}}: вимк.",
       "on": "{{name}}: увімк.",
       "removePart": "компонент видалено",
-      "aiAuto": "AI: Автоматичні коригування",
+      "aiAuto": "AI: Автокоригування",
       "aiBackground": "AI: Результат додано",
       "aiReset": "AI: Скинути коригування",
-      "autoLensLibrary": "Автоматичне виправлення об’єктива (Бібліотека)",
+      "autoLensLibrary": "Автоматична корекція об’єктива (Бібліотека)",
       "cameraExposureCompensation": "Компенсація експозиції камери",
       "editedOutside": "Відредаговано поза Історією",
       "lightroomDevelop": "Lightroom: Проявлення",

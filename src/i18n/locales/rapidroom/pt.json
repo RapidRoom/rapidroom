@@ -521,14 +521,14 @@
       "removePart": "componente removido",
       "aiAuto": "AI: Ajustes automáticos",
       "aiBackground": "AI: Resultado adicionado",
-      "aiReset": "AI: Repor ajustes",
+      "aiReset": "AI: Redefinir ajustes",
       "autoLensLibrary": "Correção automática de lente (Biblioteca)",
       "cameraExposureCompensation": "Compensação de exposição da câmara",
       "editedOutside": "Editado fora do Histórico",
       "lightroomDevelop": "Lightroom: Revelação",
       "pasteSyncLibrary": "Colar / Sincronizar (Biblioteca)",
       "redoLibrary": "Refazer (Biblioteca)",
-      "resetLibrary": "Repor ajustes (Biblioteca)",
+      "resetLibrary": "Redefinir ajustes (Biblioteca)",
       "toolVisibility": "Visibilidade das ferramentas",
       "undoLibrary": "Desfazer (Biblioteca)",
       "aiMasks": "AI: Máscaras: {{name}}",
@@ -846,7 +846,7 @@
     "copyPaste": {
       "appliedStylesHint": "Os estilos levam todos os seus ajustes, também os de grupos desativados.",
       "groups": {
-        "appliedStyles": "Estilos e suas quantidades",
+        "appliedStyles": "Estilos e suas intensidades",
         "defringe": "Remover franjas",
         "exposureToneMapper": "Exposição e Mapeador de Tons",
         "tone": "Tons"

@@ -532,14 +532,14 @@
       "removePart": "usunięto element",
       "aiAuto": "AI: Automatyczne korekty",
       "aiBackground": "AI: Dodano wynik",
-      "aiReset": "AI: Resetuj korekty",
+      "aiReset": "AI: Resetuj ustawienia",
       "autoLensLibrary": "Automatyczna korekcja obiektywu (Biblioteka)",
       "cameraExposureCompensation": "Kompensacja ekspozycji aparatu",
       "editedOutside": "Edytowano poza Historią",
-      "lightroomDevelop": "Lightroom: Obróbka",
+      "lightroomDevelop": "Lightroom: Wywoływanie",
       "pasteSyncLibrary": "Wklej / Synchronizuj (Biblioteka)",
       "redoLibrary": "Ponów (Biblioteka)",
-      "resetLibrary": "Resetuj korekty (Biblioteka)",
+      "resetLibrary": "Resetuj ustawienia (Biblioteka)",
       "toolVisibility": "Widoczność narzędzi",
       "undoLibrary": "Cofnij (Biblioteka)",
       "aiMasks": "AI: Maski: {{name}}",
@@ -793,7 +793,7 @@
       "keepSyncedTooltip": "RapidRoom pobiera zmiany z tego katalogu, gdy tylko Lightroom ma go zamkniętego. Z wtyczką RapidRAW w Lightroomie zmiany wprowadzone tutaj również wracają do katalogu."
     },
     "review": {
-      "isBlurry": "Rozmyte"
+      "isBlurry": "Nieostre"
     },
     "navigator": {
       "undo": {
