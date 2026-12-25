@@ -1,0 +1,13 @@
+{
+  "id": "settings-one-save",
+  "title": "A new profile no longer saves its settings 22 times during the first edit",
+  "category": "performance",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Fixes #972. The effects that remember panel sizes, open sections, thumbnail size, sorting, filters and the last folder now hand their value to patchSettings, which makes one save per tick on top of the newest settings. The save itself is unchanged."
+}

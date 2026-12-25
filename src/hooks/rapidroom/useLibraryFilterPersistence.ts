@@ -3,16 +3,12 @@ import { useShallow } from 'zustand/react/shallow';
 import { selectActiveSmartAlbum, useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { persistedFilterCriteria, rapidRoomFilterCriteria } from '../../utils/rapidroom/legacyFilters';
+import { patchSettings } from '../../utils/rapidroom/patchSettings';
 
 const PERSISTED_PILL = /^-?(rating|type|edited|flag|label|color)\s*[:<>=]|^kw:none$/i;
 
 export function useLibraryFilterPersistence() {
-  const { appSettings, handleSettingsChange } = useSettingsStore(
-    useShallow((state) => ({
-      appSettings: state.appSettings,
-      handleSettingsChange: state.handleSettingsChange,
-    })),
-  );
+  const appSettings = useSettingsStore((state) => state.appSettings);
   const { filterCriteria, filterPills } = useLibraryStore(
     useShallow((state) => ({
       filterCriteria: state.filterCriteria,
@@ -36,20 +32,17 @@ export function useLibraryFilterPersistence() {
     if (isInitialMount.current || !appSettings || smartAlbumActive || leavingSmartAlbum) return;
     const persisted = persistedFilterCriteria(filterCriteria);
     if (JSON.stringify(appSettings.filterCriteria ?? {}) !== JSON.stringify(persisted)) {
-      handleSettingsChange({
-        ...appSettings,
-        filterCriteria: Object.keys(persisted).length > 0 ? persisted : undefined,
-      });
+      patchSettings({ filterCriteria: Object.keys(persisted).length > 0 ? persisted : undefined });
     }
-  }, [filterCriteria, appSettings, handleSettingsChange, smartAlbumActive, leavingSmartAlbum]);
+  }, [filterCriteria, appSettings, smartAlbumActive, leavingSmartAlbum]);
 
   useEffect(() => {
     if (isInitialMount.current || !appSettings || smartAlbumActive || leavingSmartAlbum) return;
     const kept = filterPills.filter((pill) => PERSISTED_PILL.test(pill));
     if (JSON.stringify(appSettings.libraryFilter ?? []) !== JSON.stringify(kept)) {
-      handleSettingsChange({ ...appSettings, libraryFilter: kept });
+      patchSettings({ libraryFilter: kept });
     }
-  }, [filterPills, appSettings, handleSettingsChange, smartAlbumActive, leavingSmartAlbum]);
+  }, [filterPills, appSettings, smartAlbumActive, leavingSmartAlbum]);
 
   useEffect(() => {
     if (appSettings) isInitialMount.current = false;
