@@ -8,7 +8,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { computeCurrentSortedLibrary, runLibrarySearch } from '../hooks/useSortedLibrary';
-import { afterPendingLibraryMetadataWrites, enqueueLibraryMetadataWrite } from './libraryMetadataWrites';
+import { afterPendingLibraryMetadataWrites, enqueueLibraryMetadataWrite, givenSince } from './libraryMetadataWrites';
 import { NOTHING_STEPPED } from './libraryUndo';
 
 interface MetadataSnapshot {
@@ -180,9 +180,18 @@ function restoreMetadata(step: StepSnapshot, onFailed: () => void) {
 }
 
 export async function restoreLibraryMetadata(snapshot: StepSnapshot): Promise<typeof NOTHING_STEPPED | boolean> {
+  const pressedAt = performance.now();
   while (moving) await moving;
+  // What the user gave a photo while the undo waited is newer.
+  const newer = new Map(FIELDS.map((field) => [field, givenSince(field, pressedAt)]));
+  const step: StepSnapshot = new Map(
+    [...snapshot].map(([path, value]) => [
+      path,
+      { ...value, changed: value.changed.filter((field) => !newer.get(field)!.has(path)) },
+    ]),
+  );
   let isDone = true;
-  if (!restoreMetadata(snapshot, () => (isDone = false))) return NOTHING_STEPPED;
+  if (!restoreMetadata(step, () => (isDone = false))) return NOTHING_STEPPED;
   return new Promise((resolve) => {
     afterPendingLibraryMetadataWrites(() => {
       void runLibrarySearch().then(() => resolve(isDone));

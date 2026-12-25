@@ -14,6 +14,7 @@ import {
   pendingPhotoWriteDrafts,
   queuePhotoWrite,
   readAfterPhotoWrites,
+  startPausedPhotoWrites,
   waitForPhotoWrites,
 } from './photoWriteQueue';
 
@@ -49,6 +50,16 @@ useEditorStore.subscribe((state, prev) => {
     cleanEditorDraft = { path: image.path, adjustments: state.adjustments };
   }
 });
+
+/** Whether the open photo's recipe is loaded and nothing in it is still to be saved. */
+export const isEditorDraftSaved = (path: string) => {
+  const { adjustments } = useEditorStore.getState();
+  if (queuedEditorDraft?.path === path || inFlightEditorDraft?.path === path || importSavePause?.has(path))
+    return false;
+  return [cleanEditorDraft, persistedEditorDraft].some(
+    (draft) => draft?.path === path && draft.adjustments === adjustments,
+  );
+};
 
 const saveDebounce = debounce((path: string, adjustmentsToSave: Adjustments) => {
   queuedEditorDraft = undefined;
@@ -199,6 +210,12 @@ const photoStem = (path: string) => path.split('?vc=')[0].replace(/\.[^./\\]*$/,
 export const isAtOrIn = (path: string, parent: string) =>
   path.startsWith(parent) && /^($|[/\\]|\?vc=)/.test(path.slice(parent.length));
 
+/** The photos in `paths` with their RAW+JPEG pairs and virtual copies, and all in the folders of `paths`. */
+export const coversPhotos = (paths: string[]) => {
+  const stems = new Set(paths.map(photoStem));
+  return (path: string) => stems.has(photoStem(path)) || paths.some((folder) => isAtOrIn(path, folder));
+};
+
 /**
  * Before a command renames, moves or deletes photos or folders: finishes their saves and holds new ones back. The
  * release saves them under the path that `follow` gives, or drops them for null. RAW+JPEG pairs
@@ -207,10 +224,7 @@ export const isAtOrIn = (path: string, parent: string) =>
  */
 export async function holdEditorSaves(image: SelectedImage | null, paths?: string[]) {
   flushEditorDraftForImage(image);
-  const stems = paths && new Set(paths.map(photoStem));
-  const { settled, release } = holdPhotoWrites(
-    (path) => !stems || stems.has(photoStem(path)) || paths!.some((folder) => isAtOrIn(path, folder)),
-  );
+  const { settled, showNames, release } = holdPhotoWrites(paths ? coversPhotos(paths) : () => true, paths);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tooLong = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error('Saving the latest edits is taking too long')), HOLD_WAIT_MS);
@@ -223,7 +237,13 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
   } finally {
     clearTimeout(timer);
   }
-  return (follow: Parameters<typeof release>[0]) => {
+  const releaseSaves = (follow: Parameters<typeof release>[0]) => {
+    const open = captureEditorDraft();
+    if (open && follow(open.path) !== open.path) {
+      // Saved below under the new name; leaving the photo must not save it under the old one again.
+      flushEditorDraftForImage(useEditorStore.getState().selectedImage);
+      persistedEditorDraft = open;
+    }
     debouncedSave.flush();
     const move = ({ path, adjustments }: XmpEditorDraft) => {
       const target = follow(path);
@@ -237,6 +257,7 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
     }
     release(follow);
   };
+  return Object.assign(releaseSaves, { showNames });
 }
 
 function captureEditorDraft(): XmpEditorDraft | undefined {
@@ -303,8 +324,10 @@ export async function prepareEditorDraftForXmpImport(targetPath?: string): Promi
     announceImportEnd();
   };
   try {
-    await waitForPendingEditorSaves();
-    await waitForPhotoWrites();
+    do {
+      await waitForPendingEditorSaves();
+      await waitForPhotoWrites();
+    } while (startPausedPhotoWrites());
     debouncedSetHistory.flush();
     for (const draft of pendingPhotoWriteDrafts()) captured.set(draft.path, draft);
     for (const [path, bufferedDraft] of buffered) captured.set(path, bufferedDraft);
@@ -312,10 +335,14 @@ export async function prepareEditorDraftForXmpImport(targetPath?: string): Promi
     if (active) captured.set(active.path, active);
     const draft = targetPath ? captured.get(targetPath) : active;
     const hasNewerDraft = (path: string) => {
-      const active = captureEditorDraft();
+      const now = captureEditorDraft();
       const snapshot = captured.get(path);
-      if (active?.path === path && snapshot && !sameAdjustmentValue(active.adjustments, snapshot.adjustments))
-        return true;
+      if (now?.path === path && snapshot) {
+        // A photo opened since then shows its file from before the import.
+        const isSame =
+          active?.path === path ? sameAdjustmentValue(now.adjustments, snapshot.adjustments) : isEditorDraftSaved(path);
+        if (!isSame) return true;
+      }
       return buffered.has(path) && buffered.get(path)?.adjustments !== snapshot?.adjustments;
     };
     return { draft, hasNewerDraft, finish };

@@ -1,0 +1,13 @@
+{
+  "id": "921-order-of-edits",
+  "title": "Edits, ratings, renames, moves, imports and undo that overlap keep their order",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "The queue for photo writes decides the order: what is given while an XMP import still waits runs before it, a paste on a new name waits for the edits that the rename held back, and a second rename, move or delete of a photo waits for the first. Ratings given during a move go with the photo. A photo opened while Auto adjust or Auto straighten runs on it shows the result."
+}

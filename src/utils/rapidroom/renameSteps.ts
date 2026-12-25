@@ -24,7 +24,7 @@ import {
 import type { LibraryChange } from '../libraryUndo';
 import { forgetNames } from '../thumbnails';
 import { photoKey, photoStamps, settleStep, type LeftPhoto } from './leftPhotos';
-import { holdRatings } from './pendingValues';
+import { holdRatings, noteNewNames } from './pendingValues';
 
 // #938: renames as Library undo steps. Taking a rename back is itself a rename, in the backend too
 // (rapidroom_rename_undo.rs), so undo and redo are the same operation. Undo runs strictly in order:
@@ -34,7 +34,27 @@ const isPhoto = ({ to }: { to: string }) => !to.includes('?vc=');
 
 const photoCount = ({ images }: RenameOutcome) => new Set(images.filter(isPhoto).map(({ to }) => photoKey(to))).size;
 
-const followRename = async (outcome: RenameOutcome) => {
+/** Calls `shown` as soon as the list has the new names; it can still sort by their EXIF data after that. */
+const refreshList = async (images: RenameOutcome['images'], shown: () => void) => {
+  const oldPaths = new Set(images.map(({ from }) => from));
+  const added = new Set(images.map(({ to }) => to).filter((path) => !oldPaths.has(path)));
+  let isShown = false;
+  const show = () => {
+    if (!isShown) shown();
+    isShown = true;
+  };
+  const stopWatching = useLibraryStore.subscribe(({ imageList }, previous) => {
+    if (imageList !== previous.imageList && imageList.some(({ path }) => added.has(path))) show();
+  });
+  try {
+    await useUIStore.getState().libraryRefreshHandler?.();
+  } finally {
+    stopWatching();
+    show();
+  }
+};
+
+const followRename = async (outcome: RenameOutcome, showNames: (paths: string[]) => void) => {
   if (outcome.images.length === 0) return;
   const mapPath = pathMapper(outcome);
   const oldPaths = outcome.images.map(({ from }) => from);
@@ -47,7 +67,10 @@ const followRename = async (outcome: RenameOutcome) => {
 
   forgetNames(outcome.images.flatMap(({ from, to }) => [from, to]));
   await refreshAlbumTree();
-  await useUIStore.getState().libraryRefreshHandler?.();
+  await refreshList(outcome.images, () => {
+    noteNewNames(mapPath);
+    showNames(outcome.images.map(({ to }) => to));
+  });
 
   setLibrary({
     libraryActivePath: libraryActivePath ? mapPath(libraryActivePath) : null,
@@ -74,15 +97,14 @@ const renameWithEdits = async (paths: string[] | undefined, rename: () => Promis
       return (paths ?? []).map((path) => byFrom.get(path) ?? path);
     });
     follow = pathMapper(outcome);
-    await followRename(outcome);
+    await followRename(outcome, release.showNames);
     return outcome;
   } finally {
     release(follow);
   }
 };
 
-const carryOut = (...args: Parameters<typeof renameWithEdits>) =>
-  waitForMove(holdRatings(renameWithEdits(...args), pathMapper));
+const carryOut = (...args: Parameters<typeof renameWithEdits>) => waitForMove(holdRatings(renameWithEdits(...args)));
 
 /** Renames that the rename dialog's own undo would take back. */
 const forward = new WeakSet<LibraryChange>();
