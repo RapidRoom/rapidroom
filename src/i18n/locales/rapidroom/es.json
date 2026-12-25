@@ -492,6 +492,18 @@
     "confirmDelete": "¿Eliminar esta instantánea con nombre? Se borrará el estado que guarda.",
     "delete": "Eliminar instantánea",
     "initial": "Estado inicial",
+    "labels": {
+      "addMask": "Máscara añadida: {{name}}",
+      "addPart": "añadido: {{name}}",
+      "adjustment": "Ajuste",
+      "cropCleared": "Recorte eliminado",
+      "deleteMask": "Máscara eliminada: {{name}}",
+      "maskArea": "área de la máscara",
+      "more": "(+{{number}} más)",
+      "off": "{{name}}: desactivado",
+      "on": "{{name}}: activado",
+      "removePart": "componente eliminado"
+    },
     "rename": "Renombrar instantánea",
     "save": "Guardar",
     "selectPhoto": "Abre una foto en el editor para ver su historial.",

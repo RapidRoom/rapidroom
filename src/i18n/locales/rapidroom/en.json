@@ -1184,6 +1184,18 @@
     "delete": "Delete snapshot",
     "steps": "Edit steps",
     "initial": "Initial state",
+    "labels": {
+      "adjustment": "Adjustment",
+      "cropCleared": "Crop cleared",
+      "addMask": "Add mask: {{name}}",
+      "deleteMask": "Delete mask: {{name}}",
+      "addPart": "add {{name}}",
+      "removePart": "remove component",
+      "maskArea": "mask area",
+      "on": "{{name}} on",
+      "off": "{{name}} off",
+      "more": "(+{{number}} more)"
+    },
     "branch_one": "New edits replace {{count}} later step",
     "branch_other": "New edits replace {{count}} later steps",
     "compacted_one": "+{{count}} earlier step compacted",

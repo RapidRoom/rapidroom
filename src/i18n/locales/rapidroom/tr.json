@@ -495,6 +495,18 @@
     "confirmDelete": "Bu adlandırılmış anlık görüntü silinsin mi? Kaydedilen durumu kaldırılacak.",
     "delete": "Anlık görüntüyü sil",
     "initial": "İlk durum",
+    "labels": {
+      "addMask": "Maske eklendi: {{name}}",
+      "addPart": "eklendi: {{name}}",
+      "adjustment": "Ayarlama",
+      "cropCleared": "Kırpma kaldırıldı",
+      "deleteMask": "Maske silindi: {{name}}",
+      "maskArea": "maske alanı",
+      "more": "(+{{number}} daha)",
+      "off": "{{name}}: kapalı",
+      "on": "{{name}}: açık",
+      "removePart": "bileşen kaldırıldı"
+    },
     "rename": "Anlık görüntüyü yeniden adlandır",
     "save": "Kaydet",
     "selectPhoto": "Geçmişini görmek için Düzenleyicide bir fotoğraf açın.",

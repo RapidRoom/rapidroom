@@ -496,6 +496,18 @@
     "confirmDelete": "Usunąć tę nazwaną migawkę? Zapisany w niej stan zostanie usunięty.",
     "delete": "Usuń migawkę",
     "initial": "Stan początkowy",
+    "labels": {
+      "addMask": "Dodano maskę: {{name}}",
+      "addPart": "dodano: {{name}}",
+      "adjustment": "Korekta",
+      "cropCleared": "Usunięto kadrowanie",
+      "deleteMask": "Usunięto maskę: {{name}}",
+      "maskArea": "obszar maski",
+      "more": "(+{{number}} więcej)",
+      "off": "{{name}}: wył.",
+      "on": "{{name}}: wł.",
+      "removePart": "usunięto element"
+    },
     "rename": "Zmień nazwę migawki",
     "save": "Zapisz",
     "selectPhoto": "Otwórz zdjęcie w edytorze, aby zobaczyć jego historię.",

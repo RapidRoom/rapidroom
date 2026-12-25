@@ -486,6 +486,18 @@
     "confirmDelete": "Voleu eliminar aquesta instantània amb nom? Se n'eliminarà l'estat desat.",
     "delete": "Eliminar la instantània",
     "initial": "Estat inicial",
+    "labels": {
+      "addMask": "Màscara afegida: {{name}}",
+      "addPart": "afegit: {{name}}",
+      "adjustment": "Ajust",
+      "cropCleared": "Retall eliminat",
+      "deleteMask": "Màscara suprimida: {{name}}",
+      "maskArea": "àrea de la màscara",
+      "more": "(+{{number}} més)",
+      "off": "{{name}}: desactivat",
+      "on": "{{name}}: activat",
+      "removePart": "component eliminat"
+    },
     "rename": "Canviar el nom de la instantània",
     "save": "Desar",
     "selectPhoto": "Obriu una foto a l'editor per veure'n l'historial.",

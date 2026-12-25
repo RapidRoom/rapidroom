@@ -466,6 +466,18 @@
     "confirmDelete": "この名前付きスナップショットを削除しますか？保存された状態は削除されます。",
     "delete": "スナップショットを削除",
     "initial": "初期状態",
+    "labels": {
+      "addMask": "マスクを追加: {{name}}",
+      "addPart": "{{name}}を追加",
+      "adjustment": "調整",
+      "cropCleared": "切り抜きを解除",
+      "deleteMask": "マスクを削除: {{name}}",
+      "maskArea": "マスク範囲",
+      "more": "(他 {{number}} 件)",
+      "off": "{{name}}: オフ",
+      "on": "{{name}}: オン",
+      "removePart": "コンポーネントを削除"
+    },
     "rename": "スナップショット名を変更",
     "save": "保存",
     "selectPhoto": "履歴を表示するには、エディターで写真を開いてください。",
