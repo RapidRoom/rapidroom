@@ -625,6 +625,7 @@ pub(crate) async fn swap_batch_edits(
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let thumbnails = Mutex::new(thumbnails_after_batch(&app_handle, &settings));
         let ai_work = Mutex::new((Vec::new(), Vec::new()));
+        let since = crate::library::rapidroom_moved_photos::now();
         let report = swap_photos(&ids, undo, &settings, |path, photo| {
             emit_warning(&app_handle, path, photo.warning);
             jobs::cancel_dropped(
@@ -641,8 +642,8 @@ pub(crate) async fn swap_batch_edits(
             let _ = thumbnails.lock().unwrap().send(path.to_string());
         });
         let (open, resolved) = ai_work.into_inner().unwrap();
-        jobs::enqueue(&app_handle, &open, false);
-        jobs::resolve(&app_handle, &resolved);
+        jobs::enqueue(&app_handle, &since.paths_now(&open), false);
+        jobs::resolve(&app_handle, &since.paths_now(&resolved));
         Ok(report)
     })
     .await
