@@ -350,8 +350,8 @@ fn lock_file_at(
     }
 }
 
-/// TODO(sunset): only cleans up after versions up to 2.5.x. Remove it, and its listing call, after a
-/// few releases.
+/// TODO(sunset): most lock files are from versions up to 2.5.x. After a few releases only the
+/// unfinished files need this.
 ///
 /// Deletes lock files that an older version, or a crashed run, left next to photos, and the
 /// unfinished files of a crashed run. Takes the candidates a folder scan already saw, so a listing

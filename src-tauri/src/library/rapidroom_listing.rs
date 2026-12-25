@@ -67,6 +67,10 @@ pub(super) fn listing_rows(
 pub(super) type SidecarIndex = HashMap<PathBuf, Vec<Option<String>>>;
 /// Media files, their sidecars, and the lock-file-looking names seen in one folder.
 pub(super) type DirScan = (Vec<(fs::DirEntry, String)>, SidecarIndex, Vec<PathBuf>);
+/// What a write leaves next to a photo only if the app is killed during it.
+pub(super) fn is_leftover_name(name: &str) -> bool {
+    is_lock_file_name(name) || is_temporary_name(name)
+}
 pub(super) fn scan_dir(
     path: &str,
     videos_supported: &impl Fn() -> bool,
@@ -88,7 +92,7 @@ pub(super) fn scan_dir(
                 .push(copy_id.map(str::to_string));
         } else if is_supported_media_file(&file_name, videos_supported) {
             images.push((entry, file_name));
-        } else if is_lock_file_name(&file_name) || is_temporary_name(&file_name) {
+        } else if is_leftover_name(&file_name) {
             lock_files.push(entry.path());
         }
     }
@@ -136,7 +140,7 @@ pub(super) static LOCK_CLEANUP_TRIED: std::sync::LazyLock<
 /// listing. Returns the worker, or `None` when there is nothing to do or the folder was tried.
 pub(super) fn clean_stale_lock_files_in_background(
     dir: &Path,
-    lock_files: Vec<PathBuf>,
+    lock_files: &[PathBuf],
 ) -> Option<thread::JoinHandle<usize>> {
     if lock_files.is_empty() || is_card_read_only_path(dir) {
         return None;
@@ -145,6 +149,7 @@ pub(super) fn clean_stale_lock_files_in_background(
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .insert(dir.to_path_buf());
+    let lock_files = lock_files.to_vec();
     first_try.then(|| {
         thread::Builder::new()
             .name("stale-lock-cleanup".into())
@@ -162,7 +167,7 @@ pub fn list_images_in_dir_blocking(
     let (images, sidecars_by_path, lock_files) =
         scan_dir(&path, &|| *videos_supported).map_err(|e| e.to_string())?;
     // Older versions left a hidden lock file next to every photo they listed.
-    clean_stale_lock_files_in_background(Path::new(&path), lock_files);
+    clean_stale_lock_files_in_background(Path::new(&path), &lock_files);
 
     Ok(collect_card_images(
         images,
