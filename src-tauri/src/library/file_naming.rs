@@ -4,9 +4,9 @@
 //! strict mode, where an unknown token is an error; export and import render
 //! leniently and keep unknown tokens as written, as they always have.
 
-use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::OnceLock;
 
 use chrono::{DateTime, Utc};
 
@@ -47,9 +47,9 @@ const MIN_MEMBER_WIDTH: usize = 2;
 pub struct PhotoFacts {
     source_path: std::path::PathBuf,
     sidecar_path: std::path::PathBuf,
-    sidecar: OnceCell<ImageMetadata>,
-    shown: OnceCell<ImageMetadata>,
-    exif: OnceCell<HashMap<String, String>>,
+    sidecar: OnceLock<ImageMetadata>,
+    shown: OnceLock<ImageMetadata>,
+    exif: OnceLock<HashMap<String, String>>,
 }
 
 impl PhotoFacts {
@@ -63,9 +63,9 @@ impl PhotoFacts {
         PhotoFacts {
             source_path: source_path.to_path_buf(),
             sidecar_path: sidecar_path.to_path_buf(),
-            sidecar: OnceCell::new(),
-            shown: OnceCell::new(),
-            exif: OnceCell::new(),
+            sidecar: OnceLock::new(),
+            shown: OnceLock::new(),
+            exif: OnceLock::new(),
         }
     }
 
@@ -78,9 +78,9 @@ impl PhotoFacts {
         PhotoFacts {
             source_path: source_path.to_path_buf(),
             sidecar_path: crate::metadata::sidecar::get_primary_sidecar_path(source_path),
-            shown: OnceCell::from(sidecar.clone()),
-            sidecar: OnceCell::from(sidecar),
-            exif: OnceCell::from(exif),
+            shown: OnceLock::from(sidecar.clone()),
+            sidecar: OnceLock::from(sidecar),
+            exif: OnceLock::from(exif),
         }
     }
 

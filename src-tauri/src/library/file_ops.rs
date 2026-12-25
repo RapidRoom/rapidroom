@@ -51,7 +51,7 @@ pub fn set_card_browse_root(path: Option<String>) -> Result<(), String> {
     rapidroom_file_ops::set_card_browse_root(path)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn preview_rename_files(
     paths: Vec<String>,
     name_template: String,

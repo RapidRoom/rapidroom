@@ -802,6 +802,8 @@ pub fn merge_keyword(id: String, into: String) -> Result<DeletedKeyword, String>
 pub struct DeletedKeyword {
     entries: Vec<StoredKeyword>,
     created: Vec<Vec<String>>,
+    #[serde(default)]
+    already_used: Vec<Vec<String>>,
     photos: Affected,
 }
 
@@ -831,7 +833,8 @@ fn remove_keyword(
     });
     let moves = Moves::single(from, to);
     let photos = affected(&moves)?;
-    let (created, kept) = change(|stored| {
+    let used = used_counts()?;
+    let (created, kept): (Vec<Vec<String>>, _) = change(|stored| {
         let before: HashSet<String> = stored
             .keywords
             .iter()
@@ -847,22 +850,22 @@ fn remove_keyword(
         (created, kept)
     })?;
     rewrite_photos(photos.clone(), moves, kept, label);
+    let already_used = created
+        .iter()
+        .filter(|path| used.contains_key(&path_key(path)))
+        .cloned()
+        .collect();
     Ok(DeletedKeyword {
         entries,
         created,
+        already_used,
         photos,
     })
 }
 
 fn restore_keyword(deleted: DeletedKeyword) -> Result<(), String> {
     let _editing = editing();
-    if !deleted.created.is_empty() {
-        change(|stored| {
-            stored
-                .keywords
-                .retain(|keyword| !deleted.created.contains(&keyword.path))
-        })?;
-    }
+    rapidroom::forget_created(&deleted.created, true)?;
     set_entries(deleted.entries)?;
     let label = deleted
         .photos
@@ -873,6 +876,7 @@ fn restore_keyword(deleted: DeletedKeyword) -> Result<(), String> {
         .unwrap_or_default();
     in_background(label, move |job| {
         let total = deleted.photos.len();
+        let mut skipped = total;
         for (done, (path, keywords, added)) in deleted.photos.iter().enumerate() {
             let (source, sidecar) = parse_virtual_path(path);
             if source.exists() {
@@ -888,6 +892,7 @@ fn restore_keyword(deleted: DeletedKeyword) -> Result<(), String> {
                             }
                         }
                     });
+                skipped -= usize::from(updated.is_ok());
                 match updated {
                     Ok(_) => crate::metadata::xmp::schedule_keyword_rewrite(&source, &sidecar),
                     Err(e) => log::warn!("Keyword restore skipped {}: {}", path, e),
@@ -895,6 +900,7 @@ fn restore_keyword(deleted: DeletedKeyword) -> Result<(), String> {
             }
             job.progress(done + 1, total);
         }
+        rapidroom::finish_restore(&deleted.created, &deleted.already_used, skipped);
     });
     Ok(())
 }
