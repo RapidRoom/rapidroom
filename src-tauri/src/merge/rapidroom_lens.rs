@@ -4,6 +4,7 @@ use nalgebra::{Matrix3, Vector3};
 use rawler::dng::opcodes::{WarpRectilinear, WarpRectilinearCoeffs};
 use serde_json::json;
 
+/// The lens centre in the merged picture. The DNG rule wants it inside.
 fn optical_center(full: (usize, usize), crop: Rect) -> Option<(f64, f64)> {
     let x = (full.0 as f64 / 2.0 - crop.x as f64) / crop.width as f64;
     let y = (full.1 as f64 / 2.0 - crop.y as f64) / crop.height as f64;
@@ -52,9 +53,9 @@ fn for_merge(
     source: &str,
     full: (usize, usize),
     crop: Rect,
-    lensfun: bool,
+    lensfun_distortion: bool,
 ) -> Option<WarpRectilinear> {
-    if lensfun {
+    if lensfun_distortion {
         return None;
     }
     let adjustments = json!({
@@ -70,8 +71,11 @@ pub fn for_source(source: &str, full: (usize, usize), crop: Rect) -> Option<Warp
         "lensCorrectionMode": "auto",
         "cameraLensCorrectionVersion": crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION,
     });
-    let lensfun = crate::adjustments::lens_correction::lens_profile(source, &adjustments).is_some();
-    for_merge(source, full, crop, lensfun)
+    // The merged DNG has the same lens name, so Lensfun corrects it there too.
+    let lensfun_distortion =
+        crate::adjustments::lens_correction::lens_profile(source, &adjustments)
+            .is_some_and(|profile| profile.distortion.is_some());
+    for_merge(source, full, crop, lensfun_distortion)
 }
 
 #[cfg(test)]
