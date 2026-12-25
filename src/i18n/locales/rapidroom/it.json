@@ -882,6 +882,7 @@
         "aiMasks": "maschere IA",
         "brushDabParameters": "variazioni di raggio o flusso all'interno di una pennellata (vengono importati tutti i punti del tratto)",
         "cameraProfile": "profilo fotocamera",
+        "lensProfile": "profilo obiettivo Adobe",
         "localAdjustments": "regolazioni locali non supportate",
         "maskBrushTable": "tabelle pennello codificate",
         "masks": "maschere locali",

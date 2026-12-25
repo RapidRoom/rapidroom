@@ -806,6 +806,7 @@
         "aiMasks": "mask AI",
         "brushDabParameters": "thay đổi bán kính hoặc lưu lượng trong một nét cọ (mọi điểm của nét đều được nhập)",
         "cameraProfile": "hồ sơ máy ảnh",
+        "lensProfile": "hồ sơ ống kính Adobe",
         "localAdjustments": "chỉnh cục bộ không được hỗ trợ",
         "maskBrushTable": "bảng dữ liệu cọ đã mã hoá",
         "masks": "mask cục bộ",

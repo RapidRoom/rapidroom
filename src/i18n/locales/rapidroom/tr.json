@@ -934,6 +934,7 @@
         "aiMasks": "yapay zekâ maskeleri",
         "brushDabParameters": "bir fırça darbesi içindeki yarıçap veya akış değişiklikleri (tüm darbe noktaları içe aktarılır)",
         "cameraProfile": "kamera profili",
+        "lensProfile": "Adobe lens profili",
         "localAdjustments": "desteklenmeyen yerel ayarlar",
         "maskBrushTable": "kodlanmış fırça tabloları",
         "masks": "yerel maskeler",

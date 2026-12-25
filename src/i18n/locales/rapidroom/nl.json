@@ -863,6 +863,7 @@
         "aiMasks": "AI-maskers",
         "brushDabParameters": "wijzigingen in straal of stroom binnen een penseelstreek (alle punten van de streek worden geïmporteerd)",
         "cameraProfile": "cameraprofiel",
+        "lensProfile": "Adobe-lensprofiel",
         "localAdjustments": "niet-ondersteunde lokale aanpassingen",
         "maskBrushTable": "gecodeerde penseeltabellen",
         "masks": "lokale maskers",

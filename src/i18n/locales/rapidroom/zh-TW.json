@@ -809,6 +809,7 @@
         "aiMasks": "AI 遮色片",
         "brushDabParameters": "單一筆刷筆畫內的半徑或流量變化（筆畫的所有點都會匯入）",
         "cameraProfile": "相機描述檔",
+        "lensProfile": "Adobe 鏡頭描述檔",
         "localAdjustments": "不支援的局部調整",
         "maskBrushTable": "編碼的筆刷資料表",
         "masks": "局部遮色片",

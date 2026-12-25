@@ -809,6 +809,7 @@
         "aiMasks": "AI 마스크",
         "brushDabParameters": "한 브러시 획 안의 반경 또는 흐름 변화(획의 모든 점은 가져옵니다)",
         "cameraProfile": "카메라 프로파일",
+        "lensProfile": "Adobe 렌즈 프로파일",
         "localAdjustments": "지원되지 않는 부분 조정",
         "maskBrushTable": "인코딩된 브러시 표",
         "masks": "부분 마스크",

@@ -883,6 +883,7 @@
         "aiMasks": "màscares d'IA",
         "brushDabParameters": "canvis de radi o de flux dins d'una pinzellada (s'importen tots els punts de la pinzellada)",
         "cameraProfile": "perfil de càmera",
+        "lensProfile": "perfil d'objectiu d'Adobe",
         "localAdjustments": "ajustaments locals no admesos",
         "maskBrushTable": "taules de pinzell codificades",
         "masks": "màscares locals",

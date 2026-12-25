@@ -826,6 +826,7 @@
         "aiMasks": "AI マスク",
         "brushDabParameters": "ブラシストローク内の半径や流量の変化（ストロークの点はすべて読み込まれます）",
         "cameraProfile": "カメラプロファイル",
+        "lensProfile": "Adobe レンズプロファイル",
         "localAdjustments": "未対応の部分補正",
         "maskBrushTable": "エンコードされたブラシテーブル",
         "masks": "部分マスク",

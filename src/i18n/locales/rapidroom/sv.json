@@ -842,6 +842,7 @@
         "aiMasks": "AI-masker",
         "brushDabParameters": "ändringar av radie eller flöde inom ett penseldrag (alla punkter i draget importeras)",
         "cameraProfile": "kameraprofil",
+        "lensProfile": "Adobes objektivprofil",
         "localAdjustments": "lokala justeringar som inte stöds",
         "maskBrushTable": "kodade penseltabeller",
         "masks": "lokala masker",

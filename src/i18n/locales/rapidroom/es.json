@@ -889,6 +889,7 @@
         "aiMasks": "máscaras de IA",
         "brushDabParameters": "cambios de radio o flujo dentro de un trazo de pincel (se importan todos los puntos del trazo)",
         "cameraProfile": "perfil de cámara",
+        "lensProfile": "perfil de objetivo de Adobe",
         "localAdjustments": "ajustes locales no admitidos",
         "maskBrushTable": "tablas de pincel codificadas",
         "masks": "máscaras locales",

@@ -905,6 +905,7 @@
         "aiMasks": "maski AI",
         "brushDabParameters": "zmiany promienia lub przepływu w obrębie pociągnięcia pędzla (wszystkie punkty pociągnięć są importowane)",
         "cameraProfile": "profil aparatu",
+        "lensProfile": "profil obiektywu Adobe",
         "localAdjustments": "nieobsługiwane korekty lokalne",
         "maskBrushTable": "zakodowane tabele pędzla",
         "masks": "maski lokalne",

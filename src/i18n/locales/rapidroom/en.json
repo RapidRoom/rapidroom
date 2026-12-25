@@ -739,6 +739,7 @@
         "aiMasks": "AI masks",
         "brushDabParameters": "radius or flow changes within a brush stroke (all stroke points are imported)",
         "cameraProfile": "camera profile",
+        "lensProfile": "Adobe lens profile",
         "localAdjustments": "unsupported local adjustments",
         "maskBrushTable": "encoded brush tables",
         "masks": "local masks",

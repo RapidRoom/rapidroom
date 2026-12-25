@@ -832,6 +832,7 @@
         "aiMasks": "DI kaukės",
         "brushDabParameters": "spindulio ar srauto pokyčiai viename teptuko brūkštelėjime (importuojami visi brūkštelėjimų taškai)",
         "cameraProfile": "fotoaparato profilis",
+        "lensProfile": "„Adobe“ objektyvo profilis",
         "localAdjustments": "nepalaikomi vietiniai koregavimai",
         "maskBrushTable": "užkoduotos teptuko lentelės",
         "masks": "vietinės kaukės",

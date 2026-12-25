@@ -848,6 +848,7 @@
         "aiMasks": "KI-Masken",
         "brushDabParameters": "Änderungen von Radius oder Fluss innerhalb eines Pinselstrichs (alle Punkte des Strichs werden importiert)",
         "cameraProfile": "Kameraprofil",
+        "lensProfile": "Adobe-Objektivprofil",
         "localAdjustments": "nicht unterstützte lokale Anpassungen",
         "maskBrushTable": "codierte Pinseltabellen",
         "masks": "lokale Masken",

@@ -910,6 +910,7 @@
         "aiMasks": "AI masky",
         "brushDabParameters": "změny poloměru nebo toku v rámci tahu štětcem (importují se všechny body tahu)",
         "cameraProfile": "profil fotoaparátu",
+        "lensProfile": "profil objektivu Adobe",
         "localAdjustments": "nepodporované místní úpravy",
         "maskBrushTable": "kódované tabulky štětce",
         "masks": "místní masky",

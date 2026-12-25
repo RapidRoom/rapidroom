@@ -882,6 +882,7 @@
         "aiMasks": "máscaras de IA",
         "brushDabParameters": "mudanças de raio ou fluxo dentro de uma pincelada (todos os pontos da pincelada são importados)",
         "cameraProfile": "perfil de câmera",
+        "lensProfile": "perfil de lente da Adobe",
         "localAdjustments": "ajustes locais não compatíveis",
         "maskBrushTable": "tabelas de pincel codificadas",
         "masks": "máscaras locais",
