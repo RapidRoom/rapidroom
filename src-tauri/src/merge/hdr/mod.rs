@@ -51,6 +51,7 @@ impl Default for HdrSettings {
 struct Frame {
     path: String,
     exposure: f64,
+    iso: f64,
     transform: Matrix3<f64>,
     flow: Option<Arc<FlowField>>,
     preview: Raster,
@@ -87,22 +88,25 @@ pub struct HdrSession {
 struct Loaded {
     path: String,
     exif_exposure: Option<f64>,
+    iso: f64,
     preview: Raster,
     detection: Raster,
     width: usize,
     height: usize,
 }
 
-fn exif_exposure(path: &str, bytes: &[u8]) -> Option<f64> {
+/// Shutter time by ISO, and the ISO alone.
+fn exif_exposure(path: &str, bytes: &[u8]) -> Option<(f64, f64)> {
     let settings = read_exposure_settings(path, bytes);
     let time = settings.seconds? as f64;
     let iso = settings.iso.unwrap_or(100) as f64;
-    (time > 0.0 && iso > 0.0).then_some(time * iso)
+    (time > 0.0 && iso > 0.0).then_some((time * iso, iso))
 }
 
 fn frame_role(frames: &[Frame], reference: usize, index: usize) -> FrameRole {
     FrameRole {
         exposure: frames[index].exposure as f32,
+        light: (frames[index].exposure * frames[reference].iso / frames[index].iso) as f32,
         darkest: index == 0,
         reference: index == reference,
     }
@@ -125,7 +129,8 @@ fn load_frames(
         let preview = resize_area(&image, pw, ph);
         Ok(Loaded {
             path: path.to_string(),
-            exif_exposure,
+            exif_exposure: exif_exposure.map(|(exposure, _)| exposure),
+            iso: exif_exposure.map_or(1.0, |(_, iso)| iso),
             preview,
             detection,
             width,
@@ -239,6 +244,7 @@ fn align_frames(
             let frame = Frame {
                 path: l.path,
                 exposure,
+                iso: l.iso,
                 transform,
                 flow: None,
                 preview,
@@ -395,10 +401,11 @@ pub fn build_session(paths: &[String], context: &MergeContext) -> Result<HdrSess
     let scene = paths.iter().all(is_raw_file);
     let loader = context.loader(scene);
     context.report("Loading images...");
-    let loaded = load_frames(&loader, paths, context)?;
+    let mut loaded = load_frames(&loader, paths, context)?;
     let exposures: Vec<f64> = if loaded.iter().all(|l| l.exif_exposure.is_some()) {
         loaded.iter().filter_map(|l| l.exif_exposure).collect()
     } else {
+        loaded.iter_mut().for_each(|l| l.iso = 1.0);
         loaded
             .iter()
             .map(|l| median(l.detection.data.clone()).max(1e-6) as f64)

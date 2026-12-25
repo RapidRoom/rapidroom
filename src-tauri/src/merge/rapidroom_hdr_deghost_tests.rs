@@ -32,6 +32,7 @@ fn bracket() -> HdrSession {
             Loaded {
                 path: format!("/photos/{index}.arw"),
                 exif_exposure: Some(EXPOSURES[index]),
+                iso: 100.0,
                 detection: map_pixels(&image, 1, |p, o| o[0] = p[0]),
                 preview: image,
                 width,
@@ -120,4 +121,46 @@ fn the_overlay_marks_exactly_the_masks() {
         marked += usize::from(mask > 0.5);
     }
     assert!(marked > 2 * 40 * 40, "both misplaced copies: {marked}");
+}
+
+/// A pure ISO bracket: every photo collected the same light, so every photo
+/// counts the same and three of them average the noise of three.
+#[test]
+fn photos_count_by_the_light_they_collected_not_by_iso() {
+    let (width, height) = (64, 64);
+    let isos = [100.0, 400.0, 1600.0];
+    let mut accumulator = Accumulator::new(width, height);
+    let frames: Vec<Frame> = (0..3)
+        .map(|index| {
+            let exposure = EXPOSURES[index];
+            // One photo at a time is off by the same share of the scene.
+            let level = 0.03 * exposure as f32;
+            let data = (0..width * height)
+                .flat_map(|i| [level * if i % 3 == index { 1.3 } else { 1.0 }; 3])
+                .collect();
+            Frame {
+                path: String::new(),
+                exposure,
+                iso: isos[index],
+                transform: Matrix3::identity(),
+                flow: None,
+                preview: Raster::from_data(width, height, 3, data),
+                valid: vec![1.0; width * height],
+            }
+        })
+        .collect();
+    for (index, frame) in frames.iter().enumerate() {
+        accumulator.add(
+            1.0,
+            frame_role(&frames, 1, index),
+            &frame.preview,
+            &frame.valid,
+            None,
+        );
+    }
+    let merged = accumulator.finish();
+    for i in 0..3 {
+        let share = merged.data[i * 3] / 0.03;
+        assert!((share - 1.1).abs() < 1e-3, "photo {i}: {share}");
+    }
 }

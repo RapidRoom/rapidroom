@@ -14,6 +14,9 @@ const MIN_RATIO_SAMPLES: usize = 200;
 #[derive(Clone, Copy)]
 pub struct FrameRole {
     pub exposure: f32,
+    /// The light collected: the exposure without the ISO. The noise of a photo
+    /// follows this, so it is what a photo counts for.
+    pub light: f32,
     pub darkest: bool,
     pub reference: bool,
 }
@@ -37,7 +40,7 @@ fn weight(role: FrameRole, level: f32, valid: f32) -> f32 {
     } else {
         0.0
     };
-    role.exposure * (usable * valid + fallback)
+    role.light * (usable * valid + fallback)
 }
 
 #[inline]
