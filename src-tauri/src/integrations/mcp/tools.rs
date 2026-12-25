@@ -297,7 +297,7 @@ pub(super) async fn call_tool(
     name: &str,
     mut arguments: Value,
 ) -> Result<Value, (i64, String)> {
-    let exact_preset_name = if name == "apply_preset" {
+    let exact_preset_name = if matches!(name, "apply_preset" | "apply_style_to_images") {
         arguments.get("name").cloned()
     } else {
         None
@@ -332,6 +332,9 @@ pub(super) async fn call_tool(
         | "apply_preset"
         | "list_applied_styles"
         | "remove_style"
+        | "set_style_amount"
+        | "apply_style_to_images"
+        | "copy_styles"
         | "save_preset_from_edit" => super::presets::call(app_handle, name, &arguments).await,
         "list_images" => list_images(app_handle, &arguments).await,
         "open_image" | "select_image" => select_image(app_handle, &arguments).await,

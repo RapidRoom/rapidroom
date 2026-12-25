@@ -744,7 +744,9 @@
       "saveFailed": "Nepavyko išsaugoti šio šablono."
     },
     "copyPaste": {
+      "appliedStylesHint": "Stiliai perkelia visus savo nustatymus, net ir iš išjungtų grupių.",
       "groups": {
+        "appliedStyles": "Stiliai ir jų kiekis",
         "tone": "Tonas",
         "defringe": "Spalvotų apvadų šalinimas",
         "exposureToneMapper": "Ekspozicija ir tonų parinkiklis"

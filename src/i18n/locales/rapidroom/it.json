@@ -806,7 +806,9 @@
       "saveFailed": "Impossibile salvare questo preset."
     },
     "copyPaste": {
+      "appliedStylesHint": "Gli stili portano tutte le loro impostazioni, anche dai gruppi disattivati.",
       "groups": {
+        "appliedStyles": "Stili e relative quantità",
         "defringe": "Rimozione frange",
         "exposureToneMapper": "Esposizione e Tone Mapper",
         "tone": "Tono"

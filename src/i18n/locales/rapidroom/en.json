@@ -665,7 +665,9 @@
   },
   "modals": {
     "copyPaste": {
+      "appliedStylesHint": "Styles bring all their settings, also from groups that are off.",
       "groups": {
+        "appliedStyles": "Styles and their Amounts",
         "defringe": "Defringe",
         "exposureToneMapper": "Exposure & Tone Mapper",
         "tone": "Tone"

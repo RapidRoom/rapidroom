@@ -9,8 +9,15 @@ import {
   presetCatalogSelector,
   saveMcpPresetFromEdit,
   type McpPresetFromEditOptions,
-  type PresetSelector,
 } from '../utils/mcpPresets';
+import {
+  appliedMcpStyle,
+  applyMcpStyleToImages,
+  copyMcpStyles,
+  listMcpStyles,
+  type McpStyleOptions,
+} from '../utils/rapidroom/mcpStyles';
+import type { Preset } from '../types/editor';
 import { usePresetCatalog } from '../store/usePresetCatalog';
 import {
   preparePresetApplication,
@@ -24,6 +31,7 @@ import {
   useAppliedPresetStore,
   loadAppliedPreset,
   rememberStyleSnapshot,
+  waitForAppliedPresetWrites,
 } from '../utils/appliedPreset';
 import { toast } from 'react-toastify';
 import { isPathInCardRoot } from '../utils/cardMode';
@@ -60,6 +68,9 @@ interface McpCommand {
     | 'apply-preset'
     | 'list-applied-styles'
     | 'remove-style'
+    | 'set-style-amount'
+    | 'apply-style-to-images'
+    | 'copy-styles'
     | 'select-image'
     | 'get-histogram'
     | 'apply-adjustments'
@@ -75,7 +86,7 @@ interface McpCommand {
   adjustments?: Adjustments;
   baseAdjustments?: Adjustments;
   historyIndex?: number;
-  options?: PresetSelector & Partial<McpPresetFromEditOptions>;
+  options?: McpStyleOptions & Partial<McpPresetFromEditOptions>;
   imagePaths?: string[];
   changes?: Record<string, unknown>;
   referencePath?: string;
@@ -411,6 +422,8 @@ export function useMcpBridge(
               error: null,
             });
           } else if (command.kind === 'create-virtual-copy') {
+            // The copy gets the list of Styles from the file.
+            await waitForAppliedPresetWrites(command.path);
             const imagePath = await invoke<string>('create_mcp_virtual_copy', {
               path: command.path,
               adjustments: current.adjustments,
@@ -484,35 +497,53 @@ export function useMcpBridge(
           return;
         }
         if (command.kind === 'list-applied-styles') {
-          await loadAppliedPreset(command.path);
           const editor = useEditorStore.getState();
-          if (!editor.selectedImage?.isReady || editor.selectedImage.path !== command.path)
-            throw new Error('Open the active image before reading its Styles');
-          const entries = activeStyleStack()?.entries ?? [];
-          const styles = await Promise.all(
-            entries.map(async (entry, index) => ({
-              presetId: await presetCatalogSelector('preset', entry.presetId),
-              name: entry.name,
-              amount: entry.amount,
-              position: index + 1,
-              bakedIn: !!entry.bakedIn,
-              amountAdjustable: !entry.bakedIn,
-            })),
-          );
+          const isOpen = editor.selectedImage?.path === command.path;
+          if (isOpen && !editor.selectedImage?.isReady) throw new Error('The photo is still opening; retry');
+          const styles = await listMcpStyles(command.path);
           if (
-            useEditorStore.getState().adjustments !== editor.adjustments ||
-            useEditorStore.getState().selectedImage !== editor.selectedImage
+            isOpen &&
+            (useEditorStore.getState().adjustments !== editor.adjustments ||
+              useEditorStore.getState().selectedImage !== editor.selectedImage)
           )
             throw new Error('Image changed during Style read; retry');
-          const state = await syncState(command.path, command.generation);
+          const state = isOpen ? await syncState(command.path, command.generation) : null;
           await invoke('ui_response', {
             requestId: command.requestId,
-            response: { imagePath: command.path, editRevision: state.editRevision, styles, limit: 3 },
+            response: {
+              imagePath: command.path,
+              ...(state && { editRevision: state.editRevision }),
+              styles,
+              limit: 3,
+            },
             error: null,
           });
           return;
         }
-        if (command.kind === 'apply-preset' || command.kind === 'remove-style') {
+        if (command.kind === 'apply-style-to-images' || command.kind === 'copy-styles') {
+          const paths = command.imagePaths ?? [];
+          debouncedSetHistory.flush();
+          if (command.path) assertCurrentDraft();
+          else if (paths.includes(useEditorStore.getState().selectedImage?.path ?? ''))
+            throw new Error('An affected image became active; read its revision and retry');
+          clearPresetHoverPreview();
+          const response =
+            command.kind === 'copy-styles'
+              ? await copyMcpStyles(command.options?.sourceImagePath ?? '', paths, (next, label) => {
+                  void applyEdit(command.path, next, undefined, label, true);
+                })
+              : await applyMcpStyleToImages(paths, command.options ?? {});
+          const { selectedImage: shown } = useEditorStore.getState();
+          const isOpen = !!command.path && shown?.path === command.path && shown.isReady;
+          const state = isOpen ? await syncState(command.path, command.generation) : null;
+          await invoke('ui_response', {
+            requestId: command.requestId,
+            response: { ...response, ...(state && { editRevision: state.editRevision }) },
+            error: null,
+          });
+          return;
+        }
+        if (['apply-preset', 'remove-style', 'set-style-amount'].includes(command.kind)) {
           debouncedSetHistory.flush();
           const before = useEditorStore.getState();
           if (
@@ -523,22 +554,18 @@ export function useMcpBridge(
             throw new Error('Active image or edit changed before preset lookup; read the current revision and retry');
           await loadAppliedPreset(command.path);
           let selected: Awaited<ReturnType<typeof resolveMcpPreset>> | null = null;
-          let removalId: string | null = null;
-          if (command.kind === 'remove-style') {
-            const entries = activeStyleStack()?.entries ?? [];
-            for (const entry of entries)
-              if ((await presetCatalogSelector('preset', entry.presetId)) === command.options?.presetId)
-                removalId = entry.presetId;
-            if (!removalId) throw new Error('Style is not applied; read list_applied_styles first');
-          } else selected = await resolveMcpPreset(command.options ?? {});
+          let applied: Preset | null = null;
+          if (command.kind !== 'apply-preset') applied = await appliedMcpStyle(command.options?.presetId);
+          else selected = await resolveMcpPreset(command.options ?? {});
           if (
             useEditorStore.getState().adjustments !== before.adjustments ||
             useEditorStore.getState().selectedImage !== before.selectedImage
           )
             throw new Error('Active image or edit changed during preset lookup; retry');
-          const plan = removalId
-            ? prepareStyleRemoval(removalId)
-            : preparePresetApplication(selected!.preset, command.options?.amount ?? 100);
+          const plan =
+            command.kind === 'remove-style'
+              ? prepareStyleRemoval(applied!.id)
+              : preparePresetApplication(applied ?? selected!.preset, command.options?.amount ?? 100);
           await invoke('validate_mcp_adjustments', { adjustments: plan.application.result });
           if (!plan.isCurrent() || (selected && usePresetCatalog.getState().presets !== selected.snapshot))
             throw new Error(

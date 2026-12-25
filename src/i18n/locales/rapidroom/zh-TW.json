@@ -733,7 +733,9 @@
       "saveFailed": "無法儲存此預設。"
     },
     "copyPaste": {
+      "appliedStylesHint": "樣式會帶上其全部設定，包括已關閉群組中的設定。",
       "groups": {
+        "appliedStyles": "樣式及其數量",
         "defringe": "去邊",
         "exposureToneMapper": "曝光與色調映射",
         "tone": "色調"

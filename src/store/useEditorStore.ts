@@ -44,6 +44,7 @@ import {
 import { getCroppedDimensions } from '../utils/cropUtils';
 import { getDevicePixelRatio } from '../utils/displayScale';
 import type { SubjectBox } from '../utils/maskUtils';
+import type { StyleStack } from '../utils/styleStack';
 
 export type CenterMarker = 'vignette' | 'centre';
 
@@ -164,7 +165,11 @@ interface EditorState {
   copiedSectionAdjustments: any | null;
   copiedMask: MaskContainer | null;
   copiedAdjustments: Partial<Adjustments> | null;
-  copiedAdjustmentDefaults: { adjustments: Partial<Adjustments>; defaults: Adjustments } | null;
+  copiedAdjustmentDefaults: {
+    adjustments: Partial<Adjustments>;
+    defaults: Adjustments;
+    styles?: StyleStack | null;
+  } | null;
   imageDefaults: ImageDefaults | null;
 
   // Actions

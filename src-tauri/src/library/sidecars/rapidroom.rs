@@ -6,6 +6,7 @@
 use super::*;
 use crate::decode::formats::is_supported_image_file;
 use crate::library::file_ops::{ensure_card_tree_writable, write_file_atomic_unmerged};
+use crate::library::preset_application::without_overwritten_styles;
 use crate::library::preset_converter;
 use crate::metadata::sidecar::{
     lock_sidecar, sidecar_document, update_sidecar_file as update_sidecar,
@@ -358,7 +359,11 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
     };
 
     let metadata = if will_write {
-        crate::metadata::sidecar::update_sidecar_file(&sidecar_path, apply_xmp_import)?
+        let imported = &converted_preset.adjustments;
+        let edit_styles = |record: &Value, saved: &ImageMetadata| {
+            without_overwritten_styles(record, imported, &saved.adjustments)
+        };
+        update_sidecar_file_and_styles_with(&sidecar_path, edit_styles, apply_xmp_import, |_| ())?.0
     } else {
         let mut metadata = crate::metadata::sidecar::load_sidecar(&sidecar_path);
         apply_xmp_import(&mut metadata);
@@ -1405,6 +1410,8 @@ pub struct BatchSidecarResult {
 pub(crate) struct StepName {
     record: Option<crate::metadata::history::Record>,
     title: Option<String>,
+    /// For a paste: a Style of which it wrote over every value leaves the photo's list.
+    pub(crate) drops_styles: bool,
 }
 
 impl StepName {
@@ -1416,8 +1423,66 @@ impl StepName {
         Self {
             record: kind.map(|kind| crate::metadata::history::Record { kind, label }),
             title,
+            drops_styles: false,
         }
     }
+}
+
+/// Pastes into `metadata` without saving it; returns the adjustments from before.
+pub(crate) fn paste_adjustments(
+    metadata: &mut ImageMetadata,
+    adjustments: &Value,
+    (source_path, sidecar_path): (&Path, &Path),
+    source_id: Option<&str>,
+    settings: &AppSettings,
+    lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
+) -> Value {
+    apply_raw_defaults_and_resolve_auto_lens(
+        metadata,
+        source_path,
+        sidecar_path,
+        settings,
+        lens_db,
+    );
+
+    let mut new_adjustments = metadata.adjustments.clone();
+    if new_adjustments.is_null() {
+        new_adjustments = default_adjustments(source_path);
+    }
+    let before_value = new_adjustments.clone();
+
+    // AI results pasted from another photo are dropped and regenerated for this one
+    // by the AI job tracker (upstream).
+    let mut pasted = adjustments.clone();
+    if let Some(camera_match) = pasted.get_mut(CAMERA_MATCH_KEY)
+        && !is_raw_file(source_path)
+    {
+        *camera_match = Value::Bool(false);
+    }
+    crate::video::ai_maps::drop_clip_maps(&mut pasted, source_path);
+    if let Some(source_id) = source_id {
+        crate::ai::jobs::reconcile_ai_results(&mut pasted, &before_value, source_id, false);
+    }
+
+    if let (Some(new_map), Some(pasted_map)) = (new_adjustments.as_object_mut(), pasted.as_object())
+    {
+        // A pasted lens is a new choice of lens, so its values are
+        // resolved afresh instead of keeping the old evaluation.
+        if (pasted_map.contains_key("lensMaker") || pasted_map.contains_key("lensModel"))
+            && !pasted_map.contains_key("lensDistortionParams")
+        {
+            new_map.remove("lensDistortionParams");
+        }
+        for (k, v) in pasted_map {
+            new_map.insert(k.clone(), v.clone());
+        }
+    }
+
+    normalize_lens_policy_version(&before_value, adjustments, &mut new_adjustments, 100.0);
+    resolve_lens_params_in_adjustments(&mut new_adjustments, &metadata.exif, lens_db, source_path);
+
+    metadata.adjustments = new_adjustments;
+    before_value
 }
 
 pub(crate) fn apply_adjustments_to_path(
@@ -1438,70 +1503,35 @@ pub(crate) fn apply_adjustments_to_path(
 
     let before = std::cell::RefCell::new(Value::Null);
     let mut needs_ai_work = false;
-    let (metadata, history_warning) = update_sidecar_file_with(
+    let (metadata, history_warning) = update_sidecar_file_and_styles_with(
         &sidecar_path,
+        |record, saved| {
+            let edits = &saved.adjustments;
+            (step.drops_styles)
+                .then(|| without_overwritten_styles(record, adjustments, edits))
+                .flatten()
+        },
         |existing_metadata| {
             if existing_metadata.exif.is_none() {
                 existing_metadata.exif = fallback_exif.clone();
             }
-            apply_raw_defaults_and_resolve_auto_lens(
+            *before.borrow_mut() = paste_adjustments(
                 existing_metadata,
-                &source_path,
-                &sidecar_path,
+                adjustments,
+                (&source_path, &sidecar_path),
+                source_id.as_deref(),
                 settings,
                 lens_db,
             );
-
-            let mut new_adjustments = existing_metadata.adjustments.clone();
-            if new_adjustments.is_null() {
-                new_adjustments = default_adjustments(&source_path);
-            }
-            let before_value = new_adjustments.clone();
-            *before.borrow_mut() = before_value.clone();
-
-            // AI results pasted from another photo are dropped and regenerated for this one
-            // by the AI job tracker (upstream).
-            let mut pasted = adjustments.clone();
-            if let Some(camera_match) = pasted.get_mut(CAMERA_MATCH_KEY)
-                && !is_raw_file(&source_path)
-            {
-                *camera_match = Value::Bool(false);
-            }
-            crate::video::ai_maps::drop_clip_maps(&mut pasted, &source_path);
-            if let Some(source_id) = &source_id {
-                crate::ai::jobs::reconcile_ai_results(&mut pasted, &before_value, source_id, false);
-            }
-
-            if let (Some(new_map), Some(pasted_map)) =
-                (new_adjustments.as_object_mut(), pasted.as_object())
-            {
-                // A pasted lens is a new choice of lens, so its values are
-                // resolved afresh instead of keeping the old evaluation.
-                if (pasted_map.contains_key("lensMaker") || pasted_map.contains_key("lensModel"))
-                    && !pasted_map.contains_key("lensDistortionParams")
-                {
-                    new_map.remove("lensDistortionParams");
-                }
-                for (k, v) in pasted_map {
-                    new_map.insert(k.clone(), v.clone());
-                }
-            }
-
-            normalize_lens_policy_version(&before_value, adjustments, &mut new_adjustments, 100.0);
-            resolve_lens_params_in_adjustments(
-                &mut new_adjustments,
-                &existing_metadata.exif,
-                lens_db,
-                &source_path,
-            );
-
             if let Some(source_id) = &source_id
-                && crate::ai::jobs::has_pending_jobs(&new_adjustments, path, source_id)
+                && crate::ai::jobs::has_pending_jobs(
+                    &existing_metadata.adjustments,
+                    path,
+                    source_id,
+                )
             {
                 needs_ai_work = true;
             }
-
-            existing_metadata.adjustments = new_adjustments;
         },
         |saved| {
             let before = before.borrow();
@@ -1553,8 +1583,9 @@ pub(crate) fn reset_adjustments_for_path(
 
     let before = std::cell::RefCell::new(Value::Null);
     // Reset and Style (`appliedPreset`) removal happen in one locked sidecar transaction.
-    let (metadata, history_warning) = update_sidecar_file_clearing_applied_preset_with(
+    let (metadata, history_warning) = update_sidecar_file_and_styles_with(
         &sidecar_path,
+        |_, _| Some(Value::Null),
         |existing_metadata| {
             *before.borrow_mut() = existing_metadata.adjustments.clone();
             if to_neutral {

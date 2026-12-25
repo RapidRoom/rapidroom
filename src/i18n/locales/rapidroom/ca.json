@@ -807,7 +807,9 @@
       "saveFailed": "No s’ha pogut desar aquest ajust predefinit."
     },
     "copyPaste": {
+      "appliedStylesHint": "Els estils porten tots els seus ajustos, també els dels grups desactivats.",
       "groups": {
+        "appliedStyles": "Estils i les seves quantitats",
         "defringe": "Eliminar les franges",
         "exposureToneMapper": "Exposició i Mapejador de tons",
         "tone": "Tons"

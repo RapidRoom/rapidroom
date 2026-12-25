@@ -11,7 +11,7 @@ import { useMcpBridge } from './useMcpBridge';
 import { prepareAdjustmentsPayload } from '../utils/backendPayload';
 import { usePresetCatalog, setCatalogPresets } from '../store/usePresetCatalog';
 import { listMcpPresets } from '../utils/mcpPresets';
-import { useAppliedPresetStore } from '../utils/appliedPreset';
+import { useAppliedPresetStore, waitForAppliedPresetWrites } from '../utils/appliedPreset';
 import { usePresetApplication } from '../utils/presetApplication';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
@@ -50,6 +50,10 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  // A save that never ends would hold up the next test's virtual copy.
+  const saved = vi.fn();
+  void waitForAppliedPresetWrites().then(saved);
+  await vi.waitFor(() => expect(saved).toHaveBeenCalled());
   await act(async () => root?.unmount());
   root = undefined;
   stopRenderer?.();

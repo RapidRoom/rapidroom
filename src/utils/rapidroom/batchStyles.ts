@@ -5,15 +5,17 @@ import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } fro
 import { hashPresetAdjustments, type AppliedPreset } from '../appliedPreset';
 import { presetUnavailableReason } from '../presetBrowser';
 import { changeStyleStack, migrateAppliedStyle, STYLE_STACK_LIMIT, type StyleStack } from '../styleStack';
+import { toast } from 'react-toastify';
 import { sameAdjustmentValue } from '../editHistory';
 import type { BatchMark } from '../autoSyncBatch';
 
-const CHUNK_SIZE = 8;
+export const CHUNK_SIZE = 8;
 const CONFIRM_ABOVE = 200;
 
 interface BatchStylePhoto {
   saved: string;
   adjustments: Adjustments | null;
+  pasted?: Partial<Adjustments> | null;
   record: AppliedPreset | null;
   size: [number, number] | null;
   cameraModel: string | null;
@@ -38,6 +40,7 @@ export interface BatchStyleResult extends BatchSidecarResult {
 }
 
 export interface BatchStyleControls {
+  amount?: number;
   signal: AbortSignal;
   progress(phase: 'reading' | 'writing', current: number, total: number): void;
   confirm(kind: 'large' | 'full', count: number): Promise<boolean>;
@@ -46,12 +49,15 @@ export interface BatchStyleControls {
   startWriting?(): { batches?: BatchMark[] };
 }
 
-async function readPhoto(path: string, preset: Preset) {
-  const photo = await invoke<BatchStylePhoto>('read_batch_style_photo', {
-    path,
-    needsSize: Boolean(preset.adjustments.masks?.some((mask) => mask.relativeToImage)),
-    needsCamera: Boolean(preset.cameraModelRestriction),
-  });
+export const hasRelativeMasks = ({ adjustments }: Pick<Preset, 'adjustments'>) =>
+  Boolean(adjustments.masks?.some((mask) => mask.relativeToImage));
+
+/** With a `patch`, also gives what an ordinary paste of it would leave in the photo. */
+export async function readStylePhoto(
+  path: string,
+  needs: { needsSize: boolean; needsCamera: boolean; patch?: Partial<Adjustments> },
+) {
+  const photo = await invoke<BatchStylePhoto>('read_batch_style_photo', { path, ...needs });
   const adjustments: Adjustments = normalizeLoadedAdjustments(photo.adjustments ?? INITIAL_ADJUSTMENTS);
   const record = photo.record;
   const stack = record?.stack
@@ -66,53 +72,59 @@ async function readPhoto(path: string, preset: Preset) {
   return { ...photo, before: { saved: photo.saved, adjustments, record, stack } };
 }
 
+const readPhoto = (path: string, preset: Preset) =>
+  readStylePhoto(path, {
+    needsSize: hasRelativeMasks(preset),
+    needsCamera: Boolean(preset.cameraModelRestriction),
+  });
+
+export async function styleState(adjustments: Adjustments, stack: StyleStack | null): Promise<StyleState> {
+  const last = stack?.entries.at(-1);
+  const record =
+    stack && last
+      ? {
+          id: last.presetId,
+          name: last.name,
+          amount: last.amount,
+          adjustmentsHash: await hashPresetAdjustments(adjustments),
+          stack,
+        }
+      : null;
+  return { saved: JSON.stringify({ adjustments, appliedPreset: record }), adjustments, record, stack };
+}
+
 async function planEdit(
   path: string,
   photo: Awaited<ReturnType<typeof readPhoto>>,
   preset: Preset,
+  amount: number,
 ): Promise<StyleEdit> {
   const reason = presetUnavailableReason(preset, photo.cameraModel ?? undefined);
   if (reason) throw new Error(reason);
   const { before } = photo;
   const needsSize =
-    preset.adjustments.masks?.some((mask) => mask.relativeToImage) ||
-    before.stack?.entries.some(
-      (entry) => !entry.bakedIn && entry.adjustments.masks?.some((mask) => mask.relativeToImage),
-    );
+    hasRelativeMasks(preset) || before.stack?.entries.some((entry) => !entry.bakedIn && hasRelativeMasks(entry));
   if (needsSize && !photo.size) throw new Error('Photo dimensions could not be read');
   const [width, height] = photo.size ?? [0, 0];
   // Develop treats a record without entries as no stack (presetApplication.ts stylePlan).
   let stack = changeStyleStack(
     before.stack?.entries.length ? before.stack : null,
     before.adjustments,
-    { preset, amount: 100 },
+    { preset, amount },
     { width, height },
   );
   // The Develop action leaves current controls untouched when the stack entries are unchanged.
   if (sameAdjustmentValue(before.stack?.entries ?? [], stack.entries)) {
     stack = { ...stack, result: before.adjustments };
   }
-  const adjustments = stack.result;
-  const last = stack.entries.at(-1)!;
-  const record = {
-    id: last.presetId,
-    name: last.name,
-    amount: last.amount,
-    adjustmentsHash: await hashPresetAdjustments(adjustments),
-    stack,
-  };
-  return {
-    path,
-    before,
-    after: { saved: JSON.stringify({ adjustments, appliedPreset: record }), adjustments, record, stack },
-  };
+  return { path, before, after: await styleState(stack.result, stack) };
 }
 
-async function writeChunk(
+export async function writeChunk(
   chunk: StyleEdit[],
   label: string,
   batch: { batches?: BatchMark[] },
-  result: BatchStyleResult,
+  result: BatchSidecarResult,
   updated: BatchStyleControls['updated'],
 ) {
   if (!chunk.length) return;
@@ -139,6 +151,15 @@ async function writeChunk(
     if (!succeeded.has(edit.path)) continue;
     updated?.(edit);
   }
+}
+
+// Paste and Rust errors name no photo, so list which photos were not changed and why.
+export function reportFailures(failed: { path: string; error: string }[]) {
+  if (!failed.length) return;
+  const name = (path: string) => path.split('?vc=')[0].split(/[\\/]/).pop() ?? path;
+  const lines = failed.slice(0, 10).map(({ path, error }) => `${name(path)}: ${error}`);
+  if (failed.length > 10) lines.push(`… +${failed.length - 10}`);
+  toast.error(lines.join('\n'));
 }
 
 const emptyResult = (): BatchStyleResult => ({ succeeded: [], failed: [], canceled: false, skipped: 0 });
@@ -189,7 +210,7 @@ export async function applyStyleToSelection(
     const plans = await Promise.all(
       photos.slice(i, i + CHUNK_SIZE).map(async ({ path, photo }) => {
         try {
-          return await planEdit(path, photo, preset);
+          return await planEdit(path, photo, preset, controls.amount ?? 100);
         } catch (error) {
           result.failed.push({ path, error: String(error) });
           return null;

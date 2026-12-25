@@ -733,7 +733,9 @@
       "saveFailed": "이 프리셋을 저장하지 못했습니다."
     },
     "copyPaste": {
+      "appliedStylesHint": "스타일은 꺼진 그룹의 설정까지 모두 함께 적용합니다.",
       "groups": {
+        "appliedStyles": "스타일과 적용량",
         "defringe": "프린지 제거",
         "exposureToneMapper": "노출 및 톤 매퍼",
         "tone": "톤"
