@@ -2,7 +2,7 @@ use super::*;
 use crate::catalog::export_keywords;
 use crate::catalog::index::rapidroom_tests::catalog_guard;
 use crate::catalog::index::roots::{library_root, set_library_roots};
-use crate::library::listing::{ListingContext, refresh_dir};
+use crate::library::listing::{ListingContext, list_from_disk_io, refresh_dir};
 use crate::library::rapidroom_file_actions::begin_rename;
 use crate::metadata::sidecar::{get_primary_sidecar_path, load_sidecar, update_sidecar};
 use std::fs;
@@ -359,6 +359,10 @@ fn a_private_keyword_stays_private_on_a_photo_moved_to_a_folder_that_cannot_be_r
         let sidecar = get_primary_sidecar_path(&folder.join("MOVED.ARW"));
         let lock = |mode| fs::set_permissions(&folder, fs::Permissions::from_mode(mode)).unwrap();
         lock(0o000);
+        // The Library opened with its subfolders.
+        let above = folder.parent().unwrap().to_string_lossy();
+        list_from_disk_io(&above, true, &ListingContext::current()).unwrap();
+        index::drain();
         rename_keyword(path_key(&path(&[&library.old])), &library.new).unwrap();
         drop(editing());
         lock(0o755);
