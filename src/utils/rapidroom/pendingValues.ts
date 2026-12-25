@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { create } from 'zustand';
+import { debouncedSetHistory } from '../../store/useEditorStore';
 import { JobKind, useProcessStore } from '../../store/useProcessStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
@@ -311,6 +312,24 @@ export const dropNewestWaiting = () => {
   action.isDropped = true;
   const waiter = waiters.findIndex((entry) => entry.action === action);
   if (waiter >= 0) waiters.splice(waiter, 1)[0].done(false);
+};
+
+/**
+ * For an action that waits for something else than values. `end` tells whether to carry it out: false if an
+ * undo dropped it. `now` gives the names that its photos have by then.
+ */
+export const holdAction = () => {
+  // An edit made just before it comes before it in the undo order too.
+  debouncedSetHistory.flush();
+  const action = startWaiting();
+  return {
+    now: namesSince(),
+    isDropped: () => action.isDropped,
+    end: () => {
+      stopWaiting(action);
+      return !action.isDropped;
+    },
+  };
 };
 
 /** For actions on the whole folder, such as deleting rejected photos. */

@@ -7,7 +7,9 @@ import { useEditorActions } from '../../hooks/useEditorActions';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { useProcessStore } from '../../store/useProcessStore';
 import { useUIStore } from '../../store/useUIStore';
+import { photoEditHistory } from '../../store/videoIntegration';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import type { Preset, SelectedImage } from '../../types/editor';
 import type { AppSettings } from '../../types/settings';
@@ -327,6 +329,46 @@ describe('Copy and Paste with the keys', () => {
       expect(written(c)).toEqual([20, [50]]);
       expect([...disk.keys()].sort()).toEqual([b, c, place].sort());
       expect(useEditorStore.getState().adjustments.contrast).toBe(then === 'is left' ? 4 : 22);
+    },
+  );
+
+  it('drops a paste in the Editor that is undone before it is a step there, and keeps the step before it', async () => {
+    // No batch, so `settle` has nothing to wait for.
+    const rest = () => new Promise((resolve) => setTimeout(resolve, 100));
+    useUIStore.setState({ activeView: 'editor' });
+    await openPhoto(null);
+    const source = byHand(photo(), [[style, 50]])!;
+    disk.set(b, { adjustments: source.result, appliedPreset: { stack: source } });
+    await actions.handleCopyAdjustments(b);
+    actions.setAdjustments((before) => ({ ...before, saturation: 7 }));
+    useProcessStore.setState({ isPasted: false });
+    actions.handlePasteAdjustments([open]);
+    photoEditHistory().undo();
+    await rest();
+    expect(useEditorStore.getState().adjustments).toMatchObject({ saturation: 7, contrast: 4 });
+    expect(useProcessStore.getState().isPasted).toBe(false);
+    actions.handlePasteAdjustments([open]);
+    await rest();
+    expect(useEditorStore.getState().adjustments).toMatchObject({ saturation: 7, contrast: 22 });
+    photoEditHistory().undo();
+    expect(useEditorStore.getState().adjustments).toMatchObject({ saturation: 7, contrast: 4 });
+    useUIStore.setState({ activeView: 'library' });
+  });
+
+  it.each([true, false])(
+    'writes a paste to a photo that is left at once only without an undo (undo: %s)',
+    async (isUndone) => {
+      useUIStore.setState({ activeView: 'editor' });
+      await openPhoto(null);
+      const source = byHand(photo(), [[style, 50]])!;
+      disk.set(b, { adjustments: source.result, appliedPreset: { stack: source } });
+      await actions.handleCopyAdjustments(b);
+      actions.handlePasteAdjustments([open]);
+      useEditorStore.setState({ selectedImage: { path: c, isReady: true, ...size } as SelectedImage });
+      if (isUndone) photoEditHistory().undo();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(disk.get(open)!.adjustments!.contrast).toBe(isUndone ? 4 : 22);
+      useUIStore.setState({ activeView: 'library' });
     },
   );
 

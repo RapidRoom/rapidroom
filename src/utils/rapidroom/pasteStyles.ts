@@ -202,12 +202,16 @@ const queueAiWork = (paths: string[]) => {
   if (paths.length) void invoke(Invokes.QueueAiJobs, { paths }).catch(console.error);
 };
 
-/** For photos that are not open. Each can be opened as soon as its own part is written. */
+/**
+ * For photos that are not open. Each can be opened as soon as its own part is written. `start` is asked when
+ * their turn comes: with false, they stay as they are.
+ */
 export async function sendStyles(
   paths: string[],
   change: StylesChange,
   edit: Pick<BatchEdit, 'id'> | null,
   onWritten?: () => Promise<unknown>,
+  start = () => true,
 ): Promise<BatchSidecarResult> {
   const result: BatchSidecarResult = { succeeded: [], failed: [] };
   const needsSize = stylesNeedSize(change);
@@ -221,6 +225,7 @@ export async function sendStyles(
       chunk,
       async ({ paths: now, ...batch }) => {
         await earlier;
+        if (!start()) return;
         const plan = async (path: string): Promise<StyleEdit | null> => {
           try {
             const { before, pasted, size } = await readFor(path, change, needsSize);
@@ -262,6 +267,7 @@ async function pasteStylesInEditor(
   change: StylesChange,
   edit: BatchEdit | null,
   apply: (next: Adjustments) => void,
+  start?: () => boolean,
 ): Promise<BatchSidecarResult> {
   for (;;) {
     // Not in its turn, because opening a photo waits for that. After a rename, it opens under its new name.
@@ -282,6 +288,7 @@ async function pasteStylesInEditor(
     path = photo.path;
     const image = 'pasted' in photo ? openImage(path) : null;
     if (image) {
+      if (start?.() === false) return { succeeded: [], failed: [] };
       const { adjustments } = useEditorStore.getState();
       const stack = styleSnapshot(path, adjustments) ?? null;
       const next = changeStyles({ adjustments, stack, pasted: photo.pasted, size: image }, change);
@@ -293,20 +300,25 @@ async function pasteStylesInEditor(
       await inTurn(path, async (now) => queueAiWork([now]));
       return { succeeded: [path], failed: [] };
     }
-    if (!wasRenamed || useEditorStore.getState().selectedImage?.path !== path) return sendStyles([path], change, edit);
+    if (!wasRenamed || useEditorStore.getState().selectedImage?.path !== path)
+      return sendStyles([path], change, edit, undefined, start);
   }
 }
 
-/** Pastes to all the photos as one batch, and lists those that were left as they were. */
+/**
+ * Pastes to all the photos as one batch, and lists those that were left as they were. `start` is asked right
+ * before the open photo changes: with false, it stays as it is.
+ */
 export async function pasteStyles(
   paths: string[],
   openPath: string | null,
   change: StylesChange,
   edit: BatchEdit | null,
   apply: (next: Adjustments) => void,
+  start?: () => boolean,
 ): Promise<BatchSidecarResult> {
   const pasteOpen = (path: string) =>
-    pasteStylesInEditor(path, change, edit, apply).catch((error): BatchSidecarResult => ({
+    pasteStylesInEditor(path, change, edit, apply, start).catch((error): BatchSidecarResult => ({
       succeeded: [],
       failed: [{ path, error: String(error) }],
     }));
