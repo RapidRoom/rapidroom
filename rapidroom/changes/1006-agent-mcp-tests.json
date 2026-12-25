@@ -1,0 +1,11 @@
+{
+  "id": "1006-agent-mcp-tests",
+  "title": "The agent check also runs the MCP server's tests",
+  "category": "ci",
+  "landed": "2026-12-25",
+  "authors": ["yojen7"],
+  "source": "rapidroom",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false
+}
