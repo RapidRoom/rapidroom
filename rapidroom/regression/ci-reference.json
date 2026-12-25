@@ -1,9 +1,9 @@
 {
   "_comment": "Per-image pixel hashes for the CI regression check (.github/workflows/regression.yml), recorded on a GitHub Actions runner with Mesa lavapipe. pixel_sha256 is the SHA-256 of the decoded 16-bit RGB pixels (little-endian), so TIFF container changes don't matter. Updating this file is a rendering decision that needs a maintainer's sign-off (see GOVERNANCE).",
   "kind": "rapidraw-ci-reference",
-  "created": "2026-12-10T08:08:27+00:00",
+  "created": "2026-12-24T13:03:41+00:00",
   "recorded_by": "GitHub Actions (workflow_dispatch, record)",
-  "source": "https://github.com/RapidRoom/rapidroom/actions/runs/48492963763 at 65f3325f7c56e0093b936e7ef20c9253e2de69f7",
+  "source": "https://github.com/RapidRoom/rapidroom/actions/runs/51582447492 at 79946ab9c201a6d46e80d8236fc652b4d3a36e1c",
   "environment": {
     "kernel": "7.0.0-1020-azure",
     "cpu_count": 4,
@@ -20,7 +20,7 @@
       "mesa-vulkan-drivers 25.2.8-0ubuntu0.24.04.5"
     ]
   },
-  "engine_sha256": "b06b70e6315938bf21b035fc638444fcb1fa56c23558a5c8f075421c88c0aec7",
+  "engine_sha256": "a17aabdf5afa0e76bb63a9fde81e1fe443745b066edc7e69bc98641fd0a5134f",
   "corpus_sha256": "09d42ceaf831e7b7cebbb85d3a6f6deabe8d37814dc19968e004b3caf522b724",
   "adjustment_sets": {
     "busy-agx-lut-effects": "7017a74e8bcee5c10f84e254b926c7fa19140985041bc96db8bd5c6a27e4df01",
@@ -34,126 +34,126 @@
       "id": "canon-r50-24mp-craw",
       "width": 6000,
       "height": 4000,
-      "pixel_sha256": "9959a11c02f3436f200eb77e76b6b16fa8378599d93db0e36d81a915b256e46c"
+      "pixel_sha256": "48bcdad5ba8922eb1dc63e182cc91f4f56ace5de2ff46e48b05c63c89c9c089e"
     },
     {
       "set": "busy-agx-lut-effects",
       "id": "fuji-xt4-26mp-lossless",
       "width": 6240,
       "height": 4160,
-      "pixel_sha256": "3e10d2f6f769a544958eab0839962a3731439ffcbe12ea8355c7c500af1cc20d"
+      "pixel_sha256": "b613bb615322f361c5406480bef5ad2d0248de731cbe49d9581bec9148c5d156"
     },
     {
       "set": "busy-agx-lut-effects",
       "id": "google-pixel7pro-dng",
       "width": 3866,
       "height": 2908,
-      "pixel_sha256": "d26aedfa4d0d277e6908552f7c97a03f7ff5fd620b2b74276adbbf927d7df62a"
+      "pixel_sha256": "e7c1707c31fac2ff5037989585fe7bde60444204717fef8168e58a91ff9dfccd"
     },
     {
       "set": "busy-agx-lut-effects",
       "id": "nikon-zfc-21mp-lossless",
       "width": 5568,
       "height": 3712,
-      "pixel_sha256": "ede925bed6dd76e37cb9930dcb505f07110541690965e780c5f2fe5bbd5491be"
+      "pixel_sha256": "4736acb006874c971de897516429abc1b5e8b3416c45aad53cba57c903b4ddc9"
     },
     {
       "set": "busy-agx-lut-effects",
       "id": "sony-a7c2-15mp-compressed",
       "width": 4608,
       "height": 3072,
-      "pixel_sha256": "4d1e62333c0502c3f22f67c6e0bdb637502d03b4b62b7388b6933ef73349f56c"
+      "pixel_sha256": "1fee6375ec6b79130f7c989b13c823d7c7326431858a4b16f2bd1bffa85b301c"
     },
     {
       "set": "busy-agx-lut-effects",
       "id": "sony-a7cr-18mp-lossless-s",
       "width": 4752,
       "height": 3168,
-      "pixel_sha256": "fbf4214b85bdf97331f3330b3110a372c2014d40332f0ccab6c27e11fd0cd769"
+      "pixel_sha256": "574efc67636d1b8d862645d4c55e82d0d7d5a169e571008a1b31fa2cddb9c34f"
     },
     {
       "set": "busy-tone-color-detail",
       "id": "canon-r50-24mp-craw",
       "width": 6000,
       "height": 4000,
-      "pixel_sha256": "fe9ceec400cc7d0d180ead874ce646fc8f92f66cfc2bbe136b1734d2233d96f8"
+      "pixel_sha256": "b8a0dc81a25a069434380dfc42353601bca243cb8fb2dd51c84cf9810060cfc9"
     },
     {
       "set": "busy-tone-color-detail",
       "id": "fuji-xt4-26mp-lossless",
       "width": 6240,
       "height": 4160,
-      "pixel_sha256": "4c10e4d4e7ba29327c311365a986d3ed1f988c75bf71ea826af9b05cf5188f99"
+      "pixel_sha256": "256dcbc6d364b98666e318df1d0a1bfcabc099f3aa81cd74dba6d53764002cbd"
     },
     {
       "set": "busy-tone-color-detail",
       "id": "google-pixel7pro-dng",
       "width": 3866,
       "height": 2908,
-      "pixel_sha256": "411c651fc2df7da29a1cd17aae12a3b771b10fe7c469c81505679a73ce14b2a2"
+      "pixel_sha256": "1df1967e6d324dd444158fd169cd936a69afcbace5314f97e35171c7f6de1758"
     },
     {
       "set": "busy-tone-color-detail",
       "id": "nikon-zfc-21mp-lossless",
       "width": 5568,
       "height": 3712,
-      "pixel_sha256": "9e985e457da34b90619628146903bdd25cdc6083b68dfe2289528235654dd084"
+      "pixel_sha256": "19abf8b1115e6c9264331b997112389bb114d8726b5c9447d3f49a8f9344f3f8"
     },
     {
       "set": "busy-tone-color-detail",
       "id": "sony-a7c2-15mp-compressed",
       "width": 4608,
       "height": 3072,
-      "pixel_sha256": "43c6122fbe7e3651a7e100aee543db5a58f25fc8e7b63876aa0691529c6aa154"
+      "pixel_sha256": "c5c53f74590827a12689fc0ff115ec938fa94de5217a3abc613619d3f550a19b"
     },
     {
       "set": "busy-tone-color-detail",
       "id": "sony-a7cr-18mp-lossless-s",
       "width": 4752,
       "height": 3168,
-      "pixel_sha256": "e0ee8b1f76eb6029fddd2c9ce844e8cb1054ab04f53ce8bbb327efc46b658956"
+      "pixel_sha256": "31535e468dd45b4c30c99e60ef9186ba19bec41bbb149709b21bd04c6fd65a34"
     },
     {
       "set": "neutral",
       "id": "canon-r50-24mp-craw",
       "width": 6000,
       "height": 4000,
-      "pixel_sha256": "a2b7ad165d5070bcf8ecdb0285d552edf3f6c4d27d6d1c5984b53a99e3e77fbb"
+      "pixel_sha256": "49ba2ea596769ae574f40b3521d0081dedccb5fecd88035a2a848f7fdb0cbe4c"
     },
     {
       "set": "neutral",
       "id": "fuji-xt4-26mp-lossless",
       "width": 6240,
       "height": 4160,
-      "pixel_sha256": "01b50d06c369414eb7106f7a7ac67568ae9f1f232cfeaa42721fd260935c9469"
+      "pixel_sha256": "c721bed71f12cfd1ce1133664e49038034d47be3b0bb2e4890a63d308a75cf27"
     },
     {
       "set": "neutral",
       "id": "google-pixel7pro-dng",
       "width": 3866,
       "height": 2908,
-      "pixel_sha256": "5e9bba78d6d7c5682dbdc0208a748a9e347275222025f455932858da7325d762"
+      "pixel_sha256": "c2a566df49d9e6d8c655803a1105d8286c3c31f00f2ec22e0617c34d53ff4786"
     },
     {
       "set": "neutral",
       "id": "nikon-zfc-21mp-lossless",
       "width": 5568,
       "height": 3712,
-      "pixel_sha256": "bfef4673397260834829f3023f95213eb3a208c7101b123be70135f06bc8f67c"
+      "pixel_sha256": "b46ddcba4c6cff9ed5fc7f4fa44d7aa90279514ca3ac366ed61cf16129f4c798"
     },
     {
       "set": "neutral",
       "id": "sony-a7c2-15mp-compressed",
       "width": 4608,
       "height": 3072,
-      "pixel_sha256": "90341236fe3bafa915f579cd503affed55cc07808c6cd04dd0dcbd838540fcfb"
+      "pixel_sha256": "9940f138af1946553dd30ec58ae82677f37df41d2a1ca9aeef35dbe8ed8cdb55"
     },
     {
       "set": "neutral",
       "id": "sony-a7cr-18mp-lossless-s",
       "width": 4752,
       "height": 3168,
-      "pixel_sha256": "0743b8e4a07b8282314f508e57bcfcad647e9748f14f86a7c3fcafb7729f833c"
+      "pixel_sha256": "be059add8c5ac791548bd6728bd0504bad6e772e025c31a11279d14b6ff2fe52"
     }
   ]
 }
