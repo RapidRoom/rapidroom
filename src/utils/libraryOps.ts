@@ -36,7 +36,7 @@ import { refreshAlbumTree } from './albums';
 import { writeKeywords } from '../hooks/useLibraryActions';
 import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
-import { noteGonePhotos, noteNewPhotos, relocateGonePhotos } from './filterExitUndo';
+import { noteGonePhotos, noteNewPhotos, relocateGonePhotos, waitForMove } from './filterExitUndo';
 import { noteLibraryMetadataSaved } from './libraryMetadataWrites';
 import {
   forgetLibraryChanges,
@@ -44,6 +44,7 @@ import {
   NOTHING_STEPPED,
   offerLibraryUndo,
   recordLibraryChange,
+  whileUndoWaits,
 } from './libraryUndo';
 import { moveWithEdits } from './rapidroom/moveWithEdits';
 import { valuesRead } from './rapidroom/pendingValues';
@@ -420,24 +421,31 @@ export const setKeywordFlags = (node: KeywordNode, flags: KeywordFlags) =>
 
 const navigatorActions = () => useNavigatorStore.getState().actions;
 
-const refreshFolders = async () => {
+export const refreshFolders = async () => {
   await navigatorActions()?.refreshTrees();
   await refreshOpenList();
 };
 
-const followFolderMove = (from: string, to: string) => {
-  relocateGonePhotos((path) => (isPathWithin(path, to) ? null : relocatedPath(path, from, to)));
-  const { currentFolderPath, expandedFolders, setLibrary } = useLibraryStore.getState();
+const followFolderMove = async (from: string, to: string) => {
+  relocateGonePhotos((path) =>
+    isPathWithin(path, to) && !isPathWithin(path, from) ? null : relocatedPath(path, from, to),
+  );
+  const { currentFolderPath, expandedFolders, rootPaths, setLibrary } = useLibraryStore.getState();
   setLibrary({
     expandedFolders: new Set([...expandedFolders].map((path) => relocatedPath(path, from, to))),
     ...(currentFolderPath && !currentFolderPath.startsWith('Album: ')
       ? { currentFolderPath: relocatedPath(currentFolderPath, from, to) }
       : {}),
   });
+  if (rootPaths.some((root) => isPathWithin(root, from)))
+    await setLibraryFolders(rootPaths.map((root) => relocatedPath(root, from, to)));
   const { appSettings, handleSettingsChange } = useSettingsStore.getState();
   const pins: string[] = appSettings?.pinnedFolders ?? [];
   if (appSettings && pins.some((pin) => isPathWithin(pin, from))) {
-    handleSettingsChange({ ...appSettings, pinnedFolders: pins.map((pin) => relocatedPath(pin, from, to)) });
+    await handleSettingsChange({
+      ...appSettings,
+      pinnedFolders: pins.map((pin) => relocatedPath(pin, from, to)).sort((a, b) => a.localeCompare(b)),
+    });
   }
 };
 
@@ -520,7 +528,7 @@ export const moveFolder = async (source: string, destination: string) => {
       to = await moveWithEdits([from], move, (target) => ({ [from]: target }));
       return [to];
     });
-    followFolderMove(from, to);
+    await followFolderMove(from, to);
     return to;
   };
   await undoable(
@@ -535,6 +543,40 @@ export const moveFolder = async (source: string, destination: string) => {
         return endHistory();
       }),
     { movesFiles: true, refresh: refreshFolders },
+  );
+};
+
+export const renameFolder = async (path: string, name: string) => {
+  if (name === baseName(path)) return;
+  let current = path;
+  const rename = async (newName: string) => {
+    const from = current;
+    const to = joinPath(parentFolder(from), newName);
+    await followProjectRename([from], async () => {
+      const run = () => invoke(Invokes.RenameFolder, { path: from, newName });
+      await waitForMove(moveWithEdits([from], run, () => ({ [from]: to })));
+      return [to];
+    });
+    current = to;
+    await followFolderMove(from, to);
+    await refreshAlbumTree();
+  };
+  await whileUndoWaits(() =>
+    undoable(
+      i18n.t('library.navigator.actions.rename', { name: baseName(path) }),
+      () => rename(name),
+      () =>
+        rename(baseName(path)).catch(async (err) => {
+          if (!(await invoke<boolean>('are_gone_from', { folder: parentFolder(current), paths: [current] }))) throw err;
+          reportLibraryError(err);
+          return endHistory();
+        }),
+      {
+        movesFiles: true,
+        onError: (err) => toast.error(`Failed to rename folder: ${err}`),
+        refresh: refreshFolders,
+      },
+    ),
   );
 };
 
@@ -685,6 +727,25 @@ const undoMergedMoves = async (paths: string[], photos: unknown[]) => {
   return moved;
 };
 
+/** Moves photos back by their old path. `merged` has the backend's notes on photos that met themselves. */
+export const sendBack = async (photos: Array<[original: string, current: string]>, merged: Record<string, unknown>) => {
+  const byFolder = new Map<string, string[]>();
+  const inBoth = photos.filter(([original]) => merged[original]);
+  photos.forEach(([original, path]) => {
+    if (merged[original]) return;
+    const folder = parentFolder(original);
+    byFolder.set(folder, [...(byFolder.get(folder) ?? []), path]);
+  });
+  const back = new Set<string>();
+  for (const [folder, group] of byFolder)
+    Object.keys((await transferMove(group, folder)).moved).forEach((path) => back.add(path));
+  if (inBoth.length > 0) {
+    const [paths, notes] = [inBoth.map(([, path]) => path), inBoth.map(([original]) => merged[original])];
+    Object.keys(await undoMergedMoves(paths, notes)).forEach((path) => back.add(path));
+  }
+  return back;
+};
+
 /** Returns the new path of every photo that was moved, also when the move stopped halfway. */
 export const moveFiles = async (paths: string[], destination: string) => {
   let moves: Record<string, string> = {};
@@ -693,20 +754,7 @@ export const moveFiles = async (paths: string[], destination: string) => {
     const current = Object.values(moves);
     const found = new Set(await invoke<string[]>(Invokes.VideoExistingFiles, { paths: current }));
     const present = Object.entries(moves).filter(([, path]) => found.has(path) || found.size === 0);
-    const byFolder = new Map<string, string[]>();
-    const inBoth = present.filter(([original]) => merged[original]);
-    present.forEach(([original, path]) => {
-      if (merged[original]) return;
-      const folder = parentFolder(original);
-      byFolder.set(folder, [...(byFolder.get(folder) ?? []), path]);
-    });
-    const back = new Set<string>();
-    for (const [folder, group] of byFolder)
-      Object.keys((await transferMove(group, folder)).moved).forEach((path) => back.add(path));
-    if (inBoth.length > 0) {
-      const [paths, photos] = [inBoth.map(([, path]) => path), inBoth.map(([original]) => merged[original])];
-      Object.keys(await undoMergedMoves(paths, photos)).forEach((path) => back.add(path));
-    }
+    const back = await sendBack(present, merged);
     if (back.size === 0 && (await invoke<boolean>('are_gone_from', { folder: destination, paths: current })))
       return endHistory();
     if (back.size < present.length) {

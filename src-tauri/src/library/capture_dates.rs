@@ -956,7 +956,7 @@ pub async fn move_photos_to_date_folders(
     roots: Vec<String>,
     confirmed: bool,
     app_handle: AppHandle,
-) -> Result<crate::library::rapidroom_file_ops::MoveOutcome, String> {
+) -> Result<crate::library::rapidroom_file_ops::move_undo::MovedFiles, String> {
     if !confirmed {
         return Err("Move confirmation is required".into());
     }
@@ -981,26 +981,36 @@ pub async fn move_photos_to_date_folders(
         .map_err(|e| e.to_string())?
         .join("move-receipts");
     tauri::async_runtime::spawn_blocking(move || {
-        execute_preview_with(
+        use crate::library::rapidroom_file_ops::move_undo::{MovedFiles, note_merged};
+        let albums = crate::library::albums::stored_albums(&app_handle).unwrap_or_default();
+        let albums = albums.unwrap_or_default();
+        let mut merged = HashMap::new();
+        let outcome = execute_preview_with(
             &preview,
             &to_roots(&roots),
             settings.folder_capture_time_shift_minutes.as_ref(),
             |group, destination| {
-                crate::library::rapidroom_file_ops::move_files_and_update_references(
-                    group,
-                    &destination.to_string_lossy(),
-                    &receipts,
-                    |renames| {
-                        crate::library::albums::sync_album_path_changes_checked(
-                            &app_handle,
-                            Some(renames),
-                            None,
-                            None,
-                        )
-                    },
-                )
+                let destination = destination.to_string_lossy();
+                let moved = note_merged(group, &destination, &albums, || {
+                    crate::library::rapidroom_file_ops::move_files_and_update_references(
+                        group,
+                        &destination,
+                        &receipts,
+                        |renames| {
+                            crate::library::albums::sync_album_path_changes_checked(
+                                &app_handle,
+                                Some(renames),
+                                None,
+                                None,
+                            )
+                        },
+                    )
+                })?;
+                merged.extend(moved.merged);
+                Ok(moved.outcome)
             },
-        )
+        )?;
+        Ok(MovedFiles { outcome, merged })
     })
     .await
     .map_err(|e| e.to_string())?

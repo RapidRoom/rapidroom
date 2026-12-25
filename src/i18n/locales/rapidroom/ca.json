@@ -716,6 +716,17 @@
       "undo": {
         "photosGone": "{{action}}: les fotos s’han mogut o suprimit"
       }
+    },
+    "renameSteps": {
+      "changed": "Es deixa com està perquè el fitxer ha canviat després: {{names}}",
+      "gone": "Ja no existeix: {{names}}",
+      "moveByDate_many": "Mou {{count}} fotos a les carpetes de les seves dates",
+      "moveByDate_one": "Mou {{count}} foto a la carpeta de la seva data",
+      "moveByDate_other": "Mou {{count}} fotos a les carpetes de les seves dates",
+      "rename_many": "Canvia el nom de {{count}} fotos",
+      "rename_one": "Canvia el nom de {{count}} foto",
+      "rename_other": "Canvia el nom de {{count}} fotos",
+      "taken": "Es deixa com està perquè el nom ja s'utilitza: {{names}}"
     }
   },
   "lightroomWorkspace": {

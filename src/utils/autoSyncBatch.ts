@@ -21,11 +21,15 @@ export function dropBatchAdjustment(loaded: Adjustments): void {
 }
 
 /** The open photo of each synced batch. A copy of that photo has the same steps in its saved History, but no part in them. */
-const syncSources = new Map<number, string>();
-export const setSyncSource = (id: number, path: string) => syncSources.set(id, path);
-export const isSyncSource = (id: number, path: string) => syncSources.get(id) === path;
+const syncSources = new Map<number, { path: string; synced: { paths: string[] } }>();
+export const setSyncSource = (id: number, path: string, synced: { paths: string[] }) =>
+  syncSources.set(id, { path, synced });
+export const isSyncSource = (id: number, path: string) => syncSources.get(id)?.path === path;
 export const moveSyncSources = (follow: (path: string) => string) =>
-  syncSources.forEach((path, id) => syncSources.set(id, follow(path)));
+  syncSources.forEach((source) => {
+    source.path = follow(source.path);
+    source.synced.paths = source.synced.paths.map(follow);
+  });
 
 /** Says that these adjustments are a photo's state after (or, `undone`, before) a Library batch edit. */
 export interface BatchMark {

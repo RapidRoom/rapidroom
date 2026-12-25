@@ -5,10 +5,15 @@ import { toast } from 'react-toastify';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { useEditorStore } from '../../store/useEditorStore';
+import { useLibraryStore } from '../../store/useLibraryStore';
+import { useUIStore } from '../../store/useUIStore';
 import type { SelectedImage } from '../../types/editor';
 import { Invokes } from '../../types/invokes';
+import type { ImageFile } from '../../types/library';
 import { INITIAL_ADJUSTMENTS } from '../../utils/adjustments';
 import { trackPhotoMove } from '../../utils/filterExitUndo';
+import { recordRename } from '../../utils/rapidroom/renameSteps';
+import { undoLibraryChange } from '../../utils/libraryUndo';
 import { useImageLoader } from '../useImageLoader';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -60,6 +65,33 @@ it.each(['before', 'after'])(
     expect(useEditorStore.getState().selectedImage).toBeNull();
   },
 );
+
+it('is quiet about a photo whose load fails while an undo swaps its name with another one', async () => {
+  const [a, b] = ['/photos/a.ARW', '/photos/b.ARW'];
+  const swap = [a, b].map((from, index) => ({ from, to: [b, a][index] }));
+  let done!: () => void;
+  mockCommand(Invokes.PhotoStamps, () => ({}));
+  mockCommand(Invokes.GetAlbumsSnapshot, () => ({ tree: [], revision: 0 }));
+  mockCommand(
+    Invokes.TakeBackRename,
+    () => new Promise((resolve) => (done = () => resolve({ outcome: { files: swap, images: swap }, left: [] }))),
+  );
+  const select = (path: string) =>
+    useEditorStore.setState({ selectedImage: { path, isReady: false } as SelectedImage });
+  useUIStore.setState({ activeView: 'library', imageSelectHandler: select });
+  useLibraryStore.setState({ imageList: [a, b].map((path) => ({ path }) as ImageFile) });
+  await load(a);
+  recordRename({ files: swap, images: swap });
+  const undone = undoLibraryChange();
+  await settle();
+  await act(async () => fail('No such file or directory'));
+  await settle();
+  await act(async () => done());
+  await act(async () => undone);
+  await settle();
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(useEditorStore.getState().selectedImage?.path).toBe(b);
+});
 
 it('still shows a real load error', async () => {
   await load('/photos/broken.ARW');

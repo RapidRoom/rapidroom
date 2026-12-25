@@ -696,6 +696,15 @@
       "undo": {
         "photosGone": "{{action}}: fotoğraflar taşınmış veya silinmiş"
       }
+    },
+    "renameSteps": {
+      "changed": "Dosya sonradan değiştiği için olduğu gibi bırakıldı: {{names}}",
+      "gone": "Artık yok: {{names}}",
+      "moveByDate_one": "{{count}} fotoğrafı tarih klasörüne taşı",
+      "moveByDate_other": "{{count}} fotoğrafı tarih klasörüne taşı",
+      "rename_one": "{{count}} fotoğrafı yeniden adlandır",
+      "rename_other": "{{count}} fotoğrafı yeniden adlandır",
+      "taken": "Ad kullanımda olduğu için değiştirilmedi: {{names}}"
     }
   },
   "lightroomWorkspace": {

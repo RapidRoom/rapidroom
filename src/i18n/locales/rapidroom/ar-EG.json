@@ -797,6 +797,23 @@
       "undo": {
         "photosGone": "{{action}}: الصور اتنقلت أو اتمسحت"
       }
+    },
+    "renameSteps": {
+      "changed": "تُرك كما هو لأن الملف تغيّر بعد ذلك: {{names}}",
+      "gone": "لم يعد موجودًا: {{names}}",
+      "moveByDate_few": "نقل {{count}} صور إلى مجلدات تواريخها",
+      "moveByDate_many": "نقل {{count}} صورةً إلى مجلدات تواريخها",
+      "moveByDate_one": "نقل صورة واحدة إلى مجلد تاريخها",
+      "moveByDate_other": "نقل {{count}} صورة إلى مجلدات تواريخها",
+      "moveByDate_two": "نقل {{count}} صورتين إلى مجلدي تاريخهما",
+      "moveByDate_zero": "نقل 0 صورة إلى مجلدات تواريخها",
+      "rename_few": "إعادة تسمية {{count}} صور",
+      "rename_many": "إعادة تسمية {{count}} صورةً",
+      "rename_one": "إعادة تسمية صورة واحدة",
+      "rename_other": "إعادة تسمية {{count}} صورة",
+      "rename_two": "إعادة تسمية {{count}} صورتين",
+      "rename_zero": "إعادة تسمية 0 صورة",
+      "taken": "تُرك كما هو لأن الاسم مستخدم: {{names}}"
     }
   },
   "lightroomWorkspace": {
