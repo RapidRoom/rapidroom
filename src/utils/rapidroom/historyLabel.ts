@@ -8,11 +8,27 @@ import { displayMaskName, storedMaskTypeName } from './maskDisplayName';
 
 const FIXED: Record<string, string> = {
   Adjustment: 'history.labels.adjustment',
+  'AI: Auto adjustments': 'history.labels.aiAuto',
+  'AI: Background completion': 'history.labels.aiBackground',
+  'AI: Reset adjustments': 'history.labels.aiReset',
   'Auto lens correction': 'modals.copyPaste.groups.lensCorrection',
+  'Auto lens correction (Library)': 'history.labels.autoLensLibrary',
+  'Baseline Exposure': 'settings.processing.preprocessing.baselineExposure',
+  'Camera Exposure Compensation': 'history.labels.cameraExposureCompensation',
   'Crop cleared': 'history.labels.cropCleared',
+  'Edited outside History': 'history.labels.editedOutside',
+  'Imported edits': 'editor.history.imported',
   'Initial state': 'history.initial',
+  'Lightroom: Develop': 'history.labels.lightroomDevelop',
+  'Paste / Sync (Library)': 'history.labels.pasteSyncLibrary',
   'Paste adjustments': 'contextMenus.editor.pasteAdjustments',
+  Rating: 'contextMenus.editor.rating',
+  'Redo (Library)': 'history.labels.redoLibrary',
+  'Reset (Library)': 'history.labels.resetLibrary',
   'Reset adjustments': 'contextMenus.editor.resetAdjustments',
+  'Tool Visibility': 'history.labels.toolVisibility',
+  'Undo (Library)': 'history.labels.undoLibrary',
+  Video: 'video.mediaPool.kinds.video',
 };
 
 /** Where the names of the adjustments are, in this order. */
@@ -51,6 +67,7 @@ const NAMES: Record<string, string | string[]> = {
   aiupscaleenabled: 'adjustments.details.aiUpscale',
   aspectratio: 'editor.crop.aspectRatioHeading',
   autolateralca: ABERRATION,
+  baselineexposure: 'settings.processing.preprocessing.baselineExposure',
   bluehue: calibration('blue', 'hue'),
   bluesaturation: calibration('blue', 'saturation'),
   centré: CENTRE,
@@ -105,11 +122,13 @@ const NAMES: Record<string, string | string[]> = {
   lutsize: LUT,
   masks: 'lightroomWorkspace.masks',
   matchcamera: 'adjustments.basic.cameraMatch',
+  mode: 'editor.masks.brush.mode',
   monochromeenabled: BW,
   'b&wfilm': [BW, 'adjustments.color.monochrome.film'],
   'b&wfilter': [BW, 'adjustments.color.monochrome.filter'],
   'b&wmix': 'adjustments.color.monochrome.mix',
   'black&white': BW,
+  cameraexposurecompensation: 'history.labels.cameraExposureCompensation',
   monochromefilm: [BW, 'adjustments.color.monochrome.film'],
   monochromefilterhue: [BW, 'adjustments.color.monochrome.filter'],
   monochromefilterstrength: [BW, 'adjustments.color.monochrome.filter'],
@@ -121,6 +140,7 @@ const NAMES: Record<string, string | string[]> = {
   orientationsteps: 'editor.crop.orientationHeading',
   pixelateamount: 'adjustments.effects.pixelate',
   pointcolor: 'pointColor.title',
+  rating: 'contextMenus.editor.rating',
   redhue: calibration('red', 'hue'),
   redsaturation: calibration('red', 'saturation'),
   relightenabled: 'adjustments.effects.relight',
@@ -130,6 +150,8 @@ const NAMES: Record<string, string | string[]> = {
   shakereductionenabled: 'adjustments.details.shakeReduction',
   sharpnessthreshold: ['adjustments.details.sharpness', 'adjustments.details.threshold'],
   tonecurve: 'lightroomWorkspace.curve',
+  toolvisibility: 'history.labels.toolVisibility',
+  video: 'video.mediaPool.kinds.video',
   vignetteamount: VIGNETTE,
   vignettecenter: VIGNETTE,
   vignettecenterx: VIGNETTE,
@@ -193,7 +215,7 @@ const lastPart = (part: string, isChannel: boolean): string => {
   const added = /^add ([a-z-]+)$/.exec(part)?.[1];
   if (added) return t('history.labels.addPart', { name: storedMaskTypeName(added) });
   // A renamed mask: what follows is the new name.
-  if (part.startsWith('Name ')) return part;
+  if (part.startsWith('Name ')) return `${nameOf('Name')}${part.slice(4)}`;
   const [, valueName, value] = VALUE.exec(part) ?? [];
   if (valueName) return `${nameOf(valueName)} ${value}`;
   const [, switched, state] = /^(.+) (on|off)$/.exec(part) ?? [];
@@ -244,6 +266,13 @@ const namedStep = (label: string): string | null => {
 export function displayHistoryLabel(label: string): string {
   if (!i18n.isInitialized || i18n.language?.startsWith('en')) return label;
   if (Object.hasOwn(FIXED, label)) return t(FIXED[label]);
+  const masks = /^AI: Masks: (.*)$/s.exec(label);
+  if (masks) return t('history.labels.aiMasks', { name: masks[1] });
+  const generated = /^AI: Generate (.+) (map|mask)$/s.exec(label);
+  if (generated)
+    return t(generated[2] === 'map' ? 'history.labels.aiGenerateMap' : 'history.labels.aiGenerateMask', {
+      name: generated[1],
+    });
   const named = namedStep(label);
   if (named !== null) return named;
   const [, isAi = '', changes, more] = /^(AI: )?(.*?)(?: \(\+(\d+) more\))?$/s.exec(label)!;

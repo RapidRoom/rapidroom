@@ -1,11 +1,5 @@
 import { RefObject } from 'react';
-import {
-  describeHistoryChange,
-  initialHistoryDetails,
-  sameAdjustmentValue,
-  withStepId,
-  type HistoryDetails,
-} from '../utils/editHistory';
+import { describeHistoryChange, initialHistoryDetails, withStepId, type HistoryDetails } from '../utils/editHistory';
 import { create } from 'zustand';
 import debounce from 'lodash.debounce';
 import { invoke } from '@tauri-apps/api/core';
@@ -262,16 +256,16 @@ const restoreStoredHistory = (path: string, initialState: Adjustments): StoredHi
 
 const persistedLabel = ({ kind, label, keys }: PersistedHistoryStep) => {
   if (label) {
-    if (kind === 'snapshot') return i18n.t('editor.snapshots.historyLabel', { name: label });
-    return kind === 'preset' ? `${i18n.t('editor.presets.types.preset')}: ${label}` : label;
+    if (kind === 'snapshot') return `Snapshot: ${label}`;
+    return kind === 'preset' ? `Preset: ${label}` : label;
   }
   switch (kind) {
     case 'paste':
-      return i18n.t('contextMenus.editor.pasteAdjustments');
+      return 'Paste adjustments';
     case 'reset':
-      return i18n.t('contextMenus.editor.resetAdjustments');
+      return 'Reset adjustments';
     case 'import':
-      return i18n.t('editor.history.imported');
+      return 'Imported edits';
     default:
       return describeHistoryKeys(keys);
   }
