@@ -20,7 +20,7 @@ const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto'
 const util = await vi.importActual<{ TextEncoder: typeof TextEncoder }>('node:util');
 Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
 Object.defineProperty(globalThis, 'TextEncoder', { value: util.TextEncoder, configurable: true });
-vi.mock('react-toastify', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), info: vi.fn(), warn: vi.fn() }) }));
+vi.mock('react-toastify', () => ({ toast: Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() }) }));
 
 const size = { width: 6000, height: 4000 };
 const looks = shipped.presets.map(({ preset }) => preset as unknown as Preset);
@@ -244,6 +244,19 @@ describe('Copy and Paste with the keys', () => {
     expect(written(b)).toEqual([60, [150]]);
     expect(written(c)).toEqual([55, [150]]);
     expect(withoutStyles(disk.get(c)!.appliedPreset!.stack).contrast).toBe(10);
+  });
+
+  it.each([true, false])('TRIAL keeps the Styles when another photo is opened during the copy (source open: %s)', async (isOpen) => {
+    const source = byHand(photo(), [[style, 150]])!;
+    await openPhoto(isOpen ? source : null);
+    disk.set(b, { adjustments: source.result, appliedPreset: { stack: source } });
+    disk.set(c, { adjustments: photo({ contrast: 10 }), appliedPreset: null });
+    const copy = actions.handleCopyAdjustments(isOpen ? undefined : b);
+    await openPhoto(null);
+    actions.handlePasteAdjustments([c]);
+    await copy;
+    await settle();
+    expect(written(c)).toEqual([55, [150]]);
   });
 
   it('takes them from the disk to the open photo as one step', async () => {
