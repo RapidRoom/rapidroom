@@ -1695,6 +1695,9 @@ pub(crate) fn clear_all_sidecars_blocking(root_path: String) -> Result<usize, St
 pub(crate) fn create_virtual_copy_on_disk(source_virtual_path: &str) -> Result<String, String> {
     let (source_path, source_sidecar_path) = parse_virtual_path(source_virtual_path);
     ensure_card_writable(&source_path)?;
+    if !source_path.is_file() {
+        return Err("Virtual copy source is not a file".into());
+    }
 
     let new_copy_id = crate::library::rapidroom_history::fresh_virtual_copy_id(&source_path);
     let new_virtual_path = format!("{}?vc={}", source_path.to_string_lossy(), new_copy_id);

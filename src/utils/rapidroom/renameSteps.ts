@@ -54,7 +54,10 @@ const refreshList = async (images: RenameOutcome['images'], shown: () => void) =
   }
 };
 
-const followRename = async (outcome: RenameOutcome, showNames: (paths: string[]) => void) => {
+const followRename = async (
+  outcome: RenameOutcome,
+  showNames: Awaited<ReturnType<typeof holdEditorSaves>>['showNames'],
+) => {
   if (outcome.images.length === 0) return;
   const mapPath = pathMapper(outcome);
   const oldPaths = outcome.images.map(({ from }) => from);
@@ -69,7 +72,10 @@ const followRename = async (outcome: RenameOutcome, showNames: (paths: string[])
   await refreshAlbumTree();
   await refreshList(outcome.images, () => {
     noteNewNames(mapPath);
-    showNames(outcome.images.map(({ to }) => to));
+    showNames(
+      outcome.images.map(({ to }) => to),
+      mapPath,
+    );
   });
 
   setLibrary({

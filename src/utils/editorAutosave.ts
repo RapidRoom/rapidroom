@@ -228,6 +228,24 @@ export const coversPhotos = (paths: string[]) => {
 export async function holdEditorSaves(image: SelectedImage | null, paths?: string[]) {
   flushEditorDraftForImage(image);
   const { settled, showNames, release } = holdPhotoWrites(paths ? coversPhotos(paths) : () => true, paths);
+  // The edits that an import holds back follow once, as soon as a paste on the new name has to find them.
+  const followed = new Set<XmpEditorDraft>();
+  const moveDrafts = (follow: Parameters<typeof release>[0]) => {
+    const move = (draft: XmpEditorDraft) => {
+      const target = followed.has(draft) ? draft.path : follow(draft.path);
+      const moved = target ? { path: target, adjustments: draft.adjustments } : undefined;
+      if (moved) followed.add(moved);
+      return moved;
+    };
+    if (queuedBeforeImport) queuedBeforeImport = move(queuedBeforeImport);
+    const drafts = [...(importSavePause?.values() ?? [])].map((draft) => [draft, move(draft)] as const);
+    // Leaving the photo must not save it under the old name again.
+    const open = captureEditorDraft();
+    if (open && importSavePause?.get(open.path)?.adjustments === open.adjustments && follow(open.path) !== open.path)
+      persistedEditorDraft = open;
+    for (const [{ path }] of drafts) importSavePause?.delete(path);
+    for (const [, moved] of drafts) if (moved) importSavePause?.set(moved.path, moved);
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tooLong = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error('Saving the latest edits is taking too long')), HOLD_WAIT_MS);
@@ -248,19 +266,15 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
       persistedEditorDraft = open;
     }
     debouncedSave.flush();
-    const move = ({ path, adjustments }: XmpEditorDraft) => {
-      const target = follow(path);
-      return target ? { path: target, adjustments } : undefined;
-    };
-    if (queuedBeforeImport) queuedBeforeImport = move(queuedBeforeImport);
-    for (const draft of [...(importSavePause?.values() ?? [])]) {
-      const moved = move(draft);
-      importSavePause?.delete(draft.path);
-      if (moved) importSavePause?.set(moved.path, moved);
-    }
+    moveDrafts(follow);
     release(follow);
   };
-  return Object.assign(releaseSaves, { showNames });
+  return Object.assign(releaseSaves, {
+    showNames: (newPaths: string[], follow: Parameters<typeof release>[0]) => {
+      moveDrafts(follow);
+      showNames(newPaths);
+    },
+  });
 }
 
 function captureEditorDraft(): XmpEditorDraft | undefined {
@@ -341,12 +355,14 @@ export async function prepareEditorDraftForXmpImport(targetPath?: string): Promi
     const hasNewerDraft = (path: string) => {
       const now = captureEditorDraft();
       const snapshot = captured.get(path);
-      if (now?.path === path && snapshot) {
-        // A photo opened since then shows its file from before the import.
-        const isSame =
-          active?.path === path ? sameAdjustmentValue(now.adjustments, snapshot.adjustments) : isEditorDraftSaved(path);
-        if (!isSame) return true;
-      }
+      // What only came from the photo's file since then is no edit: a photo opened later, or an Auto result.
+      if (
+        now?.path === path &&
+        snapshot &&
+        !sameAdjustmentValue(now.adjustments, snapshot.adjustments) &&
+        !isEditorDraftSaved(path)
+      )
+        return true;
       return [buffered.get(path)?.adjustments, queuedForBatch.get(path)].some(
         (adjustments) => adjustments && adjustments !== snapshot?.adjustments,
       );

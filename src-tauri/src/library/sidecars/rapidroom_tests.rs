@@ -2512,6 +2512,15 @@ mod photo_stack_virtual_copy_tests {
     }
 
     #[test]
+    fn a_photo_that_was_moved_away_gets_no_virtual_copy() {
+        let _mode = CardMode::off();
+        let f = folders();
+        let photo = f.library.join("gone.jpg");
+        assert!(create_virtual_copy_on_disk(photo.to_str().unwrap()).is_err());
+        assert!(!f.library.join("gone.jpg.rrdata").exists());
+    }
+
+    #[test]
     fn a_virtual_copy_can_be_copied_when_the_originals_sidecar_is_damaged() {
         let _mode = CardMode::off();
         let f = folders();
