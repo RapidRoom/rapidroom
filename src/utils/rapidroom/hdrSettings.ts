@@ -2,13 +2,13 @@ import { DEFAULT_MERGE_SETTINGS, HDR_DEGHOST_LEVELS, HdrSettings } from '../../t
 
 const KEY = 'rapidroom.hdrMerge';
 
-/** The last used HDR settings, limited to values this version knows. */
+/** The defaults with the last used ghost level, if this version knows it. */
 export function rememberedHdrSettings(): HdrSettings {
   const defaults = DEFAULT_MERGE_SETTINGS.hdr;
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<HdrSettings>;
     return {
-      autoCrop: typeof saved.autoCrop === 'boolean' ? saved.autoCrop : defaults.autoCrop,
+      ...defaults,
       deghost: HDR_DEGHOST_LEVELS.find((level) => level === saved.deghost) ?? defaults.deghost,
     };
   } catch {
@@ -16,9 +16,9 @@ export function rememberedHdrSettings(): HdrSettings {
   }
 }
 
-export function rememberHdrSettings({ autoCrop, deghost }: HdrSettings) {
+export function rememberHdrSettings({ deghost }: HdrSettings) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ autoCrop, deghost }));
+    localStorage.setItem(KEY, JSON.stringify({ deghost }));
   } catch {
     // Without storage every merge starts with the defaults.
   }

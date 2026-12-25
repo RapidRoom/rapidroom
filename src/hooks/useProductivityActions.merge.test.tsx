@@ -152,7 +152,7 @@ it('saves changed settings as a new image instead of finishing the earlier sidec
 it.each<MergeKind>(['hdr', 'panorama'])(
   'keeps a late %s preview of a closed window out of the next merge',
   async (kind) => {
-    const remembered = '{"autoCrop":true,"deghost":"high"}';
+    const remembered = '{"deghost":"high"}';
     localStorage.setItem('rapidroom.hdrMerge', remembered);
     let answer!: (preview: unknown) => void;
     mockCommand(Invokes.UpdateMergePreview, () => new Promise((resolve) => (answer = resolve)));

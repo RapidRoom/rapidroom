@@ -96,11 +96,11 @@ it('has no deghosting for photos that are not raws', async () => {
   expect(container.textContent).toContain('modals.merge.autoCrop');
 });
 
-it('starts the next merge with the last settings', () => {
+it('starts the next merge with the last ghost level and with auto crop on', () => {
   rememberHdrSettings({ autoCrop: false, deghost: 'low' });
   openMergeModal('hdr', []);
   expect(useUIStore.getState().mergeModalState.settings).toEqual({
-    autoCrop: false,
+    autoCrop: true,
     deghost: 'low',
   } satisfies HdrSettings);
   localStorage.setItem('rapidroom.hdrMerge', '{"deghost":"extreme"}');

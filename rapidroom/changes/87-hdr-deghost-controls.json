@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": false,
   "highlight": "**HDR merge controls:** remove ghosts Off, Low, Medium or High, and see the affected areas in red.",
-  "notes": "For raw brackets. Medium is the previous automatic result and stays the default, with identical pixels. High takes everything that moved from one photo and leaves out the correction of small movements, which can tear edges. Changing the strength updates the preview without reading the raws again. The strength and Auto Crop are remembered for the next merge. JPEG brackets are blended without ghost masks as before and don't show the controls."
+  "notes": "For raw brackets. Medium is the previous automatic result and stays the default, with identical pixels. High takes everything that moved from one photo and leaves out the correction of small movements, which can tear edges. Changing the strength updates the preview without reading the raws again. The strength is remembered for the next merge; Auto Crop starts switched on, as before. JPEG brackets are blended without ghost masks as before and don't show the controls."
 }
