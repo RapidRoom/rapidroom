@@ -275,7 +275,6 @@ export function useMcpBridge(
   const workflowRef = useRef(workflow);
   workflowRef.current = workflow;
   const selectedImage = useEditorStore((state) => state.selectedImage);
-  const adjustments = useEditorStore((state) => state.adjustments);
   const [control, setControl] = useState<McpControlStatus | null>(null);
   const enabled = control?.enabled === true;
   const generation = control?.generation;
@@ -313,15 +312,21 @@ export function useMcpBridge(
       return;
     }
 
+    const { path } = selectedImage;
     const sync = () => {
       invoke('sync_editor_state', {
-        path: selectedImage.path,
-        adjustments,
+        path,
+        adjustments: useEditorStore.getState().adjustments,
         generation,
       }).catch((error) => console.warn('Failed to mirror editor state for MCP:', error));
     };
     sync();
-  }, [enabled, generation, selectedImage?.path, selectedImage?.isReady, adjustments]);
+    // Not a hook value: this runs in App, which would render the whole window again at every slider step.
+    return useEditorStore.subscribe((state, previous) => {
+      const image = state.selectedImage;
+      if (state.adjustments !== previous.adjustments && image?.path === path && image.isReady) sync();
+    });
+  }, [enabled, generation, selectedImage?.path, selectedImage?.isReady]);
 
   useEffect(() => {
     if (!available) return;
