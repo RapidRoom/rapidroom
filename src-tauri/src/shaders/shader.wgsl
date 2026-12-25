@@ -54,6 +54,7 @@ struct MonochromeSettings {
 
 struct CameraMatchSettings {
     matrix: mat3x3<f32>,
+    hue_matrix: mat3x3<f32>,
     curve: array<vec4<f32>, 4>,
     enabled: u32,
     white_level: f32,
@@ -1801,13 +1802,29 @@ fn camera_tone(scene: f32) -> f32 {
           + t * t * t * camera_knot(index + 2)) / 6.0;
 }
 
+// Keeps the camera's hue with AgX, see render/rapidroom_camera_hue.rs.
+fn camera_hue(shown: vec3<f32>, reference: vec3<f32>) -> vec3<f32> {
+    let camera = rgb_to_hsv(vec3<f32>(camera_tone(reference.r), camera_tone(reference.g), camera_tone(reference.b)));
+    let weight = clamp((camera.y - CAMERA_HUE_NEUTRAL) / (CAMERA_HUE_FULL - CAMERA_HUE_NEUTRAL), 0.0, 1.0)
+        * (1.0 - smoothstep(CAMERA_HUE_HIGHLIGHT_START, CAMERA_HUE_HIGHLIGHT_END, camera.z));
+    if (weight <= 0.0) {
+        return shown;
+    }
+    let hue = rgb_to_hsv(shown).x;
+    let turn = (camera.x - hue) / 360.0;
+    let pure = hsv_to_rgb(vec3<f32>((hue + weight * (turn - round(turn)) * 360.0 + 360.0) % 360.0, 1.0, 1.0));
+    let low = min(shown.r, min(shown.g, shown.b));
+    let high = max(shown.r, max(shown.g, shown.b));
+    return low + (high - low) * pure;
+}
+
 fn camera_transform(scene: vec3<f32>) -> vec3<f32> {
     var c = scene;
     if (!camera_is_grey()) {
         c = adjustments.global.camera_match.matrix * scene;
     }
     if (has_feature(F_AGX) && adjustments.global.tonemapper_mode == 1u) {
-        return agx_full_transform(c);
+        return camera_hue(agx_full_transform(c), adjustments.global.camera_match.hue_matrix * scene);
     }
     let display = vec3<f32>(camera_tone(c.r), camera_tone(c.g), camera_tone(c.b));
     let headroom = adjustments.global.hdr_headroom;

@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use crate::decode::camera_match::CameraMatch;
 use crate::render::agx::agx;
 use crate::render::color_space::{OutputTransform, srgb_transfer};
+use crate::render::rapidroom_camera_hue::{agx_display, hue_matrix};
 
 #[inline]
 pub fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
@@ -311,11 +312,13 @@ pub fn apply_cpu_agx_tonemap(image: &mut DynamicImage) {
 }
 
 pub fn apply_cpu_camera_match(image: &mut DynamicImage, camera_match: &CameraMatch, agx: bool) {
+    if agx {
+        let hue = hue_matrix(camera_match);
+        return map_pixels(image, |scene| agx_display(camera_match, &hue, scene));
+    }
     let color = camera_match.color(agx);
     map_pixels(image, |scene| color.apply(scene));
-    if !agx {
-        map_pixels(image, |scene| scene.map(|c| camera_match.encoded(c)));
-    }
+    map_pixels(image, |scene| scene.map(|c| camera_match.encoded(c)));
 }
 
 fn map_pixels(image: &mut DynamicImage, map: impl Fn(Vec3) -> Vec3 + Sync) {
