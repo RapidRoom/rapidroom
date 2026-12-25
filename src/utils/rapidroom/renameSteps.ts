@@ -96,7 +96,10 @@ const followRename = async (outcome: RenameOutcome, release: () => void) => {
     globalImageCache.deleteWhere((path) => movedImages.has(path));
   };
   await refreshList(outcome.images, async () => {
-    noteNewNames(mapPath);
+    noteNewNames(
+      mapPath,
+      outcome.images.map(({ to }) => to),
+    );
     const { libraryActivePath, multiSelectedPaths, setLibrary } = useLibraryStore.getState();
     setLibrary({
       libraryActivePath: libraryActivePath ? mapPath(libraryActivePath) : null,
@@ -125,7 +128,12 @@ const renameWithEdits = async (paths: string[] | undefined, rename: () => Promis
       return (paths ?? []).map((path) => byFrom.get(path) ?? path);
     });
     follow = pathMapper(outcome);
-    await followRename(outcome, () => release(follow));
+    await followRename(outcome, () =>
+      release(
+        follow,
+        outcome.images.map(({ to }) => to),
+      ),
+    );
     return outcome;
   } finally {
     release(follow);
@@ -206,7 +214,8 @@ const undoThisRename = async (rename: LibraryChange | null) => {
 export const renamePhotos = async (chosen: string[], nameTemplate: string, options: RenameOptions) => {
   try {
     await whileUndoWaits(async (at, now) => {
-      const paths = chosen.map(now);
+      // One that was deleted can have given its name to another of them.
+      const paths = [...new Set(chosen.map(now))];
       const outcome = await carryOut(paths, () =>
         invoke<RenameOutcome>(Invokes.RenameFiles, { nameTemplate, options, paths }),
       );

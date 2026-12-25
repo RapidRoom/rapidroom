@@ -241,7 +241,7 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
     clearTimeout(timer);
   }
   let isReleased = false;
-  return (follow: Parameters<typeof release>[0]) => {
+  return (...[follow, named]: Parameters<typeof release>) => {
     if (isReleased) return;
     isReleased = true;
     const open = captureEditorDraft();
@@ -260,7 +260,7 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
     const buffered = [...(importSavePause?.values() ?? [])].map(move);
     importSavePause?.clear();
     for (const draft of buffered) if (draft) importSavePause?.set(draft.path, draft);
-    release(follow);
+    release(follow, named);
   };
 }
 
