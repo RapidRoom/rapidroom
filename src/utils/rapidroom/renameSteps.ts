@@ -24,7 +24,7 @@ import {
 import type { LibraryChange } from '../libraryUndo';
 import { forgetNames } from '../thumbnails';
 import { photoKey, photoStamps, settleStep, type LeftPhoto } from './leftPhotos';
-import { holdRatings } from './pendingValues';
+import { holdRatings, noteNewNames } from './pendingValues';
 
 // #938: renames as Library undo steps. Taking a rename back is itself a rename, in the backend too
 // (rapidroom_rename_undo.rs), so undo and redo are the same operation. Undo runs strictly in order:
@@ -34,7 +34,29 @@ const isPhoto = ({ to }: { to: string }) => !to.includes('?vc=');
 
 const photoCount = ({ images }: RenameOutcome) => new Set(images.filter(isPhoto).map(({ to }) => photoKey(to))).size;
 
-const followRename = async (outcome: RenameOutcome) => {
+/** Runs `follow` as soon as the list has the new names; it can still sort by their EXIF data after that. */
+const refreshList = async (images: RenameOutcome['images'], follow: () => Promise<void>) => {
+  const oldPaths = new Set(images.map(({ from }) => from));
+  const added = new Set(images.map(({ to }) => to).filter((path) => !oldPaths.has(path)));
+  // Another refresh can have listed them already.
+  let followed = useLibraryStore.getState().imageList.some(({ path }) => added.has(path)) ? follow() : undefined;
+  const stopWatching = useLibraryStore.subscribe(({ imageList }, { imageList: before }) => {
+    if (followed || imageList === before) return;
+    // Photos that only swapped names: the list was read again.
+    const isReadAgain = () => !added.size && !imageList.some((image) => before.includes(image));
+    if (imageList.some(({ path }) => added.has(path)) || isReadAgain()) followed = follow();
+  });
+  try {
+    await refreshAlbumTree();
+    await useUIStore.getState().libraryRefreshHandler?.();
+  } finally {
+    stopWatching();
+    await (followed ?? follow());
+  }
+};
+
+/** `release` lets the edits that waited go to the new names, once the list and the Editor have them. */
+const followRename = async (outcome: RenameOutcome, release: () => void) => {
   if (outcome.images.length === 0) return;
   const mapPath = pathMapper(outcome);
   const oldPaths = outcome.images.map(({ from }) => from);
@@ -43,23 +65,30 @@ const followRename = async (outcome: RenameOutcome) => {
   dropFilterExitUndo();
   noteGonePhotos(oldPaths);
   noteNewPhotos(outcome.images.map(({ to }) => to));
-  const { libraryActivePath, multiSelectedPaths, setLibrary } = useLibraryStore.getState();
 
   forgetNames(outcome.images.flatMap(({ from, to }) => [from, to]));
-  await refreshAlbumTree();
-  await useUIStore.getState().libraryRefreshHandler?.();
-
-  setLibrary({
-    libraryActivePath: libraryActivePath ? mapPath(libraryActivePath) : null,
-    multiSelectedPaths: multiSelectedPaths.map(mapPath),
+  const switchEditor = async () => {
+    const { selectedImage } = useEditorStore.getState();
+    const { activeView, imageSelectHandler } = useUIStore.getState();
+    if (selectedImage && movedImages.has(selectedImage.path)) {
+      // Renaming from the library must not open the editor.
+      await imageSelectHandler?.(mapPath(selectedImage.path), activeView === 'editor');
+    }
+    globalImageCache.deleteWhere((path) => movedImages.has(path));
+  };
+  await refreshList(outcome.images, async () => {
+    noteNewNames(mapPath);
+    const { libraryActivePath, multiSelectedPaths, setLibrary } = useLibraryStore.getState();
+    setLibrary({
+      libraryActivePath: libraryActivePath ? mapPath(libraryActivePath) : null,
+      multiSelectedPaths: multiSelectedPaths.map(mapPath),
+    });
+    await switchEditor();
+    release();
   });
-  const { selectedImage } = useEditorStore.getState();
-  const { activeView, imageSelectHandler } = useUIStore.getState();
-  if (selectedImage && movedImages.has(selectedImage.path)) {
-    // Renaming from the library must not open the editor.
-    await imageSelectHandler?.(mapPath(selectedImage.path), activeView === 'editor');
-  }
-  globalImageCache.deleteWhere((path) => movedImages.has(path));
+  // A photo can have been opened under a name that is gone while the list was read.
+  const open = useEditorStore.getState().selectedImage?.path;
+  if (open && !outcome.images.some(({ to }) => to === open)) await switchEditor();
 };
 
 /** Without `paths`, the edits of all photos wait until the rename is done. */
@@ -74,20 +103,19 @@ const renameWithEdits = async (paths: string[] | undefined, rename: () => Promis
       return (paths ?? []).map((path) => byFrom.get(path) ?? path);
     });
     follow = pathMapper(outcome);
-    await followRename(outcome);
+    await followRename(outcome, () => release(follow));
     return outcome;
   } finally {
     release(follow);
   }
 };
 
-const carryOut = (...args: Parameters<typeof renameWithEdits>) =>
-  waitForMove(holdRatings(renameWithEdits(...args), pathMapper));
+const carryOut = (...args: Parameters<typeof renameWithEdits>) => waitForMove(holdRatings(renameWithEdits(...args)));
 
 /** Renames that the rename dialog's own undo would take back. */
 const forward = new WeakSet<LibraryChange>();
 
-export const recordRename = (outcome: RenameOutcome, isForward = true) => {
+export const recordRename = (outcome: RenameOutcome, at?: number, isForward = true) => {
   let done = outcome;
   let stamps = photoStamps(done.images.filter(isPhoto).map(({ to }) => to));
   const takeBack = async (isUndo: boolean) => {
@@ -125,7 +153,7 @@ export const recordRename = (outcome: RenameOutcome, isForward = true) => {
     redo: () => takeBack(false),
   };
   if (isForward) forward.add(change);
-  recordLibraryChange(change);
+  recordLibraryChange(change, at);
   return change;
 };
 
@@ -137,9 +165,9 @@ export const undoLastRename = async () => {
   const newest = nextLibraryUndo();
   if (newest && forward.has(newest)) return undoLibraryChange(newest);
   try {
-    await whileUndoWaits(async () => {
+    await whileUndoWaits(async (at) => {
       const outcome = await carryOut(undefined, () => invoke(Invokes.UndoLastRename));
-      if (outcome.images.length > 0) recordRename(outcome, false);
+      if (outcome.images.length > 0) recordRename(outcome, at, false);
     });
     toast.success(i18n.t('modals.renameFile.undone'));
   } catch (err) {
@@ -155,11 +183,11 @@ const undoThisRename = async (rename: LibraryChange | null) => {
 
 export const renamePhotos = async (paths: string[], nameTemplate: string, options: RenameOptions) => {
   try {
-    await whileUndoWaits(async () => {
+    await whileUndoWaits(async (at) => {
       const outcome = await carryOut(paths, () =>
         invoke<RenameOutcome>(Invokes.RenameFiles, { nameTemplate, options, paths }),
       );
-      const step = outcome.images.length > 0 ? recordRename(outcome) : null;
+      const step = outcome.images.length > 0 ? recordRename(outcome, at) : null;
       toast.success(({ closeToast }) =>
         createElement(UndoToast, {
           closeToast,

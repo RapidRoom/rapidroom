@@ -1,0 +1,13 @@
+{
+  "id": "921-order-of-edits",
+  "title": "Edits, ratings, renames, moves, imports and undo that overlap keep their order",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "The queue for photo writes decides the order: what is given while an XMP import still waits runs before it, an edit made while it runs is kept also when a paste on that photo follows, commands that share a photo keep their order also when a rename holds one of them back and a move the other, and a second rename, move or delete of a photo waits for the first. As soon as the list shows the new names after a rename, the Editor has them too, and a selection made meanwhile stays. Ratings, locations, keywords, IPTC fields and Keep or Reject given during a rename or move go with the photo. Ctrl+Z takes back the newest action also while a rename or move still runs. A photo opened while Auto adjust or Auto straighten runs on it shows the result. An edit undone while a paste is still written does not come back. A photo that is already gone from its folder gets no virtual copy there."
+}

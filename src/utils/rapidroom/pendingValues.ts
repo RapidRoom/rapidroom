@@ -129,21 +129,23 @@ const readPending = async () => {
   }
 };
 
-let renaming: Promise<unknown> | null = null;
+/** The renames and moves that run. */
+const renaming = new Set<{ covers: (path: string) => boolean; ended: Promise<unknown> }>();
+const renameOf = (paths?: string[]) => [...renaming].find(({ covers }) => !paths || paths.some(covers));
 /** What each rename since the start called the photos. */
 const renames: Array<(path: string) => string> = [];
 
+/** What `holdRatings` holds back from now on is meant for the new names. */
+export const noteNewNames = (follow: (path: string) => string) => {
+  renames.push(follow);
+};
+
 /** Ratings, flags and labels given while `rename` runs wait for it, and go to the photos under their new names. */
-export const holdRatings = <T>(rename: Promise<T>, follow: (result: T) => (path: string) => string): Promise<T> => {
-  const noted = rename.then((result) => {
-    renames.push(follow(result));
-    return result;
-  });
-  const ended = Promise.allSettled([renaming, noted]).then(() => {
-    if (renaming === ended) renaming = null;
-  });
-  renaming = ended;
-  return noted;
+export const holdRatings = <T>(rename: Promise<T>, covers = (_path: string) => true): Promise<T> => {
+  const entry = { covers, ended: Promise.allSettled([rename]) };
+  renaming.add(entry);
+  void entry.ended.then(() => renaming.delete(entry));
+  return rename;
 };
 
 const refuse = () => {
@@ -173,12 +175,28 @@ const readFor = async (action: WaitingAction, paths: string[]): Promise<boolean>
   return false;
 };
 
-/** Whether the values of `paths` are known, once they were read. Tells the user if they are not. */
-export const valuesRead = async (paths: string[]): Promise<boolean> => {
-  if (pendingPaths(paths).length === 0) return true;
+/** Waits for the renames and moves of `paths`, and gives the names that the photos have then. */
+export const namesNow = async (paths: string[]): Promise<string[]> => {
+  const known = renames.length;
+  const names = () => paths.map((path) => renames.slice(known).reduce((name, follow) => follow(name), path));
+  for (let rename; (rename = renameOf(names()));) {
+    await rename.ended;
+    // Until the rename is an undo step.
+    await new Promise((resume) => setTimeout(resume));
+  }
+  return names();
+};
+
+/**
+ * `paths` under the names they have once no rename runs and their values were read. Null, with a
+ * message, if they can't be read.
+ */
+export const valuesRead = async (paths: string[]): Promise<string[] | null> => {
+  if (!renameOf(paths) && pendingPaths(paths).length === 0) return paths;
   const action = startWaiting();
   try {
-    return await readFor(action, paths);
+    const names = await namesNow(paths);
+    return (await readFor(action, names)) ? names : null;
   } finally {
     stopWaiting(action);
   }
@@ -189,20 +207,19 @@ export const valuesRead = async (paths: string[]): Promise<boolean> => {
  * the order the user asked. `now` gives the name that a photo has by then. False if there is nothing to wait for: the caller goes on right away.
  */
 export const runWhenRead = (paths: string[] | undefined, action: (now: (path: string) => string) => void): boolean => {
-  if (actingFor !== null || (!actions && !renaming && pendingPaths(paths).length === 0)) return false;
+  if (actingFor !== null || (!actions && !renameOf(paths) && pendingPaths(paths).length === 0)) return false;
   const waiting = startWaiting();
   const known = renames.length;
   const now = (path: string) => renames.slice(known).reduce((name, follow) => follow(name), path);
   const next = (actions ?? Promise.resolve()).then(async () => {
-    while (renaming) {
-      await renaming;
+    for (let rename; (rename = renameOf(paths?.map(now)));) {
+      await rename.ended;
       // Until the rename is an undo step.
       await new Promise((resume) => setTimeout(resume));
     }
     const isRead = await readFor(waiting, paths?.map(now) ?? pendingPaths()).finally(() => stopWaiting(waiting));
     if (!isRead) return;
-    // With new names, it comes after the rename.
-    actingFor = renames.length > known ? Date.now() : waiting.at;
+    actingFor = waiting.at;
     try {
       action(now);
     } finally {

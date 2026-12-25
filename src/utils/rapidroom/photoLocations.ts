@@ -9,7 +9,7 @@ import { bumpMetaRevision, shortcutTargets, useOrganizeStore } from '../../store
 import { resolveTargetPaths } from '../../hooks/useLibraryActions';
 import { reportLibraryError, undoable } from '../libraryOps';
 import { guardOfflineCommand } from '../offlinePolicy';
-import { valuesRead } from './pendingValues';
+import { askedAt, valuesRead } from './pendingValues';
 import { formatCoordinates, type Coordinates } from './parseLocation';
 
 /** What the panel shows: the location set in RapidRoom, or else the one in the file. */
@@ -34,8 +34,11 @@ export const setLocation = async (gps: Coordinates | null, paths?: string[], mes
   // Which photos share a stack is one of the values that may still be read.
   const { selectedPaths, expandedPaths, applyToStack } = resolveTargetPaths(paths);
   const needed = applyToStack ? useLibraryStore.getState().imageList.map((image) => image.path) : expandedPaths;
-  if (selectedPaths.length === 0 || !(await valuesRead(needed))) return false;
-  const targets = resolveTargetPaths(selectedPaths).expandedPaths;
+  if (selectedPaths.length === 0) return false;
+  const at = askedAt();
+  const names = await valuesRead([...selectedPaths, ...needed]);
+  if (!names) return false;
+  const targets = resolveTargetPaths(names.slice(0, selectedPaths.length)).expandedPaths;
 
   let before: OwnLocations = {};
   return undoable(
@@ -49,7 +52,7 @@ export const setLocation = async (gps: Coordinates | null, paths?: string[], mes
       await invoke(Invokes.RestoreLocations, { locations: before });
       bumpMetaRevision();
     },
-    { message },
+    { at, message },
   );
 };
 

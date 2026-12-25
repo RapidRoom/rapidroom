@@ -35,7 +35,7 @@ use rayon::prelude::*;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::{fs, thread};
-use tauri::ipc::JavaScriptChannelId;
+use tauri::ipc::{Channel, JavaScriptChannelId};
 use tauri::{AppHandle, Manager, Webview};
 use uuid::Uuid;
 use walkdir::WalkDir;
@@ -320,6 +320,7 @@ const FULL_DECODE_WORKER_THREADS: usize = 2;
 async fn update_sidecars_from_images(
     paths: Vec<String>,
     batches: Option<Vec<BatchMark>>,
+    written: Option<Channel<Vec<String>>>,
     app_handle: AppHandle,
     operation: &'static str,
     fast_decode: bool,
@@ -407,6 +408,9 @@ async fn update_sidecars_from_images(
                             existing_metadata,
                         )
                     })?;
+                    if let Some(written) = &written {
+                        let _ = written.send(vec![path.clone()]);
+                    }
 
                     if enable_xmp_sync {
                         sync_metadata_to_xmp(
@@ -490,12 +494,15 @@ pub async fn apply_auto_adjustments_to_paths(
     paths: Vec<String>,
     mode: Option<AutoAdjustMode>,
     batches: Option<Vec<BatchMark>>,
+    on_written: Option<JavaScriptChannelId>,
+    webview: Webview,
     app_handle: AppHandle,
 ) -> Result<(), String> {
     let mode = mode.unwrap_or_default();
     update_sidecars_from_images(
         paths,
         batches,
+        on_written.map(|id| id.channel_on(webview)),
         app_handle,
         "auto adjustments",
         true,
@@ -539,11 +546,14 @@ pub async fn apply_auto_adjustments_to_paths(
 pub async fn apply_auto_straighten_to_paths(
     paths: Vec<String>,
     batches: Option<Vec<BatchMark>>,
+    on_written: Option<JavaScriptChannelId>,
+    webview: Webview,
     app_handle: AppHandle,
 ) -> Result<(), String> {
     update_sidecars_from_images(
         paths,
         batches,
+        on_written.map(|id| id.channel_on(webview)),
         app_handle,
         "auto straighten",
         false,

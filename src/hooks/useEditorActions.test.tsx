@@ -9,7 +9,7 @@ import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { debouncedSetHistory, useEditorActions, withRotation, reloadAdjustmentsForPaths } from './useEditorActions';
 import { useUIStore } from '../store/useUIStore';
 
-vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+vi.mock('@tauri-apps/api/core', () => ({ Channel: class {}, invoke: vi.fn() }));
 
 afterEach(() => {
   debouncedSetHistory.cancel();
@@ -223,7 +223,11 @@ describe('auto straighten keeps current photo edits and crop history safe', () =
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'apply_auto_straighten_to_paths')).toEqual([
       [
         'apply_auto_straighten_to_paths',
-        { paths: ['/photos/other.raw'], batches: [{ id: expect.any(Number), undone: false }] },
+        {
+          paths: ['/photos/other.raw'],
+          batches: [{ id: expect.any(Number), undone: false }],
+          onWritten: expect.anything(),
+        },
       ],
     ]);
   });

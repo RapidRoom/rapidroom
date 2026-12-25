@@ -47,7 +47,7 @@ import {
   whileUndoWaits,
 } from './libraryUndo';
 import { moveWithEdits } from './rapidroom/moveWithEdits';
-import { valuesRead } from './rapidroom/pendingValues';
+import { askedAt, valuesRead } from './rapidroom/pendingValues';
 
 export const reportLibraryError = (err: unknown) => {
   console.error(err);
@@ -55,6 +55,8 @@ export const reportLibraryError = (err: unknown) => {
 };
 
 interface UndoableOptions {
+  /** When the user asked for it. */
+  at?: number;
   record?: boolean;
   message?: string;
   movesFiles?: boolean;
@@ -67,7 +69,7 @@ export const undoable = async (
   label: string | (() => string),
   apply: () => Promise<unknown>,
   revert: () => Promise<unknown>,
-  { record = true, message, movesFiles, onError = reportLibraryError, refresh }: UndoableOptions = {},
+  { at = askedAt(), record = true, message, movesFiles, onError = reportLibraryError, refresh }: UndoableOptions = {},
 ) => {
   const refreshed = (step: () => Promise<unknown>) => async () => {
     const outcome = await step();
@@ -83,7 +85,7 @@ export const undoable = async (
       undo: refreshed(revert),
       redo: refreshed(apply),
     };
-    recordLibraryChange(change);
+    recordLibraryChange(change, at);
     if (message) offerLibraryUndo(change, message);
     await refresh?.();
     return true;
@@ -288,9 +290,10 @@ const refreshKeywordData = async () => {
 };
 
 export const assignKeyword = async (paths: string[], keyword: KeywordPath) => {
+  const at = askedAt();
   const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
-  const wanted = expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping);
-  if (!(await valuesRead(wanted))) return;
+  const wanted = await valuesRead(expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping));
+  if (!wanted) return;
   const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
   const targets = wanted.filter((path) => !hasKeyword(keywordsOf(images.get(path)), keyword));
   if (targets.length === 0) return;
@@ -298,6 +301,7 @@ export const assignKeyword = async (paths: string[], keyword: KeywordPath) => {
     i18n.t('library.navigator.actions.assignKeyword', { count: targets.length, name: keyword[keyword.length - 1] }),
     () => writeKeywords(targets, { add: [keyword] }),
     () => writeKeywords(targets, { remove: [keyword] }),
+    { at },
   );
 };
 
@@ -561,7 +565,7 @@ export const renameFolder = async (path: string, name: string) => {
     await followFolderMove(from, to);
     await refreshAlbumTree();
   };
-  await whileUndoWaits(() =>
+  await whileUndoWaits((at) =>
     undoable(
       i18n.t('library.navigator.actions.rename', { name: baseName(path) }),
       () => rename(name),
@@ -572,6 +576,7 @@ export const renameFolder = async (path: string, name: string) => {
           return endHistory();
         }),
       {
+        at,
         movesFiles: true,
         onError: (err) => toast.error(`Failed to rename folder: ${err}`),
         refresh: refreshFolders,
@@ -845,8 +850,11 @@ const writeFlags = async (changes: Array<{ path: string; flag: ImageFlag | null 
   }));
 };
 
-export const setPhotoFlags = async (changes: Array<{ path: string; flag: ImageFlag | null }>, label: string) => {
-  if (!(await valuesRead(changes.map(({ path }) => path)))) return false;
+export const setPhotoFlags = async (wanted: Array<{ path: string; flag: ImageFlag | null }>, label: string) => {
+  const at = askedAt();
+  const names = await valuesRead(wanted.map(({ path }) => path));
+  if (!names) return false;
+  const changes = wanted.map(({ flag }, index) => ({ path: names[index], flag }));
   const { imageList } = useLibraryStore.getState();
   const before = changes.map(({ path }) => ({
     path,
@@ -856,5 +864,6 @@ export const setPhotoFlags = async (changes: Array<{ path: string; flag: ImageFl
     label,
     () => writeFlags(changes),
     () => writeFlags(before),
+    { at },
   );
 };

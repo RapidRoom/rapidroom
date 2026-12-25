@@ -43,37 +43,44 @@ export const useLibraryHistory = create<LibraryHistory>(() => ({ past: [], futur
 export const NOTHING_STEPPED = 'nothing';
 let recordings = 0;
 
-export const recordLibraryChange = (change: LibraryChange) => {
+/** `at` is when the user asked for it. */
+export const recordLibraryChange = (change: LibraryChange, at = askedAt()) => {
   debouncedSetHistory.flush();
   dropWaitingSteps();
   recordings += 1;
   useLibraryHistory.setState(({ past }) => ({
-    // A change that waited for values comes before what the user did meanwhile.
-    past: [...past, { change, at: askedAt() }].sort((a, b) => a.at - b.at).slice(-HISTORY_LIMIT),
+    // A change that took long or waited for values comes before what the user did meanwhile.
+    past: [...past, { change, at }].sort((a, b) => a.at - b.at).slice(-HISTORY_LIMIT),
     future: [],
   }));
 };
 
-let unrecorded: { at: number; change: Promise<LibraryChange | null> } | null = null;
+let unrecorded: {
+  at: number;
+  change: Promise<LibraryChange | null>;
+  /** Newer steps that an undo pressed meanwhile will take back. */
+  undoing: LibraryChange[];
+} | null = null;
 
 /**
  * For an action that gives photos other names: until its step is recorded, an older step would reach
- * other photos under the names it knows. An undo pressed meanwhile waits, and takes this action back.
+ * other photos under the names it knows. An undo pressed meanwhile waits, and takes back the newest
+ * action: this one, or what the user did since. `work` records its step with the time that it is given.
  */
-export const whileUndoWaits = async <T>(work: () => Promise<T>): Promise<T> => {
+export const whileUndoWaits = async <T>(work: (at: number) => Promise<T>): Promise<T> => {
   dropWaitingSteps();
   const earlier = unrecorded?.change;
   let settle = (_: LibraryChange | null) => {};
-  const entry = { at: Date.now(), change: new Promise<LibraryChange | null>((resolve) => (settle = resolve)) };
+  const at = Date.now();
+  const entry = { at, change: new Promise<LibraryChange | null>((resolve) => (settle = resolve)), undoing: [] };
   unrecorded = entry;
   let change: LibraryChange | null = null;
   try {
     await earlier;
     while (isStepRunning()) await new Promise((resume) => setTimeout(resume, 50));
-    const before = nextLibraryUndo();
-    const result = await work();
-    const newest = nextLibraryUndo();
-    if (newest !== before && newest?.movesFiles) change = newest;
+    const result = await work(at);
+    const own = useLibraryHistory.getState().past.find((step) => step.at === at && step.change.movesFiles);
+    change = own?.change ?? null;
     return result;
   } finally {
     if (unrecorded === entry) unrecorded = null;
@@ -112,9 +119,12 @@ const reachable = (recorded: RecordedChange | undefined, fromEditor: boolean) =>
   recorded && !(fromEditor && recorded.change.movesFiles) ? recorded : undefined;
 
 export const libraryTimeline = ({ past, future }: LibraryHistory, fromEditor = false) => {
-  if (unrecorded && !fromEditor) return { current: unrecorded.at, next: null, newest: unrecorded.at };
-  const newest = future[0]?.at ?? past.at(-1)?.at ?? 0;
+  const isUnrecorded = unrecorded !== null && !fromEditor;
+  const newest = isUnrecorded
+    ? Math.max(unrecorded!.at, past.at(-1)?.at ?? 0)
+    : (future[0]?.at ?? past.at(-1)?.at ?? 0);
   if (isNewestWaiting(newest)) return { current: newestWaitingAt(), next: null, newest: newestWaitingAt()! };
+  if (isUnrecorded) return { current: newest, next: null, newest };
   return {
     current: reachable(past.at(-1), fromEditor)?.at ?? null,
     next: reachable(future.at(-1), fromEditor)?.undoneAt ?? null,
@@ -163,9 +173,14 @@ const push = (toPast: boolean, recorded: RecordedChange) =>
 const step = async (isUndo: boolean, wanted?: LibraryChange) => {
   if (unrecorded) {
     const pressedAt = Date.now();
-    if (isUndo && !wanted && isNewestWaiting(unrecorded.at)) return dropNewestWaiting();
+    const { at, change: own, undoing } = unrecorded;
+    const newer = useLibraryHistory.getState().past.filter((recorded) => recorded.at > at);
+    if (isUndo && !wanted && isNewestWaiting(newer.at(-1)?.at ?? at)) return dropNewestWaiting();
     if (!isUndo || wanted || useUIStore.getState().activeView !== 'library') return;
-    const change = await unrecorded.change;
+    const target = newer.filter(({ change }) => !undoing.includes(change)).at(-1)?.change;
+    if (target) undoing.push(target);
+    const recorded = await own;
+    const change = target ?? recorded;
     if (change && Date.now() - pressedAt < MAX_WAIT_MS) await step(true, change);
     return;
   }
