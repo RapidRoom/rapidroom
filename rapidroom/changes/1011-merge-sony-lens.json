@@ -1,0 +1,13 @@
+{
+  "id": "1011-merge-sony-lens",
+  "title": "Merged DNGs keep Sony's embedded lens correction",
+  "category": "fix",
+  "landed": "2026-12-25",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "HDR, focus-stack and burst merges of a Sony raw whose lens has no Lensfun distortion now store the reference photo's distortion correction as a standard DNG WarpRectilinear opcode. Merge crops keep the lens centre. A DNG whose lens Lensfun knows without its distortion now takes the distortion from the DNG. A one-plane correction that is not centred on the picture now uses its stored centre, also in turned photos; three-plane corrections stay as they were. Merges that Lensfun corrects and DNGs merged earlier are unchanged."
+}

@@ -163,6 +163,8 @@ pub struct LensProfile {
     pub vignetting: Option<[f64; 3]>,
     pub gain_map: Option<GainMap>,
     pub distortion_scale: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distortion_center: Option<[f64; 2]>,
     pub vignetting_scale: f64,
 }
 
@@ -202,7 +204,7 @@ impl GainMap {
 #[derive(Serialize, Clone)]
 pub struct LensCorrectionInfo {
     maker: String,
-    model: String,
+    pub(crate) model: String,
     distortion: bool,
     tca: bool,
     vignetting: bool,
@@ -620,6 +622,7 @@ impl Lens {
             }),
             gain_map: None,
             distortion_scale: self.aspect_ratio().hypot(1.0) * crop_ratio,
+            distortion_center: None,
             vignetting_scale: crop_ratio,
         }
     }
@@ -975,26 +978,60 @@ fn embedded_gain_map(lens: &EmbeddedLens) -> Option<GainMap> {
     })
 }
 
+/// Where a point of the stored picture is once it is turned upright (0..1 each).
+fn upright(orientation: Orientation, x: f64, y: f64) -> [f64; 2] {
+    match orientation {
+        Orientation::Normal => [x, y],
+        Orientation::HorizontalFlip => [1.0 - x, y],
+        Orientation::Rotate180 => [1.0 - x, 1.0 - y],
+        Orientation::VerticalFlip => [x, 1.0 - y],
+        Orientation::Transpose => [y, x],
+        Orientation::Rotate90 => [1.0 - y, x],
+        Orientation::Transverse => [1.0 - y, 1.0 - x],
+        Orientation::Rotate270 => [y, 1.0 - x],
+    }
+}
+
 fn embedded_profile(lens: &EmbeddedLens) -> Option<LensProfile> {
-    let (distortion, tca) = lens
-        .opcodes
-        .iter()
-        .find_map(|op| match op {
-            Opcode::WarpRectilinear(warp) => Some(warp_terms(warp)),
-            _ => None,
-        })
-        .unwrap_or_default();
+    let warp = lens.opcodes.iter().find_map(|op| match op {
+        Opcode::WarpRectilinear(warp) => Some(warp),
+        _ => None,
+    });
+    let (distortion, tca) = warp.map(warp_terms).unwrap_or_default();
     let gain_map = embedded_gain_map(lens);
     if distortion.is_none() && tca.is_none() && gain_map.is_none() {
         return None;
     }
     let diagonal = |d: Dim2| (d.w as f64).hypot(d.h as f64);
+    // Decoding aligns the colours of a three-plane warp around the middle of the picture, so
+    // only a warp without them can have its own centre.
+    let single = warp.filter(|warp| warp.coeffs.len() == 1);
+    let (distortion_scale, distortion_center) = single.map_or(
+        (diagonal(lens.crop.d) / diagonal(lens.stage), None),
+        |warp| {
+            let radius = (warp.c_x * lens.stage.w as f64)
+                .max((1.0 - warp.c_x) * lens.stage.w as f64)
+                .hypot(
+                    (warp.c_y * lens.stage.h as f64).max((1.0 - warp.c_y) * lens.stage.h as f64),
+                );
+            let x = (warp.c_x * lens.stage.w as f64 - lens.crop.p.x as f64) / lens.crop.d.w as f64;
+            let y = (warp.c_y * lens.stage.h as f64 - lens.crop.p.y as f64) / lens.crop.d.h as f64;
+            let center = upright(lens.orientation, x, y);
+            // None in the middle, so that saved framings of such DNGs stay valid.
+            let off_centre = center.iter().any(|at| (at - 0.5).abs() > 1e-6);
+            (
+                diagonal(lens.crop.d) / (2.0 * radius),
+                off_centre.then_some(center),
+            )
+        },
+    );
     Some(LensProfile {
         distortion,
         tca,
         vignetting: None,
         gain_map,
-        distortion_scale: diagonal(lens.crop.d) / diagonal(lens.stage),
+        distortion_scale,
+        distortion_center,
         vignetting_scale: 1.0,
     })
 }
@@ -1017,7 +1054,11 @@ fn embedded(source: &str) -> Option<Arc<ResolvedLens>> {
             Arc::new(ResolvedLens {
                 info: LensCorrectionInfo {
                     maker: shot.make.clone(),
-                    model: shot.model.clone(),
+                    model: if shot.lens_model.is_empty() {
+                        shot.model.clone()
+                    } else {
+                        shot.lens_model.clone()
+                    },
                     distortion: profile.distortion.is_some(),
                     tca: profile.tca.is_some(),
                     vignetting: profile.gain_map.is_some(),
@@ -1037,8 +1078,44 @@ fn resolve(path: &str, adjustments: &Value) -> Option<Arc<ResolvedLens>> {
     let selection = lens_selection(adjustments)?;
     let source = source_key(path);
     let uses_embedded = auto_policy_version(adjustments) >= LENS_POLICY_VERSION;
-    lensfun(&source, selection, LensNames::of(adjustments))
-        .or_else(|| uses_embedded.then(|| embedded(&source)).flatten())
+    let automatic = selection.is_none();
+    let embedded = || uses_embedded.then(|| embedded(&source)).flatten();
+    let Some(found) = lensfun(&source, selection, LensNames::of(adjustments)) else {
+        return embedded();
+    };
+    // A lens that Lensfun knows without its distortion takes that part from the DNG.
+    if automatic
+        && found.profile.distortion.is_none()
+        && std::path::Path::new(&source)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("dng"))
+        && let Some(profile) =
+            embedded().and_then(|own| with_embedded_distortion(&found.profile, &own.profile))
+    {
+        let mut info = found.info.clone();
+        info.distortion = true;
+        return Some(Arc::new(ResolvedLens { info, profile }));
+    }
+    Some(found)
+}
+
+/// `found` plus the distortion of `own`, on the radius that `found` uses for its lateral CA.
+fn with_embedded_distortion(found: &LensProfile, own: &LensProfile) -> Option<LensProfile> {
+    let distortion = own.distortion?;
+    let scale = if found.tca.is_some() {
+        found.distortion_scale
+    } else {
+        own.distortion_scale
+    };
+    let ratio = own.distortion_scale / scale;
+    Some(LensProfile {
+        distortion: Some(std::array::from_fn(|i| {
+            distortion[i] * ratio.powi(i as i32)
+        })),
+        distortion_scale: scale,
+        distortion_center: own.distortion_center,
+        ..found.clone()
+    })
 }
 
 pub(crate) fn has_embedded_profile(path: &str) -> bool {

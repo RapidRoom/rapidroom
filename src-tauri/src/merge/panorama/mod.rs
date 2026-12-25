@@ -139,6 +139,7 @@ impl MergeSession for PanoramaSession {
             name_source: self.name_source.clone(),
             metadata_source: self.paths[0].clone(),
             keeps_lens_geometry: false,
+            lens: None,
             tone_mapper: None,
             camera_look: None,
         })
