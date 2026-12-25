@@ -1,0 +1,13 @@
+{
+  "id": "tiff-large-colour-profile",
+  "title": "TIFF files with a large colour profile are opened with it",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "A TIFF whose embedded ICC profile is larger than 1/32 of its pixel data (a printer or camera profile in a web-size file) was opened as if it had none. Such files now look different, in the editor, thumbnails, exports, merges and the AI tools, also where they were already edited. Profiles up to 16 MiB are read. Files made from a wrongly read TIFF before (exports, merges, denoised copies) keep the old colours until made again. TIFF thumbnails are made again once.",
+  "highlight": "**Right colours for small TIFFs.** A TIFF with a large printer or camera profile is no longer read as if it had none."
+}

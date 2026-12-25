@@ -17,6 +17,7 @@ use crate::render::cache_utils::{
 use crate::render::geometry::apply_orientation;
 use anyhow::Result;
 use image::{DynamicImage, GenericImageView, ImageReader};
+use moxcms::ColorProfile;
 use rawler::Orientation;
 use serde_json::Value;
 use std::borrow::Cow;
@@ -598,6 +599,39 @@ fn still_frame_from_headers<B: RawBytes + ?Sized>(buf: &B) -> Option<((u32, u32)
         (width, height)
     };
     Some((size, orientation.to_u16()))
+}
+
+/// Largest ICC profile read from a TIFF here, the same cap as for a chosen export profile.
+const MAX_TIFF_ICC_BYTES: usize = 16 << 20;
+
+/// The ICC profile of a TIFF that the `image` decoder leaves out without a word: it takes no
+/// tag longer than a 32nd of the size of the pixel data.
+pub(crate) fn skipped_tiff_icc(bytes: &[u8]) -> Option<Vec<u8>> {
+    if image::guess_format(bytes).ok()? != image::ImageFormat::Tiff {
+        return None;
+    }
+    let read = || -> tiff::TiffResult<Option<Vec<u8>>> {
+        let mut limits = tiff::decoder::Limits::default();
+        limits.decoding_buffer_size = MAX_TIFF_ICC_BYTES;
+        let mut decoder = tiff::decoder::Decoder::new(Cursor::new(bytes))?.with_limits(limits);
+        let mut value = tiff::tags::ValueBuffer::empty(tiff::tags::Type::BYTE);
+        let found = decoder
+            .image_ifd()
+            .find_tag_buf(tiff::tags::Tag::IccProfile, &mut value)?;
+        Ok(found.map(|_| value.as_bytes().to_vec()))
+    };
+    match read() {
+        Ok(Some(profile)) if ColorProfile::new_from_slice(&profile).is_ok() => Some(profile),
+        Ok(None) => None,
+        Ok(Some(_)) => {
+            log::warn!("Ignoring the damaged colour profile of a TIFF");
+            None
+        }
+        Err(error) => {
+            log::warn!("Could not read the colour profile of a TIFF: {error}");
+            None
+        }
+    }
 }
 
 /// `into_dimensions` copies the whole stream before it parses the headers.
@@ -1742,3 +1776,7 @@ mod embedded_preview_tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "rapidroom_tiff_profile_tests.rs"]
+mod tiff_profile_tests;
