@@ -391,6 +391,9 @@
       "windowTitle": "RapidRoom-Betrachter"
     },
     "changeSkippedLoading": "Das Foto wird noch geöffnet, daher wurde nichts geändert. Versuche es erneut, sobald es geladen ist.",
+    "copySkippedChanged": "Das Foto wurde geändert, während seine Einstellungen kopiert wurden. Kopiere sie erneut.",
+    "copyTooLong": "Das Kopieren hat zu lange gedauert und wurde abgebrochen. Kopiere und füge erneut ein.",
+    "stillCopying": "Wird noch kopiert…",
     "pasteSkippedLoading": "In das Foto, das noch geöffnet wird, wurde nicht eingefügt. Füge erneut ein, sobald es geladen ist.",
     "toasts": {
       "embeddedPreview": "RapidRoom konnte diese RAW-Datei nicht dekodieren, daher siehst und bearbeitest du die eingebettete JPEG-Vorschau der Kamera. Rechne mit geringerer Qualität und weniger Bearbeitungsspielraum als bei einem echten RAW."

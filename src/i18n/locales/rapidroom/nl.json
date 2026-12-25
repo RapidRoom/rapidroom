@@ -399,6 +399,9 @@
       "windowTitle": "RapidRoom-viewer"
     },
     "changeSkippedLoading": "De foto wordt nog geopend, dus er is niets gewijzigd. Probeer het opnieuw zodra deze is geladen.",
+    "copySkippedChanged": "De foto is gewijzigd terwijl de bewerkingen werden gekopieerd. Kopieer ze opnieuw.",
+    "copyTooLong": "Het kopiëren duurde te lang en is gestopt. Kopieer en plak opnieuw.",
+    "stillCopying": "Nog bezig met kopiëren…",
     "pasteSkippedLoading": "In de foto die nog wordt geopend is niet geplakt. Plak opnieuw zodra deze is geladen.",
     "toasts": {
       "embeddedPreview": "RapidRoom kon dit RAW-bestand niet decoderen, dus je ziet en bewerkt de ingesloten JPEG-preview van de camera. Verwacht een lagere kwaliteit en minder bewerkingsruimte dan bij een echte RAW."
