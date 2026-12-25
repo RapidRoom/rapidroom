@@ -88,7 +88,7 @@ export default function CopyPasteSettingsModal({ isOpen, onClose, onSave, settin
       role="dialog"
     >
       <div
-        className={`bg-surface rounded-lg shadow-xl p-6 w-full max-w-2xl flex flex-col transform transition-all duration-300 ease-out ${
+        className={`bg-surface rounded-lg shadow-xl p-6 mx-4 w-full max-w-4xl flex flex-col transform transition-all duration-300 ease-out ${
           show ? 'scale-100 opacity-100 translate-y-0' : 'scale-95 opacity-0 -translate-y-4'
         }`}
         onClick={(e) => e.stopPropagation()}
@@ -142,7 +142,7 @@ export default function CopyPasteSettingsModal({ isOpen, onClose, onSave, settin
               </div>
             </div>
             <div className="bg-bg-primary p-4 rounded-md max-h-64 overflow-y-auto">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-6 wrap-anywhere">
                 {Object.entries(ADJUSTMENT_GROUPS).map(([section, groups]) => (
                   <div key={section}>
                     <Text variant={TextVariants.heading} className="mb-2">
@@ -154,6 +154,7 @@ export default function CopyPasteSettingsModal({ isOpen, onClose, onSave, settin
                       return (
                         <div key={group.label} className="mb-1.5 last:mb-0">
                           <Switch
+                            className="gap-2"
                             label={t(group.label)}
                             checked={isFullyChecked}
                             onChange={(checked) => handleGroupToggle(group.keys, checked)}

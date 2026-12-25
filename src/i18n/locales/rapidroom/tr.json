@@ -239,7 +239,7 @@
   "dateMoves": {
     "action": "Tarihine uygun klasöre taşı…",
     "close": "Kapat",
-    "confirm": "Fotoğrafları Taşı",
+    "confirm": "Taşı",
     "failed": "Fotoğraflar tarih klasörlerine taşınamadı: {{error}}",
     "foldersToCreate": "Oluşturulacak klasörler:",
     "moved_one": "{{count}} fotoğraf tarih klasörüne taşındı.",

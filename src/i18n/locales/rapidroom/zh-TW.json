@@ -1232,7 +1232,7 @@
   "dateMoves": {
     "action": "移到拍攝日期對應的資料夾…",
     "close": "關閉",
-    "confirm": "移動照片",
+    "confirm": "移動",
     "failed": "無法將照片移到日期資料夾：{{error}}",
     "foldersToCreate": "將建立的資料夾：",
     "moved_one": "Moved {{count}} photo to its date folder.",

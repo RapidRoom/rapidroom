@@ -1314,7 +1314,7 @@
   "dateMoves": {
     "action": "Flytta till mappen för datumet…",
     "close": "Stäng",
-    "confirm": "Flytta foton",
+    "confirm": "Flytta",
     "failed": "Kunde inte flytta fotona till deras datummappar: {{error}}",
     "foldersToCreate": "Mappar som kommer att skapas:",
     "moved_one": "Flyttade {{count}} foto till dess datummapp.",

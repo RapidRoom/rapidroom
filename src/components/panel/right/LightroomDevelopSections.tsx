@@ -195,7 +195,7 @@ export default function LightroomDevelopSections() {
       <div
         role="toolbar"
         aria-label={t('lightroomWorkspace.tools')}
-        className="flex gap-2 border-b border-surface pb-2"
+        className="flex flex-wrap gap-2 border-b border-surface pb-2"
       >
         <button onClick={() => setPanel(Panel.Crop)} className="flex-1 rounded bg-surface py-2">
           {t('lightroomWorkspace.crop')}

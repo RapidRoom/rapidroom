@@ -612,7 +612,7 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
                 {t('editor.crop.orientationHeading')}
               </Text>
               {section === 'all' && (
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2 text-center">
                   <motion.div
                     className="flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary"
                     onClick={() => handleRotate(-90)}

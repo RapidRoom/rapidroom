@@ -1038,8 +1038,8 @@
   "permanentDelete": {
     "confirm": "Eliminar permanentment",
     "files": {
-      "local": "La paperera del sistema no ha pogut rebre {{items}} element(s): {{error}}\n\nVoleu eliminar permanentment? Aquesta acció no es pot desfer.",
-      "network": "Això és en una carpeta compartida de xarxa sense paperera ({{items}} element(s)). Voleu eliminar-ho permanentment? Aquesta acció no es pot desfer."
+      "local": "La paperera del sistema no ho ha pogut rebre tot (elements: {{items}}): {{error}}\n\nVoleu eliminar permanentment? Aquesta acció no es pot desfer.",
+      "network": "Això és en una carpeta compartida de xarxa sense paperera (elements: {{items}}). Voleu eliminar-ho permanentment? Aquesta acció no es pot desfer."
     },
     "folder": {
       "local": "La paperera del sistema no ha pogut rebre aquesta carpeta: {{error}}\n\nVoleu eliminar-la permanentment? Aquesta acció no es pot desfer.",
@@ -1344,7 +1344,7 @@
   "dateMoves": {
     "action": "Moure a la carpeta de la seva data…",
     "close": "Tancar",
-    "confirm": "Moure les fotos",
+    "confirm": "Moure",
     "failed": "No s'han pogut moure les fotos a les carpetes de les seves dates: {{error}}",
     "foldersToCreate": "Carpetes que es crearan:",
     "moved_one": "S'ha mogut {{count}} foto a la carpeta de la seva data.",

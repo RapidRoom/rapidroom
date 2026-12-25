@@ -260,6 +260,8 @@ html[data-classic] .classic-filmstrip-bar {
 
 html[data-classic] .classic-filmstrip-name {
   min-width: 0;
+  /* Room for the letters that reach below the line, such as in ".jpg". */
+  line-height: 1.5;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
