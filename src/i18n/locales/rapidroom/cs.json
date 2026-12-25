@@ -814,6 +814,7 @@
       "saveFailed": "Tuto předvolbu se nepodařilo uložit."
     },
     "copyPaste": {
+      "appliedStylesHint": "Styly přenášejí všechna svá nastavení, i ze skupin, které jsou vypnuté.",
       "groups": {
         "appliedStyles": "Styly a jejich míra",
         "defringe": "Odstranění barevných lemů",

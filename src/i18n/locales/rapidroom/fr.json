@@ -788,6 +788,7 @@
       "saveFailed": "Impossible d’enregistrer ce préréglage."
     },
     "copyPaste": {
+      "appliedStylesHint": "Les styles apportent tous leurs réglages, même ceux des groupes désactivés.",
       "groups": {
         "appliedStyles": "Styles et leur intensité",
         "defringe": "Suppression des franges",

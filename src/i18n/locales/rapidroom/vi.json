@@ -732,6 +732,7 @@
       "saveFailed": "Không thể lưu thiết lập sẵn này."
     },
     "copyPaste": {
+      "appliedStylesHint": "Kiểu mang theo mọi thiết lập của nó, kể cả từ các nhóm đang tắt.",
       "groups": {
         "appliedStyles": "Kiểu và mức độ",
         "defringe": "Khử viền màu",

@@ -61,7 +61,7 @@ pub(super) fn definitions() -> Vec<Value> {
         }),
         json!({
             "name":"apply_style_to_images",
-            "description":"Apply one catalog Style with one Amount to 1–100 photos, as the same single Library undo step as Apply Style on a selection in the app. Supply exactly one presetId from list_presets or an exact name. Each photo keeps its own edits and other Styles; a Style it has already only changes its Amount. Photos with 3 other Styles stop the whole request before anything is written, unless skipFull is true. Include the active photo's current revision when it is among the photos. Photos that fail are listed; the others stay written.",
+            "description":"Apply one catalog Style with one Amount to 1–100 photos, as the same single Library undo step as Apply Style on a selection in the app. Supply exactly one presetId from list_presets or an exact name. Each photo keeps its own edits and other Styles; a Style it has already only changes its Amount. Photos with 3 other Styles stop the whole request before anything is written, unless skipFull is true. Include the active photo's current revision when it is among the photos. Photos that fail are listed; the others stay written. A request that takes more than 60 s ends with an error while the writing goes on: look at the photos before you repeat it, and use fewer photos at a time.",
             "inputSchema":{"type":"object","additionalProperties":false,"properties":{
                 "imagePaths":{"type":"array","minItems":1,"maxItems":100,"uniqueItems":true,"items":{"type":"string"}},
                 "expectedRevision":{"type":"string","minLength":1,"maxLength":128},
@@ -74,7 +74,7 @@ pub(super) fn definitions() -> Vec<Value> {
         }),
         json!({
             "name":"copy_styles",
-            "description":"Copy a photo's whole list of applied Styles, with their Amounts, to 1–100 other photos, as one Library undo step. Replaces the list each photo has; its own edits stay, and the source's other edits are not copied. Fails when the source has no Styles that can be copied (older baked-in ones cannot). Include the active photo's current revision when it is among imagePaths. Photos that fail are listed; the others stay written.",
+            "description":"Copy a photo's whole list of applied Styles, with their Amounts, to 1–100 other photos, as one Library undo step. Replaces the list each photo has; its own edits stay, and the source's other edits are not copied. Fails when the source has no Styles that can be copied (older baked-in ones cannot). Include the active photo's current revision when it is among imagePaths. Photos that fail are listed; the others stay written. A request that takes more than 60 s ends with an error while the writing goes on: look at the photos before you repeat it, and use fewer photos at a time.",
             "inputSchema":{"type":"object","additionalProperties":false,"properties":{
                 "sourceImagePath":{"type":"string"},
                 "imagePaths":{"type":"array","minItems":1,"maxItems":100,"uniqueItems":true,"items":{"type":"string"}},

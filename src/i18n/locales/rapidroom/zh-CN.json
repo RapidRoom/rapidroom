@@ -714,6 +714,7 @@
       "saveFailed": "无法保存此预设。"
     },
     "copyPaste": {
+      "appliedStylesHint": "样式会带上其全部设置，包括已关闭分组中的设置。",
       "groups": {
         "appliedStyles": "样式及其数量",
         "defringe": "去边",

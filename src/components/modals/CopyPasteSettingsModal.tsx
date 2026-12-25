@@ -150,6 +150,7 @@ export default function CopyPasteSettingsModal({ isOpen, onClose, onSave, settin
                     checked={localSettings.includedAdjustments.includes(APPLIED_STYLES)}
                     onChange={(checked) => handleGroupToggle([APPLIED_STYLES], checked)}
                   />
+                  <Text variant={TextVariants.small}>{t('modals.copyPaste.appliedStylesHint')}</Text>
                 </div>
               )}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-6">

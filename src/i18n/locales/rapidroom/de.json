@@ -753,6 +753,7 @@
       "saveFailed": "Diese Vorgabe konnte nicht gespeichert werden."
     },
     "copyPaste": {
+      "appliedStylesHint": "Stile bringen alle ihre Einstellungen mit, auch aus ausgeschalteten Gruppen.",
       "groups": {
         "appliedStyles": "Stile und ihre Stärke",
         "defringe": "Farbsäume entfernen",
