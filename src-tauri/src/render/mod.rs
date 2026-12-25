@@ -14,6 +14,7 @@ pub mod point_color;
 pub mod preview;
 pub mod preview_jpeg;
 pub mod preview_worker;
+mod rapidroom_mask_light;
 pub mod source;
 pub mod text;
 pub mod uniforms;

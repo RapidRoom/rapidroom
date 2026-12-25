@@ -13,6 +13,12 @@
         "fluorescent": "Fluorescent",
         "flash": "Flash"
       },
+      "maskLight": {
+        "relative": "Relative",
+        "absolute": "Absolute",
+        "relativeTooltip": "Shifts the photo's white balance in this mask",
+        "absoluteTooltip": "Sets the light in this mask in Kelvin, whatever the photo's white balance"
+      },
       "toggleMixerExpanded": "Expanded Color Mixer"
     },
     "curves": {

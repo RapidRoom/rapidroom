@@ -56,6 +56,7 @@ import Slider, { SliderDensityScope, getAdjustmentDensity } from '../../ui/Slide
 import SegmentedControl from '../../ui/SegmentedControl';
 import Input from '../../ui/Input';
 import Button from '../../ui/Button';
+import { maskSectionKeys, withoutMaskLight } from '../../../utils/rapidroom/maskLight';
 import AdjustmentSection from '../../adjustments/AdjustmentSection';
 import ConnectedWaveform from '../editor/ConnectedWaveform';
 import Resizer from '../../ui/Resizer';
@@ -2237,8 +2238,9 @@ function SettingsPanel({
     event.preventDefault();
     event.stopPropagation();
 
-    const sectionKeys = ADJUSTMENT_SECTIONS[sectionName];
-    if (!sectionKeys) return;
+    if (!ADJUSTMENT_SECTIONS[sectionName]) return;
+    const sectionKeys = maskSectionKeys(ADJUSTMENT_SECTIONS[sectionName]);
+    const cleared = (prev: MaskAdjustments) => (sectionName === 'color' ? withoutMaskLight(prev) : prev);
 
     const handleCopy = () => {
       const adjustmentsToCopy: Partial<Adjustments> = {};
@@ -2254,7 +2256,7 @@ function SettingsPanel({
       if (!copiedSectionAdjustments || copiedSectionAdjustments.section !== sectionName) return;
 
       setMaskContainerAdjustments((prev) => ({
-        ...prev,
+        ...cleared(prev),
         ...copiedSectionAdjustments.values,
         activeTools: setToolActive(getActiveTools(prev), sectionName, true),
       }));
@@ -2268,7 +2270,7 @@ function SettingsPanel({
         }
       }
       setMaskContainerAdjustments((prev) => ({
-        ...prev,
+        ...cleared(prev),
         ...resetValues,
         activeTools: setToolActive(getActiveTools(prev), sectionName, true),
       }));

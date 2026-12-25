@@ -60,6 +60,12 @@
         "fluorescent": "Świetlówka",
         "flash": "Lampa błyskowa"
       },
+      "maskLight": {
+        "relative": "Względny",
+        "absolute": "Bezwzględny",
+        "relativeTooltip": "Przesuwa balans bieli zdjęcia w tej masce",
+        "absoluteTooltip": "Ustawia światło w tej masce w kelwinach, niezależnie od balansu bieli zdjęcia"
+      },
       "toggleMixerExpanded": "Rozszerzony mikser kolorów"
     },
     "curves": {

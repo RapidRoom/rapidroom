@@ -1,0 +1,14 @@
+{
+  "id": "733-mask-white-balance",
+  "title": "Set the light of a mask in Kelvin, for photos with mixed light",
+  "category": "feature",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation, idea from Greycard by jessolmstead)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "highlight": "Mixed light: a mask can have its own white balance in Kelvin, which stays put when the photo's white balance changes.",
+  "notes": "RAW photos only. A Relative/Absolute switch and the picker in the mask's White Balance section. Only masks switched to Absolute render differently; every existing edit is unchanged. Where such masks overlap, their lights mix. Older versions ignore the light and keep it in the sidecar."
+}
