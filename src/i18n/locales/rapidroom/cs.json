@@ -801,6 +801,10 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} fotka už neexistuje)",
+        "leftOut_few": "{{message}} ({{count}} fotky už neexistují)",
+        "leftOut_many": "{{message}} ({{count}} fotky už neexistuje)",
+        "leftOut_other": "{{message}} ({{count}} fotek už neexistuje)",
         "photosGone": "{{action}}: fotografie byly přesunuty nebo smazány",
         "stuck": "Teď nelze vrátit zpět: {{action}}",
         "skip": "Přeskočit tento krok",

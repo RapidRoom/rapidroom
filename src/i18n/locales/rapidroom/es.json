@@ -783,6 +783,9 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} foto ya no existe)",
+        "leftOut_many": "{{message}} ({{count}} fotos ya no existen)",
+        "leftOut_other": "{{message}} ({{count}} fotos ya no existen)",
         "photosGone": "{{action}}: las fotos se han movido o eliminado",
         "stuck": "No se puede deshacer ahora: {{action}}",
         "skip": "Omitir este paso",

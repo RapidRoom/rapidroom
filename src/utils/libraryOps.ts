@@ -37,11 +37,12 @@ import { writeKeywords } from '../hooks/useLibraryActions';
 import { findImage } from './imageFlags';
 import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
-import { noteGonePhotos, noteNewPhotos, photosLeft, relocateGonePhotos, waitForMove } from './filterExitUndo';
+import { goneFrom, noteGonePhotos, noteNewPhotos, photosLeft, relocateGonePhotos, waitForMove } from './filterExitUndo';
 import { noteLibraryMetadataSaved } from './libraryMetadataWrites';
 import {
   forgetLibraryChanges,
   forgetUndoneChanges,
+  type LibraryChange,
   NOTHING_STEPPED,
   offerLibraryUndo,
   recordLibraryChange,
@@ -63,6 +64,7 @@ interface UndoableOptions {
   message?: string;
   movesFiles?: boolean;
   passesOn?: boolean;
+  countGone?: LibraryChange['countGone'];
   onError?: (err: unknown) => void;
   /** Runs once the step is recorded, and after each undo and redo: a slow folder takes seconds. */
   refresh?: () => Promise<unknown>;
@@ -78,6 +80,7 @@ export const undoable = async (
     message,
     movesFiles,
     passesOn,
+    countGone,
     onError = reportLibraryError,
     refresh,
   }: UndoableOptions = {},
@@ -100,6 +103,7 @@ export const undoable = async (
       label: name,
       movesFiles,
       passesOn,
+      countGone,
       undo: refreshed(revert),
       redo: refreshed(apply),
     };
@@ -318,7 +322,7 @@ export const assignKeyword = async (paths: string[], keyword: KeywordPath) => {
     i18n.t('library.navigator.actions.assignKeyword', { count: targets.length, name: keyword[keyword.length - 1] }),
     () => writeKeywords(targets, { add: [keyword] }),
     () => writeKeywords(targets, { remove: [keyword] }),
-    { at, passesOn: true },
+    { at, passesOn: true, countGone: goneFrom(() => targets) },
   );
 };
 
@@ -887,6 +891,6 @@ export const setPhotoFlags = async (wanted: Array<{ path: string; flag: ImageFla
     label,
     () => writeFlags(changes),
     () => writeFlags(before),
-    { at, passesOn: true },
+    { at, passesOn: true, countGone: goneFrom(() => names) },
   );
 };

@@ -479,7 +479,9 @@ pub(crate) fn rename_folder_on_disk(path: &str, new_name: &str) -> Result<String
         }
         let new_path = parent.join(new_name);
         fs::rename(p, &new_path).map_err(|e| e.to_string())?;
-        crate::catalog::index::note_paths_moved(&[(p.to_path_buf(), new_path.clone())]);
+        let moved = [(p.to_path_buf(), new_path.clone())];
+        crate::catalog::index::note_paths_moved(&moved);
+        crate::library::rapidroom_batch_undo::follow_moves(&moved);
         Ok(new_path.to_string_lossy().into_owned())
     } else {
         Err("Could not determine parent directory.".to_string())
@@ -520,7 +522,9 @@ pub fn move_folder(
     }
     let _action = crate::library::rapidroom_file_actions::begin(&[source, &target])?;
     fs::rename(source, &target).map_err(|e| e.to_string())?;
-    crate::catalog::index::note_paths_moved(&[(source.to_path_buf(), target.clone())]);
+    let moved = [(source.to_path_buf(), target.clone())];
+    crate::catalog::index::note_paths_moved(&moved);
+    crate::library::rapidroom_batch_undo::follow_moves(&moved);
     let target = target.to_string_lossy().into_owned();
     sync_album_path_changes(&app_handle, None, None, Some((&path, &target)));
     Ok(target)

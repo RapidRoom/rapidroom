@@ -747,6 +747,10 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} фото більше не існує)",
+        "leftOut_few": "{{message}} ({{count}} фото більше не існують)",
+        "leftOut_many": "{{message}} ({{count}} фото більше не існують)",
+        "leftOut_other": "{{message}} ({{count}} фото більше не існує)",
         "photosGone": "{{action}}: фотографії переміщено або видалено",
         "stuck": "Зараз не можна скасувати: {{action}}",
         "skip": "Пропустити цей крок",

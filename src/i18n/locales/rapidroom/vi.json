@@ -725,6 +725,7 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_other": "{{message}} ({{count}} ảnh không còn tồn tại)",
         "photosGone": "{{action}}: ảnh đã bị di chuyển hoặc xóa",
         "stuck": "Hiện không thể hoàn tác: {{action}}",
         "skip": "Bỏ qua bước này",

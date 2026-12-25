@@ -3,10 +3,13 @@ import { invoke } from '@tauri-apps/api/core';
 import type { SelectedImage } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from './adjustments';
 import { clearPersistedHistory, useEditorStore } from '../store/useEditorStore';
+import { batchesOf, markBatchEdit } from './autoSyncBatch';
 import {
   createHistorySnapshot,
+  beginAiCompletion,
   editorDraftWrite,
   loadSavedHistory,
+  recordAiCompletion,
   restoreHistorySnapshot,
   serializeHistory,
   useSavedHistoryStore,
@@ -383,4 +386,22 @@ describe('portable saved History', () => {
       adjustments: quickEdit,
     });
   });
+});
+
+it('an AI result that arrives in the open photo belongs to the paste that asked for it', async () => {
+  const path = '/photos/pasted.NEF';
+  const mark = { id: 7, undone: false };
+  const arrive = (exposure: number) => {
+    const before = beginAiCompletion();
+    useEditorStore.getState().setEditor({ adjustments: { ...before, exposure } });
+    recordAiCompletion(before);
+    return batchesOf(useEditorStore.getState().adjustments, path).batches;
+  };
+  const pasted = { ...INITIAL_ADJUSTMENTS, contrast: 5 };
+  markBatchEdit(pasted, mark);
+  await openPhoto(path, pasted, null);
+  expect(arrive(1)).toEqual([mark]);
+  expect(arrive(2)).toEqual([mark]);
+  edit({ ...useEditorStore.getState().adjustments, contrast: 9 });
+  expect(arrive(3)).toBeUndefined();
 });

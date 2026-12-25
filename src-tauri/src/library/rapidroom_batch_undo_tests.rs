@@ -519,6 +519,34 @@ fn earlier_edits_come_back_when_a_photo_got_a_name_that_was_free_by_then() {
     assert_eq!(shots.read(1)["adjustments"]["exposure"], 2.0);
 }
 
+#[test]
+fn earlier_edits_follow_photos_and_copies_when_their_folder_is_renamed() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("trip");
+    fs::create_dir_all(folder.join("day")).unwrap();
+    let source = folder.join("day/photo.jpg");
+    fs::write(&source, b"photo").unwrap();
+    let paths = ["", "?vc=a1b2c3"].map(|copy| format!("{}{copy}", source.display()));
+    let edits = json!({"version": 1, "adjustments": {"exposure": 1.0}});
+    for path in &paths {
+        fs::write(parse_virtual_path(path).1, edits.to_string()).unwrap();
+    }
+    let mut shots = Shots {
+        _dir: dir,
+        paths: paths.to_vec(),
+    };
+    shots.paste(940, json!({"exposure": 3.0}));
+    let named = folder.with_file_name("named");
+    crate::library::folders::rename_folder_on_disk(&folder.to_string_lossy(), "named").unwrap();
+    let new_place =
+        |path: &String| path.replace(&*folder.to_string_lossy(), &named.to_string_lossy());
+    shots.paths = shots.paths.iter().map(new_place).collect();
+    let undone = swap(940, true);
+    assert_eq!((undone.restored.len(), undone.skipped), (2, 0));
+    assert_eq!(shots.read(0)["adjustments"]["exposure"], 1.0);
+    assert_eq!(shots.read(1)["adjustments"]["exposure"], 1.0);
+}
+
 // Tethering applies its automatic preset through this path, to a photo without a sidecar.
 #[test]
 fn a_batch_applied_preset_is_named_in_the_history_and_can_be_undone() {

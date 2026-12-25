@@ -756,6 +756,8 @@
         "offline": "Frånkopplade"
       },
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} foto finns inte längre)",
+        "leftOut_other": "{{message}} ({{count}} foton finns inte längre)",
         "photosGone": "{{action}}: fotona har flyttats eller tagits bort",
         "stuck": "Kan inte ångras just nu: {{action}}",
         "skip": "Hoppa över steget",

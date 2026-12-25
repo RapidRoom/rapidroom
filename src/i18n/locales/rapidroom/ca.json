@@ -777,6 +777,9 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} foto ja no existeix)",
+        "leftOut_many": "{{message}} ({{count}} fotos ja no existeixen)",
+        "leftOut_other": "{{message}} ({{count}} fotos ja no existeixen)",
         "photosGone": "{{action}}: les fotos s’han mogut o suprimit",
         "stuck": "Ara no es pot desfer: {{action}}",
         "skip": "Omet aquest pas",

@@ -738,6 +738,10 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} nuotraukos nebėra)",
+        "leftOut_few": "{{message}} ({{count}} nuotraukų nebėra)",
+        "leftOut_many": "{{message}} ({{count}} nuotraukos nebėra)",
+        "leftOut_other": "{{message}} ({{count}} nuotraukų nebėra)",
         "photosGone": "{{action}}: nuotraukos buvo perkeltos arba ištrintos",
         "stuck": "Dabar negalima atšaukti: {{action}}",
         "skip": "Praleisti šį žingsnį",
