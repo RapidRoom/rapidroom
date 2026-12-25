@@ -720,9 +720,15 @@
     "duplicates": {
       "photos_one": "{{count}} foto"
     },
+    "review": {
+      "isBlurry": "Sfocata"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: le foto sono state spostate o eliminate"
+        "photosGone": "{{action}}: le foto sono state spostate o eliminate",
+        "stuck": "Impossibile annullare ora: {{action}}",
+        "skip": "Salta questo passaggio",
+        "forget": "Cancella i passaggi annullabili"
       }
     },
     "renameSteps": {

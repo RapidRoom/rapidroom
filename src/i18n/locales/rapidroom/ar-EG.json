@@ -802,9 +802,15 @@
       "valuesDiffer_zero": "لا توجد صور تختلف في التقييم أو العلامة أو التسمية أو النصوص أو الموقع بين RapidRoom و{{app}}.",
       "keepSyncedTooltip": "يقرأ RapidRoom تغييرات هذا الكتالوج كلما كان مغلقًا في Lightroom. ومع إضافة RapidRAW في Lightroom، تُرسل التغييرات التي تُجرى هنا إلى الكتالوج أيضًا."
     },
+    "review": {
+      "isBlurry": "ضبابية"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: الصور اتنقلت أو اتمسحت"
+        "photosGone": "{{action}}: الصور اتنقلت أو اتمسحت",
+        "stuck": "لا يمكن التراجع الآن عن: {{action}}",
+        "skip": "تخطي هذه الخطوة",
+        "forget": "مسح خطوات التراجع"
       }
     },
     "renameSteps": {

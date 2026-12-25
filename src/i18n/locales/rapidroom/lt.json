@@ -709,9 +709,15 @@
       "valuesDiffer_other": "{{count}} nuotraukų RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos.",
       "keepSyncedTooltip": "RapidRoom perima šio katalogo pakeitimus, kai Lightroom jį yra uždaręs. Su RapidRAW papildiniu Lightroom čia atlikti pakeitimai taip pat grįžta į katalogą."
     },
+    "review": {
+      "isBlurry": "Neryški"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: nuotraukos buvo perkeltos arba ištrintos"
+        "photosGone": "{{action}}: nuotraukos buvo perkeltos arba ištrintos",
+        "stuck": "Dabar negalima atšaukti: {{action}}",
+        "skip": "Praleisti šį žingsnį",
+        "forget": "Išvalyti atšaukimo žingsnius"
       }
     },
     "renameSteps": {

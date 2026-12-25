@@ -651,9 +651,15 @@
       "valuesDiffer_other": "사진 {{count}}장의 평점, 플래그, 라벨, 텍스트 또는 위치가 RapidRoom과 {{app}}에서 서로 다릅니다.",
       "keepSyncedTooltip": "Lightroom에서 이 카탈로그가 닫혀 있을 때마다 RapidRoom이 변경 사항을 가져옵니다. Lightroom에 RapidRAW 플러그인을 설치하면 여기서 한 변경도 카탈로그로 돌아갑니다."
     },
+    "review": {
+      "isBlurry": "흐릿함"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: 사진이 이동되었거나 삭제되었습니다"
+        "photosGone": "{{action}}: 사진이 이동되었거나 삭제되었습니다",
+        "stuck": "지금은 실행 취소할 수 없음: {{action}}",
+        "skip": "이 단계 건너뛰기",
+        "forget": "실행 취소 단계 지우기"
       }
     },
     "renameSteps": {

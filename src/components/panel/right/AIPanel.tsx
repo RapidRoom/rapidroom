@@ -67,7 +67,7 @@ import { countPatchesOfType, createSubMask, initialDrawParameters, MAX_BRUSH_SIZ
 import Text from '../../ui/Text';
 import PanelHeader from '../../ui/PanelHeader';
 import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../../types/typography';
-import { useEditorStore } from '../../../store/useEditorStore';
+import { isPictureOpening, refusesNewMask, useEditorStore } from '../../../store/useEditorStore';
 import { useProcessStore } from '../../../store/useProcessStore';
 import AiModelDownloadNotice from '../../ui/AiModelDownloadNotice';
 import { releaseEscapeHandler, usableActivePanel, useUIStore } from '../../../store/useUIStore';
@@ -696,6 +696,7 @@ export default function AIPanel() {
   };
 
   const handleAddAiPatchContainer = (type: Mask) => {
+    if (refusesNewMask()) return;
     const subMask = createMaskLogic(type);
 
     let name: string;
@@ -753,6 +754,7 @@ export default function AIPanel() {
     mode: SubMaskMode = SubMaskMode.Additive,
     insertIndex: number = -1,
   ) => {
+    if (refusesNewMask()) return;
     const subMask = createMaskLogic(type, mode);
     setAdjustments((prev: Adjustments) => ({
       ...prev,
@@ -1486,10 +1488,11 @@ export default function AIPanel() {
 
 function DraggableGridItem({ maskType, isGenerating, onClick }: DraggableGridItemProps) {
   const { t } = useTranslation();
+  const isOpening = useEditorStore(isPictureOpening);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `create-ai-${maskType.type}`,
     data: { type: 'Creation', maskType: maskType.type },
-    disabled: isGenerating,
+    disabled: isGenerating || isOpening,
   });
   return (
     <ToolTile
@@ -1498,7 +1501,7 @@ function DraggableGridItem({ maskType, isGenerating, onClick }: DraggableGridIte
       {...attributes}
       icon={maskType.icon}
       label={formatMaskTypeName(maskType.type)}
-      disabled={maskType.disabled || isGenerating}
+      disabled={maskType.disabled || isGenerating || isOpening}
       dragging={isDragging}
       onClick={onClick}
       data-tooltip={

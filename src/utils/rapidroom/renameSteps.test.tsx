@@ -6,6 +6,7 @@ import { toast } from 'react-toastify';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { editKeywords, useLibraryActions } from '../../hooks/useLibraryActions';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import { reviewPaths, reviewViewId, useReviewStore } from '../../store/useReviewStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
@@ -611,4 +612,59 @@ it('the undo in the message of a rename never takes back another rename', async 
   expect(files()).toEqual(first);
   await undoInMessage(0);
   expect(files()['/p/a']).toBe('photo a');
+});
+
+/** Presses the button of the newest message. */
+const pressToast = () => {
+  const content = vi.mocked(toast).mock.calls.at(-1)![0] as { props: { action: string; onAction: () => void } };
+  content.props.onAction();
+  return content.props.action;
+};
+
+it('a rename that can not be undone can be cleared away, with the older steps that would reach other photos', async () => {
+  flagStep('/p/a');
+  await rename({ a: 'x1' });
+  disk.set('/p/a', 'a new photo');
+  list();
+  await undoLibraryChange();
+  expect(shown().at(-1)).toBe('library.navigator.undo.stuck library.renameSteps.rename 1');
+  expect(pressToast()).toBe('library.navigator.undo.forget');
+  expect(nextLibraryUndo()).toBeNull();
+  expect(flags).toEqual({});
+});
+
+it('a step that moves no files can be skipped alone', async () => {
+  flagStep('/p/a');
+  recordLibraryChange({ label: 'stuck', undo: async () => false, redo: async () => true });
+  await undoLibraryChange();
+  expect(nextLibraryUndo()?.label).toBe('stuck');
+  expect(pressToast()).toBe('library.navigator.undo.skip');
+  await undoLibraryChange();
+  expect(flags).toEqual({ 'photo a': null });
+});
+
+it('renamed and moved photos stay in the review results, also after undo', async () => {
+  useReviewStore.setState({
+    groups: {
+      duplicates: null,
+      culling: [{ reason: 'similar', paths: ['/p/a', '/p/b'], best: '/p/a', scores: { '/p/a': 9, '/p/b': 4 } }],
+    },
+    suggestedRejects: ['/p/b'],
+  });
+  onTestFinished(() => useReviewStore.setState({ groups: { duplicates: null, culling: null }, suggestedRejects: [] }));
+  const before = useReviewStore.getState().groups;
+  await rename({ a: 'x1', b: 'x2' });
+  expect(useReviewStore.getState().groups.culling).toEqual([
+    { reason: 'similar', paths: ['/p/x1', '/p/x2'], best: '/p/x1', scores: { '/p/x1': 9, '/p/x2': 4 } },
+  ]);
+  expect(useReviewStore.getState().suggestedRejects).toEqual(['/p/x2']);
+  expect(reviewPaths(reviewViewId('culling'))).toEqual(['/p/x1', '/p/x2']);
+  await undoLibraryChange();
+  expect(useReviewStore.getState().groups).toEqual(before);
+
+  Object.assign(dates, { a: '2025', b: '2025' });
+  await moveByDate('/p/a', '/p/b');
+  expect(reviewPaths(reviewViewId('culling'))).toEqual(['/lib/2025/a', '/lib/2025/b']);
+  await undoLibraryChange();
+  expect(useReviewStore.getState().groups).toEqual(before);
 });

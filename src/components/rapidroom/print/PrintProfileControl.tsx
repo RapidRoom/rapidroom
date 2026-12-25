@@ -9,6 +9,9 @@ import { DEFAULT_PRINT_PROFILE, PrintProfileOptions } from '../../../utils/rapid
 interface Props {
   value: PrintProfileOptions | null;
   onChange(value: PrintProfileOptions | null): void;
+  /** The profile to offer while none is in use, and where to keep one that was chosen. */
+  lastChosen?: PrintProfileOptions | null;
+  onChosen?(value: PrintProfileOptions): void;
   proof?: boolean;
   disabled?: boolean;
   renderError?: string | null;
@@ -18,15 +21,17 @@ interface Props {
 export default function PrintProfileControl({
   value,
   onChange,
+  lastChosen = null,
+  onChosen,
   proof = false,
   disabled = false,
   renderError,
   selectionGeneration = 0,
 }: Props) {
   const { t } = useTranslation();
-  const [chosen, setChosen] = useState<PrintProfileOptions>(value ?? DEFAULT_PRINT_PROFILE);
+  const [chosen, setChosen] = useState<PrintProfileOptions>(value ?? lastChosen ?? DEFAULT_PRINT_PROFILE);
   const [error, setError] = useState<string | null>(null);
-  const [draftPath, setDraftPath] = useState(value?.profilePath ?? '');
+  const [draftPath, setDraftPath] = useState(chosen.profilePath);
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
   const focused = useRef<Element | null>(null);
@@ -54,6 +59,7 @@ export default function PrintProfileControl({
       await invoke(Invokes.ValidatePrintProfile, { options: next, proof });
       if (id !== request.current) return;
       setChosen(next);
+      onChosen?.(next);
       setDraftPath(next.profilePath);
       if (enable) onChange(next);
       else if (value !== null) onChange(null);

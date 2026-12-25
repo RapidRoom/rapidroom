@@ -718,9 +718,15 @@
     "aiJobs": {
       "taskWithMask": "{{task}} «{{mask}}»"
     },
+    "review": {
+      "isBlurry": "Розмите"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: фотографії переміщено або видалено"
+        "photosGone": "{{action}}: фотографії переміщено або видалено",
+        "stuck": "Зараз не можна скасувати: {{action}}",
+        "skip": "Пропустити цей крок",
+        "forget": "Очистити кроки скасування"
       }
     },
     "renameSteps": {

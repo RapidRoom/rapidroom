@@ -745,9 +745,15 @@
       "valuesDiffer_other": "{{count}} fotek má v RapidRoom a {{app}} různá hodnocení, příznaky, štítky, texty nebo místa.",
       "keepSyncedTooltip": "RapidRoom načte změny tohoto katalogu, kdykoli ho má Lightroom zavřený. S pluginem RapidRAW v Lightroomu se změny provedené zde vracejí i do katalogu."
     },
+    "review": {
+      "isBlurry": "Rozmazané"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: fotografie byly přesunuty nebo smazány"
+        "photosGone": "{{action}}: fotografie byly přesunuty nebo smazány",
+        "stuck": "Teď nelze vrátit zpět: {{action}}",
+        "skip": "Přeskočit tento krok",
+        "forget": "Vymazat kroky zpět"
       }
     },
     "renameSteps": {

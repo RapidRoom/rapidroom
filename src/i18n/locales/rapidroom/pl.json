@@ -741,9 +741,15 @@
       "valuesDiffer_other": "{{count}} zdjęcia ma różne oceny, flagi, etykiety, teksty lub lokalizacje w RapidRoom i {{app}}.",
       "keepSyncedTooltip": "RapidRoom pobiera zmiany z tego katalogu, gdy tylko Lightroom ma go zamkniętego. Z wtyczką RapidRAW w Lightroomie zmiany wprowadzone tutaj również wracają do katalogu."
     },
+    "review": {
+      "isBlurry": "Rozmyte"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: zdjęcia zostały przeniesione lub usunięte"
+        "photosGone": "{{action}}: zdjęcia zostały przeniesione lub usunięte",
+        "stuck": "Teraz nie można cofnąć: {{action}}",
+        "skip": "Pomiń ten krok",
+        "forget": "Wyczyść kroki cofania"
       }
     },
     "renameSteps": {

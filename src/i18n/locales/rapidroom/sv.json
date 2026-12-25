@@ -697,12 +697,18 @@
       "valuesDiffer_other": "{{count}} foton har olika betyg, flaggor, etiketter, texter eller platser i RapidRoom och {{app}}.",
       "keepSyncedTooltip": "RapidRoom hämtar ändringar i den här katalogen när Lightroom har stängt den. Med RapidRAW-tillägget i Lightroom går ändringar som görs här också tillbaka till katalogen."
     },
+    "review": {
+      "isBlurry": "Oskarp"
+    },
     "navigator": {
       "views": {
         "offline": "Frånkopplade"
       },
       "undo": {
-        "photosGone": "{{action}}: fotona har flyttats eller tagits bort"
+        "photosGone": "{{action}}: fotona har flyttats eller tagits bort",
+        "stuck": "Kan inte ångras just nu: {{action}}",
+        "skip": "Hoppa över steget",
+        "forget": "Rensa ångra-steg"
       }
     },
     "duplicates": {

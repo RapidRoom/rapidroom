@@ -5,7 +5,7 @@ use crate::app::settings::AppSettings;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::Value;
 use serde_path_to_error::Segment;
-use std::collections::HashSet;
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 /// Each repair reads all settings again, so after this many a bad value costs its whole key.
@@ -176,15 +176,29 @@ fn display(path: &[Step]) -> String {
 }
 
 /// Logs each unreadable setting once per run; the frontend sends the same one with every save.
+/// The first settings are read before there is a log: the next call names those too.
 pub(crate) fn report(unreadable: &[String]) {
-    static REPORTED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
-    let mut reported = REPORTED.lock().unwrap_or_else(|e| e.into_inner());
-    let reported = reported.get_or_insert_with(HashSet::new);
-    for path in unreadable {
-        if reported.insert(path.clone()) {
-            log::warn!("Could not read the setting {path}; the rest is kept");
-        }
+    static SEEN: Mutex<BTreeMap<String, bool>> = Mutex::new(BTreeMap::new());
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    for path in to_log(&mut seen, unreadable, log::log_enabled!(log::Level::Warn)) {
+        log::warn!("Could not read the setting {path}; the rest is kept");
     }
+}
+
+/// `seen` has each setting with whether it was logged.
+fn to_log(seen: &mut BTreeMap<String, bool>, unreadable: &[String], has_log: bool) -> Vec<String> {
+    for path in unreadable {
+        seen.entry(path.clone()).or_insert(false);
+    }
+    if !has_log {
+        return Vec::new();
+    }
+    let news = seen.iter_mut().filter(|(_, logged)| !**logged);
+    news.map(|(path, logged)| {
+        *logged = true;
+        path.clone()
+    })
+    .collect()
 }
 
 /// The settings a save writes: what the frontend sent, with the value on disk (`previous`) for
@@ -212,4 +226,18 @@ pub(crate) fn from_frontend(
         read_leniently(sent, &kept).map_err(|error| error.to_string())?;
     report(&unreadable);
     Ok(settings)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_setting_read_before_there_is_a_log_is_named_once_there_is_one() {
+        let mut seen = BTreeMap::new();
+        let theme = ["theme".to_string()];
+        assert!(to_log(&mut seen, &theme, false).is_empty());
+        assert_eq!(to_log(&mut seen, &[], true), theme);
+        assert!(to_log(&mut seen, &theme, true).is_empty());
+    }
 }

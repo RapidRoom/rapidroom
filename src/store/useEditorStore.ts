@@ -231,6 +231,16 @@ export const refusesChange = () => {
   toast.info(i18n.t('editor.changeSkippedLoading'), { toastId: 'change-skipped-loading' });
   return true;
 };
+/** The picture itself is not there yet: a mask can be neither placed nor computed. */
+export const isPictureOpening = ({ selectedImage }: Pick<EditorState, 'selectedImage'>) =>
+  selectedImage?.isReady === false;
+
+/** True, with a message, for a new mask that has to wait for the picture. */
+export const refusesNewMask = () => {
+  if (!isPictureOpening(useEditorStore.getState())) return false;
+  toast.info(i18n.t('editor.changeSkippedLoading'), { toastId: 'change-skipped-loading' });
+  return true;
+};
 const MAX_HISTORY = 50;
 const MAX_STORED_HISTORIES = 20;
 const ORIGIN_STEP = 'origin';

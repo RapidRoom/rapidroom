@@ -8,7 +8,9 @@ import { TextColors, TextVariants, TextWeights } from '../../../types/typography
 import { Invokes } from '../../../types/invokes';
 import { IptcFields, IptcLocation } from '../../../types/organize';
 import { bumpMetaRevision, useOrganizeStore } from '../../../store/useOrganizeStore';
+import { photosLeft } from '../../../utils/filterExitUndo';
 import { reportLibraryError, undoable } from '../../../utils/libraryOps';
+import { NOTHING_STEPPED } from '../../../utils/libraryUndo';
 import { guardOfflineCommand } from '../../../utils/offlinePolicy';
 import { askedAt, namesNow } from '../../../utils/rapidroom/pendingValues';
 
@@ -89,8 +91,13 @@ const restoreWrites = (paths: Array<string>, before: Array<FieldValues>, fields:
 };
 
 const writeMeta = async (writes: Array<MetaWrite>) => {
+  const left = new Set(await photosLeft(writes.flatMap(({ paths }) => paths)));
+  if (left.size === 0) return NOTHING_STEPPED;
   try {
-    for (const { paths, patch } of writes) await invoke(Invokes.SetMetaForPaths, { paths, patch });
+    for (const write of writes) {
+      const paths = write.paths.filter((path) => left.has(path));
+      if (paths.length > 0) await invoke(Invokes.SetMetaForPaths, { paths, patch: write.patch });
+    }
   } finally {
     bumpMetaRevision();
   }
@@ -111,7 +118,7 @@ const applyMetaPatch = async (wanted: Array<string>, patch: IptcFields, label: s
     label,
     () => writeMeta([{ paths, patch }]),
     () => writeMeta(restoreWrites(paths, before, patchedFields(patch))),
-    { at },
+    { at, passesOn: true },
   );
 };
 

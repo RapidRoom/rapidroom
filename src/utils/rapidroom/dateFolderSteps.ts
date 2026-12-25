@@ -34,6 +34,7 @@ export const recordDateMove = (
   let moves = moved;
   let notes = merged;
   let created = first.foldersToCreate;
+  let isNameTaken = false;
   let stamps = photoStamps(Object.values(moves));
 
   /** The photos that can't go back. Half of a RAW+JPEG pair holds back the other half. */
@@ -53,6 +54,7 @@ export const recordDateMove = (
 
   const undo = async () => {
     const { left, stays } = await findLeft(await stamps);
+    isNameTaken = left.some((photo) => photo.isNameTaken);
     const free = Object.entries(moves).filter(([, path]) => !stays(path));
     const back = await sendBack(free, notes);
     const refused = free.filter(([, path]) => !back.has(path));
@@ -107,6 +109,7 @@ export const recordDateMove = (
       return i18n.t('library.renameSteps.moveByDate', { count: Object.keys(moves).length });
     },
     movesFiles: true,
+    leavesNamesFree: () => !isNameTaken,
     undo,
     redo,
   };

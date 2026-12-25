@@ -1,0 +1,74 @@
+//! Where a photo is now (#980). AI jobs, tagging and the denoise queue know a photo by the path it had
+//! when they were started, and write to it minutes later.
+
+use crate::library::rapidroom_file_actions::begin_photo;
+use crate::library::sidecars::parse_virtual_path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+/// Every rename and move of this session, of photos and of folders.
+static MOVES: Mutex<Vec<HashMap<PathBuf, PathBuf>>> = Mutex::new(Vec::new());
+
+fn moves() -> MutexGuard<'static, Vec<HashMap<PathBuf, PathBuf>>> {
+    MOVES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Called while the file action that moved the photos still holds their folders.
+pub(crate) fn note(moved: &[(PathBuf, PathBuf)]) {
+    if !moved.is_empty() {
+        moves().push(moved.iter().cloned().collect());
+    }
+}
+
+/// The moment at which a job got its paths.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Since(usize);
+
+pub(crate) fn now() -> Since {
+    Since(moves().len())
+}
+
+impl Since {
+    pub fn path_now(self, path: &str) -> String {
+        let (file, copy) = match path.split_once("?vc=") {
+            Some((file, copy)) => (file, Some(copy)),
+            None => (path, None),
+        };
+        let mut now = PathBuf::from(file);
+        for moved in &moves()[self.0..] {
+            let found = now.ancestors().find_map(|part| moved.get_key_value(part));
+            if let Some((from, to)) = found {
+                now = match now.strip_prefix(from) {
+                    Ok(rest) if rest != Path::new("") => to.join(rest),
+                    _ => to.clone(),
+                };
+            }
+        }
+        let now = now.to_string_lossy();
+        copy.map_or_else(|| now.to_string(), |copy| format!("{now}?vc={copy}"))
+    }
+
+    /// Runs `write` with the photo's path of now, and keeps renames and moves away from it until then.
+    /// `None` when the photo or virtual copy is gone: a write would leave a lone sidecar behind.
+    pub fn write<R>(
+        self,
+        path: &str,
+        write: impl FnOnce(&str) -> Result<R, String>,
+    ) -> Result<Option<R>, String> {
+        loop {
+            let now = self.path_now(path);
+            let (source, sidecar) = parse_virtual_path(&now);
+            let _action = begin_photo(&source, &source)?;
+            if self.path_now(path) != now {
+                continue;
+            }
+            let is_there = source.exists() && (!now.contains("?vc=") || sidecar.exists());
+            return is_there.then(|| write(&now)).transpose();
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "rapidroom_moved_photos_tests.rs"]
+mod tests;

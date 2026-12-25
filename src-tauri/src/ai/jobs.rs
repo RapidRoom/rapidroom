@@ -20,6 +20,7 @@ use crate::decode::image_loader::prepare_base_image;
 use crate::effects::maps::{EffectMapKind, is_map_reference, is_map_valid_for};
 use crate::export::tasks::ensure_export_not_cancelled;
 use crate::library::rapidroom_history;
+use crate::library::rapidroom_moved_photos::{self as moved_photos, Since};
 use crate::library::sidecars::parse_virtual_path;
 use crate::masks::generation::build_mask_source;
 
@@ -489,6 +490,7 @@ struct Queue {
     requeue_processing: bool,
     attempts: HashMap<String, u32>,
     status: AiJobsStatus,
+    app_handle: Option<AppHandle>,
 }
 
 enum Outcome {
@@ -565,6 +567,46 @@ fn emit_pending_change(
             "ai-jobs-pending",
             json!({ "added": added, "removed": removed, "resolved": resolved }),
         );
+    }
+}
+
+/// The jobs of photos that got another name or folder go along.
+pub fn follow_moves(moves: &[(PathBuf, PathBuf)]) {
+    let mut queue = queue();
+    let before = moved_photos::now();
+    moved_photos::note(moves);
+    let now = |path: &String| before.path_now(path);
+    let (mut added, mut removed) = (Vec::new(), Vec::new());
+    for path in &mut queue.pending {
+        let new = now(path);
+        if new != *path {
+            added.push(new.clone());
+            removed.push(std::mem::replace(path, new));
+        }
+    }
+    queue.reserved = queue.reserved.iter().map(now).collect();
+    // What a deferred job waits for is made for the old path and doesn't help it any more.
+    queue.deferred.retain(|path| now(path) == *path);
+    queue.attempts.retain(|path, _| now(path) == *path);
+    for job in &mut queue.status.failed {
+        job.path = now(&job.path);
+    }
+    let running = queue.processing.clone();
+    queue.processing = running.as_ref().map(now);
+    if let Some(path) = running
+        && queue.processing.as_ref() != Some(&path)
+    {
+        JOBS.interrupt_generation.fetch_add(1, Ordering::SeqCst);
+        cancel_bases(&path, None);
+    }
+    if added.is_empty() {
+        return;
+    }
+    queue.persist();
+    JOBS.wake.notify_one();
+    if let Some(app_handle) = queue.app_handle.clone() {
+        emit_pending_change(&app_handle, &added, &removed, false);
+        emit_status(&app_handle, &mut queue);
     }
 }
 
@@ -651,6 +693,7 @@ pub fn prioritize(app_handle: &AppHandle, path: &str) {
 }
 
 pub fn start_worker(app_handle: AppHandle) {
+    queue().app_handle = Some(app_handle.clone());
     if let Ok(dir) = app_handle.path().app_data_dir() {
         let _ = fs::create_dir_all(&dir);
         let journal_path = dir.join(JOURNAL_FILE);
@@ -667,7 +710,7 @@ pub fn start_worker(app_handle: AppHandle) {
 
     std::thread::spawn(move || {
         loop {
-            let path = {
+            let (path, since) = {
                 let mut queue = queue();
                 let path = loop {
                     if let Some(path) = queue.next_path(open_image_path(&app_handle)) {
@@ -676,7 +719,7 @@ pub fn start_worker(app_handle: AppHandle) {
                     queue = JOBS.wake.wait(queue).unwrap_or_else(|e| e.into_inner());
                 };
                 queue.processing = Some(path.clone());
-                path
+                (path, moved_photos::now())
             };
 
             let generation = JOBS.interrupt_generation.load(Ordering::SeqCst);
@@ -684,7 +727,7 @@ pub fn start_worker(app_handle: AppHandle) {
                 let _lane = JOBS.lane.lock().unwrap_or_else(|e| e.into_inner());
                 // One bad photo must not end the worker: a panic counts as a failed attempt.
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    process_path(&app_handle, &path, Some(generation))
+                    process_path(&app_handle, &path, since, Some(generation))
                 }))
                 .unwrap_or_else(|panic| {
                     let reason = panic
@@ -695,19 +738,22 @@ pub fn start_worker(app_handle: AppHandle) {
                     Err(format!("AI job panicked: {reason}"))
                 })
             };
-            finish_path(&app_handle, &path, result);
+            finish_path(&app_handle, &path, since, result);
         }
     });
 }
 
-fn finish_path(app_handle: &AppHandle, path: &str, result: Result<Outcome, String>) {
+fn finish_path(app_handle: &AppHandle, path: &str, since: Since, result: Result<Outcome, String>) {
     let mut queue = queue();
-    let mut requeue = false;
+    queue.clear_current(path);
+    let now = since.path_now(path);
+    // What was made for the old path, or failed because of it, is looked at again under the new one.
+    let mut requeue = now != path;
+    let path = now.as_str();
     if queue.processing.as_deref() == Some(path) {
         queue.processing = None;
-        requeue = std::mem::take(&mut queue.requeue_processing);
+        requeue |= std::mem::take(&mut queue.requeue_processing);
     }
-    queue.clear_current(path);
     let Some(pos) = queue.pending.iter().position(|p| p == path) else {
         emit_status(app_handle, &mut queue);
         return;
@@ -845,13 +891,14 @@ pub fn ensure_ready(
     path: &str,
     cancelled: &AtomicBool,
 ) -> Result<(), String> {
+    let since = moved_photos::now();
     let result = {
         let _lane = JOBS.lane.lock().unwrap_or_else(|e| e.into_inner());
         loop {
             if let Err(error) = ensure_export_not_cancelled(cancelled) {
                 break Err(error);
             }
-            let result = process_path(app_handle, path, None);
+            let result = process_path(app_handle, path, since, None);
             if !matches!(result, Ok(Outcome::Deferred)) {
                 break result;
             }
@@ -859,7 +906,7 @@ pub fn ensure_ready(
         }
     };
     if result.is_ok() {
-        finish_path(app_handle, path, Ok(Outcome::Finished));
+        finish_path(app_handle, path, since, Ok(Outcome::Finished));
     }
     result.map(|_| ())
 }
@@ -917,6 +964,7 @@ struct JobRun {
 fn process_path(
     app_handle: &AppHandle,
     path: &str,
+    since: Since,
     interrupt_generation: Option<u64>,
 ) -> Result<Outcome, String> {
     let (source_path, sidecar_path) = parse_virtual_path(path);
@@ -935,7 +983,9 @@ fn process_path(
     )?;
 
     if !run.results.sub_masks.is_empty() || !run.results.maps.is_empty() {
-        commit_results(app_handle, path, &source_id, run.results)?;
+        since.write(path, |path| {
+            commit_results(app_handle, path, &source_id, run.results)
+        })?;
     }
 
     if run.generated_any {
@@ -943,7 +993,7 @@ fn process_path(
         crate::library::thumbnails::add_to_thumbnail_queue(&state, 1, app_handle);
         let settings = crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
         crate::library::thumbnails::regenerate_thumbnails(
-            std::iter::once(path.to_string()),
+            std::iter::once(since.path_now(path)),
             app_handle,
             &settings,
             true,
@@ -1433,3 +1483,27 @@ pub async fn retry_failed_ai_jobs(app_handle: AppHandle) {
 #[cfg(test)]
 #[path = "rapidroom_jobs_bad_parameters_tests.rs"]
 mod bad_parameters_tests;
+
+#[cfg(test)]
+pub(crate) mod tests_support {
+    use super::*;
+
+    /// A path in the real queue; without a worker nothing takes it out.
+    pub struct Waiting;
+
+    pub fn wait_in_queue(path: &str) -> Waiting {
+        queue().pending.push_back(path.to_string());
+        Waiting
+    }
+
+    impl Waiting {
+        pub fn paths_in(self, folder: &Path) -> Vec<String> {
+            let mut queue = queue();
+            let (found, others) = std::mem::take(&mut queue.pending)
+                .into_iter()
+                .partition(|path| Path::new(path).starts_with(folder));
+            queue.pending = others;
+            Vec::from_iter::<VecDeque<String>>(found)
+        }
+    }
+}

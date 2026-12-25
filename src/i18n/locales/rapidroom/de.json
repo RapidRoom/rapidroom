@@ -688,9 +688,15 @@
       "valuesDiffer_other": "{{count}} Fotos haben in RapidRoom und {{app}} unterschiedliche Bewertungen, Markierungen, Farbmarkierungen, Texte oder Orte.",
       "keepSyncedTooltip": "RapidRoom übernimmt Änderungen an diesem Katalog, sobald Lightroom ihn geschlossen hat. Mit dem RapidRAW-Plug-in in Lightroom gehen Änderungen von hier auch zurück in den Katalog."
     },
+    "review": {
+      "isBlurry": "Unscharf"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}}: Die Fotos wurden verschoben oder gelöscht"
+        "photosGone": "{{action}}: Die Fotos wurden verschoben oder gelöscht",
+        "stuck": "Lässt sich gerade nicht rückgängig machen: {{action}}",
+        "skip": "Schritt überspringen",
+        "forget": "Rückgängig-Schritte löschen"
       }
     },
     "renameSteps": {

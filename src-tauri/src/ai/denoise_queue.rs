@@ -857,6 +857,7 @@ pub async fn run(
     options: Options,
     app: AppHandle,
 ) -> Result<Summary, String> {
+    let since = crate::library::rapidroom_moved_photos::now();
     let state = app.state::<AppState>();
     let Some(job) = state.denoise_jobs.start(job_id, Some(event_sink(&app))) else {
         return Ok(Summary {
@@ -916,6 +917,7 @@ pub async fn run(
             }
             let mut summary = Summary::default();
             for (index, path) in paths.iter().enumerate() {
+                let now = since.path_now(path);
                 if job.is_cancelled() {
                     summary.cancelled = true;
                     break;
@@ -924,7 +926,7 @@ pub async fn run(
                     "denoise-queue-progress",
                     json!({"current":index+1,"total":paths.len(),"path":path,"summary":summary}),
                 );
-                let result = (|| {
+                let run_now = |path: &str| {
                     let (source, _) = parse_virtual_path(path);
                     let recipe_context = if rendered_raw(&source, &ident) {
                         Some(RecipeContext::for_source(path, &frozen_settings)?)
@@ -953,7 +955,13 @@ pub async fn run(
                             )
                         },
                     )
-                })();
+                };
+                let mut result = run_now(&now);
+                // Renamed or moved meanwhile: the result belongs to the file under its new name.
+                let renamed = since.path_now(path);
+                if result.is_err() && renamed != now && !job.is_cancelled() {
+                    result = run_now(&renamed);
+                }
                 match result {
                     Ok((output, skipped)) => {
                         if skipped {
@@ -969,13 +977,14 @@ pub async fn run(
                     }
                     Err(e) => {
                         summary.failed += 1;
-                        let (_, sidecar) = parse_virtual_path(path);
-                        let _ = mutate(&sidecar, |v| {
-                            let mut q = queue(v)?;
-                            q["last_error"] =
-                                json!({"message":e,"at":chrono::Utc::now().to_rfc3339()});
-                            v["denoise"] = q;
-                            Ok(())
+                        let _ = since.write(path, |path| {
+                            mutate(&parse_virtual_path(path).1, |v| {
+                                let mut q = queue(v)?;
+                                q["last_error"] =
+                                    json!({"message":e,"at":chrono::Utc::now().to_rfc3339()});
+                                v["denoise"] = q;
+                                Ok(())
+                            })
                         });
                         summary.errors.push(format!("{path}: {e}"));
                     }

@@ -721,9 +721,15 @@
       "valuesDiffer_other": "{{count}} photos ont des notes, marqueurs, libellés, textes ou lieux différents dans RapidRoom et {{app}}.",
       "keepSyncedTooltip": "RapidRoom reprend les modifications de ce catalogue dès que Lightroom l’a fermé. Avec le module RapidRAW dans Lightroom, les modifications faites ici reviennent aussi dans le catalogue."
     },
+    "review": {
+      "isBlurry": "Floue"
+    },
     "navigator": {
       "undo": {
-        "photosGone": "{{action}} : les photos ont été déplacées ou supprimées"
+        "photosGone": "{{action}} : les photos ont été déplacées ou supprimées",
+        "stuck": "Impossible à annuler pour le moment : {{action}}",
+        "skip": "Ignorer cette étape",
+        "forget": "Effacer les étapes d’annulation"
       }
     },
     "renameSteps": {

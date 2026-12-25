@@ -36,7 +36,7 @@ import { refreshAlbumTree } from './albums';
 import { writeKeywords } from '../hooks/useLibraryActions';
 import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
-import { noteGonePhotos, noteNewPhotos, relocateGonePhotos, waitForMove } from './filterExitUndo';
+import { noteGonePhotos, noteNewPhotos, photosLeft, relocateGonePhotos, waitForMove } from './filterExitUndo';
 import { noteLibraryMetadataSaved } from './libraryMetadataWrites';
 import {
   forgetLibraryChanges,
@@ -44,6 +44,7 @@ import {
   NOTHING_STEPPED,
   offerLibraryUndo,
   recordLibraryChange,
+  showGoneToast,
   whileUndoWaits,
 } from './libraryUndo';
 import { moveWithEdits } from './rapidroom/moveWithEdits';
@@ -60,6 +61,7 @@ interface UndoableOptions {
   record?: boolean;
   message?: string;
   movesFiles?: boolean;
+  passesOn?: boolean;
   onError?: (err: unknown) => void;
   /** Runs once the step is recorded, and after each undo and redo: a slow folder takes seconds. */
   refresh?: () => Promise<unknown>;
@@ -69,7 +71,15 @@ export const undoable = async (
   label: string | (() => string),
   apply: () => Promise<unknown>,
   revert: () => Promise<unknown>,
-  { at = askedAt(), record = true, message, movesFiles, onError = reportLibraryError, refresh }: UndoableOptions = {},
+  {
+    at = askedAt(),
+    record = true,
+    message,
+    movesFiles,
+    passesOn,
+    onError = reportLibraryError,
+    refresh,
+  }: UndoableOptions = {},
 ) => {
   const refreshed = (step: () => Promise<unknown>) => async () => {
     const outcome = await step();
@@ -77,11 +87,18 @@ export const undoable = async (
     return outcome;
   };
   try {
-    if ((await apply()) === false) return false;
+    const outcome = await apply();
+    if (outcome === false) return false;
     if (!record) return true;
+    const name = typeof label === 'string' ? label : label();
+    if (outcome === NOTHING_STEPPED) {
+      showGoneToast({ label: name });
+      return false;
+    }
     const change = {
-      label: typeof label === 'string' ? label : label(),
+      label: name,
       movesFiles,
+      passesOn,
       undo: refreshed(revert),
       redo: refreshed(apply),
     };
@@ -301,7 +318,7 @@ export const assignKeyword = async (paths: string[], keyword: KeywordPath) => {
     i18n.t('library.navigator.actions.assignKeyword', { count: targets.length, name: keyword[keyword.length - 1] }),
     () => writeKeywords(targets, { add: [keyword] }),
     () => writeKeywords(targets, { remove: [keyword] }),
-    { at },
+    { at, passesOn: true },
   );
 };
 
@@ -835,7 +852,10 @@ export const rescanFolder = (path: string) =>
     .then(() => navigatorActions()?.refreshTrees())
     .catch(reportLibraryError);
 
-const writeFlags = async (changes: Array<{ path: string; flag: ImageFlag | null }>) => {
+const writeFlags = async (wanted: Array<{ path: string; flag: ImageFlag | null }>) => {
+  const left = new Set(await photosLeft(wanted.map(({ path }) => path)));
+  const changes = wanted.filter(({ path }) => left.has(path));
+  if (changes.length === 0) return NOTHING_STEPPED;
   const groups = new Map<ImageFlag | null, string[]>();
   changes.forEach(({ path, flag }) => groups.set(flag, [...(groups.get(flag) ?? []), path]));
   for (const [flag, paths] of groups) {
@@ -864,6 +884,6 @@ export const setPhotoFlags = async (wanted: Array<{ path: string; flag: ImageFla
     label,
     () => writeFlags(changes),
     () => writeFlags(before),
-    { at },
+    { at, passesOn: true },
   );
 };

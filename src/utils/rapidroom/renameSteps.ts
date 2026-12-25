@@ -5,6 +5,7 @@ import { toast } from 'react-toastify';
 import UndoToast from '../../components/ui/UndoToast';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import { followReviewPaths } from '../../store/useReviewStore';
 import { useUIStore } from '../../store/useUIStore';
 import { followProjectRename, photoEditorImage } from '../../store/videoIntegration';
 import { Invokes } from '../../types/invokes';
@@ -62,6 +63,7 @@ const followRename = async (outcome: RenameOutcome, release: () => void) => {
   const oldPaths = outcome.images.map(({ from }) => from);
   const movedImages = new Set(oldPaths);
   moveSyncSources(mapPath);
+  followReviewPaths(mapPath);
   dropFilterExitUndo();
   noteGonePhotos(oldPaths);
   noteNewPhotos(outcome.images.map(({ to }) => to));
@@ -117,6 +119,7 @@ const forward = new WeakSet<LibraryChange>();
 
 export const recordRename = (outcome: RenameOutcome, at?: number, isForward = true) => {
   let done = outcome;
+  let isNameTaken = false;
   let stamps = photoStamps(done.images.filter(isPhoto).map(({ to }) => to));
   const takeBack = async (isUndo: boolean) => {
     const known = await stamps;
@@ -133,6 +136,7 @@ export const recordRename = (outcome: RenameOutcome, at?: number, isForward = tr
         return taken.outcome;
       },
     );
+    isNameTaken = left.some((photo) => photo.isNameTaken);
     const result = settleStep(photoCount(back), left, isUndo);
     if (result === false) {
       const gone = new Set([...back.files, ...back.images].map(({ from }) => from));
@@ -149,6 +153,7 @@ export const recordRename = (outcome: RenameOutcome, at?: number, isForward = tr
       return i18n.t('library.renameSteps.rename', { count: photoCount(done) });
     },
     movesFiles: true,
+    leavesNamesFree: () => !isNameTaken,
     undo: () => takeBack(true),
     redo: () => takeBack(false),
   };
