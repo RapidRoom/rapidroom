@@ -701,6 +701,19 @@ it('a paste and an edit given while an XMP import still waits come before it', a
   expect([disk.get(A)?.exposure, disk.get(B)?.exposure]).toEqual([0.9, 0.3]);
 });
 
+it('an edit made during an XMP import is not lost when a paste on that photo follows', async () => {
+  await open(A, 1000);
+  const pause = await prepareEditorDraftForXmpImport();
+  await open(B, 1000);
+  await act(async () => actions.setAdjustments({ contrast: 9 }));
+  await wait(500);
+  await open(A, 500);
+  await paste(0.3, [B], 10);
+  await act(async () => pause.finish([B].filter((path) => !pause.hasNewerDraft(path))));
+  await wait(5000);
+  expect([disk.get(B)?.exposure, disk.get(B)?.contrast]).toEqual([0.3, 9]);
+});
+
 /** The list shows the new names long before its refresh ends, as with a sort by camera data on a slow share. */
 const mockSlowList = (paths: string[]) =>
   useUIStore.setState({
