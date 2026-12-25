@@ -605,7 +605,8 @@ fn still_frame_from_headers<B: RawBytes + ?Sized>(buf: &B) -> Option<((u32, u32)
 const MAX_TIFF_ICC_BYTES: usize = 16 << 20;
 
 /// The ICC profile of a TIFF that the `image` decoder leaves out without a word: it takes no
-/// tag longer than a 32nd of the size of the pixel data.
+/// tag longer than a 32nd of the size of the pixel data. Grey and CMYK files stay without it:
+/// their pixels become RGB, which a profile made for them or a mismatched one would not fit.
 pub(crate) fn skipped_tiff_icc(bytes: &[u8]) -> Option<Vec<u8>> {
     if image::guess_format(bytes).ok()? != image::ImageFormat::Tiff {
         return None;
