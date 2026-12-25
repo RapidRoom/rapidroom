@@ -75,6 +75,18 @@ pub(crate) fn write_thumbnail_pair(
     result
 }
 
+/// Tells the user that the cache can't be written. A folder that is gone was just cleared; it is
+/// made again for the next thumbnail.
+pub(crate) fn report_thumbnail_write_error(
+    app_handle: &AppHandle,
+    path: &str,
+    error: &std::io::Error,
+) {
+    if error.kind() != std::io::ErrorKind::NotFound {
+        emit_thumbnail_cache_setup_error(app_handle, path, &error.to_string());
+    }
+}
+
 pub(crate) type ThumbnailPreload<'a> = (&'a DynamicImage, ThumbnailSourceFingerprint);
 
 pub(crate) fn checked_thumbnail_preload(
@@ -559,9 +571,7 @@ pub(crate) fn generate_single_thumbnail_and_cache_with(
         && fingerprint.matches(&source_path)
     {
         write_thumbnail_pair(&small_path, &small_data, &medium_path, &medium_data)
-            .inspect_err(|error| {
-                emit_thumbnail_cache_setup_error(app_handle, path_str, &error.to_string());
-            })
+            .inspect_err(|error| report_thumbnail_write_error(app_handle, path_str, error))
             .ok()?;
         return Some((
             small_path.to_string_lossy().into_owned(),
