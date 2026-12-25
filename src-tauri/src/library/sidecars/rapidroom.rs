@@ -632,7 +632,7 @@ pub async fn import_matching_xmp_sidecars_in_folder(
                 };
                 let gpu_context = get_or_init_gpu_context(&state, &app_handle_clone).ok();
 
-                imported_paths.par_iter().for_each(|path| {
+                run_batch_workers(imported_paths.iter(), |path| {
                     let generated = generate_single_thumbnail_and_cache(
                         path,
                         &thumbnail_cache_dir,

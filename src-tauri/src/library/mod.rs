@@ -36,6 +36,7 @@ pub mod rapidroom_history;
 pub mod rapidroom_import_batch;
 pub mod rapidroom_lightroom_curves;
 pub mod rapidroom_thumbnails;
+pub mod rapidroom_write_batch;
 pub mod sidecars;
 pub mod starter_presets;
 pub mod tagging;

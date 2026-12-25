@@ -690,10 +690,11 @@ export function useEditorActions() {
       }
       if (otherPaths.length) {
         operations.push(
-          sendBatchEdit(edit, otherPaths, (batch) =>
-            invoke<BatchSidecarResult | undefined>('apply_auto_lens_correction_to_paths', {
-              ...batch,
-            }),
+          sendBatchEdit(
+            edit,
+            otherPaths,
+            (batch) => invoke<BatchSidecarResult | undefined>('apply_auto_lens_correction_to_paths', { ...batch }),
+            true,
           ).then(async (raw) => {
             const { succeeded, failed } = resolveBatchResult(raw, otherPaths);
             if (libraryActivePath && succeeded.includes(libraryActivePath)) {
