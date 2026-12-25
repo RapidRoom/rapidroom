@@ -1,0 +1,14 @@
+{
+  "id": "949-mask-list-outside-scroll",
+  "title": "Masks panel: the mask list stays above the sliders without black areas or content showing above it",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Only the sections below the mask list scroll now; the list is no longer a sticky element inside the scrolling area. In a very short panel the sections keep a minimum height and the whole panel scrolls."
+}

@@ -10,8 +10,11 @@ import { TextColors, TextVariants } from '../../types/typography';
 
 const FOLD_KEY = 'rapidroom.masks.listFolded';
 
-// The sticky frame sits on the panel's scroll container, so it must be that container's child.
-export const PINNED_MASK_LIST_CLASS = 'sticky top-0 z-20 -mx-3 -mt-3 px-3 pt-3 pb-1';
+// The list stays above the sections and only they scroll. It is not `sticky`: WebKit can lose the
+// painted layer of a sticky list, which leaves black areas (#949). Both frames are children of the
+// panel's padded column. If a short panel cannot hold the list and a few sliders, the column scrolls.
+export const PINNED_MASK_LIST_CLASS = 'relative shrink-0 -mx-3 -mt-3 px-3 pt-3 pb-1';
+export const MASK_SECTIONS_CLASS = 'flex-1 min-h-40 overflow-y-auto overflow-x-hidden -mx-3 -mb-3 px-3 pb-3';
 
 const readFolded = () => {
   try {
