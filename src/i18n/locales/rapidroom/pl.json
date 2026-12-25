@@ -810,7 +810,9 @@
       "saveFailed": "Nie udało się zapisać tego presetu."
     },
     "copyPaste": {
+      "appliedStylesHint": "Style przenoszą wszystkie swoje ustawienia, także z wyłączonych grup.",
       "groups": {
+        "appliedStyles": "Style i ich siła",
         "defringe": "Usuwanie obwódek",
         "exposureToneMapper": "Ekspozycja i Mapowanie tonów",
         "tone": "Tony"

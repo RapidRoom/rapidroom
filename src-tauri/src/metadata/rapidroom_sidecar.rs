@@ -746,10 +746,13 @@ pub fn write_sidecar_locked(path: &Path, contents: impl AsRef<[u8]>) -> std::io:
     file_ops::write_file_atomic_unmerged(path, &bytes)
 }
 
-fn metadata_bytes_with_owned_override(
+/// What an edit makes of the photo's Style record (`appliedPreset`); `None` leaves it alone.
+type StyleRecordEdit<'a> = &'a dyn Fn(&Value, &ImageMetadata) -> Option<Value>;
+
+fn metadata_bytes_with_style_record(
     path: &Path,
     metadata: &ImageMetadata,
-    override_owned: Option<(&str, Value)>,
+    edit_styles: StyleRecordEdit,
 ) -> std::io::Result<Vec<u8>> {
     let mut value = serde_json::to_value(metadata).map_err(std::io::Error::other)?;
     if let Ok(bytes) = fs::read(path)
@@ -757,11 +760,8 @@ fn metadata_bytes_with_owned_override(
     {
         preserve_sidecar_owned_fields(&current, value.as_object_mut().unwrap());
     }
-    if let Some((key, field_value)) = override_owned {
-        value
-            .as_object_mut()
-            .unwrap()
-            .insert(key.into(), field_value);
+    if let Some(record) = edit_styles(&value["appliedPreset"], metadata) {
+        value["appliedPreset"] = record;
     }
     serde_json::to_vec_pretty(&value).map_err(std::io::Error::other)
 }
@@ -770,7 +770,7 @@ pub fn metadata_bytes_preserving_owned(
     path: &Path,
     metadata: &ImageMetadata,
 ) -> std::io::Result<Vec<u8>> {
-    metadata_bytes_with_owned_override(path, metadata, None)
+    metadata_bytes_with_style_record(path, metadata, &|_, _| None)
 }
 
 #[cfg(test)]
@@ -1182,7 +1182,7 @@ pub fn update_sidecar_file(
 
 fn update_sidecar_file_inner<R>(
     sidecar_path: &Path,
-    override_owned: Option<(&str, Value)>,
+    edit_styles: StyleRecordEdit,
     update: impl FnOnce(&mut ImageMetadata),
     after_write: impl FnOnce(&ImageMetadata) -> R,
 ) -> Result<(ImageMetadata, R), String> {
@@ -1192,7 +1192,7 @@ fn update_sidecar_file_inner<R>(
     let before = metadata.meta.clone();
     update(&mut metadata);
     crate::metadata::xmp::mark_cleared(&before, &mut metadata.meta);
-    let bytes = metadata_bytes_with_owned_override(sidecar_path, &metadata, override_owned)
+    let bytes = metadata_bytes_with_style_record(sidecar_path, &metadata, edit_styles)
         .map_err(|e| e.to_string())?;
     file_ops::write_file_atomic_unmerged(sidecar_path, &bytes).map_err(|error| {
         format!(
@@ -1212,23 +1212,19 @@ pub fn update_sidecar_file_with<R>(
     update: impl FnOnce(&mut ImageMetadata),
     after_write: impl FnOnce(&ImageMetadata) -> R,
 ) -> Result<(ImageMetadata, R), String> {
-    update_sidecar_file_inner(sidecar_path, None, update, after_write)
+    update_sidecar_file_inner(sidecar_path, &|_, _| None, update, after_write)
 }
 
-/// Like `update_sidecar_file_with`, but atomically clears `appliedPreset` in the same
-/// locked sidecar transaction (used by library reset so an error cannot be swallowed
-/// and an older reset cannot later clear a newer Style).
-pub fn update_sidecar_file_clearing_applied_preset_with<R>(
+/// Like `update_sidecar_file_with`, but edits `appliedPreset` in the same locked sidecar
+/// transaction (used by library reset so an error cannot be swallowed and an older reset
+/// cannot later clear a newer Style).
+pub fn update_sidecar_file_and_styles_with<R>(
     sidecar_path: &Path,
+    edit_styles: impl Fn(&Value, &ImageMetadata) -> Option<Value>,
     update: impl FnOnce(&mut ImageMetadata),
     after_write: impl FnOnce(&ImageMetadata) -> R,
 ) -> Result<(ImageMetadata, R), String> {
-    update_sidecar_file_inner(
-        sidecar_path,
-        Some(("appliedPreset", Value::Null)),
-        update,
-        after_write,
-    )
+    update_sidecar_file_inner(sidecar_path, &edit_styles, update, after_write)
 }
 
 /// The body of `sidecar::update_primary_metadata`: a locked, owned-field-preserving update.

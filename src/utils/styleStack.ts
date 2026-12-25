@@ -1,5 +1,5 @@
 import type { Preset } from '../types/editor';
-import { normalizeLoadedAdjustments, type Adjustments } from './adjustments';
+import { COPYABLE_ADJUSTMENT_KEYS, normalizeLoadedAdjustments, type Adjustments } from './adjustments';
 import { sameAdjustmentValue } from './editHistory';
 import { mixPresetAdjustments } from './presetAmount';
 
@@ -15,7 +15,7 @@ export interface StyleEntry {
 }
 
 type Segment = string | { id: string; fallback: unknown };
-interface ManualOverride {
+export interface ManualOverride {
   path: Segment[];
   value?: unknown;
   remove?: boolean;
@@ -225,4 +225,110 @@ export function migrateAppliedStyle(
     overrides: [],
     result: current,
   };
+}
+
+const isMaskOfStyles = (entries: StyleEntry[]) => {
+  const ids = new Set(entries.flatMap(({ adjustments }) => adjustments.masks?.map((mask) => mask.id) ?? []));
+  return ({ path: [key, mask] }: ManualOverride) => key === 'masks' && object(mask) && ids.has(mask.id);
+};
+
+/** The photo's own edits, as if it had no Styles. Changes to a Style's own masks belong to that Style. */
+export function withoutStyles(stack: StyleStack): Adjustments {
+  const isStyleMask = isMaskOfStyles(stack.entries);
+  const overrides = stack.overrides.filter((override) => !isStyleMask(override));
+  return composeStyleStack({ ...stack, entries: [], overrides }, { width: 0, height: 0 });
+}
+
+/** What the user changed on top of the Styles, without their own masks: those are no Style's. */
+export function editsAboveStyles({ entries, overrides }: Pick<StyleStack, 'entries' | 'overrides'>): ManualOverride[] {
+  const isStyleMask = isMaskOfStyles(entries);
+  return overrides.filter((override) => override.path[0] !== 'masks' || !!override.order || isStyleMask(override));
+}
+
+const AI_RESULTS = new Set(['maskDataBase64', 'mask_data_base64', 'aiSource']);
+
+/**
+ * Applies another photo's Styles, with their own saved values and Amounts, on top of this photo's
+ * `own` edits, and then `edits`: what the other photo has on top of its Styles. `kept` are this photo's.
+ */
+export function applyStyleEntries(
+  own: Adjustments,
+  entries: StyleEntry[],
+  edits: ManualOverride[],
+  size: { width: number; height: number },
+  kept: ManualOverride[] = [],
+): StyleStack | null {
+  let stack: StyleStack | null = null;
+  const ids = new Map<string, string>();
+  for (const { presetId, name, amount, adjustments } of entries) {
+    if (adjustments.masks?.some((mask) => mask.relativeToImage) && !(size.width > 0 && size.height > 0))
+      throw new Error('Photo dimensions could not be read');
+    stack = changeStyleStack(
+      stack,
+      stack?.result ?? own,
+      { preset: { id: presetId, name, adjustments }, amount },
+      size,
+    );
+    const masks = stack.entries.at(-1)!.adjustments.masks;
+    adjustments.masks?.forEach((mask, index) => {
+      ids.set(mask.id, masks![index].id);
+      mask.subMasks.forEach((sub, subIndex) => ids.set(sub.id, masks![index].subMasks[subIndex].id));
+    });
+  }
+  if (!stack || !(edits.length + kept.length)) return stack;
+  // An AI mask made for the other photo is made again for this one.
+  const adopt = <T>(value: T): T =>
+    value === undefined
+      ? value
+      : JSON.parse(
+          JSON.stringify(value, (key, child) =>
+            AI_RESULTS.has(key) ? undefined : key === 'id' ? (ids.get(child) ?? child) : child,
+          ),
+        );
+  const valueAt = (path: Segment[]) =>
+    path.reduce<unknown>((value, segment) => {
+      if (typeof segment === 'string') return object(value) ? value[segment] : undefined;
+      return Array.isArray(value) ? value.find((item) => object(item) && item.id === segment.id) : undefined;
+    }, own);
+  const overrides = edits.flatMap((edit): ManualOverride[] => {
+    // These values came with the photo's own edits, already fitted to this photo.
+    if (edit.path[0] !== 'masks')
+      return [edit.remove || edit.order ? edit : { ...edit, value: valueAt(edit.path) ?? edit.value }];
+    const last = edit.path.at(-1);
+    if (typeof last === 'string' && AI_RESULTS.has(last)) return [];
+    const path = edit.path.map((part) => (typeof part === 'string' ? part : adopt(part)));
+    return [{ ...edit, path, value: adopt(edit.value), order: edit.order?.map((id) => ids.get(id) ?? id) }];
+  });
+  const next = { ...stack, overrides: [...(JSON.parse(JSON.stringify(overrides)) as ManualOverride[]), ...kept] };
+  return { ...next, result: composeStyleStack(next, size) };
+}
+
+/**
+ * After a paste of `written` that left the photo with `result`: a Style that has no value of its own
+ * left goes. The same as `without_overwritten_styles` in preset_application.rs, for the open photo.
+ */
+export function dropOverwrittenStyles(
+  stack: StyleStack,
+  written: Partial<Adjustments>,
+  result: Adjustments,
+): StyleStack | null {
+  const isWritten = (key: string) => Object.hasOwn(written, key);
+  const entries = stack.entries.filter(({ adjustments }) => {
+    const keys = Object.keys(adjustments).filter((key) => COPYABLE_ADJUSTMENT_KEYS.includes(key));
+    return !keys.length || !keys.every(isWritten);
+  });
+  if (!entries.length) return null;
+  if (entries.length === stack.entries.length) return keepManualStyleEdits(stack, result);
+  const own = Object.keys(written).filter((key) => !entries.some(({ adjustments }) => Object.hasOwn(adjustments, key)));
+  const values = Object.fromEntries(own.map((key) => [key, result[key]]));
+  return keepManualStyleEdits(
+    {
+      ...stack,
+      entries,
+      base: { ...stack.base, ...values },
+      result: { ...stack.result, ...values },
+      overrides: stack.overrides.filter(({ path: [key] }) => typeof key !== 'string' || !own.includes(key)),
+    },
+    result,
+  );
 }

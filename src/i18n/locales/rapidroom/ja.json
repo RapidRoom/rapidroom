@@ -731,7 +731,9 @@
       "saveFailed": "このプリセットを保存できませんでした。"
     },
     "copyPaste": {
+      "appliedStylesHint": "スタイルは、オフのグループも含め、すべての設定を適用します。",
       "groups": {
+        "appliedStyles": "スタイルと適用量",
         "defringe": "フリンジ除去",
         "exposureToneMapper": "露光量とトーンマッパー",
         "tone": "トーン"

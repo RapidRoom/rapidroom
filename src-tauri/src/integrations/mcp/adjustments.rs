@@ -1934,6 +1934,9 @@ mod tests {
             assert!(all.contains(*key));
             assert!(!default_copy.contains(*key));
         }
+        // The list of Styles is copied, but is no adjustment that a tool could set.
+        assert!(!all.contains("appliedStyles"));
+        assert!(default_copy.contains("appliedStyles"));
     }
 
     #[test]

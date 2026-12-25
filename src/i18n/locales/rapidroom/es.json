@@ -794,7 +794,9 @@
       "saveFailed": "No se pudo guardar este ajuste preestablecido."
     },
     "copyPaste": {
+      "appliedStylesHint": "Los estilos llevan todos sus ajustes, también los de grupos desactivados.",
       "groups": {
+        "appliedStyles": "Estilos y sus cantidades",
         "defringe": "Eliminar halos",
         "exposureToneMapper": "Exposición y Mapeador de tonos",
         "tone": "Tonos"

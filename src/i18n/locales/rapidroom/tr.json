@@ -797,7 +797,9 @@
       "title": "Karttan içe aktar"
     },
     "copyPaste": {
+      "appliedStylesHint": "Stiller, kapalı gruplardakiler dahil tüm ayarlarını getirir.",
       "groups": {
+        "appliedStyles": "Stiller ve miktarları",
         "tone": "Ton",
         "defringe": "Saçaklanmayı Gider",
         "exposureToneMapper": "Pozlama ve Ton Eşleyici"

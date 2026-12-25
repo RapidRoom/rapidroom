@@ -768,7 +768,9 @@
       "saveFailed": "Deze voorinstelling kan niet worden opgeslagen."
     },
     "copyPaste": {
+      "appliedStylesHint": "Stijlen nemen al hun instellingen mee, ook uit groepen die uit staan.",
       "groups": {
+        "appliedStyles": "Stijlen en hun hoeveelheid",
         "defringe": "Kleurranden verwijderen",
         "exposureToneMapper": "Belichting & toonmapping",
         "tone": "Toon"

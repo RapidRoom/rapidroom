@@ -20,7 +20,12 @@ import { globalImageCache } from '../../../utils/ImageLRUCache';
 import { modalRoot } from '../../../utils/modalRoot';
 import { startBatchEdit, undoBatchEdit, type BatchEdit } from '../../../utils/rapidroom/batchEdits';
 import { recordRecentPreset } from '../../../utils/rapidroom/recentPresets';
-import { applyStyleToSelection, type StyleEdit } from '../../../utils/rapidroom/batchStyles';
+import {
+  applyStyleToSelection,
+  reportFailures,
+  type BatchStyleControls,
+  type StyleEdit,
+} from '../../../utils/rapidroom/batchStyles';
 import { loadSavedHistory } from '../../../utils/savedHistory';
 
 type BatchDialog =
@@ -51,15 +56,6 @@ function updatePhoto({ path, after }: StyleEdit) {
   }
 }
 
-// Paste and Rust errors name no photo, so list which photos were not changed and why.
-function reportFailures(failed: { path: string; error: string }[]) {
-  if (!failed.length) return;
-  const name = (path: string) => path.split('?vc=')[0].split(/[\\/]/).pop() ?? path;
-  const lines = failed.slice(0, 10).map(({ path, error }) => `${name(path)}: ${error}`);
-  if (failed.length > 10) lines.push(`… +${failed.length - 10}`);
-  toast.error(lines.join('\n'));
-}
-
 const OPENING_ERROR = 'The photo is still opening in the Editor. Try again once it has loaded.';
 
 // Like paste: while the Editor loads a photo it may hold the previous recipe and save it over this write later.
@@ -74,14 +70,14 @@ async function settlePhotoWrites() {
   await waitForPendingEditorSaves();
 }
 
-export async function runBatchStyle(paths: string[], preset: Preset): Promise<void> {
-  if (busy) return;
+/** One batch, with one Undo step. */
+export async function applyBatchStyle(
+  paths: string[],
+  preset: Preset,
+  controls: Pick<BatchStyleControls, 'amount' | 'signal' | 'progress' | 'confirm'>,
+) {
+  if (busy) throw new Error('A Style is being applied to other photos. Try again once that is done.');
   busy = true;
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  const progress = (phase: 'reading' | 'writing', current: number, total: number) =>
-    show({ kind: 'progress', phase, current, total, cancel });
-  progress('reading', 0, paths.length);
   try {
     await settlePhotoWrites();
     const loading = photoStillOpening(paths);
@@ -91,9 +87,7 @@ export async function runBatchStyle(paths: string[], preset: Preset): Promise<vo
       preset,
       i18n.t('batchStyles.history', { name: preset.name }),
       {
-        signal: controller.signal,
-        progress,
-        confirm: (kind, count) => new Promise((answer) => show({ kind, count, answer })),
+        ...controls,
         updated: updatePhoto,
         startWriting: () => {
           step = startBatchEdit('style', paths, false)!;
@@ -105,6 +99,26 @@ export async function runBatchStyle(paths: string[], preset: Preset): Promise<vo
     const result = await applying;
     if (loading && !(result.canceled && !result.succeeded.length && !result.failed.length))
       result.failed.push({ path: loading, error: OPENING_ERROR });
+    if (result.succeeded.length) recordRecentPreset(preset.id);
+    return { result, step: step as BatchEdit | null };
+  } finally {
+    busy = false;
+  }
+}
+
+export async function runBatchStyle(paths: string[], preset: Preset): Promise<void> {
+  if (busy) return;
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  const progress = (phase: 'reading' | 'writing', current: number, total: number) =>
+    show({ kind: 'progress', phase, current, total, cancel });
+  progress('reading', 0, paths.length);
+  try {
+    const { result, step } = await applyBatchStyle(paths, preset, {
+      signal: controller.signal,
+      progress,
+      confirm: (kind, count) => new Promise((answer) => show({ kind, count, answer })),
+    });
     const { succeeded, failed, skipped, canceled } = result;
     if (canceled && !succeeded.length && !failed.length && !skipped) return;
     const message = [
@@ -116,7 +130,6 @@ export async function runBatchStyle(paths: string[], preset: Preset): Promise<vo
       .filter(Boolean)
       .join(' · ');
     if (succeeded.length) {
-      recordRecentPreset(preset.id);
       toast(
         ({ closeToast }) => (
           <UndoToast
@@ -135,7 +148,6 @@ export async function runBatchStyle(paths: string[], preset: Preset): Promise<vo
   } catch (error) {
     toast.error(String(error));
   } finally {
-    busy = false;
     show(null);
   }
 }

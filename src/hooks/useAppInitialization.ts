@@ -14,7 +14,8 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { THEMES, DEFAULT_THEME_ID, ThemeProps } from '../utils/themes';
-import { COPYABLE_ADJUSTMENT_KEYS, PasteMode, withAdjustmentLayout, withNewGroupKeys } from '../utils/adjustments';
+import { PasteMode, withAdjustmentLayout, withNewGroupKeys } from '../utils/adjustments';
+import { DEFAULT_COPIED } from '../utils/rapidroom/pasteStyles';
 import { setLocalUiScale } from '../utils/displayScale';
 import {
   FilterCriteria,
@@ -197,7 +198,7 @@ export const useAppInitialization = ({
           !settings.copyPasteSettings.includedAdjustments ||
           settings.copyPasteSettings.includedAdjustments.length === 0
         ) {
-          settings.copyPasteSettings = { mode: PasteMode.Merge, includedAdjustments: COPYABLE_ADJUSTMENT_KEYS };
+          settings.copyPasteSettings = { mode: PasteMode.Merge, includedAdjustments: DEFAULT_COPIED };
         } else {
           settings.copyPasteSettings.includedAdjustments = withNewGroupKeys(
             settings.copyPasteSettings.includedAdjustments,

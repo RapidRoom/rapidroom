@@ -768,7 +768,9 @@
       "saveFailed": "Det gick inte att spara den här förinställningen."
     },
     "copyPaste": {
+      "appliedStylesHint": "Stilar tar med alla sina inställningar, även från grupper som är av.",
       "groups": {
+        "appliedStyles": "Stilar och deras mängd",
         "defringe": "Ta bort färgfransar",
         "exposureToneMapper": "Exponering och tonmappning",
         "tone": "Ton"

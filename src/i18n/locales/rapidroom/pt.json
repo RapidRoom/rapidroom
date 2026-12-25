@@ -787,7 +787,9 @@
       "saveFailed": "Não foi possível guardar esta predefinição."
     },
     "copyPaste": {
+      "appliedStylesHint": "Os estilos levam todos os seus ajustes, também os de grupos desativados.",
       "groups": {
+        "appliedStyles": "Estilos e suas quantidades",
         "defringe": "Remover franjas",
         "exposureToneMapper": "Exposição e Mapeador de Tons",
         "tone": "Tons"

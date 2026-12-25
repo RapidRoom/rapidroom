@@ -304,8 +304,15 @@ pub fn all_available_adjustments() -> HashSet<String> {
     .collect()
 }
 
+/// What Copy & Paste knows: the adjustments and the photo's list of applied Styles.
+fn copyable_groups() -> HashSet<String> {
+    let mut groups = all_available_adjustments();
+    groups.insert("appliedStyles".to_string());
+    groups
+}
+
 pub fn default_included_adjustments() -> HashSet<String> {
-    let mut defaults = all_available_adjustments();
+    let mut defaults = copyable_groups();
 
     let off_by_default = [
         "crop",
@@ -360,7 +367,7 @@ impl Default for CopyPasteSettings {
         Self {
             mode: PasteMode::Merge,
             included_adjustments: default_included_adjustments(),
-            known_adjustments: all_available_adjustments(),
+            known_adjustments: copyable_groups(),
             auto_sync: false,
         }
     }
@@ -1521,7 +1528,7 @@ fn read_settings_from_disk(app_handle: &AppHandle) -> Result<AppSettings, String
 fn read_settings_from_path(path: &Path) -> Result<AppSettings, String> {
     let mut settings: AppSettings = read_settings_file(path)?;
 
-    let all_current_keys = all_available_adjustments();
+    let all_current_keys = copyable_groups();
     let default_included = default_included_adjustments();
     let mut settings_modified = false;
 
@@ -1585,8 +1592,14 @@ fn read_settings_from_path(path: &Path) -> Result<AppSettings, String> {
             .collect();
 
         if !new_features.is_empty() {
+            // Styles bring all their settings along, also those of groups that the user turned off.
+            let copy_paste = &settings.copy_paste_settings;
+            let is_narrowed = (copy_paste.known_adjustments.intersection(&default_included))
+                .any(|key| !copy_paste.included_adjustments.contains(key));
             for feature in new_features {
-                if default_included.contains(&feature) {
+                if default_included.contains(&feature)
+                    && !(is_narrowed && feature == "appliedStyles")
+                {
                     settings
                         .copy_paste_settings
                         .included_adjustments
@@ -1724,4 +1737,31 @@ fn bom_settings_survive_the_complete_disk_migration() {
     assert_eq!(saved["theme"], "grey");
     assert_eq!(saved["lastRootPath"], "/mnt/offline");
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[cfg(test)]
+#[test]
+fn styles_are_copied_by_default_unless_the_user_had_turned_groups_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    let copies_styles = |included: Vec<&str>| {
+        let known = all_available_adjustments();
+        let settings = serde_json::json!({"copyPasteSettings": {
+            "mode": "merge", "includedAdjustments": included, "knownAdjustments": known
+        }});
+        fs::write(&path, settings.to_string()).unwrap();
+        let read = || read_settings_from_path(&path).unwrap().copy_paste_settings;
+        let first = read().included_adjustments;
+        assert_eq!(read().included_adjustments, first);
+        first.contains("appliedStyles")
+    };
+    let mut defaults = default_included_adjustments();
+    defaults.remove("appliedStyles");
+    let mut all: Vec<&str> = defaults.iter().map(String::as_str).collect();
+    assert!(copies_styles(all.clone()));
+    all.push("masks");
+    assert!(copies_styles(all.clone()));
+    all.retain(|key| *key != "contrast");
+    assert!(!copies_styles(all));
+    assert!(!copies_styles(vec!["temperature", "tint", "whiteBalance"]));
 }
