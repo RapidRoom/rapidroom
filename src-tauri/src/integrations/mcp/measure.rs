@@ -720,10 +720,11 @@ async fn compare(app: &AppHandle, arguments: &Value, state: &Value) -> Result<Va
         {
             return Err("Variant names must be 1–80 characters without control characters".into());
         }
+        let baseline = parameters.clone();
         if let Some(changes) = variant.changes {
             parameters = adjustments::merge_adjustments(parameters, changes)?;
         }
-        adjustments::validate_adjustments(&parameters)?;
+        adjustments::validate_adjustments_with_baseline(&parameters, Some(&baseline))?;
         receipts.push(
             json!({"renderRevision":adjustments::revision_for(&path, &parameters),
             "historyIndex":if historical {history_index} else {None},

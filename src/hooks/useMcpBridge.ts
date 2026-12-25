@@ -409,6 +409,7 @@ export function useMcpBridge(
             const imagePath = await invoke<string>('create_mcp_virtual_copy', {
               path: command.path,
               adjustments: current.adjustments,
+              baseline: current.adjustments,
             });
             let refreshPending = false;
             try {
@@ -534,7 +535,10 @@ export function useMcpBridge(
           const plan = removalId
             ? prepareStyleRemoval(removalId)
             : preparePresetApplication(selected!.preset, command.options?.amount ?? 100);
-          await invoke('validate_mcp_adjustments', { adjustments: plan.application.result });
+          await invoke('validate_mcp_adjustments', {
+            adjustments: plan.application.result,
+            baseline: before.adjustments,
+          });
           if (!plan.isCurrent() || (selected && usePresetCatalog.getState().presets !== selected.snapshot))
             throw new Error(
               'Active image, edit, or preset catalog changed during validation; read the current revision and retry',

@@ -99,7 +99,35 @@ fn opaque(key: &str, value: &str) -> bool {
         || (key == "kind" && matches!(value, "subject" | "sky" | "foreground"))
         || (key == "availability" && matches!(value, "available" | "unavailable" | "unknown"))
         || (key == "presetType" && matches!(value, "style" | "tool"))
+        || (key == "whiteBalanceMode" && matches!(value, "relative" | "absolute"))
+        || (key == "aiDenoiseMethod" && matches!(value, "ai" | "bm3d"))
+        || (key == "monochromeFilm"
+            && matches!(
+                value,
+                "neutral"
+                    | "panchromatic"
+                    | "balanced"
+                    | "orthoPanchromatic"
+                    | "extendedRed"
+                    | "orthochromatic"
+                    | "infrared"
+            ))
     {
+        return true;
+    }
+    if key == "color"
+        && value.len() == 7
+        && value.starts_with('#')
+        && value[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return true;
+    }
+    if matches!(key, "lensMaker" | "lensModel")
+        && !value.is_empty()
+        && value.len() <= 128
+        && bounded(value, value.len(), &mut TextBudget::default()) == value
+    {
+        // A lens name that the usual cleaning leaves alone.
         return true;
     }
 
@@ -158,6 +186,8 @@ fn opaque(key: &str, value: &str) -> bool {
             | "additive"
             | "subtractive"
             | "point"
+            | "spot"
+            | "directional"
             | "parametric"
             | "basic"
             | "agx"
@@ -217,6 +247,21 @@ fn opaque(key: &str, value: &str) -> bool {
             && value.len() <= 128
             && value.bytes().all(|byte| byte.is_ascii_hexdigit());
     }
+    if matches!(
+        key,
+        "lutData" | "fogDepthMap" | "relightNormalMap" | "motionBlurDepthMap"
+    ) {
+        if value.len() > "rrmap:".len()
+            && value.len() <= 256
+            && value.starts_with("rrmap:")
+            && value.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b':' | b'.')
+            })
+        {
+            return true;
+        }
+        return opaque("data", value);
+    }
     if matches!(key, "data" | "maskDataBase64" | "mask_data_base64") {
         let value = match value.split_once(";base64,") {
             Some((
@@ -231,6 +276,24 @@ fn opaque(key: &str, value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'='));
     }
     false
+}
+
+#[cfg(any(feature = "mcp", test))]
+fn collect_structural_keys(value: &Value, keys: &mut std::collections::HashSet<String>) {
+    match value {
+        Value::Object(object) => {
+            for (key, value) in object {
+                keys.insert(key.clone());
+                collect_structural_keys(value, keys);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_structural_keys(item, keys);
+            }
+        }
+        _ => {}
+    }
 }
 
 #[cfg(any(feature = "mcp", test))]
@@ -254,7 +317,18 @@ fn trusted_key(key: &str) -> bool {
         if let Ok(schema) = serde_json::from_str::<Value>(include_str!("../../../rapidroom/adjustment-schema.json"))
             && let Some(parameters) = schema["parameters"].as_object() {
             for key in parameters.keys() { keys.extend(key.split('.').map(str::to_owned)); }
+            collect_structural_keys(&schema["parameters"], &mut keys);
         }
+        for source in [
+            include_str!("../../../src/utils/defaultAdjustments.json"),
+            include_str!("../integrations/mcp/gui_mask_containers.json"),
+            include_str!("../integrations/mcp/gui_sub_masks.json"),
+        ] {
+            if let Ok(value) = serde_json::from_str::<Value>(source) {
+                collect_structural_keys(&value, &mut keys);
+            }
+        }
+        keys.extend("unit refineEdge sectionVisibility viewPoints isLoading sourceVariant depth radius angle elevation cone lightness chroma picked hueShift saturationShift luminanceShift hueRange chromaRange lightnessRange smoothness k1 k2 k3 model radius_scale tca_vr tca_vb tca_poly3 cr cb br bb vig_k1 vig_k2 vig_k3".split_whitespace().map(str::to_owned));
         keys
     }).contains(key)
 }
@@ -427,6 +501,37 @@ pub(crate) fn project_input(value: &mut Value) {
 }
 
 #[cfg(any(feature = "mcp", test))]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EchoField {
+    Name,
+    Prompt,
+}
+#[cfg(any(feature = "mcp", test))]
+impl EchoField {
+    /// The text in an entry with an id. A mask component keeps its prompt in `parameters`.
+    fn of(self, object: &serde_json::Map<String, Value>) -> Option<&str> {
+        match self {
+            Self::Name => object.get("name"),
+            Self::Prompt => object
+                .get("prompt")
+                .or_else(|| object.get("parameters")?.get("prompt")),
+        }
+        .and_then(Value::as_str)
+    }
+    fn set(self, object: &mut serde_json::Map<String, Value>, text: String) {
+        let slot = match self {
+            Self::Name => object.get_mut("name"),
+            Self::Prompt if object.contains_key("prompt") => object.get_mut("prompt"),
+            Self::Prompt => object
+                .get_mut("parameters")
+                .and_then(|parameters| parameters.get_mut("prompt")),
+        };
+        if let Some(slot) = slot {
+            *slot = Value::String(text);
+        }
+    }
+}
+#[cfg(any(feature = "mcp", test))]
 #[derive(Default)]
 pub(crate) struct NameEchoes(std::collections::VecDeque<NameEcho>);
 #[cfg(any(feature = "mcp", test))]
@@ -434,6 +539,7 @@ struct NameEcho {
     path: String,
     revision: String,
     id: String,
+    field: EchoField,
     native_hash: [u8; 32],
     shown: String,
 }
@@ -443,16 +549,19 @@ impl NameEchoes {
         use sha2::Digest;
         sha2::Sha256::digest(name.as_bytes()).into()
     }
-    fn named<'a>(value: &'a Value, out: &mut Vec<(&'a str, &'a str)>) {
+    fn named<'a>(value: &'a Value, out: &mut Vec<(&'a str, EchoField, &'a str)>) {
         match value {
             Value::Object(object) => {
-                if let (Some(id), Some(name)) = (
-                    object.get("id").and_then(Value::as_str),
-                    object.get("name").and_then(Value::as_str),
-                ) && id.len() <= 128
-                    && out.len() < 2048
+                if let Some(id) = object.get("id").and_then(Value::as_str)
+                    && id.len() <= 128
                 {
-                    out.push((id, name));
+                    for field in [EchoField::Name, EchoField::Prompt] {
+                        if let Some(text) = field.of(object)
+                            && out.len() < 2048
+                        {
+                            out.push((id, field, text));
+                        }
+                    }
                 }
                 for value in object.values() {
                     Self::named(value, out);
@@ -474,22 +583,24 @@ impl NameEchoes {
         Self::named(current, &mut native);
         let mut displayed = Vec::new();
         Self::named(shown, &mut displayed);
-        for (id, shown) in displayed {
+        for (id, field, shown) in displayed {
             if shown.len() > FIELD {
                 continue;
             }
-            if let Some((_, raw)) = native.iter().find(|(native_id, _)| *native_id == id)
-                && native
-                    .iter()
-                    .filter(|(native_id, _)| *native_id == id)
-                    .count()
-                    == 1
+            // Copied masks can share an id; the text is known only when all of them agree.
+            let mut texts = native
+                .iter()
+                .filter(|(native_id, native_field, _)| *native_id == id && *native_field == field)
+                .map(|(_, _, raw)| *raw);
+            if let Some(raw) = texts.next()
+                && texts.all(|text| text == raw)
             {
                 let native_hash = Self::hash(raw);
                 if self.0.iter().any(|e| {
                     e.path == path
                         && e.revision == revision
                         && e.id == id
+                        && e.field == field
                         && e.native_hash == native_hash
                         && e.shown == shown
                 }) {
@@ -499,6 +610,7 @@ impl NameEchoes {
                     path: path.into(),
                     revision: revision.into(),
                     id: id.into(),
+                    field,
                     native_hash,
                     shown: shown.into(),
                 });
@@ -511,12 +623,21 @@ impl NameEchoes {
     pub(crate) fn input(&self, value: &mut Value, current: &Value, path: &str, revision: &str) {
         input_names(value, current, Some((self, path, revision)));
     }
-    fn matches(&self, path: &str, revision: &str, id: &str, raw: &str, shown: &str) -> bool {
+    fn matches(
+        &self,
+        path: &str,
+        revision: &str,
+        id: &str,
+        field: EchoField,
+        raw: &str,
+        shown: &str,
+    ) -> bool {
         let hash = Self::hash(raw);
         self.0.iter().any(|e| {
             e.path == path
                 && e.revision == revision
                 && e.id == id
+                && e.field == field
                 && e.native_hash == hash
                 && e.shown == shown
         })
@@ -543,22 +664,38 @@ fn input_names(value: &mut Value, current: &Value, aliases: Option<(&NameEchoes,
     ) {
         match value {
             Value::Object(object) => {
-                if let Some(id) = object.get("id").and_then(Value::as_str)
-                    && current.get("id").and_then(Value::as_str) == Some(id)
-                    && let Some(name) = original.get("name").and_then(Value::as_str)
-                    && (current.get("name").and_then(Value::as_str) == Some(name)
-                        || displayed.get("name").and_then(Value::as_str) == Some(name)
-                        || aliases.is_some_and(|(cache, path, revision)| {
-                            current
-                                .get("name")
-                                .and_then(Value::as_str)
-                                .is_some_and(|raw| cache.matches(path, revision, id, raw, name))
-                        }))
-                    && let Some(name) = current.get("name")
+                if let Some(id) = object.get("id").and_then(Value::as_str).map(str::to_owned)
+                    && current.get("id").and_then(Value::as_str) == Some(id.as_str())
                 {
-                    object.insert("name".into(), name.clone());
+                    for field in [EchoField::Name, EchoField::Prompt] {
+                        let text = |value: &Value| {
+                            value
+                                .as_object()
+                                .and_then(|object| field.of(object))
+                                .map(str::to_owned)
+                        };
+                        if let Some(shown) = text(original)
+                            && let Some(raw) = text(current)
+                            && (raw == shown
+                                || text(displayed).as_deref() == Some(shown.as_str())
+                                || aliases.is_some_and(|(cache, path, revision)| {
+                                    cache.matches(path, revision, &id, field, &raw, &shown)
+                                }))
+                        {
+                            field.set(object, raw);
+                        }
+                    }
                 }
                 for (key, value) in object {
+                    // Any other text that comes back as it was shown was not changed.
+                    if let (Value::String(text), Some(shown), Some(raw)) =
+                        (&mut *value, original[key].as_str(), current[key].as_str())
+                        && !matches!(key.as_str(), "name" | "prompt")
+                        && displayed[key].as_str() == Some(shown)
+                    {
+                        *text = raw.to_owned();
+                        continue;
+                    }
                     names(
                         value,
                         &original[key],
@@ -571,10 +708,15 @@ fn input_names(value: &mut Value, current: &Value, aliases: Option<(&NameEchoes,
             Value::Array(items) => {
                 for (index, item) in items.iter_mut().enumerate() {
                     let id = item.get("id").and_then(Value::as_str);
+                    let same =
+                        |item: &Value| id.is_some() && item.get("id").and_then(Value::as_str) == id;
+                    // Copies can share an id: the one in the same place comes first.
                     let matched = current.as_array().and_then(|items| {
-                        items.iter().position(|item| {
-                            id.is_some() && item.get("id").and_then(Value::as_str) == id
-                        })
+                        if items.get(index).is_some_and(same) {
+                            Some(index)
+                        } else {
+                            items.iter().position(same)
+                        }
                     });
                     let original = &original[index];
                     if let Some(index) = matched {

@@ -54,7 +54,7 @@ export async function adoptVirtualCopy(command: AdoptionRequest, actions: Adopti
     if (now.selectedImage?.path !== command.path || !now.selectedImage.isReady || now.adjustments !== recipe)
       throw new Error('AI copy changed during adoption preflight; retry');
   };
-  await invoke('validate_mcp_adjustments', { adjustments: recipe });
+  await invoke('validate_mcp_adjustments', { adjustments: recipe, baseline: recipe });
   assertCopy();
   // Save the copy's live draft before navigating away, using ordinary autosave.
   // A rejected adoption must still leave that version available to the user.
