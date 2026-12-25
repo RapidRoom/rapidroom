@@ -1,5 +1,6 @@
 import {
   filterExitScope,
+  goneFrom,
   photosLeft,
   restoreLibraryMetadata,
   showFilterExitUndo,
@@ -143,6 +144,7 @@ const recordMetadataChange = (label: string, before: StepSnapshot) => {
   const change: LibraryChange = {
     label,
     passesOn: true,
+    countGone: goneFrom(() => before.keys()),
     undo: () => restoreLibraryMetadata(before),
     redo: () => restoreLibraryMetadata(after),
   };
@@ -991,6 +993,7 @@ export const editKeywords = async (paths: string[], change: KeywordChange, notif
     {
       at,
       passesOn: true,
+      countGone: goneFrom(() => apply.flatMap((write) => write.paths)),
       message: !notify
         ? undefined
         : isAdd

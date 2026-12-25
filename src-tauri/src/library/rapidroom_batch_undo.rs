@@ -420,6 +420,33 @@ pub(crate) fn follow_rename(renamed: &HashMap<String, String>) {
         .collect();
 }
 
+/// The same for moves, and for folders that get another name or place.
+pub(crate) fn follow_moves(moved: &[(PathBuf, PathBuf)]) {
+    let moved: HashMap<&Path, &Path> = moved.iter().map(|(a, b)| (&**a, &**b)).collect();
+    let new_place = |path: &String| {
+        let (file, copy) = path.split_once("?vc=").unwrap_or((path, ""));
+        let part = Path::new(file)
+            .ancestors()
+            .find(|part| moved.contains_key(part))?;
+        let rest = Path::new(file).strip_prefix(part).ok()?;
+        let mut to = moved[part].to_path_buf();
+        // Joining an empty path would add a separator.
+        if !rest.as_os_str().is_empty() {
+            to.push(rest);
+        }
+        let mark = if copy.is_empty() { "" } else { "?vc=" };
+        Some((path.clone(), format!("{}{mark}{copy}", to.display())))
+    };
+    let renamed: HashMap<String, String> = {
+        let batches = batches();
+        let paths = batches.kept.values().flat_map(BTreeMap::keys);
+        paths.filter_map(new_place).collect()
+    };
+    if !renamed.is_empty() {
+        follow_rename(&renamed);
+    }
+}
+
 struct Swapped {
     before: Value,
     after: Value,

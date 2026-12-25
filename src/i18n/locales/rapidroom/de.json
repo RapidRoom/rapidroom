@@ -693,6 +693,8 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} Foto gibt es nicht mehr)",
+        "leftOut_other": "{{message}} ({{count}} Fotos gibt es nicht mehr)",
         "photosGone": "{{action}}: Die Fotos wurden verschoben oder gelöscht",
         "stuck": "Lässt sich gerade nicht rückgängig machen: {{action}}",
         "skip": "Schritt überspringen",

@@ -7,7 +7,7 @@ import { Invokes } from '../../types/invokes';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { bumpMetaRevision, shortcutTargets, useOrganizeStore } from '../../store/useOrganizeStore';
 import { resolveTargetPaths } from '../../hooks/useLibraryActions';
-import { photosLeft } from '../filterExitUndo';
+import { goneFrom, photosLeft } from '../filterExitUndo';
 import { reportLibraryError, undoable } from '../libraryOps';
 import { NOTHING_STEPPED } from '../libraryUndo';
 import { guardOfflineCommand } from '../offlinePolicy';
@@ -60,7 +60,7 @@ export const setLocation = async (gps: Coordinates | null, paths?: string[], mes
       });
       bumpMetaRevision();
     },
-    { at, message, passesOn: true },
+    { at, message, passesOn: true, countGone: goneFrom(() => Object.keys(before)) },
   );
 };
 

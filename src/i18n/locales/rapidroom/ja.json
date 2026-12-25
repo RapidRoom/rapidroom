@@ -673,6 +673,7 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_other": "{{message}}（{{count}} 枚の写真は見つかりません）",
         "photosGone": "{{action}}：写真は移動または削除されています",
         "stuck": "現在取り消せません: {{action}}",
         "skip": "この手順をスキップ",

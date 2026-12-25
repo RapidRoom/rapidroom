@@ -1066,6 +1066,7 @@ fn move_files_locked(
 
     renames.retain(|source, _| moved.iter().any(|(old, _)| old == Path::new(source)));
     crate::catalog::index::note_paths_moved(&moved);
+    crate::library::rapidroom_batch_undo::follow_moves(&moved);
     completed.extend(renames);
     (completed, result)
 }

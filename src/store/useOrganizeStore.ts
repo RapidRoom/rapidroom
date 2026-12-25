@@ -8,6 +8,7 @@ import i18n from 'i18next';
 import { Invokes } from '../types/invokes';
 import { ImageFile } from '../types/library';
 import { CatalogApp, KeywordNode, KeywordSet } from '../types/organize';
+import { goneFrom } from '../utils/filterExitUndo';
 import { expandGroupedPaths } from '../utils/imageGrouping';
 import { askedAt, valuesRead } from '../utils/rapidroom/pendingValues';
 import { useLibraryStore } from './useLibraryStore';
@@ -208,6 +209,7 @@ const startPaintRun = (keyword: KeywordPath, at: number): PaintRun => {
     change: {
       label: i18n.t('library.keywording.painterArmed', { keyword: keywordLabel(keyword) }),
       passesOn: true,
+      countGone: goneFrom(() => run.before.keys()),
       undo: () => writeKeywordBatch(paintWrites(keyword, run.before, run.after)),
       redo: () => writeKeywordBatch(paintWrites(keyword, run.after, run.before)),
     },
