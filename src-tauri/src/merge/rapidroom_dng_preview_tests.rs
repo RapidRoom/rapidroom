@@ -8,7 +8,7 @@ use crate::render::color_space::srgb_transfer;
 fn scene() -> Raster {
     let (width, height) = (960, 640);
     let mut image = Raster::new(width, height, 3);
-    for (i, pixel) in image.data.chunks_exact_mut(3).enumerate() {
+    for (i, pixel) in image.data.as_chunks_mut::<3>().0.iter_mut().enumerate() {
         let (x, y) = ((i % width) / 40, (i / width) / 40);
         let noise =
             |salt: usize| ((x * 73 + y * 151 + x * y * 37 + salt * 59) % 101) as f32 / 100.0;
