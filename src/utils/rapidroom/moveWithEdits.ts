@@ -44,7 +44,8 @@ async function move<T>(
     globalImageCache.deleteWhere((path) => follow(path) !== path);
     return result;
   } finally {
-    release(follow);
-    noteNewNames(follow);
+    const named = moved.map(([, to]) => to);
+    release(follow, named);
+    noteNewNames(follow, named);
   }
 }

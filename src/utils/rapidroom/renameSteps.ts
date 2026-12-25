@@ -14,7 +14,7 @@ import { Invokes } from '../../types/invokes';
 import { refreshAlbumTree } from '../albums';
 import { moveSyncSources } from '../autoSyncBatch';
 import { pathMapper, type RenameOptions, type RenameOutcome } from '../batchRename';
-import { holdEditorSaves } from '../editorAutosave';
+import { flushEditorDraftForImage, holdEditorSaves } from '../editorAutosave';
 import { dropFilterExitUndo, noteGonePhotos, noteNewPhotos, waitForMove } from '../filterExitUndo';
 import { globalImageCache } from '../ImageLRUCache';
 import {
@@ -81,12 +81,27 @@ const followRename = async (outcome: RenameOutcome, release: () => void) => {
       (selectedImage || activeView === 'editor') &&
       useLibraryStore.getState().libraryActivePath === mapPath(clicked);
     const path = [isOpening && clicked, selectedImage?.path].find((open) => open && movedImages.has(open));
+    // Its old name is another photo's now: that one, when chosen, would pass for the open photo and get its edits.
+    if (
+      selectedImage &&
+      movedImages.has(selectedImage.path) &&
+      outcome.images.some(({ to }) => to === selectedImage.path)
+    ) {
+      flushEditorDraftForImage(selectedImage);
+      useEditorStore.getState().setEditor({ selectedImage: null });
+    }
+    // These names can have belonged to other photos.
+    outcome.images.forEach(({ from, to }) => [from, to].forEach((path) => globalImageCache.delete(path)));
     // Renaming from the library must not open the editor.
     if (path) await imageSelectHandler?.(mapPath(path), activeView === 'editor');
+    // Opening it puts the photo into the cache under its old name.
     globalImageCache.deleteWhere((path) => movedImages.has(path));
   };
   await refreshList(outcome.images, async () => {
-    noteNewNames(mapPath);
+    noteNewNames(
+      mapPath,
+      outcome.images.map(({ to }) => to),
+    );
     const { libraryActivePath, multiSelectedPaths, setLibrary } = useLibraryStore.getState();
     setLibrary({
       libraryActivePath: libraryActivePath ? mapPath(libraryActivePath) : null,
@@ -115,7 +130,12 @@ const renameWithEdits = async (paths: string[] | undefined, rename: () => Promis
       return (paths ?? []).map((path) => byFrom.get(path) ?? path);
     });
     follow = pathMapper(outcome);
-    await followRename(outcome, () => release(follow));
+    await followRename(outcome, () =>
+      release(
+        follow,
+        outcome.images.map(({ to }) => to),
+      ),
+    );
     return outcome;
   } finally {
     release(follow);
@@ -201,7 +221,8 @@ const undoThisRename = async (rename: LibraryChange | null) => {
 export const renamePhotos = async (chosen: string[], nameTemplate: string, options: RenameOptions) => {
   try {
     await whileUndoWaits(async (at, now) => {
-      const paths = chosen.map(now);
+      // One that was deleted can have given its name to another of them.
+      const paths = [...new Set(chosen.map(now))];
       const outcome = await carryOut(paths, () =>
         invoke<RenameOutcome>(Invokes.RenameFiles, { nameTemplate, options, paths }),
       );

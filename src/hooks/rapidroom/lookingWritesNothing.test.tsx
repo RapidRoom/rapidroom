@@ -869,6 +869,187 @@ it('a delete confirmed and files pasted after a rename that moved names up go to
   expect([isOpen, deleted, useProcessStore.getState().copiedFilePaths]).toEqual([true, [[RENAMED]], [RENAMED]]);
 });
 
+it.each([
+  { click: A, when: 'before', ms: 1170 },
+  { click: B, when: 'after', ms: 1210 },
+])(
+  'a photo chosen just $when the list shows that it took the name of the open one keeps its own edits',
+  async ({ click, ms }) => {
+    decodeMs = 50;
+    disk.set(A, { ...INITIAL_ADJUSTMENTS, exposure: 1 });
+    disk.set(B, { ...INITIAL_ADJUSTMENTS, exposure: 2 });
+    const images = [
+      { from: B, to: RENAMED },
+      { from: A, to: B },
+    ];
+    mockCommand(Invokes.RenameFiles, () =>
+      after(1000, () => {
+        disk.set(RENAMED, disk.get(B)!);
+        disk.set(B, disk.get(A)!);
+        disk.delete(A);
+        return { files: images, images };
+      }),
+    );
+    const list = () =>
+      after(200, () => useLibraryStore.setState({ imageList: [{ path: B }, { path: RENAMED }] as ImageFile[] }));
+    useUIStore.setState({ libraryRefreshHandler: list, renameTargetPaths: [A, B] });
+    await open(B, 1000);
+    await act(async () => void files.handleSaveRename('B', { groupMode: 'auto', groupSeconds: 1 }));
+    await act(async () => actions.setAdjustments({ contrast: 3 }));
+    await wait(ms);
+    await open(click, 6000);
+    await act(async () => actions.setAdjustments({ contrast: 7 }));
+    await wait(3000);
+    expect([B, RENAMED].map((path) => [disk.get(path)?.exposure, disk.get(path)?.contrast])).toEqual([
+      [1, 7],
+      [2, 3],
+    ]);
+  },
+);
+
+it('"Remove from album" in a dialog open during a rename that moves names up takes out the chosen photo', async () => {
+  mockSlowList([B, RENAMED]);
+  const images = [
+    { from: B, to: RENAMED },
+    { from: A, to: B },
+  ];
+  mockCommand(Invokes.RenameFiles, () => after(1000, () => ({ files: images, images })));
+  mockCommand('paths_on_network_share', () => false);
+  const album = (paths: string[]) => [{ type: 'album' as const, id: 'album', name: 'Album', images: paths }];
+  mockCommand(Invokes.GetAlbumsSnapshot, () => ({ tree: album([B, RENAMED]), revision: 1 }));
+  mockCommand(Invokes.SaveAlbums, (args) => ({ tree: args!.tree, revision: 2 }));
+  useLibraryStore.setState({ activeAlbumId: 'album', albumTree: album([A, B]) });
+  useUIStore.setState({ renameTargetPaths: [A, B] });
+  await act(async () => void files.handleSaveRename('B', { groupMode: 'auto', groupSeconds: 1 }));
+  await act(async () => void files.requestDeletePaths([B]));
+  await wait(6000);
+  await act(async () => void useUIStore.getState().confirmModalState.onSecondary?.());
+  await wait(100);
+  expect(invoke.mock.calls.find(([command]) => command === Invokes.SaveAlbums)?.[1]).toMatchObject({
+    tree: album([B]),
+  });
+});
+
+const renameUp = async () => {
+  mockSlowList([B, RENAMED]);
+  mockCommand(Invokes.RenameFiles, () =>
+    after(1000, () => {
+      const [a, b] = [disk.get(A), disk.get(B)];
+      disk = new Map([
+        [B, a!],
+        [RENAMED, b!],
+      ]);
+      const images = [
+        { from: B, to: RENAMED },
+        { from: A, to: B },
+      ];
+      return { files: images, images };
+    }),
+  );
+  useUIStore.setState({ renameTargetPaths: [A, B] });
+  await act(async () => void files.handleSaveRename('B', { groupMode: 'auto', groupSeconds: 1 }));
+};
+const onDisk = (exposure: number) => ({ ...INITIAL_ADJUSTMENTS, exposure });
+/** All values that the Editor shows in the next `ms`. */
+const shownIn = async (ms: number) => {
+  const values = new Set([shown()]);
+  const stop = useEditorStore.subscribe(({ adjustments }) => values.add(adjustments.exposure));
+  await wait(ms);
+  stop();
+  return [...values];
+};
+
+it('a rename that moves names up never shows the edits of the photo that had the name', async () => {
+  disk = new Map([
+    [A, onDisk(0.1)],
+    [B, onDisk(0.2)],
+  ]);
+  await open(B, 1000);
+  await open(A, 1000);
+  await renameUp();
+  expect(await shownIn(8000)).toEqual([0.1]);
+  expect(useEditorStore.getState().selectedImage?.path).toBe(B);
+});
+
+it('a photo that gets the name of a deleted one never shows the edits of that', async () => {
+  disk = new Map([[A, onDisk(0.1)]]);
+  mockCommand('delete_files_from_disk', () => ({ notTrashed: [] }));
+  await open(A, 1000);
+  await open(B, 1000);
+  await act(async () => void files.executeDelete([A]));
+  await wait(1000);
+  disk.set(A, onDisk(0.2));
+  await open(A, 0);
+  expect(await shownIn(1000)).not.toContain(0.1);
+  expect(shown()).toBe(0.2);
+});
+
+it('a photo clicked while it is being deleted does not stay open', async () => {
+  mockCommand('delete_files_from_disk', () => after(500, () => ({ notTrashed: [], unfinishedRequests: [] })));
+  await open(B, 1000);
+  await act(async () => void files.executeDelete([A]));
+  await open(A, 300);
+  await edit(0.7);
+  await wait(5000);
+  expect([useUIStore.getState().activeView, [...disk.keys()]]).toEqual(['library', []]);
+});
+
+it('the edits that an XMP import holds back stay with their photos when a rename moves names up', async () => {
+  disk = new Map([
+    [A, onDisk(0.1)],
+    [B, onDisk(0.2)],
+  ]);
+  await open(A, 1000);
+  const { finish } = await prepareEditorDraftForXmpImport();
+  await edit(0.6);
+  await open(B, 1000);
+  await edit(0.7);
+  await renameUp();
+  await wait(8000);
+  await act(async () => finish([]));
+  await wait(5000);
+  expect([...disk].map(([path, { exposure }]) => [path, exposure])).toEqual([
+    [B, 0.6],
+    [RENAMED, 0.7],
+  ]);
+});
+
+it('the second of two moves given while a rename moves names up is refused too', async () => {
+  mockCommand(Invokes.MoveFiles, () => ({ moved: {}, error: null }));
+  disk = new Map([A, B].map((path) => [path, onDisk(0)]));
+  await renameUp();
+  const errors: string[] = [];
+  const move = (path: string) =>
+    void transferFiles(JobKind.Move, [path], '/photos/new').catch((err) => errors.push(String(err)));
+  await act(async () => [B, B].forEach(move));
+  await wait(8000);
+  expect(invoke.mock.calls.filter(([command]) => command === Invokes.MoveFiles)).toEqual([]);
+  expect(errors).toEqual([1, 2].map(() => expect.stringContaining('just renamed or moved')));
+});
+
+it.each(['at once', 'in a dialog'])(
+  'deleting a photo again %s while a rename gives its name to another one leaves that alone',
+  async (how) => {
+    mockSlowList([B]);
+    const images = [{ from: A, to: B }];
+    mockCommand(Invokes.RenameFiles, () => after(1000, () => ({ files: images, images })));
+    mockCommand('paths_on_network_share', () => false);
+    mockCommand('delete_files_from_disk', () => ({ notTrashed: [] }));
+    useUIStore.setState({ renameTargetPaths: [A, B] });
+    await act(async () => void files.handleSaveRename('B', { groupMode: 'auto', groupSeconds: 1 }));
+    // B is deleted already, and still in the list.
+    useLibraryStore.setState({ imageList: [{ path: A }, { path: B, flag: ImageFlag.Reject }] as ImageFile[] });
+    if (how === 'at once') await act(async () => void files.executeDelete([B]));
+    else await act(async () => void files.handleDeleteRejected());
+    await wait(100);
+    const { onConfirm } = useUIStore.getState().confirmModalState;
+    await wait(6000);
+    if (how === 'in a dialog') await act(async () => void onConfirm?.());
+    await wait(1000);
+    expect(invoke.mock.calls.filter(([command]) => command === 'delete_files_from_disk')).toEqual([]);
+  },
+);
+
 it('an edit goes with a photo that is renamed when a move of it is refused', async () => {
   mockRename(1000);
   mockCommand(Invokes.MoveFiles, () => ({ moved: {}, error: 'gone' }));
@@ -1112,4 +1293,28 @@ it('the undo of a rating that waits for a move leaves a newer rating alone', asy
   await act(async () => library.handleRate(5, [A], false));
   await wait(5000);
   expect([ratings.get(A), ratings.get(B)]).toEqual([5, 0]);
+});
+
+it('ratings keep their order on a photo that got another name between them', async () => {
+  const C = '/photos/C.ARW';
+  const rated: number[] = [];
+  mockCommand(Invokes.SetRatingForPaths, (args) => {
+    if ((args!.paths as string[]).includes(B)) rated.push(args!.rating as number);
+  });
+  mockCommand(Invokes.ReadPendingValues, () => after(3000, () => [{ path: C, rating: 0 }]));
+  disk = new Map([A, B].map((path) => [path, onDisk(0)]));
+  await renameUp();
+  const list = [B, RENAMED].map((path) => ({ path }));
+  useUIStore.setState({
+    libraryRefreshHandler: () =>
+      after(100, () =>
+        useLibraryStore.setState({ imageList: [...list, { path: C, is_pending: true }] as ImageFile[] }),
+      ),
+  });
+  // The first one also waits for the values of C.
+  await act(async () => library.handleRate(4, [A, C], false));
+  await wait(1500);
+  await act(async () => library.handleRate(1, [B], false));
+  await wait(8000);
+  expect(rated).toEqual([4, 1]);
 });

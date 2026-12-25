@@ -167,11 +167,12 @@ import { useLibraryActions } from './useLibraryActions';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { sendBatchEdit, startBatchEdit } from '../utils/rapidroom/batchEdits';
-import { namesSince } from '../utils/rapidroom/pendingValues';
+import { chosenForDelete } from './useFileOperations';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
 import type { ParseKeys, TFunction } from 'i18next';
 import { nextLibraryRedo, nextLibraryUndo, redoLibraryChange, undoLibraryChange } from '../utils/libraryUndo';
+import { waitForNewName } from '../utils/photoWriteQueue';
 
 const FILE_LABELS = {
   copy: [
@@ -559,6 +560,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
       await Promise.all(
         [...pathsToRefresh].map(async (path) => {
+          // During a rename, the file can be another photo's than the one that is open under this name.
+          await waitForNewName(path);
           const metadata = await invoke<ImportedXmpMetadata>(Invokes.LoadMetadata, { path });
           applyImportedXmpMetadata(path, metadata, pause);
         }),
@@ -1247,9 +1250,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       }
 
       // The menu can stay open while a rename gives these names to other photos.
-      const now = namesSince();
-      const executeDelete: typeof props.executeDelete = (paths, options) =>
-        props.executeDelete(paths.map(now), options);
+      const now = chosenForDelete();
+      const executeDelete: typeof props.executeDelete = (paths, options) => props.executeDelete(now(paths), options);
 
       const copyLabel = fileLabel(t, 'copy', finalSelection);
       const renameLabel = fileLabel(t, 'rename', finalSelection);

@@ -9,6 +9,7 @@ import { Invokes } from '../../types/invokes';
 import { EditedStatus, FlagStatus, type FilterCriteria, type ImageFile, type SortCriteria } from '../../types/library';
 import { LibraryViewMode } from '../../types/settings';
 import { keepLibraryMetadataWrites } from '../libraryMetadataWrites';
+import { RENAMED } from '../photoWriteQueue';
 import { dropWaitingSteps } from './waitingSteps';
 
 // #632: a slow folder lists its photos first and marks those whose rating, flag, label and
@@ -38,7 +39,7 @@ const waitingActions: WaitingAction[] = [];
 // Photos that did not answer; asked again when the folder is opened again or an action needs them.
 const unreadable = new Set<string>();
 /** Actions that wait, with their photos; all photos without `paths`. */
-const queued = new Set<{ paths?: string[]; ended: Promise<void> }>();
+const queued = new Set<{ paths?: string[]; now: (path: string) => string; ended: Promise<void> }>();
 /** When the user asked for the waiting action that runs right now. */
 let actingFor: number | null = null;
 
@@ -133,18 +134,29 @@ const readPending = async () => {
 /** The renames and moves that run. */
 const renaming = new Set<{ covers: (path: string) => boolean; ended: Promise<unknown> }>();
 const renameOf = (paths?: string[]) => [...renaming].find(({ covers }) => !paths || paths.some(covers));
-/** What each rename since the start called the photos. */
-const renames: Array<(path: string) => string> = [];
+/** What each rename since the start called the photos, and all names that it gave. */
+const renames: Array<{ follow: (path: string) => string; named: string[] }> = [];
 
 /** Gives the names that photos have later, for the names they have now. */
 export const namesSince = () => {
   const known = renames.length;
-  return (path: string) => renames.slice(known).reduce((name, follow) => follow(name), path);
+  return (path: string) => renames.slice(known).reduce((name, { follow }) => follow(name), path);
+};
+
+/** The same for photos that are to be moved or deleted. Throws if one is gone and another photo has its name. */
+export const chosenSince = () => {
+  const known = renames.length;
+  const rename = (name: string, { follow, named }: (typeof renames)[number]) => {
+    const next = follow(name);
+    if (next === name && named.includes(name)) throw new Error(RENAMED);
+    return next;
+  };
+  return (paths: string[]) => paths.map((path) => renames.slice(known).reduce(rename, path));
 };
 
 /** What `holdRatings` holds back from now on is meant for the new names. */
-export const noteNewNames = (follow: (path: string) => string) => {
-  renames.push(follow);
+export const noteNewNames = (follow: (path: string) => string, named: string[]) => {
+  renames.push({ follow, named });
 };
 
 /** Ratings, flags and labels given while `rename` runs wait for it, and go to the photos under their new names. */
@@ -226,7 +238,7 @@ export const valuesRead = async (paths: string[]): Promise<string[] | null> => {
  */
 export const runWhenRead = (paths: string[] | undefined, action: (now: (path: string) => string) => void): boolean => {
   const earlier = [...queued].filter(
-    (other) => !paths || !other.paths || other.paths.some((path) => paths.includes(path)),
+    (other) => !paths || !other.paths || other.paths.some((path) => paths.includes(other.now(path))),
   );
   if (actingFor !== null || (earlier.length === 0 && !renameOf(paths) && pendingPaths(paths).length === 0))
     return false;
@@ -249,6 +261,7 @@ export const runWhenRead = (paths: string[] | undefined, action: (now: (path: st
   });
   const entry = {
     paths,
+    now,
     ended: next
       .catch((err) => console.error('Failed to run a waiting library action:', err))
       .finally(() => queued.delete(entry)),

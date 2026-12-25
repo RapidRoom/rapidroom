@@ -48,8 +48,10 @@ interface Hold {
   writes: BufferedWrite[];
   released: Promise<void>;
   follow?: (path: string) => string | null;
+  /** The names that it gave to photos. */
+  named?: string[];
 }
-const RENAMED = 'These photos were just renamed or moved. Check the selection and try again';
+export const RENAMED = 'These photos were just renamed or moved. Check the selection and try again';
 let paused: BufferedWrite[] | null = null;
 const holds = new Set<Hold>();
 const reads = new Set<{ path: string; isOutdated: boolean }>();
@@ -149,6 +151,12 @@ async function waitForPhotoWrite(path: string): Promise<void> {
   }
 }
 
+/** Resolves once no rename, move or delete of the photo is running, without waiting for its writes. */
+export async function waitForNewName(path: string): Promise<void> {
+  const next = () => [...holds].find(({ covers }) => covers(path));
+  for (let hold = next(); hold; hold = next()) await hold.released;
+}
+
 /** Reads a photo's file after its own writes, and again when a write came in during the read. */
 export async function readAfterPhotoWrites<T>(path: string, read: () => Promise<T>): Promise<T> {
   const turn = { path, isOutdated: false };
@@ -176,7 +184,7 @@ const runAgain = (item: BufferedWrite, released?: Hold) => {
  * Keeps new writes of the photos back while a command renames or deletes them; `settled` waits for the
  * running ones and for an earlier rename or delete of the same photos. The release runs them under the
  * path that `follow` gives, or drops them for null. `settled` rejects when that earlier one gave the
- * photos in `given` other names.
+ * photos in `given` other names, or their names to others.
  */
 export function holdPhotoWrites(covers: (path: string) => boolean, given?: string[]) {
   let announce = () => {};
@@ -191,7 +199,8 @@ export function holdPhotoWrites(covers: (path: string) => boolean, given?: strin
   const settle = async () => {
     for (const hold of earlier) {
       await hold.released;
-      const isElsewhere = (path: string) => ![path, null, undefined].includes(hold.follow?.(path));
+      const isElsewhere = (path: string) =>
+        ![path, null, undefined].includes(hold.follow?.(path)) || hold.named?.includes(path);
       // As the backend does for one that waited there: its names can belong to other photos now.
       if (given?.some(isElsewhere)) throw new Error(RENAMED);
     }
@@ -204,9 +213,10 @@ export function holdPhotoWrites(covers: (path: string) => boolean, given?: strin
   for (const read of reads) if (covers(read.path)) read.isOutdated = true;
   return {
     settled: settle(),
-    release: (follow: (path: string) => string | null) => {
+    release: (follow: (path: string) => string | null, named?: string[]) => {
       if (!holds.delete(hold)) return;
       hold.follow = follow;
+      hold.named = named;
       const rename = (item: BufferedWrite) => (item.paths = item.paths.map(follow).filter((path) => path !== null));
       paused?.forEach(rename);
       for (const { writes } of holds) writes.forEach(rename);
