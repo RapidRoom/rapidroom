@@ -7,6 +7,7 @@ use crate::library::sidecars::{ensure_online, parse_virtual_path};
 use crate::metadata::exif_processing::read_exif_for_query;
 use crate::metadata::sidecar::{Gps, ImageMetadata, Meta, still_there, update_sidecar};
 use crate::metadata::xmp::load_shown;
+use crate::video::metadata::dms;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -119,6 +120,26 @@ pub fn exif_gps(exif: &HashMap<String, String>) -> Option<Gps> {
     checked(&Gps { lat, lon, alt })
         .ok()
         .filter(|gps| (gps.lat, gps.lon) != (0.0, 0.0))
+}
+
+/// Some programs write a place only to the XMP inside a JPEG. It is the file's own GPS as well.
+pub fn fill_from_xmp(exif: &mut HashMap<String, String>, packet: &str) {
+    let Some(gps) = crate::metadata::xmp::rapidroom::gps_in(packet)
+        .and_then(|gps| checked(&gps).ok())
+        .filter(|gps| (gps.lat, gps.lon) != (0.0, 0.0))
+    else {
+        return;
+    };
+    let side = |value: f64, sides: [&str; 2]| sides[usize::from(value < 0.0)].to_string();
+    let mut put = |name: &str, value: String| exif.insert(name.to_string(), value);
+    put("GPSLatitude", dms(gps.lat));
+    put("GPSLatitudeRef", side(gps.lat, ["N", "S"]));
+    put("GPSLongitude", dms(gps.lon));
+    put("GPSLongitudeRef", side(gps.lon, ["E", "W"]));
+    if let Some(alt) = gps.alt {
+        put("GPSAltitude", format!("{} m", alt.abs()));
+        put("GPSAltitudeRef", side(alt, ["0", "1"]));
+    }
 }
 
 fn file_gps(metadata: &ImageMetadata, source: &Path, sidecar: &Path) -> Option<Gps> {

@@ -310,9 +310,13 @@ pub fn tiff_rating<R: Read + Seek>(reader: &mut R, base: u64) -> Option<u8> {
     exif_rating
 }
 
-pub fn jpeg_rating<R: Read + Seek>(reader: &mut R, start: u64) -> Option<u8> {
+/// Hands the APP1 segments (EXIF, XMP) of a JPEG to `find` until it returns something.
+fn find_in_jpeg_app1<R: Read + Seek, T>(
+    reader: &mut R,
+    start: u64,
+    mut find: impl FnMut(&[u8]) -> Option<T>,
+) -> Option<T> {
     reader.seek(SeekFrom::Start(start)).ok()?;
-    let mut exif_rating = None;
     for _ in 0..MAX_JPEG_SEGMENTS {
         let mut marker = [0u8; 2];
         reader.read_exact(&mut marker).ok()?;
@@ -334,16 +338,37 @@ pub fn jpeg_rating<R: Read + Seek>(reader: &mut R, start: u64) -> Option<u8> {
         }
         let mut payload = vec![0; len];
         reader.read_exact(&mut payload).ok()?;
-        if let Some(packet) = payload.strip_prefix(b"http://ns.adobe.com/xap/1.0/\0")
-            && let Some(rating) = xmp_rating(packet)
-        {
-            return Some(rating);
-        }
-        if let Some(tiff) = payload.strip_prefix(b"Exif\0\0") {
-            exif_rating = exif_rating.or_else(|| tiff_rating(&mut Cursor::new(tiff), 0));
+        if let Some(found) = find(&payload) {
+            return Some(found);
         }
     }
-    exif_rating
+    None
+}
+
+fn xmp_packet(app1: &[u8]) -> Option<&[u8]> {
+    app1.strip_prefix(b"http://ns.adobe.com/xap/1.0/\0")
+}
+
+pub fn jpeg_rating<R: Read + Seek>(reader: &mut R, start: u64) -> Option<u8> {
+    let mut exif_rating = None;
+    find_in_jpeg_app1(reader, start, |app1| {
+        if let Some(tiff) = app1.strip_prefix(b"Exif\0\0") {
+            exif_rating = exif_rating.or_else(|| tiff_rating(&mut Cursor::new(tiff), 0));
+        }
+        xmp_packet(app1).and_then(xmp_rating)
+    })
+    .or(exif_rating)
+}
+
+/// The XMP inside a JPEG.
+fn jpeg_xmp<B: RawBytes + ?Sized>(file_bytes: &B) -> Option<String> {
+    if *file_bytes.range(0, 2)? != [0xff, 0xd8] {
+        return None;
+    }
+    let mut reader = crate::decode::rapidroom_image_loader::RawReader::new(file_bytes);
+    find_in_jpeg_app1(&mut reader, 2, |app1| {
+        String::from_utf8(xmp_packet(app1)?.to_vec()).ok()
+    })
 }
 
 pub fn bmff_rating<R: Read + Seek>(reader: &mut R) -> Option<u8> {
@@ -1131,6 +1156,11 @@ pub fn read_exif_data_in<B: RawBytes + ?Sized>(
         {
             exif_data.insert("LensModel".to_string(), lens);
         }
+    }
+    if !exif_data.contains_key("GPSLatitude")
+        && let Some(packet) = jpeg_xmp(file_bytes)
+    {
+        crate::metadata::rapidroom_location::fill_from_xmp(&mut exif_data, &packet);
     }
     complete(exif_data)
 }

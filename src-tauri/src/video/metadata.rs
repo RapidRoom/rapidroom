@@ -85,7 +85,7 @@ fn iso6709(value: &str) -> Option<(f64, f64, Option<f64>)> {
     }
 }
 
-fn dms(value: f64) -> String {
+pub(crate) fn dms(value: f64) -> String {
     let value = value.abs();
     let degrees = value.trunc();
     let minutes = (value - degrees) * 60.0;
