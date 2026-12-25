@@ -254,13 +254,20 @@ fn undo_of_a_merge_keeps_the_keyword_private_on_photos_it_cannot_reach() {
 }
 
 impl Library {
-    /// What a rename of the photo does on the disk and in the index.
+    /// What a rename of the photo on a slow drive does on the disk and in the index.
     fn rename_photo(&self, folder: &str) {
         let photo = self.photo(folder);
         let renamed = photo.with_file_name("NEW.ARW");
         let [from, to] = [&photo, &renamed].map(|path| get_primary_sidecar_path(path));
         fs::rename(&photo, &renamed).unwrap();
         fs::rename(&from, &to).unwrap();
+        // The folder is listed again before the rename ends, and the values come later.
+        refresh_dir(renamed.parent().unwrap(), &ListingContext::current()).unwrap();
+        index::drain();
+        update_index(
+            "UPDATE images SET pending = 1, keywords = NULL
+             WHERE file_id IN (SELECT file_id FROM files WHERE name = 'NEW.ARW')",
+        );
         index::note_paths_moved(&[(photo, renamed), (from, to)]);
     }
 
