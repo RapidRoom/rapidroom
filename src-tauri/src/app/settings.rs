@@ -1439,9 +1439,10 @@ fn settings_to_disk_json(settings: &AppSettings) -> Result<String, String> {
     serde_json::to_string_pretty(&value).map_err(|e| e.to_string())
 }
 
-fn settings_from_disk_json(content: &str) -> AppSettings {
+/// The settings, and whether something in the file had to be changed or left out to read them.
+fn settings_from_disk_json(content: &str) -> (AppSettings, bool) {
     let Ok(mut value) = serde_json::from_str::<Value>(content) else {
-        return AppSettings::default();
+        return (AppSettings::default(), false);
     };
     for preset in export_preset_objects(&mut value) {
         for field in WATERMARK_INTEGER_FIELDS {
@@ -1451,21 +1452,21 @@ fn settings_from_disk_json(content: &str) -> AppSettings {
         }
     }
     if let Ok(settings) = AppSettings::deserialize(&value) {
-        return settings;
+        return (settings, false);
     }
 
     // A file without one of these keys keeps the others; the default fills in what has to be there.
     let Ok(default) = serde_json::to_value(AppSettings::default()) else {
-        return AppSettings::default();
+        return (AppSettings::default(), true);
     };
     match rapidroom_settings_repair::read_leniently::<AppSettings>(value, &default) {
-        Ok((settings, unreadable)) => {
+        Ok((settings, unreadable, changed)) => {
             rapidroom_settings_repair::report(&unreadable);
-            settings
+            (settings, changed)
         }
         Err(error) => {
             log::warn!("Ignoring the unreadable settings: {error}");
-            AppSettings::default()
+            (AppSettings::default(), true)
         }
     }
 }
@@ -1510,7 +1511,15 @@ fn read_settings_file(path: &Path) -> Result<AppSettings, String> {
             backup.display()
         ));
     }
-    Ok(settings_from_disk_json(json))
+    let (settings, changed) = settings_from_disk_json(json);
+    // #959: the next save overwrites the file, so it is kept as it was.
+    if changed {
+        match backup_corrupt_settings(path, &content) {
+            Ok(backup) => log::warn!("The settings file was copied to {}", backup.display()),
+            Err(error) => log::warn!("Could not copy the settings file: {error}"),
+        }
+    }
+    Ok(settings)
 }
 
 fn read_settings_from_disk(app_handle: &AppHandle) -> Result<AppSettings, String> {

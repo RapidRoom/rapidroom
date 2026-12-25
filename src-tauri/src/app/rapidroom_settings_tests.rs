@@ -175,7 +175,7 @@ fn setting_names() -> Vec<&'static str> {
 /// What a save of `sent` over the settings on disk leaves to be loaded.
 fn saved_and_loaded(sent: Value, disk: &AppSettings) -> Value {
     let settings = rapidroom_settings_repair::from_frontend(sent, Some(disk)).unwrap();
-    let loaded = settings_from_disk_json(&settings_to_disk_json(&settings).unwrap());
+    let (loaded, _) = settings_from_disk_json(&settings_to_disk_json(&settings).unwrap());
     let mut loaded = serde_json::to_value(loaded).unwrap();
     // These lists are sets, written in no fixed order.
     for list in ["includedAdjustments", "knownAdjustments"] {
@@ -281,7 +281,7 @@ fn both_names_of_the_ai_server_address_keep_the_other_settings() {
         "aiConnectorAddress": "new:8188",
         "comfyuiAddress": "old:8188",
     });
-    let loaded = settings_from_disk_json(&file.to_string());
+    let (loaded, _) = settings_from_disk_json(&file.to_string());
     assert_eq!(loaded.theme.as_deref(), Some("grey"));
     assert_eq!(loaded.ai_connector_address.as_deref(), Some("new:8188"));
 }
@@ -323,7 +323,7 @@ fn a_bad_export_preset_entry_keeps_the_others() {
     let mut file = on_disk.clone();
     file["exportPresets"] =
         serde_json::json!([own_preset("first"), { "id": "broken" }, own_preset("second")]);
-    let loaded = serde_json::to_value(settings_from_disk_json(&file.to_string())).unwrap();
+    let loaded = serde_json::to_value(settings_from_disk_json(&file.to_string()).0).unwrap();
     assert_eq!(loaded["exportPresets"], on_disk["exportPresets"]);
 }
 
@@ -423,4 +423,83 @@ fn a_bad_value_deep_in_a_workspace_or_keyword_set_costs_only_itself() {
     assert_eq!(saved["workspace"]["rightPanelWidth"], 410);
     // Every slot stays at its place.
     assert_eq!(saved["keywordSets"], on_disk["keywordSets"]);
+}
+
+#[test]
+fn a_saved_value_that_is_itself_unreadable_does_not_stop_the_save() {
+    let mut file = serde_json::to_value(AppSettings::default()).unwrap();
+    let mut endless = own_preset("endless");
+    endless["watermarkScale"] = serde_json::json!(1e300);
+    file["exportPresets"] = serde_json::json!([own_preset("first"), endless]);
+    let (disk, _) = settings_from_disk_json(&file.to_string());
+    let mut sent = serde_json::to_value(&disk).unwrap();
+    assert!(sent["exportPresets"][1]["watermarkScale"].is_null());
+    sent["theme"] = "grey".into();
+    let saved = saved_and_loaded(sent, &disk);
+    assert_eq!(saved["theme"], "grey");
+    assert_eq!(
+        saved["exportPresets"],
+        serde_json::json!([own_preset("first")])
+    );
+}
+
+#[test]
+fn very_many_bad_entries_cost_only_their_own_list() {
+    let mut file = serde_json::to_value(AppSettings::default()).unwrap();
+    file["theme"] = "grey".into();
+    file["exportPresets"] = serde_json::json!([own_preset("first")]);
+    file["customAiTags"] = vec![Value::from(5); 12_000].into();
+    let (loaded, _) = settings_from_disk_json(&file.to_string());
+    assert_eq!(loaded.theme.as_deref(), Some("grey"));
+    assert_eq!(loaded.export_presets[0].id, "first");
+}
+
+#[test]
+fn a_missing_field_of_a_preset_keeps_the_other_changes_to_it() {
+    let mut on_disk = serde_json::to_value(AppSettings::default()).unwrap();
+    on_disk["exportPresets"] = serde_json::json!([own_preset("first")]);
+    on_disk["exportPresets"][0]["stripGps"] = true.into();
+    let disk: AppSettings = serde_json::from_value(on_disk.clone()).unwrap();
+    let mut sent = on_disk;
+    let preset = sent["exportPresets"][0].as_object_mut().unwrap();
+    preset.remove("stripGps");
+    preset.insert("name".to_string(), "Renamed".into());
+    let saved = saved_and_loaded(sent, &disk);
+    assert_eq!(saved["exportPresets"][0]["stripGps"], true);
+    assert_eq!(saved["exportPresets"][0]["name"], "Renamed");
+}
+
+// #959: what loading has to drop is still in a copy of the file.
+#[test]
+fn a_file_that_loses_a_value_when_loading_is_copied_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    let copies = || {
+        let mut copies: Vec<String> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|file| file != &path)
+            .map(|file| fs::read_to_string(file).unwrap())
+            .collect();
+        copies.sort();
+        copies
+    };
+
+    let mut file = serde_json::to_value(AppSettings::default()).unwrap();
+    file["exportPresets"] = serde_json::json!([own_preset("first")]);
+    for untouched in [file.to_string(), r#"{"theme":"grey"}"#.to_string()] {
+        fs::write(&path, untouched).unwrap();
+        read_settings_file(&path).unwrap();
+        assert_eq!(copies(), Vec::<String>::new());
+    }
+
+    for (key, value) in [("jpegQuality", "high".into()), ("jpegQuality", 90.5.into())] {
+        file["exportPresets"][0][key] = Value::clone(&value);
+        let before = copies().len();
+        fs::write(&path, file.to_string()).unwrap();
+        read_settings_file(&path).unwrap();
+        read_settings_file(&path).unwrap();
+        assert_eq!(copies().len(), before + 1);
+        assert!(copies().contains(&file.to_string()));
+    }
 }
