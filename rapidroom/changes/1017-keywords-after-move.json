@@ -1,0 +1,13 @@
+{
+  "id": "keywords-after-move",
+  "title": "Keyword changes no longer miss a photo that was just moved",
+  "category": "fix",
+  "landed": "2026-12-25",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Two rare cases. When photos were moved to a folder that can't be read now, a private keyword that is renamed, merged or deleted keeps its \"private\" setting for the photo that the change missed. A move that ends while a keyword change looks up its photos is no longer missed."
+}

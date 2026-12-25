@@ -1446,9 +1446,10 @@ pub fn apply_moves(
             continue;
         }
         let Some((from_dir, file_id)) = find_file(conn, &from)? else {
-            if crate::decode::formats::is_supported_media_file(&to.name, || true)
-                && let Some(to_dir) = find_dir(conn, &to.root.id, &to.rel_dir)?
-            {
+            // Lost while its old folder was listed. The new folder counts as unread until it is listed.
+            if crate::decode::formats::is_supported_media_file(&to.name, || true) {
+                ensure_root(conn, &to.root)?;
+                let to_dir = ensure_dir(conn, &to.root.id, &to.rel_dir)?;
                 conn.prepare_cached("UPDATE dirs SET listed_key = NULL WHERE dir_id = ?1")?
                     .execute([to_dir])?;
             }
