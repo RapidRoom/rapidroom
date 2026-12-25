@@ -10,6 +10,7 @@ import { IptcFields, IptcLocation } from '../../../types/organize';
 import { bumpMetaRevision, useOrganizeStore } from '../../../store/useOrganizeStore';
 import { reportLibraryError, undoable } from '../../../utils/libraryOps';
 import { guardOfflineCommand } from '../../../utils/offlinePolicy';
+import { askedAt, namesNow } from '../../../utils/rapidroom/pendingValues';
 
 type TextField = 'title' | 'caption' | 'creator' | 'copyright';
 type LocationField = keyof IptcLocation;
@@ -95,8 +96,11 @@ const writeMeta = async (writes: Array<MetaWrite>) => {
   }
 };
 
-const applyMetaPatch = async (paths: Array<string>, patch: IptcFields, label: string) => {
-  if (paths.length === 0 || !guardOfflineCommand(Invokes.SetMetaForPaths)) return false;
+const applyMetaPatch = async (wanted: Array<string>, patch: IptcFields, label: string) => {
+  if (wanted.length === 0 || !guardOfflineCommand(Invokes.SetMetaForPaths)) return false;
+  const at = askedAt();
+  const paths = await namesNow(wanted);
+  if (!paths) return false;
   let before: Array<FieldValues>;
   try {
     before = await loadShownValues(paths);
@@ -108,6 +112,7 @@ const applyMetaPatch = async (paths: Array<string>, patch: IptcFields, label: st
     label,
     () => writeMeta([{ paths, patch }]),
     () => writeMeta(restoreWrites(paths, before, patchedFields(patch))),
+    { at },
   );
 };
 

@@ -6,7 +6,7 @@ import { Invokes } from '../../types/invokes';
 import type { DateFolderMovePreview } from '../dateFolderMoves';
 import { trackPhotoMove } from '../filterExitUndo';
 import { isPathWithin, parentFolder, refreshFolders, samePath, sendBack } from '../libraryOps';
-import { forgetUndoneChanges, recordLibraryChange } from '../libraryUndo';
+import { forgetUndoneChanges, recordLibraryChange, type LibraryChange } from '../libraryUndo';
 import { photoKey, photoStamps, settleStep, type LeftPhoto, type PhotoStamps } from './leftPhotos';
 import { moveWithEdits } from './moveWithEdits';
 
@@ -25,7 +25,12 @@ export const moveByDate = (preview: DateFolderMovePreview, roots: string[]): Pro
   return trackPhotoMove(moveWithEdits(photosOf(preview), move, ({ moved }) => moved));
 };
 
-export const recordDateMove = (first: DateFolderMovePreview, roots: string[], { moved, merged = {} }: DateMove) => {
+export const recordDateMove = (
+  first: DateFolderMovePreview,
+  roots: string[],
+  { moved, merged = {} }: DateMove,
+  at?: number,
+) => {
   let moves = moved;
   let notes = merged;
   let created = first.foldersToCreate;
@@ -97,12 +102,13 @@ export const recordDateMove = (first: DateFolderMovePreview, roots: string[], { 
     return result;
   };
 
-  recordLibraryChange({
+  const change: LibraryChange = {
     get label() {
       return i18n.t('library.renameSteps.moveByDate', { count: Object.keys(moves).length });
     },
     movesFiles: true,
     undo,
     redo,
-  });
+  };
+  recordLibraryChange(change, at);
 };

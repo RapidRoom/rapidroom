@@ -79,9 +79,9 @@ export async function requestDateFolderMove(
                 try {
                   await libraryMetadataWritesSaved();
                   let result: DateMove = { moved: {} };
-                  await whileUndoWaits(async () => {
+                  await whileUndoWaits(async (at) => {
                     result = await moveByDate(preview, roots);
-                    if (Object.keys(result.moved).length > 0) recordDateMove(preview, roots, result);
+                    if (Object.keys(result.moved).length > 0) recordDateMove(preview, roots, result, at);
                     await refreshAlbumTree();
                     await refreshAllFolderTrees();
                     await refreshImageList();

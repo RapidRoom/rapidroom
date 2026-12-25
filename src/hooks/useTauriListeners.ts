@@ -29,6 +29,7 @@ import { KeywordPath, sameKeywords } from '../utils/keywords';
 import { refreshLibrarySearch } from './useSortedLibrary';
 import { findImageIndex } from '../utils/imageFlags';
 import { areManyPhotosPending } from '../utils/photoWriteQueue';
+import { isRenaming } from '../utils/rapidroom/pendingValues';
 import { markGenerated } from '../utils/thumbnails';
 
 const THUMBNAIL_REFRESH_LIMIT = 500;
@@ -186,10 +187,11 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
     const changedFolders = new Set<string>();
 
     // A command on many photos changes their folder all the time, and each reload would slow it down:
-    // one reload follows after it.
+    // one reload follows after it. During a rename, the list would show a photo under another photo's name.
+    const mustWait = () => areManyPhotosPending() || isRenaming();
     const refreshChangedFolders = () => {
       folderChangeTimer = null;
-      if (areManyPhotosPending()) {
+      if (mustWait()) {
         folderChangeTimer = window.setTimeout(refreshChangedFolders, FOLDER_CHANGE_SETTLE_MS);
         return;
       }
@@ -210,7 +212,7 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
       const wait = Math.max(LIBRARY_VIEW_SETTLE_MS, libraryViewRefreshedAt + LIBRARY_VIEW_INTERVAL_MS - Date.now());
       libraryViewTimer = window.setTimeout(() => {
         libraryViewTimer = null;
-        if (areManyPhotosPending()) return refreshLibraryView();
+        if (mustWait()) return refreshLibraryView();
         if (!isLibraryViewId(useLibraryStore.getState().activeAlbumId)) return;
         libraryViewRefreshedAt = Date.now();
         refs.current.refreshImageList();

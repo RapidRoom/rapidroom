@@ -12,6 +12,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { Status } from '../types/export';
 import { queuePhotosWrite } from '../utils/photoWriteQueue';
+import { holdRatings } from '../utils/rapidroom/pendingValues';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -203,6 +204,26 @@ it('reloads the folder once after a command on many photos, not while it runs', 
   await command;
   await act(() => vi.advanceTimersByTimeAsync(1000));
   expect(props.refreshImageList).toHaveBeenCalledTimes(1);
+  await unmount();
+  vi.useRealTimers();
+});
+
+it.each(['/photos', 'library:all'])('the list of %s is not read again while a rename runs', async (shown) => {
+  vi.useFakeTimers();
+  const isFolder = shown === '/photos';
+  useLibraryStore.setState({ currentFolderPath: isFolder ? shown : null, activeAlbumId: isFolder ? null : shown });
+  const { props, unmount } = await mountListeners();
+  let end = () => {};
+  const rename = holdRatings(new Promise<void>((done) => (end = done)));
+  const moved = holdRatings(new Promise<void>(() => {}), () => true);
+  await act(() => emit('library-folder-changed', { path: '/photos' }));
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  expect(props.refreshImageList).not.toHaveBeenCalled();
+  end();
+  await rename;
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(props.refreshImageList).toHaveBeenCalledTimes(1);
+  void moved;
   await unmount();
   vi.useRealTimers();
 });

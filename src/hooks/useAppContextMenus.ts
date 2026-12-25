@@ -167,10 +167,12 @@ import { useLibraryActions } from './useLibraryActions';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { sendBatchEdit, startBatchEdit } from '../utils/rapidroom/batchEdits';
+import { chosenForDelete } from './useFileOperations';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
 import type { ParseKeys, TFunction } from 'i18next';
 import { nextLibraryRedo, nextLibraryUndo, redoLibraryChange, undoLibraryChange } from '../utils/libraryUndo';
+import { waitForNewName } from '../utils/photoWriteQueue';
 
 const FILE_LABELS = {
   copy: [
@@ -558,6 +560,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
       await Promise.all(
         [...pathsToRefresh].map(async (path) => {
+          // During a rename, the file can be another photo's than the one that is open under this name.
+          await waitForNewName(path);
           const metadata = await invoke<ImportedXmpMetadata>(Invokes.LoadMetadata, { path });
           applyImportedXmpMetadata(path, metadata, pause);
         }),
@@ -1245,6 +1249,10 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         finalSelection = multiSelectedPaths;
       }
 
+      // The menu can stay open while a rename gives these names to other photos.
+      const now = chosenForDelete();
+      const executeDelete: typeof props.executeDelete = (paths, options) => props.executeDelete(now(paths), options);
+
       const copyLabel = fileLabel(t, 'copy', finalSelection);
       const renameLabel = fileLabel(t, 'rename', finalSelection);
       const deleteLabel = fileLabel(t, 'delete', finalSelection);
@@ -1318,7 +1326,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                 label: t('contextMenus.thumbnail.confirmDelete'),
                 icon: Check,
                 isDestructive: true,
-                onClick: () => props.executeDelete(finalSelection, { includeAssociated: false }),
+                onClick: () => executeDelete(finalSelection, { includeAssociated: false }),
               },
             ],
           },
@@ -1372,7 +1380,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
             label: t('contextMenus.thumbnail.confirmDeleteVc'),
             icon: Check,
             isDestructive: true,
-            onClick: () => props.executeDelete(finalSelection, { includeAssociated: false }),
+            onClick: () => executeDelete(finalSelection, { includeAssociated: false }),
           },
         ];
       } else if (hasAssociatedFiles) {
@@ -1382,13 +1390,13 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
             label: t('contextMenus.thumbnail.deleteSelected'),
             icon: Check,
             isDestructive: true,
-            onClick: () => props.executeDelete(finalSelection, { includeAssociated: false }),
+            onClick: () => executeDelete(finalSelection, { includeAssociated: false }),
           },
           {
             label: t('contextMenus.thumbnail.deleteAssociated'),
             icon: Check,
             isDestructive: true,
-            onClick: () => props.executeDelete(finalSelection, { includeAssociated: true }),
+            onClick: () => executeDelete(finalSelection, { includeAssociated: true }),
           },
         ];
       } else {
@@ -1398,7 +1406,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
             label: t('contextMenus.thumbnail.confirmDelete'),
             icon: Check,
             isDestructive: true,
-            onClick: () => props.executeDelete(finalSelection, { includeAssociated: false }),
+            onClick: () => executeDelete(finalSelection, { includeAssociated: false }),
           },
         ];
       }

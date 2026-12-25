@@ -14,6 +14,7 @@ import { batchesOf, markBatchAdjustment, markBatchEdit, type BatchMark } from '.
 import { adjustmentsFromMetadata } from '../developDefaults';
 import {
   flushEditorDraftForImage,
+  isEditorDraftSaved,
   markEditorDraftPersisted,
   prepareEditorDraftsForBatch,
   waitForPendingEditorSaves,
@@ -28,7 +29,7 @@ import {
   useLibraryHistory,
   type LibraryChange,
 } from '../libraryUndo';
-import { queuePhotosWrite } from '../photoWriteQueue';
+import { outdateReads, queuePhotosWrite, readAfterPhotoWrites } from '../photoWriteQueue';
 import { loadSavedHistory } from '../savedHistory';
 
 // #888: one Library undo step for a command that edits many photos. The earlier edits stay in the
@@ -80,8 +81,16 @@ const followOpenPhoto = async ({ path }: SelectedImage, id: number, undo: boolea
       }));
     return;
   }
-  const { adjustments } = await invoke<{ adjustments: unknown }>(Invokes.LoadMetadata, { path });
+  await readOpenPhotoAgain(path, seen);
+};
+
+const readFile = (path: string) => invoke<{ adjustments: unknown }>(Invokes.LoadMetadata, { path });
+
+const readOpenPhotoAgain = async (path: string, seen: Adjustments, read = readFile) => {
+  const { adjustments } = await read(path);
   const editor = useEditorStore.getState();
+  // Left meanwhile: it went into the cache as it was before.
+  if (editor.selectedImage?.path !== path) globalImageCache.delete(path);
   if (editor.selectedImage?.path !== path || editor.adjustments !== seen) return;
   const fresh = adjustmentsFromMetadata(adjustments);
   const known = new Map(editor.historyDetails.map((details, index) => [details?.id, editor.historySteps[index]]));
@@ -203,10 +212,23 @@ export const startBatchEdit = (
   return { id, at: useLibraryHistory.getState().past.at(-1)!.at, change, finish };
 };
 
+/** While a rename of the photo runs, its file may be gone from the old name. */
+const readAfterRename = (path: string) => readAfterPhotoWrites(path, () => readFile(path));
+
+/** For a command outside the queue: a photo that was opened before its write shows the result, unless it was edited since. */
+const followWritten = (paths: string[]) => {
+  outdateReads(paths);
+  paths.forEach((path) => globalImageCache.delete(path));
+  const path = photoEditorImage()?.path;
+  if (path && paths.includes(path) && isEditorDraftSaved(path))
+    readOpenPhotoAgain(path, useEditorStore.getState().adjustments, readAfterRename).catch(console.error);
+};
+
 /**
  * Sends the command after the earlier saves of all its photos. `holdsSaves` also keeps their later
  * saves back until the command is done; commands that refuse a photo changed meanwhile don't need it.
- * `onWritten` then lets each photo be opened as soon as the command has written it.
+ * `onWritten` then lets each photo be opened as soon as the command has written it. Without
+ * `holdsSaves`, all can be opened at once, and `onWritten` brings the result into the Editor.
  */
 export const sendBatchEdit = <T>(
   edit: Pick<BatchEdit, 'id'> | null,
@@ -218,7 +240,8 @@ export const sendBatchEdit = <T>(
   // After a rename meanwhile, the queue gives the new paths.
   const run = (paths: string[], onWritten?: Channel<string[]>) =>
     send({ paths, ...(edit && { batches: [{ id: edit.id, undone: false }] }), ...(onWritten && { onWritten }) });
-  if (!holdsSaves) return queuePhotosWrite(paths, (now) => Promise.resolve(now)).then((now) => run(now));
+  if (!holdsSaves)
+    return queuePhotosWrite(paths, (now) => Promise.resolve(now)).then((now) => run(now, new Channel(followWritten)));
   return queuePhotosWrite(paths, (now, landed) =>
     run(now, now.length > 1 ? new Channel<string[]>((written) => written.forEach(landed)) : undefined),
   );
