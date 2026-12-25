@@ -248,7 +248,7 @@ export async function sendStyles(
 }
 
 /** For the photo in the Editor, as one step there. False when it is not open any more. */
-export async function pasteStylesInEditor(
+async function pasteStylesInEditor(
   path: string,
   change: StylesChange,
   edit: BatchEdit | null,
