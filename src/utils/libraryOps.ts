@@ -47,7 +47,7 @@ import {
   whileUndoWaits,
 } from './libraryUndo';
 import { moveWithEdits } from './rapidroom/moveWithEdits';
-import { valuesRead } from './rapidroom/pendingValues';
+import { readAfterRenames, valuesRead } from './rapidroom/pendingValues';
 
 export const reportLibraryError = (err: unknown) => {
   console.error(err);
@@ -289,8 +289,8 @@ const refreshKeywordData = async () => {
 
 export const assignKeyword = async (paths: string[], keyword: KeywordPath) => {
   const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
-  const wanted = expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping);
-  if (!(await valuesRead(wanted))) return;
+  const wanted = await readAfterRenames(expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping));
+  if (!wanted) return;
   const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
   const targets = wanted.filter((path) => !hasKeyword(keywordsOf(images.get(path)), keyword));
   if (targets.length === 0) return;

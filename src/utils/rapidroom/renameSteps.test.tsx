@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { toast } from 'react-toastify';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
-import { useLibraryActions } from '../../hooks/useLibraryActions';
+import { editKeywords, useLibraryActions } from '../../hooks/useLibraryActions';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -307,6 +307,42 @@ it.each(['rename', 'undo'])(
     expect(flags).toEqual({ [flagged]: null });
   },
 );
+
+it('a keyword given during a swap goes to its photo, also when it is undone', async () => {
+  const keywords: Record<string, string[]> = {};
+  const set = (paths: unknown, change: (now: string[]) => string[]) => {
+    for (const path of paths as string[]) keywords[disk.get(path)!] = change(keywords[disk.get(path)!] ?? []);
+  };
+  mockCommand(Invokes.AddKeywordsForPaths, (args) => set(args?.paths, (now) => [...now, 'sea']));
+  mockCommand(Invokes.RemoveKeywordsForPaths, (args) => set(args?.paths, () => []));
+  let go = () => {};
+  const files = new Promise<void>((resolve) => (go = resolve));
+  onTestFinished(() => go());
+  mockCommand(Invokes.RenameFiles, () =>
+    files.then(() => moveOnDisk(['a', 'b'].map((name, i) => ({ from: `/p/${name}`, to: `/p/${'ba'[i]}` })))),
+  );
+  const running = rename({ a: 'b', b: 'a' });
+  await later();
+  const given = editKeywords(['/p/a'], { add: [['sea']] });
+  await later();
+  expect(keywords).toEqual({});
+  go();
+  await Promise.all([running, given]);
+  expect(keywords).toEqual({ 'photo a': ['sea'] });
+  await undoLibraryChange();
+  expect(keywords).toEqual({ 'photo a': [] });
+});
+
+it('the message of a rename counts the photos, not their sidecars', async () => {
+  mockCommand(Invokes.RenameFiles, () => {
+    const images = [{ from: '/p/a', to: '/p/x' }];
+    return { ...moveOnDisk(images), files: [...images, { from: '/p/a.rrdata', to: '/p/x.rrdata' }] };
+  });
+  await rename({ a: 'x' });
+  const [content] = vi.mocked(toast.success).mock.calls[0];
+  const message = (content as (props: object) => { props: { message: string } })({}).props.message;
+  expect(message).toBe('modals.renameFile.renamed 1');
+});
 
 it('an undo pressed after a flag that waits for a rename drops the flag, not the rename', async () => {
   let go = () => {};

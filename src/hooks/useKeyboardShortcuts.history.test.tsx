@@ -147,3 +147,21 @@ it("Ctrl+Z in the Editor takes back a newer Library change before the photo's ow
   expect(useEditorStore.getState().adjustments.exposure).toBe(0);
   useLibraryHistory.setState({ past: [], future: [] });
 });
+
+it('Ctrl+Shift+Z in the Editor is redo, unless it is the shortcut of something else', async () => {
+  await act(async () => actions.setAdjustments({ exposure: 0.7 }, 'Exposure'));
+  await act(async () => useEditorStore.getState().undo());
+  const press = () =>
+    act(async () => {
+      const init = { code: 'KeyZ', key: 'Z', ctrlKey: true, shiftKey: true, bubbles: true };
+      window.dispatchEvent(new KeyboardEvent('keydown', init));
+    });
+  await press();
+  expect(useEditorStore.getState().adjustments.exposure).toBe(0.7);
+  await act(async () => {
+    useEditorStore.getState().undo();
+    useSettingsStore.setState({ appSettings: { keybinds: { toggle_crop: ['ctrl', 'shift', 'KeyZ'] } } as never });
+  });
+  await press();
+  expect(useEditorStore.getState().adjustments.exposure).toBe(0);
+});
