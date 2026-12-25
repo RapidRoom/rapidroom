@@ -136,7 +136,23 @@ pub fn begin_rename<P: AsRef<Path>>(targets: &[P]) -> Result<FileAction, String>
 /// `begin` for an action that takes photos away. Refuses if it had to wait for a rename: the names
 /// it was given can belong to other photos now.
 pub fn begin_removal<P: AsRef<Path>>(targets: &[P]) -> Result<FileAction, String> {
-    let (action, renamed) = begin_settled(targets, false)?;
+    unless_renamed(begin_settled(targets, false)?)
+}
+
+/// `begin_removal` for photos that go to `destination`. They are never folders, so the disk is not
+/// asked about each of them.
+pub fn begin_photo_move(photos: &[String], destination: &Path) -> Result<FileAction, String> {
+    let folders: HashSet<&Path> = photos
+        .iter()
+        .filter_map(|photo| Path::new(photo).parent())
+        .chain([destination])
+        .collect();
+    let files_in = |folder| Area::Files(real_path(folder));
+    let areas = || folders.into_iter().map(files_in).collect();
+    unless_renamed(begin_areas(areas, photos, false)?)
+}
+
+fn unless_renamed((action, renamed): (FileAction, bool)) -> Result<FileAction, String> {
     if renamed {
         return Err(RENAMED.into());
     }
@@ -147,8 +163,16 @@ fn begin_settled<P: AsRef<Path>>(
     targets: &[P],
     renames: bool,
 ) -> Result<(FileAction, bool), String> {
+    begin_areas(|| areas_of(targets), targets, renames)
+}
+
+fn begin_areas<P: AsRef<Path>>(
+    areas: impl FnOnce() -> HashSet<Area>,
+    targets: &[P],
+    renames: bool,
+) -> Result<(FileAction, bool), String> {
     let start = || {
-        let action = begin_within(Some(WAIT), targets, renames)?;
+        let action = wait_for(Some(WAIT), areas(), renames)?;
         crate::video::project_files::settle_writes(targets)?;
         Ok(action)
     };
@@ -169,7 +193,14 @@ fn begin_within<P: AsRef<Path>>(
     renames: bool,
 ) -> Result<(FileAction, bool), String> {
     // Asks the disk, so before the queue is locked.
-    let areas = areas_of(targets);
+    wait_for(timeout, areas_of(targets), renames)
+}
+
+fn wait_for(
+    timeout: Option<Duration>,
+    areas: HashSet<Area>,
+    renames: bool,
+) -> Result<(FileAction, bool), String> {
     let mut queue = queue();
     let id = queue.next;
     queue.next += 1;

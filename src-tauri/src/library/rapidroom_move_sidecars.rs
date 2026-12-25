@@ -7,6 +7,7 @@ use crate::metadata::sidecar::{
     ImageMetadata, SidecarWriteGuard, get_primary_sidecar_path, load_sidecar_unlocked,
     lock_sidecars,
 };
+use std::collections::BTreeSet;
 
 /// Keeps the app's own writers away from the sidecars of `members`. A writer that waited finds the
 /// `.rrdata` gone and keeps the camera data in its cache.
@@ -14,7 +15,7 @@ pub(super) fn hold_writers(members: &[PlannedMove]) -> Option<SidecarWriteGuard>
     if members.iter().all(|member| member.is_image) {
         return None;
     }
-    let sidecars: Vec<_> = members
+    let sidecars: BTreeSet<_> = members
         .iter()
         .filter_map(|member| {
             if member.is_image {
@@ -25,7 +26,7 @@ pub(super) fn hold_writers(members: &[PlannedMove]) -> Option<SidecarWriteGuard>
         })
         .collect();
     // Without the lock a write is still noticed before the file is removed.
-    lock_sidecars(&sidecars)
+    lock_sidecars(&Vec::from_iter(sidecars))
         .map_err(|e| log::warn!("Moving without a sidecar lock: {e}"))
         .ok()
 }
