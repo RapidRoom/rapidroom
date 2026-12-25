@@ -355,7 +355,7 @@ export default function AspectRatioPicker({
           return (
             <motion.div
               className={clsx(
-                'relative group px-2 py-1.5 rounded-md transition-colors text-center cursor-pointer',
+                'relative group px-1 py-1.5 rounded-md transition-colors text-center cursor-pointer',
                 isPresetActive(preset) ? 'bg-accent' : tones.pill,
               )}
               key={savedIndex < 0 ? preset.name : `saved-${savedIndex}`}
@@ -368,7 +368,9 @@ export default function AspectRatioPicker({
               whileTap={{ scale: 0.98 }}
               transition={{ type: 'spring', stiffness: 400, damping: 17 }}
             >
-              <Text color={isPresetActive(preset) ? TextColors.button : TextColors.secondary}>{preset.name}</Text>
+              <Text color={isPresetActive(preset) ? TextColors.button : TextColors.secondary}>
+                {preset.name.length > 8 ? <span className="block text-xs">{preset.name}</span> : preset.name}
+              </Text>
               {savedIndex >= 0 && (
                 <button
                   className="absolute -top-1 -right-1 z-10 p-0.5 rounded-full bg-card-active text-text-secondary opacity-0 group-hover:opacity-100 hover:bg-red-500/20 hover:text-red-500 transition-all"

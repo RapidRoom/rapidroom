@@ -1379,7 +1379,7 @@
   "dateMoves": {
     "action": "Przenieś do folderu zgodnego z datą…",
     "close": "Zamknij",
-    "confirm": "Przenieś zdjęcia",
+    "confirm": "Przenieś",
     "failed": "Nie udało się przenieść zdjęć do folderów według dat: {{error}}",
     "foldersToCreate": "Foldery, które zostaną utworzone:",
     "moved_one": "Przeniesiono {{count}} zdjęcie do folderu zgodnego z datą.",

@@ -1290,7 +1290,7 @@
   "dateMoves": {
     "action": "Chuyển vào thư mục theo ngày của ảnh…",
     "close": "Đóng",
-    "confirm": "Chuyển ảnh",
+    "confirm": "Chuyển",
     "failed": "Không chuyển được ảnh vào thư mục theo ngày: {{error}}",
     "foldersToCreate": "Các thư mục sẽ được tạo:",
     "moved_one": "Moved {{count}} photo to its date folder.",

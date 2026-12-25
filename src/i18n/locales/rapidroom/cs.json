@@ -1393,7 +1393,7 @@
   "dateMoves": {
     "action": "Přesunout do složky podle data…",
     "close": "Zavřít",
-    "confirm": "Přesunout fotky",
+    "confirm": "Přesunout",
     "failed": "Fotky se nepodařilo přesunout do složek podle data: {{error}}",
     "foldersToCreate": "Budou vytvořeny složky:",
     "moved_one": "Do složky podle data přesunuta {{count}} fotka.",

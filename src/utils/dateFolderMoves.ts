@@ -67,7 +67,7 @@ export async function requestDateFolderMove(
     useUIStore.getState().setUI({
       confirmModalState: {
         isOpen: true,
-        title: i18n.t('dateMoves.title'),
+        title: total === 0 ? i18n.t('dateMoves.title') : i18n.t('library.renameSteps.moveByDate', { count: total }),
         message: formatDateFolderMovePreview(preview),
         messageClassName: 'max-h-96 overflow-y-auto text-xs font-mono custom-scrollbar whitespace-pre-wrap',
         // With nothing safe to move, the dialog only explains why; confirming closes it.

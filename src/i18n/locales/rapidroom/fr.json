@@ -1057,8 +1057,8 @@
   "permanentDelete": {
     "confirm": "Supprimer définitivement",
     "files": {
-      "local": "La corbeille du système n'a pas pu recevoir {{items}} élément(s) : {{error}}\n\nSupprimer définitivement ? Cette action est irréversible.",
-      "network": "Ceci se trouve sur un partage réseau sans corbeille ({{items}} élément(s)). Supprimer définitivement ? Cette action est irréversible."
+      "local": "La corbeille du système n'a pas pu tout recevoir (éléments : {{items}}) : {{error}}\n\nSupprimer définitivement ? Cette action est irréversible.",
+      "network": "Ceci se trouve sur un partage réseau sans corbeille (éléments : {{items}}). Supprimer définitivement ? Cette action est irréversible."
     },
     "folder": {
       "local": "La corbeille du système n'a pas pu recevoir ce dossier : {{error}}\n\nLe supprimer définitivement ? Cette action est irréversible.",
@@ -1366,7 +1366,7 @@
   "dateMoves": {
     "action": "Déplacer dans le dossier de sa date…",
     "close": "Fermer",
-    "confirm": "Déplacer les photos",
+    "confirm": "Déplacer",
     "failed": "Impossible de déplacer les photos dans les dossiers de leur date : {{error}}",
     "foldersToCreate": "Dossiers qui seront créés :",
     "moved_one": "{{count}} photo déplacée dans le dossier de sa date.",

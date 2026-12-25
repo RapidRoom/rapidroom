@@ -920,8 +920,8 @@
   "permanentDelete": {
     "confirm": "Delete Permanently",
     "files": {
-      "local": "The system trash could not take {{items}} item(s): {{error}}\n\nDelete permanently? This can't be undone.",
-      "network": "This is on a network share without a trash ({{items}} item(s)). Delete permanently? This can't be undone."
+      "local": "The system trash could not take everything (items: {{items}}): {{error}}\n\nDelete permanently? This can't be undone.",
+      "network": "This is on a network share without a trash (items: {{items}}). Delete permanently? This can't be undone."
     },
     "folder": {
       "local": "The system trash could not take this folder: {{error}}\n\nDelete it permanently? This can't be undone.",
@@ -1272,7 +1272,7 @@
   "dateMoves": {
     "action": "Move to the folder for its date…",
     "close": "Close",
-    "confirm": "Move Photos",
+    "confirm": "Move",
     "failed": "Could not move photos to their date folders: {{error}}",
     "foldersToCreate": "Folders that will be created:",
     "moved_one": "Moved {{count}} photo to its date folder.",
