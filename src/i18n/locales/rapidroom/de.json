@@ -69,6 +69,7 @@
     },
     "details": {
       "aiDenoiseHint": "Für RAW-Fotos mit hohem ISO-Wert nutze „KI-Entrauschen“ im Fotomenü. Diese Regler sind für leichte Korrekturen.",
+      "aiDenoiseMaskHint": "Um KI-Entrauschen in dieser Maske zu mischen, schalte es zuerst für das Foto ein (Details).",
       "defringe": "Farbsäume entfernen",
       "defringeGreenAmount": "Stärke Grün",
       "defringeGreenHueHi": "Grüner Farbton bis",

@@ -367,14 +367,27 @@ pub fn apply_ai_upscale<'a>(
     };
 
     let strength = crate::ai::denoise::blend_strength(adjustments);
-    let upscaled = match denoise_input(adjustments).filter(|_| strength.0 > 0.0) {
+    let upscaled = match denoise_input(adjustments)
+        .filter(|_| crate::ai::denoise::is_used(adjustments))
+    {
         None => load(None).map(|entry| entry.to_rgb32f()),
         Some(method) => load(Some(method)).and_then(|denoised| {
-            if strength.0 >= 1.0 && strength.1 <= 0.0 {
+            let mix = crate::ai::rapidroom_selective_denoise::Mix::new(
+                || DynamicImage::ImageRgb32F(shake_reduction::halve(&denoised.to_rgb32f())),
+                (w, h),
+                (w, h),
+                path,
+                adjustments,
+                strength.0,
+            );
+            if mix.is_none() && strength.0 >= 1.0 && strength.1 <= 0.0 {
                 return Some(denoised.to_rgb32f());
             }
             let mut out = load(None)?.to_rgb32f();
-            crate::ai::denoise::blend_into(&mut out, &denoised.data, strength);
+            match mix {
+                Some(mix) => mix.blend_into(&mut out, &denoised.data, denoised.width, strength.1),
+                None => crate::ai::denoise::blend_into(&mut out, &denoised.data, strength),
+            }
             Some(out)
         }),
     };

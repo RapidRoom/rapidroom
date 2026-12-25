@@ -29,6 +29,7 @@ pub mod rapidroom_foreground_refine;
     target_arch = "x86_64"
 ))]
 mod rapidroom_openvino_direct;
+pub mod rapidroom_selective_denoise;
 pub mod separation;
 pub mod shake_reduction;
 pub mod speech;

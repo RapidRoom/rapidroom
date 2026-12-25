@@ -61,6 +61,7 @@
     },
     "details": {
       "aiDenoiseHint": "處理高感光度的 RAW 照片時，請使用照片選單中的 AI 降噪。這些滑桿僅供輕微修整。",
+      "aiDenoiseMaskHint": "要在此遮罩中混合 AI 降噪，請先為照片開啟它（細節）。",
       "defringe": "去邊",
       "defringeGreenAmount": "綠色數量",
       "defringeGreenHueHi": "綠色色相終點",
