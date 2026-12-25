@@ -614,10 +614,14 @@ pub struct WarpModel {
 
 impl WarpModel {
     pub fn new(params: &GeometryParams, width: u32, height: u32) -> Self {
-        let (forward, cx, cy, half_diagonal) =
+        let (forward, mut cx, mut cy, half_diagonal) =
             build_transform_matrices(params, width as f32, height as f32);
         let inverse = forward.try_inverse().unwrap_or(NaMatrix3::identity());
         let lens = params.lens.as_ref();
+        if let Some([x, y]) = lens.and_then(|lens| lens.distortion_center) {
+            cx = (x * f64::from(width)) as f32;
+            cy = (y * f64::from(height)) as f32;
+        }
         let radial_scale = lens.map_or(0.0, |l| l.distortion_scale) / half_diagonal;
 
         let sony_distortion = params.sony_distortion();
@@ -667,7 +671,8 @@ impl WarpModel {
             }
             None => {
                 model.radial_peak = model.compute_radial_peak(half_diagonal);
-                model.auto_crop_scale = model.compute_auto_crop_scale();
+                model.auto_crop_scale =
+                    model.compute_auto_crop_scale(f64::from(width), f64::from(height));
             }
         }
         model
@@ -757,7 +762,7 @@ impl WarpModel {
         user * (1.0 + r * (k1 + r * (k2 + r * (k3 + r * (k4 + r * (k5 + r * k6))))))
     }
 
-    fn compute_auto_crop_scale(&self) -> f32 {
+    fn compute_auto_crop_scale(&self, width: f64, height: f64) -> f32 {
         if !self.has_lens_correction && self.k_distortion.abs() <= 1e-5 {
             return 1.0;
         }
@@ -765,26 +770,29 @@ impl WarpModel {
         const BORDER_SAMPLES: usize = 64;
 
         let (cx, cy) = (self.cx as f64, self.cy as f64);
-        let half_diagonal = cx.hypot(cy);
+        let corner_radius = cx.max(width - cx).hypot(cy.max(height - cy));
         let mut furthest = 0.0f64;
         let reach: Vec<(f64, f64)> = (0..=RADIUS_STEPS)
             .map(|i| {
-                let radius = half_diagonal * i as f64 / RADIUS_STEPS as f64;
+                let radius = corner_radius * i as f64 / RADIUS_STEPS as f64;
                 furthest = furthest.max(radius * self.radial_factor(radius));
                 (radius, furthest)
             })
             .collect();
 
-        let shortest = cx.min(cy);
+        let shortest = cx
+            .abs()
+            .min((width - cx).abs())
+            .min(cy.abs().min((height - cy).abs()));
         let scale = (0..=BORDER_SAMPLES)
             .filter_map(|j| {
                 let border =
-                    shortest + (half_diagonal - shortest) * j as f64 / BORDER_SAMPLES as f64;
+                    shortest + (corner_radius - shortest) * j as f64 / BORDER_SAMPLES as f64;
                 let i = reach.partition_point(|&(_, source)| source < border);
                 let ((r0, s0), (r1, s1)) = (*reach.get(i.checked_sub(1)?)?, *reach.get(i)?);
                 Some(border / (r0 + (border - s0) / (s1 - s0) * (r1 - r0)))
             })
-            .fold((half_diagonal / self.radial_peak).max(1.0), f64::max);
+            .fold((corner_radius / self.radial_peak).max(1.0), f64::max);
 
         if scale > 1.0 {
             (scale * 1.002) as f32

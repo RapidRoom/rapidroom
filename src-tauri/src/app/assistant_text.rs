@@ -247,7 +247,7 @@ fn trusted_key(key: &str) -> bool {
         }
         keys.extend("spatial roundness closed inX inY outX outY parts aiSource mask_data_base64 boxSpaceWidth boxSpaceHeight highPrecisionAccumulation anchor cameraLensCorrectionVersion sourceWarp mirrored from to enhance primaries removal".split_whitespace().map(str::to_owned));
         // Bitmap anchors serialize GeometryParams and LensProfile inside sourceWarp.
-        keys.extend("distortion vertical horizontal rotate aspect scale x_offset y_offset lens_distortion_amount lens_vignette_amount lens_tca_amount lens_distortion_enabled lens_tca_enabled lens_vignette_enabled lens gain_map gains camera camera_inverse sony_distortion guided_lines guided_perspective_enabled tca vignetting distortion_scale vignetting_scale p1 p2".split_whitespace().map(str::to_owned));
+        keys.extend("distortion vertical horizontal rotate aspect scale x_offset y_offset lens_distortion_amount lens_vignette_amount lens_tca_amount lens_distortion_enabled lens_tca_enabled lens_vignette_enabled lens gain_map gains camera camera_inverse sony_distortion guided_lines guided_perspective_enabled tca vignetting distortion_scale distortion_center vignetting_scale p1 p2".split_whitespace().map(str::to_owned));
         keys.extend("maskId subMaskId coordinateSpace originalGeometry kind viewRect samples sharedRender renderWidth renderHeight region whiteBalanceSuggestion neutralRGBGainSuggestion available applied assumption warning whiteBalanceAdvice whiteBalanceMode".split_whitespace().map(str::to_owned));
         if let Ok(schema) = serde_json::from_str::<Value>(include_str!("../../../rapidroom/adjustment-schema.json"))
             && let Some(parameters) = schema["parameters"].as_object() {

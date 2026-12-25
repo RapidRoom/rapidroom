@@ -365,6 +365,11 @@ impl MergeSession for FocusSession {
             name_source: self.name_source.clone(),
             metadata_source: self.frames[self.reference].path.clone(),
             keeps_lens_geometry: true,
+            lens: crate::merge::rapidroom_lens::for_source(
+                &self.frames[self.reference].path,
+                (self.width, self.height),
+                rect,
+            ),
             tone_mapper: None,
             camera_look: None,
         })

@@ -163,6 +163,8 @@ pub struct LensProfile {
     pub vignetting: Option<[f64; 3]>,
     pub gain_map: Option<GainMap>,
     pub distortion_scale: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distortion_center: Option<[f64; 2]>,
     pub vignetting_scale: f64,
 }
 
@@ -620,6 +622,7 @@ impl Lens {
             }),
             gain_map: None,
             distortion_scale: self.aspect_ratio().hypot(1.0) * crop_ratio,
+            distortion_center: None,
             vignetting_scale: crop_ratio,
         }
     }
@@ -976,25 +979,43 @@ fn embedded_gain_map(lens: &EmbeddedLens) -> Option<GainMap> {
 }
 
 fn embedded_profile(lens: &EmbeddedLens) -> Option<LensProfile> {
-    let (distortion, tca) = lens
-        .opcodes
-        .iter()
-        .find_map(|op| match op {
-            Opcode::WarpRectilinear(warp) => Some(warp_terms(warp)),
-            _ => None,
-        })
-        .unwrap_or_default();
+    let warp = lens.opcodes.iter().find_map(|op| match op {
+        Opcode::WarpRectilinear(warp) => Some(warp),
+        _ => None,
+    });
+    let (distortion, tca) = warp.map(warp_terms).unwrap_or_default();
     let gain_map = embedded_gain_map(lens);
     if distortion.is_none() && tca.is_none() && gain_map.is_none() {
         return None;
     }
     let diagonal = |d: Dim2| (d.w as f64).hypot(d.h as f64);
+    let (distortion_scale, distortion_center) = warp.map_or(
+        (diagonal(lens.crop.d) / diagonal(lens.stage), None),
+        |warp| {
+            let radius = (warp.c_x * lens.stage.w as f64)
+                .max((1.0 - warp.c_x) * lens.stage.w as f64)
+                .hypot(
+                    (warp.c_y * lens.stage.h as f64).max((1.0 - warp.c_y) * lens.stage.h as f64),
+                );
+            let center = [
+                (warp.c_x * lens.stage.w as f64 - lens.crop.p.x as f64) / lens.crop.d.w as f64,
+                (warp.c_y * lens.stage.h as f64 - lens.crop.p.y as f64) / lens.crop.d.h as f64,
+            ];
+            // None in the middle, so that saved framings of such DNGs stay valid.
+            let off_centre = center.iter().any(|at| (at - 0.5).abs() > 1e-6);
+            (
+                diagonal(lens.crop.d) / (2.0 * radius),
+                off_centre.then_some(center),
+            )
+        },
+    );
     Some(LensProfile {
         distortion,
         tca,
         vignetting: None,
         gain_map,
-        distortion_scale: diagonal(lens.crop.d) / diagonal(lens.stage),
+        distortion_scale,
+        distortion_center,
         vignetting_scale: 1.0,
     })
 }

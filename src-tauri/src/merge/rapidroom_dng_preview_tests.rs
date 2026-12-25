@@ -42,6 +42,7 @@ fn dng(image: &Raster, preview: Option<&DngPreview>) -> Vec<u8> {
         model: "Camera",
         baseline_exposure: 0.0,
         preview,
+        lens: None,
     };
     encode_linear_dng(image, &description).unwrap()
 }

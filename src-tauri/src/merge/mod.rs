@@ -11,6 +11,7 @@ pub mod matching;
 pub mod noise;
 pub mod output;
 pub mod panorama;
+pub mod rapidroom_lens;
 pub mod raster;
 pub mod source;
 

@@ -81,7 +81,9 @@ pub fn geometry_signature(source: &str, adjustments: &Value) -> String {
         if object.get("sony_distortion").is_some() {
             object.insert("lens".into(), Value::Null);
         } else if let Some(lens) = object.get_mut("lens").and_then(Value::as_object_mut) {
-            lens.retain(|key, _| key == "distortion" || key == "distortion_scale");
+            lens.retain(|key, _| {
+                key == "distortion" || key == "distortion_scale" || key == "distortion_center"
+            });
             if lens["distortion"].is_null() {
                 object.insert("lens".into(), Value::Null);
             }
