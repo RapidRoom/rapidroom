@@ -229,12 +229,15 @@ pub(crate) fn thumbnail_cache_hash(
     }
     // Thumbnails of a TIFF made before large colour profiles were read can have the wrong colours.
     if is_tiff_name(&parse_virtual_path(path_str).0) {
-        hasher.update(b"tiff-icc\0");
+        hasher.update(TIFF_PROFILE_KEY);
     }
     hasher.finalize().to_hex().to_string()
 }
 
-fn is_tiff_name(path: &Path) -> bool {
+/// In the cache keys of what is made from a TIFF, since #952 reads its large colour profile.
+pub(crate) const TIFF_PROFILE_KEY: &[u8] = b"tiff-icc\0";
+
+pub(crate) fn is_tiff_name(path: &Path) -> bool {
     path.extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("tif") || ext.eq_ignore_ascii_case("tiff"))
 }
