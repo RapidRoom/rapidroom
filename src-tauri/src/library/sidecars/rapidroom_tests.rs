@@ -2072,10 +2072,8 @@ mod flag_tests {
         let shot = camera_rated("4");
         let settings = AppSettings::default();
         let paste = |adjustments: serde_json::Value, drops_styles| {
-            let step = super::super::StepName {
-                drops_styles,
-                ..Default::default()
-            };
+            let mut step = super::super::StepName::new(None, None, None);
+            step.drops_styles = drops_styles;
             let path = path_str(&shot.raw);
             super::super::apply_adjustments_to_path(
                 &path,
