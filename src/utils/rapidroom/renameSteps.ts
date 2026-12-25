@@ -187,9 +187,10 @@ const undoThisRename = async (rename: LibraryChange | null) => {
   if (rename && renames.at(-1)?.change === rename) await undoLastRename();
 };
 
-export const renamePhotos = async (paths: string[], nameTemplate: string, options: RenameOptions) => {
+export const renamePhotos = async (chosen: string[], nameTemplate: string, options: RenameOptions) => {
   try {
-    await whileUndoWaits(async (at) => {
+    await whileUndoWaits(async (at, now) => {
+      const paths = chosen.map(now);
       const outcome = await carryOut(paths, () =>
         invoke<RenameOutcome>(Invokes.RenameFiles, { nameTemplate, options, paths }),
       );

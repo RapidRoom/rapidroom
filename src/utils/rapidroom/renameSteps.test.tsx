@@ -412,6 +412,45 @@ it.each([1, 3])('%i undos pressed during a rename take back what was done since,
   expect(nextLibraryUndo()?.label).toBe('flag /p/b');
 });
 
+it('a second rename given while names move up reaches the photo that was chosen', async () => {
+  let go = () => {};
+  const renamed = new Promise<void>((resolve) => (go = resolve));
+  mockCommand(Invokes.RenameFiles, () =>
+    renamed.then(() =>
+      moveOnDisk([
+        { from: '/p/b', to: '/p/c' },
+        { from: '/p/a', to: '/p/b' },
+      ]),
+    ),
+  );
+  const first = rename({ b: 'c', a: 'b' });
+  const second = renamePhotos(['/p/b'], 'x', DEFAULT_RENAME_OPTIONS);
+  go();
+  await Promise.all([first, second]);
+  expect(invoke.mock.calls.filter(([name]) => name === Invokes.RenameFiles).at(-1)?.[1]).toMatchObject({
+    paths: ['/p/c'],
+  });
+});
+
+it('an undo that waited too long for a rename does not swallow the next one', async () => {
+  let go = () => {};
+  const renamed = new Promise<void>((resolve) => (go = resolve));
+  mockCommand(Invokes.RenameFiles, () => renamed.then(() => moveOnDisk([{ from: '/p/a', to: '/p/x1' }])));
+  const running = rename({ a: 'x1' });
+  await later();
+  flagStep('/p/b');
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  onTestFinished(() => clock.mockRestore());
+  const first = undoLibraryChange();
+  clock.mockReturnValue(now + 20_000);
+  const second = undoLibraryChange();
+  go();
+  await Promise.all([running, first, second]);
+  expect(flags).toEqual({ 'photo b': null });
+  expect(disk.get('/p/x1')).toBe('photo a');
+});
+
 it('an undo pressed during a rename that fails does not take back an older step', async () => {
   flagStep('/p/a');
   mockCommand(Invokes.RenameFiles, () => Promise.reject(new Error('collide')));

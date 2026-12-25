@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, type RefObject } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
@@ -820,20 +820,39 @@ it('a photo clicked just before the list shows its new name opens under that', a
   expect([[...disk.keys()], disk.get(RENAMED)?.exposure]).toEqual([[RENAMED], 0.7]);
 });
 
-it('a move of a photo that is being renamed waits for that and its edits', async () => {
+it.each(['deleted', 'moved'])(
+  'a photo that is %s while a rename moves names up is never another one',
+  async (action) => {
+    mockSlowList([B, RENAMED]);
+    const images = [
+      { from: B, to: RENAMED },
+      { from: A, to: B },
+    ];
+    mockCommand(Invokes.RenameFiles, () => after(1000, () => ({ files: images, images })));
+    const command = action === 'deleted' ? 'delete_files_from_disk' : Invokes.MoveFiles;
+    mockCommand(command, () => ({ moved: {}, notTrashed: [] }));
+    const error = vi.spyOn(toast, 'error');
+    onTestFinished(() => error.mockRestore());
+    useUIStore.setState({ renameTargetPaths: [A, B] });
+    await act(async () => void files.handleSaveRename('B', { groupMode: 'auto', groupSeconds: 1 }));
+    await act(async () => {
+      if (action === 'deleted') void files.executeDelete([B]);
+      else void transferFiles(JobKind.Move, [B], '/photos/new').catch((err) => toast.error(String(err)));
+    });
+    await wait(6000);
+    expect(invoke.mock.calls.filter(([name]) => name === command)).toEqual([]);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('just renamed or moved'));
+  },
+);
+
+it('an edit goes with a photo that is renamed when a move of it is refused', async () => {
   mockRename(1000);
-  const order: string[] = [];
-  mockCommand(Invokes.MoveFiles, () => {
-    const isRenamed = useLibraryStore.getState().imageList.some(({ path }) => path === RENAMED);
-    order.push(isRenamed ? 'moves after' : 'moves before');
-    return { moved: {}, error: 'gone' };
-  });
+  mockCommand(Invokes.MoveFiles, () => ({ moved: {}, error: 'gone' }));
   await open(A, 1000);
   await rename();
   await edit(0.7);
   await act(async () => void transferFiles(JobKind.Move, [A], '/photos/new').catch(() => {}));
   await wait(5000);
-  expect(order).toEqual(['moves after']);
   expect([...disk.keys()]).toEqual([RENAMED]);
   expect(disk.get(RENAMED)?.exposure).toBe(0.7);
 });
@@ -1016,9 +1035,11 @@ it('ratings given during a move go with the photo, and others are not held back'
   await wait(100);
   expect(rated).toEqual([[B, 4]]);
   await act(async () => library.handleRate(5, [N], false));
+  await act(async () => library.handleRate(3, [A], false));
   await wait(3000);
   expect(rated).toEqual([
     [B, 4],
+    [A, 3],
     [MOVED, 5],
   ]);
 });
