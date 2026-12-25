@@ -10,7 +10,14 @@ import { globalImageCache } from '../ImageLRUCache';
 import { copyLensPolicyVersion } from '../lensPolicyVersion';
 import { timesForgotten } from '../libraryUndo';
 import { isNewestWrite, queuePhotosWrite } from '../photoWriteQueue';
-import { nextBatchId, sendBatchEdit, showSwapReport, swapBatches, type SwapReport } from './batchEdits';
+import {
+  countBatchEdits,
+  nextBatchId,
+  sendBatchEdit,
+  showSwapReport,
+  swapBatches,
+  type SwapReport,
+} from './batchEdits';
 
 // #925: with Auto Sync, an edit of the open photo also goes to the other selected photos. What one
 // History step wrote to them is one batch in the backend, which keeps their earlier edits. Undo, redo
@@ -61,7 +68,7 @@ const send = (step: SyncedStep, paths: string[], adjustments: Partial<Adjustment
         );
         if (result?.failed?.length) logFailure(result.failed);
       } finally {
-        step.count = await invoke<number>('count_batch_edits', { id: step.id });
+        step.count = await countBatchEdits(step.id);
       }
     },
     true,

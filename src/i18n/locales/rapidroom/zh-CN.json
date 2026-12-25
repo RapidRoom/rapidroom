@@ -638,7 +638,8 @@
       "reset_other": "重置 {{count}} 张照片",
       "skipped_other": "{{count}} 张照片之后又被编辑、移动或删除，已保持不变",
       "straighten_other": "拉直 {{count}} 张照片",
-      "style_other": "将样式应用到 {{count}} 张照片"
+      "style_other": "将样式应用到 {{count}} 张照片",
+      "tooLarge": "此更改过大，无法保存在内存中。撤销时，RapidRoom 会读取每张照片已保存的历史记录；没有历史记录的照片将保留新的调整"
     },
     "importCatalog": {
       "comparingValues": "正在与 RapidRoom 中设置的值进行比较…",

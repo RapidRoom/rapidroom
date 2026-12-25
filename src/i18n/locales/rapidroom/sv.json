@@ -683,7 +683,8 @@
       "straighten_one": "Räta upp {{count}} foto",
       "straighten_other": "Räta upp {{count}} foton",
       "style_one": "Använd en stil på {{count}} foto",
-      "style_other": "Använd en stil på {{count}} foton"
+      "style_other": "Använd en stil på {{count}} foton",
+      "tooLarge": "Den här ändringen är för stor för minnet. För att ångra den läser RapidRoom varje fotos sparade historik; ett foto utan historik behåller de nya justeringarna"
     },
     "importCatalog": {
       "comparingValues": "Jämför med värdena i RapidRoom…",

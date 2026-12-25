@@ -700,7 +700,8 @@
       "straighten_other": "Redreça {{count}} fotos",
       "style_many": "Aplica un estil a {{count}} fotos",
       "style_one": "Aplica un estil a {{count}} foto",
-      "style_other": "Aplica un estil a {{count}} fotos"
+      "style_other": "Aplica un estil a {{count}} fotos",
+      "tooLarge": "Aquest canvi és massa gran per a la memòria. Per desfer-lo, el RapidRoom llegirà l'historial desat de cada foto; una foto sense historial conserva els nous ajustaments"
     },
     "importCatalog": {
       "comparingValues": "S'està comparant amb els valors definits a RapidRoom…",

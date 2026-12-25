@@ -655,7 +655,8 @@
       "reset_other": "{{count}} 枚の写真の補正設定をリセット",
       "skipped_other": "{{count}} 枚の写真はその後に編集、移動、または削除されたため、そのままにしました",
       "straighten_other": "{{count}} 枚の写真の角度を自動補正",
-      "style_other": "{{count}} 枚の写真にスタイルを適用"
+      "style_other": "{{count}} 枚の写真にスタイルを適用",
+      "tooLarge": "この変更は大きすぎてメモリに保持できません。元に戻すときは各写真の保存済みの履歴を読み込みます。履歴がない写真は新しい補正設定のままになります"
     },
     "importCatalog": {
       "comparingValues": "RapidRoom で設定した値と比較しています…",

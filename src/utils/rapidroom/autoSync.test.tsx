@@ -108,7 +108,7 @@ beforeEach(async () => {
     }
     return { succeeded: args!.paths, failed: [] };
   });
-  mockCommand('count_batch_edits', (args) => batches.get(args!.id as number)?.size ?? 0);
+  mockCommand('count_batch_edits', (args) => ({ count: batches.get(args!.id as number)?.size ?? 0 }));
   mockCommand('swap_batch_edits', (args) => {
     const { ids, undo } = args as { ids: number[]; undo: boolean };
     const report = { restored: [] as string[], skipped: 0, failed: [] };

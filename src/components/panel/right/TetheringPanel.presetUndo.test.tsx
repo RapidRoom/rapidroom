@@ -73,7 +73,7 @@ beforeEach(async () => {
         applies.push({ paths, batches, resolve: succeed, reject });
       }),
   );
-  mockCommand('count_batch_edits', (args) => (written.has(args!.id as number) ? 1 : 0));
+  mockCommand('count_batch_edits', (args) => ({ count: written.has(args!.id as number) ? 1 : 0, isTooLarge: false }));
   mockCommand('swap_batch_edits', (args) => {
     swapped.push(args);
     return { restored: [], skipped: 0, failed: [] };

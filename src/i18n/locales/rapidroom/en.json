@@ -627,7 +627,8 @@
       "straighten_one": "Straighten {{count}} photo",
       "straighten_other": "Straighten {{count}} photos",
       "style_one": "Apply a Style to {{count}} photo",
-      "style_other": "Apply a Style to {{count}} photos"
+      "style_other": "Apply a Style to {{count}} photos",
+      "tooLarge": "This change is too large to keep in memory. To undo it, RapidRoom will read each photo’s saved History; a photo without it keeps the new edits"
     },
     "importCatalog": {
       "comparingValues": "Comparing with the values set in RapidRoom…",

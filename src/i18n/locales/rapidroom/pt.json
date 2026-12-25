@@ -699,7 +699,8 @@
       "straighten_other": "Endireitar {{count}} fotos",
       "style_many": "Aplicar um estilo a {{count}} fotos",
       "style_one": "Aplicar um estilo a {{count}} foto",
-      "style_other": "Aplicar um estilo a {{count}} fotos"
+      "style_other": "Aplicar um estilo a {{count}} fotos",
+      "tooLarge": "Esta alteração é grande demais para a memória. Para desfazê-la, o RapidRoom vai ler o histórico salvo de cada foto; uma foto sem histórico mantém os novos ajustes"
     },
     "importCatalog": {
       "comparingValues": "Comparando com os valores definidos no RapidRoom…",
