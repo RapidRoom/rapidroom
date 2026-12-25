@@ -633,7 +633,9 @@ pub(super) fn validate_mask(value: &Value, partial: bool) -> Result<(), String> 
         // Reuse individual field bounds and curve ordering from global edits.
         let mut fields = local.clone();
         if let Some(fields) = fields.as_object_mut() {
-            fields.remove("whiteBalanceMode"); // masks only; the schema has checked it
+            // Masks only; the schema has checked them.
+            fields.remove("whiteBalanceMode");
+            fields.remove("aiDenoiseMix");
         }
         adjustments::validate_adjustments(&fields)?;
         if !partial {
@@ -1279,9 +1281,10 @@ mod tests {
 
         // upsert_mask on a GUI-made mask: the merged container is validated in full.
         let edit = json!({"id":"gui-loaded","adjustments":{"exposure":0.3,"motionBlurAmount":40,
-            "motionBlurType":"zoom","motionBlurLayer":"subject","pixelateAmount":10}});
+            "motionBlurType":"zoom","motionBlurLayer":"subject","pixelateAmount":10,"aiDenoiseMix":-40}});
         let updated = change_masks(&containers, Some(&edit), None).unwrap();
         assert_eq!(updated[1]["adjustments"]["motionBlurType"], "zoom");
+        assert_eq!(updated[1]["adjustments"]["aiDenoiseMix"], -40);
         assert_eq!(updated[0], containers[0]);
         let light =
             json!({"whiteBalanceMode":"absolute","whiteBalance":{"temperature":3200,"tint":4}});
@@ -1296,6 +1299,8 @@ mod tests {
             json!({"whiteBalanceMode":"kept"}),
             json!({"whiteBalance":{"temperature":1000,"tint":0}}),
             json!({"motionBlurAmount":101}),
+            json!({"aiDenoiseMix":101}),
+            json!({"aiDenoiseMix":"high"}),
             json!({"motionBlurAngle":-91}),
             json!({"motionBlurType":"warp"}),
             json!({"motionBlurLayer":null}),
