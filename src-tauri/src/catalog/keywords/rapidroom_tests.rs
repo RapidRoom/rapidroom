@@ -318,7 +318,7 @@ fn a_merge_waits_for_a_rename_of_its_photos_and_follows_a_later_one() {
 #[test]
 fn a_private_keyword_stays_private_on_a_photo_moved_to_a_folder_that_cannot_be_read() {
     use std::os::unix::fs::PermissionsExt;
-    // "MovedTwice": the new folder is renamed afterwards. "MovedOut": it was never in the index.
+    // "MovedTwice": the new folder is renamed afterwards. "MovedOut": it was not in the index.
     for name in ["MovedAway", "MovedTwice", "MovedOut"] {
         let library = Library::new(name);
         let [photo, other] = ["here", "drive"].map(|folder| library.photo(folder));
