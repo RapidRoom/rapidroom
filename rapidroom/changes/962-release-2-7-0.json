@@ -3,9 +3,7 @@
   "title": "Set the RapidRoom release version to 2.7.0",
   "category": "platform",
   "landed": "2026-12-24",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "upstream_issues": [],
   "upstream_prs": [],
