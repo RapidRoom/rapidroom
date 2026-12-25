@@ -8,6 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::decode::formats::{is_raw_file, is_supported_image_file, is_video_file};
@@ -206,8 +207,8 @@ pub fn plan_rename(
         add_error(format!("Unknown token {{{}}}", token));
     }
 
-    let mut stems: Vec<Option<String>> = Vec::with_capacity(units.len());
-    for (index, unit) in units.iter().enumerate() {
+    // The metadata a template asks for can be in files on a slow share.
+    let render = |(index, unit): (usize, &PhotoUnit)| {
         let ctx = NamingContext {
             source_path: &unit.primary,
             sequence: index + 1,
@@ -218,9 +219,13 @@ pub fn plan_rename(
             member_count,
             facts: &unit.facts,
         };
-        let stem = file_naming::render_strict(template, &ctx)
+        file_naming::render_strict(template, &ctx)
             .map_err(|e| e.to_string())
-            .and_then(|stem| file_naming::validate_stem(&stem).map(|_| stem));
+            .and_then(|stem| file_naming::validate_stem(&stem).map(|_| stem))
+    };
+    let rendered: Vec<_> = read_files(|| units.par_iter().enumerate().map(render).collect());
+    let mut stems: Vec<Option<String>> = Vec::with_capacity(units.len());
+    for stem in rendered {
         match stem {
             Ok(stem) => stems.push(Some(stem)),
             Err(e) => {
@@ -348,15 +353,27 @@ fn discover_units(paths: &[String]) -> Result<Vec<PhotoUnit>, String> {
             .find(|f| f.kind == EntryKind::Image && is_raw_file(&f.path))
             .map(|f| f.path);
         unit.primary = raw_member.unwrap_or_else(|| selected[0].clone());
-        unit.facts = PhotoFacts::new(&unit.primary);
-        unit.captured = capture_time(&unit.primary, &unit.facts);
-        unit.sort_name = unit
-            .primary
-            .file_name()
-            .map(|n| n.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
     }
+    read_files(|| {
+        units.par_iter_mut().for_each(|unit| {
+            unit.facts = PhotoFacts::new(&unit.primary);
+            unit.captured = capture_time(&unit.primary, &unit.facts);
+            unit.sort_name = unit
+                .primary
+                .file_name()
+                .map(|n| n.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+        })
+    });
     Ok(units)
+}
+
+/// Not in the shared pool, which can be busy with thumbnails.
+fn read_files<T: Send>(read: impl FnOnce() -> T + Send) -> T {
+    match crate::library::listing::io_pool() {
+        Some(pool) => pool.install(read),
+        None => read(),
+    }
 }
 
 type Listing = Vec<(String, PathBuf)>;
