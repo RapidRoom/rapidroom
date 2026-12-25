@@ -476,6 +476,7 @@
     "keywordPhotosSkipped": "仍帶有舊關鍵字「{{name}}」的照片：{{photos}} 張。這些照片無法變更，或其所在磁碟機未連接。舊關鍵字保留原有設定。請連接磁碟機，再將舊關鍵字併入新關鍵字，或將它刪除。",
     "aiTaggingFolderUnreadable": "AI 標籤無法讀取某個資料夾：{{error}}",
     "thumbnailCacheFailed": "無法儲存縮圖：{{error}}",
+    "settingsSaveFailed": "無法儲存設定：{{error}}",
     "changedCopiesStay": "複製後已變更，因此保留：{{names}}",
     "smartAlbums": {
       "saveCurrent": "將目前的篩選條件儲存為智慧相簿",

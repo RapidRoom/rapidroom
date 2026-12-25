@@ -515,6 +515,7 @@
     "keywordPhotosSkipped": "Eski “{{name}}” anahtar kelimesini hâlâ taşıyan fotoğraflar: {{photos}}. Değiştirilemediler ya da sürücüleri bağlı değil. Eski anahtar kelime ayarlarını korur. Sürücüyü bağlayın, ardından eski anahtar kelimeyi yenisiyle birleştirin ya da silin.",
     "aiTaggingFolderUnreadable": "Yapay zekâ etiketleme bir klasörü okuyamadı: {{error}}",
     "thumbnailCacheFailed": "Küçük resimler kaydedilemiyor: {{error}}",
+    "settingsSaveFailed": "Ayarlar kaydedilemiyor: {{error}}",
     "changedCopiesStay": "Kopyalandıktan sonra değiştirildiği için kalıyor: {{names}}",
     "aiSearch": {
       "button": "Açıklamaya göre ara",

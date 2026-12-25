@@ -532,6 +532,7 @@
     "keywordPhotosSkipped": "Fotky, které stále mají staré klíčové slovo „{{name}}“: {{photos}}. Nebylo možné je změnit, nebo jejich disk není připojen. Staré klíčové slovo si ponechává své nastavení. Připojte disk a pak staré klíčové slovo slučte s novým, nebo ho smažte.",
     "aiTaggingFolderUnreadable": "AI štítkování nemohlo přečíst složku: {{error}}",
     "thumbnailCacheFailed": "Náhledy nelze uložit: {{error}}",
+    "settingsSaveFailed": "Nastavení nelze uložit: {{error}}",
     "changedCopiesStay": "Po zkopírování změněno, proto zůstává: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Uložit aktuální filtry jako chytré album",

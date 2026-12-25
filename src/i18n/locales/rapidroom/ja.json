@@ -493,6 +493,7 @@
     "keywordPhotosSkipped": "古いキーワード「{{name}}」が残っている写真: {{photos}} 枚。変更できなかったか、ドライブが接続されていません。古いキーワードは設定を保ったままです。ドライブを接続してから、古いキーワードを新しいキーワードに統合するか、削除してください。",
     "aiTaggingFolderUnreadable": "AI タグ付けがフォルダーを読み込めませんでした: {{error}}",
     "thumbnailCacheFailed": "サムネイルを保存できません: {{error}}",
+    "settingsSaveFailed": "設定を保存できません: {{error}}",
     "changedCopiesStay": "コピー後に変更されたため、残します: {{names}}",
     "smartAlbums": {
       "saveCurrent": "現在のフィルターをスマートアルバムとして保存",

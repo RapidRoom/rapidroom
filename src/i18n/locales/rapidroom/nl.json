@@ -514,6 +514,7 @@
     "keywordPhotosSkipped": "Foto's die nog het oude trefwoord ‘{{name}}’ hebben: {{photos}}. Ze konden niet worden gewijzigd, of hun schijf is niet aangesloten. Het oude trefwoord behoudt zijn instellingen. Sluit de schijf aan en voeg dan het oude trefwoord samen met het nieuwe, of verwijder het.",
     "aiTaggingFolderUnreadable": "AI-tagging kon een map niet lezen: {{error}}",
     "thumbnailCacheFailed": "Miniaturen kunnen niet worden opgeslagen: {{error}}",
+    "settingsSaveFailed": "Instellingen kunnen niet worden opgeslagen: {{error}}",
     "changedCopiesStay": "Gewijzigd na het kopiëren, dus blijft staan: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Huidige filters opslaan als slim album",

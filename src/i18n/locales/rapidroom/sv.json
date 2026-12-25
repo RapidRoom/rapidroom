@@ -512,6 +512,7 @@
     "keywordPhotosSkipped": "Foton som fortfarande har det gamla nyckelordet ”{{name}}”: {{photos}}. De kunde inte ändras, eller så är deras enhet inte ansluten. Det gamla nyckelordet behåller sina inställningar. Anslut enheten och slå sedan ihop det gamla nyckelordet med det nya, eller radera det.",
     "aiTaggingFolderUnreadable": "AI-taggningen kunde inte läsa en mapp: {{error}}",
     "thumbnailCacheFailed": "Miniatyrerna kan inte sparas: {{error}}",
+    "settingsSaveFailed": "Inställningarna kan inte sparas: {{error}}",
     "changedCopiesStay": "Ändrades efter kopieringen och blir därför kvar: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Spara aktuella filter som smart album",

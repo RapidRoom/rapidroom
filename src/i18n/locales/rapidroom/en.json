@@ -457,6 +457,7 @@
     "keywordPhotosSkipped": "Photos that still have the old keyword “{{name}}”: {{photos}}. They could not be changed, or their drive is not connected. The old keyword keeps its settings. Connect the drive, then merge the old keyword into the new one, or delete it.",
     "aiTaggingFolderUnreadable": "AI tagging couldn’t read a folder: {{error}}",
     "thumbnailCacheFailed": "Thumbnails can’t be saved: {{error}}",
+    "settingsSaveFailed": "Settings can’t be saved: {{error}}",
     "changedCopiesStay": "Changed after copying, so it stays: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Save current filters as smart album",

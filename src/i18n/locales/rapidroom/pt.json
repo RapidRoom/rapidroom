@@ -514,6 +514,7 @@
     "keywordPhotosSkipped": "Fotos que ainda têm a palavra-chave antiga “{{name}}”: {{photos}}. Não foi possível alterá-las, ou a unidade delas não está conectada. A palavra-chave antiga mantém suas configurações. Conecte a unidade e depois mescle a palavra-chave antiga com a nova, ou exclua-a.",
     "aiTaggingFolderUnreadable": "A marcação por IA não conseguiu ler uma pasta: {{error}}",
     "thumbnailCacheFailed": "Não é possível salvar as miniaturas: {{error}}",
+    "settingsSaveFailed": "Não é possível salvar as configurações: {{error}}",
     "changedCopiesStay": "Alterado depois da cópia, por isso permanece: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Salvar os filtros atuais como álbum inteligente",
