@@ -47,6 +47,9 @@ impl FolderListing {
                 listing.files.entry(start_of(&path)).or_default().push(path);
             }
         }
+        // Some disks give the files in another order once one is saved again, and a move plan is
+        // compared with an earlier one.
+        listing.files.values_mut().for_each(|files| files.sort());
         Ok(listing)
     }
 

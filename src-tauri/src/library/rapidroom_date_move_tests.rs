@@ -267,6 +267,22 @@ fn a_move_asks_little_of_the_disk() {
     }
 }
 
+/// On tmpfs and Btrfs a saved file gets another place in the folder.
+#[test]
+fn a_sidecar_that_is_saved_again_does_not_change_the_plan() {
+    let library = Library::new(1, 1);
+    let roots = [library.root.clone()];
+    let plan = || plan_date_folder_moves(&library.photos(), &roots, None).unwrap();
+    let before = plan();
+    assert_eq!(before.moves[0].files.len(), 4);
+    for name in library.files_in("2026-01-01").keys() {
+        let path = library.wrong().join(name);
+        fs::copy(&path, library.root.join("new")).unwrap();
+        fs::rename(library.root.join("new"), &path).unwrap();
+        assert!(same_plan(&plan(), &before), "{name}");
+    }
+}
+
 /// Another program deletes the target photo or saves the source photo again, at any point.
 #[test]
 fn a_photo_that_changes_during_the_move_is_not_lost() {

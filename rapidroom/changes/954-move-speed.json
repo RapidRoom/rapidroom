@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "A move by hand, to date folders or back lists each folder once instead of several times for every photo, and asks about each file less often. A photo that stays on the same drive is no longer read completely for the note that a move leaves in case the app stops halfway. The order is the same: all files of a photo appear in the new folder first, then the old ones go. No file is ever replaced, sidecars stay with their photo, and a file that another program changes meanwhile stops the move."
+  "notes": "A move by hand, to date folders or back lists each folder once instead of several times for every photo, and asks about each file less often. A photo that stays on the same drive is no longer read completely for the note that a move leaves in case the app stops halfway. The order is the same: all files of a photo appear in the new folder first, then the old ones go. No file is ever replaced, sidecars stay with their photo, and a file that another program changes meanwhile stops the move. A move to date folders is also no longer refused with \"The move plan changed\" when only the order of the files in the folder changed, which happened on Btrfs after an edit was saved."
 }
