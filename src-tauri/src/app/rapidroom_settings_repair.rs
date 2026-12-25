@@ -22,6 +22,12 @@ pub(crate) fn read_leniently<T: DeserializeOwned>(
     mut value: Value,
     kept: &Value,
 ) -> Result<(T, Vec<String>), serde_json::Error> {
+    // serde refuses a file with a setting under its old name and its new one: the new one counts.
+    if let Some(object) = value.as_object_mut()
+        && object.contains_key("aiConnectorAddress")
+    {
+        object.remove("comfyuiAddress");
+    }
     let mut unreadable = Vec::new();
     loop {
         let error = match serde_path_to_error::deserialize::<_, T>(&value) {

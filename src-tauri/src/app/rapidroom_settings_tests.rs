@@ -163,18 +163,27 @@ impl<'de> serde::Deserializer<'de> for FieldNames<'_> {
     }
 }
 
-fn setting_names() -> &'static [&'static str] {
+fn setting_names() -> Vec<&'static str> {
     let mut names: &'static [&'static str] = &[];
     let _ = <AppSettings as serde::Deserialize>::deserialize(FieldNames(&mut names));
     assert!(names.len() > 100);
-    names
+    // serde lists the old name of `aiConnectorAddress` too.
+    let names = names.iter().copied();
+    names.filter(|name| *name != "comfyuiAddress").collect()
 }
 
 /// What a save of `sent` over the settings on disk leaves to be loaded.
 fn saved_and_loaded(sent: Value, disk: &AppSettings) -> Value {
     let settings = rapidroom_settings_repair::from_frontend(sent, Some(disk)).unwrap();
     let loaded = settings_from_disk_json(&settings_to_disk_json(&settings).unwrap());
-    serde_json::to_value(loaded).unwrap()
+    let mut loaded = serde_json::to_value(loaded).unwrap();
+    // These lists are sets, written in no fixed order.
+    for list in ["includedAdjustments", "knownAdjustments"] {
+        if let Some(items) = loaded.pointer_mut(&format!("/copyPasteSettings/{list}")) {
+            items.as_array_mut().unwrap().sort_by_key(Value::to_string);
+        }
+    }
+    loaded
 }
 
 /// Settings with a value of their own for every key that is saved.
@@ -191,30 +200,36 @@ fn filled_settings() -> Value {
         serde_json::json!({ "expandedFolders": ["/photos"] }),
         serde_json::json!([{ "maker": "Maker", "model": "Model" }]),
         serde_json::json!({ "sample": ["sample"] }),
+        serde_json::json!([{ "name": "App", "path": "/usr/bin/app" }]),
+        default["workspace"].clone(),
     ];
     let mut filled = default.clone();
     for name in setting_names() {
-        if !filled[*name].is_null() {
+        if !filled[name].is_null() {
             continue;
         }
         for sample in &samples {
             let mut tried = filled.clone();
-            tried[*name] = sample.clone();
+            tried[name] = sample.clone();
             let Ok(read) = <AppSettings as serde::Deserialize>::deserialize(&tried) else {
                 continue;
             };
             let written = serde_json::to_value(read).unwrap();
-            if written.get(*name).is_some_and(|value| !value.is_null()) {
+            if written.get(name).is_some_and(|value| !value.is_null()) {
                 filled = written;
                 break;
             }
         }
     }
     // Only read from old files, and never written again.
-    let never_written = ["groupAssociatedFiles", "autoLensCorrectionOnNewRaws"];
+    let never_written = [
+        "groupAssociatedFiles",
+        "groupPreferredType",
+        "autoLensCorrectionOnNewRaws",
+    ];
     for name in setting_names() {
         assert!(
-            never_written.contains(name) || !filled[*name].is_null(),
+            never_written.contains(&name) || !filled[name].is_null(),
             "no sample value for {name}"
         );
     }
@@ -233,29 +248,42 @@ fn one_unreadable_setting_costs_only_itself() {
         Some(Value::Null),
         None,
     ];
-    for name in setting_names() {
+    let names = setting_names();
+    for &name in &names {
         for value in &wrong {
             let mut sent = filled.clone();
             match value {
-                Some(value) => sent[*name] = value.clone(),
+                Some(value) => sent[name] = value.clone(),
                 None => {
-                    sent.as_object_mut().unwrap().remove(*name);
+                    sent.as_object_mut().unwrap().remove(name);
                 }
             }
             let saved = saved_and_loaded(sent, &disk);
-            for other in setting_names().iter().filter(|other| *other != name) {
+            for &other in names.iter().filter(|&&other| other != name) {
                 assert_eq!(
-                    saved.get(*other),
-                    expected.get(*other),
+                    saved.get(other),
+                    expected.get(other),
                     "{other} after {name} = {value:?}"
                 );
             }
             // Text is either read as it is, or the value on disk stays.
-            if value == &wrong[0] && saved.get(*name) != value.as_ref() {
-                assert_eq!(saved.get(*name), expected.get(*name), "{name}");
+            if value == &wrong[0] && saved.get(name) != value.as_ref() {
+                assert_eq!(saved.get(name), expected.get(name), "{name}");
             }
         }
     }
+}
+
+#[test]
+fn both_names_of_the_ai_server_address_keep_the_other_settings() {
+    let file = serde_json::json!({
+        "theme": "grey",
+        "aiConnectorAddress": "new:8188",
+        "comfyuiAddress": "old:8188",
+    });
+    let loaded = settings_from_disk_json(&file.to_string());
+    assert_eq!(loaded.theme.as_deref(), Some("grey"));
+    assert_eq!(loaded.ai_connector_address.as_deref(), Some("new:8188"));
 }
 
 fn own_preset(id: &str) -> Value {
@@ -320,6 +348,19 @@ fn decimals_for_whole_numbers_are_rounded() {
     );
 }
 
+/// Every value of `old` is still there; a later version may have added keys to an object.
+fn keeps(old: &Value, new: &Value) -> bool {
+    match (old, new) {
+        (Value::Object(old), Value::Object(new)) => old
+            .iter()
+            .all(|(key, value)| new.get(key).is_some_and(|new| keeps(value, new))),
+        (Value::Array(old), Value::Array(new)) => {
+            old.len() == new.len() && old.iter().zip(new).all(|(old, new)| keeps(old, new))
+        }
+        _ => old == new,
+    }
+}
+
 // #959: written by the 2.6.0 release, with made-up paths.
 #[test]
 fn a_settings_file_from_2_6_0_loads_and_saves_unchanged() {
@@ -344,7 +385,11 @@ fn a_settings_file_from_2_6_0_loads_and_saves_unchanged() {
     for (key, value) in old.as_object().unwrap() {
         // Tools added since 2.6.0 join the ticked and the known ones.
         if key != "copyPasteSettings" {
-            assert_eq!(&saved[key], value, "{key}");
+            assert!(
+                keeps(value, &saved[key]),
+                "{key}: {value} -> {}",
+                saved[key]
+            );
         }
     }
     for list in ["includedAdjustments", "knownAdjustments"] {
