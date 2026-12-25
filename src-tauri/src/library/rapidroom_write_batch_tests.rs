@@ -1,6 +1,9 @@
 use super::*;
 use std::time::Duration;
 
+/// The whole app has one opened photo, so the tests that open one take turns.
+static OPENING: Mutex<()> = Mutex::new(());
+
 #[test]
 fn other_work_gets_its_turn_while_a_batch_runs() {
     let (started, has_started) = channel();
@@ -29,6 +32,7 @@ fn other_work_gets_its_turn_while_a_batch_runs() {
 
 #[test]
 fn the_opened_photo_is_written_next_and_no_photo_twice() {
+    let _turn = OPENING.lock().unwrap_or_else(PoisonError::into_inner);
     let paths: Vec<String> = (0..2000).map(|i| format!("/batch/{i}")).collect();
     let order = Mutex::new(Vec::new());
     write_photo_first(paths[1500].clone());
@@ -50,4 +54,25 @@ fn the_opened_photo_is_written_next_and_no_photo_twice() {
     order.sort();
     order.dedup();
     assert_eq!(order.len(), paths.len());
+}
+
+#[test]
+fn the_opened_photo_is_reported_at_once_and_the_others_together() {
+    let _turn = OPENING.lock().unwrap_or_else(PoisonError::into_inner);
+    let paths: Vec<String> = (0..2000).map(|i| format!("/report/{i}")).collect();
+    let (sender, messages) = channel();
+    let page = Channel::new(move |body| {
+        let _ = sender.send(body.deserialize::<Vec<String>>()?);
+        Ok(())
+    });
+    write_photo_first(paths[1500].clone());
+    in_write_pool(|| {
+        write_batch(&paths)
+            .report_to(Some(page))
+            .for_each_with((), |(), _| std::thread::sleep(Duration::from_millis(2)));
+    });
+    let messages: Vec<Vec<String>> = messages.into_iter().collect();
+    assert!(messages[0].contains(&paths[1500]));
+    assert!(messages[0].len() <= 2 * rayon::current_num_threads());
+    assert!(messages.len() > 1 && messages.len() < 200);
 }

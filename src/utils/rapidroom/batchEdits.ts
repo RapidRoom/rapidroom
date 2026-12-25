@@ -190,15 +190,17 @@ export const startBatchEdit = (
 export const sendBatchEdit = <T>(
   edit: BatchEdit | null,
   paths: string[],
-  send: (batch: { paths: string[]; batches?: BatchMark[]; onWritten?: Channel<string> }) => Promise<T>,
+  send: (batch: { paths: string[]; batches?: BatchMark[]; onWritten?: Channel<string[]> }) => Promise<T>,
   holdsSaves = false,
 ): Promise<T> => {
   prepareEditorDraftsForBatch(paths);
   // After a rename meanwhile, the queue gives the new paths.
-  const run = (paths: string[], onWritten?: Channel<string>) =>
+  const run = (paths: string[], onWritten?: Channel<string[]>) =>
     send({ paths, ...(edit && { batches: [{ id: edit.id, undone: false }] }), ...(onWritten && { onWritten }) });
   if (!holdsSaves) return queuePhotosWrite(paths, (now) => Promise.resolve(now)).then((now) => run(now));
-  return queuePhotosWrite(paths, (now, landed) => run(now, now.length > 1 ? new Channel(landed) : undefined));
+  return queuePhotosWrite(paths, (now, landed) =>
+    run(now, now.length > 1 ? new Channel<string[]>((written) => written.forEach(landed)) : undefined),
+  );
 };
 
 /** Runs the batch's change of the open photo as one Editor step that belongs to the batch. */

@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 use tauri::AppHandle;
 use tauri::async_runtime::{JoinHandle, spawn_blocking};
 use tauri::ipc::Channel;
@@ -60,9 +61,34 @@ pub(crate) fn thumbnails_after_batch(
     sender
 }
 
+/// Each message costs the page a few milliseconds, so photos that nobody waits for share one.
+const REPORT_EVERY: Duration = Duration::from_millis(200);
+
+struct Report {
+    channel: Channel<Vec<String>>,
+    unsent: Mutex<(Vec<String>, Instant)>,
+}
+
+impl Report {
+    fn add(&self, path: &str) {
+        let mut unsent = self.unsent.lock().unwrap_or_else(PoisonError::into_inner);
+        unsent.0.push(path.to_string());
+        let is_opened = OPENED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_deref()
+            == Some(path);
+        if is_opened || unsent.1.elapsed() >= REPORT_EVERY {
+            let written = std::mem::take(&mut unsent.0);
+            unsent.1 = Instant::now();
+            let _ = self.channel.send(written);
+        }
+    }
+}
+
 pub(crate) struct WriteBatch<'a> {
     paths: &'a [String],
-    written: Option<Channel<String>>,
+    written: Option<Report>,
 }
 
 pub(crate) fn write_batch(paths: &[String]) -> WriteBatch<'_> {
@@ -73,8 +99,13 @@ pub(crate) fn write_batch(paths: &[String]) -> WriteBatch<'_> {
 }
 
 impl WriteBatch<'_> {
-    /// `written` gets each photo once its write has ended, also a failed one.
-    pub fn report_to(self, written: Option<Channel<String>>) -> Self {
+    /// `written` gets the photos whose write has ended, also a failed one: the opened photo at once,
+    /// the others together. The end of the command stands for the last ones.
+    pub fn report_to(self, written: Option<Channel<Vec<String>>>) -> Self {
+        let written = written.map(|channel| Report {
+            channel,
+            unsent: Mutex::new((Vec::new(), Instant::now())),
+        });
         Self { written, ..self }
     }
 
@@ -100,7 +131,7 @@ impl WriteBatch<'_> {
                     }
                     write(init, &self.paths[index]);
                     if let Some(written) = &self.written {
-                        let _ = written.send(self.paths[index].clone());
+                        written.add(&self.paths[index]);
                     }
                 }
             });

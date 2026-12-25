@@ -227,7 +227,7 @@ const mockBatch = (
     for (const path of paths) {
       if (gap && path !== paths[0]) await after(gap, () => {});
       disk.set(path, { ...INITIAL_ADJUSTMENTS, ...disk.get(path), ...change(args!) });
-      (args!.onWritten as Channel<string> | undefined)?.onmessage(path);
+      (args!.onWritten as Channel<string[]> | undefined)?.onmessage([path]);
     }
     return { succeeded: paths, failed: [] };
   });
@@ -604,7 +604,7 @@ it('a photo that a long paste could not write opens with its own values, and its
   await paste(0.3, [A, B], 0);
   await wait(100);
   mockCommand(Invokes.ApplyAdjustmentsToPaths, async (args) => {
-    (args!.onWritten as Channel<string>).onmessage(A);
+    (args!.onWritten as Channel<string[]>).onmessage([A]);
     await after(4000, () => {});
     return { succeeded: [B], failed: [{ path: A, error: 'read-only' }] };
   });
