@@ -908,6 +908,18 @@
     },
     "culling": {
       "done": "Done"
+    },
+    "hdr": {
+      "deghost": "Remove Ghosts",
+      "deghostOff": "Off",
+      "deghostLow": "Low",
+      "deghostMedium": "Medium",
+      "deghostHigh": "High",
+      "showGhosts": "Show Ghost Areas",
+      "showGhostsHint": "Red marks where moving things are taken from fewer photos.",
+      "reference": "Reference Photo",
+      "referenceAuto": "Automatic",
+      "referenceHint": "Moving things are taken from this photo where possible."
     }
   },
   "permanentDelete": {

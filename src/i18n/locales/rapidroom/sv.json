@@ -1011,6 +1011,18 @@
     },
     "culling": {
       "done": "Klart"
+    },
+    "hdr": {
+      "deghost": "Ta bort spökbilder",
+      "deghostOff": "Av",
+      "deghostLow": "Låg",
+      "deghostMedium": "Medel",
+      "deghostHigh": "Hög",
+      "showGhosts": "Visa spökområden",
+      "showGhostsHint": "Rött markerar var rörliga motiv hämtas från färre foton.",
+      "reference": "Referensfoto",
+      "referenceAuto": "Automatiskt",
+      "referenceHint": "Rörliga motiv hämtas från det här fotot där det går."
     }
   },
   "permanentDelete": {

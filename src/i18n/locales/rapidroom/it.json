@@ -1035,6 +1035,18 @@
     },
     "focusStack": {
       "title": "Focus stacking"
+    },
+    "hdr": {
+      "deghost": "Rimuovi immagini fantasma",
+      "deghostOff": "Spento",
+      "deghostLow": "Bassa",
+      "deghostMedium": "Media",
+      "deghostHigh": "Alta",
+      "showGhosts": "Mostra aree fantasma",
+      "showGhostsHint": "Il rosso indica dove i soggetti in movimento provengono da meno foto.",
+      "reference": "Foto di riferimento",
+      "referenceAuto": "Automatica",
+      "referenceHint": "I soggetti in movimento provengono da questa foto, dove possibile."
     }
   },
   "permanentDelete": {

@@ -975,6 +975,18 @@
     },
     "culling": {
       "done": "Xong"
+    },
+    "hdr": {
+      "deghost": "Khử bóng ma",
+      "deghostOff": "Tắt",
+      "deghostLow": "Thấp",
+      "deghostMedium": "Vừa",
+      "deghostHigh": "Cao",
+      "showGhosts": "Hiện vùng bóng ma",
+      "showGhostsHint": "Màu đỏ đánh dấu nơi vật chuyển động được lấy từ ít ảnh hơn.",
+      "reference": "Ảnh tham chiếu",
+      "referenceAuto": "Tự động",
+      "referenceHint": "Vật chuyển động được lấy từ ảnh này khi có thể."
     }
   },
   "permanentDelete": {

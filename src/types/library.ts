@@ -170,8 +170,17 @@ export interface PanoramaSettings {
   projection: PanoramaProjectionMode;
 }
 
-interface HdrSettings {
+export const HDR_DEGHOST_LEVELS = ['off', 'low', 'medium', 'high'] as const;
+
+export interface HdrSettings {
   autoCrop: boolean;
+  deghost: (typeof HDR_DEGHOST_LEVELS)[number];
+  reference: string | null;
+}
+
+export interface HdrBracketPhoto {
+  ev: number;
+  path: string;
 }
 
 type FocusStackMethod = 'detail' | 'smooth';
@@ -209,6 +218,8 @@ export const DEFAULT_MERGE_SETTINGS: MergeSettingsByKind = {
   },
   hdr: {
     autoCrop: true,
+    deghost: 'medium',
+    reference: null,
   },
   focusStack: {
     autoCrop: true,
@@ -223,6 +234,7 @@ export const DEFAULT_MERGE_SETTINGS: MergeSettingsByKind = {
 
 export interface MergePreview {
   base64: string;
+  bracket: Array<HdrBracketPhoto>;
   excludedCount: number;
   height: number;
   imageCount: number;

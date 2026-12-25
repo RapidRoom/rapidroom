@@ -28,6 +28,7 @@ import Text from '../ui/Text';
 import { TextColors, TextVariants } from '../../types/typography';
 import {
   FocusStackSettings,
+  HdrSettings,
   LongExposureSettings,
   MergeKind,
   MergeSettings,
@@ -35,6 +36,7 @@ import {
   PanoramaSettings,
 } from '../../types/library';
 import { MergeModalState, useModalGate } from '../../store/useUIStore';
+import { HdrDeghostOptions, HdrReferenceOption } from '../rapidroom/HdrMergeOptions';
 
 const SETTINGS_COMMIT_DELAY_MS = 250;
 
@@ -339,6 +341,27 @@ export default function MergeModal({
     </div>,
   ];
 
+  const renderHdrOptions = (hdr: HdrSettings) => [
+    ...(preview?.bracket?.length
+      ? [
+          <div key="deghost">
+            <HdrDeghostOptions
+              settings={hdr}
+              onChange={updateSettings}
+              showGhosts={showOverlay}
+              onShowGhostsChange={setShowOverlay}
+            />
+          </div>,
+          <div key="reference">
+            <HdrReferenceOption settings={hdr} onChange={updateSettings} bracket={preview.bracket} />
+          </div>,
+        ]
+      : []),
+    <div key="toggles" className="space-y-3">
+      {renderAutoCrop(hdr.autoCrop)}
+    </div>,
+  ];
+
   const renderColumns = () => {
     switch (kind) {
       case 'panorama':
@@ -350,11 +373,7 @@ export default function MergeModal({
       case 'burstDenoise':
         return [];
       default:
-        return [
-          <div key="toggles" className="space-y-3">
-            {renderAutoCrop(draftSettings.autoCrop)}
-          </div>,
-        ];
+        return renderHdrOptions(draftSettings as HdrSettings);
     }
   };
 

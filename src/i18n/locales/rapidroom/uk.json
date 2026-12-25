@@ -994,6 +994,18 @@
     },
     "culling": {
       "done": "Готово"
+    },
+    "hdr": {
+      "deghost": "Усунення слідів руху",
+      "deghostOff": "Вимк.",
+      "deghostLow": "Низька",
+      "deghostMedium": "Середня",
+      "deghostHigh": "Висока",
+      "showGhosts": "Показати ділянки руху",
+      "showGhostsHint": "Червоним позначено, де рухомі об'єкти взято з меншої кількості знімків.",
+      "reference": "Опорний знімок",
+      "referenceAuto": "Автоматично",
+      "referenceHint": "Рухомі об'єкти за можливості беруться з цього знімка."
     }
   },
   "permanentDelete": {

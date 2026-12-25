@@ -1063,6 +1063,18 @@
     },
     "culling": {
       "done": "Hotovo"
+    },
+    "hdr": {
+      "deghost": "Odstranit duchy",
+      "deghostOff": "Vypnuto",
+      "deghostLow": "Nízká",
+      "deghostMedium": "Střední",
+      "deghostHigh": "Vysoká",
+      "showGhosts": "Zobrazit oblasti duchů",
+      "showGhostsHint": "Červená označuje, kde se pohyblivé objekty berou z méně snímků.",
+      "reference": "Referenční snímek",
+      "referenceAuto": "Automaticky",
+      "referenceHint": "Pohyblivé objekty se pokud možno berou z tohoto snímku."
     }
   },
   "permanentDelete": {

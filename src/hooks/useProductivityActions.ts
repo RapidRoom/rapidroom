@@ -10,7 +10,8 @@ import { Invokes } from '../types/invokes';
 import { guardOfflineCommand, offlineReason } from '../utils/offlinePolicy';
 import type { DenoiseMethod } from '../components/modals/DenoiseModal';
 import { useEditorStore } from '../store/useEditorStore';
-import { MergePreview, MergeSettings } from '../types/library';
+import { HdrSettings, MergePreview, MergeSettings } from '../types/library';
+import { rememberHdrSettings } from '../utils/rapidroom/hdrSettings';
 
 function denoiseExposurePolicies(paths: string[]) {
   const { selectedImage, adjustments } = useEditorStore.getState();
@@ -90,6 +91,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
         const preview: MergePreview = await invoke(Invokes.UpdateMergePreview, { settings });
         if (request !== mergeRequest.current) return;
         updateMerge({ isUpdatingPreview: false, preview });
+        if (useUIStore.getState().mergeModalState.kind === 'hdr') rememberHdrSettings(settings as HdrSettings);
       } catch (err) {
         if (request !== mergeRequest.current) return;
         console.error('Failed to update the merge preview:', err);

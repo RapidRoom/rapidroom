@@ -1033,6 +1033,18 @@
     },
     "culling": {
       "done": "Terminé"
+    },
+    "hdr": {
+      "deghost": "Supprimer les fantômes",
+      "deghostOff": "Désactivé",
+      "deghostLow": "Faible",
+      "deghostMedium": "Moyenne",
+      "deghostHigh": "Élevée",
+      "showGhosts": "Afficher les zones fantômes",
+      "showGhostsHint": "Le rouge indique où les éléments mobiles proviennent de moins de photos.",
+      "reference": "Photo de référence",
+      "referenceAuto": "Automatique",
+      "referenceHint": "Les éléments mobiles proviennent de cette photo lorsque c'est possible."
     }
   },
   "permanentDelete": {

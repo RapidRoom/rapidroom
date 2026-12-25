@@ -1,3 +1,5 @@
+#[path = "../rapidroom_hdr_deghost.rs"]
+mod deghost;
 mod exposure_fusion;
 mod radiance;
 
@@ -13,6 +15,8 @@ use crate::merge::source::{SourceLoader, ensure_same_size, file_name};
 use crate::merge::{MergeContext, MergeSession, parse_settings};
 use crate::metadata::exif_processing::read_exposure_settings;
 use crate::render::color_space::luminance;
+pub use deghost::BracketPhoto;
+use deghost::{Deghost, GhostTuning, Retune};
 use exposure_fusion::ExposureFusion;
 use nalgebra::Matrix3;
 use radiance::{Accumulator, FrameRole, PreviewFrame, exposure_ratio, ghost_masks, mix_selected};
@@ -29,15 +33,21 @@ const MAX_RATIO_CORRECTION: f64 = 2.0;
 const MIDTONE: f32 = 0.36;
 const FLOW_HEADROOM: f32 = 0.9;
 
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct HdrSettings {
     pub auto_crop: bool,
+    pub deghost: Deghost,
+    pub reference: Option<String>,
 }
 
 impl Default for HdrSettings {
     fn default() -> Self {
-        HdrSettings { auto_crop: true }
+        HdrSettings {
+            auto_crop: true,
+            deghost: Deghost::default(),
+            reference: None,
+        }
     }
 }
 
@@ -74,6 +84,7 @@ pub struct HdrSession {
     unaligned: usize,
     name_source: String,
     merged_preview: Raster,
+    retune: Retune,
 }
 
 struct Loaded {
@@ -277,7 +288,9 @@ fn merge_radiance(
     frames: &mut [Frame],
     sources: &[Source],
     reference: usize,
+    brightness: usize,
     width: usize,
+    tuning: Option<GhostTuning>,
 ) -> (Merge, Raster) {
     let clip = frames
         .iter()
@@ -294,7 +307,7 @@ fn merge_radiance(
         })
         .fold(0.0f32, f32::max)
         .max(1e-3);
-    refine_exposures(clip, frames, reference);
+    refine_exposures(clip, frames, brightness);
     let estimator = FlowEstimator::new();
     let mut flows: Vec<Option<FlowField>> = frames.iter().map(|_| None).collect();
     let (masks, refined) = {
@@ -323,7 +336,7 @@ fn merge_radiance(
             flows[index] = Some(flow);
             Some(aligned)
         };
-        ghost_masks(clip, &previews, reference, &mut refine)
+        ghost_masks(clip, &previews, reference, tuning, &mut refine)
     };
     let mut selections: Vec<Option<Raster>> = Vec::with_capacity(frames.len());
     for ((frame, flow), refined) in frames.iter_mut().zip(flows).zip(refined) {
@@ -399,8 +412,10 @@ pub fn build_session(paths: &[String], context: &MergeContext) -> Result<HdrSess
     let (mut frames, sources, reference, unaligned) = align_frames(loaded, exposures);
 
     context.report("Merging exposures...");
+    let sources = if scene { sources } else { Vec::new() };
+    let retune = Retune::new(&frames, sources, reference);
     let (merge, merged_preview) = if scene {
-        merge_radiance(&mut frames, &sources, reference, width)
+        retune.merge(&mut frames, reference, width, Deghost::default().tuning())
     } else {
         (Merge::Fusion, fuse_previews(&frames))
     };
@@ -417,6 +432,7 @@ pub fn build_session(paths: &[String], context: &MergeContext) -> Result<HdrSess
         unaligned,
         name_source: paths[0].clone(),
         merged_preview,
+        retune,
     })
 }
 
@@ -517,6 +533,7 @@ impl HdrSession {
 impl MergeSession for HdrSession {
     fn preview(&mut self, settings: &Value) -> Result<MergePreview, String> {
         let settings: HdrSettings = parse_settings(settings)?;
+        self.retune(&settings);
         let (rect, full) = self.crop_rects(&settings);
         let display = self.rendition.to_srgb8(&crop(&self.merged_preview, &rect));
         Ok(MergePreview {
@@ -525,12 +542,15 @@ impl MergeSession for HdrSession {
             height: full.height,
             image_count: self.frames.len(),
             unaligned_count: self.unaligned,
+            overlay_base64: self.ghost_overlay(&display, &rect)?,
+            bracket: self.bracket(),
             ..Default::default()
         })
     }
 
     fn render(&mut self, settings: &Value, context: &MergeContext) -> Result<MergeOutput, String> {
         let settings: HdrSettings = parse_settings(settings)?;
+        self.retune(&settings);
         let merged = match &self.merge {
             Merge::Radiance { clip, masks, .. } => {
                 self.render_radiance(*clip, masks, &context.loader(true), context)?
