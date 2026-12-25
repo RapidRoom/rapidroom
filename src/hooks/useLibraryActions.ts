@@ -39,16 +39,19 @@ import { expandStackPaths } from '../utils/photoStacks';
 import { expandGroupedPaths } from '../utils/imageGrouping';
 import { applyTagChange, type TagChange } from '../utils/tagChange';
 import { getReferenceLabel, isReferenceCandidate } from '../utils/referenceView';
-import { getImageFlag, restoreFlags, toggledFlag, withFlag } from '../utils/imageFlags';
+import { findImage, getImageFlag, restoreFlags, toggledFlag, withFlag } from '../utils/imageFlags';
 import { editAlbumTree } from '../utils/albums';
 import {
   afterPendingLibraryMetadataWrites,
   enqueueLibraryMetadataWrite,
   getPendingLibraryVisibleOrder,
+  photosMovedAway,
+  setPhotosMovedAway,
+  writeMovedAway,
 } from '../utils/libraryMetadataWrites';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { getGroupingMode } from '../utils/groupingMode';
-import { askedAt, runWhenRead, valuesRead } from '../utils/rapidroom/pendingValues';
+import { askedAt, newestWaitingAt, runWhenRead, valuesRead } from '../utils/rapidroom/pendingValues';
 import { forgetLibraryChange, NOTHING_STEPPED, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 
 export const resolveTargetPaths = (paths?: string[], exact = false) => {
@@ -115,7 +118,7 @@ export const clearLibrarySelection = () => {
   clearOpenEditorImage();
 };
 
-function trackMetadataExit(paths: string[]) {
+function trackMetadataExit(paths: string[], written: Parameters<typeof writeMovedAway>[0]['values']) {
   let metadata: StepSnapshot = new Map();
   let hiddenPaths: string[] = [];
   const visiblePaths = () => new Set(computeCurrentSortedLibrary().map((image) => image.path));
@@ -124,6 +127,7 @@ function trackMetadataExit(paths: string[]) {
       const values = snapshotLibraryMetadata(paths);
       const before = visiblePaths();
       const undo = apply();
+      writeMovedAway({ paths, values: written });
       metadata = stepSnapshot(values, snapshotLibraryMetadata(paths));
       const after = visiblePaths();
       hiddenPaths = paths.filter((path) => before.has(path) && !after.has(path));
@@ -239,25 +243,36 @@ const afterValues =
     const first = paths ? null : lead?.();
     const targets = [...selectedPaths].sort((a, b) => Number(b === first) - Number(a === first));
     // Which photos share a stack is one of the values.
-    const waits = runWhenRead(applyToStack ? undefined : expandedPaths, (now) =>
-      action(value, targets.map(now), option),
-    );
-    if (!waits) action(value, paths, option);
+    const isStackOpen = applyToStack && useLibraryStore.getState().imageList.some((image) => image.is_pending);
+    let before: ImageFile[] = [];
+    const waits = runWhenRead(isStackOpen ? undefined : expandedPaths, (now) => {
+      const known = new Set([...useLibraryStore.getState().imageList, ...photosMovedAway()].map(({ path }) => path));
+      const moved = before.map((image) => ({ ...image, path: now(image.path) }));
+      setPhotosMovedAway([...photosMovedAway(), ...moved.filter(({ path }) => !known.has(path))]);
+      action(value, targets.map(now), option);
+      if (newestWaitingAt() === null) setPhotosMovedAway([]);
+    });
+    if (!waits) return action(value, paths, option);
+    const { imageList, imageRatings } = useLibraryStore.getState();
+    before = imageList
+      .filter(({ path, is_pending }) => expandedPaths.includes(path) && !is_pending)
+      .map((image) => ({ ...image, rating: imageRatings[image.path] ?? image.rating }));
   };
 
 export function useLibraryActions(handleImageSelect?: (path: string, openInEditor?: boolean) => void) {
   const handleRate = useCallback((newRating: number, paths?: string[], toggle = true) => {
     if (!guardOfflineCommand(Invokes.SetRatingForPaths)) return;
-    const { imageRatings, imageList, setLibrary } = useLibraryStore.getState();
+    const { imageRatings, setLibrary } = useLibraryStore.getState();
+    const imageList = [...useLibraryStore.getState().imageList, ...photosMovedAway()];
 
     const { selectedPaths, expandedPaths: pathsToRate, applyToStack } = resolveTargetPaths(paths);
     if (selectedPaths.length === 0) return;
 
     const isRejected = getImageFlag(imageList, selectedPaths[0]) === ImageFlag.Reject;
-    const currentRating = imageRatings[selectedPaths[0]] || 0;
+    const currentRating = imageRatings[selectedPaths[0]] ?? findImage(imageList, selectedPaths[0])?.rating ?? 0;
     const finalRating = toggle && newRating === currentRating && !isRejected ? 0 : newRating;
 
-    const exit = trackMetadataExit(pathsToRate);
+    const exit = trackMetadataExit(pathsToRate, { rating: finalRating });
     let change: LibraryChange | null = null;
     enqueueLibraryMetadataWrite({
       paths: pathsToRate,
@@ -317,7 +332,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     if (expandedPaths.length === 0) return;
 
     const { setLibrary } = useLibraryStore.getState();
-    const exit = trackMetadataExit(expandedPaths);
+    const exit = trackMetadataExit(expandedPaths, { flag });
     let change: LibraryChange | null = null;
     enqueueLibraryMetadataWrite({
       paths: expandedPaths,
@@ -357,7 +372,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       const { selectedPaths } = resolveTargetPaths(paths);
       if (selectedPaths.length === 0) return;
 
-      const { imageList } = useLibraryStore.getState();
+      const imageList = [...useLibraryStore.getState().imageList, ...photosMovedAway()];
       handleSetFlag(toggledFlag(getImageFlag(imageList, selectedPaths[0]), flag), selectedPaths);
     },
     [handleSetFlag],
@@ -372,7 +387,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     if (selectedPaths.length === 0) return;
 
     const primaryPath = paths ? selectedPaths[0] : selectedImage?.path || libraryActivePath;
-    const primaryImage = imageList.find((img: ImageFile) => img.path === primaryPath);
+    const primaryImage = findImage([...imageList, ...photosMovedAway()], primaryPath);
     let currentColor = primaryImage?.label ?? null;
     if (primaryImage && primaryImage.tags) {
       const colorTag = primaryImage.tags.find((tag: string) => tag.startsWith('color:'));
@@ -380,7 +395,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     }
     const finalColor = color !== null && color === currentColor ? null : color;
 
-    const exit = trackMetadataExit(pathsToUpdate);
+    const exit = trackMetadataExit(pathsToUpdate, { color: finalColor });
     let change: LibraryChange | null = null;
     enqueueLibraryMetadataWrite({
       paths: pathsToUpdate,

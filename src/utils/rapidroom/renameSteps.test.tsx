@@ -27,6 +27,7 @@ import {
 } from '../libraryUndo';
 import type { LeftPhoto } from './leftPhotos';
 import { markGenerated, requestThumbnails } from '../thumbnails';
+import { namesNow } from './pendingValues';
 import { setLocation } from './photoLocations';
 import { renamePhotos, undoLastRename } from './renameSteps';
 
@@ -343,6 +344,20 @@ it('a location, a keyword and Keep given during a rename go to the new name and 
   expect(files()).toEqual(before);
 });
 
+it('an undo pressed after an IPTC change that waits for a rename drops the change, not the rename', async () => {
+  let go = () => {};
+  const renamed = new Promise<void>((resolve) => (go = resolve));
+  mockCommand(Invokes.RenameFiles, () => renamed.then(() => moveOnDisk([{ from: '/p/a', to: '/p/x1' }])));
+  const running = rename({ a: 'x1' });
+  await later();
+  const names = namesNow(['/p/a']);
+  await undoLibraryChange();
+  go();
+  await running;
+  expect(await names).toBeNull();
+  expect(files()).toMatchObject({ '/p/x1': 'photo a' });
+});
+
 it('photos chosen while the list is read after a rename stay chosen', async () => {
   let isRead = () => {};
   useUIStore.setState({
@@ -411,6 +426,45 @@ it.each([1, 3])('%i undos pressed during a rename take back what was done since,
   await redoLibraryChange();
   expect(disk.get('/p/x1')).toBe('photo a');
   expect(nextLibraryUndo()?.label).toBe('flag /p/b');
+});
+
+it('a second rename given while names move up reaches the photo that was chosen', async () => {
+  let go = () => {};
+  const renamed = new Promise<void>((resolve) => (go = resolve));
+  mockCommand(Invokes.RenameFiles, () =>
+    renamed.then(() =>
+      moveOnDisk([
+        { from: '/p/b', to: '/p/c' },
+        { from: '/p/a', to: '/p/b' },
+      ]),
+    ),
+  );
+  const first = rename({ b: 'c', a: 'b' });
+  const second = renamePhotos(['/p/b'], 'x', DEFAULT_RENAME_OPTIONS);
+  go();
+  await Promise.all([first, second]);
+  expect(invoke.mock.calls.filter(([name]) => name === Invokes.RenameFiles).at(-1)?.[1]).toMatchObject({
+    paths: ['/p/c'],
+  });
+});
+
+it('an undo that waited too long for a rename does not swallow the next one', async () => {
+  let go = () => {};
+  const renamed = new Promise<void>((resolve) => (go = resolve));
+  mockCommand(Invokes.RenameFiles, () => renamed.then(() => moveOnDisk([{ from: '/p/a', to: '/p/x1' }])));
+  const running = rename({ a: 'x1' });
+  await later();
+  flagStep('/p/b');
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  onTestFinished(() => clock.mockRestore());
+  const first = undoLibraryChange();
+  clock.mockReturnValue(now + 20_000);
+  const second = undoLibraryChange();
+  go();
+  await Promise.all([running, first, second]);
+  expect(flags).toEqual({ 'photo b': null });
+  expect(disk.get('/p/x1')).toBe('photo a');
 });
 
 it('an undo pressed during a rename that fails does not take back an older step', async () => {

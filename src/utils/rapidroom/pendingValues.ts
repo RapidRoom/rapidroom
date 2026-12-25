@@ -37,7 +37,8 @@ const waiters: Waiter[] = [];
 const waitingActions: WaitingAction[] = [];
 // Photos that did not answer; asked again when the folder is opened again or an action needs them.
 const unreadable = new Set<string>();
-let actions: Promise<void> | null = null;
+/** Actions that wait, with their photos; all photos without `paths`. */
+const queued = new Set<{ paths?: string[]; ended: Promise<void> }>();
 /** When the user asked for the waiting action that runs right now. */
 let actingFor: number | null = null;
 
@@ -135,6 +136,12 @@ const renameOf = (paths?: string[]) => [...renaming].find(({ covers }) => !paths
 /** What each rename since the start called the photos. */
 const renames: Array<(path: string) => string> = [];
 
+/** Gives the names that photos have later, for the names they have now. */
+export const namesSince = () => {
+  const known = renames.length;
+  return (path: string) => renames.slice(known).reduce((name, follow) => follow(name), path);
+};
+
 /** What `holdRatings` holds back from now on is meant for the new names. */
 export const noteNewNames = (follow: (path: string) => string) => {
   renames.push(follow);
@@ -175,16 +182,27 @@ const readFor = async (action: WaitingAction, paths: string[]): Promise<boolean>
   return false;
 };
 
-/** Waits for the renames and moves of `paths`, and gives the names that the photos have then. */
-export const namesNow = async (paths: string[]): Promise<string[]> => {
-  const known = renames.length;
-  const names = () => paths.map((path) => renames.slice(known).reduce((name, follow) => follow(name), path));
+const namesAfterRenames = async (paths: string[]): Promise<string[]> => {
+  const now = namesSince();
+  const names = () => paths.map(now);
   for (let rename; (rename = renameOf(names()));) {
     await rename.ended;
     // Until the rename is an undo step.
     await new Promise((resume) => setTimeout(resume));
   }
   return names();
+};
+
+/** The names that the photos have once no rename or move of them runs. Null if an undo dropped the action that asks. */
+export const namesNow = async (paths: string[]): Promise<string[] | null> => {
+  if (!renameOf(paths)) return paths;
+  const action = startWaiting();
+  try {
+    const names = await namesAfterRenames(paths);
+    return action.isDropped ? null : names;
+  } finally {
+    stopWaiting(action);
+  }
 };
 
 /**
@@ -195,7 +213,7 @@ export const valuesRead = async (paths: string[]): Promise<string[] | null> => {
   if (!renameOf(paths) && pendingPaths(paths).length === 0) return paths;
   const action = startWaiting();
   try {
-    const names = await namesNow(paths);
+    const names = await namesAfterRenames(paths);
     return (await readFor(action, names)) ? names : null;
   } finally {
     stopWaiting(action);
@@ -207,11 +225,14 @@ export const valuesRead = async (paths: string[]): Promise<string[] | null> => {
  * the order the user asked. `now` gives the name that a photo has by then. False if there is nothing to wait for: the caller goes on right away.
  */
 export const runWhenRead = (paths: string[] | undefined, action: (now: (path: string) => string) => void): boolean => {
-  if (actingFor !== null || (!actions && !renameOf(paths) && pendingPaths(paths).length === 0)) return false;
+  const earlier = [...queued].filter(
+    (other) => !paths || !other.paths || other.paths.some((path) => paths.includes(path)),
+  );
+  if (actingFor !== null || (earlier.length === 0 && !renameOf(paths) && pendingPaths(paths).length === 0))
+    return false;
   const waiting = startWaiting();
-  const known = renames.length;
-  const now = (path: string) => renames.slice(known).reduce((name, follow) => follow(name), path);
-  const next = (actions ?? Promise.resolve()).then(async () => {
+  const now = namesSince();
+  const next = Promise.all(earlier.map(({ ended }) => ended)).then(async () => {
     for (let rename; (rename = renameOf(paths?.map(now)));) {
       await rename.ended;
       // Until the rename is an undo step.
@@ -226,12 +247,13 @@ export const runWhenRead = (paths: string[] | undefined, action: (now: (path: st
       actingFor = null;
     }
   });
-  const tail = next
-    .catch((err) => console.error('Failed to run a waiting library action:', err))
-    .finally(() => {
-      if (actions === tail) actions = null;
-    });
-  actions = tail;
+  const entry = {
+    paths,
+    ended: next
+      .catch((err) => console.error('Failed to run a waiting library action:', err))
+      .finally(() => queued.delete(entry)),
+  };
+  queued.add(entry);
   return true;
 };
 

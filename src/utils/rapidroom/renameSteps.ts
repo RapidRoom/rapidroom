@@ -3,8 +3,10 @@ import { invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import UndoToast from '../../components/ui/UndoToast';
+import { requestedImagePath } from '../../hooks/useRapidRoomNavigation';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import { useProcessStore } from '../../store/useProcessStore';
 import { followReviewPaths } from '../../store/useReviewStore';
 import { useUIStore } from '../../store/useUIStore';
 import { followProjectRename, photoEditorImage } from '../../store/videoIntegration';
@@ -72,10 +74,15 @@ const followRename = async (outcome: RenameOutcome, release: () => void) => {
   const switchEditor = async () => {
     const { selectedImage } = useEditorStore.getState();
     const { activeView, imageSelectHandler } = useUIStore.getState();
-    if (selectedImage && movedImages.has(selectedImage.path)) {
-      // Renaming from the library must not open the editor.
-      await imageSelectHandler?.(mapPath(selectedImage.path), activeView === 'editor');
-    }
+    const clicked = requestedImagePath();
+    // Clicked under its old name, and still opening.
+    const isOpening =
+      clicked &&
+      (selectedImage || activeView === 'editor') &&
+      useLibraryStore.getState().libraryActivePath === mapPath(clicked);
+    const path = [isOpening && clicked, selectedImage?.path].find((open) => open && movedImages.has(open));
+    // Renaming from the library must not open the editor.
+    if (path) await imageSelectHandler?.(mapPath(path), activeView === 'editor');
     globalImageCache.deleteWhere((path) => movedImages.has(path));
   };
   await refreshList(outcome.images, async () => {
@@ -85,6 +92,9 @@ const followRename = async (outcome: RenameOutcome, release: () => void) => {
       libraryActivePath: libraryActivePath ? mapPath(libraryActivePath) : null,
       multiSelectedPaths: multiSelectedPaths.map(mapPath),
     });
+    // The files that are cut or copied, and those of a rename dialog that is open.
+    useProcessStore.setState(({ copiedFilePaths }) => ({ copiedFilePaths: copiedFilePaths.map(mapPath) }));
+    useUIStore.setState(({ renameTargetPaths }) => ({ renameTargetPaths: renameTargetPaths.map(mapPath) }));
     await switchEditor();
     release();
   });
@@ -188,9 +198,10 @@ const undoThisRename = async (rename: LibraryChange | null) => {
   if (rename && renames.at(-1)?.change === rename) await undoLastRename();
 };
 
-export const renamePhotos = async (paths: string[], nameTemplate: string, options: RenameOptions) => {
+export const renamePhotos = async (chosen: string[], nameTemplate: string, options: RenameOptions) => {
   try {
-    await whileUndoWaits(async (at) => {
+    await whileUndoWaits(async (at, now) => {
+      const paths = chosen.map(now);
       const outcome = await carryOut(paths, () =>
         invoke<RenameOutcome>(Invokes.RenameFiles, { nameTemplate, options, paths }),
       );

@@ -5,7 +5,7 @@ import { create } from 'zustand';
 import ActionToast from '../components/ui/ActionToast';
 import { debouncedSetHistory } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
-import { askedAt, dropNewestWaiting, newestWaitingAt } from './rapidroom/pendingValues';
+import { askedAt, dropNewestWaiting, namesSince, newestWaitingAt } from './rapidroom/pendingValues';
 import {
   dropWaitingSteps,
   finishStep,
@@ -60,27 +60,31 @@ export const recordLibraryChange = (change: LibraryChange, at = askedAt()) => {
 let unrecorded: {
   at: number;
   change: Promise<LibraryChange | null>;
-  /** Newer steps that an undo pressed meanwhile will take back. */
-  undoing: LibraryChange[];
+  /** Newer steps that an undo pressed meanwhile will take back, and when it was pressed. */
+  undoing: Map<LibraryChange, number>;
 } | null = null;
 
 /**
  * For an action that gives photos other names: until its step is recorded, an older step would reach
  * other photos under the names it knows. An undo pressed meanwhile waits, and takes back the newest
- * action: this one, or what the user did since. `work` records its step with the time that it is given.
+ * action: this one, or what the user did since. `work` records its step with the time that it is given,
+ * and `now` gives the names that photos have once the rename or move before this one is over.
  */
-export const whileUndoWaits = async <T>(work: (at: number) => Promise<T>): Promise<T> => {
+export const whileUndoWaits = async <T>(
+  work: (at: number, now: (path: string) => string) => Promise<T>,
+): Promise<T> => {
   dropWaitingSteps();
   const earlier = unrecorded?.change;
   let settle = (_: LibraryChange | null) => {};
   const at = Date.now();
-  const entry = { at, change: new Promise<LibraryChange | null>((resolve) => (settle = resolve)), undoing: [] };
+  const now = namesSince();
+  const entry = { at, change: new Promise<LibraryChange | null>((resolve) => (settle = resolve)), undoing: new Map() };
   unrecorded = entry;
   let change: LibraryChange | null = null;
   try {
     await earlier;
     while (isStepRunning()) await new Promise((resume) => setTimeout(resume, 50));
-    const result = await work(at);
+    const result = await work(at, now);
     const own = useLibraryHistory.getState().past.find((step) => step.at === at && step.change.movesFiles);
     change = own?.change ?? null;
     return result;
@@ -196,8 +200,9 @@ const step = async (isUndo: boolean, wanted?: LibraryChange) => {
     const newer = useLibraryHistory.getState().past.filter((recorded) => recorded.at > at);
     if (isUndo && !wanted && isNewestWaiting(newer.at(-1)?.at ?? at)) return dropNewestWaiting();
     if (!isUndo || wanted || useUIStore.getState().activeView !== 'library') return;
-    const target = newer.filter(({ change }) => !undoing.includes(change)).at(-1)?.change;
-    if (target) undoing.push(target);
+    const isTaken = (change: LibraryChange) => pressedAt - (undoing.get(change) ?? -Infinity) < MAX_WAIT_MS;
+    const target = newer.filter(({ change }) => !isTaken(change)).at(-1)?.change;
+    if (target) undoing.set(target, pressedAt);
     const recorded = await own;
     const change = target ?? recorded;
     if (change && Date.now() - pressedAt < MAX_WAIT_MS) await step(true, change);

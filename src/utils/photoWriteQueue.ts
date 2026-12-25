@@ -47,7 +47,9 @@ interface Hold {
   earlier: Hold[];
   writes: BufferedWrite[];
   released: Promise<void>;
+  follow?: (path: string) => string | null;
 }
+const RENAMED = 'These photos were just renamed or moved. Check the selection and try again';
 let paused: BufferedWrite[] | null = null;
 const holds = new Set<Hold>();
 const reads = new Set<{ path: string; isOutdated: boolean }>();
@@ -173,7 +175,8 @@ const runAgain = (item: BufferedWrite, released?: Hold) => {
 /**
  * Keeps new writes of the photos back while a command renames or deletes them; `settled` waits for the
  * running ones and for an earlier rename or delete of the same photos. The release runs them under the
- * path that `follow` gives, or drops them for null.
+ * path that `follow` gives, or drops them for null. `settled` rejects when that earlier one gave the
+ * photos in `given` other names.
  */
 export function holdPhotoWrites(covers: (path: string) => boolean, given?: string[]) {
   let announce = () => {};
@@ -186,7 +189,12 @@ export function holdPhotoWrites(covers: (path: string) => boolean, given?: strin
       hold.writes.some(({ paths }) => paths.some(covers)),
   );
   const settle = async () => {
-    for (const { released } of earlier) await released;
+    for (const hold of earlier) {
+      await hold.released;
+      const isElsewhere = (path: string) => ![path, null, undefined].includes(hold.follow?.(path));
+      // As the backend does for one that waited there: its names can belong to other photos now.
+      if (given?.some(isElsewhere)) throw new Error(RENAMED);
+    }
     await Promise.allSettled([...pending].filter(([path]) => covers(path)).map(([, write]) => write));
   };
   const released = new Promise<void>((resolve) => (announce = resolve));
@@ -198,6 +206,7 @@ export function holdPhotoWrites(covers: (path: string) => boolean, given?: strin
     settled: settle(),
     release: (follow: (path: string) => string | null) => {
       if (!holds.delete(hold)) return;
+      hold.follow = follow;
       const rename = (item: BufferedWrite) => (item.paths = item.paths.map(follow).filter((path) => path !== null));
       paused?.forEach(rename);
       for (const { writes } of holds) writes.forEach(rename);

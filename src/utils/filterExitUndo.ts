@@ -8,7 +8,12 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { computeCurrentSortedLibrary, runLibrarySearch } from '../hooks/useSortedLibrary';
-import { afterPendingLibraryMetadataWrites, enqueueLibraryMetadataWrite, givenSince } from './libraryMetadataWrites';
+import {
+  afterPendingLibraryMetadataWrites,
+  enqueueLibraryMetadataWrite,
+  givenSince,
+  photosMovedAway,
+} from './libraryMetadataWrites';
 import { NOTHING_STEPPED } from './libraryUndo';
 
 interface MetadataSnapshot {
@@ -31,7 +36,7 @@ export function filterExitScope() {
 
 export function snapshotLibraryMetadata(paths: string[]): Snapshot {
   const { imageRatings, imageList } = useLibraryStore.getState();
-  const images = new Map(imageList.map((image) => [image.path, image]));
+  const images = new Map([...photosMovedAway(), ...imageList].map((image) => [image.path, image]));
   return new Map(
     paths.map((path) => {
       const image = images.get(path);
