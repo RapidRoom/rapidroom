@@ -269,10 +269,13 @@ pub fn run_batch_workers<T: Send>(items: impl Iterator<Item = T> + Send, work: i
 pub async fn apply_auto_lens_correction_to_paths(
     paths: Vec<String>,
     batches: Option<Vec<BatchMark>>,
+    on_written: Option<JavaScriptChannelId>,
+    webview: Webview,
     app_handle: tauri::AppHandle,
 ) -> Result<BatchSidecarResult, String> {
     ensure_card_writable_for_paths(&paths)?;
     let batches = batches.unwrap_or_default();
+    let written = on_written.map(|id| id.channel_on(webview));
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
     let lens_db = crate::adjustments::lens_correction::database();
 
@@ -280,8 +283,8 @@ pub async fn apply_auto_lens_correction_to_paths(
     let thumbnails = thumbnails_after_batch(&app_handle, &settings);
     spawn_write_batch(move || {
         let result = std::sync::Mutex::new(BatchSidecarResult::default());
-        paths
-            .par_iter()
+        write_batch(&paths)
+            .report_to(written)
             .for_each_with(thumbnails, |thumbnails, path| {
                 match in_batch(&batches, path, || {
                     apply_auto_lens_correction_to_path(path, &settings, lens_db)
