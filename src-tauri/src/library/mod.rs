@@ -36,6 +36,7 @@ mod rapidroom_folder_listing;
 pub mod rapidroom_history;
 pub mod rapidroom_import_batch;
 pub mod rapidroom_lightroom_curves;
+pub(crate) mod rapidroom_moved_photos;
 pub mod rapidroom_thumbnails;
 pub mod rapidroom_write_batch;
 pub mod sidecars;

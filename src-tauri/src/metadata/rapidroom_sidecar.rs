@@ -1062,11 +1062,31 @@ pub fn has_sidecar(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|file| file.len() > 0)
 }
 
+/// A first `.rrdata` for a photo that was renamed, moved or deleted would lie there alone, and keep the
+/// name taken when the rename is undone (#980).
+pub(crate) fn refuse_missing_photo(source: &Path) -> std::io::Result<()> {
+    if crate::library::rapidroom_delete::is_gone(source)
+        && source.parent().is_some_and(Path::is_dir)
+        && !crate::integrations::immich::is_placeholder(source)
+        && !file_ops::is_cloud_placeholder(source)
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("{} is no longer there", source.display()),
+        ));
+    }
+    Ok(())
+}
+
 /// What a photo's first `.rrdata` starts from. Listing a photo without one records its `.xmp`
 /// as merged, so a first `.rrdata` that leaves out the values recorded there reads as "the user
 /// cleared them", and the next sync erases them from the `.xmp` too (#866).
 fn first_sidecar(path: &Path) -> std::io::Result<ImageMetadata> {
-    match rapidroom_source_path(path) {
+    let source = rapidroom_source_path(path);
+    if let Some(source) = &source {
+        refuse_missing_photo(source)?;
+    }
+    match source {
         Some(source) if crate::metadata::xmp::updates_xmp() => {
             crate::metadata::xmp::try_load_shown(&source, path, false)
         }
