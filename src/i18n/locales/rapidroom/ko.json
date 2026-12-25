@@ -479,6 +479,9 @@
   "library": {
     "keywordListUnreadable": "키워드 목록 {{file}}을(를) 읽을 수 없습니다. 복구할 때까지 키워드를 편집할 수 없고, 내보낸 파일에 키워드가 들어가지 않으며, .xmp 파일이 업데이트되지 않습니다. 이 파일을 삭제하면 비공개 키워드가 모두 공개됩니다.",
     "keywordPhotosSkipped": "이전 키워드 “{{name}}”이(가) 아직 남아 있는 사진: {{photos}}장. 변경할 수 없었거나 드라이브가 연결되어 있지 않습니다. 이전 키워드의 설정은 유지됩니다. 드라이브를 연결한 다음 이전 키워드를 새 키워드에 병합하거나 삭제하세요.",
+    "aiTaggingFolderUnreadable": "AI 태그 지정에서 폴더를 읽을 수 없습니다: {{error}}",
+    "thumbnailCacheFailed": "썸네일을 저장할 수 없습니다: {{error}}",
+    "settingsSaveFailed": "설정을 저장할 수 없습니다: {{error}}",
     "changedCopiesStay": "복사한 뒤 변경되어 그대로 둡니다: {{names}}",
     "smartAlbums": {
       "saveCurrent": "현재 필터를 스마트 앨범으로 저장",

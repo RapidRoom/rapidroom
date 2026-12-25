@@ -891,6 +891,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
         paths: [path],
         adjustments: applied,
         ...(takeHistoryRecord(applied) ?? { historyKind: 'preset', historyLabel: presetName }),
+        historyTitle: `${t('editor.presets.types.preset')}: ${presetName}`,
       })
         .then(() => invoke<any>(Invokes.LoadMetadata, { path }))
         .then((meta) => {
@@ -904,7 +905,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
         })
         .catch((err) => console.error('Failed to resolve preset AI masks:', err));
     },
-    [setEditor],
+    [setEditor, t],
   );
 
   const handlePresetHover = (preset: Preset) => {

@@ -1,0 +1,13 @@
+{
+  "id": "955-filter-save",
+  "title": "Settings are saved again after using the denoise, date mismatch or sharpness filter in the library",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "After using the denoise, date mismatch or sharpness level filter in the library, no settings were saved until RapidRoom was closed. With such a filter saved by 2.6.0 this happened from the start. The date mismatch filter was also not kept. The fault came with the upstream sync of 14 December and is not in 2.6.0."
+}
