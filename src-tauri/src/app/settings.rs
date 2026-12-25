@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::app::rapidroom_settings_repair;
 use crate::app::state::AppState;
 use crate::export::output_sharpening::OutputSharpening;
 use crate::export::settings::ConflictAction;
@@ -1453,22 +1454,20 @@ fn settings_from_disk_json(content: &str) -> AppSettings {
         return settings;
     }
 
-    let (Value::Object(saved), Ok(Value::Object(mut merged))) =
-        (value, serde_json::to_value(AppSettings::default()))
-    else {
+    // A file without one of these keys keeps the others; the default fills in what has to be there.
+    let Ok(default) = serde_json::to_value(AppSettings::default()) else {
         return AppSettings::default();
     };
-    for (key, entry) in saved {
-        let fallback = merged.insert(key.clone(), entry);
-        if AppSettings::deserialize(&Value::Object(merged.clone())).is_err() {
-            log::warn!("Ignoring the unreadable setting {key}");
-            match fallback {
-                Some(fallback) => merged.insert(key, fallback),
-                None => merged.remove(&key),
-            };
+    match rapidroom_settings_repair::read_leniently::<AppSettings>(value, &default) {
+        Ok((settings, unreadable)) => {
+            rapidroom_settings_repair::report(&unreadable);
+            settings
+        }
+        Err(error) => {
+            log::warn!("Ignoring the unreadable settings: {error}");
+            AppSettings::default()
         }
     }
-    AppSettings::deserialize(&Value::Object(merged)).unwrap_or_default()
 }
 
 fn backup_corrupt_settings(path: &Path, content: &str) -> Result<PathBuf, String> {
@@ -1617,9 +1616,11 @@ pub fn set_ui_scale(scale: f64, app_handle: AppHandle) {
     let _ = app_handle.emit("ui-scale-changed", scale);
 }
 
+/// Takes the settings as JSON, so that one bad value doesn't refuse the whole call (#959).
 #[tauri::command]
-pub fn save_settings(mut settings: AppSettings, app_handle: AppHandle) -> Result<(), String> {
+pub fn save_settings(settings: Value, app_handle: AppHandle) -> Result<(), String> {
     let previous = load_settings(app_handle.clone()).ok();
+    let mut settings = rapidroom_settings_repair::from_frontend(settings, previous.as_ref())?;
     let previous_gpu_acceleration = previous
         .as_ref()
         .map(|previous| previous.ai_gpu_acceleration);

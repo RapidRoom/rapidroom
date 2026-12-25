@@ -22,6 +22,7 @@ tauri = { version = "2.13", features = [ "macos-private-api", "rustls-tls", "pro
 tauri-plugin-dialog = "2.9.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["float_roundtrip"] }
+serde_path_to_error = "0.1"
 image = "0.25.10"
 lcms2 = { version = "=6.3.0", features = ["static"] }
 moxcms = "0.9.3"
