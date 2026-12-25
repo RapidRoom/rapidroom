@@ -128,6 +128,54 @@ fn a_crop_keeps_the_lens_centre_and_radial_coordinates() {
     }
 }
 
+/// Lensfun knows this lens only by name; the camera's own correction must survive the merge.
+#[test]
+fn a_lens_that_lensfun_knows_without_distortion_keeps_the_stored_one() {
+    use crate::adjustments::lens_correction::{
+        Shot, init_test_lensfun_db, lens_profile, remember_shot,
+    };
+    init_test_lensfun_db();
+    let size = (600, 400);
+    let warp = fit(table(), size, Rect::full(size.0, size.1)).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let auto = json!({ "lensCorrectionMode": "auto", "cameraLensCorrectionVersion": 2 });
+    let exif = |lens: &str| {
+        std::collections::HashMap::from([
+            ("Make".to_string(), "SONY".to_string()),
+            ("Model".to_string(), "ILCE-7CM2".to_string()),
+            ("LensModel".to_string(), lens.to_string()),
+        ])
+    };
+    let geometry = |name: &str, lens: &str| {
+        let path = directory.path().join(name);
+        std::fs::write(&path, encoded(&warp, size)).unwrap();
+        let path = path.to_str().unwrap();
+        remember_shot(path, Shot::from_exif(&exif(lens)));
+        get_geometry_params_from_json(path, &auto)
+    };
+    let known = "E 35-150mm F2.0-F2.8 A058";
+    let source = directory.path().join("source.arw");
+    let source = source.to_str().unwrap();
+    remember_shot(source, Shot::from_exif(&exif(known)));
+    let profile = lens_profile(source, &auto).expect("Lensfun knows the name");
+    assert!(profile.distortion.is_none());
+
+    let (named, unknown) = (
+        geometry("known.dng", known),
+        geometry("unknown.dng", "No Such Lens 1mm"),
+    );
+    assert!(unknown.lens.as_ref().unwrap().distortion.is_some());
+    assert_eq!(
+        named.lens.as_ref().unwrap().distortion,
+        unknown.lens.as_ref().unwrap().distortion
+    );
+    let models = [&named, &unknown].map(|p| WarpModel::new(p, size.0 as u32, size.1 as u32));
+    assert_eq!(
+        models[0].source_point(20.0, 30.0),
+        models[1].source_point(20.0, 30.0)
+    );
+}
+
 #[test]
 fn a_lensfun_profile_stays_untouched() {
     assert!(for_merge("not-read.ARW", (600, 400), Rect::full(600, 400), true).is_none());
