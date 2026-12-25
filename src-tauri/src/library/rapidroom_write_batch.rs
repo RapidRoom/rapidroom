@@ -3,9 +3,11 @@
 //! own left, so the decode of the opened photo got its turn after the last write.
 
 use crate::app::settings::AppSettings;
+use crate::library::file_ops::on_network_share;
 use crate::library::thumbnails::stream_thumbnail_regeneration;
 use rayon::prelude::*;
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -22,11 +24,21 @@ pub(crate) fn write_photo_first(path: String) {
     *OPENED.lock().unwrap_or_else(PoisonError::into_inner) = Some(path);
 }
 
-fn in_write_pool<R: Send>(work: impl FnOnce() -> R + Send) -> R {
-    static POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
-    let pool = POOL.get_or_init(|| {
+/// Writing a photo is mostly waiting for the drive, and the drive syncs many files in about the time
+/// of one (#957). So these are more threads than the processor has cores.
+const WRITERS: usize = 32;
+/// A share has other users, and more requests at once than it can serve only wait in its queue.
+const SHARE_WRITERS: usize = 8;
+
+fn in_write_pool<R: Send>(is_share: bool, work: impl FnOnce() -> R + Send) -> R {
+    static POOLS: [OnceLock<Option<rayon::ThreadPool>>; 2] = [OnceLock::new(), OnceLock::new()];
+    let pool = POOLS[usize::from(is_share)].get_or_init(|| {
         rayon::ThreadPoolBuilder::new()
-            .num_threads(rayon::current_num_threads())
+            .num_threads(if is_share {
+                SHARE_WRITERS
+            } else {
+                WRITERS.max(rayon::current_num_threads())
+            })
             .stack_size(8 * 1024 * 1024)
             .build()
             .ok()
@@ -37,15 +49,19 @@ fn in_write_pool<R: Send>(work: impl FnOnce() -> R + Send) -> R {
     }
 }
 
-/// Runs a command that writes many photos on the threads that all such commands share.
+/// Runs a command that writes many photos on the threads that all such commands share. `paths` are
+/// its photos.
 pub(crate) fn spawn_write_batch<R: Send + 'static>(
+    paths: Vec<String>,
     work: impl FnOnce() -> R + Send + 'static,
 ) -> JoinHandle<R> {
     // One command at a time: a worker waiting for the end of one would otherwise help out in the next.
     static TURN: Mutex<()> = Mutex::new(());
     spawn_blocking(move || {
+        // Looks at the folders, so a share that hangs must not hold up the async threads.
+        let is_share = paths.iter().any(|path| on_network_share(Path::new(path)));
         let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
-        in_write_pool(work)
+        in_write_pool(is_share, work)
     })
 }
 

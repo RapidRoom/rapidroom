@@ -373,7 +373,12 @@ pub(crate) async fn swap_batch_edits(
     undo: bool,
     app_handle: AppHandle,
 ) -> Result<Option<SwapReport>, String> {
-    spawn_write_batch(move || {
+    let paths: Vec<String> = {
+        let batches = batches();
+        let kept = ids.iter().filter_map(|id| batches.kept.get(id));
+        kept.flat_map(|photos| photos.keys().cloned()).collect()
+    };
+    spawn_write_batch(paths, move || {
         use crate::ai::jobs;
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let thumbnails = Mutex::new(thumbnails_after_batch(&app_handle, &settings));
