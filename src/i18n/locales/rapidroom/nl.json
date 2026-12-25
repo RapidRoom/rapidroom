@@ -517,6 +517,7 @@
   "library": {
     "keywordListUnreadable": "De trefwoordenlijst {{file}} kan niet worden gelezen. Zolang ze niet is hersteld, kunnen trefwoorden niet worden bewerkt, krijgen exports geen trefwoorden en worden .xmp-bestanden niet bijgewerkt. Door het bestand te verwijderen worden alle privétrefwoorden openbaar.",
     "keywordPhotosSkipped": "Foto's die nog het oude trefwoord ‘{{name}}’ hebben: {{photos}}. Ze konden niet worden gewijzigd, of hun schijf is niet aangesloten. Het oude trefwoord behoudt zijn instellingen. Sluit de schijf aan en voeg dan het oude trefwoord samen met het nieuwe, of verwijder het.",
+    "keywordUndoSkipped": "Foto's die niet zijn gewijzigd bij het ongedaan maken voor het trefwoord ‘{{name}}’: {{photos}}. Ze konden niet worden gewijzigd, of hun schijf is niet aangesloten.",
     "aiTaggingFolderUnreadable": "AI-tagging kon een map niet lezen: {{error}}",
     "thumbnailCacheFailed": "Miniaturen kunnen niet worden opgeslagen: {{error}}",
     "settingsSaveFailed": "Instellingen kunnen niet worden opgeslagen: {{error}}",

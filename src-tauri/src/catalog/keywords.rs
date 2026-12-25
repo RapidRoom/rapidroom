@@ -804,6 +804,9 @@ pub struct DeletedKeyword {
     created: Vec<Vec<String>>,
     #[serde(default)]
     already_used: Vec<Vec<String>>,
+    /// The keyword that was merged or deleted, as named in the notice of its undo.
+    #[serde(default)]
+    name: String,
     photos: Affected,
 }
 
@@ -831,6 +834,7 @@ fn remove_keyword(
             .cloned()
             .collect()
     });
+    let name = from.last().cloned().unwrap_or_default();
     let moves = Moves::single(from, to);
     let photos = affected(&moves)?;
     let used = used_counts()?;
@@ -859,6 +863,7 @@ fn remove_keyword(
         entries,
         created,
         already_used,
+        name,
         photos,
     })
 }
@@ -867,14 +872,8 @@ fn restore_keyword(deleted: DeletedKeyword) -> Result<(), String> {
     let _editing = editing();
     rapidroom::forget_created(&deleted.created, true)?;
     set_entries(deleted.entries)?;
-    let label = deleted
-        .photos
-        .iter()
-        .flat_map(|(_, paths, _)| paths)
-        .next()
-        .and_then(|path| path.last().cloned())
-        .unwrap_or_default();
-    in_background(label, move |job| {
+    let label = deleted.name;
+    in_background(label.clone(), move |job| {
         let total = deleted.photos.len();
         let mut skipped = total;
         for (done, (path, keywords, added)) in deleted.photos.iter().enumerate() {
@@ -899,6 +898,9 @@ fn restore_keyword(deleted: DeletedKeyword) -> Result<(), String> {
                 }
             }
             job.progress(done + 1, total);
+        }
+        if skipped > 0 {
+            rapidroom::report_skipped("keyword-undo-skipped", skipped, Some(&label));
         }
         rapidroom::finish_restore(&deleted.created, &deleted.already_used, skipped);
     });

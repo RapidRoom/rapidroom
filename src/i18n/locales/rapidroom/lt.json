@@ -499,6 +499,7 @@
   "library": {
     "keywordListUnreadable": "Nepavyksta perskaityti raktažodžių sąrašo {{file}}. Kol jis nepataisytas, raktažodžių redaguoti negalima, eksportuojami failai raktažodžių negauna, o .xmp failai neatnaujinami. Pašalinus šį failą visi privatūs raktažodžiai taps vieši.",
     "keywordPhotosSkipped": "Nuotraukos, kurios vis dar turi seną raktažodį „{{name}}“: {{photos}}. Jų nepavyko pakeisti arba jų diskas neprijungtas. Senas raktažodis išlaiko savo nustatymus. Prijunkite diską, tada sujunkite seną raktažodį su nauju arba jį ištrinkite.",
+    "keywordUndoSkipped": "Nuotraukos, kurių raktažodžio „{{name}}“ veiksmo anuliavimas nepakeitė: {{photos}}. Jų nepavyko pakeisti arba jų diskas neprijungtas.",
     "aiTaggingFolderUnreadable": "DI žymėjimas negalėjo nuskaityti aplanko: {{error}}",
     "thumbnailCacheFailed": "Nepavyksta įrašyti miniatiūrų: {{error}}",
     "settingsSaveFailed": "Nepavyksta įrašyti nustatymų: {{error}}",
