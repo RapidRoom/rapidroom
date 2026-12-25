@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "Fixes #973. Each grid cell is a layer of its own again (as in 2.6.0), so scrolling moves the cells instead of painting them again. The white-to-black mask on the cell, which had no visible effect, is gone. Cell widths are whole pixels, so file names stay sharp in every row."
+  "notes": "Fixes #973. Each grid cell is a layer of its own again (as in 2.6.0), so scrolling moves the cells instead of painting them again. The white-to-black mask on the cell is gone. It also hid the focus frame around a clicked photo, so a style rule hides that now."
 }
