@@ -1191,3 +1191,15 @@ fn a_photo_finds_the_same_xmp_without_sorting_out_the_whole_folder() {
             .for_each(|photo| fs::remove_file(photo).unwrap());
     });
 }
+
+#[test]
+fn a_photo_finds_the_xmp_it_just_got_in_a_folder_listed_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("IMG.JPG");
+    let xmp = dir.path().join("IMG.xmp");
+    fs::write(&photo, "").unwrap();
+    assert!(targets(&photo, LISTING_TTL).unwrap().existing.is_empty());
+    fs::write(&xmp, "").unwrap();
+    rapidroom::note_created(&xmp);
+    assert_eq!(targets(&photo, LISTING_TTL).unwrap().existing, [xmp]);
+}

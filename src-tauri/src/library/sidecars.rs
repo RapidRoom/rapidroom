@@ -135,7 +135,7 @@ pub async fn apply_adjustments_to_paths(
         crate::ai::jobs::reserve(&paths);
     }
 
-    spawn_write_batch(move || {
+    spawn_write_batch(&paths.clone(), move || {
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let lens_db = crate::adjustments::lens_correction::database();
 
@@ -199,7 +199,7 @@ pub async fn reset_adjustments_for_paths(
     let state = app_handle.state::<AppState>();
     add_to_thumbnail_queue(&state, paths.len(), &app_handle);
 
-    spawn_write_batch(move || {
+    spawn_write_batch(&paths.clone(), move || {
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let lens_db = crate::adjustments::lens_correction::database();
         let result = std::sync::Mutex::new(BatchSidecarResult::default());
@@ -281,7 +281,7 @@ pub async fn apply_auto_lens_correction_to_paths(
 
     add_to_thumbnail_queue(&app_handle.state::<AppState>(), paths.len(), &app_handle);
     let thumbnails = thumbnails_after_batch(&app_handle, &settings);
-    spawn_write_batch(move || {
+    spawn_write_batch(&paths.clone(), move || {
         let result = std::sync::Mutex::new(BatchSidecarResult::default());
         write_batch(&paths)
             .report_to(written)

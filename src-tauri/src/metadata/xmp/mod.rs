@@ -21,7 +21,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -55,7 +55,6 @@ pub(crate) use rapidroom::{
 static CREATE_XMP: AtomicBool = AtomicBool::new(false);
 static UPDATE_XMP: AtomicBool = AtomicBool::new(false);
 static XMP_LOCKS: [Mutex<()>; XMP_LOCK_STRIPES] = [const { Mutex::new(()) }; XMP_LOCK_STRIPES];
-static FORGOTTEN: AtomicUsize = AtomicUsize::new(0);
 static LISTINGS: LazyLock<Mutex<HashMap<PathBuf, Arc<Listing>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -202,6 +201,7 @@ fn listing_dir(path: &Path) -> &Path {
 }
 
 fn scan(dir: &Path, wanted: impl Fn(&str) -> bool) -> Option<Listing> {
+    let scanned = Instant::now();
     let mut xmps = Vec::new();
     let mut names = Vec::new();
     for entry in fs::read_dir(dir).ok()?.flatten() {
@@ -218,7 +218,7 @@ fn scan(dir: &Path, wanted: impl Fn(&str) -> bool) -> Option<Listing> {
         }
     }
     Some(Listing {
-        scanned: Instant::now(),
+        scanned,
         owners: xmp_owners(names.iter().map(String::as_str)),
         xmps,
     })
@@ -231,23 +231,17 @@ fn listing(dir: &Path, max_age: Duration) -> Option<Arc<Listing>> {
     {
         return Some(cached.clone());
     }
-    let forgotten = FORGOTTEN.load(Ordering::SeqCst);
     let listing = Arc::new(scan(dir, |_| true)?);
     let mut cache = lock(&LISTINGS);
     if cache.len() > 256 {
         cache.clear();
     }
-    // While it was read, another photo may have got its first `.xmp`.
-    if FORGOTTEN.load(Ordering::SeqCst) == forgotten {
-        cache.insert(dir.to_path_buf(), listing.clone());
-    }
+    cache.insert(dir.to_path_buf(), listing.clone());
     Some(listing)
 }
 
 fn forget_dir(dir: &Path) {
-    let mut cache = lock(&LISTINGS);
-    FORGOTTEN.fetch_add(1, Ordering::SeqCst);
-    cache.remove(dir);
+    lock(&LISTINGS).remove(dir);
 }
 
 fn targets(source: &Path, max_age: Duration) -> Option<Targets> {
@@ -256,16 +250,12 @@ fn targets(source: &Path, max_age: Duration) -> Option<Targets> {
         return None;
     }
     let dir = listing_dir(source);
-    let mut found = if max_age.is_zero() {
-        rapidroom::listing_for(source, dir)?
-    } else {
-        listing(dir, max_age)?
-    };
+    let mut found = rapidroom::listing_for(source, dir, max_age)?;
     if !found
         .owners
         .contains_key(&format!("{name}.xmp").to_lowercase())
     {
-        found = listing(dir, max_age.min(FRESH))?;
+        found = rapidroom::listing_for(source, dir, max_age.min(FRESH))?;
     }
     let lower = name.to_lowercase();
     let owns = |xmp: &str| {
