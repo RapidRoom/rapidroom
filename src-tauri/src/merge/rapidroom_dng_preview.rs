@@ -8,6 +8,7 @@ use crate::merge::output::Rendition;
 use crate::merge::raster::{fit_size, map_pixels, resize_area};
 use crate::render::adjustment_utils::{CAMERA_MATCH_KEY, default_adjustments};
 use crate::render::image_processing::working_display_to_srgb8;
+use crate::render::rapidroom_camera_hue::{agx_display, hue_matrix};
 use glam::Vec3;
 use image::codecs::jpeg::JpegEncoder;
 use image::{ImageEncoder, RgbImage};
@@ -54,19 +55,19 @@ pub fn opened_look(image: &Raster, rendition: Rendition, look: Option<&CameraMat
         return rendition.to_srgb8(image);
     };
     if agx {
-        let color = look.color(agx);
-        let matched = map_pixels(image, CHANNELS, |pixel, out| {
-            out.copy_from_slice(&color.apply(Vec3::from_slice(pixel)).to_array());
+        let (gain, hue) = (look.agx.exposure.exp2(), hue_matrix(look));
+        let shown = map_pixels(image, CHANNELS, |pixel, out| {
+            let scene = Vec3::from_slice(pixel) * gain;
+            out.copy_from_slice(&agx_display(look, &hue, scene).to_array());
         });
-        let exposure = color.exposure;
-        return Rendition::Scene { exposure, agx }.to_srgb8(&matched);
+        return rgb_image(image, working_display_to_srgb8(&shown.data));
     }
-    RgbImage::from_raw(
-        image.width as u32,
-        image.height as u32,
-        camera_rendering(image, look),
-    )
-    .expect("preview buffer matches its dimensions")
+    rgb_image(image, camera_rendering(image, look))
+}
+
+fn rgb_image(image: &Raster, pixels: Vec<u8>) -> RgbImage {
+    RgbImage::from_raw(image.width as u32, image.height as u32, pixels)
+        .expect("preview buffer matches its dimensions")
 }
 
 impl DngPreview {

@@ -231,7 +231,19 @@ pub(crate) fn thumbnail_cache_hash(
     if is_tiff_name(&parse_virtual_path(path_str).0) {
         hasher.update(TIFF_PROFILE_KEY);
     }
+    if camera_match_with_agx(adjustments_bytes, render_key) {
+        hasher.update(b"agx-camera-hue\0");
+    }
     hasher.finalize().to_hex().to_string()
+}
+
+/// Thumbnails with this look made before #1010 have the wrong dark oranges.
+pub(crate) fn camera_match_with_agx(adjustments_bytes: &[u8], render_key: &str) -> bool {
+    let adjustments = String::from_utf8_lossy(adjustments_bytes);
+    let agx = render_key.contains("{ tonemapper_override: Some(1)")
+        || (render_key.contains("{ tonemapper_override: None")
+            && adjustments.contains(r#""toneMapper":"agx""#));
+    agx && adjustments.contains(r#""cameraMatch":true"#)
 }
 
 /// In the cache keys of what is made from a TIFF, since #952 reads its large colour profile.
