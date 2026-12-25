@@ -116,6 +116,7 @@ pub async fn save_metadata_and_update_thumbnail(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn apply_adjustments_to_paths(
     paths: Vec<String>,
     adjustments: Value,
