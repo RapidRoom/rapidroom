@@ -16,6 +16,10 @@ pub(in crate::catalog::keywords) fn store_dir() -> Option<PathBuf> {
         .clone()
 }
 
+pub(super) fn is_own(folder: &Path) -> bool {
+    store_dir().is_some_and(|dir| dir.parent().is_some_and(|own| folder.starts_with(own)))
+}
+
 struct Library {
     _catalog: std::sync::MutexGuard<'static, ()>,
     dir: tempfile::TempDir,
@@ -55,10 +59,7 @@ impl Library {
             refresh_dir(&photos.join(folder), &ListingContext::current()).unwrap();
         }
         index::drain();
-        // Folders and photos of other tests count as read.
-        update_index(
-            "UPDATE images SET pending = 0; UPDATE dirs SET listed_key = '' WHERE listed_key IS NULL",
-        );
+        update_index("UPDATE images SET pending = 0");
         change(|stored| stored_entry(stored, &path(&[&library.old])).flags.private = true).unwrap();
         library
     }
@@ -317,43 +318,58 @@ fn a_merge_waits_for_a_rename_of_its_photos_and_follows_a_later_one() {
 #[test]
 fn a_private_keyword_stays_private_on_a_photo_moved_to_a_folder_that_cannot_be_read() {
     use std::os::unix::fs::PermissionsExt;
-    let library = Library::new("MovedAway");
-    let [photo, other] = ["here", "drive"].map(|folder| library.photo(folder));
-    let [here, drive] = [&photo, &other].map(|photo| photo.parent().unwrap().to_path_buf());
-    let list = |folder: &Path| {
-        refresh_dir(folder, &ListingContext::current()).unwrap();
-        index::drain();
-        update_index("UPDATE images SET pending = 0");
-    };
-    update_sidecar(&get_primary_sidecar_path(&other), &other, |metadata| {
-        metadata.meta.keywords.clear();
-    })
-    .unwrap();
-    list(&drive);
-    // The rows from before the library had its root.
-    update_index(
-        "DELETE FROM images WHERE file_id IN
-         (SELECT file_id FROM files JOIN dirs USING (dir_id) WHERE listed_key = '')",
-    );
+    // "MovedTwice": the new folder is renamed afterwards. "MovedOut": it was never in the index.
+    for name in ["MovedAway", "MovedTwice", "MovedOut"] {
+        let library = Library::new(name);
+        let [photo, other] = ["here", "drive"].map(|folder| library.photo(folder));
+        let [here, drive] = [&photo, &other].map(|photo| photo.parent().unwrap().to_path_buf());
+        let list = |folder: &Path| {
+            refresh_dir(folder, &ListingContext::current()).unwrap();
+            index::drain();
+            update_index("UPDATE images SET pending = 0");
+        };
+        update_sidecar(&get_primary_sidecar_path(&other), &other, |metadata| {
+            metadata.meta.keywords.clear();
+        })
+        .unwrap();
+        list(&drive);
+        // The rows from before the library had its root.
+        update_index(
+            "DELETE FROM images WHERE file_id IN
+             (SELECT file_id FROM files JOIN dirs USING (dir_id) WHERE listed_key IS NULL)",
+        );
 
-    let moved = other.with_file_name("MOVED.ARW");
-    let [from, to] = [&photo, &moved].map(|path| get_primary_sidecar_path(path));
-    fs::rename(&photo, &moved).unwrap();
-    fs::rename(&from, &to).unwrap();
-    list(&here);
-    index::note_paths_moved(&[(photo, moved), (from, to.clone())]);
-    let lock = |mode| fs::set_permissions(&drive, fs::Permissions::from_mode(mode)).unwrap();
-    lock(0o000);
-    rename_keyword(path_key(&path(&[&library.old])), &library.new).unwrap();
-    drop(editing());
-    lock(0o755);
-    assert_eq!(load_sidecar(&to).meta.keywords, [library.old_anna()]);
-    assert!(is_private(&library.old_anna()));
+        let mut folder = drive;
+        if name == "MovedOut" {
+            folder = library.dir.path().join("outside");
+            fs::create_dir(&folder).unwrap();
+        }
+        let moved = folder.join("MOVED.ARW");
+        let [from, to] = [&photo, &moved].map(|path| get_primary_sidecar_path(path));
+        fs::rename(&photo, &moved).unwrap();
+        fs::rename(&from, &to).unwrap();
+        list(&here);
+        index::note_paths_moved(&[(photo, moved), (from, to)]);
+        if name == "MovedTwice" {
+            let renamed = folder.with_file_name("later");
+            fs::rename(&folder, &renamed).unwrap();
+            index::note_paths_moved(&[(folder, renamed.clone())]);
+            folder = renamed;
+        }
+        let sidecar = get_primary_sidecar_path(&folder.join("MOVED.ARW"));
+        let lock = |mode| fs::set_permissions(&folder, fs::Permissions::from_mode(mode)).unwrap();
+        lock(0o000);
+        rename_keyword(path_key(&path(&[&library.old])), &library.new).unwrap();
+        drop(editing());
+        lock(0o755);
+        assert_eq!(load_sidecar(&sidecar).meta.keywords, [library.old_anna()]);
+        assert!(is_private(&library.old_anna()), "{name}");
 
-    delete_keyword(path_key(&path(&[&library.old]))).unwrap();
-    drop(editing());
-    assert!(load_sidecar(&to).meta.keywords.is_empty());
-    assert!(!stored(&library.old));
+        delete_keyword(path_key(&path(&[&library.old]))).unwrap();
+        drop(editing());
+        assert!(load_sidecar(&sidecar).meta.keywords.is_empty(), "{name}");
+        assert!(!stored(&library.old), "{name}");
+    }
 }
 
 #[test]

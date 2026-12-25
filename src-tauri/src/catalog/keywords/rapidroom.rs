@@ -115,6 +115,9 @@ pub(super) fn remap_store_keeping(
 /// Folders that photos were renamed in or moved to, and that were not listed and read since.
 fn unread_after_moves() -> HashSet<PathBuf> {
     let mut moved = moved_photos::folders();
+    // Other tests move photos at the same time.
+    #[cfg(test)]
+    moved.retain(|folder| tests::is_own(folder));
     if let Some(index) = index::get() {
         moved.retain(|folder| {
             // An old row of the folder, under a root it no longer belongs to, stays unlisted.
@@ -128,7 +131,10 @@ fn unread_after_moves() -> HashSet<PathBuf> {
                     .query_row([&root.id, &rel], |row| row.get(0))
                     .optional()
                 });
-                is_unread.map_or(true, |is_unread| is_unread.unwrap_or(false))
+                // A folder outside the library that nobody opened has no row.
+                is_unread.map_or(true, |is_unread| {
+                    is_unread.unwrap_or_else(|| folder.try_exists().unwrap_or(true))
+                })
             })
         });
     }
