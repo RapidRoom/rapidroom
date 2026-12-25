@@ -496,7 +496,7 @@
       "toolVisibility": "工具可见性",
       "undoLibrary": "撤销（图库）",
       "aiMasks": "AI: 蒙版：{{name}}",
-      "aiGenerateMap": "AI: 生成{{name}}映射",
+      "aiGenerateMap": "AI: 生成{{name}}图",
       "aiGenerateMask": "AI: 生成{{name}}蒙版"
     },
     "rename": "重命名快照",

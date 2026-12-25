@@ -48,8 +48,8 @@
       "maskLight": {
         "relative": "相對",
         "absolute": "絕對",
-        "relativeTooltip": "在此遮罩內偏移照片的白平衡",
-        "absoluteTooltip": "以克耳文設定此遮罩內的光線，不受照片白平衡影響"
+        "relativeTooltip": "在此遮色片內偏移照片的白平衡",
+        "absoluteTooltip": "以克耳文設定此遮色片內的光線，不受照片白平衡影響"
       },
       "toggleMixerExpanded": "展開顏色混合器"
     },
@@ -67,7 +67,7 @@
     },
     "details": {
       "aiDenoiseHint": "處理高感光度的 RAW 照片時，請使用照片選單中的 AI 降噪。這些滑桿僅供輕微修整。",
-      "aiDenoiseMaskHint": "要在此遮罩中混合 AI 降噪，請先為照片開啟它（細節）。",
+      "aiDenoiseMaskHint": "要在此遮色片中混合 AI 降噪，請先為照片開啟它（細節）。",
       "defringe": "去邊",
       "defringeGreenAmount": "綠色數量",
       "defringeGreenHueHi": "綠色色相終點",
@@ -496,7 +496,7 @@
       "toolVisibility": "工具可見性",
       "undoLibrary": "復原（圖庫）",
       "aiMasks": "AI: 遮色片：{{name}}",
-      "aiGenerateMap": "AI: 產生{{name}}地圖",
+      "aiGenerateMap": "AI: 產生{{name}}圖",
       "aiGenerateMask": "AI: 產生{{name}}遮色片"
     },
     "rename": "重新命名快照",
