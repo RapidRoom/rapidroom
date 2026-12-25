@@ -1564,5 +1564,3 @@ mod tests {
         assert_eq!(names(d), vec!["beach.jpg", "beach.xmp"]);
     }
 }
-
-#[cfg(test)]
