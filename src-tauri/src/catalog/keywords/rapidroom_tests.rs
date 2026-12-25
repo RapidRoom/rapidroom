@@ -194,10 +194,11 @@ fn a_private_keyword_stays_private_while_photos_are_unread() {
 /// `<old>` is public here and only `<old>|Anna` is private, so the merge makes a private entry.
 #[test]
 fn undo_of_a_merge_keeps_the_keyword_private_on_photos_it_cannot_reach() {
-    for (name, unplugged, tagged_later) in [
-        ("MergeAway", true, false),
-        ("MergeHere", false, false),
-        ("MergeLater", false, true),
+    for (name, unplugged, tagged_earlier, tagged_later) in [
+        ("MergeAway", true, false, false),
+        ("MergeHere", false, false, false),
+        ("MergeEarlier", false, true, false),
+        ("MergeLater", false, false, true),
     ] {
         let library = Library::new(name);
         let merged = path(&[&library.new, "Anna"]);
@@ -207,6 +208,20 @@ fn undo_of_a_merge_keeps_the_keyword_private_on_photos_it_cannot_reach() {
             stored_entry(stored, &path(&[&library.new]));
         })
         .unwrap();
+        let tag_another = || {
+            let photo = library.photo("here").with_file_name("IMG_2.ARW");
+            fs::write(&photo, b"raw").unwrap();
+            update_sidecar(&get_primary_sidecar_path(&photo), &photo, |metadata| {
+                metadata.meta.keywords = vec![merged.clone()];
+            })
+            .unwrap();
+            refresh_dir(photo.parent().unwrap(), &ListingContext::current()).unwrap();
+            index::drain();
+            update_index("UPDATE images SET pending = 0");
+        };
+        if tagged_earlier {
+            tag_another();
+        }
         let undo = merge_keyword(
             path_key(&path(&[&library.old])),
             path_key(&path(&[&library.new])),
@@ -219,15 +234,7 @@ fn undo_of_a_merge_keeps_the_keyword_private_on_photos_it_cannot_reach() {
             library.unplug();
         }
         if tagged_later {
-            let photo = library.photo("here").with_file_name("IMG_2.ARW");
-            fs::write(&photo, b"raw").unwrap();
-            update_sidecar(&get_primary_sidecar_path(&photo), &photo, |metadata| {
-                metadata.meta.keywords = vec![merged.clone()];
-            })
-            .unwrap();
-            refresh_dir(photo.parent().unwrap(), &ListingContext::current()).unwrap();
-            index::drain();
-            update_index("UPDATE images SET pending = 0");
+            tag_another();
         }
         restore_keyword(undo).unwrap();
         drop(editing());

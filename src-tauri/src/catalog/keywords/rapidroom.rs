@@ -157,16 +157,26 @@ pub(super) fn forget_created(created: &[Vec<String>], keep_settings: bool) -> Re
     change(|stored| stored.keywords.retain(|keyword| !leaves(keyword)))
 }
 
-pub(super) fn finish_restore(created: &[Vec<String>], skipped: usize) {
-    let mut merged = Moves::default();
-    for path in created {
-        merged.push(path.clone(), None);
-    }
-    // A photo that got the keyword after the merge, such as a new virtual copy, keeps it.
-    if skipped > 0 || created.is_empty() || has_unread_photos() || still_used(&merged) {
+/// A photo that got the keyword after the merge, such as a virtual copy, keeps it and its settings.
+/// A keyword that photos `already_used` before the merge goes back to what it was.
+pub(super) fn finish_restore(
+    created: &[Vec<String>],
+    already_used: &[Vec<String>],
+    skipped: usize,
+) {
+    if skipped > 0 || has_unread_photos() {
         return;
     }
-    if let Err(e) = forget_created(created, false) {
+    let left = stored_paths();
+    let unused: Vec<Vec<String>> = created
+        .iter()
+        .filter(|path| {
+            left.contains(path)
+                && (already_used.contains(path) || !still_used(&Moves::single(path.to_vec(), None)))
+        })
+        .cloned()
+        .collect();
+    if let Err(e) = forget_created(&unused, false) {
         log::warn!(
             "Keyword of an undone merge not removed from the list: {}",
             e

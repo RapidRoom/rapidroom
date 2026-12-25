@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "When a drive is not connected during the undo, its photos keep the merged keyword. Its private setting now stays in the keyword list until they can be reached. Rename templates read the metadata of several photos at once, which is faster on network drives."
+  "notes": "When a drive is not connected during the undo, or a photo got the merged keyword later, the keyword stays on those photos. Its private setting now stays in the keyword list as long as a photo needs it. Rename previews read the metadata of several photos at once, which is faster on network drives, and no longer hold up the window."
 }
