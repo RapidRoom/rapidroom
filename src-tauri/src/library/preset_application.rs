@@ -329,6 +329,28 @@ mod tests {
     }
 
     #[test]
+    fn saving_no_preset_writes_only_what_is_not_stored_yet() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.jpg").to_string_lossy().into_owned();
+        let sidecar = dir.path().join("photo.jpg.rrdata");
+        let save = |record| save_applied_preset_blocking(photo.clone(), record, None).unwrap();
+        let stored = || -> Value {
+            let bytes = std::fs::read(&sidecar).unwrap();
+            serde_json::from_slice::<Value>(&bytes).unwrap()["appliedPreset"].clone()
+        };
+        save(None);
+        assert!(!sidecar.exists());
+        save(Some(record()));
+        assert_eq!(stored()["id"], "warm");
+        save(None);
+        assert!(stored().is_null());
+        let written = std::fs::metadata(&sidecar).unwrap().modified().unwrap();
+        save(None);
+        let now = std::fs::metadata(&sidecar).unwrap().modified().unwrap();
+        assert_eq!(now, written);
+    }
+
+    #[test]
     fn concurrent_framing_preset_and_stale_edit_writers_preserve_both_owned_fields() {
         let dir = tempfile::tempdir().unwrap();
         let sidecar = dir.path().join("photo.rrdata");
