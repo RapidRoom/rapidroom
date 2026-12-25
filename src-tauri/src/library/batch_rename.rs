@@ -223,7 +223,7 @@ pub fn plan_rename(
             .map_err(|e| e.to_string())
             .and_then(|stem| file_naming::validate_stem(&stem).map(|_| stem))
     };
-    let rendered: Vec<_> = units.par_iter().enumerate().map(render).collect();
+    let rendered: Vec<_> = read_files(|| units.par_iter().enumerate().map(render).collect());
     let mut stems: Vec<Option<String>> = Vec::with_capacity(units.len());
     for stem in rendered {
         match stem {
@@ -354,16 +354,26 @@ fn discover_units(paths: &[String]) -> Result<Vec<PhotoUnit>, String> {
             .map(|f| f.path);
         unit.primary = raw_member.unwrap_or_else(|| selected[0].clone());
     }
-    units.par_iter_mut().for_each(|unit| {
-        unit.facts = PhotoFacts::new(&unit.primary);
-        unit.captured = capture_time(&unit.primary, &unit.facts);
-        unit.sort_name = unit
-            .primary
-            .file_name()
-            .map(|n| n.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
+    read_files(|| {
+        units.par_iter_mut().for_each(|unit| {
+            unit.facts = PhotoFacts::new(&unit.primary);
+            unit.captured = capture_time(&unit.primary, &unit.facts);
+            unit.sort_name = unit
+                .primary
+                .file_name()
+                .map(|n| n.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+        })
     });
     Ok(units)
+}
+
+/// Not in the shared pool, which can be busy with thumbnails.
+fn read_files<T: Send>(read: impl FnOnce() -> T + Send) -> T {
+    match crate::library::listing::io_pool() {
+        Some(pool) => pool.install(read),
+        None => read(),
+    }
 }
 
 type Listing = Vec<(String, PathBuf)>;
@@ -1554,3 +1564,5 @@ mod tests {
         assert_eq!(names(d), vec!["beach.jpg", "beach.xmp"]);
     }
 }
+
+#[cfg(test)]

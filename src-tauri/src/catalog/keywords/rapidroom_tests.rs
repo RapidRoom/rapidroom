@@ -194,8 +194,12 @@ fn a_private_keyword_stays_private_while_photos_are_unread() {
 /// `<old>` is public here and only `<old>|Anna` is private, so the merge makes a private entry.
 #[test]
 fn undo_of_a_merge_keeps_the_keyword_private_on_photos_it_cannot_reach() {
-    for unplugged in [true, false] {
-        let library = Library::new(if unplugged { "MergeAway" } else { "MergeHere" });
+    for (name, unplugged, tagged_later) in [
+        ("MergeAway", true, false),
+        ("MergeHere", false, false),
+        ("MergeLater", false, true),
+    ] {
+        let library = Library::new(name);
         let merged = path(&[&library.new, "Anna"]);
         change(|stored| {
             stored_entry(stored, &path(&[&library.old])).flags.private = false;
@@ -214,6 +218,17 @@ fn undo_of_a_merge_keeps_the_keyword_private_on_photos_it_cannot_reach() {
         if unplugged {
             library.unplug();
         }
+        if tagged_later {
+            let photo = library.photo("here").with_file_name("IMG_2.ARW");
+            fs::write(&photo, b"raw").unwrap();
+            update_sidecar(&get_primary_sidecar_path(&photo), &photo, |metadata| {
+                metadata.meta.keywords = vec![merged.clone()];
+            })
+            .unwrap();
+            refresh_dir(photo.parent().unwrap(), &ListingContext::current()).unwrap();
+            index::drain();
+            update_index("UPDATE images SET pending = 0");
+        }
         restore_keyword(undo).unwrap();
         drop(editing());
         if unplugged {
@@ -222,7 +237,8 @@ fn undo_of_a_merge_keeps_the_keyword_private_on_photos_it_cannot_reach() {
             assert!(is_private(&merged));
         } else {
             assert_eq!(library.keywords("drive"), [library.old_anna()]);
-            assert!(!stored_paths().contains(&merged));
+            assert_eq!(stored_paths().contains(&merged), tagged_later);
+            assert_eq!(is_private(&merged), tagged_later);
         }
         assert_eq!(library.keywords("here"), [library.old_anna()]);
         assert!(is_private(&library.old_anna()));

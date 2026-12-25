@@ -118,15 +118,7 @@ pub(super) fn finish_rewrite(moves: &Moves, kept: &[StoredKeyword], skipped: usi
         }
         return;
     }
-    // The index can list a photo twice, with an old row under a root it no longer belongs to.
-    let still_used = |photos: Affected| {
-        photos.iter().any(|(path, ..)| {
-            let metadata = crate::metadata::sidecar::load_sidecar(&parse_virtual_path(path).1);
-            let keywords = &metadata.meta.keywords;
-            keywords.iter().any(|path| moves.target(path).is_some())
-        })
-    };
-    if kept.is_empty() || has_unread_photos() || affected(moves).map_or(true, still_used) {
+    if kept.is_empty() || has_unread_photos() || still_used(moves) {
         return;
     }
     let result = change(|stored| {
@@ -139,6 +131,17 @@ pub(super) fn finish_rewrite(moves: &Moves, kept: &[StoredKeyword], skipped: usi
     if let Err(e) = result {
         log::warn!("Old keyword not removed from the list: {}", e);
     }
+}
+
+/// The index can list a photo twice, with an old row under a root it no longer belongs to.
+fn still_used(moves: &Moves) -> bool {
+    affected(moves).map_or(true, |photos| {
+        photos.iter().any(|(path, ..)| {
+            let metadata = crate::metadata::sidecar::load_sidecar(&parse_virtual_path(path).1);
+            let keywords = &metadata.meta.keywords;
+            keywords.iter().any(|path| moves.target(path).is_some())
+        })
+    })
 }
 
 /// Undo of a merge: the entries the merge made leave the list again. One with settings, such as
@@ -155,7 +158,12 @@ pub(super) fn forget_created(created: &[Vec<String>], keep_settings: bool) -> Re
 }
 
 pub(super) fn finish_restore(created: &[Vec<String>], skipped: usize) {
-    if skipped > 0 || has_unread_photos() {
+    let mut merged = Moves::default();
+    for path in created {
+        merged.push(path.clone(), None);
+    }
+    // A photo that got the keyword after the merge, such as a new virtual copy, keeps it.
+    if skipped > 0 || created.is_empty() || has_unread_photos() || still_used(&merged) {
         return;
     }
     if let Err(e) = forget_created(created, false) {
