@@ -1495,11 +1495,16 @@ fn backup_corrupt_settings(path: &Path, content: &str) -> Result<PathBuf, String
             }
         }
     }
-    let timestamp = std::time::SystemTime::now()
+    let mut timestamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|error| error.to_string())?
         .as_millis();
-    let backup = path.with_file_name(format!("{name}.corrupt-{timestamp}"));
+    let named = |timestamp| path.with_file_name(format!("{name}.corrupt-{timestamp}"));
+    // Two copies in the same millisecond must not overwrite each other.
+    while named(timestamp).exists() {
+        timestamp += 1;
+    }
+    let backup = named(timestamp);
     fs::write(&backup, content).map_err(|error| error.to_string())?;
     Ok(backup)
 }
