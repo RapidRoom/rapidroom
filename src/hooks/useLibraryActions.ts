@@ -1,5 +1,6 @@
 import {
   filterExitScope,
+  photosLeft,
   restoreLibraryMetadata,
   showFilterExitUndo,
   snapshotLibraryMetadata,
@@ -48,7 +49,7 @@ import {
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { getGroupingMode } from '../utils/groupingMode';
 import { runWhenRead, valuesRead } from '../utils/rapidroom/pendingValues';
-import { forgetLibraryChange, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
+import { forgetLibraryChange, NOTHING_STEPPED, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 
 export const resolveTargetPaths = (paths?: string[], exact = false) => {
   const { multiSelectedPaths, imageList, cullingPanePaths: shownPanes } = useLibraryStore.getState();
@@ -875,8 +876,11 @@ const revertKeywordWrites = (written: KeywordWrite[], images: Map<string, ImageF
     ];
   });
 
-export const writeKeywordBatch = async (writes: KeywordWrite[]) => {
-  if (!(await valuesRead(writes.flatMap(({ paths }) => paths)))) return false;
+export const writeKeywordBatch = async (wanted: KeywordWrite[]) => {
+  const left = new Set(await photosLeft(wanted.flatMap(({ paths }) => paths)));
+  if (left.size === 0) return NOTHING_STEPPED;
+  const writes = wanted.map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }));
+  if (!(await valuesRead([...left]))) return false;
   const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
   const commands = writes.flatMap(({ paths, change: requested, fromAi }): KeywordWrite[] => {
     const change = resolveChange(requested);
@@ -970,6 +974,7 @@ export const editKeywords = async (paths: string[], change: KeywordChange, notif
     () => writeKeywordBatch(apply),
     () => writeKeywordBatch(revert),
     {
+      passesOn: true,
       message: !notify
         ? undefined
         : isAdd

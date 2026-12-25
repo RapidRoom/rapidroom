@@ -144,7 +144,7 @@ const showStepToast = (change: LibraryChange, wasUndo: boolean) =>
     () => void (wasUndo ? redoLibraryChange(change) : undoLibraryChange(change)),
   );
 
-const showGoneToast = (change: LibraryChange) => {
+export const showGoneToast = (change: Pick<LibraryChange, 'label'>) => {
   const message = i18n.t('library.navigator.undo.photosGone', { action: change.label });
   if (toast.isActive(TOAST_ID)) toast.update(TOAST_ID, { render: message, autoClose: 5000 });
   else toast(message, { toastId: TOAST_ID });

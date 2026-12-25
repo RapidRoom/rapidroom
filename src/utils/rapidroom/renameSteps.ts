@@ -49,10 +49,14 @@ const followRename = async (outcome: RenameOutcome) => {
   await refreshAlbumTree();
   await useUIStore.getState().libraryRefreshHandler?.();
 
-  setLibrary({
-    libraryActivePath: libraryActivePath ? mapPath(libraryActivePath) : null,
-    multiSelectedPaths: multiSelectedPaths.map(mapPath),
-  });
+  // The refresh dropped the old names. In its seconds the user can have selected other photos.
+  const selected = new Set(multiSelectedPaths);
+  if (useLibraryStore.getState().multiSelectedPaths.every((path) => selected.has(path))) {
+    setLibrary({
+      libraryActivePath: libraryActivePath ? mapPath(libraryActivePath) : null,
+      multiSelectedPaths: multiSelectedPaths.map(mapPath),
+    });
+  }
   const { selectedImage } = useEditorStore.getState();
   const { activeView, imageSelectHandler } = useUIStore.getState();
   if (selectedImage && movedImages.has(selectedImage.path)) {
