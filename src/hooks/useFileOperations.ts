@@ -435,6 +435,7 @@ export function useFileOperations(
   const handleSaveRename = useCallback(async (nameTemplate: string, options: RenameOptions) => {
     if (!guardOfflineCommand(Invokes.RenameFiles)) return;
     const { renameTargetPaths, setUI } = useUIStore.getState();
+    // First: while this rename runs, the dialog can be opened for other photos.
     setUI({ renameTargetPaths: [] });
     if (renameTargetPaths.length > 0 && nameTemplate) await renamePhotos(renameTargetPaths, nameTemplate, options);
   }, []);

@@ -241,7 +241,10 @@ export const sendBatchEdit = <T>(
   const run = (paths: string[], onWritten?: Channel<string[]>) =>
     send({ paths, ...(edit && { batches: [{ id: edit.id, undone: false }] }), ...(onWritten && { onWritten }) });
   if (!holdsSaves)
-    return queuePhotosWrite(paths, (now) => Promise.resolve(now)).then((now) => run(now, new Channel(followWritten)));
+    return queuePhotosWrite<string[] | undefined>(paths, (now) => Promise.resolve(now)).then(
+      // Nothing is left when all photos were deleted meanwhile.
+      (now) => (now ? run(now, new Channel(followWritten)) : (undefined as T)),
+    );
   return queuePhotosWrite(paths, (now, landed) =>
     run(now, now.length > 1 ? new Channel<string[]>((written) => written.forEach(landed)) : undefined),
   );
