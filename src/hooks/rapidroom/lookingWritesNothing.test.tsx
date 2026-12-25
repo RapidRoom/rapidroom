@@ -869,6 +869,90 @@ it('a delete confirmed and files pasted after a rename that moved names up go to
   expect([isOpen, deleted, useProcessStore.getState().copiedFilePaths]).toEqual([true, [[RENAMED]], [RENAMED]]);
 });
 
+const renameUp = async () => {
+  mockSlowList([B, RENAMED]);
+  mockCommand(Invokes.RenameFiles, () =>
+    after(1000, () => {
+      const [a, b] = [disk.get(A), disk.get(B)];
+      disk = new Map([
+        [B, a!],
+        [RENAMED, b!],
+      ]);
+      const images = [
+        { from: B, to: RENAMED },
+        { from: A, to: B },
+      ];
+      return { files: images, images };
+    }),
+  );
+  useUIStore.setState({ renameTargetPaths: [A, B] });
+  await act(async () => void files.handleSaveRename('B', { groupMode: 'auto', groupSeconds: 1 }));
+};
+const onDisk = (exposure: number) => ({ ...INITIAL_ADJUSTMENTS, exposure });
+/** All values that the Editor shows in the next `ms`. */
+const shownIn = async (ms: number) => {
+  const values = new Set([shown()]);
+  const stop = useEditorStore.subscribe(({ adjustments }) => values.add(adjustments.exposure));
+  await wait(ms);
+  stop();
+  return [...values];
+};
+
+it('a rename that moves names up never shows the edits of the photo that had the name', async () => {
+  disk = new Map([
+    [A, onDisk(0.1)],
+    [B, onDisk(0.2)],
+  ]);
+  await open(B, 1000);
+  await open(A, 1000);
+  await renameUp();
+  expect(await shownIn(8000)).toEqual([0.1]);
+  expect(useEditorStore.getState().selectedImage?.path).toBe(B);
+});
+
+it('a photo that gets the name of a deleted one never shows the edits of that', async () => {
+  disk = new Map([[A, onDisk(0.1)]]);
+  mockCommand('delete_files_from_disk', () => ({ notTrashed: [] }));
+  await open(A, 1000);
+  await open(B, 1000);
+  await act(async () => void files.executeDelete([A]));
+  await wait(1000);
+  disk.set(A, onDisk(0.2));
+  await open(A, 0);
+  expect(await shownIn(1000)).not.toContain(0.1);
+  expect(shown()).toBe(0.2);
+});
+
+it('a photo clicked while it is being deleted does not stay open', async () => {
+  mockCommand('delete_files_from_disk', () => after(500, () => ({ notTrashed: [], unfinishedRequests: [] })));
+  await open(B, 1000);
+  await act(async () => void files.executeDelete([A]));
+  await open(A, 300);
+  await edit(0.7);
+  await wait(5000);
+  expect([useUIStore.getState().activeView, [...disk.keys()]]).toEqual(['library', []]);
+});
+
+it('the edits that an XMP import holds back stay with their photos when a rename moves names up', async () => {
+  disk = new Map([
+    [A, onDisk(0.1)],
+    [B, onDisk(0.2)],
+  ]);
+  await open(A, 1000);
+  const { finish } = await prepareEditorDraftForXmpImport();
+  await edit(0.6);
+  await open(B, 1000);
+  await edit(0.7);
+  await renameUp();
+  await wait(8000);
+  await act(async () => finish([]));
+  await wait(5000);
+  expect([...disk].map(([path, { exposure }]) => [path, exposure])).toEqual([
+    [B, 0.6],
+    [RENAMED, 0.7],
+  ]);
+});
+
 it('an edit goes with a photo that is renamed when a move of it is refused', async () => {
   mockRename(1000);
   mockCommand(Invokes.MoveFiles, () => ({ moved: {}, error: 'gone' }));

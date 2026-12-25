@@ -149,6 +149,12 @@ async function waitForPhotoWrite(path: string): Promise<void> {
   }
 }
 
+/** Resolves once no rename, move or delete of the photo is running, without waiting for its writes. */
+export async function waitForNewName(path: string): Promise<void> {
+  const next = () => [...holds].find(({ covers }) => covers(path));
+  for (let hold = next(); hold; hold = next()) await hold.released;
+}
+
 /** Reads a photo's file after its own writes, and again when a write came in during the read. */
 export async function readAfterPhotoWrites<T>(path: string, read: () => Promise<T>): Promise<T> {
   const turn = { path, isOutdated: false };

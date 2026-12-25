@@ -256,11 +256,10 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
       return target ? { path: target, adjustments } : undefined;
     };
     if (queuedBeforeImport) queuedBeforeImport = move(queuedBeforeImport);
-    for (const draft of [...(importSavePause?.values() ?? [])]) {
-      const moved = move(draft);
-      importSavePause?.delete(draft.path);
-      if (moved) importSavePause?.set(moved.path, moved);
-    }
+    // All at once: a name can go from one of these photos to another.
+    const buffered = [...(importSavePause?.values() ?? [])].map(move);
+    importSavePause?.clear();
+    for (const draft of buffered) if (draft) importSavePause?.set(draft.path, draft);
     release(follow);
   };
 }

@@ -172,6 +172,7 @@ import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } f
 import { useImmichStore } from '../store/useImmichStore';
 import type { ParseKeys, TFunction } from 'i18next';
 import { nextLibraryRedo, nextLibraryUndo, redoLibraryChange, undoLibraryChange } from '../utils/libraryUndo';
+import { waitForNewName } from '../utils/photoWriteQueue';
 
 const FILE_LABELS = {
   copy: [
@@ -559,6 +560,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
       await Promise.all(
         [...pathsToRefresh].map(async (path) => {
+          // During a rename, the file can be another photo's than the one that is open under this name.
+          await waitForNewName(path);
           const metadata = await invoke<ImportedXmpMetadata>(Invokes.LoadMetadata, { path });
           applyImportedXmpMetadata(path, metadata, pause);
         }),

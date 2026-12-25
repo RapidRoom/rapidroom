@@ -30,6 +30,7 @@ import { guardPendingValues, namesSince } from '../utils/rapidroom/pendingValues
 import { noteGonePhotos, trackPhotoMove } from '../utils/filterExitUndo';
 import { pasteFiles } from '../utils/rapidroom/pasteFiles';
 import { holdEditorSaves } from '../utils/editorAutosave';
+import { globalImageCache } from '../utils/ImageLRUCache';
 import { moveWithEdits } from '../utils/rapidroom/moveWithEdits';
 import { computeCurrentSortedLibrary } from './useSortedLibrary';
 import { renamePhotos, undoLastRename } from '../utils/rapidroom/renameSteps';
@@ -168,6 +169,10 @@ export function useFileOperations(
             } else {
               await handleBackToLibrary();
             }
+          } else {
+            // Clicked while it was being deleted.
+            const open = photoEditorImage();
+            if (open && isDeleted(open.path)) await handleBackToLibrary();
           }
         } else {
           if (nextImagePath) {
@@ -233,6 +238,8 @@ export function useFileOperations(
         console.error('Failed to delete files:', err);
         toast.error(`Failed to delete files: ${err}`);
       } finally {
+        // Another photo can get the name.
+        globalImageCache.deleteWhere((path) => isDeletedFrom(goneFor, path));
         releaseSaves?.((path) => (isDeletedFrom(goneFor, path) ? null : path));
       }
     },

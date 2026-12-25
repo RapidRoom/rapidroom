@@ -80,7 +80,10 @@ const followRename = async (outcome: RenameOutcome, release: () => void) => {
       useLibraryStore.getState().libraryActivePath === mapPath(clicked);
     const path = [isOpening && clicked, selectedImage?.path].find((open) => open && movedImages.has(open));
     // Renaming from the library must not open the editor.
+    // These names can have belonged to other photos.
+    outcome.images.forEach(({ from, to }) => [from, to].forEach((path) => globalImageCache.delete(path)));
     if (path) await imageSelectHandler?.(mapPath(path), activeView === 'editor');
+    // Opening it puts the photo into the cache under its old name.
     globalImageCache.deleteWhere((path) => movedImages.has(path));
   };
   await refreshList(outcome.images, async () => {
