@@ -22,11 +22,15 @@ pub(crate) fn write_photo_first(path: String) {
     *OPENED.lock().unwrap_or_else(PoisonError::into_inner) = Some(path);
 }
 
+/// Writing a photo is mostly waiting for the drive, and the drive syncs many files in about the time
+/// of one (#957). So these are more threads than the processor has cores.
+const WRITERS: usize = 32;
+
 fn in_write_pool<R: Send>(work: impl FnOnce() -> R + Send) -> R {
     static POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
     let pool = POOL.get_or_init(|| {
         rayon::ThreadPoolBuilder::new()
-            .num_threads(rayon::current_num_threads())
+            .num_threads(WRITERS.max(rayon::current_num_threads()))
             .stack_size(8 * 1024 * 1024)
             .build()
             .ok()

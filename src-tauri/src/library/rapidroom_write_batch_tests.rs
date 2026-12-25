@@ -17,7 +17,7 @@ fn other_work_gets_its_turn_while_a_batch_runs() {
             let _ = released.lock().unwrap().recv();
         });
     });
-    for _ in 0..rayon::current_num_threads() {
+    for _ in 0..in_write_pool(rayon::current_num_threads) {
         has_started.recv().unwrap();
         // Lets the next worker take its photo.
         let _ = release.send(());
@@ -47,7 +47,7 @@ fn the_opened_photo_is_written_next_and_no_photo_twice() {
     });
     let mut order = order.into_inner().unwrap();
     let place = |path: &String| order.iter().position(|written| written == path).unwrap();
-    let workers = rayon::current_num_threads();
+    let workers = in_write_pool(rayon::current_num_threads);
     assert!(place(&paths[1500]) <= workers);
     // Already written at 300, or one of the next.
     assert!(place(&paths[1990]) <= 300 + 2 * workers);
@@ -73,6 +73,6 @@ fn the_opened_photo_is_reported_at_once_and_the_others_together() {
     });
     let messages: Vec<Vec<String>> = messages.into_iter().collect();
     assert!(messages[0].contains(&paths[1500]));
-    assert!(messages[0].len() <= 2 * rayon::current_num_threads());
+    assert!(messages[0].len() <= 2 * in_write_pool(rayon::current_num_threads));
     assert!(messages.len() > 1 && messages.len() < 200);
 }

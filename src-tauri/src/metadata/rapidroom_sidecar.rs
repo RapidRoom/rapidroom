@@ -10,8 +10,10 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 
 // A malformed stack must not make the whole sidecar unreadable.
 pub(crate) fn deserialize_stack<'de, D>(
@@ -57,19 +59,39 @@ pub fn preserve_sidecar_owned_fields(
     }
 }
 
-static SIDECAR_WRITE_LOCK: Mutex<()> = Mutex::new(());
+const WRITE_LOCKS: usize = 1024;
+
+/// One lock for each photo, in effect: photos wait for each other only if they happen to share one,
+/// so the drive gets the syncs of many photos at once (#957).
+///
+/// The order that rules out a deadlock: a thread takes the locks of all the sidecars it needs in one
+/// step, lowest first, then their lock files in path order, then the lock of an `.xmp`. While it
+/// holds a sidecar it never asks for another one.
+static SIDECAR_WRITE_LOCKS: [Mutex<()>; WRITE_LOCKS] = [const { Mutex::new(()) }; WRITE_LOCKS];
+
+fn write_lock_index(target: &Path) -> usize {
+    let mut hasher = DefaultHasher::new();
+    // On a file system that ignores case, two spellings can be one file.
+    target.to_string_lossy().to_lowercase().hash(&mut hasher);
+    hasher.finish() as usize % WRITE_LOCKS
+}
+
+#[cfg(test)]
+fn write_lock_of(sidecar: &Path) -> &'static Mutex<()> {
+    &SIDECAR_WRITE_LOCKS[write_lock_index(&lock_target(sidecar).unwrap())]
+}
 
 pub static SIDECAR_LAYOUT_LOCK: Mutex<()> = Mutex::new(());
 
 pub struct SidecarWriteGuard {
     _files: Vec<SidecarFileLock>,
-    _mutex: MutexGuard<'static, ()>,
+    _mutexes: Vec<MutexGuard<'static, ()>>,
     targets: Vec<PathBuf>,
 }
 
 thread_local! {
     /// Lock targets this thread holds, so a nested writer can tell whether it
-    /// already owns a sidecar's lock (the write mutex is not re-entrant).
+    /// already owns a sidecar's lock (the write locks are not re-entrant).
     static HELD: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
@@ -138,10 +160,18 @@ pub fn lock_sidecars(paths: &[PathBuf]) -> std::io::Result<SidecarWriteGuard> {
     }
     targets.sort();
     targets.dedup();
-    // The mutex guards no data, so a writer that panicked leaves nothing to repair.
-    let mutex = SIDECAR_WRITE_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut locks: Vec<_> = targets.iter().map(|t| write_lock_index(t)).collect();
+    locks.sort();
+    locks.dedup();
+    // The mutexes guard no data, so a writer that panicked leaves nothing to repair.
+    let mutexes = locks
+        .into_iter()
+        .map(|lock| {
+            SIDECAR_WRITE_LOCKS[lock]
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+        })
+        .collect();
     let files = targets
         .iter()
         .map(|p| lock_sidecar_file(p))
@@ -149,7 +179,7 @@ pub fn lock_sidecars(paths: &[PathBuf]) -> std::io::Result<SidecarWriteGuard> {
     HELD.with(|held| held.borrow_mut().extend(targets.iter().cloned()));
     Ok(SidecarWriteGuard {
         _files: files,
-        _mutex: mutex,
+        _mutexes: mutexes,
         targets,
     })
 }
@@ -159,7 +189,7 @@ const LOCK_FILE_SUFFIX: &str = ".rrdata.rapidroom-lock";
 
 /// How often a lock attempt starts over because the holder before us deleted the lock file (or
 /// the name could not be opened). Real contention clears within a couple of rounds; past the cap
-/// the attempt fails, so a broken lock path cannot spin forever holding the global write mutex.
+/// the attempt fails, so a broken lock path cannot spin forever holding a write lock.
 const MAX_LOCK_FILE_RETRIES: usize = 16;
 
 /// True for the exact names `lock_sidecar` creates: `.` + a sidecar name + `.rapidroom-lock`.
@@ -319,8 +349,9 @@ fn lock_file_at(
 /// TODO(sunset): only cleans up after versions up to 2.5.x. Remove it, and its listing call, after a
 /// few releases.
 ///
-/// Deletes lock files that an older version, or a crashed run, left next to photos. Takes the
-/// candidates a folder scan already saw, so a listing makes no extra directory read.
+/// Deletes lock files that an older version, or a crashed run, left next to photos, and the
+/// unfinished files of a crashed run. Takes the candidates a folder scan already saw, so a listing
+/// makes no extra directory read.
 ///
 /// Conservative on purpose: a candidate goes only if its name matches `is_lock_file_name`, it is
 /// a regular file (no symlink) of zero bytes (the lock files are never written to), the folder is
@@ -329,8 +360,31 @@ fn lock_file_at(
 pub fn remove_stale_lock_files(candidates: &[PathBuf]) -> usize {
     candidates
         .iter()
-        .filter(|path| remove_stale_lock_file(path))
+        .filter(|path| remove_stale_lock_file(path) || remove_stale_temporary(path))
         .count()
+}
+
+/// How long after its last change an unfinished file counts as left by a crash: a write takes
+/// moments, but another computer's clock may differ.
+const TEMPORARY_LEFT_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Whether `write_file_atomic` names its temporary files like this: `.rr-Ab12Cd.tmp`.
+pub fn is_temporary_name(name: &str) -> bool {
+    name.strip_prefix(".rr-")
+        .and_then(|name| name.strip_suffix(".tmp"))
+        .is_some_and(|id| id.len() == 6 && id.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+}
+
+fn remove_stale_temporary(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(is_temporary_name)
+        && !file_ops::is_card_read_only_path(path)
+        && fs::symlink_metadata(path).is_ok_and(|meta| {
+            let age = meta.modified().ok().and_then(|at| at.elapsed().ok());
+            meta.is_file() && age.is_some_and(|age| age > TEMPORARY_LEFT_AFTER)
+        })
+        && fs::remove_file(path).is_ok()
 }
 
 fn remove_stale_lock_file(path: &Path) -> bool {
@@ -461,7 +515,6 @@ mod lock_file_tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, mpsc};
     use std::thread;
-    use std::time::Duration;
 
     fn names(dir: &Path) -> Vec<String> {
         let mut names: Vec<String> = fs::read_dir(dir)
@@ -549,6 +602,61 @@ mod lock_file_tests {
     }
 
     #[test]
+    fn a_photo_is_written_while_another_one_is_locked() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = |i: usize| dir.path().join(format!("{i}.jpg.rrdata"));
+        let lock_of = |i| write_lock_of(&sidecar(i));
+        let other = (1..)
+            .find(|i| !std::ptr::eq(lock_of(*i), lock_of(0)))
+            .unwrap();
+        let _locked = lock_sidecar(&sidecar(0)).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let other = sidecar(other);
+        thread::spawn(move || tx.send(file_ops::write_file_atomic(&other, b"{}").is_ok()));
+        assert_eq!(rx.recv_timeout(Duration::from_secs(20)), Ok(true));
+    }
+
+    #[test]
+    fn writers_of_many_photos_at_once_do_not_wait_for_each_other_forever() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let sidecars: Arc<Vec<PathBuf>> = Arc::new(
+            (0..24)
+                .map(|i| dir.path().join(format!("{i}.jpg.rrdata")))
+                .collect(),
+        );
+        let (tx, rx) = mpsc::channel();
+        for writer in 0..8 {
+            let (sidecars, tx) = (sidecars.clone(), tx.clone());
+            thread::spawn(move || {
+                for round in 0..30 {
+                    // Groups that overlap, each writer from another end: stacks, moves, imports.
+                    let mut group: Vec<_> = sidecars.iter().skip(round % 5).cloned().collect();
+                    group.rotate_left((writer * 3 + round) % 19);
+                    group.truncate(1 + (writer + round) % 12);
+                    let _guard = lock_sidecars(&group).unwrap();
+                    for sidecar in &group {
+                        let count = fs::read_to_string(sidecar).map_or(0, |c| c.parse().unwrap());
+                        fs::write(sidecar, (count + 1usize).to_string()).unwrap();
+                    }
+                    tx.send(group.len()).unwrap();
+                }
+            });
+        }
+        drop(tx);
+        let mut written = 0;
+        for _ in 0..8 * 30 {
+            written += rx.recv_timeout(Duration::from_secs(60)).expect("deadlock");
+        }
+        let counted: usize = sidecars
+            .iter()
+            .map(|sidecar| fs::read_to_string(sidecar).map_or(0, |c| c.parse().unwrap()))
+            .sum();
+        assert_eq!(counted, written);
+    }
+
+    #[test]
     fn a_waiting_writer_takes_a_fresh_lock_after_the_holder_deletes_the_file() {
         let _card = CardMode::off();
         let dir = tempfile::tempdir().unwrap();
@@ -599,14 +707,17 @@ mod lock_file_tests {
         .unwrap();
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
-            tx.send(lock_sidecar(&sidecar).map(|_| ())).unwrap();
+            for _ in 0..2 {
+                tx.send(lock_sidecar(&sidecar).map(|_| ())).unwrap();
+            }
         });
-        let result = rx
-            .recv_timeout(Duration::from_secs(5))
-            .expect("lock_sidecar kept spinning on a dangling lock link");
-        assert!(result.is_err());
-        // The write mutex was released with the error: other sidecars still lock.
-        drop(lock_sidecar(&dir.path().join("b.jpg.rrdata")).unwrap());
+        // The write lock is released with the error, so the second attempt ends too.
+        for _ in 0..2 {
+            let result = rx
+                .recv_timeout(Duration::from_secs(5))
+                .expect("lock_sidecar kept spinning on a dangling lock link");
+            assert!(result.is_err());
+        }
     }
 
     #[test]
@@ -659,6 +770,44 @@ mod lock_file_tests {
             .expect("must fail");
         assert!(error.to_string().contains("kept being replaced"), "{error}");
         assert_eq!(rounds.get(), 3);
+    }
+
+    #[test]
+    fn cleanup_removes_the_unfinished_files_of_a_crash_but_not_a_write_in_progress() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("a.jpg.rrdata");
+        let mut temporary = Vec::new();
+        thread::scope(|scope| {
+            let writer = scope.spawn(|| {
+                (0..200).for_each(|_| file_ops::write_file_atomic(&sidecar, b"{}").unwrap())
+            });
+            while !writer.is_finished() {
+                let found = names(dir.path())
+                    .into_iter()
+                    .filter(|n| n.ends_with(".tmp"));
+                temporary.extend(found);
+            }
+        });
+        assert!(!temporary.is_empty() && temporary.iter().all(|name| is_temporary_name(name)));
+
+        let old = std::time::SystemTime::now() - 2 * TEMPORARY_LEFT_AFTER;
+        let file = |name: &str, is_old: bool| {
+            let path = dir.path().join(name);
+            let file = fs::File::create(&path).unwrap();
+            if is_old {
+                file.set_modified(old).unwrap();
+            }
+            path
+        };
+        let candidates = [
+            file(".rr-Ab12Cd.tmp", true),
+            file(".rr-Ab12Ce.tmp", false),
+            file(".rr-output-Ab12Cd.tmp", true),
+            file("rr-Ab12Cd.tmp", true),
+        ];
+        assert_eq!(remove_stale_lock_files(&candidates), 1);
+        assert!(!candidates[0].exists() && candidates[1..].iter().all(|path| path.exists()));
     }
 
     #[test]
@@ -1506,7 +1655,7 @@ mod poisoned_write_lock {
         })
         .join();
         assert!(panicked.is_err());
-        assert!(SIDECAR_WRITE_LOCK.is_poisoned());
+        assert!(write_lock_of(&sidecar).is_poisoned());
 
         let saved = update_sidecar_file(&sidecar, |metadata| metadata.rating = 3).unwrap();
         assert_eq!(saved.rating, 3);

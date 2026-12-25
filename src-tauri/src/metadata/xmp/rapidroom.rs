@@ -58,6 +58,13 @@ pub fn extract_xmp_tags(content: &str) -> Vec<String> {
     xmp_dom::metadata(content).tags
 }
 
+/// What the names of all `.xmp` files of a photo begin with. `IMG.ARW` and `IMG.JPG` can have the same
+/// one, so they share a lock.
+pub(super) fn xmp_lock_name(source: &Path) -> String {
+    let name = source.file_name().unwrap_or_default().to_string_lossy();
+    name.split('.').next().unwrap_or_default().to_lowercase()
+}
+
 /// The Adobe name (`IMG_0001.xmp`) or the darktable name (`IMG_0001.ARW.xmp`).
 /// When both exist, the one modified last is the photo's sidecar; on equal
 /// times the name chosen in Settings wins. The JPEG of a RAW+JPEG pair never

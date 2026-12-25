@@ -21,7 +21,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -44,7 +44,7 @@ pub fn extract_xmp_hierarchy(content: &str) -> Vec<String> {
 
 const LISTING_TTL: Duration = Duration::from_secs(10);
 const FRESH: Duration = Duration::from_secs(2);
-const XMP_LOCK_STRIPES: usize = 16;
+const XMP_LOCK_STRIPES: usize = 1024;
 
 pub(crate) mod rapidroom;
 pub(crate) use rapidroom::{
@@ -55,6 +55,7 @@ pub(crate) use rapidroom::{
 static CREATE_XMP: AtomicBool = AtomicBool::new(false);
 static UPDATE_XMP: AtomicBool = AtomicBool::new(false);
 static XMP_LOCKS: [Mutex<()>; XMP_LOCK_STRIPES] = [const { Mutex::new(()) }; XMP_LOCK_STRIPES];
+static FORGOTTEN: AtomicUsize = AtomicUsize::new(0);
 static LISTINGS: LazyLock<Mutex<HashMap<PathBuf, Arc<Listing>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -138,7 +139,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn lock_xmp(source: &Path) -> MutexGuard<'static, ()> {
     let mut hasher = DefaultHasher::new();
-    source.hash(&mut hasher);
+    rapidroom::xmp_lock_name(source).hash(&mut hasher);
     lock(&XMP_LOCKS[hasher.finish() as usize % XMP_LOCK_STRIPES])
 }
 
@@ -227,17 +228,23 @@ fn listing(dir: &Path, max_age: Duration) -> Option<Arc<Listing>> {
     {
         return Some(cached.clone());
     }
+    let forgotten = FORGOTTEN.load(Ordering::SeqCst);
     let listing = Arc::new(scan(dir)?);
     let mut cache = lock(&LISTINGS);
     if cache.len() > 256 {
         cache.clear();
     }
-    cache.insert(dir.to_path_buf(), listing.clone());
+    // While it was read, another photo may have got its first `.xmp`.
+    if FORGOTTEN.load(Ordering::SeqCst) == forgotten {
+        cache.insert(dir.to_path_buf(), listing.clone());
+    }
     Some(listing)
 }
 
 fn forget_dir(dir: &Path) {
-    lock(&LISTINGS).remove(dir);
+    let mut cache = lock(&LISTINGS);
+    FORGOTTEN.fetch_add(1, Ordering::SeqCst);
+    cache.remove(dir);
 }
 
 fn targets(source: &Path, max_age: Duration) -> Option<Targets> {

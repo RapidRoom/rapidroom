@@ -1,5 +1,5 @@
 use super::*;
-use crate::metadata::sidecar::{is_lock_file_name, remove_stale_lock_files};
+use crate::metadata::sidecar::{is_lock_file_name, is_temporary_name, remove_stale_lock_files};
 
 /// One photo's EXIF for the library: the sidecar snapshot if there is one,
 /// otherwise read from the file (in chunks on a network share).
@@ -88,7 +88,7 @@ pub(super) fn scan_dir(
                 .push(copy_id.map(str::to_string));
         } else if is_supported_media_file(&file_name, videos_supported) {
             images.push((entry, file_name));
-        } else if is_lock_file_name(&file_name) {
+        } else if is_lock_file_name(&file_name) || is_temporary_name(&file_name) {
             lock_files.push(entry.path());
         }
     }
