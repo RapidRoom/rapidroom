@@ -15,7 +15,9 @@ import { useUIStore } from '../../../store/useUIStore';
 import { libraryName } from '../../../store/videoIntegration';
 import { findImage } from '../../../utils/imageFlags';
 import { baseName, parentFolder, setPhotoFlags } from '../../../utils/libraryOps';
+import { afterPendingLibraryMetadataWrites, getPendingLibraryVisibleOrder } from '../../../utils/libraryMetadataWrites';
 import { clearLibrarySelection } from '../../../hooks/useLibraryActions';
+import { computeCurrentSortedLibrary } from '../../../hooks/useSortedLibrary';
 import type { MainLibraryProps } from '../MainLibrary';
 import LibraryGrid from './LibraryGrid';
 
@@ -171,19 +173,34 @@ export default function PhotoGroupsView({ kind, isFiltered, ...gridProps }: Phot
 
   useEffect(() => {
     if (!isLibraryShown) return;
-    const shownSelection = multiSelectedPaths.filter((path) => findImage(imageList, path));
-    const isActiveHidden = !!activePath && !findImage(imageList, activePath);
-    if (!isActiveHidden && shownSelection.length === multiSelectedPaths.length) return;
-    if (shownSelection.length === 0) {
-      clearLibrarySelection();
-      return;
-    }
-    useLibraryStore.getState().setLibrary({ multiSelectedPaths: shownSelection });
-    if (isActiveHidden) {
-      const nextPath = shownSelection[shownSelection.length - 1];
-      useLibraryStore.getState().setLibrary({ libraryActivePath: nextPath });
-      useUIStore.getState().imageSelectHandler?.(nextPath, false);
-    }
+    let isCurrent = true;
+    const dropHidden = (shown: ImageFile[]) => {
+      const { multiSelectedPaths, libraryActivePath: activePath, setLibrary } = useLibraryStore.getState();
+      const shownSelection = multiSelectedPaths.filter((path) => findImage(shown, path));
+      const isActiveHidden = !!activePath && !findImage(shown, activePath);
+      if (!isActiveHidden && shownSelection.length === multiSelectedPaths.length) return;
+      if (shownSelection.length === 0) {
+        clearLibrarySelection();
+        return;
+      }
+      setLibrary({ multiSelectedPaths: shownSelection });
+      if (isActiveHidden) {
+        const nextPath = shownSelection[shownSelection.length - 1];
+        setLibrary({ libraryActivePath: nextPath });
+        useUIStore.getState().imageSelectHandler?.(nextPath, false);
+      }
+    };
+    // A rating, flag or label that hides its photo moves on to the next one once it is saved. That goes first.
+    if (getPendingLibraryVisibleOrder()) {
+      afterPendingLibraryMetadataWrites(() =>
+        queueMicrotask(() => {
+          if (isCurrent) dropHidden(computeCurrentSortedLibrary());
+        }),
+      );
+    } else dropHidden(imageList);
+    return () => {
+      isCurrent = false;
+    };
   }, [isLibraryShown, imageList, multiSelectedPaths, activePath]);
 
   const pending = useMemo(
