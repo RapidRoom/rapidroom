@@ -16,7 +16,7 @@ const SAME_AS_SRGB: f32 = 2.0 / 255.0;
 const PROBE_STEPS: usize = 16;
 
 pub(super) struct LogoProfile {
-    profile: ColorProfile,
+    profile: Box<ColorProfile>,
     is_gray: bool,
 }
 
@@ -48,7 +48,10 @@ impl LogoProfile {
         if hdr_transfer(&profile).is_some() {
             return None;
         }
-        let logo = Self { profile, is_gray };
+        let logo = Self {
+            profile: Box::new(profile),
+            is_gray,
+        };
         let differs = logo
             .differs_from_srgb()
             .inspect_err(|e| log::warn!("Ignoring the colour profile of the watermark: {e}"));
