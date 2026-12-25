@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import i18n from 'i18next';
+import { toast } from 'react-toastify';
 import { useSearchIndexJob } from './useSearchIndexJob';
 import { useSavedHistorySync } from './useRapidRoomHistory';
 import { showHistoryWarning } from '../utils/savedHistory';
@@ -36,6 +38,8 @@ export interface TauriEventPayloads {
   'edit-history-warning': { path: string; warning: string };
   'merge-progress': string;
   'export-error': string;
+  'keyword-list-unreadable': string;
+  'keyword-photos-skipped': { photos: number; name: string };
   'image-metadata-loaded': {
     flag: ImageFlag | null;
     is_edited: boolean;
@@ -49,6 +53,7 @@ export interface TauriEventPayloads {
     needs_ai: boolean;
     capture_time_override: string | null;
   };
+  'import-check-progress': { checkId: number; current: number; total: number };
   'import-complete': TransferSummary;
   'import-error': string;
   'import-progress': { current: number; path: string; total: number };
@@ -88,6 +93,7 @@ export function useRapidRoomListeners() {
   useSearchIndexJob();
   useEffect(() => {
     let isEffectActive = true;
+    let keywordListReported = false;
 
     const listeners = [
       listen('albums-changed', () => {
@@ -95,6 +101,17 @@ export function useRapidRoomListeners() {
       }),
       listen('edit-history-warning', (event) => {
         if (isEffectActive) showHistoryWarning(event.payload.path, event.payload.warning);
+      }),
+      listen('keyword-list-unreadable', (event) => {
+        // Sent with every reload of the keyword panel.
+        if (!isEffectActive || keywordListReported) return;
+        keywordListReported = true;
+        toast.error(i18n.t('library.keywordListUnreadable', { file: event.payload }), { autoClose: false });
+      }),
+      listen('keyword-photos-skipped', (event) => {
+        const { photos, name } = event.payload;
+        if (isEffectActive)
+          toast.warning(i18n.t('library.keywordPhotosSkipped', { photos, name }), { autoClose: false });
       }),
       listen('denoise-progress', (event) => {
         if (isEffectActive && isActiveDenoiseEvent(event.payload))

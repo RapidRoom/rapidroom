@@ -10,22 +10,26 @@
     "history": "スタイル: {{name}}",
     "large_other": "このスタイルを{{count}}枚の写真に適用しますか？",
     "reading": "写真を確認中（{{current}} / {{total}}）",
-    "restored_other": "{{count}}枚を復元",
     "skip": "対象の写真をスキップ",
     "skipped_other": "{{count}}枚スキップ（スタイル3つ）",
-    "undoHistory": "スタイルの一括適用を元に戻す",
-    "undoing": "写真を復元中（{{current}} / {{total}}）",
     "writing": "スタイルを適用中（{{current}} / {{total}}）"
   },
   "pointColor": {
-    "title": "Point Color",
+    "title": "ポイントカラー",
     "hsl": "HSL",
-    "pick": "Pick a Point Color on the photo",
-    "select": "Select Point Color {{index}}",
-    "delete": "Delete selected Point Color",
-    "empty": "Pick a color on the photo to adjust nearby colors.",
-    "bounded": "Shifts adapt to the selected range to keep colors in order.",
-    "sampleFailed": "Could not sample this color. Try again on the photo."
+    "pick": "写真上でポイントカラーを選択",
+    "select": "ポイントカラー {{index}} を選択",
+    "delete": "選択中のポイントカラーを削除",
+    "empty": "写真上の色を選択すると、その周辺の色を調整できます。",
+    "bounded": "色の順序が保たれるように、シフト量は選択範囲に合わせて調整されます。",
+    "sampleFailed": "この色を取得できませんでした。写真上でもう一度お試しください。",
+    "hueShift": "色相シフト",
+    "saturationShift": "彩度シフト",
+    "luminanceShift": "輝度シフト",
+    "hueRange": "色相の範囲",
+    "chromaRange": "彩度の範囲",
+    "lightnessRange": "輝度の範囲",
+    "smoothness": "滑らかさ"
   },
   "adjustments": {
     "color": {
@@ -45,99 +49,104 @@
     },
     "curves": {
       "presets": {
-        "delete": "Delete curve preset",
-        "empty": "Curve is at defaults",
-        "namePlaceholder": "Curve preset name",
-        "rename": "Rename curve preset",
-        "renameTitle": "Rename Curve Preset",
-        "save": "Save curve preset",
-        "saveTitle": "Save Curve Preset",
-        "select": "Apply curve preset…"
+        "delete": "カーブプリセットを削除",
+        "empty": "カーブは初期状態です",
+        "namePlaceholder": "カーブプリセット名",
+        "rename": "カーブプリセット名を変更",
+        "renameTitle": "カーブプリセット名の変更",
+        "save": "カーブプリセットを保存",
+        "saveTitle": "カーブプリセットの保存",
+        "select": "カーブプリセット…"
       }
     },
     "details": {
-      "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
-      "defringe": "Defringe",
-      "defringeGreenAmount": "Green amount",
-      "defringeGreenHueHi": "Green hue to",
-      "defringeGreenHueLo": "Green hue from",
-      "defringePurpleAmount": "Purple amount",
-      "defringePurpleHueHi": "Purple hue to",
-      "defringePurpleHueLo": "Purple hue from",
-      "quickNoiseReduction": "Quick noise reduction (basic)",
-      "removeChromaticAberration": "Remove Chromatic Aberration"
+      "aiDenoiseHint": "高感度で撮影した RAW 写真には、写真メニューの AI ノイズ低減を使用してください。これらのスライダーは軽い調整向けです。",
+      "defringe": "フリンジ除去",
+      "defringeGreenAmount": "緑の適用量",
+      "defringeGreenHueHi": "緑の色相の終点",
+      "defringeGreenHueLo": "緑の色相の始点",
+      "defringeNotFringe": "その色は紫や緑のフリンジではありません。",
+      "defringePickerTooltip": "写真上でフリンジの色を選択",
+      "defringePickFailed": "この色を取得できませんでした。写真上でもう一度お試しください。",
+      "defringePurpleAmount": "紫の適用量",
+      "defringePurpleHueHi": "紫の色相の終点",
+      "defringePurpleHueLo": "紫の色相の始点",
+      "quickNoiseReduction": "クイックノイズ低減（簡易）",
+      "removeChromaticAberration": "色収差を除去"
     },
     "effects": {
-      "relightLimit": "Relight uses up to {{max}} lights."
+      "relightLimit": "リライトで使用できるライトは最大 {{max}} 個です。"
     }
   },
   "captureTime": {
-    "cameraZone": "Camera zone: {{zone}}",
-    "cancel": "Cancel",
-    "description": "Shift displayed capture times for photos directly in this folder. Original files, capture-time sorting and auto-stack stay unchanged. Enter 0 to reset.",
-    "example": "Hawaii camera clock in Japan: +19 hours. Half and quarter hours are supported.",
-    "folderShift": "Folder display time shift…",
-    "hours": "Hours to add",
-    "save": "Save",
-    "shifted": "{{shift}} display shift",
-    "clearOverride": "Remove photo override",
-    "overrideDescription": "Set this photo's capture date and time. It is final: the folder display shift isn't added to it. A RAW+JPEG pair and its virtual copies share it. Only RapidRoom sidecars change; the original files and their EXIF stay untouched.",
-    "overrideSaveFailed": "Could not save the capture-date override: {{error}}",
-    "overrideValue": "Capture date and time",
-    "overridden": "photo date override",
-    "photoOverride": "Edit this photo's capture date…"
+    "cameraZone": "カメラのタイムゾーン: {{zone}}",
+    "cancel": "キャンセル",
+    "description": "このフォルダ直下の写真に表示する撮影日時をずらします。元のファイル、撮影日時による並べ替え、自動スタックは変わりません。0 を入力するとリセットします。",
+    "example": "カメラの時計がハワイ時間のまま日本で撮影した場合: +19 時間。30 分、15 分単位にも対応しています。",
+    "folderShift": "フォルダの表示時刻のずれ…",
+    "hours": "加える時間",
+    "save": "保存",
+    "shifted": "表示を {{shift}} 調整",
+    "clearOverride": "写真の個別設定を解除",
+    "overrideDescription": "この写真の撮影日時を設定します。この日時が最終的な値となり、フォルダの表示時刻のずれは加算されません。RAW+JPEG のペアとその仮想コピーにも共通です。変更されるのは RapidRoom のサイドカーのみで、元のファイルとその EXIF は変更されません。",
+    "overrideSaveFailed": "撮影日の個別設定を保存できませんでした: {{error}}",
+    "overrideValue": "撮影日時",
+    "overridden": "撮影日を個別設定",
+    "photoOverride": "この写真の撮影日を編集…"
   },
   "commandPalette": {
-    "cropRatio": "Crop {{ratio}}",
-    "listKeys": "↑ ↓ Choose · Enter Apply · Esc Close · Ctrl+K Toggle",
-    "noResults": "No matching commands",
-    "search": "Search commands and adjustments",
-    "searchHint": "Search actions, sliders or type exposure 0.7…",
-    "setValue": "Set {{name}} to {{value}}",
-    "sliderKeys": "← → Preview · Shift ×10 · Alt Fine · Enter Apply · Esc Cancel",
-    "title": "Command palette",
-    "valueHint": "Type a value or use Left / Right"
+    "cropRatio": "{{ratio}} で切り抜き",
+    "listKeys": "↑ ↓ 選択 · Enter 適用 · Esc 閉じる · Ctrl+K 表示切り替え",
+    "noResults": "一致するコマンドはありません",
+    "search": "コマンドと調整項目を検索",
+    "searchHint": "操作やスライダーを検索、または exposure 0.7 のように入力…",
+    "setValue": "{{name}}を {{value}} に設定",
+    "sliderKeys": "← → プレビュー · Shift ×10 · Alt 微調整 · Enter 適用 · Esc キャンセル",
+    "title": "コマンドパレット",
+    "valueHint": "値を入力するか、左右キーを使用",
+    "autoAdjustments": "自動補正",
+    "resetCurrentPhoto": "現在の写真をリセット"
   },
   "contextMenus": {
     "albums": {
-      "importLightroom": "Import Lightroom Collections…",
-      "lightroomCatalog": "Lightroom Catalog",
-      "relinkLightroom": "Relink Lightroom Folders…",
-      "selectLightroomCatalog": "Select Lightroom Catalog",
+      "importLightroom": "Lightroom カタログを読み込む…",
+      "lightroomCatalog": "Lightroom カタログ",
+      "relinkLightroom": "Lightroom フォルダを再リンク…",
+      "selectLightroomCatalog": "Lightroom カタログを選択",
       "confirmDeleteAlbum": "アルバムの削除を確認",
       "confirmDeleteGroupEmpty": "アルバムグループの削除を確認",
       "confirmDeleteGroupNested": "グループとすべてのネストされたアルバムの削除を確認"
     },
     "dialogs": {
-      "importXmpAdjustmentsTitle": "Import XMP Adjustments",
-      "xmpSidecar": "XMP Sidecar"
+      "importXmpAdjustmentsTitle": "XMP の調整を読み込み",
+      "xmpSidecar": "XMP サイドカー"
     },
     "editor": {
-      "exportInstagram": "Export for Instagram",
-      "importXmpAdjustments": "Import XMP Adjustments",
+      "exportInstagram": "Instagram 用に書き出し",
+      "importXmpAdjustments": "XMP の調整を読み込み",
       "tagging": "タグ付け"
     },
     "folders": {
-      "importMatchingXmpSidecars": "Import XMP Adjustments",
-      "openTerminal": "Open Terminal Here"
+      "importMatchingXmpSidecars": "XMP の調整を読み込み",
+      "openTerminal": "ここでターミナルを開く"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments",
+      "importXmpAdjustments": "XMP の調整を読み込み",
       "findDuplicates": "重複を検索"
     },
     "toasts": {
-      "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
-      "couldNotOpenTerminal": "Could not open a terminal: {{err}}",
-      "failedImportLightroomCollections": "Failed to import Lightroom collections: {{err}}",
-      "failedImportMatchingXmpSidecars": "Failed to import matching XMP sidecars: {{err}}",
-      "failedImportXmpAdjustments": "Failed to import XMP adjustments: {{err}}",
-      "failedMatchingXmpSidecars_other": "Matching XMP sidecars failed to import: {{count}}.",
-      "importedLightroomCollections": "Imported Lightroom collections from {{name}}.",
-      "importedMatchingXmpSidecars_other": "Imported matching XMP sidecars: {{count}}.",
-      "importedXmpAdjustments": "Imported XMP adjustments.",
-      "importingMatchingXmpSidecars": "Importing matching XMP sidecars…",
-      "noMatchingXmpSidecars": "No matching XMP sidecars found.",
-      "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}.",
+      "albumFilesUnreachable": "このアルバムのファイルが 1 つも見つかりません。ドライブを接続するか、フォルダを移動した場合は再リンクしてください。",
+      "couldNotOpenTerminal": "ターミナルを開けませんでした: {{err}}",
+      "failedImportLightroomCollections": "Lightroom コレクションの読み込みに失敗しました: {{err}}",
+      "failedImportMatchingXmpSidecars": "対応する XMP サイドカーの読み込みに失敗しました: {{err}}",
+      "failedImportXmpAdjustments": "XMP の調整の読み込みに失敗しました: {{err}}",
+      "failedMatchingXmpSidecars_other": "読み込みに失敗した対応 XMP サイドカー: {{count}} 件。",
+      "importedLightroomCollections": "{{name}} から Lightroom コレクションを読み込みました。",
+      "importedMatchingXmpSidecars_other": "読み込んだ対応 XMP サイドカー: {{count}} 件。",
+      "importedXmpAdjustments": "XMP の調整を読み込みました。",
+      "importingMatchingXmpSidecars": "対応する XMP サイドカーを読み込み中…",
+      "noMatchingXmpSidecars": "対応する XMP サイドカーは見つかりませんでした。",
+      "unchangedMatchingXmpSidecars": "読み込める変更がないためスキップした対応 XMP サイドカー: {{count}} 件。",
       "failedChangeIcon": "アイコンの変更に失敗しました: {{err}}",
       "failedDelete": "削除に失敗しました: {{err}}",
       "failedMove": "ファイルの移動に失敗しました: {{err}}",
@@ -146,80 +155,80 @@
       "failedRemoveImages": "画像の削除に失敗しました: {{err}}"
     },
     "xmpImportReport": {
-      "alreadyAppliedPhoto": "Development settings skipped: the photo packet marks them AlreadyApplied. Existing RapidRoom edits are preserved.",
-      "available": "XMP import report: {{unchanged}} unchanged, {{failed}} failed. Click to view details.",
+      "alreadyAppliedPhoto": "現像設定はスキップされました。写真の XMP パケットで AlreadyApplied とマークされています。既存の RapidRoom の編集は保持されます。",
+      "available": "XMP 読み込みレポート: 変更なし {{unchanged}} 件、失敗 {{failed}} 件。クリックで詳細を表示します。",
       "brushTableGroup": "ブラシグループ「{{name}}」: {{reason}}",
-      "calibrationWarning": "Lightroom import is uncalibrated: global adjustments and masks are not ready for real use until full import calibration (#31 and #133) is complete.",
-      "concurrentEditsPreserved": "Newer editor changes made during import were preserved.",
-      "copied": "Import report copied.",
-      "copy": "Copy Report",
-      "failed": "Failed ({{total}})",
-      "folder": "Folder: {{folder}}",
-      "metadataOnly": "XMP checked; no development settings applied. Existing RapidRoom edits are preserved.",
-      "notTransferred": "Imported, but some Lightroom settings were not transferred ({{total}})",
-      "notTransferredAvailable": "XMP import report: some Lightroom settings were not transferred ({{total}}). Click to view details.",
-      "notTransferredForImage": "Not transferred from Lightroom: {{items}}.",
+      "calibrationWarning": "Lightroom からの読み込みは未校正です。読み込みの完全な校正（#31 と #133）が終わるまで、全体の調整とマスクは実用できる状態ではありません。",
+      "concurrentEditsPreserved": "読み込み中にエディターで行われた新しい変更は保持されました。",
+      "copied": "読み込みレポートをコピーしました。",
+      "copy": "レポートをコピー",
+      "failed": "失敗（{{total}}）",
+      "folder": "フォルダ: {{folder}}",
+      "metadataOnly": "XMP を確認しましたが、現像設定は適用していません。既存の RapidRoom の編集は保持されます。",
+      "notTransferred": "読み込みましたが、一部の Lightroom 設定は引き継がれませんでした（{{total}}）",
+      "notTransferredAvailable": "XMP 読み込みレポート: 一部の Lightroom 設定は引き継がれませんでした（{{total}}）。クリックで詳細を表示します。",
+      "notTransferredForImage": "Lightroom から引き継がれなかった項目: {{items}}。",
       "notTransferredItems": {
-        "aiDenoise": "AI Denoise",
-        "aiMasks": "AI masks (subject, sky, people, objects)",
-        "localAdjustments": "local adjustments RapidRAW has no slider for (such as moiré, defringe or colour tint)",
+        "aiDenoise": "AI ノイズ低減",
+        "aiMasks": "AI マスク（被写体、空、人物、オブジェクト）",
+        "localAdjustments": "RapidRoom に対応するスライダーがない部分補正（モアレ、フリンジ除去、色かぶりなど）",
         "maskBrushTable": "インポートされなかったブラシテーブル",
-        "masks": "masks of a kind RapidRAW can't import",
-        "pointColor": "Point Color",
-        "profileLook": "profile look (colour table)",
+        "masks": "RapidRoom で読み込めない種類のマスク",
+        "pointColor": "ポイントカラー",
+        "profileLook": "プロファイルのルック（カラーテーブル）",
         "unsupportedDevelopSettings": "RapidRoom に対応する操作がない Lightroom 現像設定",
         "unsupportedProcessVersion": "Lightroom の処理バージョンが不明なため既定値を推定しません",
-        "whiteBalance": "custom white balance (no as-shot values in the sidecar)"
+        "whiteBalance": "カスタムホワイトバランス（サイドカーに撮影時の値がありません）"
       },
       "settings": {
         "detail": "{{field}} — {{outcome}}: {{reason}}",
-        "omitted": "{{count}} additional settings omitted.",
-        "omitted_other": "{{count}} additional settings omitted.",
+        "omitted": "ほか {{count}} 件の設定は省略されています。",
+        "omitted_other": "ほか {{count}} 件の設定は省略されています。",
         "outcomes": {
-          "approximated": "approximated",
-          "ignored": "ignored",
-          "mapped": "mapped"
+          "approximated": "近似",
+          "ignored": "無視",
+          "mapped": "対応"
         },
         "reasons": {
-          "aiEnhancement": "AI enhancement is not recreated; enhanced pixels may already contain it",
-          "alreadyApplied": "The photo marks development settings AlreadyApplied; existing native edits are preserved",
-          "asShot": "The source requests as-shot white balance; no native override is imported",
-          "asShotReset": "Reset native white balance to the source's as-shot rendering",
-          "autoCa": "Remove Chromatic Aberration measures the photo itself (RAWmakase's method); it replaces the lens data's lateral CA",
-          "calibration": "Camera calibration primaries and shadow tint are not supported",
-          "cameraProfile": "Adobe camera profiles are not available in the engine",
-          "cropGeometry": "Converted to native crop geometry",
-          "cropUnavailable": "Crop was not imported; geometry is unavailable or not included in presets",
-          "curveInterpolation": "Curve points are transferred; engine interpolation differs",
-          "defringeFit": "Defringe follows RAWmakase's fit to Camera Raw on Sony A7 II frames; edge-aware chroma cuts are not reproduced",
-          "disabled": "The source disables this feature; no native adjustment is applied",
-          "exposureScale": "Exposure is converted from EV to native units (1.25 EV per unit) for raw photos",
-          "hueScale": "Hue is scaled by 0.75; engine colour response differs",
-          "inactive": "This setting is inactive in the source conversion mode",
-          "invalidValue": "Invalid or non-finite setting value",
-          "lensUnavailable": "Lens correction was not enabled or is not included in presets",
-          "lensfun": "Automatic lens correction (Lensfun, plus the camera's own distortion table on Sony raws) substitutes for the Adobe lens profile when a matching lens is available",
-          "manualLens": "Manual Adobe lens corrections are not imported",
-          "monochrome": "Monochrome is approximated with desaturation and HSL luminance",
-          "nativeResponse": "Transferred to native controls; Lightroom rendering and units may differ",
-          "noiseCompanion": "Lightroom noise detail/contrast/smoothness has no matching operator",
-          "notConverted": "No corresponding adjustment was produced by the converter",
-          "parametricCurve": "Imported as an approximation baked before the point curve; Adobe response parity is not claimed",
-          "perspective": "Lightroom perspective/Upright transforms are not imported",
-          "pointColor": "Lightroom Point Color is not imported",
-          "retouch": "Lightroom retouch/spot removal is not imported",
-          "sharpenCompanion": "Lightroom sharpening radius/detail has no matching operator",
-          "sharpenMasking": "Masking is approximated by the native sharpening threshold",
-          "sharpnessScale": "Amount is scaled from 0-150 to 0-100; the sharpening operator differs",
-          "superseded": "The newer process-version setting takes precedence",
-          "unsupported": "No supported mapping for this CRS setting",
-          "vignetteCompanion": "Lightroom vignette style/highlights has no matching operator",
-          "whiteBalanceBaseline": "White balance was not converted; source baseline or supported mapping is missing"
+          "aiEnhancement": "AI 補正は再現されません。補正済みの画素にすでに含まれている場合があります",
+          "alreadyApplied": "写真で現像設定が AlreadyApplied とマークされています。既存の RapidRoom の編集は保持されます",
+          "asShot": "読み込み元は撮影時のホワイトバランスを指定しています。RapidRoom 側の上書き値は読み込みません",
+          "asShotReset": "ホワイトバランスを読み込み元の撮影時の表示に合わせてリセットします",
+          "autoCa": "「色収差を除去」は写真そのものを測定し（RAWmakase の方式）、レンズデータの倍率色収差補正に置き換わります",
+          "calibration": "カメラキャリブレーションの原色と、シャドウの色かぶり補正には対応していません",
+          "cameraProfile": "このエンジンでは Adobe のカメラプロファイルを使用できません",
+          "cropGeometry": "RapidRoom の切り抜き形状に変換しました",
+          "cropUnavailable": "切り抜きは読み込まれませんでした。形状の情報がないか、プリセットには含まれません",
+          "curveInterpolation": "カーブのポイントは引き継がれますが、エンジンの補間方法は異なります",
+          "defringeFit": "フリンジ除去は、Sony A7 II の画像で Camera Raw に合わせた RAWmakase の近似に従います。エッジを考慮した彩度の抑制は再現されません",
+          "disabled": "読み込み元でこの機能が無効になっているため、調整は適用しません",
+          "exposureScale": "RAW 写真の露出は、EV から RapidRoom の単位に変換します（1 単位 = 1.25 EV）",
+          "hueScale": "色相は 0.75 倍に換算します。エンジンの色の反応は異なります",
+          "inactive": "この設定は読み込み元の変換モードでは無効です",
+          "invalidValue": "設定値が無効か、有限の数値ではありません",
+          "lensUnavailable": "レンズ補正が有効になっていないか、プリセットには含まれません",
+          "lensfun": "対応するレンズがある場合は、Adobe のレンズプロファイルの代わりに自動レンズ補正（Lensfun と、Sony の RAW ではカメラ自体の歪曲テーブル）を使用します",
+          "manualLens": "Adobe の手動レンズ補正は読み込まれません",
+          "monochrome": "RapidRoom の白黒モードに引き継ぎました。フィルムの再現は Lightroom と異なります",
+          "nativeResponse": "RapidRoom の調整項目に引き継ぎました。Lightroom とは描画や単位が異なる場合があります",
+          "noiseCompanion": "Lightroom のノイズ低減の「ディテール」「コントラスト」「滑らかさ」に相当する処理はありません",
+          "notConverted": "対応する調整は変換で生成されませんでした",
+          "parametricCurve": "ポイントカーブの前段に焼き込んだ近似として読み込みました。Adobe と同じ反応になるとは限りません",
+          "perspective": "Lightroom の遠近法補正と Upright の変形は読み込まれません",
+          "pointColor": "Lightroom のポイントカラーは読み込まれません",
+          "retouch": "Lightroom のレタッチとスポット除去は読み込まれません",
+          "sharpenCompanion": "Lightroom のシャープの「半径」「ディテール」に相当する処理はありません",
+          "sharpenMasking": "「マスク」は RapidRoom のシャープのしきい値で近似します",
+          "sharpnessScale": "適用量は 0～150 から 0～100 に換算します。シャープ処理の方式は異なります",
+          "superseded": "新しい処理バージョンの設定が優先されます",
+          "unsupported": "この CRS 設定には対応する項目がありません",
+          "vignetteCompanion": "Lightroom の周辺光量の「スタイル」「ハイライト」に相当する処理はありません",
+          "whiteBalanceBaseline": "ホワイトバランスは変換されませんでした。読み込み元の基準値または対応する変換方法がありません"
         },
-        "summary": "Lightroom settings: {{mapped}} mapped, {{approximated}} approximated, {{ignored}} ignored."
+        "summary": "Lightroom の設定: 対応 {{mapped}} 件、近似 {{approximated}} 件、無視 {{ignored}} 件。"
       },
-      "title": "XMP Import Report",
-      "unchanged": "Not imported — no supported changes ({{total}})",
+      "title": "XMP 読み込みレポート",
+      "unchanged": "未読み込み — 対応する変更がありません（{{total}}）",
       "unchangedForImage": "既存の編集を保持しました。対応する調整は読み込まれていません。"
     },
     "library": {
@@ -230,76 +239,93 @@
     }
   },
   "denoiseQueue": {
-    "all": "All photos",
-    "cancel": "Cancel",
-    "cancelled": "Cancelled. Run the queue again to resume.",
-    "chooseFolder": "Choose a library folder first.",
-    "close": "Close",
-    "done": "Denoised",
-    "errors": "Errors",
-    "filter": "Denoise status",
-    "hint": "Runs one photo at a time in the background and skips valid results. Fast/Best retain RAW edits; other methods require unedited RAWs. Install AI models in the Denoise dialog first.",
-    "mark": "Mark for denoise",
-    "marked": "Marked for denoise",
-    "method": "Method",
+    "all": "すべての写真",
+    "cancel": "キャンセル",
+    "cancelled": "キャンセルしました。再開するには、もう一度キューを実行してください。",
+    "chooseFolder": "先にライブラリのフォルダを選択してください。",
+    "close": "閉じる",
+    "done": "ノイズ低減済み",
+    "errors": "エラー",
+    "filter": "ノイズ低減の状態",
+    "hint": "バックグラウンドで 1 枚ずつ処理し、有効な結果がある写真はスキップします。「最高画質」「高速」「Okeinla」は RAW の編集を保持します。その他の方式は未編集の RAW が必要です。先にノイズ低減ダイアログで AI モデルをインストールしてください。",
+    "mark": "ノイズ低減の対象にする",
+    "marked": "ノイズ低減の対象",
+    "method": "方式",
     "methods": {
-      "best": "Best · sensor DNG",
-      "bm3d": "Basic · TIFF / PNG",
-      "fast": "Fast · sensor DNG",
+      "best": "最高画質 · センサー DNG",
+      "bm3d": "基本 · TIFF / PNG",
+      "fast": "高速 · センサー DNG",
       "nind": "NIND · TIFF / PNG",
-      "okeinla": "Okeinla 1.1 · linear DNG",
+      "okeinla": "Okeinla 1.1 · リニア DNG",
       "raw9": "Apple RAW 9 · TIFF"
     },
-    "recursive": "Include subfolders",
-    "sharpen": "Sharpen (optional)",
-    "start": "Start queue",
-    "strength": "Strength / quality",
-    "summary": "{{completed}} completed · {{skipped}} skipped · {{failed}} failed",
-    "title": "Denoise marked photos…",
-    "toggle": "Toggle denoise mark",
-    "unmark": "Remove denoise mark"
+    "recursive": "サブフォルダを含める",
+    "sharpen": "シャープ（任意）",
+    "start": "キューを開始",
+    "strength": "強度 / 画質",
+    "summary": "完了 {{completed}} 件 · スキップ {{skipped}} 件 · 失敗 {{failed}} 件",
+    "title": "対象の写真のノイズを低減…",
+    "toggle": "ノイズ低減の対象を切り替え",
+    "unmark": "ノイズ低減の対象から外す"
   },
   "editor": {
-    "afPoints": "AF points",
-    "afPointsNone": "No AF points recorded",
-    "affectedAreas": "Affected areas",
+    "adjustments": {
+      "sections": {
+        "curves": "カーブ"
+      }
+    },
+    "afPoints": "AF ポイント",
+    "afPointsNone": "AF ポイントの記録はありません",
+    "affectedAreas": "影響を受ける領域",
+    "ai": {
+      "settings": {
+        "componentPropertiesTitle": "{{name}} の設定",
+        "selectionPropertiesTitle": "選択範囲の設定"
+      }
+    },
     "crop": {
       "presets": {
         "instagramGrid": {
-          "desc": "Instagram profile grid 3:4",
+          "desc": "Instagram プロフィールのグリッド 3:4",
           "name": "Instagram 3:4"
         },
         "instagramPortrait": {
-          "desc": "Instagram portrait 4:5",
+          "desc": "Instagram 縦長 4:5",
           "name": "Instagram 4:5"
         },
         "instagramStories": {
-          "desc": "Instagram Stories 9:16",
+          "desc": "Instagram ストーリーズ 9:16",
           "name": "Instagram 9:16"
+        },
+        "original": {
+          "name": "元の比率"
         }
       }
     },
-    "focusPeaking": "Focus peaking",
-    "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
-    "highlightClipping": "Highlight clipping",
+    "focusPeaking": "フォーカスピーキング",
+    "focusPeakingNeedsWgpu": "フォーカスピーキングには WGPUダイレクトレンダリング が必要です（設定 › 処理 › WGPUダイレクトレンダリング）。",
+    "highlightClipping": "ハイライトのクリッピング",
     "masks": {
       "params": {
-        "intensity": "Intensity",
-        "pressure": "Pressure"
+        "intensity": "強度",
+        "pressure": "筆圧",
+        "tolerance": "許容値"
       },
       "polygon": {
         "drawHint": "クリックして頂点を追加します。最初の頂点をクリックすると図形が閉じます。Backspace で最後の頂点を削除します。",
         "editHint": "頂点をドラッグして移動します。輪郭をクリックすると頂点を追加できます。削除するには頂点を選択して Delete を押すか、右クリックします。"
       },
       "list": {
-        "fold": "Fold the list",
-        "unfold": "Unfold the list"
+        "fold": "リストを折りたたむ",
+        "unfold": "リストを展開"
       },
       "settings": {
+        "componentPropertiesTitle": "{{name}} の設定",
+        "maskPropertiesTitle": "マスク設定",
         "refineEdge": "境界線を調整",
         "refineEdgeTooltip": "マスク全体の境界を写真のエッジに合わせます。0 でオフ。",
-        "showOverlay": "Show Overlay",
-        "showOverlayTooltip": "Paint the mask over the photo (O). Moving one of the mask's sliders hides it so you see the edit; resetting them shows it again."
+        "showOverlay": "オーバーレイを表示",
+        "showOverlayTooltip": "写真にマスクを重ねて表示します（O）。マスクのスライダーを動かすと編集結果が見えるように非表示になり、スライダーをリセットすると再び表示されます。"
       }
     },
     "metadata": {
@@ -313,22 +339,22 @@
       }
     },
     "presets": {
-      "applied": "Applied preset",
+      "applied": "適用したプリセット",
       "appliedFolder": "適用済み",
       "bakedIn": "編集に組み込み済み",
       "bakedInNotice": "以前に適用され、編集に組み込まれています。削除しても編集結果は保持されます。",
-      "compatibleOnly": "Compatible only",
+      "compatibleOnly": "互換性のあるもののみ",
       "favorites": "お気に入り",
-      "lightroomXmp": "Export Lightroom XMP…",
-      "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "lightroomXmp": "Lightroom XMP を書き出し…",
+      "newXmp": "新規 XMP プリセットを保存（Ctrl+Shift+N）",
       "recentFolder": "最近使用",
-      "search": "Search presets or groups",
+      "search": "プリセットやグループを検索",
       "tooltips": {
         "favorite": "お気に入りに追加",
         "unfavorite": "お気に入りから削除"
       },
-      "xmpExportLimited": "Saved XMP. These settings are preserved for RapidRoom only: {{keys}}. Lightroom rendering may differ.",
-      "xmpSaved": "XMP preset saved"
+      "xmpExportLimited": "XMP を保存しました。次の設定は RapidRoom 専用として保持されます: {{keys}}。Lightroom では表示が異なる場合があります。",
+      "xmpSaved": "XMP プリセットを保存しました"
     },
     "referenceView": {
       "active": "編集中",
@@ -341,7 +367,7 @@
       "replace": "別の参照を選択",
       "unavailable": "参照画像を表示できません"
     },
-    "shadowClipping": "Shadow clipping",
+    "shadowClipping": "シャドウのクリッピング",
     "toolbar": {
       "tooltips": {
         "referenceView": "参照ビュー (Shift+R)",
@@ -352,7 +378,10 @@
     "viewer": {
       "windowTitle": "RapidRoom ビューアー"
     },
-    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+    "pasteSkippedLoading": "まだ読み込み中の写真には貼り付けませんでした。読み込みが終わってから、もう一度貼り付けてください。",
+    "toasts": {
+      "embeddedPreview": "RapidRoom はこの RAW ファイルをデコードできなかったため、カメラに埋め込まれた JPEG プレビューを表示・編集しています。本来の RAW より画質が低く、編集の余裕も少なくなります。"
+    }
   },
   "errorBoundary": {
     "description": "編集内容は保持されています。インターフェースを復元すると、再起動せずに続けられます。",
@@ -366,129 +395,131 @@
   },
   "export": {
     "gpuLimit": {
-      "cancel": "Cancel",
-      "continue": "Export anyway",
-      "multipleMixedSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be scaled down to fit (for example, {{width}} × {{height}}).",
-      "multipleSameSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be exported at {{width}} × {{height}}.",
-      "single": "This photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
-      "singleInBatch": "1 photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
-      "title": "Export will be scaled down"
+      "cancel": "キャンセル",
+      "continue": "このまま書き出し",
+      "multipleMixedSize": "{{photos}} 枚の写真が、お使いのグラフィックスカードで書き出せる大きさ（1 辺最大 {{max}} px）を超えています。収まるように縮小します（例: {{width}} × {{height}}）。",
+      "multipleSameSize": "{{photos}} 枚の写真が、お使いのグラフィックスカードで書き出せる大きさ（1 辺最大 {{max}} px）を超えています。{{width}} × {{height}} で書き出します。",
+      "single": "この写真は、お使いのグラフィックスカードで書き出せる大きさ（1 辺最大 {{max}} px）を超えています。{{width}} × {{height}} で書き出します。",
+      "singleInBatch": "1 枚の写真が、お使いのグラフィックスカードで書き出せる大きさ（1 辺最大 {{max}} px）を超えています。{{width}} × {{height}} で書き出します。",
+      "title": "縮小して書き出します"
     },
     "instagram": {
-      "adjustFrame": "Adjust frame",
-      "chooseFolder": "Choose Instagram folder…",
-      "complete": "Instagram export complete. Ready to upload in your browser.",
+      "adjustFrame": "フレームを調整",
+      "chooseFolder": "Instagram 用フォルダを選択…",
+      "complete": "Instagram 用の書き出しが完了しました。ブラウザーからアップロードできます。",
       "defaultFolder": "Pictures/Instagram/YYYY-MM-DD",
-      "description": "Drag the frame or use arrow keys. Each photo remembers its framing; your edit and Undo history stay unchanged. Export: 1080 px wide sRGB JPEG, screen sharpening, GPS removed.",
-      "disable": "Use ordinary export settings",
-      "drag": "Move Instagram frame with drag or arrow keys",
-      "guide": "Instagram composition guide",
-      "loading": "Preparing or saving framing…",
-      "next": "Next",
-      "openFolder": "Open folder",
-      "preview": "Finished photo for Instagram framing",
-      "previous": "Previous",
-      "retry": "Reload framing",
-      "selectPhoto": "Frame photo {{index}}: {{name}}",
-      "strip": "Photo frames",
-      "title": "Instagram framing",
-      "useDatedFolder": "Use dated Pictures folder"
+      "description": "フレームをドラッグするか、矢印キーで移動します。構図は写真ごとに記憶され、編集内容と取り消し履歴は変わりません。書き出し: 幅 1080 px の sRGB JPEG、スクリーン用シャープ、GPS 情報は削除。",
+      "disable": "通常の書き出し設定を使用",
+      "drag": "ドラッグか矢印キーで Instagram フレームを移動",
+      "guide": "Instagram の構図ガイド",
+      "loading": "構図を準備または保存中…",
+      "next": "次へ",
+      "openFolder": "フォルダを開く",
+      "preview": "Instagram の構図を決める仕上がり写真",
+      "previous": "前へ",
+      "retry": "構図を再読み込み",
+      "selectPhoto": "写真 {{index}} の構図を調整: {{name}}",
+      "strip": "写真のフレーム",
+      "title": "Instagram の構図",
+      "useDatedFolder": "日付別のピクチャフォルダを使用"
     },
     "metadata": {
       "removePrivateMetadata": "プライベートメタデータを削除",
       "removePrivateMetadataTooltip": "カメラ・レンズのシリアル番号、所有者名、固有の画像ID、MakerNote、コピーされたソースXMPを削除します。作成者、著作権、RapidRoomの評価とキーワードは保持されます。"
     },
     "overwrite": {
-      "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",
-      "label": "Replace existing exports",
-      "title": "Replace existing exports?"
+      "confirm": "同じ書き出し名の既存ファイルは置き換えられます。元の写真は保護されます。続行しますか？",
+      "label": "既存の書き出しファイルを置き換える",
+      "title": "既存の書き出しファイルを置き換えますか？"
     },
     "sharpening": {
-      "amount": "Amount",
+      "amount": "適用量",
       "amounts": {
-        "high": "High",
-        "low": "Low",
-        "standard": "Standard"
+        "high": "強",
+        "low": "弱",
+        "standard": "標準"
       },
-      "outputSharpening": "Output Sharpening",
-      "target": "For",
+      "outputSharpening": "出力シャープ",
+      "target": "出力先",
       "targets": {
-        "print": "Print",
-        "screen": "Screen"
+        "print": "プリント",
+        "screen": "スクリーン"
       }
     }
   },
   "fileTransfers": {
-    "copy": "{{completed}} copied ({{renamed}} renamed), {{skipped}} identical skipped, {{failed}} failed",
-    "import": "{{completed}} imported and verified ({{renamed}} renamed), {{skipped}} identical skipped, {{failed}} failed"
+    "copy": "コピー {{completed}} 件（名前変更 {{renamed}} 件）、同一のためスキップ {{skipped}} 件、失敗 {{failed}} 件",
+    "import": "読み込みと検証が完了 {{completed}} 件（名前変更 {{renamed}} 件）、同一のためスキップ {{skipped}} 件、失敗 {{failed}} 件"
   },
   "history": {
-    "addSnapshot": "+ Snapshot",
-    "branch_other": "New edits replace {{count}} later steps",
-    "cancel": "Cancel",
-    "close": "Close History",
-    "compacted_other": "+{{count}} earlier steps compacted",
-    "confirmDelete": "Delete this named snapshot? Its saved state will be removed.",
-    "delete": "Delete snapshot",
-    "initial": "Initial state",
-    "rename": "Rename snapshot",
-    "save": "Save",
-    "selectPhoto": "Open a photo in the Editor to view its history.",
-    "snapshotActions": "Snapshot actions",
-    "snapshotName": "Snapshot name",
-    "snapshots": "Snapshots",
-    "steps": "Edit steps",
-    "system": "System",
-    "title": "History",
-    "user": "User"
+    "addSnapshot": "+ スナップショット",
+    "branch_other": "新しい編集により、後の {{count}} ステップが置き換えられます",
+    "cancel": "キャンセル",
+    "close": "履歴を閉じる",
+    "compacted_other": "+以前の {{count}} ステップを圧縮",
+    "confirmDelete": "この名前付きスナップショットを削除しますか？保存された状態は削除されます。",
+    "delete": "スナップショットを削除",
+    "initial": "初期状態",
+    "rename": "スナップショット名を変更",
+    "save": "保存",
+    "selectPhoto": "履歴を表示するには、エディターで写真を開いてください。",
+    "snapshotActions": "スナップショットの操作",
+    "snapshotName": "スナップショット名",
+    "snapshots": "スナップショット",
+    "steps": "編集ステップ",
+    "system": "システム",
+    "title": "履歴",
+    "user": "ユーザー"
   },
   "windowControls": {
-    "preference": "Window controls",
-    "preferenceDescription": "Auto hides unsupported controls on known compositors. Always show and Hide override the app titlebar controls; Close remains available.",
-    "auto": "Auto",
-    "always": "Always show",
-    "hide": "Hide"
+    "preference": "ウィンドウ操作ボタン",
+    "preferenceDescription": "「自動」は、既知のコンポジターで非対応のボタンを隠します。「常に表示」と「非表示」はアプリのタイトルバーのボタンを上書きします。「閉じる」は常に使用できます。",
+    "auto": "自動",
+    "always": "常に表示",
+    "hide": "非表示"
   },
   "jpegMetadata": {
-    "failed": "Metadata write failed: {{error}}",
+    "failed": "メタデータの書き込みに失敗しました: {{error}}",
     "restored_one": "Restored metadata for {{count}} file.",
-    "restored_other": "Restored metadata for {{count}} files.",
-    "undo": "Undo last metadata write",
-    "write": "Write metadata to files",
+    "restored_other": "{{count}} 件のファイルのメタデータを元に戻しました。",
+    "undo": "直前のメタデータ書き込みを取り消す",
+    "write": "メタデータをファイルに書き込む",
     "written_one": "Wrote JPEG metadata to {{count}} file.",
-    "written_other": "Wrote JPEG metadata to {{count}} files."
+    "written_other": "{{count}} 件のファイルに JPEG メタデータを書き込みました。"
   },
   "library": {
+    "keywordListUnreadable": "キーワードリスト {{file}} を読み取れません。修復されるまで、キーワードは編集できず、書き出しにキーワードは付かず、.xmp ファイルは更新されません。このファイルを削除すると、非公開のキーワードがすべて公開扱いになります。",
+    "keywordPhotosSkipped": "古いキーワード「{{name}}」が残っている写真: {{photos}} 枚。変更できなかったか、ドライブが接続されていません。古いキーワードは設定を保ったままです。ドライブを接続してから、古いキーワードを新しいキーワードに統合するか、削除してください。",
     "smartAlbums": {
-      "saveCurrent": "Save current filters as smart album",
-      "saveUnavailable": "Open a folder to save its current view as a smart album",
-      "createTitle": "New smart album",
-      "namePlaceholder": "Smart album name",
-      "createButton": "Save smart album",
-      "saveFailed": "Could not save smart album: {{error}}",
-      "editRules": "Edit rules",
-      "updateFromCurrent": "Update from current view",
-      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
-      "openToUpdate": "Open this smart album to update it from the current view",
-      "updated": "Smart album updated.",
-      "updateFailed": "Could not update smart album: {{error}}",
-      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
-      "delete": "Delete smart album",
-      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
-      "folderUnavailable": "Folder not available",
-      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
-      "unsupportedVersion": "This smart album uses an unsupported rule version.",
-      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+      "saveCurrent": "現在のフィルターをスマートアルバムとして保存",
+      "saveUnavailable": "現在の表示をスマートアルバムとして保存するには、フォルダを開いてください",
+      "createTitle": "新規スマートアルバム",
+      "namePlaceholder": "スマートアルバム名",
+      "createButton": "スマートアルバムを保存",
+      "saveFailed": "スマートアルバムを保存できませんでした: {{error}}",
+      "editRules": "ルールを編集",
+      "updateFromCurrent": "現在の表示で更新",
+      "updateTooltip": "現在のフィルター、検索、並べ替え、グループ化をこのスマートアルバムに保存します",
+      "openToUpdate": "現在の表示で更新するには、このスマートアルバムを開いてください",
+      "updated": "スマートアルバムを更新しました。",
+      "updateFailed": "スマートアルバムを更新できませんでした: {{error}}",
+      "manualMembershipDisabled": "スマートアルバムの内容はルールから自動的に決まるため、手動では編集できません。",
+      "delete": "スマートアルバムを削除",
+      "confirmDelete": "このスマートアルバムのルールを削除しますか？写真が削除されたり移動されたりすることはありません。",
+      "folderUnavailable": "フォルダが利用できません",
+      "folderUnavailableDescription": "フォルダ {{path}} は利用できません。再接続するかフォルダを元に戻してから、このスマートアルバムを更新してください。",
+      "unsupportedVersion": "このスマートアルバムは、対応していないバージョンのルールを使用しています。",
+      "unsupportedVersionDescription": "開くには RapidRoom をアップデートしてください。保存されたルールは変更されていません。"
     },
     "cardMode": {
-      "badge": "Card mode · read-only",
-      "badgeDetail": "Nothing is written to this card",
-      "badgeTooltip": "RapidRoom never writes to this card: no sidecars, XMP files, renames or deletions. Edits stay in memory until you import the photos.",
-      "browse": "Browse a memory card safely",
-      "browseFailed": "Failed to browse the card: {{error}}",
-      "browseTooltip": "Browse a memory card read-only",
-      "editNotSaved": "Card mode is read-only: edits stay in memory and aren't saved to the card. Import the photo to keep them.",
-      "opened": "Card opened read-only. RapidRoom won't change anything on it; import photos to keep your edits."
+      "badge": "カードモード · 読み取り専用",
+      "badgeDetail": "このカードには何も書き込まれません",
+      "badgeTooltip": "RapidRoom はこのカードに一切書き込みません。サイドカーや XMP ファイルの作成、名前の変更、削除も行いません。写真を読み込むまで、編集内容はメモリ内にのみ保持されます。",
+      "browse": "メモリーカードを安全に閲覧",
+      "browseFailed": "カードの閲覧に失敗しました: {{error}}",
+      "browseTooltip": "メモリーカードを読み取り専用で閲覧",
+      "editNotSaved": "カードモードは読み取り専用です。編集内容はメモリ内にのみ保持され、カードには保存されません。残すには写真を読み込んでください。",
+      "opened": "カードを読み取り専用で開きました。RapidRoom はカード内のデータを一切変更しません。編集内容を残すには写真を読み込んでください。"
     },
     "filters": {
       "flag": {
@@ -509,12 +540,12 @@
         "sharp": "シャープ",
         "hint": "シャープネスは似た条件で撮った写真どうしを比べるための値です。高ISOの夜景は日中の写真より低い値になります。"
       },
-      "dateMismatch": "Date differs from folder"
+      "dateMismatch": "フォルダと異なる日付"
     },
     "header": {
       "search": {
-        "editFilter": "Edit filter {{filter}}",
-        "removeFilter": "Remove filter {{filter}}"
+        "editFilter": "フィルター {{filter}} を編集",
+        "removeFilter": "フィルター {{filter}} を削除"
       }
     },
     "import": {
@@ -523,31 +554,31 @@
       "progress": "インポート中... ({{current}}/{{total}})"
     },
     "photoCounts": {
-      "albumCountsDesc": "Show image totals next to albums. Folder photo counts are always shown.",
-      "albumCountsLabel": "Album image counts",
-      "checkFailed": "Could not check subfolders. Refresh the folder to try again.",
-      "checking": "Checking subfolders…",
+      "albumCountsDesc": "アルバムの横に画像の総数を表示します。フォルダの写真数は常に表示されます。",
+      "albumCountsLabel": "アルバムの画像数",
+      "checkFailed": "サブフォルダを確認できませんでした。フォルダを更新してもう一度お試しください。",
+      "checking": "サブフォルダを確認中…",
       "descendantsPartial_one": "At least {{count}} photo in subfolders.",
-      "descendantsPartial_other": "At least {{count}} photos in subfolders.",
+      "descendantsPartial_other": "サブフォルダ内の写真: {{count}} 枚以上。",
       "descendants_one": "{{count}} photo in subfolders.",
-      "descendants_other": "{{count}} photos in subfolders.",
-      "emptyFolder": "No photos directly in this folder.",
+      "descendants_other": "サブフォルダ内の写真: {{count}} 枚。",
+      "emptyFolder": "このフォルダ直下に写真はありません。",
       "filtered_one": "{{count}} of {{total}} photos",
-      "filtered_other": "{{count}} of {{total}} photos",
-      "folderHint": "Photos directly in this folder. + means the bounded scan found at least this many.",
-      "recursive": "(incl. subfolders)",
-      "scanLimited": "This folder is large. Open subfolders to see all photos.",
-      "showSubfolders": "Show photos in subfolders",
+      "filtered_other": "{{total}} 枚中 {{count}} 枚の写真",
+      "folderHint": "このフォルダ直下の写真数です。+ は、範囲を限定したスキャンで少なくともこの枚数が見つかったことを示します。",
+      "recursive": "（サブフォルダを含む）",
+      "scanLimited": "このフォルダは大きいため、すべての写真を見るにはサブフォルダを開いてください。",
+      "showSubfolders": "サブフォルダ内の写真を表示",
       "total_one": "{{count}} photo",
-      "total_other": "{{count}} photos"
+      "total_other": "{{count}} 枚の写真"
     },
     "splash": {
       "brand": "RapidRoom",
-      "communityBuildOf": "community build of",
-      "photoBy": "Photo by",
+      "communityBuildOf": "コミュニティビルド版 / ベース:",
+      "photoBy": "写真:",
       "rapidroomVersion": "RapidRoom {{version}}",
-      "supportUpstream": "Support RapidRAW on Ko-fi",
-      "upstreamBy": "by"
+      "supportUpstream": "Ko-fi で RapidRAW を支援",
+      "upstreamBy": "作者:"
     },
     "presentation": {
       "close": "プレゼンテーションを閉じる",
@@ -582,67 +613,91 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken",
+      "folderDate": "フォルダと撮影日",
       "sharpness": "シャープネス"
     },
     "delete": {
-      "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
-      "removeFromAlbum": "Remove from album"
+      "albumNote": "開いているアルバムはただのリストです。「アルバムから削除」は写真をアルバムから外すだけで、ディスク上のファイルは残ります。",
+      "removeFromAlbum": "アルバムから削除"
     },
     "offline": {
-      "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
+      "actionUnavailable": "このフォルダはオフラインです。編集、書き出し、ファイルの変更を行うには再接続してください。",
       "banner": "オフライン: {{date}} に最後に確認した一覧を表示しています",
-      "folderTooltip": "Offline folder · cached browsing only",
-      "retry": "Retry",
+      "folderTooltip": "オフラインのフォルダ · キャッシュの閲覧のみ",
+      "retry": "再試行",
       "partial": "このフォルダーはオフライン閲覧用に一部だけ保存されています。"
     },
     "items": {
-      "dateMismatch": "Capture date differs from folder",
+      "dateMismatch": "撮影日がフォルダと異なります",
       "dateMismatchCount_one": "{{count}} date mismatch",
-      "dateMismatchCount_other": "{{count}} date mismatches",
-      "dateMismatchCount": "{{count}} date mismatches"
+      "dateMismatchCount_other": "日付の不一致 {{count}} 件",
+      "dateMismatchCount": "日付の不一致 {{count}} 件"
+    },
+    "pendingValues": {
+      "notRead": "一部の写真のレーティング、フラグ、ラベル、キーワードはまだ読み込まれていません。少し待ってからもう一度お試しください。"
+    },
+    "batchEdits": {
+      "auto_other": "{{count}} 枚の写真を自動補正",
+      "edit_other": "{{count}} 枚の写真の補正設定を変更",
+      "gone": "元に戻す、またはやり直すことはできません。その補正設定はもうメモリに残っていません",
+      "lens_other": "{{count}} 枚の写真のレンズを補正",
+      "paste_other": "{{count}} 枚の写真に補正設定を貼り付け",
+      "reset_other": "{{count}} 枚の写真の補正設定をリセット",
+      "skipped_other": "{{count}} 枚の写真はその後に編集、移動、または削除されたため、そのままにしました",
+      "straighten_other": "{{count}} 枚の写真の角度を自動補正",
+      "style_other": "{{count}} 枚の写真にスタイルを適用"
+    },
+    "importCatalog": {
+      "comparingValues": "RapidRoom で設定した値と比較しています…",
+      "keepValues": "RapidRoom で設定した値を残す",
+      "keptNotSent": "残した値は、ここで変更するまで Lightroom に送信されません。",
+      "replacesValues": "RapidRoom の異なる値が置き換えられます。この操作は元に戻せません。",
+      "startFromEditsTooltip": "RapidRoom でまだ編集していない写真は、切り抜き、角度補正、マスク、レンズプロファイルを含む Lightroom の編集から始まります。スポット修正、AI マスク、カメラプロファイルは引き継がれません。",
+      "useValues": "{{app}} の値を使う",
+      "valuesDiffer_other": "RapidRoom と {{app}} で評価、フラグ、ラベル、テキスト、位置情報のいずれかが異なる写真が {{count}} 枚あります。",
+      "keepSyncedTooltip": "Lightroom でこのカタログが閉じられているときに、RapidRoom がその変更を取り込みます。Lightroom に RapidRAW プラグインを入れると、ここでの変更もカタログに戻ります。"
     }
   },
   "lightroomWorkspace": {
     "agxProfile": "RapidRoom AgX",
-    "basic": "Basic",
-    "basicProfile": "RapidRoom Basic",
-    "beforeAfter": "Before / After",
+    "basic": "基本補正",
+    "basicProfile": "RapidRoom 標準",
+    "beforeAfter": "編集前 / 編集後",
     "bw": "B&W",
-    "calibration": "Calibration",
-    "calibrationInfo": "RapidRoom primary-color calibration. Adobe DCP/profile matching is not verified.",
-    "clarity": "Clarity",
-    "collections": "Folders / Collections",
-    "color": "Color",
-    "crop": "Crop",
-    "curve": "Tone Curve",
-    "dehaze": "Dehaze",
-    "detail": "Detail",
-    "develop": "Develop",
-    "effects": "Effects",
-    "extra": "Extra RapidRoom controls",
-    "filmstripPhotos": "Photos: {{total}}",
-    "filmstripSelected": "Selected: {{selected}}",
-    "fit": "Fit",
-    "grading": "Color Grading",
-    "healing": "Healing",
-    "lens": "Lens Corrections",
-    "library": "Library",
-    "masks": "Masks",
-    "mixer": "Color Mixer",
-    "modules": "Modules",
-    "navigator": "Navigator",
-    "presence": "Presence",
-    "presets": "Presets",
-    "profile": "Profile",
-    "profileLabel": "Rendering profile",
-    "quickDevelop": "Quick Develop",
-    "selectPhoto": "Select a photo to use Quick Develop.",
-    "snapshotsHistory": "Snapshots / History",
-    "texture": "Texture",
-    "tools": "Develop tools",
-    "transform": "Transform",
-    "treatment": "Treatment"
+    "calibration": "キャリブレーション",
+    "calibrationInfo": "RapidRoom の原色キャリブレーションです。Adobe の DCP/プロファイルとの一致は検証していません。",
+    "clarity": "明瞭度",
+    "collections": "フォルダ / コレクション",
+    "color": "カラー",
+    "crop": "切り抜き",
+    "curve": "トーンカーブ",
+    "dehaze": "かすみの除去",
+    "detail": "ディテール",
+    "develop": "現像",
+    "effects": "効果",
+    "extra": "RapidRoom の追加コントロール",
+    "filmstripPhotos": "写真: {{total}}",
+    "filmstripSelected": "選択中: {{selected}}",
+    "fit": "全体",
+    "grading": "カラーグレーディング",
+    "healing": "修復",
+    "lens": "レンズ補正",
+    "library": "ライブラリ",
+    "masks": "マスク",
+    "mixer": "カラーミキサー",
+    "modules": "モジュール",
+    "navigator": "ナビゲーター",
+    "presence": "外観",
+    "presets": "プリセット",
+    "profile": "プロファイル",
+    "profileLabel": "レンダリングプロファイル",
+    "quickDevelop": "クイック現像",
+    "selectPhoto": "クイック現像を使うには写真を選択してください。",
+    "snapshotsHistory": "スナップショット / 履歴",
+    "texture": "テクスチャ",
+    "tools": "現像ツール",
+    "transform": "変形",
+    "treatment": "処理方法"
   },
   "modals": {
     "createPresetFromEdit": {
@@ -654,7 +709,7 @@
     },
     "copyPaste": {
       "groups": {
-        "defringe": "Defringe",
+        "defringe": "フリンジ除去",
         "exposureToneMapper": "露光量とトーンマッパー",
         "tone": "トーン"
       }
@@ -671,37 +726,37 @@
       "denoisingProgress": "ノイズ低減を実行中",
       "description": "AIまたは従来のアルゴリズムを使用して、画像からノイズを除去します。",
       "downloadingText": "ダウンロード中 {{status}}...",
-      "fewerMethods": "Fewer methods",
+      "fewerMethods": "方式を減らす",
       "gpuWarningTooltip": "NINDノイズ低減は、依存関係の制限により現在GPUアクセラレーションをサポートしていません。",
       "initializing": "初期化中...",
-      "legacyAi": "NIND (legacy AI)",
+      "legacyAi": "NIND（旧 AI）",
       "methodAi": "NIND (AI - RAWに最適)",
       "methodBm3d": "BM3D (従来型 - すべての形式に対応)",
       "methodLabel": "方式",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
-      "moreMethods": "More methods",
-      "okeinlaConsent": "Download the Okeinla 1.1 model now: about 117 MB from Hugging Face (huggingface.co), once. Only the model file is fetched; nothing about your photos is sent.",
-      "okeinlaHint": "Denoises and demosaics the Bayer RAW in one pass and saves an editable linear DNG. Trained on one camera, the Sony A7C II. Model licence GPL-3.0.",
+      "moreMethods": "その他の方式",
+      "okeinlaConsent": "Okeinla 1.1 モデルを今すぐダウンロードします: Hugging Face（huggingface.co）から約 117 MB、初回のみです。取得するのはモデルファイルだけで、写真に関する情報は一切送信されません。",
+      "okeinlaHint": "Bayer RAW のノイズ低減とデモザイクを一度に行い、編集可能なリニア DNG を保存します。Sony A7C II の 1 機種のみで学習しています。モデルのライセンスは GPL-3.0 です。",
       "openInEditor": "エディタで開く",
       "original": "オリジナル",
       "panZoomEnabled": "パンとズームが有効",
-      "presetBest": "Best",
-      "presetFast": "Fast",
+      "presetBest": "最高画質",
+      "presetFast": "高速",
       "presetOkeinla": "Okeinla 1.1 (Sony A7C II)",
       "processingFailed": "処理に失敗しました",
       "qualityTileSizeLabel": "画質 / タイルサイズ",
-      "rawHint": "Denoise the original Bayer RAW. Save creates an editable DNG. Models download on first use.",
-      "rawSpeedTooltip": "Processing runs locally and may take several minutes. The saved DNG can be edited without running AI again.",
+      "rawHint": "元の Bayer RAW のノイズを低減します。保存すると編集可能な DNG が作成されます。モデルは初回使用時にダウンロードされます。",
+      "rawSpeedTooltip": "処理はこのコンピューター上で行われ、数分かかることがあります。保存した DNG は、AI を再実行せずに編集できます。",
       "reset": "リセット",
       "saveSuccess": "画像を正常に保存しました！",
-      "sharpen": "Sharpen",
+      "sharpen": "シャープ",
       "speedNotice": "画像サイズや選択した方式によって、数分かかる場合があります。",
       "strengthLabel": "適用量",
       "titleBatch": "画像を一括ノイズ低減",
       "titleSingle": "画像のノイズ低減"
     },
     "importSettings": {
-      "photosOnly": "Imports photos only. Videos are not copied or removed."
+      "photosOnly": "写真のみを読み込みます。動画はコピーも削除もされません。"
     },
     "lensCorrection": {
       "sourceApplied": "適用中: {{source}}",
@@ -713,65 +768,89 @@
       "sourceUnavailable": "補正元を取得できません"
     },
     "lightroomDevelop": {
-      "apply": "Import selected photo edits",
-      "cardMode": "Card mode is read-only. Copy the photos to a local folder before importing edits.",
-      "catalogPreferred": "A matching XMP sidecar exists. This import uses the catalog’s develop settings and masks.",
-      "clearSelection": "Clear selection",
-      "details": "Changes to import",
-      "empty": "This catalog has no photo edits to import.",
-      "existing": "Saved RapidRoom metadata",
-      "hint": "Review each photo before importing. Supported Lightroom settings are converted to RapidRoom controls; the appearance can differ. Originals and the catalog stay unchanged.",
-      "importRatings": "Import catalog star ratings",
+      "apply": "選択した写真の編集を読み込む",
+      "cardMode": "カードモードは読み取り専用です。編集を読み込む前に、写真をローカルフォルダにコピーしてください。",
+      "catalogPreferred": "対応する XMP サイドカーがあります。この読み込みでは、カタログの現像設定とマスクを使用します。",
+      "clearSelection": "選択を解除",
+      "details": "読み込む変更",
+      "empty": "このカタログには、読み込める写真の編集がありません。",
+      "existing": "保存済みの RapidRoom メタデータ",
+      "hint": "読み込む前に各写真を確認してください。対応している Lightroom の設定は RapidRoom の調整項目に変換されるため、見た目が異なる場合があります。元のファイルとカタログは変更されません。",
+      "importRatings": "カタログの星評価を読み込む",
       "maskSummary": "{{total}}: {{names}}",
-      "missing": "Photo not found",
-      "newPhoto": "New photo",
-      "next": "Next",
-      "noAdjustments": "No supported adjustments.",
-      "noRating": "No catalog rating",
-      "page": "Page {{page}} of {{total}}",
-      "preserved": "Saved RapidRoom edits and ratings are preserved unless you choose to replace them.",
-      "previous": "Previous",
-      "rating": "Catalog rating: {{rating}} stars",
-      "reading": "Reading photo edits…",
-      "refresh": "Refresh preview",
-      "replaceEdits": "Replace saved RapidRoom edits on selected photos",
-      "replaceRatings": "Replace saved RapidRoom ratings on selected photos",
-      "result": "Imported: {{imported}}. Preserved: {{preserved}}. New virtual copies: {{virtualCopies}}.",
-      "selectAvailable": "Select available photos",
-      "selected": "Selected: {{selected}} of {{total}} photos",
-      "title": "Photo edits",
-      "unsupported": "Not transferred: {{items}}",
-      "virtualCopy": "Virtual copy"
+      "missing": "写真が見つかりません",
+      "newPhoto": "新しい写真",
+      "next": "次へ",
+      "noAdjustments": "対応する調整はありません。",
+      "noRating": "カタログに評価はありません",
+      "page": "{{page}} / {{total}} ページ",
+      "preserved": "置き換えを選択しない限り、保存済みの RapidRoom の編集と評価は保持されます。",
+      "previous": "前へ",
+      "rating": "カタログの評価: 星 {{rating}}",
+      "reading": "写真の編集を読み込み中…",
+      "refresh": "プレビューを更新",
+      "replaceEdits": "選択した写真の保存済み RapidRoom 編集を置き換える",
+      "replaceRatings": "選択した写真の保存済み RapidRoom 評価を置き換える",
+      "result": "読み込み: {{imported}}。保持: {{preserved}}。新規仮想コピー: {{virtualCopies}}。",
+      "selectAvailable": "利用できる写真を選択",
+      "selected": "選択中: {{total}} 枚中 {{selected}} 枚",
+      "title": "写真の編集",
+      "unsupported": "引き継がれなかった項目: {{items}}",
+      "virtualCopy": "仮想コピー",
+      "fields": {
+        "aiDenoise": "AI ノイズ低減の設定",
+        "aiMasks": "AI マスク",
+        "brushDabParameters": "ブラシストローク内の半径や流量の変化（ストロークの点はすべて読み込まれます）",
+        "cameraProfile": "カメラプロファイル",
+        "lensProfile": "Adobe レンズプロファイル",
+        "localAdjustments": "未対応の部分補正",
+        "maskBrushTable": "エンコードされたブラシテーブル",
+        "masks": "部分マスク",
+        "orientationAndCrop": "未対応の向きと切り抜き",
+        "orientationAndMasks": "未対応の向きを持つマスク",
+        "pointColor": "ポイントカラー",
+        "profileLook": "プロファイルの色とルックアップテーブル",
+        "unreadableEdit": "読み取れなかった編集全体",
+        "virtualCopyName": "仮想コピー名（ここに表示するのみ）",
+        "whiteBalance": "撮影時の基準値がないホワイトバランス"
+      },
+      "sources": {
+        "catalogDevelopSettings": "カタログの現像設定",
+        "catalogDevelopSettingsAndAsShotHistory": "カタログの現像設定と撮影時の履歴",
+        "catalogOrientationAndCatalogMetadata": "カタログの向きとカタログのメタデータ",
+        "catalogOrientationAndPhotoExif": "カタログの向きと写真の EXIF",
+        "catalogRating": "カタログの星評価"
+      }
     },
     "lightroomImport": {
-      "addRootFolders": "Also add the found root folders to Folders",
-      "besideCatalog": "Found next to the catalog",
-      "collectionSets": "Collection sets",
-      "collections": "Collections",
-      "copied": "List copied.",
-      "copyList": "Copy List",
-      "found": "Found",
-      "imagesFound": "Images found",
-      "imagesMissing": "Images missing",
-      "import": "Import",
-      "importing": "Importing…",
-      "missingFiles": "Missing files: {{total}}",
-      "missingFilesHint": "Missing files stay in their albums and show up again once their folder is found or relinked.",
-      "missingFilesMore": "…and {{total}} more",
-      "missingRoots": "Root folders not found: {{total}}. Their images are imported as missing until you relink them.",
-      "notFound": "Not found",
-      "nothingToImport": "This catalog has no collections to import.",
-      "reading": "Reading the catalog…",
-      "relink": "Relink…",
-      "relinkTitle": "Find the folder for {{path}}",
-      "relinked": "Relinked",
-      "replacesPrevious": "This catalog was imported before. Importing again refreshes its albums where you put them; your other albums stay as they are.",
-      "rootFolders": "Root folders",
-      "rootFoldersHint": "Where the catalog's folders are on this computer. Relink a folder that moved or comes from another computer. The catalog itself is only read, never changed.",
-      "rootImages": "Images: {{images}}, missing: {{missing}}",
-      "skippedOther": "Books, slideshows, prints and web galleries, not imported: {{total}}",
-      "smartCollections": "Smart collections, not imported: {{total}}",
-      "title": "Import Lightroom Collections"
+      "addRootFolders": "見つかったルートフォルダを「フォルダ」にも追加する",
+      "besideCatalog": "カタログの隣で見つかりました",
+      "collectionSets": "コレクションセット",
+      "collections": "コレクション",
+      "copied": "リストをコピーしました。",
+      "copyList": "リストをコピー",
+      "found": "検出",
+      "imagesFound": "見つかった画像",
+      "imagesMissing": "見つからない画像",
+      "import": "読み込み",
+      "importing": "読み込み中…",
+      "missingFiles": "見つからないファイル: {{total}}",
+      "missingFilesHint": "見つからないファイルはアルバムに残り、フォルダが見つかるか再リンクされると再び表示されます。",
+      "missingFilesMore": "…ほか {{total}} 件",
+      "missingRoots": "見つからないルートフォルダ: {{total}}。再リンクするまで、その中の画像は見つからないファイルとして読み込まれます。",
+      "notFound": "見つかりません",
+      "nothingToImport": "このカタログには、読み込めるコレクションがありません。",
+      "reading": "カタログを読み込み中…",
+      "relink": "再リンク…",
+      "relinkTitle": "{{path}} に対応するフォルダを指定",
+      "relinked": "再リンク済み",
+      "replacesPrevious": "このカタログは以前に読み込まれています。再度読み込むと、そのアルバムは現在の配置のまま更新されます。ほかのアルバムは変わりません。",
+      "rootFolders": "ルートフォルダ",
+      "rootFoldersHint": "このコンピューター上でのカタログのフォルダの場所です。移動したフォルダや別のコンピューターのフォルダは再リンクしてください。カタログ自体は読み取るだけで、変更しません。",
+      "rootImages": "画像: {{images}}、見つからない画像: {{missing}}",
+      "skippedOther": "読み込まれないブック、スライドショー、プリント、Web ギャラリー: {{total}}",
+      "smartCollections": "読み込まれないスマートコレクション: {{total}}",
+      "title": "Lightroom カタログの読み込み"
     },
     "renameFile": {
       "conflictExisting": "名前が使用中",
@@ -794,32 +873,36 @@
       "undone": "名前の変更を元に戻しました"
     },
     "cardImport": {
-      "alreadyImported": "Imported",
-      "alreadyImportedTooltip": "Already imported as {{path}}",
-      "card": "From {{path}}",
-      "checking": "Checking which photos were imported before…",
-      "chooseDestination": "Choose…",
-      "deletePreset": "Delete preset",
-      "destination": "Destination",
-      "destinationOnCard": "This folder is on the card. Choose a folder on your computer or NAS.",
-      "empty": "No photos found on this card.",
-      "failed": "Could not import from the card: {{error}}",
-      "importAction": "Import",
-      "importSelected": "Import selected photos",
-      "inserted": "Memory card {{name}} inserted",
-      "listing": "Reading the card…",
-      "noDestination": "Choose a destination folder",
-      "noPreset": "No preset",
-      "photos": "Photos",
-      "preset": "Preset",
-      "presetName": "New preset name",
-      "presetSaved": "Preset {{name}} saved",
-      "savePreset": "Save as preset",
-      "selectAll": "Select all",
-      "selectNew": "Only new photos",
-      "summary": "On the card: {{total}} · already imported: {{imported}} · selected: {{selected}}",
-      "title": "Import from card",
-      "checkFailed": "Couldn't check which photos were imported before ({{error}}). All photos are ticked; a photo already in the destination under the same name is still skipped."
+      "alreadyImported": "読み込み済み",
+      "alreadyImportedTooltip": "{{path}} として読み込み済みです",
+      "card": "読み込み元: {{path}}",
+      "checking": "読み込み済みの写真を確認中… ({{current}}/{{total}})",
+      "cardRemoved": "カードが取り外されました: {{total}} 件中 {{imported}} 件を読み込みました",
+      "destinationFull": "保存先がいっぱいです: {{total}} 件中 {{imported}} 件を読み込みました",
+      "destinationMissing": "保存先フォルダがなくなりました: {{total}} 件中 {{imported}} 件を読み込みました",
+      "notImported": "読み込まれなかったもの:",
+      "chooseDestination": "選択…",
+      "deletePreset": "プリセットを削除",
+      "destination": "保存先",
+      "destinationOnCard": "このフォルダはカード上にあります。コンピューターか NAS のフォルダを選択してください。",
+      "empty": "このカードに写真は見つかりませんでした。",
+      "failed": "カードから読み込めませんでした: {{error}}",
+      "importAction": "読み込み",
+      "importSelected": "選択した写真を読み込む",
+      "inserted": "メモリーカード {{name}} が挿入されました",
+      "listing": "カードを読み込み中…",
+      "noDestination": "保存先フォルダを選択してください",
+      "noPreset": "プリセットなし",
+      "photos": "写真",
+      "preset": "プリセット",
+      "presetName": "新しいプリセット名",
+      "presetSaved": "プリセット {{name}} を保存しました",
+      "savePreset": "プリセットとして保存",
+      "selectAll": "すべて選択",
+      "selectNew": "新しい写真のみ",
+      "summary": "カード内: {{total}} · 読み込み済み: {{imported}} · 選択中: {{selected}}",
+      "title": "カードから読み込み",
+      "checkFailed": "読み込み済みの写真を確認できませんでした（{{error}}）。すべての写真にチェックが入っていますが、保存先に同じ名前の写真がある場合はスキップされます。"
     },
     "duplicates": {
       "title": "重複ファイルを検索",
@@ -866,29 +949,30 @@
       "preferJpeg": "JPEG"
     },
     "culling": {
-      "done": "完了"
+      "done": "完了",
+      "progressCount": "{{current}}/{{total}}"
     }
   },
   "permanentDelete": {
-    "confirm": "Delete Permanently",
+    "confirm": "完全に削除",
     "files": {
-      "local": "The system trash could not take {{items}} item(s): {{error}}\n\nDelete permanently? This can't be undone.",
-      "network": "This is on a network share without a trash ({{items}} item(s)). Delete permanently? This can't be undone."
+      "local": "システムのゴミ箱に {{items}} 件の項目を移動できませんでした: {{error}}\n\n完全に削除しますか？この操作は元に戻せません。",
+      "network": "ゴミ箱のないネットワーク共有上にあります（{{items}} 件）。完全に削除しますか？この操作は元に戻せません。"
     },
     "folder": {
-      "local": "The system trash could not take this folder: {{error}}\n\nDelete it permanently? This can't be undone.",
-      "network": "This folder is on a network share without a trash. Delete permanently? This can't be undone."
+      "local": "システムのゴミ箱にこのフォルダを移動できませんでした: {{error}}\n\n完全に削除しますか？この操作は元に戻せません。",
+      "network": "このフォルダはゴミ箱のないネットワーク共有上にあります。完全に削除しますか？この操作は元に戻せません。"
     },
-    "kept_other": "Kept {{count}} items that could not be moved to the trash.",
-    "networkNote": "This is on a network share. If the share has no trash, you will be asked before anything is deleted permanently.",
-    "partial_other": "{{count}} other items were moved to the trash. Nothing else has been deleted.",
-    "title": "Can't Move to Trash"
+    "kept_other": "ゴミ箱に移動できなかった {{count}} 件の項目は残しました。",
+    "networkNote": "ネットワーク共有上にあります。共有にゴミ箱がない場合は、完全に削除する前に確認します。",
+    "partial_other": "ほかの {{count}} 件の項目はゴミ箱に移動しました。それ以外は何も削除していません。",
+    "title": "ゴミ箱に移動できません"
   },
   "settings": {
-    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
-    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
+    "loadFailed": "設定を読み込めませんでした。ファイルを保護するため、保存は無効になっています。{{error}}",
+    "presetsLoadFailed": "プリセットを読み込めませんでした。正常に読み込まれるまで、プリセットの保存は無効になります。{{error}}",
     "categories": {
-      "view": "View"
+      "view": "表示"
     },
     "data": {
       "cacheUsage": "サムネイルとプレビュー: {{size}} · ファイル数: {{files}}",
@@ -910,7 +994,7 @@
         "searchIndexMessage": "検索インデックスを削除しますか？\n\n各フォルダーのインデックスは、次に開いたときにバックグラウンドで再構築されます。",
         "confirmCacheTitle": "キャッシュ削除の確認",
         "confirmClearCache": "キャッシュを削除",
-        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected.",
+        "offlineSnapshotsMessage": "キャッシュされたフォルダ一覧とメタデータを削除しますか？写真とサイドカーには影響しません。",
         "immichExportsMessage": "保管されている Immich エクスポートを消去しますか?\n\nアップロードできなかったエクスポートです。消去すると復元できません。"
       },
       "resetLayoutButton": "レイアウトをリセット",
@@ -927,66 +1011,68 @@
       "storage": {
         "searchIndex": "検索インデックス",
         "searchIndexDesc": "AI検索に使用します。フォルダーを開き直すとバックグラウンドで再構築されます。",
-        "videoPortraitWorkspace": "Portrait Video Workspace Layout",
-        "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
-        "videoWorkspace": "Video Workspace Layout",
-        "videoWorkspaceDesc": "Panel layout for video editing.",
-        "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing.",
-        "offlineSnapshots": "Offline Folder Snapshots",
-        "offlineSnapshotsDesc": "Cached folder lists, metadata, and thumbnail keys for read-only offline browsing. Clearing this does not delete photos.",
+        "videoPortraitWorkspace": "縦向き動画のワークスペースレイアウト",
+        "videoPortraitWorkspaceDesc": "縦向き動画の編集で使うパネル配置。",
+        "videoWorkspace": "動画ワークスペースのレイアウト",
+        "videoWorkspaceDesc": "動画編集で使うパネル配置。",
+        "workspace": "ワークスペースのレイアウト",
+        "workspaceDesc": "写真編集で使うパネル配置。",
+        "offlineSnapshots": "オフラインフォルダのスナップショット",
+        "offlineSnapshotsDesc": "オフラインで読み取り専用の閲覧をするための、フォルダ一覧、メタデータ、サムネイルキーのキャッシュです。削除しても写真は削除されません。",
         "immichExports": "Immich エクスポート",
         "immichExportsDesc": "Immich にアップロードできなかったエクスポートです。復元できるように保管されます。RapidRoom の起動時に、保管から 30 日を過ぎたものが削除されます。"
       },
-      "videoPortraitWorkspace": "Portrait Video Workspace Layout",
-      "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
-      "videoWorkspace": "Video Workspace Layout",
-      "videoWorkspaceDesc": "Panel layout for video editing.",
-      "workspace": "Workspace Layout",
-      "workspaceDesc": "Panel layout for photo editing.",
-      "offlineBrowsing": "Offline folder browsing",
-      "offlineBrowsingDesc": "ドライブや共有フォルダーが利用できないときに読み取り専用で閲覧できるよう、上限付きのフォルダー一覧、メタデータ（GPS を除く）、サムネイルキーをアプリのキャッシュに保存します。"
+      "videoPortraitWorkspace": "縦向き動画のワークスペースレイアウト",
+      "videoPortraitWorkspaceDesc": "縦向き動画の編集で使うパネル配置。",
+      "videoWorkspace": "動画ワークスペースのレイアウト",
+      "videoWorkspaceDesc": "動画編集で使うパネル配置。",
+      "workspace": "ワークスペースのレイアウト",
+      "workspaceDesc": "写真編集で使うパネル配置。",
+      "offlineBrowsing": "オフラインのフォルダ閲覧",
+      "offlineBrowsingDesc": "ドライブや共有フォルダーが利用できないときに読み取り専用で閲覧できるよう、上限付きのフォルダー一覧、メタデータ（GPS を除く）、サムネイルキーをアプリのキャッシュに保存します。",
+      "totalUsed": "RapidRoom はこのデバイスで {{size}} を使用しています。"
     },
     "general": {
       "autoAdvance": "評価後に自動で次へ",
       "autoAdvanceDesc": "キーボードショートカットで1枚の画像を評価すると、次の画像に移動します。",
-      "canvasBackground": "Canvas Background",
-      "canvasBackgroundBlack": "Black",
-      "canvasBackgroundDarkGrey": "Dark grey",
-      "canvasBackgroundDesc": "Choose the surround behind photos in the editor.",
-      "canvasBackgroundMidGrey": "Mid grey",
-      "canvasBackgroundTheme": "Theme background",
-      "canvasBackgroundWhite": "White",
+      "canvasBackground": "キャンバスの背景",
+      "canvasBackgroundBlack": "黒",
+      "canvasBackgroundDarkGrey": "ダークグレー",
+      "canvasBackgroundDesc": "エディターで写真の周囲に表示する背景を選びます。",
+      "canvasBackgroundMidGrey": "ミディアムグレー",
+      "canvasBackgroundTheme": "テーマの背景",
+      "canvasBackgroundWhite": "白",
       "compactAdjustments": "コンパクトな調整スライダー",
       "compactAdjustmentsDesc": "現像スライダーを1行に並べ、ラベルと値をトラックの横に表示して、小さな画面でもより多くのコントロールを表示します。",
       "enableAutoAdvance": "自動で次へを有効にする",
       "enableCompactAdjustments": "コンパクトスライダーを有効にする",
-      "focusPeakingAmount": "Sensitivity",
-      "focusPeakingSensitivity": "Focus Peaking Sensitivity",
-      "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges. Requires WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
-      "lightroomKeymap": "Classic shortcuts",
-      "lightroomKeymapDesc": "Use G/D for Library/Develop, R Crop, K Masks, Y Before/After, J clipping, and backslash Original. Custom shortcuts take precedence.",
-      "mcpControl": "Let AI assistants control RapidRoom",
-      "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
-      "workspacePreset": "Workspace preset",
-      "workspacePresetDesc": "Classic arranges the existing controls in a familiar layout. Colours and section shapes follow the Dark theme: one rounded card per section. Your current workspace is saved and restored when you switch back to RapidRoom.",
+      "focusPeakingAmount": "感度",
+      "focusPeakingSensitivity": "フォーカスピーキングの感度",
+      "focusPeakingSensitivityDesc": "フォーカスピーキングがオンのとき（エディターで Z を押す）、輪郭がどの程度ぼけていてもピントが合っているとみなすかを指定します。低くすると最もシャープな輪郭だけを、高くするとより柔らかい輪郭もマークします。WGPUダイレクトレンダリング が必要です（設定 › 処理 › WGPUダイレクトレンダリング）。",
+      "lightroomKeymap": "Classic ショートカット",
+      "lightroomKeymapDesc": "G/D でライブラリ/現像、R で切り抜き、K でマスク、Y で編集前後の比較、J でクリッピング表示、バックスラッシュでオリジナルを表示します。カスタムショートカットが優先されます。",
+      "mcpControl": "AI アシスタントに RapidRoom の操作を許可",
+      "mcpControlDescription": "操作はこのコンピューター内からのみ可能で、起動するたびに新しいキーが発行されます。",
+      "workspacePreset": "ワークスペースプリセット",
+      "workspacePresetDesc": "Classic は、既存の操作項目をなじみのある配置に並べます。選択中のカラーテーマにかかわらず、ダークテーマの色とセクションの形を使い、セクションごとに角の丸いカードを 1 枚ずつ表示します。現在のワークスペースは保存され、RapidRoom に戻すと復元されます。",
       "workspacePresetClassic": "Classic",
-      "writeJpegMetadata": "Write ratings and labels into JPEG files",
-      "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars.",
-      "xmpNaming": "XMP File Names",
-      "xmpNamingDesc": "How new XMP files are named. RapidRoom reads both names; if a photo has both, it uses the one changed last.",
+      "writeJpegMetadata": "評価とラベルを JPEG ファイルに書き込む",
+      "writeJpegMetadataDesc": "画素を再エンコードせずに、評価、カラーラベル、除外フラグを元の JPEG に埋め込みます。初期設定はオフです。その他の形式は引き続きサイドカーを使用します。",
+      "xmpNaming": "XMP ファイル名",
+      "xmpNamingDesc": "新しい XMP ファイルの命名方法です。RapidRoom はどちらの名前も読み込みます。写真に両方ある場合は、後で変更された方を使用します。",
       "xmpNamingAdobe": "Lightroom (IMG_0001.xmp)",
       "xmpNamingDarktable": "darktable (IMG_0001.ARW.xmp)",
-      "xmpNewestWins": "Take the Latest Change",
-      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins.",
-      "cardDetection": "Offer import when a memory card is inserted",
-      "cardDetectionDesc": "Watches for cards with a DCIM folder under /run/media and /media (Linux). Turn off to stop watching."
+      "xmpNewestWins": "最新の変更を採用",
+      "xmpNewestWinsDesc": "ほかのアプリで評価、ラベル、キーワードが変更されると、RapidRoom はその変更（削除も含む）を取り込みます。両方のアプリで同じ評価やラベルを変更した場合は、後に保存されたファイルが優先されます。",
+      "cardDetection": "メモリーカードの挿入時に読み込みを提案",
+      "cardDetectionDesc": "/run/media と /media（Linux）にある、DCIM フォルダを持つカードを監視します。オフにすると監視を停止します。",
+      "nativeTitlebarDesc": "RapidRoom 独自のタイトルバーの代わりに、システムのウィンドウタイトルバーを使用します。"
     },
     "keybinds": {
       "actions": {
         "cycle_lights_out": "ライトアウトを切り替え",
         "cycle_lights_out_reverse": "ライトアウトを逆方向に切り替え",
-        "cycle_variant": "Switch between RAW and JPEG of a shot",
+        "cycle_variant": "同じショットの RAW と JPEG を切り替え",
         "flag_pick": "採用フラグを付ける",
         "flag_reject": "除外フラグを付ける",
         "apply_favorite_preset_1": "お気に入りプリセット 1 を適用",
@@ -999,19 +1085,27 @@
         "apply_favorite_preset_8": "お気に入りプリセット 8 を適用",
         "apply_favorite_preset_9": "お気に入りプリセット 9 を適用",
         "focus_preset_search": "プリセット検索にフォーカス",
-        "preview_next_folder": "Next folder (editor)",
-        "preview_prev_folder": "Previous folder (editor)",
-        "toggle_af_points": "Toggle AF points",
-        "toggle_denoise_mark": "Toggle denoise mark",
-        "toggle_focus_peaking": "Toggle Focus Peaking",
+        "preview_next_folder": "次のフォルダ（エディター）",
+        "preview_prev_folder": "前のフォルダ（エディター）",
+        "toggle_af_points": "AF ポイントの表示/非表示",
+        "toggle_denoise_mark": "ノイズ低減の対象を切り替え",
+        "toggle_focus_peaking": "フォーカスピーキングの切り替え",
         "toggle_reference_view": "参照ビューの切り替え",
-        "toggle_window_fullscreen": "全画面表示を切り替える"
+        "toggle_window_fullscreen": "全画面表示を切り替える",
+        "export_instagram": "Instagram 用に書き出し",
+        "save_preset_xmp": "新規 XMP プリセットを保存",
+        "toggle_dock_height": "AI パネルを展開/元に戻す",
+        "toggle_before_after": "編集前 / 編集後",
+        "open_develop": "現像モジュール",
+        "toggle_clipping": "クリッピング警告の表示/非表示",
+        "open_library": "ライブラリモジュール"
       }
     },
     "processing": {
       "ai": {
         "cloud": {
-          "unavailableDesc": "Choose Built-in CPU or AI Connector to continue. Cloud sign-in is disabled in RapidRoom."
+          "unavailableDesc": "続けるには、内蔵 CPU または AI Connector を選択してください。RapidRoom ではクラウドへのサインインは無効です。",
+          "unavailableTitle": "クラウドへのサインインは利用できません"
         }
       },
       "preprocessing": {
@@ -1019,7 +1113,9 @@
         "autoLensCorrectionDesc": "RAW写真を初めて開くときやリセットするときに、利用可能なレンズ補正を適用します。保存済みの編集設定は変更されません。",
         "baselineExposureDesc": "ベース露出を使用する既存の編集に、一定の明るさ補正を加えます。新規またはリセットしたRAW編集では、この固定補正の代わりにカメラやDNGの露出補正を使用します。",
         "enableAutoLensCorrection": "レンズ補正の初期設定を自動にする"
-      }
+      },
+      "ffmpegDesc": "動画と音声のデコードとエンコードを行います。RapidRoom には専用のコピーが同梱されています。",
+      "restartRequired": "これらの変更を適用するには RapidRoom を再起動してください。"
     },
     "tagging": {
       "clearAiTagsButton": "クリア",
@@ -1036,69 +1132,91 @@
       }
     },
     "view": {
-      "always": "Always",
-      "off": "Off",
-      "onHover": "On hover",
-      "shootingInfo": "Show shooting info in editor and culling",
-      "shootingInfoDesc": "Lens, focal length, aperture, shutter speed and ISO above each photo. Long lens names shorten first."
+      "always": "常に表示",
+      "off": "オフ",
+      "onHover": "ホバー時",
+      "shootingInfo": "エディターと選別で撮影情報を表示",
+      "shootingInfoDesc": "各写真の上に、レンズ、焦点距離、絞り値、シャッタースピード、ISO を表示します。長いレンズ名から先に省略されます。"
+    },
+    "controls": {
+      "modes": {
+        "trackpad": "タッチパッド"
+      }
+    },
+    "library": {
+      "lightroom": {
+        "stopSyncingMessage": "RapidRoom は {{name}} からの変更の読み取りと、そこへの変更の送信を停止します。読み込み済みの写真、キーワード、アルバムはそのまま残ります。"
+      }
     }
   },
   "stacks": {
-    "apply": "Apply stacks",
-    "auto": "Auto-stack by capture time…",
-    "badge_other": "Expand or collapse stack ({{count}} photos)",
-    "cancel": "Cancel",
-    "cover": "Use this photo as the cover",
-    "create": "Stack selected photos (Ctrl+G)",
-    "expandCollapse": "Expand / collapse stack",
-    "explanation": "Groups consecutive shots in each folder by the gap between capture times, including sub-seconds. Existing stacks and photos without capture dates are skipped. Preview covers the loaded folder or album, including filtered-out photos.",
-    "failed": "Could not save stack: {{error}}",
-    "gap": "Maximum gap (seconds)",
-    "menu": "Stacks",
-    "mergeSaved": "The merged image was saved, but stacking failed: {{error}}",
-    "mergedResults": "Stack saved merge results with sources (this session)",
-    "preview": "Preview",
-    "previewCount_other": "{{count}} stacks proposed",
-    "renameGroups": "Use saved photo stacks",
-    "unstack": "Unstack (Ctrl+Shift+G)",
-    "wholeMetadata": "Apply stars and flags to whole stacks (this session)"
+    "apply": "スタックを適用",
+    "auto": "撮影日時で自動スタック…",
+    "badge_other": "スタックを展開/折りたたむ（{{count}} 枚）",
+    "cancel": "キャンセル",
+    "cover": "この写真をカバーにする",
+    "create": "選択した写真をスタック（Ctrl+G）",
+    "expandCollapse": "スタックを展開/折りたたむ",
+    "explanation": "各フォルダ内の連続するショットを、撮影間隔（1 秒未満も含む）でグループ化します。既存のスタックと撮影日時のない写真はスキップします。プレビューは、フィルターで非表示の写真も含め、読み込み済みのフォルダまたはアルバムが対象です。",
+    "failed": "スタックを保存できませんでした: {{error}}",
+    "gap": "最大間隔（秒）",
+    "menu": "スタック",
+    "mergeSaved": "合成した画像は保存されましたが、スタックに失敗しました: {{error}}",
+    "mergedResults": "保存した合成結果を元の写真とスタック（このセッションのみ）",
+    "preview": "プレビュー",
+    "previewCount_other": "{{count}} 件のスタック候補",
+    "renameGroups": "保存済みの写真スタックを使用",
+    "unstack": "スタックを解除（Ctrl+Shift+G）",
+    "wholeMetadata": "星評価とフラグをスタック全体に適用（このセッションのみ）"
   },
   "terminal": {
-    "builtIn": "Built-in panel",
-    "chooseFolder": "Choose a photo folder first",
+    "builtIn": "内蔵パネル",
+    "chooseFolder": "先に写真フォルダを選択してください",
     "claude": "Claude Code",
-    "closeTab": "Close {{title}}",
+    "closeTab": "{{title}} を閉じる",
     "codex": "Codex",
-    "collapseDock": "Collapse AI panel",
-    "collapsePanel": "Collapse terminal panel",
-    "defaultShell": "System login shell",
-    "dropPanel": "Drag a panel here",
-    "enableAndStart": "Enable and start",
-    "expandDock": "Expand AI panel",
-    "external": "My terminal",
-    "fontFamily": "Font family",
-    "fontSize": "Font size",
-    "introConnection": "Click Claude Code or Codex above to connect the assistant to the open photo. Enable Settings → Let AI assistants control RapidRoom when prompted.",
-    "introFont": "Change the panel font size in Terminal preferences (gear).",
-    "introShell": "Typing claude or codex in a plain shell starts without RapidRoom tools. Press any key for a plain shell.",
-    "introTitle": "Start an AI assistant",
-    "loading": "Loading terminal…",
-    "newTab": "New terminal tab",
-    "plainShell": "Plain shell",
-    "preferences": "Terminal preferences",
-    "resizeDock": "Resize bottom panel",
-    "resizeLeftDock": "Resize left panel",
-    "resizeRightDock": "Resize right panel",
-    "shell": "Shell executable",
-    "shellNote": "Shell changes apply to new tabs. On restart, tabs open fresh shells; commands and transcripts are not saved.",
-    "startIn": "Start Claude/Codex in",
-    "tabs": "Terminal tabs",
-    "toggleDockHeightHint": "Double-click to expand or restore the panel"
+    "collapseDock": "AI パネルを折りたたむ",
+    "collapsePanel": "ターミナルパネルを折りたたむ",
+    "defaultShell": "システムのログインシェル",
+    "dropPanel": "ここにパネルをドラッグ",
+    "enableAndStart": "有効にして開始",
+    "expandDock": "AI パネルを展開",
+    "external": "自分のターミナル",
+    "fontFamily": "フォント",
+    "fontSize": "フォントサイズ",
+    "introConnection": "上の Claude Code または Codex をクリックすると、開いている写真にアシスタントが接続します。確認が表示されたら、設定 → AI アシスタントに RapidRoom の操作を許可 を有効にしてください。",
+    "introFont": "パネルのフォントサイズは、ターミナルの環境設定（歯車）で変更できます。",
+    "introShell": "通常のシェルで claude や codex と入力すると、RapidRoom のツールなしで起動します。何かキーを押すと通常のシェルになります。",
+    "introTitle": "AI アシスタントを起動",
+    "loading": "ターミナルを読み込み中…",
+    "newTab": "新しいターミナルタブ",
+    "plainShell": "通常のシェル",
+    "preferences": "ターミナルの環境設定",
+    "resizeDock": "下部パネルのサイズを変更",
+    "resizeLeftDock": "左パネルのサイズを変更",
+    "resizeRightDock": "右パネルのサイズを変更",
+    "shell": "シェルの実行ファイル",
+    "shellNote": "シェルの変更は新しいタブに適用されます。再起動すると各タブは新しいシェルで開きます。コマンドや出力の記録は保存されません。",
+    "startIn": "Claude/Codex の起動場所",
+    "tabs": "ターミナルタブ",
+    "toggleDockHeightHint": "ダブルクリックでパネルを展開/元に戻す",
+    "title": "ターミナル"
   },
   "video": {
     "history": {
       "speed_other": "速度を変更",
       "transition_other": "トランジションを編集"
+    },
+    "gpuRenderer": {
+      "message": "動画編集には{{setting}}が必要です。{{settings}} › {{category}} でオンにしてから、RapidRoom を再起動してください。"
+    },
+    "mixer": {
+      "integrated": "積分",
+      "momentary": "瞬時",
+      "shortTerm": "短期"
+    },
+    "timeline": {
+      "main": "V1"
     }
   },
   "ui": {
@@ -1111,67 +1229,73 @@
     }
   },
   "dateMoves": {
-    "action": "Move to the folder for its date…",
-    "close": "Close",
-    "confirm": "Move Photos",
-    "failed": "Could not move photos to their date folders: {{error}}",
-    "foldersToCreate": "Folders that will be created:",
+    "action": "撮影日のフォルダに移動…",
+    "close": "閉じる",
+    "confirm": "写真を移動",
+    "failed": "写真を日付フォルダに移動できませんでした: {{error}}",
+    "foldersToCreate": "作成されるフォルダ:",
     "moved_one": "Moved {{count}} photo to its date folder.",
-    "moved_other": "Moved {{count}} photos to their date folders.",
-    "moved": "Moved {{count}} photos to their date folders.",
-    "noMismatches": "No selected photos have a capture date that differs from their folder.",
-    "notMoved": "Not moved (the date differs, but moving isn't safe):",
-    "partial": "Moved {{moved}} of {{total}} photos, then stopped: {{error}}",
+    "moved_other": "{{count}} 枚の写真を日付フォルダに移動しました。",
+    "moved": "{{count}} 枚の写真を日付フォルダに移動しました。",
+    "noMismatches": "選択した写真に、撮影日がフォルダと異なるものはありません。",
+    "notMoved": "移動しない写真（日付は異なりますが、安全に移動できません）:",
+    "partial": "{{total}} 枚中 {{moved}} 枚の写真を移動した後で停止しました: {{error}}",
     "skip": {
-      "folderClockShift": "this folder has a clock shift, which stays with the folder; set the photo's own date first",
-      "folderNotMappable": "the folder's date can't be replaced safely",
-      "nameTaken": "a different file already has this name: {{destination}}",
-      "noCaptureDate": "no capture date",
-      "pairDatesDiffer": "the photos of this RAW+JPEG pair have different dates"
+      "folderClockShift": "このフォルダには時刻のずれが設定されていて、その設定はフォルダに残ります。先に写真自体の日付を設定してください",
+      "folderNotMappable": "フォルダ名の日付を安全に置き換えられません",
+      "nameTaken": "別のファイルがすでにこの名前を使っています: {{destination}}",
+      "noCaptureDate": "撮影日がありません",
+      "pairDatesDiffer": "この RAW+JPEG ペアの写真は日付が異なります"
     },
     "summary_one": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photo will move.",
-    "summary_other": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
-    "summary": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
-    "title": "Move photos to their date folders?"
+    "summary_other": "通常の移動と同じく、各写真はサイドカーと仮想コピーと一緒に移動します。何も上書きされません。{{count}} 枚の写真を移動します。",
+    "summary": "通常の移動と同じく、各写真はサイドカーと仮想コピーと一緒に移動します。何も上書きされません。{{count}} 枚の写真を移動します。",
+    "title": "写真を日付フォルダに移動しますか？"
   },
   "deleteChoices": {
-    "title": "Delete which files?",
+    "title": "どのファイルを削除しますか？",
     "choice": {
-      "selected": "This file only",
-      "wholeShot": "Whole shot",
-      "rawOnly": "RAW only",
-      "derivativesOnly": "Derivatives only"
+      "selected": "このファイルのみ",
+      "wholeShot": "ショット全体",
+      "rawOnly": "RAW のみ",
+      "derivativesOnly": "派生ファイルのみ"
     },
     "hint": {
-      "selected": "The selected file and its own sidecars.",
-      "wholeShot": "The RAW, the JPEG and every export or edited copy RapidRoom made from them.",
-      "rawOnly": "The RAW and its sidecars. The JPEG and the exports stay.",
-      "derivativesOnly": "Exports and edited copies RapidRoom made from this shot. The camera files stay."
+      "selected": "選択したファイルと、そのサイドカー。",
+      "wholeShot": "RAW、JPEG、そして RapidRoom がそれらから作成したすべての書き出しファイルと編集済みコピー。",
+      "rawOnly": "RAW とそのサイドカー。JPEG と書き出しファイルは残ります。",
+      "derivativesOnly": "RapidRoom がこのショットから作成した書き出しファイルと編集済みコピー。カメラのファイルは残ります。"
     },
-    "unavailable": "Not available: nothing to delete, or it would leave nothing of the shot.",
-    "kept": "Stays:",
-    "recordedOnly": "Exports and edited copies count only when RapidRoom recorded making them (from this version on). Files that only share the name are never included.",
-    "files_other": "{{count}} files will be moved to the trash:",
-    "confirm_other": "Move {{count}} files to the trash"
+    "unavailable": "選択できません: 削除するものがないか、ショットのファイルが何も残らなくなります。",
+    "kept": "残るもの:",
+    "recordedOnly": "書き出しファイルと編集済みコピーは、RapidRoom が作成を記録したもの（このバージョン以降）だけが対象です。名前が同じだけのファイルは含まれません。",
+    "files_other": "{{count}} 件のファイルをゴミ箱に移動します:",
+    "confirm_other": "{{count}} 件のファイルをゴミ箱に移動"
   },
   "masks": {
     "types": {
+      "luminance": "輝度",
       "polygon": "多角形"
     }
   },
   "printProof": {
-    "title": "Soft proof",
-    "enabled": "Preview printer/paper colours",
-    "exportEnabled": "Convert to chosen ICC profile",
-    "chooseProfile": "Choose a local ICC profile…",
-    "intent": "Rendering intent",
-    "relative": "Relative colorimetric",
-    "perceptual": "Perceptual",
-    "bpc": "Black point compensation",
-    "displayAssumption": "View only. Assumes an sRGB monitor; does not simulate paper white.",
-    "exportFormats": "RGB profiles only. JPEG, PNG and TIFF; the selected profile is embedded even with metadata off.",
-    "exportTitle": "Output colour profile",
-    "profilePath": "ICC profile path",
-    "useProfile": "Use profile"
+    "title": "ソフト校正",
+    "enabled": "プリンターと用紙の色をプレビュー",
+    "exportEnabled": "選択した ICC プロファイルに変換",
+    "chooseProfile": "ローカルの ICC プロファイルを選択…",
+    "intent": "レンダリングインテント",
+    "relative": "相対的な色域を維持",
+    "perceptual": "知覚的",
+    "bpc": "黒点の補正",
+    "displayAssumption": "表示のみです。sRGB モニターを前提としており、用紙の白はシミュレーションしません。",
+    "exportFormats": "RGB プロファイルのみ。JPEG、PNG、TIFF に対応し、メタデータがオフでも選択したプロファイルを埋め込みます。",
+    "exportTitle": "出力カラープロファイル",
+    "profilePath": "ICC プロファイルのパス",
+    "useProfile": "プロファイルを使用"
+  },
+  "immich": {
+    "close": {
+      "message": "Immich への送信待ちの編集: {{number}}。編集内容はこのコンピューターに残り、次回 RapidRoom を起動して Immich に接続できたときに送信されます。"
+    }
   }
 }

@@ -2,6 +2,7 @@ use crate::ai::processing::{CachedDepthMap, Esam3Features, ImageEmbeddings};
 use crate::app::state::AppState;
 use crate::effects::maps::EffectMapKind;
 use crate::masks::face::FaceAnalysis;
+use crate::render::gpu::context::get_or_init_gpu_context;
 use anyhow::Result;
 use ndarray::{Array, IxDyn};
 use once_cell::sync::OnceCell;
@@ -126,12 +127,12 @@ const UPSCALE_SHA256: &str = "9a635d77f101558d696da18cfa2b1821cf6d8f4c547e0ba699
 
 const UPSCALE_SPATIAL_DIMS: [&str; 2] = ["h", "w"];
 
-const SHAKE_REDUCTION_FP16_URL: &str = "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/fftformer_realblur_j_rapidraw_fp16.onnx?download=true";
+const SHAKE_REDUCTION_FP16_URL: &str = "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/fftformer_realblur_j_rapidraw_fp16_v2.onnx?download=true";
 
-const SHAKE_REDUCTION_FP16_FILENAME: &str = "fftformer_realblur_j_rapidraw_fp16.onnx";
+const SHAKE_REDUCTION_FP16_FILENAME: &str = "fftformer_realblur_j_rapidraw_fp16_v2.onnx";
 
 const SHAKE_REDUCTION_FP16_SHA256: &str =
-    "0455d6baeb838c57f11d69941bafb5cfe1279f9effa4187a744dbf0e71d19d15";
+    "97ffc339b187a3483a07d2a1ce79717df84f5ca5ae82bbbbd841c5f59ade22d3";
 
 const SHAKE_REDUCTION_FP32_URL: &str = "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/fftformer_realblur_j_rapidraw.onnx?download=true";
 
@@ -515,7 +516,10 @@ impl AiModels {
     }
 
     pub fn esam3_decoder(&self) -> Result<Shared<ModelSession>> {
-        self.session(&self.esam3_decoder, ESAM3_DECODER_FILENAME, true)
+        // WebGPU saves about a second here, and on software Vulkan it lost the whole sky without an
+        // error. AMD and Nvidia cards are untested, so the CPU does it on Linux.
+        let gpu = !cfg!(target_os = "linux");
+        self.session(&self.esam3_decoder, ESAM3_DECODER_FILENAME, gpu)
     }
 
     pub fn depth_anything(&self) -> Result<Shared<ModelSession>> {
@@ -695,7 +699,7 @@ impl ModelSession {
 
 static ENVIRONMENT: OnceCell<Environment> = OnceCell::new();
 
-fn environment() -> ort::Result<&'static Environment> {
+pub(crate) fn environment() -> ort::Result<&'static Environment> {
     ENVIRONMENT.get_or_try_init(|| {
         let environment = ort::init().with_name("AI").with_telemetry(false).build()?;
         crate::register_exit_handler();
@@ -704,7 +708,7 @@ fn environment() -> ort::Result<&'static Environment> {
 }
 
 pub fn load_session(path: &Path) -> ort::Result<Session> {
-    session_builder()?
+    crate::rapidroom::runtime::on_ort_cpu(session_builder()?)?
         .with_optimization_level(GraphOptimizationLevel::Level3)?
         .commit_from_file(path)
 }
@@ -712,6 +716,13 @@ pub fn load_session(path: &Path) -> ort::Result<Session> {
 pub fn session_builder() -> ort::Result<SessionBuilder> {
     let builder =
         Session::builder(environment()?)?.with_auto_device(AutoDevicePolicy::PreferCPU)?;
+    #[cfg(all(
+        test,
+        feature = "native-openvino",
+        target_os = "linux",
+        target_arch = "x86_64"
+    ))]
+    let builder = cpu_provider_tests::profiled(builder)?;
     Ok(match performance_cores() {
         Some(cores) => builder.with_intra_threads(cores)?,
         None => builder,
@@ -874,6 +885,8 @@ fn register_webgpu_plugin(environment: &Environment) -> bool {
         .unwrap_or_else(|| PathBuf::from(WEBGPU_PLUGIN_LIBRARY));
     let reason = if !path.exists() {
         format!("{} is missing", path.display())
+    } else if !crate::rapidroom::runtime::hardware_vulkan_adapter() {
+        "no Vulkan GPU was found".to_string()
     } else if let Err(e) = environment.register_ep_library(WEBGPU_EP, &path) {
         e.to_string()
     } else if webgpu_devices(environment).next().is_none() {
@@ -897,6 +910,14 @@ fn webgpu_device() -> Option<ort::device::Device<'static>> {
         return None;
     }
     webgpu_devices(environment).next()
+}
+
+/// A session on the graphics card, or `None` when WebGPU cannot be used here.
+#[cfg(target_os = "linux")]
+pub(crate) fn webgpu_session(model_path: &Path) -> Option<ort::Result<Session>> {
+    webgpu_device()?;
+    let kind = SessionKind::OneShot;
+    Some(create_session(model_path, kind, true, None, &[]))
 }
 
 #[cfg(target_os = "linux")]
@@ -932,6 +953,18 @@ fn half_precision_gpu() -> bool {
     gpu_allowed_on_platform() && !cfg!(target_os = "linux")
 }
 
+fn webgpu_half_precision(app_handle: &tauri::AppHandle) -> bool {
+    cfg!(target_os = "linux")
+        && get_or_init_gpu_context(&app_handle.state::<AppState>(), app_handle).is_ok_and(
+            |context| {
+                context
+                    .adapter
+                    .features()
+                    .contains(wgpu::Features::SHADER_F16)
+            },
+        )
+}
+
 type ModelPatch = fn() -> ort::Result<Model>;
 
 fn i64_initializer(values: &[i64]) -> ort::Result<Tensor<i64>> {
@@ -941,6 +974,19 @@ fn i64_initializer(values: &[i64]) -> ort::Result<Tensor<i64>> {
 }
 
 fn create_session(
+    model_path: &Path,
+    kind: SessionKind,
+    use_gpu: bool,
+    patch: Option<ModelPatch>,
+    fixed_dims: &[(&str, i64)],
+) -> ort::Result<Session> {
+    crate::ai::onnx_rewrite::open_optimized(model_path, use_gpu, |model| {
+        create_session_from(model, model_path, kind, use_gpu, patch, fixed_dims)
+    })
+}
+
+fn create_session_from(
+    model: Option<&[u8]>,
     model_path: &Path,
     kind: SessionKind,
     use_gpu: bool,
@@ -961,6 +1007,8 @@ fn create_session(
     }
     if use_gpu {
         builder = add_gpu_provider(builder, model_path)?;
+    } else {
+        builder = crate::rapidroom::runtime::on_ort_cpu(builder)?;
     }
     let cpu = CPU::default()
         .with_arena_allocator(kind == SessionKind::Persistent)
@@ -968,12 +1016,18 @@ fn create_session(
     let mut builder = builder.with_execution_providers([cpu])?;
     let session = match patch {
         Some(patch) => {
-            let model = patch()?;
-            let mut session = builder.edit_from_file(model_path)?;
-            session.apply_model(&model)?;
+            let patch = patch()?;
+            let mut session = match model {
+                Some(model) => builder.edit_from_memory(model)?,
+                None => builder.edit_from_file(model_path)?,
+            };
+            session.apply_model(&patch)?;
             session.into_session()
         }
-        None => builder.commit_from_file(model_path),
+        None => match model {
+            Some(model) => builder.commit_from_memory(model),
+            None => builder.commit_from_file(model_path),
+        },
     }?;
     #[cfg(target_os = "macos")]
     if use_gpu && let Some(dir) = coreml_cache_dir(model_path) {
@@ -1039,7 +1093,7 @@ pub fn reset_ai_sessions(ai_state_mutex: &Mutex<Option<AiState>>) {
     PARKED_SESSIONS.lock().unwrap().clear();
     GPU_FAILED.lock().unwrap().clear();
     SESSION_GENERATION.fetch_add(1, Ordering::Relaxed);
-    crate::ai::device_fallback::OPENVINO_GPU.reset();
+    crate::ai::device_fallback::DENOISE_GPU.reset();
     crate::ai::tree_denoise::clear_cpu_fallbacks();
 }
 
@@ -1697,7 +1751,7 @@ pub async fn load_shake_reduction_model(
     let gpu = gpu_acceleration_enabled(app_handle)
         && gpu_provider_available()
         && !gpu_failed(&models_dir.join(SHAKE_REDUCTION_FP16_FILENAME));
-    let asset = if gpu && half_precision_gpu() {
+    let asset = if gpu && (half_precision_gpu() || webgpu_half_precision(app_handle)) {
         &SHAKE_REDUCTION_FP16_ASSET
     } else {
         &SHAKE_REDUCTION_FP32_ASSET
@@ -2046,3 +2100,12 @@ mod runtime_compatibility_tests;
 #[cfg(test)]
 #[path = "rapidroom_models_download_stall_tests.rs"]
 mod download_stall_tests;
+
+#[cfg(all(
+    test,
+    feature = "native-openvino",
+    target_os = "linux",
+    target_arch = "x86_64"
+))]
+#[path = "rapidroom_models_cpu_provider_tests.rs"]
+mod cpu_provider_tests;

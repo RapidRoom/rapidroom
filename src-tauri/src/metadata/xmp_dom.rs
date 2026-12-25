@@ -34,7 +34,16 @@ fn malformed(e: impl std::fmt::Display) -> Error {
     Error::Malformed(e.to_string())
 }
 
+#[cfg(test)]
+pub(crate) static READS: std::sync::Mutex<Vec<std::path::PathBuf>> =
+    std::sync::Mutex::new(Vec::new());
+
 pub(crate) fn read_bytes(path: &Path) -> std::io::Result<Vec<u8>> {
+    #[cfg(test)]
+    READS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push(path.to_path_buf());
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -340,6 +349,48 @@ impl<'a> Document<'a> {
         self.children(container, RDF, "li")
             .map(|i| self.text(i).map(|s| s.trim().to_string()))
             .collect()
+    }
+
+    /// The packet without the properties of `subjects` that `dropped` names by namespace, prefix
+    /// and local name.
+    fn without(
+        &self,
+        subjects: &[usize],
+        dropped: impl Fn(Option<&str>, &str, &str) -> bool,
+    ) -> String {
+        let mut edits: Vec<Range<usize>> = Vec::new();
+        let mut removed = vec![false; self.nodes.len()];
+        let dropped = |index: usize, name: &str| {
+            let (prefix, local) = name.split_once(':').unwrap_or(("", name));
+            dropped(self.namespace(index, prefix), prefix, local)
+        };
+        for (index, node) in self.nodes.iter().enumerate() {
+            if node.parent.is_some_and(|parent| removed[parent]) {
+                removed[index] = true;
+            } else if node.parent.is_some_and(|parent| subjects.contains(&parent))
+                && dropped(index, &node.name)
+            {
+                removed[index] = true;
+                edits.push(node.start.start..node.end.end);
+            } else if subjects.contains(&index) {
+                for attribute in &node.attributes {
+                    // Unprefixed attributes have no XML namespace, including on
+                    // elements with a default namespace. Keep declarations too.
+                    if attribute.name.contains(':')
+                        && !attribute.name.starts_with("xmlns:")
+                        && dropped(index, &attribute.name)
+                    {
+                        edits.push(attribute.range.clone());
+                    }
+                }
+            }
+        }
+        edits.sort_by_key(|range| std::cmp::Reverse(range.start));
+        let mut clean = self.content.to_string();
+        for range in edits {
+            clean.replace_range(range, "");
+        }
+        clean
     }
 
     fn prefix(&self, index: usize, preferred: &str, uri: &str) -> (String, String) {
@@ -665,6 +716,16 @@ pub(crate) fn update(
     )
 }
 
+/// Every top-level description counts, also one that leaves `rdf:about` out.
+pub(crate) fn without_properties(
+    content: &str,
+    dropped: impl Fn(Option<&str>, &str, &str) -> bool,
+) -> Result<String, Error> {
+    let doc = Document::parse(content)?;
+    let subjects: Vec<_> = doc.descriptions().collect();
+    Ok(doc.without(&subjects, dropped))
+}
+
 /// Merge rendered-image metadata by namespace, retaining unspecified source
 /// ratings/labels while removing edits and dimensions that describe the source.
 pub(crate) fn update_export(
@@ -676,13 +737,10 @@ pub(crate) fn update_export(
 ) -> Result<String, Error> {
     let doc = Document::parse(content)?;
     let subjects: Vec<_> = doc.image_descriptions().collect();
-    let mut edits: Vec<Range<usize>> = Vec::new();
-    let mut removed = vec![false; doc.nodes.len()];
-    let replaced = |index: usize, name: &str| {
-        let (prefix, local) = name.split_once(':').unwrap_or(("", name));
-        let uri = doc.namespace(index, prefix);
+    let clean = doc.without(&subjects, |uri, prefix, local| {
         uri == Some("http://ns.adobe.com/camera-raw-settings/1.0/")
             || (uri.is_none() && prefix == "crs")
+            || crate::metadata::export_metadata::is_keyword_copy(local)
             || [
                 ("http://ns.adobe.com/tiff/1.0/", "tiff", "Orientation"),
                 ("http://ns.adobe.com/tiff/1.0/", "tiff", "ImageWidth"),
@@ -695,47 +753,15 @@ pub(crate) fn update_export(
             .any(|(expected, canonical, field)| {
                 local == *field && uri.map_or(prefix == *canonical, |uri| uri == *expected)
             })
-    };
-    for (index, node) in doc.nodes.iter().enumerate() {
-        if node.parent.is_some_and(|parent| removed[parent]) {
-            removed[index] = true;
-        } else if node.parent.is_some_and(|parent| subjects.contains(&parent))
-            && replaced(index, &node.name)
-        {
-            removed[index] = true;
-            edits.push(node.start.start..node.end.end);
-        } else if subjects.contains(&index) {
-            for attribute in &node.attributes {
-                // Unprefixed attributes have no XML namespace, including on
-                // elements with a default namespace. Keep declarations too.
-                if attribute.name.contains(':')
-                    && !attribute.name.starts_with("xmlns:")
-                    && replaced(index, &attribute.name)
-                {
-                    edits.push(attribute.range.clone());
-                }
-            }
-        }
-    }
-    edits.sort_by_key(|range| std::cmp::Reverse(range.start));
-    let mut clean = content.to_string();
-    for range in edits {
-        clean.replace_range(range, "");
-    }
+    });
     let old = metadata(&clean);
-    let mut merged_hierarchy = old.hierarchy.clone();
-    for path in hierarchy {
-        if !merged_hierarchy.contains(path) {
-            merged_hierarchy.push(path.clone());
-        }
-    }
     update_values(
         &clean,
         &Changes {
             rating: Some(rating.or(old.rating.map(i16::from))),
             label: Some(label.or(old.label.as_deref())),
             subjects: Some(tags),
-            hierarchy: (!hierarchy.is_empty()).then_some(&merged_hierarchy),
+            hierarchy: Some(hierarchy),
             ..Changes::default()
         },
     )

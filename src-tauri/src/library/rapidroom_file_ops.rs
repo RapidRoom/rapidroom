@@ -15,6 +15,7 @@ use crate::library::file_ops::ImportSettings;
 use crate::library::file_ops::write_file_atomic;
 use crate::library::file_transfer as transfer;
 use crate::library::rapidroom_history::{history_image_name, history_path};
+use crate::library::rapidroom_import_batch::{ImportStep, trash_original};
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
 use crate::metadata::exif_processing;
 use crate::metadata::sidecar::lock_sidecars;
@@ -189,6 +190,12 @@ pub(crate) fn duplicate_file_on_disk_with(
             fs::copy(&source_history, history_path(&dest_sidecar_path))
                 .map_err(|e| e.to_string())?;
         }
+    } else {
+        crate::metadata::sidecar::copy_xmp_only_values(
+            &source_sidecar_path,
+            &crate::metadata::sidecar::get_primary_sidecar_path(&dest_path),
+        )
+        .map_err(|e| e.to_string())?;
     }
 
     let mut source_rrexif_name = source_path.file_name().unwrap().to_os_string();
@@ -238,13 +245,24 @@ pub(crate) fn copy_files_with_app(
             if is_video_project_file(&source) {
                 let app = app_handle
                     .ok_or_else(|| "Copying a video project needs the application".to_string())?;
-                copy_entry(app, &source, &dest_path.join(filename))?;
-                return Ok(transfer::copied_plain());
+                let mut target = dest_path.join(filename);
+                if target.exists() {
+                    let name = source.file_stem().unwrap_or_default().to_string_lossy();
+                    target =
+                        crate::video::project_files::free_project_path(dest_path, &name, None)?;
+                }
+                copy_entry(app, &source, &target)?;
+                return Ok(transfer::copied_plain(&source, &target));
             }
             let in_place = source.parent().and_then(|p| p.canonicalize().ok())
                 == dest_path.canonicalize().ok();
             transfer::transfer(&source, &dest_path.join(filename), in_place)
         })();
+        if let Ok(outcome) = &result
+            && let Some(created) = outcome.copy_of(&source)
+        {
+            summary.created.push(created.to_string_lossy().into_owned());
+        }
         summary.record(result);
     }
     Ok(summary)
@@ -1230,7 +1248,18 @@ pub fn import_source(
         destination_folder,
         settings,
     )?;
-    import_to(&source_path, &wanted, capture, settings, None)
+    import_to(
+        &source_path,
+        &wanted,
+        capture,
+        settings,
+        &mut ImportStep {
+            index: None,
+            copy: &mut transfer::copy_bytes,
+            trash: &mut trash_original,
+            in_library: false,
+        },
+    )
 }
 
 /// Where one source would go before collision planning: the date folder and templated name, plus
@@ -1286,14 +1315,15 @@ pub(crate) fn import_to(
     dest_file_path: &Path,
     capture: Option<DateTime<Utc>>,
     settings: &ImportSettings,
-    index: Option<&crate::library::import_index::ImportIndex>,
+    step: &mut ImportStep,
 ) -> Result<transfer::TransferOutcome, String> {
     if let Some(folder) = dest_file_path.parent() {
         fs::create_dir_all(folder)
             .map_err(|e| format!("Failed to create destination folder: {}", e))?;
     }
 
-    let outcome = transfer::transfer(source_path, dest_file_path, false)?;
+    let outcome = transfer::transfer_with(source_path, dest_file_path, false, &mut *step.copy)?;
+    step.in_library = true;
     if let transfer::TransferOutcome::Copied { files, .. } = &outcome
         && let Some(image) = files.last()
     {
@@ -1309,7 +1339,7 @@ pub(crate) fn import_to(
                 );
             }
         }
-        if let (Some(index), Some(full)) = (index, image.hash()) {
+        if let (Some(index), Some(full)) = (step.index, image.hash()) {
             let recorded = fs::metadata(source_path)
                 .map_err(|e| e.to_string())
                 .and_then(|meta| {
@@ -1332,12 +1362,7 @@ pub(crate) fn import_to(
     if settings.delete_after_import
         && let transfer::TransferOutcome::Copied { files, .. } = &outcome
     {
-        transfer::remove_import_sources(files, |source| {
-            crate::library::rapidroom_delete::trash_import_source(
-                source,
-                &crate::library::rapidroom_delete::system_trash,
-            )
-        })?;
+        transfer::remove_import_sources(files, &mut *step.trash)?;
     }
 
     Ok(outcome)
@@ -2639,6 +2664,32 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
+    fn copy_files_reports_only_the_photos_it_created() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+        for name in ["clash.ARW", "clash.ARW.rrdata", "same.ARW", "new.ARW"] {
+            fs::write(src.join(name), name).unwrap();
+        }
+        fs::write(dst.join("clash.ARW"), "older photo").unwrap();
+        fs::write(dst.join("same.ARW"), "same.ARW").unwrap();
+
+        let sources = ["clash.ARW", "same.ARW", "new.ARW", "missing.ARW"];
+        let summary = crate::library::file_ops::copy_files_blocking(
+            sources.map(|name| p(&src.join(name))).to_vec(),
+            p(&dst),
+        )
+        .unwrap();
+        assert_eq!(
+            summary.created,
+            [p(&dst.join("clash-2.ARW")), p(&dst.join("new.ARW"))]
+        );
+        assert_eq!((summary.identical_skipped, summary.failed), (1, 1));
+    }
+
+    #[test]
     fn dotted_export_name_preserves_raw_xmp_on_delete_and_move() {
         // Probes P1, P1b, P2 (plus mirror case when deleting/moving the RAW while the export stays).
         let dir = tempfile::tempdir().unwrap();
@@ -3195,7 +3246,12 @@ mod associated_xmp_sidecar_tests {
             &dest,
             Some(capture),
             &import_settings(""),
-            Some(&index),
+            &mut ImportStep {
+                index: Some(&index),
+                copy: &mut transfer::copy_bytes,
+                trash: &mut trash_original,
+                in_library: false,
+            },
         )
         .unwrap();
 

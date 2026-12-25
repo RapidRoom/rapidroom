@@ -30,7 +30,14 @@ fn shown_rating(shot: &Shot, xmp_sync: bool) -> u8 {
 fn catalog_rating(shot: &Shot) -> u8 {
     let dir = shot.raw.parent().unwrap();
     let entries = super::read_entries(dir, false).unwrap();
-    let files = super::build_file_rows(dir, &entries, None, &super::XmpView::default());
+    let files = super::build_file_rows(
+        dir,
+        &entries,
+        None,
+        false,
+        &super::XmpView::default(),
+        super::Fill::All,
+    );
     files[0].images[0].facts.rating
 }
 

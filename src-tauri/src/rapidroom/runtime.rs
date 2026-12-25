@@ -9,6 +9,7 @@ pub(crate) fn handle_display_event(window: &tauri::Window, event: &tauri::Window
     }
 }
 
+/// One ONNX Runtime for every AI model: WebGPU and OpenVINO are both plugins of it.
 pub(crate) fn ort_library_path(
     resource_path: &std::path::Path,
     library_name: &str,
@@ -18,10 +19,36 @@ pub(crate) fn ort_library_path(
         target_os = "linux",
         target_arch = "x86_64"
     ))]
-    if let Some(accelerated) = crate::ai::openvino_runtime::configure(resource_path) {
-        return accelerated;
-    }
+    crate::ai::openvino_runtime::configure(resource_path);
     resource_path.join(library_name)
+}
+
+/// The WebGPU plugin offers a device even without Vulkan, and would run on a software driver (llvmpipe),
+/// which is several times slower than ONNX Runtime's CPU provider. `WGPU_BACKEND` counts: the app
+/// sets it to `gl` when the Vulkan driver is unusable.
+#[cfg(target_os = "linux")]
+pub(crate) fn hardware_vulkan_adapter() -> bool {
+    let instance =
+        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN))
+        .iter()
+        .any(|adapter| adapter.get_info().device_type != wgpu::DeviceType::Cpu)
+}
+
+/// Puts a session on ONNX Runtime's own CPU provider. Naming its device is the only way: `ort`'s
+/// `CPU` provider just sets the memory arena, and a session with no provider moves to OpenVINO's
+/// CPU device once a denoise has registered that plugin (#858).
+pub(crate) fn on_ort_cpu(
+    builder: ort::session::builder::SessionBuilder,
+) -> ort::Result<ort::session::builder::SessionBuilder> {
+    #[cfg(target_os = "linux")]
+    if let Some(cpu) = crate::ai::models::environment()?
+        .devices()
+        .find(|device| device.ep().is_ok_and(|ep| ep == "CPUExecutionProvider"))
+    {
+        return Ok(builder.with_devices([cpu], None)?);
+    }
+    Ok(builder)
 }
 
 #[cfg(feature = "mcp")]

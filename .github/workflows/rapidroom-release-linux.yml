@@ -165,7 +165,7 @@ jobs:
           deb_paths="$(dpkg-deb --fsys-tarfile "$deb" | tar -tf - | sed -e 's|^\./|/|' -e 's|/$||')"
           rpm_paths="$(rpm -qpl "$rpm")"
           for paths in "$deb_paths" "$rpm_paths"; do
-            for path in /usr/bin/rapidroom /usr/bin/rapidroom-mcp-stdio /usr/share/applications/RapidRoom.desktop /usr/share/thumbnailers/rapidroom.thumbnailer /usr/lib/RapidRoom/resources/libonnxruntime.so /usr/lib/RapidRoom/resources/openvino-cpu/runtime/libopenvino_intel_cpu_plugin.so /usr/lib/RapidRoom/resources/openvino-cpu/runtime/libopenvino_intel_gpu_plugin.so; do
+            for path in /usr/bin/rapidroom /usr/bin/rapidroom-mcp-stdio /usr/share/applications/RapidRoom.desktop /usr/share/thumbnailers/rapidroom.thumbnailer /usr/lib/RapidRoom/resources/libonnxruntime.so /usr/lib/RapidRoom/resources/libonnxruntime_providers_webgpu.so /usr/lib/RapidRoom/resources/openvino-cpu/runtime/libonnxruntime_providers_openvino_plugin.so /usr/lib/RapidRoom/resources/openvino-cpu/runtime/libopenvino_c.so.2651 /usr/lib/RapidRoom/resources/openvino-cpu/runtime/libopenvino_intel_cpu_plugin.so /usr/lib/RapidRoom/resources/openvino-cpu/runtime/libopenvino_intel_gpu_plugin.so; do
               if ! grep -Fxq "$path" <<< "$paths"; then
                 echo "::error::Package is missing $path"
                 exit 1
@@ -216,6 +216,13 @@ jobs:
           path: thumbnail-sample/sony-a7c2-15mp-compressed.ARW
           if-no-files-found: error
 
+      - name: Upload the AI plugin check
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-providers
+          path: rapidroom/openvino/check_providers.py
+          if-no-files-found: error
+
       - name: Upload Linux packages
         uses: actions/upload-artifact@v4
         with:
@@ -243,6 +250,10 @@ jobs:
         with:
           name: thumbnail-sample
           path: thumbnail-sample
+      - uses: actions/download-artifact@v4
+        with:
+          name: check-providers
+          path: check-providers
       - name: Install package and verify the headless CLI
         env:
           IMAGE: ${{ matrix.image }}
@@ -285,6 +296,12 @@ jobs:
             echo "::error::thumbnail of a missing file should fail"
             exit 1
           fi
+          # The AI plugins: a real model run through WebGPU (Mesa's software Vulkan driver) and OpenVINO.
+          case "$IMAGE" in
+            fedora:latest) dnf install -y python3 mesa-vulkan-drivers ;;
+            debian:stable) apt install -y python3 mesa-vulkan-drivers libvulkan1 ;;
+          esac
+          python3 check-providers/check_providers.py --run /usr/lib/RapidRoom/resources
 
   draft:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false)

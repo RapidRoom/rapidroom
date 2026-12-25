@@ -13,6 +13,7 @@ pub mod jobs;
 pub mod lama;
 pub mod models;
 pub mod okeinla_denoise;
+pub mod onnx_rewrite;
 #[cfg(all(
     feature = "native-openvino",
     target_os = "linux",
@@ -20,7 +21,14 @@ pub mod okeinla_denoise;
 ))]
 pub mod openvino_runtime;
 pub mod processing;
+pub mod rapidroom_denoise_session;
 pub mod rapidroom_foreground_refine;
+#[cfg(all(
+    feature = "native-openvino",
+    target_os = "linux",
+    target_arch = "x86_64"
+))]
+mod rapidroom_openvino_direct;
 pub mod separation;
 pub mod shake_reduction;
 pub mod speech;

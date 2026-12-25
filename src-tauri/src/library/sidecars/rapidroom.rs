@@ -7,7 +7,9 @@ use super::*;
 use crate::decode::formats::is_supported_image_file;
 use crate::library::file_ops::{ensure_card_tree_writable, write_file_atomic_unmerged};
 use crate::library::preset_converter;
-use crate::metadata::sidecar::{lock_sidecar, update_sidecar_file as update_sidecar};
+use crate::metadata::sidecar::{
+    lock_sidecar, sidecar_document, update_sidecar_file as update_sidecar,
+};
 use crate::metadata::xmp::{
     extract_xmp_label, extract_xmp_rating, extract_xmp_tags, is_xmp_sidecar_path,
     merge_xmp_metadata_fields, resolve_xmp_path,
@@ -103,7 +105,7 @@ pub fn resolve_lens_params_in_adjustments(
     if adjustments["lensCorrectionMode"] == "auto"
         && let (Some(db), Some(exif)) = (lens_db, exif_data)
         && let Some((maker, model)) =
-            crate::adjustments::lens_correction::lens_identity_from_exif(db, exif)
+            crate::adjustments::lens_correction::lens_identity_from_exif(db, exif, adjustments)
     {
         adjustments["lensMaker"] = serde_json::json!(maker);
         adjustments["lensModel"] = serde_json::json!(model);
@@ -664,13 +666,7 @@ pub async fn import_matching_xmp_sidecars_in_folder(
 }
 
 pub(super) fn read_analysis_sidecar(path: &Path) -> Result<Value, String> {
-    let value = match fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string())?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            serde_json::to_value(ImageMetadata::default()).map_err(|e| e.to_string())?
-        }
-        Err(error) => return Err(error.to_string()),
-    };
+    let value = sidecar_document(path).map_err(|e| e.to_string())?;
     if !value.is_object() {
         return Err("Invalid photo metadata".into());
     }
@@ -706,6 +702,7 @@ pub(super) fn publish_analyzed_adjustments(
     }
 
     let _guard = lock_sidecar(sidecar).map_err(|e| e.to_string())?;
+    let _noted = crate::library::rapidroom_batch_undo::note_write(sidecar);
     let mut latest = read_analysis_sidecar(sidecar)?;
     // Analysis runs without either lock. Recheck its inputs before publishing,
     // and change only adjustments in the latest document, never a stale copy.
@@ -792,7 +789,7 @@ pub(crate) fn save_develop_metadata_with_history(
 
 /// `xmp_sync` is `Some(create_if_missing)` when XMP sync is on.
 #[cfg(test)]
-pub(super) fn update_metadata(
+pub(crate) fn update_metadata(
     paths: &[String],
     xmp_sync: Option<bool>,
     update: impl Fn(&mut ImageMetadata) + Sync,
@@ -814,6 +811,12 @@ pub(super) fn update_metadata_with_jpeg(
     ensure_card_writable_for_paths(paths)?;
     paths.par_iter().try_for_each(|path| {
         let (source_path, sidecar_path) = parse_virtual_path(path);
+        if xmp_sync.is_some() {
+            crate::metadata::xmp::rapidroom::rapidroom_writer::take_in_outside_change(
+                &source_path,
+                &sidecar_path,
+            );
+        }
 
         let metadata = update_sidecar(&sidecar_path, |metadata| {
             if embed_jpeg && crate::library::jpeg_culling::is_jpeg(&source_path) {
@@ -856,9 +859,18 @@ pub(crate) fn normalize_lens_policy_version(
         .as_object()
         .is_some_and(|source| source.contains_key("lensCorrectionMode"))
         && amount >= 100.0;
-    let version = if replacing { source } else { target }.get("cameraLensCorrectionVersion");
-    if version.and_then(Value::as_u64) == Some(1) {
-        map.insert("cameraLensCorrectionVersion".into(), serde_json::json!(1));
+    // A photo already on the current policy never loses it to an older preset or copied edit.
+    let kept = crate::adjustments::rapidroom_lens::lens_policy_version(target);
+    let version = if replacing && kept < crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION {
+        crate::adjustments::rapidroom_lens::lens_policy_version(source)
+    } else {
+        kept
+    };
+    if version > 0 {
+        map.insert(
+            "cameraLensCorrectionVersion".into(),
+            serde_json::json!(version),
+        );
     } else if target.get("cameraLensCorrectionVersion").is_some() {
         map.insert("cameraLensCorrectionVersion".into(), serde_json::json!(0));
     } else {
@@ -886,7 +898,8 @@ pub(crate) fn apply_default_raw_lens_policy(
         metadata.adjustments = default_adjustments(source_path);
     }
     metadata.adjustments["lensCorrectionMode"] = serde_json::json!("auto");
-    metadata.adjustments["cameraLensCorrectionVersion"] = serde_json::json!(1);
+    metadata.adjustments["cameraLensCorrectionVersion"] =
+        serde_json::json!(crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION);
     resolve_lens_params_in_adjustments(
         &mut metadata.adjustments,
         &metadata.exif,
@@ -979,12 +992,14 @@ pub(super) fn resolve_unresolved_auto_lens(
             crate::metadata::exif_processing::read_exif_for_query(sidecar_path, source_path);
     }
     let mut resolved = metadata.adjustments.clone();
-    resolved["cameraLensCorrectionVersion"] = serde_json::json!(1);
+    resolved["cameraLensCorrectionVersion"] =
+        serde_json::json!(crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION);
     resolve_lens_params_in_adjustments(&mut resolved, &metadata.exif, lens_db, source_path);
     if auto_resolution_matched(&resolved)
         || metadata.exif.as_ref().is_some_and(|exif| {
             crate::adjustments::rapidroom_lens::validated_distortion(source_path, exif).is_some()
         })
+        || crate::adjustments::lens_correction::has_embedded_profile(&source_path.to_string_lossy())
     {
         metadata.adjustments = resolved;
     }
@@ -998,9 +1013,7 @@ pub(crate) fn apply_raw_defaults_and_resolve_auto_lens(
     lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
 ) {
     apply_fresh_raw_defaults(metadata, source_path, sidecar_path, settings, lens_db);
-    if metadata.adjustments["lensCorrectionMode"].as_str() == Some("auto")
-        && metadata.adjustments["cameraLensCorrectionVersion"].as_u64() == Some(1)
-    {
+    if crate::adjustments::rapidroom_lens::auto_policy_version(&metadata.adjustments) > 0 {
         if metadata.exif.is_none() {
             metadata.exif =
                 crate::metadata::exif_processing::read_exif_for_query(sidecar_path, source_path);
@@ -1047,7 +1060,8 @@ pub(super) fn resolve_auto_lens_query(
         ..Default::default()
     };
     metadata.adjustments["lensCorrectionMode"] = serde_json::json!("auto");
-    metadata.adjustments["cameraLensCorrectionVersion"] = serde_json::json!(1);
+    metadata.adjustments["cameraLensCorrectionVersion"] =
+        serde_json::json!(crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION);
     resolve_lens_params_in_adjustments(
         &mut metadata.adjustments,
         &metadata.exif,
@@ -1138,8 +1152,8 @@ pub(super) fn apply_compare_defaults(
             source_path,
         );
     }
-    let saved_auto_recipe = metadata.adjustments["lensCorrectionMode"].as_str() == Some("auto")
-        && metadata.adjustments["cameraLensCorrectionVersion"].as_u64() == Some(1);
+    let saved_auto_recipe =
+        crate::adjustments::rapidroom_lens::auto_policy_version(&metadata.adjustments) > 0;
     let auto_lens = crate::decode::formats::is_raw_file(source_path)
         && ((fresh && settings.develop_defaults.auto_lens_correction) || saved_auto_recipe);
     if !auto_lens {
@@ -1159,8 +1173,11 @@ pub(super) fn apply_compare_defaults(
             metadata.exif_stamp = crate::metadata::exif_cache::get_file_stamp(source_path);
         }
     }
-    metadata.adjustments["lensCorrectionMode"] = serde_json::json!("auto");
-    metadata.adjustments["cameraLensCorrectionVersion"] = serde_json::json!(1);
+    if !saved_auto_recipe {
+        metadata.adjustments["lensCorrectionMode"] = serde_json::json!("auto");
+        metadata.adjustments["cameraLensCorrectionVersion"] =
+            serde_json::json!(crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION);
+    }
     resolve_lens_params_in_adjustments(
         &mut metadata.adjustments,
         &metadata.exif,
@@ -1181,13 +1198,7 @@ pub(crate) fn create_virtual_copy_from_draft(
     if !source.is_file() {
         return Err("Virtual copy source is not a file".into());
     }
-    let mut metadata = match fs::read(&sidecar) {
-        Ok(bytes) => serde_json::from_slice::<Value>(&bytes).map_err(|e| e.to_string())?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            serde_json::to_value(ImageMetadata::default()).map_err(|e| e.to_string())?
-        }
-        Err(error) => return Err(error.to_string()),
-    };
+    let mut metadata = sidecar_document(&sidecar).map_err(|e| e.to_string())?;
     let object = metadata
         .as_object_mut()
         .ok_or("Invalid source sidecar metadata")?;
@@ -1586,10 +1597,6 @@ pub(crate) fn apply_auto_lens_correction_to_path(
                 {
                     obj.insert(key.to_string(), value);
                 }
-                obj.insert(
-                    "cameraLensCorrectionVersion".to_string(),
-                    serde_json::json!(1),
-                );
                 obj.remove("lensDistortionParams");
             }
 
@@ -1660,9 +1667,6 @@ pub(crate) fn create_virtual_copy_on_disk(source_virtual_path: &str) -> Result<S
     let new_virtual_path = format!("{}?vc={}", source_path.to_string_lossy(), new_copy_id);
     let (_, new_sidecar_path) = parse_virtual_path(&new_virtual_path);
 
-    let default_json =
-        serde_json::to_string_pretty(&ImageMetadata::default()).map_err(|e| e.to_string())?;
-
     {
         let _layout = crate::metadata::sidecar::SIDECAR_LAYOUT_LOCK
             .lock()
@@ -1670,21 +1674,25 @@ pub(crate) fn create_virtual_copy_on_disk(source_virtual_path: &str) -> Result<S
 
         // A virtual copy takes one complete atomic snapshot and writes a new
         // destination; it does not modify or need a write lock on the source.
-        let mut value = if source_sidecar_path.exists() {
-            let bytes = fs::read(&source_sidecar_path).map_err(|e| e.to_string())?;
-            serde_json::from_slice::<Value>(&bytes).map_err(|e| e.to_string())?
-        } else {
-            serde_json::to_value(ImageMetadata::default()).map_err(|e| e.to_string())?
-        };
+        let mut value = sidecar_document(&source_sidecar_path).map_err(|e| e.to_string())?;
         value
             .as_object_mut()
             .ok_or("Virtual-copy sidecar must be an object")?
             .remove("stack");
         let json_string = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
-        write_file_atomic(&new_sidecar_path, json_string.as_bytes()).map_err(|e| e.to_string())?;
 
         // The library hides the original when only virtual copy sidecars exist.
         let primary_sidecar_path = crate::metadata::sidecar::get_primary_sidecar_path(&source_path);
+        let primary = if primary_sidecar_path.exists() {
+            None
+        } else {
+            let document = sidecar_document(&primary_sidecar_path).map_err(|e| e.to_string())?;
+            Some(serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?)
+        };
+        write_file_atomic(&new_sidecar_path, json_string.as_bytes()).map_err(|e| e.to_string())?;
+        let Some(primary) = primary else {
+            return Ok(new_virtual_path);
+        };
         match fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -1692,8 +1700,7 @@ pub(crate) fn create_virtual_copy_on_disk(source_virtual_path: &str) -> Result<S
         {
             Ok(mut file) => {
                 use std::io::Write;
-                file.write_all(default_json.as_bytes())
-                    .map_err(|e| e.to_string())?;
+                file.write_all(&primary).map_err(|e| e.to_string())?;
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e.to_string()),

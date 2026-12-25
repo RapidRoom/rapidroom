@@ -206,6 +206,10 @@ pub fn init(library_dir: &Path) {
 }
 
 pub fn get() -> Option<&'static Index> {
+    #[cfg(test)]
+    if rapidroom_tests::NOT_RUNNING.get() {
+        return None;
+    }
     INDEX.get()
 }
 
@@ -590,16 +594,17 @@ pub fn xmp_states_in(dir: &Path) -> HashMap<String, XmpState> {
     index
         .read(|conn| {
             let mut statement = conn.prepare_cached(
-                "SELECT path, hash, size, mtime FROM xmp_state WHERE path > ?1 AND path < ?2",
+                "SELECT path, hash, size, mtime, base FROM xmp_state WHERE path > ?1 AND path < ?2",
             )?;
             let rows = statement.query_map(rusqlite::params![prefix, upper], |row| {
+                let base: String = row.get(4)?;
                 Ok((
                     row.get::<_, String>(0)?,
                     XmpState {
                         hash: row.get(1)?,
                         size: row.get::<_, i64>(2)? as u64,
                         mtime: row.get(3)?,
-                        base: Value::Null,
+                        base: serde_json::from_str(&base).unwrap_or(Value::Null),
                     },
                 ))
             })?;

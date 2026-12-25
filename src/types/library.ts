@@ -110,6 +110,7 @@ export interface ImageFile {
   group_id: string | null;
   needs_ai?: boolean;
   is_offline?: boolean;
+  is_pending?: boolean;
   capture_time_override?: string | null;
 }
 

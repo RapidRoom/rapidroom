@@ -299,8 +299,13 @@ fn exif_summary(exif: &HashMap<String, String>) -> HashMap<String, String> {
         .collect()
 }
 
-/// Keeps EXIF read earlier for files whose size and modification time haven't changed.
+/// Keeps the saved values of photos not read yet, and EXIF read earlier for files whose size
+/// and modification time haven't changed.
 fn merge_previous_exif(images: &mut [ImageFile], previous: Option<&FolderSnapshot>) {
+    crate::library::listing::rapidroom_pending::settle_for_snapshot(
+        images,
+        previous.map_or(&[][..], |previous| &previous.images),
+    );
     let Some(previous) = previous else {
         return;
     };
@@ -1327,6 +1332,13 @@ mod tests {
         questions.into_iter().map(|(_, ask)| ask()).collect()
     }
 
+    /// `lift_returned_in` looks at the folders of every test, each with a snapshot folder of its
+    /// own, so tests that call it take turns.
+    fn lifting() -> std::sync::MutexGuard<'static, ()> {
+        static LIFTING: Mutex<()> = Mutex::new(());
+        LIFTING.lock().unwrap_or_else(|error| error.into_inner())
+    }
+
     /// A photo as `image` describes it.
     fn write_photo(path: &str) {
         let file = fs::File::create(path).unwrap();
@@ -1716,6 +1728,7 @@ mod tests {
 
     #[test]
     fn a_returned_drive_lifts_the_guard_without_opening_the_folder() {
+        let _turn = lifting();
         let cache = tempfile::tempdir().unwrap();
         let share = tempfile::tempdir().unwrap();
         let folder = share.path().join("2024");
@@ -1775,6 +1788,7 @@ mod tests {
 
     #[test]
     fn a_folder_is_not_touched_before_its_share_is_mounted() {
+        let _turn = lifting();
         let share = tempfile::tempdir().unwrap();
         let path = share.path().to_string_lossy().into_owned();
         write_photo(&format!("{path}/a.arw"));
@@ -1805,6 +1819,7 @@ mod tests {
 
     #[test]
     fn another_volume_at_the_same_place_does_not_lift_the_guard() {
+        let _turn = lifting();
         let cache = tempfile::tempdir().unwrap();
         let share = tempfile::tempdir().unwrap();
         let path = share.path().to_string_lossy().into_owned();
@@ -1829,6 +1844,7 @@ mod tests {
 
     #[test]
     fn a_volume_without_a_known_identity_has_to_hold_the_known_photos() {
+        let _turn = lifting();
         let cache = tempfile::tempdir().unwrap();
         let share = tempfile::tempdir().unwrap();
         let path = share.path().to_string_lossy().into_owned();
@@ -1858,6 +1874,17 @@ mod tests {
         // Some photos may have been moved or edited elsewhere meanwhile.
         write_photo(&files[1]);
         assert!(!refused());
+    }
+
+    #[test]
+    fn a_snapshot_written_by_2_6_0_is_still_read() {
+        // The bytes 2.6.0 writes, with only the path, rating and tags changed.
+        let old = r#"{"version":2,"path":"/mnt/photos","recursive":true,"capturedAt":1798061534,"network":false,"mountPoint":"/mnt","truncated":false,"images":[{"path":"/mnt/photos/a.dng","modified":1798060167,"size":24524288,"is_edited":true,"rating":4,"flag":null,"tags":["color:red","user:Hawaii"],"exif":null,"is_virtual_copy":false,"is_cloud_placeholder":false,"is_raw":true,"is_video":false,"is_video_project":false,"group_id":null,"stack":null,"needs_ai":false,"capture_time_override":null}]}"#;
+        let cache = tempfile::tempdir().unwrap();
+        fs::write(snapshot_file(cache.path(), "/mnt/photos", true), old).unwrap();
+        let snapshot = read_snapshot(cache.path(), "/mnt/photos", true).unwrap();
+        assert_eq!(snapshot.images.len(), 1);
+        assert_eq!(snapshot.images[0].rating, 4);
     }
 
     #[test]

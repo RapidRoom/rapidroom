@@ -8,6 +8,7 @@ use crate::metadata::exif_processing::{
     truncate_large_exif,
 };
 use crate::metadata::history;
+use crate::metadata::rapidroom_cleared_texts::with_cleared_texts;
 use crate::render::adjustment_utils::{
     CAMERA_MATCH_KEY, differs_from_default, is_default_adjustments, is_effect_enabled,
     is_tool_active, is_unedited,
@@ -595,22 +596,29 @@ pub fn try_load_stamped(
     Err(std::io::Error::other("sidecar keeps changing"))
 }
 
-pub fn fill_missing_exif(meta: &mut ImageMetadata, source_path: &Path) {
+/// An error means the photo could not be read and `meta` is as it was: saving a
+/// snapshot then would lose the camera data for good.
+pub fn fill_missing_exif(meta: &mut ImageMetadata, source_path: &Path) -> std::io::Result<()> {
+    use crate::decode::rapidroom_image_loader::{RawBytes, RawFile};
     if meta.exif.is_some() {
-        return;
+        return Ok(());
     }
-
-    let exif = read_rrexif_sidecar(source_path).or_else(|| {
-        let source_path_str = source_path.to_string_lossy();
-        let extracted = if let Ok(mmap) = file_ops::read_file_mapped(source_path) {
-            read_exif_data_from_bytes(&source_path_str, &mmap)
-        } else {
-            read_exif_data_from_bytes(&source_path_str, &fs::read(source_path).ok()?)
-        };
-        (!extracted.is_empty()).then_some(extracted)
-    });
-
-    meta.exif = exif;
+    if let Some(exif) = read_rrexif_sidecar(source_path) {
+        meta.exif = Some(exif);
+        return Ok(());
+    }
+    // A placeholder's file is elsewhere: there is nothing to read.
+    if file_ops::is_cloud_placeholder(source_path) {
+        return Ok(());
+    }
+    let file = RawFile::open_or_read(source_path)?;
+    let source = source_path.to_string_lossy();
+    let exif = crate::metadata::exif_processing::read_exif_data_in(&source, &file);
+    if file.read_failed() {
+        return Err(std::io::Error::other("file read failed"));
+    }
+    meta.exif = (!exif.is_empty()).then_some(exif);
+    Ok(())
 }
 
 pub fn update_sidecar(
@@ -633,11 +641,15 @@ pub fn update_sidecar_recorded(
             "video projects have no sidecar",
         ));
     }
-    let recorded = (!sidecar_path.exists())
-        .then(|| crate::metadata::xmp::recorded_meta(source_path, sidecar_path))
+    let recorded = (!has_sidecar(sidecar_path))
+        .then(|| {
+            // The listing may not have read the .xmp yet.
+            let _ = crate::metadata::xmp::try_load_shown(source_path, sidecar_path, false);
+            crate::metadata::xmp::recorded_meta(source_path, sidecar_path)
+        })
         .flatten();
     let _guard = lock_sidecar(sidecar_path)?;
-    let existed = sidecar_path.exists();
+    let existed = has_sidecar(sidecar_path);
     let (mut metadata, _) = read_sidecar(sidecar_path)?;
     if !existed && let Some(recorded) = &recorded {
         crate::metadata::xmp::seed(&mut metadata, recorded);
@@ -646,12 +658,13 @@ pub fn update_sidecar_recorded(
     let previous_meta = metadata.meta.clone();
     update(&mut metadata);
     if metadata.meta != previous_meta {
-        metadata.meta.cleared = crate::metadata::xmp::cleared_fields(
+        let cleared = crate::metadata::xmp::cleared_fields(
             source_path,
             sidecar_path,
             &previous_meta,
             &metadata.meta,
         );
+        metadata.meta.cleared = with_cleared_texts(&metadata.meta, cleared);
     }
     if metadata.adjustments != previous_adjustments
         && !metadata.adjustments.is_null()

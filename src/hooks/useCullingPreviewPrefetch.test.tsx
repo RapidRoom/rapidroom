@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { useCullingPreviewPrefetch } from './useCullingPreviewPrefetch';
 import { useEditorStore } from '../store/useEditorStore';
+import { useLibraryStore } from '../store/useLibraryStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { useUIStore } from '../store/useUIStore';
 import type { SelectedImage } from '../types/editor';
@@ -210,3 +211,31 @@ it.each(['load_metadata', 'generate_culling_preview_for_path', 'set_culling_reta
     }
   },
 );
+
+it('keeps the previews of all twelve panes while it steps through them', async () => {
+  const paths = Array.from({ length: 20 }, (_, i) => 'photo-' + i);
+  const panes = paths.slice(0, 12);
+  let blob = 0;
+  URL.createObjectURL = vi.fn(() => 'blob:' + blob++);
+  useProcessStore.setState({ mediumThumbnails: Object.fromEntries(paths.map((path, i) => [path, thumb(i + 1)])) });
+  // Only the pane list knows about the first six; the selection alone would not protect them.
+  useLibraryStore.setState({ cullingPanePaths: panes, multiSelectedPaths: panes.slice(-6) });
+  function Harness({ active }: { active: string }) {
+    useCullingPreviewPrefetch(paths, panes, active);
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  try {
+    for (const active of [panes[11], ...panes, panes[0]]) {
+      await act(async () => root.render(<Harness active={active} />));
+      for (let i = 0; i < 6; i++) await settle();
+      const previews = useProcessStore.getState().previews;
+      expect(panes.filter((path) => !previews[path])).toEqual([]);
+    }
+    // Every photo is rendered once: the panes and the two after them.
+    expect([...renders()].sort()).toEqual([...paths.slice(0, 14)].sort());
+  } finally {
+    await act(async () => root.unmount());
+    useLibraryStore.setState({ cullingPanePaths: null, multiSelectedPaths: [] });
+  }
+});

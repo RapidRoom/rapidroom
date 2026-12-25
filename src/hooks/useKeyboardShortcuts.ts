@@ -14,7 +14,7 @@ import {
   getZoomPercent,
   useEditorStore,
 } from '../store/useEditorStore';
-import { useLibraryStore } from '../store/useLibraryStore';
+import { LibraryGridLayout, useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import {
   isPanelVisible,
@@ -40,6 +40,7 @@ import {
   canOpenInEditor,
   newVideoProject,
   openProjectSwitcher,
+  photoEditHistory,
   programCanvas,
   projectMediaRating,
   shortcutEditorState,
@@ -636,22 +637,18 @@ export const useKeyboardShortcuts = ({
       },
       undo: {
         shouldFire: (s: StoreState) =>
-          s.ui.activeView === 'editor' &&
-          !!s.editor.selectedImage &&
-          (s.editor.historyIndex > 0 || s.editor.adjustments !== s.editor.history[s.editor.historyIndex]),
-        execute: (e: KeyboardEvent, s: StoreState) => {
+          s.ui.activeView === 'editor' && !!s.editor.selectedImage && photoEditHistory().canUndo,
+        execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          s.editor.undo();
+          photoEditHistory().undo();
         },
       },
       redo: {
         shouldFire: (s: StoreState) =>
-          s.ui.activeView === 'editor' &&
-          !!s.editor.selectedImage &&
-          s.editor.historyIndex < s.editor.history.length - 1,
-        execute: (e: KeyboardEvent, s: StoreState) => {
+          s.ui.activeView === 'editor' && !!s.editor.selectedImage && photoEditHistory().canRedo,
+        execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          s.editor.redo();
+          photoEditHistory().redo();
         },
       },
       toggle_fullscreen: {
@@ -1280,13 +1277,25 @@ export const useKeyboardShortcuts = ({
           };
           const isVertical = e.code === 'ArrowUp' || e.code === 'ArrowDown';
           const isNext = e.code === 'ArrowRight' || e.code === 'ArrowDown';
-          const gridRows: Array<Array<{ path: string; center: number }>> = s.library.libraryGridRows;
-          const rowIndex = isVertical ? gridRows.findIndex((row) => row.some((item) => item.path === activePath)) : -1;
+          const layout: LibraryGridLayout | null = s.library.libraryGridLayout;
+          const gridRows = layout ? layout.rows.filter((row) => row.type === 'images') : [];
+          const centers = (row: LibraryGridLayout['rows'][number]) => {
+            let x = 0;
+            return (row.images ?? []).map((image, i) => {
+              const width = row.justifiedWidths ? row.justifiedWidths[i] : layout!.itemWidth;
+              const center = x + width / 2;
+              x += width + layout!.gap;
+              return { path: image.path, center };
+            });
+          };
+          const rowIndex = isVertical
+            ? gridRows.findIndex((row) => row.images?.some((image) => image.path === activePath))
+            : -1;
           if (rowIndex !== -1) {
             const targetRow = gridRows[rowIndex + (isNext ? 1 : -1)];
             if (!targetRow) return;
-            const center = gridRows[rowIndex].find((item) => item.path === activePath)!.center;
-            const closest = targetRow.reduce((best, item) =>
+            const center = centers(gridRows[rowIndex]).find((item) => item.path === activePath)!.center;
+            const closest = centers(targetRow).reduce((best, item) =>
               Math.abs(item.center - center) < Math.abs(best.center - center) ? item : best,
             );
             selectPath(closest.path);

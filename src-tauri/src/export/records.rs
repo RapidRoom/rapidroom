@@ -74,6 +74,10 @@ impl ExportRecords {
             "watermark": watermark,
             "framing": framing,
             "xmp": export_settings.keep_metadata.then_some(export_xmp),
+            // The source file can hold keywords that `export_xmp` doesn't have.
+            "private": export_settings
+                .keep_metadata
+                .then(crate::catalog::export_keywords::private_keywords),
         });
         let mut hasher = blake3::Hasher::new();
         hash_canonical(&mut hasher, &context);
@@ -211,3 +215,7 @@ fn file_stamp(path: &Path) -> Option<(u64, u128)> {
 #[cfg(test)]
 #[path = "rapidroom_records_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rapidroom_xmp_only_tests.rs"]
+mod xmp_only_tests;

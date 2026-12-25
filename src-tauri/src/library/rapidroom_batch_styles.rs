@@ -2,6 +2,7 @@ use crate::app::{settings::load_settings, state::AppState};
 use crate::decode::image_loader::still_frame;
 use crate::library::file_ops::{ensure_card_writable, is_cloud_placeholder};
 use crate::library::preset_application::{AppliedPreset, has_relative_masks, parse_record};
+use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
 use crate::library::rapidroom_history::emit_warning;
 use crate::library::sidecars::{
     BatchSidecarFailure, BatchSidecarResult, apply_raw_defaults_and_resolve_auto_lens,
@@ -145,15 +146,17 @@ impl BatchStyleWrite {
 #[tauri::command]
 pub(crate) async fn write_batch_style_photos(
     edits: Vec<BatchStyleWrite>,
+    batches: Option<Vec<BatchMark>>,
     app_handle: AppHandle,
 ) -> Result<BatchSidecarResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let thumbnails = stream_thumbnail_regeneration(&app_handle, &settings);
+        let batches = batches.unwrap_or_default();
         let mut result = BatchSidecarResult::default();
         for edit in edits {
             let path = edit.path.clone();
-            match edit.write() {
+            match in_batch(&batches, &path, || edit.write()) {
                 Ok(warning) => {
                     emit_warning(&app_handle, &path, warning);
                     add_to_thumbnail_queue(&app_handle.state::<AppState>(), 1, &app_handle);

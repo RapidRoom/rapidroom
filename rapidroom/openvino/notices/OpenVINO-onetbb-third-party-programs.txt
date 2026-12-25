@@ -52,7 +52,7 @@ ________________________________________________________________________________
     Copyright (c) 2004-2005 The Regents of the University of California. All rights reserved.
     Copyright (c) 2009      CNRS
     Copyright (c) 2009-2016 Inria.  All rights reserved.
-    Copyright (c) 2009-2015 UniversitÃ© Bordeaux
+    Copyright (c) 2009-2015 Université Bordeaux
     Copyright (c) 2009-2015 Cisco Systems, Inc.  All rights reserved.
     Copyright (c) 2009-2012 Oracle and/or its affiliates.  All rights reserved.
     Copyright (c) 2010      IBM

@@ -8,12 +8,36 @@ use crate::catalog::{
     export_keywords,
     index::{self, rows::Stamp},
 };
+use crate::metadata::rapidroom_cleared_texts::keep_untouched;
 use crate::metadata::sidecar::{self, Meta};
 
 pub(crate) enum Outcome {
     Done,
     Refused,
     Retry,
+}
+
+/// Brings what another program changed in the `.xmp` into an existing `.rrdata` before the user's
+/// own edit, so that edit is the newest change (#877). A photo without a `.rrdata` starts from its
+/// `.xmp` anyway. Reads nothing when the `.xmp` is still the recorded one.
+pub(crate) fn take_in_outside_change(source: &Path, sidecar: &Path) {
+    if !xmp::updates_xmp()
+        || !xmp::is_shared_sidecar(source, sidecar)
+        || !sidecar::has_sidecar(sidecar)
+    {
+        return;
+    }
+    let Some(path) = xmp::targets(source, xmp::FRESH).and_then(|mut found| found.existing.pop())
+    else {
+        return;
+    };
+    let recorded = Stamp::read(&path).is_none_or(|stamp| {
+        index::xmp_state(&path)
+            .is_some_and(|state| index::xmp_stamp_matches((state.size, state.mtime), stamp))
+    });
+    if !recorded {
+        xmp::reconcile_file(source, sidecar, &path, true);
+    }
 }
 
 pub(crate) struct Request<'a> {
@@ -40,7 +64,7 @@ pub(crate) fn sync(source: &Path, sidecar: &Path, request: Request<'_>) -> Outco
         return Outcome::Done;
     }
     sidecar::with_sidecar_lock(sidecar, || {
-        let mut metadata = if sidecar.exists() {
+        let mut metadata = if sidecar::has_sidecar(sidecar) {
             match sidecar::try_load(sidecar) {
                 Ok(saved) => saved,
                 Err(error) => {
@@ -92,6 +116,54 @@ fn validated<'a>(path: &Path, bytes: &'a [u8]) -> Result<(&'a str, bool), Outcom
     }
 }
 
+/// Notes the fields an update blanked in `Meta::cleared`, so a later sync can tell a value the
+/// user removed from one that was never there.
+pub(crate) fn mark_cleared(before: &Meta, meta: &mut Meta) {
+    if meta == before {
+        return;
+    }
+    let was_blank = Fields::blank_names(before);
+    let mut cleared = Fields::blank_names(meta)
+        .into_iter()
+        .filter(|name| !was_blank.contains(name) || before.cleared.iter().any(|c| c == name))
+        .map(str::to_string)
+        .collect();
+    keep_untouched(meta, &mut cleared);
+    meta.cleared = cleared;
+}
+
+/// The recorded base without the values that `.rrdata` lacks but nobody cleared (#866). Those
+/// were left out by whoever wrote the file, so the `.xmp` still holds the only copy.
+pub(crate) fn trusted_base(base: &Fields, current: &ImageMetadata, agreed: &SyncBase) -> Fields {
+    let meta = &current.meta;
+    let cleared = |name: &str| {
+        meta.cleared.iter().any(|cleared| cleared == name)
+            || match name {
+                "rating" => meta.rating_is_explicit || agreed.rating.is_some_and(|r| r != 0),
+                "flag" => meta.flag_is_explicit || agreed.rating == Some(-1),
+                "label" => agreed.label.as_ref().is_some_and(|label| !label.is_empty()),
+                "keywords" => agreed.keywords.as_ref().is_some_and(|k| !k.is_empty()),
+                _ => false,
+            }
+    };
+    let mut unset = Fields::from_meta(&Meta::default()).to_json();
+    let blank = Fields::blank_names(meta);
+    if let Some(fields) = unset.as_object_mut() {
+        fields.retain(|name, _| blank.contains(&name.as_str()) && !cleared(name));
+    }
+    let unset = Fields::from_json(&unset);
+    base.overlay(&unset)
+}
+
+/// A value the user cleared stays cleared if the `.xmp` was never read and is older.
+fn without_cleared(theirs: &Fields, meta: &Meta) -> Fields {
+    let mut fields = theirs.to_json();
+    if let Some(fields) = fields.as_object_mut() {
+        fields.retain(|name, _| !meta.cleared.contains(name));
+    }
+    Fields::from_json(&fields)
+}
+
 pub(crate) fn merge(
     path: &Path,
     sidecar: &Path,
@@ -103,6 +175,12 @@ pub(crate) fn merge(
 ) -> Meta {
     let policy = XmpPolicy::current();
     let agreed = SyncBase::for_xmp(current, path);
+    let trusted = base.map(|base| trusted_base(base, current, &agreed));
+    let base = trusted.as_ref();
+    let unread = base.is_none() && agreed == SyncBase::default();
+    let uncleared =
+        (unread && !is_newer(path, sidecar)).then(|| without_cleared(theirs, &current.meta));
+    let theirs = uncleared.as_ref().unwrap_or(theirs);
     let resolution = super::culling::resolve(super::culling::Input {
         base,
         agreement: &agreed,

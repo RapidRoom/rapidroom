@@ -95,8 +95,8 @@ pub(crate) fn capture(paths: &[String]) -> HashMap<String, std::result::Result<F
         .filter(|p| jpeg_path(p) && seen.insert(p.as_str()))
         .take(MAX_BATCH)
         .map(|path| {
-            let (_, sidecar) = sidecars::parse_virtual_path(path);
-            let metadata = sidecar::load_sidecar(&sidecar);
+            let (source, sidecar) = sidecars::parse_virtual_path(path);
+            let metadata = xmp::load_shown(&source, &sidecar, false);
             let value = if tag_bytes(&metadata) > MAX_TAG_BYTES {
                 Err("Culling metadata exceeds the Undo memory limit".into())
             } else {
@@ -212,7 +212,9 @@ fn restore_one_with(
         );
     }
     before_sidecar_write();
+    let current = metadata.meta.clone();
     item.before.apply(&mut metadata);
+    xmp::mark_cleared(&current, &mut metadata.meta);
     let text = serde_json::to_string_pretty(&metadata).map_err(|e| e.to_string())?;
     sidecar::write_sidecar_locked(&item.sidecar, text).map_err(|e| {
         format!("JPEG restored, but sidecar save failed: {e}. Undo retained; fix the write error and retry")
@@ -449,6 +451,64 @@ mod tests {
             exif_processing::resolve_rating(std::path::Path::new(&path), &actual),
             3
         );
+    }
+    #[test]
+    fn undo_of_a_first_rating_keeps_values_that_only_the_xmp_has() {
+        let p = crate::metadata::xmp::rapidroom_tests::seed::Listed::new("culling.jpg");
+        let (_dir, jpeg, _) = fixture();
+        std::fs::copy(jpeg, &p.photo).unwrap();
+        let settings = crate::app::settings::AppSettings {
+            enable_xmp_sync: Some(true),
+            ..Default::default()
+        };
+        let mut before = capture(&[p.path()]);
+        sidecar::update_sidecar_file(&p.sidecar, |m| sidecar::apply_user_rating(m, 2)).unwrap();
+        p.sync();
+        let old = before.remove(&p.path()).unwrap().ok().unwrap();
+        let mut item = write_one(&p.path(), &old).unwrap();
+        restore_one(&mut item, &settings).unwrap();
+        p.sync();
+        p.assert_kept();
+        // Undoing a rating that had nothing before it clears it in the .xmp as well.
+        let unrated = Fields::from(&ImageMetadata::default());
+        let mut item = write_one(&p.path(), &unrated).unwrap();
+        restore_one(&mut item, &settings).unwrap();
+        p.sync();
+        assert_eq!(p.values(), [(0, None, vec![]), (0, None, vec![])]);
+    }
+    #[test]
+    fn undo_brings_back_stars_another_program_had_added() {
+        let p = crate::metadata::xmp::rapidroom_tests::seed::Listed::new("culling.jpg");
+        let (_dir, jpeg, _) = fixture();
+        std::fs::copy(jpeg, &p.photo).unwrap();
+        let rate = |rating| {
+            sidecars::update_metadata(&[p.path()], Some(false), |m| {
+                sidecar::apply_user_rating(m, rating)
+            })
+            .unwrap();
+        };
+        let outside = std::fs::read(&p.xmp).unwrap();
+        rate(0);
+        assert_eq!(p.values().map(|side| side.0), [0, 0]);
+        std::fs::write(&p.xmp, outside).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&p.xmp)
+            .unwrap()
+            .set_modified(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap();
+        let mut before = capture(&[p.path()]);
+        rate(0);
+        assert_eq!(p.values().map(|side| side.0), [0, 0]);
+        let old = before.remove(&p.path()).unwrap().ok().unwrap();
+        let mut item = write_one(&p.path(), &old).unwrap();
+        let settings = crate::app::settings::AppSettings {
+            enable_xmp_sync: Some(true),
+            ..Default::default()
+        };
+        restore_one(&mut item, &settings).unwrap();
+        p.sync();
+        p.assert_kept();
     }
     #[test]
     fn culling_rating_preserves_an_external_label_but_explicit_colour_removal_clears_it() {

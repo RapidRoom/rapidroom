@@ -1,5 +1,6 @@
 import { createElement, useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
+import { announceNotTransferred } from '../utils/rapidroom/lightroomNotTransferred';
 import i18n from 'i18next';
 import type { ParseKeys } from 'i18next';
 import { toast } from 'react-toastify';
@@ -20,7 +21,7 @@ import { takeUserImport } from '../store/useOrganizeStore';
 import { LibraryChangedEvent, LibraryJobEvent } from '../types/organize';
 import { adoptLibraryFolders } from '../utils/libraryOps';
 import { comboCandidates, comboMapFor } from '../utils/keyboardUtils';
-import { nextLibraryRedo, nextLibraryUndo, redoLibraryChange, undoLibraryChange } from '../utils/libraryUndo';
+import { canUndoLibraryChange, nextLibraryRedo, redoLibraryChange, undoLibraryChange } from '../utils/libraryUndo';
 
 export const SYSTEM_VIEW_LABELS: Record<SystemView, ParseKeys> = {
   all: 'library.navigator.views.all',
@@ -51,6 +52,7 @@ interface ImportReport {
   updates: number;
   cancelled: boolean;
   folders?: string[];
+  notTransferred?: Record<string, number>;
 }
 
 const announceImport = (id: string, label: string, report: ImportReport) => {
@@ -68,6 +70,7 @@ const announceImport = (id: string, label: string, report: ImportReport) => {
       }),
       { autoClose: 10000 },
     );
+    announceNotTransferred(report.notTransferred);
   } else if (report.updates > 0) {
     toast.info(i18n.t('library.importCatalog.synced', { count: report.updates, name: label }));
   }
@@ -158,7 +161,7 @@ export function useLibraryNavigator({
       const comboMap = comboMapFor('photo', appSettings?.keybinds, osPlatform);
       const combos = comboCandidates(event, osPlatform).map((combo) => combo.join('+'));
       const action = combos.map((combo) => comboMap.get(combo)).find(Boolean);
-      if (action === 'undo' && nextLibraryUndo()) {
+      if (action === 'undo' && canUndoLibraryChange()) {
         event.preventDefault();
         void undoLibraryChange();
       } else if ((action === 'redo' || combos.includes('ctrl+shift+KeyZ')) && nextLibraryRedo()) {

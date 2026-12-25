@@ -4,6 +4,9 @@ use crate::metadata::exif_processing::{
     format_creation_datetime, read_exif_from_path, read_raw_metadata_from_path, read_rrexif_sidecar,
 };
 use crate::metadata::export_privacy::ExportMetadataPrivacy;
+use crate::metadata::rapidroom_cleared_texts::{
+    cleared_description, cleared_in_export, drop_exif_texts, without_cleared_texts,
+};
 use crate::metadata::sidecar::{Gps, ImageMetadata, Location};
 use crate::metadata::xmp;
 use crate::render::color_space::working_icc_profile;
@@ -13,7 +16,7 @@ use little_exif::filetype::FileExtension;
 use little_exif::ifd::ExifTagGroup;
 use little_exif::metadata::Metadata;
 use little_exif::rational::{iR64, uR64};
-use quick_xml::escape::escape;
+use quick_xml::escape::{escape, unescape};
 use quick_xml::events::{BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
 use rawler::decoders::RawMetadata;
@@ -25,6 +28,7 @@ use std::io::Cursor;
 use std::path::Path;
 #[path = "rapidroom_export_metadata.rs"]
 mod rapidroom_export_metadata;
+pub(crate) use rapidroom_export_metadata::is_keyword_copy;
 use rapidroom_export_metadata::*;
 
 fn copy_full_exif_from_source(
@@ -394,6 +398,7 @@ pub fn export_exif(
 ) -> Option<Metadata> {
     let mut metadata =
         collect_metadata_from_source(original_path_str, privacy, dimensions, is_srgb)?;
+    drop_source_keywords(&mut metadata, Path::new(original_path_str), xmp);
     xmp.apply_exif(&mut metadata);
     if !privacy.strip_gps {
         xmp.apply_gps(&mut metadata);
@@ -682,6 +687,8 @@ pub struct ExportXmp {
     creator: Option<String>,
     copyright: Option<String>,
     location: Option<Location>,
+    cleared: Vec<String>,
+    cleared_description: Option<String>,
 }
 
 fn meta_text(value: &str) -> Option<String> {
@@ -716,7 +723,10 @@ impl ExportXmp {
         let withheld = tree
             .as_deref()
             .map(|tree| export_keywords::withheld(&meta.keywords, tree));
-        let edited_exif = |key: &str| edited_exif(metadata, key);
+        let cleared = cleared_in_export(metadata);
+        let edited_exif = |field: &str, key: &str| {
+            edited_exif(metadata, key).filter(|_| cleared.iter().all(|name| name != field))
+        };
         Self {
             keywords,
             hierarchical,
@@ -730,16 +740,19 @@ impl ExportXmp {
             label: xmp::xmp_label(meta.label.as_deref()),
             title: meta_text(&meta.title),
             caption: meta_text(&meta.caption),
-            creator: meta_text(&meta.creator).or_else(|| edited_exif("Artist")),
-            copyright: meta_text(&meta.copyright).or_else(|| edited_exif("Copyright")),
+            creator: meta_text(&meta.creator).or_else(|| edited_exif("creator", "Artist")),
+            copyright: meta_text(&meta.copyright).or_else(|| edited_exif("copyright", "Copyright")),
             location: meta
                 .location
                 .clone()
                 .filter(|location| !location.is_empty()),
+            cleared,
+            cleared_description: cleared_description(metadata),
         }
     }
 
     pub fn apply_exif(&self, metadata: &mut Metadata) {
+        drop_exif_texts(metadata, &self.cleared);
         if let Some(creator) = &self.creator {
             metadata.set_tag(ExifTag::Artist(creator.clone()));
         }
@@ -820,11 +833,14 @@ fn embed_xmp(
 
     match file_type {
         FileExtension::JPEG => {
-            if !embed_jpeg_xmp(image_bytes, &packet)
-                && let Some(fallback) = build_minimal_export_xmp(&xmp, source_xmp.as_deref())
-                && fallback != packet
-            {
-                embed_jpeg_xmp(image_bytes, &fallback);
+            if !embed_jpeg_xmp(image_bytes, &packet) {
+                let source = Path::new(original_path_str);
+                let xmp = with_tiff_source_texts(&xmp, source, source_xmp.as_deref());
+                if let Some(fallback) = build_minimal_export_xmp(&xmp, source_xmp.as_deref())
+                    && fallback != packet
+                {
+                    embed_jpeg_xmp(image_bytes, &fallback);
+                }
             }
         }
         FileExtension::PNG { .. } => embed_png_xmp(image_bytes, &packet),
@@ -848,12 +864,12 @@ fn export_xmp_sources<'a>(
     privacy: ExportMetadataPrivacy,
     xmp: &'a ExportXmp,
 ) -> (Cow<'a, ExportXmp>, Option<String>) {
-    let source_xmp = if !privacy.should_copy_source_xmp() || is_raw_file(original_path_str) {
+    let mut source_xmp = if !privacy.should_copy_source_xmp() || is_raw_file(original_path_str) {
         None
     } else {
         read_source_xmp(Path::new(original_path_str))
     };
-    let xmp = if privacy.strip_gps && (xmp.location.is_some() || xmp.gps.is_some()) {
+    let mut xmp = if privacy.strip_gps && (xmp.location.is_some() || xmp.gps.is_some()) {
         Cow::Owned(ExportXmp {
             location: None,
             gps: None,
@@ -862,16 +878,27 @@ fn export_xmp_sources<'a>(
     } else {
         Cow::Borrowed(xmp)
     };
+    if source_xmp.is_some() && !may_take_source_keywords(&xmp, Path::new(original_path_str)) {
+        xmp.to_mut().withheld = None;
+        source_xmp = source_xmp.and_then(|packet| without_keywords_and_people(&packet));
+    }
+    if !xmp.cleared.is_empty() {
+        source_xmp = source_xmp.and_then(|packet| {
+            without_cleared_texts(&packet, &xmp.cleared, xmp.cleared_description.as_deref())
+        });
+    }
     (xmp, source_xmp)
 }
 
 fn read_source_xmp(path: &Path) -> Option<String> {
-    let mut decoder = image::ImageReader::open(path)
+    let reader = image::ImageReader::open(path)
         .ok()?
         .with_guessed_format()
-        .ok()?
-        .into_decoder()
         .ok()?;
+    if reader.format() == Some(image::ImageFormat::Tiff) {
+        return read_tiff_xmp(path);
+    }
+    let mut decoder = reader.into_decoder().ok()?;
     String::from_utf8(decoder.xmp_metadata().ok()??).ok()
 }
 
@@ -1002,6 +1029,7 @@ fn export_xmp_description(xmp: &ExportXmp, keywords: &[String], hierarchical: &[
 
 fn is_replaced_xmp_property(name: &str, xmp: &ExportXmp) -> bool {
     name.starts_with("crs:")
+        || is_keyword_copy(name)
         || matches!(
             name,
             "dc:subject"

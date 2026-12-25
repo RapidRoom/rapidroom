@@ -122,11 +122,7 @@ struct Receipt {
 }
 
 fn strict_json(path: &Path) -> Result<Value, String> {
-    if !path.exists() {
-        return serde_json::to_value(crate::metadata::sidecar::ImageMetadata::default())
-            .map_err(|e| e.to_string());
-    }
-    let value: Value = serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
+    let value = crate::metadata::sidecar::sidecar_document(path)
         .map_err(|e| format!("Invalid sidecar {}: {e}", path.display()))?;
     if !value.is_object() || (!value["adjustments"].is_null() && !value["adjustments"].is_object())
     {
@@ -205,6 +201,10 @@ fn mark_status(paths: Vec<String>) -> HashMap<String, MarkStatus> {
         .into_iter()
         .map(|path| {
             let (_, sidecar) = parse_virtual_path(&path);
+            // The badges ask for every photo in the list; without a sidecar there is no mark to read.
+            if !crate::metadata::sidecar::has_sidecar(&sidecar) {
+                return (path, MarkStatus::default());
+            }
             let status = strict_json(&sidecar)
                 .and_then(|v| queue(&v))
                 .map(|q| {

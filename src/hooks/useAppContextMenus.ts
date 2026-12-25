@@ -14,6 +14,7 @@ import {
   rescanFolder,
   setTargetAlbum,
   removeFromAlbum,
+  followFolderMove,
   removeFolderFromLibrary,
 } from '../utils/libraryOps';
 import { canGoToFolder, goToFolder, openSmartAlbumEditor } from '../store/useOrganizeStore';
@@ -114,6 +115,7 @@ import {
   editorMenu,
   followProjectCopy,
   followProjectDelete,
+  followProjectRename,
   isPhotoFile,
   isProjectPath,
   editLabel,
@@ -162,10 +164,17 @@ import { useLibraryActions } from './useLibraryActions';
 import { transferFiles } from './useFileOperations';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { globalImageCache } from '../utils/ImageLRUCache';
+import { sendBatchEdit, startBatchEdit } from '../utils/rapidroom/batchEdits';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
 import type { ParseKeys, TFunction } from 'i18next';
-import { nextLibraryRedo, nextLibraryUndo, redoLibraryChange, undoLibraryChange } from '../utils/libraryUndo';
+import {
+  forgetLibraryChanges,
+  nextLibraryRedo,
+  nextLibraryUndo,
+  redoLibraryChange,
+  undoLibraryChange,
+} from '../utils/libraryUndo';
 
 const FILE_LABELS = {
   copy: [
@@ -498,7 +507,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               icon: Undo,
               label: t('library.navigator.menu.undoAction', { action: undo.label }),
               shortcut: 'undo',
-              onClick: () => void undoLibraryChange(),
+              onClick: () => void undoLibraryChange(undo),
             },
           ]
         : []),
@@ -508,7 +517,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               icon: Redo,
               label: t('library.navigator.menu.redoAction', { action: redo.label }),
               shortcut: 'redo',
-              onClick: () => void redoLibraryChange(),
+              onClick: () => void redoLibraryChange(redo),
             },
           ]
         : []),
@@ -1427,24 +1436,28 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       const handleApplyAutoAdjustmentsToSelection = (mode: AutoAdjustMode) => {
         const editingPath = activeView === 'editor' ? selectedImage?.path : undefined;
         const batchPaths = finalSelection.filter((p) => p !== editingPath);
-        if (batchPaths.length < finalSelection.length) {
-          handleAutoAdjustments(mode);
-        }
+        const edit = startBatchEdit('auto', finalSelection);
+        const adjusted = batchPaths.length < finalSelection.length ? handleAutoAdjustments(mode, edit) : undefined;
         if (batchPaths.length === 0) return;
         batchPaths.forEach((p) => globalImageCache.delete(p));
 
         const beforeBatch = useEditorStore.getState();
-        invoke(Invokes.ApplyAutoAdjustmentsToPaths, { paths: batchPaths, mode })
-          .then(() =>
-            reloadAdjustmentsForPaths(batchPaths, {
-              path: beforeBatch.selectedImage?.path,
-              adjustments: beforeBatch.adjustments,
-            }),
-          )
+        const work = sendBatchEdit(edit, batchPaths, (batch) =>
+          invoke(Invokes.ApplyAutoAdjustmentsToPaths, { paths: batchPaths, mode, ...batch }),
+        )
           .catch((err) => {
             console.error('Failed to apply auto adjustments to paths:', err);
             toast.error(t('contextMenus.toasts.failedApplyAuto', { err }));
-          });
+          })
+          .then(() =>
+            reloadAdjustmentsForPaths(
+              batchPaths,
+              { path: beforeBatch.selectedImage?.path, adjustments: beforeBatch.adjustments },
+              edit,
+            ),
+          )
+          .catch((err) => toast.error(t('contextMenus.toasts.failedApplyAuto', { err })));
+        void edit?.finish(Promise.all([adjusted, work]));
       };
 
       const onExportClick = () => {
@@ -2693,27 +2706,37 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
   const handleFolderDrop = useCallback(
     (point: { x: number; y: number }, destination: string, source: { paths: string[] } | { folder: string }) => {
       if ('paths' in source && source.paths.length === 0) return;
-      const kind = 'folder' in source ? 'folder' : 'files';
-      const params =
-        'folder' in source
-          ? { path: source.folder, destination }
-          : { sourcePaths: source.paths, destinationFolder: destination };
+      const move = async () => {
+        if ('paths' in source) {
+          await transferFiles(JobKind.Move, source.paths, destination);
+          useLibraryStore.getState().setLibrary({ multiSelectedPaths: [] });
+          return;
+        }
+        const [moved] = await followProjectRename([source.folder], async () => [
+          await invoke<string>(Invokes.MoveFolder, { path: source.folder, destination }),
+        ]);
+        followFolderMove(source.folder, moved);
+        forgetLibraryChanges();
+      };
+      const copy = () =>
+        'paths' in source
+          ? copyFilesWithSummary(source.paths, destination)
+          : invoke(Invokes.CopyFolder, { path: source.folder, destination });
+      const run = async (work: () => Promise<unknown>, failed: ParseKeys) => {
+        await work().catch((err) => toast.error(t(failed, { err })));
+        props.refreshAllFolderTrees();
+        props.handleLibraryRefresh();
+      };
       showContextMenu(point.x, point.y, [
         {
           icon: FolderInput,
           label: t('contextMenus.folders.moveFolderHere'),
-          onClick: () =>
-            void invoke(kind === 'folder' ? Invokes.MoveFolder : Invokes.MoveFiles, params)
-              .then(props.refreshAllFolderTrees)
-              .catch((error) => toast.error(String(error))),
+          onClick: () => void run(move, 'contextMenus.toasts.failedMove'),
         },
         {
           icon: Copy,
           label: t('contextMenus.folders.copyFolderHere'),
-          onClick: () =>
-            void invoke(kind === 'folder' ? Invokes.CopyFolder : Invokes.CopyFiles, params)
-              .then(props.refreshAllFolderTrees)
-              .catch((error) => toast.error(String(error))),
+          onClick: () => void run(copy, 'contextMenus.toasts.failedCopy'),
         },
       ]);
     },

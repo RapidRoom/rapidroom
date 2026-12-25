@@ -80,6 +80,34 @@ jobs:
           cargo clippy --all-targets --all-features -- -D warnings
           cargo test --lib
 
+      # OpenVINO stays registered for the rest of a process, so this test runs on its own.
+      - name: Check that CPU sessions stay on ONNX Runtime once OpenVINO is registered
+        if: inputs.mode == 'check' && hashFiles('rapidroom/fetch-openvino.py') != ''
+        run: |
+          set -euo pipefail
+          resources="$RUNNER_TEMP/openvino-check"
+          mkdir -p "$resources/openvino-cpu"
+          python3 rapidroom/fetch-openvino.py --out "$resources/openvino-cpu/runtime" --appimagetool-out "$resources/appimagetool"
+          cd src-tauri
+          RAPIDROOM_OPENVINO_RESOURCES="$resources" cargo test --lib -- --ignored --nocapture cpu_sessions_stay_on_onnx_runtime
+
+      # Works on any processor; the log names it. Only processors that are not from Intel take this path by themselves.
+      - name: Check OpenVINO without its ONNX Runtime plugin
+        if: inputs.mode == 'check' && hashFiles('src-tauri/src/ai/rapidroom_openvino_direct.rs') != ''
+        run: |
+          set -euo pipefail
+          models="$RUNNER_TEMP/denoise-models"
+          mkdir -p "$models"
+          for file in ShadowWeightedL1.onnx ShadowWeightedL1_super_light.onnx; do
+            curl -sSfL --retry 3 -o "$models/$file" "https://github.com/rymuelle/RawForge/releases/download/onnx_v1.0.0/$file"
+          done
+          sha256sum -c <<EOF
+          76a07047a33dba3fa27330cec483b43bb57ecb1c1f10db8d979355ce110e34c9  $models/ShadowWeightedL1.onnx
+          1684f549fec52812ffacc3020bfd61c5fde610e77460fcc03b2a7003f61e60dd  $models/ShadowWeightedL1_super_light.onnx
+          EOF
+          cd src-tauri
+          RAPIDROOM_OPENVINO_RESOURCES="$RUNNER_TEMP/openvino-check" RAPIDROOM_TREE_MODELS="$models" cargo test --lib -- --ignored --nocapture openvino_without_the_plugin
+
       - name: Check terminal feature
         if: inputs.mode == 'check'
         working-directory: src-tauri

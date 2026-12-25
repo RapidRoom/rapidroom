@@ -4,6 +4,22 @@ use crate::metadata::sidecar::ImageMetadata;
 use serde_json::json;
 
 fn fingerprint(keep_metadata: bool, rating: u8, framing: Option<&InstagramFraming>) -> String {
+    let metadata = ImageMetadata {
+        meta: crate::metadata::sidecar::Meta {
+            rating,
+            rating_is_explicit: rating > 0,
+            ..Default::default()
+        },
+        ..ImageMetadata::default()
+    };
+    fingerprint_of(keep_metadata, &metadata, framing)
+}
+
+fn fingerprint_of(
+    keep_metadata: bool,
+    metadata: &ImageMetadata,
+    framing: Option<&InstagramFraming>,
+) -> String {
     let records = ExportRecords {
         file: None,
         app_version: "test".into(),
@@ -17,14 +33,6 @@ fn fingerprint(keep_metadata: bool, rating: u8, framing: Option<&InstagramFramin
         "stripGps": false
     }))
     .unwrap();
-    let metadata = ImageMetadata {
-        meta: crate::metadata::sidecar::Meta {
-            rating,
-            rating_is_explicit: rating > 0,
-            ..Default::default()
-        },
-        ..ImageMetadata::default()
-    };
     records.fingerprint(
         Path::new("/photos/source.ARW"),
         &json!({"exposure": 0.5}),
@@ -33,8 +41,46 @@ fn fingerprint(keep_metadata: bool, rating: u8, framing: Option<&InstagramFramin
         &AppSettings::default(),
         true,
         framing,
-        &ExportXmp::from_metadata(&metadata),
+        &ExportXmp::from_metadata(metadata),
     )
+}
+
+#[test]
+fn marking_a_keyword_private_makes_earlier_exports_outdated() {
+    use crate::catalog::keywords::{KeywordFlags, Node, Tree, path_key};
+    let path = vec!["Family".to_string()];
+    let with_family = |private: bool| {
+        let mut tree = Tree::default();
+        let id = path_key(&path);
+        tree.nodes.insert(
+            id.clone(),
+            Node {
+                id,
+                path: path.clone(),
+                name: path[0].clone(),
+                flags: KeywordFlags {
+                    private,
+                    ..Default::default()
+                },
+                synonyms: Vec::new(),
+                parent: None,
+                children: Vec::new(),
+            },
+        );
+        crate::metadata::xmp::rapidroom_tests::RULES
+            .with(|rules| rules.replace(Some(std::sync::Arc::new(tree))));
+        [
+            fingerprint(true, 0, None),
+            fingerprint(true, 0, None),
+            fingerprint(false, 0, None),
+        ]
+    };
+    let public = with_family(false);
+    let private = with_family(true);
+    crate::metadata::xmp::rapidroom_tests::RULES.with(|rules| rules.replace(None));
+    assert_eq!(public[0], public[1]);
+    assert_ne!(public[0], private[0]);
+    assert_eq!(public[2], private[2], "without metadata nothing changes");
 }
 
 #[test]
@@ -64,4 +110,26 @@ fn overwrite_fingerprint_covers_only_metadata_that_will_be_written() {
         fingerprint(true, 3, Some(&first)),
         fingerprint(true, 3, Some(&second))
     );
+}
+
+#[test]
+fn clearing_a_text_makes_earlier_exports_outdated() {
+    let _mode = crate::library::file_ops::card_mode_test_support::CardMode::off();
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("photo.jpg");
+    std::fs::write(&photo, []).unwrap();
+    let saved = || {
+        crate::metadata::sidecar::load_sidecar(&crate::metadata::sidecar::get_primary_sidecar_path(
+            &photo,
+        ))
+    };
+    let before = [true, false].map(|keep| fingerprint_of(keep, &saved(), None));
+    crate::catalog::iptc::set_meta_for_paths(
+        vec![photo.to_str().unwrap().to_string()],
+        serde_json::from_value(json!({ "title": "" })).unwrap(),
+    )
+    .unwrap();
+    let after = [true, false].map(|keep| fingerprint_of(keep, &saved(), None));
+    assert_ne!(before[0], after[0]);
+    assert_eq!(before[1], after[1], "without metadata nothing changes");
 }

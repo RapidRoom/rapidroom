@@ -10,9 +10,11 @@ use crate::decode::formats::{
     is_raw_file, is_supported_image_file, is_video_file, is_video_project_file,
 };
 use crate::metadata::sidecar::{
-    ImageMetadata, Meta, get_primary_sidecar_path, load_sidecar, try_load, with_sidecar_lock,
+    ImageMetadata, Meta, get_primary_sidecar_path, has_sidecar, load_sidecar, try_load,
+    with_sidecar_lock,
 };
 use fields::Fields;
+pub(crate) use rapidroom::rapidroom_writer::mark_cleared;
 use rapidroom::rapidroom_writer::{self, Outcome, Request};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
@@ -47,7 +49,8 @@ const XMP_LOCK_STRIPES: usize = 16;
 pub(crate) mod rapidroom;
 pub(crate) use rapidroom::{
     XmpPolicy, extract_xmp_label, extract_xmp_rating, is_xmp_sidecar_path,
-    load_sidecar_syncing_xmp, merge_xmp_metadata_fields, resolve_xmp_path, sync_metadata_to_xmp,
+    load_sidecar_syncing_xmp, may_have_sidecars, merge_xmp_metadata_fields, resolve_xmp_path,
+    sync_metadata_to_xmp,
 };
 static CREATE_XMP: AtomicBool = AtomicBool::new(false);
 static UPDATE_XMP: AtomicBool = AtomicBool::new(false);
@@ -303,7 +306,9 @@ pub fn derived_meta<'a>(bases: impl IntoIterator<Item = &'a serde_json::Value>) 
 fn states_meta(paths: &[PathBuf]) -> Option<Meta> {
     let states: Vec<XmpState> = paths
         .iter()
-        .filter_map(|path| index::xmp_state(path))
+        .filter_map(|path| {
+            index::xmp_state(path).or_else(|| rapidroom::state_without_catalog(path))
+        })
         .collect();
     derived_meta(states.iter().map(|state| &state.base))
 }
@@ -339,7 +344,7 @@ pub fn cleared_fields(
         return Vec::new();
     }
     let Some(recorded) = recorded_meta(source_path, sidecar_path) else {
-        return Vec::new();
+        return cleared.into_iter().map(str::to_string).collect();
     };
     let unrecorded = Fields::blank_names(&recorded);
     cleared
@@ -350,7 +355,7 @@ pub fn cleared_fields(
 }
 
 fn seeded(source: &Path, sidecar: &Path, mut metadata: ImageMetadata) -> ImageMetadata {
-    if !sidecar.exists()
+    if !has_sidecar(sidecar)
         && let Some(recorded) = recorded_meta(source, sidecar)
     {
         seed(&mut metadata, &recorded);
@@ -440,7 +445,7 @@ fn reconcile_file(source: &Path, sidecar: &Path, path: &Path, explicit: bool) ->
         let Ok(mut current) = try_load(sidecar) else {
             return Reconciled::default();
         };
-        let exists = sidecar.exists();
+        let exists = has_sidecar(sidecar);
         let base = state
             .as_ref()
             .map(|s| Fields::from_json(&s.base))

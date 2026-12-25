@@ -22,6 +22,21 @@ fn shooting_info_setting_survives_save_and_old_settings_load() {
 }
 
 #[test]
+fn a_partial_library_filter_does_not_block_saving_the_settings() {
+    let mut saved = serde_json::to_value(AppSettings::default()).unwrap();
+    for (key, value) in [
+        ("sharpnessLevel", serde_json::json!("high")),
+        ("denoiseStatus", serde_json::json!("marked")),
+        ("dateMismatch", serde_json::json!(true)),
+    ] {
+        saved["filterCriteria"] = serde_json::json!({ key: value });
+        let loaded: AppSettings = serde_json::from_value(saved.clone()).unwrap();
+        let kept = serde_json::to_value(loaded).unwrap();
+        assert_eq!(kept["filterCriteria"][key], value);
+    }
+}
+
+#[test]
 fn existing_preferences_do_not_enable_ai_control() {
     let mut saved = serde_json::to_value(AppSettings::default()).unwrap();
     saved.as_object_mut().unwrap().remove("mcpEnabled");

@@ -93,3 +93,26 @@ it('does nothing in the library view', async () => {
   await press('PageDown');
   expect(callbacks.handleImageSelect).not.toHaveBeenCalled();
 });
+
+it('Up and Down in the library grid move to the photo above or below', async () => {
+  const images = ['1', '2', '3', '4', '5'].map((name) => ({ path: `/lib/${name}.jpg` }) as ImageFile);
+  callbacks.sortedImageList = images;
+  await act(async () => root.render(<Harness />));
+  await act(async () => useUIStore.setState({ activeView: 'library' }));
+  useLibraryStore.setState({
+    libraryActivePath: '/lib/2.jpg',
+    libraryGridLayout: {
+      rows: [
+        { type: 'header' },
+        { type: 'images', images: images.slice(0, 3) },
+        { type: 'images', images: images.slice(3) },
+      ],
+      itemWidth: 200,
+      gap: 12,
+    },
+  });
+  await press('ArrowDown');
+  expect(callbacks.handleImageSelect).toHaveBeenLastCalledWith('/lib/5.jpg', false);
+  await press('ArrowUp');
+  expect(callbacks.handleImageSelect).toHaveBeenLastCalledWith('/lib/2.jpg', false);
+});

@@ -1088,7 +1088,10 @@ pub async fn generate_lut_previews(
 
         let render = resolve_render_options_from_handle(&app_handle, is_raw);
         let (source_path, _) = crate::library::sidecars::parse_virtual_path(&loaded_image.path);
-        let camera_match = default_adjustments(&source_path)[CAMERA_MATCH_KEY].take();
+        let camera_match = match crate::render::adjustment_utils::is_unedited(&source_adjustments) {
+            true => default_adjustments(&source_path)[CAMERA_MATCH_KEY].take(),
+            false => source_adjustments[CAMERA_MATCH_KEY].clone(),
+        };
 
         for request in luts {
             if LUT_PREVIEW_RUN.load(Ordering::SeqCst) != run

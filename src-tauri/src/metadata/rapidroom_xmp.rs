@@ -143,12 +143,15 @@ pub struct FolderScan {
     xmps: HashMap<OsString, PathBuf>,
     /// The stems of the raw files.
     raw_stems: HashSet<OsString>,
+    /// The stems of all `.rrdata` and `.xmp` files, in lower case: some shares ignore case.
+    sidecar_stems: HashSet<String>,
 }
 
 pub fn scan_folder_xmps(folder: &Path) -> Option<FolderScan> {
     let mut scan = FolderScan {
         xmps: HashMap::new(),
         raw_stems: HashSet::new(),
+        sidecar_stems: HashSet::new(),
     };
     for path in fs::read_dir(folder)
         .ok()?
@@ -157,13 +160,37 @@ pub fn scan_folder_xmps(folder: &Path) -> Option<FolderScan> {
         let Some(stem) = path.file_stem() else {
             continue;
         };
-        if is_xmp_sidecar_path(&path) {
+        let is_xmp = is_xmp_sidecar_path(&path);
+        if is_xmp
+            || path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("rrdata"))
+        {
+            let stem = stem.to_string_lossy().to_lowercase();
+            scan.sidecar_stems.insert(stem);
+        }
+        if is_xmp {
             scan.xmps.entry(stem.to_os_string()).or_insert(path);
         } else if crate::decode::formats::is_raw_file(&path) {
             scan.raw_stems.insert(stem.to_os_string());
         }
     }
     Some(scan)
+}
+
+/// Whether each photo of `folder` may have an `.rrdata` or `.xmp`. `None` when the folder cannot
+/// be listed.
+pub fn may_have_sidecars(folder: &Path, photos: &[&Path]) -> Option<Vec<bool>> {
+    let lower = |name: Option<&OsStr>| name.unwrap_or_default().to_string_lossy().to_lowercase();
+    with_folder_xmps(folder, |scan| {
+        photos
+            .iter()
+            .map(|photo| {
+                scan.sidecar_stems.contains(&lower(photo.file_name()))
+                    || scan.sidecar_stems.contains(&lower(photo.file_stem()))
+            })
+            .collect()
+    })
 }
 
 pub struct FolderXmps {

@@ -1,5 +1,15 @@
-{
-  "url": "https://files.pythonhosted.org/packages/08/07/f225999919f56506b603aaa3ff837ad563ab26f86906ed7fa7e5abcd849e/onnxruntime_openvino-1.24.1-cp313-cp313-manylinux_2_28_x86_64.whl",
-  "bytes": 84433183,
-  "sha256": "2c3bb73e68ac27f4891af8a595c1faf574ec68b772e6583c90a0b997a1822782"
-}
+[
+  {
+    "url": "https://files.pythonhosted.org/packages/d8/01/456c195870a76af4e035046042910b4974d52ea5a8fb268765eea14e1766/onnxruntime_ep_openvino-1.9.0-py3-none-manylinux_2_28_x86_64.whl",
+    "bytes": 53313683,
+    "sha256": "dc354a128868312a98bce8adf2540b8eb4c40190f307d55f2227d8979b28bc40",
+    "folder": "onnxruntime_ep_openvino"
+  },
+  {
+    "url": "https://files.pythonhosted.org/packages/f3/ff/3a5d14755dd0ff549544f1119981d47d4bf1f26a7dac54f79be0b1c4a283/openvino-2026.5.1-23908-cp312-cp312-manylinux_2_28_x86_64.whl",
+    "bytes": 60610081,
+    "sha256": "e5861b1d6cc8ad199fe47700a5fe30b181d33363c8ad01663ee76f414b558d00",
+    "folder": "openvino/libs",
+    "files": ["libopenvino_c.so.2651"]
+  }
+]

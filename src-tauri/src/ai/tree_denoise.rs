@@ -1,10 +1,10 @@
 //! RawForge's MIT model/preprocessing contract. Third-party notices: src-tauri/resources/raw-denoise-licenses/.
 use crate::ai::denoising::DenoiseJob;
+use crate::ai::rapidroom_denoise_session::DenoiseSession;
 use anyhow::{Result, anyhow, ensure};
 use half::f16;
 use nalgebra::{Matrix3, Vector3};
 use ort::session::{RunOptions, Session};
-use ort::value::Tensor;
 use rawler::{
     decoders::RawDecodeParams,
     rawimage::{RawImage, RawImageData, RawPhotometricInterpretation},
@@ -55,11 +55,29 @@ pub const SHARPEN: Model = Model {
 };
 #[derive(Clone)]
 pub struct ModelSession {
-    pub session: Arc<Mutex<Session>>,
+    pub session: Arc<Mutex<DenoiseSession>>,
     pub profile: String,
     /// Set when the session runs on the GPU: the model file, to build a CPU session from if the
     /// GPU fails. `None` for CPU sessions.
     pub gpu_path: Option<PathBuf>,
+    /// The same for OpenVINO without its plugin: the model file for ONNX Runtime's CPU provider.
+    pub direct_path: Option<PathBuf>,
+}
+impl ModelSession {
+    fn new(session: DenoiseSession, profile: String) -> Self {
+        Self {
+            session: Arc::new(Mutex::new(session)),
+            profile,
+            gpu_path: None,
+            direct_path: None,
+        }
+    }
+
+    /// Marks an error as this session's engine's when another engine can take over.
+    pub(super) fn engine_error(&self, error: anyhow::Error) -> anyhow::Error {
+        let replaceable = self.gpu_path.is_some() || self.direct_path.is_some();
+        crate::ai::device_fallback::engine_error(replaceable, error)
+    }
 }
 pub type Models = Vec<ModelSession>;
 
@@ -92,53 +110,92 @@ pub(super) fn session_profile(provider: &str) -> String {
         target_arch = "x86_64"
     )))]
     let bundle = "stock";
+    bundle_profile(provider, bundle)
+}
+fn bundle_profile(provider: &str, bundle: &str) -> String {
     format!("{provider}:{bundle}:{}", ort::info())
 }
 
+/// OpenVINO through ONNX Runtime's plugin on an Intel processor, called directly on others, else
+/// ONNX Runtime's own CPU provider.
 pub(super) fn model_session(path: &Path) -> Result<ModelSession> {
     #[cfg(all(
         feature = "native-openvino",
         target_os = "linux",
         target_arch = "x86_64"
     ))]
-    if crate::ai::openvino_runtime::selected() && !force_cpu_probe() {
+    if let Some((folder, fingerprint)) = crate::ai::openvino_runtime::direct()
+        && !force_cpu_probe()
+        && !crate::ai::device_fallback::DIRECT_OPENVINO.failed()
+    {
+        match crate::ai::rapidroom_openvino_direct::Session::new(folder, path, cpu_threads()) {
+            Ok(session) => {
+                log::info!(
+                    "AI denoise model {} runs on OpenVINO without the plugin",
+                    path.display()
+                );
+                // The tag of the plugin: same libraries, same settings and, wherever both ran on
+                // the same instruction set, the same bits.
+                let profile = bundle_profile("OpenVINO CPU", fingerprint);
+                let mut model = ModelSession::new(DenoiseSession::OpenVino(session), profile);
+                model.direct_path = Some(path.to_path_buf());
+                return Ok(model);
+            }
+            Err(error) => {
+                log::warn!("OpenVINO model initialization failed; using ORT CPU: {error:#}")
+            }
+        }
+        return onnx_cpu_session(path);
+    }
+    #[cfg(all(
+        feature = "native-openvino",
+        target_os = "linux",
+        target_arch = "x86_64"
+    ))]
+    if crate::ai::openvino_runtime::has_cpu() && !force_cpu_probe() {
         let accelerated = (|| {
-            crate::ai::models::session_builder()
-                .map_err(ort_anyhow)?
-                .with_execution_providers([ort::ep::OpenVINO::default()
-                    .with_device_type("CPU")
-                    .with_num_threads(cpu_threads())
-                    .with_num_streams(1)
-                    .build()
-                    .error_on_failure()])
-                .map_err(ort_anyhow)?
-                .with_intra_threads(cpu_threads())
-                .map_err(ort_anyhow)?
-                .commit_from_file(path)
-                .map_err(ort_anyhow)
+            let builder = crate::ai::models::session_builder().map_err(ort_anyhow)?;
+            crate::ai::openvino_runtime::with_openvino(
+                builder,
+                ort::memory::DeviceType::CPU,
+                // Without the hint OpenVINO computes in bf16 on processors that have it (server Xeons),
+                // and the result differs from every other computer's.
+                serde_json::json!({
+                    "INFERENCE_NUM_THREADS": cpu_threads().to_string(),
+                    "INFERENCE_PRECISION_HINT": "f32",
+                    "NUM_STREAMS": "1",
+                }),
+            )?
+            .with_intra_threads(cpu_threads())
+            .map_err(ort_anyhow)?
+            .commit_from_file(path)
+            .map_err(ort_anyhow)
         })();
         match accelerated {
             Ok(session) => {
-                return Ok(ModelSession {
-                    session: Arc::new(Mutex::new(session)),
-                    profile: session_profile("OpenVINO CPU"),
-                    gpu_path: None,
-                });
+                return Ok(ModelSession::new(
+                    DenoiseSession::OnnxRuntime(session),
+                    session_profile("OpenVINO CPU"),
+                ));
             }
             Err(error) => {
                 log::warn!("OpenVINO model initialization failed; using ORT CPU: {error}")
             }
         }
     }
-    Ok(ModelSession {
-        session: Arc::new(Mutex::new(cpu_session(path)?)),
-        profile: session_profile("CPU"),
-        gpu_path: None,
-    })
+    onnx_cpu_session(path)
 }
 
-/// The Intel GPU through the OpenVINO plugin, when the staged runtime ships it and the GPU
-/// Acceleration setting is on and the GPU has not failed this session; otherwise (or if the
+fn onnx_cpu_session(path: &Path) -> Result<ModelSession> {
+    Ok(ModelSession::new(
+        DenoiseSession::OnnxRuntime(cpu_session(path)?),
+        session_profile("CPU"),
+    ))
+}
+
+/// The Intel GPU through the OpenVINO plugin, or the graphics card through WebGPU on a computer
+/// OpenVINO does not support (an AMD processor), when the GPU Acceleration setting is on and the
+/// GPU has not failed this session; otherwise (or if the
 /// model does not compile there) the CPU choice of `model_session`. A GPU that cannot compile
 /// the model is remembered like a mid-run failure, so later models skip the attempt.
 pub(super) fn model_session_on(
@@ -151,26 +208,36 @@ pub(super) fn model_session_on(
         target_os = "linux",
         target_arch = "x86_64"
     ))]
-    if allow_gpu
-        && !crate::ai::device_fallback::OPENVINO_GPU.gpu_failed()
-        && crate::ai::openvino_runtime::gpu_plugin()
-    {
-        match openvino_gpu_session(path, precision) {
-            Ok(session) => {
-                return Ok(ModelSession {
-                    session: Arc::new(Mutex::new(session)),
-                    profile: session_profile(&format!("OpenVINO GPU {precision}")),
-                    gpu_path: Some(path.to_path_buf()),
-                });
+    if allow_gpu && !crate::ai::device_fallback::DENOISE_GPU.failed() {
+        let attempt = if crate::ai::openvino_runtime::has_gpu() {
+            let name = format!("OpenVINO GPU {precision}");
+            Some((name, openvino_gpu_session(path, precision)))
+        } else if precision == "FP32" && !crate::ai::openvino_runtime::has_cpu() {
+            // No Intel processor or graphics card. ONNX Runtime's own CPU provider is about twice as
+            // slow with Okeinla as OpenVINO was, so use the graphics card. Never the
+            // float16 TreeNet graphs: WebGPU 0.6.0 returns black tiles for them without an error.
+            crate::ai::models::webgpu_session(path)
+                .map(|session| ("WebGPU".to_string(), session.map_err(ort_anyhow)))
+        } else {
+            None
+        };
+        match attempt {
+            Some((name, Ok(session))) => {
+                log::info!("AI denoise model {} runs on {name}", path.display());
+                let session = DenoiseSession::OnnxRuntime(session);
+                let mut model = ModelSession::new(session, session_profile(&name));
+                model.gpu_path = Some(path.to_path_buf());
+                return Ok(model);
             }
-            Err(error) => {
+            Some((name, Err(error))) => {
                 let cpu = model_session(path)?;
-                // No Intel GPU, no OpenCL runtime or an unsupported graph: expected on many machines.
-                if crate::ai::device_fallback::OPENVINO_GPU.record_gpu_failure() {
-                    log::info!("OpenVINO GPU unavailable, using the CPU for AI denoise: {error:#}");
+                // No OpenCL runtime or an unsupported graph: expected on many machines.
+                if crate::ai::device_fallback::DENOISE_GPU.record_failure() {
+                    log::info!("{name} unavailable, using the CPU for AI denoise: {error:#}");
                 }
                 return Ok(cpu);
             }
+            None => {}
         }
     }
     let _ = (allow_gpu, precision);
@@ -183,51 +250,102 @@ pub(super) fn model_session_on(
     target_arch = "x86_64"
 ))]
 pub(super) fn openvino_gpu_session(path: &Path, precision: &str) -> Result<Session> {
-    crate::ai::models::session_builder()
-        .map_err(ort_anyhow)?
-        .with_execution_providers([ort::ep::OpenVINO::default()
-            .with_device_type("GPU")
-            .with_precision(precision)
-            .with_num_streams(1)
-            .build()
-            .error_on_failure()])
-        .map_err(ort_anyhow)?
-        .commit_from_file(path)
-        .map_err(ort_anyhow)
+    let builder = crate::ai::models::session_builder().map_err(ort_anyhow)?;
+    let hint = match precision {
+        "FP16" => "f16",
+        _ => "f32",
+    };
+    crate::ai::openvino_runtime::with_openvino(
+        builder,
+        ort::memory::DeviceType::GPU,
+        serde_json::json!({ "INFERENCE_PRECISION_HINT": hint, "NUM_STREAMS": "1" }),
+    )?
+    .commit_from_file(path)
+    .map_err(ort_anyhow)
 }
 
-/// CPU sessions built after a GPU failure, one per model file, shared by every later job.
-static CPU_FALLBACKS: Mutex<std::collections::BTreeMap<PathBuf, ModelSession>> =
-    Mutex::new(std::collections::BTreeMap::new());
+/// CPU sessions built after a failure, one per model file, shared by every later job. The first
+/// map is for a failed GPU, the second for a failed OpenVINO without its plugin.
+type Fallbacks = Mutex<std::collections::BTreeMap<PathBuf, ModelSession>>;
+static CPU_FALLBACKS: Fallbacks = Mutex::new(std::collections::BTreeMap::new());
+static ONNX_FALLBACKS: Fallbacks = Mutex::new(std::collections::BTreeMap::new());
 
 pub(crate) fn clear_cpu_fallbacks() {
     CPU_FALLBACKS.lock().unwrap().clear();
+    ONNX_FALLBACKS.lock().unwrap().clear();
+    crate::ai::device_fallback::DIRECT_OPENVINO.reset();
+}
+
+fn fallback(
+    sessions: &Fallbacks,
+    path: &Path,
+    build: impl FnOnce(&Path) -> Result<ModelSession>,
+) -> Result<ModelSession> {
+    if let Some(cpu) = sessions.lock().unwrap().get(path) {
+        return Ok(cpu.clone());
+    }
+    let cpu = build(path)?;
+    sessions
+        .lock()
+        .unwrap()
+        .insert(path.to_path_buf(), cpu.clone());
+    Ok(cpu)
 }
 
 /// The same model on the CPU, for a session that ran (or would run) on the GPU. CPU sessions
 /// are returned unchanged.
 pub(super) fn cpu_equivalent(session: &ModelSession) -> Result<ModelSession> {
-    let Some(path) = &session.gpu_path else {
-        return Ok(session.clone());
-    };
-    if let Some(cpu) = CPU_FALLBACKS.lock().unwrap().get(path) {
-        return Ok(cpu.clone());
+    match &session.gpu_path {
+        Some(path) => fallback(&CPU_FALLBACKS, path, model_session),
+        None => Ok(session.clone()),
     }
-    let cpu = model_session(path)?;
-    CPU_FALLBACKS
-        .lock()
-        .unwrap()
-        .insert(path.clone(), cpu.clone());
-    Ok(cpu)
 }
 
-/// A session fit to use now: a GPU session is replaced by its CPU equivalent once the GPU failed.
-pub(super) fn usable(session: ModelSession) -> Result<ModelSession> {
-    if session.gpu_path.is_some() && crate::ai::device_fallback::OPENVINO_GPU.gpu_failed() {
-        cpu_equivalent(&session)
-    } else {
-        Ok(session)
+/// The same model on ONNX Runtime's CPU provider, for a session that calls OpenVINO directly.
+/// Others are returned unchanged.
+fn onnx_equivalent(session: &ModelSession) -> Result<ModelSession> {
+    match &session.direct_path {
+        Some(path) => fallback(&ONNX_FALLBACKS, path, onnx_cpu_session),
+        None => Ok(session.clone()),
     }
+}
+
+/// A session fit to use now: one whose engine has failed since is replaced by its equivalent.
+pub(super) fn usable(mut session: ModelSession) -> Result<ModelSession> {
+    use crate::ai::device_fallback::{DENOISE_GPU, DIRECT_OPENVINO};
+    if DENOISE_GPU.failed() {
+        session = cpu_equivalent(&session)?;
+    }
+    if DIRECT_OPENVINO.failed() {
+        session = onnx_equivalent(&session)?;
+    }
+    Ok(session)
+}
+
+/// Runs a job on CPU sessions. If OpenVINO without its plugin fails, the whole job is repeated
+/// once on ONNX Runtime's CPU provider, so one result never mixes the two.
+pub(super) fn run_on_cpu<T>(
+    models: &[ModelSession],
+    what: &str,
+    job: &DenoiseJob,
+    run: impl Fn(&[ModelSession]) -> Result<T>,
+) -> Result<T> {
+    crate::ai::device_fallback::run_with_cpu_retry(
+        &crate::ai::device_fallback::DIRECT_OPENVINO,
+        models.iter().any(|model| model.direct_path.is_some()),
+        || job.is_cancelled(),
+        what,
+        |direct| {
+            if direct {
+                return run(models);
+            }
+            let onnx = models
+                .iter()
+                .map(onnx_equivalent)
+                .collect::<Result<Models>>()?;
+            run(&onnx)
+        },
+    )
 }
 
 pub(super) fn cpu_threads() -> usize {
@@ -241,6 +359,7 @@ pub(super) fn ort_anyhow(error: impl std::fmt::Display) -> anyhow::Error {
 
 pub(super) fn cpu_session(path: &Path) -> Result<Session> {
     crate::ai::models::session_builder()
+        .and_then(crate::rapidroom::runtime::on_ort_cpu)
         .map_err(ort_anyhow)?
         .with_execution_providers([ort::ep::CPU::default().build()])
         .map_err(ort_anyhow)?
@@ -604,7 +723,7 @@ fn infer(
     w: usize,
     h: usize,
     iso: u32,
-    session: &Arc<Mutex<Session>>,
+    session: &Arc<Mutex<DenoiseSession>>,
     label: &str,
     job: &DenoiseJob,
 ) -> Result<Vec<f16>> {
@@ -614,10 +733,7 @@ fn infer(
     let options = Arc::new(RunOptions::new()?);
     job.attach_run_options(options.clone())
         .map_err(anyhow::Error::msg)?;
-    let cond = Tensor::from_array((
-        [1usize, 1],
-        vec![f16::from_f32(iso.min(65535) as f32 / 6400.)].into_boxed_slice(),
-    ))?;
+    let cond = f16::from_f32(iso.min(65535) as f32 / 6400.);
     let mut output = vec![0.0f32; rgb.len()];
     for (yi, &y) in ys.starts.iter().enumerate() {
         for (xi, &x) in xs.starts.iter().enumerate() {
@@ -630,26 +746,13 @@ fn infer(
                     );
                 }
             }
-            let input = Tensor::from_array(([1usize, 3, TILE, TILE], input.into_boxed_slice()))?;
-            let tile = {
-                let mut model = session.lock().unwrap();
-                job.check().map_err(anyhow::Error::msg)?;
-                let values = match model
-                    .run_with_options(ort::inputs!["input"=>input,"cond"=>&cond], &*options)
-                {
-                    Ok(v) => v,
-                    Err(e) => {
-                        job.check().map_err(anyhow::Error::msg)?;
-                        return Err(e.into());
-                    }
-                };
-                let (shape, values) = values["output"].try_extract_tensor::<f16>()?;
-                ensure!(
-                    shape.as_ref() == [1, 3, TILE as i64, TILE as i64],
-                    "Unexpected TreeNet output shape"
-                );
-                values.to_vec()
-            };
+            // The three models share these inputs, in this order: `input` and `cond`.
+            let inputs = vec![(vec![1, 3, TILE, TILE], input), (vec![1, 1], vec![cond])];
+            let (shape, tile) = session.lock().unwrap().run(inputs, &options, job)?;
+            ensure!(
+                shape == [1, 3, TILE as i64, TILE as i64],
+                "Unexpected TreeNet output shape"
+            );
             ensure!(
                 tile.iter().all(|v| v.is_finite()),
                 "TreeNet returned nonfinite pixels"
@@ -747,7 +850,7 @@ pub(super) fn cache_hit(dir: &Path, key: &str) -> Option<PathBuf> {
     (blake3::hash(&bytes).to_hex().as_str() == record.hash).then_some(path)
 }
 /// Best and Fast write `Uncompressed`; their DNGs must stay byte-identical.
-pub(super) fn write_dng(
+pub(crate) fn write_dng(
     path: &Path,
     raw: &RawImage,
     metadata: &rawler::decoders::RawMetadata,
@@ -845,7 +948,7 @@ pub fn cached_sensor(
     let root = app.path().app_cache_dir()?.join("raw-denoise");
     let on_gpu = models.iter().any(|m| m.gpu_path.is_some());
     crate::ai::device_fallback::run_with_cpu_retry(
-        &crate::ai::device_fallback::OPENVINO_GPU,
+        &crate::ai::device_fallback::DENOISE_GPU,
         on_gpu,
         || job.check().is_err(),
         "AI raw denoise",
@@ -857,7 +960,9 @@ pub fn cached_sensor(
                 .iter()
                 .map(cpu_equivalent)
                 .collect::<Result<Models>>()?;
-            cached_sensor_at(bytes, &root, fast, sharpen, &cpu, job)
+            run_on_cpu(&cpu, "AI raw denoise", job, |models| {
+                cached_sensor_at(bytes, &root, fast, sharpen, models, job)
+            })
         },
     )
 }
@@ -866,7 +971,7 @@ fn cached_sensor_at(
     root: &Path,
     fast: bool,
     sharpen: bool,
-    models: &Models,
+    models: &[ModelSession],
     job: &DenoiseJob,
 ) -> Result<PathBuf> {
     job.check().map_err(anyhow::Error::msg)?;
@@ -915,7 +1020,7 @@ fn cached_sensor_at(
             if i == 0 { "Denoising" } else { "Sharpening" },
             job,
         )
-        .map_err(|e| crate::ai::device_fallback::gpu_error(model.gpu_path.is_some(), e))?;
+        .map_err(|e| model.engine_error(e))?;
     }
     restore_sensor(&mut raw, a, &matrix, rgb, job)?;
     job.check().map_err(anyhow::Error::msg)?;
@@ -948,6 +1053,15 @@ fn cached_sensor_at(
     evict(root, &cached);
     Ok(cached.join("sensor.dng"))
 }
+
+#[cfg(all(
+    test,
+    feature = "native-openvino",
+    target_os = "linux",
+    target_arch = "x86_64"
+))]
+#[path = "rapidroom_tree_denoise_direct_tests.rs"]
+mod direct_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1238,7 +1352,7 @@ mod tests {
         let root = PathBuf::from(std::env::var("RAPIDROOM_TREE_MODELS").unwrap());
         let input = vec![f16::from_f32(0.2); 3 * TILE * TILE];
         for model in [&BEST, &FAST, &SHARPEN] {
-            let session = Arc::new(Mutex::new(cpu_session(&root.join(model.file)).unwrap()));
+            let session = onnx_cpu_session(&root.join(model.file)).unwrap().session;
             let output = infer(
                 &input,
                 TILE,
@@ -1281,14 +1395,14 @@ mod tests {
         let mut timings = Vec::new();
         for threads in [1, 2, 4, 8] {
             for model in [&FAST, &BEST, &SHARPEN] {
-                let session = Arc::new(Mutex::new(
+                let session = Arc::new(Mutex::new(DenoiseSession::OnnxRuntime(
                     crate::ai::models::session_builder()
                         .unwrap()
                         .with_intra_threads(threads)
                         .unwrap()
                         .commit_from_file(root.join(model.file))
                         .unwrap(),
-                ));
+                )));
                 let job = DenoiseJob::testing();
                 infer(&input, TILE, TILE, 12800, &session, model.name, &job).unwrap();
                 let start = std::time::Instant::now();
@@ -1317,10 +1431,11 @@ mod tests {
             target_arch = "x86_64"
         ))]
         if let Some(resources) = std::env::var_os("RAPIDROOM_OPENVINO_RESOURCES") {
-            let core = crate::ai::openvino_runtime::configure(Path::new(&resources))
-                .expect("verified runtime");
-            // Load this runtime before session_builder creates the one environment.
-            ort::init_from(&core).unwrap();
+            crate::ai::openvino_runtime::configure(Path::new(&resources));
+            assert!(
+                crate::ai::openvino_runtime::has_cpu()
+                    || crate::ai::openvino_runtime::direct().is_some()
+            );
         }
 
         let source = std::env::var("RAPIDROOM_TREE_RAW").unwrap();
@@ -1341,7 +1456,7 @@ mod tests {
         let models = wanted
             .into_iter()
             .map(|m| model_session(&root.join(m.file)).unwrap())
-            .collect();
+            .collect::<Models>();
         let job = DenoiseJob::testing();
         let started = std::time::Instant::now();
         let path = cached_sensor_at(&bytes, cache.path(), fast, sharpen, &models, &job).unwrap();

@@ -1,0 +1,12 @@
+{
+  "id": "632-scanner-header-reads",
+  "title": "Indexing a network folder reads each photo's EXIF without downloading the whole file",
+  "category": "performance",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The library scanner, the EXIF lookup for photos not indexed yet and the EXIF fill-in on metadata edits read the whole file from a network share. They now use the ranged reader, which parses with the same code. Growing header prefixes fetch nothing twice; CR3 still needs the whole file. A photo that could not be read is no longer stored as one without EXIF or with a fingerprint of part of the file: the next scan reads it again. A metadata edit on an unread photo now saves nothing and reports it, and a failed re-read no longer marks an old EXIF snapshot as current."
+}

@@ -1,0 +1,14 @@
+{
+  "id": "924-translate-own-texts",
+  "title": "RapidRoom's own texts are translated in all 20 languages",
+  "category": "feature",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "All of RapidRoom's own texts are translated in all 20 languages. An AI translated them and no native speaker has read them.",
+  "notes": "About 12,700 texts that were still English or an older English wording, translated by AI and checked by a second AI pass. Eleven texts that called the app RapidRAW say RapidRoom now."
+}

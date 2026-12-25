@@ -3,8 +3,10 @@ import {
   restoreLibraryMetadata,
   showFilterExitUndo,
   snapshotLibraryMetadata,
+  stepSnapshot,
+  type StepSnapshot,
 } from '../utils/filterExitUndo';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   applyKeywordChange,
   hasKeyword,
@@ -44,6 +46,7 @@ import {
 } from '../utils/libraryMetadataWrites';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { getGroupingMode } from '../utils/groupingMode';
+import { runWhenRead, valuesRead } from '../utils/rapidroom/pendingValues';
 import { forgetLibraryChange, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 
 const resolveTargetPaths = (paths?: string[], exact = false) => {
@@ -110,14 +113,15 @@ export const clearLibrarySelection = () => {
 };
 
 function trackMetadataExit(paths: string[]) {
-  let metadata = snapshotLibraryMetadata(paths);
+  let metadata: StepSnapshot = new Map();
   let hiddenPaths: string[] = [];
   const visiblePaths = () => new Set(computeCurrentSortedLibrary().map((image) => image.path));
   return {
     capture: (apply: () => () => void) => {
-      metadata = snapshotLibraryMetadata(paths);
+      const values = snapshotLibraryMetadata(paths);
       const before = visiblePaths();
       const undo = apply();
+      metadata = stepSnapshot(values, snapshotLibraryMetadata(paths));
       const after = visiblePaths();
       hiddenPaths = paths.filter((path) => before.has(path) && !after.has(path));
       return undo;
@@ -126,13 +130,9 @@ function trackMetadataExit(paths: string[]) {
   };
 }
 
-const recordMetadataChange = (label: string, before: ReturnType<typeof snapshotLibraryMetadata>) => {
-  const after = snapshotLibraryMetadata([...before.keys()]);
-  const changed = [...after].some(([path, value]) => {
-    const previous = before.get(path);
-    return previous?.rating !== value.rating || previous.flag !== value.flag || previous.color !== value.color;
-  });
-  if (!changed) return null;
+const recordMetadataChange = (label: string, before: StepSnapshot) => {
+  if (![...before.values()].some(({ changed }) => changed.length > 0)) return null;
+  const after = stepSnapshot(snapshotLibraryMetadata([...before.keys()]), before);
   const change: LibraryChange = {
     label,
     undo: () => restoreLibraryMetadata(before),
@@ -225,6 +225,20 @@ const applyWithAutoAdvance = (changedPaths: string[], apply: () => void) => {
   if (onSaved) afterPendingLibraryMetadataWrites(onSaved);
 };
 
+type ValueAction<V, O> = (value: V, paths?: string[], option?: O) => void;
+
+/** Toggling and undo start from the photos' values, so `action` waits until they were read. */
+const afterValues =
+  <V, O>(action: ValueAction<V, O>, lead?: () => string | null | undefined): ValueAction<V, O> =>
+  (value, paths, option) => {
+    const { selectedPaths, expandedPaths, applyToStack } = resolveTargetPaths(paths);
+    const first = paths ? null : lead?.();
+    const targets = [...selectedPaths].sort((a, b) => Number(b === first) - Number(a === first));
+    // Which photos share a stack is one of the values.
+    const waits = runWhenRead(applyToStack ? undefined : expandedPaths, () => action(value, targets, option));
+    if (!waits) action(value, paths, option);
+  };
+
 export function useLibraryActions(handleImageSelect?: (path: string, openInEditor?: boolean) => void) {
   const handleRate = useCallback((newRating: number, paths?: string[], toggle = true) => {
     if (!guardOfflineCommand(Invokes.SetRatingForPaths)) return;
@@ -240,6 +254,8 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const exit = trackMetadataExit(pathsToRate);
     let change: LibraryChange | null = null;
     enqueueLibraryMetadataWrite({
+      paths: pathsToRate,
+      values: { rating: finalRating },
       apply: () =>
         exit.capture(() => {
           const previous = useLibraryStore.getState();
@@ -298,6 +314,8 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const exit = trackMetadataExit(expandedPaths);
     let change: LibraryChange | null = null;
     enqueueLibraryMetadataWrite({
+      paths: expandedPaths,
+      values: { flag },
       apply: () =>
         exit.capture(() => {
           const { imageList: previous } = useLibraryStore.getState();
@@ -359,6 +377,8 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const exit = trackMetadataExit(pathsToUpdate);
     let change: LibraryChange | null = null;
     enqueueLibraryMetadataWrite({
+      paths: pathsToUpdate,
+      values: { color: finalColor },
       apply: () =>
         exit.capture(() => {
           const pathSet = new Set(pathsToUpdate);
@@ -791,13 +811,23 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     }
   }, []);
 
+  const waiting = useMemo(
+    () => ({
+      handleRate: afterValues(handleRate),
+      handleSetFlag: afterValues(handleSetFlag),
+      handleToggleFlag: afterValues(handleToggleFlag),
+      handleSetColorLabel: afterValues(
+        handleSetColorLabel,
+        () => photoEditorImage()?.path || useLibraryStore.getState().libraryActivePath,
+      ),
+    }),
+    [handleRate, handleSetFlag, handleToggleFlag, handleSetColorLabel],
+  );
+
   return {
     handleKeywordsChanged: (paths: string[], change: KeywordChange) =>
       editKeywords(resolveTargetPaths(paths).expandedPaths, change),
-    handleRate,
-    handleSetFlag,
-    handleToggleFlag,
-    handleSetColorLabel,
+    ...waiting,
     handleTagsChanged,
     handleUpdateExif,
     handleClearSelection,
@@ -845,6 +875,7 @@ const revertKeywordWrites = (written: KeywordWrite[], images: Map<string, ImageF
   });
 
 export const writeKeywordBatch = async (writes: KeywordWrite[]) => {
+  if (!(await valuesRead(writes.flatMap(({ paths }) => paths)))) return false;
   const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
   const commands = writes.flatMap(({ paths, change: requested, fromAi }): KeywordWrite[] => {
     const change = resolveChange(requested);
@@ -926,6 +957,7 @@ export const editKeywords = async (paths: string[], change: KeywordChange, notif
     return false;
   const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
   const targets = expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping);
+  if (!(await valuesRead(targets))) return false;
   const { apply, revert, count } = keywordEdit(targets, change);
   if (apply.length === 0) return true;
   const isAdd = (change.add?.length ?? 0) > 0;

@@ -39,6 +39,7 @@ import type { ImageDimensions } from './useImageRenderSize';
 import { getImmichAlbumImages, isImmichAlbumId } from '../utils/immichApi';
 import { mergeExifChunkIntoLibrary, useRapidRoomNavigation } from './useRapidRoomNavigation';
 import { normalizeFolderListing } from '../utils/folderListing';
+import { keepLibraryMetadataWrites } from '../utils/libraryMetadataWrites';
 import { guardOfflineCommand, isOfflineBrowsing } from '../utils/offlinePolicy';
 import { applySmartAlbumRules, parseSmartAlbumRules } from '../utils/smartAlbums';
 import { isClassicPreset } from '../utils/rapidroom/classicPreset';
@@ -163,6 +164,7 @@ const loadExifForImages = async (
     return;
   }
   if (isExifSortActive) {
+    const startedAt = performance.now();
     if (!readOnly) Object.assign(knownSortValues, await readSortValues(paths.filter((path) => !knownSortValues[path])));
     if (!isCurrent()) return;
     for (let i = 0; i < paths.length; i += EXIF_CHUNK_SIZE) {
@@ -180,7 +182,7 @@ const loadExifForImages = async (
     }
 
     if (!isCurrent()) return;
-    setLibrary(listedPhotos(files, knownExif, knownSortValues));
+    setLibrary(listedPhotos(keepLibraryMetadataWrites(files, startedAt), knownExif, knownSortValues));
   } else {
     setLibrary(listedPhotos(files, knownExif, knownSortValues));
 
@@ -665,13 +667,16 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
           libraryViewMode === LibraryViewMode.Recursive ? Invokes.ListImagesRecursive : Invokes.ListImagesInDir;
 
         let listing: FolderListing;
+        const listedAt = performance.now();
         if (preloadedImages) {
           listing = normalizeFolderListing(preloadedImages);
         } else {
-          listing = normalizeFolderListing(await invoke<FolderListing | ImageFile[]>(command, { path }));
+          listing = normalizeFolderListing(
+            await invoke<FolderListing | ImageFile[]>(command, { path, allowPending: true }),
+          );
           if (!isCurrentRequest() || useLibraryStore.getState().currentFolderPath !== path) return;
         }
-        const files = listing.images;
+        const files = keepLibraryMetadataWrites(listing.images, listedAt);
         if (keptOffline && !listing.offline) {
           // Back online: thumbnails marked as handled from the cache must be requested again,
           // and files replaced while offline need fresh ones.
@@ -765,7 +770,8 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
 
       try {
         const view = libraryViewFor(albumId);
-        const files: ImageFile[] = smartRules
+        const listedAt = performance.now();
+        const listed: ImageFile[] = smartRules
           ? await invoke(Invokes.ListSmartAlbumImages, {
               path: smartRules.scope.path,
               recursive: smartRules.scope.recursive !== false,
@@ -776,6 +782,7 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
               ? await invoke(Invokes.LibraryList, { view })
               : await invoke(Invokes.GetAlbumImages, { paths: imagePaths, readOnly });
         if (!isCurrentAlbum()) return true;
+        const files = keepLibraryMetadataWrites(listed, listedAt);
 
         if (!smartRules && imagePaths.length > 0 && files.length === 0) {
           toast.warning(i18n.t('contextMenus.toasts.albumFilesUnreachable'));

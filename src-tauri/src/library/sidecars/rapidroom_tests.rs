@@ -96,6 +96,18 @@ mod batch_analysis_publication_tests {
     }
 
     #[test]
+    fn auto_adjust_keeps_values_that_only_the_xmp_has() {
+        crate::metadata::xmp::rapidroom_tests::seed::assert_writer_keeps_xmp_values(|p| {
+            let snapshot = snapshot_analysis_sidecar(&p.sidecar).unwrap();
+            let source_hash = blake3::hash(&fs::read(&p.photo).unwrap());
+            let mut analyzed: ImageMetadata = serde_json::from_value(snapshot.clone()).unwrap();
+            analyzed.adjustments = json!({"exposure": 1});
+            publish_analyzed_adjustments(&p.sidecar, &p.photo, source_hash, &snapshot, analyzed)
+                .unwrap();
+        });
+    }
+
+    #[test]
     fn publication_updates_the_catalog_edited_flag() {
         let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
         let directory = tempfile::tempdir().unwrap();
@@ -1494,8 +1506,8 @@ mod lens_params_tests {
         assert_eq!(actual["lensModel"], explicit["lensModel"]);
         assert_eq!(actual["lensCorrectionMode"], "auto");
         assert_eq!(explicit["lensCorrectionMode"], "auto");
-        assert_eq!(actual["cameraLensCorrectionVersion"], 1);
-        assert_eq!(explicit["cameraLensCorrectionVersion"], 1);
+        assert_eq!(actual["cameraLensCorrectionVersion"], 2);
+        assert_eq!(explicit["cameraLensCorrectionVersion"], 2);
         assert!(actual["lensDistortionParams"].is_null());
         assert!(explicit["lensDistortionParams"].is_null());
     }
@@ -1682,7 +1694,7 @@ mod lens_params_tests {
         assert_eq!(second.metadata.adjustments["lensTcaEnabled"], false);
         assert_eq!(
             second.metadata.adjustments["cameraLensCorrectionVersion"],
-            1
+            2
         );
     }
 
@@ -1814,7 +1826,7 @@ mod lens_params_tests {
         );
         assert_eq!(modern["lensDistortionParams"]["k1"], 1.25);
         assert_eq!(modern["lensVignetteAmount"], 25.0);
-        assert_eq!(modern["cameraLensCorrectionVersion"], 1);
+        assert_eq!(modern["cameraLensCorrectionVersion"], 2);
         assert_eq!(modern["lensDistortionAmount"], 40.0);
 
         let legacy = rewrite(
@@ -2362,12 +2374,9 @@ mod lens_policy_version_tests {
                 assert_eq!(recipe["lensCorrectionMode"], "manual");
                 assert_eq!(recipe["contrast"], 20);
                 assert!(recipe.get("cameraLensCorrectionVersion").is_none());
-            } else if explicit_lens {
+            } else if explicit_lens || enabled {
                 assert_eq!(recipe["lensCorrectionMode"], "auto");
-                assert_eq!(recipe["cameraLensCorrectionVersion"], 0);
-            } else if enabled {
-                assert_eq!(recipe["lensCorrectionMode"], "auto");
-                assert_eq!(recipe["cameraLensCorrectionVersion"], 1);
+                assert_eq!(recipe["cameraLensCorrectionVersion"], 2);
             } else {
                 assert!(recipe.get("lensCorrectionMode").is_none());
                 assert!(recipe.get("cameraLensCorrectionVersion").is_none());
@@ -2501,6 +2510,21 @@ mod photo_stack_virtual_copy_tests {
     }
 
     #[test]
+    fn a_virtual_copy_can_be_copied_when_the_originals_sidecar_is_damaged() {
+        let _mode = CardMode::off();
+        let f = folders();
+        let photo = f.library.join("one.jpg");
+        fs::write(&photo, b"fixture").unwrap();
+        let first = create_virtual_copy_on_disk(photo.to_str().unwrap()).unwrap();
+        let (_, original) = parse_virtual_path(&photo.to_string_lossy());
+        fs::write(&original, b"{damaged").unwrap();
+        let second = create_virtual_copy_on_disk(&first).unwrap();
+        assert_ne!(first, second);
+        assert!(parse_virtual_path(&second).1.is_file());
+        assert_eq!(fs::read(&original).unwrap(), b"{damaged");
+    }
+
+    #[test]
     fn whole_stack_metadata_keeps_virtual_paths_in_single_and_mixed_selections() {
         let _mode = CardMode::off();
         let f = folders();
@@ -2572,7 +2596,7 @@ mod explicit_auto_lens_readonly_tests {
         let sidecar_modified = sidecar.metadata().unwrap().modified().unwrap();
         let patch = resolve_auto_lens_query(&source, &sidecar, None, false).adjustments;
         assert_eq!(patch["lensCorrectionMode"], "auto");
-        assert_eq!(patch["cameraLensCorrectionVersion"], 1);
+        assert_eq!(patch["cameraLensCorrectionVersion"], 2);
         assert!(patch.get("exposure").is_none());
         assert!(patch.get("lensDistortionAmount").is_none());
         assert_eq!(std::fs::read(&source).unwrap(), source_bytes);
@@ -2756,3 +2780,6 @@ fn lightroom_uuid_sidecars_list_under_their_source_photo() {
         Some(("trip.v2.ARW.jpg", None))
     );
 }
+
+#[path = "rapidroom_outside_change_tests.rs"]
+mod outside_change_tests;

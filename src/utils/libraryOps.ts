@@ -25,10 +25,13 @@ import { loadKeywordTree, useOrganizeStore } from '../store/useOrganizeStore';
 import { transferFiles } from '../hooks/useFileOperations';
 import { refreshLibrarySearch } from '../hooks/useSortedLibrary';
 import { trashOrAskPermanent, type DeleteOutcome } from './permanentDelete';
+import { showTransferSummary, type TransferSummary } from './fileTransfers';
 import { writeKeywords } from '../hooks/useLibraryActions';
 import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
+import { noteLibraryMetadataSaved } from './libraryMetadataWrites';
 import { offerLibraryUndo, recordLibraryChange } from './libraryUndo';
+import { valuesRead } from './rapidroom/pendingValues';
 
 export const reportLibraryError = (err: unknown) => {
   console.error(err);
@@ -246,12 +249,11 @@ const refreshKeywordData = async () => {
 };
 
 export const assignKeyword = async (paths: string[], keyword: KeywordPath) => {
-  const { imageList } = useLibraryStore.getState();
   const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
-  const images = new Map(imageList.map((image) => [image.path, image]));
-  const targets = expandGroupedPaths(imageList, paths, grouping).filter(
-    (path) => !hasKeyword(keywordsOf(images.get(path)), keyword),
-  );
+  const wanted = expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping);
+  if (!(await valuesRead(wanted))) return;
+  const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
+  const targets = wanted.filter((path) => !hasKeyword(keywordsOf(images.get(path)), keyword));
   if (targets.length === 0) return;
   await undoable(
     i18n.t('library.navigator.actions.assignKeyword', { count: targets.length, name: keyword[keyword.length - 1] }),
@@ -385,7 +387,7 @@ const refreshFolders = async () => {
   await refreshOpenList();
 };
 
-const followFolderMove = (from: string, to: string) => {
+export const followFolderMove = (from: string, to: string) => {
   const { currentFolderPath, expandedFolders, setLibrary } = useLibraryStore.getState();
   setLibrary({
     expandedFolders: new Set([...expandedFolders].map((path) => relocatedPath(path, from, to))),
@@ -488,10 +490,14 @@ export const copyFilesInto = async (paths: string[], destination: string) => {
     (path) => !samePath(parentFolder(path), destination),
   );
   if (sources.length === 0) return;
-  const copies = sources.map((path) => joinPath(destination, baseName(path)));
+  let created: string[] = [];
   const copy = async () => {
-    await transferFiles(JobKind.Copy, sources, destination);
+    const summary = (await transferFiles(JobKind.Copy, sources, destination)) as TransferSummary | never[];
+    if (Array.isArray(summary)) return false;
+    created = summary.created;
+    if (summary.failed > 0 || created.length === 0) showTransferSummary(summary, 'copy');
     await refreshFolders();
+    return created.length > 0;
   };
   await undoable(
     i18n.t('library.navigator.actions.copyFiles', { count: sources.length, name: baseName(destination) }),
@@ -499,7 +505,7 @@ export const copyFilesInto = async (paths: string[], destination: string) => {
     async () => {
       const result = await trashOrAskPermanent(
         'files',
-        () => invoke<DeleteOutcome>(Invokes.DeleteFilesFromDisk, { paths: copies }),
+        () => invoke<DeleteOutcome>(Invokes.DeleteFilesFromDisk, { paths: created }),
         (outcome) =>
           invoke('delete_files_permanently', {
             files: outcome.notTrashed,
@@ -626,7 +632,10 @@ export const rescanFolder = (path: string) =>
 const writeFlags = async (changes: Array<{ path: string; flag: ImageFlag | null }>) => {
   const groups = new Map<ImageFlag | null, string[]>();
   changes.forEach(({ path, flag }) => groups.set(flag, [...(groups.get(flag) ?? []), path]));
-  for (const [flag, paths] of groups) await invoke(Invokes.SetFlagForPaths, { paths, flag });
+  for (const [flag, paths] of groups) {
+    await invoke(Invokes.SetFlagForPaths, { paths, flag });
+    noteLibraryMetadataSaved({ paths, values: { flag } });
+  }
   const flags = new Map(changes.map(({ path, flag }) => [path, flag]));
   useLibraryStore.getState().setLibrary((state) => ({
     imageList: state.imageList.map((image) =>
@@ -635,7 +644,8 @@ const writeFlags = async (changes: Array<{ path: string; flag: ImageFlag | null 
   }));
 };
 
-export const setPhotoFlags = (changes: Array<{ path: string; flag: ImageFlag | null }>, label: string) => {
+export const setPhotoFlags = async (changes: Array<{ path: string; flag: ImageFlag | null }>, label: string) => {
+  if (!(await valuesRead(changes.map(({ path }) => path)))) return false;
   const { imageList } = useLibraryStore.getState();
   const before = changes.map(({ path }) => ({
     path,

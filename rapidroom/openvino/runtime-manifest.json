@@ -1,19 +1,17 @@
 {
   "schema": 1,
   "platform": "linux-x86_64",
-  "ort": "1.24.1",
-  "openvino": "2025.4.1",
-  "source_distribution": "onnxruntime-openvino==1.24.1",
+  "plugin": "1.9.0",
+  "openvino": "2026.5.1",
+  "source_distribution": "onnxruntime-ep-openvino==1.9.0, openvino==2026.5.1 (libopenvino_c.so.2651 only)",
   "files": [
     {
-      "file": "libonnxruntime.so.1.24.1",
-      "bytes": 31260360,
-      "sha256": "a88c790b82c5bdfd4740ebe3018e52009851097f97fbd9e5e3fd3249fcdb9ed7",
+      "file": "libonnxruntime_providers_openvino_plugin.so",
+      "bytes": 3167024,
+      "sha256": "6814ec33ef1d75f04bda4773ab6787fa7d2c7241fe29abbf48ad8371f2856c18",
       "needed": [
-        "libdl.so.2",
-        "librt.so.1",
-        "libz.so.1",
-        "libpthread.so.0",
+        "libopenvino_onnx_frontend.so.2651",
+        "libopenvino.so.2651",
         "libstdc++.so.6",
         "libm.so.6",
         "libgcc_s.so.1",
@@ -23,34 +21,9 @@
       "rpath": ["$ORIGIN"]
     },
     {
-      "file": "libonnxruntime_providers_shared.so",
-      "bytes": 15776,
-      "sha256": "5e02c1ff90e7d71365264dbb6767c00f04a8b57a96cddbc0085c61fa1393250d",
-      "needed": ["libstdc++.so.6", "libm.so.6", "libgcc_s.so.1", "libc.so.6"],
-      "rpath": []
-    },
-    {
-      "file": "libonnxruntime_providers_openvino.so",
-      "bytes": 2000856,
-      "sha256": "288a362f90a6daced2c9c017d1419d80d2505751d4349f6499652f7e4d5ce53f",
-      "needed": [
-        "libopenvino_onnx_frontend.so.2541",
-        "libopenvino.so.2541",
-        "librt.so.1",
-        "libpthread.so.0",
-        "libz.so.1",
-        "libstdc++.so.6",
-        "libm.so.6",
-        "libgcc_s.so.1",
-        "libc.so.6",
-        "ld-linux-x86-64.so.2"
-      ],
-      "rpath": ["$ORIGIN"]
-    },
-    {
-      "file": "libopenvino.so.2541",
-      "bytes": 25284089,
-      "sha256": "ac9634b715a242a61644c77bc38f17508fe73f517e418027e2410f4bee004943",
+      "file": "libopenvino.so.2651",
+      "bytes": 21222257,
+      "sha256": "7c32343688a46f35e9b21ce2e5d5c9cce204a34c977f283b7f4dc059a0b18d33",
       "needed": [
         "libdl.so.2",
         "libtbb.so.12",
@@ -64,12 +37,36 @@
       "rpath": ["$ORIGIN"]
     },
     {
+      "file": "libopenvino_c.so.2651",
+      "bytes": 377545,
+      "sha256": "292263e1fd8720be5666174cc09bbfd2d1a84b2fdb372312c3187b3da78a75d0",
+      "needed": ["libopenvino.so.2651", "libdl.so.2", "libstdc++.so.6", "libm.so.6", "libgcc_s.so.1", "libc.so.6"],
+      "rpath": ["$ORIGIN"]
+    },
+    {
+      "file": "libopenvino_onnx_frontend.so.2651",
+      "bytes": 6938201,
+      "sha256": "e733c8014222bb06b177d73056976b9e97991917a16b37d01d54968e85f8def4",
+      "needed": [
+        "libopenvino.so.2651",
+        "librt.so.1",
+        "libdl.so.2",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libpthread.so.0",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ],
+      "rpath": ["$ORIGIN"]
+    },
+    {
       "file": "libopenvino_intel_cpu_plugin.so",
-      "bytes": 67008289,
-      "sha256": "034df890550ae9199fe5f8608c0df8fd0fe355f303bad56bea10bae14c14c3cb",
+      "bytes": 66521233,
+      "sha256": "89986183ada4a0c68fadef464e09d81b4de34b1b6040c10e76dea16d9444a008",
       "needed": [
         "libdl.so.2",
-        "libopenvino.so.2541",
+        "libopenvino.so.2651",
         "libtbb.so.12",
         "libstdc++.so.6",
         "libm.so.6",
@@ -82,11 +79,11 @@
     },
     {
       "file": "libopenvino_intel_gpu_plugin.so",
-      "bytes": 18158505,
-      "sha256": "5575d03f4a168b257461b83089bc2d0ae7a41ebc1b5ab6b591d26f09c4a3635e",
+      "bytes": 39652905,
+      "sha256": "a94e0627c7f3353ab2b92f4a2ad18f3db3b6f0960b56597dfd1cf478778fa43e",
       "needed": [
-        "libopenvino.so.2541",
         "libOpenCL.so.1",
+        "libopenvino.so.2651",
         "libpthread.so.0",
         "libtbb.so.12",
         "libdl.so.2",
@@ -99,25 +96,9 @@
       "rpath": ["$ORIGIN"]
     },
     {
-      "file": "libopenvino_onnx_frontend.so.2541",
-      "bytes": 7006249,
-      "sha256": "f426710881d8c1a01d5ed6d7eaa076d923b19983d3ab3a18bb19d25dba7d8923",
-      "needed": [
-        "libopenvino.so.2541",
-        "libdl.so.2",
-        "libstdc++.so.6",
-        "libm.so.6",
-        "libgcc_s.so.1",
-        "libpthread.so.0",
-        "libc.so.6",
-        "ld-linux-x86-64.so.2"
-      ],
-      "rpath": ["$ORIGIN"]
-    },
-    {
       "file": "libtbb.so.12",
-      "bytes": 367649,
-      "sha256": "6781dc6aa8b2ca237d0164258e70266a44667756c02a9a039782ec1d1a67b653",
+      "bytes": 369313,
+      "sha256": "ac9518497a4f2cb6729792730f145ee58367316031511923fef263c9ac81ca61",
       "needed": [
         "libdl.so.2",
         "libstdc++.so.6",
@@ -130,22 +111,16 @@
       "rpath": ["$ORIGIN"]
     },
     {
-      "file": "libtbbmalloc.so",
-      "bytes": 158129,
-      "sha256": "d7166b1e54c17d8f25be63e22fc2366bbe7b1b8cc3a7ea629dea59caeba9c020",
+      "file": "libtbbmalloc.so.2",
+      "bytes": 159729,
+      "sha256": "0cccbdb4783bf190da19b34540fb7f749b0955ec1982d7ac8e5f398365399895",
       "needed": ["libdl.so.2", "libpthread.so.0", "libc.so.6"],
       "rpath": ["$ORIGIN"]
     }
   ],
-  "aliases": {
-    "libonnxruntime.so.1": "libonnxruntime.so.1.24.1",
-    "libopenvino.so": "libopenvino.so.2541",
-    "libopenvino_onnx_frontend.so": "libopenvino_onnx_frontend.so.2541",
-    "libtbb.so": "libtbb.so.12",
-    "libtbbmalloc.so.2": "libtbbmalloc.so"
-  },
-  "bytes_unique": 151259902,
-  "openvino_source_commit": "82bbf0292c5bd490bc25a383e63d6461d3ee05c5",
+  "aliases": {},
+  "bytes_unique": 138408207,
+  "openvino_source_commit": "ab249a03430353404a8946c3dca889f7a469d78f",
   "notices": [
     {
       "file": "ONNXRuntime-MIT.txt",
@@ -169,14 +144,24 @@
     },
     {
       "file": "OpenVINO-onetbb-third-party-programs.txt",
-      "bytes": 46980,
-      "sha256": "c775ef5f682d9eb1abba56c3ea58b521e4b0ad2dc435e79d3f4fac49c65f3b4a"
+      "bytes": 46979,
+      "sha256": "b10997cc50652ba6ab365e3bc43e13057681cd4a56533b46171529bd249749f3"
+    },
+    {
+      "file": "OpenVINO-plugin-MIT.txt",
+      "bytes": 1069,
+      "sha256": "7d52740ffc5194d8baaa65c30b138a6560e573e6cc87d8d7c1cc655018a1063a"
+    },
+    {
+      "file": "OpenVINO-plugin-third-party-programs.txt",
+      "bytes": 13680,
+      "sha256": "cf1dc931aee305019c370a5e6398040e43afa8e22664118710f8b0e13c02de0c"
     },
     {
       "file": "OpenVINO-runtime-third-party-programs.txt",
-      "bytes": 98131,
-      "sha256": "7a8dce1367db91f163881aac0476e6e565dd47a22601ce58f4dc883c78cdb8e5"
+      "bytes": 120451,
+      "sha256": "caf4040a8c3043c9fdc7638ccc61078b40ce623e69e3bcd2bc544ae70a368b2f"
     }
   ],
-  "binary_fingerprint": "3ea821b062a81e9731b760190fdb1542be8ae668cb9771a01089c6b553f35507"
+  "binary_fingerprint": "df217af63851146da4495fc1e7e419da5d0bfe65c16b1ac4f0831e6b3b253fd4"
 }

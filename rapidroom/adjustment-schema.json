@@ -2700,7 +2700,7 @@
   "controls": [
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 106,
+      "line": 108,
       "valueExpression": "exposureValue",
       "changeExpression": "(e) => onExposureChange(parseFloat(String(e.target.value)))",
       "labelExpression": "t('adjustments.basic.exposure')",
@@ -2711,7 +2711,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 180,
+      "line": 188,
       "valueExpression": "adjustments.exposure",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Exposure, e.target.value)",
       "labelExpression": "t('adjustments.basic.exposure')",
@@ -2722,7 +2722,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 204,
+      "line": 220,
       "valueExpression": "adjustments.contrast",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Contrast, e.target.value)",
       "labelExpression": "t('adjustments.basic.contrast')",
@@ -2733,7 +2733,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 215,
+      "line": 231,
       "valueExpression": "adjustments.highlights",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Highlights, e.target.value)",
       "labelExpression": "t('adjustments.basic.highlights')",
@@ -2744,7 +2744,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 228,
+      "line": 244,
       "valueExpression": "adjustments.shadows",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Shadows, e.target.value)",
       "labelExpression": "t('adjustments.basic.shadows')",
@@ -2755,7 +2755,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 241,
+      "line": 257,
       "valueExpression": "adjustments.whites",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Whites, e.target.value)",
       "labelExpression": "t('adjustments.basic.whites')",
@@ -2766,7 +2766,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 254,
+      "line": 270,
       "valueExpression": "adjustments.blacks",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Blacks, e.target.value)",
       "labelExpression": "t('adjustments.basic.blacks')",
@@ -2777,7 +2777,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 268,
+      "line": 284,
       "valueExpression": "adjustments.brightness",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Brightness, e.target.value)",
       "labelExpression": "t('adjustments.basic.brightness')",
@@ -3117,7 +3117,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 84,
+      "line": 85,
       "valueExpression": "adjustments.sharpness",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.Sharpness, e.target.value)",
       "labelExpression": "t('adjustments.details.sharpness')",
@@ -3128,7 +3128,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 95,
+      "line": 96,
       "valueExpression": "adjustments.sharpnessThreshold ?? 15",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.SharpnessThreshold, e.target.value)",
       "labelExpression": "t('adjustments.details.threshold')",
@@ -3139,7 +3139,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 117,
+      "line": 118,
       "valueExpression": "adjustments.clarity",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.Clarity, e.target.value)",
       "labelExpression": "t('adjustments.details.clarity')",
@@ -3150,7 +3150,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 128,
+      "line": 129,
       "valueExpression": "adjustments.dehaze",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.Dehaze, e.target.value)",
       "labelExpression": "t('adjustments.details.dehaze')",
@@ -3161,7 +3161,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 139,
+      "line": 140,
       "valueExpression": "adjustments.structure",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.Structure, e.target.value)",
       "labelExpression": "t('adjustments.details.structure')",
@@ -3172,7 +3172,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 155,
+      "line": 156,
       "valueExpression": "adjustments.centré",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.Centré, e.target.value)",
       "labelExpression": "t('adjustments.details.centre')",
@@ -3183,7 +3183,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 178,
+      "line": 179,
       "valueExpression": "adjustments.lumaNoiseReduction",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.LumaNoiseReduction, e.target.value)",
       "labelExpression": "t('adjustments.details.luminance')",
@@ -3194,7 +3194,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 188,
+      "line": 189,
       "valueExpression": "adjustments.colorNoiseReduction",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.ColorNoiseReduction, e.target.value)",
       "labelExpression": "t('adjustments.details.color')",
@@ -3205,7 +3205,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 230,
+      "line": 231,
       "valueExpression": "adjustments.aiDenoiseAmount ?? 100",
       "changeExpression": "(e: SliderChangeEvent) =>\n                        handleAdjustmentChange(DetailsAdjustment.AiDenoiseAmount, String(e.target.value))",
       "labelExpression": "t('adjustments.effects.amount')",
@@ -3216,7 +3216,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 244,
+      "line": 245,
       "valueExpression": "adjustments.aiDenoiseDetail ?? 15",
       "changeExpression": "(e: SliderChangeEvent) =>\n                        handleAdjustmentChange(DetailsAdjustment.AiDenoiseDetail, String(e.target.value))",
       "labelExpression": "t('adjustments.details.aiDenoiseDetail')",
@@ -3227,7 +3227,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 320,
+      "line": 321,
       "valueExpression": "adjustments.aiUpscaleDetail ?? 30",
       "changeExpression": "(e: SliderChangeEvent) =>\n                    handleAdjustmentChange(DetailsAdjustment.AiUpscaleDetail, String(e.target.value))",
       "labelExpression": "t('adjustments.details.aiUpscaleDetail')",
@@ -3238,7 +3238,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 353,
+      "line": 354,
       "valueExpression": "adjustments.chromaticAberrationRedCyan",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.ChromaticAberrationRedCyan, e.target.value)",
       "labelExpression": "t('adjustments.details.redCyan')",
@@ -3249,7 +3249,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 363,
+      "line": 364,
       "valueExpression": "adjustments.chromaticAberrationBlueYellow",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.ChromaticAberrationBlueYellow, e.target.value)",
       "labelExpression": "t('adjustments.details.blueYellow')",
@@ -3260,7 +3260,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 376,
+      "line": 375,
       "valueExpression": "adjustments.defringePurpleAmount",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.DefringePurpleAmount, e.target.value)",
       "labelExpression": "t('adjustments.details.defringePurpleAmount')",
@@ -3271,7 +3271,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 387,
+      "line": 386,
       "valueExpression": "adjustments.defringePurpleHueLo",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.DefringePurpleHueLo, e.target.value)",
       "labelExpression": "t('adjustments.details.defringePurpleHueLo')",
@@ -3282,7 +3282,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 398,
+      "line": 397,
       "valueExpression": "adjustments.defringePurpleHueHi",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.DefringePurpleHueHi, e.target.value)",
       "labelExpression": "t('adjustments.details.defringePurpleHueHi')",
@@ -3293,7 +3293,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 409,
+      "line": 408,
       "valueExpression": "adjustments.defringeGreenAmount",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.DefringeGreenAmount, e.target.value)",
       "labelExpression": "t('adjustments.details.defringeGreenAmount')",
@@ -3304,7 +3304,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 420,
+      "line": 419,
       "valueExpression": "adjustments.defringeGreenHueLo",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.DefringeGreenHueLo, e.target.value)",
       "labelExpression": "t('adjustments.details.defringeGreenHueLo')",
@@ -3315,7 +3315,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 431,
+      "line": 430,
       "valueExpression": "adjustments.defringeGreenHueHi",
       "changeExpression": "(e) => handleAdjustmentChange(DetailsAdjustment.DefringeGreenHueHi, e.target.value)",
       "labelExpression": "t('adjustments.details.defringeGreenHueHi')",
@@ -3326,7 +3326,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 458,
+      "line": 457,
       "valueExpression": "adjustments.negativeRedWeight ?? 1",
       "changeExpression": "(e: SliderChangeEvent) =>\n                handleFloatAdjustmentChange(DetailsAdjustment.NegativeRedWeight, String(e.target.value))",
       "labelExpression": "t('adjustments.details.negativeRed')",
@@ -3337,7 +3337,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 472,
+      "line": 471,
       "valueExpression": "adjustments.negativeGreenWeight ?? 1",
       "changeExpression": "(e: SliderChangeEvent) =>\n                handleFloatAdjustmentChange(DetailsAdjustment.NegativeGreenWeight, String(e.target.value))",
       "labelExpression": "t('adjustments.details.negativeGreen')",
@@ -3348,7 +3348,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 486,
+      "line": 485,
       "valueExpression": "adjustments.negativeBlueWeight ?? 1",
       "changeExpression": "(e: SliderChangeEvent) =>\n                handleFloatAdjustmentChange(DetailsAdjustment.NegativeBlueWeight, String(e.target.value))",
       "labelExpression": "t('adjustments.details.negativeBlue')",
@@ -3359,7 +3359,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 500,
+      "line": 499,
       "valueExpression": "adjustments.negativeExposure ?? 0",
       "changeExpression": "(e: SliderChangeEvent) =>\n                handleFloatAdjustmentChange(DetailsAdjustment.NegativeExposure, String(e.target.value))",
       "labelExpression": "t('adjustments.details.negativeExposure')",
@@ -3370,7 +3370,7 @@
     },
     {
       "source": "src/components/adjustments/Details.tsx",
-      "line": 512,
+      "line": 511,
       "valueExpression": "adjustments.negativeContrast ?? 1",
       "changeExpression": "(e: SliderChangeEvent) =>\n                handleFloatAdjustmentChange(DetailsAdjustment.NegativeContrast, String(e.target.value))",
       "labelExpression": "t('adjustments.details.negativeContrast')",
@@ -3819,7 +3819,7 @@
     },
     {
       "source": "src/components/adjustments/LUTControl.tsx",
-      "line": 320,
+      "line": 322,
       "valueExpression": "lutIntensity",
       "changeExpression": "(e) => onIntensityChange(Number(e.target.value))",
       "labelExpression": "t('ui.lut.intensity')",
@@ -3830,7 +3830,7 @@
     },
     {
       "source": "src/components/adjustments/LUTControl.tsx",
-      "line": 320,
+      "line": 322,
       "valueExpression": "lutIntensity",
       "changeExpression": "(e) => onIntensityChange(Number(e.target.value))",
       "labelExpression": "t('ui.lut.intensity')",
@@ -3852,7 +3852,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 553,
+      "line": 556,
       "valueExpression": "displayRotation",
       "changeExpression": "handleFineRotationChange",
       "labelExpression": "<div className=\"flex items-center gap-2\">\n                        <button\n                          onClick={() => {\n                            setEditor((state) => ({\n                              isStraightenActive: !state.isStraightenActive,\n                            }));\n                          }}\n                          className={clsx(\n                            'p-1.5 rounded-md transition-colors',\n                            isStraightenActive\n                              ? 'bg-accent text-button-text'\n                              : 'text-text-secondary hover:bg-card-active hover:text-text-primary',\n                          )}\n                          data-tooltip={t('editor.crop.tooltips.straighten')}\n                          {...shortcut('toggle_crop')}\n                        >\n                          <Ruler size={14} />\n                        </button>\n                        <button\n                          onClick={handleAutoStraighten}\n                          className=\"p-1.5 rounded-md text-text-secondary transition-colors cursor-pointer hover:bg-card-active hover:text-text-primary disabled:cursor-wait\"\n                          data-tooltip={t('editor.crop.tooltips.autoStraighten')}\n                          {...shortcut('auto_straighten')}\n                          disabled={isAutoStraightening}\n                        >\n                          {isAutoStraightening ? <Loader size={14} className=\"animate-spin\" /> : <ScanLine size={14} />}\n                        </button>\n                        <button\n                          className=\"p-1.5 rounded-md text-text-secondary transition-colors cursor-pointer hover:bg-card-active hover:text-text-primary\"\n                          onClick={resetFineRotation}\n                          data-tooltip={t('editor.crop.tooltips.resetFineRotation')}\n                          disabled={displayRotation === 0}\n                        >\n                          <RotateCcw size={14} />\n                        </button>\n                      </div>",
@@ -3863,7 +3863,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 815,
+      "line": 818,
       "valueExpression": "adjustments.transformDistortion || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformDistortion: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.amount')",
@@ -3874,7 +3874,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 838,
+      "line": 841,
       "valueExpression": "adjustments.transformVertical || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformVertical: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.vertical')",
@@ -3885,7 +3885,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 853,
+      "line": 856,
       "valueExpression": "adjustments.transformHorizontal || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformHorizontal: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.horizontal')",
@@ -3896,7 +3896,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 876,
+      "line": 879,
       "valueExpression": "adjustments.transformRotate || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformRotate: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.rotate')",
@@ -3907,7 +3907,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 891,
+      "line": 894,
       "valueExpression": "adjustments.transformAspect || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformAspect: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.aspect')",
@@ -3918,7 +3918,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 906,
+      "line": 909,
       "valueExpression": "adjustments.transformScale || 100",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformScale: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.scale')",
@@ -3929,7 +3929,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 929,
+      "line": 932,
       "valueExpression": "adjustments.transformXOffset || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformXOffset: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.xAxis')",
@@ -3940,7 +3940,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 944,
+      "line": 947,
       "valueExpression": "adjustments.transformYOffset || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformYOffset: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.yAxis')",
@@ -3951,7 +3951,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 1102,
+      "line": 1105,
       "valueExpression": "adjustments.lensDistortionAmount ?? 100",
       "changeExpression": "(e) =>\n                                      setAdjustments((prev) => ({\n                                        ...prev,\n                                        lensDistortionAmount: Number(e.target.value),\n                                      }))",
       "labelExpression": "t('modals.lensCorrection.amount')",
@@ -3962,7 +3962,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 1146,
+      "line": 1149,
       "valueExpression": "adjustments.lensTcaAmount ?? 100",
       "changeExpression": "(e) =>\n                                      setAdjustments((prev) => ({\n                                        ...prev,\n                                        lensTcaAmount: Number(e.target.value),\n                                      }))",
       "labelExpression": "t('modals.lensCorrection.amount')",
@@ -3973,7 +3973,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 1190,
+      "line": 1193,
       "valueExpression": "adjustments.lensVignetteAmount ?? 100",
       "changeExpression": "(e) =>\n                                      setAdjustments((prev) => ({\n                                        ...prev,\n                                        lensVignetteAmount: Number(e.target.value),\n                                      }))",
       "labelExpression": "t('modals.lensCorrection.amount')",

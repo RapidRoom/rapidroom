@@ -33,6 +33,9 @@
       "defringeGreenAmount": "Green amount",
       "defringeGreenHueHi": "Green hue to",
       "defringeGreenHueLo": "Green hue from",
+      "defringeNotFringe": "That color is not a purple or green fringe.",
+      "defringePickFailed": "Could not sample this color. Try again on the photo.",
+      "defringePickerTooltip": "Pick the fringe color on the photo",
       "defringePurpleAmount": "Purple amount",
       "defringePurpleHueHi": "Purple hue to",
       "defringePurpleHueLo": "Purple hue from",
@@ -58,13 +61,9 @@
     "large_one": "Apply this Style to {{count}} photo?",
     "large_other": "Apply this Style to {{count}} photos?",
     "reading": "Checking photos ({{current}} of {{total}})",
-    "restored_one": "Restored {{count}} photo",
-    "restored_other": "Restored {{count}} photos",
     "skip": "Skip those",
     "skipped_one": "{{count}} skipped (3 Styles)",
     "skipped_other": "{{count}} skipped (3 Styles)",
-    "undoHistory": "Undo batch Style",
-    "undoing": "Restoring photos ({{current}} of {{total}})",
     "writing": "Applying Style ({{current}} of {{total}})"
   },
   "captureTime": {
@@ -179,9 +178,9 @@
       "notTransferredItems": {
         "aiDenoise": "AI Denoise",
         "aiMasks": "AI masks (subject, sky, people, objects)",
-        "localAdjustments": "local adjustments RapidRAW has no slider for (such as moiré, defringe or colour tint)",
+        "localAdjustments": "local adjustments RapidRoom has no slider for (such as moiré, defringe or colour tint)",
         "maskBrushTable": "Brush tables not imported",
-        "masks": "masks of a kind RapidRAW can't import",
+        "masks": "masks of a kind RapidRoom can't import",
         "pointColor": "Point Color",
         "profileLook": "profile look (colour table)",
         "unsupportedDevelopSettings": "Lightroom develop settings with no RapidRoom control",
@@ -370,7 +369,10 @@
     "viewer": {
       "windowTitle": "RapidRoom Viewer"
     },
-    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded.",
+    "toasts": {
+      "embeddedPreview": "RapidRoom couldn't decode this RAW file, so you're seeing and editing the camera's embedded JPEG preview. Expect lower quality and less editing headroom than a real RAW."
+    }
   },
   "errorBoundary": {
     "description": "Your edits are kept. Restore the interface to carry on without restarting.",
@@ -450,6 +452,8 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "keywordListUnreadable": "The keyword list {{file}} can’t be read. Until it is repaired, keywords can’t be edited, exports get no keywords and .xmp files are not updated. Removing the file makes all private keywords public.",
+    "keywordPhotosSkipped": "Photos that still have the old keyword “{{name}}”: {{photos}}. They could not be changed, or their drive is not connected. The old keyword keeps its settings. Connect the drive, then merge the old keyword into the new one, or delete it.",
     "smartAlbums": {
       "saveCurrent": "Save current filters as smart album",
       "saveUnavailable": "Open a folder to save its current view as a smart album",
@@ -592,6 +596,39 @@
       "dateMismatchCount_one": "{{count}} date mismatch",
       "dateMismatchCount_other": "{{count}} date mismatches",
       "dateMismatchCount": "{{count}} date mismatches"
+    },
+    "pendingValues": {
+      "notRead": "The ratings, flags, labels and keywords of some photos have not been read yet. Try again in a moment."
+    },
+    "batchEdits": {
+      "auto_one": "Auto adjust {{count}} photo",
+      "auto_other": "Auto adjust {{count}} photos",
+      "edit_one": "Change the edits of {{count}} photo",
+      "edit_other": "Change the edits of {{count}} photos",
+      "gone": "This can’t be undone or redone any more: RapidRoom no longer has those edits in memory",
+      "lens_one": "Correct the lens of {{count}} photo",
+      "lens_other": "Correct the lens of {{count}} photos",
+      "paste_one": "Paste edits onto {{count}} photo",
+      "paste_other": "Paste edits onto {{count}} photos",
+      "reset_one": "Reset {{count}} photo",
+      "reset_other": "Reset {{count}} photos",
+      "skipped_one": "{{count}} photo was edited, moved or deleted since and was left alone",
+      "skipped_other": "{{count}} photos were edited, moved or deleted since and were left alone",
+      "straighten_one": "Straighten {{count}} photo",
+      "straighten_other": "Straighten {{count}} photos",
+      "style_one": "Apply a Style to {{count}} photo",
+      "style_other": "Apply a Style to {{count}} photos"
+    },
+    "importCatalog": {
+      "comparingValues": "Comparing with the values set in RapidRoom…",
+      "keepValues": "Keep the values set in RapidRoom",
+      "keptNotSent": "Kept values are not sent to Lightroom until you change them here.",
+      "replacesValues": "This replaces the differing values in RapidRoom and can't be undone.",
+      "startFromEditsTooltip": "Photos not yet edited in RapidRoom start from their Lightroom edits, including crop, straighten, masks and lens profile. Spot removal, AI masks and camera profiles don't carry over.",
+      "useValues": "Use the values from {{app}}",
+      "valuesDiffer_one": "{{count}} photo has different ratings, flags, labels, texts or locations in RapidRoom and {{app}}.",
+      "valuesDiffer_other": "{{count}} photos have different ratings, flags, labels, texts or locations in RapidRoom and {{app}}.",
+      "keepSyncedTooltip": "RapidRoom picks up changes to this catalog whenever Lightroom has it closed. With the RapidRAW plugin in Lightroom, changes made here go back to the catalog too."
     }
   },
   "modals": {
@@ -684,6 +721,7 @@
         "orientationAndMasks": "masks with an unsupported orientation",
         "pointColor": "point color",
         "profileLook": "profile color and lookup tables",
+        "unreadableEdit": "whole edits that could not be read",
         "virtualCopyName": "virtual-copy name (shown here only)",
         "whiteBalance": "white balance without an as-shot reference"
       },
@@ -771,7 +809,11 @@
       "alreadyImported": "Imported",
       "alreadyImportedTooltip": "Already imported as {{path}}",
       "card": "From {{path}}",
-      "checking": "Checking which photos were imported before…",
+      "checking": "Checking which photos were imported before… ({{current}}/{{total}})",
+      "cardRemoved": "Card removed: {{imported}} of {{total}} imported",
+      "destinationFull": "Destination full: {{imported}} of {{total}} imported",
+      "destinationMissing": "Destination folder is gone: {{imported}} of {{total}} imported",
+      "notImported": "Not imported:",
       "chooseDestination": "Choose…",
       "deletePreset": "Delete preset",
       "destination": "Destination",
@@ -921,7 +963,8 @@
       "workspace": "Workspace Layout",
       "workspaceDesc": "Panel layout for photo editing.",
       "offlineBrowsing": "Offline folder browsing",
-      "offlineBrowsingDesc": "Keep bounded folder lists, metadata (without GPS) and thumbnail keys in the app cache for read-only browsing when a drive or share is unavailable."
+      "offlineBrowsingDesc": "Keep bounded folder lists, metadata (without GPS) and thumbnail keys in the app cache for read-only browsing when a drive or share is unavailable.",
+      "totalUsed": "RapidRoom is using {{size}} on this device."
     },
     "general": {
       "autoAdvance": "Auto-Advance After Rating",
@@ -956,7 +999,8 @@
       "xmpNewestWins": "Take the Latest Change",
       "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins.",
       "cardDetection": "Offer import when a memory card is inserted",
-      "cardDetectionDesc": "Watches for cards with a DCIM folder under /run/media and /media (Linux). Turn off to stop watching."
+      "cardDetectionDesc": "Watches for cards with a DCIM folder under /run/media and /media (Linux). Turn off to stop watching.",
+      "nativeTitlebarDesc": "Uses the system window titlebar instead of RapidRoom's own."
     },
     "keybinds": {
       "actions": {
@@ -1003,7 +1047,9 @@
         "autoLensCorrectionDesc": "Apply available lens corrections when first opening or resetting a RAW photo. Saved edits keep their settings.",
         "baselineExposureDesc": "Applies a fixed exposure lift to older edits using baseline exposure. Fresh and reset RAW edits use camera/DNG exposure compensation instead of this fixed lift.",
         "enableAutoLensCorrection": "Use Auto lens correction by default"
-      }
+      },
+      "ffmpegDesc": "Decodes and encodes video and audio. RapidRoom ships its own copy.",
+      "restartRequired": "Restart RapidRoom to apply these changes."
     },
     "tagging": {
       "clearAiTagsButton": "Clear",
@@ -1025,6 +1071,11 @@
       "onHover": "On hover",
       "shootingInfo": "Show shooting info in editor and culling",
       "shootingInfoDesc": "Lens, focal length, aperture, shutter speed and ISO above each photo. Long lens names shorten first."
+    },
+    "library": {
+      "lightroom": {
+        "stopSyncingMessage": "RapidRoom stops reading changes from {{name}} and stops sending changes to it. Photos, keywords and albums that were already imported stay."
+      }
     }
   },
   "stacks": {
@@ -1088,6 +1139,9 @@
       "speed_other": "Change Speed",
       "transition_one": "Edit Transition",
       "transition_other": "Edit Transition"
+    },
+    "gpuRenderer": {
+      "message": "Video editing needs {{setting}}. Turn it on in {{settings}} › {{category}}, then relaunch RapidRoom."
     }
   },
   "history": {
@@ -1234,5 +1288,10 @@
     "exportTitle": "Output colour profile",
     "profilePath": "ICC profile path",
     "useProfile": "Use profile"
+  },
+  "immich": {
+    "close": {
+      "message": "Edits waiting for Immich: {{number}}. They stay on this computer and are sent the next time RapidRoom runs and Immich is reachable."
+    }
   }
 }

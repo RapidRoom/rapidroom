@@ -292,6 +292,8 @@ pub fn run() {
             if !is_headless {
                 crate::integrations::immich::start(&app_handle);
                 crate::catalog::init(&app_handle);
+            } else {
+                crate::catalog::keywords::load_read_only(&app_handle);
             }
 
             if let Ok(config_dir) = app_handle.path().app_config_dir() {
@@ -732,6 +734,8 @@ pub fn run() {
             platform::viewer_window::release_viewer_video,
             render::commands::sample_preview_area,
             render::commands::sample_point_color_input,
+            render::commands::pick_defringe_color,
+            render::commands::prepare_defringe_picker,
             platform::android::resolve_android_content_uri_name,
             render::cache_utils::clear_session_caches,
             render::cache_utils::clear_image_caches,
@@ -797,6 +801,7 @@ pub fn run() {
             library::capture_dates::move_photos_to_date_folders,
             library::listing::list_images_in_dir,
             library::listing::list_images_recursive,
+            library::listing::rapidroom_pending::read_pending_values,
             library::offline::clear_offline_snapshots,
             library::folders::get_folder_tree,
             library::folders::get_folder_children,
@@ -848,6 +853,7 @@ pub fn run() {
             library::sidecars::set_flag_for_paths,
             library::file_ops::import_files,
             library::import_index::check_already_imported,
+            library::import_index::cancel_import_check,
             library::import_index::list_card_photos,
             library::card_detect::list_cards,
             library::card_detect::set_card_detection,
@@ -916,6 +922,8 @@ pub fn run() {
             catalog::iptc::load_meta_for_paths,
             catalog::importers::apply::import_catalog_preview,
             catalog::importers::apply::import_catalog_apply,
+            catalog::importers::apply::rapidroom_keep::import_catalog_conflicts,
+            catalog::importers::apply::rapidroom_keep::import_catalog_stop_counting,
             catalog::importers::linked::linked_sync,
             catalog::importers::linked::unlink_catalog,
             catalog::lrbridge::lr_bridge_status,

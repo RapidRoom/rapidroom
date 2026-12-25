@@ -1,4 +1,5 @@
 import { usePointColorPicker } from '../../../hooks/usePointColorPicker';
+import { useDefringePicker } from '../../../hooks/rapidroom/useDefringePicker';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { centeredInstagramFrame, lastInstagramRatio } from '../../../utils/instagramFraming';
@@ -2065,6 +2066,12 @@ const ImageCanvas = memo(
       zoomScale: effectiveZoomScale,
       setAdjustments,
     });
+    const { isActive: isDefringePickerActive, start: startDefringePick } = useDefringePicker({
+      getCanvasPointer,
+      imageRenderSize,
+      zoomScale: effectiveZoomScale,
+      setAdjustments,
+    });
     const brushStageSize = (brushSettings?.size ?? 0) / effectiveZoomScale;
     const brushImageSpaceSize = brushStageSize / (imageRenderSize.scale || 1);
 
@@ -2788,7 +2795,14 @@ const ImageCanvas = memo(
       }
       setWbBox(null);
       resetWbSample();
-    }, [isWbPickerActive, isMixerPickerActive, keyPickerMaskId, selectedImage.path, resetWbSample]);
+    }, [
+      isWbPickerActive,
+      isMixerPickerActive,
+      isDefringePickerActive,
+      keyPickerMaskId,
+      selectedImage.path,
+      resetWbSample,
+    ]);
 
     const pickKeyColor = useCallback(
       (id: string, pos: Coord) => {
@@ -2861,6 +2875,10 @@ const ImageCanvas = memo(
 
         if (isPointColorPickerActive) {
           void startPointColorPick(e);
+          return;
+        }
+        if (isDefringePickerActive) {
+          void startDefringePick(e);
           return;
         }
         if (isMixerPickerActive) {
@@ -3071,6 +3089,8 @@ const ImageCanvas = memo(
         isMixerPickerActive,
         isPointColorPickerActive,
         startPointColorPick,
+        isDefringePickerActive,
+        startDefringePick,
         startMixerPick,
         isInitialDrawing,
         maskTrackWarp,
@@ -3135,7 +3155,7 @@ const ImageCanvas = memo(
           }
         }
 
-        if (isMixerPickerActive || keyPickerMaskId) {
+        if (isMixerPickerActive || keyPickerMaskId || isDefringePickerActive) {
           if (pos && isInsideImage(pos)) {
             setPickerHover({ x: pos.x, y: pos.y, visible: true });
           } else {
@@ -3368,6 +3388,7 @@ const ImageCanvas = memo(
         isMixerPickerActive,
         isPointColorPickerActive,
         startPointColorPick,
+        isDefringePickerActive,
         keyPickerMaskId,
         isInitialDrawing,
         activeMaskId,
@@ -3863,7 +3884,8 @@ const ImageCanvas = memo(
       }
       if (isMixerPickerDragging) return 'move';
       if (isPointColorPickerActive) return 'crosshair';
-      if (isMixerPickerActive || keyPickerMaskId) return pickerHover.visible ? 'none' : 'crosshair';
+      if (isMixerPickerActive || keyPickerMaskId || isDefringePickerActive)
+        return pickerHover.visible ? 'none' : 'crosshair';
       if (isParametricActive) return 'crosshair';
       if (isInitialDrawing) return 'crosshair';
 
@@ -3881,6 +3903,7 @@ const ImageCanvas = memo(
       isMixerPickerDragging,
       isMixerPickerActive,
       isPointColorPickerActive,
+      isDefringePickerActive,
       wbBox,
       pickerHover.visible,
       isInitialDrawing,
@@ -4117,6 +4140,7 @@ const ImageCanvas = memo(
                   isWbPickerActive ||
                   isMixerPickerActive ||
                   isPointColorPickerActive ||
+                  isDefringePickerActive ||
                   showRelightLights ||
                   showCenterMarker) &&
                   viewportWidth > 0 &&
@@ -4247,6 +4271,7 @@ const ImageCanvas = memo(
                             {pickerHover.visible &&
                               ((isWbPickerActive && !wbBox) ||
                                 (isMixerPickerActive && !isMixerPickerDragging) ||
+                                isDefringePickerActive ||
                                 keyPickerMaskId) && (
                                 <SampleOutline
                                   x={pickerHover.x - sampleSquareStage / 2}

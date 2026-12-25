@@ -215,9 +215,14 @@ pub fn read_image_rating<R: Read + Seek>(reader: &mut R) -> Option<u8> {
 }
 
 pub fn read_embedded_rating(path: &Path) -> Option<u8> {
-    let mut file = fs::File::open(path).ok()?;
+    try_embedded_rating(path).ok().flatten()
+}
+
+/// `read_embedded_rating` that tells a file that cannot be opened from one without a rating.
+pub fn try_embedded_rating(path: &Path) -> std::io::Result<Option<u8>> {
+    let mut file = fs::File::open(path)?;
     file_ops::advise_random_access(&file);
-    read_image_rating(&mut file)
+    Ok(read_image_rating(&mut file))
 }
 
 /// The rating to show: the user's rating from the sidecar wins, including a
@@ -883,7 +888,12 @@ pub fn refresh_exif_snapshot(
             let Ok(file) = RawFile::open(image_path) else {
                 return snapshot;
             };
-            read_exif_data_in(&image_path.to_string_lossy(), &file)
+            let fresh = read_exif_data_in(&image_path.to_string_lossy(), &file);
+            // Not stamped as read, so the next call tries again.
+            if file.read_failed() {
+                return snapshot;
+            }
+            fresh
         }
     };
     let merge = |current: &HashMap<String, String>| {

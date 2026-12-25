@@ -21,6 +21,10 @@ pub struct TransferSummary {
     pub identical_skipped: usize,
     pub failed: usize,
     pub errors: Vec<String>,
+    pub created: Vec<String>,
+    /// Set when a card import gave up before the end of the batch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<crate::library::rapidroom_import_batch::ImportStop>,
 }
 
 impl TransferSummary {
@@ -48,10 +52,27 @@ pub enum TransferOutcome {
 }
 
 /// A copy that did not go through the photo bundle publisher, such as a video project.
-pub(crate) fn copied_plain() -> TransferOutcome {
+pub(crate) fn copied_plain(source: &Path, destination: &Path) -> TransferOutcome {
     TransferOutcome::Copied {
-        renamed: false,
-        files: Vec::new(),
+        renamed: source.file_name() != destination.file_name(),
+        files: vec![CopiedFile {
+            source: source.to_path_buf(),
+            destination: destination.to_path_buf(),
+            stem_sidecar: false,
+            hash: None,
+        }],
+    }
+}
+
+impl TransferOutcome {
+    pub fn copy_of(&self, source: &Path) -> Option<&Path> {
+        let TransferOutcome::Copied { files, .. } = self else {
+            return None;
+        };
+        files
+            .iter()
+            .find(|file| file.source == source)
+            .map(CopiedFile::destination)
     }
 }
 
@@ -465,18 +486,68 @@ pub fn transfer(
     destination: &Path,
     in_place: bool,
 ) -> Result<TransferOutcome, String> {
-    transfer_with(source, destination, in_place, |from, to| {
-        fs::copy(from, to).map(|_| ())
-    })
+    transfer_with(source, destination, in_place, copy_bytes)
 }
 
-fn transfer_with(
+pub(crate) fn copy_bytes(from: &Path, to: &Path) -> io::Result<()> {
+    fs::copy(from, to).map(|_| ())
+}
+
+pub(crate) fn transfer_with(
     source: &Path,
     destination: &Path,
     in_place: bool,
     copy: impl FnMut(&Path, &Path) -> io::Result<()>,
 ) -> Result<TransferOutcome, String> {
     transfer_with_publish_hook(source, destination, in_place, copy, |_| {})
+}
+
+/// Removes a temporary copy whose folder was renamed or moved away while it was written:
+/// `NamedTempFile` knows only the old path. The open folder still leads to it, and it is removed
+/// only if it is the very file that was created here.
+#[cfg(unix)]
+struct StagedFile {
+    folder: fs::File,
+    name: std::ffi::CString,
+    created: (u64, u64),
+}
+
+#[cfg(unix)]
+impl StagedFile {
+    fn watch(temp: &tempfile::NamedTempFile) -> io::Result<Self> {
+        use std::os::unix::{ffi::OsStrExt, fs::MetadataExt};
+        let path = temp.path();
+        let meta = temp.as_file().metadata()?;
+        Ok(Self {
+            folder: fs::File::open(path.parent().unwrap_or(Path::new(".")))?,
+            name: std::ffi::CString::new(path.file_name().unwrap_or_default().as_bytes())?,
+            created: (meta.dev(), meta.ino()),
+        })
+    }
+}
+
+#[cfg(unix)]
+impl Drop for StagedFile {
+    fn drop(&mut self) {
+        use std::os::{fd::AsRawFd, fd::FromRawFd, unix::fs::MetadataExt};
+        let (folder, name) = (self.folder.as_raw_fd(), self.name.as_ptr());
+        let flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC;
+        // SAFETY: `folder` is open and `name` is NUL-terminated for both calls; the new
+        // descriptor belongs to `left` alone.
+        unsafe {
+            let left = libc::openat(folder, name, flags);
+            if left < 0 {
+                return;
+            }
+            let left = fs::File::from_raw_fd(left);
+            if left
+                .metadata()
+                .is_ok_and(|meta| (meta.dev(), meta.ino()) == self.created)
+            {
+                libc::unlinkat(folder, name, 0);
+            }
+        }
+    }
 }
 
 fn transfer_with_publish_hook(
@@ -509,6 +580,9 @@ fn transfer_with_publish_hook(
             }
         }
         let attempt = (|| -> io::Result<Option<TransferOutcome>> {
+            // Declared first, so it is dropped after the temporary files have tried to remove themselves.
+            #[cfg(unix)]
+            let mut leftovers = Vec::new();
             let mut staged = Vec::new();
             let mut files = Vec::new();
             for member in &bundle {
@@ -526,6 +600,8 @@ fn transfer_with_publish_hook(
                     dest.parent()
                         .ok_or_else(|| io::Error::other("Destination has no parent"))?,
                 )?;
+                #[cfg(unix)]
+                leftovers.extend(StagedFile::watch(&temp));
                 let strip_stack = in_place && primary_rrdata(member, source);
                 if strip_stack {
                     fs::write(temp.path(), copied_sidecar_without_stack(&member.source)?)?;

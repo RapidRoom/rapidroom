@@ -221,7 +221,10 @@ describe('auto straighten keeps current photo edits and crop history safe', () =
       vi.mocked(invoke).mock.calls.some(([command, args]) => command === 'calculate_auto_straighten' && !!args),
     ).toBe(true);
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'apply_auto_straighten_to_paths')).toEqual([
-      ['apply_auto_straighten_to_paths', { paths: ['/photos/other.raw'] }],
+      [
+        'apply_auto_straighten_to_paths',
+        { paths: ['/photos/other.raw'], batches: [{ id: expect.any(Number), undone: false }] },
+      ],
     ]);
   });
 });
@@ -382,8 +385,12 @@ describe('labelled async editor actions', () => {
     expect(invoke).toHaveBeenCalledWith('reset_adjustments_for_paths', {
       paths: ['/photos/library.raw'],
       toNeutral: false,
+      batches: [{ id: expect.any(Number), undone: false }],
     });
-    expect(invoke).toHaveBeenCalledWith('apply_auto_lens_correction_to_paths', { paths: ['/photos/library.raw'] });
+    expect(invoke).toHaveBeenCalledWith('apply_auto_lens_correction_to_paths', {
+      paths: ['/photos/library.raw'],
+      batches: [{ id: expect.any(Number), undone: false }],
+    });
     for (const [command, args] of vi.mocked(invoke).mock.calls) {
       if (command === 'reset_adjustments_for_paths' || command === 'apply_auto_lens_correction_to_paths')
         expect((args as { paths: string[] }).paths).not.toContain(path);

@@ -139,6 +139,8 @@ pub struct DirSnapshot {
     pub root: Arc<Root>,
     pub rel_path: String,
     pub listed_key: Option<String>,
+    /// A row still `pending` here does not replace one read in the meantime.
+    pub keeps_read: bool,
     pub subdirs: Vec<String>,
     pub files: Vec<FileRow>,
     pub companions: Vec<Companion>,
@@ -812,6 +814,7 @@ fn sync_images(
     name: &str,
     stored: Vec<ImageRow>,
     images: &[ImageRow],
+    keeps_read: bool,
 ) -> rusqlite::Result<()> {
     let mut by_tag: HashMap<String, ImageRow> = stored
         .into_iter()
@@ -820,6 +823,11 @@ fn sync_images(
     for image in images {
         match by_tag.remove(&image.copy_tag) {
             Some(existing) if existing == *image => {}
+            Some(existing)
+                if keeps_read
+                    && image.pending
+                    && !existing.pending
+                    && existing.sidecar == image.sidecar => {}
             Some(_) => update_image(conn, file_id, image)?,
             None => {
                 insert_image(conn, file_id, name, image)?;
@@ -881,6 +889,7 @@ pub fn apply_snapshot(conn: &Connection, snapshot: &DirSnapshot) -> rusqlite::Re
                     &file.name,
                     existing.images,
                     &file.images,
+                    snapshot.keeps_read && !content_changed,
                 )?;
                 existing.file_id
             }
@@ -1029,7 +1038,7 @@ fn put_image(
         images.push(default_row(""));
     }
     images.sort_by(|a, b| a.copy_tag.cmp(&b.copy_tag));
-    sync_images(conn, file_id, name, stored, &images)
+    sync_images(conn, file_id, name, stored, &images, false)
 }
 
 pub fn apply_sidecar(
@@ -1167,6 +1176,10 @@ fn raw_file(conn: &Connection, file_id: i64) -> rusqlite::Result<bool> {
         .optional()?;
     Ok(name.is_some_and(|name| is_raw_file(&name)))
 }
+
+#[path = "rapidroom_pending.rs"]
+mod rapidroom_pending;
+pub use rapidroom_pending::fill_pending;
 
 pub struct LooseImage {
     pub source: PathBuf,
