@@ -523,14 +523,13 @@ fn is_linked(_: &PlannedMove, _: &MoveFileStamp, _: &MoveFileStamp) -> bool {
     false
 }
 
-/// Whether nothing happened to the source and the target since they were compared. For two names of
-/// one file a look at the source is enough: when the other name goes, or the file changes, its link
-/// count and change time do too.
+/// Whether nothing happened to the source and the target since they were compared. Asks for
+/// both, also when they are two names of one file: a FUSE drive can repeat the old link count and
+/// change time of the source for a second after the target is gone.
 fn is_unchanged(member: &PlannedMove, source: &MoveFileStamp, dest: &MoveFileStamp) -> bool {
     let is_still =
         |path: &Path, stamp: &MoveFileStamp| move_file_stamp(path).is_ok_and(|now| &now == stamp);
-    let is_one_file = cfg!(unix) && source.identity == dest.identity;
-    (is_one_file || is_still(&member.dest, dest)) && is_still(&member.source, source)
+    is_still(&member.dest, dest) && is_still(&member.source, source)
 }
 
 fn verify_published_move(member: &PlannedMove) -> std::io::Result<(MoveFileStamp, MoveFileStamp)> {
@@ -608,7 +607,7 @@ fn finish_move_bundle(
         // Source and destination can become aliases of a single directory
         // entry after publication. Comparing bytes or inode stamps alone
         // cannot distinguish that from two hard links to one file.
-        // Once per photo: a swap after that shows in the file's own number or link count.
+        // Once per photo: after a swap the files are still in the folder that was the source.
         let source_dir = member.source.parent().expect("move sources have a parent");
         if checked_dir.as_deref() != Some(source_dir) {
             match same_move_directory(source_dir, dest_dir) {

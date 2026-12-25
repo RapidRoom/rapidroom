@@ -9,7 +9,8 @@ use std::collections::BTreeMap;
 use std::process::Command;
 
 mod disk {
-    use std::ffi::{CStr, c_char, c_int, c_uint};
+    use std::collections::HashMap;
+    use std::ffi::{CStr, CString, c_char, c_int, c_uint};
     use std::sync::{Mutex, MutexGuard, PoisonError};
 
     pub type Meanwhile = Box<dyn FnOnce() + Send>;
@@ -23,6 +24,8 @@ mod disk {
         pub meanwhile: Option<(usize, Meanwhile)>,
         /// Gives each name its own file number, as some network drives do.
         pub numbers_names: bool,
+        /// Repeats its first answer about a file, as FUSE drives do for a second.
+        pub remembered: Option<HashMap<CString, libc::statx>>,
     }
 
     static WATCHED: Mutex<Option<Watched>> = Mutex::new(None);
@@ -63,6 +66,21 @@ mod disk {
         numbers_names && !path.ends_with("-lock")
     }
 
+    fn repeat(path: &CStr, found: &mut libc::statx) {
+        let mut guard = watched();
+        let Some(watch) = guard.as_mut() else { return };
+        if !path.to_string_lossy().starts_with(&watch.root) {
+            return;
+        }
+        if let Some(remembered) = &mut watch.remembered {
+            let first = remembered.entry(path.to_owned()).or_insert(*found);
+            if first.stx_ino != found.stx_ino {
+                *first = *found;
+            }
+            *found = *first;
+        }
+    }
+
     #[unsafe(no_mangle)]
     unsafe extern "C" fn statx(
         folder: c_int,
@@ -80,6 +98,9 @@ mod disk {
                 (*found).stx_ino = name.iter().fold(7, |sum: u64, byte| {
                     sum.wrapping_mul(31).wrapping_add(u64::from(*byte))
                 });
+            }
+            if result == 0 && !path.is_null() {
+                repeat(CStr::from_ptr(path), &mut *found);
             }
             result
         }
@@ -256,7 +277,7 @@ fn a_move_asks_little_of_the_disk() {
         );
         let of_one = questions.iter().filter(|q| q.contains("IMG_010"));
         println!("One photo: {:#?}", Vec::from_iter(of_one));
-        // Before #954 it was 86 for each photo, and 220 listings. Now 28, or 44 when other tests
+        // Before #954 it was 86 for each photo, and 220 listings. Now 32, or 48 when other tests
         // have opened the search index.
         assert!(questions.len() < 40 * 60, "{} questions", questions.len());
         assert!(count("list") < 20, "{} listings", count("list"));
@@ -284,10 +305,11 @@ fn a_sidecar_that_is_saved_again_does_not_change_the_plan() {
     }
 }
 
-/// Another program deletes the target photo or saves the source photo again, at any point.
+/// Another program deletes the target photo or saves the source photo again, at any point. Also on
+/// a drive that does not show at once in the source that the target is gone.
 #[test]
 fn a_photo_that_changes_during_the_move_is_not_lost() {
-    let change = |at: usize, is_deleted: bool| {
+    let change = |at: usize, is_deleted: bool, remembers: bool| {
         let library = Library::new(1, 1);
         let (source, target) = (
             library.wrong().join("IMG_000.JPG"),
@@ -309,6 +331,7 @@ fn a_photo_that_changes_during_the_move_is_not_lost() {
         });
         let watched = disk::Watched {
             meanwhile: Some((at, meanwhile)),
+            remembered: remembers.then(HashMap::new),
             ..library.watched()
         };
         let photos = library.photos();
@@ -324,15 +347,17 @@ fn a_photo_that_changes_during_the_move_is_not_lost() {
                 .get("IMG_000.JPG")
                 .is_some_and(|photo| *photo == content)
         });
+        // Right after the last look, no question can tell any more. `meanwhile` asks one itself.
+        let is_last = remembers && at + 1 == questions.len();
         assert!(
-            !*happened.lock().unwrap() || is_there,
-            "lost at {at}, deleted: {is_deleted}"
+            !*happened.lock().unwrap() || is_there || is_last,
+            "lost at {at}, deleted: {is_deleted}, remembers: {remembers}"
         );
         questions.len()
     };
-    for is_deleted in [true, false] {
+    for (is_deleted, remembers) in [(true, false), (false, false), (true, true)] {
         let mut at = 1;
-        while change(at, is_deleted) >= at {
+        while change(at, is_deleted, remembers) >= at {
             at += 1;
         }
         assert!(at > 30);
