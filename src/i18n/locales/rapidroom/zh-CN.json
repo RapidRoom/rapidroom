@@ -481,7 +481,7 @@
       "on": "{{name}}:开",
       "removePart": "移除组件",
       "aiAuto": "AI: 自动调整",
-      "aiBackground": "AI: 背景完成",
+      "aiBackground": "AI: 已添加结果",
       "aiReset": "AI: 重置调整",
       "autoLensLibrary": "自动镜头校正（图库）",
       "cameraExposureCompensation": "相机曝光补偿",

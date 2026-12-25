@@ -45,7 +45,7 @@ it.each([
   ['Lightroom: Develop', 'Lightroom: Entwickeln'],
   ['AI: Reset adjustments', 'AI: Anpassungen zurücksetzen'],
   ['AI: Auto adjustments', 'AI: Automatische Anpassungen'],
-  ['AI: Background completion', 'AI: Hintergrundbearbeitung abgeschlossen'],
+  ['AI: Background completion', 'AI: Ergebnis übernommen'],
   ['AI: Masks: Subject', 'AI: Masken: Subject'],
   ['AI: Generate Relight map', 'AI: Relight-Karte erzeugen'],
   ['AI: Generate Subject mask', 'AI: Subject-Maske erzeugen'],

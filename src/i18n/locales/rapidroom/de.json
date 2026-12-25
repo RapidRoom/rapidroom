@@ -507,7 +507,7 @@
       "on": "{{name}} ein",
       "removePart": "Teil entfernt",
       "aiAuto": "AI: Automatische Anpassungen",
-      "aiBackground": "AI: Hintergrundbearbeitung abgeschlossen",
+      "aiBackground": "AI: Ergebnis übernommen",
       "aiReset": "AI: Anpassungen zurücksetzen",
       "autoLensLibrary": "Automatische Objektivkorrektur (Bibliothek)",
       "cameraExposureCompensation": "Belichtungskorrektur der Kamera",

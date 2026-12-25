@@ -522,7 +522,7 @@
       "on": "{{name}} : activé",
       "removePart": "composant supprimé",
       "aiAuto": "AI: Ajustements automatiques",
-      "aiBackground": "AI: Finalisation de l’arrière-plan",
+      "aiBackground": "AI: Résultat ajouté",
       "aiReset": "AI: Réinitialiser les ajustements",
       "autoLensLibrary": "Correction automatique de l’objectif (Bibliothèque)",
       "cameraExposureCompensation": "Compensation d’exposition de l’appareil",

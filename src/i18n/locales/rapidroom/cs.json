@@ -533,7 +533,7 @@
       "on": "{{name}}: zapnuto",
       "removePart": "část odstraněna",
       "aiAuto": "AI: Automatické úpravy",
-      "aiBackground": "AI: Dokončení pozadí",
+      "aiBackground": "AI: Výsledek přidán",
       "aiReset": "AI: Obnovit výchozí úpravy",
       "autoLensLibrary": "Automatická korekce objektivu (Knihovna)",
       "cameraExposureCompensation": "Kompenzace expozice fotoaparátu",

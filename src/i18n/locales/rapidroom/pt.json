@@ -517,7 +517,7 @@
       "on": "{{name}}: ativado",
       "removePart": "componente removido",
       "aiAuto": "AI: Ajustes automáticos",
-      "aiBackground": "AI: Conclusão do fundo",
+      "aiBackground": "AI: Resultado adicionado",
       "aiReset": "AI: Repor ajustes",
       "autoLensLibrary": "Correção automática de lente (Biblioteca)",
       "cameraExposureCompensation": "Compensação de exposição da câmara",

@@ -498,7 +498,7 @@
       "on": "{{name}}: オン",
       "removePart": "コンポーネントを削除",
       "aiAuto": "AI: 自動調整",
-      "aiBackground": "AI: 背景の完了",
+      "aiBackground": "AI: 結果を追加",
       "aiReset": "AI: 調整をリセット",
       "autoLensLibrary": "自動レンズ補正（ライブラリ）",
       "cameraExposureCompensation": "カメラ露出補正",

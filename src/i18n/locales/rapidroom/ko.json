@@ -481,7 +481,7 @@
       "on": "{{name}}: 켜짐",
       "removePart": "구성 요소 제거",
       "aiAuto": "AI: 자동 조정",
-      "aiBackground": "AI: 배경 완성",
+      "aiBackground": "AI: 결과 추가됨",
       "aiReset": "AI: 조정 재설정",
       "autoLensLibrary": "자동 렌즈 교정(라이브러리)",
       "cameraExposureCompensation": "카메라 노출 보정",

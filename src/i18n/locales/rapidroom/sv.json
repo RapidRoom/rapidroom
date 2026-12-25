@@ -517,7 +517,7 @@
       "on": "{{name}} på",
       "removePart": "del borttagen",
       "aiAuto": "AI: Automatiska justeringar",
-      "aiBackground": "AI: Bakgrund slutförd",
+      "aiBackground": "AI: Resultat tillagt",
       "aiReset": "AI: Återställ justeringar",
       "autoLensLibrary": "Automatisk linskorrigering (Bibliotek)",
       "cameraExposureCompensation": "Kamerans exponeringskompensation",

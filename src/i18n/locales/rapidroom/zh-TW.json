@@ -481,7 +481,7 @@
       "on": "{{name}}:開",
       "removePart": "移除元件",
       "aiAuto": "AI: 自動調整",
-      "aiBackground": "AI: 背景完成",
+      "aiBackground": "AI: 已加入結果",
       "aiReset": "AI: 重設調整",
       "autoLensLibrary": "自動鏡頭校正（圖庫）",
       "cameraExposureCompensation": "相機曝光補償",
