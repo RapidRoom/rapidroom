@@ -520,10 +520,10 @@ async fn set_adjustments(app_handle: &AppHandle, arguments: &Value) -> Result<Va
         .get("adjustments")
         .cloned()
         .ok_or("adjustments is required".to_string())?;
-    adjustments::validate_adjustments(&adjustments)?;
     check_expected_revision(app_handle, &path, arguments.get("expectedRevision")).await?;
     ui::require_active_session(app_handle, Some(&path))?;
     let before = get_image_state(app_handle, arguments)?;
+    adjustments::validate_adjustments_with_baseline(&adjustments, Some(&before["adjustments"]))?;
     let response = ui::request_ui(
         app_handle,
         "apply-adjustments",
@@ -540,14 +540,14 @@ async fn update_adjustments(app_handle: &AppHandle, arguments: &Value) -> Result
         .get("changes")
         .cloned()
         .ok_or("changes is required".to_string())?;
-    adjustments::validate_adjustments(&changes)?;
     check_expected_revision(app_handle, &path, arguments.get("expectedRevision")).await?;
     let current = get_image_state(app_handle, arguments)?;
     let current_adjustments = current
         .get("adjustments")
         .cloned()
         .unwrap_or_else(|| json!({}));
-    let merged = adjustments::merge_adjustments(current_adjustments, changes)?;
+    adjustments::validate_adjustments_with_baseline(&changes, Some(&current_adjustments))?;
+    let merged = adjustments::merge_checked(&current_adjustments, changes)?;
     ui::require_active_session(app_handle, Some(&path))?;
     let response = ui::request_ui(
         app_handle,
@@ -751,7 +751,10 @@ pub(super) async fn history_snapshot(
         json!({"path":path,"historyIndex":index}),
     )
     .await?;
-    adjustments::validate_adjustments(&snapshot["adjustments"])?;
+    adjustments::validate_adjustments_with_baseline(
+        &snapshot["adjustments"],
+        Some(&snapshot["adjustments"]),
+    )?;
     snapshot["historyRevision"] = json!(adjustments::revision_for(path, &snapshot["adjustments"]));
     Ok(snapshot)
 }
@@ -795,7 +798,7 @@ async fn get_preview(app_handle: &AppHandle, arguments: &Value) -> Result<Value,
             original_adjustments_for(&current["adjustments"])?
         }
     } else if let Some(adjustments) = arguments.get("adjustments") {
-        adjustments::validate_adjustments(adjustments)?;
+        adjustments::validate_adjustments_with_baseline(adjustments, Some(base))?;
         let base = if mode == "replace" {
             original_adjustments_for(base)?
         } else {

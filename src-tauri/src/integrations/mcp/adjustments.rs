@@ -526,7 +526,7 @@ pub(super) fn adjustments_schema() -> Value {
     properties.insert("crop".to_string(), super::masks::crop_schema());
     properties.insert("sectionVisibility".to_string(), json!({ "type": "object" }));
     let local = super::masks::local_schema(&properties);
-    properties.insert("masks".to_string(), json!({ "type": "array", "maxItems":256, "items": super::masks::mask_schema(local, false), "description": "Replaces all mask containers; use upsert_mask/remove_mask to preserve siblings." }));
+    properties.insert("masks".to_string(), json!({ "type": "array", "items": super::masks::mask_schema(local, false), "description": "Replaces all mask containers; use upsert_mask/remove_mask to preserve siblings. New or changed collections are limited to 256; unchanged stored collections are accepted." }));
     json!({
         "type": "object",
         "description": "RapidRAW adjustment object. Scalar controls include min/max bounds. Curves, HSL, color grading, and color calibration expose their nested channels and bounds below. Omitted fields are allowed for sparse update_adjustments calls.",
@@ -566,6 +566,7 @@ fn relight_light_schema() -> Value {
         json!({ "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }),
     );
     properties.insert("visible".to_string(), json!({ "type": "boolean" }));
+    properties.insert("anchor".to_string(), json!({ "type": "object" }));
     strict_object_schema_with_required(
         "Relight light with a unique id and normalized source-image position.",
         properties,
@@ -960,6 +961,13 @@ pub(super) fn revision_for(path: &str, adjustments: &Value) -> String {
 }
 
 pub(super) fn validate_adjustments(adjustments: &Value) -> Result<(), String> {
+    validate_adjustments_with_baseline(adjustments, None)
+}
+
+pub(super) fn validate_adjustments_with_baseline(
+    adjustments: &Value,
+    baseline: Option<&Value>,
+) -> Result<(), String> {
     let Some(object) = adjustments.as_object() else {
         return Err("adjustments must be a JSON object".to_string());
     };
@@ -1039,7 +1047,10 @@ pub(super) fn validate_adjustments(adjustments: &Value) -> Result<(), String> {
                     }
                 }
                 "crop" => super::masks::validate_crop(value)?,
-                "masks" => super::masks::validate_masks(value)?,
+                "masks" => super::masks::validate_masks_with_baseline(
+                    value,
+                    baseline.and_then(|baseline| baseline.get("masks")),
+                )?,
                 "curveMode" => validate_string_enum(value, key, &["point", "parametric"])?,
                 "toneMapper" => validate_string_enum(value, key, &["basic", "agx"])?,
                 "motionBlurType" => validate_string_enum(value, key, MOTION_BLUR_TYPES)?,
@@ -1095,7 +1106,7 @@ fn validate_relight_lights(value: &Value) -> Result<(), String> {
         .iter()
         .map(|(key, _, _)| *key)
         .collect();
-    allowed.extend(["id", "type", "color", "visible"]);
+    allowed.extend(["id", "type", "color", "visible", "anchor"]);
     for (index, light) in lights.iter().enumerate() {
         let key = format!("relightLights[{index}]");
         let object = validate_nested_object(light, &key)?;
@@ -1512,15 +1523,13 @@ fn numeric_adjustment_range(key: &str) -> Option<(f64, f64)> {
         | "chromaticAberrationBlueYellow"
         | "vignetteAmount"
         | "vignetteRoundness"
-        | "lensDistortionAmount"
-        | "lensVignetteAmount"
-        | "lensTcaAmount"
         | "transformDistortion"
         | "transformVertical"
         | "transformHorizontal"
         | "transformAspect"
         | "transformXOffset"
         | "transformYOffset" => Some((-100.0, 100.0)),
+        "lensDistortionAmount" | "lensVignetteAmount" | "lensTcaAmount" => Some((0.0, 200.0)),
         "defringePurpleAmount" | "defringeGreenAmount" => Some((0.0, 20.0)),
         "defringePurpleHueLo"
         | "defringePurpleHueHi"
@@ -1581,6 +1590,18 @@ pub(super) fn merge_adjustments(current: Value, changes: Value) -> Result<Value,
         current.insert(key.clone(), merged);
     }
     Ok(Value::Object(current))
+}
+
+/// Merges `changes` and checks the result. A stored edit that is already outside the schema
+/// (an imported sidecar, say) can still be changed.
+pub(super) fn merge_checked(current: &Value, changes: Value) -> Result<Value, String> {
+    let merged = merge_adjustments(current.clone(), changes)?;
+    if let Err(error) = validate_adjustments_with_baseline(&merged, Some(current))
+        && validate_adjustments_with_baseline(current, Some(current)).is_ok()
+    {
+        return Err(error);
+    }
+    Ok(merged)
 }
 
 #[cfg(test)]
@@ -2086,3 +2107,6 @@ mod upstream_white_balance_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod rapidroom_assistant_values_tests;

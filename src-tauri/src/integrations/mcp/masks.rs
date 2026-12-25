@@ -155,13 +155,13 @@ pub(super) fn crop_schema() -> Value {
             "y":number(0.0,1e9,"Crop top in original-image pixels."),
             "width":{"type":"number","exclusiveMinimum":0,"maximum":1e9},
             "height":{"type":"number","exclusiveMinimum":0,"maximum":1e9},
-            "unit":{"type":"string","enum":["px"],"default":"px"}
+            "unit":{"type":"string","enum":["px","%"],"default":"px"}
         }),
         &["x", "y", "width", "height"],
     );
     schema["type"] = json!(["object", "null"]);
     schema["description"] = json!(
-        "Original-image pixel rectangle, or null to clear. unit is px; set aspectRatio separately to width divided by height (0.75 for 3:4)."
+        "Original-image rectangle, or null to clear. unit is px or % (0–100 percentages of the oriented image); set aspectRatio separately to width divided by height (0.75 for 3:4)."
     );
     schema
 }
@@ -261,8 +261,8 @@ fn parameters_schema(kind: &str) -> Value {
             point.insert("id".into(), json!({"type":"string","maxLength":128}));
             p.insert(
                 "points".into(),
-                json!({"type":"array","maxItems":10000,"items":object(Value::Object(point), &["x","y"]),
-                    "description":"Bezier anchors in original-image pixels; in/out are handle offsets from the anchor."}),
+                json!({"type":"array","items":object(Value::Object(point), &["x","y"]),
+                    "description":"Bezier anchors in original-image pixels; in/out are handle offsets from the anchor. New or changed outlines are limited to 10000 points."}),
             );
             p.insert("closed".into(), json!({"type":"boolean"}));
             p.insert(
@@ -273,8 +273,8 @@ fn parameters_schema(kind: &str) -> Value {
         "polygon" => {
             p.insert(
                 "points".into(),
-                json!({"type":"array","maxItems":10000,"items":object(json!({"x":coordinate(),"y":coordinate()}), &["x","y"]),
-                    "description":"Corners in original-image pixels, in drawing order; the outline closes back to the first. Renders from 3 points; a self-crossing outline fills every loop (non-zero winding)."}),
+                json!({"type":"array","items":object(json!({"x":coordinate(),"y":coordinate()}), &["x","y"]),
+                    "description":"Corners in original-image pixels, in drawing order; the outline closes back to the first. Renders from 3 points; a self-crossing outline fills every loop (non-zero winding). New or changed outlines are limited to 10000 points."}),
             );
             let fraction = number(0.0, 1.0, "Fraction of the cropped view.");
             p.insert(
@@ -387,7 +387,7 @@ fn parameters_schema(kind: &str) -> Value {
         "ai-text" => {
             p.insert(
                 "prompt".into(),
-                json!({"type":"string","maxLength":1024,"description":"Text describing what to select."}),
+                json!({"type":"string","description":"Text describing what to select. New or changed prompts are limited to 1024 characters; unchanged stored prompts are accepted."}),
             );
         }
         "ai-face" => {
@@ -504,7 +504,12 @@ pub(super) fn mask_schema(local_adjustments: Value, partial: bool) -> Value {
 }
 
 // Validates this module's own acyclic schemas. No untrusted schemas/references are evaluated.
-fn validate(value: &Value, schema: &Value, path: &str) -> Result<(), String> {
+fn validate(
+    value: &Value,
+    schema: &Value,
+    path: &str,
+    baseline: Option<&Value>,
+) -> Result<(), String> {
     let types: Vec<&str> = match &schema["type"] {
         Value::String(t) => vec![t.as_str()],
         Value::Array(ts) => ts.iter().filter_map(Value::as_str).collect(),
@@ -554,7 +559,8 @@ fn validate(value: &Value, schema: &Value, path: &str) -> Result<(), String> {
     if let Some(text) = value.as_str() {
         let len = text.chars().count() as u64;
         if schema["minLength"].as_u64().is_some_and(|min| len < min)
-            || schema["maxLength"].as_u64().is_some_and(|max| len > max)
+            || (schema["maxLength"].as_u64().is_some_and(|max| len > max)
+                && baseline != Some(value))
         {
             return Err(format!("{path} has invalid string length"));
         }
@@ -569,12 +575,18 @@ fn validate(value: &Value, schema: &Value, path: &str) -> Result<(), String> {
         }
         for (key, child) in object {
             if let Some(rule) = schema["properties"].get(key) {
-                validate(child, rule, &format!("{path}.{key}"))?;
+                validate(
+                    child,
+                    rule,
+                    &format!("{path}.{key}"),
+                    baseline.and_then(|b| b.get(key)),
+                )?;
             } else if schema["additionalProperties"].is_object() {
                 validate(
                     child,
                     &schema["additionalProperties"],
                     &format!("{path}.{key}"),
+                    baseline.and_then(|b| b.get(key)),
                 )?;
             } else if schema["additionalProperties"] == false {
                 return Err(format!("unsupported field {path}.{key}"));
@@ -584,7 +596,7 @@ fn validate(value: &Value, schema: &Value, path: &str) -> Result<(), String> {
     if let Some(array) = value.as_array() {
         let len = array.len() as u64;
         if schema["minItems"].as_u64().is_some_and(|min| len < min)
-            || schema["maxItems"].as_u64().is_some_and(|max| len > max)
+            || (schema["maxItems"].as_u64().is_some_and(|max| len > max) && baseline != Some(value))
         {
             return Err(format!("{path} has invalid array length"));
         }
@@ -602,9 +614,9 @@ fn validate(value: &Value, schema: &Value, path: &str) -> Result<(), String> {
                     .iter()
                     .find(|v| v["properties"]["type"]["enum"][0] == kind)
                     .ok_or(format!("unsupported {path}.type: {kind}"))?;
-                validate(child, variant, &path)?;
+                validate(child, variant, &path, baseline.and_then(|b| b.get(index)))?;
             } else {
-                validate(child, items, &path)?;
+                validate(child, items, &path, baseline.and_then(|b| b.get(index)))?;
             }
         }
     }
@@ -612,8 +624,11 @@ fn validate(value: &Value, schema: &Value, path: &str) -> Result<(), String> {
 }
 
 pub(super) fn validate_crop(value: &Value) -> Result<(), String> {
-    validate(value, &crop_schema(), "crop")
+    validate(value, &crop_schema(), "crop", None)
 }
+const MAX_NEW_POINTS: usize = 10_000;
+const MAX_NEW_PROMPT: usize = 1024;
+
 fn local_adjustments_schema() -> Value {
     let global = adjustments::adjustments_schema();
     local_schema(
@@ -623,10 +638,19 @@ fn local_adjustments_schema() -> Value {
     )
 }
 pub(super) fn validate_mask(value: &Value, partial: bool) -> Result<(), String> {
+    validate_mask_with_baseline(value, partial, None)
+}
+
+pub(super) fn validate_mask_with_baseline(
+    value: &Value,
+    partial: bool,
+    baseline: Option<&Value>,
+) -> Result<(), String> {
     validate(
         value,
         &mask_schema(local_adjustments_schema(), partial),
         "mask",
+        baseline,
     )?;
     validate_id(value["id"].as_str().expect("validated id"))?;
     if let Some(local) = value.get("adjustments") {
@@ -655,6 +679,30 @@ pub(super) fn validate_mask(value: &Value, partial: bool) -> Result<(), String> 
         unique_ids(sub_masks, "sub-mask")?;
         for component in sub_masks {
             let params = &component["parameters"];
+            // The schema names no limit, because what is already stored may be larger.
+            let stored = baseline
+                .and_then(|mask| mask["subMasks"].as_array())
+                .and_then(|items| items.iter().find(|item| item["id"] == component["id"]))
+                .map(|item| &item["parameters"]);
+            let new = |key: &str| stored.is_none_or(|stored| stored[key] != params[key]);
+            if params["points"]
+                .as_array()
+                .is_some_and(|points| points.len() > MAX_NEW_POINTS)
+                && new("points")
+            {
+                return Err(format!(
+                    "a new or changed outline supports at most {MAX_NEW_POINTS} points"
+                ));
+            }
+            if params["prompt"]
+                .as_str()
+                .is_some_and(|prompt| prompt.chars().count() > MAX_NEW_PROMPT)
+                && new("prompt")
+            {
+                return Err(format!(
+                    "a new or changed prompt supports at most {MAX_NEW_PROMPT} characters"
+                ));
+            }
             let present = AI_BOX.iter().filter(|key| !params[**key].is_null()).count();
             if matches!(
                 component["type"].as_str(),
@@ -700,14 +748,29 @@ fn unique_ids(values: &[Value], kind: &str) -> Result<(), String> {
     }
     Ok(())
 }
+#[cfg(test)]
 pub(super) fn validate_masks(value: &Value) -> Result<(), String> {
+    validate_masks_with_baseline(value, None)
+}
+
+pub(super) fn validate_masks_with_baseline(
+    value: &Value,
+    baseline: Option<&Value>,
+) -> Result<(), String> {
     let masks = value.as_array().ok_or("masks must be an array")?;
-    if masks.len() > 256 {
+    if masks.len() > 256
+        && baseline
+            .and_then(Value::as_array)
+            .is_none_or(|baseline| masks.len() > baseline.len())
+    {
         return Err("MCP edits support at most 256 masks".into());
     }
     unique_ids(masks, "mask")?;
     for mask in masks {
-        validate_mask(mask, false)?;
+        let baseline = baseline
+            .and_then(Value::as_array)
+            .and_then(|items| items.iter().find(|item| item["id"] == mask["id"]));
+        validate_mask_with_baseline(mask, false, baseline)?;
     }
     Ok(())
 }
@@ -723,11 +786,12 @@ pub(super) fn change_masks(
         .clone();
     unique_ids(&values, "mask")?;
     if let Some(mask) = mask {
-        validate_mask(mask, true)?;
         let id = mask["id"].as_str().expect("validated id");
+        let baseline = values.iter().find(|value| value["id"] == id);
+        validate_mask_with_baseline(mask, true, baseline)?;
         if let Some(index) = values.iter().position(|value| value["id"] == id) {
             let merged = adjustments::merge_adjustments(values[index].clone(), mask.clone())?;
-            validate_mask(&merged, false)?;
+            validate_mask_with_baseline(&merged, false, baseline)?;
             values[index] = merged;
         } else {
             validate_mask(mask, false)?;
@@ -736,7 +800,11 @@ pub(super) fn change_masks(
     } else if let Some(id) = remove {
         values.retain(|value| value["id"] != id);
     }
-    if values.len() > 256 {
+    if values.len() > 256
+        && current
+            .as_array()
+            .is_none_or(|current| values.len() > current.len())
+    {
         return Err("MCP edits support at most 256 masks".into());
     }
     Ok(Value::Array(values))
@@ -957,7 +1025,7 @@ mod tests {
         value["adjustments"]["parametricCurve"] =
             json!({"luma":{"split1":80,"split2":20,"split3":60}});
         assert!(validate_mask(&value, false).is_err());
-        assert!(validate_crop(&json!({"x":0,"y":0,"width":10,"height":10,"unit":"%"})).is_err());
+        assert!(validate_crop(&json!({"x":10,"y":20,"width":30,"height":60,"unit":"%"})).is_ok());
         assert!(validate_crop(&json!({"x":0,"y":0,"width":0,"height":10})).is_err());
         assert!(
             validate_crop(&json!({"x":0,"y":0,"width":3000,"height":4000,"unit":"px"})).is_ok()
