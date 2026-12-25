@@ -366,6 +366,7 @@ impl MergeSession for FocusSession {
             metadata_source: self.frames[self.reference].path.clone(),
             keeps_lens_geometry: true,
             tone_mapper: None,
+            camera_look: None,
         })
     }
 }
