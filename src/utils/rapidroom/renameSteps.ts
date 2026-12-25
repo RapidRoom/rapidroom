@@ -13,7 +13,7 @@ import { Invokes } from '../../types/invokes';
 import { refreshAlbumTree } from '../albums';
 import { moveSyncSources } from '../autoSyncBatch';
 import { pathMapper, type RenameOptions, type RenameOutcome } from '../batchRename';
-import { holdEditorSaves } from '../editorAutosave';
+import { flushEditorDraftForImage, holdEditorSaves } from '../editorAutosave';
 import { dropFilterExitUndo, noteGonePhotos, noteNewPhotos, waitForMove } from '../filterExitUndo';
 import { globalImageCache } from '../ImageLRUCache';
 import {
@@ -79,9 +79,18 @@ const followRename = async (outcome: RenameOutcome, release: () => void) => {
       (selectedImage || activeView === 'editor') &&
       useLibraryStore.getState().libraryActivePath === mapPath(clicked);
     const path = [isOpening && clicked, selectedImage?.path].find((open) => open && movedImages.has(open));
-    // Renaming from the library must not open the editor.
+    // Its old name is another photo's now: that one, when chosen, would pass for the open photo and get its edits.
+    if (
+      selectedImage &&
+      movedImages.has(selectedImage.path) &&
+      outcome.images.some(({ to }) => to === selectedImage.path)
+    ) {
+      flushEditorDraftForImage(selectedImage);
+      useEditorStore.getState().setEditor({ selectedImage: null });
+    }
     // These names can have belonged to other photos.
     outcome.images.forEach(({ from, to }) => [from, to].forEach((path) => globalImageCache.delete(path)));
+    // Renaming from the library must not open the editor.
     if (path) await imageSelectHandler?.(mapPath(path), activeView === 'editor');
     // Opening it puts the photo into the cache under its old name.
     globalImageCache.deleteWhere((path) => movedImages.has(path));

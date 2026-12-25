@@ -336,7 +336,7 @@ export function useFileOperations(
           onConfirm: () => executeDelete(pathsToDelete.map(now), { includeAssociated: false }),
           onSecondary: albumId
             ? () =>
-                void removePathsFromAlbum(albumId, pathsToDelete).catch((err) =>
+                void removePathsFromAlbum(albumId, pathsToDelete.map(now)).catch((err) =>
                   toast.error(t('contextMenus.toasts.failedRemoveImages', { err })),
                 )
             : undefined,
