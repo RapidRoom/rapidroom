@@ -6,6 +6,7 @@ import { toast } from 'react-toastify';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { useLibraryActions } from '../../hooks/useLibraryActions';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import { reviewPaths, reviewViewId, useReviewStore } from '../../store/useReviewStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
@@ -563,4 +564,30 @@ it('a step that moves no files can be skipped alone', async () => {
   expect(pressToast()).toBe('library.navigator.undo.skip');
   await undoLibraryChange();
   expect(flags).toEqual({ 'photo a': null });
+});
+
+it('renamed and moved photos stay in the review results, also after undo', async () => {
+  useReviewStore.setState({
+    groups: {
+      duplicates: null,
+      culling: [{ reason: 'similar', paths: ['/p/a', '/p/b'], best: '/p/a', scores: { '/p/a': 9, '/p/b': 4 } }],
+    },
+    suggestedRejects: ['/p/b'],
+  });
+  onTestFinished(() => useReviewStore.setState({ groups: { duplicates: null, culling: null }, suggestedRejects: [] }));
+  const before = useReviewStore.getState().groups;
+  await rename({ a: 'x1', b: 'x2' });
+  expect(useReviewStore.getState().groups.culling).toEqual([
+    { reason: 'similar', paths: ['/p/x1', '/p/x2'], best: '/p/x1', scores: { '/p/x1': 9, '/p/x2': 4 } },
+  ]);
+  expect(useReviewStore.getState().suggestedRejects).toEqual(['/p/x2']);
+  expect(reviewPaths(reviewViewId('culling'))).toEqual(['/p/x1', '/p/x2']);
+  await undoLibraryChange();
+  expect(useReviewStore.getState().groups).toEqual(before);
+
+  Object.assign(dates, { a: '2025', b: '2025' });
+  await moveByDate('/p/a', '/p/b');
+  expect(reviewPaths(reviewViewId('culling'))).toEqual(['/lib/2025/a', '/lib/2025/b']);
+  await undoLibraryChange();
+  expect(useReviewStore.getState().groups).toEqual(before);
 });

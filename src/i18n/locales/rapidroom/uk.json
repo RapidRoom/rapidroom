@@ -718,6 +718,9 @@
     "aiJobs": {
       "taskWithMask": "{{task}} «{{mask}}»"
     },
+    "review": {
+      "isBlurry": "Розмите"
+    },
     "navigator": {
       "undo": {
         "photosGone": "{{action}}: фотографії переміщено або видалено",

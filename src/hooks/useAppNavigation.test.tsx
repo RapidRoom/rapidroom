@@ -8,6 +8,7 @@ import { RawStatus, type ImageFile, type SmartAlbum } from '../types/library';
 import { LibraryDisplayMode, LibraryViewMode, type AppSettings } from '../types/settings';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
+import { followReviewPaths, reviewViewId, useReviewStore } from '../store/useReviewStore';
 import { useUIStore } from '../store/useUIStore';
 import { Panel } from '../types/ui';
 import { createLightroomWorkspace } from '../utils/lightroomWorkspace';
@@ -1360,4 +1361,26 @@ describe('smart album scopes', () => {
       await unmount();
     }
   });
+});
+
+it('Back to the review results lists renamed photos under their new names', async () => {
+  const listed: unknown[] = [];
+  mockCommand(Invokes.GetAlbumImages, ({ paths } = {}) => {
+    listed.push(paths);
+    return [];
+  });
+  const paths = ['/p/a', '/p/b'];
+  useReviewStore.setState({ groups: { duplicates: [{ reason: 'capture', paths }], culling: null } });
+  const { navigation, unmount } = await mountNavigation(createRefs());
+  try {
+    await act(async () => void (await navigation.handleSelectAlbum(reviewViewId('duplicates'), 'Duplicates', paths)));
+    await act(async () => void (await navigation.handleSelectAlbum('other', 'Other', ['/p/c'])));
+    followReviewPaths((path) => (path === '/p/a' ? '/p/x' : path));
+    await act(async () => navigation.handleNavBack());
+    await waitUntil(() => listed.length === 3);
+    expect(listed[2]).toEqual(['/p/x', '/p/b']);
+  } finally {
+    await unmount();
+    useReviewStore.setState({ groups: { duplicates: null, culling: null } });
+  }
 });

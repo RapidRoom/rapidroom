@@ -1,4 +1,5 @@
 import { useEditorStore } from '../../store/useEditorStore';
+import { followReviewPaths } from '../../store/useReviewStore';
 import { useUIStore } from '../../store/useUIStore';
 import { photoEditorImage } from '../../store/videoIntegration';
 import { moveSyncSources } from '../autoSyncBatch';
@@ -24,6 +25,7 @@ export async function moveWithEdits<T>(
     const result = await move();
     moved = Object.entries(movedBy(result));
     moveSyncSources(follow);
+    followReviewPaths(follow);
     const open = photoEditorImage();
     if (open && follow(open.path) !== open.path) {
       const { activeView, imageSelectHandler } = useUIStore.getState();

@@ -1,0 +1,13 @@
+{
+  "id": "test-run-display",
+  "title": "Renamed photos stay in the Duplicates and Culling results; masks wait for the photo",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Photos that are renamed or moved from the Duplicates or Culling results stay in them under their new names, also after undo. A blurry photo that is the best of its group says that it is blurry. The mask buttons are off until the photo is loaded, so no empty mask is saved. The soft proof offers the last chosen profile again after its menu was closed, until RapidRoom is closed. A setting that can't be read when RapidRoom starts is named in the log."
+}

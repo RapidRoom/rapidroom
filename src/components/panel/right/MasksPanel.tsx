@@ -105,7 +105,7 @@ import { BRUSH_MODES, changeBrushMode, createPanelSubMask, MAX_BRUSH_SIZE } from
 import { usePresets, type UserPreset } from '../../../hooks/usePresets';
 import Text from '../../ui/Text';
 import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../../types/typography';
-import { useEditorStore } from '../../../store/useEditorStore';
+import { isPictureOpening, refusesNewMask, useEditorStore } from '../../../store/useEditorStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useBrushModes, useMaskCutout, useMaskTypes } from '../../../store/videoIntegration';
 import ToolTile, { ToolTileOverlay } from '../../ui/ToolTile';
@@ -651,6 +651,7 @@ function MasksPanelContent() {
     createPanelSubMask(type, selectedImage, adjustments, mode);
 
   const handleAddMaskContainer = (type: Mask) => {
+    if (refusesNewMask()) return;
     const subMask = createMaskLogic(type);
     const count = (adjustments.masks?.length || 0) + 1;
     const newContainer = {
@@ -675,6 +676,7 @@ function MasksPanelContent() {
     type: Mask,
     { mode = SubMaskMode.Additive, insertIndex = -1 }: Partial<CreatedSubMaskDropOptions> = {},
   ) => {
+    if (refusesNewMask()) return;
     const subMask = createMaskLogic(type, mode);
     setAdjustments((prev: Adjustments) => ({
       ...prev,
@@ -1461,10 +1463,11 @@ function MasksPanelContent() {
 
 function DraggableGridItem({ maskType, onClick, onRightClick, activeMaskContainerId }: DraggableGridItemProps) {
   const { t } = useTranslation();
+  const isOpening = useEditorStore(isPictureOpening);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `create-${maskType.type}`,
     data: { type: 'Creation', maskType: maskType.type },
-    disabled: maskType.disabled,
+    disabled: maskType.disabled || isOpening,
   });
 
   const tooltip = maskType.disabled
@@ -1480,7 +1483,7 @@ function DraggableGridItem({ maskType, onClick, onRightClick, activeMaskContaine
       {...attributes}
       icon={maskType.icon}
       label={getMaskTypeName(maskType)}
-      disabled={maskType.disabled}
+      disabled={maskType.disabled || isOpening}
       dragging={isDragging}
       onClick={onClick}
       onContextMenu={(event) => {

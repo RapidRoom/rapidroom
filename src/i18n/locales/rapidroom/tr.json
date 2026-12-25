@@ -701,6 +701,9 @@
       "valuesDiffer_other": "{{count}} fotoğrafın puanları, bayrakları, etiketleri, metinleri veya konumları RapidRoom ile {{app}} arasında farklı.",
       "keepSyncedTooltip": "RapidRoom, Lightroom bu kataloğu kapattığında katalogdaki değişiklikleri alır. Lightroom'daki RapidRAW eklentisiyle burada yapılan değişiklikler de kataloğa geri yazılır."
     },
+    "review": {
+      "isBlurry": "Bulanık"
+    },
     "navigator": {
       "undo": {
         "photosGone": "{{action}}: fotoğraflar taşınmış veya silinmiş",

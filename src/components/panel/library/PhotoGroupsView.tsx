@@ -32,6 +32,12 @@ const REASON_LABELS: Record<PhotoGroupReason, ParseKeys> = {
   closedEyes: 'library.review.reasons.closedEyes',
 };
 
+/** A photo is shown once, so the fault for which it is suggested can belong to another section. */
+const FAULT_LABELS: Partial<Record<PhotoGroupReason, ParseKeys>> = {
+  blurry: 'library.review.isBlurry',
+  closedEyes: REASON_LABELS.closedEyes,
+};
+
 const EMPTY_LABELS: Record<ReviewKind, ParseKeys> = {
   duplicates: 'library.duplicates.allResolved',
   culling: 'library.review.allReviewed',
@@ -92,13 +98,13 @@ const ReviewActions = memo(function ReviewActions({
   const isRejected = image.flag === ImageFlag.Reject;
   const keepLabel = t('library.duplicates.keep');
   const rejectLabel = t('library.duplicates.reject');
+  const faults = reasons
+    .flatMap((reason) => (reason !== group && FAULT_LABELS[reason.reason]) || [])
+    .map((key) => t(key));
   const details = reasons
-    .map(
-      (reason) =>
-        scoreLabel(reason.reason, reason.scores?.[image.path], t) ??
-        (reason === group ? null : t(REASON_LABELS[reason.reason])),
-    )
-    .filter(Boolean);
+    .map((reason) => scoreLabel(reason.reason, reason.scores?.[image.path], t))
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <div
@@ -108,7 +114,9 @@ const ReviewActions = memo(function ReviewActions({
       onContextMenu={(event) => onContextMenu(event, image.path)}
     >
       <Text variant={TextVariants.small} className="truncate" data-tooltip={image.path}>
-        {details.join(' · ') || baseName(parentFolder(sourcePath))}
+        {faults.length > 0 && <span className="text-red-400">{faults.join(' · ')}</span>}
+        {faults.length > 0 && details && ' · '}
+        {details || (faults.length === 0 && baseName(parentFolder(sourcePath)))}
       </Text>
       <div className="flex gap-1">
         <Button
