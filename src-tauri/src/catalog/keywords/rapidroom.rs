@@ -131,10 +131,7 @@ fn unread_after_moves() -> HashSet<PathBuf> {
                     .query_row([&root.id, &rel], |row| row.get(0))
                     .optional()
                 });
-                // A folder outside the library that nobody opened has no row.
-                is_unread.map_or(true, |is_unread| {
-                    is_unread.unwrap_or_else(|| folder.try_exists().unwrap_or(true))
-                })
+                is_unread.map_or(true, |is_unread| is_unread.unwrap_or(false))
             })
         });
     }
