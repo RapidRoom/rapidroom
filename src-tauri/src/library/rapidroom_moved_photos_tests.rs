@@ -21,7 +21,7 @@ fn a_late_result_goes_to_the_photo_where_it_is_now() {
     let old = text(&photo);
 
     let since = now();
-    let (_, moved) = move_files_on_disk_with_partial(&[old.clone()], &text(&other));
+    let (_, moved) = move_files_on_disk_with_partial(std::slice::from_ref(&old), &text(&other));
     moved.unwrap();
     rename_folder_on_disk(&text(&other), "third").unwrap();
 
