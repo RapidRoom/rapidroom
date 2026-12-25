@@ -333,6 +333,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let photo = dir.path().join("photo.jpg").to_string_lossy().into_owned();
         let sidecar = dir.path().join("photo.jpg.rrdata");
+        std::fs::write(&photo, b"photo").unwrap();
         let save = |record| save_applied_preset_blocking(photo.clone(), record, None).unwrap();
         let stored = || -> Value {
             let bytes = std::fs::read(&sidecar).unwrap();
