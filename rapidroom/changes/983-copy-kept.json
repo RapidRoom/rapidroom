@@ -9,5 +9,5 @@
   "upstream_prs": [],
   "rendering_change": false,
   "rapidroom_only": true,
-  "notes": "A copy reads the photo's file and default settings first. Selecting another photo in that time dropped the copy without a message, and the next paste brought the edits of the photo copied before. A paste pressed while a copy runs now waits for it. A copy that fails says so and leaves nothing to paste. A slider moved in the Editor during the copy still voids it, now with a message."
+  "notes": "A copy reads the photo's file and default settings first. Selecting another photo in that time dropped the copy without a message, and the next paste brought the edits of the photo copied before. A paste pressed while a copy runs now waits for it. After a second it says so, and after 30 seconds the copy is given up. A copy that fails, is given up or is voided by a slider moved in the Editor says so and leaves nothing to paste."
 }

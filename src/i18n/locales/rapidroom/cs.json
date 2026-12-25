@@ -405,6 +405,8 @@
     },
     "changeSkippedLoading": "Fotka se ještě otevírá, takže se nic nezměnilo. Až se načte, zkuste to znovu.",
     "copySkippedChanged": "Fotka se během kopírování úprav změnila. Zkopírujte je znovu.",
+    "copyTooLong": "Kopírování trvalo příliš dlouho a bylo zastaveno. Zkopírujte a vložte znovu.",
+    "stillCopying": "Stále se kopíruje…",
     "pasteSkippedLoading": "Do fotky, která se ještě otevírá, nebylo vloženo. Až se načte, vložte znovu.",
     "ai": {
       "connection": {

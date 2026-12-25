@@ -402,6 +402,8 @@
     },
     "changeSkippedLoading": "La photo est encore en cours d'ouverture, rien n'a été modifié. Réessayez une fois qu'elle est chargée.",
     "copySkippedChanged": "La photo a changé pendant la copie de ses réglages. Copiez-les à nouveau.",
+    "copyTooLong": "La copie a pris trop de temps et a été arrêtée. Copiez et collez à nouveau.",
+    "stillCopying": "Copie toujours en cours…",
     "pasteSkippedLoading": "Le collage n'a pas été appliqué à la photo encore en cours d'ouverture. Collez à nouveau une fois qu'elle est chargée.",
     "toasts": {
       "embeddedPreview": "RapidRoom n'a pas pu décoder ce fichier RAW : vous voyez et modifiez l'aperçu JPEG intégré de l'appareil. Attendez-vous à une qualité inférieure et à moins de latitude d'édition qu'avec un vrai RAW."

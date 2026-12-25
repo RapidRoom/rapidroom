@@ -368,6 +368,8 @@
     },
     "changeSkippedLoading": "照片仍在開啟中，因此未做任何變更。請在它載入完成後再試一次。",
     "copySkippedChanged": "複製編輯內容時相片發生了變更。請重新複製。",
+    "copyTooLong": "複製時間過長，已停止。請重新複製並貼上。",
+    "stillCopying": "仍在複製…",
     "pasteSkippedLoading": "沒有貼到仍在開啟中的照片上。請在它載入完成後再貼一次。",
     "toasts": {
       "embeddedPreview": "RapidRoom 無法解碼此 RAW 檔案，因此您看到和編輯的是相機內嵌的 JPEG 預覽。畫質會低於真正的 RAW，可調整的空間也更小。"

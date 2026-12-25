@@ -371,6 +371,8 @@
     },
     "changeSkippedLoading": "Fotoğraf hâlâ açılıyor, bu yüzden hiçbir şey değiştirilmedi. Yüklendiğinde yeniden deneyin.",
     "copySkippedChanged": "Düzenlemeleri kopyalanırken fotoğraf değişti. Yeniden kopyalayın.",
+    "copyTooLong": "Kopyalama çok uzun sürdü ve durduruldu. Yeniden kopyalayıp yapıştırın.",
+    "stillCopying": "Hâlâ kopyalanıyor…",
     "pasteSkippedLoading": "Hâlâ açılmakta olan fotoğrafa yapıştırılmadı. Yüklendiğinde yeniden yapıştırın.",
     "presets": {
       "applied": "Uygulanan ön ayar",

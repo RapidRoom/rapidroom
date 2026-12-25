@@ -536,7 +536,7 @@ it('failed or stale Tool resolver responses never save a partial preset', async 
   expect(presets.presets).toHaveLength(0);
 });
 
-it('a failed copy leaves no clipboard, stale edits and out-of-order resolver replies keep the previous one', async () => {
+it('failed and stale copies leave no clipboard, out-of-order resolver replies keep the newest one', async () => {
   await resetAndCurve();
   await act(async () => {
     await actions.handleCopyAdjustments();
@@ -576,7 +576,7 @@ it('a failed copy leaves no clipboard, stale edits and out-of-order resolver rep
     finishes[2](auto);
     await stale;
   });
-  expect(useEditorStore.getState().copiedAdjustments).toBe(latest);
+  expect(useEditorStore.getState().copiedAdjustments).toBeNull();
 });
 
 it('Tool creation finishing after unmount cannot write presets', async () => {

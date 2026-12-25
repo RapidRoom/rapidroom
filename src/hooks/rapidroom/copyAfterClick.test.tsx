@@ -157,6 +157,51 @@ describe('a photo selected while a copy still runs', () => {
     expect(copied()).toBe(0.5);
   });
 
+  it('an older paste that still waits does not land on top of a newer one', async () => {
+    let read!: () => void;
+    mockCommand(Invokes.LoadMetadata, async (args) => {
+      if (args?.path === '/new.jpg') await new Promise<void>((resolve) => (read = resolve));
+      return { adjustments: { ...INITIAL_ADJUSTMENTS, exposure: args?.path === '/new.jpg' ? 1.5 : 0.5 } };
+    });
+    let first!: Promise<void>;
+    await act(async () => void (first = actions.handleCopyAdjustments()));
+    await act(async () => actions.handlePasteAdjustments(['/x.jpg', '/y.jpg']));
+    await select('/b.jpg');
+    await act(async () => actions.handleCopyAdjustments());
+    await act(async () => actions.handlePasteAdjustments(['/x.jpg']));
+    await act(async () => {
+      read();
+      await first;
+    });
+    expect(pasted.mock.calls).toEqual([
+      [['/x.jpg'], 0.5],
+      [['/y.jpg'], 1.5],
+    ]);
+  });
+
+  it('a copy is kept when its photo is left and selected again before it has loaded', async () => {
+    let answer!: () => void;
+    mockCommand(Invokes.GetDefaultAdjustments, async () => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return structuredClone(INITIAL_ADJUSTMENTS);
+    });
+    useUIStore.setState({ activeView: 'editor' });
+    click('/old.jpg');
+    let copy!: Promise<void>;
+    await act(async () => void (copy = actions.handleCopyAdjustments()));
+    await act(async () =>
+      useEditorStore.setState({
+        selectedImage: image('/old.jpg', false),
+        adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 2 },
+      }),
+    );
+    await act(async () => {
+      answer();
+      await copy;
+    });
+    expect(copied()).toBe(-1);
+  });
+
   it('a copy from the Editor is what was shown when the key was pressed', async () => {
     let answer!: () => void;
     mockCommand(Invokes.GetDefaultAdjustments, async () => {
@@ -194,7 +239,8 @@ describe('a photo selected while a copy still runs', () => {
       answer();
       await copy;
     });
-    expect(copied()).toBe(-3);
+    await act(async () => actions.handlePasteAdjustments(['/b.jpg']));
+    expect(copied()).toBeUndefined();
     expect(pasted).not.toHaveBeenCalled();
     expect(info).toHaveBeenCalledTimes(1);
   });
@@ -209,6 +255,55 @@ describe('a photo selected while a copy still runs', () => {
     expect(pasted).not.toHaveBeenCalled();
     expect(error).toHaveBeenCalledTimes(1);
     expect(String(error.mock.calls[0][0])).toContain('drive gone');
+  });
+
+  it('an older paste stays when the copy for a newer one fails', async () => {
+    const reads: Array<(fails: boolean) => void> = [];
+    mockCommand(Invokes.LoadMetadata, async () => {
+      const fails = await new Promise<boolean>((resolve) => reads.push(resolve));
+      if (fails) throw new Error('drive gone');
+      return { adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 1.5 } };
+    });
+    const copies: Array<Promise<void>> = [];
+    for (let i = 0; i < 2; i++) {
+      await act(async () => void copies.push(actions.handleCopyAdjustments()));
+      await act(async () => actions.handlePasteAdjustments(['/x.jpg']));
+    }
+    await act(async () => {
+      reads[1](true);
+      await copies[1];
+    });
+    await act(async () => {
+      reads[0](false);
+      await copies[0];
+    });
+    expect(pasted.mock.calls).toEqual([[['/x.jpg'], 1.5]]);
+    expect(copied()).toBeUndefined();
+  });
+
+  it('a waiting paste says so after a second, and a copy that never ends is given up with it', async () => {
+    vi.useFakeTimers();
+    try {
+      const info = vi.spyOn(toast, 'info');
+      const finish = await slowCopy();
+      await act(async () => actions.handlePasteAdjustments(['/x.jpg']));
+      await act(() => vi.advanceTimersByTimeAsync(900));
+      expect(info).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      expect(info).toHaveBeenCalledTimes(1);
+      await act(() => vi.advanceTimersByTimeAsync(28_800));
+      expect(info).toHaveBeenCalledTimes(1);
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      expect(info).toHaveBeenCalledTimes(2);
+      // The drive answers after all.
+      await finish();
+      await act(async () => actions.handlePasteAdjustments(['/x.jpg']));
+      expect(pasted).not.toHaveBeenCalled();
+      expect(copied()).toBeUndefined();
+      expect(info).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a copy reads the defaults again when the settings changed meanwhile', async () => {
