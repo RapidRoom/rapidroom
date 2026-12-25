@@ -449,6 +449,18 @@
     "confirmDelete": "要删除此命名快照吗？其保存的状态将被移除。",
     "delete": "删除快照",
     "initial": "初始状态",
+    "labels": {
+      "addMask": "添加蒙版:{{name}}",
+      "addPart": "添加{{name}}",
+      "adjustment": "调整",
+      "cropCleared": "已清除裁剪",
+      "deleteMask": "删除蒙版:{{name}}",
+      "maskArea": "蒙版区域",
+      "more": "(另外 {{number}} 项)",
+      "off": "{{name}}:关",
+      "on": "{{name}}:开",
+      "removePart": "移除组件"
+    },
     "rename": "重命名快照",
     "save": "保存",
     "selectPhoto": "在编辑器中打开一张照片即可查看其历史记录。",

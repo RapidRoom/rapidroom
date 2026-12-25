@@ -490,6 +490,18 @@
     "confirmDelete": "Supprimer cet instantané nommé ? L'état qu'il a enregistré sera retiré.",
     "delete": "Supprimer l'instantané",
     "initial": "État initial",
+    "labels": {
+      "addMask": "Masque ajouté : {{name}}",
+      "addPart": "ajout : {{name}}",
+      "adjustment": "Réglage",
+      "cropCleared": "Recadrage supprimé",
+      "deleteMask": "Masque supprimé : {{name}}",
+      "maskArea": "zone du masque",
+      "more": "(+{{number}} autres)",
+      "off": "{{name}} : désactivé",
+      "on": "{{name}} : activé",
+      "removePart": "composant supprimé"
+    },
     "rename": "Renommer l'instantané",
     "save": "Enregistrer",
     "selectPhoto": "Ouvrez une photo dans l'éditeur pour voir son historique.",

@@ -8,6 +8,7 @@ import { useUIStore } from '../../../store/useUIStore';
 import { clearProjectHistory, useHistoryList, useVideoKind } from '../../../store/videoIntegration';
 import { OPTION_SEPARATOR, Panel, type Option } from '../../../types/ui';
 import { formatHistoryTime } from '../../../utils/editHistory';
+import { displayHistoryLabel } from '../../../utils/rapidroom/historyLabel';
 
 const blurOnKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
   if (e.key !== 'Tab') e.currentTarget.blur();
@@ -66,7 +67,9 @@ export default function HistoryList() {
     showContextMenu(event.clientX, event.clientY, options);
   };
 
-  const rows = history.labels.map((label, index) => ({ label, index })).reverse();
+  const rows = history.labels
+    .map((label, index) => ({ label: isPhoto ? displayHistoryLabel(label) : label, index }))
+    .reverse();
 
   return (
     <>
