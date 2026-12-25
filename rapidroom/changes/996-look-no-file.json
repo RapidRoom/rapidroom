@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "Opening a photo in the editor could save that it has no preset, which made a file of 97 bytes without any edit. Nothing is written now when the stored preset stays the same. Files written earlier are harmless and stay."
+  "notes": "Opening a photo in the editor could save that it has no preset, which made a file of 97 bytes without any edit. Nothing is written now when no file exists or the stored preset stays the same. Files written earlier are harmless and stay."
 }
