@@ -107,6 +107,8 @@ fn sharpness(gray: &Raster) -> f64 {
                 })
                 .sum::<f64>()
         })
+        .collect::<Vec<_>>()
+        .into_iter()
         .sum();
     total / ((w - 2) * (h - 2)) as f64
 }
