@@ -829,3 +829,21 @@ pub fn encoded_luminance(image: &Raster) -> Raster {
         o[0] = transfer.encode(luminance(p).max(0.0))
     })
 }
+
+/// Folds fixed parts of `items` in parallel and merges them in order. rayon's own `sum`, `fold` and `reduce`
+/// group the items by whichever thread is free, which changes the last digits of a sum of floats from run to run.
+pub fn fold_in_order<T: Sync, A: Send>(
+    items: &[T],
+    start: impl Fn() -> A + Sync,
+    add: impl Fn(A, &T) -> A + Sync,
+    merge: impl Fn(A, A) -> A,
+) -> A {
+    const PARTS: usize = 32;
+    items
+        .par_chunks(items.len().div_ceil(PARTS).max(1))
+        .map(|part| part.iter().fold(start(), &add))
+        .collect::<Vec<_>>()
+        .into_iter()
+        .reduce(merge)
+        .unwrap_or_else(start)
+}

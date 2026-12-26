@@ -510,7 +510,9 @@ fn mask_stats(mask: &GrayImage) -> Option<MaskStats> {
             }
             s
         })
-        .reduce(StatsSums::default, StatsSums::add);
+        .collect::<Vec<_>>()
+        .into_iter()
+        .fold(StatsSums::default(), StatsSums::add);
 
     let mut border_sum = 0.0;
     let mut border_count = 0.0;

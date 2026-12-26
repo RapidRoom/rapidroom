@@ -577,14 +577,20 @@ impl RemovalWindow {
         let luma = SRGB.luma().as_vec3();
         let (sum, count) = source
             .as_raw()
-            .par_chunks(3)
-            .zip(fill_crop.as_raw())
-            .filter(|(_, fill)| **fill == 0)
-            .map(|(p, _)| {
-                let color = Vec3::new(linear(p[0]), linear(p[1]), linear(p[2]));
-                (luma.dot(color) as f64, 1usize)
+            .par_chunks(3 * w)
+            .zip(fill_crop.as_raw().par_chunks(w))
+            .map(|(row, fill)| {
+                row.chunks_exact(3)
+                    .zip(fill)
+                    .filter(|(_, fill)| **fill == 0)
+                    .fold((0f64, 0usize), |(sum, count), (p, _)| {
+                        let color = Vec3::new(linear(p[0]), linear(p[1]), linear(p[2]));
+                        (sum + luma.dot(color) as f64, count + 1)
+                    })
             })
-            .reduce(|| (0.0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+            .collect::<Vec<_>>()
+            .into_iter()
+            .fold((0f64, 0usize), |a, b| (a.0 + b.0, a.1 + b.1));
         let gain = match count {
             0 => 1.0,
             _ => (0.18 / (sum / count as f64).max(1e-4)).clamp(0.25, 16.0) as f32,
