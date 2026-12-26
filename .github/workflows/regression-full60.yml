@@ -189,8 +189,12 @@ jobs:
         run: python3 source/rapidroom/regression/baseline.py fetch --only "$ONLY"
       - name: Render first pass (15 cases)
         run: xvfb-run -a python3 source/rapidroom/regression/baseline.py render --engine "$WORK/engine/bin/rapidroom" --out "$WORK/run1" --only "$ONLY" --no-warmup
-      - name: Delete first-pass TIFFs after hashing
-        run: find "$WORK/run1" -type f -name '*.tiff' -delete
+      - name: Keep first-pass TIFFs for the comparison only if both passes fit
+        run: |
+          used=$(du -sm "$WORK/run1" | cut -f1)
+          free=$(df -m --output=avail "$WORK" | tail -1)
+          echo "First pass: $used MB, free: $free MB"
+          (( free > used + 2048 )) || find "$WORK/run1" -type f -name '*.tiff' -delete
       - name: Render second pass (15 cases)
         run: xvfb-run -a python3 source/rapidroom/regression/baseline.py render --engine "$WORK/engine/bin/rapidroom" --out "$WORK/run2" --only "$ONLY" --no-warmup --skip-hash
       - name: Require exact shard coverage and determinism

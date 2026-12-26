@@ -50,9 +50,15 @@ python3 rapidroom/regression/baseline.py check ci-reference.json <renders>      
 `regression-full60.yml` runs nightly at 11:37 UTC and on demand. It selects a main
 commit, builds that commit once, and sends the same binary/runtime artifact to
 four jobs. Each job renders five CC0 RAWs with all three canonical adjustment sets
-(15 cases), twice. Every job has a timeout of at most 180 minutes. First-pass TIFFs
-are deleted before the second pass. Manifests, logs and provenance are retained
-for 14 days. A failed scheduled run opens or updates the same tracking issue.
+(15 cases), twice. Every job has a timeout of at most 180 minutes. Manifests, logs
+and provenance are retained for 14 days. A failed scheduled run opens or updates the
+same tracking issue.
+
+When the two passes differ, the shard report says where: `differences.json` has the
+number of changed pixels, their bounding box and the largest difference per channel,
+and `difference-<set>-<image>.npz` has their positions and both values (at most
+200,000 pixels, evenly spaced). First-pass TIFFs are kept for this until the
+comparison, unless the disk can't hold both passes.
 
 The collector requires exactly 60 unique cases, all four shards, matching source,
 engine and recipe provenance, and byte-exact pixel hashes/dimensions between both
