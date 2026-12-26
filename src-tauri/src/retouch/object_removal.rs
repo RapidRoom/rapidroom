@@ -580,7 +580,9 @@ impl RemovalWindow {
             .par_chunks(3 * w)
             .zip(fill_crop.as_raw().par_chunks(w))
             .map(|(row, fill)| {
-                row.chunks_exact(3)
+                row.as_chunks::<3>()
+                    .0
+                    .iter()
                     .zip(fill)
                     .filter(|(_, fill)| **fill == 0)
                     .fold((0f64, 0usize), |(sum, count), (p, _)| {
