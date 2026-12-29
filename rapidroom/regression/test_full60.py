@@ -8,6 +8,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import numpy as np
+
 import full60
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -79,6 +81,42 @@ class Full60Tests(unittest.TestCase):
                     b['lut_sha256'] = 'f' * 64
                 with self.assertRaises(ValueError):
                     full60.validate_shard(ROOT, 0, a, b, self.engine)
+
+    def test_a_differing_case_is_recorded_and_still_fails(self):
+        a, b = self.manifest(0), self.manifest(0)
+        for row in a['renders'] + b['renders']:
+            row['output'] = f"{row['set']}/{row['id']}.tiff"
+        changed = b['renders'][0]
+        changed['pixel_sha256'] = 'f' * 64
+        name = f"{changed['set']}-{changed['id']}"
+        pictures = [np.full((12, 16, 3), 65535, np.uint16) for _ in range(2)]
+        pictures[1][3:5, 7:10, 1] = 0
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            for run, manifest in (('run1', a), ('run2', b)):
+                full60.write(folder / run / 'manifest.json', manifest)
+            full60.write(folder / 'engine.json', self.engine)
+            args = SimpleNamespace(source=ROOT, source_sha=SHA, shard=0, out=folder / 'report',
+                                   first=folder / 'run1/manifest.json', second=folder / 'run2/manifest.json',
+                                   engine=folder / 'engine.json')
+            with patch('baseline.read_tiff', side_effect=[(picture, {}) for picture in pictures]) as opened:
+                with self.assertRaisesRegex(ValueError, 'nondeterministic pixels'):
+                    full60.shard(args)
+            self.assertEqual([Path(call.args[0]).relative_to(folder).parts[0] for call in opened.call_args_list],
+                             ['run1', 'run2'])
+            self.assertEqual(full60.read(folder / 'report/differences.json'), [{
+                'set': changed['set'], 'id': changed['id'], 'pixels': 6, 'share': 6 / 192,
+                'box': [7, 3, 9, 4], 'largest_per_channel': [0, 65535, 0]}])
+            values = np.load(folder / f'report/difference-{name}.npz')
+            self.assertEqual(sorted(zip(values['x'].tolist(), values['y'].tolist())),
+                             [(x, y) for x in range(7, 10) for y in range(3, 5)])
+            self.assertTrue((values['first'] == 65535).all())
+            self.assertEqual(values['second'][0].tolist(), [65535, 0, 65535])
+
+            with patch('baseline.read_tiff', side_effect=FileNotFoundError('deleted')):
+                with self.assertRaisesRegex(ValueError, 'nondeterministic pixels'):
+                    full60.shard(args)
+            self.assertEqual(full60.read(folder / 'report/differences.json')[0]['error'], 'deleted')
 
     def test_missing_duplicate_and_mixed_shards_fail(self):
         for mutation in ('missing', 'duplicate', 'source', 'engine', 'recipe', 'failed'):

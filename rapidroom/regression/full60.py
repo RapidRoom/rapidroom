@@ -11,6 +11,7 @@ import sys
 
 SETS = ('neutral', 'busy-agx-lut-effects', 'busy-tone-color-detail')
 SHARDS = 4
+MAX_CHANGED = 200_000
 
 
 def read(path):
@@ -103,6 +104,52 @@ def plan(args):
             output.write('matrix=' + json.dumps(out['matrix'], separators=(',', ':')) + '\n')
 
 
+def changed_pixels(a, b):
+    """Where two renders of one case differ, and by how much."""
+    import numpy as np
+    if a.shape != b.shape:
+        return {'shapes': [list(a.shape), list(b.shape)]}, None
+    difference = np.abs(a.astype(np.int32) - b.astype(np.int32))
+    y, x = np.nonzero(difference.max(axis=2))
+    if not len(y):
+        return {'pixels': 0}, None
+    summary = {
+        'pixels': len(y), 'share': len(y) / (a.shape[0] * a.shape[1]),
+        'box': [int(value) for value in (x.min(), y.min(), x.max(), y.max())],
+        'largest_per_channel': [int(value) for value in difference.max(axis=(0, 1))],
+    }
+    keep = slice(None, None, -(-len(y) // MAX_CHANGED))
+    y, x = y[keep], x[keep]
+    return summary, {'x': x, 'y': y, 'first': a[y, x], 'second': b[y, x]}
+
+
+def record_differences(first, second, report):
+    """Saves what differs between two passes. Evidence only: it never decides the result."""
+    import numpy as np
+    import baseline
+    rows = [{(row['set'], row['id']): row for row in read(manifest)['renders'] if row.get('ok')}
+            for manifest in (first, second)]
+    found = []
+    for key in sorted(rows[0].keys() & rows[1].keys()):
+        a, b = rows[0][key], rows[1][key]
+        if a['pixel_sha256'] == b['pixel_sha256']:
+            continue
+        entry = {'set': key[0], 'id': key[1]}
+        try:
+            pictures = [baseline.read_tiff(str(Path(manifest).parent / row['output']))[0]
+                        for manifest, row in ((first, a), (second, b))]
+            summary, values = changed_pixels(*pictures)
+            entry.update(summary)
+            if values:
+                np.savez_compressed(report / f'difference-{key[0]}-{key[1]}.npz', **values)
+        except Exception as error:
+            entry['error'] = str(error)
+        print(f'difference between passes: {json.dumps(entry)}')
+        found.append(entry)
+    if found:
+        write(report / 'differences.json', found)
+
+
 def validate_shard(source, shard, first, second, engine):
     ids, corpus_sha = corpus_ids(source)
     require(shard in range(SHARDS), 'invalid shard number')
@@ -136,6 +183,10 @@ def shard(args):
         })
     except Exception as error:
         write(report / 'shard.json', {'shard': args.shard, 'source_sha': args.source_sha, 'deterministic': False, 'error': str(error)})
+        try:
+            record_differences(args.first, args.second, report)
+        except Exception as missing:
+            print(f'no record of the differing pixels: {missing}')
         raise
 
 
