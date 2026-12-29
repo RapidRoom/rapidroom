@@ -133,6 +133,7 @@ jobs:
         run: python3 rapidroom/build-linux-packages.py --bundles deb,rpm,appimage --version "$BUNDLE_VERSION"
 
       - name: Collect release assets
+        id: collect
         env:
           RR_VERSION: ${{ steps.version.outputs.rapidroom }}
         run: |
@@ -175,7 +176,8 @@ jobs:
               echo "::error::Package is missing lensfun database files"
               exit 1
             fi
-            if grep -iq 'rapidraw' <<< "$paths"; then
+            # Upstream's Lightroom plugin keeps its folder name inside our own resources; anything else could collide.
+            if grep -Ev '^/usr/lib/RapidRoom/resources/lightroom/RapidRAW\.lrplugin(/|$)' <<< "$paths" | grep -i 'rapidraw'; then
               echo "::error::Package installs files under a RapidRAW name"
               exit 1
             fi
@@ -203,6 +205,15 @@ jobs:
           fi
           (cd release-assets && sha256sum * > SHA256SUMS)
           cat release-assets/SHA256SUMS
+
+      # Not the name the install and draft jobs use: packages that failed a check are only for looking at.
+      - name: Keep packages that failed a check
+        if: failure() && steps.collect.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-linux-packages
+          path: release-assets/
+          retention-days: 3
 
       - name: Fetch a CC0 raw to test the installed thumbnailer
         run: |

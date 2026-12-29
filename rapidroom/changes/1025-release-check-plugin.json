@@ -1,0 +1,14 @@
+{
+  "id": "1025-release-check-plugin",
+  "title": "Release check accepts the Lightroom plugin folder and keeps packages that failed a check",
+  "category": "ci",
+  "landed": "2026-12-29",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "The check that keeps RapidRoom's packages from installing files under RapidRAW's name stopped the 2.7.0 build because of upstream's RapidRAW.lrplugin folder, which lies inside /usr/lib/RapidRoom. Only that folder is allowed; the packages themselves are unchanged."
+}
