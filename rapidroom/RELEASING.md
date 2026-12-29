@@ -60,7 +60,7 @@ When in doubt between two, take the bigger one. Release notes list rendering cha
 4. Download the packages and test them on a machine that also has stock RapidRAW installed (see the checklist below).
 5. Edit the draft's notes using its generated `CHANGES.md` attachment (the new entries since the last release), then publish it. From then on the update check offers it.
 
-If the build fails, fix it on `main`, then move the tag (`git tag -f -a v2.2.0 …` and `git push -f origin v2.2.0`) or bump to the next version. Delete a broken draft by hand.
+If the build fails, fix it on `main`, then move the tag (`git tag -f -a v2.2.0 …` and `git push -f origin v2.2.0`) or bump to the next version. Delete a broken draft by hand. If only the workflow was wrong, leave the tag alone: fix the workflow on `main` and run it by hand with that tag and `dry_run` off. It then builds the tagged source and makes the draft. Packages that failed a check are kept for three days as `failed-linux-packages`. If the `linux` job passed and a later job failed (a download, for example), use **Re-run failed jobs**; the packages are not built again.
 
 For a binary of any other branch or commit, use the **Agent build** workflow (`agent-build.yml`, started by hand). It builds only the release binary with `--no-bundle`, so there is no `.deb` or AppImage, and its artifact is kept for 7 days. It is for testing and never makes a release. See [AGENTS.md](../AGENTS.md#hosted-checks-and-builds).
 
@@ -88,7 +88,7 @@ Set in `src-tauri/tauri.linux.conf.json` and `src-tauri/src/lib.rs`:
 | Window class / Wayland app ID                   | `RapidRAW`                                     | `RapidRoom`                                       |
 | Single-instance D-Bus name                      | `io.github.CyberTimon.RapidRAW.SingleInstance` | `io.github.RapidRoom.RapidRoom.SingleInstance`    |
 
-Tauri's resource directory on Linux is `<exe dir>/../lib/<productName>`, falling back to `$APPDIR/usr/lib/<productName>` and then `/usr/lib/<productName>`. With `productName` set to `RapidRoom` none of these can be RapidRAW's. The workflow fails if either native package is missing `/usr/bin/rapidroom`, `RapidRoom.desktop` or the resources under `/usr/lib/RapidRoom`, or contains any path with `RapidRAW` in it.
+Tauri's resource directory on Linux is `<exe dir>/../lib/<productName>`, falling back to `$APPDIR/usr/lib/<productName>` and then `/usr/lib/<productName>`. With `productName` set to `RapidRoom` none of these can be RapidRAW's. The workflow fails if either native package is missing `/usr/bin/rapidroom`, `RapidRoom.desktop` or the resources under `/usr/lib/RapidRoom`, or contains any path with `RapidRAW` in it. The one exception is the Lightroom Classic plugin from upstream, `/usr/lib/RapidRoom/resources/lightroom/RapidRAW.lrplugin`, which is inside our own folder.
 
 **Still shared:** the app identifier stays `io.github.CyberTimon.RapidRAW`, so settings, presets, the library database, thumbnails, logs and the WebView storage live in the same folders as RapidRAW's (`~/.config/io.github.CyberTimon.RapidRAW`, `~/.local/share/io.github.CyberTimon.RapidRAW`, `~/.cache/io.github.CyberTimon.RapidRAW`). That is on purpose for now, so existing users keep their settings. Moving to a RapidRoom identifier needs a settings migration and is a separate issue.
 
@@ -110,7 +110,7 @@ With stock RapidRAW installed:
 
 - [ ] `sudo apt install ./RapidRoom_v2.2.0_amd64.deb` installs without conflicts and without removing RapidRAW.
 - [ ] `sudo dnf install ./RapidRoom_v2.2.0_x86_64.rpm` installs on Fedora. With an older `rapid-room` RPM installed, `sudo dnf upgrade ./RapidRoom_v2.2.0_x86_64.rpm` upgrades it in place.
-- [ ] `rpm -ql rapid-room` and `dpkg -L rapid-room` lists `/usr/bin/rapidroom`, `/usr/lib/RapidRoom/…` and `/usr/share/applications/RapidRoom.desktop`, and nothing named RapidRAW.
+- [ ] `rpm -ql rapid-room` and `dpkg -L rapid-room` lists `/usr/bin/rapidroom`, `/usr/lib/RapidRoom/…` and `/usr/share/applications/RapidRoom.desktop`, and nothing named RapidRAW except the Lightroom plugin folder in RapidRoom's own `resources/lightroom`.
 - [ ] Both apps can run at the same time; starting one doesn't just focus the other.
 - [ ] The taskbar/dock shows the RapidRoom icon for RapidRoom's window, on X11 and on Wayland (`xprop WM_CLASS` shows `"RapidRoom", "RapidRoom"`).
 - [ ] On a machine with a Vulkan GPU, the log says `AI models use WebGPU through /usr/lib/RapidRoom/resources/…` after the first depth map or upscale.
