@@ -215,18 +215,6 @@ jobs:
           path: release-assets/
           retention-days: 3
 
-      - name: Fetch a CC0 raw to test the installed thumbnailer
-        run: |
-          export RAPIDROOM_CORPUS="$PWD/thumbnail-sample"
-          python3 rapidroom/fetch-corpus-raw.py sony-a7c2-15mp-compressed "$RAPIDROOM_CORPUS"
-
-      - name: Upload the thumbnail sample
-        uses: actions/upload-artifact@v4
-        with:
-          name: thumbnail-sample
-          path: thumbnail-sample/sony-a7c2-15mp-compressed.ARW
-          if-no-files-found: error
-
       - name: Upload the AI plugin check
         uses: actions/upload-artifact@v4
         with:
@@ -241,9 +229,27 @@ jobs:
           path: release-assets/
           if-no-files-found: error
 
+  # On its own, so that a failed download can be repeated without building again.
+  sample:
+    if: github.repository == 'RapidRoom/rapidroom'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.sha }}
+      - name: Fetch one of our CC0 raws to test the installed thumbnailer
+        run: RAPIDROOM_TEST_PHOTOS="$PWD/thumbnail-sample" rapidroom/regression/fetch-test-photos.sh japan-rx100m7-everyday-01
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thumbnail-sample
+          path: thumbnail-sample/japan-rx100m7-everyday-01.ARW
+          if-no-files-found: error
+
   install:
     name: Install on ${{ matrix.image }}
-    needs: linux
+    needs: [linux, sample]
     runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
@@ -298,7 +304,7 @@ jobs:
           [[ "$(sed -n 's/^Exec=//p' "$thumbnailer")" == '/usr/bin/rapidroom thumbnail --size %s %i %o' ]]
           grep -Fq 'image/x-sony-arw;' "$thumbnailer"
           out="$(mktemp -d)/thumb.png"
-          timeout 60s env -u DISPLAY -u WAYLAND_DISPLAY /usr/bin/rapidroom thumbnail --size 256 thumbnail-sample/sony-a7c2-15mp-compressed.ARW "$out"
+          timeout 60s env -u DISPLAY -u WAYLAND_DISPLAY /usr/bin/rapidroom thumbnail --size 256 thumbnail-sample/japan-rx100m7-everyday-01.ARW "$out"
           [[ "$(head -c 8 "$out" | od -An -tx1 | tr -d ' \n')" == 89504e470d0a1a0a ]]
           read -r width height < <(dd if="$out" bs=1 skip=16 count=8 2>/dev/null | od -An -tu1 -w8 | awk '{print $1*16777216+$2*65536+$3*256+$4, $5*16777216+$6*65536+$7*256+$8}')
           echo "thumbnail is ${width}x${height}"
