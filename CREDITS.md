@@ -347,3 +347,7 @@ The idea of a duplicate finder that groups byte-identical files and picks the co
 ## Export private metadata stripping
 
 The idea of dropping identifying camera/lens serial numbers (`BodySerialNumber`, `LensSerialNumber`, `CameraSerialNumber`, Adobe `SerialNumber`) and `MakerNote` on export comes from [dpakkia/RapidRAW@bef45fa8cc](https://github.com/dpakkia/RapidRAW/commit/bef45fa8cc788bd0a25f73f8a583364ec32e46e3) (AGPL-3.0), issue #799. RapidRoom adapts this as a separate "Remove private metadata" export option (saved in presets and supported across GUI, batch, headless preset, and MCP exports) that also drops owner names (`CameraOwnerName` / Adobe `OwnerName`), `ImageUniqueID`, `RawDataUniqueID`, TIFF embedded `XMLPacket` (`0x02BC`), and copied source XMP packets while keeping `Artist`, `Copyright`, and RapidRoom-authored XMP ratings, labels, and keywords. Adapted for RapidRoom by yojen7.
+
+## Match Camera on portrait photos
+
+That Match Camera can compare a raw with its camera JPEG upside down (issue #1035) was found and first fixed by WeiSheiLindon in [WeiSheiLindon/LotusRaw@57c879764d](https://github.com/WeiSheiLindon/LotusRaw/commit/57c879764d13c7f7620dac956e895556e26bee36) (AGPL-3.0). The test scene is theirs. RapidRoom starts the search at the turn given by the raw's orientation instead of trying all four. Yojen with Claude Code.
