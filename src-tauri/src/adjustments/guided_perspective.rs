@@ -637,3 +637,7 @@ pub fn calculate_guided_perspective(
         },
     }
 }
+
+#[cfg(test)]
+#[path = "rapidroom_guided_perspective_tests.rs"]
+mod tests;

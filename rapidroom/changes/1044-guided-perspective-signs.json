@@ -1,0 +1,13 @@
+{
+  "id": "guided-perspective-signs",
+  "title": "Guided Perspective no longer turns some pictures the wrong way",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["BranislavMateas", "yojen7"],
+  "source": "CyberTimon/RapidRAW#2648 (cherry-picked)",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/f6cf09c1dec8ce97abadfd4402efb6f4362b14b0"],
+  "upstream_issues": ["CyberTimon/RapidRAW#2663"],
+  "upstream_prs": ["CyberTimon/RapidRAW#2648"],
+  "rendering_change": true,
+  "notes": "With two vertical guides, a picture from a camera that was rolled and level, or rolled and pointing down, ended up more crooked. Saved edits with such guides change: they are now straight. Edits with only horizontal guides, with one vertical and one horizontal guide, or from a camera that pointed up stay as they are."
+}
