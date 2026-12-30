@@ -33,7 +33,7 @@ vi.mock('@tauri-apps/api/event', async (importOriginal) => {
 // Upstream's develop defaults: photos without custom defaults resolve to the factory recipe.
 beforeEach(() => {
   mockCommand(Invokes.GetDefaultAdjustments, () => ({
-    adjustments: { baselineExposure: true, cameraExposureCompensation: true },
+    adjustments: { baselineExposure: true, cameraExposureCompensation: true, compactCameraExposure: true },
     camera: null,
     source: 'factory',
   }));
