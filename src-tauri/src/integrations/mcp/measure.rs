@@ -252,6 +252,7 @@ pub(super) fn geometry(value: &Value) -> Value {
         "lensDistortionParams",
         "lensDistortionAmount",
         "lensDistortionEnabled",
+        "lensNoZoomOut",
         "lensTcaAmount",
         "lensTcaEnabled",
     ];

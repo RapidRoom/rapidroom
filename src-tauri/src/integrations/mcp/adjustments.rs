@@ -921,6 +921,7 @@ fn adjustment_keys() -> Vec<String> {
             [
                 "baselineExposure",
                 "cameraLensCorrectionVersion",
+                "lensNoZoomOut",
                 "cameraExposureCompensation",
                 "aiDenoiseEnabled",
                 "aiDenoiseAmount",
