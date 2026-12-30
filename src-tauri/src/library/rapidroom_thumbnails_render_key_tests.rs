@@ -79,3 +79,29 @@ fn only_camera_match_with_agx_gets_new_thumbnails() {
     assert!(!uses_agx_hue("basic", true, &defaults));
     assert!(!uses_agx_hue("agx", true, &always("basic")));
 }
+
+#[test]
+fn only_two_vertical_guides_get_new_thumbnails() {
+    let has_two = |guides: &[&str]| {
+        let line = |kind: &&str| {
+            serde_json::json!({
+                "id": "a", "type": kind, "p1": { "x": 0.1, "y": 0.2 }, "p2": { "x": 0.2, "y": 0.9 }
+            })
+        };
+        let lines: Vec<_> = guides.iter().map(line).collect();
+        let adjustments = serde_json::to_vec(&serde_json::json!({
+            "exposure": 0.5, "guidedPerspective": { "enabled": true, "lines": lines }
+        }))
+        .unwrap();
+        rapidroom_thumbnails::two_vertical_guides(&adjustments)
+    };
+    assert!(has_two(&["vertical", "vertical"]));
+    assert!(has_two(&[
+        "horizontal",
+        "vertical",
+        "horizontal",
+        "vertical"
+    ]));
+    assert!(!has_two(&["vertical", "horizontal", "horizontal"]));
+    assert!(!has_two(&[]));
+}
