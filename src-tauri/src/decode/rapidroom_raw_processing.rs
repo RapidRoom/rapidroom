@@ -153,10 +153,12 @@ pub(super) fn develop_raw(
         }
         DevelopAlignment::Measure => (true, None),
     };
+    let tagged = metadata_orientation(decoder.as_ref(), &source);
+    let preview_orientation = *tagged.as_ref().unwrap_or(&Orientation::Normal);
     let orientation = if measure {
         Orientation::Normal
     } else {
-        metadata_orientation(decoder.as_ref(), &source)?
+        tagged?
     };
 
     raw_image.wb_coeffs = crate::decode::multi_exposure::neutralize_wb_if_multiexposure(
@@ -187,7 +189,7 @@ pub(super) fn develop_raw(
             let preview = embedded_raw_preview(file_bytes, "", MATCH_PREVIEW_SIZE)?;
             let scene =
                 camera_match::scene_proxy((size.w, size.h), camera, |p| to_working.pixel(&p));
-            camera_match::fit(&scene, &preview)
+            camera_match::fit(&scene, &preview, preview_orientation)
         }))
         .ok()
         .flatten()

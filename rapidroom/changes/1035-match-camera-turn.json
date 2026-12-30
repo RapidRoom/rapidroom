@@ -1,0 +1,13 @@
+{
+  "id": "match-camera-turn",
+  "title": "Match Camera no longer compares some portrait raws with an upside-down camera JPEG",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["WeiSheiLindon", "yojen7"],
+  "source": "WeiSheiLindon/LotusRaw@57c879764d (fault and test scene; different fix)",
+  "commits": ["https://github.com/WeiSheiLindon/LotusRaw/commit/57c879764d13c7f7620dac956e895556e26bee36"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "The search for the right quarter turn now starts at the turn the raw's orientation gives. Only photos with orientation 6 (one of the two portrait grips) or 3 (upside down) can change, and only if an upside-down JPEG scored high enough before."
+}
