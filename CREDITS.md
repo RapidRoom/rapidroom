@@ -16,6 +16,8 @@ Smart albums (issue #746) are an original RapidRoom implementation based on the 
 
 Original implementation by [Yojen](https://github.com/yojen7) with Codex. Layout and keyboard design ideas were studied in `pdcgomes/rawmakase`, `lightcraft`, and `pdcgomes/redlamp`; no reference source was ported. Existing RapidRoom controls and their original credits remain intact.
 
+The red overlay of a hidden mask or inpainting edit (issue #1037) is fixed with [Shiktary's one-line change](https://github.com/CyberTimon/RapidRAW/commit/2fb5562a5018745a2393327133ee238f7a895528), an upstream pull request that was still open.
+
 ## Upstream
 
 - **[RapidRAW](https://github.com/CyberTimon/RapidRAW)** by Timon Käch ([@CyberTimon](https://github.com/CyberTimon)) and its contributors. This is the base of everything here.
