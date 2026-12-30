@@ -36,6 +36,8 @@ const CARD_TONES = {
   button: 'hover:bg-card-active',
 };
 const RATIO_TOLERANCE = 0.01;
+// "Instagram" is wider than a tile at the normal size, and still at the small one.
+const LONG_NAME = { ...TextVariants.small, size: 'text-[11px]' };
 
 interface AspectPreset {
   name: string;
@@ -369,8 +371,7 @@ export default function AspectRatioPicker({
               transition={{ type: 'spring', stiffness: 400, damping: 17 }}
             >
               <Text
-                // "Instagram" is wider than a tile at the normal size.
-                variant={preset.name.startsWith('Instagram') ? TextVariants.small : TextVariants.body}
+                variant={preset.name.startsWith('Instagram') ? LONG_NAME : TextVariants.body}
                 className="wrap-break-word"
                 color={isPresetActive(preset) ? TextColors.button : TextColors.secondary}
               >
