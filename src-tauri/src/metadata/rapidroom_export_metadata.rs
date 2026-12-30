@@ -12,7 +12,12 @@ use tiff::tags::{Tag, Type, ValueBuffer};
 const TIFF_XMP: u16 = 0x02BC;
 const DUBLIN_CORE: &str = "http://purl.org/dc/elements/1.1/";
 const XP_KEYWORDS: u16 = 0x9C9E;
-const IPTC_BLOCKS: [u16; 2] = [0x83BB, 0x8649];
+pub const PHOTOSHOP_BLOCK: u16 = 0x8649;
+const IPTC_BLOCKS: [u16; 2] = [0x83BB, PHOTOSHOP_BLOCK];
+/// A JPEG segment is 65,535 bytes, with its own length and the `Exif` mark in it.
+const MAX_JPEG_EXIF_BYTES: usize = u16::MAX as usize - 2 - 6;
+/// A PNG holds the block as hex text, and Pillow refuses a PNG with more than 1 MB of text.
+const MAX_PNG_EXIF_BYTES: usize = 500_000;
 
 /// The `image` crate limits a TIFF tag to a 32nd of the size of the pixel data, which drops
 /// the whole packet of a small photo.
@@ -35,6 +40,96 @@ fn tiff_xmp(path: &Path) -> Result<Option<String>, Box<dyn std::error::Error>> {
     let packet = std::str::from_utf8(value.as_bytes())?.trim_end_matches('\0');
     xmp_dom::validate(packet).map_err(|error| error.to_string())?;
     Ok(Some(packet.to_string()))
+}
+
+/// It is a structural tag upstream, but it holds the IPTC texts of the photo. It can also hold the
+/// colour profile of the source, which some programs prefer to the profile of the export.
+pub fn copy_photoshop_block(
+    metadata: &mut Metadata,
+    source: &Metadata,
+    privacy: ExportMetadataPrivacy,
+) -> bool {
+    let block = source
+        .get_ifd(ExifTagGroup::GENERIC, 0)
+        .and_then(|ifd| {
+            ifd.get_tags()
+                .iter()
+                .find(|tag| tag.as_u16() == PHOTOSHOP_BLOCK)
+        })
+        .filter(|_| !privacy.should_skip_exif_tag(PHOTOSHOP_BLOCK))
+        .map(|tag| without_profile(&tag.value_as_u8_vec(&source.get_endian())))
+        .filter(|block| (1..=MAX_COPIED_EXIF_BYTES).contains(&block.len()));
+    let has_block = block.is_some();
+    if let Some(block) = block {
+        metadata.set_tag(ExifTag::UnknownINT8U(
+            block,
+            PHOTOSHOP_BLOCK,
+            ExifTagGroup::GENERIC,
+        ));
+    }
+    has_block
+}
+
+/// The block is a list of `8BIM`, number, name, length and data. Number 1039 is a colour profile.
+fn without_profile(block: &[u8]) -> Vec<u8> {
+    let (mut kept, mut rest) = (Vec::new(), block);
+    while let Some(b"8BIM") = rest.get(..4) {
+        let name = rest.get(6).map_or(0, |&length| usize::from(length));
+        let data = 6 + (name + 2) / 2 * 2;
+        let Some(size) = rest.get(data..data + 4) else {
+            break;
+        };
+        let size = u32::from_be_bytes([size[0], size[1], size[2], size[3]]) as usize;
+        let end = (data + 4)
+            .saturating_add(size.next_multiple_of(2))
+            .min(rest.len());
+        if rest[4..6] != 1039u16.to_be_bytes() {
+            kept.extend_from_slice(&rest[..end]);
+        }
+        rest = &rest[end..];
+    }
+    kept.extend_from_slice(rest);
+    kept
+}
+
+/// Camera, lens, artist, copyright and location: these stay when a long comment has to go.
+fn is_key_detail(group: ExifTagGroup, tag: u16) -> bool {
+    group == ExifTagGroup::GPS
+        || matches!(
+            tag,
+            0x010F | 0x0110 | 0x013B | 0x8298 | 0xA432 | 0xA433 | 0xA434
+        )
+}
+
+/// With a longer block the file would not open, so the longest values are left out until it fits.
+/// A key detail goes only when no other long value is left.
+pub fn fit_metadata(metadata: &mut Metadata, file_type: FileExtension) -> Result<(), String> {
+    let max_bytes = match file_type {
+        FileExtension::JPEG => MAX_JPEG_EXIF_BYTES,
+        FileExtension::PNG { .. } => MAX_PNG_EXIF_BYTES,
+        _ => return Ok(()),
+    };
+    while metadata.encode().map_err(|e| e.to_string())?.len() > max_bytes {
+        let endian = metadata.get_endian();
+        let (group, number, tag, size) = metadata
+            .get_ifds()
+            .iter()
+            .flat_map(|ifd| ifd.get_tags().iter().map(move |tag| (ifd, tag)))
+            .map(|(ifd, tag)| {
+                let size = tag.value_as_u8_vec(&endian).len();
+                (
+                    ifd.get_ifd_type(),
+                    ifd.get_generic_ifd_nr(),
+                    tag.as_u16(),
+                    size,
+                )
+            })
+            .max_by_key(|&(group, _, tag, size)| (size > 1024 && !is_key_detail(group, tag), size))
+            .ok_or("The metadata doesn't fit into the file")?;
+        log::warn!("Left metadata tag {tag:#06x} ({size} bytes) out of the file: too long");
+        metadata.get_ifd_mut(group, number).remove_tag(tag);
+    }
+    Ok(())
 }
 
 fn is_tiff(path: &Path) -> bool {
