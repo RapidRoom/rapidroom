@@ -404,7 +404,8 @@ fn windows_and_iptc_keywords_of_the_source_are_not_exported() {
 
     for block in [0x83BB, 0x8649] {
         let public = Photo::tiff(&exif_with(block, iptc("Beach")), None);
-        assert!(has(&public.exif(&nothing), block));
+        // Photoshop data (0x8649) never leaves the source.
+        assert_eq!(has(&public.exif(&nothing), block), block == 0x83BB);
         assert!(!has(&public.exif(&anna), block));
         let private = Photo::tiff(&exif_with(block, iptc("family")), None);
         assert!(!has(&private.exif(&nothing), block));

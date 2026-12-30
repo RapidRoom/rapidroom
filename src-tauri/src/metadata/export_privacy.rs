@@ -127,7 +127,6 @@ mod tests {
         0xFDE8, // Adobe OwnerName
         0xFDE9, // Adobe SerialNumber
         0x83BB, // IPTC-NAA
-        0x8649, // Photoshop image resources
         0xC634, // DNGPrivateData
         0xC68B, // DNG OriginalRawFileName
     ];
@@ -335,6 +334,10 @@ mod tests {
                     "{ext} OFF: expected private tag {tag:#06x} to be preserved"
                 );
             }
+            assert!(
+                !has_tag_id(&off_meta, 0x8649),
+                "{ext}: Photoshop image resources are never copied"
+            );
             assert!(matches!(
                 off_meta.get_tag(&ExifTag::Artist(String::new())).next(),
                 Some(ExifTag::Artist(v)) if v == "Studio Artist"

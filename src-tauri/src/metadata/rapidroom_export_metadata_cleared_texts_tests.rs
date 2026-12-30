@@ -263,7 +263,8 @@ fn a_clear_takes_the_iptc_blocks_of_the_source_out() {
         for (names, kept) in [(&[][..], true), (&["copyright"], false), (&["gps"], true)] {
             let exif = photo.exif(&cleared(names));
             let found = exif.get_tag_by_hex(block, None).next().is_some();
-            assert_eq!(found, kept, "{block:#06x}, {names:?}");
+            // Photoshop data (0x8649) never leaves the source.
+            assert_eq!(found, kept && block == 0x83BB, "{block:#06x}, {names:?}");
         }
     }
 }
