@@ -808,6 +808,12 @@
     "treatment": "Behandlung"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Trotzdem schließen (unfertige Dateien fehlen dann)",
+      "denoising": "Fotos werden noch entrauscht. Fotos, die noch nicht fertig sind, fehlen, wenn du jetzt schließt. Trotzdem schließen?",
+      "exporting": "Ein Export läuft noch. Dateien, die noch nicht fertig sind, fehlen, wenn du jetzt schließt. Trotzdem schließen?",
+      "title": "Dateien noch nicht fertig"
+    },
     "unsavedClose": {
       "closeAnyway": "Trotzdem schließen (Bearbeitungen gehen verloren)",
       "failed": "Deine letzten Bildbearbeitungen konnten nicht gespeichert werden. Mit „Abbrechen“ bleibt die App offen und du kannst das Speichern erneut versuchen, oder du schließt trotzdem (nicht gespeicherte Bearbeitungen gehen verloren).",

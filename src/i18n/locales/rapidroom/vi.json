@@ -783,6 +783,12 @@
     "treatment": "Kiểu xử lý"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Vẫn đóng (các tệp chưa hoàn tất sẽ bị thiếu)",
+      "denoising": "Vẫn đang khử nhiễu ảnh. Nếu bạn đóng bây giờ, các ảnh chưa hoàn tất sẽ bị thiếu. Vẫn đóng?",
+      "exporting": "Vẫn đang xuất tệp. Nếu bạn đóng bây giờ, các tệp chưa hoàn tất sẽ bị thiếu. Vẫn đóng?",
+      "title": "Tệp chưa hoàn tất"
+    },
     "unsavedClose": {
       "closeAnyway": "Vẫn đóng (các chỉnh sửa chưa lưu sẽ mất)",
       "failed": "Không lưu được các chỉnh sửa ảnh mới nhất của bạn. Chọn “Huỷ” để không đóng và thử lưu lại, hoặc vẫn đóng (các chỉnh sửa chưa lưu sẽ mất).",

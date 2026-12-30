@@ -1,25 +1,40 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import ConfirmModal from '../../components/modals/ConfirmModal';
 import { debouncedSave, editorCloseGuard, waitForPendingEditorSaves } from '../../hooks/useEditorActions';
 import { useEditorStore } from '../../store/useEditorStore';
+import { useProcessStore } from '../../store/useProcessStore';
 import { useUIStore } from '../../store/useUIStore';
+import { useVideoExportStore } from '../../store/videoExport';
 import { mockCommand } from '../../test/tauriMock';
+import { Status } from '../../types/export';
 import { Invokes } from '../../types/invokes';
 import { INITIAL_ADJUSTMENTS } from '../adjustments';
+import { guardWindowClose, watchWindowClose } from '../windowClose';
 import { askBeforeClose, isAskingBeforeClose } from './closeQuestion';
+import { unfinishedFilesCloseGuard } from './unfinishedFiles';
 
-const mocks = vi.hoisted(() => ({ ask: vi.fn(async () => true), unminimize: vi.fn(), setFocus: vi.fn() }));
+type CloseHandler = (event: { preventDefault(): void }) => Promise<void>;
+const mocks = vi.hoisted(() => ({
+  ask: vi.fn(async () => true),
+  unminimize: vi.fn(),
+  setFocus: vi.fn(),
+  requestClose: undefined as CloseHandler | undefined,
+}));
 vi.mock('@tauri-apps/plugin-dialog', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tauri-apps/plugin-dialog')>()),
   ask: mocks.ask,
 }));
 vi.mock('@tauri-apps/api/window', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tauri-apps/api/window')>()),
-  getCurrentWindow: () => ({ unminimize: mocks.unminimize, setFocus: mocks.setFocus }),
+  getCurrentWindow: () => ({
+    unminimize: mocks.unminimize,
+    setFocus: mocks.setFocus,
+    onCloseRequested: async (handler: CloseHandler) => void (mocks.requestClose = handler),
+  }),
 }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -166,4 +181,143 @@ it('stays when the save fails after all', async () => {
 
   expect(answers).toEqual([]);
   expect(isUp()).toBe(true);
+});
+
+describe('while files are being written', () => {
+  const setExport = (status: Status) => act(async () => useProcessStore.getState().setExportState({ status }));
+  const setDenoise = (state: { isProcessing: boolean; targetPaths?: string[]; error?: string | null }) =>
+    act(async () => useUIStore.getState().setUI((s) => ({ denoiseModalState: { ...s.denoiseModalState, ...state } })));
+  const press = (key: string) =>
+    act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+  const questions = () => document.querySelectorAll('#confirm-modal-title').length;
+  let unguard: Array<() => void> = [];
+
+  /** The answers to the close requests so far, in the order in which they came. */
+  const closed: boolean[] = [];
+  const requestClose = async () => {
+    await act(async () => {
+      let stays = false;
+      void mocks.requestClose!({ preventDefault: () => void (stays = true) }).then(() => closed.push(!stays));
+    });
+    await passTime(20);
+  };
+
+  beforeEach(async () => {
+    closed.length = 0;
+    void watchWindowClose();
+    unguard = [guardWindowClose(unfinishedFilesCloseGuard), guardWindowClose(editorCloseGuard)];
+    await drawPage();
+  });
+
+  afterEach(async () => {
+    unguard.forEach((remove) => remove());
+    await setExport(Status.Idle);
+    await setDenoise({ isProcessing: false, targetPaths: [], error: null });
+    useVideoExportStore.setState({ status: 'idle', errors: [] });
+  });
+
+  it('asks during an export, and Enter or Escape keeps the window open', async () => {
+    await setExport(Status.Exporting);
+    await requestClose();
+    expect(document.body.textContent).toContain('An export is still running');
+    expect(document.activeElement).toBe(button('Cancel'));
+
+    await press('Enter');
+    expect(closed).toEqual([]);
+    await press('Escape');
+    expect(closed).toEqual([false]);
+    expect(useProcessStore.getState().exportState.status).toBe(Status.Exporting);
+  });
+
+  it('closes on a click, and by itself once the export is done', async () => {
+    await setExport(Status.Exporting);
+    await requestClose();
+    await act(async () => button('Close anyway (unfinished files will be missing)').click());
+    await passTime(400);
+    expect(closed).toEqual([true]);
+
+    await requestClose();
+    expect(isUp()).toBe(true);
+    await setExport(Status.Success);
+    await passTime(20);
+    expect(closed).toEqual([true, true]);
+    expect(isUp()).toBe(false);
+  });
+
+  it('withdraws the question but stays open when the export fails', async () => {
+    await setExport(Status.Exporting);
+    await requestClose();
+    await setExport(Status.Error);
+    await passTime(20);
+    expect(closed).toEqual([false]);
+    expect(isUp()).toBe(false);
+  });
+
+  it('asks nothing without an export, or for one that is being cancelled', async () => {
+    await requestClose();
+    await setExport(Status.Cancelling);
+    await requestClose();
+    expect(closed).toEqual([true, true]);
+  });
+
+  it('waits for everything that is running: photos, a video and denoising', async () => {
+    await setExport(Status.Exporting);
+    await setDenoise({ isProcessing: true, targetPaths: ['/a.dng', '/b.dng'] });
+    useVideoExportStore.setState({ status: 'exporting' });
+    await requestClose();
+    await setExport(Status.Success);
+    await act(async () => useVideoExportStore.setState({ status: 'success' }));
+    await passTime(20);
+    expect(closed).toEqual([]);
+    await setDenoise({ isProcessing: false });
+    await passTime(20);
+    expect(closed).toEqual([true]);
+  });
+
+  it('asks for several photos being denoised, not for the preview of one', async () => {
+    await setDenoise({ isProcessing: true, targetPaths: ['/a.dng'] });
+    await requestClose();
+    expect(closed).toEqual([true]);
+    await setDenoise({ isProcessing: true, targetPaths: ['/a.dng', '/b.dng'] });
+    await requestClose();
+    expect(document.body.textContent).toContain('still being denoised');
+  });
+
+  it('does not ask again about the export over the question of a later guard', async () => {
+    let answer!: (closes: boolean) => void;
+    unguard.push(guardWindowClose(() => new Promise((resolve) => (answer = resolve))));
+    await setExport(Status.Exporting);
+    await requestClose();
+    await act(async () => button('Close anyway (unfinished files will be missing)').click());
+    await passTime(400);
+    await requestClose();
+    expect(closed).toEqual([false]);
+    expect(isUp()).toBe(false);
+    await act(async () => answer(true));
+    expect(closed).toEqual([false, true]);
+  });
+
+  it('asks about the export and about unsaved edits one after the other, never twice', async () => {
+    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => Promise.reject(new Error('read-only')));
+    const image = { path: '/photos/a.NEF', exif: {}, width: 100, height: 100, isRaw: true, isReady: true };
+    useEditorStore.setState({ selectedImage: { ...image, thumbnailUrl: '' }, adjustments: { ...INITIAL_ADJUSTMENTS } });
+    useEditorStore.setState({ adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 1 } });
+    await setExport(Status.Exporting);
+    await requestClose();
+    expect(questions()).toBe(1);
+    await requestClose();
+    expect(closed).toEqual([false]);
+    expect(questions()).toBe(1);
+    expect(document.body.textContent).toContain('An export is still running');
+
+    await act(async () => button('Close anyway (unfinished files will be missing)').click());
+    await passTime(400);
+    expect(questions()).toBe(1);
+    expect(document.body.textContent).toContain('could not be saved');
+    await requestClose();
+    expect(closed).toEqual([false, false]);
+    expect(document.body.textContent).toContain('could not be saved');
+    await press('Escape');
+    expect(closed).toEqual([false, false, false]);
+  });
 });

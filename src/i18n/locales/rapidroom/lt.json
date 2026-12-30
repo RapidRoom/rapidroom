@@ -767,6 +767,12 @@
     }
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Vis tiek užverti (nebaigtų failų trūks)",
+      "denoising": "Nuotraukų triukšmas dar slopinamas. Jei užversite dabar, nebaigtų nuotraukų trūks. Vis tiek užverti?",
+      "exporting": "Eksportavimas dar vyksta. Jei užversite dabar, nebaigtų failų trūks. Vis tiek užverti?",
+      "title": "Failai dar nebaigti"
+    },
     "unsavedClose": {
       "closeAnyway": "Vis tiek užverti (neįrašyti pakeitimai bus prarasti)",
       "failed": "Nepavyko įrašyti naujausių nuotraukų pakeitimų. Spauskite „Atšaukti“, kad programa liktų atverta ir galėtumėte bandyti įrašyti dar kartą, arba vis tiek užverkite (neįrašyti pakeitimai bus prarasti).",

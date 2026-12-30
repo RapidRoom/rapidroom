@@ -841,6 +841,12 @@
     "treatment": "Traitement"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Fermer quand même (les fichiers non terminés manqueront)",
+      "denoising": "Le débruitage des photos est encore en cours. Si vous fermez maintenant, les photos non terminées manqueront. Fermer quand même ?",
+      "exporting": "Une exportation est encore en cours. Si vous fermez maintenant, les fichiers non terminés manqueront. Fermer quand même ?",
+      "title": "Fichiers non terminés"
+    },
     "unsavedClose": {
       "closeAnyway": "Fermer quand même (retouches non enregistrées perdues)",
       "failed": "Vos dernières retouches n'ont pas pu être enregistrées. Choisissez « Annuler » pour rester dans l'application et réessayer, ou fermez quand même (les retouches non enregistrées seront perdues).",

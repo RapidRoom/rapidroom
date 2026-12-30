@@ -693,6 +693,12 @@
     }
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Close anyway (unfinished files will be missing)",
+      "denoising": "Photos are still being denoised. Photos that are not finished will be missing if you close now. Close anyway?",
+      "exporting": "An export is still running. Files that are not finished will be missing if you close now. Close anyway?",
+      "title": "Files are not finished yet"
+    },
     "unsavedClose": {
       "closeAnyway": "Close anyway (unsaved edits will be lost)",
       "failed": "Your latest photo edits could not be saved. Cancel to stay open and retry saving, or close anyway (unsaved edits will be lost).",

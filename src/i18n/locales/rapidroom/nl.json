@@ -823,6 +823,12 @@
     "treatment": "Behandeling"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Toch sluiten (onvoltooide bestanden ontbreken dan)",
+      "denoising": "De ruis wordt nog uit foto's verwijderd. Foto's die nog niet klaar zijn, ontbreken als je nu sluit. Toch sluiten?",
+      "exporting": "Er is nog een export bezig. Bestanden die nog niet klaar zijn, ontbreken als je nu sluit. Toch sluiten?",
+      "title": "Bestanden nog niet klaar"
+    },
     "unsavedClose": {
       "closeAnyway": "Toch sluiten (niet-opgeslagen bewerkingen gaan verloren)",
       "failed": "Je laatste fotobewerkingen konden niet worden opgeslagen. Kies ‘Annuleren’ om open te blijven en het opnieuw te proberen, of sluit toch (niet-opgeslagen bewerkingen gaan verloren).",

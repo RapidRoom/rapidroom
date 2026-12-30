@@ -6,9 +6,15 @@ import { useUIStore } from '../../store/useUIStore';
 export interface CloseConfirmOptions {
   okLabel: string;
   cancelLabel: string;
+  /** "Unsaved edits" unless given. */
+  title?: string;
   /** Becomes true once everything is written: the question goes, and the window closes as was asked. */
   saved?: Promise<boolean>;
+  /** Resolves once there is nothing left to ask: the question goes, with this as the answer. */
+  settled?: Promise<boolean>;
 }
+
+const titleOf = ({ title }: CloseConfirmOptions) => title ?? i18n.t('modals.unsavedClose.title');
 
 /** By then the page has drawn its question, or it cannot. */
 const PAGE_DRAWS_WITHIN_MS = 2000;
@@ -31,8 +37,10 @@ export const showWindow = () => {
 };
 
 /** The system's dialog takes Enter as yes, so only for a page that cannot show its own question. */
-const askSystem = (message: string, { okLabel, cancelLabel }: CloseConfirmOptions) =>
-  dialog.ask(message, { title: i18n.t('modals.unsavedClose.title'), kind: 'warning', okLabel, cancelLabel });
+const askSystem = (message: string, options: CloseConfirmOptions) => {
+  const { okLabel, cancelLabel } = options;
+  return dialog.ask(message, { title: titleOf(options), kind: 'warning', okLabel, cancelLabel });
+};
 
 const askPage = (message: string, options: CloseConfirmOptions) =>
   new Promise<boolean>((resolve) => {
@@ -45,7 +53,7 @@ const askPage = (message: string, options: CloseConfirmOptions) =>
         isOpen: true,
         message,
         onConfirm: () => finish(true),
-        title: i18n.t('modals.unsavedClose.title'),
+        title: titleOf(options),
         topLayer: true,
       },
     });
@@ -67,15 +75,17 @@ const askPage = (message: string, options: CloseConfirmOptions) =>
       finish(askSystem(message, options));
       withdraw();
     }, PAGE_DRAWS_WITHIN_MS);
-    void options.saved?.then((saved) => {
-      if (!saved || !isUp()) return;
-      finish(true);
+    const settle = (answer: boolean) => {
+      if (!isUp()) return;
+      finish(answer);
       withdraw();
-    });
+    };
+    void options.saved?.then((saved) => saved && settle(true));
+    void options.settled?.then(settle);
   });
 
 /**
- * Asks whether the window may close although edits are not on disk. Enter and Escape keep it open.
+ * Asks whether the window may close although edits or other files are not on disk. Enter and Escape keep it open.
  * While one question is up, a further close request adds none and counts as no: the one that is up
  * decides, and its "close anyway" button keeps the window from being trapped.
  */
