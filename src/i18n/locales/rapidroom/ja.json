@@ -1330,6 +1330,9 @@
     }
   },
   "ui": {
+    "slider": {
+      "auto": "自動"
+    },
     "waveform": {
       "maskBadge": "マスク",
       "tooltips": {

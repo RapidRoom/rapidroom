@@ -1457,6 +1457,9 @@
     "treatment": "Обробка"
   },
   "ui": {
+    "slider": {
+      "auto": "Авто"
+    },
     "waveform": {
       "maskBadge": "Маска",
       "tooltips": {

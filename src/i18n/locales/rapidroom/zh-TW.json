@@ -1309,6 +1309,9 @@
     }
   },
   "ui": {
+    "slider": {
+      "auto": "自動"
+    },
     "waveform": {
       "maskBadge": "遮罩",
       "tooltips": {

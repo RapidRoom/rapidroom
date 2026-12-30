@@ -1396,6 +1396,9 @@
     "title": "Terminal"
   },
   "ui": {
+    "slider": {
+      "auto": "Otomatik"
+    },
     "waveform": {
       "maskBadge": "Maske",
       "tooltips": {

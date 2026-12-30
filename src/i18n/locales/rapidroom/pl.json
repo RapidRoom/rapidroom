@@ -1440,6 +1440,9 @@
     }
   },
   "ui": {
+    "slider": {
+      "auto": "Automatycznie"
+    },
     "waveform": {
       "maskBadge": "Maska",
       "tooltips": {

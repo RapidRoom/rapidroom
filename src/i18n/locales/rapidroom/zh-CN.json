@@ -1309,6 +1309,9 @@
     }
   },
   "ui": {
+    "slider": {
+      "auto": "自动"
+    },
     "waveform": {
       "maskBadge": "蒙版",
       "tooltips": {
