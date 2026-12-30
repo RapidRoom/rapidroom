@@ -159,7 +159,7 @@ impl Job {
     }
 }
 
-fn mask_data(params: &Value) -> Option<&str> {
+pub(crate) fn mask_data(params: &Value) -> Option<&str> {
     MASK_DATA_KEYS
         .iter()
         .find_map(|key| params.get(*key).and_then(Value::as_str))

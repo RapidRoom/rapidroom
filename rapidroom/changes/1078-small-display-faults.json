@@ -1,0 +1,13 @@
+{
+  "id": "small-display-faults-1078",
+  "title": "Right shutter times, AI mask History steps and album highlight",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Shutter times from 0.3 s on show in seconds instead of 1/3.33, and raws no longer round them to 1/N (values already read and cached stay until the file is read again). Redo after undoing a running AI mask brings it back with its result. AI results for another photo are named as such in History, step names drop internal keys, and after Ctrl+click only the chosen albums look selected."
+}

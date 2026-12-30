@@ -577,6 +577,10 @@ mod tests;
 mod capture_offset_tests;
 
 #[cfg(test)]
+#[path = "rapidroom_exif_processing_exposure_time_tests.rs"]
+mod exposure_time_tests;
+
+#[cfg(test)]
 #[path = "rapidroom_exif_processing_readonly_query_tests.rs"]
 mod readonly_query_tests;
 

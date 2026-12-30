@@ -531,6 +531,59 @@ pub(crate) fn step_history_locked(
     append_history_locked(sidecar, before, after, label, Actor::User)
 }
 
+pub(crate) const AI_COMPLETION_LABEL: &str = "AI: Background completion";
+
+/// An AI mask that the Editor asked for and that is saved after its photo was closed. A save
+/// carries a finished AI result over to an empty mask of the same name, so Undo can't step from
+/// the finished mask back to the empty one. The step that added the empty mask therefore becomes
+/// this one, and Undo takes the mask away. The caller holds the sidecar lock.
+pub(crate) fn append_completion_locked(
+    sidecar: &Path,
+    before: &Value,
+    after: &Value,
+) -> Result<(), String> {
+    let mut from = before.clone();
+    if let Some(mut history) = read_document(&history_path(sidecar))? {
+        let at = history.current_index();
+        if at > 0 && history.steps[at - 1].actor != Actor::Imported {
+            let mut current = before.clone();
+            set_missing_lens_scale([&mut current, &mut after.clone()], false);
+            let earlier = &history.steps[at - 1];
+            // A step that also holds other edits keeps its name.
+            if history.current().adjustments == current
+                && changed_keys(&earlier.adjustments, &current) == ["masks"]
+                && finishes_an_added_mask(&earlier.adjustments, before, after)
+            {
+                from = earlier.adjustments.clone();
+                history.current_step_id = earlier.id;
+                history.steps.truncate(at);
+                write_document(sidecar, &mut history)?;
+            }
+        }
+    }
+    append_history_locked(sidecar, &from, after, AI_COMPLETION_LABEL, Actor::Assistant)
+}
+
+/// Whether the masks that got their AI result were all added after `earlier`.
+fn finishes_an_added_mask(earlier: &Value, before: &Value, after: &Value) -> bool {
+    fn sub_masks(adjustments: &Value) -> impl Iterator<Item = (&str, bool)> {
+        adjustments["masks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|mask| mask["subMasks"].as_array().into_iter().flatten())
+            .filter_map(|sub| {
+                let has_result = crate::ai::jobs::mask_data(&sub["parameters"]).is_some();
+                Some((sub["id"].as_str()?, has_result))
+            })
+    }
+    let finished: Vec<&str> = sub_masks(after)
+        .filter(|(id, has_result)| *has_result && sub_masks(before).any(|sub| sub == (*id, false)))
+        .map(|(id, _)| id)
+        .collect();
+    !finished.is_empty() && sub_masks(earlier).all(|(id, _)| !finished.contains(&id))
+}
+
 // A Style can change the stack without changing the rendered controls.
 pub(crate) fn append_style_history_locked(
     sidecar: &Path,
@@ -654,7 +707,7 @@ pub(crate) fn record_ai_completion(app: &AppHandle, path: &str, before: &Value, 
         path,
         before,
         after,
-        "AI: Background completion",
+        AI_COMPLETION_LABEL,
         Actor::Assistant,
     );
 }
@@ -1003,6 +1056,51 @@ mod reference_checks {
                 .iter()
                 .any(|step| step.adjustments == autosaved.adjustments)
         );
+    }
+
+    #[test]
+    fn a_late_ai_mask_replaces_the_step_that_added_it_empty() {
+        let (_dir, path) = fixture();
+        let masks = |data: Value| {
+            json!([{ "id": "m", "subMasks": [
+                { "id": "s", "type": "ai-sky", "parameters": { "maskDataBase64": data } }
+            ] }])
+        };
+        let save = |label: &str, key: &str, value: Value| {
+            update_recorded(&path, label, Actor::User, |metadata| {
+                metadata.adjustments[key] = value;
+            })
+            .0
+            .adjustments
+        };
+        let complete = |before: &Value| {
+            let mut after = before.clone();
+            after["masks"] = masks(json!("sky"));
+            update_sidecar_file_with(
+                &path,
+                |metadata| metadata.adjustments = after.clone(),
+                |_| append_completion_locked(&path, before, &after).unwrap(),
+            )
+            .unwrap();
+            let history = read_history(&path).history.unwrap();
+            assert_eq!(history.current().adjustments["masks"], after["masks"]);
+            history
+                .steps
+                .iter()
+                .map(|step| step.label.clone())
+                .collect::<Vec<_>>()
+        };
+        save("Exposure", "exposure", json!(0.5));
+        let added = save("Add mask: Mask 1", "masks", masks(Value::Null));
+        assert_eq!(
+            complete(&added),
+            ["Initial state", "Exposure", AI_COMPLETION_LABEL]
+        );
+
+        // With a step of the user's own in between, that step stays.
+        save("Add mask: Mask 1", "masks", masks(Value::Null));
+        let edited = save("Contrast", "contrast", json!(10));
+        assert_eq!(complete(&edited).len(), 6);
     }
 
     #[test]

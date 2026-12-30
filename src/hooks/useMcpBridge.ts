@@ -36,6 +36,7 @@ import {
 import { toast } from 'react-toastify';
 import { isPathInCardRoot } from '../utils/cardMode';
 import { describeHistoryChange, sameAdjustmentValue } from '../utils/editHistory';
+import { formatShutterSpeed } from '../utils/shootingInfo';
 import { useUIStore } from '../store/useUIStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useEffect, useRef, useState } from 'react';
@@ -745,7 +746,10 @@ export function useMcpBridge(
                       'DateTimeOriginal',
                     ]
                       .filter((key) => current.selectedImage?.exif?.[key] !== undefined)
-                      .map((key) => [key, current.selectedImage?.exif?.[key]]),
+                      .map((key) => {
+                        const value = current.selectedImage?.exif?.[key];
+                        return [key, key === 'ExposureTime' ? formatShutterSpeed(value) : value];
+                      }),
                   ),
                   crop: current.selectedImage?.isReady ? current.adjustments.crop : null,
                   maskCount: current.selectedImage?.isReady ? current.adjustments.masks.length : 0,

@@ -409,9 +409,15 @@ pub fn read_exposure_settings_in<B: RawBytes + ?Sized>(
         return file;
     };
     let formatted = read_exif_data_in(path, file_bytes);
+    // Versions up to 2.8 stored a raw's 0.4 s as "1/3 s": that is not an edit.
+    let rounded = file
+        .seconds
+        .filter(|seconds| (0.3..1.0).contains(seconds))
+        .map(|seconds| format!("1/{} s", (1.0 / seconds).round()));
     let edits: HashMap<String, String> = sidecar
         .into_iter()
         .filter(|(key, value)| formatted.get(key) != Some(value))
+        .filter(|(key, value)| key != "ExposureTime" || rounded.as_ref() != Some(value))
         .collect();
     ExposureSettings::from_map(&edits).or_else(|| Some(file))
 }
@@ -420,6 +426,22 @@ pub fn focal_length_35mm(exif: Exif) -> Option<f32> {
     let field = exif.get_field(exif::Tag::FocalLengthIn35mmFilm, In::PRIMARY)?;
     let value = field.value.get_uint(0)? as f32;
     (value > 0.0).then_some(value)
+}
+
+/// As cameras write it: 1/250, and from 0.3 s on in seconds (0.4, not 1/3).
+fn exposure_time_text(num: u32, den: u32) -> String {
+    let seconds = if den == 0 {
+        0.0
+    } else {
+        num as f32 / den as f32
+    };
+    if num == 1 && den > 1 {
+        format!("1/{den} s")
+    } else if seconds > 0.0 && seconds < 0.3 {
+        format!("1/{} s", (1.0 / seconds).round())
+    } else {
+        format!("{seconds} s")
+    }
 }
 
 pub fn extract_metadata_in<B: RawBytes + ?Sized>(
@@ -434,20 +456,10 @@ pub fn extract_metadata_in<B: RawBytes + ?Sized>(
                     if let exif::Value::Rational(ref v) = field.value
                         && !v.is_empty()
                     {
-                        let r = &v[0];
-                        if r.num == 1 && r.denom > 1 {
-                            map.insert("ExposureTime".to_string(), format!("1/{} s", r.denom));
-                        } else {
-                            let val = r.num as f32 / r.denom as f32;
-                            if val < 1.0 && val > 0.0 {
-                                map.insert(
-                                    "ExposureTime".to_string(),
-                                    format!("1/{} s", (1.0 / val).round()),
-                                );
-                            } else {
-                                map.insert("ExposureTime".to_string(), format!("{} s", val));
-                            }
-                        }
+                        map.insert(
+                            "ExposureTime".to_string(),
+                            exposure_time_text(v[0].num, v[0].denom),
+                        );
                     }
                 }
                 exif::Tag::ShutterSpeedValue => {
@@ -677,16 +689,7 @@ pub fn extract_metadata_in<B: RawBytes + ?Sized>(
     }
 
     if let Some(r) = exif.exposure_time {
-        if r.n == 1 && r.d > 1 {
-            insert_if_present("ExposureTime", format!("1/{} s", r.d));
-        } else {
-            let val = fmt_rat(&r);
-            if val < 1.0 && val > 0.0 {
-                insert_if_present("ExposureTime", format!("1/{} s", (1.0 / val).round()));
-            } else {
-                insert_if_present("ExposureTime", format!("{} s", val));
-            }
-        }
+        insert_if_present("ExposureTime", exposure_time_text(r.n, r.d));
     }
 
     if let Some(r) = exif.shutter_speed_value {
@@ -1146,6 +1149,11 @@ pub fn read_exif_data_in<B: RawBytes + ?Sized>(
                         Some(s) => s,
                         None => continue,
                     }
+                }
+                exif::Value::Rational(v)
+                    if field.tag == exif::Tag::ExposureTime && !v.is_empty() =>
+                {
+                    exposure_time_text(v[0].num, v[0].denom)
                 }
                 _ => field.display_value().with_unit(&exif).to_string(),
             };
