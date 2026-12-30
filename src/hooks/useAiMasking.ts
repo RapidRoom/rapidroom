@@ -12,6 +12,7 @@ import { geometryAnchor } from '../utils/maskUtils';
 import { sameAdjustmentValue } from '../utils/editHistory';
 import { prepareEditorDraftsForBatch } from '../utils/editorAutosave';
 import { followPhoto, queuePhotosWrite } from '../utils/photoWriteQueue';
+import { beginAiCompletion, landInAskingStep } from '../utils/savedHistory';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { Invokes } from '../types/invokes';
 import { findStampSource, photoEditorImage, prepareClipMaps, videoKind } from '../store/videoIntegration';
@@ -167,13 +168,18 @@ export function useAiMasking() {
       target: EditTarget,
       key: 'masks' | 'aiPatches',
       update: (containers: Array<Container>) => Array<Container>,
+      subMaskId?: string,
     ) => {
       const updated = (prev: Adjustments): Adjustments => {
         const containers = update(prev[key]);
         return containers === prev[key] ? prev : { ...prev, [key]: containers };
       };
       if (isTargetShown(target)) {
+        // A slider that is being dragged stays one step.
+        const isStepDone = subMaskId && !target.itemId && !useEditorStore.getState().isSliderDragging;
+        const before = isStepDone ? beginAiCompletion() : null;
         setAdjustments(updated);
+        if (before && subMaskId) landInAskingStep(before, [subMaskId]);
         return;
       }
       if (target.itemId) {
@@ -354,12 +360,16 @@ export function useAiMasking() {
           ),
         }));
       }
-      await updateContainers(target, key, (containers) =>
-        updateWhere(
-          containers,
-          (c) => c.subMasks.some(matches),
-          (c) => ({ ...c, subMasks: updateWhere(c.subMasks, matches, withResult) }),
-        ),
+      await updateContainers(
+        target,
+        key,
+        (containers) =>
+          updateWhere(
+            containers,
+            (c) => c.subMasks.some(matches),
+            (c) => ({ ...c, subMasks: updateWhere(c.subMasks, matches, withResult) }),
+          ),
+        subMaskId,
       );
       if (type === 'depth' && isTargetShown(target)) prepareClipMaps('depth');
       if (noResult && isApplied) toast.error(`${label} Failed: ${noResult}`);

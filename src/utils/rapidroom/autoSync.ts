@@ -113,7 +113,7 @@ export const syncToSelection = (
   to: Adjustments,
   includedKeys = COPYABLE_ADJUSTMENT_KEYS,
 ) => {
-  const { history, historyIndex, selectedImage } = useEditorStore.getState();
+  const { history, historyDetails, historyIndex, selectedImage } = useEditorStore.getState();
   const isSaved = history.includes(from);
   // Until `from` is a History step itself, the edit goes on with the step that `from` began.
   const continued = !isSaved && open?.to === from ? open : null;
@@ -128,7 +128,10 @@ export const syncToSelection = (
   const changes = changesBetween(ownEdits(from, before), ownEdits(to, after), includedKeys);
   // The list of masks is sent whole, with those of the Styles.
   if (steps && changes.masks) changes.masks = to.masks;
-  let step = continued?.step;
+  // An AI result can land in a step that was already sent.
+  const sent = history[historyIndex] === to ? syncedSteps.get(historyDetails[historyIndex]?.id ?? '') : undefined;
+  const isOwn = sent?.forgotten === timesForgotten() && selectedImage && isSyncSource(sent.id, selectedImage.path);
+  let step = continued?.step ?? (isOwn ? sent : undefined);
   if (steps || Object.keys(changes).length > 0) {
     step ??= { id: nextBatchId(), paths: [], count: 0, forgotten: timesForgotten() };
     step.paths = [...new Set([...step.paths, ...paths])];

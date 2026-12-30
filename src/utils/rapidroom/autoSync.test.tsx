@@ -17,7 +17,7 @@ import type { BatchMark } from '../autoSyncBatch';
 import { globalImageCache } from '../ImageLRUCache';
 import { forgetLibraryChanges } from '../libraryUndo';
 import { queuePhotoWrite } from '../photoWriteQueue';
-import { loadSavedHistory, serializeHistory } from '../savedHistory';
+import { loadSavedHistory, recordAiCompletion, serializeHistory } from '../savedHistory';
 import { sendBatchEdit, startBatchEdit } from './batchEdits';
 import { moveWithEdits } from './moveWithEdits';
 import { DEFAULT_RENAME_OPTIONS } from '../batchRename';
@@ -230,6 +230,34 @@ it('a drag sends nothing until the slider is let go, and is one step for all pho
   expect(editor().history).toHaveLength(2);
   await press('undo');
   expect(exposures()).toEqual([0, 1, 2]);
+});
+
+it('an AI result that lands in a step already sent is taken back with it on every photo', async () => {
+  const mask = (parameters: object) =>
+    ({ masks: [{ id: 'm', subMasks: [{ id: 's', type: 'ai-sky', parameters }] }] }) as unknown as Edits;
+  await act(async () =>
+    useSettingsStore.setState({
+      appSettings: {
+        copyPasteSettings: { autoSync: true, includedAdjustments: ['exposure', 'masks'] },
+      } as unknown as AppSettings,
+    }),
+  );
+  await act(async () => {
+    const styled = { ...editor().adjustments, exposure: 5, ...mask({}) };
+    editor().setEditor({ adjustments: styled });
+    editor().pushHistory(styled, 'Style: Sky');
+  });
+  await wait(1000);
+  await act(async () => {
+    const before = editor().adjustments;
+    editor().setEditor({ adjustments: { ...before, ...mask({ maskDataBase64: 'sky' }) } });
+    recordAiCompletion(before, ['s']);
+  });
+  await wait(1000);
+  expect(exposures()).toEqual([5, 5, 5]);
+  expect([editor().history.length, disk[b].masks?.[0].subMasks[0].parameters]).toEqual([2, { maskDataBase64: 'sky' }]);
+  await press('undo');
+  expect([exposures(), disk[b].masks]).toEqual([[0, 1, 2], undefined]);
 });
 
 it('leaves a photo that was edited since alone and says so', async () => {

@@ -362,10 +362,42 @@ export function beginAiCompletion(): Adjustments {
   return useEditorStore.getState().adjustments;
 }
 
+/** While these stay the same, a save fills an empty AI mask with its earlier result (`reconcile_ai_results`). */
+const MASK_REQUEST_KEYS = ['startX', 'startY', 'endX', 'endY', 'prompt', 'parts'];
+const findSubMask = (adjustments: Adjustments, id: string) =>
+  adjustments.masks?.flatMap((mask) => mask.subMasks).find((subMask) => subMask.id === id);
+
+/**
+ * Puts an AI result into the current step when that added these masks or asked for them, so that no Undo
+ * stops at an empty mask that the saved edit has with its result. `before` is the edit without the result.
+ */
+export function landInAskingStep(before: Adjustments, subMaskIds: string[]): boolean {
+  const { adjustments, history, historyIndex, selectedImage } = useEditorStore.getState();
+  const earlier = history[historyIndex - 1];
+  if (!earlier || history[historyIndex] !== before || adjustments === before || !subMaskIds.length) return false;
+  const isAskedHere = subMaskIds.every((id) => {
+    const [then, now] = [earlier, before].map((step) => findSubMask(step, id));
+    return (
+      now &&
+      (!then || MASK_REQUEST_KEYS.some((key) => !sameAdjustmentValue(then.parameters?.[key], now.parameters?.[key])))
+    );
+  });
+  if (!isAskedHere) return false;
+  debouncedSetHistory.cancel();
+  batchesOf(before, selectedImage?.path).batches?.forEach((mark) => markBatchEdit(adjustments, mark));
+  useEditorStore.setState(({ historyDetails, historyLabels, historySteps }) => ({
+    history: [...history.slice(0, historyIndex), adjustments],
+    historyDetails: historyDetails.slice(0, historyIndex + 1),
+    historyLabels: historyLabels.slice(0, historyIndex + 1),
+    historySteps: historySteps.slice(0, historyIndex + 1),
+  }));
+  return true;
+}
+
 /** One atomic assistant step for a background AI result, not one per progress event. */
-export function recordAiCompletion(before: Adjustments) {
+export function recordAiCompletion(before: Adjustments, subMaskIds: string[] = []) {
   const editor = useEditorStore.getState();
-  if (sameAdjustmentValue(before, editor.adjustments)) return;
+  if (sameAdjustmentValue(before, editor.adjustments) || landInAskingStep(before, subMaskIds)) return;
   // It finishes what the batch asked for: Library undo must not take the save for a later edit.
   const { batches } = batchesOf(before, editor.selectedImage?.path);
   batches?.forEach((mark) => markBatchEdit(editor.adjustments, mark));

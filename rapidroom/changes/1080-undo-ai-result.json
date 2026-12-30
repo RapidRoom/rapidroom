@@ -1,0 +1,13 @@
+{
+  "id": "undo-ai-result-1080",
+  "title": "One Undo takes a finished AI mask away",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Undo used to stop at the empty mask, while the saved edit kept the finished one. The result now belongs to the step that added the mask, or that drew its box or set its prompt or parts, also for masks that came with a paste or a Style. After another edit in between, the result is still a step of its own."
+}
