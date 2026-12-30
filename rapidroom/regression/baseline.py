@@ -301,6 +301,30 @@ def ciede2000(lab1, lab2):
 
 # --------------------------------------------------------------------------- fetch
 
+# Our own copy of the corpus: a release of RapidRoom/test-photos with the same file
+# names. raw.pixls.us (each entry's `url`) is the source and the second choice.
+MIRROR = "https://github.com/RapidRoom/test-photos/releases/download/raw-pixls-1/"
+
+
+def download(e, dest):
+    """Fetch e into dest from the first address that delivers the pinned hash."""
+    part = dest + ".part"
+    for url in (MIRROR + e["file"], e["url"]):
+        r = subprocess.run(["curl", "-sSL", "--fail", "--retry", "2", "--connect-timeout", "20",
+                            "--speed-limit", "1024", "--speed-time", "60", "-o", part, url])
+        host = url.split("/")[2]
+        if r.returncode != 0:
+            print(f"  {host}: curl exit {r.returncode}")
+        elif sha256_file(part) != e["sha256"]:
+            print(f"  {host}: wrong sha256")
+        else:
+            os.replace(part, dest)
+            return True
+        if os.path.exists(part):
+            os.remove(part)
+    return False
+
+
 def cmd_fetch(args):
     raw_dir = args.raw_dir
     os.makedirs(raw_dir, exist_ok=True)
@@ -308,13 +332,11 @@ def cmd_fetch(args):
     for e in corpus_files(args.only):
         p = os.path.join(raw_dir, e["file"])
         if not (os.path.isfile(p) and os.path.getsize(p) > 0):
-            print(f"download {e['id']}")
-            r = subprocess.run(["curl", "-sSL", "--fail", "--retry", "3", "-o", p + ".part", e["url"]])
-            if r.returncode != 0:
-                print(f"  FAILED (curl exit {r.returncode})")
+            print(f"download {e['id']}", flush=True)
+            if not download(e, p):
+                print("  FAILED (no address delivered the file)")
                 bad += 1
                 continue
-            os.replace(p + ".part", p)
         got = sha256_file(p)
         ok = got == e["sha256"]
         print(f"{'ok ' if ok else 'BAD'} {e['id']:32s} {os.path.getsize(p):>11,d} B  sha256 {got[:16]}")

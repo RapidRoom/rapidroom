@@ -8,6 +8,7 @@ python3 rapidroom/regression/baseline.py render --engine <RapidRAW binary> --out
 python3 rapidroom/regression/baseline.py compare <reference renders> <renders>
 ```
 
+- `fetch` takes each raw from our own copy, the [raw-pixls-1](https://github.com/RapidRoom/test-photos/releases/tag/raw-pixls-1) release of RapidRoom/test-photos, and from raw.pixls.us if that fails. The pinned hash decides in both cases. A raw added to `corpus.json` is fetched from its `url` until it is also in a release there (new files need a new release and the new name in `baseline.py`).
 - It needs Python 3 and numpy. ImageMagick is only a fallback TIFF decoder.
 - Each render uses fresh, empty XDG data, config and cache dirs, so local settings can't change the result.
 - `tolerances.json` is exact (0) by default. Changing a tolerance, or updating the reference, is a rendering decision that needs a maintainer's explicit sign-off (see GOVERNANCE). Agents must never run `bless` or edit `tolerances.json` to make a compare pass.

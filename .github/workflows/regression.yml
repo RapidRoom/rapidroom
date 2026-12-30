@@ -60,7 +60,7 @@ jobs:
 
       - name: Test comparison status and before/after panel provenance
         working-directory: rapidroom/regression
-        run: python3 -m unittest -v test_baseline_check.py test_panels.py
+        run: python3 -m unittest -v test_baseline_check.py test_fetch.py test_panels.py
 
       - name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
