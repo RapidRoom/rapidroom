@@ -482,27 +482,7 @@ pub async fn album_delete(
 
 #[tauri::command]
 pub async fn album_restore(items: Vec<RemovedAlbum>, app_handle: AppHandle) -> Result<(), String> {
-    blocking(move || {
-        edit_albums(&app_handle, |tree| {
-            for RemovedAlbum { parent, item } in items.into_iter().rev() {
-                if item.id() == QUICK {
-                    if let (AlbumItem::Album { images: saved, .. }, Ok(images)) =
-                        (item, editable_images(tree, QUICK))
-                    {
-                        *images = saved;
-                    }
-                    continue;
-                }
-                if find_item(tree, item.id()).is_some() {
-                    continue;
-                }
-                let parent = parent.filter(|parent| find_item(tree, parent).is_some());
-                insert_item(tree, parent.as_deref(), item)?;
-            }
-            Ok(())
-        })
-    })
-    .await
+    blocking(move || edit_albums(&app_handle, |tree| restore_albums(tree, items))).await
 }
 
 #[tauri::command]

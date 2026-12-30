@@ -311,6 +311,10 @@ fn read_import(
     builder.images = images;
     let children = builder.build(None, "");
     builder.smart_collections.sort();
+    let mut known = HashSet::new();
+    ids_outside(existing, "", &mut known);
+    let replaces_previous_import =
+        known.contains(&group_id) || children.iter().any(|item| holds_any(item, &known));
 
     Ok(CollectionImport {
         preview: LightroomImportPreview {
@@ -323,7 +327,7 @@ fn read_import(
             smart_collections: builder.smart_collections,
             skipped_other_count: builder.skipped_other_count,
             root_folders,
-            replaces_previous_import: contains_item(existing, &group_id),
+            replaces_previous_import,
         },
         group: AlbumItem::Group {
             count: 0,
@@ -343,17 +347,63 @@ fn item_id(item: &AlbumItem) -> &str {
     }
 }
 
-fn contains_item(items: &[AlbumItem], target: &str) -> bool {
-    items.iter().any(|item| {
-        item_id(item) == target
-            || matches!(item, AlbumItem::Group { children, .. } if contains_item(children, target))
-    })
+fn holds_any(item: &AlbumItem, ids: &HashSet<String>) -> bool {
+    ids.contains(item_id(item))
+        || matches!(item, AlbumItem::Group { children, .. } if children.iter().any(|child| holds_any(child, ids)))
+}
+
+/// The ids of everything in `items` except the groups with the id `import`.
+fn ids_outside(items: &[AlbumItem], import: &str, ids: &mut HashSet<String>) {
+    for item in items.iter().filter(|item| item_id(item) != import) {
+        ids.insert(item_id(item).to_string());
+        if let AlbumItem::Group { children, .. } = item {
+            ids_outside(children, import, ids);
+        }
+    }
+}
+
+/// Moves the imported items whose id is in `ids` from `items` to `moved`.
+fn take_moved(
+    items: &mut Vec<AlbumItem>,
+    ids: &HashSet<String>,
+    moved: &mut HashMap<String, AlbumItem>,
+) {
+    for mut item in std::mem::take(items) {
+        if let AlbumItem::Group { children, .. } = &mut item {
+            take_moved(children, ids, moved);
+        }
+        if ids.contains(item_id(&item)) {
+            moved.insert(item_id(&item).to_string(), item);
+        } else {
+            items.push(item);
+        }
+    }
+}
+
+/// Refreshes what the user moved out of the import group: an album gets the
+/// photos of the import, a set the collections that are new in it.
+fn refresh_moved(items: &mut [AlbumItem], import: &str, moved: &mut HashMap<String, AlbumItem>) {
+    for item in items.iter_mut().filter(|item| item_id(item) != import) {
+        if let AlbumItem::Group { children, .. } = item {
+            refresh_moved(children, import, moved);
+        }
+        match (moved.remove(item_id(item)), item) {
+            (Some(AlbumItem::Album { images: new, .. }), AlbumItem::Album { images, .. }) => {
+                *images = new;
+            }
+            (Some(AlbumItem::Group { children: new, .. }), AlbumItem::Group { children, .. }) => {
+                children.extend(new);
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Puts a catalog's import group where an earlier import of the same catalog
 /// is, keeping that group's name and icon, and drops any further copies. A
-/// catalog imported for the first time is added at the top level.
-fn merge_import(tree: &mut Vec<AlbumItem>, group: AlbumItem) {
+/// catalog imported for the first time is added at the top level. Albums that
+/// the user moved out of the group are refreshed where they are.
+fn merge_import(tree: &mut Vec<AlbumItem>, mut group: AlbumItem) {
     fn replace(items: &mut Vec<AlbumItem>, target: &str, group: &mut Option<AlbumItem>) {
         let mut index = 0;
         while index < items.len() {
@@ -389,6 +439,12 @@ fn merge_import(tree: &mut Vec<AlbumItem>, group: AlbumItem) {
     }
 
     let target = item_id(&group).to_string();
+    if let AlbumItem::Group { children, .. } = &mut group {
+        let (mut ids, mut moved) = (HashSet::new(), HashMap::new());
+        ids_outside(tree, &target, &mut ids);
+        take_moved(children, &ids, &mut moved);
+        refresh_moved(tree, &target, &mut moved);
+    }
     let mut group = Some(group);
     replace(tree, &target, &mut group);
     if let Some(group) = group {
@@ -436,7 +492,7 @@ mod tests {
     use crate::integrations::lightroom::test_catalog::{
         COLLECTION, SET, SMART, TestCatalog, folder_state, touch,
     };
-    use crate::library::albums::sort_album_tree;
+    use crate::library::albums::{find_item, parent_of, sort_album_tree, take_item};
     use rusqlite::Connection;
     use serde_json::json;
 
@@ -844,6 +900,69 @@ mod tests {
             })
             .unwrap()
         );
+    }
+
+    #[test]
+    fn repeated_imports_refresh_albums_moved_out_of_the_import() {
+        let lib = library();
+        let catalog = Catalog::open(&lib.catalog).unwrap();
+        let import = |tree: &[AlbumItem]| read_import(&catalog, &lib.mappings, tree).unwrap();
+        let key = catalog_key(&lib.catalog);
+        let id = |local: i64| format!("lightroom:{}:{local}", &key[..12]);
+        let images = |tree: &mut [AlbumItem], local: i64| match find_item(tree, &id(local)) {
+            Some(AlbumItem::Album { images, .. }) => images.clone(),
+            _ => panic!("no album {local}"),
+        };
+
+        let mut tree = Vec::new();
+        merge_import(&mut tree, import(&[]).group);
+        // The user moves the set "2019" out, "Japan" out of that set, and adds
+        // an own album to the set.
+        let mut set = take_item(&mut tree, &id(1)).unwrap();
+        let AlbumItem::Group { children, .. } = &mut set else {
+            panic!("2019 is a group");
+        };
+        let mut japan = take_item(children, &id(3)).unwrap();
+        if let AlbumItem::Album { name, images, .. } = &mut japan {
+            *name = "My Japan".into();
+            *images = vec!["old".into()];
+        }
+        children.push(AlbumItem::Album {
+            count: 0,
+            kind: Default::default(),
+            rule: None,
+            id: "own".into(),
+            name: "Own".into(),
+            icon: None,
+            images: vec![lib.mac.clone()],
+        });
+        tree.insert(0, set);
+        tree.push(japan);
+
+        for with_group in [true, false] {
+            if !with_group {
+                take_item(&mut tree, &format!("lightroom-import:{key}")).unwrap();
+            }
+            let again = import(&tree);
+            assert!(again.preview.replaces_previous_import);
+            merge_import(&mut tree, again.group);
+
+            for local in [1, 2, 3, 5, 6, 7, 8, 12] {
+                assert_eq!(count(&tree, &id(local)), 1, "collection {local}");
+            }
+            assert_eq!(count(&tree, "own"), 1);
+            assert_eq!(parent_of(&tree, &id(1)), Some(None));
+            assert_eq!(parent_of(&tree, &id(2)), Some(Some(id(1))));
+            assert_eq!(parent_of(&tree, &id(3)), Some(None));
+            assert_eq!(
+                images(&mut tree, 3),
+                sorted(vec![lib.unicode.clone(), lib.missing.clone()])
+            );
+            assert!(matches!(
+                find_item(&mut tree, &id(3)),
+                Some(AlbumItem::Album { name, .. }) if name == "My Japan"
+            ));
+        }
     }
 
     #[test]
