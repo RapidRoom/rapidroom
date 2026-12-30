@@ -42,7 +42,15 @@ If the only reason for the hold is RapidRoom render behaviour layered on top of 
 
 ### Local catch-up and shared quota
 
-A `Local sync in progress` comment on the conflict issue tells the sync agent to leave Step 1 to the local orchestrator. The local orchestrator opens `sync/upstream-*` PRs for the sync agent to carry through. A later `Local sync done` comment ends the handoff.
+Since December 2026 most syncs are made by the local orchestrator on a release branch, and `main` stays behind upstream until the release that holds the sync is merged. The sync agent then leaves `main` alone: it starts no conflict resolution and doesn't dispatch `upstream-sync.yml`. It treats `main` as reserved when any of these is true:
+
+- An open PR has `Release <x.y.z>` in its title.
+- An open PR or issue title starts with `Sync upstream RapidRAW` or `Upstream sync:`, and it isn't one of the agent's own `sync/upstream-*` PRs into `main`.
+- The conflict issue has a `Local sync in progress` comment without a later `Local sync done` comment.
+
+An open `sync/upstream-*` PR is still kept current while a release PR is open, but the agent asks for sign-off only after the release. If the handoff comment is the only thing left and nothing has happened for a week, the agent asks once whether the handoff is over. It never takes over by itself. End a handoff with a comment that starts with `Local sync done`.
+
+The daily "Still conflicting" comments compare only `main` with upstream, so they continue while a sync waits on a release branch.
 
 The routines share the maintainer’s Claude quota with local Claude agents. A run that hits the five-hour quota limit stops. Re-add the trigger label or wait for the next scheduled run.
 
