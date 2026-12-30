@@ -35,6 +35,9 @@ jobs:
       - name: Check the offline model list against the application
         run: node --test rapidroom/offline-registry.test.mjs
 
+      - name: Test the sync's lost-lines report
+        run: node --test rapidroom/sync-lost-lines.test.mjs
+
       - name: Install dependencies
         run: npm ci
 

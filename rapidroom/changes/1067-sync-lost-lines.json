@@ -1,0 +1,13 @@
+{
+  "id": "sync-lost-lines",
+  "title": "A check that shows what a sync with upstream lost",
+  "category": "ci",
+  "landed": "2026-12-29",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "`rapidroom/sync-lost-lines.mjs` compares one upstream sync range with the checkout and lists added lines, names and interface texts that are nowhere in ours. What is left out on purpose is in `rapidroom/sync-lost-accepted.json`. Not a required check; it compares words, not behaviour."
+}
