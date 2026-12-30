@@ -9,5 +9,5 @@
   "upstream_issues": ["CyberTimon/RapidRAW#2663"],
   "upstream_prs": ["CyberTimon/RapidRAW#2648"],
   "rendering_change": true,
-  "notes": "With two vertical guides, a picture from a camera that was rolled and level, or rolled and pointing down, ended up more crooked. Saved edits with such guides change: they are now straight. Edits with only horizontal guides, with one vertical and one horizontal guide, or from a camera that pointed up stay as they are."
+  "notes": "With two vertical guides, a picture from a camera that was rolled and level, or rolled and pointing down, ended up more crooked. Saved edits with such guides change: they are now straight. Their library thumbnails are made again. Edits with only horizontal guides, with one vertical and one horizontal guide, or from a camera that pointed up stay as they are."
 }

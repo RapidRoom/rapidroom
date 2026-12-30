@@ -234,6 +234,9 @@ pub(crate) fn thumbnail_cache_hash(
     if camera_match_with_agx(adjustments_bytes, render_key) {
         hasher.update(b"agx-camera-hue\0");
     }
+    if two_vertical_guides(adjustments_bytes) {
+        hasher.update(b"guided-signs\0");
+    }
     hasher.finalize().to_hex().to_string()
 }
 
@@ -244,6 +247,15 @@ pub(crate) fn camera_match_with_agx(adjustments_bytes: &[u8], render_key: &str) 
         || (render_key.contains("{ tonemapper_override: None")
             && adjustments.contains(r#""toneMapper":"agx""#));
     agx && adjustments.contains(r#""cameraMatch":true"#)
+}
+
+/// Thumbnails with two vertical guides made before #1049 can lean to the wrong side. The guides a
+/// mask was drawn with count too, because it is placed with them.
+pub(crate) fn two_vertical_guides(adjustments_bytes: &[u8]) -> bool {
+    String::from_utf8_lossy(adjustments_bytes)
+        .matches(r#""type":"vertical""#)
+        .count()
+        >= 2
 }
 
 /// In the cache keys of what is made from a TIFF, since #952 reads its large colour profile.
