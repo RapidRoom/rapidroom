@@ -31,7 +31,7 @@ describe('Visualize Spots', () => {
 
   it('shows a faint shadow only at a high threshold, and never the slope of the sky', () => {
     const steps = spotSteps(sky(width, height, LONG_EDGE, spot, 0.03), width, height, LONG_EDGE);
-    expect(shown(steps, 20)(center)).toBe(0);
+    expect(shown(steps, 10)(center)).toBe(0);
     expect(shown(steps, 80)(center)).toBe(255);
     const pixels = new Uint32Array(steps.length);
     paintSpots(steps, 80, pixels);

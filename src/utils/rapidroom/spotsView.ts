@@ -2,7 +2,7 @@
 // up in a sky. View only. The shader in display.wgsl does the same for the GPU display.
 
 /** Side of the picture the view works at. A dust shadow is still several pixels wide there. */
-export const SPOTS_LONG_EDGE = 2880;
+export const SPOTS_LONG_EDGE = 2048;
 export const DEFAULT_SPOTS_THRESHOLD = 50;
 
 const SMALL = 0.0005;
@@ -10,8 +10,8 @@ const WIDE = 0.006;
 const STEPS = 4096;
 const FINEST = 1 / 16384;
 
-/** Smallest brightness step (0-1, as shown) that turns white. Higher settings show fainter spots. */
-export const spotsLimit = (threshold: number) => 0.003 * 50 ** (1 - Math.min(Math.max(threshold, 0), 100) / 100);
+/** Smallest step from `spotSteps` that turns white. Higher settings show fainter spots. */
+export const spotsLimit = (threshold: number) => 0.002 * 40 ** (1 - Math.min(Math.max(threshold, 0), 100) / 100);
 
 export const spotShade = (step: number, limit: number) => {
   const t = Math.min(Math.max((step / limit - 0.75) / 0.5, 0), 1);
@@ -59,7 +59,8 @@ function boxColumns(from: Float32Array, to: Float32Array, width: number, height:
 }
 
 /**
- * How much each pixel differs from its surroundings, in steps of `FINEST`.
+ * How much each pixel differs from its surroundings, in steps of `FINEST`. The same shadow is a
+ * smaller step in a dark sky than in a bright one, so steps in the dark count more.
  * `longEdge` is the long edge the whole photo has at this scale: a zoomed-in part of the photo
  * shows the same spots as the whole.
  */
@@ -83,7 +84,8 @@ export function spotSteps(rgba: Uint8ClampedArray, width: number, height: number
   boxColumns(rows, wide, width, height, wideRadius);
   const steps = new Uint16Array(size);
   for (let i = 0; i < size; i++) {
-    steps[i] = Math.min(STEPS - 1, Math.round(Math.abs(small[i] - wide[i]) / FINEST));
+    const step = Math.abs(small[i] - wide[i]) / (0.3 + 0.7 * wide[i]);
+    steps[i] = Math.min(STEPS - 1, Math.round(step / FINEST));
   }
   return steps;
 }

@@ -238,7 +238,8 @@ fn spots_shade(uv: vec2<f32>, limit: f32) -> f32 {
     let footprint = transform.image_size / transform.rect.zw;
     let small = max(max(long_edge * 0.0008, 0.75), 0.5 * max(footprint.x, footprint.y));
     let center = uv * transform.image_size;
-    let step = abs(spots_average(center, small, 12) - spots_average(center, long_edge * 0.006, 40));
+    let around = spots_average(center, long_edge * 0.006, 40);
+    let step = abs(spots_average(center, small, 12) - around) / (0.3 + 0.7 * around);
     return smoothstep(0.75, 1.25, step / limit);
 }
 
