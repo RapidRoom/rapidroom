@@ -82,7 +82,7 @@ function SpotsCanvas({ bitmap, threshold }: { bitmap: SpotsBitmap; threshold: nu
       ref={canvasRef}
       width={bitmap.width}
       height={bitmap.height}
-      className="absolute"
+      className="absolute [image-rendering:auto]"
       style={{
         left: `${bitmap.normX * 100}%`,
         top: `${bitmap.normY * 100}%`,
@@ -104,7 +104,8 @@ export default function SpotsViewLayer({ baseUrl, patch, style, threshold }: Spo
   const base = useSpotsBitmap(baseUrl ? { url: baseUrl, normX: 0, normY: 0, normW: 1, normH: 1 } : null);
   const part = useSpotsBitmap(patch);
   return (
-    <div className="pointer-events-none" data-spots-view="" style={style}>
+    // The shadow covers the last screen pixel of the photo, which rounding can leave free.
+    <div className="pointer-events-none" data-spots-view="" style={{ ...style, boxShadow: '0 0 0 1px black' }}>
       {base && <SpotsCanvas bitmap={base} threshold={threshold} />}
       {part && patch && <SpotsCanvas bitmap={part} threshold={threshold} />}
     </div>
