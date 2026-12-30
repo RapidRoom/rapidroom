@@ -768,3 +768,6 @@ mod cleared_texts_tests;
 
 #[path = "rapidroom_export_metadata_location_tests.rs"]
 mod location_tests;
+
+#[path = "rapidroom_export_metadata_large_blocks_tests.rs"]
+mod large_blocks_tests;

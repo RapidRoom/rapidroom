@@ -2273,6 +2273,7 @@ export default function Editor({
     return JSON.stringify({
       id: activeMaskDef.id,
       invert: activeMaskDef.invert,
+      visible: activeMaskDef.visible,
       ...('opacity' in activeMaskDef ? { opacity: activeMaskDef.opacity } : {}),
       ...('refineEdge' in activeMaskDef
         ? { refineEdge: activeMaskDef.refineEdge, exposure: adjustments.exposure }

@@ -16,6 +16,8 @@ Smart albums (issue #746) are an original RapidRoom implementation based on the 
 
 Original implementation by [Yojen](https://github.com/yojen7) with Codex. Layout and keyboard design ideas were studied in `pdcgomes/rawmakase`, `lightcraft`, and `pdcgomes/redlamp`; no reference source was ported. Existing RapidRoom controls and their original credits remain intact.
 
+The red overlay of a hidden mask or inpainting edit (issue #1037) is fixed with [Shiktary's one-line change](https://github.com/CyberTimon/RapidRAW/commit/2fb5562a5018745a2393327133ee238f7a895528), an upstream pull request that was still open.
+
 ## Upstream
 
 - **[RapidRAW](https://github.com/CyberTimon/RapidRAW)** by Timon Käch ([@CyberTimon](https://github.com/CyberTimon)) and its contributors. This is the base of everything here.
@@ -26,6 +28,8 @@ The v1.6.5 sync retains contributions by Timon Käch, marclaliberte, Ramon Speet
 The 2026-10-12 refresh retains baseline exposure and export metadata work by marclaliberte, Italian translations by f-loren and filename-number tokens by apweisskopf in their original upstream commits. RapidRoom conflict reconciliation and regression checks are by Yojen with Codex.
 
 The 2026-10-15 daily refresh retains upstream contributions by Timon Käch, marclaliberte, cl1x, Max (waxm134) and Yojen in normal merge history. Per-tool visibility, capture-time timezone, auto-lens sidecar completion, headless exit codes, mask-drop insertion and layout-aware shortcuts are integrated while preserving RapidRoom additions. Conflict resolution and compatibility work is by yojen7 with Codex.
+
+Leaving Photoshop layers and colour profiles out of the metadata of exports is [8b43c52f](https://github.com/CyberTimon/RapidRAW/commit/8b43c52f7701c1daaf23a1de406fe1777c18cb57) by Timon Käch. RapidRoom keeps the IPTC block and adds the size check for JPEGs.
 
 The Original crop-ratio sentinel is adapted from [apweisskopf’s RapidRAW commit 2fb1ce0d](https://github.com/CyberTimon/RapidRAW/commit/2fb1ce0dccdba88de5923e41056928925615d3b4), with tooltip follow-up by CyberTimon. Yojen adapted it to RapidRoom’s Instagram crop, lens-aware reset and typed MCP paths.
 
@@ -345,3 +349,7 @@ The idea of a duplicate finder that groups byte-identical files and picks the co
 ## Export private metadata stripping
 
 The idea of dropping identifying camera/lens serial numbers (`BodySerialNumber`, `LensSerialNumber`, `CameraSerialNumber`, Adobe `SerialNumber`) and `MakerNote` on export comes from [dpakkia/RapidRAW@bef45fa8cc](https://github.com/dpakkia/RapidRAW/commit/bef45fa8cc788bd0a25f73f8a583364ec32e46e3) (AGPL-3.0), issue #799. RapidRoom adapts this as a separate "Remove private metadata" export option (saved in presets and supported across GUI, batch, headless preset, and MCP exports) that also drops owner names (`CameraOwnerName` / Adobe `OwnerName`), `ImageUniqueID`, `RawDataUniqueID`, TIFF embedded `XMLPacket` (`0x02BC`), and copied source XMP packets while keeping `Artist`, `Copyright`, and RapidRoom-authored XMP ratings, labels, and keywords. Adapted for RapidRoom by yojen7.
+
+## Match Camera on portrait photos
+
+That Match Camera can compare a raw with its camera JPEG upside down (issue #1035) was found and first fixed by WeiSheiLindon in [WeiSheiLindon/LotusRaw@57c879764d](https://github.com/WeiSheiLindon/LotusRaw/commit/57c879764d13c7f7620dac956e895556e26bee36) (AGPL-3.0). The test scene is theirs. RapidRoom starts the search at the turn given by the raw's orientation instead of trying all four. Yojen with Claude Code.

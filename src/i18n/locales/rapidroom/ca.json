@@ -1267,6 +1267,9 @@
         "cloud": {
           "unavailableDesc": "Trieu la CPU integrada o el Connector d'IA per continuar. L'inici de sessió al núvol està desactivat a RapidRoom.",
           "unavailableTitle": "L'inici de sessió al núvol no està disponible"
+        },
+        "cpu": {
+          "objectRemovalDesc": "L'esborrat ràpid i l'inpainting bàsic també eliminen ombres i reflexos i reconstrueixen un fons més realista. Baixa 2,7 GB el primer cop i funciona millor amb 8 GB o més de memòria gràfica. La llicència del model (CreativeML Open RAIL++-M) prohibeix alguns usos."
         }
       },
       "preprocessing": {
@@ -1291,7 +1294,10 @@
     },
     "thanks": {
       "list": {
-        "u2net": "Per proporcionar la robusta arquitectura utilitzada per a les capacitats de detecció de cel i primer pla per IA."
+        "u2net": "Per proporcionar la robusta arquitectura utilitzada per a les capacitats de detecció de cel i primer pla per IA.",
+        "efficientsam3": "Pel model de segmentació eficient construït sobre SAM 3 de Meta, que impulsa les màscares de cel, cara i text per IA. Algunes parts estan subjectes a la llicència SAM de Meta, que limita alguns usos.",
+        "osor": "Pel model SDXL d'un sol pas que hi ha darrere l'eliminació d'objectes amb IA (CreativeML Open RAIL++-M, que prohibeix alguns usos).",
+        "clip": "Pel model que hi ha darrere els suggeriments de paraules clau, la cerca per text a la biblioteca i «Troba’n de semblants» (MIT)."
       }
     },
     "view": {

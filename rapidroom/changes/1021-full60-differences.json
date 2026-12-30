@@ -1,0 +1,14 @@
+{
+  "id": "1021-full60-differences",
+  "title": "Nightly full60 check records where two renders of the same build differ",
+  "category": "ci",
+  "landed": "2026-12-26",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "One case came out differently in the second pass on 25 December and the report held only the two hashes. The shard report now lists the number of changed pixels, their bounding box, the largest difference and the values themselves. The result of the check is unchanged."
+}

@@ -11,13 +11,14 @@ const onConfirm = vi.fn();
 const onSecondary = vi.fn();
 const onClose = vi.fn();
 
-const open = async (defaultToSecondary: boolean) => {
+const open = async (defaultToSecondary: boolean, confirmOnEnter?: boolean, isOpen = true) => {
   await act(async () => {
     root.render(
       <ConfirmModal
+        confirmOnEnter={confirmOnEnter}
         confirmText="Delete files"
         defaultToSecondary={defaultToSecondary}
-        isOpen
+        isOpen={isOpen}
         onClose={onClose}
         onConfirm={onConfirm}
         onSecondary={onSecondary}
@@ -67,4 +68,36 @@ it('without it Enter still confirms, as before', async () => {
   expect(document.activeElement).toBe(button('Delete files'));
   await enterOn(document.activeElement!);
   expect(onConfirm).toHaveBeenCalledTimes(1);
+});
+
+// jsdom presses no button by itself. A browser does, unless the keydown was prevented.
+const pressEnter = (repeat = false) =>
+  act(async () => {
+    const target = document.activeElement!;
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, repeat });
+    if (target.dispatchEvent(event) && target instanceof HTMLButtonElement) target.click();
+  });
+
+it('a second or held Enter does not confirm a dialog that asks for a click', async () => {
+  await open(false);
+  expect(document.activeElement).toBe(button('Delete files'));
+  await open(false, false);
+  expect(document.activeElement).toBe(button('modals.confirm.cancel'));
+  await pressEnter(true);
+  expect(onClose).not.toHaveBeenCalled();
+  await pressEnter();
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(onConfirm).not.toHaveBeenCalled();
+  button('Delete files').focus();
+  await pressEnter();
+  expect(onConfirm).toHaveBeenCalledTimes(1);
+});
+
+it('a dialog that is fading out confirms nothing', async () => {
+  await open(false);
+  await open(false, undefined, false);
+  await act(async () => button('Delete files').click());
+  await act(async () => button('Remove from album').click());
+  expect(onConfirm).not.toHaveBeenCalled();
+  expect(onSecondary).not.toHaveBeenCalled();
 });

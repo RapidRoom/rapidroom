@@ -1267,6 +1267,9 @@
         "cloud": {
           "unavailableDesc": "Escolha CPU integrada ou AI Connector para continuar. O login na nuvem está desativado no RapidRoom.",
           "unavailableTitle": "O login na nuvem não está disponível"
+        },
+        "cpu": {
+          "objectRemovalDesc": "O apagamento rápido e o preenchimento básico também removem sombras e reflexos e reconstroem um fundo mais realista. Baixa 2,7 GB no primeiro uso e funciona melhor com pelo menos 8 GB de memória gráfica. A licença do modelo (CreativeML Open RAIL++-M) proíbe alguns usos."
         }
       },
       "preprocessing": {
@@ -1291,7 +1294,10 @@
     },
     "thanks": {
       "list": {
-        "u2net": "Por fornecer a arquitetura robusta usada para as capacidades de detecção de céu e primeiro plano por IA."
+        "u2net": "Por fornecer a arquitetura robusta usada para as capacidades de detecção de céu e primeiro plano por IA.",
+        "efficientsam3": "Pelo eficiente modelo de segmentação construído sobre o SAM 3 da Meta, que alimenta as máscaras de céu, rosto e texto por IA. Algumas partes estão sob a licença SAM da Meta, que limita alguns usos.",
+        "osor": "Pelo modelo SDXL de etapa única por trás da remoção de objetos com IA (CreativeML Open RAIL++-M, que proíbe alguns usos).",
+        "clip": "Pelo modelo por trás das sugestões de palavras-chave, da busca por texto na biblioteca e do \"Encontrar semelhantes\" (MIT)."
       }
     },
     "view": {

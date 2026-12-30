@@ -1269,6 +1269,9 @@
         "cloud": {
           "unavailableDesc": "Scegli CPU integrata o Connettore AI per continuare. L'accesso al cloud è disattivato in RapidRoom.",
           "unavailableTitle": "L'accesso al cloud non è disponibile"
+        },
+        "cpu": {
+          "objectRemovalDesc": "La cancellazione rapida e l'inpainting semplice rimuovono anche ombre e riflessi e ricostruiscono uno sfondo più realistico. Scarica 2,7 GB al primo utilizzo e funziona meglio con almeno 8 GB di memoria grafica. La licenza del modello (CreativeML Open RAIL++-M) vieta alcuni usi."
         }
       },
       "preprocessing": {
@@ -1293,7 +1296,10 @@
     },
     "thanks": {
       "list": {
-        "u2net": "Per aver fornito la robusta architettura usata per le funzionalità di rilevamento AI del cielo e del primo piano."
+        "u2net": "Per aver fornito la robusta architettura usata per le funzionalità di rilevamento AI del cielo e del primo piano.",
+        "efficientsam3": "Per l'efficiente modello di segmentazione basato su SAM 3 di Meta, che alimenta le maschere AI di cielo, volto e testo. Alcune parti sono soggette alla licenza SAM di Meta, che limita alcuni usi.",
+        "osor": "Per il modello SDXL a un solo passaggio alla base della rimozione oggetti IA (CreativeML Open RAIL++-M, che vieta alcuni usi).",
+        "clip": "Per il modello alla base dei suggerimenti di parole chiave, della ricerca testuale nella libreria e di «Trova simili» (MIT)."
       }
     },
     "view": {

@@ -1188,6 +1188,9 @@
         "cloud": {
           "unavailableDesc": "請選擇內建 CPU 或 AI Connector 以繼續。RapidRoom 已停用雲端登入。",
           "unavailableTitle": "無法使用雲端登入"
+        },
+        "cpu": {
+          "objectRemovalDesc": "快速擦除和基礎影像修復會同時移除陰影和倒影，並重建更真實的背景。首次使用時下載 2.7 GB，建議顯示記憶體不低於 8 GB。該模型的授權（CreativeML Open RAIL++-M）禁止某些用途。"
         }
       },
       "preprocessing": {
@@ -1212,7 +1215,10 @@
     },
     "thanks": {
       "list": {
-        "u2net": "為提供穩健的架構，用於 AI 天空和前景檢測功能。"
+        "u2net": "為提供穩健的架構，用於 AI 天空和前景檢測功能。",
+        "efficientsam3": "為提供以 Meta SAM 3 為基礎的高效分割模型，用於 AI 天空、臉部和文字遮罩。其中部分內容受 Meta 的 SAM License 約束，該授權限制某些用途。",
+        "osor": "為提供 AI 物件移除背後的單步 SDXL 模型（CreativeML Open RAIL++-M，該授權禁止某些用途）。",
+        "clip": "為提供關鍵字建議、相片庫文字搜尋和「尋找相似相片」背後的模型（MIT）。"
       }
     },
     "view": {

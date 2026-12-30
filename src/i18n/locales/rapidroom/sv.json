@@ -1242,6 +1242,9 @@
         "cloud": {
           "unavailableDesc": "Välj Inbyggd (CPU) eller AI Connector för att fortsätta. Molninloggning är avstängd i RapidRoom.",
           "unavailableTitle": "Molninloggning är inte tillgänglig"
+        },
+        "cpu": {
+          "objectRemovalDesc": "Snabbsuddning och enkel ifyllning tar även bort skuggor och reflektioner och bygger upp en mer realistisk bakgrund. Laddar ner 2,7 GB vid första användningen och fungerar bäst med minst 8 GB grafikminne. Modellens licens (CreativeML Open RAIL++-M) förbjuder viss användning."
         }
       },
       "preprocessing": {
@@ -1266,7 +1269,10 @@
     },
     "thanks": {
       "list": {
-        "u2net": "För den robusta arkitekturen bakom AI-funktionerna för att hitta himmel och förgrund."
+        "u2net": "För den robusta arkitekturen bakom AI-funktionerna för att hitta himmel och förgrund.",
+        "efficientsam3": "För den effektiva segmenteringsmodellen byggd på Metas SAM 3, som används för AI-baserade masker för himmel, ansikte och text. Delar omfattas av Metas SAM License, som begränsar viss användning.",
+        "osor": "För SDXL-modellen i ett steg bakom AI-objektborttagningen (CreativeML Open RAIL++-M, som förbjuder viss användning).",
+        "clip": "För modellen bakom nyckelordsförslagen, textsökningen i biblioteket och ”Hitta liknande” (MIT)."
       }
     },
     "view": {

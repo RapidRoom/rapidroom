@@ -645,6 +645,7 @@ const THANKS_CREDITS: Array<{ name: string; url: string; description: ParseKeys 
   },
   { name: 'NegPy', url: 'https://github.com/marcinz606/NegPy', description: 'settings.thanks.list.negpy' },
   { name: 'LaMa', url: 'https://github.com/advimman/lama', description: 'settings.thanks.list.lama' },
+  { name: 'OSOR', url: 'https://github.com/Zhouqm-Git/osor', description: 'settings.thanks.list.osor' },
   {
     name: 'Segment Anything',
     url: 'https://github.com/facebookresearch/segment-anything',
@@ -671,6 +672,7 @@ const THANKS_CREDITS: Array<{ name: string; url: string; description: ParseKeys 
     url: 'https://github.com/ByteDance-Seed/Depth-Anything-3',
     description: 'settings.thanks.list.depthAnything3',
   },
+  { name: 'CLIP', url: 'https://github.com/openai/CLIP', description: 'settings.thanks.list.clip' },
   { name: 'nind-denoise', url: 'https://github.com/trougnouf/nind-denoise', description: 'settings.thanks.list.nind' },
   { name: 'FFTformer', url: 'https://github.com/kkkls/FFTformer', description: 'settings.thanks.list.fftformer' },
   {

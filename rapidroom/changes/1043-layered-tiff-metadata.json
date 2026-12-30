@@ -1,0 +1,13 @@
+{
+  "id": "layered-tiff-metadata",
+  "title": "Layered Photoshop TIFFs export to JPEGs that open",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["CyberTimon", "yojen7"],
+  "source": "CyberTimon/RapidRAW@8b43c52f7, adapted",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/8b43c52f7701c1daaf23a1de406fe1777c18cb57"],
+  "upstream_issues": ["CyberTimon/RapidRAW#2606"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "With \"Keep metadata\" on, the layers and the colour profile inside a TIFF were copied into the metadata of the export. A JPEG from a layered TIFF did not open, although the export reported success, and a TIFF from a TIFF got the colour profile of the source. Both now stay out, also the copy of the profile inside the Photoshop block. When the metadata is too long for a JPEG (64 KB) or a PNG (500 KB), the longest value is left out first, and long comments go before camera, lens, location and copyright. The other formats keep values up to 1 MB."
+}

@@ -1206,6 +1206,9 @@
         "cloud": {
           "unavailableDesc": "Hãy chọn CPU tích hợp hoặc AI Connector để tiếp tục. RapidRoom đã tắt đăng nhập đám mây.",
           "unavailableTitle": "Không đăng nhập đám mây được"
+        },
+        "cpu": {
+          "objectRemovalDesc": "Xoá nhanh và lấp vùng cơ bản cũng xoá bóng đổ và phản chiếu, đồng thời dựng lại nền chân thực hơn. Tải xuống 2,7 GB trong lần dùng đầu tiên và hoạt động tốt nhất với ít nhất 8 GB bộ nhớ đồ hoạ. Giấy phép của mô hình (CreativeML Open RAIL++-M) cấm một số cách sử dụng."
         }
       },
       "preprocessing": {
@@ -1231,7 +1234,10 @@
     },
     "thanks": {
       "list": {
-        "u2net": "Vì đã cung cấp kiến trúc vững chắc dùng cho khả năng AI nhận diện bầu trời và tiền cảnh."
+        "u2net": "Vì đã cung cấp kiến trúc vững chắc dùng cho khả năng AI nhận diện bầu trời và tiền cảnh.",
+        "efficientsam3": "Mô hình tách vùng hiệu quả xây dựng trên SAM 3 của Meta, dùng cho mask bầu trời, khuôn mặt và mask theo chữ bằng AI. Một số phần theo giấy phép SAM License của Meta, giới hạn một số cách sử dụng.",
+        "osor": "Mô hình SDXL một bước đứng sau tính năng xoá vật thể bằng AI (CreativeML Open RAIL++-M, cấm một số cách sử dụng).",
+        "clip": "Mô hình đứng sau gợi ý từ khoá, tìm kiếm bằng chữ trong thư viện và “Tìm ảnh tương tự” (MIT)."
       }
     },
     "view": {

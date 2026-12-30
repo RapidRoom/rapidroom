@@ -1185,6 +1185,9 @@
         "cloud": {
           "unavailableDesc": "계속하려면 내장 CPU 또는 AI Connector를 선택하세요. RapidRoom에서는 클라우드 로그인을 사용할 수 없습니다.",
           "unavailableTitle": "클라우드 로그인을 사용할 수 없음"
+        },
+        "cpu": {
+          "objectRemovalDesc": "빠른 지우기와 기본 인페인팅이 그림자와 반사까지 제거하고 더 사실적인 배경을 복원합니다. 처음 사용할 때 2.7GB를 다운로드하며 그래픽 메모리 8GB 이상을 권장합니다. 모델의 라이선스(CreativeML Open RAIL++-M)는 일부 용도를 금지합니다."
         }
       },
       "preprocessing": {
@@ -1215,7 +1218,10 @@
     },
     "thanks": {
       "list": {
-        "u2net": "AI 하늘 및 전경 감지 기능에 사용되는 견고한 아키텍처를 제공해 주었습니다."
+        "u2net": "AI 하늘 및 전경 감지 기능에 사용되는 견고한 아키텍처를 제공해 주었습니다.",
+        "efficientsam3": "AI 하늘, 얼굴 및 텍스트 마스크를 구동하는, Meta의 SAM 3를 기반으로 한 효율적인 분할 모델을 제공해 주었습니다. 일부에는 특정 용도를 제한하는 Meta의 SAM License가 적용됩니다.",
+        "osor": "AI 개체 제거에 쓰이는 1단계 SDXL 모델을 제공해 주었습니다(CreativeML Open RAIL++-M, 일부 용도는 금지됩니다).",
+        "clip": "키워드 제안, 라이브러리 텍스트 검색, '유사한 사진 찾기'에 쓰이는 모델을 제공해 주었습니다(MIT)."
       }
     },
     "view": {
