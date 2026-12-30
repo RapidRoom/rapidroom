@@ -102,6 +102,7 @@ pub(crate) enum Kept {
 }
 
 /// `now` is the source found again after the copying; `written` are the folders written to.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn check(
     source: &Source,
     now: Option<&Source>,
