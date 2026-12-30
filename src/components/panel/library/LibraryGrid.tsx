@@ -135,7 +135,7 @@ function ListHeader({ widths, setWidths, containerRef, sortCriteria, onSortChang
   );
 }
 
-const groupImagesByFolder = (images: any[], baseFolderPath: string | null) => {
+export const groupImagesByFolder = (images: any[], baseFolderPath: string | null) => {
   const groups: Record<string, any[]> = {};
 
   images.forEach((img) => {

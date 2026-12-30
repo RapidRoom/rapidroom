@@ -1,0 +1,13 @@
+{
+  "id": "folder-number-order",
+  "title": "Folders with numbers in their names are listed 1, 2, 10",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "rendering_change": false,
+  "authors": ["Shiktary", "yojen7"],
+  "source": "CyberTimon/RapidRAW#2669 (open upstream pull request)",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/c5ebf7f33f0b4136430a05dce742b2cf037b7642"],
+  "upstream_issues": ["CyberTimon/RapidRAW#2652"],
+  "upstream_prs": ["CyberTimon/RapidRAW#2669"],
+  "notes": "The folder tree sorted by name and the folder groups of the library compare numbers as numbers."
+}

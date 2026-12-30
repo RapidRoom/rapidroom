@@ -183,7 +183,7 @@ const getAutoExpandedAlbumGroups = (node: AlbumItem, groups: Set<string>) => {
   }
 };
 
-const sortFolderTree = (nodes: FolderNode[], sort: FolderTreeSort): FolderNode[] => {
+export const sortFolderTree = (nodes: FolderNode[], sort: FolderTreeSort): FolderNode[] => {
   if (!nodes) return [];
   const sorted = [...nodes].sort((a, b) => {
     let comparison = 0;
