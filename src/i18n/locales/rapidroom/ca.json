@@ -348,7 +348,8 @@
         "visible": "Visible",
         "invert": "Inverteix",
         "name": "Nom",
-        "whiteBalanceRelative": "Balanç de blancs relatiu"
+        "whiteBalanceRelative": "Balanç de blancs relatiu",
+        "refine": "Refina"
       },
       "polygon": {
         "drawHint": "Fes clic per afegir vèrtexs. Fes clic al primer vèrtex per tancar la forma. Retrocés elimina l'últim vèrtex.",
@@ -363,6 +364,14 @@
         "maskPropertiesTitle": "Màscara",
         "refineEdge": "Refina la vora",
         "refineEdgeTooltip": "Ajusta la vora de tota la màscara a les vores de la foto. 0 la desactiva."
+      },
+      "range": {
+        "brightness": "Interval de brillantor",
+        "dark": "Fosc",
+        "bright": "Clar",
+        "brightnessHint": "Feu clic en un to de la foto o arrossegueu els límits. Les nanses exteriors ajusten la suavitat de cada costat. Maj+clic afegeix un to.",
+        "colorHint": "Feu clic en un color de la foto. Maj+clic afegeix fins a 5 mostres. Refina ajusta fins on arriba la selecció.",
+        "removeSample": "Elimina la mostra {{number}}"
       }
     },
     "metadata": {
@@ -1416,7 +1425,7 @@
       "message": "L'edició de vídeo necessita {{setting}}. Activa-ho a {{settings}} › {{category}} i reinicia RapidRoom."
     },
     "transitions": {
-      "zoomBlur": "Desen\u00adfocament de zoom"
+      "zoomBlur": "Desen­focament de zoom"
     }
   },
   "ui": {
@@ -1483,7 +1492,7 @@
   },
   "masks": {
     "types": {
-      "luminance": "Lumi\u00adnància",
+      "luminance": "Lumi­nància",
       "polygon": "Polígon",
       "quickEraser": "Goma ràpida"
     }

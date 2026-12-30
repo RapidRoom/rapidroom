@@ -14,6 +14,7 @@ export function DepthRangePicker({
   defaultMaxFade = 15,
   onChange,
   onDragStateChange,
+  scale,
 }: {
   minDepth: number;
   maxDepth: number;
@@ -25,6 +26,8 @@ export function DepthRangePicker({
   defaultMaxFade?: number;
   onChange: (values: { minDepth: number; maxDepth: number; minFade: number; maxFade: number }) => void;
   onDragStateChange?: (isDragging: boolean) => void;
+  /** What the bar measures, when not depth. */
+  scale?: { title: string; low: string; high: string; background: string };
 }) {
   const { t } = useTranslation();
   const trackRef = useRef<HTMLDivElement>(null);
@@ -206,7 +209,7 @@ export function DepthRangePicker({
             isLabelHovered ? 'opacity-0' : 'opacity-100'
           }`}
         >
-          {t('editor.masks.depthRange.title')}
+          {scale?.title ?? t('editor.masks.depthRange.title')}
         </Text>
         <Text
           variant={TextVariants.label}
@@ -229,7 +232,9 @@ export function DepthRangePicker({
         <div
           className="absolute inset-0"
           style={{
-            background: 'linear-gradient(to right, #ddd 0%, #bbb 20%, #999 35%, #666 55%, #333 80%, #111 100%)',
+            background:
+              scale?.background ??
+              'linear-gradient(to right, #ddd 0%, #bbb 20%, #999 35%, #666 55%, #333 80%, #111 100%)',
           }}
         />
         <div
@@ -338,8 +343,8 @@ export function DepthRangePicker({
         ))}
       </div>
       <Text as="div" variant={TextVariants.small} className="flex justify-between select-none px-1">
-        <span>{t('editor.masks.depthRange.near')}</span>
-        <span>{t('editor.masks.depthRange.far')}</span>
+        <span>{scale?.low ?? t('editor.masks.depthRange.near')}</span>
+        <span>{scale?.high ?? t('editor.masks.depthRange.far')}</span>
       </Text>
     </div>
   );

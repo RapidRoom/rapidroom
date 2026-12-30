@@ -357,7 +357,8 @@
         "visible": "Widoczne",
         "invert": "Odwróć",
         "name": "Nazwa",
-        "whiteBalanceRelative": "Względny balans bieli"
+        "whiteBalanceRelative": "Względny balans bieli",
+        "refine": "Dostosuj"
       },
       "polygon": {
         "drawHint": "Kliknij, aby dodać wierzchołki. Kliknij pierwszy wierzchołek, aby zamknąć kształt. Backspace usuwa ostatni wierzchołek.",
@@ -372,6 +373,14 @@
         "maskPropertiesTitle": "Opcje maski",
         "refineEdge": "Popraw krawędź",
         "refineEdgeTooltip": "Dopasowuje krawędź całej maski do krawędzi na zdjęciu. 0 wyłącza."
+      },
+      "range": {
+        "brightness": "Zakres jasności",
+        "dark": "Ciemne",
+        "bright": "Jasne",
+        "brightnessHint": "Kliknij ton na zdjęciu lub przeciągnij granice. Zewnętrzne uchwyty określają miękkość przejścia po każdej stronie. Shift+kliknięcie dodaje ton.",
+        "colorHint": "Kliknij kolor na zdjęciu. Shift+kliknięcie dodaje do 5 próbek. Suwak Dostosuj określa zasięg zaznaczenia.",
+        "removeSample": "Usuń próbkę {{number}}"
       }
     },
     "metadata": {
@@ -1436,7 +1445,7 @@
       "main": "V1"
     },
     "transitions": {
-      "dissolve": "Rozpusz\u00adczanie"
+      "dissolve": "Rozpusz­czanie"
     }
   },
   "ui": {
@@ -1506,7 +1515,7 @@
     "types": {
       "clone": "Stempel",
       "heal": "Naprawa",
-      "luminance": "Lumi\u00adnancja",
+      "luminance": "Lumi­nancja",
       "polygon": "Wielokąt"
     }
   },

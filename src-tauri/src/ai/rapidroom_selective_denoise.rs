@@ -143,10 +143,8 @@ impl Mix {
                 let shrink = (width.max(height) as f32 / MASK_SIDE[0]).max(1.0);
                 let image =
                     build_mask_source(&positive, shrink, is_raw, path, adjustments, decoded);
-                MaskSource::Image {
-                    units: scale * image.width() as f32 / size.0 as f32,
-                    image: Arc::new(image),
-                }
+                let units = scale * image.width() as f32 / size.0 as f32;
+                MaskSource::scaled(Arc::new(image), units)
             });
         // Retouching moves pixels after this step, so the masks must not follow it here. Refine
         // Edge leaves out the photo's exposure, or every step of that slider would mix again.

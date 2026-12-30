@@ -15,6 +15,7 @@ use crate::masks::ai::{
 };
 use crate::masks::match_brush::generate_match_brush_bitmap;
 use crate::masks::parametric::{generate_color_bitmap, generate_luminance_bitmap};
+use crate::masks::rapidroom_range::{self, generate_range_bitmap};
 use crate::masks::rapidroom_refine_edge::{RefineFrame, refine_mask};
 use crate::masks::shapes::{
     generate_brush_bitmap, generate_flow_bitmap, generate_linear_bitmap, generate_pen_bitmap,
@@ -141,6 +142,12 @@ impl MaskDefinition {
             .any(|sm| sm.mask_type == "match-brush")
     }
 
+    fn has_range_v2(&self) -> bool {
+        self.sub_masks
+            .iter()
+            .any(|sm| rapidroom_range::is_v2(&sm.mask_type, &sm.parameters))
+    }
+
     pub fn follows_content(&self) -> bool {
         self.sub_masks
             .iter()
@@ -233,7 +240,7 @@ fn generate_sub_mask_with_cache(
         height,
         scale,
         crop_offset,
-        content.image,
+        content,
         ai_cache,
     )?;
     if follows_content(&sub_mask.mask_type) {
@@ -256,10 +263,21 @@ fn sub_mask_bitmap(
     height: u32,
     scale: f32,
     crop_offset: (f32, f32),
-    warped_image: Option<&MaskSource>,
+    content: MaskContent,
     ai_cache: Option<&Mutex<AiBitmapCache>>,
 ) -> Option<GrayImage> {
+    let warped_image = content.image;
     match sub_mask.mask_type.as_str() {
+        kind if rapidroom_range::is_v2(kind, &sub_mask.parameters) => generate_range_bitmap(
+            kind,
+            &sub_mask.parameters,
+            width,
+            height,
+            scale,
+            crop_offset,
+            warped_image,
+            content.frame,
+        ),
         "radial" => Some(generate_radial_bitmap(
             &sub_mask.parameters,
             width,
@@ -640,7 +658,7 @@ pub fn sample_mask_reference(
     Ok(inside.then(|| area_mean(&warped, source_x as i32, source_y as i32)))
 }
 
-fn area_mean(source: &MaskSource, cx: i32, cy: i32) -> [f32; 3] {
+pub(crate) fn area_mean(source: &MaskSource, cx: i32, cy: i32) -> [f32; 3] {
     let (width, height) = source.dimensions();
     let mut sum = [0u32; 3];
     let mut count = 0;
@@ -893,8 +911,13 @@ fn cached_or_generate_masks(
             crate::render::cache_utils::calculate_geometry_hash(adjustments).hash(&mut hasher);
             base.map(|base| base.units.to_bits()).hash(&mut hasher);
         }
-        if def.refine_edge > 0.0 {
-            RefineFrame::from_adjustments(adjustments).hash_into(&mut hasher);
+        if def.refine_edge > 0.0 || def.has_range_v2() {
+            let mut frame = RefineFrame::from_adjustments(adjustments);
+            if def.refine_edge <= 0.0 {
+                // Range masks read the frame, not the exposure.
+                frame.exposure = 0.0;
+            }
+            frame.hash_into(&mut hasher);
         }
         if def.follows_content() {
             let space = LiveSpace::mask(MaskSpace {

@@ -7,6 +7,7 @@ use image::{DynamicImage, GenericImageView};
 use serde_json::Value;
 
 use crate::masks::generation::build_mask_source;
+use crate::masks::rapidroom_range::RangeCache;
 use crate::render::color_space::OutputTransform;
 use crate::render::geometry::{
     GeometryParams, Texels, WarpSampler, get_geometry_params_from_json, is_geometry_identity,
@@ -21,13 +22,29 @@ pub enum MaskSource {
     Image {
         image: Arc<DynamicImage>,
         units: f32,
+        range: Arc<RangeCache>,
     },
     Lazy(Arc<LazyMaskSource>),
 }
 
 impl MaskSource {
     pub fn full(image: Arc<DynamicImage>) -> Self {
-        Self::Image { image, units: 1.0 }
+        Self::scaled(image, 1.0)
+    }
+
+    pub fn scaled(image: Arc<DynamicImage>, units: f32) -> Self {
+        Self::Image {
+            image,
+            units,
+            range: Arc::default(),
+        }
+    }
+
+    pub(crate) fn range_cache(&self) -> &RangeCache {
+        match self {
+            Self::Image { range, .. } => range,
+            Self::Lazy(lazy) => &lazy.range,
+        }
     }
 
     pub fn units(&self) -> f32 {
@@ -83,10 +100,8 @@ impl MaskBase<'_> {
             adjustments,
             self.lateral_ca,
         );
-        MaskSource::Image {
-            units: self.units * image.width() as f32 / self.image.width().max(1) as f32,
-            image: Arc::new(image),
-        }
+        let units = self.units * image.width() as f32 / self.image.width().max(1) as f32;
+        MaskSource::scaled(Arc::new(image), units)
     }
 }
 
@@ -129,6 +144,7 @@ pub struct LazyMaskSource {
     sampler: Option<WarpSampler>,
     output: OutputTransform,
     known: Vec<AtomicU32>,
+    range: RangeCache,
 }
 
 impl LazyMaskSource {
@@ -157,6 +173,7 @@ impl LazyMaskSource {
                 .into_par_iter()
                 .map(|_| AtomicU32::new(0))
                 .collect(),
+            range: RangeCache::default(),
             base,
         }
     }

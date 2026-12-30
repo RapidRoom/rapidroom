@@ -329,7 +329,8 @@
         "visible": "Visible",
         "invert": "Invert",
         "name": "Name",
-        "whiteBalanceRelative": "White Balance Relative"
+        "whiteBalanceRelative": "White Balance Relative",
+        "refine": "Refine"
       },
       "polygon": {
         "drawHint": "Click to add points. Click the first point to close the shape. Backspace removes the last point.",
@@ -342,6 +343,14 @@
       "settings": {
         "refineEdge": "Refine Edge",
         "refineEdgeTooltip": "Fits the whole mask's edge to the edges in the photo. 0 is off."
+      },
+      "range": {
+        "brightness": "Brightness range",
+        "dark": "Dark",
+        "bright": "Bright",
+        "brightnessHint": "Click a tone in the photo, or drag the limits. The outer handles set how softly each side fades. Shift+click adds a tone.",
+        "colorHint": "Click a colour in the photo. Shift+click adds up to 5 samples. Refine sets how far the selection reaches.",
+        "removeSample": "Remove sample {{number}}"
       }
     },
     "metadata": {

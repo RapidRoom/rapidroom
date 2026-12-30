@@ -1597,7 +1597,12 @@ pub(super) fn merge_adjustments(current: Value, changes: Value) -> Result<Value,
 /// Merges `changes` and checks the result. A stored edit that is already outside the schema
 /// (an imported sidecar, say) can still be changed.
 pub(super) fn merge_checked(current: &Value, changes: Value) -> Result<Value, String> {
-    let merged = merge_adjustments(current.clone(), changes)?;
+    let mut merged = merge_adjustments(current.clone(), changes)?;
+    if let Some(masks) = merged.get_mut("masks").and_then(Value::as_array_mut) {
+        masks
+            .iter_mut()
+            .for_each(crate::masks::rapidroom_range::complete);
+    }
     if let Err(error) = validate_adjustments_with_baseline(&merged, Some(current))
         && validate_adjustments_with_baseline(current, Some(current)).is_ok()
     {

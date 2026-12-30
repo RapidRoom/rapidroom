@@ -362,7 +362,8 @@
         "visible": "Matoma",
         "invert": "Invertuoti",
         "name": "Pavadinimas",
-        "whiteBalanceRelative": "Santykinis baltos spalvos balansas"
+        "whiteBalanceRelative": "Santykinis baltos spalvos balansas",
+        "refine": "Patikslinti"
       },
       "polygon": {
         "drawHint": "Spustelėkite, kad pridėtumėte viršūnes. Spustelėkite pirmąją viršūnę, kad uždarytumėte figūrą. Backspace pašalina paskutinę viršūnę.",
@@ -375,6 +376,14 @@
       "settings": {
         "refineEdge": "Patikslinti kraštą",
         "refineEdgeTooltip": "Pritaiko visos kaukės kraštą prie nuotraukos kraštų. 0 – išjungta."
+      },
+      "range": {
+        "brightness": "Šviesumo diapazonas",
+        "dark": "Tamsu",
+        "bright": "Šviesu",
+        "brightnessHint": "Spustelėkite toną nuotraukoje arba vilkite ribas. Išorinės rankenėlės nustato, kaip švelniai blėsta kiekviena pusė. Shift+spustelėjimas prideda toną.",
+        "colorHint": "Spustelėkite spalvą nuotraukoje. Shift+spustelėjimas prideda iki 5 pavyzdžių. „Patikslinti“ nustato, kiek plačiai siekia žymėjimas.",
+        "removeSample": "Pašalinti pavyzdį {{number}}"
       }
     },
     "metadata": {
@@ -1511,8 +1520,8 @@
   },
   "masks": {
     "types": {
-      "polygon": "Daugia\u00adkampis",
-      "rectangle": "Stačia\u00adkampis",
+      "polygon": "Daugia­kampis",
+      "rectangle": "Stačia­kampis",
       "retouch": "Retušas"
     }
   },

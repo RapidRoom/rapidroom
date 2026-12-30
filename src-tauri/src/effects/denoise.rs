@@ -962,4 +962,4 @@ impl Denoise {
 
 #[cfg(test)]
 #[path = "rapidroom_denoise_tests.rs"]
-mod tests;
+pub(crate) mod tests;

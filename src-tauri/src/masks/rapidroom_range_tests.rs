@@ -1,0 +1,260 @@
+use std::sync::Arc;
+
+use image::{DynamicImage, GrayImage, Rgb, RgbImage};
+use serde_json::{Value, json};
+
+use super::*;
+use crate::masks::generation::{MaskContent, SubMask, generate_sub_mask_bitmap};
+
+/// A repeatable value in -1 to 1 for a pixel: the photo's noise.
+fn noise(x: u32, y: u32, channel: u32) -> f32 {
+    let mut h = x.wrapping_mul(0x9E37_79B1)
+        ^ y.wrapping_mul(0x85EB_CA77)
+        ^ channel.wrapping_mul(0xC2B2_AE3D);
+    h = (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D);
+    h = (h ^ (h >> 12)).wrapping_mul(0x297A_2D39);
+    ((h ^ (h >> 15)) as f32 / u32::MAX as f32) * 2.0 - 1.0
+}
+
+const SIZE: (u32, u32) = (2400, 1600);
+const EDGE: u32 = 1100;
+const SKY: [f32; 3] = [70.0, 110.0, 190.0];
+const ROCK: [f32; 3] = [95.0, 85.0, 70.0];
+
+/// Blue sky left of `EDGE`, rock right of it, with `amount` levels of noise.
+fn photo(amount: f32) -> MaskSource {
+    let image = RgbImage::from_fn(SIZE.0, SIZE.1, |x, y| {
+        let base = if x < EDGE { SKY } else { ROCK };
+        Rgb(std::array::from_fn(|c| {
+            (base[c] + amount * noise(x, y, c as u32)).clamp(0.0, 255.0) as u8
+        }))
+    });
+    MaskSource::full(Arc::new(DynamicImage::ImageRgb8(image)))
+}
+
+fn sub_mask(kind: &str, parameters: Value) -> SubMask {
+    serde_json::from_value(json!({
+        "id": "range", "type": kind, "visible": true, "parameters": parameters
+    }))
+    .unwrap()
+}
+
+fn render(kind: &str, parameters: Value, source: &MaskSource, scale: f32) -> GrayImage {
+    let (w, h) = source.dimensions();
+    generate_sub_mask_bitmap(
+        &sub_mask(kind, parameters),
+        (w as f32 * scale) as u32,
+        (h as f32 * scale) as u32,
+        scale,
+        (0.0, 0.0),
+        MaskContent {
+            image: Some(source),
+            ..Default::default()
+        },
+    )
+    .unwrap()
+}
+
+fn sky(refine: f32) -> Value {
+    json!({"rangeVersion": 2, "refine": refine, "samples": [{"x": 300, "y": 300, "reference": SKY}]})
+}
+
+/// Share of the sky below half and of the rock above a quarter, away from the edge.
+fn faults(mask: &GrayImage, scale: f32) -> (f32, f32) {
+    let edge = EDGE as f32 * scale;
+    let (mut holes, mut leaks, mut left, mut right) = (0, 0, 0, 0);
+    for (x, _, value) in mask.enumerate_pixels() {
+        if (x as f32) < edge - 12.0 {
+            left += 1;
+            holes += (value.0[0] < 128) as u32;
+        } else if x as f32 > edge + 12.0 {
+            right += 1;
+            leaks += (value.0[0] > 64) as u32;
+        }
+    }
+    (holes as f32 / left as f32, leaks as f32 / right as f32)
+}
+
+#[test]
+fn noise_leaves_no_speckles_in_a_colour_or_a_brightness_range() {
+    let source = photo(60.0);
+    let (holes, leaks) = faults(&render("color", sky(50.0), &source, 1.0), 1.0);
+    assert!(holes < 1e-4 && leaks < 1e-4, "colour {holes} {leaks}");
+    // With this noise the sky is at lightness 50, the rock at 40.
+    let light = json!({"rangeVersion": 2, "minLuminance": 46, "maxLuminance": 100, "minFade": 3, "maxFade": 0});
+    let (holes, leaks) = faults(&render("luminance", light, &source, 1.0), 1.0);
+    assert!(holes < 5e-3 && leaks < 5e-3, "brightness {holes} {leaks}");
+    // What a mask saved before does with the same photo.
+    let old = json!({"targetX": 300, "targetY": 300, "reference": SKY, "tolerance": 22});
+    let (holes, _) = faults(&render("color", old, &source, 1.0), 1.0);
+    assert!(holes > 0.05, "the photo is noisy enough to tell: {holes}");
+}
+
+#[test]
+fn the_edge_stays_where_the_photo_has_it() {
+    let mask = render("color", sky(50.0), &photo(6.0), 1.0);
+    let row = |x: u32| mask.get_pixel(x, 800).0[0];
+    assert!(row(EDGE - 4) > 200, "{}", row(EDGE - 4));
+    assert!(row(EDGE + 3) < 55, "{}", row(EDGE + 3));
+}
+
+#[test]
+fn previews_and_the_export_select_alike() {
+    let source = photo(50.0);
+    let export = render("color", sky(40.0), &source, 1.0);
+    for scale in [0.25, 0.5, 0.8] {
+        let preview = render("color", sky(40.0), &source, scale);
+        let mut worst = 0u8;
+        for (x, y, value) in preview.enumerate_pixels() {
+            let at = ((x as f32 + 0.5) / scale, (y as f32 + 0.5) / scale);
+            if (at.0 - EDGE as f32).abs() < 12.0 {
+                continue;
+            }
+            let full = export.get_pixel(at.0 as u32, at.1 as u32).0[0];
+            worst = worst.max(value.0[0].abs_diff(full));
+        }
+        assert!(worst <= 40, "at {scale}: {worst}");
+    }
+}
+
+#[test]
+fn each_sample_adds_its_colour() {
+    let source = photo(10.0);
+    let both = json!({"rangeVersion": 2, "refine": 50, "samples": [
+        {"x": 300, "y": 300, "reference": SKY}, {"x": 2000, "y": 300, "reference": ROCK}]});
+    let mask = render("color", both, &source, 0.5);
+    let shown = [100, 1100].map(|x| mask.get_pixel(x, 100).0[0]);
+    assert!(shown.iter().all(|v| *v > 240), "{shown:?}");
+}
+
+#[test]
+fn a_sample_without_a_colour_reads_the_photo_in_its_frame() {
+    let source = photo(10.0);
+    // Turned a quarter, the rock's (2000, 300) of the source is shown elsewhere.
+    let frame = RefineFrame {
+        orientation: 1,
+        ..Default::default()
+    };
+    let params = json!({"rangeVersion": 2, "refine": 30, "samples": [{"x": 1300, "y": 2000}]});
+    let mask = generate_range_bitmap(
+        "color",
+        &params,
+        800,
+        1200,
+        0.5,
+        (0.0, 0.0),
+        Some(&source),
+        Some(frame),
+    )
+    .unwrap();
+    assert!(mask.get_pixel(650, 1000).0[0] > 240, "the rock is below");
+    assert!(mask.get_pixel(650, 100).0[0] < 10, "the sky is above");
+}
+
+#[test]
+fn limits_and_fades_make_a_trapezoid() {
+    let range = parse(
+        "luminance",
+        &json!({"minLuminance": 40, "maxLuminance": 60, "minFade": 10, "maxFade": 20}),
+    );
+    let Some(RangeV2::Luminance(limits)) = range else {
+        panic!("{range:?}")
+    };
+    let at = |l| classify_lightness(limits, l);
+    assert_eq!(
+        [at(0.29), at(0.40), at(0.60), at(0.81)],
+        [0.0, 1.0, 1.0, 0.0]
+    );
+    assert!((at(0.35) - 0.5).abs() < 1e-3 && (at(0.70) - 0.5).abs() < 1e-3);
+    // Black and white stay in an open range.
+    assert_eq!(classify_lightness([0.0, 0.0, 1.0, 1.0], 0.0), 1.0);
+    assert_eq!(classify_lightness([0.0, 0.0, 1.0, 1.0], 1.0), 1.0);
+}
+
+#[test]
+fn nothing_is_selected_before_the_first_pick() {
+    for kind in ["color", "luminance"] {
+        let fresh =
+            json!({"rangeVersion": 2, "isInitialDraw": true, "targetX": -10000, "targetY": -10000});
+        assert!(is_v2(kind, &fresh) && parse(kind, &fresh).is_none());
+    }
+}
+
+/// Masks saved by 2.9 and before must render bit for bit as they did there:
+/// checksums of 2.9's own functions (e25720a2f) on this photo.
+#[test]
+fn masks_saved_before_keep_every_bit() {
+    let source = photo(40.0);
+    let old = json!({"targetX": 300, "targetY": 300, "tolerance": 20, "grow": 10, "feather": 35,
+        "rotation": 3, "flipHorizontal": false, "flipVertical": true, "orientationSteps": 0,
+        "reference": SKY});
+    let mut unpicked = old.clone();
+    unpicked["reference"] = Value::Null;
+    let sums = ["color", "luminance"].map(|kind| {
+        [&old, &unpicked].map(|params| {
+            blake3::hash(render(kind, params.clone(), &source, 0.5).as_raw()).to_hex()[..16]
+                .to_string()
+        })
+    });
+    assert_eq!(sums, OLD_CHECKSUMS);
+}
+const OLD_CHECKSUMS: [[&str; 2]; 2] = [
+    ["3c1bae18048ec48d", "f38940607621396b"],
+    ["be9e48564488233a", "99264d1946df4e82"],
+];
+
+/// 2.9 has no `rangeVersion`: it reads the fields beside it.
+#[test]
+fn an_older_build_shows_about_the_same_selection() {
+    let source = photo(10.0);
+    let mut light = json!({"rangeVersion": 2, "minLuminance": 42, "maxLuminance": 55, "minFade": 4, "maxFade": 10});
+    let mut color = sky(50.0);
+    for (kind, params) in [("luminance", &mut light), ("color", &mut color)] {
+        add_fallback(kind, params.as_object_mut().unwrap());
+        let mut old = params.clone();
+        for key in ["rangeVersion", "samples", "minLuminance", "maxLuminance"] {
+            old.as_object_mut().unwrap().remove(key);
+        }
+        assert!(!is_v2(kind, &old));
+        let mask = render(kind, old, &source, 0.5);
+        let (sky, rock) = (
+            mask.get_pixel(200, 400).0[0],
+            mask.get_pixel(1000, 400).0[0],
+        );
+        assert!(sky > 128 && rock < 64, "{kind}: {sky} {rock}");
+    }
+}
+
+/// `RANGE_JOBS=<json> cargo test --release --lib range_jobs -- --ignored --nocapture`:
+/// renders masks of real mask sources (PNG) for the measurements in
+/// rapidroom/validation/1087-range-masks.
+#[test]
+#[ignore]
+fn range_jobs() {
+    let jobs: Value =
+        serde_json::from_slice(&std::fs::read(std::env::var("RANGE_JOBS").unwrap()).unwrap())
+            .unwrap();
+    for group in jobs.as_array().unwrap() {
+        let image = image::open(group["source"].as_str().unwrap()).unwrap();
+        let source = MaskSource::full(Arc::new(image));
+        for job in group["masks"].as_array().unwrap() {
+            let kind = job["type"].as_str().unwrap();
+            let scale = job["scale"].as_f64().unwrap() as f32;
+            let start = std::time::Instant::now();
+            let mask = render(kind, job["parameters"].clone(), &source, scale);
+            let first = start.elapsed();
+            let repeats = job["repeats"].as_u64().unwrap_or(0) as u32;
+            let start = std::time::Instant::now();
+            for _ in 0..repeats {
+                render(kind, job["parameters"].clone(), &source, scale);
+            }
+            println!(
+                "{} {:?} first {first:?}, then {:?}",
+                job["out"],
+                mask.dimensions(),
+                start.elapsed() / repeats.max(1)
+            );
+            mask.save(job["out"].as_str().unwrap()).unwrap();
+        }
+    }
+}

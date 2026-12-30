@@ -198,6 +198,59 @@ fn geometry_field(key: &str) -> Value {
     }
 }
 
+/// Both forms of a range mask: the current one, and `tolerance` around one
+/// target, which masks saved before keep.
+fn range_schema(kind: &str, p: &mut Map<String, Value>) {
+    use crate::masks::rapidroom_range::{MAX_SAMPLES, VERSION};
+    p.insert(
+        "rangeVersion".into(),
+        json!({"type":"integer","enum":[VERSION],"description":"Set by the app for the fields described here; masks without it keep targetX/targetY and tolerance."}),
+    );
+    if kind == "luminance" {
+        for (key, text) in [
+            (
+                "minLuminance",
+                "Darkest lightness fully selected, 0 black to 100 white.",
+            ),
+            ("maxLuminance", "Brightest lightness fully selected."),
+            ("minFade", "Width of the fade below minLuminance."),
+            ("maxFade", "Width of the fade above maxLuminance."),
+        ] {
+            p.insert(key.into(), number(0.0, 100.0, text));
+        }
+    } else {
+        p.insert(
+            "samples".into(),
+            json!({"type":"array","minItems":1,"maxItems":MAX_SAMPLES,
+                "items":object(json!({"x":coordinate(),"y":coordinate(),
+                    "reference":reference_schema("The picked colour, 8-bit sRGB; omit to read the photo at x, y.")}), &["x","y"]),
+                "description":"Points whose colours are selected."}),
+        );
+        p.insert(
+            "refine".into(),
+            number(
+                0.0,
+                100.0,
+                "How far from the samples' colours the selection reaches; default 50.",
+            ),
+        );
+    }
+    for key in ["targetX", "targetY"] {
+        p.insert(key.into(), geometry_field(key));
+    }
+    p.insert(
+        "reference".into(),
+        reference_schema("Earlier masks and older versions of the app: the picked colour."),
+    );
+    p.insert(
+        "tolerance".into(),
+        number(1.0, 100.0, "Earlier masks only; default 20. With rangeVersion, tolerance, grow and feather do nothing here."),
+    );
+}
+fn reference_schema(description: &str) -> Value {
+    json!({"type":["array","null"],"minItems":3,"maxItems":3,"items":{"type":"number","minimum":0,"maximum":255},"description":description})
+}
+
 fn parameters_schema(kind: &str) -> Value {
     let mut p = Map::new();
     let mut required = vec![];
@@ -205,7 +258,6 @@ fn parameters_schema(kind: &str) -> Value {
         "radial" => &["centerX", "centerY", "radiusX", "radiusY"],
         "linear" => &["startX", "startY", "endX", "endY"],
         "rectangle" => &["centerX", "centerY", "width", "height"],
-        "color" | "luminance" => &["targetX", "targetY"],
         _ => &[],
     };
     for key in geometry {
@@ -287,12 +339,7 @@ fn parameters_schema(kind: &str) -> Value {
                 number(0.0, 1.0, "0–1, not percent; default 0.02."),
             );
         }
-        "color" | "luminance" => {
-            p.insert(
-                "tolerance".into(),
-                number(1.0, 100.0, "Panel tolerance; default 20."),
-            );
-        }
+        "color" | "luminance" => range_schema(kind, &mut p),
         "brush" | "flow" | "match-brush" | "clone" | "heal" | "liquify" | "retouch" => {
             p.insert(
                 "lines".into(),
@@ -730,6 +777,9 @@ pub(super) fn validate_mask_with_baseline(
             {
                 return Err("aiSource must be hexadecimal".into());
             }
+            if let Some(kind @ ("color" | "luminance")) = component["type"].as_str() {
+                validate_range(kind, params)?;
+            }
             if component["type"] == "ai-depth" {
                 let params = &component["parameters"];
                 if let (Some(min), Some(max)) =
@@ -740,6 +790,25 @@ pub(super) fn validate_mask_with_baseline(
                 }
             }
         }
+    }
+    Ok(())
+}
+fn validate_range(kind: &str, params: &Value) -> Result<(), String> {
+    if crate::masks::rapidroom_range::is_v2(kind, params) {
+        if kind == "luminance" {
+            let value = |key: &str, default| params[key].as_f64().unwrap_or(default);
+            if value("minLuminance", 0.0) > value("maxLuminance", 100.0) {
+                return Err("luminance minLuminance must not exceed maxLuminance".into());
+            }
+        } else if params["samples"].is_null() && params["isInitialDraw"] != true {
+            return Err("a color mask needs samples".into());
+        }
+    } else if params["targetX"].is_null() || params["targetY"].is_null() {
+        return Err(match kind {
+            "color" => "a color mask needs samples",
+            _ => "a luminance mask needs minLuminance or maxLuminance",
+        }
+        .into());
     }
     Ok(())
 }
@@ -798,12 +867,15 @@ pub(super) fn change_masks(
         let baseline = values.iter().find(|value| value["id"] == id);
         validate_mask_with_baseline(mask, true, baseline)?;
         if let Some(index) = values.iter().position(|value| value["id"] == id) {
-            let merged = adjustments::merge_adjustments(values[index].clone(), mask.clone())?;
+            let mut merged = adjustments::merge_adjustments(values[index].clone(), mask.clone())?;
+            crate::masks::rapidroom_range::complete(&mut merged);
             validate_mask_with_baseline(&merged, false, baseline)?;
             values[index] = merged;
         } else {
             validate_mask(mask, false)?;
-            values.push(mask.clone());
+            let mut mask = mask.clone();
+            crate::masks::rapidroom_range::complete(&mut mask);
+            values.push(mask);
         }
     } else if let Some(id) = remove {
         values.retain(|value| value["id"] != id);
@@ -896,6 +968,12 @@ mod tests {
             {
                 parameters[key] = json!(if key == "feather" { 0.8 } else { 100.0 });
             }
+            // Range masks take either of two forms, so the schema requires neither.
+            match *kind {
+                "color" => parameters["samples"] = json!([{"x":20,"y":20}]),
+                "luminance" => parameters["maxLuminance"] = json!(40),
+                _ => {}
+            }
             let value = json!({"id":"container","name":"Typed","visible":true,"invert":false,"opacity":100,
                 "adjustments":{"exposure":0.5},"subMasks":[{"id":"component","type":kind,"visible":true,
                     "invert":false,"opacity":100,"mode":"intersect","parameters":parameters}]});
@@ -951,7 +1029,10 @@ mod tests {
                     "rotation" => json!(0),
                     "radiusX" | "radiusY" | "range" => json!(20),
                     "minDepth" | "minFade" | "maxFade" => json!(0),
-                    "maxDepth" => json!(100),
+                    "maxDepth" | "maxLuminance" => json!(100),
+                    "rangeVersion" => json!(2),
+                    "reference" => json!([128, 128, 128]),
+                    "samples" => json!([{"x":20,"y":20,"reference":[128, 128, 128]}]),
                     "feather" => json!(0.5),
                     _ if rule["type"] == "boolean" || key.starts_with("flip") => json!(false),
                     _ => json!(20),
@@ -1008,6 +1089,38 @@ mod tests {
             .is_err()
         );
         assert!(validate_mask(&json!({"id":"a","subMasks":[{"id":"x","type":"ai-depth","parameters":{"minDepth":80,"maxDepth":20}}]}), false).is_err());
+    }
+
+    #[test]
+    fn range_masks_are_made_in_the_new_form_and_old_ones_stay_as_they_are() {
+        let mask = |kind: &str, parameters: Value| json!({"id":"range","subMasks":[{"id":"r","type":kind,"parameters":parameters}]});
+        let make = |kind, parameters| {
+            let made = change_masks(&json!([]), Some(&mask(kind, parameters)), None)?;
+            Ok::<Value, String>(made[0]["subMasks"][0]["parameters"].clone())
+        };
+        let color = make(
+            "color",
+            json!({"samples":[{"x":10,"y":20,"reference":[80,120,200]},{"x":30,"y":40}],"refine":40}),
+        )
+        .unwrap();
+        assert_eq!(color["rangeVersion"], 2);
+        // What 2.9 reads.
+        assert_eq!(color["reference"], json!([80, 120, 200]));
+        assert_eq!([&color["targetX"], &color["targetY"]], [10.0, 20.0]);
+        assert_eq!(color["tolerance"], 19.0);
+        let light = make("luminance", json!({"minLuminance":60,"minFade":10})).unwrap();
+        assert_eq!(light["rangeVersion"], 2);
+        assert!(light["reference"].is_array());
+
+        let old = json!({"targetX":10,"targetY":20,"tolerance":30,"feather":35});
+        for kind in ["color", "luminance"] {
+            assert_eq!(make(kind, old.clone()).unwrap(), old);
+            assert!(make(kind, json!({"tolerance":30})).is_err());
+        }
+        let six = vec![json!({"x":1,"y":1}); 6];
+        assert!(make("color", json!({"samples":six})).is_err());
+        assert!(make("color", json!({"samples":[]})).is_err());
+        assert!(make("luminance", json!({"minLuminance":60,"maxLuminance":40})).is_err());
     }
 
     #[test]
@@ -1282,6 +1395,21 @@ mod tests {
             }
             for sub_mask in variants {
                 let id = sub_mask["id"].as_str().unwrap().to_string();
+                if matches!(kind.as_str(), "color" | "luminance") {
+                    // The panel fills in what 2.9 reads by the same rules as the app.
+                    let mut completed = json!({"subMasks":[sub_mask.clone()]});
+                    crate::masks::rapidroom_range::complete(&mut completed);
+                    let completed = completed["subMasks"][0]["parameters"].as_object().unwrap();
+                    let shown = sub_mask["parameters"].as_object().unwrap();
+                    assert!(completed.keys().eq(shown.keys()), "{id}");
+                    for key in ["targetX", "targetY", "tolerance", "feather"] {
+                        assert_eq!(completed[key].as_f64(), shown[key].as_f64(), "{id} {key}");
+                    }
+                    let grey = |of: &Map<String, Value>| {
+                        serde_json::from_value::<[f64; 3]>(of.get("reference")?.clone()).ok()
+                    };
+                    assert_eq!(grey(completed), grey(shown), "{id}");
+                }
                 let container = json!({"id":"container","name":"Mask 1","visible":true,"invert":false,
                     "opacity":100,"adjustments":{"exposure":0.5},"subMasks":[sub_mask]});
                 super::adjustments::validate_adjustments(&json!({"masks":[container.clone()]}))

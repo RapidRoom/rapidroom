@@ -338,7 +338,8 @@
         "visible": "Hiển thị",
         "invert": "Đảo ngược",
         "name": "Tên",
-        "whiteBalanceRelative": "Cân bằng trắng tương đối"
+        "whiteBalanceRelative": "Cân bằng trắng tương đối",
+        "refine": "Tinh chỉnh"
       },
       "polygon": {
         "drawHint": "Nhấp để thêm đỉnh. Nhấp vào đỉnh đầu tiên để đóng hình. Backspace xóa đỉnh cuối cùng.",
@@ -351,6 +352,14 @@
       "settings": {
         "refineEdge": "Tinh chỉnh cạnh",
         "refineEdgeTooltip": "Khớp cạnh của toàn bộ mặt nạ với các cạnh trong ảnh. 0 là tắt."
+      },
+      "range": {
+        "brightness": "Dải độ sáng",
+        "dark": "Tối",
+        "bright": "Sáng",
+        "brightnessHint": "Nhấp vào một tông trong ảnh hoặc kéo các giới hạn. Tay nắm ngoài đặt độ mềm ở mỗi bên. Shift+nhấp để thêm một tông.",
+        "colorHint": "Nhấp vào một màu trong ảnh. Shift+nhấp để thêm tối đa 5 mẫu. Tinh chỉnh đặt phạm vi của vùng chọn.",
+        "removeSample": "Xóa mẫu {{number}}"
       }
     },
     "metadata": {

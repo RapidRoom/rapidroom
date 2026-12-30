@@ -321,7 +321,8 @@
         "visible": "표시",
         "invert": "반전",
         "name": "이름",
-        "whiteBalanceRelative": "상대 화이트 밸런스"
+        "whiteBalanceRelative": "상대 화이트 밸런스",
+        "refine": "미세 조정"
       },
       "polygon": {
         "drawHint": "클릭하여 꼭짓점을 추가합니다. 첫 번째 꼭짓점을 클릭하면 도형이 닫힙니다. Backspace 키로 마지막 꼭짓점을 제거합니다.",
@@ -334,6 +335,14 @@
       "settings": {
         "refineEdge": "가장자리 다듬기",
         "refineEdgeTooltip": "마스크 전체의 가장자리를 사진의 윤곽에 맞춥니다. 0이면 꺼집니다."
+      },
+      "range": {
+        "brightness": "밝기 범위",
+        "dark": "어두움",
+        "bright": "밝음",
+        "brightnessHint": "사진의 톤을 클릭하거나 경계를 드래그하세요. 바깥쪽 핸들로 양쪽이 부드럽게 사라지는 정도를 정합니다. Shift+클릭으로 톤을 추가합니다.",
+        "colorHint": "사진의 색상을 클릭하세요. Shift+클릭으로 샘플을 5개까지 추가할 수 있습니다. 미세 조정으로 선택 범위의 넓이를 정합니다.",
+        "removeSample": "샘플 {{number}} 제거"
       }
     },
     "metadata": {

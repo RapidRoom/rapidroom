@@ -1,0 +1,14 @@
+{
+  "id": "range-masks-1087",
+  "title": "Colour and luminance masks ignore noise and follow edges",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom; colour distance and filters adapted from Duecki1/CalibRaw@3eaaa842bf (GPL-3.0-or-later)",
+  "commits": ["https://github.com/Duecki1/CalibRaw/commit/3eaaa842bf"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Colour masks take up to five samples (Shift+click) and one Refine slider; luminance masks have a brightness bar with a fade on each side. Neither leaves speckles at high ISO.",
+  "notes": "New masks only: colour and luminance masks saved before keep their maths and their sliders. Lightroom's luminance ranges and colour ranges with point samples are imported; depth ranges and area samples are not. A new mask opened in 2.9 or earlier shows about the same range with the old maths. In video the new masks are softened but do not follow edges."
+}
