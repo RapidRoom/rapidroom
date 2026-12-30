@@ -380,10 +380,10 @@ const SONY_WB_RGGB_LEVELS: u16 = 0x7313;
 const SONY_WB_CORRECTION: u16 = 0x7039;
 /// Sony's lossless M and S raws hold RGB the camera has already balanced, and
 /// rawler drops the gains. The raw IFD still lists the as-shot gains and, as a
-/// correction, how they differ from the ones in the samples: the camera uses
-/// its auto white balance there, whatever the photographer has set. Put the
-/// as-shot gains back and scale the samples to sensor values, so that the file
-/// gets the light and the colour matrix an L raw of the same scene gets.
+/// correction, how they differ from the ones in the samples (an ILCE-7CR set to
+/// 5600 K had applied its auto white balance). Put the as-shot gains back and
+/// scale the samples to sensor values, so that the file gets the light and the
+/// colour matrix an L raw of the same scene gets.
 pub(super) fn restore_sony_white_balance(
     raw_image: &mut RawImage,
     decoder: &dyn Decoder,
