@@ -96,6 +96,7 @@ describe('delete falls back to a permanent delete only after a yes (#645)', () =
 
     const modal = useUIStore.getState().confirmModalState;
     expect(modal.message).toContain('permanentDelete.files.network');
+    expect(modal.confirmOnEnter).toBe(false);
     expect(modal.message).toContain('permanentDelete.partial');
     expect(permanentCalls()).toHaveLength(0);
 

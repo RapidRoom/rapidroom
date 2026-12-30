@@ -1,0 +1,14 @@
+{
+  "id": "permanent-delete-ignores-enter",
+  "title": "Enter no longer confirms a permanent delete",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["CyberTimon", "yojen7"],
+  "source": "CyberTimon/RapidRAW@6be43a5fd (this part was lost in our sync)",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/6be43a5fdbd582543abc368ac3a22e04caae6ed3"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "When the trash refuses a photo, deleting it for good now needs a click. Before, a second Enter was enough.",
+  "notes": "The dialog appears when the trash refuses photos, for example on a network share without one. It also serves folders and undoing a copy."
+}

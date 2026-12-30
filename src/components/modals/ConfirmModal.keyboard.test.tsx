@@ -11,10 +11,11 @@ const onConfirm = vi.fn();
 const onSecondary = vi.fn();
 const onClose = vi.fn();
 
-const open = async (defaultToSecondary: boolean) => {
+const open = async (defaultToSecondary: boolean, confirmOnEnter?: boolean) => {
   await act(async () => {
     root.render(
       <ConfirmModal
+        confirmOnEnter={confirmOnEnter}
         confirmText="Delete files"
         defaultToSecondary={defaultToSecondary}
         isOpen
@@ -67,4 +68,11 @@ it('without it Enter still confirms, as before', async () => {
   expect(document.activeElement).toBe(button('Delete files'));
   await enterOn(document.activeElement!);
   expect(onConfirm).toHaveBeenCalledTimes(1);
+});
+
+it('Enter does nothing in a dialog that asks for a click', async () => {
+  await open(false, false);
+  expect(document.activeElement).not.toBe(button('Delete files'));
+  await enterOn(document.querySelector('[role="dialog"] > div')!);
+  expect(onConfirm).not.toHaveBeenCalled();
 });
