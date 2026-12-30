@@ -367,12 +367,14 @@ describe('labelled async editor actions', () => {
         : {},
     );
     const actions = setup();
-    actions.setAdjustments({ exposure: 0.7, lensDistortionAmount: 37 });
+    actions.setAdjustments({ exposure: 0.7, lensDistortionAmount: 37, lensNoZoomOut: true });
     const draft = useEditorStore.getState().adjustments;
     actions.handleAutoLensCorrection([path]);
     await vi.advanceTimersByTimeAsync(600);
     expect(useEditorStore.getState().adjustments.exposure).toBe(draft.exposure);
     expect(useEditorStore.getState().adjustments.lensDistortionAmount).toBe(37);
+    // Framed like the other selected photos, which the backend writes.
+    expect(useEditorStore.getState().adjustments.lensNoZoomOut).toBe(false);
     expect(invoke).toHaveBeenCalledWith('get_default_raw_lens_adjustments', { path, forceAuto: true });
     expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'apply_auto_lens_correction_to_paths')).toBe(
       false,

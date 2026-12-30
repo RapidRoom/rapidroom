@@ -1323,18 +1323,18 @@
     },
     "inspector": {
       "types": {
-        "adjustment": "Коригу­вальний шар"
+        "adjustment": "Коригу\u00adвальний шар"
       }
     },
     "mixer": {
       "shortTerm": "Коротка"
     },
     "timeline": {
-      "adjustmentLayer": "Коригу­вальний шар",
+      "adjustmentLayer": "Коригу\u00adвальний шар",
       "main": "V1"
     },
     "transitions": {
-      "push": "Виштов­хування"
+      "push": "Виштов\u00adхування"
     }
   },
   "history": {
@@ -1506,8 +1506,8 @@
       "all": "Все фото",
       "clone": "Штамп",
       "heal": "Лікування",
-      "polygon": "Багато­кутник",
-      "rectangle": "Прямо­кутник"
+      "polygon": "Багато\u00adкутник",
+      "rectangle": "Прямо\u00adкутник"
     }
   },
   "printProof": {

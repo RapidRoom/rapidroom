@@ -10,7 +10,7 @@ import { Adjustments, AiPatch, InpaintMode, MaskContainer, Coord, isStampPatch }
 import { SubMask } from '../types/masks';
 import { geometryAnchor } from '../utils/maskUtils';
 import { prepareEditorDraftsForBatch } from '../utils/editorAutosave';
-import { queuePhotosWrite } from '../utils/photoWriteQueue';
+import { followPhoto, queuePhotosWrite } from '../utils/photoWriteQueue';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { Invokes } from '../types/invokes';
 import { findStampSource, photoEditorImage, prepareClipMaps, videoKind } from '../store/videoIntegration';
@@ -38,7 +38,8 @@ type DepthSetting = (typeof DEPTH_SETTINGS)[number];
 type Container = MaskContainer | AiPatch;
 
 interface EditTarget {
-  path: string;
+  /** Null once the photo was deleted. */
+  path: string | null;
   itemId: string | null;
 }
 
@@ -50,7 +51,7 @@ const editTarget = (): EditTarget | null => {
 
 const isTargetShown = ({ path, itemId }: EditTarget) => {
   if (itemId) return getVideo().editorItemId === itemId;
-  return photoEditorImage()?.path === path && !isAwaitingRecipe(useEditorStore.getState());
+  return !!path && photoEditorImage()?.path === path && !isAwaitingRecipe(useEditorStore.getState());
 };
 
 const containerKeyOf = (adjustments: Adjustments, subMaskId: string) =>
@@ -158,13 +159,15 @@ export function useAiMasking() {
         editItemLook(target.itemId, updated);
         return;
       }
+      if (!target.path) return;
       prepareEditorDraftsForBatch([target.path]);
       debouncedSave.flush();
       // In the photo's turn: after its own saves, before later ones, and under its new name after a rename.
       await queuePhotosWrite([target.path], async ([path]) => {
         const { adjustments } = await invoke<{ adjustments: Adjustments | null }>(Invokes.LoadMetadata, { path });
-        const next = adjustments && updated(adjustments);
-        if (!next || next === adjustments) return;
+        if (!adjustments?.[key]) throw new Error('The photo was moved elsewhere or reset meanwhile');
+        const next = updated(adjustments);
+        if (next === adjustments) return;
         globalImageCache.delete(path);
         const result = await invoke<{ failed?: Array<{ error: string }> } | undefined>(
           Invokes.ApplyAdjustmentsToPaths,
@@ -190,6 +193,7 @@ export function useAiMasking() {
       const patchDefinition = { ...patch, prompt };
 
       registerAiTask(patchId, 'inpaint');
+      const unfollow = followPhoto(target);
 
       try {
         const newPatchDataJson = await invoke<string>(Invokes.InvokeGenerativeReplaseWithMaskDef, {
@@ -219,6 +223,7 @@ export function useAiMasking() {
           toast.error(`AI Replace Failed: ${err}`);
         }
       } finally {
+        unfollow();
         unregisterAiTask(patchId);
       }
     },
@@ -275,6 +280,7 @@ export function useAiMasking() {
     if (!target) return;
     const { adjustments, patchesSentToBackend } = useEditorStore.getState();
     registerAiTask(subMaskId, type);
+    const unfollow = followPhoto(target);
 
     try {
       const { noResult, ...result } = await invoke<Record<string, unknown>>(command, {
@@ -313,6 +319,7 @@ export function useAiMasking() {
         toast.error(`${label} Failed: ${error}`);
       }
     } finally {
+      unfollow();
       unregisterAiTask(subMaskId);
     }
   };

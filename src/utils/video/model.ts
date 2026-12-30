@@ -512,6 +512,15 @@ const normalizeTracks = (value: { videoTracks?: Array<VideoTrack>; audioTracks?:
   })),
 });
 
+const keepLookScales = (looks: VideoProject['looks'], isOld: (look: Adjustments) => boolean) =>
+  Object.fromEntries(Object.entries(looks).map(([id, look]) => [id, isOld(look) ? keepLensScale(look) : look]));
+
+/** A saved undo step can bring back a look from before `lensNoZoomOut`: it keeps its lens framing. */
+export const keepUndoneLookScales = (project: VideoProject): VideoProject => ({
+  ...project,
+  looks: keepLookScales(project.looks, (look) => look.lensNoZoomOut === undefined),
+});
+
 export const normalizeProject = (raw: unknown): VideoProject | null => {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Partial<VideoProject>;
@@ -523,10 +532,7 @@ export const normalizeProject = (raw: unknown): VideoProject | null => {
     schema: PROJECT_SCHEMA,
     version: PROJECT_VERSION,
     media: value.media ?? [],
-    looks:
-      (value.version ?? 0) < 3
-        ? Object.fromEntries(Object.entries(looks).map(([id, look]) => [id, keepLensScale(look)]))
-        : looks,
+    looks: (value.version ?? 0) < 3 ? keepLookScales(looks, () => true) : looks,
     markers: value.markers ?? [],
     captions: value.captions ?? null,
     settings,

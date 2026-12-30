@@ -1457,8 +1457,8 @@
   },
   "masks": {
     "types": {
-      "depth": "Profundi­dade",
-      "luminance": "Lumi­nância",
+      "depth": "Profundi\u00addade",
+      "luminance": "Lumi\u00adnância",
       "polygon": "Polígono"
     }
   },

@@ -153,6 +153,11 @@ impl GeometryParams {
             .filter(|_| self.lens_distortion_enabled && self.lens_distortion_amount != 0.0)
     }
 
+    /// Whether the lens crop may show more than the uncorrected frame did.
+    pub(crate) fn lens_zooms_out(&self) -> bool {
+        self.lens_distortion().is_some() && !self.lens_no_zoom_out
+    }
+
     /// Lensfun's or the camera's lateral CA. Remove Chromatic Aberration replaces it, so
     /// the two never correct the same aberration twice.
     fn lens_tca(&self) -> Option<&[f64; 6]> {
@@ -680,7 +685,7 @@ impl WarpModel {
                 model.auto_crop_scale = model.compute_auto_crop_scale(
                     f64::from(width),
                     f64::from(height),
-                    model.has_lens_correction && !params.lens_no_zoom_out,
+                    params.lens_zooms_out(),
                 );
             }
         }

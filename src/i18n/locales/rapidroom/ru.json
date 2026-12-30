@@ -1424,7 +1424,7 @@
     },
     "inspector": {
       "types": {
-        "adjustment": "Коррек­тирующий слой"
+        "adjustment": "Коррек\u00adтирующий слой"
       }
     },
     "mixer": {
@@ -1435,11 +1435,11 @@
       "fromFrame": "Кадр как миниатюра"
     },
     "timeline": {
-      "adjustmentLayer": "Коррек­тирующий слой",
+      "adjustmentLayer": "Коррек\u00adтирующий слой",
       "main": "V1"
     },
     "transitions": {
-      "push": "Вытал­кивание"
+      "push": "Вытал\u00adкивание"
     }
   },
   "ui": {
@@ -1509,9 +1509,9 @@
     "types": {
       "all": "Всё фото",
       "heal": "Лечение",
-      "polygon": "Много­угольник",
+      "polygon": "Много\u00adугольник",
       "radial": "Круговой градиент",
-      "rectangle": "Прямо­угольник"
+      "rectangle": "Прямо\u00adугольник"
     }
   },
   "printProof": {

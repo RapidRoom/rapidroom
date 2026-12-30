@@ -1170,7 +1170,7 @@ fn metadata_to_update(path: &Path) -> std::io::Result<ImageMetadata> {
 
 /// What `From<StoredMetadata>` does for sidecars from before version 2: those edits keep the lens
 /// framing they were made with, also when a writer puts them back into a newer file.
-fn keep_old_lens_scale(document: &mut Value) {
+pub(crate) fn keep_old_lens_scale(document: &mut Value) {
     let Some(fields) = document.as_object_mut() else {
         return;
     };

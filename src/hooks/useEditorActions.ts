@@ -17,7 +17,7 @@ import { captureOpenImage } from '../utils/developDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
 import { markBatchAdjustment, markBatchEdit } from '../utils/autoSyncBatch';
 import { joinBatchEdit, sendBatchEdit, startBatchEdit, type BatchEdit } from '../utils/rapidroom/batchEdits';
-import { LENS_POLICY_VERSION, normalizeLensPolicyVersion } from '../utils/lensPolicyVersion';
+import { normalizeLensPolicyVersion } from '../utils/lensPolicyVersion';
 import { getDpr, transformFromPercent } from '../utils/zoom';
 import { useCallback, useEffect, useMemo, useRef, type SyntheticEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
@@ -49,6 +49,7 @@ import {
   COPYABLE_ADJUSTMENT_KEYS,
   PasteMode,
   CROP_GEOMETRY_KEYS,
+  LENS_CORRECTION_AUTO,
   LensAdjustment,
   getActiveTools,
   mergeActiveTools,
@@ -698,11 +699,7 @@ export function useEditorActions() {
               return;
             const next: Adjustments = {
               ...before,
-              lensCorrectionMode: 'auto',
-              cameraLensCorrectionVersion: LENS_POLICY_VERSION,
-              lensDistortionEnabled: true,
-              lensTcaEnabled: true,
-              lensVignetteEnabled: true,
+              ...LENS_CORRECTION_AUTO,
               lensMaker: lens.lensMaker ?? null,
               lensModel: lens.lensModel ?? null,
               lensDistortionParams: lens.lensDistortionParams ?? null,

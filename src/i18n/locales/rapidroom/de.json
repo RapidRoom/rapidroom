@@ -1334,7 +1334,7 @@
       "highCut": "Tiefpass",
       "lowCut": "Hochpass",
       "types": {
-        "adjustment": "Einstel­lungs­ebene"
+        "adjustment": "Einstel\u00adlungs\u00adebene"
       }
     },
     "reframe": {
@@ -1347,13 +1347,13 @@
       "fromFrame": "Frame als Vorschaubild"
     },
     "timeline": {
-      "adjustmentLayer": "Einstel­lungs­ebene",
+      "adjustmentLayer": "Einstel\u00adlungs\u00adebene",
       "main": "V1"
     },
     "transitions": {
-      "dipToBlack": "Schwarz­blende",
-      "lumaFade": "Luma-Über­blendung",
-      "shake": "Erschüt­terung"
+      "dipToBlack": "Schwarz\u00adblende",
+      "lumaFade": "Luma-Über\u00adblendung",
+      "shake": "Erschüt\u00adterung"
     }
   },
   "ui": {
@@ -1413,8 +1413,8 @@
   },
   "masks": {
     "types": {
-      "foreground": "Vorder­grund",
-      "liquify": "Verflüs­sigen",
+      "foreground": "Vorder\u00adgrund",
+      "liquify": "Verflüs\u00adsigen",
       "pen": "Stift",
       "polygon": "Polygon",
       "retouch": "Retusche"

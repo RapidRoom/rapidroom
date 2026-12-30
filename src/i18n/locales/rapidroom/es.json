@@ -1468,10 +1468,10 @@
   },
   "masks": {
     "types": {
-      "depth": "Profun­didad",
-      "luminance": "Lumi­nancia",
+      "depth": "Profun\u00addidad",
+      "luminance": "Lumi\u00adnancia",
       "polygon": "Polígono",
-      "rectangle": "Rectán­gulo"
+      "rectangle": "Rectán\u00adgulo"
     }
   },
   "printProof": {

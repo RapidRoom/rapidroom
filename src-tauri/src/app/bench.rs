@@ -130,8 +130,11 @@ fn load_adjustments(session: &BenchSession) -> Result<Value, String> {
         }
         Err(e) => return Err(format!("Failed to read {}: {}", path, e)),
     };
-    let v: Value =
+    let mut v: Value =
         serde_json::from_str(&text).map_err(|e| format!("Bad JSON in {}: {}", path, e))?;
+    if v.get("adjustments").is_some() {
+        crate::metadata::rapidroom_sidecar::keep_old_lens_scale(&mut v);
+    }
     Ok(v.get("adjustments").cloned().unwrap_or(v))
 }
 

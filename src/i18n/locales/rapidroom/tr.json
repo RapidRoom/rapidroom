@@ -750,7 +750,7 @@
       "keepValues": "RapidRoom'da ayarlanan değerleri koru",
       "keptNotSent": "Korunan değerler, burada değiştirilene kadar Lightroom'a gönderilmez.",
       "replacesValues": "RapidRoom'daki farklı değerler değiştirilir. Bu işlem geri alınamaz.",
-      "startFromEditsTooltip": "RapidRoom'da henüz düzenlenmemiş fotoğraflar; kırpma, düzeltme, maskeler ve lens profili dahil Lightroom düzenlemeleriyle başlar. Leke giderme, yapay zekâ maskeleri ve kamera profilleri aktarılmaz.",
+      "startFromEditsTooltip": "RapidRoom'da henüz düzenlenmemiş fotoğraflar; kırpma, düzleştirme, maskeler ve lens profili dahil Lightroom düzenlemeleriyle başlar. Leke giderme, yapay zekâ maskeleri ve kamera profilleri aktarılmaz.",
       "useValues": "{{app}} değerlerini kullan",
       "valuesDiffer_one": "{{count}} fotoğrafın puanları, bayrakları, etiketleri, metinleri veya konumları RapidRoom ile {{app}} arasında farklı.",
       "valuesDiffer_other": "{{count}} fotoğrafın puanları, bayrakları, etiketleri, metinleri veya konumları RapidRoom ile {{app}} arasında farklı.",
@@ -822,7 +822,7 @@
   },
   "masks": {
     "types": {
-      "liquify": "Sıvı­laştırma",
+      "liquify": "Sıvı\u00adlaştırma",
       "polygon": "Çokgen"
     }
   },
@@ -1400,7 +1400,7 @@
       "main": "V1"
     },
     "transitions": {
-      "zoomBlur": "Yakınlaş­tırma Bulanıklığı"
+      "zoomBlur": "Yakınlaş\u00adtırma Bulanıklığı"
     }
   },
   "windowControls": {

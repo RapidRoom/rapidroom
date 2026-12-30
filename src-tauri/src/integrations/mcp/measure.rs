@@ -636,7 +636,8 @@ fn copy_parameters(
         if bytes.len() > 12 * 1024 * 1024 {
             return Err("Virtual copy sidecar exceeds 12 MiB".into());
         }
-        let metadata: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        let mut metadata: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        crate::metadata::rapidroom_sidecar::keep_old_lens_scale(&mut metadata);
         if !metadata["adjustments"].is_object() {
             return Err("Virtual copy has no adjustment snapshot".into());
         }
