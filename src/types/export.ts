@@ -245,6 +245,8 @@ export interface ImportState {
   path?: string;
   progress?: Progress;
   status: Status;
+  /** From the start of a file import to its end: a photo that fails on the way changes `status`. */
+  isRunning?: boolean;
 }
 
 export enum Status {

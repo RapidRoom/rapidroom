@@ -1,0 +1,14 @@
+{
+  "id": "close-question-merge-import-copy",
+  "title": "Closing the window during a merge, an import or a copy asks first",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Closing during a merge, an import, a copy or a move asks first, and so does closing with a merged or denoised photo that is not saved yet.",
+  "notes": "All six merge kinds, denoising one photo, card and file imports, copies and moves. A merge or denoise that finishes while the question is up takes the question away and keeps the window open, so the result can be saved. Not covered: exports started by an assistant, of whose start the window is not told."
+}

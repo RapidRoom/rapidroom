@@ -866,9 +866,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Zamknij mimo to (zabraknie nieukończonych plików)",
+      "denoiseUnsaved": "Odszumione zdjęcie nie jest jeszcze zapisane. Jeśli zamkniesz teraz, przepadnie. Zamknąć mimo to?",
       "denoising": "Odszumianie zdjęć nadal trwa. Jeśli zamkniesz teraz, zabraknie zdjęć, które nie są gotowe. Zamknąć mimo to?",
+      "denoisingOne": "Odszumianie zdjęcia nadal trwa. Jeśli zamkniesz teraz, wynik przepadnie. Zamknąć mimo to?",
       "exporting": "Eksport nadal trwa. Jeśli zamkniesz teraz, zabraknie plików, które nie są gotowe. Zamknąć mimo to?",
-      "title": "Pliki nie są jeszcze gotowe"
+      "importing": "Import nadal trwa. Jeśli zamkniesz teraz, zabraknie tego, co nie zostało jeszcze zaimportowane. Zamknąć mimo to?",
+      "mergeUnsaved": "Scalone zdjęcie nie jest jeszcze zapisane. Jeśli zamkniesz teraz, przepadnie. Zamknąć mimo to?",
+      "merging": "Scalanie nadal trwa. Jeśli zamkniesz teraz, jego wynik przepadnie. Zamknąć mimo to?",
+      "title": "Pliki nie są jeszcze gotowe",
+      "transferring": "Pliki są nadal kopiowane lub przenoszone. Jeśli zamkniesz teraz, w miejscu docelowym zabraknie tego, co nie jest gotowe. Zamknąć mimo to?"
     },
     "unsavedClose": {
       "closeAnyway": "Zamknij mimo to (niezapisane edycje przepadną)",

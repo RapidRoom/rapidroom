@@ -593,6 +593,7 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
             path: '',
             progress: { current: 0, total: event.payload.total },
             status: Status.Importing,
+            isRunning: true,
           });
       }),
       listen('import-progress', (event) => {
@@ -607,6 +608,7 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           useProcessStore.getState().setImportState({
             status: event.payload.failed ? Status.Error : Status.Success,
             errorMessage: event.payload.errors.join('\n'),
+            isRunning: false,
           });
           showTransferSummary(event.payload, 'import');
           refs.current.refreshAllFolderTrees();

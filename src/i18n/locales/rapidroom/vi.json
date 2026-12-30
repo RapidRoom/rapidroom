@@ -785,9 +785,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Vẫn đóng (các tệp chưa hoàn tất sẽ bị thiếu)",
+      "denoiseUnsaved": "Ảnh đã khử nhiễu chưa được lưu. Nếu bạn đóng bây giờ, ảnh sẽ bị mất. Vẫn đóng?",
       "denoising": "Vẫn đang khử nhiễu ảnh. Nếu bạn đóng bây giờ, các ảnh chưa hoàn tất sẽ bị thiếu. Vẫn đóng?",
+      "denoisingOne": "Vẫn đang khử nhiễu một ảnh. Nếu bạn đóng bây giờ, kết quả sẽ bị mất. Vẫn đóng?",
       "exporting": "Vẫn đang xuất tệp. Nếu bạn đóng bây giờ, các tệp chưa hoàn tất sẽ bị thiếu. Vẫn đóng?",
-      "title": "Tệp chưa hoàn tất"
+      "importing": "Vẫn đang nhập tệp. Nếu bạn đóng bây giờ, những gì chưa nhập sẽ bị thiếu. Vẫn đóng?",
+      "mergeUnsaved": "Ảnh đã ghép chưa được lưu. Nếu bạn đóng bây giờ, ảnh sẽ bị mất. Vẫn đóng?",
+      "merging": "Vẫn đang ghép ảnh. Nếu bạn đóng bây giờ, kết quả sẽ bị mất. Vẫn đóng?",
+      "title": "Tệp chưa hoàn tất",
+      "transferring": "Vẫn đang sao chép hoặc di chuyển tệp. Nếu bạn đóng bây giờ, những gì chưa hoàn tất sẽ bị thiếu ở nơi đích. Vẫn đóng?"
     },
     "unsavedClose": {
       "closeAnyway": "Vẫn đóng (các chỉnh sửa chưa lưu sẽ mất)",

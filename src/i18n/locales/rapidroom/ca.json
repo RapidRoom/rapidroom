@@ -843,9 +843,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Tanca igualment (faltaran els fitxers sense acabar)",
+      "denoiseUnsaved": "La foto amb el soroll reduït encara no s'ha desat. Si tanqueu ara, es perdrà. Voleu tancar igualment?",
       "denoising": "Encara s'està reduint el soroll de les fotos. Si tanqueu ara, faltaran les fotos que no s'hagin acabat. Voleu tancar igualment?",
+      "denoisingOne": "Encara s'està reduint el soroll d'una foto. Si tanqueu ara, es perdrà el resultat. Voleu tancar igualment?",
       "exporting": "Encara hi ha una exportació en curs. Si tanqueu ara, faltaran els fitxers que no s'hagin acabat. Voleu tancar igualment?",
-      "title": "Hi ha fitxers sense acabar"
+      "importing": "Encara hi ha una importació en curs. Si tanqueu ara, faltarà el que encara no s'hagi importat. Voleu tancar igualment?",
+      "mergeUnsaved": "La foto fusionada encara no s'ha desat. Si tanqueu ara, es perdrà. Voleu tancar igualment?",
+      "merging": "Encara hi ha una fusió en curs. Si tanqueu ara, se'n perdrà el resultat. Voleu tancar igualment?",
+      "title": "Hi ha fitxers sense acabar",
+      "transferring": "Encara s'estan copiant o movent fitxers. Si tanqueu ara, faltarà a la destinació el que no s'hagi acabat. Voleu tancar igualment?"
     },
     "unsavedClose": {
       "closeAnyway": "Tanca igualment (les edicions sense desar es perdran)",

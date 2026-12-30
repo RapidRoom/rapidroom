@@ -71,6 +71,16 @@ describe('useTauriListeners', () => {
   });
 });
 
+it('keeps an import marked as running until its end, also after a photo failed', async () => {
+  const { unmount } = await mountListeners();
+  await act(() => emit('import-start', { total: 3 }));
+  await act(() => emit('import-error', 'one.arw: unreadable'));
+  expect(useProcessStore.getState().importState.isRunning).toBe(true);
+  await act(() => emit('import-complete', { completed: 2, renamed: 0, identicalSkipped: 0, failed: 1, errors: [] }));
+  expect(useProcessStore.getState().importState.isRunning).toBe(false);
+  await unmount();
+});
+
 describe('import-complete', () => {
   const summary = { completed: 1, renamed: 0, identicalSkipped: 0, failed: 0, errors: [] };
   const importInto = async (library: Partial<typeof initialLibraryState>) => {

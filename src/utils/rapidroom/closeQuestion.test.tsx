@@ -6,12 +6,15 @@ import '../../i18n';
 import ConfirmModal from '../../components/modals/ConfirmModal';
 import { debouncedSave, editorCloseGuard, waitForPendingEditorSaves } from '../../hooks/useEditorActions';
 import { useEditorStore } from '../../store/useEditorStore';
-import { useProcessStore } from '../../store/useProcessStore';
-import { useUIStore } from '../../store/useUIStore';
+import { JobKind, useProcessStore } from '../../store/useProcessStore';
+import { transferFiles } from '../../hooks/useFileOperations';
+import { closeMergeModal, openMergeModal, useUIStore } from '../../store/useUIStore';
+import type { DenoiseModalState, MergeModalState } from '../../store/useUIStore';
 import { useVideoExportStore } from '../../store/videoExport';
 import { mockCommand } from '../../test/tauriMock';
-import { Status } from '../../types/export';
+import { type ImportState, Status } from '../../types/export';
 import { Invokes } from '../../types/invokes';
+import type { MergePreview } from '../../types/library';
 import { INITIAL_ADJUSTMENTS } from '../adjustments';
 import { guardWindowClose, watchWindowClose } from '../windowClose';
 import { askBeforeClose, isAskingBeforeClose } from './closeQuestion';
@@ -185,8 +188,14 @@ it('stays when the save fails after all', async () => {
 
 describe('while files are being written', () => {
   const setExport = (status: Status) => act(async () => useProcessStore.getState().setExportState({ status }));
-  const setDenoise = (state: { isProcessing: boolean; targetPaths?: string[]; error?: string | null }) =>
+  const setDenoise = (state: Partial<DenoiseModalState>) =>
     act(async () => useUIStore.getState().setUI((s) => ({ denoiseModalState: { ...s.denoiseModalState, ...state } })));
+  const setMerge = (state: Partial<MergeModalState>) =>
+    act(async () => useUIStore.getState().setUI((s) => ({ mergeModalState: { ...s.mergeModalState, ...state } })));
+  const setImport = (state: Partial<ImportState>) => act(async () => useProcessStore.getState().setImportState(state));
+  const preview = { base64: 'data:', width: 1, height: 1, imageCount: 2 } as MergePreview;
+  const text = () => document.body.textContent;
+  const closeAnyway = () => button('Close anyway (unfinished files will be missing)');
   const press = (key: string) =>
     act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
   const questions = () => document.querySelectorAll('#confirm-modal-title').length;
@@ -212,7 +221,18 @@ describe('while files are being written', () => {
   afterEach(async () => {
     unguard.forEach((remove) => remove());
     await setExport(Status.Idle);
-    await setDenoise({ isProcessing: false, targetPaths: [], error: null });
+    await setDenoise({
+      isOpen: false,
+      isProcessing: false,
+      isSaved: false,
+      isSaving: false,
+      previewBase64: null,
+      targetPaths: [],
+      error: null,
+    });
+    await act(async () => closeMergeModal());
+    await setImport({ status: Status.Idle, isRunning: false });
+    useProcessStore.setState({ jobs: {} });
     useVideoExportStore.setState({ status: 'idle', errors: [] });
   });
 
@@ -262,7 +282,7 @@ describe('while files are being written', () => {
 
   it('waits for everything that is running: photos, a video and denoising', async () => {
     await setExport(Status.Exporting);
-    await setDenoise({ isProcessing: true, targetPaths: ['/a.dng', '/b.dng'] });
+    await setDenoise({ isOpen: true, isProcessing: true, targetPaths: ['/a.dng', '/b.dng'] });
     useVideoExportStore.setState({ status: 'exporting' });
     await requestClose();
     await setExport(Status.Success);
@@ -274,13 +294,178 @@ describe('while files are being written', () => {
     expect(closed).toEqual([true]);
   });
 
-  it('asks for several photos being denoised, not for the preview of one', async () => {
-    await setDenoise({ isProcessing: true, targetPaths: ['/a.dng'] });
+  it('asks for several photos being denoised', async () => {
+    await setDenoise({ isOpen: true, isProcessing: true, targetPaths: ['/a.dng', '/b.dng'] });
     await requestClose();
+    expect(text()).toContain('Photos that are not finished');
+  });
+
+  it('asks during a merge, and keeps the window open once there is a result to save', async () => {
+    mockCommand(Invokes.DiscardMerge, () => undefined);
+    for (const kind of ['panorama', 'hdr', 'focusStack', 'burstDenoise', 'longExposure', 'astro'] as const) {
+      await act(async () => openMergeModal(kind, ['/a.dng', '/b.dng']));
+      await setMerge({ isProcessing: true });
+      closed.length = 0;
+      await requestClose();
+      expect(text()).toContain('A merge is still running');
+      await press('Escape');
+      expect(closed).toEqual([false]);
+      await passTime(400);
+
+      await requestClose();
+      await setMerge({ isProcessing: false, preview });
+      await passTime(400);
+      expect(closed).toEqual([false, false]);
+      expect(isUp()).toBe(false);
+      expect(useUIStore.getState().mergeModalState.preview).toBe(preview);
+      await act(async () => closeMergeModal());
+    }
+  });
+
+  it('asks while a merged photo is not saved, and not once it is', async () => {
+    await setMerge({ isOpen: true, preview });
+    await requestClose();
+    expect(text()).toContain('The merged photo is not saved yet');
+    expect(document.activeElement).toBe(button('Cancel'));
+    await press('Enter');
+    expect(closed).toEqual([]);
+    await press('Escape');
+    expect(useUIStore.getState().mergeModalState.isOpen).toBe(true);
+    await passTime(400);
+    await requestClose();
+    await act(async () => closeAnyway().click());
+    await passTime(400);
+    expect(closed).toEqual([false, true]);
+
+    await setMerge({ isSaved: true });
+    await requestClose();
+    expect(closed).toEqual([false, true, true]);
+    expect(isUp()).toBe(false);
+  });
+
+  it('closes by itself once the merged photo is saved, and stays when saving fails', async () => {
+    await setMerge({ isOpen: true, preview, isSaving: true });
+    await requestClose();
+    expect(text()).toContain('The merged photo is not saved yet');
+    await setMerge({ isSaving: false });
+    await passTime(20);
+    expect(closed).toEqual([false]);
+
+    await passTime(400);
+    await setMerge({ isSaving: true });
+    await requestClose();
+    await setMerge({ isSaved: true });
+    await passTime(20);
+    expect(closed).toEqual([false, true]);
+  });
+
+  it('asks nothing after a merge or a denoise that failed', async () => {
+    await setMerge({ isOpen: true, isProcessing: true });
+    await requestClose();
+    await setMerge({ isProcessing: false, error: 'Merge task failed' });
+    await passTime(400);
+    expect(closed).toEqual([false]);
+    expect(isUp()).toBe(false);
+    await setDenoise({ isOpen: true, targetPaths: ['/a.dng'], error: 'failed' });
+    await requestClose();
+    expect(closed).toEqual([false, true]);
+  });
+
+  it('asks for one photo being denoised, and for its result until that is saved', async () => {
+    await setDenoise({ isOpen: true, isProcessing: true, targetPaths: ['/a.dng'] });
+    await requestClose();
+    expect(text()).toContain('A photo is still being denoised');
+    await setDenoise({ isProcessing: false, previewBase64: 'data:' });
+    await passTime(400);
+    expect(closed).toEqual([false]);
+    expect(isUp()).toBe(false);
+
+    await requestClose();
+    expect(text()).toContain('The denoised photo is not saved yet');
+    await press('Escape');
+    await passTime(400);
+    await setDenoise({ isSaving: true });
+    await requestClose();
+    await setDenoise({ isSaved: true });
+    await passTime(20);
+    expect(closed).toEqual([false, false, true]);
+    await setDenoise({ isSaving: false });
+    await requestClose();
+    expect(closed).toEqual([false, false, true, true]);
+  });
+
+  it('asks during an import, also after one of its photos failed', async () => {
+    await setImport({ status: Status.Importing, isRunning: true });
+    await setImport({ status: Status.Error });
+    await requestClose();
+    expect(text()).toContain('An import is still running');
+    await setImport({ status: Status.Error, isRunning: false });
+    await passTime(400);
+    expect(closed).toEqual([false]);
+    expect(isUp()).toBe(false);
+    await requestClose();
+    expect(closed).toEqual([false, true]);
+
+    await setImport({ status: Status.Importing, isRunning: true });
+    await requestClose();
+    await setImport({ status: Status.Success, isRunning: false });
+    await passTime(20);
+    expect(closed).toEqual([false, true, true]);
+  });
+
+  it('waits for copies and moves, also for one that follows right after another', async () => {
+    let finishFirst!: () => void;
+    let finishSecond!: () => void;
+    const { runJob } = useProcessStore.getState();
+    const both = async () => {
+      await runJob(JobKind.Move, {}, () => new Promise<void>((resolve) => (finishFirst = resolve)));
+      await runJob(JobKind.Move, {}, () => new Promise<void>((resolve) => (finishSecond = resolve)));
+    };
+    await act(async () => void both());
+    await requestClose();
+    expect(text()).toContain('still being copied or moved');
+    await act(async () => finishFirst());
+    await passTime(20);
+    expect(closed).toEqual([]);
+    await act(async () => finishSecond());
+    await passTime(20);
     expect(closed).toEqual([true]);
-    await setDenoise({ isProcessing: true, targetPaths: ['/a.dng', '/b.dng'] });
+  });
+
+  it('stays open when a move fails or a copy leaves photos out', async () => {
+    let fail!: (error: Error) => void;
+    const move = useProcessStore
+      .getState()
+      .runJob(JobKind.Move, {}, () => new Promise<void>((_, reject) => (fail = reject)));
+    move.catch(() => {});
     await requestClose();
-    expect(document.body.textContent).toContain('still being denoised');
+    await act(async () => fail(new Error('disk full')));
+    await passTime(400);
+    expect(closed).toEqual([false]);
+    expect(isUp()).toBe(false);
+
+    let finishCopy!: (summary: unknown) => void;
+    mockCommand(Invokes.CopyFiles, () => new Promise((resolve) => (finishCopy = resolve)));
+    await act(async () => void transferFiles(JobKind.Copy, ['/a.dng'], '/to'));
+    await passTime(20);
+    await requestClose();
+    expect(text()).toContain('still being copied or moved');
+    await act(async () => finishCopy({ completed: 0, failed: 1, errors: ['no'], created: [] }));
+    await passTime(400);
+    expect(closed).toEqual([false, false]);
+    expect(isUp()).toBe(false);
+    await requestClose();
+    expect(closed).toEqual([false, false, true]);
+  });
+
+  it('takes the question away as soon as one of several jobs leaves something behind', async () => {
+    await setExport(Status.Exporting);
+    await setMerge({ isOpen: true, isProcessing: true });
+    await requestClose();
+    await setMerge({ isProcessing: false, preview });
+    await passTime(400);
+    expect(closed).toEqual([false]);
+    expect(isUp()).toBe(false);
   });
 
   it('does not ask again about the export over the question of a later guard', async () => {

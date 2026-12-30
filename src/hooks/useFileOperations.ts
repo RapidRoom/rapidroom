@@ -36,6 +36,7 @@ import { moveWithEdits } from '../utils/rapidroom/moveWithEdits';
 import { computeCurrentSortedLibrary } from './useSortedLibrary';
 import { renamePhotos, undoLastRename } from '../utils/rapidroom/renameSteps';
 import { renameFolder, takeFromAlbum } from '../utils/libraryOps';
+import { noteFailedCopy } from '../utils/rapidroom/unfinishedFiles';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -56,7 +57,12 @@ export const transferFiles = async (
     .getState()
     .runJob(kind, { progress: { total: sourcePaths.length }, detail: destinationFolder }, () =>
       kind === JobKind.Copy
-        ? followProjectCopy(sourcePaths, () => invoke(Invokes.CopyFiles, { sourcePaths, destinationFolder }))
+        ? followProjectCopy(sourcePaths, () => invoke(Invokes.CopyFiles, { sourcePaths, destinationFolder })).then(
+            (summary) => {
+              if ((summary as { failed?: number } | undefined)?.failed) noteFailedCopy();
+              return summary;
+            },
+          )
         : trackPhotoMove(
             followProjectMove(sourcePaths, async () => {
               // It can have waited for another move, and a rename has ended meanwhile.

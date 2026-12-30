@@ -810,9 +810,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Trotzdem schließen (unfertige Dateien fehlen dann)",
+      "denoiseUnsaved": "Das entrauschte Foto ist noch nicht gespeichert. Es geht verloren, wenn du jetzt schließt. Trotzdem schließen?",
       "denoising": "Fotos werden noch entrauscht. Fotos, die noch nicht fertig sind, fehlen, wenn du jetzt schließt. Trotzdem schließen?",
+      "denoisingOne": "Ein Foto wird noch entrauscht. Das Ergebnis geht verloren, wenn du jetzt schließt. Trotzdem schließen?",
       "exporting": "Ein Export läuft noch. Dateien, die noch nicht fertig sind, fehlen, wenn du jetzt schließt. Trotzdem schließen?",
-      "title": "Dateien noch nicht fertig"
+      "importing": "Ein Import läuft noch. Was noch nicht importiert ist, fehlt, wenn du jetzt schließt. Trotzdem schließen?",
+      "mergeUnsaved": "Das zusammengeführte Foto ist noch nicht gespeichert. Es geht verloren, wenn du jetzt schließt. Trotzdem schließen?",
+      "merging": "Eine Zusammenführung läuft noch. Ihr Ergebnis geht verloren, wenn du jetzt schließt. Trotzdem schließen?",
+      "title": "Dateien noch nicht fertig",
+      "transferring": "Dateien werden noch kopiert oder verschoben. Was noch nicht fertig ist, fehlt am Ziel, wenn du jetzt schließt. Trotzdem schließen?"
     },
     "unsavedClose": {
       "closeAnyway": "Trotzdem schließen (Bearbeitungen gehen verloren)",
