@@ -102,14 +102,6 @@ fn off_upright(orientation: Orientation, (x, y): (f64, f64)) -> (f64, f64) {
     }
 }
 
-fn to_upright(orientation: Orientation, (x, y): (f64, f64)) -> (f64, f64) {
-    match orientation {
-        Orientation::Rotate90 => (-y, x),
-        Orientation::Rotate270 => (y, -x),
-        _ => off_upright(orientation, (x, y)),
-    }
-}
-
 /// How a photo lies on the sensor.
 #[derive(Clone, Copy)]
 struct Exposure {
@@ -127,11 +119,6 @@ impl Exposure {
     fn on_sensor(&self, (x, y): (f64, f64)) -> (f64, f64) {
         let middle = (self.size.0 as f64 / 2.0, self.size.1 as f64 / 2.0);
         off_upright(self.orientation, (x - middle.0, y - middle.1))
-    }
-
-    fn on_photo(&self, sensor: (f64, f64)) -> (f64, f64) {
-        let (dx, dy) = to_upright(self.orientation, sensor);
-        (self.size.0 as f64 / 2.0 + dx, self.size.1 as f64 / 2.0 + dy)
     }
 
     /// Pixels of `other` per pixel here. A smaller raw size shows the same field with larger pixels;
@@ -221,7 +208,6 @@ fn heal_dabs(adjustments: &Value) -> Vec<(f64, f64)> {
 /// A decoded photo with its edit.
 struct Photo<'a> {
     small: SmallPhoto,
-    size: (u32, u32),
     /// Anchors of older strokes are already moved to the present geometry.
     adjustments: &'a Value,
     places: Places,
@@ -231,7 +217,6 @@ impl<'a> Photo<'a> {
     fn new(image: &DynamicImage, path: &str, adjustments: &'a Value) -> Self {
         Self {
             small: SmallPhoto::new(image, is_raw_file(path)),
-            size: image.dimensions(),
             adjustments,
             places: Places::new(adjustments, path, image.dimensions()),
         }

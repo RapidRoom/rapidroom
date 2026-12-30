@@ -83,7 +83,6 @@ pub struct Dust {
     pub y: f64,
     /// From here on the shadow is no longer visible.
     pub radius: f64,
-    pub dip: f32,
 }
 
 struct Plane {
@@ -228,7 +227,9 @@ impl SmallPhoto {
                     let start = (y * factor + line) * full_width * channels;
                     let row = &samples[start..start + width * factor * channels];
                     for (pixel, block) in out
-                        .chunks_exact_mut(3)
+                        .as_chunks_mut::<3>()
+                        .0
+                        .iter_mut()
                         .zip(row.chunks_exact(factor * channels))
                     {
                         for sample in block.chunks_exact(channels) {
@@ -425,7 +426,6 @@ impl Field {
             y: y as f64 + cy,
             sigma,
             radius,
-            dip,
         })
     }
 }
@@ -435,7 +435,6 @@ struct Spot {
     y: f64,
     sigma: f32,
     radius: f32,
-    dip: f32,
 }
 
 /// Least squares `level + across * dx + down * dy`.
@@ -544,7 +543,6 @@ pub fn find_dust(photo: &SmallPhoto, optics: &Optics, rules: &Rules) -> Vec<Dust
             x: (spot.x + 0.5) * factor,
             y: (spot.y + 0.5) * factor,
             radius: spot.radius as f64 * factor,
-            dip: spot.dip,
         })
         .collect()
 }

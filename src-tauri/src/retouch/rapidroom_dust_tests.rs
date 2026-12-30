@@ -90,6 +90,21 @@ fn assert_heals(spots: &[Value], photo: &Photo, dust: &[(f64, f64)], sigma: f64)
     }
 }
 
+fn to_upright(orientation: Orientation, (x, y): (f64, f64)) -> (f64, f64) {
+    match orientation {
+        Orientation::Rotate90 => (-y, x),
+        Orientation::Rotate270 => (y, -x),
+        _ => off_upright(orientation, (x, y)),
+    }
+}
+
+impl Exposure {
+    fn on_photo(&self, sensor: (f64, f64)) -> (f64, f64) {
+        let (dx, dy) = to_upright(self.orientation, sensor);
+        (self.size.0 as f64 / 2.0 + dx, self.size.1 as f64 / 2.0 + dy)
+    }
+}
+
 fn exposure(size: (u32, u32), orientation: Orientation) -> Exposure {
     Exposure {
         size,
