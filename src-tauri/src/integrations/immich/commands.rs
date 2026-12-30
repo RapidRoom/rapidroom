@@ -1,4 +1,5 @@
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::Path;
 use tauri::AppHandle;
 
@@ -156,7 +157,11 @@ pub async fn immich_get_images(
             local_paths.extend(virtual_copies(&item.path));
             local_paths.push(path);
         } else {
-            placeholders.push(placeholder_file(&path, item.file_modified_at.as_deref()));
+            placeholders.push(placeholder_file(
+                &path,
+                item.file_modified_at.as_deref(),
+                item.capture_exif,
+            ));
         }
         registry::insert(item.path, item.image);
     }
@@ -166,12 +171,18 @@ pub async fn immich_get_images(
     Ok(files)
 }
 
-fn placeholder_file(path: &str, file_modified_at: Option<&str>) -> ImageFile {
+fn placeholder_file(
+    path: &str,
+    file_modified_at: Option<&str>,
+    capture_exif: Option<HashMap<String, String>>,
+) -> ImageFile {
     let modified = file_modified_at
         .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
         .map(|t| t.timestamp().max(0) as u64)
         .unwrap_or(0);
-    ImageFile::placeholder(path.to_string(), modified)
+    let mut file = ImageFile::placeholder(path.to_string(), modified);
+    file.exif = capture_exif;
+    file
 }
 
 fn virtual_copies(path: &Path) -> Vec<String> {
