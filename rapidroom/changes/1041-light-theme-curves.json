@@ -1,0 +1,13 @@
+{
+  "id": "light-theme-curve-lines",
+  "title": "The Curves grid and reference lines are visible on the light theme",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "rendering_change": false,
+  "authors": ["WilliamGiorno", "yojen7"],
+  "source": "CyberTimon/RapidRAW#2666 (open upstream pull request)",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/aded5ad68be233c6829453b4d6d742c389cb7de6"],
+  "upstream_issues": [],
+  "upstream_prs": ["CyberTimon/RapidRAW#2666"],
+  "notes": "The grid, diagonal and region lines use the theme's text colour. On the dark and grey themes the diagonal is also a little stronger."
+}

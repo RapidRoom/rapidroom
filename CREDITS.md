@@ -16,6 +16,8 @@ Smart albums (issue #746) are an original RapidRoom implementation based on the 
 
 Original implementation by [Yojen](https://github.com/yojen7) with Codex. Layout and keyboard design ideas were studied in `pdcgomes/rawmakase`, `lightcraft`, and `pdcgomes/redlamp`; no reference source was ported. Existing RapidRoom controls and their original credits remain intact.
 
+The Curves grid and reference lines on the light theme (issue #1041) use [WilliamGiorno's change](https://github.com/CyberTimon/RapidRAW/commit/aded5ad68be233c6829453b4d6d742c389cb7de6), an upstream pull request that was still open.
+
 ## Upstream
 
 - **[RapidRAW](https://github.com/CyberTimon/RapidRAW)** by Timon Käch ([@CyberTimon](https://github.com/CyberTimon)) and its contributors. This is the base of everything here.
