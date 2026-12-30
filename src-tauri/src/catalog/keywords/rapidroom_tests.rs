@@ -479,3 +479,27 @@ fn an_unreadable_keyword_list_is_not_taken_for_an_empty_one() {
     fs::write(&file, repaired).unwrap();
     assert!(is_private(&path(&["Rr867Repaired"])));
 }
+
+#[test]
+fn a_keyword_no_photo_has_takes_the_spelling_it_is_typed_with() {
+    let library = Library::new("Spelling");
+    let stored = |name: &str| {
+        stored_paths()
+            .into_iter()
+            .find(|keyword| path_key(keyword) == path_key(&path(&[name])))
+            .unwrap()
+    };
+    let unused = path(&["rr1096 party"]);
+    note_added(vec![unused.clone(), path(&["rr1096 party", "cake"])]);
+    change(|list| stored_entry(list, &unused).flags.private = true).unwrap();
+
+    adopt_spelling(&[path(&["Rr1096 Party"])]).unwrap();
+    assert_eq!(stored("rr1096 party"), path(&["Rr1096 Party"]));
+    assert!(stored_paths().contains(&path(&["Rr1096 Party", "cake"])));
+    assert!(is_private(&path(&["Rr1096 Party"])));
+
+    // Photos have this one: only "Rename Keyword" changes it.
+    adopt_spelling(&[path(&[&library.old.to_uppercase()])]).unwrap();
+    assert_eq!(stored(&library.old), path(&[&library.old]));
+    assert_eq!(library.keywords("here"), [library.old_anna()]);
+}
