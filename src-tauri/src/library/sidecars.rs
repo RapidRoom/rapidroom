@@ -10,7 +10,9 @@ use crate::library::file_ops::{
     ensure_card_writable, ensure_card_writable_for_paths, is_card_read_only_path, write_file_atomic,
 };
 use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
-use crate::library::rapidroom_history::{Actor, append_history_locked, emit_warning};
+use crate::library::rapidroom_history::{
+    AI_COMPLETION_LABEL, Actor, append_completion_locked, append_history_locked, emit_warning,
+};
 use crate::library::rapidroom_write_batch::{
     spawn_write_batch, thumbnails_after_batch, write_batch,
 };

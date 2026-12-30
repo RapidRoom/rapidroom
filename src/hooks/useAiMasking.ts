@@ -9,6 +9,7 @@ import { useCloudStore } from '../store/useCloudStore';
 import { Adjustments, AiPatch, InpaintMode, MaskContainer, Coord, isStampPatch } from '../utils/adjustments';
 import { SubMask } from '../types/masks';
 import { geometryAnchor } from '../utils/maskUtils';
+import { sameAdjustmentValue } from '../utils/editHistory';
 import { prepareEditorDraftsForBatch } from '../utils/editorAutosave';
 import { followPhoto, queuePhotosWrite } from '../utils/photoWriteQueue';
 import { globalImageCache } from '../utils/ImageLRUCache';
@@ -59,6 +60,26 @@ const containerKeyOf = (adjustments: Adjustments, subMaskId: string) =>
 
 const updateWhere = <T>(items: Array<T>, matches: (item: T) => boolean, update: (item: T) => T) =>
   items?.some(matches) ? items.map((item) => (matches(item) ? update(item) : item)) : items;
+
+/**
+ * A result for something that was undone while the model ran goes into the steps that Redo brings
+ * back. While it is still there, the result becomes a step of its own instead.
+ */
+const landInUndoneSteps = (
+  key: 'masks' | 'aiPatches',
+  isAsked: (container: Container) => boolean,
+  update: (container: Container) => Container,
+) => {
+  const { adjustments, history, historyIndex } = useEditorStore.getState();
+  if (adjustments[key]?.some(isAsked)) return;
+  useEditorStore.setState({
+    history: history.map((step, index) => {
+      if (index <= historyIndex || !step) return step;
+      const containers = updateWhere<Container>(step[key], isAsked, update);
+      return containers === step[key] ? step : { ...step, [key]: containers };
+    }),
+  });
+};
 
 export function useAiMasking() {
   const { setAdjustments } = useEditorActions();
@@ -169,9 +190,16 @@ export function useAiMasking() {
         const next = updated(adjustments);
         if (next === adjustments) return;
         globalImageCache.delete(path);
+        const name = 'AI: Background completion';
         const result = await invoke<{ failed?: Array<{ error: string }> } | undefined>(
           Invokes.ApplyAdjustmentsToPaths,
-          { paths: [path], adjustments: { [key]: next[key] }, historyKind: 'edit' },
+          {
+            paths: [path],
+            adjustments: { [key]: next[key] },
+            historyKind: 'edit',
+            historyLabel: name,
+            historyTitle: name,
+          },
         );
         if (result?.failed?.length) throw new Error(result.failed[0].error);
         await reloadAdjustmentsForPaths([path]);
@@ -207,7 +235,15 @@ export function useAiMasking() {
 
         const name = mode !== 'generative' ? 'Inpaint' : prompt.trim();
         const result = { patchData: JSON.parse(newPatchDataJson), ...(name && { name }) };
-        if (isTargetShown(target)) setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
+        if (isTargetShown(target)) {
+          setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
+          landInUndoneSteps(
+            'aiPatches',
+            (p) => p.id === patchId,
+            // A step with another patch of this name, such as an earlier result, keeps it.
+            (p) => (sameAdjustmentValue(p, patch) ? { ...p, ...result } : p),
+          );
+        }
         await updateContainers(target, 'aiPatches', (patches) =>
           updateWhere(
             patches,
@@ -305,7 +341,20 @@ export function useAiMasking() {
         return { ...sm, parameters };
       };
       patchesSentToBackend.delete(subMaskId);
-      await updateContainers(target, containerKeyOf(adjustments, subMaskId), (containers) =>
+      const key = containerKeyOf(adjustments, subMaskId);
+      if (isTargetShown(target)) {
+        const holds = (c: Container) => c.subMasks.some((sm) => sm.id === subMaskId);
+        const asked = adjustments[key]?.find(holds)?.subMasks.find((sm: SubMask) => sm.id === subMaskId);
+        landInUndoneSteps(key, holds, (c) => ({
+          ...c,
+          subMasks: updateWhere(
+            c.subMasks,
+            (sm) => matches(sm) && sameAdjustmentValue(sm.parameters, asked?.parameters),
+            withResult,
+          ),
+        }));
+      }
+      await updateContainers(target, key, (containers) =>
         updateWhere(
           containers,
           (c) => c.subMasks.some(matches),

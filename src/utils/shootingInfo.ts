@@ -44,6 +44,7 @@ export function formatFocalLength(value: unknown) {
   return match ? `${match[1]}mm` : raw;
 }
 
+/** As cameras write it: 1/250, and from 0.3 s on in seconds. A plain 1/2 or 1/3 stays. */
 export function formatShutterSpeed(value: unknown) {
   const raw = text(value);
   const clean = raw.replace(/\s*(?:s|sec(?:ond)?s?)$/i, '').trim();
@@ -54,10 +55,9 @@ export function formatShutterSpeed(value: unknown) {
       ? Number(clean)
       : NaN;
   if (!Number.isFinite(seconds) || seconds <= 0) return raw;
-  if (seconds >= 1) return `${seconds}s`;
-  if (fraction) return `${fraction[1]}/${fraction[2]}`;
-  const reciprocal = Math.round(1 / seconds);
-  return Math.abs(seconds * reciprocal - 1) < 0.000001 ? `1/${reciprocal}` : clean;
+  if (seconds < 1 && fraction && Number(fraction[1]) === 1 && /^\d+$/.test(fraction[2])) return `1/${fraction[2]}`;
+  if (seconds >= 0.3) return `${Number(seconds.toFixed(1))}s`;
+  return `1/${Math.round(1 / seconds)}`;
 }
 
 /** EXIF values already come from the loaded photo; do not request or alter metadata. */

@@ -176,6 +176,42 @@ describe('AI mask results', () => {
     await unmount();
   });
 
+  it('are there after Redo when the mask was undone while the model ran', async () => {
+    const without = { masks: [], aiPatches: [] } as unknown as Adjustments;
+    openPhoto('/a.raw', { grow: 0 });
+    const added = useEditorStore.getState().adjustments;
+    useEditorStore.setState({ history: [without, added], historyIndex: 1 });
+    let answer!: (value: unknown) => void;
+    mockCommand(Invokes.GenerateAiSkyMask, () => new Promise((resolve) => (answer = resolve)));
+    setAdjustments.mockImplementation((update: (prev: Adjustments) => Adjustments) =>
+      useEditorStore.setState((state) => ({ adjustments: update(state.adjustments) })),
+    );
+    const { actions, unmount } = await mountAiMasking();
+    const pending = actions.handleGenerateAiSkyMask('sub');
+    useEditorStore.getState().undo();
+    await act(async () => {
+      answer({ maskDataBase64: 'sky-of-a' });
+      await pending;
+    });
+    expect(useEditorStore.getState().adjustments.masks).toEqual([]);
+    useEditorStore.getState().redo();
+    expect(subMaskParameters().maskDataBase64).toBe('sky-of-a');
+    await unmount();
+  });
+
+  it('leave the earlier step alone, so that Undo takes the result back', async () => {
+    openPhoto('/a.raw', { grow: 0 });
+    const added = useEditorStore.getState().adjustments;
+    useEditorStore.setState({ history: [added], historyIndex: 0 });
+    mockCommand(Invokes.GenerateAiSkyMask, () => ({ maskDataBase64: 'sky-of-a' }));
+    const { actions, unmount } = await mountAiMasking();
+    await act(async () => {
+      await actions.handleGenerateAiSkyMask('sub');
+    });
+    expect(useEditorStore.getState().history[0]).toBe(added);
+    await unmount();
+  });
+
   it('send the photo path to the foreground command too', async () => {
     openPhoto('/a.raw', {});
     mockCommand(Invokes.GenerateAiForegroundMask, () => ({}));
@@ -235,6 +271,9 @@ describe('an erase whose photo is renamed while it runs', () => {
       expect.objectContaining({
         paths: ['/b.raw'],
         adjustments: { aiPatches: [expect.objectContaining({ id: 'erase', patchData })] },
+        // Without a name the backend calls the step "Paste / Sync (Library)".
+        historyTitle: 'AI: Background completion',
+        historyLabel: 'AI: Background completion',
       }),
     );
     expect(setAdjustments).not.toHaveBeenCalled();

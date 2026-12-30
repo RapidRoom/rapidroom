@@ -1543,14 +1543,19 @@ pub(crate) fn apply_adjustments_to_path(
                     record,
                 );
             }
-            append_history_locked(
-                &sidecar_path,
-                &before,
-                &saved.adjustments,
-                step.title.as_deref().unwrap_or("Paste / Sync (Library)"),
-                Actor::User,
-            )
-            .err()
+            let title = step.title.as_deref().unwrap_or("Paste / Sync (Library)");
+            if title == AI_COMPLETION_LABEL {
+                append_completion_locked(&sidecar_path, &before, &saved.adjustments).err()
+            } else {
+                append_history_locked(
+                    &sidecar_path,
+                    &before,
+                    &saved.adjustments,
+                    title,
+                    Actor::User,
+                )
+                .err()
+            }
         },
     )?;
 

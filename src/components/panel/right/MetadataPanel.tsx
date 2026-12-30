@@ -17,6 +17,7 @@ import { toggleOpenSection, useSettingsStore } from '../../../store/useSettingsS
 import { isPhotoFile, useMetadataFile, useVideoFacts } from '../../../store/videoIntegration';
 import { useLibraryActions } from '../../../hooks/useLibraryActions';
 import { formatFocalLength } from '../../../utils/exif';
+import { formatShutterSpeed } from '../../../utils/shootingInfo';
 import { cameraDisplayName } from '../../../utils/developDefaults';
 import OpenStreetMapEmbed from './OpenStreetMapEmbed';
 import type { ParseKeys } from 'i18next';
@@ -155,7 +156,10 @@ const KEY_CAMERA_SETTINGS_MAP: CameraSettings = {
     label: 'Aperture',
   },
   ExposureTime: {
-    format: (value: string) => (String(value).endsWith('s') ? value : `${value}s`),
+    format: (value: string) => {
+      const shown = formatShutterSpeed(value).replace(/\s*s$/, '');
+      return `${shown} s`;
+    },
     label: 'Shutter Speed',
   },
   PhotographicSensitivity: {
