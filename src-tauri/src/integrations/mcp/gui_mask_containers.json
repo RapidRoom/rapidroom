@@ -349,6 +349,7 @@
             "cameraLensCorrectionVersion": null,
             "lensMaker": null,
             "lensModel": null,
+            "lensNoZoomOut": false,
             "guidedPerspective": {
               "enabled": false,
               "lines": [],

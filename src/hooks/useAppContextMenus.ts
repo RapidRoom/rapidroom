@@ -61,6 +61,7 @@ import {
   RotateCcw,
   Star,
   SquaresUnite,
+  Telescope,
   Palette,
   ScanSearch,
   Tag,
@@ -1802,6 +1803,12 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               icon: Waves,
               label: t('contextMenus.merge.longExposure'),
               onClick: () => openMergeModal('longExposure', finalSelection),
+            },
+            {
+              disabled: selectionCount < 2 || selectionCount > MAX_BURST_FRAMES,
+              icon: Telescope,
+              label: t('contextMenus.merge.astro'),
+              onClick: () => openMergeModal('astro', finalSelection),
             },
             { type: OPTION_SEPARATOR },
             {

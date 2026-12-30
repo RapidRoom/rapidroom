@@ -3,6 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { open } from '@tauri-apps/plugin-dialog';
+import { toast } from 'react-toastify';
 import { closeMergeModal, openMergeModal, useUIStore } from '../store/useUIStore';
 import { invoke, mockCommand, resetTauriMock } from '../test/tauriMock';
 import { Invokes } from '../types/invokes';
@@ -10,6 +11,7 @@ import { DEFAULT_MERGE_SETTINGS, type MergeKind, type MergeSettings } from '../t
 import { useProductivityActions } from './useProductivityActions';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }));
+vi.mock('react-toastify', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
 vi.mock('@tauri-apps/api/path', () => ({
   dirname: async (path: string) => path.slice(0, path.lastIndexOf('/')),
 }));
@@ -95,7 +97,8 @@ it('asks for a folder on the save after a failed one', async () => {
   });
   await withMerge(async (actions) => {
     await act(async () => {
-      await expect(actions.handleSaveMerge()).rejects.toThrow('The disk is full');
+      expect(await actions.handleSaveMerge()).toBeNull();
+      expect(toast.error).toHaveBeenLastCalledWith('Error: The disk is full');
     });
     expect(open).not.toHaveBeenCalled();
     await act(async () => {
@@ -114,7 +117,8 @@ it('finishes a saved image whose sidecar failed without asking for a folder or w
   });
   await withMerge(async (actions, refresh) => {
     await act(async () => {
-      await expect(actions.handleSaveMerge()).rejects.toMatch(SIDECAR_INCOMPLETE);
+      expect(await actions.handleSaveMerge()).toBeNull();
+      expect(toast.error).toHaveBeenLastCalledWith(expect.stringMatching(/^The merged image was saved as/));
     });
     expect(refresh).not.toHaveBeenCalled();
     await act(async () => {
@@ -136,7 +140,8 @@ it('saves changed settings as a new image instead of finishing the earlier sidec
   mockCommand(Invokes.UpdateMergePreview, () => ({}));
   await withMerge(async (actions) => {
     await act(async () => {
-      await expect(actions.handleSaveMerge()).rejects.toMatch(SIDECAR_INCOMPLETE);
+      expect(await actions.handleSaveMerge()).toBeNull();
+      expect(toast.error).toHaveBeenLastCalledWith(expect.stringMatching(/^The merged image was saved as/));
     });
     const settings = { ...initialUi.mergeModalState.settings } as typeof initialUi.mergeModalState.settings;
     await act(async () => {

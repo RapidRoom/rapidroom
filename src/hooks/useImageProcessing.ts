@@ -647,12 +647,7 @@ export function useImageProcessing(
 
   useEffect(() => {
     if (activeView === 'editor' && selectedImage?.isReady && displaySize.width > 0 && !isSliderDragging) {
-      let baseRes = calculateTargetRes();
-      if (originalSize.width > 0 && originalSize.height > 0) {
-        const maxRes = Math.max(originalSize.width, originalSize.height);
-        if (baseRes > maxRes) baseRes = maxRes;
-      }
-      const finalRes = Math.round(baseRes);
+      const finalRes = calculateTargetRes();
 
       if (Number.isFinite(currentResRef.current) && finalRes !== currentResRef.current) {
         requestHiFiZoom(finalRes);
@@ -669,7 +664,6 @@ export function useImageProcessing(
     selectedImage?.isReady,
     isSliderDragging,
     requestHiFiZoom,
-    originalSize,
   ]);
 
   const isComparing = compareView !== 'off' || (showOriginal && !!referencePath);

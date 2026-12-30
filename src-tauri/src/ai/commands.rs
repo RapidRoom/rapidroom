@@ -461,15 +461,13 @@ pub fn generate_depth_mask(
     ai_source: Option<String>,
 ) -> Result<AiDepthMaskParameters, String> {
     let depth = cached_depth_estimate(ai_state, models, cache_key, warped_image)?;
-    let raw_depth_fullres = image::imageops::resize(
-        &depth.depth_image,
-        depth.original_size.0,
-        depth.original_size.1,
-        image::imageops::FilterType::Triangle,
-    );
+    let (map_size, original_size) = (depth.depth_image.dimensions(), depth.original_size);
+    let mask_scale =
+        map_size.0.max(map_size.1) as f32 / original_size.0.max(original_size.1) as f32;
 
     Ok(AiDepthMaskParameters {
-        mask_data_base64: Some(encode_to_base64_png(&raw_depth_fullres)?),
+        mask_data_base64: Some(png_data_url(&encode_png(&depth.depth_image)?)),
+        mask_scale: Some(mask_scale),
         rotation: Some(transform.rotation),
         flip_horizontal: Some(transform.flip_horizontal),
         flip_vertical: Some(transform.flip_vertical),
@@ -637,6 +635,9 @@ pub async fn generate_ai_foreground_mask(
     check_cancelled(&guard)?;
 
     let source = capture_mask_source(&state, &path)?;
+    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
+    let ai_source = crate::ai::jobs::source_id_for(&source.path);
+    check_cancelled(&guard)?;
 
     let models = get_or_init_ai_models(
         &app_handle,
@@ -648,16 +649,12 @@ pub async fn generate_ai_foreground_mask(
     .map_err(|e| e.to_string())?;
     check_cancelled(&guard)?;
 
-    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
-    check_cancelled(&guard)?;
-
     let transform = MaskTransform {
         rotation,
         flip_horizontal,
         flip_vertical,
         orientation_steps,
     };
-    let ai_source = crate::ai::jobs::source_id_for(&source.path);
     let params = mask_command_result(
         generate_foreground_mask(&models, &warped_image, transform, ai_source.clone())
             .and_then(to_json),
@@ -685,6 +682,9 @@ pub async fn generate_ai_sky_mask(
     check_cancelled(&guard)?;
 
     let source = capture_mask_source(&state, &path)?;
+    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
+    let ai_source = crate::ai::jobs::source_id_for(&source.path);
+    check_cancelled(&guard)?;
 
     let models = get_or_init_ai_models(
         &app_handle,
@@ -696,16 +696,12 @@ pub async fn generate_ai_sky_mask(
     .map_err(|e| e.to_string())?;
     check_cancelled(&guard)?;
 
-    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
-    check_cancelled(&guard)?;
-
     let transform = MaskTransform {
         rotation,
         flip_horizontal,
         flip_vertical,
         orientation_steps,
     };
-    let ai_source = crate::ai::jobs::source_id_for(&source.path);
     let params = mask_command_result(
         generate_sky_mask(
             &state.ai_state,
@@ -741,6 +737,9 @@ pub async fn generate_ai_text_mask(
     check_cancelled(&guard)?;
 
     let source = capture_mask_source(&state, &path)?;
+    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
+    let ai_source = crate::ai::jobs::source_id_for(&source.path);
+    check_cancelled(&guard)?;
 
     let models = get_or_init_ai_models(
         &app_handle,
@@ -752,16 +751,12 @@ pub async fn generate_ai_text_mask(
     .map_err(|e| e.to_string())?;
     check_cancelled(&guard)?;
 
-    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
-    check_cancelled(&guard)?;
-
     let transform = MaskTransform {
         rotation,
         flip_horizontal,
         flip_vertical,
         orientation_steps,
     };
-    let ai_source = crate::ai::jobs::source_id_for(&source.path);
     let params = mask_command_result(
         generate_text_mask(
             &state.ai_state,
@@ -798,6 +793,9 @@ pub async fn generate_ai_face_mask(
     check_cancelled(&guard)?;
 
     let source = capture_mask_source(&state, &path)?;
+    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
+    let ai_source = crate::ai::jobs::source_id_for(&source.path);
+    check_cancelled(&guard)?;
 
     let models = get_or_init_ai_models(
         &app_handle,
@@ -809,16 +807,12 @@ pub async fn generate_ai_face_mask(
     .map_err(|e| e.to_string())?;
     check_cancelled(&guard)?;
 
-    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
-    check_cancelled(&guard)?;
-
     let transform = MaskTransform {
         rotation,
         flip_horizontal,
         flip_vertical,
         orientation_steps,
     };
-    let ai_source = crate::ai::jobs::source_id_for(&source.path);
     let params = mask_command_result(
         generate_face_mask(
             &state.ai_state,
@@ -859,6 +853,9 @@ pub async fn generate_ai_depth_mask(
     check_cancelled(&guard)?;
 
     let source = capture_mask_source(&state, &path)?;
+    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
+    let ai_source = crate::ai::jobs::source_id_for(&source.path);
+    check_cancelled(&guard)?;
 
     let models = get_or_init_ai_models(
         &app_handle,
@@ -868,9 +865,6 @@ pub async fn generate_ai_depth_mask(
     )
     .await
     .map_err(|e| e.to_string())?;
-    check_cancelled(&guard)?;
-
-    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
     check_cancelled(&guard)?;
 
     let transform = MaskTransform {
@@ -894,7 +888,7 @@ pub async fn generate_ai_depth_mask(
         &warped_image,
         params,
         transform,
-        crate::ai::jobs::source_id_for(&source.path),
+        ai_source,
     )?;
     check_cancelled(&guard)?;
     Ok(params)
@@ -920,6 +914,9 @@ pub async fn generate_ai_subject_mask(
     check_cancelled(&guard)?;
 
     let source = capture_mask_source(&state, &path)?;
+    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
+    let ai_source = crate::ai::jobs::source_id_for(&source.path);
+    check_cancelled(&guard)?;
 
     let models = get_or_init_ai_models(
         &app_handle,
@@ -929,9 +926,6 @@ pub async fn generate_ai_subject_mask(
     )
     .await
     .map_err(|e| e.to_string())?;
-    check_cancelled(&guard)?;
-
-    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
     check_cancelled(&guard)?;
 
     let transform = MaskTransform {
@@ -949,7 +943,7 @@ pub async fn generate_ai_subject_mask(
         end_point,
         skip_refinement.unwrap_or(false),
         transform,
-        crate::ai::jobs::source_id_for(&source.path),
+        ai_source,
     )?;
     check_cancelled(&guard)?;
     Ok(params)
@@ -963,15 +957,6 @@ pub async fn precompute_ai_subject_mask(
     app_handle: tauri::AppHandle,
 ) -> Result<(), String> {
     let source = capture_mask_source(&state, &path)?;
-    let models = get_or_init_ai_models(
-        &app_handle,
-        &state.ai_state,
-        &state.ai_init_lock,
-        AiMaskModel::Subject,
-    )
-    .await
-    .map_err(|e| e.to_string())?;
-
     let cache_key = ai_cache_key(&path, &js_adjustments);
     let is_cached = state
         .ai_state
@@ -985,6 +970,14 @@ pub async fn precompute_ai_subject_mask(
     }
 
     let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
+    let models = get_or_init_ai_models(
+        &app_handle,
+        &state.ai_state,
+        &state.ai_init_lock,
+        AiMaskModel::Subject,
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     cached_image_embeddings(&state.ai_state, &models, &cache_key, &warped_image)?;
     Ok(())
 }

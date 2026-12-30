@@ -30,6 +30,7 @@ import {
   changeStyleStack,
   editsAboveStyles,
   keepManualStyleEdits,
+  loadStyleStack,
   withoutStyles,
   type ManualOverride,
   type StyleEntry,
@@ -71,13 +72,7 @@ export async function readStyles(path: string, adjustments: Adjustments): Promis
   const kept = isOpen && Object.hasOwn(records, path) ? records[path] : unsavedAppliedPreset(path);
   const record = kept === undefined ? await readSavedPhoto(path, read) : kept;
   if (!record?.stack) return null;
-  const { base, result } = record.stack;
-  const stack = {
-    ...record.stack,
-    base: normalizeLoadedAdjustments(base),
-    result: normalizeLoadedAdjustments(result),
-  };
-  return keepManualStyleEdits(stack, adjustments);
+  return keepManualStyleEdits(loadStyleStack(record.stack, adjustments), adjustments);
 }
 
 /** Settings that are spread over several keys: one of them says nothing without the others. */

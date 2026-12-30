@@ -108,6 +108,8 @@ const NAMES: Record<string, string | string[]> = {
   lenscorrectionmode: LENS,
   lensmaker: LENS,
   lensmodel: LENS,
+  lensnozoomout: LENS,
+  lensscale: LENS,
   lenstca: LENS,
   lenstcaamount: LENS,
   lenstcaenabled: LENS,

@@ -506,6 +506,7 @@ pub(super) fn adjustments_schema() -> Value {
         "lensDistortionEnabled",
         "lensTcaEnabled",
         "lensVignetteEnabled",
+        "lensNoZoomOut",
     ] {
         properties.insert(key.to_string(), json!({ "type": "boolean" }));
     }

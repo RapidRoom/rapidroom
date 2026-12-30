@@ -369,9 +369,6 @@
         "maskPropertiesTitle": "Máscara",
         "refineEdge": "Refinar borde",
         "refineEdgeTooltip": "Ajusta el borde de toda la máscara a los bordes de la foto. 0 lo desactiva."
-      },
-      "brush": {
-        "smart": "Inteligente"
       }
     },
     "metadata": {
@@ -1471,10 +1468,10 @@
   },
   "masks": {
     "types": {
-      "depth": "Profun\u00addidad",
-      "luminance": "Lumi\u00adnancia",
+      "depth": "Profun­didad",
+      "luminance": "Lumi­nancia",
       "polygon": "Polígono",
-      "rectangle": "Rectán\u00adgulo"
+      "rectangle": "Rectán­gulo"
     }
   },
   "printProof": {

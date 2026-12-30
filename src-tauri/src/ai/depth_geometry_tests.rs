@@ -57,7 +57,7 @@ fn da2_unpadding_preserves_landscape_portrait_square_and_thin_geometry() {
         (1, 10_000, 1, 518),
         (10_000, 1, 518, 1),
     ] {
-        let mask = run_depth_anything_model(&gradient(width, height), &session).unwrap();
+        let mask = run_depth_anything_model::<u8>(&gradient(width, height), &session).unwrap();
         assert_eq!(mask.dimensions(), (expected_width, expected_height));
         assert_eq!(mask.get_pixel(0, 0)[0], 0);
         assert!(mask.get_pixel(expected_width - 1, expected_height - 1)[0] >= 254);
@@ -90,7 +90,7 @@ fn da2_normalization_ignores_letterbox_padding() {
             let coordinate = if width > height { x } else { y };
             Rgb([(10 + coordinate * 10) as u8; 3])
         }));
-        let mask = run_depth_anything_model(&image, &session).unwrap();
+        let mask = run_depth_anything_model::<u8>(&image, &session).unwrap();
         assert_eq!(mask.as_raw().iter().min(), Some(&0));
         assert!(*mask.as_raw().iter().max().unwrap() >= 254);
     }
@@ -100,7 +100,7 @@ fn da2_normalization_ignores_letterbox_padding() {
 fn da2_near_far_order_stays_aligned_for_odd_landscape_and_portrait() {
     let session = geometry_session();
     for (width, height) in [(7, 3), (3, 7)] {
-        let mask = run_depth_anything_model(&gradient(width, height), &session).unwrap();
+        let mask = run_depth_anything_model::<u8>(&gradient(width, height), &session).unwrap();
         let (w, h) = mask.dimensions();
         assert_eq!(w.max(h), DEPTH_INPUT_SIZE);
         assert_eq!(mask.get_pixel(0, 0)[0], 0);

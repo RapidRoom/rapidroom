@@ -340,6 +340,20 @@ fn sync_leaves_earlier_imports_and_user_edits_alone() {
         .remove("develop_text")
         .unwrap();
     base["applied"] = json!(adjustments_hash(&old));
+
+    // Its white balance was wrong, so the next import repairs it once.
+    let mut untagged = base.clone();
+    untagged["develop"] = json!("an older hash");
+    let untagged: PhotoBase = serde_json::from_value(untagged).unwrap();
+    assert!(values_changed(&untagged.values, first.base.values.clone()));
+    let repaired = library.another_app(1, &photo, Some(untagged));
+    assert!(repaired.developed);
+    assert!(!values_changed(
+        &repaired.base.values,
+        first.base.values.clone()
+    ));
+    store(&old);
+
     let base: PhotoBase = serde_json::from_value(base).unwrap();
     assert!(!values_changed(&base.values, first.base.values.clone()));
     let again = library.another_app(1, &photo, Some(base.clone()));

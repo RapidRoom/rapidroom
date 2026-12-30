@@ -4,7 +4,13 @@ import type { Preset } from '../../types/editor';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../adjustments';
 import { hashPresetAdjustments, type AppliedPreset } from '../appliedPreset';
 import { presetUnavailableReason } from '../presetBrowser';
-import { changeStyleStack, migrateAppliedStyle, STYLE_STACK_LIMIT, type StyleStack } from '../styleStack';
+import {
+  changeStyleStack,
+  loadStyleStack,
+  migrateAppliedStyle,
+  STYLE_STACK_LIMIT,
+  type StyleStack,
+} from '../styleStack';
 import { toast } from 'react-toastify';
 import { sameAdjustmentValue } from '../editHistory';
 import type { BatchMark } from '../autoSyncBatch';
@@ -61,11 +67,7 @@ export async function readStylePhoto(
   const adjustments: Adjustments = normalizeLoadedAdjustments(photo.adjustments ?? INITIAL_ADJUSTMENTS);
   const record = photo.record;
   const stack = record?.stack
-    ? {
-        ...record.stack,
-        base: normalizeLoadedAdjustments(record.stack.base),
-        result: normalizeLoadedAdjustments(record.stack.result),
-      }
+    ? loadStyleStack(record.stack, adjustments)
     : record && (await hashPresetAdjustments(adjustments)) === record.adjustmentsHash
       ? migrateAppliedStyle(record, adjustments)
       : null;

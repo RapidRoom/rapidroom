@@ -30,6 +30,16 @@ export interface StyleStack {
   result: Adjustments;
 }
 
+/** A saved stack in today's shape. One from before `lensNoZoomOut` has the lens framing of its photo. */
+export const loadStyleStack = (saved: StyleStack, photo: Adjustments): StyleStack => {
+  const load = (adjustments: Adjustments): Adjustments =>
+    normalizeLoadedAdjustments({
+      ...adjustments,
+      lensNoZoomOut: adjustments.lensNoZoomOut ?? photo.lensNoZoomOut,
+    });
+  return { ...saved, base: load(saved.base), result: load(saved.result) };
+};
+
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const identified = (v: unknown[]): v is Array<Record<string, unknown> & { id: string }> =>
   v.every((item): item is Record<string, unknown> & { id: string } => object(item) && typeof item.id === 'string') &&

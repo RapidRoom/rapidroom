@@ -17,7 +17,8 @@
     "lensTcaAmount",
     "lensDistortionEnabled",
     "lensTcaEnabled",
-    "lensVignetteEnabled"
+    "lensVignetteEnabled",
+    "lensNoZoomOut"
   ],
   "crop": [
     "crop",

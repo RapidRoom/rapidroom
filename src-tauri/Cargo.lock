@@ -5930,8 +5930,8 @@ dependencies = [
 
 [[package]]
 name = "rawler"
-version = "0.8.0"
-source = "git+https://github.com/yojen7/RapidRAW-DngLab.git?rev=a6dd348491303be34934761755c8933f2d103cf1#a6dd348491303be34934761755c8933f2d103cf1"
+version = "0.9.0"
+source = "git+https://github.com/yojen7/RapidRAW-DngLab.git?rev=a3649e4d7a2ce9ad9dc9bc57e7d82815e4a69839#a3649e4d7a2ce9ad9dc9bc57e7d82815e4a69839"
 dependencies = [
  "backtrace",
  "bitstream-io",

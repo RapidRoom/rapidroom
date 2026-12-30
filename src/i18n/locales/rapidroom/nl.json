@@ -1344,12 +1344,7 @@
     },
     "inspector": {
       "types": {
-        "adjustment": "Aanpas\u00adsingslaag"
-      }
-    },
-    "jobs": {
-      "kinds": {
-        "tracking": "Volgen"
+        "adjustment": "Aanpas­singslaag"
       }
     },
     "mixer": {
@@ -1366,11 +1361,11 @@
       "message": "Videobewerking vereist {{setting}}. Schakel het in via {{settings}} › {{category}} en start RapidRoom opnieuw."
     },
     "timeline": {
-      "adjustmentLayer": "Aanpas\u00adsingslaag",
+      "adjustmentLayer": "Aanpas­singslaag",
       "main": "V1"
     },
     "transitions": {
-      "zoomBlur": "Zoom\u00advervaging"
+      "zoomBlur": "Zoom­vervaging"
     }
   },
   "ui": {

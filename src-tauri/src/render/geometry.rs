@@ -1,7 +1,9 @@
 use crate::adjustments::guided_perspective::{
     GuideLine, compute_guided_homography, count_valid_lines,
 };
-use crate::adjustments::lens_correction::{GainMap, LensProfile, lens_profile};
+use crate::adjustments::lens_correction::{
+    GainMap, LENS_NO_ZOOM_OUT_KEY, LensProfile, lens_profile,
+};
 use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use image::{DynamicImage, GenericImageView, Rgb32FImage, Rgba};
 use imageproc::geometric_transformations::{Border, Interpolation, rotate_about_center};
@@ -66,6 +68,8 @@ pub struct GeometryParams {
     pub lens_tca_enabled: bool,
     pub lens_vignette_enabled: bool,
     #[serde(default)]
+    pub lens_no_zoom_out: bool,
+    #[serde(default)]
     pub lens: Option<LensProfile>,
     /// Remove Chromatic Aberration: the measurement replaces the lens data's lateral CA.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -104,6 +108,7 @@ impl Default for GeometryParams {
             lens_distortion_enabled: true,
             lens_tca_enabled: true,
             lens_vignette_enabled: true,
+            lens_no_zoom_out: false,
             lens: None,
             lens_tca_auto: None,
             sony_distortion: None,
@@ -287,6 +292,7 @@ pub fn user_geometry_params(adjustments: &serde_json::Value) -> GeometryParams {
             .unwrap_or(true),
         lens_tca_enabled: adjustments["lensTcaEnabled"].as_bool().unwrap_or(true),
         lens_vignette_enabled: adjustments["lensVignetteEnabled"].as_bool().unwrap_or(true),
+        lens_no_zoom_out: adjustments[LENS_NO_ZOOM_OUT_KEY].as_bool().unwrap_or(false),
 
         lens: None,
         lens_tca_auto: None,
@@ -671,8 +677,11 @@ impl WarpModel {
             }
             None => {
                 model.radial_peak = model.compute_radial_peak(half_diagonal);
-                model.auto_crop_scale =
-                    model.compute_auto_crop_scale(f64::from(width), f64::from(height));
+                model.auto_crop_scale = model.compute_auto_crop_scale(
+                    f64::from(width),
+                    f64::from(height),
+                    model.has_lens_correction && !params.lens_no_zoom_out,
+                );
             }
         }
         model
@@ -762,17 +771,18 @@ impl WarpModel {
         user * (1.0 + r * (k1 + r * (k2 + r * (k3 + r * (k4 + r * (k5 + r * k6))))))
     }
 
-    fn compute_auto_crop_scale(&self, width: f64, height: f64) -> f32 {
+    fn compute_auto_crop_scale(&self, width: f64, height: f64, can_zoom_out: bool) -> f32 {
         if !self.has_lens_correction && self.k_distortion.abs() <= 1e-5 {
             return 1.0;
         }
         const RADIUS_STEPS: usize = 512;
+        const REACH_STEPS: usize = RADIUS_STEPS * RADIAL_PEAK_REACH as usize;
         const BORDER_SAMPLES: usize = 64;
 
         let (cx, cy) = (self.cx as f64, self.cy as f64);
         let corner_radius = cx.max(width - cx).hypot(cy.max(height - cy));
         let mut furthest = 0.0f64;
-        let reach: Vec<(f64, f64)> = (0..=RADIUS_STEPS)
+        let reach: Vec<(f64, f64)> = (0..=REACH_STEPS)
             .map(|i| {
                 let radius = corner_radius * i as f64 / RADIUS_STEPS as f64;
                 furthest = furthest.max(radius * self.radial_factor(radius));
@@ -780,6 +790,10 @@ impl WarpModel {
             })
             .collect();
 
+        let smallest = match can_zoom_out {
+            true => 1.0 / RADIAL_PEAK_REACH,
+            false => 1.0,
+        };
         let shortest = cx
             .abs()
             .min((width - cx).abs())
@@ -792,9 +806,9 @@ impl WarpModel {
                 let ((r0, s0), (r1, s1)) = (*reach.get(i.checked_sub(1)?)?, *reach.get(i)?);
                 Some(border / (r0 + (border - s0) / (s1 - s0) * (r1 - r0)))
             })
-            .fold((corner_radius / self.radial_peak).max(1.0), f64::max);
+            .fold((corner_radius / self.radial_peak).max(smallest), f64::max);
 
-        if scale > 1.0 {
+        if can_zoom_out || scale > 1.0 {
             (scale * 1.002) as f32
         } else {
             1.0

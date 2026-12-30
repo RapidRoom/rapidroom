@@ -1,4 +1,5 @@
 pub mod align;
+pub mod astro;
 pub mod blending;
 pub mod burst;
 pub mod dng;
@@ -53,11 +54,14 @@ pub enum MergeKind {
     FocusStack,
     BurstDenoise,
     LongExposure,
+    Astro,
 }
 
 pub const CANCELLED: &str = "The merge was cancelled.";
 
 pub struct MergeContext<'a> {
+    /// `None` only in tests, which have no app.
+    pub app_handle: Option<&'a AppHandle>,
     pub settings: &'a AppSettings,
     pub memory_budget: &'a Arc<MemoryBudget>,
     pub progress: &'a (dyn Fn(String) + Sync),
@@ -72,6 +76,13 @@ impl MergeContext<'_> {
             linear_raw,
             self.cancelled,
         )
+    }
+
+    pub fn ensure_active(&self) -> Result<(), String> {
+        if (self.cancelled)() {
+            return Err(CANCELLED.to_string());
+        }
+        Ok(())
     }
 
     pub fn report(&self, message: impl Into<String>) {
@@ -102,6 +113,7 @@ fn build_session(
             paths,
             context,
         )?),
+        MergeKind::Astro => Box::new(astro::build_session(paths, context)?),
     })
 }
 
@@ -130,6 +142,7 @@ pub async fn start_merge(
         };
         let cancelled = || current_generation.load(Ordering::SeqCst) != generation;
         let context = MergeContext {
+            app_handle: Some(&app_handle),
             settings: &app_settings,
             memory_budget: &memory_budget,
             progress: &progress,
@@ -149,10 +162,8 @@ pub async fn start_merge(
         if cancelled() {
             return Err(CANCELLED.to_string());
         }
-        *guard = MergeSlot {
-            session: Some(session),
-            pending: None,
-        };
+        guard.clear();
+        guard.session = Some(session);
         Ok(preview)
     })
     .await
@@ -195,6 +206,7 @@ pub async fn save_merge(
         };
         let cancelled = || current_generation.load(Ordering::SeqCst) != generation;
         let context = MergeContext {
+            app_handle: Some(&app_handle),
             settings: &app_settings,
             memory_budget: &memory_budget,
             progress: &progress,
@@ -214,6 +226,11 @@ pub async fn save_merge(
     })
     .await
     .map_err(|e| format!("Merge save task failed: {}", e))?
+}
+
+#[tauri::command]
+pub fn cancel_merge_save(state: tauri::State<'_, AppState>) {
+    state.merge_generation.fetch_add(1, Ordering::SeqCst);
 }
 
 #[tauri::command]

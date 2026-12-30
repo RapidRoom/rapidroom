@@ -10,7 +10,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { queuePhotoWrite, registerPhotoWriteIntent } from './photoWriteQueue';
 import { batchesOf } from './autoSyncBatch';
 import { showHistoryWarning } from './savedHistory';
-import { keepManualStyleEdits, migrateAppliedStyle, type StyleStack } from './styleStack';
+import { keepManualStyleEdits, loadStyleStack, migrateAppliedStyle, type StyleStack } from './styleStack';
 
 export interface AppliedPreset {
   id: string;
@@ -53,7 +53,8 @@ function canonical(value: unknown): unknown {
 export function hashPresetAdjustments(adjustments: Adjustments): Promise<string> {
   let pending = hashes.get(adjustments);
   if (!pending) {
-    const controls = { ...normalizeLoadedAdjustments(adjustments) } as Adjustments;
+    // Not in the hashes that were saved before this key existed.
+    const { lensNoZoomOut: _, ...controls } = normalizeLoadedAdjustments(adjustments) as Adjustments;
     // Autosave derives EXIF profile names in Auto mode and regenerates selected
     // profile coefficients. Hash user controls, not those per-photo cache values.
     if (controls.lensCorrectionMode === 'auto') {
@@ -130,14 +131,7 @@ export function loadAppliedPreset(path: string): Promise<void> {
         const stack = !record
           ? null
           : record.stack
-            ? keepManualStyleEdits(
-                {
-                  ...record.stack,
-                  base: normalizeLoadedAdjustments(record.stack.base),
-                  result: normalizeLoadedAdjustments(record.stack.result),
-                },
-                adjustments,
-              )
+            ? keepManualStyleEdits(loadStyleStack(record.stack, adjustments), adjustments)
             : (await hashPresetAdjustments(adjustments)) === record.adjustmentsHash
               ? migrateAppliedStyle(record, adjustments)
               : null;

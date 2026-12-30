@@ -372,9 +372,6 @@
         "maskPropertiesTitle": "Opcje maski",
         "refineEdge": "Popraw krawędź",
         "refineEdgeTooltip": "Dopasowuje krawędź całej maski do krawędzi na zdjęciu. 0 wyłącza."
-      },
-      "brush": {
-        "smart": "Inteligentny"
       }
     },
     "metadata": {
@@ -1411,7 +1408,7 @@
       "fps": "{{fps}} kl./s"
     },
     "gpuRenderer": {
-      "message": "Edycja wideo wymaga {{setting}}. Włącz to w {{settings}} › {{category}} i uruchom ponownie RapidRoom."
+      "message": "Edycja wideo wymaga ustawienia „{{setting}}”. Włącz je w {{settings}} › {{category}} i uruchom ponownie RapidRoom."
     },
     "mixer": {
       "integrated": "Całość",
@@ -1421,7 +1418,7 @@
       "main": "V1"
     },
     "transitions": {
-      "dissolve": "Rozpusz\u00adczanie"
+      "dissolve": "Rozpusz­czanie"
     }
   },
   "ui": {
@@ -1491,7 +1488,7 @@
     "types": {
       "clone": "Stempel",
       "heal": "Naprawa",
-      "luminance": "Lumi\u00adnancja",
+      "luminance": "Lumi­nancja",
       "polygon": "Wielokąt"
     }
   },

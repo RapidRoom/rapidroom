@@ -187,6 +187,8 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
   lensDistortionEnabled: 'Turns the profile distortion correction on or off.',
   lensTcaEnabled: 'Turns the profile chromatic aberration correction on or off.',
   lensVignetteEnabled: 'Turns the profile vignette correction on or off.',
+  lensNoZoomOut:
+    'Keeps the framing of edits made before 2.9: the lens correction then never zooms out to show more of the photo. Leave alone.',
   'guidedPerspective.enabled': 'Turns guided perspective on. Compute lines with `calculate_guided_perspective` first.',
   'guidedPerspective.lines':
     'Up to two vertical and two horizontal guides: `{id, type: "vertical" | "horizontal", p1: {x, y}, p2: {x, y}}`, 0–1.',

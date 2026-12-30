@@ -310,6 +310,7 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
       lensVignetteEnabled: defaults.lensVignetteEnabled,
       lensCorrectionMode: defaults.lensCorrectionMode,
       cameraLensCorrectionVersion: defaults.cameraLensCorrectionVersion,
+      lensNoZoomOut: defaults.lensNoZoomOut,
     }));
     setResetCount((count) => count + 1);
   };
@@ -496,6 +497,7 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
         lensVignetteEnabled: defaults.lensVignetteEnabled,
         lensCorrectionMode: defaults.lensCorrectionMode,
         cameraLensCorrectionVersion: defaults.cameraLensCorrectionVersion,
+        lensNoZoomOut: defaults.lensNoZoomOut,
       }));
     };
 
@@ -612,9 +614,9 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
                 {t('editor.crop.orientationHeading')}
               </Text>
               {section === 'all' && (
-                <div className="grid grid-cols-2 gap-2 text-center">
+                <div className="grid grid-cols-2 gap-2">
                   <motion.div
-                    className="flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary"
+                    className="flex flex-col items-center justify-center p-3 text-center cursor-pointer rounded-lg transition-colors bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary"
                     onClick={() => handleRotate(-90)}
                     data-tooltip={t('editor.crop.tooltips.rotateLeft')}
                     {...shortcut('rotate_left')}
@@ -625,7 +627,7 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
                     <span className="text-xs mt-2 transition-none">{t('editor.crop.labels.rotateLeft')}</span>
                   </motion.div>
                   <motion.div
-                    className="flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary"
+                    className="flex flex-col items-center justify-center p-3 text-center cursor-pointer rounded-lg transition-colors bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary"
                     onClick={() => handleRotate(90)}
                     data-tooltip={t('editor.crop.tooltips.rotateRight')}
                     {...shortcut('rotate_right')}
@@ -637,7 +639,7 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
                   </motion.div>
                   <motion.div
                     className={clsx(
-                      'flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors',
+                      'flex flex-col items-center justify-center p-3 text-center cursor-pointer rounded-lg transition-colors',
                       flipHorizontal
                         ? 'bg-accent text-button-text'
                         : 'bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary',
@@ -657,7 +659,7 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
                   </motion.div>
                   <motion.div
                     className={clsx(
-                      'flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors',
+                      'flex flex-col items-center justify-center p-3 text-center cursor-pointer rounded-lg transition-colors',
                       flipVertical
                         ? 'bg-accent text-button-text'
                         : 'bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary',

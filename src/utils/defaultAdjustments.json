@@ -299,6 +299,7 @@
   "lensDistortionEnabled": true,
   "lensTcaEnabled": true,
   "lensVignetteEnabled": true,
+  "lensNoZoomOut": false,
   "lensDistortionParams": null,
   "lensMaker": null,
   "lensModel": null,

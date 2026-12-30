@@ -1,5 +1,6 @@
 //! Persistent marks and crash-safe, content-addressed denoise results, shared by CLI and UI.
 use super::*;
+use crate::adjustments::lens_correction::LENS_NO_ZOOM_OUT_KEY;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs::{File, OpenOptions};
@@ -312,6 +313,16 @@ fn hash_value(value: &Value) -> String {
         .to_hex()
         .to_string()
 }
+/// Receipts from before `lensNoZoomOut` don't have it. Those edits keep their framing with `true`.
+fn hashed_adjustments(adjustments: &Value) -> Value {
+    let mut hashed = adjustments.clone();
+    if let Some(fields) = hashed.as_object_mut()
+        && fields.get(LENS_NO_ZOOM_OUT_KEY) == Some(&Value::Bool(true))
+    {
+        fields.remove(LENS_NO_ZOOM_OUT_KEY);
+    }
+    hashed
+}
 fn edits(mut metadata: Value) -> Value {
     metadata.as_object_mut().unwrap().remove("denoise");
     metadata.as_object_mut().unwrap().remove("stack");
@@ -323,6 +334,12 @@ fn edit_hash(metadata: &Value) -> String {
     value.as_object_mut().unwrap().remove("exif_stamp");
     for key in crate::metadata::sidecar::SIDECAR_OWNED_FIELDS {
         value.as_object_mut().unwrap().remove(key);
+    }
+    if value.get("version").is_some() {
+        value["version"] = 1.into();
+    }
+    if let Some(adjustments) = value.get_mut("adjustments") {
+        *adjustments = hashed_adjustments(adjustments);
     }
     hash_value(&value)
 }
@@ -427,7 +444,7 @@ fn rendered_snapshot(
     } else {
         None
     };
-    let identity = json!({"version":1,"adjustments":hash_value(&adjustments),"assets":assets});
+    let identity = json!({"version":1,"adjustments":hash_value(&hashed_adjustments(&adjustments)),"assets":assets});
     Ok(RecipeSnapshot {
         adjustments,
         identity,

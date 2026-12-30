@@ -2207,6 +2207,7 @@ impl Engine {
                     shutter,
                     steady: None,
                     keep: Vec::new(),
+                    consensus: false,
                 };
                 let denoise_look = !clip.freeze
                     && look

@@ -207,6 +207,7 @@ pub(super) fn write_photo(
 ) -> bool {
     let written = since.write(path, |path| {
         let (source, sidecar) = parse_virtual_path(path);
+        crate::metadata::xmp::adopt_changes(&source, &sidecar);
         crate::metadata::sidecar::update_sidecar(&sidecar, &source, update).map_err(text)?;
         crate::metadata::xmp::schedule_keyword_rewrite(&source, &sidecar);
         Ok(())

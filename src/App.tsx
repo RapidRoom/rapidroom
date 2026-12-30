@@ -77,6 +77,7 @@ import {
   DEFAULT_PANEL_WIDTH,
   isPortraitLayout,
   MAX_PANEL_WIDTH,
+  MIN_RIGHT_PANEL_WIDTH,
   MAX_TIMELINE_SHARE,
   defaultTimelineHeight,
   getReopenedPanelWidth,
@@ -568,6 +569,7 @@ function App() {
   );
 
   const {
+    handleCancelMergeSave,
     handleMergeSettingsChange,
     handleSaveCollage,
     handleSaveMerge,
@@ -743,7 +745,7 @@ function App() {
         if (w < 200) {
           setUI((state) => ({ uiVisibility: { ...state.uiVisibility, rightPanel: false } }));
         } else {
-          w = Math.min(w, MAX_PANEL_WIDTH);
+          w = Math.min(Math.max(w, MIN_RIGHT_PANEL_WIDTH), MAX_PANEL_WIDTH);
           setUI((state) => ({
             rightPanelWidth: Math.round(w),
             uiVisibility: { ...state.uiVisibility, rightPanel: true },
@@ -1413,6 +1415,7 @@ function App() {
           handleRate={handleRate}
           executeDelete={executeDelete}
           handleImageSelect={handleImageSelect}
+          handleCancelMergeSave={handleCancelMergeSave}
           handleMergeSettingsChange={handleMergeSettingsChange}
           handleSaveMerge={handleSaveMerge}
           handleStartMerge={handleStartMerge}

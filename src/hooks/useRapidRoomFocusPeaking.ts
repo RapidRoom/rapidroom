@@ -21,6 +21,7 @@ const FOCUS_MAP_WARP_KEYS = [
   'lensDistortionParams',
   'lensMaker',
   'lensModel',
+  'lensNoZoomOut',
   'lensTcaAmount',
   'lensTcaEnabled',
   'lensVignetteAmount',

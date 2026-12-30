@@ -400,10 +400,7 @@
         "unfavorite": "Odebrat z oblíbených"
       },
       "xmpExportLimited": "XMP uloženo. Tato nastavení zůstávají zachována pouze pro RapidRoom: {{keys}}. V Lightroomu se vzhled může lišit.",
-      "xmpSaved": "Předvolba XMP uložena",
-      "types": {
-        "preset": "Předvolba"
-      }
+      "xmpSaved": "Předvolba XMP uložena"
     },
     "referenceView": {
       "chooseHint": "Kliknutím na fotku ve filmovém pásu ji použijete jako referenci.",
@@ -1503,8 +1500,8 @@
   },
   "masks": {
     "types": {
-      "liquify": "Zkapal\u00adnění",
-      "polygon": "Mnoho\u00adúhelník"
+      "liquify": "Zkapal­nění",
+      "polygon": "Mnoho­úhelník"
     }
   },
   "printProof": {

@@ -44,7 +44,7 @@ async function mountAiMasking() {
 
 function openPhoto(path: string, parameters: Record<string, unknown>) {
   useEditorStore.setState({
-    selectedImage: { path } as SelectedImage,
+    selectedImage: { path, isReady: true } as SelectedImage,
     adjustments: {
       masks: [
         {

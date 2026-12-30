@@ -79,25 +79,6 @@ pub fn expand_copyright_year(value: String, capture_year: Option<i32>) -> String
     }
 }
 
-pub fn set_iso(
-    metadata: &mut Metadata,
-    iso: u32,
-    sensitivity_type: Option<u16>,
-    recommended_exposure_index: Option<u32>,
-) {
-    let effective = recommended_exposure_index.unwrap_or(iso);
-    metadata.set_tag(ExifTag::ISO(vec![effective.min(u16::MAX as u32) as u16]));
-    if let Some(sensitivity_type) = sensitivity_type {
-        metadata.set_tag(ExifTag::SensitivityType(vec![sensitivity_type]));
-    }
-    if effective > u16::MAX as u32 || recommended_exposure_index.is_some() {
-        metadata.set_tag(ExifTag::RecommendedExposureIndex(vec![effective]));
-    }
-    if iso > u16::MAX as u32 {
-        metadata.set_tag(ExifTag::ISOSpeed(vec![iso]));
-    }
-}
-
 pub fn build_minimal_export_xmp(xmp: &ExportXmp, source_xmp: Option<&str>) -> Option<String> {
     build_export_xmp_with_merge(xmp, source_xmp, false)
 }

@@ -30,11 +30,14 @@ pub(super) struct PendingSave {
 pub struct MergeSlot {
     pub(super) session: Option<Box<dyn MergeSession>>,
     pub(super) pending: Option<PendingSave>,
+    /// Goes up when the merge is discarded or replaced. A cancelled save comes back only without that.
+    pub(super) discards: u64,
 }
 impl MergeSlot {
     pub fn clear(&mut self) {
         self.session = None;
         self.pending = None;
+        self.discards += 1;
     }
 }
 pub(super) fn probe_destination(directory: &Path) -> Result<(), String> {
@@ -67,10 +70,7 @@ pub(super) fn render_and_save_merge_with_limit(
     destination: Option<&Path>,
     pending_limit: usize,
 ) -> Result<String, String> {
-    let MergeSlot {
-        mut session,
-        mut pending,
-    } = {
+    let (mut session, mut pending, discards) = {
         let mut guard = slot.lock().unwrap();
         if (context.cancelled)() {
             return Err(CANCELLED.into());
@@ -78,7 +78,7 @@ pub(super) fn render_and_save_merge_with_limit(
         if guard.session.is_none() && guard.pending.is_none() {
             return Err("The merge is no longer available to save.".into());
         }
-        std::mem::take(&mut *guard)
+        (guard.session.take(), guard.pending.take(), guard.discards)
     };
 
     let result = save_merge_step(
@@ -91,8 +91,9 @@ pub(super) fn render_and_save_merge_with_limit(
     );
     if result.is_err() {
         let mut guard = slot.lock().unwrap();
-        if !(context.cancelled)() {
-            *guard = MergeSlot { session, pending };
+        if guard.discards == discards {
+            guard.session = session;
+            guard.pending = pending;
         }
     }
     result
@@ -149,9 +150,7 @@ pub(super) fn save_merge_step(
             .as_mut()
             .ok_or("The merge is no longer available to save.")?;
         let output = session.render(settings, context)?;
-        if (context.cancelled)() {
-            return Err(CANCELLED.into());
-        }
+        context.ensure_active()?;
         context.report("Saving...");
         *pending = Some(PendingSave {
             settings: settings.clone(),
@@ -166,6 +165,12 @@ pub(super) fn save_merge_step(
     else {
         unreachable!("a pending save is either published or rendered here")
     };
+    if (context.cancelled)() {
+        if prepared.size_bytes() > pending_limit {
+            *pending = None;
+        }
+        return Err(CANCELLED.into());
+    }
     let path = match publish_output(prepared, destination) {
         Ok(path) => path,
         Err(error) => {

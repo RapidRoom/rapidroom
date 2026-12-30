@@ -316,7 +316,6 @@
       "params": {
         "intensity": "強度",
         "pressure": "筆圧",
-        "tolerance": "許容値",
         "centerX": "中心 X",
         "centerY": "中心 Y",
         "radiusX": "半径 X",
@@ -1235,11 +1234,6 @@
       "onHover": "ホバー時",
       "shootingInfo": "エディターと選別で撮影情報を表示",
       "shootingInfoDesc": "各写真の上に、レンズ、焦点距離、絞り値、シャッタースピード、ISO を表示します。長いレンズ名から先に省略されます。"
-    },
-    "controls": {
-      "modes": {
-        "trackpad": "タッチパッド"
-      }
     },
     "library": {
       "lightroom": {

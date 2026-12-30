@@ -1318,26 +1318,23 @@
       "transition_one": "Змінити перехід",
       "transition_other": "Змінити перехід"
     },
-    "export": {
-      "fps": "{{fps}} к/с"
-    },
     "gpuRenderer": {
       "message": "Для відеомонтажу потрібен {{setting}}. Увімкніть його в {{settings}} › {{category}} і перезапустіть RapidRoom."
     },
     "inspector": {
       "types": {
-        "adjustment": "Коригу\u00adвальний шар"
+        "adjustment": "Коригу­вальний шар"
       }
     },
     "mixer": {
       "shortTerm": "Коротка"
     },
     "timeline": {
-      "adjustmentLayer": "Коригу\u00adвальний шар",
+      "adjustmentLayer": "Коригу­вальний шар",
       "main": "V1"
     },
     "transitions": {
-      "push": "Виштов\u00adхування"
+      "push": "Виштов­хування"
     }
   },
   "history": {
@@ -1509,8 +1506,8 @@
       "all": "Все фото",
       "clone": "Штамп",
       "heal": "Лікування",
-      "polygon": "Багато\u00adкутник",
-      "rectangle": "Прямо\u00adкутник"
+      "polygon": "Багато­кутник",
+      "rectangle": "Прямо­кутник"
     }
   },
   "printProof": {

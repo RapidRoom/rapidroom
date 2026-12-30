@@ -26,8 +26,11 @@ pub(crate) fn ort_library_path(
 /// The WebGPU plugin offers a device even without Vulkan, and would run on a software driver (llvmpipe),
 /// which is several times slower than ONNX Runtime's CPU provider. `WGPU_BACKEND` counts: the app
 /// sets it to `gl` when the Vulkan driver is unusable.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) fn hardware_vulkan_adapter() -> bool {
+    if cfg!(target_os = "macos") {
+        return true;
+    }
     let instance =
         wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN))

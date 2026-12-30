@@ -834,7 +834,7 @@
       "close": "Schließen",
       "denoised": "Entrauscht",
       "denoisingProgress": "Entrauschen in Arbeit",
-      "description": "Entfernen Sie Rauschen aus Ihrem Bild mithilfe von KI-gestütztem oder traditionellem Entrauschen.",
+      "description": "Entferne Rauschen aus deinem Bild mithilfe von KI-gestütztem oder traditionellem Entrauschen.",
       "downloadingText": "Wird heruntergeladen {{status}}...",
       "fewerMethods": "Weniger Methoden",
       "gpuWarningTooltip": "NIND Entrauschen unterstützt noch keine GPU-Beschleunigung aufgrund von Abhängigkeiten.",
@@ -1105,20 +1105,20 @@
       "clearAiDenoiseDesc": "Löscht die zwischengespeicherten KI-Entrauschen-Ergebnisse ({{size}}). Bilder mit aktiviertem KI-Entrauschen berechnen es beim nächsten Öffnen neu.",
       "clearSidecars": "Alle Begleitdateien löschen",
       "clearSidecarsButton": "Löschen",
-      "clearSidecarsDesc": "Dies löscht alle .rrdata-Dateien (die Ihre Bearbeitungen enthalten) in Ihren Stammordnern:",
+      "clearSidecarsDesc": "Dies löscht alle .rrdata-Dateien (die deine Bearbeitungen enthalten) in deinen Stammordnern:",
       "clearThumbnail": "Miniaturbild-Cache löschen",
       "clearThumbnailButton": "Löschen",
       "clearThumbnailDesc": "Dies löscht alle zwischengespeicherten Miniaturbilder. Sie werden beim Durchsuchen der Bibliothek automatisch neu generiert.",
       "loading": "Wird geladen...",
       "logs": "Anwendungsprotokolle anzeigen",
       "logsButton": "Öffnen",
-      "logsDesc": "Zeigen Sie die Protokolldatei der Anwendung zur Fehlerbehebung an. Das Protokoll befindet sich unter:",
+      "logsDesc": "Zeige die Protokolldatei der Anwendung zur Fehlerbehebung an. Das Protokoll befindet sich unter:",
       "modals": {
-        "searchIndexMessage": "Möchten Sie den Suchindex wirklich löschen?\n\nDer Index jedes Ordners wird beim nächsten Öffnen im Hintergrund neu aufgebaut.",
+        "searchIndexMessage": "Möchtest du den Suchindex wirklich löschen?\n\nDer Index jedes Ordners wird beim nächsten Öffnen im Hintergrund neu aufgebaut.",
         "confirmCacheTitle": "Cache löschen bestätigen",
         "confirmClearCache": "Cache löschen",
         "offlineSnapshotsMessage": "Zwischengespeicherte Ordnerlisten und Metadaten leeren? Fotos und Begleitdateien sind nicht betroffen.",
-        "immichExportsMessage": "Möchten Sie die aufbewahrten Immich-Exporte wirklich löschen?\n\nDas sind Exporte, die nicht hochgeladen werden konnten. Danach lassen sie sich nicht mehr wiederherstellen."
+        "immichExportsMessage": "Möchtest du die aufbewahrten Immich-Exporte wirklich löschen?\n\nDas sind Exporte, die nicht hochgeladen werden konnten. Danach lassen sie sich nicht mehr wiederherstellen."
       },
       "resetLayoutButton": "Layout zurücksetzen",
       "statuses": {
@@ -1129,10 +1129,7 @@
         "deleting": "Begleitdateien werden gelöscht, bitte warten...",
         "failedToGetPath": "Protokolldateipfad konnte nicht abgerufen werden.",
         "processing": "Wird verarbeitet...",
-        "resettingLayout": "Arbeitsbereich wird zurückgesetzt...",
-        "sidecarSuccess": "{{count}} Begleitdateien erfolgreich gelöscht.",
-        "sidecarSuccess_one": "{{count}} Begleitdatei erfolgreich gelöscht.",
-        "sidecarSuccess_other": "{{count}} Begleitdateien erfolgreich gelöscht."
+        "resettingLayout": "Arbeitsbereich wird zurückgesetzt..."
       },
       "storage": {
         "searchIndex": "Suchindex",
@@ -1240,7 +1237,6 @@
         "baselineExposureDesc": "Wendet eine feste Aufhellung auf ältere Bearbeitungen mit Basisbelichtung an. Neue und zurückgesetzte RAW-Bearbeitungen verwenden stattdessen die Belichtungskorrektur der Kamera oder des DNG.",
         "enableAutoLensCorrection": "Automatische Objektivkorrektur standardmäßig verwenden"
       },
-      "highDpi": "High-DPI-Rendering",
       "ffmpegDesc": "Dekodiert und kodiert Video und Audio. RapidRoom bringt eine eigene Kopie mit.",
       "renderScaleHalf": "0.50x (Halb)",
       "renderScaleNative": "1.0x (Nativ)",
@@ -1248,9 +1244,9 @@
     },
     "tagging": {
       "clearAiTagsButton": "Löschen",
-      "clearAiTagsDesc": "Dies entfernt alle KI-generierten Tags aus Ihren .rrdata-Dateien. Benutzerdefinierte Tags bleiben erhalten.",
+      "clearAiTagsDesc": "Dies entfernt alle KI-generierten Tags aus deinen .rrdata-Dateien. Benutzerdefinierte Tags bleiben erhalten.",
       "clearAiTagsTitle": "KI-Tags löschen",
-      "clearAllTagsDesc": "Dies entfernt alle KI-generierten und benutzerdefinierten Tags aus Ihren .rrdata-Dateien. Farbmarkierungen bleiben erhalten.",
+      "clearAllTagsDesc": "Dies entfernt alle KI-generierten und benutzerdefinierten Tags aus deinen .rrdata-Dateien. Farbmarkierungen bleiben erhalten.",
       "clearAllTagsTitle": "Alle Tags löschen",
       "maxAiTags": "Maximale KI-Tags",
       "maxAiTagsDesc": "Wie viele Tags die KI-Verschlagwortung einem Foto höchstens gibt."
@@ -1338,7 +1334,7 @@
       "highCut": "Tiefpass",
       "lowCut": "Hochpass",
       "types": {
-        "adjustment": "Einstel\u00adlungs\u00adebene"
+        "adjustment": "Einstel­lungs­ebene"
       }
     },
     "reframe": {
@@ -1351,13 +1347,13 @@
       "fromFrame": "Frame als Vorschaubild"
     },
     "timeline": {
-      "adjustmentLayer": "Einstel\u00adlungs\u00adebene",
+      "adjustmentLayer": "Einstel­lungs­ebene",
       "main": "V1"
     },
     "transitions": {
-      "dipToBlack": "Schwarz\u00adblende",
-      "lumaFade": "Luma-Über\u00adblendung",
-      "shake": "Erschüt\u00adterung"
+      "dipToBlack": "Schwarz­blende",
+      "lumaFade": "Luma-Über­blendung",
+      "shake": "Erschüt­terung"
     }
   },
   "ui": {
@@ -1417,8 +1413,8 @@
   },
   "masks": {
     "types": {
-      "foreground": "Vorder\u00adgrund",
-      "liquify": "Verflüs\u00adsigen",
+      "foreground": "Vorder­grund",
+      "liquify": "Verflüs­sigen",
       "pen": "Stift",
       "polygon": "Polygon",
       "retouch": "Retusche"

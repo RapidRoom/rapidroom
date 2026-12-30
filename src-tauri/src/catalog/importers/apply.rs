@@ -27,6 +27,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 const BASES_DIR: &str = "imports";
+const DEVELOP_TAG: &str = "absolute-white-balance";
 static IMPORTING: Mutex<()> = Mutex::new(());
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -238,7 +239,7 @@ impl Ctx {
             develop: image
                 .develop
                 .as_deref()
-                .map(|text| hash_hex(text)[..16].to_string()),
+                .map(|text| hash_hex(&format!("{DEVELOP_TAG}:{text}"))[..16].to_string()),
             develop_text: image.develop_text.clone(),
         }
     }
@@ -339,14 +340,20 @@ fn merge_values(
     count
 }
 
-/// Imports from before `develop_text` was recorded only compare `develop`.
+/// With `develop_text`, our own converter made the edit, and only another edit in Lightroom counts.
+/// Imports from before that compare `develop`, so `DEVELOP_TAG` repairs their white balance once.
 fn develop_changed(old: &Values, new: &Values) -> bool {
-    old.develop != new.develop || old.develop_text.is_some() && old.develop_text != new.develop_text
+    if old.develop_text.is_some() {
+        old.develop_text != new.develop_text
+    } else {
+        old.develop != new.develop
+    }
 }
 
 fn values_changed(old: &Values, mut new: Values) -> bool {
-    if old.develop_text.is_none() {
-        new.develop_text = None;
+    if !develop_changed(old, &new) {
+        new.develop = old.develop.clone();
+        new.develop_text = old.develop_text.clone();
     }
     *old != new
 }
@@ -383,6 +390,7 @@ fn apply_develop(
     let Value::Object(mut fields) = preset.adjustments else {
         return false;
     };
+    fields.extend(super::lightroom::develop_white_balance(text));
     let settings = crate::catalog::index::current_settings();
     if let Some((size, exif)) = crate::decode::image_loader::still_frame(source, &settings)
         && let Some(geometry) =
@@ -477,6 +485,13 @@ fn sync_photo(
     let planned = rapidroom_keep::merge(work, ctx.use_app_values, source, &mut probe, paths);
     let develops = develop.is_some() && wants_develop(&work.values, base, &probe, source);
     let carried = base.and_then(|b| b.applied.clone());
+    let mut values = work.values.clone();
+    if !ctx.start_from_edits
+        && let Some(base) = base
+    {
+        values.develop = base.values.develop.clone();
+        values.develop_text = base.values.develop_text.clone();
+    }
 
     if planned == 0 && !develops && (existing || tag.is_none()) {
         return Ok(Done {
@@ -484,7 +499,7 @@ fn sync_photo(
             path: source.to_path_buf(),
             record,
             base: PhotoBase {
-                values: work.values.clone(),
+                values,
                 applied: carried,
                 kept: rapidroom_keep::kept(work, ctx, source, &probe),
             },
@@ -526,7 +541,7 @@ fn sync_photo(
         path: source.to_path_buf(),
         record,
         base: PhotoBase {
-            values: work.values.clone(),
+            values,
             applied: if developed {
                 Some(adjustments_hash(&written.adjustments))
             } else {
