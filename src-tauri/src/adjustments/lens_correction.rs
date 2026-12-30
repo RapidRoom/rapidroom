@@ -13,7 +13,8 @@ use rawler::dng::opcodes::{FixVignetteRadial, GainMap as DngGainMap, Opcode, War
 use rawler::imgop::Dim2;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
 #[cfg(not(target_os = "android"))]
 use std::fs;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -255,6 +256,14 @@ fn compact_name(name: &str) -> impl Iterator<Item = char> {
     name.chars()
         .filter(|c| !c.is_whitespace())
         .map(|c| c.to_ascii_lowercase())
+}
+
+fn name_words(name: &str) -> HashSet<String> {
+    name.to_lowercase()
+        .split(|c: char| c.is_whitespace() || "/()".contains(c))
+        .filter(|word| !word.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 pub(crate) fn any_name_matches(names: &[MultiName], needle: &str) -> bool {
@@ -738,6 +747,26 @@ impl LensDatabase {
         .or_else(|| best(false, self.lenses.iter().collect()))
     }
 
+    fn lens_by_words(&self, model: &str, camera_crop: Option<f32>) -> Option<&Lens> {
+        let wanted = name_words(model);
+        self.lenses
+            .iter()
+            .filter_map(|lens| {
+                let crop = crop_score(lens.calibration_crop(), camera_crop)?;
+                let extra_words = [lens.get_full_model_name(), lens.get_canonical_model_name()]
+                    .iter()
+                    .map(|name| name_words(name))
+                    .filter(|words| {
+                        wanted.is_subset(words) && words.contains("+") == wanted.contains("+")
+                    })
+                    .map(|words| words.len() - wanted.len())
+                    .min()?;
+                Some(((extra_words, Reverse(crop)), lens))
+            })
+            .min_by_key(|(rank, _)| *rank)
+            .map(|(_, lens)| lens)
+    }
+
     fn detect_lens(
         &self,
         shot: &Shot,
@@ -746,7 +775,14 @@ impl LensDatabase {
     ) -> Option<&Lens> {
         names
             .is_lens_name(&shot.lens_model)
-            .then(|| self.lens_by_fuzzy_model(&shot.make, &shot.lens_model, camera_crop))
+            .then(|| {
+                self.lens_by_fuzzy_model(&shot.make, &shot.lens_model, camera_crop)
+                    .or_else(|| {
+                        (names == LensNames::Current)
+                            .then(|| self.lens_by_words(&shot.lens_model, camera_crop))
+                            .flatten()
+                    })
+            })
             .flatten()
             .or_else(|| self.lens_on_camera_mount(&shot.make, &shot.model, names))
     }
