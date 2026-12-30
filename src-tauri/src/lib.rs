@@ -127,7 +127,7 @@ pub fn run() {
     #[cfg(target_os = "linux")]
     force_c_numeric_locale();
 
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args = rapidroom::cli::prepare(std::env::args().skip(1).collect());
     rapidroom::launch::handle_cli(&args);
     let _ = rayon::ThreadPoolBuilder::new()
         .stack_size(8 * 1024 * 1024)
@@ -177,6 +177,7 @@ pub fn run() {
                 }
 
                 let forwarded_args = argv.get(1..).unwrap_or(&[]);
+                let forwarded_args = &rapidroom::cli::forwarded(forwarded_args, &cwd);
                 emit_launch_request(
                     app,
                     resolve_gui_launch_paths(

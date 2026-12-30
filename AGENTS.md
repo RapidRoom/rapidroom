@@ -68,7 +68,7 @@ Every line RapidRoom adds inside a file shared with upstream makes the next upst
 - **Don't change the app identifier** (`io.github.CyberTimon.RapidRAW` in `tauri.conf.json`). It keeps existing users' settings.
 - **Don't bundle model weights in packages.** A new model needs its licence and notice in `src-tauri/resources/licenses/`.
 - **Don't add new network connections or telemetry** without an issue labelled `network-privacy` and a maintainer's OK.
-- **Don't pipe RapidRAW's CLI output through `head`**, and don't call it with unknown flags. RapidRAW has no `--help`; unknown arguments open the GUI.
+- **Don't pipe RapidRAW's CLI output through `head`**, and don't call it with unknown flags. `rapidroom --help` lists the command line (`src-tauri/src/rapidroom/cli.rs`); releases up to 2.8 have no `--help` or `--version`, and there unknown arguments open the GUI with the user's profile.
 
 ## Useful context
 
