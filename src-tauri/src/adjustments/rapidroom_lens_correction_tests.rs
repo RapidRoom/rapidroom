@@ -229,3 +229,45 @@ fn embedded_distortion_joins_a_lensfun_lateral_ca_without_changing_either() {
     let none = LensProfile::default();
     assert!(with_embedded_distortion(&none, &none).is_none());
 }
+
+/// Edits from 2.9 and before keep their picture, so only new edits find these lenses.
+#[test]
+fn only_new_edits_find_a_lens_whose_words_are_in_another_order() {
+    let db = load_bundled_db();
+    let found = |make: &str, model: &str, lens: &str, edit: serde_json::Value| {
+        let exif = HashMap::from([
+            ("Make".to_string(), make.to_string()),
+            ("Model".to_string(), model.to_string()),
+            ("LensModel".to_string(), lens.to_string()),
+            ("FocalLength".to_string(), "35 mm".to_string()),
+        ]);
+        lens_identity_from_exif(&db, &exif, &edit)
+    };
+    let auto = |version: u64| serde_json::json!({ "lensCorrectionMode": "auto", "cameraLensCorrectionVersion": version });
+    for (make, model, lens, range) in [
+        ("SONY", "ILCE-6400", "E 17-70mm F2.8 B070", "17-70mm"),
+        (
+            "NIKON CORPORATION",
+            "NIKON D7100",
+            "AF-S DX VR Zoom-Nikkor 18-105mm f/3.5-5.6G ED",
+            "18-105mm",
+        ),
+    ] {
+        for version in 0..=2 {
+            assert_eq!(found(make, model, lens, auto(version)), None, "{lens}");
+        }
+        let (_, name) = found(make, model, lens, auto(3)).expect(lens);
+        assert!(name.contains(range), "{lens}: {name}");
+    }
+    // A lens that was found before stays the same one.
+    let known = |version| {
+        found(
+            "SONY",
+            "ILCE-7CM2",
+            "20-200mm F3.5-6.3 DG | Contemporary 025",
+            auto(version),
+        )
+    };
+    assert!(known(2).is_some());
+    assert_eq!(known(2), known(3));
+}

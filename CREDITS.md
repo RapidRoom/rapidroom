@@ -22,6 +22,8 @@ Folders with numbers in their names are sorted as numbers (issue #1039) with [Sh
 
 The Curves grid and reference lines on the light theme (issue #1041) use [WilliamGiorno's change](https://github.com/CyberTimon/RapidRAW/commit/aded5ad68be233c6829453b4d6d742c389cb7de6), an upstream pull request that was still open.
 
+Auto lens correction finds a lens whose name has its words in another order (issue #1103) with [Shiktary's change](https://github.com/CyberTimon/RapidRAW/commit/cc91ba147f3084db1f637d0f97259b92051eaab4), an upstream pull request that was still open.
+
 ## Upstream
 
 - **[RapidRAW](https://github.com/CyberTimon/RapidRAW)** by Timon Käch ([@CyberTimon](https://github.com/CyberTimon)) and its contributors. This is the base of everything here.

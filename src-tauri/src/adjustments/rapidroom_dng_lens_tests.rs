@@ -104,6 +104,11 @@ fn only_new_edits_use_the_corrections_inside_a_dng_and_masks_follow_a_reselected
     let new = get_geometry_params_from_json(path, &auto(Some(2)));
     let profile = new.lens.as_ref().expect("the DNG's own profile");
     assert!(profile.distortion.is_some() && profile.gain_map.is_some());
+    let newest = get_geometry_params_from_json(path, &auto(Some(3)));
+    assert_eq!(
+        newest.lens.as_ref().map(|lens| lens.distortion),
+        Some(profile.distortion)
+    );
 
     // The mask of a 2.6 edit stays; choosing Auto again moves it with the picture.
     let mut edit = auto(Some(1));
@@ -141,7 +146,8 @@ fn an_edit_from_2_6_keeps_the_lensfun_matches_of_2_6() {
         lens_identity_from_exif(&db, &exif, &auto(version))
     };
     let known = identity("GFX100RF", Some(1)).expect("2.6 knew this spelling");
-    assert_eq!(identity("GFX 100RF", Some(2)), Some(known));
+    assert_eq!(identity("GFX 100RF", Some(2)), Some(known.clone()));
+    assert_eq!(identity("GFX 100RF", Some(3)), Some(known));
     for version in [None, Some(0), Some(1)] {
         assert_eq!(identity("GFX 100RF", version), None, "{version:?}");
     }

@@ -1,0 +1,13 @@
+{
+  "id": "lens-word-order-1103",
+  "title": "Auto lens correction finds lenses whose name has its words in another order",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["Shiktary", "yojen7"],
+  "source": "CyberTimon/RapidRAW#2685 (open upstream pull request)",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/cc91ba147f3084db1f637d0f97259b92051eaab4"],
+  "upstream_issues": ["CyberTimon/RapidRAW#2544"],
+  "upstream_prs": ["CyberTimon/RapidRAW#2685"],
+  "rendering_change": true,
+  "notes": "For example the Tamron 17-70mm on Sony and the Nikon 18-105mm. Only new edits find these lenses (version 3 of the Auto lens policy); edits from 2.9 and before keep their picture."
+}
