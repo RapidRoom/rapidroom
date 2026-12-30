@@ -22,6 +22,7 @@ import {
   MotionBlurType,
   areSectionPropsEqual,
 } from '../../utils/adjustments';
+import { waitForLibraryUndo } from '../../utils/rapidroom/resultsWait';
 import Dropdown from '../ui/Dropdown';
 import SegmentedControl from '../ui/SegmentedControl';
 import LUTControl from './LUTControl';
@@ -266,6 +267,7 @@ function EffectsPanel({
         imagePath,
         jsAdjustments: imageLevel ? useEditorStore.getState().adjustments : adjustments,
       });
+      await waitForLibraryUndo();
       if (!isCurrent() || result.imagePath !== imagePath) return;
       // The motion blur depth map lives in the image adjustments even when the panel edits a mask.
       const setMap = imageLevel ? setImageAdjustments : setAdjustments;

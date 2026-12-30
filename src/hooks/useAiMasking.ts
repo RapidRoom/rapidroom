@@ -14,6 +14,7 @@ import { prepareEditorDraftsForBatch } from '../utils/editorAutosave';
 import { followPhoto, queuePhotosWrite } from '../utils/photoWriteQueue';
 import { beginAiCompletion, landInAskingStep } from '../utils/savedHistory';
 import { replaceStep } from '../utils/rapidroom/replaceStep';
+import { waitForLibraryUndo } from '../utils/rapidroom/resultsWait';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { Invokes } from '../types/invokes';
 import { findStampSource, photoEditorImage, prepareClipMaps, videoKind } from '../store/videoIntegration';
@@ -134,6 +135,7 @@ export function useAiMasking() {
 
       try {
         const picked = await findStampSource(patch, sourceVariant);
+        await waitForLibraryUndo();
         const keepsSource = (sm: SubMask) =>
           sm.id === subMaskId &&
           sm.parameters?.sourceX === previous?.sourceX &&
@@ -240,6 +242,7 @@ export function useAiMasking() {
           token: token || null,
           taskId: patchId,
         });
+        await waitForLibraryUndo();
 
         const name = mode !== 'generative' ? 'Inpaint' : prompt.trim();
         const result = { patchData: JSON.parse(newPatchDataJson), ...(name && { name }) };
@@ -337,6 +340,7 @@ export function useAiMasking() {
         taskId: subMaskId,
         ...args,
       });
+      await waitForLibraryUndo();
 
       let isApplied = false;
       const matches = (sm: SubMask) => sm.id === subMaskId && isCurrent(sm);
