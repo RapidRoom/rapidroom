@@ -212,7 +212,7 @@ export const DEFAULT_MERGE_SETTINGS: MergeSettingsByKind = {
   },
   hdr: {
     autoCrop: true,
-    deghost: 'medium',
+    deghost: 'high',
   },
   focusStack: {
     autoCrop: true,
