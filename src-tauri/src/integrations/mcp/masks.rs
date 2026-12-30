@@ -383,6 +383,14 @@ fn parameters_schema(kind: &str) -> Value {
             for key in ["minDepth", "maxDepth", "minFade", "maxFade"] {
                 p.insert(key.into(), number(0.0, 100.0, "Depth/fade percent."));
             }
+            p.insert(
+                "uniformRange".into(),
+                json!({"type":"boolean","description":"Select the whole depth range evenly; new panel masks set it, older masks keep their look without it."}),
+            );
+            p.insert(
+                "maskScale".into(),
+                json!({"type":"number","exclusiveMinimum":0,"description":"Size of the stored depth map relative to the photo; written by the app. Leave it as read."}),
+            );
         }
         "ai-text" => {
             p.insert(
@@ -1246,6 +1254,7 @@ mod tests {
                     max_fade: 15.0,
                     feather: 10.0,
                     mask_data_base64: png.clone(),
+                    mask_scale: Some(0.5),
                     rotation,
                     flip_horizontal,
                     flip_vertical,

@@ -79,7 +79,14 @@ beforeEach(async () => {
     return { restored: [], skipped: 0, failed: [] };
   });
   useLibraryStore.setState({ currentFolderPath: '/shots' });
-  useTetheringStore.setState({ autoApplyPreset: null, selfTimer: 0, isConnected: true, cameras: ['Fake'], isCapturing: false, autoOpenCaptured: false });
+  useTetheringStore.setState({
+    autoApplyPreset: null,
+    selfTimer: 0,
+    isConnected: true,
+    cameras: ['Fake'],
+    isCapturing: false,
+    autoOpenCaptured: false,
+  });
 
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
