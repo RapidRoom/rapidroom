@@ -68,3 +68,61 @@ fn guides_are_straight_however_the_camera_was_held() {
         }
     }
 }
+
+/// A camera that looked up and was not quite level, with both uprights and both ledges marked.
+fn tall_building() -> [GuideLine; 4] {
+    use GuideOrientation::{Horizontal, Vertical};
+    [
+        (Vertical, (-3.0, -2.0), (-3.0, 2.0)),
+        (Vertical, (3.0, -2.0), (3.0, 2.0)),
+        (Horizontal, (-3.0, -2.0), (3.0, -2.0)),
+        (Horizontal, (-3.0, 2.0), (3.0, 2.0)),
+    ]
+    .map(|(orientation, a, b)| GuideLine {
+        id: String::new(),
+        orientation,
+        p1: seen(a.0, a.1, [0.0, 12.0, 3.0]),
+        p2: seen(b.0, b.1, [0.0, 12.0, 3.0]),
+    })
+}
+
+#[test]
+fn full_strength_is_the_old_result_to_the_last_bit() {
+    let lines = tall_building();
+    for guides in [&lines[..2], &lines[2..], &lines[..3], &lines[..]] {
+        let old = compute_guided_homography(guides, WIDTH, HEIGHT).unwrap();
+        for percent in [None, Some(100.0), Some(250.0)] {
+            let new =
+                compute_guided_homography_at(guides, WIDTH, HEIGHT, strength_factor(percent))
+                    .unwrap();
+            assert_eq!(
+                old.forward_h.map(|row| row.map(f64::to_bits)),
+                new.forward_h.map(|row| row.map(f64::to_bits)),
+                "{percent:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn less_strength_keeps_a_lean_and_a_level_picture() {
+    let lines = tall_building();
+    let guides = &lines[..3];
+    let lean = |strength: f64| {
+        let h = compute_guided_homography_at(guides, WIDTH, HEIGHT, strength)
+            .unwrap()
+            .forward_h;
+        // The uprights converge by the difference of their angles.
+        let spread = (degrees_off(&h, &guides[0]) - degrees_off(&h, &guides[1])).abs();
+        let ledge = degrees_off(&h, &guides[2]).abs();
+        (spread, ledge, h)
+    };
+    let (none, ledge, h) = lean(0.0);
+    assert_eq!([h[2][0], h[2][1]], [0.0, 0.0], "no keystone at 0 %");
+    assert!(none > 5.0, "{none}");
+    assert!(ledge < 0.01, "{ledge}");
+    let (half, ledge, _) = lean(0.5);
+    assert!((none * 0.35..none * 0.65).contains(&half), "{half} of {none}");
+    assert!(ledge < 0.01, "the ledge stays level: {ledge}");
+    assert!(lean(1.0).0 < 0.01);
+}

@@ -74,6 +74,11 @@ interface UserLens {
   model: string;
 }
 
+// Perspective Strength has something to scale once two guides of one direction converge.
+const canLean = (guided: Adjustments['guidedPerspective'] | undefined) =>
+  !!guided?.enabled &&
+  (['vertical', 'horizontal'] as const).some((type) => guided.lines.filter((line) => line.type === type).length === 2);
+
 export default function CropPanel({ section = 'all' }: { section?: 'all' | 'transform' | 'lens' } = {}) {
   const { t } = useTranslation();
   const { showContextMenu } = useContextMenu();
@@ -808,6 +813,23 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
                                   ))}
                                 </div>
                               </div>
+                            )}
+
+                            {canLean(adjustments.guidedPerspective) && (
+                              <Slider
+                                label={t('editor.guided.strength')}
+                                step={1}
+                                value={adjustments.guidedPerspective?.strength ?? 100}
+                                min={0}
+                                max={100}
+                                defaultValue={100}
+                                onChange={(e) =>
+                                  setAdjustments((prev) => ({
+                                    ...prev,
+                                    guidedPerspective: { ...prev.guidedPerspective, strength: Number(e.target.value) },
+                                  }))
+                                }
+                              />
                             )}
                           </div>
                         </div>

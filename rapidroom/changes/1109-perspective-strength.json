@@ -1,0 +1,15 @@
+{
+  "id": "perspective-strength",
+  "title": "Perspective Strength for Guided Perspective",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "Perspective Strength: keep a natural lean in tall buildings (Crop > Guided Perspective).",
+  "notes": "One slider, 0 to 100, for how far Guided Perspective makes converging guides parallel; rotation and level guides stay. 100 and older edits render as before. It appears once two guides of one direction are drawn."
+}

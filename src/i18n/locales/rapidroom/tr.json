@@ -441,6 +441,9 @@
     },
     "toasts": {
       "embeddedPreview": "RapidRoom bu RAW dosyasını çözemedi; bu nedenle kameranın gömülü JPEG önizlemesini görüntülüyor ve düzenliyorsunuz. Gerçek bir RAW dosyasına göre daha düşük kalite ve daha az düzenleme payı bekleyin."
+    },
+    "guided": {
+      "strength": "Perspektif gücü"
     }
   },
   "errorBoundary": {

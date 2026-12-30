@@ -428,6 +428,9 @@
     "pasteSkippedLoading": "Le collage n'a pas été appliqué à la photo encore en cours d'ouverture. Collez à nouveau une fois qu'elle est chargée.",
     "toasts": {
       "embeddedPreview": "RapidRoom n'a pas pu décoder ce fichier RAW : vous voyez et modifiez l'aperçu JPEG intégré de l'appareil. Attendez-vous à une qualité inférieure et à moins de latitude d'édition qu'avec un vrai RAW."
+    },
+    "guided": {
+      "strength": "Intensité de la perspective"
     }
   },
   "errorBoundary": {

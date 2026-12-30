@@ -205,7 +205,8 @@ pub(super) fn tool_definitions() -> Vec<Value> {
             "description": "Calculate the perspective transform and automatic crop for normalized guide lines on the active image. This does not change the edit. Apply the guides with update_adjustments and the guidedPerspective field.",
             "inputSchema": { "type": "object", "additionalProperties": false, "properties": {
                 "imagePath": { "type": "string" },
-                "lines": adjustments::guide_lines_schema(2)
+                "lines": adjustments::guide_lines_schema(2),
+                "strength": { "type": "number", "minimum": 0, "maximum": 100, "default": 100, "description": "Perspective Strength in percent; the edit's guidedPerspective.strength." }
             }, "required": ["imagePath", "lines"] }
         }),
         json!({
@@ -903,6 +904,7 @@ fn calculate_guided_perspective(
             lines,
             width as f64,
             height as f64,
+            arguments.get("strength").and_then(Value::as_f64),
         ),
     )
     .map_err(|error| error.to_string())

@@ -316,6 +316,8 @@ interface GuidedPerspective {
   enabled: boolean;
   lines: GuideLine[];
   autoCrop: boolean;
+  /** Perspective Strength in percent; absent means 100. */
+  strength?: number;
 }
 
 export interface ColorCalibration {
@@ -1058,6 +1060,9 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
         return [...verts, ...hors];
       })(),
       autoCrop: loadedAdjustments.guidedPerspective?.autoCrop ?? true,
+      ...(typeof loadedAdjustments.guidedPerspective?.strength === 'number' && {
+        strength: loadedAdjustments.guidedPerspective.strength,
+      }),
     },
     baselineExposure: loadedAdjustments.baselineExposure ?? false,
     cameraExposureCompensation: loadedAdjustments.cameraExposureCompensation ?? false,
