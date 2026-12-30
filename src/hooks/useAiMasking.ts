@@ -135,7 +135,7 @@ export function useAiMasking() {
 
       try {
         const picked = await findStampSource(patch, sourceVariant);
-        await waitForLibraryUndo();
+        await waitForLibraryUndo(useEditorStore.getState().selectedImage?.path);
         const keepsSource = (sm: SubMask) =>
           sm.id === subMaskId &&
           sm.parameters?.sourceX === previous?.sourceX &&
@@ -242,7 +242,7 @@ export function useAiMasking() {
           token: token || null,
           taskId: patchId,
         });
-        await waitForLibraryUndo();
+        await waitForLibraryUndo(target.path);
 
         const name = mode !== 'generative' ? 'Inpaint' : prompt.trim();
         const result = { patchData: JSON.parse(newPatchDataJson), ...(name && { name }) };
@@ -340,7 +340,7 @@ export function useAiMasking() {
         taskId: subMaskId,
         ...args,
       });
-      await waitForLibraryUndo();
+      await waitForLibraryUndo(target.path);
 
       let isApplied = false;
       const matches = (sm: SubMask) => sm.id === subMaskId && isCurrent(sm);

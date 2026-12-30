@@ -267,7 +267,7 @@ function EffectsPanel({
         imagePath,
         jsAdjustments: imageLevel ? useEditorStore.getState().adjustments : adjustments,
       });
-      await waitForLibraryUndo();
+      await waitForLibraryUndo(imagePath);
       if (!isCurrent() || result.imagePath !== imagePath) return;
       // The motion blur depth map lives in the image adjustments even when the panel edits a mask.
       const setMap = imageLevel ? setImageAdjustments : setAdjustments;

@@ -32,7 +32,7 @@ interface Noted {
   undone: boolean;
 }
 
-const [A, B] = ['/photos/A.ARW', '/photos/B.ARW'];
+const [A, B, C] = ['/photos/A.ARW', '/photos/B.ARW', '/photos/C.ARW'];
 const stores = [useEditorStore, useSettingsStore, useSavedHistoryStore, useUIStore, useLibraryStore].map((store) => {
   const initial = store.getState();
   return () => (store.setState as (state: unknown, replace: true) => void)(initial, true);
@@ -99,7 +99,7 @@ const finishJob = () => {
 beforeEach(async () => {
   vi.useFakeTimers();
   resetTauriMock();
-  disk = { [A]: { ...INITIAL_ADJUSTMENTS }, [B]: { ...INITIAL_ADJUSTMENTS } };
+  disk = { [A]: { ...INITIAL_ADJUSTMENTS }, [B]: { ...INITIAL_ADJUSTMENTS }, [C]: { ...INITIAL_ADJUSTMENTS } };
   histories = {};
   batches = new Map();
   answer = undefined;
@@ -307,4 +307,42 @@ it('a depth map does not come back with an effect that the undo took away', asyn
     void emit('ai-job-result', { path: A, subMasks: {}, maps: { fogDepthMap: 'map' }, noResults: [] });
   });
   expect([editor().adjustments.fogDepthMap, editor().historyIndex, editor().history.length]).toEqual([null, 0, 2]);
+});
+
+it('keeps the depth map that only the motion blur of a mask needs', async () => {
+  const masks = mask().map((container) => ({ ...container, adjustments: { motionBlurDepthEnabled: true } }));
+  await act(async () => actions.setAdjustments({ masks } as unknown as Partial<Adjustments>));
+  await wait();
+  await paste();
+  await during(60, undo, () => {
+    void emit('ai-job-result', { path: A, subMasks: {}, maps: { motionBlurDepthMap: 'map' }, noResults: [] });
+  });
+  expect([editor().adjustments.contrast, editor().adjustments.motionBlurDepthMap]).toEqual([0, 'map']);
+});
+
+it.each([
+  ['ai-denoise-ready', A],
+  ['ai-denoise-error', { path: A, error: 'x' }],
+  ['ai-upscale-ready', A],
+  ['ai-upscale-error', { path: A, error: 'x' }],
+  ['ai-shake-reduction-ready', A],
+  ['ai-shake-reduction-error', { path: A, error: 'x' }],
+])('%s does not bring the paste back', async (name, payload) => {
+  await paste();
+  await during(30, undo, () => void emit(name, payload));
+  expect(everywhere()).toEqual(all(0));
+  expect(disk[B].contrast).toBe(0);
+});
+
+it('does not wait for an undo of other photos that hangs', async () => {
+  useEditorStore.setState({ copiedAdjustments: { contrast: 20 } as Partial<Adjustments> });
+  await act(async () => actions.handlePasteAdjustments([B, C]));
+  await wait();
+  swapMs = [600_000, 0];
+  await act(async () => void undo());
+  await wait();
+  await addMask();
+  await act(async () => answer!());
+  await wait();
+  expect(look(editor().adjustments)).toEqual([0, ['asked']]);
 });

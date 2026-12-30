@@ -116,6 +116,7 @@ const followSwap = async (restored: string[], id: number, undo: boolean, seen: A
   if (image && restored.includes(image.path)) {
     if (!image.isReady) {
       void holdResults(
+        [image.path],
         waitForImageReady(image.path).then((isReady) => (isReady ? followOpenPhoto(image, id, undo) : undefined)),
       ).catch(console.error);
     } else if (useEditorStore.getState().adjustments === seen) {
@@ -196,8 +197,8 @@ export const startBatchEdit = (
     get label() {
       return LABELS[action](count);
     },
-    undo: () => holdResults(step(true)),
-    redo: () => holdResults(step(false)),
+    undo: () => holdResults(paths, step(true)),
+    redo: () => holdResults(paths, step(false)),
   };
   recordLibraryChange(change);
   flushEditorDraftForImage(image);
