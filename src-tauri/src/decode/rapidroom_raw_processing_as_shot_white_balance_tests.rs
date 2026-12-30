@@ -102,3 +102,31 @@ fn sony_cfa_and_original_linear_sensor_coefficients_remain_available() {
     other_linear.make = "Apple".into();
     assert!(as_shot_white_balance_from_raw(&other_linear).is_some());
 }
+
+/// CC0 A7CR S sample: rawler's unity gains against the levels its raw IFD lists.
+#[test]
+fn sony_reduced_rgb_develops_like_the_sensor_data_it_came_from() {
+    let levels = [2688.0, 1024.0, 1024.0, 1636.0];
+    let gains = [levels[0] / 1024.0, 1.0, levels[3] / 1024.0];
+    let mut sensor = sony_metadata(3, [gains[0], gains[1], gains[2], f32::NAN]);
+    sensor.data = RawImageData::Integer([900, 2000, 1100].repeat(4));
+    let mut balanced = sony_metadata(3, [1.0, 1.0, 1.0, f32::NAN]);
+    balanced.data = RawImageData::Integer([2363, 2000, 1757].repeat(4));
+
+    apply_sony_white_balance(&mut balanced, levels);
+
+    assert_eq!(
+        as_shot_white_balance_from_raw(&balanced),
+        as_shot_white_balance_from_raw(&sensor)
+    );
+    let develop = |mut image: RawImage| {
+        image.apply_scaling().unwrap();
+        let RawImageData::Float(samples) = &image.data else {
+            unreachable!()
+        };
+        CameraToWorking::new(&image).unwrap().pixel(&samples[..3])
+    };
+    for (restored, expected) in develop(balanced).into_iter().zip(develop(sensor)) {
+        assert!((restored - expected).abs() < 1e-4, "{restored} {expected}");
+    }
+}
