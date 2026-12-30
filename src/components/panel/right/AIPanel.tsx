@@ -43,7 +43,7 @@ import Slider from '../../ui/Slider';
 import Input from '../../ui/Input';
 import Button from '../../ui/Button';
 import Dropdown from '../../ui/Dropdown';
-import SegmentedControl from '../../ui/SegmentedControl';
+import SegmentedControl, { type SegmentedOption } from '../../ui/SegmentedControl';
 
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import {
@@ -59,7 +59,7 @@ import {
 import { Mask, MaskType, SubMask, SubMaskMode, ToolType } from '../../../types/masks';
 import { formatMaskTypeName, getSubMaskName } from '../../../utils/maskNames';
 import { displaySubMaskName, storedMaskTypeName } from '../../../utils/rapidroom/maskDisplayName';
-import { Adjustments, AiPatch } from '../../../utils/adjustments';
+import { Adjustments, AiPatch, InpaintMode } from '../../../utils/adjustments';
 import { OPTION_SEPARATOR, Panel, type Option } from '../../../types/ui';
 import type { BrushSettings } from '../../../types/editor';
 import type { AiTask } from '../../../store/useProcessStore';
@@ -69,11 +69,13 @@ import PanelHeader from '../../ui/PanelHeader';
 import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../../types/typography';
 import { isPictureOpening, refusesNewMask, useEditorStore } from '../../../store/useEditorStore';
 import { useProcessStore } from '../../../store/useProcessStore';
+import { useSettingsStore } from '../../../store/useSettingsStore';
 import AiModelDownloadNotice from '../../ui/AiModelDownloadNotice';
 import { releaseEscapeHandler, usableActivePanel, useUIStore } from '../../../store/useUIStore';
 import { useEditorActions } from '../../../hooks/useEditorActions';
 import { useAiMasking } from '../../../hooks/useAiMasking';
 import { useCloudUsage } from '../../../hooks/useCloudUsage';
+import { supportsObjectRemoval, useOsPlatform } from '../../../hooks/useOsPlatform';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import ToolTile from '../../ui/ToolTile';
 import { StampControls, useVideoRetouch } from '../../../store/videoIntegration';
@@ -151,7 +153,6 @@ interface SubMaskRowProps {
   hasCopiedSubMask: boolean;
   index: number;
   isActive: boolean;
-  isParentLoading: boolean;
   onSelect(): void;
   parentVisible: boolean;
   renamingId: string | null;
@@ -183,7 +184,6 @@ interface SettingsPanelProps {
 const PLACEHOLDER_PATCH: AiPatch = {
   id: 'placeholder',
   invert: false,
-  isLoading: false,
   name: '',
   prompt: '',
   subMasks: [],
@@ -290,7 +290,7 @@ const CloneHealControls = ({
 }) => {
   const { t } = useTranslation();
   const hasStrokes = (subMask.parameters?.lines?.length ?? 0) > 0;
-  const isGenerating = useDelayedLoading(!!container.isLoading);
+  const isGenerating = useDelayedLoading(useProcessStore((s) => s.isAiTaskRunning(container.id)));
   const opacity = subMask.opacity ?? 100;
 
   const patchNameKey = (type: Mask) => (type === Mask.Heal ? 'editor.ai.patches.heal' : 'editor.ai.patches.clone');
@@ -518,7 +518,7 @@ export default function AIPanel() {
   const isGenerativeAvailable =
     (aiProvider === 'cloud' && isSignedIn && isPro) || (aiProvider === 'ai-connector' && isAIConnectorConnected);
 
-  const hasAnyActiveAiTask = Object.keys(activeAiTasks).length > 0;
+  const hasAnyActiveAiTask = Object.values(activeAiTasks).some((task) => task.type !== 'stamp');
 
   const setBrushSettings = useCallback(
     (updater: BrushSettingsUpdater) =>
@@ -615,7 +615,7 @@ export default function AIPanel() {
       if (renamingId) {
         setRenamingId(null);
         setTempName('');
-      } else if (activePatchContainerId && activeAiTasks[activePatchContainerId]) {
+      } else if (activePatchContainerId && activeAiTasks[activePatchContainerId]?.type === 'inpaint') {
         handleCancelAiTask(activePatchContainerId);
       } else if (activeSubMaskId && !isActiveContainerStandalone) {
         onSelectSubMask(null);
@@ -700,10 +700,7 @@ export default function AIPanel() {
     const subMask = createMaskLogic(type);
 
     let name: string;
-    if (type === Mask.QuickEraser) {
-      const count = countPatchesOfType(adjustments.aiPatches, Mask.QuickEraser) + 1;
-      name = t('editor.ai.patches.quickErase', { count });
-    } else if (type === Mask.Clone) {
+    if (type === Mask.Clone) {
       const count = countPatchesOfType(adjustments.aiPatches, Mask.Clone) + 1;
       name = t('editor.ai.patches.clone', { count });
     } else if (type === Mask.Heal) {
@@ -723,7 +720,6 @@ export default function AIPanel() {
     const newContainer: AiPatch = {
       id: uuidv4(),
       invert: false,
-      isLoading: false,
       name: name,
       patchData: null,
       prompt: '',
@@ -888,7 +884,6 @@ export default function AIPanel() {
 
     clonedContainer.id = uuidv4();
     clonedContainer.invert = options.invert ? !clonedContainer.invert : clonedContainer.invert;
-    clonedContainer.isLoading = false;
     clonedContainer.name = options.rename === false ? clonedContainer.name : `${container.name} Copy`;
     clonedContainer.patchData = null;
     clonedContainer.subMasks = clonedContainer.subMasks.map((subMask: SubMask) => ({
@@ -1149,7 +1144,6 @@ export default function AIPanel() {
           const newContainer: AiPatch = {
             id: uuidv4(),
             invert: false,
-            isLoading: false,
             name: t('editor.ai.patches.aiEdit', { count: newPatches.length + 1 }),
             patchData: null,
             prompt: '',
@@ -1256,13 +1250,13 @@ export default function AIPanel() {
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.2 }}
-                    className="z-10 shrink-0"
+                    className="@container z-10 shrink-0"
                     onClick={handleDeselect}
                   >
                     <Text variant={TextVariants.heading} className="mb-2">
                       {t('editor.ai.manualCleanupTitle')}
                     </Text>
-                    <div className="grid grid-cols-3 gap-2 mb-6" onClick={(e) => e.stopPropagation()}>
+                    <div className="grid grid-cols-2 @3xs:grid-cols-3 gap-2 mb-6" onClick={(e) => e.stopPropagation()}>
                       {AI_DIRECT_PATCH_TYPES.map((maskType: MaskType) => (
                         <DraggableGridItem
                           key={maskType.type}
@@ -1278,7 +1272,10 @@ export default function AIPanel() {
                         <Text variant={TextVariants.heading} className="mb-2">
                           {t('editor.ai.touchUpTitle')}
                         </Text>
-                        <div className="grid grid-cols-3 gap-2 mb-6" onClick={(e) => e.stopPropagation()}>
+                        <div
+                          className="grid grid-cols-2 @3xs:grid-cols-3 gap-2 mb-6"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           {touchUpTypes.map((maskType: MaskType) => (
                             <DraggableGridItem
                               key={maskType.type}
@@ -1296,7 +1293,7 @@ export default function AIPanel() {
                         <Text variant={TextVariants.heading} className="mb-2">
                           {t('editor.ai.generativeEditTitle')}
                         </Text>
-                        <div className="grid grid-cols-3 gap-2" onClick={(e) => e.stopPropagation()}>
+                        <div className="grid grid-cols-2 @3xs:grid-cols-3 gap-2" onClick={(e) => e.stopPropagation()}>
                           {generativeTypes.map((maskType: MaskType) => (
                             <DraggableGridItem
                               key={maskType.type}
@@ -1563,7 +1560,7 @@ function ContainerRow({
   const firstSubMask = container.subMasks[0];
   const isRowSelected = isStandalone ? container.id === activePatchContainerId : isSelected;
 
-  const isContainerGenerating = useDelayedLoading(Boolean(activeAiTasks[container.id]) || Boolean(container.isLoading));
+  const isContainerGenerating = useDelayedLoading(Boolean(activeAiTasks[container.id]));
 
   const setCombinedRef = (node: HTMLElement | null) => {
     setDroppableRef(node);
@@ -1800,7 +1797,6 @@ function ContainerRow({
                   setRenamingId={setRenamingId}
                   tempName={tempName}
                   setTempName={setTempName}
-                  isParentLoading={isContainerGenerating}
                 />
               ))}
             </AnimatePresence>
@@ -1860,7 +1856,6 @@ function SubMaskRow({
   setRenamingId,
   tempName,
   setTempName,
-  isParentLoading,
 }: SubMaskRowProps) {
   const { t } = useTranslation();
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -1881,8 +1876,7 @@ function SubMaskRow({
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isDraggingContainer = activeDragItem?.type === 'Container';
 
-  const isSubMaskTaskRunning = Boolean(activeAiTasks[subMask.id]);
-  const isAnalyzing = isSubMaskTaskRunning || (isParentLoading && subMask.type === Mask.QuickEraser);
+  const isAnalyzing = Boolean(activeAiTasks[subMask.id]);
 
   const handleMouseEnter = () => {
     if (hoverTimeoutRef.current) {
@@ -2085,32 +2079,47 @@ function SettingsPanel({
   const isComponentMode = !!activeSubMask;
   const displayContainer = container || PLACEHOLDER_PATCH;
   const [prompt, setPrompt] = useState(displayContainer.prompt || '');
-  const [useFastInpaint, setUseFastInpaint] = useState(!isGenerativeAvailable);
-  const prevContainerId = useRef<string | null>(null);
+  const osPlatform = useOsPlatform();
+  const usesGpu = useSettingsStore((s) => s.appSettings?.aiGpuAcceleration ?? true);
+  const selectedMode = useSettingsStore((s) => s.appSettings?.aiInpaintMode);
+  const inpaintModes: Array<SegmentedOption<InpaintMode>> = [
+    { id: 'fast', label: t('editor.ai.settings.inpaintFast'), tooltip: t('editor.ai.settings.inpaintFastTooltip') },
+  ];
+  if (supportsObjectRemoval(osPlatform)) {
+    inpaintModes.push({
+      id: 'object',
+      label: t('editor.ai.settings.inpaintObject'),
+      disabled: !usesGpu,
+      tooltip: usesGpu
+        ? t('editor.ai.settings.inpaintObjectTooltip')
+        : t('editor.ai.settings.inpaintObjectSetup', {
+            setting: t('settings.processing.ai.cpu.gpuAcceleration'),
+            provider: t('settings.processing.ai.providers.cpu'),
+          }),
+    });
+  }
+  inpaintModes.push({
+    id: 'generative',
+    label: t('editor.ai.settings.inpaintGenerative'),
+    disabled: !isGenerativeAvailable,
+    tooltip: isGenerativeAvailable
+      ? t('editor.ai.settings.inpaintGenerativeTooltip')
+      : t('editor.ai.settings.inpaintGenerativeSetup'),
+  });
+  const availableModes = inpaintModes.filter((mode) => !mode.disabled).map((mode) => mode.id);
+  const isQuickErasePatch = displayContainer.subMasks.some((sm: SubMask) => sm.type === Mask.QuickEraser);
+  const defaultMode = isGenerativeAvailable && !selectedMode && !isQuickErasePatch ? 'generative' : 'fast';
+  const inpaintMode = selectedMode && availableModes.includes(selectedMode) ? selectedMode : defaultMode;
 
   const isCloud = aiProvider === 'cloud';
-  const isContainerRunning = Boolean(activeAiTasks[displayContainer.id]) || Boolean(displayContainer.isLoading);
+  const isContainerRunning = Boolean(activeAiTasks[displayContainer.id]);
 
   useEffect(() => {
     if (container) setPrompt(container.prompt || '');
   }, [container?.id]);
 
-  const isQuickErasePatch = displayContainer.subMasks?.some((sm: SubMask) => sm.type === Mask.QuickEraser);
   const isStandalonePatch = displayContainer.subMasks?.some((sm: SubMask) => isStandaloneMask(sm.type));
   const isStandalone = isStandaloneContainer(displayContainer);
-
-  useEffect(() => {
-    if (container) {
-      if (!isGenerativeAvailable) {
-        setUseFastInpaint(true);
-      } else if (container.id !== prevContainerId.current) {
-        setUseFastInpaint(isQuickErasePatch);
-        prevContainerId.current = container.id;
-      }
-    } else {
-      prevContainerId.current = null;
-    }
-  }, [isGenerativeAvailable, container, isQuickErasePatch]);
 
   const subMaskConfig = activeSubMask ? SUB_MASK_CONFIG[activeSubMask.type] || {} : {};
   const isAiMask =
@@ -2119,11 +2128,16 @@ function SettingsPanel({
       activeSubMask.type === Mask.AiForeground ||
       activeSubMask.type === Mask.AiSky);
 
+  const handleModeChange = (mode: InpaintMode) => {
+    const { appSettings, handleSettingsChange } = useSettingsStore.getState();
+    if (appSettings) void handleSettingsChange({ ...appSettings, aiInpaintMode: mode });
+  };
+
   const handleGenerateClick = () => {
     if (!container) return;
     const finalPrompt = isCloud ? '' : prompt;
     updateContainer(container.id, { prompt: finalPrompt });
-    onGenerativeReplace(container.id, finalPrompt, useFastInpaint);
+    onGenerativeReplace(container.id, finalPrompt, inpaintMode);
   };
 
   const handleToggleSection = (section: keyof CollapsibleState) =>
@@ -2146,20 +2160,18 @@ function SettingsPanel({
             <AiModelDownloadNotice label={t('editor.ai.settings.downloading')} model="Inpainting" />
 
             <div>
-              <Switch
-                checked={useFastInpaint}
-                disabled={!isGenerativeAvailable || isContainerRunning}
-                label={t('editor.ai.settings.useBasicInpaint')}
-                onChange={setUseFastInpaint}
-                tooltip={
-                  !isGenerativeAvailable
-                    ? t('editor.ai.settings.basicInpaintTooltipDisabled')
-                    : t('editor.ai.settings.basicInpaintTooltipEnabled')
-                }
+              <Text variant={TextVariants.label} className="mb-2 block select-none">
+                {t('editor.ai.cloneHeal.mode')}
+              </Text>
+              <SegmentedControl
+                disabled={isContainerRunning}
+                options={inpaintModes}
+                value={inpaintMode}
+                onChange={handleModeChange}
               />
 
               <AnimatePresence>
-                {!useFastInpaint && !isCloud && (
+                {inpaintMode === 'generative' && !isCloud && (
                   <motion.div
                     animate={{ opacity: 1, height: 'auto', marginTop: '0.75rem' }}
                     className="overflow-hidden"
@@ -2208,9 +2220,9 @@ function SettingsPanel({
               >
                 <Send size={16} />
                 <span className="ml-2">
-                  {useFastInpaint
-                    ? t('editor.ai.settings.inpaintSelectionButton')
-                    : t('editor.ai.settings.generateWithAiButton')}
+                  {inpaintMode === 'generative'
+                    ? t('editor.ai.settings.generateWithAiButton')
+                    : t('editor.ai.settings.inpaintSelectionButton')}
                 </span>
               </Button>
             )}

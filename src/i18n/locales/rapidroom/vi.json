@@ -351,9 +351,6 @@
       "settings": {
         "refineEdge": "Tinh chỉnh cạnh",
         "refineEdgeTooltip": "Khớp cạnh của toàn bộ mặt nạ với các cạnh trong ảnh. 0 là tắt."
-      },
-      "brush": {
-        "smart": "Thông minh"
       }
     },
     "metadata": {
@@ -1070,9 +1067,6 @@
     "presetsLoadFailed": "Không tải được preset. Không thể lưu preset cho đến khi tải thành công. {{error}}",
     "categories": {
       "view": "Hiển thị"
-    },
-    "controls": {
-      "pressKey": "Bấm một phím... (Esc để huỷ)"
     },
     "data": {
       "cacheUsage": "Ảnh nhỏ và bản xem trước: {{size}} · Số tệp: {{files}}",

@@ -215,7 +215,7 @@ fn wanted(shown: &ShownLocation, gps: Option<&Gps>) -> Option<OwnLocation> {
 
 fn write(path: &str, location: &OwnLocation) -> Result<OwnLocation, String> {
     let (source, sidecar) = parse_virtual_path(path);
-    crate::metadata::xmp::rapidroom::reconcile_before_keyword_edit(&source, &sidecar);
+    crate::metadata::xmp::adopt_changes(&source, &sidecar);
     let mut before = OwnLocation::default();
     update_sidecar(&sidecar, &source, |metadata| {
         before = own(&metadata.meta);

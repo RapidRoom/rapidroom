@@ -266,3 +266,18 @@ fn an_xmp_stays_with_a_photo_that_came_after_the_copy() {
     assert_eq!(names(files), names(["A.ARW"]));
     assert_eq!(changed, [""; 0]);
 }
+
+#[test]
+fn a_rating_that_notes_the_old_lens_framing_does_not_keep_the_copy() {
+    let f = Folders::new();
+    f.source(&["A.ARW"]);
+    let edited = r#"{"version":1,"rating":0,"adjustments":{"lensCorrectionMode":"auto"}}"#;
+    fs::write(f.from.join("A.ARW.rrdata"), edited).unwrap();
+    let created = f.copy(&["A.ARW"]);
+    let sidecar = f.to.join("A.ARW.rrdata");
+    update_sidecar_file(&sidecar, |metadata| apply_user_rating(metadata, 4)).unwrap();
+
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(&sidecar).unwrap()).unwrap();
+    assert_eq!(saved["adjustments"]["lensNoZoomOut"], true);
+    assert_eq!(plan(&created).2, [""; 0]);
+}

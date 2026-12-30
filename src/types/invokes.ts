@@ -134,6 +134,7 @@ enum UpstreamInvokes {
   PrepareDefringePicker = 'prepare_defringe_picker',
   GetDepthPreview = 'get_depth_preview',
   UpdateMergePreview = 'update_merge_preview',
+  CancelMergeSave = 'cancel_merge_save',
   DiscardMerge = 'discard_merge',
   UpdateWgpuTransform = 'update_wgpu_transform',
   SetUiScale = 'set_ui_scale',

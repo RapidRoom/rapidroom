@@ -53,7 +53,7 @@ impl MergeSession for TestMerge {
 fn slot_with(merge: TestMerge) -> Mutex<MergeSlot> {
     Mutex::new(MergeSlot {
         session: Some(Box::new(merge)),
-        pending: None,
+        ..MergeSlot::default()
     })
 }
 
@@ -83,6 +83,7 @@ fn save(
     let app_settings = AppSettings::default();
     let budget = MemoryBudget::new(1024);
     let context = MergeContext {
+        app_handle: None,
         settings: &app_settings,
         memory_budget: &budget,
         progress: &|_| {},
@@ -286,6 +287,7 @@ fn an_output_over_the_cap_says_it_must_be_rendered_again() {
     let app_settings = AppSettings::default();
     let budget = MemoryBudget::new(1024);
     let context = MergeContext {
+        app_handle: None,
         settings: &app_settings,
         memory_budget: &budget,
         progress: &|_| {},

@@ -23,7 +23,6 @@ describe('render payload bitmap handling', () => {
         {
           id: 'patch',
           patchData: patchBitmap,
-          isLoading: false,
           subMasks: [{ id: 'patch-mask', parameters: { maskDataBase64: bitmap } }],
         },
       ],
@@ -38,7 +37,7 @@ describe('render payload bitmap handling', () => {
 
     const second = prepareAdjustmentsPayload(adjustments);
     expect(second.payload.masks[0].subMasks[0].parameters.mask_data_base64).toBeNull();
-    expect(second.payload.aiPatches[0].patchData).toBeNull();
+    expect(second.payload.aiPatches[0].patchData).toBe('__cached__:patch');
     expect(second.payload.aiPatches[0].subMasks[0].parameters.maskDataBase64).toBeNull();
     expect(adjustments.masks?.[0].subMasks?.[0].parameters.mask_data_base64).toBe(bitmap);
     expect(adjustments.aiPatches?.[0].patchData).toBe(patchBitmap);

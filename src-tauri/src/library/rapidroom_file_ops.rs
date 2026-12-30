@@ -2368,7 +2368,9 @@ mod export_framing_sidecar_transactions {
             .as_object_mut()
             .unwrap()
             .remove("exportFraming");
-        assert_eq!(without_frame, original);
+        let mut upgraded = original.clone();
+        upgraded["version"] = json!(crate::metadata::sidecar::SIDECAR_VERSION);
+        assert_eq!(without_frame, upgraded);
         old_editor_snapshot["adjustments"]["exposure"] = json!(1.2);
         // This save began before the framing transaction and finishes afterward.
         write_file_atomic(&primary, &serde_json::to_vec(&old_editor_snapshot).unwrap()).unwrap();

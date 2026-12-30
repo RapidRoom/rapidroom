@@ -848,12 +848,10 @@ pub(crate) fn hash_mask_definition(def: &MaskDefinition, hasher: &mut impl Hashe
         def.visible,
         def.invert,
         def.opacity.to_bits(),
+        def.refine_edge.max(0.0).to_bits(),
+        def.sub_masks.len(),
     )
         .hash(hasher);
-    if def.refine_edge > 0.0 {
-        def.refine_edge.to_bits().hash(hasher);
-    }
-    def.sub_masks.len().hash(hasher);
     for sub in &def.sub_masks {
         (
             &sub.id,
@@ -862,33 +860,9 @@ pub(crate) fn hash_mask_definition(def: &MaskDefinition, hasher: &mut impl Hashe
             sub.invert,
             sub.opacity.to_bits(),
             sub.mode,
+            &sub.parameters,
         )
             .hash(hasher);
-        if let Some(params) = sub.parameters.as_object() {
-            true.hash(hasher);
-            params.len().hash(hasher);
-            for (key, value) in params {
-                key.hash(hasher);
-                let bitmap = if key == "maskDataBase64" {
-                    value.as_str()
-                } else {
-                    None
-                };
-                bitmap.is_some().hash(hasher);
-                if let Some(data) = bitmap {
-                    blake3::hash(data.as_bytes()).hash(hasher);
-                } else {
-                    serde_json::to_string(value)
-                        .unwrap_or_default()
-                        .hash(hasher);
-                }
-            }
-        } else {
-            false.hash(hasher);
-            serde_json::to_string(&sub.parameters)
-                .unwrap_or_default()
-                .hash(hasher);
-        }
     }
 }
 

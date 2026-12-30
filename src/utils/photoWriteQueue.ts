@@ -60,6 +60,12 @@ const reads = new Set<{ path: string; isOutdated: boolean }>();
 export const outdateReads = (paths: string[]) => {
   for (const read of reads) if (paths.includes(read.path)) read.isOutdated = true;
 };
+/** Photos that a slow task works on: `path` goes along with each rename and move, and is null once deleted. */
+const followed = new Set<{ path: string | null }>();
+export const followPhoto = (photo: { path: string | null }) => {
+  followed.add(photo);
+  return () => void followed.delete(photo);
+};
 let turns = 0;
 const holdBack = (held: BufferedWrite[], write: Omit<BufferedWrite, 'resolve' | 'reject' | 'done'>) => {
   outdateReads(write.paths);
@@ -217,6 +223,7 @@ export function holdPhotoWrites(covers: (path: string) => boolean, given?: strin
       if (!holds.delete(hold)) return;
       hold.follow = follow;
       hold.named = named;
+      for (const photo of followed) photo.path = photo.path && follow(photo.path);
       const rename = (item: BufferedWrite) => (item.paths = item.paths.map(follow).filter((path) => path !== null));
       paused?.forEach(rename);
       for (const { writes } of holds) writes.forEach(rename);

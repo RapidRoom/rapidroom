@@ -1,28 +1,25 @@
 import { useCallback, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
-import { useEditorStore } from '../store/useEditorStore';
+import { debouncedSave, isAwaitingRecipe, useEditorStore } from '../store/useEditorStore';
 import { useProcessStore } from '../store/useProcessStore';
-import { useEditorActions } from './useEditorActions';
+import { reloadAdjustmentsForPaths, useEditorActions } from './useEditorActions';
 import { useCloudAuth } from '../context/CloudAuthContext';
 import { useCloudStore } from '../store/useCloudStore';
-import { Adjustments, AiPatch, MaskContainer, Coord, isStampPatch } from '../utils/adjustments';
+import { Adjustments, AiPatch, InpaintMode, MaskContainer, Coord, isStampPatch } from '../utils/adjustments';
 import { SubMask } from '../types/masks';
 import { geometryAnchor } from '../utils/maskUtils';
+import { prepareEditorDraftsForBatch } from '../utils/editorAutosave';
+import { followPhoto, queuePhotosWrite } from '../utils/photoWriteQueue';
+import { globalImageCache } from '../utils/ImageLRUCache';
 import { Invokes } from '../types/invokes';
-import { DEPTH_SETTINGS, mergeAiMaskResult } from '../utils/aiMaskMerge';
-import { findStampSource, prepareClipMaps } from '../store/videoIntegration';
+import { findStampSource, photoEditorImage, prepareClipMaps, videoKind } from '../store/videoIntegration';
+import { editItemLook, getVideo } from '../store/useVideoStore';
 
 const getRejectionMessage = (error: unknown): string => {
   const message = typeof error === 'object' && error !== null && 'message' in error ? error.message : undefined;
   return message ? String(message) : String(error);
 };
-
-// The geometry an AI result was computed for, so the backend can re-anchor it after later edits.
-const anchored = (parameters: Record<string, unknown>, adjustments: Adjustments) => ({
-  ...parameters,
-  anchor: geometryAnchor(adjustments),
-});
 
 const unretouched = (adjustments: Adjustments) => ({
   ...adjustments,
@@ -33,6 +30,35 @@ const unretouched = (adjustments: Adjustments) => ({
   fogDepthMap: null,
   motionBlurDepthMap: null,
 });
+
+/** What the depth command echoes back from the request. */
+const DEPTH_SETTINGS = ['minDepth', 'maxDepth', 'minFade', 'maxFade', 'feather'] as const;
+type DepthSetting = (typeof DEPTH_SETTINGS)[number];
+
+type Container = MaskContainer | AiPatch;
+
+interface EditTarget {
+  /** Null once the photo was deleted. */
+  path: string | null;
+  itemId: string | null;
+}
+
+const editTarget = (): EditTarget | null => {
+  const path = useEditorStore.getState().selectedImage?.path;
+  const itemId = videoKind() === 'project' ? getVideo().editorItemId : null;
+  return path && (itemId || videoKind() !== 'project') ? { path, itemId } : null;
+};
+
+const isTargetShown = ({ path, itemId }: EditTarget) => {
+  if (itemId) return getVideo().editorItemId === itemId;
+  return !!path && photoEditorImage()?.path === path && !isAwaitingRecipe(useEditorStore.getState());
+};
+
+const containerKeyOf = (adjustments: Adjustments, subMaskId: string) =>
+  adjustments.aiPatches?.some((p) => p.subMasks.some((sm) => sm.id === subMaskId)) ? 'aiPatches' : 'masks';
+
+const updateWhere = <T>(items: Array<T>, matches: (item: T) => boolean, update: (item: T) => T) =>
+  items?.some(matches) ? items.map((item) => (matches(item) ? update(item) : item)) : items;
 
 export function useAiMasking() {
   const { setAdjustments } = useEditorActions();
@@ -66,15 +92,9 @@ export function useAiMasking() {
         console.error('Failed to cancel AI task:', e);
       } finally {
         unregisterAiTask(taskId);
-        setAdjustments((prev: Adjustments) => ({
-          ...prev,
-          aiPatches: (prev.aiPatches || []).map((p: AiPatch) =>
-            p.id === taskId || p.subMasks.some((sm) => sm.id === taskId) ? { ...p, isLoading: false } : p,
-          ),
-        }));
       }
     },
-    [unregisterAiTask, setAdjustments],
+    [unregisterAiTask],
   );
 
   const handleStampSource = useCallback(
@@ -87,12 +107,7 @@ export function useAiMasking() {
       const previous = patch.subMasks.find((sm: SubMask) => sm.id === subMaskId)?.parameters;
       if (!sourceVariant && previous?.sourceX !== undefined && previous?.sourceY !== undefined) return;
 
-      const setLoading = (isLoading: boolean) =>
-        setAdjustments((prev: Partial<Adjustments>) => ({
-          ...prev,
-          aiPatches: prev.aiPatches?.map((p: AiPatch) => (p.id === patch.id ? { ...p, isLoading } : p)),
-        }));
-      setLoading(true);
+      registerAiTask(patch.id, 'stamp');
 
       try {
         const picked = await findStampSource(patch, sourceVariant);
@@ -106,7 +121,6 @@ export function useAiMasking() {
             p.id === patch.id
               ? {
                   ...p,
-                  isLoading: false,
                   subMasks: p.subMasks.map((sm: SubMask) =>
                     keepsSource(sm)
                       ? { ...sm, parameters: { ...sm.parameters, sourceX: picked.x, sourceY: picked.y, sourceVariant } }
@@ -120,169 +134,100 @@ export function useAiMasking() {
         if (!String(err).includes('cancelled')) {
           toast.error(`Patch Generation Failed: ${getRejectionMessage(err)}`);
         }
-        setLoading(false);
+      } finally {
+        unregisterAiTask(patch.id);
       }
+    },
+    [setAdjustments, registerAiTask, unregisterAiTask],
+  );
+
+  const updateContainers = useCallback(
+    async (
+      target: EditTarget,
+      key: 'masks' | 'aiPatches',
+      update: (containers: Array<Container>) => Array<Container>,
+    ) => {
+      const updated = (prev: Adjustments): Adjustments => {
+        const containers = update(prev[key]);
+        return containers === prev[key] ? prev : { ...prev, [key]: containers };
+      };
+      if (isTargetShown(target)) {
+        setAdjustments(updated);
+        return;
+      }
+      if (target.itemId) {
+        editItemLook(target.itemId, updated);
+        return;
+      }
+      if (!target.path) return;
+      prepareEditorDraftsForBatch([target.path]);
+      debouncedSave.flush();
+      // In the photo's turn: after its own saves, before later ones, and under its new name after a rename.
+      await queuePhotosWrite([target.path], async ([path]) => {
+        const { adjustments } = await invoke<{ adjustments: Adjustments | null }>(Invokes.LoadMetadata, { path });
+        if (!adjustments?.[key]) throw new Error('The photo was moved elsewhere or reset meanwhile');
+        const next = updated(adjustments);
+        if (next === adjustments) return;
+        globalImageCache.delete(path);
+        const result = await invoke<{ failed?: Array<{ error: string }> } | undefined>(
+          Invokes.ApplyAdjustmentsToPaths,
+          { paths: [path], adjustments: { [key]: next[key] }, historyKind: 'edit' },
+        );
+        if (result?.failed?.length) throw new Error(result.failed[0].error);
+        await reloadAdjustmentsForPaths([path]);
+      });
     },
     [setAdjustments],
   );
 
   const handleGenerativeReplace = useCallback(
-    async (patchId: string, prompt: string, useFastInpaint: boolean) => {
-      const { selectedImage, adjustments, patchesSentToBackend } = useEditorStore.getState();
-      if (!selectedImage?.path) return;
+    async (patchId: string, prompt: string, mode: InpaintMode) => {
+      const token = await getToken();
+      const target = editTarget();
+      if (!target) return;
 
+      const { adjustments } = useEditorStore.getState();
       const patch: AiPatch | undefined = adjustments.aiPatches?.find((p: AiPatch) => p.id === patchId);
       if (!patch) return;
 
       const patchDefinition = { ...patch, prompt };
-      const token = await getToken();
 
       registerAiTask(patchId, 'inpaint');
-      setAdjustments((prev: Adjustments) => ({
-        ...prev,
-        aiPatches: prev.aiPatches.map((p: AiPatch) => (p.id === patchId ? { ...p, isLoading: true, prompt } : p)),
-      }));
+      const unfollow = followPhoto(target);
 
       try {
         const newPatchDataJson = await invoke<string>(Invokes.InvokeGenerativeReplaseWithMaskDef, {
           currentAdjustments: adjustments,
           patchDefinition: patchDefinition,
-          path: selectedImage.path,
-          useFastInpaint: useFastInpaint,
+          path: target.path,
+          mode,
           token: token || null,
           taskId: patchId,
         });
 
-        const newPatchData = JSON.parse(newPatchDataJson);
-        patchesSentToBackend.delete(patchId);
-
-        setAdjustments((prev: Adjustments) => ({
-          ...prev,
-          aiPatches: prev.aiPatches.map((p: AiPatch) =>
-            p.id === patchId
-              ? {
-                  ...p,
-                  patchData: newPatchData,
-                  isLoading: false,
-                  name: useFastInpaint ? 'Inpaint' : prompt && prompt.trim() ? prompt.trim() : p.name,
-                }
-              : p,
+        const name = mode !== 'generative' ? 'Inpaint' : prompt.trim();
+        const result = { patchData: JSON.parse(newPatchDataJson), ...(name && { name }) };
+        if (isTargetShown(target)) setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
+        await updateContainers(target, 'aiPatches', (patches) =>
+          updateWhere(
+            patches,
+            (p) => p.id === patchId,
+            (p) => ({ ...p, ...result }),
           ),
-        }));
-        setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
-        if (!useFastInpaint) {
+        );
+        if (mode === 'generative') {
           useCloudStore.getState().fetchUsage();
         }
       } catch (err: unknown) {
         if (!String(err).includes('cancelled')) {
           toast.error(`AI Replace Failed: ${err}`);
         }
-        setAdjustments((prev: Adjustments) => ({
-          ...prev,
-          aiPatches: prev.aiPatches.map((p: AiPatch) => (p.id === patchId ? { ...p, isLoading: false } : p)),
-        }));
       } finally {
+        unfollow();
         unregisterAiTask(patchId);
       }
     },
-    [setAdjustments, getToken, registerAiTask, unregisterAiTask, setEditor],
-  );
-
-  const handleQuickErase = useCallback(
-    async (subMaskId: string | null, startPoint: Coord, endPoint: Coord) => {
-      const { selectedImage, adjustments, patchesSentToBackend } = useEditorStore.getState();
-      if (!selectedImage?.path) return;
-      const token = await getToken();
-
-      const patchId = adjustments.aiPatches?.find((p: AiPatch) =>
-        p.subMasks.some((sm: SubMask) => sm.id === subMaskId),
-      )?.id;
-      if (!patchId) return;
-
-      registerAiTask(patchId, 'inpaint');
-      setAdjustments((prev: Partial<Adjustments>) => ({
-        ...prev,
-        aiPatches: prev.aiPatches?.map((p: AiPatch) => (p.id === patchId ? { ...p, isLoading: true } : p)),
-      }));
-
-      try {
-        const newMaskParams = await invoke<Record<string, unknown>>(Invokes.GenerateAiSubjectMask, {
-          jsAdjustments: unretouched(adjustments),
-          endPoint: [endPoint.x, endPoint.y],
-          flipHorizontal: adjustments.flipHorizontal,
-          flipVertical: adjustments.flipVertical,
-          orientationSteps: adjustments.orientationSteps,
-          path: selectedImage.path,
-          rotation: adjustments.rotation,
-          startPoint: [startPoint.x, startPoint.y],
-          skipRefinement: true,
-          taskId: patchId,
-        });
-
-        const subMaskToUpdate = adjustments.aiPatches
-          ?.find((p: AiPatch) => p.id === patchId)
-          ?.subMasks.find((sm: SubMask) => sm.id === subMaskId);
-        const finalSubMaskParams: Record<string, unknown> = {
-          ...subMaskToUpdate?.parameters,
-          ...newMaskParams,
-          anchor: geometryAnchor(adjustments),
-        };
-        const updatedAdjustmentsForBackend = {
-          ...adjustments,
-          aiPatches: adjustments.aiPatches.map((p: AiPatch) =>
-            p.id === patchId
-              ? {
-                  ...p,
-                  subMasks: p.subMasks.map((sm: SubMask) =>
-                    sm.id === subMaskId ? { ...sm, parameters: finalSubMaskParams } : sm,
-                  ),
-                }
-              : p,
-          ),
-        };
-
-        const patchDefinitionForBackend = updatedAdjustmentsForBackend.aiPatches.find((p: AiPatch) => p.id === patchId);
-        const newPatchDataJson = await invoke<string>(Invokes.InvokeGenerativeReplaseWithMaskDef, {
-          currentAdjustments: updatedAdjustmentsForBackend,
-          patchDefinition: { ...patchDefinitionForBackend, prompt: '' },
-          path: selectedImage.path,
-          useFastInpaint: true,
-          token: token || null,
-          taskId: patchId,
-        });
-
-        const newPatchData = JSON.parse(newPatchDataJson);
-        patchesSentToBackend.delete(patchId);
-
-        setAdjustments((prev: Partial<Adjustments>) => ({
-          ...prev,
-          aiPatches: prev.aiPatches?.map((p: AiPatch) =>
-            p.id === patchId
-              ? {
-                  ...p,
-                  patchData: newPatchData,
-                  isLoading: false,
-                  subMasks: p.subMasks.map((sm: SubMask) =>
-                    sm.id === subMaskId ? { ...sm, parameters: finalSubMaskParams } : sm,
-                  ),
-                }
-              : p,
-          ),
-        }));
-        setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
-      } catch (err: unknown) {
-        if (!String(err).includes('cancelled')) {
-          toast.error(`Quick Erase Failed: ${getRejectionMessage(err)}`);
-        }
-        setAdjustments((prev: Partial<Adjustments>) => ({
-          ...prev,
-          aiPatches: prev.aiPatches?.map((p: AiPatch) => (p.id === patchId ? { ...p, isLoading: false } : p)),
-        }));
-      } finally {
-        unregisterAiTask(patchId);
-      }
-    },
-    [setAdjustments, getToken, registerAiTask, unregisterAiTask, setEditor],
+    [updateContainers, getToken, registerAiTask, unregisterAiTask, setEditor],
   );
 
   const handleDeleteMaskContainer = useCallback(
@@ -323,198 +268,99 @@ export function useAiMasking() {
     [setAdjustments],
   );
 
-  const handleGenerateAiMask = async (subMaskId: string, startPoint: Coord, endPoint: Coord) => {
-    const { selectedImage, adjustments } = useEditorStore.getState();
-    if (!selectedImage?.path) return;
-    registerAiTask(subMaskId, 'subject');
-
-    try {
-      const isInpaintMask = !!adjustments.aiPatches?.some((p: AiPatch) =>
-        p.subMasks.some((sm: SubMask) => sm.id === subMaskId),
-      );
-      const newParameters = await invoke<Record<string, unknown>>(Invokes.GenerateAiSubjectMask, {
-        jsAdjustments: unretouched(adjustments),
-        endPoint: [endPoint.x, endPoint.y],
-        flipHorizontal: adjustments.flipHorizontal,
-        flipVertical: adjustments.flipVertical,
-        orientationSteps: adjustments.orientationSteps,
-        path: selectedImage.path,
-        rotation: adjustments.rotation,
-        startPoint: [startPoint.x, startPoint.y],
-        skipRefinement: isInpaintMask,
-        taskId: subMaskId,
-      });
-
-      mergeAiMaskResult(subMaskId, selectedImage.path, anchored(newParameters, adjustments), updateSubMask);
-    } catch (error) {
-      if (!String(error).includes('cancelled')) {
-        toast.error(`AI Mask Failed: ${error}`);
-      }
-    } finally {
-      unregisterAiTask(subMaskId);
-    }
-  };
-
-  const handleGenerateAiDepthMask = async (
+  const generateMask = async (
     subMaskId: string,
-    parameters: { feather?: number; maxDepth?: number; maxFade?: number; minDepth?: number; minFade?: number },
+    type: string,
+    label: string,
+    command: string,
+    args: Record<string, unknown> = {},
+    isCurrent: (subMask: SubMask) => boolean = () => true,
   ) => {
-    const { selectedImage, adjustments } = useEditorStore.getState();
-    if (!selectedImage?.path) return;
-    registerAiTask(subMaskId, 'depth');
+    const target = editTarget();
+    if (!target) return;
+    const { adjustments, patchesSentToBackend } = useEditorStore.getState();
+    registerAiTask(subMaskId, type);
+    const unfollow = followPhoto(target);
 
     try {
-      const newParameters = await invoke<Record<string, unknown>>('generate_ai_depth_mask', {
+      const { noResult, ...result } = await invoke<Record<string, unknown>>(command, {
         jsAdjustments: unretouched(adjustments),
-        path: selectedImage.path,
-        minDepth: parameters.minDepth ?? 20,
-        maxDepth: parameters.maxDepth ?? 100,
-        minFade: parameters.minFade ?? 15,
-        maxFade: parameters.maxFade ?? 15,
-        feather: parameters.feather ?? 10,
+        path: target.path,
         flipHorizontal: adjustments.flipHorizontal,
         flipVertical: adjustments.flipVertical,
         orientationSteps: adjustments.orientationSteps,
         rotation: adjustments.rotation,
         taskId: subMaskId,
+        ...args,
       });
 
-      const merged = mergeAiMaskResult(
-        subMaskId,
-        selectedImage.path,
-        anchored(newParameters, adjustments),
-        updateSubMask,
-        undefined,
-        DEPTH_SETTINGS,
+      let isApplied = false;
+      const matches = (sm: SubMask) => sm.id === subMaskId && isCurrent(sm);
+      const withResult = (sm: SubMask): SubMask => {
+        isApplied = true;
+        const parameters = { ...sm.parameters, ...result, anchor: geometryAnchor(adjustments) };
+        // A range that was changed while the model ran wins over the one that the result repeats.
+        if (type === 'depth')
+          for (const key of DEPTH_SETTINGS) parameters[key] = sm.parameters?.[key] ?? parameters[key];
+        return { ...sm, parameters };
+      };
+      patchesSentToBackend.delete(subMaskId);
+      await updateContainers(target, containerKeyOf(adjustments, subMaskId), (containers) =>
+        updateWhere(
+          containers,
+          (c) => c.subMasks.some(matches),
+          (c) => ({ ...c, subMasks: updateWhere(c.subMasks, matches, withResult) }),
+        ),
       );
-      if (merged) prepareClipMaps('depth');
+      if (type === 'depth' && isTargetShown(target)) prepareClipMaps('depth');
+      if (noResult && isApplied) toast.error(`${label} Failed: ${noResult}`);
     } catch (error) {
       if (!String(error).includes('cancelled')) {
-        toast.error(`AI Depth Mask Failed: ${error}`);
+        toast.error(`${label} Failed: ${error}`);
       }
     } finally {
+      unfollow();
       unregisterAiTask(subMaskId);
     }
   };
 
-  const handleGenerateAiForegroundMask = async (subMaskId: string) => {
-    const { selectedImage, adjustments } = useEditorStore.getState();
-    if (!selectedImage?.path) return;
-    registerAiTask(subMaskId, 'foreground');
+  const handleGenerateAiMask = (subMaskId: string, startPoint: Coord, endPoint: Coord) =>
+    generateMask(subMaskId, 'subject', 'AI Mask', Invokes.GenerateAiSubjectMask, {
+      startPoint: [startPoint.x, startPoint.y],
+      endPoint: [endPoint.x, endPoint.y],
+      skipRefinement: containerKeyOf(useEditorStore.getState().adjustments, subMaskId) === 'aiPatches',
+    });
 
-    try {
-      const { noResult, ...newParameters } = await invoke<Record<string, unknown>>(Invokes.GenerateAiForegroundMask, {
-        jsAdjustments: unretouched(adjustments),
-        path: selectedImage.path,
-        flipHorizontal: adjustments.flipHorizontal,
-        flipVertical: adjustments.flipVertical,
-        orientationSteps: adjustments.orientationSteps,
-        rotation: adjustments.rotation,
-        taskId: subMaskId,
-      });
+  const handleGenerateAiDepthMask = (subMaskId: string, parameters: Partial<Record<DepthSetting, number>>) =>
+    generateMask(subMaskId, 'depth', 'AI Depth Mask', 'generate_ai_depth_mask', {
+      minDepth: parameters.minDepth ?? 20,
+      maxDepth: parameters.maxDepth ?? 100,
+      minFade: parameters.minFade ?? 15,
+      maxFade: parameters.maxFade ?? 15,
+      feather: parameters.feather ?? 10,
+    });
 
-      if (!mergeAiMaskResult(subMaskId, selectedImage.path, anchored(newParameters, adjustments), updateSubMask))
-        return;
-      if (noResult) toast.error(`AI Foreground Mask Failed: ${noResult}`);
-    } catch (error) {
-      if (!String(error).includes('cancelled')) {
-        toast.error(`AI Foreground Mask Failed: ${error}`);
-      }
-    } finally {
-      unregisterAiTask(subMaskId);
-    }
-  };
+  const handleGenerateAiForegroundMask = (subMaskId: string) =>
+    generateMask(subMaskId, 'foreground', 'AI Foreground Mask', Invokes.GenerateAiForegroundMask);
 
-  const handleGenerateAiSkyMask = async (subMaskId: string) => {
-    const { selectedImage, adjustments } = useEditorStore.getState();
-    if (!selectedImage?.path) return;
-    registerAiTask(subMaskId, 'sky');
-
-    try {
-      const { noResult, ...newParameters } = await invoke<Record<string, unknown>>(Invokes.GenerateAiSkyMask, {
-        jsAdjustments: unretouched(adjustments),
-        path: selectedImage.path,
-        flipHorizontal: adjustments.flipHorizontal,
-        flipVertical: adjustments.flipVertical,
-        orientationSteps: adjustments.orientationSteps,
-        rotation: adjustments.rotation,
-        taskId: subMaskId,
-      });
-
-      if (!mergeAiMaskResult(subMaskId, selectedImage.path, anchored(newParameters, adjustments), updateSubMask))
-        return;
-      if (noResult) toast.error(`AI Sky Mask Failed: ${noResult}`);
-    } catch (error) {
-      if (!String(error).includes('cancelled')) {
-        toast.error(`AI Sky Mask Failed: ${error}`);
-      }
-    } finally {
-      unregisterAiTask(subMaskId);
-    }
-  };
+  const handleGenerateAiSkyMask = (subMaskId: string) =>
+    generateMask(subMaskId, 'sky', 'AI Sky Mask', Invokes.GenerateAiSkyMask);
 
   const handleGenerateAiTextMask = async (subMaskId: string, prompt: string) => {
-    const { selectedImage, adjustments } = useEditorStore.getState();
-    if (!selectedImage?.path || !prompt.trim()) return;
-    registerAiTask(subMaskId, 'text');
-
-    try {
-      const { noResult, ...newParameters } = await invoke<Record<string, unknown>>(Invokes.GenerateAiTextMask, {
-        jsAdjustments: unretouched(adjustments),
-        path: selectedImage.path,
-        prompt: prompt.trim(),
-        flipHorizontal: adjustments.flipHorizontal,
-        flipVertical: adjustments.flipVertical,
-        orientationSteps: adjustments.orientationSteps,
-        rotation: adjustments.rotation,
-        taskId: subMaskId,
-      });
-
-      if (!mergeAiMaskResult(subMaskId, selectedImage.path, anchored(newParameters, adjustments), updateSubMask))
-        return;
-      if (noResult) toast.error(`AI Text Mask Failed: ${noResult}`);
-    } catch (error) {
-      if (!String(error).includes('cancelled')) {
-        toast.error(`AI Text Mask Failed: ${error}`);
-      }
-    } finally {
-      unregisterAiTask(subMaskId);
-    }
+    if (!prompt.trim()) return;
+    await generateMask(subMaskId, 'text', 'AI Text Mask', Invokes.GenerateAiTextMask, { prompt: prompt.trim() });
   };
 
   const handleGenerateAiFaceMask = async (subMaskId: string, parts: Array<string>) => {
-    const { selectedImage, adjustments } = useEditorStore.getState();
-    if (!selectedImage?.path || parts.length === 0) return;
-    registerAiTask(subMaskId, 'face');
-
-    try {
-      const { noResult, ...newParameters } = await invoke<Record<string, unknown>>(Invokes.GenerateAiFaceMask, {
-        jsAdjustments: unretouched(adjustments),
-        path: selectedImage.path,
-        parts,
-        flipHorizontal: adjustments.flipHorizontal,
-        flipVertical: adjustments.flipVertical,
-        orientationSteps: adjustments.orientationSteps,
-        rotation: adjustments.rotation,
-        taskId: subMaskId,
-      });
-
-      const accepted = mergeAiMaskResult(
-        subMaskId,
-        selectedImage.path,
-        anchored(newParameters, adjustments),
-        updateSubMask,
-        (current) => current.parameters?.parts?.join() === parts.join(),
-      );
-      if (!accepted) return;
-      if (noResult) toast.error(`AI Face Mask Failed: ${noResult}`);
-    } catch (error) {
-      if (!String(error).includes('cancelled')) {
-        toast.error(`AI Face Mask Failed: ${error}`);
-      }
-    } finally {
-      unregisterAiTask(subMaskId);
-    }
+    if (parts.length === 0) return;
+    await generateMask(
+      subMaskId,
+      'face',
+      'AI Face Mask',
+      Invokes.GenerateAiFaceMask,
+      { parts },
+      (sm) => sm.parameters?.parts?.join() === parts.join(),
+    );
   };
 
   useEffect(() => {
@@ -539,7 +385,6 @@ export function useAiMasking() {
     updateSubMask,
     handleGenerativeReplace,
     handleStampSource,
-    handleQuickErase,
     handleDeleteMaskContainer,
     handleDeleteAiPatch,
     handleToggleAiPatchVisibility,

@@ -134,6 +134,26 @@ fn apply_sidecar_field_overrides(
     }
 }
 
+fn set_iso(
+    metadata: &mut Metadata,
+    iso: u32,
+    sensitivity_type: Option<u16>,
+    recommended_exposure_index: Option<u32>,
+) {
+    metadata.set_tag(ExifTag::ISO(vec![iso.min(u16::MAX as u32) as u16]));
+    if let Some(sensitivity_type) = sensitivity_type {
+        metadata.set_tag(ExifTag::SensitivityType(vec![sensitivity_type]));
+    }
+    if iso > u16::MAX as u32 || recommended_exposure_index.is_some() {
+        metadata.set_tag(ExifTag::RecommendedExposureIndex(vec![
+            recommended_exposure_index.unwrap_or(iso),
+        ]));
+    }
+    if iso > u16::MAX as u32 {
+        metadata.set_tag(ExifTag::ISOSpeed(vec![iso]));
+    }
+}
+
 fn apply_exif_from_rawler(metadata: &mut Metadata, meta: &RawMetadata) {
     if !meta.make.is_empty() {
         metadata.set_tag(ExifTag::Make(meta.make.clone()));
@@ -200,9 +220,26 @@ fn apply_exif_from_rawler(metadata: &mut Metadata, meta: &RawMetadata) {
         metadata.set_tag(ExifTag::FocalLength(vec![rawler_to_ur64(fl)]));
     }
     if let Some(iso) = exif.iso_speed {
-        set_iso(metadata, iso, None, None);
+        set_iso(
+            metadata,
+            iso,
+            exif.sensitivity_type,
+            exif.recommended_exposure_index,
+        );
     } else if let Some(iso) = exif.iso_speed_ratings {
-        set_iso(metadata, iso as u32, None, None);
+        set_iso(
+            metadata,
+            iso as u32,
+            exif.sensitivity_type,
+            exif.recommended_exposure_index,
+        );
+    } else if let Some(recommended) = exif.recommended_exposure_index {
+        set_iso(
+            metadata,
+            recommended,
+            exif.sensitivity_type,
+            Some(recommended),
+        );
     }
     if let Some(ev) = exif.exposure_bias {
         metadata.set_tag(ExifTag::ExposureCompensation(vec![rawler_to_ir64(ev)]));

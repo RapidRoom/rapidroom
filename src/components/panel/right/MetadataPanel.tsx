@@ -682,7 +682,7 @@ export default function MetadataPanel() {
               />
             )}
 
-            {hasGps && gpsData?.lat && gpsData?.lon && (
+            {hasGps && gpsData.lat !== null && gpsData.lon !== null && (gpsData.lat !== 0 || gpsData.lon !== 0) && (
               <div>
                 <Text variant={TextVariants.heading} className="mb-3">
                   {t('editor.metadata.gps.title')}
@@ -699,9 +699,9 @@ export default function MetadataPanel() {
                     ></a>
                   </div>
                   <div className="flex flex-col gap-0.5">
-                    <MetadataItem label={t('editor.metadata.gps.latitude')} value={gpsData.lat?.toFixed(6)} />
-                    <MetadataItem label={t('editor.metadata.gps.longitude')} value={gpsData.lon?.toFixed(6)} />
-                    {gpsData.altitude && (
+                    <MetadataItem label={t('editor.metadata.gps.latitude')} value={gpsData.lat.toFixed(6)} />
+                    <MetadataItem label={t('editor.metadata.gps.longitude')} value={gpsData.lon.toFixed(6)} />
+                    {gpsData.altitude !== null && (
                       <MetadataItem label={t('editor.metadata.gps.altitude')} value={`${gpsData.altitude} m`} />
                     )}
                   </div>

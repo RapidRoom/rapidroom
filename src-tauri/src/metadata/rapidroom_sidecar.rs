@@ -1168,13 +1168,32 @@ fn metadata_to_update(path: &Path) -> std::io::Result<ImageMetadata> {
     }
 }
 
+/// What `From<StoredMetadata>` does for sidecars from before version 2: those edits keep the lens
+/// framing they were made with, also when a writer puts them back into a newer file.
+pub(crate) fn keep_old_lens_scale(document: &mut Value) {
+    let Some(fields) = document.as_object_mut() else {
+        return;
+    };
+    let version = fields.get("version").and_then(Value::as_u64).unwrap_or(0);
+    if version < u64::from(crate::metadata::sidecar::SIDECAR_VERSION) {
+        if let Some(adjustments) = fields.get_mut("adjustments") {
+            crate::adjustments::lens_correction::keep_lens_scale(adjustments);
+        }
+        fields.insert(
+            "version".into(),
+            crate::metadata::sidecar::SIDECAR_VERSION.into(),
+        );
+    }
+}
+
 /// `metadata_to_update` for writers that change single fields of the stored JSON.
 pub fn sidecar_document(path: &Path) -> std::io::Result<Value> {
-    let document = match fs::read(path) {
+    let mut document = match fs::read(path) {
         Ok(bytes) if !bytes.trim_ascii().is_empty() => serde_json::from_slice(&bytes)?,
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
         _ => serde_json::to_value(first_sidecar(path)?)?,
     };
+    keep_old_lens_scale(&mut document);
     Ok(document)
 }
 
@@ -1319,7 +1338,10 @@ pub fn load_sidecar_unlocked(sidecar_path: &Path) -> ImageMetadata {
 /// Seed only an unedited image; existing sidecar framing stays in the original
 /// full DefaultCrop coordinate system. Reading does not write a sidecar.
 pub fn load_sidecar_with_camera_crop(sidecar_path: &Path, source_path: &Path) -> ImageMetadata {
-    let mut meta = load_sidecar(sidecar_path);
+    with_camera_crop(load_sidecar(sidecar_path), source_path)
+}
+
+pub fn with_camera_crop(mut meta: ImageMetadata, source_path: &Path) -> ImageMetadata {
     if meta.adjustments.is_null() {
         crate::decode::raw_processing::apply_camera_crop_default_from_path(
             &mut meta.adjustments,
@@ -1566,7 +1588,9 @@ mod export_framing_sidecar_transactions {
             .as_object_mut()
             .unwrap()
             .remove("exportFraming");
-        assert_eq!(without_frame, original);
+        let mut upgraded = original.clone();
+        upgraded["version"] = json!(crate::metadata::sidecar::SIDECAR_VERSION);
+        assert_eq!(without_frame, upgraded);
         old_editor_snapshot["adjustments"]["exposure"] = json!(1.2);
         // This save began before the framing transaction and finishes afterward.
         file_ops::write_file_atomic(&primary, &serde_json::to_vec(&old_editor_snapshot).unwrap())
@@ -1629,7 +1653,7 @@ mod unreadable_sidecar_tests {
         assert_eq!(saved["adjustments"]["exposure"], 0.4);
         assert_eq!(saved["adjustments"]["contrast"], 12);
         assert_eq!(saved["exif"]["Make"], "SONY");
-        assert_eq!(saved["version"], 1);
+        assert_eq!(saved["version"], crate::metadata::sidecar::SIDECAR_VERSION);
         assert_eq!(saved["rating"], 0);
         assert_eq!(saved["unknown"], serde_json::json!({"keep":true}));
     }

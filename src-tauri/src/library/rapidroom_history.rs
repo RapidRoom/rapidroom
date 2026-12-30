@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter};
 use uuid::Uuid;
 
+use crate::adjustments::lens_correction::{LENS_NO_ZOOM_OUT_KEY, corrects_distortion};
 use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
 use crate::library::sidecars::parse_virtual_path;
 use crate::metadata::sidecar::{ImageMetadata, load_sidecar_unlocked, lock_sidecar};
@@ -205,6 +206,11 @@ fn validate_nesting(value: &Value, depth: usize) -> Result<(), String> {
 }
 
 impl HistoryDocument {
+    fn adjustments_mut(&mut self) -> impl Iterator<Item = &mut Value> {
+        let steps = self.steps.iter_mut().map(|step| &mut step.adjustments);
+        steps.chain(self.snapshots.iter_mut().map(|item| &mut item.adjustments))
+    }
+
     fn validate(&self, compacted: bool) -> Result<(), String> {
         if self.version != 1 {
             return Err("History version is not supported".into());
@@ -385,7 +391,7 @@ fn read_document(path: &Path) -> Result<Option<HistoryDocument>, String> {
     if bytes.len() > MAX_BYTES {
         return Err("History exceeds the 16 MiB read ceiling".into());
     }
-    let history: HistoryDocument = serde_json::from_slice(&bytes).map_err(|error| {
+    let mut history: HistoryDocument = serde_json::from_slice(&bytes).map_err(|error| {
         format!("History is unreadable or newer than this application: {error}")
     })?;
     history.validate(true)?;
@@ -398,10 +404,24 @@ fn read_document(path: &Path) -> Result<Option<HistoryDocument>, String> {
     {
         return Err("History has imported steps this version cannot edit yet".into());
     }
+    // Files from before this key: those steps and snapshots keep the lens framing they were made with.
+    set_missing_lens_scale(history.adjustments_mut(), true);
     Ok(Some(history))
 }
 
+/// Writes `lensNoZoomOut` out where lens distortion is corrected and the key is missing, so that a
+/// missing key in a file always means an edit from before it. A new version number for the file
+/// would not do: older apps refuse such a file.
+fn set_missing_lens_scale<'a>(edits: impl IntoIterator<Item = &'a mut Value>, no_zoom_out: bool) {
+    for adjustments in edits {
+        if corrects_distortion(adjustments) && adjustments.get(LENS_NO_ZOOM_OUT_KEY).is_none() {
+            adjustments[LENS_NO_ZOOM_OUT_KEY] = json!(no_zoom_out);
+        }
+    }
+}
+
 fn write_document(sidecar: &Path, history: &mut HistoryDocument) -> Result<(), String> {
+    set_missing_lens_scale(history.adjustments_mut(), false);
     let bytes = history.compact()?;
     crate::library::file_ops::write_file_atomic(&history_path(sidecar), &bytes)
         .map_err(|error| format!("Edit saved but history could not be updated: {error}"))
@@ -521,11 +541,13 @@ fn append_step_locked(
         return Ok(());
     }
     let timestamp = now_ms();
-    let before = if before.is_object() {
+    let mut before = if before.is_object() {
         before.clone()
     } else {
         json!({})
     };
+    let mut after = after.clone();
+    set_missing_lens_scale([&mut before, &mut after], false);
     let step = |label: &str, actor: Actor, from: &Value, to: &Value| HistoryStep {
         id: Uuid::new_v4(),
         label: bounded_label(label),
@@ -565,7 +587,7 @@ fn append_step_locked(
             }
         }
     };
-    let new_step = step(label, actor, &before, after);
+    let new_step = step(label, actor, &before, &after);
     history.current_step_id = new_step.id;
     history.steps.push(new_step);
     write_document(sidecar, &mut history)
@@ -763,6 +785,81 @@ mod reference_checks {
 
         let read = read_edit_history_unlocked(&image.to_string_lossy()).unwrap();
         assert!(read.history.is_some());
+    }
+
+    #[test]
+    fn a_history_from_before_the_wider_lens_crop_keeps_its_steps_and_framing() {
+        let (_dir, path) = fixture();
+        let old = |exposure: f64| json!({"lensCorrectionMode":"auto","lensDistortionEnabled":true,"exposure":exposure});
+        let ids: Vec<_> = (0..3).map(|_| Uuid::new_v4()).collect();
+        let steps: Vec<_> = (0..3)
+            .map(|i| {
+                json!({"id":ids[i],"label":"Exposure","actor":"user","timestamp":1,"changedKeys":[],
+                    "adjustments":old(i as f64)})
+            })
+            .chain([
+                json!({"id":Uuid::new_v4(),"label":"Lens off","actor":"user","timestamp":1,
+                "changedKeys":[],"adjustments":{"lensDistortionEnabled":false}}),
+            ])
+            .collect();
+        let file = json!({"version":1,"currentStepId":ids[2],"compactedSteps":0,"steps":steps,
+            "snapshots":[{"id":Uuid::new_v4(),"name":"Print","createdAt":1,"adjustments":old(9.0)}]});
+        fs::write(
+            &path,
+            json!({"version":1,"rating":0,"adjustments":old(2.0)}).to_string(),
+        )
+        .unwrap();
+        fs::write(history_path(&path), file.to_string()).unwrap();
+
+        let read = read_history(&path).history.unwrap();
+        // Equal, so the Editor takes the steps over.
+        assert_eq!(
+            read.current().adjustments,
+            load_sidecar_unlocked(&path).adjustments
+        );
+        assert!(
+            read.steps[3]
+                .adjustments
+                .get(LENS_NO_ZOOM_OUT_KEY)
+                .is_none()
+        );
+
+        // The next save keeps them, and everything now says how it is framed.
+        let (_, warning) = update_recorded(&path, "Contrast", Actor::User, |metadata| {
+            metadata.adjustments["contrast"] = json!(5)
+        });
+        assert!(warning.is_none());
+        let saved: Value = serde_json::from_slice(&fs::read(history_path(&path)).unwrap()).unwrap();
+        let steps = saved["steps"].as_array().unwrap();
+        assert_eq!(steps.len(), 4);
+        for (step, id) in steps.iter().zip(&ids) {
+            assert_eq!(step["id"], json!(id));
+        }
+        for edit in steps.iter().chain(saved["snapshots"].as_array().unwrap()) {
+            assert_eq!(edit["adjustments"][LENS_NO_ZOOM_OUT_KEY], true);
+        }
+    }
+
+    /// A photo that is new to this version can have a sidecar without the key.
+    #[test]
+    fn a_new_photo_edited_in_the_library_keeps_the_wider_lens_crop_in_its_history() {
+        let (_dir, path) = fixture();
+        fs::write(
+            &path,
+            json!({"version":2,"rating":0,"adjustments":{"lensCorrectionMode":"auto"}}).to_string(),
+        )
+        .unwrap();
+        for contrast in [5, 6] {
+            let (_, warning) = update_recorded(&path, "Contrast", Actor::User, |metadata| {
+                metadata.adjustments["contrast"] = json!(contrast)
+            });
+            assert!(warning.is_none());
+        }
+        let history = read_history(&path).history.unwrap();
+        assert_eq!(history.steps.len(), 3);
+        for step in history.steps {
+            assert_eq!(step.adjustments[LENS_NO_ZOOM_OUT_KEY], false);
+        }
     }
 
     #[test]

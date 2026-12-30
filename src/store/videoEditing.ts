@@ -642,7 +642,9 @@ export const propertyPastes = (): Array<PropertyPaste> => {
   const look = lookPaste(targets);
   return [
     ...(look ? [look] : []),
-    ...propertyPastesFor(project, sources, targets, media).filter(({ id }) => !isAiFree || id !== 'separation'),
+    ...propertyPastesFor(project, sources, targets, media).filter(
+      ({ id }) => !isAiFree || !['separation', 'kenBurns'].includes(id),
+    ),
   ];
 };
 

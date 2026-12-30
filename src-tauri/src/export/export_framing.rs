@@ -75,8 +75,18 @@ pub fn geometry_signature(source: &str, adjustments: &Value) -> String {
         source,
         &crate::adjustments::rapidroom_lateral_ca::without_measurement(adjustments),
     );
+    signature_of(params, adjustments)
+}
+
+fn signature_of(params: crate::render::geometry::GeometryParams, adjustments: &Value) -> String {
+    let zooms_out = params.lens_zooms_out();
     let mut warp = serde_json::to_value(params).expect("Geometry parameters serialize");
     if let Some(object) = warp.as_object_mut() {
+        // Only named where it applies: every frame saved before it keeps its signature.
+        object.remove("lens_no_zoom_out");
+        if zooms_out {
+            object.insert("lens_zooms_out".into(), json!(true));
+        }
         // Framing follows source-bound distortion, independently of shading and TCA.
         if object.get("sony_distortion").is_some() {
             object.insert("lens".into(), Value::Null);
@@ -599,6 +609,43 @@ mod framing_geometry_regression {
                 assert_eq!(std::fs::read(&sidecar).unwrap(), changed_bytes);
             }
         }
+    }
+
+    #[test]
+    fn frames_from_before_the_wider_lens_crop_stay_valid() {
+        use crate::adjustments::lens_correction::LensProfile;
+        use crate::render::geometry::GeometryParams;
+        // As the versions before it write it.
+        assert_eq!(
+            geometry_signature("a.jpg", &json!({"contrast":20})),
+            "f314e3beeb31042b0bae51b71bbaf97e7f2dd40af1500ce6edaf3a59e100f1c9"
+        );
+        let signature = |lens: Option<LensProfile>, no_zoom_out: bool, enabled: bool| {
+            let params = GeometryParams {
+                lens,
+                lens_distortion_enabled: enabled,
+                lens_no_zoom_out: no_zoom_out,
+                ..Default::default()
+            };
+            signature_of(params, &json!({}))
+        };
+        let lens = || {
+            Some(LensProfile {
+                distortion: Some([1.0, 0.0, -0.05, 0.0, 0.0, 0.0, 0.0]),
+                distortion_scale: 1.0,
+                ..Default::default()
+            })
+        };
+        // Only a correction that may zoom out frames the photo differently than before.
+        assert_ne!(
+            signature(lens(), false, true),
+            signature(lens(), true, true)
+        );
+        assert_eq!(
+            signature(lens(), false, false),
+            signature(lens(), true, false)
+        );
+        assert_eq!(signature(None, false, true), signature(None, true, true));
     }
 
     #[test]

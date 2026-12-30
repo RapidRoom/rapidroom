@@ -149,15 +149,7 @@ pub fn run() {
     builder = rapidroom::plugins::configure(builder, is_headless);
 
     #[cfg(target_os = "linux")]
-    {
-        rapidroom::plugins::set_process_name();
-        if !is_headless {
-            builder = builder.setup(|app| {
-                platform::wayland_nvidia_quirk::setup(app.handle());
-                Ok(())
-            });
-        }
-    }
+    rapidroom::plugins::set_process_name();
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
@@ -237,6 +229,11 @@ pub fn run() {
             _ => {}
         })
         .setup(move |app| {
+            #[cfg(target_os = "linux")]
+            if !is_headless {
+                platform::wayland_nvidia_quirk::setup(app.handle());
+            }
+
             platform::monitor::watch_screen_changes(app.handle());
             export::derivatives::init(app.handle());
 
@@ -715,6 +712,7 @@ pub fn run() {
             merge::start_merge,
             merge::update_merge_preview,
             merge::save_merge,
+            merge::cancel_merge_save,
             merge::discard_merge,
             adjustments::lut_processing::load_and_parse_lut,
             adjustments::lut_processing::list_luts,

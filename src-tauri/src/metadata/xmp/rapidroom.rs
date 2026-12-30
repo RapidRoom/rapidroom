@@ -158,10 +158,6 @@ pub(crate) fn gps_in(packet: &str) -> Option<crate::metadata::sidecar::Gps> {
     super::fields::read(&doc, &Fields::default(), &[]).gps?
 }
 
-pub(crate) fn reconcile_before_keyword_edit(source: &Path, sidecar: &Path) {
-    super::reconcile(source, sidecar, true);
-}
-
 pub fn sync_metadata_to_xmp(
     source_path: &Path,
     sidecar_path: &Path,

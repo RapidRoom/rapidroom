@@ -17,7 +17,7 @@ import { captureOpenImage } from '../utils/developDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
 import { markBatchAdjustment, markBatchEdit } from '../utils/autoSyncBatch';
 import { joinBatchEdit, sendBatchEdit, startBatchEdit, type BatchEdit } from '../utils/rapidroom/batchEdits';
-import { LENS_POLICY_VERSION, normalizeLensPolicyVersion } from '../utils/lensPolicyVersion';
+import { normalizeLensPolicyVersion } from '../utils/lensPolicyVersion';
 import { getDpr, transformFromPercent } from '../utils/zoom';
 import { useCallback, useEffect, useMemo, useRef, type SyntheticEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
@@ -49,6 +49,7 @@ import {
   COPYABLE_ADJUSTMENT_KEYS,
   PasteMode,
   CROP_GEOMETRY_KEYS,
+  LENS_CORRECTION_AUTO,
   LensAdjustment,
   getActiveTools,
   mergeActiveTools,
@@ -71,6 +72,7 @@ import { type Option, Panel } from '../types/ui';
 import type { HistoryRecord, SelectedImage } from '../types/editor';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import i18n from 'i18next';
+import { sameAdjustmentValue } from '../utils/editHistory';
 import { withAnchors } from '../utils/maskUtils';
 import { getDevicePixelRatio } from '../utils/displayScale';
 import {
@@ -283,6 +285,12 @@ export const reloadAdjustmentsForPaths = async (
   }
 };
 
+/** A change of the list of Styles is one, also when it leaves every value as it was. */
+const changesStyles = (path: string, before: Adjustments, after: Adjustments) => {
+  const stack = styleSnapshot(path, after);
+  return stack !== undefined && !sameAdjustmentValue(stack, styleSnapshot(path, before));
+};
+
 const AUTO_ADJUST_MODE_ICONS: Record<AutoAdjustMode, any> = {
   [AutoAdjustMode.Subtle]: SignalLow,
   [AutoAdjustMode.Normal]: SignalMedium,
@@ -318,6 +326,7 @@ const FRAME_KEYS = [
     'lensModel',
     'lensDistortionAmount',
     'lensDistortionEnabled',
+    'lensNoZoomOut',
   ]),
 ] as Array<keyof Adjustments>;
 
@@ -437,10 +446,11 @@ export function useEditorActions() {
       setEditor((state) => {
         const prev = state.adjustments;
         const newAdjustments = withAnchors(typeof value === 'function' ? value(prev) : { ...prev, ...value });
+        const path = state.selectedImage?.path;
         if (newAdjustments === prev) return state;
-        if (state.selectedImage) {
-          bufferEditorDraftDuringImport(state.selectedImage.path, newAdjustments);
-        }
+        if (!(path && changesStyles(path, prev, newAdjustments)) && sameAdjustmentValue(newAdjustments, prev))
+          return state;
+        if (path) bufferEditorDraftDuringImport(path, newAdjustments);
         if (record) markHistoryRecord(newAdjustments, record);
         debouncedSetHistory(newAdjustments, label);
         return {
@@ -689,11 +699,7 @@ export function useEditorActions() {
               return;
             const next: Adjustments = {
               ...before,
-              lensCorrectionMode: 'auto',
-              cameraLensCorrectionVersion: LENS_POLICY_VERSION,
-              lensDistortionEnabled: true,
-              lensTcaEnabled: true,
-              lensVignetteEnabled: true,
+              ...LENS_CORRECTION_AUTO,
               lensMaker: lens.lensMaker ?? null,
               lensModel: lens.lensModel ?? null,
               lensDistortionParams: lens.lensDistortionParams ?? null,

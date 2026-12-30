@@ -156,7 +156,7 @@ export const useVideoFacts = (path: string | null) =>
 
 export const photoEditorImage = () => (videoKind() === 'project' ? null : useEditorStore.getState().selectedImage);
 
-export type MetadataFile = Pick<SelectedImage, 'path' | 'exif' | 'width' | 'height' | 'thumbnailUrl'>;
+export type MetadataFile = Pick<SelectedImage, 'path' | 'exif' | 'metadata' | 'width' | 'height' | 'thumbnailUrl'>;
 
 const exifSize = (exif: Record<string, string> | null | undefined) => {
   const width = Number(exif?.PixelXDimension ?? exif?.ExifImageWidth);

@@ -57,6 +57,7 @@ async function show(preview: Partial<MergePreview> = {}) {
     root.render(
       <MergeModal
         loadingImageUrl={null}
+        onCancelSave={() => {}}
         onClose={() => {}}
         onOpenFile={() => {}}
         onSave={async () => null}

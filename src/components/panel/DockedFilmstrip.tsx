@@ -18,8 +18,8 @@ import { useFilmstripActivePath } from './Filmstrip';
 import { QuickFilterControls, useQuickFilterToggle } from './QuickFilter';
 import { followScrollBehavior } from '../../utils/rapidroom/followScrollBehavior';
 
-const OUTER_PADDING = 12;
-const ITEM_GAP = 12;
+const OUTER_PADDING = 8;
+const ITEM_GAP = 8;
 const SCROLLBAR_SIZE = 10;
 const ZOOM_WHEEL_THRESHOLD = 40;
 

@@ -786,6 +786,8 @@ pub(crate) fn virtual_copy(
     target_album_id: Option<String>,
     app_handle: &AppHandle,
 ) -> Result<String, String> {
+    let (source, sidecar) = parse_virtual_path(source_virtual_path);
+    crate::metadata::xmp::adopt_changes(&source, &sidecar);
     let path = match adjustments {
         Some(adjustments) => create_virtual_copy_from_draft(source_virtual_path, adjustments),
         None => create_virtual_copy_on_disk(source_virtual_path),
@@ -807,7 +809,7 @@ pub(crate) fn update_keyword_metadata_for_paths(
     ensure_card_writable_for_paths(paths)?;
     still_there(paths)?.par_iter().try_for_each(|path| {
         let (source, sidecar) = parse_virtual_path(path);
-        crate::metadata::xmp::rapidroom::reconcile_before_keyword_edit(&source, &sidecar);
+        crate::metadata::xmp::adopt_changes(&source, &sidecar);
         crate::metadata::sidecar::update_sidecar(&sidecar, &source, &update)
             .map(drop)
             .map_err(|e| format!("{path}: {e}"))

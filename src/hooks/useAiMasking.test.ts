@@ -8,6 +8,8 @@ import { useProcessStore } from '../store/useProcessStore';
 import { Invokes } from '../types/invokes';
 import type { SelectedImage } from '../types/editor';
 import type { Adjustments } from '../utils/adjustments';
+import { holdPhotoWrites } from '../utils/photoWriteQueue';
+import { toast } from 'react-toastify';
 import { useAiMasking } from './useAiMasking';
 
 vi.mock('react-toastify', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
@@ -44,7 +46,7 @@ async function mountAiMasking() {
 
 function openPhoto(path: string, parameters: Record<string, unknown>) {
   useEditorStore.setState({
-    selectedImage: { path } as SelectedImage,
+    selectedImage: { path, isReady: true } as SelectedImage,
     adjustments: {
       masks: [
         {
@@ -183,5 +185,74 @@ describe('AI mask results', () => {
     });
     expect(invoke).toHaveBeenCalledWith(Invokes.GenerateAiForegroundMask, expect.objectContaining({ path: '/a.raw' }));
     await unmount();
+  });
+});
+
+describe('an erase whose photo is renamed while it runs', () => {
+  const erase = { id: 'erase', name: 'Inpaint 1', subMasks: [], patchData: null };
+  const open = (path: string, aiPatches: unknown[] = [erase]) =>
+    useEditorStore.setState({
+      selectedImage: { path, isReady: true } as SelectedImage,
+      adjustments: { masks: [], aiPatches } as unknown as Adjustments,
+    });
+  async function start() {
+    open('/a.raw');
+    let answer!: (value: string) => void;
+    mockCommand(Invokes.InvokeGenerativeReplaseWithMaskDef, () => new Promise((resolve) => (answer = resolve)));
+    setAdjustments.mockImplementation((update: (prev: Adjustments) => Adjustments) =>
+      useEditorStore.setState((state) => ({ adjustments: update(state.adjustments) })),
+    );
+    const { actions, unmount } = await mountAiMasking();
+    const pending = actions.handleGenerativeReplace('erase', '', 'fast');
+    await act(async () => {});
+    return { unmount, finish: () => act(async () => (answer('{"color":"c","mask":"m"}'), pending)) };
+  }
+  const rename = async (follow: (path: string) => string | null) => {
+    const hold = holdPhotoWrites((path) => path === '/a.raw', ['/a.raw']);
+    await hold.settled;
+    hold.release(follow);
+  };
+  const patchData = { color: 'c', mask: 'm' };
+
+  it('lands on the photo that is open under its new name', async () => {
+    const { finish, unmount } = await start();
+    await rename(() => '/b.raw');
+    open('/b.raw');
+    await finish();
+    expect(useEditorStore.getState().adjustments.aiPatches[0].patchData).toEqual(patchData);
+    await unmount();
+  });
+
+  it('is saved under the new name when another photo is open', async () => {
+    const { finish, unmount } = await start();
+    await rename(() => '/b.raw');
+    open('/other.raw', []);
+    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: { masks: [], aiPatches: [erase] } }));
+    mockCommand(Invokes.ApplyAdjustmentsToPaths, () => ({ failed: [] }));
+    await finish();
+    expect(invoke).toHaveBeenCalledWith(
+      Invokes.ApplyAdjustmentsToPaths,
+      expect.objectContaining({
+        paths: ['/b.raw'],
+        adjustments: { aiPatches: [expect.objectContaining({ id: 'erase', patchData })] },
+      }),
+    );
+    expect(setAdjustments).not.toHaveBeenCalled();
+    await unmount();
+  });
+
+  it('says so when the photo is gone from there, and stays quiet when it was deleted', async () => {
+    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: null }));
+    const lost = await start();
+    open('/other.raw', []);
+    await lost.finish();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    await lost.unmount();
+    const deleted = await start();
+    await rename(() => null);
+    open('/other.raw', []);
+    await deleted.finish();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    await deleted.unmount();
   });
 });

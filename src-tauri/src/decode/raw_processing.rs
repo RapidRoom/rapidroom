@@ -105,7 +105,10 @@ where
         }
         len *= 4;
     }
-    read(&file_bytes.range(0, file_bytes.len())?, true)
+    let file = file_bytes.range(0, file_bytes.len())?;
+    catch_unwind(AssertUnwindSafe(|| read(&file, true)))
+        .ok()
+        .flatten()
 }
 
 pub(crate) fn panasonic_preview_exif(

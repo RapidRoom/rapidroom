@@ -17,6 +17,7 @@ use crate::library::rapidroom_file_ops::{
     find_files_owned_by_photo_in, list_files_in, trash_planned_files,
 };
 use crate::library::sidecars::ensure_online;
+use crate::metadata::rapidroom_sidecar::keep_old_lens_scale;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -86,7 +87,8 @@ fn edits(path: &Path) -> Option<blake3::Hash> {
     if path.extension()? != "rrdata" {
         return None;
     }
-    let saved: serde_json::Value = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+    keep_old_lens_scale(&mut saved);
     let adjustments = saved.get("adjustments")?;
     let is_blank = adjustments.is_null() || adjustments.as_object().is_some_and(|a| a.is_empty());
     (!is_blank).then(|| blake3::hash(adjustments.to_string().as_bytes()))

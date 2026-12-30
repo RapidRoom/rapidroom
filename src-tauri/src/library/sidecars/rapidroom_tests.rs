@@ -2805,7 +2805,7 @@ mod unreadable_sidecar_tests {
         assert_eq!(saved["adjustments"]["exposure"], 0.4);
         assert_eq!(saved["adjustments"]["contrast"], 12);
         assert_eq!(saved["exif"]["Make"], "SONY");
-        assert_eq!(saved["version"], 1);
+        assert_eq!(saved["version"], crate::metadata::sidecar::SIDECAR_VERSION);
         assert_eq!(saved["rating"], 0);
         assert_eq!(saved["unknown"], serde_json::json!({"keep":true}));
     }

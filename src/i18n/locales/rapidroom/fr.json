@@ -364,9 +364,6 @@
         "maskPropertiesTitle": "Options masque",
         "refineEdge": "Affiner le bord",
         "refineEdgeTooltip": "Ajuste le bord de tout le masque aux contours de la photo. 0 le désactive."
-      },
-      "brush": {
-        "smart": "Intelligent"
       }
     },
     "metadata": {

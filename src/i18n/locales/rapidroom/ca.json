@@ -363,9 +363,6 @@
         "maskPropertiesTitle": "Màscara",
         "refineEdge": "Refina la vora",
         "refineEdgeTooltip": "Ajusta la vora de tota la màscara a les vores de la foto. 0 la desactiva."
-      },
-      "brush": {
-        "smart": "Intel·ligent"
       }
     },
     "metadata": {

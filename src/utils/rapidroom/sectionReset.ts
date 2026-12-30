@@ -87,6 +87,7 @@ export const CLASSIC_SECTION_KEYS: Record<string, readonly string[]> = {
     'lensDistortionEnabled',
     'lensTcaEnabled',
     'lensVignetteEnabled',
+    'lensNoZoomOut',
     'lensCorrectionMode',
     'cameraLensCorrectionVersion',
     DetailsAdjustment.AutoLateralCa,

@@ -2,7 +2,7 @@ mod robust;
 mod trails;
 
 use crate::decode::formats::is_raw_file;
-use crate::merge::align::{AlignmentFeatures, estimate_transform, max_displacement, scaled, warp};
+use crate::merge::align::{AlignmentFeatures, Placement, align_series, scaled, warp};
 use crate::merge::flow::{FlowEstimator, FlowField, align, warp_along};
 use crate::merge::noise::NoiseModel;
 use crate::merge::output::{MergeOutput, MergePreview, Rendition, encode_jpeg_base64};
@@ -18,13 +18,11 @@ use rayon::prelude::*;
 use robust::{Contribution, Merger, contribution};
 use serde::Deserialize;
 use serde_json::Value;
-use std::sync::Mutex;
 use trails::Trails;
 
 const PREVIEW_MAX_DIMENSION: usize = 1600;
 const DETECTION_MAX_DIMENSION: usize = 2000;
 const FLOW_MAX_DIMENSION: usize = 2048;
-const IDENTITY_DISPLACEMENT: f64 = 0.3;
 const NOISE_PROBES: usize = 2;
 const MIDTONE: f32 = 0.36;
 const TRAIL_MIDTONE: f32 = 0.18;
@@ -51,9 +49,9 @@ impl Default for BurstSettings {
     }
 }
 
-struct Frame {
-    path: String,
-    transform: Matrix3<f64>,
+pub struct Frame {
+    pub path: String,
+    pub placement: Placement,
 }
 
 pub struct BurstSession {
@@ -64,6 +62,7 @@ pub struct BurstSession {
     height: usize,
     rendition: Rendition,
     unaligned: usize,
+    excluded: usize,
     name_source: String,
     merged_preview: Raster,
     smooth_preview: Option<Raster>,
@@ -71,20 +70,21 @@ pub struct BurstSession {
     trail_gain: f32,
 }
 
-struct Loaded {
-    path: String,
-    preview: Raster,
-    features: AlignmentFeatures,
-    sharpness: f64,
-    width: usize,
-    height: usize,
+pub struct Loaded<T> {
+    pub path: String,
+    pub preview: Raster,
+    pub features: AlignmentFeatures,
+    pub sharpness: f64,
+    pub width: usize,
+    pub height: usize,
+    pub details: T,
 }
 
-fn luminance_of(image: &Raster) -> Raster {
+pub fn luminance_of(image: &Raster) -> Raster {
     map_pixels(image, 1, |p, o| o[0] = luminance(p))
 }
 
-fn midtone_gain(gray: &Raster) -> f32 {
+pub fn midtone_gain(gray: &Raster) -> f32 {
     MIDTONE / median(gray.data.clone()).max(1e-6)
 }
 
@@ -161,8 +161,8 @@ struct Denoiser<'a> {
 }
 
 impl Denoiser<'_> {
-    fn noise(&self, image: &Raster, transform: &Matrix3<f64>) -> Option<NoiseModel> {
-        let (aligned, valid) = align(image.clone(), transform, None, self.interpolation);
+    fn noise(&self, image: &Raster, placement: &Placement, scale: f64) -> Option<NoiseModel> {
+        let (aligned, valid) = place(image.clone(), placement, scale, self.interpolation);
         NoiseModel::estimate(self.reference, &aligned, &valid)
     }
 
@@ -170,14 +170,16 @@ impl Denoiser<'_> {
         &self,
         model: &NoiseModel,
         image: Raster,
-        transform: &Matrix3<f64>,
+        placement: &Placement,
+        scale: f64,
     ) -> Contribution {
+        let transform = scaled(&placement.transform, scale);
         let refined = self
             .local
             .as_ref()
-            .and_then(|local| local.field(&image, transform))
-            .map(|field| warp_along(&image, transform, &field, self.interpolation));
-        let (aligned, valid) = align(image, transform, None, self.interpolation);
+            .and_then(|local| local.field(&image, &transform))
+            .map(|field| warp_along(&image, &transform, &field, self.interpolation));
+        let (aligned, valid) = place(image, placement, scale, self.interpolation);
         let base = contribution(model, self.reference, &aligned, &valid);
         drop((aligned, valid));
         match refined {
@@ -191,22 +193,37 @@ impl Denoiser<'_> {
     }
 }
 
-fn denoise_preview(
-    mut previews: Vec<Raster>,
+pub fn place(
+    image: Raster,
+    placement: &Placement,
+    scale: f64,
+    interpolation: Interpolation,
+) -> (Raster, Vec<f32>) {
+    align(
+        image,
+        &scaled(&placement.transform, scale),
+        placement.mesh.as_ref(),
+        interpolation,
+    )
+}
+
+pub fn denoise_preview(
+    previews: &[Raster],
+    frames: &[Frame],
     reference: usize,
-    transform: &(dyn Fn(usize) -> Matrix3<f64> + Sync),
+    scale: f64,
 ) -> Raster {
-    let reference_preview = std::mem::replace(&mut previews[reference], Raster::new(0, 0, 3));
+    let reference_preview = &previews[reference];
     let estimator = FlowEstimator::new();
     let denoiser = Denoiser {
-        reference: &reference_preview,
+        reference: reference_preview,
         local: estimator
             .as_ref()
-            .map(|e| LocalFlow::new(e, &reference_preview, PREVIEW_MAX_DIMENSION)),
+            .map(|e| LocalFlow::new(e, reference_preview, PREVIEW_MAX_DIMENSION)),
         interpolation: Interpolation::Bilinear,
     };
-    let mut pending: Vec<(usize, Raster)> = previews
-        .into_iter()
+    let mut pending: Vec<(usize, &Raster)> = previews
+        .iter()
         .enumerate()
         .filter(|(i, _)| *i != reference)
         .collect();
@@ -215,14 +232,17 @@ fn denoise_preview(
         pending
             .par_iter()
             .take(NOISE_PROBES)
-            .filter_map(|(index, preview)| denoiser.noise(preview, &transform(*index)))
+            .filter_map(|(index, preview)| {
+                denoiser.noise(preview, &frames[*index].placement, scale)
+            })
             .collect(),
     );
     let mut merger = Merger::new(reference_preview.width, reference_preview.height);
-    merger.add(&reference_preview, None);
+    merger.add(reference_preview, None);
     if let Some(model) = model {
         for (index, preview) in pending {
-            let merged = denoiser.contribution(&model, preview, &transform(index));
+            let merged =
+                denoiser.contribution(&model, preview.clone(), &frames[index].placement, scale);
             merger.add(&merged.image, Some(&merged.weights));
         }
     }
@@ -231,13 +251,14 @@ fn denoise_preview(
 
 fn long_exposure_preview(
     previews: Vec<Raster>,
-    transform: &(dyn Fn(usize) -> Matrix3<f64> + Sync),
+    frames: &[Frame],
+    scale: f64,
     trails: Option<Trails>,
 ) -> (Raster, Option<Raster>, Vec<f32>) {
     let aligned: Vec<(Raster, Vec<f32>)> = previews
         .into_iter()
-        .enumerate()
-        .map(|(index, preview)| align(preview, &transform(index), None, Interpolation::Bilinear))
+        .zip(frames)
+        .map(|(preview, frame)| place(preview, &frame.placement, scale, Interpolation::Bilinear))
         .collect();
     let (width, height) = (aligned[0].0.width, aligned[0].0.height);
     let mut plain = Merger::new(width, height);
@@ -267,12 +288,15 @@ fn neighbourhood(aligned: &[(Raster, Vec<f32>)], k: usize) -> [Option<&Raster>; 
     ]
 }
 
-fn load_frames(
+pub fn load_frames<T: Send>(
     loader: &SourceLoader,
     paths: &[String],
     context: &MergeContext,
-) -> Result<Vec<Loaded>, String> {
-    let loaded = loader.load_all(paths, |_, path| {
+    inspect: impl Fn(&Raster) -> T + Sync,
+    mut collect: impl FnMut(&Raster) + Send,
+) -> Result<Vec<Loaded<T>>, String> {
+    let mut loaded = Vec::with_capacity(paths.len());
+    let load = |_: usize, path: &str| {
         context.report(format!("Processing '{}'", file_name(path)));
         let image = loader.decode(path)?.image;
         let (width, height) = (image.width, image.height);
@@ -280,17 +304,30 @@ fn load_frames(
         let detection = luminance_of(&resize_area(&image, dw, dh));
         let gray = tone_gray(&detection, midtone_gain(&detection));
         let (pw, ph) = fit_size(width, height, PREVIEW_MAX_DIMENSION);
-        Ok(Loaded {
+        let frame = Loaded {
             path: path.to_string(),
             preview: resize_area(&image, pw, ph),
             features: AlignmentFeatures::detect(&gray, width, height),
             sharpness: sharpness(&gray),
             width,
             height,
-        })
+            details: inspect(&image),
+        };
+        Ok((frame, image))
+    };
+    loader.add_in_order(paths, load, |_, (frame, image)| {
+        collect(&image);
+        loaded.push(frame);
+        Ok(())
     })?;
     ensure_same_size(loaded.iter().map(|l| (l.path.as_str(), l.width, l.height)))?;
     Ok(loaded)
+}
+
+pub fn sharpest<T>(loaded: &[Loaded<T>]) -> usize {
+    (0..loaded.len())
+        .max_by(|&a, &b| loaded[a].sharpness.total_cmp(&loaded[b].sharpness))
+        .unwrap_or(0)
 }
 
 pub fn build_session(
@@ -303,50 +340,49 @@ pub fn build_session(
     let scene = paths.iter().all(is_raw_file);
     let loader = context.loader(scene);
     context.report("Loading images...");
-    let loaded = load_frames(&loader, &paths, context)?;
+    let loaded = load_frames(&loader, &paths, context, |_| (), |_| ())?;
     let (width, height) = (loaded[0].width, loaded[0].height);
-    let reference = (0..loaded.len())
-        .max_by(|&a, &b| loaded[a].sharpness.total_cmp(&loaded[b].sharpness))
-        .unwrap_or(0);
+    let reference = sharpest(&loaded);
 
     context.report("Aligning images...");
-    let estimates: Vec<Option<Matrix3<f64>>> = (0..loaded.len())
-        .into_par_iter()
-        .map(|i| {
-            if i == reference {
-                return Some(Matrix3::identity());
-            }
-            estimate_transform(&loaded[reference].features, &loaded[i].features).map(|t| {
-                if max_displacement(&t, width as f64, height as f64) < IDENTITY_DISPLACEMENT {
-                    Matrix3::identity()
-                } else {
-                    t
-                }
-            })
-        })
-        .collect();
-    let unaligned = estimates.iter().filter(|t| t.is_none()).count();
-    let frames: Vec<Frame> = loaded
+    let features: Vec<&AlignmentFeatures> = loaded.iter().map(|l| &l.features).collect();
+    let placements = align_series(&features, reference);
+    let (still, moved): (Vec<&Placement>, Vec<&Placement>) = placements
         .iter()
-        .zip(&estimates)
-        .map(|(l, t)| Frame {
-            path: l.path.clone(),
-            transform: t.unwrap_or_else(Matrix3::identity),
-        })
-        .collect();
-
+        .flatten()
+        .partition(|p| p.transform == Matrix3::identity());
+    let steady = moved.len() < still.len();
+    let failed = placements.iter().filter(|p| p.is_none()).count();
+    let (unaligned, excluded) = if steady { (failed, 0) } else { (0, failed) };
+    let reference = reference
+        - placements[..reference]
+            .iter()
+            .filter(|p| p.is_none() && !steady)
+            .count();
     let preview_scale = width as f64 / loaded[0].preview.width as f64;
-    let previews: Vec<Raster> = loaded.into_iter().map(|l| l.preview).collect();
-    let transform = |index: usize| scaled(&frames[index].transform, preview_scale);
+    let (frames, previews): (Vec<Frame>, Vec<Raster>) = loaded
+        .into_iter()
+        .zip(placements)
+        .filter(|(_, placement)| placement.is_some() || steady)
+        .map(|(l, placement)| {
+            let frame = Frame {
+                path: l.path,
+                placement: placement.unwrap_or_default(),
+            };
+            (frame, l.preview)
+        })
+        .unzip();
     let trail_gain = TRAIL_MIDTONE / median(luminance_of(&previews[reference]).data).max(1e-6);
     context.report("Merging images...");
     let (merged_preview, smooth_preview, coverage) = match mode {
         Mode::Denoise => (
-            denoise_preview(previews, reference, &transform),
+            denoise_preview(&previews, &frames, reference, preview_scale),
             None,
             Vec::new(),
         ),
-        Mode::LongExposure => long_exposure_preview(previews, &transform, Trails::new(trail_gain)),
+        Mode::LongExposure => {
+            long_exposure_preview(previews, &frames, preview_scale, Trails::new(trail_gain))
+        }
     };
     let rendition = Rendition::for_sources(scene, &frames[reference].path, context.settings);
 
@@ -358,12 +394,73 @@ pub fn build_session(
         height,
         rendition,
         unaligned,
+        excluded,
         name_source: paths[0].clone(),
         merged_preview,
         smooth_preview,
         coverage,
         trail_gain,
     })
+}
+
+pub fn denoise(
+    frames: &[Frame],
+    reference: usize,
+    loader: &SourceLoader,
+    context: &MergeContext,
+) -> Result<Raster, String> {
+    let reference_path = &frames[reference].path;
+    context.report(format!("Loading '{}'", file_name(reference_path)));
+    let base = loader.decode(reference_path)?.image;
+    let estimator = FlowEstimator::new();
+    let denoiser = Denoiser {
+        reference: &base,
+        local: estimator
+            .as_ref()
+            .map(|e| LocalFlow::new(e, &base, FLOW_MAX_DIMENSION)),
+        interpolation: Interpolation::Lanczos,
+    };
+    let decode =
+        |index: usize| -> Result<Raster, String> { Ok(loader.decode(&frames[index].path)?.image) };
+    let mut others: Vec<usize> = (0..frames.len()).filter(|&i| i != reference).collect();
+    others.sort_by_key(|&i| i.abs_diff(reference));
+    let rest = others.split_off(others.len().min(NOISE_PROBES));
+    let paths = |indices: &[usize]| -> Vec<String> {
+        indices.iter().map(|&i| frames[i].path.clone()).collect()
+    };
+    context.report("Measuring noise...");
+    let probes = loader.load_all(&paths(&others), |slot, _| {
+        let index = others[slot];
+        let image = decode(index)?;
+        let model = denoiser.noise(&image, &frames[index].placement, 1.0);
+        Ok((index, image, model))
+    })?;
+    let mut merger = Merger::new(base.width, base.height);
+    merger.add(&base, None);
+    let model = NoiseModel::combine(probes.iter().filter_map(|(_, _, model)| *model).collect());
+    if let Some(model) = model {
+        let contribution = |index: usize, image: Raster| {
+            denoiser.contribution(&model, image, &frames[index].placement, 1.0)
+        };
+        for (index, image, _) in probes {
+            context.ensure_active()?;
+            context.report(format!("Merging '{}'", file_name(&frames[index].path)));
+            let merged = contribution(index, image);
+            merger.add(&merged.image, Some(&merged.weights));
+        }
+        loader.add_in_order(
+            &paths(&rest),
+            |slot, path| {
+                context.report(format!("Merging '{}'", file_name(path)));
+                Ok(contribution(rest[slot], decode(rest[slot])?))
+            },
+            |_, merged| {
+                merger.add(&merged.image, Some(&merged.weights));
+                Ok(())
+            },
+        )?;
+    }
+    Ok(merger.finish())
 }
 
 impl BurstSession {
@@ -376,70 +473,6 @@ impl BurstSession {
         )
     }
 
-    fn render_denoise(
-        &self,
-        loader: &SourceLoader,
-        context: &MergeContext,
-    ) -> Result<Raster, String> {
-        let reference_path = &self.frames[self.reference].path;
-        context.report(format!("Loading '{}'", file_name(reference_path)));
-        let reference = loader.decode(reference_path)?.image;
-        let estimator = FlowEstimator::new();
-        let denoiser = Denoiser {
-            reference: &reference,
-            local: estimator
-                .as_ref()
-                .map(|e| LocalFlow::new(e, &reference, FLOW_MAX_DIMENSION)),
-            interpolation: Interpolation::Lanczos,
-        };
-        let decode = |index: usize| -> Result<Raster, String> {
-            Ok(loader.decode(&self.frames[index].path)?.image)
-        };
-        let mut others: Vec<usize> = (0..self.frames.len())
-            .filter(|&i| i != self.reference)
-            .collect();
-        others.sort_by_key(|&i| i.abs_diff(self.reference));
-        let rest = others.split_off(others.len().min(NOISE_PROBES));
-        let paths = |indices: &[usize]| -> Vec<String> {
-            indices
-                .iter()
-                .map(|&i| self.frames[i].path.clone())
-                .collect()
-        };
-        context.report("Measuring noise...");
-        let probes = loader.load_all(&paths(&others), |slot, _| {
-            let index = others[slot];
-            let image = decode(index)?;
-            let model = denoiser.noise(&image, &self.frames[index].transform);
-            Ok((index, image, model))
-        })?;
-        let merger = Mutex::new(Merger::new(self.width, self.height));
-        merger.lock().unwrap().add(&reference, None);
-        let model = NoiseModel::combine(probes.iter().filter_map(|(_, _, model)| *model).collect());
-        if let Some(model) = model {
-            let merge = |index: usize, image: Raster| {
-                let merged = denoiser.contribution(&model, image, &self.frames[index].transform);
-                merger
-                    .lock()
-                    .unwrap()
-                    .add(&merged.image, Some(&merged.weights));
-            };
-            for (index, image, _) in probes {
-                context.report(format!("Merging '{}'", file_name(&self.frames[index].path)));
-                merge(index, image);
-            }
-            loader.load_all(&paths(&rest), |slot, path| {
-                context.report(format!("Merging '{}'", file_name(path)));
-                merge(rest[slot], decode(rest[slot])?);
-                Ok(())
-            })?;
-        }
-        Ok(merger
-            .into_inner()
-            .map_err(|_| "Merging the images failed unexpectedly.".to_string())?
-            .finish())
-    }
-
     fn render_trails(
         &self,
         loader: &SourceLoader,
@@ -448,10 +481,10 @@ impl BurstSession {
     ) -> Result<Option<Raster>, String> {
         let load = |index: usize| -> Result<(Raster, Vec<f32>), String> {
             let image = loader.decode(&self.frames[index].path)?.image;
-            Ok(align(
+            Ok(place(
                 image,
-                &self.frames[index].transform,
-                None,
+                &self.frames[index].placement,
+                1.0,
                 Interpolation::Lanczos,
             ))
         };
@@ -499,24 +532,26 @@ impl BurstSession {
             }
             log::warn!("merge: smooth motion failed, blending without it");
         }
-        let merger = Mutex::new(Merger::new(self.width, self.height));
+        let mut merger = Merger::new(self.width, self.height);
         let paths: Vec<String> = self.frames.iter().map(|f| f.path.clone()).collect();
-        loader.load_all(&paths, |index, path| {
-            context.report(format!("Merging '{}'", file_name(path)));
-            let image = loader.decode(path)?.image;
-            let (image, valid) = align(
-                image,
-                &self.frames[index].transform,
-                None,
-                Interpolation::Lanczos,
-            );
-            merger.lock().unwrap().add(&image, Some(&valid));
-            Ok(())
-        })?;
-        Ok(merger
-            .into_inner()
-            .map_err(|_| "Merging the images failed unexpectedly.".to_string())?
-            .finish())
+        loader.add_in_order(
+            &paths,
+            |index, path| {
+                context.report(format!("Merging '{}'", file_name(path)));
+                let image = loader.decode(path)?.image;
+                Ok(place(
+                    image,
+                    &self.frames[index].placement,
+                    1.0,
+                    Interpolation::Lanczos,
+                ))
+            },
+            |_, (image, valid)| {
+                merger.add(&image, Some(&valid));
+                Ok(())
+            },
+        )?;
+        Ok(merger.finish())
     }
 }
 
@@ -534,6 +569,7 @@ impl MergeSession for BurstSession {
             width: full.width,
             height: full.height,
             image_count: self.frames.len(),
+            excluded_count: self.excluded,
             unaligned_count: self.unaligned,
             ..Default::default()
         })
@@ -543,7 +579,7 @@ impl MergeSession for BurstSession {
         let settings: BurstSettings = parse_settings(settings)?;
         let loader = context.loader(matches!(self.rendition, Rendition::Scene { .. }));
         let merged = match self.mode {
-            Mode::Denoise => self.render_denoise(&loader, context)?,
+            Mode::Denoise => denoise(&self.frames, self.reference, &loader, context)?,
             Mode::LongExposure => {
                 self.render_long_exposure(&loader, context, settings.smooth_motion)?
             }

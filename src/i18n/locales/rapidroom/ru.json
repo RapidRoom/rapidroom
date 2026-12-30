@@ -1425,9 +1425,6 @@
       "transition_one": "Изменить переход",
       "transition_other": "Изменить переход"
     },
-    "export": {
-      "fps": "{{fps}} к/с"
-    },
     "gpuRenderer": {
       "message": "Для видеомонтажа нужен {{setting}}. Включите его в {{settings}} › {{category}} и перезапустите RapidRoom."
     },

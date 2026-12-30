@@ -82,7 +82,7 @@ fn real_other_ai_features_on_selected_runtime() {
             "depth",
             DEPTH_FILENAME,
             DEPTH_SHA256,
-            run_depth_anything_model,
+            run_depth_anything_model::<u8>,
         );
         let started = std::time::Instant::now();
         let model = session(file, hash);

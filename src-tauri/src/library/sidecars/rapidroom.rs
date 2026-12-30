@@ -817,10 +817,7 @@ pub(super) fn update_metadata_with_jpeg(
     paths.par_iter().try_for_each(|path| {
         let (source_path, sidecar_path) = parse_virtual_path(path);
         if xmp_sync.is_some() {
-            crate::metadata::xmp::rapidroom::rapidroom_writer::take_in_outside_change(
-                &source_path,
-                &sidecar_path,
-            );
+            crate::metadata::xmp::adopt_changes(&source_path, &sidecar_path);
         }
 
         let metadata = update_sidecar(&sidecar_path, |metadata| {

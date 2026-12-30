@@ -130,7 +130,10 @@
       "importLightroom": "استيراد كتالوج Lightroom…",
       "lightroomCatalog": "كتالوج Lightroom",
       "relinkLightroom": "إعادة ربط مجلدات Lightroom…",
-      "selectLightroomCatalog": "تحديد كتالوج Lightroom"
+      "selectLightroomCatalog": "تحديد كتالوج Lightroom",
+      "confirmDeleteAlbum": "تأكيد حذف الألبوم",
+      "confirmDeleteGroupEmpty": "تأكيد حذف مجموعة الألبومات",
+      "confirmDeleteGroupNested": "تأكيد حذف المجموعة وجميع الألبومات المتداخلة فيها"
     },
     "dialogs": {
       "importXmpAdjustmentsTitle": "استيراد تعديلات XMP",
@@ -138,7 +141,8 @@
     },
     "editor": {
       "exportInstagram": "تصدير إلى Instagram",
-      "importXmpAdjustments": "استيراد تعديلات XMP"
+      "importXmpAdjustments": "استيراد تعديلات XMP",
+      "tagging": "الوسم"
     },
     "folders": {
       "importMatchingXmpSidecars": "استيراد تعديلات XMP",
@@ -173,7 +177,13 @@
       "importedXmpAdjustments": "استُوردت تعديلات XMP.",
       "importingMatchingXmpSidecars": "جارٍ استيراد ملفات XMP المرافقة المطابقة…",
       "noMatchingXmpSidecars": "لم يُعثر على ملفات XMP مرافقة مطابقة.",
-      "unchangedMatchingXmpSidecars": "ملفات XMP المرافقة المطابقة التي تُخطيت لعدم وجود تغييرات قابلة للاستيراد: {{count}}."
+      "unchangedMatchingXmpSidecars": "ملفات XMP المرافقة المطابقة التي تُخطيت لعدم وجود تغييرات قابلة للاستيراد: {{count}}.",
+      "failedChangeIcon": "تعذّر تغيير الأيقونة: {{err}}",
+      "failedDelete": "تعذّر الحذف: {{err}}",
+      "failedMove": "تعذّر نقل الملفات: {{err}}",
+      "failedMoveError": "تعذّر النقل: {{err}}",
+      "failedMoveInvalid": "تعذّر النقل: لم يُعثر على المجموعة الهدف أو أنها غير صالحة.",
+      "failedRemoveImages": "تعذّرت إزالة الصور: {{err}}"
     },
     "xmpImportReport": {
       "alreadyAppliedPhoto": "تُخطيت إعدادات التطوير: حزمة XMP الخاصة بالصورة تصنّفها على أنها AlreadyApplied (مطبّقة بالفعل). تعديلات RapidRoom الحالية محفوظة.",
@@ -472,7 +482,7 @@
       "windowTitle": "عارض RapidRoom"
     },
     "toasts": {
-      "embeddedPreview": "تعذّر على RapidRoom فك ترميز ملف RAW هذا، لذلك تعرض المعاينة بصيغة JPEG المضمّنة في الكاميرا وتعدّلها. توقّع جودة أقل ومرونة تعديل أقل مقارنةً بملف RAW الحقيقي."
+      "embeddedPreview": "تعذّر على RapidRoom فك ترميز ملف RAW هذا، لذلك تعرض وتعدّل معاينة JPEG التي ضمّنتها الكاميرا في الملف. توقّع جودة أقل ومرونة تعديل أقل مقارنةً بملف RAW الحقيقي."
     }
   },
   "errorBoundary": {
@@ -697,7 +707,8 @@
     },
     "jobs": {
       "kinds": {
-        "searchIndex": "فهرس البحث"
+        "searchIndex": "فهرس البحث",
+        "aiTagging": "الوسم بالذكاء الاصطناعي"
       }
     },
     "offline": {
@@ -1210,6 +1221,9 @@
       "deghostHigh": "مرتفعة",
       "showGhosts": "إظهار مناطق الأشباح",
       "showGhostsHint": "يحدد اللون الأحمر المواضع التي تؤخذ فيها الأشياء المتحركة من صور أقل."
+    },
+    "culling": {
+      "done": "تم"
     }
   },
   "permanentDelete": {
@@ -1431,7 +1445,9 @@
       "clearAiTagsDesc": "سيزيل هذا جميع الوسوم التي أنشأها الذكاء الاصطناعي من ملفات ‎.rrdata في كل المجلدات الجذرية النشطة. تبقى الوسوم التي أضافها المستخدم.",
       "clearAiTagsTitle": "مسح وسوم الذكاء الاصطناعي",
       "clearAllTagsDesc": "سيزيل هذا جميع الوسوم التي أنشأها الذكاء الاصطناعي والتي أضافها المستخدم من ملفات ‎.rrdata في كل المجلدات الجذرية النشطة. تبقى التسميات اللونية.",
-      "clearAllTagsTitle": "مسح جميع الوسوم"
+      "clearAllTagsTitle": "مسح جميع الوسوم",
+      "maxAiTags": "الحد الأقصى لوسوم الذكاء الاصطناعي",
+      "maxAiTagsDesc": "أكبر عدد من الوسوم يضيفه وسم الذكاء الاصطناعي إلى صورة واحدة."
     },
     "thanks": {
       "list": {

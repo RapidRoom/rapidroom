@@ -135,25 +135,45 @@ pub(crate) fn mark_cleared(before: &Meta, meta: &mut Meta) {
     meta.cleared = cleared;
 }
 
+fn is_cleared(name: &str, meta: &Meta, agreed: &SyncBase) -> bool {
+    meta.cleared.iter().any(|cleared| cleared == name)
+        || match name {
+            "gps" => is_removed(meta),
+            "rating" => meta.rating_is_explicit || agreed.rating.is_some_and(|r| r != 0),
+            "flag" => meta.flag_is_explicit || agreed.rating == Some(-1),
+            "label" => agreed.label.as_ref().is_some_and(|label| !label.is_empty()),
+            "keywords" => agreed.keywords.as_ref().is_some_and(|k| !k.is_empty()),
+            _ => false,
+        }
+}
+
+/// What the `.xmp` had, without the values that the user cleared here.
+pub(crate) fn without_cleared_values(
+    source: &Path,
+    current: &ImageMetadata,
+    recorded: &Meta,
+) -> Meta {
+    let agreed = xmp::targets(source, xmp::LISTING_TTL)
+        .and_then(|found| found.existing.into_iter().next())
+        .map(|path| SyncBase::for_xmp(current, &path))
+        .unwrap_or_default();
+    let mut fields = Fields::from_meta(recorded).to_json();
+    if let Some(fields) = fields.as_object_mut() {
+        fields.retain(|name, _| !is_cleared(name, &current.meta, &agreed));
+    }
+    let mut meta = Meta::default();
+    Fields::from_json(&fields).apply(&mut meta);
+    meta
+}
+
 /// The recorded base without the values that `.rrdata` lacks but nobody cleared (#866). Those
 /// were left out by whoever wrote the file, so the `.xmp` still holds the only copy.
 pub(crate) fn trusted_base(base: &Fields, current: &ImageMetadata, agreed: &SyncBase) -> Fields {
     let meta = &current.meta;
-    let cleared = |name: &str| {
-        meta.cleared.iter().any(|cleared| cleared == name)
-            || match name {
-                "gps" => is_removed(meta),
-                "rating" => meta.rating_is_explicit || agreed.rating.is_some_and(|r| r != 0),
-                "flag" => meta.flag_is_explicit || agreed.rating == Some(-1),
-                "label" => agreed.label.as_ref().is_some_and(|label| !label.is_empty()),
-                "keywords" => agreed.keywords.as_ref().is_some_and(|k| !k.is_empty()),
-                _ => false,
-            }
-    };
     let mut unset = Fields::from_meta(&Meta::default()).to_json();
     let blank = Fields::blank_names(meta);
     if let Some(fields) = unset.as_object_mut() {
-        fields.retain(|name, _| blank.contains(&name.as_str()) && !cleared(name));
+        fields.retain(|name, _| blank.contains(&name.as_str()) && !is_cleared(name, meta, agreed));
     }
     let unset = Fields::from_json(&unset);
     base.overlay(&unset)

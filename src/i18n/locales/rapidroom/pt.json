@@ -362,9 +362,6 @@
         "maskPropertiesTitle": "Máscara",
         "refineEdge": "Refinar borda",
         "refineEdgeTooltip": "Ajusta a borda de toda a máscara às bordas da foto. 0 desativa."
-      },
-      "brush": {
-        "smart": "Inteligente"
       }
     },
     "metadata": {
@@ -1507,7 +1504,7 @@
   },
   "immich": {
     "close": {
-      "message": "Edições a aguardar envio para o Immich: {{number}}. Ficam neste computador e são enviadas da próxima vez que o RapidRoom estiver a correr e o Immich acessível."
+      "message": "Edições aguardando envio para o Immich: {{number}}. Elas ficam neste computador e são enviadas da próxima vez que o RapidRoom estiver em execução e o Immich acessível."
     }
   }
 }

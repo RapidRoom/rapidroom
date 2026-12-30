@@ -109,8 +109,12 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
 
   const handleSaveMerge = useCallback(async (): Promise<string | null> => {
     const { settings, sourcePaths } = useUIStore.getState().mergeModalState;
+    const isCancelled = () => useUIStore.getState().mergeModalState.isCancellingSave;
     const sourceDir = sourcePaths[0] ? await dirname(sourcePaths[0]) : null;
-    const pickFolder = () => open({ directory: true, defaultPath: sourceDir ?? undefined });
+    const pickFolder = async () => {
+      const folder = await open({ directory: true, defaultPath: sourceDir ?? undefined });
+      return isCancelled() ? null : folder;
+    };
     const save = (destinationDir: string | null): Promise<string> =>
       invoke(Invokes.SaveMerge, { settings, destinationDir });
     try {
@@ -145,6 +149,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
       const message = String(err);
       const incomplete = message.includes(SIDECAR_INCOMPLETE);
       sidecarPending.current = incomplete;
+      if (isCancelled() && !incomplete) return null;
       // After a failed save, the next one asks where to save.
       if (!incomplete) chooseFolder.current = true;
       toast.error(
@@ -153,9 +158,16 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
           return at === -1 ? text : text.slice(at + prefix.length);
         }, message),
       );
-      throw err;
+      return null;
+    } finally {
+      updateMerge({ isCancellingSave: false, progressMessage: null });
     }
   }, [refreshImageList, updateMerge]);
+
+  const handleCancelMergeSave = useCallback(() => {
+    updateMerge({ isCancellingSave: true });
+    invoke(Invokes.CancelMergeSave).catch((err) => console.error('Failed to cancel saving the merge:', err));
+  }, [updateMerge]);
 
   const handleApplyDenoise = useCallback(
     async (intensity: number, method: DenoiseMethod, sharpen = true, allowModelDownload = false) => {
@@ -267,6 +279,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
   );
 
   return {
+    handleCancelMergeSave,
     handleMergeSettingsChange,
     handleApplyDenoise,
     handleBatchDenoise,

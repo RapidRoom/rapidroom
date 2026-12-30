@@ -1353,11 +1353,6 @@
         "adjustment": "Aanpas\u00adsingslaag"
       }
     },
-    "jobs": {
-      "kinds": {
-        "tracking": "Volgen"
-      }
-    },
     "mixer": {
       "integrated": "Totaal",
       "momentary": "Moment",
