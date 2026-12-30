@@ -1,0 +1,13 @@
+{
+  "id": "delete-associated-next-photo-1090",
+  "title": "Delete + Associated no longer opens the JPEG it just deleted",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": ["CyberTimon/RapidRAW#2659"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Deleting a raw with its associated files in the Editor chose the next photo from the library list. When another refresh of the folder started meanwhile, that list still held the deleted JPEG, and the Editor showed an error or went back to the library. The associated files are now left out when the next photo is chosen."
+}

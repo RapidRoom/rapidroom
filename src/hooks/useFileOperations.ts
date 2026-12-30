@@ -245,8 +245,9 @@ export function useFileOperations(
         await refreshImageList();
         if (keptCount > 0) toast.info(t('permanentDelete.kept', { count: keptCount }));
         const isOpenPhotoKept =
-          !selectedImage || activeView !== 'editor' || !isDeletedFrom(deletedPaths(), selectedImage.path);
-        await selectAfterDelete(deletedPaths());
+          !selectedImage || activeView !== 'editor' || !isDeletedFrom(goneFor, selectedImage.path);
+        // The list still shows the associated files when a newer refresh took over from the one above.
+        await selectAfterDelete(goneFor);
         if (kept.length > 0 && isOpenPhotoKept) {
           // The user kept some photos the trash refused; leave the selection on them.
           setLibrary({ multiSelectedPaths: kept, libraryActivePath: kept[0] });
