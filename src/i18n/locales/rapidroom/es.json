@@ -847,6 +847,12 @@
     "treatment": "Tratamiento"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Cerrar de todos modos (faltarán los archivos sin terminar)",
+      "denoising": "Aún se está reduciendo el ruido de las fotos. Si cierras ahora, faltarán las fotos que no se hayan terminado. ¿Cerrar de todos modos?",
+      "exporting": "Aún hay una exportación en curso. Si cierras ahora, faltarán los archivos que no se hayan terminado. ¿Cerrar de todos modos?",
+      "title": "Hay archivos sin terminar"
+    },
     "unsavedClose": {
       "closeAnyway": "Cerrar de todos modos (se perderá lo no guardado)",
       "failed": "No se pudieron guardar las últimas ediciones de tus fotos. Pulsa «Cancelar» para no cerrar y volver a intentar guardarlas, o cierra de todos modos (las ediciones sin guardar se perderán).",

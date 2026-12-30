@@ -129,6 +129,7 @@ import { Panel, PanelRegion } from './types/ui';
 import ImageProcessingManager from './components/managers/ImageProcessingManager';
 import ImageLoaderManager from './components/managers/ImageLoaderManager';
 import { isImmichAlbumId } from './utils/immichApi';
+import { unfinishedFilesCloseGuard } from './utils/rapidroom/unfinishedFiles';
 import { guardWindowClose, watchWindowClose } from './utils/windowClose';
 import { loadFolderChildren } from './utils/libraryOps';
 import { MODAL_ROOT_ID } from './utils/modalRoot';
@@ -841,10 +842,13 @@ function App() {
   }, [setUI]);
 
   useEffect(() => {
+    // First, so that edits are still checked last after waiting for an export.
+    const unguardFiles = guardWindowClose(unfinishedFilesCloseGuard);
     const unguardProject = guardWindowClose(projectCloseGuard);
     const unguardEditor = guardWindowClose(editorCloseGuard);
     const unlisten = watchWindowClose();
     return () => {
+      unguardFiles();
       unguardProject();
       unguardEditor();
       void unlisten.then((stop) => stop());

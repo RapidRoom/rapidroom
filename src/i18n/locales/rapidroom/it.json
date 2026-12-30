@@ -843,6 +843,12 @@
     "treatment": "Trattamento"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Chiudi comunque (i file non completati mancheranno)",
+      "denoising": "La riduzione del rumore delle foto è ancora in corso. Se chiudi ora, le foto non completate mancheranno. Chiudere comunque?",
+      "exporting": "Un'esportazione è ancora in corso. Se chiudi ora, i file non completati mancheranno. Chiudere comunque?",
+      "title": "File non ancora completati"
+    },
     "unsavedClose": {
       "closeAnyway": "Chiudi comunque (le modifiche non salvate andranno perse)",
       "failed": "Non è stato possibile salvare le ultime modifiche alle foto. Scegli «Annulla» per non chiudere e riprovare a salvare, oppure chiudi comunque (le modifiche non salvate andranno perse).",

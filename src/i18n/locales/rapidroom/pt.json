@@ -840,6 +840,12 @@
     "treatment": "Tratamento"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Fechar mesmo assim (os ficheiros por concluir ficarão em falta)",
+      "denoising": "A redução de ruído das fotos ainda está em curso. Se fechar agora, as fotos por concluir ficarão em falta. Fechar mesmo assim?",
+      "exporting": "Ainda há uma exportação em curso. Se fechar agora, os ficheiros por concluir ficarão em falta. Fechar mesmo assim?",
+      "title": "Ficheiros por concluir"
+    },
     "unsavedClose": {
       "closeAnyway": "Fechar mesmo assim (perde as edições por guardar)",
       "failed": "Não foi possível guardar as últimas edições das fotos. Escolha «Cancelar» para não fechar e tentar guardar de novo, ou feche mesmo assim (as edições por guardar serão perdidas).",

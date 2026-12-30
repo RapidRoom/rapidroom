@@ -841,6 +841,12 @@
     "treatment": "Tractament"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Tanca igualment (faltaran els fitxers sense acabar)",
+      "denoising": "Encara s'està reduint el soroll de les fotos. Si tanqueu ara, faltaran les fotos que no s'hagin acabat. Voleu tancar igualment?",
+      "exporting": "Encara hi ha una exportació en curs. Si tanqueu ara, faltaran els fitxers que no s'hagin acabat. Voleu tancar igualment?",
+      "title": "Hi ha fitxers sense acabar"
+    },
     "unsavedClose": {
       "closeAnyway": "Tanca igualment (les edicions sense desar es perdran)",
       "failed": "No s'han pogut desar les últimes edicions de les fotos. Trieu «Cancel·lar» per no tancar i tornar a provar de desar-les, o tanqueu igualment (les edicions sense desar es perdran).",

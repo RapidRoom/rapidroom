@@ -868,6 +868,12 @@
     "treatment": "Zpracování"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Přesto zavřít (nedokončené soubory budou chybět)",
+      "denoising": "Fotky se stále odšumují. Pokud teď aplikaci zavřete, nedokončené fotky budou chybět. Přesto zavřít?",
+      "exporting": "Export stále běží. Pokud teď aplikaci zavřete, nedokončené soubory budou chybět. Přesto zavřít?",
+      "title": "Soubory ještě nejsou hotové"
+    },
     "unsavedClose": {
       "closeAnyway": "Přesto zavřít (neuložené úpravy budou ztraceny)",
       "failed": "Poslední úpravy fotek se nepodařilo uložit. Volbou „Zrušit“ nechte aplikaci otevřenou a zkuste uložení znovu, nebo ji přesto zavřete (neuložené úpravy budou ztraceny).",

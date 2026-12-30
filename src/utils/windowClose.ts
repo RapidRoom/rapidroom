@@ -1,4 +1,5 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { showWindow } from './rapidroom/closeQuestion';
 
 export type CloseGuard = () => Promise<boolean>;
 
@@ -11,11 +12,23 @@ export const guardWindowClose = (guard: CloseGuard) => {
   };
 };
 
+let isChecking = false;
+
 const allowWindowClose = async () => {
-  for (const guard of [...guards]) {
-    if (!(await guard().catch(() => true))) return false;
+  // Alt+F4 or the task bar while a guard is asking: it stays the one question, and answers for both.
+  if (isChecking) {
+    showWindow();
+    return false;
   }
-  return true;
+  isChecking = true;
+  try {
+    for (const guard of [...guards]) {
+      if (!(await guard().catch(() => true))) return false;
+    }
+    return true;
+  } finally {
+    isChecking = false;
+  }
 };
 
 export const watchWindowClose = () =>

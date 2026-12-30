@@ -864,6 +864,12 @@
     "treatment": "Przetwarzanie"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Zamknij mimo to (zabraknie nieukończonych plików)",
+      "denoising": "Odszumianie zdjęć nadal trwa. Jeśli zamkniesz teraz, zabraknie zdjęć, które nie są gotowe. Zamknąć mimo to?",
+      "exporting": "Eksport nadal trwa. Jeśli zamkniesz teraz, zabraknie plików, które nie są gotowe. Zamknąć mimo to?",
+      "title": "Pliki nie są jeszcze gotowe"
+    },
     "unsavedClose": {
       "closeAnyway": "Zamknij mimo to (niezapisane edycje przepadną)",
       "failed": "Nie udało się zapisać ostatnich edycji zdjęć. Wybierz „Anuluj”, aby nie zamykać i spróbować zapisać ponownie, albo zamknij mimo to (niezapisane edycje przepadną).",
