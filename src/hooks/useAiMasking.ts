@@ -176,7 +176,8 @@ export function useAiMasking() {
       };
       if (isTargetShown(target)) {
         // A slider that is being dragged stays one step.
-        const isStepDone = subMaskId && !target.itemId && !useEditorStore.getState().isSliderDragging;
+        const isStepDone =
+          subMaskId && key === 'masks' && !target.itemId && !useEditorStore.getState().isSliderDragging;
         const before = isStepDone ? beginAiCompletion() : null;
         setAdjustments(updated);
         if (before && subMaskId) landInAskingStep(before, [subMaskId]);

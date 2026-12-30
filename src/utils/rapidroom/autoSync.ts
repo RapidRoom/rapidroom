@@ -35,8 +35,8 @@ interface SyncedStep {
   forgotten: number;
 }
 
-/** By the id of the History step. */
-const syncedSteps = new Map<string, SyncedStep>();
+/** By the id of the History step. An AI result that lands in a sent step adds a batch, so that a photo edited meanwhile keeps its edit. */
+const syncedSteps = new Map<string, SyncedStep[]>();
 
 /** The newest sync, while its edit is not a History step yet: that step will follow `base`. */
 let open: { base: Adjustments | null; to: Adjustments; step?: SyncedStep } | null = null;
@@ -113,7 +113,7 @@ export const syncToSelection = (
   to: Adjustments,
   includedKeys = COPYABLE_ADJUSTMENT_KEYS,
 ) => {
-  const { history, historyDetails, historyIndex, selectedImage } = useEditorStore.getState();
+  const { history, historyIndex, selectedImage } = useEditorStore.getState();
   const isSaved = history.includes(from);
   // Until `from` is a History step itself, the edit goes on with the step that `from` began.
   const continued = !isSaved && open?.to === from ? open : null;
@@ -128,10 +128,7 @@ export const syncToSelection = (
   const changes = changesBetween(ownEdits(from, before), ownEdits(to, after), includedKeys);
   // The list of masks is sent whole, with those of the Styles.
   if (steps && changes.masks) changes.masks = to.masks;
-  // An AI result can land in a step that was already sent.
-  const sent = history[historyIndex] === to ? syncedSteps.get(historyDetails[historyIndex]?.id ?? '') : undefined;
-  const isOwn = sent?.forgotten === timesForgotten() && selectedImage && isSyncSource(sent.id, selectedImage.path);
-  let step = continued?.step ?? (isOwn ? sent : undefined);
+  let step = continued?.step;
   if (steps || Object.keys(changes).length > 0) {
     step ??= { id: nextBatchId(), paths: [], count: 0, forgotten: timesForgotten() };
     step.paths = [...new Set([...step.paths, ...paths])];
@@ -149,7 +146,9 @@ export const syncToSelection = (
 };
 
 const keepStep = (id: string | undefined, step: SyncedStep) => {
-  if (id) syncedSteps.set(id, step);
+  if (!id) return;
+  const steps = syncedSteps.get(id) ?? [];
+  if (!steps.includes(step)) syncedSteps.set(id, [...steps, step]);
 };
 
 /** A swap starts this long after the last key press that joined it. A held-down key gives a step about every 55 ms. */
@@ -229,6 +228,7 @@ useEditorStore.subscribe((state, previous) => {
       previous.history[previous.historyIndex] === open.base &&
       state.history[state.historyIndex - 1] === open.base;
     if (isNewStep && open?.step) keepStep(state.historyDetails[state.historyIndex]?.id, open.step);
+    if (isNewStep && open?.to === state.history[state.historyIndex]) open = null;
     return;
   }
   if (!path || state.historyIndex === previous.historyIndex) return;

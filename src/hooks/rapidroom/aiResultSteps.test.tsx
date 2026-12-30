@@ -166,6 +166,20 @@ it('the result of a subject goes into the step that drew its box', async () => {
   expect(shown()).toEqual([[], true]);
 });
 
+it('a quick result for a selection to erase stays one step with its box', async () => {
+  const patch = { id: 'p', subMasks: [{ id: 'e', type: 'ai-subject', parameters: {} }] };
+  await act(async () => actions.setAdjustments({ aiPatches: [patch] } as unknown as Partial<Adjustments>));
+  await wait();
+  await act(async () => {
+    ai.updateSubMask('e', { parameters: { startX: 1, startY: 2, endX: 30, endY: 40 } } as Partial<SubMask>);
+    void ai.handleGenerateAiMask('e', { x: 1, y: 2 }, { x: 30, y: 40 });
+  });
+  await wait(200);
+  await answer('e');
+  await wait();
+  expect(editor().history).toHaveLength(3);
+});
+
 it('a result after another edit is a step of its own, and that edit keeps its step', async () => {
   await add('sky');
   await wait();
