@@ -45,6 +45,9 @@ import ReferencePane from './editor/ReferencePane';
 import SpeedEditOverlay from './editor/overlays/SpeedEditOverlay';
 import InfluenceLabel from '../rapidroom/InfluenceLabel';
 import ClippingPreviewLabel from '../rapidroom/ClippingPreviewLabel';
+import SpotsViewLabel from '../rapidroom/SpotsViewLabel';
+import { useSpotsView } from '../../hooks/rapidroom/useSpotsView';
+import { spotsLimit } from '../../utils/rapidroom/spotsView';
 import type { ClippingPreviewMode } from '../../utils/rapidroom/clippingPreview';
 import WatermarkCanvasOverlay, { useWatermarkFitFrame } from './editor/overlays/WatermarkPlacer';
 import { Mask, SubMask } from '../../types/masks';
@@ -218,6 +221,7 @@ interface WgpuRenderState {
   focusPeaking: boolean;
   focusPeakingSensitivity: number;
   clippingPreview: ClippingPreviewMode | null;
+  spotsThreshold: number | null;
 }
 
 interface EditorProps {
@@ -1896,6 +1900,11 @@ export default function Editor({
   );
   const activeClippingMode: ClippingPreviewMode | null =
     !isCropping && !showOriginal && !previewShowsInfluence ? (clippingPreview?.mode ?? null) : null;
+  const askedSpotsThreshold = useSpotsView();
+  const spotsThreshold =
+    isCropping || showOriginal || previewShowsInfluence || activeClippingMode || activeCompareView !== 'off'
+      ? null
+      : askedSpotsThreshold;
   const wgpuStateRef = useRef<WgpuRenderState>({
     useWgpuRenderer: appSettings?.useWgpuRenderer,
     path: contentPath,
@@ -1912,6 +1921,7 @@ export default function Editor({
     focusPeaking,
     focusPeakingSensitivity,
     clippingPreview: activeClippingMode,
+    spotsThreshold,
   });
   const syncWgpuRef = useRef<() => void>(() => {});
 
@@ -1938,6 +1948,7 @@ export default function Editor({
       focusPeaking,
       focusPeakingSensitivity,
       clippingPreview: activeClippingMode,
+      spotsThreshold,
     };
   }, [
     appSettings?.useWgpuRenderer,
@@ -1960,6 +1971,7 @@ export default function Editor({
     focusPeaking,
     focusPeakingSensitivity,
     activeClippingMode,
+    spotsThreshold,
   ]);
 
   useEffect(() => {
@@ -1987,6 +1999,7 @@ export default function Editor({
     focusPeaking,
     focusPeakingSensitivity,
     activeClippingMode,
+    spotsThreshold,
   ]);
 
   useEffect(() => {
@@ -2131,7 +2144,7 @@ export default function Editor({
 
       const isArming = state.wgpuPhase === 'arming';
       const checker = state.checker ? CHECKER_CELL * dpr : 0;
-      const currentTransform = `${state.path},${isArming},${windowWidth},${windowHeight},${screenX},${screenY},${screenW},${screenH},${clipX},${clipY},${clipW},${clipH},${state.bgPrimary?.join(',')},${state.bgSecondary?.join(',')},${split.splitOrigin},${split.splitNormal},${split.splitOffset},${checker},${state.focusPeaking},${state.focusPeakingSensitivity},${state.clippingPreview ?? 'off'}`;
+      const currentTransform = `${state.path},${isArming},${windowWidth},${windowHeight},${screenX},${screenY},${screenW},${screenH},${clipX},${clipY},${clipW},${clipH},${state.bgPrimary?.join(',')},${state.bgSecondary?.join(',')},${split.splitOrigin},${split.splitNormal},${split.splitOffset},${checker},${state.focusPeaking},${state.focusPeakingSensitivity},${state.clippingPreview ?? 'off'},${state.spotsThreshold}`;
 
       if (lastWgpuTransformRef.current !== currentTransform && !isInvoking) {
         lastWgpuTransformRef.current = currentTransform;
@@ -2160,6 +2173,7 @@ export default function Editor({
             focusPeaking: state.focusPeaking ? 1 : 0,
             focusPeakingSensitivity: state.focusPeakingSensitivity,
             clippingPreview: state.clippingPreview ?? 'off',
+            spotsLimit: state.spotsThreshold === null ? null : spotsLimit(state.spotsThreshold),
             ...split,
             path: sentPath,
             awaitPresent: isArming,
@@ -3095,6 +3109,7 @@ export default function Editor({
               setIsMaskHovered={setIsMaskHovered}
               setIsMaskTouchInteracting={setIsMaskTouchInteracting}
               showOriginal={showOriginal}
+              spotsThreshold={spotsThreshold}
               uncroppedAdjustedPreviewUrl={uncroppedAdjustedPreviewUrl}
               updateSubMask={updateSubMaskLocal}
               isWbPickerActive={isWbPickerActive}
@@ -3137,6 +3152,7 @@ export default function Editor({
           />
           <InfluenceLabel />
           <ClippingPreviewLabel hidden={isCropping || showOriginal || previewShowsInfluence} />
+          <SpotsViewLabel active={spotsThreshold !== null} />
         </div>
         <WatermarkCanvasOverlay
           imageRenderSize={imageRenderSize}

@@ -301,6 +301,11 @@
     }
   },
   "editor": {
+    "spots": {
+      "threshold": "Slenkstis",
+      "visualize": "Rodyti dėmes",
+      "visualizeTooltip": "Rodo nuotrauką juodai baltai, kad išryškėtų jutiklio dulkės. Tai tik rodinys: nuotrauka ir eksportas nesikeičia."
+    },
     "adjustments": {
       "sections": {
         "basic": "Pagrindai"

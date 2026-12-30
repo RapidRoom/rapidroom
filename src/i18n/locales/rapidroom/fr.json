@@ -297,6 +297,11 @@
     "unmark": "Retirer la marque de débruitage"
   },
   "editor": {
+    "spots": {
+      "threshold": "Seuil",
+      "visualize": "Visualiser les taches",
+      "visualizeTooltip": "Affiche la photo en noir et blanc pour faire ressortir la poussière du capteur. Simple affichage : la photo et les exports ne changent pas."
+    },
     "afPoints": "Points AF",
     "afPointsNone": "Aucun point AF enregistré",
     "affectedAreas": "Zones concernées",

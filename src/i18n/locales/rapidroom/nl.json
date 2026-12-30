@@ -295,6 +295,11 @@
     "unmark": "Markering voor ruisonderdrukking verwijderen"
   },
   "editor": {
+    "spots": {
+      "threshold": "Drempel",
+      "visualize": "Vlekken zichtbaar maken",
+      "visualizeTooltip": "Toont de foto in zwart-wit zodat sensorstof opvalt. Alleen een weergave: de foto en exports veranderen niet."
+    },
     "adjustments": {
       "title": "Aanpassen"
     },

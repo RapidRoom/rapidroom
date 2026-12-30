@@ -276,6 +276,11 @@
     "unmark": "移除降噪标记"
   },
   "editor": {
+    "spots": {
+      "threshold": "阈值",
+      "visualize": "显示污点",
+      "visualizeTooltip": "以黑白方式显示照片，使传感器灰尘更明显。仅用于查看：照片和导出不会改变。"
+    },
     "afPoints": "对焦点",
     "afPointsNone": "没有记录对焦点",
     "affectedAreas": "受影响区域",

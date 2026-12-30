@@ -295,6 +295,11 @@
     "unmark": "Remover marca de redução de ruído"
   },
   "editor": {
+    "spots": {
+      "threshold": "Limiar",
+      "visualize": "Visualizar manchas",
+      "visualizeTooltip": "Mostra a foto em preto e branco para destacar a poeira do sensor. É apenas uma visualização: a foto e as exportações não mudam."
+    },
     "afPoints": "Pontos AF",
     "afPointsNone": "Nenhum ponto AF registrado",
     "affectedAreas": "Áreas afetadas",

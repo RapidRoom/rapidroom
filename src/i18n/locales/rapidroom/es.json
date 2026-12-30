@@ -301,6 +301,11 @@
     "unmark": "Quitar marca de reducción de ruido"
   },
   "editor": {
+    "spots": {
+      "threshold": "Umbral",
+      "visualize": "Visualizar manchas",
+      "visualizeTooltip": "Muestra la foto en blanco y negro para que destaque el polvo del sensor. Es solo una vista: la foto y las exportaciones no cambian."
+    },
     "afPoints": "Puntos AF",
     "afPointsNone": "No hay puntos AF registrados",
     "affectedAreas": "Zonas afectadas",

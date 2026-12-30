@@ -295,6 +295,11 @@
     "unmark": "Treure la marca de reducció de soroll"
   },
   "editor": {
+    "spots": {
+      "threshold": "Llindar",
+      "visualize": "Visualitza les taques",
+      "visualizeTooltip": "Mostra la foto en blanc i negre perquè destaqui la pols del sensor. És només una vista: la foto i les exportacions no canvien."
+    },
     "afPoints": "Punts AF",
     "afPointsNone": "No hi ha cap punt AF registrat",
     "affectedAreas": "Zones afectades",

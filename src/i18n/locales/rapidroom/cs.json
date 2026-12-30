@@ -303,6 +303,11 @@
     "unmark": "Zrušit označení k odšumění"
   },
   "editor": {
+    "spots": {
+      "threshold": "Práh",
+      "visualize": "Zobrazit skvrny",
+      "visualizeTooltip": "Zobrazí fotku černobíle, aby vynikl prach na snímači. Jde jen o zobrazení: fotka ani exporty se nezmění."
+    },
     "afPoints": "Body AF",
     "afPointsNone": "Žádné body AF nejsou zaznamenány",
     "affectedAreas": "Dotčené oblasti",

@@ -288,6 +288,11 @@
     "unmark": "Entrauschen-Vormerkung entfernen"
   },
   "editor": {
+    "spots": {
+      "threshold": "Schwellenwert",
+      "visualize": "Flecken anzeigen",
+      "visualizeTooltip": "Zeigt das Foto in Schwarz-Weiß, damit Sensorstaub auffällt. Nur eine Ansicht: Foto und Exporte ändern sich nicht."
+    },
     "adjustments": {
       "title": "Anpassen"
     },

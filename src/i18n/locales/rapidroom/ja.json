@@ -276,6 +276,11 @@
     "unmark": "ノイズ低減の対象から外す"
   },
   "editor": {
+    "spots": {
+      "threshold": "しきい値",
+      "visualize": "スポットを可視化",
+      "visualizeTooltip": "写真を白黒で表示し、センサーのゴミを見つけやすくします。表示だけの機能で、写真や書き出しは変わりません。"
+    },
     "adjustments": {
       "sections": {
         "curves": "カーブ"
