@@ -827,6 +827,12 @@
     }
   },
   "modals": {
+    "unsavedClose": {
+      "closeAnyway": "Yine de kapat (kaydedilmemiş düzenlemeler kaybolur)",
+      "failed": "Son fotoğraf düzenlemeleriniz kaydedilemedi. Uygulamayı açık tutup yeniden kaydetmeyi denemek için “İptal”i seçin veya yine de kapatın (kaydedilmemiş düzenlemeler kaybolur).",
+      "saving": "Son fotoğraf düzenlemeleriniz hâlâ kaydediliyor; şimdi kapatırsanız kaydedilmeyebilir. Yine de kapatılsın mı?",
+      "title": "Kaydedilmemiş düzenlemeler"
+    },
     "cardImport": {
       "alreadyImported": "İçe aktarıldı",
       "alreadyImportedTooltip": "{{path}} olarak zaten içe aktarıldı",

@@ -841,6 +841,12 @@
     "treatment": "Traitement"
   },
   "modals": {
+    "unsavedClose": {
+      "closeAnyway": "Fermer quand même (retouches non enregistrées perdues)",
+      "failed": "Vos dernières retouches n'ont pas pu être enregistrées. Choisissez « Annuler » pour rester dans l'application et réessayer, ou fermez quand même (les retouches non enregistrées seront perdues).",
+      "saving": "Vos dernières retouches sont encore en cours d'enregistrement et risquent d'être perdues si vous fermez maintenant. Fermer quand même ?",
+      "title": "Retouches non enregistrées"
+    },
     "createPresetFromEdit": {
       "geometry": "Recadrage, transformation et correction de l’objectif",
       "loading": "Vérification des réglages par défaut de la photo…",

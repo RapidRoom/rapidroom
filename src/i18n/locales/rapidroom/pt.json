@@ -840,6 +840,12 @@
     "treatment": "Tratamento"
   },
   "modals": {
+    "unsavedClose": {
+      "closeAnyway": "Fechar mesmo assim (perde as edições por guardar)",
+      "failed": "Não foi possível guardar as últimas edições das fotos. Escolha «Cancelar» para não fechar e tentar guardar de novo, ou feche mesmo assim (as edições por guardar serão perdidas).",
+      "saving": "As últimas edições das fotos ainda estão a ser guardadas e podem perder-se se fechar agora. Fechar mesmo assim?",
+      "title": "Edições por guardar"
+    },
     "createPresetFromEdit": {
       "geometry": "Recorte, transformação e correção da lente",
       "loading": "A verificar as definições predefinidas da foto…",

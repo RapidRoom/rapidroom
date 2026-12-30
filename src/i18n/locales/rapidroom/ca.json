@@ -841,6 +841,12 @@
     "treatment": "Tractament"
   },
   "modals": {
+    "unsavedClose": {
+      "closeAnyway": "Tanca igualment (les edicions sense desar es perdran)",
+      "failed": "No s'han pogut desar les últimes edicions de les fotos. Trieu «Cancel·lar» per no tancar i tornar a provar de desar-les, o tanqueu igualment (les edicions sense desar es perdran).",
+      "saving": "Les últimes edicions de les fotos encara s'estan desant i es poden perdre si tanqueu ara. Voleu tancar igualment?",
+      "title": "Edicions sense desar"
+    },
     "createPresetFromEdit": {
       "geometry": "Retall, transformació i correcció de l’objectiu",
       "loading": "S’estan comprovant els ajustos per defecte de la foto…",

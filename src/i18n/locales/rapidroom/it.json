@@ -843,6 +843,12 @@
     "treatment": "Trattamento"
   },
   "modals": {
+    "unsavedClose": {
+      "closeAnyway": "Chiudi comunque (le modifiche non salvate andranno perse)",
+      "failed": "Non è stato possibile salvare le ultime modifiche alle foto. Scegli «Annulla» per non chiudere e riprovare a salvare, oppure chiudi comunque (le modifiche non salvate andranno perse).",
+      "saving": "Le ultime modifiche alle foto sono ancora in fase di salvataggio e potrebbero andare perse se chiudi ora. Chiudere comunque?",
+      "title": "Modifiche non salvate"
+    },
     "createPresetFromEdit": {
       "geometry": "Ritaglio, trasformazione e correzione obiettivo",
       "loading": "Verifica delle impostazioni predefinite della foto…",

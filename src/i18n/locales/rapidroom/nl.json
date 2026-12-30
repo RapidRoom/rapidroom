@@ -823,6 +823,12 @@
     "treatment": "Behandeling"
   },
   "modals": {
+    "unsavedClose": {
+      "closeAnyway": "Toch sluiten (niet-opgeslagen bewerkingen gaan verloren)",
+      "failed": "Je laatste fotobewerkingen konden niet worden opgeslagen. Kies ‘Annuleren’ om open te blijven en het opnieuw te proberen, of sluit toch (niet-opgeslagen bewerkingen gaan verloren).",
+      "saving": "Je laatste fotobewerkingen worden nog opgeslagen en gaan mogelijk verloren als je nu sluit. Toch sluiten?",
+      "title": "Niet-opgeslagen bewerkingen"
+    },
     "createPresetFromEdit": {
       "geometry": "Uitsnijden, transformeren en lenscorrectie",
       "loading": "Standaardinstellingen van de foto controleren…",

@@ -41,6 +41,7 @@ interface CropSectionsState {
 }
 
 export interface ConfirmModalState {
+  cancelText?: string;
   confirmOnEnter?: boolean;
   confirmText?: string;
   confirmVariant?: string;
@@ -53,6 +54,7 @@ export interface ConfirmModalState {
   onSecondary?(): void;
   secondaryText?: string;
   title?: string;
+  topLayer?: boolean;
 }
 
 interface DeleteChoicesModalState {

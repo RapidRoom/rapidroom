@@ -22,6 +22,8 @@ interface ConfirmModalProps {
   onSecondary?(): void;
   secondaryText?: string;
   title?: string;
+  /** Opens above a modal `<dialog>` of the page, which would cover the question and make it inert. */
+  topLayer?: boolean;
 }
 
 export default function ConfirmModal({
@@ -39,6 +41,7 @@ export default function ConfirmModal({
   onSecondary,
   secondaryText,
   title,
+  topLayer = false,
 }: ConfirmModalProps) {
   const { t } = useTranslation();
   const [isMounted, setIsMounted] = useState(false);
@@ -102,6 +105,13 @@ export default function ConfirmModal({
     },
     [handleConfirm, confirmOnEnter, handleSecondary, defaultToSecondary, secondaryText],
   );
+
+  const openOnTop = useCallback((node: HTMLDialogElement | null) => {
+    if (!node || node.open) return;
+    node.showModal?.();
+    // The buttons could not take the focus while the dialog around them was closed. The first is the safe one.
+    node.querySelector('button')?.focus();
+  }, []);
 
   if (!isMounted) {
     return null;
@@ -174,5 +184,17 @@ export default function ConfirmModal({
     </div>
   );
 
-  return typeof document !== 'undefined' ? createPortal(modalContent, modalRoot()) : modalContent;
+  const layered = topLayer ? (
+    <dialog
+      ref={openOnTop}
+      className="m-0 border-0 bg-transparent p-0 backdrop:bg-transparent"
+      onCancel={(e) => e.preventDefault()}
+    >
+      {modalContent}
+    </dialog>
+  ) : (
+    modalContent
+  );
+
+  return typeof document !== 'undefined' ? createPortal(layered, modalRoot()) : layered;
 }

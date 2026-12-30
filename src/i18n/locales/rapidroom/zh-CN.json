@@ -768,6 +768,12 @@
     "treatment": "处理方式"
   },
   "modals": {
+    "unsavedClose": {
+      "closeAnyway": "仍然关闭（未保存的编辑将丢失）",
+      "failed": "无法保存最新的照片编辑。选择“取消”可保持打开并重试保存，或仍然关闭（未保存的编辑将丢失）。",
+      "saving": "最新的照片编辑仍在保存中，现在关闭的话可能无法保存。仍要关闭吗？",
+      "title": "未保存的编辑"
+    },
     "createPresetFromEdit": {
       "geometry": "裁剪、变换和镜头校正",
       "loading": "正在检查照片的默认设置…",
