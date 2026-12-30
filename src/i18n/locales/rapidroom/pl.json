@@ -146,7 +146,8 @@
     "editor": {
       "exportInstagram": "Eksportuj na Instagram",
       "importXmpAdjustments": "Importuj korekty XMP",
-      "tagging": "Tagowanie"
+      "tagging": "Tagowanie",
+      "copyPicture": "Kopiuj obraz"
     },
     "folders": {
       "importMatchingXmpSidecars": "Importuj korekty XMP",
@@ -1296,7 +1297,8 @@
         "toggle_before_after": "Przed / po",
         "open_develop": "Moduł Wywoływanie",
         "toggle_clipping": "Przełącz ostrzeżenia przed przycięciem",
-        "open_library": "Moduł Biblioteka"
+        "open_library": "Moduł Biblioteka",
+        "copy_picture": "Kopiuj obraz do schowka"
       }
     },
     "processing": {
@@ -1551,5 +1553,10 @@
     "close": {
       "message": "Edycje czekające na Immich: {{number}}. Pozostają na tym komputerze i zostaną wysłane przy następnym uruchomieniu RapidRoom, gdy Immich będzie dostępny."
     }
+  },
+  "copyPicture": {
+    "working": "Kopiowanie obrazu…",
+    "done": "Obraz skopiowany",
+    "failed": "Nie udało się skopiować obrazu: {{error}}"
   }
 }

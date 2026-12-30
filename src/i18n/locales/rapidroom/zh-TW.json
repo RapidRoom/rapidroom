@@ -131,7 +131,8 @@
     "editor": {
       "exportInstagram": "匯出至 Instagram",
       "importXmpAdjustments": "匯入 XMP 調整",
-      "tagging": "標籤"
+      "tagging": "標籤",
+      "copyPicture": "複製圖片"
     },
     "folders": {
       "importMatchingXmpSidecars": "匯入 XMP 調整",
@@ -1189,7 +1190,8 @@
         "toggle_before_after": "調整前 / 調整後",
         "open_develop": "顯影模組",
         "toggle_clipping": "切換剪裁警告",
-        "open_library": "圖庫模組"
+        "open_library": "圖庫模組",
+        "copy_picture": "將圖片複製到剪貼簿"
       }
     },
     "processing": {
@@ -1404,5 +1406,10 @@
     "close": {
       "message": "等待同步到 Immich 的編輯：{{number}}。它們會保留在這台電腦上，並在下次執行 RapidRoom 且 Immich 可用時傳送。"
     }
+  },
+  "copyPicture": {
+    "working": "正在複製圖片…",
+    "done": "圖片已複製",
+    "failed": "無法複製圖片：{{error}}"
   }
 }

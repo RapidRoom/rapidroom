@@ -136,7 +136,8 @@
     "editor": {
       "exportInstagram": "Export for Instagram",
       "importXmpAdjustments": "Import XMP Adjustments",
-      "tagging": "Tagging"
+      "tagging": "Tagging",
+      "copyPicture": "Copy picture"
     },
     "folders": {
       "importMatchingXmpSidecars": "Import XMP Adjustments",
@@ -1116,7 +1117,8 @@
         "open_library": "Library module",
         "preview_prev_folder": "Previous folder (editor)",
         "preview_next_folder": "Next folder (editor)",
-        "cycle_variant": "Switch between RAW and JPEG of a shot"
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
+        "copy_picture": "Copy picture to clipboard"
       }
     },
     "processing": {
@@ -1431,5 +1433,10 @@
     "close": {
       "message": "Edits waiting for Immich: {{number}}. They stay on this computer and are sent the next time RapidRoom runs and Immich is reachable."
     }
+  },
+  "copyPicture": {
+    "working": "Copying the picture…",
+    "done": "Picture copied",
+    "failed": "Could not copy the picture: {{error}}"
   }
 }

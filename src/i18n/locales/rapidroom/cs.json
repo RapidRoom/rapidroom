@@ -149,7 +149,8 @@
     "editor": {
       "exportInstagram": "Exportovat pro Instagram",
       "importXmpAdjustments": "Importovat úpravy XMP",
-      "tagging": "Otagování"
+      "tagging": "Otagování",
+      "copyPicture": "Kopírovat obrázek"
     },
     "folders": {
       "importMatchingXmpSidecars": "Importovat úpravy XMP",
@@ -1301,7 +1302,8 @@
         "toggle_before_after": "Před / po",
         "open_develop": "Modul Vyvolání",
         "toggle_clipping": "Přepnout upozornění na oříznutí",
-        "open_library": "Modul Knihovna"
+        "open_library": "Modul Knihovna",
+        "copy_picture": "Kopírovat obrázek do schránky"
       }
     },
     "processing": {
@@ -1567,5 +1569,10 @@
     "close": {
       "message": "Úpravy čekající na Immich: {{number}}. Zůstávají v tomto počítači a odešlou se, až RapidRoom příště poběží a Immich bude dostupný."
     }
+  },
+  "copyPicture": {
+    "working": "Kopírování obrázku…",
+    "done": "Obrázek zkopírován",
+    "failed": "Obrázek se nepodařilo zkopírovat: {{error}}"
   }
 }

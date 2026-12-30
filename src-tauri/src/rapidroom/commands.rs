@@ -28,6 +28,7 @@ macro_rules! commands {
             crate::ai::denoising::save_denoised_image,
             crate::export::export_recipes::get_export_recipes,
             crate::export::rapidroom_export::check_export_gpu_limit,
+            crate::export::rapidroom_clipboard::copy_picture_to_clipboard,
             crate::library::file_ops::set_card_browse_root,
             crate::library::folder_counts::count_folder_photos,
             crate::library::file_ops::preview_rename_files,

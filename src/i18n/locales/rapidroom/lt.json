@@ -149,7 +149,8 @@
     "editor": {
       "exportInstagram": "Eksportuoti „Instagram“",
       "importXmpAdjustments": "Importuoti XMP koregavimus",
-      "tagging": "Žymėjimas"
+      "tagging": "Žymėjimas",
+      "copyPicture": "Kopijuoti vaizdą"
     },
     "folders": {
       "importMatchingXmpSidecars": "Importuoti XMP koregavimus",
@@ -1229,7 +1230,8 @@
         "toggle_before_after": "Prieš / Po",
         "open_develop": "Apdorojimo modulis",
         "toggle_clipping": "Įjungti/išjungti nukirpimo įspėjimus",
-        "open_library": "Bibliotekos modulis"
+        "open_library": "Bibliotekos modulis",
+        "copy_picture": "Kopijuoti vaizdą į iškarpinę"
       }
     },
     "tagging": {
@@ -1554,5 +1556,10 @@
     "close": {
       "message": "Pakeitimai, laukiantys sinchronizavimo su Immich: {{number}}. Jie liks šiame kompiuteryje ir bus išsiųsti, kai kitą kartą paleisite RapidRoom ir Immich bus pasiekiamas."
     }
+  },
+  "copyPicture": {
+    "working": "Kopijuojamas vaizdas…",
+    "done": "Vaizdas nukopijuotas",
+    "failed": "Nepavyko nukopijuoti vaizdo: {{error}}"
   }
 }

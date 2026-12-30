@@ -142,7 +142,8 @@
       "exportInstagram": "Esporta per Instagram",
       "importXmpAdjustments": "Importa regolazioni XMP",
       "tagging": "Tag",
-      "flag": "Contrassegno"
+      "flag": "Contrassegno",
+      "copyPicture": "Copia immagine"
     },
     "folders": {
       "importMatchingXmpSidecars": "Importa regolazioni XMP",
@@ -1273,7 +1274,8 @@
         "toggle_before_after": "Prima / Dopo",
         "open_develop": "Modulo Sviluppo",
         "toggle_clipping": "Attiva/disattiva avvisi di clipping",
-        "open_library": "Modulo Libreria"
+        "open_library": "Modulo Libreria",
+        "copy_picture": "Copia l’immagine negli appunti"
       }
     },
     "processing": {
@@ -1521,5 +1523,10 @@
     "close": {
       "message": "Modifiche in attesa di Immich: {{number}}. Restano su questo computer e verranno inviate la prossima volta che RapidRoom è in esecuzione e Immich è raggiungibile."
     }
+  },
+  "copyPicture": {
+    "working": "Copia dell’immagine…",
+    "done": "Immagine copiata",
+    "failed": "Impossibile copiare l’immagine: {{error}}"
   }
 }

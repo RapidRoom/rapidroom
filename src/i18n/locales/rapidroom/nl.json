@@ -144,7 +144,8 @@
     "editor": {
       "exportInstagram": "Exporteren voor Instagram",
       "importXmpAdjustments": "XMP-aanpassingen importeren",
-      "tagging": "Tags toevoegen"
+      "tagging": "Tags toevoegen",
+      "copyPicture": "Afbeelding kopiëren"
     },
     "folders": {
       "importMatchingXmpSidecars": "XMP-aanpassingen importeren",
@@ -1245,7 +1246,8 @@
         "toggle_before_after": "Voor / na",
         "open_develop": "Module Ontwikkelen",
         "toggle_clipping": "Clippingwaarschuwingen aan/uit",
-        "open_library": "Module Bibliotheek"
+        "open_library": "Module Bibliotheek",
+        "copy_picture": "Afbeelding naar klembord kopiëren"
       }
     },
     "processing": {
@@ -1485,5 +1487,10 @@
     "close": {
       "message": "Bewerkingen die op Immich wachten: {{number}}. Ze blijven op deze computer en worden verstuurd zodra RapidRoom weer draait en Immich bereikbaar is."
     }
+  },
+  "copyPicture": {
+    "working": "Afbeelding kopiëren…",
+    "done": "Afbeelding gekopieerd",
+    "failed": "Kan de afbeelding niet kopiëren: {{error}}"
   }
 }

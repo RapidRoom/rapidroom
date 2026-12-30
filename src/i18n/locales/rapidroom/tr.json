@@ -122,7 +122,8 @@
     "editor": {
       "exportInstagram": "Instagram için Dışa Aktar",
       "importXmpAdjustments": "XMP Ayarlarını İçe Aktar",
-      "tagging": "Etiketleme"
+      "tagging": "Etiketleme",
+      "copyPicture": "Görüntüyü kopyala"
     },
     "folders": {
       "importMatchingXmpSidecars": "XMP Ayarlarını İçe Aktar",
@@ -1282,7 +1283,8 @@
         "toggle_clipping": "Kırpılma uyarılarını aç/kapat",
         "toggle_dock_height": "Yapay zekâ panelini genişlet veya eski boyutuna getir",
         "toggle_focus_peaking": "Odak Vurgulamayı Aç/Kapat",
-        "toggle_reference_view": "Referans görünümünü aç/kapat"
+        "toggle_reference_view": "Referans görünümünü aç/kapat",
+        "copy_picture": "Görüntüyü panoya kopyala"
       }
     },
     "loadFailed": "Ayarlar yüklenemedi. Dosyalarınızı korumak için kaydetme devre dışı. {{error}}",
@@ -1448,5 +1450,10 @@
     "close": {
       "message": "Immich'i bekleyen düzenlemeler: {{number}}. Bunlar bu bilgisayarda kalır ve RapidRoom bir sonraki çalıştığında Immich'e erişilebiliyorsa gönderilir."
     }
+  },
+  "copyPicture": {
+    "working": "Görüntü kopyalanıyor…",
+    "done": "Görüntü kopyalandı",
+    "failed": "Görüntü kopyalanamadı: {{error}}"
   }
 }

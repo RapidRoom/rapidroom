@@ -8,6 +8,7 @@ pub mod geometry;
 pub mod masks;
 pub mod original;
 pub mod output_sharpening;
+pub mod rapidroom_clipboard;
 pub mod rapidroom_export;
 mod rapidroom_watermark_profile;
 pub mod records;
