@@ -244,24 +244,14 @@ fn cameras(conn: &Connection) -> rusqlite::Result<Vec<Facet>> {
         ),
         |row| Ok((row.get(0)?, row.get(1)?, row.get::<_, i64>(2)? as u64)),
     )?;
-    let values: Vec<String> = bodies
-        .iter()
-        .map(|(make, model, _)| format!("{} {}", make, model).trim().to_string())
-        .collect();
-    let mut out: Vec<Facet> = bodies
-        .iter()
-        .zip(&values)
-        .map(|((make, model, count), value)| {
-            facet(
-                body_label(make, model),
-                exact("camera", value, &values),
-                *count,
-                None,
-            )
+    let named = bodies
+        .into_iter()
+        .map(|(make, model, count)| {
+            let value = format!("{} {}", make, model).trim().to_string();
+            (value, body_label(&make, &model), count)
         })
         .collect();
-    out.sort_by_key(|f| f.label.to_lowercase());
-    Ok(out)
+    Ok(named_facets("camera", named))
 }
 
 fn lenses(conn: &Connection) -> rusqlite::Result<Vec<Facet>> {
@@ -270,13 +260,31 @@ fn lenses(conn: &Connection) -> rusqlite::Result<Vec<Facet>> {
         &format!("SELECT i.lens, count(*) {LIBRARY_ROWS} AND {WITH_LENS} GROUP BY 1"),
         |row| Ok((row.get(0)?, row.get::<_, i64>(1)? as u64)),
     )?;
-    let values: Vec<String> = lenses.iter().map(|(lens, _)| lens.clone()).collect();
-    let mut out: Vec<Facet> = lenses
-        .iter()
-        .map(|(lens, count)| facet(lens.clone(), exact("lens", lens, &values), *count, None))
+    let named = lenses
+        .into_iter()
+        .map(|(lens, count)| (lens.clone(), lens, count))
+        .collect();
+    Ok(named_facets("lens", named))
+}
+
+/// One entry per (value, label, count) name, whatever its capitals, as the search
+/// ignores them too. The most used spelling is shown.
+fn named_facets(field: &str, mut named: Vec<(String, String, u64)>) -> Vec<Facet> {
+    named.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
+    let mut merged: BTreeMap<String, (String, String, u64)> = BTreeMap::new();
+    for (value, label, count) in named {
+        merged
+            .entry(value.to_lowercase())
+            .and_modify(|entry| entry.2 += count)
+            .or_insert((value, label, count));
+    }
+    let values: Vec<String> = merged.values().map(|(value, ..)| value.clone()).collect();
+    let mut out: Vec<Facet> = merged
+        .into_values()
+        .map(|(value, label, count)| facet(label, exact(field, &value, &values), count, None))
         .collect();
     out.sort_by_key(|f| f.label.to_lowercase());
-    Ok(out)
+    out
 }
 
 fn places(conn: &Connection) -> rusqlite::Result<Vec<Facet>> {
@@ -537,8 +545,9 @@ fn complete(
     prefix: &str,
 ) -> rusqlite::Result<Vec<Completion>> {
     let needle = prefix.trim().trim_matches('"').to_lowercase();
+    let field = field.to_lowercase();
     let mut tiers: [BTreeSet<Completion>; 2] = [BTreeSet::new(), BTreeSet::new()];
-    for item in candidates(conn, stored, &field.to_lowercase())? {
+    for item in candidates(conn, stored, &field)? {
         let tier = if item.keys.iter().any(|key| key.starts_with(&needle)) {
             0
         } else if item.keys.iter().any(|key| key.contains(&needle)) {
@@ -554,6 +563,10 @@ fn complete(
     let [first, second] = tiers;
     let second: Vec<Completion> = second.difference(&first).cloned().collect();
     let mut out: Vec<Completion> = first.into_iter().chain(second).collect();
+    if matches!(field.as_str(), "camera" | "make" | "model" | "lens") {
+        let mut seen = BTreeSet::new();
+        out.retain(|c| seen.insert((c.value.to_lowercase(), c.detail.to_lowercase())));
+    }
     out.truncate(COMPLETIONS);
     Ok(out)
 }
@@ -567,3 +580,7 @@ pub async fn library_complete(field: String, prefix: String) -> Result<Vec<Compl
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[cfg(test)]
+#[path = "rapidroom_facets_tests.rs"]
+mod rapidroom_tests;
