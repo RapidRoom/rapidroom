@@ -490,7 +490,7 @@ mod framing_geometry_regression {
             assert!(!sidecar.exists());
             assert_eq!(std::fs::read(&raw).unwrap(), bytes);
             if enabled {
-                assert_eq!(save["cameraLensCorrectionVersion"], 2);
+                assert_eq!(save["cameraLensCorrectionVersion"], 3);
             } else {
                 assert!(save["lensCorrectionMode"].is_null());
             }

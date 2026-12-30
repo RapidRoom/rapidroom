@@ -446,7 +446,7 @@ export interface Adjustments {
   fogTemperature: number;
   fogTint: number;
   lensCorrectionMode: 'auto' | 'manual';
-  cameraLensCorrectionVersion?: 0 | 1 | 2;
+  cameraLensCorrectionVersion?: 0 | 1 | 2 | 3;
   lensDistortionAmount: number;
   lensVignetteAmount: number;
   lensTcaAmount: number;

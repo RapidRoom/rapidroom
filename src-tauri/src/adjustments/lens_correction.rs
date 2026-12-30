@@ -1,4 +1,6 @@
-use crate::adjustments::rapidroom_lens::{LENS_POLICY_VERSION, LensNames, auto_policy_version};
+use crate::adjustments::rapidroom_lens::{
+    EMBEDDED_LENS_POLICY_VERSION, LensNames, auto_policy_version,
+};
 use crate::decode::raw_processing::{EmbeddedLens, embedded_lens};
 use crate::library::file_ops::read_file_mapped;
 use crate::library::sidecars::parse_virtual_path;
@@ -1077,7 +1079,7 @@ fn embedded(source: &str) -> Option<Arc<ResolvedLens>> {
 fn resolve(path: &str, adjustments: &Value) -> Option<Arc<ResolvedLens>> {
     let selection = lens_selection(adjustments)?;
     let source = source_key(path);
-    let uses_embedded = auto_policy_version(adjustments) >= LENS_POLICY_VERSION;
+    let uses_embedded = auto_policy_version(adjustments) >= EMBEDDED_LENS_POLICY_VERSION;
     let automatic = selection.is_none();
     let embedded = || uses_embedded.then(|| embedded(&source)).flatten();
     let Some(found) = lensfun(&source, selection, LensNames::of(adjustments)) else {
