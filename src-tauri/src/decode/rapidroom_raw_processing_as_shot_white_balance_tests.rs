@@ -134,3 +134,50 @@ fn sony_reduced_rgb_develops_like_the_sensor_data_it_came_from() {
         assert!((restored - expected).abs() < 1e-4, "{restored} {expected}");
     }
 }
+
+#[test]
+fn blown_sony_reduced_rgb_stays_neutral() {
+    // Set to daylight under lamps, set to lamps in daylight, and the CC0 sample.
+    for (levels, correction) in [
+        ([2693.0, 1024.0, 1024.0, 1638.0], [1.697, 1.0, 0.582]),
+        ([1587.0, 1024.0, 1024.0, 2816.0], [0.6, 1.0, 1.7]),
+        (
+            [2688.0, 1024.0, 1024.0, 1636.0],
+            [0.955_223_9, 1.0, 1.056_165_3],
+        ),
+    ] {
+        let mut image = sony_metadata(3, [1.0, 1.0, 1.0, f32::NAN]);
+        let balance = apply_sony_white_balance(&mut image, levels, correction);
+        let camera_to_working = CameraToWorking::new(&image).unwrap();
+        // Samples as the camera stores them: balanced, then clipped. 1 is white.
+        let sensor = |stored: [f32; 3]| std::array::from_fn(|c| stored[c] / balance.applied[c]);
+        let develop = |stored| camera_to_working.pixel(&balance.neutral_highlight(&sensor(stored)));
+
+        let [r, g, b] = develop([1.15; 3]);
+        assert!(
+            (r - g).abs() < 1e-3 && (b - g).abs() < 1e-3,
+            "tinted {r} {g} {b}"
+        );
+        // Below white nothing changes, whatever the other channels do.
+        for stored in [[0.999; 3], [1.15, 0.999, 1.15], [0.2, 1.15, 1.15]] {
+            let p = sensor(stored);
+            assert_eq!(balance.neutral_highlight(&p), p);
+        }
+        // Towards a blown lamp the brightness grows evenly: no edge, no dark core.
+        let mut last: Option<f32> = None;
+        for step in 0..=300 {
+            let light = 0.9 * 2.0_f32.powf(step as f32 / 300.0);
+            let [r, g, b] = develop([light.min(1.15); 3]);
+            let brightness = 0.2627 * r + 0.678 * g + 0.0593 * b;
+            if let Some(last) = last {
+                let stops = (brightness / last).log2();
+                assert!((-1e-4..0.05).contains(&stops), "{light}: {stops}");
+            }
+            last = Some(brightness);
+        }
+    }
+    let mut auto = sony_metadata(3, [1.0, 1.0, 1.0, f32::NAN]);
+    let balance = apply_sony_white_balance(&mut auto, [2814.0, 1024.0, 1024.0, 1549.0], [1.0; 3]);
+    let p = [1.15 / 2.748, 1.1, 1.05 / 1.513];
+    assert_eq!(balance.neutral_highlight(&p), p);
+}
