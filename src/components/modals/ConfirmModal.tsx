@@ -16,6 +16,7 @@ interface ConfirmModalProps {
   isOpen: boolean;
   message?: string;
   messageClassName?: string;
+  messageDetail?: string;
   onClose(): void;
   onConfirm?(): void;
   onSecondary?(): void;
@@ -32,6 +33,7 @@ export default function ConfirmModal({
   isOpen,
   message,
   messageClassName,
+  messageDetail,
   onClose,
   onConfirm,
   onSecondary,
@@ -131,6 +133,11 @@ export default function ConfirmModal({
           {title}
         </Text>
         {message && <Text className={`mb-6 whitespace-pre-wrap ${messageClassName || ''}`}>{message}</Text>}
+        {messageDetail && (
+          <Text variant={TextVariants.small} className="-mt-3 mb-6 max-h-24 overflow-y-auto wrap-break-word">
+            {messageDetail}
+          </Text>
+        )}
         {/* New buttons when the kind of dialog changes, so that the old focus on Confirm is gone. */}
         <div className="flex justify-end gap-3 mt-5" key={confirmOnEnter ? 'enter' : 'click'}>
           {secondaryText && (

@@ -1089,11 +1089,11 @@
   "permanentDelete": {
     "confirm": "Definitief verwijderen",
     "files": {
-      "local": "De systeemprullenbak kon niet alles opnemen (items: {{items}}): {{error}}\n\nDefinitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
+      "local": "De systeemprullenbak kon niet alles opnemen (items: {{items}}).\n\nDefinitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
       "network": "Dit staat op een netwerkshare zonder prullenbak (items: {{items}}). Definitief verwijderen? Dit kan niet ongedaan worden gemaakt."
     },
     "folder": {
-      "local": "De systeemprullenbak kon deze map niet opnemen: {{error}}\n\nDefinitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
+      "local": "De systeemprullenbak kon deze map niet opnemen.\n\nDefinitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
       "network": "Deze map staat op een netwerkshare zonder prullenbak. Definitief verwijderen? Dit kan niet ongedaan worden gemaakt."
     },
     "kept_one": "{{count}} item behouden dat niet naar de prullenbak kon worden verplaatst.",

@@ -1116,11 +1116,11 @@
   "permanentDelete": {
     "confirm": "Eliminar definitivamente",
     "files": {
-      "local": "La papelera del sistema no ha podido recibir todo (elementos: {{items}}): {{error}}\n\n¿Eliminar definitivamente? Esta acción no se puede deshacer.",
+      "local": "La papelera del sistema no ha podido recibir todo (elementos: {{items}}).\n\n¿Eliminar definitivamente? Esta acción no se puede deshacer.",
       "network": "Está en un recurso compartido de red sin papelera (elementos: {{items}}). ¿Eliminar definitivamente? Esta acción no se puede deshacer."
     },
     "folder": {
-      "local": "La papelera del sistema no ha podido recibir esta carpeta: {{error}}\n\n¿Eliminarla definitivamente? Esta acción no se puede deshacer.",
+      "local": "La papelera del sistema no ha podido recibir esta carpeta.\n\n¿Eliminarla definitivamente? Esta acción no se puede deshacer.",
       "network": "Esta carpeta está en un recurso compartido de red sin papelera. ¿Eliminar definitivamente? Esta acción no se puede deshacer."
     },
     "kept_many": "Se han conservado {{count}} elementos que no se pudieron mover a la papelera.",

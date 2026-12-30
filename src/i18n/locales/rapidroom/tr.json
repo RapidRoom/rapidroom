@@ -1093,11 +1093,11 @@
   "permanentDelete": {
     "confirm": "Kalıcı Olarak Sil",
     "files": {
-      "local": "Sistem çöp kutusu {{items}} öğeyi alamadı: {{error}}\n\nKalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
+      "local": "Sistem çöp kutusu {{items}} öğeyi alamadı.\n\nKalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
       "network": "Bunlar çöp kutusu olmayan bir ağ paylaşımında ({{items}} öğe). Kalıcı olarak silinsin mi? Bu işlem geri alınamaz."
     },
     "folder": {
-      "local": "Sistem çöp kutusu bu klasörü alamadı: {{error}}\n\nKalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
+      "local": "Sistem çöp kutusu bu klasörü alamadı.\n\nKalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
       "network": "Bu klasör çöp kutusu olmayan bir ağ paylaşımında. Kalıcı olarak silinsin mi? Bu işlem geri alınamaz."
     },
     "kept_one": "Çöp kutusuna taşınamayan {{count}} öğe saklandı.",

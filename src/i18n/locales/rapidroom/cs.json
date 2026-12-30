@@ -1141,11 +1141,11 @@
   "permanentDelete": {
     "confirm": "Trvale smazat",
     "files": {
-      "local": "Systémový koš nemohl převzít položky ({{items}}): {{error}}\n\nSmazat trvale? Tuto akci nelze vrátit zpět.",
+      "local": "Systémový koš nemohl převzít položky ({{items}}).\n\nSmazat trvale? Tuto akci nelze vrátit zpět.",
       "network": "Toto je na síťovém sdílení bez koše (počet položek: {{items}}). Smazat trvale? Tuto akci nelze vrátit zpět."
     },
     "folder": {
-      "local": "Systémový koš nemohl tuto složku převzít: {{error}}\n\nSmazat ji trvale? Tuto akci nelze vrátit zpět.",
+      "local": "Systémový koš nemohl tuto složku převzít.\n\nSmazat ji trvale? Tuto akci nelze vrátit zpět.",
       "network": "Tato složka je na síťovém sdílení bez koše. Smazat trvale? Tuto akci nelze vrátit zpět."
     },
     "kept_few": "Ponechány {{count}} položky, které nebylo možné přesunout do koše.",

@@ -1109,11 +1109,11 @@
   "permanentDelete": {
     "confirm": "Excluir permanentemente",
     "files": {
-      "local": "A lixeira do sistema não conseguiu receber tudo (itens: {{items}}): {{error}}\n\nExcluir permanentemente? Não é possível desfazer.",
+      "local": "A lixeira do sistema não conseguiu receber tudo (itens: {{items}}).\n\nExcluir permanentemente? Não é possível desfazer.",
       "network": "Isto está em um compartilhamento de rede sem lixeira (itens: {{items}}). Excluir permanentemente? Não é possível desfazer."
     },
     "folder": {
-      "local": "A lixeira do sistema não conseguiu receber esta pasta: {{error}}\n\nExcluí-la permanentemente? Não é possível desfazer.",
+      "local": "A lixeira do sistema não conseguiu receber esta pasta.\n\nExcluí-la permanentemente? Não é possível desfazer.",
       "network": "Esta pasta está em um compartilhamento de rede sem lixeira. Excluir permanentemente? Não é possível desfazer."
     },
     "kept_many": "{{count}} itens que não puderam ser movidos para a lixeira foram mantidos.",

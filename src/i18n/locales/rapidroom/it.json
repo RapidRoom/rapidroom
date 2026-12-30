@@ -1115,11 +1115,11 @@
   "permanentDelete": {
     "confirm": "Elimina definitivamente",
     "files": {
-      "local": "Il cestino di sistema non ha potuto accogliere tutto (elementi: {{items}}): {{error}}\n\nEliminare definitivamente? L'operazione non può essere annullata.",
+      "local": "Il cestino di sistema non ha potuto accogliere tutto (elementi: {{items}}).\n\nEliminare definitivamente? L'operazione non può essere annullata.",
       "network": "Si trova su una condivisione di rete senza cestino (elementi: {{items}}). Eliminare definitivamente? L'operazione non può essere annullata."
     },
     "folder": {
-      "local": "Il cestino di sistema non ha potuto accogliere questa cartella: {{error}}\n\nEliminarla definitivamente? L'operazione non può essere annullata.",
+      "local": "Il cestino di sistema non ha potuto accogliere questa cartella.\n\nEliminarla definitivamente? L'operazione non può essere annullata.",
       "network": "Questa cartella è su una condivisione di rete senza cestino. Eliminarla definitivamente? L'operazione non può essere annullata."
     },
     "kept_many": "Conservati {{count}} elementi che non è stato possibile spostare nel cestino.",

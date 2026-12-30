@@ -32,6 +32,7 @@ export default function HistoryList() {
       useUIStore.getState().setUI({
         confirmModalState: {
           isOpen: true,
+          confirmOnEnter: false,
           title: t('editor.history.clear'),
           message,
           confirmText: t('editor.history.clear'),

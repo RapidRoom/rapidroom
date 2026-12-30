@@ -1077,11 +1077,11 @@
   "permanentDelete": {
     "confirm": "Endgültig löschen",
     "files": {
-      "local": "Der Systempapierkorb konnte nicht alles aufnehmen (Elemente: {{items}}): {{error}}\n\nEndgültig löschen? Dies kann nicht rückgängig gemacht werden.",
+      "local": "Der Systempapierkorb konnte nicht alles aufnehmen (Elemente: {{items}}).\n\nEndgültig löschen? Dies kann nicht rückgängig gemacht werden.",
       "network": "Dies liegt auf einer Netzwerkfreigabe ohne Papierkorb (Elemente: {{items}}). Endgültig löschen? Dies kann nicht rückgängig gemacht werden."
     },
     "folder": {
-      "local": "Der Systempapierkorb konnte diesen Ordner nicht aufnehmen: {{error}}\n\nOrdner endgültig löschen? Dies kann nicht rückgängig gemacht werden.",
+      "local": "Der Systempapierkorb konnte diesen Ordner nicht aufnehmen.\n\nOrdner endgültig löschen? Dies kann nicht rückgängig gemacht werden.",
       "network": "Dieser Ordner liegt auf einer Netzwerkfreigabe ohne Papierkorb. Endgültig löschen? Dies kann nicht rückgängig gemacht werden."
     },
     "kept_one": "{{count}} Element wurde behalten, weil es nicht in den Papierkorb verschoben werden konnte.",

@@ -960,11 +960,11 @@
   "permanentDelete": {
     "confirm": "Delete Permanently",
     "files": {
-      "local": "The system trash could not take everything (items: {{items}}): {{error}}\n\nDelete permanently? This can't be undone.",
+      "local": "The system trash could not take everything (items: {{items}}).\n\nDelete permanently? This can't be undone.",
       "network": "This is on a network share without a trash (items: {{items}}). Delete permanently? This can't be undone."
     },
     "folder": {
-      "local": "The system trash could not take this folder: {{error}}\n\nDelete it permanently? This can't be undone.",
+      "local": "The system trash could not take this folder.\n\nDelete it permanently? This can't be undone.",
       "network": "This folder is on a network share without a trash. Delete permanently? This can't be undone."
     },
     "kept_one": "Kept {{count}} item that could not be moved to the trash.",
