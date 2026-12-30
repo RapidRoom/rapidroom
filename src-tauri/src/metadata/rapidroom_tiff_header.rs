@@ -55,15 +55,6 @@ impl<B: RawBytes + ?Sized> Header<'_, B> {
         })
     }
 
-    fn put_u16(&mut self, at: usize, value: u16) {
-        let bytes = if self.little {
-            value.to_le_bytes()
-        } else {
-            value.to_be_bytes()
-        };
-        self.out[at..at + 2].copy_from_slice(&bytes);
-    }
-
     fn put_u32(&mut self, at: usize, value: u32) {
         let bytes = if self.little {
             value.to_le_bytes()

@@ -103,7 +103,7 @@ fn from_whole_file(bytes: &[u8]) -> HashMap<String, String> {
             let text = match &field.value {
                 Value::Ascii(_) => clean_ascii_value(&field.value).unwrap(),
                 Value::Rational(v) if field.tag == exif::Tag::ExposureTime => {
-                    exposure_time_text(v[0].num, v[0].denom)
+                    rapidroom_exif_processing::exposure_time_text(v[0].num, v[0].denom)
                 }
                 _ => field.display_value().with_unit(&exif).to_string(),
             };

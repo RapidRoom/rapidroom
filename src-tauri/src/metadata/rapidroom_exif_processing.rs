@@ -444,7 +444,7 @@ pub fn focal_length_35mm(exif: Exif) -> Option<f32> {
 }
 
 /// As cameras write it: 1/250, and from 0.3 s on in seconds (0.4, not 1/3).
-fn exposure_time_text(num: u32, den: u32) -> String {
+pub(super) fn exposure_time_text(num: u32, den: u32) -> String {
     let seconds = if den == 0 {
         0.0
     } else {
