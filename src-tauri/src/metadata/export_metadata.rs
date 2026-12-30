@@ -29,7 +29,9 @@ use std::path::Path;
 #[path = "rapidroom_export_metadata.rs"]
 mod rapidroom_export_metadata;
 use rapidroom_export_metadata::*;
-pub(crate) use rapidroom_export_metadata::{build_minimal_export_xmp, is_keyword_copy};
+pub(crate) use rapidroom_export_metadata::{
+    PHOTOSHOP_BLOCK, build_minimal_export_xmp, is_keyword_copy,
+};
 
 const MAX_COPIED_EXIF_BYTES: usize = 48 * 1024;
 
@@ -67,7 +69,7 @@ fn copy_full_exif_from_source(
             copied_any = true;
         }
     }
-    copied_any
+    copy_photoshop_block(metadata, &source_metadata, privacy) || copied_any
 }
 
 fn encode_user_comment(comment: &str) -> Vec<u8> {
@@ -388,6 +390,9 @@ fn write_exif_metadata(
         metadata.set_tag(ExifTag::ResolutionUnit(vec![2u16]));
     }
 
+    if matches!(file_type, FileExtension::JPEG) {
+        fit_into_jpeg_segment(&mut metadata)?;
+    }
     if let Err(e) = metadata.write_to_vec(image_bytes, file_type) {
         log::warn!("Failed to write metadata: {}", e);
     }

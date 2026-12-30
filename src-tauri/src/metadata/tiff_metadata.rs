@@ -1,3 +1,4 @@
+use crate::metadata::export_metadata::PHOTOSHOP_BLOCK;
 use image::{DynamicImage, GenericImageView};
 use little_exif::endian::Endian;
 use little_exif::exif_tag::ExifTag;
@@ -225,7 +226,9 @@ fn tags_of_group(metadata: &Metadata, group: ExifTagGroup) -> impl Iterator<Item
         .filter(move |ifd| ifd.get_generic_ifd_nr() == 0 && ifd.get_ifd_type() == group)
         .flat_map(|ifd| ifd.get_tags())
         .filter(|tag| {
-            tag.is_writable() && !is_structural_tag(tag.as_u16()) && !is_jpeg_only_tag(tag.as_u16())
+            tag.is_writable()
+                && (!is_structural_tag(tag.as_u16()) || tag.as_u16() == PHOTOSHOP_BLOCK)
+                && !is_jpeg_only_tag(tag.as_u16())
         })
 }
 

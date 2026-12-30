@@ -12,7 +12,10 @@ use tiff::tags::{Tag, Type, ValueBuffer};
 const TIFF_XMP: u16 = 0x02BC;
 const DUBLIN_CORE: &str = "http://purl.org/dc/elements/1.1/";
 const XP_KEYWORDS: u16 = 0x9C9E;
-const IPTC_BLOCKS: [u16; 2] = [0x83BB, 0x8649];
+pub const PHOTOSHOP_BLOCK: u16 = 0x8649;
+const IPTC_BLOCKS: [u16; 2] = [0x83BB, PHOTOSHOP_BLOCK];
+/// A JPEG segment is 65,535 bytes, with its own length and the `Exif` mark in it.
+const MAX_JPEG_EXIF_BYTES: usize = u16::MAX as usize - 2 - 6;
 
 /// The `image` crate limits a TIFF tag to a 32nd of the size of the pixel data, which drops
 /// the whole packet of a small photo.
@@ -35,6 +38,54 @@ fn tiff_xmp(path: &Path) -> Result<Option<String>, Box<dyn std::error::Error>> {
     let packet = std::str::from_utf8(value.as_bytes())?.trim_end_matches('\0');
     xmp_dom::validate(packet).map_err(|error| error.to_string())?;
     Ok(Some(packet.to_string()))
+}
+
+/// It is a structural tag upstream, but it holds the IPTC texts of the photo.
+pub fn copy_photoshop_block(
+    metadata: &mut Metadata,
+    source: &Metadata,
+    privacy: ExportMetadataPrivacy,
+) -> bool {
+    let block = source
+        .get_ifd(ExifTagGroup::GENERIC, 0)
+        .and_then(|ifd| {
+            ifd.get_tags()
+                .iter()
+                .find(|tag| tag.as_u16() == PHOTOSHOP_BLOCK)
+        })
+        .filter(|tag| {
+            !privacy.should_skip_exif_tag(PHOTOSHOP_BLOCK)
+                && tag.value_as_u8_vec(&source.get_endian()).len() <= MAX_COPIED_EXIF_BYTES
+        });
+    if let Some(tag) = block {
+        metadata.set_tag(tag.clone());
+    }
+    block.is_some()
+}
+
+/// A longer block would break the JPEG, so the longest values are left out until it fits.
+pub fn fit_into_jpeg_segment(metadata: &mut Metadata) -> Result<(), String> {
+    while metadata.encode().map_err(|e| e.to_string())?.len() > MAX_JPEG_EXIF_BYTES {
+        let endian = metadata.get_endian();
+        let (group, number, tag, size) = metadata
+            .get_ifds()
+            .iter()
+            .flat_map(|ifd| ifd.get_tags().iter().map(move |tag| (ifd, tag)))
+            .map(|(ifd, tag)| {
+                let size = tag.value_as_u8_vec(&endian).len();
+                (
+                    ifd.get_ifd_type(),
+                    ifd.get_generic_ifd_nr(),
+                    tag.as_u16(),
+                    size,
+                )
+            })
+            .max_by_key(|(.., size)| *size)
+            .ok_or("The metadata doesn't fit into a JPEG")?;
+        log::warn!("Left metadata tag {tag:#06x} ({size} bytes) out of the JPEG: too long");
+        metadata.get_ifd_mut(group, number).remove_tag(tag);
+    }
+    Ok(())
 }
 
 fn is_tiff(path: &Path) -> bool {
