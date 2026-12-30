@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": true,
-  "notes": "The search for the right quarter turn now starts at the turn the raw's orientation gives. Only photos with orientation 6 (one of the two portrait grips) or 3 (upside down) can change, and only if an upside-down JPEG scored high enough before."
+  "notes": "The search for the right quarter turn now starts at the turn the raw's orientation gives. Photos with orientation 6 (one of the two portrait grips) or 3 (upside down) can change, and square camera JPEGs with orientation 8, in each case only if a wrong turn scored high enough before. Grid thumbnails of edited photos and developed timelapses keep the old colours until they are made again."
 }
