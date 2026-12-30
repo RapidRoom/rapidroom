@@ -9,7 +9,7 @@ import { albumParentId, useNavigatorStore } from '../store/useNavigatorStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
 import { Invokes } from '../types/invokes';
-import { RawStatus, type AlbumItem, type SmartAlbum } from '../types/library';
+import { RawStatus, type AlbumItem, type FolderNode, type SmartAlbum } from '../types/library';
 import type { LibraryRootInfo } from '../types/organize';
 import type { AppSettings } from '../types/settings';
 import type { Option } from '../types/ui';
@@ -308,6 +308,9 @@ it('adds a folder outside the library to it, with undo, and searches only librar
   expect(labels('/elsewhere')).not.toContain(find);
   entry(shownMenu(), add).onClick!();
   await vi.waitFor(() => expect(useLibraryHistory.getState().past).toHaveLength(1));
+  const nodes = ['/library', '/elsewhere'].map((path) => ({ path, name: path, children: [], isDir: true }));
+  useLibraryStore.setState({ folderTrees: nodes as unknown as FolderNode[] });
   await undoLibraryChange();
+  expect(useLibraryStore.getState().folderTrees.map(({ path }) => path)).toEqual(['/library']);
   expect(saved).toEqual([['/library', '/elsewhere'], ['/library']]);
 });

@@ -887,11 +887,18 @@ const setLibraryFolders = async (folders: string[]) => {
 
 const libraryFolders = () => useSettingsStore.getState().appSettings?.rootFolders ?? [];
 
+const dropLibraryFolder = async (path: string) => {
+  await setLibraryFolders(libraryFolders().filter((folder) => !samePath(folder, path)));
+  useLibraryStore.getState().setLibrary(({ folderTrees }) => ({
+    folderTrees: folderTrees.filter((tree) => !samePath(tree.path, path)),
+  }));
+};
+
 export const addFolderToLibrary = (path: string, record = true) =>
   undoable(
     i18n.t('library.navigator.actions.addFolder', { name: baseName(path) }),
     () => setLibraryFolders([...libraryFolders().filter((folder) => !samePath(folder, path)), path]),
-    () => setLibraryFolders(libraryFolders().filter((folder) => !samePath(folder, path))),
+    () => dropLibraryFolder(path),
     { record },
   );
 
@@ -906,7 +913,7 @@ export const adoptLibraryFolders = async (folders: string[]) => {
 export const removeFolderFromLibrary = (root: LibraryRoot) =>
   undoable(
     i18n.t('library.navigator.actions.removeFolder', { name: root.name }),
-    () => setLibraryFolders(libraryFolders().filter((folder) => !samePath(folder, root.path))),
+    () => dropLibraryFolder(root.path),
     () => setLibraryFolders([...libraryFolders(), root.path]),
     { message: i18n.t('library.navigator.undo.removedFolder', { name: root.name }) },
   );
