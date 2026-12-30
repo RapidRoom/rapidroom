@@ -48,6 +48,7 @@ import {
   getPendingLibraryVisibleOrder,
   photosMovedAway,
   setPhotosMovedAway,
+  trackKeywordWrite,
   writeMovedAway,
 } from '../utils/libraryMetadataWrites';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
@@ -810,7 +811,7 @@ const revertKeywordWrites = (written: KeywordWrite[], images: Map<string, ImageF
     ];
   });
 
-export const writeKeywordBatch = async (wanted: KeywordWrite[]) => {
+const writeKeywordsNow = async (wanted: KeywordWrite[]) => {
   const left = new Set(await photosLeft(wanted.flatMap(({ paths }) => paths)));
   if (left.size === 0) return NOTHING_STEPPED;
   const writes = wanted.map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }));
@@ -863,6 +864,8 @@ export const writeKeywordBatch = async (wanted: KeywordWrite[]) => {
   return true;
 };
 
+export const writeKeywordBatch = (wanted: KeywordWrite[]) => trackKeywordWrite(writeKeywordsNow(wanted));
+
 export const writeKeywords = (paths: string[], change: KeywordChange) => writeKeywordBatch([{ paths, change }]);
 
 const keywordEdit = (paths: string[], requested: KeywordChange, images: Map<string, ImageFile>) => {
@@ -902,8 +905,9 @@ export const editKeywords = async (
   const expanded = expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping);
   const known = await readAfterRenames(expanded);
   if (!known) return false;
+  const given = new Set(paths);
   const photos = () =>
-    expanded.flatMap((path, index) => (paths.includes(path) ? (known.images.get(known.paths[index]) ?? []) : []));
+    expanded.flatMap((path, index) => (given.has(path) ? (known.images.get(known.paths[index]) ?? []) : []));
   const change = typeof wanted === 'function' ? wanted(photos()) : wanted;
   if (typeof wanted === 'function' && !isAllowed(change)) return false;
   const { apply, revert, count } = keywordEdit(known.paths, change, known.images);

@@ -6,6 +6,7 @@ import { mockCommand, resetTauriMock } from '../../test/tauriMock';
 import type { SelectedImage } from '../../types/editor';
 import { Invokes } from '../../types/invokes';
 import { INITIAL_ADJUSTMENTS } from '../adjustments';
+import { rememberAppliedStyleStack } from '../appliedPreset';
 import { copySaved } from './copySaved';
 import { moveWithEdits } from './moveWithEdits';
 
@@ -64,4 +65,20 @@ it('a copy given while the photo moves is made of the file in its new place', as
   endMove();
   await Promise.all([moving, copied]);
   expect(copy).toHaveBeenCalledExactlyOnceWith('/q/a.raw');
+});
+
+it('a copy right after a Style has the list of Styles too', async () => {
+  mockCommand('save_applied_preset', () => void log.push('styles'));
+  edit(1);
+  const { adjustments } = useEditorStore.getState();
+  const entries = [{ presetId: 's', name: 'S', amount: 100, adjustments: { exposure: 1 } }];
+  const stack = { version: 1 as const, base: INITIAL_ADJUSTMENTS, entries, overrides: [], result: adjustments };
+  void rememberAppliedStyleStack(PATH, stack, adjustments);
+  const copied = createVirtualCopy(PATH);
+  await vi.waitFor(() => expect(log).toEqual(['save']));
+  endSave();
+  await copied;
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(log).toContain('styles');
+  expect(log.at(-1)).toBe(`copy ${PATH}`);
 });
