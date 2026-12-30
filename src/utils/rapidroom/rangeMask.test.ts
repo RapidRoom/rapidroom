@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Mask, SubMaskMode, type RangeSample, type SubMask } from '../../types/masks';
+import { captureAdjustments } from '../adjustmentCapture';
+import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../adjustments';
 import { createPanelSubMask } from '../maskUtils';
+import { mixPresetAdjustments } from '../presetAmount';
+import { capturePresetEditGroups } from './presetFromEdit';
 import { changeRange, isNewRangeMask, lightnessOf, pickRange, rangeMarkers, removeRangeSample } from './rangeMask';
 
 const IMAGE = { width: 6000, height: 4000 };
@@ -56,5 +60,34 @@ describe('range masks', () => {
   it('starts a brightness mask from the bar, but not a colour mask from Refine', () => {
     expect(changeRange(Mask.Luminance, fresh(Mask.Luminance), { minLuminance: 60 }).isInitialDraw).toBeUndefined();
     expect(changeRange(Mask.Color, fresh(Mask.Color), { refine: 70 }).isInitialDraw).toBe(true);
+  });
+
+  it('keeps its values through copy and paste, presets, Styles and a saved photo', () => {
+    const parameters = {
+      ...pickRange(Mask.Color, pickRange(Mask.Color, fresh(Mask.Color), BLUE, false)!, RED, true)!,
+      refine: 35,
+    };
+    const subMask = { ...createPanelSubMask(Mask.Color, IMAGE, null, SubMaskMode.Additive), parameters };
+    const mask = {
+      id: 'm',
+      name: 'Sky',
+      visible: true,
+      invert: false,
+      opacity: 100,
+      adjustments: {},
+      subMasks: [subMask],
+    };
+    const edit = { ...structuredClone(INITIAL_ADJUSTMENTS), masks: [mask] } as unknown as Adjustments;
+    const values = (result: Partial<Adjustments> | undefined) => result?.masks?.at(-1)?.subMasks[0].parameters;
+
+    expect(values(captureAdjustments(edit, ['masks'], INITIAL_ADJUSTMENTS))).toEqual(parameters);
+    const preset = capturePresetEditGroups(edit, INITIAL_ADJUSTMENTS).get('masks')!;
+    expect(values(preset)).toEqual(parameters);
+    for (const presetType of ['tool', 'style'] as const) {
+      const other = structuredClone(INITIAL_ADJUSTMENTS);
+      expect(values(mixPresetAdjustments({ adjustments: preset, presetType }, 100, other, IMAGE))).toEqual(parameters);
+    }
+    // Loading adds the geometry the mask was drawn on.
+    expect(values(normalizeLoadedAdjustments(structuredClone(edit)))).toMatchObject(parameters);
   });
 });

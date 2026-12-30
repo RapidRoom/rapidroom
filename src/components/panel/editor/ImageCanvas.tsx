@@ -2918,11 +2918,11 @@ const ImageCanvas = memo(
             void sampleMaskReference(adjustments, x, y).then((reference) => {
               if (pick !== maskPickRef.current) return;
               // Two quick Shift+clicks each add their own sample.
-              const latest =
-                useEditorStore
-                  .getState()
-                  .adjustments.masks.flatMap((mask) => mask.subMasks)
-                  .find(({ id }) => id === activeId)?.parameters ?? newParams;
+              const latest = useEditorStore
+                .getState()
+                .adjustments.masks.flatMap((mask) => mask.subMasks)
+                .find(({ id }) => id === activeId)?.parameters;
+              if (!latest) return;
               const { rotation, flipHorizontal, flipVertical, orientationSteps, anchor } = newParams;
               const frame = { rotation, flipHorizontal, flipVertical, orientationSteps, anchor };
               const parameters = pickRange(type, { ...latest, ...frame }, { x, y, reference }, add);

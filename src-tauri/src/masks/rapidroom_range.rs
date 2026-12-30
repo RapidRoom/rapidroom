@@ -136,6 +136,7 @@ fn fields(mask_type: &str) -> &'static [&'static str] {
 
 /// Marks a mask's range components given in this form, and brings the fields
 /// for older builds in step.
+#[cfg(feature = "mcp")]
 pub fn complete(mask: &mut Value) {
     let Some(components) = mask["subMasks"].as_array_mut() else {
         return;
@@ -152,8 +153,9 @@ pub fn complete(mask: &mut Value) {
     }
 }
 
-/// Refine 0 to 100 as the reach of [`classify_color`]: 50 is about the reach
-/// that did best on noisy photos, 100 takes in most related colours.
+/// Refine 0 to 100 as the reach of [`classify_color`]: 50 selects
+/// little beside the wanted colour in the measured photos (rapidroom/validation/
+/// 1087-range-masks), 100 takes in most related colours.
 pub fn reach(refine: f32) -> f32 {
     let r = (refine / 100.0).clamp(0.0, 1.0);
     0.03 + 0.28 * r + 0.69 * r * r
