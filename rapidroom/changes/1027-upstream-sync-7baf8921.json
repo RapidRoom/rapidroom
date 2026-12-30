@@ -51,6 +51,6 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": true,
-  "highlight": "Astro stacking with star trails, a choice of erase mode for each erase, lens correction that crops less, and ratings and keywords that follow the .xmp when another app changed it.",
+  "highlight": "Astro stacking with star trails, a choice of erase mode for each erase, and lens correction that crops less.",
   "notes": "Also: Fujifilm X-T6 raws open, new depth masks select their range evenly, a self-timer for tethering, a quick filter that hides videos, and preset amounts that leave crops and Kelvin values usable. Photos already edited keep their lens framing and depth mask look, also in Styles, batch undo and denoise results. RapidRoom keeps its HDR and burst merge work, its Sony and DNG lens corrections and its choice of which side wins when an .xmp differs. Quick Erase gives way to the erase mode; existing quick erases still render."
 }
