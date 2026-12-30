@@ -18,6 +18,8 @@ Original implementation by [Yojen](https://github.com/yojen7) with Codex. Layout
 
 The red overlay of a hidden mask or inpainting edit (issue #1037) is fixed with [Shiktary's one-line change](https://github.com/CyberTimon/RapidRAW/commit/2fb5562a5018745a2393327133ee238f7a895528), an upstream pull request that was still open.
 
+Folders with numbers in their names are sorted as numbers (issue #1039) with [Shiktary's change](https://github.com/CyberTimon/RapidRAW/commit/c5ebf7f33f0b4136430a05dce742b2cf037b7642), an upstream pull request that was still open.
+
 ## Upstream
 
 - **[RapidRAW](https://github.com/CyberTimon/RapidRAW)** by Timon Käch ([@CyberTimon](https://github.com/CyberTimon)) and its contributors. This is the base of everything here.
