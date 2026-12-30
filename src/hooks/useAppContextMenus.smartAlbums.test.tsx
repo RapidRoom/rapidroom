@@ -16,7 +16,9 @@ const { menu, editRules, updateRules } = vi.hoisted(() => ({
 }));
 vi.mock('../context/ContextMenuContext', () => ({ useContextMenu: () => ({ showContextMenu: menu }) }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('react-toastify', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock('react-toastify', () => ({
+  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), isActive: () => false }),
+}));
 vi.mock('../utils/smartAlbums', () => ({
   editSmartAlbumRules: editRules,
   updateSmartAlbumFromCurrentView: updateRules,
@@ -103,19 +105,15 @@ it('disables manual membership changes for smart albums', () => {
 });
 
 it('deletes only the smart rule and never calls a photo file operation', async () => {
-  let savedTree: unknown;
-  mockCommand(Invokes.GetAlbumsSnapshot, () => ({ tree: [smart], revision: 0 }));
-  mockCommand(Invokes.SaveAlbums, (args) => {
-    savedTree = args?.tree;
-    return { tree: [], revision: 1 };
-  });
+  mockCommand(Invokes.AlbumDelete, () => [{ parent: null, item: smart }]);
+  mockCommand(Invokes.GetAlbums, () => []);
   const options = albumMenu();
   const deletion = options.find((option) => option.label === 'library.smartAlbums.delete')!;
   const confirm = deletion.submenu?.find((option) => option.label === 'library.smartAlbums.confirmDelete');
 
   await confirm?.onClick?.();
 
-  expect(savedTree).toEqual([]);
+  expect(invoke).toHaveBeenCalledWith(Invokes.AlbumDelete, { ids: [smart.id] });
   const commands = invoke.mock.calls.map(([command]) => command);
-  expect(commands).toEqual([Invokes.GetAlbumsSnapshot, Invokes.SaveAlbums]);
+  expect(commands).toEqual([Invokes.AlbumDelete, Invokes.GetAlbums, Invokes.LibraryCounts]);
 });

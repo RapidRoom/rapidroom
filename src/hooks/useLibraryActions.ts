@@ -20,17 +20,18 @@ import {
   type KeywordPath,
 } from '../utils/keywords';
 import { paintKeyword, useOrganizeStore } from '../store/useOrganizeStore';
-import { nameList, reportLibraryError, undoable } from '../utils/libraryOps';
+import { createAlbum, nameList, renameAlbum, reportLibraryError, undoable } from '../utils/libraryOps';
+import { albumParentId } from '../store/useNavigatorStore';
 import { invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
-import { useLibraryStore } from '../store/useLibraryStore';
+import { findAlbumItem, useLibraryStore } from '../store/useLibraryStore';
 import { canvasToolState, useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { isProjectPath, photoEditorImage, videoKind } from '../store/videoIntegration';
 import { reviewKindOf } from '../store/useReviewStore';
 import { Invokes } from '../types/invokes';
-import { ImageFile, ImageFlag, AlbumItem, Album, AlbumGroup, type FolderNode } from '../types/library';
+import { ImageFile, ImageFlag, type FolderNode } from '../types/library';
 import { LibraryDisplayMode } from '../types/settings';
 import { cullingPanePaths } from '../utils/cullingPanes';
 import { globalImageCache } from '../utils/ImageLRUCache';
@@ -41,7 +42,6 @@ import { expandGroupedPaths } from '../utils/imageGrouping';
 import { applyTagChange, type TagChange } from '../utils/tagChange';
 import { getReferenceLabel, isReferenceCandidate } from '../utils/referenceView';
 import { findImage, getImageFlag, restoreFlags, toggledFlag, withFlag } from '../utils/imageFlags';
-import { editAlbumTree } from '../utils/albums';
 import {
   afterPendingLibraryMetadataWrites,
   enqueueLibraryMetadataWrite,
@@ -735,99 +735,16 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
   }, []);
 
   const handleCreateAlbumItem = useCallback(async (name: string, type: 'album' | 'group') => {
-    const { albumActionTarget } = useUIStore.getState();
-
-    const newItem: AlbumItem =
-      type === 'album'
-        ? ({
-            type: 'album',
-            id: crypto.randomUUID(),
-            name,
-            images: [],
-          } as Album)
-        : ({
-            type: 'group',
-            id: crypto.randomUUID(),
-            name,
-            children: [],
-          } as AlbumGroup);
-
-    const findNode = (nodes: AlbumItem[], id: string): AlbumItem | undefined => {
-      for (const n of nodes) {
-        if (n.id === id) return n;
-        if (n.type === 'group') {
-          const found = findNode((n as AlbumGroup).children, id);
-          if (found) return found;
-        }
-      }
-      return undefined;
-    };
-
-    const findParentId = (nodes: AlbumItem[], childId: string, parentId: string | null): string | null | undefined => {
-      for (const n of nodes) {
-        if (n.id === childId) return parentId;
-        if (n.type === 'group') {
-          const found = findParentId((n as AlbumGroup).children, childId, n.id);
-          if (found !== undefined) return found;
-        }
-      }
-      return undefined;
-    };
-
-    const insert = (nodes: AlbumItem[], target: string | null): boolean => {
-      if (!target) {
-        nodes.push(newItem);
-        return true;
-      }
-      for (const n of nodes) {
-        if (n.id === target && n.type === 'group') {
-          (n as AlbumGroup).children.push(newItem);
-          return true;
-        } else if (n.type === 'group') {
-          if (insert((n as AlbumGroup).children, target)) return true;
-        }
-      }
-      return false;
-    };
-
-    try {
-      const created = await editAlbumTree((newTree) => {
-        let actualTarget = albumActionTarget;
-        if (actualTarget) {
-          const targetNode = findNode(newTree, actualTarget);
-          if (targetNode && targetNode.type !== 'group') {
-            const pId = findParentId(newTree, actualTarget, null);
-            actualTarget = pId === undefined ? null : pId;
-          }
-        }
-        return insert(newTree, actualTarget);
-      });
-      if (!created) throw new Error('The target group was removed. Choose another location and retry.');
-    } catch (err) {
-      toast.error(`Failed to create: ${err}`);
-    }
+    const { albumActionTarget: target } = useUIStore.getState();
+    const { albumTree } = useLibraryStore.getState();
+    const item = target ? findAlbumItem(albumTree, target) : null;
+    const parent = item && item.type !== 'group' ? (albumParentId(albumTree, item.id) ?? null) : target;
+    await createAlbum(parent, name, type);
   }, []);
 
   const handleRenameAlbumItem = useCallback(async (newName: string) => {
     const { albumActionTarget } = useUIStore.getState();
-    if (!albumActionTarget) return;
-
-    const rename = (nodes: AlbumItem[]) => {
-      for (const n of nodes) {
-        if (n.id === albumActionTarget) {
-          n.name = newName;
-          return true;
-        }
-        if (n.type === 'group' && rename((n as AlbumGroup).children)) return true;
-      }
-      return false;
-    };
-
-    try {
-      await editAlbumTree(rename);
-    } catch (err) {
-      toast.error(`Failed to rename: ${err}`);
-    }
+    if (albumActionTarget) await renameAlbum(albumActionTarget, newName);
   }, []);
 
   const waiting = useMemo(
