@@ -1,0 +1,14 @@
+{
+  "id": "1032-sync-agent-docs",
+  "title": "The sync notes say when the sync agent leaves main alone",
+  "category": "ci",
+  "landed": "2026-12-29",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Documentation only. The upstream sync agent now recognises an open release or a sync on a release branch and starts nothing on main meanwhile. Its prompt, kept outside the repository, was changed the same day."
+}

@@ -72,20 +72,24 @@ fn near(value: f32, expected: f32) -> bool {
 }
 
 #[test]
-fn medium_is_the_automatic_merge_also_after_other_choices() {
-    // Upstream's constants: changing them changes every default HDR merge.
+fn medium_is_upstreams_merge_and_high_the_default() {
+    // Upstream's constants: Medium stays the result of earlier versions.
     let upstream = GhostTuning {
         threshold: 0.25,
         spread: 4,
         follow: true,
     };
-    assert_eq!(Deghost::default().tuning(), Some(upstream));
+    assert_eq!(Deghost::Medium.tuning(), Some(upstream));
+    assert_eq!(Deghost::default(), Deghost::High);
+}
 
+#[test]
+fn a_strength_gives_the_same_merge_also_after_other_choices() {
     let automatic = bracket();
     let mut session = bracket();
-    session.retune(Deghost::High);
-    assert_ne!(session.merged_preview.data, automatic.merged_preview.data);
     session.retune(Deghost::Medium);
+    assert_ne!(session.merged_preview.data, automatic.merged_preview.data);
+    session.retune(Deghost::default());
     assert_eq!(session.merged_preview.data, automatic.merged_preview.data);
     assert_eq!(
         session.ghost_areas().unwrap().data,

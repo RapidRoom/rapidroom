@@ -13,8 +13,9 @@ pub enum Deghost {
     Off,
     Low,
     /// Upstream's automatic result.
-    #[default]
     Medium,
+    /// The default: no torn edges and no soft fur where something moved.
+    #[default]
     High,
 }
 

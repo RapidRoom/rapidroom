@@ -35,6 +35,8 @@ The 2026-10-15 daily refresh retains upstream contributions by Timon Käch, marc
 
 Leaving Photoshop layers and colour profiles out of the metadata of exports is [8b43c52f](https://github.com/CyberTimon/RapidRAW/commit/8b43c52f7701c1daaf23a1de406fe1777c18cb57) by Timon Käch. RapidRoom keeps the IPTC block and adds the size check for JPEGs.
 
+The two corrected rotation signs in Guided Perspective are by [Branislav Mateáš](https://github.com/BranislavMateas), upstream PR `CyberTimon/RapidRAW#2648`, cherry-picked.
+
 The Original crop-ratio sentinel is adapted from [apweisskopf’s RapidRAW commit 2fb1ce0d](https://github.com/CyberTimon/RapidRAW/commit/2fb1ce0dccdba88de5923e41056928925615d3b4), with tooltip follow-up by CyberTimon. Yojen adapted it to RapidRoom’s Instagram crop, lens-aware reset and typed MCP paths.
 
 Auto straighten is adapted from marclaliberte’s [RapidRAW series ending at 3daf49e4](https://github.com/CyberTimon/RapidRAW/commit/3daf49e47f7c0c45645d6aa5de5c0d24509de342). The line detector and original regression tests are retained; Yojen adapted crop, async and batch handling to RapidRoom.

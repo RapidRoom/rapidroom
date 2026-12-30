@@ -24,9 +24,11 @@ Upstream no longer enlarges the picture more than the corrected corners need. Wi
 | `fuji-xh2-40mp-compressed`        | 2.4 %               |
 | `oregon-a7c2-text-01`             | 0.2 %               |
 
+**Correction, 2026-12-30:** the A7C II rows do not happen in normal use. This recipe had no `cameraLensCorrectionVersion`, which the app always writes. With it, automatic correction uses the camera's own table for Sony raws, the new framing does not apply, and an A7C II raw is bit-identical to 2.8.0. The Canon R50 and Fujifilm X-T4 values were measured again with the app's own settings and hold (5.4 % and 6.2 %).
+
 ![Canon R50, before and after](lens-framing-canon-r50.jpg)
 
-![Sony A7C II, before and after](lens-framing-lines-01.jpg)
+![Sony A7C II with the incomplete recipe, before and after](lens-framing-lines-01.jpg)
 
 ## Everything else
 
