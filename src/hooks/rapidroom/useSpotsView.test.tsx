@@ -10,6 +10,7 @@ import { useUIStore } from '../../store/useUIStore';
 import { INITIAL_ADJUSTMENTS } from '../../utils/adjustments';
 import { Panel } from '../../types/ui';
 import type { SelectedImage } from '../../types/editor';
+import type { AppSettings } from '../../types/settings';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue({}) }));
 
@@ -49,7 +50,12 @@ beforeEach(async () => {
   useEditorStore.getState().resetHistory(structuredClone(INITIAL_ADJUSTMENTS));
   useEditorStore.setState({ selectedImage: photo('/a.raw') });
   useUIStore.setState({ ...initialUi, activeView: 'editor', isSettingsOpen: false, activePanel: Panel.Ai });
-  useSettingsStore.setState({ ...initialSettings, osPlatform: 'linux' });
+  useSettingsStore.setState({
+    ...initialSettings,
+    osPlatform: 'linux',
+    appSettings: {} as AppSettings,
+    handleSettingsChange: vi.fn(),
+  });
   node = document.createElement('div');
   document.body.append(node);
   root = createRoot(node);
