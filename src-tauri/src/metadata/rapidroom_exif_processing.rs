@@ -409,9 +409,15 @@ pub fn read_exposure_settings_in<B: RawBytes + ?Sized>(
         return file;
     };
     let formatted = read_exif_data_in(path, file_bytes);
+    // Versions up to 2.8 stored a raw's 0.4 s as "1/3 s": that is not an edit.
+    let rounded = file
+        .seconds
+        .filter(|seconds| (0.3..1.0).contains(seconds))
+        .map(|seconds| format!("1/{} s", (1.0 / seconds).round()));
     let edits: HashMap<String, String> = sidecar
         .into_iter()
         .filter(|(key, value)| formatted.get(key) != Some(value))
+        .filter(|(key, value)| key != "ExposureTime" || rounded.as_ref() != Some(value))
         .collect();
     ExposureSettings::from_map(&edits).or_else(|| Some(file))
 }

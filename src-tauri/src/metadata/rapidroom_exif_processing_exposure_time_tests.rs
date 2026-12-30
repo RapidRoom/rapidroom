@@ -42,3 +42,31 @@ fn a_shutter_time_reads_as_the_camera_shows_it() {
         }
     }
 }
+
+#[test]
+fn a_time_that_an_older_version_stored_rounded_is_not_an_edit() {
+    for (nominator, stored, used) in [(4, "1/3 s", 0.4), (7, "1/1 s", 0.7), (4, "2 s", 2.0)] {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.arw");
+        let mut image = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(16, 16)
+            .write_to(&mut image, image::ImageFormat::Jpeg)
+            .unwrap();
+        let mut bytes = image.into_inner();
+        let mut metadata = Metadata::new();
+        metadata.set_tag(ExifTag::ExposureTime(vec![uR64 {
+            nominator,
+            denominator: 10,
+        }]));
+        metadata
+            .write_to_vec(&mut bytes, FileExtension::JPEG)
+            .unwrap();
+        std::fs::write(&photo, &bytes).unwrap();
+        let sidecar = format!(
+            r#"{{"version":1,"rating":0,"adjustments":null,"exif":{{"ExposureTime":"{stored}"}}}}"#
+        );
+        std::fs::write(dir.path().join("photo.arw.rrdata"), sidecar).unwrap();
+        let settings = read_exposure_settings(photo.to_str().unwrap(), &bytes);
+        assert_eq!(settings.seconds, Some(used), "{nominator}/10, {stored}");
+    }
+}

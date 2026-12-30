@@ -52,6 +52,12 @@ export const useNavigatorStore = create<NavigatorState>(() => ({
   actions: null,
 }));
 
+// Chosen albums belong to the album that was open meanwhile: Back or an opened file ends the choice.
+useLibraryStore.subscribe((state, previous) => {
+  if (state.activeAlbumId !== previous.activeAlbumId && useNavigatorStore.getState().selectedAlbumIds.length)
+    useNavigatorStore.setState({ selectedAlbumIds: [] });
+});
+
 export const isLibraryViewId = (id: string | null | undefined): id is string =>
   !!id && id.startsWith(LIBRARY_VIEW_PREFIX);
 

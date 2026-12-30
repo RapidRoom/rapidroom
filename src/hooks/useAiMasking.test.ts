@@ -10,6 +10,7 @@ import type { SelectedImage } from '../types/editor';
 import type { Adjustments } from '../utils/adjustments';
 import { holdPhotoWrites } from '../utils/photoWriteQueue';
 import { toast } from 'react-toastify';
+import { useSavedHistoryStore } from '../utils/savedHistory';
 import { useAiMasking } from './useAiMasking';
 
 vi.mock('react-toastify', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
@@ -17,7 +18,11 @@ vi.mock('../store/useCloudStore', () => ({ useCloudStore: { getState: () => ({})
 vi.mock('../context/CloudAuthContext', () => ({ useCloudAuth: () => ({ getToken: vi.fn() }) }));
 
 const setAdjustments = vi.fn();
-vi.mock('./useEditorActions', () => ({ useEditorActions: () => ({ setAdjustments }) }));
+const debouncedSave = vi.fn();
+vi.mock('./useEditorActions', () => ({
+  useEditorActions: () => ({ setAdjustments }),
+  debouncedSave: (...args: unknown[]) => debouncedSave(...args),
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -188,12 +193,15 @@ describe('AI mask results', () => {
     );
     const { actions, unmount } = await mountAiMasking();
     const pending = actions.handleGenerateAiSkyMask('sub');
+    useSavedHistoryStore.setState({ path: '/a.raw', writable: true });
     useEditorStore.getState().undo();
     await act(async () => {
       answer({ maskDataBase64: 'sky-of-a' });
       await pending;
     });
     expect(useEditorStore.getState().adjustments.masks).toEqual([]);
+    // Without a save the result would be gone after a restart.
+    expect(debouncedSave).toHaveBeenCalledWith('/a.raw', without);
     useEditorStore.getState().redo();
     expect(subMaskParameters().maskDataBase64).toBe('sky-of-a');
     await unmount();

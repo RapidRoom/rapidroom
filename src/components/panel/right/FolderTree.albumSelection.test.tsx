@@ -52,6 +52,9 @@ it('highlights the albums that the menu acts on, the open one among them', async
   await ctrlClick('one');
   expect(useNavigatorStore.getState().selectedAlbumIds).toEqual(['two']);
   expect(highlighted()).toEqual([false, true]);
+  // Opening another album without a click here ends the selection.
+  await act(async () => useLibraryStore.setState({ activeAlbumId: 'three' }));
+  expect(useNavigatorStore.getState().selectedAlbumIds).toEqual([]);
   await act(async () => root.unmount());
   host.remove();
 });

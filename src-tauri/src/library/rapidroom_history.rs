@@ -549,7 +549,9 @@ pub(crate) fn append_completion_locked(
             let mut current = before.clone();
             set_missing_lens_scale([&mut current, &mut after.clone()], false);
             let earlier = &history.steps[at - 1];
+            // A step that also holds other edits keeps its name.
             if history.current().adjustments == current
+                && changed_keys(&earlier.adjustments, &current) == ["masks"]
                 && finishes_an_added_mask(&earlier.adjustments, before, after)
             {
                 from = earlier.adjustments.clone();
