@@ -822,7 +822,7 @@
   },
   "masks": {
     "types": {
-      "liquify": "Sıvı\u00adlaştırma",
+      "liquify": "Sıvı­laştırma",
       "polygon": "Çokgen"
     }
   },
@@ -844,7 +844,7 @@
       "alreadyImportedTooltip": "{{path}} olarak zaten içe aktarıldı",
       "card": "Kaynak: {{path}}",
       "checkFailed": "Daha önce hangi fotoğrafların içe aktarıldığı denetlenemedi ({{error}}). Tüm fotoğraflar işaretli; hedefte aynı adla bulunan fotoğraf yine atlanır.",
-      "checking": "Daha önce içe aktarılan fotoğraflar denetleniyor… ({{current}}/{{total}})",
+      "checking": "Daha önce içe aktarılanlar denetleniyor… ({{current}}/{{total}})",
       "cardRemoved": "Kart çıkarıldı: {{total}} fotoğraftan {{imported}} tanesi içe aktarıldı",
       "destinationFull": "Hedefte yer kalmadı: {{total}} fotoğraftan {{imported}} tanesi içe aktarıldı",
       "destinationMissing": "Hedef klasör artık yok: {{total}} fotoğraftan {{imported}} tanesi içe aktarıldı",
@@ -853,22 +853,23 @@
       "deletePreset": "Ön ayarı sil",
       "destination": "Hedef",
       "destinationOnCard": "Bu klasör kartın üzerinde. Bilgisayarınızda veya NAS'ınızda bir klasör seçin.",
-      "empty": "Bu kartta fotoğraf bulunamadı.",
+      "empty": "Bu kartta fotoğraf veya video bulunamadı.",
       "failed": "Karttan içe aktarılamadı: {{error}}",
       "importAction": "İçe Aktar",
-      "importSelected": "Seçili fotoğrafları içe aktar",
+      "importSelected": "Seçilenleri içe aktar",
       "inserted": "{{name}} hafıza kartı takıldı",
       "listing": "Kart okunuyor…",
       "noDestination": "Bir hedef klasör seçin",
       "noPreset": "Ön ayar yok",
-      "photos": "Fotoğraflar",
+      "photos": "Fotoğraflar ve videolar",
       "preset": "Ön ayar",
       "presetName": "Yeni ön ayar adı",
       "presetSaved": "{{name}} ön ayarı kaydedildi",
       "savePreset": "Ön ayar olarak kaydet",
       "selectAll": "Tümünü seç",
-      "selectNew": "Yalnızca yeni fotoğraflar",
-      "summary": "Kartta: {{total}} · zaten içe aktarılmış: {{imported}} · seçili: {{selected}}",
+      "selectNew": "Yalnızca yeniler",
+      "video": "Video",
+      "summary": "Fotoğraf: {{photos}} · video: {{videos}} · zaten içe aktarılmış: {{imported}} · seçili: {{selected}}",
       "title": "Karttan içe aktar"
     },
     "copyPaste": {
@@ -1418,7 +1419,7 @@
       "main": "V1"
     },
     "transitions": {
-      "zoomBlur": "Yakınlaş\u00adtırma Bulanıklığı"
+      "zoomBlur": "Yakınlaş­tırma Bulanıklığı"
     }
   },
   "windowControls": {

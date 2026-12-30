@@ -998,7 +998,7 @@
       "alreadyImported": "Importiert",
       "alreadyImportedTooltip": "Bereits importiert als {{path}}",
       "card": "Von {{path}}",
-      "checking": "Es wird geprüft, welche Fotos schon importiert wurden… ({{current}}/{{total}})",
+      "checking": "Es wird geprüft, was schon importiert wurde… ({{current}}/{{total}})",
       "cardRemoved": "Karte entfernt: {{imported}} von {{total}} importiert",
       "destinationFull": "Ziel voll: {{imported}} von {{total}} importiert",
       "destinationMissing": "Zielordner ist nicht mehr vorhanden: {{imported}} von {{total}} importiert",
@@ -1007,22 +1007,23 @@
       "deletePreset": "Vorgabe löschen",
       "destination": "Ziel",
       "destinationOnCard": "Dieser Ordner liegt auf der Karte. Wähle einen Ordner auf deinem Computer oder NAS.",
-      "empty": "Keine Fotos auf dieser Karte gefunden.",
+      "empty": "Keine Fotos oder Videos auf dieser Karte gefunden.",
       "failed": "Import von der Karte fehlgeschlagen: {{error}}",
       "importAction": "Importieren",
-      "importSelected": "Ausgewählte Fotos importieren",
+      "importSelected": "Auswahl importieren",
       "inserted": "Speicherkarte {{name}} eingelegt",
       "listing": "Karte wird gelesen…",
       "noDestination": "Wähle einen Zielordner",
       "noPreset": "Keine Vorgabe",
-      "photos": "Fotos",
+      "photos": "Fotos und Videos",
       "preset": "Vorgabe",
       "presetName": "Name der neuen Vorgabe",
       "presetSaved": "Vorgabe {{name}} gespeichert",
       "savePreset": "Als Vorgabe speichern",
       "selectAll": "Alle auswählen",
-      "selectNew": "Nur neue Fotos",
-      "summary": "Auf der Karte: {{total}} · bereits importiert: {{imported}} · ausgewählt: {{selected}}",
+      "selectNew": "Nur neue",
+      "video": "Video",
+      "summary": "Fotos: {{photos}} · Videos: {{videos}} · bereits importiert: {{imported}} · ausgewählt: {{selected}}",
       "title": "Von Karte importieren",
       "checkFailed": "Es konnte nicht geprüft werden, welche Fotos schon importiert wurden ({{error}}). Alle Fotos sind angehakt; ein Foto, das unter demselben Namen schon im Ziel liegt, wird trotzdem übersprungen."
     },
@@ -1352,7 +1353,7 @@
       "highCut": "Tiefpass",
       "lowCut": "Hochpass",
       "types": {
-        "adjustment": "Einstel\u00adlungs\u00adebene"
+        "adjustment": "Einstel­lungs­ebene"
       }
     },
     "reframe": {
@@ -1365,13 +1366,13 @@
       "fromFrame": "Frame als Vorschaubild"
     },
     "timeline": {
-      "adjustmentLayer": "Einstel\u00adlungs\u00adebene",
+      "adjustmentLayer": "Einstel­lungs­ebene",
       "main": "V1"
     },
     "transitions": {
-      "dipToBlack": "Schwarz\u00adblende",
-      "lumaFade": "Luma-Über\u00adblendung",
-      "shake": "Erschüt\u00adterung"
+      "dipToBlack": "Schwarz­blende",
+      "lumaFade": "Luma-Über­blendung",
+      "shake": "Erschüt­terung"
     }
   },
   "ui": {
@@ -1431,8 +1432,8 @@
   },
   "masks": {
     "types": {
-      "foreground": "Vorder\u00adgrund",
-      "liquify": "Verflüs\u00adsigen",
+      "foreground": "Vorder­grund",
+      "liquify": "Verflüs­sigen",
       "pen": "Stift",
       "polygon": "Polygon",
       "retouch": "Retusche"

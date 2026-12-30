@@ -1013,7 +1013,7 @@
       "alreadyImported": "Geïmporteerd",
       "alreadyImportedTooltip": "Al geïmporteerd als {{path}}",
       "card": "Van {{path}}",
-      "checking": "Controleren welke foto's al eerder zijn geïmporteerd… ({{current}}/{{total}})",
+      "checking": "Controleren wat al eerder is geïmporteerd… ({{current}}/{{total}})",
       "cardRemoved": "Kaart verwijderd: {{imported}} van {{total}} geïmporteerd",
       "destinationFull": "Bestemming vol: {{imported}} van {{total}} geïmporteerd",
       "destinationMissing": "Doelmap is verdwenen: {{imported}} van {{total}} geïmporteerd",
@@ -1022,22 +1022,23 @@
       "deletePreset": "Voorinstelling verwijderen",
       "destination": "Bestemming",
       "destinationOnCard": "Deze map staat op de kaart. Kies een map op je computer of NAS.",
-      "empty": "Geen foto's gevonden op deze kaart.",
+      "empty": "Geen foto's of video's gevonden op deze kaart.",
       "failed": "Kon niet van de kaart importeren: {{error}}",
       "importAction": "Importeren",
-      "importSelected": "Geselecteerde foto's importeren",
+      "importSelected": "Selectie importeren",
       "inserted": "Geheugenkaart {{name}} geplaatst",
       "listing": "Kaart lezen…",
       "noDestination": "Kies een doelmap",
       "noPreset": "Geen voorinstelling",
-      "photos": "Foto's",
+      "photos": "Foto's en video's",
       "preset": "Voorinstelling",
       "presetName": "Naam van nieuwe voorinstelling",
       "presetSaved": "Voorinstelling {{name}} opgeslagen",
       "savePreset": "Opslaan als voorinstelling",
       "selectAll": "Alles selecteren",
-      "selectNew": "Alleen nieuwe foto's",
-      "summary": "Op de kaart: {{total}} · al geïmporteerd: {{imported}} · geselecteerd: {{selected}}",
+      "selectNew": "Alleen nieuwe",
+      "video": "Video",
+      "summary": "Foto's: {{photos}} · video's: {{videos}} · al geïmporteerd: {{imported}} · geselecteerd: {{selected}}",
       "title": "Importeren van kaart",
       "checkFailed": "Kon niet controleren welke foto's al eerder zijn geïmporteerd ({{error}}). Alle foto's zijn aangevinkt; een foto die al onder dezelfde naam in de bestemming staat, wordt nog steeds overgeslagen."
     },
@@ -1362,7 +1363,7 @@
     },
     "inspector": {
       "types": {
-        "adjustment": "Aanpas\u00adsingslaag"
+        "adjustment": "Aanpas­singslaag"
       }
     },
     "mixer": {
@@ -1379,11 +1380,11 @@
       "message": "Videobewerking vereist {{setting}}. Schakel het in via {{settings}} › {{category}} en start RapidRoom opnieuw."
     },
     "timeline": {
-      "adjustmentLayer": "Aanpas\u00adsingslaag",
+      "adjustmentLayer": "Aanpas­singslaag",
       "main": "V1"
     },
     "transitions": {
-      "zoomBlur": "Zoom\u00advervaging"
+      "zoomBlur": "Zoom­vervaging"
     }
   },
   "ui": {

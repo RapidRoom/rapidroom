@@ -26,6 +26,7 @@ export const DEFAULT_IMPORT_OPTIONS: ImportOptions = {
 export interface CardPhoto {
   path: string;
   size: number;
+  kind: 'raw' | 'image' | 'video';
 }
 
 export interface ImportCheck {

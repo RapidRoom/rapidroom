@@ -1065,7 +1065,7 @@
       "alreadyImported": "Importováno",
       "alreadyImportedTooltip": "Již importováno jako {{path}}",
       "card": "Z: {{path}}",
-      "checking": "Kontrola, které fotky už byly importovány… ({{current}}/{{total}})",
+      "checking": "Kontrola, co už bylo importováno… ({{current}}/{{total}})",
       "cardRemoved": "Karta byla vyjmuta: importováno {{imported}} z {{total}}",
       "destinationFull": "Cíl je plný: importováno {{imported}} z {{total}}",
       "destinationMissing": "Cílová složka zmizela: importováno {{imported}} z {{total}}",
@@ -1074,22 +1074,23 @@
       "deletePreset": "Smazat předvolbu",
       "destination": "Cíl",
       "destinationOnCard": "Tato složka je na kartě. Vyberte složku v počítači nebo na NAS.",
-      "empty": "Na této kartě nebyly nalezeny žádné fotky.",
+      "empty": "Na této kartě nebyly nalezeny žádné fotky ani videa.",
       "failed": "Import z karty se nezdařil: {{error}}",
       "importAction": "Importovat",
-      "importSelected": "Importovat vybrané fotky",
+      "importSelected": "Importovat vybrané",
       "inserted": "Vložena paměťová karta {{name}}",
       "listing": "Načítání karty…",
       "noDestination": "Vyberte cílovou složku",
       "noPreset": "Bez předvolby",
-      "photos": "Fotky",
+      "photos": "Fotky a videa",
       "preset": "Předvolba",
       "presetName": "Název nové předvolby",
       "presetSaved": "Předvolba {{name}} uložena",
       "savePreset": "Uložit jako předvolbu",
       "selectAll": "Vybrat vše",
-      "selectNew": "Pouze nové fotky",
-      "summary": "Na kartě: {{total}} · již importováno: {{imported}} · vybráno: {{selected}}",
+      "selectNew": "Pouze nové",
+      "video": "Video",
+      "summary": "Fotky: {{photos}} · videa: {{videos}} · již importováno: {{imported}} · vybráno: {{selected}}",
       "title": "Import z karty",
       "checkFailed": "Nepodařilo se zkontrolovat, které fotky už byly importovány ({{error}}). Jsou zaškrtnuty všechny fotky; fotka, která už v cíli pod stejným názvem je, se i tak přeskočí."
     },
@@ -1518,8 +1519,8 @@
   },
   "masks": {
     "types": {
-      "liquify": "Zkapal\u00adnění",
-      "polygon": "Mnoho\u00adúhelník"
+      "liquify": "Zkapal­nění",
+      "polygon": "Mnoho­úhelník"
     }
   },
   "printProof": {

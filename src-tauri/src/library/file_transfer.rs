@@ -4,7 +4,8 @@ use serde::Serialize;
 use serde_json::Value;
 use std::{
     ffi::OsString,
-    fs, io,
+    fs,
+    io::{self, Read},
     path::{Path, PathBuf},
     sync::Mutex,
 };
@@ -165,15 +166,17 @@ fn is_xmp_path(path: &Path) -> bool {
     crate::metadata::xmp::is_xmp_sidecar_path(path)
 }
 
-/// `raw_owns_xmp`: the source is a raw, and this is about its `IMG.xmp`.
-fn has_remaining_sibling(source: &Path, raw_owns_xmp: bool) -> bool {
+/// `raw_owns_xmp`: the source is a raw, and this is about its `IMG.xmp`. `leaving` are the files
+/// that are removed together with the source.
+fn has_remaining_sibling(source: &Path, leaving: &[CopiedFile], raw_owns_xmp: bool) -> bool {
     let Some(parent) = source.parent() else {
         return true;
     };
     let exact_stem = source.file_stem().unwrap_or_default();
     let stem = exact_stem.to_string_lossy().to_lowercase();
     has_remaining_owner_among(entries_in(parent), &stem, &|path| {
-        path == source || (raw_owns_xmp && is_pair_photo_of_raw(path, exact_stem))
+        leaving.iter().any(|file| file.source == path)
+            || (raw_owns_xmp && is_pair_photo_of_raw(path, exact_stem))
     })
 }
 
@@ -242,11 +245,11 @@ pub fn remove_import_sources(
     // stem sidecars are shared by everything with the stem.
     let image = files.last();
     let retain_stem_sidecars =
-        image.is_none_or(|image| has_remaining_sibling(&image.source, false));
+        image.is_none_or(|image| has_remaining_sibling(&image.source, files, false));
     let image_is_raw =
         image.is_some_and(|image| crate::decode::formats::is_raw_file(&image.source));
     let retain_raw_xmp =
-        image.is_none_or(|image| has_remaining_sibling(&image.source, image_is_raw));
+        image.is_none_or(|image| has_remaining_sibling(&image.source, files, image_is_raw));
     for file in files {
         let retain = if image_is_raw && is_xmp_path(&file.source) {
             retain_raw_xmp
@@ -267,6 +270,8 @@ struct Member {
     source: PathBuf,
     suffix: OsString,
     stem_sidecar: bool,
+    /// `C0001M01.XML` of `C0001.MP4`: named after the stem, but never shared with another file.
+    clip_companion: bool,
 }
 
 fn members(source: &Path) -> Result<Vec<Member>, String> {
@@ -301,11 +306,29 @@ fn members(source: &Path) -> Result<Vec<Member>, String> {
                 source: path,
                 suffix,
                 stem_sidecar,
+                clip_companion: false,
             });
             continue;
         }
         let filename = entry.file_name();
         let filename = filename.to_string_lossy();
+        if crate::library::file_ops::is_video_companion_of(source, &filename) {
+            let own_stem =
+                crate::library::file_ops::video_companion_stem(&filename).filter(|stem| {
+                    source
+                        .file_stem()
+                        .is_some_and(|s| s.eq_ignore_ascii_case(stem))
+                });
+            // GoPro's `GL010001.LRV` of `GX010001.MP4` is not named after the clip.
+            let suffix = own_stem.map_or(".GL.LRV", |stem| &filename[stem.len()..]);
+            result.push(Member {
+                suffix: suffix.into(),
+                source: path,
+                stem_sidecar: false,
+                clip_companion: true,
+            });
+            continue;
+        }
         // Exact virtual copy ids only: `IMG.CR2.jpg.rrdata` belongs to IMG.CR2.jpg.
         if let Some(id) = filename.strip_prefix(&prefix).and_then(|s| {
             s.strip_suffix(".rrdata")
@@ -317,6 +340,7 @@ fn members(source: &Path) -> Result<Vec<Member>, String> {
                 source: path,
                 suffix,
                 stem_sidecar: false,
+                clip_companion: false,
             });
         }
     }
@@ -335,12 +359,13 @@ fn members(source: &Path) -> Result<Vec<Member>, String> {
         source: source.into(),
         suffix: OsString::new(),
         stem_sidecar: false,
+        clip_companion: false,
     });
     Ok(result)
 }
 
 fn target(member: &Member, image: &Path) -> PathBuf {
-    let mut name = if member.stem_sidecar {
+    let mut name = if member.stem_sidecar || member.clip_companion {
         image.file_stem()
     } else {
         image.file_name()
@@ -360,15 +385,41 @@ pub fn identical(source: &Path, destination: &Path) -> io::Result<bool> {
 }
 
 pub(crate) fn hash_file(path: &Path) -> io::Result<blake3::Hash> {
+    hash_file_until(path, &|| false)
+}
+
+/// `hash_file` that ends with an error soon after `stopped` says so.
+pub(crate) fn hash_file_until(path: &Path, stopped: &dyn Fn() -> bool) -> io::Result<blake3::Hash> {
+    let mut file = fs::File::open(path)?;
     let mut hasher = blake3::Hasher::new();
-    hasher.update_reader(fs::File::open(path)?)?;
-    Ok(hasher.finalize())
+    let mut buffer = vec![0; 1 << 20];
+    loop {
+        if stopped() {
+            return Err(io::Error::other("Stopped"));
+        }
+        match file.read(&mut buffer) {
+            Ok(0) => return Ok(hasher.finalize()),
+            Ok(count) => {
+                hasher.update(&buffer[..count]);
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 /// The shared full blake3 when both files hold the same bytes.
 pub(crate) fn identical_hash(
     source: &Path,
     destination: &Path,
+) -> io::Result<Option<blake3::Hash>> {
+    identical_hash_until(source, destination, &|| false)
+}
+
+pub(crate) fn identical_hash_until(
+    source: &Path,
+    destination: &Path,
+    stopped: &dyn Fn() -> bool,
 ) -> io::Result<Option<blake3::Hash>> {
     let dest = match fs::symlink_metadata(destination) {
         Ok(m) if m.is_file() => m,
@@ -379,8 +430,8 @@ pub(crate) fn identical_hash(
     if fs::metadata(source)?.len() != dest.len() {
         return Ok(None);
     }
-    let hash = hash_file(source)?;
-    Ok((hash == hash_file(destination)?).then_some(hash))
+    let hash = hash_file_until(source, stopped)?;
+    Ok((hash == hash_file_until(destination, stopped)?).then_some(hash))
 }
 
 /// What publishing `source` under `candidate` would do, by the same rules `transfer` uses.

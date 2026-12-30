@@ -32,7 +32,11 @@ import type { AppSettings } from '../../types/settings';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const CARD = '/run/media/u/CARD';
-const photos = ['A.ARW', 'B.ARW', 'C.JPG'].map((name) => ({ path: `${CARD}/DCIM/100MSDCF/${name}`, size: 10 }));
+const photos = ['A.ARW', 'B.ARW', 'C.JPG'].map((name) => ({
+  path: `${CARD}/DCIM/100MSDCF/${name}`,
+  size: 10,
+  kind: name.endsWith('.JPG') ? 'image' : 'raw',
+}));
 
 let root: Root | undefined;
 let container: HTMLDivElement;
@@ -125,6 +129,25 @@ describe('CardImportModal', () => {
     expect(container.textContent).toContain('modals.cardImport.destinationOnCard');
     expect(importButton().disabled).toBe(true);
     expect(invoke).not.toHaveBeenCalledWith(Invokes.ImportFiles, expect.anything());
+  });
+
+  it('counts the clips, marks them, and imports them with the photos', async () => {
+    const clip = { path: `${CARD}/PRIVATE/M4ROOT/CLIP/C0001.MP4`, size: 10, kind: 'video' };
+    invoke.mockImplementation(async (command: string) => {
+      if (command === Invokes.ListCardPhotos) return [...photos, clip];
+      if (command === Invokes.CheckAlreadyImported) return [];
+      return null;
+    });
+    await mountFor(CARD);
+    expect(status()).toBe('modals.cardImport.summary {"photos":3,"videos":1,"imported":0,"selected":4}');
+    const marks = container.querySelectorAll('[aria-label="modals.cardImport.video"]');
+    expect(Array.from(marks, (mark) => mark.closest('li')?.textContent)).toEqual(['C0001.MP4']);
+
+    await act(async () => importButton().click());
+    expect(invoke).toHaveBeenCalledWith(
+      Invokes.ImportFiles,
+      expect.objectContaining({ sourcePaths: [...photos.map((p) => p.path), clip.path] }),
+    );
   });
 
   it('says so when the already-imported check fails, instead of quietly ticking everything', async () => {

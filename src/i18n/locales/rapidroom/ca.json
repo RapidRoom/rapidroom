@@ -1034,7 +1034,7 @@
       "alreadyImported": "Importada",
       "alreadyImportedTooltip": "Ja importada com a {{path}}",
       "card": "Des de {{path}}",
-      "checking": "S'està comprovant quines fotos ja s'havien importat… ({{current}}/{{total}})",
+      "checking": "S'està comprovant què ja s'havia importat… ({{current}}/{{total}})",
       "cardRemoved": "S'ha tret la targeta: {{imported}} de {{total}} importades",
       "destinationFull": "La destinació és plena: {{imported}} de {{total}} importades",
       "destinationMissing": "La carpeta de destinació ja no existeix: {{imported}} de {{total}} importades",
@@ -1043,22 +1043,23 @@
       "deletePreset": "Eliminar l'ajust preestablert",
       "destination": "Destinació",
       "destinationOnCard": "Aquesta carpeta és a la targeta. Trieu una carpeta de l'ordinador o del NAS.",
-      "empty": "No s'ha trobat cap foto en aquesta targeta.",
+      "empty": "No s'ha trobat cap foto ni vídeo en aquesta targeta.",
       "failed": "No s'ha pogut importar des de la targeta: {{error}}",
       "importAction": "Importar",
-      "importSelected": "Importar les fotos seleccionades",
+      "importSelected": "Importar la selecció",
       "inserted": "S'ha inserit la targeta de memòria {{name}}",
       "listing": "S'està llegint la targeta…",
       "noDestination": "Trieu una carpeta de destinació",
       "noPreset": "Sense ajust preestablert",
-      "photos": "Fotos",
+      "photos": "Fotos i vídeos",
       "preset": "Ajust preestablert",
       "presetName": "Nom de l'ajust preestablert nou",
       "presetSaved": "S'ha desat l'ajust preestablert {{name}}",
       "savePreset": "Desar com a ajust preestablert",
       "selectAll": "Seleccionar-ho tot",
-      "selectNew": "Només les fotos noves",
-      "summary": "A la targeta: {{total}} · ja importades: {{imported}} · seleccionades: {{selected}}",
+      "selectNew": "Només els nous",
+      "video": "Vídeo",
+      "summary": "Fotos: {{photos}} · vídeos: {{videos}} · ja importats: {{imported}} · seleccionats: {{selected}}",
       "title": "Importar des de la targeta",
       "checkFailed": "No s'ha pogut comprovar quines fotos ja s'havien importat ({{error}}). Estan totes marcades; tot i així, s'omet la foto que ja sigui a la destinació amb el mateix nom."
     },
@@ -1416,7 +1417,7 @@
       "message": "L'edició de vídeo necessita {{setting}}. Activa-ho a {{settings}} › {{category}} i reinicia RapidRoom."
     },
     "transitions": {
-      "zoomBlur": "Desen\u00adfocament de zoom"
+      "zoomBlur": "Desen­focament de zoom"
     }
   },
   "ui": {
@@ -1483,7 +1484,7 @@
   },
   "masks": {
     "types": {
-      "luminance": "Lumi\u00adnància",
+      "luminance": "Lumi­nància",
       "polygon": "Polígon",
       "quickEraser": "Goma ràpida"
     }

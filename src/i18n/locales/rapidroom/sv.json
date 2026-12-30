@@ -1014,7 +1014,7 @@
       "alreadyImported": "Importerat",
       "alreadyImportedTooltip": "Redan importerat som {{path}}",
       "card": "Från {{path}}",
-      "checking": "Kontrollerar vilka foton som redan har importerats… ({{current}}/{{total}})",
+      "checking": "Kontrollerar vad som redan har importerats… ({{current}}/{{total}})",
       "cardRemoved": "Kortet togs ut: {{imported}} av {{total}} importerade",
       "destinationFull": "Målet är fullt: {{imported}} av {{total}} importerade",
       "destinationMissing": "Målmappen är borta: {{imported}} av {{total}} importerade",
@@ -1023,22 +1023,23 @@
       "deletePreset": "Radera förinställning",
       "destination": "Mål",
       "destinationOnCard": "Den här mappen ligger på kortet. Välj en mapp på datorn eller NAS:en.",
-      "empty": "Inga foton hittades på det här kortet.",
+      "empty": "Inga foton eller videor hittades på det här kortet.",
       "failed": "Kunde inte importera från kortet: {{error}}",
       "importAction": "Importera",
-      "importSelected": "Importera markerade foton",
+      "importSelected": "Importera markerade",
       "inserted": "Minneskortet {{name}} sattes i",
       "listing": "Läser kortet…",
       "noDestination": "Välj en målmapp",
       "noPreset": "Ingen förinställning",
-      "photos": "Foton",
+      "photos": "Foton och videor",
       "preset": "Förinställning",
       "presetName": "Namn på ny förinställning",
       "presetSaved": "Förinställningen {{name}} sparades",
       "savePreset": "Spara som förinställning",
       "selectAll": "Markera alla",
-      "selectNew": "Endast nya foton",
-      "summary": "På kortet: {{total}} · redan importerade: {{imported}} · markerade: {{selected}}",
+      "selectNew": "Endast nya",
+      "video": "Video",
+      "summary": "Foton: {{photos}} · videor: {{videos}} · redan importerade: {{imported}} · markerade: {{selected}}",
       "title": "Importera från kort",
       "checkFailed": "Det gick inte att kontrollera vilka foton som redan har importerats ({{error}}). Alla foton är förbockade; ett foto som redan finns i målet under samma namn hoppas ändå över."
     },
@@ -1370,7 +1371,7 @@
         "jumpCut": "Hoppklipp"
       },
       "types": {
-        "adjustment": "Juste\u00adrings\u00adlager"
+        "adjustment": "Juste­rings­lager"
       }
     },
     "timelapse": {
@@ -1382,11 +1383,11 @@
       "message": "Videoredigering kräver {{setting}}. Aktivera det under {{settings}} › {{category}} och starta om RapidRoom."
     },
     "timeline": {
-      "adjustmentLayer": "Juste\u00adrings\u00adlager",
+      "adjustmentLayer": "Juste­rings­lager",
       "main": "V1"
     },
     "transitions": {
-      "zoomBlur": "Zoom\u00adoskärpa"
+      "zoomBlur": "Zoom­oskärpa"
     }
   },
   "ui": {
@@ -1452,7 +1453,7 @@
   "masks": {
     "types": {
       "polygon": "Polygon",
-      "quickEraser": "Snabb\u00adsudd",
+      "quickEraser": "Snabb­sudd",
       "retouch": "Retusch"
     }
   },

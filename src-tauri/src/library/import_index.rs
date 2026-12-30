@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
-use crate::library::file_transfer::{hash_file, identical_hash};
+use crate::library::file_transfer::{hash_file_until, identical_hash_until};
 use crate::library::rapidroom_import_batch::WatchedFolder;
 
 /// Checks up to this id were stopped. Ids only grow, so a stop that overtakes its check works.
@@ -243,6 +243,7 @@ pub(crate) fn check_sources(
             &archive_by_size,
             &mut archive_heads,
             &on_card,
+            stopped,
         );
         checks.push(ImportCheck {
             path: source.to_string_lossy().into_owned(),
@@ -261,6 +262,7 @@ fn find_import(
     archive_by_size: &HashMap<u64, Vec<PathBuf>>,
     archive_heads: &mut HashMap<PathBuf, Option<blake3::Hash>>,
     on_card: &HashSet<&Path>,
+    stopped: &dyn Fn() -> bool,
 ) -> Option<PathBuf> {
     let size = file_size(source).filter(|&s| s > 0)?;
     let in_archive = archive_by_size.get(&size);
@@ -268,7 +270,7 @@ fn find_import(
         return None;
     }
     let head = head_hash(source).ok()?;
-    if let Some(target) = find_indexed(index, source, size, &head, None) {
+    if let Some(target) = find_indexed(index, source, size, &head, None, stopped) {
         return Some(target);
     }
 
@@ -283,7 +285,7 @@ fn find_import(
             continue;
         }
         // One read of each file: the shared hash is what the index records.
-        let Ok(Some(hash)) = identical_hash(source, candidate) else {
+        let Ok(Some(hash)) = identical_hash_until(source, candidate, stopped) else {
             continue;
         };
         let name = source.file_name().unwrap_or_default().to_string_lossy();
@@ -305,6 +307,7 @@ fn find_indexed(
     size: u64,
     head: &blake3::Hash,
     folder: Option<&Path>,
+    stopped: &dyn Fn() -> bool,
 ) -> Option<PathBuf> {
     let mut full: Option<blake3::Hash> = None;
     for (full_hex, target) in index.candidates(size, head).unwrap_or_default() {
@@ -317,7 +320,8 @@ fn find_indexed(
             continue;
         }
         if full.is_none() {
-            full = Some(hash_file(source).ok()?);
+            // A clip can take minutes to read: a stop doesn't wait for its end.
+            full = Some(hash_file_until(source, stopped).ok()?);
         }
         if full.is_some_and(|h| h.to_hex().as_str() == full_hex) {
             return Some(target);
@@ -331,8 +335,9 @@ pub(crate) fn is_imported_into(index: &ImportIndex, source: &Path, folder: &Path
     let Some(size) = file_size(source).filter(|&s| s > 0) else {
         return false;
     };
-    head_hash(source)
-        .is_ok_and(|head| find_indexed(index, source, size, &head, Some(folder)).is_some())
+    head_hash(source).is_ok_and(|head| {
+        find_indexed(index, source, size, &head, Some(folder), &|| false).is_some()
+    })
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq, Eq)]
@@ -340,28 +345,55 @@ pub(crate) fn is_imported_into(index: &ImportIndex, source: &Path, folder: &Path
 pub struct CardPhoto {
     pub path: String,
     pub size: u64,
+    pub kind: CardFileKind,
 }
 
-/// Every photo on a card (under `DCIM` when it has one), in path order. Hidden folders such as
-/// `.Trashes` are skipped.
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum CardFileKind {
+    Raw,
+    Image,
+    Video,
+}
+
+impl CardFileKind {
+    fn of(path: &Path) -> Option<Self> {
+        use crate::decode::formats::{is_raw_file, is_supported_image_file, is_video_file};
+        if is_supported_image_file(path) {
+            Some(if is_raw_file(path) {
+                Self::Raw
+            } else {
+                Self::Image
+            })
+        } else {
+            is_video_file(path).then_some(Self::Video)
+        }
+    }
+}
+
+/// Every photo and clip on a card (in the camera's folders when it has them), in path order. Hidden
+/// files and folders such as `.Trashes` are skipped.
 pub(crate) fn card_photos(root: &Path) -> Vec<CardPhoto> {
-    let start = ["DCIM", "dcim"]
-        .iter()
-        .map(|d| root.join(d))
-        .find(|d| d.is_dir())
-        .unwrap_or_else(|| root.to_path_buf());
-    let mut photos: Vec<CardPhoto> = walkdir::WalkDir::new(start)
+    let mut folders = crate::library::rapidroom_card_clips::camera_folders(root);
+    if folders.is_empty() {
+        folders.push(root.to_path_buf());
+    }
+    let mut photos: Vec<CardPhoto> = folders
         .into_iter()
-        .filter_entry(|e| e.depth() == 0 || !e.file_name().to_string_lossy().starts_with('.'))
-        .filter_map(Result::ok)
-        .filter(|e| {
-            e.file_type().is_file() && crate::decode::formats::is_supported_image_file(e.path())
+        .flat_map(|folder| {
+            walkdir::WalkDir::new(folder).into_iter().filter_entry(|e| {
+                e.depth() == 0 || !e.file_name().to_string_lossy().starts_with('.')
+            })
         })
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_file())
         .filter_map(|e| {
+            let kind = CardFileKind::of(e.path())?;
             let size = e.metadata().ok()?.len();
             Some(CardPhoto {
                 path: e.path().to_string_lossy().into_owned(),
                 size,
+                kind,
             })
         })
         .collect();
@@ -421,6 +453,7 @@ pub fn cancel_import_check(check_id: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::file_transfer::hash_file;
 
     struct Setup {
         _root: tempfile::TempDir,
@@ -668,7 +701,10 @@ mod tests {
         put(&s.card.join("DSC00001.JPG"), b"jpg");
         put(&s.card.join("DSC00001.xmp"), b"xmp");
         put(&card_root.join("DCIM/.Trashes/DSC00009.JPG"), b"old");
-        put(&card_root.join("PRIVATE/M4ROOT/THMBNL/C0001.JPG"), b"thumb");
+        put(
+            &card_root.join("PRIVATE/M4ROOT/THMBNL/C0001T01.JPG"),
+            b"thumb",
+        );
 
         let names: Vec<_> = card_photos(card_root)
             .into_iter()

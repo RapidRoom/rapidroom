@@ -1060,7 +1060,7 @@
       "alreadyImported": "Zaimportowane",
       "alreadyImportedTooltip": "Już zaimportowane jako {{path}}",
       "card": "Z: {{path}}",
-      "checking": "Sprawdzanie, które zdjęcia zaimportowano wcześniej… ({{current}}/{{total}})",
+      "checking": "Sprawdzanie, co zaimportowano wcześniej… ({{current}}/{{total}})",
       "cardRemoved": "Kartę wyjęto: zaimportowano {{imported}} z {{total}}",
       "destinationFull": "Brak miejsca w lokalizacji docelowej: zaimportowano {{imported}} z {{total}}",
       "destinationMissing": "Folder docelowy zniknął: zaimportowano {{imported}} z {{total}}",
@@ -1069,22 +1069,23 @@
       "deletePreset": "Usuń preset",
       "destination": "Lokalizacja docelowa",
       "destinationOnCard": "Ten folder znajduje się na karcie. Wybierz folder na komputerze lub serwerze NAS.",
-      "empty": "Na tej karcie nie znaleziono zdjęć.",
+      "empty": "Na tej karcie nie znaleziono zdjęć ani filmów.",
       "failed": "Nie udało się zaimportować z karty: {{error}}",
       "importAction": "Importuj",
-      "importSelected": "Importuj wybrane zdjęcia",
+      "importSelected": "Importuj wybrane",
       "inserted": "Włożono kartę pamięci {{name}}",
       "listing": "Odczytywanie karty…",
       "noDestination": "Wybierz folder docelowy",
       "noPreset": "Bez presetu",
-      "photos": "Zdjęcia",
+      "photos": "Zdjęcia i filmy",
       "preset": "Preset",
       "presetName": "Nazwa nowego presetu",
       "presetSaved": "Zapisano preset {{name}}",
       "savePreset": "Zapisz jako preset",
       "selectAll": "Zaznacz wszystko",
-      "selectNew": "Tylko nowe zdjęcia",
-      "summary": "Na karcie: {{total}} · już zaimportowane: {{imported}} · wybrane: {{selected}}",
+      "selectNew": "Tylko nowe",
+      "video": "Film",
+      "summary": "Zdjęcia: {{photos}} · filmy: {{videos}} · już zaimportowane: {{imported}} · wybrane: {{selected}}",
       "title": "Import z karty",
       "checkFailed": "Nie udało się sprawdzić, które zdjęcia zaimportowano wcześniej ({{error}}). Zaznaczono wszystkie zdjęcia; zdjęcie, które już jest w lokalizacji docelowej pod tą samą nazwą, i tak zostanie pominięte."
     },
@@ -1436,7 +1437,7 @@
       "main": "V1"
     },
     "transitions": {
-      "dissolve": "Rozpusz\u00adczanie"
+      "dissolve": "Rozpusz­czanie"
     }
   },
   "ui": {
@@ -1506,7 +1507,7 @@
     "types": {
       "clone": "Stempel",
       "heal": "Naprawa",
-      "luminance": "Lumi\u00adnancja",
+      "luminance": "Lumi­nancja",
       "polygon": "Wielokąt"
     }
   },

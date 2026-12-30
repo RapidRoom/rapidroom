@@ -1389,7 +1389,11 @@ pub(crate) fn resolve_import_destination(
         return Err(format!("Source file not found: {}", source_path_str));
     }
 
-    let capture = exif_processing::try_get_exif_creation_date(&source_path);
+    let capture = if crate::decode::formats::is_video_file(&source_path) {
+        crate::library::rapidroom_card_clips::clip_capture_time(&source_path)
+    } else {
+        exif_processing::try_get_exif_creation_date(&source_path)
+    };
     let file_date =
         capture.unwrap_or_else(|| exif_processing::get_creation_date_from_path(&source_path));
 

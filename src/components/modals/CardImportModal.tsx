@@ -1,12 +1,13 @@
 // "Import from card" (issue #646, ideas from RapidReady's import views by Ole N,
-// on370/rapidready@013c5bfcb19d210d413a531bd241aac64afdafbf, MIT): lists the card's photos,
-// unticks the ones imported before, and imports the rest with a saved preset or one-off options.
+// on370/rapidready@013c5bfcb19d210d413a531bd241aac64afdafbf, MIT): lists the card's photos
+// and clips, unticks the ones imported before, and imports the rest with a saved preset or one-off options.
 // The copy itself is RapidRoom's verified, no-overwrite import (`import_files`).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { toast } from 'react-toastify';
+import { Film } from 'lucide-react';
 import i18n from 'i18next';
 import Switch from '../ui/Switch';
 import Text from '../ui/Text';
@@ -173,6 +174,7 @@ export default function CardImportModal() {
   }, [cardPath, photos, destination]);
 
   const archived = useMemo(() => new Map(checks.map((c) => [c.path, c.archivedAs])), [checks]);
+  const videoCount = photos.filter((p) => p.kind === 'video').length;
   const importedCount = checks.filter((c) => c.archivedAs).length;
   const destinationOnCard = !!cardPath && !!destination && isInside(destination, cardPath);
   const canImport =
@@ -408,7 +410,8 @@ export default function CardImportModal() {
                 (photos.length === 0
                   ? t('modals.cardImport.empty')
                   : t('modals.cardImport.summary', {
-                      total: photos.length,
+                      photos: photos.length - videoCount,
+                      videos: videoCount,
                       imported: importedCount,
                       selected: selected.size,
                     }))}
@@ -433,6 +436,14 @@ export default function CardImportModal() {
                     <span className="flex-1 truncate" title={photo.path}>
                       {fileName(photo.path)}
                     </span>
+                    {photo.kind === 'video' && (
+                      <Film
+                        aria-label={t('modals.cardImport.video')}
+                        className="text-text-secondary"
+                        role="img"
+                        size={14}
+                      />
+                    )}
                     {archivedAs && (
                       <span
                         className="text-xs text-text-secondary"

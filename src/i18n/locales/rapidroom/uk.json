@@ -972,7 +972,7 @@
       "alreadyImported": "Імпортовано",
       "alreadyImportedTooltip": "Уже імпортовано як {{path}}",
       "card": "З {{path}}",
-      "checking": "Перевірка, які фото вже імпортували… ({{current}}/{{total}})",
+      "checking": "Перевірка, що вже імпортували… ({{current}}/{{total}})",
       "cardRemoved": "Картку вийнято: імпортовано {{imported}} з {{total}}",
       "destinationFull": "Місце призначення заповнене: імпортовано {{imported}} з {{total}}",
       "destinationMissing": "Папка призначення зникла: імпортовано {{imported}} з {{total}}",
@@ -981,22 +981,23 @@
       "deletePreset": "Видалити пресет",
       "destination": "Місце призначення",
       "destinationOnCard": "Ця папка на картці. Виберіть папку на комп'ютері або NAS.",
-      "empty": "На цій картці не знайдено фото.",
+      "empty": "На цій картці не знайдено ні фото, ні відео.",
       "failed": "Не вдалося імпортувати з картки: {{error}}",
       "importAction": "Імпортувати",
-      "importSelected": "Імпортувати вибрані фото",
+      "importSelected": "Імпортувати вибране",
       "inserted": "Вставлено карту пам'яті {{name}}",
       "listing": "Читання картки…",
       "noDestination": "Виберіть папку призначення",
       "noPreset": "Без пресета",
-      "photos": "Фото",
+      "photos": "Фото й відео",
       "preset": "Пресет",
       "presetName": "Назва нового пресета",
       "presetSaved": "Пресет {{name}} збережено",
       "savePreset": "Зберегти як пресет",
       "selectAll": "Вибрати всі",
-      "selectNew": "Лише нові фото",
-      "summary": "На картці: {{total}} · уже імпортовано: {{imported}} · вибрано: {{selected}}",
+      "selectNew": "Лише нові",
+      "video": "Відео",
+      "summary": "Фото: {{photos}} · відео: {{videos}} · уже імпортовано: {{imported}} · вибрано: {{selected}}",
       "title": "Імпорт із картки",
       "checkFailed": "Не вдалося перевірити, які фото вже імпортували ({{error}}). Позначено всі фото; фото, яке вже є в папці призначення під тією самою назвою, однаково буде пропущено."
     },
@@ -1341,18 +1342,18 @@
     },
     "inspector": {
       "types": {
-        "adjustment": "Коригу\u00adвальний шар"
+        "adjustment": "Коригу­вальний шар"
       }
     },
     "mixer": {
       "shortTerm": "Коротка"
     },
     "timeline": {
-      "adjustmentLayer": "Коригу\u00adвальний шар",
+      "adjustmentLayer": "Коригу­вальний шар",
       "main": "V1"
     },
     "transitions": {
-      "push": "Виштов\u00adхування"
+      "push": "Виштов­хування"
     }
   },
   "history": {
@@ -1524,8 +1525,8 @@
       "all": "Все фото",
       "clone": "Штамп",
       "heal": "Лікування",
-      "polygon": "Багато\u00adкутник",
-      "rectangle": "Прямо\u00adкутник"
+      "polygon": "Багато­кутник",
+      "rectangle": "Прямо­кутник"
     }
   },
   "printProof": {
