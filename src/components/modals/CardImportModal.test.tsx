@@ -105,8 +105,40 @@ describe('CardImportModal', () => {
       sourcePaths: [photos[1].path, photos[2].path],
       cardFolder: CARD,
       skipImported: false,
+      ejectCard: false,
     });
     expect(useCardImportStore.getState().cardPath).toBeNull();
+  });
+
+  const ejectSwitch = () =>
+    Array.from(container.querySelectorAll('label'))
+      .find((label) => label.textContent?.startsWith('modals.importSettings.ejectCard'))
+      ?.querySelector('input') ?? null;
+
+  it('offers to eject only a removable card, off until asked, and remembers the choice', async () => {
+    await mountFor(CARD);
+    expect(invoke).toHaveBeenCalledWith(Invokes.RemovableImportSource, {
+      paths: [CARD],
+    });
+    expect(ejectSwitch()).toBeNull();
+
+    invoke.mockImplementation(async (command: string) => {
+      if (command === Invokes.ListCardPhotos) return photos;
+      if (command === Invokes.RemovableImportSource) return 'CARD';
+      if (command === Invokes.CheckAlreadyImported) return [];
+      return null;
+    });
+    await act(async () => useCardImportStore.getState().close());
+    await act(async () => useCardImportStore.getState().openFor(CARD));
+    await act(async () => undefined);
+
+    const toggle = ejectSwitch()!;
+    expect(toggle.checked).toBe(false);
+    await act(async () => toggle.click());
+    expect(useSettingsStore.getState().appSettings?.ejectCardAfterImport).toBe(true);
+
+    await act(async () => importButton().click());
+    expect(invoke).toHaveBeenCalledWith(Invokes.ImportFiles, expect.objectContaining({ ejectCard: true }));
   });
 
   it('refuses a destination on the card itself', async () => {
