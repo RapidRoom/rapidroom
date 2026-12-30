@@ -1061,7 +1061,7 @@ pub(super) fn validate_adjustments_with_baseline(
                 "cameraLensCorrectionVersion" => {
                     if !matches!(value.as_u64(), Some(0..=3)) {
                         return Err(
-                            "cameraLensCorrectionVersion must be the integer 0, 1, 2 or 3".into()
+                            "cameraLensCorrectionVersion must be the integer 0, 1, 2 or 3".into(),
                         );
                     }
                 }
