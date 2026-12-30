@@ -105,6 +105,10 @@ beforeEach(() => {
   root = createRoot(host);
   render();
   act(measure);
+  // The list appears with the first measurement and needs its own height to draw every row in view.
+  act(measure);
+  // jsdom has no scrollTo. The grid calls it to show a selected photo that is cut off at the edge.
+  list().scrollTo = () => {};
 });
 
 afterEach(() => {
