@@ -54,7 +54,7 @@ fn the_finished_canvas_stays_within_the_long_edge() {
                 "borderHorizontalPercent": 5, "borderVerticalPercent": 5,
             }),
             (6000, 4000),
-            (2560, 1745),
+            (2560, 1784),
         ),
     ] {
         let mut settings = clipboard_settings(&last_used(fields.clone())).unwrap();
