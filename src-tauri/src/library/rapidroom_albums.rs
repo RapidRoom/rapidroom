@@ -135,6 +135,52 @@ pub(super) fn update_album_file_locked<T>(
     }
     Ok((value, changed))
 }
+fn collect_ids(items: &[AlbumItem], ids: &mut HashSet<String>) {
+    for item in items {
+        ids.insert(item.id().to_string());
+        if let AlbumItem::Group { children, .. } = item {
+            collect_ids(children, ids);
+        }
+    }
+}
+/// `item` without what is in the album list again (`ids`): that is newer and stays as it is.
+/// The other albums of a group that is left out are kept.
+fn missing_items(mut item: AlbumItem, ids: &mut HashSet<String>) -> Vec<AlbumItem> {
+    let is_missing = ids.insert(item.id().to_string());
+    if let AlbumItem::Group { children, .. } = &mut item {
+        let missing = std::mem::take(children)
+            .into_iter()
+            .flat_map(|child| missing_items(child, ids))
+            .collect();
+        if !is_missing {
+            return missing;
+        }
+        *children = missing;
+    }
+    is_missing.then_some(item).into_iter().collect()
+}
+pub(super) fn restore_albums(
+    tree: &mut Vec<AlbumItem>,
+    items: Vec<RemovedAlbum>,
+) -> Result<(), String> {
+    let mut ids = HashSet::new();
+    collect_ids(tree, &mut ids);
+    for RemovedAlbum { parent, item } in items.into_iter().rev() {
+        if item.id() == QUICK {
+            if let (AlbumItem::Album { images: saved, .. }, Ok(images)) =
+                (item, editable_images(tree, QUICK))
+            {
+                *images = saved;
+            }
+            continue;
+        }
+        let parent = parent.filter(|parent| find_item(tree, parent).is_some());
+        for item in missing_items(item, &mut ids) {
+            insert_item(tree, parent.as_deref(), item)?;
+        }
+    }
+    Ok(())
+}
 #[tauri::command]
 pub fn get_albums_snapshot(app_handle: AppHandle) -> Result<AlbumsSnapshot, String> {
     let rev = lock_albums();
