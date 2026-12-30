@@ -1,0 +1,22 @@
+RapidRoom makes sky, face and text-prompt masks with EfficientSAM3 (EV-M) by
+Chengxi Simon Zeng and co-authors
+(https://github.com/SimonZeng7108/efficientsam3, Apache License 2.0, see
+Apache-2.0.txt), which is built on Meta's Segment Anything Model 3 (SAM 3).
+According to its authors, the model keeps SAM 3's decoder, geometry encoder and
+scoring head, and replaces SAM 3's image and text encoders with smaller ones
+distilled from it. The authors have not said which weights the text encoder was
+first trained from.
+
+SAM 3 is Copyright (c) Meta Platforms, Inc. and affiliates and is licensed under
+the SAM License (see SAM-LICENSE.txt). Your use of these model files is subject
+to that licence. Among other things it forbids activities subject to the US
+arms-trade rules (ITAR) and end uses prohibited by trade controls, including
+those related to military or warfare purposes, nuclear industries or
+applications, espionage, or the development or use of guns or illegal weapons.
+It also forbids reverse engineering, and it requires you to follow trade-control
+and privacy law. This is only a summary: the text of the licence is what counts.
+
+RapidRoom downloads ONNX versions of the model, made for RapidRAW, and two
+prompt files for the sky and face masks from
+https://huggingface.co/CyberTimon/RapidRAW-Models when one of these masks is
+used for the first time.

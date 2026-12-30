@@ -1064,6 +1064,9 @@
         },
         "providers": {
           "aiConnector": "DI jungtis"
+        },
+        "cpu": {
+          "objectRemovalDesc": "Greitas trynimas ir bazinis objektų užpildymas taip pat pašalina šešėlius ir atspindžius bei sukuria tikroviškesnį foną. Pirmą kartą naudojant atsisiunčiama 2,7 GB, geriausiai veikia su bent 8 GB vaizdo atminties. Modelio licencija (CreativeML Open RAIL++-M) draudžia kai kuriuos naudojimo būdus."
         }
       },
       "preprocessing": {
@@ -1185,7 +1188,10 @@
     },
     "thanks": {
       "list": {
-        "u2net": "Už patikimą architektūrą, naudojamą DI dangaus ir pirmo plano aptikimui."
+        "u2net": "Už patikimą architektūrą, naudojamą DI dangaus ir pirmo plano aptikimui.",
+        "efficientsam3": "Už efektyvų segmentavimo modelį, sukurtą Meta SAM 3 pagrindu, kuris palaiko DI dangaus, veido ir teksto kaukes. Kai kurioms jo dalims taikoma Meta SAM licencija, ribojanti kai kuriuos naudojimo būdus.",
+        "osor": "Už vieno žingsnio SDXL modelį, kuriuo veikia DI objektų šalinimas (CreativeML Open RAIL++-M, draudžianti kai kuriuos naudojimo būdus).",
+        "clip": "Už modelį, kuriuo veikia raktažodžių pasiūlymai, tekstinė paieška bibliotekoje ir „Rasti panašias“ (MIT)."
       }
     },
     "library": {

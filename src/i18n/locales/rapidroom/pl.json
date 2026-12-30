@@ -1225,6 +1225,9 @@
         "cloud": {
           "unavailableDesc": "Wybierz Wbudowany CPU lub Złącze AI, aby kontynuować. Logowanie do chmury jest wyłączone w RapidRoom.",
           "unavailableTitle": "Logowanie do chmury jest niedostępne"
+        },
+        "cpu": {
+          "objectRemovalDesc": "Szybkie wymazanie i podstawowy inpainting usuwają też cienie i odbicia oraz odtwarzają bardziej realistyczne tło. Przy pierwszym użyciu pobiera 2,7 GB i działa najlepiej z co najmniej 8 GB pamięci graficznej. Licencja modelu (CreativeML Open RAIL++-M) zabrania niektórych zastosowań."
         }
       },
       "colorManagement": {
@@ -1252,7 +1255,10 @@
     },
     "thanks": {
       "list": {
-        "u2net": "Za świetną architekturę używaną przez nasze modele wykrywania nieba i pierwszego planu."
+        "u2net": "Za świetną architekturę używaną przez nasze modele wykrywania nieba i pierwszego planu.",
+        "efficientsam3": "Za wydajny model segmentacji zbudowany na SAM 3 firmy Meta, który napędza maski AI nieba, twarzy i tekstu. Części podlegają licencji SAM firmy Meta, która ogranicza niektóre zastosowania.",
+        "osor": "Za jednokrokowy model SDXL, na którym opiera się usuwanie obiektów AI (CreativeML Open RAIL++-M, która zabrania niektórych zastosowań).",
+        "clip": "Za model, na którym opierają się podpowiedzi słów kluczowych, wyszukiwanie tekstowe w bibliotece i funkcja „Znajdź podobne” (MIT)."
       }
     },
     "view": {

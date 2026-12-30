@@ -1231,6 +1231,9 @@
         "cloud": {
           "unavailableDesc": "Devam etmek için Yerleşik CPU veya Yapay Zekâ Bağlayıcısı'nı seçin. RapidRoom'da bulut oturumu açma devre dışıdır.",
           "unavailableTitle": "Bulut oturumu açma kullanılamıyor"
+        },
+        "cpu": {
+          "objectRemovalDesc": "Hızlı Silme ve temel onarım, gölgeleri ve yansımaları da siler ve daha gerçekçi bir arka plan oluşturur. İlk kullanımda 2,7 GB indirir ve en az 8 GB grafik belleğiyle en iyi şekilde çalışır. Modelin lisansı (CreativeML Open RAIL++-M) bazı kullanımları yasaklar."
         }
       },
       "preprocessing": {
@@ -1245,7 +1248,10 @@
     },
     "thanks": {
       "list": {
-        "u2net": "Yapay zekâ ile gökyüzü ve ön plan algılama özelliklerinde kullanılan sağlam mimariyi sağladığı için."
+        "u2net": "Yapay zekâ ile gökyüzü ve ön plan algılama özelliklerinde kullanılan sağlam mimariyi sağladığı için.",
+        "efficientsam3": "Yapay zekâ gökyüzü, yüz ve metin maskelerini güçlendiren, Meta'nın SAM 3 modeli üzerine kurulu verimli bölütleme modeli için. Bazı bölümleri, kimi kullanımları sınırlayan Meta SAM License kapsamındadır.",
+        "osor": "Yapay Zekâ ile Nesne Silme özelliğinin arkasındaki tek adımlı SDXL modeli için (bazı kullanımları yasaklayan CreativeML Open RAIL++-M).",
+        "clip": "Anahtar sözcük önerileri, kitaplıkta metin araması ve \"Benzerlerini bul\" özelliklerinin arkasındaki model için (MIT)."
       }
     },
     "library": {

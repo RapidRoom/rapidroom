@@ -1118,6 +1118,9 @@
         "cloud": {
           "unavailableDesc": "请选择内置 CPU 或 AI Connector 以继续。RapidRoom 中已停用云端登录。",
           "unavailableTitle": "云端登录不可用"
+        },
+        "cpu": {
+          "objectRemovalDesc": "快速擦除和基础图像修复会同时移除阴影和倒影，并重建更真实的背景。首次使用时下载 2.7 GB，建议显存不低于 8 GB。该模型的许可（CreativeML Open RAIL++-M）禁止某些用途。"
         }
       },
       "preprocessing": {
@@ -1142,7 +1145,10 @@
     },
     "thanks": {
       "list": {
-        "u2net": "为提供稳健的架构，用于 AI 天空和前景检测功能。"
+        "u2net": "为提供稳健的架构，用于 AI 天空和前景检测功能。",
+        "efficientsam3": "为提供基于 Meta SAM 3 构建的高效分割模型，用于 AI 天空、面部和文本蒙版。其中部分内容受 Meta 的 SAM License 约束，该许可限制某些用途。",
+        "osor": "为提供 AI 物体移除背后的单步 SDXL 模型（CreativeML Open RAIL++-M，该许可禁止某些用途）。",
+        "clip": "为提供关键词建议、图库文字搜索和“查找相似照片”背后的模型（MIT）。"
       }
     },
     "view": {
