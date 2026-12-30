@@ -427,12 +427,23 @@ fn write_document(sidecar: &Path, history: &mut HistoryDocument) -> Result<(), S
         .map_err(|error| format!("Edit saved but history could not be updated: {error}"))
 }
 
+/// The current step is the photo's saved edit, so it is framed like that one. An older app can drop the
+/// key from both (Reset), and a version 2 sidecar without it has the wider crop.
+fn follow_sidecar_lens_scale(mut history: HistoryDocument, sidecar: &Path) -> HistoryDocument {
+    let root = load_sidecar_unlocked(sidecar).adjustments;
+    if corrects_distortion(&root) && root.get(LENS_NO_ZOOM_OUT_KEY).is_none() {
+        let index = history.current_index();
+        history.steps[index].adjustments[LENS_NO_ZOOM_OUT_KEY] = json!(false);
+    }
+    history
+}
+
 /// The saved history, also when its current step no longer equals the sidecar's root
 /// adjustments: the Editor then restores only its named snapshots, not its steps.
 pub(crate) fn read_history(sidecar: &Path) -> HistoryRead {
     match read_document(&history_path(sidecar)) {
         Ok(history) => HistoryRead {
-            history,
+            history: history.map(|history| follow_sidecar_lens_scale(history, sidecar)),
             warning: None,
             writable: true,
             batches: Vec::new(),
@@ -838,6 +849,29 @@ mod reference_checks {
         for edit in steps.iter().chain(saved["snapshots"].as_array().unwrap()) {
             assert_eq!(edit["adjustments"][LENS_NO_ZOOM_OUT_KEY], true);
         }
+    }
+
+    /// An older app reset a photo of this version: neither file has the key then.
+    #[test]
+    fn a_reset_in_an_older_app_keeps_the_history() {
+        let (_dir, path) = fixture();
+        let edit = json!({"lensCorrectionMode":"auto","exposure":0});
+        let framed = json!({"lensCorrectionMode":"auto","exposure":1,"lensNoZoomOut":false});
+        let ids = [Uuid::new_v4(), Uuid::new_v4()];
+        let step = |id: Uuid, adjustments: &Value| {
+            json!({"id":id,"label":"Step","actor":"user","timestamp":1,"changedKeys":[],
+                "adjustments":adjustments})
+        };
+        let file = json!({"version":1,"currentStepId":ids[1],"compactedSteps":0,"snapshots":[],
+            "steps":[step(ids[0], &framed), step(ids[1], &edit)]});
+        let sidecar = json!({"version":2,"rating":0,"adjustments":edit});
+        fs::write(&path, sidecar.to_string()).unwrap();
+        fs::write(history_path(&path), file.to_string()).unwrap();
+
+        let read = read_history(&path).history.unwrap();
+        // What the Editor compares: a missing key in the sidecar reads as false there.
+        assert_eq!(read.current().adjustments[LENS_NO_ZOOM_OUT_KEY], false);
+        assert_eq!(read.steps[0].adjustments, framed);
     }
 
     /// A photo that is new to this version can have a sidecar without the key.
