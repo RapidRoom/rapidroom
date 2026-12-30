@@ -119,7 +119,8 @@ fn render(
     let image = with_kernels(&gpu.device, |kernels| {
         mosaic.run(kernels, gpu, domain, &finish, budget)
     })
-    .unwrap();
+    .unwrap()
+    .finish();
     image.as_raw().iter().map(|v| v.to_bits()).collect()
 }
 

@@ -357,3 +357,7 @@ The idea of dropping identifying camera/lens serial numbers (`BodySerialNumber`,
 ## Match Camera on portrait photos
 
 That Match Camera can compare a raw with its camera JPEG upside down (issue #1035) was found and first fixed by WeiSheiLindon in [WeiSheiLindon/LotusRaw@57c879764d](https://github.com/WeiSheiLindon/LotusRaw/commit/57c879764d13c7f7620dac956e895556e26bee36) (AGPL-3.0). The test scene is theirs. RapidRoom starts the search at the turn given by the raw's orientation instead of trying all four. Yojen with Claude Code.
+
+## Lock in raw decoding
+
+That raw decodes on rayon workers can end up waiting for their own lock (issue #1034) was found by fabian-co in [fabian-co/RapidRAW@f70d217e97](https://github.com/fabian-co/RapidRAW/commit/f70d217e9718e9131aa2b992f905666c1c536445) (AGPL-3.0). RapidRoom fixes it differently: the lock stays, and nothing under it waits for rayon. Yojen with Claude Code.

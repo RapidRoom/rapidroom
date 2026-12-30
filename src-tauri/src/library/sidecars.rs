@@ -246,9 +246,9 @@ pub async fn reset_adjustments_for_paths(
 
 const RAM_PER_BATCH_DECODE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
-pub fn run_batch_workers<T: Send>(items: impl Iterator<Item = T> + Send, work: impl Fn(T) + Sync) {
+fn batch_workers() -> usize {
     static WORKERS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-    let workers = *WORKERS.get_or_init(|| {
+    *WORKERS.get_or_init(|| {
         let mut sys = match sysinfo::System::new() {
             Ok(sys) => sys,
             Err(_) => sysinfo::System::new_with_specifics(sysinfo::RefreshKind::nothing())
@@ -257,8 +257,18 @@ pub fn run_batch_workers<T: Send>(items: impl Iterator<Item = T> + Send, work: i
         sys.refresh_memory();
         let ram_limit = (sys.total_memory() / RAM_PER_BATCH_DECODE_BYTES).max(1) as usize;
         rayon::current_num_threads().min(ram_limit).max(1)
-    });
+    })
+}
 
+pub fn run_batch_workers<T: Send>(items: impl Iterator<Item = T> + Send, work: impl Fn(T) + Sync) {
+    run_workers(batch_workers(), items, work);
+}
+
+fn run_workers<T: Send>(
+    workers: usize,
+    items: impl Iterator<Item = T> + Send,
+    work: impl Fn(T) + Sync,
+) {
     let items = std::sync::Mutex::new(items);
     std::thread::scope(|scope| {
         for _ in 0..workers {
@@ -468,16 +478,12 @@ async fn update_sidecars_from_images(
 
             increment_thumbnail_progress(&state, &app_handle);
         };
-        if fast_decode {
-            run_batch_workers(paths.iter(), process);
-        } else if let Ok(pool) = rayon::ThreadPoolBuilder::new()
-            .num_threads(FULL_DECODE_WORKER_THREADS)
-            .build()
-        {
-            pool.install(|| paths.par_iter().for_each(process));
+        let workers = if fast_decode {
+            batch_workers()
         } else {
-            paths.iter().for_each(process);
-        }
+            batch_workers().min(FULL_DECODE_WORKER_THREADS)
+        };
+        run_workers(workers, paths.iter(), process);
         let failed = failed.into_inner().unwrap();
         match failed.as_slice() {
             [] => Ok(()),
