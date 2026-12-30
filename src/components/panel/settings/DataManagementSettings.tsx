@@ -143,6 +143,7 @@ const VIDEO_CACHE_PARTS: Partial<Record<StorageKey, VideoCachePart>> = {
 type ClearableKey = Exclude<StorageKey, 'logs'>;
 
 export interface DataConfirmRequest {
+  confirmOnEnter?: boolean;
   confirmText: string;
   message: string;
   onConfirm(): void;
@@ -476,6 +477,7 @@ export default function DataManagementSettings({
 
   const clearSidecars = () =>
     onRequestConfirm({
+      confirmOnEnter: false,
       confirmText: t('settings.data.modals.confirmDeleteAllEdits'),
       message: `${t('settings.data.modals.sidecarMessage')}\n\n${rootPaths.join('\n')}`,
       title: t('settings.data.modals.confirmTitle'),

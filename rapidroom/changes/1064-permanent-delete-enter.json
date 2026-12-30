@@ -9,6 +9,6 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "highlight": "When the trash refuses a photo, deleting it for good now needs a click. Before, a second Enter was enough.",
-  "notes": "The dialog appears when the trash refuses photos, for example on a network share without one. It also serves folders and undoing a copy."
+  "highlight": "When the trash refuses a photo, deleting it for good now takes a click, or Tab to the button and Enter. Before, a second or held Enter was enough.",
+  "notes": "The dialog appears when the trash refuses photos, for example on a network share without one. It also serves folders and undoing a copy. Cancel has the focus in it. Upstream's version still confirms when the trash answers within 0.3 seconds, because the old button keeps the focus; ours does not. Deleting all edits in Settings asks the same way, and a dialog that is closing no longer takes a second press."
 }
