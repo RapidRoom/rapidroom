@@ -1,0 +1,16 @@
+{
+  "id": "decode-lock-no-rayon",
+  "title": "Raw decoding can no longer end up waiting for itself",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["fabian-co", "yojen7"],
+  "source": "fabian-co/RapidRAW@f70d217e97 (fault and cause; different fix)",
+  "commits": [
+    "https://github.com/CyberTimon/RapidRAW/commit/6be43a5fdbd582543abc368ac3a22e04caae6ed3",
+    "https://github.com/fabian-co/RapidRAW/commit/f70d217e9718e9131aa2b992f905666c1c536445"
+  ],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Precaution, no case in RapidRoom is known: a decode on a rayon pool with three or more workers held the shader lock while it waited for rayon, could be handed another decode meanwhile and then waited for its own lock. The copy from the graphics card now uses its own threads, and the last step runs after the lock is released. Decodes still take turns on the graphics card, so they need no more graphics memory than before. Auto straighten on several photos decodes on plain threads again, as upstream does since 14 December; a sync had kept the old rayon pool."
+}

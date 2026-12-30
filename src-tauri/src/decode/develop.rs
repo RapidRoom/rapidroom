@@ -6,7 +6,6 @@ use std::time::Duration;
 use anyhow::{Result, anyhow};
 use image::{DynamicImage, Rgb32FImage};
 use rawler::Orientation;
-use rayon::prelude::*;
 use wgpu::util::DeviceExt;
 
 use crate::adjustments::rapidroom_lateral_ca::LateralCa;
@@ -28,7 +27,7 @@ const STATS_WORDS: u64 = 8196;
 const GLOBALS: u64 = 32;
 const BAND_BYTES: u64 = 64 << 20;
 const OUT_GROUP: u32 = crate::ai::denoise::LOW_BLOCK as u32;
-const COPY_CHUNK: usize = 1 << 20;
+const COPY_THREADS: usize = 4;
 const PAD: u32 = 2;
 const PYRAMID_LEVELS: usize = 16;
 const SAMPLE_BAND_PX: u32 = 24;
@@ -496,6 +495,30 @@ fn drift_cells(w: u32, h: u32) -> u64 {
     w.div_ceil(OUT_GROUP) as u64 * h.div_ceil(OUT_GROUP) as u64
 }
 
+/// An image read back from the GPU. Its last step runs on rayon and waits for the kernels to be
+/// unlocked: a rayon worker that waits can start another decode, which would lock them again.
+pub struct ReadBack {
+    image: Rgb32FImage,
+    drift: Option<Vec<Vec<f32>>>,
+    shift: f32,
+}
+
+impl ReadBack {
+    pub fn finish(mut self) -> Rgb32FImage {
+        if let Some(drift) = self.drift {
+            let (width, height) = self.image.dimensions();
+            crate::ai::denoise::add_low_frequencies(
+                &mut self.image,
+                width as usize,
+                height as usize,
+                drift,
+                |px| cpu::darkness(px, self.shift),
+            );
+        }
+        self.image
+    }
+}
+
 struct Band {
     slot: usize,
     first_row: usize,
@@ -552,7 +575,7 @@ pub fn finish(
     width: u32,
     height: u32,
     finish: &Finish,
-) -> Result<Rgb32FImage> {
+) -> Result<ReadBack> {
     with_kernels(&context.device, |kernels| {
         run(kernels, context, encoder, cam, width, height, finish)
     })
@@ -580,7 +603,10 @@ pub fn finish_rgb(data: &[[f32; 3]], width: u32, height: u32, finish: &Finish) -
         release(cam);
         developed
     })
-    .unwrap_or_else(|| cpu::finish(data, width as usize, height as usize, finish))
+    .map_or_else(
+        || cpu::finish(data, width as usize, height as usize, finish),
+        ReadBack::finish,
+    )
 }
 
 pub fn enhance(image: DynamicImage, denoise: f32) -> DynamicImage {
@@ -620,7 +646,7 @@ fn run(
     width: u32,
     height: u32,
     finish: &Finish,
-) -> Result<Rgb32FImage> {
+) -> Result<ReadBack> {
     let device = &*context.device;
     let queue = &*context.queue;
     let limits = &context.limits;
@@ -736,8 +762,7 @@ fn run(
     });
 
     let pixels = ow as usize * oh as usize;
-    let mut out = Vec::with_capacity(pixels);
-    out.par_extend(rayon::iter::repeat_n([0.0f32; 3], pixels));
+    let mut out = vec![[0.0f32; 3]; pixels];
     let mut pending: Option<Band> = None;
     for band in 0..band_count {
         let slot = band as usize % 2;
@@ -795,18 +820,13 @@ fn run(
         None
     };
     release((bind_groups, staging, bands, planes, grid, stats));
-    let mut image = Rgb32FImage::from_raw(ow, oh, out.into_flattened())
+    let image = Rgb32FImage::from_raw(ow, oh, out.into_flattened())
         .ok_or_else(|| anyhow!("Developed image size does not match its dimensions"))?;
-    if let Some(drift) = drift {
-        crate::ai::denoise::add_low_frequencies(
-            &mut image,
-            ow as usize,
-            oh as usize,
-            drift,
-            |px| cpu::darkness(px, shift),
-        );
-    }
-    Ok(image)
+    Ok(ReadBack {
+        image,
+        drift,
+        shift,
+    })
 }
 
 fn read_band(
@@ -836,10 +856,13 @@ fn read_band(
             .get_mapped_range()
             .map_err(|e| anyhow!("Develop map range failed: {}", e))?;
         let bytes: &mut [u8] = bytemuck::cast_slice_mut(target);
-        bytes
-            .par_chunks_mut(COPY_CHUNK)
-            .zip(mapped.par_chunks(COPY_CHUNK))
-            .for_each(|(dst, src)| dst.copy_from_slice(src));
+        let chunk = bytes.len().div_ceil(COPY_THREADS);
+        // Not on rayon: the kernels are locked here, see ReadBack.
+        std::thread::scope(|scope| {
+            for (dst, src) in bytes.chunks_mut(chunk).zip(mapped.chunks(chunk)) {
+                scope.spawn(move || dst.copy_from_slice(src));
+            }
+        });
     }
     staging.unmap();
     Ok(())

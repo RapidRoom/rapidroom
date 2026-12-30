@@ -345,3 +345,7 @@ The idea of a duplicate finder that groups byte-identical files and picks the co
 ## Export private metadata stripping
 
 The idea of dropping identifying camera/lens serial numbers (`BodySerialNumber`, `LensSerialNumber`, `CameraSerialNumber`, Adobe `SerialNumber`) and `MakerNote` on export comes from [dpakkia/RapidRAW@bef45fa8cc](https://github.com/dpakkia/RapidRAW/commit/bef45fa8cc788bd0a25f73f8a583364ec32e46e3) (AGPL-3.0), issue #799. RapidRoom adapts this as a separate "Remove private metadata" export option (saved in presets and supported across GUI, batch, headless preset, and MCP exports) that also drops owner names (`CameraOwnerName` / Adobe `OwnerName`), `ImageUniqueID`, `RawDataUniqueID`, TIFF embedded `XMLPacket` (`0x02BC`), and copied source XMP packets while keeping `Artist`, `Copyright`, and RapidRoom-authored XMP ratings, labels, and keywords. Adapted for RapidRoom by yojen7.
+
+## Lock in raw decoding
+
+That raw decodes on rayon workers can end up waiting for their own lock (issue #1034) was found by fabian-co in [fabian-co/RapidRAW@f70d217e97](https://github.com/fabian-co/RapidRAW/commit/f70d217e9718e9131aa2b992f905666c1c536445) (AGPL-3.0). RapidRoom fixes it differently: the lock stays, and nothing under it waits for rayon. Yojen with Claude Code.

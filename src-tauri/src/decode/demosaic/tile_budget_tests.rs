@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use rawler::RawImageData;
 use rawler::imgop::{Dim2, Point, Rect};
+use rayon::prelude::*;
 
 use super::{Mosaic, Pattern, markesteijn_hexagons, with_kernels};
 use crate::decode::develop::Finish;
@@ -119,7 +120,8 @@ fn render(
     let image = with_kernels(&gpu.device, |kernels| {
         mosaic.run(kernels, gpu, domain, &finish, budget)
     })
-    .unwrap();
+    .unwrap()
+    .finish();
     image.as_raw().iter().map(|v| v.to_bits()).collect()
 }
 
@@ -150,4 +152,32 @@ fn bayer_demosaic_is_identical_for_every_tile_budget() {
 #[ignore = "needs a GPU"]
 fn xtrans_demosaic_is_identical_for_every_tile_budget() {
     assert_budget_invariant(true);
+}
+
+// A decode on a rayon worker that waited for rayon with the kernels locked could be handed another
+// decode, which locked them again: every decode hung. It takes at least three workers.
+#[test]
+#[ignore = "needs a GPU"]
+fn decodes_on_rayon_workers_do_not_wait_for_each_other_forever() {
+    let (w, h) = (1203, 917);
+    let data = RawImageData::Integer(mosaic_samples(w, h));
+    let gpu = gpu();
+    let reference = render(&gpu, &data, w, h, false, 320 << 20);
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(4)
+            .build()
+            .unwrap();
+        let same = pool.install(|| {
+            (0..200).into_par_iter().all(|_| {
+                // Work outside the lock, so that the workers take pieces from each other.
+                let sum: u64 = (0..4_000_000u64).into_par_iter().map(|v| v ^ 1).sum();
+                sum > 0 && render(&gpu, &data, w, h, false, 320 << 20) == reference
+            })
+        });
+        let _ = done.send(same);
+    });
+    let same = finished.recv_timeout(std::time::Duration::from_secs(120));
+    assert_eq!(same, Ok(true), "the decodes hung or differ");
 }
