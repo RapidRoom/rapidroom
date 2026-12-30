@@ -1,0 +1,14 @@
+{
+  "id": "find-sensor-dust",
+  "title": "Find Dust: heal sensor dust in one step, also in other photos of the same camera",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7", "emmertex"],
+  "source": "emmertex/chromaforge@680e824 (GPL-3.0-or-later), adapted",
+  "commits": ["https://github.com/emmertex/chromaforge/commit/680e824"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Find Dust in the Inpainting panel looks for soft, round, colourless shadows on smooth ground and adds an ordinary heal spot for each, all in one undo step. Heal in Selected Photos takes the heal spots of the open photo to the same place on the sensor in other photos of the same camera and heals only where dust is measured there. Dust shows from about f/5.6; photos with a wider aperture are left alone.",
+  "highlight": "**Find Dust** in the Inpainting panel heals sensor dust in one step, and can heal the same places in other photos of the camera."
+}
