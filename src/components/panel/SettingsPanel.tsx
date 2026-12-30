@@ -42,7 +42,7 @@ import { open } from '@tauri-apps/plugin-shell';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { workspaceForPreset } from '../../utils/workspacePreset';
 import { isClassicPreset, normalizeWorkspacePreset, type WorkspacePreset } from '../../utils/rapidroom/classicPreset';
-import { useUIStore, WORKSPACE_LAYOUT_VERSION } from '../../store/useUIStore';
+import { type ConfirmModalState, useUIStore, WORKSPACE_LAYOUT_VERSION } from '../../store/useUIStore';
 import Button from '../ui/Button';
 import ConfirmModal from '../modals/ConfirmModal';
 import Dropdown, { OptionItem } from '../ui/Dropdown';
@@ -85,15 +85,6 @@ import FocusPeakingSetting from '../rapidroom/FocusPeakingSetting';
 import { applyUiScale, clampUiScale, getDevicePixelRatio, UI_SCALE_PRESETS } from '../../utils/displayScale';
 import type { ParseKeys } from 'i18next';
 import { syncProcessingSettings } from '../../utils/processingSettings';
-
-interface ConfirmModalState {
-  confirmText: string;
-  confirmVariant: string;
-  isOpen: boolean;
-  message: string;
-  onConfirm(): void;
-  title: string;
-}
 
 interface KeybindRowProps {
   def: KeybindDefinition;
@@ -714,14 +705,7 @@ export default function SettingsPanel({
     (s) => s.appSettings?.aiProvider === 'cloud' && s.persistedAiProvider === 'cloud',
   );
   const { t } = useTranslation();
-  const [confirmModalState, setConfirmModalState] = useState<ConfirmModalState>({
-    confirmText: t('settings.data.modals.confirmClear'),
-    confirmVariant: 'primary',
-    isOpen: false,
-    message: '',
-    onConfirm: () => {},
-    title: '',
-  });
+  const [confirmModalState, setConfirmModalState] = useState<ConfirmModalState>({ isOpen: false });
   const [testStatus, setTestStatus] = useState<TestStatus>({ message: '', success: null, testing: false });
   const [hasInteractedWithLivePreview, setHasInteractedWithLivePreview] = useState(false);
   const [isAdvancedProcessingExpanded, setIsAdvancedProcessingExpanded] = useState(false);

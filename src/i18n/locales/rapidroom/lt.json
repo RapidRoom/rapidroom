@@ -996,11 +996,11 @@
   "permanentDelete": {
     "confirm": "Ištrinti visam laikui",
     "files": {
-      "local": "Į sistemos šiukšlinę perkelti nepavyko (elementų: {{items}}): {{error}}\n\nIštrinti visam laikui? Šio veiksmo atšaukti negalima.",
+      "local": "Į sistemos šiukšlinę perkelti nepavyko (elementų: {{items}}).\n\nIštrinti visam laikui? Šio veiksmo atšaukti negalima.",
       "network": "Tai tinklo aplankas be šiukšlinės (elementų: {{items}}). Ištrinti visam laikui? Šio veiksmo atšaukti negalima."
     },
     "folder": {
-      "local": "Šio aplanko nepavyko perkelti į sistemos šiukšlinę: {{error}}\n\nIštrinti jį visam laikui? Šio veiksmo atšaukti negalima.",
+      "local": "Šio aplanko nepavyko perkelti į sistemos šiukšlinę.\n\nIštrinti jį visam laikui? Šio veiksmo atšaukti negalima.",
       "network": "Šis aplankas yra tinklo vietoje be šiukšlinės. Ištrinti visam laikui? Šio veiksmo atšaukti negalima."
     },
     "kept_few": "Palikti {{count}} elementai, kurių nepavyko perkelti į šiukšlinę.",

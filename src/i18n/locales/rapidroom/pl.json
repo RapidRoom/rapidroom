@@ -1069,11 +1069,11 @@
   "permanentDelete": {
     "confirm": "Usuń trwale",
     "files": {
-      "local": "Nie udało się przenieść do kosza systemowego ({{items}} elem.): {{error}}\n\nUsunąć trwale? Tej operacji nie można cofnąć.",
+      "local": "Nie udało się przenieść do kosza systemowego ({{items}} elem.).\n\nUsunąć trwale? Tej operacji nie można cofnąć.",
       "network": "Te pliki znajdują się w udziale sieciowym bez kosza ({{items}} elem.). Usunąć trwale? Tej operacji nie można cofnąć."
     },
     "folder": {
-      "local": "Nie udało się przenieść tego folderu do kosza systemowego: {{error}}\n\nUsunąć go trwale? Tej operacji nie można cofnąć.",
+      "local": "Nie udało się przenieść tego folderu do kosza systemowego.\n\nUsunąć go trwale? Tej operacji nie można cofnąć.",
       "network": "Ten folder znajduje się w udziale sieciowym bez kosza. Usunąć trwale? Tej operacji nie można cofnąć."
     },
     "kept_few": "Zachowano {{count}} elementy, których nie udało się przenieść do kosza.",

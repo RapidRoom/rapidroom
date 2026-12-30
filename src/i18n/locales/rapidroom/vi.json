@@ -986,11 +986,11 @@
   "permanentDelete": {
     "confirm": "Xoá vĩnh viễn",
     "files": {
-      "local": "Thùng rác của hệ thống không nhận được {{items}} mục: {{error}}\n\nXoá vĩnh viễn? Không thể hoàn tác.",
+      "local": "Thùng rác của hệ thống không nhận được {{items}} mục.\n\nXoá vĩnh viễn? Không thể hoàn tác.",
       "network": "Dữ liệu này nằm trên thư mục chia sẻ qua mạng không có thùng rác ({{items}} mục). Xoá vĩnh viễn? Không thể hoàn tác."
     },
     "folder": {
-      "local": "Thùng rác của hệ thống không nhận được thư mục này: {{error}}\n\nXoá vĩnh viễn thư mục? Không thể hoàn tác.",
+      "local": "Thùng rác của hệ thống không nhận được thư mục này.\n\nXoá vĩnh viễn thư mục? Không thể hoàn tác.",
       "network": "Thư mục này nằm trên ổ chia sẻ qua mạng không có thùng rác. Xoá vĩnh viễn? Không thể hoàn tác."
     },
     "kept_other": "Đã giữ lại {{count}} mục không chuyển được vào thùng rác.",

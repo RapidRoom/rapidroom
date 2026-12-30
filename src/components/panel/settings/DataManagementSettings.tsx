@@ -457,6 +457,8 @@ export default function DataManagementSettings({
 
   const clearStorage = (key: ClearableKey) =>
     onRequestConfirm({
+      // Exports that never reached Immich exist nowhere else; everything else here is made again.
+      confirmOnEnter: key !== 'immichExports',
       confirmText: t('settings.data.modals.confirmClear'),
       message: clearActions[key].message,
       title: t(`settings.data.storage.${key}` as const),
@@ -494,6 +496,7 @@ export default function DataManagementSettings({
 
   const clearTags = (key: 'aiTags' | 'allTags') =>
     onRequestConfirm({
+      confirmOnEnter: false,
       confirmText: t(key === 'aiTags' ? 'settings.data.modals.confirmClearAi' : 'settings.data.modals.confirmClearAll'),
       message: t(key === 'aiTags' ? 'settings.data.modals.aiMessage' : 'settings.data.modals.allMessage'),
       title: t(key === 'aiTags' ? 'settings.data.modals.confirmAiTitle' : 'settings.data.modals.confirmAllTitle'),

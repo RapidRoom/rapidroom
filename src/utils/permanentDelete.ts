@@ -29,7 +29,7 @@ const askToDeletePermanently = (outcome: DeleteOutcome, kind: DeleteKind) =>
     });
     const count = outcome.notTrashed.length;
     const reason = outcome.network ? 'network' : 'local';
-    let message = i18n.t(`permanentDelete.${kind}.${reason}`, { items: count, error: outcome.trashError ?? '' });
+    let message = i18n.t(`permanentDelete.${kind}.${reason}`, { items: count });
     if (kind === 'files' && outcome.trashed > 0) {
       message += `\n\n${i18n.t('permanentDelete.partial', { count: outcome.trashed })}`;
     }
@@ -41,6 +41,8 @@ const askToDeletePermanently = (outcome: DeleteOutcome, kind: DeleteKind) =>
         confirmVariant: 'destructive',
         isOpen: true,
         message,
+        // The trash's own words are technical; they go below the question, not into it.
+        messageDetail: (!outcome.network && outcome.trashError) || undefined,
         onConfirm: () => resolve(true),
         title: i18n.t('permanentDelete.title'),
       },

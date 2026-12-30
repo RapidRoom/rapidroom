@@ -1022,11 +1022,11 @@
   "permanentDelete": {
     "confirm": "Radera permanent",
     "files": {
-      "local": "Systemets papperskorg kunde inte ta emot {{items}} objekt: {{error}}\n\nRadera permanent? Detta kan inte ångras.",
+      "local": "Systemets papperskorg kunde inte ta emot {{items}} objekt.\n\nRadera permanent? Detta kan inte ångras.",
       "network": "Det här ligger på en nätverksresurs utan papperskorg ({{items}} objekt). Radera permanent? Detta kan inte ångras."
     },
     "folder": {
-      "local": "Systemets papperskorg kunde inte ta emot mappen: {{error}}\n\nRadera den permanent? Detta kan inte ångras.",
+      "local": "Systemets papperskorg kunde inte ta emot mappen.\n\nRadera den permanent? Detta kan inte ångras.",
       "network": "Den här mappen ligger på en nätverksresurs utan papperskorg. Radera permanent? Detta kan inte ångras."
     },
     "kept_one": "{{count}} objekt som inte kunde flyttas till papperskorgen behölls.",

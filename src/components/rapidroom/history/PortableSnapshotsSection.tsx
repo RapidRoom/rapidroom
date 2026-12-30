@@ -35,6 +35,7 @@ export default function PortableSnapshotsSection({ path }: { path: string }) {
     useUIStore.getState().setUI({
       confirmModalState: {
         isOpen: true,
+        confirmOnEnter: false,
         title: t('history.delete'),
         message: t('history.confirmDelete'),
         confirmText: t('history.delete'),

@@ -1044,11 +1044,11 @@
   "permanentDelete": {
     "confirm": "Eliminar permanentment",
     "files": {
-      "local": "La paperera del sistema no ha pogut rebre {{items}} element(s): {{error}}\n\nVoleu eliminar permanentment? Aquesta acció no es pot desfer.",
+      "local": "La paperera del sistema no ha pogut rebre {{items}} element(s).\n\nVoleu eliminar permanentment? Aquesta acció no es pot desfer.",
       "network": "Això és en una carpeta compartida de xarxa sense paperera ({{items}} element(s)). Voleu eliminar-ho permanentment? Aquesta acció no es pot desfer."
     },
     "folder": {
-      "local": "La paperera del sistema no ha pogut rebre aquesta carpeta: {{error}}\n\nVoleu eliminar-la permanentment? Aquesta acció no es pot desfer.",
+      "local": "La paperera del sistema no ha pogut rebre aquesta carpeta.\n\nVoleu eliminar-la permanentment? Aquesta acció no es pot desfer.",
       "network": "Aquesta carpeta és en una carpeta compartida de xarxa sense paperera. Voleu eliminar-la permanentment? Aquesta acció no es pot desfer."
     },
     "kept_many": "S'han conservat {{count}} elements que no s'han pogut moure a la paperera.",

@@ -1044,11 +1044,11 @@
   "permanentDelete": {
     "confirm": "Supprimer définitivement",
     "files": {
-      "local": "La corbeille du système n'a pas pu recevoir {{items}} élément(s) : {{error}}\n\nSupprimer définitivement ? Cette action est irréversible.",
+      "local": "La corbeille du système n'a pas pu recevoir {{items}} élément(s).\n\nSupprimer définitivement ? Cette action est irréversible.",
       "network": "Ceci se trouve sur un partage réseau sans corbeille ({{items}} élément(s)). Supprimer définitivement ? Cette action est irréversible."
     },
     "folder": {
-      "local": "La corbeille du système n'a pas pu recevoir ce dossier : {{error}}\n\nLe supprimer définitivement ? Cette action est irréversible.",
+      "local": "La corbeille du système n'a pas pu recevoir ce dossier.\n\nLe supprimer définitivement ? Cette action est irréversible.",
       "network": "Ce dossier se trouve sur un partage réseau sans corbeille. Le supprimer définitivement ? Cette action est irréversible."
     },
     "kept_many": "{{count}} éléments impossibles à déplacer dans la corbeille ont été conservés.",

@@ -39,7 +39,7 @@ interface CropSectionsState {
   lens: boolean;
 }
 
-interface ConfirmModalState {
+export interface ConfirmModalState {
   confirmOnEnter?: boolean;
   confirmText?: string;
   confirmVariant?: string;
@@ -47,6 +47,7 @@ interface ConfirmModalState {
   isOpen: boolean;
   message?: string;
   messageClassName?: string;
+  messageDetail?: string;
   onConfirm?(): void;
   onSecondary?(): void;
   secondaryText?: string;
