@@ -1,0 +1,13 @@
+{
+  "id": "app-version-assistant-listings",
+  "title": "Assistants see the version of RapidRoom, and stored folder listings have their own version",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A connected assistant was told that the server has version 0.0.0. The key of the stored folder listings had the same 0.0.0 in it, so it never noticed an update. It now has a number that is raised when a stored value is worked out differently, and a test fails when that is forgotten. The app version is not used, because every update would then read all sidecars and raw headers of the library again. The first start after this update does that once. It also replaces old thumbnail keys: for TIFF files (changed in 2.8.0) and for photos with AgX and Match Camera, a drive that is not connected could show the thumbnail from before the change, or none."
+}
