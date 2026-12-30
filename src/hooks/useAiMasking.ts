@@ -10,7 +10,6 @@ import { Adjustments, AiPatch, InpaintMode, MaskContainer, Coord, isStampPatch }
 import { SubMask } from '../types/masks';
 import { geometryAnchor } from '../utils/maskUtils';
 import { sameAdjustmentValue } from '../utils/editHistory';
-import { saveCurrentStep } from './useRapidRoomHistory';
 import { prepareEditorDraftsForBatch } from '../utils/editorAutosave';
 import { followPhoto, queuePhotosWrite } from '../utils/photoWriteQueue';
 import { globalImageCache } from '../utils/ImageLRUCache';
@@ -73,15 +72,13 @@ const landInUndoneSteps = (
 ) => {
   const { adjustments, history, historyIndex } = useEditorStore.getState();
   if (adjustments[key]?.some(isAsked)) return;
-  const landed = history.map((step, index) => {
-    if (index <= historyIndex || !step) return step;
-    const containers = updateWhere<Container>(step[key], isAsked, update);
-    return containers === step[key] ? step : { ...step, [key]: containers };
+  useEditorStore.setState({
+    history: history.map((step, index) => {
+      if (index <= historyIndex || !step) return step;
+      const containers = updateWhere<Container>(step[key], isAsked, update);
+      return containers === step[key] ? step : { ...step, [key]: containers };
+    }),
   });
-  if (landed.every((step, index) => step === history[index])) return;
-  useEditorStore.setState({ history: landed });
-  // The current step stays the same, so nothing else would save the undone ones.
-  saveCurrentStep();
 };
 
 export function useAiMasking() {
