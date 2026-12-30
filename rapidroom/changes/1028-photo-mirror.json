@@ -1,0 +1,14 @@
+{
+  "id": "1028-photo-mirror",
+  "title": "Picture checks take their raws from our own copy first",
+  "category": "ci",
+  "landed": "2026-12-29",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "The Regression check and the nightly full60 check could not run while raw.pixls.us was down. The 20 CC0 raws of the corpus are now also a release of RapidRoom/test-photos, which is tried first; raw.pixls.us stays as the second address. The pinned SHA-256 decides in both cases, so no render changes. A dead address now costs about a minute per file instead of more than five."
+}
