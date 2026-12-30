@@ -92,7 +92,8 @@ fn detailed_tiff(comment: usize, copyright: usize) -> Photo {
         ExifTagGroup::GENERIC,
     ));
     metadata.set_tag(ExifTag::Copyright("m".repeat(copyright)));
-    metadata.set_tag(ExifTag::LensModel("24-200mm".into()));
+    // Longer than what 48 KB have left after a comment of 49,000 bytes.
+    metadata.set_tag(ExifTag::LensModel("E 24-200mm ".repeat(20)));
     metadata.set_tag(ExifTag::GPSImgDirection(vec![uR64 {
         nominator: 90,
         denominator: 1,
@@ -116,7 +117,7 @@ fn a_long_comment_pushes_out_no_camera_lens_place_or_copyright() {
     const DETAILS: [u16; 4] = [0x010F, 0xA434, 0x0011, 0x8298];
     let _rules = Rules::private(&[]);
     for (comment, copyright, left_out) in [
-        (49_120, 20, &[][..]),
+        (49_000, 20, &[][..]),
         (200_000, 20, &["jpg"]),
         (30_000, 40_000, &["jpg"]),
         (900_000, 20, &["jpg", "png"]),
