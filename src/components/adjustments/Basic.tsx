@@ -136,7 +136,7 @@ function BasicAdjustments({
 }: BasicAdjustmentsProps) {
   const { t } = useTranslation();
 
-  const handleAdjustmentChange = (key: BasicAdjustment, value: string | number) => {
+  const handleAdjustmentChange = (key: BasicAdjustment | 'cameraMatchAmount', value: string | number) => {
     const numericValue = parseFloat(String(value));
     setAdjustments((prev: Adjustments) => ({ ...prev, [key]: numericValue }));
   };
@@ -216,6 +216,19 @@ function BasicAdjustments({
             </HeaderToggleButton>
           )}
         </ToneMapperSwitch>
+      )}
+      {showCameraMatch && isCameraMatched && (
+        <Slider
+          resetKey="cameraMatchAmount"
+          label={t('adjustments.basic.cameraMatchAmount')}
+          defaultValue={100}
+          max={100}
+          min={0}
+          onChange={(e) => handleAdjustmentChange('cameraMatchAmount', e.target.value)}
+          step={1}
+          value={adjustments.cameraMatchAmount ?? 100}
+          onDragStateChange={onDragStateChange}
+        />
       )}
       <Slider
         resetKey="contrast"

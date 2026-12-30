@@ -83,6 +83,9 @@
     },
     "effects": {
       "relightLimit": "リライトで使用できるライトは最大 {{max}} 個です。"
+    },
+    "basic": {
+      "cameraMatchAmount": "カメラに合わせる適用量"
     }
   },
   "captureTime": {

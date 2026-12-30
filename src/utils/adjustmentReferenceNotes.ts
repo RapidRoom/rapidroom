@@ -11,6 +11,8 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
     '+ brightens linear light before tone mapping: ×2^(value/0.8), so 1.0 is about +1.25 EV. The first slider for overall brightness.',
   cameraMatch:
     'Raws only. `true` starts from the tone and colour of the JPEG the camera embedded; it replaces the baseline exposure. On for new raws by default (Settings), `false` when the key is missing.',
+  cameraMatchAmount:
+    'How much of `cameraMatch` shows, in percent. 100 (also when missing) is all of it; 0 looks the same as `cameraMatch: false`.',
   toneMapper:
     '`basic` (default; hard-clips above white) or `agx` (filmic, rolls highlights off). A Settings override can force AgX for raws.',
   brightness:

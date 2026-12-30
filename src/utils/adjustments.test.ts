@@ -4,6 +4,7 @@ import {
   INITIAL_MASK_ADJUSTMENTS,
   INITIAL_MASK_CONTAINER,
   COPYABLE_ADJUSTMENT_KEYS,
+  copyableAdjustments,
   PasteMode,
   createEditorAdjustmentsSelector,
   normalizeLoadedAdjustments,
@@ -245,5 +246,22 @@ describe('pastePatch with curves', () => {
     const patch = pastePatch(INITIAL_ADJUSTMENTS, INITIAL_ADJUSTMENTS);
     expect(Object.keys(patch)).not.toContain('curves');
     expect(Object.keys(patch)).not.toContain('curveMode');
+  });
+});
+
+describe('Match Camera Amount', () => {
+  it('is all of it for an edit without the value', () => {
+    expect(normalizeLoadedAdjustments({ cameraMatch: true } as Adjustments).cameraMatchAmount).toBe(100);
+    expect(
+      normalizeLoadedAdjustments({ cameraMatch: true, cameraMatchAmount: 40 } as Adjustments).cameraMatchAmount,
+    ).toBe(40);
+  });
+
+  it('goes with Match Camera in copy and paste, and not to a picture that is not raw', () => {
+    const source = { ...INITIAL_ADJUSTMENTS, cameraMatch: true, cameraMatchAmount: 40 };
+    expect(pastePatch(copyableAdjustments(source), null)).toMatchObject({ cameraMatch: true, cameraMatchAmount: 40 });
+    const other = copyableAdjustments(source, false);
+    expect(other).not.toHaveProperty('cameraMatch');
+    expect(other).not.toHaveProperty('cameraMatchAmount');
   });
 });

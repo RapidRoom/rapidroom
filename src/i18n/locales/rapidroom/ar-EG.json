@@ -54,6 +54,9 @@
     },
     "effects": {
       "relightLimit": "تستخدم إعادة الإضاءة ما يصل إلى {{max}} من الأضواء."
+    },
+    "basic": {
+      "cameraMatchAmount": "مقدار مطابقة الكاميرا"
     }
   },
   "batchStyles": {

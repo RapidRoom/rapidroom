@@ -175,6 +175,7 @@ pub fn all_available_adjustments() -> HashSet<String> {
         "blacks",
         "toneMapper",
         "cameraMatch",
+        "cameraMatchAmount",
         "temperature",
         "tint",
         "whiteBalance",

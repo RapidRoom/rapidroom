@@ -51,6 +51,9 @@
     },
     "effects": {
       "relightLimit": "Relight uses up to {{max}} lights."
+    },
+    "basic": {
+      "cameraMatchAmount": "Match Camera Amount"
     }
   },
   "batchStyles": {

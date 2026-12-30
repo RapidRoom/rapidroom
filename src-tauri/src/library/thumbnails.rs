@@ -2,6 +2,7 @@ use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::{AppState, ThumbnailSource};
 use crate::catalog::index::rows::Stamp;
 use crate::decode::as_shot::as_shot_for;
+use crate::decode::camera_match::CameraMatch;
 use crate::decode::formats::{is_raw_file, is_video_file, is_video_project_file, may_have_alpha};
 use crate::decode::image_loader;
 use crate::library::file_ops::{is_cloud_placeholder, read_file_mapped, read_source_bytes};
@@ -19,7 +20,8 @@ use crate::render::gpu::context::{GpuContext, get_or_init_gpu_context};
 use crate::render::gpu::output::process_and_get_dynamic_image_oneshot;
 use crate::render::gpu::processor::RenderRequest;
 use crate::render::image_processing::{
-    apply_cpu_camera_match, apply_cpu_default_raw_processing, apply_exposure, fitted_size,
+    apply_cpu_camera_match, apply_cpu_default_raw_processing, apply_exposure, blend_images,
+    fitted_size,
 };
 use crate::render::options::resolve_render_options;
 use crate::render::options::resolve_tonemapper_override;
@@ -593,24 +595,37 @@ pub(crate) fn render_unedited(
     let as_shot = as_shot_for(source_path, adjustments);
     let render = resolve_render_options(settings, is_raw);
     let base = base_look(adjustments, is_raw, as_shot, render);
-    let mut image = apply_exposure(image, base.exposure);
-    if let Some(camera_match) = &base.camera_match {
-        apply_cpu_camera_match(&mut image, camera_match, base.agx);
-    }
-    if base.agx && base.camera_match.is_some() {
-        return image;
-    }
-    if base.agx {
-        if !is_raw {
-            image = crate::render::image_processing::apply_srgb_to_linear(image);
+    let image = apply_exposure(image, base.exposure);
+    let tone = |mut image: DynamicImage, camera_match: Option<&CameraMatch>| {
+        if let Some(camera_match) = camera_match {
+            apply_cpu_camera_match(&mut image, camera_match, base.agx);
         }
-        crate::render::image_processing::apply_cpu_agx_tonemap(&mut image);
-    } else if is_raw && base.camera_match.is_none() {
-        apply_cpu_default_raw_processing(&mut image);
-    } else if !is_raw {
-        crate::decode::hdr_source::roll_off_encoded(&mut image, as_shot.source_peak);
+        if base.agx && camera_match.is_some() {
+            return image;
+        }
+        if base.agx {
+            if !is_raw {
+                image = crate::render::image_processing::apply_srgb_to_linear(image);
+            }
+            crate::render::image_processing::apply_cpu_agx_tonemap(&mut image);
+        } else if is_raw && camera_match.is_none() {
+            apply_cpu_default_raw_processing(&mut image);
+        } else if !is_raw {
+            crate::decode::hdr_source::roll_off_encoded(&mut image, as_shot.source_peak);
+        }
+        image
+    };
+    match &base.camera_match {
+        Some(camera_match) if base.camera_amount < 1.0 => {
+            let unmatched = tone(image.clone(), None);
+            blend_images(
+                unmatched,
+                tone(image, Some(camera_match)),
+                base.camera_amount,
+            )
+        }
+        camera_match => tone(image, camera_match.as_ref()),
     }
-    image
 }
 
 pub(crate) fn encode_thumbnail(image: &DynamicImage, target_width: u32) -> Result<Vec<u8>> {

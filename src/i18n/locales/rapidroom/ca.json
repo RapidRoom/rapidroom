@@ -96,6 +96,9 @@
     },
     "effects": {
       "relightLimit": "La reil·luminació fa servir com a màxim {{max}} llums."
+    },
+    "basic": {
+      "cameraMatchAmount": "Intensitat de «Com la càmera»"
     }
   },
   "captureTime": {

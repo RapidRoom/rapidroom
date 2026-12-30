@@ -125,6 +125,7 @@ const NAMES: Record<string, string | string[]> = {
   lutsize: LUT,
   masks: 'lightroomWorkspace.masks',
   matchcamera: 'adjustments.basic.cameraMatch',
+  matchcameraamount: 'adjustments.basic.cameraMatchAmount',
   mode: 'editor.masks.brush.mode',
   monochromeenabled: BW,
   'b&wfilm': [BW, 'adjustments.color.monochrome.film'],

@@ -96,6 +96,9 @@
     },
     "effects": {
       "relightLimit": "A reiluminação usa até {{max}} luzes."
+    },
+    "basic": {
+      "cameraMatchAmount": "Intensidade de “Igualar câmera”"
     }
   },
   "captureTime": {

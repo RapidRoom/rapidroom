@@ -87,6 +87,9 @@
       "quickNoiseReduction": "Giảm nhiễu nhanh (cơ bản)",
       "removeChromaticAberration": "Loại bỏ viền màu (quang sai)",
       "centre": "Trung tâm"
+    },
+    "basic": {
+      "cameraMatchAmount": "Mức độ khớp máy ảnh"
     }
   },
   "captureTime": {

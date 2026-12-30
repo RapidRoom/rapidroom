@@ -115,6 +115,10 @@ pub fn shader_features(adjustments: &AllAdjustments) -> u32 {
     );
     set(F_AGX, g.tonemapper_mode == 1);
     set(F_CAMERA_MATCH, g.camera_match.enabled == 1);
+    set(
+        F_CAMERA_BLEND,
+        g.camera_match.enabled == 1 && g.camera_match.amount < 1.0,
+    );
     set(F_MONOCHROME, g.monochrome.enabled == 1);
     set(
         F_FRAME_VIEW,

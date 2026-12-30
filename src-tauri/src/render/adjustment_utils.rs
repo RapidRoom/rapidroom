@@ -217,6 +217,14 @@ pub fn apply_all_transformations<'a, I: IntoCowImage<'a>>(
 const BASELINE_EXPOSURE_KEY: &str = "baselineExposure";
 const CAMERA_EXPOSURE_COMPENSATION_KEY: &str = "cameraExposureCompensation";
 pub const CAMERA_MATCH_KEY: &str = "cameraMatch";
+pub const CAMERA_MATCH_AMOUNT_KEY: &str = "cameraMatchAmount";
+
+/// How much of Match Camera shows, 0 to 1. Edits without the value have all of it.
+pub fn camera_match_amount(adjustments: &Value) -> f32 {
+    adjustments[CAMERA_MATCH_AMOUNT_KEY]
+        .as_f64()
+        .map_or(1.0, |percent| (percent / 100.0).clamp(0.0, 1.0) as f32)
+}
 
 pub fn mark_baseline_exposure(adjustments: &mut Value) {
     if let Some(object) = adjustments.as_object_mut() {
@@ -243,6 +251,13 @@ pub fn default_adjustments(path: &std::path::Path) -> Value {
     let mut adjustments = uncropped_default_adjustments(path);
     crate::decode::raw_processing::apply_camera_crop_default_from_path(&mut adjustments, path);
     adjustments
+}
+
+/// The source's Match Camera Amount, so a picture made from it is matched as much.
+pub fn copy_camera_match_amount(source: &Value, target: &mut Value) {
+    if let Some(amount) = source.get(CAMERA_MATCH_AMOUNT_KEY) {
+        target[CAMERA_MATCH_AMOUNT_KEY] = amount.clone();
+    }
 }
 
 pub fn copy_exposure_policy(source: &Value, target: &mut Value) {
@@ -394,6 +409,8 @@ pub struct BaseLook {
     pub agx: bool,
     pub exposure: f32,
     pub camera_match: Option<CameraMatch>,
+    /// How much of the match shows over the unmatched rendering; 1 without a match.
+    pub camera_amount: f32,
 }
 
 pub fn base_look(
@@ -405,17 +422,26 @@ pub fn base_look(
     let agx = render
         .tonemapper_override
         .map_or_else(|| adjustments["toneMapper"] == "agx", |mode| mode == 1);
+    let amount = camera_match_amount(adjustments);
+    // None of it is the same as Match Camera off.
     let camera_match = as_shot.camera_match.filter(|_| {
         negative_conversion::effective_is_raw(is_raw, adjustments)
             && adjustments[CAMERA_MATCH_KEY] == true
+            && amount > 0.0
     });
+    let unmatched = || effective_baseline_exposure(adjustments, as_shot, render.baseline);
     let exposure = match &camera_match {
+        Some(camera_match) if amount < 1.0 => {
+            let off = unmatched();
+            off + (camera_match.color(agx).exposure - off) * amount
+        }
         Some(camera_match) => camera_match.color(agx).exposure,
-        None => effective_baseline_exposure(adjustments, as_shot, render.baseline),
+        None => unmatched(),
     };
     BaseLook {
         agx,
         exposure,
+        camera_amount: if camera_match.is_some() { amount } else { 1.0 },
         camera_match,
     }
 }
@@ -528,6 +554,10 @@ pub fn active_tools(adjustments: &serde_json::Value) -> serde_json::Map<String, 
 pub fn is_effect_enabled(adjustments: &serde_json::Value, tool: &str, enabled_key: &str) -> bool {
     adjustments[enabled_key].as_bool().unwrap_or(false) && is_tool_active(adjustments, tool)
 }
+
+#[cfg(test)]
+#[path = "rapidroom_camera_amount_tests.rs"]
+mod camera_amount_tests;
 
 #[cfg(test)]
 #[path = "rapidroom_adjustment_utils_baseline_eligibility_tests.rs"]

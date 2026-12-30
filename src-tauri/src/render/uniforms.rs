@@ -81,10 +81,12 @@ pub struct CameraMatchSettings {
     white_level: f32,
     hdr_knee_scene: f32,
     hdr_knee_linear: f32,
+    pub amount: f32,
+    _pad: [f32; 3],
 }
 
 impl CameraMatchSettings {
-    fn new(camera_match: &CameraMatch, agx: bool) -> Self {
+    fn new(camera_match: &CameraMatch, agx: bool, amount: f32) -> Self {
         let knee = camera_match.hdr_knee();
         Self {
             matrix: mat3_to_gpu_mat3(Mat3::from_cols_array_2d(&camera_match.color(agx).matrix)),
@@ -94,6 +96,8 @@ impl CameraMatchSettings {
             white_level: camera_match.white_level(),
             hdr_knee_scene: knee.scene,
             hdr_knee_linear: knee.display,
+            amount,
+            _pad: [0.0; 3],
         }
     }
 }
@@ -893,7 +897,9 @@ fn get_global_adjustments_from_json(
         frame_view: [[0.0; 4]; 2],
         camera_match: base
             .camera_match
-            .map(|camera_match| CameraMatchSettings::new(&camera_match, base.agx))
+            .map(|camera_match| {
+                CameraMatchSettings::new(&camera_match, base.agx, base.camera_amount)
+            })
             .unwrap_or_default(),
         defringe: defringe_uniform(js_adjustments, is_monochrome),
     }

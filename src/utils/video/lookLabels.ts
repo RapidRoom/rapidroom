@@ -13,6 +13,7 @@ const LABELS: Record<string, Array<ParseKeys>> = {
   exposure: ['adjustments.basic.exposure'],
   brightness: ['adjustments.basic.brightness'],
   contrast: ['adjustments.basic.contrast'],
+  cameraMatchAmount: ['adjustments.basic.cameraMatchAmount'],
   highlights: ['adjustments.basic.highlights'],
   shadows: ['adjustments.basic.shadows'],
   whites: ['adjustments.basic.whites'],

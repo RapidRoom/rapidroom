@@ -101,6 +101,9 @@
     },
     "effects": {
       "relightLimit": "Daugiausia šviesos šaltinių apšvietimo keitimui: {{max}}."
+    },
+    "basic": {
+      "cameraMatchAmount": "„Kaip fotoaparato“ stiprumas"
     }
   },
   "captureTime": {

@@ -359,6 +359,10 @@ pub(super) fn adjustments_schema() -> Value {
         ),
         ("negativeExposure", "Negative conversion exposure."),
         (
+            "cameraMatchAmount",
+            "How much of Match Camera shows, in percent: 100 is all of it, 0 is the same as cameraMatch off.",
+        ),
+        (
             "negativeContrast",
             "Negative conversion contrast; 1 is neutral.",
         ),
@@ -1531,6 +1535,7 @@ fn numeric_adjustment_range(key: &str) -> Option<(f64, f64)> {
         | "transformAspect"
         | "transformXOffset"
         | "transformYOffset" => Some((-100.0, 100.0)),
+        "cameraMatchAmount" => Some((0.0, 100.0)),
         "lensDistortionAmount" | "lensVignetteAmount" | "lensTcaAmount" => Some((0.0, 200.0)),
         "defringePurpleAmount" | "defringeGreenAmount" => Some((0.0, 20.0)),
         "defringePurpleHueLo"
