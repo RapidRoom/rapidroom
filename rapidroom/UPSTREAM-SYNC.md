@@ -95,6 +95,20 @@ Some RapidRoom functions in sibling modules copy, adapt, or extract part of an u
 
 In every sync, run `git log --oneline <previous upstream base>..<new upstream base> -- <upstream file>` for each row. For each commit listed, port the change to the RapidRoom copy, or say in the sync PR why it doesn't apply. List the commits and what was done in the sync PR body.
 
+## What the sync lost
+
+A sync can drop a small piece without any conflict or failing check, mostly where RapidRoom code replaced upstream code: a protection, a menu entry that no longer calls a function, a text no screen shows. After the merge, run this in the merged checkout, with the upstream commit of the previous sync and of this one:
+
+```sh
+node rapidroom/sync-lost-lines.mjs <old upstream> <new upstream>
+```
+
+It lists upstream's added lines that are nowhere in ours, functions, properties, commands and shortcuts we never use or that nobody calls any more, and interface texts our screens never show. It takes under a minute; `--full` or `--json` print everything. Exit 1 means there is something to look at.
+
+For each entry, either repair it, or add it to `rapidroom/sync-lost-accepted.json` with a `reason`, the `issue` that explains it and the `lines` (with their `file`), `names` or `texts` it covers. Add only what you have read in our code and found present, replaced or left out on purpose. Something that looks lost stays off the list. Write the result into the sync PR: the summary line, what you repaired, what you accepted and what is still open. This is not a required check.
+
+It compares words, not behaviour: a clean run does not show that nothing is lost. It skips tests, translation catalogs, styling and lines upstream already had before this sync.
+
 ## Remaining base race
 
 Main deliberately keeps the [non-strict status policy](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) to avoid forcing all parallel PRs to refresh and repeat long CI after every merge. GitHub binds the merge to the expected head, while our last base read and the merge are separate requests. A seconds-wide base race remains; the post-merge first-parent check detects it and escalates to human review plus full hosted checks on main. The workflow does not silently claim that combination was verified, roll it back, or re-bless a reference.
