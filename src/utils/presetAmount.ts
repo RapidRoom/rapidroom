@@ -204,6 +204,9 @@ export function mixAdjustments(
   if (preset.exposure !== undefined && preset.cameraExposureCompensation === undefined) {
     result.cameraExposureCompensation = false;
   }
+  if (preset.exposure !== undefined && preset.compactCameraExposure === undefined) {
+    result.compactCameraExposure = false;
+  }
   return normalizeLensPolicyVersion(result, preset, before, fraction * 100);
 }
 

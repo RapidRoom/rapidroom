@@ -208,6 +208,7 @@ pub fn apply_all_transformations<'a, I: IntoCowImage<'a>>(
 
 const BASELINE_EXPOSURE_KEY: &str = "baselineExposure";
 const CAMERA_EXPOSURE_COMPENSATION_KEY: &str = "cameraExposureCompensation";
+const COMPACT_CAMERA_EXPOSURE_KEY: &str = "compactCameraExposure";
 pub const CAMERA_MATCH_KEY: &str = "cameraMatch";
 
 pub fn mark_baseline_exposure(adjustments: &mut Value) {
@@ -221,6 +222,7 @@ pub fn base_default_adjustments() -> Value {
     let mut adjustments = json!({});
     mark_baseline_exposure(&mut adjustments);
     adjustments[CAMERA_EXPOSURE_COMPENSATION_KEY] = Value::Bool(true);
+    adjustments[COMPACT_CAMERA_EXPOSURE_KEY] = Value::Bool(true);
     adjustments
 }
 
@@ -238,7 +240,11 @@ pub fn default_adjustments(path: &std::path::Path) -> Value {
 }
 
 pub fn copy_exposure_policy(source: &Value, target: &mut Value) {
-    for key in [BASELINE_EXPOSURE_KEY, CAMERA_EXPOSURE_COMPENSATION_KEY] {
+    for key in [
+        BASELINE_EXPOSURE_KEY,
+        CAMERA_EXPOSURE_COMPENSATION_KEY,
+        COMPACT_CAMERA_EXPOSURE_KEY,
+    ] {
         target[key] = Value::Bool(
             source.is_null() || source.get(key).and_then(Value::as_bool).unwrap_or(false),
         );
@@ -275,7 +281,9 @@ pub fn is_unedited(adjustments: &Value) -> bool {
             map.get(BASELINE_EXPOSURE_KEY).and_then(Value::as_bool) == Some(true)
                 && map.iter().all(|(key, value)| match key.as_str() {
                     BASELINE_EXPOSURE_KEY => true,
-                    CAMERA_EXPOSURE_COMPENSATION_KEY => value.as_bool() == Some(true),
+                    CAMERA_EXPOSURE_COMPENSATION_KEY | COMPACT_CAMERA_EXPOSURE_KEY => {
+                        value.as_bool() == Some(true)
+                    }
                     _ => false,
                 })
         }
@@ -341,7 +349,7 @@ pub fn is_default_adjustments(adjustments: &Value, path: &std::path::Path) -> bo
 
     overlay_satisfied
         && map.iter().all(|(key, value)| match key.as_str() {
-            BASELINE_EXPOSURE_KEY => true,
+            BASELINE_EXPOSURE_KEY | COMPACT_CAMERA_EXPOSURE_KEY => true,
             "activeTools" => is_null_or_all_true(value),
             _ => overlay
                 .get(key)
@@ -364,15 +372,12 @@ fn effective_baseline_exposure(
     options: BaselineOptions,
 ) -> f32 {
     if uses_baseline_exposure(adjustments) {
-        let camera_compensation = adjustments.is_null()
-            || adjustments
-                .get(CAMERA_EXPOSURE_COMPENSATION_KEY)
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-        if camera_compensation {
-            as_shot
-                .exposure
-                .camera_compensation(options.compensate_highlight_preservation)
+        let is_marked = |key: &str| adjustments.is_null() || adjustments[key] == true;
+        if is_marked(CAMERA_EXPOSURE_COMPENSATION_KEY) {
+            as_shot.exposure.camera_compensation(
+                options.compensate_highlight_preservation,
+                is_marked(COMPACT_CAMERA_EXPOSURE_KEY),
+            )
         } else {
             as_shot.exposure.compensation(options)
         }

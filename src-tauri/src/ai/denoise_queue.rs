@@ -1880,6 +1880,7 @@ mod tests {
                 dng_baseline: Some(0.58),
                 highlight_preservation: 2.,
                 camera_baseline: Some(0.35),
+                compact_camera_baseline: None,
             },
             source_peak: 1.0,
             camera_match: None,

@@ -136,6 +136,7 @@ export function usePresets(currentAdjustments: Adjustments) {
     if (presetAdjustments.exposure !== undefined) {
       presetAdjustments.baselineExposure = currentAdjustments.baselineExposure;
       presetAdjustments.cameraExposureCompensation = currentAdjustments.cameraExposureCompensation;
+      presetAdjustments.compactCameraExposure = currentAdjustments.compactCameraExposure;
     }
 
     const newPresetData: Preset = {
@@ -296,7 +297,12 @@ export function usePresets(currentAdjustments: Adjustments) {
     }
 
     // Configuring metadata or type must retain explicit flags and legacy omissions.
-    for (const key of ['baselineExposure', 'cameraExposureCompensation', 'cameraMatch'] as const) {
+    for (const key of [
+      'baselineExposure',
+      'cameraExposureCompensation',
+      'compactCameraExposure',
+      'cameraMatch',
+    ] as const) {
       const value = existingPreset.adjustments[key];
       if (value === undefined) delete newAdjustments[key];
       else newAdjustments[key] = value;
@@ -311,7 +317,7 @@ export function usePresets(currentAdjustments: Adjustments) {
     if (!Object.prototype.hasOwnProperty.call(newAdjustments, 'lensCorrectionMode'))
       delete newAdjustments.cameraLensCorrectionVersion;
     // Saved presets have their own policy provenance, including legacy omission.
-    for (const key of ['baselineExposure', 'cameraExposureCompensation', 'cameraMatch']) {
+    for (const key of ['baselineExposure', 'cameraExposureCompensation', 'compactCameraExposure', 'cameraMatch']) {
       if (Object.prototype.hasOwnProperty.call(existingPreset.adjustments, key)) {
         newAdjustments[key] = existingPreset.adjustments[key];
       } else {
@@ -406,6 +412,7 @@ export function usePresets(currentAdjustments: Adjustments) {
     if (presetAdjustments.exposure !== undefined) {
       presetAdjustments.baselineExposure = currentAdjustments.baselineExposure;
       presetAdjustments.cameraExposureCompensation = currentAdjustments.cameraExposureCompensation;
+      presetAdjustments.compactCameraExposure = currentAdjustments.compactCameraExposure;
     }
 
     let updatedPreset: Preset | null = null;

@@ -11,6 +11,7 @@
   "autoLateralCa": false,
   "baselineExposure": true,
   "cameraExposureCompensation": true,
+  "compactCameraExposure": true,
   "blacks": 0,
   "brightness": 0,
   "cameraMatch": false,

@@ -80,6 +80,7 @@
     "autoLateralCa": { "defaultType": "boolean", "default": false },
     "baselineExposure": { "defaultType": "boolean", "default": true },
     "cameraExposureCompensation": { "defaultType": "boolean", "default": true },
+    "compactCameraExposure": { "defaultType": "boolean", "default": true },
     "blacks": {
       "defaultType": "number",
       "default": 0,
@@ -3819,7 +3820,7 @@
     },
     {
       "source": "src/components/adjustments/LUTControl.tsx",
-      "line": 322,
+      "line": 324,
       "valueExpression": "lutIntensity",
       "changeExpression": "(e) => onIntensityChange(Number(e.target.value))",
       "labelExpression": "t('ui.lut.intensity')",
@@ -3830,7 +3831,7 @@
     },
     {
       "source": "src/components/adjustments/LUTControl.tsx",
-      "line": 322,
+      "line": 324,
       "valueExpression": "lutIntensity",
       "changeExpression": "(e) => onIntensityChange(Number(e.target.value))",
       "labelExpression": "t('ui.lut.intensity')",

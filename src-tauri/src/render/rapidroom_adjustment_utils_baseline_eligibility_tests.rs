@@ -13,6 +13,7 @@ fn legacy_edits_keep_their_exposure_while_new_edits_follow_processing_settings()
             dng_baseline: Some(0.25),
             highlight_preservation: 0.66,
             camera_baseline: None,
+            compact_camera_baseline: None,
         },
         source_peak: 1.0,
         camera_match: None,
@@ -78,6 +79,7 @@ fn edits_without_the_camera_match_key_ignore_an_available_match() {
             dng_baseline: Some(0.25),
             highlight_preservation: 0.0,
             camera_baseline: None,
+            compact_camera_baseline: None,
         },
         source_peak: 1.0,
         camera_match: None,
@@ -107,4 +109,20 @@ fn edits_without_the_camera_match_key_ignore_an_available_match() {
         on[CAMERA_MATCH_KEY] = json!(true);
         assert_ne!(uniforms(&on, matched), uniforms(&on, unmatched));
     }
+}
+
+/// The RX100 VII got its baseline after photos had been edited without one.
+#[test]
+fn only_new_edits_get_the_rx100_vii_baseline() {
+    let mut as_shot = AsShot::reference();
+    as_shot.exposure.compact_camera_baseline = Some(-0.25);
+    let exposure =
+        |edit: &Value| effective_baseline_exposure(edit, as_shot, BaselineOptions::default());
+    assert_eq!(exposure(&Value::Null), -0.25);
+    assert_eq!(exposure(&base_default_adjustments()), -0.25);
+    let older = json!({ "baselineExposure": true, "cameraExposureCompensation": true });
+    assert_eq!(exposure(&older), 0.0);
+    let mut pasted = base_default_adjustments();
+    copy_exposure_policy(&older, &mut pasted);
+    assert_eq!(exposure(&pasted), 0.0);
 }

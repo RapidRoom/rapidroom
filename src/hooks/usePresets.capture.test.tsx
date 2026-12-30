@@ -459,6 +459,7 @@ it('full Style and Replace retain full-copy policies', async () => {
     exposure: 0,
     baselineExposure: true,
     cameraExposureCompensation: true,
+    compactCameraExposure: false,
   });
 });
 
@@ -651,6 +652,7 @@ it.each([null, { is_null: true }])(
       exposure: 0,
       baselineExposure: true,
       cameraExposureCompensation: true,
+      compactCameraExposure: false,
       lensCorrectionMode: 'auto',
       cameraLensCorrectionVersion: 1,
       lensVignetteAmount: 100,

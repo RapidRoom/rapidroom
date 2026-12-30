@@ -190,7 +190,12 @@ describe('useEditorActions.handlePasteAdjustments', () => {
       {
         paths: ['/photos/a.raw'],
         dropsStyles: true,
-        adjustments: { exposure: 1, baselineExposure: false, cameraExposureCompensation: false },
+        adjustments: {
+          exposure: 1,
+          baselineExposure: false,
+          cameraExposureCompensation: false,
+          compactCameraExposure: false,
+        },
         batches: [{ id: expect.any(Number), undone: false }],
       },
     ]);
@@ -219,7 +224,12 @@ describe('useEditorActions.handlePasteAdjustments', () => {
       {
         paths: ['/photos/a.raw'],
         dropsStyles: true,
-        adjustments: { exposure: 1, baselineExposure: false, cameraExposureCompensation: false },
+        adjustments: {
+          exposure: 1,
+          baselineExposure: false,
+          cameraExposureCompensation: false,
+          compactCameraExposure: true,
+        },
         batches: [{ id: expect.any(Number), undone: false }],
       },
     ]);

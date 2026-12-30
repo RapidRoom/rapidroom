@@ -29,6 +29,7 @@ export const adjustmentValuesEqual = (a: unknown, b: unknown): boolean => {
 export const SECTION_RESET_UNSHOWN_KEYS: readonly string[] = [
   'baselineExposure',
   'cameraExposureCompensation',
+  'compactCameraExposure',
   'cameraLensCorrectionVersion',
 ];
 

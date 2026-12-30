@@ -934,6 +934,7 @@ export function useEditorActions() {
       if (adjustmentsToApply.exposure !== undefined) {
         adjustmentsToApply.baselineExposure = copiedAdjustments.baselineExposure ?? false;
         adjustmentsToApply.cameraExposureCompensation = copiedAdjustments.cameraExposureCompensation ?? false;
+        adjustmentsToApply.compactCameraExposure = copiedAdjustments.compactCameraExposure ?? false;
       }
 
       if (Object.prototype.hasOwnProperty.call(adjustmentsToApply, LensAdjustment.LensMaker)) {

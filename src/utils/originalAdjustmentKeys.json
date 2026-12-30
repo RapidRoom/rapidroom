@@ -2,6 +2,7 @@
   "preserved": [
     "baselineExposure",
     "cameraExposureCompensation",
+    "compactCameraExposure",
     "cameraLensCorrectionVersion",
     "lensDistortionParams",
     "cameraMatch",

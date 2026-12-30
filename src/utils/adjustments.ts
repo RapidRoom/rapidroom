@@ -357,6 +357,7 @@ export interface Adjustments {
   aspectRatio: number | null;
   baselineExposure: boolean;
   cameraExposureCompensation: boolean;
+  compactCameraExposure: boolean;
   blacks: number;
   brightness: number;
   cameraMatch: boolean;
@@ -1053,6 +1054,7 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
     },
     baselineExposure: loadedAdjustments.baselineExposure ?? false,
     cameraExposureCompensation: loadedAdjustments.cameraExposureCompensation ?? false,
+    compactCameraExposure: loadedAdjustments.compactCameraExposure ?? false,
     lutIsSceneReferred: loadedAdjustments.lutIsSceneReferred ?? false,
     flareAmount: loadedAdjustments.flareAmount ?? INITIAL_ADJUSTMENTS.flareAmount,
     glowAmount: loadedAdjustments.glowAmount ?? INITIAL_ADJUSTMENTS.glowAmount,
@@ -1172,7 +1174,14 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
   basic: [
     {
       label: 'modals.copyPaste.groups.exposureToneMapper',
-      keys: [BasicAdjustment.Exposure, 'toneMapper', 'cameraMatch', 'baselineExposure', 'cameraExposureCompensation'],
+      keys: [
+        BasicAdjustment.Exposure,
+        'toneMapper',
+        'cameraMatch',
+        'baselineExposure',
+        'cameraExposureCompensation',
+        'compactCameraExposure',
+      ],
     },
     {
       label: 'modals.copyPaste.groups.tone',
@@ -1496,6 +1505,7 @@ export const ADJUSTMENT_SECTIONS: Sections = {
     BasicAdjustment.Exposure,
     'baselineExposure',
     'cameraExposureCompensation',
+    'compactCameraExposure',
     'toneMapper',
     'cameraMatch',
   ],

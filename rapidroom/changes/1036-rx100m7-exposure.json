@@ -1,0 +1,13 @@
+{
+  "id": "rx100m7-camera-exposure",
+  "title": "RX100 VII raws start at the brightness Adobe gives them",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["yojen7"],
+  "source": "RAWmakase 0.15.0 (MIT), camera table, value from an Adobe DNG",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "rapidroom_only": true,
+  "notes": "The Sony RX100 VII gets a camera baseline of -0.25 EV, as the A7C II and A7R V have +0.35 EV. It applies to unedited photos and new edits, and only with Match Camera off or when Match Camera cannot fit a photo. A marker saved with new edits (compactCameraExposure) keeps every older edit, preset and copied setting at the brightness it was made with; Reset applies the new value. A BaselineExposure in a DNG still comes first. No other camera changes."
+}

@@ -34,11 +34,16 @@ pub struct RawExposure {
     pub dng_baseline: Option<f32>,
     pub highlight_preservation: f32,
     pub camera_baseline: Option<f32>,
+    /// Only for edits marked with `compactCameraExposure`: older ones were made without it.
+    #[serde(default)]
+    pub compact_camera_baseline: Option<f32>,
 }
 
 impl RawExposure {
-    pub fn camera_compensation(&self, compensate_highlights: bool) -> f32 {
-        self.camera_baseline.unwrap_or(0.0)
+    pub fn camera_compensation(&self, compensate_highlights: bool, compact_cameras: bool) -> f32 {
+        self.camera_baseline
+            .or(self.compact_camera_baseline.filter(|_| compact_cameras))
+            .unwrap_or(0.0)
             + if compensate_highlights {
                 self.highlight_preservation
             } else {
@@ -99,6 +104,7 @@ pub fn read(
         camera_baseline: dng_baseline
             .or_else(|| camera_baseline(make, model))
             .filter(|value| value.is_finite()),
+        compact_camera_baseline: compact_camera_baseline(make, model),
         highlight_preservation: highlight_preservation
             .clamp(HIGHLIGHT_BIAS_MIN, HIGHLIGHT_BIAS_MAX),
     }
@@ -111,6 +117,11 @@ fn camera_baseline(make: &str, model: &str) -> Option<f32> {
     } else {
         None
     }
+}
+
+/// Adobe's BaselineExposure for the camera, as listed by RAWmakase.
+fn compact_camera_baseline(make: &str, model: &str) -> Option<f32> {
+    (make.trim().eq_ignore_ascii_case("SONY") && model.trim() == "DSC-RX100M7").then_some(-0.25)
 }
 
 fn dng_baseline(decoder: &dyn Decoder, file_bytes: &[u8]) -> Option<f32> {

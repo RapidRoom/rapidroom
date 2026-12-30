@@ -498,6 +498,7 @@ pub(super) fn adjustments_schema() -> Value {
     for key in [
         "baselineExposure",
         "cameraExposureCompensation",
+        "compactCameraExposure",
         "cameraMatch",
         "aiDenoiseEnabled",
         "autoLateralCa",
@@ -921,6 +922,7 @@ fn adjustment_keys() -> Vec<String> {
                 "baselineExposure",
                 "cameraLensCorrectionVersion",
                 "cameraExposureCompensation",
+                "compactCameraExposure",
                 "aiDenoiseEnabled",
                 "aiDenoiseAmount",
                 "aiDenoiseDetail",
@@ -1012,6 +1014,7 @@ pub(super) fn validate_adjustments_with_baseline(
                 "relightLights" => validate_relight_lights(value)?,
                 "baselineExposure"
                 | "cameraExposureCompensation"
+                | "compactCameraExposure"
                 | "fogEnabled"
                 | "relightEnabled"
                 | "relightShadows"

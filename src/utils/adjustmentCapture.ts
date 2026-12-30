@@ -3,6 +3,8 @@ import { copyLensPolicyVersion, lensPolicyVersion } from './lensPolicyVersion';
 
 const owns = (value: Partial<Adjustments>, key: string) => Object.prototype.hasOwnProperty.call(value, key);
 const exposurePolicies = ['baselineExposure', 'cameraExposureCompensation'];
+// Older edits lack this marker. That alone is no choice of exposure, but it travels with one.
+const exposureMarkers = [...exposurePolicies, 'compactCameraExposure'];
 export const lensKeys = ADJUSTMENT_GROUPS.geometry.find((group) => group.keys.includes('lensCorrectionMode'))!.keys;
 
 export function captureAdjustments(
@@ -42,9 +44,11 @@ export function captureAdjustments(
     patch.exposure = source.exposure;
   }
   if (owns(patch, 'exposure')) {
-    for (const key of exposurePolicies) {
+    for (const key of exposureMarkers) {
       if (owns(source, key)) patch[key] = source[key];
     }
+  } else if (defaults) {
+    delete patch.compactCameraExposure;
   }
   return copyLensPolicyVersion(source, patch);
 }

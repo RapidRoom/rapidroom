@@ -1,3 +1,4 @@
+import { captureAdjustments } from '../adjustmentCapture';
 import { expect, it } from 'vitest';
 import {
   CURVE_ADJUSTMENT_KEYS,
@@ -43,7 +44,12 @@ it('keeps exposure and lens policy context when their numeric defaults match', (
     { ...defaults, baselineExposure: false, cameraLensCorrectionVersion: 1 },
     defaults,
   );
-  expect(changes.get('tone')).toEqual({ exposure: 1, baselineExposure: false, cameraExposureCompensation: true });
+  expect(changes.get('tone')).toEqual({
+    exposure: 1,
+    baselineExposure: false,
+    cameraExposureCompensation: true,
+    compactCameraExposure: true,
+  });
   expect(changes.get('geometry')).toEqual({ lensCorrectionMode: 'auto', cameraLensCorrectionVersion: 1 });
   expect(defaultPresetEditGroups(changes)).toEqual(['tone']);
 });
@@ -70,4 +76,16 @@ it('ignores property order when identifying a changed group', () => {
     colorGrading: Object.fromEntries(Object.entries(defaults.colorGrading).reverse()) as typeof defaults.colorGrading,
   };
   expect(capturePresetEditGroups(source, defaults).size).toBe(0);
+});
+
+it('does not read an edit from before the RX100 VII baseline as a choice of exposure', () => {
+  const defaults = normalizeLoadedAdjustments({ ...INITIAL_ADJUSTMENTS });
+  const older = { ...defaults, compactCameraExposure: false };
+  expect(captureAdjustments({ ...older, contrast: 20 }, Object.keys(defaults), defaults)).toEqual({ contrast: 20 });
+  expect(captureAdjustments({ ...older, exposure: 1 }, Object.keys(defaults), defaults)).toEqual({
+    exposure: 1,
+    baselineExposure: true,
+    cameraExposureCompensation: true,
+    compactCameraExposure: false,
+  });
 });

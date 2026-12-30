@@ -84,7 +84,7 @@ export async function readStyles(path: string, adjustments: Adjustments): Promis
 const LINKED_KEYS = [
   CURVE_ADJUSTMENT_KEYS,
   ['whiteBalance', 'temperature', 'tint'],
-  ['exposure', 'baselineExposure', 'cameraExposureCompensation'],
+  ['exposure', 'baselineExposure', 'cameraExposureCompensation', 'compactCameraExposure'],
   lensKeys,
 ];
 
