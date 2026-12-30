@@ -451,3 +451,31 @@ fn a_cleared_title_takes_the_same_text_out_of_the_xmp_caption_unless_it_is_shown
         }
     }
 }
+
+/// A newer version lists more than this one knows, for example the location of the file.
+#[test]
+fn an_edit_keeps_the_names_a_newer_version_listed() {
+    let _mode = CardMode::off();
+    let photo = jpeg_source();
+    let sidecar = get_primary_sidecar_path(&photo.path);
+    let newer = r#"{"version":1,"rating":0,"adjustments":null,"title":"Typed","cleared":["title","caption","creator:untouched","file_gps"]}"#;
+    std::fs::write(&sidecar, newer).unwrap();
+    let names = |step: &str| {
+        let cleared = saved(&photo).meta.cleared;
+        let count = cleared.iter().filter(|name| *name == "file_gps").count();
+        assert_eq!(count, 1, "{step}: {cleared:?}");
+        assert!(cleared.contains(&"caption".to_string()), "{step}");
+        for gone in ["title", "creator:untouched"] {
+            assert!(!cleared.contains(&gone.to_string()), "{step}: {cleared:?}");
+        }
+    };
+    update_sidecar_file(&sidecar, |metadata| metadata.meta.rating = 3).unwrap();
+    names("rating");
+    update_sidecar(&sidecar, &photo.path, |metadata| metadata.meta.rating = 5).unwrap();
+    names("rating with .xmp");
+    patch(
+        &photo,
+        serde_json::json!({ "location": { "city": "Hilo" } }),
+    );
+    names("metadata panel");
+}

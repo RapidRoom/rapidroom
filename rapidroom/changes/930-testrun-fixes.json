@@ -1,0 +1,13 @@
+{
+  "id": "930-testrun-fixes",
+  "title": "Deleting, moving and quick edits no longer lose or refuse the last change",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Deleting right after a slider change no longer fails with a message that the files changed, and on a slow folder the dialog with the delete choices also appears while a rating is still being saved. While the next photo is loading, the panel still shows the values of the previous one; it now takes no changes until the photo's own values are there and says so, instead of dropping them without a word. When the open photo, or its folder, is moved or renamed, it stays open at its new place and later edits are saved there; before, they went to the old folder or failed to save. Icons in menus keep their size when the entry takes two lines."
+}

@@ -23,6 +23,7 @@ import { lookItemName } from '../utils/video/items';
 import { formatTimecode, fpsLabel, rateFromNumber, roundFps, sameRate } from '../utils/video/time';
 import type { VideoFacts } from '../utils/exif';
 import { debouncedSetHistory, historyTimeline, useEditorStore } from './useEditorStore';
+import { inPressOrder, isStepRunning, sinceStart } from '../utils/rapidroom/waitingSteps';
 import { useLibraryStore } from './useLibraryStore';
 import { useSettingsStore } from './useSettingsStore';
 import { isPanelVisible, usableActivePanel, useUIStore, type UIState } from './useUIStore';
@@ -242,22 +243,25 @@ const redoSide = (edits: Timeline, changes: Timeline) => {
   return edit !== null ? 'editor' : null;
 };
 
-const timelines = () =>
-  [historyTimeline(useEditorStore.getState()), libraryTimeline(useLibraryHistory.getState(), true)] as const;
+const timelines = () => {
+  const edits = historyTimeline(useEditorStore.getState());
+  const inLibrary = useUIStore.getState().activeView === 'library';
+  return [inLibrary ? sinceStart(edits) : edits, libraryTimeline(useLibraryHistory.getState(), !inLibrary)] as const;
+};
 
-const undoPhoto = () => {
+const undoPhoto = inPressOrder(() => {
   debouncedSetHistory.flush();
   const side = undoSide(...timelines());
   if (side === 'editor') useEditorStore.getState().undo();
   else if (side === 'library') void undoLibraryChange();
-};
+});
 
-const redoPhoto = () => {
+const redoPhoto = inPressOrder(() => {
   debouncedSetHistory.flush();
   const side = redoSide(...timelines());
   if (side === 'editor') useEditorStore.getState().redo();
   else if (side === 'library') void redoLibraryChange();
-};
+});
 
 const photoHistory = (edits: Timeline, changes: Timeline, pending: boolean) => ({
   canUndo: pending || undoSide(edits, changes) !== null,
@@ -270,7 +274,9 @@ const projectEditHistory = (project: HistoryFlags) => ({ ...project, undo: undoP
 
 export const photoEditHistory = () => {
   const { adjustments, history, historyIndex } = useEditorStore.getState();
-  return photoHistory(...timelines(), adjustments !== history[historyIndex]);
+  const photo = photoHistory(...timelines(), adjustments !== history[historyIndex]);
+  // While a library step is written, what comes after it is not known yet: take the press and decide then.
+  return isStepRunning() ? { ...photo, canUndo: true, canRedo: true } : photo;
 };
 
 export const editHistory = () => {

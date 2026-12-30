@@ -401,6 +401,7 @@
         "showOriginal": "Rodyti originalą (B)"
       }
     },
+    "changeSkippedLoading": "Nuotrauka dar atveriama, todėl niekas nepakeista. Bandykite dar kartą, kai ji bus įkelta.",
     "pasteSkippedLoading": "Į dar atveriamą nuotrauką neįklijuota. Įklijuokite dar kartą, kai ji bus įkelta.",
     "toasts": {
       "embeddedPreview": "RapidRoom nepavyko iškoduoti šio RAW failo, todėl matote ir redaguojate įterptą fotoaparato JPEG peržiūrą. Tikėkitės prastesnės kokybės ir mažesnės redagavimo atsargos nei tikro RAW."
@@ -493,6 +494,7 @@
   "library": {
     "keywordListUnreadable": "Nepavyksta perskaityti raktažodžių sąrašo {{file}}. Kol jis nepataisytas, raktažodžių redaguoti negalima, eksportuojami failai raktažodžių negauna, o .xmp failai neatnaujinami. Pašalinus šį failą visi privatūs raktažodžiai taps vieši.",
     "keywordPhotosSkipped": "Nuotraukos, kurios vis dar turi seną raktažodį „{{name}}“: {{photos}}. Jų nepavyko pakeisti arba jų diskas neprijungtas. Senas raktažodis išlaiko savo nustatymus. Prijunkite diską, tada sujunkite seną raktažodį su nauju arba jį ištrinkite.",
+    "changedCopiesStay": "Pakeista po kopijavimo, todėl lieka: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Išsaugoti dabartinius filtrus kaip išmanųjį albumą",
       "saveUnavailable": "Atidarykite aplanką, kad dabartinį jo rodinį išsaugotumėte kaip išmanųjį albumą",
@@ -697,6 +699,11 @@
       "valuesDiffer_one": "{{count}} nuotraukos RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos.",
       "valuesDiffer_other": "{{count}} nuotraukų RapidRoom ir {{app}} skiriasi įvertinimai, vėliavėlės, žymos, tekstai arba vietos.",
       "keepSyncedTooltip": "RapidRoom perima šio katalogo pakeitimus, kai Lightroom jį yra uždaręs. Su RapidRAW papildiniu Lightroom čia atlikti pakeitimai taip pat grįžta į katalogą."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: nuotraukos buvo perkeltos arba ištrintos"
+      }
     }
   },
   "modals": {
@@ -1037,6 +1044,8 @@
         "enableAutoLensCorrection": "Pagal numatytąją nuostatą naudoti automatinę objektyvo korekciją"
       },
       "ffmpegDesc": "Dekoduoja ir koduoja vaizdo įrašus bei garsą. RapidRoom turi savo kopiją.",
+      "renderScaleHalf": "0.50x (Pusė)",
+      "renderScaleNative": "1.0x (Tikroji)",
       "restartRequired": "Iš naujo paleiskite RapidRoom, kad pakeitimai įsigaliotų."
     },
     "view": {
@@ -1264,7 +1273,7 @@
     "selectPhoto": "Atidarykite nuotrauką redaktoriuje, kad matytumėte jos istoriją.",
     "snapshotActions": "Momentinės kopijos veiksmai",
     "snapshotName": "Momentinės kopijos pavadinimas",
-    "snapshots": "Momentinės kopijos",
+    "snapshots": "Kopijos",
     "steps": "Redagavimo žingsniai",
     "system": "Sistema",
     "title": "Istorija",
@@ -1386,8 +1395,8 @@
   },
   "masks": {
     "types": {
-      "polygon": "Daugiakampis",
-      "rectangle": "Stačiakampis",
+      "polygon": "Daugia\u00adkampis",
+      "rectangle": "Stačia\u00adkampis",
       "retouch": "Retušas"
     }
   },

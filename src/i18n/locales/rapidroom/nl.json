@@ -393,6 +393,7 @@
     "viewer": {
       "windowTitle": "RapidRoom-viewer"
     },
+    "changeSkippedLoading": "De foto wordt nog geopend, dus er is niets gewijzigd. Probeer het opnieuw zodra deze is geladen.",
     "pasteSkippedLoading": "In de foto die nog wordt geopend is niet geplakt. Plak opnieuw zodra deze is geladen.",
     "toasts": {
       "embeddedPreview": "RapidRoom kon dit RAW-bestand niet decoderen, dus je ziet en bewerkt de ingesloten JPEG-preview van de camera. Verwacht een lagere kwaliteit en minder bewerkingsruimte dan bij een echte RAW."
@@ -486,7 +487,7 @@
     "selectPhoto": "Open een foto in de editor om de geschiedenis te bekijken.",
     "snapshotActions": "Acties voor momentopname",
     "snapshotName": "Naam van momentopname",
-    "snapshots": "Momentopnamen",
+    "snapshots": "Kopieën",
     "steps": "Bewerkingsstappen",
     "system": "Systeem",
     "title": "Geschiedenis",
@@ -511,6 +512,7 @@
   "library": {
     "keywordListUnreadable": "De trefwoordenlijst {{file}} kan niet worden gelezen. Zolang ze niet is hersteld, kunnen trefwoorden niet worden bewerkt, krijgen exports geen trefwoorden en worden .xmp-bestanden niet bijgewerkt. Door het bestand te verwijderen worden alle privétrefwoorden openbaar.",
     "keywordPhotosSkipped": "Foto's die nog het oude trefwoord ‘{{name}}’ hebben: {{photos}}. Ze konden niet worden gewijzigd, of hun schijf is niet aangesloten. Het oude trefwoord behoudt zijn instellingen. Sluit de schijf aan en voeg dan het oude trefwoord samen met het nieuwe, of verwijder het.",
+    "changedCopiesStay": "Gewijzigd na het kopiëren, dus blijft staan: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Huidige filters opslaan als slim album",
       "saveUnavailable": "Open een map om de huidige weergave als slim album op te slaan",
@@ -691,6 +693,11 @@
     },
     "duplicates": {
       "photos_one": "{{count}} foto"
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: de foto’s zijn verplaatst of verwijderd"
+      }
     }
   },
   "lightroomWorkspace": {
@@ -1151,6 +1158,8 @@
         "enableAutoLensCorrection": "Automatische lenscorrectie standaard gebruiken"
       },
       "ffmpegDesc": "Decodeert en codeert video en audio. RapidRoom levert een eigen kopie mee.",
+      "renderScaleHalf": "0.50x (Half)",
+      "renderScaleNative": "1.0x (Volledig)",
       "restartRequired": "Start RapidRoom opnieuw om deze wijzigingen toe te passen."
     },
     "tagging": {

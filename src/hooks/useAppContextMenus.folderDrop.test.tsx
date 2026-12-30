@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { toast } from 'react-toastify';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useLibraryStore } from '../store/useLibraryStore';
+import { useNavigatorStore } from '../store/useNavigatorStore';
+import { useUIStore } from '../store/useUIStore';
 import { mockCommand, resetTauriMock } from '../test/tauriMock';
 import { Invokes } from '../types/invokes';
 import type { ImageFile } from '../types/library';
@@ -12,9 +14,9 @@ import { useAppContextMenus, type UseAppContextMenusProps } from './useAppContex
 
 const mocks = vi.hoisted(() => ({ menu: vi.fn() }));
 vi.mock('../context/ContextMenuContext', () => ({ useContextMenu: () => ({ showContextMenu: mocks.menu }) }));
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string, options?: { err?: unknown }) => [key, options?.err].join(' ').trim() }),
-}));
+const translate = vi.hoisted(() => (key: string, options?: { err?: unknown }) => [key, options?.err].join(' ').trim());
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: translate }) }));
+vi.mock('i18next', () => ({ default: { t: translate, language: 'en' } }));
 vi.mock('react-toastify', () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), isActive: vi.fn(), dismiss: vi.fn() }),
 }));
@@ -41,6 +43,10 @@ const listed = () => useLibraryStore.getState().imageList.map(({ path }) => path
 beforeEach(() => {
   resetTauriMock();
   vi.clearAllMocks();
+  useUIStore.setState({ libraryRefreshHandler: props.handleLibraryRefresh });
+  useNavigatorStore.setState({
+    actions: { refreshTrees: props.refreshAllFolderTrees, openView: vi.fn(), openFolder: vi.fn(), openPaths: vi.fn() },
+  });
   useLibraryStore.setState({
     currentFolderPath: '/lib/a',
     expandedFolders: new Set(['/lib/a']),

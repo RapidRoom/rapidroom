@@ -361,6 +361,7 @@
     "viewer": {
       "windowTitle": "RapidRoom 檢視器"
     },
+    "changeSkippedLoading": "照片仍在開啟中，因此未做任何變更。請在它載入完成後再試一次。",
     "pasteSkippedLoading": "沒有貼到仍在開啟中的照片上。請在它載入完成後再貼一次。",
     "toasts": {
       "embeddedPreview": "RapidRoom 無法解碼此 RAW 檔案，因此您看到和編輯的是相機內嵌的 JPEG 預覽。畫質會低於真正的 RAW，可調整的空間也更小。"
@@ -473,6 +474,7 @@
   "library": {
     "keywordListUnreadable": "無法讀取關鍵字清單 {{file}}。修復之前無法編輯關鍵字，匯出的檔案不會帶有關鍵字，.xmp 檔案也不會更新。刪除此檔案會讓所有私人關鍵字變成公開。",
     "keywordPhotosSkipped": "仍帶有舊關鍵字「{{name}}」的照片：{{photos}} 張。這些照片無法變更，或其所在磁碟機未連接。舊關鍵字保留原有設定。請連接磁碟機，再將舊關鍵字併入新關鍵字，或將它刪除。",
+    "changedCopiesStay": "複製後已變更，因此保留：{{names}}",
     "smartAlbums": {
       "saveCurrent": "將目前的篩選條件儲存為智慧相簿",
       "saveUnavailable": "開啟資料夾後，才能將目前檢視儲存為智慧相簿",
@@ -639,6 +641,11 @@
       "useValues": "使用 {{app}} 中的值",
       "valuesDiffer_other": "有 {{count}} 張照片在 RapidRoom 和 {{app}} 中的評分、標記、標籤、文字或位置不同。",
       "keepSyncedTooltip": "只要 Lightroom 關閉了此目錄，RapidRoom 就會讀取其中的變更。在 Lightroom 中安裝 RapidRAW 外掛程式後，這裡所做的變更也會寫回目錄。"
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}：照片已被移動或刪除"
+      }
     }
   },
   "lightroomWorkspace": {
@@ -1101,6 +1108,8 @@
         "enableAutoLensCorrection": "預設使用自動鏡頭校正"
       },
       "ffmpegDesc": "解碼和編碼影片與音訊。RapidRoom 內建一份副本。",
+      "renderScaleHalf": "0.50x（一半）",
+      "renderScaleNative": "1.0x（原生）",
       "restartRequired": "重新啟動 RapidRoom 以套用這些變更。"
     },
     "tagging": {

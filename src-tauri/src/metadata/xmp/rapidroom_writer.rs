@@ -8,6 +8,7 @@ use crate::catalog::{
     export_keywords,
     index::{self, rows::Stamp},
 };
+use crate::library::rapidroom_copy_undo;
 use crate::metadata::rapidroom_cleared_texts::keep_untouched;
 use crate::metadata::sidecar::{self, Meta};
 
@@ -55,7 +56,7 @@ pub(crate) fn sync(source: &Path, sidecar: &Path, request: Request<'_>) -> Outco
     {
         return Outcome::Refused;
     }
-    if crate::catalog::lrbridge::carries(source) {
+    if crate::catalog::lrbridge::carries(source, sidecar, request.rewrite) {
         if let Some(targets) = xmp::targets(source, Duration::ZERO) {
             for path in targets.existing {
                 xmp::reconcile_file(source, sidecar, &path, true);
@@ -346,7 +347,7 @@ fn write_xmp(
         return Outcome::Retry;
     }
     if output.as_bytes() != bytes {
-        if let Err(error) = file_ops::write_file_atomic(path, output.as_bytes()) {
+        if let Err(error) = rapidroom_copy_undo::write_xmp(source, path, output.as_bytes()) {
             log::warn!("Failed to write {}: {error}", path.display());
             return Outcome::Retry;
         }

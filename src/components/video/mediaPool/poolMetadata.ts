@@ -6,7 +6,13 @@ import { Invokes } from '../../../types/invokes';
 import { ImageFile, ImageFlag } from '../../../types/library';
 import { MediaRef } from '../../../types/video';
 import { useLibraryStore } from '../../../store/useLibraryStore';
+import { findImage } from '../../../utils/imageFlags';
 import { KeywordPath, sameKeywords } from '../../../utils/keywords';
+import {
+  enqueueLibraryMetadataWrite,
+  keepLibraryMetadataWrites,
+  noteLibraryMetadataSaved,
+} from '../../../utils/libraryMetadataWrites';
 
 export interface PoolMeta {
   rating: number;
@@ -50,7 +56,9 @@ const loadFiles = async (paths: Array<string>) => {
   if (todo.length === 0) return;
   todo.forEach((path) => requested.add(path));
   try {
-    const files = await invoke<Array<ImageFile>>(Invokes.GetAlbumImages, { paths: todo });
+    const readAt = performance.now();
+    const read = await invoke<Array<ImageFile>>(Invokes.GetAlbumImages, { paths: todo });
+    const files = keepLibraryMetadataWrites(read, readAt);
     const { imageList, imageRatings } = useLibraryStore.getState();
     const shown = new Map(imageList.map((image) => [image.path, image]));
     const loaded = files.map((file): [string, PoolMeta] => {
@@ -110,6 +118,8 @@ const patchMedia = (
   rating?: number,
 ) => {
   const changed = new Set(paths);
+  const { files } = usePoolMeta.getState();
+  const { imageList, imageRatings } = useLibraryStore.getState();
   usePoolMeta.setState((state) => ({
     files: Object.fromEntries(
       Object.entries(state.files).map(([path, meta]) => [path, changed.has(path) ? patch(meta) : meta]),
@@ -121,6 +131,35 @@ const patchMedia = (
       ? {}
       : { imageRatings: { ...state.imageRatings, ...Object.fromEntries(paths.map((path) => [path, rating])) } }),
   }));
+  return () => {
+    const before = new Map(
+      paths.map((path) => {
+        const image = findImage(imageList, path) ?? files[path];
+        return [path, { rating: imageRatings[path] ?? files[path]?.rating ?? 0, flag: image?.flag ?? null }];
+      }),
+    );
+    usePoolMeta.setState((state) => ({
+      files: Object.fromEntries(
+        Object.entries(state.files).map(([path, meta]) => [
+          path,
+          files[path] && before.has(path) ? { ...meta, ...before.get(path) } : meta,
+        ]),
+      ),
+    }));
+    useLibraryStore.getState().setLibrary((state) => ({
+      imageList: state.imageList.map((entry) =>
+        before.has(entry.path) ? { ...entry, flag: before.get(entry.path)!.flag } : entry,
+      ),
+      ...(rating === undefined
+        ? {}
+        : {
+            imageRatings: {
+              ...state.imageRatings,
+              ...Object.fromEntries([...before].map(([path, values]) => [path, values.rating])),
+            },
+          }),
+    }));
+  };
 };
 
 const metaOf = (path: string | undefined) => (path ? usePoolMeta.getState().files[path] : undefined);
@@ -131,23 +170,34 @@ export const rateMedia = (paths: Array<string>, rating: number) => {
   const next = rating === (first?.rating ?? 0) && first?.flag !== ImageFlag.Reject ? 0 : rating;
   const unreject = <T extends { flag?: ImageFlag | null }>(entry: T): T =>
     next > 0 && entry.flag === ImageFlag.Reject ? { ...entry, flag: null } : entry;
-  patchMedia(paths, (meta) => unreject({ ...meta, rating: next }), unreject, next);
-  invoke(Invokes.SetRatingForPaths, { paths, rating: next }).catch((err) => {
-    console.error(err);
-    toast.error(`Failed to apply rating: ${err}`);
+  enqueueLibraryMetadataWrite({
+    paths,
+    values: { rating: next },
+    apply: () => patchMedia(paths, (meta) => unreject({ ...meta, rating: next }), unreject, next),
+    save: () => invoke(Invokes.SetRatingForPaths, { paths, rating: next }),
+    onError: (err) => {
+      console.error(err);
+      toast.error(`Failed to apply rating: ${err}`);
+    },
   });
 };
 
 export const flagMedia = (paths: Array<string>, flag: ImageFlag | null) => {
   if (paths.length === 0) return;
-  patchMedia(
+  enqueueLibraryMetadataWrite({
     paths,
-    (meta) => ({ ...meta, flag }),
-    (image) => ({ ...image, flag }),
-  );
-  invoke(Invokes.SetFlagForPaths, { paths, flag }).catch((err) => {
-    console.error(err);
-    toast.error(`Failed to update flag: ${err}`);
+    values: { flag },
+    apply: () =>
+      patchMedia(
+        paths,
+        (meta) => ({ ...meta, flag }),
+        (image) => ({ ...image, flag }),
+      ),
+    save: () => invoke(Invokes.SetFlagForPaths, { paths, flag }),
+    onError: (err) => {
+      console.error(err);
+      toast.error(`Failed to update flag: ${err}`);
+    },
   });
 };
 
@@ -159,10 +209,15 @@ export const labelMedia = async (paths: Array<string>, color: string | null) => 
   const next = color !== null && color === (metaOf(paths[0])?.label ?? null) ? null : color;
   try {
     await invoke(Invokes.SetColorLabelForPaths, { paths, color: next });
+    noteLibraryMetadataSaved({ paths, values: { color: next } });
     patchMedia(
       paths,
       (meta) => ({ ...meta, label: next }),
-      (image) => ({ ...image, label: next }),
+      (image) => ({
+        ...image,
+        label: next,
+        tags: [...(image.tags ?? []).filter((tag) => !tag.startsWith('color:')), ...(next ? [`color:${next}`] : [])],
+      }),
     );
   } catch (err) {
     toast.error(`Failed to set color label: ${err}`);

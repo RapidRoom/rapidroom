@@ -79,6 +79,7 @@ import {
 import { getCreatedSubMaskDropOptions, insertSubMask, type CreatedSubMaskDropOptions } from './maskDropUtils';
 import { Mask, MaskType, SubMask, SubMaskMode, ToolType } from '../../../types/masks';
 import { formatMaskTypeName, getSubMaskName, getMaskTypeName } from '../../../utils/maskNames';
+import { displayMaskName, displaySubMaskName } from '../../../utils/rapidroom/maskDisplayName';
 import {
   Adjustments,
   INITIAL_MASK_ADJUSTMENTS,
@@ -1247,7 +1248,10 @@ function MasksPanelContent() {
                     title={t('editor.masks.masksTitle')}
                     editing={
                       activeContainer
-                        ? [activeContainer.name, activeSubMaskData && getSubMaskName(activeSubMaskData)]
+                        ? [
+                            displayMaskName(activeContainer.name),
+                            activeSubMaskData && displaySubMaskName(activeSubMaskData),
+                          ]
                             .filter(Boolean)
                             .join(' \u00b7 ')
                         : null
@@ -1397,7 +1401,7 @@ function MasksPanelContent() {
                 className="flex items-center gap-2 p-2 rounded-md bg-surface shadow-2xl opacity-90 ring-1 ring-black/10"
               >
                 <FolderIcon size={18} className={TEXT_COLOR_KEYS[TextColors.secondary]} />
-                <span className="flex-1 truncate">{(activeDragItem.item as MaskContainer).name}</span>
+                <span className="flex-1 truncate">{displayMaskName((activeDragItem.item as MaskContainer).name)}</span>
               </Text>
             )}
 
@@ -1413,7 +1417,7 @@ function MasksPanelContent() {
                   const Icon = MASK_ICON_MAP[sm.type] || Circle;
                   return <Icon size={16} className={`shrink-0 ml-1 ${TEXT_COLOR_KEYS[TextColors.secondary]}`} />;
                 })()}
-                <span className="flex-1 truncate">{getSubMaskName(activeDragItem.item as SubMask)}</span>
+                <span className="flex-1 truncate">{displaySubMaskName(activeDragItem.item as SubMask)}</span>
               </Text>
             )}
 
@@ -1676,7 +1680,7 @@ function ContainerRow({
             />
           ) : (
             <Text color={TextColors.primary} weight={TextWeights.medium} className="truncate select-none">
-              {container.name}
+              {displayMaskName(container.name)}
             </Text>
           )}
         </div>
@@ -2006,7 +2010,7 @@ function SubMaskRow({
         />
       ) : (
         <Text color={TextColors.primary} className="flex-1 truncate select-none">
-          {getSubMaskName(subMask)}
+          {displaySubMaskName(subMask)}
         </Text>
       )}
       <button
@@ -2316,7 +2320,7 @@ function SettingsPanel({
       <CollapsibleSection
         title={
           isComponentMode
-            ? t('editor.masks.settings.componentPropertiesTitle', { name: getSubMaskName(activeSubMask) })
+            ? t('editor.masks.settings.componentPropertiesTitle', { name: displaySubMaskName(activeSubMask) })
             : t('editor.masks.settings.maskPropertiesTitle')
         }
         isOpen={isSettingsSectionOpen}

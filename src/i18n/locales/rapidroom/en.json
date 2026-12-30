@@ -369,6 +369,7 @@
     "viewer": {
       "windowTitle": "RapidRoom Viewer"
     },
+    "changeSkippedLoading": "The photo is still opening, so nothing was changed. Try again once it has loaded.",
     "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded.",
     "toasts": {
       "embeddedPreview": "RapidRoom couldn't decode this RAW file, so you're seeing and editing the camera's embedded JPEG preview. Expect lower quality and less editing headroom than a real RAW."
@@ -454,6 +455,7 @@
   "library": {
     "keywordListUnreadable": "The keyword list {{file}} can’t be read. Until it is repaired, keywords can’t be edited, exports get no keywords and .xmp files are not updated. Removing the file makes all private keywords public.",
     "keywordPhotosSkipped": "Photos that still have the old keyword “{{name}}”: {{photos}}. They could not be changed, or their drive is not connected. The old keyword keeps its settings. Connect the drive, then merge the old keyword into the new one, or delete it.",
+    "changedCopiesStay": "Changed after copying, so it stays: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Save current filters as smart album",
       "saveUnavailable": "Open a folder to save its current view as a smart album",
@@ -629,6 +631,11 @@
       "valuesDiffer_one": "{{count}} photo has different ratings, flags, labels, texts or locations in RapidRoom and {{app}}.",
       "valuesDiffer_other": "{{count}} photos have different ratings, flags, labels, texts or locations in RapidRoom and {{app}}.",
       "keepSyncedTooltip": "RapidRoom picks up changes to this catalog whenever Lightroom has it closed. With the RapidRAW plugin in Lightroom, changes made here go back to the catalog too."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: the photos were moved or deleted"
+      }
     }
   },
   "modals": {
@@ -1049,6 +1056,8 @@
         "enableAutoLensCorrection": "Use Auto lens correction by default"
       },
       "ffmpegDesc": "Decodes and encodes video and audio. RapidRoom ships its own copy.",
+      "renderScaleHalf": "0.50x (Half)",
+      "renderScaleNative": "1.0x (Native)",
       "restartRequired": "Restart RapidRoom to apply these changes."
     },
     "tagging": {

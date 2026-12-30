@@ -17,7 +17,7 @@ use tauri::{AppHandle, Emitter};
 
 const MAX_BATCH: usize = 1024;
 const MAX_TAG_BYTES: usize = 64 * 1024;
-static ACTION: Mutex<()> = Mutex::new(());
+pub(crate) static ACTION: Mutex<()> = Mutex::new(());
 static LAST_UNDO: Mutex<Option<BatchUndo>> = Mutex::new(None);
 #[derive(Clone, PartialEq)]
 pub(crate) struct Fields {

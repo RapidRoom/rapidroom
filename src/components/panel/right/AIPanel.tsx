@@ -58,6 +58,7 @@ import {
 } from './Masks';
 import { Mask, MaskType, SubMask, SubMaskMode, ToolType } from '../../../types/masks';
 import { formatMaskTypeName, getSubMaskName } from '../../../utils/maskNames';
+import { displaySubMaskName, storedMaskTypeName } from '../../../utils/rapidroom/maskDisplayName';
 import { Adjustments, AiPatch } from '../../../utils/adjustments';
 import { OPTION_SEPARATOR, Panel, type Option } from '../../../types/ui';
 import type { BrushSettings } from '../../../types/editor';
@@ -300,7 +301,7 @@ const CloneHealControls = ({
     if (count && container.name === t(patchNameKey(subMask.type), { count })) {
       updateContainer(container.id, { name: t(patchNameKey(type), { count }) });
     }
-    updateSubMask(subMask.id, { type, name: formatMaskTypeName(type) });
+    updateSubMask(subMask.id, { type, name: storedMaskTypeName(type) });
   };
 
   const modes = useMemo(
@@ -1454,7 +1455,7 @@ export default function AIPanel() {
                   const Icon = MASK_ICON_MAP[sm.type] || Circle;
                   return <Icon size={16} className={`shrink-0 ml-1 ${TEXT_COLOR_KEYS[TextColors.secondary]}`} />;
                 })()}
-                <span className="flex-1 truncate">{getSubMaskName(activeDragItem.item as SubMask)}</span>
+                <span className="flex-1 truncate">{displaySubMaskName(activeDragItem.item as SubMask)}</span>
               </Text>
             )}
             {activeDragItem.type === 'Creation' && (
@@ -2012,7 +2013,7 @@ function SubMaskRow({
         />
       ) : (
         <Text color={TextColors.primary} className="flex-1 truncate select-none">
-          {getSubMaskName(subMask)}
+          {displaySubMaskName(subMask)}
         </Text>
       )}
       <div className="flex opacity-0 group-hover:opacity-100 transition-opacity">
@@ -2221,7 +2222,7 @@ function SettingsPanel({
           isStandalone
             ? t('editor.ai.settings.selectionPropertiesTitle')
             : isComponentMode
-              ? t('editor.ai.settings.componentPropertiesTitle', { name: getSubMaskName(activeSubMask!) })
+              ? t('editor.ai.settings.componentPropertiesTitle', { name: displaySubMaskName(activeSubMask!) })
               : t('editor.ai.settings.selectionPropertiesTitle')
         }
         isOpen={collapsibleState.properties}

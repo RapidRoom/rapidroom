@@ -1,0 +1,69 @@
+// @vitest-environment jsdom
+import { act, createElement, useRef } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { toast } from 'react-toastify';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { mockCommand, resetTauriMock } from '../../test/tauriMock';
+import { useEditorStore } from '../../store/useEditorStore';
+import type { SelectedImage } from '../../types/editor';
+import { Invokes } from '../../types/invokes';
+import { INITIAL_ADJUSTMENTS } from '../../utils/adjustments';
+import { trackPhotoMove } from '../../utils/filterExitUndo';
+import { useImageLoader } from '../useImageLoader';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root;
+let fail: (error: string) => void;
+
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+async function load(path: string) {
+  useEditorStore.setState({ selectedImage: { path, isReady: false } as SelectedImage });
+  function Harness() {
+    useImageLoader(useRef(null));
+    return null;
+  }
+  root = createRoot(document.createElement('div'));
+  await act(async () => root.render(createElement(Harness)));
+  await settle();
+}
+
+beforeEach(() => {
+  resetTauriMock();
+  mockCommand('clear_session_caches', () => undefined);
+  mockCommand(Invokes.LoadMetadata, () => ({ adjustments: INITIAL_ADJUSTMENTS }));
+  mockCommand(Invokes.LoadImage, () => new Promise((_, reject) => (fail = reject)));
+  vi.spyOn(toast, 'error').mockImplementation(() => 'error');
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.restoreAllMocks();
+});
+
+it.each(['before', 'after'])(
+  'is quiet about a photo that the app moved, when the load fails %s the move ends',
+  async (when) => {
+    const path = `/photos/${when}.ARW`;
+    await load(path);
+    let moved!: (result: { moved: Record<string, string> }) => void;
+    const move = trackPhotoMove(new Promise<{ moved: Record<string, string> }>((resolve) => (moved = resolve)));
+    if (when === 'after') await act(async () => void moved({ moved: { [path]: '/dest/photo.ARW' } }));
+    await act(async () => fail('No such file or directory'));
+    await settle();
+    if (when === 'before') await act(async () => void moved({ moved: { [path]: '/dest/photo.ARW' } }));
+    await act(async () => void (await move));
+    await settle();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(useEditorStore.getState().selectedImage).toBeNull();
+  },
+);
+
+it('still shows a real load error', async () => {
+  await load('/photos/broken.ARW');
+  await act(async () => fail('Unsupported file'));
+  await settle();
+  expect(toast.error).toHaveBeenCalledWith('Failed to load image: Unsupported file');
+});

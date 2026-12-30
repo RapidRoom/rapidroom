@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Mask, SubMaskMode, type SubMask } from '../types/masks';
 import type { ImageDimensions } from '../hooks/useImageRenderSize';
 import type { Adjustments, AiPatch, Coord, MaskContainer } from './adjustments';
-import { formatMaskTypeName } from './maskNames';
+import { storedMaskTypeName } from './rapidroom/maskDisplayName';
 
 const AI_MASK_TYPES = new Set<string>([
   Mask.AiDepth,
@@ -158,7 +158,7 @@ export const createSubMask = (
     invert: false,
     opacity: 100,
     mode,
-    name: formatMaskTypeName(type),
+    name: storedMaskTypeName(type),
     type,
   };
 
@@ -245,8 +245,8 @@ export const changeBrushMode = (subMask: SubMask, type: Mask, adjustments: Adjus
     parameters.lines = parameters.lines.map((line: { flow?: number }) => ({ ...line, flow: line.flow ?? 100 }));
   }
   if (type === Mask.MatchBrush) Object.assign(parameters, matchBrushFrame(parameters.anchor ?? adjustments));
-  const hasDefaultName = subMask.name === formatMaskTypeName(subMask.type);
-  return { type, parameters, ...(hasDefaultName && { name: formatMaskTypeName(type) }) };
+  const hasDefaultName = subMask.name === storedMaskTypeName(subMask.type);
+  return { type, parameters, ...(hasDefaultName && { name: storedMaskTypeName(type) }) };
 };
 
 const OFF_CANVAS = -10000;

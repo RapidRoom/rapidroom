@@ -9,6 +9,7 @@ import { Invokes } from '../../types/invokes';
 import { EditedStatus, FlagStatus, type FilterCriteria, type ImageFile, type SortCriteria } from '../../types/library';
 import { LibraryViewMode } from '../../types/settings';
 import { keepLibraryMetadataWrites } from '../libraryMetadataWrites';
+import { dropWaitingSteps } from './waitingSteps';
 
 // #632: a slow folder lists its photos first and marks those whose rating, flag, label and
 // keywords were not read yet as `is_pending`. This module reads them, and holds back every action
@@ -133,6 +134,8 @@ const refuse = () => {
 };
 
 const startWaiting = (): WaitingAction => {
+  // It is not an undo step yet, and an undo pressed earlier must not drop it.
+  dropWaitingSteps();
   const action = { at: Date.now(), isDropped: false };
   waitingActions.push(action);
   return action;

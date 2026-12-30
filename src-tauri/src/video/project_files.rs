@@ -195,6 +195,7 @@ fn write_project(app_handle: &AppHandle, path: &Path, json: &[u8]) -> Result<(),
 }
 
 pub fn settle_writes<P: AsRef<Path>>(targets: &[P]) -> Result<(), String> {
+    crate::metadata::xmp::settle_writes(targets)?;
     let affected = |path: &Path| targets.iter().any(|target| path.starts_with(target));
     if WRITER.settle_within(SAVE_WAIT, affected) {
         Ok(())

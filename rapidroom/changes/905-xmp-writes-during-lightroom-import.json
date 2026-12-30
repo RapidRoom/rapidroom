@@ -1,0 +1,13 @@
+{
+  "id": "905-xmp-writes-during-lightroom-import",
+  "title": "Ratings changed during a Lightroom import reach the .xmp afterwards",
+  "category": "fix",
+  "landed": "2026-12-23",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "While a Lightroom import ran, .xmp updates of its photos were dropped and never made up for, also when the catalog did not stay linked. They now wait until the import is done. Photos of a linked catalog still get no .xmp from RapidRoom, on purpose: their changes go to Lightroom through the plug-in."
+}

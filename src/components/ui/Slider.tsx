@@ -847,7 +847,7 @@ const Slider = ({
       {isStringLabel && (
         <span
           aria-hidden={!isLabelHovered}
-          className={`col-start-1 row-start-1 text-sm font-medium text-text-primary select-none ${
+          className={`col-start-1 row-start-1 whitespace-nowrap text-sm font-medium text-text-primary select-none ${
             isCompact ? 'truncate ' : ''
           }${classic ? 'classic-slider-label ' : ''}transition-opacity duration-200 ease-in-out pointer-events-none ${
             isLabelHovered ? 'opacity-100' : 'opacity-0'

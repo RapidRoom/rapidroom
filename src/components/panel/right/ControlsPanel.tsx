@@ -37,7 +37,7 @@ import { useUIStore } from '../../../store/useUIStore';
 import { buildAutoAdjustModeOptions, useEditorActions } from '../../../hooks/useEditorActions';
 import { useWaveformControls } from '../../../hooks/useWaveformControls';
 import { useShortcut } from '../../../hooks/useShortcuts';
-import type { ParseKeys } from 'i18next';
+import i18n, { type ParseKeys } from 'i18next';
 import { useClassicVariant } from '../../../hooks/rapidroom/useClassicLook';
 
 type AdjustmentSectionName = 'basic' | 'curves' | 'color' | 'details' | 'effects';
@@ -52,9 +52,16 @@ function AdjustmentSectionContent(props: {
   return <AdjustmentSection {...props} adjustments={adjustments} />;
 }
 
+// The English title fits beside full-size buttons in a wide window; longer ones never do.
+const headerButtonClass = () =>
+  i18n.language && !i18n.language.startsWith('en')
+    ? 'p-1.5 not-first:-ml-1 rounded-full'
+    : 'p-2 max-[1599px]:p-1.5 max-[1599px]:not-first:-ml-1 rounded-full';
+
 export default function Controls() {
   const classic = useClassicVariant() !== null;
   const { t } = useTranslation();
+  const headerButton = headerButtonClass();
   const analyticsShortcut = useShortcut('toggle_analytics');
   const { showContextMenu } = useContextMenu();
   const { isResizingWaveform, onToggleWaveform, setActiveWaveformChannel, handleWaveformResize } =
@@ -245,7 +252,10 @@ export default function Controls() {
     <div className="flex flex-col h-full">
       <PanelHeader title={t('editor.adjustments.title')}>
         <button
-          className="p-2 rounded-full hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className={clsx(
+            headerButton,
+            'hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed transition-colors',
+          )}
           disabled={!selectedImage}
           onClick={() => handleAutoAdjustments()}
           onContextMenu={handleAutoAdjustContextMenu}
@@ -255,7 +265,8 @@ export default function Controls() {
         </button>
         <button
           className={clsx(
-            'p-2 rounded-full transition-colors',
+            headerButton,
+            'transition-colors',
             isWaveformVisible ? 'bg-surface hover:bg-card-active' : 'hover:bg-surface',
           )}
           onClick={onToggleWaveform}
@@ -265,7 +276,10 @@ export default function Controls() {
           <ChartArea size={18} />
         </button>
         <button
-          className="p-2 rounded-full hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className={clsx(
+            headerButton,
+            'hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed transition-colors',
+          )}
           disabled={!selectedImage}
           onClick={handleResetAdjustments}
           data-tooltip={t('editor.adjustments.tooltips.resetAdjustments')}

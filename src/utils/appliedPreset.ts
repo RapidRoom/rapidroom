@@ -174,10 +174,10 @@ function persistAppliedPreset(path: string, record: AppliedPreset | null, adjust
       if (!isPathInCardRoot(path, useLibraryStore.getState().cardBrowseRoot)) {
         await queuePhotoWrite(
           path,
-          async () => {
+          async (target) => {
             if (generations.get(path) !== generation) return;
             const warning = await invoke<string | null>('save_applied_preset', {
-              path,
+              path: target,
               record: saved,
               ...(saved?.stack ? { adjustments } : {}),
               ...batchesOf(adjustments, path),

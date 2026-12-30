@@ -1,0 +1,13 @@
+{
+  "id": "996-look-no-file",
+  "title": "Clicking through photos leaves no empty .rrdata files",
+  "category": "fix",
+  "landed": "2026-12-25",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Opening a photo in the editor could save that it has no preset, which made a file of 97 bytes without any edit. Nothing is written now when no file exists or the stored preset stays the same. Files written earlier are harmless and stay."
+}

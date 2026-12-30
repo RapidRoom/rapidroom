@@ -385,6 +385,7 @@
     "viewer": {
       "windowTitle": "RapidRoom-Betrachter"
     },
+    "changeSkippedLoading": "Das Foto wird noch geöffnet, daher wurde nichts geändert. Versuche es erneut, sobald es geladen ist.",
     "pasteSkippedLoading": "In das Foto, das noch geöffnet wird, wurde nicht eingefügt. Füge erneut ein, sobald es geladen ist.",
     "toasts": {
       "embeddedPreview": "RapidRoom konnte diese RAW-Datei nicht dekodieren, daher siehst und bearbeitest du die eingebettete JPEG-Vorschau der Kamera. Rechne mit geringerer Qualität und weniger Bearbeitungsspielraum als bei einem echten RAW."
@@ -474,7 +475,7 @@
     "selectPhoto": "Öffne ein Foto im Editor, um seinen Verlauf zu sehen.",
     "snapshotActions": "Schnappschuss-Aktionen",
     "snapshotName": "Name des Schnappschusses",
-    "snapshots": "Schnappschüsse",
+    "snapshots": "Snapshots",
     "steps": "Bearbeitungsschritte",
     "system": "System",
     "title": "Verlauf",
@@ -499,6 +500,7 @@
   "library": {
     "keywordListUnreadable": "Die Stichwortliste {{file}} kann nicht gelesen werden. Bis sie repariert ist, lassen sich Stichwörter nicht bearbeiten, Exporte erhalten keine Stichwörter und .xmp-Dateien werden nicht aktualisiert. Wird die Datei entfernt, werden alle privaten Stichwörter öffentlich.",
     "keywordPhotosSkipped": "Fotos, die noch das alte Stichwort „{{name}}“ haben: {{photos}}. Sie konnten nicht geändert werden, oder ihr Laufwerk ist nicht verbunden. Das alte Stichwort behält seine Einstellungen. Verbinde das Laufwerk und führe dann das alte Stichwort mit dem neuen zusammen, oder lösche es.",
+    "changedCopiesStay": "Nach dem Kopieren geändert, bleibt deshalb: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Aktuelle Filter als intelligentes Album speichern",
       "saveUnavailable": "Öffne einen Ordner, um seine aktuelle Ansicht als intelligentes Album zu speichern",
@@ -676,6 +678,11 @@
       "valuesDiffer_one": "{{count}} Foto hat in RapidRoom und {{app}} unterschiedliche Bewertungen, Markierungen, Farbmarkierungen, Texte oder Orte.",
       "valuesDiffer_other": "{{count}} Fotos haben in RapidRoom und {{app}} unterschiedliche Bewertungen, Markierungen, Farbmarkierungen, Texte oder Orte.",
       "keepSyncedTooltip": "RapidRoom übernimmt Änderungen an diesem Katalog, sobald Lightroom ihn geschlossen hat. Mit dem RapidRAW-Plug-in in Lightroom gehen Änderungen von hier auch zurück in den Katalog."
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: Die Fotos wurden verschoben oder gelöscht"
+      }
     }
   },
   "lightroomWorkspace": {
@@ -1140,6 +1147,8 @@
       },
       "highDpi": "High-DPI-Rendering",
       "ffmpegDesc": "Dekodiert und kodiert Video und Audio. RapidRoom bringt eine eigene Kopie mit.",
+      "renderScaleHalf": "0.50x (Halb)",
+      "renderScaleNative": "1.0x (Nativ)",
       "restartRequired": "Starte RapidRoom neu, um diese Änderungen zu übernehmen."
     },
     "tagging": {
@@ -1313,8 +1322,8 @@
   },
   "masks": {
     "types": {
-      "foreground": "Vordergrund",
-      "liquify": "Verflüssigen",
+      "foreground": "Vorder\u00adgrund",
+      "liquify": "Verflüs\u00adsigen",
       "pen": "Stift",
       "polygon": "Polygon",
       "retouch": "Retusche"

@@ -393,6 +393,7 @@
     "viewer": {
       "windowTitle": "Visualizador do RapidRoom"
     },
+    "changeSkippedLoading": "A foto ainda está sendo aberta, por isso nada foi alterado. Tente novamente depois que ela carregar.",
     "pasteSkippedLoading": "Nada foi colado na foto que ainda está sendo aberta. Cole novamente depois que ela carregar.",
     "toasts": {
       "embeddedPreview": "O RapidRoom não conseguiu decodificar este arquivo RAW, então você está vendo e editando a pré-visualização JPEG incorporada da câmera. Espere qualidade menor e menos margem de edição do que com um RAW real."
@@ -484,7 +485,7 @@
     "selectPhoto": "Abra uma foto no editor para ver o histórico dela.",
     "snapshotActions": "Ações do instantâneo",
     "snapshotName": "Nome do instantâneo",
-    "snapshots": "Instantâneos",
+    "snapshots": "Snapshots",
     "steps": "Etapas de edição",
     "system": "Sistema",
     "title": "Histórico",
@@ -511,11 +512,7 @@
   "library": {
     "keywordListUnreadable": "Não é possível ler a lista de palavras-chave {{file}}. Até que ela seja reparada, não é possível editar palavras-chave, as exportações não recebem palavras-chave e os arquivos .xmp não são atualizados. Remover o arquivo torna públicas todas as palavras-chave privadas.",
     "keywordPhotosSkipped": "Fotos que ainda têm a palavra-chave antiga “{{name}}”: {{photos}}. Não foi possível alterá-las, ou a unidade delas não está conectada. A palavra-chave antiga mantém suas configurações. Conecte a unidade e depois mescle a palavra-chave antiga com a nova, ou exclua-a.",
-    "navigator": {
-      "views": {
-        "recentlyAdded": "Recém-adicionadas"
-      }
-    },
+    "changedCopiesStay": "Alterado depois da cópia, por isso permanece: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Salvar os filtros atuais como álbum inteligente",
       "saveUnavailable": "Abra uma pasta para salvar a visualização atual como álbum inteligente",
@@ -710,6 +707,14 @@
     },
     "duplicates": {
       "photos_one": "{{count}} foto"
+    },
+    "navigator": {
+      "undo": {
+        "photosGone": "{{action}}: as fotos foram movidas ou eliminadas"
+      },
+      "views": {
+        "recentlyAdded": "Recém-adicionadas"
+      }
     }
   },
   "lightroomWorkspace": {
@@ -1176,6 +1181,8 @@
         "enableAutoLensCorrection": "Utilizar a correção automática da objetiva por predefinição"
       },
       "ffmpegDesc": "Decodifica e codifica vídeo e áudio. O RapidRoom inclui sua própria cópia.",
+      "renderScaleHalf": "0.50x (Metade)",
+      "renderScaleNative": "1.0x (Nativa)",
       "restartRequired": "Reinicie o RapidRoom para aplicar estas alterações."
     },
     "tagging": {
@@ -1358,8 +1365,8 @@
   },
   "masks": {
     "types": {
-      "depth": "Profundidade",
-      "luminance": "Luminância",
+      "depth": "Profundi\u00addade",
+      "luminance": "Lumi\u00adnância",
       "polygon": "Polígono"
     }
   },

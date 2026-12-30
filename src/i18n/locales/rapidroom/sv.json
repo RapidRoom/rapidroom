@@ -395,6 +395,7 @@
     "viewer": {
       "windowTitle": "RapidRoom Visning"
     },
+    "changeSkippedLoading": "Fotot öppnas fortfarande, så inget ändrades. Försök igen när det har lästs in.",
     "pasteSkippedLoading": "Inget klistrades in i fotot som fortfarande öppnas. Klistra in igen när det har lästs in.",
     "toasts": {
       "embeddedPreview": "RapidRoom kunde inte avkoda den här RAW-filen, så du ser och redigerar kamerans inbäddade JPEG-förhandsvisning. Räkna med lägre kvalitet och mindre redigeringsmarginal än med en riktig RAW-bild."
@@ -484,7 +485,7 @@
     "selectPhoto": "Öppna ett foto i redigeraren för att se dess historik.",
     "snapshotActions": "Åtgärder för ögonblicksbild",
     "snapshotName": "Ögonblicksbildens namn",
-    "snapshots": "Ögonblicksbilder",
+    "snapshots": "Snapshots",
     "steps": "Redigeringssteg",
     "system": "System",
     "title": "Historik",
@@ -509,6 +510,7 @@
   "library": {
     "keywordListUnreadable": "Nyckelordslistan {{file}} kan inte läsas. Tills den har reparerats kan nyckelord inte redigeras, exporter får inga nyckelord och .xmp-filer uppdateras inte. Om filen tas bort blir alla privata nyckelord offentliga.",
     "keywordPhotosSkipped": "Foton som fortfarande har det gamla nyckelordet ”{{name}}”: {{photos}}. De kunde inte ändras, eller så är deras enhet inte ansluten. Det gamla nyckelordet behåller sina inställningar. Anslut enheten och slå sedan ihop det gamla nyckelordet med det nya, eller radera det.",
+    "changedCopiesStay": "Ändrades efter kopieringen och blir därför kvar: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Spara aktuella filter som smart album",
       "saveUnavailable": "Öppna en mapp för att spara den aktuella vyn som smart album",
@@ -689,6 +691,9 @@
     "navigator": {
       "views": {
         "offline": "Frånkopplade"
+      },
+      "undo": {
+        "photosGone": "{{action}}: fotona har flyttats eller tagits bort"
       }
     },
     "duplicates": {
@@ -1154,6 +1159,8 @@
         "enableAutoLensCorrection": "Använd automatisk objektivkorrigering som standard"
       },
       "ffmpegDesc": "Avkodar och kodar video och ljud. RapidRoom har en egen kopia med sig.",
+      "renderScaleHalf": "0.50x (Halv)",
+      "renderScaleNative": "1.0x (Full)",
       "restartRequired": "Starta om RapidRoom för att tillämpa ändringarna."
     },
     "tagging": {
@@ -1335,7 +1342,7 @@
   "masks": {
     "types": {
       "polygon": "Polygon",
-      "quickEraser": "Snabbsudd",
+      "quickEraser": "Snabb\u00adsudd",
       "retouch": "Retusch"
     }
   },

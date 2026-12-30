@@ -92,6 +92,11 @@ impl CopiedFile {
     pub fn hash(&self) -> Option<blake3::Hash> {
         self.hash
     }
+
+    /// False for a shared stem sidecar that was already there.
+    pub(crate) fn is_new(&self) -> bool {
+        self.hash.is_some() || !self.stem_sidecar
+    }
 }
 
 const SIDECAR_EXTENSIONS: &[&str] = &["xmp", "acr", "dop", "pp3", "rrdata", "rrhistory", "rrexif"];

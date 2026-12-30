@@ -54,6 +54,7 @@ import Slider, { SliderChangeEvent } from '../ui/Slider';
 import { ThemeProps, THEMES, DEFAULT_THEME_ID } from '../../utils/themes';
 import { Theme } from '../../types/settings';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Invokes } from '../../types/invokes';
 import { type AppSettings } from '../../types/settings';
 import {
@@ -211,10 +212,10 @@ const mediumThumbnailResolutions: OptionItem<number>[] = [
   { value: 1920, label: '1920px' },
 ];
 
-const zoomMultiplierOptions: OptionItem<number>[] = [
-  { value: 1.0, label: '1.0x (Native)' },
+const zoomMultiplierOptions = (t: TFunction): OptionItem<number>[] => [
+  { value: 1.0, label: t('settings.processing.renderScaleNative') },
   { value: 0.75, label: '0.75x' },
-  { value: 0.5, label: '0.50x (Half)' },
+  { value: 0.5, label: t('settings.processing.renderScaleHalf') },
   { value: 0.25, label: '0.25x' },
 ];
 
@@ -1306,13 +1307,13 @@ export default function SettingsPanel({
                         </SettingItem>
 
                         <SettingItem
+                          inline
                           label={t('settings.general.writeJpegMetadata')}
                           description={t('settings.general.writeJpegMetadataDesc')}
                         >
                           <Switch
                             checked={appSettings?.writeJpegMetadata ?? false}
                             id="write-jpeg-metadata-toggle"
-                            label={t('settings.general.writeJpegMetadata')}
                             onChange={(checked) => onSettingsChange({ ...appSettings, writeJpegMetadata: checked })}
                           />
                         </SettingItem>
@@ -2085,7 +2086,7 @@ export default function SettingsPanel({
                                       onChange={(value) =>
                                         handleProcessingSettingChange('highResZoomMultiplier', value)
                                       }
-                                      options={zoomMultiplierOptions}
+                                      options={zoomMultiplierOptions(t)}
                                       value={processingSettings.highResZoomMultiplier}
                                       triggerClassName="bg-bg-primary"
                                     />

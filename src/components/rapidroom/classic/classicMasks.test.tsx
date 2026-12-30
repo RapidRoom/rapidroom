@@ -225,7 +225,9 @@ describe('menu: default look', () => {
     await mount('rapidroom', createElement(OpenMenu));
     await act(async () => container.querySelector('button')!.click());
     const menu = document.querySelector('[role="menu"]')!;
-    expect(menu.className).toBe('backdrop-blur-md rounded-lg shadow-xl bg-surface/95 p-2 w-max min-w-64 max-w-80');
+    expect(menu.className).toBe(
+      'backdrop-blur-md rounded-lg shadow-xl bg-surface/95 p-2 w-max min-w-64 max-w-80 max-h-[calc(100vh-20px)] overflow-y-auto custom-scrollbar',
+    );
     expect(classicMarks(menu.outerHTML)).toEqual([]);
   });
 });

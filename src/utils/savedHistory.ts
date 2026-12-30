@@ -266,7 +266,7 @@ export async function loadSavedHistory(path: string, options?: LoadSavedHistoryO
  * The Editor autosave for one photo: the sidecar plus its History when the History is loaded,
  * writable and its current step is the state being saved. Serialized when the save is queued.
  */
-export function editorDraftWrite(path: string, adjustments: Adjustments): () => Promise<unknown> {
+export function editorDraftWrite(path: string, adjustments: Adjustments): (target?: string) => Promise<unknown> {
   const saved = useSavedHistoryStore.getState();
   let history: SavedHistory | null = null;
   if (saved.path === path && saved.writable && useEditorStore.getState().selectedImage?.path === path) {
@@ -279,14 +279,15 @@ export function editorDraftWrite(path: string, adjustments: Adjustments): () => 
     history = serializeHistory(useEditorStore.getState(), useSavedHistoryStore.getState(), adjustments);
   }
   const record = { ...takeHistoryRecord(adjustments), ...batchesOf(adjustments, path) };
-  if (!history) return () => invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments, ...record });
+  if (!history)
+    return (target = path) => invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path: target, adjustments, ...record });
   const stepIds = history.steps.map((step) => step.id);
   const compacted = history.compactedSteps;
   useSavedHistoryStore.setState({ stepIds, compacted });
   const request = history;
-  return async () => {
+  return async (target = path) => {
     const result = await invoke<HistorySaveReport>(Invokes.SaveMetadataAndEditHistory, {
-      path,
+      path: target,
       adjustments,
       history: request,
       ...record,
