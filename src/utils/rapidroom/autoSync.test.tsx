@@ -258,6 +258,12 @@ it('an AI result that lands in a step already sent is taken back with it on ever
   expect([editor().history.length, disk[b].masks?.[0].subMasks[0].parameters]).toEqual([2, { maskDataBase64: 'sky' }]);
   await press('undo');
   expect([exposures(), disk[b].masks]).toEqual([[0, 1, 2], undefined]);
+  await press('redo');
+  expect([exposures(), disk[b].masks, disk[c].masks]).toEqual([
+    [5, 5, 5],
+    ...Array(2).fill(editor().adjustments.masks),
+  ]);
+  expect(toast.info).not.toHaveBeenCalled();
 });
 
 it.each(['at once', 'as an ordinary edit'])(

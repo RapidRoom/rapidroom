@@ -10,6 +10,7 @@ import { debouncedSetHistory, seedPersistedHistory, takeHistoryRecord, useEditor
 import { Invokes } from '../types/invokes';
 import { queuePhotoWrite } from './photoWriteQueue';
 import { batchesOf, markBatchEdit, setLoadedBatches, type BatchMark } from './autoSyncBatch';
+import { replaceStep } from './rapidroom/replaceStep';
 
 export const MAX_SNAPSHOTS = 20;
 const MAX_SNAPSHOT_NAME = 120;
@@ -384,7 +385,7 @@ export function landInAskingStep(before: Adjustments, subMaskIds: string[]): boo
   });
   if (!isAskedHere) return false;
   debouncedSetHistory.cancel();
-  batchesOf(before, selectedImage?.path).batches?.forEach((mark) => markBatchEdit(adjustments, mark));
+  replaceStep(selectedImage?.path, before, adjustments);
   useEditorStore.setState(({ historyDetails, historyLabels, historySteps }) => ({
     history: [...history.slice(0, historyIndex), adjustments],
     historyDetails: historyDetails.slice(0, historyIndex + 1),

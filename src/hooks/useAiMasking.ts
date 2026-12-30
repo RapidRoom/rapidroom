@@ -13,6 +13,7 @@ import { sameAdjustmentValue } from '../utils/editHistory';
 import { prepareEditorDraftsForBatch } from '../utils/editorAutosave';
 import { followPhoto, queuePhotosWrite } from '../utils/photoWriteQueue';
 import { beginAiCompletion, landInAskingStep } from '../utils/savedHistory';
+import { replaceStep } from '../utils/rapidroom/replaceStep';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { Invokes } from '../types/invokes';
 import { findStampSource, photoEditorImage, prepareClipMaps, videoKind } from '../store/videoIntegration';
@@ -71,13 +72,13 @@ const landInUndoneSteps = (
   isAsked: (container: Container) => boolean,
   update: (container: Container) => Container,
 ) => {
-  const { adjustments, history, historyIndex } = useEditorStore.getState();
+  const { adjustments, history, historyIndex, selectedImage } = useEditorStore.getState();
   if (adjustments[key]?.some(isAsked)) return;
   useEditorStore.setState({
     history: history.map((step, index) => {
       if (index <= historyIndex || !step) return step;
       const containers = updateWhere<Container>(step[key], isAsked, update);
-      return containers === step[key] ? step : { ...step, [key]: containers };
+      return containers === step[key] ? step : replaceStep(selectedImage?.path, step, { ...step, [key]: containers });
     }),
   });
 };

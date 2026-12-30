@@ -1,0 +1,13 @@
+{
+  "id": "redo-keeps-styles-1097",
+  "title": "Redo after an AI mask keeps the applied Styles, video looks keep their framing",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Redo after undoing a running AI mask keeps the list of applied Styles and the photo's part in a Library batch. A video look made in this version keeps its lens framing after the project was saved in 2.8. Both faults came in after 2.8.0 and were never in a release."
+}
