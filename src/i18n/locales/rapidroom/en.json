@@ -1071,6 +1071,9 @@
         "cloud": {
           "unavailableDesc": "Choose Built-in CPU or AI Connector to continue. Cloud sign-in is disabled in RapidRoom.",
           "unavailableTitle": "Cloud sign-in is unavailable"
+        },
+        "cpu": {
+          "objectRemovalDesc": "Quick Erase and basic inpainting also remove shadows and reflections and rebuild a more realistic background. Downloads 2.7 GB on first use and works best with 8 GB or more of graphics memory. The model's licence (CreativeML Open RAIL++-M) forbids some uses."
         }
       },
       "preprocessing": {
@@ -1095,7 +1098,10 @@
     },
     "thanks": {
       "list": {
-        "u2net": "For providing the robust architecture used for the AI sky and foreground detection capabilities."
+        "u2net": "For providing the robust architecture used for the AI sky and foreground detection capabilities.",
+        "efficientsam3": "For the efficient segmentation model built on Meta's SAM 3 that powers the AI sky, face and text masks. Parts are under Meta's SAM License, which limits some uses.",
+        "osor": "For the one-step SDXL model behind AI Object Removal (CreativeML Open RAIL++-M, which forbids some uses).",
+        "clip": "For the model behind keyword suggestions, library text search and Find similar (MIT)."
       }
     },
     "view": {

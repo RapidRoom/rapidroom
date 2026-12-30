@@ -1161,6 +1161,9 @@
         "cloud": {
           "unavailableDesc": "Wähle „Integriert“ (CPU) oder AI Connector, um fortzufahren. Die Cloud-Anmeldung ist in RapidRoom deaktiviert.",
           "unavailableTitle": "Cloud-Anmeldung nicht verfügbar"
+        },
+        "cpu": {
+          "objectRemovalDesc": "Schnelles Löschen und einfaches Reparieren entfernen auch Schatten und Spiegelungen und bauen einen realistischeren Hintergrund auf. Lädt bei der ersten Nutzung 2,7 GB herunter und läuft am besten mit mindestens 8 GB Grafikspeicher. Die Lizenz des Modells (CreativeML Open RAIL++-M) verbietet manche Nutzungen."
         }
       },
       "preprocessing": {
@@ -1186,7 +1189,10 @@
     },
     "thanks": {
       "list": {
-        "u2net": "Für die Architektur zur Erkennung von Himmel und Vordergrund."
+        "u2net": "Für die Architektur zur Erkennung von Himmel und Vordergrund.",
+        "efficientsam3": "Für das effiziente, auf Metas SAM 3 aufbauende Segmentierungsmodell der KI-Masken für Himmel, Gesicht und Text. Teile davon stehen unter Metas SAM License, die manche Nutzungen einschränkt.",
+        "osor": "Für das SDXL-Einschrittmodell hinter der KI-Objektentfernung (CreativeML Open RAIL++-M, die manche Nutzungen verbietet).",
+        "clip": "Für das Modell hinter den Stichwortvorschlägen, der Textsuche in der Bibliothek und „Ähnliche finden“ (MIT)."
       }
     },
     "view": {

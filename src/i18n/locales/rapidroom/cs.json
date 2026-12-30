@@ -1230,6 +1230,9 @@
         "cloud": {
           "unavailableDesc": "Chcete-li pokračovat, zvolte Vestavěné CPU nebo AI konektor. Přihlášení do cloudu je v RapidRoom vypnuté.",
           "unavailableTitle": "Přihlášení do cloudu není k dispozici"
+        },
+        "cpu": {
+          "objectRemovalDesc": "Rychlé vymazání a základní retuš odstraní i stíny a odrazy a vytvoří realističtější pozadí. Při prvním použití stáhne 2,7 GB a nejlépe funguje s alespoň 8 GB grafické paměti. Licence modelu (CreativeML Open RAIL++-M) některá použití zakazuje."
         }
       },
       "preprocessing": {
@@ -1261,7 +1264,10 @@
     },
     "thanks": {
       "list": {
-        "u2net": "Pro zajištění robustní architektury používané pro schopnosti detekce oblohy a popředí AI."
+        "u2net": "Pro zajištění robustní architektury používané pro schopnosti detekce oblohy a popředí AI.",
+        "efficientsam3": "Za efektivní segmentační model postavený na SAM 3 od společnosti Meta, který pohání AI masky oblohy, obličeje a textu. Části podléhají licenci SAM společnosti Meta, která omezuje některá použití.",
+        "osor": "Za jednokrokový model SDXL, na kterém stojí odstranění objektů pomocí AI (CreativeML Open RAIL++-M, která některá použití zakazuje).",
+        "clip": "Za model, na kterém stojí návrhy klíčových slov, textové vyhledávání v knihovně a funkce „Najít podobné“ (MIT)."
       }
     },
     "view": {

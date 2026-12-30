@@ -1,0 +1,14 @@
+{
+  "id": "model-licence-notices",
+  "title": "Ship licence notices for the AI models, including Meta's SAM License",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "The licences of the AI models now come with the app. Some of them limit what the models may be used for, including the sky, face and text masks and AI object removal.",
+  "notes": "The packages carry Meta's SAM License, a notice for EfficientSAM3, one notice for the other downloaded models and the GPL-3.0 text. Settings, the README and the object removal download text say which models limit their use. No model files are bundled."
+}

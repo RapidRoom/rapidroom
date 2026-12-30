@@ -1173,6 +1173,9 @@
         "cloud": {
           "unavailableDesc": "Kies ‘Ingebouwd’ (CPU) of ‘AI-verbinding’ om door te gaan. Inloggen bij de cloud is uitgeschakeld in RapidRoom.",
           "unavailableTitle": "Inloggen bij de cloud is niet beschikbaar"
+        },
+        "cpu": {
+          "objectRemovalDesc": "Snel wissen en basis inpainting verwijderen ook schaduwen en weerspiegelingen en bouwen een realistischere achtergrond op. Downloadt 2,7 GB bij het eerste gebruik en werkt het best met minstens 8 GB grafisch geheugen. De licentie van het model (CreativeML Open RAIL++-M) verbiedt sommige toepassingen."
         }
       },
       "preprocessing": {
@@ -1197,7 +1200,10 @@
     },
     "thanks": {
       "list": {
-        "u2net": "Voor het leveren van de robuuste architectuur die wordt gebruikt voor de AI-lucht- en voorgronddetectiemogelijkheden."
+        "u2net": "Voor het leveren van de robuuste architectuur die wordt gebruikt voor de AI-lucht- en voorgronddetectiemogelijkheden.",
+        "efficientsam3": "Voor het efficiënte, op Meta's SAM 3 gebouwde segmentatiemodel dat de AI-maskers voor lucht, gezicht en tekst aandrijft. Delen vallen onder Meta's SAM License, die sommige toepassingen beperkt.",
+        "osor": "Voor het SDXL-model in één stap achter de AI-objectverwijdering (CreativeML Open RAIL++-M, die sommige toepassingen verbiedt).",
+        "clip": "Voor het model achter de trefwoordsuggesties, tekstzoeken in de bibliotheek en ‘Vergelijkbare zoeken’ (MIT)."
       }
     },
     "view": {

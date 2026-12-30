@@ -115,4 +115,6 @@ RapidRoom exists because of RapidRAW. If you find it useful, please support Cybe
 
 [AGPL-3.0](../LICENSE), the same as RapidRAW.
 
+The AI models are separate downloads with their own licences, some of which limit how they may be used. They are listed in [`src-tauri/resources/licenses/`](../src-tauri/resources/licenses/) and are not covered by RapidRoom's AGPL.
+
 <sub>RapidRoom is an independent community project, not affiliated with or endorsed by CyberTimon or the RapidRAW project. Please report RapidRoom bugs here, not upstream.</sub>

@@ -66,6 +66,7 @@ Every line RapidRoom adds inside a file shared with upstream makes the next upst
 - **Don't post anything outside this repo:** no upstream PRs, comments on other repos, or forks. The maintainers decide that.
 - **Don't modify or reuse `public/splash-rapidroom.jpg`.** It is all rights reserved; see its `.license` file.
 - **Don't change the app identifier** (`io.github.CyberTimon.RapidRAW` in `tauri.conf.json`). It keeps existing users' settings.
+- **Don't bundle model weights in packages.** A new model needs its licence and notice in `src-tauri/resources/licenses/`.
 - **Don't add new network connections or telemetry** without an issue labelled `network-privacy` and a maintainer's OK.
 - **Don't pipe RapidRAW's CLI output through `head`**, and don't call it with unknown flags. RapidRAW has no `--help`; unknown arguments open the GUI.
 
