@@ -90,7 +90,10 @@ fn the_card_stays_unless_every_photo_arrived_and_nothing_else_needs_it() {
     };
     let library = "/home/me/Pictures";
     assert_eq!(ask(library, imported(2, 0), Some(&card), 1), Ok(()));
-    assert_eq!(ask("/home/me/nas/in", imported(2, 0), Some(&card), 1), Ok(()));
+    assert_eq!(
+        ask("/home/me/nas/in", imported(2, 0), Some(&card), 1),
+        Ok(())
+    );
     // One failed, or one was never reached.
     assert_eq!(
         ask(library, imported(1, 1), Some(&card), 1),
@@ -104,10 +107,7 @@ fn the_card_stays_unless_every_photo_arrived_and_nothing_else_needs_it() {
         ask(library, imported(2, 0), Some(&card), 2),
         Err(Kept::OtherImport)
     );
-    assert_eq!(
-        ask(library, imported(2, 0), None, 1),
-        Err(Kept::Changed)
-    );
+    assert_eq!(ask(library, imported(2, 0), None, 1), Err(Kept::Changed));
     assert_eq!(
         ask("/run/media/me/SONY/backup", imported(2, 0), Some(&card), 1),
         Err(Kept::WroteToIt)

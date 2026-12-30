@@ -359,8 +359,7 @@ mod system {
                         .into_iter()
                         .map(path_from)
                         .collect(),
-                    removable: flag(properties, "Removable")
-                        || flag(properties, "MediaRemovable"),
+                    removable: flag(properties, "Removable") || flag(properties, "MediaRemovable"),
                     ejectable: flag(properties, "Ejectable"),
                     system: flag(Some(block), "HintSystem"),
                     drive,
