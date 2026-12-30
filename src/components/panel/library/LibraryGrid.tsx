@@ -14,6 +14,7 @@ import { useAspectRatioMap } from '../../../hooks/useAspectRatioMap';
 import { useClassicVariant } from '../../../hooks/rapidroom/useClassicLook';
 import { countDateMismatches, useFolderDateStore } from '../../../utils/folderDates';
 import { followScrollBehavior } from '../../../utils/rapidroom/followScrollBehavior';
+import { useGridPlace } from '../../../hooks/rapidroom/useGridPlace';
 
 const NO_COUNTS: Record<string, number> = {};
 
@@ -508,6 +509,17 @@ export default function LibraryGrid(props: any) {
     [gridData, itemActionsHeight],
   );
 
+  const isJustifiedGrid = thumbnailAspectRatio === ThumbnailAspectRatio.Justified && !gridData?.isListView;
+  const { listHeight, trackScroll } = useGridPlace({
+    element: listHandle?.element ?? null,
+    rows: gridData?.rows ?? null,
+    getRowHeight: getItemSize,
+    layout: gridData ? `${gridData.isListView} ${gridData.rowHeight} ${isJustifiedGrid && thumbnailSize}` : '',
+    ratios: ratioMapVersion,
+    height: gridSize.height,
+    activePath,
+  });
+
   const prevActivePath = useRef<string | null>(null);
   const prevDisplayMode = useRef<LibraryDisplayMode | null>(null);
   const prevListElement = useRef<HTMLElement | null>(null);
@@ -677,11 +689,17 @@ export default function LibraryGrid(props: any) {
             listRef={setListHandle}
             rowCount={gridData.rows.length}
             rowHeight={getItemSize}
-            onScroll={(e: React.UIEvent<HTMLElement>) => setLibrary({ libraryScrollTop: e.currentTarget.scrollTop })}
+            onScroll={(e: React.UIEvent<HTMLElement>) => {
+              trackScroll(e);
+              setLibrary({ libraryScrollTop: e.currentTarget.scrollTop });
+            }}
             className="custom-scrollbar"
             rowComponent={ListRow}
             rowProps={memoizedRowProps}
-          />
+          >
+            {/* The list only estimates its height from the rows above. This gives it the real one. */}
+            <div aria-hidden className="absolute top-0 w-px pointer-events-none" style={{ height: listHeight }} />
+          </List>
         </div>
       </div>
     </div>
