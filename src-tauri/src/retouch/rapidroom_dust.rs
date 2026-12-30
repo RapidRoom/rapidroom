@@ -149,13 +149,11 @@ impl Plane {
     /// About a Gaussian blur, in the same time for every size.
     fn spread(&self, sigma: f32) -> Self {
         let radius = ((4.0 * sigma * sigma + 1.0).sqrt() / 2.0).round().max(1.0) as usize;
-        (0..3).fold(self.boxed_across(radius), |plane, pass| match pass {
-            2 => plane,
-            _ => plane.boxed_across(radius),
-        })
+        let once = self.boxed(radius);
+        once.boxed(radius).boxed(radius)
     }
 
-    fn boxed_across(&self, radius: usize) -> Self {
+    fn boxed(&self, radius: usize) -> Self {
         self.boxed_rows(radius).turned().boxed_rows(radius).turned()
     }
 

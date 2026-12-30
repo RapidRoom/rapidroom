@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use image::{DynamicImage, GenericImageView, GrayImage, Luma};
 use rawler::Orientation;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, State, Webview, ipc::JavaScriptChannelId};
 
@@ -436,7 +436,7 @@ pub async fn find_dust_spots(
     .map_err(|e| e.to_string())
 }
 
-#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DustReport {
     photos: usize,
