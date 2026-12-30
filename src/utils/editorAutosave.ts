@@ -47,7 +47,8 @@ export function markEditorDraftPersisted(path: string, adjustments: Adjustments)
 
 useEditorStore.subscribe((state, prev) => {
   const image = state.selectedImage;
-  if (!image?.isReady) return;
+  // Whoever loads a photo's recipe marks it as clean. By now, the editor can show an edit made while the photo decoded.
+  if (!image?.isReady || loadedRecipePath() === image.path) return;
   if (image.path !== prev.selectedImage?.path || !prev.selectedImage?.isReady) {
     cleanEditorDraft = { path: image.path, adjustments: state.adjustments };
   }
