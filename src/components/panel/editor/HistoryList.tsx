@@ -2,7 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { Camera, Trash2 } from 'lucide-react';
 import { ToolbarMenuItem } from './ToolbarMenu';
 import { useContextMenu } from '../../../context/ContextMenuContext';
-import { clearPersistedHistory, prefetchHistoryEntry, useEditorStore } from '../../../store/useEditorStore';
+import { useHistoryHoverPreview } from '../../../hooks/rapidroom/useHistoryHoverPreview';
+import { clearPersistedHistory, useEditorStore } from '../../../store/useEditorStore';
 import { createSnapshot } from '../../../store/useSnapshotStore';
 import { useUIStore } from '../../../store/useUIStore';
 import { clearProjectHistory, useHistoryList, useVideoKind } from '../../../store/videoIntegration';
@@ -21,6 +22,7 @@ export default function HistoryList() {
   const path = useEditorStore((state) => state.selectedImage?.path);
   const kind = useVideoKind();
   const isPhoto = kind === 'none';
+  const preview = useHistoryHoverPreview();
 
   const clearOption = (message: string, onConfirm: () => void): Option => ({
     label: t('editor.history.clear'),
@@ -84,7 +86,10 @@ export default function HistoryList() {
             label={label || t('editor.history.initial')}
             onClick={() => history.goTo(index)}
             onContextMenu={(event) => handleContextMenu(event, index)}
-            onMouseEnter={isPhoto ? () => prefetchHistoryEntry(index) : undefined}
+            onMouseEnter={isPhoto ? () => preview.show(index) : undefined}
+            onMouseLeave={preview.leave}
+            onFocus={isPhoto ? () => preview.show(index) : undefined}
+            onBlur={preview.leave}
             onKeyDown={blurOnKey}
             tooltip={label}
             wrap

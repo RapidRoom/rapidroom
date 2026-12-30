@@ -1,0 +1,15 @@
+{
+  "id": "history-hover-preview",
+  "title": "Point at a History step to see the photo at that step",
+  "category": "feature",
+  "landed": "2026-12-29",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "Point at a History step (or tab to it) to see the photo at that step before you go back to it.",
+  "notes": "Uses the same preview as presets and snapshots: nothing is saved and no history step is made. Like a snapshot preview, it keeps the current crop, rotation and lens framing, so a step that only changed those looks the same until you click it. Video history is unchanged."
+}
