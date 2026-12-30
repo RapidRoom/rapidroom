@@ -6,6 +6,7 @@ pub mod lightroom;
 pub mod linked;
 mod lua;
 mod rapidroom_develop;
+mod rapidroom_folders;
 mod smart;
 
 use crate::metadata::xmp::label_colour;
@@ -62,6 +63,9 @@ impl SourceApp {
             SourceApp::CaptureOne => captureone::read(path),
         }?;
         source.settle_labels();
+        if let Some(chosen) = crate::catalog::index::current_settings().lightroom_path_mappings {
+            rapidroom_folders::relocate(&mut source, &chosen);
+        }
         Ok(source)
     }
 
@@ -86,6 +90,9 @@ pub struct ImportSource {
     pub warnings: Vec<String>,
     #[serde(skip)]
     pub develop: Option<rapidroom_develop::DevelopCatalog>,
+    /// The path of a root in the catalog, by its key, where it differs from `SourceRoot::path`.
+    #[serde(skip)]
+    pub catalog_paths: HashMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]

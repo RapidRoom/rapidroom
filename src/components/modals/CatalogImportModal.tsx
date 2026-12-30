@@ -13,6 +13,7 @@ import { Invokes } from '../../types/invokes';
 import { CatalogApp, CatalogPreview } from '../../types/organize';
 import { noteUserImport, openCatalogImport, useOrganizeStore } from '../../store/useOrganizeStore';
 import LibraryModalFrame from './LibraryModalFrame';
+import CatalogFolders, { type CatalogFolder } from '../rapidroom/CatalogFolders';
 import ImportValueChoice from '../rapidroom/ImportValueChoice';
 import { stopImportCount, useImportConflicts } from '../../hooks/rapidroom/useImportConflicts';
 
@@ -223,6 +224,12 @@ export default function CatalogImportModal() {
                 </Text>
               )}
             </div>
+
+            <CatalogFolders
+              disabled={phase === 'starting'}
+              folders={(preview?.folders as Array<CatalogFolder> | undefined) ?? []}
+              onRelinked={() => target && setOrganize({ catalogImport: { ...target } })}
+            />
 
             <ImportValueChoice
               appName={APP_NAMES[app]}

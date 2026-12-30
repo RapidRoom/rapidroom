@@ -78,6 +78,7 @@ pub struct Preview {
     pub updates: usize,
     pub linked: bool,
     pub warnings: Vec<String>,
+    pub folders: Vec<super::rapidroom_folders::CatalogFolder>,
 }
 
 fn is_zero(value: &u8) -> bool {
@@ -1217,6 +1218,7 @@ pub fn preview(app: SourceApp, path: &Path) -> Result<Preview, String> {
         updates,
         linked: linked::is_linked(path),
         warnings: source.warnings.clone(),
+        folders: super::rapidroom_folders::to_relink(&source),
     };
     rapidroom_keep::remember(app, path, source);
     Ok(preview)
