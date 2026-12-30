@@ -1,0 +1,14 @@
+{
+  "id": "permanent-delete-ignores-enter",
+  "title": "Enter no longer confirms a permanent delete",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["CyberTimon", "yojen7"],
+  "source": "CyberTimon/RapidRAW@6be43a5fd (this part was lost in our sync)",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/6be43a5fdbd582543abc368ac3a22e04caae6ed3"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "When the trash refuses a photo, deleting it for good now takes a click, or Tab to the button and Enter. Before, a second or held Enter was enough.",
+  "notes": "The dialog appears when the trash refuses photos, for example on a network share without one. It also serves folders and undoing a copy. Cancel has the focus in it. Upstream's version still confirms when the trash answers within 0.3 seconds, because the old button keeps the focus; ours does not. Deleting all edits in Settings asks the same way, and a dialog that is closing no longer takes a second press."
+}
