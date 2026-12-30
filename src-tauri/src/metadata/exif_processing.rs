@@ -588,6 +588,10 @@ mod readonly_query_tests;
 #[path = "rapidroom_exif_processing_ranged_container_tests.rs"]
 mod ranged_container_tests;
 
+#[cfg(all(test, unix))]
+#[path = "rapidroom_exif_processing_large_tiff_tests.rs"]
+mod large_tiff_tests;
+
 #[cfg(test)]
 #[path = "rapidroom_exif_processing_panasonic_lens_type_tests.rs"]
 mod panasonic_lens_type_tests;

@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "rapidroom_tiff_header.rs"]
+mod tiff_header;
+
 pub fn parse_capture_offset(value: &str) -> Option<FixedOffset> {
     let value = clean_creation_datetime_str(value);
     if value == "Z" {
@@ -41,18 +44,30 @@ pub fn creation_datetime_with_offset(
         .unwrap_or_else(|| creation_datetime_to_utc(dt))
 }
 
-/// `read_exif` over any byte source: a TIFF is tried on growing prefixes
-/// before the whole file is read.
+/// `read_exif` over any byte source: a TIFF is tried on growing prefixes, and one
+/// with fields further into the file from a copy of its directories alone.
 pub fn read_exif_in<B: RawBytes + ?Sized>(file_bytes: &B) -> Option<Exif> {
+    const FIRST_PREFIX: u64 = 64 * 1024;
+    const LONGEST_PREFIX: u64 = 16 * 1024 * 1024;
     let exifreader = exif::Reader::new();
     if is_tiff(&file_bytes.range(0, file_bytes.len().min(4))?) {
-        let mut len = 64 * 1024;
-        while len < file_bytes.len() && len <= 16 * 1024 * 1024 {
-            if let Ok(exif) = exifreader.read_raw(file_bytes.range(0, len)?.into_owned()) {
-                return Some(exif);
-            }
+        let read_prefix = |len| {
+            exifreader
+                .read_raw(file_bytes.range(0, len)?.into_owned())
+                .ok()
+        };
+        let mut len = FIRST_PREFIX;
+        if let Some(exif) = read_prefix(len.min(file_bytes.len())) {
+            return Some(exif);
+        }
+        let (header, end) = tiff_header::copy_header(file_bytes)?;
+        if end > LONGEST_PREFIX {
+            return exifreader.read_raw(header).ok();
+        }
+        while len < end {
             len *= 4;
         }
+        return read_prefix(len.min(file_bytes.len()));
     }
     exifreader
         // Through a reader, so a JPEG, HEIF or non-TIFF raw on a network share is
