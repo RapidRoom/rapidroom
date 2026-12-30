@@ -808,6 +808,11 @@ pub fn modified_secs(metadata: std::io::Result<fs::Metadata>, path: &Path) -> u6
         .map_or(0, |d| d.as_secs())
 }
 
+/// Raise this when a value that a stored listing keeps is worked out differently: rating, flag, texts,
+/// `edited`, `thumb_key`. Unchanged photos keep their old value until then. The app version is not in
+/// the key, because every update would read all sidecars and raw headers of the library again (#1071).
+const LISTED_VALUES: u32 = 1;
+
 pub struct ListingContext {
     pub settings: AppSettings,
     pub key: String,
@@ -833,7 +838,7 @@ impl ListingContext {
         let videos_supported = crate::video::libav::get().is_some();
         let presets = presets_stamp(&settings);
         let key_source = serde_json::json!([
-            env!("CARGO_PKG_VERSION"),
+            LISTED_VALUES,
             index::schema::SCHEMA_VERSION,
             resolve_tonemapper_override(&settings, true),
             resolve_tonemapper_override(&settings, false),
@@ -2427,6 +2432,9 @@ mod no_lock_files_tests;
 #[cfg(test)]
 #[path = "rapidroom_listing_outside_tests.rs"]
 mod outside_tests;
+#[cfg(test)]
+#[path = "rapidroom_listing_stored_values_tests.rs"]
+mod stored_values_tests;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "rapidroom_listing_unmounted_tests.rs"]
 mod unmounted_tests;

@@ -184,7 +184,7 @@ impl ServerHandler for McpServer {
 
     fn get_info(&self) -> ServerInfo {
         ServerInfo::new(ServerCapabilities::builder().enable_tools().enable_resources().build())
-            .with_server_info(Implementation::new("RapidRAW", env!("CARGO_PKG_VERSION")))
+            .with_server_info(Implementation::new("RapidRAW", self.app_handle.package_info().version.to_string()))
             .with_instructions(
                 format!("Use imagePath explicitly on every RapidRAW operation. Mutations return an editRevision; pass it back as expectedRevision to avoid overwriting newer edits. {}", crate::app::assistant_text::POLICY),
             )
