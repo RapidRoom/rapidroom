@@ -1,0 +1,14 @@
+{
+  "id": "offline-model-list",
+  "title": "Bring the offline model list up to date with the models the app downloads",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "The guide and helper for preparing AI models before working offline list the current models again.",
+  "notes": "Removes U2Net, SkySeg and MoGe and adds the models that replaced or joined them; video and object removal models are optional. A test fails when the application's file names or checksums and the list differ. The current list was not rehearsed offline in the installed app."
+}

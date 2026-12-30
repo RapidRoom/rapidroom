@@ -13,34 +13,57 @@ downloads finish. Alternatively, obtain a trusted copy of a compatible cache fro
 another installation. Keep the original filenames and respect each model's
 licence. This helper does not obtain or distribute weights.
 
-The included [registry](models/offline-registry.json) lists 14 assets totalling
-1,683,091,692 bytes (about 1.57 GiB), including optional Relight normals and the
-optional Okeinla denoise model:
+The included [registry](models/offline-registry.json) lists the model files the
+Linux app downloads: 35 files, 5,898,095,220 bytes (about 5.49 GiB) in all.
 
-| Feature                           | Files                                                 |
-| --------------------------------- | ----------------------------------------------------- |
-| Subject selection and local masks | SAM encoder/decoder, U2Net, SkySeg, Depth Anything V2 |
-| Keywords                          | CLIP model and tokenizer                              |
-| Remove                            | LaMa                                                  |
-| Relight normals                   | MoGe                                                  |
-| Denoise                           | NIND, Fast, Best, Sharpen                             |
-| Denoise, optional                 | Okeinla 1.1 (117,179,233 bytes, GPL-3.0)              |
+A check needs these, about 2 GiB:
 
-Okeinla is marked `"optional": true`. A missing optional file does not make a
-check fail, and `--prepare` copies it only when the source directory has it. The
-app downloads it only after you agree in the Denoise dialog; to use it offline,
-download it there once while connected, or copy `okeinla-1.1-model_bayer.onnx`
-(the `onnx/model_bayer.onnx` file of the pinned Hugging Face revision, renamed)
-into the cache with `--prepare`.
+| Feature                     | Files                                                  |
+| --------------------------- | ------------------------------------------------------ |
+| Subject mask                | SAM ViT-B encoder and decoder                          |
+| Foreground mask             | BiRefNet                                               |
+| Sky, text and face masks    | EfficientSAM3, two prompt files, MediaPipe (two files) |
+| Depth mask                  | Depth Anything V2 Small                                |
+| Keywords and library search | CLIP model and tokenizer (also used by text masks)     |
+| Remove                      | LaMa                                                   |
+| Relight and Ken Burns depth | Depth Anything 3                                       |
+| RapidRes upscaling          | SPAN                                                   |
+| Shake Reduction             | FFTformer, at least one of its two files               |
+| Denoise                     | NIND, Fast, Best, Sharpen                              |
 
-Thirteen ONNX checksums match the application pins at the registry's source commit
-(Okeinla's was added later, with #627).
-The tokenizer checksum records the compatible file used in an installed-app
-offline rehearsal; the application itself currently checks only that it exists.
-A mismatch needs investigation: do not replace registry hashes merely to make a
-check pass. Model updates may require the registry from your app's version.
-The registry contains no runtime libraries; install a working RapidRoom build
-before leaving.
+The rest are marked `"optional": true`. A missing optional file does not make a
+check fail, and `--prepare` copies it only when the source directory has it. If
+you need one of these features offline, look for its files in the check output:
+
+| Optional feature      | Files                   | Size     |
+| --------------------- | ----------------------- | -------- |
+| AI Object Removal     | `osor-sdxl/`            | 2.55 GiB |
+| Video captions        | `parakeet-tdt-0.6b-v3/` | 640 MiB  |
+| Voice separation      | `deepfilternet3/`       | 8 MiB    |
+| Instrument separation | `htdemucs/`             | 163 MiB  |
+| Okeinla denoise       | one file                | 112 MiB  |
+
+Shake Reduction uses the 16-bit file (`…_fp16_v2.onnx`) when AI GPU acceleration
+is on and the graphics card supports it, and the other one otherwise, including
+after the GPU has failed. The app downloads only the one it needs; keep both if
+you can.
+
+A `--source-dir` must use the same subfolders as a model cache. The AI Object
+Removal models download the first time you use it with both it and AI GPU
+acceleration turned on in Settings, and Okeinla after you agree in the Denoise
+dialog, so use them once while connected. You can also copy
+`okeinla-1.1-model_bayer.onnx` (the `onnx/model_bayer.onnx` file of the pinned
+Hugging Face revision, renamed) into the cache with `--prepare`.
+
+Every checksum except the tokenizer's is one the application itself checks. The
+tokenizer checksum records the file the application downloaded when the list was
+made; the application checks only that it exists. A test
+([offline-registry.test.mjs](offline-registry.test.mjs)) fails when the
+application's file names or checksums and this list differ. A mismatch in your
+cache needs investigation: do not replace registry hashes merely to make a check
+pass. Model updates may require the registry from your app's version. The
+registry contains no runtime libraries; install a working RapidRoom build before
+leaving.
 
 ## Check, then explicitly prepare missing files
 
@@ -86,15 +109,16 @@ an invalid entry: inspect/back up that file yourself before retrying.
 
 1. Check the actual destination cache and keep its successful JSON output.
 2. Disconnect networking and start a **fresh** instance of the installed app.
-3. On a disposable copy of a photo, exercise each feature you need: Sky,
-   Foreground, Subject, Depth, Remove, Keywords, optional Relight, and your chosen
-   denoise methods. Keywords must be enabled if you plan to use them.
+3. On a disposable copy of a photo, exercise each feature you need: the Sky,
+   Foreground, Subject, Text, Face and Depth masks, Remove, Keywords, Relight,
+   RapidRes, Shake Reduction and your chosen denoise methods. Keywords must be
+   enabled if you plan to use them.
 4. Confirm actual results, then export and reopen a result. Check that previews,
    originals, edits and outputs are on local storage available for your trip.
 5. If a feature fails, reconnect and resolve it before departure; a successful
    file check alone does not prove runtime compatibility or inference success.
 
-An installed Linux build was rehearsed with these 13 identities on 2026-10-16:
-seven GUI model paths plus Fast, Best+Sharpen and NIND CLI runs completed with
-outbound networking blocked. That is evidence for this cache/build combination,
-not a guarantee for another build, platform, GPU or remote service.
+An installed Linux build was rehearsed on 2026-10-16 with the models of that
+time: seven GUI model paths plus Fast, Best+Sharpen and NIND CLI runs completed
+with outbound networking blocked. Several models have changed since, and the
+current list has not been rehearsed.
