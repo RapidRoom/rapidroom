@@ -730,6 +730,12 @@
     "treatment": "Kiểu xử lý"
   },
   "modals": {
+    "unsavedClose": {
+      "closeAnyway": "Vẫn đóng (các chỉnh sửa chưa lưu sẽ mất)",
+      "failed": "Không lưu được các chỉnh sửa ảnh mới nhất của bạn. Chọn “Huỷ” để không đóng và thử lưu lại, hoặc vẫn đóng (các chỉnh sửa chưa lưu sẽ mất).",
+      "saving": "Các chỉnh sửa ảnh mới nhất của bạn vẫn đang được lưu và có thể mất nếu bạn đóng bây giờ. Vẫn đóng?",
+      "title": "Chỉnh sửa chưa lưu"
+    },
     "createPresetFromEdit": {
       "geometry": "Cắt, biến đổi và hiệu chỉnh ống kính",
       "loading": "Đang kiểm tra thiết lập mặc định của ảnh…",

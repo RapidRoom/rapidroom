@@ -712,6 +712,12 @@
     "treatment": "處理方式"
   },
   "modals": {
+    "unsavedClose": {
+      "closeAnyway": "仍然關閉（未儲存的編輯將會遺失）",
+      "failed": "無法儲存最新的照片編輯。選擇「取消」可保持開啟並重試儲存，或仍然關閉（未儲存的編輯將會遺失）。",
+      "saving": "最新的照片編輯仍在儲存中，現在關閉的話可能無法儲存。仍要關閉嗎？",
+      "title": "尚未儲存的編輯"
+    },
     "createPresetFromEdit": {
       "geometry": "裁切、變形與鏡頭校正",
       "loading": "正在檢查照片的預設設定…",

@@ -735,6 +735,12 @@
     }
   },
   "modals": {
+    "unsavedClose": {
+      "closeAnyway": "Vis tiek užverti (neįrašyti pakeitimai bus prarasti)",
+      "failed": "Nepavyko įrašyti naujausių nuotraukų pakeitimų. Spauskite „Atšaukti“, kad programa liktų atverta ir galėtumėte bandyti įrašyti dar kartą, arba vis tiek užverkite (neįrašyti pakeitimai bus prarasti).",
+      "saving": "Naujausi nuotraukų pakeitimai dar įrašomi ir gali būti neįrašyti, jei užversite dabar. Vis tiek užverti?",
+      "title": "Neįrašyti pakeitimai"
+    },
     "createPresetFromEdit": {
       "geometry": "Apkarpymas, transformavimas ir objektyvo korekcija",
       "loading": "Tikrinami numatytieji nuotraukos nustatymai…",

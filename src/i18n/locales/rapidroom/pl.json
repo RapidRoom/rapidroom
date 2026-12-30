@@ -808,6 +808,12 @@
     "treatment": "Przetwarzanie"
   },
   "modals": {
+    "unsavedClose": {
+      "closeAnyway": "Zamknij mimo to (niezapisane edycje przepadną)",
+      "failed": "Nie udało się zapisać ostatnich edycji zdjęć. Wybierz „Anuluj”, aby nie zamykać i spróbować zapisać ponownie, albo zamknij mimo to (niezapisane edycje przepadną).",
+      "saving": "Ostatnie edycje zdjęć są jeszcze zapisywane i mogą przepaść, jeśli zamkniesz teraz. Zamknąć mimo to?",
+      "title": "Niezapisane edycje"
+    },
     "createPresetFromEdit": {
       "geometry": "Kadrowanie, przekształcanie i korekcja obiektywu",
       "loading": "Sprawdzanie ustawień domyślnych zdjęcia…",

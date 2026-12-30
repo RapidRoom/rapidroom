@@ -18,7 +18,6 @@ import { LENS_POLICY_VERSION, normalizeLensPolicyVersion } from '../utils/lensPo
 import { getDpr, transformFromPercent } from '../utils/zoom';
 import { useCallback, useEffect, useMemo, useRef, type SyntheticEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import * as dialog from '@tauri-apps/plugin-dialog';
 import { toast } from 'react-toastify';
 import { convertToPixelCrop } from 'react-image-crop';
 import { useTranslation } from 'react-i18next';
@@ -52,6 +51,12 @@ import {
   normalizeLoadedAdjustments,
   setToolActive,
 } from '../utils/adjustments';
+import {
+  askBeforeClose,
+  isAskingBeforeClose,
+  showWindow,
+  type CloseConfirmOptions,
+} from '../utils/rapidroom/closeQuestion';
 import { originalComparisonAdjustments } from '../utils/originalAdjustments';
 import originalAdjustmentKeys from '../utils/originalAdjustmentKeys.json';
 import { registerHoverPreviewClearer } from '../utils/presetHoverPreview';
@@ -118,42 +123,30 @@ export {
 export type { XmpEditorDraft, XmpImportSavePause } from '../utils/editorAutosave';
 
 const EDITOR_CLOSE_SAVE_WAIT_MS = 3000;
-const CLOSE_TIMEOUT_MESSAGE =
-  'Your latest photo edits are still saving and may not be saved if you close now. Close anyway?';
-const CLOSE_FAILED_MESSAGE =
-  'Your latest photo edits could not be saved. Cancel to stay open and retry saving, or close anyway (unsaved edits will be lost).';
-
-export interface CloseConfirmOptions {
-  okLabel?: string;
-  cancelLabel?: string;
-}
-
-async function confirmCloseWithPendingSave(message: string, options?: CloseConfirmOptions): Promise<boolean> {
-  if (typeof dialog.ask === 'function') {
-    return Boolean(
-      await dialog.ask(message, {
-        title: 'Unsaved edits',
-        kind: 'warning',
-        okLabel: options?.okLabel ?? 'Close anyway',
-        cancelLabel: options?.cancelLabel ?? 'Cancel',
-      }),
-    );
-  }
-  return false;
-}
-
 export function flushEditorDraft(): void {
   flushEditorDraftForImage(photoEditorImage());
 }
 
 export async function editorCloseGuard(
-  confirmClose: (message: string, options?: CloseConfirmOptions) => Promise<boolean> = confirmCloseWithPendingSave,
+  confirmClose: (message: string, options: CloseConfirmOptions) => Promise<boolean> = askBeforeClose,
 ): Promise<boolean> {
+  // Alt+F4 or the task bar while the question is up: it stays the one question, and answers for both.
+  if (isAskingBeforeClose()) {
+    showWindow();
+    return false;
+  }
+  const labels = () => ({
+    okLabel: i18n.t('modals.unsavedClose.closeAnyway'),
+    cancelLabel: i18n.t('modals.confirm.cancel'),
+  });
+  const askAfterFailure = () => confirmClose(i18n.t('modals.unsavedClose.failed'), labels()).catch(() => false);
+  const allWritten = () => Promise.all([waitForPendingEditorSaves(), waitForPhotoWrites()]);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     flushEditorDraft();
+    const writes = allWritten();
     const outcome = await Promise.race<'saved' | 'failed' | 'timeout'>([
-      Promise.all([waitForPendingEditorSaves(), waitForPhotoWrites()]).then(
+      writes.then(
         () => 'saved' as const,
         () => 'failed' as const,
       ),
@@ -161,23 +154,22 @@ export async function editorCloseGuard(
         timer = setTimeout(() => resolve('timeout'), EDITOR_CLOSE_SAVE_WAIT_MS);
       }),
     ]);
+
     if (outcome === 'saved') return true;
-    if (outcome === 'failed') {
-      return await confirmClose(CLOSE_FAILED_MESSAGE, {
-        okLabel: 'Close anyway (unsaved edits will be lost)',
-        cancelLabel: 'Cancel',
-      }).catch(() => false);
-    }
-    return await confirmClose(CLOSE_TIMEOUT_MESSAGE, {
-      okLabel: 'Close anyway (unsaved edits will be lost)',
-      cancelLabel: 'Cancel',
-    }).catch(() => false);
+    if (outcome === 'failed') return await askAfterFailure();
+    const saved = writes
+      .then(() => {
+        flushEditorDraft();
+        return allWritten();
+      })
+      .then(
+        () => true,
+        () => false,
+      );
+    return await confirmClose(i18n.t('modals.unsavedClose.saving'), { ...labels(), saved }).catch(() => false);
   } catch (err) {
     console.error('Failed to flush pending edits before closing:', err);
-    return await confirmClose(CLOSE_FAILED_MESSAGE, {
-      okLabel: 'Close anyway (unsaved edits will be lost)',
-      cancelLabel: 'Cancel',
-    }).catch(() => false);
+    return await askAfterFailure();
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }

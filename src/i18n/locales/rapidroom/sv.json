@@ -766,6 +766,12 @@
     "treatment": "Behandling"
   },
   "modals": {
+    "unsavedClose": {
+      "closeAnyway": "Stäng ändå (osparade redigeringar går förlorade)",
+      "failed": "Dina senaste bildredigeringar kunde inte sparas. Välj ”Avbryt” för att inte stänga och försöka spara igen, eller stäng ändå (osparade redigeringar går förlorade).",
+      "saving": "Dina senaste bildredigeringar sparas fortfarande och kan gå förlorade om du stänger nu. Stänga ändå?",
+      "title": "Osparade redigeringar"
+    },
     "createPresetFromEdit": {
       "geometry": "Beskärning, omvandling och objektivkorrigering",
       "loading": "Kontrollerar fotots standardinställningar…",

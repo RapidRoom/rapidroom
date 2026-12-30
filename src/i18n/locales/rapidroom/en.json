@@ -663,6 +663,12 @@
     }
   },
   "modals": {
+    "unsavedClose": {
+      "closeAnyway": "Close anyway (unsaved edits will be lost)",
+      "failed": "Your latest photo edits could not be saved. Cancel to stay open and retry saving, or close anyway (unsaved edits will be lost).",
+      "saving": "Your latest photo edits are still saving and may not be saved if you close now. Close anyway?",
+      "title": "Unsaved edits"
+    },
     "copyPaste": {
       "groups": {
         "defringe": "Defringe",

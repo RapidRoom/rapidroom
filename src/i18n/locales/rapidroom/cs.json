@@ -812,6 +812,12 @@
     "treatment": "Zpracování"
   },
   "modals": {
+    "unsavedClose": {
+      "closeAnyway": "Přesto zavřít (neuložené úpravy budou ztraceny)",
+      "failed": "Poslední úpravy fotek se nepodařilo uložit. Volbou „Zrušit“ nechte aplikaci otevřenou a zkuste uložení znovu, nebo ji přesto zavřete (neuložené úpravy budou ztraceny).",
+      "saving": "Poslední úpravy fotek se ještě ukládají a pokud teď aplikaci zavřete, nemusí se uložit. Přesto zavřít?",
+      "title": "Neuložené úpravy"
+    },
     "createPresetFromEdit": {
       "geometry": "Ořez, transformace a korekce objektivu",
       "loading": "Kontrolují se výchozí nastavení fotografie…",

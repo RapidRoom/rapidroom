@@ -751,6 +751,12 @@
     "treatment": "Behandlung"
   },
   "modals": {
+    "unsavedClose": {
+      "closeAnyway": "Trotzdem schließen (Bearbeitungen gehen verloren)",
+      "failed": "Deine letzten Bildbearbeitungen konnten nicht gespeichert werden. Mit „Abbrechen“ bleibt die App offen und du kannst das Speichern erneut versuchen, oder du schließt trotzdem (nicht gespeicherte Bearbeitungen gehen verloren).",
+      "saving": "Deine letzten Bildbearbeitungen werden noch gespeichert und gehen möglicherweise verloren, wenn du jetzt schließt. Trotzdem schließen?",
+      "title": "Nicht gespeicherte Bearbeitungen"
+    },
     "createPresetFromEdit": {
       "geometry": "Zuschnitt, Transformation und Objektivkorrektur",
       "loading": "Foto-Standardeinstellungen werden geprüft…",
