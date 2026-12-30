@@ -22,6 +22,7 @@ import {
   isOfflineFolder,
   rescanFolder,
   setTargetAlbum,
+  takeFromAlbum,
   removeFromAlbum,
   removeFolderFromLibrary,
   reportLibraryError,
@@ -37,7 +38,7 @@ import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photo
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
 import { pasteFiles } from '../utils/rapidroom/pasteFiles';
 import { requestDateFolderMove } from '../utils/dateFolderMoves';
-import { loadAlbumTree, refreshAlbumTree, removePathsFromAlbum } from '../utils/albums';
+import { loadAlbumTree, refreshAlbumTree } from '../utils/albums';
 import { editSmartAlbumRules, updateSmartAlbumFromCurrentView } from '../utils/smartAlbums';
 import { useCallback, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
@@ -1514,13 +1515,9 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           }
           return;
         }
-        try {
-          if (activeAlbum?.type === 'album' && activeAlbum.kind === 'quick')
-            await removeFromAlbum(activeAlbumId, finalSelection);
-          else await removePathsFromAlbum(activeAlbumId, finalSelection);
-        } catch (e) {
-          toast.error(t('contextMenus.toasts.failedRemoveImages', { err: e }));
-        }
+        if (activeAlbum?.type === 'album' && activeAlbum.kind === 'quick')
+          await removeFromAlbum(activeAlbumId, finalSelection);
+        else await takeFromAlbum(activeAlbumId, finalSelection);
       };
 
       const targetImage = imageList.find((i) => i.path === path);
@@ -2580,6 +2577,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
             disabled: copiedFilePaths.length === 0 || isSmartAlbumView,
             tooltip: isSmartAlbumView ? t('library.smartAlbums.manualMembershipDisabled') : undefined,
             onClick: async () => {
+              if (!isImmichAlbumId(activeAlbumId)) return addToAlbum(activeAlbumId, copiedFilePaths);
               try {
                 await invoke(Invokes.AddToAlbum, { albumId: activeAlbumId, paths: copiedFilePaths });
                 console.log(`Added ${numCopied} image(s) to album`);

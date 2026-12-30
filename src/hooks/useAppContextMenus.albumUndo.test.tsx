@@ -6,6 +6,7 @@ import { useAppContextMenus, type UseAppContextMenusProps } from './useAppContex
 import { useLibraryActions } from './useLibraryActions';
 import { findAlbumItem, useLibraryStore } from '../store/useLibraryStore';
 import { albumParentId, useNavigatorStore } from '../store/useNavigatorStore';
+import { useProcessStore } from '../store/useProcessStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
 import { Invokes } from '../types/invokes';
@@ -63,7 +64,12 @@ const startTree = (): AlbumItem[] =>
     oldSmart,
   ] as AlbumItem[];
 
+const GONE = ['/p/1.NEF', '/p/2.NEF', '/p/2.NEF?vc=1'];
+
 let tree: AlbumItem[] = [];
+/** Files of deleted photos that exist, and folders that can't be read, as on a drive that is off. */
+const disk = new Set<string>();
+const offline = new Set<string>();
 
 const listIn = (parent: string | null) => {
   if (parent === null) return tree;
@@ -123,6 +129,30 @@ const mockAlbums = () => {
   });
 };
 
+const imagesOf = (id: string) => {
+  const album = findAlbumItem(tree, id);
+  return album?.type === 'album' ? album.images : null;
+};
+
+// Behaves like add_to_album, save_albums, video_existing_files and are_gone_from.
+const mockPhotos = () => {
+  mockCommand(Invokes.AddToAlbum, (args) => void imagesOf(args!.albumId as string)!.push(...(args!.paths as string[])));
+  mockCommand(Invokes.AlbumRemove, ({ albumId, paths } = {}) => {
+    const images = imagesOf(albumId as string)!;
+    images.splice(0, images.length, ...images.filter((path) => !(paths as string[]).includes(path)));
+  });
+  mockCommand(Invokes.SaveAlbums, (args) => {
+    tree = structuredClone(args!.tree as AlbumItem[]);
+    return { tree: args!.tree, revision: 0 };
+  });
+  mockCommand(Invokes.VideoExistingFiles, (args) =>
+    (args!.paths as string[]).filter((path) => disk.has(path.split('?vc=')[0])),
+  );
+  mockCommand('are_gone_from', ({ folder, paths } = {}) => {
+    return !offline.has(folder as string) && !(paths as string[]).some((path) => disk.has(path));
+  });
+};
+
 const hooks = () => {
   let menus!: ReturnType<typeof useAppContextMenus>;
   let actions!: ReturnType<typeof useLibraryActions>;
@@ -168,6 +198,10 @@ const expectOneStep = async (change: () => unknown) => {
   await redoLibraryChange();
   expect(tree).toEqual(after);
   expect(useLibraryStore.getState().albumTree).toEqual(after);
+  await undoLibraryChange();
+  expect(tree).toEqual(before);
+  await redoLibraryChange();
+  expect(tree).toEqual(after);
   expect(toast.error).not.toHaveBeenCalled();
 };
 
@@ -179,6 +213,10 @@ beforeEach(() => {
   tree = startTree();
   sort(tree);
   mockAlbums();
+  mockPhotos();
+  disk.clear();
+  offline.clear();
+  noteNewPhotos(GONE);
   useLibraryHistory.setState({ past: [], future: [] });
   useLibraryStore.setState({ albumTree: structuredClone(tree), activeAlbumId: null, rootPaths: [], imageList: [] });
   useUIStore.setState({ albumActionTarget: null });
@@ -214,12 +252,93 @@ it('acts on the clicked album alone when it is not part of the selection', async
   expect(useNavigatorStore.getState().selectedAlbumIds).toEqual(['a', 'b']);
 });
 
-it('leaves out photos that were deleted while the album was gone', async () => {
+const lastMessage = () => JSON.stringify(vi.mocked(toast).mock.calls.at(-1)?.[0]);
+const [P1, P2, COPY, P3] = ['/p/1.NEF', '/p/2.NEF', '/p/2.NEF?vc=1', '/p/3.NEF'];
+
+it.each([
+  ['a deleted photo stays out', [P1], [], [], [P3, COPY]],
+  ['a deleted photo that came back under its name stays in', [P1], [P1], [], [P3, P1, COPY]],
+  ['a deleted virtual copy stays out although its photo is there', [COPY], [P2], [], [P3, P1]],
+  ['a copy stays out when only its photo came back', [P2], [P2], [], [P3, P1]],
+  ['a copy that came back with its photo stays in', [P2], [P2, '/p/2.NEF.1.rrdata'], [], [P3, P1, COPY]],
+  ['a drive that is off proves nothing', [P1], [], ['/p'], [P3, P1, COPY]],
+])('undo of a delete: %s', async (_, gone, existing, off, left) => {
   await confirmDelete(albumMenu('a'), 'contextMenus.albums.deleteAlbum');
-  noteGonePhotos(['/p/1.NEF']);
+  noteGonePhotos(gone);
+  existing.forEach((path) => disk.add(path));
+  off.forEach((folder) => offline.add(folder));
   await undoLibraryChange();
-  noteNewPhotos(['/p/1.NEF']);
-  expect(findAlbumItem(tree, 'a')).toMatchObject({ images: ['/p/3.NEF', '/p/2.NEF?vc=1'] });
+  expect(imagesOf('a')).toEqual(left);
+  const isLeftOut = left.length < 3;
+  expect(lastMessage().includes('library.navigator.undo.leftOut 1')).toBe(isLeftOut);
+  await redoLibraryChange();
+  expect(lastMessage()).not.toContain('leftOut');
+});
+
+it('takes back only the newest step after New Album and Add copied to album', async () => {
+  await hooks().actions.handleCreateAlbumItem('Fresh', 'album');
+  const id = 'new Fresh';
+  useLibraryStore.setState({ activeAlbumId: id, currentFolderPath: 'Album: Fresh' });
+  useProcessStore.setState({ copiedFilePaths: [P3, P1] });
+  hooks().menus.handleMainLibraryContextMenu(event);
+  await entry(shownMenu(), 'contextMenus.library.addCopiedToAlbum 2').onClick!();
+  expect(imagesOf(id)).toEqual([P3, P1]);
+  await undoLibraryChange();
+  expect(imagesOf(id)).toEqual([]);
+  await redoLibraryChange();
+  expect(imagesOf(id)).toEqual([P3, P1]);
+});
+
+it('redo of a new album brings back the album with what it had, not a new one', async () => {
+  await hooks().actions.handleCreateAlbumItem('Fresh', 'album');
+  imagesOf('new Fresh')!.push(P3, P1);
+  const calls = () => invoke.mock.calls.filter(([command]) => command === Invokes.AlbumCreate).length;
+  await undoLibraryChange();
+  expect(imagesOf('new Fresh')).toBeNull();
+  await redoLibraryChange();
+  expect(imagesOf('new Fresh')).toEqual([P3, P1]);
+  expect(calls()).toBe(1);
+});
+
+it('puts photos removed from an album back in their old order', async () => {
+  useLibraryStore.setState({ activeAlbumId: 'a', multiSelectedPaths: [P3, P1] });
+  hooks().menus.handleThumbnailContextMenu(event, P1);
+  await expectOneStep(() => entry(shownMenu(), 'contextMenus.thumbnail.removeFromAlbum 2').onClick!());
+  expect(imagesOf('a')).toEqual([COPY]);
+  imagesOf('a')!.push('/p/9.NEF');
+  await undoLibraryChange();
+  expect(imagesOf('a')).toEqual([P3, P1, COPY, '/p/9.NEF']);
+  await redoLibraryChange();
+  noteGonePhotos([P1]);
+  await undoLibraryChange();
+  expect(imagesOf('a')).toEqual([P3, COPY, '/p/9.NEF']);
+  expect(lastMessage()).toContain('leftOut 1');
+  await redoLibraryChange();
+  expect(imagesOf('a')).toEqual([COPY, '/p/9.NEF']);
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+it('undo of a move and an icon change of several albums skips one that is gone', async () => {
+  select('a', 'b', 'smart');
+  const icons = entry(albumMenu('b'), 'contextMenus.folders.changeIcon').submenu!;
+  await icons.at(-1)!.onClick!();
+  await vi.waitFor(() => expect(useLibraryHistory.getState().past).toHaveLength(1));
+  await entry(entry(albumMenu('b'), 'contextMenus.albums.moveTo').submenu, 'Work').onClick!();
+  await vi.waitFor(() => expect(useLibraryHistory.getState().past).toHaveLength(2));
+  take('a');
+  await undoLibraryChange();
+  expect([parentOf('b'), parentOf('smart')]).toEqual([null, 'trips']);
+  await undoLibraryChange();
+  expect(['b', 'smart'].map((id) => findAlbumItem(tree, id)?.icon)).toEqual([null, 'star']);
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+it('undo of a move puts an album whose group is gone at the top level', async () => {
+  await entry(entry(albumMenu('a'), 'contextMenus.albums.moveTo').submenu, 'Work').onClick!();
+  await vi.waitFor(() => expect(useLibraryHistory.getState().past).toHaveLength(1));
+  take('trips');
+  await undoLibraryChange();
+  expect(parentOf('a')).toBeNull();
 });
 
 it.each([

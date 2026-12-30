@@ -32,7 +32,7 @@ import { transferFiles } from '../hooks/useFileOperations';
 import { refreshLibrarySearch } from '../hooks/useSortedLibrary';
 import { trashOrAskPermanent, type DeleteOutcome } from './permanentDelete';
 import { showTransferSummary, type TransferSummary } from './fileTransfers';
-import { refreshAlbumTree } from './albums';
+import { putPathsBackInAlbum, refreshAlbumTree, removePathsFromAlbum } from './albums';
 import { writeKeywords } from '../hooks/useLibraryActions';
 import { findImage } from './imageFlags';
 import { expandGroupedPaths } from './imageGrouping';
@@ -215,12 +215,67 @@ const withImages = (item: AlbumItem, left: Set<string>): AlbumItem => {
   return item.type === 'album' ? { ...item, images: item.images.filter((path) => left.has(path)) } : item;
 };
 
-/** Without the photos that were deleted since. */
+/** A virtual copy is gone with its own edit file, even if the photo is there. */
+const filesOf = (path: string) => {
+  const [photo, copy] = path.split('?vc=');
+  return copy === undefined ? [photo] : [photo, `${photo}.${copy}.rrdata`];
+};
+
+/**
+ * Those of `paths` that are not known to be gone. A photo that the app deleted can have come back under
+ * its name, and a drive that is off proves nothing.
+ */
+const photosThere = async (paths: string[]) => {
+  const left = new Set(await photosLeft(paths));
+  const gone = paths.filter((path) => !left.has(path));
+  if (gone.length === 0) return left;
+  const files = [...new Set(gone.flatMap(filesOf))];
+  const missing = new Set(files);
+  const found = await invoke<string[]>(Invokes.VideoExistingFiles, { paths: files }).catch(() => []);
+  found.forEach((file) => missing.delete(file));
+  for (const folder of new Set([...missing].map(parentFolder))) {
+    const inFolder = [...missing].filter((file) => parentFolder(file) === folder);
+    if (!(await invoke<boolean>('are_gone_from', { folder, paths: inFolder }).catch(() => false)))
+      inFolder.forEach((file) => missing.delete(file));
+  }
+  gone.filter((path) => !filesOf(path).some((file) => missing.has(file))).forEach((path) => left.add(path));
+  return left;
+};
+
+/** Leaves out the photos that were deleted since, and returns how many. */
 const restoreAlbums = async (removed: RemovedAlbum[]) => {
-  const left = new Set(await photosLeft(removed.flatMap(({ item }) => imagesIn(item))));
+  const images = [...new Set(removed.flatMap(({ item }) => imagesIn(item)))];
+  const left = await photosThere(images);
   await invoke(Invokes.AlbumRestore, {
     items: removed.map(({ parent, item }) => ({ parent, item: withImages(item, left) })),
   });
+  return images.filter((path) => !left.has(path)).length;
+};
+
+/** Takes photos out of an album of the user. Undo puts them back in their old order. */
+export const takeFromAlbum = async (albumId: string, paths: string[]) => {
+  let taken = paths;
+  let before: string[] = [];
+  let leftOut = 0;
+  await undoable(
+    i18n.t('library.navigator.actions.removeFromAlbum', { count: paths.length, name: albumName(albumId) }),
+    async () => {
+      before = await removePathsFromAlbum(albumId, taken);
+      leftOut = 0;
+    },
+    async () => {
+      const left = await photosThere(taken);
+      await putPathsBackInAlbum(albumId, before, (path) => left.has(path));
+      leftOut = taken.length - left.size;
+      taken = [...left];
+      await refreshAlbums(albumId);
+    },
+    {
+      countGone: async () => leftOut,
+      onError: (err) => toast.error(i18n.t('contextMenus.toasts.failedRemoveImages', { err })),
+      refresh: refreshAlbums,
+    },
+  );
 };
 
 const isGroupGone = async (id: string | null) =>
@@ -234,16 +289,19 @@ export const createAlbum = async (
 ) => {
   let id: string | null = null;
   let removed: RemovedAlbum[] | null = null;
+  let leftOut = 0;
   await undoable(
     i18n.t('library.navigator.actions.create', { name }),
     async () => {
-      if (removed) await restoreAlbums(removed);
+      if (removed) leftOut = await restoreAlbums(removed);
       else id = await invoke<string>(Invokes.AlbumCreate, { parent, name, kind, rule });
     },
     async () => {
       removed = await invoke<RemovedAlbum[]>(Invokes.AlbumDelete, { ids: [id] });
+      leftOut = 0;
     },
     {
+      countGone: async () => leftOut,
       onError: async (err) => {
         if (await isGroupGone(parent))
           toast.error('Failed to create: The target group was removed. Choose another location and retry.');
@@ -272,6 +330,15 @@ export const editSmartAlbum = async (id: string, name: string, rule: string) => 
 
 const patchAlbum = (id: string, patch: Record<string, unknown>) => invoke(Invokes.AlbumUpdate, { id, patch });
 
+type AlbumChange = { id: string; patch: { icon?: string | null; parent?: string | null } };
+
+/** Skips albums that are gone, so that the others still change. */
+const patchAlbums = async (changes: AlbumChange[]) => {
+  const tree = await refreshAlbumTree();
+  const found = changes.filter(({ id }) => findAlbumItem(tree, id));
+  for (const { id, patch } of found.length > 0 ? found : changes) await patchAlbum(id, patch);
+};
+
 export const renameAlbum = async (id: string, name: string) => {
   const previous = findAlbumItem(useLibraryStore.getState().albumTree, id)?.name;
   if (previous === undefined || previous === name) return;
@@ -292,12 +359,8 @@ export const setAlbumIcon = async (ids: string[], icon: string | undefined) => {
   if (items.length === 0) return;
   await undoable(
     i18n.t('library.navigator.actions.changeIcon', { name: nameList(items.map((item) => item.name)) }),
-    async () => {
-      for (const { id } of items) await patchAlbum(id, { icon: icon ?? null });
-    },
-    async () => {
-      for (const item of items) await patchAlbum(item.id, { icon: item.icon ?? null });
-    },
+    () => patchAlbums(items.map(({ id }) => ({ id, patch: { icon: icon ?? null } }))),
+    () => patchAlbums(items.map((item) => ({ id: item.id, patch: { icon: item.icon ?? null } }))),
     {
       onError: (err) => toast.error(i18n.t('contextMenus.toasts.failedChangeIcon', { err })),
       refresh: refreshAlbums,
@@ -316,11 +379,12 @@ export const moveAlbums = async (ids: string[], parent: string | null) => {
   if (moves.length === 0) return;
   await undoable(
     i18n.t('library.navigator.actions.move', { name: nameList(moves.map((move) => move.name)) }),
+    () => patchAlbums(moves.map(({ id }) => ({ id, patch: { parent } }))),
     async () => {
-      for (const { id } of moves) await patchAlbum(id, { parent });
-    },
-    async () => {
-      for (const { id, from } of moves) await patchAlbum(id, { parent: from });
+      const now = await refreshAlbumTree();
+      // A group that is gone is the top level, as for an undone delete.
+      const target = (group: string | null | undefined) => (group && findAlbumItem(now, group) ? group : null);
+      await patchAlbums(moves.map(({ id, from }) => ({ id, patch: { parent: target(from) } })));
     },
     {
       onError: async (err) =>
@@ -338,14 +402,19 @@ export const deleteAlbums = async (ids: string[]) => {
   const tree = useLibraryStore.getState().albumTree;
   const name = nameList(ids.map((id) => findAlbumItem(tree, id)?.name ?? ''));
   let removed: RemovedAlbum[] = [];
+  let leftOut = 0;
   const isDeleted = await undoable(
     i18n.t('library.navigator.actions.delete', { name }),
     async () => {
       removed = await invoke<RemovedAlbum[]>(Invokes.AlbumDelete, { ids });
+      leftOut = 0;
       return removed.length > 0;
     },
-    () => restoreAlbums(removed),
+    async () => {
+      leftOut = await restoreAlbums(removed);
+    },
     {
+      countGone: async () => leftOut,
       message: i18n.t('library.navigator.undo.deleted', { name }),
       onError: (err) => toast.error(i18n.t('contextMenus.toasts.failedDelete', { err })),
       refresh: refreshAlbums,
