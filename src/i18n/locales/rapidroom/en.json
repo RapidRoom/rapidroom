@@ -764,7 +764,8 @@
     },
     "importSettings": {
       "notUniqueWarning": "Without {original_filename}, {original_filename_number} or {sequence}, files may get the same name. Conflicting names receive a unique numeric suffix.",
-      "photosOnly": "Imports photos only. Videos are not copied or removed."
+      "photosOnly": "Imports photos only. Videos are not copied or removed.",
+      "ejectCard": "Eject “{{card}}” after the import"
     },
     "lensCorrection": {
       "sourceApplied": "Applied: {{source}}",
@@ -910,7 +911,18 @@
       "selectNew": "Only new photos",
       "summary": "On the card: {{total}} · already imported: {{imported}} · selected: {{selected}}",
       "title": "Import from card",
-      "checkFailed": "Couldn't check which photos were imported before ({{error}}). All photos are ticked; a photo already in the destination under the same name is still skipped."
+      "checkFailed": "Couldn't check which photos were imported before ({{error}}). All photos are ticked; a photo already in the destination under the same name is still skipped.",
+      "eject": {
+        "done": "“{{card}}” was ejected. You can take it out.",
+        "busy": "“{{card}}” is still in use, so it was not ejected. Close what uses it and eject it in the file manager.",
+        "kept": {
+          "notAllImported": "“{{card}}” was not ejected: not every photo was imported.",
+          "wroteToIt": "“{{card}}” was not ejected: the import wrote to it.",
+          "otherImport": "“{{card}}” was not ejected: another import is running.",
+          "changed": "“{{card}}” was not ejected: the drive changed during the import."
+        },
+        "failed": "Could not eject “{{card}}”: {{error}}"
+      }
     },
     "duplicates": {
       "title": "Find Duplicate Files",

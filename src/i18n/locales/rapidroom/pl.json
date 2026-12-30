@@ -934,7 +934,8 @@
       "titleSingle": "Odszum obraz"
     },
     "importSettings": {
-      "photosOnly": "Importuje tylko zdjęcia. Filmy nie są kopiowane ani usuwane."
+      "photosOnly": "Importuje tylko zdjęcia. Filmy nie są kopiowane ani usuwane.",
+      "ejectCard": "Wysuń „{{card}}” po imporcie"
     },
     "lensCorrection": {
       "sourceApplied": "Zastosowano: {{source}}",
@@ -1086,7 +1087,18 @@
       "selectNew": "Tylko nowe zdjęcia",
       "summary": "Na karcie: {{total}} · już zaimportowane: {{imported}} · wybrane: {{selected}}",
       "title": "Import z karty",
-      "checkFailed": "Nie udało się sprawdzić, które zdjęcia zaimportowano wcześniej ({{error}}). Zaznaczono wszystkie zdjęcia; zdjęcie, które już jest w lokalizacji docelowej pod tą samą nazwą, i tak zostanie pominięte."
+      "checkFailed": "Nie udało się sprawdzić, które zdjęcia zaimportowano wcześniej ({{error}}). Zaznaczono wszystkie zdjęcia; zdjęcie, które już jest w lokalizacji docelowej pod tą samą nazwą, i tak zostanie pominięte.",
+      "eject": {
+        "done": "Wysunięto „{{card}}”. Można ją wyjąć.",
+        "busy": "„{{card}}” jest nadal w użyciu i nie została wysunięta. Zamknij to, co jej używa, i wysuń ją w menedżerze plików.",
+        "kept": {
+          "notAllImported": "Nie wysunięto „{{card}}”: nie wszystkie zdjęcia zostały zaimportowane.",
+          "wroteToIt": "Nie wysunięto „{{card}}”: import zapisywał na niej.",
+          "otherImport": "Nie wysunięto „{{card}}”: trwa inny import.",
+          "changed": "Nie wysunięto „{{card}}”: dysk zmienił się podczas importu."
+        },
+        "failed": "Nie udało się wysunąć „{{card}}”: {{error}}"
+      }
     },
     "duplicates": {
       "title": "Znajdź zduplikowane pliki",

@@ -911,7 +911,8 @@
       "titleSingle": "Reduir soroll de la imatge"
     },
     "importSettings": {
-      "photosOnly": "Només importa fotos. Els vídeos no es copien ni s'eliminen."
+      "photosOnly": "Només importa fotos. Els vídeos no es copien ni s'eliminen.",
+      "ejectCard": "Expulsa «{{card}}» després d’importar"
     },
     "lensCorrection": {
       "sourceApplied": "Aplicat: {{source}}",
@@ -1060,7 +1061,18 @@
       "selectNew": "Només les fotos noves",
       "summary": "A la targeta: {{total}} · ja importades: {{imported}} · seleccionades: {{selected}}",
       "title": "Importar des de la targeta",
-      "checkFailed": "No s'ha pogut comprovar quines fotos ja s'havien importat ({{error}}). Estan totes marcades; tot i així, s'omet la foto que ja sigui a la destinació amb el mateix nom."
+      "checkFailed": "No s'ha pogut comprovar quines fotos ja s'havien importat ({{error}}). Estan totes marcades; tot i així, s'omet la foto que ja sigui a la destinació amb el mateix nom.",
+      "eject": {
+        "done": "S’ha expulsat «{{card}}». Ja la pots treure.",
+        "busy": "«{{card}}» encara s’està fent servir i no s’ha expulsat. Tanca el que la fa servir i expulsa-la des del gestor de fitxers.",
+        "kept": {
+          "notAllImported": "«{{card}}» no s’ha expulsat: no s’han importat totes les fotos.",
+          "wroteToIt": "«{{card}}» no s’ha expulsat: la importació hi ha escrit.",
+          "otherImport": "«{{card}}» no s’ha expulsat: hi ha una altra importació en marxa.",
+          "changed": "«{{card}}» no s’ha expulsat: la unitat ha canviat durant la importació."
+        },
+        "failed": "No s’ha pogut expulsar «{{card}}»: {{error}}"
+      }
     },
     "duplicates": {
       "title": "Cerca fitxers duplicats",

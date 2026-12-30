@@ -1,0 +1,15 @@
+{
+  "id": "eject-card-after-import",
+  "title": "Eject the card after an import",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (idea from laurensiusadi/RapidRAW@fb86b8b823, no code taken)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "Eject the card when an import is done: a new switch in the import dialog (off until you turn it on).",
+  "notes": "Linux, through udisks2 as the current user. Offered only when the photos come from a removable drive. The card stays when a photo failed, when the import wrote to it, or while another import runs."
+}

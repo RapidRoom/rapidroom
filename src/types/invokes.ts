@@ -77,6 +77,7 @@ enum UpstreamInvokes {
   CancelImportCheck = 'cancel_import_check',
   ListCardPhotos = 'list_card_photos',
   ListCards = 'list_cards',
+  RemovableImportSource = 'removable_import_source',
   SetCardDetection = 'set_card_detection',
   InvokeGenerativeReplaseWithMaskDef = 'invoke_generative_replace_with_mask_def',
   IsTetheringSupported = 'is_tethering_supported',

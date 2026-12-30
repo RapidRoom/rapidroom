@@ -869,7 +869,18 @@
       "selectAll": "Tümünü seç",
       "selectNew": "Yalnızca yeni fotoğraflar",
       "summary": "Kartta: {{total}} · zaten içe aktarılmış: {{imported}} · seçili: {{selected}}",
-      "title": "Karttan içe aktar"
+      "title": "Karttan içe aktar",
+      "eject": {
+        "done": "“{{card}}” çıkarıldı. Artık alabilirsiniz.",
+        "busy": "“{{card}}” hâlâ kullanımda olduğu için çıkarılmadı. Onu kullananı kapatın ve dosya yöneticisinden çıkarın.",
+        "kept": {
+          "notAllImported": "“{{card}}” çıkarılmadı: her fotoğraf içe aktarılmadı.",
+          "wroteToIt": "“{{card}}” çıkarılmadı: içe aktarma ona yazdı.",
+          "otherImport": "“{{card}}” çıkarılmadı: başka bir içe aktarma sürüyor.",
+          "changed": "“{{card}}” çıkarılmadı: içe aktarma sırasında sürücü değişti."
+        },
+        "failed": "“{{card}}” çıkarılamadı: {{error}}"
+      }
     },
     "copyPaste": {
       "appliedStylesHint": "Stiller, kapalı gruplardakiler dahil tüm ayarlarını getirir.",
@@ -973,7 +984,8 @@
       "worked": "Düzenlenmiş veya puanlanmış"
     },
     "importSettings": {
-      "photosOnly": "Yalnızca fotoğrafları içe aktarır. Videolar kopyalanmaz veya kaldırılmaz."
+      "photosOnly": "Yalnızca fotoğrafları içe aktarır. Videolar kopyalanmaz veya kaldırılmaz.",
+      "ejectCard": "İçe aktarmadan sonra “{{card}}” çıkarılsın"
     },
     "lightroomDevelop": {
       "apply": "Seçili fotoğraf düzenlemelerini içe aktar",

@@ -29,6 +29,7 @@ macro_rules! commands {
             crate::export::export_recipes::get_export_recipes,
             crate::export::rapidroom_export::check_export_gpu_limit,
             crate::library::file_ops::set_card_browse_root,
+            crate::library::rapidroom_eject::removable_import_source,
             crate::library::folder_counts::count_folder_photos,
             crate::library::file_ops::preview_rename_files,
             crate::library::file_ops::get_last_rename,

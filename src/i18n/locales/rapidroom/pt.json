@@ -910,7 +910,8 @@
       "titleSingle": "Reduzir Ruído da Imagem"
     },
     "importSettings": {
-      "photosOnly": "Importa somente fotos. Os vídeos não são copiados nem removidos."
+      "photosOnly": "Importa somente fotos. Os vídeos não são copiados nem removidos.",
+      "ejectCard": "Ejetar “{{card}}” após a importação"
     },
     "lensCorrection": {
       "sourceApplied": "Aplicado: {{source}}",
@@ -1059,7 +1060,18 @@
       "selectNew": "Somente fotos novas",
       "summary": "No cartão: {{total}} · já importadas: {{imported}} · selecionadas: {{selected}}",
       "title": "Importar do cartão",
-      "checkFailed": "Não foi possível verificar quais fotos já foram importadas ({{error}}). Todas as fotos estão marcadas; mesmo assim, uma foto que já esteja no destino com o mesmo nome é ignorada."
+      "checkFailed": "Não foi possível verificar quais fotos já foram importadas ({{error}}). Todas as fotos estão marcadas; mesmo assim, uma foto que já esteja no destino com o mesmo nome é ignorada.",
+      "eject": {
+        "done": "“{{card}}” foi ejetado. Já o pode retirar.",
+        "busy": "“{{card}}” ainda está a ser usado e não foi ejetado. Feche o que o usa e ejete-o no gestor de ficheiros.",
+        "kept": {
+          "notAllImported": "“{{card}}” não foi ejetado: nem todas as fotos foram importadas.",
+          "wroteToIt": "“{{card}}” não foi ejetado: a importação escreveu nele.",
+          "otherImport": "“{{card}}” não foi ejetado: há outra importação em curso.",
+          "changed": "“{{card}}” não foi ejetado: a unidade mudou durante a importação."
+        },
+        "failed": "Não foi possível ejetar “{{card}}”: {{error}}"
+      }
     },
     "duplicates": {
       "title": "Encontrar arquivos duplicados",

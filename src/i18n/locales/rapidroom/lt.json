@@ -837,7 +837,8 @@
       "titleSingle": "Nuotraukos triukšmo slopinimas"
     },
     "importSettings": {
-      "photosOnly": "Importuojamos tik nuotraukos. Vaizdo įrašai nekopijuojami ir nešalinami."
+      "photosOnly": "Importuojamos tik nuotraukos. Vaizdo įrašai nekopijuojami ir nešalinami.",
+      "ejectCard": "Po importo išstumti „{{card}}“"
     },
     "lensCorrection": {
       "sourceApplied": "Pritaikyta: {{source}}",
@@ -989,7 +990,18 @@
       "selectNew": "Tik naujos nuotraukos",
       "summary": "Kortelėje: {{total}} · jau importuota: {{imported}} · pasirinkta: {{selected}}",
       "title": "Importavimas iš kortelės",
-      "checkFailed": "Nepavyko patikrinti, kurios nuotraukos importuotos anksčiau ({{error}}). Pažymėtos visos nuotraukos; nuotrauka, kuri tuo pačiu pavadinimu jau yra paskirties vietoje, vis tiek praleidžiama."
+      "checkFailed": "Nepavyko patikrinti, kurios nuotraukos importuotos anksčiau ({{error}}). Pažymėtos visos nuotraukos; nuotrauka, kuri tuo pačiu pavadinimu jau yra paskirties vietoje, vis tiek praleidžiama.",
+      "eject": {
+        "done": "„{{card}}“ išstumta. Galite ją išimti.",
+        "busy": "„{{card}}“ vis dar naudojama, todėl neišstumta. Uždarykite, kas ją naudoja, ir išstumkite failų tvarkyklėje.",
+        "kept": {
+          "notAllImported": "„{{card}}“ neišstumta: importuotos ne visos nuotraukos.",
+          "wroteToIt": "„{{card}}“ neišstumta: importuojant į ją buvo rašoma.",
+          "otherImport": "„{{card}}“ neišstumta: vyksta kitas importas.",
+          "changed": "„{{card}}“ neišstumta: importuojant diskas pasikeitė."
+        },
+        "failed": "Nepavyko išstumti „{{card}}“: {{error}}"
+      }
     },
     "duplicates": {
       "title": "Rasti pasikartojančius failus",

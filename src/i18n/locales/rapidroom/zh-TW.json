@@ -838,7 +838,8 @@
       "titleSingle": "降噪影像"
     },
     "importSettings": {
-      "photosOnly": "僅匯入照片。影片不會被複製或移除。"
+      "photosOnly": "僅匯入照片。影片不會被複製或移除。",
+      "ejectCard": "匯入後退出「{{card}}」"
     },
     "lensCorrection": {
       "sourceApplied": "已套用：{{source}}",
@@ -984,7 +985,18 @@
       "selectNew": "僅新照片",
       "summary": "卡上：{{total}} · 已匯入過：{{imported}} · 已選取：{{selected}}",
       "title": "從記憶卡匯入",
-      "checkFailed": "無法檢查哪些照片先前匯入過（{{error}}）。所有照片都已勾選；目的地中已有同名照片者仍會略過。"
+      "checkFailed": "無法檢查哪些照片先前匯入過（{{error}}）。所有照片都已勾選；目的地中已有同名照片者仍會略過。",
+      "eject": {
+        "done": "已退出「{{card}}」，可以取出了。",
+        "busy": "「{{card}}」仍在使用中，未退出。請關閉正在使用它的程式，再於檔案管理員中退出。",
+        "kept": {
+          "notAllImported": "未退出「{{card}}」：並非所有照片都已匯入。",
+          "wroteToIt": "未退出「{{card}}」：匯入曾寫入其中。",
+          "otherImport": "未退出「{{card}}」：另一個匯入正在進行。",
+          "changed": "未退出「{{card}}」：匯入期間磁碟機已變更。"
+        },
+        "failed": "無法退出「{{card}}」：{{error}}"
+      }
     },
     "duplicates": {
       "title": "尋找重複檔案",

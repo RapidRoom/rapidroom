@@ -854,7 +854,8 @@
     },
     "importSettings": {
       "notUniqueWarning": "Nếu không có {original_filename}, {original_filename_number} hoặc {sequence}, các tệp có thể bị trùng tên. Tên trùng sẽ được thêm một số riêng ở cuối.",
-      "photosOnly": "Chỉ nhập ảnh. Video không bị sao chép hay xoá."
+      "photosOnly": "Chỉ nhập ảnh. Video không bị sao chép hay xoá.",
+      "ejectCard": "Đẩy “{{card}}” ra sau khi nhập"
     },
     "lensCorrection": {
       "sourceApplied": "Đã áp dụng: {{source}}",
@@ -1000,7 +1001,18 @@
       "selectNew": "Chỉ ảnh mới",
       "summary": "Trên thẻ: {{total}} · đã nhập: {{imported}} · đang chọn: {{selected}}",
       "title": "Nhập từ thẻ",
-      "checkFailed": "Không kiểm tra được ảnh nào đã nhập trước đó ({{error}}). Mọi ảnh đều được đánh dấu chọn; ảnh đã có ở nơi lưu với cùng tên vẫn được bỏ qua."
+      "checkFailed": "Không kiểm tra được ảnh nào đã nhập trước đó ({{error}}). Mọi ảnh đều được đánh dấu chọn; ảnh đã có ở nơi lưu với cùng tên vẫn được bỏ qua.",
+      "eject": {
+        "done": "Đã đẩy “{{card}}” ra. Bạn có thể rút thẻ.",
+        "busy": "“{{card}}” vẫn đang được dùng nên chưa được đẩy ra. Đóng phần đang dùng thẻ rồi đẩy ra trong trình quản lý tệp.",
+        "kept": {
+          "notAllImported": "Chưa đẩy “{{card}}” ra: không phải mọi ảnh đều được nhập.",
+          "wroteToIt": "Chưa đẩy “{{card}}” ra: việc nhập đã ghi vào thẻ.",
+          "otherImport": "Chưa đẩy “{{card}}” ra: đang có lượt nhập khác.",
+          "changed": "Chưa đẩy “{{card}}” ra: ổ đĩa đã thay đổi trong khi nhập."
+        },
+        "failed": "Không thể đẩy “{{card}}” ra: {{error}}"
+      }
     },
     "duplicates": {
       "title": "Tìm tệp trùng lặp",

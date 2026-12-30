@@ -878,7 +878,8 @@
       "titleSingle": "Bild entrauschen"
     },
     "importSettings": {
-      "photosOnly": "Importiert nur Fotos. Videos werden weder kopiert noch entfernt."
+      "photosOnly": "Importiert nur Fotos. Videos werden weder kopiert noch entfernt.",
+      "ejectCard": "„{{card}}“ nach dem Import auswerfen"
     },
     "lensCorrection": {
       "sourceApplied": "Angewendet: {{source}}",
@@ -1024,7 +1025,18 @@
       "selectNew": "Nur neue Fotos",
       "summary": "Auf der Karte: {{total}} · bereits importiert: {{imported}} · ausgewählt: {{selected}}",
       "title": "Von Karte importieren",
-      "checkFailed": "Es konnte nicht geprüft werden, welche Fotos schon importiert wurden ({{error}}). Alle Fotos sind angehakt; ein Foto, das unter demselben Namen schon im Ziel liegt, wird trotzdem übersprungen."
+      "checkFailed": "Es konnte nicht geprüft werden, welche Fotos schon importiert wurden ({{error}}). Alle Fotos sind angehakt; ein Foto, das unter demselben Namen schon im Ziel liegt, wird trotzdem übersprungen.",
+      "eject": {
+        "done": "„{{card}}“ wurde ausgeworfen. Du kannst sie entnehmen.",
+        "busy": "„{{card}}“ wird noch verwendet und wurde nicht ausgeworfen. Schließe, was sie benutzt, und wirf sie in der Dateiverwaltung aus.",
+        "kept": {
+          "notAllImported": "„{{card}}“ wurde nicht ausgeworfen: Nicht alle Fotos wurden importiert.",
+          "wroteToIt": "„{{card}}“ wurde nicht ausgeworfen: Der Import hat darauf geschrieben.",
+          "otherImport": "„{{card}}“ wurde nicht ausgeworfen: Ein weiterer Import läuft.",
+          "changed": "„{{card}}“ wurde nicht ausgeworfen: Das Laufwerk hat sich während des Imports geändert."
+        },
+        "failed": "„{{card}}“ konnte nicht ausgeworfen werden: {{error}}"
+      }
     },
     "duplicates": {
       "title": "Doppelte Dateien suchen",

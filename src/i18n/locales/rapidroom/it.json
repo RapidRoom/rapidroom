@@ -913,7 +913,8 @@
       "titleSingle": "Riduci Rumore Immagine"
     },
     "importSettings": {
-      "photosOnly": "Importa solo le foto. I video non vengono copiati né rimossi."
+      "photosOnly": "Importa solo le foto. I video non vengono copiati né rimossi.",
+      "ejectCard": "Espelli «{{card}}» dopo l’importazione"
     },
     "lensCorrection": {
       "sourceApplied": "Applicato: {{source}}",
@@ -1062,7 +1063,18 @@
       "selectNew": "Solo foto nuove",
       "summary": "Sulla scheda: {{total}} · già importate: {{imported}} · selezionate: {{selected}}",
       "title": "Importa dalla scheda",
-      "checkFailed": "Impossibile controllare quali foto sono già state importate ({{error}}). Tutte le foto sono spuntate; una foto già presente nella destinazione con lo stesso nome viene comunque saltata."
+      "checkFailed": "Impossibile controllare quali foto sono già state importate ({{error}}). Tutte le foto sono spuntate; una foto già presente nella destinazione con lo stesso nome viene comunque saltata.",
+      "eject": {
+        "done": "«{{card}}» è stata espulsa. Puoi estrarla.",
+        "busy": "«{{card}}» è ancora in uso e non è stata espulsa. Chiudi ciò che la usa ed espellila dal gestore file.",
+        "kept": {
+          "notAllImported": "«{{card}}» non è stata espulsa: non tutte le foto sono state importate.",
+          "wroteToIt": "«{{card}}» non è stata espulsa: l’importazione vi ha scritto.",
+          "otherImport": "«{{card}}» non è stata espulsa: è in corso un’altra importazione.",
+          "changed": "«{{card}}» non è stata espulsa: l’unità è cambiata durante l’importazione."
+        },
+        "failed": "Impossibile espellere «{{card}}»: {{error}}"
+      }
     },
     "duplicates": {
       "title": "Trova file duplicati",

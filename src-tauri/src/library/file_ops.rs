@@ -461,6 +461,7 @@ pub async fn import_files(
     settings: ImportSettings,
     card_folder: Option<String>,
     skip_imported: Option<bool>,
+    eject_card: Option<bool>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
     rapidroom_file_ops::ensure_import_writable(
@@ -471,7 +472,13 @@ pub async fn import_files(
     let total_files = source_paths.len();
     let _ = app_handle.emit("import-start", serde_json::json!({ "total": total_files }));
 
+    let running = crate::library::rapidroom_eject::RunningImport::start();
     tauri::async_runtime::spawn_blocking(move || {
+        // Before the copying: afterwards, deleted originals say nothing about their drive.
+        let eject = eject_card
+            .unwrap_or(false)
+            .then(|| crate::library::rapidroom_eject::EjectRequest::prepare(&source_paths))
+            .flatten();
         let index = crate::library::import_index::ImportIndex::for_app(&app_handle)
             .inspect_err(|e| log::warn!("Import index unavailable: {e}"))
             .ok();
@@ -496,6 +503,11 @@ pub async fn import_files(
             serde_json::json!({ "current": total_files, "total": total_files, "path": "" }),
         );
         let _ = app_handle.emit("import-complete", &summary);
+        if let Some(eject) = eject {
+            let report = eject.finish(&destination_folder, &summary, total_files);
+            let _ = app_handle.emit("import-eject", &report);
+        }
+        drop(running);
     });
 
     Ok(())

@@ -13,6 +13,7 @@ import Text from '../ui/Text';
 import UndoToast from '../ui/UndoToast';
 import { TextVariants } from '../../types/typography';
 import { Invokes } from '../../types/invokes';
+import EjectCardSwitch, { useEjectCard } from './EjectCardSwitch';
 import { Status } from '../../types/export';
 import { FILENAME_VARIABLES } from '../../types/export';
 import { useModalGate } from '../../store/useUIStore';
@@ -92,6 +93,8 @@ export default function CardImportModal() {
   const [phase, setPhase] = useState<Phase>('listing');
   const [error, setError] = useState('');
   const [checkError, setCheckError] = useState('');
+  const ejectSources = useMemo(() => (cardPath ? [cardPath] : []), [cardPath]);
+  const eject = useEjectCard(ejectSources);
 
   // A new card: start from the first preset, or the library folder unless it is on the card.
   useEffect(() => {
@@ -223,6 +226,7 @@ export default function CardImportModal() {
         cardFolder: cardPath,
         // Without a finished check, each photo is looked up just before its copy.
         skipImported: checks.length === 0,
+        ejectCard: eject.wanted,
       });
     } catch (err) {
       useProcessStore.getState().setImportState({ status: Status.Error, errorMessage: String(err) });
@@ -378,6 +382,7 @@ export default function CardImportModal() {
             {options.deleteAfterImport && (
               <Text variant={TextVariants.small}>{t('modals.importSettings.deleteWarning')}</Text>
             )}
+            <EjectCardSwitch eject={eject} />
           </div>
 
           <div>

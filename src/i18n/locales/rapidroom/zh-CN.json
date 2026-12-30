@@ -838,7 +838,8 @@
       "titleSingle": "降噪图像"
     },
     "importSettings": {
-      "photosOnly": "仅导入照片。视频不会被复制或删除。"
+      "photosOnly": "仅导入照片。视频不会被复制或删除。",
+      "ejectCard": "导入后弹出“{{card}}”"
     },
     "lensCorrection": {
       "sourceApplied": "已应用：{{source}}",
@@ -984,7 +985,18 @@
       "selectNew": "仅新照片",
       "summary": "卡上：{{total}} · 已导入过：{{imported}} · 已选择：{{selected}}",
       "title": "从存储卡导入",
-      "checkFailed": "无法检查哪些照片以前导入过（{{error}}）。所有照片均已勾选；目标位置中已有同名照片的仍会跳过。"
+      "checkFailed": "无法检查哪些照片以前导入过（{{error}}）。所有照片均已勾选；目标位置中已有同名照片的仍会跳过。",
+      "eject": {
+        "done": "已弹出“{{card}}”，可以取出了。",
+        "busy": "“{{card}}”仍在使用中，未弹出。请关闭正在使用它的程序，然后在文件管理器中弹出。",
+        "kept": {
+          "notAllImported": "未弹出“{{card}}”：并非所有照片都已导入。",
+          "wroteToIt": "未弹出“{{card}}”：导入向其中写入了文件。",
+          "otherImport": "未弹出“{{card}}”：另一个导入正在进行。",
+          "changed": "未弹出“{{card}}”：导入期间驱动器发生了变化。"
+        },
+        "failed": "无法弹出“{{card}}”：{{error}}"
+      }
     },
     "duplicates": {
       "title": "查找重复文件",

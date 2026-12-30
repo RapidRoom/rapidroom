@@ -893,7 +893,8 @@
       "titleSingle": "Ruis verwijderen uit foto"
     },
     "importSettings": {
-      "photosOnly": "Importeert alleen foto's. Video's worden niet gekopieerd of verwijderd."
+      "photosOnly": "Importeert alleen foto's. Video's worden niet gekopieerd of verwijderd.",
+      "ejectCard": "“{{card}}” na het importeren uitwerpen"
     },
     "lensCorrection": {
       "sourceApplied": "Toegepast: {{source}}",
@@ -1039,7 +1040,18 @@
       "selectNew": "Alleen nieuwe foto's",
       "summary": "Op de kaart: {{total}} · al geïmporteerd: {{imported}} · geselecteerd: {{selected}}",
       "title": "Importeren van kaart",
-      "checkFailed": "Kon niet controleren welke foto's al eerder zijn geïmporteerd ({{error}}). Alle foto's zijn aangevinkt; een foto die al onder dezelfde naam in de bestemming staat, wordt nog steeds overgeslagen."
+      "checkFailed": "Kon niet controleren welke foto's al eerder zijn geïmporteerd ({{error}}). Alle foto's zijn aangevinkt; een foto die al onder dezelfde naam in de bestemming staat, wordt nog steeds overgeslagen.",
+      "eject": {
+        "done": "“{{card}}” is uitgeworpen. Je kunt de kaart eruit halen.",
+        "busy": "“{{card}}” is nog in gebruik en is niet uitgeworpen. Sluit wat de kaart gebruikt en werp haar uit in bestandsbeheer.",
+        "kept": {
+          "notAllImported": "“{{card}}” is niet uitgeworpen: niet alle foto’s zijn geïmporteerd.",
+          "wroteToIt": "“{{card}}” is niet uitgeworpen: de import heeft erop geschreven.",
+          "otherImport": "“{{card}}” is niet uitgeworpen: er loopt nog een import.",
+          "changed": "“{{card}}” is niet uitgeworpen: het station is tijdens het importeren veranderd."
+        },
+        "failed": "Kan “{{card}}” niet uitwerpen: {{error}}"
+      }
     },
     "duplicates": {
       "title": "Dubbele bestanden zoeken",
