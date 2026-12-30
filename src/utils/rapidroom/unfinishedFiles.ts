@@ -68,10 +68,10 @@ const transfers = () =>
   );
 const failedTransfers = () => transfers().filter((job) => job.status === JobStatus.Error);
 
-let failedCopies = 0;
-/** A copy that left photos out ends as a success, with a message that closing would take away. */
-export const noteFailedCopy = () => {
-  failedCopies += 1;
+let failedQuietly = 0;
+/** For a copy or move that left photos out but ends its job as a success: closing would take the message away. */
+export const noteFailedTransfer = () => {
+  failedQuietly += 1;
 };
 
 /**
@@ -101,10 +101,16 @@ const WORK: Array<Work> = [
   },
   {
     isRunning: () => {
-      const { isRunning, status } = useProcessStore.getState().importState;
-      return !!isRunning || status === Status.Importing;
+      const { running, status } = useProcessStore.getState().importState;
+      return !!running || status === Status.Importing;
     },
-    watch: () => () => useProcessStore.getState().importState.status !== Status.Error,
+    watch: () => {
+      const failures = useProcessStore.getState().importState.failedRuns;
+      return () => {
+        const { failedRuns, status } = useProcessStore.getState().importState;
+        return failedRuns === failures && status !== Status.Error;
+      };
+    },
     question: () => i18n.t('modals.unfinishedClose.importing'),
     store: useProcessStore,
   },
@@ -112,8 +118,8 @@ const WORK: Array<Work> = [
     isRunning: () => transfers().some((job) => job.status === JobStatus.Running),
     watch: () => {
       const earlier = new Set(failedTransfers().map((job) => job.id));
-      const copies = failedCopies;
-      return () => failedCopies === copies && failedTransfers().every((job) => earlier.has(job.id));
+      const quiet = failedQuietly;
+      return () => failedQuietly === quiet && failedTransfers().every((job) => earlier.has(job.id));
     },
     question: () => i18n.t('modals.unfinishedClose.transferring'),
     store: useProcessStore,

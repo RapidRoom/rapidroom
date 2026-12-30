@@ -8,6 +8,7 @@ import { debouncedSave, editorCloseGuard, waitForPendingEditorSaves } from '../.
 import { useEditorStore } from '../../store/useEditorStore';
 import { JobKind, useProcessStore } from '../../store/useProcessStore';
 import { transferFiles } from '../../hooks/useFileOperations';
+import { sendBack } from '../libraryOps';
 import { closeMergeModal, openMergeModal, useUIStore } from '../../store/useUIStore';
 import type { DenoiseModalState, MergeModalState } from '../../store/useUIStore';
 import { useVideoExportStore } from '../../store/videoExport';
@@ -231,7 +232,7 @@ describe('while files are being written', () => {
       error: null,
     });
     await act(async () => closeMergeModal());
-    await setImport({ status: Status.Idle, isRunning: false });
+    await setImport({ status: Status.Idle, running: 0 });
     useProcessStore.setState({ jobs: {} });
     useVideoExportStore.setState({ status: 'idle', errors: [] });
   });
@@ -415,22 +416,47 @@ describe('while files are being written', () => {
   });
 
   it('asks during an import, also after one of its photos failed', async () => {
-    await setImport({ status: Status.Importing, isRunning: true });
+    await setImport({ status: Status.Importing, running: 1 });
     await setImport({ status: Status.Error });
     await requestClose();
     expect(text()).toContain('An import is still running');
-    await setImport({ status: Status.Error, isRunning: false });
+    await setImport({ status: Status.Error, running: 0 });
     await passTime(400);
     expect(closed).toEqual([false]);
     expect(isUp()).toBe(false);
     await requestClose();
     expect(closed).toEqual([false, true]);
 
-    await setImport({ status: Status.Importing, isRunning: true });
+    await setImport({ status: Status.Importing, running: 1 });
     await requestClose();
-    await setImport({ status: Status.Success, isRunning: false });
+    await setImport({ status: Status.Success, running: 0 });
     await passTime(20);
     expect(closed).toEqual([false, true, true]);
+  });
+
+  it('stays open when the first of two imports left photos out, though the second did not', async () => {
+    await setImport({ status: Status.Importing, running: 2 });
+    await requestClose();
+    await setImport({ status: Status.Error, running: 1, failedRuns: 1 });
+    await passTime(20);
+    expect(isUp()).toBe(true);
+    await setImport({ status: Status.Success, running: 0 });
+    await passTime(400);
+    expect(closed).toEqual([false]);
+    expect(isUp()).toBe(false);
+  });
+
+  it('stays open when an undo of a merged move reports photos it could not move', async () => {
+    let finish!: (outcome: unknown) => void;
+    mockCommand('undo_merged_moves', () => new Promise((resolve) => (finish = resolve)));
+    await act(async () => void sendBack([['/from/a.dng', '/to/a.dng']], { '/from/a.dng': {} }));
+    await passTime(20);
+    await requestClose();
+    expect(text()).toContain('still being copied or moved');
+    await act(async () => finish({ moved: {}, error: 'disk full' }));
+    await passTime(400);
+    expect(closed).toEqual([false]);
+    expect(isUp()).toBe(false);
   });
 
   it('waits for copies and moves, also for one that follows right after another', async () => {

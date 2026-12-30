@@ -588,13 +588,13 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
       }),
       listen('import-start', (event) => {
         if (isEffectActive)
-          useProcessStore.getState().setImportState({
+          useProcessStore.getState().setImportState((state) => ({
             errorMessage: '',
             path: '',
             progress: { current: 0, total: event.payload.total },
             status: Status.Importing,
-            isRunning: true,
-          });
+            running: (state.running ?? 0) + 1,
+          }));
       }),
       listen('import-progress', (event) => {
         if (isEffectActive)
@@ -605,11 +605,12 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
       }),
       listen('import-complete', (event) => {
         if (isEffectActive) {
-          useProcessStore.getState().setImportState({
+          useProcessStore.getState().setImportState((state) => ({
             status: event.payload.failed ? Status.Error : Status.Success,
             errorMessage: event.payload.errors.join('\n'),
-            isRunning: false,
-          });
+            running: Math.max(0, (state.running ?? 0) - 1),
+            failedRuns: (state.failedRuns ?? 0) + (event.payload.failed ? 1 : 0),
+          }));
           showTransferSummary(event.payload, 'import');
           refs.current.refreshAllFolderTrees();
           // Reload the list without leaving the Editor; an album or view is not a folder path.

@@ -245,8 +245,10 @@ export interface ImportState {
   path?: string;
   progress?: Progress;
   status: Status;
-  /** From the start of a file import to its end: a photo that fails on the way changes `status`. */
-  isRunning?: boolean;
+  /** File imports between their start and their end: `status` follows the latest event of any of them. */
+  running?: number;
+  /** How many of them left photos out. */
+  failedRuns?: number;
 }
 
 export enum Status {

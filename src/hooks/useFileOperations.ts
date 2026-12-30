@@ -36,7 +36,7 @@ import { moveWithEdits } from '../utils/rapidroom/moveWithEdits';
 import { computeCurrentSortedLibrary } from './useSortedLibrary';
 import { renamePhotos, undoLastRename } from '../utils/rapidroom/renameSteps';
 import { renameFolder, takeFromAlbum } from '../utils/libraryOps';
-import { noteFailedCopy } from '../utils/rapidroom/unfinishedFiles';
+import { noteFailedTransfer } from '../utils/rapidroom/unfinishedFiles';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -59,7 +59,7 @@ export const transferFiles = async (
       kind === JobKind.Copy
         ? followProjectCopy(sourcePaths, () => invoke(Invokes.CopyFiles, { sourcePaths, destinationFolder })).then(
             (summary) => {
-              if ((summary as { failed?: number } | undefined)?.failed) noteFailedCopy();
+              if ((summary as { failed?: number } | undefined)?.failed) noteFailedTransfer();
               return summary;
             },
           )
