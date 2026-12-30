@@ -1,62 +1,76 @@
 {
   "version": 1,
-  "source_commit": "0444404fd0565134d2fd8f2254b36964a9ecaefd",
-  "scope": "Current local model cache identities; no bundled weights or download support. The tokenizer is a verified compatible snapshot, not an application-enforced pin.",
+  "source_commit": "f35912432e091582151852011a6137c0a7989f69",
+  "scope": "Model files the Linux app downloads; no bundled weights or download support. The tokenizer is a verified compatible snapshot, not an application-enforced pin.",
   "assets": [
     {
-      "feature": "SAM encoder",
+      "feature": "Subject mask encoder",
       "file": "sam_vit_b_01ec64_encoder.onnx",
       "bytes": 100293382,
       "sha256": "16ab73d9c824886f0de2938c19df22fb9ec3deebfd0de58e65177e479213d7d1",
       "application_pin": true
     },
     {
-      "feature": "SAM decoder",
+      "feature": "Subject mask decoder",
       "file": "sam_vit_b_01ec64_decoder.onnx",
       "bytes": 8751331,
       "sha256": "85d0d672cf5b7fe763edcde429e5533e62f674af4b15c7d688b7673b0ef00bf7",
       "application_pin": true
     },
     {
-      "feature": "Subject mask",
-      "file": "u2net.onnx",
-      "bytes": 175997641,
-      "sha256": "8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491",
+      "feature": "Foreground mask",
+      "file": "birefnet_general_lite.onnx",
+      "bytes": 224005088,
+      "sha256": "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333",
+      "application_pin": true
+    },
+    {
+      "feature": "Sky, text and face masks",
+      "file": "efficientsam3_ev_m_image_encoder.onnx",
+      "bytes": 85436582,
+      "sha256": "2ed08306579138120dbf9f1110fd31784d1c20fe1b67fa2187a0a2a6d7c82729",
+      "application_pin": true
+    },
+    {
+      "feature": "Sky, text and face masks",
+      "file": "efficientsam3_ev_m_decoder.onnx",
+      "bytes": 129858624,
+      "sha256": "16accc22a07ee99c73ef8a14e286ec567f94c116e0d8efa1a3a6c0bc9a2596a8",
       "application_pin": true
     },
     {
       "feature": "Sky mask",
-      "file": "skyseg_u2net.onnx",
-      "bytes": 175997079,
-      "sha256": "ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39",
+      "file": "efficientsam3_sky_prompt.bin",
+      "bytes": 16448,
+      "sha256": "b8dc43661db640f2e3881466252d154906d90896eb3ed9dbc747bec87a97d180",
       "application_pin": true
     },
     {
-      "feature": "Keywords",
-      "file": "clip_model.onnx",
-      "bytes": 605804513,
-      "sha256": "57879bb1c23cdeb350d23569dd251ed4b740a96d747c529e94a2bb8040ac5d00",
+      "feature": "Text mask",
+      "file": "efficientsam3_ev_m_text_encoder.onnx",
+      "bytes": 169171689,
+      "sha256": "3065ea6116f21f6e22bc70a0c041e5da9ae05fdec7b48df953394f5657609590",
       "application_pin": true
     },
     {
-      "feature": "Keywords tokenizer",
-      "file": "clip_tokenizer.json",
-      "bytes": 2224041,
-      "sha256": "b556ac8c99757ffb677208af34bc8c6721572114111a6e0aaf5fa69ff0b8d842",
-      "application_pin": false
-    },
-    {
-      "feature": "NIND denoise",
-      "file": "nind_denoise_utnet_684.onnx",
-      "bytes": 124202581,
-      "sha256": "ee3586279d514df557ff3f7dec6df37fafc51ba5d3a3435b2cc9ac2d9017e7fe",
+      "feature": "Face mask",
+      "file": "efficientsam3_face_prompt.bin",
+      "bytes": 16448,
+      "sha256": "8fdbe63ef853756b1da9cdc642c277a6e422452f3feaf35f4297e6aea3a1ffb9",
       "application_pin": true
     },
     {
-      "feature": "Remove",
-      "file": "lama_fp16.onnx",
-      "bytes": 111545583,
-      "sha256": "2d6be6277c400d6f1b91819737f7c3da935e5c63d1b521d393be1196a2bfa82c",
+      "feature": "Face mask",
+      "file": "mediapipe_face_landmarks.onnx",
+      "bytes": 4920998,
+      "sha256": "6524d596b4d9151b0d8d590844566261f21de5186ac38125bdcd1de6974b0bb4",
+      "application_pin": true
+    },
+    {
+      "feature": "Face mask",
+      "file": "mediapipe_selfie_multiclass.onnx",
+      "bytes": 16454469,
+      "sha256": "a198470a4edec350a33b8182c149e417effc5e61c0506b947f226e7a81b9a08e",
       "application_pin": true
     },
     {
@@ -67,35 +81,182 @@
       "application_pin": true
     },
     {
-      "feature": "Normal mask",
-      "file": "moge-2-vits-normal-onnx.onnx",
-      "bytes": 140852051,
-      "sha256": "24eacb5dc7a2c54c7bc98f7de085ffbed79ad006ea5b664c2c2cdc02ff3a52f0",
+      "feature": "Keywords and library search",
+      "file": "clip_model.onnx",
+      "bytes": 605804513,
+      "sha256": "57879bb1c23cdeb350d23569dd251ed4b740a96d747c529e94a2bb8040ac5d00",
       "application_pin": true
     },
     {
-      "feature": "FAST",
+      "feature": "Keywords, library search and text mask",
+      "file": "clip_tokenizer.json",
+      "bytes": 2224041,
+      "sha256": "b556ac8c99757ffb677208af34bc8c6721572114111a6e0aaf5fa69ff0b8d842",
+      "application_pin": false
+    },
+    {
+      "feature": "AI denoise (NIND)",
+      "file": "nind_denoise_utnet_684.onnx",
+      "bytes": 124202581,
+      "sha256": "ee3586279d514df557ff3f7dec6df37fafc51ba5d3a3435b2cc9ac2d9017e7fe",
+      "application_pin": true
+    },
+    {
+      "feature": "RapidRes upscaling",
+      "file": "2xBHI_small_span_rapidraw_v4.onnx",
+      "bytes": 1656280,
+      "sha256": "9a635d77f101558d696da18cfa2b1821cf6d8f4c547e0ba699e6008eb3945c70",
+      "application_pin": true
+    },
+    {
+      "feature": "Shake Reduction, GPU with 16-bit support",
+      "file": "fftformer_realblur_j_rapidraw_fp16_v2.onnx",
+      "bytes": 37703141,
+      "sha256": "97ffc339b187a3483a07d2a1ce79717df84f5ca5ae82bbbbd841c5f59ade22d3",
+      "application_pin": true,
+      "one_of": "shake-reduction"
+    },
+    {
+      "feature": "Shake Reduction, otherwise",
+      "file": "fftformer_realblur_j_rapidraw.onnx",
+      "bytes": 73900713,
+      "sha256": "b005c2e595ffa4f59f4c99a2570a6d30dff5d236d57ab9a54022717d6196d5c6",
+      "application_pin": true,
+      "one_of": "shake-reduction"
+    },
+    {
+      "feature": "Remove",
+      "file": "lama_fp16.onnx",
+      "bytes": 111545583,
+      "sha256": "2d6be6277c400d6f1b91819737f7c3da935e5c63d1b521d393be1196a2bfa82c",
+      "application_pin": true
+    },
+    {
+      "feature": "Relight and Ken Burns depth",
+      "file": "depth_anything_3_mono_large_q8.onnx",
+      "bytes": 373023575,
+      "sha256": "d4988433cfffb7ee2f5a4c75a7ffc59ad61035c0c1e06c380d3b22efa398689e",
+      "application_pin": true
+    },
+    {
+      "feature": "Denoise Fast",
       "file": "ShadowWeightedL1_super_light.onnx",
       "bytes": 835451,
       "sha256": "1684f549fec52812ffacc3020bfd61c5fde610e77460fcc03b2a7003f61e60dd",
       "application_pin": true
     },
     {
-      "feature": "BEST",
+      "feature": "Denoise Best",
       "file": "ShadowWeightedL1.onnx",
       "bytes": 10073980,
       "sha256": "76a07047a33dba3fa27330cec483b43bb57ecb1c1f10db8d979355ce110e34c9",
       "application_pin": true
     },
     {
-      "feature": "SHARPEN",
+      "feature": "Denoise Sharpen",
       "file": "Deblur_deep_24.onnx",
       "bytes": 9961220,
       "sha256": "4b714af59026352990f5cc1b84af5dc01cf4a66abd0b5f8d845b0c43d99511a7",
       "application_pin": true
     },
     {
-      "feature": "OKEINLA",
+      "feature": "AI Object Removal",
+      "file": "osor-sdxl/osor_sdxl_encoder_fp16.onnx",
+      "bytes": 68380097,
+      "sha256": "2cf9377bd72dfc58f3a2b66e749f4358999ee7ef4fb7d89106d658cb155197f2",
+      "application_pin": true,
+      "optional": true
+    },
+    {
+      "feature": "AI Object Removal",
+      "file": "osor-sdxl/osor_sdxl_decoder_fp16.onnx",
+      "bytes": 99041142,
+      "sha256": "413db671e5f4b598797e08878436ea16e38142cba8448efefba70e8a95073fce",
+      "application_pin": true,
+      "optional": true
+    },
+    {
+      "feature": "AI Object Removal",
+      "file": "osor-sdxl/osor_sdxl_unet_q8.onnx",
+      "bytes": 1002507,
+      "sha256": "9659c72c62113eb33b9579b98f2d7c00fee099002a04a72f21fd132499aaf532",
+      "application_pin": true,
+      "optional": true
+    },
+    {
+      "feature": "AI Object Removal",
+      "file": "osor-sdxl/osor_sdxl_unet_q8.onnx.data",
+      "bytes": 2573455616,
+      "sha256": "0b3eb2bf1dfc0edb2555077ed6b6c0cbcdee7fcc775d828f5efe1be9b062e087",
+      "application_pin": true,
+      "optional": true
+    },
+    {
+      "feature": "Video captions",
+      "file": "parakeet-tdt-0.6b-v3/vocab.txt",
+      "bytes": 93939,
+      "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+      "application_pin": true,
+      "optional": true
+    },
+    {
+      "feature": "Video captions",
+      "file": "parakeet-tdt-0.6b-v3/nemo128.onnx",
+      "bytes": 139764,
+      "sha256": "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f",
+      "application_pin": true,
+      "optional": true
+    },
+    {
+      "feature": "Video captions",
+      "file": "parakeet-tdt-0.6b-v3/decoder_joint-model.int8.onnx",
+      "bytes": 18202004,
+      "sha256": "eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70",
+      "application_pin": true,
+      "optional": true
+    },
+    {
+      "feature": "Video captions",
+      "file": "parakeet-tdt-0.6b-v3/encoder-model.int8.onnx",
+      "bytes": 652183999,
+      "sha256": "6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09",
+      "application_pin": true,
+      "optional": true
+    },
+    {
+      "feature": "Voice separation",
+      "file": "deepfilternet3/enc.onnx",
+      "bytes": 1954042,
+      "sha256": "7c5399d3da8a50ebef1c1a0ae421b33376aa5e45d0e92df16da7e83c9c131916",
+      "application_pin": true,
+      "optional": true
+    },
+    {
+      "feature": "Voice separation",
+      "file": "deepfilternet3/erb_dec.onnx",
+      "bytes": 3292397,
+      "sha256": "ab669a1d10afe20911728b33053a452071042317a90581092b325da7b2f9d895",
+      "application_pin": true,
+      "optional": true
+    },
+    {
+      "feature": "Voice separation",
+      "file": "deepfilternet3/df_dec.onnx",
+      "bytes": 3340803,
+      "sha256": "23114ce3b0f6464b763ee62f7bb8aab6b2a129a21eabd5bcfe59413db05f278a",
+      "application_pin": true,
+      "optional": true
+    },
+    {
+      "feature": "Instrument separation",
+      "file": "htdemucs/htdemucs_fwd.onnx",
+      "bytes": 170599934,
+      "sha256": "da134ea2b2aefcbd856a40ecc8235479016966462268d03c069e2a0355d62598",
+      "application_pin": true,
+      "optional": true
+    },
+    {
+      "feature": "Denoise Okeinla",
       "file": "okeinla-1.1-model_bayer.onnx",
       "bytes": 117179233,
       "sha256": "7ea8dc9e562eb554e11ad808f551bdc8989258e222bb3846c23d21ce8acf9543",
@@ -105,10 +266,10 @@
   ],
   "provenance": {
     "application_pins": [
-      "src-tauri/src/ai_processing.rs",
-      "src-tauri/src/tree_denoise.rs",
+      "src-tauri/src/ai/models.rs",
+      "src-tauri/src/ai/tree_denoise.rs",
       "src-tauri/src/ai/okeinla_denoise.rs"
     ],
-    "tokenizer": "Observed SHA-256 of the compatible CLIP tokenizer used in the 2026-10-16 installed-app offline keyword rehearsal. The application currently checks only its existence."
+    "tokenizer": "SHA-256 of the CLIP tokenizer downloaded from the application URL on 2026-12-29, the same as in the 2026-10-16 offline rehearsal. The application checks only its existence."
   }
 }

@@ -26,20 +26,24 @@ def load_registry(path):
     names = set()
     for asset in registry["assets"]:
         name = asset["file"]
-        if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name)
+        if (not re.fullmatch(r"(?:[A-Za-z0-9][A-Za-z0-9_.-]*/)?[A-Za-z0-9][A-Za-z0-9_.-]*", name)
                 or name.casefold() in names):
             raise ValueError("Unsafe or duplicate model filename")
         names.add(name.casefold())
         if (not re.fullmatch(r"[a-f0-9]{64}", asset["sha256"])
                 or type(asset["bytes"]) is not int
-                or not 0 < asset["bytes"] <= 2 * 1024**3
+                or not 0 < asset["bytes"] <= 4 * 1024**3
                 or type(asset["application_pin"]) is not bool
-                or type(asset.get("optional", False)) is not bool):
+                or type(asset.get("optional", False)) is not bool
+                or type(asset.get("one_of", "")) is not str):
             raise ValueError("Invalid model size, checksum or pin status: " + name)
     return registry["assets"]
 
 
 def identity(path, asset):
+    # The final name is opened without following links; a model's folder must not be a link either.
+    if "/" in asset["file"] and path.parent.is_symlink():
+        return False
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
@@ -66,9 +70,19 @@ def publish_new(staged, destination):
         raise OSError(number, os.strerror(number), str(destination))
 
 
+def satisfied(rows):
+    """Required files are verified; of files sharing a `one_of` name, one is enough."""
+    present = {row["one_of"] for row in rows if row["one_of"] and row["verified"]}
+    return all(row["verified"] or (row["status"] == "missing"
+                                   and (row["optional"] or row["one_of"] in present)) for row in rows)
+
+
 def prepare(asset, source_dir, cache):
     destination = cache / asset["file"]
-    fd, name = tempfile.mkstemp(prefix=".rapidroom-offline-", dir=cache)
+    destination.parent.mkdir(exist_ok=True)
+    if destination.parent.is_symlink():
+        raise ValueError("Refusing a linked cache directory")
+    fd, name = tempfile.mkstemp(prefix=".rapidroom-offline-", dir=destination.parent)
     staged = Path(name)
     try:
         with os.fdopen(fd, "wb") as output:
@@ -96,7 +110,7 @@ def prepare(asset, source_dir, cache):
             if error.errno != errno.EEXIST or not identity(destination, asset):
                 raise
             created = False
-        directory = os.open(cache, os.O_RDONLY | os.O_DIRECTORY)
+        directory = os.open(destination.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:
             os.fsync(directory)
         finally:
@@ -139,13 +153,18 @@ def main():
             result["assets"].append({"file": asset["file"], "bytes": asset["bytes"],
                                      "verified": valid, "application_pin": asset["application_pin"],
                                      "optional": asset.get("optional", False),
+                                     "one_of": asset.get("one_of"),
                                      "status": "verified" if valid else "invalid" if exists else "missing"})
         if args.prepare:
             if any(row["status"] == "invalid" for row in result["assets"]):
                 raise ValueError("Invalid existing cache entry; no files replaced. Inspect it manually.")
-            # An optional model (Okeinla) is copied when the source has it; it is never required.
+            # An optional model is copied when the source has it; it is never required. Of the files
+            # sharing a `one_of` name, those the source has are copied and one of them is enough.
+            covered = {row["one_of"] for asset, row in zip(assets, result["assets"]) if row["one_of"]
+                       and (row["verified"] or (args.source_dir / asset["file"]).exists())}
             missing = [asset for asset, row in zip(assets, result["assets"]) if not row["verified"]
-                       and not (row["optional"] and not (args.source_dir / asset["file"]).exists())]
+                       and not ((row["optional"] or row["one_of"] in covered)
+                                and not (args.source_dir / asset["file"]).exists())]
             # Validate every needed source before creating the destination or copying anything.
             for asset in missing:
                 if not identity(args.source_dir / asset["file"], asset):
@@ -167,8 +186,7 @@ def main():
                     exists = destination.exists() or destination.is_symlink()
                     row.update(verified=valid,
                                status="verified" if valid else "invalid" if exists else "missing")
-        result["complete"] = all(row["verified"] or (row["optional"] and row["status"] == "missing")
-                                 for row in result["assets"])
+        result["complete"] = satisfied(result["assets"])
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         result["error"] = str(error)
     print(json.dumps(result, indent=2))
