@@ -355,7 +355,7 @@ pub(super) async fn call_tool(
         }
         "apply_auto_adjustments" => apply_auto_adjustments(app_handle, &arguments).await,
         "get_preview" => get_preview(app_handle, &arguments).await,
-        "analyze" | "sample_region" | "render_region" | "render_compare" => {
+        "analyze" | "sample_region" | "render_region" | "render_compare" | "soft_proof" => {
             super::measure::call(app_handle, name, &arguments).await
         }
         "calculate_guided_perspective" => calculate_guided_perspective(app_handle, &arguments),

@@ -52,7 +52,7 @@ impl Remap {
         }
     }
 
-    fn apply(&self, (x, y): (f32, f32)) -> (f32, f32) {
+    pub fn apply(&self, (x, y): (f32, f32)) -> (f32, f32) {
         let (gx, gy) = (
             (x / REMAP_SPACING).clamp(0.0, (self.columns - 1) as f32),
             (y / REMAP_SPACING).clamp(0.0, (self.rows - 1) as f32),

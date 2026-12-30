@@ -578,3 +578,20 @@ fn a_cancelled_sync_does_not_lose_a_kept_rating() {
     });
     lrbridge::imported();
 }
+
+#[test]
+fn a_location_removed_here_stays_removed() {
+    let theirs = Values {
+        gps: Some(Gps {
+            lat: 48.0,
+            lon: 11.0,
+            alt: None,
+        }),
+        ..Default::default()
+    };
+    let mut ours = Meta::default();
+    let filled = |ours: &Meta| only_unset(&theirs, ours, Path::new("photo.tif")).gps;
+    assert!(filled(&ours).is_some());
+    ours.cleared = vec!["file_gps".into()];
+    assert!(filled(&ours).is_none());
+}

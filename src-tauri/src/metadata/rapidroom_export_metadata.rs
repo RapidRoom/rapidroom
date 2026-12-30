@@ -1,5 +1,7 @@
 use super::*;
 use crate::catalog::keywords::{Tree, fold};
+use crate::library::sidecars::parse_virtual_path;
+use crate::metadata::rapidroom_location::{FILE_GPS, same_place};
 use crate::metadata::xmp_dom::{self, PhotoProperty};
 use image::ImageFormat;
 use std::fs::File;
@@ -10,7 +12,12 @@ use tiff::tags::{Tag, Type, ValueBuffer};
 const TIFF_XMP: u16 = 0x02BC;
 const DUBLIN_CORE: &str = "http://purl.org/dc/elements/1.1/";
 const XP_KEYWORDS: u16 = 0x9C9E;
-const IPTC_BLOCKS: [u16; 2] = [0x83BB, 0x8649];
+pub const PHOTOSHOP_BLOCK: u16 = 0x8649;
+const IPTC_BLOCKS: [u16; 2] = [0x83BB, PHOTOSHOP_BLOCK];
+/// A JPEG segment is 65,535 bytes, with its own length and the `Exif` mark in it.
+const MAX_JPEG_EXIF_BYTES: usize = u16::MAX as usize - 2 - 6;
+/// A PNG holds the block as hex text, and Pillow refuses a PNG with more than 1 MB of text.
+const MAX_PNG_EXIF_BYTES: usize = 500_000;
 
 /// The `image` crate limits a TIFF tag to a 32nd of the size of the pixel data, which drops
 /// the whole packet of a small photo.
@@ -33,6 +40,96 @@ fn tiff_xmp(path: &Path) -> Result<Option<String>, Box<dyn std::error::Error>> {
     let packet = std::str::from_utf8(value.as_bytes())?.trim_end_matches('\0');
     xmp_dom::validate(packet).map_err(|error| error.to_string())?;
     Ok(Some(packet.to_string()))
+}
+
+/// It is a structural tag upstream, but it holds the IPTC texts of the photo. It can also hold the
+/// colour profile of the source, which some programs prefer to the profile of the export.
+pub fn copy_photoshop_block(
+    metadata: &mut Metadata,
+    source: &Metadata,
+    privacy: ExportMetadataPrivacy,
+) -> bool {
+    let block = source
+        .get_ifd(ExifTagGroup::GENERIC, 0)
+        .and_then(|ifd| {
+            ifd.get_tags()
+                .iter()
+                .find(|tag| tag.as_u16() == PHOTOSHOP_BLOCK)
+        })
+        .filter(|_| !privacy.should_skip_exif_tag(PHOTOSHOP_BLOCK))
+        .map(|tag| without_profile(&tag.value_as_u8_vec(&source.get_endian())))
+        .filter(|block| (1..=MAX_COPIED_EXIF_BYTES).contains(&block.len()));
+    let has_block = block.is_some();
+    if let Some(block) = block {
+        metadata.set_tag(ExifTag::UnknownINT8U(
+            block,
+            PHOTOSHOP_BLOCK,
+            ExifTagGroup::GENERIC,
+        ));
+    }
+    has_block
+}
+
+/// The block is a list of `8BIM`, number, name, length and data. Number 1039 is a colour profile.
+fn without_profile(block: &[u8]) -> Vec<u8> {
+    let (mut kept, mut rest) = (Vec::new(), block);
+    while let Some(b"8BIM") = rest.get(..4) {
+        let name = rest.get(6).map_or(0, |&length| usize::from(length));
+        let data = 6 + (name + 2) / 2 * 2;
+        let Some(size) = rest.get(data..data + 4) else {
+            break;
+        };
+        let size = u32::from_be_bytes([size[0], size[1], size[2], size[3]]) as usize;
+        let end = (data + 4)
+            .saturating_add(size.next_multiple_of(2))
+            .min(rest.len());
+        if rest[4..6] != 1039u16.to_be_bytes() {
+            kept.extend_from_slice(&rest[..end]);
+        }
+        rest = &rest[end..];
+    }
+    kept.extend_from_slice(rest);
+    kept
+}
+
+/// Camera, lens, artist, copyright and location: these stay when a long comment has to go.
+fn is_key_detail(group: ExifTagGroup, tag: u16) -> bool {
+    group == ExifTagGroup::GPS
+        || matches!(
+            tag,
+            0x010F | 0x0110 | 0x013B | 0x8298 | 0xA432 | 0xA433 | 0xA434
+        )
+}
+
+/// With a longer block the file would not open, so the longest values are left out until it fits.
+/// A key detail goes only when no other long value is left.
+pub fn fit_metadata(metadata: &mut Metadata, file_type: FileExtension) -> Result<(), String> {
+    let max_bytes = match file_type {
+        FileExtension::JPEG => MAX_JPEG_EXIF_BYTES,
+        FileExtension::PNG { .. } => MAX_PNG_EXIF_BYTES,
+        _ => return Ok(()),
+    };
+    while metadata.encode().map_err(|e| e.to_string())?.len() > max_bytes {
+        let endian = metadata.get_endian();
+        let (group, number, tag, size) = metadata
+            .get_ifds()
+            .iter()
+            .flat_map(|ifd| ifd.get_tags().iter().map(move |tag| (ifd, tag)))
+            .map(|(ifd, tag)| {
+                let size = tag.value_as_u8_vec(&endian).len();
+                (
+                    ifd.get_ifd_type(),
+                    ifd.get_generic_ifd_nr(),
+                    tag.as_u16(),
+                    size,
+                )
+            })
+            .max_by_key(|&(group, _, tag, size)| (size > 1024 && !is_key_detail(group, tag), size))
+            .ok_or("The metadata doesn't fit into the file")?;
+        log::warn!("Left metadata tag {tag:#06x} ({size} bytes) out of the file: too long");
+        metadata.get_ifd_mut(group, number).remove_tag(tag);
+    }
+    Ok(())
 }
 
 fn is_tiff(path: &Path) -> bool {
@@ -301,6 +398,127 @@ fn iptc_keywords(block: &[u8]) -> Vec<String> {
             Err(_) => text.iter().map(|&byte| byte as char).collect(),
         })
         .collect()
+}
+
+pub fn exif_place(metadata: &Metadata) -> Option<(f64, f64)> {
+    let axis = |value: &ExifTag, side: &ExifTag, negative: &str| {
+        let (ExifTag::GPSLatitude(parts) | ExifTag::GPSLongitude(parts)) =
+            metadata.get_tag(value).next()?
+        else {
+            return None;
+        };
+        let (ExifTag::GPSLatitudeRef(side) | ExifTag::GPSLongitudeRef(side)) =
+            metadata.get_tag(side).next()?
+        else {
+            return None;
+        };
+        let degrees: f64 = parts
+            .iter()
+            .zip([1.0, 60.0, 3600.0])
+            .map(|(part, share)| f64::from(part.nominator) / f64::from(part.denominator) / share)
+            .sum();
+        Some(if side.starts_with(negative) {
+            -degrees
+        } else {
+            degrees
+        })
+    };
+    Some((
+        axis(
+            &ExifTag::GPSLatitude(Vec::new()),
+            &ExifTag::GPSLatitudeRef(String::new()),
+            "S",
+        )?,
+        axis(
+            &ExifTag::GPSLongitude(Vec::new()),
+            &ExifTag::GPSLongitudeRef(String::new()),
+            "W",
+        )?,
+    ))
+}
+
+/// Whether what the source says about `place` belongs to another place than the photo's.
+fn is_old_place(place: Option<(f64, f64)>, xmp: &ExportXmp) -> bool {
+    xmp.gps.as_ref().map_or_else(
+        || xmp.cleared.iter().any(|name| name == FILE_GPS),
+        |gps| place.is_none_or(|place| !same_place(place, (gps.lat, gps.lon))),
+    )
+}
+
+/// The GPS block of the source leaves as a whole when the photo has another location or none:
+/// its altitude, direction and destination belong to the old place.
+pub fn apply_location(metadata: &mut Metadata, xmp: &ExportXmp) {
+    let has_gps = metadata
+        .get_ifd(ExifTagGroup::GPS, 0)
+        .is_some_and(|ifd| !ifd.get_tags().is_empty());
+    let is_removed = xmp.cleared.iter().any(|name| name == FILE_GPS);
+    if (has_gps || is_removed) && is_old_place(exif_place(metadata), xmp) {
+        let mut kept = Metadata::new();
+        for ifd in metadata.get_ifds() {
+            if ifd.get_ifd_type() == ExifTagGroup::GPS {
+                continue;
+            }
+            // The Photoshop block can hold a copy of the EXIF and XMP of the source.
+            for tag in ifd.get_tags().iter().filter(|tag| tag.as_u16() != 0x8649) {
+                kept.get_ifd_mut(ifd.get_ifd_type(), ifd.get_generic_ifd_nr())
+                    .set_tag(tag.clone());
+            }
+        }
+        *metadata = kept;
+    }
+    xmp.apply_gps(metadata);
+}
+
+/// In any namespace: every drone maker has its own.
+fn is_place(local: &str) -> bool {
+    let name = local.to_ascii_lowercase();
+    [
+        "gps",
+        "latitude",
+        "longitude",
+        "longtitude",
+        "altitude",
+        "lrftarget",
+    ]
+    .iter()
+    .any(|part| name.contains(part))
+        || matches!(local, "LocationCreated" | "LocationShown")
+}
+
+/// A converted image is a new file. The place that is no longer the photo's must not get into it.
+pub fn with_shown_location(mut metadata: Metadata, source: &str) -> Metadata {
+    let (source, sidecar) = parse_virtual_path(source);
+    let shown = xmp::load_shown(&source, &sidecar, false);
+    apply_location(&mut metadata, &ExportXmp::from_metadata(&shown));
+    metadata
+}
+
+/// The source's XMP without the place that is no longer the photo's. `None` when the packet
+/// can't be read, because the place could still be in it.
+pub fn without_old_location(packet: String, source: &Path, xmp: &ExportXmp) -> Option<String> {
+    let is_removed = xmp.cleared.iter().any(|name| name == FILE_GPS);
+    if xmp.gps.is_none() && !is_removed {
+        return Some(packet);
+    }
+    let packet = packet.trim_end_matches('\0');
+    let found = xmp_dom::photo_properties(packet, "http://ns.adobe.com/exif/1.0/").ok()?;
+    let axis = |name: &str| match found.get(name)? {
+        PhotoProperty::Scalar(value) => xmp::fields::parse_coord(value),
+        _ => None,
+    };
+    let has_place = found.contains_key("GPSLatitude") || found.contains_key("GPSLongitude");
+    let exif = Metadata::new_from_path(source)
+        .ok()
+        .and_then(|metadata| exif_place(&metadata));
+    let is_old = is_removed
+        || (has_place && is_old_place(axis("GPSLatitude").zip(axis("GPSLongitude")), xmp))
+        || (exif.is_some() && is_old_place(exif, xmp));
+    if !is_old {
+        return Some(packet.to_string());
+    }
+    xmp_dom::without_properties_anywhere(packet, |_, _, local| is_place(local))
+        .inspect_err(|error| log::warn!("Left the source's XMP out of an export: {error}"))
+        .ok()
 }
 
 pub fn drop_source_keywords(metadata: &mut Metadata, source: &Path, xmp: &ExportXmp) {

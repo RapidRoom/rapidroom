@@ -34,9 +34,10 @@ import { trashOrAskPermanent, type DeleteOutcome } from './permanentDelete';
 import { showTransferSummary, type TransferSummary } from './fileTransfers';
 import { refreshAlbumTree } from './albums';
 import { writeKeywords } from '../hooks/useLibraryActions';
+import { findImage } from './imageFlags';
 import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
-import { noteGonePhotos, noteNewPhotos, relocateGonePhotos } from './filterExitUndo';
+import { noteGonePhotos, noteNewPhotos, photosLeft, relocateGonePhotos, waitForMove } from './filterExitUndo';
 import { noteLibraryMetadataSaved } from './libraryMetadataWrites';
 import {
   forgetLibraryChanges,
@@ -44,9 +45,11 @@ import {
   NOTHING_STEPPED,
   offerLibraryUndo,
   recordLibraryChange,
+  showGoneToast,
+  whileUndoWaits,
 } from './libraryUndo';
 import { moveWithEdits } from './rapidroom/moveWithEdits';
-import { valuesRead } from './rapidroom/pendingValues';
+import { askedAt, valuesRead } from './rapidroom/pendingValues';
 
 export const reportLibraryError = (err: unknown) => {
   console.error(err);
@@ -54,9 +57,12 @@ export const reportLibraryError = (err: unknown) => {
 };
 
 interface UndoableOptions {
+  /** When the user asked for it. */
+  at?: number;
   record?: boolean;
   message?: string;
   movesFiles?: boolean;
+  passesOn?: boolean;
   onError?: (err: unknown) => void;
   /** Runs once the step is recorded, and after each undo and redo: a slow folder takes seconds. */
   refresh?: () => Promise<unknown>;
@@ -66,7 +72,15 @@ export const undoable = async (
   label: string | (() => string),
   apply: () => Promise<unknown>,
   revert: () => Promise<unknown>,
-  { record = true, message, movesFiles, onError = reportLibraryError, refresh }: UndoableOptions = {},
+  {
+    at = askedAt(),
+    record = true,
+    message,
+    movesFiles,
+    passesOn,
+    onError = reportLibraryError,
+    refresh,
+  }: UndoableOptions = {},
 ) => {
   const refreshed = (step: () => Promise<unknown>) => async () => {
     const outcome = await step();
@@ -74,15 +88,22 @@ export const undoable = async (
     return outcome;
   };
   try {
-    if ((await apply()) === false) return false;
+    const outcome = await apply();
+    if (outcome === false) return false;
     if (!record) return true;
+    const name = typeof label === 'string' ? label : label();
+    if (outcome === NOTHING_STEPPED) {
+      showGoneToast({ label: name });
+      return false;
+    }
     const change = {
-      label: typeof label === 'string' ? label : label(),
+      label: name,
       movesFiles,
+      passesOn,
       undo: refreshed(revert),
       redo: refreshed(apply),
     };
-    recordLibraryChange(change);
+    recordLibraryChange(change, at);
     if (message) offerLibraryUndo(change, message);
     await refresh?.();
     return true;
@@ -287,9 +308,10 @@ const refreshKeywordData = async () => {
 };
 
 export const assignKeyword = async (paths: string[], keyword: KeywordPath) => {
+  const at = askedAt();
   const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
-  const wanted = expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping);
-  if (!(await valuesRead(wanted))) return;
+  const wanted = await valuesRead(expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping));
+  if (!wanted) return;
   const images = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
   const targets = wanted.filter((path) => !hasKeyword(keywordsOf(images.get(path)), keyword));
   if (targets.length === 0) return;
@@ -297,6 +319,7 @@ export const assignKeyword = async (paths: string[], keyword: KeywordPath) => {
     i18n.t('library.navigator.actions.assignKeyword', { count: targets.length, name: keyword[keyword.length - 1] }),
     () => writeKeywords(targets, { add: [keyword] }),
     () => writeKeywords(targets, { remove: [keyword] }),
+    { at, passesOn: true },
   );
 };
 
@@ -420,24 +443,31 @@ export const setKeywordFlags = (node: KeywordNode, flags: KeywordFlags) =>
 
 const navigatorActions = () => useNavigatorStore.getState().actions;
 
-const refreshFolders = async () => {
+export const refreshFolders = async () => {
   await navigatorActions()?.refreshTrees();
   await refreshOpenList();
 };
 
-const followFolderMove = (from: string, to: string) => {
-  relocateGonePhotos((path) => (isPathWithin(path, to) ? null : relocatedPath(path, from, to)));
-  const { currentFolderPath, expandedFolders, setLibrary } = useLibraryStore.getState();
+const followFolderMove = async (from: string, to: string) => {
+  relocateGonePhotos((path) =>
+    isPathWithin(path, to) && !isPathWithin(path, from) ? null : relocatedPath(path, from, to),
+  );
+  const { currentFolderPath, expandedFolders, rootPaths, setLibrary } = useLibraryStore.getState();
   setLibrary({
     expandedFolders: new Set([...expandedFolders].map((path) => relocatedPath(path, from, to))),
     ...(currentFolderPath && !currentFolderPath.startsWith('Album: ')
       ? { currentFolderPath: relocatedPath(currentFolderPath, from, to) }
       : {}),
   });
+  if (rootPaths.some((root) => isPathWithin(root, from)))
+    await setLibraryFolders(rootPaths.map((root) => relocatedPath(root, from, to)));
   const { appSettings, handleSettingsChange } = useSettingsStore.getState();
   const pins: string[] = appSettings?.pinnedFolders ?? [];
   if (appSettings && pins.some((pin) => isPathWithin(pin, from))) {
-    handleSettingsChange({ ...appSettings, pinnedFolders: pins.map((pin) => relocatedPath(pin, from, to)) });
+    await handleSettingsChange({
+      ...appSettings,
+      pinnedFolders: pins.map((pin) => relocatedPath(pin, from, to)).sort((a, b) => a.localeCompare(b)),
+    });
   }
 };
 
@@ -517,24 +547,61 @@ export const moveFolder = async (source: string, destination: string) => {
     let to = joinPath(into, baseName(from));
     await followProjectRename([from], async () => {
       const move = () => invoke<string>(Invokes.MoveFolder, { path: from, destination: into });
-      to = await moveWithEdits([from], move, (target) => ({ [from]: target }));
+      to = await waitForMove(moveWithEdits([from], move, (target) => ({ [from]: target })));
       return [to];
     });
-    followFolderMove(from, to);
+    await followFolderMove(from, to);
     return to;
   };
-  await undoable(
-    i18n.t('library.navigator.actions.move', { name: baseName(source) }),
-    async () => {
-      moved = await relocate(source, destination);
-    },
-    () =>
-      relocate(moved, parentFolder(source)).catch(async (err) => {
-        if (!(await invoke<boolean>('are_gone_from', { folder: destination, paths: [moved] }))) throw err;
-        reportLibraryError(err);
-        return endHistory();
-      }),
-    { movesFiles: true, refresh: refreshFolders },
+  await whileUndoWaits((at) =>
+    undoable(
+      i18n.t('library.navigator.actions.move', { name: baseName(source) }),
+      async () => {
+        moved = await relocate(source, destination);
+      },
+      () =>
+        relocate(moved, parentFolder(source)).catch(async (err) => {
+          if (!(await invoke<boolean>('are_gone_from', { folder: destination, paths: [moved] }))) throw err;
+          reportLibraryError(err);
+          return endHistory();
+        }),
+      { at, movesFiles: true, refresh: refreshFolders },
+    ),
+  );
+};
+
+export const renameFolder = async (path: string, name: string) => {
+  if (name === baseName(path)) return;
+  let current = path;
+  const rename = async (newName: string) => {
+    const from = current;
+    const to = joinPath(parentFolder(from), newName);
+    await followProjectRename([from], async () => {
+      const run = () => invoke(Invokes.RenameFolder, { path: from, newName });
+      await waitForMove(moveWithEdits([from], run, () => ({ [from]: to })));
+      return [to];
+    });
+    current = to;
+    await followFolderMove(from, to);
+    await refreshAlbumTree();
+  };
+  await whileUndoWaits((at) =>
+    undoable(
+      i18n.t('library.navigator.actions.rename', { name: baseName(path) }),
+      () => rename(name),
+      () =>
+        rename(baseName(path)).catch(async (err) => {
+          if (!(await invoke<boolean>('are_gone_from', { folder: parentFolder(current), paths: [current] }))) throw err;
+          reportLibraryError(err);
+          return endHistory();
+        }),
+      {
+        at,
+        movesFiles: true,
+        onError: (err) => toast.error(`Failed to rename folder: ${err}`),
+        refresh: refreshFolders,
+      },
+    ),
   );
 };
 
@@ -685,6 +752,25 @@ const undoMergedMoves = async (paths: string[], photos: unknown[]) => {
   return moved;
 };
 
+/** Moves photos back by their old path. `merged` has the backend's notes on photos that met themselves. */
+export const sendBack = async (photos: Array<[original: string, current: string]>, merged: Record<string, unknown>) => {
+  const byFolder = new Map<string, string[]>();
+  const inBoth = photos.filter(([original]) => merged[original]);
+  photos.forEach(([original, path]) => {
+    if (merged[original]) return;
+    const folder = parentFolder(original);
+    byFolder.set(folder, [...(byFolder.get(folder) ?? []), path]);
+  });
+  const back = new Set<string>();
+  for (const [folder, group] of byFolder)
+    Object.keys((await transferMove(group, folder)).moved).forEach((path) => back.add(path));
+  if (inBoth.length > 0) {
+    const [paths, notes] = [inBoth.map(([, path]) => path), inBoth.map(([original]) => merged[original])];
+    Object.keys(await undoMergedMoves(paths, notes)).forEach((path) => back.add(path));
+  }
+  return back;
+};
+
 /** Returns the new path of every photo that was moved, also when the move stopped halfway. */
 export const moveFiles = async (paths: string[], destination: string) => {
   let moves: Record<string, string> = {};
@@ -693,20 +779,7 @@ export const moveFiles = async (paths: string[], destination: string) => {
     const current = Object.values(moves);
     const found = new Set(await invoke<string[]>(Invokes.VideoExistingFiles, { paths: current }));
     const present = Object.entries(moves).filter(([, path]) => found.has(path) || found.size === 0);
-    const byFolder = new Map<string, string[]>();
-    const inBoth = present.filter(([original]) => merged[original]);
-    present.forEach(([original, path]) => {
-      if (merged[original]) return;
-      const folder = parentFolder(original);
-      byFolder.set(folder, [...(byFolder.get(folder) ?? []), path]);
-    });
-    const back = new Set<string>();
-    for (const [folder, group] of byFolder)
-      Object.keys((await transferMove(group, folder)).moved).forEach((path) => back.add(path));
-    if (inBoth.length > 0) {
-      const [paths, photos] = [inBoth.map(([, path]) => path), inBoth.map(([original]) => merged[original])];
-      Object.keys(await undoMergedMoves(paths, photos)).forEach((path) => back.add(path));
-    }
+    const back = await sendBack(present, merged);
     if (back.size === 0 && (await invoke<boolean>('are_gone_from', { folder: destination, paths: current })))
       return endHistory();
     if (back.size < present.length) {
@@ -719,24 +792,26 @@ export const moveFiles = async (paths: string[], destination: string) => {
     moves = Object.fromEntries(present);
     return true;
   };
-  await undoable(
-    () =>
-      i18n.t('library.navigator.actions.moveFiles', {
-        count: Object.keys(moves).length,
-        name: baseName(destination),
-      }),
-    async () => {
-      const wanted = Object.keys(moves);
-      const outcome = await transferMove(wanted.length > 0 ? wanted : paths, destination);
-      const count = Object.keys(outcome.moved).length;
-      if (count === 0) return false;
-      if (count < wanted.length) forgetUndoneChanges();
-      moves = outcome.moved;
-      merged = outcome.merged ?? {};
-      return true;
-    },
-    moveBack,
-    { movesFiles: true, refresh: refreshFolders },
+  await whileUndoWaits((at, now) =>
+    undoable(
+      () =>
+        i18n.t('library.navigator.actions.moveFiles', {
+          count: Object.keys(moves).length,
+          name: baseName(destination),
+        }),
+      async () => {
+        const wanted = Object.keys(moves);
+        const outcome = await transferMove(wanted.length > 0 ? wanted : paths.map(now), destination);
+        const count = Object.keys(outcome.moved).length;
+        if (count === 0) return false;
+        if (count < wanted.length) forgetUndoneChanges();
+        moves = outcome.moved;
+        merged = outcome.merged ?? {};
+        return true;
+      },
+      moveBack,
+      { at, movesFiles: true, refresh: refreshFolders },
+    ),
   );
   return moves;
 };
@@ -782,7 +857,10 @@ export const rescanFolder = (path: string) =>
     .then(() => navigatorActions()?.refreshTrees())
     .catch(reportLibraryError);
 
-const writeFlags = async (changes: Array<{ path: string; flag: ImageFlag | null }>) => {
+const writeFlags = async (wanted: Array<{ path: string; flag: ImageFlag | null }>) => {
+  const left = new Set(await photosLeft(wanted.map(({ path }) => path)));
+  const changes = wanted.filter(({ path }) => left.has(path));
+  if (changes.length === 0) return NOTHING_STEPPED;
   const groups = new Map<ImageFlag | null, string[]>();
   changes.forEach(({ path, flag }) => groups.set(flag, [...(groups.get(flag) ?? []), path]));
   for (const [flag, paths] of groups) {
@@ -797,16 +875,19 @@ const writeFlags = async (changes: Array<{ path: string; flag: ImageFlag | null 
   }));
 };
 
-export const setPhotoFlags = async (changes: Array<{ path: string; flag: ImageFlag | null }>, label: string) => {
-  if (!(await valuesRead(changes.map(({ path }) => path)))) return false;
-  const { imageList } = useLibraryStore.getState();
-  const before = changes.map(({ path }) => ({
-    path,
-    flag: imageList.find((image) => image.path === path)?.flag ?? null,
-  }));
+export const setPhotoFlags = async (wanted: Array<{ path: string; flag: ImageFlag | null }>, label: string) => {
+  const at = askedAt();
+  const listed = (path: string) => findImage(useLibraryStore.getState().imageList, path);
+  const given = wanted.map(({ path }) => listed(path));
+  const names = await valuesRead(wanted.map(({ path }) => path));
+  if (!names) return false;
+  const changes = wanted.map(({ flag }, index) => ({ path: names[index], flag }));
+  // A move can have taken them out of the list.
+  const before = changes.map(({ path }, index) => ({ path, flag: (listed(path) ?? given[index])?.flag ?? null }));
   return undoable(
     label,
     () => writeFlags(changes),
     () => writeFlags(before),
+    { at, passesOn: true },
   );
 };

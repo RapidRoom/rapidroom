@@ -101,41 +101,45 @@ impl CopiedFile {
 
 const SIDECAR_EXTENSIONS: &[&str] = &["xmp", "acr", "dop", "pp3", "rrdata", "rrhistory", "rrexif"];
 
+/// The files and links in a folder, `None` for what can't be read.
+fn entries_in(parent: &Path) -> impl Iterator<Item = Option<PathBuf>> {
+    let entries = fs::read_dir(parent).ok();
+    let unreadable = entries.is_none().then_some(None);
+    let paths = entries.into_iter().flatten().filter_map(|entry| {
+        let Ok(entry) = entry else {
+            return Some(None);
+        };
+        match entry.file_type() {
+            Ok(kind) if !kind.is_file() && !kind.is_symlink() => None,
+            Ok(_) => Some(Some(entry.path())),
+            Err(_) => Some(None),
+        }
+    });
+    unreadable.into_iter().chain(paths)
+}
+
 // Keep shared metadata for every remaining same-stem (or name-matched) non-sidecar
 // file, including formats unknown to this build. Inaccessible directory entries also
 // mean "retain".
-fn has_remaining_owner_in_dir(
-    parent: &Path,
+fn has_remaining_owner_among(
+    mut entries: impl Iterator<Item = Option<PathBuf>>,
     target_stem: &str,
     excluded: &dyn Fn(&Path) -> bool,
 ) -> bool {
     if target_stem.is_empty() {
         return true;
     }
-    let Ok(entries) = fs::read_dir(parent) else {
-        return true;
-    };
-    for entry in entries {
-        let Ok(entry) = entry else {
+    entries.any(|path| {
+        let Some(path) = path else {
             return true;
         };
-        let path = entry.path();
-        if excluded(&path) {
-            continue;
-        }
-        let Ok(kind) = entry.file_type() else {
-            return true;
-        };
-        if !kind.is_file() && !kind.is_symlink() {
-            continue;
-        }
         let extension = path
             .extension()
             .and_then(|s| s.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
-        if SIDECAR_EXTENSIONS.contains(&extension.as_str()) {
-            continue;
+        if excluded(&path) || SIDECAR_EXTENSIONS.contains(&extension.as_str()) {
+            return false;
         }
         let name_matches = path
             .file_name()
@@ -143,11 +147,8 @@ fn has_remaining_owner_in_dir(
         let stem_matches = path
             .file_stem()
             .is_some_and(|s| s.to_string_lossy().to_lowercase() == target_stem);
-        if name_matches || stem_matches {
-            return true;
-        }
-    }
-    false
+        name_matches || stem_matches
+    })
 }
 
 /// A supported non-raw photo with this exact stem: the JPEG of a RAW+JPEG pair
@@ -171,7 +172,7 @@ fn has_remaining_sibling(source: &Path, raw_owns_xmp: bool) -> bool {
     };
     let exact_stem = source.file_stem().unwrap_or_default();
     let stem = exact_stem.to_string_lossy().to_lowercase();
-    has_remaining_owner_in_dir(parent, &stem, &|path| {
+    has_remaining_owner_among(entries_in(parent), &stem, &|path| {
         path == source || (raw_owns_xmp && is_pair_photo_of_raw(path, exact_stem))
     })
 }
@@ -182,6 +183,18 @@ fn has_remaining_sibling(source: &Path, raw_owns_xmp: bool) -> bool {
 pub(crate) fn has_remaining_sidecar_owner(
     sidecar_path: &Path,
     affected_files: &std::collections::HashSet<PathBuf>,
+) -> bool {
+    let entries = sidecar_path.parent().map(entries_in);
+    entries.is_none_or(|entries| {
+        has_remaining_sidecar_owner_among(sidecar_path, affected_files, entries)
+    })
+}
+
+/// `has_remaining_sidecar_owner` for a caller that already has the files and links of the folder.
+pub(crate) fn has_remaining_sidecar_owner_among(
+    sidecar_path: &Path,
+    affected_files: &std::collections::HashSet<PathBuf>,
+    entries: impl Iterator<Item = Option<PathBuf>>,
 ) -> bool {
     let Some(parent) = sidecar_path.parent() else {
         return true;
@@ -200,7 +213,7 @@ pub(crate) fn has_remaining_sidecar_owner(
                 && file.file_name() != Some(exact_stem)
                 && crate::decode::formats::is_raw_file(file)
         });
-    has_remaining_owner_in_dir(parent, &stem, &|path| {
+    has_remaining_owner_among(entries, &stem, &|path| {
         path == sidecar_path
             || affected_files.contains(path)
             || (raw_owns && is_pair_photo_of_raw(path, exact_stem))

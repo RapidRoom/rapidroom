@@ -875,7 +875,7 @@ fn restore_keyword(deleted: DeletedKeyword) -> Result<(), String> {
         let total = deleted.photos.len();
         for (done, (path, keywords, added)) in deleted.photos.iter().enumerate() {
             let (source, sidecar) = parse_virtual_path(path);
-            if source.exists() {
+            if source.exists() && crate::metadata::sidecar::is_still_there(path) {
                 let updated =
                     crate::metadata::sidecar::update_sidecar(&sidecar, &source, |metadata| {
                         metadata

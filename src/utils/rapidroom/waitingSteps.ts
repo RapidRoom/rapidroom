@@ -6,7 +6,7 @@ import { useUIStore } from '../../store/useUIStore';
 const MAX_WAITING = 3;
 // A step that takes longer, for example on a share that hangs, must not hold back undo in the editor,
 // and nobody expects the presses behind it any more.
-const MAX_WAIT_MS = 10_000;
+export const MAX_WAIT_MS = 10_000;
 
 let isRunning = false;
 let startedAt = 0;

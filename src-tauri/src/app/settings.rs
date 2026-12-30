@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::app::rapidroom_settings_repair;
 use crate::app::state::AppState;
 use crate::export::output_sharpening::OutputSharpening;
 use crate::export::settings::ConflictAction;
@@ -991,6 +992,10 @@ pub struct AppSettings {
     pub mcp_enabled: bool,
     pub video_workspace: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_portrait_workspace: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_layout: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video_export: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video_export_presets: Option<Value>,
@@ -1263,6 +1268,8 @@ impl Default for AppSettings {
             terminal_settings: None,
             mcp_enabled: false,
             video_workspace: None,
+            video_portrait_workspace: None,
+            video_layout: None,
             video_export: None,
             video_export_presets: None,
             video_media_pool: None,
@@ -1432,9 +1439,10 @@ fn settings_to_disk_json(settings: &AppSettings) -> Result<String, String> {
     serde_json::to_string_pretty(&value).map_err(|e| e.to_string())
 }
 
-fn settings_from_disk_json(content: &str) -> AppSettings {
+/// The settings, and whether something in the file had to be changed or left out to read them.
+fn settings_from_disk_json(content: &str) -> (AppSettings, bool) {
     let Ok(mut value) = serde_json::from_str::<Value>(content) else {
-        return AppSettings::default();
+        return (AppSettings::default(), false);
     };
     for preset in export_preset_objects(&mut value) {
         for field in WATERMARK_INTEGER_FIELDS {
@@ -1444,25 +1452,23 @@ fn settings_from_disk_json(content: &str) -> AppSettings {
         }
     }
     if let Ok(settings) = AppSettings::deserialize(&value) {
-        return settings;
+        return (settings, false);
     }
 
-    let (Value::Object(saved), Ok(Value::Object(mut merged))) =
-        (value, serde_json::to_value(AppSettings::default()))
-    else {
-        return AppSettings::default();
+    // A file without one of these keys keeps the others; the default fills in what has to be there.
+    let Ok(default) = serde_json::to_value(AppSettings::default()) else {
+        return (AppSettings::default(), true);
     };
-    for (key, entry) in saved {
-        let fallback = merged.insert(key.clone(), entry);
-        if AppSettings::deserialize(&Value::Object(merged.clone())).is_err() {
-            log::warn!("Ignoring the unreadable setting {key}");
-            match fallback {
-                Some(fallback) => merged.insert(key, fallback),
-                None => merged.remove(&key),
-            };
+    match rapidroom_settings_repair::read_leniently::<AppSettings>(value, &default) {
+        Ok((settings, unreadable, changed)) => {
+            rapidroom_settings_repair::report(&unreadable);
+            (settings, changed)
+        }
+        Err(error) => {
+            log::warn!("Ignoring the unreadable settings: {error}");
+            (AppSettings::default(), true)
         }
     }
-    AppSettings::deserialize(&Value::Object(merged)).unwrap_or_default()
 }
 
 fn backup_corrupt_settings(path: &Path, content: &str) -> Result<PathBuf, String> {
@@ -1482,11 +1488,16 @@ fn backup_corrupt_settings(path: &Path, content: &str) -> Result<PathBuf, String
             }
         }
     }
-    let timestamp = std::time::SystemTime::now()
+    let mut timestamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|error| error.to_string())?
         .as_millis();
-    let backup = path.with_file_name(format!("{name}.corrupt-{timestamp}"));
+    let named = |timestamp| path.with_file_name(format!("{name}.corrupt-{timestamp}"));
+    // Two copies in the same millisecond must not overwrite each other.
+    while named(timestamp).exists() {
+        timestamp += 1;
+    }
+    let backup = named(timestamp);
     fs::write(&backup, content).map_err(|error| error.to_string())?;
     Ok(backup)
 }
@@ -1505,7 +1516,15 @@ fn read_settings_file(path: &Path) -> Result<AppSettings, String> {
             backup.display()
         ));
     }
-    Ok(settings_from_disk_json(json))
+    let (settings, changed) = settings_from_disk_json(json);
+    // #959: the next save overwrites the file, so it is kept as it was.
+    if changed {
+        match backup_corrupt_settings(path, &content) {
+            Ok(backup) => log::warn!("The settings file was copied to {}", backup.display()),
+            Err(error) => log::warn!("Could not copy the settings file: {error}"),
+        }
+    }
+    Ok(settings)
 }
 
 fn read_settings_from_disk(app_handle: &AppHandle) -> Result<AppSettings, String> {
@@ -1611,9 +1630,11 @@ pub fn set_ui_scale(scale: f64, app_handle: AppHandle) {
     let _ = app_handle.emit("ui-scale-changed", scale);
 }
 
+/// Takes the settings as JSON, so that one bad value doesn't refuse the whole call (#959).
 #[tauri::command]
-pub fn save_settings(mut settings: AppSettings, app_handle: AppHandle) -> Result<(), String> {
+pub fn save_settings(settings: Value, app_handle: AppHandle) -> Result<(), String> {
     let previous = load_settings(app_handle.clone()).ok();
+    let mut settings = rapidroom_settings_repair::from_frontend(settings, previous.as_ref())?;
     let previous_gpu_acceleration = previous
         .as_ref()
         .map(|previous| previous.ai_gpu_acceleration);

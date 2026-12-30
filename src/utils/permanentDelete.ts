@@ -35,6 +35,8 @@ const askToDeletePermanently = (outcome: DeleteOutcome, kind: DeleteKind) =>
     }
     useUIStore.getState().setUI({
       confirmModalState: {
+        // A second Enter after the first dialog must not delete for good.
+        confirmOnEnter: false,
         confirmText: i18n.t('permanentDelete.confirm'),
         confirmVariant: 'destructive',
         isOpen: true,

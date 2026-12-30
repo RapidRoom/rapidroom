@@ -87,7 +87,12 @@ pub(super) fn non_default_adjustments(value: &Value) -> Result<Value, String> {
             }
         }
         // Local detail defaults differ from the global raw preprocessing defaults.
-        for key in ["colorNoiseReduction", "lumaNoiseReduction", "sharpness"] {
+        for key in [
+            "aiDenoiseMix",
+            "colorNoiseReduction",
+            "lumaNoiseReduction",
+            "sharpness",
+        ] {
             local.insert(key.into(), json!(0));
         }
         local.insert("sharpnessThreshold".into(), json!(15));
@@ -1522,6 +1527,7 @@ fn numeric_adjustment_range(key: &str) -> Option<(f64, f64)> {
         | "defringeGreenHueLo"
         | "defringeGreenHueHi" => Some((0.0, 100.0)),
         "hue" | "transformRotate" | "rotation" => Some((-180.0, 180.0)),
+        "aiDenoiseMix" => Some((-100.0, 100.0)),
         "sharpnessThreshold" => Some((0.0, 80.0)),
         "lumaNoiseReduction"
         | "colorNoiseReduction"

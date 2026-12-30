@@ -1,4 +1,5 @@
 use crate::app::state::{AppState, LoadedImage};
+use crate::library::rapidroom_thumbnails::{TIFF_PROFILE_KEY, is_tiff_name};
 use crate::library::sidecars::parse_virtual_path;
 use half::f16;
 use half::slice::HalfFloatSliceExt;
@@ -204,6 +205,9 @@ pub fn entry_key(source: &str, tag: &str) -> String {
     let mut hasher = blake3::Hasher::new();
     hasher.update(tag.as_bytes());
     hasher.update(source.as_bytes());
+    if is_tiff_name(Path::new(source)) {
+        hasher.update(TIFF_PROFILE_KEY);
+    }
     if let Ok(meta) = fs::metadata(source) {
         hasher.update(&meta.len().to_le_bytes());
         let modified = meta
@@ -835,3 +839,21 @@ impl BaseCache {
 #[cfg(test)]
 #[path = "rapidroom_base_cache_pending_tests.rs"]
 mod pending_tests;
+
+#[cfg(test)]
+mod key_tests {
+    use super::*;
+
+    /// #980: the pixels of a TIFF are others since its large colour profile is read.
+    #[test]
+    fn a_layer_made_from_a_tiff_before_its_colour_profile_was_read_is_not_used() {
+        let old_key = |source: &str| {
+            let mut hasher = blake3::Hasher::new();
+            hasher.update(b"tag");
+            hasher.update(source.as_bytes());
+            hasher.finalize().to_hex()[..32].to_string()
+        };
+        assert_ne!(entry_key("/gone/A.TIF", "tag"), old_key("/gone/A.TIF"));
+        assert_eq!(entry_key("/gone/A.jpg", "tag"), old_key("/gone/A.jpg"));
+    }
+}

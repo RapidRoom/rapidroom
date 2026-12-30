@@ -667,7 +667,11 @@ fn decode_with_orientation(
     let mut decoder = reader.into_decoder().context("Failed to decode image")?;
     let (claimed_width, claimed_height) = decoder.dimensions();
     check_plausible_size(claimed_width, claimed_height, bytes.len())?;
-    let icc_profile = decoder.icc_profile().ok().flatten();
+    let icc_profile = decoder
+        .icc_profile()
+        .ok()
+        .flatten()
+        .or_else(|| crate::decode::rapidroom_image_loader::skipped_tiff_icc(bytes));
     let source_color = decoder.color_type();
     let image = DynamicImage::from_decoder(decoder).context("Failed to decode image")?;
     check_cancel()?;

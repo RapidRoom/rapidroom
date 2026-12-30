@@ -36,7 +36,7 @@ fn global(adj: &serde_json::Value) -> GlobalAdjustments {
 }
 
 fn mask(adj: &serde_json::Value) -> MaskAdjustments {
-    get_mask_adjustments_from_json(adj, WhiteBalance::reference())
+    get_mask_adjustments_from_json(adj, WhiteBalance::reference(), true)
 }
 
 #[test]

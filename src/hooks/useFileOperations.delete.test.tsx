@@ -96,6 +96,7 @@ describe('delete falls back to a permanent delete only after a yes (#645)', () =
 
     const modal = useUIStore.getState().confirmModalState;
     expect(modal.message).toContain('permanentDelete.files.network');
+    expect(modal.confirmOnEnter).toBe(false);
     expect(modal.message).toContain('permanentDelete.partial');
     expect(permanentCalls()).toHaveLength(0);
 
@@ -277,6 +278,24 @@ describe('delete inside an album offers to remove from the album instead (#637)'
     expect(modal.isOpen).toBe(true);
     expect(modal.secondaryText).toBeUndefined();
     expect(modal.onSecondary).toBeUndefined();
+  });
+
+  it.each([
+    ['the duplicates results', 'paths:duplicates'],
+    ['a library view', 'library:all'],
+    ['a smart album', 's1'],
+  ])('has no second choice in %s, which hold no list of photos', async (_name, activeAlbumId) => {
+    mockCommand('paths_on_network_share', () => false);
+    useLibraryStore.setState({
+      activeAlbumId,
+      albumTree: [{ type: 'album', kind: 'smart', id: 's1', name: 'Best', images: [] }] as never,
+    });
+    const getFileOps = mountFileOps();
+    await act(async () => getFileOps().requestDeletePaths(['/p/A.ARW']));
+    const modal = useUIStore.getState().confirmModalState;
+    expect(modal.isOpen).toBe(true);
+    expect(modal.secondaryText).toBeUndefined();
+    expect(modal.message).not.toContain('library.delete.albumNote');
   });
 
   it('removes the photos from the album and never calls a delete command', async () => {

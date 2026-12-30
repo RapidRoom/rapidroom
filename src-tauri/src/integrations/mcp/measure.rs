@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use tauri::AppHandle;
 
 use super::{adjustments, preview, tools};
+use crate::rapidroom::print_proof::{PrintProfileOptions, soft_proof};
 
 const FONT: &[u8] = include_bytes!("../../../../rapidroom/assets/poppins/Poppins-Regular.ttf");
 const MAX_PIXELS: u64 = 4096 * 4096;
@@ -329,6 +330,10 @@ pub(super) fn tool_definitions() -> Vec<Value> {
             "Return a native 1:1 crop after edit geometry. region accepts pixels or fractions; regionUnits disambiguates integer fractions (default: pixels for all-integer rectangles), at most 2048 pixels per edge, without upsampling or changing edits/history/revision.",
         ),
         (
+            "soft_proof",
+            "Show the photo through a local printer/paper ICC profile and report the percentage of pixels it cannot reproduce, marked magenta in the returned image. Assumes an sRGB display. View only: never changes edits or exports.",
+        ),
+        (
             "render_compare",
             "Render 2–6 temporary patches or existing virtual copies of the active photo, each with its own crop/orientation/lens geometry and aspect ratio. Fractional regions are cropped at native resolution before sizing to maxDimension (never upsampled). Return a labelled contact sheet or separate images. Never applies edits.",
         ),
@@ -357,6 +362,15 @@ pub(super) fn tool_definitions() -> Vec<Value> {
             properties["region"] = json!({"anyOf":[pixels, fractions]});
             properties["regionUnits"] = json!({"type":"string","enum":["pixels","fraction"],"description":"If omitted, rectangles containing non-integer values use fractions; all-integer rectangles use pixels. Fractions map floor(start) and ceil(end) in the native rendered image; resolved edges must be at most 2048 pixels."});
             required.push("region");
+        }
+        if name == "soft_proof" {
+            properties["proof"] = json!({"type":"object","additionalProperties":false,"required":["profilePath"],"properties":{
+                "profilePath":{"type":"string","description":"Absolute path of an RGB or CMYK printer/paper (output class) .icc or .icm file."},
+                "intent":{"type":"string","enum":["relative","perceptual"],"default":"relative"},
+                "blackPointCompensation":{"type":"boolean","default":true},
+                "simulatePaper":{"type":"boolean","default":false,"description":"Show the paper's own white."},
+                "gamutWarning":{"type":"boolean","default":true,"description":"false returns the proof without marks and percentage."}}});
+            required.push("proof");
         }
         if name == "render_compare" {
             properties.as_object_mut().unwrap().remove("stage");
@@ -391,6 +405,28 @@ fn stage_adjustments(arguments: &Value, current: &Value) -> Result<Value, String
     }
 }
 
+fn proof_options(arguments: &Value) -> Result<PrintProfileOptions, String> {
+    let mut proof = arguments["proof"].clone();
+    if let Some(proof) = proof.as_object_mut() {
+        proof.entry("gamutWarning").or_insert(json!(true));
+    }
+    serde_json::from_value(proof).map_err(|error| format!("Invalid proof: {error}"))
+}
+
+fn proof(image: &DynamicImage, options: &PrintProfileOptions) -> Result<Value, String> {
+    let mut image = image.to_rgba8();
+    let marked = soft_proof(&mut image, options)?;
+    let pixels = u64::from(image.width()) * u64::from(image.height());
+    let percent = options
+        .gamut_warning
+        .then(|| marked as f64 * 100.0 / pixels as f64);
+    let image = DynamicImage::ImageRgb8(DynamicImage::ImageRgba8(image).to_rgb8());
+    Ok(
+        json!({"width":image.width(),"height":image.height(),"outOfGamutPercent":percent,
+        "content":content(&[image])?}),
+    )
+}
+
 pub(super) async fn call(app: &AppHandle, name: &str, arguments: &Value) -> Result<Value, String> {
     let state = snapshot(app, arguments)?;
     let path = tools::required_image_path(arguments)?;
@@ -398,6 +434,9 @@ pub(super) async fn call(app: &AppHandle, name: &str, arguments: &Value) -> Resu
         return compare(app, arguments, &state).await;
     }
     let parameters = stage_adjustments(arguments, &state["adjustments"])?;
+    let proofing = (name == "soft_proof")
+        .then(|| proof_options(arguments))
+        .transpose()?;
     let suggest = name == "sample_region" && preview::option(arguments, "suggestWhiteBalance")?;
     let histogram =
         matches!(name, "analyze" | "sample_region") && preview::option(arguments, "histogram")?;
@@ -434,6 +473,8 @@ pub(super) async fn call(app: &AppHandle, name: &str, arguments: &Value) -> Resu
     .await?;
     let mut value = if let Some(regions) = regions {
         sample_batch(&image, regions, histogram, suggest)?
+    } else if let Some(options) = proofing {
+        proof(&preview::crop(image, fraction), &options)?
     } else if name == "render_region" {
         let image = preview::crop(image, fraction);
         if image.width() > 2048 || image.height() > 2048 {
@@ -949,6 +990,23 @@ mod tests {
         assert_eq!(projected["maskId"], id);
         assert_eq!(projected["subMaskId"], id);
         assert_eq!(projected["coordinateSpace"], "view");
+    }
+
+    #[test]
+    fn soft_proof_reports_the_unprintable_share_and_refuses_unknown_options() {
+        let (file, _) = crate::rapidroom::print_proof::tests::fixture();
+        let path = file.path().to_str().unwrap();
+        let image = DynamicImage::ImageRgb8(RgbImage::from_pixel(4, 2, Rgb([120, 110, 100])));
+        let options = proof_options(&json!({"proof":{"profilePath":path}})).unwrap();
+        let report = proof(&image, &options).unwrap();
+        assert_eq!(report["outOfGamutPercent"], 0.0);
+        assert_eq!(report["content"][0]["type"], "image");
+        let plain = json!({"proof":{"profilePath":path,"gamutWarning":false}});
+        let report = proof(&image, &proof_options(&plain).unwrap()).unwrap();
+        assert!(report["outOfGamutPercent"].is_null());
+        for bad in [json!({}), json!({"proof":{"profilePath":path,"rgb":1}})] {
+            assert!(proof_options(&bad).is_err());
+        }
     }
 
     #[test]

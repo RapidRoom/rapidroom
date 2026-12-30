@@ -1,4 +1,7 @@
 use super::*;
+use crate::catalog::keywords::{KeywordFlags, Node, Tree, path_key};
+use crate::metadata::xmp::rapidroom_tests::RULES;
+use crate::metadata::xmp::rapidroom_tests::seed::{Listed, xmp_sync};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 #[test]
@@ -61,4 +64,118 @@ async fn uploaded_cache_path_uses_the_server_asset_name() {
     let target = uploaded_cache_path(&session, ID).await.unwrap();
     assert_eq!(target, cache_dir.path().join(ID).join("Server_Name.ARW"));
     server.await.unwrap();
+}
+
+#[tokio::test]
+async fn an_upload_with_a_sidecar_sends_the_packet_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("IMG.jpg");
+    std::fs::write(&photo, b"photo").unwrap();
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut request = Vec::new();
+        let mut chunk = [0; 4096];
+        while !String::from_utf8_lossy(&request).contains("<xmp-packet/>") {
+            let read = stream.read(&mut chunk).await.unwrap();
+            assert!(read > 0, "the request ended without the packet");
+            request.extend_from_slice(&chunk[..read]);
+        }
+        let body = r#"{"id":"00000000-0000-0000-0000-000000000001","status":"created"}"#;
+        let response = format!(
+            "HTTP/1.1 201 Created\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(response.as_bytes()).await.unwrap();
+        String::from_utf8_lossy(&request).into_owned()
+    });
+
+    let client = ImmichClient::new(&format!("http://{address}"), "test-key").unwrap();
+    let sidecar = Some("<xmp-packet/>".to_string());
+    let date = "2026-01-01T00:00:00Z";
+    client
+        .upload_with_sidecar(&photo, sidecar, date, date, |_, _| {})
+        .await
+        .unwrap();
+    let request = server.await.unwrap();
+    assert!(request.contains(r#"name="sidecarData"; filename="IMG.jpg.xmp""#));
+}
+
+/// Another program's `.xmp`, newer than what RapidRoom recorded.
+const OUTSIDE: &str = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:lr="http://ns.adobe.com/lightroom/1.0/" xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/"><rdf:Description rdf:about="" xmp:Rating="3" photoshop:City="Hilo"><dc:subject><rdf:Bag><rdf:li>Lava</rdf:li><rdf:li>Family</rdf:li><rdf:li>Anna</rdf:li></rdf:Bag></dc:subject><lr:hierarchicalSubject><rdf:Bag><rdf:li>Family|Anna</rdf:li></rdf:Bag></lr:hierarchicalSubject><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Outside title</rdf:li></rdf:Alt></dc:title><dc:creator><rdf:Seq><rdf:li>Some Author</rdf:li></rdf:Seq></dc:creator></rdf:Description></rdf:RDF>"#;
+
+#[test]
+fn private_keywords_that_only_the_xmp_has_stay_home() {
+    let p = Listed::new("IMG.ARW");
+    std::fs::write(&p.xmp, OUTSIDE).unwrap();
+    let path = vec!["Family".to_string()];
+    let id = path_key(&path);
+    let node = Node {
+        id: id.clone(),
+        name: path[0].clone(),
+        path,
+        flags: KeywordFlags {
+            private: true,
+            ..Default::default()
+        },
+        synonyms: Vec::new(),
+        parent: None,
+        children: Vec::new(),
+    };
+    let mut tree = Tree::default();
+    tree.nodes.insert(id, node);
+    RULES.with(|rules| rules.replace(Some(std::sync::Arc::new(tree))));
+    let sent = xmp_to_send(&p.photo);
+    RULES.with(|rules| rules.replace(None));
+    let sent = sent.unwrap();
+    assert!(sent.contains(">Lava<"), "{sent}");
+    assert!(!sent.contains("Family") && !sent.contains("Anna"), "{sent}");
+}
+
+#[test]
+fn a_cleared_title_and_a_removed_location_stay_home() {
+    let p = Listed::new("IMG.ARW");
+    std::fs::write(&p.xmp, OUTSIDE).unwrap();
+    // Read first, as when the photo was on screen before the user removed the values.
+    let sent = xmp_to_send(&p.photo).unwrap();
+    assert!(
+        sent.contains("Outside title") && sent.contains("Hilo"),
+        "{sent}"
+    );
+    crate::metadata::sidecar::update_sidecar_file(&p.sidecar, |metadata| {
+        metadata.meta.title.clear();
+        metadata.meta.location = None;
+        metadata.meta.cleared = vec!["title".into(), "location".into()];
+        metadata.meta.caption = "Not yet in the .xmp".into();
+    })
+    .unwrap();
+    let sent = xmp_to_send(&p.photo).unwrap();
+    assert!(!sent.contains("Outside title"), "{sent}");
+    assert!(!sent.contains("Hilo"), "{sent}");
+    assert!(sent.contains(">Some Author<"), "{sent}");
+    assert!(sent.contains(">Not yet in the .xmp<"), "{sent}");
+}
+
+#[test]
+fn an_xmp_that_cannot_be_used_is_left_out() {
+    let p = Listed::new("IMG.ARW");
+    assert!(xmp_to_send(&p.photo).is_some());
+    std::fs::write(&p.xmp, "<rdf:RDF").unwrap();
+    assert_eq!(xmp_to_send(&p.photo), None);
+    let huge = std::fs::File::create(&p.xmp).unwrap();
+    huge.set_len(crate::metadata::xmp_dom::MAX_BYTES as u64 + 1)
+        .unwrap();
+    assert_eq!(xmp_to_send(&p.photo), None);
+    std::fs::remove_file(&p.xmp).unwrap();
+    std::fs::create_dir(&p.xmp).unwrap();
+    assert_eq!(xmp_to_send(&p.photo), None);
+}
+
+#[test]
+fn no_xmp_goes_to_immich_while_xmp_sync_is_off() {
+    let p = Listed::new("IMG.ARW");
+    xmp_sync(false);
+    assert_eq!(xmp_to_send(&p.photo), None);
 }

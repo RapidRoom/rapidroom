@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::metadata::exif_processing::resolve_rating;
+use crate::metadata::rapidroom_location::is_removed;
 use crate::metadata::sidecar::Meta;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -191,7 +192,7 @@ fn only_unset(theirs: &Values, ours: &Meta, source: &Path) -> Values {
         (None, theirs) => theirs.clone(),
         (Some(_), None) => None,
     };
-    if ours.gps.is_some() || cleared("gps") {
+    if ours.gps.is_some() || cleared("gps") || is_removed(ours) {
         fill.gps = None;
     }
     fill

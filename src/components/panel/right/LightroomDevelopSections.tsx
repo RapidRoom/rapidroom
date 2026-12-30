@@ -64,7 +64,7 @@ export default function LightroomDevelopSections() {
       histogram: s.histogram,
       compareView: s.compareView,
       setEditor: s.setEditor,
-      isWbPickerActive: s.isWbPickerActive,
+      isWbPickerActive: s.isWbPickerActive && s.wbPickerMaskId === null,
       selectedImage: s.selectedImage,
     })),
   );
@@ -78,7 +78,7 @@ export default function LightroomDevelopSections() {
   );
   const { setAdjustments, handleLutSelect, toggleBeforeAfter } = useEditorActions();
   const onDragStateChange = (dragging: boolean) => setEditor({ isSliderDragging: dragging });
-  const toggleWbPicker = () => setEditor((s) => canvasToolState({ isWbPickerActive: !s.isWbPickerActive }));
+  const toggleWbPicker = () => setEditor(canvasToolState({ isWbPickerActive: !isWbPickerActive }));
   const configuredToneMapper = appSettings?.tonemapperOverrideEnabled
     ? selectedImage?.isRaw
       ? (appSettings.defaultRawTonemapper ?? 'agx')
@@ -319,7 +319,6 @@ export default function LightroomDevelopSections() {
               }
               onDragStateChange={onDragStateChange}
             />
-            {part('color', ['hue'])}
           </details>
         </>,
       )}

@@ -7,7 +7,7 @@ use crate::library::listing::{
 };
 use crate::library::sidecars::parse_sidecar_name;
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -284,12 +284,15 @@ fn handle(paths: HashSet<PathBuf>) {
     let dirs: HashSet<PathBuf> = index
         .read(|conn| {
             let mut dirs = HashSet::new();
+            let mut skipped_dirs = HashMap::new();
             for path in &paths {
                 let Some(parent) = path.parent() else {
                     continue;
                 };
-                let skipped = roots::locate_dir(parent)
-                    .is_some_and(|(root, _)| in_skipped_dir(&root.mount, parent));
+                let skipped = *skipped_dirs.entry(parent).or_insert_with(|| {
+                    roots::locate_dir(parent)
+                        .is_some_and(|(root, _)| in_skipped_dir(&root.mount, parent))
+                });
                 if !skipped && !matches_index(conn, path).unwrap_or(false) {
                     dirs.insert(parent.to_path_buf());
                 }

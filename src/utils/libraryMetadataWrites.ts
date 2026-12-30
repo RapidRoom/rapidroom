@@ -13,14 +13,22 @@ interface MetadataWrite extends WrittenValues {
   onSaved?(): void;
   visibleOrder?: readonly ImageFile[];
   undo: () => void;
+  askedAt: number;
 }
 
 const SAVE_WAIT_MS = 30_000;
 
 const pending: MetadataWrite[] = [];
 const SAVED_LIMIT = 1000;
-const saved: Array<WrittenValues & { at: number }> = [];
+const saved: Array<WrittenValues & { at: number; askedAt?: number }> = [];
 const savedCallbacks: Array<() => void> = [];
+
+/** Photos that a move took out of the list, with their values, while what the user gave them meanwhile is carried out. */
+let movedAway: ImageFile[] = [];
+export const photosMovedAway = () => movedAway;
+export const setPhotosMovedAway = (images: ImageFile[]) => {
+  movedAway = images;
+};
 
 export const getPendingLibraryVisibleOrder = () => pending[0]?.visibleOrder;
 
@@ -38,8 +46,8 @@ export function afterPendingLibraryMetadataWrites(callback: () => void) {
 }
 
 /** For a write that does not go through `enqueueLibraryMetadataWrite`, once it is on the disk. */
-export const noteLibraryMetadataSaved = ({ paths, values }: WrittenValues) => {
-  saved.push({ paths, values, at: performance.now() });
+export const noteLibraryMetadataSaved = ({ paths, values, askedAt }: WrittenValues & { askedAt?: number }) => {
+  saved.push({ paths, values, at: performance.now(), askedAt });
   saved.splice(0, saved.length - SAVED_LIMIT);
 };
 
@@ -91,6 +99,10 @@ const withWrite = (images: ImageFile[], { paths, values: { rating, flag, color }
   });
 };
 
+export const writeMovedAway = (write: WrittenValues) => {
+  movedAway = withWrite(movedAway, write);
+};
+
 /**
  * Photos read from the disk since `since` (`performance.now()`) can still have the values from
  * before a write that was running meanwhile. This puts the written ones on them.
@@ -98,8 +110,16 @@ const withWrite = (images: ImageFile[], { paths, values: { rating, flag, color }
 export const keepLibraryMetadataWrites = (images: ImageFile[], since: number): ImageFile[] =>
   [...saved.filter(({ at }) => at >= since), ...pending].reduce(withWrite, images);
 
-export function enqueueLibraryMetadataWrite(write: Omit<MetadataWrite, 'undo'>) {
+/** The photos that got a value of `field` since `since` (`performance.now()`), for an undo that had to wait. */
+export const givenSince = (field: keyof WrittenValues['values'], since: number) =>
+  new Set(
+    [...saved, ...pending]
+      .filter(({ askedAt = 0, values }) => askedAt >= since && values[field] !== undefined)
+      .flatMap(({ paths }) => paths),
+  );
+
+export function enqueueLibraryMetadataWrite(write: Omit<MetadataWrite, 'undo' | 'askedAt'>) {
   const first = pending.length === 0;
-  pending.push({ ...write, undo: write.apply() });
+  pending.push({ ...write, askedAt: performance.now(), undo: write.apply() });
   if (first) void savePending();
 }

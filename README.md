@@ -1221,11 +1221,12 @@ A huge thank you to the following projects and tools that were very important in
 - **[LaMa](https://github.com/advimman/lama):** For the powerful & simple image inpainting model, which enables content-aware fill and object removal.
 - **[OSOR](https://github.com/Zhouqm-Git/osor):** For the one-step SDXL model behind AI Object Removal (CreativeML Open RAIL++-M).
 - **[Segment Anything](https://github.com/facebookresearch/segment-anything):** For providing the foundation model used for the AI subject detection capabilities.
-- **[EfficientSAM3](https://github.com/SimonZeng7108/efficientsam3):** For the efficient promptable segmentation model distilled from SAM 3 that powers the AI sky and text masks.
+- **[EfficientSAM3](https://github.com/SimonZeng7108/efficientsam3):** For the efficient segmentation model built on Meta's SAM 3 that powers the AI sky, face and text masks. Parts are under Meta's [SAM License](src-tauri/resources/licenses/SAM-LICENSE.txt), which limits some uses.
 - **[BiRefNet](https://github.com/ZhengPeng7/BiRefNet):** For the high-resolution segmentation model that powers the AI foreground detection.
 - **[MediaPipe](https://github.com/google-ai-edge/mediapipe):** For the fast face landmark and segmentation models that power the AI face masks.
 - **[Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2):** For the powerful monocular depth estimation model that enables the AI depth masking capabilities.
 - **[Depth Anything 3](https://github.com/ByteDance-Seed/Depth-Anything-3):** For the monocular depth model behind the surface normals of the Relight effect and the scene depth of the 3D Ken Burns camera in video projects (Apache-2.0).
+- **[CLIP](https://github.com/openai/CLIP):** For OpenAI's model behind keyword suggestions, library text search and Find similar (MIT).
 - **[nind-denoise](https://github.com/trougnouf/nind-denoise):** For providing AI models that power the AI noise reduction capabilities in RapidRAW.
 - **[2xBHI_small_span_pretrain](https://github.com/Phhofm/models/releases/tag/2xBHI_small_span_pretrain):** For the SPAN upscaling model by Philip Hofmann (CC BY 4.0), which RapidRes is fine-tuned from.
 - **[FFTformer](https://github.com/kkkls/FFTformer):** For the AI deblurring model behind Shake Reduction, trained on the RealBlur dataset (MIT).
@@ -1253,3 +1254,5 @@ As a young developer balancing this project with an apprenticeship, your support
 This project is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**. I chose this license to ensure that RapidRAW and any of its derivatives will always remain open-source and free for the community. It protects the project from being used in closed-source commercial software, ensuring that improvements benefit everyone.
 
 See the [LICENSE](LICENSE) file for more details.
+
+The AI models are separate downloads with their own licences, some of which limit how they may be used; they are listed in [`src-tauri/resources/licenses/`](src-tauri/resources/licenses/) and are not covered by the AGPL of this project.

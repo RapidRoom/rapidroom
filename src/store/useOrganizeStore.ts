@@ -9,7 +9,7 @@ import { Invokes } from '../types/invokes';
 import { ImageFile } from '../types/library';
 import { CatalogApp, KeywordNode, KeywordSet } from '../types/organize';
 import { expandGroupedPaths } from '../utils/imageGrouping';
-import { valuesRead } from '../utils/rapidroom/pendingValues';
+import { askedAt, valuesRead } from '../utils/rapidroom/pendingValues';
 import { useLibraryStore } from './useLibraryStore';
 import { useSettingsStore } from './useSettingsStore';
 import { useUIStore } from './useUIStore';
@@ -125,13 +125,15 @@ export const shortcutTargets = () => {
   return paths.filter((path) => !isProjectPath(path));
 };
 
-export const toggleKeyword = async (keyword: KeywordPath, paths: Array<string>, notify = false) => {
-  if (paths.length === 0 || keyword.length === 0 || !(await valuesRead(paths))) return false;
+export const toggleKeyword = async (keyword: KeywordPath, wanted: Array<string>, notify = false) => {
+  const at = askedAt();
+  const paths = keyword.length > 0 && (await valuesRead(wanted));
+  if (!paths || paths.length === 0) return false;
   const pathSet = new Set(paths);
   const images = useLibraryStore.getState().imageList.filter((image) => pathSet.has(image.path));
   const everyHas = images.length > 0 && images.every((image) => hasKeyword(keywordsOf(image), keyword));
   if (!everyHas) rememberKeyword(keyword);
-  return editKeywords(paths, everyHas ? { remove: [keyword] } : { add: [keyword] }, notify);
+  return editKeywords(paths, everyHas ? { remove: [keyword] } : { add: [keyword] }, notify, at);
 };
 
 export const activeKeywordSetIndex = () => {
@@ -198,34 +200,38 @@ const paintWrites = (
   ];
 };
 
-const startPaintRun = (keyword: KeywordPath): PaintRun => {
+const startPaintRun = (keyword: KeywordPath, at: number): PaintRun => {
   const run: PaintRun = {
     keyword,
     before: new Map(),
     after: new Map(),
     change: {
       label: i18n.t('library.keywording.painterArmed', { keyword: keywordLabel(keyword) }),
+      passesOn: true,
       undo: () => writeKeywordBatch(paintWrites(keyword, run.before, run.after)),
       redo: () => writeKeywordBatch(paintWrites(keyword, run.after, run.before)),
     },
   };
-  recordLibraryChange(run.change);
+  recordLibraryChange(run.change, at);
   return run;
 };
 
-const paint = async (keyword: KeywordPath, paths: Array<string>) => {
-  if (!(await valuesRead(paths))) return;
+const paint = async (keyword: KeywordPath, wanted: Array<string>) => {
+  const at = askedAt();
+  const paths = await valuesRead(wanted);
+  if (!paths) return;
   const listed = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
   const images = paths.flatMap((path) => listed.get(path) ?? []);
   const isAdding = images.length === 0 || images.some((image) => !hasKeyword(keywordsOf(image), keyword));
   const before = new Map(images.map((image) => [image.path, presenceOf(image, keyword)]));
-  if (!(await writeKeywordBatch([{ paths, change: isAdding ? { add: [keyword] } : { remove: [keyword] } }]))) return;
+  const written = await writeKeywordBatch([{ paths, change: isAdding ? { add: [keyword] } : { remove: [keyword] } }]);
+  if (written !== true) return;
   if (isAdding) rememberKeyword(keyword);
   const current = paintRun;
   const run =
     current && keywordKey(current.keyword) === keywordKey(keyword) && nextLibraryUndo() === current.change
       ? current
-      : startPaintRun(keyword);
+      : startPaintRun(keyword, at);
   paintRun = run;
   before.forEach((state, path) => {
     if (!run.before.has(path)) run.before.set(path, state);

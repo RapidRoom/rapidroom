@@ -11,6 +11,7 @@ use std::path::Path;
 use chrono::{DateTime, Utc};
 
 use crate::library::tagging::COLOR_TAG_PREFIX;
+use crate::metadata::rapidroom_cleared_texts::cleared_texts;
 use crate::metadata::sidecar::ImageMetadata;
 
 pub const TOKENS: &[&str] = &[
@@ -45,6 +46,7 @@ const MIN_MEMBER_WIDTH: usize = 2;
 /// Metadata of one photo, read only when a template asks for it.
 pub struct PhotoFacts {
     source_path: std::path::PathBuf,
+    sidecar_path: std::path::PathBuf,
     sidecar: OnceCell<ImageMetadata>,
     shown: OnceCell<ImageMetadata>,
     exif: OnceCell<HashMap<String, String>>,
@@ -52,8 +54,15 @@ pub struct PhotoFacts {
 
 impl PhotoFacts {
     pub fn new(source_path: &Path) -> Self {
+        let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(source_path);
+        Self::of_sidecar(source_path, &sidecar)
+    }
+
+    /// The facts of the photo, or of the virtual copy whose `.rrdata` is `sidecar_path`.
+    pub fn of_sidecar(source_path: &Path, sidecar_path: &Path) -> Self {
         PhotoFacts {
             source_path: source_path.to_path_buf(),
+            sidecar_path: sidecar_path.to_path_buf(),
             sidecar: OnceCell::new(),
             shown: OnceCell::new(),
             exif: OnceCell::new(),
@@ -68,6 +77,7 @@ impl PhotoFacts {
     ) -> Self {
         PhotoFacts {
             source_path: source_path.to_path_buf(),
+            sidecar_path: crate::metadata::sidecar::get_primary_sidecar_path(source_path),
             shown: OnceCell::from(sidecar.clone()),
             sidecar: OnceCell::from(sidecar),
             exif: OnceCell::from(exif),
@@ -75,22 +85,38 @@ impl PhotoFacts {
     }
 
     fn sidecar(&self) -> &ImageMetadata {
-        self.sidecar.get_or_init(|| {
-            crate::metadata::sidecar::load_sidecar(
-                &crate::metadata::sidecar::get_primary_sidecar_path(&self.source_path),
-            )
-        })
+        self.sidecar
+            .get_or_init(|| crate::metadata::sidecar::load_sidecar(&self.sidecar_path))
     }
 
-    /// The rating and label the library shows, which may only be in the `.xmp`.
+    /// The values the library shows, some of which may only be in the `.xmp`.
     fn shown(&self) -> &ImageMetadata {
         self.shown.get_or_init(|| {
             crate::metadata::xmp::rapidroom::with_shown_values(
                 &self.source_path,
-                &crate::metadata::sidecar::get_primary_sidecar_path(&self.source_path),
+                &self.sidecar_path,
                 self.sidecar().clone(),
             )
         })
+    }
+
+    /// A title, creator or copyright as the metadata panel shows it: set here or in the `.xmp`,
+    /// else from the EXIF. Empty once it was cleared.
+    fn shown_text(&self, name: &str, keys: &[&str]) -> String {
+        let meta = &self.shown().meta;
+        let set = match name {
+            "title" => &meta.title,
+            "creator" => &meta.creator,
+            _ => &meta.copyright,
+        };
+        let value = if !set.trim().is_empty() {
+            Some(set.as_str())
+        } else if cleared_texts(meta).iter().any(|known| known == name) {
+            None
+        } else {
+            self.exif_value(keys)
+        };
+        value.map(sanitize_filename_component).unwrap_or_default()
     }
 
     pub(crate) fn stack(&self) -> Option<&crate::library::photo_stacks::StackMember> {
@@ -102,12 +128,9 @@ impl PhotoFacts {
             if let Some(exif) = self.sidecar().exif.clone() {
                 return exif;
             }
-            crate::metadata::sidecar::load_sidecar_with_exif(
-                &crate::metadata::sidecar::get_primary_sidecar_path(&self.source_path),
-                &self.source_path,
-            )
-            .exif
-            .unwrap_or_default()
+            crate::metadata::sidecar::load_sidecar_with_exif(&self.sidecar_path, &self.source_path)
+                .exif
+                .unwrap_or_default()
         })
     }
 
@@ -382,9 +405,9 @@ fn token_value(name: &str, ctx: &NamingContext) -> Result<String, TemplateError>
         "hh" => local_date.format("%H").to_string(),
         "mm" => local_date.format("%M").to_string(),
         "ss" => local_date.format("%S").to_string(),
-        "title" => text(&["ImageDescription", "XPTitle"]),
-        "author" => text(&["Artist"]),
-        "copyright" => text(&["Copyright"]),
+        "title" => facts.shown_text("title", &["ImageDescription", "XPTitle"]),
+        "author" => facts.shown_text("creator", &["Artist"]),
+        "copyright" => facts.shown_text("copyright", &["Copyright"]),
         "comments" => text(&["UserComment", "XPComment"]),
         "rating" => facts.rating().to_string(),
         "stars" => format!("{}star", facts.rating()),
@@ -610,6 +633,24 @@ mod tests {
         assert_eq!(
             render_with("{rating}_{stars}", &f, None).unwrap(),
             "0_0star"
+        );
+    }
+
+    #[test]
+    fn texts_set_here_win_over_the_exif_and_cleared_ones_stay_empty() {
+        let mut sidecar = ImageMetadata::default();
+        sidecar.meta.title = "Set here".into();
+        sidecar.meta.cleared = vec!["creator".into()];
+        let exif = [
+            ("ImageDescription", "From the camera"),
+            ("Artist", "Jane Doe"),
+            ("Copyright", "Jane 2025"),
+        ]
+        .map(|(k, v)| (k.to_string(), v.to_string()));
+        let f = PhotoFacts::with_values(Path::new("/p/IMG.ARW"), sidecar, exif.into());
+        assert_eq!(
+            render_with("{title}_{author}_{copyright}", &f, None).unwrap(),
+            "Set here__Jane 2025"
         );
     }
 

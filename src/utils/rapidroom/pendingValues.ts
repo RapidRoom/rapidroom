@@ -9,6 +9,7 @@ import { Invokes } from '../../types/invokes';
 import { EditedStatus, FlagStatus, type FilterCriteria, type ImageFile, type SortCriteria } from '../../types/library';
 import { LibraryViewMode } from '../../types/settings';
 import { keepLibraryMetadataWrites } from '../libraryMetadataWrites';
+import { RENAMED } from '../photoWriteQueue';
 import { dropWaitingSteps } from './waitingSteps';
 
 // #632: a slow folder lists its photos first and marks those whose rating, flag, label and
@@ -37,7 +38,8 @@ const waiters: Waiter[] = [];
 const waitingActions: WaitingAction[] = [];
 // Photos that did not answer; asked again when the folder is opened again or an action needs them.
 const unreadable = new Set<string>();
-let actions: Promise<void> | null = null;
+/** Actions that wait, with their photos; all photos without `paths`. */
+const queued = new Set<{ paths?: string[]; now: (path: string) => string; ended: Promise<void> }>();
 /** When the user asked for the waiting action that runs right now. */
 let actingFor: number | null = null;
 
@@ -129,6 +131,47 @@ const readPending = async () => {
   }
 };
 
+/** The renames and moves that run. */
+const renaming = new Set<{ covers: (path: string) => boolean; ended: Promise<unknown> }>();
+const everyPhoto = (_path: string) => true;
+/** Whether a rename runs. Until it ends, the names in the folder can belong to other photos than in the list. */
+export const isRenaming = () => [...renaming].some(({ covers }) => covers === everyPhoto);
+const renameOf = (paths?: string[]) => [...renaming].find(({ covers }) => !paths || paths.some(covers));
+/** What each rename since the start called the photos, and all names that it gave. */
+const renames: Array<{ follow: (path: string) => string; named: string[] }> = [];
+
+/** Gives the names that photos have later, for the names they have now. */
+export const namesSince = () => {
+  const known = renames.length;
+  return (path: string) => renames.slice(known).reduce((name, { follow }) => follow(name), path);
+};
+
+/**
+ * The same for photos that are to be moved or deleted. Throws if another photo got one of the names: the list
+ * can show new names before the rename ends, so the choice can mean either photo.
+ */
+export const chosenSince = () => {
+  const known = renames.length;
+  const rename = (name: string, { follow, named }: (typeof renames)[number]) => {
+    if (named.includes(name)) throw new Error(RENAMED);
+    return follow(name);
+  };
+  return (paths: string[]) => paths.map((path) => renames.slice(known).reduce(rename, path));
+};
+
+/** What `holdRatings` holds back from now on is meant for the new names. */
+export const noteNewNames = (follow: (path: string) => string, named: string[]) => {
+  renames.push({ follow, named });
+};
+
+/** Ratings, flags and labels given while `rename` runs wait for it, and go to the photos under their new names. */
+export const holdRatings = <T>(rename: Promise<T>, covers = everyPhoto): Promise<T> => {
+  const entry = { covers, ended: Promise.allSettled([rename]) };
+  renaming.add(entry);
+  void entry.ended.then(() => renaming.delete(entry));
+  return rename;
+};
+
 const refuse = () => {
   toast.warning(i18n.t('library.pendingValues.notRead'));
 };
@@ -156,40 +199,79 @@ const readFor = async (action: WaitingAction, paths: string[]): Promise<boolean>
   return false;
 };
 
-/** Whether the values of `paths` are known, once they were read. Tells the user if they are not. */
-export const valuesRead = async (paths: string[]): Promise<boolean> => {
-  if (pendingPaths(paths).length === 0) return true;
+const namesAfterRenames = async (paths: string[]): Promise<string[]> => {
+  const now = namesSince();
+  const names = () => paths.map(now);
+  for (let rename; (rename = renameOf(names()));) {
+    await rename.ended;
+    // Until the rename is an undo step.
+    await new Promise((resume) => setTimeout(resume));
+  }
+  return names();
+};
+
+/** The names that the photos have once no rename or move of them runs. Null if an undo dropped the action that asks. */
+export const namesNow = async (paths: string[]): Promise<string[] | null> => {
+  if (!renameOf(paths)) return paths;
   const action = startWaiting();
   try {
-    return await readFor(action, paths);
+    const names = await namesAfterRenames(paths);
+    return action.isDropped ? null : names;
   } finally {
     stopWaiting(action);
   }
 };
 
 /**
- * Runs `action` after the values of `paths` (all photos without it) were read, in the order the
- * user asked. False if there is nothing to wait for: the caller goes on right away.
+ * `paths` under the names they have once no rename runs and their values were read. Null, with a
+ * message, if they can't be read.
  */
-export const runWhenRead = (paths: string[] | undefined, action: () => void): boolean => {
-  if (actingFor !== null || (!actions && pendingPaths(paths).length === 0)) return false;
+export const valuesRead = async (paths: string[]): Promise<string[] | null> => {
+  if (!renameOf(paths) && pendingPaths(paths).length === 0) return paths;
+  const action = startWaiting();
+  try {
+    const names = await namesAfterRenames(paths);
+    return (await readFor(action, names)) ? names : null;
+  } finally {
+    stopWaiting(action);
+  }
+};
+
+/**
+ * Runs `action` after the values of `paths` (all photos without it) were read and no rename runs, in
+ * the order the user asked. `now` gives the name that a photo has by then. False if there is nothing to wait for: the caller goes on right away.
+ */
+export const runWhenRead = (paths: string[] | undefined, action: (now: (path: string) => string) => void): boolean => {
+  const earlier = [...queued].filter(
+    (other) => !paths || !other.paths || other.paths.some((path) => paths.includes(other.now(path))),
+  );
+  if (actingFor !== null || (earlier.length === 0 && !renameOf(paths) && pendingPaths(paths).length === 0))
+    return false;
   const waiting = startWaiting();
-  const next = (actions ?? Promise.resolve()).then(async () => {
-    const isRead = await readFor(waiting, paths ?? pendingPaths()).finally(() => stopWaiting(waiting));
+  const now = namesSince();
+  const next = Promise.all(earlier.map(({ ended }) => ended)).then(async () => {
+    for (let rename; (rename = renameOf(paths?.map(now)));) {
+      await rename.ended;
+      // Until the rename is an undo step.
+      await new Promise((resume) => setTimeout(resume));
+    }
+    const isRead = await readFor(waiting, paths?.map(now) ?? pendingPaths()).finally(() => stopWaiting(waiting));
     if (!isRead) return;
     actingFor = waiting.at;
     try {
-      action();
+      action(now);
     } finally {
       actingFor = null;
     }
   });
-  const tail = next
-    .catch((err) => console.error('Failed to run a waiting library action:', err))
-    .finally(() => {
-      if (actions === tail) actions = null;
-    });
-  actions = tail;
+  const entry = {
+    paths,
+    now,
+    ended: next
+      .catch((err) => console.error('Failed to run a waiting library action:', err))
+      .finally(() => queued.delete(entry)),
+  };
+  queued.add(entry);
   return true;
 };
 

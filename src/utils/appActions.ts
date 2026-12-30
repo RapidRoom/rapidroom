@@ -24,6 +24,9 @@ export const APP_ACTION_DEFINITIONS: KeybindDefinition[] = [
   },
   { action: 'point_color_picker', description: 'pointColor.pick', defaultCombo: [], section: 'editing' },
   { action: 'remove_point_color', description: 'pointColor.delete', defaultCombo: [], section: 'editing' },
+  { action: 'copy_location', description: 'photoLocation.copy', defaultCombo: [], section: 'library' },
+  { action: 'paste_location', description: 'photoLocation.paste', defaultCombo: [], section: 'library' },
+  { action: 'remove_location', description: 'photoLocation.remove', defaultCombo: [], section: 'library' },
 ];
 
 // Shortcuts and command-palette entries use the same guarded application handlers.

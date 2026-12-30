@@ -11,6 +11,8 @@ import { useProcessStore } from '../store/useProcessStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { Status } from '../types/export';
+import { queuePhotosWrite } from '../utils/photoWriteQueue';
+import { holdRatings } from '../utils/rapidroom/pendingValues';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -27,7 +29,6 @@ afterEach(() => {
 async function mountListeners() {
   const props = {
     refreshAllFolderTrees: vi.fn(),
-    handleSelectSubfolder: vi.fn(),
     refreshImageList: vi.fn(),
     markGenerated: vi.fn(),
     prevAdjustmentsRef: { current: null },
@@ -67,6 +68,34 @@ describe('useTauriListeners', () => {
     await act(() => emit('export-complete'));
     expect(useProcessStore.getState().exportState.status).toBe(initialProcessState.exportState.status);
     expect(props.refreshAllFolderTrees).not.toHaveBeenCalled();
+  });
+});
+
+describe('import-complete', () => {
+  const summary = { completed: 1, renamed: 0, identicalSkipped: 0, failed: 0, errors: [] };
+  const importInto = async (library: Partial<typeof initialLibraryState>) => {
+    const indexing = vi.fn();
+    mockCommand('start_background_indexing', indexing);
+    useLibraryStore.setState(library);
+    const { props, unmount } = await mountListeners();
+    await act(() => emit('import-complete', summary));
+    await unmount();
+    return { props, indexing };
+  };
+
+  it('reloads the list where the user is and tags the new photos', async () => {
+    const { props, indexing } = await importInto({ currentFolderPath: '/photos' });
+    expect(props.refreshImageList).toHaveBeenCalledTimes(1);
+    expect(indexing).toHaveBeenCalledWith({ folderPath: '/photos' });
+  });
+
+  it.each([
+    ['an album or view', { currentFolderPath: 'Album: All photos' }],
+    ['a memory card', { currentFolderPath: '/card/DCIM', cardBrowseRoot: '/card' }],
+  ])('does not tag %s', async (_name, library) => {
+    const { props, indexing } = await importInto(library);
+    expect(props.refreshImageList).toHaveBeenCalledTimes(1);
+    expect(indexing).not.toHaveBeenCalled();
   });
 });
 
@@ -158,4 +187,43 @@ it('ignores queued analytics and frame events from a previous visit to the same 
   } finally {
     await unmount();
   }
+});
+
+it('reloads the folder once after a command on many photos, not while it runs', async () => {
+  vi.useFakeTimers();
+  useLibraryStore.setState({ currentFolderPath: '/photos' });
+  const { props, unmount } = await mountListeners();
+  let end = () => {};
+  const command = queuePhotosWrite(['/photos/A.ARW', '/photos/B.ARW'], () => new Promise<void>((done) => (end = done)));
+  for (let i = 0; i < 10; i++) {
+    await act(() => emit('library-folder-changed', { path: '/photos' }));
+    await act(() => vi.advanceTimersByTimeAsync(300));
+  }
+  expect(props.refreshImageList).not.toHaveBeenCalled();
+  end();
+  await command;
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(props.refreshImageList).toHaveBeenCalledTimes(1);
+  await unmount();
+  vi.useRealTimers();
+});
+
+it.each(['/photos', 'library:all'])('the list of %s is not read again while a rename runs', async (shown) => {
+  vi.useFakeTimers();
+  const isFolder = shown === '/photos';
+  useLibraryStore.setState({ currentFolderPath: isFolder ? shown : null, activeAlbumId: isFolder ? null : shown });
+  const { props, unmount } = await mountListeners();
+  let end = () => {};
+  const rename = holdRatings(new Promise<void>((done) => (end = done)));
+  const moved = holdRatings(new Promise<void>(() => {}), () => true);
+  await act(() => emit('library-folder-changed', { path: '/photos' }));
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  expect(props.refreshImageList).not.toHaveBeenCalled();
+  end();
+  await rename;
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(props.refreshImageList).toHaveBeenCalledTimes(1);
+  void moved;
+  await unmount();
+  vi.useRealTimers();
 });

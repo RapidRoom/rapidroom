@@ -8,7 +8,7 @@ import {
   readSavedPhoto,
   waitForPendingEditorSaves,
 } from '../utils/editorAutosave';
-import { waitForPhotoWrites } from '../utils/photoWriteQueue';
+import { readAfterPhotoWrites, waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureOpenImage } from '../utils/developDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
@@ -690,10 +690,11 @@ export function useEditorActions() {
       }
       if (otherPaths.length) {
         operations.push(
-          sendBatchEdit(edit, otherPaths, (batch) =>
-            invoke<BatchSidecarResult | undefined>('apply_auto_lens_correction_to_paths', {
-              ...batch,
-            }),
+          sendBatchEdit(
+            edit,
+            otherPaths,
+            (batch) => invoke<BatchSidecarResult | undefined>('apply_auto_lens_correction_to_paths', { ...batch }),
+            true,
           ).then(async (raw) => {
             const { succeeded, failed } = resolveBatchResult(raw, otherPaths);
             if (libraryActivePath && succeeded.includes(libraryActivePath)) {
@@ -984,7 +985,9 @@ export function useEditorActions() {
           // (they are regenerated for this one). Take those disk values, but only for pasted
           // keys the user has not changed since the paste, and never a pre-paste value from a
           // stale read.
-          const meta = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: openPath });
+          const meta = await readAfterPhotoWrites(openPath, () =>
+            invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: openPath }),
+          );
           const loaded = meta.adjustments;
           const { selectedImage: current, adjustments: latest } = useEditorStore.getState();
           if (!loaded || loaded.is_null || current?.path !== openPath) return;

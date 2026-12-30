@@ -66,6 +66,7 @@ fn hash_ai_bases(adjustments: &serde_json::Value, hasher: &mut DefaultHasher) {
             &["aiDenoiseMethod", "aiDenoiseAmount", "aiDenoiseDetail"],
             hasher,
         );
+        crate::ai::rapidroom_selective_denoise::hash(adjustments, hasher);
         crate::ai::denoise::cache_epoch().hash(hasher);
     }
     let upscale = crate::ai::upscale::is_enabled(adjustments);

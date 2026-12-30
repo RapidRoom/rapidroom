@@ -208,12 +208,35 @@ fn overwrite_if_changed_sees_a_changed_xmp() {
 }
 
 fn stem(p: &Listed) -> String {
-    crate::export::export_file_stem(Some("{rating}_{stars}_{label}"), &p.photo, 1, 1, None)
+    let template = Some("{rating}_{stars}_{label}");
+    crate::export::export_file_stem(template, &p.photo, &p.sidecar, 1, 1, None)
 }
 
 #[test]
 fn file_names_use_the_rating_and_label_of_the_xmp() {
     with_and_without_catalog(|p| assert_eq!(stem(p), "3_3star_blue"));
+}
+
+#[test]
+fn file_names_use_the_title_creator_and_copyright_of_the_xmp() {
+    with_and_without_catalog(|p| {
+        let template = Some("{title}_{author}_{copyright}");
+        let stem = crate::export::export_file_stem(template, &p.photo, &p.sidecar, 1, 1, None);
+        assert_eq!(stem, "Dawn title_Some Author_Some Rights");
+    });
+}
+
+#[test]
+fn a_virtual_copy_is_named_with_its_own_rating() {
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("IMG.ARW");
+    fs::write(&photo, b"photo").unwrap();
+    let (_, original) = parse_virtual_path(&photo.to_string_lossy());
+    let (_, copy) = parse_virtual_path(&format!("{}?vc=abc123", photo.display()));
+    fs::write(&original, r#"{"rating":5,"ratingIsExplicit":true}"#).unwrap();
+    fs::write(&copy, r#"{"rating":2,"ratingIsExplicit":true}"#).unwrap();
+    let stem = crate::export::export_file_stem(Some("{rating}"), &photo, &copy, 1, 1, Some(1));
+    assert_eq!(stem, "2_VC01");
 }
 
 #[test]

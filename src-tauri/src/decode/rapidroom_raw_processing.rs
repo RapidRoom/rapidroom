@@ -187,7 +187,7 @@ pub(super) fn develop_raw(
             let preview = embedded_raw_preview(file_bytes, "", MATCH_PREVIEW_SIZE)?;
             let scene =
                 camera_match::scene_proxy((size.w, size.h), camera, |p| to_working.pixel(&p));
-            camera_match::fit(&scene, &preview)
+            camera_match::fit(&scene, &preview, orientation)
         }))
         .ok()
         .flatten()

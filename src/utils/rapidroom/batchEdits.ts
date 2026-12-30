@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { waitForImageReady } from '../../hooks/useEditorActions';
@@ -14,6 +14,7 @@ import { batchesOf, markBatchAdjustment, markBatchEdit, type BatchMark } from '.
 import { adjustmentsFromMetadata } from '../developDefaults';
 import {
   flushEditorDraftForImage,
+  isEditorDraftSaved,
   markEditorDraftPersisted,
   prepareEditorDraftsForBatch,
   waitForPendingEditorSaves,
@@ -28,7 +29,7 @@ import {
   useLibraryHistory,
   type LibraryChange,
 } from '../libraryUndo';
-import { queuePhotosWrite } from '../photoWriteQueue';
+import { outdateReads, queuePhotosWrite, readAfterPhotoWrites } from '../photoWriteQueue';
 import { loadSavedHistory } from '../savedHistory';
 
 // #888: one Library undo step for a command that edits many photos. The earlier edits stay in the
@@ -52,13 +53,14 @@ export interface BatchEdit {
   finish(work: Promise<unknown>): Promise<void>;
 }
 
-interface SwapReport {
+export interface SwapReport {
   restored: string[];
   skipped: number;
   failed: { path: string; error: string }[];
 }
 
 let lastId = 0;
+export const nextBatchId = () => (lastId = Math.max(Date.now(), lastId + 1));
 
 const isBatchState = (id: number, undone: boolean, adjustments?: Adjustments | null) =>
   !!adjustments && !!batchesOf(adjustments).batches?.some((mark) => mark.id === id && mark.undone === undone);
@@ -79,8 +81,16 @@ const followOpenPhoto = async ({ path }: SelectedImage, id: number, undo: boolea
       }));
     return;
   }
-  const { adjustments } = await invoke<{ adjustments: unknown }>(Invokes.LoadMetadata, { path });
+  await readOpenPhotoAgain(path, seen);
+};
+
+const readFile = (path: string) => invoke<{ adjustments: unknown }>(Invokes.LoadMetadata, { path });
+
+const readOpenPhotoAgain = async (path: string, seen: Adjustments, read = readFile) => {
+  const { adjustments } = await read(path);
   const editor = useEditorStore.getState();
+  // Left meanwhile: it went into the cache as it was before.
+  if (editor.selectedImage?.path !== path) globalImageCache.delete(path);
   if (editor.selectedImage?.path !== path || editor.adjustments !== seen) return;
   const fresh = adjustmentsFromMetadata(adjustments);
   const known = new Map(editor.historyDetails.map((details, index) => [details?.id, editor.historySteps[index]]));
@@ -123,7 +133,28 @@ const settleEditor = async () => {
   await waitForPendingEditorSaves();
 };
 
-const swap = async (id: number, undo: boolean) => {
+/** How many photos a finished batch visibly changed. */
+export const countBatchEdits = async (id: number) => {
+  const { count, isTooLarge } = await invoke<{ count: number; isTooLarge: boolean }>('count_batch_edits', { id });
+  if (count && isTooLarge)
+    toast.warn(i18n.t('library.batchEdits.tooLarge'), { toastId: `batch-${id}`, autoClose: false });
+  return count;
+};
+
+/** Undoes or redoes the batches in this order. */
+export const swapBatches = (ids: number[], undo: boolean) =>
+  invoke<SwapReport | null>('swap_batch_edits', { ids, undo });
+
+/** Null stands for a batch that the backend no longer has. */
+export const showSwapReport = (reports: Array<SwapReport | null>) => {
+  if (reports.includes(null)) toast.error(i18n.t('library.batchEdits.gone'));
+  const skipped = Math.max(0, ...reports.map((report) => report?.skipped ?? 0));
+  if (skipped) toast.info(i18n.t('library.batchEdits.skipped', { count: skipped }));
+  const failure = reports.flatMap((report) => report?.failed ?? [])[0];
+  if (failure) toast.error(i18n.t('library.navigator.failed', { err: failure.error }));
+};
+
+const swap = async (id: number, paths: string[], undo: boolean) => {
   try {
     await settleEditor();
   } catch (err) {
@@ -131,15 +162,14 @@ const swap = async (id: number, undo: boolean) => {
     return false;
   }
   const seen = useEditorStore.getState().adjustments;
-  const report = await invoke<SwapReport | null>('swap_batch_edits', { id, undo });
+  const report = await queuePhotosWrite(paths, () => swapBatches([id], undo));
   if (!report) {
-    toast.error(i18n.t('library.batchEdits.gone'));
+    showSwapReport([null]);
     return NOTHING_STEPPED;
   }
-  const { restored, skipped, failed } = report;
+  const { restored, failed } = report;
   await followSwap(restored, id, undo, seen);
-  if (skipped) toast.info(i18n.t('library.batchEdits.skipped', { count: skipped }));
-  if (failed.length) toast.error(i18n.t('library.navigator.failed', { err: failed[0].error }));
+  showSwapReport([report]);
   if (restored.length) return true;
   return failed.length ? false : NOTHING_STEPPED;
 };
@@ -153,12 +183,12 @@ export const startBatchEdit = (
   const image = photoEditorImage();
   if (hasEditorStep && useUIStore.getState().activeView === 'editor' && paths.every((path) => path === image?.path))
     return null;
-  const id = (lastId = Math.max(Date.now(), lastId + 1));
+  const id = nextBatchId();
   let count = paths.length;
   let done: Promise<void> = Promise.resolve();
   const step = async (undo: boolean) => {
     await done;
-    return count ? swap(id, undo) : NOTHING_STEPPED;
+    return count ? swap(id, paths, undo) : NOTHING_STEPPED;
   };
   const change: LibraryChange = {
     get label() {
@@ -175,27 +205,49 @@ export const startBatchEdit = (
       .then(settleEditor)
       .catch(() => {})
       .then(async () => {
-        count = await invoke<number>('count_batch_edits', { id });
+        count = await countBatchEdits(id);
         if (!count) forgetLibraryChange(change);
       })
       .catch(console.error));
   return { id, at: useLibraryHistory.getState().past.at(-1)!.at, change, finish };
 };
 
+/** While a rename of the photo runs, its file may be gone from the old name. */
+const readAfterRename = (path: string) => readAfterPhotoWrites(path, () => readFile(path));
+
+/** For a command outside the queue: a photo that was opened before its write shows the result, unless it was edited since. */
+const followWritten = (paths: string[]) => {
+  outdateReads(paths);
+  paths.forEach((path) => globalImageCache.delete(path));
+  const path = photoEditorImage()?.path;
+  if (path && paths.includes(path) && isEditorDraftSaved(path))
+    readOpenPhotoAgain(path, useEditorStore.getState().adjustments, readAfterRename).catch(console.error);
+};
+
 /**
  * Sends the command after the earlier saves of all its photos. `holdsSaves` also keeps their later
  * saves back until the command is done; commands that refuse a photo changed meanwhile don't need it.
+ * `onWritten` then lets each photo be opened as soon as the command has written it. Without
+ * `holdsSaves`, all can be opened at once, and `onWritten` brings the result into the Editor.
  */
 export const sendBatchEdit = <T>(
-  edit: BatchEdit | null,
+  edit: Pick<BatchEdit, 'id'> | null,
   paths: string[],
-  send: (batch: { paths: string[]; batches?: BatchMark[] }) => Promise<T>,
+  send: (batch: { paths: string[]; batches?: BatchMark[]; onWritten?: Channel<string[]> }) => Promise<T>,
   holdsSaves = false,
 ): Promise<T> => {
   prepareEditorDraftsForBatch(paths);
   // After a rename meanwhile, the queue gives the new paths.
-  const run = (paths: string[]) => send({ paths, ...(edit ? { batches: [{ id: edit.id, undone: false }] } : {}) });
-  return holdsSaves ? queuePhotosWrite(paths, run) : queuePhotosWrite(paths, (now) => Promise.resolve(now)).then(run);
+  const run = (paths: string[], onWritten?: Channel<string[]>) =>
+    send({ paths, ...(edit && { batches: [{ id: edit.id, undone: false }] }), ...(onWritten && { onWritten }) });
+  if (!holdsSaves)
+    return queuePhotosWrite<string[] | undefined>(paths, (now) => Promise.resolve(now)).then(
+      // Nothing is left when all photos were deleted meanwhile.
+      (now) => (now ? run(now, new Channel(followWritten)) : (undefined as T)),
+    );
+  return queuePhotosWrite(paths, (now, landed) =>
+    run(now, now.length > 1 ? new Channel<string[]>((written) => written.forEach(landed)) : undefined),
+  );
 };
 
 /** Runs the batch's change of the open photo as one Editor step that belongs to the batch. */

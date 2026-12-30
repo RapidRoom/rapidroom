@@ -1,6 +1,6 @@
 //! Batch reporting and guarded Undo for opt-in JPEG culling metadata.
 use crate::{
-    library::{file_ops, sidecars},
+    library::{file_ops, rapidroom_file_ops::rename_undo::own_write, sidecars},
     metadata::{
         exif_processing, jpeg_metadata,
         sidecar::{self, ImageFlag, ImageMetadata},
@@ -166,7 +166,7 @@ fn write_one(path: &str, old: &Fields) -> Result<UndoItem, String> {
         }
         None => jpeg_metadata::LabelUpdate::Preserve,
     };
-    let jpeg = jpeg_metadata::write(&source, rating, label)?;
+    let jpeg = own_write(&source, || jpeg_metadata::write(&source, rating, label))?;
     Ok(UndoItem {
         path: path.to_string(),
         source,
@@ -193,11 +193,13 @@ fn restore_one_with(
     if Fields::from(&metadata) != item.expected {
         return Err("Culling metadata changed since this write; Undo refused".into());
     }
-    let restored = jpeg_metadata::restore(
-        &item.source,
-        &item.jpeg.before,
-        item.restored_hash.unwrap_or(item.jpeg.after_hash),
-    )?;
+    let restored = own_write(&item.source, || {
+        jpeg_metadata::restore(
+            &item.source,
+            &item.jpeg.before,
+            item.restored_hash.unwrap_or(item.jpeg.after_hash),
+        )
+    })?;
     item.restored_hash = Some(restored.after_hash);
     item.jpeg.warning = restored.warning;
     // Dedicated writers do not all share ACTION. Lock their read/modify/write
@@ -407,6 +409,36 @@ mod tests {
     }
     fn save(path: &std::path::Path, metadata: &ImageMetadata) {
         std::fs::write(path, serde_json::to_vec(metadata).unwrap()).unwrap();
+    }
+    #[test]
+    fn a_rating_written_into_a_renamed_jpeg_does_not_count_as_a_change_by_another_program() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("a.jpg");
+        let mut bytes = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut bytes)
+            .encode(&[80; 12], 2, 2, image::ExtendedColorType::Rgb8)
+            .unwrap();
+        std::fs::write(&photo, &bytes).unwrap();
+        let path = photo.to_string_lossy().into_owned();
+        let stamps = || {
+            crate::library::rapidroom_file_ops::rename_undo::photo_stamps(vec![path.clone()])
+                .unwrap()[&path]
+                .clone()
+        };
+        let renamed = stamps();
+        let rated = ImageMetadata {
+            meta: sidecar::Meta {
+                rating: 3,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        save(&sidecars::parse_virtual_path(&path).1, &rated);
+        write_one(&path, &Fields::from(&ImageMetadata::default())).unwrap();
+        assert_ne!(std::fs::read(&photo).unwrap(), bytes);
+        assert_eq!(stamps(), renamed);
+        std::fs::write(&photo, "changed by another program").unwrap();
+        assert_ne!(stamps(), renamed);
     }
     #[test]
     fn undo_restores_culling_values_and_keeps_later_develop_adjustments() {

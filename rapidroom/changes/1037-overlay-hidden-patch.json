@@ -1,0 +1,13 @@
+{
+  "id": "overlay-of-hidden-edit",
+  "title": "Hiding an inpainting edit removes its red overlay, and the overlay follows Undo and Redo",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["Shiktary", "yojen7"],
+  "source": "CyberTimon/RapidRAW#2673 (open upstream pull request)",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/2fb5562a5018745a2393327133ee238f7a895528"],
+  "upstream_issues": ["CyberTimon/RapidRAW#2672"],
+  "upstream_prs": ["CyberTimon/RapidRAW#2673"],
+  "rendering_change": false,
+  "notes": "One line: the overlay is redrawn when a mask or inpainting edit is hidden or shown. Editor display only."
+}

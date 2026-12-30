@@ -867,7 +867,8 @@ export default function ExportPanel({
                       }
                       max={100}
                       min={1}
-                      onChange={(e) => setJpegQuality(Number(e.target.value))}
+                      // A typed 90.5 would be refused by the export and by the settings save.
+                      onChange={(e) => setJpegQuality(Math.round(Number(e.target.value)))}
                       step={1}
                       value={jpegQuality}
                       fillOrigin="min"

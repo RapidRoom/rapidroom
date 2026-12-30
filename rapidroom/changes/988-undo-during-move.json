@@ -1,0 +1,13 @@
+{
+  "id": "988-undo-during-move",
+  "title": "Ctrl+Z during a move takes back the move",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Ctrl+Z pressed while photos or a folder are being moved waits for the move and takes it back, not the step before it. A rename dialog opened during a slow rename keeps its photos. Auto adjust and straighten send nothing when all their photos were deleted meanwhile."
+}

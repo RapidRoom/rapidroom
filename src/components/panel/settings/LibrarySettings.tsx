@@ -2,69 +2,18 @@ import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { toast } from 'react-toastify';
-import { AnimatePresence, motion } from 'framer-motion';
 import { Download, Import, Upload } from 'lucide-react';
 import Button from '../../ui/Button';
-import Switch from '../../ui/Switch';
 import { loadKeywordTree, useOrganizeStore } from '../../../store/useOrganizeStore';
 import { Invokes } from '../../../types/invokes';
-import { AppSettings } from '../../../types/settings';
 import SettingItem from './SettingItem';
 import LightroomSettings from './LightroomSettings';
 
-interface LibrarySettingsProps {
-  appSettings: AppSettings | null;
-  onSettingsChange(settings: AppSettings): void | Promise<void>;
-}
-
-export default function LibrarySettings({ appSettings, onSettingsChange }: LibrarySettingsProps) {
+export default function LibrarySettings() {
   const { t } = useTranslation();
-  const syncsXmp = appSettings?.enableXmpSync ?? false;
 
   return (
     <div className="space-y-5">
-      <SettingItem inline label={t('settings.general.xmpSync')} description={t('settings.general.xmpSyncDesc')}>
-        <Switch
-          checked={syncsXmp}
-          id="enable-xmp-sync-toggle"
-          onChange={(checked) => {
-            const newSettings = { ...appSettings, enableXmpSync: checked } as AppSettings;
-            if (!checked) {
-              newSettings.createXmpIfMissing = false;
-            }
-            onSettingsChange(newSettings);
-          }}
-        />
-      </SettingItem>
-
-      <AnimatePresence initial={false}>
-        {syncsXmp && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.3, ease: 'easeInOut' }}
-            className="overflow-hidden"
-          >
-            <div className="pl-4 border-l-2 border-border-color ml-1">
-              <SettingItem
-                inline
-                label={t('settings.general.createXmp')}
-                description={t('settings.general.createXmpDesc')}
-              >
-                <Switch
-                  checked={appSettings?.createXmpIfMissing ?? false}
-                  id="create-xmp-missing-toggle"
-                  onChange={(checked) =>
-                    onSettingsChange({ ...appSettings, createXmpIfMissing: checked } as AppSettings)
-                  }
-                />
-              </SettingItem>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       <SettingItem
         inline
         label={t('library.importCatalog.heading')}

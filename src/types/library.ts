@@ -114,6 +114,12 @@ export interface ImageFile {
   capture_time_override?: string | null;
 }
 
+export interface LibrarySection {
+  title: string;
+  images: ImageFile[];
+  bestPath?: string;
+}
+
 export interface SortCriteria {
   key: string;
   label?: string;

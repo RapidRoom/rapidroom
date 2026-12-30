@@ -1,8 +1,12 @@
+import { invoke } from '@tauri-apps/api/core';
 import type { Adjustments } from './adjustments';
 
 // Controls and Style metadata share one writer per photo. A slow earlier
 // autosave must finish before a newer stack and its paired controls are saved.
 const pending = new Map<string, Promise<unknown>>();
+// What opening a photo waits for: the same, but a command on many photos ends it for each as it goes on.
+const landing = new Map<string, Promise<unknown>>();
+type Landed = (path: string) => void;
 export interface PhotoWriteIntent {
   path: string;
   snapshot: Adjustments;
@@ -26,47 +30,71 @@ export function pendingPhotoWriteDrafts(): Array<{ path: string; adjustments: Ad
 interface BufferedWrite {
   paths: string[];
   snapshot?: Adjustments;
-  write: (paths: string[]) => Promise<unknown>;
+  write: (paths: string[], landed: Landed) => Promise<unknown>;
   onConsumed?: () => Promise<unknown>;
   intent?: PhotoWriteIntent;
+  /** Counts up in the order given. */
+  turn?: number;
   resolve: (value: unknown) => void;
   reject: (error: unknown) => void;
   done: Promise<unknown>;
 }
 interface Hold {
   covers: (path: string) => boolean;
+  /** What the command was given; all photos without it. */
+  given?: string[];
+  /** Earlier holds that it waits for. */
+  earlier: Hold[];
   writes: BufferedWrite[];
   released: Promise<void>;
+  follow?: (path: string) => string | null;
+  /** The names that it gave to photos. */
+  named?: string[];
 }
+export const RENAMED = 'These photos were just renamed or moved. Check the selection and try again';
 let paused: BufferedWrite[] | null = null;
 const holds = new Set<Hold>();
 const reads = new Set<{ path: string; isOutdated: boolean }>();
 
-const outdateReads = (paths: string[]) => {
+/** Also for a command outside the queue, once it has written these photos. */
+export const outdateReads = (paths: string[]) => {
   for (const read of reads) if (paths.includes(read.path)) read.isOutdated = true;
 };
+let turns = 0;
 const holdBack = (held: BufferedWrite[], write: Omit<BufferedWrite, 'resolve' | 'reject' | 'done'>) => {
   outdateReads(write.paths);
   const item = write as BufferedWrite;
-  held.push(item);
+  const turn = (item.turn ??= ++turns);
+  const next = held.findIndex((other) => other.turn! > turn);
+  held.splice(next < 0 ? held.length : next, 0, item);
   return (item.done = new Promise((resolve, reject) => Object.assign(item, { resolve, reject })));
 };
-const heldFor = (paths: string[]) =>
-  paused ??
-  [...holds].find(({ covers, writes }) =>
-    paths.some((path) => covers(path) || writes.some((earlier) => earlier.paths.includes(path))),
+/** What has to wait for a hold: writes of its photos, and those that come after one that waits there. */
+const holdFor = (paths: string[], turn = Infinity, released?: Hold) =>
+  [...holds].find(
+    ({ covers, earlier, writes }) =>
+      (paths.some(covers) && !(released && earlier.includes(released))) ||
+      writes.some((other) => other.turn! < turn && other.paths.some((path) => paths.includes(path))),
   )?.writes;
+const heldFor = (paths: string[]) => paused ?? holdFor(paths);
 
-function takeTurn<T>(paths: string[], run: () => Promise<T>): Promise<T> {
+const track = (writes: typeof pending, path: string, end: Promise<unknown>) => {
+  writes.set(path, end);
+  const forget = () => writes.get(path) === end && writes.delete(path);
+  end.then(forget, forget);
+};
+
+function takeTurn<T>(paths: string[], run: (landed: Landed) => Promise<T>): Promise<T> {
+  const landings = new Map<string, () => void>();
+  const landed = paths.map((path) => new Promise<void>((resolve) => landings.set(path, resolve)));
+  const start = () => run((path) => landings.get(path)?.());
   const earlier = new Set(paths.flatMap((path) => pending.get(path) ?? []));
-  const next = earlier.size ? Promise.allSettled(earlier).then(run) : run();
-  for (const path of paths) pending.set(path, next);
+  const next = earlier.size ? Promise.allSettled(earlier).then(start) : start();
+  paths.forEach((path, index) => {
+    track(pending, path, next);
+    track(landing, path, paths.length > 1 ? Promise.race([next, landed[index]]) : next);
+  });
   outdateReads(paths);
-  void next
-    .finally(() => {
-      for (const path of paths) if (pending.get(path) === next) pending.delete(path);
-    })
-    .catch(() => {});
   return next;
 }
 
@@ -76,7 +104,7 @@ const takeItemsTurn = ({
   onConsumed,
   intent,
 }: Pick<BufferedWrite, 'paths' | 'write' | 'onConsumed' | 'intent'>) =>
-  takeTurn(paths, () => (intent?.consumed ? (onConsumed?.() ?? Promise.resolve()) : write(paths)));
+  takeTurn(paths, (landed) => (intent?.consumed ? (onConsumed?.() ?? Promise.resolve()) : write(paths, landed)));
 
 /** `write` gets the photo's path, which is a new one when the photo was renamed meanwhile. */
 export function queuePhotoWrite(
@@ -91,19 +119,42 @@ export function queuePhotoWrite(
   return held ? holdBack(held, item) : takeItemsTurn(item);
 }
 
-/** One command that writes many photos: it runs after their earlier writes and before their later ones. */
-export function queuePhotosWrite<T>(paths: string[], write: (paths: string[]) => Promise<T>): Promise<T> {
+/**
+ * One command that writes many photos: it runs after their earlier writes and before their later ones.
+ * It can report each photo as `landed`, which can then be opened while the command goes on.
+ */
+export function queuePhotosWrite<T>(
+  paths: string[],
+  write: (paths: string[], landed: Landed) => Promise<T>,
+): Promise<T> {
   const held = heldFor(paths);
-  return held ? (holdBack(held, { paths, write }) as Promise<T>) : takeTurn(paths, () => write(paths));
+  return held ? (holdBack(held, { paths, write }) as Promise<T>) : takeTurn(paths, (landed) => write(paths, landed));
 }
+
+/** Whether nothing was queued for any of these photos after `write`. */
+export const isNewestWrite = (paths: string[], write: Promise<unknown>) =>
+  paths.every((path) => pending.get(path) === write);
+
+/** While a command on many photos runs, or waits for its turn. */
+export const areManyPhotosPending = () => pending.size > 1;
 
 /** Resolves once the photo's own writes have ended, also when one failed, and a rename or delete of it. */
 async function waitForPhotoWrite(path: string): Promise<void> {
   const next = () =>
-    pending.get(path) ??
+    landing.get(path) ??
     [...holds].find(({ covers }) => covers(path))?.released ??
     [paused ?? [], ...[...holds].map(({ writes }) => writes)].flat().find(({ paths }) => paths.includes(path))?.done;
-  for (let write = next(); write; write = next()) await write.catch(() => {});
+  for (let write = next(); write; write = next()) {
+    // It waits for a command on many photos, which then writes this one first.
+    if (landing.get(path) !== pending.get(path)) void invoke('write_photo_first', { path }).catch(() => {});
+    await write.catch(() => {});
+  }
+}
+
+/** Resolves once no rename, move or delete of the photo is running, without waiting for its writes. */
+export async function waitForNewName(path: string): Promise<void> {
+  const next = () => [...holds].find(({ covers }) => covers(path));
+  for (let hold = next(); hold; hold = next()) await hold.released;
 }
 
 /** Reads a photo's file after its own writes, and again when a write came in during the read. */
@@ -122,24 +173,57 @@ export async function readAfterPhotoWrites<T>(path: string, read: () => Promise<
   }
 }
 
+const runAgain = (item: BufferedWrite, released?: Hold) => {
+  // Its photos were deleted meanwhile.
+  if (!item.paths.length) return item.resolve(undefined);
+  const held = holdFor(item.paths, item.turn, released);
+  void (held ? holdBack(held, { ...item }) : takeItemsTurn(item)).then(item.resolve, item.reject);
+};
+
 /**
  * Keeps new writes of the photos back while a command renames or deletes them; `settled` waits for the
- * running ones. The release runs them under the path that `follow` gives, or drops them for null.
+ * running ones and for an earlier rename or delete of the same photos. The release runs them under the
+ * path that `follow` gives, or drops them for null. `settled` rejects when that earlier one gave the
+ * photos in `given` other names, or their names to others.
  */
-export function holdPhotoWrites(covers: (path: string) => boolean) {
+export function holdPhotoWrites(covers: (path: string) => boolean, given?: string[]) {
   let announce = () => {};
-  const hold: Hold = { covers, writes: [], released: new Promise((resolve) => (announce = resolve)) };
+  const earlier = [...holds].filter(
+    (hold) =>
+      !given ||
+      !hold.given ||
+      given.some(hold.covers) ||
+      hold.given.some(covers) ||
+      hold.writes.some(({ paths }) => paths.some(covers)),
+  );
+  const settle = async () => {
+    for (const hold of earlier) {
+      await hold.released;
+      const isElsewhere = (path: string) =>
+        ![path, null, undefined].includes(hold.follow?.(path)) || hold.named?.includes(path);
+      // As the backend does for one that waited there: its names can belong to other photos now.
+      if (given?.some(isElsewhere)) throw new Error(RENAMED);
+    }
+    await Promise.allSettled([...pending].filter(([path]) => covers(path)).map(([, write]) => write));
+  };
+  const released = new Promise<void>((resolve) => (announce = resolve));
+  const hold: Hold = { covers, given, earlier, writes: [], released };
   holds.add(hold);
+  // One that still runs would find no edits under the old name.
+  for (const read of reads) if (covers(read.path)) read.isOutdated = true;
   return {
-    settled: Promise.allSettled([...pending].filter(([path]) => covers(path)).map(([, write]) => write)),
-    release: (follow: (path: string) => string | null) => {
+    settled: settle(),
+    release: (follow: (path: string) => string | null, named?: string[]) => {
       if (!holds.delete(hold)) return;
+      hold.follow = follow;
+      hold.named = named;
       const rename = (item: BufferedWrite) => (item.paths = item.paths.map(follow).filter((path) => path !== null));
       paused?.forEach(rename);
+      for (const { writes } of holds) writes.forEach(rename);
       // These came before an import that pauses the queue now and waits for them.
       for (const item of hold.writes) {
-        if (rename(item).length) void takeItemsTurn(item).then(item.resolve, item.reject);
-        else item.resolve(undefined);
+        rename(item);
+        runAgain(item, hold);
       }
       announce();
     },
@@ -156,6 +240,17 @@ export async function waitForPhotoWrites(): Promise<void> {
   if (failure) throw failure.reason;
 }
 
+/** Starts what the pause held back so far, for an import that still waits: it comes after these. */
+export function startPausedPhotoWrites(): boolean {
+  const buffer = paused;
+  if (!buffer?.length) return false;
+  const items = buffer.splice(0);
+  paused = null;
+  for (const item of items) runAgain(item);
+  paused = buffer;
+  return true;
+}
+
 export function pausePhotoWrites(): (resume: (path: string, snapshot?: Adjustments) => boolean) => void {
   if (paused) throw new Error('Photo writes are already paused');
   const buffer: BufferedWrite[] = [];
@@ -169,11 +264,7 @@ export function pausePhotoWrites(): (resume: (path: string, snapshot?: Adjustmen
     paused = null;
     for (const item of buffer) {
       const [path] = item.paths;
-      if (path && (item.intent || resume(path, item.snapshot)))
-        void (heldFor(item.paths) ? holdBack(heldFor(item.paths)!, { ...item }) : takeItemsTurn(item)).then(
-          item.resolve,
-          item.reject,
-        );
+      if (path && (item.intent || resume(path, item.snapshot))) runAgain(item);
       else if (path && item.onConsumed) void queuePhotoWrite(path, item.onConsumed).then(item.resolve, item.reject);
       else item.resolve(undefined);
     }

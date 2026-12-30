@@ -1,0 +1,13 @@
+{
+  "id": "autosync-undo-own-values",
+  "title": "With Auto Sync on, undo and redo give every photo its own values back",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Undo, redo and jumps in the History copied the open photo's older value to all other selected photos. Now they change only the photos that the step changed. Synced edits also wait for running saves of the same photos. Two quick undos, of an edit and of the paste before it, no longer leave the values in between in the open photo's file. An XMP import or a style batch on the open photo is no longer copied to the other selected photos. The other photos' earlier values are kept until RapidRoom is closed."
+}

@@ -15,6 +15,7 @@ use crate::library::file_ops::ImportSettings;
 use crate::library::file_ops::write_file_atomic;
 use crate::library::file_transfer as transfer;
 use crate::library::rapidroom_file_actions;
+use crate::library::rapidroom_folder_listing::{FolderListing, TakenNames};
 use crate::library::rapidroom_history::{history_image_name, history_path};
 use crate::library::rapidroom_import_batch::{ImportStep, trash_original};
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
@@ -307,6 +308,8 @@ struct PlannedMove {
 #[derive(Default)]
 struct MoveBundle {
     members: Vec<PlannedMove>,
+    /// Every file in the target folder is a hard link that this move just made.
+    is_linked: bool,
 }
 
 #[derive(PartialEq, Eq)]
@@ -316,6 +319,9 @@ struct MoveFileStamp {
     identity: (u64, u64),
     #[cfg(unix)]
     changed: (i64, i64),
+    /// How many names the file has.
+    #[cfg(unix)]
+    links: u64,
     #[cfg(not(unix))]
     created: Option<std::time::SystemTime>,
 }
@@ -325,7 +331,9 @@ struct MoveReceipt {
     file_id: (u64, u64),
     len: u64,
     modified: (i64, u32),
-    digest: String,
+    /// Only for a copy. A hard link is known by its number, and reading the whole photo again over
+    /// a network takes far longer than moving it.
+    digest: Option<String>,
 }
 
 #[cfg(windows)]
@@ -346,10 +354,23 @@ pub(crate) fn receipt_file_id(file: &fs::File) -> std::io::Result<(u64, u64)> {
     ))
 }
 
-fn receipt_identity(path: &Path, expected: &MoveFileStamp) -> std::io::Result<MoveReceipt> {
+fn receipt_identity(
+    path: &Path,
+    expected: &MoveFileStamp,
+    has_digest: bool,
+) -> std::io::Result<MoveReceipt> {
     let changed = || std::io::Error::other("Move destination changed while recording its receipt");
     if &move_file_stamp(path)? != expected {
         return Err(changed());
+    }
+    let receipt = |digest| MoveReceipt {
+        file_id: expected.identity,
+        len: expected.len,
+        modified: crate::library::two_phase_rename::system_time_parts(expected.modified),
+        digest,
+    };
+    if !has_digest {
+        return Ok(receipt(None));
     }
     let file = fs::File::open(path)?;
     if &open_move_file_stamp(&file)? != expected {
@@ -360,13 +381,7 @@ fn receipt_identity(path: &Path, expected: &MoveFileStamp) -> std::io::Result<Mo
     if &open_move_file_stamp(&file)? != expected || &move_file_stamp(path)? != expected {
         return Err(changed());
     }
-    let modified = crate::library::two_phase_rename::system_time_parts(expected.modified);
-    Ok(MoveReceipt {
-        file_id: expected.identity,
-        len: expected.len,
-        modified,
-        digest: digest.finalize().to_string(),
-    })
+    Ok(receipt(Some(digest.finalize().to_string())))
 }
 
 fn receipt_path(dir: &Path, source: &Path, dest: &Path) -> PathBuf {
@@ -387,7 +402,12 @@ fn record_move_receipt(
 ) -> std::io::Result<()> {
     fs::create_dir_all(dir)?;
     let path = receipt_path(dir, source, dest);
-    let bytes = serde_json::to_vec(&receipt_identity(dest, expected)?)?;
+    // Only a file with one name can be a copy.
+    #[cfg(unix)]
+    let is_copy = expected.links < 2;
+    #[cfg(not(unix))]
+    let is_copy = true;
+    let bytes = serde_json::to_vec(&receipt_identity(dest, expected, is_copy)?)?;
     write_file_atomic_unmerged(&path, &bytes)?;
     #[cfg(unix)]
     {
@@ -405,7 +425,7 @@ fn matches_move_receipt(dir: &Path, source: &Path, dest: &Path) -> bool {
         .and_then(|bytes| serde_json::from_slice::<MoveReceipt>(&bytes).ok())
         .is_some_and(|receipt| {
             move_file_stamp(dest)
-                .and_then(|stamp| receipt_identity(dest, &stamp))
+                .and_then(|stamp| receipt_identity(dest, &stamp, receipt.digest.is_some()))
                 .is_ok_and(|current| current == receipt)
         })
 }
@@ -463,6 +483,7 @@ fn stamp_from_metadata(meta: &fs::Metadata) -> std::io::Result<MoveFileStamp> {
         modified: meta.modified()?,
         identity: (meta.dev(), meta.ino()),
         changed: (meta.ctime(), meta.ctime_nsec()),
+        links: meta.nlink(),
     })
 }
 
@@ -483,15 +504,41 @@ fn same_move_directory(source: &Path, destination: &Path) -> std::io::Result<boo
     Ok(source.canonicalize()? == destination.canonicalize()?)
 }
 
+/// Whether both names lead to one file, so that there is nothing to compare.
+#[cfg(unix)]
+fn is_linked(member: &PlannedMove, source: &MoveFileStamp, dest: &MoveFileStamp) -> bool {
+    let is_same = |a: &MoveFileStamp, b: &MoveFileStamp| (a.len, a.modified) == (b.len, b.modified);
+    // Some network drives number each name on its own. A link that this move made was noted with
+    // the number of the source, and both names still count more than one.
+    source.identity == dest.identity
+        || (source.links > 1 && dest.links > 1 && is_same(source, dest))
+            && member
+                .published
+                .as_ref()
+                .is_some_and(|then| then.identity == source.identity && is_same(then, source))
+}
+
+#[cfg(not(unix))]
+fn is_linked(_: &PlannedMove, _: &MoveFileStamp, _: &MoveFileStamp) -> bool {
+    false
+}
+
+/// Whether nothing happened to the source and the target since they were compared. Asks for
+/// both, also when they are two names of one file: a FUSE drive can repeat the old link count and
+/// change time of the source for a second after the target is gone.
+fn is_unchanged(member: &PlannedMove, source: &MoveFileStamp, dest: &MoveFileStamp) -> bool {
+    let is_still =
+        |path: &Path, stamp: &MoveFileStamp| move_file_stamp(path).is_ok_and(|now| &now == stamp);
+    is_still(&member.dest, dest) && is_still(&member.source, source)
+}
+
 fn verify_published_move(member: &PlannedMove) -> std::io::Result<(MoveFileStamp, MoveFileStamp)> {
     let source = move_file_stamp(&member.source)?;
     let dest = move_file_stamp(&member.dest)?;
-    #[cfg(unix)]
-    let same_file = source.identity == dest.identity;
-    #[cfg(not(unix))]
-    let same_file = false;
-
-    if (!same_file && !transfer::identical(&member.source, &member.dest)?)
+    if is_linked(member, &source, &dest) {
+        return Ok((source, dest));
+    }
+    if !transfer::identical(&member.source, &member.dest)?
         || move_file_stamp(&member.source)? != source
         || move_file_stamp(&member.dest)? != dest
     {
@@ -521,9 +568,10 @@ fn finish_move_bundle(
         verified.push(photo.transpose().map_err(|e| cannot_verify(member, e))?);
     }
 
-    sync_move_publication(&bundle.members, dest_dir)?;
-    let unchanged =
-        |path: &Path, stamp: &MoveFileStamp| move_file_stamp(path).is_ok_and(|now| &now == stamp);
+    // A new link to a file is an entry in the folder: the file itself has nothing to write.
+    let is_linked = cfg!(unix) && bundle.is_linked;
+    let unsynced = if is_linked { &[] } else { &bundle.members[..] };
+    sync_move_publication(unsynced, dest_dir)?;
     // Journal the verified images before unlinking any companion in this bundle.
     if let Some(receipts) = receipts {
         for (member, stamps) in bundle.members.iter().zip(&verified) {
@@ -533,7 +581,7 @@ fn finish_move_bundle(
             if member.retain_source || crate::integrations::immich::is_remote(&member.source) {
                 continue;
             }
-            if !unchanged(&member.dest, dest_stamp) || !unchanged(&member.source, source_stamp) {
+            if !is_unchanged(member, source_stamp, dest_stamp) {
                 return Err(format!(
                     "Source or destination changed; {} retained",
                     member.source.display()
@@ -551,6 +599,7 @@ fn finish_move_bundle(
         }
     }
     let verified = verified.into_iter().flatten();
+    let mut checked_dir = None;
     for (member, (source_stamp, dest_stamp)) in bundle.members.into_iter().zip(verified) {
         if member.retain_source {
             continue;
@@ -558,17 +607,20 @@ fn finish_move_bundle(
         // Source and destination can become aliases of a single directory
         // entry after publication. Comparing bytes or inode stamps alone
         // cannot distinguish that from two hard links to one file.
+        // Once per photo: after a swap the files are still in the folder that was the source.
         let source_dir = member.source.parent().expect("move sources have a parent");
-        match same_move_directory(source_dir, dest_dir) {
-            Ok(false) => {}
-            _ => {
-                return Err(format!(
-                    "Cannot confirm source and destination folders differ; {} retained",
-                    member.source.display()
-                ));
+        if checked_dir.as_deref() != Some(source_dir) {
+            match same_move_directory(source_dir, dest_dir) {
+                Ok(false) => checked_dir = Some(source_dir.to_path_buf()),
+                _ => {
+                    return Err(format!(
+                        "Cannot confirm source and destination folders differ; {} retained",
+                        member.source.display()
+                    ));
+                }
             }
         }
-        if !unchanged(&member.dest, &dest_stamp) || !unchanged(&member.source, &source_stamp) {
+        if !is_unchanged(&member, &source_stamp, &dest_stamp) {
             return Err(format!(
                 "Source or destination changed before removing {}; source retained",
                 member.source.display()
@@ -637,25 +689,26 @@ fn sync_move_publication(members: &[PlannedMove], dest_dir: &Path) -> Result<(),
     Ok(())
 }
 
+/// Whether the target is now a new hard link to the source.
 fn publish_move(
     member: &mut PlannedMove,
     link_fn: &mut impl FnMut(&Path, &Path) -> std::io::Result<()>,
     copy_fn: &mut impl FnMut(&Path, &Path) -> std::io::Result<()>,
-) -> std::io::Result<()> {
+) -> std::io::Result<bool> {
     if member.published.is_some() {
-        return Ok(());
+        return Ok(false);
     }
     if !member.retain_source {
         let stamp = move_file_stamp(&member.source)?;
         if link_fn(&member.source, &member.dest).is_ok() {
             member.published = Some(stamp);
-            return Ok(());
+            return Ok(true);
         }
     }
     let temp = verified_copy(&member.source, &member.dest, copy_fn)?;
     let file = temp.persist_noclobber(&member.dest).map_err(|e| e.error)?;
     member.published = Some(open_move_file_stamp(&file)?);
-    Ok(())
+    Ok(false)
 }
 
 /// A checked copy of `source` next to `dest`, not yet under that name.
@@ -703,9 +756,8 @@ pub(crate) fn move_files_and_update_references(
     update: impl FnOnce(&HashMap<String, String>) -> Result<(), String>,
 ) -> Result<MoveOutcome, String> {
     with_move_lock(|| {
-        let mut targets: Vec<PathBuf> = source_paths.iter().map(PathBuf::from).collect();
-        targets.push(Path::new(destination_folder).join("moved"));
-        let _action = rapidroom_file_actions::begin_removal(&targets)?;
+        let _action =
+            rapidroom_file_actions::begin_photo_move(source_paths, Path::new(destination_folder))?;
         let (renames, mut result) = move_files_locked(
             source_paths,
             destination_folder,
@@ -790,6 +842,8 @@ fn move_files_locked(
     let mut renames = HashMap::new();
 
     let mut completed = HashMap::new();
+    let mut folders: HashMap<PathBuf, FolderListing> = HashMap::new();
+    let taken = TakenNames::read(dest_path, ordered_source_images.len());
     let mut destination_counts = HashMap::new();
     for name in ordered_source_images
         .iter()
@@ -802,19 +856,30 @@ fn move_files_locked(
             return (completed, Err("Could not get parent directory".into()));
         };
 
-        if source_parent == dest_path
-            || same_move_directory(source_parent, dest_path).unwrap_or(false)
-        {
-            return (
-                completed,
-                Err("Cannot move files into the same folder they are already in.".to_string()),
-            );
+        if !folders.contains_key(source_parent) {
+            if source_parent == dest_path
+                || same_move_directory(source_parent, dest_path).unwrap_or(false)
+            {
+                return (
+                    completed,
+                    Err("Cannot move files into the same folder they are already in.".to_string()),
+                );
+            }
+            match FolderListing::read(source_parent) {
+                Ok(listing) => folders.insert(source_parent.to_path_buf(), listing),
+                Err(e) => {
+                    let folder = source_parent.display();
+                    return (completed, Err(format!("Could not read {folder}: {e}")));
+                }
+            };
         }
+        let listing = &folders[source_parent];
 
         // A retry may encounter a photo completed by an earlier invocation.
         // Leave the existing destination untouched and continue the selection.
-        if fs::symlink_metadata(source_image_path)
-            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+        if !listing.has_file(source_image_path)
+            && fs::symlink_metadata(source_image_path)
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
             && let Some(name) = source_image_path.file_name()
             && fs::symlink_metadata(dest_path.join(name)).is_ok_and(|meta| meta.is_file())
         {
@@ -835,11 +900,10 @@ fn move_files_locked(
             continue;
         }
 
-        let all_files_to_move =
-            match crate::library::file_ops::find_files_owned_by_photo(source_image_path) {
-                Ok(files) => files,
-                Err(e) => return (completed, Err(e)),
-            };
+        let all_files_to_move = match listing.owned_by(source_image_path) {
+            Ok(files) => files,
+            Err(e) => return (completed, Err(e)),
+        };
         let is_remote = crate::integrations::immich::is_remote(source_image_path);
 
         let tentative_bundle_idx = bundles.len();
@@ -884,13 +948,14 @@ fn move_files_locked(
 
                 let is_xmp = crate::metadata::xmp::is_xmp_sidecar_path(file_to_move);
                 let retain_source = is_remote
-                    || (is_xmp
-                        && transfer::has_remaining_sidecar_owner(
-                            file_to_move,
-                            &unique_source_images,
-                        ));
+                    || (is_xmp && listing.has_remaining_owner(file_to_move, &unique_source_images));
 
-                let published = match fs::symlink_metadata(&dest_file_path) {
+                let found = if taken.is_free(file_name) {
+                    Err(std::io::ErrorKind::NotFound.into())
+                } else {
+                    fs::symlink_metadata(&dest_file_path)
+                };
+                let published = match found {
                     Ok(meta)
                         if meta.is_file()
                             && let Ok(stamp) = move_file_stamp(&dest_file_path)
@@ -916,7 +981,9 @@ fn move_files_locked(
                         );
                     }
                 };
-                if let Err(e) = move_file_stamp(file_to_move) {
+                if !listing.has_regular_file(file_to_move)
+                    && let Err(e) = move_file_stamp(file_to_move)
+                {
                     return (
                         completed,
                         Err(format!("Cannot move {}: {e}", file_to_move.display())),
@@ -943,6 +1010,7 @@ fn move_files_locked(
 
         bundles.push(MoveBundle {
             members: photo_members,
+            is_linked: true,
         });
         connected_bundles.sort_unstable();
         connected_bundles.dedup();
@@ -981,12 +1049,13 @@ fn move_files_locked(
         bundle.members.sort_by_key(|member| member.is_image);
         result = (|| {
             for member in &mut bundle.members {
-                publish_move(member, &mut link_fn, &mut copy_fn).map_err(|e| {
-                    format!(
-                        "Move failed during copy for {}: {e}",
-                        member.source.display()
-                    )
-                })?;
+                bundle.is_linked &=
+                    publish_move(member, &mut link_fn, &mut copy_fn).map_err(|e| {
+                        format!(
+                            "Move failed during copy for {}: {e}",
+                            member.source.display()
+                        )
+                    })?;
             }
             finish_move_bundle(bundle, dest_path, receipts, &mut moved)
         })();
@@ -1003,6 +1072,9 @@ fn move_files_locked(
 
 #[path = "rapidroom_move_undo.rs"]
 pub mod move_undo;
+
+#[path = "rapidroom_rename_undo.rs"]
+pub mod rename_undo;
 
 #[path = "rapidroom_move_sidecars.rs"]
 mod move_sidecars;
@@ -1444,7 +1516,27 @@ pub fn generate_filename_from_template(
     total: usize,
     file_date: &DateTime<Utc>,
 ) -> String {
-    let facts = crate::library::file_naming::PhotoFacts::new(original_path);
+    let sidecar_path = crate::metadata::sidecar::get_primary_sidecar_path(original_path);
+    generate_filename_for_sidecar(
+        template,
+        original_path,
+        &sidecar_path,
+        sequence,
+        total,
+        file_date,
+    )
+}
+
+/// Like `generate_filename_from_template`, for the virtual copy whose `.rrdata` is `sidecar_path`.
+pub fn generate_filename_for_sidecar(
+    template: &str,
+    original_path: &std::path::Path,
+    sidecar_path: &std::path::Path,
+    sequence: usize,
+    total: usize,
+    file_date: &DateTime<Utc>,
+) -> String {
+    let facts = crate::library::file_naming::PhotoFacts::of_sidecar(original_path, sidecar_path);
     crate::library::file_naming::render_lenient(
         template,
         &crate::library::file_naming::NamingContext {
@@ -1486,7 +1578,7 @@ pub fn rename_files(
         &options.unwrap_or_default(),
         Some(&intent_path),
     )?;
-    recover_rename(&app_handle, &intent_path)
+    finish_rename(&app_handle, &intent_path, &outcome)
         .map_err(|e| format!("Files were renamed but reference updates could not finish: {e}"))?;
     Ok(outcome)
 }
@@ -1529,7 +1621,7 @@ pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> 
     recover_rename(&app_handle, &intent_path)?;
     let outcome =
         undo_from_journal_with_intent(&rename_journal_path(&app_handle)?, Some(&intent_path))?;
-    recover_rename(&app_handle, &intent_path)
+    finish_rename(&app_handle, &intent_path, &outcome)
         .map_err(|e| format!("Files were restored but reference updates could not finish: {e}"))?;
     Ok(outcome)
 }
@@ -1591,6 +1683,16 @@ fn note_rename_paths_moved(outcome: &RenameOutcome) {
         .map(|change| (PathBuf::from(&change.from), PathBuf::from(&change.to)))
         .collect();
     crate::catalog::index::note_paths_moved(&moves);
+}
+
+fn finish_rename(
+    app_handle: &AppHandle,
+    intent_path: &Path,
+    outcome: &RenameOutcome,
+) -> Result<(), String> {
+    recover_rename(app_handle, intent_path)?;
+    crate::library::rapidroom_batch_undo::follow_rename(&outcome.image_map());
+    Ok(())
 }
 
 fn recover_rename(app_handle: &AppHandle, intent_path: &Path) -> Result<usize, String> {
@@ -4442,7 +4544,11 @@ pub(super) fn associated_files(
     rrexif_name.push(".rrexif");
     let rrexif_path = source_image_path.with_file_name(rrexif_name);
 
-    if rrexif_path.exists() {
+    let has_rrexif = match folder_files {
+        Some(files) => files.contains(&rrexif_path),
+        None => rrexif_path.exists(),
+    };
+    if has_rrexif {
         associated_files.push(rrexif_path);
     }
 

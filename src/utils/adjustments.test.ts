@@ -150,13 +150,15 @@ describe('stored GUI drawing placeholders (issue359)', () => {
       anchor: expect.any(Object),
     });
     // The fixture predates motion blur and pixelate; normalization fills those keys with their defaults.
-    const isAddedEffect = ([key]: [string, unknown]) => key.startsWith('motionBlur') || key === 'pixelateAmount';
+    const isAddedEffect = ([key]: [string, unknown]) =>
+      key.startsWith('motionBlur') || key === 'pixelateAmount' || key === 'aiDenoiseMix';
     const entries: Array<[string, unknown]> = Object.entries(result.adjustments);
     expect(Object.fromEntries(entries.filter((entry) => !isAddedEffect(entry)))).toEqual({
       ...fixture.mask.adjustments,
       pointColor: [],
     });
     expect(Object.fromEntries(entries.filter(isAddedEffect))).toEqual({
+      aiDenoiseMix: 0,
       motionBlurAmount: 0,
       motionBlurAngle: 0,
       motionBlurDepth: 50,

@@ -91,7 +91,7 @@ const foldButton = () => container.querySelector<HTMLButtonElement>('button[aria
 const rows = () => container.querySelector<HTMLElement>('[data-testid="pinned-mask-list-rows"]');
 
 describe('pinned mask list', () => {
-  it('keeps the list in a sticky frame with its own capped scroll', async () => {
+  it('keeps the list outside the scrolling sections, with its own capped scroll', async () => {
     seedMasks();
     await mount();
     const list = rows();
@@ -101,12 +101,30 @@ describe('pinned mask list', () => {
     expect(list!.className).toContain('overflow-y-auto');
     expect(list!.style.maxHeight).not.toBe('');
     const frame = list!.parentElement!;
-    expect(frame.className).toContain('sticky');
-    expect(frame.className).toContain('top-0');
-    // The frame is a child of the panel's scroll container, so it sticks while the sections scroll.
-    expect(frame.parentElement!.className).toContain('overflow-y-auto');
-    // The mask's sections are outside the capped list.
-    expect(list!.textContent).not.toContain('editor.masks.maskAdjustmentsTitle');
+    // Positioned, the frame turns partly black in WebKit and the rows jump to the top after a drop.
+    for (const el of [frame, list!]) expect(el.className).not.toMatch(/\b(sticky|relative|absolute|fixed)\b/);
+    const sections = [...frame.parentElement!.children].find((el) =>
+      el.textContent!.includes('editor.masks.maskAdjustmentsTitle'),
+    )!;
+    expect(sections).not.toBe(frame);
+    expect(sections.className).toContain('overflow-y-auto');
+  });
+
+  it('lets the tool tiles and the sections scroll together once no mask is left', async () => {
+    seedMasks();
+    await mount();
+    await act(async () =>
+      useEditorStore.setState((s) => ({
+        adjustments: { ...s.adjustments, masks: [] },
+        activeMaskContainerId: null,
+        activeMaskId: null,
+      })),
+    );
+    const title = [...container.querySelectorAll('*')].find(
+      (el) => !el.children.length && el.textContent === 'editor.masks.maskAdjustmentsTitle',
+    )!;
+    expect(title.parentElement!.className).not.toContain('overflow-y-auto');
+    expect(title.parentElement!.parentElement!.className).toContain('overflow-y-auto');
   });
 
   it('folds to one line naming what is being edited, and remembers it', async () => {
@@ -163,12 +181,9 @@ const setMask = (id: string, patch: Record<string, unknown>) =>
     }));
   });
 const hidden = () => useEditorStore.getState().isMaskOverlayHidden;
-const pressO = () =>
-  act(async () => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyO', key: 'o' }));
-  });
-const overlaySwitch = () =>
-  [...container.querySelectorAll('label')].find((l) => l.textContent?.includes('editor.masks.settings.showOverlay'))!;
+const eyeButton = () =>
+  container.querySelector<HTMLButtonElement>('[data-tooltip="settings.keybinds.actions.toggle_mask_overlay"]')!;
+const clickEye = () => act(async () => eyeButton().click());
 
 describe('overlay hides for an edit', () => {
   it("hides when the mask's own sliders change, and shows again when they are reset", async () => {
@@ -181,44 +196,21 @@ describe('overlay hides for an edit', () => {
     expect(hidden()).toBe(false);
   });
 
-  it('leaves it for shape controls, and O or the switch bring it back', async () => {
+  it('leaves it for shape controls, and the eye button brings it back', async () => {
     seedMasks(null);
     await mount();
     await setMask('m1', { adjustments: { ...INITIAL_MASK_ADJUSTMENTS, exposure: 0.5 } });
     expect(hidden()).toBe(true);
     await setMask('m1', { invert: true });
     expect(hidden()).toBe(true);
-    await pressO();
+    await clickEye();
     expect(hidden()).toBe(false);
+    expect(useEditorStore.getState().activeMaskContainerId).toBe('m1');
     await setMask('m1', { invert: false });
     expect(hidden()).toBe(false);
     // Turned on by hand, the next slider change hides it again.
     await setMask('m1', { adjustments: { ...INITIAL_MASK_ADJUSTMENTS, exposure: 0.7 } });
     expect(hidden()).toBe(true);
-    const input = overlaySwitch().querySelector('input')!;
-    expect(input.checked).toBe(false);
-    await act(async () => input.click());
-    expect(hidden()).toBe(false);
-  });
-
-  it('O ignores a text field and an unchosen mask, but not a switch that was just clicked', async () => {
-    seedMasks(null);
-    await mount();
-    const field = document.createElement('input');
-    field.type = 'text';
-    document.body.appendChild(field);
-    field.focus();
-    await pressO();
-    expect(hidden()).toBe(false);
-    field.remove();
-    const box = overlaySwitch().querySelector('input')!;
-    box.focus();
-    await pressO();
-    expect(hidden()).toBe(true);
-    await pressO();
-    await act(async () => useEditorStore.setState({ activeMaskContainerId: null }));
-    await pressO();
-    expect(hidden()).toBe(false);
   });
 
   it('shows the overlay when a mask with no edit is chosen', async () => {
@@ -260,4 +252,24 @@ describe('shape rows', () => {
     expect(invert().getAttribute('aria-pressed')).toBe('true');
     expect(invert().className).toContain('text-accent');
   });
+});
+
+it('adds no mask while the photo is still opening', async () => {
+  seedMasks();
+  const { adjustments, selectedImage } = useEditorStore.getState();
+  useEditorStore.setState({
+    adjustments: { ...adjustments, masks: [] },
+    activeMaskContainerId: null,
+    activeMaskId: null,
+    selectedImage: { ...selectedImage!, isReady: false },
+  });
+  await mount();
+  const masks = () => useEditorStore.getState().adjustments.masks;
+  const sky = () => container.querySelector('.lucide-cloud')!.parentElement!;
+  expect(sky().className).toContain('cursor-not-allowed');
+  await act(async () => sky().click());
+  expect(masks()).toEqual([]);
+  await act(async () => useEditorStore.setState({ selectedImage }));
+  await act(async () => sky().click());
+  expect(masks()).toHaveLength(1);
 });

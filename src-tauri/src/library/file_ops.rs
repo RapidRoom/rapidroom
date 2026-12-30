@@ -43,7 +43,7 @@ pub(crate) use rapidroom_file_ops::card_mode_test_support;
 pub(crate) use rapidroom_file_ops::copied_sidecar_without_stack;
 pub use rapidroom_file_ops::{
     CARD_READ_ONLY_ERROR, ensure_card_tree_writable, ensure_card_writable,
-    ensure_card_writable_for_paths, generate_filename_from_template, is_card_read_only_path,
+    ensure_card_writable_for_paths, generate_filename_for_sidecar, is_card_read_only_path,
 };
 
 #[tauri::command]

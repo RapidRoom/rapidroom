@@ -983,21 +983,21 @@ const Slider = ({
 
   return (
     <div
-      className={`mb-2 group${keyframe ? ' relative group/keyframe' : ''} ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+      className={`mb-1.5 group${keyframe ? ' relative group/keyframe' : ''} ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
       ref={containerRef}
       data-slider-row=""
       data-speed-edit-id={speedEditId}
       {...influenceAttributes(disabled ? null : influence)}
       onPointerDownCapture={disabled ? undefined : claimSpeedEdit}
     >
-      <div className="flex justify-between items-center gap-2 mb-1">
+      <div className="flex justify-between items-center gap-2 mb-0.5">
         <div className={`grid min-w-0 ${canReset ? 'cursor-pointer' : ''}`} {...labelHandlers}>
           {labelSpans}
         </div>
         <div className={`text-right shrink-0 ${isEditing || keyframe ? 'w-14' : 'w-12'}`}>{valueContent}</div>
       </div>
 
-      <div className="relative w-full h-5">{trackContent}</div>
+      <div className="relative w-full h-4">{trackContent}</div>
       {keyframe}
     </div>
   );

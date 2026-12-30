@@ -28,8 +28,13 @@ use std::io::Cursor;
 use std::path::Path;
 #[path = "rapidroom_export_metadata.rs"]
 mod rapidroom_export_metadata;
-pub(crate) use rapidroom_export_metadata::is_keyword_copy;
 use rapidroom_export_metadata::*;
+pub(crate) use rapidroom_export_metadata::{
+    PHOTOSHOP_BLOCK, build_minimal_export_xmp, is_keyword_copy,
+};
+
+/// The limit of one value, so that a large private block doesn't end up in every export.
+const MAX_COPIED_EXIF_BYTES: usize = 1024 * 1024;
 
 fn copy_full_exif_from_source(
     metadata: &mut Metadata,
@@ -50,10 +55,12 @@ fn copy_full_exif_from_source(
         }
         for tag in ifd.get_tags() {
             let is_resolution = matches!(tag.as_u16(), 0x011A | 0x011B | 0x0128);
+            let tag_bytes = tag.value_as_u8_vec(&source_metadata.get_endian()).len();
             if !tag.is_writable()
                 || (crate::metadata::tiff_metadata::is_structural_tag(tag.as_u16())
                     && !is_resolution)
                 || privacy.should_skip_exif_tag(tag.as_u16())
+                || tag_bytes > MAX_COPIED_EXIF_BYTES
             {
                 continue;
             }
@@ -61,7 +68,7 @@ fn copy_full_exif_from_source(
             copied_any = true;
         }
     }
-    copied_any
+    copy_photoshop_block(metadata, &source_metadata, privacy) || copied_any
 }
 
 fn encode_user_comment(comment: &str) -> Vec<u8> {
@@ -382,6 +389,7 @@ fn write_exif_metadata(
         metadata.set_tag(ExifTag::ResolutionUnit(vec![2u16]));
     }
 
+    fit_metadata(&mut metadata, file_type)?;
     if let Err(e) = metadata.write_to_vec(image_bytes, file_type) {
         log::warn!("Failed to write metadata: {}", e);
     }
@@ -401,7 +409,7 @@ pub fn export_exif(
     drop_source_keywords(&mut metadata, Path::new(original_path_str), xmp);
     xmp.apply_exif(&mut metadata);
     if !privacy.strip_gps {
-        xmp.apply_gps(&mut metadata);
+        apply_location(&mut metadata, xmp);
     }
     Some(metadata)
 }
@@ -887,6 +895,8 @@ fn export_xmp_sources<'a>(
             without_cleared_texts(&packet, &xmp.cleared, xmp.cleared_description.as_deref())
         });
     }
+    source_xmp = source_xmp
+        .and_then(|packet| without_old_location(packet, Path::new(original_path_str), &xmp));
     (xmp, source_xmp)
 }
 
@@ -1299,7 +1309,8 @@ pub fn encode_converted_image(
         ExportMetadataPrivacy::default(),
         Some(dimensions),
         false,
-    );
+    )
+    .map(|metadata| with_shown_location(metadata, source_path_str));
 
     match extension.to_lowercase().as_str() {
         "tif" | "tiff" => {
@@ -1333,15 +1344,14 @@ pub fn encode_converted_image(
                 .write_with_encoder(encoder)
                 .map_err(|e| format!("Failed to encode image: {}", e))?;
 
-            if let Some(metadata) = metadata
-                && let Err(e) = metadata.write_to_vec(
-                    &mut bytes,
-                    FileExtension::PNG {
-                        as_zTXt_chunk: true,
-                    },
-                )
-            {
-                log::warn!("Failed to write metadata: {}", e);
+            if let Some(mut metadata) = metadata {
+                let png = FileExtension::PNG {
+                    as_zTXt_chunk: true,
+                };
+                fit_metadata(&mut metadata, png)?;
+                if let Err(e) = metadata.write_to_vec(&mut bytes, png) {
+                    log::warn!("Failed to write metadata: {}", e);
+                }
             }
             Ok(bytes)
         }

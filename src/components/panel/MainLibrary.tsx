@@ -90,7 +90,7 @@ const emptyViewKey = (albumId: string | null): ParseKeys | null => {
   return isLibraryViewId(albumId) || isPathsViewId(albumId) ? 'library.grid.emptyViews.other' : null;
 };
 
-interface MainLibraryProps {
+export interface MainLibraryProps {
   onBrowseCard?: () => void;
   cardBrowseRoot?: string | null;
   activePath: string | null;
@@ -851,15 +851,13 @@ export default function MainLibrary(props: MainLibraryProps) {
               : t('library.smartAlbums.unsupportedVersionDescription')}
           </Text>
         </div>
-      ) : props.imageList.length > 0 ? (
+      ) : props.imageList.length > 0 || (reviewKind && !props.isLoading && !isSearching) ? (
         reviewKind ? (
           <PhotoGroupsView
+            {...props}
             kind={reviewKind}
-            imageList={props.imageList}
-            onContextMenu={props.onContextMenu}
-            onImageClick={props.onImageClick}
-            onImageDoubleClick={props.onImageDoubleClick}
-            onRequestThumbnails={props.onRequestThumbnails}
+            isFiltered={isFiltered}
+            selectionModeActive={selectionModeActive}
           />
         ) : libraryDisplayMode === LibraryDisplayMode.Cull ? (
           <CullingView {...props} />

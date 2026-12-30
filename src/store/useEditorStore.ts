@@ -125,6 +125,8 @@ interface EditorState {
   isStraightenActive: boolean;
   isAutoStraightening: boolean;
   isWbPickerActive: boolean;
+  // The mask whose light the picker sets; null picks the photo's white balance.
+  wbPickerMaskId: string | null;
   mixerPickerProperty: HslMixerProperty | null;
   isPointColorPickerActive: boolean;
   pointColorPickerMaskId: string | null;
@@ -147,6 +149,7 @@ interface EditorState {
   isMaskControlHovered: boolean;
   maskHover: MaskHoverTarget | null;
   isMaskOverlayHidden: boolean;
+  isMaskShapeDragging: boolean;
   isGeneratingAiMask: boolean;
   isGeneratingAi: boolean;
   aiDenoiseProgress: Record<string, number>;
@@ -225,6 +228,16 @@ export const isAwaitingRecipe = (state: Pick<EditorState, 'selectedImage'>) =>
 /** For a change that the user asks for: true, with a message, while it would be built on the previous photo's values. */
 export const refusesChange = () => {
   if (!isAwaitingRecipe(useEditorStore.getState())) return false;
+  toast.info(i18n.t('editor.changeSkippedLoading'), { toastId: 'change-skipped-loading' });
+  return true;
+};
+/** The picture itself is not there yet: a mask can be neither placed nor computed. */
+export const isPictureOpening = ({ selectedImage }: Pick<EditorState, 'selectedImage'>) =>
+  selectedImage?.isReady === false;
+
+/** True, with a message, for a new mask that has to wait for the picture. */
+export const refusesNewMask = () => {
+  if (!isPictureOpening(useEditorStore.getState())) return false;
   toast.info(i18n.t('editor.changeSkippedLoading'), { toastId: 'change-skipped-loading' });
   return true;
 };
@@ -464,6 +477,7 @@ export const debouncedSave = debounce((path: string, adjustmentsToSave: Adjustme
 type CanvasToolState = Pick<
   EditorState,
   | 'isWbPickerActive'
+  | 'wbPickerMaskId'
   | 'isRelightPickerActive'
   | 'activeCenterMarker'
   | 'mixerPickerProperty'
@@ -474,6 +488,7 @@ type CanvasToolState = Pick<
 
 export const canvasToolState = (activeTool: Partial<CanvasToolState> = {}): CanvasToolState => ({
   isWbPickerActive: false,
+  wbPickerMaskId: null,
   isRelightPickerActive: false,
   activeCenterMarker: null,
   mixerPickerProperty: null,
@@ -541,6 +556,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   isStraightenActive: false,
   isAutoStraightening: false,
   isWbPickerActive: false,
+  wbPickerMaskId: null,
   mixerPickerProperty: null,
   isPointColorPickerActive: false,
   pointColorPickerMaskId: null,
@@ -570,6 +586,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   isMaskControlHovered: false,
   maskHover: null,
   isMaskOverlayHidden: false,
+  isMaskShapeDragging: false,
   wgpuPhase: 'hidden',
   patchesSentToBackend: new Set<string>(),
   shownBoxes: {},

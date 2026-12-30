@@ -351,11 +351,11 @@ impl<'a> Document<'a> {
             .collect()
     }
 
-    /// The packet without the properties of `subjects` that `dropped` names by namespace, prefix
+    /// The packet without the properties of the subjects that `dropped` names by namespace, prefix
     /// and local name.
     fn without(
         &self,
-        subjects: &[usize],
+        is_subject: impl Fn(usize) -> bool,
         dropped: impl Fn(Option<&str>, &str, &str) -> bool,
     ) -> String {
         let mut edits: Vec<Range<usize>> = Vec::new();
@@ -367,12 +367,10 @@ impl<'a> Document<'a> {
         for (index, node) in self.nodes.iter().enumerate() {
             if node.parent.is_some_and(|parent| removed[parent]) {
                 removed[index] = true;
-            } else if node.parent.is_some_and(|parent| subjects.contains(&parent))
-                && dropped(index, &node.name)
-            {
+            } else if node.parent.is_some_and(&is_subject) && dropped(index, &node.name) {
                 removed[index] = true;
                 edits.push(node.start.start..node.end.end);
-            } else if subjects.contains(&index) {
+            } else if is_subject(index) {
                 for attribute in &node.attributes {
                     // Unprefixed attributes have no XML namespace, including on
                     // elements with a default namespace. Keep declarations too.
@@ -723,7 +721,15 @@ pub(crate) fn without_properties(
 ) -> Result<String, Error> {
     let doc = Document::parse(content)?;
     let subjects: Vec<_> = doc.descriptions().collect();
-    Ok(doc.without(&subjects, dropped))
+    Ok(doc.without(|index| subjects.contains(&index), dropped))
+}
+
+/// Also inside other properties, such as the ingredients that a composite lists.
+pub(crate) fn without_properties_anywhere(
+    content: &str,
+    dropped: impl Fn(Option<&str>, &str, &str) -> bool,
+) -> Result<String, Error> {
+    Ok(Document::parse(content)?.without(|_| true, dropped))
 }
 
 /// Merge rendered-image metadata by namespace, retaining unspecified source
@@ -737,23 +743,26 @@ pub(crate) fn update_export(
 ) -> Result<String, Error> {
     let doc = Document::parse(content)?;
     let subjects: Vec<_> = doc.image_descriptions().collect();
-    let clean = doc.without(&subjects, |uri, prefix, local| {
-        uri == Some("http://ns.adobe.com/camera-raw-settings/1.0/")
-            || (uri.is_none() && prefix == "crs")
-            || crate::metadata::export_metadata::is_keyword_copy(local)
-            || [
-                ("http://ns.adobe.com/tiff/1.0/", "tiff", "Orientation"),
-                ("http://ns.adobe.com/tiff/1.0/", "tiff", "ImageWidth"),
-                ("http://ns.adobe.com/tiff/1.0/", "tiff", "ImageLength"),
-                ("http://ns.adobe.com/exif/1.0/", "exif", "PixelXDimension"),
-                ("http://ns.adobe.com/exif/1.0/", "exif", "PixelYDimension"),
-                ("http://ns.adobe.com/xmp/note/", "xmpNote", "HasExtendedXMP"),
-            ]
-            .iter()
-            .any(|(expected, canonical, field)| {
-                local == *field && uri.map_or(prefix == *canonical, |uri| uri == *expected)
-            })
-    });
+    let clean = doc.without(
+        |index| subjects.contains(&index),
+        |uri, prefix, local| {
+            uri == Some("http://ns.adobe.com/camera-raw-settings/1.0/")
+                || (uri.is_none() && prefix == "crs")
+                || crate::metadata::export_metadata::is_keyword_copy(local)
+                || [
+                    ("http://ns.adobe.com/tiff/1.0/", "tiff", "Orientation"),
+                    ("http://ns.adobe.com/tiff/1.0/", "tiff", "ImageWidth"),
+                    ("http://ns.adobe.com/tiff/1.0/", "tiff", "ImageLength"),
+                    ("http://ns.adobe.com/exif/1.0/", "exif", "PixelXDimension"),
+                    ("http://ns.adobe.com/exif/1.0/", "exif", "PixelYDimension"),
+                    ("http://ns.adobe.com/xmp/note/", "xmpNote", "HasExtendedXMP"),
+                ]
+                .iter()
+                .any(|(expected, canonical, field)| {
+                    local == *field && uri.map_or(prefix == *canonical, |uri| uri == *expected)
+                })
+        },
+    );
     let old = metadata(&clean);
     update_values(
         &clean,

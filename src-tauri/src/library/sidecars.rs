@@ -11,14 +11,16 @@ use crate::library::file_ops::{
 };
 use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
 use crate::library::rapidroom_history::{Actor, append_history_locked, emit_warning};
+use crate::library::rapidroom_write_batch::{
+    spawn_write_batch, thumbnails_after_batch, write_batch,
+};
 use crate::library::tagging::COLOR_TAG_PREFIX;
 use crate::library::thumbnails::{
     add_to_thumbnail_queue, emit_thumbnail_cache_setup_error, emit_thumbnail_generated,
     generate_single_thumbnail_and_cache, increment_thumbnail_progress, resolve_thumbnail_cache_dir,
-    stream_thumbnail_regeneration,
 };
 use crate::metadata::sidecar::{
-    ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating,
+    ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating, still_there,
     update_sidecar_file_clearing_applied_preset_with, update_sidecar_file_with,
 };
 use crate::metadata::xmp::rapidroom::XmpCullingUpdate;
@@ -33,7 +35,8 @@ use rayon::prelude::*;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::{fs, thread};
-use tauri::{AppHandle, Manager};
+use tauri::ipc::{Channel, JavaScriptChannelId};
+use tauri::{AppHandle, Manager, Webview};
 use uuid::Uuid;
 use walkdir::WalkDir;
 
@@ -113,31 +116,40 @@ pub async fn save_metadata_and_update_thumbnail(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn apply_adjustments_to_paths(
     paths: Vec<String>,
     adjustments: Value,
+    history_kind: Option<crate::metadata::history::Kind>,
+    history_label: Option<String>,
+    history_title: Option<String>,
     batches: Option<Vec<BatchMark>>,
+    on_written: Option<JavaScriptChannelId>,
+    webview: Webview,
     app_handle: AppHandle,
 ) -> Result<BatchSidecarResult, String> {
     ensure_card_writable_for_paths(&paths)?;
+    let step = StepName::new(history_kind, history_label, history_title);
     let batches = batches.unwrap_or_default();
+    let written = on_written.map(|id| id.channel_on(webview));
     let state = app_handle.state::<AppState>();
     add_to_thumbnail_queue(&state, paths.len(), &app_handle);
 
     let regenerates_ai = crate::ai::jobs::has_ai_results(&adjustments);
+    let since = crate::library::rapidroom_moved_photos::now();
     if regenerates_ai {
         crate::ai::jobs::reserve(&paths);
     }
 
-    tauri::async_runtime::spawn_blocking(move || {
+    spawn_write_batch(paths.clone(), move || {
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let lens_db = crate::adjustments::lens_correction::database();
 
         let ai_work = std::sync::Mutex::new(Vec::new());
         let result = std::sync::Mutex::new(BatchSidecarResult::default());
-        let thumbnails = stream_thumbnail_regeneration(&app_handle, &settings);
-        paths
-            .par_iter()
+        let thumbnails = thumbnails_after_batch(&app_handle, &settings);
+        write_batch(&paths)
+            .report_to(written)
             .for_each_with(thumbnails, |thumbnails, path| {
                 match in_batch(&batches, path, || {
                     apply_adjustments_to_path(
@@ -146,6 +158,7 @@ pub async fn apply_adjustments_to_paths(
                         regenerates_ai,
                         &settings,
                         lens_db,
+                        &step,
                     )
                 }) {
                     Ok((needs_ai_work, warning)) => {
@@ -167,8 +180,9 @@ pub async fn apply_adjustments_to_paths(
             });
 
         if regenerates_ai {
-            crate::ai::jobs::enqueue(&app_handle, &ai_work.into_inner().unwrap(), false);
-            crate::ai::jobs::release(&paths);
+            let ai_work = since.paths_now(&ai_work.into_inner().unwrap());
+            crate::ai::jobs::enqueue(&app_handle, &ai_work, false);
+            crate::ai::jobs::release(&since.paths_now(&paths));
         }
 
         result.into_inner().unwrap()
@@ -182,21 +196,24 @@ pub async fn reset_adjustments_for_paths(
     paths: Vec<String>,
     to_neutral: Option<bool>,
     batches: Option<Vec<BatchMark>>,
+    on_written: Option<JavaScriptChannelId>,
+    webview: Webview,
     app_handle: AppHandle,
 ) -> Result<BatchSidecarResult, String> {
     ensure_card_writable_for_paths(&paths)?;
     let to_neutral = to_neutral.unwrap_or(false);
     let batches = batches.unwrap_or_default();
+    let written = on_written.map(|id| id.channel_on(webview));
     let state = app_handle.state::<AppState>();
     add_to_thumbnail_queue(&state, paths.len(), &app_handle);
 
-    tauri::async_runtime::spawn_blocking(move || {
+    spawn_write_batch(paths.clone(), move || {
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let lens_db = crate::adjustments::lens_correction::database();
         let result = std::sync::Mutex::new(BatchSidecarResult::default());
-        let thumbnails = stream_thumbnail_regeneration(&app_handle, &settings);
-        paths
-            .par_iter()
+        let thumbnails = thumbnails_after_batch(&app_handle, &settings);
+        write_batch(&paths)
+            .report_to(written)
             .for_each_with(thumbnails, |thumbnails, path| {
                 match in_batch(&batches, path, || {
                     reset_adjustments_for_path(path, to_neutral, &settings, lens_db)
@@ -260,19 +277,22 @@ pub fn run_batch_workers<T: Send>(items: impl Iterator<Item = T> + Send, work: i
 pub async fn apply_auto_lens_correction_to_paths(
     paths: Vec<String>,
     batches: Option<Vec<BatchMark>>,
+    on_written: Option<JavaScriptChannelId>,
+    webview: Webview,
     app_handle: tauri::AppHandle,
 ) -> Result<BatchSidecarResult, String> {
     ensure_card_writable_for_paths(&paths)?;
     let batches = batches.unwrap_or_default();
+    let written = on_written.map(|id| id.channel_on(webview));
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
     let lens_db = crate::adjustments::lens_correction::database();
 
     add_to_thumbnail_queue(&app_handle.state::<AppState>(), paths.len(), &app_handle);
-    let thumbnails = stream_thumbnail_regeneration(&app_handle, &settings);
-    tauri::async_runtime::spawn_blocking(move || {
+    let thumbnails = thumbnails_after_batch(&app_handle, &settings);
+    spawn_write_batch(paths.clone(), move || {
         let result = std::sync::Mutex::new(BatchSidecarResult::default());
-        paths
-            .par_iter()
+        write_batch(&paths)
+            .report_to(written)
             .for_each_with(thumbnails, |thumbnails, path| {
                 match in_batch(&batches, path, || {
                     apply_auto_lens_correction_to_path(path, &settings, lens_db)
@@ -302,6 +322,7 @@ const FULL_DECODE_WORKER_THREADS: usize = 2;
 async fn update_sidecars_from_images(
     paths: Vec<String>,
     batches: Option<Vec<BatchMark>>,
+    written: Option<Channel<Vec<String>>>,
     app_handle: AppHandle,
     operation: &'static str,
     fast_decode: bool,
@@ -389,6 +410,9 @@ async fn update_sidecars_from_images(
                             existing_metadata,
                         )
                     })?;
+                    if let Some(written) = &written {
+                        let _ = written.send(vec![path.clone()]);
+                    }
 
                     if enable_xmp_sync {
                         sync_metadata_to_xmp(
@@ -401,11 +425,11 @@ async fn update_sidecars_from_images(
                     // #672: this base has no lateral-CA alignment, so a recipe with TCA decodes its own.
                     Ok(fingerprint
                         .filter(|_| {
-                            crate::adjustments::rapidroom_lateral_ca::for_recipe(
-                                path,
-                                &existing_metadata.adjustments,
-                            )
-                            .is_none()
+                            use crate::adjustments::rapidroom_lateral_ca::{
+                                for_recipe, for_thumbnail,
+                            };
+                            let recipe = for_thumbnail(path, &existing_metadata.adjustments);
+                            for_recipe(path, &recipe).is_none()
                         })
                         .map(|fingerprint| (image, fingerprint)))
                 })()
@@ -472,12 +496,15 @@ pub async fn apply_auto_adjustments_to_paths(
     paths: Vec<String>,
     mode: Option<AutoAdjustMode>,
     batches: Option<Vec<BatchMark>>,
+    on_written: Option<JavaScriptChannelId>,
+    webview: Webview,
     app_handle: AppHandle,
 ) -> Result<(), String> {
     let mode = mode.unwrap_or_default();
     update_sidecars_from_images(
         paths,
         batches,
+        on_written.map(|id| id.channel_on(webview)),
         app_handle,
         "auto adjustments",
         true,
@@ -521,11 +548,14 @@ pub async fn apply_auto_adjustments_to_paths(
 pub async fn apply_auto_straighten_to_paths(
     paths: Vec<String>,
     batches: Option<Vec<BatchMark>>,
+    on_written: Option<JavaScriptChannelId>,
+    webview: Webview,
     app_handle: AppHandle,
 ) -> Result<(), String> {
     update_sidecars_from_images(
         paths,
         batches,
+        on_written.map(|id| id.channel_on(webview)),
         app_handle,
         "auto straighten",
         false,
@@ -560,6 +590,7 @@ pub(crate) fn update_metadata_for_paths(
 ) -> Result<(), String> {
     ensure_online(paths)?;
     ensure_card_writable_for_paths(paths)?;
+    let paths = &still_there(paths)?;
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
     let xmp_sync = settings
         .enable_xmp_sync
@@ -766,7 +797,7 @@ pub(crate) fn update_keyword_metadata_for_paths(
 ) -> Result<(), String> {
     ensure_online(paths)?;
     ensure_card_writable_for_paths(paths)?;
-    paths.par_iter().try_for_each(|path| {
+    still_there(paths)?.par_iter().try_for_each(|path| {
         let (source, sidecar) = parse_virtual_path(path);
         crate::metadata::xmp::rapidroom::reconcile_before_keyword_edit(&source, &sidecar);
         crate::metadata::sidecar::update_sidecar(&sidecar, &source, &update)

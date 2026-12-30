@@ -463,9 +463,13 @@ pub async fn clear_ai_maps_cache() -> Result<(), String> {
 
 #[tauri::command]
 pub async fn clear_metadata_cache() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(crate::metadata::exif_cache::clear_disk_cache)
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(|| {
+        crate::metadata::exif_cache::clear_disk_cache()?;
+        crate::adjustments::auto_ca::forget_measurements();
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

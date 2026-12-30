@@ -1,0 +1,36 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import i18n from 'i18next';
+import { toast } from 'react-toastify';
+import { expect, it, vi } from 'vitest';
+import { useRapidRoomListeners } from './useRapidRoomListeners';
+import { emit } from '../test/tauriMock';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+function Harness() {
+  useRapidRoomListeners();
+  return null;
+}
+
+it('reports errors that repeat for every photo or folder once', async () => {
+  vi.spyOn(i18n, 't').mockImplementation(((key: string) => key) as typeof i18n.t);
+  const error = vi.spyOn(toast, 'error').mockReturnValue(1);
+  const root = createRoot(document.createElement('div'));
+  await act(async () => root.render(<Harness />));
+
+  await act(async () => {
+    for (let photo = 0; photo < 1000; photo++) {
+      await emit('thumbnail-generation-error', { path: `/p/${photo}.jpg`, reason: 'No space left on device' });
+    }
+    await emit('indexing-error', 'Permission denied');
+    await emit('indexing-error', 'Permission denied');
+  });
+
+  expect(error.mock.calls.map(([message]) => message)).toEqual([
+    'library.thumbnailCacheFailed',
+    'library.aiTaggingFolderUnreadable',
+  ]);
+  await act(async () => root.unmount());
+});

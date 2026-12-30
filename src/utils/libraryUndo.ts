@@ -4,14 +4,24 @@ import { toast } from 'react-toastify';
 import { create } from 'zustand';
 import ActionToast from '../components/ui/ActionToast';
 import { debouncedSetHistory } from '../store/useEditorStore';
-import { askedAt, dropNewestWaiting, newestWaitingAt } from './rapidroom/pendingValues';
-import { dropWaitingSteps, finishStep, isStepRunning, startStep, waitForStep } from './rapidroom/waitingSteps';
+import { useUIStore } from '../store/useUIStore';
+import { askedAt, dropNewestWaiting, namesSince, newestWaitingAt } from './rapidroom/pendingValues';
+import {
+  dropWaitingSteps,
+  finishStep,
+  isStepRunning,
+  MAX_WAIT_MS,
+  startStep,
+  waitForStep,
+} from './rapidroom/waitingSteps';
 
 export interface LibraryChange {
   label: string;
   movesFiles?: boolean;
   /** With nothing left to change, say so and let the key take the step before. */
   passesOn?: boolean;
+  /** Whether it is known that no other file has an old name of a photo that a refused undo left in place. */
+  leavesNamesFree?(): boolean;
   undo(): Promise<unknown>;
   redo(): Promise<unknown>;
 }
@@ -35,21 +45,63 @@ export const useLibraryHistory = create<LibraryHistory>(() => ({ past: [], futur
 export const NOTHING_STEPPED = 'nothing';
 let recordings = 0;
 
-export const recordLibraryChange = (change: LibraryChange) => {
+/** `at` is when the user asked for it. */
+export const recordLibraryChange = (change: LibraryChange, at = askedAt()) => {
   debouncedSetHistory.flush();
   dropWaitingSteps();
   recordings += 1;
   useLibraryHistory.setState(({ past }) => ({
-    // A change that waited for values comes before what the user did meanwhile.
-    past: [...past, { change, at: askedAt() }].sort((a, b) => a.at - b.at).slice(-HISTORY_LIMIT),
+    // A change that took long or waited for values comes before what the user did meanwhile.
+    past: [...past, { change, at }].sort((a, b) => a.at - b.at).slice(-HISTORY_LIMIT),
     future: [],
   }));
+};
+
+let unrecorded: {
+  at: number;
+  change: Promise<LibraryChange | null>;
+  /** Newer steps that an undo pressed meanwhile will take back, and when it was pressed. */
+  undoing: Map<LibraryChange, number>;
+} | null = null;
+
+/**
+ * For an action that gives photos other names: until its step is recorded, an older step would reach
+ * other photos under the names it knows. An undo pressed meanwhile waits, and takes back the newest
+ * action: this one, or what the user did since. `work` records its step with the time that it is given,
+ * and `now` gives the names that photos have once the rename or move before this one is over.
+ */
+export const whileUndoWaits = async <T>(
+  work: (at: number, now: (path: string) => string) => Promise<T>,
+): Promise<T> => {
+  dropWaitingSteps();
+  const earlier = unrecorded?.change;
+  let settle = (_: LibraryChange | null) => {};
+  const at = Date.now();
+  const now = namesSince();
+  const entry = { at, change: new Promise<LibraryChange | null>((resolve) => (settle = resolve)), undoing: new Map() };
+  unrecorded = entry;
+  let change: LibraryChange | null = null;
+  try {
+    await earlier;
+    while (isStepRunning()) await new Promise((resume) => setTimeout(resume, 50));
+    const result = await work(at, now);
+    const own = useLibraryHistory.getState().past.find((step) => step.at === at && step.change.movesFiles);
+    change = own?.change ?? null;
+    return result;
+  } finally {
+    if (unrecorded === entry) unrecorded = null;
+    settle(change);
+  }
 };
 
 export const forgetLibraryChange = (change: LibraryChange) =>
   useLibraryHistory.setState(({ past }) => ({ past: past.filter((recorded) => recorded.change !== change) }));
 
+let forgettings = 0;
+export const timesForgotten = () => forgettings;
+
 export const forgetLibraryChanges = () => {
+  forgettings += 1;
   dropWaitingSteps();
   useLibraryHistory.setState({ past: [], future: [] });
 };
@@ -64,7 +116,8 @@ export const nextLibraryRedo = () => useLibraryHistory.getState().future.at(-1)?
 /** Whether the user's newest action still waits for values, so that it isn't recorded yet. */
 const isNewestWaiting = (recordedAt = 0) => (newestWaitingAt() ?? -1) >= recordedAt;
 
-export const canUndoLibraryChange = () => nextLibraryUndo() !== null || isNewestWaiting() || isStepRunning();
+export const canUndoLibraryChange = () =>
+  nextLibraryUndo() !== null || isNewestWaiting() || isStepRunning() || unrecorded !== null;
 
 export const canRedoLibraryChange = () => nextLibraryRedo() !== null || isStepRunning();
 
@@ -72,8 +125,12 @@ const reachable = (recorded: RecordedChange | undefined, fromEditor: boolean) =>
   recorded && !(fromEditor && recorded.change.movesFiles) ? recorded : undefined;
 
 export const libraryTimeline = ({ past, future }: LibraryHistory, fromEditor = false) => {
-  const newest = future[0]?.at ?? past.at(-1)?.at ?? 0;
+  const isUnrecorded = unrecorded !== null && !fromEditor;
+  const newest = isUnrecorded
+    ? Math.max(unrecorded!.at, past.at(-1)?.at ?? 0)
+    : (future[0]?.at ?? past.at(-1)?.at ?? 0);
   if (isNewestWaiting(newest)) return { current: newestWaitingAt(), next: null, newest: newestWaitingAt()! };
+  if (isUnrecorded) return { current: newest, next: null, newest };
   return {
     current: reachable(past.at(-1), fromEditor)?.at ?? null,
     next: reachable(future.at(-1), fromEditor)?.undoneAt ?? null,
@@ -103,7 +160,7 @@ const showStepToast = (change: LibraryChange, wasUndo: boolean) =>
     () => void (wasUndo ? redoLibraryChange(change) : undoLibraryChange(change)),
   );
 
-const showGoneToast = (change: LibraryChange) => {
+export const showGoneToast = (change: Pick<LibraryChange, 'label'>) => {
   const message = i18n.t('library.navigator.undo.photosGone', { action: change.label });
   if (toast.isActive(TOAST_ID)) toast.update(TOAST_ID, { render: message, autoClose: 5000 });
   else toast(message, { toastId: TOAST_ID });
@@ -114,12 +171,43 @@ export const offerLibraryUndo = (change: LibraryChange, message: string) =>
     if (nextLibraryUndo() === change) void undoLibraryChange(change);
   });
 
+/**
+ * An undo that was refused stays the next one, because it can work later. This lets the user go on
+ * without it. Older steps know the photos by their old names: if other files have those now, they go too.
+ */
+const offerSkip = (change: LibraryChange) => {
+  const isAlone = !change.movesFiles || !!change.leavesNamesFree?.();
+  showUndoToast(
+    i18n.t('library.navigator.undo.stuck', { action: change.label }),
+    i18n.t(isAlone ? 'library.navigator.undo.skip' : 'library.navigator.undo.forget'),
+    () => {
+      if (nextLibraryUndo() !== change) return;
+      if (isAlone) forgetLibraryChange(change);
+      else forgetLibraryChanges();
+    },
+  );
+};
+
 const push = (toPast: boolean, recorded: RecordedChange) =>
   useLibraryHistory.setState((state) =>
     toPast ? { past: [...state.past, recorded] } : { future: [...state.future, recorded] },
   );
 
 const step = async (isUndo: boolean, wanted?: LibraryChange) => {
+  if (unrecorded) {
+    const pressedAt = Date.now();
+    const { at, change: own, undoing } = unrecorded;
+    const newer = useLibraryHistory.getState().past.filter((recorded) => recorded.at > at);
+    if (isUndo && !wanted && isNewestWaiting(newer.at(-1)?.at ?? at)) return dropNewestWaiting();
+    if (!isUndo || wanted || useUIStore.getState().activeView !== 'library') return;
+    const isTaken = (change: LibraryChange) => pressedAt - (undoing.get(change) ?? -Infinity) < MAX_WAIT_MS;
+    const target = newer.filter(({ change }) => !isTaken(change)).at(-1)?.change;
+    if (target) undoing.set(target, pressedAt);
+    const recorded = await own;
+    const change = target ?? recorded;
+    if (change && Date.now() - pressedAt < MAX_WAIT_MS) await step(true, change);
+    return;
+  }
   if (waitForStep(() => void step(isUndo, wanted))) return;
   const { past, future } = useLibraryHistory.getState();
   const recorded = (isUndo ? past : future).at(-1);
@@ -139,6 +227,7 @@ const step = async (isUndo: boolean, wanted?: LibraryChange) => {
     const outcome = await (isUndo ? recorded.change.undo() : recorded.change.redo());
     failed = outcome === false;
     if (failed) push(isUndo, recorded);
+    if (failed && isUndo) offerSkip(recorded.change);
     if (outcome === NOTHING_STEPPED && recorded.change.passesOn) {
       passesOn = !wanted;
       showGoneToast(recorded.change);
@@ -155,7 +244,10 @@ const step = async (isUndo: boolean, wanted?: LibraryChange) => {
     failed = true;
     console.error('Library undo failed:', err);
     // The steps beyond it name the files where they were before it.
-    if (recorded.change.movesFiles) push(isUndo, recorded);
+    if (recorded.change.movesFiles) {
+      push(isUndo, recorded);
+      if (isUndo) offerSkip(recorded.change);
+    }
     toast.error(i18n.t('library.navigator.failed', { err: String(err) }));
   } finally {
     finishStep(failed, passesOn ? press : undefined);

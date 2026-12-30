@@ -562,6 +562,7 @@ export default function Editor({
   const isCropping = activePanel === Panel.Crop;
   const isMasking = activePanel === Panel.Masks;
   const isAiEditing = activePanel === Panel.Ai;
+  const isMaskOverlayHidden = useEditorStore((s) => s.isMaskOverlayHidden && !s.maskHover) && isMasking;
   const isExporting = activePanel === Panel.Export;
   useMaskAnchoring(isMasking, isAiEditing);
   const isVideoPlaying = useVideoPlaying();
@@ -1818,6 +1819,7 @@ export default function Editor({
 
   const handleLiveMaskPreview = useCallback(
     (maskDef: any) => {
+      if (isMaskOverlayHidden) return;
       let normalizedDef = maskDef;
       if (maskDef && !maskDef.adjustments) {
         normalizedDef = {
@@ -1828,7 +1830,7 @@ export default function Editor({
       }
       requestMaskOverlay(normalizedDef, useEditorStore.getState().adjustments, true);
     },
-    [requestMaskOverlay],
+    [isMaskOverlayHidden, requestMaskOverlay],
   );
 
   const handleSelectAiPatchContainer = useCallback(
@@ -2271,6 +2273,7 @@ export default function Editor({
     return JSON.stringify({
       id: activeMaskDef.id,
       invert: activeMaskDef.invert,
+      visible: activeMaskDef.visible,
       ...('opacity' in activeMaskDef ? { opacity: activeMaskDef.opacity } : {}),
       ...('refineEdge' in activeMaskDef
         ? { refineEdge: activeMaskDef.refineEdge, exposure: adjustments.exposure }
@@ -2318,7 +2321,10 @@ export default function Editor({
       maskDefForOverlay = maskHoverOverlayDef(adjustments.masks, maskHover) ?? maskDefForOverlay;
     }
 
-    requestMaskOverlay(isVideoPlaying ? null : maskDefForOverlay, useEditorStore.getState().adjustments);
+    requestMaskOverlay(
+      isVideoPlaying || isMaskOverlayHidden ? null : maskDefForOverlay,
+      useEditorStore.getState().adjustments,
+    );
   }, [
     overlayTriggerHash,
     requestMaskOverlay,
@@ -2328,6 +2334,7 @@ export default function Editor({
     imageRenderSize,
     isVideoPlaying,
     maskHover,
+    isMaskOverlayHidden,
   ]);
 
   useEffect(() => {

@@ -9,6 +9,7 @@ import { Invokes } from '../types/invokes';
 import { type Option } from '../types/ui';
 import { invoke, mockCommand } from '../test/tauriMock';
 import { debouncedSave, debouncedSetHistory } from './useEditorActions';
+import { holdPhotoWrites } from '../utils/photoWriteQueue';
 
 const mocks = vi.hoisted(() => ({ menu: vi.fn(), open: vi.fn() }));
 vi.mock('../context/ContextMenuContext', () => ({ useContextMenu: () => ({ showContextMenu: mocks.menu }) }));
@@ -109,6 +110,34 @@ describe('public XMP import state and history', () => {
       expect(invoke.mock.calls.some(([name]) => name === Invokes.SaveMetadataAndUpdateThumbnail)).toBe(false);
     },
   );
+
+  it('does not show what is under the old name of a photo that is renamed while the import ends', async () => {
+    const newPath = '/photos/b.NEF';
+    mockCommand(Invokes.ImportMatchingXmpSidecarsInFolder, () => ({
+      matched: 1,
+      imported: 1,
+      unchanged: 0,
+      skipped: 0,
+      failed: 0,
+      failures: [],
+      importedPaths: [path],
+      adjustmentsImportedPaths: [path],
+      alreadyAppliedPaths: [],
+      preservedDraftPaths: [],
+      unchangedPaths: [],
+      notTransferred: [],
+    }));
+    // Another photo has the name now.
+    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: { exposure: 4 } }));
+    const { release } = holdPhotoWrites((other) => other === path);
+    const operation = clickImport(true);
+    await vi.advanceTimersByTimeAsync(100);
+    useEditorStore.setState(({ selectedImage }) => ({ selectedImage: { ...selectedImage!, path: newPath } }));
+    useLibraryStore.setState({ libraryActivePath: newPath });
+    release(() => newPath);
+    await operation;
+    expect(useEditorStore.getState().adjustments).toBe(draft);
+  });
 
   it('preserves the live draft and queued history on AlreadyApplied metadata-only import, without autosaving into the incoming packet', async () => {
     mockCommand(Invokes.ImportXmpAdjustmentsForImage, (args) => {

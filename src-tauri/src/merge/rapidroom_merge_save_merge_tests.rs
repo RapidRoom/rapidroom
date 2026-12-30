@@ -321,3 +321,64 @@ fn card_destination_is_rejected_before_render_and_external_destination_is_allowe
     let saved = save(&slot, &Value::Null, Some(dir.path())).unwrap();
     assert!(Path::new(&saved).is_file());
 }
+
+#[test]
+fn a_merge_takes_the_location_set_in_the_app_and_not_a_removed_one() {
+    use crate::metadata::rapidroom_location::{load_locations_for_paths, set_location_for_paths};
+    use crate::metadata::sidecar::Gps;
+    use little_exif::{exif_tag::ExifTag, metadata::Metadata, rational::uR64};
+    use tauri::async_runtime::block_on;
+    let _mode = CardMode::off();
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.jpg");
+    image::DynamicImage::new_rgb8(8, 8).save(&source).unwrap();
+    let mut exif = Metadata::new();
+    let degrees = |nominator| {
+        vec![
+            uR64 {
+                nominator,
+                denominator: 1,
+            },
+            uR64 {
+                nominator: 0,
+                denominator: 1,
+            },
+            uR64 {
+                nominator: 0,
+                denominator: 1,
+            },
+        ]
+    };
+    exif.set_tag(ExifTag::GPSLatitude(degrees(48)));
+    exif.set_tag(ExifTag::GPSLatitudeRef("N".into()));
+    exif.set_tag(ExifTag::GPSLongitude(degrees(11)));
+    exif.set_tag(ExifTag::GPSLongitudeRef("E".into()));
+    exif.write_to_file(&source).unwrap();
+    let path = source.to_str().unwrap().to_string();
+    let place = |image: &str| {
+        let shown = block_on(load_locations_for_paths(vec![image.to_string()])).unwrap();
+        shown[image].gps.as_ref().map(|gps| (gps.lat, gps.lon))
+    };
+    for (gps, expected) in [
+        (
+            Some(Gps {
+                lat: 1.0,
+                lon: 2.0,
+                alt: None,
+            }),
+            Some((1.0, 2.0)),
+        ),
+        (None, None),
+    ] {
+        block_on(set_location_for_paths(vec![path.clone()], gps)).unwrap();
+        for hdr in [false, true] {
+            let saved = save(&slot_with(merge(&source, None, hdr).0), &Value::Null, None).unwrap();
+            assert_eq!(place(&saved), expected, "{saved}");
+            // The new file itself, as another program reads it.
+            let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(Path::new(&saved));
+            std::fs::remove_file(sidecar).unwrap();
+            assert_eq!(place(&saved), expected.filter(|_| !hdr), "{saved}");
+            std::fs::remove_file(saved).unwrap();
+        }
+    }
+}

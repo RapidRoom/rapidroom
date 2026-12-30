@@ -16,6 +16,7 @@
 //! difference at another strength. A measured alignment has no edit-stage
 //! residual once it is in the decoded pixels.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::Mutex;
 
@@ -177,6 +178,35 @@ pub fn for_recipe(path: &str, adjustments: &Value) -> Option<LateralCa> {
     })
 }
 
+/// `adjustments` with Remove CA off, for what must not wait for a measurement.
+pub fn without_measurement(adjustments: &Value) -> Cow<'_, Value> {
+    if !auto_ca::enabled(adjustments) {
+        return Cow::Borrowed(adjustments);
+    }
+    let mut adjustments = adjustments.clone();
+    adjustments["autoLateralCa"] = false.into();
+    Cow::Owned(adjustments)
+}
+
+/// The recipe a thumbnail of `path` renders (#812). A photo that was never
+/// measured keeps the lens table's correction instead of waiting for a full-size
+/// develop: thumbnails are decoded at a quarter of the size, where the
+/// difference is a fraction of a pixel. An AI layer is keyed on the fit, so a
+/// recipe with one is still measured.
+pub fn for_thumbnail<'a>(path: &str, adjustments: &'a Value) -> Cow<'a, Value> {
+    let source = source_key(path);
+    if !auto_ca::enabled(adjustments)
+        || !crate::decode::formats::is_raw_file(&source)
+        || crate::ai::denoise::is_enabled(adjustments)
+        || crate::ai::shake_reduction::is_enabled(adjustments)
+        || crate::ai::upscale::is_enabled(adjustments)
+        || auto_ca::is_measured(std::path::Path::new(&source))
+    {
+        return Cow::Borrowed(adjustments);
+    }
+    without_measurement(adjustments)
+}
+
 /// `settings` for decoding `path` under `adjustments`.
 pub fn settings_for(settings: &AppSettings, path: &str, adjustments: &Value) -> AppSettings {
     AppSettings {
@@ -187,11 +217,11 @@ pub fn settings_for(settings: &AppSettings, path: &str, adjustments: &Value) -> 
 
 /// Adjustments as the frontend opens them: a photo without a recipe object
 /// starts from the editor's initial recipe, which has automatic lens correction.
-pub fn with_editor_defaults(adjustments: &Value) -> std::borrow::Cow<'_, Value> {
+pub fn with_editor_defaults(adjustments: &Value) -> Cow<'_, Value> {
     if adjustments.is_object() {
-        std::borrow::Cow::Borrowed(adjustments)
+        Cow::Borrowed(adjustments)
     } else {
-        std::borrow::Cow::Owned(json!({
+        Cow::Owned(json!({
             "lensCorrectionMode": "auto",
             "cameraLensCorrectionVersion": crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION,
         }))
@@ -603,6 +633,33 @@ mod tests {
         );
         // Switching TCA off again finds the old layer, still valid for that decode.
         assert!(!LAYERS.regenerates(path, &again, &unaligned, layer(&aligned_base)));
+    }
+
+    /// #812: a thumbnail or a framing signature does not measure a new photo.
+    #[test]
+    fn thumbnails_and_framing_do_not_wait_for_a_measurement() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("new.ARW");
+        std::fs::write(&photo, b"not a real raw").unwrap();
+        let path = photo.to_str().unwrap();
+        let on = json!({ "autoLateralCa": true, "exposure": 0.3 });
+        let measures = |extra: Value| {
+            let mut recipe = on.clone();
+            recipe
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            auto_ca::enabled(&for_thumbnail(path, &recipe))
+        };
+        assert!(!measures(json!({})));
+        assert!(measures(json!({ "aiDenoiseEnabled": true })));
+
+        crate::export::export_framing::geometry_signature(path, &on);
+        assert!(!auto_ca::is_measured(&photo), "the signature measured");
+        // Once measured, here without a result, thumbnails use the answer.
+        for_recipe(path, &on);
+        assert!(auto_ca::is_measured(&photo));
+        assert!(measures(json!({})));
     }
 
     /// `for_recipe` turns the alignment off exactly when the warp's TCA is off.

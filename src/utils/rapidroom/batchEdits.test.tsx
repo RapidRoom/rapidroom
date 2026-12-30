@@ -38,6 +38,7 @@ vi.mock('i18next', () => ({
 }));
 vi.mock('react-toastify', () => ({
   toast: Object.assign(vi.fn(), {
+    warn: vi.fn(),
     error: vi.fn(),
     info: vi.fn(),
     success: vi.fn(),
@@ -115,6 +116,7 @@ const openPhoto = (path: string, view: 'editor' | 'library' = 'editor') => {
 };
 
 let isCounted = false;
+let isTooLarge = false;
 const finished = async () => {
   await vi.waitFor(() => expect(isCounted).toBe(true));
   isCounted = false;
@@ -162,9 +164,9 @@ beforeEach(() => {
   mockCommand('read_edit_history', (args) => readHistory(String(args?.path)));
   mockCommand('count_batch_edits', (args) => {
     isCounted = true;
-    return batches.get(Number(args?.id))?.size ?? 0;
+    return { count: batches.get(Number(args?.id))?.size ?? 0, isTooLarge };
   });
-  mockCommand('swap_batch_edits', (args) => swap(Number(args?.id), Boolean(args?.undo)));
+  mockCommand('swap_batch_edits', (args) => swap((args?.ids as number[])[0], Boolean(args?.undo)));
 });
 
 afterEach(() => {
@@ -306,6 +308,16 @@ it('says that a batch dropped from memory cannot be undone, and leaves the older
   expect(nextLibraryRedo()).toBeNull();
 });
 
+it('says right after the command that a batch is too large to keep in memory', async () => {
+  isTooLarge = true;
+  await paste([open]);
+  isTooLarge = false;
+  await vi.waitFor(() => expect(toast.warn).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(toast.warn).mock.calls[0][0]).toBe('library.batchEdits.tooLarge');
+  await undoLibraryChange();
+  expect(disk.get(open)?.contrast ?? 0).toBe(0);
+});
+
 it('stays one step in the Editor when an older rating is written after the paste', async () => {
   const image = { path: other, is_pending: true, keywords: [], rating: 0 } as unknown as ImageFile;
   let answer = (_: unknown) => {};
@@ -414,7 +426,7 @@ it('redo reaches slider steps that followed a paste in the Library, in their ord
     return { history: null, adjustments: args?.adjustments, historyWarning: null };
   });
   mockCommand('swap_batch_edits', (args) => {
-    const report = swap(Number(args?.id), Boolean(args?.undo));
+    const report = swap((args?.ids as number[])[0], Boolean(args?.undo));
     follow();
     return report;
   });

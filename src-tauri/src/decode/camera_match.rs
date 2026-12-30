@@ -11,6 +11,7 @@ use crate::render::hdr::{Knee, MIDDLE_GREY, basic_raw_display, scene_linear_knee
 use glam::{Mat3, Vec3};
 use image::DynamicImage;
 use nalgebra::{SMatrix, SVector};
+use rawler::Orientation;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -314,7 +315,21 @@ fn may_cover(scene: &Raster, preview: &Raster) -> bool {
     SQUARE.contains(&scene) || SQUARE.contains(&preview) || (scene > 1.0) == (preview > 1.0)
 }
 
-fn align(scene: &Raster, mut preview: Raster) -> Option<Aligned> {
+// The preview was turned upright by the raw's orientation, so the turn that undoes it goes first:
+// an upside-down preview can score as certain too.
+fn turns_back(orientation: Orientation) -> usize {
+    match orientation {
+        Orientation::Rotate90 => 3,
+        Orientation::Rotate180 => 2,
+        Orientation::Rotate270 => 1,
+        _ => 0,
+    }
+}
+
+fn align(scene: &Raster, mut preview: Raster, orientation: Orientation) -> Option<Aligned> {
+    for _ in 0..turns_back(orientation) {
+        preview = quarter_turn(&preview);
+    }
     let mut best: Option<Aligned> = None;
     for _ in 0..4 {
         if may_cover(scene, &preview)
@@ -488,8 +503,12 @@ fn fit_agx(samples: &[Sample], exposure: f32) -> Option<(Mat3, f32)> {
     Some((mixed(mixes), exposure[0]))
 }
 
-pub fn fit(scene: &Raster, preview: &DynamicImage) -> Option<CameraMatch> {
-    let samples = align(scene, preview_proxy(preview))?.samples();
+pub fn fit(
+    scene: &Raster,
+    preview: &DynamicImage,
+    orientation: Orientation,
+) -> Option<CameraMatch> {
+    let samples = align(scene, preview_proxy(preview), orientation)?.samples();
     if samples.len() < MIN_SAMPLES {
         return None;
     }
@@ -516,4 +535,42 @@ pub fn fit(scene: &Raster, preview: &DynamicImage) -> Option<CameraMatch> {
         agx: color(agx, agx_exposure),
         curve,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Scene and check from LotusRaw (WeiSheiLindon/LotusRaw@57c879764d, AGPL-3.0).
+    #[test]
+    fn a_nearly_symmetric_preview_is_not_matched_upside_down() {
+        let level = |x: usize, y: usize| {
+            let (u, v) = (x as f32 / 167.0 - 0.5, y as f32 / 111.0 - 0.5);
+            let symmetric = (u * 9.0).cos() * (v * 6.3).cos() + (u * v * 27.0).cos();
+            0.3 + 0.1 * symmetric + 0.03 * (u * 9.0 + v * 5.0).sin()
+        };
+        let mut scene = Raster::new(168, 112, 4);
+        let mut upright = Raster::new(168, 112, 3);
+        for at in 0..168 * 112 {
+            let level = level(at % 168, at / 168);
+            scene.data[at * 4..at * 4 + 3].fill(level);
+            upright.data[at * 3..at * 3 + 3].fill(level);
+        }
+        let upside_down = quarter_turn(&quarter_turn(&upright));
+        let wrong = Aligned::new(&scene, &upside_down).unwrap().quality;
+        assert!(
+            wrong > CERTAIN_QUALITY,
+            "the wrong turn is not tempting: {wrong}"
+        );
+        for orientation in [
+            Orientation::Normal,
+            Orientation::Rotate90,
+            Orientation::Rotate180,
+            Orientation::Rotate270,
+        ] {
+            let quality = align(&scene, upright.clone(), orientation).unwrap().quality;
+            assert!(quality > 0.95, "{orientation:?}: {quality}");
+            upright = quarter_turn(&upright);
+        }
+    }
 }

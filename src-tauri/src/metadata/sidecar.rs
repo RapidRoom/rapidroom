@@ -649,7 +649,11 @@ pub fn update_sidecar_recorded(
         })
         .flatten();
     let _guard = lock_sidecar(sidecar_path)?;
+    let _noted = crate::library::rapidroom_batch_undo::note_write(sidecar_path);
     let existed = has_sidecar(sidecar_path);
+    if !existed {
+        refuse_missing_photo(source_path)?;
+    }
     let (mut metadata, _) = read_sidecar(sidecar_path)?;
     if !existed && let Some(recorded) = &recorded {
         crate::metadata::xmp::seed(&mut metadata, recorded);

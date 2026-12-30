@@ -68,10 +68,10 @@ fn stale_lock_files_are_cleaned_in_the_background_once_per_folder() {
         fs::write(&path, b"").unwrap();
         path
     };
-    assert!(clean(dir.path(), Vec::new()).is_none());
+    assert!(clean(dir.path(), &[]).is_none());
     let first = stale(".a.jpg.rrdata.rapidroom-lock");
     assert_eq!(
-        clean(dir.path(), vec![first.clone()])
+        clean(dir.path(), std::slice::from_ref(&first))
             .unwrap()
             .join()
             .unwrap(),
@@ -80,7 +80,7 @@ fn stale_lock_files_are_cleaned_in_the_background_once_per_folder() {
     assert!(!first.exists());
     // The same folder is not tried again this session.
     let second = stale(".b.jpg.rrdata.rapidroom-lock");
-    assert!(clean(dir.path(), vec![second.clone()]).is_none());
+    assert!(clean(dir.path(), std::slice::from_ref(&second)).is_none());
     assert!(second.exists());
 }
 
@@ -96,4 +96,31 @@ fn the_folder_scan_hands_stale_lock_files_to_the_cleanup() {
         lock_files,
         [dir.path().join(".a.jpg.rrdata.rapidroom-lock")]
     );
+}
+
+#[test]
+fn opening_a_folder_removes_what_a_crash_left_there() {
+    let _card = CardMode::off();
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("a.jpg"), b"photo").unwrap();
+    let file = |name: &str| {
+        let path = dir.path().join(name);
+        (fs::File::create(&path).unwrap(), path)
+    };
+    let (_, lock) = file(".a.jpg.rrdata.rapidroom-lock");
+    let (unfinished, old) = file(".rr-Ab12Cd.tmp");
+    let two_days = std::time::Duration::from_secs(2 * 24 * 60 * 60);
+    unfinished
+        .set_modified(std::time::SystemTime::now() - two_days)
+        .unwrap();
+    let (_, being_written) = file(".rr-Ab12Ce.tmp");
+    super::scan_dir(dir.path(), &super::ListingContext::for_changes()).unwrap();
+    for _ in 0..200 {
+        if !lock.exists() && !old.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(!lock.exists() && !old.exists());
+    assert!(being_written.exists());
 }

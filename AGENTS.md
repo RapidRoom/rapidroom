@@ -66,6 +66,7 @@ Every line RapidRoom adds inside a file shared with upstream makes the next upst
 - **Don't post anything outside this repo:** no upstream PRs, comments on other repos, or forks. The maintainers decide that.
 - **Don't modify or reuse `public/splash-rapidroom.jpg`.** It is all rights reserved; see its `.license` file.
 - **Don't change the app identifier** (`io.github.CyberTimon.RapidRAW` in `tauri.conf.json`). It keeps existing users' settings.
+- **Don't bundle model weights in packages.** A new model needs its licence and notice in `src-tauri/resources/licenses/`.
 - **Don't add new network connections or telemetry** without an issue labelled `network-privacy` and a maintainer's OK.
 - **Don't pipe RapidRAW's CLI output through `head`**, and don't call it with unknown flags. RapidRAW has no `--help`; unknown arguments open the GUI.
 
@@ -110,6 +111,7 @@ The maintainer reviews every PR by hand. Good ideas often get rewritten or rejec
 - Do not reorganize the code into many small files. Keeping related code together is deliberate.
 - Do not change existing processing behavior in ways that alter how existing edits look.
 - Do not make performance claims without measuring them. Profile first, and include before/after numbers. For frontend smoothness, use `bench/` (see `bench/README.md`).
+- Before you finish, have a separate reviewer agent with fresh context check the full diff for regressions, duplicated code and consistency with the existing code and UI. Give it the goal and the diff, not your own conclusions. Verify what it reports and fix the real problems.
 - If the maintainer asks for a change, make that change only. Do not rewrite the whole implementation, and ask when the request is unclear.
 - Larger features, UI changes and architectural changes should be discussed in an issue or discussion before you implement them.
 

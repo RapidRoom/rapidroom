@@ -6,6 +6,7 @@ pub mod export_privacy;
 pub mod history;
 pub mod jpeg_metadata;
 pub mod rapidroom_cleared_texts;
+pub mod rapidroom_location;
 pub mod rapidroom_sidecar;
 pub mod sidecar;
 pub mod sony_focus;

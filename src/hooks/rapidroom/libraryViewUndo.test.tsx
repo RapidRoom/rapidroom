@@ -92,12 +92,12 @@ it("leaves the previous photo's history alone while the clicked photo is still l
   expect(exposure()).toBe(2.49);
 });
 
-it('keeps to the Library steps while Auto Sync would send the old slider value to the other selected photos', async () => {
+it('takes the slider change back too while Auto Sync is on and other photos are selected', async () => {
   useSettingsStore.setState({ appSettings: { copyPasteSettings: { autoSync: true } } as AppSettings });
   useLibraryStore.setState({ multiSelectedPaths: ['/a.jpg', '/b.jpg'] });
   await press('KeyZ');
-  expect(undone).toHaveBeenCalledOnce();
-  expect(exposure()).toBe(2.49);
+  expect(exposure()).toBe(0);
+  expect(undone).not.toHaveBeenCalled();
   useSettingsStore.setState({ appSettings: null });
   useLibraryStore.setState({ multiSelectedPaths: [] });
 });

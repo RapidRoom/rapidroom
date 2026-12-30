@@ -64,7 +64,7 @@ export default function CollapsibleSection({
       <div
         className={clsx(
           'w-full flex items-center justify-between text-left hover:bg-card-active transition-colors duration-200',
-          compact ? 'px-3 py-2' : 'px-4 pt-3 pb-2.5',
+          compact ? 'px-3 py-2' : 'px-4 py-2',
           classic && 'classic-section-header',
         )}
         role={compact ? 'button' : undefined}
@@ -87,7 +87,7 @@ export default function CollapsibleSection({
         <div className={clsx('flex items-center gap-2 min-w-0', classic && 'flex-1 flex-row-reverse justify-between')}>
           <Text
             variant={TextVariants.title}
-            weight={TextWeights.normal}
+            weight={TextWeights.medium}
             className={clsx('truncate -m-5 p-5', classic && 'classic-section-title')}
           >
             {title}

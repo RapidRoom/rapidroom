@@ -86,7 +86,7 @@ describe('Slider density', () => {
   it('keeps the stacked layout outside a compact scope', () => {
     const { range } = mount(undefined);
     const outer = container!.firstElementChild!;
-    expect(outer.className).toContain('mb-2');
+    expect(outer.className).toContain('mb-1.5');
     expect(outer.children).toHaveLength(2);
     expect(range.hasAttribute('aria-label')).toBe(false);
   });

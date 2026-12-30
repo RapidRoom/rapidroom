@@ -1,0 +1,13 @@
+{
+  "id": "remove-ca-first-sight",
+  "title": "Photos with Remove CA on get their thumbnails as fast as other photos",
+  "category": "performance",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Remove CA measures a raw at full size. That result is now kept between sessions, so each photo is measured once instead of once per start, and the oldest measurements make room instead of all being dropped at 64. Thumbnails and the Instagram framing check no longer wait for a measurement: a thumbnail of a photo that was never opened uses the lens table until then. The editor and exports give the same pixels as before."
+}

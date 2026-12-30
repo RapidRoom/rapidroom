@@ -1,0 +1,14 @@
+{
+  "id": "selective-denoise-masks",
+  "title": "AI Denoise per mask: smooth the background and keep the subject sharp",
+  "category": "feature",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "highlight": "**Denoise only where you want it**: with AI Denoise on, every mask has its own AI Denoise slider (-100 to 100), so the background turns smooth while the subject keeps its detail. Changing a mask never runs the AI again.",
+  "notes": "The mask's value is added to the photo's Amount inside the mask, on the decoded picture before lens correction, crop and tone. Only masks with a value other than 0 change anything; existing edits render as before. Works with the classic (BM3D) method and RapidRes too."
+}

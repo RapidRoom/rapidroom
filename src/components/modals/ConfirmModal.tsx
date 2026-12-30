@@ -63,19 +63,24 @@ export default function ConfirmModal({
   }, [isOpen]);
 
   const handleConfirm = useCallback(() => {
+    // The buttons stay for a moment while the dialog fades out.
+    if (!isOpen) return;
     if (onConfirm) {
       onConfirm();
     }
     onClose();
-  }, [onConfirm, onClose]);
+  }, [isOpen, onConfirm, onClose]);
 
   const handleSecondary = useCallback(() => {
+    if (!isOpen) return;
     onSecondary?.();
     onClose();
-  }, [onSecondary, onClose]);
+  }, [isOpen, onSecondary, onClose]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
+      // An Enter still held from the dialog before must not press a button here.
+      if (e.key === 'Enter' && !confirmOnEnter && e.repeat) e.preventDefault();
       if (e.key === 'Enter' && confirmOnEnter) {
         // Enter on a focused Cancel or secondary button must press that button, not the confirm one.
         if (
@@ -126,7 +131,8 @@ export default function ConfirmModal({
           {title}
         </Text>
         {message && <Text className={`mb-6 whitespace-pre-wrap ${messageClassName || ''}`}>{message}</Text>}
-        <div className="flex justify-end gap-3 mt-5">
+        {/* New buttons when the kind of dialog changes, so that the old focus on Confirm is gone. */}
+        <div className="flex justify-end gap-3 mt-5" key={confirmOnEnter ? 'enter' : 'click'}>
           {secondaryText && (
             <Button
               className="mr-auto bg-bg-primary shadow-transparent hover:bg-bg-primary text-white shadow-none focus:outline-hidden focus:ring-0"
@@ -143,6 +149,7 @@ export default function ConfirmModal({
             onClick={onClose}
             variant="ghost"
             tabIndex={0}
+            autoFocus={!confirmOnEnter}
           >
             {resolvedCancelText}
           </Button>
