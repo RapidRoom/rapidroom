@@ -8,11 +8,12 @@
 //! is classified on one fixed grid of the photo, whatever the size of the mask
 //! asked for, so the selection is the same at every zoom level and in the
 //! export; only the filter's last step reads the photo at the mask's own size,
-//! which keeps edges sharp. The grid is kept with the mask source, so a slider
-//! step only classifies again.
+//! which keeps edges sharp in photos without much noise. The grid is kept with
+//! the mask source, so a slider step only classifies again.
 //!
 //! Masks without `rangeVersion` 2 keep the maths in `parametric.rs`.
 
+use std::ops::Range;
 use std::sync::OnceLock;
 
 use image::GrayImage;
@@ -43,6 +44,15 @@ const GUIDED_RADIUS: f32 = 0.0018;
 /// Lightness varying by less than about its square root inside the filter's
 /// window counts as noise.
 const GUIDED_EPS: f32 = 0.005;
+
+/// Between these amounts of noise (see [`pixel_noise`]) edges stop being drawn
+/// from single pixels of the photo: about 0.003 at ISO 100 and 0.014 at ISO 5000
+/// on a full-frame camera.
+const CLEAN: f32 = 0.007;
+const NOISY: f32 = 0.014;
+
+/// Rows of the grid filtered together.
+const BAND: usize = 48;
 
 /// Reach at which a colour is half selected at distance 1.
 const UNIT_REACH: f32 = 0.45;
@@ -263,15 +273,19 @@ pub fn add_fallback(mask_type: &str, params: &mut Map<String, Value>) {
     }
 }
 
-/// A colour as the mask compares it. Darkening a colour scales Oklab lightness
-/// and chroma alike, so hue and saturation (chroma over lightness) hold across
-/// light and shade.
+/// A colour as the mask compares it, in units of the distance: lightness, the
+/// logarithm of saturation (chroma over lightness), hue and how much its hue
+/// counts. Darkening a colour scales Oklab lightness and chroma alike, so hue
+/// and saturation hold across light and shade.
 #[derive(Clone, Copy)]
 struct RangeColor {
     lightness: f32,
     saturation: f32,
-    hue: [f32; 2],
+    hue: f32,
+    hue_weight: f32,
 }
+
+const HALF_TURN: f32 = std::f32::consts::PI / HUE_UNIT;
 
 fn smoothstep(low: f32, high: f32, value: f32) -> f32 {
     let t = ((value - low) / (high - low)).clamp(0.0, 1.0);
@@ -279,38 +293,39 @@ fn smoothstep(low: f32, high: f32, value: f32) -> f32 {
 }
 
 impl RangeColor {
-    fn from_oklab([lightness, a, b]: [f32; 3]) -> Self {
-        let chroma = a.hypot(b);
+    /// `least` and `most` saturation: hue counts from the one, fully from the
+    /// other, and only where both colours have one.
+    fn new([lightness, a, b]: [f32; 3], [least, most]: [f32; 2]) -> Self {
+        let saturation = a.hypot(b) / lightness.max(LIGHTNESS_FLOOR);
         Self {
-            lightness,
-            saturation: chroma / lightness.max(LIGHTNESS_FLOOR),
-            hue: if chroma > 1e-6 {
-                [a / chroma, b / chroma]
-            } else {
-                [0.0; 2]
-            },
+            lightness: lightness / LIGHTNESS_UNIT,
+            saturation: (saturation + SATURATION_OFFSET).ln() / SATURATION_UNIT,
+            hue: b.atan2(a) / HUE_UNIT,
+            hue_weight: smoothstep(least, most, saturation),
         }
     }
 
-    fn distance_sq(&self, other: &Self) -> f32 {
-        let lightness = (other.lightness - self.lightness) / LIGHTNESS_UNIT;
-        let saturation =
-            ((other.saturation + SATURATION_OFFSET) / (self.saturation + SATURATION_OFFSET)).ln()
-                / SATURATION_UNIT;
-        let angle = (self.hue[0] * other.hue[1] - self.hue[1] * other.hue[0])
-            .atan2(self.hue[0] * other.hue[0] + self.hue[1] * other.hue[1]);
-        // Hue counts only where both colours have one.
-        let hue = angle / HUE_UNIT
-            * smoothstep(0.02, 0.08, self.saturation)
-            * smoothstep(0.0, 0.06, other.saturation);
+    fn sample(lab: [f32; 3]) -> Self {
+        Self::new(lab, [0.02, 0.08])
+    }
+
+    fn texel(lab: [f32; 3]) -> Self {
+        Self::new(lab, [0.0, 0.06])
+    }
+
+    fn distance_sq(&self, texel: &Self) -> f32 {
+        let lightness = texel.lightness - self.lightness;
+        let saturation = texel.saturation - self.saturation;
+        let turn = (texel.hue - self.hue).abs();
+        let hue = turn.min(2.0 * HALF_TURN - turn) * self.hue_weight * texel.hue_weight;
         lightness * lightness + saturation * saturation + hue * hue
     }
 }
 
-fn classify_color(samples: &[RangeColor], reach: f32, color: RangeColor) -> f32 {
+fn classify_color(samples: &[RangeColor], reach: f32, color: &RangeColor) -> f32 {
     let nearest = samples
         .iter()
-        .map(|sample| sample.distance_sq(&color))
+        .map(|sample| sample.distance_sq(color))
         .fold(f32::INFINITY, f32::min)
         .sqrt();
     let unit = reach / UNIT_REACH;
@@ -338,6 +353,9 @@ fn classify_lightness([start, low, high, end]: [f32; 4], lightness: f32) -> f32 
 /// The photo on the fixed grid: what does not depend on the sliders.
 pub struct RangeGrid {
     block: u32,
+    /// How much single pixels are worth as a guide: 1 in a clean photo, 0
+    /// where their noise would come back into the mask as specks.
+    clean: f32,
     width: usize,
     height: usize,
     /// Lightness, its local mean and 1 / (its local variance + eps).
@@ -381,6 +399,7 @@ impl RangeGrid {
         let smoothing = grid_radius(LIGHTNESS_SMOOTHING, width, height);
         Self {
             block,
+            clean: 1.0 - smoothstep(CLEAN, NOISY, pixel_noise(source, linear, block)),
             width,
             height,
             guide,
@@ -413,32 +432,139 @@ impl RangeGrid {
             lightness
                 .into_par_iter()
                 .zip(chroma)
-                .map(|([l], [a, b])| RangeColor::from_oklab([l, a, b]))
+                .map(|([l], [a, b])| RangeColor::texel([l, a, b]))
                 .collect()
         })
     }
 
-    /// The guided filter's `[slope, offset]` on lightness at every texel.
+    /// The guided filter's `[slope, offset]` on lightness at every texel. A
+    /// slider step waits for this, so it runs in bands that stay in the cache.
     fn model(&self, weight: impl Fn(usize) -> f32 + Sync) -> Vec<[f32; 2]> {
-        let products: Vec<[f32; 2]> = self
-            .guide
-            .par_iter()
+        let (width, height, radius) = (self.width, self.height, self.radius);
+        let around =
+            |rows: Range<usize>| rows.start.saturating_sub(radius)..(rows.end + radius).min(height);
+        let mut model = vec![[0.0f32; 2]; width * height];
+        model
+            .par_chunks_mut(width * BAND)
             .enumerate()
-            .map(|(i, guide)| {
-                let p = weight(i);
-                [p, p * guide[0]]
-            })
-            .collect();
-        let model: Vec<[f32; 2]> = box_direct(&products, self.width, self.height, self.radius)
-            .into_par_iter()
-            .zip(&self.guide)
-            .map(|([mean, product], &[_, guide, inverse])| {
-                let slope = (product - guide * mean) * inverse;
-                [slope, mean - slope * guide]
-            })
-            .collect();
-        box_direct(&model, self.width, self.height, self.radius)
+            .for_each(|(band, out)| {
+                let first = band * BAND;
+                let fitted = around(first..first + out.len() / width);
+                let read = around(fitted.clone());
+                let mut plain = vec![0.0f32; width];
+                let mut guided = vec![0.0f32; width];
+                let mut weights = [0, 1].map(|_| vec![0.0f32; width * read.len()]);
+                for (i, y) in read.clone().enumerate() {
+                    for (x, (p, product)) in plain.iter_mut().zip(&mut guided).enumerate() {
+                        *p = weight(y * width + x);
+                        *product = *p * self.guide[y * width + x][0];
+                    }
+                    let row = i * width..(i + 1) * width;
+                    box_row(&plain, &mut weights[0][row.clone()], radius);
+                    box_row(&guided, &mut weights[1][row], radius);
+                }
+                let mut lines = [0, 1].map(|_| vec![0.0f32; width * fitted.len()]);
+                for (i, y) in fitted.clone().enumerate() {
+                    let window = around(y..y + 1);
+                    let window = window.start - read.start..window.end - read.start;
+                    mean_of_rows(&weights[0], window.clone(), &mut plain);
+                    mean_of_rows(&weights[1], window, &mut guided);
+                    let guide = &self.guide[y * width..][..width];
+                    for ((p, product), &[_, mean, inverse]) in
+                        plain.iter_mut().zip(&mut guided).zip(guide)
+                    {
+                        let slope = (*product - mean * *p) * inverse;
+                        (*p, *product) = (slope, *p - slope * mean);
+                    }
+                    let row = i * width..(i + 1) * width;
+                    box_row(&plain, &mut lines[0][row.clone()], radius);
+                    box_row(&guided, &mut lines[1][row], radius);
+                }
+                for (i, row) in out.chunks_mut(width).enumerate() {
+                    let window = around(first + i..first + i + 1);
+                    let window = window.start - fitted.start..window.end - fitted.start;
+                    mean_of_rows(&lines[0], window.clone(), &mut plain);
+                    mean_of_rows(&lines[1], window, &mut guided);
+                    for ((value, &slope), &offset) in row.iter_mut().zip(&plain).zip(&guided) {
+                        *value = [slope, offset];
+                    }
+                }
+            });
+        model
     }
+}
+
+/// The mean over `2 * radius + 1` values around each one, fewer at the ends.
+fn box_row(row: &[f32], out: &mut [f32], radius: usize) {
+    let width = row.len();
+    let ends = radius.min(width);
+    for x in (0..ends).chain(ends.max(width - ends)..width) {
+        let window = &row[x.saturating_sub(radius)..(x + radius + 1).min(width)];
+        out[x] = window.iter().sum::<f32>() / window.len() as f32;
+    }
+    let side = 2 * radius + 1;
+    if width < side {
+        return;
+    }
+    let middle = &mut out[radius..width - radius];
+    middle.fill(0.0);
+    for shift in 0..side {
+        for (sum, value) in middle.iter_mut().zip(&row[shift..]) {
+            *sum += value;
+        }
+    }
+    middle.iter_mut().for_each(|sum| *sum /= side as f32);
+}
+
+fn mean_of_rows(plane: &[f32], rows: Range<usize>, out: &mut [f32]) {
+    let width = out.len();
+    let count = rows.len() as f32;
+    out.fill(0.0);
+    for y in rows {
+        for (sum, value) in out.iter_mut().zip(&plane[y * width..]) {
+            *sum += value;
+        }
+    }
+    out.iter_mut().for_each(|sum| *sum /= count);
+}
+
+/// The photo's noise: how much lightness varies inside a block (standard
+/// deviation) where the photo itself is smooth, at the lower quartile of
+/// blocks spread over the photo that are neither black nor clipped.
+fn pixel_noise(source: &MaskSource, linear: &[f32; 256], block: u32) -> f32 {
+    let (source_w, source_h) = source.dimensions();
+    let (columns, rows) = (source_w / block, source_h / block);
+    if block < 2 || columns == 0 || rows == 0 {
+        return 0.0;
+    }
+    let step = (columns.min(rows) / 200).max(1);
+    let count = (block * block) as f32;
+    let mut spread: Vec<f32> = (0..rows / step * (columns / step))
+        .into_par_iter()
+        .filter_map(|i| {
+            let (left, top) = (
+                i % (columns / step) * step * block,
+                i / (columns / step) * step * block,
+            );
+            let (mut sum, mut squares) = (0.0f32, 0.0f32);
+            for y in top..top + block {
+                for x in left..left + block {
+                    let l = lightness(source.rgb8(x, y).map(|c| linear[c as usize]));
+                    sum += l;
+                    squares += l * l;
+                }
+            }
+            let mean = sum / count;
+            (0.05..0.95)
+                .contains(&mean)
+                .then(|| (squares / count - mean * mean).max(0.0).sqrt())
+        })
+        .collect();
+    if spread.is_empty() {
+        return 0.0;
+    }
+    let quartile = spread.len() / 4;
+    *spread.select_nth_unstable_by(quartile, f32::total_cmp).1
 }
 
 /// Maps the mean linear colour of every block of the source through `map`.
@@ -543,13 +669,13 @@ pub fn generate_range_bitmap(
                             .then(|| area_mean(source, x as i32, y as i32))
                     }
                 })
-                .map(|rgb| RangeColor::from_oklab(sample_lab(rgb)))
+                .map(|rgb| RangeColor::sample(sample_lab(rgb)))
                 .collect();
             if samples.is_empty() {
                 return Some(mask);
             }
             let colors = grid.colors(source, &linear);
-            grid.model(|i| classify_color(&samples, *reach, colors[i]))
+            grid.model(|i| classify_color(&samples, *reach, &colors[i]))
         }
     };
 
@@ -557,7 +683,7 @@ pub fn generate_range_bitmap(
     let block = grid.block as f32;
     // How much of the guide is read from the photo itself: none where the mask
     // is no finer than the grid, all from twice as fine.
-    let detail = (to_source * block - 1.0).clamp(0.0, 1.0);
+    let detail = (to_source * block - 1.0).clamp(0.0, 1.0) * grid.clean;
     let place = transform(frame, (width, height), to_source, crop_offset);
     let map = output_to_source(&place, source_w, source_h);
     let (grid_w, grid_h) = (grid.width, grid.height);
