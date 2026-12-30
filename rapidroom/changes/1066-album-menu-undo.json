@@ -1,0 +1,14 @@
+{
+  "id": "album-menu-undo",
+  "title": "Undo for the album menu, and it works on all selected albums",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["CyberTimon", "yojen7"],
+  "source": "CyberTimon/RapidRAW",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/f555b4a1e415fa062058bb2b5208a19e8e855dc8"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Deleting, renaming or moving albums can be undone, also several at once.",
+  "notes": "Delete, rename, change icon, move and new album or group in the album menu are undo steps. An undone delete brings back the photos in their order, the icon, the group and the rules of a smart album; photos that were deleted in the meantime stay out. With several albums selected (Ctrl+click), delete, move and change icon act on all of them. The folder menu has Add to Library for a folder outside the library, and Find Duplicates is in the menus of library folders and albums. Our own delete confirmation, error messages, Lightroom relinking and older smart albums stay as they were."
+}

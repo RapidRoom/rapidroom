@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
 import { Invokes } from '../types/invokes';
 import { KeywordFlags, KeywordNode, LibraryRootInfo as LibraryRoot } from '../types/organize';
-import { FolderNode, ImageFlag } from '../types/library';
+import { AlbumItem, FolderNode, ImageFlag } from '../types/library';
 import { findAlbum, useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
@@ -65,7 +65,7 @@ interface UndoableOptions {
   movesFiles?: boolean;
   passesOn?: boolean;
   countGone?: LibraryChange['countGone'];
-  onError?: (err: unknown) => void;
+  onError?: (err: unknown) => unknown;
   /** Runs once the step is recorded, and after each undo and redo: a slow folder takes seconds. */
   refresh?: () => Promise<unknown>;
 }
@@ -112,7 +112,7 @@ export const undoable = async (
     await refresh?.();
     return true;
   } catch (err) {
-    onError(err);
+    await onError(err);
     return false;
   }
 };
@@ -202,6 +202,30 @@ export const removeFromAlbum = async (albumId: string, paths: string[]) => {
   );
 };
 
+interface RemovedAlbum {
+  parent: string | null;
+  item: AlbumItem;
+}
+
+const imagesIn = (item: AlbumItem): string[] =>
+  item.type === 'group' ? item.children.flatMap(imagesIn) : item.type === 'album' ? item.images : [];
+
+const withImages = (item: AlbumItem, left: Set<string>): AlbumItem => {
+  if (item.type === 'group') return { ...item, children: item.children.map((child) => withImages(child, left)) };
+  return item.type === 'album' ? { ...item, images: item.images.filter((path) => left.has(path)) } : item;
+};
+
+/** Without the photos that were deleted since. */
+const restoreAlbums = async (removed: RemovedAlbum[]) => {
+  const left = new Set(await photosLeft(removed.flatMap(({ item }) => imagesIn(item))));
+  await invoke(Invokes.AlbumRestore, {
+    items: removed.map(({ parent, item }) => ({ parent, item: withImages(item, left) })),
+  });
+};
+
+const isGroupGone = async (id: string | null) =>
+  id !== null && findAlbumItem(await refreshAlbumTree(), id)?.type !== 'group';
+
 export const createAlbum = async (
   parent: string | null,
   name: string,
@@ -209,17 +233,23 @@ export const createAlbum = async (
   rule?: string,
 ) => {
   let id: string | null = null;
-  let removed: unknown[] | null = null;
+  let removed: RemovedAlbum[] | null = null;
   await undoable(
     i18n.t('library.navigator.actions.create', { name }),
     async () => {
-      if (removed) await invoke(Invokes.AlbumRestore, { items: removed });
+      if (removed) await restoreAlbums(removed);
       else id = await invoke<string>(Invokes.AlbumCreate, { parent, name, kind, rule });
-      await refreshAlbums();
     },
     async () => {
-      removed = await invoke<unknown[]>(Invokes.AlbumDelete, { ids: [id] });
-      await refreshAlbums();
+      removed = await invoke<RemovedAlbum[]>(Invokes.AlbumDelete, { ids: [id] });
+    },
+    {
+      onError: async (err) => {
+        if (await isGroupGone(parent))
+          toast.error('Failed to create: The target group was removed. Choose another location and retry.');
+        else reportLibraryError(err);
+      },
+      refresh: refreshAlbums,
     },
   );
   return id;
@@ -240,24 +270,38 @@ export const editSmartAlbum = async (id: string, name: string, rule: string) => 
   );
 };
 
-const renameAlbum = async (id: string, name: string) => {
+const patchAlbum = (id: string, patch: Record<string, unknown>) => invoke(Invokes.AlbumUpdate, { id, patch });
+
+export const renameAlbum = async (id: string, name: string) => {
   const previous = findAlbumItem(useLibraryStore.getState().albumTree, id)?.name;
   if (previous === undefined || previous === name) return;
   await undoable(
     i18n.t('library.navigator.actions.rename', { name: previous }),
-    () => updateAlbum(id, { name }),
-    () => updateAlbum(id, { name: previous }),
+    () => patchAlbum(id, { name }),
+    () => patchAlbum(id, { name: previous }),
+    { refresh: refreshAlbums },
   );
 };
 
-const setAlbumIcon = async (id: string, icon: string | undefined) => {
-  const item = findAlbumItem(useLibraryStore.getState().albumTree, id);
-  if (!item || item.icon === icon) return;
-  const previous = item.icon ?? null;
+export const setAlbumIcon = async (ids: string[], icon: string | undefined) => {
+  const tree = useLibraryStore.getState().albumTree;
+  const items = ids
+    .map((id) => findAlbumItem(tree, id))
+    .filter((item) => item !== null)
+    .filter((item) => (item.icon ?? null) !== (icon ?? null));
+  if (items.length === 0) return;
   await undoable(
-    i18n.t('library.navigator.actions.changeIcon', { name: item.name }),
-    () => updateAlbum(id, { icon: icon ?? null }),
-    () => updateAlbum(id, { icon: previous }),
+    i18n.t('library.navigator.actions.changeIcon', { name: nameList(items.map((item) => item.name)) }),
+    async () => {
+      for (const { id } of items) await patchAlbum(id, { icon: icon ?? null });
+    },
+    async () => {
+      for (const item of items) await patchAlbum(item.id, { icon: item.icon ?? null });
+    },
+    {
+      onError: (err) => toast.error(i18n.t('contextMenus.toasts.failedChangeIcon', { err })),
+      refresh: refreshAlbums,
+    },
   );
 };
 
@@ -273,29 +317,41 @@ export const moveAlbums = async (ids: string[], parent: string | null) => {
   await undoable(
     i18n.t('library.navigator.actions.move', { name: nameList(moves.map((move) => move.name)) }),
     async () => {
-      for (const { id } of moves) await invoke(Invokes.AlbumUpdate, { id, patch: { parent } });
-      await refreshAlbums();
+      for (const { id } of moves) await patchAlbum(id, { parent });
     },
     async () => {
-      for (const { id, from } of moves) await invoke(Invokes.AlbumUpdate, { id, patch: { parent: from } });
-      await refreshAlbums();
+      for (const { id, from } of moves) await patchAlbum(id, { parent: from });
+    },
+    {
+      onError: async (err) =>
+        toast.error(
+          (await isGroupGone(parent))
+            ? i18n.t('contextMenus.toasts.failedMoveInvalid')
+            : i18n.t('contextMenus.toasts.failedMoveError', { err }),
+        ),
+      refresh: refreshAlbums,
     },
   );
 };
 
-const deleteAlbums = async (ids: string[]) => {
+export const deleteAlbums = async (ids: string[]) => {
   const tree = useLibraryStore.getState().albumTree;
-  const names = ids.map((id) => findAlbumItem(tree, id)?.name ?? '');
-  let removed: unknown[] = [];
-  await undoable(
-    i18n.t('library.navigator.actions.delete', { name: nameList(names) }),
+  const name = nameList(ids.map((id) => findAlbumItem(tree, id)?.name ?? ''));
+  let removed: RemovedAlbum[] = [];
+  const isDeleted = await undoable(
+    i18n.t('library.navigator.actions.delete', { name }),
     async () => {
-      removed = await invoke<unknown[]>(Invokes.AlbumDelete, { ids });
-      await refreshAlbums();
+      removed = await invoke<RemovedAlbum[]>(Invokes.AlbumDelete, { ids });
+      return removed.length > 0;
     },
-    () => invoke(Invokes.AlbumRestore, { items: removed }).then(() => refreshAlbums()),
-    { message: i18n.t('library.navigator.undo.deleted', { name: nameList(names) }) },
+    () => restoreAlbums(removed),
+    {
+      message: i18n.t('library.navigator.undo.deleted', { name }),
+      onError: (err) => toast.error(i18n.t('contextMenus.toasts.failedDelete', { err })),
+      refresh: refreshAlbums,
+    },
   );
+  if (!isDeleted) return;
   useNavigatorStore.setState((state) => ({
     selectedAlbumIds: state.selectedAlbumIds.filter((id) => !ids.includes(id)),
   }));
