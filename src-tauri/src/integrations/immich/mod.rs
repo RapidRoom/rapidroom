@@ -3,6 +3,7 @@ pub mod commands;
 mod config;
 mod files;
 mod media;
+mod rapidroom_capture_date;
 pub mod rapidroom_exports;
 pub(crate) mod registry;
 mod resolve;
