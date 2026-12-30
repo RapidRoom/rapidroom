@@ -33,7 +33,8 @@ pub(crate) use rapidroom_export_metadata::{
     PHOTOSHOP_BLOCK, build_minimal_export_xmp, is_keyword_copy,
 };
 
-const MAX_COPIED_EXIF_BYTES: usize = 48 * 1024;
+/// The limit of one value, so that a large private block doesn't end up in every export.
+const MAX_COPIED_EXIF_BYTES: usize = 1024 * 1024;
 
 fn copy_full_exif_from_source(
     metadata: &mut Metadata,
@@ -45,7 +46,6 @@ fn copy_full_exif_from_source(
     };
 
     let mut copied_any = false;
-    let mut remaining_bytes = MAX_COPIED_EXIF_BYTES;
     for ifd in source_metadata.get_ifds() {
         if ifd.get_generic_ifd_nr() != 0 {
             continue;
@@ -60,11 +60,10 @@ fn copy_full_exif_from_source(
                 || (crate::metadata::tiff_metadata::is_structural_tag(tag.as_u16())
                     && !is_resolution)
                 || privacy.should_skip_exif_tag(tag.as_u16())
-                || tag_bytes > remaining_bytes
+                || tag_bytes > MAX_COPIED_EXIF_BYTES
             {
                 continue;
             }
-            remaining_bytes -= tag_bytes;
             metadata.set_tag(tag.clone());
             copied_any = true;
         }

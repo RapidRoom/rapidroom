@@ -9,5 +9,5 @@
   "upstream_issues": ["CyberTimon/RapidRAW#2606"],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "With \"Keep metadata\" on, the layers and the colour profile inside a TIFF were copied into the metadata of the export. A JPEG from a layered TIFF did not open, although the export reported success, and a TIFF from a TIFF got the colour profile of the source. Both now stay out. Metadata that is too long for a JPEG is left out, longest value first."
+  "notes": "With \"Keep metadata\" on, the layers and the colour profile inside a TIFF were copied into the metadata of the export. A JPEG from a layered TIFF did not open, although the export reported success, and a TIFF from a TIFF got the colour profile of the source. Both now stay out, also the copy of the profile inside the Photoshop block. When the metadata is too long for a JPEG, the longest value is left out first, and long comments go before camera, lens, location and copyright. The other formats keep values up to 1 MB."
 }

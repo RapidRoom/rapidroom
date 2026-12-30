@@ -40,7 +40,8 @@ fn tiff_xmp(path: &Path) -> Result<Option<String>, Box<dyn std::error::Error>> {
     Ok(Some(packet.to_string()))
 }
 
-/// It is a structural tag upstream, but it holds the IPTC texts of the photo.
+/// It is a structural tag upstream, but it holds the IPTC texts of the photo. It can also hold the
+/// colour profile of the source, which some programs prefer to the profile of the export.
 pub fn copy_photoshop_block(
     metadata: &mut Metadata,
     source: &Metadata,
@@ -53,17 +54,53 @@ pub fn copy_photoshop_block(
                 .iter()
                 .find(|tag| tag.as_u16() == PHOTOSHOP_BLOCK)
         })
-        .filter(|tag| {
-            !privacy.should_skip_exif_tag(PHOTOSHOP_BLOCK)
-                && tag.value_as_u8_vec(&source.get_endian()).len() <= MAX_COPIED_EXIF_BYTES
-        });
-    if let Some(tag) = block {
-        metadata.set_tag(tag.clone());
+        .filter(|_| !privacy.should_skip_exif_tag(PHOTOSHOP_BLOCK))
+        .map(|tag| without_profile(&tag.value_as_u8_vec(&source.get_endian())))
+        .filter(|block| (1..=MAX_COPIED_EXIF_BYTES).contains(&block.len()));
+    let has_block = block.is_some();
+    if let Some(block) = block {
+        metadata.set_tag(ExifTag::UnknownINT8U(
+            block,
+            PHOTOSHOP_BLOCK,
+            ExifTagGroup::GENERIC,
+        ));
     }
-    block.is_some()
+    has_block
 }
 
-/// A longer block would break the JPEG, so the longest values are left out until it fits.
+/// The block is a list of `8BIM`, number, name, length and data. Number 1039 is a colour profile.
+fn without_profile(block: &[u8]) -> Vec<u8> {
+    let (mut kept, mut rest) = (Vec::new(), block);
+    while let Some(b"8BIM") = rest.get(..4) {
+        let name = rest.get(6).map_or(0, |&length| usize::from(length));
+        let data = 6 + (name + 2) / 2 * 2;
+        let Some(size) = rest.get(data..data + 4) else {
+            break;
+        };
+        let size = u32::from_be_bytes([size[0], size[1], size[2], size[3]]) as usize;
+        let end = (data + 4)
+            .saturating_add(size.next_multiple_of(2))
+            .min(rest.len());
+        if rest[4..6] != 1039u16.to_be_bytes() {
+            kept.extend_from_slice(&rest[..end]);
+        }
+        rest = &rest[end..];
+    }
+    kept.extend_from_slice(rest);
+    kept
+}
+
+/// Camera, lens, artist, copyright and location: these stay when a long comment has to go.
+fn is_key_detail(group: ExifTagGroup, tag: u16) -> bool {
+    group == ExifTagGroup::GPS
+        || matches!(
+            tag,
+            0x010F | 0x0110 | 0x013B | 0x8298 | 0xA432 | 0xA433 | 0xA434
+        )
+}
+
+/// A longer block would break the JPEG, so the longest values are left out until it fits. A key
+/// detail goes only when no other long value is left.
 pub fn fit_into_jpeg_segment(metadata: &mut Metadata) -> Result<(), String> {
     while metadata.encode().map_err(|e| e.to_string())?.len() > MAX_JPEG_EXIF_BYTES {
         let endian = metadata.get_endian();
@@ -80,7 +117,7 @@ pub fn fit_into_jpeg_segment(metadata: &mut Metadata) -> Result<(), String> {
                     size,
                 )
             })
-            .max_by_key(|(.., size)| *size)
+            .max_by_key(|&(group, _, tag, size)| (size > 1024 && !is_key_detail(group, tag), size))
             .ok_or("The metadata doesn't fit into a JPEG")?;
         log::warn!("Left metadata tag {tag:#06x} ({size} bytes) out of the JPEG: too long");
         metadata.get_ifd_mut(group, number).remove_tag(tag);

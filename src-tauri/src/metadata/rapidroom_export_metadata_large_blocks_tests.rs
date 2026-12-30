@@ -81,3 +81,89 @@ fn a_jpeg_leaves_out_the_longest_value_when_all_together_are_too_long() {
     let (_, tags) = exported(&photo, "png");
     assert!(tags.contains(&COMMENT) && tags.contains(&PHOTOSHOP_BLOCK));
 }
+
+/// A TIFF with camera, lens, direction of view and copyright, besides `comment`.
+fn detailed_tiff(comment: usize, copyright: usize) -> Photo {
+    let mut metadata = Metadata::new();
+    metadata.set_tag(ExifTag::Make("Sony".into()));
+    metadata.set_tag(ExifTag::UnknownINT8U(
+        vec![b'c'; comment],
+        COMMENT,
+        ExifTagGroup::GENERIC,
+    ));
+    metadata.set_tag(ExifTag::Copyright("m".repeat(copyright)));
+    metadata.set_tag(ExifTag::LensModel("24-200mm".into()));
+    metadata.set_tag(ExifTag::GPSImgDirection(vec![uR64 {
+        nominator: 90,
+        denominator: 1,
+    }]));
+    let image = DynamicImage::new_rgb8(16, 8);
+    let samples = crate::metadata::tiff_metadata::TiffSamples::Eight;
+    let bytes = crate::metadata::tiff_metadata::encode_tiff_with_metadata(
+        &image,
+        samples,
+        Some(&metadata),
+        None,
+        None,
+        None,
+    )
+    .unwrap();
+    Photo::new("detailed.tif", &bytes)
+}
+
+#[test]
+fn a_long_comment_pushes_out_no_camera_lens_place_or_copyright() {
+    const DETAILS: [u16; 4] = [0x010F, 0xA434, 0x0011, 0x8298];
+    let _rules = Rules::private(&[]);
+    for (comment, copyright, in_jpeg) in [
+        (49_000, 20, true),
+        (200_000, 20, false),
+        (30_000, 40_000, false),
+    ] {
+        let photo = detailed_tiff(comment, copyright);
+        for format in ["jpg", "png", "webp", "tif", "jxl"] {
+            let case = format!("{format}, comment {comment}, copyright {copyright}");
+            let (bytes, tags) = exported(&photo, format);
+            if format != "jxl" {
+                image::load_from_memory(&bytes).unwrap();
+            }
+            for detail in DETAILS {
+                assert!(tags.contains(&detail), "{case}: {detail:#06x}");
+            }
+            assert_eq!(
+                tags.contains(&COMMENT),
+                format != "jpg" || in_jpeg,
+                "{case}"
+            );
+        }
+    }
+}
+
+fn resource(number: u16, name: &str, data: &[u8]) -> Vec<u8> {
+    let mut resource = [&b"8BIM"[..], &number.to_be_bytes(), &[name.len() as u8]].concat();
+    resource.extend(name.as_bytes());
+    resource.resize(resource.len().next_multiple_of(2), 0);
+    resource.extend((data.len() as u32).to_be_bytes());
+    resource.extend(data);
+    resource.resize(resource.len().next_multiple_of(2), 0);
+    resource
+}
+
+#[test]
+fn the_photoshop_block_stays_in_without_the_profile_of_the_source() {
+    let _rules = Rules::private(&[]);
+    let before = resource(1028, "", &iptc("Beach"));
+    let after = resource(1005, "size", &[0, 72, 0, 1, 0]);
+    let profile = resource(1039, "icc", b"SOURCE PROFILE!");
+    let kept = [before.as_slice(), &after].concat();
+    let photo = photoshop_tiff(&[(PHOTOSHOP_BLOCK, [before, profile.clone(), after].concat())]);
+    for format in ["jpg", "png", "webp", "tif", "jxl"] {
+        exported(&photo, format);
+        let output = photo.path.with_file_name(format!("export.{format}"));
+        let exif = Metadata::new_from_path(&output).unwrap();
+        let block = exif.get_tag_by_hex(PHOTOSHOP_BLOCK, None).next().unwrap();
+        assert_eq!(block.value_as_u8_vec(&exif.get_endian()), kept, "{format}");
+    }
+    let photo = photoshop_tiff(&[(PHOTOSHOP_BLOCK, profile)]);
+    assert!(!exported(&photo, "tif").1.contains(&PHOTOSHOP_BLOCK));
+}
