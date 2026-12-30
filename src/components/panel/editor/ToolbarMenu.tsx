@@ -86,6 +86,9 @@ interface ToolbarMenuItemProps {
   onClick?(): void;
   onContextMenu?(e: React.MouseEvent<HTMLButtonElement>): void;
   onMouseEnter?(): void;
+  onMouseLeave?(): void;
+  onFocus?(): void;
+  onBlur?(): void;
   onKeyDown(e: React.KeyboardEvent<HTMLButtonElement>): void;
   tooltip?: string;
   wrap?: boolean;
@@ -100,6 +103,9 @@ export function ToolbarMenuItem({
   onClick,
   onContextMenu,
   onMouseEnter,
+  onMouseLeave,
+  onFocus,
+  onBlur,
   onKeyDown,
   tooltip,
   wrap,
@@ -123,6 +129,9 @@ export function ToolbarMenuItem({
       onClick={onClick}
       onContextMenu={onContextMenu}
       onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      onFocus={onFocus}
+      onBlur={onBlur}
       onKeyDown={onKeyDown}
       data-tooltip={tooltip}
     >
