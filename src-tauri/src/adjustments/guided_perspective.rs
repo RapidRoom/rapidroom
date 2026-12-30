@@ -391,6 +391,7 @@ pub fn strength_factor(percent: Option<f64>) -> f64 {
     percent.map_or(1.0, |p| (p / 100.0).clamp(0.0, 1.0))
 }
 
+#[cfg(test)]
 pub fn compute_guided_homography(
     lines: &[GuideLine],
     width: f64,
