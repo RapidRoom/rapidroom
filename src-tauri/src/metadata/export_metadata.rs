@@ -389,9 +389,7 @@ fn write_exif_metadata(
         metadata.set_tag(ExifTag::ResolutionUnit(vec![2u16]));
     }
 
-    if matches!(file_type, FileExtension::JPEG) {
-        fit_into_jpeg_segment(&mut metadata)?;
-    }
+    fit_metadata(&mut metadata, file_type)?;
     if let Err(e) = metadata.write_to_vec(image_bytes, file_type) {
         log::warn!("Failed to write metadata: {}", e);
     }
@@ -1346,15 +1344,14 @@ pub fn encode_converted_image(
                 .write_with_encoder(encoder)
                 .map_err(|e| format!("Failed to encode image: {}", e))?;
 
-            if let Some(metadata) = metadata
-                && let Err(e) = metadata.write_to_vec(
-                    &mut bytes,
-                    FileExtension::PNG {
-                        as_zTXt_chunk: true,
-                    },
-                )
-            {
-                log::warn!("Failed to write metadata: {}", e);
+            if let Some(mut metadata) = metadata {
+                let png = FileExtension::PNG {
+                    as_zTXt_chunk: true,
+                };
+                fit_metadata(&mut metadata, png)?;
+                if let Err(e) = metadata.write_to_vec(&mut bytes, png) {
+                    log::warn!("Failed to write metadata: {}", e);
+                }
             }
             Ok(bytes)
         }

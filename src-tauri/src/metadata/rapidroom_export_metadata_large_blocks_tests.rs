@@ -115,10 +115,11 @@ fn detailed_tiff(comment: usize, copyright: usize) -> Photo {
 fn a_long_comment_pushes_out_no_camera_lens_place_or_copyright() {
     const DETAILS: [u16; 4] = [0x010F, 0xA434, 0x0011, 0x8298];
     let _rules = Rules::private(&[]);
-    for (comment, copyright, in_jpeg) in [
-        (49_000, 20, true),
-        (200_000, 20, false),
-        (30_000, 40_000, false),
+    for (comment, copyright, left_out) in [
+        (49_000, 20, &[][..]),
+        (200_000, 20, &["jpg"]),
+        (30_000, 40_000, &["jpg"]),
+        (900_000, 20, &["jpg", "png"]),
     ] {
         let photo = detailed_tiff(comment, copyright);
         for format in ["jpg", "png", "webp", "tif", "jxl"] {
@@ -132,7 +133,7 @@ fn a_long_comment_pushes_out_no_camera_lens_place_or_copyright() {
             }
             assert_eq!(
                 tags.contains(&COMMENT),
-                format != "jpg" || in_jpeg,
+                !left_out.contains(&format),
                 "{case}"
             );
         }

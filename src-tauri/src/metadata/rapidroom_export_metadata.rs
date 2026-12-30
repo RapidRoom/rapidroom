@@ -16,6 +16,8 @@ pub const PHOTOSHOP_BLOCK: u16 = 0x8649;
 const IPTC_BLOCKS: [u16; 2] = [0x83BB, PHOTOSHOP_BLOCK];
 /// A JPEG segment is 65,535 bytes, with its own length and the `Exif` mark in it.
 const MAX_JPEG_EXIF_BYTES: usize = u16::MAX as usize - 2 - 6;
+/// A PNG holds the block as hex text, and Pillow refuses a PNG with more than 1 MB of text.
+const MAX_PNG_EXIF_BYTES: usize = 500_000;
 
 /// The `image` crate limits a TIFF tag to a 32nd of the size of the pixel data, which drops
 /// the whole packet of a small photo.
@@ -99,10 +101,15 @@ fn is_key_detail(group: ExifTagGroup, tag: u16) -> bool {
         )
 }
 
-/// A longer block would break the JPEG, so the longest values are left out until it fits. A key
-/// detail goes only when no other long value is left.
-pub fn fit_into_jpeg_segment(metadata: &mut Metadata) -> Result<(), String> {
-    while metadata.encode().map_err(|e| e.to_string())?.len() > MAX_JPEG_EXIF_BYTES {
+/// With a longer block the file would not open, so the longest values are left out until it fits.
+/// A key detail goes only when no other long value is left.
+pub fn fit_metadata(metadata: &mut Metadata, file_type: FileExtension) -> Result<(), String> {
+    let max_bytes = match file_type {
+        FileExtension::JPEG => MAX_JPEG_EXIF_BYTES,
+        FileExtension::PNG { .. } => MAX_PNG_EXIF_BYTES,
+        _ => return Ok(()),
+    };
+    while metadata.encode().map_err(|e| e.to_string())?.len() > max_bytes {
         let endian = metadata.get_endian();
         let (group, number, tag, size) = metadata
             .get_ifds()
@@ -118,8 +125,8 @@ pub fn fit_into_jpeg_segment(metadata: &mut Metadata) -> Result<(), String> {
                 )
             })
             .max_by_key(|&(group, _, tag, size)| (size > 1024 && !is_key_detail(group, tag), size))
-            .ok_or("The metadata doesn't fit into a JPEG")?;
-        log::warn!("Left metadata tag {tag:#06x} ({size} bytes) out of the JPEG: too long");
+            .ok_or("The metadata doesn't fit into the file")?;
+        log::warn!("Left metadata tag {tag:#06x} ({size} bytes) out of the file: too long");
         metadata.get_ifd_mut(group, number).remove_tag(tag);
     }
     Ok(())
