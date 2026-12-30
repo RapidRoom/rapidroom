@@ -1110,6 +1110,8 @@ rapidraw export /path/to/photos --output /path/to/output_dir --on-conflict overw
 
 `--on-conflict` accepts `keep-both` (adds `_1`, `_2`, …), `overwrite`, `overwrite-if-changed` (only re-renders when the edit, source file, export settings or RapidRAW version changed since the last export to that file) and `skip`. It defaults to `keep-both` when exporting to a directory and `overwrite` when `--output` is a file path.
 
+`rapidroom --help` lists every command and option and `rapidroom --version` prints the version; neither opens a window. An unknown option ends with exit code 2 instead of opening the app, and `--` ends the options, so that the file names after it may start with `-` (RapidRoom).
+
 For development, `rapidraw bench <image>` measures the image pipeline without opening the GUI. See [bench/README.md](bench/README.md).
 
 ## Companion Apps & Ecosystem

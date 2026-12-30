@@ -1,0 +1,13 @@
+{
+  "id": "cli-help-version",
+  "title": "`rapidroom --version` and `--help` print and end; unknown options no longer open the app",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "`--help`/`-h` and `--version`/`-V` answer before a window, profile folder or graphics device exists. An unknown option prints a hint and exits with code 2; options added by toolkits, session managers, AppImage and macOS stay ignored, `export` still ignores unknown options of its own, `--` ends the options, and an existing file whose name starts with `-` is opened. On Windows the release program has no console, so the text shows only when the output is redirected."
+}
