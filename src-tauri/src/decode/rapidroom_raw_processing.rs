@@ -377,10 +377,13 @@ pub(super) fn as_shot_white_balance_from_raw(raw_image: &RawImage) -> Option<Whi
     as_shot_color(raw_image).map(|(white_balance, _)| white_balance)
 }
 const SONY_WB_RGGB_LEVELS: u16 = 0x7313;
+const SONY_WB_CORRECTION: u16 = 0x7039;
 /// Sony's lossless M and S raws hold RGB the camera has already balanced, and
-/// rawler drops the gains the camera used. The raw IFD still lists them. Put
-/// them back and scale the samples to sensor values, so that the file gets the
-/// light and the colour matrix an L raw of the same scene gets.
+/// rawler drops the gains. The raw IFD still lists the as-shot gains and, as a
+/// correction, how they differ from the ones in the samples: the camera uses
+/// its auto white balance there, whatever the photographer has set. Put the
+/// as-shot gains back and scale the samples to sensor values, so that the file
+/// gets the light and the colour matrix an L raw of the same scene gets.
 pub(super) fn restore_sony_white_balance(
     raw_image: &mut RawImage,
     decoder: &dyn Decoder,
@@ -393,29 +396,41 @@ pub(super) fn restore_sony_white_balance(
     {
         return;
     }
-    let Some(levels) = decoder
+    let Some((levels, correction)) = decoder
         .ifd(source, &RawDecodeParams::default(), WellKnownIFD::Raw)
         .ok()
         .flatten()
         .and_then(|ifd| {
-            let value = &ifd.get_entry(SONY_WB_RGGB_LEVELS)?.value;
-            let level = |index| value.get_f32(index).ok().flatten().filter(|v| *v > 0.0);
-            Some([level(0)?, level(1)?, level(2)?, level(3)?])
+            let number = |tag: u16, index| {
+                let value = ifd.get_entry(tag)?.value.get_f32(index).ok().flatten();
+                value.filter(|v| v.is_finite() && *v > 0.0)
+            };
+            let level = |index| number(SONY_WB_RGGB_LEVELS, index);
+            let correction = |index| number(SONY_WB_CORRECTION, index).unwrap_or(1.0);
+            Some((
+                [level(0)?, level(1)?, level(2)?, level(3)?],
+                [correction(0), correction(1), correction(2)],
+            ))
         })
     else {
         return;
     };
-    apply_sony_white_balance(raw_image, levels);
+    apply_sony_white_balance(raw_image, levels, correction);
 }
-pub(super) fn apply_sony_white_balance(raw_image: &mut RawImage, [r, g1, g2, b]: [f32; 4]) {
+pub(super) fn apply_sony_white_balance(
+    raw_image: &mut RawImage,
+    [r, g1, g2, b]: [f32; 4],
+    correction: [f32; 3],
+) {
     let green = 0.5 * (g1 + g2);
     let gains = [r / green, 1.0, b / green];
     raw_image.wb_coeffs = [gains[0], gains[1], gains[2], f32::NAN];
-    // A white level raised by the gain divides the gain out of the samples.
+    // A white level raised by the applied gain divides it out of the samples.
     let black = &raw_image.blacklevel.levels;
-    for ((white, black), gain) in raw_image.whitelevel.0.iter_mut().zip(black).zip(gains) {
+    let applied = gains.into_iter().zip(correction).map(|(g, c)| g / c);
+    for ((white, black), applied) in raw_image.whitelevel.0.iter_mut().zip(black).zip(applied) {
         let black = black.as_f32();
-        *white = (black + (*white as f32 - black) * gain).round() as u32;
+        *white = (black + (*white as f32 - black) * applied).round() as u32;
     }
 }
 pub(super) fn wb_is_development_gain(raw_image: &RawImage) -> bool {

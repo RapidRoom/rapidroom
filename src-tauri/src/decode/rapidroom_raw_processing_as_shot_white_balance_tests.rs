@@ -106,14 +106,18 @@ fn sony_cfa_and_original_linear_sensor_coefficients_remain_available() {
 /// CC0 A7CR S sample: rawler's unity gains against the levels its raw IFD lists.
 #[test]
 fn sony_reduced_rgb_develops_like_the_sensor_data_it_came_from() {
+    // From an ILCE-7CR S raw shot at 5600 K; auto was 2814 1024 1024 1549.
     let levels = [2688.0, 1024.0, 1024.0, 1636.0];
+    let correction = [0.955_223_9, 1.0, 1.056_165_3];
     let gains = [levels[0] / 1024.0, 1.0, levels[3] / 1024.0];
     let mut sensor = sony_metadata(3, [gains[0], gains[1], gains[2], f32::NAN]);
-    sensor.data = RawImageData::Integer([900, 2000, 1100].repeat(4));
+    sensor.blacklevel = BlackLevel::new(&[512_u32; 3], 1, 1, 3);
+    sensor.data = RawImageData::Integer([1412, 2512, 1612].repeat(4));
     let mut balanced = sony_metadata(3, [1.0, 1.0, 1.0, f32::NAN]);
-    balanced.data = RawImageData::Integer([2363, 2000, 1757].repeat(4));
+    balanced.blacklevel = sensor.blacklevel.clone();
+    balanced.data = RawImageData::Integer([2985, 2512, 2176].repeat(4));
 
-    apply_sony_white_balance(&mut balanced, levels);
+    apply_sony_white_balance(&mut balanced, levels, correction);
 
     assert_eq!(
         as_shot_white_balance_from_raw(&balanced),
