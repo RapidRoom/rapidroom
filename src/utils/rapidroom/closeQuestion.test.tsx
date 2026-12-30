@@ -359,6 +359,26 @@ describe('while files are being written', () => {
     expect(closed).toEqual([false, true]);
   });
 
+  // Met in the built app: a click on Save, and the close request before saving had begun.
+  it('keeps the question when saving starts right after it, and closes once saved', async () => {
+    await setMerge({ isOpen: true, preview });
+    await requestClose();
+    await setMerge({ isSaving: true });
+    await passTime(20);
+    expect(isUp()).toBe(true);
+    expect(closed).toEqual([]);
+    await setMerge({ isSaved: true, isSaving: false });
+    await passTime(400);
+    expect(closed).toEqual([true]);
+
+    await setDenoise({ isOpen: true, targetPaths: ['/a.dng'], previewBase64: 'data:' });
+    await requestClose();
+    await setDenoise({ isSaving: true });
+    await setDenoise({ isSaved: true, isSaving: false });
+    await passTime(20);
+    expect(closed).toEqual([true, true]);
+  });
+
   it('asks nothing after a merge or a denoise that failed', async () => {
     await setMerge({ isOpen: true, isProcessing: true });
     await requestClose();

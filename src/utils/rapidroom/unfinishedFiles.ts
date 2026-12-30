@@ -7,6 +7,8 @@ import { askBeforeClose } from './closeQuestion';
 
 interface Work {
   isRunning(): boolean;
+  /** Whether the question asked about it still holds. Unless given, as long as it runs. */
+  goesOn?(): boolean;
   /** Called when the question is asked. The answer is read once the work is over: nothing is lost by closing then. */
   watch(): () => boolean;
   question(): string;
@@ -37,15 +39,20 @@ const mergeStage = () => stageOf(merge(), merge().preview !== null);
 const denoiseStage = () =>
   denoising().targetPaths.length > 1 ? null : stageOf(denoising(), denoising().previewBase64 !== null);
 
+/** Saving can start right after the question about an unsaved result was asked: that does not answer it. */
+const stillAt = (asked: Stage, now: Stage | null) => now === asked || (asked === 'unsaved' && now === 'saving');
+
 // A calculation that ends leaves a result to save, or an error to read: the window stays then.
 const mergeWork = (stage: Stage, question: () => string): Work => ({
   isRunning: () => mergeStage() === stage,
+  goesOn: () => stillAt(stage, mergeStage()),
   watch: () => () => !merge().isOpen || !!merge().isSaved,
   question,
   store: useUIStore,
 });
 const denoiseWork = (stage: Stage, question: () => string): Work => ({
   isRunning: () => denoiseStage() === stage,
+  goesOn: () => stillAt(stage, denoiseStage()),
   watch: () => () => !denoising().isOpen || !!denoising().isSaved,
   question,
   store: useUIStore,
@@ -118,14 +125,15 @@ const WORK: Array<Work> = [
 ];
 
 /** Resolves when the work is over, with whether the window may close then. */
-const ends = ({ isRunning, store, watch }: Work) => {
+const ends = ({ goesOn, isRunning, store, watch }: Work) => {
+  const stillRunning = goesOn ?? isRunning;
   const endedWell = watch();
   return new Promise<boolean>((resolve) => {
     const unsubscribe = store.subscribe(() => {
-      if (isRunning()) return;
+      if (stillRunning()) return;
       // Moves back to several folders follow each other: the next one has not started yet.
       setTimeout(() => {
-        if (isRunning()) return;
+        if (stillRunning()) return;
         unsubscribe();
         resolve(endedWell());
       });
