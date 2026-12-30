@@ -288,7 +288,9 @@ pub fn user_geometry_params(adjustments: &serde_json::Value) -> GeometryParams {
         .unwrap_or_default();
 
     let guided_strength = crate::adjustments::guided_perspective::strength_factor(
-        guided.and_then(|g| g.get("strength")).and_then(|v| v.as_f64()),
+        guided
+            .and_then(|g| g.get("strength"))
+            .and_then(|v| v.as_f64()),
     ) as f32;
 
     GeometryParams {

@@ -92,9 +92,8 @@ fn full_strength_is_the_old_result_to_the_last_bit() {
     for guides in [&lines[..2], &lines[2..], &lines[..3], &lines[..]] {
         let old = compute_guided_homography(guides, WIDTH, HEIGHT).unwrap();
         for percent in [None, Some(100.0), Some(250.0)] {
-            let new =
-                compute_guided_homography_at(guides, WIDTH, HEIGHT, strength_factor(percent))
-                    .unwrap();
+            let new = compute_guided_homography_at(guides, WIDTH, HEIGHT, strength_factor(percent))
+                .unwrap();
             assert_eq!(
                 old.forward_h.map(|row| row.map(f64::to_bits)),
                 new.forward_h.map(|row| row.map(f64::to_bits)),
@@ -122,7 +121,10 @@ fn less_strength_keeps_a_lean_and_a_level_picture() {
     assert!(none > 5.0, "{none}");
     assert!(ledge < 0.01, "{ledge}");
     let (half, ledge, _) = lean(0.5);
-    assert!((none * 0.35..none * 0.65).contains(&half), "{half} of {none}");
+    assert!(
+        (none * 0.35..none * 0.65).contains(&half),
+        "{half} of {none}"
+    );
     assert!(ledge < 0.01, "the ledge stays level: {ledge}");
     assert!(lean(1.0).0 < 0.01);
 }
