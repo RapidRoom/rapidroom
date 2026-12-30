@@ -765,7 +765,8 @@
         "photosGone": "{{action}}: fotona har flyttats eller tagits bort",
         "stuck": "Kan inte ångras just nu: {{action}}",
         "skip": "Hoppa över steget",
-        "forget": "Rensa ångra-steg"
+        "forget": "Rensa ångra-steg",
+        "tooLate": "Ångra utfördes inte eftersom åtgärden före tog för lång tid. Tryck på tangenten igen om du fortfarande vill ångra."
       }
     },
     "duplicates": {
@@ -778,7 +779,8 @@
       "moveByDate_other": "Flytta {{count}} foton till deras datummappar",
       "rename_one": "Byt namn på {{count}} foto",
       "rename_other": "Byt namn på {{count}} foton",
-      "taken": "Lämnas som det är, eftersom namnet är upptaget: {{names}}"
+      "taken": "Lämnas som det är, eftersom namnet är upptaget: {{names}}",
+      "stillRunning": "Ett annat namnbyte, en flytt eller en borttagning pågår fortfarande. Försök igen när det är klart"
     }
   },
   "lightroomWorkspace": {

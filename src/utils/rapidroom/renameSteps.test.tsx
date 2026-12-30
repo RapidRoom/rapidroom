@@ -6,6 +6,7 @@ import { toast } from 'react-toastify';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { editKeywords, useLibraryActions } from '../../hooks/useLibraryActions';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import { toggleKeyword } from '../../store/useOrganizeStore';
 import { reviewPaths, reviewViewId, useReviewStore } from '../../store/useReviewStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -27,6 +28,7 @@ import {
 } from '../libraryUndo';
 import type { LeftPhoto } from './leftPhotos';
 import { markGenerated, requestThumbnails } from '../thumbnails';
+import { moveWithEdits } from './moveWithEdits';
 import { namesNow } from './pendingValues';
 import { setLocation } from './photoLocations';
 import { renamePhotos, undoLastRename } from './renameSteps';
@@ -826,4 +828,100 @@ it('renamed and moved photos stay in the review results, also after undo', async
   expect(reviewPaths(reviewViewId('culling'))).toEqual(['/lib/2025/a', '/lib/2025/b']);
   await undoLibraryChange();
   expect(useReviewStore.getState().groups).toEqual(before);
+});
+
+/** A command that ends when `go` is called, also at the end of the test. */
+const held = (command: Invokes, result: () => unknown) => {
+  let go = () => {};
+  const ended = new Promise<void>((resolve) => (go = resolve));
+  onTestFinished(() => go());
+  mockCommand(command, () => ended.then(result));
+  return () => go();
+};
+
+// #990
+it('an undo that waited too long for a rename says that it was not carried out', async () => {
+  const go = held(Invokes.RenameFiles, () => moveOnDisk([{ from: '/p/a', to: '/p/x1' }]));
+  const running = rename({ a: 'x1' });
+  await later();
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  onTestFinished(() => clock.mockRestore());
+  const undone = undoLibraryChange();
+  clock.mockReturnValue(now + 20_000);
+  go();
+  await Promise.all([running, undone]);
+  expect(disk.get('/p/x1')).toBe('photo a');
+  expect(toast.info).toHaveBeenCalledWith('library.navigator.undo.tooLate', expect.anything());
+});
+
+it('a command that waits too long for a move names the move, not a save', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  let go = () => {};
+  const moving = moveWithEdits(
+    ['/p/b'],
+    () => new Promise<void>((resolve) => (go = resolve)),
+    () => ({}),
+  );
+  await vi.advanceTimersByTimeAsync(10);
+  const errors: string[] = [];
+  const undone = moveWithEdits(
+    ['/p/a', '/p/b'],
+    () => Promise.resolve(),
+    () => ({}),
+  ).catch((err) => errors.push(err.message));
+  await vi.advanceTimersByTimeAsync(31_000);
+  await undone;
+  expect(errors).toEqual(['library.renameSteps.stillRunning']);
+  go();
+  await vi.advanceTimersByTimeAsync(100);
+  await moving;
+});
+
+it('the shortcut for a keyword that the photo has takes it away, also when the photo is moved out of the folder', async () => {
+  const sent: Array<[string, unknown]> = [];
+  for (const command of [Invokes.AddKeywordsForPaths, Invokes.RemoveKeywordsForPaths])
+    mockCommand(command, (args) => void sent.push([command, args?.paths]));
+  useLibraryStore.setState(({ imageList }) => ({
+    imageList: imageList.map((image) => (image.path === '/p/a' ? { ...image, keywords: [['sea']] } : image)),
+  }));
+  let go = () => {};
+  const moving = moveWithEdits(
+    ['/p/a'],
+    () => new Promise<void>((resolve) => (go = resolve)),
+    () => ({ '/p/a': '/q/a' }),
+  );
+  await later();
+  const toggled = toggleKeyword(['sea'], ['/p/a']);
+  await later();
+  moveOnDisk([{ from: '/p/a', to: '/q/a' }]);
+  list();
+  useLibraryStore.setState(({ imageList }) => ({ imageList: imageList.filter(({ path }) => path !== '/q/a') }));
+  go();
+  await Promise.all([moving, toggled]);
+  expect(sent).toEqual([[Invokes.RemoveKeywordsForPaths, ['/q/a']]]);
+  await undoLibraryChange();
+  expect(sent.at(-1)).toEqual([Invokes.AddKeywordsForPaths, ['/q/a']]);
+});
+
+it.each([
+  ['keeps its date', '2026', { '/lib/2026/x': 'photo a' }],
+  ['has another date by then', '2027', { '/p/x': 'photo a' }],
+])('a move to date folders confirmed during a rename finds the photo that %s', async (_, date, expected) => {
+  Object.assign(dates, { a: '2026', x: date });
+  const go = held(Invokes.RenameFiles, () => moveOnDisk([{ from: '/p/a', to: '/p/x' }]));
+  await requestDateFolderMove(['/p/a'], async () => list(), vi.fn());
+  const running = rename({ a: 'x' });
+  await later();
+  const moved = useUIStore.getState().confirmModalState.onConfirm?.();
+  await later();
+  go();
+  await Promise.all([running, moved]);
+  expect(files()).toMatchObject(expected);
+  expect(vi.mocked(toast.error)).toHaveBeenCalledTimes(date === '2026' ? 0 : 1);
+  if (date !== '2026') return;
+  await undoLibraryChange();
+  await undoLibraryChange();
+  expect(files()).toMatchObject({ '/p/a': 'photo a' });
 });

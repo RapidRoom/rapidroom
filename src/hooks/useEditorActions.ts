@@ -1,7 +1,7 @@
 import { rememberAppliedStyleStack, rememberStyleSnapshot, styleSnapshot } from '../utils/appliedPreset';
 import { dropOverwrittenStyles } from '../utils/styleStack';
 import { pasteStyles, readStyles, stylesToPaste } from '../utils/rapidroom/pasteStyles';
-import { holdAction } from '../utils/rapidroom/pendingValues';
+import { holdAction, waitingActionsDone } from '../utils/rapidroom/pendingValues';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import {
   bufferEditorDraftDuringImport,
@@ -11,6 +11,7 @@ import {
   readSavedPhoto,
   waitForPendingEditorSaves,
 } from '../utils/editorAutosave';
+import { libraryMetadataWritesSaved } from '../utils/libraryMetadataWrites';
 import { readAfterPhotoWrites, waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureOpenImage } from '../utils/developDefaults';
@@ -159,7 +160,11 @@ export async function editorCloseGuard(
     cancelLabel: i18n.t('modals.confirm.cancel'),
   });
   const askAfterFailure = () => confirmClose(i18n.t('modals.unsavedClose.failed'), labels()).catch(() => false);
-  const allWritten = () => Promise.all([waitForPendingEditorSaves(), waitForPhotoWrites()]);
+  const allWritten = async () => {
+    // A rating given while a move runs is carried out after it.
+    await waitingActionsDone();
+    await Promise.all([libraryMetadataWritesSaved(), waitForPendingEditorSaves(), waitForPhotoWrites()]);
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     flushEditorDraft();

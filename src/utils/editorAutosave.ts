@@ -224,14 +224,16 @@ export const coversPhotos = (paths: string[]) => {
  * Before a command renames, moves or deletes photos or folders: finishes their saves and holds new ones back. The
  * release saves them under the path that `follow` gives, or drops them for null. RAW+JPEG pairs
  * and virtual copies go along with their photo. Without `paths`, all photos are held. Rejects when
- * a save hangs, for example on a lost share, so that the command fails with a message.
+ * a save hangs, for example on a lost share, or an earlier command takes long, so that the command fails with a message.
  */
 export async function holdEditorSaves(image: SelectedImage | null, paths?: string[]) {
   flushEditorDraftForImage(image);
-  const { settled, release } = holdPhotoWrites(paths ? coversPhotos(paths) : () => true, paths);
+  const { settled, isBehind, release } = holdPhotoWrites(paths ? coversPhotos(paths) : () => true, paths);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tooLong = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('Saving the latest edits is taking too long')), HOLD_WAIT_MS);
+    const message = () =>
+      isBehind() ? i18n.t('library.renameSteps.stillRunning') : 'Saving the latest edits is taking too long';
+    timer = setTimeout(() => reject(new Error(message())), HOLD_WAIT_MS);
   });
   try {
     await Promise.race([settled, tooLong]);

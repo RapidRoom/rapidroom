@@ -766,7 +766,8 @@
         "photosGone": "{{action}}: fotoğraflar taşınmış veya silinmiş",
         "stuck": "Şu anda geri alınamıyor: {{action}}",
         "skip": "Bu adımı atla",
-        "forget": "Geri alma adımlarını temizle"
+        "forget": "Geri alma adımlarını temizle",
+        "tooLate": "Önceki işlem çok uzun sürdüğü için geri alma yapılmadı. Hâlâ istiyorsanız tuşa yeniden basın."
       }
     },
     "renameSteps": {
@@ -776,7 +777,8 @@
       "moveByDate_other": "{{count}} fotoğrafı tarih klasörüne taşı",
       "rename_one": "{{count}} fotoğrafı yeniden adlandır",
       "rename_other": "{{count}} fotoğrafı yeniden adlandır",
-      "taken": "Ad kullanımda olduğu için değiştirilmedi: {{names}}"
+      "taken": "Ad kullanımda olduğu için değiştirilmedi: {{names}}",
+      "stillRunning": "Başka bir yeniden adlandırma, taşıma veya silme işlemi hâlâ sürüyor. Bittiğinde yeniden deneyin"
     }
   },
   "lightroomWorkspace": {

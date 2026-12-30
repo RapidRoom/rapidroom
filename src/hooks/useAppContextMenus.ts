@@ -36,6 +36,7 @@ import { useJpegMetadataReports } from './useJpegMetadataReports';
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photoStacks';
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
+import { copySaved } from '../utils/rapidroom/copySaved';
 import { pasteFiles } from '../utils/rapidroom/pasteFiles';
 import { requestDateFolderMove } from '../utils/dateFolderMoves';
 import { loadAlbumTree, refreshAlbumTree } from '../utils/albums';
@@ -1286,10 +1287,9 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       const handleDuplicate = async (sourcePath: string) => {
         try {
           await followProjectCopy([sourcePath], () =>
-            invoke(Invokes.DuplicateFile, {
-              path: sourcePath,
-              targetAlbumId: activeAlbumId || null,
-            }),
+            copySaved(sourcePath, (path) =>
+              invoke(Invokes.DuplicateFile, { path, targetAlbumId: activeAlbumId || null }),
+            ),
           );
           if (activeAlbumId) {
             await loadAlbumTree();
@@ -1444,10 +1444,9 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
       const handleCreateVirtualCopy = async (sourcePath: string) => {
         try {
-          await invoke(Invokes.CreateVirtualCopy, {
-            sourceVirtualPath: sourcePath,
-            targetAlbumId: activeAlbumId || null,
-          });
+          await copySaved(sourcePath, (sourceVirtualPath) =>
+            invoke(Invokes.CreateVirtualCopy, { sourceVirtualPath, targetAlbumId: activeAlbumId || null }),
+          );
 
           if (activeAlbumId) {
             await loadAlbumTree();

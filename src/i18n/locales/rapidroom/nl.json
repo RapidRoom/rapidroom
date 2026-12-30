@@ -768,7 +768,8 @@
         "photosGone": "{{action}}: de foto’s zijn verplaatst of verwijderd",
         "stuck": "Kan nu niet ongedaan worden gemaakt: {{action}}",
         "skip": "Deze stap overslaan",
-        "forget": "Stappen voor ongedaan maken wissen"
+        "forget": "Stappen voor ongedaan maken wissen",
+        "tooLate": "Ongedaan maken is niet uitgevoerd, omdat de actie ervoor te lang duurde. Druk nogmaals op de toets als je het nog steeds wilt."
       }
     },
     "renameSteps": {
@@ -778,7 +779,8 @@
       "moveByDate_other": "{{count}} foto's naar hun datummappen verplaatsen",
       "rename_one": "Naam van {{count}} foto wijzigen",
       "rename_other": "Naam van {{count}} foto's wijzigen",
-      "taken": "Ongewijzigd gelaten, omdat de naam al bestaat: {{names}}"
+      "taken": "Ongewijzigd gelaten, omdat de naam al bestaat: {{names}}",
+      "stillRunning": "Er wordt nog iets anders hernoemd, verplaatst of verwijderd. Probeer het opnieuw als dat klaar is"
     }
   },
   "lightroomWorkspace": {

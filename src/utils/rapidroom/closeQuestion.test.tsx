@@ -15,6 +15,8 @@ import { Invokes } from '../../types/invokes';
 import { INITIAL_ADJUSTMENTS } from '../adjustments';
 import { guardWindowClose, watchWindowClose } from '../windowClose';
 import { askBeforeClose, isAskingBeforeClose } from './closeQuestion';
+import { moveWithEdits } from './moveWithEdits';
+import { runWhenRead } from './pendingValues';
 import { unfinishedFilesCloseGuard } from './unfinishedFiles';
 
 type CloseHandler = (event: { preventDefault(): void }) => Promise<void>;
@@ -173,6 +175,30 @@ it('closes by itself once a slow save is done', async () => {
   expect(answers).toEqual([true]);
   expect(isUp()).toBe(false);
   await waitForPendingEditorSaves();
+});
+
+it('waits for a rating that a running move holds back', async () => {
+  let endMove = () => {};
+  const moving = moveWithEdits(
+    ['/p/a.raw'],
+    () => new Promise<void>((resolve) => (endMove = resolve)),
+    () => ({ '/p/a.raw': '/q/a.raw' }),
+  );
+  await passTime(10);
+  const rate = vi.fn();
+  expect(runWhenRead(['/p/a.raw'], (now) => rate(now('/p/a.raw')))).toBe(true);
+  await drawPage();
+  const answers: boolean[] = [];
+  await act(async () => void editorCloseGuard().then((a) => answers.push(a)));
+  await passTime(3020);
+  expect(document.body.textContent).toContain('still saving');
+  expect(answers).toEqual([]);
+
+  await act(async () => endMove());
+  await passTime(200);
+  await moving;
+  expect(rate).toHaveBeenCalledWith('/q/a.raw');
+  expect(answers).toEqual([true]);
 });
 
 it('stays when the save fails after all', async () => {

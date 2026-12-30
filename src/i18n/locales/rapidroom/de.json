@@ -753,7 +753,8 @@
         "photosGone": "{{action}}: Die Fotos wurden verschoben oder gelöscht",
         "stuck": "Lässt sich gerade nicht rückgängig machen: {{action}}",
         "skip": "Schritt überspringen",
-        "forget": "Rückgängig-Schritte löschen"
+        "forget": "Rückgängig-Schritte löschen",
+        "tooLate": "Rückgängig wurde nicht ausgeführt, weil die Aktion davor zu lange gedauert hat. Drücke die Taste noch einmal, wenn du es weiterhin möchtest."
       }
     },
     "renameSteps": {
@@ -763,7 +764,8 @@
       "moveByDate_other": "{{count}} Fotos in ihre Datumsordner verschieben",
       "rename_one": "{{count}} Foto umbenennen",
       "rename_other": "{{count}} Fotos umbenennen",
-      "taken": "Unverändert, weil der Name vergeben ist: {{names}}"
+      "taken": "Unverändert, weil der Name vergeben ist: {{names}}",
+      "stillRunning": "Ein anderes Umbenennen, Verschieben oder Löschen läuft noch. Versuche es noch einmal, wenn es fertig ist"
     }
   },
   "lightroomWorkspace": {

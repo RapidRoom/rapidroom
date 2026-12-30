@@ -7,7 +7,8 @@ import { useUIStore } from '../store/useUIStore';
 import { Invokes } from '../types/invokes';
 import { libraryMetadataWritesSaved } from './libraryMetadataWrites';
 import { whileUndoWaits } from './libraryUndo';
-import { moveByDate, recordDateMove, type DateMove } from './rapidroom/dateFolderSteps';
+import { moveByDate, planAgain, recordDateMove, type DateMove } from './rapidroom/dateFolderSteps';
+import { chosenSince } from './rapidroom/pendingValues';
 
 type SkippedReason =
   | { reason: 'folderNotMappable' }
@@ -57,6 +58,7 @@ export async function requestDateFolderMove(
   refreshAllFolderTrees: () => Promise<void>,
 ): Promise<void> {
   const { rootPaths: roots } = useLibraryStore.getState();
+  const now = chosenSince();
   try {
     const preview = await invoke<DateFolderMovePreview>(Invokes.PreviewDateFolderMoves, { paths, roots });
     if (preview.moves.length === 0 && preview.skipped.length === 0) {
@@ -80,8 +82,9 @@ export async function requestDateFolderMove(
                   await libraryMetadataWritesSaved();
                   let result: DateMove = { moved: {} };
                   await whileUndoWaits(async (at) => {
-                    result = await moveByDate(preview, roots);
-                    if (Object.keys(result.moved).length > 0) recordDateMove(preview, roots, result, at);
+                    const plan = await planAgain(preview, roots, now);
+                    result = await moveByDate(plan, roots);
+                    if (Object.keys(result.moved).length > 0) recordDateMove(plan, roots, result, at);
                     await refreshAlbumTree();
                     await refreshAllFolderTrees();
                     await refreshImageList();
