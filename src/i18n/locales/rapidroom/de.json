@@ -289,7 +289,18 @@
   },
   "editor": {
     "spots": {
+      "dust": "Staub",
+      "failed": "Staubsuche fehlgeschlagen: {{error}}",
+      "find": "Staub suchen",
+      "findTooltip": "Sucht Sensorstaub in glatten Flächen wie dem Himmel und legt für jeden Fleck eine Reparaturstelle an. Diese lassen sich wie eigene verschieben, skalieren oder löschen.",
+      "healSelected": "In ausgewählten Fotos reparieren",
+      "healSelectedTooltip": "Repariert diese Stellen an derselben Stelle des Sensors in den anderen ausgewählten Fotos dieser Kamera, aber nur, wo dort Staub sichtbar ist.",
+      "healedInOthers": "Reparierte Stellen: {{spots}}, geänderte Fotos: {{photos}}.",
+      "noneFound": "Kein Staub gefunden.",
+      "noneInOthers": "Keine dieser Stellen ist in den anderen Fotos sichtbar.",
+      "otherCamera": "Unverändert, da von einer anderen Kamera: {{photos}}.",
       "threshold": "Schwellenwert",
+      "tooOpen": "Staub ist erst ab etwa f/5,6 sichtbar. Dieses Foto hat eine offenere Blende oder keine Blendenangabe.",
       "visualize": "Flecken anzeigen",
       "visualizeTooltip": "Zeigt das Foto in Schwarz-Weiß, damit Sensorstaub auffällt. Nur eine Ansicht: Foto und Exporte ändern sich nicht."
     },

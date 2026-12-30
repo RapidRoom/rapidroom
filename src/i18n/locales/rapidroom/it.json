@@ -297,7 +297,18 @@
   },
   "editor": {
     "spots": {
+      "dust": "Polvere",
+      "failed": "Ricerca della polvere non riuscita: {{error}}",
+      "find": "Trova polvere",
+      "findTooltip": "Cerca la polvere sul sensore nelle aree uniformi come il cielo e aggiunge una correzione per ogni macchia. Spostale, ridimensionale o eliminale come le tue.",
+      "healSelected": "Correggi nelle foto selezionate",
+      "healSelectedTooltip": "Corregge queste macchie nello stesso punto del sensore nelle altre foto selezionate di questa fotocamera, ma solo dove la polvere è visibile.",
+      "healedInOthers": "Macchie corrette: {{spots}}, foto modificate: {{photos}}.",
+      "noneFound": "Nessuna polvere trovata.",
+      "noneInOthers": "Nessuna di queste macchie è visibile nelle altre foto.",
+      "otherCamera": "Lasciate invariate, di un’altra fotocamera: {{photos}}.",
       "threshold": "Soglia",
+      "tooOpen": "La polvere si vede solo da circa f/5,6. Questa foto ha un’apertura maggiore o non la indica.",
       "visualize": "Visualizza macchie",
       "visualizeTooltip": "Mostra la foto in bianco e nero per far risaltare la polvere sul sensore. È solo una vista: la foto e le esportazioni non cambiano."
     },

@@ -277,7 +277,18 @@
   },
   "editor": {
     "spots": {
+      "dust": "灰尘",
+      "failed": "无法查找灰尘：{{error}}",
+      "find": "查找灰尘",
+      "findTooltip": "在天空等平滑区域查找传感器灰尘，并为每个污点添加修复点。可以像自己创建的一样移动、调整大小或删除。",
+      "healSelected": "在所选照片中修复",
+      "healSelectedTooltip": "在此相机拍摄的其他所选照片中，修复传感器上相同位置的污点，但仅限灰尘确实可见之处。",
+      "healedInOthers": "已修复污点：{{spots}}，已更改照片：{{photos}}。",
+      "noneFound": "未找到灰尘。",
+      "noneInOthers": "这些污点在其他照片中都不可见。",
+      "otherCamera": "来自其他相机，未更改：{{photos}}。",
       "threshold": "阈值",
+      "tooOpen": "灰尘大约从 f/5.6 起才可见。此照片的光圈更大，或没有光圈信息。",
       "visualize": "显示污点",
       "visualizeTooltip": "以黑白方式显示照片，使传感器灰尘更明显。仅用于查看：照片和导出不会改变。"
     },

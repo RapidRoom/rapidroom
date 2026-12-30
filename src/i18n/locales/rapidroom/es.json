@@ -302,7 +302,18 @@
   },
   "editor": {
     "spots": {
+      "dust": "Polvo",
+      "failed": "No se pudo buscar polvo: {{error}}",
+      "find": "Buscar polvo",
+      "findTooltip": "Busca polvo del sensor en zonas lisas como el cielo y añade una corrección para cada mancha. Muévelas, cambia su tamaño o elimínalas como las tuyas.",
+      "healSelected": "Corregir en las fotos seleccionadas",
+      "healSelectedTooltip": "Corrige estas manchas en el mismo lugar del sensor en las demás fotos seleccionadas de esta cámara, pero solo donde se ve polvo.",
+      "healedInOthers": "Manchas corregidas: {{spots}}, fotos modificadas: {{photos}}.",
+      "noneFound": "No se encontró polvo.",
+      "noneInOthers": "Ninguna de estas manchas es visible en las demás fotos.",
+      "otherCamera": "Sin cambios, de otra cámara: {{photos}}.",
       "threshold": "Umbral",
+      "tooOpen": "El polvo solo se ve a partir de f/5,6 aproximadamente. Esta foto tiene una apertura mayor o no la indica.",
       "visualize": "Visualizar manchas",
       "visualizeTooltip": "Muestra la foto en blanco y negro para que destaque el polvo del sensor. Es solo una vista: la foto y las exportaciones no cambian."
     },

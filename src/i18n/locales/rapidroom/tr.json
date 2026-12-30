@@ -314,7 +314,18 @@
   },
   "editor": {
     "spots": {
+      "dust": "Toz",
+      "failed": "Toz aranamadı: {{error}}",
+      "find": "Tozu bul",
+      "findTooltip": "Gökyüzü gibi düz alanlarda sensör tozunu arar ve her leke için bir onarım noktası ekler. Bunları kendi noktalarınız gibi taşıyabilir, boyutlandırabilir veya silebilirsiniz.",
+      "healSelected": "Seçili fotoğraflarda onar",
+      "healSelectedTooltip": "Bu lekeleri, bu kamerayla çekilmiş diğer seçili fotoğraflarda sensörün aynı yerinde onarır; ancak yalnızca toz orada görünüyorsa.",
+      "healedInOthers": "Onarılan leke: {{spots}}, değişen fotoğraf: {{photos}}.",
+      "noneFound": "Toz bulunamadı.",
+      "noneInOthers": "Bu lekelerin hiçbiri diğer fotoğraflarda görünmüyor.",
+      "otherCamera": "Başka kameradan, değiştirilmedi: {{photos}}.",
       "threshold": "Eşik",
+      "tooOpen": "Toz ancak yaklaşık f/5,6 değerinden itibaren görünür. Bu fotoğrafın diyaframı daha açık veya belirtilmemiş.",
       "visualize": "Lekeleri göster",
       "visualizeTooltip": "Sensör tozu belli olsun diye fotoğrafı siyah beyaz gösterir. Yalnızca bir görünümdür: fotoğraf ve dışa aktarımlar değişmez."
     },

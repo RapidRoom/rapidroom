@@ -296,7 +296,18 @@
   },
   "editor": {
     "spots": {
+      "dust": "Stof",
+      "failed": "Zoeken naar stof mislukt: {{error}}",
+      "find": "Stof zoeken",
+      "findTooltip": "Zoekt sensorstof in egale delen zoals de lucht en voegt voor elke vlek een herstelplek toe. Verplaats, schaal of verwijder ze zoals je eigen plekken.",
+      "healSelected": "Herstellen in geselecteerde foto’s",
+      "healSelectedTooltip": "Herstelt deze vlekken op dezelfde plaats op de sensor in de andere geselecteerde foto’s van deze camera, maar alleen waar daar stof zichtbaar is.",
+      "healedInOthers": "Herstelde vlekken: {{spots}}, gewijzigde foto’s: {{photos}}.",
+      "noneFound": "Geen stof gevonden.",
+      "noneInOthers": "Geen van deze vlekken is zichtbaar in de andere foto’s.",
+      "otherCamera": "Ongewijzigd, van een andere camera: {{photos}}.",
       "threshold": "Drempel",
+      "tooOpen": "Stof is pas zichtbaar vanaf ongeveer f/5,6. Deze foto heeft een groter diafragma of vermeldt het niet.",
       "visualize": "Vlekken zichtbaar maken",
       "visualizeTooltip": "Toont de foto in zwart-wit zodat sensorstof opvalt. Alleen een weergave: de foto en exports veranderen niet."
     },

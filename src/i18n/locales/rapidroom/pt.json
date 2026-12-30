@@ -296,7 +296,18 @@
   },
   "editor": {
     "spots": {
+      "dust": "Poeira",
+      "failed": "Não foi possível procurar poeira: {{error}}",
+      "find": "Localizar poeira",
+      "findTooltip": "Procura poeira do sensor em áreas lisas, como o céu, e adiciona uma correção para cada mancha. Mova, redimensione ou exclua como as suas.",
+      "healSelected": "Corrigir nas fotos selecionadas",
+      "healSelectedTooltip": "Corrige estas manchas no mesmo lugar do sensor nas outras fotos selecionadas desta câmera, mas só onde a poeira é visível.",
+      "healedInOthers": "Manchas corrigidas: {{spots}}, fotos alteradas: {{photos}}.",
+      "noneFound": "Nenhuma poeira encontrada.",
+      "noneInOthers": "Nenhuma destas manchas é visível nas outras fotos.",
+      "otherCamera": "Sem alteração, de outra câmera: {{photos}}.",
       "threshold": "Limiar",
+      "tooOpen": "A poeira só aparece a partir de cerca de f/5,6. Esta foto tem uma abertura maior ou não a informa.",
       "visualize": "Visualizar manchas",
       "visualizeTooltip": "Mostra a foto em preto e branco para destacar a poeira do sensor. É apenas uma visualização: a foto e as exportações não mudam."
     },

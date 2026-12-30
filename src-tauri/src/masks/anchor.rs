@@ -734,6 +734,7 @@ pub fn anchored_boxes(
 
 #[path = "rapidroom_anchor.rs"]
 mod rapidroom_anchor;
+pub use rapidroom_anchor::Places;
 
 #[cfg(test)]
 #[path = "rapidroom_anchor_tests.rs"]

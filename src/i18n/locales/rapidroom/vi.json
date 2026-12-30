@@ -284,7 +284,18 @@
   },
   "editor": {
     "spots": {
+      "dust": "Bụi",
+      "failed": "Không thể tìm bụi: {{error}}",
+      "find": "Tìm bụi",
+      "findTooltip": "Tìm bụi cảm biến ở các vùng mịn như bầu trời và thêm một điểm chữa cho mỗi vết. Có thể di chuyển, đổi cỡ hoặc xóa như điểm của bạn.",
+      "healSelected": "Chữa trong ảnh đã chọn",
+      "healSelectedTooltip": "Chữa các vết này tại cùng vị trí trên cảm biến trong những ảnh đã chọn khác của máy ảnh này, nhưng chỉ ở nơi thấy rõ bụi.",
+      "healedInOthers": "Vết đã chữa: {{spots}}, ảnh đã thay đổi: {{photos}}.",
+      "noneFound": "Không tìm thấy bụi.",
+      "noneInOthers": "Không vết nào trong số này hiện rõ ở các ảnh khác.",
+      "otherCamera": "Giữ nguyên, từ máy ảnh khác: {{photos}}.",
       "threshold": "Ngưỡng",
+      "tooOpen": "Bụi chỉ hiện rõ từ khoảng f/5.6. Ảnh này có khẩu độ lớn hơn hoặc không ghi khẩu độ.",
       "visualize": "Hiện vết bẩn",
       "visualizeTooltip": "Hiển thị ảnh đen trắng để làm nổi bụi trên cảm biến. Chỉ là chế độ xem: ảnh và tệp xuất không thay đổi."
     },
