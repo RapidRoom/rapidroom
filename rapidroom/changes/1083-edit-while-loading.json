@@ -1,0 +1,13 @@
+{
+  "id": "edit-while-loading-1083",
+  "title": "Closing asks about an edit made while the photo loaded that could not be saved",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When a photo finished loading, the values on screen counted as saved, with any edit made during loading. If saving that edit failed (folder read-only or gone), closing the window lost it without a question. Now the values read from the file count as saved."
+}

@@ -114,7 +114,6 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
 
           const { width, height } = loadImageResult;
           setEditor({ originalSize: { width, height } });
-          const isSaved = isEditorDraftSaved(selectedImage.path);
 
           setEditor((state) => {
             if (state.selectedImage && state.selectedImage.path === selectedImage.path) {
@@ -135,10 +134,9 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
             }
             return state;
           });
-          // The ready transition takes the current recipe as the saved baseline, so save an edit
-          // made after the recipe loaded and before the decode finished, also a paste that was undone.
+          // An edit made after the recipe loaded and before the decode finished, also a paste that was undone.
           const loaded = useEditorStore.getState();
-          if (loaded.selectedImage?.path === selectedImage.path && !isSaved) {
+          if (loaded.selectedImage?.path === selectedImage.path && !isEditorDraftSaved(selectedImage.path)) {
             debouncedSave(selectedImage.path, loaded.adjustments);
           }
           notifyEmbeddedPreview(loadImageResult);

@@ -209,6 +209,62 @@ it.each([
   expect(disk.get(A)?.exposure).toBe(0.7);
 });
 
+const failSaves = () => {
+  const fail = () => after(writeMs, () => Promise.reject(new Error('read-only')));
+  mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, fail);
+  mockCommand(Invokes.SaveMetadataAndEditHistory, fail);
+};
+const close = async () => {
+  const ask = vi.fn(() => Promise.resolve(false));
+  let closes: boolean | undefined;
+  void editorCloseGuard(ask).then((answer) => (closes = answer));
+  await wait(1000);
+  return [closes, ask.mock.calls.length];
+};
+
+it.each([
+  ['while the photo decodes', 30],
+  ['after the photo has loaded', 1000],
+])('closing asks about an edit made %s that could not be saved, not about one taken back', async (_, ms) => {
+  disk.set(A, { ...INITIAL_ADJUSTMENTS, exposure: 0.1 });
+  await open(A, ms);
+  expect([shown(), !!useEditorStore.getState().selectedImage?.isReady]).toEqual([0.1, ms === 1000]);
+  failSaves();
+  await edit(0.7);
+  await wait(3000);
+  expect(await close()).toEqual([false, 1]);
+  expect(await close()).toEqual([false, 1]);
+  await act(async () => useEditorStore.getState().undo());
+  await wait(3000);
+  expect([shown(), await close()]).toEqual([0.1, [true, 0]]);
+});
+
+it('closing asks about a paste taken back while the photo decodes when that could not be saved', async () => {
+  disk.set(A, { ...INITIAL_ADJUSTMENTS, exposure: 0.1 });
+  await paste(0.3, [B], 0);
+  await open(A, 30);
+  await act(async () => actions.handlePasteAdjustments([A]));
+  await act(async () => useEditorStore.getState().undo());
+  expect([shown(), !!useEditorStore.getState().selectedImage?.isReady]).toEqual([0.1, false]);
+  failSaves();
+  await wait(3000);
+  expect(await close()).toEqual([false, 1]);
+});
+
+it('an edit made while the photo decodes is saved once, and so is its undo', async () => {
+  disk.set(A, { ...INITIAL_ADJUSTMENTS, exposure: 0.1 });
+  await open(A, 30);
+  await edit(0.7);
+  await wait(3000);
+  expect([shown(), disk.get(A)?.exposure, saves().length]).toEqual([0.7, 0.7, 1]);
+  await act(async () => useEditorStore.getState().undo());
+  await wait(3000);
+  expect([shown(), disk.get(A)?.exposure, saves().length]).toEqual([0.1, 0.1, 2]);
+  await open(B, 1000);
+  await open(A, 1000);
+  expect([await close(), saves().length]).toEqual([[true, 0], 2]);
+});
+
 it('a photo left while its write runs is not read afterwards', async () => {
   writeMs = 2000;
   await open(A, 1000);
