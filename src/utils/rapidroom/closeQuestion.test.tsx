@@ -310,10 +310,15 @@ describe('while files are being written', () => {
     expect(questions()).toBe(1);
     expect(document.body.textContent).toContain('An export is still running');
 
+    // A click also moves the focus to the button, and the next question must not leave it there.
+    button('Close anyway (unfinished files will be missing)').focus();
     await act(async () => button('Close anyway (unfinished files will be missing)').click());
-    await passTime(400);
+    await passTime(100);
+    expect(isUp()).toBe(false);
+    for (let step = 0; step < 5; step++) await passTime(100);
     expect(questions()).toBe(1);
     expect(document.body.textContent).toContain('could not be saved');
+    expect(document.activeElement).toBe(button('Cancel'));
     await requestClose();
     expect(closed).toEqual([false, false]);
     expect(document.body.textContent).toContain('could not be saved');

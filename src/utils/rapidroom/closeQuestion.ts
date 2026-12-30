@@ -36,6 +36,16 @@ export const showWindow = () => {
   }
 };
 
+const isDrawn = () => document.getElementById('confirm-modal-title') !== null;
+
+/** A question that still fades out would be reused, with the focus on the button that was just pressed. */
+const lastQuestionGone = async () => {
+  for (let waited = 0; waited < PAGE_DRAWS_WITHIN_MS; waited += 50) {
+    if (!isDrawn() || useUIStore.getState().confirmModalState.isOpen) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+};
+
 /** The system's dialog takes Enter as yes, so only for a page that cannot show its own question. */
 const askSystem = (message: string, options: CloseConfirmOptions) => {
   const { okLabel, cancelLabel } = options;
@@ -70,7 +80,7 @@ const askPage = (message: string, options: CloseConfirmOptions) =>
       if (!isUp()) finish(false);
     });
     const drawn = setTimeout(() => {
-      if (document.getElementById('confirm-modal-title')) return;
+      if (isDrawn()) return;
       // Nothing to click on the page: without this, the window could not be closed.
       finish(askSystem(message, options));
       withdraw();
@@ -94,6 +104,7 @@ export async function askBeforeClose(message: string, options: CloseConfirmOptio
   asking = true;
   showWindow();
   try {
+    await lastQuestionGone();
     return await askPage(message, options);
   } finally {
     asking = false;
