@@ -17,13 +17,12 @@ pub use rapidroom_preset_converter::convert_xmp_sidecar_to_preset;
 use rapidroom_preset_converter::*;
 pub(crate) use rapidroom_preset_converter::{
     BASIC_MAPPINGS, adobe_camera_raw_already_applied, compose_luma_curve_with_looks,
-    curve_points_as_f64, extract_namespaced_scalar, is_mapped_xmp_scalar, orient_normalized_point,
-    rapidroom_roundness_to_lightroom, rotate_point_clockwise, scales_lightroom_exposure_for_image,
+    curve_points_as_f64, evaluate_rapidraw_curve, extract_namespaced_scalar, is_mapped_xmp_scalar,
+    orient_normalized_point, rapidroom_roundness_to_lightroom, rotate_point_clockwise,
+    scales_lightroom_exposure_for_image,
 };
 #[cfg(test)]
-pub(crate) use rapidroom_preset_converter::{
-    MAX_RAPIDRAW_CURVE_POINTS, evaluate_rapidraw_curve, parse_xmp_attributes,
-};
+pub(crate) use rapidroom_preset_converter::{MAX_RAPIDRAW_CURVE_POINTS, parse_xmp_attributes};
 pub use rapidroom_preset_converter::{
     convert_xmp_sidecar_to_preset_for_image,
     convert_xmp_sidecar_to_preset_for_image_with_mask_report, lightroom_settings_not_transferred,

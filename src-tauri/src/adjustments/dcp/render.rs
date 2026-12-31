@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 use super::model::*;
 use crate::adjustments::lut_processing::Lut;
 use crate::decode::white_balance::{WhiteBalance, adaptation_log_gains, rgb_to_lms};
-use crate::library::rapidroom_preset_converter::evaluate_rapidraw_curve;
+use crate::library::preset_converter::evaluate_rapidraw_curve;
 use crate::render::color_space::{
     PRO_PHOTO_RGB, TransferCurve, WHITE_D50, WORKING, chromatic_adaptation, chromaticity_to_xyz,
 };
