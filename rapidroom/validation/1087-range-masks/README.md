@@ -71,3 +71,26 @@ A new colour mask with one sample, and a new luminance mask after its upper limi
 A new luminance mask opened in 2.9, which shows it with the old maths:
 
 ![](opened-in-2.9.jpg)
+
+## Perspective and distortion
+
+A range is selected in the photo before perspective, distortion and the lens's distortion, and
+the finished mask is moved with the photo. Before that change every step of those sliders read
+the whole photo again. Whole steps of the crop panel's preview in the app (33 MP, Intel GPU, one
+mask, 17 steps per drag, median and in brackets the slowest):
+
+| Drag       | No mask     | Old mask     | New mask, first version | New mask now |
+| ---------- | ----------- | ------------ | ----------------------- | ------------ |
+| Vertical   | 37 ms (89)  | 99 ms (152)  | 20 418 ms (21 923)      | 67 ms (176)  |
+| Distortion | 40 ms (155) | 116 ms (199) | 8 901 ms (21 556)       | 65 ms (99)   |
+
+The first version's steps piled up, so the picture came about 20 seconds after the drag had
+ended. One drag each, on a machine with other work running. Straighten redraws only when the drag
+ends. The editor and the export give the same mask bit for bit with perspective and distortion (a
+test on a drawn photo). The amount sliders for a lens's dark corners and colour fringes change the
+photo's colours, so each of their steps still reads the photo again; this was not measured.
+
+Without a mask and with a new one that brightens the leaves, first straightened, then with
+Vertical and distortion at 33:
+
+![](geometry.jpg)

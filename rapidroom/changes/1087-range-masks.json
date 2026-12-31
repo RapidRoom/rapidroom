@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": false,
   "highlight": "Colour masks take up to five samples (Shift+click) and one Refine slider; luminance masks have a brightness bar with a fade on each side. Both select more cleanly at high ISO.",
-  "notes": "New masks only: colour and luminance masks saved before keep their maths and their sliders. Lightroom's luminance ranges and colour ranges with point samples are imported; depth ranges and area samples are not. A new mask opened in 2.9 or earlier shows about the same range with the old maths. In video the new masks are softened but do not follow edges."
+  "notes": "New masks only: colour and luminance masks saved before keep their maths and their sliders. Lightroom's luminance ranges and colour ranges with point samples are imported; depth ranges and area samples are not. A new mask opened in 2.9 or earlier shows about the same range with the old maths; what is changed there with the old sliders has no effect back in 2.10. With perspective, distortion or lens corrections the range is selected in the photo before them and the mask is moved. In video the new masks are softened but do not follow edges. The handles of the brightness bar and the depth bar can be moved with the arrow keys."
 }

@@ -162,7 +162,7 @@ impl GeometryParams {
             lens_tca_enabled: self.lens_tca_enabled,
             lens_vignette_enabled: self.lens_vignette_enabled,
             lens: self.lens.clone(),
-            lens_tca_auto: self.lens_tca_auto.clone(),
+            lens_tca_auto: self.lens_tca_auto,
             decoded_lateral_ca: self.decoded_lateral_ca,
             ..Self::default()
         }

@@ -8,7 +8,7 @@ use crate::masks::generation::{
     MaskContent, SubMask, build_warped_image_for_masks, generate_sub_mask_bitmap,
 };
 use crate::masks::source::LazyMaskSource;
-use crate::render::geometry::get_geometry_params_from_json;
+use crate::render::geometry::{GeometryParams, get_geometry_params_from_json};
 
 /// A repeatable value in -1 to 1 for a pixel: the photo's noise.
 fn noise(x: u32, y: u32, channel: u32) -> f32 {
@@ -327,7 +327,9 @@ fn a_kept_selection_answers_only_for_itself() {
 /// The editor's and the export's picture of a photo with this geometry.
 fn moved(base: &Arc<DynamicImage>, adjustments: &Value, masks: &Value) -> [MaskSource; 2] {
     let params = get_geometry_params_from_json("x.arw", adjustments);
-    let lazy = |params| MaskSource::lazy(Arc::new(LazyMaskSource::new(base.clone(), true, params)));
+    let lazy = |params: &GeometryParams| {
+        MaskSource::lazy(Arc::new(LazyMaskSource::new(base.clone(), true, params)))
+    };
     let unwarped = Unwarped::new(lazy(&params.without_moves()), &params);
     let masks = crate::masks::generation::parse_mask_definitions(masks);
     let export = build_warped_image_for_masks(base, 1.0, true, "x.arw", adjustments, &masks);
