@@ -168,7 +168,13 @@ fn vanishing_point(
     (v, q)
 }
 
-fn primary_vertical(v: [f64; 3], q_opt: Option<[f64; 2]>, height: f64) -> Option<[[f64; 3]; 3]> {
+/// `strength` scales the keystone alone: the rotation that levels the guides stays whole.
+fn primary_vertical(
+    v: [f64; 3],
+    q_opt: Option<[f64; 2]>,
+    height: f64,
+    strength: f64,
+) -> Option<[[f64; 3]; 3]> {
     if let Some(q) = q_opt {
         let d = q[0].hypot(q[1]);
         if d <= 0.2 * height {
@@ -192,7 +198,7 @@ fn primary_vertical(v: [f64; 3], q_opt: Option<[f64; 2]>, height: f64) -> Option
         let p = [
             [1.0, 0.0, 0.0],
             [0.0, 1.0, 0.0],
-            [0.0, -1.0 / qy_prime, 1.0],
+            [0.0, -strength / qy_prime, 1.0],
         ];
         Some(matmul(&p, &r))
     } else {
@@ -207,7 +213,12 @@ fn primary_vertical(v: [f64; 3], q_opt: Option<[f64; 2]>, height: f64) -> Option
     }
 }
 
-fn primary_horizontal(v: [f64; 3], q_opt: Option<[f64; 2]>, width: f64) -> Option<[[f64; 3]; 3]> {
+fn primary_horizontal(
+    v: [f64; 3],
+    q_opt: Option<[f64; 2]>,
+    width: f64,
+    strength: f64,
+) -> Option<[[f64; 3]; 3]> {
     if let Some(q) = q_opt {
         let d = q[0].hypot(q[1]);
         if d <= 0.2 * width {
@@ -231,7 +242,7 @@ fn primary_horizontal(v: [f64; 3], q_opt: Option<[f64; 2]>, width: f64) -> Optio
         let p = [
             [1.0, 0.0, 0.0],
             [0.0, 1.0, 0.0],
-            [-1.0 / qx_prime, 0.0, 1.0],
+            [-strength / qx_prime, 0.0, 1.0],
         ];
         Some(matmul(&p, &r))
     } else {
@@ -246,7 +257,12 @@ fn primary_horizontal(v: [f64; 3], q_opt: Option<[f64; 2]>, width: f64) -> Optio
     }
 }
 
-fn secondary_two_horizontal(h_p: &[[f64; 3]; 3], v: [f64; 3], width: f64) -> Option<[[f64; 3]; 3]> {
+fn secondary_two_horizontal(
+    h_p: &[[f64; 3]; 3],
+    v: [f64; 3],
+    width: f64,
+    strength: f64,
+) -> Option<[[f64; 3]; 3]> {
     let vp = unit_norm(hom_mul(h_p, v));
     if vp[2].abs() >= EPS_INF {
         let qx = vp[0] / vp[2];
@@ -259,7 +275,7 @@ fn secondary_two_horizontal(h_p: &[[f64; 3]; 3], v: [f64; 3], width: f64) -> Opt
             return None;
         }
         let k = -qy / qx;
-        let keystone = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-1.0 / e, 0.0, 1.0]];
+        let keystone = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-strength / e, 0.0, 1.0]];
         let shear = [[1.0, 0.0, 0.0], [k, 1.0, 0.0], [0.0, 0.0, 1.0]];
         Some(matmul(&shear, &matmul(&keystone, h_p)))
     } else {
@@ -370,10 +386,27 @@ fn finalize_h(mut h: [[f64; 3]; 3], width: f64, height: f64) -> Option<[[f64; 3]
     Some(h)
 }
 
+/// Perspective Strength as the recipe stores it (percent, default 100) as a factor 0..=1.
+pub fn strength_factor(percent: Option<f64>) -> f64 {
+    percent.map_or(1.0, |p| (p / 100.0).clamp(0.0, 1.0))
+}
+
+#[cfg(test)]
 pub fn compute_guided_homography(
     lines: &[GuideLine],
     width: f64,
     height: f64,
+) -> Option<GuidedResult> {
+    compute_guided_homography_at(lines, width, height, 1.0)
+}
+
+/// Guided perspective with only `strength` (0..=1) of the converging lines made parallel; tall
+/// buildings then keep a natural lean. At 1 the arithmetic is the full correction's.
+pub fn compute_guided_homography_at(
+    lines: &[GuideLine],
+    width: f64,
+    height: f64,
+    strength: f64,
 ) -> Option<GuidedResult> {
     let (verts, hors) = filter_valid_lines(lines, width, height);
     if verts.len() + hors.len() < 2 {
@@ -400,17 +433,17 @@ pub fn compute_guided_homography(
 
     let h = if verts.len() == 2 {
         let (v, q) = v_vp.unwrap();
-        let mut hp = primary_vertical(v, q, height)?;
+        let mut hp = primary_vertical(v, q, height, strength)?;
         if hors.len() == 2 {
             let (vh, _) = h_vp.unwrap();
-            hp = secondary_two_horizontal(&hp, vh, width)?;
+            hp = secondary_two_horizontal(&hp, vh, width, strength)?;
         } else if hors.len() == 1 {
             hp = secondary_one_line(&hp, &hors[0], false, width, height);
         }
         hp
     } else if hors.len() == 2 {
         let (v, q) = h_vp.unwrap();
-        let mut hp = primary_horizontal(v, q, width)?;
+        let mut hp = primary_horizontal(v, q, width, strength)?;
         if verts.len() == 1 {
             hp = secondary_one_line(&hp, &verts[0], true, width, height);
         }
@@ -621,8 +654,9 @@ pub fn calculate_guided_perspective(
     lines: Vec<GuideLine>,
     width: f64,
     height: f64,
+    strength: Option<f64>,
 ) -> GuidedResultJson {
-    match compute_guided_homography(&lines, width, height) {
+    match compute_guided_homography_at(&lines, width, height, strength_factor(strength)) {
         Some(result) => GuidedResultJson {
             forward_h: flatten_row_major(&result.forward_h),
             crop: compute_max_inscribed_crop(&result.forward_h, width, height),

@@ -435,6 +435,9 @@
     "pasteSkippedLoading": "Nie wklejono do zdjęcia, które jeszcze się otwiera. Wklej ponownie, gdy się wczyta.",
     "toasts": {
       "embeddedPreview": "RapidRoom nie mógł zdekodować tego pliku RAW, więc widzisz i edytujesz osadzony podgląd JPEG z aparatu. Spodziewaj się niższej jakości i mniejszego zapasu do edycji niż w prawdziwym pliku RAW."
+    },
+    "guided": {
+      "strength": "Siła perspektywy"
     }
   },
   "errorBoundary": {

@@ -109,6 +109,7 @@ fn signature_of(params: crate::render::geometry::GeometryParams, adjustments: &V
             != Some(true)
         {
             object.insert("guided_lines".into(), json!([]));
+            object.remove("guided_strength");
         }
     }
     let crop =
@@ -646,6 +647,17 @@ mod framing_geometry_regression {
             signature(lens(), true, false)
         );
         assert_eq!(signature(None, false, true), signature(None, true, true));
+    }
+
+    #[test]
+    fn perspective_strength_without_guides_does_not_change_the_framing() {
+        let off = |strength: Value| {
+            geometry_signature(
+                "a.jpg",
+                &json!({"guidedPerspective":{"enabled":false,"lines":[],"strength":strength}}),
+            )
+        };
+        assert_eq!(off(json!(40)), off(Value::Null));
     }
 
     #[test]

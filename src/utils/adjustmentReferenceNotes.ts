@@ -191,7 +191,7 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
     'Keeps the framing of edits made before 2.9: the lens correction then never zooms out to show more of the photo. Leave alone.',
   'guidedPerspective.enabled': 'Turns guided perspective on. Compute lines with `calculate_guided_perspective` first.',
   'guidedPerspective.lines':
-    'Up to two vertical and two horizontal guides: `{id, type: "vertical" | "horizontal", p1: {x, y}, p2: {x, y}}`, 0–1.',
+    'Up to two vertical and two horizontal guides: `{id, type: "vertical" | "horizontal", p1: {x, y}, p2: {x, y}}`, 0–1. Next to it, `guidedPerspective.strength` (0 to 100, 100 when left out) is Perspective Strength: how far converging lines are made parallel; 0 only levels the picture.',
   'guidedPerspective.autoCrop': 'Crop away the empty corners after the correction.',
   masks: 'Mask containers; see [Masks](#masks). Replacing the array replaces every mask.',
   aiPatches: 'Generative edits made in the GUI. Leave alone.',

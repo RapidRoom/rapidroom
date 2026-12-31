@@ -632,7 +632,11 @@ fn guided_perspective_schema() -> Value {
         "properties": {
             "enabled": { "type": "boolean" },
             "lines": guide_lines_schema(0),
-            "autoCrop": { "type": "boolean" }
+            "autoCrop": { "type": "boolean" },
+            "strength": {
+                "type": "number", "minimum": 0, "maximum": 100, "default": 100,
+                "description": "Perspective Strength: how far converging lines are made parallel. 0 only straightens."
+            }
         }
     })
 }
@@ -1208,7 +1212,7 @@ fn validate_guided_perspective(value: &Value) -> Result<(), String> {
     validate_nested_keys(
         object,
         "guidedPerspective",
-        &["enabled", "lines", "autoCrop"],
+        &["enabled", "lines", "autoCrop", "strength"],
     )?;
     for key in ["enabled", "autoCrop"] {
         if let Some(value) = object.get(key)
@@ -1218,6 +1222,11 @@ fn validate_guided_perspective(value: &Value) -> Result<(), String> {
                 "adjustment guidedPerspective.{key} must be a boolean"
             ));
         }
+    }
+    if let Some(value) = object.get("strength")
+        && !value.as_f64().is_some_and(|v| (0.0..=100.0).contains(&v))
+    {
+        return Err("adjustment guidedPerspective.strength must be from 0 to 100".to_string());
     }
     if let Some(lines) = object.get("lines") {
         validate_guided_lines(lines, 0)?;

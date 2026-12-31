@@ -440,6 +440,9 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom žiūryklė"
+    },
+    "guided": {
+      "strength": "Perspektyvos stiprumas"
     }
   },
   "errorBoundary": {

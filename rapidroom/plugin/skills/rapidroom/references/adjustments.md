@@ -379,11 +379,11 @@ The raw-photo GUI presets write the following absolute `whiteBalance` values and
 
 ### Guided Perspective
 
-| Key                          | Type    | Default | Slider range | Step | Masks | Notes                                                                                                                |
-| ---------------------------- | ------- | ------- | ------------ | ---- | ----- | -------------------------------------------------------------------------------------------------------------------- |
-| `guidedPerspective.enabled`  | boolean | `false` |              |      |       | Turns guided perspective on. Compute lines with `calculate_guided_perspective` first.                                |
-| `guidedPerspective.lines`    | array   | `[]`    |              |      |       | Up to two vertical and two horizontal guides: `{id, type: "vertical" \| "horizontal", p1: {x, y}, p2: {x, y}}`, 0–1. |
-| `guidedPerspective.autoCrop` | boolean | `true`  |              |      |       | Crop away the empty corners after the correction.                                                                    |
+| Key                          | Type    | Default | Slider range | Step | Masks | Notes                                                                                                                                                                                                                                                                                       |
+| ---------------------------- | ------- | ------- | ------------ | ---- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `guidedPerspective.enabled`  | boolean | `false` |              |      |       | Turns guided perspective on. Compute lines with `calculate_guided_perspective` first.                                                                                                                                                                                                       |
+| `guidedPerspective.lines`    | array   | `[]`    |              |      |       | Up to two vertical and two horizontal guides: `{id, type: "vertical" \| "horizontal", p1: {x, y}, p2: {x, y}}`, 0–1. Next to it, `guidedPerspective.strength` (0 to 100, 100 when left out) is Perspective Strength: how far converging lines are made parallel; 0 only levels the picture. |
+| `guidedPerspective.autoCrop` | boolean | `true`  |              |      |       | Crop away the empty corners after the correction.                                                                                                                                                                                                                                           |
 
 ## Other keys
 

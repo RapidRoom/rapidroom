@@ -414,6 +414,9 @@
     "pasteSkippedLoading": "Chưa dán vào ảnh đang mở dở. Hãy dán lại khi ảnh đã tải xong.",
     "toasts": {
       "embeddedPreview": "RapidRoom không giải mã được tệp RAW này, nên bạn đang xem và chỉnh ảnh JPEG xem trước nằm trong tệp. Chất lượng sẽ thấp hơn và ít dư địa chỉnh hơn RAW thật."
+    },
+    "guided": {
+      "strength": "Mức chỉnh phối cảnh"
     }
   },
   "errorBoundary": {

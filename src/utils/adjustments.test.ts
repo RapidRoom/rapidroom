@@ -247,3 +247,11 @@ describe('pastePatch with curves', () => {
     expect(Object.keys(patch)).not.toContain('curveMode');
   });
 });
+
+describe('Perspective Strength', () => {
+  it('survives loading, and an edit from before it gets no new key', () => {
+    const guided = { enabled: true, lines: [], autoCrop: true };
+    expect(normalize({ guidedPerspective: { ...guided, strength: 40 } }).guidedPerspective.strength).toBe(40);
+    expect(normalize({ guidedPerspective: guided }).guidedPerspective).not.toHaveProperty('strength');
+  });
+});

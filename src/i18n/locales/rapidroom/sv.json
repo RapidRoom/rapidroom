@@ -431,6 +431,9 @@
     "pasteSkippedLoading": "Inget klistrades in i fotot som fortfarande öppnas. Klistra in igen när det har lästs in.",
     "toasts": {
       "embeddedPreview": "RapidRoom kunde inte avkoda den här RAW-filen, så du ser och redigerar kamerans inbäddade JPEG-förhandsvisning. Räkna med lägre kvalitet och mindre redigeringsmarginal än med en riktig RAW-bild."
+    },
+    "guided": {
+      "strength": "Perspektivstyrka"
     }
   },
   "errorBoundary": {
