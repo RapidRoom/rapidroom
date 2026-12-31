@@ -168,3 +168,72 @@ fn the_catalog_and_the_library_read_the_date_of_an_avchd_clip() {
     let named = name_date_or_legacy(&clip);
     assert_eq!(named.to_rfc3339(), "2024-05-03T00:00:01+09:00");
 }
+
+/// A photo that 2.9 put into the folder of this computer's day, imported again.
+#[test]
+fn a_photo_in_the_folder_of_the_local_day_is_not_imported_again() {
+    use crate::library::file_transfer::{copy_bytes, hash_file};
+    use crate::library::import_index::{ImportIndex, check_already_imported_in, head_hash};
+    use crate::library::rapidroom_import_batch::{ImportStep, run_import_batch};
+    if !is_in_hawaii("a_photo_in_the_folder_of_the_local_day_is_not_imported_again") {
+        return;
+    }
+    for (zone, card_dialog, with_index) in [
+        (Some("+09:00"), false, true),
+        (None, false, true),
+        (Some("+09:00"), true, true),
+        (Some("+09:00"), true, false),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let card = dir.path().join("card");
+        let library = dir.path().join("library");
+        fs::create_dir(&card).unwrap();
+        let source = photo(&card, "DSC00001.jpg", "2025:11:26 08:00:05", zone);
+        let old = library.join(if zone.is_some() {
+            "2025-11-25"
+        } else {
+            "2025-11-26"
+        });
+        fs::create_dir_all(&old).unwrap();
+        let archived = old.join("DSC00001.jpg");
+        fs::copy(&source, &archived).unwrap();
+        let index = ImportIndex::open(&dir.path().join("index.db")).unwrap();
+        let (head, full) = (head_hash(&source).unwrap(), hash_file(&source).unwrap());
+        let size = fs::metadata(&source).unwrap().len();
+        index
+            .record(size, &head, &full, "DSC00001.jpg", &archived)
+            .unwrap();
+
+        let sources = [source.clone()];
+        let checks = check_already_imported_in(&index, &sources, Some(&library));
+        assert!(checks[0].archived_as.is_some(), "the card dialog knows it");
+
+        let summary = run_import_batch(
+            &[source.to_string_lossy().into_owned()],
+            &library.to_string_lossy(),
+            &ImportSettings {
+                filename_template: "{original_filename}".into(),
+                organize_by_date: true,
+                date_folder_format: "YYYY-MM-DD".into(),
+                delete_after_import: false,
+            },
+            card_dialog.then_some(card.as_path()),
+            card_dialog,
+            &mut ImportStep {
+                index: with_index.then_some(&index),
+                copy: &mut copy_bytes,
+                trash: &mut |_| Ok(()),
+                in_library: false,
+            },
+            &mut |_, _| {},
+        );
+        let twice = library.join("2025-11-26/DSC00001.jpg").exists() && archived.exists();
+        let again = zone.is_some() && !with_index;
+        assert_eq!(
+            summary.completed == 1,
+            again,
+            "{zone:?} {card_dialog} {with_index}"
+        );
+        assert_eq!(twice && zone.is_some(), again);
+    }
+}

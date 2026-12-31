@@ -43,6 +43,7 @@ pub mod rapidroom_lightroom_curves;
 pub(crate) mod rapidroom_moved_photos;
 pub mod rapidroom_thumbnail_order;
 pub mod rapidroom_thumbnails;
+pub(crate) mod rapidroom_unfinished_copies;
 pub mod rapidroom_write_batch;
 pub mod sidecars;
 pub mod starter_presets;
