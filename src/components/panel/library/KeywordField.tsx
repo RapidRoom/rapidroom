@@ -69,8 +69,15 @@ const KeywordField = forwardRef<KeywordFieldHandle, KeywordFieldProps>(function 
   const choices = useMemo<Array<Choice>>(() => {
     const typed = parseKeyword(current);
     if (typed.length === 0) return [];
+    const leaf = keywordLeaf(typed);
     const matches = matchKeywords(flatKeywords, current, MAX_MATCHES).map((keyword) => ({
-      path: keyword.path,
+      path:
+        // Small letters are how names are searched, so only typed capitals change the spelling.
+        keyword.count === 0 &&
+        leaf !== leaf.toLocaleLowerCase() &&
+        keywordLeaf(keyword.path).toLocaleLowerCase() === leaf.toLocaleLowerCase()
+          ? [...keyword.path.slice(0, -1), leaf]
+          : keyword.path,
       created: false,
     }));
     const typedKey = keywordKey(typed).toLocaleLowerCase();

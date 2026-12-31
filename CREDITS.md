@@ -22,6 +22,8 @@ Folders with numbers in their names are sorted as numbers (issue #1039) with [Sh
 
 The Curves grid and reference lines on the light theme (issue #1041) use [WilliamGiorno's change](https://github.com/CyberTimon/RapidRAW/commit/aded5ad68be233c6829453b4d6d742c389cb7de6), an upstream pull request that was still open.
 
+A keyword that no photo has any more takes the capitals it is typed with (issue #1096) with [Shiktary's change](https://github.com/CyberTimon/RapidRAW/commit/0c6dffc40df2ee3aab266a2390c574a6dbe4fd6a), an upstream pull request that was still open.
+
 ## Upstream
 
 - **[RapidRAW](https://github.com/CyberTimon/RapidRAW)** by Timon Käch ([@CyberTimon](https://github.com/CyberTimon)) and its contributors. This is the base of everything here.
