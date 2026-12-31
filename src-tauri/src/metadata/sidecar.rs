@@ -772,7 +772,9 @@ where
 
     let exif_map = if is_video_file(path) {
         crate::video::ffmpeg::probe(source_path)
-            .map(|info| info.as_exif())
+            .map(|info| {
+                crate::library::rapidroom_card_clips::with_camera_date(source_path, info.as_exif())
+            })
             .unwrap_or_default()
     } else {
         crate::metadata::exif_processing::read_exif_data_in(path, file_bytes)

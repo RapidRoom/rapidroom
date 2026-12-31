@@ -6,7 +6,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use chrono::{DateTime, FixedOffset, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, FixedOffset, Local, NaiveDate, TimeZone};
 use regex::Regex;
 
 /// Photos (and most cameras' clips) are in `DCIM`. Sony writes XAVC clips to `M4ROOT/CLIP`, AVCHD
@@ -61,27 +61,54 @@ pub async fn count_card_proxies(root: String) -> Result<usize, String> {
         .map_err(|e| e.to_string())
 }
 
-/// When a clip was recorded: from Sony's `.XML` next to it, the AVCHD stream or the container.
-/// Without any of these, the time the camera finished the file, never the time of the copy.
-pub(crate) fn clip_capture_time(clip: &Path) -> Option<DateTime<Utc>> {
-    let is_stream = clip
-        .extension()
+/// The date a camera wrote next to a clip or into its stream: from Sony's `.XML`, or AVCHD. Both hold
+/// the camera's clock with its time zone, which the container of the clip does not.
+fn camera_date(clip: &Path) -> Option<DateTime<FixedOffset>> {
+    sony_xml_date(clip).or_else(|| is_avchd(clip).then(|| avchd_date(clip)).flatten())
+}
+
+fn is_avchd(clip: &Path) -> bool {
+    clip.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| {
             ["mts", "m2ts"]
                 .iter()
                 .any(|e| e.eq_ignore_ascii_case(extension))
-        });
-    sony_xml_date(clip)
-        .or_else(|| {
-            if is_stream {
-                avchd_date(clip)
-            } else {
-                crate::video::metadata::captured_at(clip)
-            }
         })
-        .map(|date| date.with_timezone(&Utc))
-        .or_else(|| Some(fs::metadata(clip).ok()?.modified().ok()?.into()))
+}
+
+/// When a clip was recorded, on the clock of the camera. A container often holds UTC only: nothing
+/// says where the camera was, so that is shown on the clock of this computer. Without any date, the
+/// time the camera finished the file, never the time of the copy.
+pub(crate) fn clip_capture_time(clip: &Path) -> Option<DateTime<FixedOffset>> {
+    camera_date(clip)
+        .or_else(|| {
+            (!is_avchd(clip))
+                .then(|| crate::video::metadata::captured_at(clip))
+                .flatten()
+        })
+        .or_else(|| {
+            let finished = fs::metadata(clip).ok()?.modified().ok()?;
+            Some(DateTime::<Local>::from(finished).fixed_offset())
+        })
+}
+
+/// Gives a clip in the library the date its import used, so that "Move to Date Folders", a rename and
+/// the library agree with the import.
+pub(crate) fn with_camera_date(
+    clip: &Path,
+    mut exif: HashMap<String, String>,
+) -> HashMap<String, String> {
+    if let Some(date) = camera_date(clip) {
+        let entries = [
+            ("DateTimeOriginal", "%Y:%m:%d %H:%M:%S"),
+            ("OffsetTimeOriginal", "%:z"),
+        ];
+        exif.extend(
+            entries.map(|(key, format)| (key.to_string(), date.format(format).to_string())),
+        );
+    }
+    exif
 }
 
 fn read_start(path: &Path, limit: u64) -> Option<Vec<u8>> {

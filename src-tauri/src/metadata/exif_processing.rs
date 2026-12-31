@@ -26,12 +26,13 @@ use rawler::lens::LensDescription;
 mod rapidroom_exif_processing;
 use rapidroom_exif_processing::*;
 pub(crate) use rapidroom_exif_processing::{
-    creation_datetime_with_offset, read_exif_data_in, read_exif_in, read_exposure_settings_in,
-    read_raw_metadata_in, read_source_exif_for_query, sony_correction_metadata_in,
+    creation_datetime_with_offset, on_camera_clock, read_exif_data_in, read_exif_in,
+    read_exposure_settings_in, read_raw_metadata_in, read_source_exif_for_query,
+    sony_correction_metadata_in,
 };
 pub use rapidroom_exif_processing::{
     parse_capture_offset, read_exif_for_query, read_rrexif_sidecar_read_only,
-    recorded_capture_offset, resolve_rating, try_embedded_rating,
+    recorded_capture_offset, resolve_rating, try_embedded_rating, try_get_exif_creation_date,
 };
 #[cfg(test)]
 pub use rapidroom_exif_processing::{
@@ -91,26 +92,30 @@ fn creation_datetime_to_utc(dt: NaiveDateTime) -> DateTime<Utc> {
     }
 }
 
+fn camera_time(date: NaiveDateTime, offset: Option<FixedOffset>) -> DateTime<FixedOffset> {
+    on_camera_clock(date, creation_datetime_with_offset(date, offset))
+}
+
 fn parse_creation_field(
     field: &exif::Field,
     exif: &Exif,
     offset_tag: exif::Tag,
-) -> Option<DateTime<Utc>> {
+) -> Option<DateTime<FixedOffset>> {
     let offset = [offset_tag, exif::Tag::OffsetTime].iter().find_map(|tag| {
         exif.get_field(*tag, In::PRIMARY)
             .and_then(|field| clean_ascii_value(&field.value))
             .and_then(|value| parse_capture_offset(&value))
     });
     parse_creation_datetime(&field.display_value().to_string())
-        .map(|date| creation_datetime_with_offset(date, offset))
+        .map(|date| camera_time(date, offset))
 }
 
 fn parse_raw_creation_date(
     date_str: Option<&str>,
     offsets: [Option<&str>; 2],
-) -> Option<DateTime<Utc>> {
+) -> Option<DateTime<FixedOffset>> {
     let offset = offsets.into_iter().flatten().find_map(parse_capture_offset);
-    parse_creation_datetime(date_str?).map(|date| creation_datetime_with_offset(date, offset))
+    parse_creation_datetime(date_str?).map(|date| camera_time(date, offset))
 }
 
 fn clean_ascii_value(value: &exif::Value) -> Option<String> {
@@ -343,19 +348,20 @@ pub fn extract_metadata(file_bytes: &[u8]) -> Option<HashMap<String, String>> {
     extract_metadata_in(file_bytes)
 }
 
-pub fn get_creation_date_from_path(path: &Path) -> DateTime<Utc> {
-    if let Some(dt) = try_get_exif_creation_date(path) {
+/// On the clock of the camera, or of this computer when only the file has a time.
+pub fn get_creation_date_from_path(path: &Path) -> DateTime<FixedOffset> {
+    if let Some(dt) = try_get_exif_capture(path) {
         return dt;
     }
 
     fs::metadata(path)
         .ok()
         .and_then(|m| m.created().ok())
-        .map(DateTime::<Utc>::from)
-        .unwrap_or_else(Utc::now)
+        .map_or_else(Local::now, DateTime::<Local>::from)
+        .fixed_offset()
 }
 
-pub fn try_get_exif_creation_date(path: &Path) -> Option<DateTime<Utc>> {
+pub fn try_get_exif_capture(path: &Path) -> Option<DateTime<FixedOffset>> {
     if let Some(map) = read_rrexif_sidecar(path)
         && let Some(dt_str) = map.get("DateTimeOriginal").or(map.get("CreateDate"))
         && let Some(dt) = parse_creation_datetime(dt_str)
@@ -369,7 +375,7 @@ pub fn try_get_exif_creation_date(path: &Path) -> Option<DateTime<Utc>> {
             .iter()
             .filter_map(|key| map.get(*key))
             .find_map(|value| parse_capture_offset(value));
-        return Some(creation_datetime_with_offset(dt, offset));
+        return Some(camera_time(dt, offset));
     }
 
     if let Some(exif_obj) = read_exif_from_path(path) {
@@ -417,7 +423,7 @@ pub fn try_get_exif_creation_date(path: &Path) -> Option<DateTime<Utc>> {
 }
 
 #[cfg(target_os = "android")]
-pub fn get_creation_date_from_bytes(path_hint: &str, file_bytes: &[u8]) -> DateTime<Utc> {
+pub fn get_creation_date_from_bytes(path_hint: &str, file_bytes: &[u8]) -> DateTime<FixedOffset> {
     if let Some(exif_obj) = read_exif(file_bytes) {
         for tag in [exif::Tag::DateTimeOriginal, exif::Tag::DateTime] {
             if let Some(field) = exif_obj.get_field(tag, exif::In::PRIMARY)
@@ -459,7 +465,7 @@ pub fn get_creation_date_from_bytes(path_hint: &str, file_bytes: &[u8]) -> DateT
         }
     }
 
-    Utc::now()
+    Local::now().fixed_offset()
 }
 
 pub fn read_rrexif_sidecar(image_path: &Path) -> Option<HashMap<String, String>> {
