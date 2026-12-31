@@ -2,9 +2,9 @@ import { Mask, type MaskParameters, type RangeSample } from '../../types/masks';
 
 // Range masks, version 2; the maths is in src-tauri/src/masks/rapidroom_range.rs.
 // Masks without `rangeVersion` keep the old sliders and the old maths.
-export const RANGE_VERSION = 2;
-export const MAX_RANGE_SAMPLES = 5;
-export const DEFAULT_REFINE = 50;
+const RANGE_VERSION = 2;
+const MAX_RANGE_SAMPLES = 5;
+const DEFAULT_REFINE = 50;
 
 /** Around a picked tone: this much is fully selected, with this much fade beyond. */
 const PICKED_HALF_WIDTH = 10;

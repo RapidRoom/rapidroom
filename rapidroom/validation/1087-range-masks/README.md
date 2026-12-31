@@ -27,11 +27,11 @@ Holes % / leaks % / specks per megapixel; the slider value in brackets.
 | Photo                     | Before, best               | New, best                | Before, default    | New, default     |
 | ------------------------- | -------------------------- | ------------------------ | ------------------ | ---------------- |
 | Sky, ISO 5000 (private)   | 38.2 / 1.5 / 1.0 (at 30)   | 3.8 / 0.1 / 0.6 (at 60)  | 57.1 / 0.0 / 1.1   | 5.1 / 0.0 / 0.4  |
-| Skin, ISO 10000 (private) | 35.0 / 28.1 / 6.2 (at 12)  | 0.0 / 1.1 / 1.0 (at 60)  | 0.0 / 65.8 / 3.1   | 40.3 / 0.5 / 3.1 |
-| Red leaves, ISO 16000     | 48.6 / 7.0 / 4.6 (at 17)   | 13.1 / 7.2 / 1.7 (at 90) | 28.8 / 48.0 / 5.7  | 46.8 / 0.1 / 0.7 |
-| Wood, ISO 20000           | 28.8 / 13.1 / 10.8 (at 23) | 4.1 / 10.7 / 0.7 (at 50) | 28.8 / 13.1 / 10.8 | 4.1 / 10.7 / 0.7 |
-| Shadows, ISO 16000        | 6.3 / 1.7 / 2.6 (at 40)    | 3.3 / 1.9 / 4.5 (at 25)  | 13.7 / 0.3 / 1.9   | 5.6 / 0.7 / 2.6  |
-| Shadows, ISO 20000        | 3.9 / 0.0 / 1.4 (at 12)    | 0.5 / 0.0 / 2.9 (at 5)   | 0.3 / 12.4 / 7.2   | 0.1 / 10.0 / 2.9 |
+| Skin, ISO 10000 (private) | 35.0 / 28.1 / 6.2 (at 12)  | 0.3 / 1.1 / 2.1 (at 60)  | 0.0 / 65.8 / 3.1   | 47.9 / 0.4 / 3.1 |
+| Red leaves, ISO 16000     | 48.6 / 7.0 / 4.6 (at 17)   | 11.8 / 7.8 / 1.0 (at 90) | 28.8 / 48.0 / 5.7  | 47.5 / 0.1 / 0.5 |
+| Wood, ISO 20000           | 28.8 / 13.1 / 10.8 (at 23) | 4.3 / 10.8 / 0.0 (at 50) | 28.8 / 13.1 / 10.8 | 4.3 / 10.8 / 0.0 |
+| Shadows, ISO 16000        | 6.3 / 1.7 / 2.6 (at 40)    | 3.3 / 1.5 / 4.5 (at 25)  | 13.7 / 0.3 / 1.9   | 5.5 / 0.6 / 1.3  |
+| Shadows, ISO 20000        | 3.9 / 0.0 / 1.4 (at 12)    | 0.5 / 0.0 / 2.9 (at 5)   | 0.3 / 12.4 / 7.2   | 0.2 / 9.8 / 1.4  |
 | Shadows, ISO 5000         | 0.0 / 0.0 / 0.0 (at 23)    | 0.0 / 0.0 / 0.0 (at 5)   | 0.0 / 0.0 / 0.0    | 0.0 / 0.0 / 0.0  |
 | Sky, ISO 100              | 0.0 / 0.0 / 0.0 (at 12)    | 0.0 / 0.0 / 0.0 (at 25)  | 0.0 / 0.1 / 0.0    | 0.0 / 0.0 / 0.0  |
 
@@ -39,7 +39,7 @@ Holes % / leaks % / specks per megapixel; the slider value in brackets.
   ISO 100 and in the ISO 5000 shadows both versions are without fault.
 - At the default values the old mask takes in much of the wrong area where colours are close
   (skin 66 %, red leaves 48 %). The new one hardly does (1 % and less), but leaves out more of
-  the wanted area there (40 % and 47 %): Refine has to be moved up on such photos.
+  the wanted area there (48 % both): Refine has to be moved up on such photos.
 - Refine 60 as the default would cover those two better, but then 5 % of the wrong area comes in
   on the ISO 100 sky (0 % at 50) and 19 % on the wood (11 % at 50). So the default is 50.
 - Specks are not better everywhere: at the best values the new mask has a few more in both dark
@@ -47,7 +47,7 @@ Holes % / leaks % / specks per megapixel; the slider value in brackets.
 - A first version of the new mask was full of dots 25 to 50 pixels wide at ISO 16000 and 20000.
   The count then stopped at 24 pixels and missed them; the pictures showed them. Noisy photos now
   get more smoothing before the colour is compared, and specks are counted up to 60 pixels (red
-  leaves at the default: 9.5 before that change, 0.7 now).
+  leaves at the default: 9.5 before that change, 0.5 now).
 
 ## Pictures
 

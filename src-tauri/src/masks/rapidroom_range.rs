@@ -36,6 +36,10 @@ pub const DEFAULT_REFINE: f32 = 50.0;
 /// along the long side: 3 by 3 pixels at 33 MP, which alone takes two thirds
 /// off the noise.
 const MAX_GRID: u32 = 2560;
+/// The selection is made on squares of this many texels; the grid's own
+/// lightness then draws its edges. That leaves a slider step a quarter
+/// of the texels.
+const COARSE: u32 = 2;
 
 // Radii as shares of the photo's short side.
 const COLOR_SMOOTHING: f32 = 0.0011;
@@ -57,6 +61,8 @@ const NOISE_SMOOTHING: f32 = 1.5;
 const MOST_NOISE: f32 = 4.0;
 /// Noise is measured over at least this many pixels a side, a block at 33 MP.
 const NOISE_BLOCK: u32 = 3;
+/// Slope of the mask on lightness that changes it by less than one level.
+const FLAT: f32 = 0.002;
 
 /// Rows of the grid filtered together.
 const BAND: usize = 48;
@@ -366,8 +372,11 @@ pub struct RangeGrid {
     /// How much single pixels are worth as a guide: 1 in a clean photo, 0
     /// where their noise would come back into the mask as specks.
     clean: f32,
+    /// Lightness, the guide the edges are drawn from.
+    lightness: Plane,
     /// Steps of noise above `CLEAN`, see `NOISE_SMOOTHING`.
     noise: f32,
+    // The rest is on the coarse grid.
     width: usize,
     height: usize,
     /// Lightness, its local mean and 1 / (its local variance + eps).
@@ -375,6 +384,31 @@ pub struct RangeGrid {
     smooth_lightness: Vec<f32>,
     colors: OnceLock<Vec<RangeColor>>,
     radius: usize,
+}
+
+struct Plane {
+    width: usize,
+    height: usize,
+    values: Vec<f32>,
+}
+
+/// The four texels around a place in source pixels and their weights.
+fn texels_around(
+    (x, y): (f32, f32),
+    block: f32,
+    (width, height): (usize, usize),
+) -> [(usize, f32); 4] {
+    let gx = (x / block - 0.5).clamp(0.0, (width - 1) as f32);
+    let gy = (y / block - 0.5).clamp(0.0, (height - 1) as f32);
+    let (x0, y0) = (gx as usize, gy as usize);
+    let (x1, y1) = ((x0 + 1).min(width - 1), (y0 + 1).min(height - 1));
+    let (tx, ty) = (gx - x0 as f32, gy - y0 as f32);
+    [
+        (y0 * width + x0, (1.0 - tx) * (1.0 - ty)),
+        (y0 * width + x1, tx * (1.0 - ty)),
+        (y1 * width + x0, (1.0 - tx) * ty),
+        (y1 * width + x1, tx * ty),
+    ]
 }
 
 #[derive(Default)]
@@ -392,13 +426,25 @@ impl RangeGrid {
     fn new(source: &MaskSource, linear: &[f32; 256]) -> Self {
         let (source_w, source_h) = source.dimensions();
         let block = source_w.max(source_h).div_ceil(MAX_GRID).max(1);
-        let (width, height) = (
-            source_w.div_ceil(block) as usize,
-            source_h.div_ceil(block) as usize,
-        );
-        let mut plain = vec![0.0f32; width * height];
-        blocks(source, linear, block, width, &mut plain, lightness);
-        let radius = grid_radius(GUIDED_RADIUS, width, height);
+        let plane = |block: u32| {
+            let (width, height) = (
+                source_w.div_ceil(block) as usize,
+                source_h.div_ceil(block) as usize,
+            );
+            let mut values = vec![0.0f32; width * height];
+            blocks(source, linear, block, width, &mut values, lightness);
+            Plane {
+                width,
+                height,
+                values,
+            }
+        };
+        let Plane {
+            width,
+            height,
+            values: plain,
+        } = plane(block * COARSE);
+        let radius = grid_radius(GUIDED_RADIUS, width, height).max(1);
         let moments: Vec<[f32; 2]> = plain.par_iter().map(|&l| [l, l * l]).collect();
         let guide = box_direct(&moments, width, height, radius)
             .into_par_iter()
@@ -420,6 +466,7 @@ impl RangeGrid {
         Self {
             block,
             clean: 1.0 - smoothstep(CLEAN, NOISY, pixels),
+            lightness: plane(block),
             noise,
             width,
             height,
@@ -437,7 +484,8 @@ impl RangeGrid {
         self.colors.get_or_init(|| {
             let (width, height) = (self.width, self.height);
             let mut lab = vec![[0.0f32; 3]; width * height];
-            blocks(source, linear, self.block, width, &mut lab, linear_to_oklab);
+            let block = self.block * COARSE;
+            blocks(source, linear, block, width, &mut lab, linear_to_oklab);
             let lightness: Vec<[f32; 1]> = lab.par_iter().map(|c| [c[0]]).collect();
             let lightness = box_direct(
                 &lightness,
@@ -709,7 +757,7 @@ pub fn generate_range_bitmap(
     let detail = (to_source * block - 1.0).clamp(0.0, 1.0) * grid.clean;
     let place = transform(frame, (width, height), to_source, crop_offset);
     let map = output_to_source(&place, source_w, source_h);
-    let (grid_w, grid_h) = (grid.width, grid.height);
+    let (fine, coarse) = (&grid.lightness, block * COARSE as f32);
     let (max_x, max_y) = (source_w - 1, source_h - 1);
     mask.par_chunks_mut(width as usize)
         .enumerate()
@@ -719,23 +767,18 @@ pub fn generate_range_bitmap(
                 if sx < 0.0 || sy < 0.0 || sx >= source_w as f32 || sy >= source_h as f32 {
                     continue;
                 }
-                let gx = (sx / block - 0.5).clamp(0.0, (grid_w - 1) as f32);
-                let gy = (sy / block - 0.5).clamp(0.0, (grid_h - 1) as f32);
-                let (x0, y0) = (gx as usize, gy as usize);
-                let (x1, y1) = ((x0 + 1).min(grid_w - 1), (y0 + 1).min(grid_h - 1));
-                let (tx, ty) = (gx - x0 as f32, gy - y0 as f32);
                 let mut slope = 0.0;
                 let mut offset = 0.0;
-                let mut guide = 0.0;
-                for (i, w) in [
-                    (y0 * grid_w + x0, (1.0 - tx) * (1.0 - ty)),
-                    (y0 * grid_w + x1, tx * (1.0 - ty)),
-                    (y1 * grid_w + x0, (1.0 - tx) * ty),
-                    (y1 * grid_w + x1, tx * ty),
-                ] {
+                for (i, w) in texels_around((sx, sy), coarse, (grid.width, grid.height)) {
                     slope += model[i][0] * w;
                     offset += model[i][1] * w;
-                    guide += grid.guide[i][0] * w;
+                }
+                let mut guide = 0.0;
+                // Inside and outside the selection there is no edge to draw.
+                if slope.abs() > FLAT {
+                    for (i, w) in texels_around((sx, sy), block, (fine.width, fine.height)) {
+                        guide += fine.values[i] * w;
+                    }
                 }
                 if detail > 0.0 && slope.abs() > 0.05 {
                     let fx = (sx - 0.5).clamp(0.0, max_x as f32);
