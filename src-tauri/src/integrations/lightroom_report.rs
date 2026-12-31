@@ -245,6 +245,9 @@ fn classify(
     {
         return (Outcome::Ignored, "disabled");
     }
+    if field == "CameraProfile" && preset.adjustments["cameraProfile"].is_object() {
+        return (Outcome::Mapped, "cameraProfileUsed");
+    }
     let Some(pointer) = target(field) else {
         return (Outcome::Ignored, unsupported_reason(field));
     };
@@ -315,19 +318,21 @@ pub fn settings_report_for_image(
     preset: &Preset,
     image_path: &std::path::Path,
 ) -> Report {
-    report_settings(
-        content,
-        preset,
-        crate::library::preset_converter::scales_lightroom_exposure_for_image(image_path),
-    )
+    let is_raw = crate::library::preset_converter::scales_lightroom_exposure_for_image(image_path);
+    report_settings(content, preset, is_raw, is_raw)
 }
 
 /// Report for a reusable preset import, which keeps Lightroom units 1:1.
 pub fn settings_report(content: &str, preset: &Preset) -> Report {
-    report_settings(content, preset, false)
+    report_settings(content, preset, false, true)
 }
 
-fn report_settings(content: &str, preset: &Preset, exposure_scaled: bool) -> Report {
+fn report_settings(
+    content: &str,
+    preset: &Preset,
+    exposure_scaled: bool,
+    takes_profile: bool,
+) -> Report {
     let Ok(properties) =
         crate::metadata::xmp_dom::photo_properties(content, crate::metadata::xmp_dom::CRS)
     else {
@@ -347,6 +352,8 @@ fn report_settings(content: &str, preset: &Preset, exposure_scaled: bool) -> Rep
     let mut report = Report::default();
     for (field, property) in fields {
         if bookkeeping(field)
+            // A finished picture already has its look; nothing is missing.
+            || (field == "CameraProfile" && !takes_profile)
             || (field.starts_with("Crop") && !crop_active)
             || matches!(property, PhotoProperty::Scalar(s) if s.trim().is_empty())
             || matches!(property, PhotoProperty::List(items) if items.is_empty())
@@ -446,7 +453,8 @@ pub fn reason_text(reason: &str) -> &'static str {
         "parametricCurve" => {
             "Imported as an approximation baked before the point curve; Adobe response parity is not claimed"
         }
-        "cameraProfile" => "Adobe camera profiles are not available in the engine",
+        "cameraProfile" => "This camera profile is not installed for the photo's camera",
+        "cameraProfileUsed" => "The imported camera profile with the same name is used",
         "aiEnhancement" => {
             "AI enhancement is not recreated; enhanced pixels may already contain it"
         }

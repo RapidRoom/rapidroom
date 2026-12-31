@@ -115,3 +115,53 @@ fn a_saved_look_from_before_the_amount_brings_all_of_the_match() {
         .collect();
     assert_eq!(amounts, [Some(100), Some(100), Some(40), None, None]);
 }
+
+fn install_profile(camera: &str, name: &str, id: u8) {
+    use crate::adjustments::dcp::{DcpProfile, ProfileId, library, rapidroom_render_tests};
+    library::install_for_test(vec![DcpProfile {
+        id: ProfileId([id; 32]),
+        profile_name: name.into(),
+        unique_camera_model: camera.into(),
+        ..rapidroom_render_tests::profile()
+    }]);
+}
+
+fn only_preset(file: &str, text: &str) -> Preset {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(file);
+    fs::write(&path, text).unwrap();
+    match parse_preset_file(path.to_str().unwrap())
+        .unwrap()
+        .0
+        .remove(0)
+    {
+        PresetItem::Preset(preset) => preset,
+        PresetItem::Folder(mut folder) => folder.children.remove(0),
+    }
+}
+
+#[test]
+fn an_old_lightroom_preset_can_be_used_with_its_installed_profile() {
+    install_profile("Template Camera", "Template Portrait", 61);
+    let preset = only_preset(
+        "old.lrtemplate",
+        r#"s = { title = "Old", value = { settings = { Exposure2012 = 1, CameraProfile = "Template Portrait" } } }"#,
+    );
+    assert_eq!(
+        preset.adjustments["cameraProfile"]["name"],
+        "Template Portrait"
+    );
+    assert_eq!(preset.adjustments["cameraProfileAmount"], 100);
+    assert_eq!(preset.unavailable_reason, None);
+}
+
+#[test]
+fn an_own_preset_stays_usable_where_its_profile_is_missing() {
+    let mut preset =
+        preset_converter::convert_xmp_to_preset(r#"<root crs:Exposure2012="1"/>"#).unwrap();
+    preset.adjustments["cameraProfile"] = serde_json::json!({"name": "Not Here", "digest": "00"});
+    let (xml, _) = crate::library::preset_xmp::serialize(&preset).unwrap();
+    let back = only_preset("own.xmp", &xml);
+    assert_eq!(back.adjustments, preset.adjustments);
+    assert_eq!(back.unavailable_reason, None);
+}

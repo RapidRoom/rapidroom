@@ -447,3 +447,40 @@ fn an_old_edit_keeps_its_framing_when_the_new_one_cannot_be_read() {
     assert!(!again.developed);
     assert_eq!(saved(&again.record), before);
 }
+
+fn install_profile_for(photo: &Path, name: &str, id: u8) {
+    use crate::adjustments::dcp::{DcpProfile, ProfileId, library, rapidroom_render_tests};
+    use crate::decode::as_shot::{AsShot, remember};
+    library::install_for_test(vec![DcpProfile {
+        id: ProfileId([id; 32]),
+        profile_name: name.into(),
+        unique_camera_model: "Catalog Camera".into(),
+        ..rapidroom_render_tests::profile()
+    }]);
+    let camera = library::RawCamera {
+        id: library::camera_id("Catalog Camera"),
+        to_working: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+    };
+    remember(
+        &photo.to_string_lossy(),
+        AsShot {
+            camera: Some(camera),
+            ..AsShot::reference()
+        },
+    );
+}
+
+const PROFILE_EDIT: &str = r#"s = { ProcessVersion = "15.4", HasSettings = true, Exposure2012 = 1, CameraProfile = "Catalog Portrait" }"#;
+
+#[test]
+fn a_catalog_edit_does_not_report_a_profile_it_took_over() {
+    let library = Library::new();
+    let photo = library.photo(1, 1, "AB", PROFILE_EDIT);
+    install_profile_for(&photo, "Catalog Portrait", 62);
+    let (done, missing) = library.another_app_report(1, &photo, None);
+    assert_eq!(
+        saved(&done.record)["cameraProfile"]["name"],
+        "Catalog Portrait"
+    );
+    assert_eq!(missing.get("cameraProfile"), None);
+}

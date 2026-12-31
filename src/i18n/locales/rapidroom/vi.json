@@ -233,7 +233,8 @@
           "asShotReset": "Đã đặt lại cân bằng trắng về đúng như lúc chụp của nguồn",
           "autoCa": "Loại bỏ viền màu tự đo trên chính bức ảnh (phương pháp của RAWmakase); nó thay cho viền màu ngang trong dữ liệu ống kính",
           "calibration": "Chưa hỗ trợ màu cơ bản hiệu chuẩn máy ảnh và ám màu vùng tối",
-          "cameraProfile": "Bộ xử lý không có các hồ sơ máy ảnh của Adobe",
+          "cameraProfile": "Hồ sơ này chưa được cài cho máy ảnh của ảnh",
+          "cameraProfileUsed": "Dùng hồ sơ máy ảnh đã nhập có cùng tên",
           "cropGeometry": "Đã chuyển sang khung cắt của RapidRoom",
           "cropUnavailable": "Chưa nhập phần cắt ảnh; thiếu dữ liệu khung hình hoặc preset không bao gồm",
           "curveInterpolation": "Các điểm của đường cong được chuyển sang; cách nội suy của bộ xử lý khác",
@@ -743,7 +744,7 @@
       "keptNotSent": "Các giá trị được giữ sẽ không gửi đến Lightroom cho đến khi bạn thay đổi chúng ở đây.",
       "relinkedNotSent": "Các thay đổi bạn thực hiện ở đây với ảnh trong thư mục đã liên kết lại sẽ không được gửi đến Lightroom.",
       "replacesValues": "Các giá trị khác biệt trong RapidRoom sẽ bị thay thế. Thao tác này không thể hoàn tác.",
-      "startFromEditsTooltip": "Ảnh chưa chỉnh trong RapidRoom sẽ bắt đầu từ chỉnh sửa của Lightroom, gồm cả cắt, làm thẳng, mặt nạ và cấu hình ống kính. Xóa vết, mặt nạ AI và cấu hình máy ảnh không được chuyển sang.",
+      "startFromEditsTooltip": "Ảnh chưa chỉnh trong RapidRoom sẽ bắt đầu từ chỉnh sửa của Lightroom, gồm cả cắt, làm thẳng, mặt nạ và cấu hình ống kính. Xóa vết và mặt nạ AI không được chuyển sang.",
       "useValues": "Dùng các giá trị từ {{app}}",
       "valuesDiffer_other": "{{count}} ảnh có đánh giá, đánh dấu, nhãn, văn bản hoặc vị trí khác nhau giữa RapidRoom và {{app}}.",
       "keepSyncedTooltip": "RapidRoom nhận các thay đổi của danh mục này mỗi khi Lightroom đã đóng nó. Khi cài plugin RapidRAW trong Lightroom, các thay đổi ở đây cũng được gửi về danh mục."

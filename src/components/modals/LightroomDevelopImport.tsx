@@ -59,6 +59,7 @@ function adjustmentDescription(value: unknown): string {
   if (Array.isArray(value)) return value.map(adjustmentDescription).join('; ');
   if (value && typeof value === 'object') {
     return Object.entries(value)
+      .filter(([key]) => key !== 'digest') // of a camera profile's file
       .map(([key, entry]) => `${readable(key)}: ${adjustmentDescription(entry)}`)
       .join(', ');
   }

@@ -226,7 +226,8 @@
           "asShotReset": "ホワイトバランスを読み込み元の撮影時の表示に合わせてリセットします",
           "autoCa": "「色収差を除去」は写真そのものを測定し（RAWmakase の方式）、レンズデータの倍率色収差補正に置き換わります",
           "calibration": "カメラキャリブレーションの原色と、シャドウの色かぶり補正には対応していません",
-          "cameraProfile": "このエンジンでは Adobe のカメラプロファイルを使用できません",
+          "cameraProfile": "このカメラプロファイルは写真のカメラ用にインストールされていません",
+          "cameraProfileUsed": "同じ名前の読み込み済みカメラプロファイルを使用します",
           "cropGeometry": "RapidRoom の切り抜き形状に変換しました",
           "cropUnavailable": "切り抜きは読み込まれませんでした。形状の情報がないか、プリセットには含まれません",
           "curveInterpolation": "カーブのポイントは引き継がれますが、エンジンの補間方法は異なります",
@@ -744,7 +745,7 @@
       "keptNotSent": "残した値は、ここで変更するまで Lightroom に送信されません。",
       "relinkedNotSent": "再リンクしたフォルダの写真にここで加えた変更は、Lightroom に送信されません。",
       "replacesValues": "RapidRoom の異なる値が置き換えられます。この操作は元に戻せません。",
-      "startFromEditsTooltip": "RapidRoom でまだ編集していない写真は、切り抜き、角度補正、マスク、レンズプロファイルを含む Lightroom の編集から始まります。スポット修正、AI マスク、カメラプロファイルは引き継がれません。",
+      "startFromEditsTooltip": "RapidRoom でまだ編集していない写真は、切り抜き、角度補正、マスク、レンズプロファイルを含む Lightroom の編集から始まります。スポット修正と AI マスクは引き継がれません。",
       "useValues": "{{app}} の値を使う",
       "valuesDiffer_other": "RapidRoom と {{app}} で評価、フラグ、ラベル、テキスト、位置情報のいずれかが異なる写真が {{count}} 枚あります。",
       "keepSyncedTooltip": "Lightroom でこのカタログが閉じられているときに、RapidRoom がその変更を取り込みます。Lightroom に RapidRAW プラグインを入れると、ここでの変更もカタログに戻ります。"

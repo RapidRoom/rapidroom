@@ -40,6 +40,7 @@ const preview: DevelopPreview = {
       matchingXmpSidecar: true,
       adjustments: {
         exposure: 0.5,
+        cameraProfile: { name: 'Camera Portrait', digest: 'file-digest' },
         masks: [{ id: 'internal-mask-id', name: 'Sky', subMasks: [{ parameters: { points: [{ x: 12.3456 }] } }] }],
       },
       sources: { exposure: 'catalogDevelopSettings', masks: 'catalogDevelopSettings', rating: 'catalogRating' },
@@ -90,6 +91,8 @@ describe('Lightroom catalog photo edits', () => {
     expect(container.textContent).toContain('modals.lightroomDevelop.catalogPreferred');
     expect(container.textContent).toContain('contextMenus.xmpImportReport.calibrationWarning');
     expect(container.textContent).toContain('modals.lightroomDevelop.maskSummary');
+    expect(container.textContent).toContain('Camera Portrait');
+    expect(container.textContent).not.toContain('file-digest');
     expect(container.textContent).not.toContain('internal-mask-id');
     expect(container.textContent).not.toContain('12.3456');
     expect(container.textContent).toContain('modals.lightroomDevelop.unsupported');
