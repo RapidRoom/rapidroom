@@ -1,0 +1,13 @@
+{
+  "id": "preset-folder-1151",
+  "title": "Saving a preset starts in the folder used last",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": ["CyberTimon/RapidRAW#803"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Applies to single presets, preset folders, all presets and Lightroom XMP files."
+}

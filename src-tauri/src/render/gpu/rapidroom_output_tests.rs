@@ -291,3 +291,44 @@ fn overlapping_mask_lights_mix_instead_of_adding_up() {
     );
     assert!(render(&[(lamp, 255), (warmer, 255)])[2] < one[2] - 1000);
 }
+
+fn failure(out_of_memory: bool) -> Option<wgpu::Error> {
+    let source: Box<dyn std::error::Error + Send + Sync> = "no room".into();
+    Some(match out_of_memory {
+        true => wgpu::Error::OutOfMemory { source },
+        false => wgpu::Error::Internal {
+            source,
+            description: "broken".into(),
+        },
+    })
+}
+
+/// Runs a render whose tries end with `failures`, and counts the tries and the times memory was freed.
+fn tries(failures: [Option<wgpu::Error>; 3]) -> (Result<usize, String>, usize, usize) {
+    let mut failures = failures.into_iter();
+    let (mut renders, mut freed) = (0, 0);
+    let result = retry_out_of_memory(
+        || {
+            renders += 1;
+            (Ok(renders), failures.next().unwrap())
+        },
+        || freed += 1,
+    );
+    (result, renders, freed)
+}
+
+#[test]
+fn a_render_out_of_memory_is_tried_exactly_once_more() {
+    assert_eq!(tries([None, None, None]), (Ok(1), 1, 0));
+    assert_eq!(tries([failure(true), None, None]), (Ok(2), 2, 1));
+
+    let message = failure(true).unwrap().to_string();
+    assert_eq!(
+        tries([failure(true), failure(true), None]),
+        (Err(message), 2, 2)
+    );
+
+    let (other, renders, freed) = tries([failure(false), None, None]);
+    assert!(other.is_err());
+    assert_eq!((renders, freed), (1, 1));
+}

@@ -45,6 +45,7 @@ impl RenderOutputPrecision {
     }
 }
 
+#[derive(Clone)]
 pub struct RenderRequest<'a> {
     pub adjustments: AllAdjustments,
     pub mask_bitmaps: &'a [ImageBuffer<Luma<u8>, Vec<u8>>],

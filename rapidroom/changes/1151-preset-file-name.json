@@ -1,0 +1,13 @@
+{
+  "id": "preset-file-name-1151",
+  "title": "An imported Lightroom preset without a name inside gets the name of its file",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": ["CyberTimon/RapidRAW#1770"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Such presets were all called \"Imported Preset\"."
+}

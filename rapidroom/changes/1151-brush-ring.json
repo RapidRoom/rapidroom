@@ -1,0 +1,13 @@
+{
+  "id": "brush-ring-1151",
+  "title": "Every brush cursor has a thin ring that is readable on white and on black",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": ["CyberTimon/RapidRAW#1985"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The brush cursor fades with the opacity and flow of the mask, so the Flow brush at its default of 10 % was almost invisible. All brushes now have the white ring of Clone and Heal, with a dark edge."
+}

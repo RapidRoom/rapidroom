@@ -6,6 +6,7 @@ use crate::metadata::tiff_metadata::{TiffSamples, encode_tiff_with_metadata};
 use crate::metadata::{exif_processing, export_metadata};
 use crate::render::color_space::OutputColorSpace;
 use crate::render::hdr::REFERENCE_WHITE_NITS;
+use image::codecs::avif::AvifEncoder;
 use image::codecs::jpeg::{JpegEncoder, PixelDensity};
 use image::codecs::png::PngEncoder;
 use image::{DynamicImage, GenericImageView, GrayImage, ImageEncoder, ImageFormat};
@@ -225,6 +226,16 @@ fn encode_hdr_jxl(image: &DynamicImage, quality: u8) -> Result<Vec<u8>, String> 
 #[cfg(test)]
 pub(crate) const SRGB_ICC_PROFILE: &[u8] = include_bytes!("../../icc/sRGB-v2-magic.icc");
 
+const AVIF_SPEED: u8 = 4;
+
+/// The slider's default of 90 is the encoder's own default of 80, and 100 is its best.
+fn avif_quality(quality: u8) -> u8 {
+    match quality.clamp(1, 100) {
+        quality @ ..=90 => (u32::from(quality) * 8).div_ceil(9) as u8,
+        quality => 80 + (quality - 90) * 2,
+    }
+}
+
 pub fn encode_image_to_bytes(
     image: &DynamicImage,
     output_format: &str,
@@ -376,8 +387,13 @@ pub fn encode_image_to_bytes(
             );
         }
         "avif" => {
+            let encoder = AvifEncoder::new_with_speed_quality(
+                &mut cursor,
+                AVIF_SPEED,
+                avif_quality(jpeg_quality),
+            );
             image
-                .write_to(&mut cursor, image::ImageFormat::Avif)
+                .write_with_encoder(encoder)
                 .map_err(|e| e.to_string())?;
         }
         _ => return Err(format!("Unsupported file format: {}", output_format)),

@@ -31,7 +31,7 @@ import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import { libraryName } from '../../../store/videoIntegration';
 import { isImmichAlbumId } from '../../../utils/immichApi';
-import { photoItems, videoFactItems } from '../editor/ExifIcons';
+import { captureDateItem, photoItems, videoFactItems } from '../editor/ExifIcons';
 import { useCtrlClickMenuGuard } from '../../../hooks/useCtrlClickMenuGuard';
 import { VideoBadge, VideoSkim } from './VideoOverlays';
 import { usePainterArmed } from '../../../store/useOrganizeStore';
@@ -126,6 +126,7 @@ const ThumbnailComponent = ({
   const unavailableTooltip = t(isOffline ? 'library.navigator.views.offline' : cloudTooltip);
   const UnavailableIcon = isOffline ? Unplug : CloudOff;
   const exifOverlay = useSettingsStore((s) => s.appSettings?.exifOverlay || ExifOverlay.Off);
+  const showCaptureDate = useSettingsStore((s) => s.appSettings?.exifOverlayDate ?? false);
   const captureShifts = useSettingsStore((s) => s.appSettings?.folderCaptureTimeShiftMinutes);
   const folderDateWindow = useFolderDateStore((s) => s.windows[captureFolder(path)]);
   const dateMismatch = dateDiffersFromFolder(
@@ -159,11 +160,11 @@ const ThumbnailComponent = ({
 
   const { items, duration } = useMemo(() => {
     const facts = videoFacts(exif);
-    return {
-      items: facts ? videoFactItems(facts, t, 'duration') : photoItems(exif, t),
-      duration: facts?.duration ?? '',
-    };
-  }, [exif, t]);
+    const items = facts ? videoFactItems(facts, t, 'duration') : photoItems(exif, t);
+    if (showCaptureDate)
+      items.push(captureDateItem(exif, t, folderCaptureShift(path, captureShifts), captureTimeOverride));
+    return { items, duration: facts?.duration ?? '' };
+  }, [exif, t, showCaptureDate, path, captureShifts, captureTimeOverride]);
   const hidesExif = (isVideo || isVideoProject) && items.every((item) => !item.value);
 
   useEffect(() => {

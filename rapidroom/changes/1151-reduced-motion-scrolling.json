@@ -1,0 +1,13 @@
+{
+  "id": "reduced-motion-scrolling-1151",
+  "title": "No smooth scrolling when the desktop asks for reduced motion",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": ["CyberTimon/RapidRAW#902"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Follows the setting of the desktop (GNOME: Accessibility, Reduce Animation). On Linux this concerns the folder list and the video inspector; the grid, the filmstrip and Culling already jump without animation there."
+}

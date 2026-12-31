@@ -1,0 +1,13 @@
+{
+  "id": "avif-quality-1151",
+  "title": "AVIF export has a quality setting",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": ["CyberTimon/RapidRAW#1864"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "AVIF was always written with the quality of 80 that the encoder uses by itself. The quality slider now works for AVIF too: 90, the default, is that same 80 and writes the same file as before, 100 is the best the encoder can do. An export preset for AVIF with another quality was ignored so far and is followed now."
+}

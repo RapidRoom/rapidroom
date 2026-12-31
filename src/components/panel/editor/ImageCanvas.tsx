@@ -4411,26 +4411,35 @@ const ImageCanvas = memo(
                               />
                             )}
                             {(isBrushActive || hoverStrokeTool) && cursorPreview.visible && (
-                              <Circle
-                                {...(brushCursorPreview.colorStops
-                                  ? {
-                                      fillRadialGradientColorStops: brushCursorPreview.colorStops,
-                                      fillRadialGradientEndPoint: { x: 0, y: 0 },
-                                      fillRadialGradientEndRadius: brushCursorPreview.radius,
-                                      fillRadialGradientStartPoint: { x: 0, y: 0 },
-                                      fillRadialGradientStartRadius: 0,
-                                    }
-                                  : { fill: brushCursorPreview.fill })}
-                                {...(isCloneOrHealActive && {
-                                  stroke: 'white',
-                                  strokeWidth: 1.5 / effectiveZoomScale,
-                                })}
-                                listening={false}
-                                perfectDrawEnabled={false}
-                                radius={brushCursorPreview.radius}
-                                x={cursorPreview.x}
-                                y={cursorPreview.y}
-                              />
+                              <>
+                                <Circle
+                                  {...(brushCursorPreview.colorStops
+                                    ? {
+                                        fillRadialGradientColorStops: brushCursorPreview.colorStops,
+                                        fillRadialGradientEndPoint: { x: 0, y: 0 },
+                                        fillRadialGradientEndRadius: brushCursorPreview.radius,
+                                        fillRadialGradientStartPoint: { x: 0, y: 0 },
+                                        fillRadialGradientStartRadius: 0,
+                                      }
+                                    : { fill: brushCursorPreview.fill })}
+                                  stroke="rgba(0, 0, 0, 0.6)"
+                                  strokeWidth={3 / effectiveZoomScale}
+                                  listening={false}
+                                  perfectDrawEnabled={false}
+                                  radius={brushCursorPreview.radius}
+                                  x={cursorPreview.x}
+                                  y={cursorPreview.y}
+                                />
+                                <Circle
+                                  stroke="white"
+                                  strokeWidth={1.5 / effectiveZoomScale}
+                                  listening={false}
+                                  perfectDrawEnabled={false}
+                                  radius={brushCursorPreview.radius}
+                                  x={cursorPreview.x}
+                                  y={cursorPreview.y}
+                                />
+                              </>
                             )}
                           </Group>
                         </Layer>
