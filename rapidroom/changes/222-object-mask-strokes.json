@@ -1,0 +1,14 @@
+{
+  "id": "object-mask-strokes",
+  "title": "Correct an object mask with strokes that add or subtract",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom, with ideas and constants from Duecki1/CalibRaw@3eaaa842",
+  "commits": ["https://github.com/Duecki1/CalibRaw/commit/3eaaa842bf6d22b271c32f5315d0c3f62376e399"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "**Object masks you can correct:** paint over what the Subject mask missed or took too much of, instead of starting over",
+  "notes": "Select picks an object by a click or a box as before; Add and Subtract paint corrections, and Alt swaps them. With Select, Shift-drag adds and Alt-drag subtracts. Each stroke is one step of Undo. A new Subject mask looks at the object a second time close up, so small objects get a cleaner outline. Masks that are saved already are not made again and render as before, and they can be corrected too. Correcting needs no other model and no download. A copy on another photo starts from the box, without the strokes. Not in video clips and generative edits."
+}
