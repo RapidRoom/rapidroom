@@ -1,5 +1,5 @@
 use image::imageops::{self, FilterType};
-use image::{GrayImage, ImageBuffer, Luma, RgbImage};
+use image::{GrayImage, RgbImage};
 use rayon::prelude::*;
 
 fn edt_1d(f: &mut [f32], v: &mut [usize], z: &mut [f32], d: &mut [f32]) {
@@ -194,18 +194,15 @@ pub fn fast_guided_filter(
     box_filter_opt(&b, &mut mean_b, &mut temp1, &mut temp2, w, h, r);
     drop((a, b, temp1, temp2));
 
-    let mean_a_img = ImageBuffer::<Luma<f32>, Vec<f32>>::from_raw(lr_w, lr_h, mean_a).unwrap();
-    let mean_b_img = ImageBuffer::<Luma<f32>, Vec<f32>>::from_raw(lr_w, lr_h, mean_b).unwrap();
-
-    let upscale = |img: ImageBuffer<Luma<f32>, Vec<f32>>| {
+    let upscale = |plane: Vec<f32>| {
         if (lr_w, lr_h) == (hr_w, hr_h) {
-            img.into_raw()
+            plane
         } else {
-            imageops::resize(&img, hr_w, hr_h, FilterType::Triangle).into_raw()
+            enlarged(&plane, (w, h), (hr_w as usize, hr_h as usize))
         }
     };
-    let mean_a_hr_raw = upscale(mean_a_img);
-    let mean_b_hr_raw = upscale(mean_b_img);
+    let mean_a_hr_raw = upscale(mean_a);
+    let mean_b_hr_raw = upscale(mean_b);
     let guide_hr_raw = guide_hr.as_raw();
 
     let mut final_mask_raw = vec![0u8; (hr_w * hr_h) as usize];
@@ -229,6 +226,23 @@ fn bilinear_sample(i: usize, scale: f32, n: usize) -> (usize, usize, f32) {
     let i0 = (f.floor() as usize).min(n - 1);
     let i1 = (i0 + 1).min(n - 1);
     (i0, i1, (f - i0 as f32).clamp(0.0, 1.0))
+}
+
+/// `imageops::resize` clips `f32` samples to 0..1, but the coefficients are negative wherever the mask
+/// covers something darker than what is around it.
+fn enlarged(plane: &[f32], (w, h): (usize, usize), (hr_w, hr_h): (usize, usize)) -> Vec<f32> {
+    let mut out = vec![0.0; hr_w * hr_h];
+    out.par_chunks_exact_mut(hr_w)
+        .enumerate()
+        .for_each(|(y, row)| {
+            let (y0, y1, ty) = bilinear_sample(y, h as f32 / hr_h as f32, h);
+            for (x, out) in row.iter_mut().enumerate() {
+                let (x0, x1, tx) = bilinear_sample(x, w as f32 / hr_w as f32, w);
+                let across = |y: usize| plane[y * w + x0] * (1.0 - tx) + plane[y * w + x1] * tx;
+                *out = across(y0) * (1.0 - ty) + across(y1) * ty;
+            }
+        });
+    out
 }
 
 pub fn color_guided_coefficients(
@@ -339,3 +353,7 @@ pub fn fast_color_guided_filter(
 
     GrayImage::from_raw(hr_w as u32, hr_h as u32, final_mask_raw).unwrap()
 }
+
+#[cfg(test)]
+#[path = "rapidroom_guided_filter_tests.rs"]
+mod tests;
