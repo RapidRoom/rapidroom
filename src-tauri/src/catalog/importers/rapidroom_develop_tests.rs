@@ -426,3 +426,24 @@ fn sync_follows_a_change_to_masks_only() {
     assert!(synced.developed);
     assert!(saved(&synced.record).get("masks").is_none());
 }
+
+/// The Lightroom edit of a photo imported in 2.8 changed since, to something that can't be read.
+#[test]
+fn an_old_edit_keeps_its_framing_when_the_new_one_cannot_be_read() {
+    let library = Library::new();
+    let photo = library.photo(1, 1, "AB", EDIT);
+    let first = library.another_app(1, &photo, None);
+    let sidecar = get_primary_sidecar_path(&photo);
+    let mut stored: Value = serde_json::from_slice(&std::fs::read(&sidecar).unwrap()).unwrap();
+    stored["version"] = json!(1);
+    let edit = stored["adjustments"].as_object_mut().unwrap();
+    edit.remove("lensNoZoomOut");
+    std::fs::write(&sidecar, stored.to_string()).unwrap();
+    let before = saved(&first.record);
+    assert_eq!(before["lensNoZoomOut"], true);
+
+    library.develop(1, "AB", &EDIT.replace("64, 50", "64.5, 50"));
+    let again = library.another_app(1, &photo, Some(first.base));
+    assert!(!again.developed);
+    assert_eq!(saved(&again.record), before);
+}

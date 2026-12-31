@@ -546,6 +546,7 @@ fn sync_photo(
         if let Some(text) = develop
             && wants_develop(&work.values, base, metadata, source, is_old_file)
         {
+            let before = is_old_file.then(|| metadata.adjustments.clone());
             if is_old_file {
                 metadata.adjustments = without_old_lens_scale(&metadata.adjustments);
             }
@@ -553,6 +554,12 @@ fn sync_photo(
                 Some(catalog) => catalog.apply(&work.image.key, source, metadata),
                 None => apply_develop(text, work.image, source, metadata),
             };
+            // Nothing was imported, so the old edit keeps its framing.
+            if let Some(before) = before
+                && !developed
+            {
+                metadata.adjustments = before;
+            }
         }
     })
     .map_err(|e| format!("{}: {}", sidecar_path.display(), e))?;
