@@ -10,6 +10,7 @@ import type { Adjustments, AiPatch } from '../../utils/adjustments';
 import { globalImageCache } from '../../utils/ImageLRUCache';
 import { guardOfflineCommand } from '../../utils/offlinePolicy';
 import { sendBatchEdit, startBatchEdit } from '../../utils/rapidroom/batchEdits';
+import { waitForLibraryUndo } from '../../utils/rapidroom/resultsWait';
 import { reloadAdjustmentsForPaths, useEditorActions } from '../useEditorActions';
 
 interface FoundDust {
@@ -68,6 +69,7 @@ export function useDustSpots() {
           jsAdjustments: placesOf(adjustments),
           name: t('editor.spots.dust'),
         });
+        await waitForLibraryUndo(selectedImage.path);
         if (useEditorStore.getState().selectedImage?.path !== selectedImage.path) return;
         if (patches.length === 0) {
           toast.info(isTooOpen ? t('editor.spots.tooOpen') : t('editor.spots.noneFound'));

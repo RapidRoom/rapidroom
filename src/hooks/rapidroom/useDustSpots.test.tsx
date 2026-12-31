@@ -11,6 +11,7 @@ import { useUIStore } from '../../store/useUIStore';
 import { INITIAL_ADJUSTMENTS, type AiPatch } from '../../utils/adjustments';
 import { debouncedSave, debouncedSetHistory } from '../useEditorActions';
 import type { SelectedImage } from '../../types/editor';
+import { holdResults } from '../../utils/rapidroom/resultsWait';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), Channel: vi.fn() }));
 vi.mock('react-toastify', () => ({ toast: { info: vi.fn(), error: vi.fn(), warning: vi.fn(), warn: vi.fn() } }));
@@ -77,6 +78,24 @@ it('leaves the next photo alone when the search ends after a switch', async () =
     await search;
   });
   expect(useEditorStore.getState().adjustments.aiPatches).toEqual([]);
+});
+
+it('waits for an undo in the Library, so that it does not keep the values that are taken back', async () => {
+  answer({ find_dust_spots: { patches: [spot('one')], isTooOpen: false } });
+  useEditorStore.setState({ adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 1 } });
+  let undone!: () => void;
+  const step = holdResults(['/a.raw'], new Promise<void>((resolve) => (undone = resolve)));
+  let search!: Promise<void>;
+  await act(async () => {
+    search = dust.findDust();
+  });
+  expect(useEditorStore.getState().adjustments.aiPatches).toEqual([]);
+  await act(async () => {
+    useEditorStore.setState({ adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 0 } });
+    undone();
+    await Promise.all([step, search]);
+  });
+  expect(useEditorStore.getState().adjustments).toMatchObject({ exposure: 0, aiPatches: [{ id: 'one' }] });
 });
 
 it('tells an open aperture from a clean photo', async () => {
