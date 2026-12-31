@@ -35,3 +35,15 @@ export function withNewSpots(own: Adjustments, pasted: Adjustments): Adjustments
   const added = pasted.aiPatches.filter((patch) => isStampPatch(patch) && !known.has(patch.id));
   return added.length ? { ...own, aiPatches: [...(own.aiPatches ?? []), ...added] } : own;
 }
+
+/** Without the spots the file had: one that the user deletes in the Editor meanwhile must not come back. */
+export function onlyNewSpots({
+  before,
+  pasted,
+}: {
+  before: { adjustments: Adjustments };
+  pasted?: Partial<Adjustments> | null;
+}) {
+  const known = new Set((before.adjustments.aiPatches ?? []).map(({ id }) => id));
+  return pasted && { ...pasted, aiPatches: (pasted.aiPatches ?? []).filter(({ id }) => !known.has(id)) };
+}

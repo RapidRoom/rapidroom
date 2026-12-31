@@ -28,6 +28,7 @@ import { withAnchors } from '../maskUtils';
 import {
   applyStyleEntries,
   changeStyleStack,
+  dropOverwrittenStyles,
   editsAboveStyles,
   keepManualStyleEdits,
   loadStyleStack,
@@ -36,7 +37,7 @@ import {
   type StyleEntry,
   type StyleStack,
 } from '../styleStack';
-import { withNewSpots, type CopiedSpots } from './copiedSpots';
+import { onlyNewSpots, withNewSpots, type CopiedSpots } from './copiedSpots';
 import { joinBatchEdit, sendBatchEdit, type BatchEdit } from './batchEdits';
 import {
   CHUNK_SIZE,
@@ -172,7 +173,8 @@ export function changeStyles({ adjustments, stack, pasted, size }: StyledPhoto, 
       next = changeStyleStack(next, next?.result ?? adjustments, step, size);
     }
     result = withPatch(next?.result ?? adjustments);
-    if (next) next = next.entries.length ? keepManualStyleEdits(next, result) : null;
+    if (next && change.spots) next = dropOverwrittenStyles(next, change.patch, result);
+    else if (next) next = next.entries.length ? keepManualStyleEdits(next, result) : null;
   }
   // The Editor would add these too, which would make other adjustments of them than the list is for.
   result = withAnchors({ ...result });
@@ -278,9 +280,9 @@ async function pasteStylesInEditor(
     const photo = await inTurn(path, async (now) => {
       try {
         if (!openImage(now)) return { path: now };
-        const pasted = hasOwnEdits(change) ? (await readFor(now, change, false)).pasted : null;
+        const read = hasOwnEdits(change) ? await readFor(now, change, false) : null;
         await loadAppliedPreset(now);
-        return { path: now, pasted };
+        return { path: now, pasted: read && onlyNewSpots(read) };
       } catch (error) {
         return { path: now, error: String(error) };
       }

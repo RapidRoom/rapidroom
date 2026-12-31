@@ -80,6 +80,10 @@ impl Camera {
         Self::from_exif(&exif.unwrap_or_default())
     }
 
+    pub fn model(&self) -> &str {
+        &self.name.1
+    }
+
     fn is_same(&self, other: &Self) -> bool {
         !self.name.1.is_empty()
             && self.name == other.name
@@ -117,6 +121,10 @@ impl Exposure {
         self.size.0.max(self.size.1) as f64
     }
 
+    fn short_edge(&self) -> f64 {
+        self.size.0.min(self.size.1) as f64
+    }
+
     /// Pixels from the middle of the sensor.
     pub fn on_sensor(&self, (x, y): (f64, f64)) -> (f64, f64) {
         let middle = (self.size.0 as f64 / 2.0, self.size.1 as f64 / 2.0);
@@ -135,15 +143,21 @@ impl Exposure {
     }
 
     /// Pixels of `other` per pixel here. A smaller raw size shows the same field with larger pixels;
-    /// a crop mode shows a smaller field with the same pixels.
+    /// a crop mode shows a smaller field with the same pixels, and so does another aspect ratio, which
+    /// leaves one edge as it is.
     pub fn scale_to(&self, other: &Self) -> f64 {
         let is_crop_mode = self
             .sensor_mm
             .zip(other.sensor_mm)
             .is_some_and(|(here, there)| !(0.85..=1.18).contains(&(there / here)));
-        match is_crop_mode {
+        let (long, short) = (
+            other.long_edge() / self.long_edge(),
+            other.short_edge() / self.short_edge(),
+        );
+        let is_cut = [long, short].iter().any(|edge| (edge - 1.0).abs() < 0.01);
+        match is_crop_mode || is_cut {
             true => 1.0,
-            false => other.long_edge() / self.long_edge(),
+            false => long,
         }
     }
 }

@@ -10,10 +10,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::app::settings::{AppSettings, load_settings};
+use crate::decode::develop::swaps_axes;
 use crate::decode::formats::is_video_file;
-use crate::decode::image_loader::{load_base_image_from_bytes, still_frame};
+use crate::decode::image_loader::{exif_orientation, load_base_image_from_bytes, still_frame};
 use crate::library::sidecars::parse_virtual_path;
 use crate::masks::anchor::{Places, resolve_anchors, snapshot};
+use crate::metadata::exif_processing::read_exif;
 use crate::retouch::rapidroom_dust_spots::{Camera, Exposure, strokes};
 
 /// Spots whose strokes and sources are this close, in pixels, are the same.
@@ -26,34 +28,38 @@ pub struct CopiedSpots {
     size: (u32, u32),
     orientation: u16,
     sensor_mm: Option<f64>,
+    #[serde(default)]
+    camera: String,
     patches: Vec<Value>,
 }
 
-fn exposure_of(source: &Path, settings: &AppSettings) -> Result<Exposure, String> {
+/// How the photo lies on the sensor, and the model of its camera.
+fn exposure_of(source: &Path, settings: &AppSettings) -> Result<(Exposure, String), String> {
     let (size, orientation) = still_frame(source, settings)
-        .or_else(|| {
-            Some((
-                decoded_size(source, settings)?,
-                Orientation::Normal.to_u16(),
-            ))
-        })
+        .or_else(|| decoded_frame(source, settings))
         .ok_or("Photo dimensions could not be read")?;
     let camera = Camera::read(&source.to_string_lossy());
-    Ok(Exposure {
+    let exposure = Exposure {
         size,
         orientation: Orientation::from_u16(orientation).unwrap_or(Orientation::Normal),
-        sensor_mm: camera.optics.and_then(|optics| optics.sensor_mm),
-    })
+        sensor_mm: camera.optics.as_ref().and_then(|optics| optics.sensor_mm),
+    };
+    Ok((exposure, camera.model().to_lowercase()))
 }
 
-/// For HEIC and AVIF, whose headers don't give the size of the upright photo: one at a time.
-fn decoded_size(source: &Path, settings: &AppSettings) -> Option<(u32, u32)> {
+/// For HEIC and AVIF, whose headers don't give the size of the upright photo: one at a time. The
+/// container turns the picture; EXIF only repeats the turn, and one that did not happen is ignored.
+fn decoded_frame(source: &Path, settings: &AppSettings) -> Option<((u32, u32), u16)> {
     static TURN: Mutex<()> = Mutex::new(());
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     let bytes = std::fs::read(source).ok()?;
     let path = source.to_string_lossy();
     let image = load_base_image_from_bytes(&bytes, &path, false, settings, None).ok()?;
-    Some(image.dimensions())
+    let (width, height) = image.dimensions();
+    let orientation = exif_orientation(read_exif(&bytes).as_ref())
+        .filter(|turn| !swaps_axes(*turn) || width <= height)
+        .unwrap_or(Orientation::Normal);
+    Some(((width, height), orientation.to_u16()))
 }
 
 fn is_stamp(sub_mask: &Value) -> bool {
@@ -121,8 +127,28 @@ fn is_same(a: &Value, b: &Value) -> bool {
         })
 }
 
+/// Middle and radius of a visible spot that is a single dab.
+fn dab(patch: &Value) -> Option<(f64, f64, f64)> {
+    let [sub_mask] = sub_masks(patch) else {
+        return None;
+    };
+    let is_shown = |value: &Value| value["visible"].as_bool() != Some(false);
+    let mut points = strokes(sub_mask);
+    let (x, y, radius) = points.next()?;
+    let is_dab = points.all(|(px, py, _)| (px - x).hypot(py - y) <= 0.5 * radius);
+    (is_dab && is_stamp(sub_mask) && is_shown(patch) && is_shown(sub_mask))
+        .then_some((x, y, radius))
+}
+
+/// The same dust, healed here before: Find Dust puts each spot where the shadow lies in that photo.
+fn is_covered(spot: &Value, earlier: &Value) -> bool {
+    dab(spot)
+        .zip(dab(earlier))
+        .is_some_and(|(spot, dab)| (spot.0 - dab.0).hypot(spot.1 - dab.1) <= dab.2)
+}
+
 impl CopiedSpots {
-    fn take(source: &Path, exposure: Exposure, mut adjustments: Value) -> Self {
+    fn take(source: &Path, (exposure, camera): (Exposure, String), mut adjustments: Value) -> Self {
         let path = source.to_string_lossy();
         resolve_anchors(&mut adjustments, None, &path, exposure.size);
         let places = Places::new(&adjustments, &path, exposure.size);
@@ -146,17 +172,25 @@ impl CopiedSpots {
             size: exposure.size,
             orientation: exposure.orientation.to_u16(),
             sensor_mm: exposure.sensor_mm,
+            camera,
             patches,
         }
     }
 
     /// Adds the spots that lie in this photo and that it doesn't have yet.
-    fn place(&self, source: &Path, exposure: Exposure, adjustments: &mut Value) {
+    fn place(
+        &self,
+        source: &Path,
+        (exposure, camera): (Exposure, String),
+        adjustments: &mut Value,
+    ) {
         let path = source.to_string_lossy();
+        // Another camera has another sensor: there, the same place in the picture.
+        let is_other = !camera.is_empty() && !self.camera.is_empty() && camera != self.camera;
         let from = Exposure {
             size: self.size,
             orientation: Orientation::from_u16(self.orientation).unwrap_or(Orientation::Normal),
-            sensor_mm: self.sensor_mm,
+            sensor_mm: self.sensor_mm.filter(|_| !is_other),
         };
         let scale = from.scale_to(&exposure);
         let on_photo = |(x, y): (f64, f64)| exposure.off_sensor((x * scale, y * scale));
@@ -182,7 +216,11 @@ impl CopiedSpots {
             let Some(mut spot) = spot.filter(|_| is_here) else {
                 continue;
             };
-            if spots.iter().any(|other| is_same(other, &spot)) {
+            if spots.iter().any(|other| is_same(other, &spot))
+                || spots[..earlier]
+                    .iter()
+                    .any(|other| is_covered(&spot, other))
+            {
                 continue;
             }
             spot["id"] = json!(uuid::Uuid::new_v4().to_string());
