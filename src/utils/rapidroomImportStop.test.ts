@@ -13,6 +13,7 @@ vi.mock('i18next', () => ({
   },
 }));
 
+import { useProcessStore } from '../store/useProcessStore';
 import { showTransferSummary } from './fileTransfers';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -52,7 +53,8 @@ describe('showTransferSummary for a stopped card import', () => {
 
 it('keeps the summary open when a folder on the card was not read', () => {
   const summary = { completed: 4, renamed: 0, identicalSkipped: 0, failed: 0, errors: [], created: [] };
-  showTransferSummary(summary, 'import', { proxies: 0, others: [], unreadable: ['DCIM/101MSDCF'] });
+  useProcessStore.getState().setImportState({ stays: { proxies: 0, others: [], unreadable: ['DCIM/101MSDCF'] } });
+  showTransferSummary(summary, 'import');
   expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('DCIM/101MSDCF'), { autoClose: false });
   expect(toast.success).not.toHaveBeenCalled();
 });

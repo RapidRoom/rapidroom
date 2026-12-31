@@ -608,13 +608,11 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
       }),
       listen('import-complete', (event) => {
         if (isEffectActive) {
-          const { importState, setImportState } = useProcessStore.getState();
-          setImportState({
+          useProcessStore.getState().setImportState({
             status: event.payload.failed ? Status.Error : Status.Success,
             errorMessage: event.payload.errors.join('\n'),
-            stays: undefined,
           });
-          showTransferSummary(event.payload, 'import', importState.stays);
+          showTransferSummary(event.payload, 'import');
           refs.current.refreshAllFolderTrees();
           // Reload the list without leaving the Editor; an album or view is not a folder path.
           refs.current.refreshImageList();
