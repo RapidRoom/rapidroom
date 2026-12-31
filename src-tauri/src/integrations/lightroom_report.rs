@@ -246,7 +246,7 @@ fn classify(
         return (Outcome::Ignored, "disabled");
     }
     if field == "CameraProfile" && preset.adjustments["cameraProfile"].is_object() {
-        return (Outcome::Mapped, "mapped");
+        return (Outcome::Mapped, "cameraProfileUsed");
     }
     let Some(pointer) = target(field) else {
         return (Outcome::Ignored, unsupported_reason(field));
@@ -450,6 +450,7 @@ pub fn reason_text(reason: &str) -> &'static str {
             "Imported as an approximation baked before the point curve; Adobe response parity is not claimed"
         }
         "cameraProfile" => "This camera profile is not installed for the photo's camera",
+        "cameraProfileUsed" => "The imported camera profile with the same name is used",
         "aiEnhancement" => {
             "AI enhancement is not recreated; enhanced pixels may already contain it"
         }

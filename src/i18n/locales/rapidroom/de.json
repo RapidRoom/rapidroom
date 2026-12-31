@@ -239,6 +239,7 @@
           "autoCa": "„Chromatische Aberration entfernen“ misst das Foto selbst (Methode von RAWmakase); das ersetzt die laterale CA aus den Objektivdaten",
           "calibration": "Primärwerte der Kamerakalibrierung und Tiefentonung werden nicht unterstützt",
           "cameraProfile": "Dieses Kameraprofil ist für die Kamera des Fotos nicht installiert",
+          "cameraProfileUsed": "Das importierte Kameraprofil mit demselben Namen wird verwendet",
           "cropGeometry": "In die eigene Zuschnittgeometrie umgerechnet",
           "cropUnavailable": "Zuschnitt wurde nicht importiert; die Geometrie ist nicht verfügbar oder in Vorgaben nicht enthalten",
           "curveInterpolation": "Kurvenpunkte werden übernommen; die Engine interpoliert anders",

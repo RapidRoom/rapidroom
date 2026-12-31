@@ -227,6 +227,7 @@
           "autoCa": "「移除色差」會直接量測照片本身（RAWmakase 的方法）；它會取代鏡頭資料中的橫向色差校正",
           "calibration": "不支援相機校正的原色與陰影色調",
           "cameraProfile": "未為此相片的相機安裝該相機描述檔",
+          "cameraProfileUsed": "使用已匯入的同名相機描述檔",
           "cropGeometry": "已轉換為 RapidRoom 的裁切幾何",
           "cropUnavailable": "未匯入裁切；缺少幾何資料，或預設集中不包含",
           "curveInterpolation": "曲線控制點已轉移；引擎的內插方式不同",

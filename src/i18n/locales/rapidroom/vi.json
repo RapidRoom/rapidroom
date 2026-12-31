@@ -234,6 +234,7 @@
           "autoCa": "Loại bỏ viền màu tự đo trên chính bức ảnh (phương pháp của RAWmakase); nó thay cho viền màu ngang trong dữ liệu ống kính",
           "calibration": "Chưa hỗ trợ màu cơ bản hiệu chuẩn máy ảnh và ám màu vùng tối",
           "cameraProfile": "Hồ sơ này chưa được cài cho máy ảnh của ảnh",
+          "cameraProfileUsed": "Dùng hồ sơ máy ảnh đã nhập có cùng tên",
           "cropGeometry": "Đã chuyển sang khung cắt của RapidRoom",
           "cropUnavailable": "Chưa nhập phần cắt ảnh; thiếu dữ liệu khung hình hoặc preset không bao gồm",
           "curveInterpolation": "Các điểm của đường cong được chuyển sang; cách nội suy của bộ xử lý khác",

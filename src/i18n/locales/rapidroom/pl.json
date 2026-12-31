@@ -251,6 +251,7 @@
           "autoCa": "„Usuń aberrację chromatyczną” mierzy samo zdjęcie (metoda RAWmakase); zastępuje poprzeczną aberrację z danych obiektywu",
           "calibration": "Barwy podstawowe kalibracji aparatu i zabarwienie cieni nie są obsługiwane",
           "cameraProfile": "Ten profil nie jest zainstalowany dla aparatu, którym zrobiono zdjęcie",
+          "cameraProfileUsed": "Używany jest zaimportowany profil aparatu o tej samej nazwie",
           "cropGeometry": "Przekonwertowano na natywną geometrię kadru",
           "cropUnavailable": "Nie zaimportowano kadru; geometria jest niedostępna lub nie jest zawarta w presetach",
           "curveInterpolation": "Punkty krzywej zostały przeniesione; silnik interpoluje je inaczej",

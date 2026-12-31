@@ -273,10 +273,17 @@ fn a_profile_named_by_lightroom_is_used_only_where_it_is_installed() {
         let xmp = xmp("Lightroom Standard");
         convert_xmp_sidecar_to_preset_for_image(&xmp, Path::new(path)).unwrap()
     };
+    // The report the user reads, for the profile alone.
+    let reported = |preset: &_| {
+        let packet = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:CameraProfile="Lightroom Standard"/></rdf:RDF></x:xmpmeta>"#;
+        crate::integrations::lightroom_report::settings_report(packet, preset).settings[0].reason
+    };
     let here = photo("/photos/profile-here.ARW", "Lightroom Camera");
     assert_eq!(here.adjustments["cameraProfile"], json!(choice));
+    assert_eq!(reported(&here), "cameraProfileUsed");
     let elsewhere = photo("/photos/profile-elsewhere.ARW", "Profileless Camera");
     assert!(elsewhere.adjustments.get("cameraProfile").is_none());
+    assert_eq!(reported(&elsewhere), "cameraProfile");
     let picture = photo("/photos/profile-picture.jpg", "Lightroom Camera");
     assert!(picture.adjustments.get("cameraProfile").is_none());
 

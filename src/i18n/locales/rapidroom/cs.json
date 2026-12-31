@@ -249,6 +249,7 @@
           "autoCa": "Funkce „Odstranit chromatickou aberaci“ měří samotnou fotku (metoda RAWmakase); nahrazuje příčnou aberaci z dat objektivu",
           "calibration": "Primární barvy kalibrace fotoaparátu a nádech stínů nejsou podporovány",
           "cameraProfile": "Tento profil není nainstalován pro fotoaparát této fotografie",
+          "cameraProfileUsed": "Použije se importovaný profil fotoaparátu se stejným názvem",
           "cropGeometry": "Převedeno na nativní geometrii ořezu",
           "cropUnavailable": "Ořez nebyl importován; geometrie není k dispozici nebo není součástí předvoleb",
           "curveInterpolation": "Body křivky jsou přeneseny; interpolace enginu se liší",

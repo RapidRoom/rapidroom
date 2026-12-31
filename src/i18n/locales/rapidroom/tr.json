@@ -219,6 +219,7 @@
           "autoCa": "Renk Sapmasını Gider doğrudan fotoğrafı ölçer (RAWmakase yöntemi); lens verisindeki yanal renk sapması düzeltmesinin yerini alır",
           "calibration": "Kamera kalibrasyonu ana renkleri ve gölge tonu desteklenmiyor",
           "cameraProfile": "Bu kamera profili fotoğrafın kamerası için yüklü değil",
+          "cameraProfileUsed": "Aynı adlı içe aktarılmış kamera profili kullanılıyor",
           "cropGeometry": "Yerel kırpma geometrisine dönüştürüldü",
           "cropUnavailable": "Kırpma içe aktarılmadı; geometri yok veya ön ayarlara dahil değil",
           "curveInterpolation": "Eğri noktaları aktarılır; motorun ara değer hesabı farklıdır",

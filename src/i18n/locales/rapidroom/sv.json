@@ -241,6 +241,7 @@
           "autoCa": "Ta bort kromatisk aberration mäter själva fotot (RAWmakases metod); det ersätter objektivdatans laterala CA",
           "calibration": "Kamerakalibreringens primärfärger och skuggornas färgton stöds inte",
           "cameraProfile": "Kameraprofilen är inte installerad för bildens kamera",
+          "cameraProfileUsed": "Den importerade kameraprofilen med samma namn används",
           "cropGeometry": "Omvandlad till egen beskärningsgeometri",
           "cropUnavailable": "Beskärningen importerades inte; geometrin är inte tillgänglig eller ingår inte i förinställningar",
           "curveInterpolation": "Kurvpunkterna överförs; motorns interpolering skiljer sig",

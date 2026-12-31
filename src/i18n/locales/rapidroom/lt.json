@@ -249,6 +249,7 @@
           "autoCa": "„Šalinti chromatinę aberaciją“ matuoja pačią nuotrauką („RAWmakase“ metodas); tai pakeičia objektyvo duomenų skersinę aberaciją",
           "calibration": "Fotoaparato kalibravimo pagrindinės spalvos ir šešėlių atspalvis nepalaikomi",
           "cameraProfile": "Šis profilis neįdiegtas nuotraukos fotoaparatui",
+          "cameraProfileUsed": "Naudojamas importuotas to paties pavadinimo fotoaparato profilis",
           "cropGeometry": "Konvertuota į savą kadravimo geometriją",
           "cropUnavailable": "Kadravimas neimportuotas; geometrija nepasiekiama arba neįtraukta į išankstinius nustatymus",
           "curveInterpolation": "Kreivės taškai perkelti; variklio interpoliacija skiriasi",
