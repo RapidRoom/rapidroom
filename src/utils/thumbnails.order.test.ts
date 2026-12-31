@@ -113,3 +113,20 @@ it('reads the camera data of one screen at a time', async () => {
   await frame();
   expect(exif.mock.calls).toEqual([[['first']], [['view', 'around']]]);
 });
+
+it('reads the camera data of a photo that comes back when its thumbnail is there already', async () => {
+  let answer = () => {};
+  exif.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve({}))));
+  requestThumbnails(['first']);
+  await frame();
+  const passed = requestThumbnails(['photo']);
+  await frame();
+  markGenerated('photo');
+  passed?.();
+  answer();
+  await frame();
+  expect(exif).toHaveBeenCalledExactlyOnceWith(['first']);
+  requestThumbnails(['photo']);
+  await frame();
+  expect(exif).toHaveBeenLastCalledWith(['photo']);
+});

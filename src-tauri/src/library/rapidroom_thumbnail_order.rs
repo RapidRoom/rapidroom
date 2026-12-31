@@ -93,9 +93,11 @@ fn wait_for(manager: &ThumbnailManager, longest: Duration) {
 }
 
 /// Lets waiting thumbnails go ahead of `path`, a photo that nobody is looking at. Only on a
-/// network share: a local drive is fast enough for both.
+/// network share: a local drive is fast enough for both. Not during video work, which holds back
+/// most thumbnails until it is done.
 pub(crate) fn let_thumbnails_go_first(path: &Path) {
     if on_network_share(path)
+        && !crate::video::is_busy()
         && let Some(state) = crate::catalog::app().and_then(|app| app.try_state::<AppState>())
     {
         wait_for(&state.thumbnail_manager, LONGEST_WAIT);

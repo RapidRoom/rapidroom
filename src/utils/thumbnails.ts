@@ -212,7 +212,11 @@ export const requestThumbnails: RequestThumbnails = (paths) => {
       added = true;
     }
   }
-  if (added) scheduleFlush();
+  // Scrolled past before its camera data was read, and back now that the thumbnail is there.
+  const { exifByPath } = useLibraryStore.getState();
+  const unread = paths.filter((path) => generated.has(path) && !exifByPath[path] && !exifRequested.has(path));
+  unread.forEach((path) => exifWaiting.add(path));
+  if (added || unread.length > 0) scheduleFlush();
   return release;
 };
 

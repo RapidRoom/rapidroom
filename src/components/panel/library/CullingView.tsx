@@ -983,7 +983,7 @@ const Row = ({
 
   useEffect(() => {
     if (!image || !queueThumbnailRequest) return;
-    queueThumbnailRequest(image.path);
+    return queueThumbnailRequest(image.path);
   }, [image, queueThumbnailRequest]);
 
   useEffect(() => {
@@ -1043,9 +1043,6 @@ export default function CullingView(props: any) {
   const [sidebarWidth, setSidebarWidth] = useState(224);
   const isResizing = useRef(false);
 
-  const requestQueueRef = useRef<Set<string>>(new Set());
-  const requestTimeoutRef = useRef<any>(null);
-
   const [hoveredCullingPath, setHoveredCullingPath] = useState<string | null>(null);
   const [hoveredRowPath, setHoveredRowPath] = useState<string | null>(null);
 
@@ -1104,32 +1101,7 @@ export default function CullingView(props: any) {
     }
   }, [activePath, listHandle, imageList, sidebarWidth]);
 
-  const queueThumbnailRequest = useCallback(
-    (path: string) => {
-      if (!onRequestThumbnails) return;
-      requestQueueRef.current.add(path);
-      if (!requestTimeoutRef.current) {
-        requestTimeoutRef.current = setTimeout(() => {
-          const paths = Array.from(requestQueueRef.current);
-          if (paths.length > 0) {
-            onRequestThumbnails(paths);
-            requestQueueRef.current.clear();
-          }
-          requestTimeoutRef.current = null;
-        }, 50);
-      }
-    },
-    [onRequestThumbnails],
-  );
-
-  useEffect(
-    () => () => {
-      if (requestTimeoutRef.current) clearTimeout(requestTimeoutRef.current);
-      requestTimeoutRef.current = null;
-      requestQueueRef.current.clear();
-    },
-    [],
-  );
+  const queueThumbnailRequest = useCallback((path: string) => onRequestThumbnails?.([path]), [onRequestThumbnails]);
 
   useEffect(() => {
     const updateHeight = () => {
