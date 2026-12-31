@@ -351,11 +351,11 @@ impl<'a> ProfileRenderer<'a> {
         if let Some(table) = &self.profile.look_table {
             rgb = table.apply(rgb, self.profile.look_table_encoding);
         }
-        rgb = self
-            .tone
-            .as_ref()
-            .unwrap_or_else(Tone::default_curve)
-            .apply(rgb);
+        let tone = match &self.tone {
+            Some(tone) => tone,
+            None => Tone::default_curve(),
+        };
+        rgb = tone.apply(rgb);
         (self.pro_photo_to_working * rgb)
             .clamp(Vec3::ZERO, Vec3::ONE)
             .to_array()
