@@ -1,4 +1,7 @@
+use image::DynamicImage;
+
 use super::*;
+use crate::app::settings::AppSettings;
 
 fn last_used(fields: Value) -> Vec<ExportPreset> {
     let mut preset = serde_json::json!({
@@ -34,6 +37,29 @@ fn the_copy_follows_the_last_export_but_never_carries_the_location() {
     assert!(first_time.strip_gps);
     assert!(first_time.strip_private_metadata);
     assert_eq!(first_time.jpeg_quality, 90);
+}
+
+#[test]
+fn the_copy_is_srgb_whatever_the_last_export_used() {
+    let image = DynamicImage::ImageRgb8(image::RgbImage::from_fn(16, 8, |x, y| {
+        image::Rgb([x as u8 * 16, y as u8 * 32, 200])
+    }));
+    // Everything that decides the copy's pixels and profile: what the GPU renders into, and the
+    // two files made from it.
+    let copy = |space: OutputColorSpace| {
+        let settings =
+            clipboard_settings(&last_used(serde_json::json!({ "colorSpace": space }))).unwrap();
+        let rendered = settings
+            .render_options("jpg", &AppSettings::default(), true)
+            .output_space;
+        let file = |format| encode_image_to_bytes(&image, format, &settings, None, None).unwrap();
+        (rendered, file("jpg"), file("png"))
+    };
+    let srgb = copy(OutputColorSpace::Srgb);
+    assert_eq!(srgb.0, OutputColorSpace::Srgb);
+    for space in [OutputColorSpace::DisplayP3, OutputColorSpace::ProPhotoRgb] {
+        assert_eq!(copy(space), srgb, "{space:?}");
+    }
 }
 
 #[test]

@@ -1,5 +1,6 @@
 //! Copy the finished picture to the clipboard: the photo as the last export settings would write
-//! it as a JPEG, at most [`LONG_EDGE`] pixels on the long side and without location data.
+//! it as a JPEG, but always in sRGB, at most [`LONG_EDGE`] pixels on the long side and without
+//! location data.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -23,6 +24,7 @@ use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::prepare_base_image;
 use crate::library::sidecars::parse_virtual_path;
 use crate::render::adjustment_utils::hydrate_adjustments;
+use crate::render::color_space::OutputColorSpace;
 use crate::render::gpu::context::get_or_init_gpu_context;
 use crate::render::preview::cached_base_image;
 
@@ -49,7 +51,7 @@ fn still_wanted(token: &AtomicBool) -> Result<(), String> {
     }
 }
 
-/// The settings of the last export, as a plain SDR JPEG without location data.
+/// The settings of the last export, as a plain sRGB SDR JPEG without location data.
 fn clipboard_settings(presets: &[ExportPreset]) -> Result<ExportSettings, String> {
     let mut settings = match presets.iter().find(|p| p.id == LAST_USED_PRESET_ID) {
         Some(preset) => crate::export::export_recipes::preset_to_export_settings(preset)?,
@@ -66,6 +68,8 @@ fn clipboard_settings(presets: &[ExportPreset]) -> Result<ExportSettings, String
     // A last export from before this setting has no value for it, which reads as off.
     settings.strip_private_metadata = true;
     settings.hdr = false;
+    // For chats and posts, where many programs ignore the embedded profile.
+    settings.color_space = OutputColorSpace::Srgb;
     settings.export_original = None;
     settings.export_masks = false;
     Ok(settings)
@@ -225,8 +229,6 @@ fn render(
 
     let mut jpeg = encode_image_to_bytes(&image, "jpg", &export_settings, None, None)?;
     if export_settings.keep_metadata {
-        let is_srgb = export_settings.color_space_for("jpg")
-            == crate::render::color_space::OutputColorSpace::Srgb;
         crate::metadata::export_metadata::write_image_with_metadata(
             &mut jpeg,
             &source_path_str,
@@ -234,7 +236,7 @@ fn render(
             crate::metadata::export_privacy::ExportMetadataPrivacy::from_settings(&export_settings),
             &export_xmp,
             export_settings.dpi,
-            is_srgb,
+            true,
         )?;
     }
     let png = encode_image_to_bytes(&image, "png", &export_settings, None, None)?;
