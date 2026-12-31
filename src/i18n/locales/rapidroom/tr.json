@@ -484,7 +484,9 @@
       "embeddedPreview": "RapidRoom bu RAW dosyasını çözemedi; bu nedenle kameranın gömülü JPEG önizlemesini görüntülüyor ve düzenliyorsunuz. Gerçek bir RAW dosyasına göre daha düşük kalite ve daha az düzenleme payı bekleyin."
     },
     "guided": {
-      "strength": "Perspektif gücü"
+      "strength": "Perspektif gücü",
+      "strengthLimit": "Bu kılavuzlar fotoğrafın içinde veya yakınında birleşiyor. Kullanılabilecek en yüksek güç {{max}}.",
+      "strengthNone": "Bu kılavuzlar fotoğrafın ortasına çok yakın birleştiği için düzeltilemez. Bir kılavuzu taşıyın veya kaldırın."
     }
   },
   "errorBoundary": {

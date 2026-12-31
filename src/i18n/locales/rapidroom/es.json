@@ -476,7 +476,9 @@
       "embeddedPreview": "RapidRoom no pudo decodificar este archivo RAW, así que estás viendo y editando la vista previa JPEG incrustada de la cámara. Espera menor calidad y menos margen de edición que con un RAW real."
     },
     "guided": {
-      "strength": "Intensidad de perspectiva"
+      "strength": "Intensidad de perspectiva",
+      "strengthLimit": "Estas guías se cruzan dentro de la foto o cerca de ella. La intensidad máxima posible es {{max}}.",
+      "strengthNone": "Estas guías se cruzan demasiado cerca del centro de la foto y no se pueden corregir. Mueve o elimina una guía."
     }
   },
   "errorBoundary": {

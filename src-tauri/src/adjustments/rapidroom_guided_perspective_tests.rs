@@ -128,3 +128,68 @@ fn less_strength_keeps_a_lean_and_a_level_picture() {
     assert!(ledge < 0.01, "the ledge stays level: {ledge}");
     assert!(lean(1.0).0 < 0.01);
 }
+
+/// Two ledges of a tower, photographed so steeply that they meet inside the picture (issue #1166).
+#[test]
+fn guides_that_meet_in_the_picture_say_how_much_they_allow() {
+    let ledge = |a: (f64, f64), b: (f64, f64)| GuideLine {
+        id: String::new(),
+        orientation: GuideOrientation::Horizontal,
+        p1: GuidePoint { x: a.0, y: a.1 },
+        p2: GuidePoint { x: b.0, y: b.1 },
+    };
+    let steep = vec![
+        ledge((0.14619, 0.31229), (0.79010, 0.55461)),
+        ledge((0.13367, 0.86348), (0.77418, 0.67918)),
+    ];
+    let at = |lines: &[GuideLine], (width, height), strength| {
+        calculate_guided_perspective(lines.to_vec(), width, height, Some(strength))
+    };
+    let full = at(&steep, (3504.0, 2336.0), 100.0);
+    assert!(!full.valid);
+    let max = full.max_strength.unwrap();
+    assert!((50..99).contains(&max), "{max}");
+    // The same limit in a small preview, and every strength up to it works.
+    for size in [(3504.0, 2336.0), (1280.0, 853.0), (321.0, 214.0)] {
+        assert_eq!(at(&steep, size, 100.0).max_strength, Some(max), "{size:?}");
+        for strength in 0..=max {
+            assert!(
+                at(&steep, size, strength.into()).valid,
+                "{size:?} {strength}"
+            );
+        }
+    }
+    assert!(!at(&steep, (3504.0, 2336.0), f64::from(max) + 1.5).valid);
+
+    let building = at(&tall_building(), (WIDTH, HEIGHT), 100.0);
+    assert_eq!((building.valid, building.max_strength), (true, Some(100)));
+
+    // They meet in the middle of the picture: not even levelling is possible.
+    let cross = [ledge((0.1, 0.4), (0.9, 0.6)), ledge((0.1, 0.6), (0.9, 0.4))];
+    let none = at(&cross, (WIDTH, HEIGHT), 0.0);
+    assert_eq!((none.valid, none.max_strength), (false, None));
+}
+
+/// Two guides each way that can't be levelled alone, though some strength on top works.
+#[test]
+fn four_guides_that_need_some_strength_are_not_called_impossible() {
+    let guide = |orientation, (x1, y1), (x2, y2)| GuideLine {
+        id: String::new(),
+        orientation,
+        p1: GuidePoint { x: x1, y: y1 },
+        p2: GuidePoint { x: x2, y: y2 },
+    };
+    use GuideOrientation::{Horizontal, Vertical};
+    let guides = vec![
+        guide(Vertical, (0.14913, 0.33744), (0.24979, 0.77538)),
+        guide(Vertical, (0.17617, 0.22707), (0.04565, 0.73076)),
+        guide(Horizontal, (0.10135, 0.04996), (0.90916, 0.23565)),
+        guide(Horizontal, (0.24395, 0.55343), (0.80690, 0.79781)),
+    ];
+    let at =
+        |strength| calculate_guided_perspective(guides.clone(), 3504.0, 2336.0, Some(strength));
+    assert!(!at(0.0).valid && !at(100.0).valid);
+    let max = at(0.0).max_strength.unwrap();
+    assert!((20..40).contains(&max), "{max}");
+    assert!(at(max.into()).valid && !at(f64::from(max) + 1.5).valid);
+}

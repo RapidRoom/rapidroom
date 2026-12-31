@@ -472,7 +472,9 @@
       "embeddedPreview": "RapidRoom kunde inte avkoda den här RAW-filen, så du ser och redigerar kamerans inbäddade JPEG-förhandsvisning. Räkna med lägre kvalitet och mindre redigeringsmarginal än med en riktig RAW-bild."
     },
     "guided": {
-      "strength": "Perspektivstyrka"
+      "strength": "Perspektivstyrka",
+      "strengthLimit": "De här stödlinjerna möts i eller nära fotot. Den högsta möjliga styrkan är {{max}}.",
+      "strengthNone": "De här stödlinjerna möts för nära fotots mitt för att kunna korrigeras. Flytta eller ta bort en stödlinje."
     }
   },
   "errorBoundary": {

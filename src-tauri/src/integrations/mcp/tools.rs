@@ -213,7 +213,7 @@ pub(super) fn tool_definitions() -> Vec<Value> {
             "inputSchema": { "type": "object", "additionalProperties": false, "properties": {
                 "imagePath": { "type": "string" },
                 "lines": adjustments::guide_lines_schema(2),
-                "strength": { "type": "number", "minimum": 0, "maximum": 100, "default": 100, "description": "Perspective Strength in percent; the edit's guidedPerspective.strength." }
+                "strength": { "type": "number", "minimum": 0, "maximum": 100, "default": 100, "description": "Perspective Strength in percent; the edit's guidedPerspective.strength. The answer's maxStrength is the highest that works for these guides; null: none does." }
             }, "required": ["imagePath", "lines"] }
         }),
         json!({

@@ -1,6 +1,10 @@
+import { useEditorStore } from '../../store/useEditorStore';
 import type { Adjustments } from '../adjustments';
-import { getActiveTools, setToolActive } from '../adjustments';
+import { ADJUSTMENT_SECTIONS, getActiveTools, setToolActive } from '../adjustments';
+import { rememberStyleSnapshot, styleSnapshot } from '../appliedPreset';
 import { captureOpenImage, getOpenImageDefaults } from '../developDefaults';
+import { withAnchors } from '../maskUtils';
+import { dropOverwrittenStyles } from '../styleStack';
 
 type SetAdjustments = (updater: (prev: Adjustments) => Adjustments, label?: string) => void;
 
@@ -32,4 +36,26 @@ export const resetAdjustmentKeys = async ({
     }),
     label,
   );
+};
+
+/**
+ * Resets all sections of the Adjustments panel. Masks and framing stay, and so does a Style that brought
+ * some of them; a Style that only set values of the panel goes.
+ */
+export const resetPanelAdjustments = async (setAdjustments: SetAdjustments, label: string) => {
+  const stillOpen = captureOpenImage();
+  const defaults = await getOpenImageDefaults();
+  if (!stillOpen()) return;
+  const { adjustments, selectedImage } = useEditorStore.getState();
+  const values = Object.fromEntries(
+    Object.values(ADJUSTMENT_SECTIONS)
+      .flat()
+      .map((key) => [key, defaults[key as keyof Adjustments]]),
+  );
+  const next = withAnchors({ ...adjustments, ...values, activeTools: { ...defaults.activeTools } } as Adjustments);
+  const stack = selectedImage && styleSnapshot(selectedImage.path, adjustments);
+  // The panel has no control for `lutData`, but a preset with a LUT has the key.
+  if (stack)
+    rememberStyleSnapshot(selectedImage.path, next, dropOverwrittenStyles(stack, { lutData: null, ...values }, next));
+  setAdjustments(() => next, label);
 };

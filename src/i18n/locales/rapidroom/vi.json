@@ -457,7 +457,9 @@
       "embeddedPreview": "RapidRoom không giải mã được tệp RAW này, nên bạn đang xem và chỉnh ảnh JPEG xem trước nằm trong tệp. Chất lượng sẽ thấp hơn và ít dư địa chỉnh hơn RAW thật."
     },
     "guided": {
-      "strength": "Mức chỉnh phối cảnh"
+      "strength": "Mức chỉnh phối cảnh",
+      "strengthLimit": "Các đường dẫn này gặp nhau trong ảnh hoặc gần ảnh. Mức cao nhất có thể dùng là {{max}}.",
+      "strengthNone": "Các đường dẫn này gặp nhau quá gần giữa ảnh nên không thể chỉnh. Hãy di chuyển hoặc xóa một đường dẫn."
     }
   },
   "errorBoundary": {

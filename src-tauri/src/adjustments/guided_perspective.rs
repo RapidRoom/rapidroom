@@ -35,6 +35,7 @@ pub struct GuidedResultJson {
     pub crop: [f64; 4],
     pub valid: bool,
     pub debug_vp: [Option<[f64; 2]>; 2],
+    pub max_strength: Option<u8>,
 }
 
 const EPS_INF: f64 = 1e-9;
@@ -391,6 +392,23 @@ pub fn strength_factor(percent: Option<f64>) -> f64 {
     percent.map_or(1.0, |p| (p / 100.0).clamp(0.0, 1.0))
 }
 
+/// The highest whole Perspective Strength (percent) that these guides allow. Guides that meet in or
+/// near the picture can't be made parallel: one corner would go to infinity. None: they allow no
+/// correction at all. The half percent on top keeps clear of the limit at every size of the picture.
+fn max_strength(lines: &[GuideLine], width: f64, height: f64) -> Option<u8> {
+    let works = |percent: f64| {
+        compute_guided_homography_at(lines, width, height, strength_factor(Some(percent))).is_some()
+    };
+    if works(100.0) {
+        return Some(100);
+    }
+    // From the top: with two guides each way, a low strength can fail where a higher one works.
+    (0..100u8).rev().find(|&percent| {
+        let percent = f64::from(percent);
+        works(percent) && works(percent + 0.5)
+    })
+}
+
 #[cfg(test)]
 pub fn compute_guided_homography(
     lines: &[GuideLine],
@@ -656,18 +674,21 @@ pub fn calculate_guided_perspective(
     height: f64,
     strength: Option<f64>,
 ) -> GuidedResultJson {
+    let max_strength = max_strength(&lines, width, height);
     match compute_guided_homography_at(&lines, width, height, strength_factor(strength)) {
         Some(result) => GuidedResultJson {
             forward_h: flatten_row_major(&result.forward_h),
             crop: compute_max_inscribed_crop(&result.forward_h, width, height),
             valid: true,
             debug_vp: result.debug_vp,
+            max_strength,
         },
         None => GuidedResultJson {
             forward_h: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
             crop: [0.0, 0.0, 1.0, 1.0],
             valid: false,
             debug_vp: [None, None],
+            max_strength,
         },
     }
 }

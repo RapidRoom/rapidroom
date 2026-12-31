@@ -84,6 +84,7 @@ import {
 } from './overlays/ShapeMaskOverlay';
 import { PenPoint, newPenPoint } from '../../../utils/maskShapes';
 import { sampleMaskReference } from '../../../utils/backendPayload';
+import { startAtWorkingStrength } from '../../../utils/rapidroom/guidedStrength';
 import { isNewRangeMask, pickRange, rangeMarkers } from '../../../utils/rapidroom/rangeMask';
 import {
   boxKey,
@@ -3560,6 +3561,7 @@ const ImageCanvas = memo(
               },
             };
           });
+          startAtWorkingStrength(setAdjustments).catch(console.error);
         }
         return;
       }
@@ -4729,6 +4731,7 @@ const ImageCanvas = memo(
                                                   autoCrop: true,
                                                 },
                                               }));
+                                              startAtWorkingStrength(setAdjustments).catch(console.error);
                                               setLocalDragLines(null);
                                             }
                                           }}
@@ -4766,6 +4769,7 @@ const ImageCanvas = memo(
                                                   autoCrop: true,
                                                 },
                                               }));
+                                              startAtWorkingStrength(setAdjustments).catch(console.error);
                                               setLocalDragLines(null);
                                             }
                                           }}

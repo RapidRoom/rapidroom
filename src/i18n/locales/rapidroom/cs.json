@@ -483,7 +483,9 @@
       "embeddedPreview": "RapidRoom nedokázal dekódovat tento soubor RAW, takže vidíte a upravujete vložený náhled JPEG z fotoaparátu. Počítejte s nižší kvalitou a menší rezervou pro úpravy než u skutečného RAW."
     },
     "guided": {
-      "strength": "Síla perspektivy"
+      "strength": "Síla perspektivy",
+      "strengthLimit": "Tyto vodicí čáry se sbíhají ve fotce nebo těsně vedle ní. Nejvyšší možná síla je {{max}}.",
+      "strengthNone": "Tyto vodicí čáry se sbíhají příliš blízko středu fotky a nelze je opravit. Přesuňte nebo odstraňte jednu z nich."
     }
   },
   "errorBoundary": {

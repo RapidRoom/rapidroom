@@ -22,6 +22,7 @@
     "src/components/adjustments/SliderAutoProvider.tsx",
     "src/components/adjustments/depthScope/DepthScope.tsx",
     "src/components/panel/right/CropPanel.tsx",
+    "src/components/panel/right/rapidroom/PerspectiveStrength.tsx",
     "src/components/ui/ColorWheel.tsx"
   ],
   "conventions": {
@@ -3879,7 +3880,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 563,
+      "line": 559,
       "valueExpression": "displayRotation",
       "changeExpression": "handleFineRotationChange",
       "labelExpression": "<div className=\"flex items-center gap-2\">\n                        <button\n                          onClick={() => {\n                            setEditor((state) => ({\n                              isStraightenActive: !state.isStraightenActive,\n                            }));\n                          }}\n                          className={clsx(\n                            'p-1.5 rounded-md transition-colors',\n                            isStraightenActive\n                              ? 'bg-accent text-button-text'\n                              : 'text-text-secondary hover:bg-card-active hover:text-text-primary',\n                          )}\n                          data-tooltip={t('editor.crop.tooltips.straighten')}\n                          {...shortcut('toggle_crop')}\n                        >\n                          <Ruler size={14} />\n                        </button>\n                        <button\n                          onClick={handleAutoStraighten}\n                          className=\"p-1.5 rounded-md text-text-secondary transition-colors cursor-pointer hover:bg-card-active hover:text-text-primary disabled:cursor-wait\"\n                          data-tooltip={t('editor.crop.tooltips.autoStraighten')}\n                          {...shortcut('auto_straighten')}\n                          disabled={isAutoStraightening}\n                        >\n                          {isAutoStraightening ? <Loader size={14} className=\"animate-spin\" /> : <ScanLine size={14} />}\n                        </button>\n                        <button\n                          className=\"p-1.5 rounded-md text-text-secondary transition-colors cursor-pointer hover:bg-card-active hover:text-text-primary\"\n                          onClick={resetFineRotation}\n                          data-tooltip={t('editor.crop.tooltips.resetFineRotation')}\n                          disabled={displayRotation === 0}\n                        >\n                          <RotateCcw size={14} />\n                        </button>\n                      </div>",
@@ -3890,18 +3891,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 821,
-      "valueExpression": "adjustments.guidedPerspective?.strength ?? 100",
-      "changeExpression": "(e) =>\n                                  setAdjustments((prev) => ({\n                                    ...prev,\n                                    guidedPerspective: { ...prev.guidedPerspective, strength: Number(e.target.value) },\n                                  }))",
-      "labelExpression": "t('editor.guided.strength')",
-      "minimum": 0,
-      "maximum": 100,
-      "step": 1,
-      "adjustmentKeys": ["guidedPerspective"]
-    },
-    {
-      "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 845,
+      "line": 828,
       "valueExpression": "adjustments.transformDistortion || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformDistortion: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.amount')",
@@ -3912,7 +3902,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 868,
+      "line": 851,
       "valueExpression": "adjustments.transformVertical || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformVertical: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.vertical')",
@@ -3923,7 +3913,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 883,
+      "line": 866,
       "valueExpression": "adjustments.transformHorizontal || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformHorizontal: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.horizontal')",
@@ -3934,7 +3924,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 906,
+      "line": 889,
       "valueExpression": "adjustments.transformRotate || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformRotate: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.rotate')",
@@ -3945,7 +3935,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 921,
+      "line": 904,
       "valueExpression": "adjustments.transformAspect || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformAspect: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.aspect')",
@@ -3956,7 +3946,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 936,
+      "line": 919,
       "valueExpression": "adjustments.transformScale || 100",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformScale: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.scale')",
@@ -3967,7 +3957,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 959,
+      "line": 942,
       "valueExpression": "adjustments.transformXOffset || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformXOffset: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.xAxis')",
@@ -3978,7 +3968,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 974,
+      "line": 957,
       "valueExpression": "adjustments.transformYOffset || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformYOffset: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.yAxis')",
@@ -3989,7 +3979,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 1132,
+      "line": 1115,
       "valueExpression": "adjustments.lensDistortionAmount ?? 100",
       "changeExpression": "(e) =>\n                                      setAdjustments((prev) => ({\n                                        ...prev,\n                                        lensDistortionAmount: Number(e.target.value),\n                                      }))",
       "labelExpression": "t('modals.lensCorrection.amount')",
@@ -4000,7 +3990,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 1176,
+      "line": 1159,
       "valueExpression": "adjustments.lensTcaAmount ?? 100",
       "changeExpression": "(e) =>\n                                      setAdjustments((prev) => ({\n                                        ...prev,\n                                        lensTcaAmount: Number(e.target.value),\n                                      }))",
       "labelExpression": "t('modals.lensCorrection.amount')",
@@ -4011,7 +4001,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 1220,
+      "line": 1203,
       "valueExpression": "adjustments.lensVignetteAmount ?? 100",
       "changeExpression": "(e) =>\n                                      setAdjustments((prev) => ({\n                                        ...prev,\n                                        lensVignetteAmount: Number(e.target.value),\n                                      }))",
       "labelExpression": "t('modals.lensCorrection.amount')",
@@ -4019,6 +4009,17 @@
       "maximum": 200,
       "step": 1,
       "adjustmentKeys": ["lensVignetteAmount"]
+    },
+    {
+      "source": "src/components/panel/right/rapidroom/PerspectiveStrength.tsx",
+      "line": 51,
+      "valueExpression": "strength",
+      "changeExpression": "(e) => {\n          const next = Math.min(Number(e.target.value), limit);\n          keepChosenStrength();\n          setAdjustments((prev) => ({ ...prev, guidedPerspective: { ...prev.guidedPerspective!, strength: next } }));\n        }",
+      "labelExpression": "t('editor.guided.strength')",
+      "minimum": 0,
+      "maximum": null,
+      "step": 1,
+      "adjustmentKeys": ["guidedPerspective"]
     },
     {
       "source": "src/components/ui/ColorWheel.tsx",

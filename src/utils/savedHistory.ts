@@ -10,7 +10,7 @@ import { debouncedSetHistory, seedPersistedHistory, takeHistoryRecord, useEditor
 import { Invokes } from '../types/invokes';
 import { queuePhotoWrite } from './photoWriteQueue';
 import { batchesOf, markBatchEdit, setLoadedBatches, type BatchMark } from './autoSyncBatch';
-import { replaceStep } from './rapidroom/replaceStep';
+import { landInStep } from './rapidroom/replaceStep';
 
 export const MAX_SNAPSHOTS = 20;
 const MAX_SNAPSHOT_NAME = 120;
@@ -372,7 +372,7 @@ const findSubMask = (adjustments: Adjustments, id: string) =>
  * stops at an empty mask that the saved edit has with its result. `before` is the edit without the result.
  */
 export function landInAskingStep(before: Adjustments, subMaskIds: string[]): boolean {
-  const { adjustments, history, historyIndex, selectedImage } = useEditorStore.getState();
+  const { adjustments, history, historyIndex } = useEditorStore.getState();
   const earlier = history[historyIndex - 1];
   if (!earlier || history[historyIndex] !== before || adjustments === before || !subMaskIds.length) return false;
   const isAskedHere = subMaskIds.every((id) => {
@@ -383,14 +383,7 @@ export function landInAskingStep(before: Adjustments, subMaskIds: string[]): boo
     );
   });
   if (!isAskedHere) return false;
-  debouncedSetHistory.cancel();
-  replaceStep(selectedImage?.path, before, adjustments);
-  useEditorStore.setState(({ historyDetails, historyLabels, historySteps }) => ({
-    history: [...history.slice(0, historyIndex), adjustments],
-    historyDetails: historyDetails.slice(0, historyIndex + 1),
-    historyLabels: historyLabels.slice(0, historyIndex + 1),
-    historySteps: historySteps.slice(0, historyIndex + 1),
-  }));
+  landInStep(before);
   return true;
 }
 
