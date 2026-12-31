@@ -1451,6 +1451,7 @@
   },
   "masks": {
     "types": {
+      "background": "Achtergrond",
       "polygon": "Veelhoek",
       "retouch": "Retouche"
     }

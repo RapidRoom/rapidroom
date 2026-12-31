@@ -1487,6 +1487,7 @@
   },
   "masks": {
     "types": {
+      "background": "Sfondo",
       "polygon": "Poligono",
       "rectangle": "Rettan\u00adgolo"
     }

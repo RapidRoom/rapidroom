@@ -1439,6 +1439,7 @@
   },
   "masks": {
     "types": {
+      "background": "Hinter­grund",
       "foreground": "Vorder\u00adgrund",
       "liquify": "Verflüs\u00adsigen",
       "pen": "Stift",

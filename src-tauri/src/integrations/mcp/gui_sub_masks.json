@@ -317,7 +317,12 @@
     "mode": "additive",
     "name": "ai-foreground",
     "type": "ai-foreground",
-    "parameters": { "maskDataBase64": null, "grow": 0, "feather": 0 }
+    "parameters": {
+      "maskDataBase64": null,
+      "grow": 0,
+      "feather": 40,
+      "edgeFeather": true
+    }
   },
   {
     "id": "gui-ai-sky-drawn",
@@ -327,7 +332,7 @@
     "mode": "additive",
     "name": "ai-sky",
     "type": "ai-sky",
-    "parameters": {}
+    "parameters": { "feather": 40, "edgeFeather": true }
   },
   {
     "id": "gui-ai-subject-drawn",
@@ -337,7 +342,12 @@
     "mode": "additive",
     "name": "ai-subject",
     "type": "ai-subject",
-    "parameters": { "maskDataBase64": null, "grow": 0, "feather": 0 }
+    "parameters": {
+      "maskDataBase64": null,
+      "grow": 0,
+      "feather": 40,
+      "edgeFeather": true
+    }
   },
   {
     "id": "gui-ai-text-drawn",
@@ -351,7 +361,8 @@
       "maskDataBase64": null,
       "prompt": "",
       "grow": 0,
-      "feather": 0
+      "feather": 40,
+      "edgeFeather": true
     }
   },
   {
@@ -366,7 +377,8 @@
       "maskDataBase64": null,
       "parts": ["faceSkin"],
       "grow": 0,
-      "feather": 0
+      "feather": 40,
+      "edgeFeather": true
     }
   },
   {

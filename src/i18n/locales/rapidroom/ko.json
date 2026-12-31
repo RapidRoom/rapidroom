@@ -1374,6 +1374,7 @@
   },
   "masks": {
     "types": {
+      "background": "배경",
       "polygon": "다각형"
     }
   },

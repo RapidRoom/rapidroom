@@ -1371,6 +1371,7 @@
   },
   "masks": {
     "types": {
+      "background": "背景",
       "polygon": "多边形"
     }
   },

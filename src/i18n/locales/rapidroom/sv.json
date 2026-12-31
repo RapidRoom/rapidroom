@@ -1459,6 +1459,7 @@
   },
   "masks": {
     "types": {
+      "background": "Bakgrund",
       "polygon": "Polygon",
       "quickEraser": "Snabb\u00adsudd",
       "retouch": "Retusch"

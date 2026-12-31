@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Mask, SubMaskMode, ToolType, type SubMask } from '../types/masks';
 import { INITIAL_MASK_CONTAINER, normalizeLoadedAdjustments, type Adjustments } from './adjustments';
 import { createPanelSubMask } from './maskUtils';
+import { featherChange } from './rapidroom/edgeFeather';
 
 // Sub-masks exactly as the Masks panel adds them, and after a first stroke, drag or pen
 // path. The MCP mask schema must accept every one of them: masks.rs reads this file in
@@ -67,6 +68,13 @@ const drawn = (subMask: SubMask): SubMask => {
     case Mask.Color:
     case Mask.Luminance:
       Object.assign(parameters, { targetX: 3100, targetY: 1900, ...GEOMETRY });
+      break;
+    case Mask.AiSubject:
+    case Mask.AiForeground:
+    case Mask.AiSky:
+    case Mask.AiText:
+    case Mask.AiFace:
+      Object.assign(parameters, featherChange(subMask, 40));
       break;
     default:
       if (STROKE_TYPES.includes(subMask.type)) {

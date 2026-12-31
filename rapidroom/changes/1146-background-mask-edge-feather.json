@@ -1,0 +1,14 @@
+{
+  "id": "background-mask-edge-feather",
+  "title": "Background mask in one click, and a Feather that keeps the outline",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom, with the feather's method and constants from Duecki1/CalibRaw@3eaaa842",
+  "commits": ["https://github.com/Duecki1/CalibRaw/commit/3eaaa842bf6d22b271c32f5315d0c3f62376e399"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "highlight": "**Background masks and a real Feather:** select the background in one click, and soften the edge of an AI mask without losing fingers and other thin parts",
+  "notes": "Background makes a Foreground mask that starts inverted, so older versions open it too. Feather on Subject, Foreground, Sky, Text and Face masks now fades to both sides of the outline, up to 4.5 % of the photo's shorter side, instead of blurring the mask by up to 0.5 %. The outline stays in place, thin parts keep a narrow edge, and crop, preview and export agree. A mask that already had a Feather above 0 keeps the old one and renders as before; set it to 0 and move it again to get the new one. RapidRoom 2.10 and older show the new Feather as the old, narrow one. Not for Depth, Color and Luminance masks, and not in video."
+}

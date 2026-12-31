@@ -1519,6 +1519,7 @@
   },
   "masks": {
     "types": {
+      "background": "Fonas",
       "polygon": "Daugia\u00adkampis",
       "rectangle": "Stačia\u00adkampis",
       "retouch": "Retušas"

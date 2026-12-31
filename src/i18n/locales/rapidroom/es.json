@@ -1494,6 +1494,7 @@
   },
   "masks": {
     "types": {
+      "background": "Fondo",
       "depth": "Profun\u00addidad",
       "luminance": "Lumi\u00adnancia",
       "polygon": "Polígono",

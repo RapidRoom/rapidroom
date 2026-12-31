@@ -3,7 +3,10 @@ use crate::ai::processing::{
 };
 
 use crate::masks::morphology::{GrowFeatherParameters, apply_grow_and_feather, gaussian_blur_mask};
-use crate::masks::transform::{Remap, TransformParams, transform_depth_map, transform_full_mask};
+use crate::masks::rapidroom_edge_feather::Outline;
+use crate::masks::transform::{
+    Remap, TransformParams, remapped_source, transform_depth_map, transform_full_mask,
+};
 use crate::merge::raster::Raster;
 use crate::render::geometry::{GeometryParams, WarpModel};
 use base64::{Engine as _, engine::general_purpose};
@@ -12,10 +15,12 @@ use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 const BITMAP_CACHE_BYTES: usize = 128 * 1024 * 1024;
 const BITMAP_CACHE_ENTRIES: usize = 32;
+/// Up to about 12 MB each.
+const OUTLINE_CACHE_ENTRIES: usize = 6;
 
 /// A mask as the model made it. Depth keeps the 16 bits that its range sliders need.
 enum AiMap {
@@ -54,6 +59,7 @@ impl AiMap {
 #[derive(Default)]
 pub struct AiBitmapCache {
     entries: HashMap<blake3::Hash, Arc<AiMap>>,
+    outlines: Vec<(Weak<AiMap>, Arc<Outline>)>,
     bytes: usize,
     generation: u64,
     #[cfg(test)]
@@ -69,6 +75,7 @@ impl AiBitmapCache {
     pub fn clear(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.entries.clear();
+        self.outlines.clear();
         self.bytes = 0;
     }
 }
@@ -139,6 +146,66 @@ fn load_ai_map(
         });
 
     Some((map, remap))
+}
+
+fn cached_outline(
+    cache: Option<&Mutex<AiBitmapCache>>,
+    map: &Arc<AiMap>,
+    mask: &GrayImage,
+) -> Option<Arc<Outline>> {
+    let Some(cache) = cache else {
+        return Outline::measure(mask).map(Arc::new);
+    };
+    let key = Arc::downgrade(map);
+    let locked = || cache.lock().unwrap_or_else(|error| error.into_inner());
+    let find = |cache: &AiBitmapCache| {
+        cache
+            .outlines
+            .iter()
+            .find(|(of, _)| of.ptr_eq(&key))
+            .map(|(_, outline)| outline.clone())
+    };
+    if let Some(outline) = find(&locked()) {
+        return Some(outline);
+    }
+    let outline = Arc::new(Outline::measure(mask)?);
+    let mut cache = locked();
+    if let Some(existing) = find(&cache) {
+        return Some(existing);
+    }
+    cache.outlines.retain(|(of, _)| of.strong_count() > 0);
+    if cache.outlines.len() >= OUTLINE_CACHE_ENTRIES {
+        cache.outlines.remove(0);
+    }
+    cache.outlines.push((key, outline.clone()));
+    Some(outline)
+}
+
+/// A stored mask in the pixels of the output, with its Grow and Feather.
+fn generate_shaped_bitmap(
+    params_value: &Value,
+    data_url: &str,
+    tf: &TransformParams,
+    cache: Option<&Mutex<AiBitmapCache>>,
+) -> Option<GrayImage> {
+    let shape = GrowFeatherParameters::deserialize(params_value).unwrap_or_default();
+    let (map, remap) = load_ai_map(params_value, data_url, cache, false)?;
+    let AiMap::Mask(stored) = &*map else {
+        return None;
+    };
+    let mut mask = transform_full_mask(stored, tf, false, remap.as_ref());
+    let mut blur = shape.feather;
+    if shape.edge_feather {
+        blur = 0.0;
+        if shape.feather > 0.0
+            && let Some(outline) = cached_outline(cache, &map, stored)
+        {
+            let to_source = remapped_source(tf, stored.dimensions(), remap.as_ref());
+            outline.feather(&mut mask, shape.feather, to_source);
+        }
+    }
+    apply_grow_and_feather(&mut mask, shape.grow, blur, tf.width, tf.height);
+    Some(mask)
 }
 
 fn generate_ai_bitmap(
@@ -215,7 +282,6 @@ pub fn generate_ai_sky_bitmap(
     cache: Option<&Mutex<AiBitmapCache>>,
 ) -> Option<GrayImage> {
     let params = AiSkyMaskParameters::deserialize(params_value).ok()?;
-    let grow_feather = GrowFeatherParameters::deserialize(params_value).unwrap_or_default();
     let data_url = params.mask_data_base64?;
 
     let tf = TransformParams {
@@ -228,17 +294,7 @@ pub fn generate_ai_sky_bitmap(
         scale,
         crop_offset,
     };
-    let mut mask = generate_ai_bitmap(params_value, &data_url, &tf, cache)?;
-
-    apply_grow_and_feather(
-        &mut mask,
-        grow_feather.grow,
-        grow_feather.feather,
-        width,
-        height,
-    );
-
-    Some(mask)
+    generate_shaped_bitmap(params_value, &data_url, &tf, cache)
 }
 
 const UPSAMPLED_DEPTH_SMOOTHING: f32 = 0.5;
@@ -335,7 +391,6 @@ pub fn generate_ai_foreground_bitmap(
     cache: Option<&Mutex<AiBitmapCache>>,
 ) -> Option<GrayImage> {
     let params = AiForegroundMaskParameters::deserialize(params_value).ok()?;
-    let grow_feather = GrowFeatherParameters::deserialize(params_value).unwrap_or_default();
     let data_url = params.mask_data_base64?;
 
     let tf = TransformParams {
@@ -348,17 +403,7 @@ pub fn generate_ai_foreground_bitmap(
         scale,
         crop_offset,
     };
-    let mut mask = generate_ai_bitmap(params_value, &data_url, &tf, cache)?;
-
-    apply_grow_and_feather(
-        &mut mask,
-        grow_feather.grow,
-        grow_feather.feather,
-        width,
-        height,
-    );
-
-    Some(mask)
+    generate_shaped_bitmap(params_value, &data_url, &tf, cache)
 }
 
 pub fn generate_ai_subject_bitmap(
@@ -370,7 +415,6 @@ pub fn generate_ai_subject_bitmap(
     cache: Option<&Mutex<AiBitmapCache>>,
 ) -> Option<GrayImage> {
     let params = AiSubjectMaskParameters::deserialize(params_value).ok()?;
-    let grow_feather = GrowFeatherParameters::deserialize(params_value).unwrap_or_default();
     let data_url = params.mask_data_base64?;
 
     let tf = TransformParams {
@@ -383,17 +427,7 @@ pub fn generate_ai_subject_bitmap(
         scale,
         crop_offset,
     };
-    let mut mask = generate_ai_bitmap(params_value, &data_url, &tf, cache)?;
-
-    apply_grow_and_feather(
-        &mut mask,
-        grow_feather.grow,
-        grow_feather.feather,
-        width,
-        height,
-    );
-
-    Some(mask)
+    generate_shaped_bitmap(params_value, &data_url, &tf, cache)
 }
 
 #[cfg(test)]

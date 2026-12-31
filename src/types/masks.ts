@@ -54,6 +54,8 @@ export interface MaskParameters {
   prompt?: string;
   centerX?: number;
   centerY?: number;
+  /** Feather fades along the outline instead of blurring the mask. Old feathered masks lack it. */
+  edgeFeather?: boolean;
   endX?: number;
   endY?: number;
   feather?: number;
@@ -98,6 +100,8 @@ export interface MaskType {
   disabled: boolean;
   icon: LucideIcon;
   id?: string;
+  /** The new mask starts inverted. */
+  invert?: boolean;
   name: string;
   type: Mask;
 }

@@ -1494,6 +1494,7 @@
   },
   "masks": {
     "types": {
+      "background": "Arrière-plan",
       "polygon": "Polygone"
     }
   },

@@ -954,6 +954,7 @@
   },
   "masks": {
     "types": {
+      "background": "الخلفية",
       "polygon": "مضلع"
     }
   },

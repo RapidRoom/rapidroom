@@ -830,6 +830,7 @@
   },
   "masks": {
     "types": {
+      "background": "Arka Plan",
       "liquify": "Sıvı\u00adlaştırma",
       "polygon": "Çokgen"
     }

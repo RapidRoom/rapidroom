@@ -370,6 +370,12 @@ fn parameters_schema(kind: &str) -> Value {
                 "description":"Fingerprint of the source file the stored result was generated from (hex); written by the app."}),
         );
     }
+    if kind.starts_with("ai-") && kind != "ai-depth" {
+        p.insert(
+            "edgeFeather".into(),
+            json!({"type":"boolean","description":"Set true with a new feather: it fades to both sides of the outline, up to 4.5% of the photo's shorter side at 100, and keeps thin parts. Without it feather blurs the mask slightly, as older edits need."}),
+        );
+    }
     if matches!(kind, "ai-subject" | "quick-eraser") {
         for key in ["boxSpaceWidth", "boxSpaceHeight"] {
             p.insert(
