@@ -4,12 +4,12 @@ Photo: `japan-a7c2-subject-01` from RapidRoom's CC0 test photos. Mask: Backgroun
 
 Each picture from left to right: Feather 0, the old Feather at 50, the new Feather at 50.
 
-| File | Edit |
-|---|---|
-| `background-darker.jpg` | background 1.6 stops darker |
-| `background-darker-leg.jpg` | the same, a leg enlarged |
-| `subject-brighter.jpg` | subject 1.3 stops brighter |
-| `app-background.jpg` | the mask right after the click |
+| File                        | Edit                           |
+| --------------------------- | ------------------------------ |
+| `background-darker.jpg`     | background 1.6 stops darker    |
+| `background-darker-leg.jpg` | the same, a leg enlarged       |
+| `subject-brighter.jpg`      | subject 1.3 stops brighter     |
+| `app-background.jpg`        | the mask right after the click |
 
 What they show: the new fade is much wider around the body and stays narrow on the legs. With a strong edit it leaves a visible glow around the body. On the legs, old and new look nearly the same at this setting.
 
