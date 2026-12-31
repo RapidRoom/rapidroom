@@ -10,6 +10,8 @@ import type { CardPhoto } from '../../utils/importPresets';
 export type CardListView = 'grid' | 'list';
 
 const VIEW_HEIGHT = 420;
+/** What the dialog has left for the list in a low window. */
+const LOW_WINDOW = 'max(160px, calc(90vh - 264px))';
 const LIST_ROW = 28;
 const GRID_ROW = 132;
 const GRID_CELL_MIN = 132;
@@ -153,7 +155,7 @@ export default function CardFileList({ archived, disabled, files, onToggle, sele
       className="overflow-y-auto rounded-md bg-bg-primary"
       onScroll={(event) => setTop(event.currentTarget.scrollTop)}
       ref={box}
-      style={{ height: VIEW_HEIGHT }}
+      style={{ height: VIEW_HEIGHT, maxHeight: LOW_WINDOW }}
     >
       <ul className="relative" style={{ height: rows * rowHeight }}>
         {files.slice(first, last).map((file, index) => {
