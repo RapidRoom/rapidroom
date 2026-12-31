@@ -283,3 +283,13 @@ fn range_jobs() {
         }
     }
 }
+
+#[test]
+fn a_mask_without_a_pick_gets_its_fields_for_older_builds() {
+    for kind in ["color", "luminance"] {
+        let mut mask = json!({"rangeVersion": 2, "isInitialDraw": true});
+        add_fallback(kind, mask.as_object_mut().unwrap());
+        assert!(mask.get("reference").is_none(), "{kind}: {mask}");
+        assert!(parse(kind, &mask).is_none(), "{kind} selects nothing");
+    }
+}

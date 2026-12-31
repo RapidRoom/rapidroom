@@ -260,7 +260,8 @@ pub fn add_fallback(mask_type: &str, params: &mut Map<String, Value>) {
             json!(round(((high - low) / 5.1).clamp(1.0, 100.0))),
         );
     } else {
-        let first = params["samples"].get(0).cloned().unwrap_or_default();
+        let first = params.get("samples").and_then(|samples| samples.get(0));
+        let first = first.cloned().unwrap_or_default();
         for (key, from) in [("targetX", "x"), ("targetY", "y")] {
             if let Some(value) = first[from].as_f64() {
                 params.insert(key.into(), json!(value));
