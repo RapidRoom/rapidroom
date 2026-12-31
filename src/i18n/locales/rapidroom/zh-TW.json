@@ -535,6 +535,11 @@
     "keywordPhotosSkipped": "仍帶有舊關鍵字「{{name}}」的照片：{{photos}} 張。這些照片無法變更，或其所在磁碟機未連接。舊關鍵字保留原有設定。請連接磁碟機，再將舊關鍵字併入新關鍵字，或將它刪除。",
     "keywordUndoSkipped": "復原關鍵字「{{name}}」的操作時未變更的照片：{{photos}} 張。這些照片無法變更，或其所在磁碟機未連接。",
     "aiTaggingFolderUnreadable": "AI 標籤無法讀取某個資料夾：{{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "有位置資訊"
+      }
+    },
     "thumbnailCacheFailed": "無法儲存縮圖：{{error}}",
     "settingsSaveFailed": "無法儲存設定：{{error}}",
     "changedCopiesStay": "複製後已變更，因此保留：{{names}}",
@@ -572,6 +577,12 @@
     "filters": {
       "flag": {
         "unflagged": "未標記"
+      },
+      "location": {
+        "any": "全部",
+        "title": "位置",
+        "with": "有位置",
+        "without": "無位置"
       },
       "rating": {
         "fourOnly": "僅 4 星",

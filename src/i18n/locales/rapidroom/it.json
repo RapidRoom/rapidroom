@@ -574,6 +574,11 @@
     "keywordPhotosSkipped": "Foto che hanno ancora la vecchia parola chiave «{{name}}»: {{photos}}. Non è stato possibile modificarle, oppure la loro unità non è collegata. La vecchia parola chiave mantiene le sue impostazioni. Collega l'unità, poi unisci la vecchia parola chiave a quella nuova, oppure eliminala.",
     "keywordUndoSkipped": "Foto non modificate dall'annullamento per la parola chiave «{{name}}»: {{photos}}. Non è stato possibile modificarle, oppure la loro unità non è collegata.",
     "aiTaggingFolderUnreadable": "Il tag IA non ha potuto leggere una cartella: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Ha una posizione"
+      }
+    },
     "thumbnailCacheFailed": "Impossibile salvare le miniature: {{error}}",
     "settingsSaveFailed": "Impossibile salvare le impostazioni: {{error}}",
     "changedCopiesStay": "Modificato dopo la copia, quindi resta: {{names}}",
@@ -611,6 +616,12 @@
     "filters": {
       "flag": {
         "unflagged": "Senza flag"
+      },
+      "location": {
+        "any": "Tutte",
+        "title": "Posizione",
+        "with": "Con posizione",
+        "without": "Senza posizione"
       },
       "rating": {
         "fourOnly": "Solo 4",

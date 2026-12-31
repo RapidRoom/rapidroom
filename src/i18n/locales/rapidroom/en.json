@@ -489,6 +489,11 @@
     "keywordPhotosSkipped": "Photos that still have the old keyword “{{name}}”: {{photos}}. They could not be changed, or their drive is not connected. The old keyword keeps its settings. Connect the drive, then merge the old keyword into the new one, or delete it.",
     "keywordUndoSkipped": "Photos that the undo for the keyword “{{name}}” did not change: {{photos}}. They could not be changed, or their drive is not connected.",
     "aiTaggingFolderUnreadable": "AI tagging couldn’t read a folder: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Has location"
+      }
+    },
     "thumbnailCacheFailed": "Thumbnails can’t be saved: {{error}}",
     "settingsSaveFailed": "Settings can’t be saved: {{error}}",
     "changedCopiesStay": "Changed after copying, so it stays: {{names}}",
@@ -526,6 +531,12 @@
     "filters": {
       "flag": {
         "unflagged": "Unflagged"
+      },
+      "location": {
+        "any": "Any",
+        "title": "Location",
+        "with": "With location",
+        "without": "Without location"
       },
       "rating": {
         "fourOnly": "4 only",

@@ -40,6 +40,15 @@ pub fn is_removed(meta: &Meta) -> bool {
     meta.gps.is_none() && meta.cleared.iter().any(|name| name == FILE_GPS)
 }
 
+/// For the library index: what the sidecars say about the location, without the file.
+pub fn own_answer(meta: &Meta) -> Option<bool> {
+    if meta.gps.is_some() {
+        Some(true)
+    } else {
+        is_removed(meta).then_some(false)
+    }
+}
+
 /// `cleared` is made new from the fields of the `.xmp` with every change, and has no `FILE_GPS`.
 pub fn keep_removed(meta: &Meta, cleared: &mut Vec<String>) {
     if is_removed(meta) && !cleared.iter().any(|name| name == FILE_GPS) {

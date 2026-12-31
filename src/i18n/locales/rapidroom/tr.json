@@ -574,6 +574,11 @@
     "keywordPhotosSkipped": "Eski “{{name}}” anahtar kelimesini hâlâ taşıyan fotoğraflar: {{photos}}. Değiştirilemediler ya da sürücüleri bağlı değil. Eski anahtar kelime ayarlarını korur. Sürücüyü bağlayın, ardından eski anahtar kelimeyi yenisiyle birleştirin ya da silin.",
     "keywordUndoSkipped": "“{{name}}” anahtar kelimesi için geri alma işleminin değiştirmediği fotoğraflar: {{photos}}. Değiştirilemediler ya da sürücüleri bağlı değil.",
     "aiTaggingFolderUnreadable": "Yapay zekâ etiketleme bir klasörü okuyamadı: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Konumu var"
+      }
+    },
     "thumbnailCacheFailed": "Küçük resimler kaydedilemiyor: {{error}}",
     "settingsSaveFailed": "Ayarlar kaydedilemiyor: {{error}}",
     "changedCopiesStay": "Kopyalandıktan sonra değiştirildiği için kalıyor: {{names}}",
@@ -609,6 +614,12 @@
       "dateMismatch": "Tarih klasörden farklı",
       "flag": {
         "unflagged": "Bayraksız"
+      },
+      "location": {
+        "any": "Tümü",
+        "title": "Konum",
+        "with": "Konumlu",
+        "without": "Konumsuz"
       },
       "sharpness": {
         "all": "Tümü",

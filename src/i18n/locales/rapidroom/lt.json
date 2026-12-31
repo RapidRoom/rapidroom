@@ -528,6 +528,11 @@
     "keywordPhotosSkipped": "Nuotraukos, kurios vis dar turi seną raktažodį „{{name}}“: {{photos}}. Jų nepavyko pakeisti arba jų diskas neprijungtas. Senas raktažodis išlaiko savo nustatymus. Prijunkite diską, tada sujunkite seną raktažodį su nauju arba jį ištrinkite.",
     "keywordUndoSkipped": "Nuotraukos, kurių raktažodžio „{{name}}“ veiksmo anuliavimas nepakeitė: {{photos}}. Jų nepavyko pakeisti arba jų diskas neprijungtas.",
     "aiTaggingFolderUnreadable": "DI žymėjimas negalėjo nuskaityti aplanko: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Turi vietą"
+      }
+    },
     "thumbnailCacheFailed": "Nepavyksta įrašyti miniatiūrų: {{error}}",
     "settingsSaveFailed": "Nepavyksta įrašyti nustatymų: {{error}}",
     "changedCopiesStay": "Pakeista po kopijavimo, todėl lieka: {{names}}",
@@ -565,6 +570,12 @@
     "filters": {
       "flag": {
         "unflagged": "Nežymėta"
+      },
+      "location": {
+        "any": "Visos",
+        "title": "Vieta",
+        "with": "Su vieta",
+        "without": "Be vietos"
       },
       "sharpness": {
         "title": "Filtruoti pagal ryškumą",

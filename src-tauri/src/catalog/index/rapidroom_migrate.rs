@@ -16,6 +16,7 @@ const ADDED_IMAGE_COLUMNS: [&str; 3] = [
 pub(super) fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     add_missing_columns(&tx)?;
+    add_location_columns(&tx)?;
     create_schema(&tx)?;
     let version: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version < schema::SCHEMA_VERSION {
@@ -47,6 +48,43 @@ fn add_missing_columns(conn: &Connection) -> rusqlite::Result<()> {
     // A folder listed under another key has its sidecars read again even when they are
     // unchanged, which fills the new columns. NULL would mean the folder was never listed.
     conn.execute_batch("UPDATE dirs SET listed_key = '' WHERE listed_key IS NOT NULL")
+}
+
+/// `images.gps_own` and `files.has_gps` for the location filter (#1131). The file's own GPS
+/// is taken from the EXIF already stored; what the sidecars say is read again with them.
+fn add_location_columns(conn: &Connection) -> rusqlite::Result<()> {
+    let missing: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info('files'))
+           AND NOT EXISTS (SELECT 1 FROM pragma_table_info('files') WHERE name = 'has_gps')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !missing {
+        return Ok(());
+    }
+    conn.execute_batch(
+        "ALTER TABLE files ADD COLUMN has_gps INTEGER;
+         ALTER TABLE images ADD COLUMN gps_own INTEGER;
+         UPDATE dirs SET listed_key = '' WHERE listed_key IS NOT NULL;",
+    )?;
+    let mut with_gps = Vec::new();
+    let mut stored = conn.prepare(
+        "SELECT file_id, exif FROM files WHERE exif IS NOT NULL AND instr(exif, 'GPSLatitude') > 0",
+    )?;
+    let mut rows = stored.query([])?;
+    while let Some(row) = rows.next()? {
+        let exif: String = row.get(1)?;
+        if serde_json::from_str(&exif)
+            .is_ok_and(|exif| crate::metadata::rapidroom_location::exif_gps(&exif).is_some())
+        {
+            with_gps.push(row.get::<_, i64>(0)?);
+        }
+    }
+    let mut mark = conn.prepare("UPDATE files SET has_gps = 1 WHERE file_id = ?1")?;
+    for file_id in with_gps {
+        mark.execute([file_id])?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -188,6 +226,33 @@ INSERT INTO kw_dismissed VALUES ('fp1', 'Osaka');
                 }
             }
         }
+    }
+
+    #[test]
+    fn an_older_catalog_learns_which_files_carry_gps() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::catalog::index::register_functions(&conn).unwrap();
+        crate::catalog::index::create_schema(&conn).unwrap();
+        conn.execute_batch(
+            "ALTER TABLE files DROP COLUMN has_gps;
+             ALTER TABLE images DROP COLUMN gps_own;
+             INSERT INTO files (file_id, dir_id, name, size, mtime, kind, exif) VALUES
+               (1, 1, 'a.jpg', 1, 1, 'photo', '{\"GPSLatitude\":\"48 deg 8 min 13.8 sec\",\"GPSLatitudeRef\":\"N\",\"GPSLongitude\":\"11 deg 34 min 34 sec\",\"GPSLongitudeRef\":\"E\"}'),
+               (2, 1, 'b.jpg', 1, 1, 'photo', '{\"GPSLatitude\":\"0 deg 0 min 0 sec\",\"GPSLatitudeRef\":\"N\",\"GPSLongitude\":\"0 deg 0 min 0 sec\",\"GPSLongitudeRef\":\"E\"}'),
+               (3, 1, 'c.jpg', 1, 1, 'photo', '{\"Model\":\"X\"}');",
+        )
+        .unwrap();
+        for _ in 0..2 {
+            super::add_location_columns(&conn).unwrap();
+        }
+        let marked: Vec<i64> = conn
+            .prepare("SELECT file_id FROM files WHERE has_gps = 1")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(marked, [1]);
     }
 
     #[test]

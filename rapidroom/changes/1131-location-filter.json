@@ -1,0 +1,14 @@
+{
+  "id": "library-location-filter",
+  "title": "Filter the library by whether a photo has a location",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": ["CyberTimon/RapidRAW#2677"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Filter the library by photos with or without a location.",
+  "notes": "\"Location\" in the filter menu (Any, With location, Without location), the search terms `gps:yes` and `gps:no`, and a smart album rule. It counts the file's own GPS, `.xmp` sidecars and locations set or removed in the app, from the library index. An existing catalog is upgraded in place; locations from sidecars show up once each folder has been listed again."
+}

@@ -40,6 +40,9 @@ const EDITED_AT: &str = "i.edited_at";
 const ADDED_AT: &str = "i.added_at";
 const CITY: &str = "i.city";
 const COUNTRY: &str = "i.country";
+/// What the sidecars say wins; a file that was not read yet counts as without a location.
+const HAS_GPS: &str = "coalesce(i.gps_own,
+    (SELECT g.has_gps FROM files g WHERE g.file_id = i.file_id), 0)";
 const ROOTS: &str = "SELECT root_id, mount_path FROM roots WHERE mount_path IS NOT NULL";
 const ROOT_DIRS: &str = "SELECT dir_id, rel_path FROM dirs WHERE root_id = ?1";
 const ALL_DIRS: &str = "SELECT d.dir_id, r.mount_path, d.rel_path FROM dirs d
@@ -97,6 +100,7 @@ enum Field {
     Fps,
     City,
     Country,
+    Gps,
     Dup,
 }
 
@@ -186,6 +190,7 @@ fn field(name: &str) -> Option<Field> {
         "fps" => Field::Fps,
         "city" => Field::City,
         "country" => Field::Country,
+        "gps" => Field::Gps,
         "dup" | "duplicate" => Field::Dup,
         _ => return None,
     })
@@ -750,6 +755,11 @@ fn term(field: Option<Field>, op: Op, value: &str, context: &Context) -> Option<
                 fragment(format!("ulower({column}) = ?"), vec![text_value()])
             }
         }
+        Some(Field::Gps) => match value {
+            "yes" | "true" | "1" => fragment(format!("{HAS_GPS} = 1"), Vec::new()),
+            "no" | "false" | "0" | "none" => fragment(format!("{HAS_GPS} = 0"), Vec::new()),
+            _ => never(),
+        },
         Some(Field::Dup) => duplicates::dup_filter(value),
         Some(Field::Taken) => dated(CAPTURE_TIME, op, value, context.local, capture_moment),
         Some(Field::Added) => dated(ADDED_AT, op, value, context.local, epoch_moment),
@@ -1326,3 +1336,7 @@ pub(crate) fn rowid_paths(
     }
     Ok(paths)
 }
+
+#[cfg(test)]
+#[path = "rapidroom_location_filter_tests.rs"]
+mod rapidroom_location_tests;

@@ -551,6 +551,11 @@
     "keywordPhotosSkipped": "古いキーワード「{{name}}」が残っている写真: {{photos}} 枚。変更できなかったか、ドライブが接続されていません。古いキーワードは設定を保ったままです。ドライブを接続してから、古いキーワードを新しいキーワードに統合するか、削除してください。",
     "keywordUndoSkipped": "キーワード「{{name}}」の取り消しで変更されなかった写真: {{photos}} 枚。変更できなかったか、ドライブが接続されていません。",
     "aiTaggingFolderUnreadable": "AI タグ付けがフォルダーを読み込めませんでした: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "位置情報がある"
+      }
+    },
     "thumbnailCacheFailed": "サムネイルを保存できません: {{error}}",
     "settingsSaveFailed": "設定を保存できません: {{error}}",
     "changedCopiesStay": "コピー後に変更されたため、残します: {{names}}",
@@ -588,6 +593,12 @@
     "filters": {
       "flag": {
         "unflagged": "フラグなし"
+      },
+      "location": {
+        "any": "すべて",
+        "title": "位置情報",
+        "with": "位置情報あり",
+        "without": "位置情報なし"
       },
       "rating": {
         "fourOnly": "4のみ",
