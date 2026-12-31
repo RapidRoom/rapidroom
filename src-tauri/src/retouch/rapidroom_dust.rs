@@ -26,7 +26,8 @@ const MIN_SIGMA: f32 = 1.3;
 const BRIGHTEST: f32 = 0.95;
 const DISC: f32 = 1.3;
 const RING: (f32, f32) = (2.0, 3.2);
-const MAX_CANDIDATES: usize = 800;
+/// The wider surroundings, in sigmas: for unevenness and for the variation of the light.
+const NEARBY: (f32, f32, f32) = (3.0, 12.0, 16.0);
 const FULL_FRAME_MM: f64 = 36.0;
 
 /// How strict the tests are. All shares are of the light around the spot.
@@ -41,6 +42,12 @@ pub struct Rules {
     slope: f32,
     /// Equally strong spots close by: one can be a second dust spot, more are a pattern.
     neighbours: usize,
+    /// Share of the wider surroundings that is about as uneven as the spot: scraps of cloud, waves.
+    busy: f32,
+    /// How much the light varies in the wider surroundings: the horizon, roofs, branches.
+    variation: f32,
+    /// Width over that of the smallest shadow at this f-number. Birds are sharper than any shadow.
+    width: f32,
 }
 
 /// Nothing is known but the picture.
@@ -49,8 +56,11 @@ pub const SEARCH: Rules = Rules {
     contrast: 2.0,
     texture: 0.4,
     elongation: 1.8,
-    slope: 0.03,
+    slope: 0.012,
     neighbours: 1,
+    busy: 0.05,
+    variation: 0.06,
+    width: 1.05,
 };
 
 /// Another photo of the same camera has dust at this very place.
@@ -59,8 +69,11 @@ pub const EXPECTED: Rules = Rules {
     contrast: 1.6,
     texture: 0.5,
     elongation: 2.0,
-    slope: 0.04,
+    slope: 0.02,
     neighbours: 3,
+    busy: 0.12,
+    variation: 0.1,
+    width: 1.0,
 };
 
 #[derive(Clone, Copy)]
@@ -425,8 +438,41 @@ impl Field {
             x: x as f64 + cx,
             y: y as f64 + cy,
             sigma,
+            width: half.max(0.0).sqrt() as f32,
             radius,
         })
+    }
+
+    /// Whether the spot at `x`, `y` is the only thing far and wide on even ground.
+    fn is_alone(
+        &self,
+        response: &Plane,
+        (x, y): (usize, usize),
+        sigma: f32,
+        rules: &Rules,
+    ) -> bool {
+        let (from, uneven_to, to) = (NEARBY.0 * sigma, NEARBY.1 * sigma, NEARBY.2 * sigma);
+        let reach = to as usize;
+        let limit = 0.35 * response.at(x, y);
+        let mut uneven = (0usize, 0usize);
+        let mut light = (0.0f64, 0.0f64, 0.0f64);
+        for py in y.saturating_sub(reach)..=(y + reach).min(self.log.height - 1) {
+            for px in x.saturating_sub(reach)..=(x + reach).min(self.log.width - 1) {
+                let distance = (px as f32 - x as f32).hypot(py as f32 - y as f32);
+                if !(from..=to).contains(&distance) {
+                    continue;
+                }
+                let value = self.log.at(px, py) as f64;
+                light = (light.0 + 1.0, light.1 + value, light.2 + value * value);
+                if distance < uneven_to {
+                    uneven.0 += usize::from(response.at(px, py).abs() > limit);
+                    uneven.1 += 1;
+                }
+            }
+        }
+        let mean = light.1 / light.0;
+        let variation = (light.2 / light.0 - mean * mean).max(0.0).sqrt();
+        uneven.0 as f32 <= rules.busy * uneven.1 as f32 && variation <= rules.variation as f64
     }
 }
 
@@ -434,6 +480,7 @@ struct Spot {
     x: f64,
     y: f64,
     sigma: f32,
+    width: f32,
     radius: f32,
 }
 
@@ -480,7 +527,9 @@ pub fn find_dust(photo: &SmallPhoto, optics: &Optics, rules: &Rules) -> Vec<Dust
     let max_dip = (0.2 * (optics.aperture / 22.0).powi(2)).min(0.3) as f32;
     let floor = 0.4 * rules.min_dip;
     let mut found: Vec<(f32, Spot)> = Vec::new();
-    for sigma in sizes(optics, width.max(height)) {
+    let sizes = sizes(optics, width.max(height));
+    let narrowest = rules.width * sizes.first().copied().unwrap_or(MIN_SIGMA);
+    for sigma in sizes {
         let near = field.log.blurred(sigma);
         let far = field.log.blurred(2.2 * sigma);
         let detail = field.log.blurred((0.5 * sigma).max(0.8));
@@ -505,17 +554,14 @@ pub fn find_dust(photo: &SmallPhoto, optics: &Optics, rules: &Rules) -> Vec<Dust
                 })
             })
             .collect();
-        let mut candidates: Vec<_> = peaks
-            .iter()
-            .copied()
-            .filter(|&(value, x, y)| value > rules.contrast * texture.at(x, y).max(0.0).sqrt())
-            .collect();
-        candidates.par_sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
-        candidates.truncate(MAX_CANDIDATES);
-        let spots: Vec<(f32, Spot)> = candidates
+        let spots: Vec<(f32, Spot)> = peaks
             .par_iter()
+            .filter(|&&(value, x, y)| value > rules.contrast * texture.at(x, y).max(0.0).sqrt())
             .filter_map(|&(value, x, y)| {
                 let spot = field.spot((x, y), sigma, max_dip, rules)?;
+                if spot.width < narrowest || !field.is_alone(&response, (x, y), sigma, rules) {
+                    return None;
+                }
                 let neighbours = peaks
                     .iter()
                     .filter(|&&(other, px, py)| {

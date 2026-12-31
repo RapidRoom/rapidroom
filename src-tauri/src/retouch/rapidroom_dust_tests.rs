@@ -59,6 +59,33 @@ fn finds_soft_round_shadows_and_leaves_everything_else() {
 }
 
 #[test]
+fn stronger_marks_on_the_ground_do_not_hide_the_dust_in_the_sky() {
+    let photo = sky(SIZE, |x, y| {
+        let dust = shadow(x, y, &[(400.0, 200.0), (1300.0, 350.0)], 2.0, 0.06);
+        if y < 552.0 {
+            return [dust; 3];
+        }
+        let (column, row) = ((x / 24.0).floor(), (y / 24.0).floor());
+        let shift = |a: f32, b: f32| (column * a + row * b) % 5.0 - 2.0;
+        let stone = (
+            column * 24.0 + 12.0 + shift(3.0, 7.0),
+            row * 24.0 + 12.0 + shift(7.0, 3.0),
+        );
+        [shadow(x, y, &[stone], 2.4, 0.4); 3]
+    });
+    let f22 = Optics {
+        aperture: 22.0,
+        ..F16
+    };
+    let places: Vec<_> = found(&photo, &f22)
+        .iter()
+        .map(|d| (d.x.round(), d.y.round()))
+        .collect();
+    assert_eq!(places.len(), 2, "{places:?}");
+    assert!(places.iter().all(|(_, y)| *y < 400.0), "{places:?}");
+}
+
+#[test]
 fn finds_nothing_at_an_open_aperture() {
     let photo = sky(SIZE, |x, y| {
         [shadow(x, y, &[(300.0, 200.0), (820.0, 640.0)], 2.6, 0.06); 3]
