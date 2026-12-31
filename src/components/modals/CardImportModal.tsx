@@ -229,7 +229,7 @@ export default function CardImportModal() {
         skipImported: checks.length === 0,
       });
     } catch (err) {
-      useProcessStore.getState().setImportState({ status: Status.Error, errorMessage: String(err), stays: undefined });
+      useProcessStore.getState().setImportState({ status: Status.Error, errorMessage: String(err) });
       toast.error(t('modals.cardImport.failed', { error: String(err) }));
     }
   };
