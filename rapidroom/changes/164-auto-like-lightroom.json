@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": true,
   "highlight": "Auto now works like Lightroom's: it opens the shadows, protects the highlights and leaves Clarity, Dehaze and the vignette alone. Shift+double-click a slider's name to set only that one.",
-  "notes": "The Auto button, Auto for several photos and the assistant's tool set Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance and Saturation, measured on the photo as it looks with every slider at 0. Saved edits do not change; only a new press of Auto gives other values. Auto still measures the whole photo, not the crop, and negatives before their conversion."
+  "notes": "The Auto button, Auto for several photos and the assistant's tool set Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance and Saturation, measured on the photo as it looks with every slider at 0. Saved edits do not change; only a new press of Auto gives other values. A photo edited with the old Auto keeps its Clarity, Dehaze and vignette when the new Auto is pressed. With the negative conversion on, Auto measures the converted picture, not the scan. Auto still measures the whole photo, not the crop."
 }

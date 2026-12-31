@@ -269,7 +269,7 @@ The idea of installing a freedesktop `.thumbnailer` that calls an explicit `thum
 
 ### Auto (RAWmakase)
 
-Auto in `src-tauri/src/adjustments/auto_adjust.rs` (#164) adapts the published formulas in `crates/rawmakase-engine/src/develop/auto.rs` from [pch/rawmakase](https://github.com/pch/rawmakase/commit/b77a5e37ba), copyright 2026 RAWmakase contributors, MIT, authored by Piotr Chmolowski: which percentile of the unedited picture drives which slider, and the slopes fitted there to Lightroom's Auto on 439 photos. RapidRoom measures its own unedited picture, refits the numbers for its own renderer on 53 photos with Lightroom's Auto values, and adds the one-slider gesture; those parts and the tests are original RapidRoom work.
+Auto in `src-tauri/src/adjustments/auto_adjust.rs` (#164) adapts the published formulas in `crates/rawmakase-engine/src/develop/auto.rs` from [pch/rawmakase](https://github.com/pch/rawmakase/commit/b77a5e37ba), copyright 2026 RAWmakase contributors, MIT, authored by Piotr Chmolowski: which percentile of the unedited picture drives which slider, and the numbers fitted there to Lightroom's Auto on 439 photos. RapidRoom measures its own unedited picture, refits the numbers for its own renderer on 56 photos with Lightroom's Auto values (new constants; new slopes for Exposure and Highlights), and adds the one-slider gesture; those parts and the tests are original RapidRoom work.
 
 ### AutoShade assistant text boundaries
 
