@@ -16,8 +16,8 @@ fn hand() -> GrayImage {
 
 fn feathered(mask: &GrayImage, feather: f32) -> GrayImage {
     let mut out = mask.clone();
-    if let Some(outline) = Outline::measure(mask) {
-        outline.feather(&mut out, feather, Object::Selected, |x, y| (x, y));
+    if let Some(outline) = Outline::measure(mask, Object::Selected) {
+        outline.feather(&mut out, feather, |x, y| (x, y));
     }
     out
 }
@@ -93,6 +93,100 @@ fn a_finger_neither_vanishes_nor_glows() {
         assert!(out.get_pixel(x, 400)[0] > 200, "the finger at {x}");
         assert!(out.get_pixel(x, 380)[0] < 30, "beside the finger at {x}");
     }
+    // Nor where it leaves the palm.
+    for feather in [50.0, 75.0, 100.0] {
+        let out = feathered(&hand(), feather);
+        for x in 500..990 {
+            let value = out.get_pixel(x, 400)[0];
+            assert!(value > 200, "{value} at {x}, feather {feather}");
+        }
+    }
+}
+
+#[test]
+fn a_leg_of_a_large_photo_does_not_look_cut_off() {
+    // 33 megapixels: a block of 2,000 pixels with a leg.
+    for (leg, weakest_stretch) in [(20, 40), (60, 0)] {
+        let mask = GrayImage::from_fn(7008, 4672, |x, y| {
+            let body = (1500..3500).contains(&x) && (1500..3500).contains(&y);
+            let leg = (3500..5500).contains(&x) && (2400..2400 + leg).contains(&y);
+            Luma([if body || leg { 255 } else { 0 }])
+        });
+        for feather in [25.0, 50.0, 75.0] {
+            let out = feathered(&mask, feather);
+            let axis = (3000..5400).map(|x| out.get_pixel(x, 2400 + leg / 2)[0]);
+            let weak = axis.filter(|value| *value < 200).count();
+            assert!(weak <= weakest_stretch, "{weak}, {leg}, feather {feather}");
+        }
+    }
+}
+
+#[test]
+fn corners_and_teeth_fade_like_the_edge_beside_them() {
+    // Teeth of 6 pixels along the left edge.
+    let mask = GrayImage::from_fn(1200, 800, |x, y| {
+        let left = if y / 8 % 2 == 0 { 200 } else { 206 };
+        Luma([if x >= left && x < 900 && (150..650).contains(&y) {
+            255
+        } else {
+            0
+        }])
+    });
+    let out = feathered(&mask, 100.0);
+    for y in 300..500 {
+        let value = out.get_pixel(212, y)[0];
+        assert!((60..180).contains(&value), "{value} at {y}");
+    }
+    // The two corners on the right.
+    for y in [160, 639] {
+        let value = out.get_pixel(889, y)[0];
+        assert!(value < 160, "{value} in the corner at {y}");
+    }
+}
+
+#[test]
+fn a_sky_stays_even_above_thin_things() {
+    // A roof with thin half-selected poles, as the model leaves scaffolding.
+    let sky = |poles: bool| {
+        GrayImage::from_fn(1200, 800, |x, y| {
+            let pole = poles && (400..800).contains(&x) && x % 12 < 4 && y >= 560;
+            Luma([if y >= 600 {
+                0
+            } else if pole {
+                110
+            } else {
+                255
+            }])
+        })
+    };
+    let faded = |mask: &GrayImage| {
+        let mut out = mask.clone();
+        let outline = Outline::measure(mask, Object::NotSelected).unwrap();
+        outline.feather(&mut out, 100.0, |x, y| (x, y));
+        out
+    };
+    let out = faded(&sky(true));
+    // The fade reaches 11 pixels out of what stands in front of the sky.
+    for (x, y, pixel) in out.enumerate_pixels().filter(|(_, y, _)| *y < 545) {
+        assert_eq!(pixel[0], 255, "at {x}, {y}");
+    }
+}
+
+#[test]
+fn a_soft_edge_gets_no_line_along_it() {
+    // As a model leaves the edge of a 33-megapixel photo: a ramp of some pixels.
+    for ramp in [6.0, 12.0, 24.0, 50.0] {
+        let mask = GrayImage::from_fn(7008, 4672, |x, _| {
+            let inside = ((x as f32 - 1000.0) / ramp + 0.5).clamp(0.0, 1.0);
+            Luma([(255.0 * smoothstep(0.0, 1.0, inside)).round() as u8])
+        });
+        for feather in [2.0, 5.0, 10.0, 25.0, 35.0, 50.0, 75.0, 100.0] {
+            let out = feathered(&mask, feather);
+            let row: Vec<u8> = (800..1300).map(|x| out.get_pixel(x, 2000)[0]).collect();
+            let rises = row.windows(2).all(|pair| pair[0] <= pair[1]);
+            assert!(rises, "ramp {ramp}, feather {feather}");
+        }
+    }
 }
 
 #[test]
@@ -120,7 +214,7 @@ fn soft_areas_keep_their_values() {
 fn a_mask_without_an_outline_is_left_alone() {
     for value in [0, 255] {
         let mask = GrayImage::from_pixel(64, 48, Luma([value]));
-        assert!(Outline::measure(&mask).is_none());
+        assert!(Outline::measure(&mask, Object::Selected).is_none());
     }
     let mask = GrayImage::from_fn(3, 1, |x, _| Luma([if x == 0 { 255 } else { 0 }]));
     assert!(feathered(&mask, 100.0).get_pixel(0, 0)[0] >= 128);
@@ -191,14 +285,12 @@ fn edge_feather_time() {
     let small = hand();
     let mask = image::imageops::resize(&small, 7008, 4672, image::imageops::FilterType::Nearest);
     let start = std::time::Instant::now();
-    let outline = Outline::measure(&mask).unwrap();
+    let outline = Outline::measure(&mask, Object::Selected).unwrap();
     println!("measure once: {:?}", start.elapsed());
     for (width, scale) in [(1752, 4.0), (7008, 1.0)] {
         let mut out = GrayImage::from_pixel(width, width * 2 / 3, Luma([255]));
         let start = std::time::Instant::now();
-        outline.feather(&mut out, 50.0 + scale, Object::Selected, |x, y| {
-            (x * scale, y * scale)
-        });
+        outline.feather(&mut out, 50.0 + scale, |x, y| (x * scale, y * scale));
         println!("one slider step, {width} wide: {:?}", start.elapsed());
     }
 }

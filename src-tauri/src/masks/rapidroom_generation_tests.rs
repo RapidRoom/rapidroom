@@ -276,3 +276,20 @@ fn a_leading_subtract_or_intersect_is_the_base_of_the_mask() {
         assert_eq!(ring.get_pixel(50, 80)[0], 255, "{mode} then subtract");
     }
 }
+
+#[test]
+fn a_background_mask_without_a_subject_selects_nothing() {
+    let mut mask = container(
+        "background",
+        vec![json!({
+            "id": "map", "type": "ai-foreground", "visible": true, "invert": true,
+            "parameters": { "maskDataBase64": super::super::ai::NO_BITMAP, "feather": 30.0 }
+        })],
+    );
+    for invert in [true, false] {
+        mask["subMasks"][0]["invert"] = json!(invert);
+        let def: MaskDefinition = serde_json::from_value(mask.clone()).unwrap();
+        let bitmap = generate_mask_bitmap(&def, 32, 16, 1.0, (0.0, 0.0), MaskContent::default());
+        assert!(bitmap.unwrap().pixels().all(|pixel| pixel[0] == 0));
+    }
+}

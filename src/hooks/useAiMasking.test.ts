@@ -120,6 +120,35 @@ describe('AI depth mask results', () => {
   });
 });
 
+describe('A Background mask without a subject', () => {
+  it('leaves the rest of the mask it was added to', async () => {
+    const brush = { id: 'brush', type: 'brush', parameters: {} };
+    useEditorStore.setState({
+      selectedImage: { path: '/a.raw', isReady: true } as SelectedImage,
+      adjustments: {
+        masks: [
+          { id: 'other', subMasks: [{ id: 'sky', type: 'ai-sky', invert: true, parameters: {} }] },
+          { id: 'container', subMasks: [brush, { id: 'sub', type: 'ai-foreground', invert: true, parameters: {} }] },
+        ],
+        aiPatches: [],
+      } as unknown as Adjustments,
+      activeMaskContainerId: 'container',
+      activeMaskId: 'sub',
+    });
+    mockCommand(Invokes.GenerateAiForegroundMask, () => ({ maskDataBase64: 'x', noResult: 'No foreground found' }));
+    setAdjustments.mockImplementation((update: (prev: Adjustments) => Adjustments) =>
+      useEditorStore.setState((state) => ({ adjustments: update(state.adjustments) })),
+    );
+    const { actions, unmount } = await mountAiMasking();
+    await act(async () => actions.handleGenerateAiForegroundMask('sub'));
+    const { adjustments, activeMaskContainerId, activeMaskId } = useEditorStore.getState();
+    expect(adjustments.masks.map((mask) => mask.subMasks.map((sub) => sub.id))).toEqual([['sky'], ['brush']]);
+    expect({ activeMaskContainerId, activeMaskId }).toEqual({ activeMaskContainerId: 'container', activeMaskId: null });
+    expect(toast.error).toHaveBeenCalledWith('Background Mask Failed: No foreground found');
+    await unmount();
+  });
+});
+
 describe('AI mask results', () => {
   it('are dropped when another photo is open by the time the model answers', async () => {
     openPhoto('/a.raw', { grow: 0 });

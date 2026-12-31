@@ -2,12 +2,13 @@
 //!
 //! A blur wide enough to be seen would eat thin parts and move outlines. This fades to both sides
 //! of the outline instead, further into the object than out of it, because a glow comes from the
-//! part outside. Soft areas such as hair keep their values, and next to a thin part or gap the fade
-//! is only as wide as that part, so a finger neither vanishes nor glows.
+//! part outside. Edges and hair that are softer than the fade keep their values. Next to a thin part
+//! or gap the fade is only as wide as that part, and it narrows towards it, so a finger neither
+//! vanishes, glows nor looks cut off.
 //! Everything is measured on the stored mask, so a crop, the preview size and the export size
 //! don't change it.
 //!
-//! The method and `EdgeRoom` are adapted from Duecki1/CalibRaw@3eaaa842
+//! The method and the room at each edge are adapted from Duecki1/CalibRaw@3eaaa842
 //! (`pipeline/masks/probability.rs` and `edge_room.rs`), GPL-3.0-or-later. The slider's curve,
 //! the shift into the object and measuring on a grid with sub-cell distances are RapidRoom's own.
 
@@ -20,8 +21,8 @@ use std::sync::{Arc, Mutex};
 
 /// Longer side of the grid that holds the distance to the outline.
 const DISTANCE_GRID: usize = 1536;
-/// Longer side of the grid that holds how wide a fade may be.
-const ROOM_GRID: usize = 512;
+/// Cells of that grid along one cell of the grid that holds how wide a fade may be.
+const ROOM_CELL: usize = 3;
 /// The fade's width as a share of the photo's shorter side is `NARROW * f + WIDE * f^4`, `f` being
 /// the slider from 0 to 1. The lower half stays about as narrow as the plain blur, where a wider
 /// fade would glow around the subject; the wide fade comes in the upper half, 4.5 % at 100.
@@ -29,14 +30,18 @@ const NARROW: f32 = 0.0105;
 const WIDE: f32 = 0.0345;
 /// How far the fade reaches out of the object, in its width inside.
 const OUTWARD: f32 = 0.3;
-/// Half-selected share of the surroundings from which the fade starts to lie evenly on both sides,
-/// and where it does. Next to hair a shifted fade would leave a line along the outline.
-const SOFT: (f32, f32) = (0.06, 0.2);
+/// Half-selected share of the mask, as far as the fade reaches, from which the outline starts to keep
+/// its 50 %, and where it does. Pulling it down where the mask is softer than the fade, on a soft
+/// edge or next to hair, would leave a line along the outline.
+const SOFT: (f32, f32) = (0.15, 0.4);
 /// Sigma of the blur that hides the outline's teeth from a wide fade, per pixel of radius.
 const OUTLINE_SMOOTHING: f32 = 0.25;
-/// How far outside an opening a cell still counts as inside it, relative to the disc's radius, so
-/// bumps on an edge do not shrink the room around them.
-const OPENING_SLACK: f32 = 0.5;
+/// How far outside a circle a cell still counts as inside it, relative to the circle's radius.
+const OPENING_SLACK: f32 = 0.1;
+/// The same for corners and bumps, which don't shrink the room: 0.41 for a right angle.
+const CORNER: f32 = 0.5;
+/// How fast the room may grow away from a thin part of the object.
+const TAPER: f32 = 0.25;
 const FAR: f32 = 1.0e20;
 
 const NEIGHBOURS: [(isize, isize, f32); 8] = [
@@ -70,17 +75,21 @@ fn smoothstep(from: f32, to: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Fades one pixel. `depth` in the object counts in widths of the fade.
-fn fade(value: u8, depth: f32, outward: f32) -> u8 {
-    let ramp = |depth| smoothstep(-outward, 1.0, depth);
-    let outline = ramp(0.0);
+/// Fades one pixel. `depth` in the object counts in widths of the fade, `softness` goes from 0 for a
+/// hard edge to 1 for one that keeps its values.
+fn fade(value: u8, depth: f32, softness: f32) -> u8 {
+    let ramp = |depth| smoothstep(-OUTWARD, 1.0, depth);
+    let hard = ramp(0.0);
+    let outline = hard + (0.5 - hard) * softness;
     let share = f32::from(value) / 255.0;
-    // Inside only ever down to the outline's value, outside only ever up to it.
+    // Inside only ever down to the outline's value, outside only ever up to that of a hard edge.
     let faded = if value >= 128 {
-        share.min(ramp(depth.max(0.0)))
+        let inside = (ramp(depth.max(0.0)) - hard) / (1.0 - hard);
+        share.min(outline + (1.0 - outline) * inside)
     } else {
-        // What is half selected at the outline meets the fade there and keeps its value further out.
-        let keep = 2.0 * outline + (1.0 - 2.0 * outline) * smoothstep(0.0, outward, -depth);
+        // What is half selected at the outline meets the fade there and keeps its value beyond it.
+        let beyond = smoothstep(OUTWARD, 1.0, -depth);
+        let keep = 2.0 * outline + (1.0 - 2.0 * outline) * beyond;
         (share * keep).max(ramp(depth.min(0.0)))
     };
     (faded * 255.0).round() as u8
@@ -126,8 +135,8 @@ impl Grid {
         coverage
     }
 
-    /// How soft the mask is around each cell: 0 where it is all or nothing, 1 where it is half.
-    fn softness(&self, mask: &GrayImage, sigma: f32) -> Vec<f32> {
+    /// How soft the mask is in each cell: 0 where it is all or nothing, 1 where it is half.
+    fn softness(&self, mask: &GrayImage) -> Vec<f32> {
         let mask_width = mask.width() as usize;
         let mut softness = vec![0.0; self.width * self.height];
         softness
@@ -145,7 +154,7 @@ impl Grid {
                     *cell = sum as f32 / (pixels as f32 * 127.5);
                 }
             });
-        blur(&softness, self.width, self.height, sigma)
+        softness
     }
 
     fn sample(&self, field: &[f32], (x, y): (f32, f32)) -> f32 {
@@ -165,30 +174,41 @@ impl Grid {
     }
 }
 
-/// Gives every cell its distance to the nearest cell that already has one.
-fn spread_distances(distance: &mut [f32], width: usize, height: usize) {
-    let relax = |distance: &mut [f32], x: usize, y: usize, steps: [(isize, isize, f32); 4]| {
+/// Lowers every cell to its lowest neighbour plus the way to it, `step` per cell, on `part` only.
+fn relax(field: &mut [f32], width: usize, height: usize, step: f32, part: impl Fn(usize) -> bool) {
+    let lower = |field: &mut [f32], x: usize, y: usize, ways: [(isize, isize, f32); 4]| {
         let index = y * width + x;
-        let mut best = distance[index];
-        for (dx, dy, step) in steps {
+        if !part(index) {
+            return;
+        }
+        let mut best = field[index];
+        for (dx, dy, way) in ways {
             let (nx, ny) = (x as isize + dx, y as isize + dy);
             if nx >= 0 && ny >= 0 && nx < width as isize && ny < height as isize {
-                best = best.min(distance[ny as usize * width + nx as usize] + step);
+                let neighbour = ny as usize * width + nx as usize;
+                if part(neighbour) {
+                    best = best.min(field[neighbour] + way * step);
+                }
             }
         }
-        distance[index] = best;
+        field[index] = best;
     };
     let [w, e, n, s, nw, ne, sw, se] = NEIGHBOURS;
     for y in 0..height {
         for x in 0..width {
-            relax(distance, x, y, [w, n, nw, ne]);
+            lower(field, x, y, [w, n, nw, ne]);
         }
     }
     for y in (0..height).rev() {
         for x in (0..width).rev() {
-            relax(distance, x, y, [e, s, sw, se]);
+            lower(field, x, y, [e, s, sw, se]);
         }
     }
+}
+
+/// Gives every cell its distance to the nearest cell that already has one.
+fn spread_distances(distance: &mut [f32], width: usize, height: usize) {
+    relax(distance, width, height, 1.0, |_| true);
 }
 
 fn distance_to(part: impl Iterator<Item = bool>, width: usize, height: usize) -> Vec<f32> {
@@ -263,57 +283,66 @@ fn signed_distance(coverage: &[f32], width: usize, height: usize) -> Option<Vec<
     Some(distance)
 }
 
-/// How wide a fade may be around each part of a mask: about half the thickness of the part or gap
-/// at that edge.
-struct EdgeRoom {
+/// How deep the mask's selected and unselected parts are around each cell of a coarser grid: the
+/// largest distance to the outline in it, in mask pixels, 0 off the part.
+struct Depths {
     grid: Grid,
-    /// In mask pixels.
-    room: Vec<f32>,
-    softness: Vec<f32>,
+    object: Vec<f32>,
+    surroundings: Vec<f32>,
 }
 
-impl EdgeRoom {
-    fn measure(mask: &GrayImage) -> Self {
-        let grid = Grid::of(mask, ROOM_GRID);
-        let coverage = grid.coverage(mask);
-        let widest = fade_radius(100.0, mask.dimensions()) / grid.cell as f32;
-        let (width, height) = (grid.width, grid.height);
-        // A cell with both counts for both, so nothing thinner than a cell is lost.
-        let selected: Vec<bool> = coverage.iter().map(|share| *share > 0.0).collect();
-        let gap: Vec<bool> = coverage.iter().map(|share| *share < 1.0).collect();
-        let (selected, gap) = rayon::join(
-            || part_room(&selected, width, height, widest),
-            || part_room(&gap, width, height, widest),
-        );
-        let room = selected
-            .iter()
-            .zip(&gap)
-            .map(|(selected, gap)| selected.min(*gap) * grid.cell as f32)
-            .collect();
-        let softness = grid.softness(mask, (0.5 * widest).max(1.0));
+impl Depths {
+    /// From the distances of `fine`, positive on the object. Exact, so half the thickness of a part
+    /// is right even where it is thinner than a cell.
+    fn of(distance: &[f32], fine: &Grid) -> Self {
+        let grid = Grid {
+            width: fine.width.div_ceil(ROOM_CELL),
+            height: fine.height.div_ceil(ROOM_CELL),
+            cell: fine.cell * ROOM_CELL,
+        };
+        let mut object = vec![0.0_f32; grid.width * grid.height];
+        let mut surroundings = object.clone();
+        for (y, row) in distance.chunks_exact(fine.width).enumerate() {
+            let start = y / ROOM_CELL * grid.width;
+            for (x, distance) in row.iter().enumerate() {
+                let cell = start + x / ROOM_CELL;
+                object[cell] = object[cell].max(*distance);
+                surroundings[cell] = surroundings[cell].max(-*distance);
+            }
+        }
         Self {
             grid,
-            room,
-            softness,
+            object,
+            surroundings,
         }
+    }
+
+    /// How wide a fade of `radius` may be around each cell, in mask pixels: about half the thickness
+    /// of the part or gap at that edge.
+    fn room(&self, radius: f32) -> Vec<f32> {
+        let (object, surroundings) = rayon::join(
+            || part_room(&self.object, &self.grid, radius, true),
+            || part_room(&self.surroundings, &self.grid, radius, false),
+        );
+        let narrower = |(object, gap): (&f32, &f32)| object.min(*gap);
+        object.iter().zip(&surroundings).map(narrower).collect()
     }
 }
 
-/// The room, in cells: on the part, the largest disc whose opening of the part holds the cell.
-/// Unlike a medial axis it does not jump at every bump of an edge. Off the part, the room of the
-/// nearest cell on it.
-fn part_room(part: &[bool], width: usize, height: usize, widest: f32) -> Vec<f32> {
-    let depth = distance_to(part.iter().map(|on| !on), width, height);
-    // One disc past the widest radius, whose room still covers that radius.
-    let discs: Vec<f32> = successors(Some(1.0_f32), |disc| {
-        (*disc < widest).then_some(*disc * SQRT_2)
-    })
-    .collect();
+/// On the part, the largest disc whose opening of the part holds the cell. Unlike a medial axis it
+/// does not jump at every bump of an edge. Off the part, the room of the nearest cell on it.
+/// `tapered`: towards a thin part the room narrows step by step, so what leads to it stays selected.
+fn part_room(depth: &[f32], grid: &Grid, radius: f32, tapered: bool) -> Vec<f32> {
+    let (width, height) = (grid.width, grid.height);
+    let part: Vec<bool> = depth.iter().map(|depth| *depth > 0.0).collect();
+    let discs: Vec<f32> = successors(Some(radius), |disc| (*disc > 1.0).then_some(disc / SQRT_2))
+        .filter(|disc| depth.iter().any(|depth| depth >= disc))
+        .collect();
     let mut room = discs
         .into_par_iter()
-        .map(|disc| opening_room(part, &depth, width, height, disc))
+        .map(|disc| opening_room(depth, grid, disc))
         .reduce(
-            || vec![0.0; part.len()],
+            || vec![0.0; depth.len()],
             |mut largest, room| {
                 for (largest, room) in largest.iter_mut().zip(room) {
                     *largest = largest.max(room);
@@ -321,25 +350,52 @@ fn part_room(part: &[bool], width: usize, height: usize, widest: f32) -> Vec<f32
                 largest
             },
         );
-    spread_from_part(&mut room, part, width, height);
-    blur(&room, width, height, 1.0)
+    if tapered {
+        // Twice, for paths that bend back.
+        for _ in 0..2 {
+            let step = TAPER * grid.cell as f32;
+            relax(&mut room, width, height, step, |cell| part[cell]);
+        }
+    }
+    spread_from_part(&mut room, &part, width, height);
+    blur(&room, width, height, 0.7)
 }
 
-/// The room that a disc of radius `disc` gives the cells of `part` in its opening, falling off
-/// beyond it. Depths count to the centre of the first cell off the part, half a cell past its edge.
-fn opening_room(part: &[bool], depth: &[f32], width: usize, height: usize, disc: f32) -> Vec<f32> {
-    if !depth.iter().any(|depth| *depth >= disc) {
-        return vec![0.0; part.len()];
-    }
-    let half_thickness = (disc - 0.5).max(0.5);
-    distance_to(depth.iter().map(|depth| *depth >= disc), width, height)
+/// Gives a room of `disc` to every cell of the part except its thin branches: what a circle of that
+/// radius can't reach and what sticks out further than a corner would.
+fn opening_room(depth: &[f32], grid: &Grid, disc: f32) -> Vec<f32> {
+    let (width, height) = (grid.width, grid.height);
+    let cell = grid.cell as f32;
+    // How far each cell lies outside the largest circles around cells at least that deep.
+    let circle = |depth: &f32| if *depth >= disc { -*depth } else { FAR };
+    let mut outside: Vec<f32> = depth.iter().map(circle).collect();
+    relax(&mut outside, width, height, cell, |_| true);
+    let slack = OPENING_SLACK * disc.max(cell);
+    let mut room: Vec<f32> = depth
         .iter()
-        .zip(part)
-        .map(|(from_core, on_part)| {
-            let inside = ((1.0 + OPENING_SLACK) * disc - from_core) / (OPENING_SLACK * disc);
-            half_thickness * inside.clamp(0.0, 1.0) * f32::from(u8::from(*on_part))
-        })
-        .collect()
+        .map(|depth| if *depth > 0.0 { disc } else { 0.0 })
+        .collect();
+    let mut branch: Vec<usize> = (0..depth.len())
+        .filter(|index| room[*index] > 0.0 && outside[*index] > CORNER * disc + 0.5 * cell)
+        .collect();
+    for index in &branch {
+        room[*index] = 0.0;
+    }
+    while let Some(index) = branch.pop() {
+        let (x, y) = ((index % width) as isize, (index / width) as isize);
+        for (dx, dy, _) in NEIGHBOURS {
+            let (nx, ny) = (x + dx, y + dy);
+            if nx < 0 || ny < 0 || nx >= width as isize || ny >= height as isize {
+                continue;
+            }
+            let neighbour = ny as usize * width + nx as usize;
+            if room[neighbour] > 0.0 && outside[neighbour] > slack {
+                room[neighbour] = 0.0;
+                branch.push(neighbour);
+            }
+        }
+    }
+    room
 }
 
 fn spread_from_part(room: &mut [f32], part: &[bool], width: usize, height: usize) {
@@ -364,80 +420,108 @@ fn spread_from_part(room: &mut [f32], part: &[bool], width: usize, height: usize
     }
 }
 
+/// What one radius of the fade needs around each cell.
+struct Fitted {
+    radius: f32,
+    distance: Vec<f32>,
+    softness: Vec<f32>,
+    room: Vec<f32>,
+}
+
 /// The outline of one stored mask, measured once. Moving the slider only fades again.
 pub struct Outline {
+    pub object: Object,
     size: (u32, u32),
     grid: Grid,
-    /// Both in mask pixels.
+    /// In mask pixels, positive on the object.
     distance: Vec<f32>,
-    room: EdgeRoom,
-    /// The distances as the last radius wanted them.
-    smoothed: Mutex<Option<(f32, Arc<Vec<f32>>)>>,
+    softness: Vec<f32>,
+    depths: Depths,
+    /// For the last radius.
+    fitted: Mutex<Option<Arc<Fitted>>>,
 }
 
 impl Outline {
     /// `None` when the mask selects all or nothing: there is no outline to fade.
-    pub fn measure(mask: &GrayImage) -> Option<Self> {
+    pub fn measure(mask: &GrayImage, object: Object) -> Option<Self> {
         if mask.width() == 0 || mask.height() == 0 {
             return None;
         }
         let grid = Grid::of(mask, DISTANCE_GRID);
-        let (distance, room) = rayon::join(
-            || signed_distance(&grid.coverage(mask), grid.width, grid.height),
-            || EdgeRoom::measure(mask),
-        );
-        let mut distance = distance?;
+        let mut distance = signed_distance(&grid.coverage(mask), grid.width, grid.height)?;
+        let unit = match object {
+            Object::Selected => grid.cell as f32,
+            Object::NotSelected => -(grid.cell as f32),
+        };
         for value in &mut distance {
-            *value *= grid.cell as f32;
+            *value *= unit;
         }
         Some(Self {
+            object,
             size: mask.dimensions(),
+            softness: grid.softness(mask),
+            depths: Depths::of(&distance, &grid),
             grid,
             distance,
-            room,
-            smoothed: Mutex::new(None),
+            fitted: Mutex::new(None),
         })
     }
 
-    fn room_at(&self, at: (f32, f32), radius: f32) -> f32 {
-        self.room
-            .grid
-            .sample(&self.room.room, at)
-            .clamp(0.0, radius)
-    }
-
-    /// How far the fade reaches out of the object there, in its width inside.
-    fn outward_at(&self, at: (f32, f32)) -> f32 {
-        let softness = self.room.grid.sample(&self.room.softness, at);
-        OUTWARD + (1.0 - OUTWARD) * smoothstep(SOFT.0, SOFT.1, softness)
-    }
-
-    fn smoothed(&self, radius: f32) -> Arc<Vec<f32>> {
-        let mut last = self
-            .smoothed
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        if let Some((_, distance)) = last.as_ref().filter(|(of, _)| *of == radius) {
-            return distance.clone();
+    fn fitted(&self, radius: f32) -> Arc<Fitted> {
+        let last = || {
+            self.fitted
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+        };
+        if let Some(fitted) = last().as_ref().filter(|fitted| fitted.radius == radius) {
+            return fitted.clone();
         }
-        let sigma = OUTLINE_SMOOTHING * radius / self.grid.cell as f32;
-        let mut distance = blur(&self.distance, self.grid.width, self.grid.height, sigma);
         let cell = self.grid.cell as f32;
+        let (width, height) = (self.grid.width, self.grid.height);
+        let ((mut distance, softness), room) = rayon::join(
+            || {
+                rayon::join(
+                    || {
+                        blur(
+                            &self.distance,
+                            width,
+                            height,
+                            OUTLINE_SMOOTHING * radius / cell,
+                        )
+                    },
+                    || {
+                        blur(
+                            &self.softness,
+                            width,
+                            height,
+                            (0.5 * radius / cell).max(1.0),
+                        )
+                    },
+                )
+            },
+            || self.depths.room(radius),
+        );
         distance
-            .par_chunks_mut(self.grid.width)
+            .par_chunks_mut(width)
             .enumerate()
             .for_each(|(y, row)| {
                 for (x, value) in row.iter_mut().enumerate() {
                     // Smoothing would pull the narrow fade of a thin part off that part.
                     let at = ((x as f32 + 0.5) * cell, (y as f32 + 0.5) * cell);
-                    let wide = smoothstep(0.5 * radius, radius, self.room_at(at, radius));
-                    let exact = self.distance[y * self.grid.width + x];
+                    let room = self.depths.grid.sample(&room, at);
+                    let wide = smoothstep(0.5 * radius, radius, room);
+                    let exact = self.distance[y * width + x];
                     *value = exact + (*value - exact) * wide;
                 }
             });
-        let distance = Arc::new(distance);
-        *last = Some((radius, distance.clone()));
-        distance
+        let fitted = Arc::new(Fitted {
+            radius,
+            distance,
+            softness,
+            room,
+        });
+        *last() = Some(fitted.clone());
+        fitted
     }
 
     /// Fades `mask`, which shows the stored mask through `to_source`: from the pixels of `mask`
@@ -446,14 +530,14 @@ impl Outline {
         &self,
         mask: &mut GrayImage,
         feather: f32,
-        object: Object,
         to_source: impl Fn(f32, f32) -> (f32, f32) + Sync,
     ) {
         let radius = fade_radius(feather, self.size);
         if radius.is_nan() || radius <= 0.05 {
             return;
         }
-        let distance = self.smoothed(radius);
+        let fitted = self.fitted(radius);
+        let cell = self.grid.cell as f32;
         let (width, height) = (self.size.0 as f32, self.size.1 as f32);
         for_each_mask_row(mask, |y, row| {
             for (x, value) in row.iter_mut().enumerate() {
@@ -461,18 +545,35 @@ impl Outline {
                 if at.0 < 0.0 || at.1 < 0.0 || at.0 >= width || at.1 >= height {
                     continue;
                 }
-                let distance = self.grid.sample(&distance, at);
+                let distance = self.grid.sample(&fitted.distance, at);
                 if distance.abs() >= radius {
                     continue;
                 }
-                let room = self.room_at(at, radius);
+                let room = self.depths.grid.sample(&fitted.room, at);
                 if room <= 0.0 {
                     continue;
                 }
-                let outward = self.outward_at(at);
-                *value = match object {
-                    Object::Selected => fade(*value, distance / room, outward),
-                    Object::NotSelected => 255 - fade(255 - *value, -distance / room, outward),
+                let softness = self.grid.sample(&fitted.softness, at);
+                let softness = smoothstep(SOFT.0, SOFT.1, softness);
+                let share = match self.object {
+                    Object::Selected => *value,
+                    Object::NotSelected => 255 - *value,
+                };
+                let selected = share >= 128;
+                let faded = f32::from(fade(share, distance / room, softness));
+                // What is too thin for the grid lies on the wrong side of its outline.
+                let seen = if selected == (distance >= 0.0) {
+                    1.0
+                } else {
+                    let exact = self.grid.sample(&self.distance, at);
+                    let astray = if selected { -exact } else { exact };
+                    1.0 - smoothstep(0.5 * cell, 1.5 * cell, astray)
+                };
+                let faded = f32::from(share) + (faded - f32::from(share)) * seen;
+                let faded = faded.round() as u8;
+                *value = match self.object {
+                    Object::Selected => faded,
+                    Object::NotSelected => 255 - faded,
                 };
             }
         });

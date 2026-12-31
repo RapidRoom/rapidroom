@@ -117,6 +117,17 @@ const landInUndoneSteps = (
   });
 };
 
+/** Inverted, an empty Foreground mask would select the whole photo. */
+const withoutBackgroundMask = (containers: Array<Container>, subMaskId: string): Array<Container> => {
+  const isBackground = (sm: SubMask) => sm.id === subMaskId && sm.invert;
+  if (!containers?.some((c) => c.subMasks.some(isBackground))) return containers;
+  return containers.flatMap((c) => {
+    if (!c.subMasks.some(isBackground)) return [c];
+    const subMasks = c.subMasks.filter((sm) => !isBackground(sm));
+    return subMasks.length > 0 ? [{ ...c, subMasks }] : [];
+  });
+};
+
 export function useAiMasking() {
   const { setAdjustments } = useEditorActions();
   const setEditor = useEditorStore((state) => state.setEditor);
@@ -369,6 +380,24 @@ export function useAiMasking() {
       });
 
       if (ownStep) await sliderReleased();
+
+      if (noResult && type === 'foreground') {
+        let isRemoved = false;
+        await updateContainers(target, 'masks', (containers) => {
+          const kept = withoutBackgroundMask(containers, subMaskId);
+          isRemoved = kept !== containers;
+          return kept;
+        });
+        if (isRemoved) {
+          if (isTargetShown(target))
+            setEditor(({ activeMaskId, activeMaskContainerId, adjustments: { masks } }) => ({
+              activeMaskId: activeMaskId === subMaskId ? null : activeMaskId,
+              activeMaskContainerId: masks.some((c) => c.id === activeMaskContainerId) ? activeMaskContainerId : null,
+            }));
+          toast.error(`Background Mask Failed: ${noResult}`);
+          return;
+        }
+      }
 
       let isApplied = false;
       const matches = (sm: SubMask) => sm.id === subMaskId && isCurrent(sm);

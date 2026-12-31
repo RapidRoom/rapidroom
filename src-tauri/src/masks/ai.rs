@@ -152,9 +152,10 @@ fn cached_outline(
     cache: Option<&Mutex<AiBitmapCache>>,
     map: &Arc<AiMap>,
     mask: &GrayImage,
+    object: Object,
 ) -> Option<Arc<Outline>> {
     let Some(cache) = cache else {
-        return Outline::measure(mask).map(Arc::new);
+        return Outline::measure(mask, object).map(Arc::new);
     };
     let key = Arc::downgrade(map);
     let locked = || cache.lock().unwrap_or_else(|error| error.into_inner());
@@ -162,13 +163,13 @@ fn cached_outline(
         cache
             .outlines
             .iter()
-            .find(|(of, _)| of.ptr_eq(&key))
+            .find(|(of, outline)| of.ptr_eq(&key) && outline.object == object)
             .map(|(_, outline)| outline.clone())
     };
     if let Some(outline) = find(&locked()) {
         return Some(outline);
     }
-    let outline = Arc::new(Outline::measure(mask)?);
+    let outline = Arc::new(Outline::measure(mask, object)?);
     let mut cache = locked();
     if let Some(existing) = find(&cache) {
         return Some(existing);
@@ -199,10 +200,10 @@ fn generate_shaped_bitmap(
     if shape.edge_feather {
         blur = 0.0;
         if shape.feather > 0.0
-            && let Some(outline) = cached_outline(cache, &map, stored)
+            && let Some(outline) = cached_outline(cache, &map, stored, object)
         {
             let to_source = remapped_source(tf, stored.dimensions(), remap.as_ref());
-            outline.feather(&mut mask, shape.feather, object, to_source);
+            outline.feather(&mut mask, shape.feather, to_source);
         }
     }
     apply_grow_and_feather(&mut mask, shape.grow, blur, tf.width, tf.height);
@@ -264,7 +265,13 @@ fn generate_ai_bitmap_from_full_mask(
     transform_full_mask(full_mask_image, tf, false, None)
 }
 
+/// In place of a mask's bitmap: it was made and selects nothing, not even inverted.
+pub const NO_BITMAP: &str = "data:,";
+
 fn decode_ai_map(data_url: &str) -> Option<DynamicImage> {
+    if data_url == NO_BITMAP {
+        return None;
+    }
     let b64_data = if let Some(idx) = data_url.find(',') {
         &data_url[idx + 1..]
     } else {

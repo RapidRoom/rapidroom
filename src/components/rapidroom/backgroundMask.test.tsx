@@ -2,6 +2,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import i18n from 'i18next';
+import { toast } from 'react-toastify';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import MasksPanel from '../panel/right/MasksPanel';
 import { ContextMenuProvider } from '../../context/ContextMenuContext';
@@ -16,6 +17,7 @@ import type { SelectedImage } from '../../types/editor';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock('tauri-plugin-clerk', () => ({ initClerk: vi.fn() }));
+vi.mock('react-toastify', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
   Trans: ({ children }: { children: unknown }) => children,
@@ -80,6 +82,17 @@ describe('Background mask', () => {
     expect(mask.subMasks[0]).toMatchObject({ type: Mask.AiForeground, invert: true, name: 'Background' });
     expect(mask.subMasks[0].parameters.maskDataBase64).toContain('AAAA');
     expect(invoke.mock.calls.filter(([command]) => command === 'generate_ai_foreground_mask')).toHaveLength(1);
+  });
+
+  it('makes no mask on a photo without a subject', async () => {
+    invoke.mockImplementation(async (command) =>
+      command === 'generate_ai_foreground_mask'
+        ? { maskDataBase64: 'data:image/png;base64,AAAA', noResult: 'No foreground found' }
+        : [],
+    );
+    expect(await clickTile('Background')).toEqual([]);
+    expect(useEditorStore.getState()).toMatchObject({ activeMaskContainerId: null, activeMaskId: null });
+    expect(toast.error).toHaveBeenCalledWith('Background Mask Failed: No foreground found');
   });
 
   it('leaves Foreground as it was', async () => {
