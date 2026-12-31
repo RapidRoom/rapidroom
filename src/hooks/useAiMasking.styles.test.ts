@@ -17,13 +17,13 @@ vi.mock('../store/useCloudStore', () => ({ useCloudStore: { getState: () => ({})
 vi.mock('../context/CloudAuthContext', () => ({ useCloudAuth: () => ({ getToken: vi.fn() }) }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-it.each([true, false])('keeps the Styles after undo and Redo (answer while undone: %s)', async (landsUndone) => {
+it.each(['undone', 'shown', 'never'])('keeps the Styles after Undo and Redo (answer while %s)', async (answered) => {
   let actions!: ReturnType<typeof useAiMasking>;
   const root = createRoot(document.createElement('div'));
   await act(async () => root.render(createElement(() => ((actions = useAiMasking()), null))));
   let answer!: (v: unknown) => void;
   mockCommand('generate_ai_sky_mask', () => new Promise((r) => (answer = r)));
-  const path = `/p/${landsUndone}.arw`;
+  const path = `/p/${answered}.arw`;
   const styled = { ...INITIAL_ADJUSTMENTS, exposure: 1 } as Adjustments;
   const masked = {
     ...styled,
@@ -52,7 +52,9 @@ it.each([true, false])('keeps the Styles after undo and Redo (answer while undon
     result: masked,
     overrides: [{ path: ['masks'], value: masked.masks }],
   });
-  markBatchEdit(masked, { id: 7, undone: false });
+  // With Auto Sync, one step can have several batches.
+  const marks = [7, 8].map((id) => ({ id, undone: false }));
+  marks.forEach((mark) => markBatchEdit(masked, mark));
   useEditorStore.setState({
     selectedImage: { path, isReady: true } as SelectedImage,
     adjustments: styled,
@@ -65,15 +67,19 @@ it.each([true, false])('keeps the Styles after undo and Redo (answer while undon
   useEditorStore.getState().pushHistory(masked, 'Add mask');
   useEditorStore.setState({ adjustments: masked });
   const run = actions.handleGenerateAiSkyMask('s');
-  await act(async () => useEditorStore.getState().undo());
-  if (landsUndone)
-    await act(async () => {
+  const land = () =>
+    act(async () => {
       answer({ maskDataBase64: 'SKY' });
       await run;
     });
+  if (answered === 'shown') await land();
+  await act(async () => useEditorStore.getState().undo());
+  if (answered === 'undone') await land();
   await act(async () => useEditorStore.getState().redo());
-  const { adjustments } = useEditorStore.getState();
+  const { adjustments, history } = useEditorStore.getState();
+  const [subMask] = adjustments.masks[0].subMasks;
+  expect([history.length, subMask.parameters?.maskDataBase64]).toEqual([2, answered === 'never' ? null : 'SKY']);
   expect(activeStyleStack()?.entries.map((e) => e.name)).toEqual(['Film']);
   expect(styleSnapshot(path, adjustments)?.result).toEqual(adjustments);
-  expect(batchesOf(adjustments, path).batches).toEqual([{ id: 7, undone: false }]);
+  expect(batchesOf(adjustments, path).batches).toEqual(marks);
 });

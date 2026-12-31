@@ -35,8 +35,8 @@ interface SyncedStep {
   forgotten: number;
 }
 
-/** By the id of the History step. */
-const syncedSteps = new Map<string, SyncedStep>();
+/** By the id of the History step. An AI result that lands in a sent step adds a batch, so that a photo edited meanwhile keeps its edit. */
+const syncedSteps = new Map<string, SyncedStep[]>();
 
 /** The newest sync, while its edit is not a History step yet: that step will follow `base`. */
 let open: { base: Adjustments | null; to: Adjustments; step?: SyncedStep } | null = null;
@@ -146,7 +146,9 @@ export const syncToSelection = (
 };
 
 const keepStep = (id: string | undefined, step: SyncedStep) => {
-  if (id) syncedSteps.set(id, step);
+  if (!id) return;
+  const steps = syncedSteps.get(id) ?? [];
+  if (!steps.includes(step)) syncedSteps.set(id, [...steps, step]);
 };
 
 /** A swap starts this long after the last key press that joined it. A held-down key gives a step about every 55 ms. */
@@ -226,6 +228,7 @@ useEditorStore.subscribe((state, previous) => {
       previous.history[previous.historyIndex] === open.base &&
       state.history[state.historyIndex - 1] === open.base;
     if (isNewStep && open?.step) keepStep(state.historyDetails[state.historyIndex]?.id, open.step);
+    if (isNewStep && open?.to === state.history[state.historyIndex]) open = null;
     return;
   }
   if (!path || state.historyIndex === previous.historyIndex) return;

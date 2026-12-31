@@ -771,7 +771,7 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
               })),
             },
           }));
-          recordAiCompletion(before);
+          recordAiCompletion(before, Object.keys(maps).length ? [] : Object.keys(subMasks));
         },
       ),
       listen('viewer-closed', () => {

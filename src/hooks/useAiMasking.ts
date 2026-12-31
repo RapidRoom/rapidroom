@@ -11,10 +11,9 @@ import { SubMask } from '../types/masks';
 import { geometryAnchor } from '../utils/maskUtils';
 import { sameAdjustmentValue } from '../utils/editHistory';
 import { prepareEditorDraftsForBatch } from '../utils/editorAutosave';
-import { rememberStyleSnapshot, styleSnapshot } from '../utils/appliedPreset';
-import { batchesOf, markBatchEdit } from '../utils/autoSyncBatch';
-import { keepManualStyleEdits } from '../utils/styleStack';
 import { followPhoto, queuePhotosWrite } from '../utils/photoWriteQueue';
+import { beginAiCompletion, landInAskingStep } from '../utils/savedHistory';
+import { replaceStep } from '../utils/rapidroom/replaceStep';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { Invokes } from '../types/invokes';
 import { findStampSource, photoEditorImage, prepareClipMaps, videoKind } from '../store/videoIntegration';
@@ -75,20 +74,11 @@ const landInUndoneSteps = (
 ) => {
   const { adjustments, history, historyIndex, selectedImage } = useEditorStore.getState();
   if (adjustments[key]?.some(isAsked)) return;
-  // The applied Styles and the Library batches belong to the step's object.
-  const replaceStep = (step: Adjustments, next: Adjustments) => {
-    const path = selectedImage?.path;
-    if (!path) return next;
-    const stack = styleSnapshot(path, step);
-    if (stack !== undefined) rememberStyleSnapshot(path, next, stack && keepManualStyleEdits(stack, next));
-    batchesOf(step, path).batches?.forEach((mark) => markBatchEdit(next, mark));
-    return next;
-  };
   useEditorStore.setState({
     history: history.map((step, index) => {
       if (index <= historyIndex || !step) return step;
       const containers = updateWhere<Container>(step[key], isAsked, update);
-      return containers === step[key] ? step : replaceStep(step, { ...step, [key]: containers });
+      return containers === step[key] ? step : replaceStep(selectedImage?.path, step, { ...step, [key]: containers });
     }),
   });
 };
@@ -179,13 +169,19 @@ export function useAiMasking() {
       target: EditTarget,
       key: 'masks' | 'aiPatches',
       update: (containers: Array<Container>) => Array<Container>,
+      subMaskId?: string,
     ) => {
       const updated = (prev: Adjustments): Adjustments => {
         const containers = update(prev[key]);
         return containers === prev[key] ? prev : { ...prev, [key]: containers };
       };
       if (isTargetShown(target)) {
+        // A slider that is being dragged stays one step.
+        const isStepDone =
+          subMaskId && key === 'masks' && !target.itemId && !useEditorStore.getState().isSliderDragging;
+        const before = isStepDone ? beginAiCompletion() : null;
         setAdjustments(updated);
+        if (before && subMaskId) landInAskingStep(before, [subMaskId]);
         return;
       }
       if (target.itemId) {
@@ -366,12 +362,16 @@ export function useAiMasking() {
           ),
         }));
       }
-      await updateContainers(target, key, (containers) =>
-        updateWhere(
-          containers,
-          (c) => c.subMasks.some(matches),
-          (c) => ({ ...c, subMasks: updateWhere(c.subMasks, matches, withResult) }),
-        ),
+      await updateContainers(
+        target,
+        key,
+        (containers) =>
+          updateWhere(
+            containers,
+            (c) => c.subMasks.some(matches),
+            (c) => ({ ...c, subMasks: updateWhere(c.subMasks, matches, withResult) }),
+          ),
+        subMaskId,
       );
       if (type === 'depth' && isTargetShown(target)) prepareClipMaps('depth');
       if (noResult && isApplied) toast.error(`${label} Failed: ${noResult}`);
