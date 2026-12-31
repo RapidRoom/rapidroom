@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The summary of a card import that stopped early (issue #646).
-import { act, type ReactNode } from 'react';
+import { act, type ReactElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -55,6 +55,8 @@ it('keeps the summary open when a folder on the card was not read', () => {
   const summary = { completed: 4, renamed: 0, identicalSkipped: 0, failed: 0, errors: [], created: [] };
   useProcessStore.getState().setImportState({ stays: { proxies: 0, others: [], unreadable: ['DCIM/101MSDCF'] } });
   showTransferSummary(summary, 'import');
-  expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('DCIM/101MSDCF'), { autoClose: false });
+  const [content, options] = toast.warning.mock.calls[0];
+  expect((content as ReactElement<{ children: string }>).props.children).toContain('DCIM/101MSDCF');
+  expect(options).toEqual({ autoClose: false });
   expect(toast.success).not.toHaveBeenCalled();
 });

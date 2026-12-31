@@ -14,7 +14,7 @@ import Switch from '../ui/Switch';
 import Text from '../ui/Text';
 import UndoToast from '../ui/UndoToast';
 import CardFileList, { type CardListView } from './CardFileList';
-import { TextVariants } from '../../types/typography';
+import { TextColors, TextVariants } from '../../types/typography';
 import { Invokes } from '../../types/invokes';
 import { Status } from '../../types/export';
 import { FILENAME_VARIABLES } from '../../types/export';
@@ -371,7 +371,7 @@ export default function CardImportModal() {
               </button>
             </div>
             {destinationOnCard && (
-              <Text variant={TextVariants.small} className="mt-1 text-red-400">
+              <Text variant={TextVariants.small} className="mt-1" color={TextColors.error}>
                 {t('modals.cardImport.destinationOnCard')}
               </Text>
             )}
@@ -467,14 +467,15 @@ export default function CardImportModal() {
             {staysLine && (
               <Text
                 variant={TextVariants.small}
-                className={`mb-2 break-words ${stays.unreadable.length ? 'text-red-400' : ''}`}
+                className="mb-2 break-words"
+                color={stays.unreadable.length ? TextColors.error : undefined}
                 data-testid="card-import-stays"
               >
                 {staysLine}
               </Text>
             )}
             {phase === 'ready' && checkError && (
-              <Text variant={TextVariants.small} className="mb-2 text-red-400" role="alert">
+              <Text variant={TextVariants.small} className="mb-2" color={TextColors.error} role="alert">
                 {t('modals.cardImport.checkFailed', { error: checkError })}
               </Text>
             )}
