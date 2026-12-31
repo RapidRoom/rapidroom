@@ -259,7 +259,9 @@ impl DcpProfile {
     }
 
     /// Whether one of its tables takes the colour out of everything that is not grey already.
+    /// Not every entry is exactly 0 in Adobe's own black-and-white profiles.
     pub fn is_black_and_white(&self) -> bool {
+        const LEFTOVER: f32 = 0.01;
         let maps = self.hue_sat_map.as_ref().map(|maps| &maps.map_1);
         maps.into_iter().chain(&self.look_table).any(|table| {
             let greys = table.sat_div as usize;
@@ -268,7 +270,7 @@ impl DcpProfile {
                 .iter()
                 .enumerate()
                 .filter(|(i, _)| i % greys != 0);
-            greys > 1 && colours.all(|(_, change)| change[1] == 0.0)
+            greys > 1 && colours.all(|(_, change)| change[1] < LEFTOVER)
         })
     }
 
