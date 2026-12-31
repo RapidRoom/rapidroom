@@ -788,6 +788,7 @@ pub fn run() {
             adjustments::white_balance_picker::sample_white_balance,
             adjustments::auto_straighten::calculate_auto_straighten,
             library::sidecars::apply_auto_straighten_to_paths,
+            retouch::rapidroom_copied_spots::copy_spots,
             retouch::rapidroom_dust_spots::find_dust_spots,
             retouch::rapidroom_dust_spots::heal_dust_in_paths,
             masks::generation::generate_mask_overlay,

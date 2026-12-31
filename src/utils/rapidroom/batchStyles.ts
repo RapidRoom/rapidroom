@@ -14,6 +14,7 @@ import {
 import { toast } from 'react-toastify';
 import { sameAdjustmentValue } from '../editHistory';
 import type { BatchMark } from '../autoSyncBatch';
+import type { CopiedSpots } from './copiedSpots';
 
 export const CHUNK_SIZE = 8;
 const CONFIRM_ABOVE = 200;
@@ -58,10 +59,10 @@ export interface BatchStyleControls {
 export const hasRelativeMasks = ({ adjustments }: Pick<Preset, 'adjustments'>) =>
   Boolean(adjustments.masks?.some((mask) => mask.relativeToImage));
 
-/** With a `patch`, also gives what an ordinary paste of it would leave in the photo. */
+/** With a `patch`, also gives what an ordinary paste of it and of the `spots` would leave in the photo. */
 export async function readStylePhoto(
   path: string,
-  needs: { needsSize: boolean; needsCamera: boolean; patch?: Partial<Adjustments> },
+  needs: { needsSize: boolean; needsCamera: boolean; patch?: Partial<Adjustments>; spots?: CopiedSpots },
 ) {
   const photo = await invoke<BatchStylePhoto>('read_batch_style_photo', { path, ...needs });
   const adjustments: Adjustments = normalizeLoadedAdjustments(photo.adjustments ?? INITIAL_ADJUSTMENTS);

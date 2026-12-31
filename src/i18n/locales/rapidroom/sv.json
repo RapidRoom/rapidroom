@@ -882,8 +882,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Stilar tar med alla sina inställningar, även från grupper som är av.",
+      "cloneHealSpotsHint": "Läggs till dem som fotot redan har, på samma plats på sensorn. Automatisk synkronisering tar inte med dem.",
       "groups": {
         "appliedStyles": "Stilar och deras mängd",
+        "cloneHealSpots": "Klonade och lagade ställen",
         "defringe": "Ta bort färgfransar",
         "exposureToneMapper": "Exponering och tonmappning",
         "tone": "Ton"

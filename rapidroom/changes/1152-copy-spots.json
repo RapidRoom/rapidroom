@@ -1,0 +1,13 @@
+{
+  "id": "copy-spots-1152",
+  "title": "Copy and Paste can take clone and heal spots to other photos",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": ["CyberTimon/RapidRAW#1741"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Copy Settings has a new switch for them, off by default. The spots are added to those a photo already has, at the same place on the sensor, so they also fit photos with another size, crop, rotation or orientation. Spots that are already there or would lie outside the photo are left out. Erased areas and other generated pixels are not copied, and Auto Sync does not take the spots along."
+}

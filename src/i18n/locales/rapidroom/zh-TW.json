@@ -829,8 +829,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "樣式會帶上其全部設定，包括已關閉群組中的設定。",
+      "cloneHealSpotsHint": "加入相片既有的點之外，位於感光元件上的相同位置。自動同步不包含它們。",
       "groups": {
         "appliedStyles": "樣式及其數量",
+        "cloneHealSpots": "仿製和修復點",
         "defringe": "去邊",
         "exposureToneMapper": "曝光與色調映射",
         "tone": "色調"

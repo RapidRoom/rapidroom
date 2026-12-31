@@ -901,8 +901,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Os estilos levam todos os seus ajustes, também os de grupos desativados.",
+      "cloneHealSpotsHint": "São somados aos que a foto já tem, no mesmo lugar do sensor. A sincronização automática não os inclui.",
       "groups": {
         "appliedStyles": "Estilos e suas intensidades",
+        "cloneHealSpots": "Pontos de clonar e restaurar",
         "defringe": "Remover franjas",
         "exposureToneMapper": "Exposição e Mapeador de Tons",
         "tone": "Tons"

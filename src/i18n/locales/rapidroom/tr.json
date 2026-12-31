@@ -926,8 +926,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Stiller, kapalı gruplardakiler dahil tüm ayarlarını getirir.",
+      "cloneHealSpotsHint": "Fotoğrafta zaten bulunanlara, sensörün aynı yerinde eklenir. Otomatik Eşitleme bunları içermez.",
       "groups": {
         "appliedStyles": "Stiller ve miktarları",
+        "cloneHealSpots": "Klon ve onarım noktaları",
         "tone": "Ton",
         "defringe": "Saçaklanmayı Gider",
         "exposureToneMapper": "Pozlama ve Ton Eşleyici"

@@ -828,8 +828,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Stiliai perkelia visus savo nustatymus, net ir iš išjungtų grupių.",
+      "cloneHealSpotsHint": "Pridedamos prie jau esančių nuotraukoje, toje pačioje jutiklio vietoje. Automatinis sinchronizavimas jų neįtraukia.",
       "groups": {
         "appliedStyles": "Stiliai ir jų kiekis",
+        "cloneHealSpots": "Klonavimo ir taisymo vietos",
         "tone": "Tonas",
         "defringe": "Spalvotų apvadų šalinimas",
         "exposureToneMapper": "Ekspozicija ir tonų parinkiklis"

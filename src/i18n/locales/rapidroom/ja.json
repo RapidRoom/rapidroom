@@ -845,8 +845,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "スタイルは、オフのグループも含め、すべての設定を適用します。",
+      "cloneHealSpotsHint": "写真にあるスポットに、センサー上の同じ位置で追加されます。自動同期の対象外です。",
       "groups": {
         "appliedStyles": "スタイルと適用量",
+        "cloneHealSpots": "クローンと修復のスポット",
         "defringe": "フリンジ除去",
         "exposureToneMapper": "露光量とトーンマッパー",
         "tone": "トーン"

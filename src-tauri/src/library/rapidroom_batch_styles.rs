@@ -17,6 +17,7 @@ use crate::metadata::sidecar::{
     note_rapidroom_sidecar_written, read_style_sidecar, write_style_sidecar,
 };
 use crate::metadata::xmp::sync_metadata_to_xmp;
+use crate::retouch::rapidroom_copied_spots::CopiedSpots;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::Path;
@@ -59,6 +60,7 @@ pub(crate) async fn read_batch_style_photo(
     needs_size: bool,
     needs_camera: bool,
     patch: Option<Value>,
+    spots: Option<CopiedSpots>,
     app_handle: AppHandle,
 ) -> Result<BatchStylePhoto, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -85,7 +87,7 @@ pub(crate) async fn read_batch_style_photo(
         );
         crate::adjustments::develop_defaults::resolve_in_place(&mut metadata.adjustments, &source);
         let adjustments = metadata.adjustments.clone();
-        let pasted = patch.map(|patch| {
+        let pasted = patch.map(|patch| -> Result<Value, String> {
             if metadata.exif.is_none() {
                 metadata.exif = load_sidecar_with_exif(&sidecar, &source).exif;
             }
@@ -100,8 +102,12 @@ pub(crate) async fn read_batch_style_photo(
                 &settings,
                 crate::adjustments::lens_correction::database(),
             );
-            metadata.adjustments.take()
+            if let Some(spots) = &spots {
+                spots.add_to(&source, &mut metadata.adjustments, &settings)?;
+            }
+            Ok(metadata.adjustments.take())
         });
+        let pasted = pasted.transpose()?;
         let size = (needs_size || record.as_ref().is_some_and(has_relative_masks))
             .then(|| still_frame(&source, &settings).map(|(size, _)| size))
             .flatten();

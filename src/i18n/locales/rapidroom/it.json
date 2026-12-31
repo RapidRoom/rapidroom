@@ -904,8 +904,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Gli stili portano tutte le loro impostazioni, anche dai gruppi disattivati.",
+      "cloneHealSpotsHint": "Si aggiungono a quelli che la foto ha già, nello stesso punto del sensore. La sincronizzazione automatica li esclude.",
       "groups": {
         "appliedStyles": "Stili e relative quantità",
+        "cloneHealSpots": "Punti clonati e riparati",
         "defringe": "Rimozione frange",
         "exposureToneMapper": "Esposizione e Tone Mapper",
         "tone": "Tono"

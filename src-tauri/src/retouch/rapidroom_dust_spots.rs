@@ -34,10 +34,10 @@ const DRIFT: (f64, f64) = (0.004, 0.012);
 const SOURCE_TRIES: usize = 8;
 
 /// What the EXIF data say about the camera and its lens.
-struct Camera {
+pub(super) struct Camera {
     name: (String, String),
     serial: Option<String>,
-    optics: Option<Optics>,
+    pub optics: Option<Optics>,
 }
 
 fn number(exif: &HashMap<String, String>, key: &str) -> Option<f64> {
@@ -74,7 +74,7 @@ impl Camera {
         }
     }
 
-    fn read(path: &str) -> Self {
+    pub fn read(path: &str) -> Self {
         let source = Path::new(path);
         let exif = read_exif_for_query(&get_primary_sidecar_path(source), source);
         Self::from_exif(&exif.unwrap_or_default())
@@ -106,10 +106,10 @@ fn off_upright(orientation: Orientation, (x, y): (f64, f64)) -> (f64, f64) {
 
 /// How a photo lies on the sensor.
 #[derive(Clone, Copy)]
-struct Exposure {
-    size: (u32, u32),
-    orientation: Orientation,
-    sensor_mm: Option<f64>,
+pub(super) struct Exposure {
+    pub size: (u32, u32),
+    pub orientation: Orientation,
+    pub sensor_mm: Option<f64>,
 }
 
 impl Exposure {
@@ -118,14 +118,25 @@ impl Exposure {
     }
 
     /// Pixels from the middle of the sensor.
-    fn on_sensor(&self, (x, y): (f64, f64)) -> (f64, f64) {
+    pub fn on_sensor(&self, (x, y): (f64, f64)) -> (f64, f64) {
         let middle = (self.size.0 as f64 / 2.0, self.size.1 as f64 / 2.0);
         off_upright(self.orientation, (x - middle.0, y - middle.1))
     }
 
+    /// The pixel at this place of the sensor.
+    pub fn off_sensor(&self, place: (f64, f64)) -> (f64, f64) {
+        let back = match self.orientation {
+            Orientation::Rotate90 => Orientation::Rotate270,
+            Orientation::Rotate270 => Orientation::Rotate90,
+            other => other,
+        };
+        let (x, y) = off_upright(back, place);
+        (x + self.size.0 as f64 / 2.0, y + self.size.1 as f64 / 2.0)
+    }
+
     /// Pixels of `other` per pixel here. A smaller raw size shows the same field with larger pixels;
     /// a crop mode shows a smaller field with the same pixels.
-    fn scale_to(&self, other: &Self) -> f64 {
+    pub fn scale_to(&self, other: &Self) -> f64 {
         let is_crop_mode = self
             .sensor_mm
             .zip(other.sensor_mm)
@@ -193,7 +204,7 @@ impl DustMap {
     }
 }
 
-fn strokes(sub_mask: &Value) -> impl Iterator<Item = (f64, f64, f64)> {
+pub(super) fn strokes(sub_mask: &Value) -> impl Iterator<Item = (f64, f64, f64)> {
     let lines = sub_mask["parameters"]["lines"].as_array();
     lines.into_iter().flatten().flat_map(|line| {
         let radius = line["brushSize"].as_f64().unwrap_or(0.0) / 2.0;

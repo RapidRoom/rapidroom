@@ -829,8 +829,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "样式会带上其全部设置，包括已关闭分组中的设置。",
+      "cloneHealSpotsHint": "添加到照片已有的点之外，位于传感器上的相同位置。自动同步不包含它们。",
       "groups": {
         "appliedStyles": "样式及其数量",
+        "cloneHealSpots": "克隆和修复点",
         "defringe": "去边",
         "exposureToneMapper": "曝光与色调映射",
         "tone": "色调"

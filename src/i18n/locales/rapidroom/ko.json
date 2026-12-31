@@ -829,8 +829,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "스타일은 꺼진 그룹의 설정까지 모두 함께 적용합니다.",
+      "cloneHealSpotsHint": "사진에 이미 있는 지점에 더해 센서의 같은 위치에 추가됩니다. 자동 동기화에는 포함되지 않습니다.",
       "groups": {
         "appliedStyles": "스타일과 양",
+        "cloneHealSpots": "복제 및 복구 지점",
         "defringe": "프린지 제거",
         "exposureToneMapper": "노출 및 톤 매퍼",
         "tone": "톤"
