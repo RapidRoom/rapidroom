@@ -21,8 +21,9 @@ The lifting now begins at **97 %**. It is the same formula with another starting
 
 - **Why not cut:** folds in a lit red cloth become flat patches with hard edges.
 - **Why not 98 or 99 %:** a few tenths of a degree are not visible, and the closer to the edge, the nearer it comes to the plain cut.
-- **Orange with Match Camera** turns 2° towards yellow on average, but its distance to the camera's JPEG gets slightly smaller, because it also gets stronger. The camera match was fitted without this step, so nothing has to be fitted again.
-- **Skin, foliage and sky** hardly move: they are not close to the edge.
+- **Orange with Match Camera** turns about 2° towards yellow on average (5° at most) and gets stronger. It stays about as far from the camera's JPEG as before: closer in 9 of 21 photos, the same in 7, farther in 5. Reds are closer in 13 of 15. The camera match was fitted without this step, so nothing has to be fitted again.
+- **Skin** hardly moves, it is not close to the edge.
+- **Grass and leaves in sunlight** do reach the edge, because their blue is close to zero. In a meadow 45 % of the yellow and 36 % of the green areas change by more than 2 of 255: on average by 2, at most by 14. They look the same or very slightly fuller. A bright sky can change a little too.
 
 The first fitting, when the raw is opened, is unchanged. In very bright reds of imported edits the yellow part is lost there, so they stay a little too pink.
 
@@ -46,9 +47,9 @@ The photo stores the way it is shown as `colorFitVersion` in its adjustments: ab
 
 **Defaults saved by an older version** (a sidecar with adjustments, but no real edit) still count as "not edited" in the library, and still look as before.
 
-**Other versions:** RapidRAW and older RapidRoom versions ignore the unknown key and show the photo the old way.
+**Other versions:** RapidRAW and older RapidRoom versions don't know the key and show the photo the old way. The assistant of 2.10 refuses to set the whole edit of such a photo; changing single settings works.
 
-Preview, thumbnails, export, before/after, LUT swatches and denoised copies all read the same mark. Soft proof starts from the finished picture. Masks by colour or brightness do not use this step, so selections stay the same.
+Preview, thumbnails, export, before/after, LUT swatches and denoised copies all read the same mark. Soft proof starts from the finished picture. One gap: a raw without a usable preview from the camera keeps its thumbnail from 2.10 until something else renews it. Masks by colour or brightness do not use this step, so selections stay the same.
 
 ## Clipping warning
 

@@ -926,6 +926,9 @@ pub(crate) fn apply_fresh_raw_defaults(
             source_path,
         );
         apply_default_raw_lens_policy(metadata, source_path, sidecar_path, settings, lens_db);
+    } else if crate::render::adjustment_utils::is_unedited(&metadata.adjustments) {
+        // Start values that an older version saved: nothing is edited, and the thumbnail shows it so.
+        mark_unedited(&mut metadata.adjustments, source_path);
     }
 }
 

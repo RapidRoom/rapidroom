@@ -153,8 +153,40 @@ impl Library {
     }
 }
 
-fn saved(record: &str) -> Value {
+fn stored(record: &str) -> Value {
     sidecar::load_sidecar(&parse_virtual_path(record).1).adjustments
+}
+
+/// Without the mark for strong colours, which comes from the photo and not from Lightroom.
+fn saved(record: &str) -> Value {
+    let mut adjustments = stored(record);
+    if let Some(fields) = adjustments.as_object_mut() {
+        fields.remove("colorFitVersion");
+    }
+    adjustments
+}
+
+/// #1172: a new import shows glowing reds the new way, an edit from before keeps its picture.
+#[test]
+fn a_catalog_import_marks_how_strong_colours_fit() {
+    let library = Library::new();
+    let photo = library.photo(1, 1, "AB", EDIT);
+    let first = library.another_app(1, &photo, None);
+    assert_eq!(stored(&first.record)["colorFitVersion"], 1);
+
+    // As 2.10 imported it; then the edit changes in Lightroom.
+    let mut older = stored(&first.record);
+    older.as_object_mut().unwrap().remove("colorFitVersion");
+    sidecar::update_sidecar_file(&get_primary_sidecar_path(&photo), |m| {
+        m.adjustments = older.clone();
+    })
+    .unwrap();
+    let mut base = first.base;
+    base.applied = Some(adjustments_hash(&older));
+    library.develop(1, "AB", "s = { Exposure2012 = 0.5 }");
+    let synced = library.another_app(1, &photo, Some(base));
+    assert!(synced.developed);
+    assert!(stored(&synced.record).get("colorFitVersion").is_none());
 }
 
 #[test]

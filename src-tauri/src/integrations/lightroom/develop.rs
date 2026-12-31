@@ -875,7 +875,13 @@ fn apply_import_with(
         // An older file would count the new edit as an old one.
         crate::metadata::rapidroom_sidecar::keep_old_lens_scale(&mut photo.document);
         if !photo.preview.existing_edits || replace_edits {
+            let before = photo.document["adjustments"].take();
             photo.document["adjustments"] = photo.preview.adjustments;
+            crate::render::rapidroom_color_fit::mark_imported(
+                &before,
+                &mut photo.document["adjustments"],
+                &source,
+            );
             changed = true;
         }
         if import_ratings
@@ -1097,7 +1103,9 @@ mod tests {
             .unwrap();
         let (_, sidecar) = parse_virtual_path(&raw.to_string_lossy());
         let metadata: ImageMetadata = serde_json::from_slice(&fs::read(sidecar).unwrap()).unwrap();
-        assert_eq!(metadata.adjustments, photo.adjustments);
+        let mut expected = photo.adjustments.clone();
+        expected["colorFitVersion"] = json!(1);
+        assert_eq!(metadata.adjustments, expected);
         for path in [raw.clone(), raw.with_extension("xmp"), library.path.clone()] {
             assert_eq!(fs::read(&path).unwrap(), before[&path].0);
         }

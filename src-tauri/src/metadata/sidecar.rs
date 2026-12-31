@@ -530,6 +530,9 @@ pub fn is_image_edited(
         non_raw_tonemapper_override: tonemapper_override,
         ..RenderOptions::default()
     };
+    // The way strong colours are made to fit is no edit.
+    let mut develop_defaults_json = develop_defaults_json;
+    crate::render::rapidroom_color_fit::copy_color_fit(adj, &mut develop_defaults_json);
     let current_adj = get_all_adjustments_from_json(adj, is_raw, reference, render);
     let default_adj =
         get_all_adjustments_from_json(&develop_defaults_json, is_raw, reference, render);

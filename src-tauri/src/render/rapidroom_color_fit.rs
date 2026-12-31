@@ -77,6 +77,16 @@ pub fn copy_color_fit(source: &Value, target: &mut Value) {
     }
 }
 
+/// An import replaced `before`: a photo without edits gets the new way, any other keeps its own.
+pub fn mark_imported(before: &Value, imported: &mut Value, path: &Path) {
+    let is_blank = before.is_null() || before.as_object().is_some_and(|edit| edit.is_empty());
+    if is_blank || has_only_defaults(before, path) || color_fit_version(before) > 0 {
+        mark_unedited(imported, path);
+    } else if let Some(imported) = imported.as_object_mut() {
+        imported.remove(COLOR_FIT_KEY);
+    }
+}
+
 #[cfg(test)]
 #[path = "rapidroom_color_fit_tests.rs"]
 mod tests;

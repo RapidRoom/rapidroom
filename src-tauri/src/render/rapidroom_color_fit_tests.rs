@@ -1,5 +1,7 @@
 use super::*;
-use crate::adjustments::develop_defaults::with_factory_settings;
+use crate::adjustments::develop_defaults::{
+    DevelopDefaultsSettings, with_factory_settings, with_preset_settings,
+};
 use crate::decode::as_shot::as_shot;
 use crate::render::adjustment_utils::default_adjustments;
 use crate::render::color_space::{compression_uniform, srgb_decode, srgb_encode};
@@ -205,4 +207,72 @@ var<private> adjustments: Adjustments;
             }
         }
     }
+}
+
+fn with_settings(settings: DevelopDefaultsSettings, test: impl FnOnce(&Path)) {
+    with_preset_settings(&settings, &json!({}), || test(Path::new(RAW)));
+}
+
+/// Every default written out, as the editor saves it.
+fn all_defaults(raw: &Path) -> Value {
+    let mut all = crate::render::adjustment_utils::neutral_adjustments();
+    for (key, value) in default_adjustments(raw).as_object().unwrap() {
+        all[key] = value.clone();
+    }
+    all
+}
+
+#[test]
+fn the_mark_alone_is_no_edit() {
+    let is_edited =
+        |edit: &Value, raw: &Path| crate::metadata::sidecar::is_image_edited(edit, raw, true, None);
+    let without_match = DevelopDefaultsSettings {
+        camera_match: false,
+        preset_id: Some("test".into()),
+        ..Default::default()
+    };
+    with_settings(without_match, |raw| {
+        let mut saved = all_defaults(raw);
+        assert!(!is_edited(&saved, raw));
+        saved["exposure"] = json!(0.5);
+        assert!(is_edited(&saved, raw));
+    });
+    let with_lens = DevelopDefaultsSettings {
+        auto_lens_correction: true,
+        preset_id: Some("test".into()),
+        ..Default::default()
+    };
+    with_settings(with_lens, |raw| {
+        let mut saved = all_defaults(raw);
+        saved["lensMaker"] = json!("Sony");
+        saved["lensModel"] = json!("FE 24-105mm F4 G OSS");
+        saved["lensDistortionParams"] = json!({ "k1": 0.01, "k2": 0.0, "k3": 0.0, "model": 1 });
+        assert!(!is_edited(&saved, raw));
+    });
+}
+
+/// A Library Reset of 2.10 saved these. The thumbnail takes them as "no edits", so must the editor.
+#[test]
+fn saved_start_values_open_like_their_thumbnail() {
+    let settings = DevelopDefaultsSettings {
+        camera_match: false,
+        preset_id: Some("test".into()),
+        ..Default::default()
+    };
+    with_settings(settings, |raw| {
+        let saved = json!({ "baselineExposure": true, "cameraExposureCompensation": true });
+        assert_eq!(color_fit_version(&saved), 1);
+        let mut metadata = crate::metadata::sidecar::ImageMetadata {
+            adjustments: saved,
+            ..Default::default()
+        };
+        crate::library::sidecars::apply_raw_defaults_and_resolve_auto_lens(
+            &mut metadata,
+            raw,
+            Path::new("/photos/a.ARW.rrdata"),
+            &Default::default(),
+            None,
+        );
+        assert_eq!(metadata.adjustments[COLOR_FIT_KEY], 1);
+    });
 }

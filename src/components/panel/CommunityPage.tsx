@@ -175,7 +175,8 @@ const CommunityPage = ({ onBackToLibrary, imageList, currentFolderPath }: Commun
       imagePaths: previewImagePaths,
       presets: presets.map((p) => ({
         ...p,
-        adjustments: { ...INITIAL_ADJUSTMENTS, cameraMatch, ...p.adjustments },
+        // Raws fit strong colours as in a photo that was just opened.
+        adjustments: { ...INITIAL_ADJUSTMENTS, cameraMatch, ...p.adjustments, colorFitVersion: 1 },
       })),
       onPreview,
     }).catch((error) => console.error('Failed to generate previews:', error));
