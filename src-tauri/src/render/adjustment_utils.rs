@@ -421,9 +421,10 @@ pub struct BaseLook {
     pub camera_amount: f32,
 }
 
-/// Lightroom brightens every camera by a value of its own before the profile. For cameras whose
-/// value we don't know, this is the middle of what its exports needed: 0.35 EV for three Sony
-/// cameras, 0.45 for a Nikon Zf, 0.55 for a Canon EOS R6 Mark II. Only a profile uses it.
+/// Lightroom brightens every camera by a value of its own before the profile. This stands in for
+/// cameras whose value is not in `camera_baseline` (decode/baseline_exposure.rs), and only under a
+/// profile. It rests on five photos, one per camera: three Sony (0.35 EV each), a Nikon Zf (0.45)
+/// and a Canon EOS R6 Mark II (0.55). A measured value for a camera should replace it.
 const TYPICAL_CAMERA_BASELINE: f32 = 0.4;
 
 pub fn base_look(

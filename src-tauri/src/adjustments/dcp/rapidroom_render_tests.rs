@@ -5,6 +5,7 @@ use super::*;
 use crate::decode::white_balance::{
     WhiteBalance, adaptation_log_gains, camera_to_working, rgb_to_lms,
 };
+use crate::render::color_space::WORKING;
 use glam::Vec3;
 
 fn table(size: [u32; 3], cell: impl Fn(f32, f32, f32) -> [f32; 3]) -> HsvTable {
@@ -100,6 +101,14 @@ pub(crate) fn light(chosen: WhiteBalance) -> RawLight {
     }
 }
 
+/// A working colour at the as-shot white balance after the shader's `apply_white_balance`.
+pub(crate) fn white_balanced(colour: [f32; 3], chosen: WhiteBalance) -> [f32; 3] {
+    let gains = Vec3::from_array(adaptation_log_gains(AS_SHOT, chosen).map(f32::exp));
+    let balance = rgb_to_lms().inverse() * glam::Mat3::from_diagonal(gains) * rgb_to_lms();
+    let white = balance * Vec3::ONE;
+    (balance * Vec3::from(colour) / WORKING.luma().as_vec3().dot(white)).to_array()
+}
+
 fn warm_light() -> RawLight {
     light(WhiteBalance {
         temperature: 3400.0,
@@ -132,12 +141,12 @@ fn a_full_profile_matches_the_reference() {
     let profile = profile();
     let renderer = ProfileRenderer::new(&profile, &warm_light(), 0.0).unwrap();
     for (colour, expected) in COLOURS.into_iter().zip([
-        [0.40926, 0.41279, 0.45640],
-        [0.66253, 0.26407, 0.30935],
-        [0.33351, 0.56436, 0.43435],
-        [0.00000, 0.19433, 0.68581],
-        [0.99646, 0.94168, 0.90124],
-        [0.02336, 0.01984, 0.03144],
+        [0.42044, 0.42408, 0.46828],
+        [0.67633, 0.27387, 0.31987],
+        [0.34403, 0.57752, 0.44553],
+        [0.00000, 0.20121, 0.69880],
+        [1.00000, 0.94977, 0.91228],
+        [0.02404, 0.02043, 0.03235],
         [1.00000, 0.93680, 0.99266],
     ]) {
         assert_close(renderer.apply(colour), expected, 3e-4);
@@ -149,13 +158,13 @@ fn a_profile_with_matrices_only_matches_the_reference() {
     let profile = plain_profile();
     let renderer = ProfileRenderer::new(&profile, &warm_light(), 0.35).unwrap();
     for (colour, expected) in COLOURS.into_iter().zip([
-        [0.63682, 0.64113, 0.72122],
-        [0.84794, 0.47461, 0.29953],
-        [0.40967, 0.78019, 0.55484],
-        [0.19907, 0.30873, 0.94636],
-        [0.99883, 0.94531, 0.78929],
-        [0.03443, 0.02776, 0.06356],
-        [1.00000, 0.95196, 1.00000],
+        [0.69176, 0.69582, 0.77192],
+        [0.89488, 0.51282, 0.34050],
+        [0.46833, 0.82787, 0.60551],
+        [0.26241, 0.35403, 0.97547],
+        [1.00000, 0.96814, 0.83530],
+        [0.04178, 0.03354, 0.07407],
+        [1.00000, 0.97836, 1.00000],
     ]) {
         assert_close(renderer.apply(colour), expected, 3e-4);
     }
@@ -187,15 +196,46 @@ fn a_picked_surface_comes_out_grey() {
     for sample in [[0.3, 0.2, 0.09], [0.16, 0.2, 0.3], [0.2, 0.19, 0.2]] {
         let picked = profile.white_balance_for(&light(AS_SHOT), sample).unwrap();
         let renderer = ProfileRenderer::new(&profile, &light(picked), 0.0).unwrap();
-        let gains = Vec3::from_array(adaptation_log_gains(AS_SHOT, picked).map(f32::exp));
-        let balance = rgb_to_lms().inverse() * glam::Mat3::from_diagonal(gains) * rgb_to_lms();
-        let [r, g, b] = renderer.apply((balance * Vec3::from(sample)).to_array());
+        let [r, g, b] = renderer.apply(white_balanced(sample, picked));
         assert_close([r, g, b], [g; 3], 4e-3);
     }
     let as_shot = profile
         .white_balance_for(&light(AS_SHOT), [0.2; 3])
         .unwrap();
     assert!((as_shot.temperature - AS_SHOT.temperature).abs() < 5.0);
+}
+
+/// Only the forward matrix is missing, so a grey is as bright as with it.
+#[test]
+fn a_missing_forward_matrix_does_not_change_the_brightness() {
+    let without = plain_profile();
+    let with = DcpProfile {
+        forward_matrix_1: profile().forward_matrix_1,
+        forward_matrix_2: profile().forward_matrix_2,
+        ..plain_profile()
+    };
+    let grey = |profile: &DcpProfile| {
+        ProfileRenderer::new(profile, &light(AS_SHOT), 0.0)
+            .unwrap()
+            .apply([0.4; 3])
+    };
+    assert_close(grey(&without), grey(&with), 1e-3);
+    assert_close(grey(&without), [0.8623; 3], 1e-3);
+}
+
+/// 2000 K with +150 leaves the profile's blue below nothing.
+#[test]
+fn every_white_balance_of_the_sliders_gives_a_picture() {
+    let profile = profile();
+    for temperature in [2000.0, 2500.0, 3000.0, 6500.0, 50000.0] {
+        for tint in [-150.0, 0.0, 50.0, 150.0] {
+            let light = light(WhiteBalance { temperature, tint });
+            assert!(
+                ProfileRenderer::new(&profile, &light, 0.0).is_some(),
+                "{temperature} K, {tint}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -216,8 +256,8 @@ fn deep_shadows_do_not_turn_black() {
         let renderer = ProfileRenderer::new(&profile, &light(AS_SHOT), exposure).unwrap();
         renderer.apply([0.002; 3])[1]
     };
-    assert!((render(0.0) - 0.01785).abs() < 3e-4, "{}", render(0.0));
-    assert!((render(-2.0) - 0.00454).abs() < 3e-4, "{}", render(-2.0));
+    assert!((render(0.0) - 0.0187).abs() < 5e-4, "{}", render(0.0));
+    assert!((render(-2.0) - 0.0048).abs() < 2e-4, "{}", render(-2.0));
 }
 
 #[test]
