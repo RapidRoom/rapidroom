@@ -20,8 +20,9 @@ const SEARCH_EDGE: usize = 1760;
 const MIN_APERTURE: f64 = 5.5;
 /// Blur radius (sigma) of a shadow on the sensor times the f-number, in millimetres.
 const SHADOW_MM: (f64, f64) = (0.45, 1.4);
-/// The darkest shadow at f/22. It falls with the square of the f-number.
-const DARKEST_AT_F22: f64 = 0.3;
+/// Share of the light the darkest shadow takes: this times the square of the f-number over 22, and
+/// never more than the second value, because small shadows blur.
+const DARKEST: (f64, f64) = (0.3, 0.2);
 const SIZE_STEP: f32 = 1.3;
 const MIN_SIGMA: f32 = 1.3;
 /// Levels from here on may be clipped in one of the channels.
@@ -529,7 +530,7 @@ pub fn find_dust(photo: &SmallPhoto, optics: &Optics, rules: &Rules) -> Vec<Dust
         return Vec::new();
     };
     let (width, height) = (field.luma.width, field.luma.height);
-    let max_dip = (DARKEST_AT_F22 * (optics.aperture / 22.0).powi(2)).min(DARKEST_AT_F22) as f32;
+    let max_dip = (DARKEST.0 * (optics.aperture / 22.0).powi(2)).min(DARKEST.1) as f32;
     let floor = 0.4 * rules.min_dip;
     let mut found: Vec<(f32, Spot)> = Vec::new();
     let sizes = sizes(optics, width.max(height));
