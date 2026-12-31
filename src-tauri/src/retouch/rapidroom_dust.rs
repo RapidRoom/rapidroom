@@ -1,6 +1,7 @@
 //! Finds the shadows of dust on the sensor (#1100). The method, a blob search over several sizes
 //! followed by tests of each spot against its own surroundings, comes from Chromaforge
-//! (`emmertex/chromaforge@680e824`, GPL-3.0-or-later). The limits are measured on our own photos.
+//! (`emmertex/chromaforge@680e824`, GPL-3.0-or-later), with its disc size, blur ratio, colour and texture
+//! rules. The other limits are measured on our own photos.
 //!
 //! What a dust shadow looks like: darker by the same share in all colours, round, alone, soft, and on
 //! smooth ground. Its size on the sensor falls with the f-number and its depth rises with the f-number

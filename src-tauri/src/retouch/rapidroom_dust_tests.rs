@@ -263,3 +263,26 @@ fn a_crop_mode_keeps_the_pixels_and_a_small_raw_keeps_the_field() {
     assert_eq!(full.scale_to(&crop_mode), 1.0);
     assert!((full.scale_to(&small) - 4608.0 / 7008.0).abs() < 1e-9);
 }
+
+#[test]
+fn leaves_out_another_body_of_the_same_model_and_open_apertures_before_decoding() {
+    let body = |serial: &str, aperture: &str| {
+        let exif = [
+            ("Make", "NIKON CORPORATION"),
+            ("Model", "NIKON Z 8"),
+            ("BodySerialNumber", serial),
+            ("FNumber", aperture),
+        ];
+        Camera::from_exif(&exif.map(|(k, v)| (k.to_string(), v.to_string())).into())
+    };
+    let map = DustMap {
+        camera: body("6000388", "f/16"),
+        exposure: exposure(SIZE, Orientation::Normal),
+        places: Vec::new(),
+    };
+    assert_eq!(map.fit(&body("6000388", "f/11")), Fit::Good);
+    assert_eq!(map.fit(&body("6000389", "f/11")), Fit::OtherCamera);
+    assert_eq!(map.fit(&body("6000388", "f/2.8")), Fit::TooOpen);
+    assert_eq!(map.fit(&camera()), Fit::OtherCamera);
+    assert_eq!(map.fit(&Camera::from_exif(&HashMap::new())), Fit::Unknown);
+}

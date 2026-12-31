@@ -99,3 +99,19 @@ it('sends only the other selected photos to the batch', async () => {
   expect(sent).toMatchObject({ paths: ['/b.raw', '/c.raw'], batches: [{ undone: false }] });
   expect(toast.info).toHaveBeenCalledWith('editor.spots.healedInOthers editor.spots.otherCamera');
 });
+
+it('waits for the backend when the photo comes from the cache', async () => {
+  expect(dust.isReady).toBe(false);
+  await act(async () =>
+    useEditorStore.setState({ selectedImage: { ...photo('/a.raw'), loadGeneration: 3 } as SelectedImage }),
+  );
+  expect(dust.isReady).toBe(true);
+});
+
+it('says nothing when all the other photos were deleted meanwhile', async () => {
+  useLibraryStore.setState({ multiSelectedPaths: ['/a.raw', '/b.raw'] });
+  answer({ count_batch_edits: { count: 0, isTooLarge: false } });
+  await act(async () => dust.healInSelected());
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(toast.info).not.toHaveBeenCalled();
+});

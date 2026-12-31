@@ -38,7 +38,10 @@ export function useDustSpots() {
   const { setAdjustments } = useEditorActions();
   const [isBusy, setIsBusy] = useState(false);
   const path = useEditorStore((state) => state.selectedImage?.path);
-  const isReady = useEditorStore((state) => !!state.selectedImage?.isReady);
+  // A photo from the cache is ready before the backend has loaded it again.
+  const isReady = useEditorStore(
+    ({ selectedImage }) => !!selectedImage?.isReady && selectedImage.loadGeneration !== undefined,
+  );
   const canHealOthers = useEditorStore((state) => hasHealSpot(state.adjustments.aiPatches));
   const hasOthers = useLibraryStore((state) => state.multiSelectedPaths.some((selected) => selected !== path));
 
@@ -96,7 +99,10 @@ export function useDustSpots() {
           return reloadAdjustmentsForPaths(paths, { path: selectedImage.path, adjustments }, edit);
         });
         void edit?.finish(work);
-        const { photos, spots, otherCamera } = await work;
+        const report: DustReport | undefined = await work;
+        // All the photos were deleted meanwhile.
+        if (!report) return;
+        const { photos, spots, otherCamera } = report;
         const lines = [
           spots ? t('editor.spots.healedInOthers', { spots, photos }) : t('editor.spots.noneInOthers'),
           ...(otherCamera ? [t('editor.spots.otherCamera', { photos: otherCamera })] : []),

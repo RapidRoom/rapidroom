@@ -15,6 +15,7 @@ use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::{AppState, LoadedImage};
 use crate::decode::formats::is_raw_file;
 use crate::library::rapidroom_batch_undo::BatchMark;
+use crate::library::sidecars::parse_virtual_path;
 use crate::masks::anchor::{Places, resolve_anchors, snapshot};
 use crate::metadata::exif_processing::read_exif_for_query;
 use crate::metadata::sidecar::get_primary_sidecar_path;
@@ -64,7 +65,8 @@ impl Camera {
                 text("Make").unwrap_or_default(),
                 text("Model").unwrap_or_default(),
             ),
-            serial: text("SerialNumber"),
+            // EXIF names it BodySerialNumber; raw files read without EXIF give SerialNumber.
+            serial: text("BodySerialNumber").or_else(|| text("SerialNumber")),
             optics: number(exif, "FNumber").map(|aperture| Optics {
                 aperture,
                 sensor_mm,
@@ -142,7 +144,28 @@ struct DustMap {
     places: Vec<(f64, f64)>,
 }
 
+#[derive(Debug, PartialEq)]
+enum Fit {
+    Good,
+    OtherCamera,
+    TooOpen,
+    /// No EXIF data: the file is gone or cannot be read. Decoding it gives the reason.
+    Unknown,
+}
+
 impl DustMap {
+    fn fit(&self, camera: &Camera) -> Fit {
+        if camera.name.1.is_empty() {
+            Fit::Unknown
+        } else if !camera.is_same(&self.camera) {
+            Fit::OtherCamera
+        } else if !camera.optics.is_some_and(|optics| optics.shows_dust()) {
+            Fit::TooOpen
+        } else {
+            Fit::Good
+        }
+    }
+
     /// The dust found at one of these places. Each place takes the nearest one.
     fn matching(&self, found: Vec<Dust>, exposure: &Exposure) -> Vec<Dust> {
         let scale = self.exposure.scale_to(exposure);
@@ -466,7 +489,29 @@ pub async fn heal_dust_in_paths(
     })
     .await
     .map_err(|e| e.to_string())?;
-    let report = Arc::new(Mutex::new(DustReport::default()));
+    // Decoding a photo takes seconds, its EXIF data almost nothing.
+    let (map, paths, other_camera) = tauri::async_runtime::spawn_blocking(move || {
+        let mut other_camera = 0;
+        let paths: Vec<String> = paths
+            .into_iter()
+            .filter(|path| {
+                let source = parse_virtual_path(path).0;
+                match map.fit(&Camera::read(&source.to_string_lossy())) {
+                    Fit::OtherCamera => other_camera += 1,
+                    Fit::TooOpen => {}
+                    Fit::Good | Fit::Unknown => return true,
+                }
+                false
+            })
+            .collect();
+        (map, paths, other_camera)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let report = Arc::new(Mutex::new(DustReport {
+        other_camera,
+        ..Default::default()
+    }));
     let counted = Arc::clone(&report);
     crate::library::sidecars::update_sidecars_from_images(
         paths,
