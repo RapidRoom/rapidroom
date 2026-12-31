@@ -454,7 +454,7 @@ export function useFileOperations(
       if (!guardOfflineCommand(Invokes.ImportFiles)) return;
       if (sourcePaths.length === 0 || !destinationFolder) return;
 
-      useProcessStore.getState().setImportState({ destination: destinationFolder });
+      useProcessStore.getState().setImportState({ destination: destinationFolder, stays: undefined });
       try {
         await invoke(Invokes.ImportFiles, { destinationFolder, settings, sourcePaths, ejectCard });
       } catch (err) {

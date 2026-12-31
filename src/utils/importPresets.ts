@@ -26,6 +26,19 @@ export const DEFAULT_IMPORT_OPTIONS: ImportOptions = {
 export interface CardPhoto {
   path: string;
   size: number;
+  kind: 'raw' | 'image' | 'video';
+}
+
+/** What an import leaves on the card. */
+export interface StaysOnCard {
+  proxies: number;
+  others: Array<{ name: string; count: number }>;
+  unreadable: string[];
+}
+
+export interface CardContents {
+  photos: CardPhoto[];
+  stays: StaysOnCard;
 }
 
 export interface ImportCheck {

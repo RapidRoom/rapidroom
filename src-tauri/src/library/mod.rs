@@ -28,6 +28,8 @@ pub mod preset_xmp;
 pub mod presets;
 pub(crate) mod rapidroom_batch_styles;
 pub mod rapidroom_batch_undo;
+pub(crate) mod rapidroom_card_clips;
+pub(crate) mod rapidroom_card_files;
 pub mod rapidroom_copy_undo;
 pub mod rapidroom_delete;
 pub mod rapidroom_eject;
