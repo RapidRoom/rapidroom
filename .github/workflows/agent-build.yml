@@ -108,13 +108,14 @@ jobs:
           cd src-tauri
           RAPIDROOM_OPENVINO_RESOURCES="$RUNNER_TEMP/openvino-check" RAPIDROOM_TREE_MODELS="$models" cargo test --lib -- --ignored --nocapture openvino_without_the_plugin
 
-      - name: Check terminal feature
+      # The MCP server's tests need its feature; rapidroom-mcp-tests.yml runs them on PRs that are ready.
+      - name: Check terminal feature, library tests with the MCP server
         if: inputs.mode == 'check'
         working-directory: src-tauri
         run: |
           set -euo pipefail
           cargo clippy --features terminal -- -D warnings
-          cargo test --lib --features terminal -- platform::terminal
+          cargo test --lib --features mcp,terminal
 
       - name: Build
         if: inputs.mode != 'check'

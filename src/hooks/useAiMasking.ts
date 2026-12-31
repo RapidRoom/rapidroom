@@ -11,6 +11,9 @@ import { SubMask } from '../types/masks';
 import { geometryAnchor } from '../utils/maskUtils';
 import { sameAdjustmentValue } from '../utils/editHistory';
 import { prepareEditorDraftsForBatch } from '../utils/editorAutosave';
+import { rememberStyleSnapshot, styleSnapshot } from '../utils/appliedPreset';
+import { batchesOf, markBatchEdit } from '../utils/autoSyncBatch';
+import { keepManualStyleEdits } from '../utils/styleStack';
 import { followPhoto, queuePhotosWrite } from '../utils/photoWriteQueue';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { Invokes } from '../types/invokes';
@@ -70,13 +73,22 @@ const landInUndoneSteps = (
   isAsked: (container: Container) => boolean,
   update: (container: Container) => Container,
 ) => {
-  const { adjustments, history, historyIndex } = useEditorStore.getState();
+  const { adjustments, history, historyIndex, selectedImage } = useEditorStore.getState();
   if (adjustments[key]?.some(isAsked)) return;
+  // The applied Styles and the Library batches belong to the step's object.
+  const replaceStep = (step: Adjustments, next: Adjustments) => {
+    const path = selectedImage?.path;
+    if (!path) return next;
+    const stack = styleSnapshot(path, step);
+    if (stack !== undefined) rememberStyleSnapshot(path, next, stack && keepManualStyleEdits(stack, next));
+    batchesOf(step, path).batches?.forEach((mark) => markBatchEdit(next, mark));
+    return next;
+  };
   useEditorStore.setState({
     history: history.map((step, index) => {
       if (index <= historyIndex || !step) return step;
       const containers = updateWhere<Container>(step[key], isAsked, update);
-      return containers === step[key] ? step : { ...step, [key]: containers };
+      return containers === step[key] ? step : replaceStep(step, { ...step, [key]: containers });
     }),
   });
 };
