@@ -9,6 +9,7 @@ import Text from '../ui/Text';
 import { TextColors, TextVariants } from '../../types/typography';
 import { useHoverPreview } from '../../hooks/useEditorActions';
 import type { Adjustments } from '../../utils/adjustments';
+import { refreshThumbnailsInView } from '../../utils/thumbnails';
 import {
   findCameraProfile,
   useCameraProfiles,
@@ -37,6 +38,12 @@ const withProfile = (adjustments: Adjustments, { name, digest }: CameraProfileEn
   ...adjustments,
   cameraProfile: { name, digest },
 });
+
+/** Photos that name a profile look different once its file is there or gone. */
+const profilesChanged = async () => {
+  refreshThumbnailsInView();
+  return useCameraProfiles.getState().refresh();
+};
 
 /** What a raw starts from: the camera's own JPEG, nothing, or a camera profile. */
 export default function CameraProfileRow({
@@ -104,11 +111,18 @@ export default function CameraProfileRow({
       filters: [{ name: t('adjustments.basic.profile.files'), extensions: ['dcp', 'DCP'] }],
     });
     if (!selected?.length) return;
-    const result = await invoke<CameraProfileImport>('import_camera_profiles', { sourcePaths: selected });
-    const installed = await useCameraProfiles.getState().refresh();
-    const names = (list: string[]) => ({ names: list.join(', ') });
-    const others = installed.filter((entry) => result.imported.includes(entry.digest) && entry.camera !== cameraId);
-    if (result.imported.length > others.length) toast.success(t('adjustments.basic.profile.imported'));
+    // An import that breaks off can have brought some of the files.
+    const result = await invoke<CameraProfileImport>('import_camera_profiles', { sourcePaths: selected }).catch(
+      async (err) => {
+        await profilesChanged();
+        throw err;
+      },
+    );
+    const installed = await profilesChanged();
+    const names = (list: string[]) => ({ names: [...new Set(list)].join(', ') });
+    const imported = installed.filter((entry) => result.imported.includes(entry.digest));
+    const others = imported.filter((entry) => entry.camera !== cameraId);
+    if (imported.length > others.length) toast.success(t('adjustments.basic.profile.imported'));
     if (others.length)
       toast.info(t('adjustments.basic.profile.otherCamera', names(others.map((entry) => entry.name))), {
         autoClose: false,
@@ -121,7 +135,7 @@ export default function CameraProfileRow({
 
   const removeProfile = async (entry: CameraProfileEntry) => {
     await invoke('remove_camera_profile', { digest: entry.digest });
-    await useCameraProfiles.getState().refresh();
+    await profilesChanged();
   };
 
   const handleChange = (value: string) => {

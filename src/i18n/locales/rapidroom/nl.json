@@ -1412,7 +1412,7 @@
     },
     "inspector": {
       "types": {
-        "adjustment": "Aanpas­singslaag"
+        "adjustment": "Aanpas\u00adsingslaag"
       }
     },
     "mixer": {
@@ -1429,11 +1429,11 @@
       "message": "Videobewerking vereist {{setting}}. Schakel het in via {{settings}} › {{category}} en start RapidRoom opnieuw."
     },
     "timeline": {
-      "adjustmentLayer": "Aanpas­singslaag",
+      "adjustmentLayer": "Aanpas\u00adsingslaag",
       "main": "V1"
     },
     "transitions": {
-      "zoomBlur": "Zoom­vervaging"
+      "zoomBlur": "Zoom\u00advervaging"
     }
   },
   "ui": {

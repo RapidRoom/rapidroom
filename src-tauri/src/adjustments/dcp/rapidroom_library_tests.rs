@@ -260,3 +260,30 @@ fn black_and_white_profiles_are_recognised() {
     }
     assert!(grey.is_black_and_white());
 }
+
+/// Every number of its colour matrix is 0: the file can be read, but no photo rendered with it.
+#[test]
+fn a_profile_without_a_usable_matrix_is_not_imported() {
+    let mut data = parser::tests::synthetic_dcp();
+    let number = |data: &[u8], at: usize| {
+        u32::from_le_bytes(data[at..at + 4].try_into().expect("four bytes")) as usize
+    };
+    let first = number(&data, 4) + 2;
+    let matrix = (first..data.len())
+        .step_by(12)
+        .find(|&at| data[at..at + 2] == 50721_u16.to_le_bytes())
+        .map(|at| number(&data, at + 8))
+        .expect("a colour matrix");
+    for at in (matrix..matrix + 72).step_by(8) {
+        data[at..at + 4].fill(0);
+    }
+    let sources = tempfile::tempdir().unwrap();
+    let file = sources.path().join("Empty.dcp");
+    std::fs::write(&file, data).unwrap();
+    assert_eq!(parse_dcp(&file).unwrap().len(), 1);
+
+    let app = tempfile::tempdir().unwrap();
+    let result = import_files(app.path(), &[file]).unwrap();
+    assert_eq!(result.failed, ["Empty.dcp"]);
+    assert!(read_folder(app.path()).is_empty());
+}

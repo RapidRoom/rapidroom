@@ -1568,8 +1568,8 @@
   },
   "masks": {
     "types": {
-      "liquify": "Zkapal­nění",
-      "polygon": "Mnoho­úhelník"
+      "liquify": "Zkapal\u00adnění",
+      "polygon": "Mnoho\u00adúhelník"
     }
   },
   "printProof": {

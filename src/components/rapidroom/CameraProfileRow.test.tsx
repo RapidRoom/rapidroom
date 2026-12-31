@@ -12,11 +12,13 @@ const mocks = vi.hoisted(() => ({
   open: vi.fn(),
   toast: { success: vi.fn(), info: vi.fn(), warning: vi.fn(), error: vi.fn() },
   hover: { show: vi.fn(), leave: vi.fn() },
+  refreshThumbnails: vi.fn(),
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: mocks.t }) }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: mocks.open }));
 vi.mock('react-toastify', () => ({ toast: mocks.toast }));
+vi.mock('../../utils/thumbnails', () => ({ refreshThumbnailsInView: mocks.refreshThumbnails }));
 vi.mock('../../hooks/useEditorActions', () => ({ useHoverPreview: () => mocks.hover }));
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -155,6 +157,7 @@ it('imports files and names those that are not for this photo', async () => {
     sourcePaths: ['/a/ST.dcp', '/a/BW.dcp', '/a/x.dcp'],
   });
   expect(mocks.toast.success).toHaveBeenCalledOnce();
+  expect(mocks.refreshThumbnails).toHaveBeenCalledOnce();
   expect(mocks.toast.info.mock.lastCall![0]).toContain('otherCamera Camera ST');
   expect(mocks.toast.warning.mock.lastCall![0]).toContain('blackAndWhite Camera BW');
   expect(mocks.toast.error.mock.lastCall![0]).toContain('failed x.dcp');
@@ -167,6 +170,46 @@ it('removes the chosen profile and keeps the choice', async () => {
   await render();
   await pick('profile.remove');
   expect(mocks.invoke).toHaveBeenCalledWith('remove_camera_profile', { digest: 'st' });
+  expect(mocks.refreshThumbnails).toHaveBeenCalledOnce();
   await render();
   expect(node.querySelector('[role=status]')).not.toBeNull();
+});
+
+it('starts no preview from a menu that is fading out', async () => {
+  await render();
+  await openMenu();
+  const behind = option('Camera PT');
+  await act(async () => option('Camera ST').click());
+  expect(behind.isConnected).toBe(true);
+  mocks.hover.show.mockClear();
+  await act(async () => behind.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+  expect(mocks.hover.show).not.toHaveBeenCalled();
+});
+
+it('does not call two copies of a file for another camera imported for this photo', async () => {
+  mocks.open.mockResolvedValue(['/a/ST.dcp', '/a/ST copy.dcp']);
+  mocks.invoke.mockImplementation(async (command: string) =>
+    command === 'import_camera_profiles'
+      ? { imported: ['other', 'other'], blackAndWhite: [], failed: [] }
+      : [standard, other],
+  );
+  await render();
+  await pick('profile.import');
+  expect(mocks.toast.success).not.toHaveBeenCalled();
+  expect(mocks.toast.info).toHaveBeenCalledOnce();
+});
+
+it('lists what an import brought before it broke off', async () => {
+  useCameraProfiles.setState({ entries: [] });
+  mocks.open.mockResolvedValue(['/a/ST.dcp', '/a/PT.dcp']);
+  mocks.invoke.mockImplementation(async (command: string) => {
+    if (command === 'import_camera_profiles') throw 'No space left on device';
+    return [standard];
+  });
+  vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+  await render();
+  await pick('profile.import');
+  expect(mocks.toast.error).toHaveBeenCalledWith('No space left on device');
+  expect(useCameraProfiles.getState().entries).toEqual([standard]);
+  expect(mocks.refreshThumbnails).toHaveBeenCalledOnce();
 });

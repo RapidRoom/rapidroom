@@ -174,8 +174,10 @@ function BasicAdjustments({
 
   // Every raw, so that a merged one, which can use no profile, can say so.
   const showProfile = !isForMask && (isRaw || hasCameraMatch || !!cameraId);
+  // A converted negative is not rendered as a raw (effective_is_raw in negative_conversion.rs).
+  const profileCamera = adjustments.negativeConversionEnabled ? null : cameraId;
   const hasProfile = useCameraProfiles(
-    (state) => showProfile && !!findCameraProfile(state.entries, adjustments.cameraProfile, cameraId),
+    (state) => showProfile && !!findCameraProfile(state.entries, adjustments.cameraProfile, profileCamera),
   );
 
   return (
@@ -185,7 +187,7 @@ function BasicAdjustments({
           adjustments={adjustments}
           setAdjustments={setAdjustments}
           hasCameraMatch={hasCameraMatch}
-          cameraId={cameraId}
+          cameraId={profileCamera}
           onDragStateChange={onDragStateChange}
         />
       )}
