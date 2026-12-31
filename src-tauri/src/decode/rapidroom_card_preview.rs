@@ -143,9 +143,11 @@ fn appended_pictures(header: &[u8]) -> Vec<(u64, u64)> {
             }
         };
         let pictures = entries
-            .chunks_exact(16)
+            .as_chunks::<16>()
+            .0
+            .iter()
             // Only the "large thumbnail" types: a phone's gain map is listed here too.
-            .filter(|entry| matches!(number(entry) & 0xFF_FFFF, 0x1_0001 | 0x1_0002))
+            .filter(|entry| matches!(number(&entry[..]) & 0xFF_FFFF, 0x1_0001 | 0x1_0002))
             .map(|entry| {
                 let offset = start as u64 + u64::from(number(&entry[8..]));
                 (offset, u64::from(number(&entry[4..])))
