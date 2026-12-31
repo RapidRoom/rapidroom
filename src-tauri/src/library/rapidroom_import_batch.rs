@@ -167,7 +167,7 @@ impl<'a> BatchPlan<'a> {
     }
 
     fn pair_of(path: &str) -> (PathBuf, String) {
-        pair_key(&crate::library::file_ops::parse_virtual_path(path).0)
+        pair_key(&crate::library::sidecars::parse_virtual_path(path).0)
     }
 
     /// The photo with this number, `None` for one that Android hands over without a path.
