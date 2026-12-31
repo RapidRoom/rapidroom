@@ -167,6 +167,12 @@ fn a_copy_or_export_that_still_uses_the_drive_keeps_it() {
         Err(Kept::InUse)
     );
     assert_eq!(ask(&["/run/media/me/SONY/out"]), Err(Kept::InUse));
+    // What an export next to the originals gives for its folder would count as on the card,
+    assert_eq!(ask(&["originalFolderDummy"]), Err(Kept::InUse));
+    // so it is not noted.
+    let export = CardUse::hold(["/home/me/Pictures/a.arw", "originalFolderDummy"]);
+    assert!(!CardUse::paths().contains(&PathBuf::from("originalFolderDummy")));
+    drop(export);
 }
 
 #[test]

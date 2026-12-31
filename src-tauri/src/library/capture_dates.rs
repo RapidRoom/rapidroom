@@ -988,6 +988,8 @@ pub async fn move_photos_to_date_folders(
         .map(|photo| photo.to_string_lossy().into_owned())
         .collect();
     crate::library::sidecars::ensure_online(&photos)?;
+    let _card_use =
+        crate::library::rapidroom_eject::CardUse::hold(photos.iter().chain(roots.iter()));
     crate::video::project_files::settle_writes(&photos)?;
     // Immich placeholders are downloaded first, as in the normal move.
     for planned in &preview.moves {

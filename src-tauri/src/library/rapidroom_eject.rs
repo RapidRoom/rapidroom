@@ -180,6 +180,8 @@ impl CardUse {
         let paths = paths
             .into_iter()
             .map(|path| crate::library::sidecars::parse_virtual_path(path.as_ref()).0)
+            // An export next to the originals gives a placeholder instead of a folder.
+            .filter(|path| path.is_absolute())
             .collect();
         let id = NEXT_USE.fetch_add(1, Ordering::Relaxed);
         Self::all().insert(id, paths);

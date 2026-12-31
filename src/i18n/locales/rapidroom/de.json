@@ -1037,7 +1037,7 @@
           "inUse": "„{{card}}“ wurde nicht ausgeworfen: Ein Kopieren, Verschieben oder Exportieren verwendet es noch."
         },
         "failed": "„{{card}}“ konnte nicht ausgeworfen werden: {{error}}",
-        "driveInUse": "„{{card}}“ wurde ausgehängt, aber ein anderer Teil desselben Laufwerks wird noch verwendet. Werfen Sie das Laufwerk im Dateimanager aus, bevor Sie es abziehen."
+        "driveInUse": "„{{card}}“ wurde ausgehängt, aber ein anderer Teil desselben Laufwerks wird noch verwendet. Wirf das Laufwerk im Dateimanager aus, bevor du es abziehst."
       }
     },
     "duplicates": {
