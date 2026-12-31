@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { toast } from 'react-toastify';
 import { useTranslation } from 'react-i18next';
 import { useUIStore } from '../store/useUIStore';
@@ -12,6 +11,7 @@ import {
   createDelayedHoverPreview,
   registerHoverPreviewClearer,
 } from '../utils/presetHoverPreview';
+import { savePresetDialog } from '../utils/rapidroom/presetFolder';
 import { resolveRecentPresets, useRecentPresetsStore } from '../utils/rapidroom/recentPresets';
 import { debouncedSetHistory, type useHoverPreview } from './useEditorActions';
 import type { UserPreset } from './usePresets';
@@ -165,8 +165,7 @@ export function useRapidRoomPresetXmp({ hoverPreview, activeView, isImageReady, 
 
   const handleExportXmp = async (preset: Preset) => {
     try {
-      const filePath = await saveDialog({
-        defaultPath: `${preset.name.replace(/[<>:"/\\|?*]/g, '_')}.xmp`,
+      const filePath = await savePresetDialog(`${preset.name}.xmp`, {
         filters: [{ name: t('editor.presets.lightroomXmp'), extensions: ['xmp'] }],
       });
       if (!filePath) return;
