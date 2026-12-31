@@ -1500,6 +1500,7 @@
   "copyPicture": {
     "working": "Kopierar bilden…",
     "done": "Bilden kopierad",
-    "failed": "Det gick inte att kopiera bilden: {{error}}"
+    "failed": "Det gick inte att kopiera bilden: {{error}}",
+    "notActive": "RapidRoom var inte det aktiva fönstret, så bilden kanske inte ligger i urklipp. Kopiera den igen och stanna här tills det är klart."
   }
 }

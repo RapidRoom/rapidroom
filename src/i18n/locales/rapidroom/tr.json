@@ -1454,6 +1454,7 @@
   "copyPicture": {
     "working": "Görüntü kopyalanıyor…",
     "done": "Görüntü kopyalandı",
-    "failed": "Görüntü kopyalanamadı: {{error}}"
+    "failed": "Görüntü kopyalanamadı: {{error}}",
+    "notActive": "RapidRoom etkin pencere değildi, bu yüzden resim panoda olmayabilir. Yeniden kopyalayın ve bitene kadar burada kalın."
   }
 }

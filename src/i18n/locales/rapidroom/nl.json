@@ -1491,6 +1491,7 @@
   "copyPicture": {
     "working": "Afbeelding kopiëren…",
     "done": "Afbeelding gekopieerd",
-    "failed": "Kan de afbeelding niet kopiëren: {{error}}"
+    "failed": "Kan de afbeelding niet kopiëren: {{error}}",
+    "notActive": "RapidRoom was niet het actieve venster, dus de afbeelding staat misschien niet op het klembord. Kopieer opnieuw en blijf hier tot het klaar is."
   }
 }

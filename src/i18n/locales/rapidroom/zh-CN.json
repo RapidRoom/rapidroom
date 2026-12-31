@@ -1410,6 +1410,7 @@
   "copyPicture": {
     "working": "正在复制图片…",
     "done": "图片已复制",
-    "failed": "无法复制图片：{{error}}"
+    "failed": "无法复制图片：{{error}}",
+    "notActive": "RapidRoom 当时不是活动窗口，图片可能没有进入剪贴板。请重新复制，并停留在此窗口直到完成。"
   }
 }

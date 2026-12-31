@@ -1573,6 +1573,7 @@
   "copyPicture": {
     "working": "Kopírování obrázku…",
     "done": "Obrázek zkopírován",
-    "failed": "Obrázek se nepodařilo zkopírovat: {{error}}"
+    "failed": "Obrázek se nepodařilo zkopírovat: {{error}}",
+    "notActive": "RapidRoom nebyl aktivním oknem, takže obrázek nemusí být ve schránce. Zkopírujte ho znovu a zůstaňte tady, dokud se to nedokončí."
   }
 }

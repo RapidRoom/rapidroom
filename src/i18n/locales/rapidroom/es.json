@@ -1536,6 +1536,7 @@
   "copyPicture": {
     "working": "Copiando la imagen…",
     "done": "Imagen copiada",
-    "failed": "No se pudo copiar la imagen: {{error}}"
+    "failed": "No se pudo copiar la imagen: {{error}}",
+    "notActive": "RapidRoom no era la ventana activa, así que puede que la imagen no esté en el portapapeles. Cópiala otra vez y quédate aquí hasta que termine."
   }
 }

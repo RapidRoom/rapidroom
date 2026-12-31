@@ -1533,6 +1533,7 @@
   "copyPicture": {
     "working": "Copie de l’image…",
     "done": "Image copiée",
-    "failed": "Impossible de copier l’image : {{error}}"
+    "failed": "Impossible de copier l’image : {{error}}",
+    "notActive": "RapidRoom n’était pas la fenêtre active : l’image n’est peut-être pas dans le presse-papiers. Copiez-la à nouveau et restez ici jusqu’à la fin."
   }
 }

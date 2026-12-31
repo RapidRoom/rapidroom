@@ -18,7 +18,7 @@ import { copyPicture } from './copyPicture';
 
 beforeEach(() => {
   invoke.mockReset();
-  invoke.mockResolvedValue(true);
+  invoke.mockResolvedValue('copied');
 });
 
 describe('copyPicture', () => {
@@ -34,6 +34,16 @@ describe('copyPicture', () => {
     expect(toast.update).toHaveBeenLastCalledWith(
       'copy-picture',
       expect.objectContaining({ render: 'copyPicture.done' }),
+    );
+  });
+
+  it('does not say copied when no window was active as the picture was ready', async () => {
+    invoke.mockResolvedValue('notActive');
+    await copyPicture('/photos/b.arw');
+
+    expect(toast.update).toHaveBeenLastCalledWith(
+      'copy-picture',
+      expect.objectContaining({ render: 'copyPicture.notActive', type: 'warning', autoClose: false }),
     );
   });
 });

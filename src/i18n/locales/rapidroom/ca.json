@@ -1532,6 +1532,7 @@
   "copyPicture": {
     "working": "S’està copiant la imatge…",
     "done": "Imatge copiada",
-    "failed": "No s’ha pogut copiar la imatge: {{error}}"
+    "failed": "No s’ha pogut copiar la imatge: {{error}}",
+    "notActive": "RapidRoom no era la finestra activa, així que pot ser que la imatge no sigui al porta-retalls. Torneu a copiar-la i quedeu-vos aquí fins que acabi."
   }
 }

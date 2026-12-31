@@ -29,8 +29,16 @@ export async function copyPicture(path: string): Promise<void> {
       edit.path === path && edit.adjustments ? await flushAndResolveCurrentEdit(edit) : null;
     // A newer copy began while this one waited: starting now would cancel that one.
     if (request !== latest) return;
-    const copied = await invoke<boolean>(Invokes.CopyPictureToClipboard, { path, currentEditAdjustments });
-    if (request !== latest || !copied) return;
+    const outcome = await invoke<'copied' | 'superseded' | 'notActive'>(Invokes.CopyPictureToClipboard, {
+      path,
+      currentEditAdjustments,
+    });
+    if (request !== latest || outcome === 'superseded') return;
+    if (outcome === 'notActive') {
+      // Stays until closed: the user is in another window right now.
+      toast.update(TOAST, { ...message, render: t('copyPicture.notActive'), type: 'warning', autoClose: false });
+      return;
+    }
     toast.update(TOAST, { ...message, render: t('copyPicture.done'), type: 'success' });
   } catch (error) {
     if (request !== latest) return;

@@ -1446,6 +1446,7 @@
   "copyPicture": {
     "working": "Đang sao chép ảnh…",
     "done": "Đã sao chép ảnh",
-    "failed": "Không thể sao chép ảnh: {{error}}"
+    "failed": "Không thể sao chép ảnh: {{error}}",
+    "notActive": "RapidRoom không phải là cửa sổ đang hoạt động nên ảnh có thể chưa có trong bộ nhớ tạm. Hãy sao chép lại và ở lại đây cho đến khi xong."
   }
 }

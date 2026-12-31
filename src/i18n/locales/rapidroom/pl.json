@@ -1557,6 +1557,7 @@
   "copyPicture": {
     "working": "Kopiowanie obrazu…",
     "done": "Obraz skopiowany",
-    "failed": "Nie udało się skopiować obrazu: {{error}}"
+    "failed": "Nie udało się skopiować obrazu: {{error}}",
+    "notActive": "RapidRoom nie był aktywnym oknem, więc obraz może nie być w schowku. Skopiuj go ponownie i zostań tutaj do zakończenia."
   }
 }

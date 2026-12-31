@@ -1560,6 +1560,7 @@
   "copyPicture": {
     "working": "Kopijuojamas vaizdas…",
     "done": "Vaizdas nukopijuotas",
-    "failed": "Nepavyko nukopijuoti vaizdo: {{error}}"
+    "failed": "Nepavyko nukopijuoti vaizdo: {{error}}",
+    "notActive": "RapidRoom nebuvo aktyvus langas, todėl paveikslo iškarpinėje gali nebūti. Nukopijuokite jį dar kartą ir likite čia, kol bus baigta."
   }
 }

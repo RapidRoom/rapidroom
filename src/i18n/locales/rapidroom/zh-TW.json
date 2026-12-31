@@ -1410,6 +1410,7 @@
   "copyPicture": {
     "working": "正在複製圖片…",
     "done": "圖片已複製",
-    "failed": "無法複製圖片：{{error}}"
+    "failed": "無法複製圖片：{{error}}",
+    "notActive": "RapidRoom 當時不是使用中的視窗，圖片可能沒有進入剪貼簿。請重新複製，並停留在此視窗直到完成。"
   }
 }

@@ -1524,6 +1524,7 @@
   "copyPicture": {
     "working": "A copiar a imagem…",
     "done": "Imagem copiada",
-    "failed": "Não foi possível copiar a imagem: {{error}}"
+    "failed": "Não foi possível copiar a imagem: {{error}}",
+    "notActive": "O RapidRoom não era a janela ativa, por isso a imagem pode não estar na área de transferência. Copie-a novamente e fique aqui até terminar."
   }
 }

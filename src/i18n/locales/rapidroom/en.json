@@ -1437,6 +1437,7 @@
   "copyPicture": {
     "working": "Copying the picture…",
     "done": "Picture copied",
-    "failed": "Could not copy the picture: {{error}}"
+    "failed": "Could not copy the picture: {{error}}",
+    "notActive": "RapidRoom was not the active window, so the picture may not be on the clipboard. Copy it again and stay here until it is done."
   }
 }

@@ -1482,6 +1482,7 @@
   "copyPicture": {
     "working": "Bild wird kopiert…",
     "done": "Bild kopiert",
-    "failed": "Bild konnte nicht kopiert werden: {{error}}"
+    "failed": "Bild konnte nicht kopiert werden: {{error}}",
+    "notActive": "RapidRoom war nicht das aktive Fenster, daher ist das Bild vielleicht nicht in der Zwischenablage. Kopiere es noch einmal und bleib hier, bis es fertig ist."
   }
 }
