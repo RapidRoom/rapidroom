@@ -356,7 +356,14 @@ pub(crate) fn mask_source_for_loaded(
             &colours,
             (&state.unwarped_source_cache, &state.unwarped_source_lock),
         ),
-        false => plain_photo(),
+        false => {
+            // Not needed now, and it may hold on to a base that has been replaced.
+            *state
+                .unwarped_source_cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = None;
+            plain_photo()
+        }
     };
     let ranges = masks.iter().any(MaskDefinition::has_range_v2);
     let unwarped = || {
