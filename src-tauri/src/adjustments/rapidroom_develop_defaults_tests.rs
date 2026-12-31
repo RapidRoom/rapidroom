@@ -165,6 +165,34 @@ fn defaults_saved_in_2_9_are_still_the_defaults() {
 }
 
 #[test]
+fn a_preset_that_only_matches_the_camera_keeps_the_embedded_preview() {
+    let settings = DevelopDefaultsSettings {
+        preset_id: Some("test".to_string()),
+        ..Default::default()
+    };
+    let raw = Path::new("/photos/a.arw");
+    let check = |adjustments: Value, expected: bool| {
+        with_preset_settings(&settings, &adjustments, || {
+            assert_eq!(keeps_embedded_preview(raw), expected, "{adjustments}");
+            assert_eq!(only_matches_camera(raw), expected, "{adjustments}");
+        });
+    };
+    check(json!({ "cameraMatch": true }), true);
+    check(
+        json!({ "cameraMatch": true, "cameraMatchAmount": 100 }),
+        true,
+    );
+    check(
+        json!({ "cameraMatch": true, "cameraMatchAmount": 40 }),
+        false,
+    );
+    check(
+        json!({ "cameraMatch": true, "cameraMatchAmount": 100, "exposure": 0.5 }),
+        false,
+    );
+}
+
+#[test]
 fn camera_rule_without_preset_uses_the_all_cameras_preset() {
     let presets = vec![PresetItem::Preset(preset(
         "all",
