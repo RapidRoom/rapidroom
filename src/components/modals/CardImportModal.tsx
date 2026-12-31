@@ -24,7 +24,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { useProcessStore } from '../../store/useProcessStore';
 import { useCardImportStore, type CardInfo } from '../../store/useCardImportStore';
 import { listen } from '../../hooks/useRapidRoomListeners';
-import { staysOnCardLine } from '../../utils/rapidroom/staysOnCard';
+import { staysOnCardLine, withLeftOut } from '../../utils/rapidroom/staysOnCard';
 import {
   CARD_FILE_KINDS,
   DEFAULT_IMPORT_OPTIONS,
@@ -237,7 +237,9 @@ export default function CardImportModal() {
     if (!canImport) return;
     const sourcePaths = chosen.map((p) => p.path);
     close();
-    useProcessStore.getState().setImportState({ destination, stays });
+    const taken = new Set(sourcePaths);
+    const left = photos.filter((p) => !taken.has(p.path) && !archived.get(p.path));
+    useProcessStore.getState().setImportState({ destination, stays: withLeftOut(stays, left) });
     try {
       await invoke(Invokes.ImportFiles, {
         destinationFolder: destination,

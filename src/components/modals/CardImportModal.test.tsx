@@ -184,6 +184,14 @@ describe('CardImportModal', () => {
     );
   });
 
+  it('counts what was not ticked or was hidden among what stays on the card', async () => {
+    await mountFor(CARD);
+    await act(async () => button('JPEG 1').click());
+    await act(async () => importButton().click());
+    // A.ARW was imported before; C.JPG is hidden.
+    expect(useProcessStore.getState().importState.stays?.others).toEqual([{ name: '.JPG', count: 1 }]);
+  });
+
   it('keeps the ticks of a hidden file type when the others are unticked', async () => {
     await mountFor(CARD);
     await act(async () => button('JPEG 1').click());
