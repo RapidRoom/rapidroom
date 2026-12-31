@@ -897,7 +897,7 @@ export const Row = ({
 
   useEffect(() => {
     if (!row || row.type !== 'images') return;
-    onRequestThumbnails?.(row.images.map((img: ImageFile) => img.path));
+    return onRequestThumbnails?.(row.images.map((img: ImageFile) => img.path));
   }, [row, onRequestThumbnails]);
 
   const cloudPathsKey =

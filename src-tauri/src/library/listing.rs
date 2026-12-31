@@ -12,8 +12,8 @@ use crate::decode::rapidroom_image_loader::RawFile;
 use crate::library::file_ops::{
     is_card_read_only_path, is_cloud_placeholder, is_video_companion_of, video_companion_stem,
 };
-use crate::library::rapidroom_moved_photos;
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
+use crate::library::{rapidroom_moved_photos, rapidroom_thumbnail_order};
 use crate::metadata::sidecar::{ImageFlag, Meta, get_primary_sidecar_path, is_image_edited};
 use crate::render::options::resolve_tonemapper_override;
 use anyhow::Result;
@@ -537,9 +537,23 @@ fn indexed_exif(paths: &[String], filter: &str) -> Vec<Option<Option<HashMap<Str
     })
 }
 
-fn read_exif_files(paths: &[&String], is_hdd: bool) -> HashMap<String, HashMap<String, String>> {
+fn read_exif_files(
+    paths: &[&String],
+    is_hdd: bool,
+    background: bool,
+) -> HashMap<String, HashMap<String, String>> {
     if is_hdd {
         paths.iter().filter_map(|path| shown_exif(path)).collect()
+    } else if background {
+        rapidroom_thumbnail_order::read_rest_of_folder(|| {
+            paths
+                .par_iter()
+                .filter_map(|path| {
+                    rapidroom_thumbnail_order::let_thumbnails_go_first(Path::new(path));
+                    shown_exif(path)
+                })
+                .collect()
+        })
     } else if let Some(pool) = io_pool() {
         pool.install(|| {
             paths
@@ -559,9 +573,10 @@ fn exif_for_paths(
     paths: &[String],
     is_hdd: bool,
     all_offline: bool,
+    background: bool,
 ) -> HashMap<String, HashMap<String, String>> {
     let (offline, online) = rapidroom_offline::split(paths, all_offline);
-    let mut exif = online_exif_for_paths(&online, is_hdd);
+    let mut exif = online_exif_for_paths(&online, is_hdd, background);
     exif.extend(rapidroom_offline::exif(offline));
     exif
 }
@@ -569,6 +584,7 @@ fn exif_for_paths(
 fn online_exif_for_paths(
     paths: &[String],
     is_hdd: bool,
+    background: bool,
 ) -> HashMap<String, HashMap<String, String>> {
     let indexed = indexed_exif(paths, CURRENT_PHOTOS);
     let unindexed: Vec<&String> = paths
@@ -577,7 +593,7 @@ fn online_exif_for_paths(
         .filter(|(_, found)| found.is_none())
         .map(|(path, _)| path)
         .collect();
-    let mut exif_data = read_exif_files(&unindexed, is_hdd);
+    let mut exif_data = read_exif_files(&unindexed, is_hdd, background);
     exif_data.extend(
         paths
             .iter()
@@ -647,7 +663,7 @@ fn online_sort_values(paths: &[String], is_hdd: bool) -> Vec<SortValues> {
         .filter(|(_, found)| found.is_none())
         .map(|(path, _)| path)
         .collect();
-    let mut exif = read_exif_files(&unindexed, is_hdd);
+    let mut exif = read_exif_files(&unindexed, is_hdd, false);
     paths
         .iter()
         .zip(indexed)
@@ -681,12 +697,15 @@ async fn read_exif_gated<T: Send + 'static>(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn read_exif_for_paths(
     read_only: Option<bool>,
     paths: Vec<String>,
     folder_path: Option<String>,
     recursive: Option<bool>,
     offline: Option<bool>,
+    // The rest of a folder, which waits for the thumbnails of the photos on the screen.
+    background: Option<bool>,
     app_handle: AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<HashMap<String, HashMap<String, String>>, String> {
@@ -701,7 +720,12 @@ pub async fn read_exif_for_paths(
                 })
                 .collect()
         } else {
-            exif_for_paths(&paths, is_hdd, offline.unwrap_or(false))
+            exif_for_paths(
+                &paths,
+                is_hdd,
+                offline.unwrap_or(false),
+                background.unwrap_or(false),
+            )
         };
         // Rewriting the snapshot of an offline folder would move its "last seen" date.
         if !is_read_only

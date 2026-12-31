@@ -41,7 +41,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::library::rapidroom_thumbnails;
+use crate::library::{rapidroom_thumbnail_order, rapidroom_thumbnails};
 
 use crate::library::rapidroom_thumbnails::{
     ThumbnailVerdict, remember_thumbnail_source, run_isolated, thumbnail_result_verdict,
@@ -982,6 +982,8 @@ pub async fn update_thumbnail_queue(
     let request = manager.requests.fetch_add(1, Ordering::SeqCst) + 1;
     let rotational = manager.rotational_disk.load(Ordering::Relaxed);
     let lookup_handle = app_handle.clone();
+    // Until its photos are in the queue.
+    let _looking_up = rapidroom_thumbnail_order::LookingUp::start(manager);
     let (cached, mut missing) = tauri::async_runtime::spawn_blocking(move || {
         let mut seen = std::collections::HashSet::new();
         let (offline, unique_paths): (Vec<String>, Vec<String>) = paths
@@ -1017,10 +1019,7 @@ pub async fn update_thumbnail_queue(
         let found = if rotational {
             unique_paths.iter().map(lookup_one).collect()
         } else {
-            match crate::library::listing::io_pool() {
-                Some(pool) => pool.install(lookup),
-                None => lookup(),
-            }
+            rapidroom_thumbnail_order::look_up(lookup)
         };
         let mut cached = offline_thumbnails(&offline, &cache_dir);
         let mut missing = Vec::new();

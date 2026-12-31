@@ -199,6 +199,7 @@ const loadExifForImages = async (
             const chunkExif = await invoke<Record<string, Record<string, string>>>(Invokes.ReadExifForPaths, {
               paths: chunk,
               readOnly,
+              background: true,
               ...snapshotArgs,
             });
             if (!isCurrent()) break;
