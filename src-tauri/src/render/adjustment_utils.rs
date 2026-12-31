@@ -421,6 +421,11 @@ pub struct BaseLook {
     pub camera_amount: f32,
 }
 
+/// Lightroom brightens every camera by a value of its own before the profile. For cameras whose
+/// value we don't know, this is the middle of what its exports needed: 0.35 EV for three Sony
+/// cameras, 0.45 for a Nikon Zf, 0.55 for a Canon EOS R6 Mark II. Only a profile uses it.
+const TYPICAL_CAMERA_BASELINE: f32 = 0.4;
+
 pub fn base_look(
     adjustments: &Value,
     is_raw: bool,
@@ -432,7 +437,12 @@ pub fn base_look(
         // The profile brings its own tone curve, and the exposure Lightroom starts from.
         let profiled = as_shot
             .exposure
-            .camera_compensation(render.baseline.compensate_highlight_preservation);
+            .camera_compensation(render.baseline.compensate_highlight_preservation)
+            + if as_shot.exposure.camera_baseline.is_none() {
+                TYPICAL_CAMERA_BASELINE
+            } else {
+                0.0
+            };
         let amount = crate::adjustments::dcp::library::profile_amount(adjustments);
         return BaseLook {
             agx: false,

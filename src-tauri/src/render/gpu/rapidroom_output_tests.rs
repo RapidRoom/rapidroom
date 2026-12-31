@@ -339,6 +339,10 @@ fn a_camera_profile_looks_the_same_on_the_gpu_and_the_cpu() {
             id: camera_id("GPU Test Camera"),
             to_working: light(AS_SHOT).camera_to_working,
         }),
+        exposure: crate::decode::baseline_exposure::RawExposure {
+            camera_baseline: Some(0.0),
+            ..Default::default()
+        },
         ..crate::decode::as_shot::AsShot::reference()
     };
     let path = "/photos/camera-profile-gpu-test.ARW";
