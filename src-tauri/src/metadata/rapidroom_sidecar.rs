@@ -1186,6 +1186,17 @@ pub(crate) fn keep_old_lens_scale(document: &mut Value) {
     }
 }
 
+/// Whether the file still has the version from before the new lens framing.
+pub(crate) fn is_before_lens_scale(path: &Path) -> bool {
+    let document = fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    document.is_some_and(|document| {
+        let version = document["version"].as_u64().unwrap_or(0);
+        version < u64::from(crate::metadata::sidecar::SIDECAR_VERSION)
+    })
+}
+
 /// `metadata_to_update` for writers that change single fields of the stored JSON.
 pub fn sidecar_document(path: &Path) -> std::io::Result<Value> {
     let mut document = match fs::read(path) {

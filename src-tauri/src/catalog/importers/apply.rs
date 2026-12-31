@@ -3,6 +3,7 @@ use super::{
     CollectionKind, ImportDelta, ImportSource, ImportSummary, SourceApp, SourceCollection,
     SourceImage, SourceKeyword, SourceRoot, linked,
 };
+use crate::adjustments::lens_correction::LENS_NO_ZOOM_OUT_KEY;
 use crate::catalog::index::roots;
 use crate::catalog::jobs::Job;
 use crate::catalog::keywords::{self, KeywordFlags, Moves, StoredKeyword, path_key, text};
@@ -13,6 +14,7 @@ use crate::library::listing::virtual_path;
 use crate::library::preset_converter::convert_xmp_to_preset;
 use crate::library::sidecars::parse_virtual_path;
 use crate::metadata::history::{Kind, Record};
+use crate::metadata::rapidroom_sidecar::is_before_lens_scale;
 use crate::metadata::sidecar::{
     self, Gps, ImageFlag, ImageMetadata, Location, get_primary_sidecar_path,
     update_sidecar_recorded,
@@ -364,6 +366,7 @@ fn wants_develop(
     base: Option<&PhotoBase>,
     metadata: &ImageMetadata,
     source: &Path,
+    is_old_file: bool,
 ) -> bool {
     if current.develop.is_none() {
         return false;
@@ -375,8 +378,25 @@ fn wants_develop(
             None => {
                 metadata.adjustments.is_null()
                     || is_default_adjustments(&metadata.adjustments, source)
+                    || is_old_file
+                        && is_default_adjustments(
+                            &without_old_lens_scale(&metadata.adjustments),
+                            source,
+                        )
             }
         }
+}
+
+/// Loading a file from before sidecar version 2 marks its edit as one with the old lens framing,
+/// also when it holds nothing but the defaults.
+fn without_old_lens_scale(adjustments: &Value) -> Value {
+    let mut adjustments = adjustments.clone();
+    if let Some(fields) = adjustments.as_object_mut()
+        && fields.contains_key(LENS_NO_ZOOM_OUT_KEY)
+    {
+        fields.insert(LENS_NO_ZOOM_OUT_KEY.into(), false.into());
+    }
+    adjustments
 }
 
 fn apply_develop(
@@ -484,7 +504,9 @@ fn sync_photo(
     let existing = sidecar_path.exists();
     let mut probe = sidecar::load_sidecar(&sidecar_path);
     let planned = rapidroom_keep::merge(work, ctx.use_app_values, source, &mut probe, paths);
-    let develops = develop.is_some() && wants_develop(&work.values, base, &probe, source);
+    let is_old_file = develop.is_some() && existing && is_before_lens_scale(&sidecar_path);
+    let develops =
+        develop.is_some() && wants_develop(&work.values, base, &probe, source, is_old_file);
     let carried = base.and_then(|b| b.applied.clone());
     let mut values = work.values.clone();
     if !ctx.start_from_edits
@@ -523,12 +545,22 @@ fn sync_photo(
         }
         updates = rapidroom_keep::merge(work, ctx.use_app_values, source, metadata, paths);
         if let Some(text) = develop
-            && wants_develop(&work.values, base, metadata, source)
+            && wants_develop(&work.values, base, metadata, source, is_old_file)
         {
+            let before = is_old_file.then(|| metadata.adjustments.clone());
+            if is_old_file {
+                metadata.adjustments = without_old_lens_scale(&metadata.adjustments);
+            }
             developed = match &ctx.develop {
                 Some(catalog) => catalog.apply(&work.image.key, source, metadata),
                 None => apply_develop(text, work.image, source, metadata),
             };
+            // Nothing was imported, so the old edit keeps its framing.
+            if let Some(before) = before
+                && !developed
+            {
+                metadata.adjustments = before;
+            }
         }
     })
     .map_err(|e| format!("{}: {}", sidecar_path.display(), e))?;
