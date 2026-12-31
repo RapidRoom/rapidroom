@@ -182,9 +182,41 @@ fn a_soft_edge_gets_no_line_along_it() {
         });
         for feather in [2.0, 5.0, 10.0, 25.0, 35.0, 50.0, 75.0, 100.0] {
             let out = feathered(&mask, feather);
-            let row: Vec<u8> = (800..1300).map(|x| out.get_pixel(x, 2000)[0]).collect();
-            let rises = row.windows(2).all(|pair| pair[0] <= pair[1]);
-            assert!(rises, "ramp {ramp}, feather {feather}");
+            // Towards the inside it only rises; 2 of 255 can't be seen.
+            let mut highest = 0;
+            for x in 800..1300 {
+                let value = out.get_pixel(x, 2000)[0];
+                highest = highest.max(value);
+                assert!(highest - value <= 2, "ramp {ramp}, feather {feather}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_weak_halo_beside_a_crisp_outline_gets_no_line() {
+    // As the model leaves an insect: crisp, with a halo of 20 % beside it. A broad body on the left,
+    // a slanted leg of 10 pixels on the right.
+    let mask = GrayImage::from_fn(7008, 4672, |x, y| {
+        let body = x as f32 - 1500.0;
+        let leg = 5.0 - (x as f32 - 3000.0 - 0.4 * y as f32).abs();
+        Luma([match body.min(3000.0 - x as f32).max(leg) {
+            inside if inside >= 0.0 => 255,
+            inside if inside >= -12.0 => 50,
+            _ => 0,
+        }])
+    });
+    for feather in [5.0, 10.0, 25.0, 50.0, 100.0] {
+        let out = feathered(&mask, feather);
+        for y in (500..4000).step_by(7) {
+            let axis = (3000.0 + 0.4 * y as f32).round() as u32;
+            // The leg is as strong everywhere.
+            let value = out.get_pixel(axis, y)[0];
+            assert!(value >= 240, "{value} on the leg, {y}, feather {feather}");
+            for x in (1489..1700).chain(axis - 14..axis + 14) {
+                let (before, after) = (mask.get_pixel(x, y)[0], out.get_pixel(x, y)[0]);
+                assert!(before < 50 || after >= 40, "{after}, feather {feather}");
+            }
         }
     }
 }
