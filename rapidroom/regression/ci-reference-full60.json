@@ -122,7 +122,7 @@
     {
       "height": 3168,
       "id": "sony-a7cr-18mp-lossless-s",
-      "pixel_sha256": "574efc67636d1b8d862645d4c55e82d0d7d5a169e571008a1b31fa2cddb9c34f",
+      "pixel_sha256": "8d9608836a4bc9a51adc6f73cf7b104cfd71d17fee5c6b32ea9c15bbc77c0bc7",
       "set": "busy-agx-lut-effects",
       "width": 4752
     },
@@ -262,7 +262,7 @@
     {
       "height": 3168,
       "id": "sony-a7cr-18mp-lossless-s",
-      "pixel_sha256": "31535e468dd45b4c30c99e60ef9186ba19bec41bbb149709b21bd04c6fd65a34",
+      "pixel_sha256": "c92bc25a9d5a70d75e09f3885a013572aba2b42b5082437351274ccb6640170c",
       "set": "busy-tone-color-detail",
       "width": 4752
     },
@@ -297,7 +297,7 @@
     {
       "height": 4000,
       "id": "canon-r50-24mp-craw",
-      "pixel_sha256": "49ba2ea596769ae574f40b3521d0081dedccb5fecd88035a2a848f7fdb0cbe4c",
+      "pixel_sha256": "578cf7e5067dfa692c019d1ae3eb640a0efdd2094f6b050e01d0e454d1eac660",
       "set": "neutral",
       "width": 6000
     },
@@ -311,21 +311,21 @@
     {
       "height": 7728,
       "id": "fuji-xh2-40mp-compressed",
-      "pixel_sha256": "f1d1937ddd4809c99bfca166d9a19e2dd5d31fa26b6975a618ac65f84bdd1ac3",
+      "pixel_sha256": "c43e42b15aa7c55a2139a73316e2b45dc6cb7331db03ec1cbf62f7d0eb41e184",
       "set": "neutral",
       "width": 5152
     },
     {
       "height": 4160,
       "id": "fuji-xt4-26mp-lossless",
-      "pixel_sha256": "c721bed71f12cfd1ce1133664e49038034d47be3b0bb2e4890a63d308a75cf27",
+      "pixel_sha256": "bbd5cdbd04727545ac22cb9be6bd22f4409de15f0f5470237bbb8ba5dbf41f19",
       "set": "neutral",
       "width": 6240
     },
     {
       "height": 2908,
       "id": "google-pixel7pro-dng",
-      "pixel_sha256": "c2a566df49d9e6d8c655803a1105d8286c3c31f00f2ec22e0617c34d53ff4786",
+      "pixel_sha256": "d0a6d398cc65457875c24c5e992c090b5af445f21540233ecf9955ae6340623b",
       "set": "neutral",
       "width": 3866
     },
@@ -402,7 +402,7 @@
     {
       "height": 3168,
       "id": "sony-a7cr-18mp-lossless-s",
-      "pixel_sha256": "be059add8c5ac791548bd6728bd0504bad6e772e025c31a11279d14b6ff2fe52",
+      "pixel_sha256": "690efb0567cb66e4e15341ebe14d9576742a67d8cdb353944428934c36b3162b",
       "set": "neutral",
       "width": 4752
     },
@@ -431,6 +431,6 @@
   "kind": "rapidraw-ci-reference",
   "lut_sha256": "4584c470327681cc6165e194bdc3414a3f4f5e87d4f0befb0e9c0c5e484dfd4b",
   "renderer": "Mesa lavapipe (verified llvmpipe Vulkan)",
-  "source": "https://github.com/RapidRoom/rapidroom/commit/4ea312d82f70abceb2414a411fd6beac60c29d71",
-  "source_sha": "4ea312d82f70abceb2414a411fd6beac60c29d71"
+  "source": "https://github.com/RapidRoom/rapidroom/commit/61aa2f7ddd9a9a48cf3381d7aed46f6384399f34",
+  "source_sha": "61aa2f7ddd9a9a48cf3381d7aed46f6384399f34"
 }
