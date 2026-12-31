@@ -437,16 +437,18 @@ pub fn tree_nodes() -> Result<Vec<TreeNode>, String> {
         .collect())
 }
 
+/// Only capitals change a spelling: small letters are also how a keyword is searched for.
 pub fn adopt_spelling(paths: &[Vec<String>]) -> Result<(), String> {
     let mut changed: Vec<&[String]> = with_store(|stored| {
         paths
             .iter()
             .flat_map(|path| (1..=path.len()).map(move |depth| &path[..depth]))
             .filter(|prefix| {
-                stored.keywords.iter().any(|keyword| {
-                    under(&keyword.path, prefix)
-                        && keyword.path[prefix.len() - 1] != prefix[prefix.len() - 1]
-                })
+                let name = &prefix[prefix.len() - 1];
+                *name != name.to_lowercase()
+                    && stored.keywords.iter().any(|keyword| {
+                        under(&keyword.path, prefix) && keyword.path[prefix.len() - 1] != *name
+                    })
             })
             .collect()
     });
@@ -460,9 +462,10 @@ pub fn adopt_spelling(paths: &[Vec<String>]) -> Result<(), String> {
     }
     change(|stored| {
         for prefix in changed {
-            for keyword in &mut stored.keywords {
-                if under(&keyword.path, prefix) {
-                    keyword.path[prefix.len() - 1].clone_from(&prefix[prefix.len() - 1]);
+            let keywords = stored.keywords.iter_mut().map(|keyword| &mut keyword.path);
+            for path in keywords.chain(&mut stored.recent) {
+                if under(path, prefix) {
+                    path[prefix.len() - 1].clone_from(&prefix[prefix.len() - 1]);
                 }
             }
         }

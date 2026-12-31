@@ -497,6 +497,15 @@ fn a_keyword_no_photo_has_takes_the_spelling_it_is_typed_with() {
     assert_eq!(stored("rr1096 party"), path(&["Rr1096 Party"]));
     assert!(stored_paths().contains(&path(&["Rr1096 Party", "cake"])));
     assert!(is_private(&path(&["Rr1096 Party"])));
+    // The recent keywords would otherwise put the old spelling back on a photo.
+    let recent = recent(usize::MAX);
+    assert!(recent.contains(&path(&["Rr1096 Party", "cake"])));
+    assert!(!recent.contains(&path(&["rr1096 party", "cake"])));
+
+    // Small letters are how names are searched: an imported list keeps its capitals.
+    adopt_spelling(&[path(&["rr1096 party", "Cake"])]).unwrap();
+    assert_eq!(stored("rr1096 party"), path(&["Rr1096 Party"]));
+    assert!(stored_paths().contains(&path(&["Rr1096 Party", "Cake"])));
 
     // Photos have this one: only "Rename Keyword" changes it.
     adopt_spelling(&[path(&[&library.old.to_uppercase()])]).unwrap();

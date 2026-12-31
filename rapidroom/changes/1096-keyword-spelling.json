@@ -9,5 +9,5 @@
   "upstream_issues": ["CyberTimon/RapidRAW#2678"],
   "upstream_prs": ["CyberTimon/RapidRAW#2687"],
   "rendering_change": false,
-  "notes": "Adding \"party\", removing it and adding \"Party\" gave \"party\" again, because the keyword list keeps the first spelling. A keyword in use keeps its spelling; \"Rename Keyword\" changes it."
+  "notes": "Adding \"party\", removing it and adding \"Party\" gave \"party\" again, because the keyword list keeps the first spelling. A keyword in use keeps its spelling; \"Rename Keyword\" changes it. Small letters never change the list, so an imported keyword keeps its capitals."
 }

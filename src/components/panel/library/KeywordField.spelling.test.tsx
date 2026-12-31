@@ -28,9 +28,9 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-const submit = async (typed: string, count: number) => {
+const submit = async (typed: string, count: number, name = 'party') => {
   useOrganizeStore.setState({
-    flatKeywords: [{ path: ['Events', 'party'], synonyms: [], count }] as unknown as Array<FlatKeyword>,
+    flatKeywords: [{ path: ['Events', name], synonyms: [], count }] as unknown as Array<FlatKeyword>,
   });
   act(() => root.render(<KeywordField onSubmit={onSubmit} />));
   const input = document.querySelector('input')!;
@@ -48,4 +48,8 @@ it('submits the capitals as typed for a keyword that no photo has', async () => 
 
 it('keeps the spelling of a keyword that photos have', async () => {
   expect(await submit('Party', 3)).toEqual(['Events', 'party']);
+});
+
+it('keeps the capitals of an imported keyword that is typed in small letters', async () => {
+  expect(await submit('paris', 0, 'Paris')).toEqual(['Events', 'Paris']);
 });

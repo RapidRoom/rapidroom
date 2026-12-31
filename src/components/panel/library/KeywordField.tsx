@@ -72,7 +72,10 @@ const KeywordField = forwardRef<KeywordFieldHandle, KeywordFieldProps>(function 
     const leaf = keywordLeaf(typed);
     const matches = matchKeywords(flatKeywords, current, MAX_MATCHES).map((keyword) => ({
       path:
-        keyword.count === 0 && keywordLeaf(keyword.path).toLocaleLowerCase() === leaf.toLocaleLowerCase()
+        // Small letters are how names are searched, so only typed capitals change the spelling.
+        keyword.count === 0 &&
+        leaf !== leaf.toLocaleLowerCase() &&
+        keywordLeaf(keyword.path).toLocaleLowerCase() === leaf.toLocaleLowerCase()
           ? [...keyword.path.slice(0, -1), leaf]
           : keyword.path,
       created: false,
