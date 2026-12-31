@@ -27,7 +27,7 @@ use crate::metadata::sidecar::{
 };
 use crate::metadata::xmp::rapidroom::XmpCullingUpdate;
 use crate::metadata::xmp::sync_metadata_to_xmp;
-use crate::render::adjustment_utils::{CAMERA_MATCH_KEY, base_look, default_adjustments};
+use crate::render::adjustment_utils::{CAMERA_MATCH_KEY, default_adjustments};
 use crate::render::cache_utils::ThumbnailSourceFingerprint;
 use crate::render::gpu::context::get_or_init_gpu_context;
 use crate::render::options::resolve_render_options;
@@ -522,8 +522,7 @@ pub async fn apply_auto_adjustments_to_paths(
             let is_raw = is_raw_file(source_path);
             let as_shot = as_shot_for(source_path, adjustments);
             let render = resolve_render_options(settings, is_raw);
-            let base = base_look(adjustments, is_raw, as_shot, render);
-            let auto_results = perform_auto_analysis(image, is_raw, &base, as_shot.source_peak);
+            let auto_results = perform_auto_analysis(image, is_raw, adjustments, as_shot, render);
             let auto_adjustments_json = auto_results_to_json(&auto_results, mode);
 
             let mut active_tools = crate::render::adjustment_utils::active_tools(adjustments);

@@ -2,7 +2,7 @@ use crate::decode::as_shot::AsShot;
 use crate::decode::camera_match::{CameraMatch, KNOTS};
 use crate::decode::white_balance::{self, WhiteBalance};
 use crate::masks::generation::MaskDefinition;
-use crate::render::adjustment_utils::{BaseLook, base_look, is_tool_active};
+use crate::render::adjustment_utils::{BaseLook, base_look, is_tool_active, rendered_as};
 use crate::render::color_space::{
     OutputTransform, TransferCurve, compression_uniform, srgb_decode, working_to_srgb,
 };
@@ -1063,24 +1063,7 @@ pub fn get_all_adjustments_from_json(
     render: RenderOptions,
 ) -> AllAdjustments {
     let has_kelvin = is_raw;
-    let (is_raw, as_shot, render) =
-        if crate::adjustments::negative_conversion::is_enabled(js_adjustments) {
-            let exposure = AsShot::reference().exposure;
-            let tonemapper_override = render.non_raw_tonemapper_override;
-            (
-                false,
-                AsShot {
-                    exposure,
-                    ..as_shot
-                },
-                RenderOptions {
-                    tonemapper_override,
-                    ..render
-                },
-            )
-        } else {
-            (is_raw, as_shot, render)
-        };
+    let (is_raw, as_shot, render) = rendered_as(js_adjustments, is_raw, as_shot, render);
     let target_white_balance = if is_tool_active(js_adjustments, "whiteBalance") {
         white_balance::from_adjustments(js_adjustments, as_shot.white_balance)
     } else {

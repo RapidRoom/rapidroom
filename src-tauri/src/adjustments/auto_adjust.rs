@@ -1,15 +1,18 @@
+use crate::adjustments::negative_conversion::apply_negative_conversion;
 use crate::app::state::AppState;
+use crate::decode::as_shot::AsShot;
 use crate::library::thumbnails::show_unedited;
 use crate::merge::raster::percentile;
-use crate::render::adjustment_utils::{BaseLook, base_look};
+use crate::render::adjustment_utils::{BaseLook, base_look, rendered_as};
 use crate::render::color_space::{luminance, srgb_decode, srgb_encode, working_to_srgb};
 use crate::render::image_processing::downscale_f32_image;
-use crate::render::options::resolve_render_options_from_handle;
+use crate::render::options::{RenderOptions, resolve_render_options_from_handle};
 use glam::Vec3;
 use image::DynamicImage;
 use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::json;
+use std::borrow::Cow;
 
 const ANALYSIS_MAX_DIM: u32 = 1024;
 
@@ -73,12 +76,29 @@ impl Levels {
 pub fn perform_auto_analysis(
     image: &DynamicImage,
     is_raw: bool,
+    adjustments: &serde_json::Value,
+    as_shot: AsShot,
+    render: RenderOptions,
+) -> AutoAdjustmentResults {
+    let small = downscale_f32_image(image, ANALYSIS_MAX_DIM, ANALYSIS_MAX_DIM);
+    let small = apply_negative_conversion(Cow::Owned(small), is_raw, adjustments).into_owned();
+    let (is_raw, as_shot, render) = rendered_as(adjustments, is_raw, as_shot, render);
+    let base = base_look(adjustments, is_raw, as_shot, render);
+    auto_for_look(small, is_raw, &base, as_shot.source_peak)
+}
+
+fn auto_for_look(
+    small: DynamicImage,
+    is_raw: bool,
     base: &BaseLook,
     source_peak: f32,
 ) -> AutoAdjustmentResults {
-    let small = downscale_f32_image(image, ANALYSIS_MAX_DIM, ANALYSIS_MAX_DIM);
-    let levels = Levels::of(&show_unedited(small, is_raw, base, source_peak));
-    auto_from_levels(&levels)
+    auto_from_levels(&Levels::of(&show_unedited(
+        small,
+        is_raw,
+        base,
+        source_peak,
+    )))
 }
 
 fn auto_from_levels(levels: &Levels) -> AutoAdjustmentResults {
@@ -146,17 +166,12 @@ pub async fn calculate_auto_adjustments(
 
     tokio::task::spawn_blocking(move || {
         let render = resolve_render_options_from_handle(&app_handle, loaded_image.is_raw);
-        let base = base_look(
-            &js_adjustments,
-            loaded_image.is_raw,
-            loaded_image.as_shot,
-            render,
-        );
         let results = perform_auto_analysis(
             &loaded_image.image,
             loaded_image.is_raw,
-            &base,
-            loaded_image.as_shot.source_peak,
+            &js_adjustments,
+            loaded_image.as_shot,
+            render,
         );
         auto_results_to_json(&results, mode.unwrap_or_default())
     })
@@ -195,7 +210,7 @@ mod tests {
     }
 
     fn auto(image: &DynamicImage) -> AutoAdjustmentResults {
-        perform_auto_analysis(image, false, &PLAIN, 1.0)
+        auto_for_look(image.clone(), false, &PLAIN, 1.0)
     }
 
     #[test]
@@ -237,7 +252,7 @@ mod tests {
         let raw = DynamicImage::ImageRgb32F(steps(0.4).to_rgb32f());
         let shown = |exposure| {
             let base = BaseLook { exposure, ..PLAIN };
-            perform_auto_analysis(&raw, true, &base, 1.0).exposure
+            auto_for_look(raw.clone(), true, &base, 1.0).exposure
         };
         assert!(shown(0.0) > shown(1.0) + 0.1);
     }
@@ -247,6 +262,38 @@ mod tests {
         let image = steps(0.8).to_rgb32f();
         let turned = DynamicImage::ImageRgb32F(imageops::rotate90(&image));
         assert_eq!(auto(&DynamicImage::ImageRgb32F(image)), auto(&turned));
+    }
+
+    /// The scan of a colour negative: light parts of the scene are dense, so dark on the film.
+    /// `gamma` over 1 makes a dark scene, under 1 a bright one.
+    fn negative_of(gamma: f32) -> DynamicImage {
+        let to_working = srgb_to_working();
+        DynamicImage::ImageRgb32F(Rgb32FImage::from_fn(100, 100, |x, y| {
+            let scene = (((x * 37 + y * 61) % 101) as f32 / 100.0).powf(gamma);
+            let film = Vec3::new(0.2, 0.5, 0.7).map(|base| 10f32.powf(-base - 1.5 * scene));
+            image::Rgb((to_working * film).to_array())
+        }))
+    }
+
+    #[test]
+    fn a_negative_is_measured_as_the_positive_it_becomes() {
+        let converted = json!({
+            "negativeConversionEnabled": true,
+            "baselineExposure": true,
+            "cameraExposureCompensation": true,
+        });
+        // The camera's own exposure offset is for the raw, not for the converted picture.
+        let mut as_shot = AsShot::reference();
+        as_shot.exposure.camera_baseline = Some(1.5);
+        let exposure = |gamma| {
+            let scan = negative_of(gamma);
+            let render = RenderOptions::default();
+            perform_auto_analysis(&scan, true, &converted, as_shot, render).exposure
+        };
+        let (dark, even, bright) = (exposure(3.0), exposure(1.0), exposure(1.0 / 3.0));
+        assert!(dark > even + 0.2, "{dark} {even} {bright}");
+        assert!(even > bright + 0.1, "{dark} {even} {bright}");
+        assert!(dark > 0.0 && bright < 0.0, "{dark} {even} {bright}");
     }
 
     #[test]
