@@ -37,10 +37,10 @@ use std::sync::{
 #[path = "rapidroom_raw_processing.rs"]
 mod rapidroom_raw_processing;
 #[cfg(test)]
-pub(crate) use rapidroom_raw_processing::HEADER_READS;
-#[cfg(test)]
 pub use rapidroom_raw_processing::camera_crop_from_bytes;
 use rapidroom_raw_processing::*;
+#[cfg(test)]
+pub(crate) use rapidroom_raw_processing::{CAMERA_CROP, HEADER_READS};
 pub use rapidroom_raw_processing::{
     apply_camera_crop_default_from_path, develop_for_ca, get_raw_dimensions, read_raw_header,
     with_raw_source,

@@ -2031,6 +2031,40 @@ mod flag_tests {
         assert_eq!(after_reset.adjustments["exposure"], 0.0);
     }
 
+    /// #1174: only the crop was saved, so the photo also changed its brightness and colours.
+    #[test]
+    fn lens_correction_keeps_the_start_values_of_a_raw_cropped_in_the_camera() {
+        use crate::decode::raw_processing::CAMERA_CROP;
+        let dir = tempfile::tempdir().unwrap();
+        let raw = dir.path().join("a.ARW");
+        fs::write(&raw, b"raw").unwrap();
+        CAMERA_CROP.set(Some(crate::render::geometry::Crop {
+            x: 392.0,
+            y: 0.0,
+            width: 6224.0,
+            height: 4672.0,
+        }));
+        let start = crate::render::adjustment_utils::default_adjustments(&raw);
+        super::super::apply_auto_lens_correction_to_path(
+            raw.to_str().unwrap(),
+            &AppSettings::default(),
+            None,
+        )
+        .unwrap();
+        CAMERA_CROP.set(None);
+        let saved =
+            load_sidecar(&crate::library::sidecars::parse_virtual_path(raw.to_str().unwrap()).1)
+                .adjustments;
+        assert_eq!(saved["crop"]["width"], 6224.0);
+        assert_eq!(saved["lensCorrectionMode"], "auto");
+        assert_eq!(saved["baselineExposure"], true);
+        for (key, value) in start.as_object().unwrap() {
+            if !key.starts_with("lens") && key != "cameraLensCorrectionVersion" {
+                assert_eq!(&saved[key], value, "{key}");
+            }
+        }
+    }
+
     fn styled_sidecar(sidecar: &Path) {
         let base = serde_json::json!({ "exposure": 0.5, "contrast": 3, "shadows": 0 });
         let result = serde_json::json!({ "exposure": 0.5, "contrast": 40, "shadows": 30 });

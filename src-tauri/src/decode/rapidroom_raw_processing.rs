@@ -4,6 +4,8 @@ use super::*;
 thread_local! {
     /// Header lookups this test thread has made.
     pub(crate) static HEADER_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Stands in for the in-camera crop of every ARW this test thread asks about.
+    pub(crate) static CAMERA_CROP: std::cell::Cell<Option<Crop>> = const { std::cell::Cell::new(None) };
 }
 
 /// A rawler header lookup (dimensions, as-shot, camera crop) by path. A local
@@ -584,6 +586,10 @@ pub fn apply_camera_crop_default_from_path(
             .is_some_and(|ext| ext.eq_ignore_ascii_case("arw"))
     {
         return;
+    }
+    #[cfg(test)]
+    if let Some(crop) = CAMERA_CROP.get() {
+        return apply_camera_crop_default(adjustments, Some(crop));
     }
     let crop = read_raw_header(source_path, |bytes| {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| camera_crop_parsed(bytes)))
