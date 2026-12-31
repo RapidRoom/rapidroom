@@ -26,8 +26,9 @@ use rawler::lens::LensDescription;
 mod rapidroom_exif_processing;
 use rapidroom_exif_processing::*;
 pub(crate) use rapidroom_exif_processing::{
-    creation_datetime_with_offset, read_exif_data_in, read_exif_in, read_exposure_settings_in,
-    read_raw_metadata_in, read_source_exif_for_query, sony_correction_metadata_in,
+    creation_datetime_with_offset, read_exif_data_in, read_exif_for_export, read_exif_in,
+    read_exposure_settings_in, read_raw_metadata_in, read_source_exif_for_query,
+    sony_correction_metadata_in,
 };
 pub use rapidroom_exif_processing::{
     parse_capture_offset, read_exif_for_query, read_rrexif_sidecar_read_only,
@@ -591,6 +592,10 @@ mod ranged_container_tests;
 #[cfg(all(test, unix))]
 #[path = "rapidroom_exif_processing_large_tiff_tests.rs"]
 mod large_tiff_tests;
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "rapidroom_exif_processing_opened_tiff_tests.rs"]
+mod opened_tiff_tests;
 
 #[cfg(test)]
 #[path = "rapidroom_exif_processing_panasonic_lens_type_tests.rs"]

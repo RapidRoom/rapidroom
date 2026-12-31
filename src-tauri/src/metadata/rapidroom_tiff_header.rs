@@ -10,12 +10,44 @@ use std::collections::HashSet;
 /// characters of each (`truncate_large_exif`), so they come out the same.
 const KEPT_END: u64 = 32 << 10;
 const MAX_HEADER: usize = 16 << 20;
+/// An export leaves a value of over 1 MB out. Of a longer one than this, enough stays for that,
+/// even when the export's parser halves it because it expects shorter numbers.
+const KEPT_FOR_EXPORT: u64 = (2 << 20) + 8;
 /// The parser gives up on a file with more directories than this.
 const MAX_CHAINED_IFDS: usize = 8;
 
 const EXIF_IFD: u16 = 0x8769;
 const GPS_IFD: u16 = 0x8825;
 const INTEROP_IFD: u16 = 0xa005;
+/// Where the pixels and the thumbnail lie and how long they are, and Photoshop's layers. An
+/// export takes none of them (`is_structural_tag`).
+const EMPTY_FOR_EXPORT: [u16; 5] = [0x0111, 0x0117, 0x0201, 0x0202, 0x935c];
+const TEXT: u16 = 2;
+/// The export looks for private keywords in the whole of these.
+const KEYWORD_FIELDS: [u16; 3] = [0x83bb, 0x8649, 0x9c9e];
+
+#[derive(Clone, Copy, PartialEq)]
+enum Purpose {
+    /// The metadata panel and the filters.
+    Texts,
+    /// The export, which copies the values as they are. Its parser also reads the pixels.
+    Export,
+}
+
+impl Purpose {
+    /// How many bytes stay of the start and of the end of a value.
+    fn kept(self, tag: u16, kind: u16, len: u64) -> (u64, u64) {
+        match self {
+            Purpose::Texts if len > 2 * KEPT_END => (KEPT_END, KEPT_END),
+            Purpose::Export
+                if len > KEPT_FOR_EXPORT && kind != TEXT && !KEYWORD_FIELDS.contains(&tag) =>
+            {
+                (KEPT_FOR_EXPORT, 0)
+            }
+            _ => (len, 0),
+        }
+    }
+}
 
 fn unit_len(kind: u16) -> u64 {
     match kind {
@@ -29,6 +61,7 @@ fn unit_len(kind: u16) -> u64 {
 
 struct Header<'a, B: ?Sized> {
     source: &'a B,
+    purpose: Purpose,
     little: bool,
     out: Vec<u8>,
     seen: HashSet<u32>,
@@ -99,6 +132,10 @@ impl<B: RawBytes + ?Sized> Header<'_, B> {
                 self.put_u32(entry + 8, copy);
                 continue;
             }
+            if self.purpose == Purpose::Export && EMPTY_FOR_EXPORT.contains(&tag) {
+                self.put_u32(entry + 4, 0);
+                continue;
+            }
             let unit = unit_len(kind);
             let len = items * unit;
             if len <= 4 {
@@ -111,13 +148,12 @@ impl<B: RawBytes + ?Sized> Header<'_, B> {
             }
             self.end = self.end.max(end);
             let copy = u32::try_from(self.out.len()).ok()?;
-            if len <= 2 * KEPT_END {
-                self.append(value, len)?;
-            } else {
-                self.append(value, KEPT_END)?;
-                self.append(end - KEPT_END, KEPT_END)?;
-                self.put_u32(entry + 4, u32::try_from(2 * KEPT_END / unit).ok()?);
+            let (first, last) = self.purpose.kept(tag, kind, len);
+            self.append(value, first)?;
+            if last > 0 {
+                self.append(end - last, last)?;
             }
+            self.put_u32(entry + 4, u32::try_from((first + last) / unit).ok()?);
             self.put_u32(entry + 8, copy);
         }
 
@@ -131,9 +167,20 @@ impl<B: RawBytes + ?Sized> Header<'_, B> {
 /// A small TIFF with the same fields as `source`, and where in `source` the last of them
 /// ends. `None` for a TIFF the EXIF parser rejects as a whole.
 pub(super) fn copy_header<B: RawBytes + ?Sized>(source: &B) -> Option<(Vec<u8>, u64)> {
+    copy_for(Purpose::Texts, source)
+}
+
+/// A small TIFF from which an export takes the same metadata as from `source`. `None` when that
+/// takes the whole file.
+pub(super) fn copy_for_export<B: RawBytes + ?Sized>(source: &B) -> Option<Vec<u8>> {
+    copy_for(Purpose::Export, source).map(|(header, _)| header)
+}
+
+fn copy_for<B: RawBytes + ?Sized>(purpose: Purpose, source: &B) -> Option<(Vec<u8>, u64)> {
     let head = source.range(0, 8)?.into_owned();
     let mut header = Header {
         source,
+        purpose,
         little: head.starts_with(b"II"),
         out: head,
         seen: HashSet::new(),
