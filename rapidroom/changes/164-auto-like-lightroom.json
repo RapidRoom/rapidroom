@@ -1,0 +1,14 @@
+{
+  "id": "auto-like-lightroom-164",
+  "title": "Auto sets the same eight sliders as Lightroom's Auto, with similar values",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7", "pch"],
+  "source": "pch/rawmakase@b77a5e37ba (formulas, MIT); refit, one-slider gesture and tests are original RapidRoom work",
+  "commits": ["https://github.com/pch/rawmakase/commit/b77a5e37ba"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "highlight": "Auto now works like Lightroom's: it opens the shadows, protects the highlights and leaves Clarity, Dehaze and the vignette alone. Shift+double-click a slider's name to set only that one.",
+  "notes": "The Auto button, Auto for several photos and the assistant's tool set Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance and Saturation, measured on the photo as it looks with every slider at 0. Saved edits do not change; only a new press of Auto gives other values. Auto still measures the whole photo, not the crop, and negatives before their conversion."
+}
