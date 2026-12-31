@@ -448,7 +448,9 @@
       "embeddedPreview": "RapidRoom couldn't decode this RAW file, so you're seeing and editing the camera's embedded JPEG preview. Expect lower quality and less editing headroom than a real RAW."
     },
     "guided": {
-      "strength": "Perspective Strength"
+      "strength": "Perspective Strength",
+      "strengthLimit": "These guides meet in or near the photo. The highest Strength that works is {{max}}.",
+      "strengthNone": "These guides meet too close to the middle of the photo to be corrected. Move or remove a guide."
     }
   },
   "errorBoundary": {

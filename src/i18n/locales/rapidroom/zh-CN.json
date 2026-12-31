@@ -440,7 +440,9 @@
       "embeddedPreview": "RapidRoom 无法解码此 RAW 文件，因此您看到和编辑的是相机内嵌的 JPEG 预览。画质会低于真正的 RAW，可调整的空间也更小。"
     },
     "guided": {
-      "strength": "透视强度"
+      "strength": "透视强度",
+      "strengthLimit": "这些引导线在照片内或附近相交。可用的最高强度为 {{max}}。",
+      "strengthNone": "这些引导线的交点离照片中心太近，无法校正。请移动或删除一条引导线。"
     }
   },
   "errorBoundary": {

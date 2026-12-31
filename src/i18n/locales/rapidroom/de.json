@@ -464,7 +464,9 @@
       "embeddedPreview": "RapidRoom konnte diese RAW-Datei nicht dekodieren, daher siehst und bearbeitest du die eingebettete JPEG-Vorschau der Kamera. Rechne mit geringerer Qualität und weniger Bearbeitungsspielraum als bei einem echten RAW."
     },
     "guided": {
-      "strength": "Stärke der Perspektive"
+      "strength": "Stärke der Perspektive",
+      "strengthLimit": "Diese Hilfslinien treffen sich im Foto oder nahe daran. Die höchste mögliche Stärke ist {{max}}.",
+      "strengthNone": "Diese Hilfslinien treffen sich zu nah an der Bildmitte und lassen sich nicht korrigieren. Verschiebe oder entferne eine Hilfslinie."
     }
   },
   "errorBoundary": {

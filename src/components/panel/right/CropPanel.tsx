@@ -52,6 +52,7 @@ import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OverlayMode } from '../../../types/editor';
 import { LENS_POLICY_VERSION } from '../../../utils/lensPolicyVersion';
 import { cropOverlayShortcutBlocked } from '../../../utils/rapidroom/cropShortcutGuard';
+import PerspectiveStrength from './rapidroom/PerspectiveStrength';
 import { cropSectionProps } from './rapidroom/cropSectionProps';
 import './rapidroom/cropSections.css';
 
@@ -73,11 +74,6 @@ interface UserLens {
   maker: string;
   model: string;
 }
-
-// Perspective Strength has something to scale once two guides of one direction converge.
-const canLean = (guided: Adjustments['guidedPerspective'] | undefined) =>
-  !!guided?.enabled &&
-  (['vertical', 'horizontal'] as const).some((type) => guided.lines.filter((line) => line.type === type).length === 2);
 
 export default function CropPanel({ section = 'all' }: { section?: 'all' | 'transform' | 'lens' } = {}) {
   const { t } = useTranslation();
@@ -817,23 +813,10 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
                               </div>
                             )}
 
-                            {canLean(adjustments.guidedPerspective) && (
-                              <Slider
-                                resetKey="guidedPerspective.strength"
-                                label={t('editor.guided.strength')}
-                                step={1}
-                                value={adjustments.guidedPerspective?.strength ?? 100}
-                                min={0}
-                                max={100}
-                                defaultValue={100}
-                                onChange={(e) =>
-                                  setAdjustments((prev) => ({
-                                    ...prev,
-                                    guidedPerspective: { ...prev.guidedPerspective, strength: Number(e.target.value) },
-                                  }))
-                                }
-                              />
-                            )}
+                            <PerspectiveStrength
+                              guided={adjustments.guidedPerspective}
+                              setAdjustments={setAdjustments}
+                            />
                           </div>
                         </div>
 

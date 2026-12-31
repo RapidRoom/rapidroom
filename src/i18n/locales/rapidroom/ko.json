@@ -440,7 +440,9 @@
       "embeddedPreview": "RapidRoom이 이 RAW 파일을 디코딩하지 못해 카메라에 포함된 JPEG 미리보기를 표시하고 편집하고 있습니다. 실제 RAW보다 화질이 낮고 편집 여유도 적습니다."
     },
     "guided": {
-      "strength": "원근 보정 강도"
+      "strength": "원근 보정 강도",
+      "strengthLimit": "이 안내선들은 사진 안이나 가까이에서 만납니다. 사용할 수 있는 최대 강도는 {{max}}입니다.",
+      "strengthNone": "이 안내선들은 사진 중앙에 너무 가까운 곳에서 만나 보정할 수 없습니다. 안내선을 옮기거나 삭제하세요."
     }
   },
   "errorBoundary": {

@@ -471,7 +471,9 @@
       "embeddedPreview": "RapidRoom n'a pas pu décoder ce fichier RAW : vous voyez et modifiez l'aperçu JPEG intégré de l'appareil. Attendez-vous à une qualité inférieure et à moins de latitude d'édition qu'avec un vrai RAW."
     },
     "guided": {
-      "strength": "Intensité de la perspective"
+      "strength": "Intensité de la perspective",
+      "strengthLimit": "Ces guides se rejoignent dans la photo ou tout près. L’intensité maximale possible est {{max}}.",
+      "strengthNone": "Ces guides se rejoignent trop près du centre de la photo pour être corrigés. Déplacez ou supprimez un guide."
     }
   },
   "errorBoundary": {

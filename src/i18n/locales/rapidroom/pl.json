@@ -478,7 +478,9 @@
       "embeddedPreview": "RapidRoom nie mógł zdekodować tego pliku RAW, więc widzisz i edytujesz osadzony podgląd JPEG z aparatu. Spodziewaj się niższej jakości i mniejszego zapasu do edycji niż w prawdziwym pliku RAW."
     },
     "guided": {
-      "strength": "Siła perspektywy"
+      "strength": "Siła perspektywy",
+      "strengthLimit": "Te linie pomocnicze zbiegają się na zdjęciu lub tuż obok. Najwyższa możliwa siła to {{max}}.",
+      "strengthNone": "Te linie pomocnicze zbiegają się zbyt blisko środka zdjęcia, aby można je było skorygować. Przesuń lub usuń jedną z nich."
     }
   },
   "errorBoundary": {

@@ -483,7 +483,9 @@
       "windowTitle": "RapidRoom žiūryklė"
     },
     "guided": {
-      "strength": "Perspektyvos stiprumas"
+      "strength": "Perspektyvos stiprumas",
+      "strengthLimit": "Šios pagalbinės linijos susikerta nuotraukoje arba šalia jos. Didžiausias galimas stiprumas – {{max}}.",
+      "strengthNone": "Šios pagalbinės linijos susikerta per arti nuotraukos centro, todėl jų ištaisyti negalima. Perkelkite arba pašalinkite vieną liniją."
     }
   },
   "errorBoundary": {
