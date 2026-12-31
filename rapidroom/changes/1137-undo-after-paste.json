@@ -1,0 +1,13 @@
+{
+  "id": "undo-after-paste-1137",
+  "title": "An undo right after a paste is no longer lost on a slow disk",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "After a paste onto the open photo, the Editor reads the file again to take over the lens that the backend found. If a pasted setting was changed and that change undone before this ended, the undone value came back. Settings that were changed since the paste are now left alone, also when an undo gave them the pasted value again."
+}

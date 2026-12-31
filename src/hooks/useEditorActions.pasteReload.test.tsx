@@ -111,3 +111,18 @@ it('keeps an edit the user made after the paste', async () => {
   });
   expect(useEditorStore.getState().adjustments.contrast).toBe(35);
 });
+
+it('an undo of an edit after the paste stays, although the file still has that edit', async () => {
+  await act(async () => actions.handlePasteAdjustments(['/open.ARW']));
+  await act(async () => actions.setAdjustments((prev: Adjustments) => ({ ...prev, contrast: 35 })));
+  onDisk = { ...INITIAL_ADJUSTMENTS, exposure: 1.5, contrast: 35, lensMaker: 'Sony' };
+  await act(async () => useEditorStore.getState().undo());
+  expect(useEditorStore.getState().adjustments.contrast).toBe(20);
+  await act(async () => {
+    resolveApply();
+    await vi.runAllTimersAsync();
+  });
+  // The lens that the backend found for the paste still comes in.
+  const { contrast, lensMaker } = useEditorStore.getState().adjustments;
+  expect([contrast, lensMaker]).toEqual([20, 'Sony']);
+});

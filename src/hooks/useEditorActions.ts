@@ -277,6 +277,21 @@ export const reloadAdjustmentsForPaths = async (
   }
 };
 
+/**
+ * The settings of the open photo that change at some time from now on. An undo can bring the old value
+ * back while the file still has the newer one.
+ */
+const noteChangedKeys = (path: string, from: Adjustments) => {
+  const keys = new Set<string>();
+  const end = useEditorStore.subscribe((state, { adjustments: before }) => {
+    if (state.adjustments === before || state.selectedImage?.path !== path || isAwaitingRecipe(state)) return;
+    for (const key of Object.keys(state.adjustments) as Array<keyof Adjustments>)
+      if (state.adjustments[key] !== from[key] && !sameAdjustmentValue(state.adjustments[key], from[key]))
+        keys.add(key);
+  });
+  return { keys, end };
+};
+
 /** A change of the list of Styles is one, also when it leaves every value as it was. */
 const changesStyles = (path: string, before: Adjustments, after: Adjustments) => {
   const stack = styleSnapshot(path, after);
@@ -1005,6 +1020,7 @@ export function useEditorActions() {
       }
       const pastedSnapshot = openPath ? useEditorStore.getState().adjustments : null;
       const prePaste = adjustments as unknown as Record<string, unknown>;
+      const changed = openPath && pastedSnapshot ? noteChangedKeys(openPath, pastedSnapshot) : null;
 
       const work = sent
         .then(async (raw) => {
@@ -1051,6 +1067,7 @@ export function useEditorActions() {
               .filter(
                 (key) =>
                   key in onDisk &&
+                  !changed?.keys.has(key) &&
                   same(now[key], pasted[key]) &&
                   !same(onDisk[key], now[key]) &&
                   !same(onDisk[key], prePaste[key]),
@@ -1062,7 +1079,8 @@ export function useEditorActions() {
             setAdjustments((prev) => ({ ...prev, ...changes }) as Adjustments, 'Paste adjustments'),
           );
         })
-        .catch((err) => toast.error(`Failed to paste adjustments: ${err}`));
+        .catch((err) => toast.error(`Failed to paste adjustments: ${err}`))
+        .finally(() => changed?.end());
       void edit?.finish(work);
     },
     [setAdjustments],
