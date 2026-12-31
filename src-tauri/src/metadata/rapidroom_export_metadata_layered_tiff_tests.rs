@@ -5,7 +5,6 @@ use super::large_blocks_tests::resource;
 use super::*;
 use image::DynamicImage;
 use std::os::unix::fs::FileExt;
-use std::path::PathBuf;
 
 const LAYERS: u16 = 0x935C;
 const COMMENT: u16 = 0x9C9C;
@@ -198,7 +197,7 @@ impl Layered {
     }
 }
 
-fn exported(photo: &Photo, format: &str, xmp: &ExportXmp, strip_gps: bool) -> PathBuf {
+fn exported(photo: &Photo, format: &str, xmp: &ExportXmp, strip_gps: bool) -> Vec<u8> {
     let settings = serde_json::from_value(serde_json::json!({
         "jpegQuality": 90, "keepMetadata": true, "stripGps": strip_gps,
         "resize": null, "filenameTemplate": null, "watermark": null,
@@ -215,7 +214,10 @@ fn exported(photo: &Photo, format: &str, xmp: &ExportXmp, strip_gps: bool) -> Pa
         &settings,
     )
     .unwrap();
-    output
+    let bytes = std::fs::read(&output).unwrap();
+    // The next export does not replace a file.
+    std::fs::remove_file(&output).unwrap();
+    bytes
 }
 
 fn moved() -> ExportXmp {
@@ -261,12 +263,11 @@ fn an_export_of_a_large_tiff_has_the_metadata_of_the_whole_file() {
                 let case = format!("{name}, {format}, {little}, {directories_last}");
                 let expected = exported(&small, format, &xmp, strip_gps);
                 let found = exported(&large, format, &xmp, strip_gps);
-                let is_same = std::fs::read(expected).unwrap() == std::fs::read(&found).unwrap();
-                assert!(is_same, "{case}");
+                assert!(found == expected, "{case}");
                 if *format != "tif" {
                     continue;
                 }
-                let exif = Metadata::new_from_path(&found).unwrap();
+                let exif = Metadata::new_from_vec(&found, FileExtension::TIFF).unwrap();
                 let has = |tag| exif.get_tag_by_hex(tag, None).next().is_some();
                 assert!(has(0x010F) && has(0xA434), "{case}");
                 assert!(has(COMMENT) && has(LONGEST), "{case}");
@@ -325,12 +326,8 @@ fn a_layered_tiff_is_exported_without_its_layers_in_memory() {
     let large = layered.write(layers << 20);
     // A private keyword and another place are looked up in the EXIF of the source once more.
     let _rules = Rules::private(&[&["Secret"]]);
-    let export = |photo: &Photo| {
-        ["tif", "jpg"].map(|format| {
-            let output = exported(photo, format, &moved(), false);
-            std::fs::read(output).unwrap()
-        })
-    };
+    let export =
+        |photo: &Photo| ["tif", "jpg"].map(|format| exported(photo, format, &moved(), false));
     let expected = export(&small);
     let before = peak_mb();
     let started = std::time::Instant::now();

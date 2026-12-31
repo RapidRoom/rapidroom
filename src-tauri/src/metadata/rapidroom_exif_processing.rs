@@ -48,8 +48,8 @@ pub fn creation_datetime_with_offset(
 const LONGEST_PREFIX: u64 = 16 * 1024 * 1024;
 
 /// The metadata of a photo for its export. The parser reads the whole file and copies every
-/// value, so a large TIFF gives it a copy without the pixels and without the values that are
-/// too long for an export anyway, such as the layers.
+/// value, so a large TIFF gives it a copy without the pixels, the layers and most of
+/// the values that are too long for an export anyway.
 pub fn read_exif_for_export(path: &Path) -> std::io::Result<little_exif::metadata::Metadata> {
     use little_exif::{filetype, metadata::Metadata};
     let small_copy = || {

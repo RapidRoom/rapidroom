@@ -19,8 +19,9 @@ const MAX_CHAINED_IFDS: usize = 8;
 const EXIF_IFD: u16 = 0x8769;
 const GPS_IFD: u16 = 0x8825;
 const INTEROP_IFD: u16 = 0xa005;
-/// Where the pixels and the thumbnail lie, and how long they are.
-const PIXEL_FIELDS: [u16; 4] = [0x0111, 0x0117, 0x0201, 0x0202];
+/// Where the pixels and the thumbnail lie and how long they are, and Photoshop's layers. An
+/// export takes none of them (`is_structural_tag`).
+const EMPTY_FOR_EXPORT: [u16; 5] = [0x0111, 0x0117, 0x0201, 0x0202, 0x935c];
 const TEXT: u16 = 2;
 /// The export looks for private keywords in the whole of these.
 const KEYWORD_FIELDS: [u16; 3] = [0x83bb, 0x8649, 0x9c9e];
@@ -131,7 +132,7 @@ impl<B: RawBytes + ?Sized> Header<'_, B> {
                 self.put_u32(entry + 8, copy);
                 continue;
             }
-            if self.purpose == Purpose::Export && PIXEL_FIELDS.contains(&tag) {
+            if self.purpose == Purpose::Export && EMPTY_FOR_EXPORT.contains(&tag) {
                 self.put_u32(entry + 4, 0);
                 continue;
             }
