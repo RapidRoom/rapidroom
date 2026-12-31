@@ -767,6 +767,11 @@ fn parse_preset_file(file_path: &str) -> Result<(Vec<PresetItem>, Vec<String>), 
     };
 
     let mut converted_preset = preset_converter::convert_xmp_to_preset(&xmp_content)?;
+    if converted_preset.name == preset_converter::UNNAMED_PRESET
+        && let Some(stem) = Path::new(&preset_file_display_name(file_path)).file_stem()
+    {
+        converted_preset.name = stem.to_string_lossy().into_owned();
+    }
     if let Some(reason) = crate::library::preset_xmp::unavailable_reason(&xmp_content)? {
         converted_preset.unavailable_reason = Some(reason);
     }
