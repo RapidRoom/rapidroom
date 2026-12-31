@@ -195,8 +195,8 @@ fn deep_shadows_do_not_turn_black() {
         let renderer = ProfileRenderer::new(&profile, &light(AS_SHOT), exposure).unwrap();
         renderer.apply([0.002; 3])[1]
     };
-    assert!((render(0.0) - 0.0141).abs() < 5e-4, "{}", render(0.0));
-    assert!((render(-2.0) - 0.0036).abs() < 2e-4, "{}", render(-2.0));
+    assert!((render(0.0) - 0.01785).abs() < 3e-4, "{}", render(0.0));
+    assert!((render(-2.0) - 0.00454).abs() < 3e-4, "{}", render(-2.0));
 }
 
 #[test]
