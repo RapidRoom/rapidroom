@@ -52,6 +52,7 @@ export default function PerspectiveStrength({ guided, setAdjustments }: Perspect
     <>
       <Slider
         resetKey="guidedPerspective.strength"
+        data-adjustment-key="guidedPerspective"
         label={t('editor.guided.strength')}
         step={1}
         value={strength}
