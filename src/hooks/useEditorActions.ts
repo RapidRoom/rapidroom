@@ -285,9 +285,8 @@ const noteChangedKeys = (path: string, from: Adjustments) => {
   const keys = new Set<string>();
   const end = useEditorStore.subscribe((state, { adjustments: before }) => {
     if (state.adjustments === before || state.selectedImage?.path !== path || isAwaitingRecipe(state)) return;
-    for (const key of Object.keys(state.adjustments) as Array<keyof Adjustments>)
-      if (state.adjustments[key] !== from[key] && !sameAdjustmentValue(state.adjustments[key], from[key]))
-        keys.add(key);
+    for (const [key, value] of Object.entries(state.adjustments))
+      if (!sameAdjustmentValue(value, from[key as keyof Adjustments])) keys.add(key);
   });
   return { keys, end };
 };
