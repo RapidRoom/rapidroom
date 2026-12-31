@@ -100,6 +100,12 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     section: 'library',
   },
   {
+    action: 'copy_picture',
+    description: 'settings.keybinds.actions.copy_picture',
+    defaultCombo: ['ctrl', 'alt', 'KeyC'],
+    section: 'library',
+  },
+  {
     action: 'paste_files',
     description: 'settings.keybinds.actions.paste_files',
     defaultCombo: ['ctrl', 'shift', 'KeyV'],

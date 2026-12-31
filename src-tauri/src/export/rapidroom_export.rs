@@ -579,7 +579,7 @@ pub(crate) struct ExportRunResult {
     pub clamped: Vec<ExportClampedItem>,
 }
 
-fn rendered_dimensions_for_base(
+pub(super) fn rendered_dimensions_for_base(
     base_size: (u32, u32),
     scale: f32,
     adjustments: &Value,

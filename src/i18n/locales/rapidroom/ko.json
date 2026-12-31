@@ -131,7 +131,8 @@
     "editor": {
       "exportInstagram": "Instagram용으로 내보내기",
       "importXmpAdjustments": "XMP 조정값 가져오기",
-      "tagging": "태그 지정"
+      "tagging": "태그 지정",
+      "copyPicture": "사진 복사"
     },
     "folders": {
       "importMatchingXmpSidecars": "XMP 조정값 가져오기",
@@ -1200,7 +1201,8 @@
         "toggle_before_after": "이전 / 이후",
         "open_develop": "현상 모듈",
         "toggle_clipping": "클리핑 경고 전환",
-        "open_library": "라이브러리 모듈"
+        "open_library": "라이브러리 모듈",
+        "copy_picture": "사진을 클립보드에 복사"
       }
     },
     "processing": {
@@ -1418,5 +1420,11 @@
     "close": {
       "message": "Immich 전송 대기 중인 편집: {{number}}. 편집 내용은 이 컴퓨터에 남아 있으며, 다음에 RapidRoom을 실행하고 Immich에 연결되면 전송됩니다."
     }
+  },
+  "copyPicture": {
+    "working": "사진을 복사하는 중…",
+    "done": "사진을 복사했습니다",
+    "failed": "사진을 복사할 수 없습니다: {{error}}",
+    "notActive": "RapidRoom이 활성 창이 아니어서 사진이 클립보드에 없을 수 있습니다. 다시 복사하고 끝날 때까지 이 창에 머물러 주세요."
   }
 }

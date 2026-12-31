@@ -142,7 +142,8 @@
     "editor": {
       "exportInstagram": "تصدير إلى Instagram",
       "importXmpAdjustments": "استيراد تعديلات XMP",
-      "tagging": "الوسم"
+      "tagging": "الوسم",
+      "copyPicture": "نسخ الصورة"
     },
     "folders": {
       "importMatchingXmpSidecars": "استيراد تعديلات XMP",
@@ -1437,7 +1438,8 @@
         "toggle_dock_height": "توسيع لوحة الذكاء الاصطناعي أو استعادتها",
         "toggle_focus_peaking": "تبديل إبراز مناطق التركيز",
         "toggle_reference_view": "إظهار/إخفاء العرض المرجعي",
-        "toggle_window_fullscreen": "تبديل ملء الشاشة للنافذة"
+        "toggle_window_fullscreen": "تبديل ملء الشاشة للنافذة",
+        "copy_picture": "نسخ الصورة إلى الحافظة"
       }
     },
     "loadFailed": "تعذّر تحميل الإعدادات. الحفظ معطّل لحماية ملفاتك. {{error}}",
@@ -1600,5 +1602,11 @@
     "timeline": {
       "main": "V1"
     }
+  },
+  "copyPicture": {
+    "working": "جارٍ نسخ الصورة…",
+    "done": "تم نسخ الصورة",
+    "failed": "تعذّر نسخ الصورة: {{error}}",
+    "notActive": "ما كانتش نافذة RapidRoom هي النشطة، فممكن الصورة ما تكونش في الحافظة. انسخها تاني وخليك هنا لحد ما يخلص."
   }
 }

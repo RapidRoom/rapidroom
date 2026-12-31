@@ -135,7 +135,8 @@
     "editor": {
       "exportInstagram": "Xuất cho Instagram",
       "importXmpAdjustments": "Nhập thông số chỉnh từ XMP",
-      "tagging": "Gắn thẻ"
+      "tagging": "Gắn thẻ",
+      "copyPicture": "Sao chép ảnh"
     },
     "folders": {
       "importMatchingXmpSidecars": "Nhập thông số chỉnh từ XMP",
@@ -1215,7 +1216,8 @@
         "toggle_before_after": "Trước / Sau",
         "open_develop": "Mô-đun Chỉnh ảnh",
         "toggle_clipping": "Bật/tắt cảnh báo cháy sáng, mất chi tiết tối",
-        "open_library": "Mô-đun Thư viện"
+        "open_library": "Mô-đun Thư viện",
+        "copy_picture": "Sao chép ảnh vào bảng tạm"
       }
     },
     "processing": {
@@ -1451,5 +1453,11 @@
     "close": {
       "message": "Chỉnh sửa đang chờ gửi lên Immich: {{number}}. Chúng vẫn nằm trên máy này và sẽ được gửi lần tới khi RapidRoom chạy và kết nối được Immich."
     }
+  },
+  "copyPicture": {
+    "working": "Đang sao chép ảnh…",
+    "done": "Đã sao chép ảnh",
+    "failed": "Không thể sao chép ảnh: {{error}}",
+    "notActive": "RapidRoom không phải là cửa sổ đang hoạt động nên ảnh có thể chưa có trong bộ nhớ tạm. Hãy sao chép lại và ở lại đây cho đến khi xong."
   }
 }

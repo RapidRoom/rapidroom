@@ -131,7 +131,8 @@
     "editor": {
       "exportInstagram": "Instagram 用に書き出し",
       "importXmpAdjustments": "XMP の調整を読み込み",
-      "tagging": "タグ付け"
+      "tagging": "タグ付け",
+      "copyPicture": "画像をコピー"
     },
     "folders": {
       "importMatchingXmpSidecars": "XMP の調整を読み込み",
@@ -1216,7 +1217,8 @@
         "toggle_before_after": "編集前 / 編集後",
         "open_develop": "現像モジュール",
         "toggle_clipping": "クリッピング警告の表示/非表示",
-        "open_library": "ライブラリモジュール"
+        "open_library": "ライブラリモジュール",
+        "copy_picture": "画像をクリップボードにコピー"
       }
     },
     "processing": {
@@ -1437,5 +1439,11 @@
     "close": {
       "message": "Immich への送信待ちの編集: {{number}}。編集内容はこのコンピューターに残り、次回 RapidRoom を起動して Immich に接続できたときに送信されます。"
     }
+  },
+  "copyPicture": {
+    "working": "画像をコピー中…",
+    "done": "画像をコピーしました",
+    "failed": "画像をコピーできませんでした: {{error}}",
+    "notActive": "RapidRoom がアクティブなウィンドウではなかったため、画像がクリップボードに入っていない可能性があります。もう一度コピーして、完了するまでこのままお待ちください。"
   }
 }

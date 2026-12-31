@@ -144,7 +144,8 @@
     "editor": {
       "exportInstagram": "Exportera för Instagram",
       "importXmpAdjustments": "Importera XMP-justeringar",
-      "tagging": "Taggning"
+      "tagging": "Taggning",
+      "copyPicture": "Kopiera bilden"
     },
     "folders": {
       "importMatchingXmpSidecars": "Importera XMP-justeringar",
@@ -1257,7 +1258,8 @@
         "toggle_before_after": "Före/efter",
         "open_develop": "Modulen Framkalla",
         "toggle_clipping": "Växla klippningsvarningar",
-        "open_library": "Modulen Bibliotek"
+        "open_library": "Modulen Bibliotek",
+        "copy_picture": "Kopiera bilden till urklipp"
       }
     },
     "processing": {
@@ -1505,5 +1507,11 @@
     "close": {
       "message": "Redigeringar som väntar på Immich: {{number}}. De sparas på den här datorn och skickas nästa gång RapidRoom körs och Immich går att nå."
     }
+  },
+  "copyPicture": {
+    "working": "Kopierar bilden…",
+    "done": "Bilden kopierad",
+    "failed": "Det gick inte att kopiera bilden: {{error}}",
+    "notActive": "RapidRoom var inte det aktiva fönstret, så bilden kanske inte ligger i urklipp. Kopiera den igen och stanna här tills det är klart."
   }
 }

@@ -1,0 +1,15 @@
+{
+  "id": "copy-picture-to-clipboard",
+  "title": "Copy the finished picture to the clipboard",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "Copy the finished picture and paste it into a chat, a mail or an image editor (Ctrl+Alt+C).",
+  "notes": "The photo as the last export settings would write it as a JPEG, but always in sRGB with the profile embedded, at most 2560 px on the long side, without location data, serial numbers or owner name, as PNG and JPEG on the clipboard. Linux only (Wayland and X11). On Wayland RapidRoom has to be the active window when the picture is ready; otherwise it says to copy again. Idea from darktable's export to clipboard; no code taken."
+}

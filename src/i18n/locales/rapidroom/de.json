@@ -140,7 +140,8 @@
     "editor": {
       "exportInstagram": "Für Instagram exportieren",
       "importXmpAdjustments": "XMP-Anpassungen importieren",
-      "tagging": "Verschlagworten"
+      "tagging": "Verschlagworten",
+      "copyPicture": "Bild kopieren"
     },
     "folders": {
       "importMatchingXmpSidecars": "XMP-Anpassungen importieren",
@@ -1244,7 +1245,8 @@
         "toggle_before_after": "Vorher / Nachher",
         "open_develop": "Modul „Entwickeln“",
         "toggle_clipping": "Clipping-Warnungen ein/aus",
-        "open_library": "Modul „Bibliothek“"
+        "open_library": "Modul „Bibliothek“",
+        "copy_picture": "Bild in die Zwischenablage kopieren"
       }
     },
     "processing": {
@@ -1487,5 +1489,11 @@
     "close": {
       "message": "Bearbeitungen, die auf Immich warten: {{number}}. Sie bleiben auf diesem Rechner und werden gesendet, sobald RapidRoom das nächste Mal läuft und Immich erreichbar ist."
     }
+  },
+  "copyPicture": {
+    "working": "Bild wird kopiert…",
+    "done": "Bild kopiert",
+    "failed": "Bild konnte nicht kopiert werden: {{error}}",
+    "notActive": "RapidRoom war nicht das aktive Fenster, daher ist das Bild vielleicht nicht in der Zwischenablage. Kopiere es noch einmal und bleib hier, bis es fertig ist."
   }
 }

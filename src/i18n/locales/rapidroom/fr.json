@@ -146,7 +146,8 @@
     "editor": {
       "exportInstagram": "Exporter pour Instagram",
       "importXmpAdjustments": "Importer les réglages XMP",
-      "tagging": "Marquage"
+      "tagging": "Marquage",
+      "copyPicture": "Copier l’image"
     },
     "folders": {
       "importMatchingXmpSidecars": "Importer les réglages XMP",
@@ -1279,7 +1280,8 @@
         "toggle_before_after": "Avant / après",
         "open_develop": "Module Développement",
         "toggle_clipping": "Afficher/masquer les alertes d'écrêtage",
-        "open_library": "Module Bibliothèque"
+        "open_library": "Module Bibliothèque",
+        "copy_picture": "Copier l’image dans le presse-papiers"
       }
     },
     "processing": {
@@ -1538,5 +1540,11 @@
     "close": {
       "message": "Retouches en attente d'envoi vers Immich : {{number}}. Elles restent sur cet ordinateur et seront envoyées la prochaine fois que RapidRoom tournera et qu'Immich sera joignable."
     }
+  },
+  "copyPicture": {
+    "working": "Copie de l’image…",
+    "done": "Image copiée",
+    "failed": "Impossible de copier l’image : {{error}}",
+    "notActive": "RapidRoom n’était pas la fenêtre active : l’image n’est peut-être pas dans le presse-papiers. Copiez-la à nouveau et restez ici jusqu’à la fin."
   }
 }
