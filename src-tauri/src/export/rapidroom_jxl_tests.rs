@@ -145,22 +145,35 @@ fn lossy_16_bit_says_16_bits_and_keeps_the_colours_of_the_source() {
     assert!(error < 0.006, "mean linear error {error}");
 }
 
-/// The depth changes the header and the input, not the colours. How close lossy wide
-/// gamut files come to their source is the same for both, and not this test's claim.
+/// The colours of `gradient`, taken to be in `space`, as linear sRGB.
+fn gradient_in_linear_srgb(space: OutputColorSpace) -> Vec<f32> {
+    let (matrix, curve) = (space.srgb_matrix(), space.curve());
+    gradient()
+        .to_rgb32f()
+        .pixels()
+        .flat_map(|p| {
+            let rgb = glam::Vec3::from_array(p.0.map(|v| curve.decode(v)));
+            (matrix * rgb).to_array()
+        })
+        .collect()
+}
+
 #[test]
-fn lossy_wide_gamut_16_bit_decodes_like_8_bit() {
+fn lossy_wide_gamut_16_bit_keeps_the_colours_of_the_source() {
     for space in WIDE {
-        let sixteen = lossy(space, 16);
-        assert_eq!(header_bits(&sixteen), 16, "{space:?}");
+        let jxl = lossy(space, 16);
+        assert_eq!(header_bits(&jxl), 16, "{space:?}");
         assert!(
-            matches!(decode(&sixteen), DynamicImage::ImageRgb16(_)),
+            matches!(decode(&jxl), DynamicImage::ImageRgb16(_)),
             "{space:?}"
         );
-        let eight = lossy(space, 8);
-        assert_eq!(header_bits(&eight), 8, "{space:?}");
-        let difference = mean_difference(&decode_linear(&sixteen), &decode_linear(&eight));
-        // The same limit as for sRGB: the two inputs differ by their rounding (ProPhoto: 0.003).
-        assert!(difference < 0.006, "{space:?}: {difference}");
+        assert_eq!(
+            stored_icc(&jxl).as_deref(),
+            Some(space.icc_profile()),
+            "{space:?}"
+        );
+        let error = mean_difference(&decode_linear(&jxl), &gradient_in_linear_srgb(space));
+        assert!(error < 0.006, "{space:?}: mean linear error {error}");
     }
 }
 
@@ -171,20 +184,17 @@ fn the_wide_gamut_encoder_matches_the_public_api_at_8_bits() {
         let to_linear = space.linear_srgb_decoder();
         let linear: Vec<f32> = image.pixels().flat_map(|p| to_linear(p.0)).collect();
         for distance in [0.3f32, 2.0] {
-            let color = crate::export::encode::jxl_color_encoding(space);
             let ours = encode_wide_gamut(
                 (96, 64),
                 &linear,
                 None,
                 distance,
-                color.clone(),
                 space.icc_profile(),
                 false,
             )
             .unwrap();
             let public = LossyConfig::new(distance)
                 .encode_request(96, 64, PixelLayout::RgbLinearF32)
-                .with_color_encoding(color)
                 .with_metadata(&ImageMetadata::new().with_icc_profile(space.icc_profile()))
                 .encode(bytemuck::cast_slice(&linear))
                 .unwrap();

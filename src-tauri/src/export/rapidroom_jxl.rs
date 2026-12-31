@@ -5,7 +5,7 @@ use image::{DynamicImage, GenericImageView};
 use jxl_encoder::api::{EncoderMode, calibrated_jxl_quality, quality_to_distance};
 use jxl_encoder::effort::EffortProfile;
 use jxl_encoder::vardct::VarDctEncoder;
-use jxl_encoder::{ColorEncoding, ImageMetadata, LosslessConfig, LossyConfig, PixelLayout};
+use jxl_encoder::{ImageMetadata, LosslessConfig, LossyConfig, PixelLayout};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -41,12 +41,11 @@ impl From<JxlBitDepth> for u8 {
 }
 
 /// Encodes `image`, already in `space`, with 16 bits per colour sample.
-/// Quality 100 is lossless. `color_encoding` describes `space` for lossy files.
+/// Quality 100 is lossless.
 pub(super) fn encode_16_bit(
     image: &DynamicImage,
     quality: u8,
     space: OutputColorSpace,
-    color_encoding: ColorEncoding,
 ) -> Result<Vec<u8>, String> {
     let (width, height) = image.dimensions();
     let has_alpha = image.color().has_alpha();
@@ -104,7 +103,6 @@ pub(super) fn encode_16_bit(
         &linear,
         alpha.as_deref(),
         distance,
-        color_encoding,
         space.icc_profile(),
         true,
     )
@@ -114,12 +112,15 @@ pub(super) fn encode_16_bit(
 /// holds 16 bits: the public API writes "8 bit" for any float input, and a
 /// reader would then hand out 8-bit pixels. A test pins the two to the same
 /// bytes when the depth is 8.
+///
+/// The floats are linear sRGB, so no colour encoding is declared: the encoder
+/// would take them to be in it and convert them to sRGB primaries a second time,
+/// which changes the colours. The profile says which space the picture is in.
 fn encode_wide_gamut(
     (width, height): (u32, u32),
     linear: &[f32],
     alpha: Option<&[u8]>,
     distance: f32,
-    color_encoding: ColorEncoding,
     icc: &[u8],
     sixteen_bit: bool,
 ) -> Result<Vec<u8>, String> {
@@ -137,7 +138,6 @@ fn encode_wide_gamut(
     encoder.enable_patches = profile.patches;
     encoder.profile = profile;
     encoder.bit_depth_16 = sixteen_bit;
-    encoder.color_encoding = Some(color_encoding);
     encoder.icc_profile = Some(icc.to_vec());
     encoder
         .encode(width as usize, height as usize, linear, alpha)
