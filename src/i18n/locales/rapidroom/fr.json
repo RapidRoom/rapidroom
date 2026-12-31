@@ -1060,6 +1060,9 @@
       "selectNew": "Nouveaux seulement",
       "video": "Vidéo",
       "summary": "Photos : {{photos}} · vidéos : {{videos}} · déjà importés : {{imported}} · sélectionnés : {{selected}}",
+      "stays": "Reste sur la carte : {{items}}",
+      "staysProxies": "petites copies proxy des vidéos ({{proxies}})",
+      "staysUnreadable": "dossiers illisibles ({{folders}})",
       "title": "Importer depuis la carte",
       "checkFailed": "Impossible de vérifier quelles photos ont déjà été importées ({{error}}). Toutes les photos sont cochées ; une photo déjà présente sous le même nom dans la destination est tout de même ignorée."
     },

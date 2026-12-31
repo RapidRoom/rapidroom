@@ -1000,6 +1000,9 @@
       "selectNew": "Chỉ mục mới",
       "video": "Video",
       "summary": "Ảnh: {{photos}} · video: {{videos}} · đã nhập: {{imported}} · đang chọn: {{selected}}",
+      "stays": "Vẫn ở lại trên thẻ: {{items}}",
+      "staysProxies": "các bản sao proxy nhỏ của video ({{proxies}})",
+      "staysUnreadable": "các thư mục không đọc được ({{folders}})",
       "title": "Nhập từ thẻ",
       "checkFailed": "Không kiểm tra được ảnh nào đã nhập trước đó ({{error}}). Mọi ảnh đều được đánh dấu chọn; ảnh đã có ở nơi lưu với cùng tên vẫn được bỏ qua."
     },

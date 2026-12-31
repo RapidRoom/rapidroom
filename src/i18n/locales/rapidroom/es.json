@@ -1066,6 +1066,9 @@
       "selectNew": "Solo nuevos",
       "video": "Vídeo",
       "summary": "Fotos: {{photos}} · vídeos: {{videos}} · ya importados: {{imported}} · seleccionados: {{selected}}",
+      "stays": "Se queda en la tarjeta: {{items}}",
+      "staysProxies": "pequeñas copias proxy de los vídeos ({{proxies}})",
+      "staysUnreadable": "carpetas que no se pudieron leer ({{folders}})",
       "title": "Importar desde tarjeta",
       "checkFailed": "No se pudo comprobar qué fotos ya se habían importado ({{error}}). Están todas marcadas; aun así, se omite la foto que ya esté en el destino con el mismo nombre."
     },
@@ -1487,10 +1490,10 @@
   },
   "masks": {
     "types": {
-      "depth": "Profun­didad",
-      "luminance": "Lumi­nancia",
+      "depth": "Profun\u00addidad",
+      "luminance": "Lumi\u00adnancia",
       "polygon": "Polígono",
-      "rectangle": "Rectán­gulo"
+      "rectangle": "Rectán\u00adgulo"
     }
   },
   "printProof": {

@@ -21,9 +21,34 @@ const CAMERA_FOLDERS: [&str; 6] = [
     "AVCHD/BDMV/STREAM",
 ];
 
+/// The top folders in which cameras record, also in formats this app can't read (`XDROOT` and
+/// `CONTENTS` hold the .MXF clips of professional cameras).
+const RECORDING_FOLDERS: [&str; 7] = [
+    "DCIM", "MP_ROOT", "PRIVATE", "M4ROOT", "AVCHD", "XDROOT", "CONTENTS",
+];
+
 /// The folders below `root` in which a camera keeps photos and clips.
 pub(crate) fn camera_folders(root: &Path) -> Vec<PathBuf> {
-    CAMERA_FOLDERS
+    existing(root, &CAMERA_FOLDERS)
+}
+
+/// All folders below `root` that a camera recorded into.
+pub(crate) fn recording_folders(root: &Path) -> Vec<PathBuf> {
+    existing(root, &RECORDING_FOLDERS)
+}
+
+/// Whether `below` (a path below the card's root) is in one of the camera's photo and clip folders.
+pub(crate) fn in_camera_folder(below: &Path) -> bool {
+    let below = below.to_string_lossy().replace('\\', "/").to_lowercase();
+    CAMERA_FOLDERS.iter().any(|folder| {
+        below
+            .strip_prefix(&folder.to_lowercase())
+            .is_some_and(|rest| rest.starts_with('/'))
+    })
+}
+
+fn existing(root: &Path, folders: &[&str]) -> Vec<PathBuf> {
+    folders
         .iter()
         .filter_map(|folder| {
             [root.join(folder), root.join(folder.to_lowercase())]

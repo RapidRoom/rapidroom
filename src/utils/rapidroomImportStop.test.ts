@@ -4,10 +4,13 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 vi.mock('react-toastify', () => ({ toast }));
 vi.mock('i18next', () => ({
-  default: { t: (key: string, values?: Record<string, unknown>) => `${key} ${JSON.stringify(values ?? {})}` },
+  default: {
+    language: 'en',
+    t: (key: string, values?: Record<string, unknown>) => `${key} ${JSON.stringify(values ?? {})}`,
+  },
 }));
 
 import { showTransferSummary } from './fileTransfers';
@@ -45,4 +48,11 @@ describe('showTransferSummary for a stopped card import', () => {
       await act(async () => root.unmount());
     },
   );
+});
+
+it('keeps the summary open when a folder on the card was not read', () => {
+  const summary = { completed: 4, renamed: 0, identicalSkipped: 0, failed: 0, errors: [], created: [] };
+  showTransferSummary(summary, 'import', { proxies: 0, others: [], unreadable: ['DCIM/101MSDCF'] });
+  expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('DCIM/101MSDCF'), { autoClose: false });
+  expect(toast.success).not.toHaveBeenCalled();
 });

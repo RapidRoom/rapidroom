@@ -441,17 +441,29 @@ pub(crate) enum BundleFit {
     Free,
     /// The whole bundle is already there, byte for byte.
     Identical,
+    /// The clip is already there, but not all of its companions (`C0001M01.XML`).
+    LacksCompanions,
     /// Some member name holds a different file.
     Taken,
 }
 
 fn bundle_fit(bundle: &[Member], candidate: &Path) -> BundleFit {
+    let mut lacks_companions = false;
     if occupied(candidate)
-        && bundle
-            .iter()
-            .all(|m| identical(&m.source, &target(m, candidate)).unwrap_or(false))
+        && bundle.iter().all(|m| {
+            let dest = target(m, candidate);
+            if m.clip_companion && !occupied(&dest) {
+                lacks_companions = true;
+                return true;
+            }
+            identical(&m.source, &dest).unwrap_or(false)
+        })
     {
-        return BundleFit::Identical;
+        return if lacks_companions {
+            BundleFit::LacksCompanions
+        } else {
+            BundleFit::Identical
+        };
     }
     // Identical stem sidecars may be shared by a RAW/JPEG pair. A distinct
     // sidecar, including an orphan, reserves that basename.
@@ -639,10 +651,13 @@ fn transfer_with_publish_hook(
     // A concurrently-created destination is handled by the same no-clobber
     // retry as a collision found before staging. Never use exists()+fs::copy.
     loop {
-        match bundle_fit(&bundle, &candidate) {
+        let fit = bundle_fit(&bundle, &candidate);
+        let only_companions = fit == BundleFit::LacksCompanions && !in_place;
+        match fit {
             BundleFit::Identical if !in_place => return Ok(TransferOutcome::Identical),
             BundleFit::Free => {}
-            BundleFit::Identical | BundleFit::Taken => {
+            BundleFit::LacksCompanions if only_companions => {}
+            BundleFit::Identical | BundleFit::LacksCompanions | BundleFit::Taken => {
                 candidate = numbered(destination, index, in_place);
                 index += 1;
                 continue;
@@ -656,6 +671,9 @@ fn transfer_with_publish_hook(
             let mut files = Vec::new();
             for member in &bundle {
                 let dest = target(member, &candidate);
+                if only_companions && occupied(&dest) {
+                    continue;
+                }
                 if member.stem_sidecar && identical(&member.source, &dest)? {
                     files.push(CopiedFile {
                         source: member.source.clone(),
@@ -713,6 +731,9 @@ fn transfer_with_publish_hook(
             }
             #[cfg(unix)]
             fs::File::open(candidate.parent().unwrap())?.sync_all()?;
+            if only_companions {
+                return Ok(Some(TransferOutcome::Identical));
+            }
             Ok(Some(TransferOutcome::Copied {
                 renamed: candidate != destination,
                 files,

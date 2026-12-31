@@ -22,6 +22,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { useProcessStore } from '../../store/useProcessStore';
 import { useCardImportStore, type CardInfo } from '../../store/useCardImportStore';
 import { listen } from '../../hooks/useRapidRoomListeners';
+import { staysOnCardLine } from '../../utils/rapidroom/staysOnCard';
 import {
   DEFAULT_IMPORT_OPTIONS,
   defaultSelection,
@@ -29,7 +30,7 @@ import {
   isInside,
   readPresets,
   savePreset,
-  type CardPhoto,
+  type CardContents,
   type ImportCheck,
   type ImportOptions,
 } from '../../utils/importPresets';
@@ -38,7 +39,7 @@ type Phase = 'listing' | 'checking' | 'ready' | 'error';
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
-const NO_PHOTOS: CardPhoto[] = [];
+const NOTHING: CardContents = { photos: [], stays: { proxies: 0, others: [], unreadable: [] } };
 
 // Ids only grow, also across a reload of the window: the backend remembers the last one stopped.
 let lastCheckId = 0;
@@ -85,8 +86,8 @@ export default function CardImportModal() {
   const [newPresetName, setNewPresetName] = useState('');
   const [options, setOptions] = useState<ImportOptions>(DEFAULT_IMPORT_OPTIONS);
   const [destination, setDestination] = useState('');
-  const [listing, setListing] = useState({ card: '', photos: NO_PHOTOS });
-  const photos = listing.card === cardPath ? listing.photos : NO_PHOTOS;
+  const [listing, setListing] = useState({ card: '', ...NOTHING });
+  const { photos, stays } = listing.card === cardPath ? listing : NOTHING;
   const [checkedCount, setCheckedCount] = useState(0);
   const [checks, setChecks] = useState<ImportCheck[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -97,7 +98,7 @@ export default function CardImportModal() {
   // A new card: start from the first preset, or the library folder unless it is on the card.
   useEffect(() => {
     if (!cardPath) {
-      setListing({ card: '', photos: NO_PHOTOS });
+      setListing({ card: '', ...NOTHING });
       setPhase('listing');
       return;
     }
@@ -106,17 +107,17 @@ export default function CardImportModal() {
     setPresetName(first?.name ?? '');
     setOptions(first ?? DEFAULT_IMPORT_OPTIONS);
     setDestination(first?.destination ?? (current && !isInside(current, cardPath) ? current : ''));
-    setListing({ card: '', photos: NO_PHOTOS });
+    setListing({ card: '', ...NOTHING });
     setChecks([]);
     setSelected(new Set());
     setError('');
     setPhase('listing');
     let cancelled = false;
-    invoke<CardPhoto[]>(Invokes.ListCardPhotos, { root: cardPath })
-      .then((list) => {
+    invoke<CardContents>(Invokes.ListCardPhotos, { root: cardPath })
+      .then((contents) => {
         if (cancelled) return;
-        setListing({ card: cardPath, photos: list });
-        setSelected(new Set(list.map((p) => p.path)));
+        setListing({ card: cardPath, ...contents });
+        setSelected(new Set(contents.photos.map((p) => p.path)));
         setPhase('checking');
       })
       .catch((err) => {
@@ -174,6 +175,7 @@ export default function CardImportModal() {
   }, [cardPath, photos, destination]);
 
   const archived = useMemo(() => new Map(checks.map((c) => [c.path, c.archivedAs])), [checks]);
+  const staysLine = staysOnCardLine(stays);
   const videoCount = photos.filter((p) => p.kind === 'video').length;
   const importedCount = checks.filter((c) => c.archivedAs).length;
   const destinationOnCard = !!cardPath && !!destination && isInside(destination, cardPath);
@@ -216,7 +218,7 @@ export default function CardImportModal() {
     if (!canImport) return;
     const sourcePaths = photos.map((p) => p.path).filter((path) => selected.has(path));
     close();
-    useProcessStore.getState().setImportState({ destination });
+    useProcessStore.getState().setImportState({ destination, stays });
     try {
       await invoke(Invokes.ImportFiles, {
         destinationFolder: destination,
@@ -227,7 +229,7 @@ export default function CardImportModal() {
         skipImported: checks.length === 0,
       });
     } catch (err) {
-      useProcessStore.getState().setImportState({ status: Status.Error, errorMessage: String(err) });
+      useProcessStore.getState().setImportState({ status: Status.Error, errorMessage: String(err), stays: undefined });
       toast.error(t('modals.cardImport.failed', { error: String(err) }));
     }
   };
@@ -416,6 +418,15 @@ export default function CardImportModal() {
                       selected: selected.size,
                     }))}
             </Text>
+            {staysLine && (
+              <Text
+                variant={TextVariants.small}
+                className={`mb-2 break-words ${stays.unreadable.length ? 'text-red-400' : ''}`}
+                data-testid="card-import-stays"
+              >
+                {staysLine}
+              </Text>
+            )}
             {phase === 'ready' && checkError && (
               <Text variant={TextVariants.small} className="mb-2 text-red-400" role="alert">
                 {t('modals.cardImport.checkFailed', { error: checkError })}

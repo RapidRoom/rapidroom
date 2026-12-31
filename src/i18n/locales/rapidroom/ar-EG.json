@@ -993,6 +993,9 @@
       "selectNew": "الجديدة فقط",
       "video": "فيديو",
       "summary": "الصور: {{photos}} · الفيديوهات: {{videos}} · مستوردة بالفعل: {{imported}} · محددة: {{selected}}",
+      "stays": "يبقى على البطاقة: {{items}}",
+      "staysProxies": "نُسخ proxy الصغيرة من الفيديوهات ({{proxies}})",
+      "staysUnreadable": "مجلدات تعذّرت قراءتها ({{folders}})",
       "title": "الاستيراد من البطاقة"
     },
     "copyPaste": {

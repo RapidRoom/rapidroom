@@ -822,7 +822,7 @@
   },
   "masks": {
     "types": {
-      "liquify": "Sıvı­laştırma",
+      "liquify": "Sıvı\u00adlaştırma",
       "polygon": "Çokgen"
     }
   },
@@ -870,6 +870,9 @@
       "selectNew": "Yalnızca yeniler",
       "video": "Video",
       "summary": "Fotoğraf: {{photos}} · video: {{videos}} · zaten içe aktarılmış: {{imported}} · seçili: {{selected}}",
+      "stays": "Kartta kalanlar: {{items}}",
+      "staysProxies": "videoların küçük proxy kopyaları ({{proxies}})",
+      "staysUnreadable": "okunamayan klasörler ({{folders}})",
       "title": "Karttan içe aktar"
     },
     "copyPaste": {
@@ -1419,7 +1422,7 @@
       "main": "V1"
     },
     "transitions": {
-      "zoomBlur": "Yakınlaş­tırma Bulanıklığı"
+      "zoomBlur": "Yakınlaş\u00adtırma Bulanıklığı"
     }
   },
   "windowControls": {
