@@ -422,7 +422,9 @@ pub fn is_image_edited(
     }
 
     let develop_defaults = crate::adjustments::develop_defaults::overlay(source_path);
-    if !develop_defaults.is_empty() && is_default_adjustments(adj, source_path) {
+    if !develop_defaults.is_empty()
+        && crate::render::rapidroom_color_fit::has_only_defaults(adj, source_path)
+    {
         return false;
     }
 

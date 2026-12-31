@@ -2896,3 +2896,43 @@ fn lightroom_uuid_sidecars_list_under_their_source_photo() {
 
 #[path = "rapidroom_outside_change_tests.rs"]
 mod outside_change_tests;
+
+#[cfg(test)]
+mod color_fit {
+    use super::super::paste_adjustments;
+    use crate::app::settings::AppSettings;
+    use crate::metadata::sidecar::ImageMetadata;
+    use crate::render::rapidroom_color_fit::color_fit_version;
+    use serde_json::{Value, json};
+    use std::path::Path;
+
+    fn pasted(target: Value, source: Value) -> Value {
+        let mut metadata = ImageMetadata {
+            adjustments: target,
+            ..Default::default()
+        };
+        let raw = Path::new("/photos/a.ARW");
+        let sidecar = Path::new("/photos/a.ARW.rrdata");
+        paste_adjustments(
+            &mut metadata,
+            &source,
+            (raw, sidecar),
+            None,
+            &AppSettings::default(),
+            None,
+        );
+        metadata.adjustments
+    }
+
+    /// #1172: the picture of a photo must not change through settings of another one.
+    #[test]
+    fn a_paste_never_moves_the_mark_for_strong_colours() {
+        let older = || json!({ "baselineExposure": true, "exposure": 1.0 });
+        let from_new = pasted(older(), json!({ "contrast": 10, "colorFitVersion": 1 }));
+        assert_eq!(from_new["contrast"], 10);
+        assert_eq!(color_fit_version(&from_new), 0);
+        let from_old = pasted(Value::Null, json!({ "contrast": 10, "colorFitVersion": 0 }));
+        assert_eq!(from_old["contrast"], 10);
+        assert_eq!(color_fit_version(&from_old), 1);
+    }
+}

@@ -216,6 +216,8 @@ export function mixAdjustments(
   if (preset.exposure !== undefined && preset.cameraExposureCompensation === undefined) {
     result.cameraExposureCompensation = false;
   }
+  // How too strong colours are made to fit belongs to the photo, not to the look.
+  if ('colorFitVersion' in result) result.colorFitVersion = before.colorFitVersion ?? 0;
   return normalizeLensPolicyVersion(result, preset, before, fraction * 100);
 }
 

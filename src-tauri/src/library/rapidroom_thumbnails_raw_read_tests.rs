@@ -91,13 +91,21 @@ fn a_new_lens_version_keeps_the_thumbnails_of_2_9() {
             "exposure": 0.5,
         })
     };
-    assert_eq!(look_key(look(3)), serde_json::to_vec(&look(2)).unwrap());
-    assert_ne!(look_key(look(1)), look_key(look(2)));
+    assert_eq!(
+        look_key(look(3), raw),
+        serde_json::to_vec(&look(2)).unwrap()
+    );
+    assert_ne!(look_key(look(1), raw), look_key(look(2), raw));
     with_factory_settings(|| {
         let mut shown = unedited_look(None, raw).unwrap();
         if shown["lensCorrectionMode"] == "auto" {
             shown["cameraLensCorrectionVersion"] = serde_json::json!(2);
         }
+        // The camera's own preview is shown, so the new way to fit strong colours changes nothing.
+        assert_eq!(
+            shown.as_object_mut().unwrap().remove("colorFitVersion"),
+            Some(serde_json::json!(1))
+        );
         assert_eq!(
             thumbnail_adjustments(None, raw),
             serde_json::to_vec(&shown).unwrap()

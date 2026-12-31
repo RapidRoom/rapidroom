@@ -13,7 +13,7 @@ import {
 } from '../utils/editorAutosave';
 import { keywordsWritten, libraryMetadataWritesSaved } from '../utils/libraryMetadataWrites';
 import { readAfterPhotoWrites, waitForPhotoWrites } from '../utils/photoWriteQueue';
-import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
+import { createNeutralAdjustments, createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureOpenImage } from '../utils/developDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
 import { markBatchAdjustment, markBatchEdit } from '../utils/autoSyncBatch';
@@ -639,9 +639,7 @@ export function useEditorActions() {
           : null;
       const otherPaths = pathsToReset.filter((path) => path !== active?.path);
       const resetTarget = (image: Parameters<typeof createResetAdjustmentsWithLensDefaults>[0]) =>
-        toNeutral
-          ? Promise.resolve({ ...structuredClone(INITIAL_ADJUSTMENTS), aiPatches: [] })
-          : createResetAdjustmentsWithLensDefaults(image);
+        toNeutral ? createNeutralAdjustments(image!.path) : createResetAdjustmentsWithLensDefaults(image);
       const operations: Promise<void>[] = [];
       if (active) {
         operations.push(

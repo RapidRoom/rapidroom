@@ -812,3 +812,7 @@ pub fn to_sidecar_json(metadata: &ImageMetadata) -> serde_json::Result<Vec<u8>> 
     metadata.serialize(&mut serializer)?;
     Ok(serializer.into_inner())
 }
+
+#[cfg(test)]
+#[path = "rapidroom_history_color_fit_tests.rs"]
+mod color_fit_tests;

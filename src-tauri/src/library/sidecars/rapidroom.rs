@@ -15,6 +15,7 @@ use crate::metadata::xmp::{
     extract_xmp_label, extract_xmp_rating, extract_xmp_tags, is_xmp_sidecar_path,
     merge_xmp_metadata_fields, resolve_xmp_path,
 };
+use crate::render::rapidroom_color_fit::{COLOR_FIT_KEY, mark_unedited};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::Read;
@@ -1472,6 +1473,9 @@ pub(crate) fn paste_adjustments(
             new_map.remove("lensDistortionParams");
         }
         for (k, v) in pasted_map {
+            if k == COLOR_FIT_KEY {
+                continue; // Each photo keeps its own.
+            }
             new_map.insert(k.clone(), v.clone());
         }
     }
@@ -1594,6 +1598,7 @@ pub(crate) fn reset_adjustments_for_path(
             if to_neutral {
                 existing_metadata.adjustments =
                     crate::render::adjustment_utils::neutral_adjustments();
+                mark_unedited(&mut existing_metadata.adjustments, &source_path);
             } else {
                 if existing_metadata.exif.is_none() {
                     existing_metadata.exif = fallback_exif.clone();

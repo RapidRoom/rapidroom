@@ -19,7 +19,7 @@ use crate::metadata::sidecar::{
     self, Gps, ImageFlag, ImageMetadata, Location, get_primary_sidecar_path,
     update_sidecar_recorded,
 };
-use crate::render::adjustment_utils::is_default_adjustments;
+use crate::render::rapidroom_color_fit::has_only_defaults;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -377,12 +377,9 @@ fn wants_develop(
             Some(applied) => applied == adjustments_hash(&metadata.adjustments),
             None => {
                 metadata.adjustments.is_null()
-                    || is_default_adjustments(&metadata.adjustments, source)
+                    || has_only_defaults(&metadata.adjustments, source)
                     || is_old_file
-                        && is_default_adjustments(
-                            &without_old_lens_scale(&metadata.adjustments),
-                            source,
-                        )
+                        && has_only_defaults(&without_old_lens_scale(&metadata.adjustments), source)
             }
         }
 }
