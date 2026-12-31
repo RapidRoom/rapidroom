@@ -177,6 +177,8 @@ fn a_clip_shows_the_picture_the_camera_made_of_it() {
 
 #[test]
 fn damaged_and_other_files_have_no_picture() {
+    // Loads FFmpeg the way the tests of its read errors need it.
+    let _video = crate::video::libav::tests::lock();
     let dir = tempfile::tempdir().unwrap();
     let photo = camera_jpeg(&picture(1200, 800), b"", &[]);
     for (name, bytes) in [
