@@ -5,7 +5,7 @@ use super::*;
 use crate::decode::white_balance::{
     WhiteBalance, adaptation_log_gains, camera_to_working, rgb_to_lms,
 };
-use glam::{Mat3, Vec3};
+use glam::Vec3;
 
 fn table(size: [u32; 3], cell: impl Fn(f32, f32, f32) -> [f32; 3]) -> HsvTable {
     let [hue_div, sat_div, val_div] = size;
@@ -190,7 +190,7 @@ fn a_picked_surface_comes_out_grey() {
         let picked = profile.white_balance_for(&light(AS_SHOT), sample).unwrap();
         let renderer = ProfileRenderer::new(&profile, &light(picked), 0.0).unwrap();
         let gains = Vec3::from_array(adaptation_log_gains(AS_SHOT, picked).map(f32::exp));
-        let balance = rgb_to_lms().inverse() * Mat3::from_diagonal(gains) * rgb_to_lms();
+        let balance = rgb_to_lms().inverse() * glam::Mat3::from_diagonal(gains) * rgb_to_lms();
         let [r, g, b] = renderer.apply((balance * Vec3::from(sample)).to_array());
         assert_close([r, g, b], [g; 3], 4e-3);
     }

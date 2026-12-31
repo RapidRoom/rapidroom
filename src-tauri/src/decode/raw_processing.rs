@@ -545,7 +545,7 @@ fn raw_camera(
         .ok()
         .flatten()
         .and_then(|tags| {
-            let name = tags.get_entry(DngTag::UniqueCameraModel)?;
+            let name = tags.get_entry(rawler::tags::DngTag::UniqueCameraModel)?;
             Some(name.value.as_string()?.trim_end_matches('\0').to_string())
         })
         .unwrap_or_else(|| format!("{} {}", raw_image.clean_make, raw_image.clean_model));
