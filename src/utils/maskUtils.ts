@@ -127,6 +127,7 @@ export const stripAiMaskResults = (masks: Array<MaskContainer>): Array<MaskConta
       const parameters = { ...subMask.parameters, maskDataBase64: null };
       delete parameters.maskScale;
       delete parameters.aiSource;
+      delete parameters.strokes;
       return { ...subMask, parameters };
     }),
   }));

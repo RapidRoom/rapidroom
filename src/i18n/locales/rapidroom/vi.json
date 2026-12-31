@@ -360,6 +360,14 @@
         "name": "Tên",
         "whiteBalanceRelative": "Cân bằng trắng tương đối"
       },
+      "object": {
+        "select": "Chọn",
+        "add": "Thêm",
+        "subtract": "Bớt",
+        "selectHint": "Nhấp vào một đối tượng hoặc kéo một khung quanh nó. Giữ Shift và kéo để thêm vào vùng chọn, giữ Alt và kéo để bớt đi.",
+        "addHint": "Tô lên phần còn thiếu. Giữ Alt để bớt đi.",
+        "subtractHint": "Tô lên phần thừa. Giữ Alt để thêm vào."
+      },
       "polygon": {
         "drawHint": "Nhấp để thêm đỉnh. Nhấp vào đỉnh đầu tiên để đóng hình. Backspace xóa đỉnh cuối cùng.",
         "editHint": "Kéo một đỉnh để di chuyển. Nhấp vào đường viền để thêm đỉnh; để xóa, chọn đỉnh rồi nhấn Delete hoặc nhấp chuột phải vào đỉnh."

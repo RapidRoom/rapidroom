@@ -378,6 +378,15 @@ fn parameters_schema(kind: &str) -> Value {
             );
         }
     }
+    if kind == "ai-subject" {
+        p.insert(
+            "strokes".into(),
+            json!({"type":"array","maxItems":64,"description":"Strokes that corrected the stored mask, in original-image pixels; written by the app. They are in the mask already; the next correction in the app takes them as hints.",
+                "items":{"type":"object","properties":{"tool":{"type":"string","enum":["brush","eraser"]},"brushSize":{"type":"number","minimum":0},
+                    "points":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"}},"required":["x","y"],"additionalProperties":false}}},
+                    "required":["tool","brushSize","points"],"additionalProperties":false}}),
+        );
+    }
     match kind {
         "ai-depth" => {
             for key in ["minDepth", "maxDepth", "minFade", "maxFade"] {
@@ -935,6 +944,9 @@ mod tests {
                     }
                     "lines" => {
                         json!([{"tool":"brush","brushSize":20,"feather":0.5,"points":[{"x":20,"y":20}]}])
+                    }
+                    "strokes" => {
+                        json!([{"tool":"eraser","brushSize":20,"points":[{"x":20,"y":20}]}])
                     }
                     "maskDataBase64" | "mask_data_base64" => json!(bitmap),
                     "aiSource" => json!("0123456789abcdef0123456789abcdef"),

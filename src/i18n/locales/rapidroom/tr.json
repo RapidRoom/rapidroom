@@ -390,6 +390,14 @@
         "name": "Ad",
         "whiteBalanceRelative": "Göreli Beyaz Dengesi"
       },
+      "object": {
+        "select": "Seç",
+        "add": "Ekle",
+        "subtract": "Çıkar",
+        "selectHint": "Bir nesneye tıklayın veya çevresine bir kutu çizin. Shift ile sürüklemek seçime ekler, Alt ile sürüklemek seçimden çıkarır.",
+        "addHint": "Eksik kalan yeri boyayın. Çıkarmak için Alt tuşunu basılı tutun.",
+        "subtractHint": "Fazla olan yeri boyayın. Eklemek için Alt tuşunu basılı tutun."
+      },
       "polygon": {
         "drawHint": "Nokta eklemek için tıklayın. Şekli kapatmak için ilk noktaya tıklayın. Backspace son noktayı siler.",
         "editHint": "Taşımak için bir noktayı sürükleyin. Nokta eklemek için dış çizgiye tıklayın; bir noktayı kaldırmak için seçip Delete tuşuna basın veya sağ tıklayın."

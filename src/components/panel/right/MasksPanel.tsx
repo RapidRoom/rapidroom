@@ -66,6 +66,7 @@ import { DepthRangePicker } from '../../adjustments/DepthRangePicker';
 import DepthScope from '../../adjustments/depthScope/DepthScope';
 import AdjustmentSectionsSubMenu from './AdjustmentSectionsSubMenu';
 import FacePartsIllustration from './FacePartsIllustration';
+import ObjectMaskTools from './rapidroom/ObjectMaskTools';
 
 import {
   type SubMaskConfig,
@@ -2528,6 +2529,8 @@ function SettingsPanel({
                   onDragStateChange={onShapeDragStateChange}
                 />
               )}
+
+              {activeSubMask.type === Mask.AiSubject && <ObjectMaskTools onDragStateChange={onDragStateChange} />}
 
               {BRUSH_MODES.includes(activeSubMask.type) && (
                 <BrushMode subMask={activeSubMask} updateSubMask={updateSubMask} />

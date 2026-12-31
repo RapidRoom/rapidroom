@@ -376,6 +376,14 @@
         "name": "Nombre",
         "whiteBalanceRelative": "Balance de blancos relativo"
       },
+      "object": {
+        "select": "Seleccionar",
+        "add": "Añadir",
+        "subtract": "Restar",
+        "selectHint": "Haz clic en un objeto o arrastra un recuadro a su alrededor. Mayús y arrastrar añade a la selección; Alt y arrastrar quita.",
+        "addHint": "Pinta sobre lo que falta. Mantén pulsada Alt para quitar.",
+        "subtractHint": "Pinta sobre lo que sobra. Mantén pulsada Alt para añadir."
+      },
       "polygon": {
         "drawHint": "Haz clic para añadir vértices. Haz clic en el primer vértice para cerrar la forma. Retroceso elimina el último vértice.",
         "editHint": "Arrastra un vértice para moverlo. Haz clic en el contorno para añadir uno; selecciona uno y pulsa Supr, o haz clic derecho sobre él, para eliminarlo."

@@ -38,6 +38,7 @@ import {
 } from '../utils/referenceView';
 import { getCroppedDimensions } from '../utils/cropUtils';
 import { getDevicePixelRatio } from '../utils/displayScale';
+import { adoptPendingStrokes, undoPendingStroke } from '../utils/rapidroom/objectStrokes';
 import type { SubjectBox } from '../utils/maskUtils';
 import type { StyleStack } from '../utils/styleStack';
 
@@ -634,6 +635,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   undo: () => {
     debouncedSetHistory.flush();
+    if (undoPendingStroke(get().history[historyTarget(get())])) return;
     showHistoryEntry(historyTarget(get()) - 1);
   },
 
@@ -661,6 +663,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         : {}),
     }));
     resettingHistory = false;
+    adoptPendingStrokes(historyPath, get().history, initialState);
   },
 
   stashHistory: () => {

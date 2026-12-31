@@ -154,6 +154,40 @@ fn generate_ai_bitmap(
     Some(transform_full_mask(mask, tf, false, remap.as_ref()))
 }
 
+/// The stored mask in the pixels of the photo as the model sees it, `size` large: not rotated or
+/// flipped, but following a lens or perspective correction that was changed since.
+pub(crate) fn stored_mask(params_value: &Value, size: (u32, u32)) -> Option<GrayImage> {
+    let data_url = crate::ai::jobs::mask_data(params_value)?;
+    let (map, remap) = load_ai_map(params_value, data_url, None, false)?;
+    let AiMap::Mask(mask) = &*map else {
+        return None;
+    };
+    let dims = mask.dimensions();
+    let mask = match &remap {
+        None => mask.clone(),
+        Some(_) => transform_full_mask(
+            mask,
+            &TransformParams {
+                rotation: 0.0,
+                flip_horizontal: false,
+                flip_vertical: false,
+                orientation_steps: 0,
+                width: dims.0,
+                height: dims.1,
+                scale: 1.0,
+                crop_offset: (0.0, 0.0),
+            },
+            false,
+            remap.as_ref(),
+        ),
+    };
+    Some(if dims == size {
+        mask
+    } else {
+        image::imageops::resize(&mask, size.0, size.1, image::imageops::FilterType::Triangle)
+    })
+}
+
 #[cfg(test)]
 fn generate_ai_bitmap_from_full_mask(
     full_mask_image: &GrayImage,

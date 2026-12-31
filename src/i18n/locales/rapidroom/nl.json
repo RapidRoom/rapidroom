@@ -372,6 +372,14 @@
         "name": "Naam",
         "whiteBalanceRelative": "Relatieve witbalans"
       },
+      "object": {
+        "select": "Selecteren",
+        "add": "Toevoegen",
+        "subtract": "Verwijderen",
+        "selectHint": "Klik op een object of sleep er een kader omheen. Slepen met Shift voegt toe aan de selectie, slepen met Alt haalt weg.",
+        "addHint": "Schilder over wat ontbreekt. Houd Alt ingedrukt om weg te halen.",
+        "subtractHint": "Schilder over wat er niet bij hoort. Houd Alt ingedrukt om toe te voegen."
+      },
       "polygon": {
         "drawHint": "Klik om hoekpunten toe te voegen. Klik op het eerste hoekpunt om de vorm te sluiten. Backspace verwijdert het laatste hoekpunt.",
         "editHint": "Sleep een hoekpunt om het te verplaatsen. Klik op de omtrek om een hoekpunt toe te voegen; selecteer er een en druk op Delete, of klik er met de rechtermuisknop op, om het te verwijderen."

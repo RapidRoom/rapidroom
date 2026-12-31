@@ -67,6 +67,7 @@ import {
   useMaskFrameRevision,
   useMaskFrameTime,
   useProgramCanvas,
+  useVideoKind,
   useVideoPlaying,
 } from '../../store/videoIntegration';
 import ViewerModePill from '../video/ViewerModePill';
@@ -288,7 +289,7 @@ export default function Editor({
 
   const isAndroid = osPlatform === 'android';
 
-  const { handleGenerateAiMask, handleStampSource } = useAiMasking();
+  const { handleGenerateAiMask, handleCorrectObjectMask, handleStampSource } = useAiMasking();
   const { setAdjustments, toggleCompare, selectCompareMode, handleZoomChange } = useEditorActions();
 
   const [crop, setCrop] = useState<Crop | null>(null);
@@ -570,6 +571,7 @@ export default function Editor({
   const isExporting = activePanel === Panel.Export;
   useMaskAnchoring(isMasking, isAiEditing);
   const isVideoPlaying = useVideoPlaying();
+  const isPhoto = useVideoKind() === 'none';
   const activeMaskContainer = isMasking
     ? adjustments.masks?.find((c: MaskContainer) => c.id === activeMaskContainerId)
     : isAiEditing
@@ -1044,9 +1046,11 @@ export default function Editor({
         activeSubMask?.type === Mask.Clone ||
         activeSubMask?.type === Mask.Heal ||
         activeSubMask?.type === Mask.Liquify ||
-        activeSubMask?.type === Mask.Retouch)
+        activeSubMask?.type === Mask.Retouch ||
+        // Shift paints on an object mask instead of straightening the photo.
+        (isMasking && isPhoto && activeSubMask?.type === Mask.AiSubject))
     );
-  }, [isMasking, isAiEditing, activeSubMask?.type]);
+  }, [isMasking, isAiEditing, isPhoto, activeSubMask?.type]);
 
   const isPanningDisabled =
     isMaskHovered ||
@@ -3097,6 +3101,7 @@ export default function Editor({
               isRotationActive={isRotationActive}
               maskOverlay={maskOverlay}
               onGenerateAiMask={handleGenerateAiMask}
+              {...(isPhoto && { onCorrectObjectMask: handleCorrectObjectMask })}
               onSelectAiPatchContainer={handleSelectAiPatchContainer}
               onSelectMaskContainer={handleSelectMaskContainer}
               onLiveMaskPreview={handleLiveMaskPreview}

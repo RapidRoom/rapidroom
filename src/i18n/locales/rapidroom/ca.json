@@ -370,6 +370,14 @@
         "name": "Nom",
         "whiteBalanceRelative": "Balanç de blancs relatiu"
       },
+      "object": {
+        "select": "Selecciona",
+        "add": "Afegeix",
+        "subtract": "Resta",
+        "selectHint": "Fes clic en un objecte o arrossega un requadre al seu voltant. Maj i arrossegar afegeix a la selecció; Alt i arrossegar en treu.",
+        "addHint": "Pinta sobre el que falta. Mantén premuda Alt per treure.",
+        "subtractHint": "Pinta sobre el que hi sobra. Mantén premuda Alt per afegir."
+      },
       "polygon": {
         "drawHint": "Fes clic per afegir vèrtexs. Fes clic al primer vèrtex per tancar la forma. Retrocés elimina l'últim vèrtex.",
         "editHint": "Arrossega un vèrtex per moure'l. Fes clic al contorn per afegir-ne un; selecciona'n un i prem Supr, o fes-hi clic amb el botó dret, per eliminar-lo."

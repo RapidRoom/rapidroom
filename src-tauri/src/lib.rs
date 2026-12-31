@@ -748,6 +748,7 @@ pub fn run() {
             app::settings::get_display_status,
             ai::commands::generate_ai_subject_mask,
             ai::commands::precompute_ai_subject_mask,
+            ai::rapidroom_object_commands::correct_ai_object_mask,
             ai::commands::generate_ai_foreground_mask,
             ai::commands::generate_ai_sky_mask,
             ai::commands::generate_ai_text_mask,

@@ -372,6 +372,14 @@
         "name": "Namn",
         "whiteBalanceRelative": "Relativ vitbalans"
       },
+      "object": {
+        "select": "Markera",
+        "add": "Lägg till",
+        "subtract": "Ta bort",
+        "selectHint": "Klicka på ett objekt eller dra en ram runt det. Skift och dra lägger till i markeringen, Alt och dra tar bort.",
+        "addHint": "Måla över det som saknas. Håll ned Alt för att ta bort.",
+        "subtractHint": "Måla över det som inte hör dit. Håll ned Alt för att lägga till."
+      },
       "polygon": {
         "drawHint": "Klicka för att lägga till hörn. Klicka på det första hörnet för att stänga formen. Backsteg tar bort det senaste hörnet.",
         "editHint": "Dra ett hörn för att flytta det. Klicka på konturen för att lägga till ett hörn; markera ett och tryck på Delete, eller högerklicka på det, för att ta bort det."

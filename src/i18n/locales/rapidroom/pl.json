@@ -379,6 +379,14 @@
         "name": "Nazwa",
         "whiteBalanceRelative": "Względny balans bieli"
       },
+      "object": {
+        "select": "Zaznacz",
+        "add": "Dodaj",
+        "subtract": "Odejmij",
+        "selectHint": "Kliknij obiekt lub przeciągnij ramkę wokół niego. Przeciąganie z Shift dodaje do zaznaczenia, z Alt – usuwa z niego.",
+        "addHint": "Zamaluj to, czego brakuje. Przytrzymaj Alt, aby usuwać.",
+        "subtractHint": "Zamaluj to, co zbędne. Przytrzymaj Alt, aby dodawać."
+      },
       "polygon": {
         "drawHint": "Kliknij, aby dodać wierzchołki. Kliknij pierwszy wierzchołek, aby zamknąć kształt. Backspace usuwa ostatni wierzchołek.",
         "editHint": "Przeciągnij wierzchołek, aby go przesunąć. Kliknij kontur, aby dodać wierzchołek; aby go usunąć, zaznacz go i naciśnij Delete lub kliknij go prawym przyciskiem myszy."
