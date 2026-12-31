@@ -22,6 +22,8 @@ import { sendBatchEdit, startBatchEdit } from './batchEdits';
 import { moveWithEdits } from './moveWithEdits';
 import { DEFAULT_RENAME_OPTIONS } from '../batchRename';
 import { renamePhotos } from './renameSteps';
+import { waitForAppliedPresetWrites } from '../appliedPreset';
+import { commitPresetApplication, preparePresetApplication } from '../presetApplication';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock('i18next', () => ({
@@ -343,6 +345,70 @@ it('does not send an imported recipe of the open photo to the others', async () 
   await edit({ contrast: 10 });
   expect(exposures()).toEqual([3, 1, 2]);
   expect(disk[b].contrast).toBe(10);
+});
+
+it('a Style and its Amount go to the other photos as in the Editor, on their own edits', async () => {
+  const style = { id: 'look', name: 'Look', adjustments: { contrast: 40 } };
+  const lists: Record<string, unknown> = {};
+  mockCommand('read_batch_style_photo', (args) => ({
+    saved: JSON.stringify(disk[args!.path as string]),
+    adjustments: disk[args!.path as string],
+    record: lists[args!.path as string] ?? null,
+    pasted: null,
+    size: null,
+    cameraModel: null,
+  }));
+  mockCommand('write_batch_style_photos', (args) => {
+    const edits = args!.edits as { path: string; next: string }[];
+    for (const { path, next } of edits) {
+      disk[path] = JSON.parse(next).adjustments;
+      lists[path] = JSON.parse(next).appliedPreset;
+    }
+    return { succeeded: edits.map(({ path }) => path), failed: [] };
+  });
+  mockCommand('queue_ai_jobs', () => undefined);
+  mockCommand('save_applied_preset', () => undefined);
+  mockCommand('load_applied_preset', () => null);
+  const include = (includedAdjustments: string[]) =>
+    act(async () =>
+      useSettingsStore.setState({
+        appSettings: { copyPasteSettings: { autoSync: true, includedAdjustments } } as unknown as AppSettings,
+      }),
+    );
+  const apply = async (amount: number) => {
+    await act(async () =>
+      commitPresetApplication(preparePresetApplication(style, amount), (adjustments) => {
+        debouncedSetHistory(adjustments);
+        editor().setEditor({ adjustments });
+      }),
+    );
+    await wait(1000);
+  };
+  disk[b].contrast = 10;
+  await include(['contrast', 'appliedStyles']);
+  // The record's checksum takes real time, which the fake timers do not wait for.
+  const expectContrast = (values: number[]) =>
+    act(() =>
+      vi.waitFor(() => expect([a, b, c].map((path) => disk[path].contrast)).toEqual(values), { timeout: 4000 }),
+    );
+  await apply(50);
+  await expectContrast([20, 25, 20]);
+  await apply(100);
+  await expectContrast([40, 40, 40]);
+  expect(lists[b]).toMatchObject({ stack: { base: { contrast: 10 }, entries: [{ presetId: 'look', amount: 100 }] } });
+  expect([disk[b].exposure, disk[c].exposure]).toEqual([1, 2]);
+  expect(commands('apply_adjustments_to_paths')).toHaveLength(0);
+
+  await include(['contrast']);
+  await apply(50);
+  expect(commands('apply_adjustments_to_paths').at(-1)?.[1]).toMatchObject({
+    adjustments: { contrast: 20 },
+    dropsStyles: true,
+  });
+  // The next tests wait for the saves of all photos.
+  const saved = vi.fn();
+  void waitForAppliedPresetWrites().then(saved);
+  await act(() => vi.waitFor(() => expect(saved).toHaveBeenCalled()));
 });
 
 it('a system clock that is set back does not hold up the undo', async () => {

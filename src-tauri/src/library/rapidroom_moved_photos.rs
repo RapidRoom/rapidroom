@@ -3,7 +3,8 @@
 
 use crate::library::rapidroom_file_actions::begin_photo;
 use crate::library::sidecars::parse_virtual_path;
-use std::collections::HashMap;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -21,8 +22,31 @@ pub(crate) fn note(moved: &[(PathBuf, PathBuf)]) {
     }
 }
 
+/// Where a path is after one rename or move, of itself or of a folder around it.
+fn after(moved: &HashMap<PathBuf, PathBuf>, path: PathBuf) -> PathBuf {
+    let found = path
+        .ancestors()
+        .find_map(|part| moved.get_key_value(part))
+        .map(|(from, to)| match path.strip_prefix(from) {
+            Ok(rest) if rest != Path::new("") => to.join(rest),
+            _ => to.clone(),
+        });
+    found.unwrap_or(path)
+}
+
+/// The folders that photos came to in this session, where they are now.
+pub(crate) fn folders() -> HashSet<PathBuf> {
+    let mut folders = HashSet::new();
+    for moved in moves().iter() {
+        folders = folders.into_iter().map(|path| after(moved, path)).collect();
+        let places = moved.values().filter_map(|path| path.parent());
+        folders.extend(places.map(Path::to_path_buf));
+    }
+    folders
+}
+
 /// The moment at which a job got its paths.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Since(usize);
 
 pub(crate) fn now() -> Since {
@@ -37,13 +61,7 @@ impl Since {
         };
         let mut now = PathBuf::from(file);
         for moved in &moves()[self.0..] {
-            let found = now.ancestors().find_map(|part| moved.get_key_value(part));
-            if let Some((from, to)) = found {
-                now = match now.strip_prefix(from) {
-                    Ok(rest) if rest != Path::new("") => to.join(rest),
-                    _ => to.clone(),
-                };
-            }
+            now = after(moved, now);
         }
         let now = now.to_string_lossy();
         copy.map_or_else(|| now.to_string(), |copy| format!("{now}?vc={copy}"))

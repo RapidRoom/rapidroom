@@ -130,7 +130,10 @@
       "importLightroom": "استيراد كتالوج Lightroom…",
       "lightroomCatalog": "كتالوج Lightroom",
       "relinkLightroom": "إعادة ربط مجلدات Lightroom…",
-      "selectLightroomCatalog": "تحديد كتالوج Lightroom"
+      "selectLightroomCatalog": "تحديد كتالوج Lightroom",
+      "confirmDeleteAlbum": "تأكيد حذف الألبوم",
+      "confirmDeleteGroupEmpty": "تأكيد حذف مجموعة الألبومات",
+      "confirmDeleteGroupNested": "تأكيد حذف المجموعة وجميع الألبومات المتداخلة فيها"
     },
     "dialogs": {
       "importXmpAdjustmentsTitle": "استيراد تعديلات XMP",
@@ -138,7 +141,8 @@
     },
     "editor": {
       "exportInstagram": "تصدير إلى Instagram",
-      "importXmpAdjustments": "استيراد تعديلات XMP"
+      "importXmpAdjustments": "استيراد تعديلات XMP",
+      "tagging": "الوسم"
     },
     "folders": {
       "importMatchingXmpSidecars": "استيراد تعديلات XMP",
@@ -173,7 +177,13 @@
       "importedXmpAdjustments": "استُوردت تعديلات XMP.",
       "importingMatchingXmpSidecars": "جارٍ استيراد ملفات XMP المرافقة المطابقة…",
       "noMatchingXmpSidecars": "لم يُعثر على ملفات XMP مرافقة مطابقة.",
-      "unchangedMatchingXmpSidecars": "ملفات XMP المرافقة المطابقة التي تُخطيت لعدم وجود تغييرات قابلة للاستيراد: {{count}}."
+      "unchangedMatchingXmpSidecars": "ملفات XMP المرافقة المطابقة التي تُخطيت لعدم وجود تغييرات قابلة للاستيراد: {{count}}.",
+      "failedChangeIcon": "تعذّر تغيير الأيقونة: {{err}}",
+      "failedDelete": "تعذّر الحذف: {{err}}",
+      "failedMove": "تعذّر نقل الملفات: {{err}}",
+      "failedMoveError": "تعذّر النقل: {{err}}",
+      "failedMoveInvalid": "تعذّر النقل: لم يُعثر على المجموعة الهدف أو أنها غير صالحة.",
+      "failedRemoveImages": "تعذّرت إزالة الصور: {{err}}"
     },
     "xmpImportReport": {
       "alreadyAppliedPhoto": "تُخطيت إعدادات التطوير: حزمة XMP الخاصة بالصورة تصنّفها على أنها AlreadyApplied (مطبّقة بالفعل). تعديلات RapidRoom الحالية محفوظة.",
@@ -261,7 +271,7 @@
   "dateMoves": {
     "action": "نقل إلى مجلد تاريخها…",
     "close": "إغلاق",
-    "confirm": "نقل الصور",
+    "confirm": "نقل",
     "failed": "تعذّر نقل الصور إلى مجلدات تواريخها: {{error}}",
     "foldersToCreate": "المجلدات التي ستُنشأ:",
     "moved": "نُقلت {{count}} صورة إلى مجلدات تواريخها.",
@@ -380,7 +390,27 @@
       },
       "params": {
         "intensity": "الشدة",
-        "pressure": "الضغط"
+        "pressure": "الضغط",
+        "centerX": "المركز X",
+        "centerY": "المركز Y",
+        "radiusX": "نصف القطر X",
+        "radiusY": "نصف القطر Y",
+        "startX": "البداية X",
+        "startY": "البداية Y",
+        "endX": "النهاية X",
+        "endY": "النهاية Y",
+        "range": "النطاق",
+        "lines": "الخطوط",
+        "targetX": "الهدف X",
+        "targetY": "الهدف Y",
+        "minDepth": "أدنى عمق",
+        "maxDepth": "أقصى عمق",
+        "minFade": "أدنى تلاشٍ",
+        "maxFade": "أقصى تلاشٍ",
+        "visible": "مرئي",
+        "invert": "عكس",
+        "name": "الاسم",
+        "whiteBalanceRelative": "توازن الأبيض النسبي"
       },
       "polygon": {
         "drawHint": "انقر لإضافة نقاط. انقر على النقطة الأولى لإغلاق الشكل. يزيل Backspace آخر نقطة.",
@@ -402,10 +432,14 @@
       }
     },
     "changeSkippedLoading": "ما زالت الصورة قيد الفتح، لذلك لم يتغير شيء. حاول مرة أخرى بعد تحميلها.",
+    "copySkippedChanged": "تغيّرت الصورة أثناء نسخ تعديلاتها. انسخها مرة أخرى.",
+    "copyTooLong": "استغرق النسخ وقتًا طويلاً فتم إيقافه. انسخ والصق مرة أخرى.",
+    "stillCopying": "ما زال النسخ جاريًا…",
     "pasteSkippedLoading": "لم يُلصق في الصورة التي ما زالت قيد الفتح. الصق مرة أخرى بعد تحميلها.",
     "presets": {
       "applied": "الإعداد المسبق المطبَّق",
       "appliedFolder": "مطبَّق",
+      "appliedStyles": "الأنماط المطبَّقة",
       "bakedIn": "مدمج في التعديل",
       "bakedInNotice": "طُبِّق سابقًا ودُمج في التعديل. إزالته تُبقي التعديل.",
       "compatibleOnly": "المتوافقة فقط",
@@ -413,7 +447,10 @@
       "lightroomXmp": "تصدير Lightroom XMP…",
       "newXmp": "حفظ إعداد XMP مسبق جديد (Ctrl+Shift+N)",
       "recentFolder": "المستخدمة مؤخرًا",
+      "removeNumberedStyle": "إزالة النمط {{number}}: {{name}}",
+      "removeStyle": "إزالة {{name}}",
       "search": "البحث في الإعدادات المسبقة أو المجموعات",
+      "stylesNotSaved": "تعذّر حفظ الأنماط المطبَّقة.",
       "title": "القوالب",
       "tooltips": {
         "favorite": "إضافة إلى المفضلة",
@@ -445,7 +482,7 @@
       "windowTitle": "عارض RapidRoom"
     },
     "toasts": {
-      "embeddedPreview": "تعذّر على RapidRoom فك ترميز ملف RAW هذا، لذلك تعرض المعاينة بصيغة JPEG المضمّنة في الكاميرا وتعدّلها. توقّع جودة أقل ومرونة تعديل أقل مقارنةً بملف RAW الحقيقي."
+      "embeddedPreview": "تعذّر على RapidRoom فك ترميز ملف RAW هذا، لذلك تعرض وتعدّل معاينة JPEG التي ضمّنتها الكاميرا في الملف. توقّع جودة أقل ومرونة تعديل أقل مقارنةً بملف RAW الحقيقي."
     }
   },
   "errorBoundary": {
@@ -535,6 +572,33 @@
     "confirmDelete": "هل تريد حذف هذه اللقطة المسماة؟ ستُزال حالتها المحفوظة.",
     "delete": "حذف اللقطة",
     "initial": "الحالة الأولية",
+    "labels": {
+      "addMask": "إضافة قناع: {{name}}",
+      "addPart": "إضافة {{name}}",
+      "adjustment": "تعديل",
+      "cropCleared": "أُلغي الاقتصاص",
+      "deleteMask": "حذف القناع: {{name}}",
+      "maskArea": "منطقة القناع",
+      "more": "(+{{number}} أخرى)",
+      "off": "{{name}}: إيقاف",
+      "on": "{{name}}: تشغيل",
+      "removePart": "إزالة مكوّن",
+      "aiAuto": "AI: التعديلات التلقائية",
+      "aiBackground": "AI: تمت إضافة النتيجة",
+      "aiReset": "AI: إعادة تعيين التعديلات",
+      "autoLensLibrary": "التصحيح التلقائي للعدسة (المكتبة)",
+      "cameraExposureCompensation": "تعويض تعريض الكاميرا",
+      "editedOutside": "تم التحرير خارج السجل",
+      "lightroomDevelop": "Lightroom: تطوير",
+      "pasteSyncLibrary": "لصق / مزامنة (المكتبة)",
+      "redoLibrary": "إعادة (المكتبة)",
+      "resetLibrary": "إعادة تعيين التعديلات (المكتبة)",
+      "toolVisibility": "رؤية الأدوات",
+      "undoLibrary": "تراجع (المكتبة)",
+      "aiMasks": "AI: الأقنعة: {{name}}",
+      "aiGenerateMap": "AI: إنشاء خريطة {{name}}",
+      "aiGenerateMask": "AI: إنشاء قناع {{name}}"
+    },
     "rename": "إعادة تسمية اللقطة",
     "save": "حفظ",
     "selectPhoto": "افتح صورة في المحرر لعرض سجلها.",
@@ -566,6 +630,7 @@
   "library": {
     "keywordListUnreadable": "تعذّرت قراءة قائمة الوسوم {{file}}. إلى أن يتم إصلاحها، لا يمكن تعديل الوسوم، ولا تُكتب الوسوم في الملفات المصدَّرة، ولا تُحدَّث ملفات .xmp. إزالة الملف تجعل كل الوسوم الخاصة عامة.",
     "keywordPhotosSkipped": "صور لا تزال تحمل الوسم القديم «{{name}}»: {{photos}}. تعذّر تغييرها أو أن وحدة التخزين الخاصة بها غير متصلة. يحتفظ الوسم القديم بإعداداته. وصّل وحدة التخزين، ثم ادمج الوسم القديم في الجديد أو احذفه.",
+    "keywordUndoSkipped": "صور لم يغيّرها التراجع الخاص بالوسم «{{name}}»: {{photos}}. تعذّر تغييرها أو أن وحدة التخزين الخاصة بها غير متصلة.",
     "aiTaggingFolderUnreadable": "الوسم بالذكاء الاصطناعي لم يتمكن من قراءة مجلد: {{error}}",
     "thumbnailCacheFailed": "تعذّر حفظ الصور المصغرة: {{error}}",
     "settingsSaveFailed": "تعذّر حفظ الإعدادات: {{error}}",
@@ -642,7 +707,8 @@
     },
     "jobs": {
       "kinds": {
-        "searchIndex": "فهرس البحث"
+        "searchIndex": "فهرس البحث",
+        "aiTagging": "الوسم بالذكاء الاصطناعي"
       }
     },
     "offline": {
@@ -807,6 +873,12 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_zero": "{{message}} (لا صور مفقودة)",
+        "leftOut_one": "{{message}} (صورة واحدة لم تعد موجودة)",
+        "leftOut_two": "{{message}} ({{count}} صورتان لم تعودا موجودتين)",
+        "leftOut_few": "{{message}} ({{count}} صور لم تعد موجودة)",
+        "leftOut_many": "{{message}} ({{count}} صورةً لم تعد موجودة)",
+        "leftOut_other": "{{message}} ({{count}} صورة لم تعد موجودة)",
         "photosGone": "{{action}}: الصور اتنقلت أو اتمسحت",
         "stuck": "لا يمكن التراجع الآن عن: {{action}}",
         "skip": "تخطي هذه الخطوة",
@@ -878,6 +950,18 @@
     }
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "اقفل برضه (الملفات اللي ما خلصتش مش هتكون موجودة)",
+      "denoising": "لسه بيتم تقليل تشويش الصور. الصور اللي ما خلصتش مش هتكون موجودة لو قفلت دلوقتي. تقفل برضه؟",
+      "exporting": "لسه فيه تصدير شغال. الملفات اللي ما خلصتش مش هتكون موجودة لو قفلت دلوقتي. تقفل برضه؟",
+      "title": "فيه ملفات لسه ما خلصتش"
+    },
+    "unsavedClose": {
+      "closeAnyway": "اقفل برضه (التعديلات غير المحفوظة هتضيع)",
+      "failed": "ماقدرناش نحفظ آخر تعديلاتك على الصور. دوس «إلغاء» عشان البرنامج يفضل مفتوح وتحاول تحفظ تاني، أو اقفل برضه (التعديلات غير المحفوظة هتضيع).",
+      "saving": "لسه بيتم حفظ آخر تعديلاتك على الصور، وممكن ما تتحفظش لو قفلت دلوقتي. تقفل برضه؟",
+      "title": "تعديلات غير محفوظة"
+    },
     "cardImport": {
       "alreadyImported": "مستوردة",
       "alreadyImportedTooltip": "مستوردة بالفعل باسم {{path}}",
@@ -911,7 +995,9 @@
       "title": "الاستيراد من البطاقة"
     },
     "copyPaste": {
+      "appliedStylesHint": "تجلب الأنماط كل إعداداتها، حتى من المجموعات المتوقفة.",
       "groups": {
+        "appliedStyles": "الأنماط ومقاديرها",
         "defringe": "إزالة الهالات اللونية",
         "exposureToneMapper": "التعريض ومخطط الدرجات",
         "tone": "الدرجة اللونية"
@@ -1138,16 +1224,28 @@
       "undoLast_two": "التراجع عن آخر إعادة تسمية ({{count}} صورتان)",
       "undoLast_zero": "التراجع عن آخر إعادة تسمية (لا صور)",
       "undone": "تم التراجع عن إعادة التسمية"
+    },
+    "hdr": {
+      "deghost": "إزالة الأشباح",
+      "deghostOff": "إيقاف",
+      "deghostLow": "منخفضة",
+      "deghostMedium": "متوسطة",
+      "deghostHigh": "مرتفعة",
+      "showGhosts": "إظهار مناطق الأشباح",
+      "showGhostsHint": "يحدد اللون الأحمر المواضع التي تؤخذ فيها الأشياء المتحركة من صور أقل."
+    },
+    "culling": {
+      "done": "تم"
     }
   },
   "permanentDelete": {
     "confirm": "حذف نهائيًا",
     "files": {
-      "local": "تعذّر على سلة مهملات النظام استقبال {{items}} من العناصر: {{error}}\n\nهل تريد الحذف نهائيًا؟ لا يمكن التراجع عن هذا.",
+      "local": "تعذّر على سلة مهملات النظام استقبال {{items}} من العناصر.\n\nهل تريد الحذف نهائيًا؟ لا يمكن التراجع عن هذا.",
       "network": "هذا على مشاركة شبكية بلا سلة مهملات ({{items}} من العناصر). هل تريد الحذف نهائيًا؟ لا يمكن التراجع عن هذا."
     },
     "folder": {
-      "local": "تعذّر على سلة مهملات النظام استقبال هذا المجلد: {{error}}\n\nهل تريد حذفه نهائيًا؟ لا يمكن التراجع عن هذا.",
+      "local": "تعذّر على سلة مهملات النظام استقبال هذا المجلد.\n\nهل تريد حذفه نهائيًا؟ لا يمكن التراجع عن هذا.",
       "network": "هذا المجلد على مشاركة شبكية بلا سلة مهملات. هل تريد حذفه نهائيًا؟ لا يمكن التراجع عن هذا."
     },
     "kept_few": "أُبقيت {{count}} عناصر تعذّر نقلها إلى سلة المهملات.",
@@ -1359,7 +1457,9 @@
       "clearAiTagsDesc": "سيزيل هذا جميع الوسوم التي أنشأها الذكاء الاصطناعي من ملفات ‎.rrdata في كل المجلدات الجذرية النشطة. تبقى الوسوم التي أضافها المستخدم.",
       "clearAiTagsTitle": "مسح وسوم الذكاء الاصطناعي",
       "clearAllTagsDesc": "سيزيل هذا جميع الوسوم التي أنشأها الذكاء الاصطناعي والتي أضافها المستخدم من ملفات ‎.rrdata في كل المجلدات الجذرية النشطة. تبقى التسميات اللونية.",
-      "clearAllTagsTitle": "مسح جميع الوسوم"
+      "clearAllTagsTitle": "مسح جميع الوسوم",
+      "maxAiTags": "الحد الأقصى لوسوم الذكاء الاصطناعي",
+      "maxAiTagsDesc": "أكبر عدد من الوسوم يضيفه وسم الذكاء الاصطناعي إلى صورة واحدة."
     },
     "thanks": {
       "list": {

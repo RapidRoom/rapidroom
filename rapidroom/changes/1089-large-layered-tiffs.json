@@ -1,0 +1,13 @@
+{
+  "id": "large-layered-tiffs-1089",
+  "title": "Large TIFFs with layers no longer use up all memory while a folder is scanned",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "RapidRoom, same report as CyberTimon/RapidRAW#2675",
+  "commits": [],
+  "upstream_issues": ["CyberTimon/RapidRAW#2675"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Reading the EXIF of a Photoshop TIFF copied the whole file and its layer data several times over. Now only the directories and small values are read."
+}

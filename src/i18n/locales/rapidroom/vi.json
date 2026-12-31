@@ -51,8 +51,8 @@
       "maskLight": {
         "relative": "Tương đối",
         "absolute": "Tuyệt đối",
-        "relativeTooltip": "Dịch cân bằng trắng của ảnh trong mặt nạ này",
-        "absoluteTooltip": "Đặt ánh sáng trong mặt nạ này theo Kelvin, bất kể cân bằng trắng của ảnh"
+        "relativeTooltip": "Dịch cân bằng trắng của ảnh trong mask này",
+        "absoluteTooltip": "Đặt ánh sáng trong mask này theo Kelvin, bất kể cân bằng trắng của ảnh"
       },
       "toggleMixerExpanded": "Bộ trộn màu mở rộng"
     },
@@ -73,7 +73,7 @@
     },
     "details": {
       "aiDenoiseHint": "Với ảnh RAW ISO cao, hãy dùng Khử nhiễu AI trong menu ảnh. Các thanh trượt này dành cho chỉnh nhẹ.",
-      "aiDenoiseMaskHint": "Để pha trộn Khử nhiễu AI trong mặt nạ này, trước hết hãy bật nó cho ảnh (Chi tiết).",
+      "aiDenoiseMaskHint": "Để pha trộn Khử nhiễu AI trong mask này, trước hết hãy bật nó cho ảnh (Chi tiết).",
       "defringe": "Khử viền màu",
       "defringeGreenAmount": "Mức độ xanh lục",
       "defringeGreenHueHi": "Sắc xanh lục đến",
@@ -318,7 +318,27 @@
     "masks": {
       "params": {
         "intensity": "Cường độ",
-        "pressure": "Lực nhấn"
+        "pressure": "Lực nhấn",
+        "centerX": "Tâm X",
+        "centerY": "Tâm Y",
+        "radiusX": "Bán kính X",
+        "radiusY": "Bán kính Y",
+        "startX": "Bắt đầu X",
+        "startY": "Bắt đầu Y",
+        "endX": "Kết thúc X",
+        "endY": "Kết thúc Y",
+        "range": "Phạm vi",
+        "lines": "Đường",
+        "targetX": "Đích X",
+        "targetY": "Đích Y",
+        "minDepth": "Độ sâu tối thiểu",
+        "maxDepth": "Độ sâu tối đa",
+        "minFade": "Độ mờ chuyển tối thiểu",
+        "maxFade": "Độ mờ chuyển tối đa",
+        "visible": "Hiển thị",
+        "invert": "Đảo ngược",
+        "name": "Tên",
+        "whiteBalanceRelative": "Cân bằng trắng tương đối"
       },
       "polygon": {
         "drawHint": "Nhấp để thêm đỉnh. Nhấp vào đỉnh đầu tiên để đóng hình. Backspace xóa đỉnh cuối cùng.",
@@ -331,9 +351,6 @@
       "settings": {
         "refineEdge": "Tinh chỉnh cạnh",
         "refineEdgeTooltip": "Khớp cạnh của toàn bộ mặt nạ với các cạnh trong ảnh. 0 là tắt."
-      },
-      "brush": {
-        "smart": "Thông minh"
       }
     },
     "metadata": {
@@ -349,6 +366,7 @@
     "presets": {
       "applied": "Preset đã áp dụng",
       "appliedFolder": "Đã áp dụng",
+      "appliedStyles": "Kiểu đã áp dụng",
       "bakedIn": "đã gộp vào ảnh",
       "bakedInNotice": "Đã áp dụng từ trước và gộp vào ảnh. Gỡ ra thì chỉnh sửa vẫn được giữ.",
       "compatibleOnly": "Chỉ loại tương thích",
@@ -356,7 +374,10 @@
       "lightroomXmp": "Xuất XMP cho Lightroom…",
       "newXmp": "Lưu preset XMP mới (Ctrl+Shift+N)",
       "recentFolder": "Dùng gần đây",
+      "removeNumberedStyle": "Xóa kiểu {{number}}: {{name}}",
+      "removeStyle": "Xóa {{name}}",
       "search": "Tìm preset hoặc nhóm",
+      "stylesNotSaved": "Không thể lưu các kiểu đã áp dụng.",
       "tooltips": {
         "favorite": "Thêm vào Yêu thích",
         "unfavorite": "Bỏ khỏi Yêu thích"
@@ -387,6 +408,9 @@
       "windowTitle": "Trình xem RapidRoom"
     },
     "changeSkippedLoading": "Ảnh vẫn đang mở nên chưa có gì thay đổi. Hãy thử lại khi ảnh đã tải xong.",
+    "copySkippedChanged": "Ảnh đã thay đổi trong khi đang sao chép các chỉnh sửa. Hãy sao chép lại.",
+    "copyTooLong": "Việc sao chép mất quá nhiều thời gian và đã bị dừng. Hãy sao chép và dán lại.",
+    "stillCopying": "Vẫn đang sao chép…",
     "pasteSkippedLoading": "Chưa dán vào ảnh đang mở dở. Hãy dán lại khi ảnh đã tải xong.",
     "toasts": {
       "embeddedPreview": "RapidRoom không giải mã được tệp RAW này, nên bạn đang xem và chỉnh ảnh JPEG xem trước nằm trong tệp. Chất lượng sẽ thấp hơn và ít dư địa chỉnh hơn RAW thật."
@@ -473,6 +497,33 @@
     "confirmDelete": "Xoá bản chụp nhanh đã đặt tên này? Trạng thái đã lưu trong đó sẽ bị gỡ bỏ.",
     "delete": "Xoá bản chụp nhanh",
     "initial": "Trạng thái ban đầu",
+    "labels": {
+      "addMask": "Thêm mask: {{name}}",
+      "addPart": "thêm {{name}}",
+      "adjustment": "Chỉnh sửa",
+      "cropCleared": "Đã bỏ cắt ảnh",
+      "deleteMask": "Xóa mask: {{name}}",
+      "maskArea": "vùng mask",
+      "more": "(+{{number}} mục khác)",
+      "off": "{{name}}: tắt",
+      "on": "{{name}}: bật",
+      "removePart": "xóa thành phần",
+      "aiAuto": "AI: Chỉnh tự động",
+      "aiBackground": "AI: Đã thêm kết quả",
+      "aiReset": "AI: Đặt lại chỉnh sửa",
+      "autoLensLibrary": "Tự động sửa lỗi ống kính (Thư viện)",
+      "cameraExposureCompensation": "Bù phơi sáng máy ảnh",
+      "editedOutside": "Đã chỉnh sửa ngoài Lịch sử",
+      "lightroomDevelop": "Lightroom: Chỉnh ảnh",
+      "pasteSyncLibrary": "Dán / Đồng bộ (Thư viện)",
+      "redoLibrary": "Làm lại (Thư viện)",
+      "resetLibrary": "Đặt lại chỉnh sửa (Thư viện)",
+      "toolVisibility": "Hiển thị công cụ",
+      "undoLibrary": "Hoàn tác (Thư viện)",
+      "aiMasks": "AI: Mask: {{name}}",
+      "aiGenerateMap": "AI: Tạo bản đồ {{name}}",
+      "aiGenerateMask": "AI: Tạo mask {{name}}"
+    },
     "rename": "Đổi tên bản chụp nhanh",
     "save": "Lưu",
     "selectPhoto": "Mở một ảnh trong trình chỉnh sửa để xem lịch sử của ảnh.",
@@ -496,6 +547,7 @@
   "library": {
     "keywordListUnreadable": "Không đọc được danh sách từ khóa {{file}}. Cho đến khi nó được sửa, không sửa được từ khóa, ảnh xuất không có từ khóa và tệp .xmp không được cập nhật. Xoá tệp này sẽ làm mọi từ khóa riêng tư trở thành công khai.",
     "keywordPhotosSkipped": "Các ảnh vẫn còn từ khóa cũ “{{name}}”: {{photos}}. Không thể thay đổi chúng, hoặc ổ đĩa chứa chúng chưa được kết nối. Từ khóa cũ vẫn giữ thiết lập của nó. Hãy kết nối ổ đĩa, rồi gộp từ khóa cũ vào từ khóa mới, hoặc xoá nó.",
+    "keywordUndoSkipped": "Các ảnh không được thay đổi khi hoàn tác cho từ khóa “{{name}}”: {{photos}}. Không thể thay đổi chúng, hoặc ổ đĩa chứa chúng chưa được kết nối.",
     "aiTaggingFolderUnreadable": "Gắn thẻ bằng AI không đọc được một thư mục: {{error}}",
     "thumbnailCacheFailed": "Không thể lưu ảnh nhỏ: {{error}}",
     "settingsSaveFailed": "Không thể lưu cài đặt: {{error}}",
@@ -674,6 +726,7 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_other": "{{message}} ({{count}} ảnh không còn tồn tại)",
         "photosGone": "{{action}}: ảnh đã bị di chuyển hoặc xóa",
         "stuck": "Hiện không thể hoàn tác: {{action}}",
         "skip": "Bỏ qua bước này",
@@ -730,6 +783,18 @@
     "treatment": "Kiểu xử lý"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Vẫn đóng (các tệp chưa hoàn tất sẽ bị thiếu)",
+      "denoising": "Vẫn đang khử nhiễu ảnh. Nếu bạn đóng bây giờ, các ảnh chưa hoàn tất sẽ bị thiếu. Vẫn đóng?",
+      "exporting": "Vẫn đang xuất tệp. Nếu bạn đóng bây giờ, các tệp chưa hoàn tất sẽ bị thiếu. Vẫn đóng?",
+      "title": "Tệp chưa hoàn tất"
+    },
+    "unsavedClose": {
+      "closeAnyway": "Vẫn đóng (các chỉnh sửa chưa lưu sẽ mất)",
+      "failed": "Không lưu được các chỉnh sửa ảnh mới nhất của bạn. Chọn “Huỷ” để không đóng và thử lưu lại, hoặc vẫn đóng (các chỉnh sửa chưa lưu sẽ mất).",
+      "saving": "Các chỉnh sửa ảnh mới nhất của bạn vẫn đang được lưu và có thể mất nếu bạn đóng bây giờ. Vẫn đóng?",
+      "title": "Chỉnh sửa chưa lưu"
+    },
     "createPresetFromEdit": {
       "geometry": "Cắt, biến đổi và hiệu chỉnh ống kính",
       "loading": "Đang kiểm tra thiết lập mặc định của ảnh…",
@@ -738,7 +803,9 @@
       "saveFailed": "Không thể lưu thiết lập sẵn này."
     },
     "copyPaste": {
+      "appliedStylesHint": "Kiểu mang theo mọi thiết lập của nó, kể cả từ các nhóm đang tắt.",
       "groups": {
+        "appliedStyles": "Kiểu và mức độ",
         "defringe": "Khử viền màu",
         "exposureToneMapper": "Phơi sáng và ánh xạ tông màu",
         "tone": "Tông"
@@ -981,16 +1048,25 @@
     },
     "culling": {
       "done": "Xong"
+    },
+    "hdr": {
+      "deghost": "Khử bóng ma",
+      "deghostOff": "Tắt",
+      "deghostLow": "Thấp",
+      "deghostMedium": "Vừa",
+      "deghostHigh": "Cao",
+      "showGhosts": "Hiện vùng bóng ma",
+      "showGhostsHint": "Màu đỏ đánh dấu nơi vật chuyển động được lấy từ ít ảnh hơn."
     }
   },
   "permanentDelete": {
     "confirm": "Xoá vĩnh viễn",
     "files": {
-      "local": "Thùng rác của hệ thống không nhận được {{items}} mục: {{error}}\n\nXoá vĩnh viễn? Không thể hoàn tác.",
+      "local": "Thùng rác của hệ thống không nhận được {{items}} mục.\n\nXoá vĩnh viễn? Không thể hoàn tác.",
       "network": "Dữ liệu này nằm trên thư mục chia sẻ qua mạng không có thùng rác ({{items}} mục). Xoá vĩnh viễn? Không thể hoàn tác."
     },
     "folder": {
-      "local": "Thùng rác của hệ thống không nhận được thư mục này: {{error}}\n\nXoá vĩnh viễn thư mục? Không thể hoàn tác.",
+      "local": "Thùng rác của hệ thống không nhận được thư mục này.\n\nXoá vĩnh viễn thư mục? Không thể hoàn tác.",
       "network": "Thư mục này nằm trên ổ chia sẻ qua mạng không có thùng rác. Xoá vĩnh viễn? Không thể hoàn tác."
     },
     "kept_other": "Đã giữ lại {{count}} mục không chuyển được vào thùng rác.",
@@ -1003,9 +1079,6 @@
     "presetsLoadFailed": "Không tải được preset. Không thể lưu preset cho đến khi tải thành công. {{error}}",
     "categories": {
       "view": "Hiển thị"
-    },
-    "controls": {
-      "pressKey": "Bấm một phím... (Esc để huỷ)"
     },
     "data": {
       "cacheUsage": "Ảnh nhỏ và bản xem trước: {{size}} · Số tệp: {{files}}",
@@ -1283,7 +1356,7 @@
   "dateMoves": {
     "action": "Chuyển vào thư mục theo ngày của ảnh…",
     "close": "Đóng",
-    "confirm": "Chuyển ảnh",
+    "confirm": "Chuyển",
     "failed": "Không chuyển được ảnh vào thư mục theo ngày: {{error}}",
     "foldersToCreate": "Các thư mục sẽ được tạo:",
     "moved_one": "Moved {{count}} photo to its date folder.",

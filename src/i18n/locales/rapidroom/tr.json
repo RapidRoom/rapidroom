@@ -239,7 +239,7 @@
   "dateMoves": {
     "action": "Tarihine uygun klasöre taşı…",
     "close": "Kapat",
-    "confirm": "Fotoğrafları Taşı",
+    "confirm": "Taşı",
     "failed": "Fotoğraflar tarih klasörlerine taşınamadı: {{error}}",
     "foldersToCreate": "Oluşturulacak klasörler:",
     "moved_one": "{{count}} fotoğraf tarih klasörüne taşındı.",
@@ -348,7 +348,27 @@
       },
       "params": {
         "intensity": "Yoğunluk",
-        "pressure": "Basınç"
+        "pressure": "Basınç",
+        "centerX": "Merkez X",
+        "centerY": "Merkez Y",
+        "radiusX": "Yarıçap X",
+        "radiusY": "Yarıçap Y",
+        "startX": "Başlangıç X",
+        "startY": "Başlangıç Y",
+        "endX": "Bitiş X",
+        "endY": "Bitiş Y",
+        "range": "Aralık",
+        "lines": "Çizgiler",
+        "targetX": "Hedef X",
+        "targetY": "Hedef Y",
+        "minDepth": "En Az Derinlik",
+        "maxDepth": "En Çok Derinlik",
+        "minFade": "En Az Geçiş",
+        "maxFade": "En Çok Geçiş",
+        "visible": "Görünür",
+        "invert": "Ters Çevir",
+        "name": "Ad",
+        "whiteBalanceRelative": "Göreli Beyaz Dengesi"
       },
       "polygon": {
         "drawHint": "Nokta eklemek için tıklayın. Şekli kapatmak için ilk noktaya tıklayın. Backspace son noktayı siler.",
@@ -370,10 +390,14 @@
       }
     },
     "changeSkippedLoading": "Fotoğraf hâlâ açılıyor, bu yüzden hiçbir şey değiştirilmedi. Yüklendiğinde yeniden deneyin.",
+    "copySkippedChanged": "Düzenlemeleri kopyalanırken fotoğraf değişti. Yeniden kopyalayın.",
+    "copyTooLong": "Kopyalama çok uzun sürdü ve durduruldu. Yeniden kopyalayıp yapıştırın.",
+    "stillCopying": "Hâlâ kopyalanıyor…",
     "pasteSkippedLoading": "Hâlâ açılmakta olan fotoğrafa yapıştırılmadı. Yüklendiğinde yeniden yapıştırın.",
     "presets": {
       "applied": "Uygulanan ön ayar",
       "appliedFolder": "Uygulandı",
+      "appliedStyles": "Uygulanan stiller",
       "bakedIn": "kalıcı olarak işlenmiş",
       "bakedInNotice": "Daha önce uygulandı ve düzenlemeye işlendi. Kaldırmak düzenlemeyi korur.",
       "compatibleOnly": "Yalnızca uyumlu olanlar",
@@ -381,7 +405,10 @@
       "lightroomXmp": "Lightroom XMP Dışa Aktar…",
       "newXmp": "Yeni XMP ön ayarı kaydet (Ctrl+Shift+N)",
       "recentFolder": "Son kullanılanlar",
+      "removeNumberedStyle": "{{number}}. stili kaldır: {{name}}",
+      "removeStyle": "Kaldır: {{name}}",
       "search": "Ön ayarlarda veya gruplarda ara",
+      "stylesNotSaved": "Uygulanan stiller kaydedilemedi.",
       "title": "Presetler",
       "tooltips": {
         "favorite": "Favorilere ekle",
@@ -495,6 +522,33 @@
     "confirmDelete": "Bu adlandırılmış anlık görüntü silinsin mi? Kaydedilen durumu kaldırılacak.",
     "delete": "Anlık görüntüyü sil",
     "initial": "İlk durum",
+    "labels": {
+      "addMask": "Maske eklendi: {{name}}",
+      "addPart": "eklendi: {{name}}",
+      "adjustment": "Ayar",
+      "cropCleared": "Kırpma kaldırıldı",
+      "deleteMask": "Maske silindi: {{name}}",
+      "maskArea": "maske alanı",
+      "more": "(+{{number}} daha)",
+      "off": "{{name}}: kapalı",
+      "on": "{{name}}: açık",
+      "removePart": "bileşen kaldırıldı",
+      "aiAuto": "AI: Otomatik ayarlar",
+      "aiBackground": "AI: Sonuç eklendi",
+      "aiReset": "AI: Ayarları sıfırla",
+      "autoLensLibrary": "Otomatik lens düzeltme (Kitaplık)",
+      "cameraExposureCompensation": "Kamera poz telafisi",
+      "editedOutside": "Geçmiş dışında düzenlendi",
+      "lightroomDevelop": "Lightroom: Geliştir",
+      "pasteSyncLibrary": "Yapıştır / Eşitle (Kitaplık)",
+      "redoLibrary": "Yinele (Kitaplık)",
+      "resetLibrary": "Ayarları sıfırla (Kitaplık)",
+      "toolVisibility": "Araç görünürlüğü",
+      "undoLibrary": "Geri al (Kitaplık)",
+      "aiMasks": "AI: Maskeler: {{name}}",
+      "aiGenerateMap": "AI: {{name}} haritası oluştur",
+      "aiGenerateMask": "AI: {{name}} maskesi oluştur"
+    },
     "rename": "Anlık görüntüyü yeniden adlandır",
     "save": "Kaydet",
     "selectPhoto": "Geçmişini görmek için Düzenleyicide bir fotoğraf açın.",
@@ -518,6 +572,7 @@
   "library": {
     "keywordListUnreadable": "Anahtar kelime listesi {{file}} okunamıyor. Onarılana kadar anahtar kelimeler düzenlenemez, dışa aktarılan dosyalara anahtar kelime yazılmaz ve .xmp dosyaları güncellenmez. Dosyayı kaldırmak tüm özel anahtar kelimeleri herkese açık hale getirir.",
     "keywordPhotosSkipped": "Eski “{{name}}” anahtar kelimesini hâlâ taşıyan fotoğraflar: {{photos}}. Değiştirilemediler ya da sürücüleri bağlı değil. Eski anahtar kelime ayarlarını korur. Sürücüyü bağlayın, ardından eski anahtar kelimeyi yenisiyle birleştirin ya da silin.",
+    "keywordUndoSkipped": "“{{name}}” anahtar kelimesi için geri alma işleminin değiştirmediği fotoğraflar: {{photos}}. Değiştirilemediler ya da sürücüleri bağlı değil.",
     "aiTaggingFolderUnreadable": "Yapay zekâ etiketleme bir klasörü okuyamadı: {{error}}",
     "thumbnailCacheFailed": "Küçük resimler kaydedilemiyor: {{error}}",
     "settingsSaveFailed": "Ayarlar kaydedilemiyor: {{error}}",
@@ -695,7 +750,7 @@
       "keepValues": "RapidRoom'da ayarlanan değerleri koru",
       "keptNotSent": "Korunan değerler, burada değiştirilene kadar Lightroom'a gönderilmez.",
       "replacesValues": "RapidRoom'daki farklı değerler değiştirilir. Bu işlem geri alınamaz.",
-      "startFromEditsTooltip": "RapidRoom'da henüz düzenlenmemiş fotoğraflar; kırpma, düzeltme, maskeler ve lens profili dahil Lightroom düzenlemeleriyle başlar. Leke giderme, yapay zekâ maskeleri ve kamera profilleri aktarılmaz.",
+      "startFromEditsTooltip": "RapidRoom'da henüz düzenlenmemiş fotoğraflar; kırpma, düzleştirme, maskeler ve lens profili dahil Lightroom düzenlemeleriyle başlar. Leke giderme, yapay zekâ maskeleri ve kamera profilleri aktarılmaz.",
       "useValues": "{{app}} değerlerini kullan",
       "valuesDiffer_one": "{{count}} fotoğrafın puanları, bayrakları, etiketleri, metinleri veya konumları RapidRoom ile {{app}} arasında farklı.",
       "valuesDiffer_other": "{{count}} fotoğrafın puanları, bayrakları, etiketleri, metinleri veya konumları RapidRoom ile {{app}} arasında farklı.",
@@ -706,6 +761,8 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} fotoğraf artık yok)",
+        "leftOut_other": "{{message}} ({{count}} fotoğraf artık yok)",
         "photosGone": "{{action}}: fotoğraflar taşınmış veya silinmiş",
         "stuck": "Şu anda geri alınamıyor: {{action}}",
         "skip": "Bu adımı atla",
@@ -770,6 +827,18 @@
     }
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Yine de kapat (bitmemiş dosyalar eksik kalır)",
+      "denoising": "Fotoğrafların gürültüsü hâlâ gideriliyor. Şimdi kapatırsanız bitmemiş fotoğraflar eksik kalır. Yine de kapatılsın mı?",
+      "exporting": "Bir dışa aktarma hâlâ sürüyor. Şimdi kapatırsanız bitmemiş dosyalar eksik kalır. Yine de kapatılsın mı?",
+      "title": "Dosyalar henüz bitmedi"
+    },
+    "unsavedClose": {
+      "closeAnyway": "Yine de kapat (kaydedilmemiş düzenlemeler kaybolur)",
+      "failed": "Son fotoğraf düzenlemeleriniz kaydedilemedi. Uygulamayı açık tutup yeniden kaydetmeyi denemek için “İptal”i seçin veya yine de kapatın (kaydedilmemiş düzenlemeler kaybolur).",
+      "saving": "Son fotoğraf düzenlemeleriniz hâlâ kaydediliyor; şimdi kapatırsanız kaydedilmeyebilir. Yine de kapatılsın mı?",
+      "title": "Kaydedilmemiş düzenlemeler"
+    },
     "cardImport": {
       "alreadyImported": "İçe aktarıldı",
       "alreadyImportedTooltip": "{{path}} olarak zaten içe aktarıldı",
@@ -803,7 +872,9 @@
       "title": "Karttan içe aktar"
     },
     "copyPaste": {
+      "appliedStylesHint": "Stiller, kapalı gruplardakiler dahil tüm ayarlarını getirir.",
       "groups": {
+        "appliedStyles": "Stiller ve miktarları",
         "tone": "Ton",
         "defringe": "Saçaklanmayı Gider",
         "exposureToneMapper": "Pozlama ve Ton Eşleyici"
@@ -1020,16 +1091,25 @@
       "sourceExistingRecipe": "mevcut düzeltme",
       "sourceNoData": "Düzeltme verisi yok",
       "sourceUnavailable": "Düzeltme kaynakları kullanılamıyor"
+    },
+    "hdr": {
+      "deghost": "Hayalet Görüntüleri Kaldır",
+      "deghostOff": "Kapalı",
+      "deghostLow": "Düşük",
+      "deghostMedium": "Orta",
+      "deghostHigh": "Yüksek",
+      "showGhosts": "Hayalet Alanlarını Göster",
+      "showGhostsHint": "Kırmızı, hareketli nesnelerin daha az fotoğraftan alındığı yerleri gösterir."
     }
   },
   "permanentDelete": {
     "confirm": "Kalıcı Olarak Sil",
     "files": {
-      "local": "Sistem çöp kutusu {{items}} öğeyi alamadı: {{error}}\n\nKalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
+      "local": "Sistem çöp kutusu {{items}} öğeyi alamadı.\n\nKalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
       "network": "Bunlar çöp kutusu olmayan bir ağ paylaşımında ({{items}} öğe). Kalıcı olarak silinsin mi? Bu işlem geri alınamaz."
     },
     "folder": {
-      "local": "Sistem çöp kutusu bu klasörü alamadı: {{error}}\n\nKalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
+      "local": "Sistem çöp kutusu bu klasörü alamadı.\n\nKalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
       "network": "Bu klasör çöp kutusu olmayan bir ağ paylaşımında. Kalıcı olarak silinsin mi? Bu işlem geri alınamaz."
     },
     "kept_one": "Çöp kutusuna taşınamayan {{count}} öğe saklandı.",

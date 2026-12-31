@@ -42,7 +42,8 @@ import { open } from '@tauri-apps/plugin-shell';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { workspaceForPreset } from '../../utils/workspacePreset';
 import { isClassicPreset, normalizeWorkspacePreset, type WorkspacePreset } from '../../utils/rapidroom/classicPreset';
-import { useUIStore, WORKSPACE_LAYOUT_VERSION } from '../../store/useUIStore';
+import { conflictingActions } from '../../utils/rapidroom/keybindConflicts';
+import { type ConfirmModalState, useUIStore, WORKSPACE_LAYOUT_VERSION } from '../../store/useUIStore';
 import Button from '../ui/Button';
 import ConfirmModal from '../modals/ConfirmModal';
 import Dropdown, { OptionItem } from '../ui/Dropdown';
@@ -62,7 +63,6 @@ import {
   formatPhysicalKeyCode,
   getDefaultCombo,
   KeybindDefinition,
-  keybindContext,
   keyboardLayout,
   KEYBIND_DEFINITIONS,
   KEYBIND_SECTIONS,
@@ -85,15 +85,6 @@ import FocusPeakingSetting from '../rapidroom/FocusPeakingSetting';
 import { applyUiScale, clampUiScale, getDevicePixelRatio, UI_SCALE_PRESETS } from '../../utils/displayScale';
 import type { ParseKeys } from 'i18next';
 import { syncProcessingSettings } from '../../utils/processingSettings';
-
-interface ConfirmModalState {
-  confirmText: string;
-  confirmVariant: string;
-  isOpen: boolean;
-  message: string;
-  onConfirm(): void;
-  title: string;
-}
 
 interface KeybindRowProps {
   def: KeybindDefinition;
@@ -714,14 +705,7 @@ export default function SettingsPanel({
     (s) => s.appSettings?.aiProvider === 'cloud' && s.persistedAiProvider === 'cloud',
   );
   const { t } = useTranslation();
-  const [confirmModalState, setConfirmModalState] = useState<ConfirmModalState>({
-    confirmText: t('settings.data.modals.confirmClear'),
-    confirmVariant: 'primary',
-    isOpen: false,
-    message: '',
-    onConfirm: () => {},
-    title: '',
-  });
+  const [confirmModalState, setConfirmModalState] = useState<ConfirmModalState>({ isOpen: false });
   const [testStatus, setTestStatus] = useState<TestStatus>({ message: '', success: null, testing: false });
   const [hasInteractedWithLivePreview, setHasInteractedWithLivePreview] = useState(false);
   const [isAdvancedProcessingExpanded, setIsAdvancedProcessingExpanded] = useState(false);
@@ -1157,27 +1141,10 @@ export default function SettingsPanel({
     onSettingsChange({ ...appSettings, keybinds: newKeybinds });
   };
 
-  const conflictingKeys = useMemo(() => {
-    const map = new Map<string, Set<string>>();
-    const userKb = appSettings?.keybinds || {};
-    for (const def of KEYBIND_DEFINITIONS) {
-      const userCombo = userKb[def.action];
-      const effective = userCombo?.length
-        ? userCombo
-        : userCombo === undefined
-          ? getDefaultCombo(def, osPlatform)
-          : null;
-      if (!effective) continue;
-      const key = `${keybindContext(def)}:${effective.join('+')}`;
-      if (!map.has(key)) map.set(key, new Set());
-      map.get(key)!.add(def.action);
-    }
-    const keys = new Set<string>();
-    for (const [, actions] of map) {
-      if (actions.size > 1) actions.forEach((k) => keys.add(k));
-    }
-    return keys;
-  }, [appSettings?.keybinds, osPlatform]);
+  const conflictingKeys = useMemo(
+    () => conflictingActions(appSettings?.keybinds, osPlatform),
+    [appSettings?.keybinds, osPlatform],
+  );
 
   return (
     <>
@@ -1764,23 +1731,6 @@ export default function SettingsPanel({
                                     id="ai-gpu-acceleration-toggle"
                                     onChange={(checked) =>
                                       onSettingsChange({ ...appSettings, aiGpuAcceleration: checked })
-                                    }
-                                  />
-                                </SettingItem>
-                              </div>
-                            )}
-                            {osPlatform === 'windows' && (appSettings?.aiGpuAcceleration ?? true) && (
-                              <div className="mt-8">
-                                <SettingItem
-                                  inline
-                                  label={t('settings.processing.ai.cpu.objectRemoval')}
-                                  description={t('settings.processing.ai.cpu.objectRemovalDesc')}
-                                >
-                                  <Switch
-                                    checked={appSettings?.aiObjectRemoval ?? false}
-                                    id="ai-object-removal-toggle"
-                                    onChange={(checked) =>
-                                      onSettingsChange({ ...appSettings, aiObjectRemoval: checked })
                                     }
                                   />
                                 </SettingItem>

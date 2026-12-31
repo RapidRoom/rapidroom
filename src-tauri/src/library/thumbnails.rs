@@ -597,6 +597,9 @@ pub(crate) fn render_unedited(
     if let Some(camera_match) = &base.camera_match {
         apply_cpu_camera_match(&mut image, camera_match, base.agx);
     }
+    if base.agx && base.camera_match.is_some() {
+        return image;
+    }
     if base.agx {
         if !is_raw {
             image = crate::render::image_processing::apply_srgb_to_linear(image);

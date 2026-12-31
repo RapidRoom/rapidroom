@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ADJUSTMENT_GROUPS, COPYABLE_ADJUSTMENT_KEYS, CopyPasteSettings, PasteMode } from '../../utils/adjustments';
+import { ADJUSTMENT_GROUPS, CopyPasteSettings, PasteMode } from '../../utils/adjustments';
+import { APPLIED_STYLES, DEFAULT_COPIED } from '../../utils/rapidroom/pasteStyles';
 import Button from '../ui/Button';
 import SegmentedControl from '../ui/SegmentedControl';
 import Switch from '../ui/Switch';
@@ -16,11 +17,18 @@ interface CopyPasteSettingsModalProps {
   settings: CopyPasteSettings;
 }
 
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const SECTIONS = {
+  basic: 'editor.adjustments.sections.basic',
+  details: 'editor.adjustments.sections.details',
+  color: 'editor.adjustments.sections.color',
+  effects: 'editor.adjustments.sections.effects',
+  geometry: 'modals.transform.geometry',
+  masks: 'modals.copyPaste.groups.masks',
+} as const;
 
 const DEFAULT_SETTINGS: CopyPasteSettings = {
   mode: PasteMode.Merge,
-  includedAdjustments: COPYABLE_ADJUSTMENT_KEYS,
+  includedAdjustments: DEFAULT_COPIED,
   knownAdjustments: [],
   autoSync: false,
 };
@@ -59,7 +67,7 @@ export default function CopyPasteSettingsModal({ isOpen, onClose, onSave, settin
   }, [localSettings, onSave, onClose]);
 
   const handleSelectAll = () => {
-    setLocalSettings((prev) => ({ ...prev, includedAdjustments: [...COPYABLE_ADJUSTMENT_KEYS] }));
+    setLocalSettings((prev) => ({ ...prev, includedAdjustments: [...DEFAULT_COPIED] }));
   };
 
   const handleSelectNone = () => {
@@ -88,7 +96,7 @@ export default function CopyPasteSettingsModal({ isOpen, onClose, onSave, settin
       role="dialog"
     >
       <div
-        className={`bg-surface rounded-lg shadow-xl p-6 w-full max-w-2xl flex flex-col transform transition-all duration-300 ease-out ${
+        className={`bg-surface rounded-lg shadow-xl p-6 mx-4 w-full max-w-4xl flex flex-col transform transition-all duration-300 ease-out ${
           show ? 'scale-100 opacity-100 translate-y-0' : 'scale-95 opacity-0 -translate-y-4'
         }`}
         onClick={(e) => e.stopPropagation()}
@@ -142,11 +150,21 @@ export default function CopyPasteSettingsModal({ isOpen, onClose, onSave, settin
               </div>
             </div>
             <div className="bg-bg-primary p-4 rounded-md max-h-64 overflow-y-auto">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-6">
+              {!inVideo && (
+                <div className="mb-4">
+                  <Switch
+                    label={t('modals.copyPaste.groups.appliedStyles')}
+                    checked={localSettings.includedAdjustments.includes(APPLIED_STYLES)}
+                    onChange={(checked) => handleGroupToggle([APPLIED_STYLES], checked)}
+                  />
+                  <Text variant={TextVariants.small}>{t('modals.copyPaste.appliedStylesHint')}</Text>
+                </div>
+              )}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-6 wrap-anywhere">
                 {Object.entries(ADJUSTMENT_GROUPS).map(([section, groups]) => (
                   <div key={section}>
                     <Text variant={TextVariants.heading} className="mb-2">
-                      {t(`editor.adjustments.sections.${section}`, { defaultValue: capitalize(section) })}
+                      {t(SECTIONS[section as keyof typeof SECTIONS])}
                     </Text>
                     {groups.map((group) => {
                       const isFullyChecked = group.keys.every((key) => localSettings.includedAdjustments.includes(key));
@@ -154,6 +172,7 @@ export default function CopyPasteSettingsModal({ isOpen, onClose, onSave, settin
                       return (
                         <div key={group.label} className="mb-1.5 last:mb-0">
                           <Switch
+                            className="gap-2"
                             label={t(group.label)}
                             checked={isFullyChecked}
                             onChange={(checked) => handleGroupToggle(group.keys, checked)}

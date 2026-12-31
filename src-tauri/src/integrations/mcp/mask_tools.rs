@@ -53,14 +53,33 @@ fn view_rect(width: u32, height: u32, edit: &Value) -> [f64; 4] {
         (width, height)
     };
     let c = &edit["crop"];
-    let vals = ["x", "y", "width", "height"].map(|k| c[k].as_f64().unwrap_or(0.0).round().max(0.0));
+    let percent = c["unit"].as_str() == Some("%");
+    let vals = ["x", "y", "width", "height"].map(|key| {
+        let scale = if percent {
+            match key {
+                "x" | "width" => f64::from(w) / 100.0,
+                _ => f64::from(h) / 100.0,
+            }
+        } else {
+            1.0
+        };
+        (c[key].as_f64().unwrap_or(0.0) * scale).round().max(0.0)
+    });
     let [x, y, cw, ch] = vals;
     if x < f64::from(w) && y < f64::from(h) && cw > 0.0 && ch > 0.0 {
         // The renderer offsets mask coordinates by the original crop's f32
         // offset, even where apply_crop rounds the sampling rectangle.
+        let offset = |key: &str, dimension: u32| {
+            let value = c[key].as_f64().unwrap_or(0.0);
+            if percent {
+                value * f64::from(dimension) / 100.0
+            } else {
+                value
+            }
+        };
         [
-            c["x"].as_f64().unwrap_or(0.0) as f32 as f64,
-            c["y"].as_f64().unwrap_or(0.0) as f32 as f64,
+            offset("x", w) as f32 as f64,
+            offset("y", h) as f32 as f64,
             cw.min(f64::from(w) - x),
             ch.min(f64::from(h) - y),
         ]
@@ -759,6 +778,28 @@ mod tests {
         assert_eq!(
             view_rect(6000, 4000, &json!({"orientationSteps":1})),
             [0., 0., 4000., 6000.]
+        );
+    }
+}
+
+#[cfg(test)]
+mod rapidroom_percent_crop_tests {
+    use super::*;
+
+    #[test]
+    fn percent_crop_converts_to_mask_pixels_before_crop_geometry() {
+        let edit = json!({
+            "orientationSteps":0,
+            "crop":{"unit":"%","x":10,"y":20,"width":30,"height":60}
+        });
+        assert_eq!(view_rect(6000, 4000, &edit), [600.0, 800.0, 1800.0, 2400.0]);
+        let turned = json!({
+            "orientationSteps":1,
+            "crop":{"unit":"%","x":10,"y":20,"width":30,"height":60}
+        });
+        assert_eq!(
+            view_rect(6000, 4000, &turned),
+            [400.0, 1200.0, 1200.0, 3600.0]
         );
     }
 }

@@ -161,7 +161,7 @@ type PanoramaProjection = 'perspective' | 'cylindrical' | 'spherical';
 
 export type PanoramaProjectionMode = 'auto' | PanoramaProjection;
 
-export type MergeKind = 'panorama' | 'hdr' | 'focusStack' | 'burstDenoise' | 'longExposure';
+export type MergeKind = 'panorama' | 'hdr' | 'focusStack' | 'burstDenoise' | 'longExposure' | 'astro';
 
 export interface PanoramaSettings {
   autoCrop: boolean;
@@ -170,8 +170,11 @@ export interface PanoramaSettings {
   projection: PanoramaProjectionMode;
 }
 
-interface HdrSettings {
+export const HDR_DEGHOST_LEVELS = ['off', 'low', 'medium', 'high'] as const;
+
+export interface HdrSettings {
   autoCrop: boolean;
+  deghost: (typeof HDR_DEGHOST_LEVELS)[number];
 }
 
 type FocusStackMethod = 'detail' | 'smooth';
@@ -190,12 +193,18 @@ export interface LongExposureSettings {
   smoothMotion: boolean;
 }
 
+export interface AstroSettings {
+  lightPollution: number;
+  trails: boolean;
+}
+
 export interface MergeSettingsByKind {
   panorama: PanoramaSettings;
   hdr: HdrSettings;
   focusStack: FocusStackSettings;
   burstDenoise: BurstDenoiseSettings;
   longExposure: LongExposureSettings;
+  astro: AstroSettings;
 }
 
 export type MergeSettings = MergeSettingsByKind[MergeKind];
@@ -209,6 +218,7 @@ export const DEFAULT_MERGE_SETTINGS: MergeSettingsByKind = {
   },
   hdr: {
     autoCrop: true,
+    deghost: 'high',
   },
   focusStack: {
     autoCrop: true,
@@ -219,10 +229,15 @@ export const DEFAULT_MERGE_SETTINGS: MergeSettingsByKind = {
     autoCrop: true,
     smoothMotion: true,
   },
+  astro: {
+    lightPollution: 0,
+    trails: false,
+  },
 };
 
 export interface MergePreview {
   base64: string;
+  canDeghost: boolean;
   excludedCount: number;
   height: number;
   imageCount: number;

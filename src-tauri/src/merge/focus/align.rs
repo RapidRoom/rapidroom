@@ -1,4 +1,4 @@
-use crate::merge::raster::{Raster, gaussian_blur, pyr_down};
+use crate::merge::raster::{Raster, fold_in_order, gaussian_blur, pyr_down};
 use nalgebra::{DMatrix, DVector, Matrix3, Vector3};
 use rayon::prelude::*;
 
@@ -402,21 +402,17 @@ fn solve_level(
         return 0.0;
     }
     let stride = (((w * h) as f64 / TARGET_SAMPLES as f64).sqrt().ceil() as usize).max(1);
-    let mean = level
-        .template
-        .data
-        .par_iter()
-        .map(|&v| v as f64)
-        .sum::<f64>()
-        / (w * h) as f64;
-    let variance = (level
-        .template
-        .data
-        .par_iter()
-        .map(|&v| (v as f64 - mean).powi(2))
-        .sum::<f64>()
-        / (w * h) as f64)
-        .max(1e-9);
+    let average = |value: &(dyn Fn(f32) -> f64 + Sync)| {
+        let total = fold_in_order(
+            &level.template.data,
+            || 0f64,
+            |sum, &v| sum + value(v),
+            |a, b| a + b,
+        );
+        total / (w * h) as f64
+    };
+    let mean = average(&|v| v as f64);
+    let variance = average(&|v| (v as f64 - mean).powi(2)).max(1e-9);
 
     let mut lambda = 1e-3f64;
     let mut previous_cost = f64::INFINITY;
@@ -430,44 +426,40 @@ fn solve_level(
         absolute.select_nth_unstable_by(middle, |a, b| a.total_cmp(b));
         let huber = 1.5 * 1.4826 * absolute[middle].max(1e-6);
 
-        let (hessian, gradient, cost, weight_sum) = samples
-            .par_iter()
-            .fold(
-                || (vec![0f64; n * n], vec![0f64; n], 0f64, 0f64),
-                |mut acc, s| {
-                    let r = s.residual;
-                    let weight = if r.abs() <= huber {
-                        1.0
-                    } else {
-                        huber / r.abs()
-                    };
-                    let mut j = [0f64; 23];
-                    for (p, jp) in j.iter_mut().enumerate().take(np) {
-                        *jp = *gain * (s.gx * s.ju[p] + s.gy * s.jv[p]);
+        let (hessian, gradient, cost, weight_sum) = fold_in_order(
+            &samples,
+            || (vec![0f64; n * n], vec![0f64; n], 0f64, 0f64),
+            |mut acc, s| {
+                let r = s.residual;
+                let weight = if r.abs() <= huber {
+                    1.0
+                } else {
+                    huber / r.abs()
+                };
+                let mut j = [0f64; 23];
+                for (p, jp) in j.iter_mut().enumerate().take(np) {
+                    *jp = *gain * (s.gx * s.ju[p] + s.gy * s.jv[p]);
+                }
+                j[np] = s.value;
+                j[np + 1] = 1.0;
+                for a in 0..n {
+                    acc.1[a] += weight * j[a] * r;
+                    for b in a..n {
+                        acc.0[a * n + b] += weight * j[a] * j[b];
                     }
-                    j[np] = s.value;
-                    j[np + 1] = 1.0;
-                    for a in 0..n {
-                        acc.1[a] += weight * j[a] * r;
-                        for b in a..n {
-                            acc.0[a * n + b] += weight * j[a] * j[b];
-                        }
-                    }
-                    acc.2 += weight * r * r;
-                    acc.3 += weight;
-                    acc
-                },
-            )
-            .reduce(
-                || (vec![0f64; n * n], vec![0f64; n], 0f64, 0f64),
-                |mut a, b| {
-                    a.0.iter_mut().zip(&b.0).for_each(|(x, y)| *x += y);
-                    a.1.iter_mut().zip(&b.1).for_each(|(x, y)| *x += y);
-                    a.2 += b.2;
-                    a.3 += b.3;
-                    a
-                },
-            );
+                }
+                acc.2 += weight * r * r;
+                acc.3 += weight;
+                acc
+            },
+            |mut a, b| {
+                a.0.iter_mut().zip(&b.0).for_each(|(x, y)| *x += y);
+                a.1.iter_mut().zip(&b.1).for_each(|(x, y)| *x += y);
+                a.2 += b.2;
+                a.3 += b.3;
+                a
+            },
+        );
         let cost = cost / weight_sum.max(1e-12);
         if cost > previous_cost {
             lambda *= 8.0;
@@ -647,3 +639,7 @@ pub fn align_stack(
     fill_failed(&mut poses);
     poses
 }
+
+#[cfg(test)]
+#[path = "rapidroom_align_tests.rs"]
+mod tests;

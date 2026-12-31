@@ -38,6 +38,7 @@ const KEY_NAMES: Record<string, string> = {
   lensDistortionEnabled: 'Enable Lens Distortion',
   lensTcaEnabled: 'Enable Lens TCA',
   lensVignetteEnabled: 'Enable Lens Vignette',
+  lensNoZoomOut: 'Lens Scale',
   transformDistortion: 'Transform Distortion',
   transformVertical: 'Transform Vertical',
   transformHorizontal: 'Transform Horizontal',
@@ -191,6 +192,19 @@ function nestedChanges(before: unknown, after: unknown, prefix: string): string[
   });
 }
 
+// What an AI result stores about how it was computed. Not settings, so not part of a step's name.
+const AI_BOOKKEEPING = new Set(['aiSource', 'anchor']);
+const AI_GEOMETRY = new Set([
+  'flipHorizontal',
+  'flipVertical',
+  'orientationSteps',
+  'rotation',
+  'startX',
+  'startY',
+  'endX',
+  'endY',
+]);
+
 function maskChanges(before: Adjustments['masks'], after: Adjustments['masks']): string[] {
   const changes: string[] = [];
   for (const old of before ?? [])
@@ -224,8 +238,13 @@ function maskChanges(before: Adjustments['masks'], after: Adjustments['masks']):
         }
         const oldParameters = (previous.parameters ?? {}) as Record<string, unknown>;
         const parameters = (sub.parameters ?? {}) as Record<string, unknown>;
+        const isAi = sub.type.startsWith('ai-');
         for (const key of Object.keys(parameters))
-          if (!sameAdjustmentValue(oldParameters[key], parameters[key]))
+          if (
+            !AI_BOOKKEEPING.has(key) &&
+            !(isAi && AI_GEOMETRY.has(key)) &&
+            !sameAdjustmentValue(oldParameters[key], parameters[key])
+          )
             fields.add(
               key === 'maskDataBase64'
                 ? 'AI selection'
@@ -307,7 +326,7 @@ export function describeHistoryChange(
     const value = after[key];
     if (typeof value === 'number') return [`${title(key)} ${transition(before[key], value)}`];
     if (typeof value === 'boolean') return [`${title(key)} ${value ? 'on' : 'off'}`];
-    return [title(key)];
+    return [key === 'aiPatches' ? formatKey(key) : title(key)];
   });
   const distinct = [...new Set(changes)];
   const numericKey = changedKeys.length === 1 ? changedKeys[0] : undefined;

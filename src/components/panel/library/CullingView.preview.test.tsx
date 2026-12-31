@@ -111,10 +111,11 @@ async function mount() {
         image={image}
         rating={0}
         isActive
-        isSelected
+        isRowHovered={false}
         syncViewport={{ isActive: false, zoom: 1, pan: { x: 0, y: 0 }, isDragging: false }}
         setSyncViewport={vi.fn()}
         onContextMenu={vi.fn()}
+        onImageClick={vi.fn()}
         onImageDoubleClick={vi.fn()}
         hoveredPath={null}
         setHoveredCullingPath={vi.fn()}

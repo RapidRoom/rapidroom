@@ -1,6 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["bench/*.{js,mjs}", "i18next.config.ts", "rapidroom/validation/**/*.mjs"],
+  "entry": [
+    "bench/*.{js,mjs}",
+    "i18next.config.ts",
+    "rapidroom/validation/**/*.mjs",
+    "rapidroom/sync-lost-lines{,.test}.mjs"
+  ],
   "ignoreDependencies": ["@clerk/clerk-js", "@clerk/shared"],
   "ignore": ["src/components/panel/right/PresetsPanel.tsx", "rapidroom/validation/compact-sliders/*harness.tsx"],
   "ignoreBinaries": ["flock"]

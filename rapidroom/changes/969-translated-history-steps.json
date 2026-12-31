@@ -1,0 +1,13 @@
+{
+  "id": "969-translated-history-steps",
+  "title": "The steps in History are shown in the language of the app",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The History list and the History panel show the names of sliders, tools, masks and mask parts in the language of the app instead of English, also for steps that were saved before. The stored text stays English. Names you typed, presets and the AI's own words stay as they are."
+}

@@ -328,7 +328,27 @@
     "masks": {
       "params": {
         "intensity": "Intensità",
-        "pressure": "Pressione"
+        "pressure": "Pressione",
+        "centerX": "Centro X",
+        "centerY": "Centro Y",
+        "radiusX": "Raggio X",
+        "radiusY": "Raggio Y",
+        "startX": "Inizio X",
+        "startY": "Inizio Y",
+        "endX": "Fine X",
+        "endY": "Fine Y",
+        "range": "Intervallo",
+        "lines": "Linee",
+        "targetX": "Destinazione X",
+        "targetY": "Destinazione Y",
+        "minDepth": "Profondità minima",
+        "maxDepth": "Profondità massima",
+        "minFade": "Dissolvenza minima",
+        "maxFade": "Dissolvenza massima",
+        "visible": "Visibile",
+        "invert": "Inverti",
+        "name": "Nome",
+        "whiteBalanceRelative": "Bilanciamento del bianco relativo"
       },
       "polygon": {
         "drawHint": "Fai clic per aggiungere vertici. Fai clic sul primo vertice per chiudere la forma. Backspace rimuove l'ultimo vertice.",
@@ -361,6 +381,7 @@
     "presets": {
       "applied": "Predefinito applicato",
       "appliedFolder": "Applicati",
+      "appliedStyles": "Stili applicati",
       "bakedIn": "incorporato",
       "bakedInNotice": "Applicato in precedenza e incorporato nella modifica. La rimozione conserva la modifica.",
       "compatibleOnly": "Solo compatibili",
@@ -368,7 +389,10 @@
       "lightroomXmp": "Esporta XMP per Lightroom…",
       "newXmp": "Salva nuovo predefinito XMP (Ctrl+Maiusc+N)",
       "recentFolder": "Usati di recente",
+      "removeNumberedStyle": "Rimuovi lo stile {{number}}: {{name}}",
+      "removeStyle": "Rimuovi {{name}}",
       "search": "Cerca predefiniti o gruppi",
+      "stylesNotSaved": "Impossibile salvare gli stili applicati.",
       "title": "Preset",
       "tooltips": {
         "favorite": "Aggiungi ai preferiti",
@@ -400,6 +424,9 @@
       "windowTitle": "Visualizzatore RapidRoom"
     },
     "changeSkippedLoading": "La foto è ancora in apertura, quindi non è stato modificato nulla. Riprova quando sarà caricata.",
+    "copySkippedChanged": "La foto è cambiata durante la copia delle sue modifiche. Copiale di nuovo.",
+    "copyTooLong": "La copia ha richiesto troppo tempo ed è stata interrotta. Copia e incolla di nuovo.",
+    "stillCopying": "Copia ancora in corso…",
     "pasteSkippedLoading": "Non è stato incollato nulla nella foto ancora in apertura. Incolla di nuovo quando sarà caricata.",
     "toasts": {
       "embeddedPreview": "RapidRoom non è riuscito a decodificare questo file RAW, quindi stai vedendo e modificando l'anteprima JPEG incorporata della fotocamera. Aspettati una qualità inferiore e meno margine di modifica rispetto a un vero RAW."
@@ -486,6 +513,33 @@
     "confirmDelete": "Eliminare questa istantanea con nome? Lo stato salvato verrà rimosso.",
     "delete": "Elimina istantanea",
     "initial": "Stato iniziale",
+    "labels": {
+      "addMask": "Maschera aggiunta: {{name}}",
+      "addPart": "aggiunta: {{name}}",
+      "adjustment": "Regolazione",
+      "cropCleared": "Ritaglio rimosso",
+      "deleteMask": "Maschera eliminata: {{name}}",
+      "maskArea": "area della maschera",
+      "more": "(+{{number}} altre)",
+      "off": "{{name}}: disattivato",
+      "on": "{{name}}: attivo",
+      "removePart": "componente rimosso",
+      "aiAuto": "AI: Regolazioni automatiche",
+      "aiBackground": "AI: Risultato aggiunto",
+      "aiReset": "AI: Ripristina regolazioni",
+      "autoLensLibrary": "Correzione automatica obiettivo (Libreria)",
+      "cameraExposureCompensation": "Compensazione esposizione fotocamera",
+      "editedOutside": "Modificato fuori dalla Cronologia",
+      "lightroomDevelop": "Lightroom: Sviluppo",
+      "pasteSyncLibrary": "Incolla / Sincronizza (Libreria)",
+      "redoLibrary": "Ripeti (Libreria)",
+      "resetLibrary": "Ripristina regolazioni (Libreria)",
+      "toolVisibility": "Visibilità strumenti",
+      "undoLibrary": "Annulla (Libreria)",
+      "aiMasks": "AI: Maschere: {{name}}",
+      "aiGenerateMap": "AI: Genera mappa {{name}}",
+      "aiGenerateMask": "AI: Genera maschera {{name}}"
+    },
     "rename": "Rinomina istantanea",
     "save": "Salva",
     "selectPhoto": "Apri una foto nell'editor per vederne la cronologia.",
@@ -518,6 +572,7 @@
   "library": {
     "keywordListUnreadable": "Impossibile leggere l'elenco delle parole chiave {{file}}. Finché non viene riparato, le parole chiave non si possono modificare, le esportazioni non ne ricevono nessuna e i file .xmp non vengono aggiornati. Rimuovendo il file, tutte le parole chiave private diventano pubbliche.",
     "keywordPhotosSkipped": "Foto che hanno ancora la vecchia parola chiave «{{name}}»: {{photos}}. Non è stato possibile modificarle, oppure la loro unità non è collegata. La vecchia parola chiave mantiene le sue impostazioni. Collega l'unità, poi unisci la vecchia parola chiave a quella nuova, oppure eliminala.",
+    "keywordUndoSkipped": "Foto non modificate dall'annullamento per la parola chiave «{{name}}»: {{photos}}. Non è stato possibile modificarle, oppure la loro unità non è collegata.",
     "aiTaggingFolderUnreadable": "Il tag IA non ha potuto leggere una cartella: {{error}}",
     "thumbnailCacheFailed": "Impossibile salvare le miniature: {{error}}",
     "settingsSaveFailed": "Impossibile salvare le impostazioni: {{error}}",
@@ -725,6 +780,9 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} foto non esiste più)",
+        "leftOut_many": "{{message}} ({{count}} foto non esistono più)",
+        "leftOut_other": "{{message}} ({{count}} foto non esistono più)",
         "photosGone": "{{action}}: le foto sono state spostate o eliminate",
         "stuck": "Impossibile annullare ora: {{action}}",
         "skip": "Salta questo passaggio",
@@ -785,6 +843,18 @@
     "treatment": "Trattamento"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Chiudi comunque (i file non completati mancheranno)",
+      "denoising": "La riduzione del rumore delle foto è ancora in corso. Se chiudi ora, le foto non completate mancheranno. Chiudere comunque?",
+      "exporting": "Un'esportazione è ancora in corso. Se chiudi ora, i file non completati mancheranno. Chiudere comunque?",
+      "title": "File non ancora completati"
+    },
+    "unsavedClose": {
+      "closeAnyway": "Chiudi comunque (le modifiche non salvate andranno perse)",
+      "failed": "Non è stato possibile salvare le ultime modifiche alle foto. Scegli «Annulla» per non chiudere e riprovare a salvare, oppure chiudi comunque (le modifiche non salvate andranno perse).",
+      "saving": "Le ultime modifiche alle foto sono ancora in fase di salvataggio e potrebbero andare perse se chiudi ora. Chiudere comunque?",
+      "title": "Modifiche non salvate"
+    },
     "createPresetFromEdit": {
       "geometry": "Ritaglio, trasformazione e correzione obiettivo",
       "loading": "Verifica delle impostazioni predefinite della foto…",
@@ -793,7 +863,9 @@
       "saveFailed": "Impossibile salvare questo preset."
     },
     "copyPaste": {
+      "appliedStylesHint": "Gli stili portano tutte le loro impostazioni, anche dai gruppi disattivati.",
       "groups": {
+        "appliedStyles": "Stili e relative quantità",
         "defringe": "Rimozione frange",
         "exposureToneMapper": "Esposizione e Tone Mapper",
         "tone": "Tono"
@@ -1041,16 +1113,25 @@
     },
     "focusStack": {
       "title": "Focus stacking"
+    },
+    "hdr": {
+      "deghost": "Rimuovi immagini fantasma",
+      "deghostOff": "Spento",
+      "deghostLow": "Bassa",
+      "deghostMedium": "Media",
+      "deghostHigh": "Alta",
+      "showGhosts": "Mostra aree fantasma",
+      "showGhostsHint": "Il rosso indica dove i soggetti in movimento provengono da meno foto."
     }
   },
   "permanentDelete": {
     "confirm": "Elimina definitivamente",
     "files": {
-      "local": "Il cestino di sistema non ha potuto accogliere {{items}} elemento/i: {{error}}\n\nEliminare definitivamente? L'operazione non può essere annullata.",
-      "network": "Si trova su una condivisione di rete senza cestino ({{items}} elemento/i). Eliminare definitivamente? L'operazione non può essere annullata."
+      "local": "Il cestino di sistema non ha potuto accogliere tutto (elementi: {{items}}).\n\nEliminare definitivamente? L'operazione non può essere annullata.",
+      "network": "Si trova su una condivisione di rete senza cestino (elementi: {{items}}). Eliminare definitivamente? L'operazione non può essere annullata."
     },
     "folder": {
-      "local": "Il cestino di sistema non ha potuto accogliere questa cartella: {{error}}\n\nEliminarla definitivamente? L'operazione non può essere annullata.",
+      "local": "Il cestino di sistema non ha potuto accogliere questa cartella.\n\nEliminarla definitivamente? L'operazione non può essere annullata.",
       "network": "Questa cartella è su una condivisione di rete senza cestino. Eliminarla definitivamente? L'operazione non può essere annullata."
     },
     "kept_many": "Conservati {{count}} elementi che non è stato possibile spostare nel cestino.",
@@ -1349,7 +1430,7 @@
   "dateMoves": {
     "action": "Sposta nella cartella della sua data…",
     "close": "Chiudi",
-    "confirm": "Sposta foto",
+    "confirm": "Sposta",
     "failed": "Impossibile spostare le foto nelle cartelle delle loro date: {{error}}",
     "foldersToCreate": "Cartelle che verranno create:",
     "moved_one": "{{count}} foto spostata nella cartella della sua data.",

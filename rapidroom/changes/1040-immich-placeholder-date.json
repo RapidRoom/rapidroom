@@ -1,0 +1,13 @@
+{
+  "id": "immich-placeholder-capture-date",
+  "title": "Immich photos that are not downloaded yet sort by their capture date",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": ["CyberTimon/RapidRAW#2653"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The date comes from the Immich asset. For a file without a time zone tag the order matches the downloaded one when Immich read its time as UTC. Not tested against an Immich server."
+}

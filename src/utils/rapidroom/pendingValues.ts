@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { create } from 'zustand';
+import { debouncedSetHistory } from '../../store/useEditorStore';
 import { JobKind, useProcessStore } from '../../store/useProcessStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
@@ -237,6 +238,29 @@ export const valuesRead = async (paths: string[]): Promise<string[] | null> => {
   }
 };
 
+const listedByPath = () => new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
+
+/**
+ * Like `valuesRead`, with the photos by their new names. A photo that is not listed any more, because
+ * another folder is open, is as it was when the user asked.
+ */
+export const readAfterRenames = async (paths: string[]) => {
+  const asked = listedByPath();
+  const names = await valuesRead(paths);
+  if (!names) return null;
+  const images = listedByPath();
+  for (const [index, path] of paths.entries()) {
+    const image = asked.get(path);
+    if (!image || images.has(names[index])) continue;
+    if (image.is_pending) {
+      refuse();
+      return null;
+    }
+    images.set(names[index], { ...image, path: names[index] });
+  }
+  return { paths: names, images };
+};
+
 /**
  * Runs `action` after the values of `paths` (all photos without it) were read and no rename runs, in
  * the order the user asked. `now` gives the name that a photo has by then. False if there is nothing to wait for: the caller goes on right away.
@@ -288,6 +312,24 @@ export const dropNewestWaiting = () => {
   action.isDropped = true;
   const waiter = waiters.findIndex((entry) => entry.action === action);
   if (waiter >= 0) waiters.splice(waiter, 1)[0].done(false);
+};
+
+/**
+ * For an action that waits for something else than values. `end` tells whether to carry it out: false if an
+ * undo dropped it. `now` gives the names that its photos have by then.
+ */
+export const holdAction = () => {
+  // An edit made just before it comes before it in the undo order too.
+  debouncedSetHistory.flush();
+  const action = startWaiting();
+  return {
+    now: namesSince(),
+    isDropped: () => action.isDropped,
+    end: () => {
+      stopWaiting(action);
+      return !action.isDropped;
+    },
+  };
 };
 
 /** For actions on the whole folder, such as deleting rejected photos. */

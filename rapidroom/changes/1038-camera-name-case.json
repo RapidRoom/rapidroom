@@ -1,0 +1,13 @@
+{
+  "id": "camera-lens-one-entry",
+  "title": "A camera or lens spelled with other capitals is listed once",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": ["CyberTimon/RapidRAW#2670"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The library's camera and lens lists and the search suggestions ignore capitals, like the search itself. The most used spelling is shown."
+}

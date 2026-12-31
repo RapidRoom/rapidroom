@@ -12,7 +12,7 @@ use rawler::rawimage::{RawImage, RawPhotometricInterpretation};
 use rayon::prelude::*;
 use wgpu::util::DeviceExt;
 
-use crate::decode::develop::{Finish, finish_rgb, release, storage, upload, whole};
+use crate::decode::develop::{Finish, ReadBack, finish_rgb, release, storage, upload, whole};
 use crate::decode::gpu_fallback::{Load, on_gpu, scoped};
 use crate::render::gpu::context::DecodeGpu;
 
@@ -582,7 +582,7 @@ impl<'a> Mosaic<'a> {
             })
         });
         let (processor, image) = match gpu {
-            Some(image) => ("GPU", image),
+            Some(image) => ("GPU", image.finish()),
             None => {
                 let demosaiced = self.demosaic(crop);
                 check_cancel()?;
@@ -647,7 +647,7 @@ impl<'a> Mosaic<'a> {
         crop: Rect,
         finish: &Finish,
         budget: u64,
-    ) -> Result<Rgb32FImage> {
+    ) -> Result<ReadBack> {
         let device = &*context.device;
         let queue = &*context.queue;
         let limits = &context.limits;

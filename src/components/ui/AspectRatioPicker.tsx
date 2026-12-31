@@ -36,6 +36,8 @@ const CARD_TONES = {
   button: 'hover:bg-card-active',
 };
 const RATIO_TOLERANCE = 0.01;
+// A long name like "Instagram" is wider than a tile at the normal size, and still at the small one.
+const LONG_NAME = { ...TextVariants.small, size: 'text-[11px]' };
 
 interface AspectPreset {
   name: string;
@@ -334,7 +336,7 @@ export default function AspectRatioPicker({
       : t('editor.crop.tooltips.switchToPortrait');
 
   return (
-    <div className="space-y-4">
+    <div className="@container space-y-4">
       <Text variant={titleVariant} className="mb-2 flex items-center justify-between">
         {title}
         <div className="flex items-center gap-2">
@@ -349,13 +351,13 @@ export default function AspectRatioPicker({
           </button>
         </div>
       </Text>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 @3xs:grid-cols-3 gap-2">
         {ALL_PRESETS.map((preset: AspectPreset, index: number) => {
           const savedIndex = index - PRESETS.length;
           return (
             <motion.div
               className={clsx(
-                'relative group px-2 py-1.5 rounded-md transition-colors text-center cursor-pointer',
+                'relative group px-1 py-1.5 rounded-md transition-colors text-center cursor-pointer',
                 isPresetActive(preset) ? 'bg-accent' : tones.pill,
               )}
               key={savedIndex < 0 ? preset.name : `saved-${savedIndex}`}
@@ -368,7 +370,13 @@ export default function AspectRatioPicker({
               whileTap={{ scale: 0.98 }}
               transition={{ type: 'spring', stiffness: 400, damping: 17 }}
             >
-              <Text color={isPresetActive(preset) ? TextColors.button : TextColors.secondary}>{preset.name}</Text>
+              <Text
+                variant={preset.name.length > 8 ? LONG_NAME : TextVariants.body}
+                className="wrap-break-word"
+                color={isPresetActive(preset) ? TextColors.button : TextColors.secondary}
+              >
+                {preset.name}
+              </Text>
               {savedIndex >= 0 && (
                 <button
                   className="absolute -top-1 -right-1 z-10 p-0.5 rounded-full bg-card-active text-text-secondary opacity-0 group-hover:opacity-100 hover:bg-red-500/20 hover:text-red-500 transition-all"

@@ -301,7 +301,27 @@
     "masks": {
       "params": {
         "intensity": "强度",
-        "pressure": "压力"
+        "pressure": "压力",
+        "centerX": "中心 X",
+        "centerY": "中心 Y",
+        "radiusX": "半径 X",
+        "radiusY": "半径 Y",
+        "startX": "起点 X",
+        "startY": "起点 Y",
+        "endX": "终点 X",
+        "endY": "终点 Y",
+        "range": "范围",
+        "lines": "线条",
+        "targetX": "目标 X",
+        "targetY": "目标 Y",
+        "minDepth": "最小深度",
+        "maxDepth": "最大深度",
+        "minFade": "最小渐变",
+        "maxFade": "最大渐变",
+        "visible": "可见",
+        "invert": "反相",
+        "name": "名称",
+        "whiteBalanceRelative": "相对白平衡"
       },
       "polygon": {
         "drawHint": "单击添加顶点。单击第一个顶点闭合形状。按 Backspace 删除最后一个顶点。",
@@ -329,6 +349,7 @@
     "presets": {
       "applied": "已应用预设",
       "appliedFolder": "已应用",
+      "appliedStyles": "已应用的样式",
       "bakedIn": "已固化",
       "bakedInNotice": "此前已应用并固化到编辑结果中。移除后仍会保留编辑效果。",
       "compatibleOnly": "仅兼容项",
@@ -336,7 +357,10 @@
       "lightroomXmp": "导出 Lightroom XMP…",
       "newXmp": "存储新 XMP 预设（Ctrl+Shift+N）",
       "recentFolder": "最近使用",
+      "removeNumberedStyle": "移除样式 {{number}}：{{name}}",
+      "removeStyle": "移除 {{name}}",
       "search": "搜索预设或组",
+      "stylesNotSaved": "无法保存已应用的样式。",
       "tooltips": {
         "favorite": "添加到收藏",
         "unfavorite": "从收藏中移除"
@@ -367,6 +391,9 @@
       "windowTitle": "RapidRoom 查看器"
     },
     "changeSkippedLoading": "照片仍在打开中，因此未作任何更改。请在它加载完成后重试。",
+    "copySkippedChanged": "复制编辑内容时照片发生了更改。请重新复制。",
+    "copyTooLong": "复制时间过长，已停止。请重新复制并粘贴。",
+    "stillCopying": "仍在复制…",
     "pasteSkippedLoading": "没有粘贴到仍在打开中的照片上。请在它加载完成后重新粘贴。",
     "toasts": {
       "embeddedPreview": "RapidRoom 无法解码此 RAW 文件，因此您看到和编辑的是相机内嵌的 JPEG 预览。画质会低于真正的 RAW，可调整的空间也更小。"
@@ -449,6 +476,33 @@
     "confirmDelete": "要删除此命名快照吗？其保存的状态将被移除。",
     "delete": "删除快照",
     "initial": "初始状态",
+    "labels": {
+      "addMask": "添加蒙版:{{name}}",
+      "addPart": "添加{{name}}",
+      "adjustment": "调整",
+      "cropCleared": "已清除裁剪",
+      "deleteMask": "删除蒙版:{{name}}",
+      "maskArea": "蒙版区域",
+      "more": "(另外 {{number}} 项)",
+      "off": "{{name}}:关",
+      "on": "{{name}}:开",
+      "removePart": "移除组件",
+      "aiAuto": "AI: 自动调整",
+      "aiBackground": "AI: 已添加结果",
+      "aiReset": "AI: 重置调整",
+      "autoLensLibrary": "自动镜头校正（图库）",
+      "cameraExposureCompensation": "相机曝光补偿",
+      "editedOutside": "在历史记录外编辑",
+      "lightroomDevelop": "Lightroom: 修改照片",
+      "pasteSyncLibrary": "粘贴 / 同步（图库）",
+      "redoLibrary": "重做（图库）",
+      "resetLibrary": "重置调整（图库）",
+      "toolVisibility": "工具可见性",
+      "undoLibrary": "撤销（图库）",
+      "aiMasks": "AI: 蒙版：{{name}}",
+      "aiGenerateMap": "AI: 生成{{name}}图",
+      "aiGenerateMask": "AI: 生成{{name}}蒙版"
+    },
     "rename": "重命名快照",
     "save": "保存",
     "selectPhoto": "在编辑器中打开一张照片即可查看其历史记录。",
@@ -479,6 +533,7 @@
   "library": {
     "keywordListUnreadable": "无法读取关键字列表 {{file}}。在修复之前，无法编辑关键字，导出的文件不会带关键字，.xmp 文件也不会更新。删除该文件会使所有私有关键字变为公开。",
     "keywordPhotosSkipped": "仍带有旧关键字“{{name}}”的照片：{{photos}} 张。这些照片无法更改，或其所在驱动器未连接。旧关键字保留原有设置。请连接驱动器，然后将旧关键字合并到新关键字中，或将其删除。",
+    "keywordUndoSkipped": "撤销关键字“{{name}}”的操作时未更改的照片：{{photos}} 张。这些照片无法更改，或其所在驱动器未连接。",
     "aiTaggingFolderUnreadable": "AI 标签无法读取某个文件夹：{{error}}",
     "thumbnailCacheFailed": "无法保存缩略图：{{error}}",
     "settingsSaveFailed": "无法保存设置：{{error}}",
@@ -656,6 +711,7 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_other": "{{message}}（{{count}} 张照片已不存在）",
         "photosGone": "{{action}}：照片已被移动或删除",
         "stuck": "目前无法撤销：{{action}}",
         "skip": "跳过此步骤",
@@ -712,6 +768,18 @@
     "treatment": "处理方式"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "仍然关闭（未完成的文件将会缺失）",
+      "denoising": "照片降噪仍在进行。如果现在关闭，未完成的照片将会缺失。仍要关闭吗？",
+      "exporting": "导出仍在进行。如果现在关闭，未完成的文件将会缺失。仍要关闭吗？",
+      "title": "文件尚未完成"
+    },
+    "unsavedClose": {
+      "closeAnyway": "仍然关闭（未保存的编辑将丢失）",
+      "failed": "无法保存最新的照片编辑。选择“取消”可保持打开并重试保存，或仍然关闭（未保存的编辑将丢失）。",
+      "saving": "最新的照片编辑仍在保存中，现在关闭的话可能无法保存。仍要关闭吗？",
+      "title": "未保存的编辑"
+    },
     "createPresetFromEdit": {
       "geometry": "裁剪、变换和镜头校正",
       "loading": "正在检查照片的默认设置…",
@@ -720,7 +788,9 @@
       "saveFailed": "无法保存此预设。"
     },
     "copyPaste": {
+      "appliedStylesHint": "样式会带上其全部设置，包括已关闭分组中的设置。",
       "groups": {
+        "appliedStyles": "样式及其数量",
         "defringe": "去边",
         "exposureToneMapper": "曝光与色调映射",
         "tone": "色调"
@@ -963,16 +1033,25 @@
     "culling": {
       "done": "完成",
       "progressCount": "{{current}}/{{total}}"
+    },
+    "hdr": {
+      "deghost": "消除重影",
+      "deghostOff": "关闭",
+      "deghostLow": "低",
+      "deghostMedium": "中",
+      "deghostHigh": "高",
+      "showGhosts": "显示重影区域",
+      "showGhostsHint": "红色标出移动物体取自较少照片的位置。"
     }
   },
   "permanentDelete": {
     "confirm": "永久删除",
     "files": {
-      "local": "系统回收站无法接收 {{items}} 个项目：{{error}}\n\n要永久删除吗？此操作无法撤销。",
+      "local": "系统回收站无法接收 {{items}} 个项目。\n\n要永久删除吗？此操作无法撤销。",
       "network": "这些文件位于没有回收站的网络共享上（{{items}} 个项目）。要永久删除吗？此操作无法撤销。"
     },
     "folder": {
-      "local": "系统回收站无法接收此文件夹：{{error}}\n\n要永久删除它吗？此操作无法撤销。",
+      "local": "系统回收站无法接收此文件夹。\n\n要永久删除它吗？此操作无法撤销。",
       "network": "此文件夹位于没有回收站的网络共享上。要永久删除吗？此操作无法撤销。"
     },
     "kept_other": "保留了 {{count}} 个无法移至回收站的项目。",
@@ -1241,7 +1320,7 @@
   "dateMoves": {
     "action": "移到拍摄日期对应的文件夹…",
     "close": "关闭",
-    "confirm": "移动照片",
+    "confirm": "移动",
     "failed": "无法将照片移到日期文件夹：{{error}}",
     "foldersToCreate": "将创建的文件夹：",
     "moved_one": "Moved {{count}} photo to its date folder.",

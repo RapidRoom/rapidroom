@@ -12,7 +12,8 @@
       "maxDepth": 80,
       "minFade": 15,
       "maxFade": 15,
-      "feather": 10
+      "feather": 10,
+      "uniformRange": true
     }
   },
   {
@@ -208,7 +209,7 @@
     "mode": "additive",
     "name": "quick-eraser",
     "type": "quick-eraser",
-    "parameters": { "maskDataBase64": null, "grow": 150, "feather": 75 }
+    "parameters": {}
   },
   {
     "id": "gui-radial",
@@ -304,7 +305,8 @@
       "maxDepth": 80,
       "minFade": 15,
       "maxFade": 15,
-      "feather": 10
+      "feather": 10,
+      "uniformRange": true
     }
   },
   {
@@ -603,7 +605,7 @@
     "mode": "additive",
     "name": "quick-eraser",
     "type": "quick-eraser",
-    "parameters": { "maskDataBase64": null, "grow": 150, "feather": 75 }
+    "parameters": {}
   },
   {
     "id": "gui-radial-drawn",

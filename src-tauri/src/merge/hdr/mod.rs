@@ -1,8 +1,12 @@
+#[path = "../rapidroom_hdr_deghost.rs"]
+mod deghost;
 mod exposure_fusion;
 mod radiance;
 
+use crate::decode::camera_match::CameraMatch;
 use crate::decode::formats::is_raw_file;
 use crate::merge::align::{AlignmentFeatures, estimate_transform, max_displacement, scaled, warp};
+use crate::merge::dng::{camera_look, opened_look, opens_with_camera_look};
 use crate::merge::flow::{FlowEstimator, FlowField, align, warp_along};
 use crate::merge::output::{MergeOutput, MergePreview, Rendition, encode_jpeg_base64};
 use crate::merge::raster::{
@@ -13,13 +17,14 @@ use crate::merge::source::{SourceLoader, ensure_same_size, file_name};
 use crate::merge::{MergeContext, MergeSession, parse_settings};
 use crate::metadata::exif_processing::read_exposure_settings;
 use crate::render::color_space::luminance;
+use deghost::{Deghost, GhostTuning, Retune};
 use exposure_fusion::ExposureFusion;
 use nalgebra::Matrix3;
 use radiance::{Accumulator, FrameRole, PreviewFrame, exposure_ratio, ghost_masks, mix_selected};
 use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 const PREVIEW_MAX_DIMENSION: usize = 1600;
 const DETECTION_MAX_DIMENSION: usize = 2000;
@@ -33,19 +38,24 @@ const FLOW_HEADROOM: f32 = 0.9;
 #[serde(rename_all = "camelCase", default)]
 pub struct HdrSettings {
     pub auto_crop: bool,
+    pub deghost: Deghost,
 }
 
 impl Default for HdrSettings {
     fn default() -> Self {
-        HdrSettings { auto_crop: true }
+        HdrSettings {
+            auto_crop: true,
+            deghost: Deghost::default(),
+        }
     }
 }
 
 struct Frame {
     path: String,
     exposure: f64,
+    iso: f64,
     transform: Matrix3<f64>,
-    flow: Option<FlowField>,
+    flow: Option<Arc<FlowField>>,
     preview: Raster,
     valid: Vec<f32>,
 }
@@ -69,32 +79,38 @@ pub struct HdrSession {
     reference: usize,
     merge: Merge,
     rendition: Rendition,
+    look: Option<CameraMatch>,
+    matched: bool,
     width: usize,
     height: usize,
     unaligned: usize,
     name_source: String,
     merged_preview: Raster,
+    retune: Retune,
 }
 
 struct Loaded {
     path: String,
     exif_exposure: Option<f64>,
+    iso: f64,
     preview: Raster,
     detection: Raster,
     width: usize,
     height: usize,
 }
 
-fn exif_exposure(path: &str, bytes: &[u8]) -> Option<f64> {
+/// Shutter time by ISO, and the ISO alone.
+fn exif_exposure(path: &str, bytes: &[u8]) -> Option<(f64, f64)> {
     let settings = read_exposure_settings(path, bytes);
     let time = settings.seconds? as f64;
     let iso = settings.iso.unwrap_or(100) as f64;
-    (time > 0.0 && iso > 0.0).then_some(time * iso)
+    (time > 0.0 && iso > 0.0).then_some((time * iso, iso))
 }
 
 fn frame_role(frames: &[Frame], reference: usize, index: usize) -> FrameRole {
     FrameRole {
         exposure: frames[index].exposure as f32,
+        light: (frames[index].exposure * frames[reference].iso / frames[index].iso) as f32,
         darkest: index == 0,
         reference: index == reference,
     }
@@ -117,7 +133,8 @@ fn load_frames(
         let preview = resize_area(&image, pw, ph);
         Ok(Loaded {
             path: path.to_string(),
-            exif_exposure,
+            exif_exposure: exif_exposure.map(|(exposure, _)| exposure),
+            iso: exif_exposure.map_or(1.0, |(_, iso)| iso),
             preview,
             detection,
             width,
@@ -231,6 +248,7 @@ fn align_frames(
             let frame = Frame {
                 path: l.path,
                 exposure,
+                iso: l.iso,
                 transform,
                 flow: None,
                 preview,
@@ -278,6 +296,8 @@ fn merge_radiance(
     sources: &[Source],
     reference: usize,
     width: usize,
+    tuning: Option<GhostTuning>,
+    known_flows: &mut Vec<Option<Arc<FlowField>>>,
 ) -> (Merge, Raster) {
     let clip = frames
         .iter()
@@ -295,8 +315,11 @@ fn merge_radiance(
         .fold(0.0f32, f32::max)
         .max(1e-3);
     refine_exposures(clip, frames, reference);
-    let estimator = FlowEstimator::new();
-    let mut flows: Vec<Option<FlowField>> = frames.iter().map(|_| None).collect();
+    let estimator = tuning
+        .filter(|t| t.follow)
+        .and_then(|_| FlowEstimator::new());
+    known_flows.resize_with(frames.len(), || None);
+    let mut flows: Vec<Option<Arc<FlowField>>> = vec![None; frames.len()];
     let (masks, refined) = {
         let previews: Vec<PreviewFrame> = (0..frames.len())
             .map(|i| PreviewFrame {
@@ -306,14 +329,12 @@ fn merge_radiance(
             })
             .collect();
         let mut refine = |index: usize| {
-            let flow = local_flow(
-                estimator.as_ref()?,
-                frames,
-                sources,
-                reference,
-                index,
-                width,
-            )?;
+            let estimator = estimator.as_ref()?;
+            if known_flows[index].is_none() {
+                known_flows[index] =
+                    local_flow(estimator, frames, sources, reference, index, width).map(Arc::new);
+            }
+            let flow = known_flows[index].clone()?;
             let preview = &sources[index].preview;
             let local = scaled(
                 &frames[index].transform,
@@ -323,7 +344,7 @@ fn merge_radiance(
             flows[index] = Some(flow);
             Some(aligned)
         };
-        ghost_masks(clip, &previews, reference, &mut refine)
+        ghost_masks(clip, &previews, reference, tuning, &mut refine)
     };
     let mut selections: Vec<Option<Raster>> = Vec::with_capacity(frames.len());
     for ((frame, flow), refined) in frames.iter_mut().zip(flows).zip(refined) {
@@ -384,10 +405,11 @@ pub fn build_session(paths: &[String], context: &MergeContext) -> Result<HdrSess
     let scene = paths.iter().all(is_raw_file);
     let loader = context.loader(scene);
     context.report("Loading images...");
-    let loaded = load_frames(&loader, paths, context)?;
+    let mut loaded = load_frames(&loader, paths, context)?;
     let exposures: Vec<f64> = if loaded.iter().all(|l| l.exif_exposure.is_some()) {
         loaded.iter().filter_map(|l| l.exif_exposure).collect()
     } else {
+        loaded.iter_mut().for_each(|l| l.iso = 1.0);
         loaded
             .iter()
             .map(|l| median(l.detection.data.clone()).max(1e-6) as f64)
@@ -399,24 +421,38 @@ pub fn build_session(paths: &[String], context: &MergeContext) -> Result<HdrSess
     let (mut frames, sources, reference, unaligned) = align_frames(loaded, exposures);
 
     context.report("Merging exposures...");
+    let sources = if scene { sources } else { Vec::new() };
+    let mut retune = Retune::new(&frames, sources);
     let (merge, merged_preview) = if scene {
-        merge_radiance(&mut frames, &sources, reference, width)
+        retune.merge(&mut frames, reference, width)
     } else {
         (Merge::Fusion, fuse_previews(&frames))
     };
-    let rendition = Rendition::for_sources(scene, &frames[reference].path, context.settings)
-        .with_agx(context.settings);
+    let look = scene
+        .then(|| camera_look(&frames[reference].path))
+        .flatten();
+    let matched = look.is_some() && opens_with_camera_look(&frames[reference].path);
+    let own = Rendition::for_sources(scene, &frames[reference].path, context.settings);
+    // The camera look belongs to the tone curve its photo opens with.
+    let rendition = if matched {
+        own
+    } else {
+        own.with_agx(context.settings)
+    };
 
     Ok(HdrSession {
         frames,
         reference,
         merge,
         rendition,
+        look,
+        matched,
         width,
         height,
         unaligned,
         name_source: paths[0].clone(),
         merged_preview,
+        retune,
     })
 }
 
@@ -517,20 +553,28 @@ impl HdrSession {
 impl MergeSession for HdrSession {
     fn preview(&mut self, settings: &Value) -> Result<MergePreview, String> {
         let settings: HdrSettings = parse_settings(settings)?;
+        self.retune(settings.deghost);
         let (rect, full) = self.crop_rects(&settings);
-        let display = self.rendition.to_srgb8(&crop(&self.merged_preview, &rect));
+        let display = opened_look(
+            &crop(&self.merged_preview, &rect),
+            self.rendition,
+            self.look.as_ref().filter(|_| self.matched),
+        );
         Ok(MergePreview {
             base64: encode_jpeg_base64(&display)?,
             width: full.width,
             height: full.height,
             image_count: self.frames.len(),
             unaligned_count: self.unaligned,
+            overlay_base64: self.ghost_overlay(&display, &rect)?,
+            can_deghost: self.can_deghost(),
             ..Default::default()
         })
     }
 
     fn render(&mut self, settings: &Value, context: &MergeContext) -> Result<MergeOutput, String> {
         let settings: HdrSettings = parse_settings(settings)?;
+        self.retune(settings.deghost);
         let merged = match &self.merge {
             Merge::Radiance { clip, masks, .. } => {
                 self.render_radiance(*clip, masks, &context.loader(true), context)?
@@ -538,6 +582,10 @@ impl MergeSession for HdrSession {
             Merge::Fusion => self.render_fusion(&context.loader(false), context)?,
         };
         let (_, rect) = self.crop_rects(&settings);
+        let tone_mapper = match self.rendition {
+            Rendition::Scene { agx: false, .. } if self.matched => "basic",
+            _ => "agx",
+        };
         Ok(MergeOutput {
             image: crop(merged, &rect).into_owned(),
             rendition: self.rendition,
@@ -545,7 +593,13 @@ impl MergeSession for HdrSession {
             name_source: self.name_source.clone(),
             metadata_source: self.frames[self.reference].path.clone(),
             keeps_lens_geometry: true,
-            tone_mapper: matches!(self.merge, Merge::Radiance { .. }).then_some("agx"),
+            lens: crate::merge::rapidroom_lens::for_source(
+                &self.frames[self.reference].path,
+                (self.width, self.height),
+                rect,
+            ),
+            tone_mapper: matches!(self.merge, Merge::Radiance { .. }).then_some(tone_mapper),
+            camera_look: self.look,
         })
     }
 }

@@ -149,8 +149,13 @@ pub(super) fn state_without_catalog(path: &Path) -> Option<index::XmpState> {
     })
 }
 
-pub(crate) fn reconcile_before_keyword_edit(source: &Path, sidecar: &Path) {
-    super::reconcile(source, sidecar, true);
+/// The coordinates in an XMP packet.
+pub(crate) fn gps_in(packet: &str) -> Option<crate::metadata::sidecar::Gps> {
+    if !packet.contains("GPSLatitude") {
+        return None;
+    }
+    let doc = super::rdf::parse(packet.trim_end_matches('\0'))?;
+    super::fields::read(&doc, &Fields::default(), &[]).gps?
 }
 
 pub fn sync_metadata_to_xmp(

@@ -1,3 +1,4 @@
+pub(crate) mod cli;
 pub(crate) mod clipping_preview;
 mod commands;
 pub(crate) mod focus_map;

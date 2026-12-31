@@ -1,0 +1,13 @@
+{
+  "id": "watermark-logo-profile",
+  "title": "A watermark logo keeps the colours of its own colour profile",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "A logo in Adobe RGB, Display P3, ProPhoto RGB or grey with a profile was treated as sRGB, so its colours were off on the photo and in the export. It is now converted from its profile. A logo without a profile or with an sRGB profile stays exactly as it was."
+}

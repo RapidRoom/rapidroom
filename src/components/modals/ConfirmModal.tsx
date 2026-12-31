@@ -16,11 +16,14 @@ interface ConfirmModalProps {
   isOpen: boolean;
   message?: string;
   messageClassName?: string;
+  messageDetail?: string;
   onClose(): void;
   onConfirm?(): void;
   onSecondary?(): void;
   secondaryText?: string;
   title?: string;
+  /** Opens above a modal `<dialog>` of the page, which would cover the question and make it inert. */
+  topLayer?: boolean;
 }
 
 export default function ConfirmModal({
@@ -32,11 +35,13 @@ export default function ConfirmModal({
   isOpen,
   message,
   messageClassName,
+  messageDetail,
   onClose,
   onConfirm,
   onSecondary,
   secondaryText,
   title,
+  topLayer = false,
 }: ConfirmModalProps) {
   const { t } = useTranslation();
   const [isMounted, setIsMounted] = useState(false);
@@ -101,6 +106,13 @@ export default function ConfirmModal({
     [handleConfirm, confirmOnEnter, handleSecondary, defaultToSecondary, secondaryText],
   );
 
+  const openOnTop = useCallback((node: HTMLDialogElement | null) => {
+    if (!node || node.open) return;
+    node.showModal?.();
+    // The buttons could not take the focus while the dialog around them was closed. The first is the safe one.
+    node.querySelector('button')?.focus();
+  }, []);
+
   if (!isMounted) {
     return null;
   }
@@ -131,6 +143,11 @@ export default function ConfirmModal({
           {title}
         </Text>
         {message && <Text className={`mb-6 whitespace-pre-wrap ${messageClassName || ''}`}>{message}</Text>}
+        {messageDetail && (
+          <Text variant={TextVariants.small} className="-mt-3 mb-6 max-h-24 overflow-y-auto wrap-break-word">
+            {messageDetail}
+          </Text>
+        )}
         {/* New buttons when the kind of dialog changes, so that the old focus on Confirm is gone. */}
         <div className="flex justify-end gap-3 mt-5" key={confirmOnEnter ? 'enter' : 'click'}>
           {secondaryText && (
@@ -167,5 +184,17 @@ export default function ConfirmModal({
     </div>
   );
 
-  return typeof document !== 'undefined' ? createPortal(modalContent, modalRoot()) : modalContent;
+  const layered = topLayer ? (
+    <dialog
+      ref={openOnTop}
+      className="m-0 border-0 bg-transparent p-0 backdrop:bg-transparent"
+      onCancel={(e) => e.preventDefault()}
+    >
+      {modalContent}
+    </dialog>
+  ) : (
+    modalContent
+  );
+
+  return typeof document !== 'undefined' ? createPortal(layered, modalRoot()) : layered;
 }

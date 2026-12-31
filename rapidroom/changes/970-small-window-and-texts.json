@@ -1,0 +1,13 @@
+{
+  "id": "970-small-window-and-texts",
+  "title": "Menus and dialogs stay inside a 1280x720 window, and some texts are corrected",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "In a small window, the view options of the library no longer run off the left and lower edge, long names in the copy and paste settings no longer cover their switches, the tool row of the Classic layout takes a second line, and the Instagram ratios fit their buttons. The dialog for moving photos to date folders says how many photos it is about, the message of a refusing system trash no longer says \"item(s)\", and German calls sidecar files Begleitdateien everywhere."
+}

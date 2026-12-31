@@ -1,0 +1,13 @@
+{
+  "id": "same-look-every-time",
+  "title": "Match Camera gives exactly the same look every time",
+  "category": "fix",
+  "landed": "2026-12-26",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The alignment with the camera's JPEG added up numbers in an order that depended on which processor core was free, so two exports of the same raw could differ in the last digit (at most 1 of 65,535). Focus stacking, panorama, burst merge, motion blur and object removal added up numbers in the same way and are fixed too."
+}

@@ -1,5 +1,10 @@
 use super::*;
-use crate::integrations::lightroom::develop::preview_lightroom_develop;
+use crate::app::settings::AppSettings;
+use crate::decode::image_loader::still_frame;
+use crate::integrations::lightroom::catalog::Catalog;
+use crate::integrations::lightroom::develop::{
+    map_adjustments, preview_lightroom_develop, read_photo,
+};
 use crate::integrations::lightroom::test_catalog::TestCatalog;
 use crate::merge::dng::{DngDescription, encode_linear_dng};
 use crate::merge::raster::Raster;
@@ -58,6 +63,8 @@ impl Library {
             make: "Test",
             model: "Camera",
             baseline_exposure: 0.0,
+            preview: None,
+            lens: None,
         };
         let mut dng = encode_linear_dng(&raster, &description).unwrap();
         let entry = [0x12, 0x01, 3, 0, 1, 0, 0, 0, 1, 0];
@@ -188,6 +195,27 @@ fn an_edit_that_cannot_be_read_is_counted_in_the_notice() {
     assert_eq!(not_transferred.get("unreadableEdit"), None);
 }
 
+/// The edit in `EDIT` uses a lens profile, which RapidRoom's own lens correction replaces.
+#[test]
+fn a_lens_profile_is_not_listed_as_lost() {
+    let library = Library::new();
+    let photo = library.photo(1, 1, "AB", EDIT);
+    let (done, not_transferred) = library.another_app_report(1, &photo, None);
+    assert_eq!(saved(&done.record)["lensCorrectionMode"], "auto");
+    assert_eq!(not_transferred.get("lensProfile"), None);
+}
+
+#[test]
+fn unset_values_of_a_mask_are_left_out() {
+    let library = Library::new();
+    library.photo(1, 1, "AB", EDIT);
+    let expected = library.albums_menu(1)["masks"][0]["adjustments"].clone();
+    let unset = "LocalExposure2012 = -0.25, LocalContrast2012 = -999999,";
+    library.develop(1, "AB", &EDIT.replace("LocalExposure2012 = -0.25,", unset));
+    assert!(expected["exposure"].as_f64().unwrap() < 0.0);
+    assert_eq!(library.albums_menu(1)["masks"][0]["adjustments"], expected);
+}
+
 #[test]
 fn turned_photos_get_one_crop_and_one_turn() {
     let codes = ["AB", "CD", "BC", "DA"];
@@ -244,6 +272,24 @@ fn mirrored_photos_keep_crop_and_flip_in_both_imports() {
     assert_eq!(saved(&done.record), expected);
 }
 
+/// The size is known from the header. Reading the whole raw for it again took long on a
+/// network share, and a photo that went away in between lost its crop without a word.
+#[test]
+fn a_mirrored_photo_is_not_read_again_for_its_size() {
+    let library = Library::new();
+    let photo = library.photo(1, 1, "BA", EDIT);
+    let expected = library.albums_menu(1);
+    let catalog = Catalog::open(&library.path()).unwrap();
+    let ((row, as_shot), frame) = (
+        read_photo(&catalog, 1).unwrap().unwrap(),
+        still_frame(&photo, &AppSettings::default()),
+    );
+    std::fs::remove_file(&photo).unwrap();
+    let converted = map_adjustments(&library.path(), &row, as_shot, &photo, frame).unwrap();
+    assert!(expected["crop"].is_object());
+    assert_eq!(converted.adjustments["crop"], expected["crop"]);
+}
+
 #[test]
 fn virtual_copies_get_their_own_edit() {
     let library = Library::new();
@@ -294,6 +340,20 @@ fn sync_leaves_earlier_imports_and_user_edits_alone() {
         .remove("develop_text")
         .unwrap();
     base["applied"] = json!(adjustments_hash(&old));
+
+    // Its white balance was wrong, so the next import repairs it once.
+    let mut untagged = base.clone();
+    untagged["develop"] = json!("an older hash");
+    let untagged: PhotoBase = serde_json::from_value(untagged).unwrap();
+    assert!(values_changed(&untagged.values, first.base.values.clone()));
+    let repaired = library.another_app(1, &photo, Some(untagged));
+    assert!(repaired.developed);
+    assert!(!values_changed(
+        &repaired.base.values,
+        first.base.values.clone()
+    ));
+    store(&old);
+
     let base: PhotoBase = serde_json::from_value(base).unwrap();
     assert!(!values_changed(&base.values, first.base.values.clone()));
     let again = library.another_app(1, &photo, Some(base.clone()));

@@ -40,6 +40,7 @@ import {
 import SharpnessFilterSection from './SharpnessFilterSection';
 import { sharpnessFilterActive } from '../../../utils/focusScores';
 import { changeGroupingMode, useGroupingMode } from '../../../utils/groupingMode';
+import { useMenuOnScreen } from '../../../hooks/rapidroom/useMenuOnScreen';
 import { ALL_COLORS, useFilterPills } from '../QuickFilter';
 import { ConditionPopover } from './FilterPills';
 
@@ -50,6 +51,7 @@ const FLAG_PILLS = ['flag:pick', '-flag:reject', 'flag:reject', 'flag:none'];
 function DropdownMenu({ buttonContent, buttonTitle, children, contentClassName = 'w-56', openRequest = 0 }: any) {
   const [isOpen, setOpen] = useState(false);
   const dropdownRef = useRef<any>(null);
+  const menuRef = useMenuOnScreen(isOpen);
 
   useEffect(() => {
     if (openRequest > 0) setOpen(true);
@@ -80,17 +82,14 @@ function DropdownMenu({ buttonContent, buttonTitle, children, contentClassName =
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            className={`absolute right-0 mt-2 ${contentClassName} origin-top-right z-50`}
+            ref={menuRef}
+            className={`absolute right-0 mt-2 ${contentClassName} origin-top-right overflow-y-auto rounded-lg shadow-xl z-50`}
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
             transition={{ duration: 0.1, ease: 'easeOut' }}
           >
-            <div
-              className="bg-surface/90 backdrop-blur-md rounded-lg shadow-xl"
-              role="menu"
-              aria-orientation="vertical"
-            >
+            <div className="bg-surface/90 backdrop-blur-md rounded-lg" role="menu" aria-orientation="vertical">
               {children}
             </div>
           </motion.div>

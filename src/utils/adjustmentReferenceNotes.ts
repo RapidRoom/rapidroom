@@ -162,7 +162,7 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
   lutData: 'Loaded LUT data. Set by the GUI; leave alone.',
   lutIsSceneReferred:
     '`true` applies the LUT before tone mapping (built-in film looks use this), `false` after the curves.',
-  crop: '`{"unit": "px", "x", "y", "width", "height"}` in full-resolution pixels after rotation and flips; `null` for none.',
+  crop: '`{"unit": "px" | "%", "x", "y", "width", "height"}` in full-resolution pixels or oriented-image percentages after rotation and flips; `null` for none.',
   aspectRatio:
     '`0` follows the oriented image (Original); `null` is Free; positive numbers are fixed crop width / height (for example 0.8 for 4:5).',
   rotation: 'Fine straightening in degrees; + turns the image clockwise.',
@@ -187,6 +187,8 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
   lensDistortionEnabled: 'Turns the profile distortion correction on or off.',
   lensTcaEnabled: 'Turns the profile chromatic aberration correction on or off.',
   lensVignetteEnabled: 'Turns the profile vignette correction on or off.',
+  lensNoZoomOut:
+    'Keeps the framing of edits made before 2.9: the lens correction then never zooms out to show more of the photo. Leave alone.',
   'guidedPerspective.enabled': 'Turns guided perspective on. Compute lines with `calculate_guided_perspective` first.',
   'guidedPerspective.lines':
     'Up to two vertical and two horizontal guides: `{id, type: "vertical" | "horizontal", p1: {x, y}, p2: {x, y}}`, 0–1.',

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Preset } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from './adjustments';
-import { changeStyleStack, keepManualStyleEdits, migrateAppliedStyle } from './styleStack';
+import { changeStyleStack, keepManualStyleEdits, loadStyleStack, migrateAppliedStyle } from './styleStack';
 import styles from '../../src-tauri/resources/styles/styles-v1.json';
 
 const size = { width: 6000, height: 4000 };
@@ -16,6 +16,17 @@ const first = preset('first', { contrast: 40 });
 const second = preset('second', { contrast: -20, shadows: 30 });
 
 describe('ordered Style stack with manual edits', () => {
+  it('gives a stack saved before the lens framing key the framing of its photo', () => {
+    const saved = changeStyleStack(null, base(), { preset: first, amount: 100 }, size);
+    const { lensNoZoomOut: _, ...before } = saved.result;
+    const older = { ...saved, base: before, result: before } as typeof saved;
+    const photo = { ...saved.result, lensNoZoomOut: true };
+    const stack = keepManualStyleEdits(loadStyleStack(older, photo), photo);
+    expect(stack.overrides).toEqual([]);
+    expect(changeStyleStack(stack, photo, { remove: first.id }, size).result.lensNoZoomOut).toBe(true);
+    expect(loadStyleStack(saved, photo).base.lensNoZoomOut).toBe(false);
+  });
+
   it('recomputes surviving Styles in order from the original baseline', () => {
     const initial = { ...base(), exposure: 0.7, contrast: 10 };
     const one = changeStyleStack(null, initial, { preset: first, amount: 100 }, size);

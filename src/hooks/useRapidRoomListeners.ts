@@ -40,6 +40,7 @@ export interface TauriEventPayloads {
   'export-error': string;
   'keyword-list-unreadable': string;
   'keyword-photos-skipped': { photos: number; name: string };
+  'keyword-undo-skipped': { photos: number; name: string };
   'image-metadata-loaded': {
     flag: ImageFlag | null;
     is_edited: boolean;
@@ -116,6 +117,10 @@ export function useRapidRoomListeners() {
         const { photos, name } = event.payload;
         if (isEffectActive)
           toast.warning(i18n.t('library.keywordPhotosSkipped', { photos, name }), { autoClose: false });
+      }),
+      listen('keyword-undo-skipped', (event) => {
+        const { photos, name } = event.payload;
+        if (isEffectActive) toast.warning(i18n.t('library.keywordUndoSkipped', { photos, name }), { autoClose: false });
       }),
       listen('indexing-error', (event) => {
         if (!isEffectActive || indexingErrorReported) return;

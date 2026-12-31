@@ -577,12 +577,20 @@ mod tests;
 mod capture_offset_tests;
 
 #[cfg(test)]
+#[path = "rapidroom_exif_processing_exposure_time_tests.rs"]
+mod exposure_time_tests;
+
+#[cfg(test)]
 #[path = "rapidroom_exif_processing_readonly_query_tests.rs"]
 mod readonly_query_tests;
 
 #[cfg(test)]
 #[path = "rapidroom_exif_processing_ranged_container_tests.rs"]
 mod ranged_container_tests;
+
+#[cfg(all(test, unix))]
+#[path = "rapidroom_exif_processing_large_tiff_tests.rs"]
+mod large_tiff_tests;
 
 #[cfg(test)]
 #[path = "rapidroom_exif_processing_panasonic_lens_type_tests.rs"]

@@ -20,14 +20,18 @@ use serde_json::Value;
 use tauri::State;
 
 #[tauri::command]
-pub fn validate_mcp_adjustments(adjustments: Value) -> Result<(), String> {
-    adjustments::validate_adjustments(&adjustments)
+pub fn validate_mcp_adjustments(adjustments: Value, baseline: Option<Value>) -> Result<(), String> {
+    adjustments::validate_adjustments_with_baseline(&adjustments, baseline.as_ref())
 }
 
 #[tauri::command]
-pub fn create_mcp_virtual_copy(path: String, adjustments: Value) -> Result<String, String> {
+pub fn create_mcp_virtual_copy(
+    path: String,
+    adjustments: Value,
+    baseline: Option<Value>,
+) -> Result<String, String> {
     library::validate_paths(std::slice::from_ref(&path))?;
-    adjustments::validate_adjustments(&adjustments)?;
+    adjustments::validate_adjustments_with_baseline(&adjustments, baseline.as_ref())?;
     crate::library::sidecars::create_virtual_copy_from_draft(&path, adjustments)
 }
 

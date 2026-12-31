@@ -1,4 +1,4 @@
-import { refreshAlbumTree, removePathsFromAlbum } from '../utils/albums';
+import { refreshAlbumTree } from '../utils/albums';
 import { isImmichAlbumId } from '../utils/immichApi';
 import { useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
@@ -35,7 +35,7 @@ import { globalImageCache } from '../utils/ImageLRUCache';
 import { moveWithEdits } from '../utils/rapidroom/moveWithEdits';
 import { computeCurrentSortedLibrary } from './useSortedLibrary';
 import { renamePhotos, undoLastRename } from '../utils/rapidroom/renameSteps';
-import { renameFolder } from '../utils/libraryOps';
+import { renameFolder, takeFromAlbum } from '../utils/libraryOps';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -351,12 +351,7 @@ export function useFileOperations(
             networkNote +
             albumNote,
           onConfirm: () => executeDelete(now(pathsToDelete), { includeAssociated: false }),
-          onSecondary: albumId
-            ? () =>
-                void removePathsFromAlbum(albumId, now(pathsToDelete)).catch((err) =>
-                  toast.error(t('contextMenus.toasts.failedRemoveImages', { err })),
-                )
-            : undefined,
+          onSecondary: albumId ? () => void takeFromAlbum(albumId, now(pathsToDelete)) : undefined,
           secondaryText: albumId ? t('library.delete.removeFromAlbum') : undefined,
           title: modalTitle,
         },

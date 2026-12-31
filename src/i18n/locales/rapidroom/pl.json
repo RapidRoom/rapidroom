@@ -337,7 +337,27 @@
     "masks": {
       "params": {
         "intensity": "Intensywność",
-        "pressure": "Nacisk"
+        "pressure": "Nacisk",
+        "centerX": "Środek X",
+        "centerY": "Środek Y",
+        "radiusX": "Promień X",
+        "radiusY": "Promień Y",
+        "startX": "Początek X",
+        "startY": "Początek Y",
+        "endX": "Koniec X",
+        "endY": "Koniec Y",
+        "range": "Zakres",
+        "lines": "Linie",
+        "targetX": "Cel X",
+        "targetY": "Cel Y",
+        "minDepth": "Minimalna głębokość",
+        "maxDepth": "Maksymalna głębokość",
+        "minFade": "Minimalne wygaszanie",
+        "maxFade": "Maksymalne wygaszanie",
+        "visible": "Widoczne",
+        "invert": "Odwróć",
+        "name": "Nazwa",
+        "whiteBalanceRelative": "Względny balans bieli"
       },
       "polygon": {
         "drawHint": "Kliknij, aby dodać wierzchołki. Kliknij pierwszy wierzchołek, aby zamknąć kształt. Backspace usuwa ostatni wierzchołek.",
@@ -352,9 +372,6 @@
         "maskPropertiesTitle": "Opcje maski",
         "refineEdge": "Popraw krawędź",
         "refineEdgeTooltip": "Dopasowuje krawędź całej maski do krawędzi na zdjęciu. 0 wyłącza."
-      },
-      "brush": {
-        "smart": "Inteligentny"
       }
     },
     "metadata": {
@@ -370,6 +387,7 @@
     "presets": {
       "applied": "Zastosowany preset",
       "appliedFolder": "Zastosowane",
+      "appliedStyles": "Zastosowane style",
       "bakedIn": "trwale zastosowany",
       "bakedInNotice": "Zastosowany wcześniej i utrwalony w edycji. Usunięcie zachowuje edycję.",
       "compatibleOnly": "Tylko zgodne",
@@ -377,7 +395,10 @@
       "lightroomXmp": "Eksportuj XMP dla Lightrooma…",
       "newXmp": "Zapisz nowy preset XMP (Ctrl+Shift+N)",
       "recentFolder": "Ostatnio używane",
+      "removeNumberedStyle": "Usuń styl {{number}}: {{name}}",
+      "removeStyle": "Usuń {{name}}",
       "search": "Szukaj presetów lub grup",
+      "stylesNotSaved": "Nie udało się zapisać zastosowanych stylów.",
       "tooltips": {
         "favorite": "Dodaj do ulubionych",
         "unfavorite": "Usuń z ulubionych"
@@ -408,6 +429,9 @@
       "windowTitle": "Przeglądarka RapidRoom"
     },
     "changeSkippedLoading": "Zdjęcie jeszcze się otwiera, więc nic nie zmieniono. Spróbuj ponownie, gdy się wczyta.",
+    "copySkippedChanged": "Zdjęcie zmieniło się podczas kopiowania jego ustawień. Skopiuj je ponownie.",
+    "copyTooLong": "Kopiowanie trwało zbyt długo i zostało przerwane. Skopiuj i wklej ponownie.",
+    "stillCopying": "Kopiowanie nadal trwa…",
     "pasteSkippedLoading": "Nie wklejono do zdjęcia, które jeszcze się otwiera. Wklej ponownie, gdy się wczyta.",
     "toasts": {
       "embeddedPreview": "RapidRoom nie mógł zdekodować tego pliku RAW, więc widzisz i edytujesz osadzony podgląd JPEG z aparatu. Spodziewaj się niższej jakości i mniejszego zapasu do edycji niż w prawdziwym pliku RAW."
@@ -496,6 +520,33 @@
     "confirmDelete": "Usunąć tę nazwaną migawkę? Zapisany w niej stan zostanie usunięty.",
     "delete": "Usuń migawkę",
     "initial": "Stan początkowy",
+    "labels": {
+      "addMask": "Dodano maskę: {{name}}",
+      "addPart": "dodano: {{name}}",
+      "adjustment": "Korekta",
+      "cropCleared": "Usunięto kadrowanie",
+      "deleteMask": "Usunięto maskę: {{name}}",
+      "maskArea": "obszar maski",
+      "more": "(+{{number}} więcej)",
+      "off": "{{name}}: wył.",
+      "on": "{{name}}: wł.",
+      "removePart": "usunięto element",
+      "aiAuto": "AI: Automatyczne korekty",
+      "aiBackground": "AI: Dodano wynik",
+      "aiReset": "AI: Resetuj ustawienia",
+      "autoLensLibrary": "Automatyczna korekcja obiektywu (Biblioteka)",
+      "cameraExposureCompensation": "Kompensacja ekspozycji aparatu",
+      "editedOutside": "Edytowano poza Historią",
+      "lightroomDevelop": "Lightroom: Wywoływanie",
+      "pasteSyncLibrary": "Wklej / Synchronizuj (Biblioteka)",
+      "redoLibrary": "Ponów (Biblioteka)",
+      "resetLibrary": "Resetuj ustawienia (Biblioteka)",
+      "toolVisibility": "Widoczność narzędzi",
+      "undoLibrary": "Cofnij (Biblioteka)",
+      "aiMasks": "AI: Maski: {{name}}",
+      "aiGenerateMap": "AI: Generuj mapę {{name}}",
+      "aiGenerateMask": "AI: Generuj maskę {{name}}"
+    },
     "rename": "Zmień nazwę migawki",
     "save": "Zapisz",
     "selectPhoto": "Otwórz zdjęcie w edytorze, aby zobaczyć jego historię.",
@@ -530,6 +581,7 @@
   "library": {
     "keywordListUnreadable": "Nie można odczytać listy słów kluczowych {{file}}. Dopóki nie zostanie naprawiona, nie można edytować słów kluczowych, eksporty nie otrzymują słów kluczowych, a pliki .xmp nie są aktualizowane. Usunięcie tego pliku sprawi, że wszystkie prywatne słowa kluczowe staną się publiczne.",
     "keywordPhotosSkipped": "Zdjęcia, które nadal mają stare słowo kluczowe „{{name}}”: {{photos}}. Nie można było ich zmienić albo ich dysk nie jest podłączony. Stare słowo kluczowe zachowuje swoje ustawienia. Podłącz dysk, a następnie scal stare słowo kluczowe z nowym albo je usuń.",
+    "keywordUndoSkipped": "Zdjęcia niezmienione przy cofaniu dla słowa kluczowego „{{name}}”: {{photos}}. Nie można było ich zmienić albo ich dysk nie jest podłączony.",
     "aiTaggingFolderUnreadable": "Tagowanie AI nie mogło odczytać folderu: {{error}}",
     "thumbnailCacheFailed": "Nie można zapisać miniatur: {{error}}",
     "settingsSaveFailed": "Nie można zapisać ustawień: {{error}}",
@@ -742,10 +794,14 @@
       "keepSyncedTooltip": "RapidRoom pobiera zmiany z tego katalogu, gdy tylko Lightroom ma go zamkniętego. Z wtyczką RapidRAW w Lightroomie zmiany wprowadzone tutaj również wracają do katalogu."
     },
     "review": {
-      "isBlurry": "Rozmyte"
+      "isBlurry": "Nieostre"
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} zdjęcie już nie istnieje)",
+        "leftOut_few": "{{message}} ({{count}} zdjęcia już nie istnieją)",
+        "leftOut_many": "{{message}} ({{count}} zdjęć już nie istnieje)",
+        "leftOut_other": "{{message}} ({{count}} zdjęcia już nie istnieje)",
         "photosGone": "{{action}}: zdjęcia zostały przeniesione lub usunięte",
         "stuck": "Teraz nie można cofnąć: {{action}}",
         "skip": "Pomiń ten krok",
@@ -808,6 +864,18 @@
     "treatment": "Przetwarzanie"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Zamknij mimo to (zabraknie nieukończonych plików)",
+      "denoising": "Odszumianie zdjęć nadal trwa. Jeśli zamkniesz teraz, zabraknie zdjęć, które nie są gotowe. Zamknąć mimo to?",
+      "exporting": "Eksport nadal trwa. Jeśli zamkniesz teraz, zabraknie plików, które nie są gotowe. Zamknąć mimo to?",
+      "title": "Pliki nie są jeszcze gotowe"
+    },
+    "unsavedClose": {
+      "closeAnyway": "Zamknij mimo to (niezapisane edycje przepadną)",
+      "failed": "Nie udało się zapisać ostatnich edycji zdjęć. Wybierz „Anuluj”, aby nie zamykać i spróbować zapisać ponownie, albo zamknij mimo to (niezapisane edycje przepadną).",
+      "saving": "Ostatnie edycje zdjęć są jeszcze zapisywane i mogą przepaść, jeśli zamkniesz teraz. Zamknąć mimo to?",
+      "title": "Niezapisane edycje"
+    },
     "createPresetFromEdit": {
       "geometry": "Kadrowanie, przekształcanie i korekcja obiektywu",
       "loading": "Sprawdzanie ustawień domyślnych zdjęcia…",
@@ -816,7 +884,9 @@
       "saveFailed": "Nie udało się zapisać tego presetu."
     },
     "copyPaste": {
+      "appliedStylesHint": "Style przenoszą wszystkie swoje ustawienia, także z wyłączonych grup.",
       "groups": {
+        "appliedStyles": "Style i ich siła",
         "defringe": "Usuwanie obwódek",
         "exposureToneMapper": "Ekspozycja i Mapowanie tonów",
         "tone": "Tony"
@@ -1064,16 +1134,25 @@
     },
     "culling": {
       "done": "Gotowe"
+    },
+    "hdr": {
+      "deghost": "Usuń duchy",
+      "deghostOff": "Wył.",
+      "deghostLow": "Niska",
+      "deghostMedium": "Średnia",
+      "deghostHigh": "Wysoka",
+      "showGhosts": "Pokaż obszary duchów",
+      "showGhostsHint": "Czerwony oznacza miejsca, w których ruchome obiekty pochodzą z mniejszej liczby zdjęć."
     }
   },
   "permanentDelete": {
     "confirm": "Usuń trwale",
     "files": {
-      "local": "Nie udało się przenieść do kosza systemowego ({{items}} elem.): {{error}}\n\nUsunąć trwale? Tej operacji nie można cofnąć.",
+      "local": "Nie udało się przenieść do kosza systemowego ({{items}} elem.).\n\nUsunąć trwale? Tej operacji nie można cofnąć.",
       "network": "Te pliki znajdują się w udziale sieciowym bez kosza ({{items}} elem.). Usunąć trwale? Tej operacji nie można cofnąć."
     },
     "folder": {
-      "local": "Nie udało się przenieść tego folderu do kosza systemowego: {{error}}\n\nUsunąć go trwale? Tej operacji nie można cofnąć.",
+      "local": "Nie udało się przenieść tego folderu do kosza systemowego.\n\nUsunąć go trwale? Tej operacji nie można cofnąć.",
       "network": "Ten folder znajduje się w udziale sieciowym bez kosza. Usunąć trwale? Tej operacji nie można cofnąć."
     },
     "kept_few": "Zachowano {{count}} elementy, których nie udało się przenieść do kosza.",
@@ -1347,7 +1426,7 @@
       "fps": "{{fps}} kl./s"
     },
     "gpuRenderer": {
-      "message": "Edycja wideo wymaga {{setting}}. Włącz to w {{settings}} › {{category}} i uruchom ponownie RapidRoom."
+      "message": "Edycja wideo wymaga ustawienia „{{setting}}”. Włącz je w {{settings}} › {{category}} i uruchom ponownie RapidRoom."
     },
     "mixer": {
       "integrated": "Całość",
@@ -1372,7 +1451,7 @@
   "dateMoves": {
     "action": "Przenieś do folderu zgodnego z datą…",
     "close": "Zamknij",
-    "confirm": "Przenieś zdjęcia",
+    "confirm": "Przenieś",
     "failed": "Nie udało się przenieść zdjęć do folderów według dat: {{error}}",
     "foldersToCreate": "Foldery, które zostaną utworzone:",
     "moved_one": "Przeniesiono {{count}} zdjęcie do folderu zgodnego z datą.",

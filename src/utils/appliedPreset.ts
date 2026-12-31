@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { create } from 'zustand';
 import { normalizeLoadedAdjustments, type Adjustments } from './adjustments';
@@ -9,7 +10,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { queuePhotoWrite, registerPhotoWriteIntent } from './photoWriteQueue';
 import { batchesOf } from './autoSyncBatch';
 import { showHistoryWarning } from './savedHistory';
-import { keepManualStyleEdits, migrateAppliedStyle, type StyleStack } from './styleStack';
+import { keepManualStyleEdits, loadStyleStack, migrateAppliedStyle, type StyleStack } from './styleStack';
 
 export interface AppliedPreset {
   id: string;
@@ -52,7 +53,8 @@ function canonical(value: unknown): unknown {
 export function hashPresetAdjustments(adjustments: Adjustments): Promise<string> {
   let pending = hashes.get(adjustments);
   if (!pending) {
-    const controls = { ...normalizeLoadedAdjustments(adjustments) } as Adjustments;
+    // Not in the hashes that were saved before this key existed.
+    const { lensNoZoomOut: _, ...controls } = normalizeLoadedAdjustments(adjustments) as Adjustments;
     // Autosave derives EXIF profile names in Auto mode and regenerates selected
     // profile coefficients. Hash user controls, not those per-photo cache values.
     if (controls.lensCorrectionMode === 'auto') {
@@ -82,8 +84,13 @@ function setRecord(path: string, record: AppliedPreset | null): void {
   useAppliedPresetStore.setState((state) => ({ records: { ...state.records, [path]: record } }));
 }
 
-export function waitForAppliedPresetWrites(): Promise<void[]> {
-  return Promise.all(writes.values());
+export function waitForAppliedPresetWrites(path?: string): Promise<unknown> {
+  return Promise.all(path === undefined ? writes.values() : [writes.get(path)]);
+}
+
+/** The photo's newest record while it is not in the file yet, otherwise undefined. */
+export function unsavedAppliedPreset(path: string): AppliedPreset | null | undefined {
+  return writes.has(path) ? useAppliedPresetStore.getState().records[path] : undefined;
 }
 
 export function cacheAppliedPreset(
@@ -124,14 +131,7 @@ export function loadAppliedPreset(path: string): Promise<void> {
         const stack = !record
           ? null
           : record.stack
-            ? keepManualStyleEdits(
-                {
-                  ...record.stack,
-                  base: normalizeLoadedAdjustments(record.stack.base),
-                  result: normalizeLoadedAdjustments(record.stack.result),
-                },
-                adjustments,
-              )
+            ? keepManualStyleEdits(loadStyleStack(record.stack, adjustments), adjustments)
             : (await hashPresetAdjustments(adjustments)) === record.adjustmentsHash
               ? migrateAppliedStyle(record, adjustments)
               : null;
@@ -197,7 +197,7 @@ function persistAppliedPreset(path: string, record: AppliedPreset | null, adjust
       }
     })
     .catch(() => {
-      if (generations.get(path) === generation) toast.error('Could not save the applied Styles.');
+      if (generations.get(path) === generation) toast.error(i18n.t('editor.presets.stylesNotSaved'));
     })
     .finally(() => {
       intent.release();

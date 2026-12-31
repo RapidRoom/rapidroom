@@ -252,6 +252,7 @@ pub(super) fn geometry(value: &Value) -> Value {
         "lensDistortionParams",
         "lensDistortionAmount",
         "lensDistortionEnabled",
+        "lensNoZoomOut",
         "lensTcaAmount",
         "lensTcaEnabled",
     ];
@@ -635,7 +636,8 @@ fn copy_parameters(
         if bytes.len() > 12 * 1024 * 1024 {
             return Err("Virtual copy sidecar exceeds 12 MiB".into());
         }
-        let metadata: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        let mut metadata: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        crate::metadata::rapidroom_sidecar::keep_old_lens_scale(&mut metadata);
         if !metadata["adjustments"].is_object() {
             return Err("Virtual copy has no adjustment snapshot".into());
         }
@@ -720,10 +722,11 @@ async fn compare(app: &AppHandle, arguments: &Value, state: &Value) -> Result<Va
         {
             return Err("Variant names must be 1–80 characters without control characters".into());
         }
+        let baseline = parameters.clone();
         if let Some(changes) = variant.changes {
             parameters = adjustments::merge_adjustments(parameters, changes)?;
         }
-        adjustments::validate_adjustments(&parameters)?;
+        adjustments::validate_adjustments_with_baseline(&parameters, Some(&baseline))?;
         receipts.push(
             json!({"renderRevision":adjustments::revision_for(&path, &parameters),
             "historyIndex":if historical {history_index} else {None},

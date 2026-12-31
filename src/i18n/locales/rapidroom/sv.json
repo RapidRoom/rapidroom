@@ -332,7 +332,27 @@
     "masks": {
       "params": {
         "intensity": "Intensitet",
-        "pressure": "Tryck"
+        "pressure": "Tryck",
+        "centerX": "Centrum X",
+        "centerY": "Centrum Y",
+        "radiusX": "Radie X",
+        "radiusY": "Radie Y",
+        "startX": "Start X",
+        "startY": "Start Y",
+        "endX": "Slut X",
+        "endY": "Slut Y",
+        "range": "Intervall",
+        "lines": "Linjer",
+        "targetX": "Mål X",
+        "targetY": "Mål Y",
+        "minDepth": "Minsta djup",
+        "maxDepth": "Största djup",
+        "minFade": "Minsta toning",
+        "maxFade": "Största toning",
+        "visible": "Synlig",
+        "invert": "Invertera",
+        "name": "Namn",
+        "whiteBalanceRelative": "Relativ vitbalans"
       },
       "polygon": {
         "drawHint": "Klicka för att lägga till hörn. Klicka på det första hörnet för att stänga formen. Backsteg tar bort det senaste hörnet.",
@@ -362,6 +382,7 @@
     "presets": {
       "applied": "Tillämpad förinställning",
       "appliedFolder": "Tillämpade",
+      "appliedStyles": "Tillämpade stilar",
       "bakedIn": "inbakad",
       "bakedInNotice": "Tillämpad tidigare och inbakad. Borttagning behåller redigeringen.",
       "compatibleOnly": "Endast kompatibla",
@@ -369,7 +390,10 @@
       "lightroomXmp": "Exportera Lightroom-XMP…",
       "newXmp": "Spara ny XMP-förinställning (Ctrl+Skift+N)",
       "recentFolder": "Senast använda",
+      "removeNumberedStyle": "Ta bort stil {{number}}: {{name}}",
+      "removeStyle": "Ta bort {{name}}",
       "search": "Sök förinställningar eller grupper",
+      "stylesNotSaved": "Det gick inte att spara de tillämpade stilarna.",
       "title": "Förval",
       "tooltips": {
         "favorite": "Lägg till i favoriter",
@@ -401,6 +425,9 @@
       "windowTitle": "RapidRoom Visning"
     },
     "changeSkippedLoading": "Fotot öppnas fortfarande, så inget ändrades. Försök igen när det har lästs in.",
+    "copySkippedChanged": "Bilden ändrades medan dess redigeringar kopierades. Kopiera dem igen.",
+    "copyTooLong": "Kopieringen tog för lång tid och avbröts. Kopiera och klistra in igen.",
+    "stillCopying": "Kopierar fortfarande…",
     "pasteSkippedLoading": "Inget klistrades in i fotot som fortfarande öppnas. Klistra in igen när det har lästs in.",
     "toasts": {
       "embeddedPreview": "RapidRoom kunde inte avkoda den här RAW-filen, så du ser och redigerar kamerans inbäddade JPEG-förhandsvisning. Räkna med lägre kvalitet och mindre redigeringsmarginal än med en riktig RAW-bild."
@@ -485,6 +512,33 @@
     "confirmDelete": "Radera den här namngivna ögonblicksbilden? Dess sparade läge tas bort.",
     "delete": "Radera ögonblicksbilden",
     "initial": "Ursprungligt läge",
+    "labels": {
+      "addMask": "Mask tillagd: {{name}}",
+      "addPart": "lade till {{name}}",
+      "adjustment": "Justering",
+      "cropCleared": "Beskärning borttagen",
+      "deleteMask": "Mask borttagen: {{name}}",
+      "maskArea": "maskområde",
+      "more": "(+{{number}} till)",
+      "off": "{{name}} av",
+      "on": "{{name}} på",
+      "removePart": "del borttagen",
+      "aiAuto": "AI: Automatiska justeringar",
+      "aiBackground": "AI: Resultat tillagt",
+      "aiReset": "AI: Återställ justeringar",
+      "autoLensLibrary": "Automatisk objektivkorrigering (Bibliotek)",
+      "cameraExposureCompensation": "Kamerans exponeringskompensation",
+      "editedOutside": "Redigerad utanför Historik",
+      "lightroomDevelop": "Lightroom: Framkalla",
+      "pasteSyncLibrary": "Klistra in / Synkronisera (Bibliotek)",
+      "redoLibrary": "Gör om (Bibliotek)",
+      "resetLibrary": "Återställ justeringar (Bibliotek)",
+      "toolVisibility": "Verktygssynlighet",
+      "undoLibrary": "Ångra (Bibliotek)",
+      "aiMasks": "AI: Masker: {{name}}",
+      "aiGenerateMap": "AI: Generera {{name}}-karta",
+      "aiGenerateMask": "AI: Generera {{name}}-mask"
+    },
     "rename": "Byt namn på ögonblicksbilden",
     "save": "Spara",
     "selectPhoto": "Öppna ett foto i redigeraren för att se dess historik.",
@@ -515,6 +569,7 @@
   "library": {
     "keywordListUnreadable": "Nyckelordslistan {{file}} kan inte läsas. Tills den har reparerats kan nyckelord inte redigeras, exporter får inga nyckelord och .xmp-filer uppdateras inte. Om filen tas bort blir alla privata nyckelord offentliga.",
     "keywordPhotosSkipped": "Foton som fortfarande har det gamla nyckelordet ”{{name}}”: {{photos}}. De kunde inte ändras, eller så är deras enhet inte ansluten. Det gamla nyckelordet behåller sina inställningar. Anslut enheten och slå sedan ihop det gamla nyckelordet med det nya, eller radera det.",
+    "keywordUndoSkipped": "Foton som inte ändrades när åtgärden för nyckelordet ”{{name}}” ångrades: {{photos}}. De kunde inte ändras, eller så är deras enhet inte ansluten.",
     "aiTaggingFolderUnreadable": "AI-taggningen kunde inte läsa en mapp: {{error}}",
     "thumbnailCacheFailed": "Miniatyrerna kan inte sparas: {{error}}",
     "settingsSaveFailed": "Inställningarna kan inte sparas: {{error}}",
@@ -695,7 +750,7 @@
       "useValues": "Använd värdena från {{app}}",
       "valuesDiffer_one": "{{count}} foto har olika betyg, flaggor, etiketter, texter eller platser i RapidRoom och {{app}}.",
       "valuesDiffer_other": "{{count}} foton har olika betyg, flaggor, etiketter, texter eller platser i RapidRoom och {{app}}.",
-      "keepSyncedTooltip": "RapidRoom hämtar ändringar i den här katalogen när Lightroom har stängt den. Med RapidRAW-tillägget i Lightroom går ändringar som görs här också tillbaka till katalogen."
+      "keepSyncedTooltip": "RapidRoom hämtar ändringar i den här katalogen när Lightroom har stängt den. Med RapidRAW-pluginet i Lightroom går ändringar som görs här också tillbaka till katalogen."
     },
     "review": {
       "isBlurry": "Oskarp"
@@ -705,6 +760,8 @@
         "offline": "Frånkopplade"
       },
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} foto finns inte längre)",
+        "leftOut_other": "{{message}} ({{count}} foton finns inte längre)",
         "photosGone": "{{action}}: fotona har flyttats eller tagits bort",
         "stuck": "Kan inte ångras just nu: {{action}}",
         "skip": "Hoppa över steget",
@@ -766,6 +823,18 @@
     "treatment": "Behandling"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Stäng ändå (ofärdiga filer kommer att saknas)",
+      "denoising": "Bruset i bilderna reduceras fortfarande. Bilder som inte är klara kommer att saknas om du stänger nu. Stänga ändå?",
+      "exporting": "En export pågår fortfarande. Filer som inte är klara kommer att saknas om du stänger nu. Stänga ändå?",
+      "title": "Filer är inte klara än"
+    },
+    "unsavedClose": {
+      "closeAnyway": "Stäng ändå (osparade redigeringar går förlorade)",
+      "failed": "Dina senaste bildredigeringar kunde inte sparas. Välj ”Avbryt” för att inte stänga och försöka spara igen, eller stäng ändå (osparade redigeringar går förlorade).",
+      "saving": "Dina senaste bildredigeringar sparas fortfarande och kan gå förlorade om du stänger nu. Stänga ändå?",
+      "title": "Osparade redigeringar"
+    },
     "createPresetFromEdit": {
       "geometry": "Beskärning, omvandling och objektivkorrigering",
       "loading": "Kontrollerar fotots standardinställningar…",
@@ -774,7 +843,9 @@
       "saveFailed": "Det gick inte att spara den här förinställningen."
     },
     "copyPaste": {
+      "appliedStylesHint": "Stilar tar med alla sina inställningar, även från grupper som är av.",
       "groups": {
+        "appliedStyles": "Stilar och deras mängd",
         "defringe": "Ta bort färgfransar",
         "exposureToneMapper": "Exponering och tonmappning",
         "tone": "Ton"
@@ -1017,16 +1088,25 @@
     },
     "culling": {
       "done": "Klart"
+    },
+    "hdr": {
+      "deghost": "Ta bort spökbilder",
+      "deghostOff": "Av",
+      "deghostLow": "Låg",
+      "deghostMedium": "Medel",
+      "deghostHigh": "Hög",
+      "showGhosts": "Visa spökområden",
+      "showGhostsHint": "Rött markerar var rörliga motiv hämtas från färre foton."
     }
   },
   "permanentDelete": {
     "confirm": "Radera permanent",
     "files": {
-      "local": "Systemets papperskorg kunde inte ta emot {{items}} objekt: {{error}}\n\nRadera permanent? Detta kan inte ångras.",
+      "local": "Systemets papperskorg kunde inte ta emot {{items}} objekt.\n\nRadera permanent? Detta kan inte ångras.",
       "network": "Det här ligger på en nätverksresurs utan papperskorg ({{items}} objekt). Radera permanent? Detta kan inte ångras."
     },
     "folder": {
-      "local": "Systemets papperskorg kunde inte ta emot mappen: {{error}}\n\nRadera den permanent? Detta kan inte ångras.",
+      "local": "Systemets papperskorg kunde inte ta emot mappen.\n\nRadera den permanent? Detta kan inte ångras.",
       "network": "Den här mappen ligger på en nätverksresurs utan papperskorg. Radera permanent? Detta kan inte ångras."
     },
     "kept_one": "{{count}} objekt som inte kunde flyttas till papperskorgen behölls.",
@@ -1326,7 +1406,7 @@
   "dateMoves": {
     "action": "Flytta till mappen för datumet…",
     "close": "Stäng",
-    "confirm": "Flytta foton",
+    "confirm": "Flytta",
     "failed": "Kunde inte flytta fotona till deras datummappar: {{error}}",
     "foldersToCreate": "Mappar som kommer att skapas:",
     "moved_one": "Flyttade {{count}} foto till dess datummapp.",
@@ -1387,7 +1467,7 @@
     "bpc": "Svartpunktskompensation",
     "gamutWarning": "Omfångsvarning",
     "gamutWarningTooltip": "Magenta markerar färger som profilen inte kan skriva ut",
-    "simulatePaper": "Simulera papprets vita",
+    "simulatePaper": "Simulera papperets vithet",
     "viewOnly": "Endast visning. Förutsätter en sRGB-skärm.",
     "exportFormats": "Endast RGB-profiler. JPEG, PNG och TIFF; den valda profilen bäddas in även när metadata är avstängt.",
     "exportTitle": "Färgprofil för utdata",

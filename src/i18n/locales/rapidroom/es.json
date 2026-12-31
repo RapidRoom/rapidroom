@@ -334,7 +334,27 @@
       "maskingTitle": "Máscaras",
       "params": {
         "intensity": "Intensidad",
-        "pressure": "Presión"
+        "pressure": "Presión",
+        "centerX": "Centro X",
+        "centerY": "Centro Y",
+        "radiusX": "Radio X",
+        "radiusY": "Radio Y",
+        "startX": "Inicio X",
+        "startY": "Inicio Y",
+        "endX": "Fin X",
+        "endY": "Fin Y",
+        "range": "Rango",
+        "lines": "Líneas",
+        "targetX": "Destino X",
+        "targetY": "Destino Y",
+        "minDepth": "Profundidad mínima",
+        "maxDepth": "Profundidad máxima",
+        "minFade": "Desvanecimiento mínimo",
+        "maxFade": "Desvanecimiento máximo",
+        "visible": "Visible",
+        "invert": "Invertir",
+        "name": "Nombre",
+        "whiteBalanceRelative": "Balance de blancos relativo"
       },
       "polygon": {
         "drawHint": "Haz clic para añadir vértices. Haz clic en el primer vértice para cerrar la forma. Retroceso elimina el último vértice.",
@@ -349,9 +369,6 @@
         "maskPropertiesTitle": "Máscara",
         "refineEdge": "Refinar borde",
         "refineEdgeTooltip": "Ajusta el borde de toda la máscara a los bordes de la foto. 0 lo desactiva."
-      },
-      "brush": {
-        "smart": "Inteligente"
       }
     },
     "metadata": {
@@ -367,6 +384,7 @@
     "presets": {
       "applied": "Ajuste preestablecido aplicado",
       "appliedFolder": "Aplicados",
+      "appliedStyles": "Estilos aplicados",
       "bakedIn": "integrado",
       "bakedInNotice": "Aplicado anteriormente e integrado en la edición. Al quitarlo se conserva la edición.",
       "compatibleOnly": "Solo compatibles",
@@ -374,7 +392,10 @@
       "lightroomXmp": "Exportar XMP de Lightroom…",
       "newXmp": "Guardar nuevo ajuste preestablecido XMP (Ctrl+Mayús+N)",
       "recentFolder": "Usados recientemente",
+      "removeNumberedStyle": "Quitar el estilo {{number}}: {{name}}",
+      "removeStyle": "Quitar {{name}}",
       "search": "Buscar preajustes o grupos",
+      "stylesNotSaved": "No se pudieron guardar los estilos aplicados.",
       "title": "Presets",
       "tooltips": {
         "favorite": "Añadir a favoritos",
@@ -406,6 +427,9 @@
       "windowTitle": "Visor de RapidRoom"
     },
     "changeSkippedLoading": "La foto todavía se está abriendo y no se ha cambiado nada. Vuelve a intentarlo cuando se haya cargado.",
+    "copySkippedChanged": "La foto cambió mientras se copiaban sus ajustes. Vuelve a copiarlos.",
+    "copyTooLong": "La copia tardó demasiado y se detuvo. Vuelve a copiar y pegar.",
+    "stillCopying": "Todavía se está copiando…",
     "pasteSkippedLoading": "No se ha pegado nada en la foto que todavía se está abriendo. Vuelve a pegar cuando se haya cargado.",
     "toasts": {
       "embeddedPreview": "RapidRoom no pudo decodificar este archivo RAW, así que estás viendo y editando la vista previa JPEG incrustada de la cámara. Espera menor calidad y menos margen de edición que con un RAW real."
@@ -492,6 +516,33 @@
     "confirmDelete": "¿Eliminar esta instantánea con nombre? Se borrará el estado que guarda.",
     "delete": "Eliminar instantánea",
     "initial": "Estado inicial",
+    "labels": {
+      "addMask": "Máscara añadida: {{name}}",
+      "addPart": "añadido: {{name}}",
+      "adjustment": "Ajuste",
+      "cropCleared": "Recorte eliminado",
+      "deleteMask": "Máscara eliminada: {{name}}",
+      "maskArea": "área de la máscara",
+      "more": "(+{{number}} más)",
+      "off": "{{name}}: desactivado",
+      "on": "{{name}}: activado",
+      "removePart": "componente eliminado",
+      "aiAuto": "AI: Ajustes automáticos",
+      "aiBackground": "AI: Resultado añadido",
+      "aiReset": "AI: Restablecer ajustes",
+      "autoLensLibrary": "Corrección automática de lente (Biblioteca)",
+      "cameraExposureCompensation": "Compensación de exposición de la cámara",
+      "editedOutside": "Editado fuera del Historial",
+      "lightroomDevelop": "Lightroom: Revelar",
+      "pasteSyncLibrary": "Pegar / Sincronizar (Biblioteca)",
+      "redoLibrary": "Rehacer (Biblioteca)",
+      "resetLibrary": "Restablecer ajustes (Biblioteca)",
+      "toolVisibility": "Visibilidad de herramientas",
+      "undoLibrary": "Deshacer (Biblioteca)",
+      "aiMasks": "AI: Máscaras: {{name}}",
+      "aiGenerateMap": "AI: Generar mapa de {{name}}",
+      "aiGenerateMask": "AI: Generar máscara de {{name}}"
+    },
     "rename": "Renombrar instantánea",
     "save": "Guardar",
     "selectPhoto": "Abre una foto en el editor para ver su historial.",
@@ -524,6 +575,7 @@
   "library": {
     "keywordListUnreadable": "No se puede leer la lista de palabras clave {{file}}. Hasta que se repare, no se pueden editar las palabras clave, las exportaciones no llevan palabras clave y los archivos .xmp no se actualizan. Si se elimina el archivo, todas las palabras clave privadas pasan a ser públicas.",
     "keywordPhotosSkipped": "Fotos que aún tienen la palabra clave antigua «{{name}}»: {{photos}}. No se pudieron cambiar o su unidad no está conectada. La palabra clave antigua conserva su configuración. Conecta la unidad y después combina la palabra clave antigua con la nueva, o elimínala.",
+    "keywordUndoSkipped": "Fotos que no cambiaron al deshacer la acción de la palabra clave «{{name}}»: {{photos}}. No se pudieron cambiar o su unidad no está conectada.",
     "aiTaggingFolderUnreadable": "El etiquetado con IA no pudo leer una carpeta: {{error}}",
     "thumbnailCacheFailed": "No se pueden guardar las miniaturas: {{error}}",
     "settingsSaveFailed": "No se pueden guardar los ajustes: {{error}}",
@@ -732,6 +784,9 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} foto ya no existe)",
+        "leftOut_many": "{{message}} ({{count}} fotos ya no existen)",
+        "leftOut_other": "{{message}} ({{count}} fotos ya no existen)",
         "photosGone": "{{action}}: las fotos se han movido o eliminado",
         "stuck": "No se puede deshacer ahora: {{action}}",
         "skip": "Omitir este paso",
@@ -792,6 +847,18 @@
     "treatment": "Tratamiento"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Cerrar de todos modos (faltarán los archivos sin terminar)",
+      "denoising": "Aún se está reduciendo el ruido de las fotos. Si cierras ahora, faltarán las fotos que no se hayan terminado. ¿Cerrar de todos modos?",
+      "exporting": "Aún hay una exportación en curso. Si cierras ahora, faltarán los archivos que no se hayan terminado. ¿Cerrar de todos modos?",
+      "title": "Hay archivos sin terminar"
+    },
+    "unsavedClose": {
+      "closeAnyway": "Cerrar de todos modos (se perderá lo no guardado)",
+      "failed": "No se pudieron guardar las últimas ediciones de tus fotos. Pulsa «Cancelar» para no cerrar y volver a intentar guardarlas, o cierra de todos modos (las ediciones sin guardar se perderán).",
+      "saving": "Las últimas ediciones de tus fotos aún se están guardando y puede que se pierdan si cierras ahora. ¿Cerrar de todos modos?",
+      "title": "Ediciones sin guardar"
+    },
     "createPresetFromEdit": {
       "geometry": "Recorte, transformación y corrección de lente",
       "loading": "Comprobando los ajustes predeterminados de la foto…",
@@ -800,7 +867,9 @@
       "saveFailed": "No se pudo guardar este ajuste preestablecido."
     },
     "copyPaste": {
+      "appliedStylesHint": "Los estilos llevan todos sus ajustes, también los de grupos desactivados.",
       "groups": {
+        "appliedStyles": "Estilos y sus cantidades",
         "defringe": "Eliminar halos",
         "exposureToneMapper": "Exposición y Mapeador de tonos",
         "tone": "Tonos"
@@ -1045,16 +1114,25 @@
     },
     "culling": {
       "done": "Hecho"
+    },
+    "hdr": {
+      "deghost": "Eliminar fantasmas",
+      "deghostOff": "Desactivado",
+      "deghostLow": "Baja",
+      "deghostMedium": "Media",
+      "deghostHigh": "Alta",
+      "showGhosts": "Mostrar zonas fantasma",
+      "showGhostsHint": "El rojo marca dónde lo que se mueve se toma de menos fotos."
     }
   },
   "permanentDelete": {
     "confirm": "Eliminar definitivamente",
     "files": {
-      "local": "La papelera del sistema no ha podido recibir {{items}} elemento(s): {{error}}\n\n¿Eliminar definitivamente? Esta acción no se puede deshacer.",
-      "network": "Está en un recurso compartido de red sin papelera ({{items}} elemento(s)). ¿Eliminar definitivamente? Esta acción no se puede deshacer."
+      "local": "La papelera del sistema no ha podido recibir todo (elementos: {{items}}).\n\n¿Eliminar definitivamente? Esta acción no se puede deshacer.",
+      "network": "Está en un recurso compartido de red sin papelera (elementos: {{items}}). ¿Eliminar definitivamente? Esta acción no se puede deshacer."
     },
     "folder": {
-      "local": "La papelera del sistema no ha podido recibir esta carpeta: {{error}}\n\n¿Eliminarla definitivamente? Esta acción no se puede deshacer.",
+      "local": "La papelera del sistema no ha podido recibir esta carpeta.\n\n¿Eliminarla definitivamente? Esta acción no se puede deshacer.",
       "network": "Esta carpeta está en un recurso compartido de red sin papelera. ¿Eliminar definitivamente? Esta acción no se puede deshacer."
     },
     "kept_many": "Se han conservado {{count}} elementos que no se pudieron mover a la papelera.",
@@ -1359,7 +1437,7 @@
   "dateMoves": {
     "action": "Mover a la carpeta de su fecha…",
     "close": "Cerrar",
-    "confirm": "Mover fotos",
+    "confirm": "Mover",
     "failed": "No se pudieron mover las fotos a las carpetas de sus fechas: {{error}}",
     "foldersToCreate": "Carpetas que se crearán:",
     "moved_one": "Se ha movido {{count}} foto a la carpeta de su fecha.",

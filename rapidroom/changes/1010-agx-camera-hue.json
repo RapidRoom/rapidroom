@@ -1,0 +1,14 @@
+{
+  "id": "agx-camera-hue",
+  "title": "Match Camera with AgX keeps the colours of the camera",
+  "category": "fix",
+  "landed": "2026-12-25",
+  "authors": ["yojen7"],
+  "source": "rapidroom (upstream's camera match)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "highlight": "**Match Camera with AgX:** dark orange no longer turns olive or yellow.",
+  "notes": "With the AgX tone curve, Match Camera now takes the hue of a colour from the camera match for the Standard curve. The lightness and saturation still come from AgX. Colours close to grey and the brightest parts stay as AgX makes them. AgX by itself turns dark, saturated orange towards yellow, and the colour matrix in front of it cannot undo that. Photos with AgX and Match Camera look different from before. The Standard curve, AgX without Match Camera, and HDR merges that open with the Standard curve stay the same."
+}

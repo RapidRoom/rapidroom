@@ -13,6 +13,7 @@ import { resetAlbumSyncState } from '../utils/albums';
 const { menu } = vi.hoisted(() => ({ menu: vi.fn() }));
 vi.mock('../context/ContextMenuContext', () => ({ useContextMenu: () => ({ showContextMenu: menu }) }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('i18next', () => ({ default: { t: (key: string) => key, language: 'en' } }));
 vi.mock('react-toastify', () => ({ toast: { error: vi.fn() } }));
 
 it.each([false, true])('reports a stale removal after a photo move (reused path: %s)', async (reuse) => {

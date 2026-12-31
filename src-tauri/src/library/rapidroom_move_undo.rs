@@ -127,7 +127,11 @@ fn move_back(photo: &MergedPhoto) -> Result<(String, String), String> {
     };
     let result = finish_move_bundle(bundle, folder, None, &mut moved);
     crate::catalog::index::note_paths_moved(&moved);
-    result.map(|()| (image.to.clone(), image.from.clone()))
+    result?;
+    // `moved` leaves out a photo that also stays in the target folder.
+    let photo = (source.to_path_buf(), dest.to_path_buf());
+    crate::library::rapidroom_batch_undo::follow_moves(&[photo]);
+    Ok((image.to.clone(), image.from.clone()))
 }
 
 pub(crate) fn undo_merged(
@@ -142,7 +146,7 @@ pub(crate) fn undo_merged(
     crate::library::sidecars::ensure_online(&paths)?;
     with_move_lock(|| {
         // After the move lock, as a move does: the other way round, the two wait for each other.
-        let _action = crate::library::rapidroom_file_actions::begin(&paths)?;
+        let _action = crate::library::rapidroom_file_actions::begin(&paths)?.moving(&paths);
         let (mut moved, mut in_albums) = (HashMap::new(), HashMap::new());
         let mut result = Ok(());
         for photo in photos {

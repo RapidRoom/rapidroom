@@ -1,0 +1,13 @@
+{
+  "id": "1012-assistant-values",
+  "title": "Assistants preserve the values already saved in a photo",
+  "category": "fix",
+  "landed": "2026-12-25",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Assistant edits now accept lens amounts up to 200, Relight anchors and percentage crops, convert percentage crops correctly for mask geometry, and keep existing long prompts and large mask geometry instead of rejecting them. Projection preserves edit-owned nested fields, generated maps, enum values and lens identifiers; existing names and prompts are restored by revision-bound echoes while other descriptive text stays bounded. New oversized prompts and geometry keep their limits."
+}

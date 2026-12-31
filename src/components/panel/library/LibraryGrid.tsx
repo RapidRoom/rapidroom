@@ -14,6 +14,7 @@ import { useAspectRatioMap } from '../../../hooks/useAspectRatioMap';
 import { useClassicVariant } from '../../../hooks/rapidroom/useClassicLook';
 import { countDateMismatches, useFolderDateStore } from '../../../utils/folderDates';
 import { followScrollBehavior } from '../../../utils/rapidroom/followScrollBehavior';
+import { useGridPlace } from '../../../hooks/rapidroom/useGridPlace';
 
 const NO_COUNTS: Record<string, number> = {};
 
@@ -135,7 +136,7 @@ function ListHeader({ widths, setWidths, containerRef, sortCriteria, onSortChang
   );
 }
 
-const groupImagesByFolder = (images: any[], baseFolderPath: string | null) => {
+export const groupImagesByFolder = (images: any[], baseFolderPath: string | null) => {
   const groups: Record<string, any[]> = {};
 
   images.forEach((img) => {
@@ -153,7 +154,7 @@ const groupImagesByFolder = (images: any[], baseFolderPath: string | null) => {
   const sortedKeys = Object.keys(groups).sort((a, b) => {
     if (a === baseFolderPath) return -1;
     if (b === baseFolderPath) return 1;
-    return a.localeCompare(b);
+    return a.localeCompare(b, undefined, { numeric: true });
   });
 
   return sortedKeys.map((dir) => ({
@@ -361,8 +362,8 @@ export default function LibraryGrid(props: any) {
     if (gridSize.width === 0 || imageList.length === 0) return null;
 
     const isListView = libraryDisplayMode === LibraryDisplayMode.List;
-    const OUTER_PADDING = isListView ? 0 : 12;
-    const ITEM_GAP = isListView ? 0 : 12;
+    const OUTER_PADDING = isListView ? 0 : 8;
+    const ITEM_GAP = isListView ? 0 : 8;
     const minThumbWidth = thumbnailSizeOptions.find((o: any) => o.id === thumbnailSize)?.size || 240;
 
     const availableWidth = gridSize.width - OUTER_PADDING * 2;
@@ -507,6 +508,17 @@ export default function LibraryGrid(props: any) {
     },
     [gridData, itemActionsHeight],
   );
+
+  const isJustifiedGrid = thumbnailAspectRatio === ThumbnailAspectRatio.Justified && !gridData?.isListView;
+  const { listHeight, trackScroll } = useGridPlace({
+    element: listHandle?.element ?? null,
+    rows: gridData?.rows ?? null,
+    getRowHeight: getItemSize,
+    layout: gridData ? `${gridData.isListView} ${gridData.rowHeight} ${isJustifiedGrid && thumbnailSize}` : '',
+    ratios: ratioMapVersion,
+    height: gridSize.height,
+    activePath,
+  });
 
   const prevActivePath = useRef<string | null>(null);
   const prevDisplayMode = useRef<LibraryDisplayMode | null>(null);
@@ -677,11 +689,17 @@ export default function LibraryGrid(props: any) {
             listRef={setListHandle}
             rowCount={gridData.rows.length}
             rowHeight={getItemSize}
-            onScroll={(e: React.UIEvent<HTMLElement>) => setLibrary({ libraryScrollTop: e.currentTarget.scrollTop })}
+            onScroll={(e: React.UIEvent<HTMLElement>) => {
+              trackScroll(e);
+              setLibrary({ libraryScrollTop: e.currentTarget.scrollTop });
+            }}
             className="custom-scrollbar"
             rowComponent={ListRow}
             rowProps={memoizedRowProps}
-          />
+          >
+            {/* The list only estimates its height from the rows above. This gives it the real one. */}
+            <div aria-hidden className="absolute top-0 w-px pointer-events-none" style={{ height: listHeight }} />
+          </List>
         </div>
       </div>
     </div>

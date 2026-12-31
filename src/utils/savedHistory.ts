@@ -9,7 +9,7 @@ import { describeHistoryChange, initialHistoryDetails, sameAdjustmentValue, type
 import { debouncedSetHistory, seedPersistedHistory, takeHistoryRecord, useEditorStore } from '../store/useEditorStore';
 import { Invokes } from '../types/invokes';
 import { queuePhotoWrite } from './photoWriteQueue';
-import { batchesOf, setLoadedBatches, type BatchMark } from './autoSyncBatch';
+import { batchesOf, markBatchEdit, setLoadedBatches, type BatchMark } from './autoSyncBatch';
 
 export const MAX_SNAPSHOTS = 20;
 const MAX_SNAPSHOT_NAME = 120;
@@ -366,6 +366,9 @@ export function beginAiCompletion(): Adjustments {
 export function recordAiCompletion(before: Adjustments) {
   const editor = useEditorStore.getState();
   if (sameAdjustmentValue(before, editor.adjustments)) return;
+  // It finishes what the batch asked for: Library undo must not take the save for a later edit.
+  const { batches } = batchesOf(before, editor.selectedImage?.path);
+  batches?.forEach((mark) => markBatchEdit(editor.adjustments, mark));
   editor.pushHistory(editor.adjustments, {
     ...describeHistoryChange(before, editor.adjustments, 'assistant'),
     label: 'AI: Background completion',

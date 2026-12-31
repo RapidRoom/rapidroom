@@ -1,0 +1,14 @@
+{
+  "id": "close-question-ignores-enter",
+  "title": "Enter no longer closes the window over unsaved edits",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Closing while edits are unsaved asks inside the app: Enter and Escape keep it open, and it closes by itself once a slow save is done.",
+  "notes": "The question appears above any dialog that is open and raises the window where the desktop allows it. Another close request while it is up adds no second question. The system's dialog is used only if the app cannot show its own. The texts are now translated. Quitting by a signal, such as at the end of a session, still asks nothing."
+}

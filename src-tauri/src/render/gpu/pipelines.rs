@@ -131,9 +131,10 @@ pub fn shader_features(adjustments: &AllAdjustments) -> u32 {
 
 pub fn output_shader_source(precision: RenderOutputPrecision) -> String {
     let source = with_shader_prelude(&format!(
-        "{}{}{}{}\n{}\n{}",
+        "{}{}{}{}{}\n{}\n{}",
         agx().shader_constants(),
         crate::decode::camera_match::shader_constants(),
+        crate::render::rapidroom_camera_hue::shader_constants(),
         crate::render::hdr::shader_constants(),
         include_str!("../../shaders/shader.wgsl"),
         include_str!("../../shaders/lut.wgsl"),

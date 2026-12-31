@@ -127,7 +127,7 @@ pub fn run() {
     #[cfg(target_os = "linux")]
     force_c_numeric_locale();
 
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args = rapidroom::cli::prepare(std::env::args().skip(1).collect());
     rapidroom::launch::handle_cli(&args);
     let _ = rayon::ThreadPoolBuilder::new()
         .stack_size(8 * 1024 * 1024)
@@ -149,15 +149,7 @@ pub fn run() {
     builder = rapidroom::plugins::configure(builder, is_headless);
 
     #[cfg(target_os = "linux")]
-    {
-        rapidroom::plugins::set_process_name();
-        if !is_headless {
-            builder = builder.setup(|app| {
-                platform::wayland_nvidia_quirk::setup(app.handle());
-                Ok(())
-            });
-        }
-    }
+    rapidroom::plugins::set_process_name();
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
@@ -177,6 +169,7 @@ pub fn run() {
                 }
 
                 let forwarded_args = argv.get(1..).unwrap_or(&[]);
+                let forwarded_args = &rapidroom::cli::forwarded(forwarded_args, &cwd);
                 emit_launch_request(
                     app,
                     resolve_gui_launch_paths(
@@ -236,6 +229,11 @@ pub fn run() {
             _ => {}
         })
         .setup(move |app| {
+            #[cfg(target_os = "linux")]
+            if !is_headless {
+                platform::wayland_nvidia_quirk::setup(app.handle());
+            }
+
             platform::monitor::watch_screen_changes(app.handle());
             export::derivatives::init(app.handle());
 
@@ -714,6 +712,7 @@ pub fn run() {
             merge::start_merge,
             merge::update_merge_preview,
             merge::save_merge,
+            merge::cancel_merge_save,
             merge::discard_merge,
             adjustments::lut_processing::load_and_parse_lut,
             adjustments::lut_processing::list_luts,

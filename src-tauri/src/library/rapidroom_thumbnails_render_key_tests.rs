@@ -54,3 +54,54 @@ fn cache_hash_of_one_file_differs_between_thumbnail_sizes() {
     let b = compute_thumbnail_cache_hash(&path, b"{}", &larger).unwrap();
     assert_ne!(a, b);
 }
+
+#[test]
+fn only_camera_match_with_agx_gets_new_thumbnails() {
+    let uses_agx_hue = |tone_mapper: &str, camera_match: bool, settings: &AppSettings| {
+        let adjustments = serde_json::to_vec(&serde_json::json!({
+            "toneMapper": tone_mapper, "cameraMatch": camera_match, "exposure": 0.5
+        }))
+        .unwrap();
+        rapidroom_thumbnails::camera_match_with_agx(
+            &adjustments,
+            &thumbnail_render_key(settings, true),
+        )
+    };
+    let defaults = AppSettings::default();
+    let always = |curve: &str| AppSettings {
+        tonemapper_override_enabled: Some(true),
+        default_raw_tonemapper: Some(curve.into()),
+        ..AppSettings::default()
+    };
+    assert!(uses_agx_hue("agx", true, &defaults));
+    assert!(uses_agx_hue("basic", true, &always("agx")));
+    assert!(!uses_agx_hue("agx", false, &defaults));
+    assert!(!uses_agx_hue("basic", true, &defaults));
+    assert!(!uses_agx_hue("agx", true, &always("basic")));
+}
+
+#[test]
+fn only_two_vertical_guides_get_new_thumbnails() {
+    let has_two = |guides: &[&str]| {
+        let line = |kind: &&str| {
+            serde_json::json!({
+                "id": "a", "type": kind, "p1": { "x": 0.1, "y": 0.2 }, "p2": { "x": 0.2, "y": 0.9 }
+            })
+        };
+        let lines: Vec<_> = guides.iter().map(line).collect();
+        let adjustments = serde_json::to_vec(&serde_json::json!({
+            "exposure": 0.5, "guidedPerspective": { "enabled": true, "lines": lines }
+        }))
+        .unwrap();
+        rapidroom_thumbnails::two_vertical_guides(&adjustments)
+    };
+    assert!(has_two(&["vertical", "vertical"]));
+    assert!(has_two(&[
+        "horizontal",
+        "vertical",
+        "horizontal",
+        "vertical"
+    ]));
+    assert!(!has_two(&["vertical", "horizontal", "horizontal"]));
+    assert!(!has_two(&[]));
+}

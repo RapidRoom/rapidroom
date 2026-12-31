@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 use tauri::AppHandle;
 
-use super::{tools, ui};
+use super::{library, tools, ui};
 
 const EDIT_GROUPS: [&str; 7] = [
     "tone", "color", "curves", "detail", "effects", "masks", "geometry",
@@ -46,13 +46,40 @@ pub(super) fn definitions() -> Vec<Value> {
         }),
         json!({
             "name":"list_applied_styles",
-            "description":"Read the ready active photo's applied Styles in stack order, including stable presetId, position, Amount and whether an older entry is baked in. Returns no recipes or baseline adjustments.",
+            "description":"Read the applied Styles of any photo, open or not, in stack order, including stable presetId, position, Amount and whether an older entry is baked in. Returns no recipes or baseline adjustments. The active photo's edit revision comes with it.",
             "inputSchema":{"type":"object","additionalProperties":false,"properties":{"imagePath":{"type":"string"}},"required":["imagePath"]}
         }),
         json!({
             "name":"remove_style",
             "description":"Remove one applied Style by the presetId returned by list_applied_styles. Recomputes the remaining ordered stack with manual edits preserved, as one undoable edit. Removing an old baked-in entry clears only its marker and keeps its pixels.",
             "inputSchema":{"type":"object","additionalProperties":false,"properties":{"imagePath":{"type":"string"},"expectedRevision":{"type":"string","minLength":1,"maxLength":128},"presetId":{"type":"string","minLength":1,"maxLength":128}},"required":["imagePath","expectedRevision","presetId"]}
+        }),
+        json!({
+            "name":"set_style_amount",
+            "description":"Change the Amount (0–200) of one applied Style of the ready active photo, by the presetId returned by list_applied_styles. Uses the settings the photo keeps, so it also works after the Style was changed or deleted in the catalog. One undoable edit; order, other Styles and manual edits stay. Older baked-in entries cannot change Amount.",
+            "inputSchema":{"type":"object","additionalProperties":false,"properties":{"imagePath":{"type":"string"},"expectedRevision":{"type":"string","minLength":1,"maxLength":128},"presetId":{"type":"string","minLength":1,"maxLength":128},"amount":{"type":"integer","minimum":0,"maximum":200}},"required":["imagePath","expectedRevision","presetId","amount"]}
+        }),
+        json!({
+            "name":"apply_style_to_images",
+            "description":"Apply one catalog Style with one Amount to 1–100 photos, as the same single Library undo step as Apply Style on a selection in the app. Supply exactly one presetId from list_presets or an exact name. Each photo keeps its own edits and other Styles; a Style it has already only changes its Amount. Photos with 3 other Styles stop the whole request before anything is written, unless skipFull is true. Include the active photo's current revision when it is among the photos. Photos that fail are listed; the others stay written. A request that takes more than 60 s ends with an error while the writing goes on: look at the photos before you repeat it, and use fewer photos at a time.",
+            "inputSchema":{"type":"object","additionalProperties":false,"properties":{
+                "imagePaths":{"type":"array","minItems":1,"maxItems":100,"uniqueItems":true,"items":{"type":"string"}},
+                "expectedRevision":{"type":"string","minLength":1,"maxLength":128},
+                "presetId":{"type":"string","minLength":1,"maxLength":128},
+                "name":{"type":"string","minLength":1,"maxLength":512},
+                "groupId":{"type":"string","minLength":1,"maxLength":128},
+                "amount":{"type":"integer","minimum":0,"maximum":200,"default":100},
+                "skipFull":{"type":"boolean","default":false}
+            },"required":["imagePaths"],"oneOf":[{"required":["presetId"],"not":{"required":["name"]}},{"required":["name"],"not":{"required":["presetId"]}}]}
+        }),
+        json!({
+            "name":"copy_styles",
+            "description":"Copy a photo's whole list of applied Styles, with their Amounts, to 1–100 other photos, as one Library undo step. Replaces the list each photo has; its own edits stay, and the source's other edits are not copied. Fails when the source has no Styles that can be copied (older baked-in ones cannot). Include the active photo's current revision when it is among imagePaths. Photos that fail are listed; the others stay written. A request that takes more than 60 s ends with an error while the writing goes on: look at the photos before you repeat it, and use fewer photos at a time.",
+            "inputSchema":{"type":"object","additionalProperties":false,"properties":{
+                "sourceImagePath":{"type":"string"},
+                "imagePaths":{"type":"array","minItems":1,"maxItems":100,"uniqueItems":true,"items":{"type":"string"}},
+                "expectedRevision":{"type":"string","minLength":1,"maxLength":128}
+            },"required":["sourceImagePath","imagePaths"]}
         }),
     ]
 }
@@ -119,6 +146,63 @@ fn validate_save(arguments: &Value) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_batch(name: &str, arguments: &Value) -> Result<Vec<String>, String> {
+    let object = arguments
+        .as_object()
+        .ok_or("Tool arguments must be an object")?;
+    let copies = name == "copy_styles";
+    if object.keys().any(|key| {
+        !matches!(
+            (key.as_str(), copies),
+            ("imagePaths" | "expectedRevision", _)
+                | ("sourceImagePath", true)
+                | (
+                    "presetId" | "name" | "groupId" | "amount" | "skipFull",
+                    false
+                )
+        )
+    }) {
+        return Err("Unknown preset tool argument".into());
+    }
+    for (key, maximum) in [
+        ("expectedRevision", 128),
+        ("presetId", 128),
+        ("groupId", 128),
+        ("name", 512),
+        ("sourceImagePath", 4096),
+    ] {
+        bounded_string(arguments, key, maximum)?;
+    }
+    let paths: Vec<String> = serde_json::from_value(arguments["imagePaths"].clone())
+        .map_err(|_| "imagePaths must be an array of strings")?;
+    if copies {
+        let source = arguments["sourceImagePath"]
+            .as_str()
+            .ok_or("sourceImagePath is required")?;
+        if paths.iter().any(|path| path == source) {
+            return Err("sourceImagePath cannot be among imagePaths".into());
+        }
+        return Ok(paths);
+    }
+    if object.contains_key("presetId") == object.contains_key("name") {
+        return Err("Supply exactly one of presetId or name".into());
+    }
+    validate_amount(arguments)?;
+    if (arguments.get("skipFull")).is_some_and(|skip| !skip.is_boolean()) {
+        return Err("skipFull must be a boolean".into());
+    }
+    Ok(paths)
+}
+
+fn validate_amount(arguments: &Value) -> Result<(), String> {
+    if let Some(amount) = arguments.get("amount")
+        && !amount.as_u64().is_some_and(|n| n <= 200)
+    {
+        return Err("amount must be an integer from 0 to 200".into());
+    }
+    Ok(())
+}
+
 fn validate(name: &str, arguments: &Value) -> Result<(), String> {
     if name == "save_preset_from_edit" {
         return validate_save(arguments);
@@ -128,9 +212,12 @@ fn validate(name: &str, arguments: &Value) -> Result<(), String> {
         .ok_or("Tool arguments must be an object")?;
     let apply = name == "apply_preset";
     let stack_read = name == "list_applied_styles";
-    let stack_remove = name == "remove_style";
+    let sets_amount = name == "set_style_amount";
+    let stack_remove = name == "remove_style" || sets_amount;
     let allowed: &[&str] = if stack_read {
         &["imagePath"]
+    } else if sets_amount {
+        &["imagePath", "expectedRevision", "presetId", "amount"]
     } else if stack_remove {
         &["imagePath", "expectedRevision", "presetId"]
     } else if apply {
@@ -161,6 +248,10 @@ fn validate(name: &str, arguments: &Value) -> Result<(), String> {
         if !object.contains_key("expectedRevision") || !object.contains_key("presetId") {
             return Err("expectedRevision and presetId are required".into());
         }
+        if sets_amount && !object.contains_key("amount") {
+            return Err("amount is required".into());
+        }
+        validate_amount(arguments)?;
     } else if apply {
         bounded_string(arguments, "expectedRevision", 128)?;
         if !object.contains_key("expectedRevision") {
@@ -171,11 +262,7 @@ fn validate(name: &str, arguments: &Value) -> Result<(), String> {
         if object.contains_key("presetId") == object.contains_key("name") {
             return Err("Supply exactly one of presetId or name".into());
         }
-        if let Some(amount) = arguments.get("amount")
-            && !amount.as_u64().is_some_and(|n| n <= 200)
-        {
-            return Err("amount must be an integer from 0 to 200".into());
-        }
+        validate_amount(arguments)?;
     } else {
         if let Some(query) = arguments.get("query")
             && !query.as_str().is_some_and(|s| s.len() <= 256)
@@ -201,7 +288,40 @@ fn validate(name: &str, arguments: &Value) -> Result<(), String> {
     Ok(())
 }
 
+async fn call_batch(app: &AppHandle, name: &str, arguments: &Value) -> Result<Value, String> {
+    let paths = validate_batch(name, arguments)?;
+    library::validate_paths(&paths)?;
+    if let Some(source) = arguments["sourceImagePath"].as_str() {
+        library::validate_image_path(source)?;
+    }
+    let active = ui::active_session(app).filter(|state| paths.contains(&state.path));
+    if let Some(state) = &active {
+        if arguments.get("expectedRevision").is_none() {
+            return Err("expectedRevision is required when updating the active image".into());
+        }
+        tools::check_expected_revision(app, &state.path, arguments.get("expectedRevision")).await?;
+    }
+    let kind = match name {
+        "copy_styles" => "copy-styles",
+        _ => "apply-style-to-images",
+    };
+    ui::request_ui(
+        app,
+        kind,
+        json!({
+            "path": active.as_ref().map_or("", |state| state.path.as_str()),
+            "baseAdjustments": active.as_ref().map(|state| &state.adjustments),
+            "imagePaths": paths,
+            "options": arguments,
+        }),
+    )
+    .await
+}
+
 pub(super) async fn call(app: &AppHandle, name: &str, arguments: &Value) -> Result<Value, String> {
+    if matches!(name, "apply_style_to_images" | "copy_styles") {
+        return call_batch(app, name, arguments).await;
+    }
     validate(name, arguments)?;
     if name == "list_presets" {
         return ui::request_ui(app, "list-presets", json!({"path":"", "options":arguments})).await;
@@ -210,10 +330,12 @@ pub(super) async fn call(app: &AppHandle, name: &str, arguments: &Value) -> Resu
         .as_str()
         .filter(|s| !s.is_empty())
         .ok_or("imagePath is required")?;
-    ui::ensure_path_exists(path, false)?;
-    if name != "list_applied_styles" {
-        tools::check_expected_revision(app, path, arguments.get("expectedRevision")).await?;
+    if name == "list_applied_styles" {
+        library::validate_image_path(path)?;
+        return ui::request_ui(app, "list-applied-styles", json!({"path":path})).await;
     }
+    ui::ensure_path_exists(path, false)?;
+    tools::check_expected_revision(app, path, arguments.get("expectedRevision")).await?;
     let state = ui::require_active_session(app, Some(path))?;
     if name == "save_preset_from_edit"
         && arguments["expectedRevision"].as_str() != Some(state.revision.as_str())
@@ -223,7 +345,7 @@ pub(super) async fn call(app: &AppHandle, name: &str, arguments: &Value) -> Resu
     ui::request_ui(
         app,
         match name {
-            "list_applied_styles" => "list-applied-styles",
+            "set_style_amount" => "set-style-amount",
             "remove_style" => "remove-style",
             "save_preset_from_edit" => "save-preset-from-edit",
             _ => "apply-preset",
@@ -248,6 +370,48 @@ mod tests {
         explicit["presetType"] = json!("tool");
         explicit["folderId"] = json!("group:opaque");
         assert!(validate("save_preset_from_edit", &explicit).is_ok());
+    }
+
+    #[test]
+    fn style_batches_check_their_arguments() {
+        let valid = |name, arguments| validate_batch(name, &arguments).is_ok();
+        let apply = "apply_style_to_images";
+        assert!(valid(
+            apply,
+            json!({"imagePaths":["/a.dng"],"presetId":"preset:1","amount":200,"skipFull":true})
+        ));
+        assert!(!valid(apply, json!({"imagePaths":["/a.dng"]})));
+        for (key, value) in [
+            ("name", json!("Warm")),
+            ("amount", json!(201)),
+            ("amount", json!(1.5)),
+            ("skipFull", json!("yes")),
+            ("imagePaths", json!("/a.dng")),
+            ("sourceImagePath", json!("/b.dng")),
+        ] {
+            let mut arguments = json!({"imagePaths":["/a.dng"],"presetId":"preset:1"});
+            arguments[key] = value;
+            assert!(!valid(apply, arguments), "{key}");
+        }
+        let copy = |source| json!({"imagePaths":["/a.dng"],"sourceImagePath":source});
+        assert!(valid("copy_styles", copy("/b.dng")));
+        assert!(!valid("copy_styles", copy("/a.dng")));
+        assert!(!valid("copy_styles", json!({"imagePaths":["/a.dng"]})));
+    }
+
+    #[test]
+    fn a_style_amount_needs_the_style_and_a_whole_number() {
+        let arguments =
+            json!({"imagePath":"/a.dng","expectedRevision":"r","presetId":"preset:1","amount":50});
+        assert!(validate("set_style_amount", &arguments).is_ok());
+        for key in ["imagePath", "expectedRevision", "presetId", "amount"] {
+            let mut missing = arguments.clone();
+            missing.as_object_mut().unwrap().remove(key);
+            assert!(validate("set_style_amount", &missing).is_err(), "{key}");
+        }
+        let mut too_much = arguments;
+        too_much["amount"] = json!(201);
+        assert!(validate("set_style_amount", &too_much).is_err());
     }
 
     #[test]

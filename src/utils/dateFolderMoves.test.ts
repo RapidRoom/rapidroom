@@ -59,6 +59,7 @@ describe('date-folder move confirmation (#745)', () => {
     });
     const confirmation = useUIStore.getState().confirmModalState;
     expect(confirmation.isOpen).toBe(true);
+    expect(confirmation.title).toContain('library.renameSteps.moveByDate');
     expect(confirmation.message).toContain('a.ARW.rrdata');
     await confirmation.onConfirm?.();
     expect(
@@ -78,6 +79,7 @@ describe('date-folder move confirmation (#745)', () => {
     invoke.mockResolvedValueOnce({ ...preview, moves: [], foldersToCreate: [] });
     await requestDateFolderMove(['/lib/2024-06-01 Trips/b.ARW'], vi.fn(), vi.fn());
     const confirmation = useUIStore.getState().confirmModalState;
+    expect(confirmation.title).toBe('dateMoves.title');
     expect(confirmation.confirmText).toBe('dateMoves.close');
     await confirmation.onConfirm?.();
     expect(invoke).toHaveBeenCalledOnce();

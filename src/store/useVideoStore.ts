@@ -42,6 +42,7 @@ import {
   hasLook,
   isMovingVideo,
   itemEnd,
+  keepUndoneLookScales,
   locateItem,
   lookOf,
   mainTrack,
@@ -417,7 +418,7 @@ const restoredHistory = (current: VideoProject, cursor: number, stored: Array<Re
     id,
     at,
     label,
-    project: states[index < cursor ? index : index + 1],
+    project: keepUndoneLookScales(states[index < cursor ? index : index + 1]),
   }));
   return { past: steps.slice(0, cursor), future: steps.slice(cursor).reverse() };
 };

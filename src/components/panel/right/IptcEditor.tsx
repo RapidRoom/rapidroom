@@ -8,7 +8,7 @@ import { TextColors, TextVariants, TextWeights } from '../../../types/typography
 import { Invokes } from '../../../types/invokes';
 import { IptcFields, IptcLocation } from '../../../types/organize';
 import { bumpMetaRevision, useOrganizeStore } from '../../../store/useOrganizeStore';
-import { photosLeft } from '../../../utils/filterExitUndo';
+import { goneFrom, photosLeft } from '../../../utils/filterExitUndo';
 import { reportLibraryError, undoable } from '../../../utils/libraryOps';
 import { NOTHING_STEPPED } from '../../../utils/libraryUndo';
 import { guardOfflineCommand } from '../../../utils/offlinePolicy';
@@ -119,7 +119,7 @@ const applyMetaPatch = async (wanted: Array<string>, patch: IptcFields, label: s
     label,
     () => writeMeta([{ paths, patch }]),
     () => writeMeta(restoreWrites(paths, before, patchedFields(patch))),
-    { at, passesOn: true },
+    { at, passesOn: true, countGone: goneFrom(() => paths) },
   );
 };
 

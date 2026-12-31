@@ -1,0 +1,14 @@
+{
+  "id": "irreversible-questions-ignore-enter",
+  "title": "Enter no longer confirms other actions that cannot be undone",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Removing keywords, deleting a snapshot or clearing the History now takes a click, or Tab to the button and Enter.",
+  "notes": "Cancel has the focus when removing AI or all keywords, deleting a snapshot, clearing the History of a photo or video project, and clearing kept Immich exports. Questions that can be undone still take Enter. The question for a permanent delete now shows one plain sentence, with the trash's own error on a smaller line. The Instagram crop tiles no longer stick out of their boxes."
+}

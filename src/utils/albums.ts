@@ -78,13 +78,16 @@ export async function editAlbumTree(
 /**
  * Takes `paths` out of a local album without touching the files on disk.
  * Throws when the album or the selection changed since it was read.
+ * Returns the photos that the album had before, in their order.
  */
-export async function removePathsFromAlbum(albumId: string, paths: string[]): Promise<void> {
+export async function removePathsFromAlbum(albumId: string, paths: string[]): Promise<string[]> {
+  let before: string[] = [];
   const sortedTree = await editAlbumTree(
     (tree) => {
       const album = findAlbum(tree, albumId);
       if (!album || !paths.every((path) => album.images.includes(path))) return false;
-      album.images = album.images.filter((path) => !paths.includes(path));
+      before = album.images;
+      album.images = before.filter((path) => !paths.includes(path));
       return true;
     },
     { retryOnConflict: false },
@@ -97,4 +100,21 @@ export async function removePathsFromAlbum(albumId: string, paths: string[]): Pr
       .getState()
       .setLibrary((state) => ({ imageList: state.imageList.filter((image) => album.images.includes(image.path)) }));
   }
+  return before;
+}
+
+/** Gives the album the photos of `before` again, in that order. Photos that were added since stay behind them. */
+export async function putPathsBackInAlbum(albumId: string, before: string[], isBack: (path: string) => boolean) {
+  const known = new Set(before);
+  const tree = await editAlbumTree((tree) => {
+    const album = findAlbum(tree, albumId);
+    if (!album) return false;
+    const current = new Set(album.images);
+    album.images = [
+      ...before.filter((path) => current.has(path) || isBack(path)),
+      ...album.images.filter((path) => !known.has(path)),
+    ];
+    return true;
+  });
+  if (!tree) throw new Error('This album no longer exists');
 }

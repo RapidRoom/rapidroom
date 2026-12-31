@@ -322,7 +322,27 @@
     "masks": {
       "params": {
         "intensity": "Intensität",
-        "pressure": "Druck"
+        "pressure": "Druck",
+        "centerX": "Zentrum X",
+        "centerY": "Zentrum Y",
+        "radiusX": "Radius X",
+        "radiusY": "Radius Y",
+        "startX": "Start X",
+        "startY": "Start Y",
+        "endX": "Ende X",
+        "endY": "Ende Y",
+        "range": "Bereich",
+        "lines": "Linien",
+        "targetX": "Ziel X",
+        "targetY": "Ziel Y",
+        "minDepth": "Minimale Tiefe",
+        "maxDepth": "Maximale Tiefe",
+        "minFade": "Minimale Überblendung",
+        "maxFade": "Maximale Überblendung",
+        "visible": "Sichtbar",
+        "invert": "Umkehren",
+        "name": "Name",
+        "whiteBalanceRelative": "Relativer Weißabgleich"
       },
       "polygon": {
         "drawHint": "Klicken, um Eckpunkte hinzuzufügen. Auf den ersten Eckpunkt klicken, um die Form zu schließen. Rücktaste entfernt den letzten Eckpunkt.",
@@ -352,6 +372,7 @@
     "presets": {
       "applied": "Angewendete Vorgabe",
       "appliedFolder": "Angewendet",
+      "appliedStyles": "Angewendete Stile",
       "bakedIn": "fest übernommen",
       "bakedInNotice": "Früher angewendet und fest in die Bearbeitung übernommen. Entfernen behält die Bearbeitung bei.",
       "compatibleOnly": "Nur kompatible",
@@ -359,7 +380,10 @@
       "lightroomXmp": "Lightroom-XMP exportieren…",
       "newXmp": "Neue XMP-Vorgabe speichern (Strg+Umschalt+N)",
       "recentFolder": "Zuletzt verwendet",
+      "removeNumberedStyle": "Stil {{number}} entfernen: {{name}}",
+      "removeStyle": "{{name}} entfernen",
       "search": "Vorgaben oder Gruppen suchen",
+      "stylesNotSaved": "Die angewendeten Stile konnten nicht gespeichert werden.",
       "title": "Presets",
       "tooltips": {
         "favorite": "Zu Favoriten hinzufügen",
@@ -391,6 +415,9 @@
       "windowTitle": "RapidRoom-Betrachter"
     },
     "changeSkippedLoading": "Das Foto wird noch geöffnet, daher wurde nichts geändert. Versuche es erneut, sobald es geladen ist.",
+    "copySkippedChanged": "Das Foto wurde geändert, während seine Einstellungen kopiert wurden. Kopiere sie erneut.",
+    "copyTooLong": "Das Kopieren hat zu lange gedauert und wurde abgebrochen. Kopiere und füge erneut ein.",
+    "stillCopying": "Wird noch kopiert…",
     "pasteSkippedLoading": "In das Foto, das noch geöffnet wird, wurde nicht eingefügt. Füge erneut ein, sobald es geladen ist.",
     "toasts": {
       "embeddedPreview": "RapidRoom konnte diese RAW-Datei nicht dekodieren, daher siehst und bearbeitest du die eingebettete JPEG-Vorschau der Kamera. Rechne mit geringerer Qualität und weniger Bearbeitungsspielraum als bei einem echten RAW."
@@ -475,6 +502,33 @@
     "confirmDelete": "Diesen benannten Schnappschuss löschen? Sein gespeicherter Zustand wird entfernt.",
     "delete": "Schnappschuss löschen",
     "initial": "Ausgangszustand",
+    "labels": {
+      "addMask": "Maske hinzugefügt: {{name}}",
+      "addPart": "{{name}} hinzugefügt",
+      "adjustment": "Anpassung",
+      "cropCleared": "Zuschnitt entfernt",
+      "deleteMask": "Maske gelöscht: {{name}}",
+      "maskArea": "Maskenbereich",
+      "more": "(+{{number}} weitere)",
+      "off": "{{name}} aus",
+      "on": "{{name}} ein",
+      "removePart": "Teil entfernt",
+      "aiAuto": "AI: Automatische Anpassungen",
+      "aiBackground": "AI: Ergebnis übernommen",
+      "aiReset": "AI: Anpassungen zurücksetzen",
+      "autoLensLibrary": "Automatische Objektivkorrektur (Bibliothek)",
+      "cameraExposureCompensation": "Belichtungskorrektur der Kamera",
+      "editedOutside": "Außerhalb des Verlaufs bearbeitet",
+      "lightroomDevelop": "Lightroom: Entwickeln",
+      "pasteSyncLibrary": "Einfügen / Synchronisieren (Bibliothek)",
+      "redoLibrary": "Wiederholen (Bibliothek)",
+      "resetLibrary": "Einstellungen zurücksetzen (Bibliothek)",
+      "toolVisibility": "Werkzeugsichtbarkeit",
+      "undoLibrary": "Rückgängig (Bibliothek)",
+      "aiMasks": "AI: Masken: {{name}}",
+      "aiGenerateMap": "AI: {{name}}-Karte erzeugen",
+      "aiGenerateMask": "AI: {{name}}-Maske erzeugen"
+    },
     "rename": "Schnappschuss umbenennen",
     "save": "Speichern",
     "selectPhoto": "Öffne ein Foto im Editor, um seinen Verlauf zu sehen.",
@@ -505,6 +559,7 @@
   "library": {
     "keywordListUnreadable": "Die Stichwortliste {{file}} kann nicht gelesen werden. Bis sie repariert ist, lassen sich Stichwörter nicht bearbeiten, Exporte erhalten keine Stichwörter und .xmp-Dateien werden nicht aktualisiert. Wird die Datei entfernt, werden alle privaten Stichwörter öffentlich.",
     "keywordPhotosSkipped": "Fotos, die noch das alte Stichwort „{{name}}“ haben: {{photos}}. Sie konnten nicht geändert werden, oder ihr Laufwerk ist nicht verbunden. Das alte Stichwort behält seine Einstellungen. Verbinde das Laufwerk und führe dann das alte Stichwort mit dem neuen zusammen, oder lösche es.",
+    "keywordUndoSkipped": "Fotos, die beim Rückgängigmachen für das Stichwort „{{name}}“ nicht geändert wurden: {{photos}}. Sie konnten nicht geändert werden, oder ihr Laufwerk ist nicht verbunden.",
     "aiTaggingFolderUnreadable": "Die KI-Verschlagwortung konnte einen Ordner nicht lesen: {{error}}",
     "thumbnailCacheFailed": "Miniaturansichten können nicht gespeichert werden: {{error}}",
     "settingsSaveFailed": "Einstellungen können nicht gespeichert werden: {{error}}",
@@ -693,6 +748,8 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} Foto gibt es nicht mehr)",
+        "leftOut_other": "{{message}} ({{count}} Fotos gibt es nicht mehr)",
         "photosGone": "{{action}}: Die Fotos wurden verschoben oder gelöscht",
         "stuck": "Lässt sich gerade nicht rückgängig machen: {{action}}",
         "skip": "Schritt überspringen",
@@ -751,6 +808,18 @@
     "treatment": "Behandlung"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Trotzdem schließen (unfertige Dateien fehlen dann)",
+      "denoising": "Fotos werden noch entrauscht. Fotos, die noch nicht fertig sind, fehlen, wenn du jetzt schließt. Trotzdem schließen?",
+      "exporting": "Ein Export läuft noch. Dateien, die noch nicht fertig sind, fehlen, wenn du jetzt schließt. Trotzdem schließen?",
+      "title": "Dateien noch nicht fertig"
+    },
+    "unsavedClose": {
+      "closeAnyway": "Trotzdem schließen (Bearbeitungen gehen verloren)",
+      "failed": "Deine letzten Bildbearbeitungen konnten nicht gespeichert werden. Mit „Abbrechen“ bleibt die App offen und du kannst das Speichern erneut versuchen, oder du schließt trotzdem (nicht gespeicherte Bearbeitungen gehen verloren).",
+      "saving": "Deine letzten Bildbearbeitungen werden noch gespeichert und gehen möglicherweise verloren, wenn du jetzt schließt. Trotzdem schließen?",
+      "title": "Nicht gespeicherte Bearbeitungen"
+    },
     "createPresetFromEdit": {
       "geometry": "Zuschnitt, Transformation und Objektivkorrektur",
       "loading": "Foto-Standardeinstellungen werden geprüft…",
@@ -759,7 +828,9 @@
       "saveFailed": "Diese Vorgabe konnte nicht gespeichert werden."
     },
     "copyPaste": {
+      "appliedStylesHint": "Stile bringen alle ihre Einstellungen mit, auch aus ausgeschalteten Gruppen.",
       "groups": {
+        "appliedStyles": "Stile und ihre Stärke",
         "defringe": "Farbsäume entfernen",
         "exposureToneMapper": "Belichtung & Tonemapper",
         "tone": "Tonwerte"
@@ -775,7 +846,7 @@
       "close": "Schließen",
       "denoised": "Entrauscht",
       "denoisingProgress": "Entrauschen in Arbeit",
-      "description": "Entfernen Sie Rauschen aus Ihrem Bild mithilfe von KI-gestütztem oder traditionellem Entrauschen.",
+      "description": "Entferne Rauschen aus deinem Bild mithilfe von KI-gestütztem oder traditionellem Entrauschen.",
       "downloadingText": "Wird heruntergeladen {{status}}...",
       "fewerMethods": "Weniger Methoden",
       "gpuWarningTooltip": "NIND Entrauschen unterstützt noch keine GPU-Beschleunigung aufgrund von Abhängigkeiten.",
@@ -982,7 +1053,7 @@
         "size": "Dateigrößen werden verglichen…",
         "head": "Dateianfänge werden verglichen…",
         "full": "Ganze Dateien werden verglichen…",
-        "sidecars": "Sidecar-Dateien werden gemessen…"
+        "sidecars": "Begleitdateien werden gemessen…"
       },
       "slowNote": "Ordner auf einer Netzwerkfreigabe können eine Weile dauern.",
       "groupHeader": "{{copies}} identische Kopien · je {{size}}",
@@ -993,7 +1064,7 @@
       "noneFound": "Keine Duplikate gefunden",
       "noneFoundDesc": "{{total}} Dateien geprüft. Keine hat eine identische Kopie.",
       "resultsTitle": "Gruppen identischer Dateien: {{groups}}",
-      "reclaimable": "Platz der zusätzlichen Kopien samt Sidecars: {{size}}",
+      "reclaimable": "Platz der zusätzlichen Kopien samt Begleitdateien: {{size}}",
       "markRejected": "Zusätzliche als abgelehnt markieren ({{extras}})",
       "markedToast": "Als abgelehnt markiert: {{extras}}. Die Dateien sind noch auf der Festplatte. Zum Entfernen nach {{rejected}} filtern und {{deleteRejected}} verwenden.",
       "preferRaw": "RAW",
@@ -1004,16 +1075,25 @@
     },
     "merge": {
       "start": "Starten"
+    },
+    "hdr": {
+      "deghost": "Geisterbilder entfernen",
+      "deghostOff": "Aus",
+      "deghostLow": "Niedrig",
+      "deghostMedium": "Mittel",
+      "deghostHigh": "Hoch",
+      "showGhosts": "Geisterbereiche anzeigen",
+      "showGhostsHint": "Rot markiert, wo bewegte Motive aus weniger Fotos stammen."
     }
   },
   "permanentDelete": {
     "confirm": "Endgültig löschen",
     "files": {
-      "local": "Der Systempapierkorb konnte {{items}} Element(e) nicht aufnehmen: {{error}}\n\nEndgültig löschen? Dies kann nicht rückgängig gemacht werden.",
-      "network": "Dies liegt auf einer Netzwerkfreigabe ohne Papierkorb ({{items}} Element(e)). Endgültig löschen? Dies kann nicht rückgängig gemacht werden."
+      "local": "Der Systempapierkorb konnte nicht alles aufnehmen (Elemente: {{items}}).\n\nEndgültig löschen? Dies kann nicht rückgängig gemacht werden.",
+      "network": "Dies liegt auf einer Netzwerkfreigabe ohne Papierkorb (Elemente: {{items}}). Endgültig löschen? Dies kann nicht rückgängig gemacht werden."
     },
     "folder": {
-      "local": "Der Systempapierkorb konnte diesen Ordner nicht aufnehmen: {{error}}\n\nOrdner endgültig löschen? Dies kann nicht rückgängig gemacht werden.",
+      "local": "Der Systempapierkorb konnte diesen Ordner nicht aufnehmen.\n\nOrdner endgültig löschen? Dies kann nicht rückgängig gemacht werden.",
       "network": "Dieser Ordner liegt auf einer Netzwerkfreigabe ohne Papierkorb. Endgültig löschen? Dies kann nicht rückgängig gemacht werden."
     },
     "kept_one": "{{count}} Element wurde behalten, weil es nicht in den Papierkorb verschoben werden konnte.",
@@ -1035,30 +1115,30 @@
       "clearAiDenoise": "KI-Entrauschen-Cache leeren",
       "clearAiDenoiseButton": "Leeren",
       "clearAiDenoiseDesc": "Löscht die zwischengespeicherten KI-Entrauschen-Ergebnisse ({{size}}). Bilder mit aktiviertem KI-Entrauschen berechnen es beim nächsten Öffnen neu.",
-      "clearSidecars": "Alle Filialdateien löschen",
+      "clearSidecars": "Alle Begleitdateien löschen",
       "clearSidecarsButton": "Löschen",
-      "clearSidecarsDesc": "Dies löscht alle .rrdata-Dateien (die Ihre Bearbeitungen enthalten) in Ihren Stammordnern:",
+      "clearSidecarsDesc": "Dies löscht alle .rrdata-Dateien (die deine Bearbeitungen enthalten) in deinen Stammordnern:",
       "clearThumbnail": "Miniaturbild-Cache löschen",
       "clearThumbnailButton": "Löschen",
       "clearThumbnailDesc": "Dies löscht alle zwischengespeicherten Miniaturbilder. Sie werden beim Durchsuchen der Bibliothek automatisch neu generiert.",
       "loading": "Wird geladen...",
       "logs": "Anwendungsprotokolle anzeigen",
       "logsButton": "Öffnen",
-      "logsDesc": "Zeigen Sie die Protokolldatei der Anwendung zur Fehlerbehebung an. Das Protokoll befindet sich unter:",
+      "logsDesc": "Zeige die Protokolldatei der Anwendung zur Fehlerbehebung an. Das Protokoll befindet sich unter:",
       "modals": {
-        "searchIndexMessage": "Möchten Sie den Suchindex wirklich löschen?\n\nDer Index jedes Ordners wird beim nächsten Öffnen im Hintergrund neu aufgebaut.",
+        "searchIndexMessage": "Möchtest du den Suchindex wirklich löschen?\n\nDer Index jedes Ordners wird beim nächsten Öffnen im Hintergrund neu aufgebaut.",
         "confirmCacheTitle": "Cache löschen bestätigen",
         "confirmClearCache": "Cache löschen",
         "offlineSnapshotsMessage": "Zwischengespeicherte Ordnerlisten und Metadaten leeren? Fotos und Begleitdateien sind nicht betroffen.",
-        "immichExportsMessage": "Möchten Sie die aufbewahrten Immich-Exporte wirklich löschen?\n\nDas sind Exporte, die nicht hochgeladen werden konnten. Danach lassen sie sich nicht mehr wiederherstellen."
+        "immichExportsMessage": "Möchtest du die aufbewahrten Immich-Exporte wirklich löschen?\n\nDas sind Exporte, die nicht hochgeladen werden konnten. Danach lassen sie sich nicht mehr wiederherstellen."
       },
       "resetLayoutButton": "Layout zurücksetzen",
       "statuses": {
-        "clearingAi": "KI-Tags aus allen Filialdateien löschen...",
+        "clearingAi": "KI-Tags aus allen Begleitdateien löschen...",
         "clearingAiDenoise": "KI-Entrauschen-Cache wird geleert...",
-        "clearingAll": "Alle Tags aus Filialdateien löschen...",
+        "clearingAll": "Alle Tags aus Begleitdateien löschen...",
         "clearingCache": "Miniaturbild-Cache löschen...",
-        "deleting": "Filialdateien werden gelöscht, bitte warten...",
+        "deleting": "Begleitdateien werden gelöscht, bitte warten...",
         "failedToGetPath": "Protokolldateipfad konnte nicht abgerufen werden.",
         "processing": "Wird verarbeitet...",
         "resettingLayout": "Arbeitsbereich wird zurückgesetzt..."
@@ -1172,7 +1252,6 @@
         "baselineExposureDesc": "Wendet eine feste Aufhellung auf ältere Bearbeitungen mit Basisbelichtung an. Neue und zurückgesetzte RAW-Bearbeitungen verwenden stattdessen die Belichtungskorrektur der Kamera oder des DNG.",
         "enableAutoLensCorrection": "Automatische Objektivkorrektur standardmäßig verwenden"
       },
-      "highDpi": "High-DPI-Rendering",
       "ffmpegDesc": "Dekodiert und kodiert Video und Audio. RapidRoom bringt eine eigene Kopie mit.",
       "renderScaleHalf": "0.50x (Halb)",
       "renderScaleNative": "1.0x (Nativ)",
@@ -1180,9 +1259,9 @@
     },
     "tagging": {
       "clearAiTagsButton": "Löschen",
-      "clearAiTagsDesc": "Dies entfernt alle KI-generierten Tags aus Ihren .rrdata-Dateien. Benutzerdefinierte Tags bleiben erhalten.",
+      "clearAiTagsDesc": "Dies entfernt alle KI-generierten Tags aus deinen .rrdata-Dateien. Benutzerdefinierte Tags bleiben erhalten.",
       "clearAiTagsTitle": "KI-Tags löschen",
-      "clearAllTagsDesc": "Dies entfernt alle KI-generierten und benutzerdefinierten Tags aus Ihren .rrdata-Dateien. Farbmarkierungen bleiben erhalten.",
+      "clearAllTagsDesc": "Dies entfernt alle KI-generierten und benutzerdefinierten Tags aus deinen .rrdata-Dateien. Farbmarkierungen bleiben erhalten.",
       "clearAllTagsTitle": "Alle Tags löschen",
       "maxAiTags": "Maximale KI-Tags",
       "maxAiTagsDesc": "Wie viele Tags die KI-Verschlagwortung einem Foto höchstens gibt."
@@ -1307,7 +1386,7 @@
   "dateMoves": {
     "action": "In den Ordner zum Aufnahmedatum verschieben…",
     "close": "Schließen",
-    "confirm": "Fotos verschieben",
+    "confirm": "Verschieben",
     "failed": "Die Fotos konnten nicht in ihre Datumsordner verschoben werden: {{error}}",
     "foldersToCreate": "Diese Ordner werden angelegt:",
     "moved_one": "{{count}} Foto in seinen Datumsordner verschoben.",

@@ -342,7 +342,27 @@
     "masks": {
       "params": {
         "intensity": "Intensyvumas",
-        "pressure": "Spaudimas"
+        "pressure": "Spaudimas",
+        "centerX": "Centras X",
+        "centerY": "Centras Y",
+        "radiusX": "Spindulys X",
+        "radiusY": "Spindulys Y",
+        "startX": "Pradžia X",
+        "startY": "Pradžia Y",
+        "endX": "Pabaiga X",
+        "endY": "Pabaiga Y",
+        "range": "Diapazonas",
+        "lines": "Linijos",
+        "targetX": "Tikslas X",
+        "targetY": "Tikslas Y",
+        "minDepth": "Mažiausias gylis",
+        "maxDepth": "Didžiausias gylis",
+        "minFade": "Mažiausias perėjimas",
+        "maxFade": "Didžiausias perėjimas",
+        "visible": "Matoma",
+        "invert": "Invertuoti",
+        "name": "Pavadinimas",
+        "whiteBalanceRelative": "Santykinis baltos spalvos balansas"
       },
       "polygon": {
         "drawHint": "Spustelėkite, kad pridėtumėte viršūnes. Spustelėkite pirmąją viršūnę, kad uždarytumėte figūrą. Backspace pašalina paskutinę viršūnę.",
@@ -371,6 +391,7 @@
     "presets": {
       "applied": "Pritaikytas nustatymas",
       "appliedFolder": "Pritaikyta",
+      "appliedStyles": "Pritaikyti stiliai",
       "bakedIn": "įlieta",
       "bakedInNotice": "Pritaikyta anksčiau ir įlieta. Pašalinus pakeitimai išlieka.",
       "compatibleOnly": "Tik suderinami",
@@ -378,7 +399,10 @@
       "lightroomXmp": "Eksportuoti „Lightroom“ XMP…",
       "newXmp": "Išsaugoti naują XMP nustatymą (Ctrl+Shift+N)",
       "recentFolder": "Neseniai naudoti",
+      "removeNumberedStyle": "Pašalinti stilių {{number}}: {{name}}",
+      "removeStyle": "Pašalinti {{name}}",
       "search": "Ieškoti nustatymų ar grupių",
+      "stylesNotSaved": "Nepavyko išsaugoti pritaikytų stilių.",
       "title": "Šablonai",
       "tooltips": {
         "favorite": "Pridėti į mėgstamiausius",
@@ -407,6 +431,9 @@
       }
     },
     "changeSkippedLoading": "Nuotrauka dar atveriama, todėl niekas nepakeista. Bandykite dar kartą, kai ji bus įkelta.",
+    "copySkippedChanged": "Nuotrauka pasikeitė, kol buvo kopijuojami jos pakeitimai. Nukopijuokite juos dar kartą.",
+    "copyTooLong": "Kopijavimas užtruko per ilgai ir buvo sustabdytas. Nukopijuokite ir įklijuokite dar kartą.",
+    "stillCopying": "Vis dar kopijuojama…",
     "pasteSkippedLoading": "Į dar atveriamą nuotrauką neįklijuota. Įklijuokite dar kartą, kai ji bus įkelta.",
     "toasts": {
       "embeddedPreview": "RapidRoom nepavyko iškoduoti šio RAW failo, todėl matote ir redaguojate įterptą fotoaparato JPEG peržiūrą. Tikėkitės prastesnės kokybės ir mažesnės redagavimo atsargos nei tikro RAW."
@@ -499,6 +526,7 @@
   "library": {
     "keywordListUnreadable": "Nepavyksta perskaityti raktažodžių sąrašo {{file}}. Kol jis nepataisytas, raktažodžių redaguoti negalima, eksportuojami failai raktažodžių negauna, o .xmp failai neatnaujinami. Pašalinus šį failą visi privatūs raktažodžiai taps vieši.",
     "keywordPhotosSkipped": "Nuotraukos, kurios vis dar turi seną raktažodį „{{name}}“: {{photos}}. Jų nepavyko pakeisti arba jų diskas neprijungtas. Senas raktažodis išlaiko savo nustatymus. Prijunkite diską, tada sujunkite seną raktažodį su nauju arba jį ištrinkite.",
+    "keywordUndoSkipped": "Nuotraukos, kurių raktažodžio „{{name}}“ veiksmo anuliavimas nepakeitė: {{photos}}. Jų nepavyko pakeisti arba jų diskas neprijungtas.",
     "aiTaggingFolderUnreadable": "DI žymėjimas negalėjo nuskaityti aplanko: {{error}}",
     "thumbnailCacheFailed": "Nepavyksta įrašyti miniatiūrų: {{error}}",
     "settingsSaveFailed": "Nepavyksta įrašyti nustatymų: {{error}}",
@@ -714,6 +742,10 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} nuotraukos nebėra)",
+        "leftOut_few": "{{message}} ({{count}} nuotraukų nebėra)",
+        "leftOut_many": "{{message}} ({{count}} nuotraukos nebėra)",
+        "leftOut_other": "{{message}} ({{count}} nuotraukų nebėra)",
         "photosGone": "{{action}}: nuotraukos buvo perkeltos arba ištrintos",
         "stuck": "Dabar negalima atšaukti: {{action}}",
         "skip": "Praleisti šį žingsnį",
@@ -735,6 +767,18 @@
     }
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Vis tiek užverti (nebaigtų failų trūks)",
+      "denoising": "Nuotraukų triukšmas dar slopinamas. Jei užversite dabar, nebaigtų nuotraukų trūks. Vis tiek užverti?",
+      "exporting": "Eksportavimas dar vyksta. Jei užversite dabar, nebaigtų failų trūks. Vis tiek užverti?",
+      "title": "Failai dar nebaigti"
+    },
+    "unsavedClose": {
+      "closeAnyway": "Vis tiek užverti (neįrašyti pakeitimai bus prarasti)",
+      "failed": "Nepavyko įrašyti naujausių nuotraukų pakeitimų. Spauskite „Atšaukti“, kad programa liktų atverta ir galėtumėte bandyti įrašyti dar kartą, arba vis tiek užverkite (neįrašyti pakeitimai bus prarasti).",
+      "saving": "Naujausi nuotraukų pakeitimai dar įrašomi ir gali būti neįrašyti, jei užversite dabar. Vis tiek užverti?",
+      "title": "Neįrašyti pakeitimai"
+    },
     "createPresetFromEdit": {
       "geometry": "Apkarpymas, transformavimas ir objektyvo korekcija",
       "loading": "Tikrinami numatytieji nuotraukos nustatymai…",
@@ -743,7 +787,9 @@
       "saveFailed": "Nepavyko išsaugoti šio šablono."
     },
     "copyPaste": {
+      "appliedStylesHint": "Stiliai perkelia visus savo nustatymus, net ir iš išjungtų grupių.",
       "groups": {
+        "appliedStyles": "Stiliai ir jų kiekis",
         "tone": "Tonas",
         "defringe": "Spalvotų apvadų šalinimas",
         "exposureToneMapper": "Ekspozicija ir tonų parinkiklis"
@@ -991,16 +1037,25 @@
     },
     "culling": {
       "done": "Atlikta"
+    },
+    "hdr": {
+      "deghost": "Šalinti judesio pėdsakus",
+      "deghostOff": "Išjungta",
+      "deghostLow": "Mažas",
+      "deghostMedium": "Vidutinis",
+      "deghostHigh": "Didelis",
+      "showGhosts": "Rodyti judesio pėdsakų sritis",
+      "showGhostsHint": "Raudona žymi, kur judantys objektai imami iš mažiau nuotraukų."
     }
   },
   "permanentDelete": {
     "confirm": "Ištrinti visam laikui",
     "files": {
-      "local": "Į sistemos šiukšlinę perkelti nepavyko (elementų: {{items}}): {{error}}\n\nIštrinti visam laikui? Šio veiksmo atšaukti negalima.",
+      "local": "Į sistemos šiukšlinę perkelti nepavyko (elementų: {{items}}).\n\nIštrinti visam laikui? Šio veiksmo atšaukti negalima.",
       "network": "Tai tinklo aplankas be šiukšlinės (elementų: {{items}}). Ištrinti visam laikui? Šio veiksmo atšaukti negalima."
     },
     "folder": {
-      "local": "Šio aplanko nepavyko perkelti į sistemos šiukšlinę: {{error}}\n\nIštrinti jį visam laikui? Šio veiksmo atšaukti negalima.",
+      "local": "Šio aplanko nepavyko perkelti į sistemos šiukšlinę.\n\nIštrinti jį visam laikui? Šio veiksmo atšaukti negalima.",
       "network": "Šis aplankas yra tinklo vietoje be šiukšlinės. Ištrinti visam laikui? Šio veiksmo atšaukti negalima."
     },
     "kept_few": "Palikti {{count}} elementai, kurių nepavyko perkelti į šiukšlinę.",
@@ -1302,6 +1357,33 @@
     "confirmDelete": "Ištrinti šią pavadintą momentinę kopiją? Joje išsaugota būsena bus pašalinta.",
     "delete": "Ištrinti momentinę kopiją",
     "initial": "Pradinė būsena",
+    "labels": {
+      "addMask": "Pridėta kaukė: {{name}}",
+      "addPart": "pridėta: {{name}}",
+      "adjustment": "Koregavimas",
+      "cropCleared": "Apkarpymas pašalintas",
+      "deleteMask": "Ištrinta kaukė: {{name}}",
+      "maskArea": "kaukės sritis",
+      "more": "(dar +{{number}})",
+      "off": "{{name}}: išjungta",
+      "on": "{{name}}: įjungta",
+      "removePart": "dalis pašalinta",
+      "aiAuto": "AI: Automatiniai koregavimai",
+      "aiBackground": "AI: Rezultatas pridėtas",
+      "aiReset": "AI: Atstatyti koregavimus",
+      "autoLensLibrary": "Automatinė objektyvo korekcija (Biblioteka)",
+      "cameraExposureCompensation": "Fotoaparato ekspozicijos kompensavimas",
+      "editedOutside": "Redaguota ne Istorijoje",
+      "lightroomDevelop": "Lightroom: Apdorojimas",
+      "pasteSyncLibrary": "Įklijuoti / Sinchronizuoti (Biblioteka)",
+      "redoLibrary": "Pakartoti (Biblioteka)",
+      "resetLibrary": "Atstatyti koregavimus (Biblioteka)",
+      "toolVisibility": "Įrankių matomumas",
+      "undoLibrary": "Atšaukti (Biblioteka)",
+      "aiMasks": "AI: Kaukės: {{name}}",
+      "aiGenerateMap": "AI: Generuoti {{name}} žemėlapį",
+      "aiGenerateMask": "AI: Generuoti {{name}} kaukę"
+    },
     "rename": "Pervadinti momentinę kopiją",
     "save": "Išsaugoti",
     "selectPhoto": "Atidarykite nuotrauką redaktoriuje, kad matytumėte jos istoriją.",
@@ -1376,7 +1458,7 @@
   "dateMoves": {
     "action": "Perkelti į datą atitinkantį aplanką…",
     "close": "Uždaryti",
-    "confirm": "Perkelti nuotraukas",
+    "confirm": "Perkelti",
     "failed": "Nepavyko perkelti nuotraukų į jų datų aplankus: {{error}}",
     "foldersToCreate": "Bus sukurti aplankai:",
     "moved_one": "Į datą atitinkantį aplanką perkelta {{count}} nuotrauka.",

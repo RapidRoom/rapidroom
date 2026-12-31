@@ -959,3 +959,7 @@ impl Denoise {
         output.detach()
     }
 }
+
+#[cfg(test)]
+#[path = "rapidroom_denoise_tests.rs"]
+mod tests;

@@ -1,4 +1,5 @@
 use crate::masks::morphology::for_each_mask_row;
+use crate::merge::raster::Raster;
 use crate::render::geometry::WarpModel;
 use image::GrayImage;
 use rayon::prelude::*;
@@ -137,6 +138,45 @@ pub fn output_to_source(
     }
 }
 
+fn remapped_source(
+    tf: &TransformParams,
+    (source_w, source_h): (u32, u32),
+    remap: Option<&Remap>,
+) -> impl Fn(f32, f32) -> (f32, f32) + Sync {
+    let unmapped = output_to_source(tf, source_w, source_h);
+    move |x, y| {
+        let at = unmapped(x, y);
+        remap.map_or(at, |remap| remap.apply(at))
+    }
+}
+
+fn is_empty(tf: &TransformParams, (source_w, source_h): (u32, u32)) -> bool {
+    source_w == 0 || source_h == 0 || !tf.scale.is_finite() || tf.scale <= 0.0
+}
+
+pub fn transform_depth_map(
+    depth_map: &Raster,
+    tf: &TransformParams,
+    remap: Option<&Remap>,
+    mask_value: impl Fn(f32) -> u8 + Sync,
+) -> GrayImage {
+    let size = (depth_map.width as u32, depth_map.height as u32);
+    let mut mask = GrayImage::new(tf.width, tf.height);
+    if is_empty(tf, size) {
+        return mask;
+    }
+    let to_source = remapped_source(tf, size, remap);
+    for_each_mask_row(&mut mask, |y_out, row| {
+        for (x_out, value) in row.iter_mut().enumerate() {
+            let (x, y) = to_source(x_out as f32 + 0.5, y_out as f32 + 0.5);
+            let mut depth = [0.0];
+            depth_map.bilinear(x - 0.5, y - 0.5, &mut depth);
+            *value = mask_value(depth[0]);
+        }
+    });
+    mask
+}
+
 pub fn transform_full_mask(
     full_mask_image: &GrayImage,
     tf: &TransformParams,
@@ -146,14 +186,10 @@ pub fn transform_full_mask(
     let (full_mask_w, full_mask_h) = full_mask_image.dimensions();
     let mut final_mask = GrayImage::new(tf.width, tf.height);
 
-    if full_mask_w == 0 || full_mask_h == 0 || !tf.scale.is_finite() || tf.scale <= 0.0 {
+    if is_empty(tf, (full_mask_w, full_mask_h)) {
         return final_mask;
     }
-    let unmapped = output_to_source(tf, full_mask_w, full_mask_h);
-    let to_source = |x: f32, y: f32| {
-        let at = unmapped(x, y);
-        remap.map_or(at, |remap| remap.apply(at))
-    };
+    let to_source = remapped_source(tf, (full_mask_w, full_mask_h), remap);
 
     let raw = full_mask_image.as_raw();
     let sample = |(x_src, y_src): (f32, f32)| {

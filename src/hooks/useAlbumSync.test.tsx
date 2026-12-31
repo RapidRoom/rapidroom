@@ -12,7 +12,7 @@ import { currentProjectPath, openProjectFile, setVideo } from '../store/useVideo
 import { createProject, settingsFor } from '../utils/video/model';
 import { JobKind } from '../store/useProcessStore';
 import { transferFiles, useFileOperations } from './useFileOperations';
-import { resetAlbumSyncState } from '../utils/albums';
+import { editAlbumTree, resetAlbumSyncState } from '../utils/albums';
 import { DEFAULT_RENAME_OPTIONS } from '../utils/batchRename';
 import { useLibraryActions } from './useLibraryActions';
 import { useRapidRoomListeners } from './useRapidRoomListeners';
@@ -30,7 +30,7 @@ vi.mock('react-i18next', () => ({
 }));
 
 vi.mock('i18next', () => ({
-  default: { t: (key: string) => key },
+  default: { t: (key: string) => key, language: 'en' },
 }));
 
 vi.mock('react-toastify', () => ({
@@ -53,6 +53,11 @@ const makeAlbum = (images: string[], name = 'Best'): Album => ({
   name,
   images,
 });
+
+const renameToFavorites = (tree: AlbumItem[]) => {
+  tree[0].name = 'Favorites';
+  return true;
+};
 
 beforeEach(() => {
   resetTauriMock();
@@ -112,7 +117,6 @@ function mountHooks() {
 describe('album tree synchronization after file operations (#565)', () => {
   it('preserves renamed photo paths when renaming an album after handleSaveRename', async () => {
     let backendAlbums: AlbumItem[] = [makeAlbum(['/p/IMG_1.ARW'])];
-    let savedTree: AlbumItem[] | undefined;
 
     mockCommand(Invokes.RenameFiles, () => {
       backendAlbums = [makeAlbum(['/p/trip_1.ARW'])];
@@ -123,10 +127,9 @@ describe('album tree synchronization after file operations (#565)', () => {
       };
     });
     mockCommand(Invokes.GetAlbumsSnapshot, () => ({ tree: structuredClone(backendAlbums), revision: 0 }));
-    mockCommand(Invokes.SaveAlbums, (args) => {
-      savedTree = args?.tree as AlbumItem[];
-      backendAlbums = structuredClone(savedTree);
-      return { tree: backendAlbums, revision: 1 };
+    mockCommand(Invokes.GetAlbums, () => structuredClone(backendAlbums));
+    mockCommand(Invokes.AlbumUpdate, (args) => {
+      backendAlbums = backendAlbums.map((album) => ({ ...album, ...(args?.patch as Partial<Album>) }) as AlbumItem);
     });
 
     const { getFileOps, getLibraryActions } = mountHooks();
@@ -141,10 +144,8 @@ describe('album tree synchronization after file operations (#565)', () => {
       await getLibraryActions().handleRenameAlbumItem('Favorites');
     });
 
-    expect(invoke).toHaveBeenCalledWith(Invokes.SaveAlbums, expect.anything());
-    expect(savedTree).toBeDefined();
-    expect((savedTree?.[0] as Album).name).toBe('Favorites');
-    expect((savedTree?.[0] as Album).images).toEqual(['/p/trip_1.ARW']);
+    expect(invoke).not.toHaveBeenCalledWith(Invokes.SaveAlbums, expect.anything());
+    expect(useLibraryStore.getState().albumTree).toEqual([makeAlbum(['/p/trip_1.ARW'], 'Favorites')]);
   });
 
   it('keeps the moved path when an album save is already in flight', async () => {
@@ -169,9 +170,9 @@ describe('album tree synchronization after file operations (#565)', () => {
       return snapshot();
     });
 
-    const { getLibraryActions } = mountHooks();
+    mountHooks();
     await act(async () => {
-      const pending = getLibraryActions().handleRenameAlbumItem('Favorites');
+      const pending = editAlbumTree(renameToFavorites);
       await started.promise;
       tree = [makeAlbum(['/dst/IMG_1.ARW'])];
       revision++;
@@ -194,8 +195,7 @@ describe('album tree synchronization after file operations (#565)', () => {
     mockCommand(Invokes.GetAlbumsSnapshot, failRead);
     mockCommand(Invokes.SaveAlbums, () => null);
 
-    const { getLibraryActions } = mountHooks();
-    await act(async () => getLibraryActions().handleRenameAlbumItem('Favorites'));
+    await expect(editAlbumTree(renameToFavorites)).rejects.toThrow('temporary disk error');
 
     expect(invoke).not.toHaveBeenCalledWith(Invokes.SaveAlbums, expect.anything());
   });
@@ -217,10 +217,10 @@ describe('album tree synchronization after file operations (#565)', () => {
       return { tree, revision };
     });
 
-    const { getLibraryActions } = mountHooks();
+    mountHooks();
     await act(async () => {
       await emit('albums-changed', null);
-      await getLibraryActions().handleRenameAlbumItem('Favorites');
+      await editAlbumTree(renameToFavorites);
       expect(useLibraryStore.getState().albumTree).toEqual(tree);
       delayed.resolve({ tree: [makeAlbum(['/p/IMG_1.ARW'])], revision: 0 });
     });
@@ -318,18 +318,14 @@ describe('album tree synchronization after file operations (#565)', () => {
 it('reports when the target group disappears during album creation', async () => {
   vi.mocked(toast.error).mockClear();
   useUIStore.setState({ albumActionTarget: 'group' });
-  const snapshots = vi
-    .fn()
-    .mockReturnValueOnce({ revision: 0, tree: [{ type: 'group', name: 'Group', id: 'group', children: [] }] })
-    .mockReturnValue({ revision: 1, tree: [] });
-  mockCommand(Invokes.GetAlbumsSnapshot, snapshots);
-  mockCommand(Invokes.SaveAlbums, () => {
-    throw 'ALBUMS_CONFLICT: Albums changed';
+  useLibraryStore.setState({ albumTree: [{ type: 'group', name: 'Group', id: 'group', children: [] }] });
+  mockCommand(Invokes.GetAlbumsSnapshot, () => ({ revision: 1, tree: [] }));
+  mockCommand(Invokes.AlbumCreate, () => {
+    throw 'Albums can only be placed inside a group';
   });
   const { getLibraryActions } = mountHooks();
   await act(async () => {
     await getLibraryActions().handleCreateAlbumItem('New', 'album');
   });
-  expect(snapshots).toHaveBeenCalledTimes(2);
   expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('target group'));
 });

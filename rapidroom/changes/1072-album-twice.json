@@ -1,0 +1,13 @@
+{
+  "id": "album-id-twice",
+  "title": "Undoing a delete or importing a Lightroom catalog again no longer lists an album twice",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When a deleted group came back with Undo although one of its albums existed again, that album was in the list twice, and rename, move and delete reached only the first one. Now the album that is in the list stays as it is, with its photos, and the group comes back without it. The other albums of the group come back, also when the group itself is there again. A Lightroom import had the same fault after an album or a collection set was moved out of the group of the import: the next import added it to the group a second time. Now it is refreshed where it is, with its name and icon: an album gets the photos that the collection has in Lightroom, a set gets the collections that are new in it. A collection that was deleted in Lightroom stays in a set that was moved out. Lists that already have an album twice are not repaired by themselves; importing the catalog again removes the copy inside the group of the import."
+}

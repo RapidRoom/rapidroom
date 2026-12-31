@@ -301,7 +301,27 @@
     "masks": {
       "params": {
         "intensity": "강도",
-        "pressure": "압력"
+        "pressure": "압력",
+        "centerX": "중심 X",
+        "centerY": "중심 Y",
+        "radiusX": "반경 X",
+        "radiusY": "반경 Y",
+        "startX": "시작 X",
+        "startY": "시작 Y",
+        "endX": "끝 X",
+        "endY": "끝 Y",
+        "range": "범위",
+        "lines": "선",
+        "targetX": "대상 X",
+        "targetY": "대상 Y",
+        "minDepth": "최소 깊이",
+        "maxDepth": "최대 깊이",
+        "minFade": "최소 페이드",
+        "maxFade": "최대 페이드",
+        "visible": "표시",
+        "invert": "반전",
+        "name": "이름",
+        "whiteBalanceRelative": "상대 화이트 밸런스"
       },
       "polygon": {
         "drawHint": "클릭하여 꼭짓점을 추가합니다. 첫 번째 꼭짓점을 클릭하면 도형이 닫힙니다. Backspace 키로 마지막 꼭짓점을 제거합니다.",
@@ -329,6 +349,7 @@
     "presets": {
       "applied": "적용한 프리셋",
       "appliedFolder": "적용됨",
+      "appliedStyles": "적용한 스타일",
       "bakedIn": "편집에 반영됨",
       "bakedInNotice": "이전에 적용되어 편집에 반영되었습니다. 제거해도 편집 결과는 유지됩니다.",
       "compatibleOnly": "호환되는 항목만",
@@ -336,7 +357,10 @@
       "lightroomXmp": "Lightroom XMP 내보내기…",
       "newXmp": "새 XMP 프리셋 저장(Ctrl+Shift+N)",
       "recentFolder": "최근 사용",
+      "removeNumberedStyle": "스타일 {{number}} 제거: {{name}}",
+      "removeStyle": "{{name}} 제거",
       "search": "프리셋 또는 그룹 검색",
+      "stylesNotSaved": "적용한 스타일을 저장하지 못했습니다.",
       "tooltips": {
         "favorite": "즐겨찾기에 추가",
         "unfavorite": "즐겨찾기에서 제거"
@@ -367,6 +391,9 @@
       "windowTitle": "RapidRoom 뷰어"
     },
     "changeSkippedLoading": "사진을 아직 여는 중이라 아무것도 변경하지 않았습니다. 다 불러온 뒤에 다시 시도하세요.",
+    "copySkippedChanged": "편집 내용을 복사하는 동안 사진이 변경되었습니다. 다시 복사하세요.",
+    "copyTooLong": "복사 시간이 너무 오래 걸려 중지했습니다. 다시 복사하여 붙여넣으세요.",
+    "stillCopying": "아직 복사 중…",
     "pasteSkippedLoading": "아직 여는 중인 사진에는 붙여넣지 않았습니다. 다 불러온 뒤에 다시 붙여넣으세요.",
     "toasts": {
       "embeddedPreview": "RapidRoom이 이 RAW 파일을 디코딩하지 못해 카메라에 포함된 JPEG 미리보기를 표시하고 편집하고 있습니다. 실제 RAW보다 화질이 낮고 편집 여유도 적습니다."
@@ -449,6 +476,33 @@
     "confirmDelete": "이 이름의 스냅숏을 삭제하시겠습니까? 저장된 상태가 제거됩니다.",
     "delete": "스냅숏 삭제",
     "initial": "초기 상태",
+    "labels": {
+      "addMask": "마스크 추가: {{name}}",
+      "addPart": "{{name}} 추가",
+      "adjustment": "조정",
+      "cropCleared": "자르기 해제",
+      "deleteMask": "마스크 삭제: {{name}}",
+      "maskArea": "마스크 영역",
+      "more": "(외 {{number}}개)",
+      "off": "{{name}}: 꺼짐",
+      "on": "{{name}}: 켜짐",
+      "removePart": "구성 요소 제거",
+      "aiAuto": "AI: 자동 조정",
+      "aiBackground": "AI: 결과 추가됨",
+      "aiReset": "AI: 조정값 초기화",
+      "autoLensLibrary": "자동 렌즈 보정(라이브러리)",
+      "cameraExposureCompensation": "카메라 노출 보정",
+      "editedOutside": "기록 외부에서 편집됨",
+      "lightroomDevelop": "Lightroom: 현상",
+      "pasteSyncLibrary": "붙여넣기 / 동기화(라이브러리)",
+      "redoLibrary": "다시 실행(라이브러리)",
+      "resetLibrary": "조정값 초기화(라이브러리)",
+      "toolVisibility": "도구 표시",
+      "undoLibrary": "실행 취소(라이브러리)",
+      "aiMasks": "AI: 마스크: {{name}}",
+      "aiGenerateMap": "AI: {{name}} 맵 생성",
+      "aiGenerateMask": "AI: {{name}} 마스크 생성"
+    },
     "rename": "스냅숏 이름 바꾸기",
     "save": "저장",
     "selectPhoto": "기록을 보려면 편집기에서 사진을 여세요.",
@@ -479,6 +533,7 @@
   "library": {
     "keywordListUnreadable": "키워드 목록 {{file}}을(를) 읽을 수 없습니다. 복구할 때까지 키워드를 편집할 수 없고, 내보낸 파일에 키워드가 들어가지 않으며, .xmp 파일이 업데이트되지 않습니다. 이 파일을 삭제하면 비공개 키워드가 모두 공개됩니다.",
     "keywordPhotosSkipped": "이전 키워드 “{{name}}”이(가) 아직 남아 있는 사진: {{photos}}장. 변경할 수 없었거나 드라이브가 연결되어 있지 않습니다. 이전 키워드의 설정은 유지됩니다. 드라이브를 연결한 다음 이전 키워드를 새 키워드에 병합하거나 삭제하세요.",
+    "keywordUndoSkipped": "키워드 “{{name}}” 실행 취소로 변경되지 않은 사진: {{photos}}장. 변경할 수 없었거나 드라이브가 연결되어 있지 않습니다.",
     "aiTaggingFolderUnreadable": "AI 태그 지정에서 폴더를 읽을 수 없습니다: {{error}}",
     "thumbnailCacheFailed": "썸네일을 저장할 수 없습니다: {{error}}",
     "settingsSaveFailed": "설정을 저장할 수 없습니다: {{error}}",
@@ -656,6 +711,7 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_other": "{{message}} (사진 {{count}}장은 더 이상 없습니다)",
         "photosGone": "{{action}}: 사진이 이동되었거나 삭제되었습니다",
         "stuck": "지금은 실행 취소할 수 없음: {{action}}",
         "skip": "이 단계 건너뛰기",
@@ -712,6 +768,18 @@
     "treatment": "처리"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "그래도 닫기 (완료되지 않은 파일은 만들어지지 않음)",
+      "denoising": "사진의 노이즈를 아직 제거하는 중입니다. 지금 닫으면 완료되지 않은 사진은 만들어지지 않습니다. 그래도 닫을까요?",
+      "exporting": "내보내기가 아직 진행 중입니다. 지금 닫으면 완료되지 않은 파일은 만들어지지 않습니다. 그래도 닫을까요?",
+      "title": "아직 완료되지 않은 파일"
+    },
+    "unsavedClose": {
+      "closeAnyway": "그래도 닫기 (저장되지 않은 편집은 사라짐)",
+      "failed": "최근 사진 편집을 저장하지 못했습니다. '취소'를 눌러 앱을 열어 둔 채 다시 저장해 보거나 그래도 닫으세요(저장되지 않은 편집은 사라집니다).",
+      "saving": "최근 사진 편집을 아직 저장하는 중이며 지금 닫으면 저장되지 않을 수 있습니다. 그래도 닫을까요?",
+      "title": "저장되지 않은 편집"
+    },
     "createPresetFromEdit": {
       "geometry": "자르기, 변형 및 렌즈 보정",
       "loading": "사진의 기본 설정을 확인하는 중…",
@@ -720,7 +788,9 @@
       "saveFailed": "이 프리셋을 저장하지 못했습니다."
     },
     "copyPaste": {
+      "appliedStylesHint": "스타일은 꺼진 그룹의 설정까지 모두 함께 적용합니다.",
       "groups": {
+        "appliedStyles": "스타일과 양",
         "defringe": "프린지 제거",
         "exposureToneMapper": "노출 및 톤 매퍼",
         "tone": "톤"
@@ -963,16 +1033,25 @@
     "culling": {
       "done": "완료",
       "progressCount": "{{current}}/{{total}}"
+    },
+    "hdr": {
+      "deghost": "고스트 제거",
+      "deghostOff": "끄기",
+      "deghostLow": "낮음",
+      "deghostMedium": "보통",
+      "deghostHigh": "높음",
+      "showGhosts": "고스트 영역 표시",
+      "showGhostsHint": "움직이는 피사체를 더 적은 사진에서 가져오는 부분을 빨간색으로 표시합니다."
     }
   },
   "permanentDelete": {
     "confirm": "영구 삭제",
     "files": {
-      "local": "시스템 휴지통으로 {{items}}개 항목을 옮길 수 없습니다: {{error}}\n\n영구 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+      "local": "시스템 휴지통으로 {{items}}개 항목을 옮길 수 없습니다.\n\n영구 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
       "network": "휴지통이 없는 네트워크 공유에 있습니다({{items}}개 항목). 영구 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다."
     },
     "folder": {
-      "local": "시스템 휴지통으로 이 폴더를 옮길 수 없습니다: {{error}}\n\n영구 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+      "local": "시스템 휴지통으로 이 폴더를 옮길 수 없습니다.\n\n영구 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
       "network": "이 폴더는 휴지통이 없는 네트워크 공유에 있습니다. 영구 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다."
     },
     "kept_other": "휴지통으로 옮길 수 없는 항목 {{count}}개는 그대로 두었습니다.",
@@ -1244,7 +1323,7 @@
   "dateMoves": {
     "action": "촬영 날짜 폴더로 이동…",
     "close": "닫기",
-    "confirm": "사진 이동",
+    "confirm": "이동",
     "failed": "사진을 날짜 폴더로 이동할 수 없습니다: {{error}}",
     "foldersToCreate": "새로 만들 폴더:",
     "moved_one": "Moved {{count}} photo to its date folder.",

@@ -67,7 +67,7 @@ fn cpu_sessions_stay_on_onnx_runtime_after_openvino_is_registered() {
         ),
     ];
     sessions.extend(kinds.map(|kind| {
-        let session = create_session(&model, kind, false, None, &[]).unwrap();
+        let session = create_session(&model, kind, None, None, &[]).unwrap();
         ("create_session", session)
     }));
     for (what, session) in sessions {

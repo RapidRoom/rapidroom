@@ -20,6 +20,8 @@ export interface LibraryChange {
   movesFiles?: boolean;
   /** With nothing left to change, say so and let the key take the step before. */
   passesOn?: boolean;
+  /** How many of its photos were deleted since. They are left out. */
+  countGone?(): Promise<number>;
   /** Whether it is known that no other file has an old name of a photo that a refused undo left in place. */
   leavesNamesFree?(): boolean;
   undo(): Promise<unknown>;
@@ -151,14 +153,16 @@ const showUndoToast = (message: string, action: string, onAction: () => void) =>
   else toast(content, { toastId: TOAST_ID });
 };
 
-const showStepToast = (change: LibraryChange, wasUndo: boolean) =>
+const showStepToast = (change: LibraryChange, wasUndo: boolean, gone = 0) => {
+  const message = wasUndo
+    ? i18n.t('library.navigator.undo.undone', { action: change.label })
+    : i18n.t('library.navigator.undo.redone', { action: change.label });
   showUndoToast(
-    wasUndo
-      ? i18n.t('library.navigator.undo.undone', { action: change.label })
-      : i18n.t('library.navigator.undo.redone', { action: change.label }),
+    gone > 0 ? i18n.t('library.navigator.undo.leftOut', { message, count: gone }) : message,
     wasUndo ? i18n.t('library.navigator.undo.redo') : i18n.t('library.filterExit.undo'),
     () => void (wasUndo ? redoLibraryChange(change) : undoLibraryChange(change)),
   );
+};
 
 export const showGoneToast = (change: Pick<LibraryChange, 'label'>) => {
   const message = i18n.t('library.navigator.undo.photosGone', { action: change.label });
@@ -198,10 +202,11 @@ const step = async (isUndo: boolean, wanted?: LibraryChange) => {
     const pressedAt = Date.now();
     const { at, change: own, undoing } = unrecorded;
     const newer = useLibraryHistory.getState().past.filter((recorded) => recorded.at > at);
-    if (isUndo && !wanted && isNewestWaiting(newer.at(-1)?.at ?? at)) return dropNewestWaiting();
-    if (!isUndo || wanted || useUIStore.getState().activeView !== 'library') return;
     const isTaken = (change: LibraryChange) => pressedAt - (undoing.get(change) ?? -Infinity) < MAX_WAIT_MS;
-    const target = newer.filter(({ change }) => !isTaken(change)).at(-1)?.change;
+    const newest = newer.filter(({ change }) => !isTaken(change)).at(-1);
+    if (isUndo && !wanted && isNewestWaiting(newest?.at ?? at)) return dropNewestWaiting();
+    if (!isUndo || wanted || useUIStore.getState().activeView !== 'library') return;
+    const target = newest?.change;
     if (target) undoing.set(target, pressedAt);
     const recorded = await own;
     const change = target ?? recorded;
@@ -239,7 +244,7 @@ const step = async (isUndo: boolean, wanted?: LibraryChange) => {
     if (outcome === false || outcome === NOTHING_STEPPED) return;
     if (!isUndo) push(true, recorded);
     else if (recordings === recordingsBefore) push(false, { ...recorded, undoneAt: steppedAt });
-    showStepToast(recorded.change, isUndo);
+    showStepToast(recorded.change, isUndo, await recorded.change.countGone?.());
   } catch (err) {
     failed = true;
     console.error('Library undo failed:', err);

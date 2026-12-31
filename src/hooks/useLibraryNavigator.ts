@@ -20,7 +20,7 @@ import {
 import { takeUserImport } from '../store/useOrganizeStore';
 import { LibraryChangedEvent, LibraryJobEvent } from '../types/organize';
 import { adoptLibraryFolders } from '../utils/libraryOps';
-import { comboCandidates, comboMapFor } from '../utils/keyboardUtils';
+import { REDO_ALT, comboCandidates, comboMapFor } from '../utils/keyboardUtils';
 import { libraryViewHistory } from '../utils/rapidroom/libraryViewHistory';
 
 export const SYSTEM_VIEW_LABELS: Record<SystemView, ParseKeys> = {
@@ -164,7 +164,7 @@ export function useLibraryNavigator({
       if (action === 'undo' && libraryViewHistory().canUndo) {
         event.preventDefault();
         libraryViewHistory().undo();
-      } else if ((action === 'redo' || combos.includes('ctrl+shift+KeyZ')) && libraryViewHistory().canRedo) {
+      } else if ((action === 'redo' || (!action && combos.includes(REDO_ALT))) && libraryViewHistory().canRedo) {
         event.preventDefault();
         libraryViewHistory().redo();
       }

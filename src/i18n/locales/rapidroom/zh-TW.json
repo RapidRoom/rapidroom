@@ -48,8 +48,8 @@
       "maskLight": {
         "relative": "相對",
         "absolute": "絕對",
-        "relativeTooltip": "在此遮罩內偏移照片的白平衡",
-        "absoluteTooltip": "以克耳文設定此遮罩內的光線，不受照片白平衡影響"
+        "relativeTooltip": "在此遮色片內偏移照片的白平衡",
+        "absoluteTooltip": "以克耳文設定此遮色片內的光線，不受照片白平衡影響"
       },
       "toggleMixerExpanded": "展開顏色混合器"
     },
@@ -67,7 +67,7 @@
     },
     "details": {
       "aiDenoiseHint": "處理高感光度的 RAW 照片時，請使用照片選單中的 AI 降噪。這些滑桿僅供輕微修整。",
-      "aiDenoiseMaskHint": "要在此遮罩中混合 AI 降噪，請先為照片開啟它（細節）。",
+      "aiDenoiseMaskHint": "要在此遮色片中混合 AI 降噪，請先為照片開啟它（細節）。",
       "defringe": "去邊",
       "defringeGreenAmount": "綠色數量",
       "defringeGreenHueHi": "綠色色相終點",
@@ -301,7 +301,27 @@
     "masks": {
       "params": {
         "intensity": "強度",
-        "pressure": "壓力"
+        "pressure": "壓力",
+        "centerX": "中心 X",
+        "centerY": "中心 Y",
+        "radiusX": "半徑 X",
+        "radiusY": "半徑 Y",
+        "startX": "起點 X",
+        "startY": "起點 Y",
+        "endX": "終點 X",
+        "endY": "終點 Y",
+        "range": "範圍",
+        "lines": "線條",
+        "targetX": "目標 X",
+        "targetY": "目標 Y",
+        "minDepth": "最小深度",
+        "maxDepth": "最大深度",
+        "minFade": "最小漸變",
+        "maxFade": "最大漸變",
+        "visible": "可見",
+        "invert": "反轉",
+        "name": "名稱",
+        "whiteBalanceRelative": "相對白平衡"
       },
       "polygon": {
         "drawHint": "按一下以新增頂點。按一下第一個頂點以封閉形狀。按 Backspace 刪除最後一個頂點。",
@@ -329,6 +349,7 @@
     "presets": {
       "applied": "已套用預設集",
       "appliedFolder": "已套用",
+      "appliedStyles": "已套用的樣式",
       "bakedIn": "已固化",
       "bakedInNotice": "先前已套用並固化至編輯結果中。移除後仍會保留編輯效果。",
       "compatibleOnly": "僅限相容項目",
@@ -336,7 +357,10 @@
       "lightroomXmp": "匯出 Lightroom XMP…",
       "newXmp": "儲存新的 XMP 預設集（Ctrl+Shift+N）",
       "recentFolder": "最近使用",
+      "removeNumberedStyle": "移除樣式 {{number}}：{{name}}",
+      "removeStyle": "移除 {{name}}",
       "search": "搜尋預設集或群組",
+      "stylesNotSaved": "無法儲存已套用的樣式。",
       "tooltips": {
         "favorite": "加入收藏",
         "unfavorite": "從收藏中移除"
@@ -367,6 +391,9 @@
       "windowTitle": "RapidRoom 檢視器"
     },
     "changeSkippedLoading": "照片仍在開啟中，因此未做任何變更。請在它載入完成後再試一次。",
+    "copySkippedChanged": "複製編輯內容時相片發生了變更。請重新複製。",
+    "copyTooLong": "複製時間過長，已停止。請重新複製並貼上。",
+    "stillCopying": "仍在複製…",
     "pasteSkippedLoading": "沒有貼到仍在開啟中的照片上。請在它載入完成後再貼一次。",
     "toasts": {
       "embeddedPreview": "RapidRoom 無法解碼此 RAW 檔案，因此您看到和編輯的是相機內嵌的 JPEG 預覽。畫質會低於真正的 RAW，可調整的空間也更小。"
@@ -449,6 +476,33 @@
     "confirmDelete": "要刪除這個具名快照嗎？它儲存的狀態將被移除。",
     "delete": "刪除快照",
     "initial": "初始狀態",
+    "labels": {
+      "addMask": "新增遮色片:{{name}}",
+      "addPart": "新增{{name}}",
+      "adjustment": "調整",
+      "cropCleared": "已清除裁切",
+      "deleteMask": "刪除遮色片:{{name}}",
+      "maskArea": "遮色片區域",
+      "more": "(另外 {{number}} 項)",
+      "off": "{{name}}:關",
+      "on": "{{name}}:開",
+      "removePart": "移除元件",
+      "aiAuto": "AI: 自動調整",
+      "aiBackground": "AI: 已加入結果",
+      "aiReset": "AI: 重設調整",
+      "autoLensLibrary": "自動鏡頭校正（圖庫）",
+      "cameraExposureCompensation": "相機曝光補償",
+      "editedOutside": "在歷史記錄外編輯",
+      "lightroomDevelop": "Lightroom: 編輯相片",
+      "pasteSyncLibrary": "貼上 / 同步（圖庫）",
+      "redoLibrary": "重做（圖庫）",
+      "resetLibrary": "重設調整（圖庫）",
+      "toolVisibility": "工具可見性",
+      "undoLibrary": "復原（圖庫）",
+      "aiMasks": "AI: 遮色片：{{name}}",
+      "aiGenerateMap": "AI: 產生{{name}}圖",
+      "aiGenerateMask": "AI: 產生{{name}}遮色片"
+    },
     "rename": "重新命名快照",
     "save": "儲存",
     "selectPhoto": "在編輯器中開啟照片即可檢視其歷史記錄。",
@@ -479,6 +533,7 @@
   "library": {
     "keywordListUnreadable": "無法讀取關鍵字清單 {{file}}。修復之前無法編輯關鍵字，匯出的檔案不會帶有關鍵字，.xmp 檔案也不會更新。刪除此檔案會讓所有私人關鍵字變成公開。",
     "keywordPhotosSkipped": "仍帶有舊關鍵字「{{name}}」的照片：{{photos}} 張。這些照片無法變更，或其所在磁碟機未連接。舊關鍵字保留原有設定。請連接磁碟機，再將舊關鍵字併入新關鍵字，或將它刪除。",
+    "keywordUndoSkipped": "復原關鍵字「{{name}}」的操作時未變更的照片：{{photos}} 張。這些照片無法變更，或其所在磁碟機未連接。",
     "aiTaggingFolderUnreadable": "AI 標籤無法讀取某個資料夾：{{error}}",
     "thumbnailCacheFailed": "無法儲存縮圖：{{error}}",
     "settingsSaveFailed": "無法儲存設定：{{error}}",
@@ -656,6 +711,7 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_other": "{{message}}（{{count}} 張照片已不存在）",
         "photosGone": "{{action}}：照片已被移動或刪除",
         "stuck": "目前無法復原：{{action}}",
         "skip": "略過此步驟",
@@ -712,6 +768,18 @@
     "treatment": "處理方式"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "仍然關閉（未完成的檔案將會缺少）",
+      "denoising": "照片降噪仍在進行。如果現在關閉，未完成的照片將會缺少。仍要關閉嗎？",
+      "exporting": "匯出仍在進行。如果現在關閉，未完成的檔案將會缺少。仍要關閉嗎？",
+      "title": "檔案尚未完成"
+    },
+    "unsavedClose": {
+      "closeAnyway": "仍然關閉（未儲存的編輯將會遺失）",
+      "failed": "無法儲存最新的照片編輯。選擇「取消」可保持開啟並重試儲存，或仍然關閉（未儲存的編輯將會遺失）。",
+      "saving": "最新的照片編輯仍在儲存中，現在關閉的話可能無法儲存。仍要關閉嗎？",
+      "title": "尚未儲存的編輯"
+    },
     "createPresetFromEdit": {
       "geometry": "裁切、變形與鏡頭校正",
       "loading": "正在檢查照片的預設設定…",
@@ -720,7 +788,9 @@
       "saveFailed": "無法儲存此預設。"
     },
     "copyPaste": {
+      "appliedStylesHint": "樣式會帶上其全部設定，包括已關閉群組中的設定。",
       "groups": {
+        "appliedStyles": "樣式及其數量",
         "defringe": "去邊",
         "exposureToneMapper": "曝光與色調映射",
         "tone": "色調"
@@ -963,16 +1033,25 @@
     "culling": {
       "done": "完成",
       "progressCount": "{{current}}/{{total}}"
+    },
+    "hdr": {
+      "deghost": "消除鬼影",
+      "deghostOff": "關閉",
+      "deghostLow": "低",
+      "deghostMedium": "中",
+      "deghostHigh": "高",
+      "showGhosts": "顯示鬼影區域",
+      "showGhostsHint": "紅色標出移動物體取自較少照片的位置。"
     }
   },
   "permanentDelete": {
     "confirm": "永久刪除",
     "files": {
-      "local": "系統垃圾桶無法接收 {{items}} 個項目：{{error}}\n\n要永久刪除嗎？此操作無法復原。",
+      "local": "系統垃圾桶無法接收 {{items}} 個項目。\n\n要永久刪除嗎？此操作無法復原。",
       "network": "這些檔案位於沒有垃圾桶的網路共用位置（{{items}} 個項目）。要永久刪除嗎？此操作無法復原。"
     },
     "folder": {
-      "local": "系統垃圾桶無法接收此資料夾：{{error}}\n\n要永久刪除嗎？此操作無法復原。",
+      "local": "系統垃圾桶無法接收此資料夾。\n\n要永久刪除嗎？此操作無法復原。",
       "network": "此資料夾位於沒有垃圾桶的網路共用位置。要永久刪除嗎？此操作無法復原。"
     },
     "kept_other": "保留了 {{count}} 個無法移至垃圾桶的項目。",
@@ -985,9 +1064,6 @@
     "presetsLoadFailed": "無法載入預設集。成功載入之前，已停用預設集儲存。{{error}}",
     "categories": {
       "view": "檢視"
-    },
-    "controls": {
-      "pressKey": "按下按鍵...（Esc 取消）"
     },
     "data": {
       "cacheUsage": "縮圖和預覽：{{size}} · 檔案數：{{files}}",
@@ -1244,7 +1320,7 @@
   "dateMoves": {
     "action": "移到拍攝日期對應的資料夾…",
     "close": "關閉",
-    "confirm": "移動照片",
+    "confirm": "移動",
     "failed": "無法將照片移到日期資料夾：{{error}}",
     "foldersToCreate": "將建立的資料夾：",
     "moved_one": "Moved {{count}} photo to its date folder.",

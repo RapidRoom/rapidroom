@@ -142,6 +142,7 @@ export default function SnapshotsSection({ path, isOpen, onToggle }: SnapshotsSe
     useUIStore.getState().setUI({
       confirmModalState: {
         isOpen: true,
+        confirmOnEnter: false,
         title: t('editor.snapshots.deleteTitle', { name }),
         message: t('editor.snapshots.deleteMessage', { name }),
         confirmText: t('editor.snapshots.delete'),

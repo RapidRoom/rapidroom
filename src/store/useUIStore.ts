@@ -28,6 +28,7 @@ import { DEFAULT_DOCK_HEIGHT } from '../utils/dockHeight';
 import { pickCropGeometry } from '../utils/adjustments';
 import type { LibraryPresentation } from '../utils/libraryPresentation';
 import type { DeleteChoice, DeleteChoicePlan } from '../utils/deleteChoices';
+import { rememberedHdrSettings } from '../utils/rapidroom/hdrSettings';
 
 export * from './rapidroomUISlices';
 export { WORKSPACE_LAYOUT_VERSION, type NormalizedWorkspace } from './rapidroomWorkspace';
@@ -39,7 +40,8 @@ interface CropSectionsState {
   lens: boolean;
 }
 
-interface ConfirmModalState {
+export interface ConfirmModalState {
+  cancelText?: string;
   confirmOnEnter?: boolean;
   confirmText?: string;
   confirmVariant?: string;
@@ -47,10 +49,12 @@ interface ConfirmModalState {
   isOpen: boolean;
   message?: string;
   messageClassName?: string;
+  messageDetail?: string;
   onConfirm?(): void;
   onSecondary?(): void;
   secondaryText?: string;
   title?: string;
+  topLayer?: boolean;
 }
 
 interface DeleteChoicesModalState {
@@ -67,6 +71,7 @@ interface CollageModalState {
 
 export interface MergeModalState {
   error: string | null;
+  isCancellingSave: boolean;
   isOpen: boolean;
   isProcessing: boolean;
   isUpdatingPreview: boolean;
@@ -79,6 +84,7 @@ export interface MergeModalState {
 
 const CLOSED_MERGE_MODAL_STATE: MergeModalState = {
   error: null,
+  isCancellingSave: false,
   isOpen: false,
   isProcessing: false,
   isUpdatingPreview: false,
@@ -175,6 +181,7 @@ export const MAX_VIEWER_SHARE = 0.6;
 export const DEFAULT_PORTRAIT_SPLIT = 0.5;
 const MIN_PORTRAIT_SPLIT = 0.2;
 const MAX_PORTRAIT_SPLIT = 0.8;
+export const MIN_RIGHT_PANEL_WIDTH = 260;
 export const MAX_PANEL_WIDTH = 600;
 export const MAX_TIMELINE_SHARE = 0.7;
 const DEFAULT_FILMSTRIP_COLUMNS = 2;
@@ -335,7 +342,10 @@ export function reconcileWorkspace(
 
   return {
     leftPanelWidth: savedWorkspace.leftPanelWidth || defaultWorkspace.leftPanelWidth,
-    rightPanelWidth: savedWorkspace.rightPanelWidth || defaultWorkspace.rightPanelWidth,
+    rightPanelWidth: Math.max(
+      savedWorkspace.rightPanelWidth || defaultWorkspace.rightPanelWidth,
+      MIN_RIGHT_PANEL_WIDTH,
+    ),
     leftTopHeight: savedWorkspace.leftTopHeight || defaultWorkspace.leftTopHeight,
     rightTopHeight: savedWorkspace.rightTopHeight || defaultWorkspace.rightTopHeight,
     panelLayout: sanitizedLayout,
@@ -888,7 +898,7 @@ export const openMergeModal = (kind: MergeKind, sourcePaths: Array<string>) => {
       ...CLOSED_MERGE_MODAL_STATE,
       isOpen: true,
       kind,
-      settings: DEFAULT_MERGE_SETTINGS[kind],
+      settings: kind === 'hdr' ? rememberedHdrSettings() : DEFAULT_MERGE_SETTINGS[kind],
       sourcePaths,
     },
   });

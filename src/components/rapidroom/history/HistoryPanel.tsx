@@ -12,6 +12,7 @@ import {
   restoreHistorySnapshot,
   useSavedHistoryStore,
 } from '../../../utils/savedHistory';
+import { displayHistoryLabel } from '../../../utils/rapidroom/historyLabel';
 
 /** The dockable History panel (#306): newest step first, named snapshots above. */
 export default function HistoryPanel() {
@@ -153,8 +154,8 @@ export default function HistoryPanel() {
                   key={details?.id ?? index}
                   data-history-row
                   aria-current={current ? 'step' : undefined}
-                  className={`w-full grid grid-cols-[1rem_minmax(0,1fr)_3.5rem_3.5rem_1.5rem] items-start gap-2 text-left px-3 py-2 hover:bg-surface ${current ? 'bg-surface' : ''}`}
-                  title={`${actor(details?.actor)} · ${time(details?.timestamp)} · ${details?.label ?? t('history.initial')}`}
+                  className={`w-full grid ${details?.display ? 'grid-cols-[1rem_minmax(0,1fr)_3.5rem_3.5rem_1.5rem]' : 'grid-cols-[1rem_minmax(0,1fr)_0_0_1.5rem]'} items-start gap-2 text-left px-3 py-2 hover:bg-surface ${current ? 'bg-surface' : ''}`}
+                  title={`${actor(details?.actor)} · ${time(details?.timestamp)} · ${details ? displayHistoryLabel(details.label) : t('history.initial')}`}
                   onClick={() => {
                     if (imported) return;
                     debouncedSetHistory.flush();
@@ -167,7 +168,7 @@ export default function HistoryPanel() {
                 >
                   <span aria-hidden>{current ? '●' : imported ? '◇' : '○'}</span>
                   <span className="min-w-0 break-words text-sm">
-                    {details?.display?.name ?? details?.label ?? t('history.initial')}
+                    {details ? displayHistoryLabel(details.display?.name ?? details.label) : t('history.initial')}
                     <span className="block text-xs text-text-secondary">{time(details?.timestamp)}</span>
                   </span>
                   <span className="text-right tabular-nums text-sm text-text-secondary">{details?.display?.delta}</span>

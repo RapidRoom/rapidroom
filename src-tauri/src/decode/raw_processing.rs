@@ -105,7 +105,10 @@ where
         }
         len *= 4;
     }
-    read(&file_bytes.range(0, file_bytes.len())?, true)
+    let file = file_bytes.range(0, file_bytes.len())?;
+    catch_unwind(AssertUnwindSafe(|| read(&file, true)))
+        .ok()
+        .flatten()
 }
 
 pub(crate) fn panasonic_preview_exif(
@@ -500,6 +503,7 @@ pub fn read_as_shot(file_bytes: &[u8]) -> Option<AsShot> {
         raw_image.wb_coeffs,
         file_bytes,
     );
+    restore_sony_white_balance(&mut raw_image, decoder.as_ref(), &source);
     let is_monochrome = raw_image.cpp == 1
         && !matches!(raw_image.photometric, RawPhotometricInterpretation::Cfa(_));
 

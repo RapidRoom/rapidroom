@@ -11,7 +11,7 @@ import { useMcpBridge } from './useMcpBridge';
 import { prepareAdjustmentsPayload } from '../utils/backendPayload';
 import { usePresetCatalog, setCatalogPresets } from '../store/usePresetCatalog';
 import { listMcpPresets } from '../utils/mcpPresets';
-import { useAppliedPresetStore } from '../utils/appliedPreset';
+import { useAppliedPresetStore, waitForAppliedPresetWrites } from '../utils/appliedPreset';
 import { usePresetApplication } from '../utils/presetApplication';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
@@ -50,6 +50,10 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  // A save that never ends would hold up the next test's virtual copy.
+  const saved = vi.fn();
+  void waitForAppliedPresetWrites().then(saved);
+  await vi.waitFor(() => expect(saved).toHaveBeenCalled());
   await act(async () => root?.unmount());
   root = undefined;
   stopRenderer?.();
@@ -379,6 +383,35 @@ describe('MCP editor bridge review', () => {
     await act(async () => emit('mcp-control-changed', { available: true, enabled: false, port: 0, generation: 3 }));
     await act(async () => useEditorStore.setState({ adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 2 } }));
     expect(mirrors()).toHaveLength(1);
+  });
+
+  it('mirrors slider steps without rendering its component again, and never under the wrong photo', async () => {
+    let renders = 0;
+    useEditorStore.setState({ selectedImage: image });
+    root = createRoot(document.createElement('div'));
+    const Harness = () => {
+      renders += 1;
+      useMcpBridge(async () => undefined);
+      return null;
+    };
+    await act(async () => root!.render(createElement(Harness)));
+    const before = renders;
+    const synced = () => invoke.mock.calls.filter(([name]) => name === 'sync_editor_state').map(([, args]) => args);
+    const first = synced().length;
+
+    await act(async () => useEditorStore.setState({ adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 1 } }));
+    expect(renders).toBe(before);
+    expect(synced().slice(first)).toEqual([
+      expect.objectContaining({ path, adjustments: expect.objectContaining({ exposure: 1 }) }),
+    ]);
+
+    await act(async () =>
+      useEditorStore.setState({
+        selectedImage: { ...image, path: '/photos/b.raw', isReady: false },
+        adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 2 },
+      }),
+    );
+    expect(synced()).toHaveLength(first + 1);
   });
 
   it('stays idle in a build without MCP', async () => {
@@ -983,7 +1016,7 @@ describe('protected editing workflow', () => {
     const draft = { ...INITIAL_ADJUSTMENTS, exposure: 1.7 };
     useEditorStore.setState({ selectedImage: image, adjustments: draft });
     mockCommand('create_mcp_virtual_copy', (args) => {
-      expect(args).toEqual({ path, adjustments: draft });
+      expect(args).toEqual({ path, adjustments: draft, baseline: draft });
       return path + '?vc=abc123';
     });
     await mount();
@@ -1169,8 +1202,13 @@ describe('adopt AI version without deleting the original RAW', () => {
   });
   it('rechecks original changes racing revision validation before writing an AI recipe', async () => {
     const { requestDeletePaths } = await adoptionHarness();
+    let editing = false;
     mockCommand('sync_editor_state', (args) => {
-      if (args?.path === path) useEditorStore.setState({ adjustments: { ...base, shadows: 16 } });
+      if (args?.path === path && !editing) {
+        editing = true; // the edit is mirrored too, without a further edit
+        useEditorStore.setState({ adjustments: { ...base, shadows: 16 } });
+        editing = false;
+      }
       return { imagePath: args?.path, editRevision: 'base-revision' };
     });
     await adopt();

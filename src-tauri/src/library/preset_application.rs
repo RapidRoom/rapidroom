@@ -122,6 +122,64 @@ pub(crate) fn has_relative_masks(record: &AppliedPreset) -> bool {
     })
 }
 
+/// Whether a write of `written` sets every value that the Style sets in `styled`.
+fn covers(written: &Value, styled: &Value) -> bool {
+    match (written, styled) {
+        (Value::Object(written), Value::Object(styled)) => styled
+            .iter()
+            .all(|(key, value)| written.get(key).is_some_and(|new| covers(new, value))),
+        _ => true,
+    }
+}
+
+/// After a paste or an import of `written` that left the photo with `adjustments`: the record without
+/// the Styles that have no value of their own left. `None` when they all stay. The Editor does the same
+/// for the open photo (`dropOverwrittenStyles` in styleStack.ts).
+pub(crate) fn without_overwritten_styles(
+    record: &Value,
+    written: &Value,
+    adjustments: &Value,
+) -> Option<Value> {
+    let entries = record["stack"]["entries"].as_array()?;
+    let written = written.as_object()?;
+    // A Style can also set keys that no paste carries, such as `activeTools`.
+    let copyable = crate::app::settings::all_available_adjustments();
+    let sets = |entry: &Value, key: &str| entry["adjustments"].get(key).is_some();
+    let is_overwritten = |entry: &Value| {
+        let mut keys = copyable.iter().filter(|key| sets(entry, key)).peekable();
+        keys.peek().is_some()
+            && keys.all(|key| {
+                let new = written.get(key);
+                new.is_some_and(|new| covers(new, &entry["adjustments"][key]))
+            })
+    };
+    let left: Vec<Value> = (entries.iter().filter(|entry| !is_overwritten(entry)))
+        .cloned()
+        .collect();
+    if left.len() == entries.len() {
+        return None;
+    }
+    let Some(last) = left.last() else {
+        return Some(Value::Null);
+    };
+    let mut record = record.clone();
+    for (key, from) in [("id", "presetId"), ("name", "name"), ("amount", "amount")] {
+        record[key] = last[from].clone();
+    }
+    // What no Style sets any more is the photo's own value now.
+    let own = (written.keys()).filter(|key| !left.iter().any(|entry| sets(entry, key)));
+    for key in own {
+        for side in ["base", "result"] {
+            record["stack"][side][key] = adjustments[key].clone();
+        }
+        if let Some(overrides) = record["stack"]["overrides"].as_array_mut() {
+            overrides.retain(|change| change["path"][0] != key.as_str());
+        }
+    }
+    record["stack"]["entries"] = left.into();
+    Some(record)
+}
+
 fn read_record(sidecar: &Path) -> Result<Option<AppliedPreset>, String> {
     let bytes = match std::fs::read(sidecar) {
         Ok(bytes) => bytes,

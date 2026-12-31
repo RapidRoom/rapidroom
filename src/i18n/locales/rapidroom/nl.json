@@ -330,7 +330,27 @@
     "masks": {
       "params": {
         "intensity": "Intensiteit",
-        "pressure": "Druk"
+        "pressure": "Druk",
+        "centerX": "Midden X",
+        "centerY": "Midden Y",
+        "radiusX": "Straal X",
+        "radiusY": "Straal Y",
+        "startX": "Begin X",
+        "startY": "Begin Y",
+        "endX": "Einde X",
+        "endY": "Einde Y",
+        "range": "Bereik",
+        "lines": "Lijnen",
+        "targetX": "Doel X",
+        "targetY": "Doel Y",
+        "minDepth": "Minimale diepte",
+        "maxDepth": "Maximale diepte",
+        "minFade": "Minimale overgang",
+        "maxFade": "Maximale overgang",
+        "visible": "Zichtbaar",
+        "invert": "Omkeren",
+        "name": "Naam",
+        "whiteBalanceRelative": "Relatieve witbalans"
       },
       "polygon": {
         "drawHint": "Klik om hoekpunten toe te voegen. Klik op het eerste hoekpunt om de vorm te sluiten. Backspace verwijdert het laatste hoekpunt.",
@@ -360,6 +380,7 @@
     "presets": {
       "applied": "Toegepaste voorinstelling",
       "appliedFolder": "Toegepast",
+      "appliedStyles": "Toegepaste stijlen",
       "bakedIn": "ingebakken",
       "bakedInNotice": "Eerder toegepast en in de bewerking opgenomen. Verwijderen behoudt de bewerking.",
       "compatibleOnly": "Alleen compatibele",
@@ -367,7 +388,10 @@
       "lightroomXmp": "Lightroom-XMP exporteren…",
       "newXmp": "Nieuwe XMP-voorinstelling opslaan (Ctrl+Shift+N)",
       "recentFolder": "Recent gebruikt",
+      "removeNumberedStyle": "Stijl {{number}} verwijderen: {{name}}",
+      "removeStyle": "{{name}} verwijderen",
       "search": "Zoek voorinstellingen of groepen",
+      "stylesNotSaved": "De toegepaste stijlen kunnen niet worden opgeslagen.",
       "title": "Presets",
       "tooltips": {
         "favorite": "Toevoegen aan favorieten",
@@ -399,6 +423,9 @@
       "windowTitle": "RapidRoom-viewer"
     },
     "changeSkippedLoading": "De foto wordt nog geopend, dus er is niets gewijzigd. Probeer het opnieuw zodra deze is geladen.",
+    "copySkippedChanged": "De foto is gewijzigd terwijl de bewerkingen werden gekopieerd. Kopieer ze opnieuw.",
+    "copyTooLong": "Het kopiëren duurde te lang en is gestopt. Kopieer en plak opnieuw.",
+    "stillCopying": "Nog bezig met kopiëren…",
     "pasteSkippedLoading": "In de foto die nog wordt geopend is niet geplakt. Plak opnieuw zodra deze is geladen.",
     "toasts": {
       "embeddedPreview": "RapidRoom kon dit RAW-bestand niet decoderen, dus je ziet en bewerkt de ingesloten JPEG-preview van de camera. Verwacht een lagere kwaliteit en minder bewerkingsruimte dan bij een echte RAW."
@@ -487,6 +514,33 @@
     "confirmDelete": "Deze benoemde momentopname verwijderen? De opgeslagen toestand wordt verwijderd.",
     "delete": "Momentopname verwijderen",
     "initial": "Begintoestand",
+    "labels": {
+      "addMask": "Masker toegevoegd: {{name}}",
+      "addPart": "{{name}} toegevoegd",
+      "adjustment": "Aanpassing",
+      "cropCleared": "Uitsnede verwijderd",
+      "deleteMask": "Masker verwijderd: {{name}}",
+      "maskArea": "maskergebied",
+      "more": "(+{{number}} meer)",
+      "off": "{{name}} uit",
+      "on": "{{name}} aan",
+      "removePart": "onderdeel verwijderd",
+      "aiAuto": "AI: Automatische aanpassingen",
+      "aiBackground": "AI: Resultaat toegevoegd",
+      "aiReset": "AI: Aanpassingen herstellen",
+      "autoLensLibrary": "Automatische lenscorrectie (Bibliotheek)",
+      "cameraExposureCompensation": "Belichtingscompensatie camera",
+      "editedOutside": "Bewerkt buiten Geschiedenis",
+      "lightroomDevelop": "Lightroom: Ontwikkelen",
+      "pasteSyncLibrary": "Plakken / Synchroniseren (Bibliotheek)",
+      "redoLibrary": "Opnieuw (Bibliotheek)",
+      "resetLibrary": "Aanpassingen herstellen (Bibliotheek)",
+      "toolVisibility": "Zichtbaarheid gereedschap",
+      "undoLibrary": "Ongedaan maken (Bibliotheek)",
+      "aiMasks": "AI: Maskers: {{name}}",
+      "aiGenerateMap": "AI: {{name}}-kaart genereren",
+      "aiGenerateMask": "AI: {{name}}-masker genereren"
+    },
     "rename": "Momentopname hernoemen",
     "save": "Opslaan",
     "selectPhoto": "Open een foto in de editor om de geschiedenis te bekijken.",
@@ -517,6 +571,7 @@
   "library": {
     "keywordListUnreadable": "De trefwoordenlijst {{file}} kan niet worden gelezen. Zolang ze niet is hersteld, kunnen trefwoorden niet worden bewerkt, krijgen exports geen trefwoorden en worden .xmp-bestanden niet bijgewerkt. Door het bestand te verwijderen worden alle privétrefwoorden openbaar.",
     "keywordPhotosSkipped": "Foto's die nog het oude trefwoord ‘{{name}}’ hebben: {{photos}}. Ze konden niet worden gewijzigd, of hun schijf is niet aangesloten. Het oude trefwoord behoudt zijn instellingen. Sluit de schijf aan en voeg dan het oude trefwoord samen met het nieuwe, of verwijder het.",
+    "keywordUndoSkipped": "Foto's die niet zijn gewijzigd bij het ongedaan maken voor het trefwoord ‘{{name}}’: {{photos}}. Ze konden niet worden gewijzigd, of hun schijf is niet aangesloten.",
     "aiTaggingFolderUnreadable": "AI-tagging kon een map niet lezen: {{error}}",
     "thumbnailCacheFailed": "Miniaturen kunnen niet worden opgeslagen: {{error}}",
     "settingsSaveFailed": "Instellingen kunnen niet worden opgeslagen: {{error}}",
@@ -708,6 +763,8 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} foto bestaat niet meer)",
+        "leftOut_other": "{{message}} ({{count}} foto's bestaan niet meer)",
         "photosGone": "{{action}}: de foto’s zijn verplaatst of verwijderd",
         "stuck": "Kan nu niet ongedaan worden gemaakt: {{action}}",
         "skip": "Deze stap overslaan",
@@ -766,6 +823,18 @@
     "treatment": "Behandeling"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Toch sluiten (onvoltooide bestanden ontbreken dan)",
+      "denoising": "De ruis wordt nog uit foto's verwijderd. Foto's die nog niet klaar zijn, ontbreken als je nu sluit. Toch sluiten?",
+      "exporting": "Er is nog een export bezig. Bestanden die nog niet klaar zijn, ontbreken als je nu sluit. Toch sluiten?",
+      "title": "Bestanden nog niet klaar"
+    },
+    "unsavedClose": {
+      "closeAnyway": "Toch sluiten (niet-opgeslagen bewerkingen gaan verloren)",
+      "failed": "Je laatste fotobewerkingen konden niet worden opgeslagen. Kies ‘Annuleren’ om open te blijven en het opnieuw te proberen, of sluit toch (niet-opgeslagen bewerkingen gaan verloren).",
+      "saving": "Je laatste fotobewerkingen worden nog opgeslagen en gaan mogelijk verloren als je nu sluit. Toch sluiten?",
+      "title": "Niet-opgeslagen bewerkingen"
+    },
     "createPresetFromEdit": {
       "geometry": "Uitsnijden, transformeren en lenscorrectie",
       "loading": "Standaardinstellingen van de foto controleren…",
@@ -774,7 +843,9 @@
       "saveFailed": "Deze voorinstelling kan niet worden opgeslagen."
     },
     "copyPaste": {
+      "appliedStylesHint": "Stijlen nemen al hun instellingen mee, ook uit groepen die uit staan.",
       "groups": {
+        "appliedStyles": "Stijlen en hun hoeveelheid",
         "defringe": "Kleurranden verwijderen",
         "exposureToneMapper": "Belichting & toonmapping",
         "tone": "Toon"
@@ -1016,16 +1087,25 @@
     },
     "culling": {
       "done": "Gereed"
+    },
+    "hdr": {
+      "deghost": "Schimmen verwijderen",
+      "deghostOff": "Uit",
+      "deghostLow": "Laag",
+      "deghostMedium": "Gemiddeld",
+      "deghostHigh": "Hoog",
+      "showGhosts": "Schimgebieden tonen",
+      "showGhostsHint": "Rood geeft aan waar bewegende onderwerpen uit minder foto's komen."
     }
   },
   "permanentDelete": {
     "confirm": "Definitief verwijderen",
     "files": {
-      "local": "De systeemprullenbak kon {{items}} item(s) niet opnemen: {{error}}\n\nDefinitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
-      "network": "Dit staat op een netwerkshare zonder prullenbak ({{items}} item(s)). Definitief verwijderen? Dit kan niet ongedaan worden gemaakt."
+      "local": "De systeemprullenbak kon niet alles opnemen (items: {{items}}).\n\nDefinitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
+      "network": "Dit staat op een netwerkshare zonder prullenbak (items: {{items}}). Definitief verwijderen? Dit kan niet ongedaan worden gemaakt."
     },
     "folder": {
-      "local": "De systeemprullenbak kon deze map niet opnemen: {{error}}\n\nDefinitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
+      "local": "De systeemprullenbak kon deze map niet opnemen.\n\nDefinitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
       "network": "Deze map staat op een netwerkshare zonder prullenbak. Definitief verwijderen? Dit kan niet ongedaan worden gemaakt."
     },
     "kept_one": "{{count}} item behouden dat niet naar de prullenbak kon worden verplaatst.",
@@ -1285,11 +1365,6 @@
         "adjustment": "Aanpas\u00adsingslaag"
       }
     },
-    "jobs": {
-      "kinds": {
-        "tracking": "Volgen"
-      }
-    },
     "mixer": {
       "integrated": "Totaal",
       "momentary": "Moment",
@@ -1323,7 +1398,7 @@
   "dateMoves": {
     "action": "Verplaatsen naar de map van de opnamedatum…",
     "close": "Sluiten",
-    "confirm": "Foto's verplaatsen",
+    "confirm": "Verplaatsen",
     "failed": "Kon de foto's niet naar hun datummappen verplaatsen: {{error}}",
     "foldersToCreate": "Mappen die worden aangemaakt:",
     "moved_one": "{{count}} foto naar de datummap verplaatst.",

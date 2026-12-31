@@ -1,3 +1,4 @@
+use crate::adjustments::lens_correction::LENS_NO_ZOOM_OUT_KEY;
 use crate::app::settings::load_settings;
 use crate::decode::formats::is_raw_file;
 use crate::library::presets::{PresetItem, load_presets};
@@ -264,7 +265,7 @@ pub fn camera_of(path: &Path) -> Option<Camera> {
     camera
 }
 
-pub fn auto_lens_correction_adjustments() -> [(&'static str, Value); 5] {
+pub fn auto_lens_correction_adjustments() -> [(&'static str, Value); 6] {
     [
         ("lensCorrectionMode", json!("auto")),
         ("lensDistortionEnabled", json!(true)),
@@ -274,6 +275,7 @@ pub fn auto_lens_correction_adjustments() -> [(&'static str, Value); 5] {
             "cameraLensCorrectionVersion",
             json!(crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION),
         ),
+        (LENS_NO_ZOOM_OUT_KEY, json!(false)),
     ]
 }
 

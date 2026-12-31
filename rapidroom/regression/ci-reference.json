@@ -1,11 +1,11 @@
 {
   "_comment": "Per-image pixel hashes for the CI regression check (.github/workflows/regression.yml), recorded on a GitHub Actions runner with Mesa lavapipe. pixel_sha256 is the SHA-256 of the decoded 16-bit RGB pixels (little-endian), so TIFF container changes don't matter. Updating this file is a rendering decision that needs a maintainer's sign-off (see GOVERNANCE).",
   "kind": "rapidraw-ci-reference",
-  "created": "2026-12-24T13:03:41+00:00",
+  "created": "2026-12-30T23:33:35+00:00",
   "recorded_by": "GitHub Actions (workflow_dispatch, record)",
-  "source": "https://github.com/RapidRoom/rapidroom/actions/runs/51582447492 at 79946ab9c201a6d46e80d8236fc652b4d3a36e1c",
+  "source": "https://github.com/RapidRoom/rapidroom/actions/runs/52854672974 at e25720a2f8f1f53cdcbc04ec1233d60c512c5228",
   "environment": {
-    "kernel": "7.0.0-1020-azure",
+    "kernel": "7.0.0-1018-aws",
     "cpu_count": 4,
     "vulkan": [
       "apiVersion         = 1.4.318",
@@ -20,7 +20,7 @@
       "mesa-vulkan-drivers 25.2.8-0ubuntu0.24.04.5"
     ]
   },
-  "engine_sha256": "a17aabdf5afa0e76bb63a9fde81e1fe443745b066edc7e69bc98641fd0a5134f",
+  "engine_sha256": "117579664fa74a3d9ad150f4d2bd43e4f07c197bd7e5219f7695199243b14c54",
   "corpus_sha256": "09d42ceaf831e7b7cebbb85d3a6f6deabe8d37814dc19968e004b3caf522b724",
   "adjustment_sets": {
     "busy-agx-lut-effects": "7017a74e8bcee5c10f84e254b926c7fa19140985041bc96db8bd5c6a27e4df01",
@@ -69,7 +69,7 @@
       "id": "sony-a7cr-18mp-lossless-s",
       "width": 4752,
       "height": 3168,
-      "pixel_sha256": "574efc67636d1b8d862645d4c55e82d0d7d5a169e571008a1b31fa2cddb9c34f"
+      "pixel_sha256": "8d9608836a4bc9a51adc6f73cf7b104cfd71d17fee5c6b32ea9c15bbc77c0bc7"
     },
     {
       "set": "busy-tone-color-detail",
@@ -111,28 +111,28 @@
       "id": "sony-a7cr-18mp-lossless-s",
       "width": 4752,
       "height": 3168,
-      "pixel_sha256": "31535e468dd45b4c30c99e60ef9186ba19bec41bbb149709b21bd04c6fd65a34"
+      "pixel_sha256": "c92bc25a9d5a70d75e09f3885a013572aba2b42b5082437351274ccb6640170c"
     },
     {
       "set": "neutral",
       "id": "canon-r50-24mp-craw",
       "width": 6000,
       "height": 4000,
-      "pixel_sha256": "49ba2ea596769ae574f40b3521d0081dedccb5fecd88035a2a848f7fdb0cbe4c"
+      "pixel_sha256": "578cf7e5067dfa692c019d1ae3eb640a0efdd2094f6b050e01d0e454d1eac660"
     },
     {
       "set": "neutral",
       "id": "fuji-xt4-26mp-lossless",
       "width": 6240,
       "height": 4160,
-      "pixel_sha256": "c721bed71f12cfd1ce1133664e49038034d47be3b0bb2e4890a63d308a75cf27"
+      "pixel_sha256": "bbd5cdbd04727545ac22cb9be6bd22f4409de15f0f5470237bbb8ba5dbf41f19"
     },
     {
       "set": "neutral",
       "id": "google-pixel7pro-dng",
       "width": 3866,
       "height": 2908,
-      "pixel_sha256": "c2a566df49d9e6d8c655803a1105d8286c3c31f00f2ec22e0617c34d53ff4786"
+      "pixel_sha256": "d0a6d398cc65457875c24c5e992c090b5af445f21540233ecf9955ae6340623b"
     },
     {
       "set": "neutral",
@@ -153,7 +153,7 @@
       "id": "sony-a7cr-18mp-lossless-s",
       "width": 4752,
       "height": 3168,
-      "pixel_sha256": "be059add8c5ac791548bd6728bd0504bad6e772e025c31a11279d14b6ff2fe52"
+      "pixel_sha256": "690efb0567cb66e4e15341ebe14d9576742a67d8cdb353944428934c36b3162b"
     }
   ]
 }

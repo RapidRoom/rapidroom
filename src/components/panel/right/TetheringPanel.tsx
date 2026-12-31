@@ -35,10 +35,11 @@ import Dropdown from '../../ui/Dropdown';
 import { TextVariants, TextColors, TextWeights } from '../../../types/typography';
 import { Invokes } from '../../../types/invokes';
 import { getDefaultAdjustmentsFor } from '../../../utils/developDefaults';
-import { Preset, type OverlayMode } from '../../../types/editor';
+import type { OverlayMode } from '../../../types/editor';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useEditorStore } from '../../../store/useEditorStore';
 import { usePresets, type UserPreset } from '../../../hooks/usePresets';
+import type { Preset } from '../../../types/editor';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 
 import CompositionOverlays from '../editor/overlays/CompositionOverlays';
@@ -203,6 +204,8 @@ function BatteryIndicator({ value }: { value: string }) {
   );
 }
 
+const SELF_TIMER_SECONDS = [5, 10, 20];
+
 interface TetheringPanelProps {
   onLibraryRefresh: () => Promise<void>;
   onImageSelect: (path: string, openInEditor?: boolean) => void;
@@ -220,7 +223,8 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
   const [ghostBlobUrl, setGhostBlobUrl] = useState<string | null>(null);
   const [selectedCamera, setSelectedCamera] = useState<string | null>(null);
   const [isFocusing, setIsFocusing] = useState(false);
-  const [autoApplyPreset, setAutoApplyPreset] = useState<Preset | null>(null);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const countdownIntervalRef = useRef<ReturnType<typeof setInterval>>(undefined);
 
   const presetSelectBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -261,7 +265,9 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
     isConnected,
     isDetecting,
     isCapturing,
+    autoApplyPreset,
     autoOpenCaptured,
+    selfTimer,
     settings,
     lastCapturedPath,
     showGhostImage,
@@ -274,7 +280,9 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
       isConnected: state.isConnected,
       isDetecting: state.isDetecting,
       isCapturing: state.isCapturing,
+      autoApplyPreset: state.autoApplyPreset,
       autoOpenCaptured: state.autoOpenCaptured,
+      selfTimer: state.selfTimer,
       settings: state.settings,
       lastCapturedPath: state.lastCapturedPath,
       showGhostImage: state.showGhostImage,
@@ -284,8 +292,16 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
     })),
   );
 
+  const cancelCountdown = useCallback(() => {
+    clearInterval(countdownIntervalRef.current);
+    setCountdown(null);
+  }, []);
+
+  useEffect(() => cancelCountdown, [cancelCountdown]);
+
   const handleDisconnect = useCallback(
     (reason?: string) => {
+      cancelCountdown();
       setTethering({
         isConnected: false,
         isCapturing: false,
@@ -296,7 +312,7 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
         toast.error(reason);
       }
     },
-    [setTethering],
+    [setTethering, cancelCountdown],
   );
 
   useEffect(() => {
@@ -391,7 +407,6 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
   };
 
   const triggerAutoFocus = async () => {
-    if (isFocusing || !isConnected) return;
     setIsFocusing(true);
     try {
       await invoke('tether_autofocus');
@@ -402,18 +417,15 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
     }
   };
 
-  const captureImage = async () => {
-    if (!currentFolderPath || currentFolderPath.startsWith('Album: ')) {
-      toast.warn(t('tethering.toasts.selectFolderFirst'));
-      return;
-    }
-
+  const captureImage = async (destinationFolder: string, focusing?: Promise<void>) => {
     setTethering({ isCapturing: true });
     try {
-      const filePath: string = await invoke(Invokes.TetherCapture, { destinationFolder: currentFolderPath });
+      await focusing;
+      const filePath: string = await invoke(Invokes.TetherCapture, { destinationFolder });
 
       setTethering({ lastCapturedPath: filePath });
 
+      const { autoApplyPreset, autoOpenCaptured } = useTetheringStore.getState();
       if (autoApplyPreset) {
         try {
           const title = `${t('editor.presets.types.preset')}: ${autoApplyPreset.name}`;
@@ -437,6 +449,34 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
     } finally {
       setTethering({ isCapturing: false });
     }
+  };
+
+  const handleCapture = () => {
+    if (!currentFolderPath || currentFolderPath.startsWith('Album: ')) {
+      toast.warn(t('tethering.toasts.selectFolderFirst'));
+      return;
+    }
+
+    if (selfTimer === 0) {
+      captureImage(currentFolderPath);
+      return;
+    }
+
+    let remaining = selfTimer;
+    let focusing: Promise<void> | undefined;
+    setCountdown(remaining);
+    countdownIntervalRef.current = setInterval(() => {
+      remaining -= 1;
+      if (remaining === 0) {
+        cancelCountdown();
+        captureImage(currentFolderPath, focusing);
+        return;
+      }
+      setCountdown(remaining);
+      if (remaining === 1) {
+        focusing = triggerAutoFocus();
+      }
+    }, 1000);
   };
 
   useEffect(() => {
@@ -551,7 +591,7 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
         return [
           {
             label: presetObj.name,
-            onClick: () => setAutoApplyPreset(presetObj),
+            onClick: () => setTethering({ autoApplyPreset: presetObj }),
           },
         ];
       }
@@ -883,7 +923,7 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
                       {autoApplyPreset.name}
                     </Text>
                     <button
-                      onClick={() => setAutoApplyPreset(null)}
+                      onClick={() => setTethering({ autoApplyPreset: null })}
                       className="p-1 hover:text-red-500 text-text-secondary transition-colors"
                       data-tooltip={t('tethering.clearPreset')}
                     >
@@ -891,6 +931,25 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
                     </button>
                   </div>
                 )}
+              </div>
+
+              <div className="flex justify-between items-center gap-2 bg-surface p-2.5 rounded-lg border border-surface">
+                <Text variant={TextVariants.label} className="select-none">
+                  {t('tethering.selfTimer')}
+                </Text>
+                <Dropdown
+                  options={[
+                    { label: t('tethering.overlayOff'), value: 0 },
+                    ...SELF_TIMER_SECONDS.map((seconds) => ({
+                      label: t('tethering.selfTimerSeconds', { seconds }),
+                      value: seconds,
+                    })),
+                  ]}
+                  value={selfTimer}
+                  onChange={(seconds) => setTethering({ selfTimer: seconds })}
+                  className="w-32 shrink-0"
+                  triggerClassName="w-full bg-bg-primary py-1.5 px-2 text-xs border border-surface focus:border-accent"
+                />
               </div>
 
               <div className="bg-surface p-2.5 rounded-lg border border-surface">
@@ -911,7 +970,7 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
         <Button
           variant="secondary"
           className="h-11 px-3.5 flex items-center justify-center shrink-0 rounded-md"
-          disabled={!isConnected || isFocusing || isCapturing}
+          disabled={!isConnected || isFocusing || isCapturing || countdown !== null}
           onClick={triggerAutoFocus}
           data-tooltip={t('tethering.triggerAutofocus')}
         >
@@ -921,13 +980,18 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
         <Button
           className="group rounded-md h-11 grow flex items-center text-md font-bold! justify-center"
           disabled={isCapturing || !isConnected}
-          onClick={captureImage}
+          onClick={countdown === null ? handleCapture : cancelCountdown}
           size="lg"
         >
           {isCapturing ? (
             <>
               <Loader size={18} className="animate-spin mr-2" />
               {t('tethering.capturing')}
+            </>
+          ) : countdown !== null ? (
+            <>
+              <X size={18} className="mr-2" />
+              {t('tethering.cancelTimer', { seconds: countdown })}
             </>
           ) : (
             <>

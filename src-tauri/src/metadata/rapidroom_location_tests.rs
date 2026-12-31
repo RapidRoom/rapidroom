@@ -67,6 +67,44 @@ fn the_files_own_gps_is_read_as_the_exif_readers_write_it() {
     }
 }
 
+/// ExifTool and some geotagging programs can write the place to the XMP alone.
+#[test]
+fn a_place_only_in_the_xmp_of_a_jpeg_is_the_files_own() {
+    let jpeg = |attributes: &str| {
+        let packet = format!(
+            "http://ns.adobe.com/xap/1.0/\0<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF \
+             xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description \
+             rdf:about=\"\" xmlns:exif=\"http://ns.adobe.com/exif/1.0/\" {attributes}/>\
+             </rdf:RDF></x:xmpmeta>"
+        );
+        let mut bytes = vec![0xff, 0xd8, 0xff, 0xe1];
+        bytes.extend((packet.len() as u16 + 2).to_be_bytes());
+        bytes.extend(packet.as_bytes());
+        bytes.extend([0xff, 0xda, 0, 2, 0xff, 0xd9]);
+        crate::metadata::exif_processing::read_exif_data_in("IMG.JPG", &bytes[..])
+    };
+    let found = exif_gps(&jpeg(
+        "exif:GPSLatitude=\"33,51.407064S\" exif:GPSLongitude=\"151,12.917802E\" \
+         exif:GPSAltitude=\"425/100\" exif:GPSAltitudeRef=\"1\"",
+    ))
+    .unwrap();
+    assert!(within(
+        SAME_GPS,
+        (found.lat, found.lon),
+        (-33.8567844, 151.2152967)
+    ));
+    assert_eq!(found.alt, Some(-4.25));
+
+    for nowhere in [
+        "",
+        "exif:GPSLatitude=\"0,0N\" exif:GPSLongitude=\"0,0E\"",
+        "exif:GPSLatitude=\"33,51.4S\"",
+        "exif:GPSLatitude=\"99,0N\" exif:GPSLongitude=\"11,0E\"",
+    ] {
+        assert!(jpeg(nowhere).is_empty(), "{nowhere}");
+    }
+}
+
 struct Photo {
     _catalog: MutexGuard<'static, ()>,
     _mode: CardMode,

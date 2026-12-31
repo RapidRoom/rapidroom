@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
+import { toast } from 'react-toastify';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useProcessStore, JobKind } from '../../store/useProcessStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -13,11 +14,16 @@ import { holdPhotoWrites } from '../photoWriteQueue';
 import { editKeywords } from '../../hooks/useLibraryActions';
 import { sendBatchEdit } from './batchEdits';
 import { pasteFiles } from './pasteFiles';
+import { runWhenRead } from './pendingValues';
 import { setLocation } from './photoLocations';
 import { renamePhotos } from './renameSteps';
 
 vi.mock('i18next', () => ({
-  default: { t: (key: string, v?: { action?: string }) => `${key} ${v?.action ?? ''}`, language: 'en' },
+  default: {
+    t: (key: string, v?: { action?: string; message?: string; count?: number }) =>
+      v?.message ? `${v.message} ${key} ${v.count}` : `${key} ${v?.action ?? ''}`,
+    language: 'en',
+  },
 }));
 vi.mock('react-toastify', () => ({
   toast: Object.assign(vi.fn(), { isActive: vi.fn(() => false), error: vi.fn(), success: vi.fn(), info: vi.fn() }),
@@ -183,4 +189,50 @@ it('sends no batch when all its photos were deleted while it waited', async () =
   release(() => null);
   await sent;
   expect(send).not.toHaveBeenCalled();
+});
+it('undo says how many photos were left out because they are gone', async () => {
+  const shown = () => (vi.mocked(toast).mock.calls.at(-1)![0] as { props: { message: string } }).props.message;
+  const actions = [
+    () => setLocation(gps as never, ['/a.raw', '/b.raw']),
+    () => editKeywords(['/a.raw', '/b.raw'], { add: [['Sea']] }),
+    () =>
+      setPhotoFlags(
+        ['/a.raw', '/b.raw'].map((path) => ({ path, flag: ImageFlag.Pick })),
+        'x',
+      ),
+  ];
+  for (const act of actions) {
+    noteNewPhotos(['/a.raw']);
+    useLibraryStore.setState({ imageList: [image('/a.raw'), image('/b.raw')] });
+    await act();
+    await undoLibraryChange();
+    expect(shown()).not.toContain('leftOut');
+    await redoLibraryChange();
+    drop('/a.raw');
+    await undoLibraryChange();
+    expect(shown()).toMatch(/undone .*leftOut 1$/);
+  }
+});
+it('each undo pressed while photos move takes its own step, also one that still waits for the move', async () => {
+  const older = olderStep();
+  let finish = (_: unknown) => {};
+  mockCommand(Invokes.MoveFiles, () => new Promise((done) => (finish = done)));
+  mockCommand(Invokes.VideoExistingFiles, () => ['/dest/a.raw']);
+  const move = moveFiles(['/a.raw'], '/dest');
+  await vi.waitFor(() => expect(calls(Invokes.MoveFiles)).toHaveLength(1));
+  const later = () => new Promise((resume) => setTimeout(resume, 5));
+  await later();
+  const waited = vi.fn();
+  expect(runWhenRead(['/a.raw'], waited)).toBe(true);
+  await later();
+  const newest = { label: 'newest', undo: vi.fn(async () => {}), redo: async () => {} };
+  recordLibraryChange(newest);
+  const undos = [undoLibraryChange(), undoLibraryChange()];
+  finish({ moved: { '/a.raw': '/dest/a.raw' }, error: null });
+  await Promise.all([move, ...undos]);
+  await later();
+  expect(newest.undo).toHaveBeenCalledTimes(1);
+  expect(waited).not.toHaveBeenCalled();
+  expect(calls(Invokes.MoveFiles)).toHaveLength(1);
+  expect(older.undo).not.toHaveBeenCalled();
 });

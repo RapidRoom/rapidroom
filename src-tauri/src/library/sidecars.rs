@@ -10,7 +10,9 @@ use crate::library::file_ops::{
     ensure_card_writable, ensure_card_writable_for_paths, is_card_read_only_path, write_file_atomic,
 };
 use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
-use crate::library::rapidroom_history::{Actor, append_history_locked, emit_warning};
+use crate::library::rapidroom_history::{
+    AI_COMPLETION_LABEL, Actor, append_completion_locked, append_history_locked, emit_warning,
+};
 use crate::library::rapidroom_write_batch::{
     spawn_write_batch, thumbnails_after_batch, write_batch,
 };
@@ -21,7 +23,7 @@ use crate::library::thumbnails::{
 };
 use crate::metadata::sidecar::{
     ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating, still_there,
-    update_sidecar_file_clearing_applied_preset_with, update_sidecar_file_with,
+    update_sidecar_file_and_styles_with, update_sidecar_file_with,
 };
 use crate::metadata::xmp::rapidroom::XmpCullingUpdate;
 use crate::metadata::xmp::sync_metadata_to_xmp;
@@ -123,13 +125,15 @@ pub async fn apply_adjustments_to_paths(
     history_kind: Option<crate::metadata::history::Kind>,
     history_label: Option<String>,
     history_title: Option<String>,
+    drops_styles: Option<bool>,
     batches: Option<Vec<BatchMark>>,
     on_written: Option<JavaScriptChannelId>,
     webview: Webview,
     app_handle: AppHandle,
 ) -> Result<BatchSidecarResult, String> {
     ensure_card_writable_for_paths(&paths)?;
-    let step = StepName::new(history_kind, history_label, history_title);
+    let mut step = StepName::new(history_kind, history_label, history_title);
+    step.drops_styles = drops_styles.unwrap_or(false);
     let batches = batches.unwrap_or_default();
     let written = on_written.map(|id| id.channel_on(webview));
     let state = app_handle.state::<AppState>();
@@ -244,9 +248,9 @@ pub async fn reset_adjustments_for_paths(
 
 const RAM_PER_BATCH_DECODE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
-pub fn run_batch_workers<T: Send>(items: impl Iterator<Item = T> + Send, work: impl Fn(T) + Sync) {
+fn batch_workers() -> usize {
     static WORKERS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-    let workers = *WORKERS.get_or_init(|| {
+    *WORKERS.get_or_init(|| {
         let mut sys = match sysinfo::System::new() {
             Ok(sys) => sys,
             Err(_) => sysinfo::System::new_with_specifics(sysinfo::RefreshKind::nothing())
@@ -255,8 +259,18 @@ pub fn run_batch_workers<T: Send>(items: impl Iterator<Item = T> + Send, work: i
         sys.refresh_memory();
         let ram_limit = (sys.total_memory() / RAM_PER_BATCH_DECODE_BYTES).max(1) as usize;
         rayon::current_num_threads().min(ram_limit).max(1)
-    });
+    })
+}
 
+pub fn run_batch_workers<T: Send>(items: impl Iterator<Item = T> + Send, work: impl Fn(T) + Sync) {
+    run_workers(batch_workers(), items, work);
+}
+
+fn run_workers<T: Send>(
+    workers: usize,
+    items: impl Iterator<Item = T> + Send,
+    work: impl Fn(T) + Sync,
+) {
     let items = std::sync::Mutex::new(items);
     std::thread::scope(|scope| {
         for _ in 0..workers {
@@ -466,16 +480,12 @@ async fn update_sidecars_from_images(
 
             increment_thumbnail_progress(&state, &app_handle);
         };
-        if fast_decode {
-            run_batch_workers(paths.iter(), process);
-        } else if let Ok(pool) = rayon::ThreadPoolBuilder::new()
-            .num_threads(FULL_DECODE_WORKER_THREADS)
-            .build()
-        {
-            pool.install(|| paths.par_iter().for_each(process));
+        let workers = if fast_decode {
+            batch_workers()
         } else {
-            paths.iter().for_each(process);
-        }
+            batch_workers().min(FULL_DECODE_WORKER_THREADS)
+        };
+        run_workers(workers, paths.iter(), process);
         let failed = failed.into_inner().unwrap();
         match failed.as_slice() {
             [] => Ok(()),
@@ -778,6 +788,8 @@ pub(crate) fn virtual_copy(
     target_album_id: Option<String>,
     app_handle: &AppHandle,
 ) -> Result<String, String> {
+    let (source, sidecar) = parse_virtual_path(source_virtual_path);
+    crate::metadata::xmp::adopt_changes(&source, &sidecar);
     let path = match adjustments {
         Some(adjustments) => create_virtual_copy_from_draft(source_virtual_path, adjustments),
         None => create_virtual_copy_on_disk(source_virtual_path),
@@ -799,7 +811,7 @@ pub(crate) fn update_keyword_metadata_for_paths(
     ensure_card_writable_for_paths(paths)?;
     still_there(paths)?.par_iter().try_for_each(|path| {
         let (source, sidecar) = parse_virtual_path(path);
-        crate::metadata::xmp::rapidroom::reconcile_before_keyword_edit(&source, &sidecar);
+        crate::metadata::xmp::adopt_changes(&source, &sidecar);
         crate::metadata::sidecar::update_sidecar(&sidecar, &source, &update)
             .map(drop)
             .map_err(|e| format!("{path}: {e}"))

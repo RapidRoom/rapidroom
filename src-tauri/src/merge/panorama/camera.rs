@@ -1,5 +1,5 @@
 use crate::merge::homography::Correspondence;
-use crate::merge::raster::Raster;
+use crate::merge::raster::{Raster, fold_in_order};
 use nalgebra::{DMatrix, DVector, Matrix3, Rotation3, SymmetricEigen, Vector2, Vector3};
 use rayon::prelude::*;
 use std::collections::VecDeque;
@@ -437,6 +437,8 @@ fn total_cost(
                 })
                 .sum::<f64>()
         })
+        .collect::<Vec<_>>()
+        .into_iter()
         .sum();
     data + distortion_prior(lens, pairs, options)
 }
@@ -467,46 +469,40 @@ fn normal_equations(
     options: &BundleOptions,
 ) -> (DMatrix<f64>, DVector<f64>) {
     let p = layout.count;
-    let (mut jtj, mut jtr) = pairs
-        .par_iter()
-        .fold(
-            || (DMatrix::<f64>::zeros(p, p), DVector::<f64>::zeros(p)),
-            |(mut jtj, mut jtr), pair| {
-                let params = layout.local_parameters(pair.a, pair.b);
-                let variants: Vec<(Camera, Camera, Lens, Camera, Camera, Lens, f64)> = params
-                    .iter()
-                    .map(|&param| {
-                        let h = step_size(layout, param);
-                        let (pa, pb, pl) =
-                            perturbed(cameras, lens, layout, pair.a, pair.b, param, h);
-                        let (ma, mb, ml) =
-                            perturbed(cameras, lens, layout, pair.a, pair.b, param, -h);
-                        (pa, pb, pl, ma, mb, ml, h)
-                    })
-                    .collect();
-                let mut columns = vec![Vector3::zeros(); params.len()];
-                for c in &pair.points {
-                    let r = pair_residual(&cameras[pair.a], &cameras[pair.b], lens, c);
-                    let (_, weight) = huber(r.norm(), options.huber_threshold);
-                    for (k, (pa, pb, pl, ma, mb, ml, h)) in variants.iter().enumerate() {
-                        let plus = pair_residual(pa, pb, pl, c);
-                        let minus = pair_residual(ma, mb, ml, c);
-                        columns[k] = (plus - minus) / (2.0 * h);
-                    }
-                    for (k, &pk) in params.iter().enumerate() {
-                        jtr[pk] += weight * columns[k].dot(&r);
-                        for (l, &pl) in params.iter().enumerate() {
-                            jtj[(pk, pl)] += weight * columns[k].dot(&columns[l]);
-                        }
+    let (mut jtj, mut jtr) = fold_in_order(
+        pairs,
+        || (DMatrix::<f64>::zeros(p, p), DVector::<f64>::zeros(p)),
+        |(mut jtj, mut jtr), pair| {
+            let params = layout.local_parameters(pair.a, pair.b);
+            let variants: Vec<(Camera, Camera, Lens, Camera, Camera, Lens, f64)> = params
+                .iter()
+                .map(|&param| {
+                    let h = step_size(layout, param);
+                    let (pa, pb, pl) = perturbed(cameras, lens, layout, pair.a, pair.b, param, h);
+                    let (ma, mb, ml) = perturbed(cameras, lens, layout, pair.a, pair.b, param, -h);
+                    (pa, pb, pl, ma, mb, ml, h)
+                })
+                .collect();
+            let mut columns = vec![Vector3::zeros(); params.len()];
+            for c in &pair.points {
+                let r = pair_residual(&cameras[pair.a], &cameras[pair.b], lens, c);
+                let (_, weight) = huber(r.norm(), options.huber_threshold);
+                for (k, (pa, pb, pl, ma, mb, ml, h)) in variants.iter().enumerate() {
+                    let plus = pair_residual(pa, pb, pl, c);
+                    let minus = pair_residual(ma, mb, ml, c);
+                    columns[k] = (plus - minus) / (2.0 * h);
+                }
+                for (k, &pk) in params.iter().enumerate() {
+                    jtr[pk] += weight * columns[k].dot(&r);
+                    for (l, &pl) in params.iter().enumerate() {
+                        jtj[(pk, pl)] += weight * columns[k].dot(&columns[l]);
                     }
                 }
-                (jtj, jtr)
-            },
-        )
-        .reduce(
-            || (DMatrix::<f64>::zeros(p, p), DVector::<f64>::zeros(p)),
-            |(a1, b1), (a2, b2)| (a1 + a2, b1 + b2),
-        );
+            }
+            (jtj, jtr)
+        },
+        |(a1, b1), (a2, b2)| (a1 + a2, b1 + b2),
+    );
 
     if let Some(d) = layout.distortion {
         let count: usize = pairs.iter().map(|p| p.points.len()).sum();

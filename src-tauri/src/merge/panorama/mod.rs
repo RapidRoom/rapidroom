@@ -97,8 +97,8 @@ impl MergeSession for PanoramaSession {
             plan,
             scale,
             Interpolation::Bilinear,
-            &|_| {},
-        ));
+            &|_| Ok(()),
+        )?);
         let (width, height) = plan.output_size(plan.full_scale(), self.alignment.orientation);
         Ok(MergePreview {
             base64: encode_jpeg_base64(&self.rendition.to_srgb8(&image))?,
@@ -123,14 +123,18 @@ impl MergeSession for PanoramaSession {
             let camera = &cameras[index];
             load_for_render(&loader, path, camera, plan.magnification(camera, scale))
         })?;
-        let progress = |message: String| context.report(message);
+        let progress = |message: String| {
+            context.ensure_active()?;
+            context.report(message);
+            Ok(())
+        };
         let image = render_composition(
             &self.scene_with(&sources),
             plan,
             scale,
             Interpolation::Bicubic,
             &progress,
-        );
+        )?;
         drop(sources);
         Ok(MergeOutput {
             image: srgb_decoded(image),
@@ -139,7 +143,9 @@ impl MergeSession for PanoramaSession {
             name_source: self.name_source.clone(),
             metadata_source: self.paths[0].clone(),
             keeps_lens_geometry: false,
+            lens: None,
             tone_mapper: None,
+            camera_look: None,
         })
     }
 }

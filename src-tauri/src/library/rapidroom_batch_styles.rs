@@ -1,4 +1,7 @@
-use crate::app::{settings::load_settings, state::AppState};
+use crate::app::{
+    settings::{AppSettings, load_settings},
+    state::AppState,
+};
 use crate::decode::image_loader::still_frame;
 use crate::library::file_ops::{ensure_card_writable, is_cloud_placeholder};
 use crate::library::preset_application::{AppliedPreset, has_relative_masks, parse_record};
@@ -6,12 +9,14 @@ use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
 use crate::library::rapidroom_history::emit_warning;
 use crate::library::sidecars::{
     BatchSidecarFailure, BatchSidecarResult, apply_raw_defaults_and_resolve_auto_lens,
-    parse_virtual_path,
+    parse_virtual_path, paste_adjustments,
 };
 use crate::library::thumbnails::{add_to_thumbnail_queue, stream_thumbnail_regeneration};
 use crate::metadata::sidecar::{
-    ImageMetadata, StyleSidecarExpectation, read_style_sidecar, write_style_sidecar,
+    ImageMetadata, StyleSidecarExpectation, load_sidecar, load_sidecar_with_exif,
+    note_rapidroom_sidecar_written, read_style_sidecar, write_style_sidecar,
 };
+use crate::metadata::xmp::sync_metadata_to_xmp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::Path;
@@ -29,6 +34,8 @@ struct SidecarEdit {
 pub(crate) struct BatchStylePhoto {
     saved: String,
     adjustments: Value,
+    /// The adjustments after an ordinary paste of `patch`, which is not saved.
+    pasted: Option<Value>,
     record: Option<AppliedPreset>,
     size: Option<(u32, u32)>,
     camera_model: Option<String>,
@@ -51,6 +58,7 @@ pub(crate) async fn read_batch_style_photo(
     path: String,
     needs_size: bool,
     needs_camera: bool,
+    patch: Option<Value>,
     app_handle: AppHandle,
 ) -> Result<BatchStylePhoto, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -76,6 +84,24 @@ pub(crate) async fn read_batch_style_photo(
             crate::adjustments::lens_correction::database(),
         );
         crate::adjustments::develop_defaults::resolve_in_place(&mut metadata.adjustments, &source);
+        let adjustments = metadata.adjustments.clone();
+        let pasted = patch.map(|patch| {
+            if metadata.exif.is_none() {
+                metadata.exif = load_sidecar_with_exif(&sidecar, &source).exif;
+            }
+            let source_id = crate::ai::jobs::has_ai_results(&patch)
+                .then(|| crate::ai::jobs::source_id(&source))
+                .flatten();
+            paste_adjustments(
+                &mut metadata,
+                &patch,
+                (&source, &sidecar),
+                source_id.as_deref(),
+                &settings,
+                crate::adjustments::lens_correction::database(),
+            );
+            metadata.adjustments.take()
+        });
         let size = (needs_size || record.as_ref().is_some_and(has_relative_masks))
             .then(|| still_frame(&source, &settings).map(|(size, _)| size))
             .flatten();
@@ -91,7 +117,8 @@ pub(crate) async fn read_batch_style_photo(
             .flatten();
         Ok(BatchStylePhoto {
             saved: serde_json::to_string(&saved).map_err(|e| e.to_string())?,
-            adjustments: metadata.adjustments,
+            adjustments,
+            pasted,
             record,
             size,
             camera_model,
@@ -113,7 +140,7 @@ pub(crate) struct BatchStyleWrite {
 }
 
 impl BatchStyleWrite {
-    fn write(self) -> Result<Option<String>, String> {
+    fn write(self, settings: &AppSettings) -> Result<Option<String>, String> {
         let (source, sidecar) = parse_virtual_path(&self.path);
         ensure_card_writable(&source)?;
         check_source(&source)?;
@@ -128,7 +155,7 @@ impl BatchStyleWrite {
         if !next.applied_preset.is_null() && parse_record(&next.applied_preset).is_none() {
             return Err("Invalid Style record".into());
         }
-        write_style_sidecar(
+        let warning = write_style_sidecar(
             &sidecar,
             next.applied_preset,
             Some(next.adjustments),
@@ -139,7 +166,14 @@ impl BatchStyleWrite {
                 before_defaults: &self.baseline,
                 after_defaults: &self.restored_baseline,
             }),
-        )
+        )?;
+        let metadata = load_sidecar(&sidecar);
+        note_rapidroom_sidecar_written(&sidecar, &metadata);
+        if settings.enable_xmp_sync.unwrap_or(false) {
+            let creates = settings.create_xmp_if_missing.unwrap_or(false);
+            sync_metadata_to_xmp(&source, &sidecar, &metadata, creates);
+        }
+        Ok(warning)
     }
 }
 
@@ -156,7 +190,7 @@ pub(crate) async fn write_batch_style_photos(
         let mut result = BatchSidecarResult::default();
         for edit in edits {
             let path = edit.path.clone();
-            match in_batch(&batches, &path, || edit.write()) {
+            match in_batch(&batches, &path, || edit.write(&settings)) {
                 Ok(warning) => {
                     emit_warning(&app_handle, &path, warning);
                     add_to_thumbnail_queue(&app_handle.state::<AppState>(), 1, &app_handle);
@@ -208,7 +242,12 @@ mod tests {
             restored_baseline: next["adjustments"].clone(),
             label: label.to_string(),
         };
-        assert_eq!(edit(&before, &after, "Style: Warm").write().unwrap(), None);
+        assert_eq!(
+            edit(&before, &after, "Style: Warm")
+                .write(&AppSettings::default())
+                .unwrap(),
+            None
+        );
         assert!(
             fs::read_to_string(history_path(&sidecar))
                 .unwrap()
@@ -219,13 +258,19 @@ mod tests {
         current["rating"] = json!(4);
         current["adjustments"]["exposure"] = json!(3);
         fs::write(&sidecar, current.to_string()).unwrap();
-        assert!(edit(&after, &before, "Undo batch Style").write().is_err());
+        assert!(
+            edit(&after, &before, "Undo batch Style")
+                .write(&AppSettings::default())
+                .is_err()
+        );
         assert_eq!(read_style_sidecar(&sidecar).unwrap(), current);
 
         current["adjustments"] = after["adjustments"].clone();
         fs::write(&sidecar, current.to_string()).unwrap();
         assert_eq!(
-            edit(&after, &before, "Undo batch Style").write().unwrap(),
+            edit(&after, &before, "Undo batch Style")
+                .write(&AppSettings::default())
+                .unwrap(),
             None
         );
         let undone = read_style_sidecar(&sidecar).unwrap();

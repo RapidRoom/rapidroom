@@ -1,0 +1,13 @@
+{
+  "id": "grid-keeps-place",
+  "title": "The library grid keeps its place when the thumbnail size or the width changes",
+  "category": "fix",
+  "landed": "2026-12-29",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The selected photo stays in view, or the one in the middle if no selected photo is in view, and going back to the old size brings back the old position. The grid is no longer empty when the list gets shorter while a wheel gesture is still running (smaller thumbnails, a wider window, a filter)."
+}

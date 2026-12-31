@@ -900,10 +900,13 @@ pub fn write_sidecar_locked(path: &Path, contents: impl AsRef<[u8]>) -> std::io:
     file_ops::write_file_atomic_unmerged(path, &bytes)
 }
 
-fn metadata_bytes_with_owned_override(
+/// What an edit makes of the photo's Style record (`appliedPreset`); `None` leaves it alone.
+type StyleRecordEdit<'a> = &'a dyn Fn(&Value, &ImageMetadata) -> Option<Value>;
+
+fn metadata_bytes_with_style_record(
     path: &Path,
     metadata: &ImageMetadata,
-    override_owned: Option<(&str, Value)>,
+    edit_styles: StyleRecordEdit,
 ) -> std::io::Result<Vec<u8>> {
     let mut value = serde_json::to_value(metadata).map_err(std::io::Error::other)?;
     if let Ok(bytes) = fs::read(path)
@@ -911,11 +914,8 @@ fn metadata_bytes_with_owned_override(
     {
         preserve_sidecar_owned_fields(&current, value.as_object_mut().unwrap());
     }
-    if let Some((key, field_value)) = override_owned {
-        value
-            .as_object_mut()
-            .unwrap()
-            .insert(key.into(), field_value);
+    if let Some(record) = edit_styles(&value["appliedPreset"], metadata) {
+        value["appliedPreset"] = record;
     }
     serde_json::to_vec_pretty(&value).map_err(std::io::Error::other)
 }
@@ -924,7 +924,7 @@ pub fn metadata_bytes_preserving_owned(
     path: &Path,
     metadata: &ImageMetadata,
 ) -> std::io::Result<Vec<u8>> {
-    metadata_bytes_with_owned_override(path, metadata, None)
+    metadata_bytes_with_style_record(path, metadata, &|_, _| None)
 }
 
 #[cfg(test)]
@@ -1168,13 +1168,32 @@ fn metadata_to_update(path: &Path) -> std::io::Result<ImageMetadata> {
     }
 }
 
+/// What `From<StoredMetadata>` does for sidecars from before version 2: those edits keep the lens
+/// framing they were made with, also when a writer puts them back into a newer file.
+pub(crate) fn keep_old_lens_scale(document: &mut Value) {
+    let Some(fields) = document.as_object_mut() else {
+        return;
+    };
+    let version = fields.get("version").and_then(Value::as_u64).unwrap_or(0);
+    if version < u64::from(crate::metadata::sidecar::SIDECAR_VERSION) {
+        if let Some(adjustments) = fields.get_mut("adjustments") {
+            crate::adjustments::lens_correction::keep_lens_scale(adjustments);
+        }
+        fields.insert(
+            "version".into(),
+            crate::metadata::sidecar::SIDECAR_VERSION.into(),
+        );
+    }
+}
+
 /// `metadata_to_update` for writers that change single fields of the stored JSON.
 pub fn sidecar_document(path: &Path) -> std::io::Result<Value> {
-    let document = match fs::read(path) {
+    let mut document = match fs::read(path) {
         Ok(bytes) if !bytes.trim_ascii().is_empty() => serde_json::from_slice(&bytes)?,
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
         _ => serde_json::to_value(first_sidecar(path)?)?,
     };
+    keep_old_lens_scale(&mut document);
     Ok(document)
 }
 
@@ -1319,7 +1338,10 @@ pub fn load_sidecar_unlocked(sidecar_path: &Path) -> ImageMetadata {
 /// Seed only an unedited image; existing sidecar framing stays in the original
 /// full DefaultCrop coordinate system. Reading does not write a sidecar.
 pub fn load_sidecar_with_camera_crop(sidecar_path: &Path, source_path: &Path) -> ImageMetadata {
-    let mut meta = load_sidecar(sidecar_path);
+    with_camera_crop(load_sidecar(sidecar_path), source_path)
+}
+
+pub fn with_camera_crop(mut meta: ImageMetadata, source_path: &Path) -> ImageMetadata {
     if meta.adjustments.is_null() {
         crate::decode::raw_processing::apply_camera_crop_default_from_path(
             &mut meta.adjustments,
@@ -1388,7 +1410,7 @@ pub fn update_sidecar_file(
 
 fn update_sidecar_file_inner<R>(
     sidecar_path: &Path,
-    override_owned: Option<(&str, Value)>,
+    edit_styles: StyleRecordEdit,
     update: impl FnOnce(&mut ImageMetadata),
     after_write: impl FnOnce(&ImageMetadata) -> R,
 ) -> Result<(ImageMetadata, R), String> {
@@ -1398,7 +1420,7 @@ fn update_sidecar_file_inner<R>(
     let before = metadata.meta.clone();
     update(&mut metadata);
     crate::metadata::xmp::mark_cleared(&before, &mut metadata.meta);
-    let bytes = metadata_bytes_with_owned_override(sidecar_path, &metadata, override_owned)
+    let bytes = metadata_bytes_with_style_record(sidecar_path, &metadata, edit_styles)
         .map_err(|e| e.to_string())?;
     file_ops::write_file_atomic_unmerged(sidecar_path, &bytes).map_err(|error| {
         format!(
@@ -1418,23 +1440,19 @@ pub fn update_sidecar_file_with<R>(
     update: impl FnOnce(&mut ImageMetadata),
     after_write: impl FnOnce(&ImageMetadata) -> R,
 ) -> Result<(ImageMetadata, R), String> {
-    update_sidecar_file_inner(sidecar_path, None, update, after_write)
+    update_sidecar_file_inner(sidecar_path, &|_, _| None, update, after_write)
 }
 
-/// Like `update_sidecar_file_with`, but atomically clears `appliedPreset` in the same
-/// locked sidecar transaction (used by library reset so an error cannot be swallowed
-/// and an older reset cannot later clear a newer Style).
-pub fn update_sidecar_file_clearing_applied_preset_with<R>(
+/// Like `update_sidecar_file_with`, but edits `appliedPreset` in the same locked sidecar
+/// transaction (used by library reset so an error cannot be swallowed and an older reset
+/// cannot later clear a newer Style).
+pub fn update_sidecar_file_and_styles_with<R>(
     sidecar_path: &Path,
+    edit_styles: impl Fn(&Value, &ImageMetadata) -> Option<Value>,
     update: impl FnOnce(&mut ImageMetadata),
     after_write: impl FnOnce(&ImageMetadata) -> R,
 ) -> Result<(ImageMetadata, R), String> {
-    update_sidecar_file_inner(
-        sidecar_path,
-        Some(("appliedPreset", Value::Null)),
-        update,
-        after_write,
-    )
+    update_sidecar_file_inner(sidecar_path, &edit_styles, update, after_write)
 }
 
 /// The body of `sidecar::update_primary_metadata`: a locked, owned-field-preserving update.
@@ -1570,7 +1588,9 @@ mod export_framing_sidecar_transactions {
             .as_object_mut()
             .unwrap()
             .remove("exportFraming");
-        assert_eq!(without_frame, original);
+        let mut upgraded = original.clone();
+        upgraded["version"] = json!(crate::metadata::sidecar::SIDECAR_VERSION);
+        assert_eq!(without_frame, upgraded);
         old_editor_snapshot["adjustments"]["exposure"] = json!(1.2);
         // This save began before the framing transaction and finishes afterward.
         file_ops::write_file_atomic(&primary, &serde_json::to_vec(&old_editor_snapshot).unwrap())
@@ -1633,7 +1653,7 @@ mod unreadable_sidecar_tests {
         assert_eq!(saved["adjustments"]["exposure"], 0.4);
         assert_eq!(saved["adjustments"]["contrast"], 12);
         assert_eq!(saved["exif"]["Make"], "SONY");
-        assert_eq!(saved["version"], 1);
+        assert_eq!(saved["version"], crate::metadata::sidecar::SIDECAR_VERSION);
         assert_eq!(saved["rating"], 0);
         assert_eq!(saved["unknown"], serde_json::json!({"keep":true}));
     }

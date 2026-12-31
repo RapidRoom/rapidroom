@@ -134,6 +134,12 @@ export async function photosLeft(paths: string[]) {
   return paths.filter((path) => listed.has(path) || !isGone(path));
 }
 
+/** For an undo step: how many of its photos are left out. */
+export const goneFrom = (paths: () => Iterable<string>) => async () => {
+  const all = [...new Set(paths())];
+  return all.length - (await photosLeft(all)).length;
+};
+
 export const wasTakenAway = async (path: string) => (await photosLeft([path])).length === 0;
 
 /** False when none of the photos of the step is left. */

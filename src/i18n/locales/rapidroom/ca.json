@@ -328,7 +328,27 @@
       "maskingTitle": "Màscares",
       "params": {
         "intensity": "Intensitat",
-        "pressure": "Pressió"
+        "pressure": "Pressió",
+        "centerX": "Centre X",
+        "centerY": "Centre Y",
+        "radiusX": "Radi X",
+        "radiusY": "Radi Y",
+        "startX": "Inici X",
+        "startY": "Inici Y",
+        "endX": "Final X",
+        "endY": "Final Y",
+        "range": "Interval",
+        "lines": "Línies",
+        "targetX": "Destí X",
+        "targetY": "Destí Y",
+        "minDepth": "Profunditat mínima",
+        "maxDepth": "Profunditat màxima",
+        "minFade": "Esvaiment mínim",
+        "maxFade": "Esvaiment màxim",
+        "visible": "Visible",
+        "invert": "Inverteix",
+        "name": "Nom",
+        "whiteBalanceRelative": "Balanç de blancs relatiu"
       },
       "polygon": {
         "drawHint": "Fes clic per afegir vèrtexs. Fes clic al primer vèrtex per tancar la forma. Retrocés elimina l'últim vèrtex.",
@@ -343,9 +363,6 @@
         "maskPropertiesTitle": "Màscara",
         "refineEdge": "Refina la vora",
         "refineEdgeTooltip": "Ajusta la vora de tota la màscara a les vores de la foto. 0 la desactiva."
-      },
-      "brush": {
-        "smart": "Intel·ligent"
       }
     },
     "metadata": {
@@ -361,6 +378,7 @@
     "presets": {
       "applied": "Ajust preestablert aplicat",
       "appliedFolder": "Aplicats",
+      "appliedStyles": "Estils aplicats",
       "bakedIn": "integrat",
       "bakedInNotice": "Aplicat anteriorment i integrat a l’edició. En eliminar-lo es conserva l’edició.",
       "compatibleOnly": "Només compatibles",
@@ -368,7 +386,10 @@
       "lightroomXmp": "Exportar l'XMP de Lightroom…",
       "newXmp": "Desar un ajust preestablert XMP nou (Ctrl+Maj+N)",
       "recentFolder": "Usats recentment",
+      "removeNumberedStyle": "Treu l’estil {{number}}: {{name}}",
+      "removeStyle": "Treu {{name}}",
       "search": "Cercar ajustos preestablerts o grups",
+      "stylesNotSaved": "No s’han pogut desar els estils aplicats.",
       "title": "Presets",
       "tooltips": {
         "favorite": "Afegeix als preferits",
@@ -400,6 +421,9 @@
       "windowTitle": "Visor del RapidRoom"
     },
     "changeSkippedLoading": "La foto encara s'està obrint i no s'ha canviat res. Torneu-ho a provar quan s'hagi carregat.",
+    "copySkippedChanged": "La foto ha canviat mentre se'n copiaven els ajustos. Torna'ls a copiar.",
+    "copyTooLong": "La còpia trigava massa i s'ha aturat. Torna a copiar i enganxar.",
+    "stillCopying": "Encara s'està copiant…",
     "pasteSkippedLoading": "No s'ha enganxat res a la foto que encara s'està obrint. Torneu a enganxar quan s'hagi carregat.",
     "toasts": {
       "embeddedPreview": "RapidRoom no ha pogut descodificar aquest fitxer RAW, així que estàs veient i editant la previsualització JPEG incrustada de la càmera. Espera menys qualitat i menys marge d'edició que amb un RAW real."
@@ -486,6 +510,33 @@
     "confirmDelete": "Voleu eliminar aquesta instantània amb nom? Se n'eliminarà l'estat desat.",
     "delete": "Eliminar la instantània",
     "initial": "Estat inicial",
+    "labels": {
+      "addMask": "Màscara afegida: {{name}}",
+      "addPart": "afegit: {{name}}",
+      "adjustment": "Ajust",
+      "cropCleared": "Retall eliminat",
+      "deleteMask": "Màscara suprimida: {{name}}",
+      "maskArea": "àrea de la màscara",
+      "more": "(+{{number}} més)",
+      "off": "{{name}}: desactivat",
+      "on": "{{name}}: activat",
+      "removePart": "component eliminat",
+      "aiAuto": "AI: Ajustos automàtics",
+      "aiBackground": "AI: Resultat afegit",
+      "aiReset": "AI: Restableix els ajustos",
+      "autoLensLibrary": "Correcció automàtica de l’objectiu (Biblioteca)",
+      "cameraExposureCompensation": "Compensació d'exposició de la càmera",
+      "editedOutside": "Editat fora de l'historial",
+      "lightroomDevelop": "Lightroom: Revelatge",
+      "pasteSyncLibrary": "Enganxa / Sincronitza (Biblioteca)",
+      "redoLibrary": "Refés (Biblioteca)",
+      "resetLibrary": "Restableix els ajustos (Biblioteca)",
+      "toolVisibility": "Visibilitat de les eines",
+      "undoLibrary": "Desfés (Biblioteca)",
+      "aiMasks": "AI: Màscares: {{name}}",
+      "aiGenerateMap": "AI: Genera el mapa {{name}}",
+      "aiGenerateMask": "AI: Genera la màscara {{name}}"
+    },
     "rename": "Canviar el nom de la instantània",
     "save": "Desar",
     "selectPhoto": "Obriu una foto a l'editor per veure'n l'historial.",
@@ -518,6 +569,7 @@
   "library": {
     "keywordListUnreadable": "No es pot llegir la llista de paraules clau {{file}}. Fins que no es repari, no es poden editar les paraules clau, les exportacions no en porten i els fitxers .xmp no s'actualitzen. Si s'elimina el fitxer, totes les paraules clau privades passen a ser públiques.",
     "keywordPhotosSkipped": "Fotos que encara tenen la paraula clau antiga «{{name}}»: {{photos}}. No s'han pogut canviar, o la seva unitat no està connectada. La paraula clau antiga conserva la seva configuració. Connecteu la unitat i després fusioneu la paraula clau antiga amb la nova, o elimineu-la.",
+    "keywordUndoSkipped": "Fotos que el desfer de la paraula clau «{{name}}» no ha canviat: {{photos}}. No s'han pogut canviar, o la seva unitat no està connectada.",
     "aiTaggingFolderUnreadable": "L’etiquetatge amb IA no ha pogut llegir una carpeta: {{error}}",
     "thumbnailCacheFailed": "No es poden desar les miniatures: {{error}}",
     "settingsSaveFailed": "No es poden desar els paràmetres: {{error}}",
@@ -726,6 +778,9 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} foto ja no existeix)",
+        "leftOut_many": "{{message}} ({{count}} fotos ja no existeixen)",
+        "leftOut_other": "{{message}} ({{count}} fotos ja no existeixen)",
         "photosGone": "{{action}}: les fotos s’han mogut o suprimit",
         "stuck": "Ara no es pot desfer: {{action}}",
         "skip": "Omet aquest pas",
@@ -786,6 +841,18 @@
     "treatment": "Tractament"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Tanca igualment (faltaran els fitxers sense acabar)",
+      "denoising": "Encara s'està reduint el soroll de les fotos. Si tanqueu ara, faltaran les fotos que no s'hagin acabat. Voleu tancar igualment?",
+      "exporting": "Encara hi ha una exportació en curs. Si tanqueu ara, faltaran els fitxers que no s'hagin acabat. Voleu tancar igualment?",
+      "title": "Hi ha fitxers sense acabar"
+    },
+    "unsavedClose": {
+      "closeAnyway": "Tanca igualment (les edicions sense desar es perdran)",
+      "failed": "No s'han pogut desar les últimes edicions de les fotos. Trieu «Cancel·lar» per no tancar i tornar a provar de desar-les, o tanqueu igualment (les edicions sense desar es perdran).",
+      "saving": "Les últimes edicions de les fotos encara s'estan desant i es poden perdre si tanqueu ara. Voleu tancar igualment?",
+      "title": "Edicions sense desar"
+    },
     "createPresetFromEdit": {
       "geometry": "Retall, transformació i correcció de l’objectiu",
       "loading": "S’estan comprovant els ajustos per defecte de la foto…",
@@ -794,7 +861,9 @@
       "saveFailed": "No s’ha pogut desar aquest ajust predefinit."
     },
     "copyPaste": {
+      "appliedStylesHint": "Els estils porten tots els seus ajustos, també els dels grups desactivats.",
       "groups": {
+        "appliedStyles": "Estils i les seves quantitats",
         "defringe": "Eliminar les franges",
         "exposureToneMapper": "Exposició i Mapejador de tons",
         "tone": "Tons"
@@ -1039,16 +1108,25 @@
     },
     "culling": {
       "done": "Fet"
+    },
+    "hdr": {
+      "deghost": "Elimina els fantasmes",
+      "deghostOff": "Desactivat",
+      "deghostLow": "Baixa",
+      "deghostMedium": "Mitjana",
+      "deghostHigh": "Alta",
+      "showGhosts": "Mostra les zones fantasma",
+      "showGhostsHint": "El vermell marca on els elements en moviment es prenen de menys fotos."
     }
   },
   "permanentDelete": {
     "confirm": "Eliminar permanentment",
     "files": {
-      "local": "La paperera del sistema no ha pogut rebre {{items}} element(s): {{error}}\n\nVoleu eliminar permanentment? Aquesta acció no es pot desfer.",
-      "network": "Això és en una carpeta compartida de xarxa sense paperera ({{items}} element(s)). Voleu eliminar-ho permanentment? Aquesta acció no es pot desfer."
+      "local": "La paperera del sistema no ho ha pogut rebre tot (elements: {{items}}).\n\nVoleu eliminar permanentment? Aquesta acció no es pot desfer.",
+      "network": "Això és en una carpeta compartida de xarxa sense paperera (elements: {{items}}). Voleu eliminar-ho permanentment? Aquesta acció no es pot desfer."
     },
     "folder": {
-      "local": "La paperera del sistema no ha pogut rebre aquesta carpeta: {{error}}\n\nVoleu eliminar-la permanentment? Aquesta acció no es pot desfer.",
+      "local": "La paperera del sistema no ha pogut rebre aquesta carpeta.\n\nVoleu eliminar-la permanentment? Aquesta acció no es pot desfer.",
       "network": "Aquesta carpeta és en una carpeta compartida de xarxa sense paperera. Voleu eliminar-la permanentment? Aquesta acció no es pot desfer."
     },
     "kept_many": "S'han conservat {{count}} elements que no s'han pogut moure a la paperera.",
@@ -1356,7 +1434,7 @@
   "dateMoves": {
     "action": "Moure a la carpeta de la seva data…",
     "close": "Tancar",
-    "confirm": "Moure les fotos",
+    "confirm": "Moure",
     "failed": "No s'han pogut moure les fotos a les carpetes de les seves dates: {{error}}",
     "foldersToCreate": "Carpetes que es crearan:",
     "moved_one": "S'ha mogut {{count}} foto a la carpeta de la seva data.",

@@ -36,7 +36,13 @@ import { useShallow } from 'zustand/react/shallow';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import { DEFAULT_OPEN_SECTIONS, toggleOpenSection, useSettingsStore } from '../../../store/useSettingsStore';
 import { useUIStore } from '../../../store/useUIStore';
-import { OPENED_ALBUM_ID, isAlbumInside, useNavigatorStore, useTargetAlbumId } from '../../../store/useNavigatorStore';
+import {
+  OPENED_ALBUM_ID,
+  findAlbumItem,
+  isAlbumInside,
+  useNavigatorStore,
+  useTargetAlbumId,
+} from '../../../store/useNavigatorStore';
 import { AlbumItem, AlbumGroup, SortDirection, type FolderNode } from '../../../types/library';
 import { LibraryRootInfo as LibraryRoot } from '../../../types/organize';
 import { useOrganizeStore } from '../../../store/useOrganizeStore';
@@ -183,11 +189,11 @@ const getAutoExpandedAlbumGroups = (node: AlbumItem, groups: Set<string>) => {
   }
 };
 
-const sortFolderTree = (nodes: FolderNode[], sort: FolderTreeSort): FolderNode[] => {
+export const sortFolderTree = (nodes: FolderNode[], sort: FolderTreeSort): FolderNode[] => {
   if (!nodes) return [];
   const sorted = [...nodes].sort((a, b) => {
     let comparison = 0;
-    if (sort.key === 'name') comparison = a.name.localeCompare(b.name);
+    if (sort.key === 'name') comparison = a.name.localeCompare(b.name, undefined, { numeric: true });
     else if (sort.key === 'modified') comparison = (a.modified || 0) - (b.modified || 0);
     else if (sort.key === 'created') comparison = (a.created || 0) - (b.created || 0);
     else if (sort.key === 'imageCount') comparison = (a.imageCount || 0) - (b.imageCount || 0);
@@ -380,7 +386,7 @@ const albumIconOf = (item: AlbumItem, isExpanded: boolean): LucideIcon => {
   return item.type === 'smart' || item.kind === 'smart' ? ListFilter : AlbumIcon;
 };
 
-function AlbumTreeNode({
+export function AlbumTreeNode({
   sectionId,
   item,
   expandedGroups,
@@ -405,8 +411,10 @@ function AlbumTreeNode({
 }) {
   const isGroup = item.type === 'group';
   const isExpanded = expandedGroups.has(item.id);
-  const isMultiSelected = useNavigatorStore((state) => state.selectedAlbumIds.includes(item.id));
-  const isSelected = item.id === selectedAlbumId || isMultiSelected;
+  // The rows look selected as the context menu sees them: with a selection, the open album is only one of it if chosen.
+  const isSelected = useNavigatorStore((state) =>
+    state.selectedAlbumIds.length ? state.selectedAlbumIds.includes(item.id) : item.id === selectedAlbumId,
+  );
   const imageCount = getAlbumImageCount(item);
 
   const drop = useDroppable({
@@ -439,11 +447,17 @@ function AlbumTreeNode({
 
   const handleClick = (event: ReactMouseEvent) => {
     if (event.ctrlKey || event.metaKey) {
-      useNavigatorStore.setState((state) => ({
-        selectedAlbumIds: state.selectedAlbumIds.includes(item.id)
-          ? state.selectedAlbumIds.filter((id) => id !== item.id)
-          : [...state.selectedAlbumIds, item.id],
-      }));
+      // A new selection starts from the open album, as in a file manager: if its row can be seen here.
+      const shown = selectedAlbumId && document.querySelector(`[data-nav-id="${selectedAlbumId}"]`);
+      const entry = shown ? findAlbumItem(useLibraryStore.getState().albumTree, selectedAlbumId) : null;
+      const startsWith = entry && !(entry.type === 'album' && entry.kind === 'quick') ? entry.id : null;
+      useNavigatorStore.setState((state) => {
+        const open = state.selectedAlbumIds.length || startsWith === OPENED_ALBUM_ID ? null : startsWith;
+        const before = open && open !== item.id ? [open] : state.selectedAlbumIds;
+        return {
+          selectedAlbumIds: before.includes(item.id) ? before.filter((id) => id !== item.id) : [...before, item.id],
+        };
+      });
       return;
     }
     useNavigatorStore.setState({ selectedAlbumIds: [] });

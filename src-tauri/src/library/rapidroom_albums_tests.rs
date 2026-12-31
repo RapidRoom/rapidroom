@@ -282,3 +282,66 @@ fn opening_a_rapidroom_library_preserves_rules_offline_members_and_rename_receip
     let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     assert_eq!(saved, original);
 }
+
+fn group(id: &str, children: Vec<AlbumItem>) -> AlbumItem {
+    AlbumItem::Group {
+        count: 0,
+        id: id.to_string(),
+        name: id.to_string(),
+        icon: None,
+        children,
+    }
+}
+
+#[test]
+fn restoring_a_group_leaves_out_albums_that_were_made_again() {
+    let removed = || {
+        vec![RemovedAlbum {
+            parent: Some("trips".to_string()),
+            item: group(
+                "import",
+                vec![
+                    album("japan", "Japan", &["/p/old.ARW"]),
+                    group(
+                        "2019",
+                        vec![
+                            album("oregon", "Oregon", &["/p/old.ARW"]),
+                            album("own", "Own", &["/p/own.ARW"]),
+                        ],
+                    ),
+                ],
+            ),
+        }]
+    };
+    let japan = album("japan", "Japan again", &["/p/new.ARW"]);
+
+    // An album inside the group is back, at the top level.
+    let mut tree = vec![group("trips", vec![]), japan.clone()];
+    restore_albums(&mut tree, removed()).unwrap();
+    let AlbumItem::Group { mut children, .. } = removed().remove(0).item else {
+        unreachable!()
+    };
+    children.remove(0);
+    let restored = vec![
+        group("trips", vec![group("import", children)]),
+        japan.clone(),
+    ];
+    assert_eq!(tree, restored);
+    restore_albums(&mut tree, removed()).unwrap();
+    assert_eq!(tree, restored);
+
+    // The group itself and a group in it are back, without the user's own album.
+    let again = group(
+        "import",
+        vec![japan, group("2019", vec![album("oregon", "Oregon", &[])])],
+    );
+    let mut tree = vec![group("trips", vec![]), again.clone()];
+    restore_albums(&mut tree, removed()).unwrap();
+    assert_eq!(
+        tree,
+        vec![
+            group("trips", vec![album("own", "Own", &["/p/own.ARW"])]),
+            again
+        ]
+    );
+}

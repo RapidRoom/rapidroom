@@ -1,0 +1,13 @@
+{
+  "id": "undo-after-moves",
+  "title": "Pasted settings with AI masks can be undone after a move, and undo says when photos are gone",
+  "category": "fix",
+  "landed": "2026-12-25",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Photos moved while AI masks of a paste are still being made keep their link to the paste, so that Ctrl+Z takes it back after it took back the move. The same goes for a photo that is open when its mask arrives. Pressing Ctrl+Z twice while photos are being moved takes back two actions, also when one of them still waits for the move. Undo and redo of locations, titles, keywords, ratings, flags and labels say how many photos were left out because they no longer exist."
+}

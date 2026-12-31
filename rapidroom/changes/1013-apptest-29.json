@@ -1,0 +1,13 @@
+{
+  "id": "apptest-29-fixes",
+  "title": "Pasting Styles and merging keywords wait for a rename or move of the photos",
+  "category": "fix",
+  "landed": "2026-12-25",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Styles pasted while the photos are being renamed or moved now also reach the photo that is open in the Editor; before, it could miss them or lose its list of Styles. Ctrl+Z takes back a paste that still waits, for the copied photo to be read or for a rename; before, it took back the step before the paste, and the paste came afterwards. Such a paste also reaches a photo that is renamed meanwhile. Merging, renaming or deleting a keyword waits for a running rename or move of its photos and follows a later one; before, an .rrdata file could appear again under the old name, the renamed photo kept the old keyword, or the rename failed. Undoing a keyword merge that missed some photos makes the other keyword public again, unless one of those photos may still have it from the merge. Some texts that stayed English are translated: \"Auto adjustments\" in the History, two headings of the Copy & Paste settings, and names and a message of the applied Styles. In the dialog for moving photos to date folders, the scroll bar no longer covers the ends of lines."
+}

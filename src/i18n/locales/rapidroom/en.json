@@ -309,7 +309,27 @@
     "masks": {
       "params": {
         "intensity": "Intensity",
-        "pressure": "Pressure"
+        "pressure": "Pressure",
+        "centerX": "Center X",
+        "centerY": "Center Y",
+        "radiusX": "Radius X",
+        "radiusY": "Radius Y",
+        "startX": "Start X",
+        "startY": "Start Y",
+        "endX": "End X",
+        "endY": "End Y",
+        "range": "Range",
+        "lines": "Lines",
+        "targetX": "Target X",
+        "targetY": "Target Y",
+        "minDepth": "Minimum Depth",
+        "maxDepth": "Maximum Depth",
+        "minFade": "Minimum Fade",
+        "maxFade": "Maximum Fade",
+        "visible": "Visible",
+        "invert": "Invert",
+        "name": "Name",
+        "whiteBalanceRelative": "White Balance Relative"
       },
       "polygon": {
         "drawHint": "Click to add points. Click the first point to close the shape. Backspace removes the last point.",
@@ -337,6 +357,7 @@
     "presets": {
       "applied": "Applied preset",
       "appliedFolder": "Applied",
+      "appliedStyles": "Applied Styles",
       "bakedIn": "baked in",
       "bakedInNotice": "Applied earlier, baked in. Removing keeps the edit.",
       "compatibleOnly": "Compatible only",
@@ -344,7 +365,10 @@
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
       "recentFolder": "Recently used",
+      "removeNumberedStyle": "Remove Style {{number}}: {{name}}",
+      "removeStyle": "Remove {{name}}",
       "search": "Search presets or groups",
+      "stylesNotSaved": "Could not save the applied Styles.",
       "tooltips": {
         "favorite": "Add to favorites",
         "unfavorite": "Remove from favorites"
@@ -375,6 +399,9 @@
       "windowTitle": "RapidRoom Viewer"
     },
     "changeSkippedLoading": "The photo is still opening, so nothing was changed. Try again once it has loaded.",
+    "copySkippedChanged": "The photo changed while its edits were being copied. Copy them again.",
+    "copyTooLong": "Copying took too long and was stopped. Copy and paste again.",
+    "stillCopying": "Still copying…",
     "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded.",
     "toasts": {
       "embeddedPreview": "RapidRoom couldn't decode this RAW file, so you're seeing and editing the camera's embedded JPEG preview. Expect lower quality and less editing headroom than a real RAW."
@@ -460,6 +487,7 @@
   "library": {
     "keywordListUnreadable": "The keyword list {{file}} can’t be read. Until it is repaired, keywords can’t be edited, exports get no keywords and .xmp files are not updated. Removing the file makes all private keywords public.",
     "keywordPhotosSkipped": "Photos that still have the old keyword “{{name}}”: {{photos}}. They could not be changed, or their drive is not connected. The old keyword keeps its settings. Connect the drive, then merge the old keyword into the new one, or delete it.",
+    "keywordUndoSkipped": "Photos that the undo for the keyword “{{name}}” did not change: {{photos}}. They could not be changed, or their drive is not connected.",
     "aiTaggingFolderUnreadable": "AI tagging couldn’t read a folder: {{error}}",
     "thumbnailCacheFailed": "Thumbnails can’t be saved: {{error}}",
     "settingsSaveFailed": "Settings can’t be saved: {{error}}",
@@ -646,6 +674,8 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} photo no longer exists)",
+        "leftOut_other": "{{message}} ({{count}} photos no longer exist)",
         "photosGone": "{{action}}: the photos were moved or deleted",
         "stuck": "Can’t be undone right now: {{action}}",
         "skip": "Skip this step",
@@ -663,8 +693,22 @@
     }
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Close anyway (unfinished files will be missing)",
+      "denoising": "Photos are still being denoised. Photos that are not finished will be missing if you close now. Close anyway?",
+      "exporting": "An export is still running. Files that are not finished will be missing if you close now. Close anyway?",
+      "title": "Files are not finished yet"
+    },
+    "unsavedClose": {
+      "closeAnyway": "Close anyway (unsaved edits will be lost)",
+      "failed": "Your latest photo edits could not be saved. Cancel to stay open and retry saving, or close anyway (unsaved edits will be lost).",
+      "saving": "Your latest photo edits are still saving and may not be saved if you close now. Close anyway?",
+      "title": "Unsaved edits"
+    },
     "copyPaste": {
+      "appliedStylesHint": "Styles bring all their settings, also from groups that are off.",
       "groups": {
+        "appliedStyles": "Styles and their Amounts",
         "defringe": "Defringe",
         "exposureToneMapper": "Exposure & Tone Mapper",
         "tone": "Tone"
@@ -914,16 +958,25 @@
     },
     "culling": {
       "done": "Done"
+    },
+    "hdr": {
+      "deghost": "Remove Ghosts",
+      "deghostOff": "Off",
+      "deghostLow": "Low",
+      "deghostMedium": "Medium",
+      "deghostHigh": "High",
+      "showGhosts": "Show Ghost Areas",
+      "showGhostsHint": "Red marks where moving things are taken from fewer photos."
     }
   },
   "permanentDelete": {
     "confirm": "Delete Permanently",
     "files": {
-      "local": "The system trash could not take {{items}} item(s): {{error}}\n\nDelete permanently? This can't be undone.",
-      "network": "This is on a network share without a trash ({{items}} item(s)). Delete permanently? This can't be undone."
+      "local": "The system trash could not take everything (items: {{items}}).\n\nDelete permanently? This can't be undone.",
+      "network": "This is on a network share without a trash (items: {{items}}). Delete permanently? This can't be undone."
     },
     "folder": {
-      "local": "The system trash could not take this folder: {{error}}\n\nDelete it permanently? This can't be undone.",
+      "local": "The system trash could not take this folder.\n\nDelete it permanently? This can't be undone.",
       "network": "This folder is on a network share without a trash. Delete permanently? This can't be undone."
     },
     "kept_one": "Kept {{count}} item that could not be moved to the trash.",
@@ -1196,6 +1249,33 @@
     "delete": "Delete snapshot",
     "steps": "Edit steps",
     "initial": "Initial state",
+    "labels": {
+      "adjustment": "Adjustment",
+      "cropCleared": "Crop cleared",
+      "addMask": "Add mask: {{name}}",
+      "deleteMask": "Delete mask: {{name}}",
+      "addPart": "add {{name}}",
+      "removePart": "remove component",
+      "maskArea": "mask area",
+      "on": "{{name}} on",
+      "off": "{{name}} off",
+      "more": "(+{{number}} more)",
+      "aiAuto": "AI: Auto adjustments",
+      "aiBackground": "AI: Background completion",
+      "aiReset": "AI: Reset adjustments",
+      "autoLensLibrary": "Auto lens correction (Library)",
+      "cameraExposureCompensation": "Camera Exposure Compensation",
+      "editedOutside": "Edited outside History",
+      "lightroomDevelop": "Lightroom: Develop",
+      "pasteSyncLibrary": "Paste / Sync (Library)",
+      "redoLibrary": "Redo (Library)",
+      "resetLibrary": "Reset (Library)",
+      "toolVisibility": "Tool Visibility",
+      "undoLibrary": "Undo (Library)",
+      "aiMasks": "AI: Masks: {{name}}",
+      "aiGenerateMap": "AI: Generate {{name}} map",
+      "aiGenerateMask": "AI: Generate {{name}} mask"
+    },
     "branch_one": "New edits replace {{count}} later step",
     "branch_other": "New edits replace {{count}} later steps",
     "compacted_one": "+{{count}} earlier step compacted",
@@ -1265,7 +1345,7 @@
   "dateMoves": {
     "action": "Move to the folder for its date…",
     "close": "Close",
-    "confirm": "Move Photos",
+    "confirm": "Move",
     "failed": "Could not move photos to their date folders: {{error}}",
     "foldersToCreate": "Folders that will be created:",
     "moved_one": "Moved {{count}} photo to its date folder.",

@@ -18,6 +18,10 @@ Original implementation by [Yojen](https://github.com/yojen7) with Codex. Layout
 
 The red overlay of a hidden mask or inpainting edit (issue #1037) is fixed with [Shiktary's one-line change](https://github.com/CyberTimon/RapidRAW/commit/2fb5562a5018745a2393327133ee238f7a895528), an upstream pull request that was still open.
 
+Folders with numbers in their names are sorted as numbers (issue #1039) with [Shiktary's change](https://github.com/CyberTimon/RapidRAW/commit/c5ebf7f33f0b4136430a05dce742b2cf037b7642), an upstream pull request that was still open.
+
+The Curves grid and reference lines on the light theme (issue #1041) use [WilliamGiorno's change](https://github.com/CyberTimon/RapidRAW/commit/aded5ad68be233c6829453b4d6d742c389cb7de6), an upstream pull request that was still open.
+
 ## Upstream
 
 - **[RapidRAW](https://github.com/CyberTimon/RapidRAW)** by Timon Käch ([@CyberTimon](https://github.com/CyberTimon)) and its contributors. This is the base of everything here.
@@ -30,6 +34,8 @@ The 2026-10-12 refresh retains baseline exposure and export metadata work by mar
 The 2026-10-15 daily refresh retains upstream contributions by Timon Käch, marclaliberte, cl1x, Max (waxm134) and Yojen in normal merge history. Per-tool visibility, capture-time timezone, auto-lens sidecar completion, headless exit codes, mask-drop insertion and layout-aware shortcuts are integrated while preserving RapidRoom additions. Conflict resolution and compatibility work is by yojen7 with Codex.
 
 Leaving Photoshop layers and colour profiles out of the metadata of exports is [8b43c52f](https://github.com/CyberTimon/RapidRAW/commit/8b43c52f7701c1daaf23a1de406fe1777c18cb57) by Timon Käch. RapidRoom keeps the IPTC block and adds the size check for JPEGs.
+
+The two corrected rotation signs in Guided Perspective are by [Branislav Mateáš](https://github.com/BranislavMateas), upstream PR `CyberTimon/RapidRAW#2648`, cherry-picked.
 
 The Original crop-ratio sentinel is adapted from [apweisskopf’s RapidRAW commit 2fb1ce0d](https://github.com/CyberTimon/RapidRAW/commit/2fb1ce0dccdba88de5923e41056928925615d3b4), with tooltip follow-up by CyberTimon. Yojen adapted it to RapidRoom’s Instagram crop, lens-aware reset and typed MCP paths.
 
@@ -353,3 +359,7 @@ The idea of dropping identifying camera/lens serial numbers (`BodySerialNumber`,
 ## Match Camera on portrait photos
 
 That Match Camera can compare a raw with its camera JPEG upside down (issue #1035) was found and first fixed by WeiSheiLindon in [WeiSheiLindon/LotusRaw@57c879764d](https://github.com/WeiSheiLindon/LotusRaw/commit/57c879764d13c7f7620dac956e895556e26bee36) (AGPL-3.0). The test scene is theirs. RapidRoom starts the search at the turn given by the raw's orientation instead of trying all four. Yojen with Claude Code.
+
+## Lock in raw decoding
+
+That raw decodes on rayon workers can end up waiting for their own lock (issue #1034) was found by fabian-co in [fabian-co/RapidRAW@f70d217e97](https://github.com/fabian-co/RapidRAW/commit/f70d217e9718e9131aa2b992f905666c1c536445) (AGPL-3.0). RapidRoom fixes it differently: the lock stays, and nothing under it waits for rayon. Yojen with Claude Code.

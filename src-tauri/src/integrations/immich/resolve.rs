@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use super::client::{Asset, ImmichClient, Stack};
+use super::rapidroom_capture_date;
 use super::registry::{self, AssetDetails, RemoteImage};
 
 #[derive(Debug, Clone)]
@@ -11,6 +12,7 @@ pub struct Resolved {
     pub path: PathBuf,
     pub image: RemoteImage,
     pub file_modified_at: Option<String>,
+    pub capture_exif: Option<HashMap<String, String>>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
@@ -191,6 +193,10 @@ pub async fn listing(
         resolved.push(Resolved {
             path,
             file_modified_at: source.file_modified_at.clone(),
+            capture_exif: rapidroom_capture_date::exif(
+                source.local_date_time.as_deref(),
+                source.file_created_at.as_deref(),
+            ),
             image: RemoteImage {
                 asset_id: source.id.clone(),
                 listed_asset_id: listed.id.clone(),

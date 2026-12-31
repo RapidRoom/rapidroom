@@ -71,6 +71,7 @@ describe('useEditorActions.handlePasteAdjustments', () => {
     expect(applied).toEqual([
       {
         paths: ['/photos/a.raw'],
+        dropsStyles: true,
         adjustments: expect.objectContaining({ exposure: 1, contrast: 20 }),
         batches: [{ id: expect.any(Number), undone: false }],
       },
@@ -188,6 +189,7 @@ describe('useEditorActions.handlePasteAdjustments', () => {
     expect(applied).toEqual([
       {
         paths: ['/photos/a.raw'],
+        dropsStyles: true,
         adjustments: { exposure: 1, baselineExposure: false, cameraExposureCompensation: false },
         batches: [{ id: expect.any(Number), undone: false }],
       },
@@ -216,6 +218,7 @@ describe('useEditorActions.handlePasteAdjustments', () => {
     expect(applied).toEqual([
       {
         paths: ['/photos/a.raw'],
+        dropsStyles: true,
         adjustments: { exposure: 1, baselineExposure: false, cameraExposureCompensation: false },
         batches: [{ id: expect.any(Number), undone: false }],
       },

@@ -329,7 +329,27 @@
     "masks": {
       "params": {
         "intensity": "Intensité",
-        "pressure": "Pression"
+        "pressure": "Pression",
+        "centerX": "Centre X",
+        "centerY": "Centre Y",
+        "radiusX": "Rayon X",
+        "radiusY": "Rayon Y",
+        "startX": "Début X",
+        "startY": "Début Y",
+        "endX": "Fin X",
+        "endY": "Fin Y",
+        "range": "Plage",
+        "lines": "Lignes",
+        "targetX": "Cible X",
+        "targetY": "Cible Y",
+        "minDepth": "Profondeur minimale",
+        "maxDepth": "Profondeur maximale",
+        "minFade": "Fondu minimal",
+        "maxFade": "Fondu maximal",
+        "visible": "Visible",
+        "invert": "Inverser",
+        "name": "Nom",
+        "whiteBalanceRelative": "Balance des blancs relative"
       },
       "polygon": {
         "drawHint": "Cliquez pour ajouter des sommets. Cliquez sur le premier sommet pour fermer la forme. Retour arrière supprime le dernier sommet.",
@@ -344,9 +364,6 @@
         "maskPropertiesTitle": "Options masque",
         "refineEdge": "Affiner le bord",
         "refineEdgeTooltip": "Ajuste le bord de tout le masque aux contours de la photo. 0 le désactive."
-      },
-      "brush": {
-        "smart": "Intelligent"
       }
     },
     "metadata": {
@@ -362,6 +379,7 @@
     "presets": {
       "applied": "Paramètre prédéfini appliqué",
       "appliedFolder": "Appliqués",
+      "appliedStyles": "Styles appliqués",
       "bakedIn": "intégré",
       "bakedInNotice": "Appliqué précédemment et intégré à la retouche. Le retirer conserve la retouche.",
       "compatibleOnly": "Compatibles uniquement",
@@ -369,7 +387,10 @@
       "lightroomXmp": "Exporter en XMP Lightroom…",
       "newXmp": "Enregistrer un nouveau paramètre prédéfini XMP (Ctrl+Maj+N)",
       "recentFolder": "Utilisés récemment",
+      "removeNumberedStyle": "Retirer le style {{number}} : {{name}}",
+      "removeStyle": "Retirer {{name}}",
       "search": "Rechercher préréglages ou groupes",
+      "stylesNotSaved": "Impossible d’enregistrer les styles appliqués.",
       "title": "Presets",
       "tooltips": {
         "favorite": "Ajouter aux favoris",
@@ -401,6 +422,9 @@
       "windowTitle": "Visionneuse RapidRoom"
     },
     "changeSkippedLoading": "La photo est encore en cours d'ouverture, rien n'a été modifié. Réessayez une fois qu'elle est chargée.",
+    "copySkippedChanged": "La photo a changé pendant la copie de ses réglages. Copiez-les à nouveau.",
+    "copyTooLong": "La copie a pris trop de temps et a été arrêtée. Copiez et collez à nouveau.",
+    "stillCopying": "Copie toujours en cours…",
     "pasteSkippedLoading": "Le collage n'a pas été appliqué à la photo encore en cours d'ouverture. Collez à nouveau une fois qu'elle est chargée.",
     "toasts": {
       "embeddedPreview": "RapidRoom n'a pas pu décoder ce fichier RAW : vous voyez et modifiez l'aperçu JPEG intégré de l'appareil. Attendez-vous à une qualité inférieure et à moins de latitude d'édition qu'avec un vrai RAW."
@@ -490,6 +514,33 @@
     "confirmDelete": "Supprimer cet instantané nommé ? L'état qu'il a enregistré sera retiré.",
     "delete": "Supprimer l'instantané",
     "initial": "État initial",
+    "labels": {
+      "addMask": "Masque ajouté : {{name}}",
+      "addPart": "ajout : {{name}}",
+      "adjustment": "Ajustement",
+      "cropCleared": "Recadrage supprimé",
+      "deleteMask": "Masque supprimé : {{name}}",
+      "maskArea": "zone du masque",
+      "more": "(+{{number}} autres)",
+      "off": "{{name}} : désactivé",
+      "on": "{{name}} : activé",
+      "removePart": "composant supprimé",
+      "aiAuto": "AI: Ajustements automatiques",
+      "aiBackground": "AI: Résultat ajouté",
+      "aiReset": "AI: Réinitialiser les ajustements",
+      "autoLensLibrary": "Correction automatique de l’objectif (Bibliothèque)",
+      "cameraExposureCompensation": "Compensation d’exposition de l’appareil",
+      "editedOutside": "Modifié hors de l’historique",
+      "lightroomDevelop": "Lightroom : Développement",
+      "pasteSyncLibrary": "Coller / Synchroniser (Bibliothèque)",
+      "redoLibrary": "Rétablir (Bibliothèque)",
+      "resetLibrary": "Réinitialiser les ajustements (Bibliothèque)",
+      "toolVisibility": "Visibilité des outils",
+      "undoLibrary": "Annuler (Bibliothèque)",
+      "aiMasks": "AI: Masques : {{name}}",
+      "aiGenerateMap": "AI: Générer la carte {{name}}",
+      "aiGenerateMask": "AI: Générer le masque {{name}}"
+    },
     "rename": "Renommer l'instantané",
     "save": "Enregistrer",
     "selectPhoto": "Ouvrez une photo dans l'éditeur pour voir son historique.",
@@ -522,6 +573,7 @@
   "library": {
     "keywordListUnreadable": "La liste de mots-clés {{file}} est illisible. Tant qu'elle n'est pas réparée, les mots-clés ne peuvent pas être modifiés, les exports n'en reçoivent aucun et les fichiers .xmp ne sont pas mis à jour. Supprimer ce fichier rend publics tous les mots-clés privés.",
     "keywordPhotosSkipped": "Photos qui ont encore l'ancien mot-clé « {{name}} » : {{photos}}. Elles n'ont pas pu être modifiées, ou leur lecteur n'est pas connecté. L'ancien mot-clé conserve ses paramètres. Connectez le lecteur, puis fusionnez l'ancien mot-clé avec le nouveau, ou supprimez-le.",
+    "keywordUndoSkipped": "Photos non modifiées par l'annulation pour le mot-clé « {{name}} » : {{photos}}. Elles n'ont pas pu être modifiées, ou leur lecteur n'est pas connecté.",
     "aiTaggingFolderUnreadable": "L’étiquetage IA n’a pas pu lire un dossier : {{error}}",
     "thumbnailCacheFailed": "Impossible d’enregistrer les miniatures : {{error}}",
     "settingsSaveFailed": "Impossible d’enregistrer les réglages : {{error}}",
@@ -726,6 +778,9 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} photo n'existe plus)",
+        "leftOut_many": "{{message}} ({{count}} photos n'existent plus)",
+        "leftOut_other": "{{message}} ({{count}} photos n'existent plus)",
         "photosGone": "{{action}} : les photos ont été déplacées ou supprimées",
         "stuck": "Impossible à annuler pour le moment : {{action}}",
         "skip": "Ignorer cette étape",
@@ -786,6 +841,18 @@
     "treatment": "Traitement"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Fermer quand même (les fichiers non terminés manqueront)",
+      "denoising": "Le débruitage des photos est encore en cours. Si vous fermez maintenant, les photos non terminées manqueront. Fermer quand même ?",
+      "exporting": "Une exportation est encore en cours. Si vous fermez maintenant, les fichiers non terminés manqueront. Fermer quand même ?",
+      "title": "Fichiers non terminés"
+    },
+    "unsavedClose": {
+      "closeAnyway": "Fermer quand même (retouches non enregistrées perdues)",
+      "failed": "Vos dernières retouches n'ont pas pu être enregistrées. Choisissez « Annuler » pour rester dans l'application et réessayer, ou fermez quand même (les retouches non enregistrées seront perdues).",
+      "saving": "Vos dernières retouches sont encore en cours d'enregistrement et risquent d'être perdues si vous fermez maintenant. Fermer quand même ?",
+      "title": "Retouches non enregistrées"
+    },
     "createPresetFromEdit": {
       "geometry": "Recadrage, transformation et correction de l’objectif",
       "loading": "Vérification des réglages par défaut de la photo…",
@@ -794,7 +861,9 @@
       "saveFailed": "Impossible d’enregistrer ce préréglage."
     },
     "copyPaste": {
+      "appliedStylesHint": "Les styles apportent tous leurs réglages, même ceux des groupes désactivés.",
       "groups": {
+        "appliedStyles": "Styles et leur quantité",
         "defringe": "Suppression des franges",
         "exposureToneMapper": "Exposition & Mappeur de tons",
         "tone": "Tonalité"
@@ -1039,16 +1108,25 @@
     },
     "culling": {
       "done": "Terminé"
+    },
+    "hdr": {
+      "deghost": "Supprimer les fantômes",
+      "deghostOff": "Désactivé",
+      "deghostLow": "Faible",
+      "deghostMedium": "Moyenne",
+      "deghostHigh": "Élevée",
+      "showGhosts": "Afficher les zones fantômes",
+      "showGhostsHint": "Le rouge indique où les éléments mobiles proviennent de moins de photos."
     }
   },
   "permanentDelete": {
     "confirm": "Supprimer définitivement",
     "files": {
-      "local": "La corbeille du système n'a pas pu recevoir {{items}} élément(s) : {{error}}\n\nSupprimer définitivement ? Cette action est irréversible.",
-      "network": "Ceci se trouve sur un partage réseau sans corbeille ({{items}} élément(s)). Supprimer définitivement ? Cette action est irréversible."
+      "local": "La corbeille du système n'a pas pu tout recevoir (éléments : {{items}}).\n\nSupprimer définitivement ? Cette action est irréversible.",
+      "network": "Ceci se trouve sur un partage réseau sans corbeille (éléments : {{items}}). Supprimer définitivement ? Cette action est irréversible."
     },
     "folder": {
-      "local": "La corbeille du système n'a pas pu recevoir ce dossier : {{error}}\n\nLe supprimer définitivement ? Cette action est irréversible.",
+      "local": "La corbeille du système n'a pas pu recevoir ce dossier.\n\nLe supprimer définitivement ? Cette action est irréversible.",
       "network": "Ce dossier se trouve sur un partage réseau sans corbeille. Le supprimer définitivement ? Cette action est irréversible."
     },
     "kept_many": "{{count}} éléments impossibles à déplacer dans la corbeille ont été conservés.",
@@ -1359,7 +1437,7 @@
   "dateMoves": {
     "action": "Déplacer dans le dossier de sa date…",
     "close": "Fermer",
-    "confirm": "Déplacer les photos",
+    "confirm": "Déplacer",
     "failed": "Impossible de déplacer les photos dans les dossiers de leur date : {{error}}",
     "foldersToCreate": "Dossiers qui seront créés :",
     "moved_one": "{{count}} photo déplacée dans le dossier de sa date.",

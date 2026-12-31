@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "rapidroom_tiff_header.rs"]
+mod tiff_header;
+
 pub fn parse_capture_offset(value: &str) -> Option<FixedOffset> {
     let value = clean_creation_datetime_str(value);
     if value == "Z" {
@@ -41,18 +44,30 @@ pub fn creation_datetime_with_offset(
         .unwrap_or_else(|| creation_datetime_to_utc(dt))
 }
 
-/// `read_exif` over any byte source: a TIFF is tried on growing prefixes
-/// before the whole file is read.
+/// `read_exif` over any byte source: a TIFF is tried on growing prefixes, and one
+/// with fields further into the file from a copy of its directories alone.
 pub fn read_exif_in<B: RawBytes + ?Sized>(file_bytes: &B) -> Option<Exif> {
+    const FIRST_PREFIX: u64 = 64 * 1024;
+    const LONGEST_PREFIX: u64 = 16 * 1024 * 1024;
     let exifreader = exif::Reader::new();
     if is_tiff(&file_bytes.range(0, file_bytes.len().min(4))?) {
-        let mut len = 64 * 1024;
-        while len < file_bytes.len() && len <= 16 * 1024 * 1024 {
-            if let Ok(exif) = exifreader.read_raw(file_bytes.range(0, len)?.into_owned()) {
-                return Some(exif);
-            }
+        let read_prefix = |len| {
+            exifreader
+                .read_raw(file_bytes.range(0, len)?.into_owned())
+                .ok()
+        };
+        let mut len = FIRST_PREFIX;
+        if let Some(exif) = read_prefix(len.min(file_bytes.len())) {
+            return Some(exif);
+        }
+        let (header, end) = tiff_header::copy_header(file_bytes)?;
+        if end > LONGEST_PREFIX {
+            return exifreader.read_raw(header).ok();
+        }
+        while len < end {
             len *= 4;
         }
+        return read_prefix(len.min(file_bytes.len()));
     }
     exifreader
         // Through a reader, so a JPEG, HEIF or non-TIFF raw on a network share is
@@ -310,9 +325,13 @@ pub fn tiff_rating<R: Read + Seek>(reader: &mut R, base: u64) -> Option<u8> {
     exif_rating
 }
 
-pub fn jpeg_rating<R: Read + Seek>(reader: &mut R, start: u64) -> Option<u8> {
+/// Hands the APP1 segments (EXIF, XMP) of a JPEG to `find` until it returns something.
+fn find_in_jpeg_app1<R: Read + Seek, T>(
+    reader: &mut R,
+    start: u64,
+    mut find: impl FnMut(&[u8]) -> Option<T>,
+) -> Option<T> {
     reader.seek(SeekFrom::Start(start)).ok()?;
-    let mut exif_rating = None;
     for _ in 0..MAX_JPEG_SEGMENTS {
         let mut marker = [0u8; 2];
         reader.read_exact(&mut marker).ok()?;
@@ -334,16 +353,37 @@ pub fn jpeg_rating<R: Read + Seek>(reader: &mut R, start: u64) -> Option<u8> {
         }
         let mut payload = vec![0; len];
         reader.read_exact(&mut payload).ok()?;
-        if let Some(packet) = payload.strip_prefix(b"http://ns.adobe.com/xap/1.0/\0")
-            && let Some(rating) = xmp_rating(packet)
-        {
-            return Some(rating);
-        }
-        if let Some(tiff) = payload.strip_prefix(b"Exif\0\0") {
-            exif_rating = exif_rating.or_else(|| tiff_rating(&mut Cursor::new(tiff), 0));
+        if let Some(found) = find(&payload) {
+            return Some(found);
         }
     }
-    exif_rating
+    None
+}
+
+fn xmp_packet(app1: &[u8]) -> Option<&[u8]> {
+    app1.strip_prefix(b"http://ns.adobe.com/xap/1.0/\0")
+}
+
+pub fn jpeg_rating<R: Read + Seek>(reader: &mut R, start: u64) -> Option<u8> {
+    let mut exif_rating = None;
+    find_in_jpeg_app1(reader, start, |app1| {
+        if let Some(tiff) = app1.strip_prefix(b"Exif\0\0") {
+            exif_rating = exif_rating.or_else(|| tiff_rating(&mut Cursor::new(tiff), 0));
+        }
+        xmp_packet(app1).and_then(xmp_rating)
+    })
+    .or(exif_rating)
+}
+
+/// The XMP inside a JPEG.
+fn jpeg_xmp<B: RawBytes + ?Sized>(file_bytes: &B) -> Option<String> {
+    if *file_bytes.range(0, 2)? != [0xff, 0xd8] {
+        return None;
+    }
+    let mut reader = crate::decode::rapidroom_image_loader::RawReader::new(file_bytes);
+    find_in_jpeg_app1(&mut reader, 2, |app1| {
+        String::from_utf8(xmp_packet(app1)?.to_vec()).ok()
+    })
 }
 
 pub fn bmff_rating<R: Read + Seek>(reader: &mut R) -> Option<u8> {
@@ -384,9 +424,15 @@ pub fn read_exposure_settings_in<B: RawBytes + ?Sized>(
         return file;
     };
     let formatted = read_exif_data_in(path, file_bytes);
+    // Versions up to 2.8 stored a raw's 0.4 s as "1/3 s": that is not an edit.
+    let rounded = file
+        .seconds
+        .filter(|seconds| (0.3..1.0).contains(seconds))
+        .map(|seconds| format!("1/{} s", (1.0 / seconds).round()));
     let edits: HashMap<String, String> = sidecar
         .into_iter()
         .filter(|(key, value)| formatted.get(key) != Some(value))
+        .filter(|(key, value)| key != "ExposureTime" || rounded.as_ref() != Some(value))
         .collect();
     ExposureSettings::from_map(&edits).or_else(|| Some(file))
 }
@@ -395,6 +441,22 @@ pub fn focal_length_35mm(exif: Exif) -> Option<f32> {
     let field = exif.get_field(exif::Tag::FocalLengthIn35mmFilm, In::PRIMARY)?;
     let value = field.value.get_uint(0)? as f32;
     (value > 0.0).then_some(value)
+}
+
+/// As cameras write it: 1/250, and from 0.3 s on in seconds (0.4, not 1/3).
+pub(super) fn exposure_time_text(num: u32, den: u32) -> String {
+    let seconds = if den == 0 {
+        0.0
+    } else {
+        num as f32 / den as f32
+    };
+    if num == 1 && den > 1 {
+        format!("1/{den} s")
+    } else if seconds > 0.0 && seconds < 0.3 {
+        format!("1/{} s", (1.0 / seconds).round())
+    } else {
+        format!("{seconds} s")
+    }
 }
 
 pub fn extract_metadata_in<B: RawBytes + ?Sized>(
@@ -409,20 +471,10 @@ pub fn extract_metadata_in<B: RawBytes + ?Sized>(
                     if let exif::Value::Rational(ref v) = field.value
                         && !v.is_empty()
                     {
-                        let r = &v[0];
-                        if r.num == 1 && r.denom > 1 {
-                            map.insert("ExposureTime".to_string(), format!("1/{} s", r.denom));
-                        } else {
-                            let val = r.num as f32 / r.denom as f32;
-                            if val < 1.0 && val > 0.0 {
-                                map.insert(
-                                    "ExposureTime".to_string(),
-                                    format!("1/{} s", (1.0 / val).round()),
-                                );
-                            } else {
-                                map.insert("ExposureTime".to_string(), format!("{} s", val));
-                            }
-                        }
+                        map.insert(
+                            "ExposureTime".to_string(),
+                            exposure_time_text(v[0].num, v[0].denom),
+                        );
                     }
                 }
                 exif::Tag::ShutterSpeedValue => {
@@ -652,16 +704,7 @@ pub fn extract_metadata_in<B: RawBytes + ?Sized>(
     }
 
     if let Some(r) = exif.exposure_time {
-        if r.n == 1 && r.d > 1 {
-            insert_if_present("ExposureTime", format!("1/{} s", r.d));
-        } else {
-            let val = fmt_rat(&r);
-            if val < 1.0 && val > 0.0 {
-                insert_if_present("ExposureTime", format!("1/{} s", (1.0 / val).round()));
-            } else {
-                insert_if_present("ExposureTime", format!("{} s", val));
-            }
-        }
+        insert_if_present("ExposureTime", exposure_time_text(r.n, r.d));
     }
 
     if let Some(r) = exif.shutter_speed_value {
@@ -1122,6 +1165,11 @@ pub fn read_exif_data_in<B: RawBytes + ?Sized>(
                         None => continue,
                     }
                 }
+                exif::Value::Rational(v)
+                    if field.tag == exif::Tag::ExposureTime && !v.is_empty() =>
+                {
+                    exposure_time_text(v[0].num, v[0].denom)
+                }
                 _ => field.display_value().with_unit(&exif).to_string(),
             };
             exif_data.insert(field.tag.to_string(), truncate_large_exif(&raw_val));
@@ -1131,6 +1179,11 @@ pub fn read_exif_data_in<B: RawBytes + ?Sized>(
         {
             exif_data.insert("LensModel".to_string(), lens);
         }
+    }
+    if !exif_data.contains_key("GPSLatitude")
+        && let Some(packet) = jpeg_xmp(file_bytes)
+    {
+        crate::metadata::rapidroom_location::fill_from_xmp(&mut exif_data, &packet);
     }
     complete(exif_data)
 }

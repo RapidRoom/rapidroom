@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter};
 use uuid::Uuid;
 
+use crate::adjustments::lens_correction::{LENS_NO_ZOOM_OUT_KEY, corrects_distortion};
 use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
 use crate::library::sidecars::parse_virtual_path;
 use crate::metadata::sidecar::{ImageMetadata, load_sidecar_unlocked, lock_sidecar};
@@ -205,6 +206,11 @@ fn validate_nesting(value: &Value, depth: usize) -> Result<(), String> {
 }
 
 impl HistoryDocument {
+    fn adjustments_mut(&mut self) -> impl Iterator<Item = &mut Value> {
+        let steps = self.steps.iter_mut().map(|step| &mut step.adjustments);
+        steps.chain(self.snapshots.iter_mut().map(|item| &mut item.adjustments))
+    }
+
     fn validate(&self, compacted: bool) -> Result<(), String> {
         if self.version != 1 {
             return Err("History version is not supported".into());
@@ -385,7 +391,7 @@ fn read_document(path: &Path) -> Result<Option<HistoryDocument>, String> {
     if bytes.len() > MAX_BYTES {
         return Err("History exceeds the 16 MiB read ceiling".into());
     }
-    let history: HistoryDocument = serde_json::from_slice(&bytes).map_err(|error| {
+    let mut history: HistoryDocument = serde_json::from_slice(&bytes).map_err(|error| {
         format!("History is unreadable or newer than this application: {error}")
     })?;
     history.validate(true)?;
@@ -398,13 +404,38 @@ fn read_document(path: &Path) -> Result<Option<HistoryDocument>, String> {
     {
         return Err("History has imported steps this version cannot edit yet".into());
     }
+    // Files from before this key: those steps and snapshots keep the lens framing they were made with.
+    set_missing_lens_scale(history.adjustments_mut(), true);
     Ok(Some(history))
 }
 
+/// Writes `lensNoZoomOut` out where lens distortion is corrected and the key is missing, so that a
+/// missing key in a file always means an edit from before it. A new version number for the file
+/// would not do: older apps refuse such a file.
+fn set_missing_lens_scale<'a>(edits: impl IntoIterator<Item = &'a mut Value>, no_zoom_out: bool) {
+    for adjustments in edits {
+        if corrects_distortion(adjustments) && adjustments.get(LENS_NO_ZOOM_OUT_KEY).is_none() {
+            adjustments[LENS_NO_ZOOM_OUT_KEY] = json!(no_zoom_out);
+        }
+    }
+}
+
 fn write_document(sidecar: &Path, history: &mut HistoryDocument) -> Result<(), String> {
+    set_missing_lens_scale(history.adjustments_mut(), false);
     let bytes = history.compact()?;
     crate::library::file_ops::write_file_atomic(&history_path(sidecar), &bytes)
         .map_err(|error| format!("Edit saved but history could not be updated: {error}"))
+}
+
+/// The current step is the photo's saved edit, so it is framed like that one. An older app can drop the
+/// key from both (Reset), and a version 2 sidecar without it has the wider crop.
+fn follow_sidecar_lens_scale(mut history: HistoryDocument, sidecar: &Path) -> HistoryDocument {
+    let root = load_sidecar_unlocked(sidecar).adjustments;
+    if corrects_distortion(&root) && root.get(LENS_NO_ZOOM_OUT_KEY).is_none() {
+        let index = history.current_index();
+        history.steps[index].adjustments[LENS_NO_ZOOM_OUT_KEY] = json!(false);
+    }
+    history
 }
 
 /// The saved history, also when its current step no longer equals the sidecar's root
@@ -412,7 +443,7 @@ fn write_document(sidecar: &Path, history: &mut HistoryDocument) -> Result<(), S
 pub(crate) fn read_history(sidecar: &Path) -> HistoryRead {
     match read_document(&history_path(sidecar)) {
         Ok(history) => HistoryRead {
-            history,
+            history: history.map(|history| follow_sidecar_lens_scale(history, sidecar)),
             warning: None,
             writable: true,
             batches: Vec::new(),
@@ -500,6 +531,59 @@ pub(crate) fn step_history_locked(
     append_history_locked(sidecar, before, after, label, Actor::User)
 }
 
+pub(crate) const AI_COMPLETION_LABEL: &str = "AI: Background completion";
+
+/// An AI mask that the Editor asked for and that is saved after its photo was closed. A save
+/// carries a finished AI result over to an empty mask of the same name, so Undo can't step from
+/// the finished mask back to the empty one. The step that added the empty mask therefore becomes
+/// this one, and Undo takes the mask away. The caller holds the sidecar lock.
+pub(crate) fn append_completion_locked(
+    sidecar: &Path,
+    before: &Value,
+    after: &Value,
+) -> Result<(), String> {
+    let mut from = before.clone();
+    if let Some(mut history) = read_document(&history_path(sidecar))? {
+        let at = history.current_index();
+        if at > 0 && history.steps[at - 1].actor != Actor::Imported {
+            let mut current = before.clone();
+            set_missing_lens_scale([&mut current, &mut after.clone()], false);
+            let earlier = &history.steps[at - 1];
+            // A step that also holds other edits keeps its name.
+            if history.current().adjustments == current
+                && changed_keys(&earlier.adjustments, &current) == ["masks"]
+                && finishes_an_added_mask(&earlier.adjustments, before, after)
+            {
+                from = earlier.adjustments.clone();
+                history.current_step_id = earlier.id;
+                history.steps.truncate(at);
+                write_document(sidecar, &mut history)?;
+            }
+        }
+    }
+    append_history_locked(sidecar, &from, after, AI_COMPLETION_LABEL, Actor::Assistant)
+}
+
+/// Whether the masks that got their AI result were all added after `earlier`.
+fn finishes_an_added_mask(earlier: &Value, before: &Value, after: &Value) -> bool {
+    fn sub_masks(adjustments: &Value) -> impl Iterator<Item = (&str, bool)> {
+        adjustments["masks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|mask| mask["subMasks"].as_array().into_iter().flatten())
+            .filter_map(|sub| {
+                let has_result = crate::ai::jobs::mask_data(&sub["parameters"]).is_some();
+                Some((sub["id"].as_str()?, has_result))
+            })
+    }
+    let finished: Vec<&str> = sub_masks(after)
+        .filter(|(id, has_result)| *has_result && sub_masks(before).any(|sub| sub == (*id, false)))
+        .map(|(id, _)| id)
+        .collect();
+    !finished.is_empty() && sub_masks(earlier).all(|(id, _)| !finished.contains(&id))
+}
+
 // A Style can change the stack without changing the rendered controls.
 pub(crate) fn append_style_history_locked(
     sidecar: &Path,
@@ -521,11 +605,13 @@ fn append_step_locked(
         return Ok(());
     }
     let timestamp = now_ms();
-    let before = if before.is_object() {
+    let mut before = if before.is_object() {
         before.clone()
     } else {
         json!({})
     };
+    let mut after = after.clone();
+    set_missing_lens_scale([&mut before, &mut after], false);
     let step = |label: &str, actor: Actor, from: &Value, to: &Value| HistoryStep {
         id: Uuid::new_v4(),
         label: bounded_label(label),
@@ -565,7 +651,7 @@ fn append_step_locked(
             }
         }
     };
-    let new_step = step(label, actor, &before, after);
+    let new_step = step(label, actor, &before, &after);
     history.current_step_id = new_step.id;
     history.steps.push(new_step);
     write_document(sidecar, &mut history)
@@ -621,7 +707,7 @@ pub(crate) fn record_ai_completion(app: &AppHandle, path: &str, before: &Value, 
         path,
         before,
         after,
-        "AI: Background completion",
+        AI_COMPLETION_LABEL,
         Actor::Assistant,
     );
 }
@@ -766,6 +852,104 @@ mod reference_checks {
     }
 
     #[test]
+    fn a_history_from_before_the_wider_lens_crop_keeps_its_steps_and_framing() {
+        let (_dir, path) = fixture();
+        let old = |exposure: f64| json!({"lensCorrectionMode":"auto","lensDistortionEnabled":true,"exposure":exposure});
+        let ids: Vec<_> = (0..3).map(|_| Uuid::new_v4()).collect();
+        let steps: Vec<_> = (0..3)
+            .map(|i| {
+                json!({"id":ids[i],"label":"Exposure","actor":"user","timestamp":1,"changedKeys":[],
+                    "adjustments":old(i as f64)})
+            })
+            .chain([
+                json!({"id":Uuid::new_v4(),"label":"Lens off","actor":"user","timestamp":1,
+                "changedKeys":[],"adjustments":{"lensDistortionEnabled":false}}),
+            ])
+            .collect();
+        let file = json!({"version":1,"currentStepId":ids[2],"compactedSteps":0,"steps":steps,
+            "snapshots":[{"id":Uuid::new_v4(),"name":"Print","createdAt":1,"adjustments":old(9.0)}]});
+        fs::write(
+            &path,
+            json!({"version":1,"rating":0,"adjustments":old(2.0)}).to_string(),
+        )
+        .unwrap();
+        fs::write(history_path(&path), file.to_string()).unwrap();
+
+        let read = read_history(&path).history.unwrap();
+        // Equal, so the Editor takes the steps over.
+        assert_eq!(
+            read.current().adjustments,
+            load_sidecar_unlocked(&path).adjustments
+        );
+        assert!(
+            read.steps[3]
+                .adjustments
+                .get(LENS_NO_ZOOM_OUT_KEY)
+                .is_none()
+        );
+
+        // The next save keeps them, and everything now says how it is framed.
+        let (_, warning) = update_recorded(&path, "Contrast", Actor::User, |metadata| {
+            metadata.adjustments["contrast"] = json!(5)
+        });
+        assert!(warning.is_none());
+        let saved: Value = serde_json::from_slice(&fs::read(history_path(&path)).unwrap()).unwrap();
+        let steps = saved["steps"].as_array().unwrap();
+        assert_eq!(steps.len(), 4);
+        for (step, id) in steps.iter().zip(&ids) {
+            assert_eq!(step["id"], json!(id));
+        }
+        for edit in steps.iter().chain(saved["snapshots"].as_array().unwrap()) {
+            assert_eq!(edit["adjustments"][LENS_NO_ZOOM_OUT_KEY], true);
+        }
+    }
+
+    /// An older app reset a photo of this version: neither file has the key then.
+    #[test]
+    fn a_reset_in_an_older_app_keeps_the_history() {
+        let (_dir, path) = fixture();
+        let edit = json!({"lensCorrectionMode":"auto","exposure":0});
+        let framed = json!({"lensCorrectionMode":"auto","exposure":1,"lensNoZoomOut":false});
+        let ids = [Uuid::new_v4(), Uuid::new_v4()];
+        let step = |id: Uuid, adjustments: &Value| {
+            json!({"id":id,"label":"Step","actor":"user","timestamp":1,"changedKeys":[],
+                "adjustments":adjustments})
+        };
+        let file = json!({"version":1,"currentStepId":ids[1],"compactedSteps":0,"snapshots":[],
+            "steps":[step(ids[0], &framed), step(ids[1], &edit)]});
+        let sidecar = json!({"version":2,"rating":0,"adjustments":edit});
+        fs::write(&path, sidecar.to_string()).unwrap();
+        fs::write(history_path(&path), file.to_string()).unwrap();
+
+        let read = read_history(&path).history.unwrap();
+        // What the Editor compares: a missing key in the sidecar reads as false there.
+        assert_eq!(read.current().adjustments[LENS_NO_ZOOM_OUT_KEY], false);
+        assert_eq!(read.steps[0].adjustments, framed);
+    }
+
+    /// A photo that is new to this version can have a sidecar without the key.
+    #[test]
+    fn a_new_photo_edited_in_the_library_keeps_the_wider_lens_crop_in_its_history() {
+        let (_dir, path) = fixture();
+        fs::write(
+            &path,
+            json!({"version":2,"rating":0,"adjustments":{"lensCorrectionMode":"auto"}}).to_string(),
+        )
+        .unwrap();
+        for contrast in [5, 6] {
+            let (_, warning) = update_recorded(&path, "Contrast", Actor::User, |metadata| {
+                metadata.adjustments["contrast"] = json!(contrast)
+            });
+            assert!(warning.is_none());
+        }
+        let history = read_history(&path).history.unwrap();
+        assert_eq!(history.steps.len(), 3);
+        for step in history.steps {
+            assert_eq!(step.adjustments[LENS_NO_ZOOM_OUT_KEY], false);
+        }
+    }
+
+    #[test]
     fn real_develop_sidecar_roundtrip_branch_snapshot_and_crash_recovery() {
         let (_dir, path) = fixture();
         let root: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
@@ -872,6 +1056,51 @@ mod reference_checks {
                 .iter()
                 .any(|step| step.adjustments == autosaved.adjustments)
         );
+    }
+
+    #[test]
+    fn a_late_ai_mask_replaces_the_step_that_added_it_empty() {
+        let (_dir, path) = fixture();
+        let masks = |data: Value| {
+            json!([{ "id": "m", "subMasks": [
+                { "id": "s", "type": "ai-sky", "parameters": { "maskDataBase64": data } }
+            ] }])
+        };
+        let save = |label: &str, key: &str, value: Value| {
+            update_recorded(&path, label, Actor::User, |metadata| {
+                metadata.adjustments[key] = value;
+            })
+            .0
+            .adjustments
+        };
+        let complete = |before: &Value| {
+            let mut after = before.clone();
+            after["masks"] = masks(json!("sky"));
+            update_sidecar_file_with(
+                &path,
+                |metadata| metadata.adjustments = after.clone(),
+                |_| append_completion_locked(&path, before, &after).unwrap(),
+            )
+            .unwrap();
+            let history = read_history(&path).history.unwrap();
+            assert_eq!(history.current().adjustments["masks"], after["masks"]);
+            history
+                .steps
+                .iter()
+                .map(|step| step.label.clone())
+                .collect::<Vec<_>>()
+        };
+        save("Exposure", "exposure", json!(0.5));
+        let added = save("Add mask: Mask 1", "masks", masks(Value::Null));
+        assert_eq!(
+            complete(&added),
+            ["Initial state", "Exposure", AI_COMPLETION_LABEL]
+        );
+
+        // With a step of the user's own in between, that step stays.
+        save("Add mask: Mask 1", "masks", masks(Value::Null));
+        let edited = save("Contrast", "contrast", json!(10));
+        assert_eq!(complete(&edited).len(), 6);
     }
 
     #[test]

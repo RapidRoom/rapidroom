@@ -519,6 +519,34 @@ fn earlier_edits_come_back_when_a_photo_got_a_name_that_was_free_by_then() {
     assert_eq!(shots.read(1)["adjustments"]["exposure"], 2.0);
 }
 
+#[test]
+fn earlier_edits_follow_photos_and_copies_when_their_folder_is_renamed() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("trip");
+    fs::create_dir_all(folder.join("day")).unwrap();
+    let source = folder.join("day/photo.jpg");
+    fs::write(&source, b"photo").unwrap();
+    let paths = ["", "?vc=a1b2c3"].map(|copy| format!("{}{copy}", source.display()));
+    let edits = json!({"version": 1, "adjustments": {"exposure": 1.0}});
+    for path in &paths {
+        fs::write(parse_virtual_path(path).1, edits.to_string()).unwrap();
+    }
+    let mut shots = Shots {
+        _dir: dir,
+        paths: paths.to_vec(),
+    };
+    shots.paste(940, json!({"exposure": 3.0}));
+    let named = folder.with_file_name("named");
+    crate::library::folders::rename_folder_on_disk(&folder.to_string_lossy(), "named").unwrap();
+    let new_place =
+        |path: &String| path.replace(&*folder.to_string_lossy(), &named.to_string_lossy());
+    shots.paths = shots.paths.iter().map(new_place).collect();
+    let undone = swap(940, true);
+    assert_eq!((undone.restored.len(), undone.skipped), (2, 0));
+    assert_eq!(shots.read(0)["adjustments"]["exposure"], 1.0);
+    assert_eq!(shots.read(1)["adjustments"]["exposure"], 1.0);
+}
+
 // Tethering applies its automatic preset through this path, to a photo without a sidecar.
 #[test]
 fn a_batch_applied_preset_is_named_in_the_history_and_can_be_undone() {
@@ -588,4 +616,103 @@ fn a_mask_that_a_late_ai_result_replaces_is_kept_also_after_a_rename() {
         assert_eq!(swap(id, true).restored.len(), 1, "renamed: {is_renamed}");
         assert_eq!(shots.read(0)["adjustments"], adjustments);
     }
+}
+
+/// Two folders with a photo of the same name; gives their paths.
+fn two_folders(from: Option<Value>, to: Option<Value>) -> (Shots, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut paths = Vec::new();
+    for (folder, sidecar) in [("from", from), ("to", to)] {
+        fs::create_dir(dir.path().join(folder)).unwrap();
+        let source = dir.path().join(folder).join("A.ARW");
+        fs::write(&source, b"photo").unwrap();
+        let path = source.to_string_lossy().to_string();
+        if let Some(document) = sidecar {
+            fs::write(parse_virtual_path(&path).1, document.to_string()).unwrap();
+        }
+        paths.push(path);
+    }
+    let receipts = dir.path().join("receipts");
+    (Shots { _dir: dir, paths }, receipts)
+}
+
+fn paste_on(path: &str, id: u64, adjustments: Value) {
+    in_batch(&[BatchMark { id, undone: false }], path, || {
+        apply_adjustments_to_path(
+            path,
+            &adjustments,
+            false,
+            &AppSettings::default(),
+            None,
+            &Default::default(),
+        )
+    })
+    .unwrap();
+}
+
+fn move_onto_the_same_photo_and_back(shots: &Shots, receipts: &Path) {
+    use crate::library::rapidroom_file_ops::{move_files_and_update_references, move_undo};
+    let sources = vec![shots.paths[0].clone()];
+    let to = Path::new(&shots.paths[1]).parent().unwrap();
+    let to = to.to_string_lossy();
+    let moved = move_undo::note_merged(&sources, &to, &[], || {
+        move_files_and_update_references(&sources, &to, receipts, |_| Ok(()))
+    })
+    .unwrap();
+    assert_eq!(moved.merged.len(), 1);
+    assert!(!Path::new(&shots.paths[0]).exists());
+    let photos: Vec<_> = moved.merged.into_values().collect();
+    let undone = move_undo::undo_merged(&photos, |_| Ok(())).unwrap();
+    assert_eq!(undone.error, None);
+}
+
+#[test]
+fn a_paste_on_the_photo_in_the_target_folder_can_be_taken_back_after_a_move_onto_it() {
+    let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
+    let edits = json!({"version": 1, "rating": 0, "adjustments": {"exposure": 1.0}});
+    let (shots, receipts) = two_folders(None, Some(edits));
+    paste_on(&shots.paths[1], 9981, json!({"exposure": 3.0}));
+    move_onto_the_same_photo_and_back(&shots, &receipts);
+    let undone = swap(9981, true);
+    assert_eq!((undone.restored.len(), undone.skipped), (1, 0));
+    assert_eq!(shots.read(1)["adjustments"]["exposure"], 1.0);
+}
+
+#[test]
+fn the_undo_of_a_move_does_not_mix_up_two_photos_with_the_same_edits() {
+    let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
+    let edits = json!({"version": 1, "rating": 0, "adjustments": {"exposure": 1.0}});
+    let (shots, receipts) = two_folders(None, Some(edits));
+    paste_on(&shots.paths[1], 9982, json!({"exposure": 3.0}));
+    fs::copy(shots.sidecar(1), shots.sidecar(0)).unwrap();
+    move_onto_the_same_photo_and_back(&shots, &receipts);
+    swap(9982, true);
+    assert_eq!(
+        [
+            shots.read(0)["adjustments"]["exposure"].clone(),
+            shots.read(1)["adjustments"]["exposure"].clone()
+        ],
+        [json!(3.0), json!(1.0)]
+    );
+}
+
+#[test]
+fn a_photo_that_had_the_name_of_a_deleted_one_for_a_while_keeps_its_edits() {
+    use crate::library::rapidroom_file_ops::move_files_on_disk;
+    let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
+    let edits = json!({"version": 1, "rating": 0, "adjustments": {"exposure": 1.0}});
+    let (shots, _) = two_folders(None, Some(edits));
+    paste_on(&shots.paths[1], 9983, json!({"exposure": 3.0}));
+    // The other photo is the one that the settings were copied from.
+    fs::rename(shots.sidecar(1), shots.sidecar(0)).unwrap();
+    fs::remove_file(&shots.paths[1]).unwrap();
+    let folder = |index: usize| {
+        let folder = Path::new(&shots.paths[index]).parent().unwrap();
+        folder.to_string_lossy().into_owned()
+    };
+    move_files_on_disk(&[shots.paths[0].clone()], &folder(1)).unwrap();
+    move_files_on_disk(&[shots.paths[1].clone()], &folder(0)).unwrap();
+    let undone = swap(9983, true);
+    assert_eq!(undone.restored, Vec::<String>::new());
+    assert_eq!(shots.read(0)["adjustments"]["exposure"], 3.0);
 }

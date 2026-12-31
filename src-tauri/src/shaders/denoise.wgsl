@@ -23,6 +23,7 @@ const HIST: u32 = 1024u;
 const FLOOR_BINS: u32 = 20u;
 const FLOOR_SUBS: u32 = 32u;
 const MIN_NOISE: f32 = 0.02;
+const NOISE_FREE: f32 = 2e-9;
 const ST: i32 = 16;
 const SIN: i32 = 22;
 const SH: i32 = 8;
@@ -540,7 +541,9 @@ fn dn_guided(@builtin(local_invocation_index) i: u32, @builtin(workgroup_id) g: 
             let q = vec2<i32>(x, yo);
             let v = chroma_load(t3, q, channel);
             let out = ab.x * textureLoad(t0, q, 0).r + ab.y;
-            textureStore(out_r32, q, vec4<f32>(mix(v, out, blend_of(amount_at(q)) * ab.z), 0.0, 0.0, 0.0));
+            // Without noise the slope is only rounding error, so keep the colour as it is.
+            let blend = select(0.0, blend_of(amount_at(q)) * ab.z, params.tune.z > NOISE_FREE);
+            textureStore(out_r32, q, vec4<f32>(mix(v, out, blend), 0.0, 0.0, 0.0));
         }
     }
 }

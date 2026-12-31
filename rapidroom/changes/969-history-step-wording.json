@@ -1,0 +1,13 @@
+{
+  "id": "969-history-step-wording",
+  "title": "Mask settings and library steps in History follow the app's language",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "History shows mask shape settings, library actions, imports and assistant step names in the app's language. Labels loaded from the history database are translated when drawn, so changing the language updates them immediately. Stored text and names typed by the user stay unchanged."
+}

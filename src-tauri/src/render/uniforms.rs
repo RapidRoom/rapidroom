@@ -7,6 +7,7 @@ use crate::render::color_space::{
     OutputTransform, TransferCurve, compression_uniform, srgb_decode, working_to_srgb,
 };
 use crate::render::options::RenderOptions;
+use crate::render::rapidroom_camera_hue::hue_matrix;
 use crate::render::rapidroom_mask_light::{has_own_light, mask_light};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat3, Vec2, Vec3};
@@ -74,6 +75,7 @@ pub struct MonochromeSettings {
 #[repr(C)]
 pub struct CameraMatchSettings {
     matrix: GpuMat3,
+    hue_matrix: GpuMat3,
     curve: [[f32; 4]; KNOTS / 4],
     pub enabled: u32,
     white_level: f32,
@@ -86,6 +88,7 @@ impl CameraMatchSettings {
         let knee = camera_match.hdr_knee();
         Self {
             matrix: mat3_to_gpu_mat3(Mat3::from_cols_array_2d(&camera_match.color(agx).matrix)),
+            hue_matrix: mat3_to_gpu_mat3(hue_matrix(camera_match)),
             curve: bytemuck::cast(camera_match.curve),
             enabled: 1,
             white_level: camera_match.white_level(),

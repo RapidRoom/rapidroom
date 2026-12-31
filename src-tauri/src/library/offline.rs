@@ -292,6 +292,7 @@ fn read_snapshot(directory: &Path, path: &str, recursive: bool) -> Option<Folder
     {
         return None;
     }
+    crate::library::listing::rapidroom_pending::fill_from_tags(&mut snapshot.images);
     snapshot.seen_at = seen.max(snapshot.captured_at);
     Some(snapshot)
 }
@@ -1893,6 +1894,10 @@ mod tests {
         let snapshot = read_snapshot(cache.path(), "/mnt/photos", true).unwrap();
         assert_eq!(snapshot.images.len(), 1);
         assert_eq!(snapshot.images[0].rating, 4);
+        let image = serde_json::to_value(&snapshot.images[0]).unwrap();
+        assert_eq!(image["label"], "red");
+        assert_eq!(image["keywords"], serde_json::json!([["Hawaii"]]));
+        assert_eq!(image["from_ai"], serde_json::json!([]));
     }
 
     #[test]

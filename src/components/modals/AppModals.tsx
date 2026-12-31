@@ -32,7 +32,8 @@ import { CopyPasteSettings } from '../../utils/adjustments';
 
 export interface AppModalsProps {
   handleImageSelect: (path: string) => void;
-  handleMergeSettingsChange: (settings: MergeSettings) => void;
+  handleMergeSettingsChange: (settings: MergeSettings) => Promise<void>;
+  handleCancelMergeSave: () => void;
   handleSaveMerge: () => Promise<string | null>;
   handleStartMerge: () => void;
   handleApplyDenoise: (
@@ -56,7 +57,7 @@ export interface AppModalsProps {
   handleStartImport: (settings: any) => Promise<void>;
   handleSetFlag: (flag: ImageFlag | null, paths?: string[], options?: { exact?: boolean }) => void;
   handleRate: (rating: number, paths?: string[], toggle?: boolean) => void;
-  executeDelete: (paths: string[], options: any) => Promise<void>;
+  executeDelete: (paths: string[], options?: { includeAssociated: boolean }) => Promise<void>;
   handleSaveCollage: (base64Data: string, firstPath: string) => Promise<string>;
   handleCreateAlbumItem: (name: string, type: 'album' | 'group') => Promise<void>;
   handleRenameAlbumItem: (newName: string) => Promise<void>;
@@ -176,6 +177,7 @@ export default function AppModals(props: AppModalsProps) {
       />
       <MergeModal
         loadingImageUrl={mergeThumbnail || null}
+        onCancelSave={props.handleCancelMergeSave}
         onClose={closeMergeModal}
         onOpenFile={(path: string) => props.handleImageSelect(path)}
         onSave={props.handleSaveMerge}

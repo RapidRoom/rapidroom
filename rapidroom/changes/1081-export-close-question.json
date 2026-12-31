@@ -1,0 +1,14 @@
+{
+  "id": "close-question-during-export",
+  "title": "Closing the window during an export asks first",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Closing while photos or a video are being exported asks first: Enter and Escape keep the app open, and it closes by itself once the export is done.",
+  "notes": "Also covers denoising several photos at once. If the export fails while the question is up, the question goes and the app stays open with the error. A cancelled export asks nothing. Any further close request while a question is up adds no second one. Not covered: saving a merge, imports, copying and moving files, exports started by an assistant."
+}

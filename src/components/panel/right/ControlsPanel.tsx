@@ -37,7 +37,7 @@ import { useUIStore } from '../../../store/useUIStore';
 import { buildAutoAdjustModeOptions, useEditorActions } from '../../../hooks/useEditorActions';
 import { useWaveformControls } from '../../../hooks/useWaveformControls';
 import { useShortcut } from '../../../hooks/useShortcuts';
-import i18n, { type ParseKeys } from 'i18next';
+import { type ParseKeys } from 'i18next';
 import { useClassicVariant } from '../../../hooks/rapidroom/useClassicLook';
 
 type AdjustmentSectionName = 'basic' | 'curves' | 'color' | 'details' | 'effects';
@@ -52,16 +52,12 @@ function AdjustmentSectionContent(props: {
   return <AdjustmentSection {...props} adjustments={adjustments} />;
 }
 
-// The English title fits beside full-size buttons in a wide window; longer ones never do.
-const headerButtonClass = () =>
-  i18n.language && !i18n.language.startsWith('en')
-    ? 'p-1.5 not-first:-ml-1 rounded-full'
-    : 'p-2 max-[1599px]:p-1.5 max-[1599px]:not-first:-ml-1 rounded-full';
+// Compact, so that the title keeps its room: PanelHeader cuts a title that does not fit.
+const headerButton = 'p-1.5 not-first:-ml-1 rounded-full';
 
 export default function Controls() {
   const classic = useClassicVariant() !== null;
   const { t } = useTranslation();
-  const headerButton = headerButtonClass();
   const analyticsShortcut = useShortcut('toggle_analytics');
   const { showContextMenu } = useContextMenu();
   const { isResizingWaveform, onToggleWaveform, setActiveWaveformChannel, handleWaveformResize } =

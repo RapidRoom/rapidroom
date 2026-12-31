@@ -407,11 +407,17 @@ pub(crate) fn map_adjustments(
         }
         _ => String::new(),
     };
-    if let Some(orientation) = target_orientation {
-        xmp = xmp.replacen("<rdf:Description ", &format!(
-            "<rdf:Description xmlns:tiff=\"http://ns.adobe.com/tiff/1.0/\" tiff:Orientation=\"{orientation}\"{dimensions} "
-        ), 1);
-    }
+    // Without a size the converter would read the whole photo for it.
+    let orientation = target_orientation
+        .map(|orientation| format!(" tiff:Orientation=\"{orientation}\""))
+        .unwrap_or_default();
+    xmp = xmp.replacen(
+        "<rdf:Description ",
+        &format!(
+            "<rdf:Description xmlns:tiff=\"http://ns.adobe.com/tiff/1.0/\"{orientation}{dimensions} "
+        ),
+        1,
+    );
     let preset = convert_xmp_sidecar_to_preset_for_image(&xmp, path)?;
     let mut unsupported = converted.unsupported;
     unsupported.extend(
@@ -449,6 +455,10 @@ pub(crate) fn map_adjustments(
             (Some(geometry), Some(map)) => insert_mirrored_geometry(map, geometry, cropped),
             _ => unsupported.push("orientationAndCrop".into()),
         }
+    }
+    // RapidRoom's own lens correction takes the place of Adobe's profile.
+    if adjustments.get("lensCorrectionMode").is_some() {
+        unsupported.retain(|item| item != "lensProfile");
     }
     if !row.copy_name.is_empty() {
         unsupported.push("virtualCopyName".into());
@@ -1092,6 +1102,23 @@ mod tests {
         for path in [raw.clone(), raw.with_extension("xmp"), library.path.clone()] {
             assert_eq!(fs::read(&path).unwrap(), before[&path].0);
         }
+    }
+
+    #[test]
+    fn a_lens_profile_that_becomes_lens_correction_is_not_reported() {
+        let _mode = CardMode::off();
+        let library = Library::new();
+        library.photo(
+            1,
+            "lens",
+            b"s = { LensProfileEnable = 1, LensProfileDistortionScale = 80, FutureScalar = 7 }",
+        );
+        let preview = library.prepare();
+        let photo = &preview.photos[0].preview;
+        assert_eq!(photo.adjustments["lensCorrectionMode"], "auto");
+        assert_eq!(photo.adjustments["lensDistortionAmount"], 80.0);
+        assert!(!photo.unsupported.contains(&"lensProfile".into()));
+        assert!(photo.unsupported.contains(&"FutureScalar".into()));
     }
 
     #[test]

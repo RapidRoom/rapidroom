@@ -11,7 +11,7 @@ use crate::decode::formats::{
 };
 use crate::metadata::sidecar::{
     ImageMetadata, Meta, get_primary_sidecar_path, has_sidecar, load_sidecar, try_load,
-    with_sidecar_lock,
+    update_sidecar, with_sidecar_lock,
 };
 use fields::Fields;
 pub(crate) use rapidroom::rapidroom_writer::mark_cleared;
@@ -436,6 +436,38 @@ fn reconcile(source_path: &Path, sidecar_path: &Path, explicit: bool) -> Reconci
         writer::enqueue(source_path, sidecar_path);
     }
     outcome
+}
+
+/// Takes over what another program changed in the `.xmp`, and what a `.rrdata` without ratings and
+/// keywords lacks, before the user's own edit.
+pub fn adopt_changes(source_path: &Path, sidecar_path: &Path) {
+    if crate::library::file_ops::is_card_read_only_path(source_path) {
+        return;
+    }
+    rapidroom_writer::take_in_outside_change(source_path, sidecar_path);
+    if !has_sidecar(sidecar_path) {
+        return;
+    }
+    let (Some(recorded), Ok(current)) = (
+        recorded_meta(source_path, sidecar_path),
+        try_load(sidecar_path),
+    ) else {
+        return;
+    };
+    let recorded = rapidroom_writer::without_cleared_values(source_path, &current, &recorded);
+    let mut seeded = current.meta.clone();
+    Fields::seed(&mut seeded, &recorded);
+    if seeded != current.meta
+        && let Err(e) = update_sidecar(sidecar_path, source_path, |metadata| {
+            seed(metadata, &recorded)
+        })
+    {
+        log::warn!(
+            "Failed to apply XMP changes to {}: {}",
+            sidecar_path.display(),
+            e
+        );
+    }
 }
 
 fn reconcile_file(source: &Path, sidecar: &Path, path: &Path, explicit: bool) -> Reconciled {

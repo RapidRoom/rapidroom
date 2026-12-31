@@ -84,6 +84,30 @@ describe('labelled editor history', () => {
     expect(describeHistoryChange(previous, next, 'assistant').label).toBe('AI: Face & neck: Exposure 0 → +0.4');
   });
 
+  it('names an AI result by what the user made, not by what it stores about itself', () => {
+    const mask = (type: string, parameters: Record<string, unknown>) => ({
+      ...INITIAL_ADJUSTMENTS,
+      masks: [
+        { id: 'm', name: 'Mask 1', adjustments: INITIAL_MASK_ADJUSTMENTS, subMasks: [{ id: 's', type, parameters }] },
+      ],
+    });
+    const label = (before: unknown, after: unknown) =>
+      describeHistoryChange(before as typeof INITIAL_ADJUSTMENTS, after as typeof INITIAL_ADJUSTMENTS, 'user').label;
+    const result = {
+      maskDataBase64: 'data',
+      aiSource: { model: 'x' },
+      anchor: { crop: null },
+      flipHorizontal: false,
+      flipVertical: false,
+      orientationSteps: 0,
+      rotation: 0,
+    };
+    expect(label(mask('ai-sky', { maskDataBase64: null }), mask('ai-sky', result))).toBe('Mask 1: AI selection');
+    // On a radial mask the rotation is the user's own setting.
+    expect(label(mask('radial', { rotation: 0 }), mask('radial', { rotation: 30 }))).toBe('Mask 1: Rotation 0 → +30');
+    expect(label(INITIAL_ADJUSTMENTS, { ...INITIAL_ADJUSTMENTS, aiPatches: [{ id: 'p' }] })).toBe('AI Patches');
+  });
+
   it('keeps a readable history menu inside narrow and bottom-edge viewports', () => {
     for (const viewport of [
       [1280, 800],

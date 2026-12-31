@@ -4,6 +4,7 @@ import { Invokes } from '../types/invokes';
 import { rememberAppliedStyleStack, hashPresetAdjustments } from '../utils/appliedPreset';
 import { changeStyleStack } from '../utils/styleStack';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
+import '../i18n';
 import { useEditorStore } from '../store/useEditorStore';
 import {
   debouncedSave,

@@ -1,0 +1,208 @@
+[
+  {
+    "file": "src-tauri/src/adjustments/develop_defaults.rs",
+    "issue": 1027,
+    "reason": "Same list in ours, one entry longer: it also sets the lens policy version.",
+    "lines": ["pub fn auto_lens_correction_adjustments() -> [(&'static str, Value); 5] {"]
+  },
+  {
+    "file": "src-tauri/src/decode/image_loader.rs",
+    "issue": 92,
+    "reason": "Ours calls the same load_shown and adds the camera crop to what it returns.",
+    "lines": ["let metadata = crate::metadata::xmp::load_shown(&source_path, &sidecar_path, false);"]
+  },
+  {
+    "file": "src-tauri/src/decode/raw_processing.rs",
+    "issue": 632,
+    "reason": "Ours has the same crash catch on the whole file; it gets the bytes by range for network shares.",
+    "lines": ["catch_unwind(AssertUnwindSafe(|| read(file_bytes, true)))"]
+  },
+  {
+    "file": "src-tauri/src/library/preset_converter.rs",
+    "issue": 133,
+    "reason": "Our converter skips As Shot presets too, without regard to letter case, and also converts absolute values.",
+    "lines": [
+      "let is_as_shot = attrs.get(\"WhiteBalance\").is_some_and(|v| v == \"As Shot\");",
+      "if !is_as_shot && let Some(adjusted_k) = get_attr_as_f64(&attrs, \"Temperature\") {",
+      "if !is_as_shot && let Some(tint_val) = get_attr_as_f64(&attrs, \"Tint\") {"
+    ]
+  },
+  {
+    "file": "src-tauri/src/library/sidecars.rs",
+    "issue": 877,
+    "reason": "Ours takes outside XMP changes into the source before the virtual copy is made, not into the primary file after.",
+    "lines": ["crate::metadata::xmp::adopt_changes(&source_path, &primary_sidecar_path);"]
+  },
+  {
+    "file": "src-tauri/src/masks/ai.rs",
+    "issue": 1027,
+    "reason": "Our mask cache decodes the map once and load_ai_map applies the same source warp; depth stays 16-bit.",
+    "lines": [
+      "fn decode_ai_map(params_value: &Value, data_url: &str) -> Option<(DynamicImage, Option<Remap>)> {",
+      "let map = image::load_from_memory(&decoded_bytes).ok()?;",
+      "let (map, remap) = decode_ai_map(params_value, data_url)?;",
+      "&map.into_luma8(),",
+      "let (map, remap) = decode_ai_map(params_value, &data_url)?;",
+      "let depth_map = Raster::from_data(w as usize, h as usize, 1, depth);",
+      "transform_depth_map(&depth_map, &tf, remap.as_ref(), mask_value)"
+    ]
+  },
+  {
+    "file": "src-tauri/src/merge/astro/mod.rs",
+    "issue": 1023,
+    "reason": "Ours adds the frames in a fixed order, so the same input always gives the same picture.",
+    "lines": [
+      "let state = context.app_handle.state::<AppState>();",
+      "let sensor = Mutex::new(None::<Raster>);",
+      "let loaded = load_frames(&loader, &paths, context, |image| {",
+      "let mut sensor = sensor.lock().unwrap();",
+      "let pass = |label: &str, add: &(dyn Fn(usize, &Raster) + Sync)| {",
+      "let finished = Mutex::new(0);",
+      "loader.load_all(&paths, |slot, path| {",
+      "let mut finished = finished.lock().unwrap();",
+      "context.report(format!(\"{label} ({finished}/{count})\"));",
+      "let estimate = Mutex::new(Estimate::new(canvas));",
+      "pass(\"Aligning the sky\", &|index, image| {",
+      "estimate.lock().unwrap().add(&self.stack, index, image)",
+      "let merge = Mutex::new(estimate.into_inner().unwrap().finish());",
+      "pass(\"Stacking the sky\", &|index, image| {",
+      "merge.lock().unwrap().add(&self.stack, index, image)",
+      "let sky = merge.into_inner().unwrap().finish();"
+    ]
+  },
+  {
+    "file": "src-tauri/src/merge/burst/mod.rs",
+    "issue": 1023,
+    "reason": "Ours adds the frames in a fixed order, so the same input always gives the same picture.",
+    "lines": [
+      "let loaded = load_frames(&loader, &paths, context, |_| ())?;",
+      "let merger = Mutex::new(Merger::new(base.width, base.height));",
+      "merger.lock().unwrap().add(&base, None);",
+      "let merged = denoiser.contribution(&model, image, &frames[index].placement, 1.0);",
+      "let (image, valid) = place("
+    ]
+  },
+  {
+    "file": "src-tauri/src/merge/mod.rs",
+    "issue": 581,
+    "reason": "Our save keeps the merge when saving fails and takes a destination folder; tests run without an app.",
+    "lines": [
+      "pub app_handle: &'a AppHandle,",
+      "app_handle: &app_handle,",
+      "let saved = session",
+      ".render(&settings, &context)",
+      ".and_then(|output| save_output(output, &context));",
+      "slot.lock().unwrap().get_or_insert(session);"
+    ]
+  },
+  {
+    "file": "src-tauri/src/merge/output.rs",
+    "issue": 581,
+    "reason": "save_output is split into prepare_output and publish_output, so a failed save can be tried again.",
+    "lines": ["pub fn save_output(output: MergeOutput, context: &MergeContext) -> Result<String, String> {"],
+    "names": ["save_output"]
+  },
+  {
+    "file": "src-tauri/src/metadata/export_metadata.rs",
+    "issue": 1027,
+    "reason": "Ours uses the same tag test but keeps the resolution tags.",
+    "lines": ["|| crate::metadata::tiff_metadata::is_structural_tag(tag.as_u16())"]
+  },
+  {
+    "file": "src-tauri/src/metadata/xmp/mod.rs",
+    "issue": 877,
+    "reason": "Our adopt_changes reads the .xmp only when it changed, and leaves cleared values and read-only cards alone.",
+    "lines": [
+      "reconcile(source_path, sidecar_path, true);",
+      "let Some(recorded) = recorded_meta(source_path, sidecar_path).filter(|_| sidecar_path.exists())",
+      "let current = load_sidecar(sidecar_path).meta;",
+      "let mut seeded = current.clone();"
+    ]
+  },
+  {
+    "file": "src-tauri/src/render/geometry.rs",
+    "issue": 1027,
+    "reason": "Ours has the same no-zoom-out switch, with a crop scale that takes the frame width and height.",
+    "lines": [
+      "model.compute_auto_crop_scale(model.has_lens_correction && !params.lens_no_zoom_out);",
+      "fn compute_auto_crop_scale(&self, can_zoom_out: bool) -> f32 {",
+      ".fold((half_diagonal / self.radial_peak).max(smallest), f64::max);"
+    ]
+  },
+  {
+    "file": "src-tauri/src/retouch/live.rs",
+    "issue": 1027,
+    "reason": "Ours averages according to how the patch stores its colors, not according to the photo under it.",
+    "lines": [
+      "fn averaged_pixels(placement: &Placement, (origin, size): Rect, linear: bool) -> RgbaImage {",
+      "let linear = space.pixels == Pixels::Linear;",
+      "op: Box::new(op.averaged(linear)),",
+      "Some(op.averaged(linear))",
+      "fn averaged(mut self, linear: bool) -> Self {",
+      "pixels: averaged_pixels(placement, (self.origin, self.size), linear),",
+      "placement.working as u32 as f32,"
+    ]
+  },
+  {
+    "file": "src/App.tsx",
+    "issue": 1027,
+    "reason": "The same hook result in ours, with more names in the list; cancelling a merge save is wired.",
+    "lines": [
+      "const { handleCancelMergeSave, handleMergeSettingsChange, handleSaveCollage, handleSaveMerge, handleStartMerge } ="
+    ]
+  },
+  {
+    "file": "src/components/modals/MergeModal.tsx",
+    "issue": 1027,
+    "reason": "Our HDR panel shows the same auto crop switch from its own place.",
+    "lines": ["{renderAutoCrop((draftSettings as HdrSettings).autoCrop)}"]
+  },
+  {
+    "file": "src/components/panel/editor/ImageCanvas.tsx",
+    "issue": 1027,
+    "reason": "Same component; ours also accepts a mask without a container.",
+    "lines": ["const PatchMarkerIcon = ({ type, containerId }: { type: Mask; containerId: string }) => {"]
+  },
+  {
+    "file": "src/components/panel/right/MetadataPanel.tsx",
+    "issue": 649,
+    "reason": "Our Location section shows the position, also the one from an .xmp.",
+    "lines": [
+      "alt?: number | string;",
+      "const { cameraGridSettings, lensSetting, cameraMakeModelSetting, exifGps, otherExifEntries } = useMemo(() => {",
+      "let exifGps: GPSData | undefined;",
+      "lat: latRef.toUpperCase() === 'S' ? -parsedLat : parsedLat,",
+      "lon: lonRef.toUpperCase() === 'W' ? -parsedLon : parsedLon,",
+      "alt: exif.GPSAltitude,",
+      "return { cameraGridSettings, lensSetting, cameraMakeModelSetting, exifGps, otherExifEntries };",
+      "const sidecarGps: GPSData | undefined = selectedImage?.metadata?.gps;",
+      "const gpsData = sidecarGps ? { ...exifGps, ...sidecarGps } : exifGps;",
+      "{gpsData && (gpsData.lat !== 0 || gpsData.lon !== 0) && (",
+      "{gpsData.alt != null && (",
+      "<MetadataItem label={t('editor.metadata.gps.altitude')} value={`${gpsData.alt} m`} />"
+    ]
+  },
+  {
+    "file": "src/hooks/useAiMasking.ts",
+    "issue": 679,
+    "reason": "Same flow in ours; a result goes to the open photo only once its saved edit is loaded.",
+    "lines": [
+      "return image?.path === path && image.isReady;",
+      "const { path } = target;",
+      "return { ...sm, parameters: { ...sm.parameters, ...result, anchor: geometryAnchor(adjustments) } };",
+      "const handleGenerateAiDepthMask = (subMaskId: string, parameters: any) =>"
+    ]
+  },
+  {
+    "file": "src/hooks/useEditorActions.ts",
+    "issue": 1027,
+    "reason": "Ours ignores unchanged edits with sameAdjustmentValue, except where a Style stack changes.",
+    "lines": ["if (isSameValue(newAdjustments, prev)) return state;"]
+  },
+  {
+    "file": "src/hooks/useProductivityActions.ts",
+    "issue": 581,
+    "reason": "Our save flow checks for cancelling in isCancelled and handles it there.",
+    "lines": ["if (!useUIStore.getState().mergeModalState.isCancellingSave) {"]
+  }
+]

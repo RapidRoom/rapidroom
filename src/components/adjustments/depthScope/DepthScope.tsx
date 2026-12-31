@@ -77,6 +77,7 @@ const WARP_KEYS = [
   'lensDistortionEnabled',
   'lensTcaEnabled',
   'lensVignetteEnabled',
+  'lensNoZoomOut',
   'guidedPerspective',
 ];
 

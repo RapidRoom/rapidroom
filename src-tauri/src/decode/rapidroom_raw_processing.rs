@@ -163,6 +163,7 @@ pub(super) fn develop_raw(
         raw_image.wb_coeffs,
         file_bytes,
     );
+    let sony_balance = restore_sony_white_balance(&mut raw_image, decoder.as_ref(), &source);
 
     let camera_to_working = CameraToWorking::new(&raw_image);
     let cfa_balance = camera_to_working
@@ -321,6 +322,10 @@ pub(super) fn develop_raw(
         (3, _) | (4, Some(_)) => {
             let uncalibrated_to_working = camera_to_working.is_none().then(srgb_to_working);
             map_crop(data, width, channels, crop, |p| {
+                let blown = sony_balance
+                    .as_ref()
+                    .map(|balance| balance.neutral_highlight(p));
+                let p = blown.as_ref().map_or(p, |p| &p[..]);
                 let camera = camera_to_working
                     .as_ref()
                     .map_or([p[0], p[1], p[2]], |camera_to_working| {
@@ -363,7 +368,8 @@ pub(super) fn as_shot_white_balance_from_raw(raw_image: &RawImage) -> Option<Whi
     // their sensor WB coefficients with unity; these are development gains, not
     // a camera neutral. Inverting the sensor matrices invents an extreme tint,
     // which the first relative edit clamps and turns the whole image magenta.
-    // Use the existing reference fallback until original sensor WB is available.
+    // restore_sony_white_balance puts the sensor WB back. Without it in the
+    // file, use the reference fallback.
     if raw_image.make.eq_ignore_ascii_case("SONY")
         && raw_image.cpp == 3
         && is_linear_raw_format(raw_image)
@@ -373,6 +379,84 @@ pub(super) fn as_shot_white_balance_from_raw(raw_image: &RawImage) -> Option<Whi
     }
 
     as_shot_color(raw_image).map(|(white_balance, _)| white_balance)
+}
+const SONY_WB_RGGB_LEVELS: u16 = 0x7313;
+const SONY_WB_CORRECTION: u16 = 0x7039;
+/// Sony's lossless M and S raws hold RGB the camera has already balanced, and
+/// rawler drops the gains. The raw IFD still lists the as-shot gains and, as a
+/// correction, how they differ from the ones in the samples (an ILCE-7CR set to
+/// 5600 K had applied its auto white balance). Put the as-shot gains back and
+/// scale the samples to sensor values, so that the file gets the light and the
+/// colour matrix an L raw of the same scene gets.
+pub(super) fn restore_sony_white_balance(
+    raw_image: &mut RawImage,
+    decoder: &dyn Decoder,
+    source: &RawSource,
+) -> Option<SonyBalance> {
+    if !raw_image.make.eq_ignore_ascii_case("SONY")
+        || raw_image.cpp != 3
+        || !is_linear_raw_format(raw_image)
+        || !wb_is_development_gain(raw_image)
+    {
+        return None;
+    }
+    let (levels, correction) = decoder
+        .ifd(source, &RawDecodeParams::default(), WellKnownIFD::Raw)
+        .ok()
+        .flatten()
+        .and_then(|ifd| {
+            let number = |tag: u16, index| {
+                let value = ifd.get_entry(tag)?.value.get_f32(index).ok().flatten();
+                value.filter(|v| v.is_finite() && *v > 0.0)
+            };
+            let level = |index| number(SONY_WB_RGGB_LEVELS, index);
+            let correction = |index| number(SONY_WB_CORRECTION, index).unwrap_or(1.0);
+            Some((
+                [level(0)?, level(1)?, level(2)?, level(3)?],
+                [correction(0), correction(1), correction(2)],
+            ))
+        })?;
+    Some(apply_sony_white_balance(raw_image, levels, correction))
+}
+pub(super) fn apply_sony_white_balance(
+    raw_image: &mut RawImage,
+    [r, g1, g2, b]: [f32; 4],
+    correction: [f32; 3],
+) -> SonyBalance {
+    let green = 0.5 * (g1 + g2);
+    let gains = [r / green, 1.0, b / green];
+    raw_image.wb_coeffs = [gains[0], gains[1], gains[2], f32::NAN];
+    // A white level raised by the applied gain divides it out of the samples.
+    let black = &raw_image.blacklevel.levels;
+    let applied: [f32; 3] = std::array::from_fn(|c| gains[c] / correction[c]);
+    for ((white, black), applied) in raw_image.whitelevel.0.iter_mut().zip(black).zip(applied) {
+        let black = black.as_f32();
+        *white = (black + (*white as f32 - black) * applied).round() as u32;
+    }
+    SonyBalance {
+        applied,
+        correction,
+    }
+}
+/// The balance the camera applied to the samples of a Sony M or S raw, and the
+/// as-shot one relative to it.
+pub(super) struct SonyBalance {
+    pub(super) applied: [f32; 3],
+    correction: [f32; 3],
+}
+impl SonyBalance {
+    /// The camera clips after its balance, so a blown area is stored neutral and
+    /// the correction would tint it. Leave the correction out where all three
+    /// channels are clipped, at the level of the brightest one: the light there
+    /// was at least that bright, and the area must not end up darker than its rim.
+    #[inline]
+    pub(super) fn neutral_highlight(&self, p: &[f32]) -> [f32; 3] {
+        let stored: [f32; 3] = std::array::from_fn(|c| p[c] * self.applied[c]);
+        let blown = smoothstep(1.0, 1.1, stored[0].min(stored[1]).min(stored[2]));
+        let [r, g, b] = self.correction;
+        let brightest = r.max(g).max(b);
+        std::array::from_fn(|c| p[c] * (1.0 + (brightest / self.correction[c] - 1.0) * blown))
+    }
 }
 pub(super) fn wb_is_development_gain(raw_image: &RawImage) -> bool {
     raw_image.wb_coeffs[..3] == [1.0; 3]

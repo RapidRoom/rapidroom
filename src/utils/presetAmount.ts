@@ -1,5 +1,6 @@
 import {
   buildParametricCurvePoints,
+  CROP_GEOMETRY_KEYS,
   type Adjustments,
   type Curves,
   type NestedLookCurve,
@@ -8,6 +9,7 @@ import {
 import type { Preset } from '../types/editor';
 import schema from '../../rapidroom/adjustment-schema.json';
 import { normalizeLensPolicyVersion } from './lensPolicyVersion';
+import { mixWhiteBalance, type WhiteBalance } from './whiteBalance';
 
 const parameters: Record<
   string,
@@ -137,6 +139,7 @@ export function mixAdjustments(
   preset: Partial<Adjustments>,
   amount: number,
   before: Adjustments,
+  asShot?: WhiteBalance | null,
 ): Partial<Adjustments> {
   const fraction = Math.max(0, Math.min(200, Number.isFinite(amount) ? amount : 100)) / 100;
   if (fraction === 0) return before;
@@ -189,6 +192,12 @@ export function mixAdjustments(
     before.curveMode === 'parametric' || hasRetainedLook ? (before.pointCurves ?? before.curves) : before.curves;
   const baseline = imported ? { ...before, pointCurves: pointSource } : before;
   const result = blend(preset, baseline, '') as Partial<Adjustments>;
+  // A part of a crop or of a rotation is another crop, not a weaker one.
+  for (const key of CROP_GEOMETRY_KEYS) if (key in preset) Object.assign(result, { [key]: preset[key] });
+  const startWhiteBalance = before.whiteBalance ?? asShot;
+  if (preset.whiteBalance && startWhiteBalance)
+    result.whiteBalance = mixWhiteBalance(startWhiteBalance, preset.whiteBalance, fraction);
+  if (preset.lutPath) result.lutIntensity = Math.min(100, (preset.lutIntensity ?? 100) * fraction);
   if (imported && preset.curveMode === 'parametric' && preset.parametricCurve && result.parametricCurve) {
     const pointCurves = preset.pointCurves ? (result.pointCurves ?? pointSource) : pointSource;
     result.pointCurves = pointCurves;
@@ -214,8 +223,9 @@ export function mixPresetAdjustments(
   amount: number,
   before: Adjustments,
   imageSize: { width: number; height: number } | null,
+  asShot?: WhiteBalance | null,
 ): Partial<Adjustments> {
-  const mixed = mixAdjustments(preset.adjustments, amount, before);
+  const mixed = mixAdjustments(preset.adjustments, amount, before, asShot);
   if (mixed === before || preset.presetType !== 'style' || !preset.adjustments.masks?.length) return mixed;
   const fraction = Math.max(0, Math.min(200, Number.isFinite(amount) ? amount : 100)) / 100;
   const ids = new Set((before.masks ?? []).flatMap((mask) => [mask.id, ...mask.subMasks.map((subMask) => subMask.id)]));

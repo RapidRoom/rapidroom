@@ -11,6 +11,8 @@
     "core:window:allow-minimize",
     "core:window:allow-close",
     "core:window:allow-destroy",
+    "core:window:allow-unminimize",
+    "core:window:allow-set-focus",
     "core:window:allow-toggle-maximize",
     "process:default",
     "os:allow-os-type",

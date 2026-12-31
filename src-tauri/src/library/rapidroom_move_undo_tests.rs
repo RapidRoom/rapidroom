@@ -144,3 +144,38 @@ fn an_undo_that_waits_for_a_move_keeps_no_folder_from_it() {
     });
     assert!(f.files().contains_key("from/A.ARW"));
 }
+
+#[test]
+fn a_paste_can_be_taken_back_when_ai_masks_came_in_after_a_move() {
+    use crate::library::rapidroom_batch_undo::{BatchMark, follow_ai_result, in_batch, marks_of};
+    use crate::metadata::sidecar::update_sidecar_file;
+    use serde_json::{Value, json};
+    let f = Folders::new(&[("from/A.ARW", "photo A"), ("to/A.ARW", "photo A")]);
+    let read = |path: &str| -> Value {
+        let sidecar = f.dir.path().join(format!("{path}.rrdata"));
+        serde_json::from_slice(&fs::read(sidecar).unwrap()).unwrap()
+    };
+    let write = |path: &str, key: &str| {
+        let sidecar = f.dir.path().join(format!("{path}.rrdata"));
+        update_sidecar_file(&sidecar, |m| m.adjustments[key] = json!(1)).unwrap();
+    };
+    let finish_mask = |path: &str, key: &str| {
+        let before = read(path)["adjustments"].clone();
+        write(path, key);
+        follow_ai_result(&f.path(path), &before, &read(path)["adjustments"]);
+        marks_of(&f.path(path)).len()
+    };
+    fs::write(
+        f.dir.path().join("from/A.ARW.rrdata"),
+        json!({"version": 1, "rating": 0, "adjustments": {"contrast": 2}}).to_string(),
+    )
+    .unwrap();
+    let mark: BatchMark = serde_json::from_value(json!({"id": 9881, "undone": false})).unwrap();
+    in_batch(&[mark], &f.path("from/A.ARW"), || {
+        write("from/A.ARW", "exposure")
+    });
+    let moved = f.move_photos(&["A.ARW"], &[]);
+    assert_eq!(finish_mask("to/A.ARW", "mask"), 1);
+    assert_eq!(undo(moved).0.error, None);
+    assert_eq!(finish_mask("from/A.ARW", "late mask"), 1);
+}

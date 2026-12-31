@@ -278,6 +278,10 @@ fn decode_base_image(
         ) {
             Ok(image) => {
                 record_embedded_preview(false);
+                if match_camera && !as_shot::has_camera_match(path_for_ext_check) {
+                    let camera_match = crate::decode::raw_processing::read_camera_match(bytes);
+                    as_shot::record_camera_match(path_for_ext_check, bytes, camera_match);
+                }
                 return Ok((image, None));
             }
             Err(e) => log::warn!(
@@ -1351,8 +1355,10 @@ pub async fn load_image(
 
     crate::integrations::immich::ensure_local(&app_handle, &source_path).await?;
 
-    let metadata: ImageMetadata =
-        crate::metadata::sidecar::load_sidecar_with_camera_crop(&sidecar_path, &source_path);
+    let metadata = crate::metadata::sidecar::with_camera_crop(
+        crate::metadata::xmp::load_shown(&source_path, &sidecar_path, false),
+        &source_path,
+    );
 
     // #672: decode with the alignment this photo's recipe asks for.
     let settings = lateral_ca::editor_settings(

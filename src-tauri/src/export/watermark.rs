@@ -1,4 +1,5 @@
 use crate::export::geometry::parse_hex_color;
+use crate::export::rapidroom_watermark_profile::{LogoProfile, open_logo};
 use crate::export::settings::{TextWatermark, WatermarkAlign, WatermarkSettings, WatermarkSource};
 use crate::render::color_space::OutputColorSpace;
 use crate::render::text::TextBlock;
@@ -69,18 +70,15 @@ impl SourceKey {
 }
 
 enum Watermark {
-    Image(DynamicImage),
+    Image(DynamicImage, Option<LogoProfile>),
     Text { block: TextBlock, color: [u8; 3] },
 }
 
 impl Watermark {
     fn load(source: &WatermarkSource) -> Result<Self, String> {
         match source {
-            WatermarkSource::Image { path } => image::ImageReader::open(path)
-                .and_then(|reader| reader.with_guessed_format())
-                .map_err(|e| e.to_string())
-                .and_then(|reader| reader.decode().map_err(|e| e.to_string()))
-                .map(Self::Image)
+            WatermarkSource::Image { path } => open_logo(path)
+                .map(|(image, profile)| Self::Image(image, profile))
                 .map_err(|e| format!("Failed to open watermark image: {}", e)),
             WatermarkSource::Text(text) => Ok(Self::Text {
                 block: TextBlock::layout(&text.text, text.font.as_deref(), text.weight)?,
@@ -91,30 +89,48 @@ impl Watermark {
 
     fn dimensions(&self) -> (u32, u32) {
         match self {
-            Self::Image(image) => image.dimensions(),
+            Self::Image(image, _) => image.dimensions(),
             Self::Text { block, .. } => (block.width, block.height),
         }
     }
 
     fn scaled(&self, width: u32, height: u32) -> DynamicImage {
         match self {
-            Self::Image(image) => image.resize_exact(width, height, imageops::FilterType::Lanczos3),
+            Self::Image(image, _) => {
+                image.resize_exact(width, height, imageops::FilterType::Lanczos3)
+            }
             Self::Text { block, color } => {
                 DynamicImage::ImageRgba32F(block.render(width, height, *color))
             }
         }
     }
 
+    /// `scaled` in the colours of an export.
+    fn in_color_space(&self, scaled: DynamicImage, color_space: OutputColorSpace) -> DynamicImage {
+        if let Self::Image(_, Some(profile)) = self {
+            match profile.convert(&scaled, color_space) {
+                Ok(converted) => return converted,
+                Err(e) => log::warn!("The colour profile of the watermark was not used: {e}"),
+            }
+        }
+        in_color_space(scaled, color_space)
+    }
+
     fn preview(&self) -> RgbaImage {
+        let in_srgb = |image| {
+            self.in_color_space(image, OutputColorSpace::Srgb)
+                .to_rgba8()
+        };
         match self {
-            Self::Image(image) if image.width().max(image.height()) > PREVIEW_MAX_SIZE => image
-                .resize(
+            Self::Image(image, _) if image.width().max(image.height()) > PREVIEW_MAX_SIZE => {
+                in_srgb(image.resize(
                     PREVIEW_MAX_SIZE,
                     PREVIEW_MAX_SIZE,
                     imageops::FilterType::Triangle,
-                )
-                .to_rgba8(),
-            Self::Image(image) => image.to_rgba8(),
+                ))
+            }
+            Self::Image(image, Some(_)) => in_srgb(image.clone()),
+            Self::Image(image, None) => image.to_rgba8(),
             Self::Text { block, color } => {
                 let (width, height) = block.fit(TEXT_PREVIEW_SIZE);
                 DynamicImage::ImageRgba32F(block.render(width, height, *color)).to_rgba8()
@@ -215,7 +231,7 @@ fn in_color_space(watermark: DynamicImage, color_space: OutputColorSpace) -> Dyn
 }
 
 fn prepare_watermark(watermark: &Watermark, key: PreparedKey) -> PreparedWatermark {
-    let scaled = in_color_space(watermark.scaled(key.width, key.height), key.color_space);
+    let scaled = watermark.in_color_space(watermark.scaled(key.width, key.height), key.color_space);
     match key.depth {
         SampleDepth::Eight => {
             let mut rgba = scaled.to_rgba8();
@@ -346,3 +362,7 @@ pub async fn load_watermark_preview(
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[cfg(test)]
+#[path = "rapidroom_watermark_profile_tests.rs"]
+mod profile_tests;

@@ -29,6 +29,8 @@ struct Entry {
     areas: HashSet<Area>,
     /// Gives photos other names, so names chosen before it can mean other photos after it.
     renames: bool,
+    /// The folders that it takes photos from and to.
+    moving: HashSet<PathBuf>,
 }
 
 impl Entry {
@@ -109,6 +111,32 @@ fn real_path(path: &Path) -> PathBuf {
 #[derive(Debug)]
 pub struct FileAction(u64);
 
+impl FileAction {
+    /// For an action that gives these photos other names or folders, see `moving_folders`.
+    pub fn moving<P: AsRef<Path>>(self, photos: &[P]) -> Self {
+        let folder_of = |photo: &P| {
+            let photo = photo.as_ref().to_string_lossy();
+            let path = crate::library::sidecars::parse_virtual_path(&photo).0;
+            path.parent().map(Path::to_path_buf)
+        };
+        let folders: Vec<PathBuf> = photos.iter().filter_map(folder_of).collect();
+        let mut queue = queue();
+        let mut entries = queue.entries.iter_mut();
+        if let Some(entry) = entries.find(|entry| entry.id == self.0) {
+            entry.moving.extend(folders);
+        }
+        drop(queue);
+        self
+    }
+}
+
+/// Where photos are being renamed or moved right now. The index can miss them, or not know their values.
+pub fn moving_folders() -> HashSet<PathBuf> {
+    let queue = queue();
+    let moving = queue.entries.iter().flat_map(|entry| &entry.moving);
+    moving.cloned().collect()
+}
+
 impl Drop for FileAction {
     fn drop(&mut self) {
         queue().entries.retain(|entry| entry.id != self.0);
@@ -130,7 +158,7 @@ pub fn begin<P: AsRef<Path>>(targets: &[P]) -> Result<FileAction, String> {
 
 /// `begin` for an action that gives photos other names.
 pub fn begin_rename<P: AsRef<Path>>(targets: &[P]) -> Result<FileAction, String> {
-    begin_settled(targets, true).map(|(action, _)| action)
+    begin_settled(targets, true).map(|(action, _)| action.moving(targets))
 }
 
 /// `begin` for an action that takes photos away. Refuses if it had to wait for a rename: the names
@@ -149,7 +177,8 @@ pub fn begin_photo_move(photos: &[String], destination: &Path) -> Result<FileAct
         .collect();
     let files_in = |folder| Area::Files(real_path(folder));
     let areas = || folders.into_iter().map(files_in).collect();
-    unless_renamed(begin_areas(areas, photos, false)?)
+    let action = unless_renamed(begin_areas(areas, photos, false)?)?;
+    Ok(action.moving(photos).moving(&[destination.join("photo")]))
 }
 
 fn unless_renamed((action, renamed): (FileAction, bool)) -> Result<FileAction, String> {
@@ -186,6 +215,13 @@ pub fn begin_photo(source: &Path, destination: &Path) -> Result<FileAction, Stri
     begin_within(None, &[source, destination], false).map(|(action, _)| action)
 }
 
+/// For a job that needs the names of the photos in these folders: no rename or move changes them until
+/// this is dropped.
+pub fn begin_in(folders: &HashSet<PathBuf>) -> Result<FileAction, String> {
+    let areas = folders.iter().map(|folder| Area::Files(real_path(folder)));
+    wait_for(Some(WAIT), areas.collect(), false).map(|(action, _)| action)
+}
+
 /// The action, and whether a rename came before it.
 fn begin_within<P: AsRef<Path>>(
     timeout: Option<Duration>,
@@ -204,7 +240,12 @@ fn wait_for(
     let mut queue = queue();
     let id = queue.next;
     queue.next += 1;
-    queue.entries.push(Entry { id, areas, renames });
+    queue.entries.push(Entry {
+        id,
+        areas,
+        renames,
+        moving: HashSet::new(),
+    });
     let renamed = queue.before(id).any(|older| older.renames);
     let blocked = |queue: &mut Queue| queue.before(id).next().is_some();
     let (queue, timed_out) = match timeout {

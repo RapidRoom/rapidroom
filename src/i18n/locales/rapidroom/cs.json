@@ -334,7 +334,27 @@
     "masks": {
       "params": {
         "intensity": "Intenzita",
-        "pressure": "Přítlak"
+        "pressure": "Přítlak",
+        "centerX": "Střed X",
+        "centerY": "Střed Y",
+        "radiusX": "Poloměr X",
+        "radiusY": "Poloměr Y",
+        "startX": "Začátek X",
+        "startY": "Začátek Y",
+        "endX": "Konec X",
+        "endY": "Konec Y",
+        "range": "Rozsah",
+        "lines": "Čáry",
+        "targetX": "Cíl X",
+        "targetY": "Cíl Y",
+        "minDepth": "Minimální hloubka",
+        "maxDepth": "Maximální hloubka",
+        "minFade": "Minimální přechod",
+        "maxFade": "Maximální přechod",
+        "visible": "Viditelné",
+        "invert": "Invertovat",
+        "name": "Název",
+        "whiteBalanceRelative": "Relativní vyvážení bílé"
       },
       "polygon": {
         "drawHint": "Kliknutím přidáte vrcholy. Kliknutím na první vrchol tvar uzavřete. Backspace odstraní poslední vrchol.",
@@ -362,6 +382,7 @@
     "presets": {
       "applied": "Použitá předvolba",
       "appliedFolder": "Použité",
+      "appliedStyles": "Použité styly",
       "bakedIn": "pevně začleněno",
       "bakedInNotice": "Použito dříve a pevně začleněno do úprav. Odebrání zachová úpravy.",
       "compatibleOnly": "Pouze kompatibilní",
@@ -369,17 +390,17 @@
       "lightroomXmp": "Exportovat XMP pro Lightroom…",
       "newXmp": "Uložit novou předvolbu XMP (Ctrl+Shift+N)",
       "recentFolder": "Nedávno použité",
+      "removeNumberedStyle": "Odebrat styl {{number}}: {{name}}",
+      "removeStyle": "Odebrat {{name}}",
       "search": "Hledat předvolby nebo skupiny",
+      "stylesNotSaved": "Použité styly se nepodařilo uložit.",
       "title": "Presety",
       "tooltips": {
         "favorite": "Přidat do oblíbených",
         "unfavorite": "Odebrat z oblíbených"
       },
       "xmpExportLimited": "XMP uloženo. Tato nastavení zůstávají zachována pouze pro RapidRoom: {{keys}}. V Lightroomu se vzhled může lišit.",
-      "xmpSaved": "Předvolba XMP uložena",
-      "types": {
-        "preset": "Předvolba"
-      }
+      "xmpSaved": "Předvolba XMP uložena"
     },
     "referenceView": {
       "chooseHint": "Kliknutím na fotku ve filmovém pásu ji použijete jako referenci.",
@@ -404,6 +425,9 @@
       "windowTitle": "Prohlížeč RapidRoom"
     },
     "changeSkippedLoading": "Fotka se ještě otevírá, takže se nic nezměnilo. Až se načte, zkuste to znovu.",
+    "copySkippedChanged": "Fotka se během kopírování úprav změnila. Zkopírujte je znovu.",
+    "copyTooLong": "Kopírování trvalo příliš dlouho a bylo zastaveno. Zkopírujte a vložte znovu.",
+    "stillCopying": "Stále se kopíruje…",
     "pasteSkippedLoading": "Do fotky, která se ještě otevírá, nebylo vloženo. Až se načte, vložte znovu.",
     "ai": {
       "connection": {
@@ -501,6 +525,33 @@
     "confirmDelete": "Smazat tento pojmenovaný snímek? Jeho uložený stav bude odstraněn.",
     "delete": "Smazat snímek",
     "initial": "Počáteční stav",
+    "labels": {
+      "addMask": "Přidána maska: {{name}}",
+      "addPart": "přidáno: {{name}}",
+      "adjustment": "Úprava",
+      "cropCleared": "Oříznutí zrušeno",
+      "deleteMask": "Odstraněna maska: {{name}}",
+      "maskArea": "oblast masky",
+      "more": "(+{{number}} dalších)",
+      "off": "{{name}}: vypnuto",
+      "on": "{{name}}: zapnuto",
+      "removePart": "část odstraněna",
+      "aiAuto": "AI: Automatické úpravy",
+      "aiBackground": "AI: Výsledek přidán",
+      "aiReset": "AI: Obnovit výchozí úpravy",
+      "autoLensLibrary": "Automatická korekce objektivu (Knihovna)",
+      "cameraExposureCompensation": "Kompenzace expozice fotoaparátu",
+      "editedOutside": "Upraveno mimo Historii",
+      "lightroomDevelop": "Lightroom: Vyvolání",
+      "pasteSyncLibrary": "Vložit / Synchronizovat (Knihovna)",
+      "redoLibrary": "Znovu (Knihovna)",
+      "resetLibrary": "Obnovit výchozí úpravy (Knihovna)",
+      "toolVisibility": "Viditelnost nástrojů",
+      "undoLibrary": "Zpět (Knihovna)",
+      "aiMasks": "AI: Masky: {{name}}",
+      "aiGenerateMap": "AI: Vytvořit mapu {{name}}",
+      "aiGenerateMask": "AI: Vytvořit masku {{name}}"
+    },
     "rename": "Přejmenovat snímek",
     "save": "Uložit",
     "selectPhoto": "Chcete-li zobrazit historii fotky, otevřete ji v Editoru.",
@@ -535,6 +586,7 @@
   "library": {
     "keywordListUnreadable": "Seznam klíčových slov {{file}} nelze přečíst. Dokud nebude opraven, nelze klíčová slova upravovat, exporty žádná nedostanou a soubory .xmp se neaktualizují. Odstraněním tohoto souboru se všechna soukromá klíčová slova stanou veřejnými.",
     "keywordPhotosSkipped": "Fotky, které stále mají staré klíčové slovo „{{name}}“: {{photos}}. Nebylo možné je změnit, nebo jejich disk není připojen. Staré klíčové slovo si ponechává své nastavení. Připojte disk a pak staré klíčové slovo slučte s novým, nebo ho smažte.",
+    "keywordUndoSkipped": "Fotky, které vrácení klíčového slova „{{name}}“ nezměnilo: {{photos}}. Nebylo možné je změnit, nebo jejich disk není připojen.",
     "aiTaggingFolderUnreadable": "AI štítkování nemohlo přečíst složku: {{error}}",
     "thumbnailCacheFailed": "Náhledy nelze uložit: {{error}}",
     "settingsSaveFailed": "Nastavení nelze uložit: {{error}}",
@@ -750,6 +802,10 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} fotka už neexistuje)",
+        "leftOut_few": "{{message}} ({{count}} fotky už neexistují)",
+        "leftOut_many": "{{message}} ({{count}} fotky už neexistuje)",
+        "leftOut_other": "{{message}} ({{count}} fotek už neexistuje)",
         "photosGone": "{{action}}: fotografie byly přesunuty nebo smazány",
         "stuck": "Teď nelze vrátit zpět: {{action}}",
         "skip": "Přeskočit tento krok",
@@ -812,6 +868,18 @@
     "treatment": "Zpracování"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Přesto zavřít (nedokončené soubory budou chybět)",
+      "denoising": "Fotky se stále odšumují. Pokud teď aplikaci zavřete, nedokončené fotky budou chybět. Přesto zavřít?",
+      "exporting": "Export stále běží. Pokud teď aplikaci zavřete, nedokončené soubory budou chybět. Přesto zavřít?",
+      "title": "Soubory ještě nejsou hotové"
+    },
+    "unsavedClose": {
+      "closeAnyway": "Přesto zavřít (neuložené úpravy budou ztraceny)",
+      "failed": "Poslední úpravy fotek se nepodařilo uložit. Volbou „Zrušit“ nechte aplikaci otevřenou a zkuste uložení znovu, nebo ji přesto zavřete (neuložené úpravy budou ztraceny).",
+      "saving": "Poslední úpravy fotek se ještě ukládají a pokud teď aplikaci zavřete, nemusí se uložit. Přesto zavřít?",
+      "title": "Neuložené úpravy"
+    },
     "createPresetFromEdit": {
       "geometry": "Ořez, transformace a korekce objektivu",
       "loading": "Kontrolují se výchozí nastavení fotografie…",
@@ -820,7 +888,9 @@
       "saveFailed": "Tuto předvolbu se nepodařilo uložit."
     },
     "copyPaste": {
+      "appliedStylesHint": "Styly přenášejí všechna svá nastavení, i ze skupin, které jsou vypnuté.",
       "groups": {
+        "appliedStyles": "Styly a jejich množství",
         "defringe": "Odstranění barevných lemů",
         "exposureToneMapper": "Expozice a mapování tónů",
         "tone": "Tón"
@@ -1069,16 +1139,25 @@
     },
     "culling": {
       "done": "Hotovo"
+    },
+    "hdr": {
+      "deghost": "Odstranit duchy",
+      "deghostOff": "Vypnuto",
+      "deghostLow": "Nízká",
+      "deghostMedium": "Střední",
+      "deghostHigh": "Vysoká",
+      "showGhosts": "Zobrazit oblasti duchů",
+      "showGhostsHint": "Červená označuje, kde se pohyblivé objekty berou z méně snímků."
     }
   },
   "permanentDelete": {
     "confirm": "Trvale smazat",
     "files": {
-      "local": "Systémový koš nemohl převzít položky ({{items}}): {{error}}\n\nSmazat trvale? Tuto akci nelze vrátit zpět.",
+      "local": "Systémový koš nemohl převzít položky ({{items}}).\n\nSmazat trvale? Tuto akci nelze vrátit zpět.",
       "network": "Toto je na síťovém sdílení bez koše (počet položek: {{items}}). Smazat trvale? Tuto akci nelze vrátit zpět."
     },
     "folder": {
-      "local": "Systémový koš nemohl tuto složku převzít: {{error}}\n\nSmazat ji trvale? Tuto akci nelze vrátit zpět.",
+      "local": "Systémový koš nemohl tuto složku převzít.\n\nSmazat ji trvale? Tuto akci nelze vrátit zpět.",
       "network": "Tato složka je na síťovém sdílení bez koše. Smazat trvale? Tuto akci nelze vrátit zpět."
     },
     "kept_few": "Ponechány {{count}} položky, které nebylo možné přesunout do koše.",
@@ -1386,7 +1465,7 @@
   "dateMoves": {
     "action": "Přesunout do složky podle data…",
     "close": "Zavřít",
-    "confirm": "Přesunout fotky",
+    "confirm": "Přesunout",
     "failed": "Fotky se nepodařilo přesunout do složek podle data: {{error}}",
     "foldersToCreate": "Budou vytvořeny složky:",
     "moved_one": "Do složky podle data přesunuta {{count}} fotka.",

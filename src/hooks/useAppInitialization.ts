@@ -14,7 +14,8 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { THEMES, DEFAULT_THEME_ID, ThemeProps } from '../utils/themes';
-import { COPYABLE_ADJUSTMENT_KEYS, PasteMode, withAdjustmentLayout, withNewGroupKeys } from '../utils/adjustments';
+import { PasteMode, withAdjustmentLayout, withNewGroupKeys } from '../utils/adjustments';
+import { DEFAULT_COPIED } from '../utils/rapidroom/pasteStyles';
 import { setLocalUiScale } from '../utils/displayScale';
 import {
   FilterCriteria,
@@ -34,6 +35,7 @@ import { withoutSharpnessFilter } from '../utils/focusScores';
 import { migrateLegacyFilterSettings } from '../utils/rapidroom/legacyFilters';
 import { useApplyClassicLook } from './rapidroom/useClassicLook';
 import { useLibraryFilterPersistence } from './rapidroom/useLibraryFilterPersistence';
+import { patchSettings } from '../utils/rapidroom/patchSettings';
 
 interface PreloadedLibraryData {
   currentPath?: string;
@@ -197,7 +199,7 @@ export const useAppInitialization = ({
           !settings.copyPasteSettings.includedAdjustments ||
           settings.copyPasteSettings.includedAdjustments.length === 0
         ) {
-          settings.copyPasteSettings = { mode: PasteMode.Merge, includedAdjustments: COPYABLE_ADJUSTMENT_KEYS };
+          settings.copyPasteSettings = { mode: PasteMode.Merge, includedAdjustments: DEFAULT_COPIED };
         } else {
           settings.copyPasteSettings.includedAdjustments = withNewGroupKeys(
             settings.copyPasteSettings.includedAdjustments,
@@ -381,7 +383,7 @@ export const useAppInitialization = ({
 
     if (currentWorkspaceStr !== newWorkspaceStr || (appSettings.videoLayout ?? 'landscape') !== videoLayout) {
       const timeoutId = setTimeout(() => {
-        handleSettingsChange({ ...appSettings, [key]: workspaceProps, videoLayout });
+        patchSettings({ [key]: workspaceProps, videoLayout });
       }, 500);
 
       return () => clearTimeout(timeoutId);
@@ -391,42 +393,42 @@ export const useAppInitialization = ({
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
     if (JSON.stringify(appSettings.uiVisibility) !== JSON.stringify(uiVisibility)) {
-      handleSettingsChange({ ...appSettings, uiVisibility });
+      patchSettings({ uiVisibility });
     }
   }, [uiVisibility, appSettings, handleSettingsChange]);
 
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
     if (JSON.stringify(appSettings.adjustmentLayout?.openSections) !== JSON.stringify(collapsibleSectionsState)) {
-      handleSettingsChange(withAdjustmentLayout(appSettings, { openSections: collapsibleSectionsState }));
+      patchSettings((settings) => withAdjustmentLayout(settings, { openSections: collapsibleSectionsState }));
     }
   }, [collapsibleSectionsState, appSettings, handleSettingsChange]);
 
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
     if (appSettings.thumbnailSize !== thumbnailSize) {
-      handleSettingsChange({ ...appSettings, thumbnailSize });
+      patchSettings({ thumbnailSize });
     }
   }, [thumbnailSize, appSettings, handleSettingsChange]);
 
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
     if (appSettings.thumbnailAspectRatio !== thumbnailAspectRatio) {
-      handleSettingsChange({ ...appSettings, thumbnailAspectRatio });
+      patchSettings({ thumbnailAspectRatio });
     }
   }, [thumbnailAspectRatio, appSettings, handleSettingsChange]);
 
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
     if (appSettings.libraryViewMode !== libraryViewMode) {
-      handleSettingsChange({ ...appSettings, libraryViewMode });
+      patchSettings({ libraryViewMode });
     }
   }, [libraryViewMode, appSettings, handleSettingsChange]);
 
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
     if (JSON.stringify(appSettings.sortCriteria) !== JSON.stringify(sortCriteria)) {
-      handleSettingsChange({ ...appSettings, sortCriteria });
+      patchSettings({ sortCriteria });
     }
   }, [sortCriteria, appSettings, handleSettingsChange]);
 
@@ -460,8 +462,7 @@ export const useAppInitialization = ({
       JSON.stringify(prevFolderState.expandedAlbumGroups || []) !== JSON.stringify(currentExpandedAlbums);
 
     if (pathChanged || expandedChanged || albumChanged || albumExpandedChanged) {
-      handleSettingsChange({
-        ...appSettings,
+      patchSettings({
         lastFolderState: {
           currentFolderPath,
           expandedFolders: currentExpanded,

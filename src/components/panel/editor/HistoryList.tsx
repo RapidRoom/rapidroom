@@ -2,12 +2,14 @@ import { useTranslation } from 'react-i18next';
 import { Camera, Trash2 } from 'lucide-react';
 import { ToolbarMenuItem } from './ToolbarMenu';
 import { useContextMenu } from '../../../context/ContextMenuContext';
-import { clearPersistedHistory, prefetchHistoryEntry, useEditorStore } from '../../../store/useEditorStore';
+import { useHistoryHoverPreview } from '../../../hooks/rapidroom/useHistoryHoverPreview';
+import { clearPersistedHistory, useEditorStore } from '../../../store/useEditorStore';
 import { createSnapshot } from '../../../store/useSnapshotStore';
 import { useUIStore } from '../../../store/useUIStore';
 import { clearProjectHistory, useHistoryList, useVideoKind } from '../../../store/videoIntegration';
 import { OPTION_SEPARATOR, Panel, type Option } from '../../../types/ui';
 import { formatHistoryTime } from '../../../utils/editHistory';
+import { displayHistoryLabel } from '../../../utils/rapidroom/historyLabel';
 
 const blurOnKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
   if (e.key !== 'Tab') e.currentTarget.blur();
@@ -20,6 +22,7 @@ export default function HistoryList() {
   const path = useEditorStore((state) => state.selectedImage?.path);
   const kind = useVideoKind();
   const isPhoto = kind === 'none';
+  const preview = useHistoryHoverPreview();
 
   const clearOption = (message: string, onConfirm: () => void): Option => ({
     label: t('editor.history.clear'),
@@ -29,6 +32,7 @@ export default function HistoryList() {
       useUIStore.getState().setUI({
         confirmModalState: {
           isOpen: true,
+          confirmOnEnter: false,
           title: t('editor.history.clear'),
           message,
           confirmText: t('editor.history.clear'),
@@ -66,7 +70,9 @@ export default function HistoryList() {
     showContextMenu(event.clientX, event.clientY, options);
   };
 
-  const rows = history.labels.map((label, index) => ({ label, index })).reverse();
+  const rows = history.labels
+    .map((label, index) => ({ label: isPhoto ? displayHistoryLabel(label) : label, index }))
+    .reverse();
 
   return (
     <>
@@ -81,7 +87,10 @@ export default function HistoryList() {
             label={label || t('editor.history.initial')}
             onClick={() => history.goTo(index)}
             onContextMenu={(event) => handleContextMenu(event, index)}
-            onMouseEnter={isPhoto ? () => prefetchHistoryEntry(index) : undefined}
+            onMouseEnter={isPhoto ? () => preview.show(index) : undefined}
+            onMouseLeave={preview.leave}
+            onFocus={isPhoto ? () => preview.show(index) : undefined}
+            onBlur={preview.leave}
             onKeyDown={blurOnKey}
             tooltip={label}
             wrap

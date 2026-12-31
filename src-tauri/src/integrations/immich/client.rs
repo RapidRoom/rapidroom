@@ -42,6 +42,9 @@ pub struct Asset {
     pub file_modified_at: Option<String>,
     #[serde(default)]
     pub file_created_at: Option<String>,
+    /// The camera's clock at the capture, written as if it were UTC.
+    #[serde(default)]
+    pub local_date_time: Option<String>,
     #[serde(default)]
     pub created_at: Option<String>,
     #[serde(default)]

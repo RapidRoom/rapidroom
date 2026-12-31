@@ -327,7 +327,27 @@
     "masks": {
       "params": {
         "intensity": "Intensidade",
-        "pressure": "Pressão"
+        "pressure": "Pressão",
+        "centerX": "Centro X",
+        "centerY": "Centro Y",
+        "radiusX": "Raio X",
+        "radiusY": "Raio Y",
+        "startX": "Início X",
+        "startY": "Início Y",
+        "endX": "Fim X",
+        "endY": "Fim Y",
+        "range": "Intervalo",
+        "lines": "Linhas",
+        "targetX": "Destino X",
+        "targetY": "Destino Y",
+        "minDepth": "Profundidade mínima",
+        "maxDepth": "Profundidade máxima",
+        "minFade": "Transição mínima",
+        "maxFade": "Transição máxima",
+        "visible": "Visível",
+        "invert": "Inverter",
+        "name": "Nome",
+        "whiteBalanceRelative": "Balanço de branco relativo"
       },
       "polygon": {
         "drawHint": "Clique para adicionar vértices. Clique no primeiro vértice para fechar a forma. Backspace remove o último vértice.",
@@ -342,9 +362,6 @@
         "maskPropertiesTitle": "Máscara",
         "refineEdge": "Refinar borda",
         "refineEdgeTooltip": "Ajusta a borda de toda a máscara às bordas da foto. 0 desativa."
-      },
-      "brush": {
-        "smart": "Inteligente"
       }
     },
     "metadata": {
@@ -360,6 +377,7 @@
     "presets": {
       "applied": "Predefinição aplicada",
       "appliedFolder": "Aplicados",
+      "appliedStyles": "Estilos aplicados",
       "bakedIn": "incorporado",
       "bakedInNotice": "Aplicado anteriormente e incorporado na edição. A remoção mantém a edição.",
       "compatibleOnly": "Somente compatíveis",
@@ -367,7 +385,10 @@
       "lightroomXmp": "Exportar XMP do Lightroom…",
       "newXmp": "Salvar nova predefinição XMP (Ctrl+Shift+N)",
       "recentFolder": "Usados recentemente",
+      "removeNumberedStyle": "Remover o estilo {{number}}: {{name}}",
+      "removeStyle": "Remover {{name}}",
       "search": "Pesquisar predefinições ou grupos",
+      "stylesNotSaved": "Não foi possível guardar os estilos aplicados.",
       "title": "Presets",
       "tooltips": {
         "favorite": "Adicionar aos favoritos",
@@ -399,6 +420,9 @@
       "windowTitle": "Visualizador do RapidRoom"
     },
     "changeSkippedLoading": "A foto ainda está sendo aberta, por isso nada foi alterado. Tente novamente depois que ela carregar.",
+    "copySkippedChanged": "A foto mudou enquanto seus ajustes eram copiados. Copie-os novamente.",
+    "copyTooLong": "A cópia demorou demais e foi interrompida. Copie e cole novamente.",
+    "stillCopying": "Ainda copiando…",
     "pasteSkippedLoading": "Nada foi colado na foto que ainda está sendo aberta. Cole novamente depois que ela carregar.",
     "toasts": {
       "embeddedPreview": "O RapidRoom não conseguiu decodificar este arquivo RAW, então você está vendo e editando a pré-visualização JPEG incorporada da câmera. Espere qualidade menor e menos margem de edição do que com um RAW real."
@@ -485,6 +509,33 @@
     "confirmDelete": "Excluir este instantâneo nomeado? O estado salvo nele será removido.",
     "delete": "Excluir instantâneo",
     "initial": "Estado inicial",
+    "labels": {
+      "addMask": "Máscara adicionada: {{name}}",
+      "addPart": "adicionado: {{name}}",
+      "adjustment": "Ajuste",
+      "cropCleared": "Recorte removido",
+      "deleteMask": "Máscara excluída: {{name}}",
+      "maskArea": "área da máscara",
+      "more": "(+{{number}} mais)",
+      "off": "{{name}}: desativado",
+      "on": "{{name}}: ativado",
+      "removePart": "componente removido",
+      "aiAuto": "AI: Ajustes automáticos",
+      "aiBackground": "AI: Resultado adicionado",
+      "aiReset": "AI: Redefinir ajustes",
+      "autoLensLibrary": "Correção automática de lente (Biblioteca)",
+      "cameraExposureCompensation": "Compensação de exposição da câmara",
+      "editedOutside": "Editado fora do Histórico",
+      "lightroomDevelop": "Lightroom: Revelação",
+      "pasteSyncLibrary": "Colar / Sincronizar (Biblioteca)",
+      "redoLibrary": "Refazer (Biblioteca)",
+      "resetLibrary": "Redefinir ajustes (Biblioteca)",
+      "toolVisibility": "Visibilidade das ferramentas",
+      "undoLibrary": "Desfazer (Biblioteca)",
+      "aiMasks": "AI: Máscaras: {{name}}",
+      "aiGenerateMap": "AI: Gerar mapa de {{name}}",
+      "aiGenerateMask": "AI: Gerar máscara de {{name}}"
+    },
     "rename": "Renomear instantâneo",
     "save": "Salvar",
     "selectPhoto": "Abra uma foto no editor para ver o histórico dela.",
@@ -517,6 +568,7 @@
   "library": {
     "keywordListUnreadable": "Não é possível ler a lista de palavras-chave {{file}}. Até que ela seja reparada, não é possível editar palavras-chave, as exportações não recebem palavras-chave e os arquivos .xmp não são atualizados. Remover o arquivo torna públicas todas as palavras-chave privadas.",
     "keywordPhotosSkipped": "Fotos que ainda têm a palavra-chave antiga “{{name}}”: {{photos}}. Não foi possível alterá-las, ou a unidade delas não está conectada. A palavra-chave antiga mantém suas configurações. Conecte a unidade e depois mescle a palavra-chave antiga com a nova, ou exclua-a.",
+    "keywordUndoSkipped": "Fotos não alteradas ao desfazer a ação da palavra-chave “{{name}}”: {{photos}}. Não foi possível alterá-las, ou a unidade delas não está conectada.",
     "aiTaggingFolderUnreadable": "A marcação por IA não conseguiu ler uma pasta: {{error}}",
     "thumbnailCacheFailed": "Não é possível salvar as miniaturas: {{error}}",
     "settingsSaveFailed": "Não é possível salvar as configurações: {{error}}",
@@ -722,6 +774,9 @@
     },
     "navigator": {
       "undo": {
+        "leftOut_one": "{{message}} ({{count}} foto não existe mais)",
+        "leftOut_many": "{{message}} ({{count}} fotos não existem mais)",
+        "leftOut_other": "{{message}} ({{count}} fotos não existem mais)",
         "photosGone": "{{action}}: as fotos foram movidas ou eliminadas",
         "stuck": "Não é possível desfazer agora: {{action}}",
         "skip": "Ignorar esta etapa",
@@ -785,6 +840,18 @@
     "treatment": "Tratamento"
   },
   "modals": {
+    "unfinishedClose": {
+      "closeAnyway": "Fechar mesmo assim (os ficheiros por concluir ficarão em falta)",
+      "denoising": "A redução de ruído das fotos ainda está em curso. Se fechar agora, as fotos por concluir ficarão em falta. Fechar mesmo assim?",
+      "exporting": "Ainda há uma exportação em curso. Se fechar agora, os ficheiros por concluir ficarão em falta. Fechar mesmo assim?",
+      "title": "Ficheiros por concluir"
+    },
+    "unsavedClose": {
+      "closeAnyway": "Fechar mesmo assim (perde as edições por guardar)",
+      "failed": "Não foi possível guardar as últimas edições das fotos. Escolha «Cancelar» para não fechar e tentar guardar de novo, ou feche mesmo assim (as edições por guardar serão perdidas).",
+      "saving": "As últimas edições das fotos ainda estão a ser guardadas e podem perder-se se fechar agora. Fechar mesmo assim?",
+      "title": "Edições por guardar"
+    },
     "createPresetFromEdit": {
       "geometry": "Recorte, transformação e correção da lente",
       "loading": "A verificar as definições predefinidas da foto…",
@@ -793,7 +860,9 @@
       "saveFailed": "Não foi possível guardar esta predefinição."
     },
     "copyPaste": {
+      "appliedStylesHint": "Os estilos levam todos os seus ajustes, também os de grupos desativados.",
       "groups": {
+        "appliedStyles": "Estilos e suas intensidades",
         "defringe": "Remover franjas",
         "exposureToneMapper": "Exposição e Mapeador de Tons",
         "tone": "Tons"
@@ -1038,16 +1107,25 @@
     },
     "culling": {
       "done": "Concluído"
+    },
+    "hdr": {
+      "deghost": "Remover fantasmas",
+      "deghostOff": "Desligado",
+      "deghostLow": "Baixa",
+      "deghostMedium": "Média",
+      "deghostHigh": "Alta",
+      "showGhosts": "Mostrar áreas fantasma",
+      "showGhostsHint": "O vermelho marca onde o que se move vem de menos fotos."
     }
   },
   "permanentDelete": {
     "confirm": "Excluir permanentemente",
     "files": {
-      "local": "A lixeira do sistema não conseguiu receber {{items}} item(ns): {{error}}\n\nExcluir permanentemente? Não é possível desfazer.",
-      "network": "Isto está em um compartilhamento de rede sem lixeira ({{items}} item(ns)). Excluir permanentemente? Não é possível desfazer."
+      "local": "A lixeira do sistema não conseguiu receber tudo (itens: {{items}}).\n\nExcluir permanentemente? Não é possível desfazer.",
+      "network": "Isto está em um compartilhamento de rede sem lixeira (itens: {{items}}). Excluir permanentemente? Não é possível desfazer."
     },
     "folder": {
-      "local": "A lixeira do sistema não conseguiu receber esta pasta: {{error}}\n\nExcluí-la permanentemente? Não é possível desfazer.",
+      "local": "A lixeira do sistema não conseguiu receber esta pasta.\n\nExcluí-la permanentemente? Não é possível desfazer.",
       "network": "Esta pasta está em um compartilhamento de rede sem lixeira. Excluir permanentemente? Não é possível desfazer."
     },
     "kept_many": "{{count}} itens que não puderam ser movidos para a lixeira foram mantidos.",
@@ -1348,7 +1426,7 @@
   "dateMoves": {
     "action": "Mover para a pasta da data…",
     "close": "Fechar",
-    "confirm": "Mover fotos",
+    "confirm": "Mover",
     "failed": "Não foi possível mover as fotos para as pastas de suas datas: {{error}}",
     "foldersToCreate": "Pastas que serão criadas:",
     "moved_one": "{{count}} foto movida para a pasta de sua data.",
@@ -1438,7 +1516,7 @@
   },
   "immich": {
     "close": {
-      "message": "Edições a aguardar envio para o Immich: {{number}}. Ficam neste computador e são enviadas da próxima vez que o RapidRoom estiver a correr e o Immich acessível."
+      "message": "Edições aguardando envio para o Immich: {{number}}. Elas ficam neste computador e são enviadas da próxima vez que o RapidRoom estiver em execução e o Immich acessível."
     }
   }
 }

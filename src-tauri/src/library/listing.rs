@@ -12,6 +12,7 @@ use crate::decode::rapidroom_image_loader::RawFile;
 use crate::library::file_ops::{
     is_card_read_only_path, is_cloud_placeholder, is_video_companion_of, video_companion_stem,
 };
+use crate::library::rapidroom_moved_photos;
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
 use crate::metadata::sidecar::{ImageFlag, Meta, get_primary_sidecar_path, is_image_edited};
 use crate::render::options::resolve_tonemapper_override;
@@ -807,6 +808,11 @@ pub fn modified_secs(metadata: std::io::Result<fs::Metadata>, path: &Path) -> u6
         .map_or(0, |d| d.as_secs())
 }
 
+/// Raise this when a value that a stored listing keeps is worked out differently: rating, flag, texts,
+/// `edited`, `thumb_key`. Unchanged photos keep their old value until then. The app version is not in
+/// the key, because every update would read all sidecars and raw headers of the library again (#1071).
+const LISTED_VALUES: u32 = 1;
+
 pub struct ListingContext {
     pub settings: AppSettings,
     pub key: String,
@@ -832,7 +838,7 @@ impl ListingContext {
         let videos_supported = crate::video::libav::get().is_some();
         let presets = presets_stamp(&settings);
         let key_source = serde_json::json!([
-            env!("CARGO_PKG_VERSION"),
+            LISTED_VALUES,
             index::schema::SCHEMA_VERSION,
             resolve_tonemapper_override(&settings, true),
             resolve_tonemapper_override(&settings, false),
@@ -1441,6 +1447,8 @@ fn unreadable_dir(dir: &Path, ctx: &ListingContext) -> DirListing {
     let seq = index::current_seq();
     let snapshot = roots::locate_dir(dir)
         .filter(|_| index::get().is_some())
+        // It can hold a photo that the index lost during a move, so it stays unread (#1017).
+        .filter(|_| !rapidroom_moved_photos::folders().contains(dir))
         .filter(|(root, rel)| {
             stored_dir(&root.id, rel).is_none_or(|s| s.files.is_empty() && s.subdirs.is_empty())
         })
@@ -1718,7 +1726,7 @@ pub fn walk_tree(base: &Path) -> Vec<PathBuf> {
     dirs
 }
 
-fn list_from_disk_io(
+pub(crate) fn list_from_disk_io(
     path: &str,
     recursive: bool,
     ctx: &ListingContext,
@@ -2424,6 +2432,9 @@ mod no_lock_files_tests;
 #[cfg(test)]
 #[path = "rapidroom_listing_outside_tests.rs"]
 mod outside_tests;
+#[cfg(test)]
+#[path = "rapidroom_listing_stored_values_tests.rs"]
+mod stored_values_tests;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "rapidroom_listing_unmounted_tests.rs"]
 mod unmounted_tests;

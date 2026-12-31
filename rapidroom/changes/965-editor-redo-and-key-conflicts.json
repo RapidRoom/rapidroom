@@ -1,0 +1,13 @@
+{
+  "id": "965-editor-redo-and-key-conflicts",
+  "title": "Ctrl+Shift+Z in the editor, key conflict warnings, and keywords during a rename",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Ctrl+Shift+Z redoes in the editor as it already did in the library, unless you gave it to another action. The shortcut settings also warn when a key you chose is used by a mask action and a photo action at the same time. A keyword given while photos are being renamed waits for the rename and goes to the right photo. The message after a rename counts the photos, not their sidecar files."
+}

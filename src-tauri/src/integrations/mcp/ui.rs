@@ -109,7 +109,8 @@ pub fn sync_editor_state(
     // The editor's state is the truth even when it is outside the MCP schema
     // (an out-of-range value from an imported sidecar, say). Store it anyway and
     // report the problem, so MCP never serves an older state.
-    let validation_error = adjustments::validate_adjustments(&adjustments).err();
+    let validation_error =
+        adjustments::validate_adjustments_with_baseline(&adjustments, Some(&adjustments)).err();
     let revision = adjustments::revision_for(&path, &adjustments);
     let editor_state = McpEditorState {
         path,

@@ -1,0 +1,13 @@
+{
+  "id": "keyword-undo-rename-speed",
+  "title": "Undo of a keyword merge keeps private keywords private",
+  "category": "fix",
+  "landed": "2026-12-24",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When a drive is not connected during the undo, or a photo got the merged keyword later, the keyword stays on those photos. Its private setting now stays in the keyword list as long as a photo needs it. Rename previews read the metadata of several photos at once, which is faster on network drives, and no longer hold up the window."
+}

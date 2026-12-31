@@ -8,8 +8,9 @@ import i18n from 'i18next';
 import { Invokes } from '../types/invokes';
 import { ImageFile } from '../types/library';
 import { CatalogApp, KeywordNode, KeywordSet } from '../types/organize';
+import { goneFrom } from '../utils/filterExitUndo';
 import { expandGroupedPaths } from '../utils/imageGrouping';
-import { askedAt, valuesRead } from '../utils/rapidroom/pendingValues';
+import { askedAt, readAfterRenames, valuesRead } from '../utils/rapidroom/pendingValues';
 import { useLibraryStore } from './useLibraryStore';
 import { useSettingsStore } from './useSettingsStore';
 import { useUIStore } from './useUIStore';
@@ -208,6 +209,7 @@ const startPaintRun = (keyword: KeywordPath, at: number): PaintRun => {
     change: {
       label: i18n.t('library.keywording.painterArmed', { keyword: keywordLabel(keyword) }),
       passesOn: true,
+      countGone: goneFrom(() => run.before.keys()),
       undo: () => writeKeywordBatch(paintWrites(keyword, run.before, run.after)),
       redo: () => writeKeywordBatch(paintWrites(keyword, run.after, run.before)),
     },
@@ -216,12 +218,12 @@ const startPaintRun = (keyword: KeywordPath, at: number): PaintRun => {
   return run;
 };
 
-const paint = async (keyword: KeywordPath, wanted: Array<string>) => {
+const paint = async (keyword: KeywordPath, touched: Array<string>) => {
   const at = askedAt();
-  const paths = await valuesRead(wanted);
-  if (!paths) return;
-  const listed = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
-  const images = paths.flatMap((path) => listed.get(path) ?? []);
+  const known = await readAfterRenames(touched);
+  if (!known) return;
+  const { paths } = known;
+  const images = paths.flatMap((path) => known.images.get(path) ?? []);
   const isAdding = images.length === 0 || images.some((image) => !hasKeyword(keywordsOf(image), keyword));
   const before = new Map(images.map((image) => [image.path, presenceOf(image, keyword)]));
   const written = await writeKeywordBatch([{ paths, change: isAdding ? { add: [keyword] } : { remove: [keyword] } }]);
