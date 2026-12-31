@@ -17,6 +17,7 @@
 use std::ops::Range;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use glam::Vec3;
 use image::GrayImage;
 use rayon::prelude::*;
 use serde::Deserialize;
@@ -29,6 +30,8 @@ use crate::masks::rapidroom_refine_edge::{
 use crate::masks::rapidroom_unwarped::Unwarped;
 use crate::masks::source::MaskSource;
 use crate::masks::transform::{TransformParams, output_to_source};
+use crate::render::color_space::{srgb_decode, srgb_encode, srgb_to_working, working_to_srgb};
+use crate::render::geometry::{GeometryParams, recolour};
 
 pub const VERSION: u64 = 2;
 pub const MAX_SAMPLES: usize = 5;
@@ -473,8 +476,72 @@ impl<T> Kept<T> {
     }
 }
 
+/// The plain photo averaged over the blocks of both grids, in the encoding a
+/// lens correction works on, so that a step of its sliders only corrects these.
+struct PlainBlocks {
+    fine: Vec<[f32; 3]>,
+    coarse: Vec<[f32; 3]>,
+    noise: f32,
+}
+
+impl PlainBlocks {
+    fn new(plain: &MaskSource, linear: &[f32; 256]) -> Self {
+        let block = grid_block(plain);
+        let to_working = srgb_to_working();
+        let encode = |rgb| {
+            (to_working * Vec3::from_array(rgb))
+                .to_array()
+                .map(srgb_encode)
+        };
+        Self {
+            fine: averages(plain, linear, block, encode),
+            coarse: averages(plain, linear, block * COARSE, encode),
+            noise: pixel_noise(plain, linear, block),
+        }
+    }
+}
+
+/// The photo a grid is made from: read as it is, or its plain blocks with the
+/// lens correction worked out on them.
+#[derive(Clone, Copy)]
+struct GridPhoto<'a> {
+    source: &'a MaskSource,
+    lens: Option<(&'a PlainBlocks, &'a GeometryParams)>,
+    linear: &'a [f32; 256],
+}
+
+impl GridPhoto<'_> {
+    fn noise(&self) -> f32 {
+        match self.lens {
+            Some((plain, _)) => plain.noise,
+            None => pixel_noise(self.source, self.linear, grid_block(self.source)),
+        }
+    }
+
+    /// `map` of the mean linear colour of every block of the fine or coarse grid.
+    fn averages<T: Send + Clone + Default>(
+        &self,
+        coarse: bool,
+        map: impl Fn([f32; 3]) -> T + Sync,
+    ) -> Vec<T> {
+        let block = grid_block(self.source) * if coarse { COARSE } else { 1 };
+        let Some((plain, lens)) = self.lens else {
+            return averages(self.source, self.linear, block, map);
+        };
+        let picture = if coarse { &plain.coarse } else { &plain.fine };
+        let width = self.source.dimensions().0.div_ceil(block) as usize;
+        let to_srgb = working_to_srgb();
+        recolour(picture, width, lens, |encoded| {
+            let working = Vec3::from_array(encoded.map(|c| srgb_decode(c.max(0.0))));
+            map((to_srgb * working).clamp(Vec3::ZERO, Vec3::ONE).to_array())
+        })
+    }
+}
+
 #[derive(Default)]
 pub struct RangeCache {
+    /// Kept with the plain photo, for the grids of every lens correction.
+    plain: Kept<PlainBlocks>,
     grid: Kept<RangeGrid>,
     /// The last selection: a slider step asks for it twice, for the picture
     /// and for the mask shown over it.
@@ -506,28 +573,29 @@ fn lightness_smoothing(noise: f32) -> f32 {
     LIGHTNESS_SMOOTHING * (1.0 + 0.5 * NOISE_SMOOTHING * noise)
 }
 
+/// Pixels a side that one texel of the fine grid stands for.
+fn grid_block(source: &MaskSource) -> u32 {
+    let (width, height) = source.dimensions();
+    width.max(height).div_ceil(MAX_GRID).max(1)
+}
+
 impl RangeGrid {
-    fn new(source: &MaskSource, linear: &[f32; 256]) -> Self {
-        let (source_w, source_h) = source.dimensions();
-        let block = source_w.max(source_h).div_ceil(MAX_GRID).max(1);
-        let plane = |block: u32| {
-            let (width, height) = (
-                source_w.div_ceil(block) as usize,
-                source_h.div_ceil(block) as usize,
-            );
-            let mut values = vec![0.0f32; width * height];
-            blocks(source, linear, block, width, &mut values, lightness);
+    fn new(photo: GridPhoto) -> Self {
+        let (source_w, source_h) = photo.source.dimensions();
+        let block = grid_block(photo.source);
+        let plane = |coarse: bool| {
+            let block = block * if coarse { COARSE } else { 1 };
             Plane {
-                width,
-                height,
-                values,
+                width: source_w.div_ceil(block) as usize,
+                height: source_h.div_ceil(block) as usize,
+                values: photo.averages(coarse, lightness),
             }
         };
         let Plane {
             width,
             height,
             values: plain,
-        } = plane(block * COARSE);
+        } = plane(true);
         let radius = grid_radius(GUIDED_RADIUS, width, height).max(1);
         let moments: Vec<[f32; 2]> = plain.par_iter().map(|&l| [l, l * l]).collect();
         let guide = box_direct(&moments, width, height, radius)
@@ -542,7 +610,7 @@ impl RangeGrid {
             })
             .collect();
         let single: Vec<[f32; 1]> = plain.into_par_iter().map(|l| [l]).collect();
-        let pixels = pixel_noise(source, linear, block);
+        let pixels = photo.noise();
         // A small photo is averaged over fewer pixels, which leaves more noise.
         let left = pixels * NOISE_BLOCK as f32 / block as f32;
         let noise = ((left - CLEAN) / (NOISY - CLEAN)).clamp(0.0, MOST_NOISE);
@@ -550,7 +618,7 @@ impl RangeGrid {
         Self {
             block,
             clean: 1.0 - smoothstep(CLEAN, NOISY, pixels),
-            lightness: plane(block),
+            lightness: plane(false),
             noise,
             width,
             height,
@@ -564,12 +632,10 @@ impl RangeGrid {
         }
     }
 
-    fn colors(&self, source: &MaskSource, linear: &[f32; 256]) -> &[RangeColor] {
+    fn colors(&self, photo: GridPhoto) -> &[RangeColor] {
         self.colors.get(|| {
             let (width, height) = (self.width, self.height);
-            let mut lab = vec![[0.0f32; 3]; width * height];
-            let block = self.block * COARSE;
-            blocks(source, linear, block, width, &mut lab, linear_to_oklab);
+            let lab = photo.averages(true, linear_to_oklab);
             let lightness: Vec<[f32; 1]> = lab.par_iter().map(|c| [c[0]]).collect();
             let lightness = box_direct(
                 &lightness,
@@ -723,15 +789,15 @@ fn pixel_noise(source: &MaskSource, linear: &[f32; 256], block: u32) -> f32 {
 }
 
 /// Maps the mean linear colour of every block of the source through `map`.
-fn blocks<T: Send>(
+fn averages<T: Send + Clone + Default>(
     source: &MaskSource,
     linear: &[f32; 256],
     block: u32,
-    width: usize,
-    out: &mut [T],
     map: impl Fn([f32; 3]) -> T + Sync,
-) {
+) -> Vec<T> {
     let (source_w, source_h) = source.dimensions();
+    let width = source_w.div_ceil(block) as usize;
+    let mut out = vec![T::default(); width * source_h.div_ceil(block) as usize];
     out.par_chunks_mut(width).enumerate().for_each(|(by, row)| {
         let top = by as u32 * block;
         for (bx, value) in row.iter_mut().enumerate() {
@@ -749,6 +815,7 @@ fn blocks<T: Send>(
             *value = map(sum.map(|total| total / count));
         }
     });
+    out
 }
 
 fn transform(
@@ -806,7 +873,15 @@ pub fn generate_range_bitmap(
     let linear: [f32; 256] = std::array::from_fn(|v| srgb_to_linear(v as u8));
     let frame = frame.unwrap_or_else(|| stored_frame(params));
     let cache = source.range_cache();
-    let grid = cache.grid.get(|| RangeGrid::new(source, &linear));
+    let photo = GridPhoto {
+        source,
+        lens: unwarped.and_then(Unwarped::lens).map(|(plain, lens)| {
+            let blocks = &plain.range_cache().plain;
+            (blocks.get(|| PlainBlocks::new(plain, &linear)), lens)
+        }),
+        linear: &linear,
+    };
+    let grid = cache.grid.get(|| RangeGrid::new(photo));
 
     let selection = match range {
         RangeV2::Luminance(limits) => Selection::Luminance(limits),
@@ -842,7 +917,7 @@ pub fn generate_range_bitmap(
                 grid.model(|i| classify_lightness(*limits, grid.smooth_lightness[i]))
             }
             Selection::Color(samples, reach) => {
-                let colors = grid.colors(source, &linear);
+                let colors = grid.colors(photo);
                 grid.model(|i| classify_color(samples, *reach, &colors[i]))
             }
         })

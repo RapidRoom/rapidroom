@@ -201,6 +201,11 @@ impl LazyMaskSource {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn rows_read(&self) -> usize {
+        self.known.iter().filter(|row| row.get().is_some()).count()
+    }
+
     fn rgb8(&self, x: u32, y: u32) -> [u8; 3] {
         let row = self.known[y as usize]
             .get_or_init(|| (0..self.base.width()).map(|_| AtomicU32::new(0)).collect());

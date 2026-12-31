@@ -88,7 +88,16 @@ The first version's steps piled up, so the picture came about 20 seconds after t
 ended. One drag each, on a machine with other work running. Straighten redraws only when the drag
 ends. The editor and the export give the same mask bit for bit with perspective and distortion (a
 test on a drawn photo). The amount sliders for a lens's dark corners and colour fringes change the
-photo's colours, so each of their steps still reads the photo again; this was not measured.
+photo's colours. Until #1159 each of their steps read the whole photo again; now the lens
+correction is worked out on the mask's small grid. Steps with a new mask, measured the same way:
+
+| Drag           | No mask    | Old mask     | New mask before #1159 | New mask now |
+| -------------- | ---------- | ------------ | --------------------- | ------------ |
+| Vignetting     | 37 ms (79) | 99 ms (187)  | 27 149 ms (28 965)    | 145 ms (207) |
+| Colour fringes | 36 ms (80) | 117 ms (195) | 36 845 ms (38 738)    | 288 ms (477) |
+
+This is one round. The column before #1159 was measured on a busier machine, where an old mask
+took 142 ms and 1 553 ms.
 
 Without a mask and with a new one that brightens the leaves, first straightened, then with
 Vertical and distortion at 33:

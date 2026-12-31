@@ -619,21 +619,62 @@ impl WarpSampler {
         } else {
             interpolate_pixel(texels, self.size.0, self.size.1, src_x, src_y, pixel);
         }
+        self.brighten((sx, sy), pixel);
+    }
 
+    /// The lens's brightness correction at a place of the source.
+    #[inline(always)]
+    fn brighten(&self, (sx, sy): (f64, f64), pixel: &mut [f32]) {
+        let model = &self.model;
         if model.has_vignetting {
-            let gain = model.vignette_gain(sx - cx, sy - cy);
+            let gain = model.vignette_gain(sx - model.cx as f64, sy - model.cy as f64);
             pixel.iter_mut().for_each(|c| *c *= gain);
         }
 
         if let Some(map) = &model.gain_map {
             map.apply(
                 pixel,
-                (src_x + 0.5) / self.size.0 as f32,
-                (src_y + 0.5) / self.size.1 as f32,
+                (sx as f32 + 0.5) / self.size.0 as f32,
+                (sy as f32 + 0.5) / self.size.1 as f32,
                 model.vignette_amount as f32,
             );
         }
     }
+
+    /// What the lens correction makes of the colour at a pixel that stays where it is.
+    fn recoloured(&self, (x, y): (usize, usize), texels: &impl Texels) -> [f32; 3] {
+        let model = &self.model;
+        let mut pixel = texels.rgb(x, y);
+        let place = (x as f64, y as f64);
+        if model.has_tca && self.size.0.min(self.size.1) > 1 {
+            let (cx, cy) = (model.cx as f64, model.cy as f64);
+            let (vr, vb) = model.tca_scales(place.0 - cx, place.1 - cy);
+            let centre = (model.cx, model.cy);
+            let (x, y) = (x as f32, y as f32);
+            interpolate_pixel_with_tca(texels, self.size, centre, x, y, vr, vb, &mut pixel);
+        }
+        self.brighten(place, &mut pixel);
+        pixel
+    }
+}
+
+/// `map` of every colour of a picture `width` wide after the lens correction in
+/// `params`, which must not move pixels ([`GeometryParams::without_moves`]).
+pub(crate) fn recolour<T: Send>(
+    picture: &[[f32; 3]],
+    width: usize,
+    params: &GeometryParams,
+    map: impl Fn([f32; 3]) -> T + Sync,
+) -> Vec<T> {
+    let sampler = WarpSampler::new(params, width as u32, (picture.len() / width) as u32);
+    let texels = Buffer {
+        raw: picture.as_flattened(),
+        stride: width * 3,
+    };
+    (0..picture.len())
+        .into_par_iter()
+        .map(|i| map(sampler.recoloured((i % width, i / width), &texels)))
+        .collect()
 }
 
 const RADIAL_PEAK_STEPS: usize = 2048;
