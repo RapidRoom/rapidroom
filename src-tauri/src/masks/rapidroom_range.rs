@@ -14,7 +14,7 @@
 //! Masks without `rangeVersion` 2 keep the maths in `parametric.rs`.
 
 use std::ops::Range;
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use image::GrayImage;
 use rayon::prelude::*;
@@ -293,7 +293,7 @@ pub fn add_fallback(mask_type: &str, params: &mut Map<String, Value>) {
 /// logarithm of saturation (chroma over lightness), hue and how much its hue
 /// counts. Darkening a colour scales Oklab lightness and chroma alike, so hue
 /// and saturation hold across light and shade.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct RangeColor {
     lightness: f32,
     saturation: f32,
@@ -411,8 +411,39 @@ fn texels_around(
     ]
 }
 
+/// What a mask selects, with its samples' colours read from the photo.
+#[derive(PartialEq)]
+enum Selection {
+    Luminance([f32; 4]),
+    Color(Vec<RangeColor>, f32),
+}
+
+type Model = Arc<Vec<[f32; 2]>>;
+
 #[derive(Default)]
-pub struct RangeCache(OnceLock<RangeGrid>);
+pub struct RangeCache {
+    grid: OnceLock<RangeGrid>,
+    /// The last selection: a slider step asks for it twice, for the picture
+    /// and for the mask shown over it.
+    last: Mutex<Option<(Selection, Model)>>,
+}
+
+impl RangeCache {
+    fn model(&self, selection: Selection, make: impl FnOnce(&Selection) -> Model) -> Model {
+        // The second one waits for the first. A thread of the pool must not: the
+        // work it would wait for may need that very thread.
+        if rayon::current_thread_index().is_some() {
+            return make(&selection);
+        }
+        let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, model)) = last.as_ref().filter(|(known, _)| *known == selection) {
+            return model.clone();
+        }
+        let model = make(&selection);
+        *last = Some((selection, model.clone()));
+        model
+    }
+}
 
 fn grid_radius(share: f32, width: usize, height: usize) -> usize {
     (share * width.min(height) as f32).round() as usize
@@ -717,15 +748,11 @@ pub fn generate_range_bitmap(
     }
     let linear: [f32; 256] = std::array::from_fn(|v| srgb_to_linear(v as u8));
     let frame = frame.unwrap_or_else(|| stored_frame(params));
-    let grid = source
-        .range_cache()
-        .0
-        .get_or_init(|| RangeGrid::new(source, &linear));
+    let cache = source.range_cache();
+    let grid = cache.grid.get_or_init(|| RangeGrid::new(source, &linear));
 
-    let model = match &range {
-        RangeV2::Luminance(limits) => {
-            grid.model(|i| classify_lightness(*limits, grid.smooth_lightness[i]))
-        }
+    let selection = match range {
+        RangeV2::Luminance(limits) => Selection::Luminance(limits),
         RangeV2::Color { samples, reach } => {
             let whole = transform(frame, (source_w, source_h), 1.0, (0.0, 0.0));
             let to_source = output_to_source(&whole, source_w, source_h);
@@ -745,10 +772,20 @@ pub fn generate_range_bitmap(
             if samples.is_empty() {
                 return Some(mask);
             }
-            let colors = grid.colors(source, &linear);
-            grid.model(|i| classify_color(&samples, *reach, &colors[i]))
+            Selection::Color(samples, reach)
         }
     };
+    let model = cache.model(selection, |selection| {
+        Arc::new(match selection {
+            Selection::Luminance(limits) => {
+                grid.model(|i| classify_lightness(*limits, grid.smooth_lightness[i]))
+            }
+            Selection::Color(samples, reach) => {
+                let colors = grid.colors(source, &linear);
+                grid.model(|i| classify_color(samples, *reach, &colors[i]))
+            }
+        })
+    });
 
     let to_source = scale / source.units();
     let block = grid.block as f32;
@@ -762,8 +799,13 @@ pub fn generate_range_bitmap(
     mask.par_chunks_mut(width as usize)
         .enumerate()
         .for_each(|(y, row)| {
+            // Rows are straight lines in the source.
+            let first = map(0.5, y as f32 + 0.5);
+            let last = map(width as f32 - 0.5, y as f32 + 0.5);
+            let steps = (width - 1).max(1) as f32;
+            let (dx, dy) = ((last.0 - first.0) / steps, (last.1 - first.1) / steps);
             for (x, value) in row.iter_mut().enumerate() {
-                let (sx, sy) = map(x as f32 + 0.5, y as f32 + 0.5);
+                let (sx, sy) = (first.0 + x as f32 * dx, first.1 + x as f32 * dy);
                 if sx < 0.0 || sy < 0.0 || sx >= source_w as f32 || sy >= source_h as f32 {
                     continue;
                 }

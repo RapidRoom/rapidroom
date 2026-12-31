@@ -293,3 +293,29 @@ fn a_mask_without_a_pick_gets_its_fields_for_older_builds() {
         assert!(parse(kind, &mask).is_none(), "{kind} selects nothing");
     }
 }
+
+/// The last selection is kept for the picture and the mask shown over it; it
+/// must never answer for another one, nor for another photo.
+#[test]
+fn a_kept_selection_answers_only_for_itself() {
+    let (source, fresh) = (photo(10.0), photo(10.0));
+    let light = |high: u32| json!({"rangeVersion": 2, "minLuminance": 0, "maxLuminance": high, "minFade": 0, "maxFade": 5});
+    let steps = [
+        ("color", sky(20.0)),
+        ("color", sky(80.0)),
+        ("luminance", light(43)),
+        ("luminance", light(90)),
+        ("color", sky(20.0)),
+    ];
+    for (kind, params) in steps {
+        let kept = render(kind, params.clone(), &source, 0.25);
+        assert_eq!(kept, render(kind, params.clone(), &source, 0.25));
+        // A thread of the pool works it out for itself.
+        let alone = rayon::scope(|_| render(kind, params.clone(), &fresh, 0.25));
+        assert_eq!(kept, alone, "{kind} {params}");
+    }
+    assert_ne!(
+        render("color", sky(20.0), &source, 0.25),
+        render("color", sky(80.0), &source, 0.25)
+    );
+}
