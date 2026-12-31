@@ -70,4 +70,20 @@ describe('render payload bitmap handling', () => {
     expect(render(selected)).toBe('selected');
     expect(render(corrected)).toBe('corrected');
   });
+
+  it('knows the mask of the newest request when an older one is answered after it', () => {
+    const step = (mask: string) =>
+      ({
+        ...INITIAL_ADJUSTMENTS,
+        masks: [{ id: 'container', subMasks: [{ id: 'mask', parameters: { maskDataBase64: mask } }] }],
+      }) as unknown as Adjustments;
+    const maskOf = ({ payload }: ReturnType<typeof prepareAdjustmentsPayload>) =>
+      payload.masks[0].subMasks[0].parameters.maskDataBase64;
+    prepareAdjustmentsPayload(step('corrected')).markSent();
+    const overlayAfterUndo = prepareAdjustmentsPayload(step('selected'));
+    const renderAfterRedo = prepareAdjustmentsPayload(step('corrected'));
+    renderAfterRedo.markSent();
+    overlayAfterUndo.markSent();
+    expect(maskOf(prepareAdjustmentsPayload(step('selected')))).toBe('selected');
+  });
 });

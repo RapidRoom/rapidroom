@@ -25,9 +25,13 @@ const getEffectMapId = (value: string): number => {
 
 let sentEpoch = 0;
 let cacheResets = 0;
+let payloads = 0;
+/** The newest payload that carried the data of a patch or a mask. An older one can be answered after it. */
+const newestCarrier = new Map<string, number>();
 
 export const forgetSentPatches = () => {
   sentEpoch += 1;
+  newestCarrier.clear();
   useEditorStore.getState().patchesSentToBackend.clear();
 };
 
@@ -80,6 +84,7 @@ export const prepareAdjustmentsPayload = (adjustments: Adjustments): Adjustments
 
   const { patchesSentToBackend } = useEditorStore.getState();
   const newlySent = new Map<string, unknown>();
+  const payloadId = ++payloads;
 
   const effectMaps: Record<string, unknown> = { lensBlurDepthMap, fogDepthMap, motionBlurDepthMap, relightNormalMap };
   const sentEffectMapIds: Record<string, number> = {};
@@ -147,12 +152,16 @@ export const prepareAdjustmentsPayload = (adjustments: Adjustments): Adjustments
     });
   }
 
+  newlySent.forEach((_, id) => newestCarrier.set(id, payloadId));
+
   return {
     payload,
     markSent: () => {
       if (epoch !== sentEpoch || cacheResets > 0) return;
       const sent = useEditorStore.getState().patchesSentToBackend;
-      newlySent.forEach((data, id) => sent.set(id, data));
+      newlySent.forEach((data, id) => {
+        if (newestCarrier.get(id) === payloadId) sent.set(id, data);
+      });
     },
   };
 };
