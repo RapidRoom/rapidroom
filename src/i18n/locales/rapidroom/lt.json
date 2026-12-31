@@ -105,7 +105,22 @@
     "basic": {
       "cameraMatchAmount": "„Kaip fotoaparato“ stiprumas",
       "cameraProfile": "Fotoaparato profilis",
-      "cameraProfileAmount": "Fotoaparato profilio stiprumas"
+      "cameraProfileAmount": "Fotoaparato profilio stiprumas",
+      "profile": {
+        "blackAndWhite": "Nespalvotų profilių dar negalima naudoti: {{names}}",
+        "failed": "Netinkamas fotoaparato profilis: {{names}}",
+        "files": "Fotoaparato profiliai",
+        "import": "Importuoti profilius…",
+        "imported": "Fotoaparato profiliai importuoti",
+        "label": "Profilis",
+        "missing": "{{name}} (trūksta)",
+        "missingDesc": "„{{name}}“ neįdiegtas šiam fotoaparatui. Nuotrauka rodoma be jo, kol neimportuosite failo.",
+        "missingInExport": "Eksportuota be trūkstamo fotoaparato profilio: {{names}}",
+        "neutral": "Neutralus",
+        "otherCamera": "Importuota kitam fotoaparatui, todėl prie šios nuotraukos nerodoma: {{names}}",
+        "remove": "Pašalinti „{{name}}“",
+        "toneMapperDesc": "Fotoaparato profilis turi savo tonų kreivę"
+      }
     }
   },
   "captureTime": {
@@ -1544,8 +1559,8 @@
   },
   "masks": {
     "types": {
-      "polygon": "Daugia\u00adkampis",
-      "rectangle": "Stačia\u00adkampis",
+      "polygon": "Daugia­kampis",
+      "rectangle": "Stačia­kampis",
       "retouch": "Retušas"
     }
   },

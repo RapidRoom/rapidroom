@@ -87,7 +87,22 @@
     "basic": {
       "cameraMatchAmount": "匹配相机程度",
       "cameraProfile": "相机配置文件",
-      "cameraProfileAmount": "相机配置文件程度"
+      "cameraProfileAmount": "相机配置文件程度",
+      "profile": {
+        "blackAndWhite": "暂时无法使用黑白配置文件：{{names}}",
+        "failed": "不是可用的相机配置文件：{{names}}",
+        "files": "相机配置文件",
+        "import": "导入配置文件…",
+        "imported": "已导入相机配置文件",
+        "label": "配置文件",
+        "missing": "{{name}}（缺失）",
+        "missingDesc": "此相机未安装“{{name}}”。在导入该文件之前，照片将不带此配置文件显示。",
+        "missingInExport": "导出时缺少相机配置文件：{{names}}",
+        "neutral": "中性",
+        "otherCamera": "已为其他相机导入，因此不在此照片的列表中：{{names}}",
+        "remove": "移除“{{name}}”",
+        "toneMapperDesc": "相机配置文件自带色调曲线"
+      }
     }
   },
   "captureTime": {

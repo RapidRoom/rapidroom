@@ -252,6 +252,20 @@ impl DcpProfile {
         }
     }
 
+    /// Whether one of its tables takes the colour out of everything that is not grey already.
+    pub fn is_black_and_white(&self) -> bool {
+        let maps = self.hue_sat_map.as_ref().map(|maps| &maps.map_1);
+        maps.into_iter().chain(&self.look_table).any(|table| {
+            let greys = table.sat_div as usize;
+            let mut colours = table
+                .data
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| i % greys != 0);
+            greys > 1 && colours.all(|(_, change)| change[1] == 0.0)
+        })
+    }
+
     /// The camera's response to a neutral surface in this light.
     fn neutral(&self, light: WhiteBalance) -> DVec3 {
         self.color_matrix(light.temperature) * chromaticity_to_xyz(light.to_xy().into())

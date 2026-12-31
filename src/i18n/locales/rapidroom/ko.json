@@ -87,7 +87,22 @@
     "basic": {
       "cameraMatchAmount": "카메라에 맞춤 적용량",
       "cameraProfile": "카메라 프로필",
-      "cameraProfileAmount": "카메라 프로필 적용량"
+      "cameraProfileAmount": "카메라 프로필 적용량",
+      "profile": {
+        "blackAndWhite": "흑백 프로필은 아직 사용할 수 없습니다: {{names}}",
+        "failed": "사용할 수 없는 카메라 프로필입니다: {{names}}",
+        "files": "카메라 프로필",
+        "import": "프로필 가져오기…",
+        "imported": "카메라 프로필을 가져왔습니다",
+        "label": "프로필",
+        "missing": "{{name}} (없음)",
+        "missingDesc": "이 카메라용 “{{name}}” 프로필이 설치되어 있지 않습니다. 파일을 가져올 때까지 프로필 없이 표시됩니다.",
+        "missingInExport": "없는 카메라 프로필을 빼고 내보냈습니다: {{names}}",
+        "neutral": "중립",
+        "otherCamera": "다른 카메라용으로 가져와서 이 사진에는 표시되지 않습니다: {{names}}",
+        "remove": "“{{name}}” 제거",
+        "toneMapperDesc": "카메라 프로필에 자체 톤 곡선이 있습니다"
+      }
     }
   },
   "captureTime": {

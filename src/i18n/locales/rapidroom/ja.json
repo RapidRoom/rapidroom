@@ -87,7 +87,22 @@
     "basic": {
       "cameraMatchAmount": "カメラに合わせる適用量",
       "cameraProfile": "カメラプロファイル",
-      "cameraProfileAmount": "カメラプロファイルの適用量"
+      "cameraProfileAmount": "カメラプロファイルの適用量",
+      "profile": {
+        "blackAndWhite": "白黒プロファイルはまだ使用できません: {{names}}",
+        "failed": "使用できないカメラプロファイルです: {{names}}",
+        "files": "カメラプロファイル",
+        "import": "プロファイルを読み込む…",
+        "imported": "カメラプロファイルを読み込みました",
+        "label": "プロファイル",
+        "missing": "{{name}}（見つかりません）",
+        "missingDesc": "「{{name}}」はこのカメラ用にインストールされていません。ファイルを読み込むまで、プロファイルなしで表示されます。",
+        "missingInExport": "見つからないカメラプロファイルなしで書き出しました: {{names}}",
+        "neutral": "ニュートラル",
+        "otherCamera": "別のカメラ用に読み込まれたため、この写真では表示されません: {{names}}",
+        "remove": "「{{name}}」を削除",
+        "toneMapperDesc": "カメラプロファイル独自のトーンカーブが使われます"
+      }
     }
   },
   "captureTime": {

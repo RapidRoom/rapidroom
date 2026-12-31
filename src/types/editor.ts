@@ -38,6 +38,8 @@ export interface SelectedImage {
   exif: ImageFile['exif'];
   group_id?: string | null;
   hasCameraMatch?: boolean;
+  /** The camera as installed profiles name it. */
+  cameraId?: string | null;
   height: number;
   isRaw: boolean;
   isReady: boolean;

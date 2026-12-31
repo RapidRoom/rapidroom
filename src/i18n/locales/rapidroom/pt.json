@@ -100,7 +100,22 @@
     "basic": {
       "cameraMatchAmount": "Intensidade de “Igualar câmera”",
       "cameraProfile": "Perfil da câmera",
-      "cameraProfileAmount": "Intensidade do perfil da câmera"
+      "cameraProfileAmount": "Intensidade do perfil da câmera",
+      "profile": {
+        "blackAndWhite": "Perfis em preto e branco ainda não podem ser usados: {{names}}",
+        "failed": "Não é um perfil de câmera utilizável: {{names}}",
+        "files": "Perfis de câmera",
+        "import": "Importar perfis…",
+        "imported": "Perfis de câmera importados",
+        "label": "Perfil",
+        "missing": "{{name}} (em falta)",
+        "missingDesc": "“{{name}}” não está instalado para esta câmera. A foto aparece sem ele até você importar o arquivo.",
+        "missingInExport": "Exportado sem um perfil de câmera em falta: {{names}}",
+        "neutral": "Neutro",
+        "otherCamera": "Importado para outra câmera, por isso não aparece nesta foto: {{names}}",
+        "remove": "Remover “{{name}}”",
+        "toneMapperDesc": "O perfil de câmera traz a sua própria curva de tons"
+      }
     }
   },
   "captureTime": {
@@ -1508,8 +1523,8 @@
   },
   "masks": {
     "types": {
-      "depth": "Profundi\u00addade",
-      "luminance": "Lumi\u00adnância",
+      "depth": "Profundi­dade",
+      "luminance": "Lumi­nância",
       "polygon": "Polígono"
     }
   },

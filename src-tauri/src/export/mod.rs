@@ -393,6 +393,7 @@ pub(crate) async fn export_images_impl(
     let skipped_counter = Arc::new(AtomicUsize::new(0));
     let clamped_exports: Arc<Mutex<Vec<(usize, rapidroom_export::ExportClampedItem)>>> =
         Arc::new(Mutex::new(Vec::new()));
+    let missing_profiles: Arc<Mutex<std::collections::BTreeSet<String>>> = Default::default();
 
     let available_cores = std::thread::available_parallelism()
         .map(|n| n.get())
@@ -476,6 +477,7 @@ pub(crate) async fn export_images_impl(
             let progress_counter_clone = Arc::clone(&progress_counter);
             let skipped_counter_clone = Arc::clone(&skipped_counter);
             let clamped_exports_clone = Arc::clone(&clamped_exports);
+            let missing_profiles_clone = Arc::clone(&missing_profiles);
             let output_folder_path = output_folder_path.to_path_buf();
             let base_origin_folders = base_origin_folders.clone();
             let mut export_settings = export_settings.clone();
@@ -717,6 +719,14 @@ pub(crate) async fn export_images_impl(
                 if is_unchanged(&fingerprint) {
                     return skip();
                 }
+                missing_profiles_clone
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .extend(crate::adjustments::dcp::library::missing_profile(
+                        &js_adjustments,
+                        is_raw,
+                        || as_shot_for(&source_path_str, &js_adjustments),
+                    ));
 
                 let mut primary_write_started = false;
                 let result: Result<(), String> = (|| {
@@ -1048,6 +1058,9 @@ pub(crate) async fn export_images_impl(
                             "skipped": skipped_count,
                             "instagramOutputFolder": instagram_output_folder.map(|p| p.to_string_lossy()),
                             "clampedExports": &clamped_exports,
+                            "missingProfiles": &*missing_profiles
+                                .lock()
+                                .unwrap_or_else(PoisonError::into_inner),
                         }),
                     );
                 }

@@ -55,7 +55,22 @@
     "basic": {
       "cameraMatchAmount": "Kameraya Uydurma Miktarı",
       "cameraProfile": "Kamera Profili",
-      "cameraProfileAmount": "Kamera Profili Miktarı"
+      "cameraProfileAmount": "Kamera Profili Miktarı",
+      "profile": {
+        "blackAndWhite": "Siyah beyaz profiller henüz kullanılamıyor: {{names}}",
+        "failed": "Kullanılabilir bir kamera profili değil: {{names}}",
+        "files": "Kamera profilleri",
+        "import": "Profilleri içe aktar…",
+        "imported": "Kamera profilleri içe aktarıldı",
+        "label": "Profil",
+        "missing": "{{name}} (eksik)",
+        "missingDesc": "“{{name}}” bu kamera için yüklü değil. Dosyayı içe aktarana kadar fotoğraf bu profil olmadan gösterilir.",
+        "missingInExport": "Eksik bir kamera profili olmadan dışa aktarıldı: {{names}}",
+        "neutral": "Nötr",
+        "otherCamera": "Başka bir kamera için içe aktarıldı, bu yüzden bu fotoğrafta listelenmiyor: {{names}}",
+        "remove": "“{{name}}” profilini kaldır",
+        "toneMapperDesc": "Kamera profilinin kendi ton eğrisi var"
+      }
     }
   },
   "batchStyles": {
@@ -834,7 +849,7 @@
   },
   "masks": {
     "types": {
-      "liquify": "Sıvı\u00adlaştırma",
+      "liquify": "Sıvı­laştırma",
       "polygon": "Çokgen"
     }
   },
@@ -1451,7 +1466,7 @@
       "main": "V1"
     },
     "transitions": {
-      "zoomBlur": "Yakınlaş\u00adtırma Bulanıklığı"
+      "zoomBlur": "Yakınlaş­tırma Bulanıklığı"
     }
   },
   "windowControls": {

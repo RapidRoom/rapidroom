@@ -105,7 +105,22 @@
     "basic": {
       "cameraMatchAmount": "Míra „Podle fotoaparátu“",
       "cameraProfile": "Profil fotoaparátu",
-      "cameraProfileAmount": "Míra profilu fotoaparátu"
+      "cameraProfileAmount": "Míra profilu fotoaparátu",
+      "profile": {
+        "blackAndWhite": "Černobílé profily zatím nelze použít: {{names}}",
+        "failed": "Nepoužitelný profil fotoaparátu: {{names}}",
+        "files": "Profily fotoaparátu",
+        "import": "Importovat profily…",
+        "imported": "Profily fotoaparátu importovány",
+        "label": "Profil",
+        "missing": "{{name}} (chybí)",
+        "missingDesc": "Profil „{{name}}“ není pro tento fotoaparát nainstalován. Fotografie se zobrazuje bez něj, dokud soubor neimportujete.",
+        "missingInExport": "Exportováno bez chybějícího profilu fotoaparátu: {{names}}",
+        "neutral": "Neutrální",
+        "otherCamera": "Importováno pro jiný fotoaparát, proto se u této fotografie nezobrazuje: {{names}}",
+        "remove": "Odebrat „{{name}}“",
+        "toneMapperDesc": "Profil fotoaparátu má vlastní tónovou křivku"
+      }
     }
   },
   "captureTime": {
@@ -1551,8 +1566,8 @@
   },
   "masks": {
     "types": {
-      "liquify": "Zkapal\u00adnění",
-      "polygon": "Mnoho\u00adúhelník"
+      "liquify": "Zkapal­nění",
+      "polygon": "Mnoho­úhelník"
     }
   },
   "printProof": {

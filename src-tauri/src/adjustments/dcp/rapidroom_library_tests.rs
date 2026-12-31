@@ -167,3 +167,56 @@ fn reads_the_profiles_in_a_folder_and_skips_broken_files() {
     assert_eq!(names, ["Test Profile"]);
     assert!(read_folder(&folder.path().join("missing")).is_empty());
 }
+
+#[test]
+fn a_missing_profile_is_named() {
+    let choice = install("Named Camera", "Standard", 8);
+    let missing =
+        |edit: &Value, is_raw, camera: &str| missing_profile(edit, is_raw, || shot(camera));
+    assert_eq!(missing(&edit(&choice), true, "Named Camera"), None);
+    assert_eq!(
+        missing(&edit(&choice), true, "Bare Camera"),
+        Some("Standard".into())
+    );
+    assert_eq!(missing(&edit(&choice), false, "Bare Camera"), None);
+    assert_eq!(missing(&json!({}), true, "Bare Camera"), None);
+}
+
+#[test]
+fn an_import_keeps_usable_files_once_and_names_the_others() {
+    let folder = tempfile::tempdir().unwrap();
+    let sources = tempfile::tempdir().unwrap();
+    let good = sources.path().join("Mine.dcp");
+    let bad = sources.path().join("Broken.dcp");
+    std::fs::write(&good, parser::tests::synthetic_dcp()).unwrap();
+    std::fs::write(&bad, b"not a profile").unwrap();
+    let app = folder.path().join("camera-profiles");
+
+    let first = import_files(&app, &[good.clone(), bad]).unwrap();
+    assert_eq!(first.imported.len(), 1);
+    assert_eq!(first.failed, ["Broken.dcp"]);
+    let again = import_files(&app, &[good]).unwrap();
+    assert_eq!(again.imported, first.imported);
+    let files: Vec<_> = std::fs::read_dir(&app)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(files.len(), 1);
+    assert_eq!(read_folder(&app)[0].file_path, files[0]);
+}
+
+#[test]
+fn black_and_white_profiles_are_recognised() {
+    let colour = profile();
+    assert!(!colour.is_black_and_white());
+    let mut grey = colour.clone();
+    let table = grey.look_table.as_mut().unwrap();
+    for (i, change) in table.data.iter_mut().enumerate() {
+        change[1] = if i % table.sat_div as usize == 0 {
+            1.0
+        } else {
+            0.0
+        };
+    }
+    assert!(grey.is_black_and_white());
+}

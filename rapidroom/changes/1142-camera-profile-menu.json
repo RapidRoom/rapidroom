@@ -1,0 +1,14 @@
+{
+  "id": "camera-profile-menu",
+  "title": "Choose a camera profile (.dcp) as the starting look of a raw",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Third of four parts of camera profiles. A Profile menu takes the place of the Match Camera switch: Match Camera, Neutral, and the profiles the user imported for this camera, with a preview while pointing and an amount. A profile that is not on this computer is named in the panel and after an export, and the photo falls back on Match Camera. Black-and-white profiles are left out for now, because colour toning would be lost."
+}

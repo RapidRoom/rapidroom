@@ -100,7 +100,22 @@
     "basic": {
       "cameraMatchAmount": "Intensitat de «Com la càmera»",
       "cameraProfile": "Perfil de càmera",
-      "cameraProfileAmount": "Intensitat del perfil de càmera"
+      "cameraProfileAmount": "Intensitat del perfil de càmera",
+      "profile": {
+        "blackAndWhite": "Els perfils en blanc i negre encara no es poden fer servir: {{names}}",
+        "failed": "No és un perfil de càmera utilitzable: {{names}}",
+        "files": "Perfils de càmera",
+        "import": "Importa perfils…",
+        "imported": "Perfils de càmera importats",
+        "label": "Perfil",
+        "missing": "{{name}} (falta)",
+        "missingDesc": "«{{name}}» no està instal·lat per a aquesta càmera. La foto es mostra sense el perfil fins que n'importis el fitxer.",
+        "missingInExport": "Exportat sense un perfil de càmera que falta: {{names}}",
+        "neutral": "Neutre",
+        "otherCamera": "Importat per a una altra càmera, per això no surt amb aquesta foto: {{names}}",
+        "remove": "Suprimeix «{{name}}»",
+        "toneMapperDesc": "El perfil de càmera porta la seva pròpia corba de tons"
+      }
     }
   },
   "captureTime": {
@@ -1449,7 +1464,7 @@
       "message": "L'edició de vídeo necessita {{setting}}. Activa-ho a {{settings}} › {{category}} i reinicia RapidRoom."
     },
     "transitions": {
-      "zoomBlur": "Desen\u00adfocament de zoom"
+      "zoomBlur": "Desen­focament de zoom"
     }
   },
   "ui": {
@@ -1516,7 +1531,7 @@
   },
   "masks": {
     "types": {
-      "luminance": "Lumi\u00adnància",
+      "luminance": "Lumi­nància",
       "polygon": "Polígon",
       "quickEraser": "Goma ràpida"
     }

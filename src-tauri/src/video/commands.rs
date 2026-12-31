@@ -51,6 +51,7 @@ pub struct FrameSize {
     /// Generation of the installed frame; editor preview requests must carry it.
     load_generation: usize,
     has_camera_match: bool,
+    camera_id: Option<String>,
 }
 
 fn source_path(path: &str) -> std::path::PathBuf {
@@ -172,6 +173,7 @@ pub async fn install_image(
     let is_raw = source.is_raw.then_some(true);
     let as_shot_white_balance = source.as_shot.white_balance;
     let has_camera_match = source.as_shot.camera_match.is_some();
+    let camera_id = crate::adjustments::dcp::library::camera_text(source.as_shot.camera);
     let (installed, done) = tokio::sync::oneshot::channel();
     worker
         .send(PreviewTask::InstallFrame(
@@ -191,6 +193,7 @@ pub async fn install_image(
         as_shot_white_balance,
         load_generation,
         has_camera_match,
+        camera_id,
     })
 }
 

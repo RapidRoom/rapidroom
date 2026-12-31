@@ -51,7 +51,22 @@
       "toneMapper": "Тонмапер",
       "cameraMatchAmount": "Сила «Як у камері»",
       "cameraProfile": "Профіль камери",
-      "cameraProfileAmount": "Сила профілю камери"
+      "cameraProfileAmount": "Сила профілю камери",
+      "profile": {
+        "blackAndWhite": "Чорно-білі профілі поки не можна використовувати: {{names}}",
+        "failed": "Непридатний профіль камери: {{names}}",
+        "files": "Профілі камери",
+        "import": "Імпортувати профілі…",
+        "imported": "Профілі камери імпортовано",
+        "label": "Профіль",
+        "missing": "{{name}} (відсутній)",
+        "missingDesc": "Профіль «{{name}}» не встановлено для цієї камери. Фото показується без нього, доки ви не імпортуєте файл.",
+        "missingInExport": "Експортовано без відсутнього профілю камери: {{names}}",
+        "neutral": "Нейтральний",
+        "otherCamera": "Імпортовано для іншої камери, тому для цього фото не показано: {{names}}",
+        "remove": "Вилучити «{{name}}»",
+        "toneMapperDesc": "Профіль камери має власну тональну криву"
+      }
     },
     "color": {
       "grading": {
@@ -1372,18 +1387,18 @@
     },
     "inspector": {
       "types": {
-        "adjustment": "Коригу\u00adвальний шар"
+        "adjustment": "Коригу­вальний шар"
       }
     },
     "mixer": {
       "shortTerm": "Коротка"
     },
     "timeline": {
-      "adjustmentLayer": "Коригу\u00adвальний шар",
+      "adjustmentLayer": "Коригу­вальний шар",
       "main": "V1"
     },
     "transitions": {
-      "push": "Виштов\u00adхування"
+      "push": "Виштов­хування"
     }
   },
   "history": {
@@ -1555,8 +1570,8 @@
       "all": "Все фото",
       "clone": "Штамп",
       "heal": "Лікування",
-      "polygon": "Багато\u00adкутник",
-      "rectangle": "Прямо\u00adкутник"
+      "polygon": "Багато­кутник",
+      "rectangle": "Прямо­кутник"
     }
   },
   "printProof": {

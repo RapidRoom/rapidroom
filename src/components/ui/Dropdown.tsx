@@ -20,6 +20,8 @@ export interface OptionItem<T extends React.Key> {
 interface DropdownProps<T extends React.Key> {
   className?: string;
   onChange: (value: T) => void;
+  /** The option under the pointer, null once it leaves the list. */
+  onHover?: (value: T | null) => void;
   options: Array<OptionItem<T>>;
   placeholder?: string;
   searchPlaceholder?: string;
@@ -32,6 +34,7 @@ interface DropdownProps<T extends React.Key> {
 const Dropdown = <T extends React.Key>({
   className = '',
   onChange,
+  onHover,
   options,
   placeholder = 'Select an option',
   searchPlaceholder = 'Filter options...',
@@ -47,6 +50,10 @@ const Dropdown = <T extends React.Key>({
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
   const [opensUp, setOpensUp] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const onHoverRef = useRef(onHover);
+  useEffect(() => {
+    onHoverRef.current = onHover;
+  });
   const [searchTerm, setSearchTerm] = useState('');
   const [typedSearch, setTypedSearch] = useState(false);
   const showSearch = searchable || typedSearch;
@@ -68,6 +75,7 @@ const Dropdown = <T extends React.Key>({
 
   useEffect(() => {
     if (!isOpen) {
+      onHoverRef.current?.(null);
       setSearchTerm('');
       setTypedSearch(false);
     }
@@ -192,6 +200,7 @@ const Dropdown = <T extends React.Key>({
                 aria-orientation="vertical"
                 className="bg-surface/95 backdrop-blur-md rounded-lg shadow-xl p-1.5 max-h-80 overflow-y-auto"
                 role="listbox"
+                onMouseLeave={() => onHover?.(null)}
               >
                 {showSearch && (
                   <Input
@@ -211,6 +220,7 @@ const Dropdown = <T extends React.Key>({
                       {option.separator && !searchTerm && <div className="my-1 border-t border-border-color" />}
                       <button
                         onClick={() => handleSelect(option)}
+                        onMouseEnter={() => onHover?.(option.value)}
                         disabled={option.disabled}
                         className={clsx(
                           'w-full text-left px-3 py-1.5 rounded-md flex items-center justify-between',

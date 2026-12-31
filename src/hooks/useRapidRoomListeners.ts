@@ -34,6 +34,7 @@ export interface TauriEventPayloads {
     skipped?: number;
     instagramOutputFolder?: string | null;
     clampedExports?: ExportClampedPhoto[];
+    missingProfiles?: string[];
   } | null;
   'display-changed': null;
   'edit-history-warning': { path: string; warning: string };
@@ -105,6 +106,13 @@ export function useRapidRoomListeners() {
     const listeners = [
       listen('albums-changed', () => {
         if (isEffectActive) void refreshAlbumTree();
+      }),
+      listen('export-complete', (event) => {
+        const names = event.payload?.missingProfiles;
+        if (isEffectActive && names?.length)
+          toast.warning(i18n.t('adjustments.basic.profile.missingInExport', { names: names.join(', ') }), {
+            autoClose: false,
+          });
       }),
       listen('edit-history-warning', (event) => {
         if (isEffectActive) showHistoryWarning(event.payload.path, event.payload.warning);

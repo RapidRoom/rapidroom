@@ -343,6 +343,7 @@ export default function Controls() {
                       appSettings={appSettings}
                       asShotWhiteBalance={selectedImage.asShotWhiteBalance}
                       hasCameraMatch={selectedImage.hasCameraMatch}
+                      cameraId={selectedImage.cameraId}
                       isWbPickerActive={isWbPickerActive}
                       toggleWbPicker={toggleWbPicker}
                       onDragStateChange={onDragStateChange}

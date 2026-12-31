@@ -1,10 +1,13 @@
 //! The user's own camera profiles, and the table an edit is rendered through.
+//!
+//! Black-and-white profiles are left out: they come after colour grading, so toning would be lost.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tauri::{AppHandle, Manager};
 
 use super::render::{ProfileRenderer, RawLight, TABLE_SIZE};
 use super::{DcpProfile, parse_dcp};
@@ -95,7 +98,7 @@ fn read_folder(folder: &Path) -> Vec<DcpProfile> {
     let mut profiles = Vec::new();
     for file in files {
         match parse_dcp(&file) {
-            Ok(parsed) => profiles.extend(parsed),
+            Ok(parsed) => profiles.extend(parsed.into_iter().filter(|p| !p.is_black_and_white())),
             Err(error) => log::warn!("Camera profile {} not read: {error}", file.display()),
         }
     }
@@ -122,6 +125,138 @@ pub fn find(choice: &ProfileChoice, camera: u64) -> Option<Arc<InstalledProfile>
         .find(|p| !choice.digest.is_empty() && p.digest == choice.digest)
         .or_else(|| own.find(|p| p.profile.profile_name == choice.name))
         .cloned()
+}
+
+/// The name of a profile this edit asks for and does not get, because this computer has none of
+/// that name for the photo's camera.
+pub fn missing_profile(
+    adjustments: &Value,
+    is_raw: bool,
+    as_shot: impl FnOnce() -> AsShot,
+) -> Option<String> {
+    let choice = ProfileChoice::of(adjustments)?;
+    (effective_is_raw(is_raw, adjustments) && !has_profile(adjustments, is_raw, as_shot()))
+        .then_some(choice.name)
+}
+
+/// Copies usable profiles into the app's folder. A file that is there already is left alone.
+fn import_files(folder: &Path, sources: &[PathBuf]) -> std::io::Result<ProfileImport> {
+    std::fs::create_dir_all(folder)?;
+    let mut present: Vec<String> = read_folder(folder).iter().map(|p| p.id.to_hex()).collect();
+    let mut result = ProfileImport::default();
+    for source in sources {
+        let file_name = || {
+            let name = source.file_name().unwrap_or(source.as_os_str());
+            name.to_string_lossy().into_owned()
+        };
+        let parsed = match parse_dcp(source) {
+            Ok(parsed) if !parsed.is_empty() => parsed,
+            Ok(_) => {
+                result.failed.push(file_name());
+                continue;
+            }
+            Err(error) => {
+                log::warn!("Camera profile {} not imported: {error}", source.display());
+                result.failed.push(file_name());
+                continue;
+            }
+        };
+        let usable: Vec<_> = parsed.iter().filter(|p| !p.is_black_and_white()).collect();
+        if usable.is_empty() {
+            result.black_and_white.push(parsed[0].profile_name.clone());
+            continue;
+        }
+        let digest = usable[0].id.to_hex();
+        if !present.contains(&digest) {
+            let stem = source.file_stem().unwrap_or_default().to_string_lossy();
+            let target = folder.join(format!("{stem} {}.dcp", &digest[..8]));
+            // Written under another name first, so a copy that breaks off is never read.
+            let unfinished = target.with_extension("part");
+            let copied = std::fs::copy(source, &unfinished)
+                .and_then(|_| std::fs::rename(&unfinished, &target));
+            if let Err(error) = copied {
+                let _ = std::fs::remove_file(&unfinished);
+                return Err(error);
+            }
+            present.push(digest);
+        }
+        result
+            .imported
+            .extend(usable.into_iter().map(|p| p.id.to_hex()));
+    }
+    Ok(result)
+}
+
+/// What became of the files the user picked. Digests for the first, names for the others.
+#[derive(Default, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileImport {
+    pub imported: Vec<String>,
+    pub black_and_white: Vec<String>,
+    pub failed: Vec<String>,
+}
+
+/// One entry of the profile menu.
+#[derive(Debug, Serialize)]
+pub struct ProfileEntry {
+    pub name: String,
+    pub digest: String,
+    /// `camera_text` of its camera.
+    pub camera: String,
+}
+
+/// A camera's identity as the interface gets it; its numbers cannot hold a u64.
+pub fn camera_text(camera: Option<RawCamera>) -> Option<String> {
+    camera.map(|camera| format!("{:016x}", camera.id))
+}
+
+fn entries() -> Vec<ProfileEntry> {
+    let mut entries: Vec<_> = installed()
+        .iter()
+        .map(|p| ProfileEntry {
+            name: p.profile.profile_name.clone(),
+            digest: p.digest.clone(),
+            camera: format!("{:016x}", p.camera),
+        })
+        .collect();
+    entries.sort_by_key(|entry| entry.name.to_lowercase());
+    entries
+}
+
+fn data_dir(app_handle: &AppHandle) -> Result<PathBuf, String> {
+    app_handle.path().app_data_dir().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn list_camera_profiles() -> Vec<ProfileEntry> {
+    entries()
+}
+
+#[tauri::command]
+pub async fn import_camera_profiles(
+    app_handle: AppHandle,
+    source_paths: Vec<PathBuf>,
+) -> Result<ProfileImport, String> {
+    let data_dir = data_dir(&app_handle)?;
+    tokio::task::spawn_blocking(move || {
+        let result = import_files(&data_dir.join(FOLDER), &source_paths);
+        load(&data_dir);
+        result.map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Deletes the app's copy of a profile. The file it was imported from stays.
+#[tauri::command]
+pub fn remove_camera_profile(app_handle: AppHandle, digest: String) -> Result<(), String> {
+    let data_dir = data_dir(&app_handle)?;
+    let removed = installed().into_iter().find(|p| p.digest == digest);
+    if let Some(removed) = removed {
+        std::fs::remove_file(&removed.profile.file_path).map_err(|e| e.to_string())?;
+    }
+    load(&data_dir);
+    Ok(())
 }
 
 /// Changes when a different file would be used for the profile an edit names. For cache keys.

@@ -96,7 +96,22 @@
     "basic": {
       "cameraMatchAmount": "Stärke „Wie Kamera“",
       "cameraProfile": "Kameraprofil",
-      "cameraProfileAmount": "Stärke des Kameraprofils"
+      "cameraProfileAmount": "Stärke des Kameraprofils",
+      "profile": {
+        "blackAndWhite": "Schwarzweißprofile lassen sich noch nicht verwenden: {{names}}",
+        "failed": "Kein brauchbares Kameraprofil: {{names}}",
+        "files": "Kameraprofile",
+        "import": "Profile importieren…",
+        "imported": "Kameraprofile importiert",
+        "label": "Profil",
+        "missing": "{{name}} (fehlt)",
+        "missingDesc": "„{{name}}“ ist für diese Kamera nicht installiert. Das Foto wird ohne das Profil angezeigt, bis du die Datei importierst.",
+        "missingInExport": "Ohne fehlendes Kameraprofil exportiert: {{names}}",
+        "neutral": "Neutral",
+        "otherCamera": "Für eine andere Kamera importiert, daher bei diesem Foto nicht aufgeführt: {{names}}",
+        "remove": "„{{name}}“ entfernen",
+        "toneMapperDesc": "Das Kameraprofil bringt seine eigene Tonwertkurve mit"
+      }
     }
   },
   "captureTime": {
@@ -1385,7 +1400,7 @@
       "highCut": "Tiefpass",
       "lowCut": "Hochpass",
       "types": {
-        "adjustment": "Einstel\u00adlungs\u00adebene"
+        "adjustment": "Einstel­lungs­ebene"
       }
     },
     "reframe": {
@@ -1398,13 +1413,13 @@
       "fromFrame": "Frame als Vorschaubild"
     },
     "timeline": {
-      "adjustmentLayer": "Einstel\u00adlungs\u00adebene",
+      "adjustmentLayer": "Einstel­lungs­ebene",
       "main": "V1"
     },
     "transitions": {
-      "dipToBlack": "Schwarz\u00adblende",
-      "lumaFade": "Luma-Über\u00adblendung",
-      "shake": "Erschüt\u00adterung"
+      "dipToBlack": "Schwarz­blende",
+      "lumaFade": "Luma-Über­blendung",
+      "shake": "Erschüt­terung"
     }
   },
   "ui": {
@@ -1464,8 +1479,8 @@
   },
   "masks": {
     "types": {
-      "foreground": "Vorder\u00adgrund",
-      "liquify": "Verflüs\u00adsigen",
+      "foreground": "Vorder­grund",
+      "liquify": "Verflüs­sigen",
       "pen": "Stift",
       "polygon": "Polygon",
       "retouch": "Retusche"

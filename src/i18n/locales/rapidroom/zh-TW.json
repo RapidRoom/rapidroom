@@ -87,7 +87,22 @@
     "basic": {
       "cameraMatchAmount": "符合相機程度",
       "cameraProfile": "相機描述檔",
-      "cameraProfileAmount": "相機描述檔程度"
+      "cameraProfileAmount": "相機描述檔程度",
+      "profile": {
+        "blackAndWhite": "目前無法使用黑白描述檔：{{names}}",
+        "failed": "不是可用的相機描述檔：{{names}}",
+        "files": "相機描述檔",
+        "import": "匯入描述檔…",
+        "imported": "已匯入相機描述檔",
+        "label": "描述檔",
+        "missing": "{{name}}（遺失）",
+        "missingDesc": "此相機未安裝「{{name}}」。在匯入該檔案之前，相片會以不含此描述檔的方式顯示。",
+        "missingInExport": "匯出時缺少相機描述檔：{{names}}",
+        "neutral": "中性",
+        "otherCamera": "已為其他相機匯入，因此不在此相片的清單中：{{names}}",
+        "remove": "移除「{{name}}」",
+        "toneMapperDesc": "相機描述檔自帶色調曲線"
+      }
     }
   },
   "captureTime": {

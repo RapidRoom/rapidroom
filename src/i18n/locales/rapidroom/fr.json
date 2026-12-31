@@ -102,7 +102,22 @@
     "basic": {
       "cameraMatchAmount": "Dosage « Comme l'appareil »",
       "cameraProfile": "Profil d'appareil",
-      "cameraProfileAmount": "Dosage du profil d'appareil"
+      "cameraProfileAmount": "Dosage du profil d'appareil",
+      "profile": {
+        "blackAndWhite": "Les profils noir et blanc ne sont pas encore utilisables : {{names}}",
+        "failed": "Profil d'appareil photo inutilisable : {{names}}",
+        "files": "Profils d'appareil photo",
+        "import": "Importer des profils…",
+        "imported": "Profils d'appareil photo importés",
+        "label": "Profil",
+        "missing": "{{name}} (manquant)",
+        "missingDesc": "« {{name}} » n'est pas installé pour cet appareil. La photo s'affiche sans ce profil tant que vous n'importez pas le fichier.",
+        "missingInExport": "Exporté sans un profil d'appareil photo manquant : {{names}}",
+        "neutral": "Neutre",
+        "otherCamera": "Importé pour un autre appareil, donc absent de la liste pour cette photo : {{names}}",
+        "remove": "Supprimer « {{name}} »",
+        "toneMapperDesc": "Le profil d'appareil photo a sa propre courbe de tonalité"
+      }
     }
   },
   "captureTime": {

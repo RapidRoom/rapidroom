@@ -275,6 +275,7 @@ export default function LightroomDevelopSections() {
             {...shared}
             includeBrightness={false}
             hasCameraMatch={selectedImage?.hasCameraMatch}
+            cameraId={selectedImage?.cameraId}
             appSettings={{ ...appSettings, tonemapperOverrideEnabled: true } as AppSettings}
           />
           {gated(

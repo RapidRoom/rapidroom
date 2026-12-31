@@ -1,9 +1,7 @@
-import { Camera } from 'lucide-react';
 import SegmentedControl from '../ui/SegmentedControl';
 import Slider from '../ui/Slider';
-import Switch from '../ui/Switch';
 import { Adjustments, BasicAdjustment } from '../../utils/adjustments';
-import { useState, useMemo, memo, type ReactNode } from 'react';
+import { useState, useMemo, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppSettings } from '../../types/settings';
 import { areSectionPropsEqual } from '../../utils/adjustments';
@@ -13,13 +11,15 @@ import {
   ClippingPreviewTarget,
   clippingTargetForSlider,
 } from '../../utils/rapidroom/clippingPreview';
-import { HeaderToggleButton } from './Color';
+import CameraProfileRow from '../rapidroom/CameraProfileRow';
+import { findCameraProfile, useCameraProfiles } from '../../store/useCameraProfiles';
 
 interface BasicAdjustmentsProps {
   adjustments: Adjustments;
   setAdjustments(adjustments: Partial<Adjustments> | ((prev: Adjustments) => Adjustments)): void;
   isForMask?: boolean;
   hasCameraMatch?: boolean;
+  cameraId?: string | null;
   onDragStateChange?: (isDragging: boolean) => void;
   appSettings?: AppSettings;
   includeBrightness?: boolean;
@@ -32,7 +32,8 @@ interface ToneMapperSwitchProps {
   onExposureChange: (value: number) => void;
   onDragStateChange?: (isDragging: boolean) => void;
   exposureClippingPreview?: ClippingPreviewTarget;
-  children?: ReactNode;
+  /** A camera profile has its own tone curve, so the choice has no effect. */
+  hasProfile?: boolean;
 }
 
 const ToneMapperSwitch = ({
@@ -42,7 +43,7 @@ const ToneMapperSwitch = ({
   onExposureChange,
   onDragStateChange,
   exposureClippingPreview,
-  children,
+  hasProfile = false,
 }: ToneMapperSwitchProps) => {
   const { t } = useTranslation();
   const [isLabelHovered, setIsLabelHovered] = useState(false);
@@ -95,15 +96,17 @@ const ToneMapperSwitch = ({
             {t('adjustments.basic.reset')}
           </span>
         </div>
-        {children}
       </div>
       <div className="w-full p-2 pb-1 bg-card-active rounded-md">
-        <SegmentedControl
-          variant="embedded"
-          options={toneMapperOptions}
-          value={selectedMapper}
-          onChange={onMapperChange}
-        />
+        <div data-tooltip={hasProfile ? t('adjustments.basic.profile.toneMapperDesc') : undefined}>
+          <SegmentedControl
+            variant="embedded"
+            options={toneMapperOptions}
+            value={selectedMapper}
+            onChange={onMapperChange}
+            disabled={hasProfile}
+          />
+        </div>
         <div className="mt-2.5 px-1">
           <Slider
             data-adjustment-key="exposure"
@@ -130,13 +133,14 @@ function BasicAdjustments({
   setAdjustments,
   isForMask = false,
   hasCameraMatch = false,
+  cameraId,
   onDragStateChange,
   appSettings,
   includeBrightness = true,
 }: BasicAdjustmentsProps) {
   const { t } = useTranslation();
 
-  const handleAdjustmentChange = (key: BasicAdjustment | 'cameraMatchAmount', value: string | number) => {
+  const handleAdjustmentChange = (key: BasicAdjustment, value: string | number) => {
     const numericValue = parseFloat(String(value));
     setAdjustments((prev: Adjustments) => ({ ...prev, [key]: numericValue }));
   };
@@ -166,22 +170,20 @@ function BasicAdjustments({
     ) as Record<ClippingPreviewSlider, ClippingPreviewTarget>;
   }, [t]);
 
-  const showCameraMatch = hasCameraMatch && !isForMask;
-  const isCameraMatched = !!adjustments.cameraMatch;
-
-  const handleCameraMatchChange = (cameraMatch: boolean) => {
-    setAdjustments((prev: Partial<Adjustments>) => ({ ...prev, cameraMatch }));
-  };
+  const showProfile = !isForMask && (hasCameraMatch || !!cameraId);
+  const hasProfile = useCameraProfiles(
+    (state) => showProfile && !!findCameraProfile(state.entries, adjustments.cameraProfile, cameraId),
+  );
 
   return (
     <div>
-      {hideTonemapper && showCameraMatch && (
-        <Switch
-          className="mb-3"
-          label={t('adjustments.basic.cameraMatch')}
-          tooltip={t('adjustments.basic.cameraMatchDesc')}
-          checked={isCameraMatched}
-          onChange={handleCameraMatchChange}
+      {showProfile && (
+        <CameraProfileRow
+          adjustments={adjustments}
+          setAdjustments={setAdjustments}
+          hasCameraMatch={hasCameraMatch}
+          cameraId={cameraId}
+          onDragStateChange={onDragStateChange}
         />
       )}
       {hideTonemapper ? (
@@ -205,29 +207,7 @@ function BasicAdjustments({
           onExposureChange={(value) => handleAdjustmentChange(BasicAdjustment.Exposure, value)}
           onDragStateChange={onDragStateChange}
           exposureClippingPreview={clippingPreview.exposure}
-        >
-          {showCameraMatch && (
-            <HeaderToggleButton
-              isActive={isCameraMatched}
-              onClick={() => handleCameraMatchChange(!isCameraMatched)}
-              tooltip={`${t('adjustments.basic.cameraMatch')} · ${t('adjustments.basic.cameraMatchDesc')}`}
-            >
-              <Camera size={16} />
-            </HeaderToggleButton>
-          )}
-        </ToneMapperSwitch>
-      )}
-      {showCameraMatch && isCameraMatched && (
-        <Slider
-          resetKey="cameraMatchAmount"
-          label={t('adjustments.basic.cameraMatchAmount')}
-          defaultValue={100}
-          max={100}
-          min={0}
-          onChange={(e) => handleAdjustmentChange('cameraMatchAmount', e.target.value)}
-          step={1}
-          value={adjustments.cameraMatchAmount ?? 100}
-          onDragStateChange={onDragStateChange}
+          hasProfile={hasProfile}
         />
       )}
       <Slider

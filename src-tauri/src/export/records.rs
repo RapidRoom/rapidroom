@@ -5,6 +5,7 @@ use std::sync::{Mutex, PoisonError};
 use serde_json::Value;
 use tauri::Manager;
 
+use crate::adjustments::dcp::library::{ProfileChoice, installed_key};
 use crate::app::settings::AppSettings;
 use crate::export::derivatives::DerivativeKind;
 use crate::export::export_framing::InstagramFraming;
@@ -73,6 +74,7 @@ impl ExportRecords {
             "settings": settings,
             "watermark": watermark,
             "framing": framing,
+            "profile": ProfileChoice::of(adjustments).map(|choice| installed_key(&choice)),
             "xmp": export_settings.keep_metadata.then_some(export_xmp),
             // The source file can hold keywords that `export_xmp` doesn't have.
             "private": export_settings

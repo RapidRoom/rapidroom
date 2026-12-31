@@ -43,7 +43,22 @@
       },
       "cameraMatchAmount": "Styrka för ”Som kameran”",
       "cameraProfile": "Kameraprofil",
-      "cameraProfileAmount": "Kameraprofilens styrka"
+      "cameraProfileAmount": "Kameraprofilens styrka",
+      "profile": {
+        "blackAndWhite": "Svartvita profiler kan inte användas än: {{names}}",
+        "failed": "Ingen användbar kameraprofil: {{names}}",
+        "files": "Kameraprofiler",
+        "import": "Importera profiler…",
+        "imported": "Kameraprofiler importerade",
+        "label": "Profil",
+        "missing": "{{name}} (saknas)",
+        "missingDesc": "”{{name}}” är inte installerad för den här kameran. Bilden visas utan den tills du importerar filen.",
+        "missingInExport": "Exporterad utan en kameraprofil som saknas: {{names}}",
+        "neutral": "Neutral",
+        "otherCamera": "Importerad för en annan kamera och visas därför inte för den här bilden: {{names}}",
+        "remove": "Ta bort ”{{name}}”",
+        "toneMapperDesc": "Kameraprofilen har sin egen tonkurva"
+      }
     },
     "color": {
       "grading": {
@@ -1401,7 +1416,7 @@
         "jumpCut": "Hoppklipp"
       },
       "types": {
-        "adjustment": "Juste\u00adrings\u00adlager"
+        "adjustment": "Juste­rings­lager"
       }
     },
     "timelapse": {
@@ -1413,11 +1428,11 @@
       "message": "Videoredigering kräver {{setting}}. Aktivera det under {{settings}} › {{category}} och starta om RapidRoom."
     },
     "timeline": {
-      "adjustmentLayer": "Juste\u00adrings\u00adlager",
+      "adjustmentLayer": "Juste­rings­lager",
       "main": "V1"
     },
     "transitions": {
-      "zoomBlur": "Zoom\u00adoskärpa"
+      "zoomBlur": "Zoom­oskärpa"
     }
   },
   "ui": {
@@ -1483,7 +1498,7 @@
   "masks": {
     "types": {
       "polygon": "Polygon",
-      "quickEraser": "Snabb\u00adsudd",
+      "quickEraser": "Snabb­sudd",
       "retouch": "Retusch"
     }
   },

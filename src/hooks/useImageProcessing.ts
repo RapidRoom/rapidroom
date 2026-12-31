@@ -8,6 +8,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { usableActivePanel, useUIStore } from '../store/useUIStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useLibraryStore } from '../store/useLibraryStore';
+import { findCameraProfile, useCameraProfiles } from '../store/useCameraProfiles';
 import {
   editorFramePending,
   isProgramView,
@@ -74,6 +75,10 @@ export function useImageProcessing(
   const selectedImage = useEditorStore((state) => state.selectedImage);
   const adjustments = useEditorStore((state) => state.adjustments);
   const previewOverride = useEditorStore((state) => state.previewOverride);
+  // Changes when a missing camera profile is imported or a used one is removed.
+  const usedProfile = useCameraProfiles(
+    (state) => findCameraProfile(state.entries, adjustments.cameraProfile, selectedImage?.cameraId)?.digest,
+  );
   const isWaveformVisible = useEditorStore((state) => state.isWaveformVisible);
   const displayRevision = useEditorStore((state) => state.displayRevision);
   const activeWaveformChannel = useEditorStore((state) => state.activeWaveformChannel);
@@ -791,6 +796,7 @@ export function useImageProcessing(
     softProof,
     suppressShowClipping,
     scopeMask,
+    usedProfile,
   ]);
 
   return {

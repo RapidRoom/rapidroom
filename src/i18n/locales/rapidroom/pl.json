@@ -102,7 +102,22 @@
     "basic": {
       "cameraMatchAmount": "Siła „Jak aparat”",
       "cameraProfile": "Profil aparatu",
-      "cameraProfileAmount": "Siła profilu aparatu"
+      "cameraProfileAmount": "Siła profilu aparatu",
+      "profile": {
+        "blackAndWhite": "Profili czarno-białych nie można jeszcze używać: {{names}}",
+        "failed": "To nie jest użyteczny profil aparatu: {{names}}",
+        "files": "Profile aparatu",
+        "import": "Importuj profile…",
+        "imported": "Zaimportowano profile aparatu",
+        "label": "Profil",
+        "missing": "{{name}} (brak)",
+        "missingDesc": "Profil „{{name}}” nie jest zainstalowany dla tego aparatu. Zdjęcie jest wyświetlane bez niego, dopóki nie zaimportujesz pliku.",
+        "missingInExport": "Wyeksportowano bez brakującego profilu aparatu: {{names}}",
+        "neutral": "Neutralny",
+        "otherCamera": "Zaimportowano dla innego aparatu, więc nie ma ich na liście dla tego zdjęcia: {{names}}",
+        "remove": "Usuń „{{name}}”",
+        "toneMapperDesc": "Profil aparatu ma własną krzywą tonalną"
+      }
     }
   },
   "captureTime": {
@@ -1469,7 +1484,7 @@
       "main": "V1"
     },
     "transitions": {
-      "dissolve": "Rozpusz\u00adczanie"
+      "dissolve": "Rozpusz­czanie"
     }
   },
   "ui": {
@@ -1539,7 +1554,7 @@
     "types": {
       "clone": "Stempel",
       "heal": "Naprawa",
-      "luminance": "Lumi\u00adnancja",
+      "luminance": "Lumi­nancja",
       "polygon": "Wielokąt"
     }
   },
