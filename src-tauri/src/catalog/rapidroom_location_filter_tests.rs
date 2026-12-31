@@ -1,13 +1,34 @@
 //! `gps:yes` and `gps:no`, from real sidecars through the library index.
 
 use super::*;
+use crate::app::settings::AppSettings;
 use crate::catalog::index::{self, rows};
 use crate::library::file_ops::card_mode_test_support::CardMode;
 use crate::metadata::rapidroom_location::{FILE_GPS, set_location_for_paths};
 use crate::metadata::sidecar::{Gps, ImageMetadata};
+use crate::metadata::xmp;
 use std::collections::HashMap;
 use std::path::Path;
 use tauri::async_runtime::block_on;
+
+/// Reading `.xmp` sidecars is a setting, off by default.
+struct XmpSync;
+
+impl XmpSync {
+    fn on() -> Self {
+        xmp::configure(&AppSettings {
+            enable_xmp_sync: Some(true),
+            ..Default::default()
+        });
+        Self
+    }
+}
+
+impl Drop for XmpSync {
+    fn drop(&mut self) {
+        xmp::configure(&AppSettings::default());
+    }
+}
 
 fn file_exif() -> HashMap<String, String> {
     [
@@ -75,6 +96,7 @@ fn read_exif(dir: &Path, name: &str) {
 fn locations_from_the_file_the_xmp_and_our_edits_are_found() {
     let _card = CardMode::off();
     let _catalog = index::rapidroom_tests::catalog_guard();
+    let _xmp = XmpSync::on();
     let folder = tempfile::tempdir().unwrap();
     let dir = folder.path();
     for name in ["edited", "file", "none", "removed", "xmp"] {
