@@ -169,6 +169,93 @@ fn the_catalog_and_the_library_read_the_date_of_an_avchd_clip() {
     assert_eq!(named.to_rfc3339(), "2024-05-03T00:00:01+09:00");
 }
 
+/// A clip with the time of its container and the EXIF dates that its camera put next to it.
+fn movie(path: &Path, container: &str, exif_dates: &[&str]) {
+    let atom = |kind: &[u8; 4], body: &[u8]| {
+        let size = u32::try_from(body.len() + 8).unwrap().to_be_bytes();
+        [&size[..], kind, body].concat()
+    };
+    let time = |text| DateTime::parse_from_rfc3339(text).unwrap().timestamp();
+    let seconds = u32::try_from(time(container) - time("1904-01-01T00:00:00Z")).unwrap();
+    let mut header = vec![0; 100];
+    header[4..8].copy_from_slice(&seconds.to_be_bytes());
+    let thumbnail = [b"\xff\xd8\xff\xe1", exif_dates.join("\0").as_bytes()].concat();
+    let thumbnail = atom(b"CNTH", &atom(b"CNDA", &thumbnail));
+    let movie = [atom(b"udta", &thumbnail), atom(b"mvhd", &header)].concat();
+    let clip = [
+        atom(b"ftyp", b"qt  "),
+        atom(b"mdat", &[7; 64]),
+        atom(b"moov", &movie),
+    ];
+    fs::write(path, clip.concat()).unwrap();
+}
+
+/// Issue #1157. Container and EXIF as in a clip of a Canon PowerShot ELPH 100 HS, which writes its own
+/// clock into both, and as a camera set to Japan writes them that keeps to the standard.
+#[test]
+fn a_clip_goes_by_the_clock_that_its_camera_wrote_into_it() {
+    if !is_in_hawaii("a_clip_goes_by_the_clock_that_its_camera_wrote_into_it") {
+        return;
+    }
+    for (container, camera, named, instant, zone) in [
+        (
+            "2012-03-10T08:44:13Z",
+            "2012:03:10 08:44:13",
+            "2012-03-10/20120310_084413.MOV",
+            "2012-03-10T18:44:13+00:00",
+            None,
+        ),
+        // The container has the time of the end, eleven seconds later (as in a Nikon D5200's clip).
+        (
+            "2012-03-13T04:00:12Z",
+            "2012:03:13 04:00:01",
+            "2012-03-13/20120313_040001.MOV",
+            "2012-03-13T14:00:01+00:00",
+            None,
+        ),
+        (
+            "2025-11-25T23:00:05Z",
+            "2025:11:26 08:00:05",
+            "2025-11-26/20251126_080005.MOV",
+            "2025-11-25T23:00:05+00:00",
+            Some("+09:00"),
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let clip = dir.path().join("MVI_0001.MOV");
+        movie(&clip, container, &[camera, camera]);
+        let library = dir.path().join("library");
+        let imported = import(&clip, &library);
+        assert_eq!(imported, library.join(named));
+
+        let exif = with_camera_date(&imported, HashMap::new());
+        assert_eq!(exif.get("OffsetTimeOriginal").map(String::as_str), zone);
+        let shown = effective_capture(&exif, None, 0).unwrap();
+        assert_eq!(shown.instant.to_rfc3339(), instant);
+    }
+}
+
+#[test]
+fn a_date_in_a_clip_that_may_be_another_moment_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let clip = dir.path().join("MVI_0001.MOV");
+    let container = HashMap::from([("DateTimeOriginal".to_string(), "as it was".to_string())]);
+    for dates in [
+        &[][..],
+        &["2012:03:12 08:44:13"],
+        &["2012:03:10 08:44:13", "2012:03:10 12:44:13"],
+        &["2012:13:41 08:44:13"],
+    ] {
+        movie(&clip, "2012-03-10T08:44:13Z", dates);
+        let exif = with_camera_date(&clip, container.clone());
+        assert_eq!(exif, container, "{dates:?}");
+    }
+    for broken in [&b""[..], b"\0\0\0\x10moov\0\0\0\x08mvhd", b"RIFF"] {
+        fs::write(&clip, broken).unwrap();
+        assert_eq!(with_camera_date(&clip, container.clone()), container);
+    }
+}
+
 /// A photo that 2.9 put into the folder of this computer's day, imported again.
 #[test]
 fn a_photo_in_the_folder_of_the_local_day_is_not_imported_again() {
@@ -236,4 +323,50 @@ fn a_photo_in_the_folder_of_the_local_day_is_not_imported_again() {
         );
         assert_eq!(twice && zone.is_some(), again);
     }
+}
+
+/// A clip that 2.10 put into the folder of the day before, imported again.
+#[test]
+fn a_clip_in_the_folder_of_the_wrong_day_is_not_imported_again() {
+    use crate::library::file_transfer::{copy_bytes, hash_file};
+    use crate::library::import_index::{ImportIndex, head_hash};
+    use crate::library::rapidroom_import_batch::{ImportStep, run_import_batch};
+    if !is_in_hawaii("a_clip_in_the_folder_of_the_wrong_day_is_not_imported_again") {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let library = dir.path().join("library");
+    let source = dir.path().join("MVI_0001.MOV");
+    movie(&source, "2012-03-10T08:44:13Z", &["2012:03:10 08:44:13"]);
+    let archived = library.join("2012-03-09/MVI_0001.MOV");
+    fs::create_dir_all(archived.parent().unwrap()).unwrap();
+    fs::copy(&source, &archived).unwrap();
+    let index = ImportIndex::open(&dir.path().join("index.db")).unwrap();
+    let (head, full) = (head_hash(&source).unwrap(), hash_file(&source).unwrap());
+    let size = fs::metadata(&source).unwrap().len();
+    index
+        .record(size, &head, &full, "MVI_0001.MOV", &archived)
+        .unwrap();
+
+    let summary = run_import_batch(
+        &[source.to_string_lossy().into_owned()],
+        &library.to_string_lossy(),
+        &ImportSettings {
+            filename_template: "{original_filename}".into(),
+            organize_by_date: true,
+            date_folder_format: "YYYY-MM-DD".into(),
+            delete_after_import: false,
+        },
+        None,
+        false,
+        &mut ImportStep {
+            index: Some(&index),
+            copy: &mut copy_bytes,
+            trash: &mut |_| Ok(()),
+            in_library: false,
+        },
+        &mut |_, _| {},
+    );
+    assert_eq!((summary.completed, summary.errors), (0, vec![]));
+    assert!(!library.join("2012-03-10").exists());
 }

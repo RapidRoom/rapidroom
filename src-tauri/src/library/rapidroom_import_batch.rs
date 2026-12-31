@@ -222,8 +222,9 @@ impl<'a> BatchPlan<'a> {
     }
 }
 
-/// Whether the photo is in the date folder that versions up to 2.9 chose: the day on the clock of this
-/// computer, not of the camera (issue #1132). Importing it again must not make a second copy.
+/// Whether the photo is in the date folder that an earlier version chose: the day on the clock of this
+/// computer, not of the camera (issue #1132), and for a clip the time in its container taken as UTC
+/// (issue #1157). Importing it again must not make a second copy.
 fn is_in_folder_of_local_day(
     source: &Path,
     capture: Option<DateTime<FixedOffset>>,
@@ -236,7 +237,10 @@ fn is_in_folder_of_local_day(
     };
     let day =
         |date: DateTime<FixedOffset>| date_subfolder(&settings.date_folder_format, &date).ok();
-    let before = day(capture.with_timezone(&Local).fixed_offset());
+    let container = crate::decode::formats::is_video_file(source)
+        .then(|| crate::library::rapidroom_card_clips::container_time(source))
+        .flatten();
+    let before = day(container.unwrap_or_else(|| capture.with_timezone(&Local).fixed_offset()));
     before != day(capture)
         && before.is_some_and(|before| {
             is_imported_into(index, source, &Path::new(destination_folder).join(before))

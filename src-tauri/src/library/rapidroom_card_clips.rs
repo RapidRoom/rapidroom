@@ -6,8 +6,11 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use chrono::{DateTime, FixedOffset, Local, NaiveDate, TimeZone};
+use chrono::{DateTime, Duration, FixedOffset, Local, NaiveDate, NaiveDateTime, TimeZone};
 use regex::Regex;
+
+use crate::metadata::exif_processing::camera_time;
+use crate::video::camera_log::{children, read_body};
 
 /// Photos (and most cameras' clips) are in `DCIM`. Sony writes XAVC clips to `M4ROOT/CLIP`, AVCHD
 /// clips to `BDMV/STREAM` and older MP4 clips to `MP_ROOT`. `M4ROOT/SUB` holds only low-resolution
@@ -58,10 +61,17 @@ fn existing(root: &Path, folders: &[&str]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The date a camera wrote next to a clip or into its stream: from Sony's `.XML`, or AVCHD. Both hold
-/// the camera's clock with its time zone, which the container of the clip does not.
-fn camera_date(clip: &Path) -> Option<DateTime<FixedOffset>> {
-    sony_xml_date(clip).or_else(|| is_avchd(clip).then(|| avchd_date(clip)).flatten())
+/// The date a camera wrote next to a clip or into it, on the camera's clock: from Sony's `.XML`, from
+/// AVCHD, or from the maker's data in an MP4 or MOV file. The last may not tell the time zone.
+fn camera_date(clip: &Path) -> Option<(NaiveDateTime, Option<FixedOffset>)> {
+    let with_zone = |date: DateTime<FixedOffset>| (date.naive_local(), Some(*date.offset()));
+    sony_xml_date(clip).map(with_zone).or_else(|| {
+        if is_avchd(clip) {
+            avchd_date(clip).map(with_zone)
+        } else {
+            maker_date(clip)
+        }
+    })
 }
 
 fn is_avchd(clip: &Path) -> bool {
@@ -74,11 +84,12 @@ fn is_avchd(clip: &Path) -> bool {
         })
 }
 
-/// When a clip was recorded, on the clock of the camera. A container often holds UTC only: nothing
-/// says where the camera was, so that is shown on the clock of this computer. Without any date, the
+/// When a clip was recorded, on the clock of the camera. Where only the container has a date, nothing
+/// says where the camera was, so that is read as UTC and shown on the clock of this computer. Without any date, the
 /// time the camera finished the file, never the time of the copy.
 pub(crate) fn clip_capture_time(clip: &Path) -> Option<DateTime<FixedOffset>> {
     camera_date(clip)
+        .map(|(clock, zone)| camera_time(clock, zone))
         .or_else(|| {
             (!is_avchd(clip))
                 .then(|| crate::video::metadata::captured_at(clip))
@@ -96,14 +107,12 @@ pub(crate) fn with_camera_date(
     clip: &Path,
     mut exif: HashMap<String, String>,
 ) -> HashMap<String, String> {
-    if let Some(date) = camera_date(clip) {
-        let entries = [
-            ("DateTimeOriginal", "%Y:%m:%d %H:%M:%S"),
-            ("OffsetTimeOriginal", "%:z"),
-        ];
-        exif.extend(
-            entries.map(|(key, format)| (key.to_string(), date.format(format).to_string())),
-        );
+    if let Some((clock, zone)) = camera_date(clip) {
+        let text = clock.format("%Y:%m:%d %H:%M:%S").to_string();
+        exif.insert("DateTimeOriginal".into(), text);
+        if let Some(zone) = zone {
+            exif.insert("OffsetTimeOriginal".into(), zone.to_string());
+        }
     }
     exif
 }
@@ -128,6 +137,86 @@ fn sony_xml_date(clip: &Path) -> Option<DateTime<FixedOffset>> {
         .find_map(|suffix| read_start(&clip.with_file_name(format!("{stem}{suffix}")), 4 << 20))?;
     let text = String::from_utf8_lossy(&xml);
     DateTime::parse_from_rfc3339(&CREATION_DATE.captures(&text)?[1]).ok()
+}
+
+/// The furthest that two clocks on Earth are apart, with room for a clip whose container has the time
+/// of its end.
+const FURTHEST_CLOCKS_MINUTES: i64 = 15 * 60;
+
+/// Many cameras put the time of their own clock into the container, where the standard asks for UTC,
+/// and two models of one maker can differ. Their own data in the clip (Canon's thumbnail, Nikon's
+/// record) has EXIF dates, and those are the camera's clock. They count only when they agree with each
+/// other and can be the same moment as the container's time; without them the clip keeps that time.
+fn maker_date(clip: &Path) -> Option<(NaiveDateTime, Option<FixedOffset>)> {
+    let (container, dates) = movie_dates(clip)?;
+    on_the_cameras_clock(&dates, container)
+}
+
+/// The time in a clip's container, taken as UTC and shown on the clock of this computer.
+pub(crate) fn container_time(clip: &Path) -> Option<DateTime<FixedOffset>> {
+    let (container, _) = movie_dates(clip)?;
+    Some(Local.from_utc_datetime(&container).fixed_offset())
+}
+
+/// The time in the container of an MP4 or MOV file, and the EXIF dates in the data of its maker.
+fn movie_dates(clip: &Path) -> Option<(NaiveDateTime, Vec<NaiveDateTime>)> {
+    let mut file = fs::File::open(clip).ok()?;
+    let end = file.metadata().ok()?.len();
+    let movie = children(&mut file, 0, end)
+        .into_iter()
+        .find(|atom| &atom.kind == b"moov")?;
+    let mut container = None;
+    let mut dates = Vec::new();
+    for atom in children(&mut file, movie.body, movie.end) {
+        match &atom.kind {
+            b"mvhd" => container = movie_time(&read_body(&mut file, atom, 0, 12)?),
+            b"udta" | b"uuid" => dates.extend(exif_dates(&read_body(&mut file, atom, 0, 4 << 20)?)),
+            _ => {}
+        }
+    }
+    Some((container?, dates))
+}
+
+/// The time in `mvhd`: seconds since 1904, or since 1970 in files that have that wrong.
+fn movie_time(mvhd: &[u8]) -> Option<NaiveDateTime> {
+    const FROM_1904_TO_1970: u64 = 2_082_844_800;
+    let seconds = if mvhd.first()? == &1 {
+        u64::from_be_bytes(mvhd.get(4..12)?.try_into().ok()?)
+    } else {
+        u32::from_be_bytes(mvhd.get(4..8)?.try_into().ok()?).into()
+    };
+    let seconds = seconds.checked_sub(FROM_1904_TO_1970).unwrap_or(seconds);
+    let time = DateTime::from_timestamp(i64::try_from(seconds).ok()?, 0)?;
+    (seconds > 0).then(|| time.naive_utc())
+}
+
+fn exif_dates(bytes: &[u8]) -> Vec<NaiveDateTime> {
+    static DATE: LazyLock<regex::bytes::Regex> = LazyLock::new(|| {
+        regex::bytes::Regex::new(r"(?-u)[0-9]{4}:[0-9]{2}:[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}")
+            .unwrap()
+    });
+    DATE.find_iter(bytes)
+        .filter_map(|date| std::str::from_utf8(date.as_bytes()).ok())
+        .filter_map(|date| NaiveDateTime::parse_from_str(date, "%Y:%m:%d %H:%M:%S").ok())
+        .collect()
+}
+
+fn on_the_cameras_clock(
+    dates: &[NaiveDateTime],
+    container: NaiveDateTime,
+) -> Option<(NaiveDateTime, Option<FixedOffset>)> {
+    let (&first, &last) = (dates.iter().min()?, dates.iter().max()?);
+    let ahead = first - container;
+    if last - first > Duration::minutes(1) || ahead.num_minutes().abs() > FURTHEST_CLOCKS_MINUTES {
+        return None;
+    }
+    // A container in UTC tells the time zone: at least an hour, in steps of a quarter.
+    let quarters = (ahead.num_seconds() as f64 / 900.0).round() as i32;
+    let off = ahead.num_seconds() - i64::from(quarters) * 900;
+    let zone = (quarters.abs() >= 4 && off.abs() <= 60)
+        .then(|| FixedOffset::east_opt(quarters * 900))
+        .flatten();
+    Some((first, zone))
 }
 
 const TS_PACKET: usize = 188;

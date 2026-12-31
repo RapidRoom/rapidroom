@@ -92,7 +92,10 @@ fn creation_datetime_to_utc(dt: NaiveDateTime) -> DateTime<Utc> {
     }
 }
 
-fn camera_time(date: NaiveDateTime, offset: Option<FixedOffset>) -> DateTime<FixedOffset> {
+pub(crate) fn camera_time(
+    date: NaiveDateTime,
+    offset: Option<FixedOffset>,
+) -> DateTime<FixedOffset> {
     on_camera_clock(date, creation_datetime_with_offset(date, offset))
 }
 

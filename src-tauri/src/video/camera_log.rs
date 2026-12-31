@@ -354,10 +354,10 @@ impl CameraLog {
 }
 
 #[derive(Clone, Copy)]
-struct Atom {
-    kind: [u8; 4],
-    body: u64,
-    end: u64,
+pub(crate) struct Atom {
+    pub(crate) kind: [u8; 4],
+    pub(crate) body: u64,
+    pub(crate) end: u64,
 }
 
 enum Wire<'a> {
@@ -378,7 +378,7 @@ pub fn detect(path: &Path) -> Option<CameraLog> {
         })
 }
 
-fn children(file: &mut File, start: u64, end: u64) -> Vec<Atom> {
+pub(crate) fn children(file: &mut File, start: u64, end: u64) -> Vec<Atom> {
     let mut atoms = Vec::new();
     let mut position = start;
     let mut header = [0u8; 16];
@@ -426,7 +426,7 @@ fn read_at(file: &mut File, start: u64, length: u64) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-fn read_body(file: &mut File, atom: Atom, skip: u64, limit: u64) -> Option<Vec<u8>> {
+pub(crate) fn read_body(file: &mut File, atom: Atom, skip: u64, limit: u64) -> Option<Vec<u8>> {
     let start = atom.body + skip;
     read_at(file, start, atom.end.checked_sub(start)?.min(limit))
 }
