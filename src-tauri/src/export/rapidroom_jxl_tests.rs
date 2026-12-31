@@ -50,10 +50,17 @@ fn gradient() -> DynamicImage {
     }))
 }
 
-fn decode(bytes: &[u8]) -> (DynamicImage, Option<Vec<u8>>) {
-    let mut decoder = jxl_oxide::integration::JxlDecoder::new(Cursor::new(bytes)).unwrap();
-    let icc = decoder.icc_profile().unwrap();
-    (DynamicImage::from_decoder(decoder).unwrap(), icc)
+fn decode(bytes: &[u8]) -> DynamicImage {
+    let decoder = jxl_oxide::integration::JxlDecoder::new(Cursor::new(bytes)).unwrap();
+    DynamicImage::from_decoder(decoder).unwrap()
+}
+
+/// The profile stored in the file. A decoder may render with one of its own.
+fn stored_icc(bytes: &[u8]) -> Option<Vec<u8>> {
+    let jxl = jxl_oxide::JxlImage::builder()
+        .read(Cursor::new(bytes))
+        .unwrap();
+    jxl.original_icc().map(<[u8]>::to_vec)
 }
 
 fn header_bits(bytes: &[u8]) -> u32 {
@@ -61,6 +68,19 @@ fn header_bits(bytes: &[u8]) -> u32 {
         .read(Cursor::new(bytes))
         .unwrap();
     jxl.image_header().metadata.bit_depth.bits_per_sample()
+}
+
+/// The decoded colours as linear sRGB. Asking for that leaves the file's profile out
+/// of it: decoders differ in what they do with one in a lossy file.
+fn decode_linear(bytes: &[u8]) -> Vec<f32> {
+    let mut jxl = jxl_oxide::JxlImage::builder()
+        .read(Cursor::new(bytes))
+        .unwrap();
+    jxl.request_color_encoding(jxl_oxide::EnumColourEncoding::srgb_linear(
+        jxl_oxide::RenderingIntent::Relative,
+    ));
+    let frame = jxl.render_frame(0).unwrap();
+    frame.image_all_channels().buf().to_vec()
 }
 
 fn encode(image: &DynamicImage, format: &str, settings: &ExportSettings) -> Vec<u8> {
@@ -77,7 +97,7 @@ fn lossless_16_bit_holds_the_pixels_of_a_16_bit_tiff() {
             let image = photo(alpha);
             let jxl = encode(&image, "jxl", &settings);
             let tiff = image::load_from_memory(&encode(&image, "tiff", &settings)).unwrap();
-            let (decoded, icc) = decode(&jxl);
+            let decoded = decode(&jxl);
             assert_eq!(header_bits(&jxl), 16, "{space:?} alpha {alpha}");
             assert_eq!(
                 decoded.to_rgb16(),
@@ -88,7 +108,11 @@ fn lossless_16_bit_holds_the_pixels_of_a_16_bit_tiff() {
                 assert_eq!(decoded.to_rgba16(), image.to_rgba16(), "{space:?}");
             }
             if space != OutputColorSpace::Srgb {
-                assert_eq!(icc.as_deref(), Some(space.icc_profile()), "{space:?}");
+                assert_eq!(
+                    stored_icc(&jxl).as_deref(),
+                    Some(space.icc_profile()),
+                    "{space:?}"
+                );
             }
         }
     }
@@ -103,17 +127,28 @@ fn lossy_16_bit_says_16_bits_and_keeps_the_colours() {
         let image = gradient();
         let jxl = encode(&image, "jxl", &settings);
         assert_eq!(header_bits(&jxl), 16, "{space:?}");
-        let (decoded, _) = decode(&jxl);
-        assert!(matches!(decoded, DynamicImage::ImageRgb16(_)), "{space:?}");
-        let error: u64 = decoded
-            .to_rgb16()
+        assert!(
+            matches!(decode(&jxl), DynamicImage::ImageRgb16(_)),
+            "{space:?}"
+        );
+        let matrix = space.srgb_matrix();
+        let curve = space.curve();
+        let expected: Vec<f32> = image
+            .to_rgb32f()
+            .pixels()
+            .flat_map(|p| {
+                (matrix * glam::Vec3::from_array(p.0.map(|v| curve.decode(v)))).to_array()
+            })
+            .collect();
+        let decoded = decode_linear(&jxl);
+        assert_eq!(decoded.len(), expected.len(), "{space:?}");
+        let error: f32 = decoded
             .iter()
-            .zip(image.to_rgb16().iter())
-            .map(|(a, b)| u64::from(a.abs_diff(*b)))
+            .zip(&expected)
+            .map(|(a, b)| (a - b).abs())
             .sum();
-        let mean = error / (96 * 64 * 3);
-        // Two 8-bit steps.
-        assert!(mean < 514, "{space:?}: mean error {mean} of 65535");
+        let mean = error / expected.len() as f32;
+        assert!(mean < 0.006, "{space:?}: mean linear error {mean}");
     }
 }
 
