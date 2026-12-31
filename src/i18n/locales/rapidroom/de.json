@@ -110,7 +110,9 @@
         "neutral": "Neutral",
         "otherCamera": "Für eine andere Kamera importiert, daher bei diesem Foto nicht aufgeführt: {{names}}",
         "remove": "„{{name}}“ entfernen",
-        "toneMapperDesc": "Das Kameraprofil bringt seine eigene Tonwertkurve mit"
+        "toneMapperDesc": "Das Kameraprofil bringt seine eigene Tonwertkurve mit",
+        "unusable": "Dieses Foto kann keine Kameraprofile verwenden",
+        "unusableDesc": "„{{name}}“ hat hier keine Wirkung: Dieses Foto kann keine Kameraprofile verwenden. Das gilt zum Beispiel für zusammengefügte HDR- und Panoramafotos."
       }
     }
   },

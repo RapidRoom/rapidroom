@@ -116,7 +116,9 @@
         "neutral": "Neutre",
         "otherCamera": "Importé pour un autre appareil, donc absent de la liste pour cette photo : {{names}}",
         "remove": "Supprimer « {{name}} »",
-        "toneMapperDesc": "Le profil d'appareil photo a sa propre courbe de tonalité"
+        "toneMapperDesc": "Le profil d'appareil photo a sa propre courbe de tonalité",
+        "unusable": "Cette photo ne peut pas utiliser de profil d'appareil",
+        "unusableDesc": "« {{name}} » n'a aucun effet ici : cette photo ne peut pas utiliser de profil d'appareil. C'est le cas, par exemple, des photos HDR et panoramiques fusionnées."
       }
     }
   },

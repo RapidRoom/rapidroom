@@ -114,7 +114,9 @@
         "neutral": "Neutre",
         "otherCamera": "Importat per a una altra càmera, per això no surt amb aquesta foto: {{names}}",
         "remove": "Suprimeix «{{name}}»",
-        "toneMapperDesc": "El perfil de càmera porta la seva pròpia corba de tons"
+        "toneMapperDesc": "El perfil de càmera porta la seva pròpia corba de tons",
+        "unusable": "Aquesta foto no pot fer servir perfils de càmera",
+        "unusableDesc": "«{{name}}» no té cap efecte aquí: aquesta foto no pot fer servir perfils de càmera. Passa, per exemple, amb les fotos HDR i panoràmiques combinades."
       }
     }
   },

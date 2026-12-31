@@ -114,7 +114,9 @@
         "neutral": "Neutraal",
         "otherCamera": "Geïmporteerd voor een andere camera, dus niet vermeld bij deze foto: {{names}}",
         "remove": "“{{name}}” verwijderen",
-        "toneMapperDesc": "Het cameraprofiel heeft zijn eigen tooncurve"
+        "toneMapperDesc": "Het cameraprofiel heeft zijn eigen tooncurve",
+        "unusable": "Deze foto kan geen cameraprofielen gebruiken",
+        "unusableDesc": "“{{name}}” heeft hier geen effect: deze foto kan geen cameraprofielen gebruiken. Dat geldt bijvoorbeeld voor samengevoegde HDR- en panoramafoto's."
       }
     }
   },

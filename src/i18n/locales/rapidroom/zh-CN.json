@@ -101,7 +101,9 @@
         "neutral": "中性",
         "otherCamera": "已为其他相机导入，因此不在此照片的列表中：{{names}}",
         "remove": "移除“{{name}}”",
-        "toneMapperDesc": "相机配置文件自带色调曲线"
+        "toneMapperDesc": "相机配置文件自带色调曲线",
+        "unusable": "此照片无法使用相机配置文件",
+        "unusableDesc": "“{{name}}”在此处不起作用：此照片无法使用相机配置文件，例如合并的 HDR 照片和全景照片。"
       }
     }
   },

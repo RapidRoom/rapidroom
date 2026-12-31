@@ -114,7 +114,9 @@
         "neutral": "Neutro",
         "otherCamera": "Importado para outra câmera, por isso não aparece nesta foto: {{names}}",
         "remove": "Remover “{{name}}”",
-        "toneMapperDesc": "O perfil de câmera traz a sua própria curva de tons"
+        "toneMapperDesc": "O perfil de câmera traz a sua própria curva de tons",
+        "unusable": "Esta foto não pode usar perfis de câmera",
+        "unusableDesc": "“{{name}}” não tem efeito aqui: esta foto não pode usar perfis de câmera. Isso vale, por exemplo, para fotos HDR e panorâmicas mescladas."
       }
     }
   },

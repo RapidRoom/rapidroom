@@ -116,7 +116,9 @@
         "neutral": "Neutralny",
         "otherCamera": "Zaimportowano dla innego aparatu, więc nie ma ich na liście dla tego zdjęcia: {{names}}",
         "remove": "Usuń „{{name}}”",
-        "toneMapperDesc": "Profil aparatu ma własną krzywą tonalną"
+        "toneMapperDesc": "Profil aparatu ma własną krzywą tonalną",
+        "unusable": "To zdjęcie nie może używać profili aparatu",
+        "unusableDesc": "Profil „{{name}}” nie działa tutaj: to zdjęcie nie może używać profili aparatu. Dotyczy to na przykład scalonych zdjęć HDR i panoram."
       }
     }
   },

@@ -203,6 +203,14 @@ fn a_missing_profile_is_named() {
     );
     assert_eq!(missing(&edit(&choice), false, "Bare Camera"), None);
     assert_eq!(missing(&json!({}), true, "Bare Camera"), None);
+    // A merged photo: no file would help.
+    assert_eq!(
+        missing_profile(&edit(&choice), true, || AsShot {
+            camera: None,
+            ..shot("Bare Camera")
+        }),
+        None
+    );
 }
 
 #[test]

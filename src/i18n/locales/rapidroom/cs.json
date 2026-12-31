@@ -119,7 +119,9 @@
         "neutral": "Neutrální",
         "otherCamera": "Importováno pro jiný fotoaparát, proto se u této fotografie nezobrazuje: {{names}}",
         "remove": "Odebrat „{{name}}“",
-        "toneMapperDesc": "Profil fotoaparátu má vlastní tónovou křivku"
+        "toneMapperDesc": "Profil fotoaparátu má vlastní tónovou křivku",
+        "unusable": "Tato fotografie nemůže používat profily fotoaparátu",
+        "unusableDesc": "Profil „{{name}}“ zde nemá žádný účinek: tato fotografie nemůže používat profily fotoaparátu. Platí to například pro sloučené fotografie HDR a panoramata."
       }
     }
   },

@@ -120,7 +120,9 @@
         "neutral": "Neutro",
         "otherCamera": "Importado para otra cámara, por eso no aparece con esta foto: {{names}}",
         "remove": "Eliminar «{{name}}»",
-        "toneMapperDesc": "El perfil de cámara trae su propia curva de tonos"
+        "toneMapperDesc": "El perfil de cámara trae su propia curva de tonos",
+        "unusable": "Esta foto no puede usar perfiles de cámara",
+        "unusableDesc": "«{{name}}» no tiene efecto aquí: esta foto no puede usar perfiles de cámara. Ocurre, por ejemplo, con las fotos HDR y panorámicas combinadas."
       }
     }
   },
