@@ -470,6 +470,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "Profundidade de bits JPEG XL"
+    },
     "gpuLimit": {
       "cancel": "Cancelar",
       "continue": "Exportar mesmo assim",

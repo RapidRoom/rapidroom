@@ -7,6 +7,7 @@ use tauri::{AppHandle, Manager};
 
 use super::{adjustments, preview, ui};
 use crate::app::state::AppState;
+use crate::export::rapidroom_jxl::JxlBitDepth;
 use crate::export::settings::{
     ExportRequest, ExportSettings, ResizeMode, ResizeOptions, TiffBitDepth, WatermarkAlign,
     WatermarkAnchor, WatermarkSettings, WatermarkSource,
@@ -23,13 +24,19 @@ fn export_settings_schema() -> Value {
                 "minimum": 1,
                 "maximum": 100,
                 "default": 90,
-                "description": "Quality for JPEG, WebP, and JXL output. JXL quality 100 is lossless."
+                "description": "Quality for JPEG, WebP, and JXL output. JXL quality 100 is lossless at the chosen jxlBitDepth."
             },
             "tiffBitDepth": {
                 "type": "integer",
                 "enum": [8, 16],
                 "default": 16,
                 "description": "Bit depth for TIFF output."
+            },
+            "jxlBitDepth": {
+                "type": "integer",
+                "enum": [8, 16],
+                "default": 8,
+                "description": "Bit depth for JXL output."
             },
             "resize": {
                 "type": ["object", "null"],
@@ -1038,6 +1045,7 @@ fn parse_export_settings(value: Option<&Value>) -> Result<ExportSettings, String
     const VALID_KEYS: &[&str] = &[
         "jpegQuality",
         "tiffBitDepth",
+        "jxlBitDepth",
         "destinationType",
         "subfolder",
         "resize",
@@ -1124,6 +1132,7 @@ fn parse_export_settings(value: Option<&Value>) -> Result<ExportSettings, String
         tiff_bit_depth: TiffBitDepth::try_from(
             bounded_u64(object, "tiffBitDepth", 16, 8, 16)? as u8
         )?,
+        jxl_bit_depth: JxlBitDepth::try_from(bounded_u64(object, "jxlBitDepth", 8, 8, 16)? as u8)?,
         color_space: crate::render::color_space::OutputColorSpace::default(),
         hdr: false,
         hdr_headroom: crate::render::hdr::Headroom::DEFAULT_STOPS,
@@ -1153,6 +1162,7 @@ fn default_export_settings() -> ExportSettings {
         export_original: None,
         jpeg_quality: 90,
         tiff_bit_depth: TiffBitDepth::default(),
+        jxl_bit_depth: JxlBitDepth::default(),
         color_space: crate::render::color_space::OutputColorSpace::default(),
         hdr: false,
         hdr_headroom: crate::render::hdr::Headroom::DEFAULT_STOPS,

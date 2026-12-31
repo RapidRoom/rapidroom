@@ -485,6 +485,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "JPEG XL bit derinliği"
+    },
     "gpuLimit": {
       "cancel": "İptal",
       "continue": "Yine de dışa aktar",

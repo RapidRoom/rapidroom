@@ -335,6 +335,7 @@ async fn render_tiff(
         instagram: None,
         jpeg_quality: 100,
         tiff_bit_depth: TiffBitDepth::Sixteen,
+        jxl_bit_depth: Default::default(),
         color_space: Default::default(),
         hdr: false,
         hdr_headroom: crate::render::hdr::Headroom::DEFAULT_STOPS,

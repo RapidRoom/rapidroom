@@ -10,6 +10,7 @@ pub mod original;
 pub mod output_sharpening;
 pub mod rapidroom_clipboard;
 pub mod rapidroom_export;
+pub mod rapidroom_jxl;
 mod rapidroom_watermark_profile;
 pub mod records;
 pub mod settings;

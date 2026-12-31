@@ -60,6 +60,7 @@ export const isUniqueFilenameTemplate = (template: string): boolean =>
   UNIQUE_FILENAME_VARIABLES.some((variable) => template.includes(variable)) || PADDED_SEQUENCE.test(template);
 
 export type TiffBitDepth = 8 | 16;
+export type JxlBitDepth = 8 | 16;
 
 export enum SharpenTarget {
   Screen = 'screen',
@@ -145,6 +146,7 @@ export interface ExportSettings {
   filenameTemplate: string | null;
   jpegQuality: number;
   tiffBitDepth: TiffBitDepth;
+  jxlBitDepth: JxlBitDepth;
   colorSpace: ExportColorSpace;
   hdr: boolean;
   hdrHeadroom: number;
@@ -272,6 +274,7 @@ export interface ExportPreset {
   fileFormat: string;
   jpegQuality: number;
   tiffBitDepth?: TiffBitDepth;
+  jxlBitDepth?: JxlBitDepth;
   colorSpace?: ExportColorSpace;
   hdr?: boolean;
   hdrHeadroom?: number;

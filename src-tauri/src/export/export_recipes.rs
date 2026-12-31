@@ -1,5 +1,6 @@
 use crate::app::settings::ExportPreset;
 use crate::export::output_sharpening::{OutputSharpening, SharpenAmount, SharpenTarget};
+use crate::export::rapidroom_jxl::JxlBitDepth;
 use crate::export::settings::{
     BorderBasis, BorderOptions, ExportSettings, OriginalExportOptions, PadOptions, ResizeMode,
     ResizeOptions, TextWatermark, TiffBitDepth, WatermarkAlign, WatermarkAnchor, WatermarkSettings,
@@ -62,6 +63,7 @@ fn instagram_recipe(
         destination_type: Some("customFolder".to_string()),
         subfolder: Some(String::new()),
         tiff_bit_depth: Some(16),
+        jxl_bit_depth: None,
         color_space: Some(crate::render::color_space::OutputColorSpace::Srgb),
         hdr: Some(false),
         hdr_headroom: None,
@@ -344,6 +346,11 @@ pub fn preset_to_export_settings(preset: &ExportPreset) -> Result<ExportSettings
         tiff_bit_depth: preset
             .tiff_bit_depth
             .map(TiffBitDepth::try_from)
+            .transpose()?
+            .unwrap_or_default(),
+        jxl_bit_depth: preset
+            .jxl_bit_depth
+            .map(JxlBitDepth::try_from)
             .transpose()?
             .unwrap_or_default(),
         color_space: preset.color_space.unwrap_or_default(),

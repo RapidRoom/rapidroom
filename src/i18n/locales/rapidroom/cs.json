@@ -484,6 +484,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "Bitová hloubka JPEG XL"
+    },
     "gpuLimit": {
       "cancel": "Zrušit",
       "continue": "Přesto exportovat",

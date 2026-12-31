@@ -441,6 +441,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "JPEG XL 位元深度"
+    },
     "gpuLimit": {
       "cancel": "取消",
       "continue": "仍要匯出",

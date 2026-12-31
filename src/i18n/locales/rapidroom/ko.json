@@ -441,6 +441,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "JPEG XL 비트 심도"
+    },
     "gpuLimit": {
       "cancel": "취소",
       "continue": "그래도 내보내기",

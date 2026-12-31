@@ -484,6 +484,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "JPEG XL bitų gylis"
+    },
     "gpuLimit": {
       "cancel": "Atšaukti",
       "continue": "Vis tiek eksportuoti",

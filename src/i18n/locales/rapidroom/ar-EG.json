@@ -527,6 +527,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "عمق البت في JPEG XL"
+    },
     "gpuLimit": {
       "cancel": "إلغاء",
       "continue": "التصدير على أي حال",
