@@ -1,3 +1,4 @@
+use crate::adjustments::dcp::library::CAMERA_PROFILE_KEY;
 use crate::adjustments::lens_correction::LENS_NO_ZOOM_OUT_KEY;
 use crate::app::settings::load_settings;
 use crate::decode::formats::is_raw_file;
@@ -388,9 +389,10 @@ pub fn is_customized(path: &Path) -> bool {
 
 pub fn keeps_embedded_preview(path: &Path) -> bool {
     let lens_correction = auto_lens_correction_adjustments();
-    overlay(path).keys().all(|key| {
+    overlay(path).iter().all(|(key, value)| {
         key == TONE_MAPPER_KEY
             || key == CAMERA_MATCH_KEY
+            || (key == CAMERA_PROFILE_KEY && value.is_null())
             || lens_correction.iter().any(|(lens_key, _)| lens_key == key)
     })
 }

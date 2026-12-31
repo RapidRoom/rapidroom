@@ -120,10 +120,26 @@ it('says so when the profile is missing', async () => {
   expect(adjustments.cameraProfile).toEqual({ name: 'Camera VV', digest: 'vv' });
 });
 
-it('leaves profiles out for a raw that cannot use them', async () => {
+it('says so for a raw that cannot use profiles, such as a merged photo', async () => {
   await render({ cameraId: null });
   await openMenu();
-  expect(options()).toHaveLength(2);
+  expect(options().map((item) => item.textContent)).toEqual([
+    'adjustments.basic.cameraMatch',
+    'adjustments.basic.profile.neutral',
+    'adjustments.basic.profile.unusable',
+  ]);
+  expect(option('profile.unusable').disabled).toBe(true);
+  expect(node.querySelector('[role=status]')).toBeNull();
+});
+
+it('does not ask for a file when a raw that cannot use profiles names one', async () => {
+  adjustments = { ...adjustments, cameraProfile: { name: 'Camera ST', digest: 'st' } };
+  await render({ cameraId: null });
+  expect(trigger().textContent).toBe('Camera ST');
+  expect(node.querySelector('[role=status]')!.textContent).toBe('adjustments.basic.profile.unusableDesc Camera ST');
+  expect(node.querySelector('input[type=range]')).toBeNull();
+  await pick('profile.neutral');
+  expect(adjustments.cameraProfile).toBeNull();
 });
 
 it('imports files and names those that are not for this photo', async () => {

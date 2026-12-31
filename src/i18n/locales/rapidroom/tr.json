@@ -69,7 +69,9 @@
         "neutral": "Nötr",
         "otherCamera": "Başka bir kamera için içe aktarıldı, bu yüzden bu fotoğrafta listelenmiyor: {{names}}",
         "remove": "“{{name}}” profilini kaldır",
-        "toneMapperDesc": "Kamera profilinin kendi ton eğrisi var"
+        "toneMapperDesc": "Kamera profilinin kendi ton eğrisi var",
+        "unusable": "Bu fotoğraf kamera profili kullanamaz",
+        "unusableDesc": "“{{name}}” burada etkisizdir: bu fotoğraf kamera profili kullanamaz. Örneğin birleştirilmiş HDR ve panorama fotoğraflarında durum böyledir."
       }
     }
   },

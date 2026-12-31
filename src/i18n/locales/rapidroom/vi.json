@@ -105,7 +105,9 @@
         "neutral": "Trung tính",
         "otherCamera": "Đã nhập cho máy ảnh khác nên không có trong danh sách của ảnh này: {{names}}",
         "remove": "Xóa “{{name}}”",
-        "toneMapperDesc": "Hồ sơ máy ảnh có đường cong tông màu riêng"
+        "toneMapperDesc": "Hồ sơ máy ảnh có đường cong tông màu riêng",
+        "unusable": "Ảnh này không dùng được hồ sơ máy ảnh",
+        "unusableDesc": "“{{name}}” không có tác dụng ở đây: ảnh này không dùng được hồ sơ máy ảnh. Ví dụ như ảnh HDR và ảnh toàn cảnh đã ghép."
       }
     }
   },

@@ -57,7 +57,9 @@
         "neutral": "Neutral",
         "otherCamera": "Importerad för en annan kamera och visas därför inte för den här bilden: {{names}}",
         "remove": "Ta bort ”{{name}}”",
-        "toneMapperDesc": "Kameraprofilen har sin egen tonkurva"
+        "toneMapperDesc": "Kameraprofilen har sin egen tonkurva",
+        "unusable": "Den här bilden kan inte använda kameraprofiler",
+        "unusableDesc": "”{{name}}” har ingen effekt här: den här bilden kan inte använda kameraprofiler. Det gäller till exempel sammanfogade HDR- och panoramabilder."
       }
     },
     "color": {

@@ -799,11 +799,15 @@ fn uses_default_raw_tone(is_raw: bool, method: &str) -> bool {
 }
 
 fn nind_raw_defaults(source_adjustments: &serde_json::Value) -> serde_json::Value {
+    use crate::adjustments::dcp::library::ProfileChoice;
     use crate::render::adjustment_utils::{CAMERA_MATCH_KEY, copy_camera_look};
     let mut defaults = crate::render::adjustment_utils::base_default_adjustments();
     crate::render::adjustment_utils::copy_exposure_policy(source_adjustments, &mut defaults);
-    if source_adjustments[CAMERA_MATCH_KEY] == true {
+    let is_matched = source_adjustments[CAMERA_MATCH_KEY] == true;
+    if is_matched {
         defaults[CAMERA_MATCH_KEY] = true.into();
+    }
+    if is_matched || ProfileChoice::of(source_adjustments).is_some() {
         copy_camera_look(source_adjustments, &mut defaults);
     }
     defaults
@@ -1936,6 +1940,43 @@ mod tests {
                 assert_eq!(matched(source_look(&path, &overrides)), !expected);
             });
         }
+    }
+
+    #[test]
+    fn a_baked_copy_takes_the_camera_profile_with_match_camera_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = matched_raw(dir.path());
+        let profile = serde_json::json!({ "name": "Standard", "digest": "a1" });
+        let open = serde_json::json!({
+            "cameraMatch": false, "cameraProfile": profile, "cameraProfileAmount": 40
+        });
+        let look = source_look(&path, &HashMap::from([(path.clone(), open)]));
+        assert_eq!(look["cameraProfile"], profile);
+        assert_eq!(look["cameraProfileAmount"], 40);
+        assert_ne!(look[CAMERA_MATCH_KEY], true);
+    }
+
+    /// Timelapses prepared before camera profiles stored what they knew of their photos.
+    #[test]
+    fn a_raw_remembered_without_its_camera_still_finds_it() {
+        use crate::decode::as_shot::{AsShot, as_shot, as_shot_for, remember};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("frame.dng");
+        let bytes = crate::ai::denoise_preview::tests::original(1);
+        fs::write(&path, &bytes).unwrap();
+        let path = path.to_string_lossy().into_owned();
+        let read = crate::decode::raw_processing::read_as_shot(&bytes).unwrap();
+        assert!(read.camera.is_some());
+        let mut stored = serde_json::to_value(read).unwrap();
+        stored.as_object_mut().unwrap().remove("camera");
+        let stored: AsShot = serde_json::from_value(stored).unwrap();
+        assert!(stored.camera.is_none());
+        remember(&path, stored);
+        assert_eq!(as_shot(&path).camera, read.camera);
+        assert_eq!(
+            as_shot_for(&path, &serde_json::json!({})).camera,
+            read.camera
+        );
     }
 
     #[test]

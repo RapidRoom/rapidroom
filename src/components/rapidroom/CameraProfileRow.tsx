@@ -20,7 +20,7 @@ interface CameraProfileRowProps {
   adjustments: Adjustments;
   setAdjustments(updater: (prev: Adjustments) => Adjustments, label?: string): void;
   hasCameraMatch: boolean;
-  /** The camera as profiles name it; null for raws that cannot use one. */
+  /** The camera as profiles name it; null for raws that cannot use one, such as merged photos. */
   cameraId?: string | null;
   onDragStateChange?: (isDragging: boolean) => void;
 }
@@ -30,6 +30,7 @@ const NEUTRAL = 'neutral';
 const MISSING = 'missing';
 const IMPORT = 'import';
 const REMOVE = 'remove';
+const UNUSABLE = 'unusable';
 
 /** Match Camera stays as it was: the photo falls back on it where the profile is not installed. */
 const withProfile = (adjustments: Adjustments, { name, digest }: CameraProfileEntry): Adjustments => ({
@@ -50,7 +51,7 @@ export default function CameraProfileRow({
   const hoverPreview = useHoverPreview();
   const { cameraProfile } = adjustments;
   const used = findCameraProfile(entries, cameraProfile, cameraId);
-  const isMissing = !!cameraProfile && !used && entries !== null;
+  const isMissing = !!cameraProfile && !!cameraId && !used && entries !== null;
   const isMatched = !cameraProfile && hasCameraMatch && !!adjustments.cameraMatch;
 
   useEffect(() => {
@@ -76,7 +77,16 @@ export default function CameraProfileRow({
         disabled: true,
         separator: own.length === 0,
       });
-    if (cameraId) items.push({ value: IMPORT, label: t('adjustments.basic.profile.import'), separator: true });
+    items.push(
+      cameraId
+        ? { value: IMPORT, label: t('adjustments.basic.profile.import'), separator: true }
+        : {
+            value: UNUSABLE,
+            label: t('adjustments.basic.profile.unusable'),
+            disabled: true,
+            separator: !cameraProfile,
+          },
+    );
     if (used) items.push({ value: REMOVE, label: t('adjustments.basic.profile.remove', { name: used.name }) });
     return items;
   }, [hasCameraMatch, own, cameraProfile, used, isMissing, cameraId, t]);
@@ -153,9 +163,11 @@ export default function CameraProfileRow({
           value={used?.digest ?? (cameraProfile ? MISSING : isMatched ? MATCH : NEUTRAL)}
         />
       </div>
-      {isMissing && (
+      {cameraProfile && (isMissing || !cameraId) && (
         <Text variant={TextVariants.small} color={TextColors.secondary} className="mt-1" role="status">
-          {t('adjustments.basic.profile.missingDesc', { name: cameraProfile.name })}
+          {t(cameraId ? 'adjustments.basic.profile.missingDesc' : 'adjustments.basic.profile.unusableDesc', {
+            name: cameraProfile.name,
+          })}
         </Text>
       )}
       {isMatched && (
@@ -171,7 +183,7 @@ export default function CameraProfileRow({
           onDragStateChange={onDragStateChange}
         />
       )}
-      {cameraProfile && (
+      {cameraProfile && cameraId && (
         <Slider
           resetKey="cameraProfileAmount"
           label={t('adjustments.basic.cameraProfileAmount')}

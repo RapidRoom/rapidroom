@@ -129,14 +129,18 @@ pub fn find(choice: &ProfileChoice, camera: u64) -> Option<Arc<InstalledProfile>
 
 /// The name of a profile this edit asks for and does not get, because this computer has none of
 /// that name for the photo's camera.
+/// A photo that can use no profile at all, such as a merged one, misses no file.
 pub fn missing_profile(
     adjustments: &Value,
     is_raw: bool,
     as_shot: impl FnOnce() -> AsShot,
 ) -> Option<String> {
     let choice = ProfileChoice::of(adjustments)?;
-    (effective_is_raw(is_raw, adjustments) && !has_profile(adjustments, is_raw, as_shot()))
-        .then_some(choice.name)
+    if !effective_is_raw(is_raw, adjustments) {
+        return None;
+    }
+    let camera = as_shot().camera?;
+    find(&choice, camera.id).is_none().then_some(choice.name)
 }
 
 /// Copies usable profiles into the app's folder. A file that is there already is left alone.

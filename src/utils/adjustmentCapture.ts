@@ -1,4 +1,4 @@
-import { ADJUSTMENT_GROUPS, CURVE_ADJUSTMENT_KEYS, type Adjustments } from './adjustments';
+import { ADJUSTMENT_GROUPS, CAMERA_LOOK_KEYS, CURVE_ADJUSTMENT_KEYS, type Adjustments } from './adjustments';
 import { copyLensPolicyVersion, lensPolicyVersion } from './lensPolicyVersion';
 
 const owns = (value: Partial<Adjustments>, key: string) => Object.prototype.hasOwnProperty.call(value, key);
@@ -17,8 +17,10 @@ export function captureAdjustments(
     }
   }
 
-  if (defaults && CURVE_ADJUSTMENT_KEYS.some((key) => owns(patch, key))) {
-    for (const key of CURVE_ADJUSTMENT_KEYS) {
+  // One setting spread over several keys: a camera profile left on the target would hide a pasted Match Camera.
+  for (const group of [CURVE_ADJUSTMENT_KEYS, CAMERA_LOOK_KEYS]) {
+    if (!defaults || !group.some((key) => owns(patch, key))) continue;
+    for (const key of group) {
       if (keys.includes(key) && owns(source, key)) patch[key] = structuredClone(source[key]);
     }
   }

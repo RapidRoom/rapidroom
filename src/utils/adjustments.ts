@@ -1511,8 +1511,10 @@ export const pastePatch = (
       ),
   ) as Partial<Adjustments>;
   // The curves are one setting spread over multiple keys: keep them in step so the panel shows the curve that renders.
-  if (CURVE_ADJUSTMENT_KEYS.some((key) => hasKey(patch, key))) {
-    for (const key of CURVE_ADJUSTMENT_KEYS) {
+  // So is the camera's look: a profile left on the target would hide a pasted Match Camera.
+  for (const group of [CURVE_ADJUSTMENT_KEYS, CAMERA_LOOK_KEYS]) {
+    if (!group.some((key) => hasKey(patch, key))) continue;
+    for (const key of group) {
       if (includedAdjustments.includes(key) && hasKey(copied, key)) {
         (patch as Record<string, unknown>)[key] = copied[key as keyof Adjustments];
       }

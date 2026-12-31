@@ -69,7 +69,9 @@
         "neutral": "Neutral",
         "otherCamera": "Imported for another camera, so not listed for this photo: {{names}}",
         "remove": "Remove “{{name}}”",
-        "toneMapperDesc": "The camera profile brings its own tone curve"
+        "toneMapperDesc": "The camera profile brings its own tone curve",
+        "unusable": "This photo can't use camera profiles",
+        "unusableDesc": "“{{name}}” has no effect here: this photo can't use camera profiles. That is so for merged HDR and panorama photos, for example."
       }
     }
   },

@@ -46,16 +46,28 @@ fn as_shot_cache() -> &'static Mutex<HashMap<String, (Fingerprint, AsShot)>> {
 }
 
 pub fn as_shot(path: &str) -> AsShot {
-    cached_or_read(path, |source_path| {
+    let as_shot = cached_or_read(path, |source_path| {
         let mmap = read_file_mapped(Path::new(source_path)).ok()?;
         read_from_bytes(source_path, &mmap)
-    })
+    });
+    with_camera(path, as_shot)
+}
+
+/// A timelapse prepared before camera profiles did not note the camera of its photos.
+fn with_camera(path: &str, as_shot: AsShot) -> AsShot {
+    let (source_path, _) = parse_virtual_path(path);
+    if as_shot.camera.is_some() || !is_raw_file(&source_path) {
+        return as_shot;
+    }
+    AsShot {
+        camera: header(source_path.to_string_lossy().into_owned()).camera,
+        ..as_shot
+    }
 }
 
 /// `as_shot` for rendering `adjustments`. The camera match needs a decode of the whole raw, so
 /// a recipe that does not use it only gets what the header holds (#714).
 pub fn as_shot_for(path: &str, adjustments: &serde_json::Value) -> AsShot {
-    static HEADERS: OnceLock<Mutex<HashMap<String, (Fingerprint, AsShot)>>> = OnceLock::new();
     let (source_path, _) = parse_virtual_path(path);
     let source_path = source_path.to_string_lossy().into_owned();
     if !is_raw_file(&source_path)
@@ -63,9 +75,15 @@ pub fn as_shot_for(path: &str, adjustments: &serde_json::Value) -> AsShot {
     {
         return as_shot(path);
     }
-    if let Some(cached) = cached(path) {
-        return cached;
+    match cached(path) {
+        Some(cached) => with_camera(path, cached),
+        None => header(source_path),
     }
+}
+
+/// What the raw's header holds, without the camera match.
+fn header(source_path: String) -> AsShot {
+    static HEADERS: OnceLock<Mutex<HashMap<String, (Fingerprint, AsShot)>>> = OnceLock::new();
     let headers = HEADERS.get_or_init(|| Mutex::new(HashMap::new()));
     let fingerprint = fingerprint(&source_path);
     if let Some((_, header)) = headers

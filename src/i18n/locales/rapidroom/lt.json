@@ -119,7 +119,9 @@
         "neutral": "Neutralus",
         "otherCamera": "Importuota kitam fotoaparatui, todėl prie šios nuotraukos nerodoma: {{names}}",
         "remove": "Pašalinti „{{name}}“",
-        "toneMapperDesc": "Fotoaparato profilis turi savo tonų kreivę"
+        "toneMapperDesc": "Fotoaparato profilis turi savo tonų kreivę",
+        "unusable": "Šiai nuotraukai negalima naudoti fotoaparato profilių",
+        "unusableDesc": "„{{name}}“ čia neveikia: šiai nuotraukai negalima naudoti fotoaparato profilių. Taip yra, pavyzdžiui, su sujungtomis HDR ir panoraminėmis nuotraukomis."
       }
     }
   },
