@@ -44,6 +44,23 @@ pub fn creation_datetime_with_offset(
         .unwrap_or_else(|| creation_datetime_to_utc(dt))
 }
 
+/// A moment together with the clock it was recorded on (issue #1132). It compares and sorts as
+/// the moment; its year, day and hour are the camera's, wherever this computer is.
+pub fn on_camera_clock(wall: NaiveDateTime, instant: DateTime<Utc>) -> DateTime<FixedOffset> {
+    let ahead = (wall - instant.naive_utc()).num_seconds();
+    i32::try_from(ahead)
+        .ok()
+        .and_then(FixedOffset::east_opt)
+        .map_or_else(
+            || instant.fixed_offset(),
+            |zone| instant.with_timezone(&zone),
+        )
+}
+
+pub fn try_get_exif_creation_date(path: &Path) -> Option<DateTime<Utc>> {
+    try_get_exif_capture(path).map(|capture| capture.to_utc())
+}
+
 /// A longer TIFF is not handed to an EXIF parser as a whole.
 const LONGEST_PREFIX: u64 = 16 * 1024 * 1024;
 

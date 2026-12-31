@@ -7,7 +7,7 @@ use crate::library::import_index::{CardFileKind, ImportIndex, check_already_impo
 use crate::library::import_plan::plan_destinations;
 use crate::library::rapidroom_card_files::read_card;
 use crate::library::rapidroom_import_batch::{ImportStep, run_import_batch};
-use chrono::Local;
+use chrono::Utc;
 
 const AVCHD: &[u8] = include_bytes!("../../tests/fixtures/card-clips/avchd.m2ts");
 const RECORDED: &str = "2024-05-03T14:22:31+09:00";
@@ -159,12 +159,13 @@ fn a_clip_without_a_date_has_the_time_of_the_file_on_the_card() {
     let finished = utc("2024-05-03T05:30:00Z");
     let file = fs::File::options().write(true).open(&clip).unwrap();
     file.set_modified(finished.into()).unwrap();
-    assert_eq!(clip_capture_time(&clip), Some(finished));
+    assert_eq!(clip_capture_time(&clip).unwrap(), finished);
 
     fs::write(root.path().join("C0001M01.XML"), "not from a camera").unwrap();
-    assert_eq!(clip_capture_time(&clip), Some(finished));
+    assert_eq!(clip_capture_time(&clip).unwrap(), finished);
     fs::write(root.path().join("C0001M01.XML"), sony_xml(RECORDED)).unwrap();
-    assert_eq!(clip_capture_time(&clip), Some(utc(RECORDED)));
+    let recorded = clip_capture_time(&clip).unwrap();
+    assert_eq!(recorded.to_rfc3339(), RECORDED);
 }
 
 struct Import {
@@ -210,11 +211,9 @@ fn clips_are_imported_with_their_xml_by_the_rules_for_photos() {
     let root = tempfile::tempdir().unwrap();
     let (card, library) = (root.path().join("card"), root.path().join("library"));
     sony_card(&card);
-    let folder = |date: DateTime<Utc>| {
-        library.join(date.with_timezone(&Local).format("%Y-%m-%d").to_string())
-    };
-    let xavc = folder(utc(RECORDED));
-    let avchd = folder(utc("2024-05-03T00:00:01+09:00"));
+    // The day on the clock of the camera, wherever this test runs.
+    let xavc = library.join("2024-05-03");
+    let avchd = xavc.clone();
     // Another clip already has the name: the clip and its .XML get the same new one.
     put(&xavc, &["trip-C0001.MP4"]);
     let index = ImportIndex::open(&root.path().join("app/import_index.db")).unwrap();

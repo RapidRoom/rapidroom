@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::OnceLock;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, FixedOffset};
 
 use crate::library::tagging::COLOR_TAG_PREFIX;
 use crate::metadata::rapidroom_cleared_texts::cleared_texts;
@@ -160,7 +160,8 @@ pub struct NamingContext<'a> {
     pub source_path: &'a Path,
     pub sequence: usize,
     pub total: usize,
-    pub date: DateTime<Utc>,
+    /// The day and time of the name are the ones on this clock: the camera's.
+    pub date: DateTime<FixedOffset>,
     /// `(group, member)`, both 1-based. Only batch rename has groups.
     pub group: Option<(usize, usize)>,
     pub group_count: usize,
@@ -371,7 +372,6 @@ fn render(template: &str, ctx: &NamingContext, strict: bool) -> Result<String, T
 }
 
 fn token_value(name: &str, ctx: &NamingContext) -> Result<String, TemplateError> {
-    let local_date = ctx.date.with_timezone(&chrono::Local);
     let facts = ctx.facts;
     let text = |keys: &[&str]| {
         facts
@@ -399,12 +399,12 @@ fn token_value(name: &str, ctx: &NamingContext) -> Result<String, TemplateError>
             stem[prefix.len()..].to_string()
         }
         "sequence" => pad(ctx.sequence, ctx.total.to_string().len()),
-        "YYYY" => local_date.format("%Y").to_string(),
-        "MM" => local_date.format("%m").to_string(),
-        "DD" => local_date.format("%d").to_string(),
-        "hh" => local_date.format("%H").to_string(),
-        "mm" => local_date.format("%M").to_string(),
-        "ss" => local_date.format("%S").to_string(),
+        "YYYY" => ctx.date.format("%Y").to_string(),
+        "MM" => ctx.date.format("%m").to_string(),
+        "DD" => ctx.date.format("%d").to_string(),
+        "hh" => ctx.date.format("%H").to_string(),
+        "mm" => ctx.date.format("%M").to_string(),
+        "ss" => ctx.date.format("%S").to_string(),
         "title" => facts.shown_text("title", &["ImageDescription", "XPTitle"]),
         "author" => facts.shown_text("creator", &["Artist"]),
         "copyright" => facts.shown_text("copyright", &["Copyright"]),
@@ -555,7 +555,7 @@ mod tests {
         let date = chrono::Local
             .with_ymd_and_hms(2025, 10, 9, 14, 5, 33)
             .unwrap()
-            .with_timezone(&Utc);
+            .fixed_offset();
         render_strict(
             template,
             &NamingContext {
@@ -689,7 +689,7 @@ mod tests {
             source_path: &path,
             sequence: 1,
             total: 1,
-            date: Utc::now(),
+            date: chrono::Local::now().fixed_offset(),
             group: None,
             group_count: 0,
             member_count: 0,

@@ -7,7 +7,7 @@
 use crate::library::rapidroom_folder_listing::{FolderListing, TakenNames};
 use crate::library::sidecars::parse_virtual_path;
 use crate::metadata::exif_processing;
-use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, Utc};
+use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate, NaiveDateTime, Utc};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -141,9 +141,9 @@ pub fn name_capture(path: &Path) -> Option<EffectiveCapture> {
     capture_for_path(path, None, true)
 }
 
-pub fn name_date_or_legacy(path: &Path) -> DateTime<Utc> {
+pub fn name_date_or_legacy(path: &Path) -> DateTime<FixedOffset> {
     name_capture(path)
-        .map(|capture| capture.instant)
+        .map(|capture| exif_processing::on_camera_clock(capture.wall, capture.instant))
         .unwrap_or_else(|| exif_processing::get_creation_date_from_path(path))
 }
 
@@ -1539,3 +1539,7 @@ mod tests {
         assert!(!root.path().join("2026-02-02").exists());
     }
 }
+
+#[cfg(test)]
+#[path = "rapidroom_camera_clock_tests.rs"]
+mod camera_clock_tests;
