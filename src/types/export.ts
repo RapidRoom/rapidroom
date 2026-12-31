@@ -241,6 +241,7 @@ export interface FileFormat {
 }
 
 export interface ImportState {
+  bytes?: Progress;
   /** What the running import leaves on the card, for its summary. */
   stays?: StaysOnCard;
   destination?: string | null;

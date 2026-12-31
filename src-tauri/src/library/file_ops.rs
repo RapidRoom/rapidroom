@@ -1,6 +1,7 @@
 use crate::decode::formats::{is_video_file, is_video_project_file};
 use crate::library::albums::add_paths;
 use crate::library::batch_rename::{RenameOptions, RenameOutcome, RenamePreview, UndoInfo};
+use crate::library::rapidroom_import_bytes::{ImportBytes, copy_counted};
 use crate::library::sidecars::parse_virtual_path;
 #[cfg(target_os = "android")]
 use crate::platform::android::*;
@@ -485,6 +486,7 @@ pub async fn import_files(
         let index = crate::library::import_index::ImportIndex::for_app(&app_handle)
             .inspect_err(|e| log::warn!("Import index unavailable: {e}"))
             .ok();
+        let bytes = std::cell::RefCell::new(ImportBytes::of(&source_paths));
         let summary = crate::library::rapidroom_import_batch::run_import_batch(
             &source_paths,
             &destination_folder,
@@ -493,11 +495,24 @@ pub async fn import_files(
             skip_imported.unwrap_or(false),
             &mut crate::library::rapidroom_import_batch::ImportStep {
                 index: index.as_ref(),
-                copy: &mut crate::library::file_transfer::copy_bytes,
+                copy: &mut |from, to| {
+                    copy_counted(from, to, &mut |count| {
+                        if let Some(state) =
+                            bytes.borrow_mut().copied(count, std::time::Instant::now())
+                        {
+                            let _ = app_handle.emit("import-bytes", state);
+                        }
+                    })
+                },
                 trash: &mut crate::library::rapidroom_import_batch::trash_original,
                 in_library: false,
             },
             &mut |event, payload| {
+                if event == "import-progress"
+                    && let Some(file) = payload["current"].as_u64()
+                {
+                    bytes.borrow_mut().start(file as usize);
+                }
                 let _ = app_handle.emit(event, payload);
             },
         );

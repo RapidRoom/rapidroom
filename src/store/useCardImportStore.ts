@@ -11,13 +11,16 @@ export interface CardInfo {
 
 interface CardImportState {
   cardPath: string | null;
+  /** Counts the openings: another card can be mounted at the same path. */
+  opened: number;
   openFor(path: string): void;
   close(): void;
 }
 
 export const useCardImportStore = create<CardImportState>((set) => ({
   cardPath: null,
-  openFor: (path) => set({ cardPath: path }),
+  opened: 0,
+  openFor: (path) => set((state) => ({ cardPath: path, opened: state.opened + 1 })),
   close: () => set({ cardPath: null }),
 }));
 

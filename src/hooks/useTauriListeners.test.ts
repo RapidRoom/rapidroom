@@ -104,6 +104,19 @@ describe('import-complete', () => {
     expect(indexing).toHaveBeenCalledWith({ folderPath: '/photos' });
   });
 
+  it('keeps an import running in the jobs menu after a photo that failed', async () => {
+    useProcessStore.setState({ jobs: {} });
+    const { unmount } = await mountListeners();
+    const importJobs = () => Object.values(useProcessStore.getState().jobs).map(({ status }) => status);
+    await act(() => emit('import-start', { total: 3 }));
+    await act(() => emit('import-error', 'one.arw: unreadable'));
+    await act(() => emit('import-progress', { current: 1, total: 3, path: 'two.arw' }));
+    expect(importJobs()).toEqual(['running']);
+    await act(() => emit('import-complete', { ...summary, failed: 1, errors: ['one.arw: unreadable'] }));
+    expect(importJobs()).toEqual(['error']);
+    await unmount();
+  });
+
   it.each([
     ['an album or view', { currentFolderPath: 'Album: All photos' }],
     ['a memory card', { currentFolderPath: '/card/DCIM', cardBrowseRoot: '/card' }],

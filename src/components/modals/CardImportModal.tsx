@@ -1,4 +1,4 @@
-// "Import from card" (issue #646, ideas from RapidReady's import views by Ole N,
+// "Import from card" (issues #646 and #1091, ideas from RapidReady's import views by Ole N,
 // on370/rapidready@013c5bfcb19d210d413a531bd241aac64afdafbf, MIT): lists the card's photos
 // and clips, unticks the ones imported before, and imports the rest with a saved preset or one-off options.
 // The copy itself is RapidRoom's verified, no-overwrite import (`import_files`).
@@ -7,11 +7,13 @@ import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { toast } from 'react-toastify';
-import { Film } from 'lucide-react';
+import clsx from 'clsx';
+import { LayoutGrid, List } from 'lucide-react';
 import i18n from 'i18next';
 import Switch from '../ui/Switch';
 import Text from '../ui/Text';
 import UndoToast from '../ui/UndoToast';
+import CardFileList, { type CardListView } from './CardFileList';
 import { TextColors, TextVariants } from '../../types/typography';
 import { Invokes } from '../../types/invokes';
 import EjectCardSwitch, { useEjectCard } from './EjectCardSwitch';
@@ -23,22 +25,23 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { useProcessStore } from '../../store/useProcessStore';
 import { useCardImportStore, type CardInfo } from '../../store/useCardImportStore';
 import { listen } from '../../hooks/useRapidRoomListeners';
-import { staysOnCardLine } from '../../utils/rapidroom/staysOnCard';
+import { staysOnCardLine, withLeftOut } from '../../utils/rapidroom/staysOnCard';
 import {
+  CARD_FILE_KINDS,
   DEFAULT_IMPORT_OPTIONS,
   defaultSelection,
   deletePreset,
+  imageTypes,
   isInside,
   readPresets,
   savePreset,
   type CardContents,
+  type CardFileKind,
   type ImportCheck,
   type ImportOptions,
 } from '../../utils/importPresets';
 
 type Phase = 'listing' | 'checking' | 'ready' | 'error';
-
-const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 const NOTHING: CardContents = { photos: [], stays: { proxies: 0, others: [], unreadable: [] } };
 
@@ -56,8 +59,12 @@ function useCardDetection() {
   useEffect(() => {
     let active = true;
     const unlisten = listen<CardInfo>('card-inserted', (event) => {
-      if (!active || useCardImportStore.getState().cardPath) return;
+      if (!active) return;
       const card = event.payload;
+      const { cardPath, openFor } = useCardImportStore.getState();
+      // The dialog still lists what was at this path before: another card, or this one put in again.
+      if (cardPath === card.path) openFor(card.path);
+      if (cardPath) return;
       toast(
         <UndoToast
           message={i18n.t('modals.cardImport.inserted', { name: card.name })}
@@ -77,6 +84,7 @@ function useCardDetection() {
 export default function CardImportModal() {
   const { t } = useTranslation();
   const cardPath = useCardImportStore((s) => s.cardPath);
+  const opened = useCardImportStore((s) => s.opened);
   const close = useCardImportStore((s) => s.close);
   useCardDetection();
   useModalGate(!!cardPath, close);
@@ -92,6 +100,7 @@ export default function CardImportModal() {
   const [checkedCount, setCheckedCount] = useState(0);
   const [checks, setChecks] = useState<ImportCheck[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [hiddenKinds, setHiddenKinds] = useState<Set<CardFileKind>>(new Set());
   const [phase, setPhase] = useState<Phase>('listing');
   const [error, setError] = useState('');
   const [checkError, setCheckError] = useState('');
@@ -113,6 +122,7 @@ export default function CardImportModal() {
     setListing({ card: '', ...NOTHING });
     setChecks([]);
     setSelected(new Set());
+    setHiddenKinds(new Set());
     setError('');
     setPhase('listing');
     let cancelled = false;
@@ -132,7 +142,7 @@ export default function CardImportModal() {
       cancelled = true;
     };
     // Presets are read once per card; later edits must not reset the user's choices.
-  }, [cardPath]);
+  }, [cardPath, opened]);
 
   // Which photos were imported before, against the index and the chosen destination.
   useEffect(() => {
@@ -179,14 +189,23 @@ export default function CardImportModal() {
 
   const archived = useMemo(() => new Map(checks.map((c) => [c.path, c.archivedAs])), [checks]);
   const staysLine = staysOnCardLine(stays);
-  const videoCount = photos.filter((p) => p.kind === 'video').length;
+  const view: CardListView = appSettings?.cardImportView === 'list' ? 'list' : 'grid';
+  const kindCounts = useMemo(
+    () => CARD_FILE_KINDS.map((kind) => ({ kind, count: photos.filter((p) => p.kind === kind).length })),
+    [photos],
+  );
+  const kinds = kindCounts.filter(({ count }) => count > 0);
+  // Only what is listed is imported: a file type that is switched off stays on the card.
+  const files = useMemo(() => photos.filter((p) => !hiddenKinds.has(p.kind)), [photos, hiddenKinds]);
+  const chosen = useMemo(() => files.filter((p) => selected.has(p.path)), [files, selected]);
+  const videoCount = kindCounts.find(({ kind }) => kind === 'video')?.count ?? 0;
   const importedCount = checks.filter((c) => c.archivedAs).length;
   const destinationOnCard = !!cardPath && !!destination && isInside(destination, cardPath);
   const canImport =
     (phase === 'ready' || phase === 'checking') &&
     !!destination &&
     !destinationOnCard &&
-    selected.size > 0 &&
+    chosen.length > 0 &&
     options.filenameTemplate.trim().length > 0;
 
   const savePresets = useCallback((next: ReturnType<typeof readPresets>) => {
@@ -219,9 +238,11 @@ export default function CardImportModal() {
 
   const handleImport = async () => {
     if (!canImport) return;
-    const sourcePaths = photos.map((p) => p.path).filter((path) => selected.has(path));
+    const sourcePaths = chosen.map((p) => p.path);
     close();
-    useProcessStore.getState().setImportState({ destination, stays });
+    const taken = new Set(sourcePaths);
+    const left = photos.filter((p) => !taken.has(p.path) && !archived.get(p.path));
+    useProcessStore.getState().setImportState({ destination, stays: withLeftOut(stays, left) });
     try {
       await invoke(Invokes.ImportFiles, {
         destinationFolder: destination,
@@ -238,6 +259,28 @@ export default function CardImportModal() {
     }
   };
 
+  const setView = (cardImportView: CardListView) => {
+    const { appSettings: current, handleSettingsChange } = useSettingsStore.getState();
+    if (current) void handleSettingsChange({ ...current, cardImportView });
+  };
+
+  /** Ticks or unticks what is listed; files of a hidden type keep their tick. */
+  const tick = (paths: Iterable<string>) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      files.forEach((p) => next.delete(p.path));
+      for (const path of paths) next.add(path);
+      return next;
+    });
+
+  const toggleKind = (kind: CardFileKind) =>
+    setHiddenKinds((prev) => {
+      const next = new Set(prev);
+      if (next.has(kind)) next.delete(kind);
+      else next.add(kind);
+      return next;
+    });
+
   const toggle = (path: string) =>
     setSelected((prev) => {
       const next = new Set(prev);
@@ -253,6 +296,8 @@ export default function CardImportModal() {
   const smallButton =
     'px-2 py-1 bg-surface text-text-secondary text-xs rounded-md hover:bg-card-active transition-colors disabled:opacity-50';
 
+  const toolButton = 'px-2 py-1 text-xs rounded-md text-text-secondary hover:bg-card-active transition-colors';
+
   return (
     <div
       aria-modal="true"
@@ -261,7 +306,7 @@ export default function CardImportModal() {
       role="dialog"
     >
       <div
-        className="bg-surface rounded-lg shadow-xl p-6 w-full max-w-2xl max-h-[90vh] flex flex-col"
+        className="bg-surface rounded-lg shadow-xl p-6 w-full max-w-2xl lg:max-w-5xl max-h-[90vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <Text variant={TextVariants.title} className="mb-1">
@@ -271,7 +316,7 @@ export default function CardImportModal() {
           {t('modals.cardImport.card', { path: cardPath })}
         </Text>
 
-        <div className="space-y-4 text-sm overflow-y-auto pr-1">
+        <div className="grid gap-4 text-sm overflow-y-auto pr-1 lg:gap-x-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[auto_auto_auto_1fr]">
           <div>
             <Text variant={TextVariants.heading} className="block mb-2">
               {t('modals.cardImport.preset')}
@@ -389,21 +434,24 @@ export default function CardImportModal() {
             <EjectCardSwitch eject={eject} />
           </div>
 
-          <div>
+          <div className="min-w-0 lg:col-start-1 lg:row-start-1 lg:row-span-4">
             <div className="flex items-center justify-between mb-2 gap-2">
               <Text variant={TextVariants.heading}>{t('modals.cardImport.photos')}</Text>
               <div className="flex gap-2">
                 <button
                   className={smallButton}
                   disabled={phase !== 'ready'}
-                  onClick={() => setSelected(new Set(photos.map((p) => p.path)))}
+                  onClick={() => tick(files.map((p) => p.path))}
                 >
                   {t('modals.cardImport.selectAll')}
+                </button>
+                <button className={smallButton} disabled={phase !== 'ready'} onClick={() => tick([])}>
+                  {t('modals.copyPaste.selectNone')}
                 </button>
                 <button
                   className={smallButton}
                   disabled={phase !== 'ready'}
-                  onClick={() => setSelected(defaultSelection(photos, checks))}
+                  onClick={() => tick(defaultSelection(files, checks))}
                 >
                   {t('modals.cardImport.selectNew')}
                 </button>
@@ -420,7 +468,7 @@ export default function CardImportModal() {
                       photos: photos.length - videoCount,
                       videos: videoCount,
                       imported: importedCount,
-                      selected: selected.size,
+                      selected: chosen.length,
                     }))}
             </Text>
             {staysLine && (
@@ -438,41 +486,46 @@ export default function CardImportModal() {
                 {t('modals.cardImport.checkFailed', { error: checkError })}
               </Text>
             )}
-            <ul className="max-h-60 overflow-y-auto rounded-md bg-bg-primary divide-y divide-surface">
-              {photos.map((photo) => {
-                const archivedAs = archived.get(photo.path);
-                return (
-                  <li className="flex items-center gap-2 px-2 py-1" key={photo.path}>
-                    <input
-                      aria-label={fileName(photo.path)}
-                      checked={selected.has(photo.path)}
-                      disabled={phase !== 'ready'}
-                      onChange={() => toggle(photo.path)}
-                      type="checkbox"
-                    />
-                    <span className="flex-1 truncate" title={photo.path}>
-                      {fileName(photo.path)}
-                    </span>
-                    {photo.kind === 'video' && (
-                      <Film
-                        aria-label={t('modals.cardImport.video')}
-                        className="text-text-secondary"
-                        role="img"
-                        size={14}
-                      />
-                    )}
-                    {archivedAs && (
-                      <span
-                        className="text-xs text-text-secondary"
-                        title={t('modals.cardImport.alreadyImportedTooltip', { path: archivedAs })}
-                      >
-                        {t('modals.cardImport.alreadyImported')}
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="flex items-center gap-1.5 mb-2">
+              {kinds.length > 1 &&
+                kinds.map(({ kind, count }) => (
+                  <button
+                    aria-pressed={!hiddenKinds.has(kind)}
+                    className={clsx(toolButton, hiddenKinds.has(kind) ? 'opacity-50' : 'bg-card-active')}
+                    key={kind}
+                    onClick={() => toggleKind(kind)}
+                  >
+                    {kind === 'raw'
+                      ? t('library.smartAlbum.values.raw')
+                      : kind === 'image'
+                        ? imageTypes(photos)
+                        : t('modals.cardImport.video')}{' '}
+                    {count}
+                  </button>
+                ))}
+              <span className="flex-1" />
+              {(['grid', 'list'] as const).map((option) => (
+                <button
+                  aria-label={t(`library.viewMode.${option}`)}
+                  aria-pressed={view === option}
+                  className={clsx(toolButton, view === option && 'bg-card-active')}
+                  data-tooltip={t(`library.viewMode.${option}`)}
+                  key={option}
+                  onClick={() => setView(option)}
+                >
+                  {option === 'grid' ? <LayoutGrid size={14} /> : <List size={14} />}
+                </button>
+              ))}
+            </div>
+            <CardFileList
+              archived={archived}
+              disabled={phase !== 'ready'}
+              files={files}
+              key={opened}
+              onToggle={toggle}
+              selected={selected}
+              view={view}
+            />
           </div>
         </div>
 

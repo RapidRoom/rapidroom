@@ -603,10 +603,14 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           useProcessStore.getState().setImportState((state) => ({
             errorMessage: '',
             path: '',
+            bytes: undefined,
             progress: { current: 0, total: event.payload.total },
             status: Status.Importing,
             running: (state.running ?? 0) + 1,
           }));
+      }),
+      listen('import-bytes', (event) => {
+        if (isEffectActive) useProcessStore.getState().setImportState({ bytes: event.payload });
       }),
       listen('import-progress', (event) => {
         if (isEffectActive)
@@ -640,8 +644,8 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
       }),
       listen('import-error', (event) => {
         if (isEffectActive)
+          // One file failed and the rest is still being copied: `import-complete` ends the import.
           useProcessStore.getState().setImportState({
-            status: Status.Error,
             errorMessage: typeof event.payload === 'string' ? event.payload : 'Unknown error',
           });
       }),
