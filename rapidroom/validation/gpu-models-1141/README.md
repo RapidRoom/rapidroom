@@ -18,7 +18,10 @@ result, memory as the highest value of the whole session with the photo open.
 \* Two of the four photos, with less other work running (load 5 to 6) than in the first two rows (7 to 11).
 
 Integrated graphics use the computer's own memory, so both memory columns count: together about 9.8 GB before
-and 8.3 GB now. A model leaves the graphics card two minutes after its last use, as before.
+and 8.3 GB now. A model leaves the graphics card two minutes after its last use, as before (read in the code, not measured).
+
+Two video features use the same models and change with them: automatic reframing (foreground) and the 3D scene
+(erase). They were not measured. A new 3D scene differs slightly from before, like a new erase.
 
 ## The models alone
 
@@ -56,19 +59,28 @@ processor, which uses the rewritten model too.
 ## When the processor is used
 
 - GPU Acceleration is off, or there is no graphics card with Vulkan.
-- Less memory is free than the model needs (5 GB for the foreground, 4 GB for the erase).
-- The run fails, or the result has invalid values or is one flat value for a varied photo. The run is then
-  repeated on the processor, and the graphics card is not tried again for that model.
-- The erase model for the graphics card (205 MB, once) can't be downloaded.
+- The computer has less free memory than the model needs (5 GB for the foreground, 4 GB for the erase).
+- A dedicated graphics card is smaller than that. Only its size is known, not how much of it is in use: a card
+  that is large enough but busy is tried, and the next rule applies.
+- The run fails, or the result has invalid values or is one flat value for a varied photo. The graphics card
+  gives its memory back, the run is repeated on the processor, and the card is not tried again for that model
+  until the app is restarted or GPU Acceleration is switched off and on.
+- The erase model for the graphics card (205 MB, once) can't be downloaded. If the processor's model is there,
+  the app waits ten minutes before it tries again. If only the graphics card's model is there, the processor uses that one.
 
-Tried in the real app: GPU Acceleration off, no Vulkan driver, and no network for the download. The
-processor took over each time; without network only for the erase. A failing driver, an unusable result and too little memory
-were not provoked in the app; unit tests cover the retry and the memory check.
+Tried in the real app, one or two photos each: GPU Acceleration off; no Vulkan driver; no network for the
+download (the erase is then exactly the one of 2.9); only the new erase model on
+disk, without network and with GPU Acceleration off (10 seconds); and a cancelled download (the erase stops
+at once and leaves no file).
+
+Not provoked in the app, covered by unit tests: a failing run and its repeat on the processor, an unusable
+result, too little memory, a small dedicated card, the ten minutes after a failed download, and that Jobs then shows no failure.
 
 ## Erased areas, before and now
 
-The graphics card needs the full precision erase model. It gives the same picture on both devices, but not
-exactly the one of the half precision model used on the processor.
+The graphics card needs the full precision erase model. It gives nearly the same picture on both
+devices (one photo: 0.9 % of the erased pixels differ, by 18 of 255 at most), but not exactly the one of the half
+precision model used on the processor.
 
 | Photo                    | Mean difference | 99 of 100 pixels below | Largest |
 | ------------------------ | --------------- | ---------------------- | ------- |

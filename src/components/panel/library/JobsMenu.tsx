@@ -397,10 +397,11 @@ function JobRow({ job, onNavigateToFolder }: { job: Job; onNavigateToFolder?(pat
     job.status === JobStatus.Paused ? t('library.aiJobs.pausedItem') : null,
     !showProgress && job.progress.total > 0 ? formatJobAmount(job, t) : null,
     job.skipped ? t('library.jobs.skipped', { count: job.skipped }) : null,
-    detail ? libraryName(detail) : null,
+    // The size comes first: in a narrow row the end is cut off.
     isActive && job.kind === JobKind.ModelDownload && job.progress.total > 0
       ? t('library.jobs.modelDownloadOnce', { size: formatBytes(job.progress.total, t, 0) })
       : null,
+    detail ? libraryName(detail) : null,
     job.finishedAt !== null ? formatRelativeTime(job.finishedAt, i18n.language) : null,
   ]
     .filter(Boolean)
