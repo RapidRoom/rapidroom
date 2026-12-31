@@ -393,6 +393,14 @@ fn members_among(source: &Path, files: &FolderFiles) -> Result<Vec<Member>, Stri
     }
     result.sort_by(|a, b| a.source.cmp(&b.source));
     result.dedup_by(|a, b| a.source == b.source);
+    // `C0001M01.XML` and `c0001M01.XML` would get one name: the one spelled like the clip goes along.
+    let stem = source.file_stem().unwrap_or_default().as_encoded_bytes();
+    result.sort_by_key(|member| {
+        let name = member.source.file_name().unwrap_or_default();
+        !name.as_encoded_bytes().starts_with(stem)
+    });
+    let mut companions = std::collections::HashSet::new();
+    result.retain(|member| !member.clip_companion || companions.insert(name_key(&member.suffix)));
     // Publish the image last. An interrupted staging operation exposes no image.
     result.push(Member {
         source: source.into(),
@@ -763,6 +771,15 @@ fn transfer_with_publish_hook(
                         fs::remove_file(path)?;
                     }
                     if error.error.kind() == io::ErrorKind::AlreadyExists {
+                        // Its own files collide (`A.xmp` and `A.XMP` on a drive that ignores capitals):
+                        // another number would not help, and this would go on forever.
+                        let name = dest.to_string_lossy().to_lowercase();
+                        if published
+                            .iter()
+                            .any(|own: &PathBuf| own.to_string_lossy().to_lowercase() == name)
+                        {
+                            return Err(error.error);
+                        }
                         return Ok(None);
                     }
                     return Err(error.error);
@@ -802,6 +819,31 @@ pub fn transfer_bytes(bytes: &[u8], destination: &Path) -> Result<TransferOutcom
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two companions of one clip that differ only in capitals. The copy gives up after 30 files here.
+    #[test]
+    fn companions_that_differ_only_in_capitals_do_not_copy_forever() {
+        let root = tempfile::tempdir().unwrap();
+        let (from, to) = (root.path().join("from"), root.path().join("to"));
+        fs::create_dir_all(&from).unwrap();
+        fs::create_dir_all(&to).unwrap();
+        for name in ["A1.MTS", "A1M01.XML", "a1M01.XML"] {
+            fs::write(from.join(name), name).unwrap();
+        }
+        let mut copies = 0;
+        let outcome = transfer_with(&from.join("A1.MTS"), &to.join("A1.MTS"), false, |a, b| {
+            copies += 1;
+            if copies > 30 {
+                return Err(io::Error::other("still copying"));
+            }
+            copy_bytes(a, b)
+        });
+        let error = outcome.err();
+        assert!(error.is_none(), "{copies} copies: {error:?}");
+        assert_eq!(copies, 2);
+        assert_eq!(fs::read(to.join("A1.MTS")).unwrap(), b"A1.MTS");
+        assert_eq!(fs::read(to.join("A1M01.XML")).unwrap(), b"A1M01.XML");
+    }
 
     #[test]
     fn same_folder_copy_starts_outside_the_source_stack() {
