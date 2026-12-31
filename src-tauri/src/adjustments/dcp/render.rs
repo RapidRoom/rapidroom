@@ -258,6 +258,16 @@ impl DcpProfile {
         }
     }
 
+    /// Whether a photo can be rendered through its matrices at all.
+    pub fn is_usable(&self) -> bool {
+        let light = RawLight {
+            camera_to_working: Mat3::IDENTITY.to_cols_array_2d(),
+            as_shot: WhiteBalance::reference(),
+            chosen: WhiteBalance::reference(),
+        };
+        ProfileRenderer::new(self, &light, 0.0).is_some()
+    }
+
     /// Whether one of its tables takes the colour out of everything that is not grey already.
     /// Not every entry is exactly 0 in Adobe's own black-and-white profiles.
     pub fn is_black_and_white(&self) -> bool {

@@ -153,18 +153,19 @@ fn import_files(folder: &Path, sources: &[PathBuf]) -> std::io::Result<ProfileIm
             let name = source.file_name().unwrap_or(source.as_os_str());
             name.to_string_lossy().into_owned()
         };
-        let parsed = match parse_dcp(source) {
-            Ok(parsed) if !parsed.is_empty() => parsed,
-            Ok(_) => {
-                result.failed.push(file_name());
-                continue;
-            }
+        let mut parsed = match parse_dcp(source) {
+            Ok(parsed) => parsed,
             Err(error) => {
                 log::warn!("Camera profile {} not imported: {error}", source.display());
                 result.failed.push(file_name());
                 continue;
             }
         };
+        parsed.retain(DcpProfile::is_usable);
+        if parsed.is_empty() {
+            result.failed.push(file_name());
+            continue;
+        }
         let usable: Vec<_> = parsed.iter().filter(|p| !p.is_black_and_white()).collect();
         if usable.is_empty() {
             result.black_and_white.push(parsed[0].profile_name.clone());
@@ -257,7 +258,12 @@ pub fn remove_camera_profile(app_handle: AppHandle, digest: String) -> Result<()
     let data_dir = data_dir(&app_handle)?;
     let removed = installed().into_iter().find(|p| p.digest == digest);
     if let Some(removed) = removed {
-        std::fs::remove_file(&removed.profile.file_path).map_err(|e| e.to_string())?;
+        match std::fs::remove_file(&removed.profile.file_path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(error.to_string());
+            }
+            _ => {}
+        }
     }
     load(&data_dir);
     Ok(())

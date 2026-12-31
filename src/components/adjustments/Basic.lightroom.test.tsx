@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import Basic from './Basic';
 import { INITIAL_ADJUSTMENTS } from '../../utils/adjustments';
+import { useCameraProfiles } from '../../store/useCameraProfiles';
 const translations = vi.hoisted(() => ({ t: (key: string) => key }));
 vi.mock('react-i18next', () => ({ useTranslation: () => translations }));
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -70,4 +71,30 @@ it('shows the Profile row on every raw, also on a merged one that can use no pro
   expect(await row({ isRaw: true })).toBe(true);
   expect(await row({ isRaw: true, isForMask: true })).toBe(false);
   expect(await row({ isRaw: false })).toBe(false);
+});
+
+it('leaves the tone mapper usable on a converted negative, where a profile has no effect', async () => {
+  useCameraProfiles.setState({ entries: [{ name: 'Camera ST', digest: 'st', camera: 'a7c2' }] });
+  const toneMapper = async (negativeConversionEnabled: boolean) => {
+    await act(async () =>
+      root.render(
+        <Basic
+          adjustments={{
+            ...INITIAL_ADJUSTMENTS,
+            cameraProfile: { name: 'Camera ST', digest: 'st' },
+            negativeConversionEnabled,
+          }}
+          setAdjustments={() => {}}
+          cameraId="a7c2"
+          isRaw
+        />,
+      ),
+    );
+    return {
+      hint: !!node.querySelector('[data-tooltip="adjustments.basic.profile.toneMapperDesc"]'),
+      note: node.querySelector('[role=status]')?.textContent,
+    };
+  };
+  expect(await toneMapper(false)).toEqual({ hint: true, note: undefined });
+  expect(await toneMapper(true)).toEqual({ hint: false, note: 'adjustments.basic.profile.unusableDesc' });
 });

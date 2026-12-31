@@ -719,14 +719,16 @@ pub(crate) async fn export_images_impl(
                 if is_unchanged(&fingerprint) {
                     return skip();
                 }
+                // Not under the lock: this can decode the raw, and the other photos would wait.
+                let missing_profile = crate::adjustments::dcp::library::missing_profile(
+                    &js_adjustments,
+                    is_raw,
+                    || as_shot_for(&source_path_str, &js_adjustments),
+                );
                 missing_profiles_clone
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
-                    .extend(crate::adjustments::dcp::library::missing_profile(
-                        &js_adjustments,
-                        is_raw,
-                        || as_shot_for(&source_path_str, &js_adjustments),
-                    ));
+                    .extend(missing_profile);
 
                 let mut primary_write_started = false;
                 let result: Result<(), String> = (|| {

@@ -25,7 +25,6 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { getVideo } from '../store/useVideoStore';
 import { photoEditorImage, shownContent } from '../store/videoIntegration';
 import { adjustmentsFromMetadata, fetchImageDefaults } from '../utils/developDefaults';
-import { globalImageCache } from '../utils/ImageLRUCache';
 import { markEditorDraftLoaded } from './useEditorActions';
 import { KeywordPath, sameKeywords } from '../utils/keywords';
 import { refreshLibrarySearch } from './useSortedLibrary';
@@ -34,9 +33,8 @@ import { areManyPhotosPending } from '../utils/photoWriteQueue';
 import { isRenaming } from '../utils/rapidroom/pendingValues';
 import { markIncomplete } from '../utils/autoSyncBatch';
 import { isLibraryUndoRunning, waitForLibraryUndo } from '../utils/rapidroom/resultsWait';
-import { markGenerated } from '../utils/thumbnails';
+import { markGenerated, refreshThumbnailsInView } from '../utils/thumbnails';
 
-const THUMBNAIL_REFRESH_LIMIT = 500;
 const FOLDER_CHANGE_SETTLE_MS = 250;
 const LIBRARY_VIEW_SETTLE_MS = 1000;
 const LIBRARY_VIEW_INTERVAL_MS = 5000;
@@ -429,24 +427,7 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
       }),
       listen('develop-defaults-changed', () => {
         if (!isEffectActive) return;
-        const { imageList, libraryActivePath } = useLibraryStore.getState();
-        const focusPath = useEditorStore.getState().selectedImage?.path ?? libraryActivePath;
-        const focusIndex = Math.max(
-          0,
-          imageList.findIndex((image) => image.path === focusPath),
-        );
-        const start = Math.max(0, focusIndex - THUMBNAIL_REFRESH_LIMIT / 2);
-        const paths = imageList
-          .slice(start, start + THUMBNAIL_REFRESH_LIMIT)
-          .map((image, offset) => ({ path: image.path, distance: Math.abs(start + offset - focusIndex) }))
-          .sort((a, b) => a.distance - b.distance)
-          .map(({ path }) => path);
-        globalImageCache.clear();
-        if (paths.length > 0) {
-          invoke('update_thumbnail_queue', { paths }).catch((err) =>
-            console.error('Failed to refresh thumbnails after default adjustments changed:', err),
-          );
-        }
+        refreshThumbnailsInView();
         refreshOpenUneditedImageRef
           .current()
           .catch((err) => console.error('Failed to apply new default adjustments to the open image:', err));
