@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "After a paste onto the open photo, the Editor reads the file again to take over the lens that the backend found. If a pasted setting was changed and that change undone before this ended, the undone value came back. Settings that were changed since the paste are now left alone, also when an undo gave them the pasted value again."
+  "notes": "After a paste onto the open photo, the Editor reads the file again to take over the lens that the backend found. If a pasted setting was changed and that change undone before this ended, the undone value came back. A value that the Editor has shown since the paste is no longer taken from the file."
 }
