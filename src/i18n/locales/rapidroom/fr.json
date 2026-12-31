@@ -302,7 +302,18 @@
   },
   "editor": {
     "spots": {
+      "dust": "Poussière",
+      "failed": "Échec de la recherche de poussière : {{error}}",
+      "find": "Rechercher la poussière",
+      "findTooltip": "Recherche la poussière du capteur dans les zones unies comme le ciel et ajoute une correction pour chaque tache. Déplacez, redimensionnez ou supprimez-les comme les vôtres.",
+      "healSelected": "Corriger dans les photos sélectionnées",
+      "healSelectedTooltip": "Corrige ces taches au même endroit du capteur dans les autres photos sélectionnées de cet appareil, mais seulement là où la poussière est visible.",
+      "healedInOthers": "Taches corrigées : {{spots}}, photos modifiées : {{photos}}.",
+      "noneFound": "Aucune poussière trouvée.",
+      "noneInOthers": "Aucune de ces taches n’est visible dans les autres photos.",
+      "otherCamera": "Laissées telles quelles, autre appareil : {{photos}}.",
       "threshold": "Seuil",
+      "tooOpen": "La poussière n’est visible qu’à partir d’environ f/5,6. Cette photo a une ouverture plus grande ou n’indique pas son ouverture.",
       "visualize": "Visualiser les taches",
       "visualizeTooltip": "Affiche la photo en noir et blanc pour faire ressortir la poussière du capteur. Simple affichage : la photo et les exports ne changent pas."
     },

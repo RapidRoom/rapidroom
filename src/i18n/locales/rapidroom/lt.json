@@ -306,7 +306,18 @@
   },
   "editor": {
     "spots": {
+      "dust": "Dulkės",
+      "failed": "Nepavyko ieškoti dulkių: {{error}}",
+      "find": "Rasti dulkes",
+      "findTooltip": "Ieško jutiklio dulkių lygiose vietose, pavyzdžiui, danguje, ir kiekvienai dėmei prideda taisymo tašką. Juos galima perkelti, keisti ar ištrinti kaip savus.",
+      "healSelected": "Taisyti pasirinktose nuotraukose",
+      "healSelectedTooltip": "Taiso šias dėmes toje pačioje jutiklio vietoje kitose pasirinktose šio fotoaparato nuotraukose, bet tik ten, kur dulkės matomos.",
+      "healedInOthers": "Pataisytos dėmės: {{spots}}, pakeistos nuotraukos: {{photos}}.",
+      "noneFound": "Dulkių nerasta.",
+      "noneInOthers": "Nė viena iš šių dėmių nematoma kitose nuotraukose.",
+      "otherCamera": "Nepakeistos, iš kito fotoaparato: {{photos}}.",
       "threshold": "Slenkstis",
+      "tooOpen": "Dulkės matomos tik nuo maždaug f/5,6. Šios nuotraukos diafragma atviresnė arba nenurodyta.",
       "visualize": "Rodyti dėmes",
       "visualizeTooltip": "Rodo nuotrauką juodai baltai, kad išryškėtų jutiklio dulkės. Tai tik rodinys: nuotrauka ir eksportas nesikeičia."
     },

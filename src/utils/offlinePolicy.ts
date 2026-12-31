@@ -23,6 +23,7 @@ const OFFLINE_BLOCKED_COMMANDS = [
   Invokes.ApplyAdjustmentsToPaths,
   Invokes.ApplyAutoAdjustmentsToPaths,
   Invokes.ApplyAutoStraightenToPaths,
+  Invokes.HealDustInPaths,
   Invokes.ResetAdjustmentsForPaths,
   Invokes.SetRatingForPaths,
   Invokes.SetFlagForPaths,

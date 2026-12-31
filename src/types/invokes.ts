@@ -9,6 +9,8 @@ enum UpstreamInvokes {
   ApplyAdjustmentsToPaths = 'apply_adjustments_to_paths',
   ApplyAutoAdjustmentsToPaths = 'apply_auto_adjustments_to_paths',
   ApplyAutoStraightenToPaths = 'apply_auto_straighten_to_paths',
+  FindDustSpots = 'find_dust_spots',
+  HealDustInPaths = 'heal_dust_in_paths',
   CalculateAutoAdjustments = 'calculate_auto_adjustments',
   SampleWhiteBalance = 'sample_white_balance',
   SampleMaskReference = 'sample_mask_reference',

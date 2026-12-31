@@ -45,6 +45,7 @@ const LABELS = {
   auto: (count: number) => i18n.t('library.batchEdits.auto', { count }),
   edit: (count: number) => i18n.t('library.batchEdits.edit', { count }),
   style: (count: number) => i18n.t('library.batchEdits.style', { count }),
+  dust: (_count: number) => i18n.t('editor.spots.healSelected'),
 };
 
 export interface BatchEdit {

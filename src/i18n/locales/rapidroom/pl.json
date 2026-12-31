@@ -305,7 +305,18 @@
   },
   "editor": {
     "spots": {
+      "dust": "Kurz",
+      "failed": "Nie udało się wyszukać kurzu: {{error}}",
+      "find": "Znajdź kurz",
+      "findTooltip": "Szuka kurzu na matrycy w gładkich obszarach, takich jak niebo, i dodaje punkt naprawy dla każdej plamki. Można je przesuwać, skalować i usuwać jak własne.",
+      "healSelected": "Napraw na wybranych zdjęciach",
+      "healSelectedTooltip": "Naprawia te plamki w tym samym miejscu matrycy na pozostałych wybranych zdjęciach z tego aparatu, ale tylko tam, gdzie kurz jest widoczny.",
+      "healedInOthers": "Naprawione plamki: {{spots}}, zmienione zdjęcia: {{photos}}.",
+      "noneFound": "Nie znaleziono kurzu.",
+      "noneInOthers": "Żadna z tych plamek nie jest widoczna na pozostałych zdjęciach.",
+      "otherCamera": "Bez zmian, z innego aparatu: {{photos}}.",
       "threshold": "Próg",
+      "tooOpen": "Kurz widać dopiero od około f/5,6. To zdjęcie ma większy otwór przysłony lub go nie podaje.",
       "visualize": "Pokaż plamki",
       "visualizeTooltip": "Pokazuje zdjęcie w czerni i bieli, aby uwidocznić kurz na matrycy. To tylko podgląd: zdjęcie i eksport się nie zmieniają."
     },

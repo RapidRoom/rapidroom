@@ -308,7 +308,18 @@
   },
   "editor": {
     "spots": {
+      "dust": "Prach",
+      "failed": "Prach se nepodařilo vyhledat: {{error}}",
+      "find": "Najít prach",
+      "findTooltip": "Hledá prach na snímači v hladkých plochách, jako je obloha, a pro každou skvrnu přidá opravu. Můžete je přesouvat, měnit a mazat jako vlastní.",
+      "healSelected": "Opravit ve vybraných fotkách",
+      "healSelectedTooltip": "Opraví tyto skvrny na stejném místě snímače v ostatních vybraných fotkách z tohoto fotoaparátu, ale jen tam, kde je prach vidět.",
+      "healedInOthers": "Opravené skvrny: {{spots}}, změněné fotky: {{photos}}.",
+      "noneFound": "Žádný prach nenalezen.",
+      "noneInOthers": "Žádná z těchto skvrn není v ostatních fotkách vidět.",
+      "otherCamera": "Beze změny, z jiného fotoaparátu: {{photos}}.",
       "threshold": "Práh",
+      "tooOpen": "Prach je vidět až asi od f/5,6. Tato fotka má větší otvor clony nebo clonu neuvádí.",
       "visualize": "Zobrazit skvrny",
       "visualizeTooltip": "Zobrazí fotku černobíle, aby vynikl prach na snímači. Jde jen o zobrazení: fotka ani exporty se nezmění."
     },

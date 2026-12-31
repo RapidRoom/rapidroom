@@ -281,7 +281,18 @@
   },
   "editor": {
     "spots": {
+      "dust": "灰塵",
+      "failed": "無法尋找灰塵：{{error}}",
+      "find": "尋找灰塵",
+      "findTooltip": "在天空等平滑區域尋找感光元件灰塵，並為每個污點加入修復點。可以像自己建立的一樣移動、調整大小或刪除。",
+      "healSelected": "在所選相片中修復",
+      "healSelectedTooltip": "在此相機拍攝的其他所選相片中，修復感光元件上相同位置的污點，但僅限灰塵確實可見之處。",
+      "healedInOthers": "已修復污點：{{spots}}，已變更相片：{{photos}}。",
+      "noneFound": "找不到灰塵。",
+      "noneInOthers": "這些污點在其他相片中都看不見。",
+      "otherCamera": "來自其他相機，未變更：{{photos}}。",
       "threshold": "臨界值",
+      "tooOpen": "灰塵大約從 f/5.6 起才看得見。此相片的光圈較大，或沒有光圈資訊。",
       "visualize": "顯示污點",
       "visualizeTooltip": "以黑白方式顯示相片，讓感光元件上的灰塵更明顯。僅供檢視：相片與匯出不會改變。"
     },

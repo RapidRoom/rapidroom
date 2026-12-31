@@ -300,7 +300,18 @@
   },
   "editor": {
     "spots": {
+      "dust": "Pols",
+      "failed": "No s’ha pogut cercar pols: {{error}}",
+      "find": "Cerca pols",
+      "findTooltip": "Cerca pols del sensor en zones llises com el cel i afegeix una correcció per a cada taca. Mou-les, canvia’n la mida o suprimeix-les com les teves.",
+      "healSelected": "Corregeix a les fotos seleccionades",
+      "healSelectedTooltip": "Corregeix aquestes taques al mateix lloc del sensor a les altres fotos seleccionades d’aquesta càmera, però només on es veu pols.",
+      "healedInOthers": "Taques corregides: {{spots}}, fotos modificades: {{photos}}.",
+      "noneFound": "No s’ha trobat pols.",
+      "noneInOthers": "Cap d’aquestes taques és visible a les altres fotos.",
+      "otherCamera": "Sense canvis, d’una altra càmera: {{photos}}.",
       "threshold": "Llindar",
+      "tooOpen": "La pols només es veu a partir de f/5,6 aproximadament. Aquesta foto té una obertura més gran o no la indica.",
       "visualize": "Visualitza les taques",
       "visualizeTooltip": "Mostra la foto en blanc i negre perquè destaqui la pols del sensor. És només una vista: la foto i les exportacions no canvien."
     },

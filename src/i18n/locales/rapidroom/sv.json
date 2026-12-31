@@ -298,7 +298,18 @@
   },
   "editor": {
     "spots": {
+      "dust": "Damm",
+      "failed": "Det gick inte att söka efter damm: {{error}}",
+      "find": "Hitta damm",
+      "findTooltip": "Söker efter sensordamm i jämna ytor som himmel och lägger till en lagning för varje fläck. Flytta, ändra storlek på eller ta bort dem som dina egna.",
+      "healSelected": "Laga i valda foton",
+      "healSelectedTooltip": "Lagar fläckarna på samma plats på sensorn i de andra valda fotona från den här kameran, men bara där damm syns.",
+      "healedInOthers": "Lagade fläckar: {{spots}}, ändrade foton: {{photos}}.",
+      "noneFound": "Inget damm hittades.",
+      "noneInOthers": "Ingen av fläckarna syns i de andra fotona.",
+      "otherCamera": "Lämnade orörda, från en annan kamera: {{photos}}.",
       "threshold": "Tröskelvärde",
+      "tooOpen": "Damm syns först från omkring f/5,6. Det här fotot har större bländaröppning eller saknar bländaruppgift.",
       "visualize": "Visualisera fläckar",
       "visualizeTooltip": "Visar fotot i svartvitt så att sensordamm syns tydligt. Bara en vy: fotot och exporter ändras inte."
     },
