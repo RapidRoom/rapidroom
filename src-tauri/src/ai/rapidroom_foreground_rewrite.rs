@@ -1,0 +1,653 @@
+//! Two more rewrites for BiRefNet, the model behind foreground masks, from elhigu's fork
+//! (elhigu/RapidRAW@c080ed1c). They let it run on WebGPU at all and make it faster on CPUs too:
+//! - Its patch step splits the image into up to 32×32 pieces and concatenates them, more buffers
+//!   than a WebGPU shader may use. The same is a `Reshape`, a `Transpose` and a `Reshape`.
+//! - Its exported deformable convolutions gather the four neighbours of every sampling point with
+//!   `GatherND`, lay the samples out as an image k times larger and run a stride-k `Conv` over it.
+//!   The same is a bilinear `GridSample` times the modulation and a `MatMul` with the weights.
+use super::*;
+
+const VALUE_INFO_TYPE: u32 = 2;
+const TYPE_TENSOR: u32 = 1;
+const TENSOR_TYPE_SHAPE: u32 = 2;
+const SHAPE_DIM: u32 = 1;
+const ATTRIBUTE_T: u32 = 5;
+const ATTRIBUTE_TYPE_TENSOR: i64 = 4;
+const TENSOR_INT64_DATA: u32 = 7;
+const INT64: u64 = 7;
+
+impl Node {
+    fn int(&self, name: &str) -> Result<Option<i64>> {
+        Ok(match self.attributes()?.remove(name) {
+            Some(Attribute::Int(value)) => Some(value),
+            _ => None,
+        })
+    }
+
+    fn ints(&self, name: &str) -> Result<Option<Vec<i64>>> {
+        Ok(match self.attributes()?.remove(name) {
+            Some(Attribute::Ints(values)) => Some(values),
+            _ => None,
+        })
+    }
+}
+
+fn input(node: &Node, i: usize) -> &str {
+    node.inputs.get(i).map_or("", String::as_str)
+}
+
+fn constant(name: &str, dims: &[i64], data_type: u64, raw: &[u8]) -> Node {
+    let mut tensor = Vec::new();
+    for &dim in dims {
+        put_int(&mut tensor, TENSOR_DIMS, dim);
+    }
+    put_int(&mut tensor, TENSOR_DATA_TYPE, data_type as i64);
+    put_bytes(&mut tensor, TENSOR_RAW_DATA, raw);
+    let mut value = Vec::new();
+    put_bytes(&mut value, ATTRIBUTE_NAME, b"value");
+    put_bytes(&mut value, ATTRIBUTE_T, &tensor);
+    put_int(&mut value, ATTRIBUTE_TYPE, ATTRIBUTE_TYPE_TENSOR);
+    Node::new(
+        name,
+        "Constant",
+        Vec::new(),
+        vec![name.to_owned()],
+        &[value],
+    )
+}
+
+fn int64_constant(name: &str, values: &[i64]) -> Node {
+    let raw: Vec<u8> = values
+        .iter()
+        .flat_map(|value| value.to_le_bytes())
+        .collect();
+    constant(name, &[values.len() as i64], INT64, &raw)
+}
+
+fn float_constant(name: &str, dims: &[i64], values: &[f32]) -> Node {
+    let raw: Vec<u8> = values
+        .iter()
+        .flat_map(|value| value.to_le_bytes())
+        .collect();
+    constant(name, dims, FLOAT, &raw)
+}
+
+fn op(name: &str, op_type: &str, inputs: &[&str], attributes: &[Vec<u8>]) -> Node {
+    let inputs = inputs.iter().map(|&input| input.to_owned()).collect();
+    Node::new(name, op_type, inputs, vec![name.to_owned()], attributes)
+}
+
+struct Graph<'a> {
+    nodes: &'a [Node],
+    producers: HashMap<&'a str, usize>,
+    uses: HashMap<&'a str, usize>,
+    initializers: &'a [Initializer<'a>],
+    index: &'a HashMap<String, usize>,
+    ranks: &'a HashMap<String, usize>,
+}
+
+impl<'a> Graph<'a> {
+    fn new(
+        nodes: &'a [Node],
+        initializers: &'a [Initializer<'a>],
+        index: &'a HashMap<String, usize>,
+        ranks: &'a HashMap<String, usize>,
+    ) -> Self {
+        let mut producers = HashMap::new();
+        let mut uses = HashMap::new();
+        for (i, node) in nodes.iter().enumerate() {
+            for output in &node.outputs {
+                producers.insert(output.as_str(), i);
+            }
+            for input in &node.inputs {
+                *uses.entry(input.as_str()).or_default() += 1;
+            }
+        }
+        Self {
+            nodes,
+            producers,
+            uses,
+            initializers,
+            index,
+            ranks,
+        }
+    }
+
+    fn node(&self, name: &str, op_type: &str) -> Option<&'a Node> {
+        let node = &self.nodes[*self.producers.get(name)?];
+        (node.op_type == op_type).then_some(node)
+    }
+
+    fn producer(&self, node: &Node, i: usize, op_type: &str) -> Result<&'a Node> {
+        let name = input(node, i);
+        self.node(name, op_type)
+            .ok_or_else(|| anyhow!("{} does not come from {}", name, op_type))
+    }
+
+    fn tensor(&self, name: &str) -> Result<Vec<Field<'a>>> {
+        if let Some(&i) = self.index.get(name) {
+            return fields(self.initializers[i].original);
+        }
+        let node = self
+            .node(name, "Constant")
+            .ok_or_else(|| anyhow!("{} is not a constant", name))?;
+        for attribute in bytes_fields(&fields(&node.rest)?, NODE_ATTRIBUTE) {
+            let attribute = fields(attribute)?;
+            if string(&attribute, ATTRIBUTE_NAME)? == "value"
+                && let Some(tensor) = bytes_fields(&attribute, ATTRIBUTE_T).next()
+            {
+                return fields(tensor);
+            }
+        }
+        bail!("{} has no constant value", name)
+    }
+
+    fn dims(&self, name: &str) -> Result<(Vec<i64>, u64)> {
+        let tensor = self.tensor(name)?;
+        Ok((
+            ints(&tensor, TENSOR_DIMS)?,
+            varint(&tensor, TENSOR_DATA_TYPE).unwrap_or(0),
+        ))
+    }
+
+    fn values(&self, name: &str) -> Result<Vec<i64>> {
+        let tensor = self.tensor(name)?;
+        ensure!(
+            varint(&tensor, TENSOR_DATA_TYPE) == Some(INT64),
+            "{} is not int64",
+            name
+        );
+        Ok(match bytes_fields(&tensor, TENSOR_RAW_DATA).next() {
+            Some(raw) => raw
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .map(|&bytes| i64::from_le_bytes(bytes))
+                .collect(),
+            None => ints(&tensor, TENSOR_INT64_DATA)?,
+        })
+    }
+
+    fn rank(&self, name: &str) -> Option<usize> {
+        if let Some(&rank) = self.ranks.get(name) {
+            return Some(rank);
+        }
+        let gather = self.node(name, "Gather")?;
+        let scalar_index = self.dims(input(gather, 1)).ok()?.0.is_empty();
+        let rank = self.rank(input(gather, 0))?;
+        (scalar_index && rank > 0).then(|| rank - 1)
+    }
+
+    fn equal_split(&self, split: &Node, axis: i64, rank: usize) -> Result<i64> {
+        let sizes = self.values(input(split, 1))?;
+        ensure!(
+            split.int("axis")?.unwrap_or(0).rem_euclid(rank as i64) == axis
+                && sizes.len() == split.outputs.len()
+                && sizes.iter().all(|&size| size == sizes[0] && size > 0),
+            "{} does not split axis {} evenly",
+            split.name()?,
+            axis
+        );
+        Ok(sizes[0])
+    }
+}
+
+/// A Concat of patches cut out of a 3-D tensor by a Split per row and column.
+fn patches_as_transpose(graph: &Graph, concat: &Node) -> Result<Option<Vec<Node>>> {
+    let mut pieces = Vec::with_capacity(concat.inputs.len());
+    for piece in &concat.inputs {
+        let Some(unsqueeze) = graph.node(piece, "Unsqueeze") else {
+            return Ok(None);
+        };
+        let Some(row_split) = graph.node(input(unsqueeze, 0), "Split") else {
+            return Ok(None);
+        };
+        pieces.push((unsqueeze, row_split));
+    }
+    if pieces.len() < 2 || concat.int("axis")? != Some(1) {
+        return Ok(None);
+    }
+
+    let column_split = graph.producer(pieces[0].1, 0, "Split")?;
+    let image = input(column_split, 0);
+    ensure!(
+        graph.rank(image) == Some(3),
+        "{} is not a 3-D tensor",
+        image
+    );
+    let width = graph.equal_split(column_split, 2, 3)?;
+    let (columns, rows) = (column_split.outputs.len(), pieces[0].1.outputs.len());
+    let height = graph.equal_split(pieces[0].1, 1, 3)?;
+    let mut order = Vec::with_capacity(pieces.len());
+    for (unsqueeze, row_split) in &pieces {
+        let column = column_split
+            .outputs
+            .iter()
+            .position(|output| output == input(row_split, 0));
+        let row = row_split
+            .outputs
+            .iter()
+            .position(|output| output == input(unsqueeze, 0));
+        ensure!(
+            graph.values(input(unsqueeze, 1))? == [0]
+                && row_split.outputs.len() == rows
+                && graph.equal_split(row_split, 1, 3)? == height,
+            "{} is not a patch",
+            unsqueeze.name()?
+        );
+        order.push(column.zip(row));
+    }
+    let column_major = (0..columns).flat_map(|column| (0..rows).map(move |row| (column, row)));
+    let row_major = (0..rows).flat_map(|row| (0..columns).map(move |column| (column, row)));
+    let perm = if order.iter().copied().eq(column_major.map(Some)) {
+        [3, 1, 0, 2, 4]
+    } else if order.iter().copied().eq(row_major.map(Some)) {
+        [1, 3, 0, 2, 4]
+    } else {
+        bail!("patches are not in row or column order");
+    };
+
+    let name = |suffix: &str| format!("{}_{}", concat.outputs[0], suffix);
+    let (grid_shape, grid, patches) = (name("grid_shape"), name("grid"), name("patches"));
+    let patches_shape = name("patches_shape");
+    let (rows, columns) = (rows as i64, columns as i64);
+    let mut reshape = op(
+        &name("reshape"),
+        "Reshape",
+        &[&patches, &patches_shape],
+        &[],
+    );
+    reshape.outputs = concat.outputs.clone();
+    Ok(Some(vec![
+        int64_constant(&grid_shape, &[-1, rows, height, columns, width]),
+        op(&grid, "Reshape", &[image, &grid_shape], &[]),
+        op(
+            &patches,
+            "Transpose",
+            &[&grid],
+            &[ints_attribute("perm", &perm)],
+        ),
+        int64_constant(&patches_shape, &[1, -1, height, width]),
+        reshape,
+    ]))
+}
+
+/// The row (axis 0) or column (axis 1) index a deformable convolution gathers from: a Clip of the
+/// floored sampling position, plus one for the far neighbour. Returns the Floor and whether it's
+/// the far neighbour.
+fn gather_index<'a>(
+    graph: &Graph<'a>,
+    index: &str,
+    axis: i64,
+    padded_size: i64,
+) -> Result<(&'a Node, bool)> {
+    let clip = graph
+        .node(index, "Reshape")
+        .and_then(|reshape| graph.node(input(reshape, 0), "Clip"))
+        .ok_or_else(|| anyhow!("{} is not a clipped index", index))?;
+    ensure!(
+        graph.values(input(clip, 1))? == [0] && graph.values(input(clip, 2))? == [padded_size - 1],
+        "{} clips to an unexpected range",
+        clip.name()?
+    );
+    let (slice, far) = match graph.node(input(clip, 0), "Add") {
+        Some(add) => {
+            let (slice, one) = match graph.node(input(add, 0), "Slice") {
+                Some(slice) => (slice, input(add, 1)),
+                None => (graph.producer(add, 1, "Slice")?, input(add, 0)),
+            };
+            ensure!(
+                graph.values(one)? == [1],
+                "{} does not add one",
+                add.name()?
+            );
+            (slice, true)
+        }
+        None => (graph.producer(clip, 0, "Slice")?, false),
+    };
+    ensure!(
+        graph.values(input(slice, 1))? == [axis]
+            && graph.values(input(slice, 2))? == [axis + 1]
+            && graph.values(input(slice, 3))? == [3],
+        "{} slices an unexpected coordinate",
+        slice.name()?
+    );
+    let cast = graph.producer(slice, 0, "Cast")?;
+    Ok((graph.producer(cast, 0, "Floor")?, far))
+}
+
+/// The stride-k Conv of an exported deformable convolution. GridSample's zero padding stands for
+/// the zero border that the gathered indices are clipped into.
+fn deformable_conv_as_grid_sample(
+    graph: &Graph,
+    conv: &Node,
+    opset: i64,
+    reshaped: &mut Vec<(usize, Vec<i64>)>,
+) -> Result<Option<Vec<Node>>> {
+    let Some(spread) = graph
+        .node(input(conv, 0), "Reshape")
+        .and_then(|reshape| graph.node(input(reshape, 0), "Transpose"))
+    else {
+        return Ok(None);
+    };
+    if spread.ints("perm")?.as_deref() != Some(&[0, 1, 4, 2, 5, 3]) {
+        return Ok(None);
+    }
+
+    let kernel = conv.ints("kernel_shape")?.unwrap_or_default();
+    let [kh, kw] = kernel[..] else {
+        bail!("{} is not a 2-D convolution", conv.name()?);
+    };
+    let weight_name = input(conv, 1);
+    let weight = graph
+        .index
+        .get(weight_name)
+        .copied()
+        .filter(|_| graph.uses.get(weight_name) == Some(&1));
+    let weight_dims = weight.map(|weight| &graph.initializers[weight].dims[..]);
+    let (Some(weight), Some(&[o, c, ..])) = (weight, weight_dims) else {
+        bail!("{} has shared or computed weights", conv.name()?);
+    };
+    ensure!(
+        conv.ints("strides")?.as_ref() == Some(&kernel)
+            && conv.int("group")?.unwrap_or(1) == 1
+            && conv.ints("dilations")?.is_none_or(|d| d == [1, 1])
+            && conv.ints("pads")?.is_none_or(|p| p.iter().all(|&p| p == 0))
+            && conv.inputs.len() == 2
+            && weight_dims == Some(&[o, c, kh, kw])
+            && graph.initializers[weight].data_type == FLOAT
+            && opset >= 16,
+        "{} is not a plain stride-k convolution",
+        conv.name()?
+    );
+    let k = kh * kw;
+    let taps = graph.producer(spread, 0, "Reshape")?;
+    let [1, tc, tkh, tkw, h, w] = graph.values(input(taps, 1))?[..] else {
+        bail!("{} has an unexpected shape", taps.name()?);
+    };
+    let layout = graph.producer(conv, 0, "Reshape")?;
+    ensure!(
+        [tc, tkh, tkw] == [c, kh, kw] && graph.values(input(layout, 1))? == [1, c, h * kh, w * kw],
+        "{} has an unexpected shape",
+        layout.name()?
+    );
+    let modulated = graph.producer(taps, 0, "Mul")?;
+    let (sum, modulator) = match graph.node(input(modulated, 0), "Sum") {
+        Some(sum) => (sum, graph.producer(modulated, 1, "Reshape")?),
+        None => (
+            graph.producer(modulated, 1, "Sum")?,
+            graph.producer(modulated, 0, "Reshape")?,
+        ),
+    };
+    ensure!(
+        graph.values(input(modulator, 1))? == [1, 1, 1, k, h, w] && sum.inputs.len() == 4,
+        "{} is not a modulated sum of four neighbours",
+        modulated.name()?
+    );
+
+    let mut pad = None;
+    let mut floor = None;
+    let mut neighbours = Vec::with_capacity(4);
+    for term in &sum.inputs {
+        let term = graph
+            .node(term, "Mul")
+            .ok_or_else(|| anyhow!("{} is not a weighted sample", term))?;
+        let gather = term
+            .inputs
+            .iter()
+            .find_map(|factor| {
+                let samples = graph.node(factor, "Reshape")?;
+                let samples = graph.node(input(samples, 0), "Transpose")?;
+                graph.node(input(samples, 0), "GatherND")
+            })
+            .ok_or_else(|| {
+                anyhow!(
+                    "{} does not gather samples",
+                    term.name().unwrap_or_default()
+                )
+            })?;
+        let image = graph.producer(gather, 0, "Transpose")?;
+        let padded = graph.producer(image, 0, "Reshape")?;
+        let [1, 1, pc, hp, wp] = graph.values(input(padded, 1))?[..] else {
+            bail!("{} has an unexpected shape", padded.name()?);
+        };
+        let padding = graph.producer(padded, 0, "Pad")?;
+        let indices = graph.producer(gather, 1, "Concat")?;
+        ensure!(
+            gather.int("batch_dims")? == Some(2)
+                && image.ints("perm")?.as_deref() == Some(&[0, 1, 3, 4, 2])
+                && pc == c
+                && indices.inputs.len() == 2,
+            "{} is not a neighbour lookup",
+            gather.name()?
+        );
+        let (row_floor, far_row) = gather_index(graph, input(indices, 0), 0, hp)?;
+        let (column_floor, far_column) = gather_index(graph, input(indices, 1), 1, wp)?;
+        let (first, first_hp, first_wp) = *pad.get_or_insert((padding, hp, wp));
+        let first_floor = *floor.get_or_insert(row_floor);
+        ensure!(
+            std::ptr::eq(first, padding)
+                && (first_hp, first_wp) == (hp, wp)
+                && std::ptr::eq(first_floor, row_floor)
+                && std::ptr::eq(row_floor, column_floor),
+            "{} samples another input or position",
+            gather.name()?
+        );
+        neighbours.push((far_row, far_column));
+    }
+    neighbours.sort();
+    ensure!(
+        neighbours == [(false, false), (false, true), (true, false), (true, true)],
+        "{} does not sum the four neighbours",
+        sum.name()?
+    );
+
+    let (Some((padding, hp, wp)), Some(floor)) = (pad, floor) else {
+        bail!("no neighbours");
+    };
+    let pads = graph.values(input(padding, 1))?;
+    let p = pads.get(2).copied().unwrap_or(0);
+    let (height, width) = (hp - 2 * p, wp - 2 * p);
+    let zeros = match padding.attributes()?.remove("mode") {
+        None => true,
+        Some(Attribute::String(mode)) => mode == b"constant",
+        Some(_) => false,
+    };
+    ensure!(
+        zeros
+            && padding.inputs.len() == 2
+            && pads == [0, 0, p, p, 0, 0, p, p]
+            && p >= 1
+            && height > 1
+            && width > 1,
+        "{} is not a zero padding",
+        padding.name()?
+    );
+    let positions = input(floor, 0);
+    let offset = graph
+        .node(positions, "Add")
+        .ok_or_else(|| anyhow!("{} is not a sampling grid plus offsets", positions))?;
+    ensure!(
+        offset.inputs.iter().any(|name| graph
+            .dims(name)
+            .is_ok_and(|dims| dims == (vec![1, 1, k, 2, h, w], FLOAT))),
+        "{} is not a sampling grid plus offsets",
+        offset.name()?
+    );
+
+    // GridSample with align_corners maps -1 and 1 to the first and last pixel of the unpadded input.
+    let (sy, sx) = (2.0 / (height - 1) as f64, 2.0 / (width - 1) as f64);
+    let scale = [sy as f32, sx as f32];
+    let shift = [
+        (-(p as f64) * sy - 1.0) as f32,
+        (-(p as f64) * sx - 1.0) as f32,
+    ];
+    let mode = if opset >= 20 { "linear" } else { "bilinear" };
+    let n = |suffix: &str| format!("{}_{}", conv.outputs[0], suffix);
+    let hw = h * w;
+    let mut output = op(
+        &n("output"),
+        "Reshape",
+        &[&n("product"), &n("output_shape")],
+        &[],
+    );
+    output.outputs = conv.outputs.clone();
+    let nodes = vec![
+        int64_constant(&n("positions_shape"), &[k, 2, hw]),
+        op(
+            &n("positions"),
+            "Reshape",
+            &[positions, &n("positions_shape")],
+            &[],
+        ),
+        float_constant(&n("scale"), &[1, 2, 1], &scale),
+        op(&n("scaled"), "Mul", &[&n("positions"), &n("scale")], &[]),
+        float_constant(&n("shift"), &[1, 2, 1], &shift),
+        op(&n("normalized"), "Add", &[&n("scaled"), &n("shift")], &[]),
+        int64_constant(&n("xy"), &[1, 0]),
+        op(
+            &n("swapped"),
+            "Gather",
+            &[&n("normalized"), &n("xy")],
+            &[int_attribute("axis", 1)],
+        ),
+        op(
+            &n("transposed"),
+            "Transpose",
+            &[&n("swapped")],
+            &[ints_attribute("perm", &[0, 2, 1])],
+        ),
+        int64_constant(&n("grid_shape"), &[1, k, hw, 2]),
+        op(
+            &n("grid"),
+            "Reshape",
+            &[&n("transposed"), &n("grid_shape")],
+            &[],
+        ),
+        op(
+            &n("samples"),
+            "GridSample",
+            &[input(padding, 0), &n("grid")],
+            &[
+                string_attribute("mode", mode),
+                string_attribute("padding_mode", "zeros"),
+                int_attribute("align_corners", 1),
+            ],
+        ),
+        int64_constant(&n("modulator_shape"), &[1, 1, k, hw]),
+        op(
+            &n("modulator"),
+            "Reshape",
+            &[input(modulator, 0), &n("modulator_shape")],
+            &[],
+        ),
+        op(
+            &n("modulated"),
+            "Mul",
+            &[&n("samples"), &n("modulator")],
+            &[],
+        ),
+        int64_constant(&n("columns_shape"), &[1, c * k, hw]),
+        op(
+            &n("columns"),
+            "Reshape",
+            &[&n("modulated"), &n("columns_shape")],
+            &[],
+        ),
+        op(&n("product"), "MatMul", &[weight_name, &n("columns")], &[]),
+        int64_constant(&n("output_shape"), &[1, o, h, w]),
+        output,
+    ];
+    reshaped.push((weight, vec![o, c * k]));
+    Ok(Some(nodes))
+}
+
+fn remove_dead_nodes(nodes: &mut Vec<Node>, outputs: &[String]) {
+    let mut keep = vec![false; nodes.len()];
+    let mut live: HashSet<&str> = outputs.iter().map(String::as_str).collect();
+    for (i, node) in nodes.iter().enumerate().rev() {
+        if node
+            .outputs
+            .iter()
+            .any(|output| live.contains(output.as_str()))
+        {
+            keep[i] = true;
+            live.extend(node.inputs.iter().map(String::as_str));
+        }
+    }
+    let mut keep = keep.into_iter();
+    nodes.retain(|_| keep.next().unwrap_or(true));
+}
+
+fn input_ranks(graph: &[Field]) -> Result<HashMap<String, usize>> {
+    let mut ranks = HashMap::new();
+    for value in bytes_fields(graph, GRAPH_INPUT) {
+        let value = fields(value)?;
+        let shape = bytes_fields(&value, VALUE_INFO_TYPE)
+            .next()
+            .map(fields)
+            .transpose()?
+            .and_then(|kind| bytes_fields(&kind, TYPE_TENSOR).next())
+            .map(fields)
+            .transpose()?
+            .and_then(|tensor| bytes_fields(&tensor, TENSOR_TYPE_SHAPE).next());
+        if let Some(shape) = shape {
+            let rank = bytes_fields(&fields(shape)?, SHAPE_DIM).count();
+            ranks.insert(string(&value, VALUE_INFO_NAME)?, rank);
+        }
+    }
+    Ok(ranks)
+}
+
+/// Only models with a `GatherND` can have such deformable convolutions.
+pub(super) fn applies(nodes: &[Node]) -> bool {
+    nodes.iter().any(|node| node.op_type == "GatherND")
+}
+
+/// Rewrites what matches exactly, leaves the rest as it is, and returns how many places changed.
+pub(super) fn rewrite(
+    graph_fields: &[Field],
+    opset: i64,
+    nodes: &mut Vec<Node>,
+    initializers: &mut [Initializer],
+    index: &HashMap<String, usize>,
+) -> Result<usize> {
+    let ranks = input_ranks(graph_fields)?;
+    let mut replacements = HashMap::new();
+    let mut reshaped = Vec::new();
+    {
+        let graph = Graph::new(nodes, initializers, index, &ranks);
+        for (i, node) in nodes.iter().enumerate() {
+            let replacement = match node.op_type.as_str() {
+                "Concat" => patches_as_transpose(&graph, node),
+                "Conv" => deformable_conv_as_grid_sample(&graph, node, opset, &mut reshaped),
+                _ => continue,
+            };
+            match replacement {
+                Ok(Some(replacement)) => {
+                    replacements.insert(i, replacement);
+                }
+                Ok(None) => {}
+                Err(e) => log::warn!("Left {} as it is: {}", node.op_type, e),
+            }
+        }
+    }
+    let changed = replacements.len();
+    if changed == 0 {
+        return Ok(0);
+    }
+    for (weight, dims) in reshaped {
+        initializers[weight].dims = dims;
+        initializers[weight].changed = true;
+    }
+    *nodes = std::mem::take(nodes)
+        .into_iter()
+        .enumerate()
+        .flat_map(|(i, node)| replacements.remove(&i).unwrap_or_else(|| vec![node]))
+        .collect();
+    let outputs = bytes_fields(graph_fields, GRAPH_OUTPUT)
+        .map(|value| string(&fields(value)?, VALUE_INFO_NAME))
+        .collect::<Result<Vec<_>>>()?;
+    remove_dead_nodes(nodes, &outputs);
+    Ok(changed)
+}
