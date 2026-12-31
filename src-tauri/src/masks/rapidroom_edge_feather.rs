@@ -383,8 +383,7 @@ impl Outline {
         to_source: impl Fn(f32, f32) -> (f32, f32) + Sync,
     ) {
         let radius = fade_radius(feather, self.size);
-        // NaN counts as no feather too.
-        if !(radius > 0.05) {
+        if radius.is_nan() || radius <= 0.05 {
             return;
         }
         let distance = self.smoothed(radius);
