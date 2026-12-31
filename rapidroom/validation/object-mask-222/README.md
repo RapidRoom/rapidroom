@@ -119,8 +119,19 @@ A traffic cone, one click: the click takes the cone without its foot, the stroke
 
 ![Worse than 2.9 at first: the moss on the rock is left out; the first stroke brings it back.](rock-box.jpg)
 
+Also worse than 2.9, without a picture: the overexposed moon in its glow (box 0.96 to 0.84, click 0.96 to
+0.88, and the outline no longer follows its edge). Strokes hardly change that (0.85 and 0.89 after one).
+
+In the app: a click on the bowl, then one Subtract stroke (the light circle is the brush under the pointer).
+
+![The built app before and after a Subtract stroke](app-subtract.jpg)
+
 ## Time, and what is not covered
 
+- Memory of the whole app at its peak, one trial each: 6.4 GB with 2.9, 6.0 GB with this branch.
+- An edit with a corrected mask was opened in version 2.9: it shows the corrected mask, leaves it as it is, and a
+  new click there works. 2.9 then keeps the old strokes in the edit, so a later correction in this version still
+  gets them as hints. That case was not tried.
 - Time, on a laptop (Core Ultra, CPU): a new mask about 3 s after the photo is prepared, as in 2.9; a
   correction 0.2 to 0.6 s, about 3 s more when the stroke is outside of the squares seen so far or after a
   restart. The app runs this model on the CPU, so there is no GPU number.
