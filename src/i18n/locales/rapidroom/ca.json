@@ -243,7 +243,7 @@
           "asShotReset": "El balanç de blancs propi es restableix a l'original de la presa, com a l'origen",
           "autoCa": "«Eliminar l'aberració cromàtica» mesura la mateixa foto (mètode de RAWmakase); substitueix l'aberració cromàtica lateral de les dades de l'objectiu",
           "calibration": "No s'admeten els primaris ni el tint d'ombres del calibratge de càmera",
-          "cameraProfile": "Els perfils de càmera d'Adobe no estan disponibles al motor",
+          "cameraProfile": "Aquest perfil no està instal·lat per a la càmera de la foto",
           "cropGeometry": "Convertit a la geometria de retall pròpia",
           "cropUnavailable": "No s'ha importat el retall; la geometria no està disponible o no s'inclou als ajustos preestablerts",
           "curveInterpolation": "Es transfereixen els punts de la corba; la interpolació del motor és diferent",

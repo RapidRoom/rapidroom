@@ -1860,6 +1860,14 @@ pub fn convert_xmp_to_preset_with_crop(
         }
     }
 
+    // Raws and presets only: a rendered file already has its look.
+    if let Some(name) = attrs.get("CameraProfile")
+        && matches!(image_kind, None | Some(XmpImageKind::Raw))
+        && let Some(choice) = crate::adjustments::dcp::library::choice_named(name, image_path)
+    {
+        adjustments.insert("cameraProfile".to_string(), json!(choice));
+    }
+
     Ok(preset_from_xmp_fields(
         &attrs,
         adjustments,
@@ -1878,6 +1886,7 @@ pub fn preset_from_xmp_fields(
         .cloned()
         .unwrap_or_else(|| "Imported Preset".to_string());
 
+    let has_profile = adjustments.contains_key("cameraProfile");
     Preset {
         id: Uuid::new_v4().to_string(),
         name: preset_name,
@@ -1895,7 +1904,7 @@ pub fn preset_from_xmp_fields(
         unavailable_reason: attrs
             .get("CameraProfile")
             .cloned()
-            .filter(|v| !v.is_empty())
+            .filter(|v| !v.is_empty() && !has_profile)
             .map(|v| format!("Requires camera profile: {v}")),
     }
 }

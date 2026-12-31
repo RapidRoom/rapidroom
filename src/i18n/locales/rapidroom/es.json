@@ -249,7 +249,7 @@
           "asShotReset": "El balance de blancos propio se restablece al original de la toma, como en el origen",
           "autoCa": "«Eliminar aberración cromática» mide la propia foto (método de RAWmakase); sustituye a la aberración cromática lateral de los datos del objetivo",
           "calibration": "No se admiten los primarios ni el tinte de sombras de la calibración de cámara",
-          "cameraProfile": "Los perfiles de cámara de Adobe no están disponibles en el motor",
+          "cameraProfile": "Este perfil no está instalado para la cámara de la foto",
           "cropGeometry": "Convertido a la geometría de recorte propia",
           "cropUnavailable": "No se importó el recorte; la geometría no está disponible o no se incluye en los ajustes preestablecidos",
           "curveInterpolation": "Se transfieren los puntos de la curva; la interpolación del motor es distinta",

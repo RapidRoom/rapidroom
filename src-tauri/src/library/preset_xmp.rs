@@ -1,3 +1,4 @@
+use crate::adjustments::dcp::library::{ProfileChoice, profile_amount};
 use crate::library::presets::Preset;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -60,6 +61,16 @@ pub fn serialize(preset: &Preset) -> Result<(String, Vec<String>), String> {
             body.push_str(&format!(" crs:{crs}=\"{value}\""));
             mapped.insert(*key);
         }
+    }
+    if let Some(choice) = ProfileChoice::of(&preset.adjustments) {
+        body.push_str(&format!(" crs:CameraProfile=\"{}\"", escape(&choice.name)));
+        mapped.insert("cameraProfile");
+        // Lightroom has no amount for these profiles; all of it is what it shows.
+        if profile_amount(&preset.adjustments) == 1.0 {
+            mapped.insert("cameraProfileAmount");
+        }
+    } else {
+        mapped.extend(["cameraProfile", "cameraProfileAmount"]);
     }
     if let Some(on) = obj.get("autoLateralCa").and_then(Value::as_bool) {
         body.push_str(&format!(" crs:AutoLateralCA=\"{}\"", u8::from(on)));
@@ -140,7 +151,9 @@ pub fn serialize(preset: &Preset) -> Result<(String, Vec<String>), String> {
             escape(reason)
         );
         if let Some(profile) = reason.strip_prefix("Requires camera profile: ") {
-            body.push_str(&format!(" crs:CameraProfile=\"{}\"", escape(profile)));
+            if ProfileChoice::of(&preset.adjustments).is_none() {
+                body.push_str(&format!(" crs:CameraProfile=\"{}\"", escape(profile)));
+            }
         } else {
             unsupported.push("unavailableReason".into());
         }

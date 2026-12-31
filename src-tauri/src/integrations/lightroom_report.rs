@@ -245,6 +245,9 @@ fn classify(
     {
         return (Outcome::Ignored, "disabled");
     }
+    if field == "CameraProfile" && preset.adjustments["cameraProfile"].is_object() {
+        return (Outcome::Mapped, "mapped");
+    }
     let Some(pointer) = target(field) else {
         return (Outcome::Ignored, unsupported_reason(field));
     };
@@ -446,7 +449,7 @@ pub fn reason_text(reason: &str) -> &'static str {
         "parametricCurve" => {
             "Imported as an approximation baked before the point curve; Adobe response parity is not claimed"
         }
-        "cameraProfile" => "Adobe camera profiles are not available in the engine",
+        "cameraProfile" => "This camera profile is not installed for the photo's camera",
         "aiEnhancement" => {
             "AI enhancement is not recreated; enhanced pixels may already contain it"
         }

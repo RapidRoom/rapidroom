@@ -13,7 +13,7 @@ use super::render::{ProfileRenderer, RawLight, TABLE_SIZE};
 use super::{DcpProfile, parse_dcp};
 use crate::adjustments::lut_processing::Lut;
 use crate::adjustments::negative_conversion::effective_is_raw;
-use crate::decode::as_shot::AsShot;
+use crate::decode::as_shot::{AsShot, as_shot_for};
 use crate::decode::white_balance::WhiteBalance;
 use crate::render::hdr::MIDDLE_GREY;
 use crate::render::uniforms::target_white_balance;
@@ -257,6 +257,35 @@ pub fn remove_camera_profile(app_handle: AppHandle, digest: String) -> Result<()
     }
     load(&data_dir);
     Ok(())
+}
+
+/// What to store for a profile that a Lightroom edit names, `None` when it is not installed for
+/// the photo's camera. A preset is for any camera, so it stores the name alone.
+pub fn choice_named(name: &str, photo: Option<&Path>) -> Option<ProfileChoice> {
+    let of_that_name = installed()
+        .into_iter()
+        .filter(|p| p.profile.profile_name == name);
+    let digest = match photo {
+        None => of_that_name.map(|_| String::new()).next()?,
+        Some(path) => {
+            let candidates: Vec<_> = of_that_name.collect();
+            if candidates.is_empty() {
+                return None;
+            }
+            let camera = as_shot_for(&path.to_string_lossy(), &Value::Null)
+                .camera?
+                .id;
+            candidates
+                .iter()
+                .find(|p| p.camera == camera)?
+                .digest
+                .clone()
+        }
+    };
+    Some(ProfileChoice {
+        name: name.to_string(),
+        digest,
+    })
 }
 
 /// Changes when a different file would be used for the profile an edit names. For cache keys.

@@ -238,7 +238,7 @@
           "asShotReset": "Vitbalansen återställd till källans återgivning som den togs",
           "autoCa": "Ta bort kromatisk aberration mäter själva fotot (RAWmakases metod); det ersätter objektivdatans laterala CA",
           "calibration": "Kamerakalibreringens primärfärger och skuggornas färgton stöds inte",
-          "cameraProfile": "Adobes kameraprofiler finns inte i motorn",
+          "cameraProfile": "Kameraprofilen är inte installerad för bildens kamera",
           "cropGeometry": "Omvandlad till egen beskärningsgeometri",
           "cropUnavailable": "Beskärningen importerades inte; geometrin är inte tillgänglig eller ingår inte i förinställningar",
           "curveInterpolation": "Kurvpunkterna överförs; motorns interpolering skiljer sig",

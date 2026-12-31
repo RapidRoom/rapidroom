@@ -220,3 +220,41 @@ fn black_and_white_profiles_are_recognised() {
     }
     assert!(grey.is_black_and_white());
 }
+
+#[test]
+fn a_profile_named_by_lightroom_is_used_only_where_it_is_installed() {
+    use crate::library::preset_converter::{
+        convert_xmp_sidecar_to_preset_for_image, convert_xmp_to_preset,
+    };
+    let choice = install("Lightroom Camera", "Lightroom Standard", 9);
+    let xmp = |name: &str| format!(r#"<root crs:Exposure2012="1" crs:CameraProfile="{name}"/>"#);
+    let photo = |path: &str, camera: &str| {
+        crate::decode::as_shot::remember(path, shot(camera));
+        let xmp = xmp("Lightroom Standard");
+        convert_xmp_sidecar_to_preset_for_image(&xmp, Path::new(path)).unwrap()
+    };
+    let here = photo("/photos/profile-here.ARW", "Lightroom Camera");
+    assert_eq!(here.adjustments["cameraProfile"], json!(choice));
+    let elsewhere = photo("/photos/profile-elsewhere.ARW", "Profileless Camera");
+    assert!(elsewhere.adjustments.get("cameraProfile").is_none());
+    let picture = photo("/photos/profile-picture.jpg", "Lightroom Camera");
+    assert!(picture.adjustments.get("cameraProfile").is_none());
+
+    let preset = convert_xmp_to_preset(&xmp("Lightroom Standard")).unwrap();
+    assert_eq!(
+        preset.adjustments["cameraProfile"]["name"],
+        "Lightroom Standard"
+    );
+    assert_eq!(preset.unavailable_reason, None);
+    let unknown = convert_xmp_to_preset(&xmp("Nobody Has This")).unwrap();
+    assert!(unknown.adjustments.get("cameraProfile").is_none());
+    assert!(unknown.unavailable_reason.is_some());
+
+    let (exported, unsupported) = crate::library::preset_xmp::serialize(&preset).unwrap();
+    assert!(exported.contains(r#"crs:CameraProfile="Lightroom Standard""#));
+    assert!(
+        !unsupported
+            .iter()
+            .any(|key| key.starts_with("cameraProfile"))
+    );
+}

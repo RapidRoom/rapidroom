@@ -236,7 +236,7 @@
           "asShotReset": "Weißabgleich auf die „Wie aufgenommen“-Darstellung der Quelle zurückgesetzt",
           "autoCa": "„Chromatische Aberration entfernen“ misst das Foto selbst (Methode von RAWmakase); das ersetzt die laterale CA aus den Objektivdaten",
           "calibration": "Primärwerte der Kamerakalibrierung und Tiefentonung werden nicht unterstützt",
-          "cameraProfile": "Adobe-Kameraprofile sind in der Engine nicht verfügbar",
+          "cameraProfile": "Dieses Kameraprofil ist für die Kamera des Fotos nicht installiert",
           "cropGeometry": "In die eigene Zuschnittgeometrie umgerechnet",
           "cropUnavailable": "Zuschnitt wurde nicht importiert; die Geometrie ist nicht verfügbar oder in Vorgaben nicht enthalten",
           "curveInterpolation": "Kurvenpunkte werden übernommen; die Engine interpoliert anders",
