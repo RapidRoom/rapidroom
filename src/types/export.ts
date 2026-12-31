@@ -245,6 +245,10 @@ export interface ImportState {
   path?: string;
   progress?: Progress;
   status: Status;
+  /** File imports between their start and their end: `status` follows the latest event of any of them. */
+  running?: number;
+  /** How many of them left photos out. */
+  failedRuns?: number;
 }
 
 export enum Status {

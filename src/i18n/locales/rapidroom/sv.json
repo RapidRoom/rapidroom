@@ -827,9 +827,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Stäng ändå (ofärdiga filer kommer att saknas)",
+      "denoiseUnsaved": "Det brusreducerade fotot är inte sparat än. Det går förlorat om du stänger nu. Stänga ändå?",
       "denoising": "Bruset i bilderna reduceras fortfarande. Bilder som inte är klara kommer att saknas om du stänger nu. Stänga ändå?",
+      "denoisingOne": "Bruset i ett foto reduceras fortfarande. Resultatet går förlorat om du stänger nu. Stänga ändå?",
       "exporting": "En export pågår fortfarande. Filer som inte är klara kommer att saknas om du stänger nu. Stänga ändå?",
-      "title": "Filer är inte klara än"
+      "importing": "En import pågår fortfarande. Det som inte är importerat än kommer att saknas om du stänger nu. Stänga ändå?",
+      "mergeUnsaved": "Det sammanfogade fotot är inte sparat än. Det går förlorat om du stänger nu. Stänga ändå?",
+      "merging": "En sammanfogning pågår fortfarande. Resultatet går förlorat om du stänger nu. Stänga ändå?",
+      "title": "Filer är inte klara än",
+      "transferring": "Filer kopieras eller flyttas fortfarande. Det som inte är klart kommer att saknas på målplatsen om du stänger nu. Stänga ändå?"
     },
     "unsavedClose": {
       "closeAnyway": "Stäng ändå (osparade redigeringar går förlorade)",

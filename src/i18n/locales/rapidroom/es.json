@@ -851,9 +851,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Cerrar de todos modos (faltarán los archivos sin terminar)",
+      "denoiseUnsaved": "La foto con el ruido reducido aún no se ha guardado. Si cierras ahora, se perderá. ¿Cerrar de todos modos?",
       "denoising": "Aún se está reduciendo el ruido de las fotos. Si cierras ahora, faltarán las fotos que no se hayan terminado. ¿Cerrar de todos modos?",
+      "denoisingOne": "Aún se está reduciendo el ruido de una foto. Si cierras ahora, se perderá el resultado. ¿Cerrar de todos modos?",
       "exporting": "Aún hay una exportación en curso. Si cierras ahora, faltarán los archivos que no se hayan terminado. ¿Cerrar de todos modos?",
-      "title": "Hay archivos sin terminar"
+      "importing": "Aún hay una importación en curso. Si cierras ahora, faltará lo que aún no se haya importado. ¿Cerrar de todos modos?",
+      "mergeUnsaved": "La foto fusionada aún no se ha guardado. Si cierras ahora, se perderá. ¿Cerrar de todos modos?",
+      "merging": "Aún hay una fusión en curso. Si cierras ahora, se perderá su resultado. ¿Cerrar de todos modos?",
+      "title": "Hay archivos sin terminar",
+      "transferring": "Aún se están copiando o moviendo archivos. Si cierras ahora, faltará en el destino lo que no se haya terminado. ¿Cerrar de todos modos?"
     },
     "unsavedClose": {
       "closeAnyway": "Cerrar de todos modos (se perderá lo no guardado)",

@@ -845,9 +845,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Fermer quand même (les fichiers non terminés manqueront)",
+      "denoiseUnsaved": "La photo débruitée n'est pas encore enregistrée. Si vous fermez maintenant, elle sera perdue. Fermer quand même ?",
       "denoising": "Le débruitage des photos est encore en cours. Si vous fermez maintenant, les photos non terminées manqueront. Fermer quand même ?",
+      "denoisingOne": "Le débruitage d'une photo est encore en cours. Si vous fermez maintenant, le résultat sera perdu. Fermer quand même ?",
       "exporting": "Une exportation est encore en cours. Si vous fermez maintenant, les fichiers non terminés manqueront. Fermer quand même ?",
-      "title": "Fichiers non terminés"
+      "importing": "Une importation est encore en cours. Si vous fermez maintenant, ce qui n'est pas encore importé manquera. Fermer quand même ?",
+      "mergeUnsaved": "La photo fusionnée n'est pas encore enregistrée. Si vous fermez maintenant, elle sera perdue. Fermer quand même ?",
+      "merging": "Une fusion est encore en cours. Si vous fermez maintenant, son résultat sera perdu. Fermer quand même ?",
+      "title": "Fichiers non terminés",
+      "transferring": "Des fichiers sont encore en cours de copie ou de déplacement. Si vous fermez maintenant, ce qui n'est pas terminé manquera à destination. Fermer quand même ?"
     },
     "unsavedClose": {
       "closeAnyway": "Fermer quand même (retouches non enregistrées perdues)",

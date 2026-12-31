@@ -771,9 +771,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Vis tiek užverti (nebaigtų failų trūks)",
+      "denoiseUnsaved": "Nuotrauka su nuslopintu triukšmu dar neįrašyta. Jei užversite dabar, ji bus prarasta. Vis tiek užverti?",
       "denoising": "Nuotraukų triukšmas dar slopinamas. Jei užversite dabar, nebaigtų nuotraukų trūks. Vis tiek užverti?",
+      "denoisingOne": "Nuotraukos triukšmas dar slopinamas. Jei užversite dabar, rezultatas bus prarastas. Vis tiek užverti?",
       "exporting": "Eksportavimas dar vyksta. Jei užversite dabar, nebaigtų failų trūks. Vis tiek užverti?",
-      "title": "Failai dar nebaigti"
+      "importing": "Importavimas dar vyksta. Jei užversite dabar, to, kas dar neimportuota, trūks. Vis tiek užverti?",
+      "mergeUnsaved": "Sujungta nuotrauka dar neįrašyta. Jei užversite dabar, ji bus prarasta. Vis tiek užverti?",
+      "merging": "Sujungimas dar vyksta. Jei užversite dabar, jo rezultatas bus prarastas. Vis tiek užverti?",
+      "title": "Failai dar nebaigti",
+      "transferring": "Failai dar kopijuojami arba perkeliami. Jei užversite dabar, paskirties vietoje trūks to, kas nebaigta. Vis tiek užverti?"
     },
     "unsavedClose": {
       "closeAnyway": "Vis tiek užverti (neįrašyti pakeitimai bus prarasti)",

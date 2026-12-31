@@ -827,9 +827,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Toch sluiten (onvoltooide bestanden ontbreken dan)",
+      "denoiseUnsaved": "De ontruiste foto is nog niet opgeslagen. Die gaat verloren als je nu sluit. Toch sluiten?",
       "denoising": "De ruis wordt nog uit foto's verwijderd. Foto's die nog niet klaar zijn, ontbreken als je nu sluit. Toch sluiten?",
+      "denoisingOne": "De ruis wordt nog uit een foto verwijderd. Het resultaat gaat verloren als je nu sluit. Toch sluiten?",
       "exporting": "Er is nog een export bezig. Bestanden die nog niet klaar zijn, ontbreken als je nu sluit. Toch sluiten?",
-      "title": "Bestanden nog niet klaar"
+      "importing": "Er is nog een import bezig. Wat nog niet is geïmporteerd, ontbreekt als je nu sluit. Toch sluiten?",
+      "mergeUnsaved": "De samengevoegde foto is nog niet opgeslagen. Die gaat verloren als je nu sluit. Toch sluiten?",
+      "merging": "Er wordt nog samengevoegd. Het resultaat gaat verloren als je nu sluit. Toch sluiten?",
+      "title": "Bestanden nog niet klaar",
+      "transferring": "Er worden nog bestanden gekopieerd of verplaatst. Wat nog niet klaar is, ontbreekt op de bestemming als je nu sluit. Toch sluiten?"
     },
     "unsavedClose": {
       "closeAnyway": "Toch sluiten (niet-opgeslagen bewerkingen gaan verloren)",

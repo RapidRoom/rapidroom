@@ -847,9 +847,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Chiudi comunque (i file non completati mancheranno)",
+      "denoiseUnsaved": "La foto con il rumore ridotto non è ancora salvata. Se chiudi ora, andrà persa. Chiudere comunque?",
       "denoising": "La riduzione del rumore delle foto è ancora in corso. Se chiudi ora, le foto non completate mancheranno. Chiudere comunque?",
+      "denoisingOne": "La riduzione del rumore di una foto è ancora in corso. Se chiudi ora, il risultato andrà perso. Chiudere comunque?",
       "exporting": "Un'esportazione è ancora in corso. Se chiudi ora, i file non completati mancheranno. Chiudere comunque?",
-      "title": "File non ancora completati"
+      "importing": "Un'importazione è ancora in corso. Se chiudi ora, ciò che non è ancora importato mancherà. Chiudere comunque?",
+      "mergeUnsaved": "La foto unita non è ancora salvata. Se chiudi ora, andrà persa. Chiudere comunque?",
+      "merging": "Un'unione è ancora in corso. Se chiudi ora, il risultato andrà perso. Chiudere comunque?",
+      "title": "File non ancora completati",
+      "transferring": "La copia o lo spostamento dei file è ancora in corso. Se chiudi ora, ciò che non è completato mancherà nella destinazione. Chiudere comunque?"
     },
     "unsavedClose": {
       "closeAnyway": "Chiudi comunque (le modifiche non salvate andranno perse)",

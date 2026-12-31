@@ -831,9 +831,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Yine de kapat (bitmemiş dosyalar eksik kalır)",
+      "denoiseUnsaved": "Gürültüsü giderilen fotoğraf henüz kaydedilmedi. Şimdi kapatırsanız kaybolur. Yine de kapatılsın mı?",
       "denoising": "Fotoğrafların gürültüsü hâlâ gideriliyor. Şimdi kapatırsanız bitmemiş fotoğraflar eksik kalır. Yine de kapatılsın mı?",
+      "denoisingOne": "Bir fotoğrafın gürültüsü hâlâ gideriliyor. Şimdi kapatırsanız sonuç kaybolur. Yine de kapatılsın mı?",
       "exporting": "Bir dışa aktarma hâlâ sürüyor. Şimdi kapatırsanız bitmemiş dosyalar eksik kalır. Yine de kapatılsın mı?",
-      "title": "Dosyalar henüz bitmedi"
+      "importing": "Bir içe aktarma hâlâ sürüyor. Şimdi kapatırsanız henüz içe aktarılmayanlar eksik kalır. Yine de kapatılsın mı?",
+      "mergeUnsaved": "Birleştirilen fotoğraf henüz kaydedilmedi. Şimdi kapatırsanız kaybolur. Yine de kapatılsın mı?",
+      "merging": "Bir birleştirme hâlâ sürüyor. Şimdi kapatırsanız sonucu kaybolur. Yine de kapatılsın mı?",
+      "title": "Dosyalar henüz bitmedi",
+      "transferring": "Dosyalar hâlâ kopyalanıyor veya taşınıyor. Şimdi kapatırsanız bitmemiş olanlar hedefte eksik kalır. Yine de kapatılsın mı?"
     },
     "unsavedClose": {
       "closeAnyway": "Yine de kapat (kaydedilmemiş düzenlemeler kaybolur)",

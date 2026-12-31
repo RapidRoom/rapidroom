@@ -697,9 +697,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Close anyway (unfinished files will be missing)",
+      "denoiseUnsaved": "The denoised photo is not saved yet. It will be lost if you close now. Close anyway?",
       "denoising": "Photos are still being denoised. Photos that are not finished will be missing if you close now. Close anyway?",
+      "denoisingOne": "A photo is still being denoised. The result will be lost if you close now. Close anyway?",
       "exporting": "An export is still running. Files that are not finished will be missing if you close now. Close anyway?",
-      "title": "Files are not finished yet"
+      "importing": "An import is still running. What is not imported yet will be missing if you close now. Close anyway?",
+      "mergeUnsaved": "The merged photo is not saved yet. It will be lost if you close now. Close anyway?",
+      "merging": "A merge is still running. Its result will be lost if you close now. Close anyway?",
+      "title": "Files are not finished yet",
+      "transferring": "Files are still being copied or moved. What is not finished will be missing at the destination if you close now. Close anyway?"
     },
     "unsavedClose": {
       "closeAnyway": "Close anyway (unsaved edits will be lost)",

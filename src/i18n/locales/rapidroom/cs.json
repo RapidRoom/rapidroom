@@ -872,9 +872,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Přesto zavřít (nedokončené soubory budou chybět)",
+      "denoiseUnsaved": "Odšuměná fotka ještě není uložená. Pokud teď aplikaci zavřete, ztratí se. Přesto zavřít?",
       "denoising": "Fotky se stále odšumují. Pokud teď aplikaci zavřete, nedokončené fotky budou chybět. Přesto zavřít?",
+      "denoisingOne": "Fotka se stále odšumuje. Pokud teď aplikaci zavřete, výsledek se ztratí. Přesto zavřít?",
       "exporting": "Export stále běží. Pokud teď aplikaci zavřete, nedokončené soubory budou chybět. Přesto zavřít?",
-      "title": "Soubory ještě nejsou hotové"
+      "importing": "Import stále běží. Pokud teď aplikaci zavřete, to, co ještě není naimportované, bude chybět. Přesto zavřít?",
+      "mergeUnsaved": "Sloučená fotka ještě není uložená. Pokud teď aplikaci zavřete, ztratí se. Přesto zavřít?",
+      "merging": "Sloučení stále běží. Pokud teď aplikaci zavřete, jeho výsledek se ztratí. Přesto zavřít?",
+      "title": "Soubory ještě nejsou hotové",
+      "transferring": "Soubory se stále kopírují nebo přesouvají. Pokud teď aplikaci zavřete, to, co není hotové, bude v cíli chybět. Přesto zavřít?"
     },
     "unsavedClose": {
       "closeAnyway": "Přesto zavřít (neuložené úpravy budou ztraceny)",
