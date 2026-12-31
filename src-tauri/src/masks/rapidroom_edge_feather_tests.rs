@@ -134,15 +134,16 @@ fn crop_and_preview_size_do_not_change_it() {
     }
     let half = render(&parameters, (600, 400), 0.5, (0.0, 0.0));
     for (x, y, pixel) in half.enumerate_pixels() {
-        let full = whole.get_pixel(x * 2 + 1, y * 2 + 1)[0];
-        // On the outline itself a pixel can fall on either side.
-        if full.abs_diff(128) > 20 && !(290..300).contains(&x) {
-            assert!(
-                pixel[0].abs_diff(full) <= 12,
-                "{} / {full} at {x}, {y}",
-                pixel[0]
-            );
-        }
+        let four = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dy)| {
+            let pixel = whole.get_pixel(x * 2 + dx, y * 2 + dy);
+            u32::from(pixel[0])
+        });
+        let full = (four.iter().sum::<u32>() / 4) as u8;
+        assert!(
+            pixel[0].abs_diff(full) <= 12,
+            "{} / {full} at {x}, {y}",
+            pixel[0]
+        );
     }
 }
 
