@@ -109,7 +109,7 @@ fn a_camera_without_a_known_baseline_gets_the_typical_one_only_with_a_profile() 
     assert_eq!(exposure(&profiled, Some(0.0)), 0.0);
     // A known value is neither joined by the typical one nor counted twice.
     let mut compensated = profiled.clone();
-    compensated[crate::render::adjustment_utils::CAMERA_EXPOSURE_COMPENSATION_KEY] = true.into();
+    compensated["cameraExposureCompensation"] = true.into();
     for edit in [&profiled, &compensated] {
         assert_eq!(exposure(edit, Some(0.35)), 0.35);
     }
