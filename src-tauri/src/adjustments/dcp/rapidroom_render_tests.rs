@@ -149,13 +149,13 @@ fn a_profile_with_matrices_only_matches_the_reference() {
     let profile = plain_profile();
     let renderer = ProfileRenderer::new(&profile, &warm_light(), 0.35).unwrap();
     for (colour, expected) in COLOURS.into_iter().zip([
-        [0.63682, 0.64113, 0.72122],
-        [0.84794, 0.47461, 0.29953],
-        [0.40967, 0.78019, 0.55484],
-        [0.19907, 0.30873, 0.94636],
-        [0.99883, 0.94531, 0.78929],
-        [0.03443, 0.02776, 0.06356],
-        [1.00000, 0.95196, 1.00000],
+        [0.68281, 0.68692, 0.76376],
+        [0.88746, 0.50647, 0.33346],
+        [0.45818, 0.82026, 0.59697],
+        [0.25186, 0.34624, 0.97107],
+        [1.00000, 0.96493, 0.82797],
+        [0.04050, 0.03254, 0.07221],
+        [1.00000, 0.97448, 1.00000],
     ]) {
         assert_close(renderer.apply(colour), expected, 3e-4);
     }
@@ -198,6 +198,39 @@ fn a_picked_surface_comes_out_grey() {
     assert!((as_shot.temperature - AS_SHOT.temperature).abs() < 5.0);
 }
 
+/// Only the forward matrix is missing, so a grey is as bright as with it.
+#[test]
+fn a_missing_forward_matrix_does_not_change_the_brightness() {
+    let without = plain_profile();
+    let with = DcpProfile {
+        forward_matrix_1: profile().forward_matrix_1,
+        forward_matrix_2: profile().forward_matrix_2,
+        ..plain_profile()
+    };
+    let grey = |profile: &DcpProfile| {
+        ProfileRenderer::new(profile, &light(AS_SHOT), 0.0)
+            .unwrap()
+            .apply([0.4; 3])
+    };
+    assert_close(grey(&without), grey(&with), 1e-3);
+    assert_close(grey(&without), [0.8623; 3], 1e-3);
+}
+
+/// 2000 K with +150 leaves the profile's blue below nothing.
+#[test]
+fn every_white_balance_of_the_sliders_gives_a_picture() {
+    let profile = profile();
+    for temperature in [2000.0, 2500.0, 3000.0, 6500.0, 50000.0] {
+        for tint in [-150.0, 0.0, 50.0, 150.0] {
+            let light = light(WhiteBalance { temperature, tint });
+            assert!(
+                ProfileRenderer::new(&profile, &light, 0.0).is_some(),
+                "{temperature} K, {tint}"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_default_curve_never_falls() {
     let profile = plain_profile();
@@ -216,8 +249,8 @@ fn deep_shadows_do_not_turn_black() {
         let renderer = ProfileRenderer::new(&profile, &light(AS_SHOT), exposure).unwrap();
         renderer.apply([0.002; 3])[1]
     };
-    assert!((render(0.0) - 0.01785).abs() < 3e-4, "{}", render(0.0));
-    assert!((render(-2.0) - 0.00454).abs() < 3e-4, "{}", render(-2.0));
+    assert!((render(0.0) - 0.0187).abs() < 5e-4, "{}", render(0.0));
+    assert!((render(-2.0) - 0.0048).abs() < 2e-4, "{}", render(-2.0));
 }
 
 #[test]

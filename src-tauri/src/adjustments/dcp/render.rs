@@ -86,7 +86,12 @@ impl Tone {
             .iter()
             .map(|p| (f64::from(p[0]) * 255.0, f64::from(p[1]) * 255.0))
             .collect();
-        Self::new(|x| (evaluate_rapidraw_curve(&points, x * 255.0) / 255.0).clamp(0.0, 1.0))
+        Self::new(|x| {
+            // The curve is searched from its start and needs two points on each side only.
+            let next = points.partition_point(|p| p.0 < x * 255.0);
+            let near = &points[next.saturating_sub(2)..(next + 2).min(points.len())];
+            (evaluate_rapidraw_curve(near, x * 255.0) / 255.0).clamp(0.0, 1.0)
+        })
     }
 
     fn default_curve() -> &'static Self {
@@ -253,9 +258,15 @@ impl DcpProfile {
         }
     }
 
-    /// The camera's response to a neutral surface in this light.
+    /// The camera's response to a neutral surface in this light. Warm light with a strong magenta
+    /// tint would leave nothing for blue, so a channel keeps a share of what it has without tint,
+    /// as in our own white balance.
     fn neutral(&self, light: WhiteBalance) -> DVec3 {
-        self.color_matrix(light.temperature) * chromaticity_to_xyz(light.to_xy().into())
+        const MIN_SHARE_WITHOUT_TINT: f64 = 0.25;
+        let matrix = self.color_matrix(light.temperature);
+        let response = |light: WhiteBalance| matrix * chromaticity_to_xyz(light.to_xy().into());
+        let untinted = WhiteBalance { tint: 0.0, ..light };
+        response(light).max(response(untinted) * MIN_SHARE_WITHOUT_TINT)
     }
 
     /// The white balance at which a surface comes out grey through this profile. `sample` is its
@@ -342,7 +353,8 @@ impl<'a> ProfileRenderer<'a> {
                 if !usable(white) {
                     return None;
                 }
-                chromatic_adaptation(white, d50) * to_xyz * (1.0 / white.y)
+                // This brings the neutral to D50 at a luminance of 1, like a forward matrix.
+                chromatic_adaptation(white, d50) * to_xyz
             }
         };
         let working_to_pro_photo = PRO_PHOTO_RGB.to_xyz().inverse()
@@ -375,6 +387,8 @@ impl<'a> ProfileRenderer<'a> {
     /// Scene-linear working RGB, white-balanced, to sRGB-encoded working RGB from 0 to 1.
     pub fn apply(&self, working: [f32; 3]) -> [f32; 3] {
         let mut rgb = (self.working_to_pro_photo * Vec3::from(working)).max(Vec3::ZERO);
+        // The working colour already holds the user's exposure, which Lightroom adds after this
+        // table. That only matters for tables that depend on the brightness.
         if let Some(table) = &self.hue_sat_map {
             rgb = table.apply(rgb, self.profile.hue_sat_map_encoding);
         }
