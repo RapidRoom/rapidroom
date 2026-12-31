@@ -7,7 +7,7 @@ use crate::library::import_index::{
 use crate::library::rapidroom_import_batch::{ImportStep, run_import_batch};
 use chrono::Local;
 
-const AVCHD: &[u8] = include_bytes!("../../tests/fixtures/card-clips/avchd.MTS");
+const AVCHD: &[u8] = include_bytes!("../../tests/fixtures/card-clips/avchd.m2ts");
 const RECORDED: &str = "2024-05-03T14:22:31+09:00";
 
 fn utc(date: &str) -> DateTime<Utc> {

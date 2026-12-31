@@ -53,9 +53,9 @@ describe('import presets', () => {
 describe('card photo selection', () => {
   it('unticks only photos the backend confirmed as imported', () => {
     const photos = [
-      { path: '/card/DCIM/A.ARW', size: 1 },
-      { path: '/card/DCIM/B.ARW', size: 1 },
-      { path: '/card/DCIM/C.ARW', size: 1 },
+      { path: '/card/DCIM/A.ARW', size: 1, kind: 'raw' as const },
+      { path: '/card/DCIM/B.ARW', size: 1, kind: 'raw' as const },
+      { path: '/card/DCIM/C.ARW', size: 1, kind: 'raw' as const },
     ];
     const checks = [
       { path: '/card/DCIM/A.ARW', archivedAs: '/photos/2026/A.ARW' },
