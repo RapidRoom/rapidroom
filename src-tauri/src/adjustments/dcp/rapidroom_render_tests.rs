@@ -5,6 +5,7 @@ use super::*;
 use crate::decode::white_balance::{
     WhiteBalance, adaptation_log_gains, camera_to_working, rgb_to_lms,
 };
+use crate::render::color_space::WORKING;
 use glam::Vec3;
 
 fn table(size: [u32; 3], cell: impl Fn(f32, f32, f32) -> [f32; 3]) -> HsvTable {
@@ -100,6 +101,14 @@ pub(crate) fn light(chosen: WhiteBalance) -> RawLight {
     }
 }
 
+/// A working colour at the as-shot white balance after the shader's `apply_white_balance`.
+pub(crate) fn white_balanced(colour: [f32; 3], chosen: WhiteBalance) -> [f32; 3] {
+    let gains = Vec3::from_array(adaptation_log_gains(AS_SHOT, chosen).map(f32::exp));
+    let balance = rgb_to_lms().inverse() * glam::Mat3::from_diagonal(gains) * rgb_to_lms();
+    let white = balance * Vec3::ONE;
+    (balance * Vec3::from(colour) / WORKING.luma().as_vec3().dot(white)).to_array()
+}
+
 fn warm_light() -> RawLight {
     light(WhiteBalance {
         temperature: 3400.0,
@@ -132,12 +141,12 @@ fn a_full_profile_matches_the_reference() {
     let profile = profile();
     let renderer = ProfileRenderer::new(&profile, &warm_light(), 0.0).unwrap();
     for (colour, expected) in COLOURS.into_iter().zip([
-        [0.40926, 0.41279, 0.45640],
-        [0.66253, 0.26407, 0.30935],
-        [0.33351, 0.56436, 0.43435],
-        [0.00000, 0.19433, 0.68581],
-        [0.99646, 0.94168, 0.90124],
-        [0.02336, 0.01984, 0.03144],
+        [0.42044, 0.42408, 0.46828],
+        [0.67633, 0.27387, 0.31987],
+        [0.34403, 0.57752, 0.44553],
+        [0.00000, 0.20121, 0.69880],
+        [1.00000, 0.94977, 0.91228],
+        [0.02404, 0.02043, 0.03235],
         [1.00000, 0.93680, 0.99266],
     ]) {
         assert_close(renderer.apply(colour), expected, 3e-4);
@@ -149,13 +158,13 @@ fn a_profile_with_matrices_only_matches_the_reference() {
     let profile = plain_profile();
     let renderer = ProfileRenderer::new(&profile, &warm_light(), 0.35).unwrap();
     for (colour, expected) in COLOURS.into_iter().zip([
-        [0.68281, 0.68692, 0.76376],
-        [0.88746, 0.50647, 0.33346],
-        [0.45818, 0.82026, 0.59697],
-        [0.25186, 0.34624, 0.97107],
-        [1.00000, 0.96493, 0.82797],
-        [0.04050, 0.03254, 0.07221],
-        [1.00000, 0.97448, 1.00000],
+        [0.69176, 0.69582, 0.77192],
+        [0.89488, 0.51282, 0.34050],
+        [0.46833, 0.82787, 0.60551],
+        [0.26241, 0.35403, 0.97547],
+        [1.00000, 0.96814, 0.83530],
+        [0.04178, 0.03354, 0.07407],
+        [1.00000, 0.97836, 1.00000],
     ]) {
         assert_close(renderer.apply(colour), expected, 3e-4);
     }
@@ -187,9 +196,7 @@ fn a_picked_surface_comes_out_grey() {
     for sample in [[0.3, 0.2, 0.09], [0.16, 0.2, 0.3], [0.2, 0.19, 0.2]] {
         let picked = profile.white_balance_for(&light(AS_SHOT), sample).unwrap();
         let renderer = ProfileRenderer::new(&profile, &light(picked), 0.0).unwrap();
-        let gains = Vec3::from_array(adaptation_log_gains(AS_SHOT, picked).map(f32::exp));
-        let balance = rgb_to_lms().inverse() * glam::Mat3::from_diagonal(gains) * rgb_to_lms();
-        let [r, g, b] = renderer.apply((balance * Vec3::from(sample)).to_array());
+        let [r, g, b] = renderer.apply(white_balanced(sample, picked));
         assert_close([r, g, b], [g; 3], 4e-3);
     }
     let as_shot = profile

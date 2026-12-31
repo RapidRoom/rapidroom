@@ -332,7 +332,12 @@ impl<'a> ProfileRenderer<'a> {
         let gains = DVec3::from_array(
             adaptation_log_gains(light.as_shot, light.chosen).map(|gain| f64::from(gain).exp()),
         );
-        let undo_white_balance = to_lms.inverse() * DMat3::from_diagonal(gains.recip()) * to_lms;
+        // The shader's white balance keeps the luminance of white.
+        let white = to_lms.inverse() * (gains * (to_lms * DVec3::ONE));
+        let undo_white_balance = to_lms.inverse()
+            * DMat3::from_diagonal(gains.recip())
+            * to_lms
+            * WORKING.luma().dot(white);
 
         // The profile's matrix can disagree with ours about the as-shot light. Only the step from
         // there to the chosen light is taken from it, so greys stay grey at the as-shot setting.

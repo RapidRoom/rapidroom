@@ -302,10 +302,11 @@ fn overlapping_mask_lights_mix_instead_of_adding_up() {
 #[ignore = "requires a GPU adapter"]
 fn a_camera_profile_looks_the_same_on_the_gpu_and_the_cpu() {
     use crate::adjustments::dcp::library::{self, ProfileChoice, RawCamera, camera_id};
-    use crate::adjustments::dcp::rapidroom_render_tests::{AS_SHOT, light, profile};
+    use crate::adjustments::dcp::rapidroom_render_tests::{
+        AS_SHOT, light, profile, white_balanced,
+    };
     use crate::adjustments::dcp::render::ProfileRenderer;
-    use crate::decode::white_balance::{WhiteBalance, adaptation_log_gains, rgb_to_lms};
-    use glam::{Mat3, Vec3};
+    use crate::decode::white_balance::WhiteBalance;
 
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
@@ -427,11 +428,9 @@ fn a_camera_profile_looks_the_same_on_the_gpu_and_the_cpu() {
     };
     let json = serde_json::json!({ "cameraProfile": choice, "whiteBalance": chosen });
     let renderer = ProfileRenderer::new(&made_up, &light(chosen), 0.0).unwrap();
-    let gains = Vec3::from_array(adaptation_log_gains(AS_SHOT, chosen).map(f32::exp));
-    let balance = rgb_to_lms().inverse() * Mat3::from_diagonal(gains) * rgb_to_lms();
     let mut expected = image.to_rgb32f();
     for pixel in expected.pixels_mut() {
-        pixel.0 = renderer.apply((balance * Vec3::from(pixel.0)).to_array());
+        pixel.0 = renderer.apply(white_balanced(pixel.0, chosen));
     }
     assert_same(&gpu(&json), DynamicImage::ImageRgb32F(expected), 0.02);
 }
