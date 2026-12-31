@@ -222,6 +222,38 @@ fn a_weak_halo_beside_a_crisp_outline_gets_no_line() {
 }
 
 #[test]
+fn a_slanted_edge_stays_straight() {
+    for slant in [0.05_f32, 0.12, 0.27, 0.5, 0.8, 1.0] {
+        // How far each pixel lies inside a straight edge.
+        let inside = |x: u32, y: u32| {
+            (x as f32 - 600.0 - slant * (y as f32 - 2300.0)) / (1.0 + slant * slant).sqrt()
+        };
+        let mask = GrayImage::from_fn(7008, 4672, |x, y| {
+            Luma([(255.0 * (inside(x, y) + 0.5).clamp(0.0, 1.0)).round() as u8])
+        });
+        for feather in [10.0, 25.0] {
+            let out = feathered(&mask, feather);
+            // Pixels as far inside get the same value, wherever they lie along the edge.
+            let mut values = [(255_u8, 0_u8); 8];
+            for (x, y, pixel) in out.enumerate_pixels() {
+                let depth = inside(x, y);
+                if (2200..2500).contains(&y) && (1.0..8.0).contains(&depth) && depth.fract() < 0.1 {
+                    let (least, most) = &mut values[depth as usize];
+                    (*least, *most) = ((*least).min(pixel[0]), (*most).max(pixel[0]));
+                }
+            }
+            for (depth, (least, most)) in values.iter().enumerate().skip(1) {
+                let spread = most.saturating_sub(*least);
+                assert!(
+                    spread <= 40,
+                    "{spread}, {depth} in, slant {slant}, {feather}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn soft_areas_keep_their_values() {
     // Hair as a model leaves it: 40 % selected, far softer than the fade.
     let mask = GrayImage::from_fn(600, 400, |x, _| {

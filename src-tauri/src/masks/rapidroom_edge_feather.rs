@@ -326,6 +326,37 @@ fn blur(field: &[f32], width: usize, height: usize, sigma: f32) -> Vec<f32> {
     blurred
 }
 
+/// The way straight to a slanted outline, as a share of the way along the row or column.
+fn outline_slant(
+    coverage: &[f32],
+    width: usize,
+    height: usize,
+    (x, y): (usize, usize),
+    sideways: bool,
+) -> f32 {
+    let at = |dx: isize, dy: isize| {
+        let x = (x as isize + dx).clamp(0, width as isize - 1) as usize;
+        let y = (y as isize + dy).clamp(0, height as isize - 1) as usize;
+        coverage[y * width + x]
+    };
+    let slope = |a: [f32; 3], b: [f32; 3]| a[0] - b[0] + 2.0 * (a[1] - b[1]) + a[2] - b[2];
+    let across = slope(
+        [at(1, -1), at(1, 0), at(1, 1)],
+        [at(-1, -1), at(-1, 0), at(-1, 1)],
+    );
+    let down = slope(
+        [at(-1, 1), at(0, 1), at(1, 1)],
+        [at(-1, -1), at(0, -1), at(1, -1)],
+    );
+    let steepest = across.hypot(down);
+    // In a thin part the two sides cancel out and say nothing.
+    if steepest < 1.0 {
+        return 1.0;
+    }
+    let along = if sideways { across } else { down };
+    (along.abs() / steepest).max(0.5_f32.sqrt())
+}
+
 /// The distance of each cell's centre to the outline, in cells, positive inside. `None` without
 /// an outline.
 fn signed_distance(coverage: &[f32], width: usize, height: usize) -> Option<Vec<f32>> {
@@ -335,16 +366,24 @@ fn signed_distance(coverage: &[f32], width: usize, height: usize) -> Option<Vec<
         .map(|index| {
             let (x, y) = (index % width, index / width);
             let here = inside(index);
-            let on_outline = (x > 0 && inside(index - 1) != here)
-                || (x + 1 < width && inside(index + 1) != here)
-                || (y > 0 && inside(index - width) != here)
-                || (y + 1 < height && inside(index + width) != here);
-            // How much of the cell is selected says where in it the outline runs.
-            if on_outline {
-                (coverage[index] - 0.5).abs()
-            } else {
-                FAR
+            let sides = [
+                (x > 0, index.wrapping_sub(1), true),
+                (x + 1 < width, index + 1, true),
+                (y > 0, index.wrapping_sub(width), false),
+                (y + 1 < height, index + width, false),
+            ];
+            let mut nearest = FAR;
+            for (exists, neighbour, sideways) in sides {
+                if !exists || inside(neighbour) == here {
+                    continue;
+                }
+                // How much of the two cells is selected says where between them the outline runs.
+                let selected = coverage[index] + coverage[neighbour];
+                let way = if here { selected - 0.5 } else { 1.5 - selected };
+                let slant = outline_slant(coverage, width, height, (x, y), sideways);
+                nearest = nearest.min(way.max(0.0) * slant);
             }
+            nearest
         })
         .collect();
     if distance.par_iter().all(|distance| *distance == FAR) {
