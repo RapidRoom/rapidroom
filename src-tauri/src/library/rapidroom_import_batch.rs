@@ -225,7 +225,7 @@ impl<'a> BatchPlan<'a> {
 /// Whether the photo is in the date folder that an earlier version chose: the day on the clock of this
 /// computer, not of the camera (issue #1132), and for a clip the time in its container taken as UTC
 /// (issue #1157). Importing it again must not make a second copy.
-fn is_in_folder_of_local_day(
+pub(crate) fn is_in_folder_of_local_day(
     source: &Path,
     capture: Option<DateTime<FixedOffset>>,
     destination_folder: &str,
@@ -240,11 +240,15 @@ fn is_in_folder_of_local_day(
     let container = crate::decode::formats::is_video_file(source)
         .then(|| crate::library::rapidroom_card_clips::container_time(source))
         .flatten();
-    let before = day(container.unwrap_or_else(|| capture.with_timezone(&Local).fixed_offset()));
-    before != day(capture)
-        && before.is_some_and(|before| {
-            is_imported_into(index, source, &Path::new(destination_folder).join(before))
-        })
+    // Both: the container of an exported phone clip has the day of the export, beside Apple's own date.
+    let local = capture.with_timezone(&Local).fixed_offset();
+    let today = day(capture);
+    [Some(local), container]
+        .into_iter()
+        .flatten()
+        .filter_map(day)
+        .filter(|before| Some(before) != today.as_ref())
+        .any(|before| is_imported_into(index, source, &Path::new(destination_folder).join(before)))
 }
 
 /// Imports the batch. `card_folder` is set by the card import; only then can the batch stop early.

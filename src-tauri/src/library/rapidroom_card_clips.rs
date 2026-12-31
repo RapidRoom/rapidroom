@@ -148,33 +148,44 @@ const FURTHEST_CLOCKS_MINUTES: i64 = 15 * 60;
 /// record) has EXIF dates, and those are the camera's clock. They count only when they agree with each
 /// other and can be the same moment as the container's time; without them the clip keeps that time.
 fn maker_date(clip: &Path) -> Option<(NaiveDateTime, Option<FixedOffset>)> {
-    let (container, dates) = movie_dates(clip)?;
-    on_the_cameras_clock(&dates, container)
+    let movie = movie_dates(clip)?;
+    on_the_cameras_clock(&movie)
 }
 
 /// The time in a clip's container, taken as UTC and shown on the clock of this computer.
 pub(crate) fn container_time(clip: &Path) -> Option<DateTime<FixedOffset>> {
-    let (container, _) = movie_dates(clip)?;
+    let container = movie_dates(clip)?.container;
     Some(Local.from_utc_datetime(&container).fixed_offset())
 }
 
-/// The time in the container of an MP4 or MOV file, and the EXIF dates in the data of its maker.
-fn movie_dates(clip: &Path) -> Option<(NaiveDateTime, Vec<NaiveDateTime>)> {
+/// The time in the container of an MP4 or MOV file, the length of the clip, and the EXIF dates in the
+/// data of its maker.
+struct MovieDates {
+    container: NaiveDateTime,
+    length: Duration,
+    exif: Vec<NaiveDateTime>,
+}
+
+fn movie_dates(clip: &Path) -> Option<MovieDates> {
     let mut file = fs::File::open(clip).ok()?;
     let end = file.metadata().ok()?.len();
     let movie = children(&mut file, 0, end)
         .into_iter()
         .find(|atom| &atom.kind == b"moov")?;
-    let mut container = None;
-    let mut dates = Vec::new();
+    let mut header = Vec::new();
+    let mut exif = Vec::new();
     for atom in children(&mut file, movie.body, movie.end) {
         match &atom.kind {
-            b"mvhd" => container = movie_time(&read_body(&mut file, atom, 0, 12)?),
-            b"udta" | b"uuid" => dates.extend(exif_dates(&read_body(&mut file, atom, 0, 4 << 20)?)),
+            b"mvhd" => header = read_body(&mut file, atom, 0, 32)?,
+            b"udta" | b"uuid" => exif.extend(exif_dates(&read_body(&mut file, atom, 0, 4 << 20)?)),
             _ => {}
         }
     }
-    Some((container?, dates))
+    Some(MovieDates {
+        container: movie_time(&header)?,
+        length: movie_length(&header).unwrap_or_default(),
+        exif,
+    })
 }
 
 /// The time in `mvhd`: seconds since 1904, or since 1970 in files that have that wrong.
@@ -190,6 +201,18 @@ fn movie_time(mvhd: &[u8]) -> Option<NaiveDateTime> {
     (seconds > 0).then(|| time.naive_utc())
 }
 
+fn movie_length(mvhd: &[u8]) -> Option<Duration> {
+    let number = |at: usize| Some(u32::from_be_bytes(mvhd.get(at..at + 4)?.try_into().ok()?));
+    let (scale, length) = if mvhd.first()? == &1 {
+        let length = u64::from_be_bytes(mvhd.get(24..32)?.try_into().ok()?);
+        (number(20)?, length)
+    } else {
+        (number(12)?, number(16)?.into())
+    };
+    let seconds = length.checked_div(scale.into())?;
+    Duration::try_seconds(i64::try_from(seconds).ok()?)
+}
+
 fn exif_dates(bytes: &[u8]) -> Vec<NaiveDateTime> {
     static DATE: LazyLock<regex::bytes::Regex> = LazyLock::new(|| {
         regex::bytes::Regex::new(r"(?-u)[0-9]{4}:[0-9]{2}:[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}")
@@ -202,13 +225,20 @@ fn exif_dates(bytes: &[u8]) -> Vec<NaiveDateTime> {
 }
 
 fn on_the_cameras_clock(
-    dates: &[NaiveDateTime],
-    container: NaiveDateTime,
+    MovieDates {
+        container,
+        length,
+        exif,
+    }: &MovieDates,
 ) -> Option<(NaiveDateTime, Option<FixedOffset>)> {
-    let (&first, &last) = (dates.iter().min()?, dates.iter().max()?);
-    let ahead = first - container;
+    let (&first, &last) = (exif.iter().min()?, exif.iter().max()?);
+    let ahead = first - *container;
     if last - first > Duration::minutes(1) || ahead.num_minutes().abs() > FURTHEST_CLOCKS_MINUTES {
         return None;
+    }
+    // The camera's own clock at the end of a long clip is no time zone.
+    if (ahead + *length).num_seconds().abs() <= 60 {
+        return Some((first, None));
     }
     // A container in UTC tells the time zone: at least an hour, in steps of a quarter.
     let quarters = (ahead.num_seconds() as f64 / 900.0).round() as i32;

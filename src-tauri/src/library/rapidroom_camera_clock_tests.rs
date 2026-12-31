@@ -171,6 +171,10 @@ fn the_catalog_and_the_library_read_the_date_of_an_avchd_clip() {
 
 /// A clip with the time of its container and the EXIF dates that its camera put next to it.
 fn movie(path: &Path, container: &str, exif_dates: &[&str]) {
+    movie_of(path, container, 0, exif_dates);
+}
+
+fn movie_of(path: &Path, container: &str, seconds_long: u32, exif_dates: &[&str]) {
     let atom = |kind: &[u8; 4], body: &[u8]| {
         let size = u32::try_from(body.len() + 8).unwrap().to_be_bytes();
         [&size[..], kind, body].concat()
@@ -179,6 +183,8 @@ fn movie(path: &Path, container: &str, exif_dates: &[&str]) {
     let seconds = u32::try_from(time(container) - time("1904-01-01T00:00:00Z")).unwrap();
     let mut header = vec![0; 100];
     header[4..8].copy_from_slice(&seconds.to_be_bytes());
+    header[12..16].copy_from_slice(&1000u32.to_be_bytes());
+    header[16..20].copy_from_slice(&(seconds_long * 1000).to_be_bytes());
     let thumbnail = [b"\xff\xd8\xff\xe1", exif_dates.join("\0").as_bytes()].concat();
     let thumbnail = atom(b"CNTH", &atom(b"CNDA", &thumbnail));
     let movie = [atom(b"udta", &thumbnail), atom(b"mvhd", &header)].concat();
@@ -369,4 +375,66 @@ fn a_clip_in_the_folder_of_the_wrong_day_is_not_imported_again() {
     );
     assert_eq!((summary.completed, summary.errors), (0, vec![]));
     assert!(!library.join("2012-03-10").exists());
+}
+
+/// The container of a Nikon D5200 has the camera's own time at the end of the clip.
+#[test]
+fn a_long_clip_gets_no_time_zone_from_its_length() {
+    let dir = tempfile::tempdir().unwrap();
+    let clip = dir.path().join("DSC_0001.MOV");
+    for (container, zone) in [
+        ("2025-03-13T05:00:20Z", None),
+        ("2025-03-12T19:00:01Z", Some("+09:00")),
+    ] {
+        movie_of(&clip, container, 3619, &["2025:03:13 04:00:01"]);
+        let exif = with_camera_date(&clip, HashMap::new());
+        assert_eq!(exif["DateTimeOriginal"], "2025:03:13 04:00:01");
+        assert_eq!(exif.get("OffsetTimeOriginal").map(String::as_str), zone);
+    }
+}
+
+/// A phone clip from Japan, with Apple's own date. 2.9 put it into the folder of this computer's day.
+/// An exported one has the time of the export in its container.
+#[test]
+fn a_phone_clip_in_the_folder_of_the_local_day_is_not_imported_again() {
+    use crate::library::file_transfer::hash_file;
+    use crate::library::import_index::{ImportIndex, head_hash};
+    use crate::library::rapidroom_import_batch::is_in_folder_of_local_day;
+    if !is_in_hawaii("a_phone_clip_in_the_folder_of_the_local_day_is_not_imported_again") {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let library = dir.path().join("library");
+    let settings = ImportSettings {
+        filename_template: "{original_filename}".into(),
+        organize_by_date: true,
+        date_folder_format: "YYYY-MM-DD".into(),
+        delete_after_import: false,
+    };
+    let index = ImportIndex::open(&dir.path().join("index.db")).unwrap();
+    let capture = DateTime::parse_from_rfc3339("2025-11-26T08:00:05+09:00").unwrap();
+    for (name, container) in [
+        ("ORIGINAL.MOV", "2025-11-25T23:00:05Z"),
+        ("EXPORTED.MOV", "2025-12-20T20:00:00Z"),
+    ] {
+        let source = dir.path().join(name);
+        movie(&source, container, &[]);
+        let archived = library.join("2025-11-25").join(name);
+        fs::create_dir_all(archived.parent().unwrap()).unwrap();
+        fs::copy(&source, &archived).unwrap();
+        let (head, full) = (head_hash(&source).unwrap(), hash_file(&source).unwrap());
+        let size = fs::metadata(&source).unwrap().len();
+        index.record(size, &head, &full, name, &archived).unwrap();
+        let destination = library.to_string_lossy();
+        assert!(
+            is_in_folder_of_local_day(
+                &source,
+                Some(capture),
+                &destination,
+                &settings,
+                Some(&index)
+            ),
+            "{name}"
+        );
+    }
 }
