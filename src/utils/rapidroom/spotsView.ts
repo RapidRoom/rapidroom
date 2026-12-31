@@ -13,7 +13,7 @@ const FINEST = 1 / 16384;
 /** Smallest step from `spotSteps` that turns white. Higher settings show fainter spots. */
 export const spotsLimit = (threshold: number) => 0.002 * 40 ** (1 - Math.min(Math.max(threshold, 0), 100) / 100);
 
-export const spotShade = (step: number, limit: number) => {
+const spotShade = (step: number, limit: number) => {
   const t = Math.min(Math.max((step / limit - 0.75) / 0.5, 0), 1);
   return t * t * (3 - 2 * t);
 };
