@@ -28,6 +28,7 @@ fn shot(camera: &str) -> AsShot {
         white_balance: AS_SHOT,
         exposure: RawExposure {
             scene_referred: true,
+            dng_baseline: Some(0.35),
             camera_baseline: Some(0.35),
             ..Default::default()
         },
@@ -97,25 +98,30 @@ fn a_profile_replaces_match_camera_and_the_tone_mapper() {
 
 /// Lightroom brightens these cameras too; a DNG that says 0 means it.
 #[test]
-fn a_camera_without_a_known_baseline_gets_the_typical_one_only_with_a_profile() {
+fn a_profile_starts_from_the_exposure_of_lightroom_on_the_scale_of_the_raw() {
     let choice = install("Unknown Camera", "Standard", 9);
-    let exposure = |edit: &Value, camera_baseline: Option<f32>| {
+    let exposure = |edit: &Value, dng_baseline: Option<f32>, camera_baseline: Option<f32>| {
         let mut shot = shot("Unknown Camera");
+        shot.exposure.dng_baseline = dng_baseline;
         shot.exposure.camera_baseline = camera_baseline;
         base_look(edit, true, shot, RenderOptions::default()).exposure
     };
     let profiled = edit(&choice);
-    assert_eq!(exposure(&profiled, None), 0.4);
-    assert_eq!(exposure(&profiled, Some(0.0)), 0.0);
-    // A known value is neither joined by the typical one nor counted twice.
+    assert_eq!(exposure(&profiled, None, None), 0.3);
+    // A DNG is taken at its word, zero included.
+    for stated in [0.0, 0.35] {
+        assert_eq!(exposure(&profiled, Some(stated), Some(stated)), stated);
+    }
+    // The camera's white is at 15360, Adobe's 0.35 is for white at 16383. Counted once.
     let mut compensated = profiled.clone();
     compensated["cameraExposureCompensation"] = true.into();
+    let white = ((16383.0 - 512.0) / (15360.0 - 512.0_f32)).log2();
     for edit in [&profiled, &compensated] {
-        assert_eq!(exposure(edit, Some(0.35)), 0.35);
+        assert!((exposure(edit, None, Some(0.35)) - (0.35 - white)).abs() < 1e-3);
     }
     let mut plain = profiled.clone();
     plain[CAMERA_PROFILE_KEY] = Value::Null;
-    assert_eq!(exposure(&plain, None), 0.0);
+    assert_eq!(exposure(&plain, None, None), 0.0);
 }
 
 /// Neither an edit without a profile, nor one whose file is not here, changes.
