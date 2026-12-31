@@ -90,6 +90,31 @@ fn noise_leaves_no_speckles_in_a_colour_or_a_brightness_range() {
     assert!(holes > 0.05, "the photo is noisy enough to tell: {holes}");
 }
 
+/// A colour near the limit is where noise shows first: half selected all over,
+/// it must be one even grey and not dots of black and white.
+#[test]
+fn a_half_selected_colour_stays_even_in_a_noisy_photo() {
+    let source = photo(60.0);
+    let sky = |refine: f32| {
+        let near = json!({"rangeVersion": 2, "refine": refine,
+            "samples": [{"x": 300, "y": 300, "reference": [100, 110, 150]}]});
+        let mask = render("color", near, &source, 0.5);
+        let values: Vec<f32> = (0..500 * 700)
+            .map(|i| f32::from(mask.get_pixel(20 + i % 500, 20 + i / 500).0[0]))
+            .collect();
+        let mean = values.iter().sum::<f32>() / values.len() as f32;
+        let variance = values.iter().map(|v| (v - mean).powi(2)).sum::<f32>() / values.len() as f32;
+        (mean, variance.sqrt())
+    };
+    let (mean, spread) = (4..40)
+        .map(|step| sky(step as f32 * 2.5))
+        .min_by(|a, b| (a.0 - 128.0).abs().total_cmp(&(b.0 - 128.0).abs()))
+        .unwrap();
+    assert!((78.0..178.0).contains(&mean), "half selected: {mean}");
+    // 20 without the wider smoothing of noisy photos, 8 with it.
+    assert!(spread < 12.0, "even: {spread} around {mean}");
+}
+
 #[test]
 fn the_edge_stays_where_the_photo_has_it() {
     let mask = render("color", sky(50.0), &photo(6.0), 1.0);

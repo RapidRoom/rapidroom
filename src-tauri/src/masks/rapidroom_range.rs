@@ -50,6 +50,13 @@ const GUIDED_EPS: f32 = 0.005;
 /// on a full-frame camera.
 const CLEAN: f32 = 0.007;
 const NOISY: f32 = 0.014;
+/// How much wider colour is smoothed for every step of noise from `CLEAN` to
+/// `NOISY` above `CLEAN`: 1.5 times as much again. Lightness needs half of it.
+/// Without this a colour near the limit breaks up into dots at high ISO.
+const NOISE_SMOOTHING: f32 = 1.5;
+const MOST_NOISE: f32 = 4.0;
+/// Noise is measured over at least this many pixels a side, a block at 33 MP.
+const NOISE_BLOCK: u32 = 3;
 
 /// Rows of the grid filtered together.
 const BAND: usize = 48;
@@ -358,6 +365,8 @@ pub struct RangeGrid {
     /// How much single pixels are worth as a guide: 1 in a clean photo, 0
     /// where their noise would come back into the mask as specks.
     clean: f32,
+    /// Steps of noise above `CLEAN`, see `NOISE_SMOOTHING`.
+    noise: f32,
     width: usize,
     height: usize,
     /// Lightness, its local mean and 1 / (its local variance + eps).
@@ -372,6 +381,10 @@ pub struct RangeCache(OnceLock<RangeGrid>);
 
 fn grid_radius(share: f32, width: usize, height: usize) -> usize {
     (share * width.min(height) as f32).round() as usize
+}
+
+fn lightness_smoothing(noise: f32) -> f32 {
+    LIGHTNESS_SMOOTHING * (1.0 + 0.5 * NOISE_SMOOTHING * noise)
 }
 
 impl RangeGrid {
@@ -398,10 +411,15 @@ impl RangeGrid {
             })
             .collect();
         let single: Vec<[f32; 1]> = plain.into_par_iter().map(|l| [l]).collect();
-        let smoothing = grid_radius(LIGHTNESS_SMOOTHING, width, height);
+        let pixels = pixel_noise(source, linear, block);
+        // A small photo is averaged over fewer pixels, which leaves more noise.
+        let left = pixels * NOISE_BLOCK as f32 / block as f32;
+        let noise = ((left - CLEAN) / (NOISY - CLEAN)).clamp(0.0, MOST_NOISE);
+        let smoothing = grid_radius(lightness_smoothing(noise), width, height);
         Self {
             block,
-            clean: 1.0 - smoothstep(CLEAN, NOISY, pixel_noise(source, linear, block)),
+            clean: 1.0 - smoothstep(CLEAN, NOISY, pixels),
+            noise,
             width,
             height,
             guide,
@@ -424,10 +442,11 @@ impl RangeGrid {
                 &lightness,
                 width,
                 height,
-                grid_radius(LIGHTNESS_SMOOTHING, width, height),
+                grid_radius(lightness_smoothing(self.noise), width, height),
             );
             let mut chroma: Vec<[f32; 2]> = lab.into_par_iter().map(|c| [c[1], c[2]]).collect();
-            let radius = grid_radius(COLOR_SMOOTHING, width, height);
+            let share = COLOR_SMOOTHING * (1.0 + NOISE_SMOOTHING * self.noise);
+            let radius = grid_radius(share, width, height);
             for _ in 0..2 {
                 chroma = box_direct(&chroma, width, height, radius);
             }
@@ -530,13 +549,14 @@ fn mean_of_rows(plane: &[f32], rows: Range<usize>, out: &mut [f32]) {
     out.iter_mut().for_each(|sum| *sum /= count);
 }
 
-/// The photo's noise: how much lightness varies inside a block (standard
+/// The photo's noise: how much lightness varies inside a square (standard
 /// deviation) where the photo itself is smooth, at the lower quartile of
-/// blocks spread over the photo that are neither black nor clipped.
+/// squares spread over the photo that are neither black nor clipped.
 fn pixel_noise(source: &MaskSource, linear: &[f32; 256], block: u32) -> f32 {
+    let block = block.max(NOISE_BLOCK);
     let (source_w, source_h) = source.dimensions();
     let (columns, rows) = (source_w / block, source_h / block);
-    if block < 2 || columns == 0 || rows == 0 {
+    if columns == 0 || rows == 0 {
         return 0.0;
     }
     let step = (columns.min(rows) / 200).max(1);
