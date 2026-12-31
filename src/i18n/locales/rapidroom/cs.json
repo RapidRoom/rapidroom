@@ -956,8 +956,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Styly přenášejí všechna svá nastavení, i ze skupin, které jsou vypnuté.",
+      "cloneHealSpotsHint": "Přidají se k místům, která fotka už má, na stejné místo snímače. Automatická synchronizace je vynechává.",
       "groups": {
         "appliedStyles": "Styly a jejich množství",
+        "cloneHealSpots": "Místa klonování a oprav",
         "defringe": "Odstranění barevných lemů",
         "exposureToneMapper": "Expozice a mapování tónů",
         "tone": "Tón"

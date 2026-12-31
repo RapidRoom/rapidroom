@@ -952,8 +952,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Style przenoszą wszystkie swoje ustawienia, także z wyłączonych grup.",
+      "cloneHealSpotsHint": "Dodawane do miejsc, które zdjęcie już ma, w tym samym punkcie matrycy. Automatyczna synchronizacja je pomija.",
       "groups": {
         "appliedStyles": "Style i ich siła",
+        "cloneHealSpots": "Miejsca stempla i naprawy",
         "defringe": "Usuwanie obwódek",
         "exposureToneMapper": "Ekspozycja i Mapowanie tonów",
         "tone": "Tony"

@@ -40,6 +40,7 @@ import { getCroppedDimensions } from '../utils/cropUtils';
 import { getDevicePixelRatio } from '../utils/displayScale';
 import { adoptPendingStrokes, undoPendingStroke } from '../utils/rapidroom/objectStrokes';
 import type { SubjectBox } from '../utils/maskUtils';
+import type { CopiedSpots } from '../utils/rapidroom/copiedSpots';
 import type { StyleStack } from '../utils/styleStack';
 
 export type CenterMarker = 'vignette' | 'centre';
@@ -168,6 +169,7 @@ interface EditorState {
     adjustments: Partial<Adjustments>;
     defaults: Adjustments;
     styles?: StyleStack | null;
+    spots?: CopiedSpots | string | null;
   } | null;
   imageDefaults: ImageDefaults | null;
 

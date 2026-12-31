@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ADJUSTMENT_GROUPS, CopyPasteSettings, PasteMode } from '../../utils/adjustments';
+import { CLONE_HEAL_SPOTS } from '../../utils/rapidroom/copiedSpots';
 import { APPLIED_STYLES, DEFAULT_COPIED } from '../../utils/rapidroom/pasteStyles';
 import Button from '../ui/Button';
 import SegmentedControl from '../ui/SegmentedControl';
@@ -67,7 +68,7 @@ export default function CopyPasteSettingsModal({ isOpen, onClose, onSave, settin
   }, [localSettings, onSave, onClose]);
 
   const handleSelectAll = () => {
-    setLocalSettings((prev) => ({ ...prev, includedAdjustments: [...DEFAULT_COPIED] }));
+    setLocalSettings((prev) => ({ ...prev, includedAdjustments: [...DEFAULT_COPIED, CLONE_HEAL_SPOTS] }));
   };
 
   const handleSelectNone = () => {
@@ -158,6 +159,13 @@ export default function CopyPasteSettingsModal({ isOpen, onClose, onSave, settin
                     onChange={(checked) => handleGroupToggle([APPLIED_STYLES], checked)}
                   />
                   <Text variant={TextVariants.small}>{t('modals.copyPaste.appliedStylesHint')}</Text>
+                  <Switch
+                    className="mt-3"
+                    label={t('modals.copyPaste.groups.cloneHealSpots')}
+                    checked={localSettings.includedAdjustments.includes(CLONE_HEAL_SPOTS)}
+                    onChange={(checked) => handleGroupToggle([CLONE_HEAL_SPOTS], checked)}
+                  />
+                  <Text variant={TextVariants.small}>{t('modals.copyPaste.cloneHealSpotsHint')}</Text>
                 </div>
               )}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-6 wrap-anywhere">

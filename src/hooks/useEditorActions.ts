@@ -1,6 +1,7 @@
 import { rememberAppliedStyleStack, rememberStyleSnapshot, styleSnapshot } from '../utils/appliedPreset';
 import { dropOverwrittenStyles } from '../utils/styleStack';
-import { pasteStyles, readStyles, stylesToPaste } from '../utils/rapidroom/pasteStyles';
+import { CLONE_HEAL_SPOTS, copySpots } from '../utils/rapidroom/copiedSpots';
+import { pasteStyles, readStyles, stylesToPaste, type StylesChange } from '../utils/rapidroom/pasteStyles';
 import { holdAction, waitingActionsDone } from '../utils/rapidroom/pendingValues';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import {
@@ -868,6 +869,7 @@ export function useEditorActions() {
     const source = sourceAdjustments ? structuredClone(sourceAdjustments) : null;
     const shown = editorSource ? adjustments : sourceAdjustments;
     const styles = shown && (await readStyles(pathToCopyFrom, shown).catch(() => null));
+    const spots = shown && (await copySpots(pathToCopyFrom, shown));
     const file = library.imageList.find((item) => item.path === pathToCopyFrom);
     const isRaw = readyImage ? readyImage.isRaw : (file?.is_raw ?? isRawPath(pathToCopyFrom));
     let defaults: Adjustments;
@@ -905,7 +907,7 @@ export function useEditorActions() {
     );
     return {
       copiedAdjustments: adjustmentsToCopy,
-      copiedAdjustmentDefaults: { adjustments: adjustmentsToCopy, defaults: structuredClone(defaults), styles },
+      copiedAdjustmentDefaults: { adjustments: adjustmentsToCopy, defaults: structuredClone(defaults), styles, spots },
     };
   }, []);
 
@@ -977,8 +979,15 @@ export function useEditorActions() {
       }
 
       const source = copied.copiedAdjustmentDefaults;
-      const styles = (source?.adjustments === copiedAdjustments && source.styles) || null;
-      const styleChange = stylesToPaste(styles, copiedAdjustments, defaults, mode, includedAdjustments);
+      const own = source?.adjustments === copiedAdjustments ? source : null;
+      const spots = (includedAdjustments.includes(CLONE_HEAL_SPOTS) && own?.spots) || undefined;
+      if (typeof spots === 'string') toast.error(`Failed to paste adjustments: ${spots}`);
+      const pastedStyles = stylesToPaste(own?.styles ?? null, copiedAdjustments, defaults, mode, includedAdjustments);
+      // Spots take the way of the Styles too: each photo, also the open one, needs its own.
+      const styleChange: StylesChange | null =
+        spots && typeof spots !== 'string'
+          ? { ...(pastedStyles ?? { steps: [], patch: adjustmentsToApply }), spots }
+          : pastedStyles;
 
       if (!styleChange && Object.keys(adjustmentsToApply).length === 0) {
         setProcess({ isPasted: true });

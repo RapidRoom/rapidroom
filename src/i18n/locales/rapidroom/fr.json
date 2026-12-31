@@ -929,8 +929,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Les styles apportent tous leurs réglages, même ceux des groupes désactivés.",
+      "cloneHealSpotsHint": "Ajoutées à celles que la photo a déjà, au même endroit du capteur. La synchronisation auto ne les inclut pas.",
       "groups": {
         "appliedStyles": "Styles et leur quantité",
+        "cloneHealSpots": "Retouches Cloner et Corriger",
         "defringe": "Suppression des franges",
         "exposureToneMapper": "Exposition & Mappeur de tons",
         "tone": "Tonalité"

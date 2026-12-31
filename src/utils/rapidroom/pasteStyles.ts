@@ -28,6 +28,7 @@ import { withAnchors } from '../maskUtils';
 import {
   applyStyleEntries,
   changeStyleStack,
+  dropOverwrittenStyles,
   editsAboveStyles,
   keepManualStyleEdits,
   loadStyleStack,
@@ -36,6 +37,7 @@ import {
   type StyleEntry,
   type StyleStack,
 } from '../styleStack';
+import { onlyNewSpots, withNewSpots, type CopiedSpots } from './copiedSpots';
 import { joinBatchEdit, sendBatchEdit, type BatchEdit } from './batchEdits';
 import {
   CHUNK_SIZE,
@@ -54,8 +56,8 @@ import {
 export const APPLIED_STYLES = 'appliedStyles';
 export const DEFAULT_COPIED = [...COPYABLE_ADJUSTMENT_KEYS, APPLIED_STYLES];
 
-/** Replaces the photo's list, or repeats steps like those in the Editor on it. `patch` is for its own edits. */
-export type StylesChange = { patch: Partial<Adjustments> } & (
+/** Replaces the photo's list, or repeats steps like those in the Editor on it. `patch` and `spots` are for its own edits. */
+export type StylesChange = { patch: Partial<Adjustments>; spots?: CopiedSpots } & (
   { entries: StyleEntry[]; edits: ManualOverride[] } | { steps: StyleStep[] }
 );
 type StyleStep = { remove: string } | { preset: Preset; amount: number };
@@ -146,10 +148,14 @@ export function changeStyles({ adjustments, stack, pasted, size }: StyledPhoto, 
     throw new Error('Photo dimensions could not be read');
   const withPatch = (own: Adjustments): Adjustments => {
     const keys = Object.keys(change.patch);
-    if (!pasted || !keys.length) return own;
+    if (!pasted || !hasOwnEdits(change)) return own;
     if (keys.some((key) => lensKeys.includes(key))) keys.push(...LENS_RESULTS);
     const values = normalizeLoadedAdjustments(pasted as Adjustments);
-    return { ...own, ...Object.fromEntries(keys.filter((key) => key in values).map((key) => [key, values[key]])) };
+    const next = {
+      ...own,
+      ...Object.fromEntries(keys.filter((key) => key in values).map((key) => [key, values[key]])),
+    };
+    return change.spots ? withNewSpots(next, values) : next;
   };
   let next: StyleStack | null = stack?.entries.length ? keepManualStyleEdits(stack, adjustments) : null;
   let result: Adjustments;
@@ -167,12 +173,15 @@ export function changeStyles({ adjustments, stack, pasted, size }: StyledPhoto, 
       next = changeStyleStack(next, next?.result ?? adjustments, step, size);
     }
     result = withPatch(next?.result ?? adjustments);
-    if (next) next = next.entries.length ? keepManualStyleEdits(next, result) : null;
+    if (next && change.spots) next = dropOverwrittenStyles(next, change.patch, result);
+    else if (next) next = next.entries.length ? keepManualStyleEdits(next, result) : null;
   }
   // The Editor would add these too, which would make other adjustments of them than the list is for.
   result = withAnchors({ ...result });
   return { adjustments: result, stack: next && { ...next, result } };
 }
+
+const hasOwnEdits = ({ patch, spots }: StylesChange) => !!spots || Object.keys(patch).length > 0;
 
 const stylesNeedSize = (change: StylesChange) =>
   'entries' in change
@@ -183,7 +192,8 @@ const readFor = (path: string, change: StylesChange, needsSize: boolean) =>
   readStylePhoto(path, {
     needsSize,
     needsCamera: false,
-    ...(Object.keys(change.patch).length ? { patch: change.patch } : {}),
+    ...(hasOwnEdits(change) && { patch: change.patch }),
+    ...(change.spots && { spots: change.spots }),
   });
 
 const showChange = ({ path, after }: StyleEdit) => {
@@ -270,9 +280,9 @@ async function pasteStylesInEditor(
     const photo = await inTurn(path, async (now) => {
       try {
         if (!openImage(now)) return { path: now };
-        const pasted = Object.keys(change.patch).length ? (await readFor(now, change, false)).pasted : null;
+        const read = hasOwnEdits(change) ? await readFor(now, change, false) : null;
         await loadAppliedPreset(now);
-        return { path: now, pasted };
+        return { path: now, pasted: read && onlyNewSpots(read) };
       } catch (error) {
         return { path: now, error: String(error) };
       }

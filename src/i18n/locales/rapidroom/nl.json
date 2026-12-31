@@ -909,8 +909,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Stijlen nemen al hun instellingen mee, ook uit groepen die uit staan.",
+      "cloneHealSpotsHint": "Komen bij de plekken die een foto al heeft, op dezelfde plaats op de sensor. Automatisch synchroniseren slaat ze over.",
       "groups": {
         "appliedStyles": "Stijlen en hun hoeveelheid",
+        "cloneHealSpots": "Gekloonde en herstelde plekken",
         "defringe": "Kleurranden verwijderen",
         "exposureToneMapper": "Belichting & toonmapping",
         "tone": "Toon"

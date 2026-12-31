@@ -896,8 +896,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Stile bringen alle ihre Einstellungen mit, auch aus ausgeschalteten Gruppen.",
+      "cloneHealSpotsHint": "Kommen zu den Stellen hinzu, die ein Foto schon hat, an denselben Ort auf dem Sensor. Auto-Sync lässt sie aus.",
       "groups": {
         "appliedStyles": "Stile und ihre Stärke",
+        "cloneHealSpots": "Geklonte und reparierte Stellen",
         "defringe": "Farbsäume entfernen",
         "exposureToneMapper": "Belichtung & Tonemapper",
         "tone": "Tonwerte"

@@ -774,8 +774,10 @@
     },
     "copyPaste": {
       "appliedStylesHint": "Styles bring all their settings, also from groups that are off.",
+      "cloneHealSpotsHint": "Added to the spots a photo already has, at the same place on the sensor. Auto Sync leaves them out.",
       "groups": {
         "appliedStyles": "Styles and their Amounts",
+        "cloneHealSpots": "Clone and heal spots",
         "defringe": "Defringe",
         "exposureToneMapper": "Exposure & Tone Mapper",
         "tone": "Tone"

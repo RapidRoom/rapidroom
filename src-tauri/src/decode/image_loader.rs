@@ -527,7 +527,7 @@ fn decode_container(rgb: Rgb32FImage, color: ContainerColor) -> Decoded {
     }
 }
 
-pub(super) fn exif_orientation(exif: Option<&exif::Exif>) -> Option<Orientation> {
+pub(crate) fn exif_orientation(exif: Option<&exif::Exif>) -> Option<Orientation> {
     exif.and_then(|exif| {
         exif.get_field(Tag::Orientation, exif::In::PRIMARY)?
             .value
