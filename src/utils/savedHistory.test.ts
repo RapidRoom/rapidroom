@@ -227,6 +227,44 @@ describe('portable saved History', () => {
     });
   });
 
+  it('keeps saving a History whose file dropped steps in the middle, and counts each of them once', async () => {
+    const path = '/photos/masked.NEF';
+    let file: SavedHistory | null = null;
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'read_edit_history') return { history: file, warning: null, writable: true };
+      expect(command).toBe('save_metadata_and_edit_history');
+      const { history } = args as { history: SavedHistory };
+      // The backend makes room: the second step goes at every save.
+      const steps = history.steps.filter((_, index) => index !== 1);
+      file = { ...history, steps, compactedSteps: history.compactedSteps + 1 };
+      return { adjustments: null, history: file, historyWarning: null };
+    });
+    const open = async (adjustments: Adjustments) => {
+      useEditorStore.getState().setEditor({ selectedImage: { path, isReady: true } as SelectedImage, adjustments });
+      useEditorStore.getState().resetHistory(adjustments, path);
+      await loadSavedHistory(path);
+    };
+    const save = async (contrast: number) => {
+      const next = { ...INITIAL_ADJUSTMENTS, contrast };
+      edit(next);
+      await editorDraftWrite(path, next)();
+      return next;
+    };
+    await open(INITIAL_ADJUSTMENTS);
+    await save(1);
+    await save(2);
+    const last = await save(3);
+    expect(file).toMatchObject({ compactedSteps: 1, steps: { length: 3 } });
+
+    // Another photo and back: the steps are still in memory.
+    useEditorStore.getState().stashHistory();
+    await open(last);
+    expect(useEditorStore.getState().history).toHaveLength(4);
+    expect(useSavedHistoryStore.getState()).toMatchObject({ writable: true, warning: null, compacted: 0 });
+    await save(4);
+    expect(file).toMatchObject({ compactedSteps: 1, steps: { length: 4 } });
+  });
+
   it('merges earlier disk steps when the user edits before loadSavedHistory resolves', async () => {
     const path = '/photos/quick-edit-during-load.NEF';
     const diskBase = { ...INITIAL_ADJUSTMENTS };
