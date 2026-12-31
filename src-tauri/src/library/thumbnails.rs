@@ -104,7 +104,7 @@ pub fn thumbnail_render_key(settings: &AppSettings, is_raw: bool) -> String {
 pub fn thumbnail_adjustments(metadata: Option<&ImageMetadata>, source_path: &Path) -> Vec<u8> {
     let adjustments = metadata.map(|metadata| &metadata.adjustments);
     match rapidroom_thumbnails::unedited_look(adjustments, source_path) {
-        Some(defaults) => serde_json::to_vec(&defaults).unwrap_or_default(),
+        Some(defaults) => rapidroom_thumbnails::look_key(defaults),
         None => adjustments.map_or_else(Vec::new, |adjustments| {
             serde_json::to_vec(adjustments).unwrap_or_default()
         }),

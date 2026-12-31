@@ -91,9 +91,13 @@ fn source_data(path: &Path, exif: &HashMap<String, String>) -> Option<SonyCamera
 
 /// What Auto lens correction means for an edit, stored as `cameraLensCorrectionVersion`:
 /// absent or 0 is Lensfun alone, 1 (2.6) adds the camera's own Sony table, 2 (2.7) adds the
-/// corrections stored inside a DNG and Lensfun's looser camera names. An edit keeps the meaning
-/// it was made with, so its picture stays under its masks and crop.
-pub(crate) const LENS_POLICY_VERSION: u64 = 2;
+/// corrections stored inside a DNG and Lensfun's looser camera names, 3 (2.10) finds a lens whose
+/// name has the words of Lensfun's in another order. An edit keeps the meaning it was made with,
+/// so its picture stays under its masks and crop.
+pub(crate) const LENS_POLICY_VERSION: u64 = 3;
+
+/// The first version that uses the corrections stored inside a DNG.
+pub(crate) const EMBEDDED_LENS_POLICY_VERSION: u64 = 2;
 
 pub(crate) fn lens_policy_version(adjustments: &Value) -> u64 {
     adjustments["cameraLensCorrectionVersion"]
@@ -116,17 +120,20 @@ pub(crate) fn auto_policy_version(adjustments: &Value) -> u64 {
 pub(crate) enum LensNames {
     /// The rules of 2.6, kept for edits made with them.
     Exact,
+    /// The rules of 2.7 to 2.9, kept for edits made with them.
+    InOrder,
     Current,
 }
 
 impl LensNames {
     pub(crate) fn of(adjustments: &Value) -> Self {
-        if adjustments["lensCorrectionMode"].as_str() == Some("auto")
-            && lens_policy_version(adjustments) < LENS_POLICY_VERSION
-        {
-            Self::Exact
-        } else {
-            Self::Current
+        if adjustments["lensCorrectionMode"].as_str() != Some("auto") {
+            return Self::Current;
+        }
+        match lens_policy_version(adjustments) {
+            0 | 1 => Self::Exact,
+            2 => Self::InOrder,
+            _ => Self::Current,
         }
     }
 
@@ -139,14 +146,16 @@ impl LensNames {
             Self::Exact => names
                 .iter()
                 .any(|name| name.value.trim().eq_ignore_ascii_case(needle)),
-            Self::Current => crate::adjustments::lens_correction::any_name_matches(names, needle),
+            Self::InOrder | Self::Current => {
+                crate::adjustments::lens_correction::any_name_matches(names, needle)
+            }
         }
     }
 
     pub(crate) fn is_lens_name(self, name: &str) -> bool {
         match self {
             Self::Exact => !name.is_empty(),
-            Self::Current => name.contains(|c: char| c.is_ascii_digit()),
+            Self::InOrder | Self::Current => name.contains(|c: char| c.is_ascii_digit()),
         }
     }
 }

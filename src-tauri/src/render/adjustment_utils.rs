@@ -366,6 +366,13 @@ pub fn is_default_adjustments(adjustments: &Value, path: &std::path::Path) -> bo
         && map.iter().all(|(key, value)| match key.as_str() {
             BASELINE_EXPOSURE_KEY => true,
             "activeTools" => is_null_or_all_true(value),
+            // The defaults as 2.9 saved them. Version 3 of the Auto lens correction only finds
+            // more lenses.
+            "cameraLensCorrectionVersion" if overlay.contains_key(key) => {
+                value.as_u64().is_some_and(|version| {
+                    version >= crate::adjustments::rapidroom_lens::EMBEDDED_LENS_POLICY_VERSION
+                })
+            }
             _ => overlay
                 .get(key)
                 .or_else(|| factory.get(key))

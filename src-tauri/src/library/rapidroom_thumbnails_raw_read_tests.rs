@@ -78,3 +78,29 @@ fn an_in_camera_crop_does_not_rule_out_the_embedded_preview() {
         assert!(unedited_look(Some(&edited), raw).is_none());
     });
 }
+
+/// Otherwise all unedited raws get a new thumbnail with the update, and those on a drive that
+/// is not there show none (`LISTED_VALUES` in listing.rs).
+#[test]
+fn a_new_lens_version_keeps_the_thumbnails_of_2_9() {
+    let raw = Path::new("/photos/a.ARW");
+    let look = |version: u64| {
+        serde_json::json!({
+            "lensCorrectionMode": "auto",
+            "cameraLensCorrectionVersion": version,
+            "exposure": 0.5,
+        })
+    };
+    assert_eq!(look_key(look(3)), serde_json::to_vec(&look(2)).unwrap());
+    assert_ne!(look_key(look(1)), look_key(look(2)));
+    with_factory_settings(|| {
+        let mut shown = unedited_look(None, raw).unwrap();
+        if shown["lensCorrectionMode"] == "auto" {
+            shown["cameraLensCorrectionVersion"] = serde_json::json!(2);
+        }
+        assert_eq!(
+            thumbnail_adjustments(None, raw),
+            serde_json::to_vec(&shown).unwrap()
+        );
+    });
+}

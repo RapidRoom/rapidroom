@@ -485,7 +485,7 @@ pub(super) fn adjustments_schema() -> Value {
     );
     properties.insert(
         "cameraLensCorrectionVersion".to_string(),
-        json!({ "type": "integer", "enum": [0, 1, 2], "description": "Discrete lens-policy metadata. 0 or absent is Lensfun alone; 1 (edits from 2.6) also uses validated camera corrections; 2 (new edits) also uses the corrections stored in a DNG. Changing it on an existing edit changes its geometry. Not an amount control." }),
+        json!({ "type": "integer", "enum": [0, 1, 2, 3], "description": "Discrete lens-policy metadata. 0 or absent is Lensfun alone; 1 (edits from 2.6) also uses validated camera corrections; 2 (edits from 2.7 to 2.9) also uses the corrections stored in a DNG; 3 (new edits) also finds a lens whose name has its words in another order. Changing it on an existing edit changes its geometry. Not an amount control." }),
     );
     properties.insert(
         "lensBlurShape".to_string(),
@@ -1067,9 +1067,9 @@ pub(super) fn validate_adjustments_with_baseline(
                 "motionBlurLayer" => validate_string_enum(value, key, MOTION_BLUR_LAYERS)?,
                 "lensCorrectionMode" => validate_string_enum(value, key, &["auto", "manual"])?,
                 "cameraLensCorrectionVersion" => {
-                    if !matches!(value.as_u64(), Some(0..=2)) {
+                    if !matches!(value.as_u64(), Some(0..=3)) {
                         return Err(
-                            "cameraLensCorrectionVersion must be the integer 0, 1 or 2".into()
+                            "cameraLensCorrectionVersion must be the integer 0, 1, 2 or 3".into(),
                         );
                     }
                 }
@@ -1900,7 +1900,7 @@ mod tests {
         );
         assert_eq!(
             schema["properties"]["cameraLensCorrectionVersion"]["enum"],
-            json!([0, 1, 2])
+            json!([0, 1, 2, 3])
         );
         assert!(
             !crate::app::settings::all_available_adjustments()
@@ -1930,7 +1930,7 @@ mod tests {
                 &crate::app::settings::AppSettings::default(),
                 None,
             );
-            assert_eq!(metadata.adjustments["cameraLensCorrectionVersion"], 2);
+            assert_eq!(metadata.adjustments["cameraLensCorrectionVersion"], 3);
             let mut snapshot = json!({});
             for (key, value) in editor_schema["parameters"].as_object().unwrap() {
                 if !key.contains('.') {
@@ -1942,13 +1942,13 @@ mod tests {
                 .unwrap()
                 .extend(metadata.adjustments.as_object().unwrap().clone());
             validate_adjustments(&snapshot).unwrap();
-            for value in [json!(0), json!(1), json!(2)] {
+            for value in [json!(0), json!(1), json!(2), json!(3)] {
                 snapshot["cameraLensCorrectionVersion"] = value;
                 validate_adjustments(&snapshot).unwrap();
             }
             for value in [
                 json!(-1),
-                json!(3),
+                json!(4),
                 json!(0.5),
                 json!("1"),
                 json!(true),

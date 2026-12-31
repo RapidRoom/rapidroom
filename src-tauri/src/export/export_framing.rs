@@ -128,8 +128,10 @@ fn signature_of(params: crate::render::geometry::GeometryParams, adjustments: &V
     let policy = crate::adjustments::rapidroom_lens::auto_policy_version(adjustments);
     if policy > 0 {
         // Keep every legacy signature intact; an Auto camera policy can change
-        // distortion even when its stored Lensfun coefficients are identical.
-        geometry["cameraLensCorrectionVersion"] = json!(policy);
+        // distortion even when its stored Lensfun coefficients are identical. Version 3 only
+        // finds more lenses, which `warp` shows: a frame saved in 2.9 stays where none is found.
+        geometry["cameraLensCorrectionVersion"] =
+            json!(policy.min(crate::adjustments::rapidroom_lens::EMBEDDED_LENS_POLICY_VERSION));
     }
     hex::encode(Sha256::digest(geometry.to_string().as_bytes()))
 }
@@ -491,7 +493,7 @@ mod framing_geometry_regression {
             assert!(!sidecar.exists());
             assert_eq!(std::fs::read(&raw).unwrap(), bytes);
             if enabled {
-                assert_eq!(save["cameraLensCorrectionVersion"], 2);
+                assert_eq!(save["cameraLensCorrectionVersion"], 3);
             } else {
                 assert!(save["lensCorrectionMode"].is_null());
             }

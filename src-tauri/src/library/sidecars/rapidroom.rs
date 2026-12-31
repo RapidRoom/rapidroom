@@ -861,10 +861,11 @@ pub(crate) fn normalize_lens_policy_version(
         .as_object()
         .is_some_and(|source| source.contains_key("lensCorrectionMode"))
         && amount >= 100.0;
-    // A photo already on the current policy never loses it to an older preset or copied edit.
+    // A photo from 2.7 or later never goes back to an older policy with an older preset or copied edit.
     let kept = crate::adjustments::rapidroom_lens::lens_policy_version(target);
-    let version = if replacing && kept < crate::adjustments::rapidroom_lens::LENS_POLICY_VERSION {
-        crate::adjustments::rapidroom_lens::lens_policy_version(source)
+    let version = if replacing {
+        let own = crate::adjustments::rapidroom_lens::lens_policy_version(source);
+        if kept < 2 { own } else { own.max(kept) }
     } else {
         kept
     };

@@ -1,5 +1,5 @@
 {
-  "contract": "Explicit own lensCorrectionMode replaces version only at Amount>=100; numeric interpolation unchanged; no marker preserves target; omit legacy version on already-legacy targets; a target on the current version 2 keeps it.",
+  "contract": "Explicit own lensCorrectionMode replaces version only at Amount>=100; numeric interpolation unchanged; no marker preserves target; omit legacy version on already-legacy targets; a target on version 2 or 3 never goes back to an older one.",
   "cases": [
     {
       "name": "legacy-to-legacy-amount-30",
@@ -369,6 +369,85 @@
       "amount": 100,
       "expected_version": 2,
       "expected_vignette_amount": 20
+    },
+    {
+      "name": "v2-to-v3-amount-100",
+      "source": {
+        "lensCorrectionMode": "auto",
+        "lensVignetteAmount": 80,
+        "cameraLensCorrectionVersion": 2
+      },
+      "target": {
+        "lensCorrectionMode": "auto",
+        "lensVignetteAmount": 20,
+        "cameraLensCorrectionVersion": 3
+      },
+      "amount": 100,
+      "expected_version": 3,
+      "expected_vignette_amount": 80.0
+    },
+    {
+      "name": "v3-to-v2-amount-100",
+      "source": {
+        "lensCorrectionMode": "auto",
+        "lensVignetteAmount": 80,
+        "cameraLensCorrectionVersion": 3
+      },
+      "target": {
+        "lensCorrectionMode": "auto",
+        "lensVignetteAmount": 20,
+        "cameraLensCorrectionVersion": 2
+      },
+      "amount": 100,
+      "expected_version": 3,
+      "expected_vignette_amount": 80.0
+    },
+    {
+      "name": "v3-to-v2-amount-30",
+      "source": {
+        "lensCorrectionMode": "auto",
+        "lensVignetteAmount": 80,
+        "cameraLensCorrectionVersion": 3
+      },
+      "target": {
+        "lensCorrectionMode": "auto",
+        "lensVignetteAmount": 20,
+        "cameraLensCorrectionVersion": 2
+      },
+      "amount": 30,
+      "expected_version": 2,
+      "expected_vignette_amount": 38.0
+    },
+    {
+      "name": "v3-to-v1-amount-100",
+      "source": {
+        "lensCorrectionMode": "auto",
+        "lensVignetteAmount": 80,
+        "cameraLensCorrectionVersion": 3
+      },
+      "target": {
+        "lensCorrectionMode": "auto",
+        "lensVignetteAmount": 20,
+        "cameraLensCorrectionVersion": 1
+      },
+      "amount": 100,
+      "expected_version": 3,
+      "expected_vignette_amount": 80.0
+    },
+    {
+      "name": "legacy-to-v3-amount-100",
+      "source": {
+        "lensCorrectionMode": "auto",
+        "lensVignetteAmount": 80
+      },
+      "target": {
+        "lensCorrectionMode": "auto",
+        "lensVignetteAmount": 20,
+        "cameraLensCorrectionVersion": 3
+      },
+      "amount": 100,
+      "expected_version": 3,
+      "expected_vignette_amount": 80.0
     }
   ]
 }
