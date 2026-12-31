@@ -79,6 +79,19 @@ pub fn resolve_exit_code(requested: Option<i32>, recorded: i32) -> i32 {
     }
 }
 
+/// Ends the process once the app's own closing work is done. `exit` would also run the clean-up of the
+/// loaded libraries: the software graphics driver then takes its compiler apart while one of its
+/// threads still compiles a shader (issue #1162), and macOS has a similar crash.
+pub fn leave(code: i32) -> ! {
+    // SAFETY: ends the process at once and touches none of its memory.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    unsafe {
+        libc::_exit(code)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    std::process::exit(code)
+}
+
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenedFiles {
