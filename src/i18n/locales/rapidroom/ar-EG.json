@@ -1593,6 +1593,9 @@
     "toggleDockHeightHint": "انقر نقرًا مزدوجًا لتوسيع اللوحة أو استعادتها"
   },
   "ui": {
+    "slider": {
+      "auto": "تلقائي"
+    },
     "waveform": {
       "maskBadge": "القناع",
       "tooltips": {

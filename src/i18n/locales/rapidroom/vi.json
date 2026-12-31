@@ -1392,6 +1392,9 @@
     "hide": "Ẩn"
   },
   "ui": {
+    "slider": {
+      "auto": "Tự động"
+    },
     "waveform": {
       "maskBadge": "Mặt nạ",
       "tooltips": {

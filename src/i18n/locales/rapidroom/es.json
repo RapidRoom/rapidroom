@@ -1470,6 +1470,9 @@
     }
   },
   "ui": {
+    "slider": {
+      "auto": "Automático"
+    },
     "exportPresets": {
       "placeholder": "Elegir preajuste..."
     },

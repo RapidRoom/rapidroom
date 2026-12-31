@@ -1467,6 +1467,9 @@
     }
   },
   "ui": {
+    "slider": {
+      "auto": "Automàtic"
+    },
     "exportPresets": {
       "placeholder": "Tria un ajust..."
     },

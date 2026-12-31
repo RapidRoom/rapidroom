@@ -360,6 +360,24 @@ describe('labelled async editor actions', () => {
     expect(useEditorStore.getState().adjustments).toBe(latest);
     expect(useEditorStore.getState().historyDetails.some((entry) => entry?.label === 'Auto adjustments')).toBe(false);
   });
+  it('sets one slider alone to its Auto value, as its own history step', async () => {
+    vi.mocked(invoke).mockImplementation(async (command) =>
+      command === 'calculate_auto_adjustments'
+        ? { exposure: 0.6, whites: 12, vibrance: 15, activeTools: { basic: true, colorPresence: true } }
+        : {},
+    );
+    const actions = setup();
+    const before = useEditorStore.getState();
+    await actions.handleAutoAdjustments(undefined, null, 'whites');
+    const after = useEditorStore.getState();
+    expect(after.adjustments).toEqual({
+      ...before.adjustments,
+      whites: 12,
+      activeTools: expect.objectContaining({ basic: true }),
+    });
+    expect(after.history).toHaveLength(before.history.length + 1);
+    expect(after.historyDetails.some((entry) => entry?.label === 'Auto adjustments')).toBe(false);
+  });
   it('keeps the live draft when Auto lens resolves from an older saved recipe', async () => {
     vi.mocked(invoke).mockImplementation(async (command) =>
       command === 'get_default_raw_lens_adjustments'

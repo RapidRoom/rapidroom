@@ -1381,6 +1381,9 @@
     "filmstripSelected": "Selected: {{selected}}"
   },
   "ui": {
+    "slider": {
+      "auto": "Auto"
+    },
     "waveform": {
       "maskBadge": "Mask",
       "tooltips": {

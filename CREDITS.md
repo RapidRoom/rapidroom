@@ -272,6 +272,10 @@ The lateral-CA estimator in `src-tauri/src/adjustments/auto_ca.rs` (tile selecti
 
 The idea of installing a freedesktop `.thumbnailer` that calls an explicit `thumbnail --size %s %i %o` subcommand comes from [pch/rawmakase](https://github.com/pch/rawmakase/commit/82b2f7e2) (MIT, copyright 2026 RAWmakase contributors; Piotr Chmolowski authored the source). No RAWmakase code is copied: the command, MIME list and packaging are original RapidRoom work reusing RapidRoom's own embedded-preview reader.
 
+### Auto (RAWmakase)
+
+Auto in `src-tauri/src/adjustments/auto_adjust.rs` (#164) adapts the published formulas in `crates/rawmakase-engine/src/develop/auto.rs` from [pch/rawmakase](https://github.com/pch/rawmakase/commit/b77a5e37ba), copyright 2026 RAWmakase contributors, MIT, authored by Piotr Chmolowski: which percentile of the unedited picture drives which slider, and the numbers fitted there to Lightroom's Auto on 439 photos. RapidRoom measures its own unedited picture, refits the numbers for its own renderer on 56 photos with Lightroom's Auto values (new constants; new slopes for Exposure and Highlights), and adds the one-slider gesture; those parts and the tests are original RapidRoom work.
+
 ### AutoShade assistant text boundaries
 
 The data-only envelope, bounded UTF-8 text, shared free-text budget and assistant-output projection pattern were studied in [AutoShade by skymanbp](https://github.com/skymanbp/autoshade/tree/cbca12b5a903ff8d71faf25a3966ed3712e839ba/src/advisor), under the [MIT licence](rapidroom/LICENSES/autoshade-MIT.txt). RapidRoom’s MCP, terminal context, secret-pattern redaction and edit-name preservation integration are original adaptations. These deterministic boundaries reduce injection exposure; they do not establish immunity of a remote model to hostile instructions.

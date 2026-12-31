@@ -1359,6 +1359,9 @@
     }
   },
   "ui": {
+    "slider": {
+      "auto": "자동"
+    },
     "waveform": {
       "maskBadge": "마스크",
       "tooltips": {

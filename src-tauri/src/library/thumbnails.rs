@@ -11,7 +11,7 @@ use crate::library::sidecars::{parse_virtual_path, run_batch_workers};
 use crate::masks::generation::MaskDefinition;
 use crate::metadata::sidecar::ImageMetadata;
 use crate::metadata::sidecar::is_image_edited;
-use crate::render::adjustment_utils::{base_look, is_default_adjustments};
+use crate::render::adjustment_utils::{BaseLook, base_look, is_default_adjustments};
 use crate::render::cache_utils::ThumbnailSourceFingerprint;
 use crate::render::geometry::{
     Crop, apply_coarse_rotation, get_geometry_params_from_json, is_geometry_identity,
@@ -595,6 +595,16 @@ pub(crate) fn render_unedited(
     let as_shot = as_shot_for(source_path, adjustments);
     let render = resolve_render_options(settings, is_raw);
     let base = base_look(adjustments, is_raw, as_shot, render);
+    show_unedited(image, is_raw, &base, as_shot.source_peak)
+}
+
+/// `image` as the renderer shows it with every slider at 0, in the working space.
+pub(crate) fn show_unedited(
+    image: DynamicImage,
+    is_raw: bool,
+    base: &BaseLook,
+    source_peak: f32,
+) -> DynamicImage {
     let image = apply_exposure(image, base.exposure);
     let tone = |mut image: DynamicImage, camera_match: Option<&CameraMatch>| {
         if let Some(camera_match) = camera_match {
@@ -611,7 +621,7 @@ pub(crate) fn render_unedited(
         } else if is_raw && camera_match.is_none() {
             apply_cpu_default_raw_processing(&mut image);
         } else if !is_raw {
-            crate::decode::hdr_source::roll_off_encoded(&mut image, as_shot.source_peak);
+            crate::decode::hdr_source::roll_off_encoded(&mut image, source_peak);
         }
         image
     };

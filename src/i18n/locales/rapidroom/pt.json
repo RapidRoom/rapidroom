@@ -1462,6 +1462,9 @@
     }
   },
   "ui": {
+    "slider": {
+      "auto": "Automático"
+    },
     "waveform": {
       "maskBadge": "Máscara",
       "tooltips": {

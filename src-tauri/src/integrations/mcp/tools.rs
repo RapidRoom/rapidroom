@@ -173,7 +173,7 @@ pub(super) fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "apply_auto_adjustments",
-            "description": "Calculate and apply RapidRAW's automatic adjustments.",
+            "description": "Set Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance and Saturation from the photo, like Lightroom's Auto. Everything else stays.",
             "inputSchema": { "type": "object", "properties": {
                 "imagePath": { "type": "string" },
                 "expectedRevision": { "type": "string" }

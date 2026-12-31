@@ -1435,6 +1435,9 @@
     }
   },
   "ui": {
+    "slider": {
+      "auto": "Automatiskt"
+    },
     "waveform": {
       "maskBadge": "Mask",
       "tooltips": {

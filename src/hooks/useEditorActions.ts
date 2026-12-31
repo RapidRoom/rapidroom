@@ -56,6 +56,7 @@ import {
   normalizeLoadedAdjustments,
   setToolActive,
 } from '../utils/adjustments';
+import { autoSliderTools, type AutoSlider } from '../utils/rapidroom/autoSlider';
 import {
   askBeforeClose,
   isAskingBeforeClose,
@@ -506,7 +507,11 @@ export function useEditorActions() {
   );
 
   const handleAutoAdjustments = useCallback(
-    async (mode: AutoAdjustMode = AutoAdjustMode.Normal, edit: BatchEdit | null = null) => {
+    async (
+      mode: AutoAdjustMode = AutoAdjustMode.Normal,
+      edit: BatchEdit | null = null,
+      only: AutoSlider | null = null,
+    ) => {
       const { selectedImage, adjustments: before } = useEditorStore.getState();
       if (!selectedImage?.isReady) return;
       debouncedSetHistory.flush();
@@ -522,12 +527,13 @@ export function useEditorActions() {
           setAdjustments(
             (prev: Adjustments) => ({
               ...prev,
-              ...autoAdjustments,
-              activeTools: mergeActiveTools(prev, autoAdjustments),
+              ...(only ? { [only]: autoAdjustments[only] } : autoAdjustments),
+              activeTools: mergeActiveTools(prev, only ? autoSliderTools(only) : autoAdjustments),
             }),
-            'Auto adjustments',
+            only ? undefined : 'Auto adjustments',
           ),
         );
+        if (only) debouncedSetHistory.flush();
       } catch (err) {
         toast.error(`Failed to apply auto adjustments: ${err}`);
       }

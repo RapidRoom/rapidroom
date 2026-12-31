@@ -413,6 +413,29 @@ pub struct BaseLook {
     pub camera_amount: f32,
 }
 
+/// A converted negative is rendered like any other non-raw photo.
+pub fn rendered_as(
+    adjustments: &Value,
+    is_raw: bool,
+    as_shot: AsShot,
+    render: RenderOptions,
+) -> (bool, AsShot, RenderOptions) {
+    if !negative_conversion::is_enabled(adjustments) {
+        return (is_raw, as_shot, render);
+    }
+    (
+        false,
+        AsShot {
+            exposure: AsShot::reference().exposure,
+            ..as_shot
+        },
+        RenderOptions {
+            tonemapper_override: render.non_raw_tonemapper_override,
+            ..render
+        },
+    )
+}
+
 pub fn base_look(
     adjustments: &Value,
     is_raw: bool,

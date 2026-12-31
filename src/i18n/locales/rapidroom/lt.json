@@ -1491,6 +1491,9 @@
     "treatment": "Apdorojimas"
   },
   "ui": {
+    "slider": {
+      "auto": "Automatinis"
+    },
     "exportPresets": {
       "placeholder": "Pasirinkite šabloną..."
     },
