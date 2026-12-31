@@ -14,12 +14,14 @@ use crate::metadata::sidecar::ImageMetadata;
 use crate::metadata::sidecar::is_image_edited;
 use crate::render::adjustment_utils::{base_look, is_default_adjustments};
 use crate::render::cache_utils::ThumbnailSourceFingerprint;
+use crate::render::color_space::TransferCurve;
 use crate::render::geometry::{
     Crop, apply_coarse_rotation, get_geometry_params_from_json, is_geometry_identity,
 };
 use crate::render::gpu::context::{GpuContext, get_or_init_gpu_context};
 use crate::render::gpu::output::process_and_get_dynamic_image_oneshot;
 use crate::render::gpu::processor::RenderRequest;
+use crate::render::hdr::basic_raw_display;
 use crate::render::image_processing::{
     apply_cpu_camera_match, apply_cpu_default_raw_processing, apply_exposure, blend_images,
     fitted_size,
@@ -603,11 +605,17 @@ pub(crate) fn render_unedited(
     let base = base_look(adjustments, is_raw, as_shot, render);
     let image = apply_exposure(image, base.exposure);
     if let Some(table) = camera_profile::table(adjustments, is_raw, as_shot) {
-        let mut neutral = image.clone();
-        apply_cpu_default_raw_processing(&mut neutral);
-        let shown = apply_camera_profile(image, &table);
         let amount = camera_profile::profile_amount(adjustments);
-        return blend_images(neutral, shown, amount);
+        if amount >= 1.0 {
+            return apply_camera_profile(image, &table);
+        }
+        // The shader's own curve: `apply_cpu_default_raw_processing` is only close to it.
+        let mut neutral = image.clone().into_rgb32f();
+        neutral.par_iter_mut().for_each(|value| {
+            *value = TransferCurve::SRGB.encode(basic_raw_display(*value));
+        });
+        let shown = apply_camera_profile(image, &table);
+        return blend_images(DynamicImage::ImageRgb32F(neutral), shown, amount);
     }
     let tone = |mut image: DynamicImage, camera_match: Option<&CameraMatch>| {
         if let Some(camera_match) = camera_match {

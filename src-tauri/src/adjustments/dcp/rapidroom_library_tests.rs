@@ -95,6 +95,23 @@ fn a_profile_replaces_match_camera_and_the_tone_mapper() {
     assert!((look(&half).exposure - 0.175).abs() < 1e-6);
 }
 
+/// Lightroom brightens these cameras too; a DNG that says 0 means it.
+#[test]
+fn a_camera_without_a_known_baseline_gets_the_typical_one_only_with_a_profile() {
+    let choice = install("Unknown Camera", "Standard", 9);
+    let exposure = |edit: &Value, camera_baseline: Option<f32>| {
+        let mut shot = shot("Unknown Camera");
+        shot.exposure.camera_baseline = camera_baseline;
+        base_look(edit, true, shot, RenderOptions::default()).exposure
+    };
+    let profiled = edit(&choice);
+    assert_eq!(exposure(&profiled, None), 0.4);
+    assert_eq!(exposure(&profiled, Some(0.0)), 0.0);
+    let mut plain = profiled.clone();
+    plain[CAMERA_PROFILE_KEY] = Value::Null;
+    assert_eq!(exposure(&plain, None), 0.0);
+}
+
 /// Neither an edit without a profile, nor one whose file is not here, changes.
 #[test]
 fn without_a_usable_profile_an_edit_renders_as_before() {
