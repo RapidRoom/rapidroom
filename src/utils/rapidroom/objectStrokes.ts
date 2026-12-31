@@ -13,9 +13,14 @@ export interface ObjectStroke {
   tool: ToolType;
 }
 
+/** The path goes along with a rename and is null once the photo was deleted. */
+type StrokePhoto = { readonly path: string | null };
+
 export interface PendingStroke extends ObjectStroke {
   taskId: string;
   subMaskId: string;
+  /** Virtual copies and photos that got the mask by a paste have it under the same id. */
+  photo: StrokePhoto;
   /** The History step it was painted on. An edit made since then is the newer one for Undo. */
   step: unknown;
 }
@@ -44,17 +49,27 @@ export const strokeToolFor = (
 
 let count = 0;
 
-export const addPendingStroke = (subMaskId: string, stroke: ObjectStroke, step: unknown): string => {
+export const addPendingStroke = (
+  subMaskId: string,
+  stroke: ObjectStroke,
+  photo: StrokePhoto,
+  step: unknown,
+): string => {
   const taskId = `object-stroke-${++count}`;
-  useObjectStrokes.setState(({ pending }) => ({ pending: [...pending, { ...stroke, taskId, subMaskId, step }] }));
+  useObjectStrokes.setState(({ pending }) => ({
+    pending: [...pending, { ...stroke, taskId, subMaskId, photo, step }],
+  }));
   return taskId;
 };
 
 export const isPendingStroke = (taskId: string) =>
   useObjectStrokes.getState().pending.some((stroke) => stroke.taskId === taskId);
 
-export const isStrokeWaiting = (subMaskId: string) =>
-  useObjectStrokes.getState().pending.some((stroke) => stroke.subMaskId === subMaskId);
+export const isStrokeOf = ({ photo, ...stroke }: PendingStroke, path: string | null | undefined, subMaskId: string) =>
+  stroke.subMaskId === subMaskId && photo.path === path;
+
+export const isStrokeWaiting = (path: string | null, subMaskId: string) =>
+  useObjectStrokes.getState().pending.some((stroke) => isStrokeOf(stroke, path, subMaskId));
 
 export const removePendingStroke = (taskId: string) =>
   useObjectStrokes.setState((state) =>
@@ -71,15 +86,27 @@ const cancel = (strokes: Array<PendingStroke>) => {
 };
 
 /** A new selection replaces the mask that these strokes were meant to correct. */
-export const dropPendingStrokes = (subMaskId?: string) =>
-  cancel(useObjectStrokes.getState().pending.filter((stroke) => !subMaskId || stroke.subMaskId === subMaskId));
+export const dropPendingStrokes = (path: string, subMaskId: string) =>
+  cancel(useObjectStrokes.getState().pending.filter((stroke) => isStrokeOf(stroke, path, subMaskId)));
 
-/** A result made a new step; the strokes that were painted on the one before it are still the newest. */
-export const movePendingStrokes = (from: unknown, to: unknown) => {
-  if (from === to || !useObjectStrokes.getState().pending.some(({ step }) => step === from)) return;
+const setSteps = (isMoved: (stroke: PendingStroke) => boolean, step: unknown) => {
+  if (!useObjectStrokes.getState().pending.some(isMoved)) return;
   useObjectStrokes.setState(({ pending }) => ({
-    pending: pending.map((stroke) => (stroke.step === from ? { ...stroke, step: to } : stroke)),
+    pending: pending.map((stroke) => (isMoved(stroke) ? { ...stroke, step } : stroke)),
   }));
+};
+
+/**
+ * A result made a new step. The strokes that were painted on the one before it are still the newest, and
+ * those that wait for this result come after it in any case.
+ */
+export const movePendingStrokes = (from: unknown, to: unknown, path: string | null, subMaskId: string) => {
+  if (from !== to) setSteps((stroke) => stroke.step === from || isStrokeOf(stroke, path, subMaskId), to);
+};
+
+/** The History of a photo was loaded anew: a stroke whose step is not in it was painted on what is shown now. */
+export const adoptPendingStrokes = (path: string | null, history: Array<unknown>, shown: unknown) => {
+  if (path) setSteps(({ photo, step }) => photo.path === path && !history.includes(step), shown);
 };
 
 /** Undo takes back the stroke that was painted last, even before the mask has changed. */

@@ -8,12 +8,7 @@ import { Invokes } from '../../types/invokes';
 import { Mask, ToolType, type MaskParameters, type SubMask } from '../../types/masks';
 import type { SelectedImage } from '../../types/editor';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../../utils/adjustments';
-import {
-  dropPendingStrokes,
-  strokeToolFor,
-  useObjectStrokes,
-  type ObjectStroke,
-} from '../../utils/rapidroom/objectStrokes';
+import { strokeToolFor, useObjectStrokes, type ObjectStroke } from '../../utils/rapidroom/objectStrokes';
 import { useAiMasking } from '../useAiMasking';
 
 vi.mock('react-toastify', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
@@ -23,6 +18,7 @@ vi.mock('../../context/CloudAuthContext', () => ({ useCloudAuth: () => ({ getTok
 
 interface Request {
   path: string;
+  jsAdjustments: Partial<Adjustments>;
   subMask: SubMask;
   stroke: ObjectStroke;
   answer(): Promise<void>;
@@ -65,7 +61,7 @@ const edit = (change: Partial<Adjustments>) =>
   });
 
 beforeEach(async () => {
-  dropPendingStrokes();
+  useObjectStrokes.setState({ pending: [] });
   resetTauriMock();
   requests = [];
   mockCommand(Invokes.CancelAiTask, () => undefined);
@@ -75,10 +71,11 @@ beforeEach(async () => {
     Invokes.CorrectAiObjectMask,
     (args) =>
       new Promise((resolve) => {
-        const { path, subMask, stroke: painted } = args as unknown as Request;
+        const { path, jsAdjustments, subMask, stroke: painted } = args as unknown as Request;
         const before: MaskParameters = subMask.parameters;
         requests.push({
           path,
+          jsAdjustments,
           subMask,
           stroke: painted,
           answer: async () => {
@@ -235,6 +232,74 @@ describe('strokes on an object mask', () => {
     expect(saved['/a.raw'].masks?.[0].subMasks[0].parameters.maskDataBase64).toBe('first+1+2');
     expect(parameters().maskDataBase64).toBe('other');
     expect(useObjectStrokes.getState().pending).toEqual([]);
+  });
+
+  /** A photo with a mask of the same id: a virtual copy, or one that got the edit by a paste. */
+  const reopen = (path: string, adjustments: Adjustments) => {
+    useEditorStore.getState().stashHistory();
+    useEditorStore.setState({ selectedImage: { path, isReady: true } as SelectedImage, adjustments });
+    useEditorStore.getState().resetHistory(adjustments, path);
+  };
+  const onDisk = () => {
+    const saved: Record<string, Adjustments> = { '/a.raw': useEditorStore.getState().adjustments };
+    mockCommand(Invokes.LoadMetadata, (args) => ({ adjustments: saved[args?.path as string] }));
+    mockCommand(Invokes.ApplyAdjustmentsToPaths, (args) => {
+      const { paths, adjustments } = args as unknown as { paths: [string]; adjustments: Partial<Adjustments> };
+      saved[paths[0]] = { ...saved[paths[0]], ...adjustments };
+    });
+    return saved;
+  };
+
+  it('stay when the same mask is selected anew on a virtual copy', async () => {
+    const saved = onDisk();
+    mockCommand(Invokes.GenerateAiSubjectMask, () => Promise.resolve({ maskDataBase64: 'box' }));
+    await paint(stroke(1));
+    await paint(stroke(2));
+    open('/a.raw?vc=123456', 'copy');
+    await act(async () => void actions.handleGenerateAiMask('sub', { x: 1, y: 1 }, { x: 9, y: 9 }));
+    await requests[0].answer();
+    await requests[1].answer();
+    expect(saved['/a.raw'].masks[0].subMasks[0].parameters.maskDataBase64).toBe('first+1+2');
+    expect(parameters().maskDataBase64).toBe('box');
+  });
+
+  it('are still the newest for Undo after another photo was open', async () => {
+    const saved = onDisk();
+    reopen('/a.raw', useEditorStore.getState().adjustments);
+    await edit({ exposure: 1 });
+    saved['/a.raw'] = useEditorStore.getState().adjustments;
+    await paint(stroke(1));
+    await paint(stroke(2));
+    reopen('/b.raw', { ...INITIAL_ADJUSTMENTS });
+    reopen('/a.raw', { ...saved['/a.raw'] });
+    await act(async () => useEditorStore.getState().undo());
+    expect(useEditorStore.getState().adjustments.exposure).toBe(1);
+    expect(useObjectStrokes.getState().pending).toHaveLength(1);
+    await requests[0].answer();
+    expect(requests).toHaveLength(1);
+    expect(parameters().maskDataBase64).toBe('first+1');
+  });
+
+  it('keep the geometry they were painted on', async () => {
+    await paint(stroke(1));
+    await paint(stroke(2));
+    await edit({ orientationSteps: 1 });
+    await requests[0].answer();
+    expect(requests[1].jsAdjustments.orientationSteps).toBe(0);
+    await requests[1].answer();
+    expect(parameters()).toMatchObject({ maskDataBase64: 'first+1+2', anchor: { orientationSteps: 0 } });
+    expect(useEditorStore.getState().adjustments.orientationSteps).toBe(1);
+  });
+
+  it('are taken back before the stroke they wait for, also after an edit in between', async () => {
+    await paint(stroke(1));
+    await paint(stroke(2));
+    await edit({ exposure: 1 });
+    await requests[0].answer();
+    await act(async () => useEditorStore.getState().undo());
+    expect(parameters().maskDataBase64).toBe('first+1');
+    expect(useObjectStrokes.getState().pending).toEqual([]);
+    await requests[1].answer();
   });
 
   it('land after a slider that is being dragged, which stays one step', async () => {

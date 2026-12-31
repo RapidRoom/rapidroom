@@ -8,7 +8,7 @@ import { useCloudAuth } from '../context/CloudAuthContext';
 import { useCloudStore } from '../store/useCloudStore';
 import { Adjustments, AiPatch, InpaintMode, MaskContainer, Coord, isStampPatch } from '../utils/adjustments';
 import { SubMask } from '../types/masks';
-import { geometryAnchor } from '../utils/maskUtils';
+import { geometryAnchor, geometryKey } from '../utils/maskUtils';
 import { sameAdjustmentValue } from '../utils/editHistory';
 import { prepareEditorDraftsForBatch } from '../utils/editorAutosave';
 import { followPhoto, queuePhotosWrite, readAfterPhotoWrites } from '../utils/photoWriteQueue';
@@ -406,8 +406,8 @@ export function useAiMasking() {
         ),
       );
       if (type === 'subject' && isTargetShown(target)) {
-        if (ownStep || isStrokeWaiting(subMaskId)) debouncedSetHistory.flush();
-        movePendingStrokes(stepBefore, currentStep());
+        if (ownStep || isStrokeWaiting(target.path, subMaskId)) debouncedSetHistory.flush();
+        movePendingStrokes(stepBefore, currentStep(), target.path, subMaskId);
       }
       if (type === 'depth' && isTargetShown(target)) prepareClipMaps('depth');
       if (noResult && isApplied) toast.error(`${label} Failed: ${noResult}`);
@@ -422,7 +422,8 @@ export function useAiMasking() {
   };
 
   const handleGenerateAiMask = (subMaskId: string, startPoint: Coord, endPoint: Coord) => {
-    dropPendingStrokes(subMaskId);
+    const path = editTarget()?.path;
+    if (path) dropPendingStrokes(path, subMaskId);
     return duringObjectWork(
       generateMask(subMaskId, 'subject', 'AI Mask', Invokes.GenerateAiSubjectMask, {
         startPoint: [startPoint.x, startPoint.y],
@@ -436,14 +437,18 @@ export function useAiMasking() {
     const target = editTarget();
     if (!target) return;
     debouncedSetHistory.flush();
-    const taskId = addPendingStroke(subMaskId, stroke, currentStep());
+    const taskId = addPendingStroke(subMaskId, stroke, target, currentStep());
+    const painted = useEditorStore.getState().adjustments;
     const unfollow = followPhoto(target);
     try {
       await afterObjectWork(async () => {
         if (!isPendingStroke(taskId)) return;
-        const adjustments = isTargetShown(target)
-          ? useEditorStore.getState().adjustments
-          : await savedAdjustments(target);
+        const latest = isTargetShown(target) ? useEditorStore.getState().adjustments : await savedAdjustments(target);
+        // The stroke's points are positions in the photo as it was turned and corrected then.
+        const adjustments =
+          latest && geometryKey(latest) !== geometryKey(painted)
+            ? ({ ...latest, ...geometryAnchor(painted) } as Adjustments)
+            : latest;
         const subMask = adjustments?.masks
           ?.flatMap((c: MaskContainer) => c.subMasks)
           .find((sm: SubMask) => sm.id === subMaskId);
