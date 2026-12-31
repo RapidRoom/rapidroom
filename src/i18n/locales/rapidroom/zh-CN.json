@@ -707,6 +707,7 @@
       "comparingValues": "正在与 RapidRoom 中设置的值进行比较…",
       "keepValues": "保留在 RapidRoom 中设置的值",
       "keptNotSent": "保留的值在您于此处更改之前不会发送到 Lightroom。",
+      "relinkedNotSent": "您在此处对重新链接的文件夹中的照片所做的更改不会发送到 Lightroom。",
       "replacesValues": "RapidRoom 中不同的值将被替换。此操作无法撤销。",
       "startFromEditsTooltip": "尚未在 RapidRoom 中编辑的照片将从其 Lightroom 编辑开始，包括裁剪、拉直、蒙版和镜头配置文件。污点去除、AI 蒙版和相机配置文件不会转换。",
       "useValues": "使用 {{app}} 中的值",

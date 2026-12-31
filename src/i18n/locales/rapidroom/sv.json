@@ -750,6 +750,7 @@
       "comparingValues": "Jämför med värdena i RapidRoom…",
       "keepValues": "Behåll värdena som angetts i RapidRoom",
       "keptNotSent": "Värden som behålls skickas inte till Lightroom förrän du ändrar dem här.",
+      "relinkedNotSent": "Ändringar som du gör här i foton i omlänkade mappar skickas inte till Lightroom.",
       "replacesValues": "De avvikande värdena i RapidRoom ersätts. Detta kan inte ångras.",
       "startFromEditsTooltip": "Foton som ännu inte redigerats i RapidRoom utgår från sina redigeringar i Lightroom, inklusive beskärning, uträtning, masker och objektivprofil. Fläckborttagning, AI-masker och kameraprofiler följer inte med.",
       "useValues": "Använd värdena från {{app}}",

@@ -735,6 +735,7 @@
       "comparingValues": "Lyginama su RapidRoom nustatytomis reikšmėmis…",
       "keepValues": "Palikti RapidRoom nustatytas reikšmes",
       "keptNotSent": "Paliktos reikšmės nesiunčiamos į Lightroom, kol jų čia nepakeisite.",
+      "relinkedNotSent": "Čia atlikti iš naujo susietų aplankų nuotraukų pakeitimai nesiunčiami į Lightroom.",
       "replacesValues": "Besiskiriančios RapidRoom reikšmės pakeičiamos. Šio veiksmo anuliuoti negalima.",
       "startFromEditsTooltip": "RapidRoom dar neredaguotos nuotraukos pradeda nuo Lightroom pakeitimų, įskaitant apkirpimą, ištiesinimą, kaukes ir objektyvo profilį. Dėmių šalinimas, DI kaukės ir fotoaparato profiliai neperkeliami.",
       "useValues": "Naudoti reikšmes iš {{app}}",

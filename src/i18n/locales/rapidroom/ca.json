@@ -766,6 +766,7 @@
       "comparingValues": "S'està comparant amb els valors definits a RapidRoom…",
       "keepValues": "Mantén els valors definits a RapidRoom",
       "keptNotSent": "Els valors mantinguts no s’envien a Lightroom fins que no els canviïs aquí.",
+      "relinkedNotSent": "Els canvis que feu aquí a les fotos de les carpetes tornades a enllaçar no s’envien a Lightroom.",
       "replacesValues": "Se substitueixen els valors diferents a RapidRoom. Aquesta acció no es pot desfer.",
       "startFromEditsTooltip": "Les fotos encara no editades a RapidRoom parteixen de les edicions de Lightroom, inclosos el retall, l’adreçament, les màscares i el perfil d’objectiu. L’eliminació de taques, les màscares d’IA i els perfils de càmera no es traslladen.",
       "useValues": "Fes servir els valors de {{app}}",
