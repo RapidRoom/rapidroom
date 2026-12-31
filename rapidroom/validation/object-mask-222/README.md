@@ -12,13 +12,13 @@ Mean over 22 outlined objects, overlap / edge (1 is perfect):
 
 |                | 2.9          | new         | after 1 stroke | after 2     | after 3     |
 | -------------- | ------------ | ----------- | -------------- | ----------- | ----------- |
-| Click          | 0.60 / 0.46  | 0.70 / 0.58 | 0.90 / 0.76    | 0.93 / 0.78 | 0.93 / 0.79 |
-| Box            | 0.79 / 0.68  | 0.88 / 0.74 | 0.90 / 0.74    | 0.92 / 0.76 | 0.92 / 0.78 |
-| Painted stroke | not possible | 0.81 / 0.62 | 0.92 / 0.74    | 0.92 / 0.76 | 0.93 / 0.78 |
+| Click          | 0.60 / 0.46  | 0.70 / 0.58 | 0.90 / 0.76    | 0.93 / 0.79 | 0.93 / 0.79 |
+| Box            | 0.79 / 0.68  | 0.91 / 0.74 | 0.93 / 0.77    | 0.95 / 0.78 | 0.95 / 0.80 |
+| Painted stroke | not possible | 0.81 / 0.62 | 0.92 / 0.74    | 0.92 / 0.76 | 0.92 / 0.77 |
 
-A click misses the object (overlap below 0.5) 9 times in 2.9 and 6 times now, a box 4 and 1 times.
+A click misses the object (overlap below 0.5) 9 times in 2.9 and 6 times now, a box 4 and 0 times.
 
-Of 198 corrections 11 made the overlap more than 0.02 worse (worst: -0.20) and 52 made it more than 0.02 better.
+Of 198 corrections 12 made the overlap more than 0.02 worse (worst: -0.20) and 52 made it more than 0.02 better.
 
 ## Method
 
@@ -34,8 +34,7 @@ Of 198 corrections 11 made the overlap more than 0.02 worse (worst: -0.20) and 5
 - **Overlap** is the shared area divided by the joined area (1 is perfect). **Edge** is how much of the two
   outlines lies within 0.6 % of the object's diagonal of the other.
 - "Today" and "new" come from the Rust code of this branch with the app's own ONNX Runtime
-  (1.25.1, CPU). Afterwards one rule was added that these numbers do not include: a removal that would
-  leave less than a tenth of the mask only takes away the stroke itself.
+  (1.25.1, CPU), measured again after the review.
 
 ## The models compared
 
@@ -46,19 +45,24 @@ results after a stroke could still be improved.
 |                                                 | SAM ViT-B (this branch) | SAM 2.1 tiny     |
 | ----------------------------------------------- | ----------------------- | ---------------- |
 | Click                                           | 0.70 / 0.58             | 0.63 / 0.46      |
-| Box                                             | 0.88 / 0.74             | 0.89 / 0.75      |
+| Box                                             | 0.91 / 0.74             | 0.89 / 0.75      |
 | Painted stroke                                  | 0.81 / 0.62             | 0.88 / 0.69      |
 | Click, after 1, 2, 3 strokes (overlap)          | 0.90, 0.93, 0.93        | 0.74, 0.82, 0.91 |
-| Painted stroke, after 1, 2, 3 strokes (overlap) | 0.92, 0.92, 0.93        | 0.92, 0.94, 0.96 |
+| Painted stroke, after 1, 2, 3 strokes (overlap) | 0.92, 0.92, 0.92        | 0.92, 0.94, 0.96 |
 
 SAM 2.1 tiny is better when the object is painted and worse when it is clicked. That does not justify another
 download. HQ-SAM 2 (870 MB) was not measured.
 
 ## Why the edge got better
 
-The step that snaps the mask to the photo had a fault on objects that are darker than their background
-(#1120). With the same model mask on 12 of the objects (box, close up): the model alone 0.898 / 0.67, the
-filter of 2.9 0.856 / 0.44, the colour filter used here 0.901 / 0.67.
+The model sees the object close up, in its full resolution. The outline is then snapped to the photo with
+the colour filter. The brightness filter cannot be used on a mask that is smaller than its photo: it blurs
+objects darker than their background (#1120; 2.9 enlarges the mask first and does not run into it). With the
+same model mask on 12 of the objects (box, close up): the model alone 0.898 / 0.67, the brightness filter
+0.856 / 0.44, the colour filter 0.901 / 0.67.
+
+A close-up in which the object is still cut off at the widest square is dropped, and the mask of the whole
+photo stays. The bare branch with a box needed that: 0.00 before that rule, 0.62 with it.
 
 ## Every object
 
@@ -68,7 +72,7 @@ filter of 2.9 0.856 / 0.44, the colour filter used here 0.901 / 0.67.
 | bird (small)                 | 0.60 / 0.28 | 0.73 / 0.57 | 0.83 / 0.78 | 0.61 / 0.30 | 0.67 / 0.53 | 0.83 / 0.75 |
 | sake bottle                  | 0.98 / 0.89 | 0.98 / 0.89 | 0.98 / 0.95 | 0.98 / 0.90 | 0.98 / 0.94 | 0.90 / 0.62 |
 | wooden bowl                  | 0.98 / 0.89 | 0.97 / 0.87 | 0.99 / 0.97 | 0.98 / 0.90 | 0.98 / 0.91 | 0.99 / 0.99 |
-| bare branch across the photo | 0.07 / 0.03 | 0.03 / 0.01 | 0.43 / 0.25 | 0.00 / 0.82 | 0.00 / 0.50 | 0.00 / 0.02 |
+| bare branch across the photo | 0.07 / 0.03 | 0.03 / 0.01 | 0.43 / 0.25 | 0.00 / 0.82 | 0.62 / 0.52 | 0.76 / 0.63 |
 | traffic cone (at the edge)   | 0.76 / 0.25 | 0.76 / 0.21 | 0.91 / 0.51 | 0.90 / 0.52 | 0.92 / 0.54 | 0.95 / 0.57 |
 | pagoda finial                | 0.10 / 0.08 | 0.03 / 0.01 | 0.86 / 0.55 | 0.84 / 0.48 | 0.86 / 0.52 | 0.86 / 0.54 |
 | persimmon                    | 0.98 / 0.83 | 0.99 / 0.96 | 0.99 / 0.99 | 0.98 / 0.84 | 0.98 / 0.89 | 0.99 / 0.92 |
@@ -119,8 +123,11 @@ A traffic cone, one click: the click takes the cone without its foot, the stroke
 
 ![Worse than 2.9 at first: the moss on the rock is left out; the first stroke brings it back.](rock-box.jpg)
 
-Also worse than 2.9, without a picture: the overexposed moon in its glow (box 0.96 to 0.84, click 0.96 to
-0.88, and the outline no longer follows its edge). Strokes hardly change that (0.85 and 0.89 after one).
+**Worse than 2.9, also after strokes:** the mask of the overexposed moon stops short of its edge, and a stroke
+there adds a ragged piece of the glow (box 0.96 to
+0.84, click 0.96 to 0.88). One stroke hardly changes that (0.85 and 0.89).
+
+![Worse than 2.9, also after strokes: the mask of the overexposed moon stops short of its edge.](moon-box.jpg)
 
 In the app: a click on the bowl, then one Subtract stroke (the light circle is the brush under the pointer).
 
@@ -128,12 +135,15 @@ In the app: a click on the bowl, then one Subtract stroke (the light circle is t
 
 ## Time, and what is not covered
 
-- Memory of the whole app at its peak, one trial each: 6.4 GB with 2.9, 6.0 GB with this branch.
+- Memory of the whole app at its peak, two trials each: 6.1 and 6.4 GB with 2.9, 6.0 and 6.4 GB with this branch.
 - An edit with a corrected mask was opened in version 2.9: it shows the corrected mask, leaves it as it is, and a
-  new click there works. 2.9 then keeps the old strokes in the edit, so a later correction in this version still
-  gets them as hints. That case was not tried.
-- Time, on a laptop (Core Ultra, CPU): a new mask about 3 s after the photo is prepared, as in 2.9; a
-  correction 0.2 to 0.6 s, about 3 s more when the stroke is outside of the squares seen so far or after a
-  restart. The app runs this model on the CPU, so there is no GPU number.
+  new click there works. 2.9 then keeps the old strokes in the edit; a later correction in this version takes
+  them as hints only where the new mask agrees with them (tested with a stand-in model).
+- **Time.** A new mask of a 33-megapixel photo that is prepared took 4.3 to 5.0 s in the app, in 2.9 3.5 to 4.6 s (four selections each, same clicks and box, one after the other, on a laptop's CPU). In the 22-object run the engine alone took a median of 3.4 s for a click and 3.2 s for a box, and
+  that of 2.9 3.6 and 3.3 s, so there is no clear difference. An object that is cut off in the first square needs
+  a second one, about 3 s more. The same holds for a box mask that is made again on another photo by paste,
+  preset or Auto Sync.
+- A correction mostly took 0.5 to 1.5 s in the app (the engine alone 0.2 to 0.8 s), and 5 to 11 s for the first one
+  after a restart. The app runs this model on the CPU, so there is no GPU number.
 - Hair and fur were not measured; there is no such photo in the CC0 set.
 - Video clips, the quick eraser and generative edits keep the mask of 2.9.
