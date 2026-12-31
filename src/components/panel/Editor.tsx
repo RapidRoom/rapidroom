@@ -1721,10 +1721,10 @@ export default function Editor({
       const stripSubMasks = (subMasks: any[]) => {
         if (!Array.isArray(subMasks)) return;
         subMasks.forEach((sm) => {
-          if (sm.id && sm.parameters && patchesSentToBackend.has(sm.id)) {
-            if (sm.parameters.mask_data_base64 !== undefined) sm.parameters.mask_data_base64 = null;
-            if (sm.parameters.maskDataBase64 !== undefined) sm.parameters.maskDataBase64 = null;
-          }
+          const sent = sm.id && patchesSentToBackend.get(sm.id);
+          if (!sent || !sm.parameters) return;
+          for (const key of ['mask_data_base64', 'maskDataBase64'])
+            if (sm.parameters[key] === sent) sm.parameters[key] = null;
         });
       };
 

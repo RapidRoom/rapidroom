@@ -113,12 +113,14 @@ export const prepareAdjustmentsPayload = (adjustments: Adjustments): Adjustments
         for (const key of keys) {
           if (sm.parameters[key] !== undefined && sm.parameters[key] !== null) {
             maskData = sm.parameters[key];
-            if (patchesSentToBackend.has(sm.id)) {
+            // Undo and Redo bring back another mask under the same id.
+            if (patchesSentToBackend.get(sm.id) === maskData) {
               sm.parameters[key] = null;
             }
           }
         }
-        if (maskData && !patchesSentToBackend.has(sm.id)) {
+        if (maskData && patchesSentToBackend.get(sm.id) !== maskData) {
+          patchesSentToBackend.delete(sm.id);
           newlySent.set(sm.id, maskData);
         }
       }

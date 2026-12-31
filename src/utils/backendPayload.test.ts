@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from './adjustments';
+import { useEditorStore } from '../store/useEditorStore';
 import { forgetSentPatches, prepareAdjustmentsPayload } from './backendPayload';
 
 afterEach(() => {
@@ -46,5 +47,27 @@ describe('render payload bitmap handling', () => {
         ([value]) => JSON.stringify(value).includes(bitmap) || JSON.stringify(value).includes(patchBitmap),
       ),
     ).toBe(false);
+  });
+
+  it('sends the mask of an older step again after Undo, and the newer one after Redo', () => {
+    const step = (mask: string) =>
+      ({
+        ...INITIAL_ADJUSTMENTS,
+        masks: [{ id: 'container', subMasks: [{ id: 'mask', parameters: { maskDataBase64: mask, maskScale: 1 } }] }],
+      }) as unknown as Adjustments;
+    const [selected, corrected] = [step('selected'), step('corrected')];
+    const render = (adjustments: Adjustments) => {
+      const { payload, markSent } = prepareAdjustmentsPayload(adjustments);
+      markSent();
+      return payload.masks[0].subMasks[0].parameters.maskDataBase64;
+    };
+
+    expect(render(selected)).toBe('selected');
+    // A stroke's result forgets the mask, so the backend gets the corrected one.
+    useEditorStore.getState().patchesSentToBackend.delete('mask');
+    expect(render(corrected)).toBe('corrected');
+    expect(render(corrected)).toBeNull();
+    expect(render(selected)).toBe('selected');
+    expect(render(corrected)).toBe('corrected');
   });
 });
