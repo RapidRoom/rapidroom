@@ -171,3 +171,48 @@ fn equal_corrections_under_two_policies_leave_a_bitmap_mask_alone() {
     assert!(params["sourceWarp"].is_null(), "{params}");
     assert_eq!(params["anchor"]["cameraLensCorrectionVersion"], 2);
 }
+
+/// `AF-S DX VR Zoom-Nikkor ...` is found by its words only.
+#[test]
+fn a_lens_found_by_its_words_comes_after_the_profile_in_a_dng() {
+    use crate::adjustments::lens_correction::{Shot, init_test_lensfun_db, remember_shot};
+    init_test_lensfun_db();
+    let dir = tempfile::tempdir().unwrap();
+    let exif = HashMap::from([
+        ("Make".to_string(), "NIKON CORPORATION".to_string()),
+        ("Model".to_string(), "NIKON D7100".to_string()),
+        (
+            "LensModel".to_string(),
+            "AF-S DX VR Zoom-Nikkor 18-105mm f/3.5-5.6G ED".to_string(),
+        ),
+        ("FocalLength".to_string(), "18 mm".to_string()),
+    ]);
+    let distortion = |name: &str, version: u64| {
+        let path = dir.path().join(name);
+        let path = path.to_str().unwrap();
+        remember_shot(path, Shot::from_exif(&exif));
+        get_geometry_params_from_json(path, &auto(Some(version)))
+            .lens
+            .and_then(|lens| lens.distortion)
+    };
+    drone_dng(&dir.path().join("own.DNG"));
+    let own = distortion("own.DNG", 2);
+    assert!(own.is_some());
+    assert_eq!(distortion("own.DNG", 3), own);
+
+    std::fs::write(dir.path().join("plain.NEF"), b"no profile").unwrap();
+    assert_eq!(distortion("plain.NEF", 2), None);
+    let found = distortion("plain.NEF", 3);
+    assert!(found.is_some() && found != own);
+
+    // A frame saved in 2.9 stays with the picture it was drawn on.
+    let signature = |name: &str, version: u64| {
+        let path = dir.path().join(name);
+        crate::export::export_framing::geometry_signature(
+            path.to_str().unwrap(),
+            &auto(Some(version)),
+        )
+    };
+    assert_eq!(signature("own.DNG", 2), signature("own.DNG", 3));
+    assert_ne!(signature("plain.NEF", 2), signature("plain.NEF", 3));
+}

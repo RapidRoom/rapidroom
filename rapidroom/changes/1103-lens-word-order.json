@@ -9,5 +9,5 @@
   "upstream_issues": ["CyberTimon/RapidRAW#2544"],
   "upstream_prs": ["CyberTimon/RapidRAW#2685"],
   "rendering_change": true,
-  "notes": "For example the Tamron 17-70mm on Sony and the Nikon 18-105mm. Only new edits find these lenses (version 3 of the Auto lens policy); edits from 2.9 and before keep their picture."
+  "notes": "For example the Tamron 17-70mm on Sony and the Nikon 18-105mm. Only new edits find these lenses (version 3 of the Auto lens policy); edits from 2.9 and before keep their picture. A DNG with its own lens profile keeps that profile. Unedited photos also show the correction in the Editor and in exports; a thumbnail that is already stored stays as it is until the photo is edited or its thumbnail is made again. Known limits: Sigma's old 105mm f/2.8 Macro EX (also on APS-C) and 70-200mm f/2.8 APO EX HSM (full frame) can pick the newer OS version."
 }

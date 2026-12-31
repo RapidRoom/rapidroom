@@ -145,6 +145,25 @@ fn camera_preset_replaces_all_cameras_preset_and_keeps_lens_correction() {
 }
 
 #[test]
+fn defaults_saved_in_2_9_are_still_the_defaults() {
+    use crate::render::adjustment_utils::{default_adjustments, is_default_adjustments};
+    let settings = DevelopDefaultsSettings {
+        auto_lens_correction: true,
+        ..Default::default()
+    };
+    with_preset_settings(&settings, &json!({}), || {
+        let raw = Path::new("/photos/a.ARW");
+        let mut saved = default_adjustments(raw);
+        assert_eq!(saved["cameraLensCorrectionVersion"], 3);
+        assert!(is_default_adjustments(&saved, raw));
+        saved["cameraLensCorrectionVersion"] = json!(2);
+        assert!(is_default_adjustments(&saved, raw));
+        saved["cameraLensCorrectionVersion"] = json!(1);
+        assert!(!is_default_adjustments(&saved, raw));
+    });
+}
+
+#[test]
 fn camera_rule_without_preset_uses_the_all_cameras_preset() {
     let presets = vec![PresetItem::Preset(preset(
         "all",

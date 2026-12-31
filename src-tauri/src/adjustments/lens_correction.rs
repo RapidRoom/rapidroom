@@ -775,16 +775,14 @@ impl LensDatabase {
     ) -> Option<&Lens> {
         names
             .is_lens_name(&shot.lens_model)
-            .then(|| {
-                self.lens_by_fuzzy_model(&shot.make, &shot.lens_model, camera_crop)
-                    .or_else(|| {
-                        (names == LensNames::Current)
-                            .then(|| self.lens_by_words(&shot.lens_model, camera_crop))
-                            .flatten()
-                    })
-            })
+            .then(|| self.lens_by_fuzzy_model(&shot.make, &shot.lens_model, camera_crop))
             .flatten()
             .or_else(|| self.lens_on_camera_mount(&shot.make, &shot.model, names))
+            .or_else(|| {
+                (names == LensNames::Current && names.is_lens_name(&shot.lens_model))
+                    .then(|| self.lens_by_words(&shot.lens_model, camera_crop))
+                    .flatten()
+            })
     }
 
     fn resolve(
@@ -1118,8 +1116,12 @@ fn resolve(path: &str, adjustments: &Value) -> Option<Arc<ResolvedLens>> {
     let uses_embedded = auto_policy_version(adjustments) >= EMBEDDED_LENS_POLICY_VERSION;
     let automatic = selection.is_none();
     let embedded = || uses_embedded.then(|| embedded(&source)).flatten();
-    let Some(found) = lensfun(&source, selection, LensNames::of(adjustments)) else {
-        return embedded();
+    let names = LensNames::of(adjustments);
+    let by_words = automatic && names == LensNames::Current;
+    let in_order = if by_words { LensNames::InOrder } else { names };
+    let Some(found) = lensfun(&source, selection, in_order) else {
+        // The profile in a DNG is made for this very photo, a match by words is a good guess.
+        return embedded().or_else(|| by_words.then(|| lensfun(&source, None, names)).flatten());
     };
     // A lens that Lensfun knows without its distortion takes that part from the DNG.
     if automatic
