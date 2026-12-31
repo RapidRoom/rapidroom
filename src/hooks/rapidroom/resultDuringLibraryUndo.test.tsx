@@ -292,6 +292,47 @@ it('waits for all steps when Ctrl+Z was pressed twice', async () => {
   expect(disk[B].contrast).toBe(0);
 });
 
+describe.each([20, 60, 120])('a result %s ms after two quick Undos, the first one of other photos', (ms) => {
+  const pasteHereThenOnOthers = async () => {
+    await addMask();
+    useEditorStore.setState({ copiedAdjustments: { contrast: 20 } as Partial<Adjustments> });
+    await act(async () => actions.handlePasteAdjustments([A, B]));
+    await wait();
+    useEditorStore.setState({ copiedAdjustments: { contrast: 30 } as Partial<Adjustments> });
+    await act(async () => actions.handlePasteAdjustments([B, C]));
+    await wait();
+  };
+
+  it.each([
+    ['asked for', 'asked', () => answer!()],
+    ['of a background job', 'job', finishJob],
+  ])('waits for the second one: a mask %s', async (_, data, result) => {
+    await pasteHereThenOnOthers();
+    await during(ms, () => [undo(), undo()], result);
+    expect(everywhere()).toEqual(all(0, [data]));
+    expect([disk[B].contrast, disk[C].contrast]).toEqual([0, 0]);
+  });
+});
+
+it('waits 10 seconds at most for an Undo that waits behind one of other photos that hangs', async () => {
+  await addMask();
+  await paste();
+  useEditorStore.setState({ copiedAdjustments: { contrast: 30 } as Partial<Adjustments> });
+  await act(async () => actions.handlePasteAdjustments([B, C]));
+  await wait();
+  swapMs = [30_000, 0];
+  await during(
+    30,
+    () => [undo(), undo()],
+    () => answer!(),
+  );
+  expect(look(editor().adjustments)).toEqual([20, ['empty']]);
+  await wait(10_000);
+  expect(look(editor().adjustments)).toEqual([20, ['asked']]);
+  // The next test begins with nothing running.
+  await wait(30_000);
+});
+
 it('waits as long as the undo takes', async () => {
   swapMs = [20, 14_000];
   await addMask();
