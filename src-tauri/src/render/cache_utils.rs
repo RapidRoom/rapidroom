@@ -955,7 +955,11 @@ fn clear_mask_sources(state: &AppState) {
         .full_warped_cache
         .lock()
         .unwrap_or_else(|e| e.into_inner()) = None;
-    for cache in [&state.lazy_mask_source_cache, &state.unwarped_source_cache] {
+    for cache in [
+        &state.lazy_mask_source_cache,
+        &state.unwarped_source_cache,
+        &state.plain_source_cache,
+    ] {
         *cache.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 }

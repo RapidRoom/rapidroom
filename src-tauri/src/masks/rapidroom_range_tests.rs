@@ -4,6 +4,7 @@ use image::{DynamicImage, GrayImage, Rgb, RgbImage};
 use serde_json::{Value, json};
 
 use super::*;
+use crate::adjustments::lens_correction::LensProfile;
 use crate::masks::generation::{
     MaskContent, SubMask, build_warped_image_for_masks, generate_sub_mask_bitmap,
 };
@@ -330,7 +331,7 @@ fn moved(base: &Arc<DynamicImage>, adjustments: &Value, masks: &Value) -> [MaskS
     let lazy = |params: &GeometryParams| {
         MaskSource::lazy(Arc::new(LazyMaskSource::new(base.clone(), true, params)))
     };
-    let unwarped = Unwarped::new(lazy(&params.without_moves()), &params);
+    let unwarped = Unwarped::new(lazy(&params.without_moves()), None, &params);
     let masks = crate::masks::generation::parse_mask_definitions(masks);
     let export = build_warped_image_for_masks(base, 1.0, true, "x.arw", adjustments, &masks);
     [
@@ -381,7 +382,7 @@ fn color_at(base: &Arc<DynamicImage>, (x, y): (u32, u32)) -> [u8; 3] {
 }
 
 #[test]
-fn only_a_change_of_colours_needs_the_photo_read_again() {
+fn only_a_change_of_colours_makes_another_photo() {
     let photo = |adjustments: Value| {
         let params = get_geometry_params_from_json("x.arw", &adjustments);
         serde_json::to_string(&params.without_moves()).unwrap()
@@ -399,6 +400,136 @@ fn only_a_change_of_colours_needs_the_photo_read_again() {
         plain,
         photo(json!({"transformVertical": 30, "lensVignetteAmount": 40}))
     );
+}
+
+/// A lens with dark corners and colour fringes; `moves` turns the photo as well.
+fn lens(vignetting: f32, fringes: f32, moves: bool) -> GeometryParams {
+    GeometryParams {
+        lens: Some(LensProfile {
+            tca: Some([1.002, 0.998, 0.0, 0.0, 0.0, 0.0]),
+            vignetting: Some([-0.6, 0.2, -0.05]),
+            vignetting_scale: 1.0,
+            ..Default::default()
+        }),
+        lens_vignette_amount: vignetting,
+        lens_tca_amount: fringes,
+        rotate: if moves { 3.0 } else { 0.0 },
+        ..Default::default()
+    }
+}
+
+fn lazy(base: &Arc<DynamicImage>, params: &GeometryParams) -> Arc<LazyMaskSource> {
+    Arc::new(LazyMaskSource::new(base.clone(), true, params))
+}
+
+/// A sky that gets darker to the right, with rocks in it.
+fn landscape() -> Arc<DynamicImage> {
+    let image = image::Rgb32FImage::from_fn(1200, 800, |x, y| {
+        let sky = 0.6 - 0.4 * x as f32 / 1200.0;
+        let colour = match (x / 150 + y / 100) % 3 {
+            0 => [0.2, 0.12, 0.05],
+            _ => [sky * 0.3, sky * 0.5, sky],
+        };
+        Rgb(std::array::from_fn(|c| {
+            colour[c] * (1.0 + 0.05 * noise(x, y, c as u32))
+        }))
+    });
+    Arc::new(DynamicImage::ImageRgb32F(image))
+}
+
+fn landscape_masks() -> [(&'static str, Value); 2] {
+    [
+        (
+            "color",
+            json!({"rangeVersion": 2, "refine": 50, "samples": [{"x": 300, "y": 50, "reference": [90, 130, 190]}]}),
+        ),
+        (
+            "luminance",
+            json!({"rangeVersion": 2, "minLuminance": 50, "maxLuminance": 100, "minFade": 10, "maxFade": 0}),
+        ),
+    ]
+}
+
+#[test]
+fn a_lens_correction_changes_a_mask_alike_in_the_editor_and_the_export() {
+    let base = landscape();
+    let plain = MaskSource::lazy(lazy(&base, &GeometryParams::default()));
+    let mut seen = Vec::new();
+    for (vignetting, fringes, moves) in [
+        (1.0, 1.0, false),
+        (0.3, 0.0, false),
+        (0.0, 2.0, false),
+        (1.0, 1.0, true),
+    ] {
+        let params = lens(vignetting, fringes, moves);
+        let with = |unwarped| {
+            MaskSource::lazy(lazy(&base, &params)).with_unwarped(Some(Arc::new(unwarped)))
+        };
+        let photo = || MaskSource::lazy(lazy(&base, &params.without_moves()));
+        let editor = with(Unwarped::new(photo(), Some(plain.clone()), &params));
+        let export = with(Unwarped::of_picture(&base, true, 1.0, &params));
+        // The whole corrected photo read again, as the grid stands for it.
+        let read = with(Unwarped::new(photo(), None, &params));
+        for (kind, mask) in landscape_masks() {
+            for scale in [1.0, 0.3] {
+                let made = render(kind, mask.clone(), &editor, scale);
+                let case = format!("{kind} {vignetting} {fringes} {moves} {scale}");
+                assert!(made == render(kind, mask.clone(), &export, scale), "{case}");
+                let expected = render(kind, mask.clone(), &read, scale);
+                let apart = made.iter().zip(expected.iter());
+                let apart: u64 = apart.map(|(a, b)| a.abs_diff(*b) as u64).sum();
+                let apart = apart as f64 / made.len() as f64;
+                // Rounding to 8 bits, and the last row and column, which the
+                // correction of the whole photo leaves black.
+                assert!(apart < 1.0, "{case}: {apart} levels apart");
+            }
+            seen.push(render(kind, mask, &editor, 0.3));
+        }
+    }
+    // Far more than that: the corrections do change what is selected.
+    for (one, other) in [(0, 2), (1, 3)] {
+        let apart = seen[one].iter().zip(seen[other].iter());
+        let apart: u64 = apart.map(|(a, b)| a.abs_diff(*b) as u64).sum();
+        assert!(apart > 5 * seen[one].len() as u64);
+    }
+}
+
+#[test]
+fn a_step_of_a_lens_slider_does_not_read_the_photo_again() {
+    let base = landscape();
+    let plain = lazy(&base, &GeometryParams::default());
+    for (kind, mask) in landscape_masks() {
+        for step in 0..3 {
+            let params = lens(step as f32 * 0.4, 1.0 - step as f32 * 0.4, false);
+            let photo = lazy(&base, &params);
+            let unwarped = Unwarped::new(
+                MaskSource::lazy(photo.clone()),
+                Some(MaskSource::lazy(plain.clone())),
+                &params,
+            );
+            let source = MaskSource::lazy(photo.clone()).with_unwarped(Some(Arc::new(unwarped)));
+            render(kind, mask.clone(), &source, 0.1);
+            assert_eq!(photo.rows_read(), 0, "{kind}, step {step}");
+        }
+    }
+    assert_eq!(plain.rows_read(), 800);
+}
+
+#[test]
+fn a_lens_correction_works_on_a_sliver_of_a_photo() {
+    let base = Arc::new(DynamicImage::ImageRgb32F(image::Rgb32FImage::from_pixel(
+        1200,
+        1,
+        Rgb([0.2, 0.3, 0.5]),
+    )));
+    let params = lens(1.0, 1.0, false);
+    let plain = MaskSource::lazy(lazy(&base, &GeometryParams::default()));
+    let photo = MaskSource::lazy(lazy(&base, &params));
+    let unwarped = Unwarped::new(photo.clone(), Some(plain), &params);
+    let source = photo.with_unwarped(Some(Arc::new(unwarped)));
+    for (kind, mask) in landscape_masks() {
+        render(kind, mask, &source, 0.1);
+    }
 }
 
 #[test]

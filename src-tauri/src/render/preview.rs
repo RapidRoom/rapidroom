@@ -333,26 +333,39 @@ pub(crate) fn mask_source_for_loaded(
         ..get_geometry_params_from_json(loaded_image.lens_path(), js_adjustments)
     };
     let toned = effective_is_raw(loaded_image.is_raw, js_adjustments);
-    let unwarped_photo = || {
-        let params = params.without_moves();
-        build_once(
-            &state.unwarped_source_cache,
-            &state.unwarped_source_lock,
-            unwarped_cache_key(loaded_image, js_adjustments, toned, &params),
-            || {
-                let base = base_image(state, loaded_image, js_adjustments);
-                let scale = crate::ai::upscale::scale_between(&loaded_image.image, &base);
-                let base = match canonical_base(&base, scale) {
-                    Cow::Owned(smaller) => Arc::new(smaller),
-                    Cow::Borrowed(_) => base,
-                };
-                Arc::new(LazyMaskSource::new(base, toned, &params))
-            },
-        )
+    let coloured = |params: &GeometryParams, (cache, lock): (&Mutex<_>, &Mutex<()>)| {
+        let key = unwarped_cache_key(loaded_image, js_adjustments, toned, params);
+        build_once(cache, lock, key, || {
+            let base = base_image(state, loaded_image, js_adjustments);
+            let scale = crate::ai::upscale::scale_between(&loaded_image.image, &base);
+            let base = match canonical_base(&base, scale) {
+                Cow::Owned(smaller) => Arc::new(smaller),
+                Cow::Borrowed(_) => base,
+            };
+            Arc::new(LazyMaskSource::new(base, toned, params))
+        })
+    };
+    let plain_photo = || {
+        let slot = (&state.plain_source_cache, &state.plain_source_lock);
+        coloured(&GeometryParams::default(), slot)
+    };
+    let colours = params.without_moves();
+    let recoloured = !is_geometry_identity(&colours);
+    let unwarped_photo = || match recoloured {
+        true => coloured(
+            &colours,
+            (&state.unwarped_source_cache, &state.unwarped_source_lock),
+        ),
+        false => plain_photo(),
     };
     let ranges = masks.iter().any(MaskDefinition::has_range_v2);
-    let unwarped =
-        || ranges.then(|| Arc::new(Unwarped::new(MaskSource::lazy(unwarped_photo()), &params)));
+    let unwarped = || {
+        ranges.then(|| {
+            let plain = recoloured.then(|| MaskSource::lazy(plain_photo()));
+            let photo = MaskSource::lazy(unwarped_photo());
+            Arc::new(Unwarped::new(photo, plain, &params))
+        })
+    };
     if masks.iter().any(MaskDefinition::analyses_warped_image)
         || crate::ai::upscale::is_enabled(js_adjustments)
     {
@@ -360,7 +373,7 @@ pub(crate) fn mask_source_for_loaded(
             .map(|image| MaskSource::full(image).with_unwarped(unwarped()));
     }
     if !params.moves_pixels() {
-        return Ok(MaskSource::lazy(unwarped_photo()));
+        return Ok(MaskSource::lazy(unwarped_photo()).with_unwarped(unwarped()));
     }
     let lazy = build_once(
         &state.lazy_mask_source_cache,
