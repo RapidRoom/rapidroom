@@ -1,6 +1,7 @@
 import { Line } from 'react-konva';
 import { ToolType } from '../../../../types/masks';
-import { useObjectStrokes, type ObjectStroke } from '../../../../utils/rapidroom/objectStrokes';
+import { useEditorStore } from '../../../../store/useEditorStore';
+import { isStrokeOf, useObjectStrokes, type ObjectStroke } from '../../../../utils/rapidroom/objectStrokes';
 
 const COLORS: Partial<Record<ToolType, string>> = {
   [ToolType.Brush]: 'rgba(14, 165, 233, 0.45)',
@@ -19,8 +20,9 @@ interface ObjectStrokesProps {
 /** The strokes the model has not answered yet; a stroke goes when the mask has it. */
 export default function ObjectStrokes({ subMaskId, live, scale, cropX, cropY }: ObjectStrokesProps) {
   const pending = useObjectStrokes((state) => state.pending);
+  const path = useEditorStore((state) => state.selectedImage?.path);
   const strokes: Array<ObjectStroke> = pending
-    .filter((stroke) => stroke.subMaskId === subMaskId)
+    .filter((stroke) => subMaskId && isStrokeOf(stroke, path, subMaskId))
     .map((stroke) => ({
       ...stroke,
       brushSize: stroke.brushSize * scale,
