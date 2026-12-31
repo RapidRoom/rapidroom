@@ -80,3 +80,34 @@ it('changes nothing when no folder is chosen', async () => {
   expect(savedMappings).toEqual({ 'E:/': '/mnt/e' });
   expect(invoke.mock.calls.filter(([command]) => command === 'import_catalog_preview')).toHaveLength(1);
 });
+
+const toggles = () =>
+  [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].map((input) => input.checked);
+
+it('keeps the choices of the window when a folder is relinked', async () => {
+  const before = toggles();
+  for (const input of document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))
+    await act(async () => input.click());
+  const chosen = before.map((checked) => !checked);
+  expect(before.length).toBeGreaterThan(1);
+  expect(toggles()).toEqual(chosen);
+
+  await relink();
+
+  expect(list()!.textContent).toContain('→ /mnt/nas/Photos');
+  expect(toggles()).toEqual(chosen);
+});
+
+it.each([null, { app: 'lightroom', path: '/other.lrcat' } as const])(
+  'does not come back when it closed or shows another catalog meanwhile: %o',
+  async (catalogImport) => {
+    let choose = (_folder: string) => {};
+    open.mockReturnValue(new Promise((resolve) => (choose = resolve)));
+    await relink();
+    await act(async () => useOrganizeStore.setState({ catalogImport }));
+    await act(async () => choose('/mnt/nas/Photos'));
+
+    expect(savedMappings?.['D:/Photos/']).toBe('/mnt/nas/Photos');
+    expect(useOrganizeStore.getState().catalogImport).toEqual(catalogImport);
+  },
+);

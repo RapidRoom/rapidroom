@@ -93,6 +93,10 @@ pub struct ImportSource {
     /// The path of a root in the catalog, by its key, where it differs from `SourceRoot::path`.
     #[serde(skip)]
     pub catalog_paths: HashMap<String, String>,
+    /// The roots the user has shown RapidRoom another place for. The other app does not know
+    /// their photos by the paths they have here.
+    #[serde(skip)]
+    pub relinked: HashSet<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]

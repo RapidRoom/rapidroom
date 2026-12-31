@@ -1253,7 +1253,17 @@ fn run_until(
     progress: &(dyn Fn(usize, usize) + Sync),
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<ApplyReport, String> {
-    let source = app.read(path)?;
+    import_source(app, path, app.read(path)?, options, progress, cancelled)
+}
+
+pub(super) fn import_source(
+    app: SourceApp,
+    path: &Path,
+    source: ImportSource,
+    options: ApplyOptions,
+    progress: &(dyn Fn(usize, usize) + Sync),
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Result<ApplyReport, String> {
     let source_id = source_id(path, source.catalog_id.as_deref());
     let base = load_base(&source_id);
     let ctx = Ctx {
@@ -1270,6 +1280,7 @@ fn run_until(
     let mut next = Base::default();
 
     let roots = root_paths(&source);
+    let mut importing = Vec::new();
     for root in &source.roots {
         let folder = Path::new(&root.path);
         if !folder.is_dir() {
@@ -1279,7 +1290,12 @@ fn run_until(
             }
             continue;
         }
-        report.roots.push(root.path.clone());
+        importing.push(root.path.clone());
+        // Lightroom could not find the photos of a relinked folder, so it is not given their
+        // changes and they keep getting an .xmp.
+        if !source.relinked.contains(&root.key) {
+            report.roots.push(root.path.clone());
+        }
         let known = base
             .roots
             .get(&root.key)
@@ -1291,7 +1307,7 @@ fn run_until(
         next.roots.insert(root.key.clone(), root.clone());
     }
     if app == SourceApp::Lightroom {
-        lrbridge::importing(&report.roots);
+        lrbridge::importing(&importing);
     }
 
     next.keywords = apply_keywords(&source, &base, &mut report)?;

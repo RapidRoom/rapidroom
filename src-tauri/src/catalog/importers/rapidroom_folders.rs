@@ -88,6 +88,9 @@ pub(super) fn relocate(source: &mut ImportSource, chosen: &HashMap<String, Strin
         let root = &source.roots[index];
         let known = catalog_path(source, &root.key, &root.path).to_string();
         if let Some(path) = moved_to(&known, &root.path, chosen) {
+            if path != Path::new(&root.path) {
+                source.relinked.insert(root.key.clone());
+            }
             source.catalog_paths.insert(root.key.clone(), known);
             source.roots[index].path = path.to_string_lossy().into_owned();
         }

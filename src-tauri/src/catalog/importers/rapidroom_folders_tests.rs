@@ -124,3 +124,67 @@ fn a_folder_that_is_where_the_catalog_says_stays_there() {
     );
     assert_eq!(source.roots[0].path, text("b/Photos"));
 }
+
+/// Lightroom looks photos up by its own paths, so the photos of a relinked folder are not left
+/// to it: they keep getting an `.xmp`.
+#[test]
+#[cfg(unix)]
+fn a_relinked_folder_is_not_linked_with_lightroom() {
+    use crate::catalog::importers::apply;
+    let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
+    let moved = Moved::new();
+    crate::catalog::TEST_DATA_DIR.set(Some(moved.dir.path().join("data")));
+    let here = moved.at("here");
+    std::fs::create_dir(&here).unwrap();
+    TestCatalog {
+        connection: rusqlite::Connection::open(&moved.path).unwrap(),
+    }
+    .root(9, &format!("{here}/"), None);
+
+    let source = moved.relinked(&[("D:/Photos/2024/", "nas/Photos/2024")]);
+    let report = apply::import_source(
+        SourceApp::Lightroom,
+        &moved.path,
+        source,
+        apply::ApplyOptions::default(),
+        &|_, _| {},
+        &|| true,
+    )
+    .unwrap();
+    crate::catalog::lrbridge::imported();
+    crate::catalog::TEST_DATA_DIR.set(None);
+
+    assert_eq!(report.folders_not_found, 2);
+    assert_eq!(report.folders.len(), 3);
+    assert_eq!(report.roots, [here]);
+}
+
+#[test]
+#[cfg(unix)]
+fn a_digikam_folder_on_a_missing_drive_can_be_relinked() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("digikam4.db");
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE AlbumRoots (id, label, identifier, specificPath);
+            INSERT INTO AlbumRoots VALUES (1, 'Holidays', 'volumeid:?uuid=0123-rr1095', '/Pictures');
+            CREATE TABLE Albums (id, albumRoot, relativePath);
+            INSERT INTO Albums VALUES (1, 1, '/');
+            CREATE TABLE Images (id, album, name, status);
+            INSERT INTO Images VALUES (1, 1, 'photo.tif', 1);",
+        )
+        .unwrap();
+    let mut source = SourceApp::Digikam.read(&path).unwrap();
+    let [folder] = to_relink(&source).try_into().unwrap();
+    assert_eq!(folder.catalog_path, "Holidays (/Pictures)");
+    assert_eq!((folder.found, folder.photos), (false, 1));
+
+    let here = dir.path().to_string_lossy().into_owned();
+    relocate(
+        &mut source,
+        &HashMap::from([(folder.catalog_path, here.clone())]),
+    );
+    assert_eq!(source.roots[0].path, here);
+    assert_eq!(source.roots[0].name, "Holidays");
+}
