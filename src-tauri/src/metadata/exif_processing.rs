@@ -592,6 +592,10 @@ mod ranged_container_tests;
 #[path = "rapidroom_exif_processing_large_tiff_tests.rs"]
 mod large_tiff_tests;
 
+#[cfg(all(test, target_os = "linux"))]
+#[path = "rapidroom_exif_processing_opened_tiff_tests.rs"]
+mod opened_tiff_tests;
+
 #[cfg(test)]
 #[path = "rapidroom_exif_processing_panasonic_lens_type_tests.rs"]
 mod panasonic_lens_type_tests;

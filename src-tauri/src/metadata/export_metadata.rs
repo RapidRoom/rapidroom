@@ -258,13 +258,9 @@ fn apply_exif_from_rawler(metadata: &mut Metadata, meta: &RawMetadata) {
     }
 }
 
-fn apply_gps_from_kamadak(metadata: &mut Metadata, original_path: &Path) {
-    let Ok(file) = std::fs::File::open(original_path) else {
-        return;
-    };
-    let mut bufreader = std::io::BufReader::new(&file);
-    let exifreader = exif::Reader::new();
-    let Ok(exif_obj) = exifreader.read_from_container(&mut bufreader) else {
+pub(super) fn apply_gps_from_kamadak(metadata: &mut Metadata, original_path: &Path) {
+    let Some(exif_obj) = crate::metadata::exif_processing::read_exif_from_path(original_path)
+    else {
         return;
     };
 

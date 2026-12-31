@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::io::{BufReader, Read};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -310,10 +310,7 @@ fn source_orientation(row: &DevelopRow, path: &Path) -> Option<u16> {
     {
         return Some(value);
     }
-    let file = fs::File::open(path).ok()?;
-    let metadata = exif::Reader::new()
-        .read_from_container(&mut BufReader::new(file))
-        .ok()?;
+    let metadata = crate::metadata::exif_processing::read_exif_from_path(path)?;
     let value = metadata
         .get_field(exif::Tag::Orientation, exif::In::PRIMARY)
         .and_then(|v| v.value.get_uint(0))
