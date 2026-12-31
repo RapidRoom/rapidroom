@@ -19,6 +19,7 @@
     "src/components/adjustments/LUTControl.tsx",
     "src/components/adjustments/LUTControl.tsx",
     "src/components/adjustments/PointColor.tsx",
+    "src/components/adjustments/SliderAutoProvider.tsx",
     "src/components/adjustments/depthScope/DepthScope.tsx",
     "src/components/panel/right/CropPanel.tsx",
     "src/components/ui/ColorWheel.tsx"
