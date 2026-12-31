@@ -982,9 +982,11 @@
       "savePreset": "儲存為預設集",
       "selectAll": "全選",
       "selectNew": "僅新檔案",
-      "proxies": "留在記憶卡上的影片小尺寸代理副本：{{proxies}}",
       "video": "影片",
       "summary": "照片：{{photos}} · 影片：{{videos}} · 已匯入過：{{imported}} · 已選取：{{selected}}",
+      "stays": "留在記憶卡上：{{items}}",
+      "staysProxies": "影片的小尺寸代理副本（{{proxies}}）",
+      "staysUnreadable": "無法讀取的資料夾（{{folders}}）",
       "title": "從記憶卡匯入",
       "checkFailed": "無法檢查哪些照片先前匯入過（{{error}}）。所有照片都已勾選；目的地中已有同名照片者仍會略過。"
     },

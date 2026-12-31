@@ -987,9 +987,11 @@
       "savePreset": "Išsaugoti kaip nustatymą",
       "selectAll": "Pažymėti viską",
       "selectNew": "Tik nauji",
-      "proxies": "Mažos tarpinės (proxy) vaizdo įrašų kopijos, kurios lieka kortelėje: {{proxies}}",
       "video": "Vaizdo įrašas",
       "summary": "Nuotraukos: {{photos}} · vaizdo įrašai: {{videos}} · jau importuota: {{imported}} · pasirinkta: {{selected}}",
+      "stays": "Kortelėje lieka: {{items}}",
+      "staysProxies": "mažos tarpinės (proxy) vaizdo įrašų kopijos ({{proxies}})",
+      "staysUnreadable": "aplankai, kurių nepavyko perskaityti ({{folders}})",
       "title": "Importavimas iš kortelės",
       "checkFailed": "Nepavyko patikrinti, kurios nuotraukos importuotos anksčiau ({{error}}). Pažymėtos visos nuotraukos; nuotrauka, kuri tuo pačiu pavadinimu jau yra paskirties vietoje, vis tiek praleidžiama."
     },
@@ -1513,8 +1515,8 @@
   },
   "masks": {
     "types": {
-      "polygon": "Daugia­kampis",
-      "rectangle": "Stačia­kampis",
+      "polygon": "Daugia\u00adkampis",
+      "rectangle": "Stačia\u00adkampis",
       "retouch": "Retušas"
     }
   },

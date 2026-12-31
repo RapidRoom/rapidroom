@@ -1058,9 +1058,11 @@
       "savePreset": "Desar com a ajust preestablert",
       "selectAll": "Seleccionar-ho tot",
       "selectNew": "Només els nous",
-      "proxies": "Petites còpies proxy dels vídeos que es queden a la targeta: {{proxies}}",
       "video": "Vídeo",
       "summary": "Fotos: {{photos}} · vídeos: {{videos}} · ja importats: {{imported}} · seleccionats: {{selected}}",
+      "stays": "Es queda a la targeta: {{items}}",
+      "staysProxies": "petites còpies proxy dels vídeos ({{proxies}})",
+      "staysUnreadable": "carpetes que no s’han pogut llegir ({{folders}})",
       "title": "Importar des de la targeta",
       "checkFailed": "No s'ha pogut comprovar quines fotos ja s'havien importat ({{error}}). Estan totes marcades; tot i així, s'omet la foto que ja sigui a la destinació amb el mateix nom."
     },
@@ -1418,7 +1420,7 @@
       "message": "L'edició de vídeo necessita {{setting}}. Activa-ho a {{settings}} › {{category}} i reinicia RapidRoom."
     },
     "transitions": {
-      "zoomBlur": "Desen­focament de zoom"
+      "zoomBlur": "Desen\u00adfocament de zoom"
     }
   },
   "ui": {
@@ -1485,7 +1487,7 @@
   },
   "masks": {
     "types": {
-      "luminance": "Lumi­nància",
+      "luminance": "Lumi\u00adnància",
       "polygon": "Polígon",
       "quickEraser": "Goma ràpida"
     }

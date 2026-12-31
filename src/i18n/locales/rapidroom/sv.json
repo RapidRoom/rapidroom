@@ -1038,9 +1038,11 @@
       "savePreset": "Spara som förinställning",
       "selectAll": "Markera alla",
       "selectNew": "Endast nya",
-      "proxies": "Små proxykopior av videorna som blir kvar på kortet: {{proxies}}",
       "video": "Video",
       "summary": "Foton: {{photos}} · videor: {{videos}} · redan importerade: {{imported}} · markerade: {{selected}}",
+      "stays": "Blir kvar på kortet: {{items}}",
+      "staysProxies": "små proxykopior av videorna ({{proxies}})",
+      "staysUnreadable": "mappar som inte kunde läsas ({{folders}})",
       "title": "Importera från kort",
       "checkFailed": "Det gick inte att kontrollera vilka foton som redan har importerats ({{error}}). Alla foton är förbockade; ett foto som redan finns i målet under samma namn hoppas ändå över."
     },
@@ -1372,7 +1374,7 @@
         "jumpCut": "Hoppklipp"
       },
       "types": {
-        "adjustment": "Juste­rings­lager"
+        "adjustment": "Juste\u00adrings\u00adlager"
       }
     },
     "timelapse": {
@@ -1384,11 +1386,11 @@
       "message": "Videoredigering kräver {{setting}}. Aktivera det under {{settings}} › {{category}} och starta om RapidRoom."
     },
     "timeline": {
-      "adjustmentLayer": "Juste­rings­lager",
+      "adjustmentLayer": "Juste\u00adrings\u00adlager",
       "main": "V1"
     },
     "transitions": {
-      "zoomBlur": "Zoom­oskärpa"
+      "zoomBlur": "Zoom\u00adoskärpa"
     }
   },
   "ui": {
@@ -1454,7 +1456,7 @@
   "masks": {
     "types": {
       "polygon": "Polygon",
-      "quickEraser": "Snabb­sudd",
+      "quickEraser": "Snabb\u00adsudd",
       "retouch": "Retusch"
     }
   },

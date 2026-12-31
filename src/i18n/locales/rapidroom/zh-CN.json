@@ -982,9 +982,11 @@
       "savePreset": "存储为预设",
       "selectAll": "全选",
       "selectNew": "仅新文件",
-      "proxies": "留在存储卡上的视频小尺寸代理副本：{{proxies}}",
       "video": "视频",
       "summary": "照片：{{photos}} · 视频：{{videos}} · 已导入过：{{imported}} · 已选择：{{selected}}",
+      "stays": "留在存储卡上：{{items}}",
+      "staysProxies": "视频的小尺寸代理副本（{{proxies}}）",
+      "staysUnreadable": "无法读取的文件夹（{{folders}}）",
       "title": "从存储卡导入",
       "checkFailed": "无法检查哪些照片以前导入过（{{error}}）。所有照片均已勾选；目标位置中已有同名照片的仍会跳过。"
     },

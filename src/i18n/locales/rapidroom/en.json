@@ -908,9 +908,11 @@
       "savePreset": "Save as preset",
       "selectAll": "Select all",
       "selectNew": "Only new ones",
-      "proxies": "Small proxy copies of the videos that stay on the card: {{proxies}}",
       "video": "Video",
       "summary": "Photos: {{photos}} · videos: {{videos}} · already imported: {{imported}} · selected: {{selected}}",
+      "stays": "Stays on the card: {{items}}",
+      "staysProxies": "small proxy copies of the videos ({{proxies}})",
+      "staysUnreadable": "folders that couldn’t be read ({{folders}})",
       "title": "Import from card",
       "checkFailed": "Couldn't check which photos were imported before ({{error}}). All photos are ticked; a photo already in the destination under the same name is still skipped."
     },

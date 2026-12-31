@@ -21,11 +21,30 @@ const CAMERA_FOLDERS: [&str; 6] = [
     "AVCHD/BDMV/STREAM",
 ];
 
-const PROXY_FOLDERS: [&str; 2] = ["PRIVATE/M4ROOT/SUB", "M4ROOT/SUB"];
+/// The top folders in which cameras record, also in formats this app can't read (`XDROOT` and
+/// `CONTENTS` hold the .MXF clips of professional cameras).
+const RECORDING_FOLDERS: [&str; 7] = [
+    "DCIM", "MP_ROOT", "PRIVATE", "M4ROOT", "AVCHD", "XDROOT", "CONTENTS",
+];
 
 /// The folders below `root` in which a camera keeps photos and clips.
 pub(crate) fn camera_folders(root: &Path) -> Vec<PathBuf> {
     existing(root, &CAMERA_FOLDERS)
+}
+
+/// All folders below `root` that a camera recorded into.
+pub(crate) fn recording_folders(root: &Path) -> Vec<PathBuf> {
+    existing(root, &RECORDING_FOLDERS)
+}
+
+/// Whether `below` (a path below the card's root) is in one of the camera's photo and clip folders.
+pub(crate) fn in_camera_folder(below: &Path) -> bool {
+    let below = below.to_string_lossy().replace('\\', "/").to_lowercase();
+    CAMERA_FOLDERS.iter().any(|folder| {
+        below
+            .strip_prefix(&folder.to_lowercase())
+            .is_some_and(|rest| rest.starts_with('/'))
+    })
 }
 
 fn existing(root: &Path, folders: &[&str]) -> Vec<PathBuf> {
@@ -37,28 +56,6 @@ fn existing(root: &Path, folders: &[&str]) -> Vec<PathBuf> {
                 .find(|path| path.is_dir())
         })
         .collect()
-}
-
-fn proxy_count(root: &Path) -> usize {
-    existing(root, &PROXY_FOLDERS)
-        .iter()
-        .filter_map(|folder| fs::read_dir(folder).ok())
-        .flat_map(|entries| entries.flatten().map(|entry| entry.path()))
-        .filter(|path| {
-            let is_hidden = path
-                .file_name()
-                .is_some_and(|name| name.to_string_lossy().starts_with('.'));
-            !is_hidden && crate::decode::formats::is_video_file(path)
-        })
-        .count()
-}
-
-/// How many small copies of its clips a card holds. An import leaves them there and says so.
-#[tauri::command]
-pub async fn count_card_proxies(root: String) -> Result<usize, String> {
-    tauri::async_runtime::spawn_blocking(move || proxy_count(Path::new(&root)))
-        .await
-        .map_err(|e| e.to_string())
 }
 
 /// When a clip was recorded: from Sony's `.XML` next to it, the AVCHD stream or the container.

@@ -1060,9 +1060,11 @@
       "savePreset": "Salva come predefinito",
       "selectAll": "Seleziona tutto",
       "selectNew": "Solo nuovi",
-      "proxies": "Piccole copie proxy dei video che restano sulla scheda: {{proxies}}",
       "video": "Video",
       "summary": "Foto: {{photos}} · video: {{videos}} · già importati: {{imported}} · selezionati: {{selected}}",
+      "stays": "Resta sulla scheda: {{items}}",
+      "staysProxies": "piccole copie proxy dei video ({{proxies}})",
+      "staysUnreadable": "cartelle non leggibili ({{folders}})",
       "title": "Importa dalla scheda",
       "checkFailed": "Impossibile controllare quali foto sono già state importate ({{error}}). Tutte le foto sono spuntate; una foto già presente nella destinazione con lo stesso nome viene comunque saltata."
     },
@@ -1482,7 +1484,7 @@
   "masks": {
     "types": {
       "polygon": "Poligono",
-      "rectangle": "Rettan­golo"
+      "rectangle": "Rettan\u00adgolo"
     }
   },
   "printProof": {

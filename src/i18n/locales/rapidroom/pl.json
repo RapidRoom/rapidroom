@@ -1084,9 +1084,11 @@
       "savePreset": "Zapisz jako preset",
       "selectAll": "Zaznacz wszystko",
       "selectNew": "Tylko nowe",
-      "proxies": "Małe kopie proxy filmów, które zostają na karcie: {{proxies}}",
       "video": "Film",
       "summary": "Zdjęcia: {{photos}} · filmy: {{videos}} · już zaimportowane: {{imported}} · wybrane: {{selected}}",
+      "stays": "Zostaje na karcie: {{items}}",
+      "staysProxies": "małe kopie proxy filmów ({{proxies}})",
+      "staysUnreadable": "foldery, których nie udało się odczytać ({{folders}})",
       "title": "Import z karty",
       "checkFailed": "Nie udało się sprawdzić, które zdjęcia zaimportowano wcześniej ({{error}}). Zaznaczono wszystkie zdjęcia; zdjęcie, które już jest w lokalizacji docelowej pod tą samą nazwą, i tak zostanie pominięte."
     },
@@ -1438,7 +1440,7 @@
       "main": "V1"
     },
     "transitions": {
-      "dissolve": "Rozpusz­czanie"
+      "dissolve": "Rozpusz\u00adczanie"
     }
   },
   "ui": {
@@ -1508,7 +1510,7 @@
     "types": {
       "clone": "Stempel",
       "heal": "Naprawa",
-      "luminance": "Lumi­nancja",
+      "luminance": "Lumi\u00adnancja",
       "polygon": "Wielokąt"
     }
   },

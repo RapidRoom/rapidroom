@@ -998,9 +998,11 @@
       "savePreset": "プリセットとして保存",
       "selectAll": "すべて選択",
       "selectNew": "新しい項目のみ",
-      "proxies": "カードに残る動画の小さなプロキシコピー: {{proxies}}",
       "video": "動画",
       "summary": "写真: {{photos}} · 動画: {{videos}} · 読み込み済み: {{imported}} · 選択中: {{selected}}",
+      "stays": "カードに残るもの: {{items}}",
+      "staysProxies": "動画の小さなプロキシコピー ({{proxies}})",
+      "staysUnreadable": "読み取れなかったフォルダー ({{folders}})",
       "title": "カードから読み込み",
       "checkFailed": "読み込み済みの写真を確認できませんでした（{{error}}）。すべての写真にチェックが入っていますが、保存先に同じ名前の写真がある場合はスキップされます。"
     },
