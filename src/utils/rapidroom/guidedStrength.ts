@@ -13,9 +13,16 @@ export const findMaxStrength = (lines: Guided['lines'], width: number, height: n
     ({ maxStrength }) => maxStrength,
   );
 
+/** The Strength that the app lowered by itself, and the one from before; until the photo is opened again. */
+let lowered: { path: string; opening?: number; to: number; from: number } | null = null;
+
+/** The person moved the slider: from now on the value is theirs. */
+export const keepChosenStrength = () => void (lowered = null);
+
 /**
  * Guides that were just drawn or moved, and whose correction would be dropped at this Strength, start at the
- * highest that works, in the same History step. A saved edit that is only opened keeps its picture.
+ * highest that works, in the same History step. A later move raises that value again, never a chosen one.
+ * A saved edit that is only opened keeps its picture.
  */
 export const startAtWorkingStrength = async (
   setAdjustments: (update: (prev: Adjustments) => Adjustments) => void,
@@ -23,9 +30,17 @@ export const startAtWorkingStrength = async (
   const { adjustments: step, selectedImage } = useEditorStore.getState();
   const guided = step.guidedPerspective;
   if (!selectedImage || !guided?.enabled) return;
-  const max = await findMaxStrength(guided.lines, selectedImage.width, selectedImage.height);
-  if (max === null || (guided.strength ?? FULL_STRENGTH) <= max) return;
-  amendStep(step, () =>
-    setAdjustments((prev) => ({ ...prev, guidedPerspective: { ...prev.guidedPerspective, strength: max } })),
+  const { path, loadGeneration: opening, width, height } = selectedImage;
+  const max = await findMaxStrength(guided.lines, width, height);
+  if (max === null) return;
+  const now = guided.strength ?? FULL_STRENGTH;
+  const isLowered = lowered?.path === path && lowered.opening === opening && lowered.to === now;
+  const from = isLowered ? lowered!.from : now;
+  const to = Math.min(from, max);
+  if (to === now) return;
+  const strength = to === FULL_STRENGTH ? undefined : to;
+  const isDone = amendStep(step, () =>
+    setAdjustments((prev) => ({ ...prev, guidedPerspective: { ...prev.guidedPerspective, strength } })),
   );
+  if (isDone) lowered = { path, opening, to, from };
 };

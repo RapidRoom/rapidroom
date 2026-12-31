@@ -4,7 +4,7 @@ import { debouncedSetHistory, useEditorStore } from '../../store/useEditorStore'
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import type { SelectedImage } from '../../types/editor';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../adjustments';
-import { startAtWorkingStrength } from './guidedStrength';
+import { keepChosenStrength, startAtWorkingStrength } from './guidedStrength';
 
 const guide = (id: string) => ({ id, type: 'horizontal' as const, p1: { x: 0, y: 0 }, p2: { x: 1, y: 0 } });
 const editor = useEditorStore.getState;
@@ -29,8 +29,15 @@ const strength = () => editor().adjustments.guidedPerspective.strength;
 
 beforeEach(() => {
   debouncedSetHistory.cancel();
+  keepChosenStrength();
   resetTauriMock();
-  const selectedImage = { path: '/a.jpg', isReady: true, width: 3504, height: 2336 } as SelectedImage;
+  const selectedImage = {
+    path: '/a.jpg',
+    isReady: true,
+    width: 3504,
+    height: 2336,
+    loadGeneration: 1,
+  } as SelectedImage;
   useEditorStore.setState({ ...initial, selectedImage }, true);
   editor().resetHistory(INITIAL_ADJUSTMENTS);
   mockCommand('calculate_guided_perspective', () => ({ maxStrength: 86 }));
@@ -70,4 +77,39 @@ it('does not touch an edit that was made while it calculated', async () => {
   setAdjustments((prev) => ({ ...prev, exposure: 1 }));
   await started;
   expect([strength(), editor().adjustments.exposure]).toEqual([undefined, 1]);
+});
+
+/** A guide is moved, and these guides allow another Strength. */
+const move = async (maxStrength: number) => {
+  mockCommand('calculate_guided_perspective', () => ({ maxStrength }));
+  setAdjustments((prev) => {
+    const guided = prev.guidedPerspective;
+    return { ...prev, guidedPerspective: { ...guided, lines: guided.lines.map((line) => ({ ...line })) } };
+  });
+  await startAtWorkingStrength(setAdjustments);
+  return strength();
+};
+
+it('raises a strength that it lowered itself when a moved guide allows more', async () => {
+  draw(2);
+  expect(await move(60)).toBe(60);
+  expect(await move(86)).toBe(86);
+  expect(await move(100)).toBeUndefined();
+});
+
+it('never goes above a strength that the person chose', async () => {
+  draw(2, 90);
+  expect(await move(86)).toBe(86);
+  expect(await move(100)).toBe(90);
+  // Chosen with the slider, though the app had set the same value.
+  expect(await move(86)).toBe(86);
+  keepChosenStrength();
+  expect(await move(100)).toBe(86);
+});
+
+it('takes the strength for a chosen one once the photo was opened again', async () => {
+  draw(2);
+  expect(await move(86)).toBe(86);
+  useEditorStore.setState((state) => ({ selectedImage: { ...state.selectedImage!, loadGeneration: 2 } }));
+  expect(await move(100)).toBe(86);
 });

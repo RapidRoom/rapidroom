@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useEditorStore } from '../../../../store/useEditorStore';
 import { TextVariants } from '../../../../types/typography';
 import type { Adjustments } from '../../../../utils/adjustments';
-import { FULL_STRENGTH as FULL, findMaxStrength } from '../../../../utils/rapidroom/guidedStrength';
+import { FULL_STRENGTH as FULL, findMaxStrength, keepChosenStrength } from '../../../../utils/rapidroom/guidedStrength';
 import Slider from '../../../ui/Slider';
 import Text from '../../../ui/Text';
 
@@ -61,6 +61,7 @@ export default function PerspectiveStrength({ guided, setAdjustments }: Perspect
         disabled={max === null}
         onChange={(e) => {
           const next = Math.min(Number(e.target.value), limit);
+          keepChosenStrength();
           setAdjustments((prev) => ({ ...prev, guidedPerspective: { ...prev.guidedPerspective!, strength: next } }));
         }}
       />

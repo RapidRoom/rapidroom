@@ -4014,7 +4014,7 @@
       "source": "src/components/panel/right/rapidroom/PerspectiveStrength.tsx",
       "line": 51,
       "valueExpression": "strength",
-      "changeExpression": "(e) => {\n          const next = Math.min(Number(e.target.value), limit);\n          setAdjustments((prev) => ({ ...prev, guidedPerspective: { ...prev.guidedPerspective!, strength: next } }));\n        }",
+      "changeExpression": "(e) => {\n          const next = Math.min(Number(e.target.value), limit);\n          keepChosenStrength();\n          setAdjustments((prev) => ({ ...prev, guidedPerspective: { ...prev.guidedPerspective!, strength: next } }));\n        }",
       "labelExpression": "t('editor.guided.strength')",
       "minimum": 0,
       "maximum": null,
