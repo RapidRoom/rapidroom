@@ -278,17 +278,20 @@ export const reloadAdjustmentsForPaths = async (
 };
 
 /**
- * The settings of the open photo that change at some time from now on. An undo can bring the old value
- * back while the file still has the newer one.
+ * What the Editor shows of the photo from now on. After an undo, the file can still have one of these values.
  */
-const noteChangedKeys = (path: string, from: Adjustments) => {
-  const keys = new Set<string>();
+const noteShown = (path: string) => {
+  const shown = new Set<Adjustments>();
   const end = useEditorStore.subscribe((state, { adjustments: before }) => {
-    if (state.adjustments === before || state.selectedImage?.path !== path || isAwaitingRecipe(state)) return;
-    for (const [key, value] of Object.entries(state.adjustments))
-      if (!sameAdjustmentValue(value, from[key as keyof Adjustments])) keys.add(key);
+    if (state.adjustments !== before && state.selectedImage?.path === path && !isAwaitingRecipe(state))
+      shown.add(state.adjustments);
   });
-  return { keys, end };
+  let loaded: Adjustments[] | null = null;
+  const had = (key: string, value: unknown) =>
+    (loaded ??= [...shown].map((adjustments) => normalizeLoadedAdjustments(adjustments))).some((adjustments) =>
+      sameAdjustmentValue(adjustments[key as keyof Adjustments], value),
+    );
+  return { had, end };
 };
 
 /** A change of the list of Styles is one, also when it leaves every value as it was. */
@@ -1019,7 +1022,7 @@ export function useEditorActions() {
       }
       const pastedSnapshot = openPath ? useEditorStore.getState().adjustments : null;
       const prePaste = adjustments as unknown as Record<string, unknown>;
-      const changed = openPath && pastedSnapshot ? noteChangedKeys(openPath, pastedSnapshot) : null;
+      const shown = openPath ? noteShown(openPath) : null;
 
       const work = sent
         .then(async (raw) => {
@@ -1066,10 +1069,10 @@ export function useEditorActions() {
               .filter(
                 (key) =>
                   key in onDisk &&
-                  !changed?.keys.has(key) &&
                   same(now[key], pasted[key]) &&
                   !same(onDisk[key], now[key]) &&
-                  !same(onDisk[key], prePaste[key]),
+                  !same(onDisk[key], prePaste[key]) &&
+                  !shown?.had(key, onDisk[key]),
               )
               .map((key) => [key, onDisk[key]]),
           );
@@ -1079,7 +1082,7 @@ export function useEditorActions() {
           );
         })
         .catch((err) => toast.error(`Failed to paste adjustments: ${err}`))
-        .finally(() => changed?.end());
+        .finally(() => shown?.end());
       void edit?.finish(work);
     },
     [setAdjustments],

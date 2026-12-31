@@ -126,3 +126,32 @@ it('an undo of an edit after the paste stays, although the file still has that e
   const { contrast, lensMaker } = useEditorStore.getState().adjustments;
   expect([contrast, lensMaker]).toEqual([20, 'Sony']);
 });
+
+it.each([
+  ['the paste undone and done again', () => useEditorStore.getState().undo(), () => useEditorStore.getState().redo()],
+  [
+    'the lens changed and that undone',
+    () => actions.setAdjustments((prev: Adjustments) => ({ ...prev, lensMaker: 'Other' })),
+    () => useEditorStore.getState().undo(),
+  ],
+])('the lens from the file still comes in with %s meanwhile', async (_, first, second) => {
+  const { appSettings } = useSettingsStore.getState();
+  const copyPasteSettings = {
+    ...appSettings!.copyPasteSettings!,
+    includedAdjustments: ['exposure', 'contrast', 'lensMaker'],
+  };
+  useSettingsStore.setState({ appSettings: { ...appSettings!, copyPasteSettings } });
+  const { copiedAdjustments, resetHistory } = useEditorStore.getState();
+  useEditorStore.setState({ copiedAdjustments: { ...copiedAdjustments!, lensMaker: 'Copied' } });
+  resetHistory({ ...INITIAL_ADJUSTMENTS }, '/open.ARW');
+  await act(async () => actions.handlePasteAdjustments(['/open.ARW']));
+  await act(async () => first());
+  await act(async () => second());
+  onDisk = { ...INITIAL_ADJUSTMENTS, exposure: 1.5, contrast: 20, lensMaker: 'Sony' };
+  await act(async () => {
+    resolveApply();
+    await vi.runAllTimersAsync();
+  });
+  const { contrast, lensMaker } = useEditorStore.getState().adjustments;
+  expect([contrast, lensMaker]).toEqual([20, 'Sony']);
+});
