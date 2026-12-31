@@ -52,3 +52,22 @@ it('renders the familiar Tone slider order and preserves default workspace Brigh
   expect(node.querySelectorAll('input[type=range]')).toHaveLength(7);
   expect(node.textContent).toContain('adjustments.basic.brightness');
 });
+it('shows the Profile row on every raw, also on a merged one that can use no profile, and on nothing else', async () => {
+  const row = async (props: { isRaw?: boolean; isForMask?: boolean }) => {
+    await act(async () =>
+      root.render(
+        <Basic
+          adjustments={INITIAL_ADJUSTMENTS}
+          setAdjustments={() => {}}
+          hasCameraMatch={false}
+          cameraId={null}
+          {...props}
+        />,
+      ),
+    );
+    return node.textContent!.includes('adjustments.basic.profile.label');
+  };
+  expect(await row({ isRaw: true })).toBe(true);
+  expect(await row({ isRaw: true, isForMask: true })).toBe(false);
+  expect(await row({ isRaw: false })).toBe(false);
+});
