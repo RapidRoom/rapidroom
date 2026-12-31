@@ -40,9 +40,10 @@ const EDITED_AT: &str = "i.edited_at";
 const ADDED_AT: &str = "i.added_at";
 const CITY: &str = "i.city";
 const COUNTRY: &str = "i.country";
-/// What the sidecars say wins; a file that was not read yet counts as without a location.
+/// What the sidecars say wins. NULL for a file that was not read yet: it is in neither list.
 const HAS_GPS: &str = "coalesce(i.gps_own,
-    (SELECT g.has_gps FROM files g WHERE g.file_id = i.file_id), 0)";
+    (SELECT CASE WHEN g.exif_state != 0 THEN coalesce(g.has_gps, 0) END
+     FROM files g WHERE g.file_id = i.file_id))";
 const ROOTS: &str = "SELECT root_id, mount_path FROM roots WHERE mount_path IS NOT NULL";
 const ROOT_DIRS: &str = "SELECT dir_id, rel_path FROM dirs WHERE root_id = ?1";
 const ALL_DIRS: &str = "SELECT d.dir_id, r.mount_path, d.rel_path FROM dirs d

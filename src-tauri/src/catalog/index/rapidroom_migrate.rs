@@ -50,39 +50,40 @@ fn add_missing_columns(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch("UPDATE dirs SET listed_key = '' WHERE listed_key IS NOT NULL")
 }
 
-/// `images.gps_own` and `files.has_gps` for the location filter (#1131). The file's own GPS
-/// is taken from the EXIF already stored; what the sidecars say is read again with them.
+/// `images.gps_own` and `files.has_gps` for the location filter (#1131). The file's own GPS is
+/// taken from the EXIF already stored, also for files that an older build read after the upgrade.
+/// What the sidecars say is read again with them.
 fn add_location_columns(conn: &Connection) -> rusqlite::Result<()> {
-    let missing: bool = conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM pragma_table_info('files'))
-           AND NOT EXISTS (SELECT 1 FROM pragma_table_info('files') WHERE name = 'has_gps')",
-        [],
-        |row| row.get(0),
-    )?;
-    if !missing {
+    let has_column = |name: &str| {
+        conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM pragma_table_info('files') WHERE name = ?1)",
+            [name],
+            |row| row.get::<_, bool>(0),
+        )
+    };
+    if !has_column("exif")? {
         return Ok(());
     }
-    conn.execute_batch(
-        "ALTER TABLE files ADD COLUMN has_gps INTEGER;
-         ALTER TABLE images ADD COLUMN gps_own INTEGER;
-         UPDATE dirs SET listed_key = '' WHERE listed_key IS NOT NULL;",
-    )?;
-    let mut with_gps = Vec::new();
-    let mut stored = conn.prepare(
-        "SELECT file_id, exif FROM files WHERE exif IS NOT NULL AND instr(exif, 'GPSLatitude') > 0",
-    )?;
-    let mut rows = stored.query([])?;
-    while let Some(row) = rows.next()? {
-        let exif: String = row.get(1)?;
-        if serde_json::from_str(&exif)
-            .is_ok_and(|exif| crate::metadata::rapidroom_location::exif_gps(&exif).is_some())
-        {
-            with_gps.push(row.get::<_, i64>(0)?);
-        }
+    if !has_column("has_gps")? {
+        conn.execute_batch(
+            "ALTER TABLE files ADD COLUMN has_gps INTEGER;
+             ALTER TABLE images ADD COLUMN gps_own INTEGER;
+             UPDATE dirs SET listed_key = '' WHERE listed_key IS NOT NULL;",
+        )?;
     }
-    let mut mark = conn.prepare("UPDATE files SET has_gps = 1 WHERE file_id = ?1")?;
-    for file_id in with_gps {
-        mark.execute([file_id])?;
+    conn.execute_batch(
+        "UPDATE files SET has_gps = 0
+         WHERE has_gps IS NULL AND exif IS NOT NULL AND instr(exif, 'GPSLatitude') = 0",
+    )?;
+    let unknown: Vec<(i64, String)> = conn
+        .prepare("SELECT file_id, exif FROM files WHERE has_gps IS NULL AND exif IS NOT NULL")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut mark = conn.prepare("UPDATE files SET has_gps = ?2 WHERE file_id = ?1")?;
+    for (file_id, exif) in unknown {
+        let has_gps = serde_json::from_str(&exif)
+            .is_ok_and(|exif| crate::metadata::rapidroom_location::exif_gps(&exif).is_some());
+        mark.execute((file_id, has_gps))?;
     }
     Ok(())
 }
@@ -253,6 +254,20 @@ INSERT INTO kw_dismissed VALUES ('fp1', 'Osaka');
             .collect::<rusqlite::Result<_>>()
             .unwrap();
         assert_eq!(marked, [1]);
+
+        // An older build knows neither column: it stores the EXIF of a new photo without `has_gps`.
+        conn.execute_batch(
+            "INSERT INTO files (file_id, dir_id, name, size, mtime, kind, exif, exif_state)
+             SELECT 4, 1, 'd.jpg', 1, 1, 'photo', exif, 1 FROM files WHERE file_id = 1",
+        )
+        .unwrap();
+        super::add_location_columns(&conn).unwrap();
+        let has_gps: Option<bool> = conn
+            .query_row("SELECT has_gps FROM files WHERE file_id = 4", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(has_gps, Some(true));
     }
 
     #[test]

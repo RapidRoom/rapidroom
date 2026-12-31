@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": false,
   "highlight": "Filter the library by photos with or without a location.",
-  "notes": "\"Location\" in the filter menu (Any, With location, Without location), the search terms `gps:yes` and `gps:no`, and a smart album rule. It counts the file's own GPS, `.xmp` sidecars and locations set or removed in the app, from the library index. An existing catalog is upgraded in place; locations from sidecars show up once each folder has been listed again."
+  "notes": "\"Location\" in the filter menu (Any, With location, Without location), the search terms `gps:yes` and `gps:no`, and a smart album rule. It counts the file's own GPS, locations set or removed in the app and, with XMP sync on, `.xmp` sidecars, from the library index. A photo whose camera data was not read yet is in neither list until it is. An existing catalog is upgraded in place; locations set in the app before the upgrade appear once the first start-up scan has listed each folder again. Version 2.9 reads a saved location filter as a text search, which finds nothing; a smart album saved again in 2.9 keeps it as that text."
 }

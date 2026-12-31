@@ -573,7 +573,7 @@
     "aiTaggingFolderUnreadable": "AI-taggningen kunde inte läsa en mapp: {{error}}",
     "smartAlbum": {
       "fields": {
-        "gps": "Har plats"
+        "gps": "Har position"
       }
     },
     "thumbnailCacheFailed": "Miniatyrerna kan inte sparas: {{error}}",
@@ -616,9 +616,9 @@
       },
       "location": {
         "any": "Alla",
-        "title": "Plats",
-        "with": "Med plats",
-        "without": "Utan plats"
+        "title": "Position",
+        "with": "Med position",
+        "without": "Utan position"
       },
       "rating": {
         "fourOnly": "Endast 4",

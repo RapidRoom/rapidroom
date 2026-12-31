@@ -577,7 +577,7 @@
     "aiTaggingFolderUnreadable": "L’étiquetage IA n’a pas pu lire un dossier : {{error}}",
     "smartAlbum": {
       "fields": {
-        "gps": "A un lieu"
+        "gps": "A une localisation"
       }
     },
     "thumbnailCacheFailed": "Impossible d’enregistrer les miniatures : {{error}}",
@@ -620,9 +620,9 @@
       },
       "location": {
         "any": "Toutes",
-        "title": "Lieu",
-        "with": "Avec lieu",
-        "without": "Sans lieu"
+        "title": "Localisation",
+        "with": "Avec localisation",
+        "without": "Sans localisation"
       },
       "rating": {
         "fourOnly": "4 uniquement",

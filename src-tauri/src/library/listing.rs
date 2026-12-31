@@ -809,9 +809,10 @@ pub fn modified_secs(metadata: std::io::Result<fs::Metadata>, path: &Path) -> u6
 }
 
 /// Raise this when a value that a stored listing keeps is worked out differently: rating, flag, texts,
-/// `edited`, `thumb_key`. Unchanged photos keep their old value until then. The app version is not in
+/// `edited`, `thumb_key`, or a new one that an older build does not keep up to date (2: `gps_own`).
+/// Unchanged photos keep their old value until then. The app version is not in
 /// the key, because every update would read all sidecars and raw headers of the library again (#1071).
-const LISTED_VALUES: u32 = 1;
+const LISTED_VALUES: u32 = 2;
 
 pub struct ListingContext {
     pub settings: AppSettings,

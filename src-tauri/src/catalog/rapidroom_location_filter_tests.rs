@@ -72,8 +72,8 @@ fn found(dir: &Path, query: &str) -> Vec<String> {
     names
 }
 
-/// What the EXIF reader stores for a file that carries its own GPS.
-fn read_exif(dir: &Path, name: &str) {
+/// What the EXIF reader stores for a file.
+fn read_exif(dir: &Path, name: &str, exif: HashMap<String, String>) {
     let (root, rel) = index::roots::locate_dir(dir).unwrap();
     let file_id = index::get()
         .unwrap()
@@ -85,7 +85,6 @@ fn read_exif(dir: &Path, name: &str) {
         .unwrap()
         .1
         .file_id;
-    let exif = file_exif();
     index::submit_wait(1, move |conn| {
         rows::store_exif(conn, file_id, &exif, &rows::exif_columns(&exif))
     })
@@ -129,8 +128,15 @@ fn locations_from_the_file_the_xmp_and_our_edits_are_found() {
     let ctx = crate::library::listing::ListingContext::current();
     crate::library::listing::refresh_dir(dir, &ctx).unwrap();
     index::barrier();
-    read_exif(dir, "file.ARW");
-    read_exif(dir, "removed.ARW");
+    // Not read yet, so nobody knows whether it has a location.
+    assert_eq!(found(dir, "gps:no"), ["removed.ARW"]);
+    read_exif(dir, "file.ARW", file_exif());
+    read_exif(dir, "removed.ARW", file_exif());
+    read_exif(
+        dir,
+        "none.ARW",
+        HashMap::from([("Model".to_string(), "X".to_string())]),
+    );
 
     assert_eq!(found(dir, "gps:yes"), ["edited.ARW", "file.ARW", "xmp.ARW"]);
     assert_eq!(found(dir, "gps:no"), ["none.ARW", "removed.ARW"]);
