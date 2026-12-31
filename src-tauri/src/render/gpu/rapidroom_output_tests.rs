@@ -384,12 +384,22 @@ fn a_camera_profile_looks_the_same_on_the_gpu_and_the_cpu() {
         let mut expected = expected;
         crate::render::image_processing::apply_working_display_to_srgb(&mut expected, true);
         let expected = expected.to_rgb32f();
-        let worst = shown
-            .iter()
-            .zip(expected.iter())
-            .map(|(a, b)| (a - b).abs())
-            .fold(0.0, f32::max);
-        assert!(worst < tolerance, "{worst}");
+        // The output is limited to what a file can hold, on both ways.
+        let difference = |a: &image::Rgb<f32>, b: &image::Rgb<f32>| {
+            let channel = |i: usize| (a[i] - b[i].clamp(0.0, 1.0)).abs();
+            channel(0).max(channel(1)).max(channel(2))
+        };
+        let (x, y, worst) = shown
+            .enumerate_pixels()
+            .map(|(x, y, pixel)| (x, y, difference(pixel, expected.get_pixel(x, y))))
+            .max_by(|a, b| a.2.total_cmp(&b.2))
+            .unwrap();
+        assert!(
+            worst < tolerance,
+            "{worst} at {x}, {y}: {:?} instead of {:?}",
+            shown.get_pixel(x, y),
+            expected.get_pixel(x, y)
+        );
     };
 
     for amount in [100, 40] {
