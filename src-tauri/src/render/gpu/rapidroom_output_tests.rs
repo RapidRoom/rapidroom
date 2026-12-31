@@ -341,6 +341,7 @@ fn a_camera_profile_looks_the_same_on_the_gpu_and_the_cpu() {
             to_working: light(AS_SHOT).camera_to_working,
         }),
         exposure: crate::decode::baseline_exposure::RawExposure {
+            dng_baseline: Some(0.0),
             camera_baseline: Some(0.0),
             ..Default::default()
         },

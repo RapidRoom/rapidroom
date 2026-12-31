@@ -6,7 +6,7 @@ use crate::adjustments::dcp::library::{CAMERA_PROFILE_AMOUNT_KEY, CAMERA_PROFILE
 use crate::adjustments::negative_conversion;
 use crate::app::state::AppState;
 use crate::decode::as_shot::AsShot;
-use crate::decode::baseline_exposure::BaselineOptions;
+use crate::decode::baseline_exposure::{BaselineOptions, RawExposure};
 use crate::decode::camera_match::CameraMatch;
 #[cfg(test)]
 use crate::render::geometry::apply_geometry_warp;
@@ -422,10 +422,24 @@ pub struct BaseLook {
 }
 
 /// Lightroom brightens every camera by a value of its own before the profile. This stands in for
-/// cameras whose value is not in `camera_baseline` (decode/baseline_exposure.rs), and only under a
-/// profile. It rests on five photos, one per camera: three Sony (0.35 EV each), a Nikon Zf (0.45)
-/// and a Canon EOS R6 Mark II (0.55). A measured value for a camera should replace it.
-const TYPICAL_CAMERA_BASELINE: f32 = 0.4;
+/// cameras whose value nobody told us. It rests on five photos, one per camera, measured on the
+/// scale of our raws: three Sony (0.25 EV each), a Canon EOS R6 Mark II (0.32) and a Nikon Zf
+/// (0.40). A measured value for a camera should replace it.
+const TYPICAL_PROFILE_START: f32 = 0.3;
+
+/// The values in `camera_baseline` (decode/baseline_exposure.rs) are Adobe's, for raws that are
+/// white at 16383. Ours are white where the camera says, at 15360 for both cameras in that list,
+/// which makes the same photo brighter by log2((16383 - 512) / (15360 - 512)).
+const CAMERA_WHITE_EXCESS: f32 = 0.096;
+
+/// The exposure Lightroom starts from under a profile. A DNG states its own, on its own scale.
+fn profile_start(exposure: RawExposure) -> f32 {
+    match (exposure.dng_baseline, exposure.camera_baseline) {
+        (Some(stated), _) => stated,
+        (None, Some(adobe)) => adobe - CAMERA_WHITE_EXCESS,
+        (None, None) => TYPICAL_PROFILE_START,
+    }
+}
 
 pub fn base_look(
     adjustments: &Value,
@@ -436,11 +450,10 @@ pub fn base_look(
     let unmatched = || effective_baseline_exposure(adjustments, as_shot, render.baseline);
     if crate::adjustments::dcp::library::has_profile(adjustments, is_raw, as_shot) {
         // The profile brings its own tone curve, and the exposure Lightroom starts from.
-        let profiled = as_shot
-            .exposure
-            .camera_compensation(render.baseline.compensate_highlight_preservation)
-            + if as_shot.exposure.camera_baseline.is_none() {
-                TYPICAL_CAMERA_BASELINE
+        let exposure = as_shot.exposure;
+        let profiled = profile_start(exposure)
+            + if render.baseline.compensate_highlight_preservation {
+                exposure.highlight_preservation
             } else {
                 0.0
             };
