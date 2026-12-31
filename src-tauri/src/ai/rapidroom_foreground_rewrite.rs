@@ -8,6 +8,7 @@
 //!
 //! RapidRoom's addition: the sampling points ("taps") are done in groups that need at most
 //! [`GROUP_BYTES`] per buffer. All 49 taps of the largest layer at once are three buffers of 784 MB.
+//! And a 1×1 `Conv` over joined tensors (up to 480 MB) becomes a sum of one `Conv` per tensor.
 use super::*;
 
 const VALUE_INFO_TYPE: u32 = 2;
@@ -610,6 +611,135 @@ fn deformable_conv_as_grid_sample(
     regrouped.push(Regrouped {
         initializer: weight,
         shape: [o, c, k],
+        kernel: &[],
+        groups: weights,
+    });
+    Ok(Some(nodes))
+}
+
+/// The number of channels, as far as the layer that made the tensor tells.
+fn channels(graph: &Graph, name: &str) -> Option<i64> {
+    let node = &graph.nodes[*graph.producers.get(name)?];
+    match node.op_type.as_str() {
+        "Relu" | "Resize" => channels(graph, input(node, 0)),
+        "BatchNormalization" | "Conv" => graph.dims(input(node, 1)).ok()?.0.first().copied(),
+        _ => None,
+    }
+}
+
+/// The linear `Resize` a tensor comes from, and the name of its new height and width.
+fn enlargement<'a>(graph: &Graph<'a>, name: &str) -> Result<Option<(&'a Node, &'a str)>> {
+    let Some(resize) = graph.node(name, "Resize") else {
+        return Ok(None);
+    };
+    let linear = matches!(
+        resize.attributes()?.get("mode"),
+        Some(Attribute::String(mode)) if mode == b"linear"
+    );
+    let plain = linear
+        && graph.uses.get(name) == Some(&1)
+        && input(resize, 1).is_empty()
+        && input(resize, 2).is_empty();
+    Ok(graph
+        .node(input(resize, 3), "Concat")
+        .filter(|shape| plain && shape.inputs.len() == 2)
+        .map(|shape| shape.inputs[1].as_str())
+        .filter(|size| graph.values(size).is_ok_and(|size| size.len() == 2))
+        .map(|size| (resize, size)))
+}
+
+/// A 1×1 `Conv` over several joined tensors is the sum of one `Conv` per tensor, without the joined
+/// copy. A tensor that was enlarged first is now enlarged after its `Conv`, when it has fewer
+/// channels: both steps are linear.
+fn joined_conv_as_sum(
+    graph: &Graph,
+    conv: &Node,
+    regrouped: &mut Vec<Regrouped>,
+) -> Result<Option<Vec<Node>>> {
+    let weight_name = input(conv, 1);
+    let (Some(join), Some(&weight)) = (
+        graph.node(input(conv, 0), "Concat"),
+        graph.index.get(weight_name),
+    ) else {
+        return Ok(None);
+    };
+    let [o, total, 1, 1] = graph.initializers[weight].dims[..] else {
+        return Ok(None);
+    };
+    let parts: Option<Vec<i64>> = join
+        .inputs
+        .iter()
+        .map(|part| channels(graph, part))
+        .collect();
+    let Some(parts) = parts.filter(|parts| parts.len() > 1 && parts.iter().sum::<i64>() == total)
+    else {
+        return Ok(None);
+    };
+    let all = |name: &str, value: i64| {
+        let values = conv.ints(name)?;
+        Ok::<_, anyhow::Error>(values.is_none_or(|v| v.iter().all(|&v| v == value)))
+    };
+    if join.int("axis")? != Some(1)
+        || graph.uses.get(input(conv, 0)) != Some(&1)
+        || graph.uses.get(weight_name) != Some(&1)
+        || graph.initializers[weight].data_type != FLOAT
+        || conv.int("group")?.unwrap_or(1) != 1
+        || !all("strides", 1)?
+        || !all("pads", 0)?
+    {
+        return Ok(None);
+    }
+
+    let n = |suffix: &str, part: usize| format!("{}_{suffix}_{part}", conv.outputs[0]);
+    let mut nodes = Vec::new();
+    let mut weights = Vec::with_capacity(parts.len());
+    let mut sum: Option<String> = None;
+    for (i, (part, &channels)) in join.inputs.iter().zip(&parts).enumerate() {
+        let last = i + 1 == parts.len();
+        let weight = match i {
+            0 => weight_name.to_owned(),
+            _ => n("weight", i),
+        };
+        let enlarged = enlargement(graph, part)?;
+        let source = enlarged.map_or(part.as_str(), |(resize, _)| input(resize, 0));
+        let mut inputs = vec![source, &weight];
+        if last && conv.inputs.len() > 2 {
+            inputs.push(input(conv, 2));
+        }
+        let mut result = n("part", i);
+        let kernel = [ints_attribute("kernel_shape", &[1, 1])];
+        nodes.push(op(&result, "Conv", &inputs, &kernel));
+        if let Some((resize, size)) = enlarged {
+            let (kept, shape) = (n("kept_shape", i), n("shape", i));
+            let first_two = [int_attribute("start", 0), int_attribute("end", 2)];
+            nodes.push(op(&kept, "Shape", &[&result], &first_two));
+            let axis = [int_attribute("axis", 0)];
+            nodes.push(op(&shape, "Concat", &[&kept, size], &axis));
+            nodes.push(Node {
+                inputs: vec![result, String::new(), String::new(), shape],
+                outputs: vec![n("enlarged", i)],
+                op_type: resize.op_type.clone(),
+                rest: resize.rest.clone(),
+            });
+            result = n("enlarged", i);
+        }
+        sum = Some(match sum {
+            Some(sum) => {
+                let mut add = op(&n("sum", i), "Add", &[&sum, &result], &[]);
+                if last {
+                    add.outputs = conv.outputs.clone();
+                }
+                nodes.push(add);
+                n("sum", i)
+            }
+            None => result,
+        });
+        weights.push((weight, channels));
+    }
+    regrouped.push(Regrouped {
+        initializer: weight,
+        shape: [o, 1, total],
+        kernel: &[1, 1],
         groups: weights,
     });
     Ok(Some(nodes))
@@ -620,6 +750,8 @@ fn deformable_conv_as_grid_sample(
 struct Regrouped {
     initializer: usize,
     shape: [i64; 3],
+    /// Dimensions that follow, for weights that stay those of a `Conv`.
+    kernel: &'static [i64],
     groups: Vec<(String, i64)>,
 }
 
@@ -640,7 +772,7 @@ impl Regrouped {
                 .copied()
                 .collect();
             first += taps as usize;
-            let dims = vec![o, c * taps];
+            let dims = [&[o, c * taps], self.kernel].concat();
             if group == 0 {
                 initializers[self.initializer].set_floats(dims, &columns);
             } else {
@@ -722,12 +854,15 @@ pub(super) fn rewrite(
         for (i, node) in nodes.iter().enumerate() {
             let replacement = match node.op_type.as_str() {
                 "Concat" => patches_as_transpose(&graph, node),
-                "Conv" => deformable_conv_as_grid_sample(
-                    &graph,
-                    node,
-                    (opset, group_bytes),
-                    &mut regrouped,
-                ),
+                "Conv" => match joined_conv_as_sum(&graph, node, &mut regrouped) {
+                    Ok(None) => deformable_conv_as_grid_sample(
+                        &graph,
+                        node,
+                        (opset, group_bytes),
+                        &mut regrouped,
+                    ),
+                    replacement => replacement,
+                },
                 _ => continue,
             };
             match replacement {

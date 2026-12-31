@@ -310,8 +310,9 @@ fn opens_the_original_when_the_rewrite_is_refused() {
     );
 }
 
-/// The two parts of BiRefNet that `foreground` rewrites, as PyTorch exports them: an image cut into
-/// 2 × 2 patches ("patches"), and a deformable convolution with 3 × 3 taps ("y"). `far` is the
+/// The three parts of BiRefNet that `foreground` rewrites, as PyTorch exports them: an image cut into
+/// 2 × 2 patches ("patches"), and a deformable convolution with 3 × 3 taps ("y"), and a 1 × 1
+/// convolution over two joined maps ("joined"). `far` is the
 /// distance to the far neighbour, 1 in a real one.
 fn foreground_model(far: i64) -> Vec<u8> {
     let (c, h, w, k, out) = (3i64, 6i64, 8i64, 3i64, 4i64);
@@ -440,6 +441,33 @@ fn foreground_model(far: i64) -> Vec<u8> {
     let stride = [kernel(k), ints_attribute("strides", &[k, k])];
     node("y", "Conv", &["laid_out", "weight"], &stride);
 
+    // The end of the model: a half-size map, enlarged and joined with a full-size one.
+    let half = [kernel(1), ints_attribute("strides", &[2, 2])];
+    node("small", "Conv", &["x", "small_weight"], &half);
+    node("small_shape", "Shape", &["small"], &[]);
+    node("small_kept", "Slice", &["small_shape", "i0", "i2"], &[]);
+    let axis_0 = [int_attribute("axis", 0)];
+    node("large_shape", "Concat", &["small_kept", "size"], &axis_0);
+    let linear = [
+        string_attribute("mode", "linear"),
+        string_attribute("coordinate_transformation_mode", "align_corners"),
+    ];
+    let resize = ["small", "", "", "large_shape"];
+    node("large", "Resize", &resize, &linear);
+    node("full", "Conv", &["x", "full_weight"], &conv);
+    node(
+        "both",
+        "Concat",
+        &["large", "full"],
+        &[int_attribute("axis", 1)],
+    );
+    node(
+        "joined",
+        "Conv",
+        &["both", "both_weight", "both_bias"],
+        &conv,
+    );
+
     for (source, axis, outputs) in splits {
         let sizes = if axis == 2 { "halves_w" } else { "halves_h" };
         let split = Node::new(
@@ -501,6 +529,11 @@ fn foreground_model(far: i64) -> Vec<u8> {
         initializer("offset_weight", &[2 * taps, c, 1, 1]),
         initializer("strength_weight", &[taps, c, 1, 1]),
         initializer("weight", &[out, c, k, k]),
+        initializer("small_weight", &[5, c, 1, 1]),
+        initializer("full_weight", &[2, c, 1, 1]),
+        initializer("both_weight", &[3, 7, 1, 1]),
+        initializer("both_bias", &[3]),
+        ints("size", &[h, w]),
         int64("zero", &[], &[0]),
         int64("far", &[], &[far]),
         int64("last_row", &[], &[h + 1]),
@@ -520,7 +553,7 @@ fn foreground_model(far: i64) -> Vec<u8> {
         ints("taps_shape", &[1, c, k, k, h, w]),
         ints("layout_shape", &[1, c, h * k, w * k]),
     ];
-    model_of(&nodes, &initializers, &["y", "patches"], 17)
+    model_of(&nodes, &initializers, &["y", "patches", "joined"], 17)
 }
 
 #[test]
@@ -529,13 +562,14 @@ fn foreground_layers_compute_the_same_result() {
     let before = run_on(&original, [1, 3, 6, 8]);
     assert_eq!(before[0].0, [1, 4, 6, 8]);
     assert_eq!(before[1].0, [1, 12, 3, 4]);
+    assert_eq!(before[2].0, [1, 3, 6, 8]);
     // All nine taps at once, then in groups of 5 + 4 and one by one.
     let tap = 4 * 3 * 6 * 8;
     for (group_bytes, groups) in [(9 * tap, 1), (5 * tap, 2), (1, 9)] {
         let (rewritten, changed) = rewrite_in_groups(&original, true, group_bytes)
             .unwrap()
             .unwrap();
-        assert_eq!(changed, 2);
+        assert_eq!(changed, 3);
         let ops = op_types(&rewritten);
         let count = |op: &str| ops.iter().filter(|name| *name == op).count();
         assert_eq!(count("GridSample"), groups);
@@ -554,9 +588,9 @@ fn foreground_layers_compute_the_same_result() {
 
 #[test]
 fn a_foreground_layer_that_is_not_a_deformable_convolution_stays() {
-    // The far neighbour is two pixels away: no bilinear sampling. The patches still match.
+    // The far neighbour is two pixels away: no bilinear sampling. The other two still match.
     let (rewritten, changed) = rewrite(&foreground_model(2), true).unwrap().unwrap();
-    assert_eq!(changed, 1);
+    assert_eq!(changed, 2);
     let ops = op_types(&rewritten);
     assert!(ops.contains(&"GatherND".to_string()) && !ops.contains(&"GridSample".to_string()));
 }

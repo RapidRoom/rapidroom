@@ -170,7 +170,7 @@ type Shared<T> = Arc<Mutex<T>>;
 
 /// Free memory a model must find before it goes to the graphics card on Linux: what it took at its
 /// peak on an Intel Arc 140V, and about 1 GB for the rest of the app.
-const FOREGROUND_GPU_MEMORY: u64 = 7 << 30;
+const FOREGROUND_GPU_MEMORY: u64 = 5 << 30;
 
 const LAMA_GPU_MEMORY: u64 = 4 << 30;
 
@@ -1027,17 +1027,22 @@ fn webgpu_half_precision(app_handle: &tauri::AppHandle) -> bool {
         )
 }
 
-fn inpainting_gpu(models_dir: &Path) -> Option<GpuProvider> {
+fn inpainting_gpu() -> Option<GpuProvider> {
     if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         Some(GpuProvider::WebGpu)
-    } else if cfg!(target_os = "linux") {
-        (gpu_provider_available()
-            && !gpu_failed(&models_dir.join(LAMA_FP32_FILENAME))
-            && crate::rapidroom::runtime::memory_for_gpu_model(LAMA_GPU_MEMORY))
-        .then_some(GpuProvider::Default)
     } else {
         half_precision_gpu().then_some(GpuProvider::Default)
     }
+}
+
+fn lama_gpu(models_dir: &Path) -> Option<GpuProvider> {
+    if !cfg!(target_os = "linux") {
+        return inpainting_gpu();
+    }
+    (gpu_provider_available()
+        && !gpu_failed(&models_dir.join(LAMA_FP32_FILENAME))
+        && crate::rapidroom::runtime::memory_for_gpu_model(LAMA_GPU_MEMORY))
+    .then_some(GpuProvider::Default)
 }
 
 type ModelPatch = fn() -> ort::Result<Model>;
@@ -1910,7 +1915,7 @@ async fn lama_session(
     }
     let models_dir = get_models_dir(app_handle)?;
     let mut gpu = gpu_acceleration_enabled(app_handle)
-        .then(|| inpainting_gpu(&models_dir))
+        .then(|| lama_gpu(&models_dir))
         .flatten();
     let downloading = ai_init_lock.lock().await;
     if cfg!(target_os = "linux")
