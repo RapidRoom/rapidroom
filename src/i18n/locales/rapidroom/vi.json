@@ -715,6 +715,7 @@
       "comparingValues": "Đang so sánh với các giá trị đã đặt trong RapidRoom…",
       "keepValues": "Giữ các giá trị đã đặt trong RapidRoom",
       "keptNotSent": "Các giá trị được giữ sẽ không gửi đến Lightroom cho đến khi bạn thay đổi chúng ở đây.",
+      "relinkedNotSent": "Các thay đổi bạn thực hiện ở đây với ảnh trong thư mục đã liên kết lại sẽ không được gửi đến Lightroom.",
       "replacesValues": "Các giá trị khác biệt trong RapidRoom sẽ bị thay thế. Thao tác này không thể hoàn tác.",
       "startFromEditsTooltip": "Ảnh chưa chỉnh trong RapidRoom sẽ bắt đầu từ chỉnh sửa của Lightroom, gồm cả cắt, làm thẳng, mặt nạ và cấu hình ống kính. Xóa vết, mặt nạ AI và cấu hình máy ảnh không được chuyển sang.",
       "useValues": "Dùng các giá trị từ {{app}}",

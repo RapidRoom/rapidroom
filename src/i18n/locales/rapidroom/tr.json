@@ -749,6 +749,7 @@
       "comparingValues": "RapidRoom'da ayarlanan değerlerle karşılaştırılıyor…",
       "keepValues": "RapidRoom'da ayarlanan değerleri koru",
       "keptNotSent": "Korunan değerler, burada değiştirilene kadar Lightroom'a gönderilmez.",
+      "relinkedNotSent": "Yeniden bağlanan klasörlerdeki fotoğraflarda burada yaptığınız değişiklikler Lightroom'a gönderilmez.",
       "replacesValues": "RapidRoom'daki farklı değerler değiştirilir. Bu işlem geri alınamaz.",
       "startFromEditsTooltip": "RapidRoom'da henüz düzenlenmemiş fotoğraflar; kırpma, düzleştirme, maskeler ve lens profili dahil Lightroom düzenlemeleriyle başlar. Leke giderme, yapay zekâ maskeleri ve kamera profilleri aktarılmaz.",
       "useValues": "{{app}} değerlerini kullan",

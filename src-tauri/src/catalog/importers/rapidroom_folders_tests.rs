@@ -71,6 +71,11 @@ fn one_choice_finds_the_neighbouring_folders_of_a_windows_catalog() {
     assert_eq!(source.roots[0].path, moved.at("nas/Photos/2023"));
     assert_eq!(source.roots[1].path, moved.at("nas/Photos/2024"));
     assert_eq!(found(&source), [true, true, false, false]);
+    let relinked = to_relink(&source)
+        .iter()
+        .map(|f| f.relinked)
+        .collect::<Vec<_>>();
+    assert_eq!(relinked, [true, true, false, false]);
     assert_eq!(to_relink(&source)[0].catalog_path, FOLDERS[0]);
 
     // A folder next to `Photos` is found there too once it exists, not before.
@@ -187,4 +192,37 @@ fn a_digikam_folder_on_a_missing_drive_can_be_relinked() {
     );
     assert_eq!(source.roots[0].path, here);
     assert_eq!(source.roots[0].name, "Holidays");
+}
+
+#[test]
+#[cfg(unix)]
+fn digikam_folders_with_the_same_name_on_two_missing_drives_are_relinked_one_by_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("digikam4.db");
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE AlbumRoots (id, label, identifier, specificPath);
+            INSERT INTO AlbumRoots VALUES (1, 'Photos', 'volumeid:?uuid=0123-rr1095', '/Pictures');
+            INSERT INTO AlbumRoots VALUES (2, 'Photos', 'volumeid:?uuid=4567-rr1095', '/Pictures');
+            CREATE TABLE Albums (id, albumRoot, relativePath);
+            CREATE TABLE Images (id, album, name, status);",
+        )
+        .unwrap();
+    let mut source = SourceApp::Digikam.read(&path).unwrap();
+    let named = |source: &ImportSource| -> Vec<String> {
+        let folders = to_relink(source).into_iter();
+        folders.map(|folder| folder.catalog_path).collect()
+    };
+    let before = ["Photos (/Pictures)", "Photos (/Pictures) 2"];
+    assert_eq!(named(&source), before);
+
+    let here = dir.path().to_string_lossy().into_owned();
+    relocate(
+        &mut source,
+        &HashMap::from([(before[1].to_string(), here.clone())]),
+    );
+    assert_eq!(source.roots[1].path, here);
+    assert_eq!(source.roots[0].path, before[0]);
+    assert_eq!(found(&source), [false, true]);
 }

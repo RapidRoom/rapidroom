@@ -236,6 +236,7 @@ export default function CatalogImportModal() {
             <CatalogFolders
               disabled={phase === 'starting'}
               folders={(preview?.folders as Array<CatalogFolder> | undefined) ?? []}
+              isLightroomSynced={app === 'lightroom' && keepSynced}
               onRelinked={() => {
                 // The window can have closed or show another catalog while the folder was chosen.
                 if (target && useOrganizeStore.getState().catalogImport === target)

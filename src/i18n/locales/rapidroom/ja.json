@@ -716,6 +716,7 @@
       "comparingValues": "RapidRoom で設定した値と比較しています…",
       "keepValues": "RapidRoom で設定した値を残す",
       "keptNotSent": "残した値は、ここで変更するまで Lightroom に送信されません。",
+      "relinkedNotSent": "再リンクしたフォルダの写真にここで加えた変更は、Lightroom に送信されません。",
       "replacesValues": "RapidRoom の異なる値が置き換えられます。この操作は元に戻せません。",
       "startFromEditsTooltip": "RapidRoom でまだ編集していない写真は、切り抜き、角度補正、マスク、レンズプロファイルを含む Lightroom の編集から始まります。スポット修正、AI マスク、カメラプロファイルは引き継がれません。",
       "useValues": "{{app}} の値を使う",

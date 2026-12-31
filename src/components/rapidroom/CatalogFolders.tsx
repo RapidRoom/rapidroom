@@ -10,18 +10,21 @@ export interface CatalogFolder {
   catalogPath: string;
   path: string;
   found: boolean;
+  relinked: boolean;
   photos: number;
 }
 
 interface CatalogFoldersProps {
   disabled: boolean;
   folders: CatalogFolder[];
+  /** Changes made here go back to Lightroom, but not for relinked folders. */
+  isLightroomSynced: boolean;
   /** The settings hold a new place; the catalog has to be read again. */
   onRelinked(): void;
 }
 
 /** Folders of a catalog that are not here, or somewhere else than it says, such as those of a Windows catalog. */
-export default function CatalogFolders({ disabled, folders, onRelinked }: CatalogFoldersProps) {
+export default function CatalogFolders({ disabled, folders, isLightroomSynced, onRelinked }: CatalogFoldersProps) {
   const { t } = useTranslation();
   if (folders.length === 0) return null;
 
@@ -82,6 +85,11 @@ export default function CatalogFolders({ disabled, folders, onRelinked }: Catalo
           </li>
         ))}
       </ul>
+      {isLightroomSynced && folders.some((folder) => folder.relinked) && (
+        <Text variant={TextVariants.small} className="mt-2">
+          {t('library.importCatalog.relinkedNotSent')}
+        </Text>
+      )}
     </div>
   );
 }

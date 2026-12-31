@@ -35,7 +35,7 @@ const preview = () => {
     images: 12,
     foldersNotFound: path ? 0 : 1,
     warnings: [],
-    folders: [{ catalogPath: 'D:/Photos/', path: path ?? 'D:\\Photos', found: !!path, photos: 12 }],
+    folders: [{ catalogPath: 'D:/Photos/', path: path ?? 'D:\\Photos', found: !!path, relinked: !!path, photos: 12 }],
   };
 };
 
@@ -79,6 +79,21 @@ it('changes nothing when no folder is chosen', async () => {
   await relink();
   expect(savedMappings).toEqual({ 'E:/': '/mnt/e' });
   expect(invoke.mock.calls.filter(([command]) => command === 'import_catalog_preview')).toHaveLength(1);
+});
+
+const NOT_SENT = 'library.importCatalog.relinkedNotSent';
+const syncSwitch = () =>
+  [...document.querySelectorAll('label')]
+    .find((label) => label.textContent?.includes('library.importCatalog.keepSynced'))!
+    .querySelector('input')!;
+
+it('says that changes in a relinked folder do not go back to a synced catalog', async () => {
+  expect(list()!.textContent).not.toContain(NOT_SENT);
+  await relink();
+  expect(list()!.textContent).toContain(NOT_SENT);
+
+  await act(async () => syncSwitch().click());
+  expect(list()!.textContent).not.toContain(NOT_SENT);
 });
 
 const toggles = () =>

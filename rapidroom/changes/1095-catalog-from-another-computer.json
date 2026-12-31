@@ -9,5 +9,5 @@
   "upstream_issues": ["CyberTimon/RapidRAW#2674"],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "Folders that are not found are listed, each with Relink. One answer also finds the neighbouring folders. The answers are shared with the Lightroom import in the album menu and used by Keep in Sync. A catalog that was moved is read, but not linked with Lightroom: ratings keep going to the .xmp files. digiKam folders on a missing drive are offered too."
+  "notes": "Folders that are not found are listed, each with Relink. One answer also finds the neighbouring folders. The answers are shared with the Lightroom import in the album menu and used by Keep in Sync. A catalog that was moved is read, but not linked with Lightroom: ratings keep going to the .xmp files, and the window says so. digiKam folders on a missing drive are offered too."
 }

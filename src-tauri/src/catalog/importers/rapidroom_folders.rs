@@ -14,6 +14,8 @@ pub struct CatalogFolder {
     pub catalog_path: String,
     pub path: String,
     pub found: bool,
+    /// Changes made here don't go back to the other app.
+    pub relinked: bool,
     pub photos: usize,
 }
 
@@ -111,6 +113,7 @@ pub(super) fn to_relink(source: &ImportSource) -> Vec<CatalogFolder> {
             catalog_path: catalog_path(source, &root.key, &root.path).to_string(),
             path: root.path.clone(),
             found: Path::new(&root.path).is_dir(),
+            relinked: source.relinked.contains(&root.key),
             photos: photos.get(root.key.as_str()).copied().unwrap_or_default(),
         })
         .filter(|folder| !folder.found || native_path(&folder.catalog_path) != folder.path)

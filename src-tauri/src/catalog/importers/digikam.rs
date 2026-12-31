@@ -339,6 +339,7 @@ pub(crate) fn read_database(conn: &Connection) -> Result<ImportSource, String> {
     };
 
     let root_cols = table_columns(conn, "AlbumRoots");
+    let mut shown = HashSet::new();
     query_rows(
         conn,
         &format!(
@@ -354,7 +355,12 @@ pub(crate) fn read_database(conn: &Connection) -> Result<ImportSource, String> {
             let name =
                 label.unwrap_or_else(|| last_component(found.as_deref().unwrap_or(&specific)));
             // On a drive that is not here: the import window asks for it by this name.
-            let path = found.unwrap_or_else(|| format!("{name} ({specific})"));
+            let mut missing = format!("{name} ({specific})");
+            if !shown.insert(missing.clone()) {
+                // Two drives with the same name and folder each get their own answer.
+                missing = format!("{missing} {key}");
+            }
+            let path = found.unwrap_or(missing);
             source.roots.push(SourceRoot { key, path, name });
             Ok(())
         },
