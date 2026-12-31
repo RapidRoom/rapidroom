@@ -159,7 +159,7 @@ pub fn mime_type_for_extension(extension: &str) -> &'static str {
     }
 }
 
-fn jxl_color_encoding(space: OutputColorSpace) -> ColorEncoding {
+pub(super) fn jxl_color_encoding(space: OutputColorSpace) -> ColorEncoding {
     let rgb = space.rgb();
     let xy = |point: glam::DVec2| CIExy {
         x: point.x,
@@ -253,7 +253,12 @@ pub fn encode_image_to_bytes(
             return encode_hdr_jxl(image, jpeg_quality);
         }
         "jxl" if export_settings.jxl_bit_depth == JxlBitDepth::Sixteen => {
-            return crate::export::rapidroom_jxl::encode_16_bit(image, jpeg_quality, color_space);
+            return crate::export::rapidroom_jxl::encode_16_bit(
+                image,
+                jpeg_quality,
+                color_space,
+                jxl_color_encoding(color_space),
+            );
         }
         "jxl" => {
             let (width, height) = image.dimensions();

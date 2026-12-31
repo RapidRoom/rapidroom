@@ -1,11 +1,13 @@
 //! 16-bit JPEG XL export. The 8-bit path stays in `encode.rs`.
 
-use crate::render::color_space::OutputColorSpace;
+use crate::render::color_space::{OutputColorSpace, SRGB, xyz_to_chromaticity};
 use image::{DynamicImage, GenericImageView};
 use jxl_encoder::api::{EncoderMode, calibrated_jxl_quality, quality_to_distance};
 use jxl_encoder::effort::EffortProfile;
 use jxl_encoder::vardct::VarDctEncoder;
-use jxl_encoder::{ImageMetadata, LosslessConfig, LossyConfig, PixelLayout};
+use jxl_encoder::{
+    CIExy, ColorEncoding, CustomPrimaries, ImageMetadata, LosslessConfig, LossyConfig, PixelLayout,
+};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -41,11 +43,12 @@ impl From<JxlBitDepth> for u8 {
 }
 
 /// Encodes `image`, already in `space`, with 16 bits per colour sample.
-/// Quality 100 is lossless.
+/// Quality 100 is lossless. `color_encoding` describes `space` for lossy files.
 pub(super) fn encode_16_bit(
     image: &DynamicImage,
     quality: u8,
     space: OutputColorSpace,
+    color_encoding: ColorEncoding,
 ) -> Result<Vec<u8>, String> {
     let (width, height) = image.dimensions();
     let has_alpha = image.color().has_alpha();
@@ -76,8 +79,9 @@ pub(super) fn encode_16_bit(
             .map_err(|e| format!("Failed to encode lossy JXL: {}", e));
     }
 
+    // Linear light in the output's own primaries: the encoder converts from the
+    // ones it is told to sRGB itself.
     let channels = if has_alpha { 4 } else { 3 };
-    let matrix = space.srgb_matrix();
     let curve = space.curve();
     let decoded: Vec<f32> = (0..=u16::MAX)
         .map(|value| curve.decode(f32::from(value) / f32::from(u16::MAX)))
@@ -87,8 +91,7 @@ pub(super) fn encode_16_bit(
         .par_chunks_exact_mut(3)
         .zip(samples.par_chunks_exact(channels))
         .for_each(|(linear, pixel)| {
-            let rgb = [0, 1, 2].map(|i| decoded[usize::from(pixel[i])]);
-            linear.copy_from_slice(&(matrix * glam::Vec3::from_array(rgb)).to_array());
+            linear.copy_from_slice(&[0, 1, 2].map(|i| decoded[usize::from(pixel[i])]));
         });
     // The lossy format keeps 8 bits of transparency.
     let alpha: Option<Vec<u8>> = has_alpha.then(|| {
@@ -103,25 +106,45 @@ pub(super) fn encode_16_bit(
         &linear,
         alpha.as_deref(),
         distance,
-        space.icc_profile(),
+        under_d65(space, color_encoding),
         true,
     )
+}
+
+/// `declared`, with primaries the encoder converts from correctly: it takes custom
+/// primaries to have a D65 white. ProPhoto's white is D50, so its primaries are
+/// declared as they look under D65. The samples stay the same numbers.
+fn under_d65(space: OutputColorSpace, declared: ColorEncoding) -> ColorEncoding {
+    if space.rgb().white == SRGB.white {
+        return declared;
+    }
+    let to_xyz = SRGB.to_xyz() * space.rgb().to(SRGB);
+    let xy = |point: glam::DVec2| CIExy {
+        x: point.x,
+        y: point.y,
+    };
+    let primary = |i| xy(xyz_to_chromaticity(to_xyz.col(i)));
+    ColorEncoding {
+        custom_white_point: Some(xy(SRGB.white)),
+        custom_primaries: Some(CustomPrimaries {
+            red: primary(0),
+            green: primary(1),
+            blue: primary(2),
+        }),
+        ..declared
+    }
 }
 
 /// What `LossyConfig` does with linear input, except that the file can say it
 /// holds 16 bits: the public API writes "8 bit" for any float input, and a
 /// reader would then hand out 8-bit pixels. A test pins the two to the same
 /// bytes when the depth is 8.
-///
-/// The floats are linear sRGB, so no colour encoding is declared: the encoder
-/// would take them to be in it and convert them to sRGB primaries a second time,
-/// which changes the colours. The profile says which space the picture is in.
 fn encode_wide_gamut(
     (width, height): (u32, u32),
     linear: &[f32],
     alpha: Option<&[u8]>,
     distance: f32,
-    icc: &[u8],
+    color_encoding: ColorEncoding,
     sixteen_bit: bool,
 ) -> Result<Vec<u8>, String> {
     let profile = EffortProfile::lossy(7, EncoderMode::Reference);
@@ -138,7 +161,7 @@ fn encode_wide_gamut(
     encoder.enable_patches = profile.patches;
     encoder.profile = profile;
     encoder.bit_depth_16 = sixteen_bit;
-    encoder.icc_profile = Some(icc.to_vec());
+    encoder.color_encoding = Some(color_encoding);
     encoder
         .encode(width as usize, height as usize, linear, alpha)
         .map(|output| output.data)

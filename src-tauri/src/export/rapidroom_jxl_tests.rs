@@ -167,11 +167,6 @@ fn lossy_wide_gamut_16_bit_keeps_the_colours_of_the_source() {
             matches!(decode(&jxl), DynamicImage::ImageRgb16(_)),
             "{space:?}"
         );
-        assert_eq!(
-            stored_icc(&jxl).as_deref(),
-            Some(space.icc_profile()),
-            "{space:?}"
-        );
         let error = mean_difference(&decode_linear(&jxl), &gradient_in_linear_srgb(space));
         assert!(error < 0.006, "{space:?}: mean linear error {error}");
     }
@@ -181,21 +176,18 @@ fn lossy_wide_gamut_16_bit_keeps_the_colours_of_the_source() {
 fn the_wide_gamut_encoder_matches_the_public_api_at_8_bits() {
     let image = gradient().to_rgb8();
     for space in WIDE {
-        let to_linear = space.linear_srgb_decoder();
-        let linear: Vec<f32> = image.pixels().flat_map(|p| to_linear(p.0)).collect();
+        let curve = space.curve();
+        let linear: Vec<f32> = image
+            .iter()
+            .map(|&v| curve.decode(f32::from(v) / 255.0))
+            .collect();
+        let color = under_d65(space, crate::export::encode::jxl_color_encoding(space));
         for distance in [0.3f32, 2.0] {
-            let ours = encode_wide_gamut(
-                (96, 64),
-                &linear,
-                None,
-                distance,
-                space.icc_profile(),
-                false,
-            )
-            .unwrap();
+            let ours =
+                encode_wide_gamut((96, 64), &linear, None, distance, color.clone(), false).unwrap();
             let public = LossyConfig::new(distance)
                 .encode_request(96, 64, PixelLayout::RgbLinearF32)
-                .with_metadata(&ImageMetadata::new().with_icc_profile(space.icc_profile()))
+                .with_color_encoding(color.clone())
                 .encode(bytemuck::cast_slice(&linear))
                 .unwrap();
             assert!(ours == public, "{space:?} at distance {distance}");
