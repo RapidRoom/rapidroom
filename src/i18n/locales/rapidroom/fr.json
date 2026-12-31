@@ -606,6 +606,11 @@
     "keywordPhotosSkipped": "Photos qui ont encore l'ancien mot-clé « {{name}} » : {{photos}}. Elles n'ont pas pu être modifiées, ou leur lecteur n'est pas connecté. L'ancien mot-clé conserve ses paramètres. Connectez le lecteur, puis fusionnez l'ancien mot-clé avec le nouveau, ou supprimez-le.",
     "keywordUndoSkipped": "Photos non modifiées par l'annulation pour le mot-clé « {{name}} » : {{photos}}. Elles n'ont pas pu être modifiées, ou leur lecteur n'est pas connecté.",
     "aiTaggingFolderUnreadable": "L’étiquetage IA n’a pas pu lire un dossier : {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "A une localisation"
+      }
+    },
     "thumbnailCacheFailed": "Impossible d’enregistrer les miniatures : {{error}}",
     "settingsSaveFailed": "Impossible d’enregistrer les réglages : {{error}}",
     "changedCopiesStay": "Modifié après la copie, donc conservé : {{names}}",
@@ -643,6 +648,12 @@
     "filters": {
       "flag": {
         "unflagged": "Sans marquage"
+      },
+      "location": {
+        "any": "Toutes",
+        "title": "Localisation",
+        "with": "Avec localisation",
+        "without": "Sans localisation"
       },
       "rating": {
         "fourOnly": "4 uniquement",

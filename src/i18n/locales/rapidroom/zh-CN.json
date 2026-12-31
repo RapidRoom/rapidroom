@@ -566,6 +566,11 @@
     "keywordPhotosSkipped": "仍带有旧关键字“{{name}}”的照片：{{photos}} 张。这些照片无法更改，或其所在驱动器未连接。旧关键字保留原有设置。请连接驱动器，然后将旧关键字合并到新关键字中，或将其删除。",
     "keywordUndoSkipped": "撤销关键字“{{name}}”的操作时未更改的照片：{{photos}} 张。这些照片无法更改，或其所在驱动器未连接。",
     "aiTaggingFolderUnreadable": "AI 标签无法读取某个文件夹：{{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "有位置信息"
+      }
+    },
     "thumbnailCacheFailed": "无法保存缩略图：{{error}}",
     "settingsSaveFailed": "无法保存设置：{{error}}",
     "changedCopiesStay": "复制后已更改，因此保留：{{names}}",
@@ -603,6 +608,12 @@
     "filters": {
       "flag": {
         "unflagged": "未标记"
+      },
+      "location": {
+        "any": "全部",
+        "title": "位置",
+        "with": "有位置",
+        "without": "无位置"
       },
       "rating": {
         "fourOnly": "仅 4 星",

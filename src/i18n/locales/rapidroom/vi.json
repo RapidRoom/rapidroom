@@ -580,6 +580,11 @@
     "keywordPhotosSkipped": "Các ảnh vẫn còn từ khóa cũ “{{name}}”: {{photos}}. Không thể thay đổi chúng, hoặc ổ đĩa chứa chúng chưa được kết nối. Từ khóa cũ vẫn giữ thiết lập của nó. Hãy kết nối ổ đĩa, rồi gộp từ khóa cũ vào từ khóa mới, hoặc xoá nó.",
     "keywordUndoSkipped": "Các ảnh không được thay đổi khi hoàn tác cho từ khóa “{{name}}”: {{photos}}. Không thể thay đổi chúng, hoặc ổ đĩa chứa chúng chưa được kết nối.",
     "aiTaggingFolderUnreadable": "Gắn thẻ bằng AI không đọc được một thư mục: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Có vị trí"
+      }
+    },
     "thumbnailCacheFailed": "Không thể lưu ảnh nhỏ: {{error}}",
     "settingsSaveFailed": "Không thể lưu cài đặt: {{error}}",
     "changedCopiesStay": "Đã thay đổi sau khi sao chép nên được giữ lại: {{names}}",
@@ -617,6 +622,12 @@
     "filters": {
       "flag": {
         "unflagged": "Chưa đánh dấu"
+      },
+      "location": {
+        "any": "Tất cả",
+        "title": "Vị trí",
+        "with": "Có vị trí",
+        "without": "Không có vị trí"
       },
       "rating": {
         "fourOnly": "Chỉ 4 sao",

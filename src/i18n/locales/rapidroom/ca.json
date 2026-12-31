@@ -602,6 +602,11 @@
     "keywordPhotosSkipped": "Fotos que encara tenen la paraula clau antiga «{{name}}»: {{photos}}. No s'han pogut canviar, o la seva unitat no està connectada. La paraula clau antiga conserva la seva configuració. Connecteu la unitat i després fusioneu la paraula clau antiga amb la nova, o elimineu-la.",
     "keywordUndoSkipped": "Fotos que el desfer de la paraula clau «{{name}}» no ha canviat: {{photos}}. No s'han pogut canviar, o la seva unitat no està connectada.",
     "aiTaggingFolderUnreadable": "L’etiquetatge amb IA no ha pogut llegir una carpeta: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Té ubicació"
+      }
+    },
     "thumbnailCacheFailed": "No es poden desar les miniatures: {{error}}",
     "settingsSaveFailed": "No es poden desar els paràmetres: {{error}}",
     "changedCopiesStay": "S'ha modificat després de copiar-ho, per això es queda: {{names}}",
@@ -639,6 +644,12 @@
     "filters": {
       "flag": {
         "unflagged": "Sense marca"
+      },
+      "location": {
+        "any": "Totes",
+        "title": "Ubicació",
+        "with": "Amb ubicació",
+        "without": "Sense ubicació"
       },
       "rating": {
         "all": "Totes",

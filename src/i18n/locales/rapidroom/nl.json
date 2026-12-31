@@ -604,6 +604,11 @@
     "keywordPhotosSkipped": "Foto's die nog het oude trefwoord ‘{{name}}’ hebben: {{photos}}. Ze konden niet worden gewijzigd, of hun schijf is niet aangesloten. Het oude trefwoord behoudt zijn instellingen. Sluit de schijf aan en voeg dan het oude trefwoord samen met het nieuwe, of verwijder het.",
     "keywordUndoSkipped": "Foto's die niet zijn gewijzigd bij het ongedaan maken voor het trefwoord ‘{{name}}’: {{photos}}. Ze konden niet worden gewijzigd, of hun schijf is niet aangesloten.",
     "aiTaggingFolderUnreadable": "AI-tagging kon een map niet lezen: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Heeft locatie"
+      }
+    },
     "thumbnailCacheFailed": "Miniaturen kunnen niet worden opgeslagen: {{error}}",
     "settingsSaveFailed": "Instellingen kunnen niet worden opgeslagen: {{error}}",
     "changedCopiesStay": "Gewijzigd na het kopiëren, dus blijft staan: {{names}}",
@@ -641,6 +646,12 @@
     "filters": {
       "flag": {
         "unflagged": "Niet gemarkeerd"
+      },
+      "location": {
+        "any": "Alle",
+        "title": "Locatie",
+        "with": "Met locatie",
+        "without": "Zonder locatie"
       },
       "sharpness": {
         "title": "Filteren op scherpte",

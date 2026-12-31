@@ -63,6 +63,8 @@ pub struct SidecarFacts {
     pub ai_adjustments: Option<String>,
     pub city: String,
     pub country: String,
+    /// What the sidecars say about the location; `None` leaves it to the file.
+    pub gps_own: Option<bool>,
 }
 
 impl SidecarFacts {
@@ -105,6 +107,7 @@ impl SidecarFacts {
             caption: meta.caption.clone(),
             city: location.map(|l| l.city.clone()).unwrap_or_default(),
             country: location.map(|l| l.country.clone()).unwrap_or_default(),
+            gps_own: crate::metadata::rapidroom_location::own_answer(meta),
             ..self.clone()
         }
     }
@@ -410,8 +413,8 @@ fn update_dir_counts(conn: &Connection, dir_id: i64) -> rusqlite::Result<()> {
 const IMAGE_COLUMNS: &str = "f.file_id, f.name, f.size, f.mtime, f.cloud, f.kind,
   i.copy_tag, i.sidecar_size, i.sidecar_mtime, i.rating, i.flag, i.label, i.keywords,
   i.from_ai, i.title, i.caption, i.edited, i.edited_at, i.city, i.country, i.ai_adjustments, i.pending, i.thumb_key,
-  i.rapidroom_stack, i.rapidroom_capture_time_override";
-const IMAGE_COLUMN_COUNT: usize = 25;
+  i.rapidroom_stack, i.rapidroom_capture_time_override, i.gps_own";
+const IMAGE_COLUMN_COUNT: usize = 26;
 const IMAGE_FROM: &str = "FROM files f JOIN images i ON i.file_id = f.file_id";
 
 fn read_image(
@@ -437,6 +440,7 @@ fn read_image(
             .as_deref()
             .and_then(|stack| serde_json::from_str(stack).ok()),
         capture_time_override: row.get(24)?,
+        gps_own: row.get(25)?,
     };
     let image = ImageRow {
         copy_tag: row.get(6)?,
@@ -611,9 +615,9 @@ fn insert_image(
     conn.prepare_cached(
         "INSERT INTO images (file_id, copy_tag, kind, is_raw, ext, rating, flag, label, title, caption,
            keywords, from_ai, edited, edited_at, city, country, sidecar_size, sidecar_mtime, added_at,
-           ai_adjustments, pending, thumb_key, rapidroom_stack, rapidroom_capture_time_override)
+           ai_adjustments, pending, thumb_key, rapidroom_stack, rapidroom_capture_time_override, gps_own)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19,
-           ?20, ?21, ?22, ?23, ?24)",
+           ?20, ?21, ?22, ?23, ?24, ?25)",
     )?
     .execute(params![
         file_id,
@@ -640,6 +644,7 @@ fn insert_image(
         image.thumb_key,
         facts.stack.as_ref().and_then(|stack| serde_json::to_string(stack).ok()),
         facts.capture_time_override,
+        facts.gps_own,
     ])?;
     let rowid = conn.last_insert_rowid();
     let copied: Vec<String> = EXIF_COLUMNS
@@ -663,7 +668,8 @@ fn update_image(conn: &Connection, file_id: i64, image: &ImageRow) -> rusqlite::
         "UPDATE images SET rating = ?3, flag = ?4, label = ?5, title = ?6, caption = ?7, keywords = ?8,
            from_ai = ?9, edited = ?10, edited_at = ?11, city = ?12, country = ?13,
            sidecar_size = ?14, sidecar_mtime = ?15, ai_adjustments = ?16, pending = ?17,
-           thumb_key = ?18, rapidroom_stack = ?19, rapidroom_capture_time_override = ?20
+           thumb_key = ?18, rapidroom_stack = ?19, rapidroom_capture_time_override = ?20,
+           gps_own = ?21
          WHERE file_id = ?1 AND copy_tag = ?2",
     )?
     .execute(params![
@@ -687,6 +693,7 @@ fn update_image(conn: &Connection, file_id: i64, image: &ImageRow) -> rusqlite::
         image.thumb_key,
         facts.stack.as_ref().and_then(|stack| serde_json::to_string(stack).ok()),
         facts.capture_time_override,
+        facts.gps_own,
     ])?;
     Ok(())
 }
@@ -718,7 +725,7 @@ fn update_file_stamp(
     if content_changed {
         conn.prepare_cached(
             "UPDATE files SET size = ?2, mtime = ?3, cloud = ?4, kind = ?5, fp = NULL, fp_weak = 0,
-               exif = NULL, exif_state = 0 WHERE file_id = ?1",
+               exif = NULL, exif_state = 0, has_gps = NULL WHERE file_id = ?1",
         )?
         .execute(params![
             file_id,
@@ -1131,11 +1138,14 @@ pub fn store_exif(
     exif: &HashMap<String, String>,
     columns: &ExifColumns,
 ) -> rusqlite::Result<()> {
-    conn.prepare_cached("UPDATE files SET exif = ?2, exif_state = 1 WHERE file_id = ?1")?
-        .execute(params![
-            file_id,
-            serde_json::to_string(exif).unwrap_or_default()
-        ])?;
+    conn.prepare_cached(
+        "UPDATE files SET exif = ?2, exif_state = 1, has_gps = ?3 WHERE file_id = ?1",
+    )?
+    .execute(params![
+        file_id,
+        serde_json::to_string(exif).unwrap_or_default(),
+        crate::metadata::rapidroom_location::exif_gps(exif).is_some()
+    ])?;
     let raw = raw_file(conn, file_id)?;
     conn.prepare_cached(&format!(
         "UPDATE images SET ({}) = (?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
@@ -1281,8 +1291,10 @@ pub fn store_scan(conn: &Connection, result: &ScanResult) -> rusqlite::Result<()
         return Ok(());
     }
     if result.exif.is_empty() {
-        conn.prepare_cached("UPDATE files SET exif = NULL, exif_state = 2 WHERE file_id = ?1")?
-            .execute([result.file_id])?;
+        conn.prepare_cached(
+            "UPDATE files SET exif = NULL, exif_state = 2, has_gps = NULL WHERE file_id = ?1",
+        )?
+        .execute([result.file_id])?;
     } else {
         store_exif(conn, result.file_id, &result.exif, &result.columns)?;
     }

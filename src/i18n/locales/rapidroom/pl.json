@@ -614,6 +614,11 @@
     "keywordPhotosSkipped": "Zdjęcia, które nadal mają stare słowo kluczowe „{{name}}”: {{photos}}. Nie można było ich zmienić albo ich dysk nie jest podłączony. Stare słowo kluczowe zachowuje swoje ustawienia. Podłącz dysk, a następnie scal stare słowo kluczowe z nowym albo je usuń.",
     "keywordUndoSkipped": "Zdjęcia niezmienione przy cofaniu dla słowa kluczowego „{{name}}”: {{photos}}. Nie można było ich zmienić albo ich dysk nie jest podłączony.",
     "aiTaggingFolderUnreadable": "Tagowanie AI nie mogło odczytać folderu: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Ma lokalizację"
+      }
+    },
     "thumbnailCacheFailed": "Nie można zapisać miniatur: {{error}}",
     "settingsSaveFailed": "Nie można zapisać ustawień: {{error}}",
     "changedCopiesStay": "Zmieniono po skopiowaniu, więc pozostaje: {{names}}",
@@ -651,6 +656,12 @@
     "filters": {
       "flag": {
         "unflagged": "Bez oznaczenia"
+      },
+      "location": {
+        "any": "Wszystkie",
+        "title": "Lokalizacja",
+        "with": "Z lokalizacją",
+        "without": "Bez lokalizacji"
       },
       "rating": {
         "all": "Wszystkie",
