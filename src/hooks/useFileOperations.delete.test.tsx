@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke, mockCommand, resetTauriMock } from '../test/tauriMock';
 import { Invokes } from '../types/invokes';
 import type { ImageFile } from '../types/library';
+import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { JobKind } from '../store/useProcessStore';
 import { useUIStore } from '../store/useUIStore';
@@ -65,15 +66,15 @@ afterEach(async () => {
   container = undefined;
 });
 
-function mountFileOps() {
+function mountFileOps(handleImageSelect = vi.fn(), sortedImageList: ImageFile[] = []) {
   let fileOps!: ReturnType<typeof useFileOperations>;
   function Harness() {
     fileOps = useFileOperations(
       vi.fn(async () => {}),
       vi.fn(async () => {}),
+      handleImageSelect,
       vi.fn(),
-      vi.fn(),
-      [],
+      sortedImageList,
     );
     return null;
   }
@@ -153,6 +154,42 @@ describe('delete falls back to a permanent delete only after a yes (#645)', () =
 
     expect(useUIStore.getState().confirmModalState.isOpen).toBe(false);
     expect(permanentCalls()).toHaveLength(0);
+  });
+});
+
+describe('Delete + Associated while a newer refresh of the folder runs (#1090)', () => {
+  const trashed = { trashed: 2, notTrashed: [], unfinishedRequests: [], trashError: null, network: false };
+  const image = (path: string) => ({ path, modified: 0, is_edited: false, tags: null }) as unknown as ImageFile;
+  // The refresh after the delete left the list as it was, with the deleted files in it.
+  const listed = ['/p/1.ARW', '/p/1.JPG', '/p/2.ARW'].map(image);
+
+  beforeEach(() => {
+    mockCommand('delete_files_with_associated', () => trashed);
+    useLibraryStore.setState({ imageList: listed, multiSelectedPaths: ['/p/1.ARW'], libraryActivePath: '/p/1.ARW' });
+  });
+
+  afterEach(() => {
+    useEditorStore.setState({ selectedImage: null });
+    useUIStore.setState({ activeView: 'library' });
+  });
+
+  it('opens the next photo in the Editor, not the deleted JPEG', async () => {
+    useEditorStore.setState({ selectedImage: { path: '/p/1.ARW', isReady: true } as never });
+    useUIStore.setState({ activeView: 'editor' });
+    const select = vi.fn();
+    const getFileOps = mountFileOps(select, listed);
+
+    await act(async () => getFileOps().executeDelete(['/p/1.ARW'], { includeAssociated: true }));
+
+    expect(select.mock.calls).toEqual([['/p/2.ARW']]);
+  });
+
+  it('selects the next photo in the library', async () => {
+    const getFileOps = mountFileOps(vi.fn(), listed);
+
+    await act(async () => getFileOps().executeDelete(['/p/1.ARW'], { includeAssociated: true }));
+
+    expect(useLibraryStore.getState().multiSelectedPaths).toEqual(['/p/2.ARW']);
   });
 });
 
