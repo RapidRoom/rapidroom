@@ -327,6 +327,7 @@ fn an_import_turns_off_the_default_camera_match() {
 fn a_photo_that_2_8_saved_with_its_defaults_takes_the_lightroom_edit() {
     use crate::adjustments::develop_defaults::{DevelopDefaultsSettings, with_preset_settings};
     let settings = DevelopDefaultsSettings {
+        preset_id: Some("test".to_string()),
         auto_lens_correction: true,
         ..DevelopDefaultsSettings::default()
     };
