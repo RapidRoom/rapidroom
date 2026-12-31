@@ -222,6 +222,7 @@ export interface AppSettings {
   targetAlbumId?: string | null;
   exifOverlay?: ExifOverlay;
   shootingInfoVisibility?: 'always' | 'hover' | 'off';
+  exifOverlayDate?: boolean;
   language?: string;
   fontFamily?: string;
   folderTreeSort?: FolderTreeSort;

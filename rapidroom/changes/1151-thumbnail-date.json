@@ -1,0 +1,13 @@
+{
+  "id": "thumbnail-date-1151",
+  "title": "The metadata on the thumbnails can include the capture date",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": ["CyberTimon/RapidRAW#2594"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "View options, Show Metadata: a Date Taken switch, off by default. The date is short, in the format of the system language, and follows a corrected capture time."
+}

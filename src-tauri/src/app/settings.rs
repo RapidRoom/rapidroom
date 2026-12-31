@@ -951,6 +951,9 @@ pub struct AppSettings {
     pub exif_overlay: Option<String>,
     #[serde(default)]
     pub shooting_info_visibility: Option<String>,
+    /// Adds the capture date to the metadata on the thumbnails.
+    #[serde(default)]
+    pub exif_overlay_date: Option<bool>,
     #[serde(default)]
     pub language: Option<String>,
     #[serde(default)]
@@ -1258,6 +1261,7 @@ impl Default for AppSettings {
             shooting_info_visibility: Some("always".to_string()),
             language: Some("en".to_string()),
             folder_tree_sort: Some(FolderTreeSort::default()),
+            exif_overlay_date: Some(false),
             lightroom_path_mappings: Some(HashMap::new()),
             library_display_mode: Some("grid".to_string()),
             culling_slots: Some(6),

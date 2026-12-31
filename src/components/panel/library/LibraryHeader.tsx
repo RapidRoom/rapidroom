@@ -751,6 +751,17 @@ export function ViewOptionsDropdown({
               value={appSettings?.exifOverlay || ExifOverlay.Off}
               onChange={(val) => handleSettingsChange({ ...appSettings!, exifOverlay: val })}
             />
+            {(appSettings?.exifOverlay || ExifOverlay.Off) !== ExifOverlay.Off && (
+              <div className="pt-2 px-1">
+                <Switch
+                  checked={appSettings?.exifOverlayDate ?? false}
+                  id="exif-overlay-date-toggle"
+                  label={t('library.sort.dateTaken')}
+                  onChange={(checked) => handleSettingsChange({ ...appSettings!, exifOverlayDate: checked })}
+                  trackClassName="bg-surface"
+                />
+              </div>
+            )}
           </ViewOptionSection>
         </div>
 
