@@ -749,7 +749,8 @@
         "photosGone": "{{action}}: nuotraukos buvo perkeltos arba ištrintos",
         "stuck": "Dabar negalima atšaukti: {{action}}",
         "skip": "Praleisti šį žingsnį",
-        "forget": "Išvalyti atšaukimo žingsnius"
+        "forget": "Išvalyti atšaukimo žingsnius",
+        "tooLate": "Anuliuoti nepavyko, nes ankstesnis veiksmas truko per ilgai. Jei vis dar norite anuliuoti, paspauskite klavišą dar kartą."
       }
     },
     "renameSteps": {
@@ -763,7 +764,8 @@
       "rename_many": "Pervadinti {{count}} nuotraukos",
       "rename_one": "Pervadinti {{count}} nuotrauką",
       "rename_other": "Pervadinti {{count}} nuotraukų",
-      "taken": "Palikta nepakeista, nes pavadinimas užimtas: {{names}}"
+      "taken": "Palikta nepakeista, nes pavadinimas užimtas: {{names}}",
+      "stillRunning": "Dar vykdomas kitas pervadinimas, perkėlimas arba šalinimas. Bandykite dar kartą, kai jis baigsis"
     }
   },
   "modals": {

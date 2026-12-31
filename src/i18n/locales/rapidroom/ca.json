@@ -784,7 +784,8 @@
         "photosGone": "{{action}}: les fotos s’han mogut o suprimit",
         "stuck": "Ara no es pot desfer: {{action}}",
         "skip": "Omet aquest pas",
-        "forget": "Esborra els passos per desfer"
+        "forget": "Esborra els passos per desfer",
+        "tooLate": "No s’ha desfet res perquè l’acció anterior ha trigat massa. Torna a prémer la tecla si encara ho vols."
       }
     },
     "renameSteps": {
@@ -796,7 +797,8 @@
       "rename_many": "Canvia el nom de {{count}} fotos",
       "rename_one": "Canvia el nom de {{count}} foto",
       "rename_other": "Canvia el nom de {{count}} fotos",
-      "taken": "Es deixa com està perquè el nom ja s'utilitza: {{names}}"
+      "taken": "Es deixa com està perquè el nom ja s'utilitza: {{names}}",
+      "stillRunning": "Encara hi ha un altre canvi de nom, trasllat o eliminació en curs. Torna-ho a provar quan acabi"
     }
   },
   "lightroomWorkspace": {

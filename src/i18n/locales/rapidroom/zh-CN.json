@@ -715,7 +715,8 @@
         "photosGone": "{{action}}：照片已被移动或删除",
         "stuck": "目前无法撤销：{{action}}",
         "skip": "跳过此步骤",
-        "forget": "清除撤销步骤"
+        "forget": "清除撤销步骤",
+        "tooLate": "由于前一个操作耗时过长，未执行撤销。如果仍要撤销，请再按一次按键。"
       }
     },
     "renameSteps": {
@@ -723,7 +724,8 @@
       "gone": "已不存在：{{names}}",
       "moveByDate_other": "将 {{count}} 张照片移到日期文件夹",
       "rename_other": "重命名 {{count}} 张照片",
-      "taken": "名称已被占用，因此保持不变：{{names}}"
+      "taken": "名称已被占用，因此保持不变：{{names}}",
+      "stillRunning": "另一个重命名、移动或删除操作仍在进行。请在完成后重试"
     }
   },
   "lightroomWorkspace": {

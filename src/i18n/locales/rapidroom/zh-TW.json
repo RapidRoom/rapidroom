@@ -715,7 +715,8 @@
         "photosGone": "{{action}}：照片已被移動或刪除",
         "stuck": "目前無法復原：{{action}}",
         "skip": "略過此步驟",
-        "forget": "清除復原步驟"
+        "forget": "清除復原步驟",
+        "tooLate": "由於前一個動作耗時過久，未執行復原。如果仍要復原，請再按一次按鍵。"
       }
     },
     "renameSteps": {
@@ -723,7 +724,8 @@
       "gone": "已不存在：{{names}}",
       "moveByDate_other": "將 {{count}} 張照片移到日期資料夾",
       "rename_other": "重新命名 {{count}} 張照片",
-      "taken": "名稱已被使用，因此保持不變：{{names}}"
+      "taken": "名稱已被使用，因此保持不變：{{names}}",
+      "stillRunning": "另一個重新命名、移動或刪除動作仍在進行。請在完成後再試一次"
     }
   },
   "lightroomWorkspace": {

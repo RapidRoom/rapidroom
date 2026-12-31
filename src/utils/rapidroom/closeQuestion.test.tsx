@@ -6,15 +6,22 @@ import '../../i18n';
 import ConfirmModal from '../../components/modals/ConfirmModal';
 import { debouncedSave, editorCloseGuard, waitForPendingEditorSaves } from '../../hooks/useEditorActions';
 import { useEditorStore } from '../../store/useEditorStore';
+import { useLibraryStore } from '../../store/useLibraryStore';
+import { toggleKeyword } from '../../store/useOrganizeStore';
 import { useProcessStore } from '../../store/useProcessStore';
 import { useUIStore } from '../../store/useUIStore';
 import { useVideoExportStore } from '../../store/videoExport';
 import { mockCommand } from '../../test/tauriMock';
+import type { SelectedImage } from '../../types/editor';
 import { Status } from '../../types/export';
 import { Invokes } from '../../types/invokes';
-import { INITIAL_ADJUSTMENTS } from '../adjustments';
+import type { ImageFile } from '../../types/library';
+import { INITIAL_ADJUSTMENTS, type Adjustments } from '../adjustments';
+import { markEditorDraftLoaded } from '../editorAutosave';
 import { guardWindowClose, watchWindowClose } from '../windowClose';
 import { askBeforeClose, isAskingBeforeClose } from './closeQuestion';
+import { moveWithEdits } from './moveWithEdits';
+import { runWhenRead } from './pendingValues';
 import { unfinishedFilesCloseGuard } from './unfinishedFiles';
 
 type CloseHandler = (event: { preventDefault(): void }) => Promise<void>;
@@ -173,6 +180,102 @@ it('closes by itself once a slow save is done', async () => {
   expect(answers).toEqual([true]);
   expect(isUp()).toBe(false);
   await waitForPendingEditorSaves();
+});
+
+it('waits for a rating that a running move holds back', async () => {
+  let endMove = () => {};
+  const moving = moveWithEdits(
+    ['/p/a.raw'],
+    () => new Promise<void>((resolve) => (endMove = resolve)),
+    () => ({ '/p/a.raw': '/q/a.raw' }),
+  );
+  await passTime(10);
+  const rate = vi.fn();
+  expect(runWhenRead(['/p/a.raw'], (now) => rate(now('/p/a.raw')))).toBe(true);
+  await drawPage();
+  const answers: boolean[] = [];
+  await act(async () => void editorCloseGuard().then((a) => answers.push(a)));
+  await passTime(3020);
+  expect(document.body.textContent).toContain('still saving');
+  expect(answers).toEqual([]);
+
+  await act(async () => endMove());
+  await passTime(200);
+  await moving;
+  expect(rate).toHaveBeenCalledWith('/q/a.raw');
+  expect(answers).toEqual([true]);
+});
+
+describe('while a move runs, with something that waits for it', () => {
+  const PHOTO = { path: '/r/b.raw', isReady: true } as SelectedImage;
+  let endMove = () => {};
+  let failSave = () => {};
+  const edit = (exposure: number) =>
+    useEditorStore.setState({ adjustments: { ...INITIAL_ADJUSTMENTS, exposure } as Adjustments });
+  const close = async () => {
+    const answers: boolean[] = [];
+    await act(async () => void editorCloseGuard().then((a) => answers.push(a)));
+    return answers;
+  };
+
+  beforeEach(async () => {
+    mockCommand(
+      Invokes.SaveMetadataAndUpdateThumbnail,
+      () => new Promise<void>((_, reject) => (failSave = () => reject(new Error('disk full')))),
+    );
+    const loaded = { ...INITIAL_ADJUSTMENTS };
+    markEditorDraftLoaded(PHOTO.path, loaded);
+    useEditorStore.setState({ selectedImage: PHOTO, adjustments: loaded });
+    markEditorDraftLoaded(PHOTO.path, loaded);
+    await drawPage();
+    void moveWithEdits(
+      ['/p/a.raw'],
+      () => new Promise<void>((resolve) => (endMove = resolve)),
+      () => ({ '/p/a.raw': '/q/a.raw' }),
+    );
+    await passTime(10);
+  });
+
+  afterEach(async () => {
+    await act(async () => failSave());
+    useEditorStore.setState({ selectedImage: null });
+  });
+
+  it.each(['before', 'after'])('asks when the save of an edit made %s the close request fails', async (when) => {
+    runWhenRead(['/p/a.raw'], () => {});
+    if (when === 'before') edit(1);
+    const answers = await close();
+    if (when === 'after') {
+      await passTime(20);
+      edit(1);
+      void debouncedSave(PHOTO.path, useEditorStore.getState().adjustments);
+    }
+    await passTime(500);
+    await act(async () => failSave());
+    await passTime(500);
+    await act(async () => endMove());
+    await passTime(200);
+    await act(async () => failSave());
+    await passTime(200);
+    expect({ answers, asks: isUp() }).toEqual({ answers: [], asks: true });
+  });
+
+  it('waits until a keyword given meanwhile is written', async () => {
+    const written = vi.fn();
+    mockCommand(Invokes.AddKeywordsForPaths, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      written();
+    });
+    useLibraryStore.setState({ imageList: [{ path: '/p/a.raw', keywords: [] } as unknown as ImageFile] });
+    void toggleKeyword(['sea'], ['/p/a.raw']);
+    const answers = await close();
+    await passTime(500);
+    await act(async () => endMove());
+    await passTime(500);
+    expect([answers, written.mock.calls.length]).toEqual([[], 0]);
+    await passTime(1000);
+    expect([answers, written.mock.calls.length]).toEqual([[true], 1]);
+  });
 });
 
 it('stays when the save fails after all', async () => {

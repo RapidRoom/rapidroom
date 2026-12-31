@@ -219,6 +219,8 @@ export function holdPhotoWrites(covers: (path: string) => boolean, given?: strin
   for (const read of reads) if (covers(read.path)) read.isOutdated = true;
   return {
     settled: settle(),
+    /** Whether it still waits for an earlier rename, move or delete to end. */
+    isBehind: () => earlier.some((other) => holds.has(other)),
     release: (follow: (path: string) => string | null, named?: string[]) => {
       if (!holds.delete(hold)) return;
       hold.follow = follow;

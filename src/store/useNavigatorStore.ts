@@ -11,6 +11,7 @@ import { useUIStore } from './useUIStore';
 import { keywordValue } from '../utils/keywords';
 import { describePill } from '../utils/libraryFilter';
 import { conditionQuery, newCondition } from '../utils/smartRules';
+import { copySaved } from '../utils/rapidroom/copySaved';
 
 const LIBRARY_VIEW_PREFIX = 'library:';
 const PATHS_VIEW_PREFIX = 'paths:';
@@ -200,7 +201,9 @@ export const createVirtualCopy = async (sourcePath: string, snapshotId?: string)
     activeAlbumId && !isLibraryViewId(activeAlbumId) && !isPathsViewId(activeAlbumId) ? activeAlbumId : null;
   const copyPath = await (snapshotId
     ? invoke<string>(Invokes.SnapshotToVirtualCopy, { path: sourcePath, id: snapshotId, targetAlbumId: albumId })
-    : invoke<string>(Invokes.CreateVirtualCopy, { sourceVirtualPath: sourcePath, targetAlbumId: albumId }));
+    : copySaved(sourcePath, (sourceVirtualPath) =>
+        invoke<string>(Invokes.CreateVirtualCopy, { sourceVirtualPath, targetAlbumId: albumId }),
+      ));
   if (albumId) await loadAlbums();
   return copyPath;
 };

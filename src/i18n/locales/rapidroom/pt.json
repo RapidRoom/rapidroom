@@ -780,7 +780,8 @@
         "photosGone": "{{action}}: as fotos foram movidas ou eliminadas",
         "stuck": "Não é possível desfazer agora: {{action}}",
         "skip": "Ignorar esta etapa",
-        "forget": "Limpar etapas para desfazer"
+        "forget": "Limpar etapas para desfazer",
+        "tooLate": "Não foi possível desfazer porque a ação anterior demorou demais. Pressione a tecla novamente se ainda quiser desfazer."
       },
       "views": {
         "recentlyAdded": "Recém-adicionadas"
@@ -795,7 +796,8 @@
       "rename_many": "Renomear {{count}} fotos",
       "rename_one": "Renomear {{count}} foto",
       "rename_other": "Renomear {{count}} fotos",
-      "taken": "Ficou como estava, porque o nome já está em uso: {{names}}"
+      "taken": "Ficou como estava, porque o nome já está em uso: {{names}}",
+      "stillRunning": "Outra renomeação, movimentação ou exclusão ainda está em andamento. Tente novamente quando terminar"
     }
   },
   "lightroomWorkspace": {

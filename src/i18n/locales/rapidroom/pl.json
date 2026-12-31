@@ -805,7 +805,8 @@
         "photosGone": "{{action}}: zdjęcia zostały przeniesione lub usunięte",
         "stuck": "Teraz nie można cofnąć: {{action}}",
         "skip": "Pomiń ten krok",
-        "forget": "Wyczyść kroki cofania"
+        "forget": "Wyczyść kroki cofania",
+        "tooLate": "Cofnięcie nie zostało wykonane, ponieważ poprzednia czynność trwała zbyt długo. Naciśnij klawisz ponownie, jeśli nadal chcesz ją cofnąć."
       }
     },
     "renameSteps": {
@@ -819,7 +820,8 @@
       "rename_many": "Zmień nazwy {{count}} zdjęć",
       "rename_one": "Zmień nazwę {{count}} zdjęcia",
       "rename_other": "Zmień nazwy {{count}} zdjęcia",
-      "taken": "Pozostawiono bez zmian, bo nazwa jest zajęta: {{names}}"
+      "taken": "Pozostawiono bez zmian, bo nazwa jest zajęta: {{names}}",
+      "stillRunning": "Trwa jeszcze inna zmiana nazwy, przenoszenie lub usuwanie. Spróbuj ponownie po zakończeniu"
     }
   },
   "lightroomWorkspace": {

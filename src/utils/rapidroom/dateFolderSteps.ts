@@ -7,6 +7,7 @@ import type { DateFolderMovePreview } from '../dateFolderMoves';
 import { trackPhotoMove } from '../filterExitUndo';
 import { isPathWithin, parentFolder, refreshFolders, samePath, sendBack } from '../libraryOps';
 import { forgetUndoneChanges, recordLibraryChange, type LibraryChange } from '../libraryUndo';
+import { RENAMED } from '../photoWriteQueue';
 import { photoKey, photoStamps, settleStep, type LeftPhoto, type PhotoStamps } from './leftPhotos';
 import { moveWithEdits } from './moveWithEdits';
 
@@ -23,6 +24,22 @@ const photosOf = (preview: DateFolderMovePreview) => preview.moves.flatMap((plan
 export const moveByDate = (preview: DateFolderMovePreview, roots: string[]): Promise<DateMove> => {
   const move = () => invoke<DateMove>(Invokes.MovePhotosToDateFolders, { preview, roots, confirmed: true });
   return trackPhotoMove(moveWithEdits(photosOf(preview), move, ({ moved }) => moved));
+};
+
+/** The same moves for the names that the photos have by now, after a rename. Throws if they would go elsewhere. */
+export const planAgain = async (
+  preview: DateFolderMovePreview,
+  roots: string[],
+  now: (paths: string[]) => string[],
+): Promise<DateFolderMovePreview> => {
+  const photos = photosOf(preview);
+  const paths = now(photos);
+  if (paths.every((path, index) => path === photos[index])) return preview;
+  const plan = await invoke<DateFolderMovePreview>(Invokes.PreviewDateFolderMoves, { paths, roots });
+  const folders = ({ moves }: DateFolderMovePreview, names: (paths: string[]) => string[]) =>
+    moves.flatMap((move) => names(move.photos).map((path) => `${path}\n${move.destination}`)).sort();
+  if (folders(plan, (same) => same).join('\n') !== folders(preview, now).join('\n')) throw new Error(RENAMED);
+  return plan;
 };
 
 export const recordDateMove = (

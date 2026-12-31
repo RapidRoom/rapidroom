@@ -809,7 +809,8 @@
         "photosGone": "{{action}}: fotografie byly přesunuty nebo smazány",
         "stuck": "Teď nelze vrátit zpět: {{action}}",
         "skip": "Přeskočit tento krok",
-        "forget": "Vymazat kroky zpět"
+        "forget": "Vymazat kroky zpět",
+        "tooLate": "Vrácení zpět se neprovedlo, protože předchozí akce trvala příliš dlouho. Pokud ho stále chcete, stiskněte klávesu znovu."
       }
     },
     "renameSteps": {
@@ -823,7 +824,8 @@
       "rename_many": "Přejmenovat {{count}} fotky",
       "rename_one": "Přejmenovat {{count}} fotku",
       "rename_other": "Přejmenovat {{count}} fotek",
-      "taken": "Ponecháno beze změny, protože název je obsazený: {{names}}"
+      "taken": "Ponecháno beze změny, protože název je obsazený: {{names}}",
+      "stillRunning": "Ještě probíhá jiné přejmenování, přesun nebo mazání. Zkuste to znovu, až skončí"
     }
   },
   "lightroomWorkspace": {

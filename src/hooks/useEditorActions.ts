@@ -1,7 +1,7 @@
 import { rememberAppliedStyleStack, rememberStyleSnapshot, styleSnapshot } from '../utils/appliedPreset';
 import { dropOverwrittenStyles } from '../utils/styleStack';
 import { pasteStyles, readStyles, stylesToPaste } from '../utils/rapidroom/pasteStyles';
-import { holdAction } from '../utils/rapidroom/pendingValues';
+import { holdAction, waitingActionsDone } from '../utils/rapidroom/pendingValues';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import {
   bufferEditorDraftDuringImport,
@@ -11,6 +11,7 @@ import {
   readSavedPhoto,
   waitForPendingEditorSaves,
 } from '../utils/editorAutosave';
+import { keywordsWritten, libraryMetadataWritesSaved } from '../utils/libraryMetadataWrites';
 import { readAfterPhotoWrites, waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureOpenImage } from '../utils/developDefaults';
@@ -159,7 +160,17 @@ export async function editorCloseGuard(
     cancelLabel: i18n.t('modals.confirm.cancel'),
   });
   const askAfterFailure = () => confirmClose(i18n.t('modals.unsavedClose.failed'), labels()).catch(() => false);
-  const allWritten = () => Promise.all([waitForPendingEditorSaves(), waitForPhotoWrites()]);
+  const editsWritten = () => Promise.all([waitForPendingEditorSaves(), waitForPhotoWrites()]);
+  const allWritten = async () => {
+    // What waits for a move is carried out after it. A save that fails meanwhile must be noticed.
+    const actionsWritten = waitingActionsDone().then(() =>
+      Promise.all([libraryMetadataWritesSaved(), keywordsWritten()]),
+    );
+    await Promise.all([editsWritten(), actionsWritten]);
+    // The open photo again: it can have an edit whose save failed later than the first ones.
+    flushEditorDraft();
+    await editsWritten();
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     flushEditorDraft();

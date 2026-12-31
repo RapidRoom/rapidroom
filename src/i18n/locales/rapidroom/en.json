@@ -679,7 +679,8 @@
         "photosGone": "{{action}}: the photos were moved or deleted",
         "stuck": "Can’t be undone right now: {{action}}",
         "skip": "Skip this step",
-        "forget": "Clear undo steps"
+        "forget": "Clear undo steps",
+        "tooLate": "Undo was not carried out because the action before it took too long. Press the key again if you still want it."
       }
     },
     "renameSteps": {
@@ -689,7 +690,8 @@
       "moveByDate_other": "Move {{count}} photos to their date folders",
       "rename_one": "Rename {{count}} photo",
       "rename_other": "Rename {{count}} photos",
-      "taken": "Left as it is, because the name is taken: {{names}}"
+      "taken": "Left as it is, because the name is taken: {{names}}",
+      "stillRunning": "Another rename, move or delete is still running. Try again when it is done"
     }
   },
   "modals": {

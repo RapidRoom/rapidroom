@@ -786,7 +786,8 @@
         "photosGone": "{{action}}: le foto sono state spostate o eliminate",
         "stuck": "Impossibile annullare ora: {{action}}",
         "skip": "Salta questo passaggio",
-        "forget": "Cancella i passaggi annullabili"
+        "forget": "Cancella i passaggi annullabili",
+        "tooLate": "L’annullamento non è stato eseguito perché l’azione precedente ha richiesto troppo tempo. Premi di nuovo il tasto se lo vuoi ancora."
       }
     },
     "renameSteps": {
@@ -798,7 +799,8 @@
       "rename_many": "Rinomina {{count}} foto",
       "rename_one": "Rinomina {{count}} foto",
       "rename_other": "Rinomina {{count}} foto",
-      "taken": "Lasciato com'è, perché il nome è già in uso: {{names}}"
+      "taken": "Lasciato com'è, perché il nome è già in uso: {{names}}",
+      "stillRunning": "È ancora in corso un’altra operazione di rinomina, spostamento o eliminazione. Riprova quando è terminata"
     }
   },
   "lightroomWorkspace": {
