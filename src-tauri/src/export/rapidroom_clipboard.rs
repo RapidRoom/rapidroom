@@ -274,7 +274,7 @@ fn put_on_clipboard(_picture: Picture) -> Result<(), String> {
 /// What became of one copy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub enum Copied {
+pub enum CopyOutcome {
     Copied,
     /// A newer copy replaced this one, so there is nothing to say.
     Superseded,
@@ -306,7 +306,7 @@ pub async fn copy_picture_to_clipboard(
     path: String,
     current_edit_adjustments: Option<Value>,
     app_handle: tauri::AppHandle,
-) -> Result<Copied, String> {
+) -> Result<CopyOutcome, String> {
     let token = begin();
     let worker_token = Arc::clone(&token);
     let worker_handle = app_handle.clone();
@@ -323,7 +323,7 @@ pub async fn copy_picture_to_clipboard(
     .and_then(|result| result);
     let picture = match rendered {
         Ok(picture) => picture,
-        Err(_) if token.load(Ordering::SeqCst) => return Ok(Copied::Superseded),
+        Err(_) if token.load(Ordering::SeqCst) => return Ok(CopyOutcome::Superseded),
         Err(error) => return Err(error),
     };
 
@@ -332,14 +332,14 @@ pub async fn copy_picture_to_clipboard(
         .run_on_main_thread(move || {
             // Checked here, on the one thread that writes, so an older copy can't land last.
             let result = if token.load(Ordering::SeqCst) {
-                Ok(Copied::Superseded)
+                Ok(CopyOutcome::Superseded)
             } else {
                 let ignored = may_be_ignored();
                 put_on_clipboard(picture).map(|()| {
                     if ignored {
-                        Copied::NotActive
+                        CopyOutcome::NotActive
                     } else {
-                        Copied::Copied
+                        CopyOutcome::Copied
                     }
                 })
             };
