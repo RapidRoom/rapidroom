@@ -1,8 +1,6 @@
 //! Data model for Adobe DNG Camera Profiles (DCP).
 //!
-//! Normative shape from `COBALT_DCP_SPEC.md` §5.1. These types are produced by
-//! `parser.rs` and consumed by the render chain (W2), the registry/pairing
-//! logic (W5) and the UI (W6).
+//! These types are produced by `parser.rs` and consumed by `render.rs`.
 
 use std::path::PathBuf;
 
@@ -25,7 +23,7 @@ impl ProfileId {
 /// The illuminant a profile's calibration matrices were computed for.
 ///
 /// `CalibrationIlluminant1`/`2` map to these. The correlated colour
-/// temperatures follow `COBALT_DCP_SPEC.md` §4.2.
+/// temperatures are those of the DNG specification's light sources.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Illuminant {
     Daylight,
@@ -81,7 +79,7 @@ impl Illuminant {
         }
     }
 
-    /// Correlated colour temperature in Kelvin per §4.2. Returns `None` for
+    /// Correlated colour temperature in Kelvin. Returns `None` for
     /// codes outside the supported set.
     pub fn correlated_temp(&self) -> Option<f64> {
         match self {
@@ -102,11 +100,12 @@ impl Illuminant {
     }
 }
 
-/// The colour-space encoding a rendering table's RGB values are stored in.
+/// The encoding of a rendering table's value axis.
 ///
-/// `ProfileHueSatMapEncoding` and `ProfileLookTableEncoding`. Per §1.3 the
-/// HueSatMap defaults to `Linear` when the tag is absent, while the LookTable
-/// here is `Srgb` — the two tables in one pipeline use different encodings.
+/// `ProfileHueSatMapEncoding` and `ProfileLookTableEncoding`, both `Linear`
+/// when the tag is absent. `Srgb` encodes the value axis only: where the value
+/// is looked up and where its scale applies. Hue and saturation always come
+/// from linear RGB.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TableEncoding {
     Linear,
@@ -124,7 +123,7 @@ impl TableEncoding {
 }
 
 /// `ProfileEmbedPolicy` (tag 50941). `EmbedNever` must be honoured by any
-/// DNG/TIFF export path (§8.2).
+/// DNG/TIFF export path.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum EmbedPolicy {
     AllowCopying,
@@ -146,7 +145,7 @@ impl EmbedPolicy {
     }
 }
 
-/// `DefaultBlackRender` (tag 50710). `Auto` is the DNG default when the tag is
+/// `DefaultBlackRender` (tag 51110). `Auto` is the DNG default when the tag is
 /// absent.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DefaultBlackRender {
@@ -176,7 +175,7 @@ pub struct HsvTable {
 
 impl HsvTable {
     pub fn cell_count(&self) -> u64 {
-        self.hue_div as u64 * self.sat_div as u64 * self.val_div as u64
+        (self.hue_div as u64 * self.sat_div as u64).saturating_mul(self.val_div as u64)
     }
 }
 

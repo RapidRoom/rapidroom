@@ -1,0 +1,257 @@
+//! The profile here is made up. The expected numbers come from a separate implementation of the
+//! same steps in Python, not from this code.
+use super::render::{ProfileRenderer, RawLight, TABLE_SIZE, table_position};
+use super::*;
+use crate::decode::white_balance::{WhiteBalance, camera_to_working};
+
+fn table(size: [u32; 3], cell: impl Fn(f32, f32, f32) -> [f32; 3]) -> HsvTable {
+    let [hue_div, sat_div, val_div] = size;
+    let mut data = Vec::new();
+    for v in 0..val_div {
+        for h in 0..hue_div {
+            for s in 0..sat_div {
+                data.push(cell(h as f32, s as f32, v as f32));
+            }
+        }
+    }
+    HsvTable {
+        hue_div,
+        sat_div,
+        val_div,
+        data,
+    }
+}
+
+fn profile() -> DcpProfile {
+    DcpProfile {
+        id: ProfileId([0; 32]),
+        file_path: Default::default(),
+        profile_name: "Made up".into(),
+        unique_camera_model: "Test Camera".into(),
+        copyright: None,
+        embed_policy: EmbedPolicy::NoRestrictions,
+        calibration_illuminant_1: Illuminant::StdA,
+        calibration_illuminant_2: Some(Illuminant::D65),
+        color_matrix_1: Mat3::new(0.9, -0.3, -0.1, -0.4, 1.2, 0.2, 0.0, 0.1, 0.6),
+        color_matrix_2: Some(Mat3::new(0.8, -0.2, -0.1, -0.5, 1.3, 0.2, 0.0, 0.2, 0.7)),
+        forward_matrix_1: Some(Mat3::new(
+            0.5, 0.3, 0.1642, 0.2, 0.7, 0.1, 0.02, 0.05, 0.7549,
+        )),
+        forward_matrix_2: Some(Mat3::new(
+            0.45, 0.35, 0.1642, 0.25, 0.7, 0.05, 0.01, 0.07, 0.7449,
+        )),
+        camera_calibration_1: None,
+        camera_calibration_2: None,
+        analog_balance: None,
+        baseline_exposure_offset: Some(0.25),
+        default_black_render: DefaultBlackRender::None,
+        hue_sat_map: Some(DualHueSatMap {
+            map_1: table([6, 3, 1], |h, s, _| {
+                [4.0 * h - 10.0, 0.9 + 0.05 * s, 1.0 - 0.02 * h]
+            }),
+            map_2: Some(table([6, 3, 1], |h, s, _| {
+                [-3.0 * h, 1.0 + 0.04 * s, 1.0 + 0.01 * h]
+            })),
+        }),
+        look_table: Some(table([6, 3, 4], |h, s, v| {
+            [
+                2.0 * h - 3.0 * v,
+                1.0 + 0.1 * s - 0.05 * v,
+                1.0 + 0.03 * v - 0.02 * h,
+            ]
+        })),
+        look_table_encoding: TableEncoding::Srgb,
+        hue_sat_map_encoding: TableEncoding::Linear,
+        tone_curve: Some(ToneCurve {
+            points: vec![[0.0, 0.0], [0.1, 0.05], [0.4, 0.5], [0.7, 0.85], [1.0, 1.0]],
+        }),
+    }
+}
+
+fn plain_profile() -> DcpProfile {
+    DcpProfile {
+        forward_matrix_1: None,
+        forward_matrix_2: None,
+        baseline_exposure_offset: None,
+        default_black_render: DefaultBlackRender::Auto,
+        hue_sat_map: None,
+        look_table: None,
+        tone_curve: None,
+        ..profile()
+    }
+}
+
+const AS_SHOT: WhiteBalance = WhiteBalance {
+    temperature: 5200.0,
+    tint: 8.0,
+};
+
+fn light(chosen: WhiteBalance) -> RawLight {
+    let columns = camera_to_working(
+        &[0.7, -0.1, -0.1, -0.4, 1.2, 0.2, -0.05, 0.2, 0.6],
+        &[0.5, 1.0, 0.6],
+    )
+    .unwrap();
+    RawLight {
+        camera_to_working: std::array::from_fn(|row| std::array::from_fn(|c| columns[c][row])),
+        as_shot: AS_SHOT,
+        chosen,
+    }
+}
+
+fn warm_light() -> RawLight {
+    light(WhiteBalance {
+        temperature: 3400.0,
+        tint: -12.0,
+    })
+}
+
+fn assert_close(actual: [f32; 3], expected: [f32; 3], tolerance: f32) {
+    assert!(
+        actual
+            .iter()
+            .zip(expected)
+            .all(|(a, e)| (a - e).abs() <= tolerance),
+        "{actual:?} is not {expected:?}"
+    );
+}
+
+const COLOURS: [[f32; 3]; 7] = [
+    [0.18, 0.18, 0.18],
+    [0.4, 0.1, 0.05],
+    [0.05, 0.3, 0.08],
+    [0.02, 0.05, 0.5],
+    [0.9, 0.7, 0.2],
+    [0.004, 0.003, 0.006],
+    [1.5, 0.6, 1.1],
+];
+
+#[test]
+fn a_full_profile_matches_the_reference() {
+    let profile = profile();
+    let renderer = ProfileRenderer::new(&profile, &warm_light(), 0.0).unwrap();
+    for (colour, expected) in COLOURS.into_iter().zip([
+        [0.40926, 0.41279, 0.45640],
+        [0.66253, 0.26407, 0.30935],
+        [0.33351, 0.56436, 0.43435],
+        [0.00000, 0.19433, 0.68581],
+        [0.99646, 0.94168, 0.90124],
+        [0.02336, 0.01984, 0.03144],
+        [1.00000, 0.93680, 0.99266],
+    ]) {
+        assert_close(renderer.apply(colour), expected, 3e-4);
+    }
+}
+
+#[test]
+fn a_profile_with_matrices_only_matches_the_reference() {
+    let profile = plain_profile();
+    let renderer = ProfileRenderer::new(&profile, &warm_light(), 0.35).unwrap();
+    for (colour, expected) in COLOURS.into_iter().zip([
+        [0.63433, 0.63869, 0.71960],
+        [0.84718, 0.47116, 0.29265],
+        [0.40406, 0.77905, 0.55164],
+        [0.18690, 0.30186, 0.94620],
+        [0.99887, 0.94511, 0.78826],
+        [0.01832, 0.01162, 0.05103],
+        [1.00000, 0.95182, 1.00000],
+    ]) {
+        assert_close(renderer.apply(colour), expected, 3e-4);
+    }
+}
+
+/// The profile's matrix disagrees with the raw's about this light.
+#[test]
+fn greys_stay_grey_at_the_as_shot_white_balance() {
+    for matrices_only in [false, true] {
+        let profile = DcpProfile {
+            forward_matrix_1: profile().forward_matrix_1.filter(|_| !matrices_only),
+            forward_matrix_2: profile().forward_matrix_2.filter(|_| !matrices_only),
+            ..plain_profile()
+        };
+        let renderer = ProfileRenderer::new(&profile, &light(AS_SHOT), 0.0).unwrap();
+        for level in [0.0, 0.01, 0.18, 0.7, 1.0] {
+            let [r, g, b] = renderer.apply([level; 3]);
+            assert_close([r, g, b], [g; 3], 2e-3);
+        }
+        assert_eq!(renderer.apply([0.0; 3]), [0.0; 3]);
+        assert_close(renderer.apply([1.05; 3]), [1.0; 3], 2e-3);
+    }
+}
+
+#[test]
+fn the_default_curve_never_falls() {
+    let profile = plain_profile();
+    let renderer = ProfileRenderer::new(&profile, &light(AS_SHOT), 0.0).unwrap();
+    let greens: Vec<f32> = (0..=2000)
+        .map(|i| renderer.apply([i as f32 / 2000.0; 3])[1])
+        .collect();
+    assert!(greens.is_sorted());
+}
+
+#[test]
+fn the_baked_table_matches_the_direct_render() {
+    let profile = profile();
+    let renderer = ProfileRenderer::new(&profile, &warm_light(), 0.0).unwrap();
+    let table = renderer.bake(TABLE_SIZE);
+    assert_eq!(table.data.len(), (TABLE_SIZE as usize).pow(3) * 3);
+
+    let levels = [0.0, 0.0007, 0.004, 0.03, 0.11, 0.35, 0.8, 1.7, 7.0];
+    let (mut sum, mut worst, mut count) = (0.0, 0.0f32, 0);
+    for r in levels {
+        for g in levels {
+            for b in levels {
+                let direct = renderer.apply([r, g, b]);
+                let baked = table.sample_tetrahedral([r, g, b].map(table_position));
+                for (a, e) in baked.into_iter().zip(direct) {
+                    sum += (a - e).abs();
+                    worst = worst.max((a - e).abs());
+                    count += 1;
+                }
+            }
+        }
+    }
+    let mean = sum / count as f32;
+    assert!(mean < 0.002 && worst < 0.04, "mean {mean}, worst {worst}");
+    assert_eq!(table.sample_tetrahedral([0.0; 3]), renderer.apply([0.0; 3]));
+}
+
+#[test]
+fn table_positions_cover_the_axis() {
+    assert_eq!(table_position(-1.0), 0.0);
+    assert_eq!(table_position(0.0), 0.0);
+    assert_eq!(table_position(8.0), 1.0);
+}
+
+#[test]
+fn unusable_matrices_give_no_renderer() {
+    let singular = DcpProfile {
+        color_matrix_1: Mat3::zeros(),
+        color_matrix_2: None,
+        ..plain_profile()
+    };
+    assert!(ProfileRenderer::new(&singular, &warm_light(), 0.0).is_none());
+    let broken = RawLight {
+        camera_to_working: [[0.0; 3]; 3],
+        ..warm_light()
+    };
+    assert!(ProfileRenderer::new(&profile(), &broken, 0.0).is_none());
+    let endless = DcpProfile {
+        baseline_exposure_offset: Some(f32::INFINITY),
+        ..profile()
+    };
+    assert!(ProfileRenderer::new(&endless, &warm_light(), 0.0).is_none());
+}
+
+#[test]
+fn extreme_colours_stay_in_range() {
+    let profile = profile();
+    let renderer = ProfileRenderer::new(&profile, &warm_light(), 3.0).unwrap();
+    for colour in [[-1.0, 0.5, 0.2], [1e6, 0.0, 0.0], [0.0, 0.0, 1e-9]] {
+        let rendered = renderer.apply(colour);
+        assert!(
+            rendered.iter().all(|c| (0.0..=1.0).contains(c)),
+            "{rendered:?}"
+        );
+    }
+}

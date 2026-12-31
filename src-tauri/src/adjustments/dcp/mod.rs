@@ -1,27 +1,18 @@
-//! Adobe DNG Camera Profile (DCP) pipeline.
+//! Adobe DNG Camera Profiles (`.dcp`).
 //!
-//! Assembled by several workstreams of the Cobalt DCP project. This branch
-//! (W1) adds the binary `IIRC` DCP reader: `parser` + `model`. A parallel
-//! workstream (W7) adds `look_xmp` (Cobalt Look XMP parsing) on a separate
-//! branch; when the two PRs merge, this file's module list and `DcpError`
-//! variants are reconciled by combining them (the declarations below are
-//! deliberately additive).
-//!
-//! Re-exports and `DcpError` live here so later workstreams (W2, W5, W6) build
-//! on them rather than redefining them.
+//! `parser` reads a profile file into `model`, `render` turns a profile and the light of one
+//! photo into the table the picture is rendered through.
 
-// The reader API is consumed by W2/W5/W6; until those land, no path reaches it
-// from the binary crate, so suppress dead-code for the module rather than
-// sprinkling `#[allow]` per item.
+// Nothing in the app picks a profile yet (#1142).
 #![allow(dead_code)]
 
 pub mod model;
 pub mod parser;
+pub mod render;
 
-// Added by W7 on its own branch; reconcile at merge by uncommenting.
-// pub mod look_xmp;
+#[cfg(test)]
+mod rapidroom_render_tests;
 
-// Re-exports are the public API surface for W2/W5/W6; unused until they land.
 #[allow(unused_imports)]
 pub use model::*;
 #[allow(unused_imports)]

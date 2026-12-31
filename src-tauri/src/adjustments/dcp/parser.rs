@@ -2,8 +2,8 @@
 //!
 //! A DCP is a little-endian TIFF-like container with the byte-order marker
 //! `II` and the magic `0x4352` (`IIRC`). The primary IFD lives at the 32-bit
-//! offset in the header (usually 8) and carries the profile tags listed in
-//! `COBALT_DCP_SPEC.md` §1.3.
+//! offset in the header (usually 8) and carries the profile tags of the DNG
+//! specification.
 //!
 //! Profiles are user-supplied files from the internet, so this parser treats
 //! every byte as untrusted: no panics, every offset/length is bounds-checked
@@ -109,7 +109,11 @@ fn parse_bytes(
 
     let main = parse_ifd(data, ifd_offset, id, path)?;
     let extra_offsets = find_extra_profile_offsets(data, ifd_offset)?;
-    for offset in extra_offsets {
+    for (index, offset) in extra_offsets.into_iter().enumerate() {
+        // Each profile in the file needs its own identity.
+        let mut hasher = blake3::Hasher::new_keyed(&id.0);
+        hasher.update(&(index as u64).to_le_bytes());
+        let id = ProfileId(*hasher.finalize().as_bytes());
         match parse_ifd(data, offset as usize, id, path) {
             Ok(sub) => profiles.push(sub),
             // An unreadable sub-profile should not fail the whole file; the
@@ -175,7 +179,7 @@ fn parse_ifd(
     let mut profile_name: Option<String> = None;
     let mut unique_camera_model: Option<String> = None;
     let mut copyright: Option<String> = None;
-    let mut embed_policy: EmbedPolicy = EmbedPolicy::Unknown(0);
+    let mut embed_policy: EmbedPolicy = EmbedPolicy::AllowCopying;
     let mut illuminant_1: Option<Illuminant> = None;
     let mut illuminant_2: Option<Illuminant> = None;
     let mut color_matrix_1: Option<Mat3> = None;
@@ -187,8 +191,11 @@ fn parse_ifd(
     let mut analog_balance: Option<[f32; 3]> = None;
     let mut baseline_exposure_offset: Option<f32> = None;
     let mut default_black_render: DefaultBlackRender = DefaultBlackRender::Auto;
-    let mut hue_sat_map: Option<DualHueSatMap> = None;
-    let mut look_table: Option<HsvTable> = None;
+    let mut hue_sat_dims = None;
+    let mut hue_sat_1 = None;
+    let mut hue_sat_2 = None;
+    let mut look_dims = None;
+    let mut look_data = None;
     let mut look_table_encoding: TableEncoding = TableEncoding::Linear;
     let mut hue_sat_map_encoding: TableEncoding = TableEncoding::Linear;
     let mut tone_curve: Option<ToneCurve> = None;
@@ -200,83 +207,22 @@ fn parse_ifd(
             50722 => color_matrix_2 = Some(read_matrix9(entry, "ColorMatrix2")?),
             50778 => illuminant_1 = Some(read_illuminant(entry, "CalibrationIlluminant1")?),
             50779 => illuminant_2 = Some(read_illuminant(entry, "CalibrationIlluminant2")?),
-            50710 => default_black_render = read_default_black_render(entry)?,
-            50716 => analog_balance = Some(read_analog_balance(entry)?),
-            50717 => {
+            51110 => default_black_render = read_default_black_render(entry)?,
+            50727 => analog_balance = Some(read_analog_balance(entry)?),
+            51109 => {
                 baseline_exposure_offset =
                     Some(read_srational_f32(entry, "BaselineExposureOffset")?)
             }
-            50730 => camera_calibration_1 = Some(read_matrix9(entry, "CameraCalibration1")?),
-            50731 => camera_calibration_2 = Some(read_matrix9(entry, "CameraCalibration2")?),
+            50723 => camera_calibration_1 = Some(read_matrix9(entry, "CameraCalibration1")?),
+            50724 => camera_calibration_2 = Some(read_matrix9(entry, "CameraCalibration2")?),
             50932 => { /* ProfileCalibrationSignature — informational, ignored */ }
             50936 => profile_name = Some(read_ascii(entry, "ProfileName")?),
-            50937 => {
-                let dims = read_u32_array::<3>(entry, "ProfileHueSatMapDims")?;
-                hue_sat_map = Some(DualHueSatMap {
-                    map_1: HsvTable {
-                        hue_div: dims[0],
-                        sat_div: dims[1],
-                        val_div: dims[2],
-                        data: Vec::new(),
-                    },
-                    map_2: None,
-                });
-            }
-            50938 => {
-                let table = read_hsv_table(entry, "ProfileHueSatMapData1", 1)?;
-                hue_sat_map = Some(match hue_sat_map.take() {
-                    Some(mut dual) => {
-                        dual.map_1.data = table;
-                        dual
-                    }
-                    None => {
-                        // Data1 without dims: defaults per DNG (90 x 30 x 1).
-                        DualHueSatMap {
-                            map_1: HsvTable {
-                                hue_div: 90,
-                                sat_div: 30,
-                                val_div: 1,
-                                data: table,
-                            },
-                            map_2: None,
-                        }
-                    }
-                });
-            }
-            50939 => {
-                let table = read_hsv_table(entry, "ProfileHueSatMapData2", 2)?;
-                hue_sat_map = Some(match hue_sat_map.take() {
-                    Some(mut dual) => {
-                        dual.map_2 = Some(HsvTable {
-                            hue_div: dual.map_1.hue_div,
-                            sat_div: dual.map_1.sat_div,
-                            val_div: dual.map_1.val_div,
-                            data: table,
-                        });
-                        dual
-                    }
-                    None => {
-                        // Data2 without dims: fall back to 90 x 30 x 1.
-                        DualHueSatMap {
-                            map_1: HsvTable {
-                                hue_div: 90,
-                                sat_div: 30,
-                                val_div: 1,
-                                data: Vec::new(),
-                            },
-                            map_2: Some(HsvTable {
-                                hue_div: 90,
-                                sat_div: 30,
-                                val_div: 1,
-                                data: table,
-                            }),
-                        }
-                    }
-                });
-            }
+            50937 => hue_sat_dims = Some(read_u32_array::<3>(entry, "ProfileHueSatMapDims")?),
+            50938 => hue_sat_1 = Some(read_hsv_table(entry, "ProfileHueSatMapData1")?),
+            50939 => hue_sat_2 = Some(read_hsv_table(entry, "ProfileHueSatMapData2")?),
             50940 => {
                 let points = read_tone_curve(entry)?;
-                if !points.is_empty() {
+                if points.len() >= 2 {
                     tone_curve = Some(ToneCurve { points });
                 }
             }
@@ -286,30 +232,8 @@ fn parse_ifd(
             50942 => copyright = Some(read_ascii(entry, "ProfileCopyright")?),
             50964 => forward_matrix_1 = Some(read_matrix9(entry, "ForwardMatrix1")?),
             50965 => forward_matrix_2 = Some(read_matrix9(entry, "ForwardMatrix2")?),
-            50981 => {
-                let dims = read_u32_array::<3>(entry, "ProfileLookTableDims")?;
-                look_table = Some(HsvTable {
-                    hue_div: dims[0],
-                    sat_div: dims[1],
-                    val_div: dims[2],
-                    data: Vec::new(),
-                });
-            }
-            50982 => {
-                let data = read_hsv_table(entry, "ProfileLookTableData", 0)?;
-                look_table = Some(match look_table.take() {
-                    Some(mut table) => {
-                        table.data = data;
-                        table
-                    }
-                    None => HsvTable {
-                        hue_div: 90,
-                        sat_div: 30,
-                        val_div: 30,
-                        data,
-                    },
-                });
-            }
+            50981 => look_dims = Some(read_u32_array::<3>(entry, "ProfileLookTableDims")?),
+            50982 => look_data = Some(read_hsv_table(entry, "ProfileLookTableData")?),
             51107 => {
                 hue_sat_map_encoding =
                     TableEncoding::from_code(read_one_u32(entry, "ProfileHueSatMapEncoding")?)
@@ -325,8 +249,17 @@ fn parse_ifd(
     let unique_camera_model =
         unique_camera_model.ok_or(DcpError::MissingField("UniqueCameraModel"))?;
     let color_matrix_1 = color_matrix_1.ok_or(DcpError::MissingField("ColorMatrix1"))?;
-    let calibration_illuminant_1 =
-        illuminant_1.ok_or(DcpError::MissingField("CalibrationIlluminant1"))?;
+    // Optional in the DNG specification; without it the first matrix always applies.
+    let calibration_illuminant_1 = illuminant_1.unwrap_or(Illuminant::Unknown(0));
+
+    let hue_sat_map = match hsv_table(hue_sat_dims, hue_sat_1, "ProfileHueSatMap")? {
+        Some(map_1) => Some(DualHueSatMap {
+            map_1,
+            map_2: hsv_table(hue_sat_dims, hue_sat_2, "ProfileHueSatMap")?,
+        }),
+        None => None,
+    };
+    let look_table = hsv_table(look_dims, look_data, "ProfileLookTable")?;
 
     let profile_name = profile_name.unwrap_or_else(|| {
         path.and_then(|p| p.file_stem())
@@ -672,9 +605,37 @@ fn read_f32(data: &[u8], offset: usize) -> Result<f32, DcpError> {
     Ok(f32::from_bits(u32::from_le_bytes([b[0], b[1], b[2], b[3]])))
 }
 
-/// Read a HueSatMap/LookTable FLOAT payload and validate its length against the
-/// expected number of cells derived from `Dims`.
-fn read_hsv_table(entry: &IfdEntry, field: &str, which: u8) -> Result<Vec<[f32; 3]>, DcpError> {
+/// Join a table's data with its divisions. A lookup indexes the data by the divisions, so a
+/// length that does not fit them is an error.
+fn hsv_table(
+    dims: Option<[u32; 3]>,
+    data: Option<Vec<[f32; 3]>>,
+    field: &'static str,
+) -> Result<Option<HsvTable>, DcpError> {
+    let Some(data) = data else {
+        return Ok(None);
+    };
+    let [hue_div, sat_div, val_div] = dims.ok_or(DcpError::MissingField(field))?;
+    let table = HsvTable {
+        hue_div,
+        sat_div,
+        val_div,
+        data,
+    };
+    if hue_div < 1 || sat_div < 2 || val_div < 1 || table.cell_count() != table.data.len() as u64 {
+        return Err(DcpError::InvalidValue {
+            field,
+            detail: format!(
+                "{} cells for {hue_div} x {sat_div} x {val_div} divisions",
+                table.data.len()
+            ),
+        });
+    }
+    Ok(Some(table))
+}
+
+/// Read a HueSatMap/LookTable FLOAT payload.
+fn read_hsv_table(entry: &IfdEntry, field: &str) -> Result<Vec<[f32; 3]>, DcpError> {
     if entry.typ != 11 {
         return Err(DcpError::BadTag {
             tag: entry.tag,
@@ -704,8 +665,12 @@ fn read_hsv_table(entry: &IfdEntry, field: &str, which: u8) -> Result<Vec<[f32; 
             read_f32(&entry.value, base * 4 + 8)?,
         ]);
     }
-    // Guard: the parsed cells should match `Dims` where known (informational).
-    let _ = which;
+    if !out.iter().flatten().all(|v| v.is_finite()) {
+        return Err(DcpError::BadTag {
+            tag: entry.tag,
+            detail: format!("{field}: not a finite number"),
+        });
+    }
     Ok(out)
 }
 
@@ -737,6 +702,13 @@ fn read_tone_curve(entry: &IfdEntry) -> Result<Vec<[f32; 2]>, DcpError> {
             read_f32(&entry.value, i * 8)?,
             read_f32(&entry.value, i * 8 + 4)?,
         ]);
+    }
+    let finite = out.iter().flatten().all(|v| v.is_finite());
+    if !finite || !out.is_sorted_by(|a, b| a[0] < b[0]) {
+        return Err(DcpError::BadTag {
+            tag: entry.tag,
+            detail: "ProfileToneCurve: points are not in ascending order".into(),
+        });
     }
     Ok(out)
 }
@@ -884,7 +856,92 @@ mod tests {
         ]
     }
 
+    fn parse(tags: &[TagSpec]) -> Result<Vec<DcpProfile>, DcpError> {
+        let data = build_synthetic_dcp(tags);
+        parse_bytes(&data, ProfileId(*blake3::hash(&data).as_bytes()), None)
+    }
+
+    fn with_tag(tag: u16, typ: u16, data: Vec<u8>) -> Vec<TagSpec> {
+        let mut tags = synthetic_tags();
+        tags.retain(|t| t.tag != tag);
+        tags.push(TagSpec { tag, typ, data });
+        tags
+    }
+
     // ---- tests ---------------------------------------------------------------
+
+    /// Tag numbers of the DNG specification; 50710, 50716, 50717, 50730 and 50731 are the
+    /// image tags CFAPlaneColor, BlackLevelDeltaV, WhiteLevel, BaselineExposure and BaselineNoise.
+    #[test]
+    fn reads_the_exposure_offset_black_rendering_calibration_and_balance() {
+        let matrix = |n| srat(&[(n, 1); 9]);
+        let mut tags = with_tag(51109, 10, srat(&[(-35, 100)]));
+        for (tag, typ, data) in [
+            (51110, 4, u32s(&[1])),
+            (50723, 10, matrix(2)),
+            (50724, 10, matrix(3)),
+            (50727, 5, u32s(&[2, 1, 1, 1, 3, 2])),
+            (50710, 1, vec![0, 1, 2]),
+            (50717, 4, u32s(&[16383])),
+            (50730, 10, srat(&[(5, 1)])),
+            (50731, 5, u32s(&[1, 1])),
+        ] {
+            tags.push(TagSpec { tag, typ, data });
+        }
+        let profile = parse(&tags).expect("parses").remove(0);
+        assert_eq!(profile.baseline_exposure_offset, Some(-0.35));
+        assert_eq!(profile.default_black_render, DefaultBlackRender::None);
+        assert_eq!(profile.camera_calibration_1, Some(Mat3::repeat(2.0)));
+        assert_eq!(profile.camera_calibration_2, Some(Mat3::repeat(3.0)));
+        assert_eq!(profile.analog_balance, Some([2.0, 1.0, 1.5]));
+    }
+
+    #[test]
+    fn rejects_tables_that_do_not_fit_their_divisions() {
+        for dims in [[2, 2, 2], [3, 2, 1], [4, 1, 1], [0, 2, 1], [u32::MAX; 3]] {
+            assert!(
+                matches!(
+                    parse(&with_tag(50937, 4, u32s(&dims))),
+                    Err(DcpError::InvalidValue { .. })
+                ),
+                "{dims:?}"
+            );
+        }
+        let mut tags = synthetic_tags();
+        tags.retain(|t| t.tag != 50937);
+        assert!(matches!(parse(&tags), Err(DcpError::MissingField(_))));
+        let mut look = with_tag(50982, 11, f32s(&[0.0, 1.0, 1.0]));
+        look.push(TagSpec {
+            tag: 50981,
+            typ: 4,
+            data: u32s(&[90, 30, 30]),
+        });
+        assert!(matches!(parse(&look), Err(DcpError::InvalidValue { .. })));
+    }
+
+    #[test]
+    fn rejects_broken_numbers_in_tables_and_curves() {
+        let mut cells = [0.0, 1.0, 1.0].repeat(4);
+        cells[7] = f32::NAN;
+        assert!(parse(&with_tag(50938, 11, f32s(&cells))).is_err());
+        for curve in [
+            [0.0, 0.0, 0.5, f32::INFINITY, 1.0, 1.0],
+            [0.0, 0.0, 0.5, 0.4, 0.5, 1.0],
+            [0.0, 0.0, 0.5, 0.4, 0.2, 1.0],
+        ] {
+            assert!(parse(&with_tag(50940, 11, f32s(&curve))).is_err());
+        }
+        assert!(parse(&with_tag(50940, 11, f32s(&[0.0, 0.0, 1.0, 1.0]))).is_ok());
+    }
+
+    #[test]
+    fn single_light_profiles_need_no_illuminant() {
+        let mut tags = synthetic_tags();
+        tags.retain(|t| !matches!(t.tag, 50778 | 50779));
+        let profile = parse(&tags).expect("parses").remove(0);
+        assert_eq!(profile.calibration_illuminant_1, Illuminant::Unknown(0));
+        assert_eq!(profile.calibration_illuminant_2, None);
+    }
 
     #[test]
     fn synthetic_round_trip() {
@@ -1033,6 +1090,7 @@ mod tests {
         assert_eq!(profiles.len(), 2, "primary + one extra profile");
         assert_eq!(profiles[0].profile_name, "Test Profile");
         assert_eq!(profiles[0].unique_camera_model, "Test Camera");
+        assert_ne!(profiles[0].id, profiles[1].id);
         assert_eq!(profiles[1].profile_name, "Sub Profile");
         assert_eq!(profiles[1].unique_camera_model, "Sub Camera");
     }
