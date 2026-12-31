@@ -362,7 +362,8 @@
         "visible": "Sichtbar",
         "invert": "Umkehren",
         "name": "Name",
-        "whiteBalanceRelative": "Relativer Weißabgleich"
+        "whiteBalanceRelative": "Relativer Weißabgleich",
+        "refine": "Verfeinern"
       },
       "object": {
         "select": "Auswählen",
@@ -385,6 +386,18 @@
         "maskPropertiesTitle": "Maskenoptionen",
         "refineEdge": "Kante verbessern",
         "refineEdgeTooltip": "Passt die Kante der ganzen Maske an die Kanten im Foto an. 0 ist aus."
+      },
+      "range": {
+        "brightness": "Helligkeitsbereich",
+        "dark": "Dunkel",
+        "bright": "Hell",
+        "brightnessHint": "Klicken Sie auf einen Tonwert im Foto oder ziehen Sie die Grenzen. Die äußeren Griffe bestimmen, wie weich jede Seite ausläuft. Umschalt+Klick nimmt einen Tonwert hinzu.",
+        "fadeInFrom": "Einblenden ab",
+        "fullFrom": "Volle Wirkung ab",
+        "fullTo": "Volle Wirkung bis",
+        "fadeOutTo": "Ausblenden bis",
+        "colorHint": "Klicken Sie auf eine Farbe im Foto. Umschalt+Klick fügt bis zu 5 Proben hinzu. „Verfeinern“ bestimmt, wie weit die Auswahl reicht.",
+        "removeSample": "Probe {{number}} entfernen"
       }
     },
     "metadata": {
@@ -1425,7 +1438,7 @@
       "highCut": "Tiefpass",
       "lowCut": "Hochpass",
       "types": {
-        "adjustment": "Einstel\u00adlungs\u00adebene"
+        "adjustment": "Einstel­lungs­ebene"
       }
     },
     "reframe": {
@@ -1438,13 +1451,13 @@
       "fromFrame": "Frame als Vorschaubild"
     },
     "timeline": {
-      "adjustmentLayer": "Einstel\u00adlungs\u00adebene",
+      "adjustmentLayer": "Einstel­lungs­ebene",
       "main": "V1"
     },
     "transitions": {
-      "dipToBlack": "Schwarz\u00adblende",
-      "lumaFade": "Luma-Über\u00adblendung",
-      "shake": "Erschüt\u00adterung"
+      "dipToBlack": "Schwarz­blende",
+      "lumaFade": "Luma-Über­blendung",
+      "shake": "Erschüt­terung"
     }
   },
   "ui": {
@@ -1507,8 +1520,8 @@
   },
   "masks": {
     "types": {
-      "foreground": "Vorder\u00adgrund",
-      "liquify": "Verflüs\u00adsigen",
+      "foreground": "Vorder­grund",
+      "liquify": "Verflüs­sigen",
       "pen": "Stift",
       "polygon": "Polygon",
       "retouch": "Retusche"

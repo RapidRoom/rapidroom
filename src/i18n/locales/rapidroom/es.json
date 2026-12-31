@@ -374,7 +374,8 @@
         "visible": "Visible",
         "invert": "Invertir",
         "name": "Nombre",
-        "whiteBalanceRelative": "Balance de blancos relativo"
+        "whiteBalanceRelative": "Balance de blancos relativo",
+        "refine": "Refinar"
       },
       "object": {
         "select": "Seleccionar",
@@ -397,6 +398,18 @@
         "maskPropertiesTitle": "Máscara",
         "refineEdge": "Refinar borde",
         "refineEdgeTooltip": "Ajusta el borde de toda la máscara a los bordes de la foto. 0 lo desactiva."
+      },
+      "range": {
+        "brightness": "Rango de brillo",
+        "dark": "Oscuro",
+        "bright": "Claro",
+        "brightnessHint": "Haz clic en un tono de la foto o arrastra los límites. Los tiradores exteriores ajustan la suavidad de cada lado. Mayús+clic añade un tono.",
+        "fadeInFrom": "Inicio del fundido de entrada",
+        "fullFrom": "Efecto completo desde",
+        "fullTo": "Efecto completo hasta",
+        "fadeOutTo": "Fin del fundido de salida",
+        "colorHint": "Haz clic en un color de la foto. Mayús+clic añade hasta 5 muestras. Refinar ajusta hasta dónde llega la selección.",
+        "removeSample": "Quitar la muestra {{number}}"
       }
     },
     "metadata": {
@@ -1562,10 +1575,10 @@
   },
   "masks": {
     "types": {
-      "depth": "Profun\u00addidad",
-      "luminance": "Lumi\u00adnancia",
+      "depth": "Profun­didad",
+      "luminance": "Lumi­nancia",
       "polygon": "Polígono",
-      "rectangle": "Rectán\u00adgulo"
+      "rectangle": "Rectán­gulo"
     }
   },
   "printProof": {

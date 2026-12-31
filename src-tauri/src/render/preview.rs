@@ -1,11 +1,13 @@
+use crate::adjustments::negative_conversion::effective_is_raw;
 use crate::app::perf_trace;
 use crate::app::state::{AppState, LoadedImage, PreviewSource};
 use crate::decode::image_loader::{GainLayer, prepare_base_image};
 use crate::library::sidecars::parse_virtual_path;
 use crate::masks::generation::{
-    MaskDefinition, build_mask_source, get_cached_or_generate_masks_for_loaded,
+    MaskDefinition, build_mask_source, canonical_base, get_cached_or_generate_masks_for_loaded,
     parse_mask_definitions,
 };
+use crate::masks::rapidroom_unwarped::Unwarped;
 use crate::masks::source::{LazyMaskSource, MaskSource};
 use crate::render::cache_utils::{calculate_geometry_hash, calculate_image_cache_hash};
 use crate::render::geometry::{
@@ -314,37 +316,78 @@ pub fn mask_source(
     state: &tauri::State<AppState>,
     path: Option<&str>,
     js_adjustments: &serde_json::Value,
-    analysis: bool,
+    masks: &[MaskDefinition],
 ) -> Result<MaskSource, String> {
     let loaded_image = loaded_for(state, path)?;
-    mask_source_for_loaded(state, &loaded_image, js_adjustments, analysis)
+    mask_source_for_loaded(state, &loaded_image, js_adjustments, masks)
 }
 
 pub(crate) fn mask_source_for_loaded(
     state: &tauri::State<AppState>,
     loaded_image: &LoadedImage,
     js_adjustments: &serde_json::Value,
-    analysis: bool,
+    masks: &[MaskDefinition],
 ) -> Result<MaskSource, String> {
-    if analysis || crate::ai::upscale::is_enabled(js_adjustments) {
+    let params = GeometryParams {
+        decoded_lateral_ca: loaded_image.lateral_ca,
+        ..get_geometry_params_from_json(loaded_image.lens_path(), js_adjustments)
+    };
+    let toned = effective_is_raw(loaded_image.is_raw, js_adjustments);
+    let unwarped_photo = || {
+        let params = params.without_moves();
+        build_once(
+            &state.unwarped_source_cache,
+            &state.unwarped_source_lock,
+            unwarped_cache_key(loaded_image, js_adjustments, toned, &params),
+            || {
+                let base = base_image(state, loaded_image, js_adjustments);
+                let scale = crate::ai::upscale::scale_between(&loaded_image.image, &base);
+                let base = match canonical_base(&base, scale) {
+                    Cow::Owned(smaller) => Arc::new(smaller),
+                    Cow::Borrowed(_) => base,
+                };
+                Arc::new(LazyMaskSource::new(base, toned, &params))
+            },
+        )
+    };
+    let ranges = masks.iter().any(MaskDefinition::has_range_v2);
+    let unwarped =
+        || ranges.then(|| Arc::new(Unwarped::new(MaskSource::lazy(unwarped_photo()), &params)));
+    if masks.iter().any(MaskDefinition::analyses_warped_image)
+        || crate::ai::upscale::is_enabled(js_adjustments)
+    {
         return get_cached_full_warped_image_for_loaded(state, loaded_image, js_adjustments)
-            .map(MaskSource::full);
+            .map(|image| MaskSource::full(image).with_unwarped(unwarped()));
+    }
+    if !params.moves_pixels() {
+        return Ok(MaskSource::lazy(unwarped_photo()));
     }
     let lazy = build_once(
         &state.lazy_mask_source_cache,
         &state.lazy_mask_source_lock,
         warped_cache_key(loaded_image, js_adjustments),
         || {
-            Arc::new(LazyMaskSource::new(
-                base_image(state, loaded_image, js_adjustments),
-                loaded_image.is_raw,
-                loaded_image.lens_path(),
-                js_adjustments,
-                loaded_image.lateral_ca,
-            ))
+            let base = base_image(state, loaded_image, js_adjustments);
+            Arc::new(LazyMaskSource::new(base, toned, &params))
         },
     );
-    Ok(MaskSource::Lazy(lazy))
+    Ok(MaskSource::lazy(lazy).with_unwarped(unwarped()))
+}
+
+/// The photo before its geometry stays the same while pixels only move.
+fn unwarped_cache_key(
+    loaded_image: &LoadedImage,
+    adjustments: &serde_json::Value,
+    toned: bool,
+    params: &GeometryParams,
+) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    base_cache_key(loaded_image, adjustments).hash(&mut hasher);
+    toned.hash(&mut hasher);
+    serde_json::to_string(params)
+        .unwrap_or_default()
+        .hash(&mut hasher);
+    hasher.finish()
 }
 
 pub(crate) fn get_cached_full_warped_image_for_loaded(

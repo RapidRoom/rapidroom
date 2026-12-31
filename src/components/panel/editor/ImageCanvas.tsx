@@ -84,6 +84,7 @@ import {
 } from './overlays/ShapeMaskOverlay';
 import { PenPoint, newPenPoint } from '../../../utils/maskShapes';
 import { sampleMaskReference } from '../../../utils/backendPayload';
+import { isNewRangeMask, pickRange, rangeMarkers } from '../../../utils/rapidroom/rangeMask';
 import {
   boxKey,
   countPatchesOfType,
@@ -1515,26 +1516,23 @@ const MaskOverlay = memo(
     }
 
     if (subMask.type === Mask.Color || subMask.type === Mask.Luminance) {
-      const { targetX, targetY } = p;
-      if (targetX !== undefined && targetX >= 0 && targetY !== undefined && targetY >= 0) {
-        return (
-          <Circle
-            x={(targetX - cropX) * scale}
-            y={(targetY - cropY) * scale}
-            radius={5 / zoomScale}
-            stroke={isSelected ? '#0ea5e9' : 'white'}
-            strokeWidth={2}
-            strokeScaleEnabled={false}
-            listening={false}
-            onTouchEnd={handleMaskTouchEnd}
-            onTouchStart={handleMaskTouchStart}
-            shadowColor="black"
-            shadowBlur={2 / zoomScale}
-            shadowOpacity={0.8}
-          />
-        );
-      }
-      return null;
+      return rangeMarkers(subMask.type, p).map(({ x, y }, i) => (
+        <Circle
+          key={i}
+          x={(x - cropX) * scale}
+          y={(y - cropY) * scale}
+          radius={5 / zoomScale}
+          stroke={isSelected ? '#0ea5e9' : 'white'}
+          strokeWidth={2}
+          strokeScaleEnabled={false}
+          listening={false}
+          onTouchEnd={handleMaskTouchEnd}
+          onTouchStart={handleMaskTouchStart}
+          shadowColor="black"
+          shadowBlur={2 / zoomScale}
+          shadowOpacity={0.8}
+        />
+      ));
     }
     return null;
   },
@@ -2941,6 +2939,25 @@ const ImageCanvas = memo(
           delete newParams.isInitialDraw;
 
           const activeId = isMasking ? activeMaskId : activeAiSubMaskId;
+          const { type } = activeSubMask;
+          if (isNewRangeMask(activeSubMask)) {
+            const add = e.evt.shiftKey;
+            const pick = add ? maskPickRef.current : ++maskPickRef.current;
+            void sampleMaskReference(adjustments, x, y).then((reference) => {
+              if (pick !== maskPickRef.current) return;
+              // Two quick Shift+clicks each add their own sample.
+              const latest = useEditorStore
+                .getState()
+                .adjustments.masks.flatMap((mask) => mask.subMasks)
+                .find(({ id }) => id === activeId)?.parameters;
+              if (!latest) return;
+              const { rotation, flipHorizontal, flipVertical, orientationSteps, anchor } = newParams;
+              const frame = { rotation, flipHorizontal, flipVertical, orientationSteps, anchor };
+              const parameters = pickRange(type, { ...latest, ...frame }, { x, y, reference }, add);
+              if (parameters) updateSubMask(activeId, { parameters });
+            });
+            return;
+          }
           const pick = ++maskPickRef.current;
           void sampleMaskReference(adjustments, x, y).then((reference) => {
             if (pick !== maskPickRef.current) return;

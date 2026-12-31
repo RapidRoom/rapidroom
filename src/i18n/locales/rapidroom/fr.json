@@ -369,7 +369,8 @@
         "visible": "Visible",
         "invert": "Inverser",
         "name": "Nom",
-        "whiteBalanceRelative": "Balance des blancs relative"
+        "whiteBalanceRelative": "Balance des blancs relative",
+        "refine": "Affiner"
       },
       "object": {
         "select": "Sélectionner",
@@ -392,6 +393,18 @@
         "maskPropertiesTitle": "Options masque",
         "refineEdge": "Affiner le bord",
         "refineEdgeTooltip": "Ajuste le bord de tout le masque aux contours de la photo. 0 le désactive."
+      },
+      "range": {
+        "brightness": "Plage de luminosité",
+        "dark": "Sombre",
+        "bright": "Clair",
+        "brightnessHint": "Cliquez sur un ton de la photo ou faites glisser les limites. Les poignées extérieures règlent le fondu de chaque côté. Maj+clic ajoute un ton.",
+        "fadeInFrom": "Début du fondu entrant",
+        "fullFrom": "Plein effet à partir de",
+        "fullTo": "Plein effet jusqu’à",
+        "fadeOutTo": "Fin du fondu sortant",
+        "colorHint": "Cliquez sur une couleur de la photo. Maj+clic ajoute jusqu’à 5 échantillons. Affiner règle l’étendue de la sélection.",
+        "removeSample": "Supprimer l’échantillon {{number}}"
       }
     },
     "metadata": {

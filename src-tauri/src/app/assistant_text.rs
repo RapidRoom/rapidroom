@@ -313,6 +313,7 @@ fn trusted_key(key: &str) -> bool {
         keys.insert("aiDenoiseMix".to_owned());
         // guidedPerspective.strength, the nested name in the adjustment schema.
         keys.insert("strength".to_owned());
+        keys.extend("rangeVersion refine minLuminance maxLuminance".split_whitespace().map(str::to_owned));
         // Bitmap anchors serialize GeometryParams and LensProfile inside sourceWarp.
         keys.extend("distortion vertical horizontal rotate aspect scale x_offset y_offset lens_distortion_amount lens_vignette_amount lens_tca_amount lens_distortion_enabled lens_tca_enabled lens_vignette_enabled lens_no_zoom_out lens gain_map gains camera camera_inverse sony_distortion guided_lines guided_perspective_enabled guided_strength tca vignetting distortion_scale distortion_center vignetting_scale p1 p2".split_whitespace().map(str::to_owned));
         keys.extend("maskId subMaskId coordinateSpace originalGeometry kind viewRect samples sharedRender renderWidth renderHeight region whiteBalanceSuggestion neutralRGBGainSuggestion available applied assumption warning whiteBalanceAdvice whiteBalanceMode".split_whitespace().map(str::to_owned));

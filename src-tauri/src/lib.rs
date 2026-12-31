@@ -676,6 +676,8 @@ pub fn run() {
             full_warped_build_lock: Mutex::new(()),
             lazy_mask_source_cache: Mutex::new(None),
             lazy_mask_source_lock: Mutex::new(()),
+            unwarped_source_cache: Mutex::new(None),
+            unwarped_source_lock: Mutex::new(()),
             wgpu_presented_generation: AtomicUsize::new(usize::MAX),
             base_cache: Mutex::new(None),
             base_build_lock: Mutex::new(()),

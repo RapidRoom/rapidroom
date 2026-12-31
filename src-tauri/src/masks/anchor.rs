@@ -451,6 +451,9 @@ fn move_parameters(kind: &str, params: &mut Map<String, Value>, map: &Reanchor) 
         "linear" => move_linear(params, map),
         "pen" => move_pen(params, map),
         "polygon" => rapidroom_anchor::move_polygon(params, map),
+        "color" | "luminance" if params.get("rangeVersion").is_some_and(|v| !v.is_null()) => {
+            rapidroom_anchor::move_samples(params, map);
+        }
         "color" | "luminance" if params.get("reference").is_some_and(|r| !r.is_null()) => {
             move_point(params, ("targetX", "targetY"), |p| map.point(p))
         }

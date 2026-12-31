@@ -121,7 +121,7 @@ pub fn refine_mask(
     });
 }
 
-fn srgb_to_linear(v: u8) -> f32 {
+pub(super) fn srgb_to_linear(v: u8) -> f32 {
     let c = v as f32 / 255.0;
     if c <= 0.040_45 {
         c / 12.92
@@ -130,7 +130,7 @@ fn srgb_to_linear(v: u8) -> f32 {
     }
 }
 
-fn linear_to_oklab([r, g, b]: [f32; 3]) -> [f32; 3] {
+pub(super) fn linear_to_oklab([r, g, b]: [f32; 3]) -> [f32; 3] {
     let l = (0.412_221_5 * r + 0.536_332_5 * g + 0.051_446 * b).cbrt();
     let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_397 * b).cbrt();
     let s = (0.088_302_5 * r + 0.281_718_8 * g + 0.629_978_7 * b).cbrt();
@@ -360,7 +360,12 @@ fn linear_model(m: [f32; 3], p: f32, second: [f32; 6], with_p: [f32; 3], eps: f3
 
 /// The mean over a (2r+1)² window clamped to the plane, every channel at
 /// once, by direct sums along the rows and then down the columns.
-fn box_direct<const N: usize>(src: &[[f32; N]], w: usize, h: usize, r: usize) -> Vec<[f32; N]> {
+pub(super) fn box_direct<const N: usize>(
+    src: &[[f32; N]],
+    w: usize,
+    h: usize,
+    r: usize,
+) -> Vec<[f32; N]> {
     let mut rows = vec![[0.0f32; N]; w * h];
     rows.par_chunks_mut(w)
         .zip(src.par_chunks(w))

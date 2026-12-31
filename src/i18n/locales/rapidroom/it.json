@@ -368,7 +368,8 @@
         "visible": "Visibile",
         "invert": "Inverti",
         "name": "Nome",
-        "whiteBalanceRelative": "Bilanciamento del bianco relativo"
+        "whiteBalanceRelative": "Bilanciamento del bianco relativo",
+        "refine": "Affina"
       },
       "object": {
         "select": "Seleziona",
@@ -394,6 +395,18 @@
       },
       "brush": {
         "smart": "Intelligente"
+      },
+      "range": {
+        "brightness": "Intervallo di luminosità",
+        "dark": "Scuro",
+        "bright": "Chiaro",
+        "brightnessHint": "Fai clic su un tono della foto o trascina i limiti. Le maniglie esterne regolano la sfumatura di ogni lato. Maiusc+clic aggiunge un tono.",
+        "fadeInFrom": "Inizio della dissolvenza in entrata",
+        "fullFrom": "Effetto pieno da",
+        "fullTo": "Effetto pieno fino a",
+        "fadeOutTo": "Fine della dissolvenza in uscita",
+        "colorHint": "Fai clic su un colore della foto. Maiusc+clic aggiunge fino a 5 campioni. Affina regola l’estensione della selezione.",
+        "removeSample": "Rimuovi il campione {{number}}"
       }
     },
     "metadata": {
@@ -1556,7 +1569,7 @@
   "masks": {
     "types": {
       "polygon": "Poligono",
-      "rectangle": "Rettan\u00adgolo"
+      "rectangle": "Rettan­golo"
     }
   },
   "printProof": {

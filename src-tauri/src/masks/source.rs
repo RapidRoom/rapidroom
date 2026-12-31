@@ -1,16 +1,14 @@
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
-
-use rayon::prelude::*;
+use std::sync::{Arc, OnceLock};
 
 use image::{DynamicImage, GenericImageView};
 use serde_json::Value;
 
 use crate::masks::generation::build_mask_source;
+use crate::masks::rapidroom_range::RangeCache;
+use crate::masks::rapidroom_unwarped::Unwarped;
 use crate::render::color_space::OutputTransform;
-use crate::render::geometry::{
-    GeometryParams, Texels, WarpSampler, get_geometry_params_from_json, is_geometry_identity,
-};
+use crate::render::geometry::{GeometryParams, Texels, WarpSampler, is_geometry_identity};
 use crate::render::image_processing::{default_raw_tone, working_display_pixel_to_srgb8};
 
 const KNOWN: u32 = 1 << 24;
@@ -21,26 +19,68 @@ pub enum MaskSource {
     Image {
         image: Arc<DynamicImage>,
         units: f32,
+        range: Arc<RangeCache>,
+        unwarped: Option<Arc<Unwarped>>,
     },
-    Lazy(Arc<LazyMaskSource>),
+    Lazy {
+        lazy: Arc<LazyMaskSource>,
+        unwarped: Option<Arc<Unwarped>>,
+    },
 }
 
 impl MaskSource {
     pub fn full(image: Arc<DynamicImage>) -> Self {
-        Self::Image { image, units: 1.0 }
+        Self::scaled(image, 1.0)
+    }
+
+    pub fn scaled(image: Arc<DynamicImage>, units: f32) -> Self {
+        Self::Image {
+            image,
+            units,
+            range: Arc::default(),
+            unwarped: None,
+        }
+    }
+
+    pub fn lazy(lazy: Arc<LazyMaskSource>) -> Self {
+        Self::Lazy {
+            lazy,
+            unwarped: None,
+        }
+    }
+
+    /// Range masks read `photo` instead, see [`Unwarped`].
+    pub fn with_unwarped(mut self, photo: Option<Arc<Unwarped>>) -> Self {
+        match &mut self {
+            Self::Image { unwarped, .. } | Self::Lazy { unwarped, .. } => *unwarped = photo,
+        }
+        self
+    }
+
+    pub fn unwarped(&self) -> Option<&Unwarped> {
+        match self {
+            Self::Image { unwarped, .. } | Self::Lazy { unwarped, .. } => unwarped.as_deref(),
+        }
+    }
+
+    pub(crate) fn range_cache(&self) -> &RangeCache {
+        match self {
+            Self::Image { range, .. } => range,
+            Self::Lazy { lazy, .. } => &lazy.range,
+        }
     }
 
     pub fn units(&self) -> f32 {
         match self {
             Self::Image { units, .. } => *units,
-            Self::Lazy(_) => 1.0,
+            Self::Lazy { .. } => 1.0,
         }
     }
 
     pub fn dimensions(&self) -> (u32, u32) {
         match self {
             Self::Image { image, .. } => image.dimensions(),
-            Self::Lazy(lazy) => lazy.base.dimensions(),
+            Self::Lazy { lazy, .. } => lazy.base.dimensions(),
         }
     }
 
@@ -50,14 +90,14 @@ impl MaskSource {
                 let [r, g, b, _] = image.get_pixel(x, y).0;
                 [r, g, b]
             }
-            Self::Lazy(lazy) => lazy.rgb8(x, y),
+            Self::Lazy { lazy, .. } => lazy.rgb8(x, y),
         }
     }
 
     pub fn image(&self) -> Option<&DynamicImage> {
         match self {
             Self::Image { image, .. } => Some(image),
-            Self::Lazy(_) => None,
+            Self::Lazy { .. } => None,
         }
     }
 }
@@ -73,7 +113,8 @@ pub struct MaskBase<'a> {
 }
 
 impl MaskBase<'_> {
-    pub fn source(self, path: &str, adjustments: &Value, scale: f32) -> MaskSource {
+    /// `ranges`: whether a mask selects a range.
+    pub fn source(self, path: &str, adjustments: &Value, scale: f32, ranges: bool) -> MaskSource {
         let shrink = (self.units / (scale * BASE_OVERSAMPLE)).max(1.0);
         let image = build_mask_source(
             self.image,
@@ -83,10 +124,19 @@ impl MaskBase<'_> {
             adjustments,
             self.lateral_ca,
         );
-        MaskSource::Image {
-            units: self.units * image.width() as f32 / self.image.width().max(1) as f32,
-            image: Arc::new(image),
-        }
+        let units = self.units * image.width() as f32 / self.image.width().max(1) as f32;
+        let unwarped = ranges.then(|| {
+            Unwarped::build(
+                self.image,
+                shrink,
+                units,
+                self.is_raw,
+                path,
+                adjustments,
+                self.lateral_ca,
+            )
+        });
+        MaskSource::scaled(Arc::new(image), units).with_unwarped(unwarped.flatten())
     }
 }
 
@@ -128,48 +178,39 @@ pub struct LazyMaskSource {
     toned: bool,
     sampler: Option<WarpSampler>,
     output: OutputTransform,
-    known: Vec<AtomicU32>,
+    /// A row is made when its first pixel is asked for.
+    known: Vec<OnceLock<Box<[AtomicU32]>>>,
+    range: RangeCache,
 }
 
 impl LazyMaskSource {
-    pub fn new(
-        base: Arc<DynamicImage>,
-        is_raw: bool,
-        path: &str,
-        adjustments: &Value,
-        decoded: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
-    ) -> Self {
+    pub fn new(base: Arc<DynamicImage>, toned: bool, params: &GeometryParams) -> Self {
         let base = match base.as_rgb32f() {
             Some(_) => base,
             None => Arc::new(DynamicImage::ImageRgb32F(base.to_rgb32f())),
         };
         let (width, height) = base.dimensions();
-        let params = GeometryParams {
-            decoded_lateral_ca: decoded,
-            ..get_geometry_params_from_json(path, adjustments)
-        };
         Self {
-            sampler: (!is_geometry_identity(&params))
-                .then(|| WarpSampler::new(&params, width, height)),
-            toned: crate::adjustments::negative_conversion::effective_is_raw(is_raw, adjustments),
+            sampler: (!is_geometry_identity(params))
+                .then(|| WarpSampler::new(params, width, height)),
+            toned,
             output: OutputTransform::srgb(false),
-            known: (0..width as usize * height as usize)
-                .into_par_iter()
-                .map(|_| AtomicU32::new(0))
-                .collect(),
+            known: (0..height).map(|_| OnceLock::new()).collect(),
+            range: RangeCache::default(),
             base,
         }
     }
 
     fn rgb8(&self, x: u32, y: u32) -> [u8; 3] {
-        let index = y as usize * self.base.width() as usize + x as usize;
-        let known = self.known[index].load(Ordering::Relaxed);
+        let row = self.known[y as usize]
+            .get_or_init(|| (0..self.base.width()).map(|_| AtomicU32::new(0)).collect());
+        let known = row[x as usize].load(Ordering::Relaxed);
         if known & KNOWN != 0 {
             return [(known >> 16) as u8, (known >> 8) as u8, known as u8];
         }
         let rgb = self.compute(x, y);
         let packed = KNOWN | (rgb[0] as u32) << 16 | (rgb[1] as u32) << 8 | rgb[2] as u32;
-        self.known[index].store(packed, Ordering::Relaxed);
+        row[x as usize].store(packed, Ordering::Relaxed);
         rgb
     }
 

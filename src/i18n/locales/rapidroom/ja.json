@@ -355,7 +355,8 @@
         "visible": "表示",
         "invert": "反転",
         "name": "名前",
-        "whiteBalanceRelative": "相対ホワイトバランス"
+        "whiteBalanceRelative": "相対ホワイトバランス",
+        "refine": "調整"
       },
       "object": {
         "select": "選択",
@@ -378,6 +379,18 @@
         "maskPropertiesTitle": "マスク設定",
         "refineEdge": "境界線を調整",
         "refineEdgeTooltip": "マスク全体の境界を写真のエッジに合わせます。0 でオフ。"
+      },
+      "range": {
+        "brightness": "明るさの範囲",
+        "dark": "暗い",
+        "bright": "明るい",
+        "brightnessHint": "写真の階調をクリックするか、境界をドラッグします。外側のハンドルで両側のぼかし具合を調整します。Shift+クリックで階調を追加します。",
+        "fadeInFrom": "フェードイン開始",
+        "fullFrom": "完全に効く範囲の開始",
+        "fullTo": "完全に効く範囲の終了",
+        "fadeOutTo": "フェードアウト終了",
+        "colorHint": "写真の色をクリックします。Shift+クリックでサンプルを5個まで追加できます。「調整」で選択範囲の広さを決めます。",
+        "removeSample": "サンプル{{number}}を削除"
       }
     },
     "metadata": {

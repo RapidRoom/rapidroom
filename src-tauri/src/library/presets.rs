@@ -327,6 +327,7 @@ pub async fn generate_all_community_previews(
                             image_path,
                             &scaled_adjustments,
                             *base_scale,
+                            mask_definitions.iter().any(MaskDefinition::has_range_v2),
                         )
                     });
                 let mask_bitmaps: Vec<ImageBuffer<Luma<u8>, Vec<u8>>> = mask_definitions

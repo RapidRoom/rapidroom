@@ -370,7 +370,8 @@
         "visible": "Synlig",
         "invert": "Invertera",
         "name": "Namn",
-        "whiteBalanceRelative": "Relativ vitbalans"
+        "whiteBalanceRelative": "Relativ vitbalans",
+        "refine": "Förfina"
       },
       "object": {
         "select": "Markera",
@@ -393,6 +394,18 @@
         "maskPropertiesTitle": "Maskval",
         "refineEdge": "Förfina kant",
         "refineEdgeTooltip": "Anpassar hela maskens kant till kanterna i fotot. 0 är av."
+      },
+      "range": {
+        "brightness": "Ljusstyrkeområde",
+        "dark": "Mörkt",
+        "bright": "Ljust",
+        "brightnessHint": "Klicka på en ton i bilden eller dra i gränserna. De yttre handtagen bestämmer hur mjukt varje sida tonas ut. Skift+klick lägger till en ton.",
+        "fadeInFrom": "Tona in från",
+        "fullFrom": "Full effekt från",
+        "fullTo": "Full effekt till",
+        "fadeOutTo": "Tona ut till",
+        "colorHint": "Klicka på en färg i bilden. Skift+klick lägger till upp till 5 prover. Förfina bestämmer hur långt markeringen når.",
+        "removeSample": "Ta bort prov {{number}}"
       }
     },
     "metadata": {
@@ -1441,7 +1454,7 @@
         "jumpCut": "Hoppklipp"
       },
       "types": {
-        "adjustment": "Juste\u00adrings\u00adlager"
+        "adjustment": "Juste­rings­lager"
       }
     },
     "timelapse": {
@@ -1453,11 +1466,11 @@
       "message": "Videoredigering kräver {{setting}}. Aktivera det under {{settings}} › {{category}} och starta om RapidRoom."
     },
     "timeline": {
-      "adjustmentLayer": "Juste\u00adrings\u00adlager",
+      "adjustmentLayer": "Juste­rings­lager",
       "main": "V1"
     },
     "transitions": {
-      "zoomBlur": "Zoom\u00adoskärpa"
+      "zoomBlur": "Zoom­oskärpa"
     }
   },
   "ui": {
@@ -1526,7 +1539,7 @@
   "masks": {
     "types": {
       "polygon": "Polygon",
-      "quickEraser": "Snabb\u00adsudd",
+      "quickEraser": "Snabb­sudd",
       "retouch": "Retusch"
     }
   },

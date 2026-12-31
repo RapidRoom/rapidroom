@@ -32,7 +32,7 @@ import { Mask, MaskType } from '../../../types/masks';
 
 export interface MaskParameterConfig {
   defaultValue: number;
-  key: 'feather' | 'flow' | 'grow' | 'intensity' | 'pressure' | 'roundness' | 'tolerance';
+  key: 'feather' | 'flow' | 'grow' | 'intensity' | 'pressure' | 'roundness' | 'refine' | 'tolerance';
   max: number;
   min: number;
   multiplier?: number;

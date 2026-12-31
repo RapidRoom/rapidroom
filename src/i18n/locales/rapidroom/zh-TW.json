@@ -341,7 +341,8 @@
         "visible": "可見",
         "invert": "反轉",
         "name": "名稱",
-        "whiteBalanceRelative": "相對白平衡"
+        "whiteBalanceRelative": "相對白平衡",
+        "refine": "調整範圍"
       },
       "object": {
         "select": "選取",
@@ -362,6 +363,18 @@
       "settings": {
         "refineEdge": "調整邊緣",
         "refineEdgeTooltip": "讓整個遮罩的邊緣貼合照片中的邊緣。0 為關閉。"
+      },
+      "range": {
+        "brightness": "亮度範圍",
+        "dark": "暗",
+        "bright": "亮",
+        "brightnessHint": "點擊照片中的色調，或拖曳界限。外側控點設定兩側的羽化程度。按住 Shift 點擊可新增色調。",
+        "fadeInFrom": "漸入起點",
+        "fullFrom": "完全生效起點",
+        "fullTo": "完全生效終點",
+        "fadeOutTo": "漸出終點",
+        "colorHint": "點擊照片中的顏色。按住 Shift 點擊最多可新增 5 個取樣點。「調整範圍」決定選取範圍延伸多遠。",
+        "removeSample": "移除取樣點 {{number}}"
       }
     },
     "metadata": {

@@ -388,7 +388,8 @@
         "visible": "Görünür",
         "invert": "Ters Çevir",
         "name": "Ad",
-        "whiteBalanceRelative": "Göreli Beyaz Dengesi"
+        "whiteBalanceRelative": "Göreli Beyaz Dengesi",
+        "refine": "İyileştir"
       },
       "object": {
         "select": "Seç",
@@ -405,6 +406,18 @@
       "settings": {
         "refineEdge": "Kenarı İyileştir",
         "refineEdgeTooltip": "Tüm maskenin kenarını fotoğraftaki kenarlara oturtur. 0 kapalıdır."
+      },
+      "range": {
+        "brightness": "Parlaklık aralığı",
+        "dark": "Koyu",
+        "bright": "Açık",
+        "brightnessHint": "Fotoğrafta bir tona tıklayın veya sınırları sürükleyin. Dış tutamaçlar her yanın ne kadar yumuşak azalacağını belirler. Shift+tıklama bir ton ekler.",
+        "fadeInFrom": "Belirme başlangıcı",
+        "fullFrom": "Tam etki başlangıcı",
+        "fullTo": "Tam etki sonu",
+        "fadeOutTo": "Kaybolma sonu",
+        "colorHint": "Fotoğrafta bir renge tıklayın. Shift+tıklama en fazla 5 örnek ekler. İyileştir, seçimin ne kadar uzağa ulaşacağını belirler.",
+        "removeSample": "{{number}}. örneği kaldır"
       }
     },
     "metadata": {
@@ -870,7 +883,7 @@
   },
   "masks": {
     "types": {
-      "liquify": "Sıvı\u00adlaştırma",
+      "liquify": "Sıvı­laştırma",
       "polygon": "Çokgen"
     }
   },
@@ -1494,7 +1507,7 @@
       "main": "V1"
     },
     "transitions": {
-      "zoomBlur": "Yakınlaş\u00adtırma Bulanıklığı"
+      "zoomBlur": "Yakınlaş­tırma Bulanıklığı"
     }
   },
   "windowControls": {
