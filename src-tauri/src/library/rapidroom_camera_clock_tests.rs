@@ -147,3 +147,24 @@ fn a_clip_goes_by_the_clock_in_its_xml_in_the_import_and_in_the_library() {
     fs::remove_file(imported.with_file_name("20251126_080005M01.XML")).unwrap();
     assert_eq!(with_camera_date(&imported, container.clone()), container);
 }
+
+#[test]
+fn the_catalog_and_the_library_read_the_date_of_an_avchd_clip() {
+    if !is_in_hawaii("the_catalog_and_the_library_read_the_date_of_an_avchd_clip") {
+        return;
+    }
+    if crate::video::libav::get().is_none() {
+        eprintln!("skipped: the FFmpeg libraries are not available");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let clip = dir.path().join("00000.MTS");
+    let recorded = include_bytes!("../../tests/fixtures/card-clips/avchd.m2ts");
+    fs::write(&clip, recorded).unwrap();
+
+    let info = crate::video::ffmpeg::probe(&clip).unwrap();
+    assert_eq!(info.captured.as_deref(), Some("2024:05:03 00:00:01"));
+    assert_eq!(info.exif["OffsetTimeOriginal"], "+09:00");
+    let named = name_date_or_legacy(&clip);
+    assert_eq!(named.to_rfc3339(), "2024-05-03T00:00:01+09:00");
+}
