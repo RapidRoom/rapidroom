@@ -27,6 +27,8 @@ export async function copyPicture(path: string): Promise<void> {
     // The open photo is copied with the edits on screen, saved or not.
     const currentEditAdjustments =
       edit.path === path && edit.adjustments ? await flushAndResolveCurrentEdit(edit) : null;
+    // A newer copy began while this one waited: starting now would cancel that one.
+    if (request !== latest) return;
     const copied = await invoke<boolean>(Invokes.CopyPictureToClipboard, { path, currentEditAdjustments });
     if (request !== latest || !copied) return;
     toast.update(TOAST, { ...message, render: t('copyPicture.done'), type: 'success' });

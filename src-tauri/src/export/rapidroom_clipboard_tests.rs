@@ -20,7 +20,15 @@ fn the_copy_follows_the_last_export_but_never_carries_the_location() {
     assert_eq!(settings.jpeg_quality, 71);
     assert!(settings.keep_metadata);
     assert!(settings.strip_gps);
+    // Serial numbers and the owner's name stay here, even after an export that kept them.
+    assert!(settings.strip_private_metadata);
     assert!(!settings.hdr);
+    let kept_private = last_used(serde_json::json!({ "stripPrivateMetadata": false }));
+    assert!(
+        clipboard_settings(&kept_private)
+            .unwrap()
+            .strip_private_metadata
+    );
 
     let first_time = clipboard_settings(&[]).unwrap();
     assert!(first_time.strip_gps);

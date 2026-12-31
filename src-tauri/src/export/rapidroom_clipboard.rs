@@ -63,6 +63,8 @@ fn clipboard_settings(presets: &[ExportPreset]) -> Result<ExportSettings, String
         .map_err(|e| e.to_string())?,
     };
     settings.strip_gps = true;
+    // A last export from before this setting has no value for it, which reads as off.
+    settings.strip_private_metadata = true;
     settings.hdr = false;
     settings.export_original = None;
     settings.export_masks = false;
