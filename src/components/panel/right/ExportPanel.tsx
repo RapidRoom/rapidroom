@@ -856,7 +856,9 @@ export default function ExportPanel({
                   disabled={isExporting}
                   className="w-full"
                 />
-                {[FileFormats.Jpeg, FileFormats.Webp, FileFormats.Jxl].includes(fileFormat as FileFormats) && (
+                {[FileFormats.Jpeg, FileFormats.Webp, FileFormats.Jxl, FileFormats.Avif].includes(
+                  fileFormat as FileFormats,
+                ) && (
                   <div className={isExporting ? 'opacity-50 pointer-events-none' : ''}>
                     <Slider
                       defaultValue={90}

@@ -306,3 +306,26 @@ fn omitted_dpi_and_unsupported_formats_keep_existing_behavior_and_invalid_dpi_is
         );
     }
 }
+
+#[test]
+fn avif_follows_the_quality_and_keeps_its_files_at_the_default() {
+    let photo = DynamicImage::ImageRgb8(ImageBuffer::from_fn(64, 48, |x, y| {
+        let grain = (x * 7919 + y * 104_729) % 61;
+        image::Rgb([
+            (x * 3 + grain) as u8,
+            (y * 4 + grain) as u8,
+            (grain * 4) as u8,
+        ])
+    }));
+    let at = |quality: u8| {
+        let mut settings = settings(None);
+        settings.jpeg_quality = quality;
+        encode_image_to_bytes(&photo, "avif", &settings, None, None).unwrap()
+    };
+    let mut before = Cursor::new(Vec::new());
+    photo.write_to(&mut before, ImageFormat::Avif).unwrap();
+
+    assert_eq!(at(90), before.into_inner());
+    assert!(at(40).len() < at(90).len());
+    assert!(at(90).len() < at(100).len());
+}
