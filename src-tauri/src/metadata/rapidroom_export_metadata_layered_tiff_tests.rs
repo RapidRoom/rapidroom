@@ -272,7 +272,8 @@ fn an_export_of_a_large_tiff_has_the_metadata_of_the_whole_file() {
                 assert!(has(0x010F) && has(0xA434), "{case}");
                 assert!(has(COMMENT) && has(LONGEST), "{case}");
                 assert!(!has(LAYERS) && !TOO_LONG.into_iter().any(has), "{case}");
-                assert_eq!(has(0x83BB), !private, "{case}");
+                // It can hold the city too, so it leaves with the place.
+                assert_eq!(has(0x83BB), !private && !strip_gps, "{case}");
                 assert_eq!(exif_place(&exif).is_some(), !strip_gps, "{case}");
             }
         }
