@@ -140,6 +140,10 @@ fn a_raw_that_is_not_a_tiff_is_searched_and_not_read_whole() {
     file.extend(b"CMT1");
     file.extend(TIFF);
     file.extend(directory(&[TURNED], 0));
+    // Numbers of an OM-1 that look like the start of a JPEG.
+    for _ in 0..20 {
+        file.extend(b"\xFF\xD8\xFF\x58\x01\xD0\xFF\x06\x00\xC0\xFF\x3A");
+    }
     file.extend(jpeg(&picture(160, 120)));
     file.resize(90_000, 1);
     file.extend(jpeg(&picture(1620, 1080)));

@@ -183,12 +183,16 @@ fn raw_preview(file: &FileRanges) -> Option<DynamicImage> {
         .windows(3)
         .enumerate()
         .filter(|(_, bytes)| *bytes == [0xFF, 0xD8, 0xFF])
-        .take(16)
         .filter_map(|(at, _)| {
-            let at = at as u64;
-            let (w, h) = jpeg_dimensions(file, at, file.len() - at)?;
+            let (at, len) = (at as u64, file.len() - at as u64);
+            // Olympus' own data is full of what looks like the start of a JPEG.
+            let Some(JpegHeaders::End(_)) = jpeg_headers(file, at, len) else {
+                return None;
+            };
+            let (w, h) = jpeg_dimensions(file, at, len)?;
             Some((w.max(h), at))
         })
+        .take(16)
         .collect();
     found.sort_by_key(|&(longest, _)| preview_rank(longest, WANTED));
     found.into_iter().find_map(|(_, at)| {
