@@ -274,6 +274,7 @@ export default function LightroomDevelopSections() {
           <Basic
             {...shared}
             includeBrightness={false}
+            isRaw={selectedImage?.isRaw}
             hasCameraMatch={selectedImage?.hasCameraMatch}
             cameraId={selectedImage?.cameraId}
             appSettings={{ ...appSettings, tonemapperOverrideEnabled: true } as AppSettings}

@@ -18,6 +18,7 @@ interface BasicAdjustmentsProps {
   adjustments: Adjustments;
   setAdjustments(adjustments: Partial<Adjustments> | ((prev: Adjustments) => Adjustments)): void;
   isForMask?: boolean;
+  isRaw?: boolean;
   hasCameraMatch?: boolean;
   cameraId?: string | null;
   onDragStateChange?: (isDragging: boolean) => void;
@@ -132,6 +133,7 @@ function BasicAdjustments({
   adjustments,
   setAdjustments,
   isForMask = false,
+  isRaw = false,
   hasCameraMatch = false,
   cameraId,
   onDragStateChange,
@@ -170,7 +172,8 @@ function BasicAdjustments({
     ) as Record<ClippingPreviewSlider, ClippingPreviewTarget>;
   }, [t]);
 
-  const showProfile = !isForMask && (hasCameraMatch || !!cameraId);
+  // Every raw, so that a merged one, which can use no profile, can say so.
+  const showProfile = !isForMask && (isRaw || hasCameraMatch || !!cameraId);
   const hasProfile = useCameraProfiles(
     (state) => showProfile && !!findCameraProfile(state.entries, adjustments.cameraProfile, cameraId),
   );
