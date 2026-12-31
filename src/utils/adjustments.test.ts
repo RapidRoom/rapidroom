@@ -273,3 +273,22 @@ describe('Match Camera Amount', () => {
     expect(other).not.toHaveProperty('cameraMatchAmount');
   });
 });
+
+describe('Camera profile', () => {
+  const cameraProfile = { name: 'Camera ST', digest: 'a1' };
+
+  it('is off, and all of it once chosen, for an edit without the values', () => {
+    expect(normalizeLoadedAdjustments({ cameraMatch: true } as Adjustments)).toMatchObject({
+      cameraProfile: null,
+      cameraProfileAmount: 100,
+    });
+  });
+
+  it('goes with copy and paste, and not to a picture that is not raw', () => {
+    const source = { ...INITIAL_ADJUSTMENTS, cameraProfile, cameraProfileAmount: 40 };
+    expect(pastePatch(copyableAdjustments(source), null)).toMatchObject({ cameraProfile, cameraProfileAmount: 40 });
+    const other = copyableAdjustments(source, false);
+    expect(other).not.toHaveProperty('cameraProfile');
+    expect(other).not.toHaveProperty('cameraProfileAmount');
+  });
+});

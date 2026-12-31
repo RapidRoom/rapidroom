@@ -50,6 +50,8 @@ pub struct RenderRequest<'a> {
     pub mask_bitmaps: &'a [ImageBuffer<Luma<u8>, Vec<u8>>],
     pub mask_cache_key: Option<u64>,
     pub lut: Option<Arc<Lut>>,
+    /// `dcp::library::table_lut` of the same edit.
+    pub camera_profile: Option<Arc<Lut>>,
     pub roi: Option<Roi>,
     pub hsl_probe: bool,
     pub motion_blur: crate::effects::motion_blur::MotionBlurs,
@@ -1748,6 +1750,9 @@ impl GpuProcessor {
         if request.lut.is_none() {
             request.adjustments.global.has_lut = 0;
         }
+        if request.camera_profile.is_none() {
+            request.adjustments.global.camera_profile = [0.0; 4];
+        }
         request.adjustments.global.texel_scale = input.scale;
         let input_texture_view = &input.texture_view;
         let gf_coeffs_view = &input.gf_coeffs_view;
@@ -1798,10 +1803,12 @@ impl GpuProcessor {
         let out_width = bounds.width;
         let out_height = bounds.height;
         let mask_lut_span = crate::app::perf_trace::span("gpu.mask_lut_upload");
-        let lut_texture_view = match &request.lut {
+        let table_view = |lut: &Option<Arc<Lut>>| match lut {
             Some(lut) => crate::render::gpu::compute::lut_view(&self.context, lut),
             None => self.pipelines.dummy_lut_view.clone(),
         };
+        let lut_texture_view = table_view(&request.lut);
+        let profile_texture_view = table_view(&request.camera_profile);
 
         mask_lut_span.gpu_sync(device);
         drop(mask_lut_span);
@@ -2047,6 +2054,10 @@ impl GpuProcessor {
                 bind_group_entries.push(wgpu::BindGroupEntry {
                     binding: 14 + MAX_MASK_BINDINGS,
                     resource: wgpu::BindingResource::TextureView(airlight_view),
+                });
+                bind_group_entries.push(wgpu::BindGroupEntry {
+                    binding: 15 + MAX_MASK_BINDINGS,
+                    resource: wgpu::BindingResource::TextureView(&profile_texture_view),
                 });
 
                 let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {

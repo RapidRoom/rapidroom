@@ -799,12 +799,12 @@ fn uses_default_raw_tone(is_raw: bool, method: &str) -> bool {
 }
 
 fn nind_raw_defaults(source_adjustments: &serde_json::Value) -> serde_json::Value {
-    use crate::render::adjustment_utils::{CAMERA_MATCH_KEY, copy_camera_match_amount};
+    use crate::render::adjustment_utils::{CAMERA_MATCH_KEY, copy_camera_look};
     let mut defaults = crate::render::adjustment_utils::base_default_adjustments();
     crate::render::adjustment_utils::copy_exposure_policy(source_adjustments, &mut defaults);
     if source_adjustments[CAMERA_MATCH_KEY] == true {
         defaults[CAMERA_MATCH_KEY] = true.into();
-        copy_camera_match_amount(source_adjustments, &mut defaults);
+        copy_camera_look(source_adjustments, &mut defaults);
     }
     defaults
 }
@@ -894,6 +894,11 @@ fn nind_raw_view(
             mask_bitmaps: &[],
             mask_cache_key: None,
             lut: None,
+            camera_profile: crate::adjustments::dcp::library::table_lut(
+                default_adjustments,
+                true,
+                crate::decode::as_shot::as_shot_for(path, default_adjustments),
+            ),
             roi: None,
             hsl_probe: false,
             motion_blur: Default::default(),

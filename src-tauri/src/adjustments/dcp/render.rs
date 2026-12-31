@@ -44,6 +44,13 @@ pub fn table_position(linear: f32) -> f32 {
     (linear.max(0.0) / TABLE_KNEE).ln_1p() / (TABLE_MAX / TABLE_KNEE).ln_1p()
 }
 
+pub fn shader_constants() -> String {
+    format!(
+        "const PROFILE_TABLE_KNEE: f32 = {TABLE_KNEE:?};\nconst PROFILE_TABLE_RANGE: f32 = {:?};\n",
+        (TABLE_MAX / TABLE_KNEE).ln_1p()
+    )
+}
+
 fn table_value(position: f32) -> f32 {
     (position * (TABLE_MAX / TABLE_KNEE).ln_1p()).exp_m1() * TABLE_KNEE
 }
@@ -248,6 +255,34 @@ impl DcpProfile {
     /// The camera's response to a neutral surface in this light.
     fn neutral(&self, light: WhiteBalance) -> DVec3 {
         self.color_matrix(light.temperature) * chromaticity_to_xyz(light.to_xy().into())
+    }
+
+    /// The white balance at which a surface comes out grey through this profile. `sample` is its
+    /// working colour at the as-shot white balance.
+    pub fn white_balance_for(&self, light: &RawLight, sample: [f32; 3]) -> Option<WhiteBalance> {
+        let working_to_camera = Mat3::from_cols_array_2d(&light.camera_to_working)
+            .transpose()
+            .as_dmat3()
+            .inverse();
+        let response = working_to_camera * Vec3::from(sample).as_dvec3()
+            / (working_to_camera * DVec3::ONE)
+            * self.neutral(light.as_shot);
+        // The matrix depends on the temperature that is looked for, so it takes a few rounds.
+        let mut found = light.as_shot;
+        for _ in 0..32 {
+            let xyz = self.color_matrix(found.temperature).inverse() * response;
+            if !xyz.is_finite() || xyz.min_element() <= 0.0 {
+                return None;
+            }
+            let sum = xyz.element_sum();
+            let next = WhiteBalance::from_xy(xyz.x / sum, xyz.y / sum).clamped();
+            let settled = (next.temperature - found.temperature).abs() < 0.1;
+            found = next;
+            if settled {
+                break;
+            }
+        }
+        Some(found)
     }
 }
 

@@ -56,7 +56,9 @@
       "relightLimit": "تستخدم إعادة الإضاءة ما يصل إلى {{max}} من الأضواء."
     },
     "basic": {
-      "cameraMatchAmount": "مقدار مطابقة الكاميرا"
+      "cameraMatchAmount": "مقدار مطابقة الكاميرا",
+      "cameraProfile": "ملف تعريف الكاميرا",
+      "cameraProfileAmount": "مقدار ملف تعريف الكاميرا"
     }
   },
   "batchStyles": {

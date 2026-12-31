@@ -1,0 +1,169 @@
+use super::super::rapidroom_render_tests::{AS_SHOT, light, profile};
+use super::super::{ProfileId, parser};
+use super::*;
+use crate::decode::baseline_exposure::RawExposure;
+use crate::render::adjustment_utils::{base_look, copy_camera_look};
+use crate::render::options::RenderOptions;
+use crate::render::uniforms::get_all_adjustments_from_json;
+use serde_json::json;
+
+/// A profile of its own for each test: the installed ones are shared.
+fn install(camera: &str, name: &str, id: u8) -> ProfileChoice {
+    let profile = DcpProfile {
+        id: ProfileId([id; 32]),
+        profile_name: name.into(),
+        unique_camera_model: camera.into(),
+        ..profile()
+    };
+    let choice = ProfileChoice {
+        name: name.into(),
+        digest: profile.id.to_hex(),
+    };
+    install_for_test(vec![profile]);
+    choice
+}
+
+fn shot(camera: &str) -> AsShot {
+    AsShot {
+        white_balance: AS_SHOT,
+        exposure: RawExposure {
+            scene_referred: true,
+            camera_baseline: Some(0.35),
+            ..Default::default()
+        },
+        camera: Some(RawCamera {
+            id: camera_id(camera),
+            to_working: light(AS_SHOT).camera_to_working,
+        }),
+        ..AsShot::reference()
+    }
+}
+
+fn edit(choice: &ProfileChoice) -> Value {
+    json!({ "baselineExposure": true, "toneMapper": "agx", "cameraProfile": choice })
+}
+
+#[test]
+fn camera_names_match_whatever_their_spelling() {
+    assert_eq!(camera_id("NIKON Z 8"), camera_id("Nikon Z8"));
+    assert_ne!(camera_id("Nikon Z 8"), camera_id("Nikon Z 9"));
+}
+
+#[test]
+fn the_exact_file_is_used_before_one_of_the_same_name() {
+    let first = install("Find Camera", "Portrait", 1);
+    let second = install("Find Camera", "Portrait", 2);
+    let camera = camera_id("find camera");
+    let digest = |choice: &ProfileChoice| find(choice, camera).map(|found| found.digest.clone());
+    assert_eq!(digest(&first), Some(first.digest.clone()));
+    assert_eq!(digest(&second), Some(second.digest.clone()));
+    let updated = ProfileChoice {
+        digest: "another version".into(),
+        ..first.clone()
+    };
+    assert_eq!(digest(&updated), Some(first.digest));
+}
+
+#[test]
+fn another_camera_gets_its_own_profile_of_that_name_or_none() {
+    let here = install("Camera One", "Vivid", 3);
+    let there = install("Camera Two", "Vivid", 4);
+    let found = find(&here, camera_id("Camera Two")).unwrap();
+    assert_eq!(found.digest, there.digest);
+    assert!(find(&here, camera_id("Camera Three")).is_none());
+}
+
+#[test]
+fn a_profile_replaces_match_camera_and_the_tone_mapper() {
+    let choice = install("Look Camera", "Standard", 5);
+    let look = |edit: &Value| base_look(edit, true, shot("Look Camera"), RenderOptions::default());
+    let profiled = look(&edit(&choice));
+    assert!(!profiled.agx);
+    assert_eq!(profiled.exposure, 0.35);
+
+    let uniforms = |edit: &Value, is_raw: bool, camera: &str| {
+        get_all_adjustments_from_json(edit, is_raw, shot(camera), RenderOptions::default()).global
+    };
+    let global = uniforms(&edit(&choice), true, "Look Camera");
+    assert_eq!(global.camera_profile[..2], [1.0, 1.0]);
+    assert!(global.camera_profile[2].is_finite());
+    assert_eq!(global.tonemapper_mode, 0);
+
+    let mut half = edit(&choice);
+    half[CAMERA_PROFILE_AMOUNT_KEY] = 50.into();
+    assert_eq!(uniforms(&half, true, "Look Camera").camera_profile[1], 0.5);
+    assert!((look(&half).exposure - 0.175).abs() < 1e-6);
+}
+
+/// Neither an edit without a profile, nor one whose file is not here, changes.
+#[test]
+fn without_a_usable_profile_an_edit_renders_as_before() {
+    let choice = install("Other Camera", "Neutral", 6);
+    let mut plain = edit(&choice);
+    plain.as_object_mut().unwrap().remove(CAMERA_PROFILE_KEY);
+    let bytes = |edit: &Value, is_raw: bool, shot: AsShot| {
+        let all = get_all_adjustments_from_json(edit, is_raw, shot, RenderOptions::default());
+        assert_eq!(all.global.camera_profile, [0.0; 4]);
+        assert!(table_lut(edit, is_raw, shot).is_none());
+        bytemuck::bytes_of(&all).to_vec()
+    };
+    let before = bytes(&plain, true, shot("Third Camera"));
+    assert_eq!(bytes(&edit(&choice), true, shot("Third Camera")), before);
+    plain[CAMERA_PROFILE_KEY] = Value::Null;
+    assert_eq!(bytes(&plain, true, shot("Third Camera")), before);
+    let not_raw = bytes(&plain, false, shot("Other Camera"));
+    assert_eq!(bytes(&edit(&choice), false, shot("Other Camera")), not_raw);
+}
+
+#[test]
+fn tables_follow_the_white_balance_and_are_kept() {
+    let choice = install("Table Camera", "Standard", 7);
+    let shot = shot("Table Camera");
+    let as_shot = table_lut(&edit(&choice), true, shot).unwrap();
+    let mut warm = edit(&choice);
+    warm["whiteBalance"] = json!({ "temperature": 3000.0, "tint": 0.0 });
+    let warmed = table_lut(&warm, true, shot).unwrap();
+    assert_ne!(as_shot.data, warmed.data);
+    let mut brighter = edit(&choice);
+    brighter["exposure"] = 1.into();
+    assert_eq!(table_lut(&brighter, true, shot).unwrap().data, as_shot.data);
+}
+
+#[test]
+fn a_raw_with_a_profile_counts_as_edited() {
+    crate::adjustments::develop_defaults::with_factory_settings(|| {
+        let raw = Path::new("/photos/never-read.ARW");
+        let mut adjustments = crate::render::adjustment_utils::default_adjustments(raw);
+        let edited =
+            |edit: &Value| crate::metadata::sidecar::is_image_edited(edit, raw, true, None);
+        assert!(!edited(&adjustments));
+        adjustments[CAMERA_PROFILE_KEY] = Value::Null;
+        assert!(!edited(&adjustments));
+        adjustments[CAMERA_PROFILE_KEY] = json!({ "name": "Standard", "digest": "" });
+        assert!(edited(&adjustments));
+    });
+}
+
+#[test]
+fn a_picture_made_from_the_edit_keeps_the_profile() {
+    let source = json!({ "cameraProfile": { "name": "Standard", "digest": "a" }, "cameraProfileAmount": 40, "exposure": 1 });
+    let mut target = json!({});
+    copy_camera_look(&source, &mut target);
+    assert_eq!(target["cameraProfile"], source["cameraProfile"]);
+    assert_eq!(target["cameraProfileAmount"], 40);
+    assert!(target.get("exposure").is_none());
+}
+
+#[test]
+fn reads_the_profiles_in_a_folder_and_skips_broken_files() {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(folder.path().join("a.dcp"), b"not a profile").unwrap();
+    std::fs::write(folder.path().join("b.DCP"), parser::tests::synthetic_dcp()).unwrap();
+    std::fs::write(folder.path().join("c.txt"), parser::tests::synthetic_dcp()).unwrap();
+    let names: Vec<_> = read_folder(folder.path())
+        .into_iter()
+        .map(|profile| profile.profile_name)
+        .collect();
+    assert_eq!(names, ["Test Profile"]);
+    assert!(read_folder(&folder.path().join("missing")).is_empty());
+}

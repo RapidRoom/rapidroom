@@ -28,6 +28,7 @@ fn matched_shot() -> AsShot {
             agx: color,
             curve: std::array::from_fn(|i| i as f32),
         }),
+        camera: None,
     }
 }
 

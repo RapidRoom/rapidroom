@@ -123,6 +123,8 @@
       ],
       "signConvention": "Use the UI control value directly, within its listed range; do not normalize it to 0–1."
     },
+    "cameraProfile": { "defaultType": "null", "default": null },
+    "cameraProfileAmount": { "defaultType": "number", "default": 100 },
     "centré": {
       "defaultType": "number",
       "default": 0,

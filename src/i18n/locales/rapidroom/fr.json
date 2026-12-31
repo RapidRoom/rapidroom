@@ -100,7 +100,9 @@
       "relightLimit": "Le rééclairage utilise au maximum {{max}} lumières."
     },
     "basic": {
-      "cameraMatchAmount": "Dosage « Comme l'appareil »"
+      "cameraMatchAmount": "Dosage « Comme l'appareil »",
+      "cameraProfile": "Profil d'appareil",
+      "cameraProfileAmount": "Dosage du profil d'appareil"
     }
   },
   "captureTime": {

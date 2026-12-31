@@ -41,7 +41,9 @@
       "mappers": {
         "basic": "Standard"
       },
-      "cameraMatchAmount": "Styrka för ”Som kameran”"
+      "cameraMatchAmount": "Styrka för ”Som kameran”",
+      "cameraProfile": "Kameraprofil",
+      "cameraProfileAmount": "Kameraprofilens styrka"
     },
     "color": {
       "grading": {

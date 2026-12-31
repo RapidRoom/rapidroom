@@ -1,5 +1,6 @@
 use crate::adjustments::auto_ca::AutoCa;
 use crate::adjustments::capture_sharpening::Capture;
+use crate::adjustments::dcp::library::{RawCamera, camera_id};
 use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use crate::decode::as_shot::AsShot;
 use crate::decode::camera_match::{self, CameraMatch};
@@ -521,6 +522,36 @@ pub fn read_as_shot(file_bytes: &[u8]) -> Option<AsShot> {
         ),
         source_peak: 1.0,
         camera_match: None,
+        camera: raw_camera(&raw_image, decoder.as_ref(), &source),
+    })
+}
+
+fn raw_camera(
+    raw_image: &RawImage,
+    decoder: &dyn Decoder,
+    source: &RawSource,
+) -> Option<RawCamera> {
+    if !matches!(raw_image.cpp, 1 | 3) || raw_image.wb_coeffs[0].is_nan() {
+        return None;
+    }
+    let camera = CameraToWorking::new(raw_image)?;
+    // Profiles are for cameras with three colours.
+    if camera.matrix.iter().any(|row| row[3] != 0.0) {
+        return None;
+    }
+    // A DNG names its camera the way profiles do.
+    let name = decoder
+        .ifd(source, &RawDecodeParams::default(), WellKnownIFD::Root)
+        .ok()
+        .flatten()
+        .and_then(|tags| {
+            let name = tags.get_entry(DngTag::UniqueCameraModel)?;
+            Some(name.value.as_string()?.trim_end_matches('\0').to_string())
+        })
+        .unwrap_or_else(|| format!("{} {}", raw_image.clean_make, raw_image.clean_model));
+    Some(RawCamera {
+        id: camera_id(&name),
+        to_working: camera.matrix.map(|row| [row[0], row[1], row[2]]),
     })
 }
 

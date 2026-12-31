@@ -49,6 +49,8 @@ export default function LUTControl({
   const cameraExposureCompensation = useEditorStore((state) => state.adjustments.cameraExposureCompensation ?? false);
   const cameraMatch = useEditorStore((state) => state.adjustments.cameraMatch ?? false);
   const cameraMatchAmount = useEditorStore((state) => state.adjustments.cameraMatchAmount ?? 100);
+  const cameraProfile = useEditorStore((state) => state.adjustments.cameraProfile ?? null);
+  const cameraProfileAmount = useEditorStore((state) => state.adjustments.cameraProfileAmount ?? 100);
 
   const [isExpanded, setIsExpanded] = useState(false);
   const entries = useLutStore((state) => state.entries);
@@ -103,7 +105,7 @@ export default function LUTControl({
     if (!isExpanded || !selectedImagePath || !isImageReady || entries.length === 0) {
       return;
     }
-    const cacheKey = `${selectedImagePath}#${installedFrame ?? ''}|${baselineExposure}|${cameraExposureCompensation}|${cameraMatch}|${cameraMatchAmount}|${entries
+    const cacheKey = `${selectedImagePath}#${installedFrame ?? ''}|${baselineExposure}|${cameraExposureCompensation}|${cameraMatch}|${cameraMatchAmount}|${JSON.stringify(cameraProfile)}|${cameraProfileAmount}|${entries
       .map((entry) => `${entry.path}:${entry.isBuiltIn ? 1 : 0}`)
       .join(',')}`;
     const cached = previewCache.current.get(cacheKey);
@@ -143,7 +145,14 @@ export default function LUTControl({
     invoke('generate_lut_previews', {
       luts: entries.map((entry) => ({ path: entry.path, isBuiltIn: entry.isBuiltIn })),
       size: PREVIEW_SIZE,
-      jsAdjustments: { baselineExposure, cameraExposureCompensation, cameraMatch, cameraMatchAmount },
+      jsAdjustments: {
+        baselineExposure,
+        cameraExposureCompensation,
+        cameraMatch,
+        cameraMatchAmount,
+        cameraProfile,
+        cameraProfileAmount,
+      },
       onPreview,
     }).catch((err) => {
       if (!isActive) return;
@@ -164,6 +173,8 @@ export default function LUTControl({
     cameraExposureCompensation,
     cameraMatch,
     cameraMatchAmount,
+    cameraProfile,
+    cameraProfileAmount,
   ]);
 
   useEffect(() => {

@@ -3,19 +3,15 @@
 //! `parser` reads a profile file into `model`, `render` turns a profile and the light of one
 //! photo into the table the picture is rendered through.
 
-// Nothing in the app picks a profile yet (#1142).
-#![allow(dead_code)]
-
+pub mod library;
 pub mod model;
 pub mod parser;
 pub mod render;
 
 #[cfg(test)]
-mod rapidroom_render_tests;
+pub(crate) mod rapidroom_render_tests;
 
-#[allow(unused_imports)]
 pub use model::*;
-#[allow(unused_imports)]
 pub use parser::parse_dcp;
 
 use std::fmt;

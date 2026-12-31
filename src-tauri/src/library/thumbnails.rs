@@ -1,3 +1,4 @@
+use crate::adjustments::dcp::library as camera_profile;
 use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::{AppState, ThumbnailSource};
 use crate::catalog::index::rows::Stamp;
@@ -502,6 +503,11 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
                 mask_bitmaps: &mask_bitmaps,
                 mask_cache_key: None,
                 lut,
+                camera_profile: crate::adjustments::dcp::library::table_lut(
+                    &adjustments,
+                    is_raw,
+                    as_shot_for(&source_path_str, &adjustments),
+                ),
                 roi: None,
                 hsl_probe: false,
                 motion_blur: crate::effects::motion_blur::MotionBlurs::new(
@@ -596,6 +602,13 @@ pub(crate) fn render_unedited(
     let render = resolve_render_options(settings, is_raw);
     let base = base_look(adjustments, is_raw, as_shot, render);
     let image = apply_exposure(image, base.exposure);
+    if let Some(table) = camera_profile::table(adjustments, is_raw, as_shot) {
+        let mut neutral = image.clone();
+        apply_cpu_default_raw_processing(&mut neutral);
+        let shown = apply_camera_profile(image, &table);
+        let amount = camera_profile::profile_amount(adjustments);
+        return blend_images(neutral, shown, amount);
+    }
     let tone = |mut image: DynamicImage, camera_match: Option<&CameraMatch>| {
         if let Some(camera_match) = camera_match {
             apply_cpu_camera_match(&mut image, camera_match, base.agx);
@@ -626,6 +639,20 @@ pub(crate) fn render_unedited(
         }
         camera_match => tone(image, camera_match.as_ref()),
     }
+}
+
+fn apply_camera_profile(image: DynamicImage, table: &camera_profile::ProfileTable) -> DynamicImage {
+    let mut image = image.into_rgb32f();
+    image
+        .as_chunks_mut::<3>()
+        .0
+        .par_iter_mut()
+        .for_each(|pixel| {
+            *pixel = table
+                .lut
+                .sample_tetrahedral(pixel.map(crate::adjustments::dcp::render::table_position));
+        });
+    DynamicImage::ImageRgb32F(image)
 }
 
 pub(crate) fn encode_thumbnail(image: &DynamicImage, target_width: u32) -> Result<Vec<u8>> {

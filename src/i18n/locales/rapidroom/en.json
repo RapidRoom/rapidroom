@@ -53,7 +53,9 @@
       "relightLimit": "Relight uses up to {{max}} lights."
     },
     "basic": {
-      "cameraMatchAmount": "Match Camera Amount"
+      "cameraMatchAmount": "Match Camera Amount",
+      "cameraProfile": "Camera Profile",
+      "cameraProfileAmount": "Camera Profile Amount"
     }
   },
   "batchStyles": {

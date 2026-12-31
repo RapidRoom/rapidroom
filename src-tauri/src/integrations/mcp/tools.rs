@@ -689,7 +689,7 @@ pub(super) fn original_adjustments_for(current: &Value) -> Result<Value, String>
     crate::render::adjustment_utils::copy_exposure_policy(current, &mut original);
     let camera_match = crate::render::adjustment_utils::CAMERA_MATCH_KEY;
     original[camera_match] = json!(current[camera_match].as_bool().unwrap_or(false));
-    crate::render::adjustment_utils::copy_camera_match_amount(current, &mut original);
+    crate::render::adjustment_utils::copy_camera_look(current, &mut original);
     Ok(original)
 }
 

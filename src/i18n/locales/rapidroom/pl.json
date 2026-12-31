@@ -100,7 +100,9 @@
       "relightLimit": "Maksymalna liczba świateł w ponownym oświetleniu: {{max}}."
     },
     "basic": {
-      "cameraMatchAmount": "Siła „Jak aparat”"
+      "cameraMatchAmount": "Siła „Jak aparat”",
+      "cameraProfile": "Profil aparatu",
+      "cameraProfileAmount": "Siła profilu aparatu"
     }
   },
   "captureTime": {

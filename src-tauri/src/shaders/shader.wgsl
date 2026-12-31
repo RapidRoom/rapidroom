@@ -162,6 +162,7 @@ struct GlobalAdjustments {
     frame_view: array<vec4<f32>, 2>,
     camera_match: CameraMatchSettings,
     defringe: array<vec4<f32>, 2>,
+    camera_profile: vec4<f32>,
 }
 
 struct MaskAdjustments {
@@ -260,6 +261,7 @@ const HSL_RANGES: array<HslRange, 8> = array<HslRange, 8>(
 @group(0) @binding(13) var tone_base_texture: texture_2d<f32>;
 @group(0) @binding(14) var haze_texture: texture_2d<f32>;
 @group(0) @binding(15) var airlight_texture: texture_2d<f32>;
+@group(0) @binding(16) var camera_profile_texture: texture_3d<f32>;
 
 const GF_LUMA_FLOOR: f32 = 1.0e-4;
 const HZ_OMEGA: f32 = 0.95;
@@ -376,6 +378,7 @@ const F_CAMERA_MATCH: u32 = 16384u;
 const F_INFLUENCE: u32 = 32768u;
 const F_DEFRINGE: u32 = 65536u;
 const F_CAMERA_BLEND: u32 = 131072u;
+const F_CAMERA_PROFILE: u32 = 262144u;
 
 fn has_feature(f: u32) -> bool {
     return (FEATURES & f) != 0u;
@@ -647,6 +650,9 @@ fn shape_detail(d: f32, sigma: f32) -> f32 {
 }
 
 fn display_white_level() -> f32 {
+    if (camera_profiled()) {
+        return adjustments.global.camera_profile.z * adjustments.global.camera_profile.y;
+    }
     if (has_feature(F_AGX) && adjustments.global.tonemapper_mode == 1u) {
         return AGX_WHITE_LEVEL;
     }
@@ -1850,6 +1856,9 @@ fn camera_transform(scene: vec3<f32>) -> vec3<f32> {
 }
 
 fn display_transform(c: vec3<f32>) -> vec3<f32> {
+    if (camera_profiled()) {
+        return camera_profile_transform(c);
+    }
     if (camera_matched()) {
         if (camera_blended()) {
             return mix(unmatched_transform(c), camera_transform(c), adjustments.global.camera_match.amount);

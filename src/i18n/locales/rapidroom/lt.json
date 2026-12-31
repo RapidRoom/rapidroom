@@ -103,7 +103,9 @@
       "relightLimit": "Daugiausia šviesos šaltinių apšvietimo keitimui: {{max}}."
     },
     "basic": {
-      "cameraMatchAmount": "„Kaip fotoaparato“ stiprumas"
+      "cameraMatchAmount": "„Kaip fotoaparato“ stiprumas",
+      "cameraProfile": "Fotoaparato profilis",
+      "cameraProfileAmount": "Fotoaparato profilio stiprumas"
     }
   },
   "captureTime": {

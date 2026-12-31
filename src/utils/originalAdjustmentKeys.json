@@ -6,6 +6,8 @@
     "lensDistortionParams",
     "cameraMatch",
     "cameraMatchAmount",
+    "cameraProfile",
+    "cameraProfileAmount",
     "orientationSteps",
     "flipHorizontal",
     "flipVertical",

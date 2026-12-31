@@ -641,6 +641,11 @@ pub(super) async fn render_preview_for_path(
                     mask_bitmaps: &mask_bitmaps,
                     mask_cache_key: None,
                     lut,
+                    camera_profile: crate::adjustments::dcp::library::table_lut(
+                        &js_adjustments,
+                        is_raw,
+                        crate::decode::as_shot::as_shot_for(&source_path_str, &js_adjustments),
+                    ),
                     roi: None,
                     hsl_probe: false,
                     motion_blur: crate::effects::motion_blur::MotionBlurs::new(

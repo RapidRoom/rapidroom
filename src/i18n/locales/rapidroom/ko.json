@@ -85,7 +85,9 @@
       "relightLimit": "조명 다시 주기에는 조명을 최대 {{max}}개까지 사용할 수 있습니다."
     },
     "basic": {
-      "cameraMatchAmount": "카메라에 맞춤 적용량"
+      "cameraMatchAmount": "카메라에 맞춤 적용량",
+      "cameraProfile": "카메라 프로필",
+      "cameraProfileAmount": "카메라 프로필 적용량"
     }
   },
   "captureTime": {

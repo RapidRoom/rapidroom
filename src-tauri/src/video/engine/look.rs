@@ -765,6 +765,7 @@ pub fn render_look(
             mask_bitmaps: &bitmaps,
             mask_cache_key: Some(mask_key),
             lut,
+            camera_profile: crate::adjustments::dcp::library::table_lut(json, target.is_raw, shot),
             roi: None,
             hsl_probe: false,
             motion_blur: crate::effects::motion_blur::MotionBlurs::new(

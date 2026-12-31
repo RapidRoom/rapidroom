@@ -95,7 +95,9 @@
       "relightLimit": "La reilluminazione usa al massimo {{max}} luci."
     },
     "basic": {
-      "cameraMatchAmount": "Quantità «Come fotocamera»"
+      "cameraMatchAmount": "Quantità «Come fotocamera»",
+      "cameraProfile": "Profilo fotocamera",
+      "cameraProfileAmount": "Quantità del profilo fotocamera"
     }
   },
   "captureTime": {

@@ -2,7 +2,10 @@
 //! same steps in Python, not from this code.
 use super::render::{ProfileRenderer, RawLight, TABLE_SIZE, table_position};
 use super::*;
-use crate::decode::white_balance::{WhiteBalance, camera_to_working};
+use crate::decode::white_balance::{
+    WhiteBalance, adaptation_log_gains, camera_to_working, rgb_to_lms,
+};
+use glam::{Mat3, Vec3};
 
 fn table(size: [u32; 3], cell: impl Fn(f32, f32, f32) -> [f32; 3]) -> HsvTable {
     let [hue_div, sat_div, val_div] = size;
@@ -22,7 +25,7 @@ fn table(size: [u32; 3], cell: impl Fn(f32, f32, f32) -> [f32; 3]) -> HsvTable {
     }
 }
 
-fn profile() -> DcpProfile {
+pub(crate) fn profile() -> DcpProfile {
     DcpProfile {
         id: ProfileId([0; 32]),
         file_path: Default::default(),
@@ -81,12 +84,12 @@ fn plain_profile() -> DcpProfile {
     }
 }
 
-const AS_SHOT: WhiteBalance = WhiteBalance {
+pub(crate) const AS_SHOT: WhiteBalance = WhiteBalance {
     temperature: 5200.0,
     tint: 8.0,
 };
 
-fn light(chosen: WhiteBalance) -> RawLight {
+pub(crate) fn light(chosen: WhiteBalance) -> RawLight {
     let columns = camera_to_working(
         &[0.7, -0.1, -0.1, -0.4, 1.2, 0.2, -0.05, 0.2, 0.6],
         &[0.5, 1.0, 0.6],
@@ -177,6 +180,24 @@ fn greys_stay_grey_at_the_as_shot_white_balance() {
         assert_eq!(renderer.apply([0.0; 3]), [0.0; 3]);
         assert_close(renderer.apply([1.05; 3]), [1.0; 3], 2e-3);
     }
+}
+
+/// The profile's matrices differ from ours, so its grey is at another setting than ours.
+#[test]
+fn a_picked_surface_comes_out_grey() {
+    let profile = profile();
+    for sample in [[0.3, 0.2, 0.09], [0.16, 0.2, 0.3], [0.2, 0.19, 0.2]] {
+        let picked = profile.white_balance_for(&light(AS_SHOT), sample).unwrap();
+        let renderer = ProfileRenderer::new(&profile, &light(picked), 0.0).unwrap();
+        let gains = Vec3::from_array(adaptation_log_gains(AS_SHOT, picked).map(f32::exp));
+        let balance = rgb_to_lms().inverse() * Mat3::from_diagonal(gains) * rgb_to_lms();
+        let [r, g, b] = renderer.apply((balance * Vec3::from(sample)).to_array());
+        assert_close([r, g, b], [g; 3], 4e-3);
+    }
+    let as_shot = profile
+        .white_balance_for(&light(AS_SHOT), [0.2; 3])
+        .unwrap();
+    assert!((as_shot.temperature - AS_SHOT.temperature).abs() < 5.0);
 }
 
 #[test]

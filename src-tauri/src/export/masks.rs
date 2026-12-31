@@ -142,6 +142,11 @@ pub fn export_masks_for_image(
                     mask_bitmaps: &single_bitmaps,
                     mask_cache_key: None,
                     lut: lut.clone(),
+                    camera_profile: crate::adjustments::dcp::library::table_lut(
+                        js_adjustments,
+                        is_raw,
+                        as_shot_for(source_path_str, js_adjustments),
+                    ),
                     roi: None,
                     hsl_probe: false,
                     motion_blur: Default::default(),

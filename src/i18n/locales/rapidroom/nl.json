@@ -98,7 +98,9 @@
       "relightLimit": "Herbelichten gebruikt maximaal {{max}} lampen."
     },
     "basic": {
-      "cameraMatchAmount": "Sterkte “Zoals camera”"
+      "cameraMatchAmount": "Sterkte “Zoals camera”",
+      "cameraProfile": "Cameraprofiel",
+      "cameraProfileAmount": "Sterkte van het cameraprofiel"
     }
   },
   "captureTime": {

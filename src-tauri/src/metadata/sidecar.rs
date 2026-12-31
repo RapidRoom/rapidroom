@@ -1,3 +1,4 @@
+use crate::adjustments::dcp::library::{ProfileChoice, profile_amount};
 use crate::adjustments::lens_correction::{
     has_lens_selection, keep_lens_scale, same_lens_selection,
 };
@@ -520,6 +521,14 @@ pub fn is_image_edited(
         && camera_match_amount(adj) != camera_match_amount(&develop_defaults_json)
     {
         return true;
+    }
+    if is_raw {
+        let profile = |edit: &Value| {
+            ProfileChoice::of(edit).map(|choice| (choice.name, profile_amount(edit)))
+        };
+        if profile(adj) != profile(&develop_defaults_json) {
+            return true;
+        }
     }
 
     let reference = AsShot::reference();

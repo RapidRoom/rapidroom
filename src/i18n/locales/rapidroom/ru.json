@@ -52,7 +52,9 @@
         "basic": "Базовый"
       },
       "toneMapper": "Тонмаппер",
-      "cameraMatchAmount": "Степень «Как в камере»"
+      "cameraMatchAmount": "Степень «Как в камере»",
+      "cameraProfile": "Профиль камеры",
+      "cameraProfileAmount": "Степень профиля камеры"
     },
     "color": {
       "colorGrading": "Грейдинг",

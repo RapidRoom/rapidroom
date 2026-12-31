@@ -104,7 +104,9 @@
       "relightLimit": "Reiluminar usa como máximo {{max}} luces."
     },
     "basic": {
-      "cameraMatchAmount": "Cantidad de «Igualar cámara»"
+      "cameraMatchAmount": "Cantidad de «Igualar cámara»",
+      "cameraProfile": "Perfil de cámara",
+      "cameraProfileAmount": "Cantidad del perfil de cámara"
     }
   },
   "captureTime": {

@@ -714,7 +714,7 @@ fn read_tone_curve(entry: &IfdEntry) -> Result<Vec<[f32; 2]>, DcpError> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::adjustments::dcp::DcpError;
     use rand::rngs::StdRng;
@@ -854,6 +854,11 @@ mod tests {
                 data: f32s(&[0.0, 1.0, 1.0, 0.1, 1.0, 1.0, 0.2, 1.0, 1.0, 0.3, 1.0, 1.0]),
             },
         ]
+    }
+
+    /// The bytes of a small profile for "Test Camera".
+    pub fn synthetic_dcp() -> Vec<u8> {
+        build_synthetic_dcp(&synthetic_tags())
     }
 
     fn parse(tags: &[TagSpec]) -> Result<Vec<DcpProfile>, DcpError> {

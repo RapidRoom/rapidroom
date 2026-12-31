@@ -1,3 +1,4 @@
+use crate::adjustments::dcp::library::RawCamera;
 use crate::decode::baseline_exposure::RawExposure;
 use crate::decode::camera_match::CameraMatch;
 use crate::decode::formats::is_raw_file;
@@ -22,6 +23,9 @@ pub struct AsShot {
     pub source_peak: f32,
     #[serde(default)]
     pub camera_match: Option<CameraMatch>,
+    /// What a camera profile needs to know. None for files that are not raws.
+    #[serde(default)]
+    pub camera: Option<RawCamera>,
 }
 
 impl AsShot {
@@ -31,6 +35,7 @@ impl AsShot {
             exposure: RawExposure::default(),
             source_peak: 1.0,
             camera_match: None,
+            camera: None,
         }
     }
 }

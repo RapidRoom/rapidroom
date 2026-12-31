@@ -49,7 +49,9 @@
   "adjustments": {
     "basic": {
       "toneMapper": "Тонмапер",
-      "cameraMatchAmount": "Сила «Як у камері»"
+      "cameraMatchAmount": "Сила «Як у камері»",
+      "cameraProfile": "Профіль камери",
+      "cameraProfileAmount": "Сила профілю камери"
     },
     "color": {
       "grading": {

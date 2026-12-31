@@ -369,6 +369,8 @@ export interface Adjustments {
   brightness: number;
   cameraMatch: boolean;
   cameraMatchAmount: number;
+  cameraProfile: CameraProfileChoice | null;
+  cameraProfileAmount: number;
   centré: number;
   centréX: number;
   centréY: number;
@@ -1068,6 +1070,8 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
     baselineExposure: loadedAdjustments.baselineExposure ?? false,
     cameraExposureCompensation: loadedAdjustments.cameraExposureCompensation ?? false,
     cameraMatchAmount: loadedAdjustments.cameraMatchAmount ?? 100,
+    cameraProfile: loadedAdjustments.cameraProfile ?? null,
+    cameraProfileAmount: loadedAdjustments.cameraProfileAmount ?? 100,
     lutIsSceneReferred: loadedAdjustments.lutIsSceneReferred ?? false,
     flareAmount: loadedAdjustments.flareAmount ?? INITIAL_ADJUSTMENTS.flareAmount,
     glowAmount: loadedAdjustments.glowAmount ?? INITIAL_ADJUSTMENTS.glowAmount,
@@ -1178,6 +1182,12 @@ export const CURVE_ADJUSTMENT_KEYS = [
   'importedLightroomCurves',
 ];
 
+/** A camera profile as an edit stores it; the file itself stays in the app's folder. */
+export interface CameraProfileChoice {
+  name: string;
+  digest?: string;
+}
+
 export interface AdjustmentGroup {
   label: ParseKeys;
   keys: string[];
@@ -1192,6 +1202,8 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
         'toneMapper',
         'cameraMatch',
         'cameraMatchAmount',
+        'cameraProfile',
+        'cameraProfileAmount',
         'baselineExposure',
         'cameraExposureCompensation',
       ],
@@ -1469,11 +1481,12 @@ export const withNewGroupKeys = (included: Array<string>): Array<string> => {
 
 const hasKey = (adjustments: object, key: string) => Object.prototype.hasOwnProperty.call(adjustments, key);
 
-const CAMERA_MATCH_KEYS = ['cameraMatch', 'cameraMatchAmount'];
+/** The camera's look, which only raws have. */
+export const CAMERA_LOOK_KEYS = ['cameraMatch', 'cameraMatchAmount', 'cameraProfile', 'cameraProfileAmount'];
 
 export const copyableAdjustments = (source: Adjustments, isRaw = true): Adjustments =>
   Object.fromEntries(
-    COPYABLE_ADJUSTMENT_KEYS.filter((key) => hasKey(source, key) && (isRaw || !CAMERA_MATCH_KEYS.includes(key))).map(
+    COPYABLE_ADJUSTMENT_KEYS.filter((key) => hasKey(source, key) && (isRaw || !CAMERA_LOOK_KEYS.includes(key))).map(
       (key) => [key, structuredClone(source[key as keyof Adjustments])],
     ),
   ) as Adjustments;
@@ -1522,6 +1535,8 @@ export const ADJUSTMENT_SECTIONS: Sections = {
     'toneMapper',
     'cameraMatch',
     'cameraMatchAmount',
+    'cameraProfile',
+    'cameraProfileAmount',
   ],
   curves: CURVE_ADJUSTMENT_KEYS,
   color: [

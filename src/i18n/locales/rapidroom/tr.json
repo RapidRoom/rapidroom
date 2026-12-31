@@ -53,7 +53,9 @@
       "relightLimit": "Yeniden Aydınlatma en fazla {{max}} ışık kullanır."
     },
     "basic": {
-      "cameraMatchAmount": "Kameraya Uydurma Miktarı"
+      "cameraMatchAmount": "Kameraya Uydurma Miktarı",
+      "cameraProfile": "Kamera Profili",
+      "cameraProfileAmount": "Kamera Profili Miktarı"
     }
   },
   "batchStyles": {

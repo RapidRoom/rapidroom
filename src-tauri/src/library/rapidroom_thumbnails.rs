@@ -237,7 +237,25 @@ pub(crate) fn thumbnail_cache_hash(
     if two_vertical_guides(adjustments_bytes) {
         hasher.update(b"guided-signs\0");
     }
+    if let Some(installed) = camera_profile_key(adjustments_bytes) {
+        hasher.update(b"camera-profile\0");
+        hasher.update(installed.as_bytes());
+    }
     hasher.finalize().to_hex().to_string()
+}
+
+/// The installed files for the camera profile of these edits: importing one changes the thumbnail.
+fn camera_profile_key(adjustments_bytes: &[u8]) -> Option<String> {
+    use crate::adjustments::dcp::library::{CAMERA_PROFILE_KEY, ProfileChoice, installed_key};
+    let key = CAMERA_PROFILE_KEY.as_bytes();
+    if !adjustments_bytes
+        .windows(key.len())
+        .any(|bytes| bytes == key)
+    {
+        return None;
+    }
+    let adjustments: serde_json::Value = serde_json::from_slice(adjustments_bytes).ok()?;
+    ProfileChoice::of(&adjustments).map(|choice| installed_key(&choice))
 }
 
 /// Thumbnails with this look made before #1010 have the wrong dark oranges.

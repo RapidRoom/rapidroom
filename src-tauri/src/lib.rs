@@ -236,6 +236,9 @@ pub fn run() {
 
             platform::monitor::watch_screen_changes(app.handle());
             export::derivatives::init(app.handle());
+            if let Ok(dir) = app.path().app_data_dir() {
+                adjustments::dcp::library::load(&dir);
+            }
 
             #[cfg(feature = "tethering")]
             {

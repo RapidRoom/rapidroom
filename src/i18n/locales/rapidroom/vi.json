@@ -89,7 +89,9 @@
       "centre": "Trung tâm"
     },
     "basic": {
-      "cameraMatchAmount": "Mức độ khớp máy ảnh"
+      "cameraMatchAmount": "Mức độ khớp máy ảnh",
+      "cameraProfile": "Hồ sơ máy ảnh",
+      "cameraProfileAmount": "Mức độ hồ sơ máy ảnh"
     }
   },
   "captureTime": {

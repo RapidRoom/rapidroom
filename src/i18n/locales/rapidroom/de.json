@@ -94,7 +94,9 @@
       "relightLimit": "„Neu beleuchten“ verwendet höchstens {{max}} Lichter."
     },
     "basic": {
-      "cameraMatchAmount": "Stärke „Wie Kamera“"
+      "cameraMatchAmount": "Stärke „Wie Kamera“",
+      "cameraProfile": "Kameraprofil",
+      "cameraProfileAmount": "Stärke des Kameraprofils"
     }
   },
   "captureTime": {

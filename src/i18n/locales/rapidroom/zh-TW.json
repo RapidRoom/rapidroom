@@ -85,7 +85,9 @@
       "relightLimit": "重新打光最多可使用 {{max}} 盞燈。"
     },
     "basic": {
-      "cameraMatchAmount": "符合相機程度"
+      "cameraMatchAmount": "符合相機程度",
+      "cameraProfile": "相機描述檔",
+      "cameraProfileAmount": "相機描述檔程度"
     }
   },
   "captureTime": {

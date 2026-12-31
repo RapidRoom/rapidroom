@@ -85,7 +85,9 @@
       "relightLimit": "重新打光最多可使用 {{max}} 盏灯。"
     },
     "basic": {
-      "cameraMatchAmount": "匹配相机程度"
+      "cameraMatchAmount": "匹配相机程度",
+      "cameraProfile": "相机配置文件",
+      "cameraProfileAmount": "相机配置文件程度"
     }
   },
   "captureTime": {
