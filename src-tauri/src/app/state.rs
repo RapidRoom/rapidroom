@@ -345,6 +345,8 @@ pub struct ThumbnailManager {
     pub cleared: AtomicU64,
     pub requests: AtomicU64,
     pub newest_queued: AtomicU64,
+    /// Lookups that run now: their photos are not in the queue yet.
+    pub lookups: AtomicUsize,
 }
 
 impl ThumbnailManager {
@@ -360,6 +362,7 @@ impl ThumbnailManager {
             cleared: AtomicU64::new(0),
             requests: AtomicU64::new(0),
             newest_queued: AtomicU64::new(0),
+            lookups: AtomicUsize::new(0),
         })
     }
 }

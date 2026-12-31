@@ -12,6 +12,7 @@ import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { MAX_FILMSTRIP_COLUMNS, useUIStore } from '../../store/useUIStore';
 import { useAspectRatioMap } from '../../hooks/useAspectRatioMap';
+import { usePhotosInView } from '../../hooks/usePhotosInView';
 import { buildJustifiedRows } from './library/LibraryGrid';
 import { Row } from './library/LibraryItems';
 import { useFilmstripActivePath } from './Filmstrip';
@@ -202,6 +203,8 @@ export default function DockedFilmstrip({
     [layout],
   );
 
+  const onRowsRendered = usePhotosInView(layout?.rows);
+
   const scrolledPathRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     const element = listHandle?.element;
@@ -261,6 +264,7 @@ export default function DockedFilmstrip({
               listRef={setListHandle}
               rowCount={layout.rows.length}
               rowHeight={getRowHeight}
+              onRowsRendered={onRowsRendered}
               rowComponent={Row}
               rowProps={rowProps}
               className="custom-scrollbar"

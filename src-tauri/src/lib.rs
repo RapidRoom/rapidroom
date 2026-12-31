@@ -808,6 +808,7 @@ pub fn run() {
             library::folders::get_folder_children,
             library::folders::get_pinned_folder_trees,
             library::thumbnails::update_thumbnail_queue,
+            library::rapidroom_thumbnail_order::reorder_thumbnail_queue,
             library::folders::create_folder,
             library::folders::move_folder,
             library::folders::copy_folder,

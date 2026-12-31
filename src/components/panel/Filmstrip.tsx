@@ -23,6 +23,7 @@ import { useGroupingMode } from '../../utils/groupingMode';
 import { useClassicVariant } from '../../hooks/rapidroom/useClassicLook';
 import ClassicFilmstripFrame from '../rapidroom/classic/ClassicFilmstripFrame';
 import { useAspectRatioMap } from '../../hooks/useAspectRatioMap';
+import { setPhotosInView, type RequestThumbnails } from '../../utils/thumbnails';
 
 const HORIZONTAL_PADDING = 4;
 const ITEM_GAP = 8;
@@ -39,7 +40,7 @@ interface ItemData {
   selectedPath: string | undefined;
   multiSelectedPaths: string[];
   thumbnailAspectRatio: ThumbnailAspectRatio;
-  onRequestThumbnails?: (paths: string[]) => void;
+  onRequestThumbnails?: RequestThumbnails;
   onContextMenu?: (event: any, path: string) => void;
   onImageSelect?: (path: string, event: any) => void;
   itemHeight: number;
@@ -415,6 +416,7 @@ const FilmstripList = ({
   const { ratioMap, ratioMapVersion } = useAspectRatioMap(data.thumbnailAspectRatio !== ThumbnailAspectRatio.Cover);
   const visibleRange = useRef({ start: 0, stop: 0 });
   const renderedRange = useRef<{ start: number; stop: number } | null>(null);
+  const releaseThumbnails = useRef<ReturnType<RequestThumbnails>>(undefined);
   const prevSelectedPath = useRef<string | null>(null);
   const isReadyForSmooth = useRef(false);
   const resizeEndTimer = useRef<number | null>(null);
@@ -537,9 +539,24 @@ const FilmstripList = ({
     }
 
     if (pathsToRequest.length > 0) {
-      onRequestThumbnails(pathsToRequest);
+      const release = onRequestThumbnails(pathsToRequest);
+      releaseThumbnails.current?.();
+      releaseThumbnails.current = release;
+      const { start, stop } = visibleRange.current;
+      setPhotosInView(
+        visibleRange,
+        imageList.slice(start, stop + 1).map((image) => image.path),
+      );
     }
   }, []);
+
+  useEffect(
+    () => () => {
+      releaseThumbnails.current?.();
+      setPhotosInView(visibleRange, []);
+    },
+    [],
+  );
 
   const onCellsRendered = useCallback(
     (
@@ -675,7 +692,7 @@ interface FilmStripProps {
   onContextMenu?(event: any, path: string): void;
   onEmptyAreaContextMenu?(event: any): void;
   onImageSelect?(path: string, event: any): void;
-  onRequestThumbnails?(paths: string[]): void;
+  onRequestThumbnails?: RequestThumbnails;
   selectedImage?: SelectedImage;
   thumbnailAspectRatio: ThumbnailAspectRatio;
   totalImages?: number;

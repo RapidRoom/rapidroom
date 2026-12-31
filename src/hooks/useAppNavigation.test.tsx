@@ -582,6 +582,8 @@ describe('external file folder context (CLI/Open With and MCP)', () => {
       await act(async () => new Promise((resolve) => setTimeout(resolve, 650)));
       expect(useLibraryStore.getState().exifByPath[photo.path]).toEqual({ ISO: '800' });
       expect(useLibraryStore.getState().currentFolderPath).toBe('/A');
+      // The backend reads these after the thumbnails of the photos on the screen (#1092).
+      expect(invoke).toHaveBeenCalledWith(Invokes.ReadExifForPaths, expect.objectContaining({ background: true }));
     } finally {
       await unmount();
     }

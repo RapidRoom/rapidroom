@@ -4,6 +4,9 @@ import { ExifSortValues } from '../types/library';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useProcessStore } from '../store/useProcessStore';
 
+/** See `requestThumbnails`. */
+export type RequestThumbnails = (paths: string[]) => (() => void) | void;
+
 interface CachedThumbnail {
   path: string;
   thumbnailPath: string;
@@ -15,10 +18,19 @@ const pending = new Set<string>();
 const exifRequested = new Set<string>();
 const sortExifRequested = new Set<string>();
 const retried = new Set<string>();
+// #1092: on a slow drive the photos in view come first, and those that were scrolled past are left out.
+/** How many parts of the window want each photo. */
+const wantedBy = new Map<string, number>();
+/** Asked for in the backend, and not there yet. */
+const queued = new Set<string>();
+const inView = new Map<object, string[]>();
+const exifWaiting = new Set<string>();
+let exifReadFor: number | null = null;
 let requestGeneration = 0;
 let flushFrame: number | null = null;
 
 const EXIF_CHUNK_SIZE = 2000;
+const EXIF_IN_VIEW = 64;
 
 // While an offline folder is shown, the backend answers from the catalog and never opens the files.
 const offlineArgs = () => (useLibraryStore.getState().offlineFolder ? { offline: true } : {});
@@ -71,23 +83,109 @@ export const loadExif = async (paths: string[]) => {
   }
 };
 
-const flushRequests = () => {
-  flushFrame = null;
-  const paths = Array.from(pending);
-  pending.clear();
-  if (paths.length === 0) return;
-  invoke('update_thumbnail_queue', { paths }).catch((err) => {
-    console.error('Failed to update thumbnail queue:', err);
-  });
-  void loadExif(paths);
+const inViewOf = (paths: Set<string>) => [...inView.values()].flat().filter((path) => paths.has(path));
+const viewFirst = (paths: Set<string>) => [...new Set([...inViewOf(paths), ...paths])];
+
+const dropUnwanted = (waiting: Set<string>) =>
+  [...waiting].filter((path) => !wantedBy.has(path)).forEach((path) => waiting.delete(path));
+
+/** One request at a time: what is scrolled past meanwhile is not read, and what came into view goes first. */
+const readWaitingExif = async () => {
+  const generation = requestGeneration;
+  if (exifReadFor === generation) return;
+  exifReadFor = generation;
+  while (exifWaiting.size > 0) {
+    dropUnwanted(exifWaiting);
+    const paths = viewFirst(exifWaiting).slice(0, EXIF_IN_VIEW);
+    paths.forEach((path) => exifWaiting.delete(path));
+    await loadExif(paths);
+    if (generation !== requestGeneration) return;
+  }
+  exifReadFor = null;
 };
 
-export const requestThumbnails = (paths: string[]) => {
+const reorderQueue = async () => {
+  const first = inViewOf(queued);
+  const left = [...queued].filter((path) => !wantedBy.has(path));
+  if (first.length === 0 && left.length === 0) return;
+  left.forEach((path) => queued.delete(path));
+  const generation = requestGeneration;
+  const dropped = await invoke<string[]>(Invokes.ReorderThumbnailQueue, { first, left });
+  if (generation !== requestGeneration || !dropped) return;
+  for (const path of dropped) {
+    queued.delete(path);
+    // It came back meanwhile, and the queue may have lost the new request too.
+    if (wantedBy.has(path) && !generated.has(path)) pending.add(path);
+  }
+  if (pending.size > 0) scheduleFlush();
+};
+
+const flushRequests = () => {
+  flushFrame = null;
+  dropUnwanted(pending);
+  const paths = viewFirst(pending);
+  pending.clear();
+  const generation = requestGeneration;
+  const asked =
+    paths.length === 0
+      ? Promise.resolve()
+      : invoke('update_thumbnail_queue', { paths })
+          .then(() => {
+            if (generation !== requestGeneration) return;
+            paths.filter((path) => !generated.has(path)).forEach((path) => queued.add(path));
+          })
+          .catch((err) => {
+            console.error('Failed to update thumbnail queue:', err);
+          });
+  void asked
+    .then(() => (generation === requestGeneration ? reorderQueue() : undefined))
+    .catch((err) => console.error('Failed to reorder the thumbnail queue:', err));
+  paths.forEach((path) => exifWaiting.add(path));
+  void readWaitingExif();
+};
+
+const scheduleFlush = () => {
+  if (flushFrame === null) flushFrame = requestAnimationFrame(flushRequests);
+};
+
+/** The photos in view in one list, without those that are only prepared around them. */
+export const setPhotosInView = (list: object, paths: string[]) => {
+  if (paths.length > 0) inView.set(list, paths);
+  else inView.delete(list);
+  if (queued.size > 0 || pending.size > 0) scheduleFlush();
+};
+
+const want = (paths: string[]) => {
+  paths.forEach((path) => wantedBy.set(path, (wantedBy.get(path) ?? 0) + 1));
+  const generation = requestGeneration;
+  let isWanted = true;
+  return () => {
+    if (!isWanted || generation !== requestGeneration) return;
+    isWanted = false;
+    let isLeft = false;
+    for (const path of paths) {
+      const others = (wantedBy.get(path) ?? 1) - 1;
+      if (others > 0) wantedBy.set(path, others);
+      else {
+        wantedBy.delete(path);
+        isLeft ||= queued.has(path) || pending.has(path);
+      }
+    }
+    if (isLeft) scheduleFlush();
+  };
+};
+
+/**
+ * The returned function says that the photos are no longer shown there. Those that nobody else wants then leave
+ * the queue. Without that call they stay in it.
+ */
+export const requestThumbnails: RequestThumbnails = (paths) => {
+  const release = want(paths);
   const offlineFolder = useLibraryStore.getState().offlineFolder;
   if (offlineFolder) {
     const missing = paths.filter((path) => !generated.has(path));
     missing.forEach((path) => generated.add(path));
-    if (missing.length === 0) return;
+    if (missing.length === 0) return release;
     const generation = requestGeneration;
     void invoke<CachedThumbnail[]>(Invokes.GetCachedThumbnails, { paths: missing })
       .then((cached) => {
@@ -104,7 +202,7 @@ export const requestThumbnails = (paths: string[]) => {
         });
       })
       .catch((error) => console.error('Failed to load cached offline thumbnails:', error));
-    return;
+    return release;
   }
 
   let added = false;
@@ -114,11 +212,13 @@ export const requestThumbnails = (paths: string[]) => {
       added = true;
     }
   }
-  if (added && flushFrame === null) flushFrame = requestAnimationFrame(flushRequests);
+  if (added) scheduleFlush();
+  return release;
 };
 
 export const markGenerated = (path: string) => {
   generated.add(path);
+  queued.delete(path);
 };
 
 export const retryThumbnail = (path: string) => {
@@ -140,6 +240,9 @@ export const clearThumbnailQueue = () => {
   requestGeneration++;
   generated.clear();
   pending.clear();
+  wantedBy.clear();
+  queued.clear();
+  exifWaiting.clear();
   exifRequested.clear();
   sortExifRequested.clear();
   retried.clear();
@@ -154,7 +257,7 @@ const omit = <T>(values: Record<string, T>, keys: Set<string>) =>
 /** For names that a rename gave or took away: what is known under them can belong to another photo. */
 export const forgetNames = (paths: string[]) => {
   const names = new Set(paths);
-  for (const known of [generated, pending, retried, exifRequested, sortExifRequested])
+  for (const known of [generated, pending, queued, retried, exifWaiting, exifRequested, sortExifRequested])
     names.forEach((name) => known.delete(name));
   useProcessStore.getState().setProcess(({ thumbnails, mediumThumbnails }) => ({
     thumbnails: omit(thumbnails, names),

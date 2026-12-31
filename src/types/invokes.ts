@@ -100,6 +100,7 @@ enum UpstreamInvokes {
   MoveFolder = 'move_folder',
   PreloadImages = 'preload_images',
   ReadExifForPaths = 'read_exif_for_paths',
+  ReorderThumbnailQueue = 'reorder_thumbnail_queue',
   ReadSortValues = 'read_sort_values',
   RemoveKeywordsForPaths = 'remove_keywords_for_paths',
   RenameFiles = 'rename_files',
