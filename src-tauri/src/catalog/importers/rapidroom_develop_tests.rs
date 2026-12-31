@@ -321,6 +321,44 @@ fn an_import_turns_off_the_default_camera_match() {
     });
 }
 
+/// 2.8 saved photos with nothing but the defaults, in a file of version 1. Loading it marks the
+/// old lens framing, which must not count as an edit of the user.
+#[test]
+fn a_photo_that_2_8_saved_with_its_defaults_takes_the_lightroom_edit() {
+    use crate::adjustments::develop_defaults::{DevelopDefaultsSettings, with_preset_settings};
+    let settings = DevelopDefaultsSettings {
+        auto_lens_correction: true,
+        ..DevelopDefaultsSettings::default()
+    };
+    with_preset_settings(&settings, &json!({}), || {
+        let import = |version: u32, change: &dyn Fn(&mut Value)| {
+            let library = Library::new();
+            let photo = library.photo(1, 1, "AB", EDIT);
+            let mut adjustments = crate::render::adjustment_utils::default_adjustments(&photo);
+            assert_eq!(adjustments["lensCorrectionMode"], "auto");
+            adjustments.as_object_mut().unwrap().remove("lensNoZoomOut");
+            change(&mut adjustments);
+            let sidecar = json!({"version": version, "rating": 3, "adjustments": adjustments});
+            std::fs::write(get_primary_sidecar_path(&photo), sidecar.to_string()).unwrap();
+            let done = library.another_app(1, &photo, None);
+            (done.developed, saved(&done.record))
+        };
+        let (developed, edit) = import(1, &|_| {});
+        assert!(developed);
+        assert_eq!(edit["exposure"], json!(0.8));
+        assert_ne!(edit["lensNoZoomOut"], true);
+
+        let (developed, edit) = import(1, &|edit| edit["exposure"] = json!(2));
+        assert!(!developed);
+        assert_eq!(edit["exposure"], json!(2));
+
+        // In a newer file somebody chose it.
+        let (developed, edit) = import(2, &|edit| edit["lensNoZoomOut"] = json!(true));
+        assert!(!developed);
+        assert_eq!(edit["lensNoZoomOut"], true);
+    });
+}
+
 #[test]
 fn sync_leaves_earlier_imports_and_user_edits_alone() {
     let library = Library::new();

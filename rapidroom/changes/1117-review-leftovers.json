@@ -1,0 +1,13 @@
+{
+  "id": "review-leftovers-1117",
+  "title": "Four small fixes from the 2.9 review: lens framing after a Lightroom import, batch undo, empty sidecar",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "RapidRoom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A photo that was only rated in 2.8 gets the new lens framing with its imported Lightroom edit. A photo that 2.8 saved with only default settings takes its Lightroom edit. Undo of a paste onto many photos leaves a photo alone when its lens framing was changed since. An empty .rrdata file counts as no edits when the applied Style is read."
+}

@@ -161,6 +161,47 @@ fn photo_edited_after_the_batch_is_skipped() {
 }
 
 #[test]
+fn a_lens_framing_changed_after_the_batch_is_an_edit() {
+    let edited = |version: u32, framing: Value| {
+        let mut edit = json!({"exposure": 1.0, "lensMaker": "Sony", "lensModel": "FE 35mm"});
+        if !framing.is_null() {
+            edit["lensNoZoomOut"] = framing;
+        }
+        Some(json!({"version": version, "rating": 0, "adjustments": edit}))
+    };
+    let shots = Shots::new(&[
+        edited(2, json!(true)),
+        edited(2, json!(true)),
+        // An edit from 2.8, and one with the new framing.
+        edited(1, Value::Null),
+        edited(2, Value::Null),
+    ]);
+    shots.paste(198, json!({"contrast": 12.5}));
+    let framing = |index| shots.read(index)["adjustments"]["lensNoZoomOut"].clone();
+    assert_eq!([0, 1, 2].map(framing), [true, true, true]);
+    let set_framing = |index, framing: bool| {
+        update_sidecar_file(&shots.sidecar(index), |metadata| {
+            metadata.adjustments["lensNoZoomOut"] = json!(framing)
+        })
+        .unwrap();
+    };
+    set_framing(0, false);
+    // Only spelled out.
+    set_framing(3, false);
+
+    let undone = swap(198, true);
+    assert_eq!((undone.restored.len(), undone.skipped), (3, 1));
+    assert_eq!(framing(0), false);
+    assert_eq!(shots.read(0)["adjustments"]["contrast"], 12.5);
+    for index in 1..4 {
+        assert!(shots.read(index)["adjustments"]["contrast"].is_null());
+    }
+    assert_eq!([1, 2].map(framing), [true, true]);
+    assert_eq!(swap(198, false).restored.len(), 3);
+    assert_eq!([1, 2].map(framing), [true, true]);
+}
+
+#[test]
 fn reset_gives_the_applied_style_back() {
     let style = json!({"id": "style-1", "name": "Warm"});
     let shots = Shots::new(&[Some(json!({

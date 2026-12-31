@@ -875,6 +875,8 @@ fn apply_import_with(
             }
         }
         let mut changed = false;
+        // An older file would count the new edit as an old one.
+        crate::metadata::rapidroom_sidecar::keep_old_lens_scale(&mut photo.document);
         if !photo.preview.existing_edits || replace_edits {
             photo.document["adjustments"] = photo.preview.adjustments;
             changed = true;
@@ -1102,6 +1104,27 @@ mod tests {
         for path in [raw.clone(), raw.with_extension("xmp"), library.path.clone()] {
             assert_eq!(fs::read(&path).unwrap(), before[&path].0);
         }
+    }
+
+    #[test]
+    fn a_photo_rated_in_an_older_version_gets_the_framing_of_a_new_edit() {
+        let _mode = CardMode::off();
+        let library = Library::new();
+        let raw = library.photo(
+            1,
+            "lens",
+            b"s = { LensProfileEnable = 1, LensProfileDistortionScale = 80 }",
+        );
+        let (_, sidecar) = parse_virtual_path(&raw.to_string_lossy());
+        fs::write(&sidecar, r#"{"version":1,"rating":3,"adjustments":null}"#).unwrap();
+        let preview = library.prepare();
+        library
+            .apply(&preview.fingerprint, &[1], false, false, false)
+            .unwrap();
+        let saved = crate::metadata::sidecar::load_sidecar(&sidecar);
+        assert_eq!(saved.meta.rating, 3);
+        assert_eq!(saved.adjustments["lensCorrectionMode"], "auto");
+        assert!(saved.adjustments["lensNoZoomOut"].is_null());
     }
 
     #[test]
