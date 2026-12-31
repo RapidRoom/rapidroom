@@ -148,6 +148,7 @@ fn camera_preset_replaces_all_cameras_preset_and_keeps_lens_correction() {
 fn defaults_saved_in_2_9_are_still_the_defaults() {
     use crate::render::adjustment_utils::{default_adjustments, is_default_adjustments};
     let settings = DevelopDefaultsSettings {
+        preset_id: Some("test".to_string()),
         auto_lens_correction: true,
         ..Default::default()
     };
