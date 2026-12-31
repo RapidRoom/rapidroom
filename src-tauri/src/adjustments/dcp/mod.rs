@@ -24,7 +24,7 @@ pub enum DcpError {
     /// The tags contradict each other.
     InvalidValue { field: &'static str, detail: String },
     /// The file is not a DCP: bad `II` byte order or `0x4352` magic, or it is
-    /// big-endian (`MM`), which DCP never is.
+    /// big-endian (`MM`), which we do not read.
     InvalidHeader(String),
     /// A structural read went out of bounds — the file is truncated or an
     /// offset/length is corrupt.
