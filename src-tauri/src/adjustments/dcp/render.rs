@@ -22,15 +22,16 @@ use crate::render::color_space::{
 ///
 /// It is RapidRoom's own measurement and not taken from any profile or library. A neutral
 /// linear ramp from 0 to 1, in a DNG made for this purpose without a tone curve of its own, was
-/// exported from Lightroom Classic with every slider at 0. These steps and `DEFAULT_BLACK` are
-/// the least-squares fit to that JPEG: 0.05 of an 8-bit step off on average, 0.19 at most.
+/// exported from Lightroom Classic with every slider at 0. These steps and a black of 0.0017
+/// are the least-squares fit to that JPEG: 0.05 of an 8-bit step off on average, 0.19 at most.
+///
+/// The black is left out. Exports of other photos fit best with about 0.002 on a bright photo
+/// and next to nothing on a night photo, cut before exposure. So Lightroom seems to choose it
+/// per photo, and a fixed value turns the shadows of a night photo black.
 const DEFAULT_CURVE: [f64; 21] = [
     0.0, 0.0373, 0.0833, 0.1474, 0.2241, 0.3052, 0.3885, 0.4747, 0.5605, 0.6367, 0.7031, 0.7604,
     0.8093, 0.8509, 0.8864, 0.9165, 0.9417, 0.9624, 0.9788, 0.9914, 1.0,
 ];
-/// The scene-linear value that becomes black unless the profile asks for no black rendering.
-/// Measured together with `DEFAULT_CURVE`.
-const DEFAULT_BLACK: f32 = 0.0017;
 
 /// Steps per axis of the baked table.
 pub const TABLE_SIZE: u32 = 65;
@@ -293,7 +294,6 @@ pub struct ProfileRenderer<'a> {
     pro_photo_to_working: Mat3,
     hue_sat_map: Option<HsvTable>,
     gain: f32,
-    black: f32,
     tone: Option<Tone>,
 }
 
@@ -365,10 +365,6 @@ impl<'a> ProfileRenderer<'a> {
             pro_photo_to_working: PRO_PHOTO_RGB.to(WORKING).as_mat3(),
             hue_sat_map,
             gain,
-            black: match profile.default_black_render {
-                DefaultBlackRender::Auto => DEFAULT_BLACK,
-                DefaultBlackRender::None => 0.0,
-            },
             tone: profile
                 .tone_curve
                 .as_ref()
@@ -382,7 +378,7 @@ impl<'a> ProfileRenderer<'a> {
         if let Some(table) = &self.hue_sat_map {
             rgb = table.apply(rgb, self.profile.hue_sat_map_encoding);
         }
-        rgb = ((rgb * self.gain - self.black) / (1.0 - self.black)).max(Vec3::ZERO);
+        rgb *= self.gain;
         if let Some(table) = &self.profile.look_table {
             rgb = table.apply(rgb, self.profile.look_table_encoding);
         }

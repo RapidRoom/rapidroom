@@ -47,7 +47,6 @@ pub(crate) fn profile() -> DcpProfile {
         camera_calibration_2: None,
         analog_balance: None,
         baseline_exposure_offset: Some(0.25),
-        default_black_render: DefaultBlackRender::None,
         hue_sat_map: Some(DualHueSatMap {
             map_1: table([6, 3, 1], |h, s, _| {
                 [4.0 * h - 10.0, 0.9 + 0.05 * s, 1.0 - 0.02 * h]
@@ -76,7 +75,6 @@ fn plain_profile() -> DcpProfile {
         forward_matrix_1: None,
         forward_matrix_2: None,
         baseline_exposure_offset: None,
-        default_black_render: DefaultBlackRender::Auto,
         hue_sat_map: None,
         look_table: None,
         tone_curve: None,
@@ -151,13 +149,13 @@ fn a_profile_with_matrices_only_matches_the_reference() {
     let profile = plain_profile();
     let renderer = ProfileRenderer::new(&profile, &warm_light(), 0.35).unwrap();
     for (colour, expected) in COLOURS.into_iter().zip([
-        [0.63433, 0.63869, 0.71960],
-        [0.84718, 0.47116, 0.29265],
-        [0.40406, 0.77905, 0.55164],
-        [0.18690, 0.30186, 0.94620],
-        [0.99887, 0.94511, 0.78826],
-        [0.01832, 0.01162, 0.05103],
-        [1.00000, 0.95182, 1.00000],
+        [0.63682, 0.64113, 0.72122],
+        [0.84794, 0.47461, 0.29953],
+        [0.40967, 0.78019, 0.55484],
+        [0.19907, 0.30873, 0.94636],
+        [0.99883, 0.94531, 0.78929],
+        [0.03443, 0.02776, 0.06356],
+        [1.00000, 0.95196, 1.00000],
     ]) {
         assert_close(renderer.apply(colour), expected, 3e-4);
     }
@@ -208,6 +206,18 @@ fn the_default_curve_never_falls() {
         .map(|i| renderer.apply([i as f32 / 2000.0; 3])[1])
         .collect();
     assert!(greens.is_sorted());
+}
+
+/// Most of a night photo lies here. A fixed black would swallow it, above all at low exposure.
+#[test]
+fn deep_shadows_do_not_turn_black() {
+    let profile = plain_profile();
+    let render = |exposure| {
+        let renderer = ProfileRenderer::new(&profile, &light(AS_SHOT), exposure).unwrap();
+        renderer.apply([0.002; 3])[1]
+    };
+    assert!((render(0.0) - 0.01785).abs() < 3e-4, "{}", render(0.0));
+    assert!((render(-2.0) - 0.00454).abs() < 3e-4, "{}", render(-2.0));
 }
 
 #[test]
