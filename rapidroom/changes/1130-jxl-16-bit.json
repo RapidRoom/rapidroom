@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": false,
   "highlight": "JPEG XL export has a bit depth choice (8 or 16), like TIFF.",
-  "notes": "Export window, batch export, export presets, `--jxl-bit-depth` on the command line and `jxlBitDepth` in the assistant's export tool. 8 bit stays the default and writes the same files as before. At quality 100 and 16 bit the decoded colours equal a 16-bit TIFF of the same export. Lossy wide gamut files at 16 bit keep the colours of the photo; at 8 bit they do not yet (#1154). Lossy files keep transparency at 8 bit. HDR JXL is unchanged."
+  "notes": "Export window, batch export, export presets, `--jxl-bit-depth` on the command line and `jxlBitDepth` in the assistant's export tool. 8 bit stays the default. At quality 100 and 16 bit the decoded colours equal a 16-bit TIFF of the same export. Lossy wide gamut files keep the colours of the photo. Lossy files keep transparency at 8 bit. HDR JXL is unchanged."
 }
