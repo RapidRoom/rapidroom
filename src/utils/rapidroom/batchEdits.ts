@@ -10,7 +10,7 @@ import type { SelectedImage } from '../../types/editor';
 import { Invokes } from '../../types/invokes';
 import type { Adjustments } from '../adjustments';
 import { loadAppliedPreset, waitForAppliedPresetWrites } from '../appliedPreset';
-import { batchesOf, markBatchAdjustment, markBatchEdit, type BatchMark } from '../autoSyncBatch';
+import { batchesOf, isIncomplete, markBatchAdjustment, markBatchEdit, type BatchMark } from '../autoSyncBatch';
 import { adjustmentsFromMetadata } from '../developDefaults';
 import {
   flushEditorDraftForImage,
@@ -31,6 +31,7 @@ import {
 } from '../libraryUndo';
 import { outdateReads, queuePhotosWrite, readAfterPhotoWrites } from '../photoWriteQueue';
 import { loadSavedHistory } from '../savedHistory';
+import { holdResults } from './resultsWait';
 
 // #888: one Library undo step for a command that edits many photos. The earlier edits stay in the
 // backend (rapidroom_batch_undo.rs); the step only holds the batch's id. For the photo that is open
@@ -70,7 +71,8 @@ const followOpenPhoto = async ({ path }: SelectedImage, id: number, undo: boolea
   const { history, historyIndex, goToHistoryIndex, adjustments: seen } = useEditorStore.getState();
   const target = historyIndex + (undo ? -1 : 1);
   const next = history[target];
-  if (next && isBatchState(id, undo, next) && isBatchState(id, !undo, history[historyIndex])) {
+  const isKnown = next && !isIncomplete(next) && isBatchState(id, undo, next);
+  if (isKnown && isBatchState(id, !undo, history[historyIndex])) {
     markBatchAdjustment(path, next);
     markEditorDraftPersisted(path, next);
     goToHistoryIndex(target);
@@ -113,9 +115,10 @@ const followSwap = async (restored: string[], id: number, undo: boolean, seen: A
   const image = photoEditorImage();
   if (image && restored.includes(image.path)) {
     if (!image.isReady) {
-      void waitForImageReady(image.path)
-        .then((isReady) => (isReady ? followOpenPhoto(image, id, undo) : undefined))
-        .catch(console.error);
+      void holdResults(
+        [image.path],
+        waitForImageReady(image.path).then((isReady) => (isReady ? followOpenPhoto(image, id, undo) : undefined)),
+      ).catch(console.error);
     } else if (useEditorStore.getState().adjustments === seen) {
       await followOpenPhoto(image, id, undo);
     }
@@ -194,8 +197,8 @@ export const startBatchEdit = (
     get label() {
       return LABELS[action](count);
     },
-    undo: () => step(true),
-    redo: () => step(false),
+    undo: () => holdResults(paths, step(true)),
+    redo: () => holdResults(paths, step(false)),
   };
   recordLibraryChange(change);
   flushEditorDraftForImage(image);

@@ -1,0 +1,13 @@
+{
+  "id": "result-during-library-undo-1086",
+  "title": "An AI result waits until a Library undo is done",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When an AI mask or another AI result arrived just while Undo or Redo in the library was taking a paste back, the open photo could keep the paste while the others lost it, without a message. Results now wait for that step to end and then go into the edit that is current by then."
+}
