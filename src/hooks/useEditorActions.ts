@@ -893,7 +893,9 @@ export function useEditorActions() {
     // Only raws have a camera match, so a copy from another photo leaves the target's alone.
     const adjustmentsToCopy = captureAdjustments(
       source ?? defaults,
-      isRaw ? COPYABLE_ADJUSTMENT_KEYS : COPYABLE_ADJUSTMENT_KEYS.filter((key) => key !== 'cameraMatch'),
+      isRaw
+        ? COPYABLE_ADJUSTMENT_KEYS
+        : COPYABLE_ADJUSTMENT_KEYS.filter((key) => key !== 'cameraMatch' && key !== 'cameraMatchAmount'),
     );
     return {
       copiedAdjustments: adjustmentsToCopy,

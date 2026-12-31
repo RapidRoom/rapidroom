@@ -83,6 +83,9 @@
     },
     "effects": {
       "relightLimit": "重新打光最多可使用 {{max}} 盏灯。"
+    },
+    "basic": {
+      "cameraMatchAmount": "匹配相机程度"
     }
   },
   "captureTime": {

@@ -101,6 +101,9 @@
     },
     "effects": {
       "relightLimit": "Maximální počet světel pro přesvětlení: {{max}}."
+    },
+    "basic": {
+      "cameraMatchAmount": "Míra „Podle fotoaparátu“"
     }
   },
   "captureTime": {

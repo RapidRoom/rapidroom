@@ -60,6 +60,10 @@ struct CameraMatchSettings {
     white_level: f32,
     hdr_knee_scene: f32,
     hdr_knee_linear: f32,
+    amount: f32,
+    _pad0: f32,
+    _pad1: f32,
+    _pad2: f32,
 }
 
 struct GlobalAdjustments {
@@ -371,6 +375,7 @@ const F_GRAIN_SHIFT: u32 = 8192u;
 const F_CAMERA_MATCH: u32 = 16384u;
 const F_INFLUENCE: u32 = 32768u;
 const F_DEFRINGE: u32 = 65536u;
+const F_CAMERA_BLEND: u32 = 131072u;
 
 fn has_feature(f: u32) -> bool {
     return (FEATURES & f) != 0u;
@@ -646,6 +651,9 @@ fn display_white_level() -> f32 {
         return AGX_WHITE_LEVEL;
     }
     if (camera_matched()) {
+        if (camera_blended()) {
+            return adjustments.global.camera_match.white_level * adjustments.global.camera_match.amount;
+        }
         return adjustments.global.camera_match.white_level;
     }
     return 0.0;
@@ -1781,6 +1789,11 @@ fn camera_matched() -> bool {
     return has_feature(F_CAMERA_MATCH) && adjustments.global.camera_match.enabled == 1u;
 }
 
+// Match Camera Amount below 100 %. A pipeline at 100 % has none of the blending in it.
+fn camera_blended() -> bool {
+    return has_feature(F_CAMERA_BLEND) && adjustments.global.camera_match.amount < 1.0;
+}
+
 fn camera_is_grey() -> bool {
     let m = adjustments.global.camera_match.matrix;
     return camera_matched() && all(m[0] == m[0].xxx) && all(m[1] == m[1].xxx) && all(m[2] == m[2].xxx);
@@ -1838,8 +1851,15 @@ fn camera_transform(scene: vec3<f32>) -> vec3<f32> {
 
 fn display_transform(c: vec3<f32>) -> vec3<f32> {
     if (camera_matched()) {
+        if (camera_blended()) {
+            return mix(unmatched_transform(c), camera_transform(c), adjustments.global.camera_match.amount);
+        }
         return camera_transform(c);
     }
+    return unmatched_transform(c);
+}
+
+fn unmatched_transform(c: vec3<f32>) -> vec3<f32> {
     if (has_feature(F_AGX) && adjustments.global.tonemapper_mode == 1u) {
         return agx_full_transform(c);
     }
@@ -2300,7 +2320,11 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     }
 
     if (camera_is_grey()) {
-        composite_rgb_linear = adjustments.global.camera_match.matrix * composite_rgb_linear;
+        if (camera_blended()) {
+            composite_rgb_linear = mix(composite_rgb_linear, adjustments.global.camera_match.matrix * composite_rgb_linear, adjustments.global.camera_match.amount);
+        } else {
+            composite_rgb_linear = adjustments.global.camera_match.matrix * composite_rgb_linear;
+        }
     }
 
     if (influence_kind == INFLUENCE_GRADING) {

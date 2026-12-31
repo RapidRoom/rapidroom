@@ -12,8 +12,8 @@ use crate::metadata::exif_processing::{
 use crate::metadata::history;
 use crate::metadata::rapidroom_cleared_texts::with_cleared_texts;
 use crate::render::adjustment_utils::{
-    CAMERA_MATCH_KEY, differs_from_default, is_default_adjustments, is_effect_enabled,
-    is_tool_active, is_unedited,
+    CAMERA_MATCH_KEY, camera_match_amount, differs_from_default, is_default_adjustments,
+    is_effect_enabled, is_tool_active, is_unedited,
 };
 
 const LENS_CORRECTION_KEYS: &[&str] = &[
@@ -511,6 +511,13 @@ pub fn is_image_edited(
     if is_raw
         && adj.get(CAMERA_MATCH_KEY).is_some()
         && differs_from_default(adj, CAMERA_MATCH_KEY, source_path)
+    {
+        return true;
+    }
+    // The comparison below has no photo, so no camera match either.
+    if is_raw
+        && adj[CAMERA_MATCH_KEY].as_bool() == Some(true)
+        && camera_match_amount(adj) != camera_match_amount(&develop_defaults_json)
     {
         return true;
     }

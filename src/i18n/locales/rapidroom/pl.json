@@ -98,6 +98,9 @@
     },
     "effects": {
       "relightLimit": "Maksymalna liczba świateł w ponownym oświetleniu: {{max}}."
+    },
+    "basic": {
+      "cameraMatchAmount": "Siła „Jak aparat”"
     }
   },
   "captureTime": {

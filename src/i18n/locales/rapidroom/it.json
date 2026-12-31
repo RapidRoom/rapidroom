@@ -93,6 +93,9 @@
     },
     "effects": {
       "relightLimit": "La reilluminazione usa al massimo {{max}} luci."
+    },
+    "basic": {
+      "cameraMatchAmount": "Quantità «Come fotocamera»"
     }
   },
   "captureTime": {

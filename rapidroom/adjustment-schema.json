@@ -109,6 +109,20 @@
       "signConvention": "Zero is the neutral control value; positive values increase this UI control, negative values decrease it."
     },
     "cameraMatch": { "defaultType": "boolean", "default": false },
+    "cameraMatchAmount": {
+      "defaultType": "number",
+      "default": 100,
+      "uiRanges": [
+        {
+          "minimum": 0,
+          "maximum": 100,
+          "step": 1,
+          "source": "src/components/adjustments/Basic.tsx",
+          "valueExpression": "adjustments.cameraMatchAmount ?? 100"
+        }
+      ],
+      "signConvention": "Use the UI control value directly, within its listed range; do not normalize it to 0–1."
+    },
     "centré": {
       "defaultType": "number",
       "default": 0,
@@ -2723,7 +2737,18 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 220,
+      "line": 221,
+      "valueExpression": "adjustments.cameraMatchAmount ?? 100",
+      "changeExpression": "(e) => handleAdjustmentChange('cameraMatchAmount', e.target.value)",
+      "labelExpression": "t('adjustments.basic.cameraMatchAmount')",
+      "minimum": 0,
+      "maximum": 100,
+      "step": 1,
+      "adjustmentKeys": ["cameraMatchAmount"]
+    },
+    {
+      "source": "src/components/adjustments/Basic.tsx",
+      "line": 233,
       "valueExpression": "adjustments.contrast",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Contrast, e.target.value)",
       "labelExpression": "t('adjustments.basic.contrast')",
@@ -2734,7 +2759,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 231,
+      "line": 244,
       "valueExpression": "adjustments.highlights",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Highlights, e.target.value)",
       "labelExpression": "t('adjustments.basic.highlights')",
@@ -2745,7 +2770,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 244,
+      "line": 257,
       "valueExpression": "adjustments.shadows",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Shadows, e.target.value)",
       "labelExpression": "t('adjustments.basic.shadows')",
@@ -2756,7 +2781,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 257,
+      "line": 270,
       "valueExpression": "adjustments.whites",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Whites, e.target.value)",
       "labelExpression": "t('adjustments.basic.whites')",
@@ -2767,7 +2792,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 270,
+      "line": 283,
       "valueExpression": "adjustments.blacks",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Blacks, e.target.value)",
       "labelExpression": "t('adjustments.basic.blacks')",
@@ -2778,7 +2803,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 284,
+      "line": 297,
       "valueExpression": "adjustments.brightness",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Brightness, e.target.value)",
       "labelExpression": "t('adjustments.basic.brightness')",
@@ -3820,7 +3845,7 @@
     },
     {
       "source": "src/components/adjustments/LUTControl.tsx",
-      "line": 322,
+      "line": 324,
       "valueExpression": "lutIntensity",
       "changeExpression": "(e) => onIntensityChange(Number(e.target.value))",
       "labelExpression": "t('ui.lut.intensity')",
@@ -3831,7 +3856,7 @@
     },
     {
       "source": "src/components/adjustments/LUTControl.tsx",
-      "line": 322,
+      "line": 324,
       "valueExpression": "lutIntensity",
       "changeExpression": "(e) => onIntensityChange(Number(e.target.value))",
       "labelExpression": "t('ui.lut.intensity')",

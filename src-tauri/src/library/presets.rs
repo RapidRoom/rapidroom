@@ -13,7 +13,7 @@ use crate::masks::source::MaskBase;
 use crate::platform::android::{
     is_android_content_uri, read_android_content_uri, resolve_android_content_uri_name,
 };
-use crate::render::adjustment_utils::CAMERA_MATCH_KEY;
+use crate::render::adjustment_utils::{CAMERA_MATCH_AMOUNT_KEY, CAMERA_MATCH_KEY};
 use crate::render::cache_utils::calculate_base_hash;
 use crate::render::gpu::context::get_or_init_gpu_context;
 use crate::render::gpu::output::process_and_get_dynamic_image;
@@ -188,6 +188,7 @@ pub async fn fetch_community_presets() -> Result<Vec<CommunityPreset>, String> {
         .await
         .map_err(|e| format!("Failed to parse manifest.json: {}", e))?;
     for preset in &mut presets {
+        complete_match_amount(&mut preset.adjustments);
         complete_base_look(&mut preset.adjustments);
     }
 
@@ -545,6 +546,17 @@ fn complete_base_look(adjustments: &mut Value) {
     }
 }
 
+/// A look from before Match Camera Amount that turns the match on meant all of it.
+fn complete_match_amount(adjustments: &mut Value) {
+    if let Some(adjustments) = adjustments.as_object_mut()
+        && adjustments.get(CAMERA_MATCH_KEY) == Some(&Value::Bool(true))
+    {
+        adjustments
+            .entry(CAMERA_MATCH_AMOUNT_KEY)
+            .or_insert(100.into());
+    }
+}
+
 fn complete_base_looks(mut items: Vec<PresetItem>) -> Vec<PresetItem> {
     items
         .iter_mut()
@@ -552,8 +564,12 @@ fn complete_base_looks(mut items: Vec<PresetItem>) -> Vec<PresetItem> {
             PresetItem::Preset(preset) => std::slice::from_mut(preset),
             PresetItem::Folder(folder) => folder.children.as_mut_slice(),
         })
-        .filter(|preset| preset.preset_type.as_deref() != Some("tool"))
-        .for_each(|preset| complete_base_look(&mut preset.adjustments));
+        .for_each(|preset| {
+            complete_match_amount(&mut preset.adjustments);
+            if preset.preset_type.as_deref() != Some("tool") {
+                complete_base_look(&mut preset.adjustments);
+            }
+        });
     items
 }
 

@@ -102,6 +102,9 @@
     },
     "effects": {
       "relightLimit": "Reiluminar usa como máximo {{max}} luces."
+    },
+    "basic": {
+      "cameraMatchAmount": "Cantidad de «Igualar cámara»"
     }
   },
   "captureTime": {

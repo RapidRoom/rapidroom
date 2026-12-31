@@ -51,7 +51,8 @@
       "mappers": {
         "basic": "Базовый"
       },
-      "toneMapper": "Тонмаппер"
+      "toneMapper": "Тонмаппер",
+      "cameraMatchAmount": "Степень «Как в камере»"
     },
     "color": {
       "colorGrading": "Грейдинг",

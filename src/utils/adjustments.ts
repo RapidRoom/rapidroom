@@ -368,6 +368,7 @@ export interface Adjustments {
   blacks: number;
   brightness: number;
   cameraMatch: boolean;
+  cameraMatchAmount: number;
   centré: number;
   centréX: number;
   centréY: number;
@@ -1066,6 +1067,7 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
     },
     baselineExposure: loadedAdjustments.baselineExposure ?? false,
     cameraExposureCompensation: loadedAdjustments.cameraExposureCompensation ?? false,
+    cameraMatchAmount: loadedAdjustments.cameraMatchAmount ?? 100,
     lutIsSceneReferred: loadedAdjustments.lutIsSceneReferred ?? false,
     flareAmount: loadedAdjustments.flareAmount ?? INITIAL_ADJUSTMENTS.flareAmount,
     glowAmount: loadedAdjustments.glowAmount ?? INITIAL_ADJUSTMENTS.glowAmount,
@@ -1185,7 +1187,14 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
   basic: [
     {
       label: 'modals.copyPaste.groups.exposureToneMapper',
-      keys: [BasicAdjustment.Exposure, 'toneMapper', 'cameraMatch', 'baselineExposure', 'cameraExposureCompensation'],
+      keys: [
+        BasicAdjustment.Exposure,
+        'toneMapper',
+        'cameraMatch',
+        'cameraMatchAmount',
+        'baselineExposure',
+        'cameraExposureCompensation',
+      ],
     },
     {
       label: 'modals.copyPaste.groups.tone',
@@ -1460,12 +1469,13 @@ export const withNewGroupKeys = (included: Array<string>): Array<string> => {
 
 const hasKey = (adjustments: object, key: string) => Object.prototype.hasOwnProperty.call(adjustments, key);
 
+const CAMERA_MATCH_KEYS = ['cameraMatch', 'cameraMatchAmount'];
+
 export const copyableAdjustments = (source: Adjustments, isRaw = true): Adjustments =>
   Object.fromEntries(
-    COPYABLE_ADJUSTMENT_KEYS.filter((key) => hasKey(source, key) && (isRaw || key !== 'cameraMatch')).map((key) => [
-      key,
-      structuredClone(source[key as keyof Adjustments]),
-    ]),
+    COPYABLE_ADJUSTMENT_KEYS.filter((key) => hasKey(source, key) && (isRaw || !CAMERA_MATCH_KEYS.includes(key))).map(
+      (key) => [key, structuredClone(source[key as keyof Adjustments])],
+    ),
   ) as Adjustments;
 
 export const pastePatch = (
@@ -1511,6 +1521,7 @@ export const ADJUSTMENT_SECTIONS: Sections = {
     'cameraExposureCompensation',
     'toneMapper',
     'cameraMatch',
+    'cameraMatchAmount',
   ],
   curves: CURVE_ADJUSTMENT_KEYS,
   color: [

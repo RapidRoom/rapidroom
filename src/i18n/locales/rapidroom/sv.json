@@ -40,7 +40,8 @@
     "basic": {
       "mappers": {
         "basic": "Standard"
-      }
+      },
+      "cameraMatchAmount": "Styrka för ”Som kameran”"
     },
     "color": {
       "grading": {

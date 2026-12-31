@@ -98,6 +98,9 @@
     },
     "effects": {
       "relightLimit": "Le rééclairage utilise au maximum {{max}} lumières."
+    },
+    "basic": {
+      "cameraMatchAmount": "Dosage « Comme l'appareil »"
     }
   },
   "captureTime": {
