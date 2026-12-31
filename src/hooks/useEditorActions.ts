@@ -288,6 +288,23 @@ export const reloadAdjustmentsForPaths = async (
   }
 };
 
+/**
+ * What the Editor shows of the photo from now on. After an undo, the file can still have one of these values.
+ */
+const noteShown = (path: string) => {
+  const shown = new Set<Adjustments>();
+  const end = useEditorStore.subscribe((state, { adjustments: before }) => {
+    if (state.adjustments !== before && state.selectedImage?.path === path && !isAwaitingRecipe(state))
+      shown.add(state.adjustments);
+  });
+  let loaded: Adjustments[] | null = null;
+  const had = (key: string, value: unknown) =>
+    (loaded ??= [...shown].map((adjustments) => normalizeLoadedAdjustments(adjustments))).some((adjustments) =>
+      sameAdjustmentValue(adjustments[key as keyof Adjustments], value),
+    );
+  return { had, end };
+};
+
 /** A change of the list of Styles is one, also when it leaves every value as it was. */
 const changesStyles = (path: string, before: Adjustments, after: Adjustments) => {
   const stack = styleSnapshot(path, after);
@@ -1016,6 +1033,7 @@ export function useEditorActions() {
       }
       const pastedSnapshot = openPath ? useEditorStore.getState().adjustments : null;
       const prePaste = adjustments as unknown as Record<string, unknown>;
+      const shown = openPath ? noteShown(openPath) : null;
 
       const work = sent
         .then(async (raw) => {
@@ -1064,7 +1082,8 @@ export function useEditorActions() {
                   key in onDisk &&
                   same(now[key], pasted[key]) &&
                   !same(onDisk[key], now[key]) &&
-                  !same(onDisk[key], prePaste[key]),
+                  !same(onDisk[key], prePaste[key]) &&
+                  !shown?.had(key, onDisk[key]),
               )
               .map((key) => [key, onDisk[key]]),
           );
@@ -1073,7 +1092,8 @@ export function useEditorActions() {
             setAdjustments((prev) => ({ ...prev, ...changes }) as Adjustments, 'Paste adjustments'),
           );
         })
-        .catch((err) => toast.error(`Failed to paste adjustments: ${err}`));
+        .catch((err) => toast.error(`Failed to paste adjustments: ${err}`))
+        .finally(() => shown?.end());
       void edit?.finish(work);
     },
     [setAdjustments],
