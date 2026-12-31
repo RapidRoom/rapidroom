@@ -145,6 +145,8 @@ fn an_avchd_clip_tells_when_it_was_recorded() {
 
 #[test]
 fn a_clip_without_a_date_has_the_time_of_the_file_on_the_card() {
+    // Loads FFmpeg the way the tests of its read errors need it.
+    let _video = crate::video::libav::tests::lock();
     let root = tempfile::tempdir().unwrap();
     let clip = root.path().join("C0001.MP4");
     fs::write(&clip, b"clip").unwrap();
