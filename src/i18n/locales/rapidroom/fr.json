@@ -1058,6 +1058,7 @@
       "savePreset": "Enregistrer comme paramètre prédéfini",
       "selectAll": "Tout sélectionner",
       "selectNew": "Nouveaux seulement",
+      "proxies": "Petites copies proxy des vidéos qui restent sur la carte : {{proxies}}",
       "video": "Vidéo",
       "summary": "Photos : {{photos}} · vidéos : {{videos}} · déjà importés : {{imported}} · sélectionnés : {{selected}}",
       "title": "Importer depuis la carte",

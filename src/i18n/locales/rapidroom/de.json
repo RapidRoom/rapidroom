@@ -1022,6 +1022,7 @@
       "savePreset": "Als Vorgabe speichern",
       "selectAll": "Alle auswählen",
       "selectNew": "Nur neue",
+      "proxies": "Kleine Proxy-Kopien der Videos, die auf der Karte bleiben: {{proxies}}",
       "video": "Video",
       "summary": "Fotos: {{photos}} · Videos: {{videos}} · bereits importiert: {{imported}} · ausgewählt: {{selected}}",
       "title": "Von Karte importieren",

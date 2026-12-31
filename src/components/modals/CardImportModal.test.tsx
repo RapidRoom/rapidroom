@@ -135,11 +135,13 @@ describe('CardImportModal', () => {
     const clip = { path: `${CARD}/PRIVATE/M4ROOT/CLIP/C0001.MP4`, size: 10, kind: 'video' };
     invoke.mockImplementation(async (command: string) => {
       if (command === Invokes.ListCardPhotos) return [...photos, clip];
+      if (command === Invokes.CountCardProxies) return 12;
       if (command === Invokes.CheckAlreadyImported) return [];
       return null;
     });
     await mountFor(CARD);
     expect(status()).toBe('modals.cardImport.summary {"photos":3,"videos":1,"imported":0,"selected":4}');
+    expect(container.textContent).toContain('modals.cardImport.proxies {"proxies":12}');
     const marks = container.querySelectorAll('[aria-label="modals.cardImport.video"]');
     expect(Array.from(marks, (mark) => mark.closest('li')?.textContent)).toEqual(['C0001.MP4']);
 

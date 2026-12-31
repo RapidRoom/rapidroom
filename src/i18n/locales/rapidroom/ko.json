@@ -982,6 +982,7 @@
       "savePreset": "프리셋으로 저장",
       "selectAll": "모두 선택",
       "selectNew": "새 항목만",
+      "proxies": "카드에 남는 동영상의 작은 프록시 사본: {{proxies}}",
       "video": "동영상",
       "summary": "사진: {{photos}} · 동영상: {{videos}} · 이미 가져옴: {{imported}} · 선택: {{selected}}",
       "title": "카드에서 가져오기",

@@ -998,6 +998,7 @@
       "savePreset": "Lưu thành preset",
       "selectAll": "Chọn tất cả",
       "selectNew": "Chỉ mục mới",
+      "proxies": "Các bản sao proxy nhỏ của video được giữ lại trên thẻ: {{proxies}}",
       "video": "Video",
       "summary": "Ảnh: {{photos}} · video: {{videos}} · đã nhập: {{imported}} · đang chọn: {{selected}}",
       "title": "Nhập từ thẻ",

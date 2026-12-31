@@ -46,7 +46,9 @@ fn sony_card(card: &Path) {
             "PRIVATE/M4ROOT/STATUS.BIN",
             "PRIVATE/M4ROOT/CLIP/._C0001.MP4",
             "PRIVATE/M4ROOT/CLIP/C0001.MP4",
+            "PRIVATE/M4ROOT/SUB/._C0001S03.MP4",
             "PRIVATE/M4ROOT/SUB/C0001S03.MP4",
+            "PRIVATE/M4ROOT/SUB/C0001S03.XML",
             "PRIVATE/M4ROOT/THMBNL/C0001T01.JPG",
             "PRIVATE/AVCHD/AVCHDTN/THUMB.TDT",
             "PRIVATE/AVCHD/BDMV/INDEX.BDM",
@@ -85,6 +87,7 @@ fn a_sony_card_lists_its_photos_and_clips_and_none_of_its_own_files() {
     ]
     .map(|(path, kind)| (path.to_string(), kind));
     assert_eq!(listed(root.path()), expected);
+    assert_eq!(proxy_count(root.path()), 1);
 
     // A card that only holds clips is a card too.
     fs::remove_dir_all(root.path().join("DCIM")).unwrap();

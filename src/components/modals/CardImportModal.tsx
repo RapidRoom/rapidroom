@@ -93,6 +93,7 @@ export default function CardImportModal() {
   const [checkedCount, setCheckedCount] = useState(0);
   const [checks, setChecks] = useState<ImportCheck[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [proxyCount, setProxyCount] = useState(0);
   const [hiddenKinds, setHiddenKinds] = useState<Set<CardFileKind>>(new Set());
   const [phase, setPhase] = useState<Phase>('listing');
   const [error, setError] = useState('');
@@ -113,6 +114,7 @@ export default function CardImportModal() {
     setListing({ card: '', photos: NO_PHOTOS });
     setChecks([]);
     setSelected(new Set());
+    setProxyCount(0);
     setHiddenKinds(new Set());
     setError('');
     setPhase('listing');
@@ -129,6 +131,10 @@ export default function CardImportModal() {
         setError(String(err));
         setPhase('error');
       });
+    invoke<number>(Invokes.CountCardProxies, { root: cardPath }).then(
+      (count) => !cancelled && setProxyCount(count),
+      (err) => console.error('Proxy copies on the card:', err),
+    );
     return () => {
       cancelled = true;
     };
@@ -457,6 +463,11 @@ export default function CardImportModal() {
                       selected: chosen.length,
                     }))}
             </Text>
+            {proxyCount > 0 && (
+              <Text variant={TextVariants.small} className="mb-2">
+                {t('modals.cardImport.proxies', { proxies: proxyCount })}
+              </Text>
+            )}
             {phase === 'ready' && checkError && (
               <Text variant={TextVariants.small} className="mb-2 text-red-400" role="alert">
                 {t('modals.cardImport.checkFailed', { error: checkError })}

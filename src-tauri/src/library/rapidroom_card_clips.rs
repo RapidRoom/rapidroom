@@ -21,9 +21,15 @@ const CAMERA_FOLDERS: [&str; 6] = [
     "AVCHD/BDMV/STREAM",
 ];
 
+const PROXY_FOLDERS: [&str; 2] = ["PRIVATE/M4ROOT/SUB", "M4ROOT/SUB"];
+
 /// The folders below `root` in which a camera keeps photos and clips.
 pub(crate) fn camera_folders(root: &Path) -> Vec<PathBuf> {
-    CAMERA_FOLDERS
+    existing(root, &CAMERA_FOLDERS)
+}
+
+fn existing(root: &Path, folders: &[&str]) -> Vec<PathBuf> {
+    folders
         .iter()
         .filter_map(|folder| {
             [root.join(folder), root.join(folder.to_lowercase())]
@@ -31,6 +37,28 @@ pub(crate) fn camera_folders(root: &Path) -> Vec<PathBuf> {
                 .find(|path| path.is_dir())
         })
         .collect()
+}
+
+fn proxy_count(root: &Path) -> usize {
+    existing(root, &PROXY_FOLDERS)
+        .iter()
+        .filter_map(|folder| fs::read_dir(folder).ok())
+        .flat_map(|entries| entries.flatten().map(|entry| entry.path()))
+        .filter(|path| {
+            let is_hidden = path
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with('.'));
+            !is_hidden && crate::decode::formats::is_video_file(path)
+        })
+        .count()
+}
+
+/// How many small copies of its clips a card holds. An import leaves them there and says so.
+#[tauri::command]
+pub async fn count_card_proxies(root: String) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || proxy_count(Path::new(&root)))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// When a clip was recorded: from Sony's `.XML` next to it, the AVCHD stream or the container.

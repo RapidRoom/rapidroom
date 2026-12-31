@@ -987,6 +987,7 @@
       "savePreset": "Išsaugoti kaip nustatymą",
       "selectAll": "Pažymėti viską",
       "selectNew": "Tik nauji",
+      "proxies": "Mažos tarpinės (proxy) vaizdo įrašų kopijos, kurios lieka kortelėje: {{proxies}}",
       "video": "Vaizdo įrašas",
       "summary": "Nuotraukos: {{photos}} · vaizdo įrašai: {{videos}} · jau importuota: {{imported}} · pasirinkta: {{selected}}",
       "title": "Importavimas iš kortelės",

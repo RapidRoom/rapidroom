@@ -868,6 +868,7 @@
       "savePreset": "Ön ayar olarak kaydet",
       "selectAll": "Tümünü seç",
       "selectNew": "Yalnızca yeniler",
+      "proxies": "Kartta kalan küçük proxy video kopyaları: {{proxies}}",
       "video": "Video",
       "summary": "Fotoğraf: {{photos}} · video: {{videos}} · zaten içe aktarılmış: {{imported}} · seçili: {{selected}}",
       "title": "Karttan içe aktar"

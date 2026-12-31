@@ -1060,6 +1060,7 @@
       "savePreset": "Salva come predefinito",
       "selectAll": "Seleziona tutto",
       "selectNew": "Solo nuovi",
+      "proxies": "Piccole copie proxy dei video che restano sulla scheda: {{proxies}}",
       "video": "Video",
       "summary": "Foto: {{photos}} · video: {{videos}} · già importati: {{imported}} · selezionati: {{selected}}",
       "title": "Importa dalla scheda",

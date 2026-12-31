@@ -1058,6 +1058,7 @@
       "savePreset": "Desar com a ajust preestablert",
       "selectAll": "Seleccionar-ho tot",
       "selectNew": "Només els nous",
+      "proxies": "Petites còpies proxy dels vídeos que es queden a la targeta: {{proxies}}",
       "video": "Vídeo",
       "summary": "Fotos: {{photos}} · vídeos: {{videos}} · ja importats: {{imported}} · seleccionats: {{selected}}",
       "title": "Importar des de la targeta",

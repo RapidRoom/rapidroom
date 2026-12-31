@@ -908,6 +908,7 @@
       "savePreset": "Save as preset",
       "selectAll": "Select all",
       "selectNew": "Only new ones",
+      "proxies": "Small proxy copies of the videos that stay on the card: {{proxies}}",
       "video": "Video",
       "summary": "Photos: {{photos}} · videos: {{videos}} · already imported: {{imported}} · selected: {{selected}}",
       "title": "Import from card",

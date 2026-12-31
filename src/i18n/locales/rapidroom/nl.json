@@ -1037,6 +1037,7 @@
       "savePreset": "Opslaan als voorinstelling",
       "selectAll": "Alles selecteren",
       "selectNew": "Alleen nieuwe",
+      "proxies": "Kleine proxykopieën van de video’s die op de kaart blijven: {{proxies}}",
       "video": "Video",
       "summary": "Foto's: {{photos}} · video's: {{videos}} · al geïmporteerd: {{imported}} · geselecteerd: {{selected}}",
       "title": "Importeren van kaart",

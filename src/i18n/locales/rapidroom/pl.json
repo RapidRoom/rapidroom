@@ -1084,6 +1084,7 @@
       "savePreset": "Zapisz jako preset",
       "selectAll": "Zaznacz wszystko",
       "selectNew": "Tylko nowe",
+      "proxies": "Małe kopie proxy filmów, które zostają na karcie: {{proxies}}",
       "video": "Film",
       "summary": "Zdjęcia: {{photos}} · filmy: {{videos}} · już zaimportowane: {{imported}} · wybrane: {{selected}}",
       "title": "Import z karty",

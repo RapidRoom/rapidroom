@@ -1089,6 +1089,7 @@
       "savePreset": "Uložit jako předvolbu",
       "selectAll": "Vybrat vše",
       "selectNew": "Pouze nové",
+      "proxies": "Malé proxy kopie videí, které zůstanou na kartě: {{proxies}}",
       "video": "Video",
       "summary": "Fotky: {{photos}} · videa: {{videos}} · již importováno: {{imported}} · vybráno: {{selected}}",
       "title": "Import z karty",

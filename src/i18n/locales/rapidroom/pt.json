@@ -1057,6 +1057,7 @@
       "savePreset": "Salvar como predefinição",
       "selectAll": "Selecionar tudo",
       "selectNew": "Somente novos",
+      "proxies": "Pequenas cópias proxy dos vídeos que ficam no cartão: {{proxies}}",
       "video": "Vídeo",
       "summary": "Fotos: {{photos}} · vídeos: {{videos}} · já importados: {{imported}} · selecionados: {{selected}}",
       "title": "Importar do cartão",

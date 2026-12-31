@@ -998,6 +998,7 @@
       "savePreset": "プリセットとして保存",
       "selectAll": "すべて選択",
       "selectNew": "新しい項目のみ",
+      "proxies": "カードに残る動画の小さなプロキシコピー: {{proxies}}",
       "video": "動画",
       "summary": "写真: {{photos}} · 動画: {{videos}} · 読み込み済み: {{imported}} · 選択中: {{selected}}",
       "title": "カードから読み込み",

@@ -1038,6 +1038,7 @@
       "savePreset": "Spara som förinställning",
       "selectAll": "Markera alla",
       "selectNew": "Endast nya",
+      "proxies": "Små proxykopior av videorna som blir kvar på kortet: {{proxies}}",
       "video": "Video",
       "summary": "Foton: {{photos}} · videor: {{videos}} · redan importerade: {{imported}} · markerade: {{selected}}",
       "title": "Importera från kort",
