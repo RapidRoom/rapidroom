@@ -169,3 +169,27 @@ fn guides_that_meet_in_the_picture_say_how_much_they_allow() {
     let none = at(&cross, (WIDTH, HEIGHT), 0.0);
     assert_eq!((none.valid, none.max_strength), (false, None));
 }
+
+/// Two guides each way that can't be levelled alone, though some strength on top works.
+#[test]
+fn four_guides_that_need_some_strength_are_not_called_impossible() {
+    let guide = |orientation, (x1, y1), (x2, y2)| GuideLine {
+        id: String::new(),
+        orientation,
+        p1: GuidePoint { x: x1, y: y1 },
+        p2: GuidePoint { x: x2, y: y2 },
+    };
+    use GuideOrientation::{Horizontal, Vertical};
+    let guides = vec![
+        guide(Vertical, (0.14913, 0.33744), (0.24979, 0.77538)),
+        guide(Vertical, (0.17617, 0.22707), (0.04565, 0.73076)),
+        guide(Horizontal, (0.10135, 0.04996), (0.90916, 0.23565)),
+        guide(Horizontal, (0.24395, 0.55343), (0.80690, 0.79781)),
+    ];
+    let at =
+        |strength| calculate_guided_perspective(guides.clone(), 3504.0, 2336.0, Some(strength));
+    assert!(!at(0.0).valid && !at(100.0).valid);
+    let max = at(0.0).max_strength.unwrap();
+    assert!((20..40).contains(&max), "{max}");
+    assert!(at(max.into()).valid && !at(f64::from(max) + 1.5).valid);
+}

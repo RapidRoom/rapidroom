@@ -402,9 +402,11 @@ fn max_strength(lines: &[GuideLine], width: f64, height: f64) -> Option<u8> {
     if works(100.0) {
         return Some(100);
     }
-    (0..100u8)
-        .take_while(|&percent| works(f64::from(percent) + 0.5))
-        .last()
+    // From the top: with two guides each way, a low strength can fail where a higher one works.
+    (0..100u8).rev().find(|&percent| {
+        let percent = f64::from(percent);
+        works(percent) && works(percent + 0.5)
+    })
 }
 
 #[cfg(test)]
