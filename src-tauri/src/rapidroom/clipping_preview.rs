@@ -31,6 +31,14 @@ pub fn clipping_uniform(mode: ClippingPreviewMode, peak: f32) -> [f32; 4] {
     ]
 }
 
+/// "Visualize Spots" shares the slot as mode 3 with its limit in the last value; clipping wins.
+pub fn with_spots_view(clipping: [f32; 4], limit: Option<f32>) -> [f32; 4] {
+    match limit {
+        Some(limit) if clipping[0] == 0.0 && limit > 0.0 => [3.0, 0.0, 0.0, limit],
+        _ => clipping,
+    }
+}
+
 /// Pure CPU mirror of the per-channel threshold in `display.wgsl`.
 #[cfg(test)]
 pub fn threshold_rgb(rgb: [f32; 3], mode: ClippingPreviewMode, peak: f32) -> [f32; 3] {
@@ -118,6 +126,15 @@ mod tests {
             threshold_rgb(inside_bounds, ClippingPreviewMode::Shadows, 1.0),
             [1.0, 1.0, 1.0]
         );
+    }
+
+    #[test]
+    fn spots_view_never_replaces_the_clipping_view() {
+        let off = clipping_uniform(ClippingPreviewMode::Off, 1.0);
+        let shadows = clipping_uniform(ClippingPreviewMode::Shadows, 1.0);
+        assert_eq!(with_spots_view(off, None), off);
+        assert_eq!(with_spots_view(off, Some(0.02)), [3.0, 0.0, 0.0, 0.02]);
+        assert_eq!(with_spots_view(shadows, Some(0.02)), shadows);
     }
 
     #[test]

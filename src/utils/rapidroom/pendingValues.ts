@@ -302,6 +302,11 @@ export const runWhenRead = (paths: string[] | undefined, action: (now: (path: st
 /** When the user asked for the change that is made right now. */
 export const askedAt = () => actingFor ?? Date.now();
 
+/** Resolves once every action that waits for a rename, a move or values was carried out or dropped. */
+export const waitingActionsDone = async () => {
+  while (waitingActions.length > 0 || queued.size > 0) await new Promise((resume) => setTimeout(resume, 50));
+};
+
 /** When the user asked for the newest action that still waits. It is not in the undo history yet. */
 export const newestWaitingAt = () => waitingActions.at(-1)?.at ?? null;
 

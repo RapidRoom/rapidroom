@@ -45,6 +45,9 @@ import ReferencePane from './editor/ReferencePane';
 import SpeedEditOverlay from './editor/overlays/SpeedEditOverlay';
 import InfluenceLabel from '../rapidroom/InfluenceLabel';
 import ClippingPreviewLabel from '../rapidroom/ClippingPreviewLabel';
+import SpotsViewLabel from '../rapidroom/SpotsViewLabel';
+import { useSpotsView } from '../../hooks/rapidroom/useSpotsView';
+import { spotsLimit } from '../../utils/rapidroom/spotsView';
 import type { ClippingPreviewMode } from '../../utils/rapidroom/clippingPreview';
 import WatermarkCanvasOverlay, { useWatermarkFitFrame } from './editor/overlays/WatermarkPlacer';
 import { Mask, SubMask } from '../../types/masks';
@@ -90,6 +93,7 @@ import { interpretWheel, movedBeyondClick } from '../../utils/canvasControls';
 import { getVisibleImageRegion } from '../../utils/previewResolution';
 import { getDevicePixelRatio } from '../../utils/displayScale';
 import { MaskOverlayCache, maskHoverOverlayDef, maskOverlayKey } from '../../utils/rapidroom/maskHover';
+import { shiftDragStraightens } from '../../utils/rapidroom/rangeMask';
 
 const parseRgb = (rgbStr: string): [number, number, number, number] => {
   const match = rgbStr.match(/[\d.]+/g);
@@ -219,6 +223,7 @@ interface WgpuRenderState {
   focusPeaking: boolean;
   focusPeakingSensitivity: number;
   clippingPreview: ClippingPreviewMode | null;
+  spotsThreshold: number | null;
 }
 
 interface EditorProps {
@@ -1205,6 +1210,8 @@ export default function Editor({
     setEditor,
   ]);
 
+  const canStraighten = shiftDragStraightens({ isBrushActive, isCropping, isMasking, subMask: activeSubMask });
+
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       setEditor({ zoomRequest: null });
@@ -1215,7 +1222,7 @@ export default function Editor({
       const isCropHandle = isCropping && e.button === 0 && !!(e.target as HTMLElement).closest('[data-ord]');
       cropResizeStartRef.current = isCropHandle ? lastValidCropRef.current : null;
 
-      if (e.pointerType === 'mouse' && e.button === 0 && e.shiftKey && !isBrushActive && !isCropping) {
+      if (e.pointerType === 'mouse' && e.button === 0 && e.shiftKey && canStraighten) {
         cancelRapidRoomZoomAnimation(animationFrameId, animationZoomTargetRef);
         if (physicsFrameId.current) cancelAnimationFrame(physicsFrameId.current);
 
@@ -1294,7 +1301,7 @@ export default function Editor({
 
       if (e.pointerType === 'mouse') e.currentTarget.setPointerCapture(e.pointerId);
     },
-    [isPanningDisabled, isBrushActive, isCropping, getEffectiveCrop, setEditor],
+    [isPanningDisabled, canStraighten, isCropping, getEffectiveCrop, setEditor],
   );
 
   useEffect(() => {
@@ -1714,10 +1721,10 @@ export default function Editor({
       const stripSubMasks = (subMasks: any[]) => {
         if (!Array.isArray(subMasks)) return;
         subMasks.forEach((sm) => {
-          if (sm.id && sm.parameters && patchesSentToBackend.has(sm.id)) {
-            if (sm.parameters.mask_data_base64 !== undefined) sm.parameters.mask_data_base64 = null;
-            if (sm.parameters.maskDataBase64 !== undefined) sm.parameters.maskDataBase64 = null;
-          }
+          const sent = sm.id && patchesSentToBackend.get(sm.id);
+          if (!sent || !sm.parameters) return;
+          for (const key of ['mask_data_base64', 'maskDataBase64'])
+            if (sm.parameters[key] === sent) sm.parameters[key] = null;
         });
       };
 
@@ -1900,6 +1907,11 @@ export default function Editor({
   );
   const activeClippingMode: ClippingPreviewMode | null =
     !isCropping && !showOriginal && !previewShowsInfluence ? (clippingPreview?.mode ?? null) : null;
+  const askedSpotsThreshold = useSpotsView();
+  const spotsThreshold =
+    isCropping || showOriginal || previewShowsInfluence || activeClippingMode || activeCompareView !== 'off'
+      ? null
+      : askedSpotsThreshold;
   const wgpuStateRef = useRef<WgpuRenderState>({
     useWgpuRenderer: appSettings?.useWgpuRenderer,
     path: contentPath,
@@ -1916,6 +1928,7 @@ export default function Editor({
     focusPeaking,
     focusPeakingSensitivity,
     clippingPreview: activeClippingMode,
+    spotsThreshold,
   });
   const syncWgpuRef = useRef<() => void>(() => {});
 
@@ -1942,6 +1955,7 @@ export default function Editor({
       focusPeaking,
       focusPeakingSensitivity,
       clippingPreview: activeClippingMode,
+      spotsThreshold,
     };
   }, [
     appSettings?.useWgpuRenderer,
@@ -1964,6 +1978,7 @@ export default function Editor({
     focusPeaking,
     focusPeakingSensitivity,
     activeClippingMode,
+    spotsThreshold,
   ]);
 
   useEffect(() => {
@@ -1991,6 +2006,7 @@ export default function Editor({
     focusPeaking,
     focusPeakingSensitivity,
     activeClippingMode,
+    spotsThreshold,
   ]);
 
   useEffect(() => {
@@ -2135,7 +2151,7 @@ export default function Editor({
 
       const isArming = state.wgpuPhase === 'arming';
       const checker = state.checker ? CHECKER_CELL * dpr : 0;
-      const currentTransform = `${state.path},${isArming},${windowWidth},${windowHeight},${screenX},${screenY},${screenW},${screenH},${clipX},${clipY},${clipW},${clipH},${state.bgPrimary?.join(',')},${state.bgSecondary?.join(',')},${split.splitOrigin},${split.splitNormal},${split.splitOffset},${checker},${state.focusPeaking},${state.focusPeakingSensitivity},${state.clippingPreview ?? 'off'}`;
+      const currentTransform = `${state.path},${isArming},${windowWidth},${windowHeight},${screenX},${screenY},${screenW},${screenH},${clipX},${clipY},${clipW},${clipH},${state.bgPrimary?.join(',')},${state.bgSecondary?.join(',')},${split.splitOrigin},${split.splitNormal},${split.splitOffset},${checker},${state.focusPeaking},${state.focusPeakingSensitivity},${state.clippingPreview ?? 'off'},${state.spotsThreshold}`;
 
       if (lastWgpuTransformRef.current !== currentTransform && !isInvoking) {
         lastWgpuTransformRef.current = currentTransform;
@@ -2164,6 +2180,7 @@ export default function Editor({
             focusPeaking: state.focusPeaking ? 1 : 0,
             focusPeakingSensitivity: state.focusPeakingSensitivity,
             clippingPreview: state.clippingPreview ?? 'off',
+            spotsLimit: state.spotsThreshold === null ? null : spotsLimit(state.spotsThreshold),
             ...split,
             path: sentPath,
             awaitPresent: isArming,
@@ -2909,7 +2926,7 @@ export default function Editor({
   const isMaxZoom = isAtMaxZoom(transformScale, maxScaleRef.current);
 
   let cursorStyle = 'default';
-  if ((isShiftPressed && !isBrushActive && !isCropping) || straightenDragLine) {
+  if ((isShiftPressed && canStraighten) || straightenDragLine) {
     cursorStyle = 'crosshair';
   } else if (isCtrlPressed && !isBrushActive && !isCropping) {
     cursorStyle = isCropPanningRef.current ? 'grabbing' : 'move';
@@ -3100,6 +3117,7 @@ export default function Editor({
               setIsMaskHovered={setIsMaskHovered}
               setIsMaskTouchInteracting={setIsMaskTouchInteracting}
               showOriginal={showOriginal}
+              spotsThreshold={spotsThreshold}
               uncroppedAdjustedPreviewUrl={uncroppedAdjustedPreviewUrl}
               updateSubMask={updateSubMaskLocal}
               isWbPickerActive={isWbPickerActive}
@@ -3142,6 +3160,7 @@ export default function Editor({
           />
           <InfluenceLabel />
           <ClippingPreviewLabel hidden={isCropping || showOriginal || previewShowsInfluence} />
+          <SpotsViewLabel active={spotsThreshold !== null} />
         </div>
         <WatermarkCanvasOverlay
           imageRenderSize={imageRenderSize}

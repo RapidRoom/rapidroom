@@ -1,0 +1,15 @@
+{
+  "id": "import-starts-at-once",
+  "title": "Import starts copying at once and leaves no half copies",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "An import of thousands of photos starts copying at once, and closing the app in the middle leaves no half copy behind.",
+  "notes": "Dates and file names are worked out photo by photo while the import runs; a RAW+JPEG pair is still planned together. Each source folder is read once for the plan. Closing the app removes the copy that was being written; what a crash leaves is removed when its folder is opened a day later, like the app's other temporary files."
+}

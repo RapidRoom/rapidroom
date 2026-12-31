@@ -5,6 +5,7 @@ use crate::masks::generation::{
     MaskContent, MaskDefinition, build_mask_source, generate_mask_bitmap, hash_mask_definition,
 };
 use crate::masks::rapidroom_refine_edge::RefineFrame;
+use crate::masks::rapidroom_unwarped::Unwarped;
 use crate::masks::source::MaskSource;
 use crate::masks::transform::Remap;
 use crate::render::adjustment_utils::is_tool_active;
@@ -139,14 +140,16 @@ impl Mix {
                     adjustments,
                 );
                 let decoded = crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments);
+                let ranges = definitions.iter().any(|(_, mask)| mask.has_range_v2());
                 // No larger than the masks are drawn: less time and memory for the same mask.
                 let shrink = (width.max(height) as f32 / MASK_SIDE[0]).max(1.0);
                 let image =
                     build_mask_source(&positive, shrink, is_raw, path, adjustments, decoded);
-                MaskSource::Image {
-                    units: scale * image.width() as f32 / size.0 as f32,
-                    image: Arc::new(image),
-                }
+                let units = scale * image.width() as f32 / size.0 as f32;
+                let unwarped = ranges.then(|| {
+                    Unwarped::build(&positive, shrink, units, is_raw, path, adjustments, decoded)
+                });
+                MaskSource::scaled(Arc::new(image), units).with_unwarped(unwarped.flatten())
             });
         // Retouching moves pixels after this step, so the masks must not follow it here. Refine
         // Edge leaves out the photo's exposure, or every step of that slider would mix again.

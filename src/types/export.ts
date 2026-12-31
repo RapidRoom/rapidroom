@@ -1,3 +1,4 @@
+import type { StaysOnCard } from '../utils/importPresets';
 import type { PrintProfileOptions } from '../utils/rapidroom/printProfile';
 import type { Progress } from './library';
 
@@ -59,6 +60,7 @@ export const isUniqueFilenameTemplate = (template: string): boolean =>
   UNIQUE_FILENAME_VARIABLES.some((variable) => template.includes(variable)) || PADDED_SEQUENCE.test(template);
 
 export type TiffBitDepth = 8 | 16;
+export type JxlBitDepth = 8 | 16;
 
 export enum SharpenTarget {
   Screen = 'screen',
@@ -144,6 +146,7 @@ export interface ExportSettings {
   filenameTemplate: string | null;
   jpegQuality: number;
   tiffBitDepth: TiffBitDepth;
+  jxlBitDepth: JxlBitDepth;
   colorSpace: ExportColorSpace;
   hdr: boolean;
   hdrHeadroom: number;
@@ -240,11 +243,18 @@ export interface FileFormat {
 }
 
 export interface ImportState {
+  bytes?: Progress;
+  /** What the running import leaves on the card, for its summary. */
+  stays?: StaysOnCard;
   destination?: string | null;
   errorMessage: string;
   path?: string;
   progress?: Progress;
   status: Status;
+  /** File imports between their start and their end: `status` follows the latest event of any of them. */
+  running?: number;
+  /** How many of them left photos out. */
+  failedRuns?: number;
 }
 
 export enum Status {
@@ -264,6 +274,7 @@ export interface ExportPreset {
   fileFormat: string;
   jpegQuality: number;
   tiffBitDepth?: TiffBitDepth;
+  jxlBitDepth?: JxlBitDepth;
   colorSpace?: ExportColorSpace;
   hdr?: boolean;
   hdrHeadroom?: number;

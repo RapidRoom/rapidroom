@@ -345,6 +345,8 @@ pub struct ThumbnailManager {
     pub cleared: AtomicU64,
     pub requests: AtomicU64,
     pub newest_queued: AtomicU64,
+    /// Lookups that run now: their photos are not in the queue yet.
+    pub lookups: AtomicUsize,
 }
 
 impl ThumbnailManager {
@@ -360,6 +362,7 @@ impl ThumbnailManager {
             cleared: AtomicU64::new(0),
             requests: AtomicU64::new(0),
             newest_queued: AtomicU64::new(0),
+            lookups: AtomicUsize::new(0),
         })
     }
 }
@@ -504,6 +507,12 @@ pub struct AppState {
     pub full_warped_build_lock: Mutex<()>,
     pub lazy_mask_source_cache: Mutex<Option<(u64, Arc<crate::masks::source::LazyMaskSource>)>>,
     pub lazy_mask_source_lock: Mutex<()>,
+    /// The photo as decoded, without lens correction and geometry, see `masks::rapidroom_unwarped`.
+    pub plain_source_cache: Mutex<Option<(u64, Arc<crate::masks::source::LazyMaskSource>)>>,
+    pub plain_source_lock: Mutex<()>,
+    /// The photo with its lens's colours, but before its geometry.
+    pub unwarped_source_cache: Mutex<Option<(u64, Arc<crate::masks::source::LazyMaskSource>)>>,
+    pub unwarped_source_lock: Mutex<()>,
     pub base_cache: Mutex<Option<(u64, Arc<DynamicImage>)>>,
     pub base_build_lock: Mutex<()>,
     pub working_cache: Mutex<Option<(u64, Arc<DynamicImage>)>>,

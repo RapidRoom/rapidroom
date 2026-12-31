@@ -13,6 +13,7 @@ import { COLOR_LABELS } from '../../../utils/adjustments';
 import FlagBadges from './FlagBadges';
 import { executeAppAction } from '../../../utils/appActions';
 import { cullingPreviewKey } from '../../../utils/cullingPreviewQueue';
+import type { RequestThumbnails } from '../../../utils/thumbnails';
 import {
   PRESENTATION_FADE_MS,
   PRESENTATION_HUD_MS,
@@ -32,7 +33,7 @@ export default function LibraryPresentation({
   requestThumbnails,
 }: {
   session: Session;
-  requestThumbnails(paths: string[]): void;
+  requestThumbnails: RequestThumbnails;
 }) {
   const { t } = useTranslation();
   const shortcut = useShortcuts();
@@ -118,9 +119,7 @@ export default function LibraryPresentation({
     if (folder !== scope.current.folder || album !== scope.current.album) close();
   }, [folder, album, close]);
 
-  useEffect(() => {
-    requestThumbnails(nearby);
-  }, [nearby, requestThumbnails]);
+  useEffect(() => requestThumbnails(nearby), [nearby, requestThumbnails]);
 
   useEffect(() => {
     const nextSources = new Set<string>();

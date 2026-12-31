@@ -96,6 +96,9 @@
     },
     "effects": {
       "relightLimit": "La reil·luminació fa servir com a màxim {{max}} llums."
+    },
+    "basic": {
+      "cameraMatchAmount": "Intensitat de «Com la càmera»"
     }
   },
   "captureTime": {
@@ -144,7 +147,8 @@
     "editor": {
       "exportInstagram": "Exportar per a Instagram",
       "importXmpAdjustments": "Importar ajustaments XMP",
-      "tagging": "Etiquetatge"
+      "tagging": "Etiquetatge",
+      "copyPicture": "Copia la imatge"
     },
     "folders": {
       "importMatchingXmpSidecars": "Importar ajustaments XMP",
@@ -295,6 +299,22 @@
     "unmark": "Treure la marca de reducció de soroll"
   },
   "editor": {
+    "spots": {
+      "dust": "Pols",
+      "failed": "No s’ha pogut cercar pols: {{error}}",
+      "find": "Cerca pols",
+      "findTooltip": "Cerca pols del sensor en zones llises com el cel i afegeix una correcció per a cada taca. Mou-les, canvia’n la mida o suprimeix-les com les teves.",
+      "healSelected": "Corregeix a les fotos seleccionades",
+      "healSelectedTooltip": "Corregeix aquestes taques al mateix lloc del sensor a les altres fotos seleccionades d’aquesta càmera, però només on es veu pols.",
+      "healedInOthers": "Taques corregides: {{spots}}, fotos modificades: {{photos}}.",
+      "noneFound": "No s’ha trobat pols.",
+      "noneInOthers": "Cap d’aquestes taques és visible a les altres fotos.",
+      "otherCamera": "Sense canvis, d’una altra càmera: {{photos}}.",
+      "threshold": "Llindar",
+      "tooOpen": "La pols només es veu a partir de f/5,6 aproximadament. Aquesta foto té una obertura més gran o no la indica.",
+      "visualize": "Visualitza les taques",
+      "visualizeTooltip": "Mostra la foto en blanc i negre perquè destaqui la pols del sensor. És només una vista: la foto i les exportacions no canvien."
+    },
     "afPoints": "Punts AF",
     "afPointsNone": "No hi ha cap punt AF registrat",
     "affectedAreas": "Zones afectades",
@@ -348,7 +368,8 @@
         "visible": "Visible",
         "invert": "Inverteix",
         "name": "Nom",
-        "whiteBalanceRelative": "Balanç de blancs relatiu"
+        "whiteBalanceRelative": "Balanç de blancs relatiu",
+        "refine": "Refina"
       },
       "object": {
         "select": "Selecciona",
@@ -371,6 +392,18 @@
         "maskPropertiesTitle": "Màscara",
         "refineEdge": "Refina la vora",
         "refineEdgeTooltip": "Ajusta la vora de tota la màscara a les vores de la foto. 0 la desactiva."
+      },
+      "range": {
+        "brightness": "Interval de brillantor",
+        "dark": "Fosc",
+        "bright": "Clar",
+        "brightnessHint": "Feu clic en un to de la foto o arrossegueu els límits. Les nanses exteriors ajusten la suavitat de cada costat. Maj+clic afegeix un to.",
+        "fadeInFrom": "Inici de l’esvaïment d’entrada",
+        "fullFrom": "Efecte complet des de",
+        "fullTo": "Efecte complet fins a",
+        "fadeOutTo": "Final de l’esvaïment de sortida",
+        "colorHint": "Feu clic en un color de la foto. Maj+clic afegeix fins a 5 mostres. Refina ajusta fins on arriba la selecció.",
+        "removeSample": "Elimina la mostra {{number}}"
       }
     },
     "metadata": {
@@ -435,6 +468,9 @@
     "pasteSkippedLoading": "No s'ha enganxat res a la foto que encara s'està obrint. Torneu a enganxar quan s'hagi carregat.",
     "toasts": {
       "embeddedPreview": "RapidRoom no ha pogut descodificar aquest fitxer RAW, així que estàs veient i editant la previsualització JPEG incrustada de la càmera. Espera menys qualitat i menys marge d'edició que amb un RAW real."
+    },
+    "guided": {
+      "strength": "Intensitat de la perspectiva"
     }
   },
   "errorBoundary": {
@@ -448,6 +484,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "Profunditat de bits JPEG XL"
+    },
     "gpuLimit": {
       "cancel": "Cancel·lar",
       "continue": "Exportar igualment",
@@ -579,6 +618,11 @@
     "keywordPhotosSkipped": "Fotos que encara tenen la paraula clau antiga «{{name}}»: {{photos}}. No s'han pogut canviar, o la seva unitat no està connectada. La paraula clau antiga conserva la seva configuració. Connecteu la unitat i després fusioneu la paraula clau antiga amb la nova, o elimineu-la.",
     "keywordUndoSkipped": "Fotos que el desfer de la paraula clau «{{name}}» no ha canviat: {{photos}}. No s'han pogut canviar, o la seva unitat no està connectada.",
     "aiTaggingFolderUnreadable": "L’etiquetatge amb IA no ha pogut llegir una carpeta: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Té ubicació"
+      }
+    },
     "thumbnailCacheFailed": "No es poden desar les miniatures: {{error}}",
     "settingsSaveFailed": "No es poden desar els paràmetres: {{error}}",
     "changedCopiesStay": "S'ha modificat després de copiar-ho, per això es queda: {{names}}",
@@ -616,6 +660,12 @@
     "filters": {
       "flag": {
         "unflagged": "Sense marca"
+      },
+      "location": {
+        "any": "Totes",
+        "title": "Ubicació",
+        "with": "Amb ubicació",
+        "without": "Sense ubicació"
       },
       "rating": {
         "all": "Totes",
@@ -767,6 +817,7 @@
       "comparingValues": "S'està comparant amb els valors definits a RapidRoom…",
       "keepValues": "Mantén els valors definits a RapidRoom",
       "keptNotSent": "Els valors mantinguts no s’envien a Lightroom fins que no els canviïs aquí.",
+      "relinkedNotSent": "Els canvis que feu aquí a les fotos de les carpetes tornades a enllaçar no s’envien a Lightroom.",
       "replacesValues": "Se substitueixen els valors diferents a RapidRoom. Aquesta acció no es pot desfer.",
       "startFromEditsTooltip": "Les fotos encara no editades a RapidRoom parteixen de les edicions de Lightroom, inclosos el retall, l’adreçament, les màscares i el perfil d’objectiu. L’eliminació de taques, les màscares d’IA i els perfils de càmera no es traslladen.",
       "useValues": "Fes servir els valors de {{app}}",
@@ -792,7 +843,8 @@
         "photosGone": "{{action}}: les fotos s’han mogut o suprimit",
         "stuck": "Ara no es pot desfer: {{action}}",
         "skip": "Omet aquest pas",
-        "forget": "Esborra els passos per desfer"
+        "forget": "Esborra els passos per desfer",
+        "tooLate": "No s’ha desfet res perquè l’acció anterior ha trigat massa. Torna a prémer la tecla si encara ho vols."
       }
     },
     "renameSteps": {
@@ -804,7 +856,8 @@
       "rename_many": "Canvia el nom de {{count}} fotos",
       "rename_one": "Canvia el nom de {{count}} foto",
       "rename_other": "Canvia el nom de {{count}} fotos",
-      "taken": "Es deixa com està perquè el nom ja s'utilitza: {{names}}"
+      "taken": "Es deixa com està perquè el nom ja s'utilitza: {{names}}",
+      "stillRunning": "Encara hi ha un altre canvi de nom, trasllat o eliminació en curs. Torna-ho a provar quan acabi"
     }
   },
   "lightroomWorkspace": {
@@ -851,9 +904,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Tanca igualment (faltaran els fitxers sense acabar)",
+      "denoiseUnsaved": "La foto amb el soroll reduït encara no s'ha desat. Si tanqueu ara, es perdrà. Voleu tancar igualment?",
       "denoising": "Encara s'està reduint el soroll de les fotos. Si tanqueu ara, faltaran les fotos que no s'hagin acabat. Voleu tancar igualment?",
+      "denoisingOne": "Encara s'està reduint el soroll d'una foto. Si tanqueu ara, es perdrà el resultat. Voleu tancar igualment?",
       "exporting": "Encara hi ha una exportació en curs. Si tanqueu ara, faltaran els fitxers que no s'hagin acabat. Voleu tancar igualment?",
-      "title": "Hi ha fitxers sense acabar"
+      "importing": "Encara hi ha una importació en curs. Si tanqueu ara, faltarà el que encara no s'hagi importat. Voleu tancar igualment?",
+      "mergeUnsaved": "La foto fusionada encara no s'ha desat. Si tanqueu ara, es perdrà. Voleu tancar igualment?",
+      "merging": "Encara hi ha una fusió en curs. Si tanqueu ara, se'n perdrà el resultat. Voleu tancar igualment?",
+      "title": "Hi ha fitxers sense acabar",
+      "transferring": "Encara s'estan copiant o movent fitxers. Si tanqueu ara, faltarà a la destinació el que no s'hagi acabat. Voleu tancar igualment?"
     },
     "unsavedClose": {
       "closeAnyway": "Tanca igualment (les edicions sense desar es perdran)",
@@ -919,7 +978,8 @@
       "titleSingle": "Reduir soroll de la imatge"
     },
     "importSettings": {
-      "photosOnly": "Només importa fotos. Els vídeos no es copien ni s'eliminen."
+      "photosOnly": "Només importa fotos. Els vídeos no es copien ni s'eliminen.",
+      "ejectCard": "Expulsa «{{card}}» després d’importar"
     },
     "lensCorrection": {
       "sourceApplied": "Aplicat: {{source}}",
@@ -1042,7 +1102,7 @@
       "alreadyImported": "Importada",
       "alreadyImportedTooltip": "Ja importada com a {{path}}",
       "card": "Des de {{path}}",
-      "checking": "S'està comprovant quines fotos ja s'havien importat… ({{current}}/{{total}})",
+      "checking": "S'està comprovant què ja s'havia importat… ({{current}}/{{total}})",
       "cardRemoved": "S'ha tret la targeta: {{imported}} de {{total}} importades",
       "destinationFull": "La destinació és plena: {{imported}} de {{total}} importades",
       "destinationMissing": "La carpeta de destinació ja no existeix: {{imported}} de {{total}} importades",
@@ -1051,24 +1111,41 @@
       "deletePreset": "Eliminar l'ajust preestablert",
       "destination": "Destinació",
       "destinationOnCard": "Aquesta carpeta és a la targeta. Trieu una carpeta de l'ordinador o del NAS.",
-      "empty": "No s'ha trobat cap foto en aquesta targeta.",
+      "empty": "No s'ha trobat cap foto ni vídeo en aquesta targeta.",
       "failed": "No s'ha pogut importar des de la targeta: {{error}}",
       "importAction": "Importar",
-      "importSelected": "Importar les fotos seleccionades",
+      "importSelected": "Importar la selecció",
       "inserted": "S'ha inserit la targeta de memòria {{name}}",
       "listing": "S'està llegint la targeta…",
       "noDestination": "Trieu una carpeta de destinació",
       "noPreset": "Sense ajust preestablert",
-      "photos": "Fotos",
+      "photos": "Fotos i vídeos",
       "preset": "Ajust preestablert",
       "presetName": "Nom de l'ajust preestablert nou",
       "presetSaved": "S'ha desat l'ajust preestablert {{name}}",
       "savePreset": "Desar com a ajust preestablert",
       "selectAll": "Seleccionar-ho tot",
-      "selectNew": "Només les fotos noves",
-      "summary": "A la targeta: {{total}} · ja importades: {{imported}} · seleccionades: {{selected}}",
+      "selectNew": "Només els nous",
+      "video": "Vídeo",
+      "summary": "Fotos: {{photos}} · vídeos: {{videos}} · ja importats: {{imported}} · seleccionats: {{selected}}",
+      "stays": "Es queda a la targeta: {{items}}",
+      "staysProxies": "petites còpies proxy dels vídeos ({{proxies}})",
+      "staysUnreadable": "carpetes que no s’han pogut llegir ({{folders}})",
       "title": "Importar des de la targeta",
-      "checkFailed": "No s'ha pogut comprovar quines fotos ja s'havien importat ({{error}}). Estan totes marcades; tot i així, s'omet la foto que ja sigui a la destinació amb el mateix nom."
+      "checkFailed": "No s'ha pogut comprovar quines fotos ja s'havien importat ({{error}}). Estan totes marcades; tot i així, s'omet la foto que ja sigui a la destinació amb el mateix nom.",
+      "eject": {
+        "done": "S’ha expulsat «{{card}}». Ja la pots treure.",
+        "busy": "«{{card}}» encara s’està fent servir i no s’ha expulsat. Tanca el que la fa servir i expulsa-la des del gestor de fitxers.",
+        "kept": {
+          "notAllImported": "«{{card}}» no s’ha expulsat: no s’han importat totes les fotos.",
+          "wroteToIt": "«{{card}}» no s’ha expulsat: la importació hi ha escrit.",
+          "otherImport": "«{{card}}» no s’ha expulsat: hi ha una altra importació en marxa.",
+          "changed": "«{{card}}» no s’ha expulsat: la unitat ha canviat durant la importació.",
+          "inUse": "No s’ha expulsat «{{card}}»: una còpia, un trasllat o una exportació encara el fa servir."
+        },
+        "failed": "No s’ha pogut expulsar «{{card}}»: {{error}}",
+        "driveInUse": "S’ha desmuntat «{{card}}», però una altra part de la mateixa unitat encara s’està fent servir. Expulseu la unitat al gestor de fitxers abans de desendollar-la."
+      }
     },
     "duplicates": {
       "title": "Cerca fitxers duplicats",
@@ -1276,7 +1353,8 @@
         "toggle_before_after": "Abans / després",
         "open_develop": "Mòdul Revelatge",
         "toggle_clipping": "Alternar els advertiments de retall",
-        "open_library": "Mòdul Biblioteca"
+        "open_library": "Mòdul Biblioteca",
+        "copy_picture": "Copia la imatge al porta-retalls"
       }
     },
     "processing": {
@@ -1424,10 +1502,13 @@
       "message": "L'edició de vídeo necessita {{setting}}. Activa-ho a {{settings}} › {{category}} i reinicia RapidRoom."
     },
     "transitions": {
-      "zoomBlur": "Desen\u00adfocament de zoom"
+      "zoomBlur": "Desen­focament de zoom"
     }
   },
   "ui": {
+    "slider": {
+      "auto": "Automàtic"
+    },
     "exportPresets": {
       "placeholder": "Tria un ajust..."
     },
@@ -1492,7 +1573,7 @@
   "masks": {
     "types": {
       "background": "Fons",
-      "luminance": "Lumi\u00adnància",
+      "luminance": "Lumi­nància",
       "polygon": "Polígon",
       "quickEraser": "Goma ràpida"
     }
@@ -1535,5 +1616,11 @@
     "close": {
       "message": "Edicions pendents d'enviar a Immich: {{number}}. Es queden en aquest ordinador i s'enviaran la propera vegada que RapidRoom s'executi i Immich estigui disponible."
     }
+  },
+  "copyPicture": {
+    "working": "S’està copiant la imatge…",
+    "done": "Imatge copiada",
+    "failed": "No s’ha pogut copiar la imatge: {{error}}",
+    "notActive": "RapidRoom no era la finestra activa, així que pot ser que la imatge no sigui al porta-retalls. Torneu a copiar-la i quedeu-vos aquí fins que acabi."
   }
 }

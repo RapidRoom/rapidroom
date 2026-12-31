@@ -1,5 +1,5 @@
 use crate::adjustments::guided_perspective::{
-    GuideLine, compute_guided_homography, count_valid_lines,
+    GuideLine, compute_guided_homography_at, count_valid_lines,
 };
 use crate::adjustments::lens_correction::{
     GainMap, LENS_NO_ZOOM_OUT_KEY, LensProfile, lens_profile,
@@ -89,6 +89,9 @@ pub struct GeometryParams {
     pub guided_lines: Vec<GuideLine>,
     #[serde(default)]
     pub guided_perspective_enabled: bool,
+    /// Perspective Strength, 0..=1. Left out at 1, so older edits' geometry is byte for byte.
+    #[serde(default = "full_strength", skip_serializing_if = "is_full_strength")]
+    pub guided_strength: f32,
 }
 
 impl Default for GeometryParams {
@@ -116,8 +119,17 @@ impl Default for GeometryParams {
             decoded_lateral_ca: None,
             guided_lines: Vec::new(),
             guided_perspective_enabled: false,
+            guided_strength: full_strength(),
         }
     }
+}
+
+fn full_strength() -> f32 {
+    1.0
+}
+
+fn is_full_strength(strength: &f32) -> bool {
+    *strength == full_strength()
 }
 
 fn full_sony_knots() -> u8 {
@@ -143,6 +155,29 @@ impl GeometryParams {
                     self.lens_distortion_amount,
                 )
             })
+    }
+
+    /// Whether pixels change places, not only colours.
+    pub(crate) fn moves_pixels(&self) -> bool {
+        !is_manual_geometry_identity(self)
+            || self.sony_distortion().is_some()
+            || self.lens_distortion().is_some()
+    }
+
+    /// Only what changes colours: fringes and dark corners are corrected where
+    /// the lens put them, whatever moves the pixels afterwards.
+    pub(crate) fn without_moves(&self) -> Self {
+        Self {
+            lens_vignette_amount: self.lens_vignette_amount,
+            lens_tca_amount: self.lens_tca_amount,
+            lens_distortion_enabled: false,
+            lens_tca_enabled: self.lens_tca_enabled,
+            lens_vignette_enabled: self.lens_vignette_enabled,
+            lens: self.lens.clone(),
+            lens_tca_auto: self.lens_tca_auto,
+            decoded_lateral_ca: self.decoded_lateral_ca,
+            ..Self::default()
+        }
     }
 
     fn lens_distortion(&self) -> Option<&[f64; 7]> {
@@ -275,6 +310,12 @@ pub fn user_geometry_params(adjustments: &serde_json::Value) -> GeometryParams {
         .and_then(|v| serde_json::from_value(v.clone()).ok())
         .unwrap_or_default();
 
+    let guided_strength = crate::adjustments::guided_perspective::strength_factor(
+        guided
+            .and_then(|g| g.get("strength"))
+            .and_then(|v| v.as_f64()),
+    ) as f32;
+
     GeometryParams {
         distortion: adjustments["transformDistortion"].as_f64().unwrap_or(0.0) as f32,
         vertical: adjustments["transformVertical"].as_f64().unwrap_or(0.0) as f32,
@@ -306,6 +347,7 @@ pub fn user_geometry_params(adjustments: &serde_json::Value) -> GeometryParams {
         decoded_lateral_ca: None,
         guided_lines,
         guided_perspective_enabled,
+        guided_strength,
     }
 }
 
@@ -427,9 +469,12 @@ fn build_transform_matrices(
     let guided_m = if params.guided_perspective_enabled
         && count_valid_lines(&params.guided_lines, width as f64, height as f64) >= 2
     {
-        if let Some(res) =
-            compute_guided_homography(&params.guided_lines, width as f64, height as f64)
-        {
+        if let Some(res) = compute_guided_homography_at(
+            &params.guided_lines,
+            width as f64,
+            height as f64,
+            f64::from(params.guided_strength),
+        ) {
             let h = res.forward_h;
             NaMatrix3::new(
                 h[0][0] as f32,
@@ -574,21 +619,62 @@ impl WarpSampler {
         } else {
             interpolate_pixel(texels, self.size.0, self.size.1, src_x, src_y, pixel);
         }
+        self.brighten((sx, sy), pixel);
+    }
 
+    /// The lens's brightness correction at a place of the source.
+    #[inline(always)]
+    fn brighten(&self, (sx, sy): (f64, f64), pixel: &mut [f32]) {
+        let model = &self.model;
         if model.has_vignetting {
-            let gain = model.vignette_gain(sx - cx, sy - cy);
+            let gain = model.vignette_gain(sx - model.cx as f64, sy - model.cy as f64);
             pixel.iter_mut().for_each(|c| *c *= gain);
         }
 
         if let Some(map) = &model.gain_map {
             map.apply(
                 pixel,
-                (src_x + 0.5) / self.size.0 as f32,
-                (src_y + 0.5) / self.size.1 as f32,
+                (sx as f32 + 0.5) / self.size.0 as f32,
+                (sy as f32 + 0.5) / self.size.1 as f32,
                 model.vignette_amount as f32,
             );
         }
     }
+
+    /// What the lens correction makes of the colour at a pixel that stays where it is.
+    fn recoloured(&self, (x, y): (usize, usize), texels: &impl Texels) -> [f32; 3] {
+        let model = &self.model;
+        let mut pixel = texels.rgb(x, y);
+        let place = (x as f64, y as f64);
+        if model.has_tca && self.size.0.min(self.size.1) > 1 {
+            let (cx, cy) = (model.cx as f64, model.cy as f64);
+            let (vr, vb) = model.tca_scales(place.0 - cx, place.1 - cy);
+            let centre = (model.cx, model.cy);
+            let (x, y) = (x as f32, y as f32);
+            interpolate_pixel_with_tca(texels, self.size, centre, x, y, vr, vb, &mut pixel);
+        }
+        self.brighten(place, &mut pixel);
+        pixel
+    }
+}
+
+/// `map` of every colour of a picture `width` wide after the lens correction in
+/// `params`, which must not move pixels ([`GeometryParams::without_moves`]).
+pub(crate) fn recolour<T: Send>(
+    picture: &[[f32; 3]],
+    width: usize,
+    params: &GeometryParams,
+    map: impl Fn([f32; 3]) -> T + Sync,
+) -> Vec<T> {
+    let sampler = WarpSampler::new(params, width as u32, (picture.len() / width) as u32);
+    let texels = Buffer {
+        raw: picture.as_flattened(),
+        stride: width * 3,
+    };
+    (0..picture.len())
+        .into_par_iter()
+        .map(|i| map(sampler.recoloured((i % width, i / width), &texels)))
+        .collect()
 }
 
 const RADIAL_PEAK_STEPS: usize = 2048;

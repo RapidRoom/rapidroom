@@ -42,6 +42,16 @@ const marks = new WeakMap<Adjustments, BatchMark[]>();
 export const markBatchEdit = (adjustments: Adjustments, mark: BatchMark) =>
   marks.set(adjustments, [...(marks.get(adjustments) ?? []), mark]);
 
+const incomplete = new WeakSet<Adjustments>();
+
+/**
+ * A background AI result was written into the photo's file while a Library undo ran: Undo or Redo can bring
+ * back a file that has it, which these steps of the Editor don't.
+ */
+export const markIncomplete = (steps: Array<Adjustments | null>) =>
+  steps.forEach((step) => step && incomplete.add(step));
+export const isIncomplete = (step: Adjustments) => incomplete.has(step);
+
 let loaded: { path: string; adjustments: Adjustments; batches: BatchMark[] } | undefined;
 
 /** The Editor's form of the edits it loaded, and the batches that left the photo with them. */

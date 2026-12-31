@@ -1,0 +1,14 @@
+{
+  "id": "visualize-spots",
+  "title": "Visualize Spots: a black and white view that makes sensor dust visible",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A switch with a Threshold slider in the Inpainting panel, key A while that panel is open (A stays Analytics elsewhere). It is only a view: edits, thumbnails and exports do not change, and it turns itself off with another photo or panel. Not available for videos.",
+  "highlight": "**Visualize Spots** in the Inpainting panel (key A) shows the photo in black and white so that sensor dust stands out."
+}

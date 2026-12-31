@@ -1,3 +1,4 @@
+import type { EjectReport } from '../utils/rapidroom/ejectReport';
 import { useEffect } from 'react';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
@@ -54,8 +55,10 @@ export interface TauriEventPayloads {
     needs_ai: boolean;
     capture_time_override: string | null;
   };
+  'import-bytes': { current: number; total: number };
   'import-check-progress': { checkId: number; current: number; total: number };
   'import-complete': TransferSummary;
+  'import-eject': EjectReport;
   'import-error': string;
   'import-progress': { current: number; path: string; total: number };
   'import-start': { total: number };

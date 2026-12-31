@@ -1102,6 +1102,7 @@ rapidraw export /path/to/photos --output /path/to/output_dir --on-conflict overw
 | `--format <fmt>`           | Output format (`jpeg`, `png`, `webp`, `avif`, `tiff`, `jxl`, `cube`)    | `jpeg`            |
 | `--quality <1-100>`        | Image export quality                                                    | `90`              |
 | `--tiff-bit-depth <n>`     | TIFF channel depth (`8` or `16`)                                        | `16`              |
+| `--jxl-bit-depth <n>`      | JPEG XL channel depth (`8` or `16`); not used with `--hdr`              | `8`               |
 | `--color-space <space>`    | Color space for JPEG, PNG, TIFF, WebP and JXL output                    | `srgb`            |
 | `--hdr`                    | Export HDR: JPEG with a gain map, or JXL as PQ / Rec. 2020              | `false`           |
 | `--hdr-headroom <stops>`   | HDR headroom of the exported file in stops above SDR white (1 to 4)     | `2`               |

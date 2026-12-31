@@ -2,7 +2,7 @@ import { ImageFile } from '../types/library';
 import { RuleCondition, RuleOp, queryToRule } from './smartRules';
 
 const ADVANCED_QUERY_REGEX =
-  /^(iso|aperture|f|shutter|s|focal|mm|rating|color|label|flag|kw|keyword|tag|taken|date|edited|added|type|ext|name|file|folder|title|caption|dur|duration|fps|camera|make|model|lens|dup|duplicate|city|country)(?=\s*[:<>=])\s*(?::)?\s*(>=|<=|>|<|=)?\s*(.+)$/i;
+  /^(iso|aperture|f|shutter|s|focal|mm|rating|color|label|flag|kw|keyword|tag|taken|date|edited|added|type|ext|name|file|folder|title|caption|dur|duration|fps|camera|make|model|lens|dup|duplicate|city|country|gps)(?=\s*[:<>=])\s*(?::)?\s*(>=|<=|>|<|=)?\s*(.+)$/i;
 
 const NEEDS_QUOTES = /[\s()"]/;
 const BARE_WORDS = new Set(['OR', 'AND']);

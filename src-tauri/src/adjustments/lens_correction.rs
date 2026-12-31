@@ -1,4 +1,6 @@
-use crate::adjustments::rapidroom_lens::{LENS_POLICY_VERSION, LensNames, auto_policy_version};
+use crate::adjustments::rapidroom_lens::{
+    EMBEDDED_LENS_POLICY_VERSION, LensNames, auto_policy_version,
+};
 use crate::decode::raw_processing::{EmbeddedLens, embedded_lens};
 use crate::library::file_ops::read_file_mapped;
 use crate::library::sidecars::parse_virtual_path;
@@ -11,7 +13,8 @@ use rawler::dng::opcodes::{FixVignetteRadial, GainMap as DngGainMap, Opcode, War
 use rawler::imgop::Dim2;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
 #[cfg(not(target_os = "android"))]
 use std::fs;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -253,6 +256,14 @@ fn compact_name(name: &str) -> impl Iterator<Item = char> {
     name.chars()
         .filter(|c| !c.is_whitespace())
         .map(|c| c.to_ascii_lowercase())
+}
+
+fn name_words(name: &str) -> HashSet<String> {
+    name.to_lowercase()
+        .split(|c: char| c.is_whitespace() || "/()".contains(c))
+        .filter(|word| !word.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 pub(crate) fn any_name_matches(names: &[MultiName], needle: &str) -> bool {
@@ -736,6 +747,26 @@ impl LensDatabase {
         .or_else(|| best(false, self.lenses.iter().collect()))
     }
 
+    fn lens_by_words(&self, model: &str, camera_crop: Option<f32>) -> Option<&Lens> {
+        let wanted = name_words(model);
+        self.lenses
+            .iter()
+            .filter_map(|lens| {
+                let crop = crop_score(lens.calibration_crop(), camera_crop)?;
+                let extra_words = [lens.get_full_model_name(), lens.get_canonical_model_name()]
+                    .iter()
+                    .map(|name| name_words(name))
+                    .filter(|words| {
+                        wanted.is_subset(words) && words.contains("+") == wanted.contains("+")
+                    })
+                    .map(|words| words.len() - wanted.len())
+                    .min()?;
+                Some(((extra_words, Reverse(crop)), lens))
+            })
+            .min_by_key(|(rank, _)| *rank)
+            .map(|(_, lens)| lens)
+    }
+
     fn detect_lens(
         &self,
         shot: &Shot,
@@ -747,6 +778,11 @@ impl LensDatabase {
             .then(|| self.lens_by_fuzzy_model(&shot.make, &shot.lens_model, camera_crop))
             .flatten()
             .or_else(|| self.lens_on_camera_mount(&shot.make, &shot.model, names))
+            .or_else(|| {
+                (names == LensNames::Current && names.is_lens_name(&shot.lens_model))
+                    .then(|| self.lens_by_words(&shot.lens_model, camera_crop))
+                    .flatten()
+            })
     }
 
     fn resolve(
@@ -1077,11 +1113,15 @@ fn embedded(source: &str) -> Option<Arc<ResolvedLens>> {
 fn resolve(path: &str, adjustments: &Value) -> Option<Arc<ResolvedLens>> {
     let selection = lens_selection(adjustments)?;
     let source = source_key(path);
-    let uses_embedded = auto_policy_version(adjustments) >= LENS_POLICY_VERSION;
+    let uses_embedded = auto_policy_version(adjustments) >= EMBEDDED_LENS_POLICY_VERSION;
     let automatic = selection.is_none();
     let embedded = || uses_embedded.then(|| embedded(&source)).flatten();
-    let Some(found) = lensfun(&source, selection, LensNames::of(adjustments)) else {
-        return embedded();
+    let names = LensNames::of(adjustments);
+    let by_words = automatic && names == LensNames::Current;
+    let in_order = if by_words { LensNames::InOrder } else { names };
+    let Some(found) = lensfun(&source, selection, in_order) else {
+        // The profile in a DNG is made for this very photo, a match by words is a good guess.
+        return embedded().or_else(|| by_words.then(|| lensfun(&source, None, names)).flatten());
     };
     // A lens that Lensfun knows without its distortion takes that part from the DNG.
     if automatic

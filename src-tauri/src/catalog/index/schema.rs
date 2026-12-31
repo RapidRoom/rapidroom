@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS files (
   fp_weak INTEGER NOT NULL DEFAULT 0,
   exif TEXT,
   exif_state INTEGER NOT NULL DEFAULT 0,
+  has_gps INTEGER,
   UNIQUE (dir_id, name)
 );
 CREATE INDEX IF NOT EXISTS files_fp ON files (fp);
@@ -94,6 +95,7 @@ CREATE TABLE IF NOT EXISTS images (
   audio_channels INTEGER,
   city TEXT,
   country TEXT,
+  gps_own INTEGER,
   added_at INTEGER NOT NULL,
   edited_at TEXT,
   sidecar_size INTEGER,

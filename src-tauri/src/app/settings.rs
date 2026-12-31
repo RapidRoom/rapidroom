@@ -175,6 +175,7 @@ pub fn all_available_adjustments() -> HashSet<String> {
         "blacks",
         "toneMapper",
         "cameraMatch",
+        "cameraMatchAmount",
         "temperature",
         "tint",
         "whiteBalance",
@@ -448,6 +449,8 @@ pub struct ExportPreset {
     pub subfolder: Option<String>,
     #[serde(default)]
     pub tiff_bit_depth: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jxl_bit_depth: Option<u8>,
     #[serde(default)]
     pub color_space: Option<OutputColorSpace>,
     #[serde(default)]
@@ -511,6 +514,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             destination_type: Some("customFolder".to_string()),
             subfolder: Some("".to_string()),
             tiff_bit_depth: Some(16),
+            jxl_bit_depth: None,
             color_space: Some(OutputColorSpace::Srgb),
             hdr: Some(false),
             hdr_headroom: None,
@@ -564,6 +568,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             destination_type: Some("customFolder".to_string()),
             subfolder: Some("".to_string()),
             tiff_bit_depth: Some(16),
+            jxl_bit_depth: None,
             color_space: Some(OutputColorSpace::Srgb),
             hdr: Some(false),
             hdr_headroom: None,
@@ -1019,9 +1024,15 @@ pub struct AppSettings {
     /// Offer "Import from card" when a memory card is mounted; `None` means on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card_detection: Option<bool>,
+    /// "Eject the card after the import" in the import dialogs; `None` means off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eject_card_after_import: Option<bool>,
     /// Saved card import settings (name, destination, folders, file names), owned by the UI.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub import_presets: Option<Value>,
+    /// How "Import from card" lists the files: `list`, or a grid of pictures.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_import_view: Option<String>,
 }
 
 const UI_SCALE_MIN: f64 = 0.5;
@@ -1289,7 +1300,9 @@ impl Default for AppSettings {
             slider_reset_target: None,
             duplicate_keep_rules: None,
             card_detection: None,
+            eject_card_after_import: None,
             import_presets: None,
+            card_import_view: None,
         }
     }
 }

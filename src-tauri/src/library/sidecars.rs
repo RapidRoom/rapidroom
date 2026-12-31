@@ -27,7 +27,7 @@ use crate::metadata::sidecar::{
 };
 use crate::metadata::xmp::rapidroom::XmpCullingUpdate;
 use crate::metadata::xmp::sync_metadata_to_xmp;
-use crate::render::adjustment_utils::{CAMERA_MATCH_KEY, base_look, default_adjustments};
+use crate::render::adjustment_utils::{CAMERA_MATCH_KEY, default_adjustments};
 use crate::render::cache_utils::ThumbnailSourceFingerprint;
 use crate::render::gpu::context::get_or_init_gpu_context;
 use crate::render::options::resolve_render_options;
@@ -333,14 +333,15 @@ pub async fn apply_auto_lens_correction_to_paths(
 
 const FULL_DECODE_WORKER_THREADS: usize = 2;
 
-async fn update_sidecars_from_images(
+/// `update` returns false when a photo has nothing to change; its files then stay as they are.
+pub(crate) async fn update_sidecars_from_images(
     paths: Vec<String>,
     batches: Option<Vec<BatchMark>>,
     written: Option<Channel<Vec<String>>>,
     app_handle: AppHandle,
     operation: &'static str,
     fast_decode: bool,
-    update: impl Fn(&DynamicImage, &str, &AppSettings, &mut Value) + Send + Sync + 'static,
+    update: impl Fn(&DynamicImage, &str, &AppSettings, &mut Value) -> bool + Send + Sync + 'static,
 ) -> Result<(), String> {
     ensure_card_writable_for_paths(&paths)?;
     let state = app_handle.state::<AppState>();
@@ -372,6 +373,7 @@ async fn update_sidecars_from_images(
         let batches = batches.unwrap_or_default();
         let failed = std::sync::Mutex::new(Vec::new());
         let process = |path: &String| {
+            let is_untouched = std::cell::Cell::new(false);
             let loaded_image =
                 (|| -> Result<Option<(DynamicImage, ThumbnailSourceFingerprint)>, String> {
                     let (source_path, sidecar_path) = parse_virtual_path(path);
@@ -408,12 +410,16 @@ async fn update_sidecars_from_images(
                         );
                     }
 
-                    update(
+                    let is_changed = update(
                         &image,
                         &source_path_str,
                         &settings,
                         &mut existing_metadata.adjustments,
                     );
+                    if !is_changed {
+                        is_untouched.set(true);
+                        return Ok(None);
+                    }
 
                     let existing_metadata = in_batch(&batches, path, || {
                         publish_analyzed_adjustments(
@@ -453,6 +459,10 @@ async fn update_sidecars_from_images(
                 })
                 .ok()
                 .flatten();
+            if is_untouched.get() {
+                increment_thumbnail_progress(&state, &app_handle);
+                return;
+            }
 
             let result = generate_single_thumbnail_and_cache(
                 path,
@@ -520,13 +530,9 @@ pub async fn apply_auto_adjustments_to_paths(
         true,
         move |image, source_path, settings, adjustments| {
             let is_raw = is_raw_file(source_path);
-            let base = base_look(
-                adjustments,
-                is_raw,
-                as_shot_for(source_path, adjustments),
-                resolve_render_options(settings, is_raw),
-            );
-            let auto_results = perform_auto_analysis(image, base.exposure);
+            let as_shot = as_shot_for(source_path, adjustments);
+            let render = resolve_render_options(settings, is_raw);
+            let auto_results = perform_auto_analysis(image, is_raw, adjustments, as_shot, render);
             let auto_adjustments_json = auto_results_to_json(&auto_results, mode);
 
             let mut active_tools = crate::render::adjustment_utils::active_tools(adjustments);
@@ -549,6 +555,7 @@ pub async fn apply_auto_adjustments_to_paths(
                     }
                 }
             }
+            true
         },
     )
     .await
@@ -574,7 +581,8 @@ pub async fn apply_auto_straighten_to_paths(
                 image,
                 source_path,
                 adjustments,
-            )
+            );
+            true
         },
     )
     .await

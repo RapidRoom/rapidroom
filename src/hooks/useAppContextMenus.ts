@@ -36,6 +36,7 @@ import { useJpegMetadataReports } from './useJpegMetadataReports';
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photoStacks';
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
+import { copySaved } from '../utils/rapidroom/copySaved';
 import { pasteFiles } from '../utils/rapidroom/pasteFiles';
 import { requestDateFolderMove } from '../utils/dateFolderMoves';
 import { loadAlbumTree, refreshAlbumTree } from '../utils/albums';
@@ -62,6 +63,7 @@ import {
   FolderMinus,
   FolderPlus,
   Images,
+  ImageDown,
   LayoutTemplate,
   LayersArrowDown,
   GalleryHorizontalEnd,
@@ -143,6 +145,7 @@ import {
   videoKind,
 } from '../store/videoIntegration';
 import { exportVideoFrame } from '../store/videoExport';
+import { canCopyPicture, copyPicture } from '../utils/rapidroom/copyPicture';
 import { thumbnailFromFrame } from '../store/videoThumbnail';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
@@ -954,6 +957,17 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           onClick: () => setPanel(Panel.Export),
           shortcut: 'toggle_export',
         },
+        ...(canCopyPicture(selectedImage.path, osPlatform)
+          ? [
+              {
+                photoOnly: true,
+                label: t('contextMenus.editor.copyPicture'),
+                icon: ImageDown,
+                onClick: () => void copyPicture(selectedImage.path),
+                shortcut: 'copy_picture',
+              },
+            ]
+          : []),
         {
           videoOnly: true,
           label: t('video.frame.export'),
@@ -1286,10 +1300,9 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       const handleDuplicate = async (sourcePath: string) => {
         try {
           await followProjectCopy([sourcePath], () =>
-            invoke(Invokes.DuplicateFile, {
-              path: sourcePath,
-              targetAlbumId: activeAlbumId || null,
-            }),
+            copySaved(sourcePath, (path) =>
+              invoke(Invokes.DuplicateFile, { path, targetAlbumId: activeAlbumId || null }),
+            ),
           );
           if (activeAlbumId) {
             await loadAlbumTree();
@@ -1444,10 +1457,9 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
       const handleCreateVirtualCopy = async (sourcePath: string) => {
         try {
-          await invoke(Invokes.CreateVirtualCopy, {
-            sourceVirtualPath: sourcePath,
-            targetAlbumId: activeAlbumId || null,
-          });
+          await copySaved(sourcePath, (sourceVirtualPath) =>
+            invoke(Invokes.CreateVirtualCopy, { sourceVirtualPath, targetAlbumId: activeAlbumId || null }),
+          );
 
           if (activeAlbumId) {
             await loadAlbumTree();
@@ -1529,6 +1541,17 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         onClick: onExportClick,
         shortcut: keysActOnSelection && (inLibrary || isEditingThisImage) ? 'toggle_export' : undefined,
       };
+      const copyPictureOption =
+        isSingleSelection && canCopyPicture(finalSelection[0], useSettingsStore.getState().osPlatform)
+          ? [
+              {
+                icon: ImageDown,
+                label: t('contextMenus.editor.copyPicture'),
+                onClick: () => void copyPicture(finalSelection[0]),
+                shortcut: keysActOnSelection && (inLibrary || isEditingThisImage) ? 'copy_picture' : undefined,
+              },
+            ]
+          : [];
       const newProjectOption = {
         icon: Clapperboard,
         label: t('contextMenus.library.newVideoProject'),
@@ -1592,10 +1615,12 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                 shortcut: openShortcut,
               },
               exportOption,
+              ...copyPictureOption,
               { icon: FileInput, label: t('contextMenus.editor.exportInstagram'), onClick: onInstagramExportClick },
             ]
           : [
               exportOption,
+              ...copyPictureOption,
               { icon: FileInput, label: t('contextMenus.editor.exportInstagram'), onClick: onInstagramExportClick },
             ]),
         ...(isSingleSelection ? buildEditInOptions(finalSelection[0]) : []),

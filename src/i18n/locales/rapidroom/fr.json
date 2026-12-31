@@ -98,6 +98,9 @@
     },
     "effects": {
       "relightLimit": "Le rééclairage utilise au maximum {{max}} lumières."
+    },
+    "basic": {
+      "cameraMatchAmount": "Dosage « Comme l'appareil »"
     }
   },
   "captureTime": {
@@ -146,7 +149,8 @@
     "editor": {
       "exportInstagram": "Exporter pour Instagram",
       "importXmpAdjustments": "Importer les réglages XMP",
-      "tagging": "Marquage"
+      "tagging": "Marquage",
+      "copyPicture": "Copier l’image"
     },
     "folders": {
       "importMatchingXmpSidecars": "Importer les réglages XMP",
@@ -297,6 +301,22 @@
     "unmark": "Retirer la marque de débruitage"
   },
   "editor": {
+    "spots": {
+      "dust": "Poussière",
+      "failed": "Échec de la recherche de poussière : {{error}}",
+      "find": "Rechercher la poussière",
+      "findTooltip": "Recherche la poussière du capteur dans les zones unies comme le ciel et ajoute une correction pour chaque tache. Déplacez, redimensionnez ou supprimez-les comme les vôtres.",
+      "healSelected": "Corriger dans les photos sélectionnées",
+      "healSelectedTooltip": "Corrige ces taches au même endroit du capteur dans les autres photos sélectionnées de cet appareil, mais seulement là où la poussière est visible.",
+      "healedInOthers": "Taches corrigées : {{spots}}, photos modifiées : {{photos}}.",
+      "noneFound": "Aucune poussière trouvée.",
+      "noneInOthers": "Aucune de ces taches n’est visible dans les autres photos.",
+      "otherCamera": "Laissées telles quelles, autre appareil : {{photos}}.",
+      "threshold": "Seuil",
+      "tooOpen": "La poussière n’est visible qu’à partir d’environ f/5,6. Cette photo a une ouverture plus grande ou n’indique pas son ouverture.",
+      "visualize": "Visualiser les taches",
+      "visualizeTooltip": "Affiche la photo en noir et blanc pour faire ressortir la poussière du capteur. Simple affichage : la photo et les exports ne changent pas."
+    },
     "afPoints": "Points AF",
     "afPointsNone": "Aucun point AF enregistré",
     "affectedAreas": "Zones concernées",
@@ -349,7 +369,8 @@
         "visible": "Visible",
         "invert": "Inverser",
         "name": "Nom",
-        "whiteBalanceRelative": "Balance des blancs relative"
+        "whiteBalanceRelative": "Balance des blancs relative",
+        "refine": "Affiner"
       },
       "object": {
         "select": "Sélectionner",
@@ -372,6 +393,18 @@
         "maskPropertiesTitle": "Options masque",
         "refineEdge": "Affiner le bord",
         "refineEdgeTooltip": "Ajuste le bord de tout le masque aux contours de la photo. 0 le désactive."
+      },
+      "range": {
+        "brightness": "Plage de luminosité",
+        "dark": "Sombre",
+        "bright": "Clair",
+        "brightnessHint": "Cliquez sur un ton de la photo ou faites glisser les limites. Les poignées extérieures règlent le fondu de chaque côté. Maj+clic ajoute un ton.",
+        "fadeInFrom": "Début du fondu entrant",
+        "fullFrom": "Plein effet à partir de",
+        "fullTo": "Plein effet jusqu’à",
+        "fadeOutTo": "Fin du fondu sortant",
+        "colorHint": "Cliquez sur une couleur de la photo. Maj+clic ajoute jusqu’à 5 échantillons. Affiner règle l’étendue de la sélection.",
+        "removeSample": "Supprimer l’échantillon {{number}}"
       }
     },
     "metadata": {
@@ -436,6 +469,9 @@
     "pasteSkippedLoading": "Le collage n'a pas été appliqué à la photo encore en cours d'ouverture. Collez à nouveau une fois qu'elle est chargée.",
     "toasts": {
       "embeddedPreview": "RapidRoom n'a pas pu décoder ce fichier RAW : vous voyez et modifiez l'aperçu JPEG intégré de l'appareil. Attendez-vous à une qualité inférieure et à moins de latitude d'édition qu'avec un vrai RAW."
+    },
+    "guided": {
+      "strength": "Intensité de la perspective"
     }
   },
   "errorBoundary": {
@@ -449,6 +485,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "Profondeur de bits JPEG XL"
+    },
     "gpuLimit": {
       "cancel": "Annuler",
       "continue": "Exporter quand même",
@@ -583,6 +622,11 @@
     "keywordPhotosSkipped": "Photos qui ont encore l'ancien mot-clé « {{name}} » : {{photos}}. Elles n'ont pas pu être modifiées, ou leur lecteur n'est pas connecté. L'ancien mot-clé conserve ses paramètres. Connectez le lecteur, puis fusionnez l'ancien mot-clé avec le nouveau, ou supprimez-le.",
     "keywordUndoSkipped": "Photos non modifiées par l'annulation pour le mot-clé « {{name}} » : {{photos}}. Elles n'ont pas pu être modifiées, ou leur lecteur n'est pas connecté.",
     "aiTaggingFolderUnreadable": "L’étiquetage IA n’a pas pu lire un dossier : {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "A une localisation"
+      }
+    },
     "thumbnailCacheFailed": "Impossible d’enregistrer les miniatures : {{error}}",
     "settingsSaveFailed": "Impossible d’enregistrer les réglages : {{error}}",
     "changedCopiesStay": "Modifié après la copie, donc conservé : {{names}}",
@@ -620,6 +664,12 @@
     "filters": {
       "flag": {
         "unflagged": "Sans marquage"
+      },
+      "location": {
+        "any": "Toutes",
+        "title": "Localisation",
+        "with": "Avec localisation",
+        "without": "Sans localisation"
       },
       "rating": {
         "fourOnly": "4 uniquement",
@@ -773,6 +823,7 @@
       "comparingValues": "Comparaison avec les valeurs définies dans RapidRoom…",
       "keepValues": "Garder les valeurs définies dans RapidRoom",
       "keptNotSent": "Les valeurs gardées ne sont envoyées à Lightroom que lorsque vous les modifiez ici.",
+      "relinkedNotSent": "Les modifications faites ici sur les photos des dossiers reliés ne sont pas envoyées à Lightroom.",
       "replacesValues": "Les valeurs différentes dans RapidRoom sont remplacées. Cette action est irréversible.",
       "startFromEditsTooltip": "Les photos pas encore retouchées dans RapidRoom partent de leurs retouches Lightroom, y compris le recadrage, le redressement, les masques et le profil d’objectif. La suppression des défauts, les masques IA et les profils d’appareil ne sont pas repris.",
       "useValues": "Utiliser les valeurs de {{app}}",
@@ -792,7 +843,8 @@
         "photosGone": "{{action}} : les photos ont été déplacées ou supprimées",
         "stuck": "Impossible à annuler pour le moment : {{action}}",
         "skip": "Ignorer cette étape",
-        "forget": "Effacer les étapes d’annulation"
+        "forget": "Effacer les étapes d’annulation",
+        "tooLate": "L’annulation n’a pas été effectuée, car l’action précédente a pris trop de temps. Appuyez de nouveau sur la touche si vous la souhaitez toujours."
       }
     },
     "renameSteps": {
@@ -804,7 +856,8 @@
       "rename_many": "Renommer {{count}} photos",
       "rename_one": "Renommer {{count}} photo",
       "rename_other": "Renommer {{count}} photos",
-      "taken": "Laissé tel quel, car le nom est déjà pris : {{names}}"
+      "taken": "Laissé tel quel, car le nom est déjà pris : {{names}}",
+      "stillRunning": "Un autre renommage, déplacement ou une suppression est encore en cours. Réessayez une fois l’opération terminée"
     }
   },
   "lightroomWorkspace": {
@@ -851,9 +904,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Fermer quand même (les fichiers non terminés manqueront)",
+      "denoiseUnsaved": "La photo débruitée n'est pas encore enregistrée. Si vous fermez maintenant, elle sera perdue. Fermer quand même ?",
       "denoising": "Le débruitage des photos est encore en cours. Si vous fermez maintenant, les photos non terminées manqueront. Fermer quand même ?",
+      "denoisingOne": "Le débruitage d'une photo est encore en cours. Si vous fermez maintenant, le résultat sera perdu. Fermer quand même ?",
       "exporting": "Une exportation est encore en cours. Si vous fermez maintenant, les fichiers non terminés manqueront. Fermer quand même ?",
-      "title": "Fichiers non terminés"
+      "importing": "Une importation est encore en cours. Si vous fermez maintenant, ce qui n'est pas encore importé manquera. Fermer quand même ?",
+      "mergeUnsaved": "La photo fusionnée n'est pas encore enregistrée. Si vous fermez maintenant, elle sera perdue. Fermer quand même ?",
+      "merging": "Une fusion est encore en cours. Si vous fermez maintenant, son résultat sera perdu. Fermer quand même ?",
+      "title": "Fichiers non terminés",
+      "transferring": "Des fichiers sont encore en cours de copie ou de déplacement. Si vous fermez maintenant, ce qui n'est pas terminé manquera à destination. Fermer quand même ?"
     },
     "unsavedClose": {
       "closeAnyway": "Fermer quand même (retouches non enregistrées perdues)",
@@ -919,7 +978,8 @@
       "titleSingle": "Débruiter l'image"
     },
     "importSettings": {
-      "photosOnly": "Importe uniquement les photos. Les vidéos ne sont ni copiées ni supprimées."
+      "photosOnly": "Importe uniquement les photos. Les vidéos ne sont ni copiées ni supprimées.",
+      "ejectCard": "Éjecter « {{card}} » après l’importation"
     },
     "lensCorrection": {
       "sourceApplied": "Appliqué : {{source}}",
@@ -1042,7 +1102,7 @@
       "alreadyImported": "Importée",
       "alreadyImportedTooltip": "Déjà importée sous {{path}}",
       "card": "Depuis {{path}}",
-      "checking": "Recherche des photos déjà importées… ({{current}}/{{total}})",
+      "checking": "Recherche des fichiers déjà importés… ({{current}}/{{total}})",
       "cardRemoved": "Carte retirée : {{imported}} sur {{total}} importées",
       "destinationFull": "Destination pleine : {{imported}} sur {{total}} importées",
       "destinationMissing": "Le dossier de destination a disparu : {{imported}} sur {{total}} importées",
@@ -1051,24 +1111,41 @@
       "deletePreset": "Supprimer le paramètre prédéfini",
       "destination": "Destination",
       "destinationOnCard": "Ce dossier se trouve sur la carte. Choisissez un dossier sur votre ordinateur ou votre NAS.",
-      "empty": "Aucune photo trouvée sur cette carte.",
+      "empty": "Aucune photo ni vidéo trouvée sur cette carte.",
       "failed": "Impossible d'importer depuis la carte : {{error}}",
       "importAction": "Importer",
-      "importSelected": "Importer les photos sélectionnées",
+      "importSelected": "Importer la sélection",
       "inserted": "Carte mémoire {{name}} insérée",
       "listing": "Lecture de la carte…",
       "noDestination": "Choisissez un dossier de destination",
       "noPreset": "Aucun paramètre prédéfini",
-      "photos": "Photos",
+      "photos": "Photos et vidéos",
       "preset": "Paramètre prédéfini",
       "presetName": "Nom du nouveau paramètre prédéfini",
       "presetSaved": "Paramètre prédéfini {{name}} enregistré",
       "savePreset": "Enregistrer comme paramètre prédéfini",
       "selectAll": "Tout sélectionner",
-      "selectNew": "Nouvelles photos seulement",
-      "summary": "Sur la carte : {{total}} · déjà importées : {{imported}} · sélectionnées : {{selected}}",
+      "selectNew": "Nouveaux seulement",
+      "video": "Vidéo",
+      "summary": "Photos : {{photos}} · vidéos : {{videos}} · déjà importés : {{imported}} · sélectionnés : {{selected}}",
+      "stays": "Reste sur la carte : {{items}}",
+      "staysProxies": "petites copies proxy des vidéos ({{proxies}})",
+      "staysUnreadable": "dossiers illisibles ({{folders}})",
       "title": "Importer depuis la carte",
-      "checkFailed": "Impossible de vérifier quelles photos ont déjà été importées ({{error}}). Toutes les photos sont cochées ; une photo déjà présente sous le même nom dans la destination est tout de même ignorée."
+      "checkFailed": "Impossible de vérifier quelles photos ont déjà été importées ({{error}}). Toutes les photos sont cochées ; une photo déjà présente sous le même nom dans la destination est tout de même ignorée.",
+      "eject": {
+        "done": "« {{card}} » a été éjectée. Vous pouvez la retirer.",
+        "busy": "« {{card}} » est encore utilisée et n’a pas été éjectée. Fermez ce qui l’utilise et éjectez-la depuis le gestionnaire de fichiers.",
+        "kept": {
+          "notAllImported": "« {{card}} » n’a pas été éjectée : toutes les photos n’ont pas été importées.",
+          "wroteToIt": "« {{card}} » n’a pas été éjectée : l’importation y a écrit.",
+          "otherImport": "« {{card}} » n’a pas été éjectée : une autre importation est en cours.",
+          "changed": "« {{card}} » n’a pas été éjectée : le lecteur a changé pendant l’importation.",
+          "inUse": "« {{card}} » n’a pas été éjecté : une copie, un déplacement ou une exportation l’utilise encore."
+        },
+        "failed": "Impossible d’éjecter « {{card}} » : {{error}}",
+        "driveInUse": "« {{card}} » a été démonté, mais une autre partie du même lecteur est encore utilisée. Éjectez le lecteur dans le gestionnaire de fichiers avant de le débrancher."
+      }
     },
     "duplicates": {
       "title": "Rechercher les fichiers en double",
@@ -1276,7 +1353,8 @@
         "toggle_before_after": "Avant / après",
         "open_develop": "Module Développement",
         "toggle_clipping": "Afficher/masquer les alertes d'écrêtage",
-        "open_library": "Module Bibliothèque"
+        "open_library": "Module Bibliothèque",
+        "copy_picture": "Copier l’image dans le presse-papiers"
       }
     },
     "processing": {
@@ -1431,6 +1509,9 @@
     }
   },
   "ui": {
+    "slider": {
+      "auto": "Auto"
+    },
     "exportPresets": {
       "placeholder": "Choisir un préréglage..."
     },
@@ -1536,5 +1617,11 @@
     "close": {
       "message": "Retouches en attente d'envoi vers Immich : {{number}}. Elles restent sur cet ordinateur et seront envoyées la prochaine fois que RapidRoom tournera et qu'Immich sera joignable."
     }
+  },
+  "copyPicture": {
+    "working": "Copie de l’image…",
+    "done": "Image copiée",
+    "failed": "Impossible de copier l’image : {{error}}",
+    "notActive": "RapidRoom n’était pas la fenêtre active : l’image n’est peut-être pas dans le presse-papiers. Copiez-la à nouveau et restez ici jusqu’à la fin."
   }
 }

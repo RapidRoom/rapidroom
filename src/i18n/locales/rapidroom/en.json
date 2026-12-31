@@ -51,6 +51,9 @@
     },
     "effects": {
       "relightLimit": "Relight uses up to {{max}} lights."
+    },
+    "basic": {
+      "cameraMatchAmount": "Match Camera Amount"
     }
   },
   "batchStyles": {
@@ -136,7 +139,8 @@
     "editor": {
       "exportInstagram": "Export for Instagram",
       "importXmpAdjustments": "Import XMP Adjustments",
-      "tagging": "Tagging"
+      "tagging": "Tagging",
+      "copyPicture": "Copy picture"
     },
     "folders": {
       "importMatchingXmpSidecars": "Import XMP Adjustments",
@@ -284,6 +288,22 @@
     "unmark": "Remove denoise mark"
   },
   "editor": {
+    "spots": {
+      "dust": "Dust",
+      "failed": "Could not look for dust: {{error}}",
+      "find": "Find Dust",
+      "findTooltip": "Looks for sensor dust in smooth areas such as sky and adds a heal spot for each. Move, resize or delete them like your own.",
+      "healSelected": "Heal in Selected Photos",
+      "healSelectedTooltip": "Heals these spots at the same place on the sensor in the other selected photos of this camera, but only where dust is visible there.",
+      "healedInOthers": "Healed spots: {{spots}}, changed photos: {{photos}}.",
+      "noneFound": "No dust found.",
+      "noneInOthers": "None of these spots is visible in the other photos.",
+      "otherCamera": "Left alone, from another camera: {{photos}}.",
+      "threshold": "Threshold",
+      "tooOpen": "Dust only shows from about f/5.6. This photo was taken with a wider aperture or does not name it.",
+      "visualize": "Visualize Spots",
+      "visualizeTooltip": "Shows the photo in black and white so that sensor dust stands out. Only a view: the photo and exports do not change."
+    },
     "afPoints": "AF points",
     "afPointsNone": "No AF points recorded",
     "affectedAreas": "Affected areas",
@@ -329,7 +349,8 @@
         "visible": "Visible",
         "invert": "Invert",
         "name": "Name",
-        "whiteBalanceRelative": "White Balance Relative"
+        "whiteBalanceRelative": "White Balance Relative",
+        "refine": "Refine"
       },
       "object": {
         "select": "Select",
@@ -350,6 +371,18 @@
       "settings": {
         "refineEdge": "Refine Edge",
         "refineEdgeTooltip": "Fits the whole mask's edge to the edges in the photo. 0 is off."
+      },
+      "range": {
+        "brightness": "Brightness range",
+        "dark": "Dark",
+        "bright": "Bright",
+        "brightnessHint": "Click a tone in the photo, or drag the limits. The outer handles set how softly each side fades. Shift+click adds a tone.",
+        "fadeInFrom": "Fade in from",
+        "fullFrom": "Full effect from",
+        "fullTo": "Full effect to",
+        "fadeOutTo": "Fade out to",
+        "colorHint": "Click a colour in the photo. Shift+click adds up to 5 samples. Refine sets how far the selection reaches.",
+        "removeSample": "Remove sample {{number}}"
       }
     },
     "metadata": {
@@ -413,6 +446,9 @@
     "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded.",
     "toasts": {
       "embeddedPreview": "RapidRoom couldn't decode this RAW file, so you're seeing and editing the camera's embedded JPEG preview. Expect lower quality and less editing headroom than a real RAW."
+    },
+    "guided": {
+      "strength": "Perspective Strength"
     }
   },
   "errorBoundary": {
@@ -426,6 +462,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "JPEG XL bit depth"
+    },
     "gpuLimit": {
       "cancel": "Cancel",
       "continue": "Export anyway",
@@ -497,6 +536,11 @@
     "keywordPhotosSkipped": "Photos that still have the old keyword “{{name}}”: {{photos}}. They could not be changed, or their drive is not connected. The old keyword keeps its settings. Connect the drive, then merge the old keyword into the new one, or delete it.",
     "keywordUndoSkipped": "Photos that the undo for the keyword “{{name}}” did not change: {{photos}}. They could not be changed, or their drive is not connected.",
     "aiTaggingFolderUnreadable": "AI tagging couldn’t read a folder: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Has location"
+      }
+    },
     "thumbnailCacheFailed": "Thumbnails can’t be saved: {{error}}",
     "settingsSaveFailed": "Settings can’t be saved: {{error}}",
     "changedCopiesStay": "Changed after copying, so it stays: {{names}}",
@@ -534,6 +578,12 @@
     "filters": {
       "flag": {
         "unflagged": "Unflagged"
+      },
+      "location": {
+        "any": "Any",
+        "title": "Location",
+        "with": "With location",
+        "without": "Without location"
       },
       "rating": {
         "fourOnly": "4 only",
@@ -670,6 +720,7 @@
       "comparingValues": "Comparing with the values set in RapidRoom…",
       "keepValues": "Keep the values set in RapidRoom",
       "keptNotSent": "Kept values are not sent to Lightroom until you change them here.",
+      "relinkedNotSent": "Changes made here to photos in relinked folders are not sent to Lightroom.",
       "replacesValues": "This replaces the differing values in RapidRoom and can't be undone.",
       "startFromEditsTooltip": "Photos not yet edited in RapidRoom start from their Lightroom edits, including crop, straighten, masks and lens profile. Spot removal, AI masks and camera profiles don't carry over.",
       "useValues": "Use the values from {{app}}",
@@ -687,7 +738,8 @@
         "photosGone": "{{action}}: the photos were moved or deleted",
         "stuck": "Can’t be undone right now: {{action}}",
         "skip": "Skip this step",
-        "forget": "Clear undo steps"
+        "forget": "Clear undo steps",
+        "tooLate": "Undo was not carried out because the action before it took too long. Press the key again if you still want it."
       }
     },
     "renameSteps": {
@@ -697,15 +749,22 @@
       "moveByDate_other": "Move {{count}} photos to their date folders",
       "rename_one": "Rename {{count}} photo",
       "rename_other": "Rename {{count}} photos",
-      "taken": "Left as it is, because the name is taken: {{names}}"
+      "taken": "Left as it is, because the name is taken: {{names}}",
+      "stillRunning": "Another rename, move or delete is still running. Try again when it is done"
     }
   },
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Close anyway (unfinished files will be missing)",
+      "denoiseUnsaved": "The denoised photo is not saved yet. It will be lost if you close now. Close anyway?",
       "denoising": "Photos are still being denoised. Photos that are not finished will be missing if you close now. Close anyway?",
+      "denoisingOne": "A photo is still being denoised. The result will be lost if you close now. Close anyway?",
       "exporting": "An export is still running. Files that are not finished will be missing if you close now. Close anyway?",
-      "title": "Files are not finished yet"
+      "importing": "An import is still running. What is not imported yet will be missing if you close now. Close anyway?",
+      "mergeUnsaved": "The merged photo is not saved yet. It will be lost if you close now. Close anyway?",
+      "merging": "A merge is still running. Its result will be lost if you close now. Close anyway?",
+      "title": "Files are not finished yet",
+      "transferring": "Files are still being copied or moved. What is not finished will be missing at the destination if you close now. Close anyway?"
     },
     "unsavedClose": {
       "closeAnyway": "Close anyway (unsaved edits will be lost)",
@@ -772,7 +831,8 @@
     },
     "importSettings": {
       "notUniqueWarning": "Without {original_filename}, {original_filename_number} or {sequence}, files may get the same name. Conflicting names receive a unique numeric suffix.",
-      "photosOnly": "Imports photos only. Videos are not copied or removed."
+      "photosOnly": "Imports photos only. Videos are not copied or removed.",
+      "ejectCard": "Eject “{{card}}” after the import"
     },
     "lensCorrection": {
       "sourceApplied": "Applied: {{source}}",
@@ -892,7 +952,7 @@
       "alreadyImported": "Imported",
       "alreadyImportedTooltip": "Already imported as {{path}}",
       "card": "From {{path}}",
-      "checking": "Checking which photos were imported before… ({{current}}/{{total}})",
+      "checking": "Checking what was imported before… ({{current}}/{{total}})",
       "cardRemoved": "Card removed: {{imported}} of {{total}} imported",
       "destinationFull": "Destination full: {{imported}} of {{total}} imported",
       "destinationMissing": "Destination folder is gone: {{imported}} of {{total}} imported",
@@ -901,24 +961,41 @@
       "deletePreset": "Delete preset",
       "destination": "Destination",
       "destinationOnCard": "This folder is on the card. Choose a folder on your computer or NAS.",
-      "empty": "No photos found on this card.",
+      "empty": "No photos or videos found on this card.",
       "failed": "Could not import from the card: {{error}}",
       "importAction": "Import",
-      "importSelected": "Import selected photos",
+      "importSelected": "Import selected",
       "inserted": "Memory card {{name}} inserted",
       "listing": "Reading the card…",
       "noDestination": "Choose a destination folder",
       "noPreset": "No preset",
-      "photos": "Photos",
+      "photos": "Photos and videos",
       "preset": "Preset",
       "presetName": "New preset name",
       "presetSaved": "Preset {{name}} saved",
       "savePreset": "Save as preset",
       "selectAll": "Select all",
-      "selectNew": "Only new photos",
-      "summary": "On the card: {{total}} · already imported: {{imported}} · selected: {{selected}}",
+      "selectNew": "Only new ones",
+      "video": "Video",
+      "summary": "Photos: {{photos}} · videos: {{videos}} · already imported: {{imported}} · selected: {{selected}}",
+      "stays": "Stays on the card: {{items}}",
+      "staysProxies": "small proxy copies of the videos ({{proxies}})",
+      "staysUnreadable": "folders that couldn’t be read ({{folders}})",
       "title": "Import from card",
-      "checkFailed": "Couldn't check which photos were imported before ({{error}}). All photos are ticked; a photo already in the destination under the same name is still skipped."
+      "checkFailed": "Couldn't check which photos were imported before ({{error}}). All photos are ticked; a photo already in the destination under the same name is still skipped.",
+      "eject": {
+        "done": "“{{card}}” was ejected. You can take it out.",
+        "busy": "“{{card}}” is still in use, so it was not ejected. Close what uses it and eject it in the file manager.",
+        "kept": {
+          "notAllImported": "“{{card}}” was not ejected: not every photo was imported.",
+          "wroteToIt": "“{{card}}” was not ejected: the import wrote to it.",
+          "otherImport": "“{{card}}” was not ejected: another import is running.",
+          "changed": "“{{card}}” was not ejected: the drive changed during the import.",
+          "inUse": "“{{card}}” was not ejected: a copy, move or export is still using it."
+        },
+        "failed": "Could not eject “{{card}}”: {{error}}",
+        "driveInUse": "“{{card}}” was unmounted, but another part of the same drive is still in use. Eject the drive in the file manager before you unplug it."
+      }
     },
     "duplicates": {
       "title": "Find Duplicate Files",
@@ -1124,7 +1201,8 @@
         "open_library": "Library module",
         "preview_prev_folder": "Previous folder (editor)",
         "preview_next_folder": "Next folder (editor)",
-        "cycle_variant": "Switch between RAW and JPEG of a shot"
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
+        "copy_picture": "Copy picture to clipboard"
       }
     },
     "processing": {
@@ -1342,6 +1420,9 @@
     "filmstripSelected": "Selected: {{selected}}"
   },
   "ui": {
+    "slider": {
+      "auto": "Auto"
+    },
     "waveform": {
       "maskBadge": "Mask",
       "tooltips": {
@@ -1440,5 +1521,11 @@
     "close": {
       "message": "Edits waiting for Immich: {{number}}. They stay on this computer and are sent the next time RapidRoom runs and Immich is reachable."
     }
+  },
+  "copyPicture": {
+    "working": "Copying the picture…",
+    "done": "Picture copied",
+    "failed": "Could not copy the picture: {{error}}",
+    "notActive": "RapidRoom was not the active window, so the picture may not be on the clipboard. Copy it again and stay here until it is done."
   }
 }

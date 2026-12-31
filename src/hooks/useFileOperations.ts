@@ -36,6 +36,7 @@ import { moveWithEdits } from '../utils/rapidroom/moveWithEdits';
 import { computeCurrentSortedLibrary } from './useSortedLibrary';
 import { renamePhotos, undoLastRename } from '../utils/rapidroom/renameSteps';
 import { renameFolder, takeFromAlbum } from '../utils/libraryOps';
+import { noteFailedTransfer } from '../utils/rapidroom/unfinishedFiles';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -56,7 +57,12 @@ export const transferFiles = async (
     .getState()
     .runJob(kind, { progress: { total: sourcePaths.length }, detail: destinationFolder }, () =>
       kind === JobKind.Copy
-        ? followProjectCopy(sourcePaths, () => invoke(Invokes.CopyFiles, { sourcePaths, destinationFolder }))
+        ? followProjectCopy(sourcePaths, () => invoke(Invokes.CopyFiles, { sourcePaths, destinationFolder })).then(
+            (summary) => {
+              if ((summary as { failed?: number } | undefined)?.failed) noteFailedTransfer();
+              return summary;
+            },
+          )
         : trackPhotoMove(
             followProjectMove(sourcePaths, async () => {
               // It can have waited for another move, and a rename has ended meanwhile.
@@ -245,8 +251,9 @@ export function useFileOperations(
         await refreshImageList();
         if (keptCount > 0) toast.info(t('permanentDelete.kept', { count: keptCount }));
         const isOpenPhotoKept =
-          !selectedImage || activeView !== 'editor' || !isDeletedFrom(deletedPaths(), selectedImage.path);
-        await selectAfterDelete(deletedPaths());
+          !selectedImage || activeView !== 'editor' || !isDeletedFrom(goneFor, selectedImage.path);
+        // The list still shows the associated files when a newer refresh took over from the one above.
+        await selectAfterDelete(goneFor);
         if (kept.length > 0 && isOpenPhotoKept) {
           // The user kept some photos the trash refused; leave the selection on them.
           setLibrary({ multiSelectedPaths: kept, libraryActivePath: kept[0] });
@@ -443,13 +450,13 @@ export function useFileOperations(
   }, []);
 
   const startImportFiles = useCallback(
-    async (sourcePaths: string[], destinationFolder: string, settings: ImportSettings) => {
+    async (sourcePaths: string[], destinationFolder: string, settings: ImportSettings, ejectCard = false) => {
       if (!guardOfflineCommand(Invokes.ImportFiles)) return;
       if (sourcePaths.length === 0 || !destinationFolder) return;
 
-      useProcessStore.getState().setImportState({ destination: destinationFolder });
+      useProcessStore.getState().setImportState({ destination: destinationFolder, stays: undefined });
       try {
-        await invoke(Invokes.ImportFiles, { destinationFolder, settings, sourcePaths });
+        await invoke(Invokes.ImportFiles, { destinationFolder, settings, sourcePaths, ejectCard });
       } catch (err) {
         console.error('Failed to start import:', err);
         useProcessStore
@@ -461,10 +468,10 @@ export function useFileOperations(
   );
 
   const handleStartImport = useCallback(
-    async (settings: ImportSettings) => {
+    async (settings: ImportSettings, ejectCard?: boolean) => {
       const { importTargetFolder, importSourcePaths } = useUIStore.getState();
       if (!importTargetFolder) return;
-      await startImportFiles(importSourcePaths, importTargetFolder, settings);
+      await startImportFiles(importSourcePaths, importTargetFolder, settings, ejectCard);
     },
     [startImportFiles],
   );

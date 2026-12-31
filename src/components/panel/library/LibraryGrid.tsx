@@ -15,6 +15,7 @@ import { useClassicVariant } from '../../../hooks/rapidroom/useClassicLook';
 import { countDateMismatches, useFolderDateStore } from '../../../utils/folderDates';
 import { followScrollBehavior } from '../../../utils/rapidroom/followScrollBehavior';
 import { useGridPlace } from '../../../hooks/rapidroom/useGridPlace';
+import { usePhotosInView } from '../../../hooks/usePhotosInView';
 
 const NO_COUNTS: Record<string, number> = {};
 
@@ -520,6 +521,8 @@ export default function LibraryGrid(props: any) {
     activePath,
   });
 
+  const onRowsRendered = usePhotosInView(gridData?.rows);
+
   const prevActivePath = useRef<string | null>(null);
   const prevDisplayMode = useRef<LibraryDisplayMode | null>(null);
   const prevListElement = useRef<HTMLElement | null>(null);
@@ -689,6 +692,7 @@ export default function LibraryGrid(props: any) {
             listRef={setListHandle}
             rowCount={gridData.rows.length}
             rowHeight={getItemSize}
+            onRowsRendered={onRowsRendered}
             onScroll={(e: React.UIEvent<HTMLElement>) => {
               trackScroll(e);
               setLibrary({ libraryScrollTop: e.currentTarget.scrollTop });

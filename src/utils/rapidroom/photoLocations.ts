@@ -5,6 +5,7 @@ import { toast } from 'react-toastify';
 import { create } from 'zustand';
 import { Invokes } from '../../types/invokes';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import { refreshLibrarySearch } from '../../hooks/useSortedLibrary';
 import { bumpMetaRevision, shortcutTargets, useOrganizeStore } from '../../store/useOrganizeStore';
 import { resolveTargetPaths } from '../../hooks/useLibraryActions';
 import { goneFrom, photosLeft } from '../filterExitUndo';
@@ -50,6 +51,8 @@ export const setLocation = async (gps: Coordinates | null, paths?: string[], mes
       if (paths.length === 0) return NOTHING_STEPPED;
       before = await invoke<OwnLocations>(Invokes.SetLocationForPaths, { paths, gps });
       bumpMetaRevision();
+      // A location filter may be on.
+      refreshLibrarySearch();
       return Object.keys(before).length > 0;
     },
     async () => {
@@ -59,6 +62,7 @@ export const setLocation = async (gps: Coordinates | null, paths?: string[], mes
         locations: Object.fromEntries(left.map((path) => [path, before[path]])),
       });
       bumpMetaRevision();
+      refreshLibrarySearch();
     },
     { at, message, passesOn: true, countGone: goneFrom(() => Object.keys(before)) },
   );

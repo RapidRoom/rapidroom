@@ -771,3 +771,7 @@ mod location_tests;
 
 #[path = "rapidroom_export_metadata_large_blocks_tests.rs"]
 mod large_blocks_tests;
+
+#[cfg(target_os = "linux")]
+#[path = "rapidroom_export_metadata_layered_tiff_tests.rs"]
+mod layered_tiff_tests;

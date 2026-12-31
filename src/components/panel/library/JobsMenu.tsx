@@ -50,7 +50,15 @@ import Button from '../../ui/Button';
 import Text from '../../ui/Text';
 import { usePopover } from '../../../hooks/usePopover';
 import { useLibraryStore } from '../../../store/useLibraryStore';
-import { isJobActive, isTransferJob, Job, JobKind, JobStatus, useProcessStore } from '../../../store/useProcessStore';
+import {
+  isJobActive,
+  isTransferJob,
+  Job,
+  JobKind,
+  JobStatus,
+  TransferRate,
+  useProcessStore,
+} from '../../../store/useProcessStore';
 import {
   VideoTask,
   clearFinishedVideoJobs,
@@ -154,7 +162,12 @@ const formatRemaining = (seconds: number, language: string) => {
 
 const RATE_SETTLE_MS = 1000;
 
-const formatTransfer = ({ progress: { current = 0, total }, transfer }: Job, t: TFunction, language: string) => {
+const formatTransfer = (
+  { current = 0, total }: Progress,
+  transfer: TransferRate | undefined,
+  t: TFunction,
+  language: string,
+) => {
   const rate = transfer && transfer.at - transfer.since >= RATE_SETTLE_MS ? transfer.bytesPerSecond : null;
   const known = total > 0;
   return [
@@ -392,6 +405,7 @@ function JobRow({ job, onNavigateToFolder }: { job: Job; onNavigateToFolder?(pat
   const isActive = isJobActive(job.status);
   const showProgress = isActive && hasStepProgress(job.progress);
   const { detail, error } = job;
+  const transferred = isTransferJob(job.kind) ? job.progress : job.bytes;
   const subtitle = [
     job.status === JobStatus.Cancelling ? t('library.jobs.cancelling') : null,
     job.status === JobStatus.Paused ? t('library.aiJobs.pausedItem') : null,
@@ -433,9 +447,9 @@ function JobRow({ job, onNavigateToFolder }: { job: Job; onNavigateToFolder?(pat
       }
       subtitle={subtitle}
       isActive={isActive}
-      fraction={showProgress ? progressFraction(job.progress) : null}
+      fraction={showProgress ? progressFraction(job.bytes ?? job.progress) : null}
       status={
-        isActive && isTransferJob(job.kind) && job.progress.current ? formatTransfer(job, t, i18n.language) : undefined
+        isActive && transferred?.current ? formatTransfer(transferred, job.transfer, t, i18n.language) : undefined
       }
       trailing={jobTrailing(job, t, i18n.language)}
       action={action}
@@ -705,7 +719,9 @@ export const JobsMenu = memo(function JobsMenu({ compact = false, onNavigateToFo
     finishedJobs.some((job) => job.status === JobStatus.Error && (job.finishedAt ?? 0) > jobsSeenAt);
 
   const progressFractions = [
-    ...runningJobs.filter((job) => hasStepProgress(job.progress)).map((job) => progressFraction(job.progress)),
+    ...runningJobs
+      .filter((job) => hasStepProgress(job.progress))
+      .map((job) => progressFraction(job.bytes ?? job.progress)),
     ...activeVideo.flatMap((task) => (task.progress === null ? [] : [task.progress])),
     ...(isAiRunning ? [progressFraction({ current: completed, total: completed + queued })] : []),
   ];

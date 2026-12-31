@@ -12,6 +12,9 @@ import { geometryAnchor, geometryKey } from '../utils/maskUtils';
 import { sameAdjustmentValue } from '../utils/editHistory';
 import { prepareEditorDraftsForBatch } from '../utils/editorAutosave';
 import { followPhoto, queuePhotosWrite, readAfterPhotoWrites } from '../utils/photoWriteQueue';
+import { beginAiCompletion, landInAskingStep } from '../utils/savedHistory';
+import { replaceStep } from '../utils/rapidroom/replaceStep';
+import { waitForLibraryUndo } from '../utils/rapidroom/resultsWait';
 import {
   addPendingStroke,
   afterObjectWork,
@@ -106,13 +109,13 @@ const landInUndoneSteps = (
   isAsked: (container: Container) => boolean,
   update: (container: Container) => Container,
 ) => {
-  const { adjustments, history, historyIndex } = useEditorStore.getState();
+  const { adjustments, history, historyIndex, selectedImage } = useEditorStore.getState();
   if (adjustments[key]?.some(isAsked)) return;
   useEditorStore.setState({
     history: history.map((step, index) => {
       if (index <= historyIndex || !step) return step;
       const containers = updateWhere<Container>(step[key], isAsked, update);
-      return containers === step[key] ? step : { ...step, [key]: containers };
+      return containers === step[key] ? step : replaceStep(selectedImage?.path, step, { ...step, [key]: containers });
     }),
   });
 };
@@ -179,6 +182,7 @@ export function useAiMasking() {
 
       try {
         const picked = await findStampSource(patch, sourceVariant);
+        await waitForLibraryUndo(useEditorStore.getState().selectedImage?.path);
         const keepsSource = (sm: SubMask) =>
           sm.id === subMaskId &&
           sm.parameters?.sourceX === previous?.sourceX &&
@@ -214,13 +218,19 @@ export function useAiMasking() {
       target: EditTarget,
       key: 'masks' | 'aiPatches',
       update: (containers: Array<Container>) => Array<Container>,
+      subMaskId?: string,
     ) => {
       const updated = (prev: Adjustments): Adjustments => {
         const containers = update(prev[key]);
         return containers === prev[key] ? prev : { ...prev, [key]: containers };
       };
       if (isTargetShown(target)) {
+        // A slider that is being dragged stays one step.
+        const isStepDone =
+          subMaskId && key === 'masks' && !target.itemId && !useEditorStore.getState().isSliderDragging;
+        const before = isStepDone ? beginAiCompletion() : null;
         setAdjustments(updated);
+        if (before && subMaskId) landInAskingStep(before, [subMaskId]);
         return;
       }
       if (target.itemId) {
@@ -279,6 +289,7 @@ export function useAiMasking() {
           token: token || null,
           taskId: patchId,
         });
+        await waitForLibraryUndo(target.path);
 
         const name = mode !== 'generative' ? 'Inpaint' : prompt.trim();
         const result = { patchData: JSON.parse(newPatchDataJson), ...(name && { name }) };
@@ -378,8 +389,8 @@ export function useAiMasking() {
         taskId: subMaskId,
         ...args,
       });
-
       if (ownStep) await sliderReleased();
+      await waitForLibraryUndo(target.path);
 
       if (noResult && type === 'foreground') {
         let isRemoved = false;
@@ -427,12 +438,17 @@ export function useAiMasking() {
       }
       if (ownStep && isTargetShown(target)) debouncedSetHistory.flush();
       const stepBefore = currentStep();
-      await updateContainers(target, key, (containers) =>
-        updateWhere(
-          containers,
-          (c) => c.subMasks.some(matches),
-          (c) => ({ ...c, subMasks: updateWhere(c.subMasks, matches, withResult) }),
-        ),
+      await updateContainers(
+        target,
+        key,
+        (containers) =>
+          updateWhere(
+            containers,
+            (c) => c.subMasks.some(matches),
+            (c) => ({ ...c, subMasks: updateWhere(c.subMasks, matches, withResult) }),
+          ),
+        // A stroke is a step of its own, also right after the selection that it corrects.
+        ownStep ? undefined : subMaskId,
       );
       if (type === 'subject' && isTargetShown(target)) {
         if (ownStep || isStrokeWaiting(target.path, subMaskId)) debouncedSetHistory.flush();

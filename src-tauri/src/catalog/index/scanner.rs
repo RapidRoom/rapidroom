@@ -571,6 +571,9 @@ fn scan_file(
         ..
     } = file;
     let path = dir.join(name);
+    if network {
+        crate::library::rapidroom_thumbnail_order::let_thumbnails_go_first(&path);
+    }
     if Stamp::read(&path) != Some(*stamp) {
         return None;
     }

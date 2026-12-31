@@ -359,6 +359,10 @@ pub(super) fn adjustments_schema() -> Value {
         ),
         ("negativeExposure", "Negative conversion exposure."),
         (
+            "cameraMatchAmount",
+            "How much of Match Camera shows, in percent: 100 is all of it, 0 is the same as cameraMatch off.",
+        ),
+        (
             "negativeContrast",
             "Negative conversion contrast; 1 is neutral.",
         ),
@@ -481,7 +485,7 @@ pub(super) fn adjustments_schema() -> Value {
     );
     properties.insert(
         "cameraLensCorrectionVersion".to_string(),
-        json!({ "type": "integer", "enum": [0, 1, 2], "description": "Discrete lens-policy metadata. 0 or absent is Lensfun alone; 1 (edits from 2.6) also uses validated camera corrections; 2 (new edits) also uses the corrections stored in a DNG. Changing it on an existing edit changes its geometry. Not an amount control." }),
+        json!({ "type": "integer", "enum": [0, 1, 2, 3], "description": "Discrete lens-policy metadata. 0 or absent is Lensfun alone; 1 (edits from 2.6) also uses validated camera corrections; 2 (edits from 2.7 to 2.9) also uses the corrections stored in a DNG; 3 (new edits) also finds a lens whose name has its words in another order. Changing it on an existing edit changes its geometry. Not an amount control." }),
     );
     properties.insert(
         "lensBlurShape".to_string(),
@@ -632,7 +636,11 @@ fn guided_perspective_schema() -> Value {
         "properties": {
             "enabled": { "type": "boolean" },
             "lines": guide_lines_schema(0),
-            "autoCrop": { "type": "boolean" }
+            "autoCrop": { "type": "boolean" },
+            "strength": {
+                "type": "number", "minimum": 0, "maximum": 100, "default": 100,
+                "description": "Perspective Strength: how far converging lines are made parallel. 0 only straightens."
+            }
         }
     })
 }
@@ -1059,9 +1067,9 @@ pub(super) fn validate_adjustments_with_baseline(
                 "motionBlurLayer" => validate_string_enum(value, key, MOTION_BLUR_LAYERS)?,
                 "lensCorrectionMode" => validate_string_enum(value, key, &["auto", "manual"])?,
                 "cameraLensCorrectionVersion" => {
-                    if !matches!(value.as_u64(), Some(0..=2)) {
+                    if !matches!(value.as_u64(), Some(0..=3)) {
                         return Err(
-                            "cameraLensCorrectionVersion must be the integer 0, 1 or 2".into()
+                            "cameraLensCorrectionVersion must be the integer 0, 1, 2 or 3".into(),
                         );
                     }
                 }
@@ -1208,7 +1216,7 @@ fn validate_guided_perspective(value: &Value) -> Result<(), String> {
     validate_nested_keys(
         object,
         "guidedPerspective",
-        &["enabled", "lines", "autoCrop"],
+        &["enabled", "lines", "autoCrop", "strength"],
     )?;
     for key in ["enabled", "autoCrop"] {
         if let Some(value) = object.get(key)
@@ -1218,6 +1226,11 @@ fn validate_guided_perspective(value: &Value) -> Result<(), String> {
                 "adjustment guidedPerspective.{key} must be a boolean"
             ));
         }
+    }
+    if let Some(value) = object.get("strength")
+        && !value.as_f64().is_some_and(|v| (0.0..=100.0).contains(&v))
+    {
+        return Err("adjustment guidedPerspective.strength must be from 0 to 100".to_string());
     }
     if let Some(lines) = object.get("lines") {
         validate_guided_lines(lines, 0)?;
@@ -1531,6 +1544,7 @@ fn numeric_adjustment_range(key: &str) -> Option<(f64, f64)> {
         | "transformAspect"
         | "transformXOffset"
         | "transformYOffset" => Some((-100.0, 100.0)),
+        "cameraMatchAmount" => Some((0.0, 100.0)),
         "lensDistortionAmount" | "lensVignetteAmount" | "lensTcaAmount" => Some((0.0, 200.0)),
         "defringePurpleAmount" | "defringeGreenAmount" => Some((0.0, 20.0)),
         "defringePurpleHueLo"
@@ -1597,7 +1611,12 @@ pub(super) fn merge_adjustments(current: Value, changes: Value) -> Result<Value,
 /// Merges `changes` and checks the result. A stored edit that is already outside the schema
 /// (an imported sidecar, say) can still be changed.
 pub(super) fn merge_checked(current: &Value, changes: Value) -> Result<Value, String> {
-    let merged = merge_adjustments(current.clone(), changes)?;
+    let mut merged = merge_adjustments(current.clone(), changes)?;
+    if let Some(masks) = merged.get_mut("masks").and_then(Value::as_array_mut) {
+        masks
+            .iter_mut()
+            .for_each(crate::masks::rapidroom_range::complete);
+    }
     if let Err(error) = validate_adjustments_with_baseline(&merged, Some(current))
         && validate_adjustments_with_baseline(current, Some(current)).is_ok()
     {
@@ -1886,7 +1905,7 @@ mod tests {
         );
         assert_eq!(
             schema["properties"]["cameraLensCorrectionVersion"]["enum"],
-            json!([0, 1, 2])
+            json!([0, 1, 2, 3])
         );
         assert!(
             !crate::app::settings::all_available_adjustments()
@@ -1916,7 +1935,7 @@ mod tests {
                 &crate::app::settings::AppSettings::default(),
                 None,
             );
-            assert_eq!(metadata.adjustments["cameraLensCorrectionVersion"], 2);
+            assert_eq!(metadata.adjustments["cameraLensCorrectionVersion"], 3);
             let mut snapshot = json!({});
             for (key, value) in editor_schema["parameters"].as_object().unwrap() {
                 if !key.contains('.') {
@@ -1928,13 +1947,13 @@ mod tests {
                 .unwrap()
                 .extend(metadata.adjustments.as_object().unwrap().clone());
             validate_adjustments(&snapshot).unwrap();
-            for value in [json!(0), json!(1), json!(2)] {
+            for value in [json!(0), json!(1), json!(2), json!(3)] {
                 snapshot["cameraLensCorrectionVersion"] = value;
                 validate_adjustments(&snapshot).unwrap();
             }
             for value in [
                 json!(-1),
-                json!(3),
+                json!(4),
                 json!(0.5),
                 json!("1"),
                 json!(true),

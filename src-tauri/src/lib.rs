@@ -676,6 +676,10 @@ pub fn run() {
             full_warped_build_lock: Mutex::new(()),
             lazy_mask_source_cache: Mutex::new(None),
             lazy_mask_source_lock: Mutex::new(()),
+            plain_source_cache: Mutex::new(None),
+            plain_source_lock: Mutex::new(()),
+            unwarped_source_cache: Mutex::new(None),
+            unwarped_source_lock: Mutex::new(()),
             wgpu_presented_generation: AtomicUsize::new(usize::MAX),
             base_cache: Mutex::new(None),
             base_build_lock: Mutex::new(()),
@@ -788,6 +792,8 @@ pub fn run() {
             adjustments::white_balance_picker::sample_white_balance,
             adjustments::auto_straighten::calculate_auto_straighten,
             library::sidecars::apply_auto_straighten_to_paths,
+            retouch::rapidroom_dust_spots::find_dust_spots,
+            retouch::rapidroom_dust_spots::heal_dust_in_paths,
             masks::generation::generate_mask_overlay,
             masks::anchor::reanchor_sub_masks,
             masks::anchor::reanchor_relight_lights,
@@ -809,6 +815,7 @@ pub fn run() {
             library::folders::get_folder_children,
             library::folders::get_pinned_folder_trees,
             library::thumbnails::update_thumbnail_queue,
+            library::rapidroom_thumbnail_order::reorder_thumbnail_queue,
             library::folders::create_folder,
             library::folders::move_folder,
             library::folders::copy_folder,
@@ -856,7 +863,7 @@ pub fn run() {
             library::file_ops::import_files,
             library::import_index::check_already_imported,
             library::import_index::cancel_import_check,
-            library::import_index::list_card_photos,
+            library::rapidroom_card_files::list_card_photos,
             library::card_detect::list_cards,
             library::card_detect::set_card_detection,
             library::sidecars::create_virtual_copy,
@@ -1045,6 +1052,7 @@ pub fn run() {
                 tauri::RunEvent::ExitRequested { api, code, .. } => {
                     api.prevent_exit();
                     video::export::cancel_for_exit(app_handle);
+                    library::rapidroom_unfinished_copies::remove_all();
                     video::project_files::finish_writes();
                     metadata::xmp::flush_pending();
                     catalog::index::flush();
@@ -1063,6 +1071,7 @@ pub fn run() {
                 }
                 tauri::RunEvent::Exit => {
                     video::export::cancel_for_exit(app_handle);
+                    library::rapidroom_unfinished_copies::remove_all();
                     video::project_files::finish_writes();
                     metadata::xmp::flush_pending();
                     catalog::index::flush();

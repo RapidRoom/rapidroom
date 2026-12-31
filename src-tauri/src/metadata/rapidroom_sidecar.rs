@@ -385,6 +385,8 @@ fn remove_stale_temporary(path: &Path) -> bool {
         .and_then(|name| name.to_str())
         .is_some_and(is_temporary_name)
         && !file_ops::is_card_read_only_path(path)
+        // A running copy may already have the date of its photo.
+        && !crate::library::rapidroom_unfinished_copies::is_unfinished(path)
         && fs::symlink_metadata(path).is_ok_and(|meta| {
             let age = meta.modified().ok().and_then(|at| at.elapsed().ok());
             meta.is_file() && age.is_some_and(|age| age > TEMPORARY_LEFT_AFTER)
@@ -1184,6 +1186,17 @@ pub(crate) fn keep_old_lens_scale(document: &mut Value) {
             crate::metadata::sidecar::SIDECAR_VERSION.into(),
         );
     }
+}
+
+/// Whether the file still has the version from before the new lens framing.
+pub(crate) fn is_before_lens_scale(path: &Path) -> bool {
+    let document = fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    document.is_some_and(|document| {
+        let version = document["version"].as_u64().unwrap_or(0);
+        version < u64::from(crate::metadata::sidecar::SIDECAR_VERSION)
+    })
 }
 
 /// `metadata_to_update` for writers that change single fields of the stored JSON.

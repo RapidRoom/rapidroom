@@ -26,6 +26,19 @@ export const DEFAULT_IMPORT_OPTIONS: ImportOptions = {
 export interface CardPhoto {
   path: string;
   size: number;
+  kind: 'raw' | 'image' | 'video';
+}
+
+/** What an import leaves on the card. */
+export interface StaysOnCard {
+  proxies: number;
+  others: Array<{ name: string; count: number }>;
+  unreadable: string[];
+}
+
+export interface CardContents {
+  photos: CardPhoto[];
+  stays: StaysOnCard;
 }
 
 export interface ImportCheck {
@@ -76,6 +89,19 @@ export function deletePreset(presets: ImportPreset[], name: string): ImportPrese
 export function defaultSelection(photos: CardPhoto[], checks: ImportCheck[]): Set<string> {
   const imported = new Set(checks.filter((c) => c.archivedAs).map((c) => c.path));
   return new Set(photos.map((p) => p.path).filter((path) => !imported.has(path)));
+}
+
+export type CardFileKind = CardPhoto['kind'];
+
+export const CARD_FILE_KINDS: CardFileKind[] = ['raw', 'image', 'video'];
+
+/** What the pictures on the card are, for the file type buttons: `JPEG`, or `HEIF, JPEG`. */
+export function imageTypes(files: CardPhoto[]): string {
+  const names: Record<string, string> = { JPG: 'JPEG', HIF: 'HEIF', HEIC: 'HEIF', TIF: 'TIFF' };
+  const types = files
+    .filter((file) => file.kind === 'image')
+    .map((file) => file.path.slice(file.path.lastIndexOf('.') + 1).toUpperCase());
+  return [...new Set(types.map((type) => names[type] ?? type))].sort().join(', ');
 }
 
 /** A destination on the card itself would write to the card. */

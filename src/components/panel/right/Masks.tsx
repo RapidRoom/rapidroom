@@ -33,7 +33,7 @@ import { BACKGROUND_MASK_TYPE } from '../../../utils/rapidroom/backgroundMask';
 
 export interface MaskParameterConfig {
   defaultValue: number;
-  key: 'feather' | 'flow' | 'grow' | 'intensity' | 'pressure' | 'roundness' | 'tolerance';
+  key: 'feather' | 'flow' | 'grow' | 'intensity' | 'pressure' | 'roundness' | 'refine' | 'tolerance';
   max: number;
   min: number;
   multiplier?: number;

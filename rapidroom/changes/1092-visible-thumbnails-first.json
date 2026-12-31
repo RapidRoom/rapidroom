@@ -1,0 +1,13 @@
+{
+  "id": "1092-visible-thumbnails-first",
+  "title": "Network folders: the thumbnails of the photos on the screen come first",
+  "category": "performance",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The thumbnails of the photos on the screen no longer wait until the camera data of up to 250 other photos was read. On a network folder, reading the rest of the folder steps aside while thumbnails of photos on the screen are still missing, for at most a second per photo. Rows on the screen come before the rows prepared above and below them, and photos that were scrolled past leave the queue. They are asked for again when they come back. The order of edits, ratings, moves and undo is not touched."
+}

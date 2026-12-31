@@ -21,6 +21,7 @@ function denoiseExposurePolicies(paths: string[]) {
       baselineExposure: adjustments.baselineExposure,
       cameraExposureCompensation: adjustments.cameraExposureCompensation,
       cameraMatch: adjustments.cameraMatch,
+      cameraMatchAmount: adjustments.cameraMatchAmount,
       toneMapper: adjustments.toneMapper,
     },
   };
@@ -74,7 +75,14 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
     sidecarPending.current = false;
     chooseFolder.current = false;
     const { kind, settings, sourcePaths } = useUIStore.getState().mergeModalState;
-    updateMerge({ error: null, isProcessing: true, isUpdatingPreview: false, preview: null, progressMessage: null });
+    updateMerge({
+      error: null,
+      isProcessing: true,
+      isSaved: false,
+      isUpdatingPreview: false,
+      preview: null,
+      progressMessage: null,
+    });
     try {
       const preview: MergePreview = await invoke(Invokes.StartMerge, { kind, paths: sourcePaths, settings });
       if (request !== mergeRequest.current || !useUIStore.getState().mergeModalState.isOpen) return;
@@ -91,7 +99,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
       // New settings mean a new image, so there is no unfinished sidecar to complete.
       sidecarPending.current = false;
       const previousSettings = useUIStore.getState().mergeModalState.settings;
-      updateMerge({ isUpdatingPreview: true, settings });
+      updateMerge({ isSaved: false, isUpdatingPreview: true, settings });
       try {
         const preview: MergePreview = await invoke(Invokes.UpdateMergePreview, { settings });
         if (request !== mergeRequest.current) return;
@@ -118,6 +126,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
     const save = (destinationDir: string | null): Promise<string> =>
       invoke(Invokes.SaveMerge, { settings, destinationDir });
     try {
+      updateMerge({ isSaved: false, isSaving: true });
       let savedPath: string;
       if (sidecarPending.current) {
         savedPath = await save(null);
@@ -143,6 +152,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
       sidecarPending.current = false;
       chooseFolder.current = false;
       await stackMergedResult(savedPath, sourcePaths);
+      updateMerge({ isSaved: true });
       await refreshImageList();
       return savedPath;
     } catch (err) {
@@ -160,7 +170,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
       );
       return null;
     } finally {
-      updateMerge({ isCancellingSave: false, progressMessage: null });
+      updateMerge({ isCancellingSave: false, isSaving: false, progressMessage: null });
     }
   }, [refreshImageList, updateMerge]);
 
@@ -182,6 +192,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
         denoiseModalState: {
           ...state.denoiseModalState,
           isProcessing: true,
+          isSaved: false,
           jobId: null,
           error: null,
           previewBase64: null,
@@ -255,13 +266,22 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
     const { denoiseModalState } = useUIStore.getState();
     if (denoiseModalState.targetPaths.length === 0) throw new Error('No target path');
     if (denoiseModalState.jobId === null) throw new Error('No denoised image to save');
-    const savedPath = await invoke<string>(Invokes.SaveDenoisedImage, {
-      jobId: denoiseModalState.jobId,
-      originalPathStr: denoiseModalState.targetPaths[0],
-    });
-    await refreshImageList();
-    return savedPath;
-  }, [refreshImageList]);
+    const { jobId, targetPaths } = denoiseModalState;
+    // A dialog that has moved on to another job is not the one being saved.
+    const mark = (patch: { isSaving?: boolean; isSaved?: boolean }) =>
+      setUI((state) =>
+        state.denoiseModalState.jobId === jobId ? { denoiseModalState: { ...state.denoiseModalState, ...patch } } : {},
+      );
+    mark({ isSaving: true, isSaved: false });
+    try {
+      const savedPath = await invoke<string>(Invokes.SaveDenoisedImage, { jobId, originalPathStr: targetPaths[0] });
+      mark({ isSaved: true });
+      await refreshImageList();
+      return savedPath;
+    } finally {
+      mark({ isSaving: false });
+    }
+  }, [refreshImageList, setUI]);
 
   const handleSaveCollage = useCallback(
     async (base64Data: string, firstPath: string): Promise<string> => {

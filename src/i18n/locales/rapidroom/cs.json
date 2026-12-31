@@ -101,6 +101,9 @@
     },
     "effects": {
       "relightLimit": "Maximální počet světel pro přesvětlení: {{max}}."
+    },
+    "basic": {
+      "cameraMatchAmount": "Míra „Podle fotoaparátu“"
     }
   },
   "captureTime": {
@@ -149,7 +152,8 @@
     "editor": {
       "exportInstagram": "Exportovat pro Instagram",
       "importXmpAdjustments": "Importovat úpravy XMP",
-      "tagging": "Otagování"
+      "tagging": "Otagování",
+      "copyPicture": "Kopírovat obrázek"
     },
     "folders": {
       "importMatchingXmpSidecars": "Importovat úpravy XMP",
@@ -303,6 +307,22 @@
     "unmark": "Zrušit označení k odšumění"
   },
   "editor": {
+    "spots": {
+      "dust": "Prach",
+      "failed": "Prach se nepodařilo vyhledat: {{error}}",
+      "find": "Najít prach",
+      "findTooltip": "Hledá prach na snímači v hladkých plochách, jako je obloha, a pro každou skvrnu přidá opravu. Můžete je přesouvat, měnit a mazat jako vlastní.",
+      "healSelected": "Opravit ve vybraných fotkách",
+      "healSelectedTooltip": "Opraví tyto skvrny na stejném místě snímače v ostatních vybraných fotkách z tohoto fotoaparátu, ale jen tam, kde je prach vidět.",
+      "healedInOthers": "Opravené skvrny: {{spots}}, změněné fotky: {{photos}}.",
+      "noneFound": "Žádný prach nenalezen.",
+      "noneInOthers": "Žádná z těchto skvrn není v ostatních fotkách vidět.",
+      "otherCamera": "Beze změny, z jiného fotoaparátu: {{photos}}.",
+      "threshold": "Práh",
+      "tooOpen": "Prach je vidět až asi od f/5,6. Tato fotka má větší otvor clony nebo clonu neuvádí.",
+      "visualize": "Zobrazit skvrny",
+      "visualizeTooltip": "Zobrazí fotku černobíle, aby vynikl prach na snímači. Jde jen o zobrazení: fotka ani exporty se nezmění."
+    },
     "afPoints": "Body AF",
     "afPointsNone": "Žádné body AF nejsou zaznamenány",
     "affectedAreas": "Dotčené oblasti",
@@ -354,7 +374,8 @@
         "visible": "Viditelné",
         "invert": "Invertovat",
         "name": "Název",
-        "whiteBalanceRelative": "Relativní vyvážení bílé"
+        "whiteBalanceRelative": "Relativní vyvážení bílé",
+        "refine": "Upřesnit"
       },
       "object": {
         "select": "Vybrat",
@@ -375,6 +396,18 @@
       "settings": {
         "refineEdge": "Upřesnit okraj",
         "refineEdgeTooltip": "Přizpůsobí okraj celé masky hranám ve fotografii. 0 znamená vypnuto."
+      },
+      "range": {
+        "brightness": "Rozsah jasu",
+        "dark": "Tmavé",
+        "bright": "Světlé",
+        "brightnessHint": "Klikněte na tón ve fotce nebo přetáhněte meze. Vnější úchyty určují, jak měkce každá strana slábne. Shift+kliknutí přidá tón.",
+        "fadeInFrom": "Náběh od",
+        "fullFrom": "Plný účinek od",
+        "fullTo": "Plný účinek do",
+        "fadeOutTo": "Doznění do",
+        "colorHint": "Klikněte na barvu ve fotce. Shift+kliknutí přidá až 5 vzorků. Upřesnit určuje, jak daleko výběr sahá.",
+        "removeSample": "Odebrat vzorek {{number}}"
       }
     },
     "metadata": {
@@ -448,6 +481,9 @@
     },
     "toasts": {
       "embeddedPreview": "RapidRoom nedokázal dekódovat tento soubor RAW, takže vidíte a upravujete vložený náhled JPEG z fotoaparátu. Počítejte s nižší kvalitou a menší rezervou pro úpravy než u skutečného RAW."
+    },
+    "guided": {
+      "strength": "Síla perspektivy"
     }
   },
   "errorBoundary": {
@@ -461,6 +497,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "Bitová hloubka JPEG XL"
+    },
     "gpuLimit": {
       "cancel": "Zrušit",
       "continue": "Přesto exportovat",
@@ -596,6 +635,11 @@
     "keywordPhotosSkipped": "Fotky, které stále mají staré klíčové slovo „{{name}}“: {{photos}}. Nebylo možné je změnit, nebo jejich disk není připojen. Staré klíčové slovo si ponechává své nastavení. Připojte disk a pak staré klíčové slovo slučte s novým, nebo ho smažte.",
     "keywordUndoSkipped": "Fotky, které vrácení klíčového slova „{{name}}“ nezměnilo: {{photos}}. Nebylo možné je změnit, nebo jejich disk není připojen.",
     "aiTaggingFolderUnreadable": "AI štítkování nemohlo přečíst složku: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Má polohu"
+      }
+    },
     "thumbnailCacheFailed": "Náhledy nelze uložit: {{error}}",
     "settingsSaveFailed": "Nastavení nelze uložit: {{error}}",
     "changedCopiesStay": "Po zkopírování změněno, proto zůstává: {{names}}",
@@ -633,6 +677,12 @@
     "filters": {
       "flag": {
         "unflagged": "Bez vlajky"
+      },
+      "location": {
+        "any": "Všechny",
+        "title": "Poloha",
+        "with": "S polohou",
+        "without": "Bez polohy"
       },
       "sharpness": {
         "title": "Filtrovat podle ostrosti",
@@ -796,6 +846,7 @@
       "comparingValues": "Porovnávání s hodnotami nastavenými v RapidRoom…",
       "keepValues": "Ponechat hodnoty nastavené v RapidRoom",
       "keptNotSent": "Ponechané hodnoty se do Lightroomu odešlou, až je tady změníte.",
+      "relinkedNotSent": "Změny, které tady uděláte u fotek ve znovu propojených složkách, se do Lightroomu neodesílají.",
       "replacesValues": "Odlišné hodnoty v RapidRoom se nahradí. Tuto akci nelze vrátit zpět.",
       "startFromEditsTooltip": "Fotky, které ještě nebyly upraveny v RapidRoom, začnou z úprav z Lightroomu včetně oříznutí, narovnání, masek a profilu objektivu. Odstranění skvrn, masky AI a profily fotoaparátu se nepřenesou.",
       "useValues": "Použít hodnoty z {{app}}",
@@ -817,7 +868,8 @@
         "photosGone": "{{action}}: fotografie byly přesunuty nebo smazány",
         "stuck": "Teď nelze vrátit zpět: {{action}}",
         "skip": "Přeskočit tento krok",
-        "forget": "Vymazat kroky zpět"
+        "forget": "Vymazat kroky zpět",
+        "tooLate": "Vrácení zpět se neprovedlo, protože předchozí akce trvala příliš dlouho. Pokud ho stále chcete, stiskněte klávesu znovu."
       }
     },
     "renameSteps": {
@@ -831,7 +883,8 @@
       "rename_many": "Přejmenovat {{count}} fotky",
       "rename_one": "Přejmenovat {{count}} fotku",
       "rename_other": "Přejmenovat {{count}} fotek",
-      "taken": "Ponecháno beze změny, protože název je obsazený: {{names}}"
+      "taken": "Ponecháno beze změny, protože název je obsazený: {{names}}",
+      "stillRunning": "Ještě probíhá jiné přejmenování, přesun nebo mazání. Zkuste to znovu, až skončí"
     }
   },
   "lightroomWorkspace": {
@@ -878,9 +931,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Přesto zavřít (nedokončené soubory budou chybět)",
+      "denoiseUnsaved": "Odšuměná fotka ještě není uložená. Pokud teď aplikaci zavřete, ztratí se. Přesto zavřít?",
       "denoising": "Fotky se stále odšumují. Pokud teď aplikaci zavřete, nedokončené fotky budou chybět. Přesto zavřít?",
+      "denoisingOne": "Fotka se stále odšumuje. Pokud teď aplikaci zavřete, výsledek se ztratí. Přesto zavřít?",
       "exporting": "Export stále běží. Pokud teď aplikaci zavřete, nedokončené soubory budou chybět. Přesto zavřít?",
-      "title": "Soubory ještě nejsou hotové"
+      "importing": "Import stále běží. Pokud teď aplikaci zavřete, to, co ještě není naimportované, bude chybět. Přesto zavřít?",
+      "mergeUnsaved": "Sloučená fotka ještě není uložená. Pokud teď aplikaci zavřete, ztratí se. Přesto zavřít?",
+      "merging": "Sloučení stále běží. Pokud teď aplikaci zavřete, jeho výsledek se ztratí. Přesto zavřít?",
+      "title": "Soubory ještě nejsou hotové",
+      "transferring": "Soubory se stále kopírují nebo přesouvají. Pokud teď aplikaci zavřete, to, co není hotové, bude v cíli chybět. Přesto zavřít?"
     },
     "unsavedClose": {
       "closeAnyway": "Přesto zavřít (neuložené úpravy budou ztraceny)",
@@ -946,7 +1005,8 @@
       "titleSingle": "Odšumovat snímek"
     },
     "importSettings": {
-      "photosOnly": "Importuje pouze fotky. Videa se nekopírují ani neodstraňují."
+      "photosOnly": "Importuje pouze fotky. Videa se nekopírují ani neodstraňují.",
+      "ejectCard": "Po importu vysunout „{{card}}“"
     },
     "lensCorrection": {
       "sourceApplied": "Použito: {{source}}",
@@ -1073,7 +1133,7 @@
       "alreadyImported": "Importováno",
       "alreadyImportedTooltip": "Již importováno jako {{path}}",
       "card": "Z: {{path}}",
-      "checking": "Kontrola, které fotky už byly importovány… ({{current}}/{{total}})",
+      "checking": "Kontrola, co už bylo importováno… ({{current}}/{{total}})",
       "cardRemoved": "Karta byla vyjmuta: importováno {{imported}} z {{total}}",
       "destinationFull": "Cíl je plný: importováno {{imported}} z {{total}}",
       "destinationMissing": "Cílová složka zmizela: importováno {{imported}} z {{total}}",
@@ -1082,24 +1142,41 @@
       "deletePreset": "Smazat předvolbu",
       "destination": "Cíl",
       "destinationOnCard": "Tato složka je na kartě. Vyberte složku v počítači nebo na NAS.",
-      "empty": "Na této kartě nebyly nalezeny žádné fotky.",
+      "empty": "Na této kartě nebyly nalezeny žádné fotky ani videa.",
       "failed": "Import z karty se nezdařil: {{error}}",
       "importAction": "Importovat",
-      "importSelected": "Importovat vybrané fotky",
+      "importSelected": "Importovat vybrané",
       "inserted": "Vložena paměťová karta {{name}}",
       "listing": "Načítání karty…",
       "noDestination": "Vyberte cílovou složku",
       "noPreset": "Bez předvolby",
-      "photos": "Fotky",
+      "photos": "Fotky a videa",
       "preset": "Předvolba",
       "presetName": "Název nové předvolby",
       "presetSaved": "Předvolba {{name}} uložena",
       "savePreset": "Uložit jako předvolbu",
       "selectAll": "Vybrat vše",
-      "selectNew": "Pouze nové fotky",
-      "summary": "Na kartě: {{total}} · již importováno: {{imported}} · vybráno: {{selected}}",
+      "selectNew": "Pouze nové",
+      "video": "Video",
+      "summary": "Fotky: {{photos}} · videa: {{videos}} · již importováno: {{imported}} · vybráno: {{selected}}",
+      "stays": "Na kartě zůstane: {{items}}",
+      "staysProxies": "malé proxy kopie videí ({{proxies}})",
+      "staysUnreadable": "složky, které nešlo přečíst ({{folders}})",
       "title": "Import z karty",
-      "checkFailed": "Nepodařilo se zkontrolovat, které fotky už byly importovány ({{error}}). Jsou zaškrtnuty všechny fotky; fotka, která už v cíli pod stejným názvem je, se i tak přeskočí."
+      "checkFailed": "Nepodařilo se zkontrolovat, které fotky už byly importovány ({{error}}). Jsou zaškrtnuty všechny fotky; fotka, která už v cíli pod stejným názvem je, se i tak přeskočí.",
+      "eject": {
+        "done": "„{{card}}“ byla vysunuta. Můžete ji vyjmout.",
+        "busy": "„{{card}}“ se stále používá, proto nebyla vysunuta. Zavřete, co ji používá, a vysuňte ji ve správci souborů.",
+        "kept": {
+          "notAllImported": "„{{card}}“ nebyla vysunuta: neimportovaly se všechny fotky.",
+          "wroteToIt": "„{{card}}“ nebyla vysunuta: import na ni zapisoval.",
+          "otherImport": "„{{card}}“ nebyla vysunuta: běží jiný import.",
+          "changed": "„{{card}}“ nebyla vysunuta: jednotka se během importu změnila.",
+          "inUse": "„{{card}}“ nebylo vysunuto: ještě ho používá kopírování, přesun nebo export."
+        },
+        "failed": "„{{card}}“ se nepodařilo vysunout: {{error}}",
+        "driveInUse": "„{{card}}“ bylo odpojeno, ale jiná část stejného disku se stále používá. Před vytažením disk vysuňte ve správci souborů."
+      }
     },
     "duplicates": {
       "title": "Najít duplicitní soubory",
@@ -1309,7 +1386,8 @@
         "toggle_before_after": "Před / po",
         "open_develop": "Modul Vyvolání",
         "toggle_clipping": "Přepnout upozornění na oříznutí",
-        "open_library": "Modul Knihovna"
+        "open_library": "Modul Knihovna",
+        "copy_picture": "Kopírovat obrázek do schránky"
       }
     },
     "processing": {
@@ -1457,6 +1535,9 @@
     }
   },
   "ui": {
+    "slider": {
+      "auto": "Automaticky"
+    },
     "waveform": {
       "maskBadge": "Maska",
       "tooltips": {
@@ -1527,8 +1608,8 @@
   "masks": {
     "types": {
       "background": "Pozadí",
-      "liquify": "Zkapal\u00adnění",
-      "polygon": "Mnoho\u00adúhelník"
+      "liquify": "Zkapal­nění",
+      "polygon": "Mnoho­úhelník"
     }
   },
   "printProof": {
@@ -1576,5 +1657,11 @@
     "close": {
       "message": "Úpravy čekající na Immich: {{number}}. Zůstávají v tomto počítači a odešlou se, až RapidRoom příště poběží a Immich bude dostupný."
     }
+  },
+  "copyPicture": {
+    "working": "Kopírování obrázku…",
+    "done": "Obrázek zkopírován",
+    "failed": "Obrázek se nepodařilo zkopírovat: {{error}}",
+    "notActive": "RapidRoom nebyl aktivním oknem, takže obrázek nemusí být ve schránce. Zkopírujte ho znovu a zůstaňte tady, dokud se to nedokončí."
   }
 }

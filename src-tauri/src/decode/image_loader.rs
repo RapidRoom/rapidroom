@@ -12,6 +12,7 @@ use crate::decode::white_balance::WhiteBalance;
 
 use crate::library::file_ops::read_file_mapped;
 use crate::library::sidecars::parse_virtual_path;
+use crate::metadata::exif_processing::read_exif;
 use crate::metadata::sidecar;
 use crate::metadata::sidecar::ImageMetadata;
 use crate::render::adjustment_utils::{CAMERA_MATCH_KEY, base_look};
@@ -29,7 +30,7 @@ use crate::render::image_processing::{
 };
 use crate::render::options::resolve_render_options;
 use anyhow::{Context, Result, anyhow};
-use exif::{Reader as ExifReader, Tag};
+use exif::Tag;
 use glam::{DMat3, Mat3, Vec3};
 use image::{
     DynamicImage, GenericImageView, ImageBuffer, ImageDecoder, ImageReader, Luma, Rgb32FImage,
@@ -562,9 +563,7 @@ pub fn still_frame(source_path: &Path, settings: &AppSettings) -> Option<((u32, 
         .ok()?;
     reader.no_limits();
     let (width, height) = reader.into_dimensions().ok()?;
-    let exif = ExifReader::new()
-        .read_from_container(&mut Cursor::new(&bytes[..]))
-        .ok();
+    let exif = read_exif(&bytes);
     let orientation = exif_orientation(exif.as_ref()).unwrap_or(Orientation::Normal);
     let size = if crate::decode::develop::swaps_axes(orientation) {
         (height, width)
@@ -659,8 +658,7 @@ fn decode_with_orientation(
         return Ok(decode_container(heif.rgb, heif.color));
     }
 
-    let cursor = Cursor::new(bytes);
-    let mut reader = ImageReader::new(cursor.clone())
+    let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .context("Failed to guess image format")?;
 
@@ -680,9 +678,7 @@ fn decode_with_orientation(
     let image = DynamicImage::from_decoder(decoder).context("Failed to decode image")?;
     check_cancel()?;
 
-    let exif = ExifReader::new()
-        .read_from_container(&mut cursor.clone())
-        .ok();
+    let exif = read_exif(bytes);
     let oriented_image = match exif_orientation(exif.as_ref()) {
         Some(orientation) => apply_orientation(image, orientation),
         None => image,
@@ -807,9 +803,7 @@ pub fn decode_alpha(bytes: &[u8]) -> Option<ImageBuffer<Luma<f32>, Vec<f32>>> {
         return None;
     }
     let image = DynamicImage::from_decoder(decoder).ok()?;
-    let exif = ExifReader::new()
-        .read_from_container(&mut Cursor::new(bytes))
-        .ok();
+    let exif = read_exif(bytes);
     let image = match exif_orientation(exif.as_ref()) {
         Some(orientation) => apply_orientation(image, orientation),
         None => image,
@@ -915,9 +909,7 @@ fn read_gain_layer(bytes: &[u8]) -> Option<GainLayer> {
             .ok()?;
         let base_size = decoder.dimensions();
         let icc = decoder.icc_profile().ok().flatten();
-        let exif = ExifReader::new()
-            .read_from_container(&mut Cursor::new(bytes))
-            .ok();
+        let exif = read_exif(bytes);
         let profile = source_profile(icc, exif.as_ref());
         if profile
             .as_ref()

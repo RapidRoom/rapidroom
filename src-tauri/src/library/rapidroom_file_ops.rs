@@ -24,7 +24,7 @@ use crate::metadata::sidecar::lock_sidecars;
 #[cfg(target_os = "android")]
 use crate::platform::android::*;
 use anyhow::Result;
-use chrono::{DateTime, Local, Utc};
+use chrono::{DateTime, FixedOffset};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1262,7 +1262,7 @@ pub(crate) fn ensure_import_writable(
 /// specifiers) into a relative path below the destination. A format chrono
 /// rejects (a stray `%`) or one that would leave the destination (`..`, an
 /// absolute path) is an error for that file instead of a panic or an escape.
-fn date_subfolder<Tz: chrono::TimeZone>(
+pub(crate) fn date_subfolder<Tz: chrono::TimeZone>(
     format: &str,
     date: &DateTime<Tz>,
 ) -> Result<PathBuf, String>
@@ -1383,22 +1383,23 @@ pub(crate) fn resolve_import_destination(
     total_files: usize,
     destination_folder: &str,
     settings: &ImportSettings,
-) -> Result<(PathBuf, PathBuf, Option<DateTime<Utc>>), String> {
+) -> Result<(PathBuf, PathBuf, Option<DateTime<FixedOffset>>), String> {
     let (source_path, _source_sidecar) = parse_virtual_path(source_path_str);
     if !source_path.exists() {
         return Err(format!("Source file not found: {}", source_path_str));
     }
 
-    let capture = exif_processing::try_get_exif_creation_date(&source_path);
+    let capture = if crate::decode::formats::is_video_file(&source_path) {
+        crate::library::rapidroom_card_clips::clip_capture_time(&source_path)
+    } else {
+        exif_processing::try_get_exif_capture(&source_path)
+    };
     let file_date =
         capture.unwrap_or_else(|| exif_processing::get_creation_date_from_path(&source_path));
 
     let mut final_dest_folder = PathBuf::from(destination_folder);
     if settings.organize_by_date {
-        final_dest_folder.push(date_subfolder(
-            &settings.date_folder_format,
-            &file_date.with_timezone(&Local),
-        )?);
+        final_dest_folder.push(date_subfolder(&settings.date_folder_format, &file_date)?);
     }
 
     let new_stem = resolve_import_stem(
@@ -1426,7 +1427,7 @@ pub(crate) fn resolve_import_destination(
 pub(crate) fn import_to(
     source_path: &Path,
     dest_file_path: &Path,
-    capture: Option<DateTime<Utc>>,
+    capture: Option<DateTime<FixedOffset>>,
     settings: &ImportSettings,
     step: &mut ImportStep,
 ) -> Result<transfer::TransferOutcome, String> {
@@ -1487,7 +1488,7 @@ fn resolve_import_stem(
     source_path: &Path,
     sequence: usize,
     total: usize,
-    file_date: &DateTime<Utc>,
+    file_date: &DateTime<FixedOffset>,
 ) -> Result<String, String> {
     let rendered =
         generate_filename_from_template(template, source_path, sequence, total, file_date);
@@ -1515,7 +1516,7 @@ pub fn generate_filename_from_template(
     original_path: &std::path::Path,
     sequence: usize,
     total: usize,
-    file_date: &DateTime<Utc>,
+    file_date: &DateTime<FixedOffset>,
 ) -> String {
     let sidecar_path = crate::metadata::sidecar::get_primary_sidecar_path(original_path);
     generate_filename_for_sidecar(
@@ -1535,7 +1536,7 @@ pub fn generate_filename_for_sidecar(
     sidecar_path: &std::path::Path,
     sequence: usize,
     total: usize,
-    file_date: &DateTime<Utc>,
+    file_date: &DateTime<FixedOffset>,
 ) -> String {
     let facts = crate::library::file_naming::PhotoFacts::of_sidecar(original_path, sidecar_path);
     crate::library::file_naming::render_lenient(
@@ -3383,9 +3384,7 @@ mod associated_xmp_sidecar_tests {
         )
         .unwrap();
         // Camera clock in UTC+2: the file time must be the same instant, not 10:00 UTC.
-        let capture = DateTime::parse_from_rfc3339("2026-05-01T10:00:00+02:00")
-            .unwrap()
-            .with_timezone(&Utc);
+        let capture = DateTime::parse_from_rfc3339("2026-05-01T10:00:00+02:00").unwrap();
         let dest = dir.path().join("archive/2026/05-01/DSC00001.ARW");
 
         let outcome = import_to(
@@ -3403,7 +3402,7 @@ mod associated_xmp_sidecar_tests {
         .unwrap();
 
         assert!(matches!(outcome, transfer::TransferOutcome::Copied { .. }));
-        let mtime: DateTime<Utc> = fs::metadata(&dest).unwrap().modified().unwrap().into();
+        let mtime: DateTime<chrono::Utc> = fs::metadata(&dest).unwrap().modified().unwrap().into();
         assert_eq!(mtime, capture);
         assert_eq!(fs::read(&photo).unwrap().len(), 100_000, "source kept");
         let checks = crate::library::import_index::check_already_imported_in(

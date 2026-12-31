@@ -40,7 +40,8 @@
     "basic": {
       "mappers": {
         "basic": "Standard"
-      }
+      },
+      "cameraMatchAmount": "Styrka för ”Som kameran”"
     },
     "color": {
       "grading": {
@@ -144,7 +145,8 @@
     "editor": {
       "exportInstagram": "Exportera för Instagram",
       "importXmpAdjustments": "Importera XMP-justeringar",
-      "tagging": "Taggning"
+      "tagging": "Taggning",
+      "copyPicture": "Kopiera bilden"
     },
     "folders": {
       "importMatchingXmpSidecars": "Importera XMP-justeringar",
@@ -295,6 +297,22 @@
     "unmark": "Ta bort märkning för brusreducering"
   },
   "editor": {
+    "spots": {
+      "dust": "Damm",
+      "failed": "Det gick inte att söka efter damm: {{error}}",
+      "find": "Hitta damm",
+      "findTooltip": "Söker efter sensordamm i jämna ytor som himmel och lägger till en lagning för varje fläck. Flytta, ändra storlek på eller ta bort dem som dina egna.",
+      "healSelected": "Laga i valda foton",
+      "healSelectedTooltip": "Lagar fläckarna på samma plats på sensorn i de andra valda fotona från den här kameran, men bara där damm syns.",
+      "healedInOthers": "Lagade fläckar: {{spots}}, ändrade foton: {{photos}}.",
+      "noneFound": "Inget damm hittades.",
+      "noneInOthers": "Ingen av fläckarna syns i de andra fotona.",
+      "otherCamera": "Lämnade orörda, från en annan kamera: {{photos}}.",
+      "threshold": "Tröskelvärde",
+      "tooOpen": "Damm syns först från omkring f/5,6. Det här fotot har större bländaröppning eller saknar bländaruppgift.",
+      "visualize": "Visualisera fläckar",
+      "visualizeTooltip": "Visar fotot i svartvitt så att sensordamm syns tydligt. Bara en vy: fotot och exporter ändras inte."
+    },
     "adjustments": {
       "sections": {
         "basic": "Bas"
@@ -352,7 +370,8 @@
         "visible": "Synlig",
         "invert": "Invertera",
         "name": "Namn",
-        "whiteBalanceRelative": "Relativ vitbalans"
+        "whiteBalanceRelative": "Relativ vitbalans",
+        "refine": "Förfina"
       },
       "object": {
         "select": "Markera",
@@ -375,6 +394,18 @@
         "maskPropertiesTitle": "Maskval",
         "refineEdge": "Förfina kant",
         "refineEdgeTooltip": "Anpassar hela maskens kant till kanterna i fotot. 0 är av."
+      },
+      "range": {
+        "brightness": "Ljusstyrkeområde",
+        "dark": "Mörkt",
+        "bright": "Ljust",
+        "brightnessHint": "Klicka på en ton i bilden eller dra i gränserna. De yttre handtagen bestämmer hur mjukt varje sida tonas ut. Skift+klick lägger till en ton.",
+        "fadeInFrom": "Tona in från",
+        "fullFrom": "Full effekt från",
+        "fullTo": "Full effekt till",
+        "fadeOutTo": "Tona ut till",
+        "colorHint": "Klicka på en färg i bilden. Skift+klick lägger till upp till 5 prover. Förfina bestämmer hur långt markeringen når.",
+        "removeSample": "Ta bort prov {{number}}"
       }
     },
     "metadata": {
@@ -439,6 +470,9 @@
     "pasteSkippedLoading": "Inget klistrades in i fotot som fortfarande öppnas. Klistra in igen när det har lästs in.",
     "toasts": {
       "embeddedPreview": "RapidRoom kunde inte avkoda den här RAW-filen, så du ser och redigerar kamerans inbäddade JPEG-förhandsvisning. Räkna med lägre kvalitet och mindre redigeringsmarginal än med en riktig RAW-bild."
+    },
+    "guided": {
+      "strength": "Perspektivstyrka"
     }
   },
   "errorBoundary": {
@@ -452,6 +486,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "Bitdjup för JPEG XL"
+    },
     "gpuLimit": {
       "cancel": "Avbryt",
       "continue": "Exportera ändå",
@@ -579,6 +616,11 @@
     "keywordPhotosSkipped": "Foton som fortfarande har det gamla nyckelordet ”{{name}}”: {{photos}}. De kunde inte ändras, eller så är deras enhet inte ansluten. Det gamla nyckelordet behåller sina inställningar. Anslut enheten och slå sedan ihop det gamla nyckelordet med det nya, eller radera det.",
     "keywordUndoSkipped": "Foton som inte ändrades när åtgärden för nyckelordet ”{{name}}” ångrades: {{photos}}. De kunde inte ändras, eller så är deras enhet inte ansluten.",
     "aiTaggingFolderUnreadable": "AI-taggningen kunde inte läsa en mapp: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Har position"
+      }
+    },
     "thumbnailCacheFailed": "Miniatyrerna kan inte sparas: {{error}}",
     "settingsSaveFailed": "Inställningarna kan inte sparas: {{error}}",
     "changedCopiesStay": "Ändrades efter kopieringen och blir därför kvar: {{names}}",
@@ -616,6 +658,12 @@
     "filters": {
       "flag": {
         "unflagged": "Utan flagga"
+      },
+      "location": {
+        "any": "Alla",
+        "title": "Position",
+        "with": "Med position",
+        "without": "Utan position"
       },
       "rating": {
         "fourOnly": "Endast 4",
@@ -753,6 +801,7 @@
       "comparingValues": "Jämför med värdena i RapidRoom…",
       "keepValues": "Behåll värdena som angetts i RapidRoom",
       "keptNotSent": "Värden som behålls skickas inte till Lightroom förrän du ändrar dem här.",
+      "relinkedNotSent": "Ändringar som du gör här i foton i omlänkade mappar skickas inte till Lightroom.",
       "replacesValues": "De avvikande värdena i RapidRoom ersätts. Detta kan inte ångras.",
       "startFromEditsTooltip": "Foton som ännu inte redigerats i RapidRoom utgår från sina redigeringar i Lightroom, inklusive beskärning, uträtning, masker och objektivprofil. Fläckborttagning, AI-masker och kameraprofiler följer inte med.",
       "useValues": "Använd värdena från {{app}}",
@@ -773,7 +822,8 @@
         "photosGone": "{{action}}: fotona har flyttats eller tagits bort",
         "stuck": "Kan inte ångras just nu: {{action}}",
         "skip": "Hoppa över steget",
-        "forget": "Rensa ångra-steg"
+        "forget": "Rensa ångra-steg",
+        "tooLate": "Ångra utfördes inte eftersom åtgärden före tog för lång tid. Tryck på tangenten igen om du fortfarande vill ångra."
       }
     },
     "duplicates": {
@@ -786,7 +836,8 @@
       "moveByDate_other": "Flytta {{count}} foton till deras datummappar",
       "rename_one": "Byt namn på {{count}} foto",
       "rename_other": "Byt namn på {{count}} foton",
-      "taken": "Lämnas som det är, eftersom namnet är upptaget: {{names}}"
+      "taken": "Lämnas som det är, eftersom namnet är upptaget: {{names}}",
+      "stillRunning": "Ett annat namnbyte, en flytt eller en borttagning pågår fortfarande. Försök igen när det är klart"
     }
   },
   "lightroomWorkspace": {
@@ -833,9 +884,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Stäng ändå (ofärdiga filer kommer att saknas)",
+      "denoiseUnsaved": "Det brusreducerade fotot är inte sparat än. Det går förlorat om du stänger nu. Stänga ändå?",
       "denoising": "Bruset i bilderna reduceras fortfarande. Bilder som inte är klara kommer att saknas om du stänger nu. Stänga ändå?",
+      "denoisingOne": "Bruset i ett foto reduceras fortfarande. Resultatet går förlorat om du stänger nu. Stänga ändå?",
       "exporting": "En export pågår fortfarande. Filer som inte är klara kommer att saknas om du stänger nu. Stänga ändå?",
-      "title": "Filer är inte klara än"
+      "importing": "En import pågår fortfarande. Det som inte är importerat än kommer att saknas om du stänger nu. Stänga ändå?",
+      "mergeUnsaved": "Det sammanfogade fotot är inte sparat än. Det går förlorat om du stänger nu. Stänga ändå?",
+      "merging": "En sammanfogning pågår fortfarande. Resultatet går förlorat om du stänger nu. Stänga ändå?",
+      "title": "Filer är inte klara än",
+      "transferring": "Filer kopieras eller flyttas fortfarande. Det som inte är klart kommer att saknas på målplatsen om du stänger nu. Stänga ändå?"
     },
     "unsavedClose": {
       "closeAnyway": "Stäng ändå (osparade redigeringar går förlorade)",
@@ -902,7 +959,8 @@
     },
     "importSettings": {
       "notUniqueWarning": "Utan {original_filename}, {original_filename_number} eller {sequence} kan filer få samma namn. Namn som krockar får ett unikt nummer som suffix.",
-      "photosOnly": "Importerar endast foton. Videor varken kopieras eller tas bort."
+      "photosOnly": "Importerar endast foton. Videor varken kopieras eller tas bort.",
+      "ejectCard": "Mata ut ”{{card}}” efter importen"
     },
     "lensCorrection": {
       "sourceApplied": "Tillämpad: {{source}}",
@@ -1022,7 +1080,7 @@
       "alreadyImported": "Importerat",
       "alreadyImportedTooltip": "Redan importerat som {{path}}",
       "card": "Från {{path}}",
-      "checking": "Kontrollerar vilka foton som redan har importerats… ({{current}}/{{total}})",
+      "checking": "Kontrollerar vad som redan har importerats… ({{current}}/{{total}})",
       "cardRemoved": "Kortet togs ut: {{imported}} av {{total}} importerade",
       "destinationFull": "Målet är fullt: {{imported}} av {{total}} importerade",
       "destinationMissing": "Målmappen är borta: {{imported}} av {{total}} importerade",
@@ -1031,24 +1089,41 @@
       "deletePreset": "Radera förinställning",
       "destination": "Mål",
       "destinationOnCard": "Den här mappen ligger på kortet. Välj en mapp på datorn eller NAS:en.",
-      "empty": "Inga foton hittades på det här kortet.",
+      "empty": "Inga foton eller videor hittades på det här kortet.",
       "failed": "Kunde inte importera från kortet: {{error}}",
       "importAction": "Importera",
-      "importSelected": "Importera markerade foton",
+      "importSelected": "Importera markerade",
       "inserted": "Minneskortet {{name}} sattes i",
       "listing": "Läser kortet…",
       "noDestination": "Välj en målmapp",
       "noPreset": "Ingen förinställning",
-      "photos": "Foton",
+      "photos": "Foton och videor",
       "preset": "Förinställning",
       "presetName": "Namn på ny förinställning",
       "presetSaved": "Förinställningen {{name}} sparades",
       "savePreset": "Spara som förinställning",
       "selectAll": "Markera alla",
-      "selectNew": "Endast nya foton",
-      "summary": "På kortet: {{total}} · redan importerade: {{imported}} · markerade: {{selected}}",
+      "selectNew": "Endast nya",
+      "video": "Video",
+      "summary": "Foton: {{photos}} · videor: {{videos}} · redan importerade: {{imported}} · markerade: {{selected}}",
+      "stays": "Blir kvar på kortet: {{items}}",
+      "staysProxies": "små proxykopior av videorna ({{proxies}})",
+      "staysUnreadable": "mappar som inte kunde läsas ({{folders}})",
       "title": "Importera från kort",
-      "checkFailed": "Det gick inte att kontrollera vilka foton som redan har importerats ({{error}}). Alla foton är förbockade; ett foto som redan finns i målet under samma namn hoppas ändå över."
+      "checkFailed": "Det gick inte att kontrollera vilka foton som redan har importerats ({{error}}). Alla foton är förbockade; ett foto som redan finns i målet under samma namn hoppas ändå över.",
+      "eject": {
+        "done": "”{{card}}” har matats ut. Du kan ta ur den.",
+        "busy": "”{{card}}” används fortfarande och matades inte ut. Stäng det som använder den och mata ut den i filhanteraren.",
+        "kept": {
+          "notAllImported": "”{{card}}” matades inte ut: alla foton importerades inte.",
+          "wroteToIt": "”{{card}}” matades inte ut: importen skrev till den.",
+          "otherImport": "”{{card}}” matades inte ut: en annan import pågår.",
+          "changed": "”{{card}}” matades inte ut: enheten byttes under importen.",
+          "inUse": "”{{card}}” matades inte ut: en kopiering, flytt eller export använder den fortfarande."
+        },
+        "failed": "Det gick inte att mata ut ”{{card}}”: {{error}}",
+        "driveInUse": "”{{card}}” avmonterades, men en annan del av samma enhet används fortfarande. Mata ut enheten i filhanteraren innan du kopplar ur den."
+      }
     },
     "duplicates": {
       "title": "Hitta dubblettfiler",
@@ -1254,7 +1329,8 @@
         "toggle_before_after": "Före/efter",
         "open_develop": "Modulen Framkalla",
         "toggle_clipping": "Växla klippningsvarningar",
-        "open_library": "Modulen Bibliotek"
+        "open_library": "Modulen Bibliotek",
+        "copy_picture": "Kopiera bilden till urklipp"
       }
     },
     "processing": {
@@ -1378,7 +1454,7 @@
         "jumpCut": "Hoppklipp"
       },
       "types": {
-        "adjustment": "Juste\u00adrings\u00adlager"
+        "adjustment": "Juste­rings­lager"
       }
     },
     "timelapse": {
@@ -1390,14 +1466,17 @@
       "message": "Videoredigering kräver {{setting}}. Aktivera det under {{settings}} › {{category}} och starta om RapidRoom."
     },
     "timeline": {
-      "adjustmentLayer": "Juste\u00adrings\u00adlager",
+      "adjustmentLayer": "Juste­rings­lager",
       "main": "V1"
     },
     "transitions": {
-      "zoomBlur": "Zoom\u00adoskärpa"
+      "zoomBlur": "Zoom­oskärpa"
     }
   },
   "ui": {
+    "slider": {
+      "auto": "Automatiskt"
+    },
     "waveform": {
       "maskBadge": "Mask",
       "tooltips": {
@@ -1461,7 +1540,7 @@
     "types": {
       "background": "Bakgrund",
       "polygon": "Polygon",
-      "quickEraser": "Snabb\u00adsudd",
+      "quickEraser": "Snabb­sudd",
       "retouch": "Retusch"
     }
   },
@@ -1503,5 +1582,11 @@
     "close": {
       "message": "Redigeringar som väntar på Immich: {{number}}. De sparas på den här datorn och skickas nästa gång RapidRoom körs och Immich går att nå."
     }
+  },
+  "copyPicture": {
+    "working": "Kopierar bilden…",
+    "done": "Bilden kopierad",
+    "failed": "Det gick inte att kopiera bilden: {{error}}",
+    "notActive": "RapidRoom var inte det aktiva fönstret, så bilden kanske inte ligger i urklipp. Kopiera den igen och stanna här tills det är klart."
   }
 }

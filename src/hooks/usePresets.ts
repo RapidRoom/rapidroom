@@ -296,10 +296,10 @@ export function usePresets(currentAdjustments: Adjustments) {
     }
 
     // Configuring metadata or type must retain explicit flags and legacy omissions.
-    for (const key of ['baselineExposure', 'cameraExposureCompensation', 'cameraMatch'] as const) {
+    for (const key of ['baselineExposure', 'cameraExposureCompensation', 'cameraMatch', 'cameraMatchAmount'] as const) {
       const value = existingPreset.adjustments[key];
       if (value === undefined) delete newAdjustments[key];
-      else newAdjustments[key] = value;
+      else Object.assign(newAdjustments, { [key]: value });
     }
 
     if (!includeMasks) {
@@ -311,7 +311,7 @@ export function usePresets(currentAdjustments: Adjustments) {
     if (!Object.prototype.hasOwnProperty.call(newAdjustments, 'lensCorrectionMode'))
       delete newAdjustments.cameraLensCorrectionVersion;
     // Saved presets have their own policy provenance, including legacy omission.
-    for (const key of ['baselineExposure', 'cameraExposureCompensation', 'cameraMatch']) {
+    for (const key of ['baselineExposure', 'cameraExposureCompensation', 'cameraMatch', 'cameraMatchAmount']) {
       if (Object.prototype.hasOwnProperty.call(existingPreset.adjustments, key)) {
         newAdjustments[key] = existingPreset.adjustments[key];
       } else {

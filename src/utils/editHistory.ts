@@ -51,6 +51,7 @@ const KEY_NAMES: Record<string, string> = {
   colorCalibration: 'Color Calibration',
   toneMapper: 'Tone Mapper',
   cameraMatch: 'Match Camera',
+  cameraMatchAmount: 'Match Camera Amount',
   showClipping: 'Show Clipping',
   activeTools: 'Tool Visibility',
   flareAmount: 'Flare Amount',

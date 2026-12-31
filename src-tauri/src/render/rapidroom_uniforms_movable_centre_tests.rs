@@ -10,6 +10,7 @@ fn global(value: &serde_json::Value) -> GlobalAdjustments {
             agx: false,
             exposure: 0.0,
             camera_match: None,
+            camera_amount: 1.0,
         },
         RenderOptions::default(),
         1.0,

@@ -176,7 +176,7 @@ mod tests {
             library.path("a.ARW?vc=abc123"),
             library.path("b.ARW"),
         ];
-        let exif = exif_for_paths(&paths, false, false);
+        let exif = exif_for_paths(&paths, false, false, false);
         assert_eq!(exif[&paths[0]]["Model"], "ILCE-7CM2");
         assert_eq!(exif[&paths[1]]["Model"], "ILCE-7CM2");
         assert!(!exif.contains_key(&paths[2]));

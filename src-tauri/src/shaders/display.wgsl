@@ -219,6 +219,30 @@ fn map_blur(texel: vec2<f32>, footprint: f32) -> f32 {
     return code / 32.0;
 }
 
+fn spots_average(center: vec2<f32>, radius: f32, taps: i32) -> f32 {
+    let half_texel = vec2<f32>(0.5);
+    var sum = 0.0;
+    for (var i = 0; i < taps; i++) {
+        let angle = 2.3999632 * f32(i);
+        let offset = radius * sqrt((f32(i) + 0.5) / f32(taps)) * vec2<f32>(cos(angle), sin(angle));
+        let at = clamp(center + offset, half_texel, transform.image_size - half_texel);
+        sum += peak_luma(textureSampleLevel(tex, samp, at / transform.texture_size, 0.0).rgb);
+    }
+    return sum / f32(taps);
+}
+
+// "Visualize Spots": white where the photo differs from its surroundings by more than the limit.
+// The radii follow the photo's size, as in src/utils/rapidroom/spotsView.ts.
+fn spots_shade(uv: vec2<f32>, limit: f32) -> f32 {
+    let long_edge = max(transform.image_size.x, transform.image_size.y);
+    let footprint = transform.image_size / transform.rect.zw;
+    let small = max(max(long_edge * 0.0008, 0.75), 0.5 * max(footprint.x, footprint.y));
+    let center = uv * transform.image_size;
+    let around = spots_average(center, long_edge * 0.006, 40);
+    let step = abs(spots_average(center, small, 12) - around) / (0.3 + 0.7 * around);
+    return smoothstep(0.75, 1.25, step / limit);
+}
+
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let map_at = map_texel(in.uv);
@@ -235,6 +259,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         return present(sample_layer(original_tex, uv, transform.original_size, transform.original_size));
     }
     let sampled = sample_layer(tex, uv, transform.image_size, transform.texture_size);
+    if (transform.clipping.x > 2.5) {
+        return present(vec4<f32>(vec3<f32>(spots_shade(uv, transform.clipping.w)), 1.0));
+    }
     if (transform.clipping.x > 0.5) {
         let straight = sampled.rgb / max(sampled.a, 0.000001);
         var thresholded: vec3<f32>;

@@ -36,15 +36,9 @@ fn raw_offsets_cover_rollovers_fractional_zones_and_invalid_fallbacks() {
         ("2026:01:01 00:15:00", "+05:45", "2025-12-31T18:30:00Z"),
         ("2026:01:01 00:00:00", "Z", "2026-01-01T00:00:00Z"),
     ] {
-        let actual = parse_raw_creation_date(Some(date), [Some(offset), None]);
-        assert_eq!(
-            actual,
-            Some(
-                DateTime::parse_from_rfc3339(expected)
-                    .unwrap()
-                    .with_timezone(&Utc)
-            )
-        );
+        let actual = parse_raw_creation_date(Some(date), [Some(offset), None]).unwrap();
+        assert_eq!(actual, DateTime::parse_from_rfc3339(expected).unwrap());
+        assert_eq!(Some(actual.naive_local()), parse_creation_datetime(date));
     }
     for bad in ["+24:00", "-10:60", "9:00", "no zone", "+é:00"] {
         assert!(parse_capture_offset(bad).is_none());
@@ -55,7 +49,7 @@ fn raw_offsets_cover_rollovers_fractional_zones_and_invalid_fallbacks() {
     );
     assert_eq!(
         parse_raw_creation_date(Some(date), [Some("invalid"), None]),
-        Some(legacy)
+        Some(legacy.fixed_offset())
     );
     assert_eq!(
         parse_raw_creation_date(Some(date), [Some("invalid"), Some("-10:00")]),

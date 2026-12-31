@@ -55,6 +55,8 @@ const VALUE_PATHS: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^activeParametricSettings\.(\w+)$/, (m) => `parametricCurve.<channel>.${m[1]}`],
   [/^exposureValue$/, () => 'exposure'],
   [/^displayRotation$/, () => 'rotation'],
+  // Optional inside `guidedPerspective`; described with its lines.
+  [/^adjustments\.guidedPerspective\?\.strength$/, () => 'guidedPerspective.strength'],
   [/^lutIntensity$/, () => 'lutIntensity'],
   [/^filterHue$/, () => 'monochromeFilterHue'],
   [/^filterStrength$/, () => 'monochromeFilterStrength'],

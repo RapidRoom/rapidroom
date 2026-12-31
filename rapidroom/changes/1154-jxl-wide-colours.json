@@ -1,0 +1,14 @@
+{
+  "id": "jxl-lossy-wide-gamut-colours",
+  "title": "Lossy JPEG XL in a wide colour space keeps the photo's colours",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "highlight": "JPEG XL exports below quality 100 in Display P3, Adobe RGB, ProPhoto RGB or Rec.2020 no longer come out with wrong, mostly too strong colours.",
+  "notes": "The 8 bit export converted the colours twice (#1154). sRGB, quality 100 and HDR files are unchanged. Files exported before keep their colours until they are exported again."
+}

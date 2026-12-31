@@ -3,7 +3,7 @@ use half::f16;
 use image::{DynamicImage, Rgb, Rgb32FImage};
 use std::sync::Arc;
 
-fn gpu() -> GpuContext {
+pub(crate) fn gpu() -> GpuContext {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: wgpu::PowerPreference::HighPerformance,

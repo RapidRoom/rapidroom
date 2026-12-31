@@ -517,6 +517,9 @@ pub async fn video_export(
     let handle = app_handle.clone();
     let result = blocking(move || -> Result<String, ExportFailure> {
         let busy = crate::video::busy();
+        let media = request.project.media.iter().map(|media| &media.path);
+        let _card_use =
+            crate::library::rapidroom_eject::CardUse::hold(media.chain([&request.output_path]));
         let output = std::path::absolute(&request.output_path).map_err(|e| e.to_string())?;
         ensure_video_export_writable(&output, request.keep_folder.as_deref())?;
         let upload = VideoUpload::prepare(

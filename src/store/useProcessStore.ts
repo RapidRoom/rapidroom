@@ -75,6 +75,8 @@ export interface Job {
   kind: JobKind;
   status: JobStatus;
   progress: Progress;
+  /** How much of the files is done, for a job that counts files in `progress`. */
+  bytes?: Progress;
   detail: string | null;
   stage?: string;
   error: string | null;
@@ -86,7 +88,7 @@ export interface Job {
 }
 
 export type JobUpdate = Partial<
-  Pick<Job, 'status' | 'progress' | 'detail' | 'stage' | 'error' | 'skipped' | 'libraryJobId'>
+  Pick<Job, 'status' | 'progress' | 'bytes' | 'detail' | 'stage' | 'error' | 'skipped' | 'libraryJobId'>
 >;
 
 export const isJobActive = (status: JobStatus) =>
@@ -96,13 +98,17 @@ export const isTransferJob = (kind: JobKind) => kind === JobKind.ImmichDownload 
 
 const RATE_WINDOW_MS = 3000;
 
-const sampleTransfer = (job: Job, progress: Progress, now: number): TransferRate => {
-  const previous = job.transfer;
-  if (!previous || job.progress.current === undefined || progress.current === undefined) {
+const sampleTransfer = (
+  previous: TransferRate | undefined,
+  before: Progress | undefined,
+  progress: Progress,
+  now: number,
+): TransferRate => {
+  if (!previous || before?.current === undefined || progress.current === undefined) {
     return { since: now, at: now, bytesPerSecond: null };
   }
   const elapsed = Math.max(1, now - previous.at);
-  const sample = ((progress.current - job.progress.current) * 1000) / elapsed;
+  const sample = ((progress.current - before.current) * 1000) / elapsed;
   const weight = Math.max(1 - Math.exp(-elapsed / RATE_WINDOW_MS), elapsed / Math.max(elapsed, now - previous.since));
   const bytesPerSecond =
     previous.bytesPerSecond === null ? sample : previous.bytesPerSecond + (sample - previous.bytesPerSecond) * weight;
@@ -215,6 +221,7 @@ const syncStatusJob = (
   const update = {
     status: jobStatus,
     progress: progress ?? { current: 0, total: 0 },
+    bytes: 'bytes' in state ? state.bytes : undefined,
     error: errorMessage || null,
     detail: destination ?? null,
     skipped: 'skippedCount' in state ? state.skippedCount : undefined,
@@ -392,7 +399,11 @@ export const useProcessStore = create<ProcessState>((set, get) => ({
       if (!job) return {};
 
       const next = { ...job, ...update };
-      if (update.progress && isTransferJob(job.kind)) next.transfer = sampleTransfer(job, update.progress, Date.now());
+      const [before, after] = isTransferJob(job.kind) ? [job.progress, update.progress] : [job.bytes, update.bytes];
+      // A new file name or status comes with the same byte count again; that is no sample.
+      if (after && (after !== before || !job.transfer)) {
+        next.transfer = sampleTransfer(job.transfer, before, after, Date.now());
+      }
       if (next.status === JobStatus.Success) {
         next.progress = { ...next.progress, current: next.progress.total };
       }

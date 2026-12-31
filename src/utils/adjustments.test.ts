@@ -4,6 +4,7 @@ import {
   INITIAL_MASK_ADJUSTMENTS,
   INITIAL_MASK_CONTAINER,
   COPYABLE_ADJUSTMENT_KEYS,
+  copyableAdjustments,
   PasteMode,
   createEditorAdjustmentsSelector,
   normalizeLoadedAdjustments,
@@ -245,5 +246,30 @@ describe('pastePatch with curves', () => {
     const patch = pastePatch(INITIAL_ADJUSTMENTS, INITIAL_ADJUSTMENTS);
     expect(Object.keys(patch)).not.toContain('curves');
     expect(Object.keys(patch)).not.toContain('curveMode');
+  });
+});
+
+describe('Perspective Strength', () => {
+  it('survives loading, and an edit from before it gets no new key', () => {
+    const guided = { enabled: true, lines: [], autoCrop: true };
+    expect(normalize({ guidedPerspective: { ...guided, strength: 40 } }).guidedPerspective.strength).toBe(40);
+    expect(normalize({ guidedPerspective: guided }).guidedPerspective).not.toHaveProperty('strength');
+  });
+});
+
+describe('Match Camera Amount', () => {
+  it('is all of it for an edit without the value', () => {
+    expect(normalizeLoadedAdjustments({ cameraMatch: true } as Adjustments).cameraMatchAmount).toBe(100);
+    expect(
+      normalizeLoadedAdjustments({ cameraMatch: true, cameraMatchAmount: 40 } as Adjustments).cameraMatchAmount,
+    ).toBe(40);
+  });
+
+  it('goes with Match Camera in copy and paste, and not to a picture that is not raw', () => {
+    const source = { ...INITIAL_ADJUSTMENTS, cameraMatch: true, cameraMatchAmount: 40 };
+    expect(pastePatch(copyableAdjustments(source), null)).toMatchObject({ cameraMatch: true, cameraMatchAmount: 40 });
+    const other = copyableAdjustments(source, false);
+    expect(other).not.toHaveProperty('cameraMatch');
+    expect(other).not.toHaveProperty('cameraMatchAmount');
   });
 });

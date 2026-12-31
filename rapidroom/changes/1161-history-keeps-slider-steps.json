@@ -1,0 +1,15 @@
+{
+  "id": "history-keeps-slider-steps",
+  "title": "Saved History keeps slider steps next to object masks",
+  "category": "fix",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "Steps made before an object or other AI mask are no longer pushed out of a photo's saved History, and about twice as many steps with such masks are kept.",
+  "notes": "Every saved step holds the whole mask, and a History file above 2 MiB lost its oldest steps whatever their size. The file may now take 4 MiB, and above that only steps with a mask picture go, oldest first. Every step after such a mask holds it, a slider step too. A photo opened again in the same session keeps saving its History when the file has dropped steps, and dropped steps are counted once. The file format is the same: 2.9.0 reads these files and shortens them to its own limit when it saves."
+}

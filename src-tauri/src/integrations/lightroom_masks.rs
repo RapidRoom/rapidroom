@@ -1,7 +1,8 @@
 //! Lightroom local corrections (`crs:MaskGroupBasedCorrections`) as RapidRAW
-//! masks: linear and radial gradients and brush strokes, with their local
-//! adjustments. AI masks (`Mask/Image`) load supplied coverage from a read-only
-//! companion ACR file; incomplete corrections are skipped and reported.
+//! masks: linear and radial gradients, brush strokes and brightness and colour
+//! ranges, with their local adjustments. AI masks (`Mask/Image`) load supplied
+//! coverage from a read-only companion ACR file; incomplete corrections are
+//! skipped and reported.
 //! Aggregate composition and signed radial decoding adapt measured rules from
 //! skymanbp/autoshade@cbca12b5 (MIT; full notice in resources/licenses/).
 
@@ -421,6 +422,23 @@ fn convert_correction(
         }
         return Converted::SkippedUnsupported;
     };
+    let mut sub_masks = sub_masks;
+    // Before mask groups had range components, one range narrowed them all.
+    if let Some(range) = range_resource(correction)
+        && range.number("Type").is_some_and(|kind| kind != 0.0)
+    {
+        let Some((mask_type, parameters)) = range_parameters(&range, &frame_or_unit) else {
+            return Converted::SkippedUnsupported;
+        };
+        let inverted = range.scalars.get("Invert").is_some_and(|v| is_true(v));
+        sub_masks.push(sub_mask(
+            &range,
+            mask_type,
+            "intersect",
+            inverted,
+            parameters,
+        ));
+    }
     if !image_parameters.is_empty() {
         summary.imported_ai += 1;
     }
@@ -648,6 +666,14 @@ fn convert_components(
                     radial_parameters(component, frame)?,
                 ));
             }
+            "Mask/RangeMask" => {
+                flush_brush(&mut brush, &mut sub_masks);
+                let (mode, invert) = sub_mask_mode(component, false)?;
+                let range = range_resource(component)?;
+                let (mask_type, parameters) = range_parameters(&range, frame)?;
+                let invert = invert ^ range.scalars.get("Invert").is_some_and(|v| is_true(v));
+                sub_masks.push(sub_mask(component, mask_type, mode, invert, parameters));
+            }
             "Mask/Image" => {
                 flush_brush(&mut brush, &mut sub_masks);
                 let (mode, invert) = sub_mask_mode(component, false)?;
@@ -667,6 +693,83 @@ fn convert_components(
     flush_brush(&mut brush, &mut sub_masks);
 
     (!sub_masks.is_empty()).then_some(sub_masks)
+}
+
+/// A component's (or an older correction's own) `crs:CorrectionRangeMask`.
+fn range_resource<'a>(owner: &Resource<'a>) -> Option<Resource<'a>> {
+    owner
+        .structs
+        .get("CorrectionRangeMask")
+        .map(|element| Resource::from_item(element))
+}
+
+/// Lightroom's range masks as version 2 range masks. A luminance range stores
+/// where its trapezoid starts, is full from, is full to and ends, 0 to 1. A
+/// colour range stores each sample as `r g b x y 0`. Its colour is in
+/// Lightroom's own rendering, so the sample is read again from the photo at its
+/// point; an area sample without points, and depth ranges, are not imported.
+fn range_parameters(range: &Resource, frame: &ImageFrame) -> Option<(&'static str, Value)> {
+    let numbers = |text: &str| -> Option<Vec<f64>> {
+        text.split_whitespace()
+            .map(|part| part.parse::<f64>().ok().filter(|v| v.is_finite()))
+            .collect()
+    };
+    let version = crate::masks::rapidroom_range::VERSION;
+    let (mask_type, mut parameters) = match range.number("Type")?.round() as i64 {
+        1 => {
+            let models = seq_items(range.structs.get("PointModels")?);
+            let samples = models
+                .iter()
+                .map(|item| {
+                    let values = numbers(&item.text)?;
+                    let (x, y) = (*values.get(3)?, *values.get(4)?);
+                    let (x, y) = frame.map_normalized(x, y);
+                    Some(json!({ "x": round(x), "y": round(y) }))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            if samples.is_empty() || samples.len() > crate::masks::rapidroom_range::MAX_SAMPLES {
+                return None;
+            }
+            let amount = range.number("ColorAmount").unwrap_or(0.5).clamp(0.0, 1.0);
+            (
+                "color",
+                json!({ "rangeVersion": version, "samples": samples, "refine": round(amount * 100.0) }),
+            )
+        }
+        2 => {
+            let limits = match range.scalars.get("LumRange") {
+                Some(text) => numbers(text)?,
+                // Before version 3: two limits and one smoothness.
+                None => {
+                    let (low, high) = (range.number("LumMin")?, range.number("LumMax")?);
+                    let fade = range.number("LumFeather").unwrap_or(0.5) * 0.5;
+                    vec![low - fade, low, high, high + fade]
+                }
+            };
+            let &[start, low, high, end] = limits.as_slice() else {
+                return None;
+            };
+            let [start, low, high, end] = [start, low, high, end].map(|v| v.clamp(0.0, 1.0));
+            if !(start <= low && low <= high && high <= end) {
+                return None;
+            }
+            (
+                "luminance",
+                json!({
+                    "rangeVersion": version,
+                    "minLuminance": round(low * 100.0),
+                    "maxLuminance": round(high * 100.0),
+                    "minFade": round((low - start) * 100.0),
+                    "maxFade": round((end - high) * 100.0),
+                }),
+            )
+        }
+        _ => return None,
+    };
+    let params = parameters.as_object_mut()?;
+    params.insert("rotation".into(), json!(frame.rotation));
+    crate::masks::rapidroom_range::add_fallback(mask_type, params);
+    Some((mask_type, parameters))
 }
 
 fn sub_mask(
@@ -1169,6 +1272,9 @@ impl<'a> Resource<'a> {
                 continue;
             };
             if child.children.is_empty() {
+                if !child.attributes.is_empty() {
+                    self.structs.insert(key.to_string(), child);
+                }
                 self.scalars
                     .entry(key.to_string())
                     .or_insert_with(|| child.text.trim().to_string());
@@ -1800,6 +1906,89 @@ pub(crate) mod tests {
             assert_eq!(imported_masks(&xmp), Value::Null);
             assert_eq!(not_transferred(&xmp), vec!["masks"]);
         }
+    }
+
+    fn range_component(range: &str) -> String {
+        format!(
+            r#"<rdf:li><rdf:Description crs:What="Mask/RangeMask" crs:MaskActive="true"
+              crs:MaskName="Range 1" crs:MaskBlendMode="0" crs:MaskInverted="false"
+              crs:MaskValue="1">{range}</rdf:Description></rdf:li>"#
+        )
+    }
+
+    #[test]
+    fn imports_luminance_and_color_ranges() {
+        let luminance = range_component(
+            r#"<crs:CorrectionRangeMask crs:Version="3" crs:Type="2" crs:Invert="false"
+                crs:SampleType="0" crs:LumRange="0.450000 0.600000 0.900000 1.000000"/>"#,
+        );
+        let color = range_component(
+            r#"<crs:CorrectionRangeMask><rdf:Description crs:Version="3" crs:Type="1"
+                crs:ColorAmount="0.35" crs:Invert="false" crs:SampleType="0"><crs:PointModels><rdf:Seq>
+                <rdf:li>0.21 0.35 0.66 0.25 0.5 0</rdf:li>
+                <rdf:li>0.30 0.40 0.70 0.75 0.1 0</rdf:li>
+                </rdf:Seq></crs:PointModels></rdf:Description></crs:CorrectionRangeMask>"#,
+        );
+        let exposure = r#"crs:LocalExposure2012="0.1""#;
+        let xmp =
+            sidecar_with_corrections("", &correction(exposure, &format!("{luminance}{color}")));
+        let masks = imported_masks(&xmp);
+        let light = &masks[0]["subMasks"][0];
+        assert_eq!(light["type"], "luminance");
+        let light = &light["parameters"];
+        assert_eq!(light["rangeVersion"], 2);
+        assert_eq!(
+            ["minLuminance", "maxLuminance", "minFade", "maxFade"].map(|key| light[key].as_f64()),
+            [60.0, 90.0, 15.0, 10.0].map(Some)
+        );
+        let color = &masks[0]["subMasks"][1];
+        assert_eq!(color["type"], "color");
+        assert_eq!(color["parameters"]["refine"], 35.0);
+        assert_eq!(
+            color["parameters"]["samples"],
+            json!([{"x": 1500.0, "y": 2000.0}, {"x": 4500.0, "y": 400.0}])
+        );
+
+        // As Lightroom Classic 15 writes it; the range has an inversion of its own.
+        let sampled = range_component(
+            r#"<crs:CorrectionRangeMask crs:Version="3" crs:Type="2" crs:Invert="true" crs:SampleType="0"
+                crs:LumRange="0.564237 0.814237 1.000000 1.000000"
+                crs:LuminanceDepthSampleInfo="0 0.541408 0.695071"/>"#,
+        );
+        let xmp = sidecar_with_corrections("", &correction(exposure, &sampled));
+        let light = &imported_masks(&xmp)[0]["subMasks"][0];
+        assert_eq!(light["invert"], true);
+        assert_eq!(light["parameters"]["minLuminance"], 81.42);
+
+        // A depth range has no counterpart, so the correction stays out as a whole.
+        let depth = range_component(r#"<crs:CorrectionRangeMask crs:Version="3" crs:Type="3"/>"#);
+        let xmp = sidecar_with_corrections(
+            "",
+            &correction(exposure, &format!("{LINEAR_GRADIENT}{depth}")),
+        );
+        assert_eq!(imported_masks(&xmp), Value::Null);
+        assert_eq!(not_transferred(&xmp), vec!["masks"]);
+    }
+
+    #[test]
+    fn a_range_of_a_whole_correction_narrows_its_masks() {
+        let range = r#"<crs:CorrectionRangeMask crs:Version="2" crs:Type="2" crs:Invert="true"
+            crs:LumMin="0.2" crs:LumMax="0.7" crs:LumFeather="0.4"/>"#;
+        let xmp = sidecar_with_corrections(
+            "",
+            &correction(r#"crs:LocalExposure2012="0.1""#, LINEAR_GRADIENT).replace(
+                "<crs:CorrectionMasks>",
+                &format!("{range}<crs:CorrectionMasks>"),
+            ),
+        );
+        let masks = imported_masks(&xmp);
+        let range = &masks[0]["subMasks"][1];
+        assert_eq!(
+            [&range["type"], &range["mode"], &range["invert"]],
+            [&json!("luminance"), &json!("intersect"), &json!(true)]
+        );
+        assert_eq!(range["parameters"]["minLuminance"], 20.0);
+        assert_eq!(range["parameters"]["maxFade"], 20.0);
     }
 
     #[test]

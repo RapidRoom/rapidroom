@@ -309,7 +309,9 @@ pub fn probe(path: &Path) -> Result<Arc<MediaInfo>, String> {
     {
         return Ok(Arc::clone(info));
     }
-    let parsed = parse_probe(&libav::probe::probe(libav::require()?, path)?)?;
+    let mut parsed = parse_probe(&libav::probe::probe(libav::require()?, path)?)?;
+    parsed.exif = crate::library::rapidroom_card_clips::with_camera_date(path, parsed.exif);
+    parsed.captured = parsed.exif.get("DateTimeOriginal").cloned();
     let info = Arc::new(MediaInfo {
         detected_log: parsed.has_video.then(|| camera_log::detect(path)).flatten(),
         ..parsed

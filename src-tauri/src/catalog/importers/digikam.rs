@@ -339,7 +339,7 @@ pub(crate) fn read_database(conn: &Connection) -> Result<ImportSource, String> {
     };
 
     let root_cols = table_columns(conn, "AlbumRoots");
-    let mut unresolved = Vec::new();
+    let mut shown = HashSet::new();
     query_rows(
         conn,
         &format!(
@@ -351,21 +351,20 @@ pub(crate) fn read_database(conn: &Connection) -> Result<ImportSource, String> {
             let label = value_text(row.get_ref(1)?);
             let identifier = value_text(row.get_ref(2)?).unwrap_or_default();
             let specific = value_text(row.get_ref(3)?).unwrap_or_default();
-            let Some(path) = resolve_album_root(&identifier, &specific) else {
-                unresolved.push(label.unwrap_or_else(|| last_component(&specific)));
-                return Ok(());
-            };
-            let name = label.unwrap_or_else(|| last_component(&path));
+            let found = resolve_album_root(&identifier, &specific);
+            let name =
+                label.unwrap_or_else(|| last_component(found.as_deref().unwrap_or(&specific)));
+            // On a drive that is not here: the import window asks for it by this name.
+            let mut missing = format!("{name} ({specific})");
+            if !shown.insert(missing.clone()) {
+                // Two drives with the same name and folder each get their own answer.
+                missing = format!("{missing} {key}");
+            }
+            let path = found.unwrap_or(missing);
             source.roots.push(SourceRoot { key, path, name });
             Ok(())
         },
     )?;
-    for name in unresolved {
-        source.warnings.push(format!(
-            "The drive of library folder \"{}\" was not found",
-            name
-        ));
-    }
 
     let mut albums: HashMap<i64, (String, String)> = HashMap::new();
     query_rows(

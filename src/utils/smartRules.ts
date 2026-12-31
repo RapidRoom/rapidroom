@@ -75,6 +75,7 @@ export const RULE_FIELDS: Array<RuleFieldDef> = [
   { id: 'fps', ops: ['atLeast', 'atMost', 'above', 'below'], kind: 'number' },
   { id: 'city', ops: ['is', 'isNot', 'isEmpty', 'isNotEmpty'], kind: 'text' },
   { id: 'country', ops: ['is', 'isNot', 'isEmpty', 'isNotEmpty'], kind: 'text' },
+  { id: 'gps', ops: ['is'], kind: 'choice', choices: ['no', 'yes'] },
   { id: 'dup', ops: ['is'], kind: 'choice', choices: ['no', 'yes'] },
 ];
 

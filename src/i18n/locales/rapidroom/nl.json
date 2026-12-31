@@ -96,6 +96,9 @@
     },
     "effects": {
       "relightLimit": "Herbelichten gebruikt maximaal {{max}} lampen."
+    },
+    "basic": {
+      "cameraMatchAmount": "Sterkte “Zoals camera”"
     }
   },
   "captureTime": {
@@ -144,7 +147,8 @@
     "editor": {
       "exportInstagram": "Exporteren voor Instagram",
       "importXmpAdjustments": "XMP-aanpassingen importeren",
-      "tagging": "Tags toevoegen"
+      "tagging": "Tags toevoegen",
+      "copyPicture": "Afbeelding kopiëren"
     },
     "folders": {
       "importMatchingXmpSidecars": "XMP-aanpassingen importeren",
@@ -295,6 +299,22 @@
     "unmark": "Markering voor ruisonderdrukking verwijderen"
   },
   "editor": {
+    "spots": {
+      "dust": "Stof",
+      "failed": "Zoeken naar stof mislukt: {{error}}",
+      "find": "Stof zoeken",
+      "findTooltip": "Zoekt sensorstof in egale delen zoals de lucht en voegt voor elke vlek een herstelplek toe. Verplaats, schaal of verwijder ze zoals je eigen plekken.",
+      "healSelected": "Herstellen in geselecteerde foto’s",
+      "healSelectedTooltip": "Herstelt deze vlekken op dezelfde plaats op de sensor in de andere geselecteerde foto’s van deze camera, maar alleen waar daar stof zichtbaar is.",
+      "healedInOthers": "Herstelde vlekken: {{spots}}, gewijzigde foto’s: {{photos}}.",
+      "noneFound": "Geen stof gevonden.",
+      "noneInOthers": "Geen van deze vlekken is zichtbaar in de andere foto’s.",
+      "otherCamera": "Ongewijzigd, van een andere camera: {{photos}}.",
+      "threshold": "Drempel",
+      "tooOpen": "Stof is pas zichtbaar vanaf ongeveer f/5,6. Deze foto heeft een groter diafragma of vermeldt het niet.",
+      "visualize": "Vlekken zichtbaar maken",
+      "visualizeTooltip": "Toont de foto in zwart-wit zodat sensorstof opvalt. Alleen een weergave: de foto en exports veranderen niet."
+    },
     "adjustments": {
       "title": "Aanpassen"
     },
@@ -350,7 +370,8 @@
         "visible": "Zichtbaar",
         "invert": "Omkeren",
         "name": "Naam",
-        "whiteBalanceRelative": "Relatieve witbalans"
+        "whiteBalanceRelative": "Relatieve witbalans",
+        "refine": "Verfijnen"
       },
       "object": {
         "select": "Selecteren",
@@ -373,6 +394,18 @@
         "maskPropertiesTitle": "Maskeropties",
         "refineEdge": "Rand verfijnen",
         "refineEdgeTooltip": "Past de rand van het hele masker aan op de randen in de foto. 0 is uit."
+      },
+      "range": {
+        "brightness": "Helderheidsbereik",
+        "dark": "Donker",
+        "bright": "Licht",
+        "brightnessHint": "Klik op een toon in de foto of versleep de grenzen. De buitenste grepen bepalen hoe zacht elke kant verloopt. Shift+klik voegt een toon toe.",
+        "fadeInFrom": "Infaden vanaf",
+        "fullFrom": "Volledig effect vanaf",
+        "fullTo": "Volledig effect tot",
+        "fadeOutTo": "Uitfaden tot",
+        "colorHint": "Klik op een kleur in de foto. Shift+klik voegt tot 5 monsters toe. Verfijnen bepaalt hoe ver de selectie reikt.",
+        "removeSample": "Monster {{number}} verwijderen"
       }
     },
     "metadata": {
@@ -437,6 +470,9 @@
     "pasteSkippedLoading": "In de foto die nog wordt geopend is niet geplakt. Plak opnieuw zodra deze is geladen.",
     "toasts": {
       "embeddedPreview": "RapidRoom kon dit RAW-bestand niet decoderen, dus je ziet en bewerkt de ingesloten JPEG-preview van de camera. Verwacht een lagere kwaliteit en minder bewerkingsruimte dan bij een echte RAW."
+    },
+    "guided": {
+      "strength": "Sterkte perspectief"
     }
   },
   "errorBoundary": {
@@ -503,6 +539,7 @@
       }
     },
     "file": {
+      "jxlBitDepth": "JPEG XL-bitdiepte",
       "tiffBitDepth16": "16-bits",
       "tiffBitDepth8": "8-bits"
     }
@@ -581,6 +618,11 @@
     "keywordPhotosSkipped": "Foto's die nog het oude trefwoord ‘{{name}}’ hebben: {{photos}}. Ze konden niet worden gewijzigd, of hun schijf is niet aangesloten. Het oude trefwoord behoudt zijn instellingen. Sluit de schijf aan en voeg dan het oude trefwoord samen met het nieuwe, of verwijder het.",
     "keywordUndoSkipped": "Foto's die niet zijn gewijzigd bij het ongedaan maken voor het trefwoord ‘{{name}}’: {{photos}}. Ze konden niet worden gewijzigd, of hun schijf is niet aangesloten.",
     "aiTaggingFolderUnreadable": "AI-tagging kon een map niet lezen: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Heeft locatie"
+      }
+    },
     "thumbnailCacheFailed": "Miniaturen kunnen niet worden opgeslagen: {{error}}",
     "settingsSaveFailed": "Instellingen kunnen niet worden opgeslagen: {{error}}",
     "changedCopiesStay": "Gewijzigd na het kopiëren, dus blijft staan: {{names}}",
@@ -618,6 +660,12 @@
     "filters": {
       "flag": {
         "unflagged": "Niet gemarkeerd"
+      },
+      "location": {
+        "any": "Alle",
+        "title": "Locatie",
+        "with": "Met locatie",
+        "without": "Zonder locatie"
       },
       "sharpness": {
         "title": "Filteren op scherpte",
@@ -756,6 +804,7 @@
       "comparingValues": "Vergelijken met de waarden in RapidRoom…",
       "keepValues": "De in RapidRoom ingestelde waarden behouden",
       "keptNotSent": "Behouden waarden gaan pas naar Lightroom als je ze hier wijzigt.",
+      "relinkedNotSent": "Wijzigingen die je hier maakt aan foto’s in opnieuw gekoppelde mappen gaan niet naar Lightroom.",
       "replacesValues": "De afwijkende waarden in RapidRoom worden vervangen. Dit kan niet ongedaan worden gemaakt.",
       "startFromEditsTooltip": "Foto’s die nog niet in RapidRoom zijn bewerkt, beginnen met hun Lightroom-bewerkingen, inclusief uitsnijden, rechtzetten, maskers en lensprofiel. Vlekverwijdering, AI-maskers en cameraprofielen worden niet overgenomen.",
       "useValues": "De waarden uit {{app}} gebruiken",
@@ -776,7 +825,8 @@
         "photosGone": "{{action}}: de foto’s zijn verplaatst of verwijderd",
         "stuck": "Kan nu niet ongedaan worden gemaakt: {{action}}",
         "skip": "Deze stap overslaan",
-        "forget": "Stappen voor ongedaan maken wissen"
+        "forget": "Stappen voor ongedaan maken wissen",
+        "tooLate": "Ongedaan maken is niet uitgevoerd, omdat de actie ervoor te lang duurde. Druk nogmaals op de toets als je het nog steeds wilt."
       }
     },
     "renameSteps": {
@@ -786,7 +836,8 @@
       "moveByDate_other": "{{count}} foto's naar hun datummappen verplaatsen",
       "rename_one": "Naam van {{count}} foto wijzigen",
       "rename_other": "Naam van {{count}} foto's wijzigen",
-      "taken": "Ongewijzigd gelaten, omdat de naam al bestaat: {{names}}"
+      "taken": "Ongewijzigd gelaten, omdat de naam al bestaat: {{names}}",
+      "stillRunning": "Er wordt nog iets anders hernoemd, verplaatst of verwijderd. Probeer het opnieuw als dat klaar is"
     }
   },
   "lightroomWorkspace": {
@@ -833,9 +884,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Toch sluiten (onvoltooide bestanden ontbreken dan)",
+      "denoiseUnsaved": "De ontruiste foto is nog niet opgeslagen. Die gaat verloren als je nu sluit. Toch sluiten?",
       "denoising": "De ruis wordt nog uit foto's verwijderd. Foto's die nog niet klaar zijn, ontbreken als je nu sluit. Toch sluiten?",
+      "denoisingOne": "De ruis wordt nog uit een foto verwijderd. Het resultaat gaat verloren als je nu sluit. Toch sluiten?",
       "exporting": "Er is nog een export bezig. Bestanden die nog niet klaar zijn, ontbreken als je nu sluit. Toch sluiten?",
-      "title": "Bestanden nog niet klaar"
+      "importing": "Er is nog een import bezig. Wat nog niet is geïmporteerd, ontbreekt als je nu sluit. Toch sluiten?",
+      "mergeUnsaved": "De samengevoegde foto is nog niet opgeslagen. Die gaat verloren als je nu sluit. Toch sluiten?",
+      "merging": "Er wordt nog samengevoegd. Het resultaat gaat verloren als je nu sluit. Toch sluiten?",
+      "title": "Bestanden nog niet klaar",
+      "transferring": "Er worden nog bestanden gekopieerd of verplaatst. Wat nog niet klaar is, ontbreekt op de bestemming als je nu sluit. Toch sluiten?"
     },
     "unsavedClose": {
       "closeAnyway": "Toch sluiten (niet-opgeslagen bewerkingen gaan verloren)",
@@ -901,7 +958,8 @@
       "titleSingle": "Ruis verwijderen uit foto"
     },
     "importSettings": {
-      "photosOnly": "Importeert alleen foto's. Video's worden niet gekopieerd of verwijderd."
+      "photosOnly": "Importeert alleen foto's. Video's worden niet gekopieerd of verwijderd.",
+      "ejectCard": "“{{card}}” na het importeren uitwerpen"
     },
     "lensCorrection": {
       "sourceApplied": "Toegepast: {{source}}",
@@ -1021,7 +1079,7 @@
       "alreadyImported": "Geïmporteerd",
       "alreadyImportedTooltip": "Al geïmporteerd als {{path}}",
       "card": "Van {{path}}",
-      "checking": "Controleren welke foto's al eerder zijn geïmporteerd… ({{current}}/{{total}})",
+      "checking": "Controleren wat al eerder is geïmporteerd… ({{current}}/{{total}})",
       "cardRemoved": "Kaart verwijderd: {{imported}} van {{total}} geïmporteerd",
       "destinationFull": "Bestemming vol: {{imported}} van {{total}} geïmporteerd",
       "destinationMissing": "Doelmap is verdwenen: {{imported}} van {{total}} geïmporteerd",
@@ -1030,24 +1088,41 @@
       "deletePreset": "Voorinstelling verwijderen",
       "destination": "Bestemming",
       "destinationOnCard": "Deze map staat op de kaart. Kies een map op je computer of NAS.",
-      "empty": "Geen foto's gevonden op deze kaart.",
+      "empty": "Geen foto's of video's gevonden op deze kaart.",
       "failed": "Kon niet van de kaart importeren: {{error}}",
       "importAction": "Importeren",
-      "importSelected": "Geselecteerde foto's importeren",
+      "importSelected": "Selectie importeren",
       "inserted": "Geheugenkaart {{name}} geplaatst",
       "listing": "Kaart lezen…",
       "noDestination": "Kies een doelmap",
       "noPreset": "Geen voorinstelling",
-      "photos": "Foto's",
+      "photos": "Foto's en video's",
       "preset": "Voorinstelling",
       "presetName": "Naam van nieuwe voorinstelling",
       "presetSaved": "Voorinstelling {{name}} opgeslagen",
       "savePreset": "Opslaan als voorinstelling",
       "selectAll": "Alles selecteren",
-      "selectNew": "Alleen nieuwe foto's",
-      "summary": "Op de kaart: {{total}} · al geïmporteerd: {{imported}} · geselecteerd: {{selected}}",
+      "selectNew": "Alleen nieuwe",
+      "video": "Video",
+      "summary": "Foto's: {{photos}} · video's: {{videos}} · al geïmporteerd: {{imported}} · geselecteerd: {{selected}}",
+      "stays": "Blijft op de kaart: {{items}}",
+      "staysProxies": "kleine proxykopieën van de video’s ({{proxies}})",
+      "staysUnreadable": "onleesbare mappen ({{folders}})",
       "title": "Importeren van kaart",
-      "checkFailed": "Kon niet controleren welke foto's al eerder zijn geïmporteerd ({{error}}). Alle foto's zijn aangevinkt; een foto die al onder dezelfde naam in de bestemming staat, wordt nog steeds overgeslagen."
+      "checkFailed": "Kon niet controleren welke foto's al eerder zijn geïmporteerd ({{error}}). Alle foto's zijn aangevinkt; een foto die al onder dezelfde naam in de bestemming staat, wordt nog steeds overgeslagen.",
+      "eject": {
+        "done": "“{{card}}” is uitgeworpen. Je kunt de kaart eruit halen.",
+        "busy": "“{{card}}” is nog in gebruik en is niet uitgeworpen. Sluit wat de kaart gebruikt en werp haar uit in bestandsbeheer.",
+        "kept": {
+          "notAllImported": "“{{card}}” is niet uitgeworpen: niet alle foto’s zijn geïmporteerd.",
+          "wroteToIt": "“{{card}}” is niet uitgeworpen: de import heeft erop geschreven.",
+          "otherImport": "“{{card}}” is niet uitgeworpen: er loopt nog een import.",
+          "changed": "“{{card}}” is niet uitgeworpen: het station is tijdens het importeren veranderd.",
+          "inUse": "“{{card}}” is niet uitgeworpen: een kopie, verplaatsing of export gebruikt het nog."
+        },
+        "failed": "Kan “{{card}}” niet uitwerpen: {{error}}",
+        "driveInUse": "“{{card}}” is ontkoppeld, maar een ander deel van hetzelfde station is nog in gebruik. Werp het station uit in de bestandsbeheerder voordat je het loskoppelt."
+      }
     },
     "duplicates": {
       "title": "Dubbele bestanden zoeken",
@@ -1253,7 +1328,8 @@
         "toggle_before_after": "Voor / na",
         "open_develop": "Module Ontwikkelen",
         "toggle_clipping": "Clippingwaarschuwingen aan/uit",
-        "open_library": "Module Bibliotheek"
+        "open_library": "Module Bibliotheek",
+        "copy_picture": "Afbeelding naar klembord kopiëren"
       }
     },
     "processing": {
@@ -1370,7 +1446,7 @@
     },
     "inspector": {
       "types": {
-        "adjustment": "Aanpas\u00adsingslaag"
+        "adjustment": "Aanpas­singslaag"
       }
     },
     "mixer": {
@@ -1387,14 +1463,17 @@
       "message": "Videobewerking vereist {{setting}}. Schakel het in via {{settings}} › {{category}} en start RapidRoom opnieuw."
     },
     "timeline": {
-      "adjustmentLayer": "Aanpas\u00adsingslaag",
+      "adjustmentLayer": "Aanpas­singslaag",
       "main": "V1"
     },
     "transitions": {
-      "zoomBlur": "Zoom\u00advervaging"
+      "zoomBlur": "Zoom­vervaging"
     }
   },
   "ui": {
+    "slider": {
+      "auto": "Automatisch"
+    },
     "waveform": {
       "maskBadge": "Masker",
       "tooltips": {
@@ -1494,5 +1573,11 @@
     "close": {
       "message": "Bewerkingen die op Immich wachten: {{number}}. Ze blijven op deze computer en worden verstuurd zodra RapidRoom weer draait en Immich bereikbaar is."
     }
+  },
+  "copyPicture": {
+    "working": "Afbeelding kopiëren…",
+    "done": "Afbeelding gekopieerd",
+    "failed": "Kan de afbeelding niet kopiëren: {{error}}",
+    "notActive": "RapidRoom was niet het actieve venster, dus de afbeelding staat misschien niet op het klembord. Kopieer opnieuw en blijf hier tot het klaar is."
   }
 }

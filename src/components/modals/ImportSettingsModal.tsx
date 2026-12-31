@@ -1,19 +1,27 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Switch from '../ui/Switch';
 import { FILENAME_VARIABLES, isUniqueFilenameTemplate } from '../../types/export';
 import Text from '../ui/Text';
 import { TextVariants } from '../../types/typography';
 import { useModalGate } from '../../store/useUIStore';
+import EjectCardSwitch, { useEjectCard } from './EjectCardSwitch';
 
 interface ImportSettingsModalProps {
   fileCount: number;
   isOpen: boolean;
   onClose(): void;
-  onSave(settings: any): void;
+  onSave(settings: any, ejectCard: boolean): void;
+  sourcePaths: string[];
 }
 
-export default function ImportSettingsModal({ fileCount, isOpen, onClose, onSave }: ImportSettingsModalProps) {
+export default function ImportSettingsModal({
+  fileCount,
+  isOpen,
+  onClose,
+  onSave,
+  sourcePaths,
+}: ImportSettingsModalProps) {
   const { t } = useTranslation();
   const [isMounted, setIsMounted] = useState(false);
   useModalGate(isOpen, onClose);
@@ -24,6 +32,8 @@ export default function ImportSettingsModal({ fileCount, isOpen, onClose, onSave
   const [dateFolderFormat, setDateFolderFormat] = useState('YYYY/MM-DD');
   const [deleteAfterImport, setDeleteAfterImport] = useState(false);
   const filenameInputRef = useRef<HTMLInputElement>(null);
+  const ejectSources = useMemo(() => (isOpen ? sourcePaths : []), [isOpen, sourcePaths]);
+  const eject = useEjectCard(ejectSources);
 
   useEffect(() => {
     if (isOpen) {
@@ -45,14 +55,26 @@ export default function ImportSettingsModal({ fileCount, isOpen, onClose, onSave
     if (!isFilenameTemplateValid) {
       return;
     }
-    onSave({
-      filenameTemplate,
-      organizeByDate,
-      dateFolderFormat,
-      deleteAfterImport,
-    });
+    onSave(
+      {
+        filenameTemplate,
+        organizeByDate,
+        dateFolderFormat,
+        deleteAfterImport,
+      },
+      eject.wanted,
+    );
     onClose();
-  }, [isFilenameTemplateValid, onSave, onClose, filenameTemplate, organizeByDate, dateFolderFormat, deleteAfterImport]);
+  }, [
+    isFilenameTemplateValid,
+    onSave,
+    onClose,
+    filenameTemplate,
+    organizeByDate,
+    dateFolderFormat,
+    deleteAfterImport,
+    eject.wanted,
+  ]);
 
   const handleKeyDown = useCallback(
     (e: any) => {
@@ -175,6 +197,9 @@ export default function ImportSettingsModal({ fileCount, isOpen, onClose, onSave
                 {t('modals.importSettings.deleteWarning')}
               </Text>
             )}
+            <div className="mt-2">
+              <EjectCardSwitch eject={eject} />
+            </div>
           </div>
         </div>
 

@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "rapidroom_tiff_header.rs"]
+mod tiff_header;
+
 pub fn parse_capture_offset(value: &str) -> Option<FixedOffset> {
     let value = clean_creation_datetime_str(value);
     if value == "Z" {
@@ -41,18 +44,69 @@ pub fn creation_datetime_with_offset(
         .unwrap_or_else(|| creation_datetime_to_utc(dt))
 }
 
-/// `read_exif` over any byte source: a TIFF is tried on growing prefixes
-/// before the whole file is read.
+/// A moment together with the clock it was recorded on (issue #1132). It compares and sorts as
+/// the moment; its year, day and hour are the camera's, wherever this computer is.
+pub fn on_camera_clock(wall: NaiveDateTime, instant: DateTime<Utc>) -> DateTime<FixedOffset> {
+    let ahead = (wall - instant.naive_utc()).num_seconds();
+    i32::try_from(ahead)
+        .ok()
+        .and_then(FixedOffset::east_opt)
+        .map_or_else(
+            || instant.fixed_offset(),
+            |zone| instant.with_timezone(&zone),
+        )
+}
+
+pub fn try_get_exif_creation_date(path: &Path) -> Option<DateTime<Utc>> {
+    try_get_exif_capture(path).map(|capture| capture.to_utc())
+}
+
+/// A longer TIFF is not handed to an EXIF parser as a whole.
+const LONGEST_PREFIX: u64 = 16 * 1024 * 1024;
+
+/// The metadata of a photo for its export. The parser reads the whole file and copies every
+/// value, so a large TIFF gives it a copy without the pixels, the layers and most of
+/// the values that are too long for an export anyway.
+pub fn read_exif_for_export(path: &Path) -> std::io::Result<little_exif::metadata::Metadata> {
+    use little_exif::{filetype, metadata::Metadata};
+    let small_copy = || {
+        // The parser refuses other names, such as those of raw photos, whatever is in the file.
+        filetype::get_file_type(path).ok()?;
+        let file = RawFile::open_or_read(path).ok()?;
+        if file.len() <= LONGEST_PREFIX || !is_tiff(&file.range(0, 4)?) {
+            return None;
+        }
+        tiff_header::copy_for_export(&file)
+    };
+    match small_copy() {
+        Some(copy) => Metadata::new_from_vec(&copy, filetype::FileExtension::TIFF),
+        None => Metadata::new_from_path(path),
+    }
+}
+
+/// `read_exif` over any byte source: a TIFF is tried on growing prefixes, and one
+/// with fields further into the file from a copy of its directories alone.
 pub fn read_exif_in<B: RawBytes + ?Sized>(file_bytes: &B) -> Option<Exif> {
+    const FIRST_PREFIX: u64 = 64 * 1024;
     let exifreader = exif::Reader::new();
     if is_tiff(&file_bytes.range(0, file_bytes.len().min(4))?) {
-        let mut len = 64 * 1024;
-        while len < file_bytes.len() && len <= 16 * 1024 * 1024 {
-            if let Ok(exif) = exifreader.read_raw(file_bytes.range(0, len)?.into_owned()) {
-                return Some(exif);
-            }
+        let read_prefix = |len| {
+            exifreader
+                .read_raw(file_bytes.range(0, len)?.into_owned())
+                .ok()
+        };
+        let mut len = FIRST_PREFIX;
+        if let Some(exif) = read_prefix(len.min(file_bytes.len())) {
+            return Some(exif);
+        }
+        let (header, end) = tiff_header::copy_header(file_bytes)?;
+        if end > LONGEST_PREFIX {
+            return exifreader.read_raw(header).ok();
+        }
+        while len < end {
             len *= 4;
         }
+        return read_prefix(len.min(file_bytes.len()));
     }
     exifreader
         // Through a reader, so a JPEG, HEIF or non-TIFF raw on a network share is
@@ -429,7 +483,7 @@ pub fn focal_length_35mm(exif: Exif) -> Option<f32> {
 }
 
 /// As cameras write it: 1/250, and from 0.3 s on in seconds (0.4, not 1/3).
-fn exposure_time_text(num: u32, den: u32) -> String {
+pub(super) fn exposure_time_text(num: u32, den: u32) -> String {
     let seconds = if den == 0 {
         0.0
     } else {

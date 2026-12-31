@@ -1,0 +1,14 @@
+{
+  "id": "jxl-export-16-bit",
+  "title": "JPEG XL export can write 16 bits per sample",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": ["CyberTimon/RapidRAW#2660"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "JPEG XL export has a bit depth choice (8 or 16), like TIFF.",
+  "notes": "Export window, batch export, export presets, `--jxl-bit-depth` on the command line and `jxlBitDepth` in the assistant's export tool. 8 bit stays the default. At quality 100 and 16 bit the decoded colours equal a 16-bit TIFF of the same export. Lossy wide gamut files keep the colours of the photo. Lossy files keep transparency at 8 bit. HDR JXL is unchanged."
+}

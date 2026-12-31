@@ -63,6 +63,7 @@ import ConnectedWaveform from '../editor/ConnectedWaveform';
 import Resizer from '../../ui/Resizer';
 import PanelHeader from '../../ui/PanelHeader';
 import { DepthRangePicker } from '../../adjustments/DepthRangePicker';
+import RangeMaskControls from '../../rapidroom/RangeMaskControls';
 import DepthScope from '../../adjustments/depthScope/DepthScope';
 import AdjustmentSectionsSubMenu from './AdjustmentSectionsSubMenu';
 import FacePartsIllustration from './FacePartsIllustration';
@@ -79,7 +80,7 @@ import {
   NewMaskDropZone,
 } from './Masks';
 import { getCreatedSubMaskDropOptions, insertSubMask, type CreatedSubMaskDropOptions } from './maskDropUtils';
-import { Mask, MaskType, SubMask, SubMaskMode, ToolType } from '../../../types/masks';
+import { Mask, MaskType, SubMask, SubMaskMode, ToolType, type MaskParameters } from '../../../types/masks';
 import { getSubMaskName, getMaskTypeName } from '../../../utils/maskNames';
 import { displayMaskName, displaySubMaskName } from '../../../utils/rapidroom/maskDisplayName';
 import {
@@ -102,6 +103,7 @@ import { OPTION_SEPARATOR, Orientation, Panel, type Option } from '../../../type
 import type { AppSettings } from '../../../types/settings';
 import type { BrushSettings, Preset } from '../../../types/editor';
 import { BRUSH_MODES, changeBrushMode, createPanelSubMask, MAX_BRUSH_SIZE } from '../../../utils/maskUtils';
+import { changeRange, isNewRangeMask, isRangeMask, removeRangeSample } from '../../../utils/rapidroom/rangeMask';
 import { usePresets, type UserPreset } from '../../../hooks/usePresets';
 import Text from '../../ui/Text';
 import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../../types/typography';
@@ -265,6 +267,7 @@ const SUB_MASK_CONFIG: Partial<Record<Mask, SubMaskConfig>> = {
   },
   [Mask.Color]: {
     parameters: [
+      { key: 'refine', min: 0, max: 100, step: 1, defaultValue: 50 },
       { key: 'tolerance', min: 1, max: 100, step: 1, defaultValue: 20 },
       { key: 'grow', min: -100, max: 100, step: 1, defaultValue: 0 },
       { key: 'feather', min: 0, max: 100, step: 1, defaultValue: 35 },
@@ -2185,6 +2188,14 @@ function SettingsPanel({
     updateSubMask(activeSubMask.id, { parameters: newParams });
   };
 
+  const isNewRange = isNewRangeMask(activeSubMask);
+  const handleRangeChange = (changes: Partial<MaskParameters>) => {
+    if (!isActive || !activeSubMask) return;
+    updateSubMask(activeSubMask.id, {
+      parameters: changeRange(activeSubMask.type, activeSubMask.parameters ?? {}, changes),
+    });
+  };
+
   const handleDepthRangeChange = (values: { minDepth: number; maxDepth: number; minFade: number; maxFade: number }) => {
     if (!isActive || !activeSubMask) return;
 
@@ -2199,6 +2210,10 @@ function SettingsPanel({
   };
 
   const subMaskConfig = activeSubMask ? SUB_MASK_CONFIG[activeSubMask.type as Mask] || {} : {};
+  // Range masks saved before 2.10 keep their own sliders.
+  const subMaskParameters = isRangeMask(activeSubMask?.type)
+    ? subMaskConfig.parameters?.filter((param) => (param.key === 'refine') === isNewRange)
+    : subMaskConfig.parameters;
   const isAiMask =
     activeSubMask &&
     [Mask.AiSubject, Mask.AiForeground, Mask.AiSky, Mask.AiDepth, Mask.AiText, Mask.AiFace].includes(
@@ -2540,7 +2555,20 @@ function SettingsPanel({
                 <BrushMode subMask={activeSubMask} updateSubMask={updateSubMask} />
               )}
 
-              {subMaskConfig.parameters?.map((param: MaskParameterConfig) => (
+              {isNewRange && (
+                <RangeMaskControls
+                  subMask={activeSubMask}
+                  onChange={handleRangeChange}
+                  onRemoveSample={(index) =>
+                    updateSubMask(activeSubMask.id, {
+                      parameters: removeRangeSample(activeSubMask.parameters ?? {}, index),
+                    })
+                  }
+                  onDragStateChange={onShapeDragStateChange}
+                />
+              )}
+
+              {subMaskParameters?.map((param: MaskParameterConfig) => (
                 <Slider
                   key={param.key}
                   label={
@@ -2557,11 +2585,13 @@ function SettingsPanel({
                   value={(activeSubMask.parameters?.[param.key] ?? 0) * (param.multiplier || 1)}
                   onChange={(e) => {
                     const value = Number(e.target.value) / (param.multiplier || 1);
-                    handleSubMaskParametersChange(
-                      param.key === 'feather' && videoKind === 'none'
-                        ? featherChange(activeSubMask, value)
-                        : { [param.key]: value },
-                    );
+                    if (isNewRange) handleRangeChange({ [param.key]: value });
+                    else
+                      handleSubMaskParametersChange(
+                        param.key === 'feather' && videoKind === 'none'
+                          ? featherChange(activeSubMask, value)
+                          : { [param.key]: value },
+                      );
                   }}
                   {...(param.key !== 'grow' && { fillOrigin: 'min' })}
                   onDragStateChange={onShapeDragStateChange}

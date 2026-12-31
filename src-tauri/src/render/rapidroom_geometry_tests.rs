@@ -58,3 +58,27 @@ fn a_measurement_replaces_the_table_with_or_without_one() {
         assert!(!table_ca(true, Some(fit()), has_table));
     }
 }
+
+#[test]
+fn perspective_strength_leaves_an_older_edit_alone() {
+    let lines = serde_json::json!([
+        { "id": "a", "type": "vertical", "p1": { "x": 0.2, "y": 0.1 }, "p2": { "x": 0.25, "y": 0.9 } },
+        { "id": "b", "type": "vertical", "p1": { "x": 0.8, "y": 0.1 }, "p2": { "x": 0.75, "y": 0.9 } },
+    ]);
+    let edit = |strength: Option<f64>| {
+        let mut guided = serde_json::json!({ "enabled": true, "lines": lines.clone() });
+        if let Some(strength) = strength {
+            guided["strength"] = strength.into();
+        }
+        user_geometry_params(&serde_json::json!({ "guidedPerspective": guided }))
+    };
+    // Export signatures and cache keys serialise these: an old edit's must not change.
+    let old = serde_json::to_value(edit(None)).unwrap();
+    assert_eq!(old, serde_json::to_value(edit(Some(100.0))).unwrap());
+    assert!(old.get("guided_strength").is_none());
+    assert_eq!(edit(Some(60.0)).guided_strength, 0.6);
+
+    let matrix = |params: &GeometryParams| build_transform_matrices(params, 600.0, 400.0).0;
+    assert_eq!(matrix(&edit(None)), matrix(&edit(Some(100.0))));
+    assert_ne!(matrix(&edit(None)), matrix(&edit(Some(60.0))));
+}

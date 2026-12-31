@@ -92,6 +92,9 @@
     },
     "effects": {
       "relightLimit": "„Neu beleuchten“ verwendet höchstens {{max}} Lichter."
+    },
+    "basic": {
+      "cameraMatchAmount": "Stärke „Wie Kamera“"
     }
   },
   "captureTime": {
@@ -140,7 +143,8 @@
     "editor": {
       "exportInstagram": "Für Instagram exportieren",
       "importXmpAdjustments": "XMP-Anpassungen importieren",
-      "tagging": "Verschlagworten"
+      "tagging": "Verschlagworten",
+      "copyPicture": "Bild kopieren"
     },
     "folders": {
       "importMatchingXmpSidecars": "XMP-Anpassungen importieren",
@@ -288,6 +292,22 @@
     "unmark": "Entrauschen-Vormerkung entfernen"
   },
   "editor": {
+    "spots": {
+      "dust": "Staub",
+      "failed": "Staubsuche fehlgeschlagen: {{error}}",
+      "find": "Staub suchen",
+      "findTooltip": "Sucht Sensorstaub in glatten Flächen wie dem Himmel und legt für jeden Fleck eine Reparaturstelle an. Diese lassen sich wie eigene verschieben, skalieren oder löschen.",
+      "healSelected": "In ausgewählten Fotos reparieren",
+      "healSelectedTooltip": "Repariert diese Stellen an derselben Stelle des Sensors in den anderen ausgewählten Fotos dieser Kamera, aber nur, wo dort Staub sichtbar ist.",
+      "healedInOthers": "Reparierte Stellen: {{spots}}, geänderte Fotos: {{photos}}.",
+      "noneFound": "Kein Staub gefunden.",
+      "noneInOthers": "Keine dieser Stellen ist in den anderen Fotos sichtbar.",
+      "otherCamera": "Unverändert, da von einer anderen Kamera: {{photos}}.",
+      "threshold": "Schwellenwert",
+      "tooOpen": "Staub ist erst ab etwa f/5,6 sichtbar. Dieses Foto hat eine offenere Blende oder keine Blendenangabe.",
+      "visualize": "Flecken anzeigen",
+      "visualizeTooltip": "Zeigt das Foto in Schwarz-Weiß, damit Sensorstaub auffällt. Nur eine Ansicht: Foto und Exporte ändern sich nicht."
+    },
     "adjustments": {
       "title": "Anpassen"
     },
@@ -342,7 +362,8 @@
         "visible": "Sichtbar",
         "invert": "Umkehren",
         "name": "Name",
-        "whiteBalanceRelative": "Relativer Weißabgleich"
+        "whiteBalanceRelative": "Relativer Weißabgleich",
+        "refine": "Verfeinern"
       },
       "object": {
         "select": "Auswählen",
@@ -365,6 +386,18 @@
         "maskPropertiesTitle": "Maskenoptionen",
         "refineEdge": "Kante verbessern",
         "refineEdgeTooltip": "Passt die Kante der ganzen Maske an die Kanten im Foto an. 0 ist aus."
+      },
+      "range": {
+        "brightness": "Helligkeitsbereich",
+        "dark": "Dunkel",
+        "bright": "Hell",
+        "brightnessHint": "Klicken Sie auf einen Tonwert im Foto oder ziehen Sie die Grenzen. Die äußeren Griffe bestimmen, wie weich jede Seite ausläuft. Umschalt+Klick nimmt einen Tonwert hinzu.",
+        "fadeInFrom": "Einblenden ab",
+        "fullFrom": "Volle Wirkung ab",
+        "fullTo": "Volle Wirkung bis",
+        "fadeOutTo": "Ausblenden bis",
+        "colorHint": "Klicken Sie auf eine Farbe im Foto. Umschalt+Klick fügt bis zu 5 Proben hinzu. „Verfeinern“ bestimmt, wie weit die Auswahl reicht.",
+        "removeSample": "Probe {{number}} entfernen"
       }
     },
     "metadata": {
@@ -429,6 +462,9 @@
     "pasteSkippedLoading": "In das Foto, das noch geöffnet wird, wurde nicht eingefügt. Füge erneut ein, sobald es geladen ist.",
     "toasts": {
       "embeddedPreview": "RapidRoom konnte diese RAW-Datei nicht dekodieren, daher siehst und bearbeitest du die eingebettete JPEG-Vorschau der Kamera. Rechne mit geringerer Qualität und weniger Bearbeitungsspielraum als bei einem echten RAW."
+    },
+    "guided": {
+      "strength": "Stärke der Perspektive"
     }
   },
   "errorBoundary": {
@@ -442,6 +478,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "JPEG XL-Bittiefe"
+    },
     "gpuLimit": {
       "cancel": "Abbrechen",
       "continue": "Trotzdem exportieren",
@@ -569,6 +608,11 @@
     "keywordPhotosSkipped": "Fotos, die noch das alte Stichwort „{{name}}“ haben: {{photos}}. Sie konnten nicht geändert werden, oder ihr Laufwerk ist nicht verbunden. Das alte Stichwort behält seine Einstellungen. Verbinde das Laufwerk und führe dann das alte Stichwort mit dem neuen zusammen, oder lösche es.",
     "keywordUndoSkipped": "Fotos, die beim Rückgängigmachen für das Stichwort „{{name}}“ nicht geändert wurden: {{photos}}. Sie konnten nicht geändert werden, oder ihr Laufwerk ist nicht verbunden.",
     "aiTaggingFolderUnreadable": "Die KI-Verschlagwortung konnte einen Ordner nicht lesen: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Hat Standort"
+      }
+    },
     "thumbnailCacheFailed": "Miniaturansichten können nicht gespeichert werden: {{error}}",
     "settingsSaveFailed": "Einstellungen können nicht gespeichert werden: {{error}}",
     "changedCopiesStay": "Nach dem Kopieren geändert, bleibt deshalb: {{names}}",
@@ -606,6 +650,12 @@
     "filters": {
       "flag": {
         "unflagged": "Ohne Markierung"
+      },
+      "location": {
+        "any": "Alle",
+        "title": "Standort",
+        "with": "Mit Standort",
+        "without": "Ohne Standort"
       },
       "rating": {
         "fourOnly": "Nur 4",
@@ -744,6 +794,7 @@
       "comparingValues": "Vergleich mit den Werten in RapidRoom läuft …",
       "keepValues": "In RapidRoom gesetzte Werte behalten",
       "keptNotSent": "Behaltene Werte werden erst an Lightroom gesendet, wenn du sie hier änderst.",
+      "relinkedNotSent": "Änderungen, die du hier an Fotos in neu zugeordneten Ordnern machst, werden nicht an Lightroom gesendet.",
       "replacesValues": "Ersetzt die abweichenden Werte in RapidRoom. Dies kann nicht rückgängig gemacht werden.",
       "startFromEditsTooltip": "Fotos, die in RapidRoom noch nicht bearbeitet wurden, starten mit ihren Lightroom-Bearbeitungen, inklusive Freistellen, Ausrichten, Masken und Objektivprofil. Bereichsreparatur, KI-Masken und Kameraprofile werden nicht übernommen.",
       "useValues": "Werte aus {{app}} übernehmen",
@@ -761,7 +812,8 @@
         "photosGone": "{{action}}: Die Fotos wurden verschoben oder gelöscht",
         "stuck": "Lässt sich gerade nicht rückgängig machen: {{action}}",
         "skip": "Schritt überspringen",
-        "forget": "Rückgängig-Schritte löschen"
+        "forget": "Rückgängig-Schritte löschen",
+        "tooLate": "Rückgängig wurde nicht ausgeführt, weil die Aktion davor zu lange gedauert hat. Drücke die Taste noch einmal, wenn du es weiterhin möchtest."
       }
     },
     "renameSteps": {
@@ -771,7 +823,8 @@
       "moveByDate_other": "{{count}} Fotos in ihre Datumsordner verschieben",
       "rename_one": "{{count}} Foto umbenennen",
       "rename_other": "{{count}} Fotos umbenennen",
-      "taken": "Unverändert, weil der Name vergeben ist: {{names}}"
+      "taken": "Unverändert, weil der Name vergeben ist: {{names}}",
+      "stillRunning": "Ein anderes Umbenennen, Verschieben oder Löschen läuft noch. Versuche es noch einmal, wenn es fertig ist"
     }
   },
   "lightroomWorkspace": {
@@ -818,9 +871,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Trotzdem schließen (unfertige Dateien fehlen dann)",
+      "denoiseUnsaved": "Das entrauschte Foto ist noch nicht gespeichert. Es geht verloren, wenn du jetzt schließt. Trotzdem schließen?",
       "denoising": "Fotos werden noch entrauscht. Fotos, die noch nicht fertig sind, fehlen, wenn du jetzt schließt. Trotzdem schließen?",
+      "denoisingOne": "Ein Foto wird noch entrauscht. Das Ergebnis geht verloren, wenn du jetzt schließt. Trotzdem schließen?",
       "exporting": "Ein Export läuft noch. Dateien, die noch nicht fertig sind, fehlen, wenn du jetzt schließt. Trotzdem schließen?",
-      "title": "Dateien noch nicht fertig"
+      "importing": "Ein Import läuft noch. Was noch nicht importiert ist, fehlt, wenn du jetzt schließt. Trotzdem schließen?",
+      "mergeUnsaved": "Das zusammengeführte Foto ist noch nicht gespeichert. Es geht verloren, wenn du jetzt schließt. Trotzdem schließen?",
+      "merging": "Eine Zusammenführung läuft noch. Ihr Ergebnis geht verloren, wenn du jetzt schließt. Trotzdem schließen?",
+      "title": "Dateien noch nicht fertig",
+      "transferring": "Dateien werden noch kopiert oder verschoben. Was noch nicht fertig ist, fehlt am Ziel, wenn du jetzt schließt. Trotzdem schließen?"
     },
     "unsavedClose": {
       "closeAnyway": "Trotzdem schließen (Bearbeitungen gehen verloren)",
@@ -886,7 +945,8 @@
       "titleSingle": "Bild entrauschen"
     },
     "importSettings": {
-      "photosOnly": "Importiert nur Fotos. Videos werden weder kopiert noch entfernt."
+      "photosOnly": "Importiert nur Fotos. Videos werden weder kopiert noch entfernt.",
+      "ejectCard": "„{{card}}“ nach dem Import auswerfen"
     },
     "lensCorrection": {
       "sourceApplied": "Angewendet: {{source}}",
@@ -1006,7 +1066,7 @@
       "alreadyImported": "Importiert",
       "alreadyImportedTooltip": "Bereits importiert als {{path}}",
       "card": "Von {{path}}",
-      "checking": "Es wird geprüft, welche Fotos schon importiert wurden… ({{current}}/{{total}})",
+      "checking": "Es wird geprüft, was schon importiert wurde… ({{current}}/{{total}})",
       "cardRemoved": "Karte entfernt: {{imported}} von {{total}} importiert",
       "destinationFull": "Ziel voll: {{imported}} von {{total}} importiert",
       "destinationMissing": "Zielordner ist nicht mehr vorhanden: {{imported}} von {{total}} importiert",
@@ -1015,24 +1075,41 @@
       "deletePreset": "Vorgabe löschen",
       "destination": "Ziel",
       "destinationOnCard": "Dieser Ordner liegt auf der Karte. Wähle einen Ordner auf deinem Computer oder NAS.",
-      "empty": "Keine Fotos auf dieser Karte gefunden.",
+      "empty": "Keine Fotos oder Videos auf dieser Karte gefunden.",
       "failed": "Import von der Karte fehlgeschlagen: {{error}}",
       "importAction": "Importieren",
-      "importSelected": "Ausgewählte Fotos importieren",
+      "importSelected": "Auswahl importieren",
       "inserted": "Speicherkarte {{name}} eingelegt",
       "listing": "Karte wird gelesen…",
       "noDestination": "Wähle einen Zielordner",
       "noPreset": "Keine Vorgabe",
-      "photos": "Fotos",
+      "photos": "Fotos und Videos",
       "preset": "Vorgabe",
       "presetName": "Name der neuen Vorgabe",
       "presetSaved": "Vorgabe {{name}} gespeichert",
       "savePreset": "Als Vorgabe speichern",
       "selectAll": "Alle auswählen",
-      "selectNew": "Nur neue Fotos",
-      "summary": "Auf der Karte: {{total}} · bereits importiert: {{imported}} · ausgewählt: {{selected}}",
+      "selectNew": "Nur neue",
+      "video": "Video",
+      "summary": "Fotos: {{photos}} · Videos: {{videos}} · bereits importiert: {{imported}} · ausgewählt: {{selected}}",
+      "stays": "Bleibt auf der Karte: {{items}}",
+      "staysProxies": "kleine Proxy-Kopien der Videos ({{proxies}})",
+      "staysUnreadable": "nicht lesbare Ordner ({{folders}})",
       "title": "Von Karte importieren",
-      "checkFailed": "Es konnte nicht geprüft werden, welche Fotos schon importiert wurden ({{error}}). Alle Fotos sind angehakt; ein Foto, das unter demselben Namen schon im Ziel liegt, wird trotzdem übersprungen."
+      "checkFailed": "Es konnte nicht geprüft werden, welche Fotos schon importiert wurden ({{error}}). Alle Fotos sind angehakt; ein Foto, das unter demselben Namen schon im Ziel liegt, wird trotzdem übersprungen.",
+      "eject": {
+        "done": "„{{card}}“ wurde ausgeworfen. Du kannst sie entnehmen.",
+        "busy": "„{{card}}“ wird noch verwendet und wurde nicht ausgeworfen. Schließe, was sie benutzt, und wirf sie in der Dateiverwaltung aus.",
+        "kept": {
+          "notAllImported": "„{{card}}“ wurde nicht ausgeworfen: Nicht alle Fotos wurden importiert.",
+          "wroteToIt": "„{{card}}“ wurde nicht ausgeworfen: Der Import hat darauf geschrieben.",
+          "otherImport": "„{{card}}“ wurde nicht ausgeworfen: Ein weiterer Import läuft.",
+          "changed": "„{{card}}“ wurde nicht ausgeworfen: Das Laufwerk hat sich während des Imports geändert.",
+          "inUse": "„{{card}}“ wurde nicht ausgeworfen: Ein Kopieren, Verschieben oder Exportieren verwendet es noch."
+        },
+        "failed": "„{{card}}“ konnte nicht ausgeworfen werden: {{error}}",
+        "driveInUse": "„{{card}}“ wurde ausgehängt, aber ein anderer Teil desselben Laufwerks wird noch verwendet. Wirf das Laufwerk im Dateimanager aus, bevor du es abziehst."
+      }
     },
     "duplicates": {
       "title": "Doppelte Dateien suchen",
@@ -1241,7 +1318,8 @@
         "toggle_before_after": "Vorher / Nachher",
         "open_develop": "Modul „Entwickeln“",
         "toggle_clipping": "Clipping-Warnungen ein/aus",
-        "open_library": "Modul „Bibliothek“"
+        "open_library": "Modul „Bibliothek“",
+        "copy_picture": "Bild in die Zwischenablage kopieren"
       }
     },
     "processing": {
@@ -1360,7 +1438,7 @@
       "highCut": "Tiefpass",
       "lowCut": "Hochpass",
       "types": {
-        "adjustment": "Einstel\u00adlungs\u00adebene"
+        "adjustment": "Einstel­lungs­ebene"
       }
     },
     "reframe": {
@@ -1373,16 +1451,19 @@
       "fromFrame": "Frame als Vorschaubild"
     },
     "timeline": {
-      "adjustmentLayer": "Einstel\u00adlungs\u00adebene",
+      "adjustmentLayer": "Einstel­lungs­ebene",
       "main": "V1"
     },
     "transitions": {
-      "dipToBlack": "Schwarz\u00adblende",
-      "lumaFade": "Luma-Über\u00adblendung",
-      "shake": "Erschüt\u00adterung"
+      "dipToBlack": "Schwarz­blende",
+      "lumaFade": "Luma-Über­blendung",
+      "shake": "Erschüt­terung"
     }
   },
   "ui": {
+    "slider": {
+      "auto": "Automatisch"
+    },
     "waveform": {
       "maskBadge": "Maske",
       "tooltips": {
@@ -1440,8 +1521,8 @@
   "masks": {
     "types": {
       "background": "Hinter­grund",
-      "foreground": "Vorder\u00adgrund",
-      "liquify": "Verflüs\u00adsigen",
+      "foreground": "Vorder­grund",
+      "liquify": "Verflüs­sigen",
       "pen": "Stift",
       "polygon": "Polygon",
       "retouch": "Retusche"
@@ -1485,5 +1566,11 @@
     "close": {
       "message": "Bearbeitungen, die auf Immich warten: {{number}}. Sie bleiben auf diesem Rechner und werden gesendet, sobald RapidRoom das nächste Mal läuft und Immich erreichbar ist."
     }
+  },
+  "copyPicture": {
+    "working": "Bild wird kopiert…",
+    "done": "Bild kopiert",
+    "failed": "Bild konnte nicht kopiert werden: {{error}}",
+    "notActive": "RapidRoom war nicht das aktive Fenster, daher ist das Bild vielleicht nicht in der Zwischenablage. Kopiere es noch einmal und bleib hier, bis es fertig ist."
   }
 }

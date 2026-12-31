@@ -10,6 +10,7 @@ import { debouncedSetHistory, seedPersistedHistory, takeHistoryRecord, useEditor
 import { Invokes } from '../types/invokes';
 import { queuePhotoWrite } from './photoWriteQueue';
 import { batchesOf, markBatchEdit, setLoadedBatches, type BatchMark } from './autoSyncBatch';
+import { replaceStep } from './rapidroom/replaceStep';
 
 export const MAX_SNAPSHOTS = 20;
 const MAX_SNAPSHOT_NAME = 120;
@@ -82,18 +83,19 @@ export interface LoadSavedHistoryOptions {
 
 let loadGeneration = 0;
 
-function matchesSavedSteps(historyDetails: Array<HistoryDetails | null>, steps: SavedHistory['steps']): boolean {
-  if (historyDetails.length <= 1 || steps.length === 0) return false;
-  const firstId = historyDetails[0]?.id;
-  if (!firstId) return false;
-  const offset = steps.findIndex((step) => step.id === firstId);
-  if (offset < 0) return false;
-  const remaining = steps.length - offset;
-  if (historyDetails.length < remaining) return false;
-  for (let i = 0; i < remaining; i += 1) {
-    if (historyDetails[i]?.id !== steps[offset + i].id) return false;
-  }
-  return true;
+/**
+ * How many steps in memory the file lacks, or null when the two are not the same History. The file can have
+ * dropped steps anywhere to stay small, and memory can have lost the oldest ones to its own limit.
+ */
+function stepsMissingInFile(historyDetails: Array<HistoryDetails | null>, steps: SavedHistory['steps']): number | null {
+  if (historyDetails.length <= 1) return null;
+  const places = new Map(historyDetails.map((details, index) => [details?.id, index]));
+  const found = steps.map((step) => places.get(step.id) ?? -1);
+  const first = found.findIndex((place) => place >= 0);
+  if (first < 0 || (first > 0 && found[first] > 0)) return null;
+  const shared = found.slice(first);
+  if (shared.some((place, i) => place < 0 || (i > 0 && place <= shared[i - 1]))) return null;
+  return historyDetails.length - shared.length;
 }
 
 // Bound by UTF-8 bytes, without splitting a Unicode scalar value.
@@ -181,9 +183,9 @@ export async function loadSavedHistory(path: string, options?: LoadSavedHistoryO
     diskCurrent &&
     sameAdjustmentValue(diskCurrent, editor.adjustments),
   );
-  const matched = Boolean(
-    !restorable && history && index >= 0 && matchesSavedSteps(editor.historyDetails, history.steps),
-  );
+  const missingInFile =
+    !restorable && history && index >= 0 ? stepsMissingInFile(editor.historyDetails, history.steps) : null;
+  const matched = missingInFile !== null;
   const mergeable = Boolean(
     !restorable &&
     !matched &&
@@ -257,7 +259,8 @@ export async function loadSavedHistory(path: string, options?: LoadSavedHistoryO
         : read.warning,
       writable: unreconciledDiskSteps ? false : read.writable,
       snapshots: history?.snapshots ?? [],
-      compacted: sameHistory && history ? history.compactedSteps : 0,
+      // The file counts steps that it dropped; those still in memory are not gone, and go into it again.
+      compacted: sameHistory && history ? Math.max(0, history.compactedSteps - (missingInFile ?? 0)) : 0,
       stepIds: sameHistory && history ? history.steps.map((step) => step.id) : [],
     });
   } finally {
@@ -296,10 +299,7 @@ export function editorDraftWrite(path: string, adjustments: Adjustments): (targe
       ...record,
     });
     if (useSavedHistoryStore.getState().path === path)
-      useSavedHistoryStore.setState({
-        warning: result.historyWarning,
-        ...(result.history ? { compacted: result.history.compactedSteps } : {}),
-      });
+      useSavedHistoryStore.setState({ warning: result.historyWarning });
     return result;
   };
 }
@@ -362,10 +362,42 @@ export function beginAiCompletion(): Adjustments {
   return useEditorStore.getState().adjustments;
 }
 
+/** While these stay the same, a save fills an empty AI mask with its earlier result (`reconcile_ai_results`). */
+const MASK_REQUEST_KEYS = ['startX', 'startY', 'endX', 'endY', 'prompt', 'parts'];
+const findSubMask = (adjustments: Adjustments, id: string) =>
+  adjustments.masks?.flatMap((mask) => mask.subMasks).find((subMask) => subMask.id === id);
+
+/**
+ * Puts an AI result into the current step when that added these masks or asked for them, so that no Undo
+ * stops at an empty mask that the saved edit has with its result. `before` is the edit without the result.
+ */
+export function landInAskingStep(before: Adjustments, subMaskIds: string[]): boolean {
+  const { adjustments, history, historyIndex, selectedImage } = useEditorStore.getState();
+  const earlier = history[historyIndex - 1];
+  if (!earlier || history[historyIndex] !== before || adjustments === before || !subMaskIds.length) return false;
+  const isAskedHere = subMaskIds.every((id) => {
+    const [then, now] = [earlier, before].map((step) => findSubMask(step, id));
+    return (
+      now &&
+      (!then || MASK_REQUEST_KEYS.some((key) => !sameAdjustmentValue(then.parameters?.[key], now.parameters?.[key])))
+    );
+  });
+  if (!isAskedHere) return false;
+  debouncedSetHistory.cancel();
+  replaceStep(selectedImage?.path, before, adjustments);
+  useEditorStore.setState(({ historyDetails, historyLabels, historySteps }) => ({
+    history: [...history.slice(0, historyIndex), adjustments],
+    historyDetails: historyDetails.slice(0, historyIndex + 1),
+    historyLabels: historyLabels.slice(0, historyIndex + 1),
+    historySteps: historySteps.slice(0, historyIndex + 1),
+  }));
+  return true;
+}
+
 /** One atomic assistant step for a background AI result, not one per progress event. */
-export function recordAiCompletion(before: Adjustments) {
+export function recordAiCompletion(before: Adjustments, subMaskIds: string[] = []) {
   const editor = useEditorStore.getState();
-  if (sameAdjustmentValue(before, editor.adjustments)) return;
+  if (sameAdjustmentValue(before, editor.adjustments) || landInAskingStep(before, subMaskIds)) return;
   // It finishes what the batch asked for: Library undo must not take the save for a later edit.
   const { batches } = batchesOf(before, editor.selectedImage?.path);
   batches?.forEach((mark) => markBatchEdit(editor.adjustments, mark));

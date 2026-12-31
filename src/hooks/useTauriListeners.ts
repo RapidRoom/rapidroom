@@ -1,4 +1,5 @@
 import type { ImageFile, Progress } from '../types/library';
+import { showEjectReport } from '../utils/rapidroom/ejectReport';
 import { useEffect, useRef } from 'react';
 import { listen, useRapidRoomListeners } from './useRapidRoomListeners';
 import { beginAiCompletion, recordAiCompletion } from '../utils/savedHistory';
@@ -11,6 +12,7 @@ import { toast } from 'react-toastify';
 import { Status } from '../types/export';
 import { Invokes } from '../types/invokes';
 import { ImageFlag } from '../types/library';
+import type { SubMask } from '../types/masks';
 import { LibraryViewMode } from '../types/settings';
 import { ImageDefaults, WaveformData } from '../types/editor';
 import { Adjustments, MaskContainer } from '../utils/adjustments';
@@ -30,6 +32,8 @@ import { refreshLibrarySearch } from './useSortedLibrary';
 import { findImageIndex } from '../utils/imageFlags';
 import { areManyPhotosPending } from '../utils/photoWriteQueue';
 import { isRenaming } from '../utils/rapidroom/pendingValues';
+import { markIncomplete } from '../utils/autoSyncBatch';
+import { isLibraryUndoRunning, waitForLibraryUndo } from '../utils/rapidroom/resultsWait';
 import { markGenerated } from '../utils/thumbnails';
 
 const THUMBNAIL_REFRESH_LIMIT = 500;
@@ -136,6 +140,14 @@ interface TauriListenerProps {
   refreshImageList: () => void;
   prevAdjustmentsRef: React.RefObject<{ path: string; adjustments: Adjustments } | null>;
 }
+
+/** A map is only for an edit that has its effect on. */
+const MAP_EFFECTS = {
+  lensBlurDepthMap: 'lensBlurEnabled',
+  relightNormalMap: 'relightEnabled',
+  fogDepthMap: 'fogEnabled',
+  motionBlurDepthMap: 'motionBlurDepthEnabled',
+} as const;
 
 export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, prevAdjustmentsRef }: TauriListenerProps) {
   const refs = useRef({ refreshAllFolderTrees, refreshImageList });
@@ -588,12 +600,17 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
       }),
       listen('import-start', (event) => {
         if (isEffectActive)
-          useProcessStore.getState().setImportState({
+          useProcessStore.getState().setImportState((state) => ({
             errorMessage: '',
             path: '',
+            bytes: undefined,
             progress: { current: 0, total: event.payload.total },
             status: Status.Importing,
-          });
+            running: (state.running ?? 0) + 1,
+          }));
+      }),
+      listen('import-bytes', (event) => {
+        if (isEffectActive) useProcessStore.getState().setImportState({ bytes: event.payload });
       }),
       listen('import-progress', (event) => {
         if (isEffectActive)
@@ -604,10 +621,12 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
       }),
       listen('import-complete', (event) => {
         if (isEffectActive) {
-          useProcessStore.getState().setImportState({
+          useProcessStore.getState().setImportState((state) => ({
             status: event.payload.failed ? Status.Error : Status.Success,
             errorMessage: event.payload.errors.join('\n'),
-          });
+            running: Math.max(0, (state.running ?? 0) - 1),
+            failedRuns: (state.failedRuns ?? 0) + (event.payload.failed ? 1 : 0),
+          }));
           showTransferSummary(event.payload, 'import');
           refs.current.refreshAllFolderTrees();
           // Reload the list without leaving the Editor; an album or view is not a folder path.
@@ -620,10 +639,13 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           }
         }
       }),
+      listen('import-eject', (event) => {
+        if (isEffectActive) showEjectReport(event.payload);
+      }),
       listen('import-error', (event) => {
         if (isEffectActive)
+          // One file failed and the rest is still being copied: `import-complete` ends the import.
           useProcessStore.getState().setImportState({
-            status: Status.Error,
             errorMessage: typeof event.payload === 'string' ? event.payload : 'Unknown error',
           });
       }),
@@ -634,7 +656,8 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           .getState()
           .setEditor((state) => ({ aiDenoiseProgress: { ...state.aiDenoiseProgress, [path]: progress } }));
       }),
-      listen<string>('ai-denoise-ready', (event) => {
+      listen<string>('ai-denoise-ready', async (event) => {
+        if (isLibraryUndoRunning(event.payload)) await waitForLibraryUndo(event.payload);
         if (!isEffectActive) return;
         useEditorStore.getState().setEditor((state) => {
           const { [event.payload]: _, ...aiDenoiseProgress } = state.aiDenoiseProgress;
@@ -644,7 +667,8 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           };
         });
       }),
-      listen<{ path: string; error: string }>('ai-denoise-error', (event) => {
+      listen<{ path: string; error: string }>('ai-denoise-error', async (event) => {
+        if (isLibraryUndoRunning(event.payload.path)) await waitForLibraryUndo(event.payload.path);
         if (!isEffectActive) return;
         const { path, error } = event.payload;
         toast.error(`AI denoise failed: ${error}`);
@@ -665,7 +689,8 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           .getState()
           .setEditor((state) => ({ aiUpscaleProgress: { ...state.aiUpscaleProgress, [path]: progress } }));
       }),
-      listen<string>('ai-upscale-ready', (event) => {
+      listen<string>('ai-upscale-ready', async (event) => {
+        if (isLibraryUndoRunning(event.payload)) await waitForLibraryUndo(event.payload);
         if (!isEffectActive) return;
         useEditorStore.getState().setEditor((state) => {
           const { [event.payload]: _, ...aiUpscaleProgress } = state.aiUpscaleProgress;
@@ -675,7 +700,8 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           };
         });
       }),
-      listen<{ path: string; error: string }>('ai-upscale-error', (event) => {
+      listen<{ path: string; error: string }>('ai-upscale-error', async (event) => {
+        if (isLibraryUndoRunning(event.payload.path)) await waitForLibraryUndo(event.payload.path);
         if (!isEffectActive) return;
         const { path, error } = event.payload;
         toast.error(`RapidRes failed: ${error}`);
@@ -696,7 +722,8 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           aiShakeReductionProgress: { ...state.aiShakeReductionProgress, [path]: progress },
         }));
       }),
-      listen<string>('ai-shake-reduction-ready', (event) => {
+      listen<string>('ai-shake-reduction-ready', async (event) => {
+        if (isLibraryUndoRunning(event.payload)) await waitForLibraryUndo(event.payload);
         if (!isEffectActive) return;
         useEditorStore.getState().setEditor((state) => {
           const { [event.payload]: _, ...aiShakeReductionProgress } = state.aiShakeReductionProgress;
@@ -706,7 +733,8 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           };
         });
       }),
-      listen<{ path: string; error: string }>('ai-shake-reduction-error', (event) => {
+      listen<{ path: string; error: string }>('ai-shake-reduction-error', async (event) => {
+        if (isLibraryUndoRunning(event.payload.path)) await waitForLibraryUndo(event.payload.path);
         if (!isEffectActive) return;
         const { path, error } = event.payload;
         toast.error(`Shake Reduction failed: ${error}`);
@@ -749,29 +777,44 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
       }),
       listen<{ path: string; subMasks: Record<string, any>; maps: Record<string, string>; noResults: string[] }>(
         'ai-job-result',
-        (event) => {
+        async (event) => {
           const { path, subMasks, maps, noResults } = event.payload;
-          const { patchesSentToBackend, setEditor } = useEditorStore.getState();
-          if (!isEffectActive || photoEditorImage()?.path !== path) return;
+          const isOpen = () => isEffectActive && photoEditorImage()?.path === path;
+          if (!isOpen()) return;
 
           noResults.forEach((noResult) => toast.error(`AI Mask: ${noResult}`));
-          Object.keys(subMasks).forEach((id) => patchesSentToBackend.delete(id));
+          Object.keys(subMasks).forEach((id) => useEditorStore.getState().patchesSentToBackend.delete(id));
+          const withResult = (subMask: SubMask) =>
+            subMasks[subMask.id]
+              ? { ...subMask, parameters: { ...subMask.parameters, ...subMasks[subMask.id] } }
+              : subMask;
+          if (isLibraryUndoRunning(path)) {
+            await waitForLibraryUndo(path);
+            if (!isOpen()) return;
+            const { history, historyIndex } = useEditorStore.getState();
+            markIncomplete(history.filter((_, index) => index !== historyIndex));
+            const { adjustments } = useEditorStore.getState();
+            // The motion blur of a mask uses the map of the photo.
+            const edits = [adjustments, ...(adjustments.masks ?? []).map((mask) => mask.adjustments)];
+            for (const [map, effect] of Object.entries(MAP_EFFECTS))
+              if (!edits.some((edit) => edit?.[effect as keyof typeof edit])) delete maps[map];
+          }
+          const { masks } = useEditorStore.getState().adjustments;
+          const hasMask = masks?.some((container) => container.subMasks.some(({ id }) => subMasks[id]));
+          // A save of an edit that is the same would look like a later edit to the Library's redo.
+          if (!hasMask && !Object.keys(maps).length) return;
           const before = beginAiCompletion();
-          setEditor((state) => ({
+          useEditorStore.getState().setEditor((state) => ({
             adjustments: {
               ...state.adjustments,
               ...maps,
               masks: state.adjustments.masks?.map((container: MaskContainer) => ({
                 ...container,
-                subMasks: container.subMasks.map((subMask) =>
-                  subMasks[subMask.id]
-                    ? { ...subMask, parameters: { ...subMask.parameters, ...subMasks[subMask.id] } }
-                    : subMask,
-                ),
+                subMasks: container.subMasks.map(withResult),
               })),
             },
           }));
-          recordAiCompletion(before);
+          recordAiCompletion(before, Object.keys(maps).length ? [] : Object.keys(subMasks));
         },
       ),
       listen('viewer-closed', () => {

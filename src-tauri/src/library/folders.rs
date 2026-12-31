@@ -549,6 +549,9 @@ pub async fn copy_folder(
         return Err("A folder with that name already exists.".to_string());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        let _card_use = crate::library::rapidroom_eject::CardUse::hold(
+            [&source, &target].map(|p| p.to_string_lossy()),
+        );
         let _action = crate::library::rapidroom_file_actions::begin(&[&source, &target])?;
         copy_tree(&app_handle, &source, &target)?;
         Ok(target.to_string_lossy().into_owned())

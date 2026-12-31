@@ -1,7 +1,8 @@
 use crate::catalog::export_keywords::{self, KeywordTarget};
 use crate::decode::formats::is_raw_file;
 use crate::metadata::exif_processing::{
-    format_creation_datetime, read_exif_from_path, read_raw_metadata_from_path, read_rrexif_sidecar,
+    format_creation_datetime, read_exif_for_export, read_exif_from_path,
+    read_raw_metadata_from_path, read_rrexif_sidecar,
 };
 use crate::metadata::export_privacy::ExportMetadataPrivacy;
 use crate::metadata::rapidroom_cleared_texts::{
@@ -41,7 +42,7 @@ fn copy_full_exif_from_source(
     original_path: &Path,
     privacy: ExportMetadataPrivacy,
 ) -> bool {
-    let Ok(source_metadata) = Metadata::new_from_path(original_path) else {
+    let Ok(source_metadata) = read_exif_for_export(original_path) else {
         return false;
     };
 
@@ -258,13 +259,9 @@ fn apply_exif_from_rawler(metadata: &mut Metadata, meta: &RawMetadata) {
     }
 }
 
-fn apply_gps_from_kamadak(metadata: &mut Metadata, original_path: &Path) {
-    let Ok(file) = std::fs::File::open(original_path) else {
-        return;
-    };
-    let mut bufreader = std::io::BufReader::new(&file);
-    let exifreader = exif::Reader::new();
-    let Ok(exif_obj) = exifreader.read_from_container(&mut bufreader) else {
+pub(super) fn apply_gps_from_kamadak(metadata: &mut Metadata, original_path: &Path) {
+    let Some(exif_obj) = crate::metadata::exif_processing::read_exif_from_path(original_path)
+    else {
         return;
     };
 

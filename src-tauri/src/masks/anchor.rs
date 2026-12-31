@@ -89,10 +89,15 @@ fn frozen(source: &Value, no_zoom_out: bool) -> Value {
         .filter(|guided| guided["enabled"].as_bool() == Some(true));
     out.insert(
         "guidedPerspective".into(),
-        guided.map_or(
-            Value::Null,
-            |guided| json!({ "enabled": true, "lines": guided["lines"].clone() }),
-        ),
+        guided.map_or(Value::Null, |guided| {
+            let mut kept = json!({ "enabled": true, "lines": guided["lines"].clone() });
+            let strength = guided["strength"].as_f64();
+            // Only below 100 %, so the anchors of older edits stay byte for byte.
+            if strength.is_some_and(|percent| percent < 100.0) {
+                kept["strength"] = json!(strength);
+            }
+            kept
+        }),
     );
     let mut out = Value::Object(out);
     if corrects_distortion(&out) {
@@ -446,6 +451,9 @@ fn move_parameters(kind: &str, params: &mut Map<String, Value>, map: &Reanchor) 
         "linear" => move_linear(params, map),
         "pen" => move_pen(params, map),
         "polygon" => rapidroom_anchor::move_polygon(params, map),
+        "color" | "luminance" if params.get("rangeVersion").is_some_and(|v| !v.is_null()) => {
+            rapidroom_anchor::move_samples(params, map);
+        }
         "color" | "luminance" if params.get("reference").is_some_and(|r| !r.is_null()) => {
             move_point(params, ("targetX", "targetY"), |p| map.point(p))
         }
@@ -740,6 +748,7 @@ pub fn anchored_boxes(
 
 #[path = "rapidroom_anchor.rs"]
 mod rapidroom_anchor;
+pub use rapidroom_anchor::Places;
 
 #[cfg(test)]
 #[path = "rapidroom_anchor_tests.rs"]

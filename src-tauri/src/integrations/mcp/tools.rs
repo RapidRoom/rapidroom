@@ -7,6 +7,7 @@ use tauri::{AppHandle, Manager};
 
 use super::{adjustments, preview, ui};
 use crate::app::state::AppState;
+use crate::export::rapidroom_jxl::JxlBitDepth;
 use crate::export::settings::{
     ExportRequest, ExportSettings, ResizeMode, ResizeOptions, TiffBitDepth, WatermarkAlign,
     WatermarkAnchor, WatermarkSettings, WatermarkSource,
@@ -23,13 +24,19 @@ fn export_settings_schema() -> Value {
                 "minimum": 1,
                 "maximum": 100,
                 "default": 90,
-                "description": "Quality for JPEG, WebP, and JXL output. JXL quality 100 is lossless."
+                "description": "Quality for JPEG, WebP, and JXL output. JXL quality 100 is lossless at the chosen jxlBitDepth."
             },
             "tiffBitDepth": {
                 "type": "integer",
                 "enum": [8, 16],
                 "default": 16,
                 "description": "Bit depth for TIFF output."
+            },
+            "jxlBitDepth": {
+                "type": "integer",
+                "enum": [8, 16],
+                "default": 8,
+                "description": "Bit depth for JXL output."
             },
             "resize": {
                 "type": ["object", "null"],
@@ -173,7 +180,7 @@ pub(super) fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "apply_auto_adjustments",
-            "description": "Calculate and apply RapidRAW's automatic adjustments.",
+            "description": "Set Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance and Saturation from the photo, like Lightroom's Auto. Everything else stays.",
             "inputSchema": { "type": "object", "properties": {
                 "imagePath": { "type": "string" },
                 "expectedRevision": { "type": "string" }
@@ -205,7 +212,8 @@ pub(super) fn tool_definitions() -> Vec<Value> {
             "description": "Calculate the perspective transform and automatic crop for normalized guide lines on the active image. This does not change the edit. Apply the guides with update_adjustments and the guidedPerspective field.",
             "inputSchema": { "type": "object", "additionalProperties": false, "properties": {
                 "imagePath": { "type": "string" },
-                "lines": adjustments::guide_lines_schema(2)
+                "lines": adjustments::guide_lines_schema(2),
+                "strength": { "type": "number", "minimum": 0, "maximum": 100, "default": 100, "description": "Perspective Strength in percent; the edit's guidedPerspective.strength." }
             }, "required": ["imagePath", "lines"] }
         }),
         json!({
@@ -688,6 +696,7 @@ pub(super) fn original_adjustments_for(current: &Value) -> Result<Value, String>
     crate::render::adjustment_utils::copy_exposure_policy(current, &mut original);
     let camera_match = crate::render::adjustment_utils::CAMERA_MATCH_KEY;
     original[camera_match] = json!(current[camera_match].as_bool().unwrap_or(false));
+    crate::render::adjustment_utils::copy_camera_match_amount(current, &mut original);
     Ok(original)
 }
 
@@ -903,6 +912,7 @@ fn calculate_guided_perspective(
             lines,
             width as f64,
             height as f64,
+            arguments.get("strength").and_then(Value::as_f64),
         ),
     )
     .map_err(|error| error.to_string())
@@ -1035,6 +1045,7 @@ fn parse_export_settings(value: Option<&Value>) -> Result<ExportSettings, String
     const VALID_KEYS: &[&str] = &[
         "jpegQuality",
         "tiffBitDepth",
+        "jxlBitDepth",
         "destinationType",
         "subfolder",
         "resize",
@@ -1121,6 +1132,7 @@ fn parse_export_settings(value: Option<&Value>) -> Result<ExportSettings, String
         tiff_bit_depth: TiffBitDepth::try_from(
             bounded_u64(object, "tiffBitDepth", 16, 8, 16)? as u8
         )?,
+        jxl_bit_depth: JxlBitDepth::try_from(bounded_u64(object, "jxlBitDepth", 8, 8, 16)? as u8)?,
         color_space: crate::render::color_space::OutputColorSpace::default(),
         hdr: false,
         hdr_headroom: crate::render::hdr::Headroom::DEFAULT_STOPS,
@@ -1150,6 +1162,7 @@ fn default_export_settings() -> ExportSettings {
         export_original: None,
         jpeg_quality: 90,
         tiff_bit_depth: TiffBitDepth::default(),
+        jxl_bit_depth: JxlBitDepth::default(),
         color_space: crate::render::color_space::OutputColorSpace::default(),
         hdr: false,
         hdr_headroom: crate::render::hdr::Headroom::DEFAULT_STOPS,

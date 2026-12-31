@@ -29,6 +29,7 @@ import type { InfluenceTarget } from '../utils/rapidroom/influencePreview';
 import type { MaskHoverTarget } from '../utils/rapidroom/maskHover';
 import type { PrintProfileOptions } from '../utils/rapidroom/printProfile';
 import type { ClippingPreviewTarget } from '../utils/rapidroom/clippingPreview';
+import { DEFAULT_SPOTS_THRESHOLD } from '../utils/rapidroom/spotsView';
 import {
   DEFAULT_REFERENCE_VIEW_STATE,
   ReferenceViewCommand,
@@ -106,6 +107,9 @@ interface EditorState {
   softProof: PrintProfileOptions | null;
   softProofError: string | null;
   clippingPreview: ClippingPreviewTarget | null;
+  /** Photo "Visualize Spots" is on for (view state only; see useSpotsView). */
+  spotsViewFor: string | null;
+  spotsThreshold: number;
   speedEditTarget: RefObject<SpeedEditTarget | null> | null;
   isSpeedEditActive: boolean;
   zoom: number;
@@ -528,6 +532,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   softProof: null,
   softProofError: null,
   clippingPreview: null,
+  spotsViewFor: null,
+  spotsThreshold: DEFAULT_SPOTS_THRESHOLD,
   speedEditTarget: null,
   isSpeedEditActive: false,
   interactivePatch: null,

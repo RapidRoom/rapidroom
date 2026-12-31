@@ -2,6 +2,7 @@ use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::{AppState, ThumbnailSource};
 use crate::catalog::index::rows::Stamp;
 use crate::decode::as_shot::as_shot_for;
+use crate::decode::camera_match::CameraMatch;
 use crate::decode::formats::{is_raw_file, is_video_file, is_video_project_file, may_have_alpha};
 use crate::decode::image_loader;
 use crate::library::file_ops::{is_cloud_placeholder, read_file_mapped, read_source_bytes};
@@ -10,7 +11,7 @@ use crate::library::sidecars::{parse_virtual_path, run_batch_workers};
 use crate::masks::generation::MaskDefinition;
 use crate::metadata::sidecar::ImageMetadata;
 use crate::metadata::sidecar::is_image_edited;
-use crate::render::adjustment_utils::{base_look, is_default_adjustments};
+use crate::render::adjustment_utils::{BaseLook, base_look, is_default_adjustments};
 use crate::render::cache_utils::ThumbnailSourceFingerprint;
 use crate::render::geometry::{
     Crop, apply_coarse_rotation, get_geometry_params_from_json, is_geometry_identity,
@@ -19,7 +20,8 @@ use crate::render::gpu::context::{GpuContext, get_or_init_gpu_context};
 use crate::render::gpu::output::process_and_get_dynamic_image_oneshot;
 use crate::render::gpu::processor::RenderRequest;
 use crate::render::image_processing::{
-    apply_cpu_camera_match, apply_cpu_default_raw_processing, apply_exposure, fitted_size,
+    apply_cpu_camera_match, apply_cpu_default_raw_processing, apply_exposure, blend_images,
+    fitted_size,
 };
 use crate::render::options::resolve_render_options;
 use crate::render::options::resolve_tonemapper_override;
@@ -39,7 +41,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::library::rapidroom_thumbnails;
+use crate::library::{rapidroom_thumbnail_order, rapidroom_thumbnails};
 
 use crate::library::rapidroom_thumbnails::{
     ThumbnailVerdict, remember_thumbnail_source, run_isolated, thumbnail_result_verdict,
@@ -102,7 +104,7 @@ pub fn thumbnail_render_key(settings: &AppSettings, is_raw: bool) -> String {
 pub fn thumbnail_adjustments(metadata: Option<&ImageMetadata>, source_path: &Path) -> Vec<u8> {
     let adjustments = metadata.map(|metadata| &metadata.adjustments);
     match rapidroom_thumbnails::unedited_look(adjustments, source_path) {
-        Some(defaults) => serde_json::to_vec(&defaults).unwrap_or_default(),
+        Some(defaults) => rapidroom_thumbnails::look_key(defaults),
         None => adjustments.map_or_else(Vec::new, |adjustments| {
             serde_json::to_vec(adjustments).unwrap_or_default()
         }),
@@ -593,24 +595,47 @@ pub(crate) fn render_unedited(
     let as_shot = as_shot_for(source_path, adjustments);
     let render = resolve_render_options(settings, is_raw);
     let base = base_look(adjustments, is_raw, as_shot, render);
-    let mut image = apply_exposure(image, base.exposure);
-    if let Some(camera_match) = &base.camera_match {
-        apply_cpu_camera_match(&mut image, camera_match, base.agx);
-    }
-    if base.agx && base.camera_match.is_some() {
-        return image;
-    }
-    if base.agx {
-        if !is_raw {
-            image = crate::render::image_processing::apply_srgb_to_linear(image);
+    show_unedited(image, is_raw, &base, as_shot.source_peak)
+}
+
+/// `image` as the renderer shows it with every slider at 0, in the working space.
+pub(crate) fn show_unedited(
+    image: DynamicImage,
+    is_raw: bool,
+    base: &BaseLook,
+    source_peak: f32,
+) -> DynamicImage {
+    let image = apply_exposure(image, base.exposure);
+    let tone = |mut image: DynamicImage, camera_match: Option<&CameraMatch>| {
+        if let Some(camera_match) = camera_match {
+            apply_cpu_camera_match(&mut image, camera_match, base.agx);
         }
-        crate::render::image_processing::apply_cpu_agx_tonemap(&mut image);
-    } else if is_raw && base.camera_match.is_none() {
-        apply_cpu_default_raw_processing(&mut image);
-    } else if !is_raw {
-        crate::decode::hdr_source::roll_off_encoded(&mut image, as_shot.source_peak);
+        if base.agx && camera_match.is_some() {
+            return image;
+        }
+        if base.agx {
+            if !is_raw {
+                image = crate::render::image_processing::apply_srgb_to_linear(image);
+            }
+            crate::render::image_processing::apply_cpu_agx_tonemap(&mut image);
+        } else if is_raw && camera_match.is_none() {
+            apply_cpu_default_raw_processing(&mut image);
+        } else if !is_raw {
+            crate::decode::hdr_source::roll_off_encoded(&mut image, source_peak);
+        }
+        image
+    };
+    match &base.camera_match {
+        Some(camera_match) if base.camera_amount < 1.0 => {
+            let unmatched = tone(image.clone(), None);
+            blend_images(
+                unmatched,
+                tone(image, Some(camera_match)),
+                base.camera_amount,
+            )
+        }
+        camera_match => tone(image, camera_match.as_ref()),
     }
-    image
 }
 
 pub(crate) fn encode_thumbnail(image: &DynamicImage, target_width: u32) -> Result<Vec<u8>> {
@@ -967,6 +992,8 @@ pub async fn update_thumbnail_queue(
     let request = manager.requests.fetch_add(1, Ordering::SeqCst) + 1;
     let rotational = manager.rotational_disk.load(Ordering::Relaxed);
     let lookup_handle = app_handle.clone();
+    // Until its photos are in the queue.
+    let _looking_up = rapidroom_thumbnail_order::LookingUp::start(manager);
     let (cached, mut missing) = tauri::async_runtime::spawn_blocking(move || {
         let mut seen = std::collections::HashSet::new();
         let (offline, unique_paths): (Vec<String>, Vec<String>) = paths
@@ -1002,10 +1029,7 @@ pub async fn update_thumbnail_queue(
         let found = if rotational {
             unique_paths.iter().map(lookup_one).collect()
         } else {
-            match crate::library::listing::io_pool() {
-                Some(pool) => pool.install(lookup),
-                None => lookup(),
-            }
+            rapidroom_thumbnail_order::look_up(lookup)
         };
         let mut cached = offline_thumbnails(&offline, &cache_dir);
         let mut missing = Vec::new();

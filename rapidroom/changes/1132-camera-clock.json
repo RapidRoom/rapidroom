@@ -1,0 +1,15 @@
+{
+  "id": "camera-clock-in-folders-and-names",
+  "title": "Date folders and file names use the camera's clock",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "A photo from another time zone goes to the folder of the day it was taken there, and its file name shows that day and time. The same goes for clips whose file or companion names the time zone.",
+  "notes": "Import date folders and the date and time in file names (import, rename, export) used the time zone of this computer when the camera had stored its own. A clip in the library takes the date from Sony's .XML or the AVCHD stream, as its import does. Numbering and sorting still go by the moment. Clips of cameras that write local time without a time zone can still land on a neighbouring day (#1157)."
+}

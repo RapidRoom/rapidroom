@@ -126,6 +126,17 @@ const tick = (ms: number) =>
   });
 const session = () => useUIStore.getState().libraryPresentation;
 
+it('releases the thumbnails of the photos it moved past (#1092)', async () => {
+  const release = vi.fn();
+  requestThumbnails.mockReturnValue(release);
+  await press('KeyF', 'f');
+  await press('ArrowRight', 'ArrowRight');
+  const asked = requestThumbnails.mock.calls.length;
+  expect(asked).toBeGreaterThan(1);
+  expect(release).toHaveBeenCalledTimes(asked - 1);
+  requestThumbnails.mockReset();
+});
+
 it('keeps the grid, routes culling to the visible slide, and closes without falling through to library keys', async () => {
   const grid = node.querySelector('[data-testid="grid"]');
   await press('KeyF', 'f');

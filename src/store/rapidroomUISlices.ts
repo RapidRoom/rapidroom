@@ -18,6 +18,9 @@ export interface DenoiseModalState {
   progressMessage: string | null;
   isRaw: boolean;
   jobId: number | null;
+  isSaving?: boolean;
+  /** The preview shown has been written to disk. */
+  isSaved?: boolean;
 }
 
 export interface DenoiseCompleteEvent {

@@ -83,6 +83,9 @@
     },
     "effects": {
       "relightLimit": "リライトで使用できるライトは最大 {{max}} 個です。"
+    },
+    "basic": {
+      "cameraMatchAmount": "カメラに合わせる適用量"
     }
   },
   "captureTime": {
@@ -131,7 +134,8 @@
     "editor": {
       "exportInstagram": "Instagram 用に書き出し",
       "importXmpAdjustments": "XMP の調整を読み込み",
-      "tagging": "タグ付け"
+      "tagging": "タグ付け",
+      "copyPicture": "画像をコピー"
     },
     "folders": {
       "importMatchingXmpSidecars": "XMP の調整を読み込み",
@@ -276,6 +280,22 @@
     "unmark": "ノイズ低減の対象から外す"
   },
   "editor": {
+    "spots": {
+      "dust": "ゴミ",
+      "failed": "ゴミを検索できませんでした: {{error}}",
+      "find": "ゴミを検出",
+      "findTooltip": "空などの滑らかな部分にあるセンサーのゴミを探し、それぞれに修復スポットを追加します。自分で作ったものと同じように移動、サイズ変更、削除ができます。",
+      "healSelected": "選択した写真で修復",
+      "healSelectedTooltip": "このカメラで撮影した他の選択写真でも、センサー上の同じ位置を修復します。ゴミが実際に見える場所だけが対象です。",
+      "healedInOthers": "修復したスポット: {{spots}}、変更した写真: {{photos}}。",
+      "noneFound": "ゴミは見つかりませんでした。",
+      "noneInOthers": "これらのスポットは他の写真では見えません。",
+      "otherCamera": "別のカメラのため変更なし: {{photos}}。",
+      "threshold": "しきい値",
+      "tooOpen": "ゴミが見えるのは f/5.6 程度からです。この写真は絞りがより開いているか、絞り値の情報がありません。",
+      "visualize": "スポットを可視化",
+      "visualizeTooltip": "写真を白黒で表示し、センサーのゴミを見つけやすくします。表示だけの機能で、写真や書き出しは変わりません。"
+    },
     "adjustments": {
       "sections": {
         "curves": "カーブ"
@@ -335,7 +355,8 @@
         "visible": "表示",
         "invert": "反転",
         "name": "名前",
-        "whiteBalanceRelative": "相対ホワイトバランス"
+        "whiteBalanceRelative": "相対ホワイトバランス",
+        "refine": "調整"
       },
       "object": {
         "select": "選択",
@@ -358,6 +379,18 @@
         "maskPropertiesTitle": "マスク設定",
         "refineEdge": "境界線を調整",
         "refineEdgeTooltip": "マスク全体の境界を写真のエッジに合わせます。0 でオフ。"
+      },
+      "range": {
+        "brightness": "明るさの範囲",
+        "dark": "暗い",
+        "bright": "明るい",
+        "brightnessHint": "写真の階調をクリックするか、境界をドラッグします。外側のハンドルで両側のぼかし具合を調整します。Shift+クリックで階調を追加します。",
+        "fadeInFrom": "フェードイン開始",
+        "fullFrom": "完全に効く範囲の開始",
+        "fullTo": "完全に効く範囲の終了",
+        "fadeOutTo": "フェードアウト終了",
+        "colorHint": "写真の色をクリックします。Shift+クリックでサンプルを5個まで追加できます。「調整」で選択範囲の広さを決めます。",
+        "removeSample": "サンプル{{number}}を削除"
       }
     },
     "metadata": {
@@ -421,6 +454,9 @@
     "pasteSkippedLoading": "まだ読み込み中の写真には貼り付けませんでした。読み込みが終わってから、もう一度貼り付けてください。",
     "toasts": {
       "embeddedPreview": "RapidRoom はこの RAW ファイルをデコードできなかったため、カメラに埋め込まれた JPEG プレビューを表示・編集しています。本来の RAW より画質が低く、編集の余裕も少なくなります。"
+    },
+    "guided": {
+      "strength": "遠近補正の強さ"
     }
   },
   "errorBoundary": {
@@ -434,6 +470,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "JPEG XL ビット深度"
+    },
     "gpuLimit": {
       "cancel": "キャンセル",
       "continue": "このまま書き出し",
@@ -559,6 +598,11 @@
     "keywordPhotosSkipped": "古いキーワード「{{name}}」が残っている写真: {{photos}} 枚。変更できなかったか、ドライブが接続されていません。古いキーワードは設定を保ったままです。ドライブを接続してから、古いキーワードを新しいキーワードに統合するか、削除してください。",
     "keywordUndoSkipped": "キーワード「{{name}}」の取り消しで変更されなかった写真: {{photos}} 枚。変更できなかったか、ドライブが接続されていません。",
     "aiTaggingFolderUnreadable": "AI タグ付けがフォルダーを読み込めませんでした: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "位置情報がある"
+      }
+    },
     "thumbnailCacheFailed": "サムネイルを保存できません: {{error}}",
     "settingsSaveFailed": "設定を保存できません: {{error}}",
     "changedCopiesStay": "コピー後に変更されたため、残します: {{names}}",
@@ -596,6 +640,12 @@
     "filters": {
       "flag": {
         "unflagged": "フラグなし"
+      },
+      "location": {
+        "any": "すべて",
+        "title": "位置情報",
+        "with": "位置情報あり",
+        "without": "位置情報なし"
       },
       "rating": {
         "fourOnly": "4のみ",
@@ -724,6 +774,7 @@
       "comparingValues": "RapidRoom で設定した値と比較しています…",
       "keepValues": "RapidRoom で設定した値を残す",
       "keptNotSent": "残した値は、ここで変更するまで Lightroom に送信されません。",
+      "relinkedNotSent": "再リンクしたフォルダの写真にここで加えた変更は、Lightroom に送信されません。",
       "replacesValues": "RapidRoom の異なる値が置き換えられます。この操作は元に戻せません。",
       "startFromEditsTooltip": "RapidRoom でまだ編集していない写真は、切り抜き、角度補正、マスク、レンズプロファイルを含む Lightroom の編集から始まります。スポット修正、AI マスク、カメラプロファイルは引き継がれません。",
       "useValues": "{{app}} の値を使う",
@@ -739,7 +790,8 @@
         "photosGone": "{{action}}：写真は移動または削除されています",
         "stuck": "現在取り消せません: {{action}}",
         "skip": "この手順をスキップ",
-        "forget": "取り消し履歴を消去"
+        "forget": "取り消し履歴を消去",
+        "tooLate": "前の操作に時間がかかりすぎたため、取り消しは行われませんでした。取り消す場合は、もう一度キーを押してください。"
       }
     },
     "renameSteps": {
@@ -747,7 +799,8 @@
       "gone": "見つかりません: {{names}}",
       "moveByDate_other": "{{count}} 枚の写真を日付フォルダに移動",
       "rename_other": "{{count}} 枚の写真の名前を変更",
-      "taken": "名前が使用されているため、そのままにしました: {{names}}"
+      "taken": "名前が使用されているため、そのままにしました: {{names}}",
+      "stillRunning": "別の名前の変更、移動、または削除がまだ実行中です。完了してからもう一度お試しください"
     }
   },
   "lightroomWorkspace": {
@@ -794,9 +847,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "このまま閉じる（未完了のファイルは作成されません）",
+      "denoiseUnsaved": "ノイズを低減した写真はまだ保存されていません。今閉じると失われます。このまま閉じますか？",
       "denoising": "写真のノイズ低減がまだ実行中です。今閉じると、完了していない写真は作成されません。このまま閉じますか？",
+      "denoisingOne": "写真のノイズ低減がまだ実行中です。今閉じると、結果は失われます。このまま閉じますか？",
       "exporting": "書き出しがまだ実行中です。今閉じると、完了していないファイルは作成されません。このまま閉じますか？",
-      "title": "完了していないファイルがあります"
+      "importing": "読み込みがまだ実行中です。今閉じると、まだ読み込まれていないものは取り込まれません。このまま閉じますか？",
+      "mergeUnsaved": "合成した写真はまだ保存されていません。今閉じると失われます。このまま閉じますか？",
+      "merging": "合成がまだ実行中です。今閉じると、結果は失われます。このまま閉じますか？",
+      "title": "完了していないファイルがあります",
+      "transferring": "ファイルのコピーまたは移動がまだ実行中です。今閉じると、完了していないものは保存先に作成されません。このまま閉じますか？"
     },
     "unsavedClose": {
       "closeAnyway": "このまま閉じる（未保存の編集は失われます）",
@@ -862,7 +921,8 @@
       "titleSingle": "画像のノイズ低減"
     },
     "importSettings": {
-      "photosOnly": "写真のみを読み込みます。動画はコピーも削除もされません。"
+      "photosOnly": "写真のみを読み込みます。動画はコピーも削除もされません。",
+      "ejectCard": "読み込み後に「{{card}}」を取り出す"
     },
     "lensCorrection": {
       "sourceApplied": "適用中: {{source}}",
@@ -982,7 +1042,7 @@
       "alreadyImported": "読み込み済み",
       "alreadyImportedTooltip": "{{path}} として読み込み済みです",
       "card": "読み込み元: {{path}}",
-      "checking": "読み込み済みの写真を確認中… ({{current}}/{{total}})",
+      "checking": "読み込み済みのファイルを確認中… ({{current}}/{{total}})",
       "cardRemoved": "カードが取り外されました: {{total}} 件中 {{imported}} 件を読み込みました",
       "destinationFull": "保存先がいっぱいです: {{total}} 件中 {{imported}} 件を読み込みました",
       "destinationMissing": "保存先フォルダがなくなりました: {{total}} 件中 {{imported}} 件を読み込みました",
@@ -991,24 +1051,41 @@
       "deletePreset": "プリセットを削除",
       "destination": "保存先",
       "destinationOnCard": "このフォルダはカード上にあります。コンピューターか NAS のフォルダを選択してください。",
-      "empty": "このカードに写真は見つかりませんでした。",
+      "empty": "このカードに写真や動画は見つかりませんでした。",
       "failed": "カードから読み込めませんでした: {{error}}",
       "importAction": "読み込み",
-      "importSelected": "選択した写真を読み込む",
+      "importSelected": "選択した項目を読み込む",
       "inserted": "メモリーカード {{name}} が挿入されました",
       "listing": "カードを読み込み中…",
       "noDestination": "保存先フォルダを選択してください",
       "noPreset": "プリセットなし",
-      "photos": "写真",
+      "photos": "写真と動画",
       "preset": "プリセット",
       "presetName": "新しいプリセット名",
       "presetSaved": "プリセット {{name}} を保存しました",
       "savePreset": "プリセットとして保存",
       "selectAll": "すべて選択",
-      "selectNew": "新しい写真のみ",
-      "summary": "カード内: {{total}} · 読み込み済み: {{imported}} · 選択中: {{selected}}",
+      "selectNew": "新しい項目のみ",
+      "video": "動画",
+      "summary": "写真: {{photos}} · 動画: {{videos}} · 読み込み済み: {{imported}} · 選択中: {{selected}}",
+      "stays": "カードに残るもの: {{items}}",
+      "staysProxies": "動画の小さなプロキシコピー ({{proxies}})",
+      "staysUnreadable": "読み取れなかったフォルダー ({{folders}})",
       "title": "カードから読み込み",
-      "checkFailed": "読み込み済みの写真を確認できませんでした（{{error}}）。すべての写真にチェックが入っていますが、保存先に同じ名前の写真がある場合はスキップされます。"
+      "checkFailed": "読み込み済みの写真を確認できませんでした（{{error}}）。すべての写真にチェックが入っていますが、保存先に同じ名前の写真がある場合はスキップされます。",
+      "eject": {
+        "done": "「{{card}}」を取り出しました。抜いても安全です。",
+        "busy": "「{{card}}」は使用中のため取り出せませんでした。使用しているものを閉じて、ファイルマネージャーで取り出してください。",
+        "kept": {
+          "notAllImported": "「{{card}}」は取り出していません: 読み込めなかった写真があります。",
+          "wroteToIt": "「{{card}}」は取り出していません: 読み込み先がこのドライブです。",
+          "otherImport": "「{{card}}」は取り出していません: 別の読み込みが実行中です。",
+          "changed": "「{{card}}」は取り出していません: 読み込み中にドライブが変わりました。",
+          "inUse": "「{{card}}」は取り出されませんでした。コピー、移動、または書き出しがまだ使用しています。"
+        },
+        "failed": "「{{card}}」を取り出せませんでした: {{error}}",
+        "driveInUse": "「{{card}}」はマウント解除されましたが、同じドライブの別の部分がまだ使用中です。取り外す前にファイルマネージャーでドライブを取り出してください。"
+      }
     },
     "duplicates": {
       "title": "重複ファイルを検索",
@@ -1213,7 +1290,8 @@
         "toggle_before_after": "編集前 / 編集後",
         "open_develop": "現像モジュール",
         "toggle_clipping": "クリッピング警告の表示/非表示",
-        "open_library": "ライブラリモジュール"
+        "open_library": "ライブラリモジュール",
+        "copy_picture": "画像をクリップボードにコピー"
       }
     },
     "processing": {
@@ -1338,6 +1416,9 @@
     }
   },
   "ui": {
+    "slider": {
+      "auto": "自動"
+    },
     "waveform": {
       "maskBadge": "マスク",
       "tooltips": {
@@ -1435,5 +1516,11 @@
     "close": {
       "message": "Immich への送信待ちの編集: {{number}}。編集内容はこのコンピューターに残り、次回 RapidRoom を起動して Immich に接続できたときに送信されます。"
     }
+  },
+  "copyPicture": {
+    "working": "画像をコピー中…",
+    "done": "画像をコピーしました",
+    "failed": "画像をコピーできませんでした: {{error}}",
+    "notActive": "RapidRoom がアクティブなウィンドウではなかったため、画像がクリップボードに入っていない可能性があります。もう一度コピーして、完了するまでこのままお待ちください。"
   }
 }

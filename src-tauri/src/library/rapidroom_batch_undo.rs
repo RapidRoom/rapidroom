@@ -8,6 +8,7 @@
 //! photo's own file lacks them, and once for all photos. Above the limit they are not kept at all:
 //! undo then reads them from the photo's saved History.
 
+use crate::adjustments::lens_correction::{LENS_NO_ZOOM_OUT_KEY, corrects_distortion};
 use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::AppState;
 use crate::library::file_ops::write_file_atomic_unmerged;
@@ -223,7 +224,17 @@ fn edits_of(document: &Value) -> Edits {
 }
 
 fn hashes(edits: &Edits) -> [String; 2] {
-    [head(&edits[0]), head(&edits[1])]
+    [edit_hash(&edits[0]), head(&edits[1])]
+}
+
+/// `head` leaves the lens framing out, so that the saved History of older edits still fits. Here
+/// a change of it is an edit like any other.
+fn edit_hash(adjustments: &Value) -> String {
+    let mut hash = head(adjustments);
+    if corrects_distortion(adjustments) && adjustments[LENS_NO_ZOOM_OUT_KEY] == true {
+        hash.push_str("-no-zoom-out");
+    }
+    hash
 }
 
 struct NewSide {
@@ -383,8 +394,8 @@ pub(crate) fn marks_of(path: &str) -> Vec<BatchMark> {
 pub(crate) fn follow_ai_result(path: &str, before: &Value, after: &Value) {
     let mut batches = batches();
     for photo in batches.kept.values_mut().filter_map(|p| p.get_mut(path)) {
-        if photo.written[0] == head(before) {
-            photo.written[0] = head(after);
+        if photo.written[0] == edit_hash(before) {
+            photo.written[0] = edit_hash(after);
         }
     }
 }

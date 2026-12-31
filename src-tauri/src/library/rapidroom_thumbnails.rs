@@ -373,6 +373,18 @@ pub(crate) fn unedited_look(
     .then(|| crate::render::adjustment_utils::uncropped_default_adjustments(source_path))
 }
 
+/// `unedited_look` as part of a thumbnail's name. Version 3 of the Auto lens correction only finds
+/// some more lenses, so it does not give every raw of the library a new thumbnail. The other
+/// photos look as with version 2.
+pub(crate) fn look_key(mut look: serde_json::Value) -> Vec<u8> {
+    use crate::adjustments::rapidroom_lens::EMBEDDED_LENS_POLICY_VERSION;
+    if crate::adjustments::rapidroom_lens::lens_policy_version(&look) > EMBEDDED_LENS_POLICY_VERSION
+    {
+        look["cameraLensCorrectionVersion"] = serde_json::json!(EMBEDDED_LENS_POLICY_VERSION);
+    }
+    serde_json::to_vec(&look).unwrap_or_default()
+}
+
 /// The camera's own preview for a raw whose recipe leaves the camera's look alone. It already
 /// has the in-camera crop.
 pub(crate) fn untouched_thumbnail(

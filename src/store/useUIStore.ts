@@ -74,6 +74,9 @@ export interface MergeModalState {
   isCancellingSave: boolean;
   isOpen: boolean;
   isProcessing: boolean;
+  /** The preview shown has been written to disk. */
+  isSaved?: boolean;
+  isSaving?: boolean;
   isUpdatingPreview: boolean;
   kind: MergeKind;
   preview: MergePreview | null;

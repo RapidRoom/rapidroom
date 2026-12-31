@@ -1,0 +1,13 @@
+{
+  "id": "overlapping-actions-990",
+  "title": "Actions during a long move or rename do what was meant",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "While photos are being moved or renamed: closing the app waits for a rating given meanwhile, a keyword that is taken away is no longer added instead, and a move to date folders uses the new names. Undo that comes too late, and a command that waits too long for another one, now say so. A duplicate or virtual copy made right after an edit has that edit."
+}

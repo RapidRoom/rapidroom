@@ -87,6 +87,9 @@
       "quickNoiseReduction": "Giảm nhiễu nhanh (cơ bản)",
       "removeChromaticAberration": "Loại bỏ viền màu (quang sai)",
       "centre": "Trung tâm"
+    },
+    "basic": {
+      "cameraMatchAmount": "Mức độ khớp máy ảnh"
     }
   },
   "captureTime": {
@@ -135,7 +138,8 @@
     "editor": {
       "exportInstagram": "Xuất cho Instagram",
       "importXmpAdjustments": "Nhập thông số chỉnh từ XMP",
-      "tagging": "Gắn thẻ"
+      "tagging": "Gắn thẻ",
+      "copyPicture": "Sao chép ảnh"
     },
     "folders": {
       "importMatchingXmpSidecars": "Nhập thông số chỉnh từ XMP",
@@ -283,6 +287,22 @@
     "unmark": "Bỏ đánh dấu khử nhiễu"
   },
   "editor": {
+    "spots": {
+      "dust": "Bụi",
+      "failed": "Không thể tìm bụi: {{error}}",
+      "find": "Tìm bụi",
+      "findTooltip": "Tìm bụi cảm biến ở các vùng mịn như bầu trời và thêm một điểm chữa cho mỗi vết. Có thể di chuyển, đổi cỡ hoặc xóa như điểm của bạn.",
+      "healSelected": "Chữa trong ảnh đã chọn",
+      "healSelectedTooltip": "Chữa các vết này tại cùng vị trí trên cảm biến trong những ảnh đã chọn khác của máy ảnh này, nhưng chỉ ở nơi thấy rõ bụi.",
+      "healedInOthers": "Vết đã chữa: {{spots}}, ảnh đã thay đổi: {{photos}}.",
+      "noneFound": "Không tìm thấy bụi.",
+      "noneInOthers": "Không vết nào trong số này hiện rõ ở các ảnh khác.",
+      "otherCamera": "Giữ nguyên, từ máy ảnh khác: {{photos}}.",
+      "threshold": "Ngưỡng",
+      "tooOpen": "Bụi chỉ hiện rõ từ khoảng f/5.6. Ảnh này có khẩu độ lớn hơn hoặc không ghi khẩu độ.",
+      "visualize": "Hiện vết bẩn",
+      "visualizeTooltip": "Hiển thị ảnh đen trắng để làm nổi bụi trên cảm biến. Chỉ là chế độ xem: ảnh và tệp xuất không thay đổi."
+    },
     "adjustments": {
       "sections": {
         "curves": "Curve"
@@ -338,7 +358,8 @@
         "visible": "Hiển thị",
         "invert": "Đảo ngược",
         "name": "Tên",
-        "whiteBalanceRelative": "Cân bằng trắng tương đối"
+        "whiteBalanceRelative": "Cân bằng trắng tương đối",
+        "refine": "Tinh chỉnh"
       },
       "object": {
         "select": "Chọn",
@@ -359,6 +380,18 @@
       "settings": {
         "refineEdge": "Tinh chỉnh cạnh",
         "refineEdgeTooltip": "Khớp cạnh của toàn bộ mặt nạ với các cạnh trong ảnh. 0 là tắt."
+      },
+      "range": {
+        "brightness": "Dải độ sáng",
+        "dark": "Tối",
+        "bright": "Sáng",
+        "brightnessHint": "Nhấp vào một tông trong ảnh hoặc kéo các giới hạn. Tay nắm ngoài đặt độ mềm ở mỗi bên. Shift+nhấp để thêm một tông.",
+        "fadeInFrom": "Bắt đầu hiện dần",
+        "fullFrom": "Hiệu ứng đầy đủ từ",
+        "fullTo": "Hiệu ứng đầy đủ đến",
+        "fadeOutTo": "Kết thúc mờ dần",
+        "colorHint": "Nhấp vào một màu trong ảnh. Shift+nhấp để thêm tối đa 5 mẫu. Tinh chỉnh đặt phạm vi của vùng chọn.",
+        "removeSample": "Xóa mẫu {{number}}"
       }
     },
     "metadata": {
@@ -422,6 +455,9 @@
     "pasteSkippedLoading": "Chưa dán vào ảnh đang mở dở. Hãy dán lại khi ảnh đã tải xong.",
     "toasts": {
       "embeddedPreview": "RapidRoom không giải mã được tệp RAW này, nên bạn đang xem và chỉnh ảnh JPEG xem trước nằm trong tệp. Chất lượng sẽ thấp hơn và ít dư địa chỉnh hơn RAW thật."
+    },
+    "guided": {
+      "strength": "Mức chỉnh phối cảnh"
     }
   },
   "errorBoundary": {
@@ -488,6 +524,7 @@
       }
     },
     "file": {
+      "jxlBitDepth": "Độ sâu bit JPEG XL",
       "tiffBitDepth16": "16 bit",
       "tiffBitDepth8": "8 bit"
     }
@@ -557,6 +594,11 @@
     "keywordPhotosSkipped": "Các ảnh vẫn còn từ khóa cũ “{{name}}”: {{photos}}. Không thể thay đổi chúng, hoặc ổ đĩa chứa chúng chưa được kết nối. Từ khóa cũ vẫn giữ thiết lập của nó. Hãy kết nối ổ đĩa, rồi gộp từ khóa cũ vào từ khóa mới, hoặc xoá nó.",
     "keywordUndoSkipped": "Các ảnh không được thay đổi khi hoàn tác cho từ khóa “{{name}}”: {{photos}}. Không thể thay đổi chúng, hoặc ổ đĩa chứa chúng chưa được kết nối.",
     "aiTaggingFolderUnreadable": "Gắn thẻ bằng AI không đọc được một thư mục: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Có vị trí"
+      }
+    },
     "thumbnailCacheFailed": "Không thể lưu ảnh nhỏ: {{error}}",
     "settingsSaveFailed": "Không thể lưu cài đặt: {{error}}",
     "changedCopiesStay": "Đã thay đổi sau khi sao chép nên được giữ lại: {{names}}",
@@ -594,6 +636,12 @@
     "filters": {
       "flag": {
         "unflagged": "Chưa đánh dấu"
+      },
+      "location": {
+        "any": "Tất cả",
+        "title": "Vị trí",
+        "with": "Có vị trí",
+        "without": "Không có vị trí"
       },
       "rating": {
         "fourOnly": "Chỉ 4 sao",
@@ -723,6 +771,7 @@
       "comparingValues": "Đang so sánh với các giá trị đã đặt trong RapidRoom…",
       "keepValues": "Giữ các giá trị đã đặt trong RapidRoom",
       "keptNotSent": "Các giá trị được giữ sẽ không gửi đến Lightroom cho đến khi bạn thay đổi chúng ở đây.",
+      "relinkedNotSent": "Các thay đổi bạn thực hiện ở đây với ảnh trong thư mục đã liên kết lại sẽ không được gửi đến Lightroom.",
       "replacesValues": "Các giá trị khác biệt trong RapidRoom sẽ bị thay thế. Thao tác này không thể hoàn tác.",
       "startFromEditsTooltip": "Ảnh chưa chỉnh trong RapidRoom sẽ bắt đầu từ chỉnh sửa của Lightroom, gồm cả cắt, làm thẳng, mặt nạ và cấu hình ống kính. Xóa vết, mặt nạ AI và cấu hình máy ảnh không được chuyển sang.",
       "useValues": "Dùng các giá trị từ {{app}}",
@@ -738,7 +787,8 @@
         "photosGone": "{{action}}: ảnh đã bị di chuyển hoặc xóa",
         "stuck": "Hiện không thể hoàn tác: {{action}}",
         "skip": "Bỏ qua bước này",
-        "forget": "Xóa các bước hoàn tác"
+        "forget": "Xóa các bước hoàn tác",
+        "tooLate": "Chưa hoàn tác vì thao tác trước đó mất quá nhiều thời gian. Nhấn lại phím nếu bạn vẫn muốn hoàn tác."
       }
     },
     "renameSteps": {
@@ -746,7 +796,8 @@
       "gone": "Không còn tồn tại: {{names}}",
       "moveByDate_other": "Chuyển {{count}} ảnh vào thư mục theo ngày",
       "rename_other": "Đổi tên {{count}} ảnh",
-      "taken": "Giữ nguyên vì tên đã được dùng: {{names}}"
+      "taken": "Giữ nguyên vì tên đã được dùng: {{names}}",
+      "stillRunning": "Một thao tác đổi tên, di chuyển hoặc xóa khác vẫn đang chạy. Hãy thử lại khi thao tác đó xong"
     }
   },
   "lightroomWorkspace": {
@@ -793,9 +844,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Vẫn đóng (các tệp chưa hoàn tất sẽ bị thiếu)",
+      "denoiseUnsaved": "Ảnh đã khử nhiễu chưa được lưu. Nếu bạn đóng bây giờ, ảnh sẽ bị mất. Vẫn đóng?",
       "denoising": "Vẫn đang khử nhiễu ảnh. Nếu bạn đóng bây giờ, các ảnh chưa hoàn tất sẽ bị thiếu. Vẫn đóng?",
+      "denoisingOne": "Vẫn đang khử nhiễu một ảnh. Nếu bạn đóng bây giờ, kết quả sẽ bị mất. Vẫn đóng?",
       "exporting": "Vẫn đang xuất tệp. Nếu bạn đóng bây giờ, các tệp chưa hoàn tất sẽ bị thiếu. Vẫn đóng?",
-      "title": "Tệp chưa hoàn tất"
+      "importing": "Vẫn đang nhập tệp. Nếu bạn đóng bây giờ, những gì chưa nhập sẽ bị thiếu. Vẫn đóng?",
+      "mergeUnsaved": "Ảnh đã ghép chưa được lưu. Nếu bạn đóng bây giờ, ảnh sẽ bị mất. Vẫn đóng?",
+      "merging": "Vẫn đang ghép ảnh. Nếu bạn đóng bây giờ, kết quả sẽ bị mất. Vẫn đóng?",
+      "title": "Tệp chưa hoàn tất",
+      "transferring": "Vẫn đang sao chép hoặc di chuyển tệp. Nếu bạn đóng bây giờ, những gì chưa hoàn tất sẽ bị thiếu ở nơi đích. Vẫn đóng?"
     },
     "unsavedClose": {
       "closeAnyway": "Vẫn đóng (các chỉnh sửa chưa lưu sẽ mất)",
@@ -862,7 +919,8 @@
     },
     "importSettings": {
       "notUniqueWarning": "Nếu không có {original_filename}, {original_filename_number} hoặc {sequence}, các tệp có thể bị trùng tên. Tên trùng sẽ được thêm một số riêng ở cuối.",
-      "photosOnly": "Chỉ nhập ảnh. Video không bị sao chép hay xoá."
+      "photosOnly": "Chỉ nhập ảnh. Video không bị sao chép hay xoá.",
+      "ejectCard": "Đẩy “{{card}}” ra sau khi nhập"
     },
     "lensCorrection": {
       "sourceApplied": "Đã áp dụng: {{source}}",
@@ -982,7 +1040,7 @@
       "alreadyImported": "Đã nhập",
       "alreadyImportedTooltip": "Đã nhập trước đó tại {{path}}",
       "card": "Từ {{path}}",
-      "checking": "Đang kiểm tra ảnh nào đã nhập trước đó… ({{current}}/{{total}})",
+      "checking": "Đang kiểm tra những gì đã nhập trước đó… ({{current}}/{{total}})",
       "cardRemoved": "Thẻ đã bị rút: đã nhập {{imported}}/{{total}}",
       "destinationFull": "Nơi lưu đã đầy: đã nhập {{imported}}/{{total}}",
       "destinationMissing": "Thư mục nơi lưu không còn: đã nhập {{imported}}/{{total}}",
@@ -991,24 +1049,41 @@
       "deletePreset": "Xoá preset",
       "destination": "Nơi lưu",
       "destinationOnCard": "Thư mục này nằm trên thẻ. Hãy chọn thư mục trên máy tính hoặc NAS.",
-      "empty": "Không tìm thấy ảnh nào trên thẻ này.",
+      "empty": "Không tìm thấy ảnh hay video nào trên thẻ này.",
       "failed": "Không nhập được từ thẻ: {{error}}",
       "importAction": "Nhập",
-      "importSelected": "Nhập ảnh đã chọn",
+      "importSelected": "Nhập mục đã chọn",
       "inserted": "Đã cắm thẻ nhớ {{name}}",
       "listing": "Đang đọc thẻ…",
       "noDestination": "Chọn thư mục nơi lưu",
       "noPreset": "Không dùng preset",
-      "photos": "Ảnh",
+      "photos": "Ảnh và video",
       "preset": "Preset",
       "presetName": "Tên preset mới",
       "presetSaved": "Đã lưu preset {{name}}",
       "savePreset": "Lưu thành preset",
       "selectAll": "Chọn tất cả",
-      "selectNew": "Chỉ ảnh mới",
-      "summary": "Trên thẻ: {{total}} · đã nhập: {{imported}} · đang chọn: {{selected}}",
+      "selectNew": "Chỉ mục mới",
+      "video": "Video",
+      "summary": "Ảnh: {{photos}} · video: {{videos}} · đã nhập: {{imported}} · đang chọn: {{selected}}",
+      "stays": "Vẫn ở lại trên thẻ: {{items}}",
+      "staysProxies": "các bản sao proxy nhỏ của video ({{proxies}})",
+      "staysUnreadable": "các thư mục không đọc được ({{folders}})",
       "title": "Nhập từ thẻ",
-      "checkFailed": "Không kiểm tra được ảnh nào đã nhập trước đó ({{error}}). Mọi ảnh đều được đánh dấu chọn; ảnh đã có ở nơi lưu với cùng tên vẫn được bỏ qua."
+      "checkFailed": "Không kiểm tra được ảnh nào đã nhập trước đó ({{error}}). Mọi ảnh đều được đánh dấu chọn; ảnh đã có ở nơi lưu với cùng tên vẫn được bỏ qua.",
+      "eject": {
+        "done": "Đã đẩy “{{card}}” ra. Bạn có thể rút thẻ.",
+        "busy": "“{{card}}” vẫn đang được dùng nên chưa được đẩy ra. Đóng phần đang dùng thẻ rồi đẩy ra trong trình quản lý tệp.",
+        "kept": {
+          "notAllImported": "Chưa đẩy “{{card}}” ra: không phải mọi ảnh đều được nhập.",
+          "wroteToIt": "Chưa đẩy “{{card}}” ra: việc nhập đã ghi vào thẻ.",
+          "otherImport": "Chưa đẩy “{{card}}” ra: đang có lượt nhập khác.",
+          "changed": "Chưa đẩy “{{card}}” ra: ổ đĩa đã thay đổi trong khi nhập.",
+          "inUse": "Chưa đẩy “{{card}}” ra: một thao tác sao chép, di chuyển hoặc xuất vẫn đang dùng nó."
+        },
+        "failed": "Không thể đẩy “{{card}}” ra: {{error}}",
+        "driveInUse": "Đã ngắt kết nối “{{card}}”, nhưng một phần khác của cùng ổ đĩa vẫn đang được dùng. Hãy đẩy ổ đĩa ra trong trình quản lý tệp trước khi rút."
+      }
     },
     "duplicates": {
       "title": "Tìm tệp trùng lặp",
@@ -1212,7 +1287,8 @@
         "toggle_before_after": "Trước / Sau",
         "open_develop": "Mô-đun Chỉnh ảnh",
         "toggle_clipping": "Bật/tắt cảnh báo cháy sáng, mất chi tiết tối",
-        "open_library": "Mô-đun Thư viện"
+        "open_library": "Mô-đun Thư viện",
+        "copy_picture": "Sao chép ảnh vào bảng tạm"
       }
     },
     "processing": {
@@ -1353,6 +1429,9 @@
     "hide": "Ẩn"
   },
   "ui": {
+    "slider": {
+      "auto": "Tự động"
+    },
     "waveform": {
       "maskBadge": "Mặt nạ",
       "tooltips": {
@@ -1449,5 +1528,11 @@
     "close": {
       "message": "Chỉnh sửa đang chờ gửi lên Immich: {{number}}. Chúng vẫn nằm trên máy này và sẽ được gửi lần tới khi RapidRoom chạy và kết nối được Immich."
     }
+  },
+  "copyPicture": {
+    "working": "Đang sao chép ảnh…",
+    "done": "Đã sao chép ảnh",
+    "failed": "Không thể sao chép ảnh: {{error}}",
+    "notActive": "RapidRoom không phải là cửa sổ đang hoạt động nên ảnh có thể chưa có trong bộ nhớ tạm. Hãy sao chép lại và ở lại đây cho đến khi xong."
   }
 }

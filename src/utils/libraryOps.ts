@@ -51,6 +51,7 @@ import {
 } from './libraryUndo';
 import { moveWithEdits } from './rapidroom/moveWithEdits';
 import { askedAt, readAfterRenames, valuesRead } from './rapidroom/pendingValues';
+import { noteFailedTransfer } from './rapidroom/unfinishedFiles';
 
 export const reportLibraryError = (err: unknown) => {
   console.error(err);
@@ -869,7 +870,11 @@ const transferMove = async (paths: string[], destination: string) => {
 /** For photos the target folder already held: they are copied back and stay there too. */
 const undoMergedMoves = async (paths: string[], photos: unknown[]) => {
   const undo = () => invoke<MoveOutcome>('undo_merged_moves', { photos });
-  const move = () => followProjectMove(paths, () => moveWithEdits(paths, undo, ({ moved }) => moved));
+  const move = async () => {
+    const outcome = await followProjectMove(paths, () => moveWithEdits(paths, undo, ({ moved }) => moved));
+    if (outcome.error) noteFailedTransfer();
+    return outcome;
+  };
   const { moved, error } = await useProcessStore
     .getState()
     .runJob(JobKind.Move, { progress: { total: paths.length } }, move)

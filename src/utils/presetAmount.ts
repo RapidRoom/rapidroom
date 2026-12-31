@@ -198,6 +198,9 @@ export function mixAdjustments(
   if (preset.whiteBalance && startWhiteBalance)
     result.whiteBalance = mixWhiteBalance(startWhiteBalance, preset.whiteBalance, fraction);
   if (preset.lutPath) result.lutIntensity = Math.min(100, (preset.lutIntensity ?? 100) * fraction);
+  // A photo without Match Camera has none of it, whatever amount is stored beside the switch.
+  if (preset.cameraMatch && !before.cameraMatch && preset.cameraMatchAmount !== undefined)
+    result.cameraMatchAmount = Math.min(100, preset.cameraMatchAmount * fraction);
   if (imported && preset.curveMode === 'parametric' && preset.parametricCurve && result.parametricCurve) {
     const pointCurves = preset.pointCurves ? (result.pointCurves ?? pointSource) : pointSource;
     result.pointCurves = pointCurves;
