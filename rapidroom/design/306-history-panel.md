@@ -147,14 +147,14 @@ Folder scans already ignore unknown extensions, so the library never lists `.rrh
 
 ## Size cap and compaction
 
-Routine limits are **50 steps**, **20 named snapshots**, and a **2 MiB history-file target**. Labels, names, counts, and JSON nesting are also validated on read. A 16 MiB read ceiling covers valid oversized states while bounding malformed input.
+Routine limits are **50 steps**, **20 named snapshots**, and a **4 MiB history-file target** (2 MiB before 2.10.0). Labels, names, counts, and JSON nesting are also validated on read. A 16 MiB read ceiling covers valid oversized states while bounding malformed input.
 
-Compaction runs before writing when there are more than 50 steps or the serialized history exceeds 2 MiB:
+Compaction runs before writing when there are more than 50 steps or the serialized history exceeds 4 MiB:
 
 1. Keep the current step and every named snapshot. Snapshots own their states and are not dependent on retained steps.
-2. Drop the oldest read-only imported rows first, then the oldest non-current editable rows. Keep the initial row when space permits. Increase `compactedSteps` by the number removed.
-3. Stop when there are at most 50 steps and the history is at most 2 MiB. Since every row is a full snapshot, no replay or delta chain is broken.
-4. The 2 MiB target is not permission to lose required state. If the current step plus named snapshots is larger, retain them and allow the history to exceed the target up to the 16 MiB ceiling.
+2. Above 50 steps, drop the oldest read-only imported rows first, then the oldest non-current editable rows. Keep the initial row when space permits. Increase `compactedSteps` by the number removed.
+3. Above 4 MiB, drop the oldest non-current rows larger than 64 KiB until the file fits. Those hold a mask picture; dropping slider rows would hardly shorten the file. Since every row is a full snapshot, no replay or delta chain is broken.
+4. The 4 MiB target is not permission to lose required state. If the current step plus named snapshots is larger, retain them and allow the history to exceed the target up to the 16 MiB ceiling.
 5. Above 16 MiB, save no new history revision and leave the previous history file untouched. Root adjustments still save, and the user gets a persistent warning that history could not be updated. Do not silently delete the current edit, snapshots, or the last readable history.
 
 This favors recent editable work and named snapshots while acknowledging that AI mask payloads can be large. A future compressed/delta schema would need a new history version and is not part of the first implementation.
@@ -200,7 +200,7 @@ Decided by the maintainer on 2026-10-29:
 2. **Decided:** history is stored in a separate `<photo>.rrhistory` file next to the photo (one per virtual copy), not in the `.rrdata` sidecar. Rename, move, copy and delete carry it; a history whose current step doesn't match the photo's adjustments is ignored. Immich is not used, and history is never uploaded to it.
 3. **Approved:** library presets, paste/sync and Reset record one step per photo; ratings, flags, labels and tags do not.
 4. **Approved:** a linear active branch with later-step replacement, rather than a persistent history tree.
-5. **Approved:** full adjustment snapshots and the 50-step / 20-snapshot / 2 MiB target / 16 MiB ceiling, including the oversized-history warning behavior (can be revisited).
+5. **Approved:** full adjustment snapshots and the 50-step / 20-snapshot / 2 MiB target / 16 MiB ceiling, including the oversized-history warning behavior (can be revisited). 2.10.0 raised the target to 4 MiB (#1161).
 6. **Approved:** independent full states for named snapshots, restored as new editable steps.
 
 Pending:
