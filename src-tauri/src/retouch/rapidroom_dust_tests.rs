@@ -86,6 +86,22 @@ fn stronger_marks_on_the_ground_do_not_hide_the_dust_in_the_sky() {
 }
 
 #[test]
+fn a_strong_shadow_is_found_in_its_middle() {
+    let photo = sky(SIZE, |x, y| [shadow(x, y, &[(700.0, 300.0)], 4.0, 0.09); 3]);
+    let f11 = Optics {
+        aperture: 11.0,
+        ..F16
+    };
+    let dust = found(&photo, &f11);
+    assert_eq!(dust.len(), 1, "{dust:?}");
+    assert!(
+        (dust[0].x - 700.0).hypot(dust[0].y - 300.0) < 1.5,
+        "{dust:?}"
+    );
+    assert!(dust[0].radius > 6.0, "{dust:?}");
+}
+
+#[test]
 fn finds_nothing_at_an_open_aperture() {
     let photo = sky(SIZE, |x, y| {
         [shadow(x, y, &[(300.0, 200.0), (820.0, 640.0)], 2.6, 0.06); 3]
