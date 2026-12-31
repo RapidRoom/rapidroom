@@ -1,14 +1,15 @@
 //! Feather that keeps the outline of an AI mask (`edgeFeather` in its parameters).
 //!
 //! A blur wide enough to be seen would eat thin parts and move outlines. This fades to both sides
-//! of the outline instead. The outline stays at 50 %, soft areas keep their values, and next to a
-//! thin part or gap the fade is only as wide as that part, so a finger neither vanishes nor glows.
+//! of the outline instead, further into the object than out of it, because a glow comes from the
+//! part outside. Soft areas such as hair keep their values, and next to a thin part or gap the fade
+//! is only as wide as that part, so a finger neither vanishes nor glows.
 //! Everything is measured on the stored mask, so a crop, the preview size and the export size
 //! don't change it.
 //!
-//! The method, the radius curve and `EdgeRoom` are adapted from Duecki1/CalibRaw@3eaaa842
-//! (`pipeline/masks/probability.rs` and `edge_room.rs`), GPL-3.0-or-later. Measuring on a grid
-//! with sub-cell distances is RapidRoom's own.
+//! The method and `EdgeRoom` are adapted from Duecki1/CalibRaw@3eaaa842
+//! (`pipeline/masks/probability.rs` and `edge_room.rs`), GPL-3.0-or-later. The slider's curve,
+//! the shift into the object and measuring on a grid with sub-cell distances are RapidRoom's own.
 
 use crate::masks::morphology::{for_each_mask_row, gaussian_kernel};
 use image::GrayImage;
@@ -21,9 +22,16 @@ use std::sync::{Arc, Mutex};
 const DISTANCE_GRID: usize = 1536;
 /// Longer side of the grid that holds how wide a fade may be.
 const ROOM_GRID: usize = 512;
-/// Feather 100, as a share of the photo's shorter side.
-const MAX_RADIUS: f32 = 0.045;
-const RADIUS_CURVE: f32 = 1.3;
+/// The fade's width as a share of the photo's shorter side is `NARROW * f + WIDE * f^4`, `f` being
+/// the slider from 0 to 1. The lower half stays about as narrow as the plain blur, where a wider
+/// fade would glow around the subject; the wide fade comes in the upper half, 4.5 % at 100.
+const NARROW: f32 = 0.0105;
+const WIDE: f32 = 0.0345;
+/// How far the fade reaches out of the object, in its width inside.
+const OUTWARD: f32 = 0.3;
+/// Half-selected share of the surroundings from which the fade starts to lie evenly on both sides,
+/// and where it does. Next to hair a shifted fade would leave a line along the outline.
+const SOFT: (f32, f32) = (0.06, 0.2);
 /// Sigma of the blur that hides the outline's teeth from a wide fade, per pixel of radius.
 const OUTLINE_SMOOTHING: f32 = 0.25;
 /// How far outside an opening a cell still counts as inside it, relative to the disc's radius, so
@@ -46,12 +54,36 @@ const NEIGHBOURS: [(isize, isize, f32); 8] = [
 /// stored mask.
 fn fade_radius(feather: f32, (width, height): (u32, u32)) -> f32 {
     let share = (feather / 100.0).clamp(0.0, 1.0);
-    share.powf(RADIUS_CURVE) * width.min(height) as f32 * MAX_RADIUS
+    (NARROW * share + WIDE * share.powi(4)) * width.min(height) as f32
+}
+
+/// Where the object lies whose edge fades.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Object {
+    Selected,
+    /// A sky: what stands in front of it is the object.
+    NotSelected,
 }
 
 fn smoothstep(from: f32, to: f32, x: f32) -> f32 {
     let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
+}
+
+/// Fades one pixel. `depth` in the object counts in widths of the fade.
+fn fade(value: u8, depth: f32, outward: f32) -> u8 {
+    let ramp = |depth| smoothstep(-outward, 1.0, depth);
+    let outline = ramp(0.0);
+    let share = f32::from(value) / 255.0;
+    // Inside only ever down to the outline's value, outside only ever up to it.
+    let faded = if value >= 128 {
+        share.min(ramp(depth.max(0.0)))
+    } else {
+        // What is half selected at the outline meets the fade there and keeps its value further out.
+        let keep = 2.0 * outline + (1.0 - 2.0 * outline) * smoothstep(0.0, outward, -depth);
+        (share * keep).max(ramp(depth.min(0.0)))
+    };
+    (faded * 255.0).round() as u8
 }
 
 struct Grid {
@@ -92,6 +124,28 @@ impl Grid {
                 }
             });
         coverage
+    }
+
+    /// How soft the mask is around each cell: 0 where it is all or nothing, 1 where it is half.
+    fn softness(&self, mask: &GrayImage, sigma: f32) -> Vec<f32> {
+        let mask_width = mask.width() as usize;
+        let mut softness = vec![0.0; self.width * self.height];
+        softness
+            .par_chunks_mut(self.width)
+            .zip(mask.as_raw().par_chunks(mask_width * self.cell))
+            .for_each(|(cells, rows)| {
+                for (x, cell) in cells.iter_mut().enumerate() {
+                    let columns = x * self.cell..((x + 1) * self.cell).min(mask_width);
+                    let sum: u32 = rows
+                        .chunks_exact(mask_width)
+                        .flat_map(|row| &row[columns.clone()])
+                        .map(|pixel| u32::from((*pixel).min(255 - *pixel)))
+                        .sum();
+                    let pixels = columns.len() * (rows.len() / mask_width);
+                    *cell = sum as f32 / (pixels as f32 * 127.5);
+                }
+            });
+        blur(&softness, self.width, self.height, sigma)
     }
 
     fn sample(&self, field: &[f32], (x, y): (f32, f32)) -> f32 {
@@ -215,6 +269,7 @@ struct EdgeRoom {
     grid: Grid,
     /// In mask pixels.
     room: Vec<f32>,
+    softness: Vec<f32>,
 }
 
 impl EdgeRoom {
@@ -235,7 +290,12 @@ impl EdgeRoom {
             .zip(&gap)
             .map(|(selected, gap)| selected.min(*gap) * grid.cell as f32)
             .collect();
-        Self { grid, room }
+        let softness = grid.softness(mask, (0.5 * widest).max(1.0));
+        Self {
+            grid,
+            room,
+            softness,
+        }
     }
 }
 
@@ -346,6 +406,12 @@ impl Outline {
             .clamp(0.0, radius)
     }
 
+    /// How far the fade reaches out of the object there, in its width inside.
+    fn outward_at(&self, at: (f32, f32)) -> f32 {
+        let softness = self.room.grid.sample(&self.room.softness, at);
+        OUTWARD + (1.0 - OUTWARD) * smoothstep(SOFT.0, SOFT.1, softness)
+    }
+
     fn smoothed(&self, radius: f32) -> Arc<Vec<f32>> {
         let mut last = self
             .smoothed
@@ -380,6 +446,7 @@ impl Outline {
         &self,
         mask: &mut GrayImage,
         feather: f32,
+        object: Object,
         to_source: impl Fn(f32, f32) -> (f32, f32) + Sync,
     ) {
         let radius = fade_radius(feather, self.size);
@@ -402,12 +469,10 @@ impl Outline {
                 if room <= 0.0 {
                     continue;
                 }
-                // Only ever towards 50 %, never past it.
-                let fade = (smoothstep(-room, room, distance) * 255.0).round() as u8;
-                *value = if *value >= 128 {
-                    (*value).min(fade.max(128))
-                } else {
-                    (*value).max(fade.min(127))
+                let outward = self.outward_at(at);
+                *value = match object {
+                    Object::Selected => fade(*value, distance / room, outward),
+                    Object::NotSelected => 255 - fade(255 - *value, -distance / room, outward),
                 };
             }
         });

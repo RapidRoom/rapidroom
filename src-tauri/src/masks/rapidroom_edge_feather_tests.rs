@@ -1,5 +1,5 @@
 use super::*;
-use crate::masks::ai::{AiBitmapCache, generate_ai_foreground_bitmap};
+use crate::masks::ai::{AiBitmapCache, generate_ai_foreground_bitmap, generate_ai_sky_bitmap};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use image::Luma;
 use serde_json::{Value, json};
@@ -17,7 +17,7 @@ fn hand() -> GrayImage {
 fn feathered(mask: &GrayImage, feather: f32) -> GrayImage {
     let mut out = mask.clone();
     if let Some(outline) = Outline::measure(mask) {
-        outline.feather(&mut out, feather, |x, y| (x, y));
+        outline.feather(&mut out, feather, Object::Selected, |x, y| (x, y));
     }
     out
 }
@@ -37,35 +37,53 @@ fn render(parameters: &Value, size: (u32, u32), scale: f32, crop: (f32, f32)) ->
 }
 
 #[test]
-fn the_outline_stays_where_it_is() {
+fn the_fade_lies_in_the_object() {
     let mask = hand();
-    for feather in [1.0, 10.0, 40.0, 100.0] {
+    for feather in [10.0, 40.0, 75.0, 100.0] {
         let out = feathered(&mask, feather);
-        for (before, after) in mask.pixels().zip(out.pixels()) {
-            assert_eq!(before[0] >= 128, after[0] >= 128, "feather {feather}");
+        for (x, y, before) in mask.enumerate_pixels() {
+            let after = out.get_pixel(x, y)[0];
+            // The brightest pixel of a glow: a quarter of the edit at the most.
+            assert!(before[0] == 255 || after <= 64, "{after} at {x}, {y}");
         }
     }
 }
 
 #[test]
-fn a_broad_edge_fades_over_the_whole_radius_and_no_further() {
+fn a_broad_edge_fades_as_far_as_the_slider_says() {
     let mask = hand();
-    let out = feathered(&mask, 100.0);
-    // 4.5 % of 800 pixels to each side of the palm's left edge at x = 200.
-    let row: Vec<u8> = (0..1200).map(|x| out.get_pixel(x, 250)[0]).collect();
-    assert_eq!((row[160], row[240]), (0, 255));
-    assert!(row[160..240].windows(2).all(|pair| pair[0] <= pair[1]));
-    for (x, expected) in [(182, 40), (218, 215)] {
-        assert!(
-            row[x].abs_diff(expected) <= 12,
-            "{} at {x}, expected about {expected}",
-            row[x]
-        );
-    }
-    let narrow = feathered(&mask, 10.0);
-    assert_eq!(narrow.get_pixel(190, 250)[0], 0);
-    assert_eq!(narrow.get_pixel(210, 250)[0], 255);
-    assert!((1..255).contains(&narrow.get_pixel(200, 250)[0]));
+    let row = |feather| -> Vec<u8> {
+        let out = feathered(&mask, feather);
+        (0..1200).map(|x| out.get_pixel(x, 250)[0]).collect()
+    };
+    // 4.5 % of 800 pixels, counted from the palm's left edge at x = 200.
+    let wide = row(100.0);
+    let from = 200 - (36.0 * OUTWARD) as usize - 2;
+    let to = 200 + 36 + 2;
+    assert_eq!((wide[from], wide[to]), (0, 255));
+    assert!((1..64).contains(&wide[195]), "{}", wide[195]);
+    assert!((1..255).contains(&wide[215]), "{}", wide[215]);
+    assert!(wide[from..=to].windows(2).all(|pair| pair[0] <= pair[1]));
+    // The slider's lower half stays narrow: 0.74 % of 800 pixels at 50.
+    let narrow = row(50.0);
+    assert_eq!((narrow[195], narrow[211]), (0, 255));
+    assert!((1..255).contains(&narrow[201]));
+}
+
+#[test]
+fn a_sky_fades_into_what_stands_in_front_of_it() {
+    let inverted = |mask: &GrayImage| {
+        let mut mask = mask.clone();
+        image::imageops::invert(&mut mask);
+        mask
+    };
+    let parameters = stored(
+        &inverted(&hand()),
+        json!({"feather": 90.0, "edgeFeather": true}),
+    );
+    let sky = generate_ai_sky_bitmap(&parameters, 1200, 800, 1.0, (0.0, 0.0), None).unwrap();
+    assert_eq!(inverted(&sky), feathered(&hand(), 90.0));
+    assert_ne!(sky, render(&parameters, (1200, 800), 1.0, (0.0, 0.0)));
 }
 
 #[test]
@@ -87,9 +105,15 @@ fn soft_areas_keep_their_values() {
             _ => 0,
         }])
     });
-    let out = feathered(&mask, 30.0);
-    assert_eq!(out.get_pixel(350, 200)[0], 102);
-    assert!(out.get_pixel(202, 200)[0] >= 102);
+    for feather in [30.0, 100.0] {
+        let out = feathered(&mask, feather);
+        for x in 0..400 {
+            let value = out.get_pixel(x, 200)[0];
+            // No dark line along the outline either.
+            assert!(value >= 100 || x > 370, "{value} at {x}, feather {feather}");
+        }
+        assert_eq!(out.get_pixel(350, 200)[0], 102);
+    }
 }
 
 #[test]
@@ -172,7 +196,9 @@ fn edge_feather_time() {
     for (width, scale) in [(1752, 4.0), (7008, 1.0)] {
         let mut out = GrayImage::from_pixel(width, width * 2 / 3, Luma([255]));
         let start = std::time::Instant::now();
-        outline.feather(&mut out, 50.0 + scale, |x, y| (x * scale, y * scale));
+        outline.feather(&mut out, 50.0 + scale, Object::Selected, |x, y| {
+            (x * scale, y * scale)
+        });
         println!("one slider step, {width} wide: {:?}", start.elapsed());
     }
 }

@@ -3,7 +3,7 @@ use crate::ai::processing::{
 };
 
 use crate::masks::morphology::{GrowFeatherParameters, apply_grow_and_feather, gaussian_blur_mask};
-use crate::masks::rapidroom_edge_feather::Outline;
+use crate::masks::rapidroom_edge_feather::{Object, Outline};
 use crate::masks::transform::{
     Remap, TransformParams, remapped_source, transform_depth_map, transform_full_mask,
 };
@@ -186,6 +186,7 @@ fn generate_shaped_bitmap(
     params_value: &Value,
     data_url: &str,
     tf: &TransformParams,
+    object: Object,
     cache: Option<&Mutex<AiBitmapCache>>,
 ) -> Option<GrayImage> {
     let shape = GrowFeatherParameters::deserialize(params_value).unwrap_or_default();
@@ -201,7 +202,7 @@ fn generate_shaped_bitmap(
             && let Some(outline) = cached_outline(cache, &map, stored)
         {
             let to_source = remapped_source(tf, stored.dimensions(), remap.as_ref());
-            outline.feather(&mut mask, shape.feather, to_source);
+            outline.feather(&mut mask, shape.feather, object, to_source);
         }
     }
     apply_grow_and_feather(&mut mask, shape.grow, blur, tf.width, tf.height);
@@ -294,7 +295,7 @@ pub fn generate_ai_sky_bitmap(
         scale,
         crop_offset,
     };
-    generate_shaped_bitmap(params_value, &data_url, &tf, cache)
+    generate_shaped_bitmap(params_value, &data_url, &tf, Object::NotSelected, cache)
 }
 
 const UPSAMPLED_DEPTH_SMOOTHING: f32 = 0.5;
@@ -403,7 +404,7 @@ pub fn generate_ai_foreground_bitmap(
         scale,
         crop_offset,
     };
-    generate_shaped_bitmap(params_value, &data_url, &tf, cache)
+    generate_shaped_bitmap(params_value, &data_url, &tf, Object::Selected, cache)
 }
 
 pub fn generate_ai_subject_bitmap(
@@ -427,7 +428,7 @@ pub fn generate_ai_subject_bitmap(
         scale,
         crop_offset,
     };
-    generate_shaped_bitmap(params_value, &data_url, &tf, cache)
+    generate_shaped_bitmap(params_value, &data_url, &tf, Object::Selected, cache)
 }
 
 #[cfg(test)]

@@ -373,7 +373,7 @@ fn parameters_schema(kind: &str) -> Value {
     if kind.starts_with("ai-") && kind != "ai-depth" {
         p.insert(
             "edgeFeather".into(),
-            json!({"type":"boolean","description":"Set true with a new feather: it fades to both sides of the outline, up to 4.5% of the photo's shorter side at 100, and keeps thin parts. Without it feather blurs the mask slightly, as older edits need."}),
+            json!({"type":"boolean","description":"Set true with a new feather: it fades the edge, mostly inside the object so nothing glows around it, 0.7% of the photo's shorter side at 50 and 4.5% at 100, and keeps thin parts. Without it feather blurs the mask slightly, as older edits need."}),
         );
     }
     if matches!(kind, "ai-subject" | "quick-eraser") {
