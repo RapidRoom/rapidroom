@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::library::file_transfer::{Bundle, BundleFit, numbered_name};
+use crate::library::file_transfer::{Bundle, BundleFit, FolderFiles, numbered_name};
 
 const MAX_SUFFIX: usize = 9999;
 
@@ -23,85 +23,117 @@ fn claim_key(path: &Path) -> String {
     path.to_string_lossy().to_lowercase()
 }
 
-/// Plans a destination for every `(source, wanted destination)` pair. A pair whose source can't
-/// be read keeps its wanted name, so the transfer reports the real error.
+/// Plans one import, all at once or photo by photo while it runs: it remembers the names it gave.
+#[derive(Default)]
+pub(crate) struct ImportPlanner {
+    /// Destination name → the source file that will fill it.
+    claimed: HashMap<String, PathBuf>,
+    /// The source folders, each read once: with thousands of photos in one folder, reading it again
+    /// for each of them takes minutes on a card.
+    folders: HashMap<PathBuf, Option<FolderFiles>>,
+}
+
+/// Photos with the same key have to be planned together: they are in one folder and share the stem.
+pub(crate) fn pair_key(source: &Path) -> (PathBuf, String) {
+    let stem = source.file_stem().unwrap_or_default().to_string_lossy();
+    (
+        source.parent().unwrap_or(Path::new("")).to_path_buf(),
+        stem.to_lowercase(),
+    )
+}
+
+#[cfg(test)]
 pub(crate) fn plan_destinations(items: &[(PathBuf, PathBuf)]) -> Result<Vec<PathBuf>, String> {
-    let mut order: Vec<(String, PathBuf, String)> = Vec::new();
-    let mut groups: HashMap<(String, PathBuf, String), Vec<usize>> = HashMap::new();
-    for (i, (source, wanted)) in items.iter().enumerate() {
-        let key = (
-            claim_key(wanted.parent().unwrap_or(Path::new(""))),
-            source.parent().unwrap_or(Path::new("")).to_path_buf(),
-            source
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_lowercase(),
-        );
-        groups
-            .entry(key.clone())
-            .or_insert_with(|| {
-                order.push(key);
-                Vec::new()
+    ImportPlanner::default().plan(items)
+}
+
+impl ImportPlanner {
+    /// Plans a destination for every `(source, wanted destination)` pair. A pair whose source can't
+    /// be read keeps its wanted name, so the transfer reports the real error.
+    pub(crate) fn plan(&mut self, items: &[(PathBuf, PathBuf)]) -> Result<Vec<PathBuf>, String> {
+        let mut order: Vec<(String, PathBuf, String)> = Vec::new();
+        let mut groups: HashMap<(String, PathBuf, String), Vec<usize>> = HashMap::new();
+        for (i, (source, wanted)) in items.iter().enumerate() {
+            let (folder, stem) = pair_key(source);
+            let key = (
+                claim_key(wanted.parent().unwrap_or(Path::new(""))),
+                folder,
+                stem,
+            );
+            groups
+                .entry(key.clone())
+                .or_insert_with(|| {
+                    order.push(key);
+                    Vec::new()
+                })
+                .push(i);
+        }
+
+        let bundles: Vec<Option<Bundle>> = items
+            .iter()
+            .map(|(source, _)| {
+                let folder = source.parent()?;
+                let files = self
+                    .folders
+                    .entry(folder.to_path_buf())
+                    .or_insert_with(|| FolderFiles::read(folder).ok());
+                Bundle::among(source, files.as_ref()?).ok()
             })
-            .push(i);
-    }
+            .collect();
+        let claimed = &mut self.claimed;
+        let mut plan: Vec<PathBuf> = items.iter().map(|(_, wanted)| wanted.clone()).collect();
 
-    let bundles: Vec<Option<Bundle>> = items.iter().map(|(s, _)| Bundle::of(s).ok()).collect();
-    // Destination name → the source file that will fill it.
-    let mut claimed: HashMap<String, PathBuf> = HashMap::new();
-    let mut plan: Vec<PathBuf> = items.iter().map(|(_, wanted)| wanted.clone()).collect();
-
-    for key in order {
-        let members = &groups[&key];
-        let mut placed = false;
-        for n in std::iter::once(0).chain(2..=MAX_SUFFIX) {
-            let mut pending: HashMap<String, PathBuf> = HashMap::new();
-            let mut candidates = Vec::with_capacity(members.len());
-            let fits = members.iter().all(|&i| {
-                let wanted = &items[i].1;
-                let candidate = if n == 0 {
-                    wanted.clone()
-                } else {
-                    numbered_name(wanted, n)
-                };
-                let Some(bundle) = &bundles[i] else {
-                    candidates.push((i, candidate));
-                    return true;
-                };
-                if bundle.fit(&candidate) == BundleFit::Taken {
-                    return false;
-                }
-                for (source, dest) in bundle.targets(&candidate) {
-                    let key = claim_key(&dest);
-                    let holder = claimed.get(&key).or_else(|| pending.get(&key));
-                    if holder.is_some_and(|holder| *holder != source) {
+        for key in order {
+            let members = &groups[&key];
+            let mut placed = false;
+            for n in std::iter::once(0).chain(2..=MAX_SUFFIX) {
+                let mut pending: HashMap<String, PathBuf> = HashMap::new();
+                let mut candidates = Vec::with_capacity(members.len());
+                let fits = members.iter().all(|&i| {
+                    let wanted = &items[i].1;
+                    let candidate = if n == 0 {
+                        wanted.clone()
+                    } else {
+                        numbered_name(wanted, n)
+                    };
+                    let Some(bundle) = &bundles[i] else {
+                        candidates.push((i, candidate));
+                        return true;
+                    };
+                    if bundle.fit(&candidate) == BundleFit::Taken {
                         return false;
                     }
-                    pending.insert(key, source);
+                    for (source, dest) in bundle.targets(&candidate) {
+                        let key = claim_key(&dest);
+                        let holder = claimed.get(&key).or_else(|| pending.get(&key));
+                        if holder.is_some_and(|holder| *holder != source) {
+                            return false;
+                        }
+                        pending.insert(key, source);
+                    }
+                    candidates.push((i, candidate));
+                    true
+                });
+                if fits {
+                    claimed.extend(pending);
+                    for (i, candidate) in candidates {
+                        plan[i] = candidate;
+                    }
+                    placed = true;
+                    break;
                 }
-                candidates.push((i, candidate));
-                true
-            });
-            if fits {
-                claimed.extend(pending);
-                for (i, candidate) in candidates {
-                    plan[i] = candidate;
-                }
-                placed = true;
-                break;
+            }
+            if !placed {
+                let first = &items[members[0]];
+                return Err(format!(
+                    "No free file name for {} in {}",
+                    first.0.display(),
+                    first.1.parent().unwrap_or(Path::new("")).display()
+                ));
             }
         }
-        if !placed {
-            let first = &items[members[0]];
-            return Err(format!(
-                "No free file name for {} in {}",
-                first.0.display(),
-                first.1.parent().unwrap_or(Path::new("")).display()
-            ));
-        }
+        Ok(plan)
     }
-    Ok(plan)
 }
 
 #[cfg(test)]

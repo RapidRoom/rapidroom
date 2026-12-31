@@ -1044,6 +1044,7 @@ pub fn run() {
                 tauri::RunEvent::ExitRequested { api, code, .. } => {
                     api.prevent_exit();
                     video::export::cancel_for_exit(app_handle);
+                    library::rapidroom_unfinished_copies::remove_all();
                     video::project_files::finish_writes();
                     metadata::xmp::flush_pending();
                     catalog::index::flush();
@@ -1062,6 +1063,7 @@ pub fn run() {
                 }
                 tauri::RunEvent::Exit => {
                     video::export::cancel_for_exit(app_handle);
+                    library::rapidroom_unfinished_copies::remove_all();
                     video::project_files::finish_writes();
                     metadata::xmp::flush_pending();
                     catalog::index::flush();

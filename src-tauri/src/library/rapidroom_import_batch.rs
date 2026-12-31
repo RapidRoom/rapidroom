@@ -5,16 +5,19 @@
 //! Starting the import again is the way to go on: what was copied and verified is found in the
 //! import index, or is identical in the destination, and is not copied twice.
 
+use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use chrono::{DateTime, FixedOffset};
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::library::file_ops::ImportSettings;
 use crate::library::file_transfer::{TransferOutcome, TransferSummary};
 use crate::library::import_index::{ImportIndex, is_imported_into};
+use crate::library::import_plan::{ImportPlanner, pair_key};
 use crate::library::rapidroom_file_ops::{import_source, import_to, resolve_import_destination};
 
 #[cfg(unix)]
@@ -124,6 +127,99 @@ pub(crate) fn trash_original(source: &Path) -> Result<(), String> {
     )
 }
 
+struct PlannedPhoto {
+    source: PathBuf,
+    wanted: PathBuf,
+    dest: PathBuf,
+    capture: Option<DateTime<FixedOffset>>,
+}
+
+/// Finds the destinations while the batch runs, so that the first copy doesn't wait until the dates
+/// of thousands of photos are read. A RAW+JPEG pair is still planned as one and keeps one suffix,
+/// and two card folders never fight over a name.
+struct BatchPlan<'a> {
+    source_paths: &'a [String],
+    destination_folder: &'a str,
+    settings: &'a ImportSettings,
+    pairs: HashMap<(PathBuf, String), Vec<usize>>,
+    planner: ImportPlanner,
+    ready: HashMap<usize, Result<PlannedPhoto, String>>,
+}
+
+impl<'a> BatchPlan<'a> {
+    fn new(
+        source_paths: &'a [String],
+        destination_folder: &'a str,
+        settings: &'a ImportSettings,
+    ) -> Self {
+        let mut pairs: HashMap<_, Vec<usize>> = HashMap::new();
+        for (i, path) in source_paths.iter().enumerate() {
+            pairs.entry(Self::pair_of(path)).or_default().push(i);
+        }
+        Self {
+            source_paths,
+            destination_folder,
+            settings,
+            pairs,
+            planner: ImportPlanner::default(),
+            ready: HashMap::new(),
+        }
+    }
+
+    fn pair_of(path: &str) -> (PathBuf, String) {
+        pair_key(&crate::library::file_ops::parse_virtual_path(path).0)
+    }
+
+    /// The photo with this number, `None` for one that Android hands over without a path.
+    fn take(&mut self, index: usize) -> Option<Result<PlannedPhoto, String>> {
+        #[cfg(target_os = "android")]
+        if crate::platform::android::is_android_content_uri(&self.source_paths[index]) {
+            return None;
+        }
+        if !self.ready.contains_key(&index) {
+            let pair = self.pairs.remove(&Self::pair_of(&self.source_paths[index]));
+            self.prepare(&pair.unwrap_or_default());
+        }
+        self.ready.remove(&index)
+    }
+
+    fn prepare(&mut self, pair: &[usize]) {
+        let mut found = Vec::new();
+        let mut items = Vec::new();
+        for &i in pair {
+            let resolved = resolve_import_destination(
+                &self.source_paths[i],
+                i,
+                self.source_paths.len(),
+                self.destination_folder,
+                self.settings,
+            );
+            match resolved {
+                Ok((source, wanted, capture)) => {
+                    items.push((source, wanted));
+                    found.push((i, capture));
+                }
+                Err(error) => {
+                    self.ready.insert(i, Err(error));
+                }
+            }
+        }
+        let planned = self.planner.plan(&items).unwrap_or_else(|e| {
+            log::warn!("Import planning failed, falling back to per-file names: {e}");
+            items.iter().map(|(_, wanted)| wanted.clone()).collect()
+        });
+        for (((i, capture), (source, wanted)), dest) in found.into_iter().zip(items).zip(planned) {
+            let photo = PlannedPhoto {
+                source,
+                wanted,
+                dest,
+                capture,
+            };
+            self.ready.insert(i, Ok(photo));
+        }
+    }
+}
+
 /// Imports the batch. `card_folder` is set by the card import; only then can the batch stop early.
 /// `skip_imported` is for an import that didn't wait for the "imported before?" check: each photo
 /// is looked up just before its copy, so one that is in the destination under another name stays one.
@@ -156,47 +252,13 @@ pub(crate) fn run_import_batch(
         }
     };
 
-    // Resolve every destination first so the batch can be planned as a whole: a RAW+JPEG
-    // pair keeps one suffix and two card folders never fight over a name.
-    let mut resolved = Vec::with_capacity(total_files);
-    for (i, source_path_str) in source_paths.iter().enumerate() {
-        #[cfg(target_os = "android")]
-        if crate::platform::android::is_android_content_uri(source_path_str) {
-            resolved.push(None);
-            continue;
-        }
-        resolved.push(Some(resolve_import_destination(
-            source_path_str,
-            i,
-            total_files,
-            destination_folder,
-            settings,
-        )));
-    }
-    let wanted: Vec<_> = resolved
-        .iter()
-        .flatten()
-        .flatten()
-        .map(|(source, dest, _)| (source.clone(), dest.clone()))
-        .collect();
-    let mut planned = match crate::library::import_plan::plan_destinations(&wanted) {
-        Ok(plan) => plan.into_iter(),
-        Err(e) => {
-            log::warn!("Import planning failed, falling back to per-file names: {e}");
-            wanted
-                .into_iter()
-                .map(|(_, dest)| dest)
-                .collect::<Vec<_>>()
-                .into_iter()
-        }
-    };
-
+    let mut plan = BatchPlan::new(source_paths, destination_folder, settings);
     let mut summary = TransferSummary::default();
     let mut imported = 0;
     let mut missing = Vec::new();
     let mut stopped = None;
     let mut failed_in_a_row = 0;
-    for (i, (source_path_str, resolved)) in source_paths.iter().zip(resolved).enumerate() {
+    for (i, source_path_str) in source_paths.iter().enumerate() {
         // Before anything is created: an unmounted share leaves a folder on this computer.
         if let Some(reason) = stop_reason("") {
             stopped = Some((reason, i));
@@ -208,7 +270,7 @@ pub(crate) fn run_import_batch(
         );
 
         step.in_library = false;
-        let result = match resolved {
+        let result = match plan.take(i) {
             None => import_source(
                 source_path_str,
                 i,
@@ -217,8 +279,12 @@ pub(crate) fn run_import_batch(
                 settings,
             ),
             Some(Err(e)) => Err(e),
-            Some(Ok((source, wanted, capture))) => {
-                let dest = planned.next().expect("one planned destination per source");
+            Some(Ok(PlannedPhoto {
+                source,
+                wanted,
+                dest,
+                capture,
+            })) => {
                 let known = skip_imported
                     && step.index.is_some_and(|index| {
                         is_imported_into(index, &source, Path::new(destination_folder))
@@ -475,6 +541,19 @@ mod tests {
         assert_eq!((stop.imported, stop.missing.len()), (1, 3));
         assert_eq!(c.library_files(), ["DSC00001.ARW"]);
         assert_eq!(removed, [Path::new(&c.photos[0])]);
+    }
+
+    #[test]
+    fn the_first_copy_does_not_wait_for_the_rest_of_the_card() {
+        let c = card();
+        let last = Path::new(&c.photos[3]);
+        fs::remove_file(last).unwrap();
+        let (summary, _) = import(&c, None, false, |from, to| {
+            // A photo that is looked at now was not looked at before.
+            fs::write(last, b"last").unwrap();
+            copy_bytes(from, to)
+        });
+        assert_eq!((summary.completed, summary.failed), (4, 0));
     }
 
     #[test]

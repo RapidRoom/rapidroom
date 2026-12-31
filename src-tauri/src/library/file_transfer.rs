@@ -3,7 +3,7 @@
 use serde::Serialize;
 use serde_json::Value;
 use std::{
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     fs,
     io::{self, Read},
     path::{Path, PathBuf},
@@ -274,17 +274,56 @@ struct Member {
     clip_companion: bool,
 }
 
+/// The names in a folder, read once for all its photos. In the order of their names without case, so
+/// that a photo's own files are found without looking at each of the others.
+pub(crate) struct FolderFiles(Vec<(String, PathBuf)>);
+
+fn name_key(name: &OsStr) -> String {
+    name.to_string_lossy().to_ascii_lowercase()
+}
+
+impl FolderFiles {
+    pub(crate) fn read(folder: &Path) -> Result<Self, String> {
+        let mut files = Vec::new();
+        for entry in fs::read_dir(folder).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            files.push((name_key(&entry.file_name()), entry.path()));
+        }
+        files.sort_unstable();
+        Ok(Self(files))
+    }
+
+    fn starting_with(&self, start: &str) -> impl Iterator<Item = &PathBuf> {
+        let first = self.0.partition_point(|(name, _)| name.as_str() < start);
+        self.0[first..]
+            .iter()
+            .take_while(move |(name, _)| name.starts_with(start))
+            .map(|(_, path)| path)
+    }
+
+    /// Every file whose name starts like the photo's, and GoPro's `GL010001.LRV` of `GX010001.MP4`.
+    fn near(&self, source: &Path) -> Vec<&PathBuf> {
+        let stem = name_key(source.file_stem().unwrap_or_default());
+        let mut near: Vec<_> = self.starting_with(&stem).collect();
+        if let Some(number) = stem.strip_prefix("gx").or(stem.strip_prefix("gh")) {
+            near.extend(self.starting_with(&format!("gl{number}.")));
+        }
+        near
+    }
+}
+
 fn members(source: &Path) -> Result<Vec<Member>, String> {
+    let folder = source.parent().ok_or("Source has no parent")?;
+    members_among(source, &FolderFiles::read(folder)?)
+}
+
+fn members_among(source: &Path, files: &FolderFiles) -> Result<Vec<Member>, String> {
     let name = source.file_name().ok_or("Source has no filename")?;
     let mut result = Vec::new();
     let prefix = format!("{}.", name.to_string_lossy());
     let mut raw_pair_member = false;
-    for entry in
-        fs::read_dir(source.parent().ok_or("Source has no parent")?).map_err(|e| e.to_string())?
-    {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let path = entry.path();
-        if !path.is_file() || path == source {
+    for path in files.near(source).into_iter().cloned() {
+        if path == source || !path.is_file() {
             continue;
         }
         if path.file_stem() == source.file_stem()
@@ -310,7 +349,7 @@ fn members(source: &Path) -> Result<Vec<Member>, String> {
             });
             continue;
         }
-        let filename = entry.file_name();
+        let filename = path.file_name().unwrap_or_default().to_os_string();
         let filename = filename.to_string_lossy();
         if crate::library::file_ops::is_video_companion_of(source, &filename) {
             let own_stem =
@@ -480,8 +519,8 @@ fn bundle_fit(bundle: &[Member], candidate: &Path) -> BundleFit {
 pub(crate) struct Bundle(Vec<Member>);
 
 impl Bundle {
-    pub(crate) fn of(source: &Path) -> Result<Self, String> {
-        members(source).map(Self)
+    pub(crate) fn among(source: &Path, files: &FolderFiles) -> Result<Self, String> {
+        members_among(source, files).map(Self)
     }
 
     pub(crate) fn fit(&self, candidate: &Path) -> BundleFit {
@@ -667,6 +706,7 @@ fn transfer_with_publish_hook(
             // Declared first, so it is dropped after the temporary files have tried to remove themselves.
             #[cfg(unix)]
             let mut leftovers = Vec::new();
+            let mut unfinished = Vec::new();
             let mut staged = Vec::new();
             let mut files = Vec::new();
             for member in &bundle {
@@ -683,10 +723,11 @@ fn transfer_with_publish_hook(
                     });
                     continue;
                 }
-                let mut temp = tempfile::NamedTempFile::new_in(
+                let (mut temp, note) = crate::library::rapidroom_unfinished_copies::new_copy_in(
                     dest.parent()
                         .ok_or_else(|| io::Error::other("Destination has no parent"))?,
                 )?;
+                unfinished.push(note);
                 #[cfg(unix)]
                 leftovers.extend(StagedFile::watch(&temp));
                 let strip_stack = in_place && primary_rrdata(member, source);

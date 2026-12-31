@@ -385,6 +385,8 @@ fn remove_stale_temporary(path: &Path) -> bool {
         .and_then(|name| name.to_str())
         .is_some_and(is_temporary_name)
         && !file_ops::is_card_read_only_path(path)
+        // A running copy may already have the date of its photo.
+        && !crate::library::rapidroom_unfinished_copies::is_unfinished(path)
         && fs::symlink_metadata(path).is_ok_and(|meta| {
             let age = meta.modified().ok().and_then(|at| at.elapsed().ok());
             meta.is_file() && age.is_some_and(|age| age > TEMPORARY_LEFT_AFTER)
