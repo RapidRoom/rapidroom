@@ -17,6 +17,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tempfile::NamedTempFile;
 
 use crate::library::rapidroom_delete::DeleteOutcome;
+use crate::library::rapidroom_eject::CardUse;
 use crate::library::rapidroom_file_ops;
 
 #[cfg(test)]
@@ -314,6 +315,7 @@ pub async fn copy_files(
     destination_folder: String,
     app_handle: AppHandle,
 ) -> Result<crate::library::file_transfer::TransferSummary, String> {
+    let _card_use = CardUse::hold(source_paths.iter().chain([&destination_folder]));
     // Immich placeholders are downloaded before they are copied (upstream).
     let sources: HashSet<PathBuf> = source_paths
         .iter()
@@ -336,6 +338,7 @@ pub async fn move_files(
     destination_folder: String,
     app_handle: AppHandle,
 ) -> Result<rapidroom_file_ops::move_undo::MovedFiles, String> {
+    let _card_use = CardUse::hold(source_paths.iter().chain([&destination_folder]));
     crate::video::project_files::settle_writes(&source_paths)?;
     // Immich placeholders are downloaded before they are moved (upstream).
     let sources: HashSet<PathBuf> = source_paths
@@ -461,6 +464,7 @@ pub async fn import_files(
     settings: ImportSettings,
     card_folder: Option<String>,
     skip_imported: Option<bool>,
+    eject_card: Option<bool>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
     rapidroom_file_ops::ensure_import_writable(
@@ -471,7 +475,13 @@ pub async fn import_files(
     let total_files = source_paths.len();
     let _ = app_handle.emit("import-start", serde_json::json!({ "total": total_files }));
 
+    let running = crate::library::rapidroom_eject::RunningImport::start();
     tauri::async_runtime::spawn_blocking(move || {
+        // Before the copying: afterwards, deleted originals say nothing about their drive.
+        let eject = eject_card
+            .unwrap_or(false)
+            .then(|| crate::library::rapidroom_eject::EjectRequest::prepare(&source_paths))
+            .flatten();
         let index = crate::library::import_index::ImportIndex::for_app(&app_handle)
             .inspect_err(|e| log::warn!("Import index unavailable: {e}"))
             .ok();
@@ -496,6 +506,11 @@ pub async fn import_files(
             serde_json::json!({ "current": total_files, "total": total_files, "path": "" }),
         );
         let _ = app_handle.emit("import-complete", &summary);
+        if let Some(eject) = eject {
+            let report = eject.finish(&destination_folder, &summary, total_files);
+            let _ = app_handle.emit("import-eject", &report);
+        }
+        drop(running);
     });
 
     Ok(())

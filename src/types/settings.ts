@@ -209,6 +209,7 @@ export interface AppSettings {
   developDefaults?: DevelopDefaultsSettings;
   sliderResetTarget?: SliderResetTarget;
   cardDetection?: boolean;
+  ejectCardAfterImport?: boolean;
   importPresets?: ImportPreset[];
   enableFocusMode?: boolean;
   enableToolFocusMode?: boolean;

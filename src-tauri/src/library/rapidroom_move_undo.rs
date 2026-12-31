@@ -144,6 +144,7 @@ pub(crate) fn undo_merged(
         .flat_map(|file| [file.from.clone(), file.to.clone()])
         .collect();
     crate::library::sidecars::ensure_online(&paths)?;
+    let _card_use = crate::library::rapidroom_eject::CardUse::hold(&paths);
     with_move_lock(|| {
         // After the move lock, as a move does: the other way round, the two wait for each other.
         let _action = crate::library::rapidroom_file_actions::begin(&paths)?.moving(&paths);

@@ -1,4 +1,5 @@
 import type { ImageFile, Progress } from '../types/library';
+import { showEjectReport } from '../utils/rapidroom/ejectReport';
 import { useEffect, useRef } from 'react';
 import { listen, useRapidRoomListeners } from './useRapidRoomListeners';
 import { beginAiCompletion, recordAiCompletion } from '../utils/savedHistory';
@@ -633,6 +634,9 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
             });
           }
         }
+      }),
+      listen('import-eject', (event) => {
+        if (isEffectActive) showEjectReport(event.payload);
       }),
       listen('import-error', (event) => {
         if (isEffectActive)

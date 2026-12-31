@@ -923,7 +923,8 @@
       "titleSingle": "Débruiter l'image"
     },
     "importSettings": {
-      "photosOnly": "Importe uniquement les photos. Les vidéos ne sont ni copiées ni supprimées."
+      "photosOnly": "Importe uniquement les photos. Les vidéos ne sont ni copiées ni supprimées.",
+      "ejectCard": "Éjecter « {{card}} » après l’importation"
     },
     "lensCorrection": {
       "sourceApplied": "Appliqué : {{source}}",
@@ -1072,7 +1073,20 @@
       "selectNew": "Nouvelles photos seulement",
       "summary": "Sur la carte : {{total}} · déjà importées : {{imported}} · sélectionnées : {{selected}}",
       "title": "Importer depuis la carte",
-      "checkFailed": "Impossible de vérifier quelles photos ont déjà été importées ({{error}}). Toutes les photos sont cochées ; une photo déjà présente sous le même nom dans la destination est tout de même ignorée."
+      "checkFailed": "Impossible de vérifier quelles photos ont déjà été importées ({{error}}). Toutes les photos sont cochées ; une photo déjà présente sous le même nom dans la destination est tout de même ignorée.",
+      "eject": {
+        "done": "« {{card}} » a été éjectée. Vous pouvez la retirer.",
+        "busy": "« {{card}} » est encore utilisée et n’a pas été éjectée. Fermez ce qui l’utilise et éjectez-la depuis le gestionnaire de fichiers.",
+        "kept": {
+          "notAllImported": "« {{card}} » n’a pas été éjectée : toutes les photos n’ont pas été importées.",
+          "wroteToIt": "« {{card}} » n’a pas été éjectée : l’importation y a écrit.",
+          "otherImport": "« {{card}} » n’a pas été éjectée : une autre importation est en cours.",
+          "changed": "« {{card}} » n’a pas été éjectée : le lecteur a changé pendant l’importation.",
+          "inUse": "« {{card}} » n’a pas été éjecté : une copie, un déplacement ou une exportation l’utilise encore."
+        },
+        "failed": "Impossible d’éjecter « {{card}} » : {{error}}",
+        "driveInUse": "« {{card}} » a été démonté, mais une autre partie du même lecteur est encore utilisée. Éjectez le lecteur dans le gestionnaire de fichiers avant de le débrancher."
+      }
     },
     "duplicates": {
       "title": "Rechercher les fichiers en double",

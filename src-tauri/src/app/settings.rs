@@ -1019,6 +1019,9 @@ pub struct AppSettings {
     /// Offer "Import from card" when a memory card is mounted; `None` means on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card_detection: Option<bool>,
+    /// "Eject the card after the import" in the import dialogs; `None` means off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eject_card_after_import: Option<bool>,
     /// Saved card import settings (name, destination, folders, file names), owned by the UI.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub import_presets: Option<Value>,
@@ -1289,6 +1292,7 @@ impl Default for AppSettings {
             slider_reset_target: None,
             duplicate_keep_rules: None,
             card_detection: None,
+            eject_card_after_import: None,
             import_presets: None,
         }
     }

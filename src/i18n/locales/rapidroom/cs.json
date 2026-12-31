@@ -950,7 +950,8 @@
       "titleSingle": "Odšumovat snímek"
     },
     "importSettings": {
-      "photosOnly": "Importuje pouze fotky. Videa se nekopírují ani neodstraňují."
+      "photosOnly": "Importuje pouze fotky. Videa se nekopírují ani neodstraňují.",
+      "ejectCard": "Po importu vysunout „{{card}}“"
     },
     "lensCorrection": {
       "sourceApplied": "Použito: {{source}}",
@@ -1103,7 +1104,20 @@
       "selectNew": "Pouze nové fotky",
       "summary": "Na kartě: {{total}} · již importováno: {{imported}} · vybráno: {{selected}}",
       "title": "Import z karty",
-      "checkFailed": "Nepodařilo se zkontrolovat, které fotky už byly importovány ({{error}}). Jsou zaškrtnuty všechny fotky; fotka, která už v cíli pod stejným názvem je, se i tak přeskočí."
+      "checkFailed": "Nepodařilo se zkontrolovat, které fotky už byly importovány ({{error}}). Jsou zaškrtnuty všechny fotky; fotka, která už v cíli pod stejným názvem je, se i tak přeskočí.",
+      "eject": {
+        "done": "„{{card}}“ byla vysunuta. Můžete ji vyjmout.",
+        "busy": "„{{card}}“ se stále používá, proto nebyla vysunuta. Zavřete, co ji používá, a vysuňte ji ve správci souborů.",
+        "kept": {
+          "notAllImported": "„{{card}}“ nebyla vysunuta: neimportovaly se všechny fotky.",
+          "wroteToIt": "„{{card}}“ nebyla vysunuta: import na ni zapisoval.",
+          "otherImport": "„{{card}}“ nebyla vysunuta: běží jiný import.",
+          "changed": "„{{card}}“ nebyla vysunuta: jednotka se během importu změnila.",
+          "inUse": "„{{card}}“ nebylo vysunuto: ještě ho používá kopírování, přesun nebo export."
+        },
+        "failed": "„{{card}}“ se nepodařilo vysunout: {{error}}",
+        "driveInUse": "„{{card}}“ bylo odpojeno, ale jiná část stejného disku se stále používá. Před vytažením disk vysuňte ve správci souborů."
+      }
     },
     "duplicates": {
       "title": "Najít duplicitní soubory",

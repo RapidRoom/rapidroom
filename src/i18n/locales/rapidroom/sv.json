@@ -906,7 +906,8 @@
     },
     "importSettings": {
       "notUniqueWarning": "Utan {original_filename}, {original_filename_number} eller {sequence} kan filer få samma namn. Namn som krockar får ett unikt nummer som suffix.",
-      "photosOnly": "Importerar endast foton. Videor varken kopieras eller tas bort."
+      "photosOnly": "Importerar endast foton. Videor varken kopieras eller tas bort.",
+      "ejectCard": "Mata ut ”{{card}}” efter importen"
     },
     "lensCorrection": {
       "sourceApplied": "Tillämpad: {{source}}",
@@ -1052,7 +1053,20 @@
       "selectNew": "Endast nya foton",
       "summary": "På kortet: {{total}} · redan importerade: {{imported}} · markerade: {{selected}}",
       "title": "Importera från kort",
-      "checkFailed": "Det gick inte att kontrollera vilka foton som redan har importerats ({{error}}). Alla foton är förbockade; ett foto som redan finns i målet under samma namn hoppas ändå över."
+      "checkFailed": "Det gick inte att kontrollera vilka foton som redan har importerats ({{error}}). Alla foton är förbockade; ett foto som redan finns i målet under samma namn hoppas ändå över.",
+      "eject": {
+        "done": "”{{card}}” har matats ut. Du kan ta ur den.",
+        "busy": "”{{card}}” används fortfarande och matades inte ut. Stäng det som använder den och mata ut den i filhanteraren.",
+        "kept": {
+          "notAllImported": "”{{card}}” matades inte ut: alla foton importerades inte.",
+          "wroteToIt": "”{{card}}” matades inte ut: importen skrev till den.",
+          "otherImport": "”{{card}}” matades inte ut: en annan import pågår.",
+          "changed": "”{{card}}” matades inte ut: enheten byttes under importen.",
+          "inUse": "”{{card}}” matades inte ut: en kopiering, flytt eller export använder den fortfarande."
+        },
+        "failed": "Det gick inte att mata ut ”{{card}}”: {{error}}",
+        "driveInUse": "”{{card}}” avmonterades, men en annan del av samma enhet används fortfarande. Mata ut enheten i filhanteraren innan du kopplar ur den."
+      }
     },
     "duplicates": {
       "title": "Hitta dubblettfiler",

@@ -450,13 +450,13 @@ export function useFileOperations(
   }, []);
 
   const startImportFiles = useCallback(
-    async (sourcePaths: string[], destinationFolder: string, settings: ImportSettings) => {
+    async (sourcePaths: string[], destinationFolder: string, settings: ImportSettings, ejectCard = false) => {
       if (!guardOfflineCommand(Invokes.ImportFiles)) return;
       if (sourcePaths.length === 0 || !destinationFolder) return;
 
       useProcessStore.getState().setImportState({ destination: destinationFolder });
       try {
-        await invoke(Invokes.ImportFiles, { destinationFolder, settings, sourcePaths });
+        await invoke(Invokes.ImportFiles, { destinationFolder, settings, sourcePaths, ejectCard });
       } catch (err) {
         console.error('Failed to start import:', err);
         useProcessStore
@@ -468,10 +468,10 @@ export function useFileOperations(
   );
 
   const handleStartImport = useCallback(
-    async (settings: ImportSettings) => {
+    async (settings: ImportSettings, ejectCard?: boolean) => {
       const { importTargetFolder, importSourcePaths } = useUIStore.getState();
       if (!importTargetFolder) return;
-      await startImportFiles(importSourcePaths, importTargetFolder, settings);
+      await startImportFiles(importSourcePaths, importTargetFolder, settings, ejectCard);
     },
     [startImportFiles],
   );
