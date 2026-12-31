@@ -59,7 +59,7 @@ use crate::app::launch_request::emit_launch_request;
 #[cfg(target_os = "macos")]
 use crate::app::launch_request::open_paths;
 use crate::app::launch_request::{
-    LaunchRequest, parse_launch_args, process_exit_code, resolve_exit_code,
+    LaunchRequest, leave, parse_launch_args, process_exit_code, resolve_exit_code,
     resolve_gui_launch_paths, set_process_exit_code,
 };
 use crate::app::logging::setup_logging;
@@ -1061,13 +1061,7 @@ pub fn run() {
                     rapidroom::plugins::close_terminal_sessions(app_handle);
                     render::gpu::fallback::abandon_attempt();
 
-                    #[cfg(target_os = "macos")]
-                    unsafe {
-                        libc::_exit(code);
-                    }
-
-                    #[cfg(not(target_os = "macos"))]
-                    std::process::exit(code);
+                    leave(code);
                 }
                 tauri::RunEvent::Exit => {
                     video::export::cancel_for_exit(app_handle);
@@ -1080,13 +1074,7 @@ pub fn run() {
                     rapidroom::plugins::close_terminal_sessions(app_handle);
                     render::gpu::fallback::abandon_attempt();
 
-                    #[cfg(target_os = "macos")]
-                    unsafe {
-                        libc::_exit(code);
-                    }
-
-                    #[cfg(not(target_os = "macos"))]
-                    std::process::exit(code);
+                    leave(code);
                 }
                 _ => {}
             }

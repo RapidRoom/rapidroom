@@ -220,3 +220,37 @@ fn the_desktop_entry_registers_immich_links_and_takes_urls() {
             .any(|t| t == "x-scheme-handler/rapidraw")
     );
 }
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod leaving {
+    use super::*;
+
+    const LEAVE: &str = "RAPIDROOM_TEST_LEAVE";
+
+    /// Stands for the graphics driver, whose clean-up at `exit` crashed under its own threads.
+    extern "C" fn driver_cleanup() {
+        std::process::abort();
+    }
+
+    /// What the next test runs in a process of its own.
+    #[test]
+    fn leave_when_asked() {
+        if std::env::var_os(LEAVE).is_none() {
+            return;
+        }
+        // SAFETY: the handler is a plain function without arguments.
+        assert_eq!(unsafe { libc::atexit(driver_cleanup) }, 0);
+        leave(7);
+    }
+
+    #[test]
+    fn the_app_leaves_with_its_code_and_without_the_clean_up_of_libraries() {
+        let test = concat!(module_path!(), "::leave_when_asked");
+        let result = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test.split_once("::").unwrap().1])
+            .env(LEAVE, "1")
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(7), "{result:?}");
+    }
+}

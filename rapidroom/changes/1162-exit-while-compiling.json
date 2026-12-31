@@ -1,0 +1,13 @@
+{
+  "id": "exit-while-compiling",
+  "title": "Closing the app while the graphics driver still compiles no longer ends in a crash report",
+  "category": "fix",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Closing within the first seconds with Mesa's software graphics driver could crash: the system's clean-up at exit took the driver's compiler apart while one of its threads still used it. Nothing was lost, but the system wrote a crash report. On Linux the app now ends right after its own closing work, as it already did on macOS."
+}
