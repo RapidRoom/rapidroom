@@ -58,8 +58,12 @@ function useCardDetection() {
   useEffect(() => {
     let active = true;
     const unlisten = listen<CardInfo>('card-inserted', (event) => {
-      if (!active || useCardImportStore.getState().cardPath) return;
+      if (!active) return;
       const card = event.payload;
+      const { cardPath, openFor } = useCardImportStore.getState();
+      // The dialog still lists what was at this path before: another card, or this one put in again.
+      if (cardPath === card.path) openFor(card.path);
+      if (cardPath) return;
       toast(
         <UndoToast
           message={i18n.t('modals.cardImport.inserted', { name: card.name })}
@@ -79,6 +83,7 @@ function useCardDetection() {
 export default function CardImportModal() {
   const { t } = useTranslation();
   const cardPath = useCardImportStore((s) => s.cardPath);
+  const opened = useCardImportStore((s) => s.opened);
   const close = useCardImportStore((s) => s.close);
   useCardDetection();
   useModalGate(!!cardPath, close);
@@ -134,7 +139,7 @@ export default function CardImportModal() {
       cancelled = true;
     };
     // Presets are read once per card; later edits must not reset the user's choices.
-  }, [cardPath]);
+  }, [cardPath, opened]);
 
   // Which photos were imported before, against the index and the chosen destination.
   useEffect(() => {
@@ -508,6 +513,7 @@ export default function CardImportModal() {
               archived={archived}
               disabled={phase !== 'ready'}
               files={files}
+              key={opened}
               onToggle={toggle}
               selected={selected}
               view={view}

@@ -628,8 +628,8 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
       }),
       listen('import-error', (event) => {
         if (isEffectActive)
+          // One file failed and the rest is still being copied: `import-complete` ends the import.
           useProcessStore.getState().setImportState({
-            status: Status.Error,
             errorMessage: typeof event.payload === 'string' ? event.payload : 'Unknown error',
           });
       }),

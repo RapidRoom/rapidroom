@@ -215,6 +215,21 @@ describe('CardImportModal', () => {
     expect(status()).toContain('"selected":3000');
   });
 
+  it('reads the card anew when another one appears at the same path', async () => {
+    await mountFor(CARD);
+    expect(status()).toContain('"photos":3');
+    const other = { path: `${CARD}/DCIM/100MSDCF/A.ARW`, size: 20, kind: 'raw' };
+    invoke.mockImplementation(async (command: string) => {
+      if (command === Invokes.ListCardPhotos) return { photos: [other], stays: nothing };
+      if (command === Invokes.CheckAlreadyImported) return [{ path: other.path, archivedAs: null }];
+      return null;
+    });
+    await act(async () => listeners.get('card-inserted')?.({ payload: { path: CARD, name: 'CARD' } }));
+    await act(async () => undefined);
+    expect(status()).toContain('"photos":1');
+    expect(checkbox('A.ARW').checked).toBe(true);
+  });
+
   it('says so when the already-imported check fails, instead of quietly ticking everything', async () => {
     invoke.mockImplementation(async (command: string) => {
       if (command === Invokes.ListCardPhotos) return { photos, stays: nothing };
