@@ -159,16 +159,22 @@ fn gradient_in_linear_srgb(space: OutputColorSpace) -> Vec<f32> {
 }
 
 #[test]
-fn lossy_wide_gamut_16_bit_keeps_the_colours_of_the_source() {
+fn lossy_wide_gamut_keeps_the_colours_of_the_source() {
     for space in WIDE {
-        let jxl = lossy(space, 16);
-        assert_eq!(header_bits(&jxl), 16, "{space:?}");
-        assert!(
-            matches!(decode(&jxl), DynamicImage::ImageRgb16(_)),
-            "{space:?}"
-        );
-        let error = mean_difference(&decode_linear(&jxl), &gradient_in_linear_srgb(space));
-        assert!(error < 0.006, "{space:?}: mean linear error {error}");
+        for depth in [8, 16] {
+            let jxl = lossy(space, depth);
+            assert_eq!(header_bits(&jxl), u32::from(depth), "{space:?}");
+            assert_eq!(
+                matches!(decode(&jxl), DynamicImage::ImageRgb16(_)),
+                depth == 16,
+                "{space:?}"
+            );
+            let error = mean_difference(&decode_linear(&jxl), &gradient_in_linear_srgb(space));
+            assert!(
+                error < 0.006,
+                "{space:?} {depth} bit: mean linear error {error}"
+            );
+        }
     }
 }
 

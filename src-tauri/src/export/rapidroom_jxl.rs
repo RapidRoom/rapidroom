@@ -114,7 +114,7 @@ pub(super) fn encode_16_bit(
 /// `declared`, with primaries the encoder converts from correctly: it takes custom
 /// primaries to have a D65 white. ProPhoto's white is D50, so its primaries are
 /// declared as they look under D65. The samples stay the same numbers.
-fn under_d65(space: OutputColorSpace, declared: ColorEncoding) -> ColorEncoding {
+pub(super) fn under_d65(space: OutputColorSpace, declared: ColorEncoding) -> ColorEncoding {
     if space.rgb().white == SRGB.white {
         return declared;
     }
