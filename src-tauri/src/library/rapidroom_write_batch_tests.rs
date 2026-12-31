@@ -1,4 +1,5 @@
 use super::*;
+use std::sync::Barrier;
 use std::time::Duration;
 
 /// The whole app has one opened photo, so the tests that open one take turns.
@@ -32,25 +33,33 @@ fn other_work_gets_its_turn_while_a_batch_runs() {
 
 #[test]
 fn the_opened_photo_is_written_next_and_no_photo_twice() {
+    const WORKERS: usize = 4;
     let _turn = OPENING.lock().unwrap_or_else(PoisonError::into_inner);
     let paths: Vec<String> = (0..2000).map(|i| format!("/batch/{i}")).collect();
     let order = Mutex::new(Vec::new());
-    write_photo_first(paths[1500].clone());
-    in_write_pool(false, || {
+    // Every worker has a photo before one of them takes another. Without this, a worker that has to
+    // wait for the processor writes its photo long after the others went on.
+    let round = Barrier::new(WORKERS);
+    write_photo_first(paths[1700].clone());
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(WORKERS);
+    pool.build().unwrap().install(|| {
         write_batch(&paths).for_each_with((), |(), path| {
-            let mut order = order.lock().unwrap();
-            order.push(path.clone());
-            if order.len() == 300 {
+            let mut written = order.lock().unwrap();
+            written.push(path.clone());
+            let count = written.len();
+            drop(written);
+            if count == WORKERS {
                 write_photo_first(paths[1990].clone());
+            }
+            if count <= 3 * WORKERS {
+                round.wait();
             }
         });
     });
     let mut order = order.into_inner().unwrap();
     let place = |path: &String| order.iter().position(|written| written == path).unwrap();
-    let workers = in_write_pool(false, rayon::current_num_threads);
-    assert!(place(&paths[1500]) <= workers);
-    // Already written at 300, or one of the next.
-    assert!(place(&paths[1990]) <= 300 + 2 * workers);
+    assert!(place(&paths[1700]) < WORKERS);
+    assert!((WORKERS..2 * WORKERS).contains(&place(&paths[1990])));
     order.sort();
     order.dedup();
     assert_eq!(order.len(), paths.len());
