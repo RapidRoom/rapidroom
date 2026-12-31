@@ -32,6 +32,13 @@ import { areManyPhotosPending } from '../utils/photoWriteQueue';
 import { isRenaming } from '../utils/rapidroom/pendingValues';
 import { markGenerated } from '../utils/thumbnails';
 
+interface ModelDownloadEnd {
+  name: string;
+  error: string | null;
+  cancelled?: boolean;
+  replaceable?: boolean;
+}
+
 const THUMBNAIL_REFRESH_LIMIT = 500;
 const FOLDER_CHANGE_SETTLE_MS = 250;
 const LIBRARY_VIEW_SETTLE_MS = 1000;
@@ -512,12 +519,14 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
         const jobId = modelDownloadJobIds[name];
         if (isEffectActive && jobId) useProcessStore.getState().updateJob(jobId, { progress: { current, total } });
       }),
-      listen<{ name: string; error: string | null; cancelled?: boolean }>('ai-model-download-finish', (event) => {
+      listen<ModelDownloadEnd>('ai-model-download-finish', (event) => {
         if (!isEffectActive) return;
-        const { name, error, cancelled } = event.payload;
+        const { name, error, cancelled, replaceable } = event.payload;
         const jobId = modelDownloadJobIds[name];
         delete modelDownloadJobIds[name];
-        if (jobId)
+        // Another model does the work, so there is no failure to show.
+        if (jobId && error && replaceable && !cancelled) useProcessStore.getState().removeJob(jobId);
+        else if (jobId)
           useProcessStore
             .getState()
             .updateJob(

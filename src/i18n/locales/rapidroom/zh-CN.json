@@ -655,6 +655,7 @@
       "englishHint": "使用英文描述效果最好。"
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}，仅需下载一次",
       "kinds": {
         "searchIndex": "搜索索引",
         "aiTagging": "AI 标签"

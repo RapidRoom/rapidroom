@@ -701,6 +701,7 @@
       "englishHint": "Les descriptions fonctionnent mieux en anglais."
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}, téléchargé une seule fois",
       "kinds": {
         "searchIndex": "Index de recherche",
         "aiTagging": "Étiquetage IA",

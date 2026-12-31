@@ -695,6 +695,7 @@
       "englishHint": "Beschrijvingen werken het best in het Engels."
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}, eenmalige download",
       "kinds": {
         "searchIndex": "Zoekindex",
         "aiTagging": "AI-tagging"

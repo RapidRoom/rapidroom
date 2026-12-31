@@ -176,6 +176,11 @@ const LAMA_GPU_MEMORY: u64 = 4 << 30;
 
 static GPU_FAILED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
+/// How long the CPU's erase model does the work after the download of the GPU's one failed.
+const LAMA_DOWNLOAD_PAUSE: Duration = Duration::from_secs(600);
+
+static LAMA_DOWNLOAD_FAILED: Mutex<Option<Instant>> = Mutex::new(None);
+
 const EFFECT_MAP_IDLE: Duration = Duration::from_secs(30);
 
 const INTERACTIVE_IDLE: Duration = Duration::from_secs(120);
@@ -667,7 +672,8 @@ struct CpuFallback {
 }
 
 pub struct ModelSession {
-    session: Session,
+    /// `None` only when the CPU's session could not be loaded after a failure on the GPU.
+    session: Option<Session>,
     cpu_fallback: Option<CpuFallback>,
     generation: u64,
 }
@@ -684,7 +690,7 @@ fn gpu_failed(model_path: &Path) -> bool {
 impl From<Session> for ModelSession {
     fn from(session: Session) -> Self {
         Self {
-            session,
+            session: Some(session),
             cpu_fallback: None,
             generation: 0,
         }
@@ -694,8 +700,10 @@ impl From<Session> for ModelSession {
 impl ModelSession {
     pub fn run<T>(&mut self, infer: impl Fn(&mut Session) -> Result<T>) -> Result<T> {
         if let Some(fallback) = &self.cpu_fallback {
-            if !gpu_failed(&fallback.model_path) {
-                match infer(&mut self.session) {
+            if !gpu_failed(&fallback.model_path)
+                && let Some(session) = self.session.as_mut()
+            {
+                match infer(session) {
                     Ok(output) => return Ok(output),
                     Err(e) if e.to_string() == CANCELLED => return Err(e),
                     Err(e) => {
@@ -708,16 +716,22 @@ impl ModelSession {
                     }
                 }
             }
-            self.session = create_session(
+            // The failed session gives its graphics memory back before the CPU's one is loaded.
+            self.session = None;
+            self.session = Some(create_session(
                 &fallback.model_path,
                 fallback.kind,
                 None,
                 fallback.patch,
                 &fallback.fixed_dims,
-            )?;
+            )?);
             self.cpu_fallback = None;
         }
-        infer(&mut self.session)
+        let session = self
+            .session
+            .as_mut()
+            .ok_or_else(|| anyhow::anyhow!("The AI model is not loaded"))?;
+        infer(session)
     }
 }
 
@@ -1045,6 +1059,13 @@ fn lama_gpu(models_dir: &Path) -> Option<GpuProvider> {
     .then_some(GpuProvider::Default)
 }
 
+/// The model of the graphics card runs on the CPU too. When it is the only one on disk, the CPU
+/// takes it instead of downloading a second model.
+fn only_full_precision_lama(models_dir: &Path) -> Result<bool> {
+    Ok(!models_dir.join(LAMA_FILENAME).exists()
+        && verify_sha256(&models_dir.join(LAMA_FP32_FILENAME), LAMA_FP32_SHA256)?)
+}
+
 type ModelPatch = fn() -> ort::Result<Model>;
 
 fn i64_initializer(values: &[i64]) -> ort::Result<Tensor<i64>> {
@@ -1139,7 +1160,7 @@ fn build_session_with_dims(
         match create_session(model_path, kind, gpu, patch, fixed_dims) {
             Ok(session) => {
                 return Ok(ModelSession {
-                    session,
+                    session: Some(session),
                     cpu_fallback: Some(CpuFallback {
                         model_path: model_path.to_path_buf(),
                         kind,
@@ -1157,7 +1178,7 @@ fn build_session_with_dims(
         }
     }
     Ok(ModelSession {
-        session: create_session(model_path, kind, None, patch, fixed_dims)?,
+        session: Some(create_session(model_path, kind, None, patch, fixed_dims)?),
         cpu_fallback: None,
         generation: SESSION_GENERATION.load(Ordering::Relaxed),
     })
@@ -1175,6 +1196,7 @@ pub fn reset_ai_sessions(ai_state_mutex: &Mutex<Option<AiState>>) {
     }
     PARKED_SESSIONS.lock().unwrap().clear();
     GPU_FAILED.lock().unwrap().clear();
+    *LAMA_DOWNLOAD_FAILED.lock().unwrap() = None;
     SESSION_GENERATION.fetch_add(1, Ordering::Relaxed);
     crate::ai::device_fallback::DENOISE_GPU.reset();
     crate::ai::tree_denoise::clear_cpu_fallbacks();
@@ -1218,6 +1240,9 @@ async fn fetch_to_file(
         let total = response.content_length().unwrap_or(0);
         let mut file = fs::File::create(tmp_path)?;
         let mut written = 0u64;
+        if total > 0 {
+            report(0, total);
+        }
         let mut last_progress = Instant::now();
         while let Some(chunk) = tokio::time::timeout(stall, response.chunk())
             .await
@@ -1385,6 +1410,17 @@ async fn download_and_verify_model_until(
     asset: &ModelAsset,
     cancelled: Cancelled<'_>,
 ) -> Result<()> {
+    download_and_verify(app_handle, models_dir, asset, cancelled, false).await
+}
+
+/// `replaceable`: another model does the work when this download fails, so Jobs shows no failure.
+async fn download_and_verify(
+    app_handle: &tauri::AppHandle,
+    models_dir: &Path,
+    asset: &ModelAsset,
+    cancelled: Cancelled<'_>,
+    replaceable: bool,
+) -> Result<()> {
     let dest_path = models_dir.join(asset.filename);
     let is_valid = match asset.sha256 {
         Some(expected_hash) => verify_sha256(&dest_path, expected_hash)?,
@@ -1416,6 +1452,7 @@ async fn download_and_verify_model_until(
                 "name": asset.name,
                 "error": download_result.as_ref().err().map(|e| e.to_string()),
                 "cancelled": download_result.is_err() && cancelled(),
+                "replaceable": replaceable,
             }),
         );
         download_result?;
@@ -1897,18 +1934,28 @@ pub async fn get_or_init_clip_models(
 pub async fn with_lama<T>(
     app_handle: &tauri::AppHandle,
     ai_init_lock: &TokioMutex<()>,
+    cancelled: Cancelled<'_>,
     run: impl FnOnce(&mut ModelSession) -> T,
 ) -> Result<T> {
     let _running = LAMA_RUNNING.lock().await;
-    let mut session = lama_session(app_handle, ai_init_lock).await?;
+    let mut session = lama_session(app_handle, ai_init_lock, cancelled).await?;
     let result = run(&mut session);
     park_session(ParkedModel::Lama, session);
     Ok(result)
 }
 
+/// Whether to leave the GPU's erase model alone for now: its download failed a moment ago and the
+/// CPU's model is there to do the work.
+fn lama_download_pauses(models_dir: &Path, failed: Option<Instant>) -> bool {
+    failed.is_some_and(|failed| failed.elapsed() < LAMA_DOWNLOAD_PAUSE)
+        && !models_dir.join(LAMA_FP32_FILENAME).exists()
+        && models_dir.join(LAMA_FILENAME).exists()
+}
+
 async fn lama_session(
     app_handle: &tauri::AppHandle,
     ai_init_lock: &TokioMutex<()>,
+    cancelled: Cancelled<'_>,
 ) -> Result<ModelSession> {
     if let Some(session) = take_parked_session(ParkedModel::Lama) {
         return Ok(session);
@@ -1918,20 +1965,36 @@ async fn lama_session(
         .then(|| lama_gpu(&models_dir))
         .flatten();
     let downloading = ai_init_lock.lock().await;
-    if cfg!(target_os = "linux")
-        && gpu.is_some()
-        && let Err(e) = download_and_verify_model(app_handle, &models_dir, &LAMA_FP32_ASSET).await
-    {
-        // Without a connection, the model of the CPU may already be there.
-        log::warn!("The erase model for the GPU is missing, using the CPU: {e}");
-        gpu = None;
+    if cfg!(target_os = "linux") && gpu.is_some() {
+        let failed = *LAMA_DOWNLOAD_FAILED.lock().unwrap();
+        if lama_download_pauses(&models_dir, failed) {
+            gpu = None;
+        } else if let Err(e) =
+            download_and_verify(app_handle, &models_dir, &LAMA_FP32_ASSET, cancelled, true).await
+        {
+            if cancelled() {
+                anyhow::bail!(CANCELLED);
+            }
+            // Without a connection, the model of the CPU may already be there.
+            log::warn!("The erase model for the GPU is missing, using the CPU: {e}");
+            *LAMA_DOWNLOAD_FAILED.lock().unwrap() = Some(Instant::now());
+            gpu = None;
+        }
     }
+    let only_full_precision =
+        cfg!(target_os = "linux") && gpu.is_none() && only_full_precision_lama(&models_dir)?;
     let (asset, kind) = match gpu {
         Some(_) if cfg!(target_os = "linux") => (&LAMA_FP32_ASSET, SessionKind::OneShot),
         Some(_) => (&LAMA_FP32_ASSET, SessionKind::Persistent),
+        None if only_full_precision => (&LAMA_FP32_ASSET, SessionKind::OneShot),
         None => (&LAMA_ASSET, SessionKind::OneShot),
     };
-    download_and_verify_model(app_handle, &models_dir, asset).await?;
+    let downloaded =
+        download_and_verify_model_until(app_handle, &models_dir, asset, cancelled).await;
+    if downloaded.is_err() && cancelled() {
+        anyhow::bail!(CANCELLED);
+    }
+    downloaded?;
     drop(downloading);
     build_session_with_dims(&models_dir.join(asset.filename), kind, gpu, None, &[])
 }

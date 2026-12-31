@@ -717,6 +717,7 @@
       "englishHint": "Popisy fungují nejlépe v angličtině."
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}, stahuje se jen jednou",
       "kinds": {
         "searchIndex": "Vyhledávací index",
         "aiTagging": "AI štítkování"

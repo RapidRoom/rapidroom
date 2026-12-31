@@ -663,6 +663,7 @@
       "englishHint": "Описи найкраще працюють англійською."
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}, завантажується один раз",
       "kinds": {
         "searchIndex": "Пошуковий індекс",
         "aiTagging": "Тегування ШІ"

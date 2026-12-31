@@ -118,6 +118,9 @@ export const selectAiModelDownloadProgress = (state: ProcessState) => {
   return progress?.current !== undefined && progress.total > 0 ? progress.current / progress.total : 0;
 };
 
+export const selectAiModelDownloadSize = (state: ProcessState) =>
+  findActiveJob(state.jobs, JobKind.ModelDownload)?.progress.total ?? 0;
+
 export const selectAiModelDownloadStatus = (state: ProcessState) => {
   const job = findActiveJob(state.jobs, JobKind.ModelDownload);
   if (!job?.detail) return null;

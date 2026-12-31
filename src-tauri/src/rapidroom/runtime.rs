@@ -47,14 +47,42 @@ pub(crate) fn memory_for_gpu_model(bytes: u64) -> bool {
     };
     system.refresh_memory();
     let free = system.available_memory();
-    if free < bytes {
+    let card = dedicated_card_memory();
+    let fits = fits_in_memory(bytes, free, card);
+    if !fits {
         log::info!(
-            "An AI model stays on the CPU: it needs {} MB for the GPU, {} MB are free",
+            "An AI model stays on the CPU: it needs {} MB for the GPU, {} MB are free, dedicated card: {:?} MB",
             bytes >> 20,
-            free >> 20
+            free >> 20,
+            card.map(|size| size >> 20)
         );
     }
-    free >= bytes
+    fits
+}
+
+fn fits_in_memory(bytes: u64, free: u64, card: Option<u64>) -> bool {
+    free >= bytes && card.is_none_or(|size| size >= bytes)
+}
+
+/// Memory size of the dedicated card, the smallest one if there are several, since the WebGPU plugin
+/// chooses by itself. `None` for integrated graphics. Vulkan tells the size, not what is free.
+#[cfg(target_os = "linux")]
+fn dedicated_card_memory() -> Option<u64> {
+    static SIZE: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *SIZE.get_or_init(|| {
+        let instance =
+            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+        pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN))
+            .iter()
+            .filter(|adapter| adapter.get_info().device_type == wgpu::DeviceType::DiscreteGpu)
+            .filter_map(crate::render::gpu::compute::vulkan_adapter_memory)
+            .min()
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+fn dedicated_card_memory() -> Option<u64> {
+    None
 }
 
 /// Puts a session on ONNX Runtime's own CPU provider. Naming its device is the only way: `ort`'s
@@ -108,5 +136,15 @@ mod tests {
     fn a_model_larger_than_the_free_memory_stays_on_the_cpu() {
         assert!(super::memory_for_gpu_model(1));
         assert!(!super::memory_for_gpu_model(u64::MAX));
+    }
+
+    #[test]
+    fn a_model_larger_than_the_dedicated_card_stays_on_the_cpu() {
+        const GB: u64 = 1 << 30;
+        assert!(super::fits_in_memory(5 * GB, 6 * GB, None));
+        assert!(!super::fits_in_memory(5 * GB, 4 * GB, None));
+        assert!(super::fits_in_memory(5 * GB, 32 * GB, Some(8 * GB)));
+        assert!(!super::fits_in_memory(5 * GB, 32 * GB, Some(4 * GB)));
+        assert!(!super::fits_in_memory(5 * GB, 4 * GB, Some(8 * GB)));
     }
 }

@@ -671,6 +671,7 @@
       "englishHint": "説明は英語で入力すると最もよく機能します。"
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}、ダウンロードは1回のみ",
       "kinds": {
         "searchIndex": "検索インデックス",
         "aiTagging": "AI タグ付け"

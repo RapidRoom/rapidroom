@@ -1072,13 +1072,21 @@ fn build_scene(app: &AppHandle, block: &Block, job: &JobContext) -> Result<(), S
         session.into_inner().unwrap_or_else(|e| e.into_inner()),
     );
     job.progress(0.35);
-    let scene = tauri::async_runtime::block_on(with_lama(app, &state.ai_init_lock, |lama| {
-        if job.is_cancelled() {
-            return Err(CANCELLED.to_string());
-        }
-        viewpoint::build_scene(&image, disparity, lama).map_err(|e| e.to_string())
-    }))
-    .map_err(|e| e.to_string())??;
+    let cancelled = || job.is_cancelled();
+    let scene =
+        tauri::async_runtime::block_on(with_lama(app, &state.ai_init_lock, &cancelled, |lama| {
+            if cancelled() {
+                return Err(CANCELLED.to_string());
+            }
+            viewpoint::build_scene(&image, disparity, lama).map_err(|e| e.to_string())
+        }))
+        .map_err(|e| {
+            if cancelled() {
+                CANCELLED.to_string()
+            } else {
+                e.to_string()
+            }
+        })??;
     let png = encode_png(&scene.into_rgba16())?;
     proxy::write_cache_file(&block.target, &png).map_err(|e| e.to_string())
 }

@@ -670,6 +670,7 @@
       "englishHint": "Mô tả bằng tiếng Anh cho kết quả tốt nhất."
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}, chỉ tải xuống một lần",
       "kinds": {
         "searchIndex": "Chỉ mục tìm kiếm",
         "aiTagging": "Gắn thẻ bằng AI"

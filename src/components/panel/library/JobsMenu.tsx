@@ -398,6 +398,9 @@ function JobRow({ job, onNavigateToFolder }: { job: Job; onNavigateToFolder?(pat
     !showProgress && job.progress.total > 0 ? formatJobAmount(job, t) : null,
     job.skipped ? t('library.jobs.skipped', { count: job.skipped }) : null,
     detail ? libraryName(detail) : null,
+    isActive && job.kind === JobKind.ModelDownload && job.progress.total > 0
+      ? t('library.jobs.modelDownloadOnce', { size: formatBytes(job.progress.total, t, 0) })
+      : null,
     job.finishedAt !== null ? formatRelativeTime(job.finishedAt, i18n.language) : null,
   ]
     .filter(Boolean)

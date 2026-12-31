@@ -657,6 +657,7 @@
       "englishHint": "Aprašymai geriausiai veikia anglų kalba."
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}, atsisiunčiama vieną kartą",
       "kinds": {
         "searchIndex": "Paieškos indeksas",
         "aiTagging": "DI žymėjimas"

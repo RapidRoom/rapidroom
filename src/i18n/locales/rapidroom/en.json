@@ -612,7 +612,8 @@
       "kinds": {
         "searchIndex": "Search index",
         "aiTagging": "AI tagging"
-      }
+      },
+      "modelDownloadOnce": "{{size}}, downloaded once"
     },
     "sort": {
       "folderDate": "Folder & Date Taken",

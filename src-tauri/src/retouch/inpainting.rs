@@ -596,8 +596,9 @@ pub async fn invoke_generative_replace_with_mask_def(
         blend_mask = object.blend_mask;
         (object.patch, object.offset.0, object.offset.1)
     } else if mode == InpaintMode::Fast {
-        models::with_lama(&app_handle, &state.ai_init_lock, |lama| {
-            if cancel_flag.as_ref().is_some_and(|t| t.is_cancelled()) {
+        let cancelled = || cancel_flag.as_ref().is_some_and(|t| t.is_cancelled());
+        models::with_lama(&app_handle, &state.ai_init_lock, &cancelled, |lama| {
+            if cancelled() {
                 return Err("Task cancelled".to_string());
             }
             lama::run_lama_inpainting(&source_image, &fill_mask, lama).map_err(|e| e.to_string())
