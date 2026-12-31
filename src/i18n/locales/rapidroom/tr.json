@@ -877,9 +877,11 @@
           "notAllImported": "“{{card}}” çıkarılmadı: her fotoğraf içe aktarılmadı.",
           "wroteToIt": "“{{card}}” çıkarılmadı: içe aktarma ona yazdı.",
           "otherImport": "“{{card}}” çıkarılmadı: başka bir içe aktarma sürüyor.",
-          "changed": "“{{card}}” çıkarılmadı: içe aktarma sırasında sürücü değişti."
+          "changed": "“{{card}}” çıkarılmadı: içe aktarma sırasında sürücü değişti.",
+          "inUse": "“{{card}}” çıkarılmadı: bir kopyalama, taşıma veya dışa aktarma hâlâ kullanıyor."
         },
-        "failed": "“{{card}}” çıkarılamadı: {{error}}"
+        "failed": "“{{card}}” çıkarılamadı: {{error}}",
+        "driveInUse": "“{{card}}” ayrıldı, ancak aynı sürücünün başka bir bölümü hâlâ kullanımda. Fişten çekmeden önce sürücüyü dosya yöneticisinden çıkarın."
       }
     },
     "copyPaste": {

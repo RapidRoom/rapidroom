@@ -1075,9 +1075,11 @@
           "notAllImported": "No se ha expulsado «{{card}}»: no se importaron todas las fotos.",
           "wroteToIt": "No se ha expulsado «{{card}}»: la importación escribió en ella.",
           "otherImport": "No se ha expulsado «{{card}}»: hay otra importación en curso.",
-          "changed": "No se ha expulsado «{{card}}»: la unidad cambió durante la importación."
+          "changed": "No se ha expulsado «{{card}}»: la unidad cambió durante la importación.",
+          "inUse": "No se ha expulsado «{{card}}»: una copia, un traslado o una exportación todavía lo está usando."
         },
-        "failed": "No se pudo expulsar «{{card}}»: {{error}}"
+        "failed": "No se pudo expulsar «{{card}}»: {{error}}",
+        "driveInUse": "«{{card}}» se ha desmontado, pero otra parte de la misma unidad sigue en uso. Expulsa la unidad en el gestor de archivos antes de desenchufarla."
       }
     },
     "duplicates": {

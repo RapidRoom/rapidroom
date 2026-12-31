@@ -993,9 +993,11 @@
           "notAllImported": "未退出「{{card}}」：並非所有照片都已匯入。",
           "wroteToIt": "未退出「{{card}}」：匯入曾寫入其中。",
           "otherImport": "未退出「{{card}}」：另一個匯入正在進行。",
-          "changed": "未退出「{{card}}」：匯入期間磁碟機已變更。"
+          "changed": "未退出「{{card}}」：匯入期間磁碟機已變更。",
+          "inUse": "未退出「{{card}}」：仍有複製、移動或匯出正在使用它。"
         },
-        "failed": "無法退出「{{card}}」：{{error}}"
+        "failed": "無法退出「{{card}}」：{{error}}",
+        "driveInUse": "已卸載「{{card}}」，但同一磁碟機的其他部分仍在使用中。拔除前請在檔案管理員中退出該磁碟機。"
       }
     },
     "duplicates": {

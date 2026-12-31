@@ -1069,9 +1069,11 @@
           "notAllImported": "«{{card}}» no s’ha expulsat: no s’han importat totes les fotos.",
           "wroteToIt": "«{{card}}» no s’ha expulsat: la importació hi ha escrit.",
           "otherImport": "«{{card}}» no s’ha expulsat: hi ha una altra importació en marxa.",
-          "changed": "«{{card}}» no s’ha expulsat: la unitat ha canviat durant la importació."
+          "changed": "«{{card}}» no s’ha expulsat: la unitat ha canviat durant la importació.",
+          "inUse": "No s’ha expulsat «{{card}}»: una còpia, un trasllat o una exportació encara el fa servir."
         },
-        "failed": "No s’ha pogut expulsar «{{card}}»: {{error}}"
+        "failed": "No s’ha pogut expulsar «{{card}}»: {{error}}",
+        "driveInUse": "S’ha desmuntat «{{card}}», però una altra part de la mateixa unitat encara s’està fent servir. Expulseu la unitat al gestor de fitxers abans de desendollar-la."
       }
     },
     "duplicates": {

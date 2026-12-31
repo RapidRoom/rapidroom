@@ -993,9 +993,11 @@
           "notAllImported": "未弹出“{{card}}”：并非所有照片都已导入。",
           "wroteToIt": "未弹出“{{card}}”：导入向其中写入了文件。",
           "otherImport": "未弹出“{{card}}”：另一个导入正在进行。",
-          "changed": "未弹出“{{card}}”：导入期间驱动器发生了变化。"
+          "changed": "未弹出“{{card}}”：导入期间驱动器发生了变化。",
+          "inUse": "未弹出“{{card}}”：仍有复制、移动或导出正在使用它。"
         },
-        "failed": "无法弹出“{{card}}”：{{error}}"
+        "failed": "无法弹出“{{card}}”：{{error}}",
+        "driveInUse": "“{{card}}”已卸载，但同一驱动器的其他部分仍在使用。拔出前请在文件管理器中弹出该驱动器。"
       }
     },
     "duplicates": {

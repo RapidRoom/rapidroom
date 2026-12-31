@@ -1009,9 +1009,11 @@
           "notAllImported": "Chưa đẩy “{{card}}” ra: không phải mọi ảnh đều được nhập.",
           "wroteToIt": "Chưa đẩy “{{card}}” ra: việc nhập đã ghi vào thẻ.",
           "otherImport": "Chưa đẩy “{{card}}” ra: đang có lượt nhập khác.",
-          "changed": "Chưa đẩy “{{card}}” ra: ổ đĩa đã thay đổi trong khi nhập."
+          "changed": "Chưa đẩy “{{card}}” ra: ổ đĩa đã thay đổi trong khi nhập.",
+          "inUse": "Chưa đẩy “{{card}}” ra: một thao tác sao chép, di chuyển hoặc xuất vẫn đang dùng nó."
         },
-        "failed": "Không thể đẩy “{{card}}” ra: {{error}}"
+        "failed": "Không thể đẩy “{{card}}” ra: {{error}}",
+        "driveInUse": "Đã ngắt kết nối “{{card}}”, nhưng một phần khác của cùng ổ đĩa vẫn đang được dùng. Hãy đẩy ổ đĩa ra trong trình quản lý tệp trước khi rút."
       }
     },
     "duplicates": {

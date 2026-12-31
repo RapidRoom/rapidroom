@@ -1033,9 +1033,11 @@
           "notAllImported": "„{{card}}“ wurde nicht ausgeworfen: Nicht alle Fotos wurden importiert.",
           "wroteToIt": "„{{card}}“ wurde nicht ausgeworfen: Der Import hat darauf geschrieben.",
           "otherImport": "„{{card}}“ wurde nicht ausgeworfen: Ein weiterer Import läuft.",
-          "changed": "„{{card}}“ wurde nicht ausgeworfen: Das Laufwerk hat sich während des Imports geändert."
+          "changed": "„{{card}}“ wurde nicht ausgeworfen: Das Laufwerk hat sich während des Imports geändert.",
+          "inUse": "„{{card}}“ wurde nicht ausgeworfen: Ein Kopieren, Verschieben oder Exportieren verwendet es noch."
         },
-        "failed": "„{{card}}“ konnte nicht ausgeworfen werden: {{error}}"
+        "failed": "„{{card}}“ konnte nicht ausgeworfen werden: {{error}}",
+        "driveInUse": "„{{card}}“ wurde ausgehängt, aber ein anderer Teil desselben Laufwerks wird noch verwendet. Werfen Sie das Laufwerk im Dateimanager aus, bevor Sie es abziehen."
       }
     },
     "duplicates": {

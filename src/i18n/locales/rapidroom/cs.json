@@ -1100,9 +1100,11 @@
           "notAllImported": "„{{card}}“ nebyla vysunuta: neimportovaly se všechny fotky.",
           "wroteToIt": "„{{card}}“ nebyla vysunuta: import na ni zapisoval.",
           "otherImport": "„{{card}}“ nebyla vysunuta: běží jiný import.",
-          "changed": "„{{card}}“ nebyla vysunuta: jednotka se během importu změnila."
+          "changed": "„{{card}}“ nebyla vysunuta: jednotka se během importu změnila.",
+          "inUse": "„{{card}}“ nebylo vysunuto: ještě ho používá kopírování, přesun nebo export."
         },
-        "failed": "„{{card}}“ se nepodařilo vysunout: {{error}}"
+        "failed": "„{{card}}“ se nepodařilo vysunout: {{error}}",
+        "driveInUse": "„{{card}}“ bylo odpojeno, ale jiná část stejného disku se stále používá. Před vytažením disk vysuňte ve správci souborů."
       }
     },
     "duplicates": {

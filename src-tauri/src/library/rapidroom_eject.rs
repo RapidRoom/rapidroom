@@ -1,12 +1,14 @@
 //! Eject the card after an import. Only the removable drive the photos came from, only when
 //! every one of them is in the destination, never a drive the import wrote to, and not while
-//! another import runs. Talks to udisks2 over D-Bus as the current user: no root, no commands.
+//! another import runs and no copy, move or export still works with it. Talks to udisks2 over D-Bus as the current user: no root, no commands.
 //!
 //! The idea is laurensiusadi/RapidRAW@fb86b8b823 (AGPL-3.0, Laurensius Adi), which adds the same
 //! switch with `gio mount -e`; no code is taken from it.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use serde::Serialize;
 
@@ -99,9 +101,12 @@ pub(crate) enum Kept {
     OtherImport,
     /// The drive is not there any more, or another one took its place.
     Changed,
+    /// A copy, move or export still reads or writes the drive.
+    InUse,
 }
 
-/// `now` is the source found again after the copying; `written` are the folders written to.
+/// `now` is the source found again after the copying; `written` are the folders written to,
+/// `in_use` what other copies, moves and exports are working with.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check(
     source: &Source,
@@ -112,6 +117,7 @@ pub(crate) fn check(
     summary: &TransferSummary,
     total: usize,
     running_imports: usize,
+    in_use: &[PathBuf],
 ) -> Result<(), Kept> {
     if summary.failed > 0
         || summary.stopped.is_some()
@@ -125,19 +131,74 @@ pub(crate) fn check(
     if now != Some(source) {
         return Err(Kept::Changed);
     }
-    for path in written {
-        // A folder whose mount can't be told apart from the card's counts as on it.
-        let Some(mount) = find_mount_for(mounts, path) else {
-            return Err(Kept::WroteToIt);
-        };
-        if mount.mount_point == source.mount_point
-            || volume_at(volumes, mounts, path)
-                .is_some_and(|(volume, _)| volume.drive == source.drive)
-        {
-            return Err(Kept::WroteToIt);
-        }
+    // A path whose mount can't be told apart from the card's counts as on it.
+    let on_the_drive = |path: &PathBuf| {
+        find_mount_for(mounts, path).is_none_or(|mount| {
+            mount.mount_point == source.mount_point
+                || volume_at(volumes, mounts, path)
+                    .is_some_and(|(volume, _)| volume.drive == source.drive)
+        })
+    };
+    if written.iter().any(on_the_drive) {
+        return Err(Kept::WroteToIt);
+    }
+    if in_use.iter().any(on_the_drive) {
+        return Err(Kept::InUse);
     }
     Ok(())
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+/// Whether another file system of the card's drive is mounted: then the drive stays on.
+pub(crate) fn drive_still_mounted(volumes: &[Volume], source: &Source) -> bool {
+    volumes
+        .iter()
+        .any(|v| v.drive == source.drive && v.object != source.object && !v.mount_points.is_empty())
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+/// How far the ejecting got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Done {
+    Ejected,
+    /// The card's file system is unmounted and it can be taken out.
+    Unmounted,
+    /// Unmounted, but the drive has another file system mounted.
+    DriveInUse,
+}
+
+static IN_USE: Mutex<BTreeMap<u64, Vec<PathBuf>>> = Mutex::new(BTreeMap::new());
+static NEXT_USE: AtomicU64 = AtomicU64::new(0);
+
+/// Held by every copy, move and export while it runs, so that no drive is ejected under it.
+#[must_use]
+pub(crate) struct CardUse(u64);
+
+impl CardUse {
+    /// `paths` are what it reads from and writes to.
+    pub fn hold<P: AsRef<str>>(paths: impl IntoIterator<Item = P>) -> Self {
+        let paths = paths
+            .into_iter()
+            .map(|path| crate::library::sidecars::parse_virtual_path(path.as_ref()).0)
+            .collect();
+        let id = NEXT_USE.fetch_add(1, Ordering::Relaxed);
+        Self::all().insert(id, paths);
+        Self(id)
+    }
+
+    fn all() -> std::sync::MutexGuard<'static, BTreeMap<u64, Vec<PathBuf>>> {
+        IN_USE.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn paths() -> Vec<PathBuf> {
+        Self::all().values().flatten().cloned().collect()
+    }
+}
+
+impl Drop for CardUse {
+    fn drop(&mut self) {
+        Self::all().remove(&self.0);
+    }
 }
 
 static RUNNING: AtomicUsize = AtomicUsize::new(0);
@@ -173,7 +234,7 @@ pub(crate) struct EjectRequest {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct EjectReport {
     pub card: String,
-    /// `ejected`, `unmounted`, `kept`, `busy` or `failed`.
+    /// `ejected`, `unmounted`, `driveInUse`, `kept`, `busy` or `failed`.
     pub outcome: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kept: Option<Kept>,
@@ -220,6 +281,10 @@ impl EjectRequest {
             .map(|p| crate::library::linux_mounts::resolve_existing(p))
             .collect();
         let now = removable_source(&snapshot, &mounts, &still_there);
+        let in_use: Vec<PathBuf> = CardUse::paths()
+            .iter()
+            .map(|p| crate::library::linux_mounts::resolve_existing(p))
+            .collect();
         if let Err(kept) = check(
             &self.source,
             now.as_ref(),
@@ -229,14 +294,16 @@ impl EjectRequest {
             summary,
             total,
             RunningImport::count(),
+            &in_use,
         ) {
             report.outcome = "kept";
             report.kept = Some(kept);
             return report;
         }
         match system::eject(&self.source, &snapshot) {
-            Ok(true) => report.outcome = "ejected",
-            Ok(false) => report.outcome = "unmounted",
+            Ok(Done::Ejected) => report.outcome = "ejected",
+            Ok(Done::Unmounted) => report.outcome = "unmounted",
+            Ok(Done::DriveInUse) => report.outcome = "driveInUse",
             Err(system::EjectError::Busy) => report.outcome = "busy",
             Err(system::EjectError::Other(error)) => report.error = Some(error),
         }
@@ -284,7 +351,7 @@ mod system {
         Err("Ejecting is only available on Linux.".to_string())
     }
 
-    pub fn eject(_source: &Source, _volumes: &[Volume]) -> Result<bool, EjectError> {
+    pub fn eject(_source: &Source, _volumes: &[Volume]) -> Result<super::Done, EjectError> {
         Err(EjectError::Other(
             "Ejecting is only available on Linux.".to_string(),
         ))
@@ -293,7 +360,7 @@ mod system {
 
 #[cfg(target_os = "linux")]
 mod system {
-    use super::{Source, Volume};
+    use super::{Done, Source, Volume, drive_still_mounted};
     use std::collections::HashMap;
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
@@ -397,8 +464,8 @@ mod system {
     }
 
     /// Unmounts the card's file system, then ejects the drive unless something else on it is
-    /// still mounted. `Ok(true)` when the drive was ejected.
-    pub fn eject(source: &Source, volumes: &[Volume]) -> Result<bool, EjectError> {
+    /// still mounted.
+    pub fn eject(source: &Source, volumes: &[Volume]) -> Result<Done, EjectError> {
         // Never ask for a password: a drive this user may not eject stays.
         let options: HashMap<&str, zbus::Variant> =
             HashMap::from([("auth.no_user_interaction", true.into())]);
@@ -421,24 +488,24 @@ mod system {
                     },
                 }
             }
-            let others_mounted = volumes.iter().any(|v| {
-                v.drive == source.drive && v.object != source.object && !v.mount_points.is_empty()
-            });
-            let ejectable = volumes
+            if drive_still_mounted(volumes, source) {
+                return Ok(Done::DriveInUse);
+            }
+            if !volumes
                 .iter()
-                .any(|v| v.object == source.object && v.ejectable);
-            if others_mounted || !ejectable {
-                return Ok(false);
+                .any(|v| v.object == source.object && v.ejectable)
+            {
+                return Ok(Done::Unmounted);
             }
             let drive = Proxy::new(&connection, SERVICE, source.drive.as_str(), DRIVE)
                 .await
                 .map_err(explain)?;
             match drive.call::<_, _, ()>("Eject", &(&options,)).await {
-                Ok(()) => Ok(true),
+                Ok(()) => Ok(Done::Ejected),
                 // Already unmounted, so it can be pulled even if the eject is refused.
                 Err(error) => {
                     log::warn!("Unmounted, but the drive did not eject: {error}");
-                    Ok(false)
+                    Ok(Done::Unmounted)
                 }
             }
         })

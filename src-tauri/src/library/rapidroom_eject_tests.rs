@@ -86,6 +86,7 @@ fn the_card_stays_unless_every_photo_arrived_and_nothing_else_needs_it() {
             &summary,
             2,
             running,
+            &[],
         )
     };
     let library = "/home/me/Pictures";
@@ -127,7 +128,8 @@ fn a_drive_the_import_wrote_to_stays_whichever_partition_it_was() {
             &written,
             &imported(1, 0),
             1,
-            1
+            1,
+            &[]
         ),
         Err(Kept::WroteToIt)
     );
@@ -140,4 +142,46 @@ fn running_imports_are_counted_down_when_they_end() {
     assert_eq!(RunningImport::count(), before + 1);
     drop(import);
     assert_eq!(RunningImport::count(), before);
+}
+
+#[test]
+fn a_copy_or_export_that_still_uses_the_drive_keeps_it() {
+    let card = source(&["/run/media/me/SONY/DCIM/A.ARW"]).unwrap();
+    let ask = |in_use: &[&str]| {
+        check(
+            &card,
+            Some(&card),
+            &volumes(),
+            &mounts(),
+            &paths(&["/home/me/Pictures"]),
+            &imported(1, 0),
+            1,
+            1,
+            &paths(in_use),
+        )
+    };
+    // Work elsewhere does not hold the card back.
+    assert_eq!(ask(&["/home/me/Pictures/a.jpg", "/home/me/out"]), Ok(()));
+    assert_eq!(
+        ask(&["/home/me/out", "/run/media/me/SONY/DCIM/A.ARW"]),
+        Err(Kept::InUse)
+    );
+    assert_eq!(ask(&["/run/media/me/SONY/out"]), Err(Kept::InUse));
+}
+
+#[test]
+fn a_copy_or_export_is_known_while_it_runs() {
+    let held = |path: &str| CardUse::paths().contains(&PathBuf::from(path));
+    let export = CardUse::hold(["/card/held-by-this-test/a.arw?vc=1234"]);
+    assert!(held("/card/held-by-this-test/a.arw"));
+    drop(export);
+    assert!(!held("/card/held-by-this-test/a.arw"));
+}
+
+#[test]
+fn a_second_mounted_partition_keeps_the_drive_on() {
+    let stick = source(&["/run/media/me/ARCHIVE/A.ARW"]).unwrap();
+    assert!(drive_still_mounted(&volumes(), &stick));
+    let card = source(&["/run/media/me/SONY/DCIM/A.ARW"]).unwrap();
+    assert!(!drive_still_mounted(&volumes(), &card));
 }

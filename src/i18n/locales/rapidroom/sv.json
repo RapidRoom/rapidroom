@@ -1049,9 +1049,11 @@
           "notAllImported": "”{{card}}” matades inte ut: alla foton importerades inte.",
           "wroteToIt": "”{{card}}” matades inte ut: importen skrev till den.",
           "otherImport": "”{{card}}” matades inte ut: en annan import pågår.",
-          "changed": "”{{card}}” matades inte ut: enheten byttes under importen."
+          "changed": "”{{card}}” matades inte ut: enheten byttes under importen.",
+          "inUse": "”{{card}}” matades inte ut: en kopiering, flytt eller export använder den fortfarande."
         },
-        "failed": "Det gick inte att mata ut ”{{card}}”: {{error}}"
+        "failed": "Det gick inte att mata ut ”{{card}}”: {{error}}",
+        "driveInUse": "”{{card}}” avmonterades, men en annan del av samma enhet används fortfarande. Mata ut enheten i filhanteraren innan du kopplar ur den."
       }
     },
     "duplicates": {

@@ -17,6 +17,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tempfile::NamedTempFile;
 
 use crate::library::rapidroom_delete::DeleteOutcome;
+use crate::library::rapidroom_eject::CardUse;
 use crate::library::rapidroom_file_ops;
 
 #[cfg(test)]
@@ -314,6 +315,7 @@ pub async fn copy_files(
     destination_folder: String,
     app_handle: AppHandle,
 ) -> Result<crate::library::file_transfer::TransferSummary, String> {
+    let _card_use = CardUse::hold(source_paths.iter().chain([&destination_folder]));
     // Immich placeholders are downloaded before they are copied (upstream).
     let sources: HashSet<PathBuf> = source_paths
         .iter()
@@ -336,6 +338,7 @@ pub async fn move_files(
     destination_folder: String,
     app_handle: AppHandle,
 ) -> Result<rapidroom_file_ops::move_undo::MovedFiles, String> {
+    let _card_use = CardUse::hold(source_paths.iter().chain([&destination_folder]));
     crate::video::project_files::settle_writes(&source_paths)?;
     // Immich placeholders are downloaded before they are moved (upstream).
     let sources: HashSet<PathBuf> = source_paths

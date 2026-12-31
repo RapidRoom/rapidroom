@@ -1068,9 +1068,11 @@
           "notAllImported": "“{{card}}” não foi ejetado: nem todas as fotos foram importadas.",
           "wroteToIt": "“{{card}}” não foi ejetado: a importação escreveu nele.",
           "otherImport": "“{{card}}” não foi ejetado: há outra importação em curso.",
-          "changed": "“{{card}}” não foi ejetado: a unidade mudou durante a importação."
+          "changed": "“{{card}}” não foi ejetado: a unidade mudou durante a importação.",
+          "inUse": "“{{card}}” não foi ejetado: uma cópia, movimentação ou exportação ainda o está usando."
         },
-        "failed": "Não foi possível ejetar “{{card}}”: {{error}}"
+        "failed": "Não foi possível ejetar “{{card}}”: {{error}}",
+        "driveInUse": "“{{card}}” foi desmontado, mas outra parte da mesma unidade ainda está em uso. Ejete a unidade no gerenciador de arquivos antes de desconectá-la."
       }
     },
     "duplicates": {

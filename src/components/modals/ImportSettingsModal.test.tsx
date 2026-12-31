@@ -28,7 +28,9 @@ async function mount() {
   document.body.append(container);
   root = createRoot(container);
   await act(async () => {
-    root?.render(<ImportSettingsModal fileCount={2} isOpen={true} onClose={onClose} onSave={onSave} />);
+    root?.render(
+      <ImportSettingsModal fileCount={2} sourcePaths={[]} isOpen={true} onClose={onClose} onSave={onSave} />,
+    );
   });
   return { onSave, onClose };
 }

@@ -11,5 +11,5 @@
   "rendering_change": false,
   "rapidroom_only": true,
   "highlight": "Eject the card when an import is done: a new switch in the import dialog (off until you turn it on).",
-  "notes": "Linux, through udisks2 as the current user. Offered only when the photos come from a removable drive. The card stays when a photo failed, when the import wrote to it, or while another import runs."
+  "notes": "Linux, through udisks2 as the current user. Offered only when the photos come from a removable drive. The card stays when a photo failed, when the import wrote to it, while another import runs, or while a copy, move or export uses the drive. With a second partition still mounted it says so instead of that the drive can be pulled."
 }

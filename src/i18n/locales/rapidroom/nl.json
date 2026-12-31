@@ -1048,9 +1048,11 @@
           "notAllImported": "“{{card}}” is niet uitgeworpen: niet alle foto’s zijn geïmporteerd.",
           "wroteToIt": "“{{card}}” is niet uitgeworpen: de import heeft erop geschreven.",
           "otherImport": "“{{card}}” is niet uitgeworpen: er loopt nog een import.",
-          "changed": "“{{card}}” is niet uitgeworpen: het station is tijdens het importeren veranderd."
+          "changed": "“{{card}}” is niet uitgeworpen: het station is tijdens het importeren veranderd.",
+          "inUse": "“{{card}}” is niet uitgeworpen: een kopie, verplaatsing of export gebruikt het nog."
         },
-        "failed": "Kan “{{card}}” niet uitwerpen: {{error}}"
+        "failed": "Kan “{{card}}” niet uitwerpen: {{error}}",
+        "driveInUse": "“{{card}}” is ontkoppeld, maar een ander deel van hetzelfde station is nog in gebruik. Werp het station uit in de bestandsbeheerder voordat je het loskoppelt."
       }
     },
     "duplicates": {

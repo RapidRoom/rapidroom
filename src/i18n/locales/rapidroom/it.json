@@ -1071,9 +1071,11 @@
           "notAllImported": "«{{card}}» non è stata espulsa: non tutte le foto sono state importate.",
           "wroteToIt": "«{{card}}» non è stata espulsa: l’importazione vi ha scritto.",
           "otherImport": "«{{card}}» non è stata espulsa: è in corso un’altra importazione.",
-          "changed": "«{{card}}» non è stata espulsa: l’unità è cambiata durante l’importazione."
+          "changed": "«{{card}}» non è stata espulsa: l’unità è cambiata durante l’importazione.",
+          "inUse": "«{{card}}» non è stato espulso: una copia, uno spostamento o un’esportazione lo sta ancora usando."
         },
-        "failed": "Impossibile espellere «{{card}}»: {{error}}"
+        "failed": "Impossibile espellere «{{card}}»: {{error}}",
+        "driveInUse": "«{{card}}» è stato smontato, ma un’altra parte della stessa unità è ancora in uso. Espelli l’unità nel gestore dei file prima di scollegarla."
       }
     },
     "duplicates": {
