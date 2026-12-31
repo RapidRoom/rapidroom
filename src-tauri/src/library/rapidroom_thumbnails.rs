@@ -246,8 +246,9 @@ pub(crate) fn thumbnail_cache_hash(
 
 /// The installed files for the camera profile of these edits: importing one changes the thumbnail.
 fn camera_profile_key(adjustments_bytes: &[u8]) -> Option<String> {
-    use crate::adjustments::dcp::library::{CAMERA_PROFILE_KEY, ProfileChoice, installed_key};
-    let key = CAMERA_PROFILE_KEY.as_bytes();
+    use crate::adjustments::dcp::library::{ProfileChoice, installed_key};
+    // Every edit has the key; most hold null and need no parsing.
+    let key = br#""cameraProfile":{"#;
     if !adjustments_bytes
         .windows(key.len())
         .any(|bytes| bytes == key)

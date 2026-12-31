@@ -1130,7 +1130,7 @@ fn validate_camera_profile(value: &Value) -> Result<(), String> {
     }
     let object = validate_nested_object(value, "cameraProfile")?;
     validate_nested_keys(object, "cameraProfile", &["name", "digest"])?;
-    if !value["name"].is_string() || !(value["digest"].is_null() || value["digest"].is_string()) {
+    if !value["name"].is_string() || !object.get("digest").is_none_or(Value::is_string) {
         return Err("cameraProfile requires a name, and digest must be text".to_string());
     }
     Ok(())
@@ -1650,6 +1650,14 @@ pub(super) fn merge_checked(current: &Value, changes: Value) -> Result<Value, St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_camera_profile_without_a_digest_is_accepted_but_not_a_null_one() {
+        let check = |profile: Value| validate_adjustments(&json!({ "cameraProfile": profile }));
+        assert!(check(json!({ "name": "Standard" })).is_ok());
+        assert!(check(json!({ "name": "Standard", "digest": "" })).is_ok());
+        assert!(check(json!({ "name": "Standard", "digest": null })).is_err());
+    }
 
     #[test]
     fn point_color_schema_and_validation_agree_on_bounds() {

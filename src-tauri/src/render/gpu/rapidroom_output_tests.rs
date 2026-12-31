@@ -422,15 +422,14 @@ fn a_camera_profile_looks_the_same_on_the_gpu_and_the_cpu() {
         assert_same(&gpu(&json), cpu, 0.003);
     }
 
-    let chosen = WhiteBalance {
-        temperature: 3600.0,
-        tint: 5.0,
-    };
-    let json = serde_json::json!({ "cameraProfile": choice, "whiteBalance": chosen });
-    let renderer = ProfileRenderer::new(&made_up, &light(chosen), 0.0).unwrap();
-    let mut expected = image.to_rgb32f();
-    for pixel in expected.pixels_mut() {
-        pixel.0 = renderer.apply(white_balanced(pixel.0, chosen));
+    for (temperature, tint) in [(3600.0, 5.0), (2800.0, 50.0)] {
+        let chosen = WhiteBalance { temperature, tint };
+        let json = serde_json::json!({ "cameraProfile": choice, "whiteBalance": chosen });
+        let renderer = ProfileRenderer::new(&made_up, &light(chosen), 0.0).unwrap();
+        let mut expected = image.to_rgb32f();
+        for pixel in expected.pixels_mut() {
+            pixel.0 = renderer.apply(white_balanced(pixel.0, chosen));
+        }
+        assert_same(&gpu(&json), DynamicImage::ImageRgb32F(expected), 0.02);
     }
-    assert_same(&gpu(&json), DynamicImage::ImageRgb32F(expected), 0.02);
 }

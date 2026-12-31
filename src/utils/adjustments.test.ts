@@ -11,6 +11,7 @@ import {
   pastePatch,
   type Adjustments,
 } from './adjustments';
+import { captureAdjustments } from './adjustmentCapture';
 
 const normalize = (value: unknown) => normalizeLoadedAdjustments(value as Adjustments) as Adjustments;
 
@@ -290,5 +291,17 @@ describe('Camera profile', () => {
     const other = copyableAdjustments(source, false);
     expect(other).not.toHaveProperty('cameraProfile');
     expect(other).not.toHaveProperty('cameraProfileAmount');
+  });
+
+  it('is taken away by a pasted Match Camera setting', () => {
+    const source = { ...INITIAL_ADJUSTMENTS, cameraMatch: true };
+    expect(pastePatch(copyableAdjustments(source), null)).toMatchObject({ cameraMatch: true, cameraProfile: null });
+    expect(captureAdjustments(source, COPYABLE_ADJUSTMENT_KEYS, INITIAL_ADJUSTMENTS)).toMatchObject({
+      cameraMatch: true,
+      cameraProfile: null,
+    });
+    expect(
+      captureAdjustments({ ...source, cameraMatch: false }, COPYABLE_ADJUSTMENT_KEYS, INITIAL_ADJUSTMENTS),
+    ).toEqual({});
   });
 });

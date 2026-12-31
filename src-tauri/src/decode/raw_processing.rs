@@ -539,6 +539,11 @@ fn raw_camera(
     if camera.matrix.iter().any(|row| row[3] != 0.0) {
         return None;
     }
+    let to_working = camera.matrix.map(|row| [row[0], row[1], row[2]]);
+    // A DNG we merged names its camera but holds working colours, which no profile is made for.
+    if glam::Mat3::from_cols_array_2d(&to_working).abs_diff_eq(glam::Mat3::IDENTITY, 0.01) {
+        return None;
+    }
     // A DNG names its camera the way profiles do.
     let name = decoder
         .ifd(source, &RawDecodeParams::default(), WellKnownIFD::Root)
@@ -551,7 +556,7 @@ fn raw_camera(
         .unwrap_or_else(|| format!("{} {}", raw_image.clean_make, raw_image.clean_model));
     Some(RawCamera {
         id: camera_id(&name),
-        to_working: camera.matrix.map(|row| [row[0], row[1], row[2]]),
+        to_working,
     })
 }
 
