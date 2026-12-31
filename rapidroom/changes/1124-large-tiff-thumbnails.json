@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "Continues large-layered-tiffs-1089. Making the thumbnail, opening the photo, exporting it and importing its Lightroom edit handed the whole file to the EXIF parser, only to read its orientation, its Adobe RGB mark or its place."
+  "notes": "Continues large-layered-tiffs-1089. Making the thumbnail, opening the photo, exporting it and importing its Lightroom edit handed the whole file to the EXIF parser, only to read its orientation, its Adobe RGB mark or its place. An export also read the whole file to copy its metadata; it now takes them from a small copy without the layers."
 }

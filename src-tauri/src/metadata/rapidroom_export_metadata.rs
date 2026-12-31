@@ -275,7 +275,7 @@ pub fn may_take_source_keywords(xmp: &ExportXmp, source: &Path) -> bool {
         names.extend(hierarchy);
         names.extend(field_texts(&packet, has_keywords_or_people));
     }
-    if let Ok(exif) = Metadata::new_from_path(source) {
+    if let Ok(exif) = read_exif_for_export(source) {
         let blocks = |id| {
             exif.get_tag_by_hex(id, None)
                 .map(|tag| tag.value_as_u8_vec(&exif.get_endian()))
@@ -488,7 +488,7 @@ pub fn without_old_location(packet: String, source: &Path, xmp: &ExportXmp) -> O
         _ => None,
     };
     let has_place = found.contains_key("GPSLatitude") || found.contains_key("GPSLongitude");
-    let exif = Metadata::new_from_path(source)
+    let exif = read_exif_for_export(source)
         .ok()
         .and_then(|metadata| exif_place(&metadata));
     let is_old = is_removed

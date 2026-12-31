@@ -96,7 +96,7 @@ fn write_tiff(path: &Path, layers: u32, is_adobe: bool) {
         .unwrap();
 }
 
-/// Everything that opening and exporting take from the EXIF.
+/// Everything that opening takes from the EXIF, and the place that an export takes.
 fn opened(path: &Path) -> impl PartialEq + std::fmt::Debug + use<> {
     let bytes = file_ops::read_file_mapped(path).unwrap();
     let image = load_image_with_orientation(&bytes, None).unwrap().0;

@@ -44,11 +44,33 @@ pub fn creation_datetime_with_offset(
         .unwrap_or_else(|| creation_datetime_to_utc(dt))
 }
 
+/// A longer TIFF is not handed to an EXIF parser as a whole.
+const LONGEST_PREFIX: u64 = 16 * 1024 * 1024;
+
+/// The metadata of a photo for its export. The parser reads the whole file and copies every
+/// value, so a large TIFF gives it a copy without the pixels and without the values that are
+/// too long for an export anyway, such as the layers.
+pub fn read_exif_for_export(path: &Path) -> std::io::Result<little_exif::metadata::Metadata> {
+    use little_exif::{filetype, metadata::Metadata};
+    let small_copy = || {
+        // The parser refuses other names, such as those of raw photos, whatever is in the file.
+        filetype::get_file_type(path).ok()?;
+        let file = RawFile::open_or_read(path).ok()?;
+        if file.len() <= LONGEST_PREFIX || !is_tiff(&file.range(0, 4)?) {
+            return None;
+        }
+        tiff_header::copy_for_export(&file)
+    };
+    match small_copy() {
+        Some(copy) => Metadata::new_from_vec(&copy, filetype::FileExtension::TIFF),
+        None => Metadata::new_from_path(path),
+    }
+}
+
 /// `read_exif` over any byte source: a TIFF is tried on growing prefixes, and one
 /// with fields further into the file from a copy of its directories alone.
 pub fn read_exif_in<B: RawBytes + ?Sized>(file_bytes: &B) -> Option<Exif> {
     const FIRST_PREFIX: u64 = 64 * 1024;
-    const LONGEST_PREFIX: u64 = 16 * 1024 * 1024;
     let exifreader = exif::Reader::new();
     if is_tiff(&file_bytes.range(0, file_bytes.len().min(4))?) {
         let read_prefix = |len| {

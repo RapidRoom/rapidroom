@@ -1,7 +1,8 @@
 use crate::catalog::export_keywords::{self, KeywordTarget};
 use crate::decode::formats::is_raw_file;
 use crate::metadata::exif_processing::{
-    format_creation_datetime, read_exif_from_path, read_raw_metadata_from_path, read_rrexif_sidecar,
+    format_creation_datetime, read_exif_for_export, read_exif_from_path,
+    read_raw_metadata_from_path, read_rrexif_sidecar,
 };
 use crate::metadata::export_privacy::ExportMetadataPrivacy;
 use crate::metadata::rapidroom_cleared_texts::{
@@ -41,7 +42,7 @@ fn copy_full_exif_from_source(
     original_path: &Path,
     privacy: ExportMetadataPrivacy,
 ) -> bool {
-    let Ok(source_metadata) = Metadata::new_from_path(original_path) else {
+    let Ok(source_metadata) = read_exif_for_export(original_path) else {
         return false;
     };
 
