@@ -3,6 +3,7 @@ import { useDefringePicker } from '../../../hooks/rapidroom/useDefringePicker';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { centeredInstagramFrame, lastInstagramRatio } from '../../../utils/instagramFraming';
+import SpotsViewLayer from '../../rapidroom/SpotsViewLayer';
 import ClippingPreviewFilter, { CLIPPING_PREVIEW_FILTER_ID } from '../../rapidroom/ClippingPreviewFilter';
 import ReactCrop from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
@@ -186,6 +187,7 @@ interface ImageCanvasProps {
   setIsMaskHovered(isHovered: boolean): void;
   setIsMaskTouchInteracting(isInteracting: boolean): void;
   showOriginal: boolean;
+  spotsThreshold: number | null;
   uncroppedAdjustedPreviewUrl: string | null;
   updateSubMask(id: string | null, subMask: Partial<SubMask>): void;
   isWbPickerActive?: boolean;
@@ -1606,6 +1608,7 @@ const ImageCanvas = memo(
     setIsMaskHovered,
     setIsMaskTouchInteracting,
     showOriginal,
+    spotsThreshold,
     uncroppedAdjustedPreviewUrl,
     updateSubMask: updateStoredSubMask,
     isWbPickerActive = false,
@@ -4052,6 +4055,14 @@ const ImageCanvas = memo(
                   />
                 )}
               </svg>
+              {spotsThreshold !== null && !isWgpuActive && (
+                <SpotsViewLayer
+                  baseUrl={currentTarget}
+                  patch={visiblePatch}
+                  style={imageBoxStyle}
+                  threshold={spotsThreshold}
+                />
+              )}
 
               {appSettings?.showInstagramGuide &&
                 !showOriginal &&

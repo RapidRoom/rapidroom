@@ -300,6 +300,11 @@
     "unmark": "Rimuovi segno riduzione rumore"
   },
   "editor": {
+    "spots": {
+      "threshold": "Soglia",
+      "visualize": "Visualizza macchie",
+      "visualizeTooltip": "Mostra la foto in bianco e nero per far risaltare la polvere sul sensore. È solo una vista: la foto e le esportazioni non cambiano."
+    },
     "afPoints": "Punti AF",
     "afPointsNone": "Nessun punto AF registrato",
     "affectedAreas": "Aree interessate",

@@ -304,6 +304,11 @@
     "unmark": "Usuń oznaczenie do odszumienia"
   },
   "editor": {
+    "spots": {
+      "threshold": "Próg",
+      "visualize": "Pokaż plamki",
+      "visualizeTooltip": "Pokazuje zdjęcie w czerni i bieli, aby uwidocznić kurz na matrycy. To tylko podgląd: zdjęcie i eksport się nie zmieniają."
+    },
     "adjustments": {
       "sections": {
         "basic": "Podstawy"

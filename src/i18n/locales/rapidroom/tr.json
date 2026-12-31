@@ -317,6 +317,11 @@
     }
   },
   "editor": {
+    "spots": {
+      "threshold": "Eşik",
+      "visualize": "Lekeleri göster",
+      "visualizeTooltip": "Sensör tozu belli olsun diye fotoğrafı siyah beyaz gösterir. Yalnızca bir görünümdür: fotoğraf ve dışa aktarımlar değişmez."
+    },
     "afPoints": "AF noktaları",
     "afPointsNone": "Kayıtlı AF noktası yok",
     "affectedAreas": "Etkilenen alanlar",

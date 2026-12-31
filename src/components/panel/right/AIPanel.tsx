@@ -78,6 +78,7 @@ import { useCloudUsage } from '../../../hooks/useCloudUsage';
 import { supportsObjectRemoval, useOsPlatform } from '../../../hooks/useOsPlatform';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import ToolTile from '../../ui/ToolTile';
+import SpotsTools from '../../rapidroom/SpotsTools';
 import { StampControls, useVideoRetouch } from '../../../store/videoIntegration';
 
 const STANDALONE_MASK_TYPES: Mask[] = [Mask.Clone, Mask.Heal, Mask.Liquify, Mask.Retouch];
@@ -1242,6 +1243,7 @@ export default function AIPanel() {
             </div>
           ) : (
             <>
+              {!stampsOnly && <SpotsTools />}
               <AnimatePresence mode="wait">
                 {(adjustments.aiPatches || []).length === 0 ? (
                   <motion.div

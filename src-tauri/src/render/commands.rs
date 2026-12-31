@@ -99,6 +99,8 @@ pub struct WgpuTransformPayload {
     #[serde(default)]
     pub clipping_preview: Option<crate::rapidroom::clipping_preview::ClippingPreviewMode>,
     #[serde(default)]
+    pub spots_limit: Option<f32>,
+    #[serde(default)]
     pub path: Option<String>,
     #[serde(default)]
     pub await_present: bool,
@@ -163,6 +165,7 @@ pub async fn update_wgpu_transform(
             display.latest_transform.peak_color = color;
         }
         display.set_clipping_preview(payload.clipping_preview.unwrap_or_default(), headroom);
+        display.set_spots_view(payload.spots_limit);
         let presented = display.flush(&context.device, &context.queue);
         drop(display_lock);
         if presented && payload.await_present {

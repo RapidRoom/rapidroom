@@ -47,6 +47,7 @@ import { fitPercent as getFitPercent, getDpr, percentFromTransform, stepZoomIn, 
 import {
   blocksPhotoAction,
   canOpenInEditor,
+  isVideoRetouch,
   newVideoProject,
   openProjectSwitcher,
   photoEditHistory,
@@ -62,6 +63,7 @@ import { isPathsViewId, targetAlbumId } from '../store/useNavigatorStore';
 import { addToAlbum } from '../utils/libraryOps';
 import { isImmichAlbumId } from '../utils/immichApi';
 import { toggleFocusPeaking } from './useRapidRoomFocusPeaking';
+import { toggleSpotsView } from './rapidroom/useSpotsView';
 import { toggleAfPoints } from './useAfPoints';
 import { nextVariantPath } from '../utils/photoVariants';
 import { neighbourFolderPhoto } from '../utils/folderNavigation';
@@ -210,6 +212,7 @@ export const useKeyboardShortcuts = ({
     const { appSettings, osPlatform } = useSettingsStore.getState();
     const comboMap = comboMapFor('photo', appSettings?.keybinds, osPlatform);
     const masksComboMap = comboMapFor('masks', appSettings?.keybinds, osPlatform);
+    const retouchComboMap = comboMapFor('retouch', appSettings?.keybinds, osPlatform);
     const matchVideoShortcut = videoShortcutMatcher(appSettings?.keybinds, osPlatform);
     const videoShortcut = (e: KeyboardEvent, s: StoreState) =>
       s.ui.activeView === 'editor' ? matchVideoShortcut(e) : null;
@@ -1135,6 +1138,14 @@ export const useKeyboardShortcuts = ({
           s.editor.setEditor({ isMaskOverlayHidden: !s.editor.isMaskOverlayHidden });
         },
       },
+      toggle_spots_view: {
+        shouldFire: (s: StoreState) =>
+          s.ui.activeView === 'editor' && !!s.editor.selectedImage && usableActivePanel(s.ui) === Panel.Ai,
+        execute: (e: KeyboardEvent) => {
+          e.preventDefault();
+          if (!e.repeat) toggleSpotsView();
+        },
+      },
       brush_size_up: {
         shouldFire: (s: StoreState) =>
           s.ui.activeView === 'editor' &&
@@ -1436,7 +1447,9 @@ export const useKeyboardShortcuts = ({
         }
       }
 
-      const shortcuts = usableActivePanel(state.ui) === Panel.Masks ? masksComboMap : comboMap;
+      const panel = usableActivePanel(state.ui);
+      const isRetouching = panel === Panel.Ai && state.ui.activeView === 'editor' && !isVideoRetouch();
+      const shortcuts = panel === Panel.Masks ? masksComboMap : isRetouching ? retouchComboMap : comboMap;
       const combos = comboCandidates(event, state.settings.osPlatform).map((combo) => combo.join('+'));
       const action =
         combos.map((combo) => shortcuts.get(combo)).find(Boolean) ?? (combos.includes(REDO_ALT) ? 'redo' : undefined);

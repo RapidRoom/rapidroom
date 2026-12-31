@@ -287,6 +287,11 @@
     "unmark": "Bỏ đánh dấu khử nhiễu"
   },
   "editor": {
+    "spots": {
+      "threshold": "Ngưỡng",
+      "visualize": "Hiện vết bẩn",
+      "visualizeTooltip": "Hiển thị ảnh đen trắng để làm nổi bụi trên cảm biến. Chỉ là chế độ xem: ảnh và tệp xuất không thay đổi."
+    },
     "adjustments": {
       "sections": {
         "curves": "Curve"

@@ -288,6 +288,11 @@
     "unmark": "Remove denoise mark"
   },
   "editor": {
+    "spots": {
+      "threshold": "Threshold",
+      "visualize": "Visualize Spots",
+      "visualizeTooltip": "Shows the photo in black and white so that sensor dust stands out. Only a view: the photo and exports do not change."
+    },
     "afPoints": "AF points",
     "afPointsNone": "No AF points recorded",
     "affectedAreas": "Affected areas",

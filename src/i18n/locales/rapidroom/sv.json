@@ -297,6 +297,11 @@
     "unmark": "Ta bort märkning för brusreducering"
   },
   "editor": {
+    "spots": {
+      "threshold": "Tröskelvärde",
+      "visualize": "Visualisera fläckar",
+      "visualizeTooltip": "Visar fotot i svartvitt så att sensordamm syns tydligt. Bara en vy: fotot och exporter ändras inte."
+    },
     "adjustments": {
       "sections": {
         "basic": "Bas"

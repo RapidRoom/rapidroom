@@ -280,6 +280,11 @@
     "unmark": "노이즈 제거 표시 해제"
   },
   "editor": {
+    "spots": {
+      "threshold": "임계값",
+      "visualize": "반점 시각화",
+      "visualizeTooltip": "사진을 흑백으로 표시하여 센서 먼지가 잘 보이게 합니다. 보기 전용이며 사진과 내보내기는 바뀌지 않습니다."
+    },
     "afPoints": "AF 포인트",
     "afPointsNone": "기록된 AF 포인트 없음",
     "affectedAreas": "영향받는 영역",

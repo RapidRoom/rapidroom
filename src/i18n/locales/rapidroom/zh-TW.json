@@ -280,6 +280,11 @@
     "unmark": "移除降噪標記"
   },
   "editor": {
+    "spots": {
+      "threshold": "臨界值",
+      "visualize": "顯示污點",
+      "visualizeTooltip": "以黑白方式顯示相片，讓感光元件上的灰塵更明顯。僅供檢視：相片與匯出不會改變。"
+    },
     "afPoints": "對焦點",
     "afPointsNone": "沒有記錄對焦點",
     "affectedAreas": "受影響區域",
