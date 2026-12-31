@@ -126,7 +126,9 @@ fn mdpm_date(escaped: &[u8]) -> Option<DateTime<FixedOffset>> {
     let (count, entries) = data.split_first()?;
     let entry = |tag: u8| {
         entries
-            .chunks_exact(5)
+            .as_chunks::<5>()
+            .0
+            .iter()
             .take(usize::from(*count))
             .find(|entry| entry[0] == tag)
     };
