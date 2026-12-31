@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, FixedOffset};
+use chrono::{DateTime, FixedOffset, Local};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -18,7 +18,9 @@ use crate::library::file_ops::ImportSettings;
 use crate::library::file_transfer::{TransferOutcome, TransferSummary};
 use crate::library::import_index::{ImportIndex, is_imported_into};
 use crate::library::import_plan::{ImportPlanner, pair_key};
-use crate::library::rapidroom_file_ops::{import_source, import_to, resolve_import_destination};
+use crate::library::rapidroom_file_ops::{
+    date_subfolder, import_source, import_to, resolve_import_destination,
+};
 
 #[cfg(unix)]
 fn folder_device(path: &Path) -> Option<u64> {
@@ -220,6 +222,27 @@ impl<'a> BatchPlan<'a> {
     }
 }
 
+/// Whether the photo is in the date folder that versions up to 2.9 chose: the day on the clock of this
+/// computer, not of the camera (issue #1132). Importing it again must not make a second copy.
+fn is_in_folder_of_local_day(
+    source: &Path,
+    capture: Option<DateTime<FixedOffset>>,
+    destination_folder: &str,
+    settings: &ImportSettings,
+    index: Option<&ImportIndex>,
+) -> bool {
+    let (Some(capture), Some(index), true) = (capture, index, settings.organize_by_date) else {
+        return false;
+    };
+    let day =
+        |date: DateTime<FixedOffset>| date_subfolder(&settings.date_folder_format, &date).ok();
+    let before = day(capture.with_timezone(&Local).fixed_offset());
+    before != day(capture)
+        && before.is_some_and(|before| {
+            is_imported_into(index, source, &Path::new(destination_folder).join(before))
+        })
+}
+
 /// Imports the batch. `card_folder` is set by the card import; only then can the batch stop early.
 /// `skip_imported` is for an import that didn't wait for the "imported before?" check: each photo
 /// is looked up just before its copy, so one that is in the destination under another name stays one.
@@ -288,7 +311,14 @@ pub(crate) fn run_import_batch(
                 let known = skip_imported
                     && step.index.is_some_and(|index| {
                         is_imported_into(index, &source, Path::new(destination_folder))
-                    });
+                    })
+                    || is_in_folder_of_local_day(
+                        &source,
+                        capture,
+                        destination_folder,
+                        settings,
+                        step.index,
+                    );
                 if known {
                     Ok(TransferOutcome::Identical)
                 } else {

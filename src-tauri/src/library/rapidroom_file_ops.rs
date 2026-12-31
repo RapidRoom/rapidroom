@@ -1262,7 +1262,7 @@ pub(crate) fn ensure_import_writable(
 /// specifiers) into a relative path below the destination. A format chrono
 /// rejects (a stray `%`) or one that would leave the destination (`..`, an
 /// absolute path) is an error for that file instead of a panic or an escape.
-fn date_subfolder<Tz: chrono::TimeZone>(
+pub(crate) fn date_subfolder<Tz: chrono::TimeZone>(
     format: &str,
     date: &DateTime<Tz>,
 ) -> Result<PathBuf, String>
