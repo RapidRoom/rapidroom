@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { toast } from 'react-toastify';
 import i18n from 'i18next';
-import type { StaysOnCard } from './importPresets';
+import { useProcessStore } from '../store/useProcessStore';
 import { staysOnCardLine } from './rapidroom/staysOnCard';
 
 export interface TransferSummary {
@@ -48,7 +48,8 @@ function showStoppedImport(
   );
 }
 
-export function showTransferSummary(summary: TransferSummary, operation: 'copy' | 'import', stays?: StaysOnCard): void {
+export function showTransferSummary(summary: TransferSummary, operation: 'copy' | 'import'): void {
+  const stays = operation === 'import' ? useProcessStore.getState().importState.stays : undefined;
   const staysLine = staysOnCardLine(stays);
   if (summary.stopped) return showStoppedImport(summary.stopped, staysLine);
   const counts = {
