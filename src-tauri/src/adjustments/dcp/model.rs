@@ -127,23 +127,6 @@ impl EmbedPolicy {
     }
 }
 
-/// `DefaultBlackRender` (tag 51110). `Auto` is the DNG default when the tag is
-/// absent.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum DefaultBlackRender {
-    Auto,
-    None,
-}
-
-impl DefaultBlackRender {
-    pub fn from_code(code: u32) -> Self {
-        match code {
-            1 => Self::None,
-            _ => Self::Auto,
-        }
-    }
-}
-
 /// A single rendering table (HueSatMap or LookTable) with its divisions and
 /// data. `data` holds one `[hue_shift, sat_scale, val_scale]` triplet per
 /// `hue_div * sat_div * val_div` cell.
@@ -197,7 +180,6 @@ pub struct DcpProfile {
     pub camera_calibration_2: Option<Mat3>,
     pub analog_balance: Option<[f32; 3]>,
     pub baseline_exposure_offset: Option<f32>,
-    pub default_black_render: DefaultBlackRender,
     pub hue_sat_map: Option<DualHueSatMap>,
     pub look_table: Option<HsvTable>,
     pub look_table_encoding: TableEncoding,

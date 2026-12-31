@@ -190,7 +190,6 @@ fn parse_ifd(
     let mut camera_calibration_2: Option<Mat3> = None;
     let mut analog_balance: Option<[f32; 3]> = None;
     let mut baseline_exposure_offset: Option<f32> = None;
-    let mut default_black_render: DefaultBlackRender = DefaultBlackRender::Auto;
     let mut hue_sat_dims = None;
     let mut hue_sat_1 = None;
     let mut hue_sat_2 = None;
@@ -207,7 +206,6 @@ fn parse_ifd(
             50722 => color_matrix_2 = Some(read_matrix9(entry, "ColorMatrix2")?),
             50778 => illuminant_1 = Some(read_illuminant(entry, "CalibrationIlluminant1")?),
             50779 => illuminant_2 = Some(read_illuminant(entry, "CalibrationIlluminant2")?),
-            51110 => default_black_render = read_default_black_render(entry)?,
             50727 => analog_balance = Some(read_analog_balance(entry)?),
             51109 => {
                 baseline_exposure_offset =
@@ -284,7 +282,6 @@ fn parse_ifd(
         camera_calibration_2,
         analog_balance,
         baseline_exposure_offset,
-        default_black_render,
         hue_sat_map,
         look_table,
         look_table_encoding,
@@ -479,13 +476,6 @@ fn read_illuminant(entry: &IfdEntry, field: &str) -> Result<Illuminant, DcpError
         });
     }
     Ok(Illuminant::from_code(code as u16))
-}
-
-fn read_default_black_render(entry: &IfdEntry) -> Result<DefaultBlackRender, DcpError> {
-    Ok(DefaultBlackRender::from_code(read_one_u32(
-        entry,
-        "DefaultBlackRender",
-    )?))
 }
 
 /// Read the signed rational at `index` as an `f32`, guarding a zero
@@ -871,11 +861,10 @@ pub(super) mod tests {
     /// Tag numbers of the DNG specification; 50710, 50716, 50717, 50730 and 50731 are the
     /// image tags CFAPlaneColor, BlackLevelDeltaV, WhiteLevel, BaselineExposure and BaselineNoise.
     #[test]
-    fn reads_the_exposure_offset_black_rendering_calibration_and_balance() {
+    fn reads_the_exposure_offset_calibration_and_balance() {
         let matrix = |n| srat(&[(n, 1); 9]);
         let mut tags = with_tag(51109, 10, srat(&[(-35, 100)]));
         for (tag, typ, data) in [
-            (51110, 4, u32s(&[1])),
             (50723, 10, matrix(2)),
             (50724, 10, matrix(3)),
             (50727, 5, u32s(&[2, 1, 1, 1, 3, 2])),
@@ -888,7 +877,6 @@ pub(super) mod tests {
         }
         let profile = parse(&tags).expect("parses").remove(0);
         assert_eq!(profile.baseline_exposure_offset, Some(-0.35));
-        assert_eq!(profile.default_black_render, DefaultBlackRender::None);
         assert_eq!(profile.camera_calibration_1, Some(Mat3::repeat(2.0)));
         assert_eq!(profile.camera_calibration_2, Some(Mat3::repeat(3.0)));
         assert_eq!(profile.analog_balance, Some([2.0, 1.0, 1.5]));
