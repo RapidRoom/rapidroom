@@ -5,6 +5,7 @@ use serde_json::{Map, Value, json};
 
 use crate::adjustments::lens_correction::{LENS_NO_ZOOM_OUT_KEY, corrects_distortion};
 use crate::ai::jobs::SUBJECT_BOX_KEYS;
+use crate::ai::rapidroom_object_commands::STROKES_KEY;
 use crate::app::state::{AppState, LoadedImage};
 use crate::render::geometry::{
     GeometryParams, WarpModel, get_geometry_params_from_json, is_geometry_identity,
@@ -256,7 +257,11 @@ fn scale_value(params: &mut Map<String, Value>, key: &str, factor: f64) {
 }
 
 fn move_lines(params: &mut Map<String, Value>, map: &Reanchor) {
-    let Some(lines) = params.get_mut("lines").and_then(Value::as_array_mut) else {
+    move_strokes(params, "lines", map);
+}
+
+fn move_strokes(params: &mut Map<String, Value>, key: &str, map: &Reanchor) {
+    let Some(lines) = params.get_mut(key).and_then(Value::as_array_mut) else {
         return;
     };
     for line in lines.iter_mut().filter_map(Value::as_object_mut) {
@@ -558,6 +563,7 @@ impl<'a> Resolver<'a> {
                     );
                 }
                 move_box(params, &map);
+                move_strokes(params, STROKES_KEY, &map);
             }
             false => move_parameters(&kind, params, &map),
         }

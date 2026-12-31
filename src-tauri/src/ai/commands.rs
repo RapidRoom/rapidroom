@@ -22,6 +22,7 @@ use crate::ai::processing::{
     run_birefnet_model, run_depth_anything_model, run_esam3_boxes, run_esam3_decoder,
     run_esam3_image_encoder, run_esam3_zoomed_decoder, run_sam_decoder,
 };
+use crate::ai::rapidroom_object_commands::generate_object_mask;
 use crate::ai::rapidroom_selective_denoise::unmixed;
 use crate::app::settings::load_settings;
 use crate::app::state::{AiTaskGuard, AppState, LoadedImage};
@@ -159,7 +160,7 @@ pub fn ai_cache_key(path: &str, adjustments: &serde_json::Value) -> String {
     hasher.finalize().to_hex().to_string()
 }
 
-fn get_cached_full_warped_image_for_loaded(
+pub(crate) fn get_cached_full_warped_image_for_loaded(
     state: &tauri::State<'_, AppState>,
     image: &crate::app::state::LoadedImage,
     adjustments: &serde_json::Value,
@@ -174,7 +175,7 @@ fn get_cached_full_warped_image_for_loaded(
 /// The photo a mask command was asked about, taken before the model is loaded. Loading can take
 /// many seconds (a download on first use), and the user may open another photo meanwhile; the
 /// command must keep working on the photo it was asked about and cache under that photo's key.
-fn capture_mask_source(
+pub(crate) fn capture_mask_source(
     state: &tauri::State<'_, AppState>,
     path: &str,
 ) -> Result<crate::app::state::LoadedImage, String> {
@@ -196,7 +197,7 @@ fn capture_loaded_for_path(
     Ok(image.clone())
 }
 
-fn check_cancelled(guard: &Option<AiTaskGuard>) -> Result<(), String> {
+pub(crate) fn check_cancelled(guard: &Option<AiTaskGuard>) -> Result<(), String> {
     if guard.as_ref().is_some_and(|g| g.token.is_cancelled()) {
         return Err("Task cancelled".to_string());
     }
@@ -477,12 +478,13 @@ pub fn generate_depth_mask(
     })
 }
 
-fn cached_image_embeddings(
+pub(crate) fn cached_image_embeddings(
     ai_state: &Mutex<Option<AiState>>,
     models: &AiModels,
     cache_key: &str,
     warped_image: &DynamicImage,
 ) -> Result<ImageEmbeddings, String> {
+    let _turn = crate::ai::rapidroom_object::encoding_turn();
     if let Some(cached) = ai_state
         .lock()
         .unwrap()
@@ -934,17 +936,32 @@ pub async fn generate_ai_subject_mask(
         flip_vertical,
         orientation_steps,
     };
-    let params = generate_subject_mask(
-        &state.ai_state,
-        &models,
-        &ai_cache_key(&path, &js_adjustments),
-        &warped_image,
-        start_point,
-        end_point,
-        skip_refinement.unwrap_or(false),
-        transform,
-        ai_source,
-    )?;
+    let cache_key = ai_cache_key(&path, &js_adjustments);
+    let params = if skip_refinement.unwrap_or(false) {
+        // Generative edits keep their loose outline.
+        generate_subject_mask(
+            &state.ai_state,
+            &models,
+            &cache_key,
+            &warped_image,
+            start_point,
+            end_point,
+            true,
+            transform,
+            ai_source,
+        )?
+    } else {
+        generate_object_mask(
+            &state.ai_state,
+            &models,
+            &cache_key,
+            &warped_image,
+            start_point,
+            end_point,
+            transform,
+            ai_source,
+        )?
+    };
     check_cancelled(&guard)?;
     Ok(params)
 }

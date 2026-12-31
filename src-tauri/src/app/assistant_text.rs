@@ -308,7 +308,7 @@ fn trusted_key(key: &str) -> bool {
             keys.insert(section.to_string());
             keys.extend(tools.iter().map(|tool| tool.to_string()));
         }
-        keys.extend("spatial roundness closed inX inY outX outY parts aiSource mask_data_base64 boxSpaceWidth boxSpaceHeight highPrecisionAccumulation anchor cameraLensCorrectionVersion sourceWarp mirrored from to enhance primaries removal".split_whitespace().map(str::to_owned));
+        keys.extend("spatial roundness closed inX inY outX outY parts aiSource mask_data_base64 boxSpaceWidth boxSpaceHeight strokes highPrecisionAccumulation anchor cameraLensCorrectionVersion sourceWarp mirrored from to enhance primaries removal".split_whitespace().map(str::to_owned));
         // Mask adjustments that are not global parameters.
         keys.insert("aiDenoiseMix".to_owned());
         // Bitmap anchors serialize GeometryParams and LensProfile inside sourceWarp.

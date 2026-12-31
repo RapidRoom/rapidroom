@@ -2022,6 +2022,7 @@ pub struct AiState {
     pub upscale_model: Option<Arc<Mutex<ModelSession>>>,
     pub clip_models: Option<Arc<ClipModels>>,
     pub embeddings: Option<ImageEmbeddings>,
+    pub object_regions: crate::ai::rapidroom_object::RegionCache,
     pub esam3_features: Option<Arc<Esam3Features>>,
     pub face_analysis: Option<Arc<FaceAnalysis>>,
     pub depth_map: Option<CachedDepthMap>,

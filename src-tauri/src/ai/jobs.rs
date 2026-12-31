@@ -15,6 +15,7 @@ use crate::ai::commands::{self, MaskTransform};
 use crate::ai::denoise::DenoiseMethod;
 use crate::ai::models::{AiMaskModel, get_or_init_ai_models};
 use crate::ai::processing::AiDepthMaskParameters;
+use crate::ai::rapidroom_object_commands::STROKES_KEY;
 use crate::app::state::AppState;
 use crate::decode::image_loader::prepare_base_image;
 use crate::effects::maps::{EffectMapKind, is_map_reference, is_map_valid_for};
@@ -43,7 +44,8 @@ const MASK_RESULT_KEYS: [&str; 8] = [
     "orientationSteps",
     "anchor",
 ];
-const SUBJECT_RESULT_KEYS: [&str; 6] = [
+const SUBJECT_RESULT_KEYS: [&str; 7] = [
+    STROKES_KEY,
     "startX",
     "startY",
     "endX",
@@ -324,7 +326,8 @@ fn strip_mask_result(params: &mut Value) {
     if let Some(params) = params.as_object_mut() {
         for key in MASK_DATA_KEYS
             .iter()
-            .chain([&MASK_SCALE_KEY, &AI_SOURCE_KEY])
+            // The strokes that corrected an object mask are in its pixels, not a way to make it.
+            .chain([&MASK_SCALE_KEY, &AI_SOURCE_KEY, &STROKES_KEY])
         {
             params.remove(*key);
         }
@@ -345,7 +348,10 @@ fn box_space(params: &Value) -> Option<(f64, f64)> {
     ))
 }
 
-fn scaled_subject_box(params: &Value, target_space: Option<(f64, f64)>) -> Option<[f64; 4]> {
+pub(crate) fn scaled_subject_box(
+    params: &Value,
+    target_space: Option<(f64, f64)>,
+) -> Option<[f64; 4]> {
     let mut coords = [0.0; 4];
     for (coord, key) in coords.iter_mut().zip(SUBJECT_BOX_KEYS) {
         *coord = params.get(key)?.as_f64()?;
@@ -1286,14 +1292,13 @@ fn generate_mask(
             let [start_x, start_y, end_x, end_y] =
                 scaled_subject_box(&prompt["parameters"], Some((width as f64, height as f64)))
                     .ok_or("Subject box missing")?;
-            commands::generate_subject_mask(
+            crate::ai::rapidroom_object_commands::generate_object_mask(
                 &state.ai_state,
                 &models,
                 &cache_key,
                 warped_image,
                 (start_x, start_y),
                 (end_x, end_y),
-                false,
                 transform,
                 ai_source.clone(),
             )
@@ -1362,6 +1367,7 @@ fn apply_results(
             && !is_mask_valid_for(&sub_mask["parameters"], source_id, true)
             && same_mask_inputs(&sub_mask["parameters"], original)
         {
+            strip_mask_result(&mut sub_mask["parameters"]);
             copy_mask_result(kind, &mut sub_mask["parameters"], result);
             let mut committed = json!({});
             copy_mask_result(kind, &mut committed, result);
