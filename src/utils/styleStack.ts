@@ -255,7 +255,7 @@ export function editsAboveStyles({ entries, overrides }: Pick<StyleStack, 'entri
   return overrides.filter((override) => override.path[0] !== 'masks' || !!override.order || isStyleMask(override));
 }
 
-const AI_RESULTS = new Set(['maskDataBase64', 'mask_data_base64', 'aiSource']);
+const AI_RESULTS = new Set(['maskDataBase64', 'mask_data_base64', 'aiSource', 'strokes']);
 
 /**
  * Applies another photo's Styles, with their own saved values and Amounts, on top of this photo's

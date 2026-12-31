@@ -356,6 +356,14 @@
         "name": "Název",
         "whiteBalanceRelative": "Relativní vyvážení bílé"
       },
+      "object": {
+        "select": "Vybrat",
+        "add": "Přidat",
+        "subtract": "Odebrat",
+        "selectHint": "Klikněte na objekt nebo kolem něj táhněte rámeček. Tažení se Shiftem k výběru přidává, s Altem z něj ubírá.",
+        "addHint": "Přetřete, co chybí. Podržením klávesy Alt ubíráte.",
+        "subtractHint": "Přetřete, co do výběru nepatří. Podržením klávesy Alt přidáváte."
+      },
       "polygon": {
         "drawHint": "Kliknutím přidáte vrcholy. Kliknutím na první vrchol tvar uzavřete. Backspace odstraní poslední vrchol.",
         "editHint": "Přetažením vrchol přesunete. Kliknutím na obrys přidáte vrchol; vrchol odstraníte tak, že ho vyberete a stisknete Delete, nebo na něj kliknete pravým tlačítkem."

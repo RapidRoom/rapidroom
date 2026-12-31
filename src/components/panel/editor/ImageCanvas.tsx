@@ -106,6 +106,8 @@ import {
   withKelvinWhiteBalance,
   withRelativeWhiteBalance,
 } from '../../../utils/whiteBalance';
+import { strokeToolFor, useObjectStrokes, type ObjectStroke } from '../../../utils/rapidroom/objectStrokes';
+import ObjectStrokes from './rapidroom/ObjectStrokes';
 import { withPickedMaskLight } from '../../../utils/rapidroom/maskLight';
 
 const WGPU_HANDOFF_FADE_MS = 180;
@@ -174,6 +176,7 @@ interface ImageCanvasProps {
   isRotationActive?: boolean;
   maskOverlay: MaskOverlayImage | null;
   onGenerateAiMask(id: string | null, start: Coord, end: Coord): void;
+  onCorrectObjectMask?(id: string, stroke: ObjectStroke): void;
   onLiveMaskPreview?: (previewMaskDef: MaskContainer | AiPatch) => void;
   onStampSource?(subMaskId: string): Promise<void> | void;
   onSelectAiSubMask(id: string | null): void;
@@ -1594,6 +1597,7 @@ const ImageCanvas = memo(
     isRotationActive,
     maskOverlay,
     onGenerateAiMask,
+    onCorrectObjectMask,
     onLiveMaskPreview,
     onStampSource,
     onSelectAiSubMask,
@@ -1712,6 +1716,7 @@ const ImageCanvas = memo(
     const lastBrushPoint = useRef<Coord | null>(null);
     const currentLine = useRef<DrawnLine | null>(null);
     const previewBoxRef = useRef<{ start: Coord; end: Coord } | null>(null);
+    const [liveObjectStroke, setLiveObjectStroke] = useState<ObjectStroke | null>(null);
     const [previewBox, setPreviewBox] = useState<{ start: Coord; end: Coord } | null>(null);
     const activeStrokeIndex = useRef<number | null>(null);
 
@@ -2121,7 +2126,20 @@ const ImageCanvas = memo(
       ],
     );
 
-    const strokeFeather = !isMasking && activeSubMask?.type === Mask.Brush ? 0 : (brushSettings?.feather ?? 0) / 100;
+    const objectTool = useObjectStrokes((state) => state.tool);
+    const canCorrectObject = isMasking && activeSubMask?.type === Mask.AiSubject && !!onCorrectObjectMask;
+    // A mask that is still being made can be corrected already; the strokes wait for it.
+    const isObjectPending = useProcessStore((s) => !!activeSubMask && s.isAiTaskRunning(activeSubMask.id));
+    const hasObjectMask = isObjectPending || !!activeSubMask?.parameters?.maskDataBase64;
+    const getObjectStrokeTool = useCallback(
+      (isAlt: boolean, isShift: boolean) =>
+        canCorrectObject ? strokeToolFor(objectTool, { hasMask: hasObjectMask, isAlt, isShift }) : null,
+      [canCorrectObject, objectTool, hasObjectMask],
+    );
+    const hoverStrokeTool = getObjectStrokeTool(isAltPressed, false);
+
+    const strokeFeather =
+      hoverStrokeTool || (!isMasking && activeSubMask?.type === Mask.Brush) ? 0 : (brushSettings?.feather ?? 0) / 100;
 
     const brushCursorPreview = useMemo(() => {
       const radius = Math.max(0.1, brushStageSize / 2);
@@ -2135,8 +2153,9 @@ const ImageCanvas = memo(
         activeSubMask?.type === Mask.Flow ? Math.max(0, Math.min(1, (activeSubMask.parameters?.flow ?? 10) / 100)) : 1;
       const alpha = Math.max(0, Math.min(0.5, 0.5 * subMaskOpacity * containerOpacity * flowOpacity));
 
-      const isEraser =
-        !isCloneOrHealActive && (isAltPressed ? baseTool !== ToolType.Eraser : baseTool === ToolType.Eraser);
+      const isEraser = hoverStrokeTool
+        ? hoverStrokeTool === ToolType.Eraser
+        : !isCloneOrHealActive && (isAltPressed ? baseTool !== ToolType.Eraser : baseTool === ToolType.Eraser);
 
       const strokeColor = isEraser
         ? (a: number) => `rgba(244, 63, 94, ${a.toFixed(3)})`
@@ -2176,6 +2195,7 @@ const ImageCanvas = memo(
       baseTool,
       isAltPressed,
       isCloneOrHealActive,
+      hoverStrokeTool,
     ]);
 
     const isAiSubjectActive =
@@ -2212,6 +2232,7 @@ const ImageCanvas = memo(
       lastBrushPoint.current = null;
       cloneStrokeRef.current = null;
       setLiveCloneLines(null);
+      setLiveObjectStroke(null);
       setPreviewBox(null);
       previewBoxRef.current = null;
       setLocalInitialDrawParams(null);
@@ -2982,6 +3003,17 @@ const ImageCanvas = memo(
             return;
           }
 
+          const objectStrokeTool = getObjectStrokeTool(e.evt.altKey || !!window.altKeyDown, e.evt.shiftKey);
+          if (objectStrokeTool) {
+            isDrawing.current = true;
+            drawingStageRef.current = stage;
+            const stroke = { brushSize: brushStageSize, points: [pos], tool: objectStrokeTool };
+            currentLine.current = stroke;
+            setLiveObjectStroke(stroke);
+            setIsMaskInteractionActive(true);
+            return;
+          }
+
           if (isAiSubjectActive) {
             isDrawing.current = true;
             drawingStageRef.current = stage;
@@ -3112,6 +3144,7 @@ const ImageCanvas = memo(
         activeLineFlow,
         strokeTransformParams,
         isAiSubjectActive,
+        getObjectStrokeTool,
         isParametricActive,
         brushSettings,
         strokeFeather,
@@ -3314,6 +3347,7 @@ const ImageCanvas = memo(
             points: [...currentLine.current.points, pos],
           };
           currentLine.current = updatedLine;
+          if (isAiSubjectActive) setLiveObjectStroke(updatedLine);
 
           const activeId = isMasking ? activeMaskId : activeAiSubMaskId;
 
@@ -3612,6 +3646,17 @@ const ImageCanvas = memo(
       const { scale } = imageRenderSize;
       const activeId = isMasking ? activeMaskId : activeAiSubMaskId;
 
+      if (isAiSubjectActive) {
+        setLiveObjectStroke(null);
+        if (activeId)
+          onCorrectObjectMask?.(activeId, {
+            brushSize: brushImageSpaceSize,
+            points: line.points.map((p: Coord) => ({ x: p.x / scale + cropX, y: p.y / scale + cropY })),
+            tool: line.tool,
+          });
+        return;
+      }
+
       if (isBrushActive) {
         const imageSpaceLine: DrawnLine = {
           brushSize: brushImageSpaceSize,
@@ -3690,6 +3735,7 @@ const ImageCanvas = memo(
       strokeTransformParams,
       isMasking,
       onGenerateAiMask,
+      onCorrectObjectMask,
       updateSubMask,
       effectiveImageDimensions,
       localInitialDrawParams,
@@ -3893,7 +3939,7 @@ const ImageCanvas = memo(
       if (isParametricActive) return 'crosshair';
       if (isInitialDrawing) return 'crosshair';
 
-      if (isBrushActive) return 'none';
+      if (isBrushActive || hoverStrokeTool) return 'none';
 
       if (isAiSubjectActive) return 'crosshair';
 
@@ -3912,6 +3958,7 @@ const ImageCanvas = memo(
       pickerHover.visible,
       isInitialDrawing,
       isBrushActive,
+      hoverStrokeTool,
       isAiSubjectActive,
       isParametricActive,
       cursorStyle,
@@ -4258,6 +4305,15 @@ const ImageCanvas = memo(
                                 );
                               })}
 
+                            {isAiSubjectActive && (
+                              <ObjectStrokes
+                                subMaskId={isMasking ? activeMaskId : null}
+                                live={liveObjectStroke}
+                                scale={imageRenderSize.scale}
+                                cropX={cropX}
+                                cropY={cropY}
+                              />
+                            )}
                             {previewBox && (
                               <Rect
                                 x={Math.min(previewBox.start.x, previewBox.end.x)}
@@ -4322,7 +4378,7 @@ const ImageCanvas = memo(
                                 onTouchInteraction={() => setIsMaskTouchInteracting(true)}
                               />
                             )}
-                            {isBrushActive && cursorPreview.visible && (
+                            {(isBrushActive || hoverStrokeTool) && cursorPreview.visible && (
                               <Circle
                                 {...(brushCursorPreview.colorStops
                                   ? {

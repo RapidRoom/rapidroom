@@ -351,6 +351,14 @@
         "name": "Nom",
         "whiteBalanceRelative": "Balance des blancs relative"
       },
+      "object": {
+        "select": "Sélectionner",
+        "add": "Ajouter",
+        "subtract": "Soustraire",
+        "selectHint": "Cliquez sur un objet ou tracez un cadre autour. Maj + glisser ajoute à la sélection, Alt + glisser en retire.",
+        "addHint": "Peignez sur ce qui manque. Maintenez Alt pour retirer.",
+        "subtractHint": "Peignez sur ce qui est en trop. Maintenez Alt pour ajouter."
+      },
       "polygon": {
         "drawHint": "Cliquez pour ajouter des sommets. Cliquez sur le premier sommet pour fermer la forme. Retour arrière supprime le dernier sommet.",
         "editHint": "Faites glisser un sommet pour le déplacer. Cliquez sur le contour pour en ajouter un ; sélectionnez-en un et appuyez sur Suppr, ou faites un clic droit dessus, pour le supprimer."

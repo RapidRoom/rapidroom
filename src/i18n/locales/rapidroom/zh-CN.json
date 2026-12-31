@@ -323,6 +323,14 @@
         "name": "名称",
         "whiteBalanceRelative": "相对白平衡"
       },
+      "object": {
+        "select": "选择",
+        "add": "添加",
+        "subtract": "减去",
+        "selectHint": "点击对象，或拖出一个框将其框住。按住 Shift 拖动可添加到选区，按住 Alt 拖动可从选区减去。",
+        "addHint": "涂抹缺少的部分。按住 Alt 可减去。",
+        "subtractHint": "涂抹多余的部分。按住 Alt 可添加。"
+      },
       "polygon": {
         "drawHint": "单击添加顶点。单击第一个顶点闭合形状。按 Backspace 删除最后一个顶点。",
         "editHint": "拖动顶点可移动它。单击轮廓可添加顶点；选中顶点后按 Delete 或右键单击即可删除。"

@@ -323,6 +323,14 @@
         "name": "名稱",
         "whiteBalanceRelative": "相對白平衡"
       },
+      "object": {
+        "select": "選取",
+        "add": "新增",
+        "subtract": "減去",
+        "selectHint": "點選物件，或拖曳出一個框將其框住。按住 Shift 拖曳可加入選取範圍，按住 Alt 拖曳可從中減去。",
+        "addHint": "塗抹缺少的部分。按住 Alt 可減去。",
+        "subtractHint": "塗抹多餘的部分。按住 Alt 可新增。"
+      },
       "polygon": {
         "drawHint": "按一下以新增頂點。按一下第一個頂點以封閉形狀。按 Backspace 刪除最後一個頂點。",
         "editHint": "拖曳頂點即可移動。按一下輪廓可新增頂點；選取頂點後按 Delete 或按右鍵即可刪除。"

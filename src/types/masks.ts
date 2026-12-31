@@ -75,6 +75,8 @@ export interface MaskParameters {
   range?: number;
   rotation?: number;
   sourceVariant?: number;
+  /** The strokes that corrected an object mask. The mask already has them in it. */
+  strokes?: Array<MaskLine>;
   sourceX?: number;
   sourceY?: number;
   startX?: number;

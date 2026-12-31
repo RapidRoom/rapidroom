@@ -331,6 +331,14 @@
         "name": "Name",
         "whiteBalanceRelative": "White Balance Relative"
       },
+      "object": {
+        "select": "Select",
+        "add": "Add",
+        "subtract": "Subtract",
+        "selectHint": "Click an object or drag a box around it. Shift-drag adds to the selection, Alt-drag takes away.",
+        "addHint": "Paint over what is missing. Hold Alt to take away.",
+        "subtractHint": "Paint over what doesn't belong. Hold Alt to add."
+      },
       "polygon": {
         "drawHint": "Click to add points. Click the first point to close the shape. Backspace removes the last point.",
         "editHint": "Drag a point to move it. Click the outline to add a point; select a point and press Delete, or right-click it, to remove it."

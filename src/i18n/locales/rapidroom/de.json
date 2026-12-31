@@ -344,6 +344,14 @@
         "name": "Name",
         "whiteBalanceRelative": "Relativer Weißabgleich"
       },
+      "object": {
+        "select": "Auswählen",
+        "add": "Hinzufügen",
+        "subtract": "Entfernen",
+        "selectHint": "Auf ein Objekt klicken oder einen Rahmen darum ziehen. Ziehen mit Umschalt ergänzt die Auswahl, Ziehen mit Alt nimmt weg.",
+        "addHint": "Übermalen, was fehlt. Alt gedrückt halten, um wegzunehmen.",
+        "subtractHint": "Übermalen, was nicht dazugehört. Alt gedrückt halten, um hinzuzufügen."
+      },
       "polygon": {
         "drawHint": "Klicken, um Eckpunkte hinzuzufügen. Auf den ersten Eckpunkt klicken, um die Form zu schließen. Rücktaste entfernt den letzten Eckpunkt.",
         "editHint": "Eckpunkt ziehen, um ihn zu verschieben. Auf die Kontur klicken, um einen Eckpunkt hinzuzufügen; zum Entfernen einen Eckpunkt auswählen und Entf drücken oder mit der rechten Maustaste anklicken."

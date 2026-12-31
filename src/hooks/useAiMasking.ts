@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
-import { debouncedSave, isAwaitingRecipe, useEditorStore } from '../store/useEditorStore';
+import { debouncedSave, debouncedSetHistory, isAwaitingRecipe, useEditorStore } from '../store/useEditorStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { reloadAdjustmentsForPaths, useEditorActions } from './useEditorActions';
 import { useCloudAuth } from '../context/CloudAuthContext';
@@ -12,6 +12,15 @@ import { geometryAnchor } from '../utils/maskUtils';
 import { sameAdjustmentValue } from '../utils/editHistory';
 import { prepareEditorDraftsForBatch } from '../utils/editorAutosave';
 import { followPhoto, queuePhotosWrite } from '../utils/photoWriteQueue';
+import {
+  addPendingStroke,
+  afterObjectWork,
+  dropPendingStrokes,
+  duringObjectWork,
+  isPendingStroke,
+  removePendingStroke,
+  type ObjectStroke,
+} from '../utils/rapidroom/objectStrokes';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { Invokes } from '../types/invokes';
 import { findStampSource, photoEditorImage, prepareClipMaps, videoKind } from '../store/videoIntegration';
@@ -311,6 +320,7 @@ export function useAiMasking() {
     command: string,
     args: Record<string, unknown> = {},
     isCurrent: (subMask: SubMask) => boolean = () => true,
+    isOwnStep = false,
   ) => {
     const target = editTarget();
     if (!target) return;
@@ -335,6 +345,8 @@ export function useAiMasking() {
       const withResult = (sm: SubMask): SubMask => {
         isApplied = true;
         const parameters = { ...sm.parameters, ...result, anchor: geometryAnchor(adjustments) };
+        // The strokes belong to the mask that this result replaces.
+        if (type === 'subject' && !result.strokes) delete parameters.strokes;
         // A range that was changed while the model ran wins over the one that the result repeats.
         if (type === 'depth')
           for (const key of DEPTH_SETTINGS) parameters[key] = sm.parameters?.[key] ?? parameters[key];
@@ -354,6 +366,7 @@ export function useAiMasking() {
           ),
         }));
       }
+      if (isOwnStep && isTargetShown(target)) debouncedSetHistory.flush();
       await updateContainers(target, key, (containers) =>
         updateWhere(
           containers,
@@ -361,6 +374,7 @@ export function useAiMasking() {
           (c) => ({ ...c, subMasks: updateWhere(c.subMasks, matches, withResult) }),
         ),
       );
+      if (isOwnStep && isTargetShown(target)) debouncedSetHistory.flush();
       if (type === 'depth' && isTargetShown(target)) prepareClipMaps('depth');
       if (noResult && isApplied) toast.error(`${label} Failed: ${noResult}`);
     } catch (error) {
@@ -373,12 +387,46 @@ export function useAiMasking() {
     }
   };
 
-  const handleGenerateAiMask = (subMaskId: string, startPoint: Coord, endPoint: Coord) =>
-    generateMask(subMaskId, 'subject', 'AI Mask', Invokes.GenerateAiSubjectMask, {
-      startPoint: [startPoint.x, startPoint.y],
-      endPoint: [endPoint.x, endPoint.y],
-      skipRefinement: containerKeyOf(useEditorStore.getState().adjustments, subMaskId) === 'aiPatches',
-    });
+  const handleGenerateAiMask = (subMaskId: string, startPoint: Coord, endPoint: Coord) => {
+    dropPendingStrokes(subMaskId);
+    return duringObjectWork(
+      generateMask(subMaskId, 'subject', 'AI Mask', Invokes.GenerateAiSubjectMask, {
+        startPoint: [startPoint.x, startPoint.y],
+        endPoint: [endPoint.x, endPoint.y],
+        skipRefinement: containerKeyOf(useEditorStore.getState().adjustments, subMaskId) === 'aiPatches',
+      }),
+    );
+  };
+
+  const handleCorrectObjectMask = async (subMaskId: string, stroke: ObjectStroke) => {
+    const target = editTarget();
+    if (!target) return;
+    const taskId = addPendingStroke(subMaskId, stroke);
+    const unfollow = followPhoto(target);
+    try {
+      await afterObjectWork(async () => {
+        const { adjustments } = useEditorStore.getState();
+        const subMask = adjustments.masks
+          ?.flatMap((c: MaskContainer) => c.subMasks)
+          .find((sm: SubMask) => sm.id === subMaskId);
+        if (!subMask || !isPendingStroke(taskId) || !isTargetShown(target)) return;
+        const mask = subMask.parameters?.maskDataBase64 ?? null;
+        await generateMask(
+          subMaskId,
+          'subject',
+          'AI Mask',
+          Invokes.CorrectAiObjectMask,
+          { subMask, stroke, taskId },
+          // Undone, or selected anew: the answer is about a mask that is gone.
+          (sm) => isPendingStroke(taskId) && (sm.parameters?.maskDataBase64 ?? null) === mask,
+          true,
+        );
+      });
+    } finally {
+      unfollow();
+      removePendingStroke(taskId);
+    }
+  };
 
   const handleGenerateAiDepthMask = (subMaskId: string, parameters: Partial<Record<DepthSetting, number>>) =>
     generateMask(subMaskId, 'depth', 'AI Depth Mask', 'generate_ai_depth_mask', {
@@ -438,6 +486,7 @@ export function useAiMasking() {
     handleDeleteAiPatch,
     handleToggleAiPatchVisibility,
     handleGenerateAiMask,
+    handleCorrectObjectMask,
     handleGenerateAiDepthMask,
     handleGenerateAiForegroundMask,
     handleGenerateAiSkyMask,

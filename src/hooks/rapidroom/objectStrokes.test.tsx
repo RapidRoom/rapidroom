@@ -1,0 +1,183 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
+import { useEditorStore } from '../../store/useEditorStore';
+import { Invokes } from '../../types/invokes';
+import { Mask, ToolType, type MaskParameters, type SubMask } from '../../types/masks';
+import type { SelectedImage } from '../../types/editor';
+import { INITIAL_ADJUSTMENTS, type Adjustments } from '../../utils/adjustments';
+import {
+  dropPendingStrokes,
+  strokeToolFor,
+  useObjectStrokes,
+  type ObjectStroke,
+} from '../../utils/rapidroom/objectStrokes';
+import { useAiMasking } from '../useAiMasking';
+
+vi.mock('react-toastify', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
+vi.mock('../../store/useCloudStore', () => ({ useCloudStore: { getState: () => ({}) } }));
+vi.mock('../../context/CloudAuthContext', () => ({ useCloudAuth: () => ({ getToken: vi.fn() }) }));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+interface Request {
+  subMask: SubMask;
+  stroke: ObjectStroke;
+  answer(): Promise<void>;
+}
+
+let actions: ReturnType<typeof useAiMasking>;
+let requests: Array<Request>;
+
+const stroke = (x: number, tool = ToolType.Brush): ObjectStroke => ({ brushSize: 20, points: [{ x, y: 5 }], tool });
+const parameters = (): MaskParameters => useEditorStore.getState().adjustments.masks[0].subMasks[0].parameters;
+const settle = () => act(async () => void (await new Promise((done) => setTimeout(done))));
+const paint = (painted: ObjectStroke) =>
+  act(async () => {
+    void actions.handleCorrectObjectMask('sub', painted);
+    await Promise.resolve();
+  });
+
+const open = (path: string, mask: string | null = 'first') => {
+  const adjustments = {
+    ...INITIAL_ADJUSTMENTS,
+    masks: [
+      {
+        id: 'container',
+        subMasks: [{ id: 'sub', type: Mask.AiSubject, parameters: { maskDataBase64: mask, anchor: {}, grow: 3 } }],
+      },
+    ],
+  } as unknown as Adjustments;
+  useEditorStore.setState({
+    selectedImage: { path, isReady: true } as SelectedImage,
+    adjustments,
+  });
+  useEditorStore.getState().resetHistory(adjustments, null);
+};
+
+beforeEach(async () => {
+  dropPendingStrokes();
+  resetTauriMock();
+  requests = [];
+  mockCommand(Invokes.CancelAiTask, () => undefined);
+  mockCommand('precompute_ai_subject_mask', () => undefined);
+  // Answers with the mask it was given and the stroke, so the order shows in the text.
+  mockCommand(
+    Invokes.CorrectAiObjectMask,
+    (args) =>
+      new Promise((resolve) => {
+        const { subMask, stroke: painted } = args as unknown as Request;
+        const before: MaskParameters = subMask.parameters;
+        requests.push({
+          subMask,
+          stroke: painted,
+          answer: async () => {
+            resolve({
+              maskDataBase64: `${before.maskDataBase64}+${painted.points[0].x}`,
+              strokes: [...(before.strokes ?? []), painted],
+            });
+            await settle();
+          },
+        });
+      }),
+  );
+  open('/a.raw');
+  function Harness() {
+    actions = useAiMasking();
+    return null;
+  }
+  await act(async () => createRoot(document.createElement('div')).render(createElement(Harness)));
+});
+
+describe('strokes on an object mask', () => {
+  it('correct what the stroke before has made, and each is one step of Undo', async () => {
+    const steps = useEditorStore.getState().history.length;
+    await paint(stroke(1));
+    await paint(stroke(2, ToolType.Eraser));
+    expect(requests).toHaveLength(1);
+    await requests[0].answer();
+    expect(requests[1].subMask.parameters.maskDataBase64).toBe('first+1');
+    await requests[1].answer();
+    expect(parameters()).toMatchObject({ maskDataBase64: 'first+1+2', grow: 3 });
+    expect(parameters().strokes).toHaveLength(2);
+    expect(useEditorStore.getState().history).toHaveLength(steps + 2);
+
+    await act(async () => useEditorStore.getState().undo());
+    expect(parameters().maskDataBase64).toBe('first+1');
+    await act(async () => useEditorStore.getState().undo());
+    expect(parameters().maskDataBase64).toBe('first');
+  });
+
+  it('are taken back by Undo while the model still works on them', async () => {
+    await paint(stroke(1));
+    await act(async () => useEditorStore.getState().undo());
+    expect(useObjectStrokes.getState().pending).toEqual([]);
+    expect(invoke).toHaveBeenCalledWith(Invokes.CancelAiTask, { taskId: expect.stringContaining('object-stroke') });
+    await requests[0].answer();
+    expect(parameters().maskDataBase64).toBe('first');
+  });
+
+  it('do not land on a mask that was undone or selected anew meanwhile', async () => {
+    await paint(stroke(1));
+    await act(async () =>
+      useEditorStore.setState(({ adjustments }) => ({
+        adjustments: {
+          ...adjustments,
+          masks: adjustments.masks.map((c) => ({
+            ...c,
+            subMasks: c.subMasks.map((sm) => ({ ...sm, parameters: { ...sm.parameters, maskDataBase64: 'other' } })),
+          })),
+        },
+      })),
+    );
+    await requests[0].answer();
+    expect(parameters().maskDataBase64).toBe('other');
+    expect(useObjectStrokes.getState().pending).toEqual([]);
+  });
+
+  it('wait for the selection they were painted on, and go when a new one is made', async () => {
+    let answer!: (value: unknown) => void;
+    mockCommand(Invokes.GenerateAiSubjectMask, () => new Promise((resolve) => (answer = resolve)));
+    open('/a.raw', null);
+    await act(async () => void actions.handleGenerateAiMask('sub', { x: 1, y: 1 }, { x: 9, y: 9 }));
+    await paint(stroke(1));
+    expect(requests).toHaveLength(0);
+    await act(async () => answer({ maskDataBase64: 'box' }));
+    await settle();
+    expect(requests[0].subMask.parameters.maskDataBase64).toBe('box');
+    await requests[0].answer();
+    expect(parameters().strokes).toHaveLength(1);
+
+    await paint(stroke(2));
+    await act(async () => void actions.handleGenerateAiMask('sub', { x: 1, y: 1 }, { x: 5, y: 5 }));
+    await requests[1].answer();
+    await act(async () => answer({ maskDataBase64: 'new box' }));
+    await settle();
+    expect(parameters().maskDataBase64).toBe('new box');
+    expect(parameters()).not.toHaveProperty('strokes');
+  });
+
+  it('that did not start yet are not made on the next photo', async () => {
+    await paint(stroke(1));
+    await paint(stroke(2));
+    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: null }));
+    open('/b.raw');
+    await requests[0].answer();
+    expect(requests).toHaveLength(1);
+    expect(parameters().maskDataBase64).toBe('first');
+    expect(useObjectStrokes.getState().pending).toEqual([]);
+  });
+});
+
+it('paints with the tool, flipped by Alt, and selects when there is nothing to correct', () => {
+  const none = { hasMask: true, isAlt: false, isShift: false };
+  expect(strokeToolFor('select', none)).toBeNull();
+  expect(strokeToolFor('select', { ...none, isShift: true })).toBe(ToolType.Brush);
+  expect(strokeToolFor('select', { ...none, isAlt: true })).toBe(ToolType.Eraser);
+  expect(strokeToolFor('add', { ...none, isAlt: true })).toBe(ToolType.Eraser);
+  expect(strokeToolFor('subtract', none)).toBe(ToolType.Eraser);
+  expect(strokeToolFor('subtract', { ...none, isAlt: true })).toBe(ToolType.Brush);
+  expect(strokeToolFor('add', { ...none, hasMask: false })).toBe(ToolType.Brush);
+  expect(strokeToolFor('select', { ...none, hasMask: false, isShift: true })).toBeNull();
+});
