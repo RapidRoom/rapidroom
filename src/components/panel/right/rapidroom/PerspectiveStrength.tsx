@@ -1,16 +1,14 @@
 import { useEffect, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
 import { Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useEditorStore } from '../../../../store/useEditorStore';
 import { TextVariants } from '../../../../types/typography';
 import type { Adjustments } from '../../../../utils/adjustments';
+import { FULL_STRENGTH as FULL, findMaxStrength } from '../../../../utils/rapidroom/guidedStrength';
 import Slider from '../../../ui/Slider';
 import Text from '../../../ui/Text';
 
 type Guided = NonNullable<Adjustments['guidedPerspective']>;
-
-const FULL = 100;
 
 // Perspective Strength has something to scale once two guides of one direction converge.
 const canLean = (guided: Guided | undefined): guided is Guided =>
@@ -25,8 +23,8 @@ const useMaxStrength = (lines: Guided['lines'] | null) => {
   useEffect(() => {
     if (!lines || !width || !height) return;
     let isCurrent = true;
-    invoke<{ maxStrength: number | null }>('calculate_guided_perspective', { lines, width, height })
-      .then(({ maxStrength }) => isCurrent && setFound({ lines, max: maxStrength }))
+    findMaxStrength(lines, width, height)
+      .then((max) => isCurrent && setFound({ lines, max }))
       .catch(console.error);
     return () => {
       isCurrent = false;
