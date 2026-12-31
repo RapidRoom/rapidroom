@@ -328,4 +328,6 @@ fn avif_follows_the_quality_and_keeps_its_files_at_the_default() {
     assert_eq!(at(90), before.into_inner());
     assert!(at(40).len() < at(90).len());
     assert!(at(90).len() < at(100).len());
+    // The encoder panics below 1; `--quality 0` is the lowest there is.
+    assert_eq!(at(0), at(1));
 }

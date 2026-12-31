@@ -229,8 +229,8 @@ const AVIF_SPEED: u8 = 4;
 
 /// The slider's default of 90 is the encoder's own default of 80, and 100 is its best.
 fn avif_quality(quality: u8) -> u8 {
-    match quality.min(100) {
-        quality @ 0..=90 => (u32::from(quality) * 8).div_ceil(9) as u8,
+    match quality.clamp(1, 100) {
+        quality @ ..=90 => (u32::from(quality) * 8).div_ceil(9) as u8,
         quality => 80 + (quality - 90) * 2,
     }
 }
