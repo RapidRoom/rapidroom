@@ -210,6 +210,7 @@ export interface AppSettings {
   sliderResetTarget?: SliderResetTarget;
   cardDetection?: boolean;
   importPresets?: ImportPreset[];
+  cardImportView?: 'grid' | 'list';
   enableFocusMode?: boolean;
   enableToolFocusMode?: boolean;
   autoAdvanceOnRate?: boolean;

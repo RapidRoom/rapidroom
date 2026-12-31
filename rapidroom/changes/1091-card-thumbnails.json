@@ -1,0 +1,15 @@
+{
+  "id": "card-import-thumbnails",
+  "title": "Import from card: pictures, file types, speed and time left",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "Import from card shows a picture of each file, can leave out a file type, and the import shows its speed and the time left.",
+  "notes": "The pictures are the small ones the camera stored: they are read from the start of the file, three at a time, only for the files in sight. HEIF, PNG and TIFF files show an icon."
+}

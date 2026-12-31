@@ -240,6 +240,7 @@ export interface FileFormat {
 }
 
 export interface ImportState {
+  bytes?: Progress;
   destination?: string | null;
   errorMessage: string;
   path?: string;

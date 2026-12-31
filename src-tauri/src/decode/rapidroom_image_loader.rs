@@ -502,7 +502,7 @@ fn preview_max_dim(img: &DynamicImage) -> u32 {
     img.width().max(img.height())
 }
 
-fn preview_rank(max_dim: u32, min_dim: Option<u32>) -> (bool, i64) {
+pub(super) fn preview_rank(max_dim: u32, min_dim: Option<u32>) -> (bool, i64) {
     match min_dim {
         Some(min) if max_dim >= min => (false, max_dim as i64),
         _ => (true, -(max_dim as i64)),
@@ -511,7 +511,7 @@ fn preview_rank(max_dim: u32, min_dim: Option<u32>) -> (bool, i64) {
 
 /// Where a JPEG's headers end, just after its start-of-scan segment.
 /// `None` when the marker walk is not clean; the caller then reads the whole stream.
-enum JpegHeaders {
+pub(super) enum JpegHeaders {
     End(u64),
     /// Not a stream the image decoder accepts: no JPEG start marker, or no
     /// baseline or progressive frame before the scan (a lossless raw strip).
@@ -519,7 +519,11 @@ enum JpegHeaders {
 }
 
 /// Walks the JPEG at `offset..offset + len` of `buf` one segment header at a time.
-fn jpeg_headers<B: RawBytes + ?Sized>(buf: &B, offset: u64, len: u64) -> Option<JpegHeaders> {
+pub(super) fn jpeg_headers<B: RawBytes + ?Sized>(
+    buf: &B,
+    offset: u64,
+    len: u64,
+) -> Option<JpegHeaders> {
     let at = |pos: u64, n: u64| {
         (pos + n <= len)
             .then(|| buf.range(offset + pos, n))
@@ -652,7 +656,11 @@ pub(crate) fn tiff_icc(bytes: &[u8], any_color: bool) -> Option<Vec<u8>> {
 /// `into_dimensions` copies the whole stream before it parses the headers.
 /// For a raw file's full-size JPEG and raw strip that is most of the file,
 /// which a network share sends in full, so hand it the headers only.
-fn jpeg_dimensions<B: RawBytes + ?Sized>(buf: &B, offset: u64, len: u64) -> Option<(u32, u32)> {
+pub(super) fn jpeg_dimensions<B: RawBytes + ?Sized>(
+    buf: &B,
+    offset: u64,
+    len: u64,
+) -> Option<(u32, u32)> {
     let dimensions = |len: u64| {
         let bytes = buf.range(offset, len)?;
         ImageReader::with_format(Cursor::new(&*bytes), image::ImageFormat::Jpeg)
@@ -666,7 +674,7 @@ fn jpeg_dimensions<B: RawBytes + ?Sized>(buf: &B, offset: u64, len: u64) -> Opti
     }
 }
 
-fn tiff_jpeg_preview<B: RawBytes + ?Sized>(
+pub(super) fn tiff_jpeg_preview<B: RawBytes + ?Sized>(
     buf: &B,
     candidates: &[(u64, u64)],
     min_dim: Option<u32>,
@@ -715,7 +723,7 @@ fn rawler_preview(bytes: &[u8], min_dim: Option<u32>) -> Option<(DynamicImage, O
     })
 }
 
-fn oriented(img: DynamicImage, orientation: Option<u16>) -> DynamicImage {
+pub(super) fn oriented(img: DynamicImage, orientation: Option<u16>) -> DynamicImage {
     match orientation {
         Some(o) if o > 1 => {
             apply_orientation(img, Orientation::from_u16(o).unwrap_or(Orientation::Normal))
@@ -724,7 +732,7 @@ fn oriented(img: DynamicImage, orientation: Option<u16>) -> DynamicImage {
     }
 }
 
-fn tiff_embedded_preview<B: RawBytes + ?Sized>(
+pub(super) fn tiff_embedded_preview<B: RawBytes + ?Sized>(
     buf: &B,
     min_dim: Option<u32>,
 ) -> Option<(DynamicImage, Option<u16>)> {

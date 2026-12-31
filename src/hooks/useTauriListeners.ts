@@ -589,11 +589,15 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
       listen('import-start', (event) => {
         if (isEffectActive)
           useProcessStore.getState().setImportState({
+            bytes: undefined,
             errorMessage: '',
             path: '',
             progress: { current: 0, total: event.payload.total },
             status: Status.Importing,
           });
+      }),
+      listen('import-bytes', (event) => {
+        if (isEffectActive) useProcessStore.getState().setImportState({ bytes: event.payload });
       }),
       listen('import-progress', (event) => {
         if (isEffectActive)

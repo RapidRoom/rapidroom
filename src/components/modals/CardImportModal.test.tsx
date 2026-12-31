@@ -84,8 +84,8 @@ async function mountFor(card: string) {
 }
 
 const checkbox = (name: string) => container.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
-const importButton = () =>
-  Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'modals.cardImport.importSelected')!;
+const button = (text: string) => Array.from(container.querySelectorAll('button')).find((b) => b.textContent === text)!;
+const importButton = () => button('modals.cardImport.importSelected');
 
 describe('CardImportModal', () => {
   it('unticks photos imported before and imports only the rest with the preset', async () => {
@@ -148,6 +148,52 @@ describe('CardImportModal', () => {
       Invokes.ImportFiles,
       expect.objectContaining({ sourcePaths: [...photos.map((p) => p.path), clip.path] }),
     );
+  });
+
+  it('imports only the file types that are shown', async () => {
+    await mountFor(CARD);
+    const jpeg = button('JPEG 1');
+    await act(async () => jpeg.click());
+    expect(checkbox('C.JPG')).toBeNull();
+    expect(status()).toContain('"selected":1');
+
+    await act(async () => button('modals.cardImport.selectAll').click());
+    await act(async () => importButton().click());
+    expect(invoke).toHaveBeenCalledWith(
+      Invokes.ImportFiles,
+      expect.objectContaining({ sourcePaths: [photos[0].path, photos[1].path] }),
+    );
+  });
+
+  it('keeps the ticks of a hidden file type when the others are unticked', async () => {
+    await mountFor(CARD);
+    await act(async () => button('JPEG 1').click());
+    await act(async () => button('modals.copyPaste.selectNone').click());
+    expect(importButton().disabled).toBe(true);
+    await act(async () => button('JPEG 1').click());
+    expect(checkbox('B.ARW').checked).toBe(false);
+    expect(checkbox('C.JPG').checked).toBe(true);
+  });
+
+  it('asks for pictures only in the picture view, and only for the files in sight', async () => {
+    const many = Array.from({ length: 3000 }, (_, i) => ({ path: `${CARD}/DCIM/${i}.ARW`, size: 1, kind: 'raw' }));
+    invoke.mockImplementation(async (command: string) => {
+      if (command === Invokes.ListCardPhotos) return many;
+      return command === Invokes.CheckAlreadyImported ? [] : null;
+    });
+    const previewed = () => invoke.mock.calls.filter(([command]) => command === Invokes.GetCardPreview).length;
+    const handleSettingsChange = vi.fn(async (appSettings: AppSettings) => useSettingsStore.setState({ appSettings }));
+    useSettingsStore.setState({ handleSettingsChange });
+    await mountFor(CARD);
+    const shown = container.querySelectorAll('li').length;
+    expect(shown).toBeLessThan(20);
+    expect(previewed()).toBe(shown);
+
+    await act(async () => container.querySelector<HTMLElement>('[aria-label="library.viewMode.list"]')!.click());
+    expect(handleSettingsChange).toHaveBeenCalledWith(expect.objectContaining({ cardImportView: 'list' }));
+    expect(previewed()).toBe(shown);
+    expect(container.querySelectorAll('li').length).toBeLessThan(40);
+    expect(status()).toContain('"selected":3000');
   });
 
   it('says so when the already-imported check fails, instead of quietly ticking everything', async () => {

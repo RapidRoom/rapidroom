@@ -1022,6 +1022,9 @@ pub struct AppSettings {
     /// Saved card import settings (name, destination, folders, file names), owned by the UI.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub import_presets: Option<Value>,
+    /// How "Import from card" lists the files: `list`, or a grid of pictures.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_import_view: Option<String>,
 }
 
 const UI_SCALE_MIN: f64 = 0.5;
@@ -1290,6 +1293,7 @@ impl Default for AppSettings {
             duplicate_keep_rules: None,
             card_detection: None,
             import_presets: None,
+            card_import_view: None,
         }
     }
 }

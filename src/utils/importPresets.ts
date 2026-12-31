@@ -79,6 +79,19 @@ export function defaultSelection(photos: CardPhoto[], checks: ImportCheck[]): Se
   return new Set(photos.map((p) => p.path).filter((path) => !imported.has(path)));
 }
 
+export type CardFileKind = CardPhoto['kind'];
+
+export const CARD_FILE_KINDS: CardFileKind[] = ['raw', 'image', 'video'];
+
+/** What the pictures on the card are, for the file type buttons: `JPEG`, or `HEIF, JPEG`. */
+export function imageTypes(files: CardPhoto[]): string {
+  const names: Record<string, string> = { JPG: 'JPEG', HIF: 'HEIF', HEIC: 'HEIF', TIF: 'TIFF' };
+  const types = files
+    .filter((file) => file.kind === 'image')
+    .map((file) => file.path.slice(file.path.lastIndexOf('.') + 1).toUpperCase());
+  return [...new Set(types.map((type) => names[type] ?? type))].sort().join(', ');
+}
+
 /** A destination on the card itself would write to the card. */
 export function isInside(path: string, root: string): boolean {
   const trim = (p: string) => p.replace(/[\\/]+$/, '');
