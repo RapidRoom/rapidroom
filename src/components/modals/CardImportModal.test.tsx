@@ -131,7 +131,7 @@ describe('CardImportModal', () => {
     expect(ejectSwitch()).toBeNull();
 
     invoke.mockImplementation(async (command: string) => {
-      if (command === Invokes.ListCardPhotos) return photos;
+      if (command === Invokes.ListCardPhotos) return { photos, stays: nothing };
       if (command === Invokes.RemovableImportSource) return 'CARD';
       if (command === Invokes.CheckAlreadyImported) return [];
       return null;
