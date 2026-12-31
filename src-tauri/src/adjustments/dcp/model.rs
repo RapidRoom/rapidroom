@@ -61,24 +61,6 @@ impl Illuminant {
         }
     }
 
-    pub fn code(&self) -> u16 {
-        match self {
-            Self::Daylight => 1,
-            Self::Fluorescent => 2,
-            Self::Tungsten => 3,
-            Self::Flash => 4,
-            Self::StdA => 17,
-            Self::StdB => 18,
-            Self::StdC => 19,
-            Self::D55 => 20,
-            Self::D65 => 21,
-            Self::D75 => 22,
-            Self::D50 => 23,
-            Self::IsoStudioTungsten => 24,
-            Self::Unknown(code) => *code,
-        }
-    }
-
     /// Correlated colour temperature in Kelvin. Returns `None` for
     /// codes outside the supported set.
     pub fn correlated_temp(&self) -> Option<f64> {

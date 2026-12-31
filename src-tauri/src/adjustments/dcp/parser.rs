@@ -399,13 +399,6 @@ fn read_u32(data: &[u8], offset: usize) -> Result<u32, DcpError> {
     Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
 }
 
-fn read_i32(data: &[u8], offset: usize) -> Result<i32, DcpError> {
-    let b = data
-        .get(offset..offset + 4)
-        .ok_or_else(|| DcpError::Truncated(format!("read i32 at {offset} out of bounds")))?;
-    Ok(i32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-}
-
 // ---- typed tag readers -------------------------------------------------------
 
 fn read_ascii(entry: &IfdEntry, field: &str) -> Result<String, DcpError> {

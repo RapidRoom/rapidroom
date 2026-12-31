@@ -302,7 +302,7 @@ pub enum PreviewTask {
     Editor(PreviewJob),
     Viewer,
     InstallFrame(
-        LoadedImage,
+        Box<LoadedImage>,
         usize,
         tokio::sync::oneshot::Sender<Option<usize>>,
     ),

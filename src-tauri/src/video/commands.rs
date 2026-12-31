@@ -174,7 +174,11 @@ pub async fn install_image(
     let has_camera_match = source.as_shot.camera_match.is_some();
     let (installed, done) = tokio::sync::oneshot::channel();
     worker
-        .send(PreviewTask::InstallFrame(source, load_epoch, installed))
+        .send(PreviewTask::InstallFrame(
+            Box::new(source),
+            load_epoch,
+            installed,
+        ))
         .map_err(|e| format!("Failed to send the frame to the preview worker: {}", e))?;
     let installed = done
         .await

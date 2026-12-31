@@ -142,10 +142,10 @@ pub struct ProfileTable {
 }
 
 type TableKey = (String, String);
+type Tables = Vec<(TableKey, Arc<ProfileTable>)>;
 
 /// Baked tables. A drag of the white balance needs a new one for every step.
-static TABLES: LazyLock<Mutex<Vec<(TableKey, Arc<ProfileTable>)>>> =
-    LazyLock::new(Default::default);
+static TABLES: LazyLock<Mutex<Tables>> = LazyLock::new(Default::default);
 const TABLES_KEPT: usize = 8;
 
 /// How much of the profile shows over the neutral rendering, 0 to 1.

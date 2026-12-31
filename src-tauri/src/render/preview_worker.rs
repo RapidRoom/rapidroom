@@ -650,7 +650,7 @@ pub fn start_preview_worker(app_handle: tauri::AppHandle) {
                     PreviewTask::InstallFrame(frame, load_epoch, installed) => {
                         let done = crate::video::install_frame(
                             &app_handle.state::<AppState>(),
-                            frame,
+                            *frame,
                             load_epoch,
                         );
                         let _ = installed.send(done);
