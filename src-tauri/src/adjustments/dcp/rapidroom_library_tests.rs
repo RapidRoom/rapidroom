@@ -332,3 +332,33 @@ fn a_profile_without_a_usable_matrix_is_not_imported() {
     assert_eq!(result.failed, ["Empty.dcp"]);
     assert!(read_folder(app.path()).is_empty());
 }
+
+#[test]
+fn an_imported_edit_shows_all_of_its_profile() {
+    use crate::library::preset_converter::convert_xmp_sidecar_to_preset_for_image;
+    install("Whole Camera", "Whole Standard", 64);
+    crate::decode::as_shot::remember("/photos/whole.ARW", shot("Whole Camera"));
+    let xmp = r#"<root crs:Exposure2012="1" crs:CameraProfile="Whole Standard"/>"#;
+    let imported =
+        convert_xmp_sidecar_to_preset_for_image(xmp, Path::new("/photos/whole.ARW")).unwrap();
+    // An import is merged into the photo's edit, which may hold another Amount.
+    assert_eq!(imported.adjustments["cameraProfileAmount"], 100);
+}
+
+#[test]
+fn a_finished_picture_reports_no_missing_profile() {
+    use crate::integrations::lightroom_report::settings_report_for_image;
+    use crate::library::preset_converter::convert_xmp_sidecar_to_preset_for_image;
+    let xmp = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Contrast2012="10" crs:CameraProfile="Embedded"/></rdf:RDF></x:xmpmeta>"#;
+    let reported = |path: &str| {
+        let path = Path::new(path);
+        let preset = convert_xmp_sidecar_to_preset_for_image(xmp, path).unwrap();
+        let report = settings_report_for_image(xmp, &preset, path);
+        report
+            .settings
+            .iter()
+            .any(|setting| setting.field == "CameraProfile")
+    };
+    assert!(!reported("/photos/finished.jpg"));
+    assert!(reported("/photos/raw.ARW"));
+}

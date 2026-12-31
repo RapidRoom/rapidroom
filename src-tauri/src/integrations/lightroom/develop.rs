@@ -457,6 +457,9 @@ pub(crate) fn map_adjustments(
     if adjustments.get("lensCorrectionMode").is_some() {
         unsupported.retain(|item| item != "lensProfile");
     }
+    if adjustments.get("cameraProfile").is_some() {
+        unsupported.retain(|item| item != "cameraProfile");
+    }
     if !row.copy_name.is_empty() {
         unsupported.push("virtualCopyName".into());
     }

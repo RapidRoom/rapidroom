@@ -777,7 +777,7 @@
       "keptNotSent": "Behouden waarden gaan pas naar Lightroom als je ze hier wijzigt.",
       "relinkedNotSent": "Wijzigingen die je hier maakt aan foto’s in opnieuw gekoppelde mappen gaan niet naar Lightroom.",
       "replacesValues": "De afwijkende waarden in RapidRoom worden vervangen. Dit kan niet ongedaan worden gemaakt.",
-      "startFromEditsTooltip": "Foto’s die nog niet in RapidRoom zijn bewerkt, beginnen met hun Lightroom-bewerkingen, inclusief uitsnijden, rechtzetten, maskers en lensprofiel. Vlekverwijdering, AI-maskers en cameraprofielen worden niet overgenomen.",
+      "startFromEditsTooltip": "Foto’s die nog niet in RapidRoom zijn bewerkt, beginnen met hun Lightroom-bewerkingen, inclusief uitsnijden, rechtzetten, maskers en lensprofiel. Vlekverwijdering en AI-maskers worden niet overgenomen.",
       "useValues": "De waarden uit {{app}} gebruiken",
       "valuesDiffer_one": "{{count}} foto heeft in RapidRoom en {{app}} verschillende beoordelingen, markeringen, labels, teksten of locaties.",
       "valuesDiffer_other": "{{count}} foto’s hebben in RapidRoom en {{app}} verschillende beoordelingen, markeringen, labels, teksten of locaties.",

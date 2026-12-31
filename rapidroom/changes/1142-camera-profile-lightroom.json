@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": false,
   "rapidroom_only": true,
-  "notes": "Last of four parts of camera profiles. An imported Lightroom edit or preset that names a camera profile gets it when the user has installed that profile for the photo's camera; otherwise the import report says that it is missing. An exported preset names its profile for Lightroom. Edits that were imported before do not change."
+  "notes": "Last of four parts of camera profiles. An imported Lightroom edit or preset that names a camera profile gets it when the user has installed that profile for the photo's camera; otherwise the import report says that it is missing. An exported preset names its profile for Lightroom. Edits that were imported before do not change, also when the import is repeated."
 }

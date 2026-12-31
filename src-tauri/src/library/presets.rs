@@ -799,11 +799,17 @@ fn parse_preset_file(file_path: &str) -> Result<(Vec<PresetItem>, Vec<String>), 
     };
 
     let mut converted_preset = preset_converter::convert_xmp_to_preset(&xmp_content)?;
-    if let Some(reason) = crate::library::preset_xmp::unavailable_reason(&xmp_content)? {
-        converted_preset.unavailable_reason = Some(reason);
+    if converted_preset.adjustments["cameraProfile"].is_object() {
+        not_imported.retain(|item| item != "cameraProfile");
     }
     let exact = crate::library::preset_xmp::exact_adjustments(&xmp_content)?;
     let is_exact = exact.is_some();
+    // Our own file says itself whether it can be used. A profile that is missing here is shown
+    // as missing on the photo, as for every other edit of ours.
+    let reason = crate::library::preset_xmp::unavailable_reason(&xmp_content)?;
+    if is_exact || reason.is_some() {
+        converted_preset.unavailable_reason = reason;
+    }
     if let Some(exact) = exact {
         converted_preset.adjustments = exact;
     }

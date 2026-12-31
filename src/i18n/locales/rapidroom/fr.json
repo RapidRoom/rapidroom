@@ -794,7 +794,7 @@
       "keptNotSent": "Les valeurs gardées ne sont envoyées à Lightroom que lorsque vous les modifiez ici.",
       "relinkedNotSent": "Les modifications faites ici sur les photos des dossiers reliés ne sont pas envoyées à Lightroom.",
       "replacesValues": "Les valeurs différentes dans RapidRoom sont remplacées. Cette action est irréversible.",
-      "startFromEditsTooltip": "Les photos pas encore retouchées dans RapidRoom partent de leurs retouches Lightroom, y compris le recadrage, le redressement, les masques et le profil d’objectif. La suppression des défauts, les masques IA et les profils d’appareil ne sont pas repris.",
+      "startFromEditsTooltip": "Les photos pas encore retouchées dans RapidRoom partent de leurs retouches Lightroom, y compris le recadrage, le redressement, les masques et le profil d’objectif. La suppression des défauts et les masques IA ne sont pas repris.",
       "useValues": "Utiliser les valeurs de {{app}}",
       "valuesDiffer_many": "{{count}} photos ont des notes, marqueurs, libellés, textes ou lieux différents dans RapidRoom et {{app}}.",
       "valuesDiffer_one": "{{count}} photo a des notes, marqueurs, libellés, textes ou lieux différents dans RapidRoom et {{app}}.",

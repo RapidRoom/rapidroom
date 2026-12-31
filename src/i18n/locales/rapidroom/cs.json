@@ -817,7 +817,7 @@
       "keptNotSent": "Ponechané hodnoty se do Lightroomu odešlou, až je tady změníte.",
       "relinkedNotSent": "Změny, které tady uděláte u fotek ve znovu propojených složkách, se do Lightroomu neodesílají.",
       "replacesValues": "Odlišné hodnoty v RapidRoom se nahradí. Tuto akci nelze vrátit zpět.",
-      "startFromEditsTooltip": "Fotky, které ještě nebyly upraveny v RapidRoom, začnou z úprav z Lightroomu včetně oříznutí, narovnání, masek a profilu objektivu. Odstranění skvrn, masky AI a profily fotoaparátu se nepřenesou.",
+      "startFromEditsTooltip": "Fotky, které ještě nebyly upraveny v RapidRoom, začnou z úprav z Lightroomu včetně oříznutí, narovnání, masek a profilu objektivu. Odstranění skvrn a masky AI se nepřenesou.",
       "useValues": "Použít hodnoty z {{app}}",
       "valuesDiffer_few": "{{count}} fotky mají v RapidRoom a {{app}} různá hodnocení, příznaky, štítky, texty nebo místa.",
       "valuesDiffer_many": "{{count}} fotky má v RapidRoom a {{app}} různá hodnocení, příznaky, štítky, texty nebo místa.",

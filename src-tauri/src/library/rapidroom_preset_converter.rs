@@ -1866,6 +1866,8 @@ pub fn convert_xmp_to_preset_with_crop(
         && let Some(choice) = crate::adjustments::dcp::library::choice_named(name, image_path)
     {
         adjustments.insert("cameraProfile".to_string(), json!(choice));
+        // Lightroom always shows all of it. The edit this is merged into may hold less.
+        adjustments.insert("cameraProfileAmount".to_string(), json!(100));
     }
 
     Ok(preset_from_xmp_fields(

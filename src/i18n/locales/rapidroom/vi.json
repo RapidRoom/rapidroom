@@ -744,7 +744,7 @@
       "keptNotSent": "Các giá trị được giữ sẽ không gửi đến Lightroom cho đến khi bạn thay đổi chúng ở đây.",
       "relinkedNotSent": "Các thay đổi bạn thực hiện ở đây với ảnh trong thư mục đã liên kết lại sẽ không được gửi đến Lightroom.",
       "replacesValues": "Các giá trị khác biệt trong RapidRoom sẽ bị thay thế. Thao tác này không thể hoàn tác.",
-      "startFromEditsTooltip": "Ảnh chưa chỉnh trong RapidRoom sẽ bắt đầu từ chỉnh sửa của Lightroom, gồm cả cắt, làm thẳng, mặt nạ và cấu hình ống kính. Xóa vết, mặt nạ AI và cấu hình máy ảnh không được chuyển sang.",
+      "startFromEditsTooltip": "Ảnh chưa chỉnh trong RapidRoom sẽ bắt đầu từ chỉnh sửa của Lightroom, gồm cả cắt, làm thẳng, mặt nạ và cấu hình ống kính. Xóa vết và mặt nạ AI không được chuyển sang.",
       "useValues": "Dùng các giá trị từ {{app}}",
       "valuesDiffer_other": "{{count}} ảnh có đánh giá, đánh dấu, nhãn, văn bản hoặc vị trí khác nhau giữa RapidRoom và {{app}}.",
       "keepSyncedTooltip": "RapidRoom nhận các thay đổi của danh mục này mỗi khi Lightroom đã đóng nó. Khi cài plugin RapidRAW trong Lightroom, các thay đổi ở đây cũng được gửi về danh mục."
