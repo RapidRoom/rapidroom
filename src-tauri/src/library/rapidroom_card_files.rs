@@ -103,11 +103,7 @@ fn owner_stems(path: &Path) -> Vec<String> {
 /// what stays there. Hidden files and folders such as `.Trashes` are skipped.
 pub(crate) fn read_card(root: &Path) -> CardContents {
     let has_camera_folders = !camera_folders(root).is_empty();
-    let folders = if has_camera_folders {
-        recording_folders(root)
-    } else {
-        vec![root.to_path_buf()]
-    };
+    let recorded = recording_folders(root);
     // The chosen folder's own name counts too: it may be `M4ROOT`.
     let above = root.parent().unwrap_or(root);
     let place = |path: &Path| {
@@ -124,50 +120,52 @@ pub(crate) fn read_card(root: &Path) -> CardContents {
     let mut others = Vec::new();
     let mut stays = StaysOnCard::default();
     let mut unreadable = Vec::new();
-    for folder in folders {
-        let mut last = (folder.clone(), 0);
-        let entries = walkdir::WalkDir::new(&folder)
-            .into_iter()
-            .filter_entry(|e| {
-                e.depth() == 0
-                    || !(e.file_name().to_string_lossy().starts_with('.')
-                        || e.file_type().is_dir() && is_own_folder(e.path()))
-            });
-        for entry in entries {
-            let entry = match entry {
-                Ok(entry) => entry,
-                Err(error) => {
-                    unreadable.push(error.path().map_or_else(
-                        || folder_at(&last.0, last.1, error.depth()),
-                        Path::to_path_buf,
-                    ));
-                    continue;
-                }
-            };
-            last = (entry.path().to_path_buf(), entry.depth());
-            if !entry.file_type().is_file() {
+    let mut last = (root.to_path_buf(), 0);
+    let entries = walkdir::WalkDir::new(root).into_iter().filter_entry(|e| {
+        e.depth() == 0
+            || !(e.file_name().to_string_lossy().starts_with('.')
+                || e.file_type().is_dir() && is_own_folder(e.path()))
+    });
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                unreadable.push(error.path().map_or_else(
+                    || folder_at(&last.0, last.1, error.depth()),
+                    Path::to_path_buf,
+                ));
                 continue;
             }
-            let path = entry.into_path();
-            let kind = CardFileKind::of(&path);
-            let at = place(&path);
-            if PROXY_FOLDERS.iter().any(|folder| at.contains(folder)) {
-                stays.proxies += usize::from(kind == Some(CardFileKind::Video));
-                continue;
+        };
+        last = (entry.path().to_path_buf(), entry.depth());
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let path = entry.into_path();
+        let kind = CardFileKind::of(&path);
+        let at = place(&path);
+        if PROXY_FOLDERS.iter().any(|folder| at.contains(folder)) {
+            stays.proxies += usize::from(kind == Some(CardFileKind::Video));
+            continue;
+        }
+        let offered = !has_camera_folders || path.strip_prefix(root).is_ok_and(in_camera_folder);
+        match kind.filter(|_| offered) {
+            Some(kind) => match std::fs::symlink_metadata(&path) {
+                Ok(meta) => photos.push(CardPhoto {
+                    path: path.to_string_lossy().into_owned(),
+                    size: meta.len(),
+                    kind,
+                }),
+                Err(_) => unreadable.push(path),
+            },
+            // Outside the camera's folders only photos and clips are worth a word.
+            None if kind.is_some()
+                || !has_camera_folders
+                || recorded.iter().any(|folder| path.starts_with(folder)) =>
+            {
+                others.push(path)
             }
-            let offered =
-                !has_camera_folders || path.strip_prefix(root).is_ok_and(in_camera_folder);
-            match kind.filter(|_| offered) {
-                Some(kind) => match std::fs::symlink_metadata(&path) {
-                    Ok(meta) => photos.push(CardPhoto {
-                        path: path.to_string_lossy().into_owned(),
-                        size: meta.len(),
-                        kind,
-                    }),
-                    Err(_) => unreadable.push(path),
-                },
-                None => others.push(path),
-            }
+            None => {}
         }
     }
     photos.sort_by(|a, b| a.path.cmp(&b.path));
@@ -329,6 +327,17 @@ mod tests {
         // The proxies themselves, chosen by hand, are wanted.
         let proxies = inner.join("SUB");
         assert_eq!(taken(&read_card(&proxies), &proxies), ["C0001S03.MP4"]);
+    }
+
+    #[test]
+    fn photos_in_own_folders_next_to_dcim_are_named() {
+        let root = tempfile::tempdir().unwrap();
+        let own = ["Backup/B.ARW", "D.JPG", "Backup/C0001.MTS"];
+        put(root.path(), &["DCIM/100/A.ARW", "Android/data/cache"]);
+        put(root.path(), &own);
+        let card = read_card(root.path());
+        assert_eq!(taken(&card, root.path()), ["DCIM/100/A.ARW"]);
+        assert_eq!(others(&card), [(".ARW", 1), (".JPG", 1), (".MTS", 1)]);
     }
 
     #[cfg(unix)]
