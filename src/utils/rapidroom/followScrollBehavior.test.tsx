@@ -104,4 +104,16 @@ describe('CullingView navigation follow-scroll behavior', () => {
 
     expect(scrollCalls.map((call) => call.behavior)).toEqual(['smooth', 'smooth']);
   });
+
+  it('jumps without animation when the desktop asks for reduced motion', async () => {
+    useSettingsStore.setState({ osPlatform: 'macos' });
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }));
+    await renderCulling(images[0].path);
+    scrollCalls.length = 0;
+
+    await renderCulling(images[10].path);
+
+    expect(scrollCalls.map((call) => call.behavior)).toEqual(['instant']);
+    vi.unstubAllGlobals();
+  });
 });
