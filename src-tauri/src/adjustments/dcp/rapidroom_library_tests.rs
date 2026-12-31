@@ -112,7 +112,8 @@ fn a_profile_starts_from_the_exposure_of_lightroom_on_the_scale_of_the_raw() {
     for stated in [0.0, 0.35] {
         assert_eq!(exposure(&profiled, Some(stated), Some(stated)), stated);
     }
-    // The camera's white is at 15360, Adobe's 0.35 is for white at 16383. Counted once.
+    // Our raws of these cameras are white at 15360, as the camera says. Adobe's 0.35 is for
+    // white at 16383: taken as it is, photos come out brighter than Lightroom's. Counted once.
     let mut compensated = profiled.clone();
     compensated["cameraExposureCompensation"] = true.into();
     let white = ((16383.0 - 512.0) / (15360.0 - 512.0_f32)).log2();
@@ -251,6 +252,8 @@ fn black_and_white_profiles_are_recognised() {
     for (i, change) in table.data.iter_mut().enumerate() {
         change[1] = if i % table.sat_div as usize == 0 {
             1.0
+        } else if i == 1 {
+            1e-4
         } else {
             0.0
         };
