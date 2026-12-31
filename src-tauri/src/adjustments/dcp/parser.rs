@@ -21,6 +21,10 @@ use crate::adjustments::dcp::model::*;
 const MAX_FILE_SIZE: u64 = 256 * 1024 * 1024;
 /// Reject any single tag whose decoded byte count exceeds 64 MB.
 const MAX_TAG_SIZE: u64 = 64 * 1024 * 1024;
+/// A profile has about 40 kinds of tag. Every entry of a tag we know is decoded.
+const MAX_ENTRIES: usize = 256;
+/// Profiles read from one file besides the primary one.
+const MAX_EXTRA_PROFILES: usize = 16;
 /// Use a memory map (rather than reading the whole file) above this size. The
 /// supplied DCP is ~1.05 MB with a 972 KB `ProfileLookTableData` table.
 const MMAP_THRESHOLD: u64 = 1_000_000;
@@ -61,12 +65,13 @@ impl std::ops::Deref for FileBytes {
 }
 
 /// A raw IFD entry: tag, type, count and the resolved value bytes (either the
-/// inline ≤4-byte value or a bounds-checked slice from the file).
-struct IfdEntry {
+/// inline ≤4-byte value or a bounds-checked slice from the file). Borrowed: a
+/// small file can point thousands of entries at the same large range.
+struct IfdEntry<'a> {
     tag: u16,
     typ: u16,
     count: u32,
-    value: Vec<u8>,
+    value: &'a [u8],
 }
 
 /// Parse a DCP file into its profile(s). Returns the primary profile followed
@@ -114,7 +119,7 @@ fn parse_bytes(
         let mut hasher = blake3::Hasher::new_keyed(&id.0);
         hasher.update(&(index as u64).to_le_bytes());
         let id = ProfileId(*hasher.finalize().as_bytes());
-        match parse_ifd(data, offset as usize, id, path) {
+        match parse_extra_profile(data, offset as usize, id, path) {
             Ok(sub) => profiles.push(sub),
             // An unreadable sub-profile should not fail the whole file; the
             // primary profile remains usable. Report by skipping.
@@ -126,6 +131,20 @@ fn parse_bytes(
 
     profiles.insert(0, main);
     Ok(profiles)
+}
+
+/// An extra profile starts with a header of its own, and its offsets count from there.
+fn parse_extra_profile(
+    data: &[u8],
+    offset: usize,
+    id: ProfileId,
+    path: Option<&Path>,
+) -> Result<DcpProfile, DcpError> {
+    let data = data
+        .get(offset..)
+        .ok_or_else(|| DcpError::Truncated(format!("extra profile at {offset}")))?;
+    validate_header(data)?;
+    parse_ifd(data, read_u32(data, 4)? as usize, id, path)
 }
 
 /// Validate the 8-byte header: `II` + magic `0x4352`, then an in-bounds IFD
@@ -140,7 +159,7 @@ fn validate_header(data: &[u8]) -> Result<(), DcpError> {
     let byte_order = &data[0..2];
     if byte_order == b"MM" {
         return Err(DcpError::InvalidHeader(
-            "big-endian (MM) DCP is not supported; DCP is little-endian by definition".into(),
+            "big-endian (MM) DCP is not supported".into(),
         ));
     }
     if byte_order != b"II" {
@@ -292,7 +311,7 @@ fn parse_ifd(
 
 /// Locate `ExtraCameraProfiles` (50933) offsets from the IFD at `offset`.
 ///
-/// The tag holds one or more 32-bit offsets to nested IFDs (sub-profiles).
+/// The tag holds one or more 32-bit offsets to nested profiles, each with a header.
 /// Each is parsed separately in `parse_bytes`.
 fn find_extra_profile_offsets(data: &[u8], offset: usize) -> Result<Vec<u32>, DcpError> {
     let entries = read_ifd_entries(data, offset)?;
@@ -300,7 +319,7 @@ fn find_extra_profile_offsets(data: &[u8], offset: usize) -> Result<Vec<u32>, Dc
         if entry.tag == 50933 {
             let mut out = Vec::new();
             let n = entry.count as usize;
-            for i in 0..n {
+            for i in 0..n.min(MAX_EXTRA_PROFILES) {
                 let v = read_entry_u32(entry, i, "ExtraCameraProfiles")?;
                 out.push(v);
             }
@@ -311,8 +330,13 @@ fn find_extra_profile_offsets(data: &[u8], offset: usize) -> Result<Vec<u32>, Dc
 }
 
 /// Read the entries of the IFD at `offset`.
-fn read_ifd_entries(data: &[u8], offset: usize) -> Result<Vec<IfdEntry>, DcpError> {
+fn read_ifd_entries(data: &[u8], offset: usize) -> Result<Vec<IfdEntry<'_>>, DcpError> {
     let count = read_u16(data, offset)? as usize;
+    if count > MAX_ENTRIES {
+        return Err(DcpError::Oversized(format!(
+            "{count} IFD entries, limit is {MAX_ENTRIES}"
+        )));
+    }
     // Sanity-check the entry table fits in the file.
     let table_bytes = count
         .checked_mul(12)
@@ -356,7 +380,7 @@ fn read_ifd_entries(data: &[u8], offset: usize) -> Result<Vec<IfdEntry>, DcpErro
 
         let value = if byte_count <= 4 {
             // Inline value: the low bytes of the 4-byte field.
-            raw_value[..byte_count as usize].to_vec()
+            &raw_value[..byte_count as usize]
         } else {
             let value_offset = read_u32(data, base + 8)? as usize;
             let end = value_offset
@@ -367,7 +391,7 @@ fn read_ifd_entries(data: &[u8], offset: usize) -> Result<Vec<IfdEntry>, DcpErro
                     "tag 0x{tag:04x} value at {value_offset} ({byte_count} bytes) exceeds file"
                 )));
             }
-            data[value_offset..end].to_vec()
+            &data[value_offset..end]
         };
 
         entries.push(IfdEntry {
@@ -406,10 +430,11 @@ fn read_i32(data: &[u8], offset: usize) -> Result<i32, DcpError> {
 // ---- typed tag readers -------------------------------------------------------
 
 fn read_ascii(entry: &IfdEntry, field: &str) -> Result<String, DcpError> {
-    if entry.typ != 2 {
+    // Names with letters beyond ASCII are stored as UTF-8 bytes.
+    if !matches!(entry.typ, 1 | 2) {
         return Err(DcpError::BadTag {
             tag: entry.tag,
-            detail: format!("{field}: expected ASCII, got type {}", entry.typ),
+            detail: format!("{field}: expected ASCII or BYTE, got type {}", entry.typ),
         });
     }
     // Trim trailing NULs and the terminator.
@@ -522,6 +547,15 @@ fn read_srational_f32(entry: &IfdEntry, field: &str) -> Result<f32, DcpError> {
             detail: format!("{field}: empty value"),
         });
     }
+    // The specification says RATIONAL, profiles that lower the exposure hold SRATIONAL.
+    if entry.typ == 5 {
+        let (num, den) = (read_u32(entry.value, 0)?, read_u32(entry.value, 4)?);
+        return Ok(if den == 0 {
+            0.0
+        } else {
+            num as f32 / den as f32
+        });
+    }
     read_srational(entry, 0, field)
 }
 
@@ -547,8 +581,8 @@ fn read_analog_balance(entry: &IfdEntry) -> Result<[f32; 3], DcpError> {
     }
     let mut out = [0.0f32; 3];
     for (i, slot) in out.iter_mut().enumerate() {
-        let num = read_u32(&entry.value, i * 8)?;
-        let den = read_u32(&entry.value, i * 8 + 4)?;
+        let num = read_u32(entry.value, i * 8)?;
+        let den = read_u32(entry.value, i * 8 + 4)?;
         *slot = if den == 0 {
             0.0
         } else {
@@ -650,9 +684,9 @@ fn read_hsv_table(entry: &IfdEntry, field: &str) -> Result<Vec<[f32; 3]>, DcpErr
     for i in 0..cells {
         let base = i * 3;
         out.push([
-            read_f32(&entry.value, base * 4)?,
-            read_f32(&entry.value, base * 4 + 4)?,
-            read_f32(&entry.value, base * 4 + 8)?,
+            read_f32(entry.value, base * 4)?,
+            read_f32(entry.value, base * 4 + 4)?,
+            read_f32(entry.value, base * 4 + 8)?,
         ]);
     }
     if !out.iter().flatten().all(|v| v.is_finite()) {
@@ -689,8 +723,8 @@ fn read_tone_curve(entry: &IfdEntry) -> Result<Vec<[f32; 2]>, DcpError> {
     let mut out = Vec::with_capacity(pairs);
     for i in 0..pairs {
         out.push([
-            read_f32(&entry.value, i * 8)?,
-            read_f32(&entry.value, i * 8 + 4)?,
+            read_f32(entry.value, i * 8)?,
+            read_f32(entry.value, i * 8 + 4)?,
         ]);
     }
     let finite = out.iter().flatten().all(|v| v.is_finite());
@@ -931,6 +965,35 @@ mod tests {
         assert_eq!(profile.calibration_illuminant_2, None);
     }
 
+    /// Both are the types the DNG specification names for these tags.
+    #[test]
+    fn reads_utf8_names_and_an_unsigned_exposure_offset() {
+        let mut tags = with_tag(50936, 1, "Porträt\0".as_bytes().to_vec());
+        tags.push(TagSpec {
+            tag: 51109,
+            typ: 5,
+            data: u32s(&[1, 2]),
+        });
+        let profile = parse(&tags).expect("parses").remove(0);
+        assert_eq!(profile.profile_name, "Porträt");
+        assert_eq!(profile.baseline_exposure_offset, Some(0.5));
+    }
+
+    #[test]
+    fn rejects_a_flood_of_entries_that_share_one_range() {
+        let mut data = b"II\x52\x43\x08\0\0\0\xff\xff".to_vec();
+        for _ in 0..u16::MAX {
+            data.extend_from_slice(&50942u16.to_le_bytes());
+            data.extend_from_slice(&2u16.to_le_bytes());
+            data.extend_from_slice(&700_000u32.to_le_bytes());
+            data.extend_from_slice(&0u32.to_le_bytes());
+        }
+        assert!(matches!(
+            parse_bytes(&data, ProfileId([0; 32]), None),
+            Err(DcpError::Oversized(_))
+        ));
+    }
+
     #[test]
     fn synthetic_round_trip() {
         let data = build_synthetic_dcp(&synthetic_tags());
@@ -1048,19 +1111,19 @@ mod tests {
             },
         ];
 
-        // Layout: header(8) + main IFD + main pool + sub-IFD block.
+        // Layout: header(8) + main IFD + main pool + sub-profile with its own header.
         let main_n = main_tags.len() + 1; // +1 for ExtraCameraProfiles
         let main_ifd_len = 2 + main_n * 12 + 4;
         let main_pool_len: usize = main_tags
             .iter()
             .map(|t| if t.data.len() > 4 { t.data.len() } else { 0 })
             .sum();
-        let sub_ifd_offset = 8 + main_ifd_len + main_pool_len;
+        let sub_offset = 8 + main_ifd_len + main_pool_len;
 
         main_tags.push(TagSpec {
             tag: 50933,
             typ: 4,
-            data: (sub_ifd_offset as u32).to_le_bytes().to_vec(),
+            data: (sub_offset as u32).to_le_bytes().to_vec(),
         });
 
         let mut out = Vec::new();
@@ -1069,9 +1132,9 @@ mod tests {
         out.extend_from_slice(&8u32.to_le_bytes());
         let main_block = build_ifd_block(&main_tags, 8);
         out.extend_from_slice(&main_block);
-        out.extend_from_slice(&build_ifd_block(&sub_tags, sub_ifd_offset));
+        out.extend_from_slice(&build_synthetic_dcp(&sub_tags));
 
-        assert_eq!(sub_ifd_offset, 8 + main_block.len());
+        assert_eq!(sub_offset, 8 + main_block.len());
 
         let id = ProfileId(*blake3::hash(&out).as_bytes());
         let profiles = parse_bytes(&out, id, None).expect("DCP with extra profiles should parse");
