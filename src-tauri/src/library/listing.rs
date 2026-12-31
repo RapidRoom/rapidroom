@@ -697,6 +697,7 @@ async fn read_exif_gated<T: Send + 'static>(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn read_exif_for_paths(
     read_only: Option<bool>,
     paths: Vec<String>,
