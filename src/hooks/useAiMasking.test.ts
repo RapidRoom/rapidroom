@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke, mockCommand } from '../test/tauriMock';
-import { useEditorStore } from '../store/useEditorStore';
+import { debouncedSetHistory, useEditorStore } from '../store/useEditorStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { Invokes } from '../types/invokes';
 import type { SelectedImage } from '../types/editor';
@@ -226,6 +226,64 @@ describe('AI mask results', () => {
     useEditorStore.getState().redo();
     expect(subMaskParameters().maskDataBase64).toBe('sky-of-a');
     await unmount();
+  });
+
+  it('of a Background mask without a subject select nothing after Redo', async () => {
+    const without = { masks: [], aiPatches: [] } as unknown as Adjustments;
+    const subMasks = [{ id: 'sub', type: 'ai-foreground', invert: true, parameters: {} }];
+    const added = { masks: [{ id: 'container', subMasks }], aiPatches: [] } as unknown as Adjustments;
+    openPhoto('/a.raw', {});
+    useEditorStore.setState({ adjustments: added, history: [without, added], historyIndex: 1 });
+    let answer!: (value: unknown) => void;
+    mockCommand(Invokes.GenerateAiForegroundMask, () => new Promise((resolve) => (answer = resolve)));
+    setAdjustments.mockImplementation((update: (prev: Adjustments) => Adjustments) =>
+      useEditorStore.setState((state) => ({ adjustments: update(state.adjustments) })),
+    );
+    const { actions, unmount } = await mountAiMasking();
+    const pending = actions.handleGenerateAiForegroundMask('sub');
+    useEditorStore.getState().undo();
+    await act(async () => {
+      answer({ maskDataBase64: 'black', noResult: 'No foreground found' });
+      await pending;
+    });
+    useEditorStore.getState().redo();
+    expect(subMaskParameters().maskDataBase64).toBe('data:,');
+    await unmount();
+  });
+
+  it('leave no History step behind for a Background mask without a subject', async () => {
+    const edit = (exposure: number, masks: unknown[]) => ({ exposure, masks, aiPatches: [] }) as unknown as Adjustments;
+    const background = [{ id: 'container', subMasks: [{ id: 'sub', type: 'ai-foreground', invert: true }] }];
+    const answer = async (steps: Adjustments[]) => {
+      openPhoto('/a.raw', {});
+      useEditorStore.setState({
+        adjustments: steps.at(-1)!,
+        history: steps,
+        historyLabels: steps.map((_, index) => `${index}`),
+        historyDetails: steps.map(() => null),
+        historySteps: steps.map(() => ({})),
+        historyIndex: steps.length - 1,
+      });
+      mockCommand(Invokes.GenerateAiForegroundMask, () => ({ maskDataBase64: 'x', noResult: 'No foreground found' }));
+      setAdjustments.mockImplementation((update: (prev: Adjustments) => Adjustments) => {
+        const { adjustments, setEditor } = useEditorStore.getState();
+        setEditor({ adjustments: update(adjustments) });
+        debouncedSetHistory(useEditorStore.getState().adjustments);
+      });
+      const { actions, unmount } = await mountAiMasking();
+      await act(async () => actions.handleGenerateAiForegroundMask('sub'));
+      debouncedSetHistory.flush();
+      await unmount();
+      return useEditorStore.getState();
+    };
+    const after = await answer([edit(0, []), edit(1, []), edit(1, background)]);
+    expect(after.history).toEqual([edit(0, []), edit(1, [])]);
+    expect(after).toMatchObject({ historyIndex: 1, historyLabels: ['0', '1'] });
+    expect(after.history[1]).toBe(after.adjustments);
+    // What was changed while the model ran stays a step.
+    const changed = await answer([edit(1, []), edit(1, background), edit(2, background)]);
+    expect(changed.history).toHaveLength(4);
+    expect(changed.adjustments).toEqual(edit(2, []));
   });
 
   it('leave the earlier step alone, so that Undo takes the result back', async () => {

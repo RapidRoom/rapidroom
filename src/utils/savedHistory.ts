@@ -394,6 +394,23 @@ export function landInAskingStep(before: Adjustments, subMaskIds: string[]): boo
   return true;
 }
 
+/** Drops the two newest steps when the second only took back the first: an Undo between them leads nowhere. */
+export function dropStepTakenBack() {
+  debouncedSetHistory.flush();
+  const { adjustments, history, historyIndex, selectedImage } = useEditorStore.getState();
+  const index = historyIndex - 2;
+  const earlier = history[index];
+  if (!earlier || history[historyIndex] !== adjustments || !sameAdjustmentValue(earlier, adjustments)) return;
+  replaceStep(selectedImage?.path, earlier, adjustments);
+  useEditorStore.setState(({ historyDetails, historyLabels, historySteps }) => ({
+    history: [...history.slice(0, index), adjustments],
+    historyDetails: historyDetails.slice(0, index + 1),
+    historyLabels: historyLabels.slice(0, index + 1),
+    historySteps: historySteps.slice(0, index + 1),
+    historyIndex: index,
+  }));
+}
+
 /** One atomic assistant step for a background AI result, not one per progress event. */
 export function recordAiCompletion(before: Adjustments, subMaskIds: string[] = []) {
   const editor = useEditorStore.getState();

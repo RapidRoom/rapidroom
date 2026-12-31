@@ -16,7 +16,7 @@ use crate::masks::morphology::{for_each_mask_row, gaussian_kernel};
 use image::GrayImage;
 use rayon::prelude::*;
 use std::f32::consts::SQRT_2;
-use std::iter::successors;
+use std::iter::{once, successors};
 use std::sync::{Arc, Mutex};
 
 /// Longer side of the grid that holds the distance to the outline.
@@ -44,6 +44,9 @@ const OUTLINE_SMOOTHING: f32 = 0.25;
 const OPENING_SLACK: f32 = 0.1;
 /// The same for corners and bumps, which don't shrink the room: 0.41 for a right angle.
 const CORNER: f32 = 0.5;
+/// Radius in mask pixels of the smallest circle that measures a part, and how much larger the next is.
+const SMALLEST_DISC: f32 = 1.0;
+const DISC_STEP: f32 = 1.19;
 /// How fast the room may grow away from a thin part of the object.
 const TAPER: f32 = 0.25;
 /// How fast it may change anywhere.
@@ -398,18 +401,24 @@ fn signed_distance(coverage: &[f32], width: usize, height: usize) -> Option<Vec<
     Some(distance)
 }
 
-/// How deep the mask's selected and unselected parts are around each cell of a coarser grid: the
-/// largest distance to the outline in it, in mask pixels, 0 off the part.
-struct Depths {
+/// How wide the mask's selected and unselected parts are around each cell of a coarser grid: about
+/// half their thickness, in mask pixels, up to the widest fade. Measured once and not for each
+/// Feather, or a part would flicker while the slider moves.
+struct Sizes {
     grid: Grid,
-    object: Vec<f32>,
-    surroundings: Vec<f32>,
+    object: Part,
+    surroundings: Part,
 }
 
-impl Depths {
+struct Part {
+    holds: Vec<bool>,
+    sizes: Vec<f32>,
+}
+
+impl Sizes {
     /// From the distances of `fine`, positive on the object. Exact, so half the thickness of a part
     /// is right even where it is thinner than a cell.
-    fn of(distance: &[f32], fine: &Grid) -> Self {
+    fn of(distance: &[f32], fine: &Grid, widest: f32) -> Self {
         let grid = fine.coarser();
         let mut object = vec![0.0_f32; grid.width * grid.height];
         let mut surroundings = object.clone();
@@ -421,6 +430,10 @@ impl Depths {
                 surroundings[cell] = surroundings[cell].max(-*distance);
             }
         }
+        let (object, surroundings) = rayon::join(
+            || Part::measure(&object, &grid, widest),
+            || Part::measure(&surroundings, &grid, widest),
+        );
         Self {
             grid,
             object,
@@ -432,8 +445,8 @@ impl Depths {
     /// of the part or gap at that edge.
     fn room(&self, radius: f32) -> Vec<f32> {
         let (object, surroundings) = rayon::join(
-            || part_room(&self.object, &self.grid, radius, true),
-            || part_room(&self.surroundings, &self.grid, radius, false),
+            || self.object.room(&self.grid, radius, true),
+            || self.surroundings.room(&self.grid, radius, false),
         );
         let narrower = |(object, gap): (&f32, &f32)| object.min(*gap);
         let mut room: Vec<f32> = object.iter().zip(&surroundings).map(narrower).collect();
@@ -444,36 +457,50 @@ impl Depths {
     }
 }
 
-/// On the part, the largest disc whose opening of the part holds the cell. Unlike a medial axis it
-/// does not jump at every bump of an edge. Off the part, the room of the nearest cell on it.
-/// `tapered`: towards a thin part the room narrows step by step, so what leads to it stays selected.
-fn part_room(depth: &[f32], grid: &Grid, radius: f32, tapered: bool) -> Vec<f32> {
-    let (width, height) = (grid.width, grid.height);
-    let part: Vec<bool> = depth.iter().map(|depth| *depth > 0.0).collect();
-    let discs: Vec<f32> = successors(Some(radius), |disc| (*disc > 1.0).then_some(disc / SQRT_2))
-        .filter(|disc| depth.iter().any(|depth| depth >= disc))
-        .collect();
-    let mut room = discs
-        .into_par_iter()
-        .map(|disc| opening_room(depth, grid, disc))
-        .reduce(
-            || vec![0.0; depth.len()],
-            |mut largest, room| {
-                for (largest, room) in largest.iter_mut().zip(room) {
-                    *largest = largest.max(room);
-                }
-                largest
-            },
-        );
-    if tapered {
-        // Twice, for paths that bend back.
-        for _ in 0..2 {
-            let step = TAPER * grid.cell as f32;
-            relax(&mut room, width, height, step, |cell| part[cell]);
+impl Part {
+    /// The largest disc whose opening of the part holds the cell. Unlike a medial axis it does not
+    /// jump at every bump of an edge. `depth`: the largest distance to the outline in each cell, 0
+    /// off the part.
+    fn measure(depth: &[f32], grid: &Grid, widest: f32) -> Self {
+        let discs: Vec<f32> = successors(Some(SMALLEST_DISC), |disc| Some(disc * DISC_STEP))
+            .take_while(|disc| *disc < widest)
+            .chain(once(widest))
+            .filter(|disc| depth.iter().any(|depth| depth >= disc))
+            .collect();
+        let sizes = discs
+            .into_par_iter()
+            .map(|disc| opening_room(depth, grid, disc))
+            .reduce(
+                || vec![0.0; depth.len()],
+                |mut largest, room| {
+                    for (largest, room) in largest.iter_mut().zip(room) {
+                        *largest = largest.max(room);
+                    }
+                    largest
+                },
+            );
+        Self {
+            holds: depth.iter().map(|depth| *depth > 0.0).collect(),
+            sizes,
         }
     }
-    spread_from_part(&mut room, &part, width, height);
-    blur(&room, width, height, 0.7)
+
+    /// The part's size, at most `radius`. Off the part, the room of the nearest cell on it.
+    /// `tapered`: towards a thin part the room narrows step by step, so what leads to it stays
+    /// selected.
+    fn room(&self, grid: &Grid, radius: f32, tapered: bool) -> Vec<f32> {
+        let (width, height) = (grid.width, grid.height);
+        let mut room: Vec<f32> = self.sizes.iter().map(|size| size.min(radius)).collect();
+        if tapered {
+            // Twice, for paths that bend back.
+            for _ in 0..2 {
+                let step = TAPER * grid.cell as f32;
+                relax(&mut room, width, height, step, |cell| self.holds[cell]);
+            }
+        }
+        spread_from_part(&mut room, &self.holds, width, height);
+        blur(&room, width, height, 0.7)
+    }
 }
 
 /// Gives a room of `disc` to every cell of the part except its thin branches: what a circle of that
@@ -496,19 +523,38 @@ fn opening_room(depth: &[f32], grid: &Grid, disc: f32) -> Vec<f32> {
     for index in &branch {
         room[*index] = 0.0;
     }
-    while let Some(index) = branch.pop() {
+    let around = |index: usize| {
         let (x, y) = ((index % width) as isize, (index / width) as isize);
-        for (dx, dy, _) in NEIGHBOURS {
+        NEIGHBOURS.into_iter().filter_map(move |(dx, dy, _)| {
             let (nx, ny) = (x + dx, y + dy);
-            if nx < 0 || ny < 0 || nx >= width as isize || ny >= height as isize {
-                continue;
-            }
-            let neighbour = ny as usize * width + nx as usize;
+            let exists = nx >= 0 && ny >= 0 && nx < width as isize && ny < height as isize;
+            exists.then(|| ny as usize * width + nx as usize)
+        })
+    };
+    let mut next = 0;
+    while next < branch.len() {
+        for neighbour in around(branch[next]) {
             if room[neighbour] > 0.0 && outside[neighbour] > slack {
                 room[neighbour] = 0.0;
                 branch.push(neighbour);
             }
         }
+        next += 1;
+    }
+    // The slack of a large circle reaches into the branch. Follow the branch back to its start, or
+    // it would look wide there and fade away.
+    let mut layer = 0;
+    for _ in 0..(slack / cell).ceil() as usize {
+        let end = branch.len();
+        for index in layer..end {
+            for neighbour in around(branch[index]) {
+                if room[neighbour] > 0.0 && outside[neighbour] > OPENING_SLACK * cell {
+                    room[neighbour] = 0.0;
+                    branch.push(neighbour);
+                }
+            }
+        }
+        layer = end;
     }
     room
 }
@@ -552,7 +598,9 @@ pub struct Outline {
     distance: Vec<f32>,
     /// Sums and numbers, see `Grid::halo`.
     halo: (Vec<f32>, Vec<f32>),
-    depths: Depths,
+    sizes: Sizes,
+    /// The room up to `THIN_CELLS`: how well the grid sees each part, whatever the Feather.
+    seen: Vec<f32>,
     /// For the last radius.
     fitted: Mutex<Option<Arc<Fitted>>>,
 }
@@ -572,11 +620,15 @@ impl Outline {
         for value in &mut distance {
             *value *= unit;
         }
+        let thin = THIN_CELLS * grid.cell as f32;
+        let widest = fade_radius(100.0, mask.dimensions()).max(thin);
+        let sizes = Sizes::of(&distance, &grid, widest);
         Some(Self {
             object,
             size: mask.dimensions(),
             halo: grid.halo(mask, object, &distance),
-            depths: Depths::of(&distance, &grid),
+            seen: sizes.room(thin),
+            sizes,
             grid,
             distance,
             fitted: Mutex::new(None),
@@ -616,7 +668,7 @@ impl Outline {
                     || self.halo(radius),
                 )
             },
-            || self.depths.room(radius),
+            || self.sizes.room(radius),
         );
         let mut distance = self.distance.clone();
         distance
@@ -626,7 +678,7 @@ impl Outline {
                 for (x, value) in row.iter_mut().enumerate() {
                     // Smoothing would pull the narrow fade of a thin part off that part.
                     let at = ((x as f32 + 0.5) * cell, (y as f32 + 0.5) * cell);
-                    let room = self.depths.grid.sample(&room, at);
+                    let room = self.sizes.grid.sample(&room, at);
                     let wide = smoothstep(0.5 * radius, radius, room);
                     if wide > 0.0 {
                         *value += (smooth.at(at) - *value) * wide;
@@ -657,7 +709,7 @@ impl Outline {
         }
         let fitted = self.fitted(radius);
         let cell = self.grid.cell as f32;
-        let thin = radius.min(THIN_CELLS * cell);
+        let thin = THIN_CELLS * cell;
         let (width, height) = (self.size.0 as f32, self.size.1 as f32);
         for_each_mask_row(mask, |y, row| {
             for (x, value) in row.iter_mut().enumerate() {
@@ -669,9 +721,9 @@ impl Outline {
                 if distance.abs() >= radius {
                     continue;
                 }
-                let room = self.depths.grid.sample(&fitted.room, at);
+                let room = self.sizes.grid.sample(&fitted.room, at);
                 // The grid sees thinner parts now wider, now narrower than they are.
-                let mut seen = smoothstep(0.5 * thin, thin, room);
+                let mut seen = smoothstep(0.5 * thin, thin, self.sizes.grid.sample(&self.seen, at));
                 if seen <= 0.0 {
                     continue;
                 }

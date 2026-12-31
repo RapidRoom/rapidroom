@@ -106,7 +106,7 @@ fn a_finger_neither_vanishes_nor_glows() {
 #[test]
 fn a_leg_of_a_large_photo_does_not_look_cut_off() {
     // 33 megapixels: a block of 2,000 pixels with a leg.
-    for (leg, weakest_stretch) in [(20, 40), (60, 0)] {
+    for (leg, weakest_stretch) in [(20, 10), (60, 0)] {
         let mask = GrayImage::from_fn(7008, 4672, |x, y| {
             let body = (1500..3500).contains(&x) && (1500..3500).contains(&y);
             let leg = (3500..5500).contains(&x) && (2400..2400 + leg).contains(&y);
@@ -117,6 +117,42 @@ fn a_leg_of_a_large_photo_does_not_look_cut_off() {
             let axis = (3000..5400).map(|x| out.get_pixel(x, 2400 + leg / 2)[0]);
             let weak = axis.filter(|value| *value < 200).count();
             assert!(weak <= weakest_stretch, "{weak}, {leg}, feather {feather}");
+        }
+    }
+}
+
+#[test]
+fn a_part_of_any_width_stays_strong_where_it_leaves_a_body() {
+    // The body's largest circles must not reach into the bar.
+    for (bar, slant) in [
+        (8.0_f32, 0.0_f32),
+        (14.0, 0.3),
+        (20.0, 0.3),
+        (24.0, 0.0),
+        (40.0, 0.3),
+    ] {
+        let middle = |x: f32| 1100.0 + (x - 2000.0) * slant;
+        let across = slant.hypot(1.0);
+        let mask = GrayImage::from_fn(7008, 4672, |x, y| {
+            let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
+            let body = ((x - 1100.0).abs() - 900.0).max((y - 1100.0).abs() - 900.0);
+            let bar = if (1900.0..3000.0).contains(&x) {
+                (y - middle(x)).abs() / across - bar / 2.0
+            } else {
+                FAR
+            };
+            Luma([((0.5 - body.min(bar)).clamp(0.0, 1.0) * 255.0) as u8])
+        });
+        let outline = Outline::measure(&mask, Object::Selected).unwrap();
+        for feather in [25.0, 35.0, 50.0, 75.0, 100.0] {
+            let mut out = mask.clone();
+            outline.feather(&mut out, feather, |x, y| (x, y));
+            let axis = (1800..2900).map(|x| out.get_pixel(x, middle(x as f32 + 0.5) as u32)[0]);
+            let weak = axis.filter(|value| *value < 200).count();
+            assert!(
+                weak <= 16,
+                "{weak} px, bar {bar}, slant {slant}, feather {feather}"
+            );
         }
     }
 }
@@ -218,6 +254,50 @@ fn a_weak_halo_beside_a_crisp_outline_gets_no_line() {
                 assert!(before < 50 || after >= 40, "{after}, feather {feather}");
             }
         }
+    }
+}
+
+#[test]
+fn a_thin_part_does_not_flicker_while_the_slider_moves() {
+    // Bars of 20 to 60 pixels on a 33-megapixel photo.
+    let bars = [20_u32, 28, 40, 60];
+    let mask = GrayImage::from_fn(7008, 4672, |x, _| {
+        let bar = bars.get((x / 1000) as usize);
+        Luma([
+            if bar.is_some_and(|bar| (500..500 + bar).contains(&(x % 1000))) {
+                255
+            } else {
+                0
+            },
+        ])
+    });
+    let outline = Outline::measure(&mask, Object::Selected).unwrap();
+    let kept = |feather: f32| {
+        // A strip across the bars is enough.
+        let mut strip = GrayImage::from_fn(7008, 1, |x, _| *mask.get_pixel(x, 2000));
+        outline.feather(&mut strip, feather, |x, y| (x, y + 2000.0));
+        let strip = strip.into_raw();
+        let share = |(index, bar): (usize, &u32)| {
+            let sum: u32 = strip[index * 1000..][..1000]
+                .iter()
+                .copied()
+                .map(u32::from)
+                .sum();
+            100.0 * sum as f32 / (255 * bar) as f32
+        };
+        bars.iter().enumerate().map(share).collect::<Vec<_>>()
+    };
+    let steps: Vec<Vec<f32>> = (10..=100)
+        .step_by(2)
+        .map(|step| kept(step as f32))
+        .collect();
+    for (index, bar) in bars.iter().enumerate() {
+        let gained = |pair: &[Vec<f32>]| (pair[1][index] - pair[0][index]).max(0.0);
+        let swings: f32 = steps.windows(2).map(gained).sum();
+        assert!(
+            swings < 15.0,
+            "bar {bar} gets {swings} % stronger on the way"
+        );
     }
 }
 
