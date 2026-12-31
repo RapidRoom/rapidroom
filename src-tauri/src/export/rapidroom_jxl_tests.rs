@@ -1,0 +1,199 @@
+use super::*;
+use crate::export::encode::encode_image_to_bytes;
+use crate::export::settings::{ExportSettings, render_output_precision};
+use crate::render::gpu::processor::RenderOutputPrecision;
+use image::{ImageBuffer, ImageDecoder};
+use std::io::Cursor;
+
+const WIDE: [OutputColorSpace; 4] = [
+    OutputColorSpace::DisplayP3,
+    OutputColorSpace::AdobeRgb,
+    OutputColorSpace::ProPhotoRgb,
+    OutputColorSpace::Rec2020,
+];
+
+fn settings(extra: serde_json::Value) -> ExportSettings {
+    let mut value = serde_json::json!({
+        "jpegQuality": 100, "keepMetadata": false, "stripGps": true,
+        "resize": null, "filenameTemplate": null, "watermark": null,
+    });
+    value
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    serde_json::from_value(value).unwrap()
+}
+
+/// Low bytes differ from high bytes almost everywhere, so an 8-bit step
+/// anywhere on the way shows.
+fn photo(alpha: bool) -> DynamicImage {
+    let value = |x: u32, y: u32, c: u32| ((x * 1009 + y * 3571 + c * 17011 + 77) % 65536) as u16;
+    if alpha {
+        DynamicImage::ImageRgba16(ImageBuffer::from_fn(37, 29, |x, y| {
+            image::Rgba([0, 1, 2, 3].map(|c| value(x, y, c)))
+        }))
+    } else {
+        DynamicImage::ImageRgb16(ImageBuffer::from_fn(37, 29, |x, y| {
+            image::Rgb([0, 1, 2].map(|c| value(x, y, c)))
+        }))
+    }
+}
+
+/// Smooth colours that every output space holds, for lossy files.
+fn gradient() -> DynamicImage {
+    DynamicImage::ImageRgb16(ImageBuffer::from_fn(96, 64, |x, y| {
+        image::Rgb([
+            (12000 + x * 300) as u16,
+            (15000 + y * 400) as u16,
+            (20000 + (x + y) * 150) as u16,
+        ])
+    }))
+}
+
+fn decode(bytes: &[u8]) -> (DynamicImage, Option<Vec<u8>>) {
+    let mut decoder = jxl_oxide::integration::JxlDecoder::new(Cursor::new(bytes)).unwrap();
+    let icc = decoder.icc_profile().unwrap();
+    (DynamicImage::from_decoder(decoder).unwrap(), icc)
+}
+
+fn header_bits(bytes: &[u8]) -> u32 {
+    let jxl = jxl_oxide::JxlImage::builder()
+        .read(Cursor::new(bytes))
+        .unwrap();
+    jxl.image_header().metadata.bit_depth.bits_per_sample()
+}
+
+fn encode(image: &DynamicImage, format: &str, settings: &ExportSettings) -> Vec<u8> {
+    encode_image_to_bytes(image, format, settings, None, None).unwrap()
+}
+
+#[test]
+fn lossless_16_bit_holds_the_pixels_of_a_16_bit_tiff() {
+    for space in [OutputColorSpace::Srgb].into_iter().chain(WIDE) {
+        let settings = settings(serde_json::json!({
+            "jxlBitDepth": 16, "tiffBitDepth": 16, "colorSpace": space,
+        }));
+        for alpha in [false, true] {
+            let image = photo(alpha);
+            let jxl = encode(&image, "jxl", &settings);
+            let tiff = image::load_from_memory(&encode(&image, "tiff", &settings)).unwrap();
+            let (decoded, icc) = decode(&jxl);
+            assert_eq!(header_bits(&jxl), 16, "{space:?} alpha {alpha}");
+            assert_eq!(
+                decoded.to_rgb16(),
+                tiff.to_rgb16(),
+                "{space:?} alpha {alpha}"
+            );
+            if alpha {
+                assert_eq!(decoded.to_rgba16(), image.to_rgba16(), "{space:?}");
+            }
+            if space != OutputColorSpace::Srgb {
+                assert_eq!(icc.as_deref(), Some(space.icc_profile()), "{space:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn lossy_16_bit_says_16_bits_and_keeps_the_colours() {
+    for space in [OutputColorSpace::Srgb].into_iter().chain(WIDE) {
+        let settings = settings(serde_json::json!({
+            "jxlBitDepth": 16, "jpegQuality": 95, "colorSpace": space,
+        }));
+        let image = gradient();
+        let jxl = encode(&image, "jxl", &settings);
+        assert_eq!(header_bits(&jxl), 16, "{space:?}");
+        let (decoded, _) = decode(&jxl);
+        assert!(matches!(decoded, DynamicImage::ImageRgb16(_)), "{space:?}");
+        let error: u64 = decoded
+            .to_rgb16()
+            .iter()
+            .zip(image.to_rgb16().iter())
+            .map(|(a, b)| u64::from(a.abs_diff(*b)))
+            .sum();
+        let mean = error / (96 * 64 * 3);
+        // Two 8-bit steps.
+        assert!(mean < 514, "{space:?}: mean error {mean} of 65535");
+    }
+}
+
+#[test]
+fn the_wide_gamut_encoder_matches_the_public_api_at_8_bits() {
+    let image = gradient().to_rgb8();
+    for space in WIDE {
+        let to_linear = space.linear_srgb_decoder();
+        let linear: Vec<f32> = image.pixels().flat_map(|p| to_linear(p.0)).collect();
+        for distance in [0.3f32, 2.0] {
+            let color = crate::export::encode::jxl_color_encoding(space);
+            let ours = encode_wide_gamut(
+                (96, 64),
+                &linear,
+                None,
+                distance,
+                color.clone(),
+                space.icc_profile(),
+                false,
+            )
+            .unwrap();
+            let public = LossyConfig::new(distance)
+                .encode_request(96, 64, PixelLayout::RgbLinearF32)
+                .with_color_encoding(color)
+                .with_metadata(&ImageMetadata::new().with_icc_profile(space.icc_profile()))
+                .encode(bytemuck::cast_slice(&linear))
+                .unwrap();
+            assert!(ours == public, "{space:?} at distance {distance}");
+        }
+    }
+}
+
+#[test]
+fn settings_without_the_choice_stay_8_bit() {
+    let old = settings(serde_json::json!({}));
+    assert_eq!(old.jxl_bit_depth, JxlBitDepth::Eight);
+    assert_eq!(header_bits(&encode(&photo(false), "jxl", &old)), 8);
+    assert_eq!(
+        render_output_precision("jxl", &old),
+        RenderOutputPrecision::EightBit
+    );
+    let sixteen = settings(serde_json::json!({ "jxlBitDepth": 16 }));
+    assert_eq!(
+        render_output_precision("jxl", &sixteen),
+        RenderOutputPrecision::SixteenBit
+    );
+    assert_eq!(
+        render_output_precision("png", &sixteen),
+        RenderOutputPrecision::EightBit
+    );
+}
+
+#[test]
+fn a_preset_and_the_command_line_carry_the_choice() {
+    use crate::app::launch_request::{LaunchRequest, parse_launch_args};
+    use crate::app::settings::default_export_presets;
+    use crate::export::export_recipes::preset_to_export_settings;
+
+    let mut preset = default_export_presets().remove(0);
+    let old = preset_to_export_settings(&preset).unwrap();
+    assert_eq!(old.jxl_bit_depth, JxlBitDepth::Eight);
+    preset.jxl_bit_depth = Some(16);
+    let new = preset_to_export_settings(&preset).unwrap();
+    assert_eq!(new.jxl_bit_depth, JxlBitDepth::Sixteen);
+
+    let parse = |depth: &str| {
+        let args = [
+            "export",
+            "in.dng",
+            "--output",
+            "out",
+            "--jxl-bit-depth",
+            depth,
+        ];
+        parse_launch_args(&args.map(String::from))
+    };
+    assert!(matches!(
+        parse("16"),
+        LaunchRequest::HeadlessExport(session)
+            if session.jxl_bit_depth == Some(JxlBitDepth::Sixteen)
+    ));
+    assert!(matches!(parse("12"), LaunchRequest::InvalidHeadless(_)));
+}

@@ -127,6 +127,7 @@ export function useExternalEditSession(
       filenameTemplate: null,
       jpegQuality: session.jpegQuality,
       tiffBitDepth: 16,
+      jxlBitDepth: 8,
       colorSpace: ExportColorSpace.Srgb,
       hdr: false,
       hdrHeadroom: DEFAULT_HDR_HEADROOM,

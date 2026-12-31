@@ -434,6 +434,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "JPEG XL-Bittiefe"
+    },
     "gpuLimit": {
       "cancel": "Abbrechen",
       "continue": "Trotzdem exportieren",

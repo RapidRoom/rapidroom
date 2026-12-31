@@ -15,6 +15,7 @@ import {
   OutputSharpening,
   sanitizeFilenameTemplate,
   TiffBitDepth,
+  JxlBitDepth,
 } from '../types/export';
 import { AppSettings } from '../types/settings';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -58,6 +59,7 @@ export function useExportSettings(settings?: AppSettings | null) {
   const [fileFormat, setFileFormat] = useState('jpeg');
   const [jpegQuality, setJpegQuality] = useState(90);
   const [tiffBitDepth, setTiffBitDepth] = useState<TiffBitDepth>(16);
+  const [jxlBitDepth, setJxlBitDepth] = useState<JxlBitDepth>(8);
   const [colorSpace, setColorSpace] = useState<ExportColorSpace>(ExportColorSpace.Srgb);
   const [hdr, setHdr] = useState(false);
   const [hdrHeadroom, setHdrHeadroom] = useState(DEFAULT_HDR_HEADROOM);
@@ -96,6 +98,7 @@ export function useExportSettings(settings?: AppSettings | null) {
     setFileFormat(preset.fileFormat);
     setJpegQuality(preset.jpegQuality);
     setTiffBitDepth(preset.tiffBitDepth ?? 16);
+    setJxlBitDepth(preset.jxlBitDepth ?? 8);
     const savedDpi = preset.dpi;
     setDpi(
       typeof savedDpi === 'number' && Number.isInteger(savedDpi) && savedDpi > 0 && savedDpi <= MAX_EXPORT_DPI
@@ -142,6 +145,7 @@ export function useExportSettings(settings?: AppSettings | null) {
       fileFormat,
       jpegQuality,
       tiffBitDepth,
+      jxlBitDepth,
       colorSpace,
       hdr,
       hdrHeadroom,
@@ -180,6 +184,7 @@ export function useExportSettings(settings?: AppSettings | null) {
       fileFormat,
       jpegQuality,
       tiffBitDepth,
+      jxlBitDepth,
       colorSpace,
       hdr,
       hdrHeadroom,
@@ -240,6 +245,8 @@ export function useExportSettings(settings?: AppSettings | null) {
     setJpegQuality,
     tiffBitDepth,
     setTiffBitDepth,
+    jxlBitDepth,
+    setJxlBitDepth,
     colorSpace,
     setColorSpace,
     hdr,

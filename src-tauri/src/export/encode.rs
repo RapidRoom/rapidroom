@@ -1,4 +1,5 @@
 use crate::export::gain_map;
+use crate::export::rapidroom_jxl::JxlBitDepth;
 use crate::export::settings::{ExportSettings, HdrOutput, TiffBitDepth};
 use crate::metadata::export_privacy::ExportMetadataPrivacy;
 use crate::metadata::tiff_metadata::{TiffSamples, encode_tiff_with_metadata};
@@ -158,7 +159,7 @@ pub fn mime_type_for_extension(extension: &str) -> &'static str {
     }
 }
 
-fn jxl_color_encoding(space: OutputColorSpace) -> ColorEncoding {
+pub(super) fn jxl_color_encoding(space: OutputColorSpace) -> ColorEncoding {
     let rgb = space.rgb();
     let xy = |point: glam::DVec2| CIExy {
         x: point.x,
@@ -250,6 +251,14 @@ pub fn encode_image_to_bytes(
     match output_format.to_lowercase().as_str() {
         "jxl" if export_settings.hdr_output(output_format) == Some(HdrOutput::Pq) => {
             return encode_hdr_jxl(image, jpeg_quality);
+        }
+        "jxl" if export_settings.jxl_bit_depth == JxlBitDepth::Sixteen => {
+            return crate::export::rapidroom_jxl::encode_16_bit(
+                image,
+                jpeg_quality,
+                color_space,
+                jxl_color_encoding(color_space),
+            );
         }
         "jxl" => {
             let (width, height) = image.dimensions();

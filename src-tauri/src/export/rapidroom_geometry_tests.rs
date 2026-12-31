@@ -7,6 +7,7 @@ fn resize_only_settings(mode: ResizeMode, value: u32) -> ExportSettings {
         dpi: None,
         jpeg_quality: 90,
         tiff_bit_depth: TiffBitDepth::Sixteen,
+        jxl_bit_depth: Default::default(),
         color_space: OutputColorSpace::Srgb,
         hdr: false,
         hdr_headroom: 1.0,

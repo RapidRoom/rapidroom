@@ -410,6 +410,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "JPEG XL 位深"
+    },
     "gpuLimit": {
       "cancel": "取消",
       "continue": "仍然导出",

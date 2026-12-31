@@ -26,6 +26,7 @@ import {
   FileFormats,
   MAX_EXPORT_DPI,
   TiffBitDepth,
+  JxlBitDepth,
   COLOR_SPACE_FILE_FORMATS,
   DEFAULT_HDR_HEADROOM,
   HDR_FILE_FORMATS,
@@ -180,6 +181,8 @@ export default function ExportPanel({
     setJpegQuality,
     tiffBitDepth,
     setTiffBitDepth,
+    jxlBitDepth,
+    setJxlBitDepth,
     colorSpace,
     setColorSpace,
     hdr,
@@ -405,6 +408,7 @@ export default function ExportPanel({
       filenameTemplate,
       jpegQuality,
       tiffBitDepth,
+      jxlBitDepth,
       colorSpace,
       hdr,
       hdrHeadroom,
@@ -458,6 +462,7 @@ export default function ExportPanel({
     fileFormat,
     jpegQuality,
     tiffBitDepth,
+    jxlBitDepth,
     dpi,
     colorSpace,
     hdr,
@@ -595,6 +600,7 @@ export default function ExportPanel({
       filenameTemplate,
       jpegQuality,
       tiffBitDepth,
+      jxlBitDepth,
       colorSpace,
       hdr,
       hdrHeadroom,
@@ -884,6 +890,21 @@ export default function ExportPanel({
                       options={tiffBitDepthOptions}
                       value={String(tiffBitDepth)}
                       onChange={(value) => setTiffBitDepth(Number(value) as TiffBitDepth)}
+                      disabled={isExporting}
+                      className="w-full"
+                    />
+                  </div>
+                )}
+                {/* HDR JXL is made from float pixels, so there is no depth to choose. */}
+                {fileFormat === FileFormats.Jxl && !hdr && (
+                  <div className={isExporting ? 'opacity-50 pointer-events-none' : ''}>
+                    <Text variant={TextVariants.label} className="mb-1">
+                      {t('export.file.jxlBitDepth')}
+                    </Text>
+                    <Dropdown
+                      options={tiffBitDepthOptions}
+                      value={String(jxlBitDepth)}
+                      onChange={(value) => setJxlBitDepth(Number(value) as JxlBitDepth)}
                       disabled={isExporting}
                       className="w-full"
                     />

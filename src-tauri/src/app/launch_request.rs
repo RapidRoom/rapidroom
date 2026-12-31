@@ -1,5 +1,6 @@
 use crate::app::state::AppState;
 use crate::decode::formats::is_supported_media_file;
+use crate::export::rapidroom_jxl::JxlBitDepth;
 use crate::export::settings::{ConflictAction, OriginalExportOptions, TiffBitDepth};
 use crate::render::color_space::OutputColorSpace;
 use serde::{Deserialize, Serialize};
@@ -33,6 +34,7 @@ pub struct HeadlessExportSession {
     pub format: Option<String>,
     pub quality: Option<u8>,
     pub tiff_bit_depth: Option<TiffBitDepth>,
+    pub jxl_bit_depth: Option<JxlBitDepth>,
     pub color_space: Option<OutputColorSpace>,
     pub hdr: Option<bool>,
     pub hdr_headroom: Option<f32>,
@@ -141,6 +143,7 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
         let mut format: Option<String> = None;
         let mut quality: Option<u8> = None;
         let mut tiff_bit_depth: Option<TiffBitDepth> = None;
+        let mut jxl_bit_depth: Option<JxlBitDepth> = None;
         let mut color_space: Option<OutputColorSpace> = None;
         let mut hdr: Option<bool> = None;
         let mut hdr_headroom: Option<f32> = None;
@@ -196,6 +199,24 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
                         ));
                     };
                     tiff_bit_depth = Some(value);
+                }
+                "--jxl-bit-depth" => {
+                    let Some(value) = iter.next() else {
+                        return LaunchRequest::InvalidHeadless(
+                            "Missing value for --jxl-bit-depth; expected 8 or 16.".to_string(),
+                        );
+                    };
+                    let Some(value) = value
+                        .parse::<u8>()
+                        .ok()
+                        .and_then(|bits| JxlBitDepth::try_from(bits).ok())
+                    else {
+                        return LaunchRequest::InvalidHeadless(format!(
+                            "Invalid JPEG XL bit depth '{}'; expected 8 or 16.",
+                            value
+                        ));
+                    };
+                    jxl_bit_depth = Some(value);
                 }
                 "--keep-metadata" => keep_metadata = Some(true),
                 "--preset" => {
@@ -312,6 +333,7 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
             format,
             quality,
             tiff_bit_depth,
+            jxl_bit_depth,
             color_space,
             hdr,
             hdr_headroom,

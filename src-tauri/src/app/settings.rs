@@ -448,6 +448,8 @@ pub struct ExportPreset {
     pub subfolder: Option<String>,
     #[serde(default)]
     pub tiff_bit_depth: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jxl_bit_depth: Option<u8>,
     #[serde(default)]
     pub color_space: Option<OutputColorSpace>,
     #[serde(default)]
@@ -511,6 +513,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             destination_type: Some("customFolder".to_string()),
             subfolder: Some("".to_string()),
             tiff_bit_depth: Some(16),
+            jxl_bit_depth: None,
             color_space: Some(OutputColorSpace::Srgb),
             hdr: Some(false),
             hdr_headroom: None,
@@ -564,6 +567,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             destination_type: Some("customFolder".to_string()),
             subfolder: Some("".to_string()),
             tiff_bit_depth: Some(16),
+            jxl_bit_depth: None,
             color_space: Some(OutputColorSpace::Srgb),
             hdr: Some(false),
             hdr_headroom: None,

@@ -25,6 +25,7 @@ With export:
   --format FMT               jpeg, png, webp, avif, tiff, jxl or cube
   --quality 1-100            image quality (default 90)
   --tiff-bit-depth 8|16      TIFF depth (default 16)
+  --jxl-bit-depth 8|16       JXL depth (default 8)
   --color-space NAME         srgb, display-p3, adobe-rgb, prophoto-rgb, rec2020
   --hdr                      HDR JPEG (gain map) or JXL
   --hdr-headroom 1-4         HDR stops above white (default 2)

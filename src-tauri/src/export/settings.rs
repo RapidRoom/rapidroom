@@ -1,4 +1,5 @@
 use crate::app::settings::AppSettings;
+use crate::export::rapidroom_jxl::JxlBitDepth;
 use crate::render::color_space::OutputColorSpace;
 use crate::render::gpu::processor::RenderOutputPrecision;
 use crate::render::hdr::Headroom;
@@ -100,6 +101,8 @@ pub struct ExportSettings {
     pub jpeg_quality: u8,
     #[serde(default)]
     pub tiff_bit_depth: TiffBitDepth,
+    #[serde(default)]
+    pub jxl_bit_depth: JxlBitDepth,
     #[serde(default)]
     pub color_space: OutputColorSpace,
     #[serde(default)]
@@ -330,6 +333,8 @@ pub fn render_output_precision(
     } else if export_settings.print_profile.is_some()
         || (matches!(output_format.to_lowercase().as_str(), "tif" | "tiff")
             && export_settings.tiff_bit_depth == TiffBitDepth::Sixteen)
+        || (output_format.eq_ignore_ascii_case("jxl")
+            && export_settings.jxl_bit_depth == JxlBitDepth::Sixteen)
     {
         RenderOutputPrecision::SixteenBit
     } else {

@@ -456,6 +456,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "Глибина кольору JPEG XL"
+    },
     "gpuLimit": {
       "cancel": "Скасувати",
       "continue": "Усе одно експортувати",

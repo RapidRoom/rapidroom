@@ -480,6 +480,7 @@
       }
     },
     "file": {
+      "jxlBitDepth": "Độ sâu bit JPEG XL",
       "tiffBitDepth16": "16 bit",
       "tiffBitDepth8": "8 bit"
     }
