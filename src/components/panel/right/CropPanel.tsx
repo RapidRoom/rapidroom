@@ -797,14 +797,16 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
                                           const newLines = adjustments.guidedPerspective!.lines.filter(
                                             (guide) => guide.id !== line.id,
                                           );
-                                          setAdjustments((prev) => ({
-                                            ...prev,
-                                            guidedPerspective: {
+                                          setAdjustments((prev) => {
+                                            const guided = {
                                               ...prev.guidedPerspective,
                                               lines: newLines,
                                               enabled: newLines.length >= 2,
-                                            },
-                                          }));
+                                            };
+                                            // The strength belongs to these guides: new ones start at full.
+                                            if (newLines.length === 0) delete guided.strength;
+                                            return { ...prev, guidedPerspective: guided };
+                                          });
                                         }}
                                       >
                                         <Trash2 size={16} />
@@ -817,6 +819,7 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
 
                             {canLean(adjustments.guidedPerspective) && (
                               <Slider
+                                resetKey="guidedPerspective.strength"
                                 label={t('editor.guided.strength')}
                                 step={1}
                                 value={adjustments.guidedPerspective?.strength ?? 100}

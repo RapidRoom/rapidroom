@@ -3864,7 +3864,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 819,
+      "line": 821,
       "valueExpression": "adjustments.guidedPerspective?.strength ?? 100",
       "changeExpression": "(e) =>\n                                  setAdjustments((prev) => ({\n                                    ...prev,\n                                    guidedPerspective: { ...prev.guidedPerspective, strength: Number(e.target.value) },\n                                  }))",
       "labelExpression": "t('editor.guided.strength')",
@@ -3875,7 +3875,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 842,
+      "line": 845,
       "valueExpression": "adjustments.transformDistortion || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformDistortion: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.amount')",
@@ -3886,7 +3886,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 865,
+      "line": 868,
       "valueExpression": "adjustments.transformVertical || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformVertical: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.vertical')",
@@ -3897,7 +3897,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 880,
+      "line": 883,
       "valueExpression": "adjustments.transformHorizontal || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformHorizontal: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.horizontal')",
@@ -3908,7 +3908,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 903,
+      "line": 906,
       "valueExpression": "adjustments.transformRotate || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformRotate: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.rotate')",
@@ -3919,7 +3919,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 918,
+      "line": 921,
       "valueExpression": "adjustments.transformAspect || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformAspect: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.aspect')",
@@ -3930,7 +3930,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 933,
+      "line": 936,
       "valueExpression": "adjustments.transformScale || 100",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformScale: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.scale')",
@@ -3941,7 +3941,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 956,
+      "line": 959,
       "valueExpression": "adjustments.transformXOffset || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformXOffset: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.xAxis')",
@@ -3952,7 +3952,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 971,
+      "line": 974,
       "valueExpression": "adjustments.transformYOffset || 0",
       "changeExpression": "(e) =>\n                                setAdjustments((prev) => ({\n                                  ...prev,\n                                  transformYOffset: Number(e.target.value),\n                                }))",
       "labelExpression": "t('modals.transform.yAxis')",
@@ -3963,7 +3963,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 1129,
+      "line": 1132,
       "valueExpression": "adjustments.lensDistortionAmount ?? 100",
       "changeExpression": "(e) =>\n                                      setAdjustments((prev) => ({\n                                        ...prev,\n                                        lensDistortionAmount: Number(e.target.value),\n                                      }))",
       "labelExpression": "t('modals.lensCorrection.amount')",
@@ -3974,7 +3974,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 1173,
+      "line": 1176,
       "valueExpression": "adjustments.lensTcaAmount ?? 100",
       "changeExpression": "(e) =>\n                                      setAdjustments((prev) => ({\n                                        ...prev,\n                                        lensTcaAmount: Number(e.target.value),\n                                      }))",
       "labelExpression": "t('modals.lensCorrection.amount')",
@@ -3985,7 +3985,7 @@
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
-      "line": 1217,
+      "line": 1220,
       "valueExpression": "adjustments.lensVignetteAmount ?? 100",
       "changeExpression": "(e) =>\n                                      setAdjustments((prev) => ({\n                                        ...prev,\n                                        lensVignetteAmount: Number(e.target.value),\n                                      }))",
       "labelExpression": "t('modals.lensCorrection.amount')",

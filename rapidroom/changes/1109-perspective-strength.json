@@ -11,5 +11,5 @@
   "rendering_change": false,
   "rapidroom_only": true,
   "highlight": "Perspective Strength: keep a natural lean in tall buildings (Crop > Guided Perspective).",
-  "notes": "One slider, 0 to 100, for how far Guided Perspective makes converging guides parallel; rotation and level guides stay. 100 and older edits render as before. It appears once two guides of one direction are drawn."
+  "notes": "One slider, 0 to 100, for how far Guided Perspective makes converging guides parallel; rotation and level guides stay. 100 and older edits render as before. It appears once two guides of one direction are drawn. 2.9 shows an edit that uses it at 100 and drops the value when it saves."
 }

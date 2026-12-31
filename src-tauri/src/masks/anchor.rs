@@ -88,10 +88,15 @@ fn frozen(source: &Value, no_zoom_out: bool) -> Value {
         .filter(|guided| guided["enabled"].as_bool() == Some(true));
     out.insert(
         "guidedPerspective".into(),
-        guided.map_or(
-            Value::Null,
-            |guided| json!({ "enabled": true, "lines": guided["lines"].clone() }),
-        ),
+        guided.map_or(Value::Null, |guided| {
+            let mut kept = json!({ "enabled": true, "lines": guided["lines"].clone() });
+            let strength = guided["strength"].as_f64();
+            // Only below 100 %, so the anchors of older edits stay byte for byte.
+            if strength.is_some_and(|percent| percent < 100.0) {
+                kept["strength"] = json!(strength);
+            }
+            kept
+        }),
     );
     let mut out = Value::Object(out);
     if corrects_distortion(&out) {
