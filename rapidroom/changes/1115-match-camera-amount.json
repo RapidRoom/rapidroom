@@ -11,5 +11,5 @@
   "rendering_change": false,
   "rapidroom_only": true,
   "highlight": "Match Camera has an amount: keep part of the camera JPEG's look instead of all or nothing.",
-  "notes": "A slider from 0 to 100 under Match Camera. 100 and older edits render as before; 0 looks like Match Camera off."
+  "notes": "A slider from 0 to 100 under Match Camera. 100 and older edits render as before; 0 looks like Match Camera off. A saved preset from before brings 100 with Match Camera. 2.9 shows such an edit at 100."
 }

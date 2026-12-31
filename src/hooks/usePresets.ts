@@ -299,7 +299,7 @@ export function usePresets(currentAdjustments: Adjustments) {
     for (const key of ['baselineExposure', 'cameraExposureCompensation', 'cameraMatch', 'cameraMatchAmount'] as const) {
       const value = existingPreset.adjustments[key];
       if (value === undefined) delete newAdjustments[key];
-      else newAdjustments[key] = value;
+      else Object.assign(newAdjustments, { [key]: value });
     }
 
     if (!includeMasks) {

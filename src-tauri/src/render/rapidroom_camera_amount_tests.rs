@@ -99,3 +99,25 @@ fn thumbnails_blend_the_two_renderings() {
     let blended = blend_images(flat(0.2), flat(1.0), 0.25).to_rgb32f();
     assert!(blended.iter().all(|value| (value - 0.4).abs() < 1e-6));
 }
+
+#[test]
+fn a_raw_with_only_the_amount_changed_counts_as_edited() {
+    crate::adjustments::develop_defaults::with_factory_settings(|| {
+        let raw = std::path::Path::new("/photos/never-read.ARW");
+        let edited = |amount: Option<u32>| {
+            let mut adjustments = default_adjustments(raw);
+            assert_eq!(adjustments[CAMERA_MATCH_KEY], true);
+            match amount {
+                Some(amount) => adjustments[CAMERA_MATCH_AMOUNT_KEY] = amount.into(),
+                None => {
+                    let map = adjustments.as_object_mut().unwrap();
+                    map.remove(CAMERA_MATCH_AMOUNT_KEY);
+                }
+            }
+            crate::metadata::sidecar::is_image_edited(&adjustments, raw, true, None)
+        };
+        assert!(edited(Some(40)));
+        assert!(!edited(Some(100)));
+        assert!(!edited(None));
+    });
+}
