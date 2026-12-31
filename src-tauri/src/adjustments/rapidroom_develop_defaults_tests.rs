@@ -258,3 +258,19 @@ fn camera_is_only_read_when_there_are_camera_rules() {
     let (overlay, _) = build(&settings, &presets).pick(true, || panic!("camera read"));
     assert!(overlay.is_some());
 }
+
+#[test]
+fn a_default_preset_without_a_camera_profile_keeps_the_embedded_preview() {
+    let settings = DevelopDefaultsSettings {
+        preset_id: Some("p".to_string()),
+        ..Default::default()
+    };
+    let keeps = |profile: Value| {
+        let preset = json!({ "toneMapper": "agx", "cameraMatch": false, "cameraProfile": profile });
+        with_preset_settings(&settings, &preset, || {
+            keeps_embedded_preview(Path::new("/photos/never-read.ARW"))
+        })
+    };
+    assert!(keeps(Value::Null));
+    assert!(!keeps(json!({ "name": "Standard" })));
+}

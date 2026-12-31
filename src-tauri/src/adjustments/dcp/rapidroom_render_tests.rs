@@ -326,3 +326,80 @@ fn extreme_colours_stay_in_range() {
         );
     }
 }
+
+/// `apply_white_balance` in shader.wgsl. It keeps the brightness of what was grey as shot.
+fn shader_white_balance(chosen: WhiteBalance, colour: Vec3, keep_brightness: bool) -> Vec3 {
+    let to_lms = rgb_to_lms();
+    let gains = Vec3::from_array(adaptation_log_gains(AS_SHOT, chosen).map(f32::exp));
+    let shift = |c: Vec3| to_lms.inverse() * (gains * (to_lms * c));
+    let luma = Vec3::new(0.2627, 0.678, 0.0593).dot(shift(Vec3::ONE));
+    shift(colour) / if keep_brightness { luma } else { 1.0 }
+}
+
+/// A photo set to another light looks like the same raw had the camera measured that light.
+#[test]
+fn a_chosen_light_is_the_light_the_camera_could_have_measured() {
+    use crate::render::color_space::chromaticity_to_xyz;
+    const CAMERA: [f32; 9] = [0.7, -0.1, -0.1, -0.4, 1.2, 0.2, -0.05, 0.2, 0.6];
+    const AS_SHOT_NEUTRAL: [f64; 3] = [0.5, 1.0, 0.6];
+    let warm = glam::DMat3::from_cols_array(&[0.9, -0.3, -0.1, -0.4, 1.2, 0.2, 0.0, 0.1, 0.6]);
+    let cold = glam::DMat3::from_cols_array(&[0.8, -0.2, -0.1, -0.5, 1.3, 0.2, 0.0, 0.2, 0.7]);
+    let response = |light: WhiteBalance| {
+        let share = ((1.0 / light.temperature - 1.0 / 6504.0) / (1.0 / 2856.0 - 1.0 / 6504.0))
+            .clamp(0.0, 1.0);
+        let matrix = (warm * share + cold * (1.0 - share)).transpose();
+        let at = |tint| matrix * chromaticity_to_xyz(WhiteBalance { tint, ..light }.to_xy().into());
+        at(light.tint).max(at(0.0) * 0.25)
+    };
+    let columns = camera_to_working(&CAMERA, &AS_SHOT_NEUTRAL.map(|c| c as f32)).unwrap();
+    let working = glam::Mat3::from_cols_array_2d(&[columns[0], columns[1], columns[2]]);
+    let profile = profile();
+    let mut missed = 0.0_f32;
+    for (temperature, tint) in [
+        (5200.0, 8.0),
+        (3600.0, 0.0),
+        (2800.0, 0.0),
+        (2800.0, 50.0),
+        (2000.0, 0.0),
+        (2000.0, 50.0),
+        (4500.0, 150.0),
+        (6500.0, -150.0),
+        (20000.0, -50.0),
+    ] {
+        let chosen = WhiteBalance { temperature, tint };
+        let neutral =
+            glam::DVec3::from_array(AS_SHOT_NEUTRAL) * response(chosen) / response(AS_SHOT);
+        // Any matrix does that turns this light's neutral into white.
+        let measured = glam::Mat3::from_diagonal((neutral.max_element() / neutral).as_vec3());
+        let measured_light = RawLight {
+            camera_to_working: measured.transpose().to_cols_array_2d(),
+            as_shot: chosen,
+            chosen,
+        };
+        let set = ProfileRenderer::new(&profile, &light(chosen), 0.0).unwrap();
+        let shot = ProfileRenderer::new(&profile, &measured_light, 0.0).unwrap();
+        for camera in [
+            [0.09, 0.18, 0.11],
+            [0.2, 0.15, 0.05],
+            [0.05, 0.2, 0.2],
+            [0.01, 0.02, 0.012],
+        ] {
+            let camera = Vec3::from_array(camera);
+            let as_shot = working * camera;
+            let expected = shot.apply((measured * camera).to_array());
+            let shown = |keep| {
+                let balanced = shader_white_balance(chosen, as_shot, keep);
+                set.apply(balanced.to_array())
+            };
+            let actual = shown(true);
+            assert!(
+                (0..3).all(|i| (actual[i] - expected[i]).abs() < 2e-3),
+                "{temperature} K, {tint}: {actual:?} instead of {expected:?}"
+            );
+            let wrong = shown(false);
+            missed = (0..3).fold(missed, |m, i| m.max((wrong[i] - expected[i]).abs()));
+        }
+    }
+    // The check itself can tell the two apart.
+    assert!(missed > 0.05, "{missed}");
+}
