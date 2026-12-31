@@ -59,7 +59,8 @@ export function showTransferSummary(summary: TransferSummary, operation: 'copy' 
     failed: summary.failed,
   };
   const message = operation === 'copy' ? i18n.t('fileTransfers.copy', counts) : i18n.t('fileTransfers.import', counts);
-  const text = [message, ...(summary.failed ? summary.errors.slice(0, 3) : []), staysLine].filter(Boolean).join('\n');
+  const lines = [message, ...(summary.failed ? summary.errors.slice(0, 3) : []), staysLine].filter(Boolean).join('\n');
+  const text = staysLine ? createElement('div', { className: 'whitespace-pre-line' }, lines) : lines;
   if (summary.failed) toast.error(text, { autoClose: false });
   // Whoever formats the card next has to see that a folder on it was not read.
   else if (stays?.unreadable.length) toast.warning(text, { autoClose: false });
