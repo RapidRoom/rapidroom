@@ -1,0 +1,13 @@
+{
+  "id": "guided-filter-smaller-mask",
+  "title": "Snap a mask that is smaller than its photo to dark objects correctly",
+  "category": "fix",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The brightness edge filter clipped its coefficients when it enlarged them, which blurs edges of objects darker than their background. Nothing in the app hands it a mask of another size today, so no photo looks different; the fix keeps the next use from running into it."
+}
