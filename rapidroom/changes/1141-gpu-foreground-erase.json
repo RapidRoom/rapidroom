@@ -1,0 +1,16 @@
+{
+  "id": "1141-gpu-foreground-erase",
+  "title": "Foreground masks and Fast erase use the graphics card on Linux",
+  "category": "performance",
+  "landed": "2026-12-30",
+  "authors": ["elhigu", "yojen7"],
+  "source": "elhigu/RapidRAW",
+  "commits": [
+    "https://github.com/elhigu/RapidRAW/commit/c080ed1ce59cd119dfc6f77bceb5587ff1d523e0",
+    "https://github.com/elhigu/RapidRAW/commit/2b10b47ddf37d17d3780e41e5eb628882fd78744"
+  ],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "TBD"
+}

@@ -168,6 +168,12 @@ const NORMAL_SHA256: &str = "d4988433cfffb7ee2f5a4c75a7ffc59ad61035c0c1e06c380d3
 
 type Shared<T> = Arc<Mutex<T>>;
 
+/// Free memory a model must find before it goes to the graphics card on Linux: what it took at its
+/// peak on an Intel Arc 140V, and about 1 GB for the rest of the app.
+const FOREGROUND_GPU_MEMORY: u64 = 7 << 30;
+
+const LAMA_GPU_MEMORY: u64 = 4 << 30;
+
 static GPU_FAILED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 const EFFECT_MAP_IDLE: Duration = Duration::from_secs(30);
@@ -501,13 +507,22 @@ impl AiModels {
             && !gpu_failed(&self.models_dir.join(BIREFNET_FP16_FILENAME))
     }
 
+    /// The full precision model, rewritten by `onnx_rewrite` when it is loaded (#1141).
+    fn foreground_on_webgpu(&self) -> bool {
+        cfg!(target_os = "linux")
+            && self.use_gpu
+            && self.birefnet.lock().unwrap().is_none()
+            && crate::rapidroom::runtime::memory_for_gpu_model(FOREGROUND_GPU_MEMORY)
+    }
+
     pub fn birefnet(&self) -> Result<Shared<ModelSession>> {
         let filename = if self.gpu_inference() {
             BIREFNET_FP16_FILENAME
         } else {
             BIREFNET_FP32_FILENAME
         };
-        self.session(&self.birefnet, filename, half_precision_gpu())
+        let gpu = half_precision_gpu() || self.foreground_on_webgpu();
+        self.session(&self.birefnet, filename, gpu)
     }
 
     pub fn esam3_image_encoder(&self) -> Result<Shared<ModelSession>> {
@@ -1012,9 +1027,14 @@ fn webgpu_half_precision(app_handle: &tauri::AppHandle) -> bool {
         )
 }
 
-fn inpainting_gpu() -> Option<GpuProvider> {
+fn inpainting_gpu(models_dir: &Path) -> Option<GpuProvider> {
     if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         Some(GpuProvider::WebGpu)
+    } else if cfg!(target_os = "linux") {
+        (gpu_provider_available()
+            && !gpu_failed(&models_dir.join(LAMA_FP32_FILENAME))
+            && crate::rapidroom::runtime::memory_for_gpu_model(LAMA_GPU_MEMORY))
+        .then_some(GpuProvider::Default)
     } else {
         half_precision_gpu().then_some(GpuProvider::Default)
     }
@@ -1889,16 +1909,25 @@ async fn lama_session(
         return Ok(session);
     }
     let models_dir = get_models_dir(app_handle)?;
-    let gpu = inpainting_gpu().filter(|_| gpu_acceleration_enabled(app_handle));
-    let (asset, kind) = if gpu.is_some() {
-        (&LAMA_FP32_ASSET, SessionKind::Persistent)
-    } else {
-        (&LAMA_ASSET, SessionKind::OneShot)
-    };
+    let mut gpu = gpu_acceleration_enabled(app_handle)
+        .then(|| inpainting_gpu(&models_dir))
+        .flatten();
+    let downloading = ai_init_lock.lock().await;
+    if cfg!(target_os = "linux")
+        && gpu.is_some()
+        && let Err(e) = download_and_verify_model(app_handle, &models_dir, &LAMA_FP32_ASSET).await
     {
-        let _guard = ai_init_lock.lock().await;
-        download_and_verify_model(app_handle, &models_dir, asset).await?;
+        // Without a connection, the model of the CPU may already be there.
+        log::warn!("The erase model for the GPU is missing, using the CPU: {e}");
+        gpu = None;
     }
+    let (asset, kind) = match gpu {
+        Some(_) if cfg!(target_os = "linux") => (&LAMA_FP32_ASSET, SessionKind::OneShot),
+        Some(_) => (&LAMA_FP32_ASSET, SessionKind::Persistent),
+        None => (&LAMA_ASSET, SessionKind::OneShot),
+    };
+    download_and_verify_model(app_handle, &models_dir, asset).await?;
+    drop(downloading);
     build_session_with_dims(&models_dir.join(asset.filename), kind, gpu, None, &[])
 }
 

@@ -38,6 +38,25 @@ pub(crate) fn hardware_vulkan_adapter() -> bool {
         .any(|adapter| adapter.get_info().device_type != wgpu::DeviceType::Cpu)
 }
 
+/// Whether a model that needs this much on the graphics card may go there now. Integrated graphics
+/// use the computer's own memory, so a large model could push an open photo out of it (#1141).
+pub(crate) fn memory_for_gpu_model(bytes: u64) -> bool {
+    let mut system = match sysinfo::System::new() {
+        Ok(system) => system,
+        Err(_) => return false,
+    };
+    system.refresh_memory();
+    let free = system.available_memory();
+    if free < bytes {
+        log::info!(
+            "An AI model stays on the CPU: it needs {} MB for the GPU, {} MB are free",
+            bytes >> 20,
+            free >> 20
+        );
+    }
+    free >= bytes
+}
+
 /// Puts a session on ONNX Runtime's own CPU provider. Naming its device is the only way: `ort`'s
 /// `CPU` provider just sets the memory arena, and a session with no provider moves to OpenVINO's
 /// CPU device once a denoise has registered that plugin (#858).

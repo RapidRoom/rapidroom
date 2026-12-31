@@ -5,6 +5,9 @@
 //! - Its exported deformable convolutions gather the four neighbours of every sampling point with
 //!   `GatherND`, lay the samples out as an image k times larger and run a stride-k `Conv` over it.
 //!   The same is a bilinear `GridSample` times the modulation and a `MatMul` with the weights.
+//!
+//! RapidRoom's addition: the sampling points ("taps") are done in groups that need at most
+//! [`GROUP_BYTES`] per buffer. All 49 taps of the largest layer at once are three buffers of 784 MB.
 use super::*;
 
 const VALUE_INFO_TYPE: u32 = 2;
@@ -15,6 +18,9 @@ const ATTRIBUTE_T: u32 = 5;
 const ATTRIBUTE_TYPE_TENSOR: i64 = 4;
 const TENSOR_INT64_DATA: u32 = 7;
 const INT64: u64 = 7;
+/// The WebGPU plugin reuses a buffer of this size at once; larger ones pile up until it has sent
+/// its work to the GPU.
+pub(super) const GROUP_BYTES: u64 = 128 << 20;
 
 impl Node {
     fn int(&self, name: &str) -> Result<Option<i64>> {
@@ -321,8 +327,8 @@ fn gather_index<'a>(
 fn deformable_conv_as_grid_sample(
     graph: &Graph,
     conv: &Node,
-    opset: i64,
-    reshaped: &mut Vec<(usize, Vec<i64>)>,
+    (opset, group_bytes): (i64, u64),
+    regrouped: &mut Vec<Regrouped>,
 ) -> Result<Option<Vec<Node>>> {
     let Some(spread) = graph
         .node(input(conv, 0), "Reshape")
@@ -485,14 +491,7 @@ fn deformable_conv_as_grid_sample(
     let mode = if opset >= 20 { "linear" } else { "bilinear" };
     let n = |suffix: &str| format!("{}_{}", conv.outputs[0], suffix);
     let hw = h * w;
-    let mut output = op(
-        &n("output"),
-        "Reshape",
-        &[&n("product"), &n("output_shape")],
-        &[],
-    );
-    output.outputs = conv.outputs.clone();
-    let nodes = vec![
+    let mut nodes = vec![
         int64_constant(&n("positions_shape"), &[k, 2, hw]),
         op(
             &n("positions"),
@@ -524,16 +523,6 @@ fn deformable_conv_as_grid_sample(
             &[&n("transposed"), &n("grid_shape")],
             &[],
         ),
-        op(
-            &n("samples"),
-            "GridSample",
-            &[input(padding, 0), &n("grid")],
-            &[
-                string_attribute("mode", mode),
-                string_attribute("padding_mode", "zeros"),
-                int_attribute("align_corners", 1),
-            ],
-        ),
         int64_constant(&n("modulator_shape"), &[1, 1, k, hw]),
         op(
             &n("modulator"),
@@ -541,25 +530,138 @@ fn deformable_conv_as_grid_sample(
             &[input(modulator, 0), &n("modulator_shape")],
             &[],
         ),
-        op(
-            &n("modulated"),
-            "Mul",
-            &[&n("samples"), &n("modulator")],
-            &[],
-        ),
-        int64_constant(&n("columns_shape"), &[1, c * k, hw]),
-        op(
-            &n("columns"),
-            "Reshape",
-            &[&n("modulated"), &n("columns_shape")],
-            &[],
-        ),
-        op(&n("product"), "MatMul", &[weight_name, &n("columns")], &[]),
-        int64_constant(&n("output_shape"), &[1, o, h, w]),
-        output,
     ];
-    reshaped.push((weight, vec![o, c * k]));
+    let bytes = 4 * c.unsigned_abs() * k.unsigned_abs() * hw.unsigned_abs();
+    let groups = bytes.div_ceil(group_bytes).clamp(1, k.unsigned_abs()) as i64;
+    let taps: Vec<i64> = (0..groups)
+        .map(|group| k / groups + i64::from(group < k % groups))
+        .collect();
+    let part = |suffix: &str, group: usize| n(&format!("{suffix}_{group}"));
+    if groups > 1 {
+        nodes.push(int64_constant(&n("taps"), &taps));
+        for (name, axis) in [("grid", 1), ("modulator", 2)] {
+            let mut split = op(
+                &n(&format!("{name}_split")),
+                "Split",
+                &[&n(name), &n("taps")],
+                &[int_attribute("axis", axis)],
+            );
+            split.outputs = (0..taps.len()).map(|group| part(name, group)).collect();
+            nodes.push(split);
+        }
+    }
+    let mut weights = Vec::with_capacity(taps.len());
+    let mut sum: Option<String> = None;
+    for (group, &taps) in taps.iter().enumerate() {
+        let (grid, modulator) = if groups > 1 {
+            (part("grid", group), part("modulator", group))
+        } else {
+            (n("grid"), n("modulator"))
+        };
+        let weight = match group {
+            0 => weight_name.to_owned(),
+            _ => part("weight", group),
+        };
+        let product = part("product", group);
+        nodes.extend([
+            op(
+                &part("samples", group),
+                "GridSample",
+                &[input(padding, 0), &grid],
+                &[
+                    string_attribute("mode", mode),
+                    string_attribute("padding_mode", "zeros"),
+                    int_attribute("align_corners", 1),
+                ],
+            ),
+            op(
+                &part("modulated", group),
+                "Mul",
+                &[&part("samples", group), &modulator],
+                &[],
+            ),
+            int64_constant(&part("columns_shape", group), &[1, c * taps, hw]),
+            op(
+                &part("columns", group),
+                "Reshape",
+                &[&part("modulated", group), &part("columns_shape", group)],
+                &[],
+            ),
+            op(&product, "MatMul", &[&weight, &part("columns", group)], &[]),
+        ]);
+        sum = Some(match sum {
+            Some(sum) => {
+                let total = part("sum", group);
+                nodes.push(op(&total, "Add", &[&sum, &product], &[]));
+                total
+            }
+            None => product,
+        });
+        weights.push((weight, taps));
+    }
+    let mut output = op(
+        &n("output"),
+        "Reshape",
+        &[&sum.unwrap_or_default(), &n("output_shape")],
+        &[],
+    );
+    output.outputs = conv.outputs.clone();
+    nodes.extend([int64_constant(&n("output_shape"), &[1, o, h, w]), output]);
+    regrouped.push(Regrouped {
+        initializer: weight,
+        shape: [o, c, k],
+        groups: weights,
+    });
     Ok(Some(nodes))
+}
+
+/// The weights of a convolution, from (outputs, channels, taps) to one matrix (outputs, channels ×
+/// taps) per group of taps.
+struct Regrouped {
+    initializer: usize,
+    shape: [i64; 3],
+    groups: Vec<(String, i64)>,
+}
+
+impl Regrouped {
+    fn apply(self, initializers: &mut Vec<Initializer>) -> Result<()> {
+        let [o, c, k] = self.shape;
+        if self.groups.len() == 1 {
+            initializers[self.initializer].dims = vec![o, c * k];
+            initializers[self.initializer].changed = true;
+            return Ok(());
+        }
+        let values = initializers[self.initializer].floats()?;
+        let mut first = 0;
+        for (group, (name, taps)) in self.groups.into_iter().enumerate() {
+            let columns: Vec<f32> = values
+                .chunks(k as usize)
+                .flat_map(|row| &row[first..first + taps as usize])
+                .copied()
+                .collect();
+            first += taps as usize;
+            let dims = vec![o, c * taps];
+            if group == 0 {
+                initializers[self.initializer].set_floats(dims, &columns);
+            } else {
+                let mut other = Vec::new();
+                put_bytes(&mut other, TENSOR_NAME, name.as_bytes());
+                let mut added = Initializer {
+                    name,
+                    dims: Vec::new(),
+                    data_type: FLOAT,
+                    raw_data: None,
+                    external: false,
+                    original: &[],
+                    other,
+                    changed: true,
+                };
+                added.set_floats(dims, &columns);
+                initializers.push(added);
+            }
+        }
+        Ok(())
+    }
 }
 
 fn remove_dead_nodes(nodes: &mut Vec<Node>, outputs: &[String]) {
@@ -607,20 +709,25 @@ pub(super) fn applies(nodes: &[Node]) -> bool {
 /// Rewrites what matches exactly, leaves the rest as it is, and returns how many places changed.
 pub(super) fn rewrite(
     graph_fields: &[Field],
-    opset: i64,
+    (opset, group_bytes): (i64, u64),
     nodes: &mut Vec<Node>,
-    initializers: &mut [Initializer],
+    initializers: &mut Vec<Initializer>,
     index: &HashMap<String, usize>,
 ) -> Result<usize> {
     let ranks = input_ranks(graph_fields)?;
     let mut replacements = HashMap::new();
-    let mut reshaped = Vec::new();
+    let mut regrouped = Vec::new();
     {
         let graph = Graph::new(nodes, initializers, index, &ranks);
         for (i, node) in nodes.iter().enumerate() {
             let replacement = match node.op_type.as_str() {
                 "Concat" => patches_as_transpose(&graph, node),
-                "Conv" => deformable_conv_as_grid_sample(&graph, node, opset, &mut reshaped),
+                "Conv" => deformable_conv_as_grid_sample(
+                    &graph,
+                    node,
+                    (opset, group_bytes),
+                    &mut regrouped,
+                ),
                 _ => continue,
             };
             match replacement {
@@ -636,9 +743,8 @@ pub(super) fn rewrite(
     if changed == 0 {
         return Ok(0);
     }
-    for (weight, dims) in reshaped {
-        initializers[weight].dims = dims;
-        initializers[weight].changed = true;
+    for weights in regrouped {
+        weights.apply(initializers)?;
     }
     *nodes = std::mem::take(nodes)
         .into_iter()

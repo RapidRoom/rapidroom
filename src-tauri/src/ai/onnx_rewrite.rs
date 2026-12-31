@@ -593,6 +593,14 @@ fn conv_transpose_as_conv(
 }
 
 fn rewrite(model: &[u8], depth_to_space: bool) -> Result<Option<(Vec<u8>, usize)>> {
+    rewrite_in_groups(model, depth_to_space, foreground::GROUP_BYTES)
+}
+
+fn rewrite_in_groups(
+    model: &[u8],
+    depth_to_space: bool,
+    group_bytes: u64,
+) -> Result<Option<(Vec<u8>, usize)>> {
     let model_fields = fields(model)?;
     let graph_bytes = bytes_fields(&model_fields, MODEL_GRAPH)
         .next()
@@ -682,7 +690,13 @@ fn rewrite(model: &[u8], depth_to_space: bool) -> Result<Option<(Vec<u8>, usize)
 
     if foreground {
         let opset = opset.unwrap_or(0) as i64;
-        converted += foreground::rewrite(&graph, opset, &mut nodes, &mut initializers, &index)?;
+        converted += foreground::rewrite(
+            &graph,
+            (opset, group_bytes),
+            &mut nodes,
+            &mut initializers,
+            &index,
+        )?;
     }
     if converted == 0 {
         return Ok(None);
