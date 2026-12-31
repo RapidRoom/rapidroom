@@ -1,8 +1,8 @@
 //! Feather that keeps the outline of an AI mask (`edgeFeather` in its parameters).
 //!
-//! A blur of the whole mask eats thin parts and moves outlines. This fades to both sides of the
-//! outline instead. The outline stays at 50 %, soft areas keep their values, and next to a thin
-//! part or gap the fade is only as wide as that part, so a finger neither vanishes nor glows.
+//! A blur wide enough to be seen would eat thin parts and move outlines. This fades to both sides
+//! of the outline instead. The outline stays at 50 %, soft areas keep their values, and next to a
+//! thin part or gap the fade is only as wide as that part, so a finger neither vanishes nor glows.
 //! Everything is measured on the stored mask, so a crop, the preview size and the export size
 //! don't change it.
 //!
