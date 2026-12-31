@@ -12,5 +12,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": true,
-  "notes": "TBD"
+  "notes": "On Linux, foreground masks take about a third and Fast erase about half of the time on an Intel laptop when GPU Acceleration is on. The model behind foreground masks is rewritten when it is loaded (from elhigu's fork) and needs less than half of the memory it took on the graphics card there. The processor takes over when the graphics card is missing, short of memory, fails or returns an unusable result. Fast erase downloads its full precision model once (205 MB); new erased areas differ slightly from before, saved ones stay. AMD and Nvidia cards are not tested."
 }
