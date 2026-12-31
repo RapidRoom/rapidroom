@@ -369,6 +369,10 @@
         "dark": "Escuro",
         "bright": "Claro",
         "brightnessHint": "Clique em um tom da foto ou arraste os limites. As alças externas definem a suavidade de cada lado. Shift+clique adiciona um tom.",
+        "fadeInFrom": "Início do esmaecimento de entrada",
+        "fullFrom": "Efeito total a partir de",
+        "fullTo": "Efeito total até",
+        "fadeOutTo": "Fim do esmaecimento de saída",
         "colorHint": "Clique em uma cor da foto. Shift+clique adiciona até 5 amostras. Refinar define até onde a seleção alcança.",
         "removeSample": "Remover a amostra {{number}}"
       }

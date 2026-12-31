@@ -382,6 +382,10 @@
         "dark": "Tamsu",
         "bright": "Šviesu",
         "brightnessHint": "Spustelėkite toną nuotraukoje arba vilkite ribas. Išorinės rankenėlės nustato, kaip švelniai blėsta kiekviena pusė. Shift+spustelėjimas prideda toną.",
+        "fadeInFrom": "Stiprėja nuo",
+        "fullFrom": "Visas poveikis nuo",
+        "fullTo": "Visas poveikis iki",
+        "fadeOutTo": "Silpnėja iki",
         "colorHint": "Spustelėkite spalvą nuotraukoje. Shift+spustelėjimas prideda iki 5 pavyzdžių. „Patikslinti“ nustato, kiek plačiai siekia žymėjimas.",
         "removeSample": "Pašalinti pavyzdį {{number}}"
       }

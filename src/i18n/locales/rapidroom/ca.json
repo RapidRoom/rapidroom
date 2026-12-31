@@ -370,6 +370,10 @@
         "dark": "Fosc",
         "bright": "Clar",
         "brightnessHint": "Feu clic en un to de la foto o arrossegueu els límits. Les nanses exteriors ajusten la suavitat de cada costat. Maj+clic afegeix un to.",
+        "fadeInFrom": "Inici de l’esvaïment d’entrada",
+        "fullFrom": "Efecte complet des de",
+        "fullTo": "Efecte complet fins a",
+        "fadeOutTo": "Final de l’esvaïment de sortida",
         "colorHint": "Feu clic en un color de la foto. Maj+clic afegeix fins a 5 mostres. Refina ajusta fins on arriba la selecció.",
         "removeSample": "Elimina la mostra {{number}}"
       }

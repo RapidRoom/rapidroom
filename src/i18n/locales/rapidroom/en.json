@@ -349,6 +349,10 @@
         "dark": "Dark",
         "bright": "Bright",
         "brightnessHint": "Click a tone in the photo, or drag the limits. The outer handles set how softly each side fades. Shift+click adds a tone.",
+        "fadeInFrom": "Fade in from",
+        "fullFrom": "Full effect from",
+        "fullTo": "Full effect to",
+        "fadeOutTo": "Fade out to",
         "colorHint": "Click a colour in the photo. Shift+click adds up to 5 samples. Refine sets how far the selection reaches.",
         "removeSample": "Remove sample {{number}}"
       }

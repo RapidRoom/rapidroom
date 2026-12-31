@@ -46,3 +46,29 @@ it('shows a brightness bar that resets to every tone', () => {
   act(() => host.querySelector<HTMLElement>('.cursor-pointer')?.click());
   expect(onChange).toHaveBeenCalledWith({ minLuminance: 0, maxLuminance: 100, minFade: 0, maxFade: 0 });
 });
+
+it('moves each handle of the bar with the arrow keys', () => {
+  const start = { minLuminance: 40, maxLuminance: 60, minFade: 5, maxFade: 5 };
+  const { onChange } = show(Mask.Luminance, start);
+  const handles = [...host.querySelectorAll<HTMLElement>('[role=slider]')];
+  expect(handles.map((handle) => handle.getAttribute('aria-valuenow'))).toEqual(['35', '40', '60', '65']);
+  expect(new Set(handles.map((handle) => handle.getAttribute('aria-label'))).size).toBe(4);
+  const photos = vi.fn();
+  window.addEventListener('keydown', photos);
+  const press = (handle: number, key: string, shiftKey = false) => {
+    onChange.mockClear();
+    const event = new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true });
+    act(() => void handles[handle].dispatchEvent(event));
+    return onChange.mock.calls[0]?.[0];
+  };
+  expect(handles.every((handle) => handle.tabIndex === 0)).toBe(true);
+  expect(press(0, 'ArrowLeft')).toEqual({ ...start, minFade: 6 });
+  expect(press(1, 'ArrowRight')).toEqual({ ...start, minLuminance: 41 });
+  expect(press(2, 'ArrowUp', true)).toEqual({ ...start, maxLuminance: 70 });
+  expect(press(3, 'ArrowLeft', true)).toEqual({ ...start, maxFade: 0 });
+  expect(press(1, 'End')).toEqual({ ...start, minLuminance: 60 });
+  expect(photos).not.toHaveBeenCalled();
+  expect(press(1, 'Tab')).toBeUndefined();
+  expect(photos).toHaveBeenCalledTimes(1);
+  window.removeEventListener('keydown', photos);
+});

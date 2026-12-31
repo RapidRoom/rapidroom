@@ -364,6 +364,10 @@
         "dark": "Dunkel",
         "bright": "Hell",
         "brightnessHint": "Klicken Sie auf einen Tonwert im Foto oder ziehen Sie die Grenzen. Die äußeren Griffe bestimmen, wie weich jede Seite ausläuft. Umschalt+Klick nimmt einen Tonwert hinzu.",
+        "fadeInFrom": "Einblenden ab",
+        "fullFrom": "Volle Wirkung ab",
+        "fullTo": "Volle Wirkung bis",
+        "fadeOutTo": "Ausblenden bis",
         "colorHint": "Klicken Sie auf eine Farbe im Foto. Umschalt+Klick fügt bis zu 5 Proben hinzu. „Verfeinern“ bestimmt, wie weit die Auswahl reicht.",
         "removeSample": "Probe {{number}} entfernen"
       }

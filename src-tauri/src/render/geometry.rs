@@ -145,6 +145,29 @@ impl GeometryParams {
             })
     }
 
+    /// Whether pixels change places, not only colours.
+    pub(crate) fn moves_pixels(&self) -> bool {
+        !is_manual_geometry_identity(self)
+            || self.sony_distortion().is_some()
+            || self.lens_distortion().is_some()
+    }
+
+    /// Only what changes colours: fringes and dark corners are corrected where
+    /// the lens put them, whatever moves the pixels afterwards.
+    pub(crate) fn without_moves(&self) -> Self {
+        Self {
+            lens_vignette_amount: self.lens_vignette_amount,
+            lens_tca_amount: self.lens_tca_amount,
+            lens_distortion_enabled: false,
+            lens_tca_enabled: self.lens_tca_enabled,
+            lens_vignette_enabled: self.lens_vignette_enabled,
+            lens: self.lens.clone(),
+            lens_tca_auto: self.lens_tca_auto.clone(),
+            decoded_lateral_ca: self.decoded_lateral_ca,
+            ..Self::default()
+        }
+    }
+
     fn lens_distortion(&self) -> Option<&[f64; 7]> {
         self.lens
             .as_ref()

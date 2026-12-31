@@ -374,6 +374,10 @@
         "dark": "Mörkt",
         "bright": "Ljust",
         "brightnessHint": "Klicka på en ton i bilden eller dra i gränserna. De yttre handtagen bestämmer hur mjukt varje sida tonas ut. Skift+klick lägger till en ton.",
+        "fadeInFrom": "Tona in från",
+        "fullFrom": "Full effekt från",
+        "fullTo": "Full effekt till",
+        "fadeOutTo": "Tona ut till",
         "colorHint": "Klicka på en färg i bilden. Skift+klick lägger till upp till 5 prover. Förfina bestämmer hur långt markeringen når.",
         "removeSample": "Ta bort prov {{number}}"
       }

@@ -384,6 +384,10 @@
         "dark": "Koyu",
         "bright": "Açık",
         "brightnessHint": "Fotoğrafta bir tona tıklayın veya sınırları sürükleyin. Dış tutamaçlar her yanın ne kadar yumuşak azalacağını belirler. Shift+tıklama bir ton ekler.",
+        "fadeInFrom": "Belirme başlangıcı",
+        "fullFrom": "Tam etki başlangıcı",
+        "fullTo": "Tam etki sonu",
+        "fadeOutTo": "Kaybolma sonu",
         "colorHint": "Fotoğrafta bir renge tıklayın. Shift+tıklama en fazla 5 örnek ekler. İyileştir, seçimin ne kadar uzağa ulaşacağını belirler.",
         "removeSample": "{{number}}. örneği kaldır"
       }

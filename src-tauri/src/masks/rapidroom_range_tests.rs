@@ -4,7 +4,11 @@ use image::{DynamicImage, GrayImage, Rgb, RgbImage};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::masks::generation::{MaskContent, SubMask, generate_sub_mask_bitmap};
+use crate::masks::generation::{
+    MaskContent, SubMask, build_warped_image_for_masks, generate_sub_mask_bitmap,
+};
+use crate::masks::source::LazyMaskSource;
+use crate::render::geometry::get_geometry_params_from_json;
 
 /// A repeatable value in -1 to 1 for a pixel: the photo's noise.
 fn noise(x: u32, y: u32, channel: u32) -> f32 {
@@ -318,4 +322,103 @@ fn a_kept_selection_answers_only_for_itself() {
         render("color", sky(20.0), &source, 0.25),
         render("color", sky(80.0), &source, 0.25)
     );
+}
+
+/// The editor's and the export's picture of a photo with this geometry.
+fn moved(base: &Arc<DynamicImage>, adjustments: &Value, masks: &Value) -> [MaskSource; 2] {
+    let params = get_geometry_params_from_json("x.arw", adjustments);
+    let lazy = |params| MaskSource::lazy(Arc::new(LazyMaskSource::new(base.clone(), true, params)));
+    let unwarped = Unwarped::new(lazy(&params.without_moves()), &params);
+    let masks = crate::masks::generation::parse_mask_definitions(masks);
+    let export = build_warped_image_for_masks(base, 1.0, true, "x.arw", adjustments, &masks);
+    [
+        lazy(&params).with_unwarped(Some(Arc::new(unwarped))),
+        export.unwrap(),
+    ]
+}
+
+#[test]
+fn a_mask_moves_with_the_geometry_alike_in_the_editor_and_the_export() {
+    let light = [[0.05, 0.1, 0.4], [0.2, 0.12, 0.05]];
+    let base = image::Rgb32FImage::from_fn(1200, 800, |x, y| {
+        let base = light[(x >= 500) as usize];
+        Rgb(std::array::from_fn(|c| {
+            base[c] * (1.0 + 0.1 * noise(x, y, c as u32))
+        }))
+    });
+    let base = Arc::new(DynamicImage::ImageRgb32F(base));
+    let picked = color_at(&base, (200, 400));
+    let color = json!({"rangeVersion": 2, "refine": 50, "samples": [{"x": 200, "y": 400, "reference": picked}]});
+    let masks = json!({"masks": [{"id": "m", "name": "m", "visible": true, "invert": false,
+        "adjustments": {}, "subMasks": [{"id": "s", "type": "color", "visible": true, "parameters": color}]}]});
+    for adjustments in [
+        json!({"transformVertical": 30, "transformDistortion": 20}),
+        json!({"transformHorizontal": -40, "transformRotate": 3}),
+    ] {
+        let [editor, export] = moved(&base, &adjustments, &masks);
+        for scale in [1.0, 0.3] {
+            let mask = render("color", color.clone(), &editor, scale);
+            assert_eq!(mask, render("color", color.clone(), &export, scale));
+            // Bluer than red in the moved picture is where the mask has to be.
+            let (mut wrong, mut selected) = (0, 0);
+            for (x, y, value) in mask.enumerate_pixels() {
+                let at = |v: u32| ((v as f32 + 0.5) / scale) as u32;
+                let [r, _, b] = export.rgb8(at(x).min(1199), at(y).min(799));
+                selected += (value.0[0] > 127) as u32;
+                wrong += ((value.0[0] > 127) != (b > r)) as u32;
+            }
+            let share = wrong as f32 / (mask.width() * mask.height()) as f32;
+            assert!(selected > 1000 && share < 0.01, "{adjustments}: {share}");
+        }
+    }
+}
+
+fn color_at(base: &Arc<DynamicImage>, (x, y): (u32, u32)) -> [u8; 3] {
+    let params = get_geometry_params_from_json("x.arw", &json!({}));
+    MaskSource::lazy(Arc::new(LazyMaskSource::new(base.clone(), true, &params))).rgb8(x, y)
+}
+
+#[test]
+fn only_a_change_of_colours_needs_the_photo_read_again() {
+    let photo = |adjustments: Value| {
+        let params = get_geometry_params_from_json("x.arw", &adjustments);
+        serde_json::to_string(&params.without_moves()).unwrap()
+    };
+    let plain = photo(json!({}));
+    assert_eq!(
+        plain,
+        photo(json!({"transformVertical": 30, "transformDistortion": -20}))
+    );
+    assert_eq!(
+        plain,
+        photo(json!({"transformScale": 120, "lensDistortionAmount": 40}))
+    );
+    assert_ne!(
+        plain,
+        photo(json!({"transformVertical": 30, "lensVignetteAmount": 40}))
+    );
+}
+
+#[test]
+fn masks_made_inside_the_thread_pool_do_not_wait_for_each_other() {
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(3)
+            .build()
+            .unwrap();
+        let source = photo(20.0);
+        let masks: Vec<_> = pool.install(|| {
+            (0..6)
+                .into_par_iter()
+                .map(|_| render("color", sky(50.0), &source, 0.2))
+                .collect()
+        });
+        assert!(masks.windows(2).all(|pair| pair[0] == pair[1]));
+        done.send(()).unwrap();
+    });
+    let wait = std::time::Duration::from_secs(120);
+    finished
+        .recv_timeout(wait)
+        .expect("the masks were not finished");
 }

@@ -341,6 +341,10 @@
         "dark": "暗",
         "bright": "亮",
         "brightnessHint": "点击照片中的色调，或拖动界限。外侧手柄设置两侧的羽化程度。按住 Shift 点击可添加色调。",
+        "fadeInFrom": "渐入起点",
+        "fullFrom": "完全生效起点",
+        "fullTo": "完全生效终点",
+        "fadeOutTo": "渐出终点",
         "colorHint": "点击照片中的颜色。按住 Shift 点击最多可添加 5 个取样点。“调整范围”决定选区延伸多远。",
         "removeSample": "移除取样点 {{number}}"
       }

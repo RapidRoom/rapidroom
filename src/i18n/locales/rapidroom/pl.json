@@ -379,6 +379,10 @@
         "dark": "Ciemne",
         "bright": "Jasne",
         "brightnessHint": "Kliknij ton na zdjęciu lub przeciągnij granice. Zewnętrzne uchwyty określają miękkość przejścia po każdej stronie. Shift+kliknięcie dodaje ton.",
+        "fadeInFrom": "Początek narastania",
+        "fullFrom": "Pełny efekt od",
+        "fullTo": "Pełny efekt do",
+        "fadeOutTo": "Koniec zanikania",
         "colorHint": "Kliknij kolor na zdjęciu. Shift+kliknięcie dodaje do 5 próbek. Suwak Dostosuj określa zasięg zaznaczenia.",
         "removeSample": "Usuń próbkę {{number}}"
       }

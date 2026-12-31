@@ -374,6 +374,10 @@
         "dark": "Tmavé",
         "bright": "Světlé",
         "brightnessHint": "Klikněte na tón ve fotce nebo přetáhněte meze. Vnější úchyty určují, jak měkce každá strana slábne. Shift+kliknutí přidá tón.",
+        "fadeInFrom": "Náběh od",
+        "fullFrom": "Plný účinek od",
+        "fullTo": "Plný účinek do",
+        "fadeOutTo": "Doznění do",
         "colorHint": "Klikněte na barvu ve fotce. Shift+kliknutí přidá až 5 vzorků. Upřesnit určuje, jak daleko výběr sahá.",
         "removeSample": "Odebrat vzorek {{number}}"
       }

@@ -1112,6 +1112,20 @@ mod tests {
         assert_eq!(light["rangeVersion"], 2);
         assert!(light["reference"].is_array());
 
+        // A mask added in the panel and not clicked yet, sent back with values: they are its pick.
+        for (kind, key, value) in [
+            ("luminance", "minLuminance", json!(60)),
+            ("color", "samples", json!([{"x":10,"y":20}])),
+        ] {
+            let mut fresh =
+                json!({"rangeVersion":2,"isInitialDraw":true,"targetX":-10000,"targetY":-10000});
+            assert_eq!(make(kind, fresh.clone()).unwrap()["isInitialDraw"], true);
+            fresh[key] = value;
+            let made = make(kind, fresh).unwrap();
+            assert!(made.get("isInitialDraw").is_none(), "{made}");
+            assert!(crate::masks::rapidroom_range::parse(kind, &made).is_some());
+        }
+
         let old = json!({"targetX":10,"targetY":20,"tolerance":30,"feather":35});
         for kind in ["color", "luminance"] {
             assert_eq!(make(kind, old.clone()).unwrap(), old);

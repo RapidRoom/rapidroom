@@ -89,6 +89,7 @@ import { interpretWheel, movedBeyondClick } from '../../utils/canvasControls';
 import { getVisibleImageRegion } from '../../utils/previewResolution';
 import { getDevicePixelRatio } from '../../utils/displayScale';
 import { MaskOverlayCache, maskHoverOverlayDef, maskOverlayKey } from '../../utils/rapidroom/maskHover';
+import { shiftDragStraightens } from '../../utils/rapidroom/rangeMask';
 
 const parseRgb = (rgbStr: string): [number, number, number, number] => {
   const match = rgbStr.match(/[\d.]+/g);
@@ -1201,6 +1202,8 @@ export default function Editor({
     setEditor,
   ]);
 
+  const canStraighten = shiftDragStraightens({ isBrushActive, isCropping, isMasking, subMask: activeSubMask });
+
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       setEditor({ zoomRequest: null });
@@ -1211,7 +1214,7 @@ export default function Editor({
       const isCropHandle = isCropping && e.button === 0 && !!(e.target as HTMLElement).closest('[data-ord]');
       cropResizeStartRef.current = isCropHandle ? lastValidCropRef.current : null;
 
-      if (e.pointerType === 'mouse' && e.button === 0 && e.shiftKey && !isBrushActive && !isCropping) {
+      if (e.pointerType === 'mouse' && e.button === 0 && e.shiftKey && canStraighten) {
         cancelRapidRoomZoomAnimation(animationFrameId, animationZoomTargetRef);
         if (physicsFrameId.current) cancelAnimationFrame(physicsFrameId.current);
 
@@ -1290,7 +1293,7 @@ export default function Editor({
 
       if (e.pointerType === 'mouse') e.currentTarget.setPointerCapture(e.pointerId);
     },
-    [isPanningDisabled, isBrushActive, isCropping, getEffectiveCrop, setEditor],
+    [isPanningDisabled, canStraighten, isCropping, getEffectiveCrop, setEditor],
   );
 
   useEffect(() => {
@@ -2905,7 +2908,7 @@ export default function Editor({
   const isMaxZoom = isAtMaxZoom(transformScale, maxScaleRef.current);
 
   let cursorStyle = 'default';
-  if ((isShiftPressed && !isBrushActive && !isCropping) || straightenDragLine) {
+  if ((isShiftPressed && canStraighten) || straightenDragLine) {
     cursorStyle = 'crosshair';
   } else if (isCtrlPressed && !isBrushActive && !isCropping) {
     cursorStyle = isCropPanningRef.current ? 'grabbing' : 'move';

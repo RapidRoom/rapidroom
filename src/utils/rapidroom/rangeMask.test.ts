@@ -5,7 +5,15 @@ import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } fro
 import { createPanelSubMask } from '../maskUtils';
 import { mixPresetAdjustments } from '../presetAmount';
 import { capturePresetEditGroups } from './presetFromEdit';
-import { changeRange, isNewRangeMask, lightnessOf, pickRange, rangeMarkers, removeRangeSample } from './rangeMask';
+import {
+  changeRange,
+  isNewRangeMask,
+  shiftDragStraightens,
+  lightnessOf,
+  pickRange,
+  rangeMarkers,
+  removeRangeSample,
+} from './rangeMask';
 
 const IMAGE = { width: 6000, height: 4000 };
 const fresh = (type: Mask) => createPanelSubMask(type, IMAGE, null, SubMaskMode.Additive).parameters;
@@ -90,4 +98,16 @@ describe('range masks', () => {
     // Loading adds the geometry the mask was drawn on.
     expect(values(normalizeLoadedAdjustments(structuredClone(edit)))).toMatchObject(parameters);
   });
+});
+
+it('leaves Shift to a range mask, so a slip while adding a sample does not straighten the photo', () => {
+  const free = { isBrushActive: false, isCropping: false, isMasking: true, subMask: null };
+  const range = (type: Mask, rangeVersion?: number) => ({ type, parameters: { rangeVersion } });
+  expect(shiftDragStraightens(free)).toBe(true);
+  expect(shiftDragStraightens({ ...free, subMask: range(Mask.Color, 2) })).toBe(false);
+  expect(shiftDragStraightens({ ...free, subMask: range(Mask.Luminance, 2) })).toBe(false);
+  // An old mask has no samples to add, and outside the panel nothing is picked.
+  expect(shiftDragStraightens({ ...free, subMask: range(Mask.Color) })).toBe(true);
+  expect(shiftDragStraightens({ ...free, isMasking: false, subMask: range(Mask.Color, 2) })).toBe(true);
+  expect(shiftDragStraightens({ ...free, isBrushActive: true })).toBe(false);
 });

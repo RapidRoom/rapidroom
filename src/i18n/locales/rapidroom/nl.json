@@ -372,6 +372,10 @@
         "dark": "Donker",
         "bright": "Licht",
         "brightnessHint": "Klik op een toon in de foto of versleep de grenzen. De buitenste grepen bepalen hoe zacht elke kant verloopt. Shift+klik voegt een toon toe.",
+        "fadeInFrom": "Infaden vanaf",
+        "fullFrom": "Volledig effect vanaf",
+        "fullTo": "Volledig effect tot",
+        "fadeOutTo": "Uitfaden tot",
         "colorHint": "Klik op een kleur in de foto. Shift+klik voegt tot 5 monsters toe. Verfijnen bepaalt hoe ver de selectie reikt.",
         "removeSample": "Monster {{number}} verwijderen"
       }

@@ -671,6 +671,7 @@ fn convert_components(
                 let (mode, invert) = sub_mask_mode(component, false)?;
                 let range = range_resource(component)?;
                 let (mask_type, parameters) = range_parameters(&range, frame)?;
+                let invert = invert ^ range.scalars.get("Invert").is_some_and(|v| is_true(v));
                 sub_masks.push(sub_mask(component, mask_type, mode, invert, parameters));
             }
             "Mask/Image" => {
@@ -1947,6 +1948,17 @@ pub(crate) mod tests {
             color["parameters"]["samples"],
             json!([{"x": 1500.0, "y": 2000.0}, {"x": 4500.0, "y": 400.0}])
         );
+
+        // As Lightroom Classic 15 writes it; the range has an inversion of its own.
+        let sampled = range_component(
+            r#"<crs:CorrectionRangeMask crs:Version="3" crs:Type="2" crs:Invert="true" crs:SampleType="0"
+                crs:LumRange="0.564237 0.814237 1.000000 1.000000"
+                crs:LuminanceDepthSampleInfo="0 0.541408 0.695071"/>"#,
+        );
+        let xmp = sidecar_with_corrections("", &correction(exposure, &sampled));
+        let light = &imported_masks(&xmp)[0]["subMasks"][0];
+        assert_eq!(light["invert"], true);
+        assert_eq!(light["parameters"]["minLuminance"], 81.42);
 
         // A depth range has no counterpart, so the correction stays out as a whole.
         let depth = range_component(r#"<crs:CorrectionRangeMask crs:Version="3" crs:Type="3"/>"#);

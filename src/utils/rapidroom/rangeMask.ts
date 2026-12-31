@@ -24,6 +24,22 @@ export const isRangeMask = (type: Mask | undefined) => type === Mask.Color || ty
 export const isNewRangeMask = (subMask: { type: Mask; parameters?: MaskParameters } | null | undefined) =>
   !!subMask && isRangeMask(subMask.type) && (subMask.parameters?.rangeVersion ?? 0) >= RANGE_VERSION;
 
+/**
+ * Whether dragging on the photo with Shift straightens it. Brushes and range masks use Shift
+ * themselves: with a range mask a slip during Shift+click must not rotate the photo.
+ */
+export const shiftDragStraightens = ({
+  isBrushActive,
+  isCropping,
+  isMasking,
+  subMask,
+}: {
+  isBrushActive: boolean;
+  isCropping: boolean;
+  isMasking: boolean;
+  subMask: Parameters<typeof isNewRangeMask>[0];
+}) => !isBrushActive && !isCropping && !(isMasking && isNewRangeMask(subMask));
+
 const decode = (level: number) => {
   const c = level / 255;
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;

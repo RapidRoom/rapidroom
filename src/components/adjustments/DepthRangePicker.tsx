@@ -1,7 +1,15 @@
-import { type PointerEvent as ReactPointerEvent, useState, useEffect, useRef } from 'react';
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  useState,
+  useEffect,
+  useRef,
+} from 'react';
+import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
 import Text from '../ui/Text';
 import { TextVariants } from '../../types/typography';
+import { arrowKeyDirection } from '../../utils/rapidroom/sliderSteps';
 
 export function DepthRangePicker({
   minDepth,
@@ -176,6 +184,37 @@ export function DepthRangePicker({
     document.addEventListener('pointercancel', onUp);
   };
 
+  const stops: Record<string, { name: string; now: number; min: number; max: number }> = {
+    fadeLeft: { name: t('editor.masks.range.fadeInFrom'), now: fadeLeftEdge, min: 0, max: vals.minDepth },
+    minDepth: { name: t('editor.masks.range.fullFrom'), now: vals.minDepth, min: 0, max: vals.maxDepth },
+    maxDepth: { name: t('editor.masks.range.fullTo'), now: vals.maxDepth, min: vals.minDepth, max: 100 },
+    fadeRight: { name: t('editor.masks.range.fadeOutTo'), now: fadeRightEdge, min: vals.maxDepth, max: 100 },
+  };
+
+  const moveByKey = (handle: string) => (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const { now, min, max } = stops[handle];
+    const direction = arrowKeyDirection(e.key);
+    const target =
+      e.key === 'Home' ? min : e.key === 'End' ? max : direction && now + direction * (e.shiftKey ? 10 : 1);
+    if (e.ctrlKey || e.altKey || e.metaKey || (!direction && e.key !== 'Home' && e.key !== 'End')) return;
+    // The arrow keys would also turn to the next photo.
+    e.preventDefault();
+    e.stopPropagation();
+    const value = Math.max(min, Math.min(max, target));
+    if (value !== now) onChange(compute(handle, value, { ...vals, startVal: now }));
+  };
+
+  const handleProps = (handle: string) => ({
+    role: 'slider',
+    tabIndex: 0,
+    'aria-label': `${scale?.title ?? t('editor.masks.depthRange.title')}: ${stops[handle].name}`,
+    'aria-valuenow': Math.round(stops[handle].now),
+    'aria-valuemin': Math.round(stops[handle].min),
+    'aria-valuemax': Math.round(stops[handle].max),
+    onPointerDown: beginDrag(handle),
+    onKeyDown: moveByKey(handle),
+  });
+
   const handleColor = (handle: string, isMain: boolean) =>
     activeHandle === handle
       ? 'var(--color-accent, #818cf8)'
@@ -311,34 +350,29 @@ export function DepthRangePicker({
         />
 
         {[
-          { pos: fadeLeftEdge, key: 'fadeLeft' },
-          { pos: fadeRightEdge, key: 'fadeRight' },
-        ].map(({ pos, key }) => (
+          { pos: fadeLeftEdge, key: 'fadeLeft', main: false },
+          { pos: vals.minDepth, key: 'minDepth', main: true },
+          { pos: vals.maxDepth, key: 'maxDepth', main: true },
+          { pos: fadeRightEdge, key: 'fadeRight', main: false },
+        ].map(({ pos, key, main }) => (
           <div
             key={key}
-            className="absolute flex items-start justify-center cursor-ew-resize"
-            style={{ left: `${pos}%`, transform: 'translateX(-50%)', top: 0, height: '50%', width: 28, zIndex: 15 }}
-            onPointerDown={beginDrag(key)}
+            className={clsx(
+              'absolute flex justify-center cursor-ew-resize rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent',
+              main ? 'items-end bottom-0' : 'items-start top-0',
+            )}
+            style={{ left: `${pos}%`, transform: 'translateX(-50%)', height: '50%', width: 28, zIndex: main ? 20 : 15 }}
+            {...handleProps(key)}
           >
-            <svg width="8" height="5" viewBox="0 0 8 5" style={{ marginTop: 3 }}>
-              <polygon points="4,5 8,0 0,0" fill={handleColor(key, false)} />
-            </svg>
-          </div>
-        ))}
-
-        {[
-          { pos: vals.minDepth, key: 'minDepth' },
-          { pos: vals.maxDepth, key: 'maxDepth' },
-        ].map(({ pos, key }) => (
-          <div
-            key={key}
-            className="absolute flex items-end justify-center cursor-ew-resize"
-            style={{ left: `${pos}%`, transform: 'translateX(-50%)', bottom: 0, height: '50%', width: 28, zIndex: 20 }}
-            onPointerDown={beginDrag(key)}
-          >
-            <svg width="10" height="6" viewBox="0 0 10 6" style={{ marginBottom: 3 }}>
-              <polygon points="5,0 10,6 0,6" fill={handleColor(key, true)} />
-            </svg>
+            {main ? (
+              <svg width="10" height="6" viewBox="0 0 10 6" style={{ marginBottom: 3 }}>
+                <polygon points="5,0 10,6 0,6" fill={handleColor(key, true)} />
+              </svg>
+            ) : (
+              <svg width="8" height="5" viewBox="0 0 8 5" style={{ marginTop: 3 }}>
+                <polygon points="4,5 8,0 0,0" fill={handleColor(key, false)} />
+              </svg>
+            )}
           </div>
         ))}
       </div>

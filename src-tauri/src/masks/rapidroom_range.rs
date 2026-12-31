@@ -9,7 +9,8 @@
 //! asked for, so the selection is the same at every zoom level and in the
 //! export; only the filter's last step reads the photo at the mask's own size,
 //! which keeps edges sharp in photos without much noise. The grid is kept with
-//! the mask source, so a slider step only classifies again.
+//! the mask source, so a slider step only classifies again. Lens corrections,
+//! perspective and distortion move the finished mask, see `rapidroom_unwarped`.
 //!
 //! Masks without `rangeVersion` 2 keep the maths in `parametric.rs`.
 
@@ -25,6 +26,7 @@ use crate::masks::generation::area_mean;
 use crate::masks::rapidroom_refine_edge::{
     RefineFrame, box_direct, linear_to_oklab, srgb_to_linear,
 };
+use crate::masks::rapidroom_unwarped::Unwarped;
 use crate::masks::source::MaskSource;
 use crate::masks::transform::{TransformParams, output_to_source};
 
@@ -63,6 +65,9 @@ const MOST_NOISE: f32 = 4.0;
 const NOISE_BLOCK: u32 = 3;
 /// Slope of the mask on lightness that changes it by less than one level.
 const FLAT: f32 = 0.002;
+
+/// The geometry is followed exactly at every so many pixels of the mask.
+const WARP_STEP: usize = 8;
 
 /// Rows of the grid filtered together.
 const BAND: usize = 48;
@@ -161,6 +166,22 @@ pub fn complete(mask: &mut Value) {
         }
         if let Some(params) = component["parameters"].as_object_mut() {
             params.insert("rangeVersion".into(), json!(VERSION));
+            // A mask added in the panel waits for a click; these values are its pick.
+            let given = match kind.as_str() {
+                "color" => params
+                    .get("samples")
+                    .and_then(Value::as_array)
+                    .is_some_and(|samples| !samples.is_empty()),
+                _ => {
+                    let is = |key: &str, limit: f64| {
+                        params.get(key).and_then(Value::as_f64).unwrap_or(limit) == limit
+                    };
+                    !(is("minLuminance", 0.0) && is("maxLuminance", 100.0))
+                }
+            };
+            if given {
+                params.remove("isInitialDraw");
+            }
             add_fallback(&kind, params);
         }
     }
@@ -382,7 +403,7 @@ pub struct RangeGrid {
     /// Lightness, its local mean and 1 / (its local variance + eps).
     guide: Vec<[f32; 3]>,
     smooth_lightness: Vec<f32>,
-    colors: OnceLock<Vec<RangeColor>>,
+    colors: Kept<Vec<RangeColor>>,
     radius: usize,
 }
 
@@ -420,9 +441,41 @@ enum Selection {
 
 type Model = Arc<Vec<[f32; 2]>>;
 
+/// Work of the thread pool that is kept. Others wait for the one who does it,
+/// but not a thread of the pool: that work may need this very thread.
+struct Kept<T> {
+    value: OnceLock<T>,
+    turn: Mutex<()>,
+}
+
+impl<T> Default for Kept<T> {
+    fn default() -> Self {
+        Self {
+            value: OnceLock::new(),
+            turn: Mutex::new(()),
+        }
+    }
+}
+
+impl<T> Kept<T> {
+    fn get(&self, make: impl FnOnce() -> T) -> &T {
+        if let Some(value) = self.value.get() {
+            return value;
+        }
+        let _turn = rayon::current_thread_index()
+            .is_none()
+            .then(|| self.turn.lock().unwrap_or_else(|e| e.into_inner()));
+        if let Some(value) = self.value.get() {
+            return value;
+        }
+        let made = make();
+        self.value.get_or_init(|| made)
+    }
+}
+
 #[derive(Default)]
 pub struct RangeCache {
-    grid: OnceLock<RangeGrid>,
+    grid: Kept<RangeGrid>,
     /// The last selection: a slider step asks for it twice, for the picture
     /// and for the mask shown over it.
     last: Mutex<Option<(Selection, Model)>>,
@@ -506,13 +559,13 @@ impl RangeGrid {
                 .into_par_iter()
                 .map(|[l]| l)
                 .collect(),
-            colors: OnceLock::new(),
+            colors: Kept::default(),
             radius,
         }
     }
 
     fn colors(&self, source: &MaskSource, linear: &[f32; 256]) -> &[RangeColor] {
-        self.colors.get_or_init(|| {
+        self.colors.get(|| {
             let (width, height) = (self.width, self.height);
             let mut lab = vec![[0.0f32; 3]; width * height];
             let block = self.block * COARSE;
@@ -741,6 +794,10 @@ pub fn generate_range_bitmap(
 ) -> Option<GrayImage> {
     let range = parse(mask_type, params)?;
     let source = source?;
+    // Selected in the photo before its geometry, then moved with it.
+    let unwarped = source.unwarped();
+    let warp = unwarped.filter(|unwarped| unwarped.moves());
+    let source = unwarped.map_or(source, Unwarped::photo);
     let (source_w, source_h) = source.dimensions();
     let mut mask = GrayImage::new(width, height);
     if width == 0 || height == 0 || source_w == 0 || source_h == 0 {
@@ -749,7 +806,7 @@ pub fn generate_range_bitmap(
     let linear: [f32; 256] = std::array::from_fn(|v| srgb_to_linear(v as u8));
     let frame = frame.unwrap_or_else(|| stored_frame(params));
     let cache = source.range_cache();
-    let grid = cache.grid.get_or_init(|| RangeGrid::new(source, &linear));
+    let grid = cache.grid.get(|| RangeGrid::new(source, &linear));
 
     let selection = match range {
         RangeV2::Luminance(limits) => Selection::Luminance(limits),
@@ -762,7 +819,11 @@ pub fn generate_range_bitmap(
                     SampleColor::Rgb(rgb) => Some(rgb),
                     SampleColor::At(x, y) => {
                         let units = source.units();
-                        let (x, y) = to_source(x * units, y * units);
+                        let mut place = to_source(x * units, y * units);
+                        if let Some(warp) = warp {
+                            place = warp.place(place)?;
+                        }
+                        let (x, y) = place;
                         (x >= 0.0 && y >= 0.0 && x < source_w as f32 && y < source_h as f32)
                             .then(|| area_mean(source, x as i32, y as i32))
                     }
@@ -796,6 +857,8 @@ pub fn generate_range_bitmap(
     let map = output_to_source(&place, source_w, source_h);
     let (fine, coarse) = (&grid.lightness, block * COARSE as f32);
     let (max_x, max_y) = (source_w - 1, source_h - 1);
+    // A lens correction may reach just over the photo's edge.
+    let slack = if warp.is_some() { 2.0 } else { 0.0 };
     mask.par_chunks_mut(width as usize)
         .enumerate()
         .for_each(|(y, row)| {
@@ -804,9 +867,27 @@ pub fn generate_range_bitmap(
             let last = map(width as f32 - 0.5, y as f32 + 0.5);
             let steps = (width - 1).max(1) as f32;
             let (dx, dy) = ((last.0 - first.0) / steps, (last.1 - first.1) / steps);
+            let straight = |x: usize| (first.0 + x as f32 * dx, first.1 + x as f32 * dy);
+            let bent: Option<Vec<_>> = warp.map(|warp| {
+                (0..=width as usize / WARP_STEP + 1)
+                    .map(|i| warp.place(straight(i * WARP_STEP)))
+                    .collect()
+            });
             for (x, value) in row.iter_mut().enumerate() {
-                let (sx, sy) = (first.0 + x as f32 * dx, first.1 + x as f32 * dy);
-                if sx < 0.0 || sy < 0.0 || sx >= source_w as f32 || sy >= source_h as f32 {
+                let place = match &bent {
+                    None => Some(straight(x)),
+                    Some(bent) => {
+                        let t = (x % WARP_STEP) as f32 / WARP_STEP as f32;
+                        let ends = bent[x / WARP_STEP].zip(bent[x / WARP_STEP + 1]);
+                        ends.map(|(a, b)| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t))
+                    }
+                };
+                let Some((sx, sy)) = place else {
+                    continue;
+                };
+                if !(-slack..source_w as f32 + slack).contains(&sx)
+                    || !(-slack..source_h as f32 + slack).contains(&sy)
+                {
                     continue;
                 }
                 let mut slope = 0.0;

@@ -358,6 +358,10 @@
         "dark": "Tối",
         "bright": "Sáng",
         "brightnessHint": "Nhấp vào một tông trong ảnh hoặc kéo các giới hạn. Tay nắm ngoài đặt độ mềm ở mỗi bên. Shift+nhấp để thêm một tông.",
+        "fadeInFrom": "Bắt đầu hiện dần",
+        "fullFrom": "Hiệu ứng đầy đủ từ",
+        "fullTo": "Hiệu ứng đầy đủ đến",
+        "fadeOutTo": "Kết thúc mờ dần",
         "colorHint": "Nhấp vào một màu trong ảnh. Shift+nhấp để thêm tối đa 5 mẫu. Tinh chỉnh đặt phạm vi của vùng chọn.",
         "removeSample": "Xóa mẫu {{number}}"
       }

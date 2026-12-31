@@ -17,6 +17,7 @@ use crate::masks::match_brush::generate_match_brush_bitmap;
 use crate::masks::parametric::{generate_color_bitmap, generate_luminance_bitmap};
 use crate::masks::rapidroom_range::{self, generate_range_bitmap};
 use crate::masks::rapidroom_refine_edge::{RefineFrame, refine_mask};
+use crate::masks::rapidroom_unwarped::Unwarped;
 use crate::masks::shapes::{
     generate_brush_bitmap, generate_flow_bitmap, generate_linear_bitmap, generate_pen_bitmap,
     generate_polygon_bitmap, generate_radial_bitmap, generate_rectangle_bitmap,
@@ -142,7 +143,7 @@ impl MaskDefinition {
             .any(|sm| sm.mask_type == "match-brush")
     }
 
-    fn has_range_v2(&self) -> bool {
+    pub(crate) fn has_range_v2(&self) -> bool {
         self.sub_masks
             .iter()
             .any(|sm| rapidroom_range::is_v2(&sm.mask_type, &sm.parameters))
@@ -637,7 +638,7 @@ pub fn sample_mask_reference(
     state: tauri::State<'_, AppState>,
 ) -> Result<Option<[f32; 3]>, String> {
     crate::render::adjustment_utils::hydrate_adjustments(&state, &mut js_adjustments);
-    let warped = mask_source(&state, None, &js_adjustments, false)?;
+    let warped = mask_source(&state, None, &js_adjustments, &[])?;
     let (width, height) = warped.dimensions();
     let frame = crate::render::source::Frame::from_adjustments(&js_adjustments);
     let transform = TransformParams {
@@ -685,14 +686,14 @@ pub fn resolve_warped_image_for_masks(
     masks
         .iter()
         .any(MaskDefinition::requires_warped_image)
-        .then(|| {
-            let analysis = masks.iter().any(MaskDefinition::analyses_warped_image);
-            mask_source(state, None, adjustments, analysis).ok()
-        })
+        .then(|| mask_source(state, None, adjustments, masks).ok())
         .flatten()
 }
 
-fn build_full_source_image(base_image: &DynamicImage, is_raw: bool) -> Cow<'_, DynamicImage> {
+pub(crate) fn build_full_source_image(
+    base_image: &DynamicImage,
+    is_raw: bool,
+) -> Cow<'_, DynamicImage> {
     let mut image = Cow::Borrowed(base_image);
     if is_raw {
         apply_cpu_default_raw_processing(image.to_mut());
@@ -746,6 +747,19 @@ pub fn build_full_warped_image_rgb8(
     DynamicImage::ImageRgb8(working_display_image_to_srgb8(&warped))
 }
 
+/// The picture masks are worked out on: `base_image` without its extra scale.
+pub(crate) fn canonical_base(base_image: &DynamicImage, base_scale: f32) -> Cow<'_, DynamicImage> {
+    if base_scale == 1.0 {
+        return Cow::Borrowed(base_image);
+    }
+    let (w, h) = base_image.dimensions();
+    Cow::Owned(crate::render::image_processing::downscale_f32_image(
+        base_image,
+        (w as f32 / base_scale).round() as u32,
+        (h as f32 / base_scale).round() as u32,
+    ))
+}
+
 pub fn build_mask_source(
     base_image: &DynamicImage,
     base_scale: f32,
@@ -754,16 +768,8 @@ pub fn build_mask_source(
     adjustments: &serde_json::Value,
     decoded: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
 ) -> DynamicImage {
-    let canonical = (base_scale != 1.0).then(|| {
-        let (w, h) = base_image.dimensions();
-        crate::render::image_processing::downscale_f32_image(
-            base_image,
-            (w as f32 / base_scale).round() as u32,
-            (h as f32 / base_scale).round() as u32,
-        )
-    });
     build_full_warped_image_rgb8(
-        canonical.as_ref().unwrap_or(base_image),
+        &canonical_base(base_image, base_scale),
         crate::adjustments::negative_conversion::effective_is_raw(is_raw, adjustments),
         path,
         adjustments,
@@ -783,14 +789,27 @@ pub fn build_warped_image_for_masks(
         .iter()
         .any(MaskDefinition::requires_warped_image)
         .then(|| {
+            let decoded = crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments);
+            let unwarped = masks.iter().any(MaskDefinition::has_range_v2).then(|| {
+                Unwarped::build(
+                    base_image,
+                    base_scale,
+                    1.0,
+                    is_raw,
+                    path,
+                    adjustments,
+                    decoded,
+                )
+            });
             MaskSource::full(Arc::new(build_mask_source(
                 base_image,
                 base_scale,
                 is_raw,
                 path,
                 adjustments,
-                crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments),
+                decoded,
             )))
+            .with_unwarped(unwarped.flatten())
         })
 }
 
@@ -942,6 +961,7 @@ fn cached_or_generate_masks(
             .cloned();
 
         let bitmap = cached.or_else(|| {
+            let masks = std::slice::from_ref(def);
             let warped_image = def
                 .requires_warped_image()
                 .then(|| {
@@ -950,18 +970,19 @@ fn cached_or_generate_masks(
                             state,
                             image,
                             adjustments,
-                            def.analyses_warped_image(),
+                            masks,
                         ),
-                        None => {
-                            mask_source(state, Some(path), adjustments, def.analyses_warped_image())
-                        }
+                        None => mask_source(state, Some(path), adjustments, masks),
                     }
                     .ok()
                     .or_else(|| {
                         let base = base?;
                         Some(
                             fallback
-                                .get_or_init(|| base.source(path, adjustments, scale))
+                                .get_or_init(|| {
+                                    let ranges = definitions.iter().any(|def| def.has_range_v2());
+                                    base.source(path, adjustments, scale, ranges)
+                                })
                                 .clone(),
                         )
                     })

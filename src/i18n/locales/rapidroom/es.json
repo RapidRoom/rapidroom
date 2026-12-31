@@ -376,6 +376,10 @@
         "dark": "Oscuro",
         "bright": "Claro",
         "brightnessHint": "Haz clic en un tono de la foto o arrastra los límites. Los tiradores exteriores ajustan la suavidad de cada lado. Mayús+clic añade un tono.",
+        "fadeInFrom": "Inicio del fundido de entrada",
+        "fullFrom": "Efecto completo desde",
+        "fullTo": "Efecto completo hasta",
+        "fadeOutTo": "Fin del fundido de salida",
         "colorHint": "Haz clic en un color de la foto. Mayús+clic añade hasta 5 muestras. Refinar ajusta hasta dónde llega la selección.",
         "removeSample": "Quitar la muestra {{number}}"
       }
