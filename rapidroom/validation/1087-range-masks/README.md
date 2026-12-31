@@ -59,3 +59,15 @@ Top row: the marked part of the photo. Bottom row: a piece at 100 %. Default sli
 | Wood, ISO 20000       | ![](wood-iso20000.jpg)   |
 | Shadows, ISO 16000    | ![](shadow-iso16000.jpg) |
 | Sky, ISO 100          | ![](sky-iso100.jpg)      |
+
+## In the app
+
+A new colour mask with one sample, and a new luminance mask after its upper limit was dragged up (ISO 16000):
+
+![](panel-colour.jpg)
+
+![](panel-luminance.jpg)
+
+A new luminance mask opened in 2.9, which shows it with the old maths:
+
+![](opened-in-2.9.jpg)
