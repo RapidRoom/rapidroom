@@ -381,7 +381,7 @@ fn parameters_schema(kind: &str) -> Value {
     if kind == "ai-subject" {
         p.insert(
             "strokes".into(),
-            json!({"type":"array","maxItems":64,"description":"Strokes that corrected the stored mask, in original-image pixels; written by the app. They are in the mask already, so changing them here changes nothing.",
+            json!({"type":"array","maxItems":64,"description":"Strokes that corrected the stored mask, in original-image pixels; written by the app. They are in the mask already; the next correction in the app takes them as hints.",
                 "items":{"type":"object","properties":{"tool":{"type":"string","enum":["brush","eraser"]},"brushSize":{"type":"number","minimum":0},
                     "points":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"}},"required":["x","y"],"additionalProperties":false}}},
                     "required":["tool","brushSize","points"],"additionalProperties":false}}),

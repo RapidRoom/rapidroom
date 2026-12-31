@@ -22,6 +22,7 @@ vi.mock('../../context/CloudAuthContext', () => ({ useCloudAuth: () => ({ getTok
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 interface Request {
+  path: string;
   subMask: SubMask;
   stroke: ObjectStroke;
   answer(): Promise<void>;
@@ -56,6 +57,13 @@ const open = (path: string, mask: string | null = 'first') => {
   useEditorStore.getState().resetHistory(adjustments, null);
 };
 
+const edit = (change: Partial<Adjustments>) =>
+  act(async () => {
+    const adjustments = { ...useEditorStore.getState().adjustments, ...change };
+    useEditorStore.setState({ adjustments });
+    useEditorStore.getState().pushHistory(adjustments, 'edit');
+  });
+
 beforeEach(async () => {
   dropPendingStrokes();
   resetTauriMock();
@@ -67,9 +75,10 @@ beforeEach(async () => {
     Invokes.CorrectAiObjectMask,
     (args) =>
       new Promise((resolve) => {
-        const { subMask, stroke: painted } = args as unknown as Request;
+        const { path, subMask, stroke: painted } = args as unknown as Request;
         const before: MaskParameters = subMask.parameters;
         requests.push({
+          path,
           subMask,
           stroke: painted,
           answer: async () => {
@@ -118,6 +127,57 @@ describe('strokes on an object mask', () => {
     expect(parameters().maskDataBase64).toBe('first');
   });
 
+  it('leave Undo to an edit that was made after them', async () => {
+    await paint(stroke(1));
+    await edit({ exposure: 1 });
+    await act(async () => useEditorStore.getState().undo());
+    expect(useEditorStore.getState().adjustments.exposure).toBe(0);
+    expect(useObjectStrokes.getState().pending).toHaveLength(1);
+    await act(async () => useEditorStore.getState().undo());
+    expect(useObjectStrokes.getState().pending).toEqual([]);
+
+    await requests[0].answer();
+    await paint(stroke(2));
+    await edit({ masks: [] });
+    await act(async () => useEditorStore.getState().undo());
+    expect(parameters().maskDataBase64).toBe('first');
+    await requests[1].answer();
+  });
+
+  it('of another photo leave Undo to the photo that is open', async () => {
+    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: null }));
+    await paint(stroke(1));
+    open('/b.raw');
+    await edit({ exposure: 1 });
+    await act(async () => useEditorStore.getState().undo());
+    expect(useEditorStore.getState().adjustments.exposure).toBe(0);
+    expect(useObjectStrokes.getState().pending).toHaveLength(1);
+    await requests[0].answer();
+  });
+
+  it('are one step of Undo after a selection too', async () => {
+    let answer!: (value: unknown) => void;
+    mockCommand(Invokes.GenerateAiSubjectMask, () => new Promise((resolve) => (answer = resolve)));
+    open('/a.raw', null);
+    const [mask] = useEditorStore.getState().adjustments.masks;
+    const box = { startX: 1, startY: 1, endX: 9, endY: 9 };
+    const parametersWithBox = { ...mask.subMasks[0].parameters, ...box };
+    await edit({ masks: [{ ...mask, subMasks: [{ ...mask.subMasks[0], parameters: parametersWithBox }] }] });
+    await act(async () => void actions.handleGenerateAiMask('sub', { x: 1, y: 1 }, { x: 9, y: 9 }));
+    await paint(stroke(1));
+    await paint(stroke(2));
+    await act(async () => answer({ ...box, maskDataBase64: 'box' }));
+    await settle();
+    await requests[0].answer();
+    expect(parameters().maskDataBase64).toBe('box+1');
+    await act(async () => useEditorStore.getState().undo());
+    expect(useObjectStrokes.getState().pending).toEqual([]);
+    expect(parameters().maskDataBase64).toBe('box+1');
+    await act(async () => useEditorStore.getState().undo());
+    expect(parameters().maskDataBase64).toBe('box');
+    await requests[1].answer();
+  });
+
   it('do not land on a mask that was undone or selected anew meanwhile', async () => {
     await paint(stroke(1));
     await act(async () =>
@@ -158,15 +218,36 @@ describe('strokes on an object mask', () => {
     expect(parameters()).not.toHaveProperty('strokes');
   });
 
-  it('that did not start yet are not made on the next photo', async () => {
+  it('that wait when another photo is opened are finished on their own', async () => {
+    const saved: Record<string, Partial<Adjustments>> = { '/a.raw': useEditorStore.getState().adjustments };
+    mockCommand(Invokes.LoadMetadata, (args) => ({ adjustments: saved[args?.path as string] }));
+    mockCommand(Invokes.ApplyAdjustmentsToPaths, (args) => {
+      const { paths, adjustments } = args as unknown as { paths: [string]; adjustments: Partial<Adjustments> };
+      saved[paths[0]] = { ...saved[paths[0]], ...adjustments };
+    });
     await paint(stroke(1));
     await paint(stroke(2));
-    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: null }));
-    open('/b.raw');
+    open('/b.raw', 'other');
     await requests[0].answer();
-    expect(requests).toHaveLength(1);
-    expect(parameters().maskDataBase64).toBe('first');
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toMatchObject({ path: '/a.raw', subMask: { parameters: { maskDataBase64: 'first+1' } } });
+    await requests[1].answer();
+    expect(saved['/a.raw'].masks?.[0].subMasks[0].parameters.maskDataBase64).toBe('first+1+2');
+    expect(parameters().maskDataBase64).toBe('other');
     expect(useObjectStrokes.getState().pending).toEqual([]);
+  });
+
+  it('land after a slider that is being dragged, which stays one step', async () => {
+    const steps = useEditorStore.getState().history.length;
+    await paint(stroke(1));
+    await act(async () => useEditorStore.setState({ isSliderDragging: true }));
+    await requests[0].answer();
+    expect(parameters().maskDataBase64).toBe('first');
+    await edit({ exposure: 1 });
+    await act(async () => useEditorStore.setState({ isSliderDragging: false }));
+    await settle();
+    expect(parameters().maskDataBase64).toBe('first+1');
+    expect(useEditorStore.getState().history).toHaveLength(steps + 2);
   });
 });
 

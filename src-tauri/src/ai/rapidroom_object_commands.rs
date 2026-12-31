@@ -1,6 +1,6 @@
 //! The object mask's commands: a new mask from a click or a box, and its correction by a stroke.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use image::{DynamicImage, GenericImageView, GrayImage};
 use serde::Deserialize;
@@ -10,15 +10,15 @@ use crate::ai::commands::{
     MaskTransform, ai_cache_key, capture_mask_source, check_cancelled, encode_to_base64_png,
     get_cached_full_warped_image_for_loaded, unrotate_box,
 };
-use crate::ai::jobs::scaled_subject_box;
+use crate::ai::jobs::{scaled_subject_box, unopened_mask_source};
 use crate::ai::models::{AiMaskModel, AiModels, AiState, get_or_init_ai_models};
 use crate::ai::processing::AiSubjectMaskParameters;
-use crate::ai::rapidroom_object::{Point, Prompt, SamModel, Stroke, StrokePoint, correct, select};
+use crate::ai::rapidroom_object::{
+    EARLIER_STROKES, Point, Prompt, SamModel, Stroke, StrokePoint, correct, select,
+};
 use crate::app::state::{AiTaskGuard, AppState};
 
 pub(crate) const STROKES_KEY: &str = "strokes";
-/// Older strokes beyond this are dropped from the edit; the mask already has them in it.
-const MAX_STORED_STROKES: usize = 64;
 
 fn stored_result(
     mask: &GrayImage,
@@ -123,8 +123,9 @@ fn corrected(
         transform,
         ai_source,
     )?)?;
-    strokes.push(json!(stroke));
-    strokes.drain(..strokes.len().saturating_sub(MAX_STORED_STROKES));
+    strokes.push(json!(stroke.thinned()));
+    // The mask already has the older ones in it, and no correction looks at them.
+    strokes.drain(..strokes.len().saturating_sub(EARLIER_STROKES));
     result[STROKES_KEY] = Value::Array(strokes);
     Ok(result)
 }
@@ -142,9 +143,12 @@ pub async fn correct_ai_object_mask(
     let guard = task_id.map(|id| AiTaskGuard::new(&state.active_ai_tasks, id));
     check_cancelled(&guard)?;
 
-    let source = capture_mask_source(&state, &path)?;
-    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
-    let ai_source = crate::ai::jobs::source_id_for(&source.path);
+    let warped_image = match capture_mask_source(&state, &path) {
+        Ok(source) => get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?,
+        // The stroke waited for the one before it, and another photo was opened meanwhile.
+        Err(_) => Arc::new(unopened_mask_source(&app_handle, &path, &js_adjustments)?),
+    };
+    let ai_source = crate::ai::jobs::source_id_for(&path);
     check_cancelled(&guard)?;
 
     let models = get_or_init_ai_models(

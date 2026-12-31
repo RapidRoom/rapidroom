@@ -11,13 +11,15 @@ import { SubMask } from '../types/masks';
 import { geometryAnchor } from '../utils/maskUtils';
 import { sameAdjustmentValue } from '../utils/editHistory';
 import { prepareEditorDraftsForBatch } from '../utils/editorAutosave';
-import { followPhoto, queuePhotosWrite } from '../utils/photoWriteQueue';
+import { followPhoto, queuePhotosWrite, readAfterPhotoWrites } from '../utils/photoWriteQueue';
 import {
   addPendingStroke,
   afterObjectWork,
   dropPendingStrokes,
   duringObjectWork,
   isPendingStroke,
+  isStrokeWaiting,
+  movePendingStrokes,
   removePendingStroke,
   type ObjectStroke,
 } from '../utils/rapidroom/objectStrokes';
@@ -40,6 +42,31 @@ const unretouched = (adjustments: Adjustments) => ({
   fogDepthMap: null,
   motionBlurDepthMap: null,
 });
+
+const currentStep = () => {
+  const { history, historyIndex } = useEditorStore.getState();
+  return history[historyIndex];
+};
+
+/** A result that lands while a slider is dragged would split the drag into two steps of Undo. */
+const sliderReleased = () =>
+  new Promise<void>((resolve) => {
+    if (!useEditorStore.getState().isSliderDragging) return resolve();
+    const stop = useEditorStore.subscribe((state) => {
+      if (state.isSliderDragging) return;
+      stop();
+      resolve();
+    });
+  });
+
+/** The edit of a photo that is no longer open. */
+const savedAdjustments = async (target: EditTarget) => {
+  if (!target.path) return null;
+  prepareEditorDraftsForBatch([target.path]);
+  debouncedSave.flush();
+  const read = () => invoke<{ adjustments: Adjustments | null }>(Invokes.LoadMetadata, { path: target.path });
+  return (await readAfterPhotoWrites(target.path, read)).adjustments;
+};
 
 /** What the depth command echoes back from the request. */
 const DEPTH_SETTINGS = ['minDepth', 'maxDepth', 'minFade', 'maxFade', 'feather'] as const;
@@ -320,11 +347,12 @@ export function useAiMasking() {
     command: string,
     args: Record<string, unknown> = {},
     isCurrent: (subMask: SubMask) => boolean = () => true,
-    isOwnStep = false,
+    ownStep?: { target: EditTarget; adjustments: Adjustments },
   ) => {
-    const target = editTarget();
+    const target = ownStep?.target ?? editTarget();
     if (!target) return;
-    const { adjustments, patchesSentToBackend } = useEditorStore.getState();
+    const { adjustments: shown, patchesSentToBackend } = useEditorStore.getState();
+    const adjustments = ownStep?.adjustments ?? shown;
     registerAiTask(subMaskId, type);
     const unfollow = followPhoto(target);
 
@@ -339,6 +367,8 @@ export function useAiMasking() {
         taskId: subMaskId,
         ...args,
       });
+
+      if (ownStep) await sliderReleased();
 
       let isApplied = false;
       const matches = (sm: SubMask) => sm.id === subMaskId && isCurrent(sm);
@@ -366,7 +396,8 @@ export function useAiMasking() {
           ),
         }));
       }
-      if (isOwnStep && isTargetShown(target)) debouncedSetHistory.flush();
+      if (ownStep && isTargetShown(target)) debouncedSetHistory.flush();
+      const stepBefore = currentStep();
       await updateContainers(target, key, (containers) =>
         updateWhere(
           containers,
@@ -374,7 +405,10 @@ export function useAiMasking() {
           (c) => ({ ...c, subMasks: updateWhere(c.subMasks, matches, withResult) }),
         ),
       );
-      if (isOwnStep && isTargetShown(target)) debouncedSetHistory.flush();
+      if (type === 'subject' && isTargetShown(target)) {
+        if (ownStep || isStrokeWaiting(subMaskId)) debouncedSetHistory.flush();
+        movePendingStrokes(stepBefore, currentStep());
+      }
       if (type === 'depth' && isTargetShown(target)) prepareClipMaps('depth');
       if (noResult && isApplied) toast.error(`${label} Failed: ${noResult}`);
     } catch (error) {
@@ -401,15 +435,19 @@ export function useAiMasking() {
   const handleCorrectObjectMask = async (subMaskId: string, stroke: ObjectStroke) => {
     const target = editTarget();
     if (!target) return;
-    const taskId = addPendingStroke(subMaskId, stroke);
+    debouncedSetHistory.flush();
+    const taskId = addPendingStroke(subMaskId, stroke, currentStep());
     const unfollow = followPhoto(target);
     try {
       await afterObjectWork(async () => {
-        const { adjustments } = useEditorStore.getState();
-        const subMask = adjustments.masks
+        if (!isPendingStroke(taskId)) return;
+        const adjustments = isTargetShown(target)
+          ? useEditorStore.getState().adjustments
+          : await savedAdjustments(target);
+        const subMask = adjustments?.masks
           ?.flatMap((c: MaskContainer) => c.subMasks)
           .find((sm: SubMask) => sm.id === subMaskId);
-        if (!subMask || !isPendingStroke(taskId) || !isTargetShown(target)) return;
+        if (!adjustments || !subMask) return;
         const mask = subMask.parameters?.maskDataBase64 ?? null;
         await generateMask(
           subMaskId,
@@ -419,9 +457,11 @@ export function useAiMasking() {
           { subMask, stroke, taskId },
           // Undone, or selected anew: the answer is about a mask that is gone.
           (sm) => isPendingStroke(taskId) && (sm.parameters?.maskDataBase64 ?? null) === mask,
-          true,
+          { target, adjustments },
         );
       });
+    } catch (error) {
+      toast.error(`AI Mask Failed: ${error}`);
     } finally {
       unfollow();
       removePendingStroke(taskId);

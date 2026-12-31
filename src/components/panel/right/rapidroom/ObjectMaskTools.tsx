@@ -44,19 +44,17 @@ export default function ObjectMaskTools({ onDragStateChange }: { onDragStateChan
       <Text variant={TextVariants.small} color={TextColors.secondary} className="leading-relaxed">
         {t(HINTS[tool])}
       </Text>
-      {tool !== 'select' && (
-        <Slider
-          defaultValue={100}
-          label={t('editor.masks.brush.size')}
-          max={MAX_BRUSH_SIZE}
-          min={1}
-          onChange={(e) => setEditor({ brushSettings: { ...brush, size: Number(e.target.value) } })}
-          step={1}
-          value={brush.size}
-          fillOrigin="min"
-          onDragStateChange={onDragStateChange}
-        />
-      )}
+      <Slider
+        defaultValue={100}
+        label={t('editor.masks.brush.size')}
+        max={MAX_BRUSH_SIZE}
+        min={1}
+        onChange={(e) => setEditor({ brushSettings: { ...brush, size: Number(e.target.value) } })}
+        step={1}
+        value={brush.size}
+        fillOrigin="min"
+        onDragStateChange={onDragStateChange}
+      />
     </>
   );
 }

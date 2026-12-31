@@ -153,3 +153,30 @@ fn strokes_follow_a_later_turn_of_the_photo() {
     assert!((point["x"].as_f64().unwrap() - 89.0).abs() < 1e-6);
     assert!((point["y"].as_f64().unwrap() - 20.0).abs() < 1e-6);
 }
+
+#[test]
+fn a_stored_stroke_keeps_a_few_points() {
+    let long: Vec<Point> = (0..600).map(|i| (i as f64 * 0.333_333, 50.0)).collect();
+    let mut params = json!({});
+    for _ in 0..10 {
+        params = corrected(
+            &json!({ "type": "ai-subject", "parameters": params }),
+            &stroke(&long),
+            SIZE,
+            MaskTransform::from_adjustments(&json!({})),
+            None,
+            |mask, stroke, _| {
+                assert_eq!(stroke.points.len(), 600);
+                Ok(mask.clone())
+            },
+        )
+        .unwrap();
+    }
+    let strokes = params[STROKES_KEY].as_array().unwrap();
+    assert_eq!(strokes.len(), EARLIER_STROKES);
+    let points = strokes[0]["points"].as_array().unwrap();
+    assert_eq!(
+        (points.len(), &points[0]["x"], &points[7]["x"]),
+        (8, &json!(0.0), &json!(199.7))
+    );
+}

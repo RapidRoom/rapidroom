@@ -628,8 +628,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   undo: () => {
-    if (undoPendingStroke()) return;
     debouncedSetHistory.flush();
+    if (undoPendingStroke(get().history[historyTarget(get())])) return;
     showHistoryEntry(historyTarget(get()) - 1);
   },
 

@@ -11,6 +11,8 @@ struct Scene {
     things: Vec<Area>,
     known: Option<Region>,
     is_deaf: bool,
+    /// Taken instead of the thing when the model sees only a part of the photo.
+    wall: Option<Area>,
     encoded: RefCell<Vec<Region>>,
 }
 
@@ -40,7 +42,11 @@ impl ObjectModel for Scene {
         prior: Option<&[f32]>,
     ) -> Result<Vec<Candidate>> {
         let (width, height) = region.fitted(MODEL_SIDE);
+        let wall = self.wall.filter(|_| region.x > 0);
         let hit = |points: &[Point], p: Point| {
+            if let Some(wall) = &wall {
+                return !points.is_empty() && holds(wall, p);
+            }
             !self.is_deaf
                 && self
                     .things
@@ -137,6 +143,22 @@ fn a_small_object_gets_a_second_look_and_a_large_one_does_not() {
     let image = photo(3000, 2000, &large.things);
     select(&large, &image, &point).unwrap();
     assert_eq!(large.encoded.borrow().len(), 1);
+}
+
+#[test]
+fn a_close_up_that_is_cut_off_is_not_used() {
+    let window = (1500.0, 900.0, 1560.0, 960.0);
+    let scene = Scene {
+        things: vec![window],
+        wall: Some((600.0, 200.0, 2600.0, 1800.0)),
+        ..Default::default()
+    };
+    let image = photo(3000, 2000, &scene.things);
+    let point = Prompt::from_drag((1530.0, 930.0), (1530.0, 930.0));
+    let mask = select(&scene, &image, &point).unwrap();
+    assert_eq!(scene.encoded.borrow().len(), 3);
+    assert_eq!((at(&mask, 1470, 930), at(&mask, 1530, 1000)), (0, 0));
+    assert!(at(&mask, 1530, 930) > 200);
 }
 
 #[test]
@@ -425,4 +447,44 @@ fn a_removal_never_empties_the_mask() {
     let removed = correct(&scene, &image, &before, &remove, &[]).unwrap();
     assert_eq!((at(&removed, 250, 300), at(&removed, 250, 330)), (0, 255));
     assert_eq!(at(&removed, 450, 450), 255);
+}
+
+#[test]
+fn a_part_that_was_taken_away_and_added_back_stays() {
+    let body = (400.0, 400.0, 700.0, 700.0);
+    let (back, next) = ((700.0, 400.0, 780.0, 550.0), (700.0, 550.0, 780.0, 700.0));
+    let scene = Scene {
+        things: vec![body, back, next],
+        ..Default::default()
+    };
+    let image = photo(1200, 900, &scene.things);
+    let mask = mask_of(1200, 900, &scene.things);
+    let line = [(740.0, 440.0), (740.0, 500.0)];
+    let earlier = [
+        stroke(StrokeTool::Eraser, 20.0, &line),
+        stroke(StrokeTool::Brush, 20.0, &line),
+    ];
+    let remove = stroke(StrokeTool::Eraser, 20.0, &[(740.0, 620.0), (740.0, 660.0)]);
+    let removed = correct(&scene, &image, &mask, &remove, &earlier).unwrap();
+    assert!(at(&removed, 740, 470) > 200 && at(&removed, 740, 640) < 50);
+}
+
+/// Version 2.9 keeps the strokes when an object is selected anew there.
+#[test]
+fn strokes_of_an_older_selection_do_not_change_this_one() {
+    let (door, sign) = ((400.0, 400.0, 700.0, 700.0), (700.0, 500.0, 780.0, 600.0));
+    let scene = Scene {
+        things: vec![door, sign],
+        ..Default::default()
+    };
+    let image = photo(1200, 900, &scene.things);
+    let mask = mask_of(1200, 900, &[door, sign, (100.0, 100.0, 500.0, 390.0)]);
+    let earlier = [stroke(
+        StrokeTool::Eraser,
+        20.0,
+        &[(500.0, 500.0), (600.0, 600.0)],
+    )];
+    let remove = stroke(StrokeTool::Eraser, 20.0, &[(730.0, 550.0), (750.0, 560.0)]);
+    let removed = correct(&scene, &image, &mask, &remove, &earlier).unwrap();
+    assert!(at(&removed, 550, 450) > 200 && at(&removed, 740, 550) < 50);
 }

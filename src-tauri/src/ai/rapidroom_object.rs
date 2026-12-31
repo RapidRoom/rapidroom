@@ -30,7 +30,7 @@ const PRIOR_LOGIT: f32 = 10.0;
 const SELECT_POINTS: usize = 8;
 const CORRECT_POINTS: usize = 4;
 /// Earlier strokes that a correction reminds the model of.
-const EARLIER_STROKES: usize = 6;
+pub const EARLIER_STROKES: usize = 6;
 const ZOOM_MARGINS: [f64; 2] = [1.4, 2.2];
 const MIN_REGION: f64 = 256.0;
 /// A square that is nearly the whole photo shows the model nothing new.
@@ -139,6 +139,19 @@ impl Prompt {
         prompt
     }
 
+    /// Drops points of earlier strokes that the mask no longer shows: painted over since, or from a
+    /// selection before this one. The first `own` points are the new stroke's.
+    fn keep_shown(&mut self, own: usize, is_added: bool, shown: impl Fn(Point) -> Option<bool>) {
+        for (points, is_inside) in [(&mut self.inside, true), (&mut self.outside, false)] {
+            let own = if is_inside == is_added { own } else { 0 };
+            let mut index = 0;
+            points.retain(|p| {
+                index += 1;
+                index <= own || shown(*p) == Some(is_inside)
+            });
+        }
+    }
+
     fn labelled(&self) -> impl Iterator<Item = (Point, f32)> + '_ {
         let corners = self
             .bounds
@@ -155,6 +168,29 @@ impl Prompt {
 impl Stroke {
     fn path(&self) -> Vec<Point> {
         self.points.iter().map(|p| (p.x, p.y)).collect()
+    }
+
+    /// As it is stored: every History step repeats the strokes, and a later correction takes only
+    /// `CORRECT_POINTS` of each.
+    pub fn thinned(&self) -> Self {
+        const STORED: usize = 2 * CORRECT_POINTS;
+        let last = self.points.len().saturating_sub(1);
+        let step = |i: usize| i * last / (STORED - 1);
+        let tenth = |v: f64| (v * 10.0).round() / 10.0;
+        let mut picked: Vec<usize> = (0..STORED).map(step).collect();
+        picked.dedup();
+        Self {
+            tool: self.tool,
+            brush_size: tenth(self.brush_size),
+            points: picked
+                .iter()
+                .filter_map(|i| self.points.get(*i))
+                .map(|p| StrokePoint {
+                    x: tenth(p.x),
+                    y: tenth(p.y),
+                })
+                .collect(),
+        }
     }
 
     fn radius(&self) -> f64 {
@@ -605,11 +641,11 @@ pub fn select<M: ObjectModel>(
                 break;
             }
             let detail = look(model, image, region, &closer, Some(&first))?;
-            let is_cut = detail.is_cut;
-            if bounds_of(&detail.mask).is_some() {
-                found = detail;
-            }
-            if !is_cut {
+            // Still cut off at the widest square: straight edges would be worse than the first look.
+            if !detail.is_cut {
+                if bounds_of(&detail.mask).is_some() {
+                    found = detail;
+                }
                 break;
             }
         }
@@ -709,7 +745,14 @@ fn look_again<M: ObjectModel>(
         FilterType::Triangle,
     );
     let known = known_points(&before, region, stroke);
-    let prompt = Prompt::correction(stroke, earlier, known);
+    let mut prompt = Prompt::correction(stroke, earlier, known);
+    let own = spread_points(&stroke.path(), CORRECT_POINTS).len();
+    prompt.keep_shown(own, is_added, |p| {
+        region.contains((p, p)).then(|| {
+            let (x, y) = region.locate(p, (width, height));
+            before.get_pixel(x as u32, y as u32)[0] >= INSIDE
+        })
+    });
     let features = model.encode(image, region)?;
     let candidates = model.decode(&features, region, &prompt, Some(&prior(&before)))?;
 

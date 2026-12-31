@@ -1744,6 +1744,7 @@ const ImageCanvas = memo(
 
     const [baseTool, setBaseTool] = useState<ToolType>(brushSettings?.tool ?? ToolType.Brush);
     const [isAltPressed, setIsAltPressed] = useState(false);
+    const [isShiftPressed, setIsShiftPressed] = useState(false);
     const retainedPatchRef = useRef<typeof interactivePatch>(null);
 
     const softProof = useEditorStore((state) => state.softProof);
@@ -1956,6 +1957,7 @@ const ImageCanvas = memo(
           window.altKeyDown = true;
           setIsAltPressed(true);
         }
+        if (e.key === 'Shift') setIsShiftPressed(true);
       };
       const handleKeyUp = (e: KeyboardEvent) => {
         if (e.key === 'Alt') {
@@ -1963,10 +1965,12 @@ const ImageCanvas = memo(
           window.altKeyDown = false;
           setIsAltPressed(false);
         }
+        if (e.key === 'Shift') setIsShiftPressed(false);
       };
       const handleBlur = () => {
         window.altKeyDown = false;
         setIsAltPressed(false);
+        setIsShiftPressed(false);
       };
 
       window.addEventListener('keydown', handleKeyDown);
@@ -2136,7 +2140,7 @@ const ImageCanvas = memo(
         canCorrectObject ? strokeToolFor(objectTool, { hasMask: hasObjectMask, isAlt, isShift }) : null,
       [canCorrectObject, objectTool, hasObjectMask],
     );
-    const hoverStrokeTool = getObjectStrokeTool(isAltPressed, false);
+    const hoverStrokeTool = getObjectStrokeTool(isAltPressed, isShiftPressed);
 
     const strokeFeather =
       hoverStrokeTool || (!isMasking && activeSubMask?.type === Mask.Brush) ? 0 : (brushSettings?.feather ?? 0) / 100;

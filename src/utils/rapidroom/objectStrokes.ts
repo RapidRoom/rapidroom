@@ -16,6 +16,8 @@ export interface ObjectStroke {
 export interface PendingStroke extends ObjectStroke {
   taskId: string;
   subMaskId: string;
+  /** The History step it was painted on. An edit made since then is the newer one for Undo. */
+  step: unknown;
 }
 
 interface ObjectStrokesState {
@@ -42,14 +44,17 @@ export const strokeToolFor = (
 
 let count = 0;
 
-export const addPendingStroke = (subMaskId: string, stroke: ObjectStroke): string => {
+export const addPendingStroke = (subMaskId: string, stroke: ObjectStroke, step: unknown): string => {
   const taskId = `object-stroke-${++count}`;
-  useObjectStrokes.setState(({ pending }) => ({ pending: [...pending, { ...stroke, taskId, subMaskId }] }));
+  useObjectStrokes.setState(({ pending }) => ({ pending: [...pending, { ...stroke, taskId, subMaskId, step }] }));
   return taskId;
 };
 
 export const isPendingStroke = (taskId: string) =>
   useObjectStrokes.getState().pending.some((stroke) => stroke.taskId === taskId);
+
+export const isStrokeWaiting = (subMaskId: string) =>
+  useObjectStrokes.getState().pending.some((stroke) => stroke.subMaskId === subMaskId);
 
 export const removePendingStroke = (taskId: string) =>
   useObjectStrokes.setState((state) =>
@@ -69,9 +74,17 @@ const cancel = (strokes: Array<PendingStroke>) => {
 export const dropPendingStrokes = (subMaskId?: string) =>
   cancel(useObjectStrokes.getState().pending.filter((stroke) => !subMaskId || stroke.subMaskId === subMaskId));
 
+/** A result made a new step; the strokes that were painted on the one before it are still the newest. */
+export const movePendingStrokes = (from: unknown, to: unknown) => {
+  if (from === to || !useObjectStrokes.getState().pending.some(({ step }) => step === from)) return;
+  useObjectStrokes.setState(({ pending }) => ({
+    pending: pending.map((stroke) => (stroke.step === from ? { ...stroke, step: to } : stroke)),
+  }));
+};
+
 /** Undo takes back the stroke that was painted last, even before the mask has changed. */
-export const undoPendingStroke = () => {
-  const last = useObjectStrokes.getState().pending.at(-1);
+export const undoPendingStroke = (step: unknown) => {
+  const last = useObjectStrokes.getState().pending.findLast((stroke) => stroke.step === step);
   if (last) cancel([last]);
   return !!last;
 };

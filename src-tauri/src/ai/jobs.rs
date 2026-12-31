@@ -956,6 +956,20 @@ fn decode_source(
     Ok(image)
 }
 
+/// What the mask models see of a photo that is not open.
+pub(crate) fn unopened_mask_source(
+    app_handle: &AppHandle,
+    path: &str,
+    adjustments: &Value,
+) -> Result<DynamicImage, String> {
+    let source_path = parse_virtual_path(path).0;
+    let base = decode_source(app_handle, &source_path, path, adjustments)?;
+    let is_raw = crate::decode::formats::is_raw_file(&source_path);
+    let mut image = None;
+    mask_source(&mut image, &base, is_raw, path, adjustments)?;
+    image.ok_or_else(|| "The photo has no mask source".to_string())
+}
+
 fn open_image_path(app_handle: &AppHandle) -> Option<String> {
     app_handle
         .state::<AppState>()
