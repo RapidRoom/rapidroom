@@ -101,3 +101,12 @@ pub(crate) fn cleanup_mcp(window: &tauri::Window) {
 
 #[cfg(not(feature = "mcp"))]
 pub(crate) fn cleanup_mcp(_window: &tauri::Window) {}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_model_larger_than_the_free_memory_stays_on_the_cpu() {
+        assert!(super::memory_for_gpu_model(1));
+        assert!(!super::memory_for_gpu_model(u64::MAX));
+    }
+}

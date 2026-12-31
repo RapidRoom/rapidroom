@@ -61,6 +61,10 @@ processor, which uses the rewritten model too.
   repeated on the processor, and the graphics card is not tried again for that model.
 - The erase model for the graphics card (205 MB, once) can't be downloaded.
 
+Tried in the real app: GPU Acceleration off, no Vulkan driver, and no network for the download. The
+processor took over each time; without network only for the erase. A failing driver, an unusable result and too little memory
+were not provoked in the app; unit tests cover the retry and the memory check.
+
 ## Erased areas, before and now
 
 The graphics card needs the full precision erase model. It gives the same picture on both devices, but not
