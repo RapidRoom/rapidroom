@@ -1022,9 +1022,11 @@
       "savePreset": "Als Vorgabe speichern",
       "selectAll": "Alle auswählen",
       "selectNew": "Nur neue",
-      "proxies": "Kleine Proxy-Kopien der Videos, die auf der Karte bleiben: {{proxies}}",
       "video": "Video",
       "summary": "Fotos: {{photos}} · Videos: {{videos}} · bereits importiert: {{imported}} · ausgewählt: {{selected}}",
+      "stays": "Bleibt auf der Karte: {{items}}",
+      "staysProxies": "kleine Proxy-Kopien der Videos ({{proxies}})",
+      "staysUnreadable": "nicht lesbare Ordner ({{folders}})",
       "title": "Von Karte importieren",
       "checkFailed": "Es konnte nicht geprüft werden, welche Fotos schon importiert wurden ({{error}}). Alle Fotos sind angehakt; ein Foto, das unter demselben Namen schon im Ziel liegt, wird trotzdem übersprungen."
     },
@@ -1354,7 +1356,7 @@
       "highCut": "Tiefpass",
       "lowCut": "Hochpass",
       "types": {
-        "adjustment": "Einstel­lungs­ebene"
+        "adjustment": "Einstel\u00adlungs\u00adebene"
       }
     },
     "reframe": {
@@ -1367,13 +1369,13 @@
       "fromFrame": "Frame als Vorschaubild"
     },
     "timeline": {
-      "adjustmentLayer": "Einstel­lungs­ebene",
+      "adjustmentLayer": "Einstel\u00adlungs\u00adebene",
       "main": "V1"
     },
     "transitions": {
-      "dipToBlack": "Schwarz­blende",
-      "lumaFade": "Luma-Über­blendung",
-      "shake": "Erschüt­terung"
+      "dipToBlack": "Schwarz\u00adblende",
+      "lumaFade": "Luma-Über\u00adblendung",
+      "shake": "Erschüt\u00adterung"
     }
   },
   "ui": {
@@ -1433,8 +1435,8 @@
   },
   "masks": {
     "types": {
-      "foreground": "Vorder­grund",
-      "liquify": "Verflüs­sigen",
+      "foreground": "Vorder\u00adgrund",
+      "liquify": "Verflüs\u00adsigen",
       "pen": "Stift",
       "polygon": "Polygon",
       "retouch": "Retusche"

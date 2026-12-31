@@ -982,9 +982,11 @@
       "savePreset": "프리셋으로 저장",
       "selectAll": "모두 선택",
       "selectNew": "새 항목만",
-      "proxies": "카드에 남는 동영상의 작은 프록시 사본: {{proxies}}",
       "video": "동영상",
       "summary": "사진: {{photos}} · 동영상: {{videos}} · 이미 가져옴: {{imported}} · 선택: {{selected}}",
+      "stays": "카드에 남는 항목: {{items}}",
+      "staysProxies": "동영상의 작은 프록시 사본 ({{proxies}})",
+      "staysUnreadable": "읽을 수 없는 폴더 ({{folders}})",
       "title": "카드에서 가져오기",
       "checkFailed": "이전에 가져온 사진을 확인할 수 없습니다({{error}}). 모든 사진이 선택되어 있지만, 대상에 같은 이름의 사진이 이미 있으면 건너뜁니다."
     },

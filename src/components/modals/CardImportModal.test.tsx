@@ -22,10 +22,13 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
+import i18n from 'i18next';
+import en from '../../i18n/locales/rapidroom/en.json';
 import CardImportModal from './CardImportModal';
 import { useCardImportStore } from '../../store/useCardImportStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import { useProcessStore } from '../../store/useProcessStore';
 import { Invokes } from '../../types/invokes';
 import type { AppSettings } from '../../types/settings';
 
@@ -38,6 +41,7 @@ const photos = ['A.ARW', 'B.ARW', 'C.JPG'].map((name) => ({
   kind: name.endsWith('.JPG') ? 'image' : 'raw',
 }));
 
+const nothing = { proxies: 0, others: [], unreadable: [] };
 let root: Root | undefined;
 let container: HTMLDivElement;
 
@@ -45,7 +49,7 @@ beforeEach(() => {
   listeners.clear();
   invoke.mockReset();
   invoke.mockImplementation(async (command: string) => {
-    if (command === Invokes.ListCardPhotos) return photos;
+    if (command === Invokes.ListCardPhotos) return { photos, stays: nothing };
     if (command === Invokes.CheckAlreadyImported)
       return photos.map((p, i) => ({ path: p.path, archivedAs: i === 0 ? '/photos/2026/A.ARW' : null }));
     return null;
@@ -131,17 +135,30 @@ describe('CardImportModal', () => {
     expect(invoke).not.toHaveBeenCalledWith(Invokes.ImportFiles, expect.anything());
   });
 
+  it('says what stays on the card, and hands it to the summary of the import', async () => {
+    const stays = { proxies: 2, others: [{ name: '.WAV', count: 3 }], unreadable: ['DCIM/101MSDCF'] };
+    invoke.mockImplementation(async (command: string) => {
+      if (command === Invokes.ListCardPhotos) return { photos, stays };
+      return [];
+    });
+    await i18n.init({ lng: 'en', resources: { en: { translation: en } } });
+    await mountFor(CARD);
+    expect(container.querySelector('[data-testid="card-import-stays"]')?.textContent).toBe(
+      'Stays on the card: folders that couldn’t be read (DCIM/101MSDCF), .WAV (3), small proxy copies of the videos (2)',
+    );
+    await act(async () => importButton().click());
+    expect(useProcessStore.getState().importState.stays).toEqual(stays);
+  });
+
   it('counts the clips, marks them, and imports them with the photos', async () => {
     const clip = { path: `${CARD}/PRIVATE/M4ROOT/CLIP/C0001.MP4`, size: 10, kind: 'video' };
     invoke.mockImplementation(async (command: string) => {
-      if (command === Invokes.ListCardPhotos) return [...photos, clip];
-      if (command === Invokes.CountCardProxies) return 12;
+      if (command === Invokes.ListCardPhotos) return { photos: [...photos, clip], stays: nothing };
       if (command === Invokes.CheckAlreadyImported) return [];
       return null;
     });
     await mountFor(CARD);
     expect(status()).toBe('modals.cardImport.summary {"photos":3,"videos":1,"imported":0,"selected":4}');
-    expect(container.textContent).toContain('modals.cardImport.proxies {"proxies":12}');
     const marks = container.querySelectorAll('[aria-label="modals.cardImport.video"]');
     expect(Array.from(marks, (mark) => mark.closest('li')?.textContent)).toEqual(['C0001.MP4']);
 
@@ -180,7 +197,7 @@ describe('CardImportModal', () => {
   it('asks for pictures only in the picture view, and only for the files in sight', async () => {
     const many = Array.from({ length: 3000 }, (_, i) => ({ path: `${CARD}/DCIM/${i}.ARW`, size: 1, kind: 'raw' }));
     invoke.mockImplementation(async (command: string) => {
-      if (command === Invokes.ListCardPhotos) return many;
+      if (command === Invokes.ListCardPhotos) return { photos: many, stays: nothing };
       return command === Invokes.CheckAlreadyImported ? [] : null;
     });
     const previewed = () => invoke.mock.calls.filter(([command]) => command === Invokes.GetCardPreview).length;
@@ -198,9 +215,24 @@ describe('CardImportModal', () => {
     expect(status()).toContain('"selected":3000');
   });
 
+  it('reads the card anew when another one appears at the same path', async () => {
+    await mountFor(CARD);
+    expect(status()).toContain('"photos":3');
+    const other = { path: `${CARD}/DCIM/100MSDCF/A.ARW`, size: 20, kind: 'raw' };
+    invoke.mockImplementation(async (command: string) => {
+      if (command === Invokes.ListCardPhotos) return { photos: [other], stays: nothing };
+      if (command === Invokes.CheckAlreadyImported) return [{ path: other.path, archivedAs: null }];
+      return null;
+    });
+    await act(async () => listeners.get('card-inserted')?.({ payload: { path: CARD, name: 'CARD' } }));
+    await act(async () => undefined);
+    expect(status()).toContain('"photos":1');
+    expect(checkbox('A.ARW').checked).toBe(true);
+  });
+
   it('says so when the already-imported check fails, instead of quietly ticking everything', async () => {
     invoke.mockImplementation(async (command: string) => {
-      if (command === Invokes.ListCardPhotos) return photos;
+      if (command === Invokes.ListCardPhotos) return { photos, stays: nothing };
       if (command === Invokes.CheckAlreadyImported) throw new Error('file is not a database');
       return null;
     });
@@ -216,7 +248,7 @@ describe('CardImportModal', () => {
   function slowCheck() {
     const check = { ids: [] as number[], finish: (_result: unknown) => undefined as void };
     invoke.mockImplementation(async (command: string, args: { checkId: number }) => {
-      if (command === Invokes.ListCardPhotos) return photos;
+      if (command === Invokes.ListCardPhotos) return { photos, stays: nothing };
       if (command !== Invokes.CheckAlreadyImported) return null;
       check.ids.push(args.checkId);
       return new Promise((resolve) => (check.finish = resolve));

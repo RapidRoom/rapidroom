@@ -1,3 +1,4 @@
+import type { StaysOnCard } from '../utils/importPresets';
 import type { PrintProfileOptions } from '../utils/rapidroom/printProfile';
 import type { Progress } from './library';
 
@@ -246,6 +247,8 @@ export interface ImportState {
   path?: string;
   progress?: Progress;
   status: Status;
+  /** What the running import leaves on the card, for its summary. */
+  stays?: StaysOnCard;
 }
 
 export enum Status {

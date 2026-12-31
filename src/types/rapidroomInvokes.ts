@@ -14,7 +14,6 @@ export enum RapidRoomInvokes {
   OkeinlaModelInstalled = 'okeinla_model_installed',
   GetLastRename = 'get_last_rename',
   GetAlbumsSnapshot = 'get_albums_snapshot',
-  CountCardProxies = 'count_card_proxies',
   GetCardPreview = 'get_card_preview',
   GetExportRecipes = 'get_export_recipes',
   CheckExportGpuLimit = 'check_export_gpu_limit',

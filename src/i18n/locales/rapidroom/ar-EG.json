@@ -991,9 +991,11 @@
       "savePreset": "حفظ كإعداد مسبق",
       "selectAll": "تحديد الكل",
       "selectNew": "الجديدة فقط",
-      "proxies": "نُسخ الفيديو الوسيطة (proxy) الصغيرة التي تبقى على البطاقة: {{proxies}}",
       "video": "فيديو",
       "summary": "الصور: {{photos}} · الفيديوهات: {{videos}} · مستوردة بالفعل: {{imported}} · محددة: {{selected}}",
+      "stays": "يبقى على البطاقة: {{items}}",
+      "staysProxies": "نُسخ proxy الصغيرة من الفيديوهات ({{proxies}})",
+      "staysUnreadable": "مجلدات تعذّرت قراءتها ({{folders}})",
       "title": "الاستيراد من البطاقة"
     },
     "copyPaste": {

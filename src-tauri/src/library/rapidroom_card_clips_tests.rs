@@ -1,9 +1,11 @@
 use super::*;
 use crate::library::file_ops::ImportSettings;
-use crate::library::file_transfer::{TransferSummary, copy_bytes, hash_file_until};
-use crate::library::import_index::{
-    CardFileKind, ImportIndex, card_photos, check_already_imported_in,
+use crate::library::file_transfer::{
+    TransferOutcome, TransferSummary, copy_bytes, hash_file_until, transfer,
 };
+use crate::library::import_index::{CardFileKind, ImportIndex, check_already_imported_in};
+use crate::library::import_plan::plan_destinations;
+use crate::library::rapidroom_card_files::read_card;
 use crate::library::rapidroom_import_batch::{ImportStep, run_import_batch};
 use chrono::Utc;
 
@@ -66,7 +68,8 @@ fn sony_card(card: &Path) {
 }
 
 fn listed(card: &Path) -> Vec<(String, CardFileKind)> {
-    card_photos(card)
+    read_card(card)
+        .photos
         .into_iter()
         .map(|file| {
             let path = Path::new(&file.path).strip_prefix(card).unwrap();
@@ -87,7 +90,7 @@ fn a_sony_card_lists_its_photos_and_clips_and_none_of_its_own_files() {
     ]
     .map(|(path, kind)| (path.to_string(), kind));
     assert_eq!(listed(root.path()), expected);
-    assert_eq!(proxy_count(root.path()), 1);
+    assert_eq!(read_card(root.path()).stays.proxies, 1);
 
     // A card that only holds clips is a card too.
     fs::remove_dir_all(root.path().join("DCIM")).unwrap();
@@ -171,7 +174,8 @@ struct Import {
 }
 
 fn import(card: &Path, library: &Path, index: &ImportIndex, template: &str) -> Import {
-    let clips: Vec<String> = card_photos(card)
+    let clips: Vec<String> = read_card(card)
+        .photos
         .into_iter()
         .filter(|file| file.kind == CardFileKind::Video)
         .map(|file| file.path)
@@ -241,6 +245,40 @@ fn clips_are_imported_with_their_xml_by_the_rules_for_photos() {
     let source = card.join("PRIVATE/M4ROOT/CLIP/C0001.MP4");
     let checks = check_already_imported_in(&index, &[source], None);
     assert_eq!(checks[0].archived_as, Some(clip.to_string_lossy().into()));
+}
+
+#[test]
+fn a_clip_already_there_gets_only_the_companion_it_lacks() {
+    let root = tempfile::tempdir().unwrap();
+    let (card, library) = (root.path().join("card"), root.path().join("library"));
+    put(&card, &["C0001.MP4", "C0001M01.XML", "C0001.THM"]);
+    fs::create_dir(&library).unwrap();
+    for name in ["C0001.MP4", "C0001.THM"] {
+        fs::copy(card.join(name), library.join(name)).unwrap();
+    }
+    let import = || {
+        let wanted = (card.join("C0001.MP4"), library.join("C0001.MP4"));
+        let planned = plan_destinations(std::slice::from_ref(&wanted)).unwrap();
+        let outcome = transfer(&wanted.0, &planned[0], false).unwrap();
+        let mut names: Vec<_> = fs::read_dir(&library)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        (matches!(outcome, TransferOutcome::Identical), names)
+    };
+    let (skipped, names) = import();
+    assert!(skipped, "the clip itself was there");
+    assert_eq!(names, ["C0001.MP4", "C0001.THM", "C0001M01.XML"]);
+    let xml = library.join("C0001M01.XML");
+    assert_eq!(fs::read(&xml).unwrap(), b"C0001M01.XML");
+
+    // Another .XML under that name is somebody's: both clips stay whole.
+    fs::write(&xml, "other").unwrap();
+    let (skipped, names) = import();
+    assert!(!skipped);
+    assert_eq!(fs::read(&xml).unwrap(), b"other");
+    assert!(names.contains(&"C0001-2M01.XML".to_string()));
 }
 
 #[test]

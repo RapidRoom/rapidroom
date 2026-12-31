@@ -11,5 +11,5 @@
   "rendering_change": false,
   "rapidroom_only": true,
   "highlight": "Import from card brings the video clips too, also the ones Sony cameras keep outside the photo folder.",
-  "notes": "Clips in DCIM, PRIVATE/M4ROOT/CLIP, PRIVATE/AVCHD/BDMV/STREAM and MP_ROOT. The camera's .XML, .THM and .LRV files go with their clip and get its new name, also when a clip is copied in the library. Date folders use the recording time from the .XML, the container or the AVCHD stream. Sony's low-resolution proxies (M4ROOT/SUB) stay on the card, and the dialog says how many."
+  "notes": "Clips in DCIM, PRIVATE/M4ROOT/CLIP, PRIVATE/AVCHD/BDMV/STREAM and MP_ROOT. The camera's .XML, .THM and .LRV files go with their clip and get its new name, also when a clip is copied in the library. Date folders use the recording time from the .XML, the container or the AVCHD stream. Sony's low-resolution proxies (M4ROOT/SUB) are left out. The dialog and the summary say what stays on the card: proxies, other file types with their number, and folders that couldn't be read. A clip that is already in the destination without its .XML only gets the .XML."
 }

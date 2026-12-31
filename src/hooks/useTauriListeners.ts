@@ -608,11 +608,13 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
       }),
       listen('import-complete', (event) => {
         if (isEffectActive) {
-          useProcessStore.getState().setImportState({
+          const { importState, setImportState } = useProcessStore.getState();
+          setImportState({
             status: event.payload.failed ? Status.Error : Status.Success,
             errorMessage: event.payload.errors.join('\n'),
+            stays: undefined,
           });
-          showTransferSummary(event.payload, 'import');
+          showTransferSummary(event.payload, 'import', importState.stays);
           refs.current.refreshAllFolderTrees();
           // Reload the list without leaving the Editor; an album or view is not a folder path.
           refs.current.refreshImageList();
@@ -626,8 +628,8 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
       }),
       listen('import-error', (event) => {
         if (isEffectActive)
+          // One file failed and the rest is still being copied: `import-complete` ends the import.
           useProcessStore.getState().setImportState({
-            status: Status.Error,
             errorMessage: typeof event.payload === 'string' ? event.payload : 'Unknown error',
           });
       }),

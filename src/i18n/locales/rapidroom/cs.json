@@ -1089,9 +1089,11 @@
       "savePreset": "Uložit jako předvolbu",
       "selectAll": "Vybrat vše",
       "selectNew": "Pouze nové",
-      "proxies": "Malé proxy kopie videí, které zůstanou na kartě: {{proxies}}",
       "video": "Video",
       "summary": "Fotky: {{photos}} · videa: {{videos}} · již importováno: {{imported}} · vybráno: {{selected}}",
+      "stays": "Na kartě zůstane: {{items}}",
+      "staysProxies": "malé proxy kopie videí ({{proxies}})",
+      "staysUnreadable": "složky, které nešlo přečíst ({{folders}})",
       "title": "Import z karty",
       "checkFailed": "Nepodařilo se zkontrolovat, které fotky už byly importovány ({{error}}). Jsou zaškrtnuty všechny fotky; fotka, která už v cíli pod stejným názvem je, se i tak přeskočí."
     },
@@ -1520,8 +1522,8 @@
   },
   "masks": {
     "types": {
-      "liquify": "Zkapal­nění",
-      "polygon": "Mnoho­úhelník"
+      "liquify": "Zkapal\u00adnění",
+      "polygon": "Mnoho\u00adúhelník"
     }
   },
   "printProof": {

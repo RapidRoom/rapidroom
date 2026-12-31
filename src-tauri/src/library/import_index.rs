@@ -357,7 +357,7 @@ pub enum CardFileKind {
 }
 
 impl CardFileKind {
-    fn of(path: &Path) -> Option<Self> {
+    pub(crate) fn of(path: &Path) -> Option<Self> {
         use crate::decode::formats::{is_raw_file, is_supported_image_file, is_video_file};
         if is_supported_image_file(path) {
             Some(if is_raw_file(path) {
@@ -369,43 +369,6 @@ impl CardFileKind {
             is_video_file(path).then_some(Self::Video)
         }
     }
-}
-
-/// Every photo and clip on a card (in the camera's folders when it has them), in path order. Hidden
-/// files and folders such as `.Trashes` are skipped.
-pub(crate) fn card_photos(root: &Path) -> Vec<CardPhoto> {
-    let mut folders = crate::library::rapidroom_card_clips::camera_folders(root);
-    if folders.is_empty() {
-        folders.push(root.to_path_buf());
-    }
-    let mut photos: Vec<CardPhoto> = folders
-        .into_iter()
-        .flat_map(|folder| {
-            walkdir::WalkDir::new(folder).into_iter().filter_entry(|e| {
-                e.depth() == 0 || !e.file_name().to_string_lossy().starts_with('.')
-            })
-        })
-        .filter_map(Result::ok)
-        .filter(|e| e.file_type().is_file())
-        .filter_map(|e| {
-            let kind = CardFileKind::of(e.path())?;
-            let size = e.metadata().ok()?.len();
-            Some(CardPhoto {
-                path: e.path().to_string_lossy().into_owned(),
-                size,
-                kind,
-            })
-        })
-        .collect();
-    photos.sort_by(|a, b| a.path.cmp(&b.path));
-    photos
-}
-
-#[tauri::command]
-pub async fn list_card_photos(root: String) -> Result<Vec<CardPhoto>, String> {
-    tauri::async_runtime::spawn_blocking(move || card_photos(Path::new(&root)))
-        .await
-        .map_err(|e| e.to_string())
 }
 
 /// Marks which of `paths` were imported before, for the card import list.
@@ -706,7 +669,8 @@ mod tests {
             b"thumb",
         );
 
-        let names: Vec<_> = card_photos(card_root)
+        let names: Vec<_> = crate::library::rapidroom_card_files::read_card(card_root)
+            .photos
             .into_iter()
             .map(|p| {
                 Path::new(&p.path)
