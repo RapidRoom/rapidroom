@@ -155,10 +155,8 @@ pub(crate) fn read_card(root: &Path) -> CardContents {
                 stays.proxies += usize::from(kind == Some(CardFileKind::Video));
                 continue;
             }
-            let offered = !has_camera_folders
-                || path
-                    .strip_prefix(root)
-                    .is_ok_and(|below| in_camera_folder(below));
+            let offered =
+                !has_camera_folders || path.strip_prefix(root).is_ok_and(in_camera_folder);
             match kind.filter(|_| offered) {
                 Some(kind) => match std::fs::symlink_metadata(&path) {
                     Ok(meta) => photos.push(CardPhoto {
