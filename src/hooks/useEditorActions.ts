@@ -56,6 +56,7 @@ import {
   normalizeLoadedAdjustments,
   setToolActive,
 } from '../utils/adjustments';
+import { amendStep } from '../utils/rapidroom/replaceStep';
 import { autoSliderTools, type AutoSlider } from '../utils/rapidroom/autoSlider';
 import {
   askBeforeClose,
@@ -1096,9 +1097,10 @@ export function useEditorActions() {
               .map((key) => [key, onDisk[key]]),
           );
           if (Object.keys(changes).length === 0) return;
-          joinBatchEdit(edit, () =>
-            setAdjustments((prev) => ({ ...prev, ...changes }) as Adjustments, 'Paste adjustments'),
-          );
+          const take = (label?: string) => setAdjustments((prev) => ({ ...prev, ...changes }) as Adjustments, label);
+          // One paste is one step, unless it changed nothing before these values came.
+          const isStep = !edit && pastedSnapshot !== adjustments;
+          if (!isStep || !amendStep(pastedSnapshot, take)) joinBatchEdit(edit, () => take('Paste adjustments'));
         })
         .catch((err) => toast.error(`Failed to paste adjustments: ${err}`))
         .finally(() => shown?.end());

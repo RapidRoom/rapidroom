@@ -4,12 +4,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { useUIStore } from '../../store/useUIStore';
 import { emit, invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import type { SelectedImage } from '../../types/editor';
 import { Invokes } from '../../types/invokes';
 import type { SubMask } from '../../types/masks';
 import type { AppSettings } from '../../types/settings';
-import { INITIAL_ADJUSTMENTS, type Adjustments } from '../../utils/adjustments';
+import { INITIAL_ADJUSTMENTS, PasteMode, type Adjustments } from '../../utils/adjustments';
 import { sameAdjustmentValue } from '../../utils/editHistory';
 import { markEditorDraftLoaded } from '../../utils/editorAutosave';
 import { loadSavedHistory, useSavedHistoryStore } from '../../utils/savedHistory';
@@ -25,7 +26,7 @@ vi.mock('../../context/CloudAuthContext', () => ({ useCloudAuth: () => ({ getTok
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const A = '/photos/A.ARW';
-const stores = [useEditorStore, useSettingsStore, useSavedHistoryStore].map((store) => {
+const stores = [useEditorStore, useSettingsStore, useSavedHistoryStore, useUIStore].map((store) => {
   const initial = store.getState();
   return () => (store.setState as (state: unknown, replace: true) => void)(initial, true);
 });
@@ -220,4 +221,74 @@ it('results of the background jobs go into the paste that brought the masks, one
   ]);
   await undo();
   expect(shown()).toEqual([[], true]);
+});
+
+// The backend drops a mask that was made for the other photo and finds the object again in this one.
+it('a paste of a finished object mask from another photo is one step, with the result for this photo', async () => {
+  useSettingsStore.setState(({ appSettings }) => ({
+    appSettings: {
+      ...appSettings!,
+      copyPasteSettings: {
+        mode: PasteMode.Merge,
+        includedAdjustments: ['masks'],
+        knownAdjustments: [],
+        autoSync: false,
+      },
+    },
+  }));
+  const [mask] = withMask('other', 'ai-subject')(INITIAL_ADJUSTMENTS).masks;
+  const withData = (data: string | null) => [
+    { ...mask, subMasks: [{ ...mask.subMasks[0], parameters: { endX: 9, maskDataBase64: data } }] },
+  ];
+  mockCommand(Invokes.ApplyAdjustmentsToPaths, () => undefined);
+  mockCommand(Invokes.LoadMetadata, () => ({ adjustments: { ...structuredClone(disk), masks: withData(null) } }));
+  useUIStore.setState({ activeView: 'editor' });
+  editor().setEditor({ copiedAdjustments: { ...INITIAL_ADJUSTMENTS, masks: withData('other-photo') } as Adjustments });
+  await act(async () => actions.handlePasteAdjustments([A]));
+  await wait();
+  expect([maskData(editor().adjustments), editor().historyLabels]).toEqual([[null], ['', 'Paste adjustments']]);
+
+  const payload = { path: A, subMasks: { other: { maskDataBase64: 'here' } }, maps: {}, noResults: [] };
+  await act(() => emit('ai-job-result', payload));
+  await wait();
+  expect([shown(), editor().historyLabels]).toEqual([
+    [['here'], true],
+    ['', 'Paste adjustments'],
+  ]);
+  await undo();
+  expect(shown()).toEqual([[], true]);
+  await act(async () => editor().redo());
+  await wait();
+  expect(shown()).toEqual([['here'], true]);
+});
+
+it('values that come for a paste after a later edit leave that edit its own step', async () => {
+  useSettingsStore.setState(({ appSettings }) => ({
+    appSettings: {
+      ...appSettings!,
+      copyPasteSettings: {
+        mode: PasteMode.Merge,
+        includedAdjustments: ['contrast'],
+        knownAdjustments: [],
+        autoSync: false,
+      },
+    },
+  }));
+  let finish = () => {};
+  mockCommand(Invokes.ApplyAdjustmentsToPaths, () => new Promise<void>((resolve) => (finish = resolve)));
+  mockCommand(Invokes.LoadMetadata, () => ({
+    adjustments: { ...structuredClone(disk), contrast: 20, lensMaker: 'Sony' },
+  }));
+  useUIStore.setState({ activeView: 'editor' });
+  editor().setEditor({ copiedAdjustments: { ...INITIAL_ADJUSTMENTS, contrast: 20 } });
+  await act(async () => actions.handlePasteAdjustments([A]));
+  await act(async () => actions.setAdjustments({ exposure: 1 }));
+  await act(async () => finish());
+  await wait();
+  expect(editor().history.map((step) => [step?.contrast, step?.exposure, step?.lensMaker])).toEqual([
+    [0, 0, null],
+    [20, 0, null],
+    [20, 1, null],
+    [20, 1, 'Sony'],
+  ]);
 });
