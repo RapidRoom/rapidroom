@@ -95,7 +95,26 @@
       "relightLimit": "La reilluminazione usa al massimo {{max}} luci."
     },
     "basic": {
-      "cameraMatchAmount": "Quantità «Come fotocamera»"
+      "cameraMatchAmount": "Quantità «Come fotocamera»",
+      "cameraProfile": "Profilo fotocamera",
+      "cameraProfileAmount": "Quantità del profilo fotocamera",
+      "profile": {
+        "blackAndWhite": "I profili in bianco e nero non sono ancora utilizzabili: {{names}}",
+        "failed": "Profilo fotocamera non utilizzabile: {{names}}",
+        "files": "Profili fotocamera",
+        "import": "Importa profili…",
+        "imported": "Profili fotocamera importati",
+        "label": "Profilo",
+        "missing": "{{name}} (mancante)",
+        "missingDesc": "“{{name}}” non è installato per questa fotocamera. La foto viene mostrata senza finché non importi il file.",
+        "missingInExport": "Esportato senza un profilo fotocamera mancante: {{names}}",
+        "neutral": "Neutro",
+        "otherCamera": "Importato per un'altra fotocamera, quindi non elencato per questa foto: {{names}}",
+        "remove": "Rimuovi “{{name}}”",
+        "toneMapperDesc": "Il profilo fotocamera ha una propria curva dei toni",
+        "unusable": "Questa foto non può usare profili fotocamera",
+        "unusableDesc": "“{{name}}” non ha effetto qui: questa foto non può usare profili fotocamera. Vale ad esempio per le foto HDR e panoramiche unite."
+      }
     }
   },
   "captureTime": {

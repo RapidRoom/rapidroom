@@ -17,7 +17,7 @@ type SpecializedPipelines =
 
 pub const ALL_SHADER_FEATURES: u32 = u32::MAX;
 #[cfg(test)]
-pub const SHADER_FEATURES: [u32; 17] = [
+pub const SHADER_FEATURES: [u32; 18] = [
     F_HSL,
     F_MASKS,
     F_SHARPEN,
@@ -35,6 +35,7 @@ pub const SHADER_FEATURES: [u32; 17] = [
     F_INFLUENCE,
     F_DEFRINGE,
     F_CAMERA_BLEND,
+    F_CAMERA_PROFILE,
 ];
 
 const F_HSL: u32 = 2;
@@ -69,6 +70,7 @@ const F_INFLUENCE: u32 = 32768;
 const F_DEFRINGE: u32 = 65536;
 /// Match Camera Amount below 100 %.
 const F_CAMERA_BLEND: u32 = 131072;
+const F_CAMERA_PROFILE: u32 = 262144;
 
 pub fn guided_needs(adjustments: &AllAdjustments) -> GuidedNeeds {
     let features = shader_features(adjustments);
@@ -122,6 +124,7 @@ pub fn shader_features(adjustments: &AllAdjustments) -> u32 {
         F_CAMERA_BLEND,
         g.camera_match.enabled == 1 && g.camera_match.amount < 1.0,
     );
+    set(F_CAMERA_PROFILE, g.camera_profile[0] > 0.0);
     set(F_MONOCHROME, g.monochrome.enabled == 1);
     set(
         F_FRAME_VIEW,
@@ -138,13 +141,15 @@ pub fn shader_features(adjustments: &AllAdjustments) -> u32 {
 
 pub fn output_shader_source(precision: RenderOutputPrecision) -> String {
     let source = with_shader_prelude(&format!(
-        "{}{}{}{}{}\n{}\n{}",
+        "{}{}{}{}{}{}\n{}\n{}\n{}",
         agx().shader_constants(),
         crate::decode::camera_match::shader_constants(),
         crate::render::rapidroom_camera_hue::shader_constants(),
         crate::render::hdr::shader_constants(),
+        crate::adjustments::dcp::render::shader_constants(),
         include_str!("../../shaders/shader.wgsl"),
         include_str!("../../shaders/lut.wgsl"),
+        include_str!("../../shaders/camera_profile.wgsl"),
         include_str!("../../rapidroom/influence.wgsl")
     ));
     match precision {
@@ -524,6 +529,17 @@ impl GpuPipelines {
                 count: None,
             });
         }
+
+        bind_group_layout_entries.push(wgpu::BindGroupLayoutEntry {
+            binding: 15 + MAX_MASK_BINDINGS,
+            visibility: wgpu::ShaderStages::COMPUTE,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                view_dimension: wgpu::TextureViewDimension::D3,
+                multisampled: false,
+            },
+            count: None,
+        });
 
         let main_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Main BGL"),

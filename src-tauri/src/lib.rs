@@ -236,6 +236,9 @@ pub fn run() {
 
             platform::monitor::watch_screen_changes(app.handle());
             export::derivatives::init(app.handle());
+            if let Ok(dir) = app.path().app_data_dir() {
+                adjustments::dcp::library::load(&dir);
+            }
 
             #[cfg(feature = "tethering")]
             {
@@ -723,6 +726,9 @@ pub fn run() {
             adjustments::lut_processing::import_luts,
             adjustments::lut_processing::remove_lut,
             adjustments::lut_processing::generate_lut_previews,
+            adjustments::dcp::library::list_camera_profiles,
+            adjustments::dcp::library::import_camera_profiles,
+            adjustments::dcp::library::remove_camera_profile,
             library::presets::fetch_community_presets,
             library::presets::generate_all_community_previews,
             library::file_ops::save_temp_file,

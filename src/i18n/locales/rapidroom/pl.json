@@ -100,7 +100,26 @@
       "relightLimit": "Maksymalna liczba świateł w ponownym oświetleniu: {{max}}."
     },
     "basic": {
-      "cameraMatchAmount": "Siła „Jak aparat”"
+      "cameraMatchAmount": "Siła „Jak aparat”",
+      "cameraProfile": "Profil aparatu",
+      "cameraProfileAmount": "Siła profilu aparatu",
+      "profile": {
+        "blackAndWhite": "Profili czarno-białych nie można jeszcze używać: {{names}}",
+        "failed": "To nie jest użyteczny profil aparatu: {{names}}",
+        "files": "Profile aparatu",
+        "import": "Importuj profile…",
+        "imported": "Zaimportowano profile aparatu",
+        "label": "Profil",
+        "missing": "{{name}} (brak)",
+        "missingDesc": "Profil „{{name}}” nie jest zainstalowany dla tego aparatu. Zdjęcie jest wyświetlane bez niego, dopóki nie zaimportujesz pliku.",
+        "missingInExport": "Wyeksportowano bez brakującego profilu aparatu: {{names}}",
+        "neutral": "Neutralny",
+        "otherCamera": "Zaimportowano dla innego aparatu, więc nie ma ich na liście dla tego zdjęcia: {{names}}",
+        "remove": "Usuń „{{name}}”",
+        "toneMapperDesc": "Profil aparatu ma własną krzywą tonalną",
+        "unusable": "To zdjęcie nie może używać profili aparatu",
+        "unusableDesc": "Profil „{{name}}” nie działa tutaj: to zdjęcie nie może używać profili aparatu. Dotyczy to na przykład scalonych zdjęć HDR i panoram."
+      }
     }
   },
   "captureTime": {

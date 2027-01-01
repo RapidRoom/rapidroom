@@ -41,7 +41,26 @@
       "mappers": {
         "basic": "Standard"
       },
-      "cameraMatchAmount": "Styrka för ”Som kameran”"
+      "cameraMatchAmount": "Styrka för ”Som kameran”",
+      "cameraProfile": "Kameraprofil",
+      "cameraProfileAmount": "Kameraprofilens styrka",
+      "profile": {
+        "blackAndWhite": "Svartvita profiler kan inte användas än: {{names}}",
+        "failed": "Ingen användbar kameraprofil: {{names}}",
+        "files": "Kameraprofiler",
+        "import": "Importera profiler…",
+        "imported": "Kameraprofiler importerade",
+        "label": "Profil",
+        "missing": "{{name}} (saknas)",
+        "missingDesc": "”{{name}}” är inte installerad för den här kameran. Bilden visas utan den tills du importerar filen.",
+        "missingInExport": "Exporterad utan en kameraprofil som saknas: {{names}}",
+        "neutral": "Neutral",
+        "otherCamera": "Importerad för en annan kamera och visas därför inte för den här bilden: {{names}}",
+        "remove": "Ta bort ”{{name}}”",
+        "toneMapperDesc": "Kameraprofilen har sin egen tonkurva",
+        "unusable": "Den här bilden kan inte använda kameraprofiler",
+        "unusableDesc": "”{{name}}” har ingen effekt här: den här bilden kan inte använda kameraprofiler. Det gäller till exempel sammanfogade HDR- och panoramabilder."
+      }
     },
     "color": {
       "grading": {

@@ -1,3 +1,4 @@
+use crate::adjustments::dcp::library::{CAMERA_PROFILE_AMOUNT_KEY, CAMERA_PROFILE_KEY};
 use crate::adjustments::develop_defaults::TONE_MAPPER_KEY;
 use crate::app::settings::load_settings;
 use crate::app::state::AppState;
@@ -142,6 +143,11 @@ pub async fn generate_preset_preview(
                 mask_bitmaps: &mask_bitmaps,
                 mask_cache_key: None,
                 lut,
+                camera_profile: crate::adjustments::dcp::library::table_lut(
+                    &js_adjustments,
+                    is_raw,
+                    loaded_image.as_shot,
+                ),
                 roi: None,
                 hsl_probe: false,
                 motion_blur: crate::effects::motion_blur::MotionBlurs::new(
@@ -190,6 +196,7 @@ pub async fn fetch_community_presets() -> Result<Vec<CommunityPreset>, String> {
     for preset in &mut presets {
         complete_match_amount(&mut preset.adjustments);
         complete_base_look(&mut preset.adjustments);
+        complete_camera_profile(&mut preset.adjustments);
     }
 
     Ok(presets)
@@ -362,6 +369,11 @@ pub async fn generate_all_community_previews(
                             mask_bitmaps: &mask_bitmaps,
                             mask_cache_key: None,
                             lut,
+                            camera_profile: crate::adjustments::dcp::library::table_lut(
+                                &scaled_adjustments,
+                                *is_raw,
+                                *as_shot,
+                            ),
                             roi: None,
                             hsl_probe: false,
                             motion_blur: crate::effects::motion_blur::MotionBlurs::new(
@@ -547,6 +559,25 @@ fn complete_base_look(adjustments: &mut Value) {
     }
 }
 
+/// A look with a Match Camera setting and no camera profile was made without one, so it takes the
+/// photo's profile away.
+fn complete_camera_profile(adjustments: &mut Value) {
+    let Some(adjustments) = adjustments.as_object_mut() else {
+        return;
+    };
+    if adjustments.contains_key(CAMERA_MATCH_KEY) {
+        adjustments.entry(CAMERA_PROFILE_KEY).or_insert(Value::Null);
+    }
+    if adjustments
+        .get(CAMERA_PROFILE_KEY)
+        .is_some_and(|profile| !profile.is_null())
+    {
+        adjustments
+            .entry(CAMERA_PROFILE_AMOUNT_KEY)
+            .or_insert(100.into());
+    }
+}
+
 /// A look from before Match Camera Amount that turns the match on meant all of it.
 fn complete_match_amount(adjustments: &mut Value) {
     if let Some(adjustments) = adjustments.as_object_mut()
@@ -570,6 +601,7 @@ fn complete_base_looks(mut items: Vec<PresetItem>) -> Vec<PresetItem> {
             if preset.preset_type.as_deref() != Some("tool") {
                 complete_base_look(&mut preset.adjustments);
             }
+            complete_camera_profile(&mut preset.adjustments);
         });
     items
 }

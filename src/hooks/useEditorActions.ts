@@ -47,6 +47,7 @@ import {
   AutoAdjustMode,
   INITIAL_ADJUSTMENTS,
   isSameCropGeometry,
+  CAMERA_LOOK_KEYS,
   COPYABLE_ADJUSTMENT_KEYS,
   PasteMode,
   CROP_GEOMETRY_KEYS,
@@ -900,9 +901,7 @@ export function useEditorActions() {
     // Only raws have a camera match, so a copy from another photo leaves the target's alone.
     const adjustmentsToCopy = captureAdjustments(
       source ?? defaults,
-      isRaw
-        ? COPYABLE_ADJUSTMENT_KEYS
-        : COPYABLE_ADJUSTMENT_KEYS.filter((key) => key !== 'cameraMatch' && key !== 'cameraMatchAmount'),
+      isRaw ? COPYABLE_ADJUSTMENT_KEYS : COPYABLE_ADJUSTMENT_KEYS.filter((key) => !CAMERA_LOOK_KEYS.includes(key)),
     );
     return {
       copiedAdjustments: adjustmentsToCopy,

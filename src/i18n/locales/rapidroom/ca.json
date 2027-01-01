@@ -98,7 +98,26 @@
       "relightLimit": "La reil·luminació fa servir com a màxim {{max}} llums."
     },
     "basic": {
-      "cameraMatchAmount": "Intensitat de «Com la càmera»"
+      "cameraMatchAmount": "Intensitat de «Com la càmera»",
+      "cameraProfile": "Perfil de càmera",
+      "cameraProfileAmount": "Intensitat del perfil de càmera",
+      "profile": {
+        "blackAndWhite": "Els perfils en blanc i negre encara no es poden fer servir: {{names}}",
+        "failed": "No és un perfil de càmera utilitzable: {{names}}",
+        "files": "Perfils de càmera",
+        "import": "Importa perfils…",
+        "imported": "Perfils de càmera importats",
+        "label": "Perfil",
+        "missing": "{{name}} (falta)",
+        "missingDesc": "«{{name}}» no està instal·lat per a aquesta càmera. La foto es mostra sense el perfil fins que n'importis el fitxer.",
+        "missingInExport": "Exportat sense un perfil de càmera que falta: {{names}}",
+        "neutral": "Neutre",
+        "otherCamera": "Importat per a una altra càmera, per això no surt amb aquesta foto: {{names}}",
+        "remove": "Suprimeix «{{name}}»",
+        "toneMapperDesc": "El perfil de càmera porta la seva pròpia corba de tons",
+        "unusable": "Aquesta foto no pot fer servir perfils de càmera",
+        "unusableDesc": "«{{name}}» no té cap efecte aquí: aquesta foto no pot fer servir perfils de càmera. Passa, per exemple, amb les fotos HDR i panoràmiques combinades."
+      }
     }
   },
   "captureTime": {

@@ -1540,8 +1540,11 @@ const MaskOverlay = memo(
 );
 
 const getWbSampleAdjustments = () => {
-  const { adjustments } = useEditorStore.getState();
-  return adjustments.negativeConversionEnabled ? adjustments : null;
+  const { adjustments, wbPickerMaskId } = useEditorStore.getState();
+  const { negativeConversionEnabled, cameraProfile } = adjustments;
+  if (negativeConversionEnabled) return adjustments;
+  // A mask changes the colour before the profile, so only the photo's own setting follows it.
+  return cameraProfile && wbPickerMaskId === null ? { cameraProfile } : null;
 };
 
 const MaskOverlaySvg = memo(

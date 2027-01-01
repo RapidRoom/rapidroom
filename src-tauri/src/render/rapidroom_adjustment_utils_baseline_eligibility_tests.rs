@@ -16,6 +16,7 @@ fn legacy_edits_keep_their_exposure_while_new_edits_follow_processing_settings()
         },
         source_peak: 1.0,
         camera_match: None,
+        camera: None,
     };
     let render = RenderOptions {
         tonemapper_override: None,
@@ -81,6 +82,7 @@ fn edits_without_the_camera_match_key_ignore_an_available_match() {
         },
         source_peak: 1.0,
         camera_match: None,
+        camera: None,
     };
     let matched = AsShot {
         camera_match: Some(CameraMatch {

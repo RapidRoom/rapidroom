@@ -548,6 +548,11 @@ pub async fn generate_uncropped_preview(
                 mask_bitmaps: &mask_bitmaps,
                 mask_cache_key: None,
                 lut,
+                camera_profile: crate::adjustments::dcp::library::table_lut(
+                    &adjustments_clone,
+                    is_raw,
+                    loaded_image.as_shot,
+                ),
                 roi: None,
                 hsl_probe: false,
                 motion_blur: crate::effects::motion_blur::MotionBlurs::new(

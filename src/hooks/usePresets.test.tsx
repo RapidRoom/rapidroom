@@ -140,6 +140,12 @@ it.each([true, false])('a tool turned into a style keeps its stored camera match
   expect((await convert({ exposure: 1, cameraMatch }, 'tool', 'style')).cameraMatch).toBe(cameraMatch);
 });
 
+it('converting a preset keeps its camera profile', async () => {
+  const profile = { cameraProfile: { name: 'Camera ST', digest: 'a1' }, cameraProfileAmount: 40 };
+  expect(await convert({ exposure: 1, ...profile }, 'style', 'tool')).toMatchObject(profile);
+  expect(await convert({ exposure: 1, ...profile }, 'tool', 'style')).toMatchObject(profile);
+});
+
 it.each([
   ['style', 'tool'],
   ['tool', 'style'],

@@ -1,8 +1,10 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { Invokes } from '../types/invokes';
 import { ExifSortValues } from '../types/library';
+import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useProcessStore } from '../store/useProcessStore';
+import { globalImageCache } from './ImageLRUCache';
 
 /** See `requestThumbnails`. */
 export type RequestThumbnails = (paths: string[]) => (() => void) | void;
@@ -218,6 +220,32 @@ export const requestThumbnails: RequestThumbnails = (paths) => {
   unread.forEach((path) => exifWaiting.add(path));
   if (added || unread.length > 0) scheduleFlush();
   return release;
+};
+
+const REFRESH_LIMIT = 500;
+
+/**
+ * After a change that gives saved edits another look: asks again for the photos around the current one, and
+ * for the others once they are scrolled to.
+ */
+export const refreshThumbnailsInView = () => {
+  const { imageList, libraryActivePath } = useLibraryStore.getState();
+  const focusPath = useEditorStore.getState().selectedImage?.path ?? libraryActivePath;
+  const focusIndex = Math.max(
+    0,
+    imageList.findIndex((image) => image.path === focusPath),
+  );
+  const start = Math.max(0, focusIndex - REFRESH_LIMIT / 2);
+  const paths = imageList
+    .slice(start, start + REFRESH_LIMIT)
+    .map((image, offset) => ({ path: image.path, distance: Math.abs(start + offset - focusIndex) }))
+    .sort((a, b) => a.distance - b.distance)
+    .map(({ path }) => path);
+  globalImageCache.clear();
+  generated.clear();
+  if (paths.length > 0) {
+    invoke('update_thumbnail_queue', { paths }).catch((err) => console.error('Failed to refresh thumbnails:', err));
+  }
 };
 
 export const markGenerated = (path: string) => {

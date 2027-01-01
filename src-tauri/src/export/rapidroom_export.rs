@@ -195,6 +195,11 @@ pub(crate) fn process_source_view(
             mask_bitmaps: &mask_bitmaps,
             lut: options.lut.clone(),
             mask_cache_key: None,
+            camera_profile: crate::adjustments::dcp::library::table_lut(
+                js_adjustments,
+                is_raw,
+                options.as_shot,
+            ),
             roi: None,
             hsl_probe: false,
             motion_blur: crate::effects::motion_blur::MotionBlurs::new(

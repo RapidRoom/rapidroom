@@ -1,3 +1,4 @@
+use crate::adjustments::dcp::library as camera_profile;
 use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::{AppState, ThumbnailSource};
 use crate::catalog::index::rows::Stamp;
@@ -13,12 +14,14 @@ use crate::metadata::sidecar::ImageMetadata;
 use crate::metadata::sidecar::is_image_edited;
 use crate::render::adjustment_utils::{BaseLook, base_look};
 use crate::render::cache_utils::ThumbnailSourceFingerprint;
+use crate::render::color_space::TransferCurve;
 use crate::render::geometry::{
     Crop, apply_coarse_rotation, get_geometry_params_from_json, is_geometry_identity,
 };
 use crate::render::gpu::context::{GpuContext, get_or_init_gpu_context};
 use crate::render::gpu::output::process_and_get_dynamic_image_oneshot;
 use crate::render::gpu::processor::RenderRequest;
+use crate::render::hdr::basic_raw_display;
 use crate::render::image_processing::{
     apply_cpu_camera_match, apply_cpu_default_raw_processing, apply_exposure, blend_images,
     fitted_size,
@@ -508,6 +511,11 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
                 mask_bitmaps: &mask_bitmaps,
                 mask_cache_key: None,
                 lut,
+                camera_profile: crate::adjustments::dcp::library::table_lut(
+                    &adjustments,
+                    is_raw,
+                    as_shot_for(&source_path_str, &adjustments),
+                ),
                 roi: None,
                 hsl_probe: false,
                 motion_blur: crate::effects::motion_blur::MotionBlurs::new(
@@ -604,7 +612,8 @@ pub(crate) fn render_unedited(
     let as_shot = as_shot_for(source_path, adjustments);
     let render = resolve_render_options(settings, is_raw);
     let base = base_look(adjustments, is_raw, as_shot, render);
-    show_unedited(image, is_raw, &base, as_shot.source_peak)
+    let profile = camera_profile::table_and_amount(adjustments, is_raw, as_shot);
+    show_unedited(image, is_raw, &base, as_shot.source_peak, profile)
 }
 
 /// `image` as the renderer shows it with every slider at 0, in the working space.
@@ -613,8 +622,21 @@ pub(crate) fn show_unedited(
     is_raw: bool,
     base: &BaseLook,
     source_peak: f32,
+    profile: Option<(Arc<camera_profile::ProfileTable>, f32)>,
 ) -> DynamicImage {
     let image = apply_exposure(image, base.exposure);
+    if let Some((table, amount)) = profile {
+        if amount >= 1.0 {
+            return apply_camera_profile(image, &table);
+        }
+        // The shader's own curve: `apply_cpu_default_raw_processing` is only close to it.
+        let mut neutral = image.clone().into_rgb32f();
+        neutral.par_iter_mut().for_each(|value| {
+            *value = TransferCurve::SRGB.encode(basic_raw_display(*value));
+        });
+        let shown = apply_camera_profile(image, &table);
+        return blend_images(DynamicImage::ImageRgb32F(neutral), shown, amount);
+    }
     let tone = |mut image: DynamicImage, camera_match: Option<&CameraMatch>| {
         if let Some(camera_match) = camera_match {
             apply_cpu_camera_match(&mut image, camera_match, base.agx);
@@ -645,6 +667,20 @@ pub(crate) fn show_unedited(
         }
         camera_match => tone(image, camera_match.as_ref()),
     }
+}
+
+fn apply_camera_profile(image: DynamicImage, table: &camera_profile::ProfileTable) -> DynamicImage {
+    let mut image = image.into_rgb32f();
+    image
+        .as_chunks_mut::<3>()
+        .0
+        .par_iter_mut()
+        .for_each(|pixel| {
+            *pixel = table
+                .lut
+                .sample_tetrahedral(pixel.map(crate::adjustments::dcp::render::table_position));
+        });
+    DynamicImage::ImageRgb32F(image)
 }
 
 pub(crate) fn encode_thumbnail(image: &DynamicImage, target_width: u32) -> Result<Vec<u8>> {

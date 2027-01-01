@@ -1,0 +1,14 @@
+{
+  "id": "camera-profile-render",
+  "title": "Render raws through a camera profile",
+  "category": "feature",
+  "landed": "2026-12-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "rapidroom_only": true,
+  "notes": "Second of four parts of camera profiles. An edit can name an installed .dcp profile (cameraProfile, cameraProfileAmount); the editor, exports, thumbnails, masks and video looks then render through it in place of Match Camera and the tone mapper, and the white-balance picker finds the grey of that profile. Nothing sets the key yet, and an edit without it renders exactly as before."
+}

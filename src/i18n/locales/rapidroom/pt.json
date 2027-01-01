@@ -98,7 +98,26 @@
       "relightLimit": "A reiluminação usa até {{max}} luzes."
     },
     "basic": {
-      "cameraMatchAmount": "Intensidade de “Igualar câmera”"
+      "cameraMatchAmount": "Intensidade de “Igualar câmera”",
+      "cameraProfile": "Perfil da câmera",
+      "cameraProfileAmount": "Intensidade do perfil da câmera",
+      "profile": {
+        "blackAndWhite": "Perfis em preto e branco ainda não podem ser usados: {{names}}",
+        "failed": "Não é um perfil de câmera utilizável: {{names}}",
+        "files": "Perfis de câmera",
+        "import": "Importar perfis…",
+        "imported": "Perfis de câmera importados",
+        "label": "Perfil",
+        "missing": "{{name}} (em falta)",
+        "missingDesc": "“{{name}}” não está instalado para esta câmera. A foto aparece sem ele até você importar o arquivo.",
+        "missingInExport": "Exportado sem um perfil de câmera em falta: {{names}}",
+        "neutral": "Neutro",
+        "otherCamera": "Importado para outra câmera, por isso não aparece nesta foto: {{names}}",
+        "remove": "Remover “{{name}}”",
+        "toneMapperDesc": "O perfil de câmera traz a sua própria curva de tons",
+        "unusable": "Esta foto não pode usar perfis de câmera",
+        "unusableDesc": "“{{name}}” não tem efeito aqui: esta foto não pode usar perfis de câmera. Isso vale, por exemplo, para fotos HDR e panorâmicas mescladas."
+      }
     }
   },
   "captureTime": {

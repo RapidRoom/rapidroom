@@ -363,6 +363,10 @@ pub(super) fn adjustments_schema() -> Value {
             "How much of Match Camera shows, in percent: 100 is all of it, 0 is the same as cameraMatch off.",
         ),
         (
+            "cameraProfileAmount",
+            "How much of cameraProfile shows, in percent: 100 is all of it, 0 is the neutral rendering.",
+        ),
+        (
             "negativeContrast",
             "Negative conversion contrast; 1 is neutral.",
         ),
@@ -436,6 +440,16 @@ pub(super) fn adjustments_schema() -> Value {
             "tint": {"type":"number", "minimum":-crate::decode::white_balance::MAX_TINT, "maximum":crate::decode::white_balance::MAX_TINT}
         },
         "required": ["temperature", "tint"],
+        "additionalProperties": false
+    }));
+    properties.insert("cameraProfile".to_string(), json!({
+        "type": ["object", "null"],
+        "description": "Raws only. An installed DNG camera profile (.dcp) for the photo's camera, instead of cameraMatch and toneMapper. Without a matching file, cameraMatch applies.",
+        "properties": {
+            "name": {"type":"string", "description":"The profile's name, such as Camera Standard."},
+            "digest": {"type":"string", "description":"Identity of the file; empty takes the camera's profile with this name."}
+        },
+        "required": ["name"],
         "additionalProperties": false
     }));
     properties.insert("lutPath".to_string(), json!({ "type": ["string", "null"] }));
@@ -1024,6 +1038,7 @@ pub(super) fn validate_adjustments_with_baseline(
                 "colorCalibration" => validate_color_calibration(value)?,
                 "guidedPerspective" => validate_guided_perspective(value)?,
                 "whiteBalance" => validate_white_balance(value)?,
+                "cameraProfile" => validate_camera_profile(value)?,
                 "relightLights" => validate_relight_lights(value)?,
                 "baselineExposure"
                 | "cameraExposureCompensation"
@@ -1115,6 +1130,18 @@ fn validate_white_balance(value: &Value) -> Result<(), String> {
             .get(key)
             .ok_or_else(|| format!("whiteBalance requires {key}"))?;
         validate_number(value, &format!("whiteBalance.{key}"), min, max)?;
+    }
+    Ok(())
+}
+
+fn validate_camera_profile(value: &Value) -> Result<(), String> {
+    if value.is_null() {
+        return Ok(());
+    }
+    let object = validate_nested_object(value, "cameraProfile")?;
+    validate_nested_keys(object, "cameraProfile", &["name", "digest"])?;
+    if !value["name"].is_string() || !object.get("digest").is_none_or(Value::is_string) {
+        return Err("cameraProfile requires a name, and digest must be text".to_string());
     }
     Ok(())
 }
@@ -1554,7 +1581,7 @@ fn numeric_adjustment_range(key: &str) -> Option<(f64, f64)> {
         | "transformAspect"
         | "transformXOffset"
         | "transformYOffset" => Some((-100.0, 100.0)),
-        "cameraMatchAmount" => Some((0.0, 100.0)),
+        "cameraMatchAmount" | "cameraProfileAmount" => Some((0.0, 100.0)),
         "lensDistortionAmount" | "lensVignetteAmount" | "lensTcaAmount" => Some((0.0, 200.0)),
         "defringePurpleAmount" | "defringeGreenAmount" => Some((0.0, 20.0)),
         "defringePurpleHueLo"
@@ -1638,6 +1665,14 @@ pub(super) fn merge_checked(current: &Value, changes: Value) -> Result<Value, St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_camera_profile_without_a_digest_is_accepted_but_not_a_null_one() {
+        let check = |profile: Value| validate_adjustments(&json!({ "cameraProfile": profile }));
+        assert!(check(json!({ "name": "Standard" })).is_ok());
+        assert!(check(json!({ "name": "Standard", "digest": "" })).is_ok());
+        assert!(check(json!({ "name": "Standard", "digest": null })).is_err());
+    }
 
     #[test]
     fn point_color_schema_and_validation_agree_on_bounds() {

@@ -53,7 +53,26 @@
       "relightLimit": "Yeniden Aydınlatma en fazla {{max}} ışık kullanır."
     },
     "basic": {
-      "cameraMatchAmount": "Kameraya Uydurma Miktarı"
+      "cameraMatchAmount": "Kameraya Uydurma Miktarı",
+      "cameraProfile": "Kamera Profili",
+      "cameraProfileAmount": "Kamera Profili Miktarı",
+      "profile": {
+        "blackAndWhite": "Siyah beyaz profiller henüz kullanılamıyor: {{names}}",
+        "failed": "Kullanılabilir bir kamera profili değil: {{names}}",
+        "files": "Kamera profilleri",
+        "import": "Profilleri içe aktar…",
+        "imported": "Kamera profilleri içe aktarıldı",
+        "label": "Profil",
+        "missing": "{{name}} (eksik)",
+        "missingDesc": "“{{name}}” bu kamera için yüklü değil. Dosyayı içe aktarana kadar fotoğraf bu profil olmadan gösterilir.",
+        "missingInExport": "Eksik bir kamera profili olmadan dışa aktarıldı: {{names}}",
+        "neutral": "Nötr",
+        "otherCamera": "Başka bir kamera için içe aktarıldı, bu yüzden bu fotoğrafta listelenmiyor: {{names}}",
+        "remove": "“{{name}}” profilini kaldır",
+        "toneMapperDesc": "Kamera profilinin kendi ton eğrisi var",
+        "unusable": "Bu fotoğraf kamera profili kullanamaz",
+        "unusableDesc": "“{{name}}” burada etkisizdir: bu fotoğraf kamera profili kullanamaz. Örneğin birleştirilmiş HDR ve panorama fotoğraflarında durum böyledir."
+      }
     }
   },
   "batchStyles": {

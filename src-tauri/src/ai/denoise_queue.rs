@@ -1900,6 +1900,7 @@ mod tests {
             },
             source_peak: 1.0,
             camera_match: None,
+            camera: None,
         };
         for compensate in [false, true] {
             settings.compensate_highlight_preservation = compensate;

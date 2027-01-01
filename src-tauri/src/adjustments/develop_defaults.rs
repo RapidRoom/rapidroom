@@ -1,3 +1,4 @@
+use crate::adjustments::dcp::library::{CAMERA_PROFILE_AMOUNT_KEY, CAMERA_PROFILE_KEY};
 use crate::adjustments::lens_correction::LENS_NO_ZOOM_OUT_KEY;
 use crate::app::settings::load_settings;
 use crate::decode::formats::is_raw_file;
@@ -388,7 +389,10 @@ pub fn is_customized(path: &Path) -> bool {
 
 /// Match Camera at any Amount but 100 looks different from the camera's own picture.
 fn is_match_camera(key: &str, value: &Value) -> bool {
-    key == CAMERA_MATCH_KEY || (key == CAMERA_MATCH_AMOUNT_KEY && value.as_f64() == Some(100.0))
+    key == CAMERA_MATCH_KEY
+        || (key == CAMERA_MATCH_AMOUNT_KEY && value.as_f64() == Some(100.0))
+        || (key == CAMERA_PROFILE_KEY && value.is_null())
+        || key == CAMERA_PROFILE_AMOUNT_KEY
 }
 
 pub fn keeps_embedded_preview(path: &Path) -> bool {

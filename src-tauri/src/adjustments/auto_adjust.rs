@@ -1,3 +1,4 @@
+use crate::adjustments::dcp::library::{ProfileTable, table_and_amount};
 use crate::adjustments::negative_conversion::apply_negative_conversion;
 use crate::app::state::AppState;
 use crate::decode::as_shot::AsShot;
@@ -13,6 +14,7 @@ use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::json;
 use std::borrow::Cow;
+use std::sync::Arc;
 
 const ANALYSIS_MAX_DIM: u32 = 1024;
 
@@ -84,7 +86,8 @@ pub fn perform_auto_analysis(
     let small = apply_negative_conversion(Cow::Owned(small), is_raw, adjustments).into_owned();
     let (is_raw, as_shot, render) = rendered_as(adjustments, is_raw, as_shot, render);
     let base = base_look(adjustments, is_raw, as_shot, render);
-    auto_for_look(small, is_raw, &base, as_shot.source_peak)
+    let profile = table_and_amount(adjustments, is_raw, as_shot);
+    auto_for_look(small, is_raw, &base, as_shot.source_peak, profile)
 }
 
 fn auto_for_look(
@@ -92,12 +95,14 @@ fn auto_for_look(
     is_raw: bool,
     base: &BaseLook,
     source_peak: f32,
+    profile: Option<(Arc<ProfileTable>, f32)>,
 ) -> AutoAdjustmentResults {
     auto_from_levels(&Levels::of(&show_unedited(
         small,
         is_raw,
         base,
         source_peak,
+        profile,
     )))
 }
 
@@ -211,7 +216,7 @@ mod tests {
     }
 
     fn auto(image: &DynamicImage) -> AutoAdjustmentResults {
-        auto_for_look(image.clone(), false, &PLAIN, 1.0)
+        auto_for_look(image.clone(), false, &PLAIN, 1.0, None)
     }
 
     #[test]
@@ -253,9 +258,45 @@ mod tests {
         let raw = DynamicImage::ImageRgb32F(steps(0.4).to_rgb32f());
         let shown = |exposure| {
             let base = BaseLook { exposure, ..PLAIN };
-            auto_for_look(raw.clone(), true, &base, 1.0).exposure
+            auto_for_look(raw.clone(), true, &base, 1.0, None).exposure
         };
         assert!(shown(0.0) > shown(1.0) + 0.1);
+    }
+
+    #[test]
+    fn auto_looks_at_the_photo_through_its_camera_profile() {
+        use crate::adjustments::dcp::library::{ProfileChoice, RawCamera, camera_id};
+        use crate::adjustments::dcp::rapidroom_render_tests::{AS_SHOT, light, profile};
+        let mut made_up = profile();
+        made_up.unique_camera_model = "Auto Test Camera".into();
+        let choice = ProfileChoice {
+            name: made_up.profile_name.clone(),
+            digest: String::new(),
+        };
+        crate::adjustments::dcp::library::install_for_test(vec![made_up]);
+        let as_shot = AsShot {
+            white_balance: AS_SHOT,
+            camera: Some(RawCamera {
+                id: camera_id("Auto Test Camera"),
+                to_working: light(AS_SHOT).camera_to_working,
+            }),
+            ..AsShot::reference()
+        };
+        let image = DynamicImage::ImageRgb32F(Rgb32FImage::from_fn(100, 100, |x, _| {
+            image::Rgb([0.5 * x as f32 / 99.0; 3])
+        }));
+        let edit = json!({ "cameraProfile": choice });
+        let render = RenderOptions::default();
+        let base = base_look(&edit, true, as_shot, render);
+        let table = table_and_amount(&edit, true, as_shot);
+        assert!(table.is_some());
+        let through = auto_for_look(image.clone(), true, &base, 1.0, table);
+        assert_ne!(
+            through,
+            auto_for_look(image.clone(), true, &base, 1.0, None)
+        );
+        let found = perform_auto_analysis(&image, true, &edit, as_shot, render);
+        assert_eq!(found, through);
     }
 
     #[test]

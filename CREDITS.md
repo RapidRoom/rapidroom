@@ -378,3 +378,7 @@ That Match Camera can compare a raw with its camera JPEG upside down (issue #103
 ## Lock in raw decoding
 
 That raw decodes on rayon workers can end up waiting for their own lock (issue #1034) was found by fabian-co in [fabian-co/RapidRAW@f70d217e97](https://github.com/fabian-co/RapidRAW/commit/f70d217e9718e9131aa2b992f905666c1c536445) (AGPL-3.0). RapidRoom fixes it differently: the lock stays, and nothing under it waits for rayon. Yojen with Claude Code.
+
+## Camera profile maths
+
+The order of the steps from an Adobe camera profile to a picture (issue #1142) follows the public DNG specification. Two readings were compared to settle details, without taking code from them: [RAWmakase](https://github.com/pch/rawmakase/tree/a007184046fbe5d723e8f3eaa0adf4728fbe96cf) (`crates/rawmakase-model/src/camera_profiles/`, MIT) for tag numbers and the value-axis encoding, and the notes of [Greycard](https://github.com/jessolmstead/greycard/tree/23ef274a95ce665b180af075a553cc94e87fd562) (GPL-3.0). The `.dcp` reader it builds on is Harry Tucker's, see above. The default tone curve is RapidRoom's own measurement of a self-made grey ramp. Yojen with Claude Code.

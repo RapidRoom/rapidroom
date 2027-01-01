@@ -89,7 +89,26 @@
       "centre": "Trung tâm"
     },
     "basic": {
-      "cameraMatchAmount": "Mức độ khớp máy ảnh"
+      "cameraMatchAmount": "Mức độ khớp máy ảnh",
+      "cameraProfile": "Hồ sơ máy ảnh",
+      "cameraProfileAmount": "Mức độ hồ sơ máy ảnh",
+      "profile": {
+        "blackAndWhite": "Chưa thể dùng hồ sơ đen trắng: {{names}}",
+        "failed": "Không phải hồ sơ máy ảnh dùng được: {{names}}",
+        "files": "Hồ sơ máy ảnh",
+        "import": "Nhập hồ sơ…",
+        "imported": "Đã nhập hồ sơ máy ảnh",
+        "label": "Hồ sơ",
+        "missing": "{{name}} (thiếu)",
+        "missingDesc": "“{{name}}” chưa được cài cho máy ảnh này. Ảnh hiển thị không có hồ sơ này cho đến khi bạn nhập tệp.",
+        "missingInExport": "Đã xuất mà không có hồ sơ máy ảnh bị thiếu: {{names}}",
+        "neutral": "Trung tính",
+        "otherCamera": "Đã nhập cho máy ảnh khác nên không có trong danh sách của ảnh này: {{names}}",
+        "remove": "Xóa “{{name}}”",
+        "toneMapperDesc": "Hồ sơ máy ảnh có đường cong tông màu riêng",
+        "unusable": "Ảnh này không dùng được hồ sơ máy ảnh",
+        "unusableDesc": "“{{name}}” không có tác dụng ở đây: ảnh này không dùng được hồ sơ máy ảnh. Ví dụ như ảnh HDR và ảnh toàn cảnh đã ghép."
+      }
     }
   },
   "captureTime": {

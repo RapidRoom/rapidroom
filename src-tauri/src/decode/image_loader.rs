@@ -68,6 +68,8 @@ pub struct LoadImageResult {
     /// A later `decoded-source-ready` event carries the full decode.
     pub source_exact: bool,
     pub has_camera_match: bool,
+    /// The camera as installed profiles name it. None for files that cannot use one.
+    pub camera_id: Option<String>,
     pub is_embedded_preview: bool,
 }
 
@@ -1451,6 +1453,7 @@ pub async fn load_image(
         as_shot_white_balance: as_shot.white_balance,
         source_exact,
         has_camera_match: as_shot.camera_match.is_some(),
+        camera_id: crate::adjustments::dcp::library::camera_text(as_shot.camera),
         is_embedded_preview: is_embedded_preview(&source_path_str),
     })
 }

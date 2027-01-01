@@ -103,7 +103,26 @@
       "relightLimit": "Daugiausia šviesos šaltinių apšvietimo keitimui: {{max}}."
     },
     "basic": {
-      "cameraMatchAmount": "„Kaip fotoaparato“ stiprumas"
+      "cameraMatchAmount": "„Kaip fotoaparato“ stiprumas",
+      "cameraProfile": "Fotoaparato profilis",
+      "cameraProfileAmount": "Fotoaparato profilio stiprumas",
+      "profile": {
+        "blackAndWhite": "Nespalvotų profilių dar negalima naudoti: {{names}}",
+        "failed": "Netinkamas fotoaparato profilis: {{names}}",
+        "files": "Fotoaparato profiliai",
+        "import": "Importuoti profilius…",
+        "imported": "Fotoaparato profiliai importuoti",
+        "label": "Profilis",
+        "missing": "{{name}} (trūksta)",
+        "missingDesc": "„{{name}}“ neįdiegtas šiam fotoaparatui. Nuotrauka rodoma be jo, kol neimportuosite failo.",
+        "missingInExport": "Eksportuota be trūkstamo fotoaparato profilio: {{names}}",
+        "neutral": "Neutralus",
+        "otherCamera": "Importuota kitam fotoaparatui, todėl prie šios nuotraukos nerodoma: {{names}}",
+        "remove": "Pašalinti „{{name}}“",
+        "toneMapperDesc": "Fotoaparato profilis turi savo tonų kreivę",
+        "unusable": "Šiai nuotraukai negalima naudoti fotoaparato profilių",
+        "unusableDesc": "„{{name}}“ čia neveikia: šiai nuotraukai negalima naudoti fotoaparato profilių. Taip yra, pavyzdžiui, su sujungtomis HDR ir panoraminėmis nuotraukomis."
+      }
     }
   },
   "captureTime": {

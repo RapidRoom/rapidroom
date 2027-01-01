@@ -2,10 +2,11 @@ use image::DynamicImage;
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+use crate::adjustments::dcp::library::{CAMERA_PROFILE_AMOUNT_KEY, CAMERA_PROFILE_KEY};
 use crate::adjustments::negative_conversion;
 use crate::app::state::AppState;
 use crate::decode::as_shot::AsShot;
-use crate::decode::baseline_exposure::BaselineOptions;
+use crate::decode::baseline_exposure::{BaselineOptions, RawExposure};
 use crate::decode::camera_match::CameraMatch;
 #[cfg(test)]
 use crate::render::geometry::apply_geometry_warp;
@@ -255,10 +256,17 @@ pub fn default_adjustments(path: &std::path::Path) -> Value {
     adjustments
 }
 
-/// The source's Match Camera Amount, so a picture made from it is matched as much.
-pub fn copy_camera_match_amount(source: &Value, target: &mut Value) {
-    if let Some(amount) = source.get(CAMERA_MATCH_AMOUNT_KEY) {
-        target[CAMERA_MATCH_AMOUNT_KEY] = amount.clone();
+/// The source's Match Camera Amount and camera profile, so a picture made from it starts from the
+/// same look.
+pub fn copy_camera_look(source: &Value, target: &mut Value) {
+    for key in [
+        CAMERA_MATCH_AMOUNT_KEY,
+        CAMERA_PROFILE_KEY,
+        CAMERA_PROFILE_AMOUNT_KEY,
+    ] {
+        if let Some(value) = source.get(key) {
+            target[key] = value.clone();
+        }
     }
 }
 
@@ -447,12 +455,50 @@ pub fn rendered_as(
     )
 }
 
+/// Lightroom brightens every camera by a value of its own before the profile. This stands in for
+/// cameras whose value nobody told us. It rests on five photos, one per camera, measured on the
+/// scale of our raws: three Sony (0.25 EV each), a Canon EOS R6 Mark II (0.32) and a Nikon Zf
+/// (0.40). A measured value for a camera should replace it.
+const TYPICAL_PROFILE_START: f32 = 0.3;
+
+/// The values in `camera_baseline` (decode/baseline_exposure.rs) are Adobe's, for raws that are
+/// white at 16383. Ours are white where the camera says, at 15360 for both cameras in that list,
+/// which makes the same photo brighter by log2((16383 - 512) / (15360 - 512)).
+const CAMERA_WHITE_EXCESS: f32 = 0.096;
+
+/// The exposure Lightroom starts from under a profile. A DNG states its own, on its own scale.
+fn profile_start(exposure: RawExposure) -> f32 {
+    match (exposure.dng_baseline, exposure.camera_baseline) {
+        (Some(stated), _) => stated,
+        (None, Some(adobe)) => adobe - CAMERA_WHITE_EXCESS,
+        (None, None) => TYPICAL_PROFILE_START,
+    }
+}
+
 pub fn base_look(
     adjustments: &Value,
     is_raw: bool,
     as_shot: AsShot,
     render: RenderOptions,
 ) -> BaseLook {
+    let unmatched = || effective_baseline_exposure(adjustments, as_shot, render.baseline);
+    if crate::adjustments::dcp::library::has_profile(adjustments, is_raw, as_shot) {
+        // The profile brings its own tone curve, and the exposure Lightroom starts from.
+        let exposure = as_shot.exposure;
+        let profiled = profile_start(exposure)
+            + if render.baseline.compensate_highlight_preservation {
+                exposure.highlight_preservation
+            } else {
+                0.0
+            };
+        let amount = crate::adjustments::dcp::library::profile_amount(adjustments);
+        return BaseLook {
+            agx: false,
+            exposure: unmatched() + (profiled - unmatched()) * amount,
+            camera_match: None,
+            camera_amount: 1.0,
+        };
+    }
     let agx = render
         .tonemapper_override
         .map_or_else(|| adjustments["toneMapper"] == "agx", |mode| mode == 1);
@@ -463,7 +509,6 @@ pub fn base_look(
             && adjustments[CAMERA_MATCH_KEY] == true
             && amount > 0.0
     });
-    let unmatched = || effective_baseline_exposure(adjustments, as_shot, render.baseline);
     let exposure = match &camera_match {
         Some(camera_match) if amount < 1.0 => {
             let off = unmatched();

@@ -7,7 +7,13 @@ import {
   loadPresetCatalog,
   flushCatalogWrites,
 } from '../store/usePresetCatalog';
-import { Adjustments, COPYABLE_ADJUSTMENT_KEYS, ADJUSTMENT_GROUPS, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
+import {
+  Adjustments,
+  CAMERA_LOOK_KEYS,
+  COPYABLE_ADJUSTMENT_KEYS,
+  ADJUSTMENT_GROUPS,
+  INITIAL_ADJUSTMENTS,
+} from '../utils/adjustments';
 import { Folder } from '../types/library';
 import { Invokes } from '../types/invokes';
 import { Preset } from '../types/editor';
@@ -18,6 +24,10 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { toast } from 'react-toastify';
 import i18n from 'i18next';
 import { curvePresetOverwriteKeys, useRapidRoomCurvePresets } from './useRapidRoomCurvePresets';
+
+const BASE_LOOK_KEYS = ['baselineExposure', 'cameraExposureCompensation', ...CAMERA_LOOK_KEYS] as Array<
+  keyof Adjustments
+>;
 
 export enum PresetListType {
   Folder = 'folder',
@@ -296,7 +306,7 @@ export function usePresets(currentAdjustments: Adjustments) {
     }
 
     // Configuring metadata or type must retain explicit flags and legacy omissions.
-    for (const key of ['baselineExposure', 'cameraExposureCompensation', 'cameraMatch', 'cameraMatchAmount'] as const) {
+    for (const key of BASE_LOOK_KEYS) {
       const value = existingPreset.adjustments[key];
       if (value === undefined) delete newAdjustments[key];
       else Object.assign(newAdjustments, { [key]: value });
@@ -311,7 +321,7 @@ export function usePresets(currentAdjustments: Adjustments) {
     if (!Object.prototype.hasOwnProperty.call(newAdjustments, 'lensCorrectionMode'))
       delete newAdjustments.cameraLensCorrectionVersion;
     // Saved presets have their own policy provenance, including legacy omission.
-    for (const key of ['baselineExposure', 'cameraExposureCompensation', 'cameraMatch', 'cameraMatchAmount']) {
+    for (const key of BASE_LOOK_KEYS) {
       if (Object.prototype.hasOwnProperty.call(existingPreset.adjustments, key)) {
         newAdjustments[key] = existingPreset.adjustments[key];
       } else {
