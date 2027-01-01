@@ -2,6 +2,8 @@
 //! imaging/{grid,blend,canvas}.rs and opai/models/upscale/osaka/colorfix.rs (AGPL-3.0).
 //! Copyright 2026 Vinicius Egidio. RapidRoom integration and tests by Yojen.
 
+use rayon::prelude::*;
+
 pub(crate) struct Axis {
     pub starts: Vec<usize>,
     pub weights: Vec<Vec<f32>>,
@@ -71,9 +73,9 @@ fn ramp(offset: usize, width: usize) -> f32 {
 /// Restore the original low frequencies once, after stitching all model tiles.
 /// Both images are planar RGB in the same linear or encoded domain; no clipping.
 ///
-/// The model knows only [0, 1]. Light outside it (lamps, saturated colours) goes back where it was
-/// and stays out of the low frequencies, or it would glow over the dark pixels around it (#1204).
-/// Whatever `beyond_range` returns, the means of the reference are kept.
+/// The model knows only [0, 1]. Lights outside it (lamps, saturated colours) are taken from the
+/// reference and stay out of the low frequencies, or their light would glow over the dark pixels
+/// around them (#1204). The means of the reference are kept either way.
 pub(crate) fn restore_colour(
     result: &mut [f32],
     reference: &[f32],
@@ -88,8 +90,9 @@ pub(crate) fn restore_colour(
     let mut model_low = vec![0.0; plane];
     let mut source_low = vec![0.0; plane];
     let mut scratch = vec![0.0; plane];
-    let mut beyond = vec![0.0; plane];
-    let mut inside = vec![0.0; plane];
+    let lights = lights(reference, width, height);
+    let mut in_place = vec![0.0; plane];
+    let mut rest = vec![0.0; plane];
     for channel in 0..3 {
         check()?;
         let range = channel * plane..(channel + 1) * plane;
@@ -102,63 +105,85 @@ pub(crate) fn restore_colour(
             &check,
         )?;
         let source = &reference[range.clone()];
-        beyond_range(&mut beyond, source, width, height);
+        in_place.par_iter_mut().enumerate().for_each(|(i, out)| {
+            *out = if lights[i] > 0.0 {
+                let light = similar_mean(source, width, height, i % width, i / width);
+                lights[i] * (light - result[range.start + i])
+            } else {
+                0.0
+            };
+        });
         check()?;
-        for ((inside, original), beyond) in inside.iter_mut().zip(source).zip(&beyond) {
-            *inside = original - beyond;
+        for ((rest, original), in_place) in rest.iter_mut().zip(source).zip(&in_place) {
+            *rest = original - in_place;
         }
-        low_frequency(
-            &mut source_low,
-            &inside,
-            &mut scratch,
-            width,
-            height,
-            &check,
-        )?;
-        for (((pixel, original), model), beyond) in result[range]
+        low_frequency(&mut source_low, &rest, &mut scratch, width, height, &check)?;
+        for (((pixel, original), model), in_place) in result[range]
             .iter_mut()
             .zip(&source_low)
             .zip(&model_low)
-            .zip(&beyond)
+            .zip(&in_place)
         {
-            *pixel += original - model + beyond;
+            *pixel += original - model + in_place;
         }
     }
     check()
 }
 
-/// Neighbours within this distance in value are averaged, so lamps keep their edge, not their noise.
-const SAME_LIGHT: f32 = 0.25;
-/// Below black, only values under this are colour; the rest is noise and is left to the low
+/// How far around a light the model smears it, and the reach of `similar_mean`.
+const REACH: usize = 2;
+/// Neighbours closer than this in value are averaged: a lamp loses its noise, not its edge.
+const SIMILAR: f32 = 0.25;
+/// Below black, only values under this are colour. The rest is noise and is left to the low
 /// frequencies, which keep deep shadows right (#660).
 const BELOW_BLACK: f32 = -0.02;
+/// So far outside the range, a pixel comes from the reference alone; below it, from both.
+const FULL_LIGHT: f32 = 0.1;
 
-/// The part of each pixel above 1 or clearly below 0, measured on a 5x5 mean of similar neighbours.
-fn beyond_range(dst: &mut [f32], source: &[f32], width: usize, height: usize) {
-    use rayon::prelude::*;
-    dst.par_chunks_mut(width).enumerate().for_each(|(y, line)| {
-        let rows = y.saturating_sub(2)..(y + 3).min(height);
-        for (x, out) in line.iter_mut().enumerate() {
-            let here = source[y * width + x];
-            // The mean is less than `SAME_LIGHT` away from the pixel itself.
-            if here >= BELOW_BLACK + SAME_LIGHT && here <= 1.0 - SAME_LIGHT {
-                *out = 0.0;
-                continue;
+fn around(at: usize, length: usize) -> std::ops::Range<usize> {
+    at.saturating_sub(REACH)..(at + REACH + 1).min(length)
+}
+
+fn similar_mean(source: &[f32], width: usize, height: usize, x: usize, y: usize) -> f32 {
+    let here = source[y * width + x];
+    let (mut sum, mut count) = (here, 1.0);
+    for row in around(y, height) {
+        for xx in around(x, width) {
+            let value = source[row * width + xx];
+            if (value - here).abs() < SIMILAR && (row, xx) != (y, x) {
+                sum += value;
+                count += 1.0;
             }
-            let columns = x.saturating_sub(2)..(x + 3).min(width);
-            let (mut sum, mut count) = (0.0, 0.0);
-            for row in rows.clone() {
-                for value in &source[row * width..(row + 1) * width][columns.clone()] {
-                    if (value - here).abs() < SAME_LIGHT {
-                        sum += value;
-                        count += 1.0;
-                    }
+        }
+    }
+    sum / count
+}
+
+/// 1 in lights outside the model's range and `REACH` pixels around them, 0 elsewhere.
+fn lights(reference: &[f32], width: usize, height: usize) -> Vec<f32> {
+    let plane = width * height;
+    let inner: Vec<f32> = (0..plane)
+        .into_par_iter()
+        .map(|i| {
+            let mut outside = 0.0f32;
+            for source in reference.chunks_exact(plane) {
+                // The mean is less than `SIMILAR` away from the pixel, so most need none.
+                if source[i] < BELOW_BLACK + SIMILAR || source[i] > 1.0 - SIMILAR {
+                    let mean = similar_mean(source, width, height, i % width, i / width);
+                    outside = outside.max(mean - 1.0).max(BELOW_BLACK - mean);
                 }
             }
-            let mean: f32 = sum / count;
-            *out = (mean - 1.0).max(0.0) + (mean - BELOW_BLACK).min(0.0);
-        }
-    });
+            (outside / FULL_LIGHT).min(1.0)
+        })
+        .collect();
+    (0..plane)
+        .into_par_iter()
+        .map(|i| {
+            around(i / width, height)
+                .flat_map(|row| &inner[row * width..][around(i % width, width)])
+                .fold(0.0, |most, light| most.max(*light))
+        })
+        .collect()
 }
 
 fn low_frequency(

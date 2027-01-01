@@ -1267,8 +1267,8 @@ mod tests {
     }
     #[test]
     fn a_blown_out_lamp_gets_no_glow_and_stays_blown_out() {
-        // All three channels full is 1.78, 0.60, 1.68 in Rec2020. Before the fix the ring read
-        // twice as red as the field, and the lamp lost a quarter of its red and a fifth of its blue.
+        // All three channels full is 1.78, 0.60, 1.68 in Rec2020. Before the fix the field around the
+        // lamp got twice its red and more than three times its blue, and the lamp lost a quarter.
         a_light_stays_in_its_place([1., 1., 1.]);
     }
     #[test]
