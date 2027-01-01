@@ -509,7 +509,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Bitdjup för JPEG XL"
+      "jxlBitDepth": "Bitdjup för JPEG XL",
+      "lutContents": "En LUT innehåller toner och färger. Ingår inte: masker, Klarhet, Ta bort dis, skärpning, korn, vinjettering och objektivkorrigeringar."
     },
     "gpuLimit": {
       "cancel": "Avbryt",

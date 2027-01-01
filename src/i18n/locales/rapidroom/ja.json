@@ -493,7 +493,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "JPEG XL ビット深度"
+      "jxlBitDepth": "JPEG XL ビット深度",
+      "lutContents": "LUTには階調と色が含まれます。マスク、明瞭度、かすみの除去、シャープ、粒子、周辺光量補正、レンズ補正は含まれません。"
     },
     "gpuLimit": {
       "cancel": "キャンセル",

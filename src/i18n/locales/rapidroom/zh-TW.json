@@ -477,7 +477,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "JPEG XL 位元深度"
+      "jxlBitDepth": "JPEG XL 位元深度",
+      "lutContents": "LUT 包含影調和顏色。不包含：遮色片、清晰度、去朦朧、銳化、顆粒、暗角和鏡頭校正。"
     },
     "gpuLimit": {
       "cancel": "取消",

@@ -493,3 +493,146 @@ fn a_camera_profile_looks_the_same_on_the_gpu_and_the_cpu() {
         assert_same(&json, DynamicImage::ImageRgb32F(expected), 0.02);
     }
 }
+
+fn gpu() -> GpuContext {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+    GpuContext {
+        limits: device.limits(),
+        backend: adapter.get_info().backend,
+        instance,
+        adapter,
+        device: Arc::new(device),
+        queue: Arc::new(queue),
+        display: Default::default(),
+        pending_surface_size: Default::default(),
+        viewer_display: Default::default(),
+        pipelines: Default::default(),
+        compute: Default::default(),
+        motion_blur: Arc::new(std::sync::OnceLock::new()),
+    }
+}
+
+/// #1290 and #1291: an exported LUT on the unedited photo looks like the edit.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn an_exported_lut_looks_like_the_edit() {
+    use crate::adjustments::lut_processing::Lut;
+    use crate::decode::as_shot::AsShot;
+    use crate::export::rapidroom_lut::{LUT_SIZE, grid, lut_colors};
+    use crate::render::uniforms::get_all_adjustments_from_json;
+
+    let context = gpu();
+    let processor = std::sync::Mutex::new(None);
+    let render = |source: &RenderSource, adjustments: AllAdjustments| {
+        process_and_get_dynamic_image_inner(
+            &context,
+            &processor,
+            source,
+            RenderRequest {
+                adjustments,
+                mask_bitmaps: &[],
+                mask_cache_key: None,
+                lut: None,
+                camera_profile: None,
+                roi: None,
+                hsl_probe: false,
+                motion_blur: Default::default(),
+            },
+            "exported_lut_test",
+            RenderOutputPrecision::SixteenBit,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+    };
+    // A dark photo of large even areas, one of them white. Working space.
+    const AREA: u32 = 240;
+    let areas = [
+        [0.004f32, 0.004, 0.005],
+        [0.012, 0.010, 0.006],
+        [0.03, 0.03, 0.03],
+        [0.02, 0.035, 0.015],
+        [0.09, 0.05, 0.035],
+        [0.006, 0.006, 0.006],
+        [0.03, 0.05, 0.11],
+        [0.3, 0.28, 0.24],
+        [1.0, 1.0, 1.0],
+    ];
+    let as_shot = AsShot::reference();
+    for is_raw in [false, true] {
+        let photo = image::Rgb32FImage::from_fn(AREA * 3, AREA * 3, |x, y| {
+            let area = areas[(y / AREA * 3 + x / AREA) as usize];
+            image::Rgb(match is_raw {
+                true => area,
+                false => area.map(crate::render::color_space::srgb_encode),
+            })
+        });
+        let photo = DynamicImage::ImageRgb32F(photo);
+        let source = RenderSource::plain(&photo);
+        let tone = measure_tone(&context, &processor, &source, is_raw).unwrap();
+        let shown = |json: &serde_json::Value| -> Vec<[f32; 3]> {
+            let adjustments =
+                get_all_adjustments_from_json(json, is_raw, as_shot, Default::default());
+            let image = render(&source, adjustments).unwrap().to_rgb32f();
+            (0..areas.len() as u32)
+                .map(|i| {
+                    image
+                        .get_pixel(i % 3 * AREA + AREA / 2, i / 3 * AREA + AREA / 2)
+                        .0
+                })
+                .collect()
+        };
+        let before = shown(&serde_json::json!({}));
+        let lut_of = |json: &serde_json::Value| Lut {
+            size: LUT_SIZE,
+            data: lut_colors(
+                json,
+                is_raw,
+                as_shot,
+                Default::default(),
+                tone,
+                |_, source, adjustments| render(source, adjustments),
+            )
+            .unwrap()
+            .iter()
+            .flat_map(|color| color.to_array())
+            .collect(),
+            domain_min: [0.0; 3],
+            domain_max: [1.0; 3],
+        };
+
+        // Without an edit it changes nothing, strong colours included.
+        let neutral = lut_of(&serde_json::json!({}));
+        let largest = grid(LUT_SIZE)
+            .iter()
+            .flat_map(|color| color.to_array())
+            .zip(&neutral.data)
+            .map(|(expected, got)| (expected - got).abs())
+            .fold(0.0f32, f32::max);
+        eprintln!("raw {is_raw}: neutral {:.3} levels off", largest * 255.0);
+        assert!(largest * 255.0 < 0.5);
+
+        for json in [
+            serde_json::json!({"contrast": 50}),
+            serde_json::json!({"shadows": 100}),
+            serde_json::json!({"highlights": -100}),
+            serde_json::json!({"exposure": 1.0, "contrast": 30, "shadows": 40, "saturation": 30}),
+        ] {
+            let lut = lut_of(&json);
+            let largest = shown(&json)
+                .iter()
+                .zip(&before)
+                .flat_map(|(edit, before)| {
+                    let given = lut.sample_tetrahedral(*before);
+                    [0, 1, 2].map(|c| (edit[c] - given[c]).abs() * 255.0)
+                })
+                .fold(0.0f32, f32::max);
+            eprintln!("raw {is_raw}: {json}: {largest:.2} levels off");
+            assert!(largest < 3.0, "raw {is_raw}: {json}: {largest}");
+        }
+    }
+}

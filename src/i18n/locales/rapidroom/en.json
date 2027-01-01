@@ -485,7 +485,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "JPEG XL bit depth"
+      "jxlBitDepth": "JPEG XL bit depth",
+      "lutContents": "A LUT holds tones and colors. Not included: masks, Clarity, Dehaze, sharpening, grain, vignette and lens corrections."
     },
     "gpuLimit": {
       "cancel": "Cancel",

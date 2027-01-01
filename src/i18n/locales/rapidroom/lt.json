@@ -520,7 +520,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "JPEG XL bitų gylis"
+      "jxlBitDepth": "JPEG XL bitų gylis",
+      "lutContents": "LUT saugo tonus ir spalvas. Neįtraukiama: kaukės, Aiškumas, Miglos šalinimas, ryškinimas, grūdėtumas, vinjetė ir objektyvo korekcijos."
     },
     "gpuLimit": {
       "cancel": "Atšaukti",

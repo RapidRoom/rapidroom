@@ -506,7 +506,8 @@
   },
   "export": {
     "file": {
-      "jxlBitDepth": "Profundidade de bits JPEG XL"
+      "jxlBitDepth": "Profundidade de bits JPEG XL",
+      "lutContents": "Uma LUT contém tons e cores. Não inclui: máscaras, Claridade, Desembaçar, nitidez, granulação, vinheta e correções de lente."
     },
     "gpuLimit": {
       "cancel": "Cancelar",

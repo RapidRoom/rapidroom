@@ -9,7 +9,7 @@ use crate::render::gpu::display::{DisplayLayer, DisplayOutput, align_texture_dim
 use crate::render::gpu::pipelines::guided_needs;
 use crate::render::gpu::processor::{
     AnalyticsReadback, GPU_IMAGE_CACHE_ENTRIES, GPU_IMAGE_CACHE_PIXELS, GPU_SOURCE_CACHE_ENTRIES,
-    GpuProcessor, GuidedNeeds, NEXT_GPU_IMAGE_ID, RenderOutputPrecision, RenderRequest,
+    GpuProcessor, GuidedNeeds, NEXT_GPU_IMAGE_ID, PhotoTone, RenderOutputPrecision, RenderRequest,
     RenderedPixels, analytics_readback_sender, copy_to_readback,
 };
 use crate::render::source::{RenderSource, SourcePixels};
@@ -162,6 +162,61 @@ pub fn process_and_get_dynamic_image_with_analytics(
         None,
         Some(state.gpu_image_cache_for(cache_target)),
     )
+}
+
+/// The tone that Contrast, Highlights and Shadows go by when this photo is rendered.
+pub fn photo_tone(
+    context: &GpuContext,
+    state: &AppState,
+    source: &RenderSource,
+    is_raw: bool,
+) -> Result<PhotoTone, String> {
+    retry_out_of_memory(
+        || {
+            capture_errors(&context.device, || {
+                measure_tone(context, &state.gpu_processor, source, is_raw)
+            })
+        },
+        || reset_render_state(state),
+    )
+}
+
+fn measure_tone(
+    context: &GpuContext,
+    gpu_processor: &std::sync::Mutex<Option<GpuProcessorState>>,
+    source: &RenderSource,
+    is_raw: bool,
+) -> Result<PhotoTone, String> {
+    let SourcePixels::Cpu(image) = source.pixels else {
+        return Err("The photo is not in memory".to_string());
+    };
+    let input = source.render(
+        context,
+        &crate::render::gpu::compute::upload_image(context, image),
+    )?;
+    let mut processor = lock_or_reset(gpu_processor, "GPU processor");
+    if processor.is_none() {
+        let side = align_texture_dimension(1);
+        *processor = Some(GpuProcessorState {
+            processor: GpuProcessor::new(context.clone(), side, side)?,
+            width: side,
+            height: side,
+        });
+    }
+    let processor = &processor.as_ref().unwrap().processor;
+    let (width, height) = source.size();
+    let needs = GuidedNeeds {
+        sharpen: false,
+        dehaze: false,
+    };
+    processor.photo_tone(&processor.build_guided_coeffs(
+        &input.view,
+        width,
+        height,
+        u32::from(is_raw),
+        source.footage,
+        needs,
+    ))
 }
 
 pub type MaskPass<'a> = dyn Fn(&wgpu::TextureView, &wgpu::TextureView) -> Result<(), String> + 'a;
@@ -335,14 +390,17 @@ fn process_and_get_dynamic_image_inner(
             });
         }
 
-        let guided = processor.build_guided_coeffs(
-            &input.view,
-            width,
-            height,
-            is_raw,
-            source.footage,
-            needs,
-        );
+        let guided = match (source.even_tone, source.image()) {
+            (Some(tone), Some(image)) => processor.even_guided(image, is_raw, tone),
+            _ => processor.build_guided_coeffs(
+                &input.view,
+                width,
+                height,
+                is_raw,
+                source.footage,
+                needs,
+            ),
+        };
 
         cache.entries.push(GpuImageEntry {
             id: NEXT_GPU_IMAGE_ID.fetch_add(1, Ordering::Relaxed),
