@@ -537,7 +537,7 @@ export function useEditorActions() {
         );
         if (only) debouncedSetHistory.flush();
       } catch (err) {
-        toast.error(`Failed to apply auto adjustments: ${err}`);
+        toast.error(`Failed to apply auto adjustments: ${errorText(err)}`);
       }
     },
     [setAdjustments],
@@ -616,7 +616,7 @@ export function useEditorActions() {
         if (!stillOpen()) return;
         setAdjustments((prev: Adjustments) => withLut(prev, { path, name, isBuiltIn, size: result.size }));
       } catch (err) {
-        toast.error(`Failed to load LUT: ${err}`);
+        toast.error(`Failed to load LUT: ${errorText(err)}`);
       }
     },
     [setAdjustments],
@@ -934,7 +934,7 @@ export function useEditorActions() {
         },
         (err) => {
           if (err instanceof CopyStopped) toast.info(err.message);
-          else toast.error(`Failed to load metadata for copying: ${err}`);
+          else toast.error(`Failed to load metadata for copying: ${errorText(err)}`);
           // The older copy would be pasted as if it were this one.
           if (isNewest()) setEditor({ copiedAdjustments: null, copiedAdjustmentDefaults: null });
           return null;

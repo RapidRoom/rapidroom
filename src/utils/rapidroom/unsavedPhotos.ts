@@ -22,12 +22,14 @@ export const noneSaved = (paths: string[], error: unknown): UnsavedPhoto[] =>
 export const unsavedEdits = (failed: { path: string; error: string }[]): UnsavedPhoto[] =>
   failed.map(({ path, error }) => ({ path, reason: error }));
 
+/** The reason without folders, and without the photo's own name in front. */
 const shortReason = ({ path, reason }: UnsavedPhoto) => {
   const file = path.split('?vc=')[0];
   const name = file.split(/[\\/]/).pop() || file;
   const folder = file.slice(0, file.length - name.length);
   const text = reason.replace(/^(Error: )+/, '');
-  return { name, text: folder.length > 1 ? text.replaceAll(folder, '') : text };
+  const short = folder.length > 1 ? text.replaceAll(folder, '') : text;
+  return { name, reason, text: short.startsWith(`${name}: `) ? short.slice(name.length + 2) : short };
 };
 
 /**
@@ -40,7 +42,8 @@ export const unsavedText = (unsaved: UnsavedPhoto[], total: number) => {
   const [first] = photos;
   // The reasons of two photos can differ in nothing but the photo's own name.
   const sameReason = photos.filter(
-    ({ name, text }) => text === first.text || text.replaceAll(name, '') === first.text.replaceAll(first.name, ''),
+    ({ name, reason, text }) =>
+      reason === first.reason || text.replaceAll(name, '') === first.text.replaceAll(first.name, ''),
   );
   const names = [...new Set(sameReason.map(({ name }) => name))];
   // "Permission denied" alone does not say which photo.

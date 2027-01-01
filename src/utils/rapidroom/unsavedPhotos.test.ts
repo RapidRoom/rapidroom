@@ -31,3 +31,12 @@ it('names a photo and its copy once, and a photo that failed twice counts once',
   const failed = ['C:\\trip\\p1.jpg', 'C:\\trip\\p1.jpg?vc=1', 'C:\\trip\\p1.jpg'].map((path) => ({ path, reason }));
   expect(unsavedText(failed, 3)).toBe('Not saved: 2 of 3 photos. The edits in p1.jpg.rrdata could not be read');
 });
+
+it('says the name once when the reason begins with the whole path', () => {
+  const failed = photos(2).map((path) => ({ path, reason: `${path}: No space left on device` }));
+  expect(unsavedText(failed.slice(0, 1), 6)).toBe('Not saved: 1 of 6 photos. p1.jpg: No space left on device');
+  expect(unsavedText(failed, 6)).toBe('Not saved: 2 of 6 photos. p1.jpg & p2.jpg: No space left on device');
+  expect(unsavedText(noneSaved(photos(2), failed[0].reason), 2)).toBe(
+    'Not saved: 2 of 2 photos. p1.jpg & p2.jpg: No space left on device',
+  );
+});
