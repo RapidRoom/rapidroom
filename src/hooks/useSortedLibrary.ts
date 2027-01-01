@@ -483,15 +483,19 @@ function computeGroupedLibrary(
   const names = new Map<ImageFile, string>();
   const values = new Map<ImageFile, number>();
   const dates = new Map<ImageFile, string>();
+  const times = new Map<ImageFile, number | null>();
   for (const image of list) {
     if (NUMERIC_SORT_KEYS.has(key)) values.set(image, getNumericSortValue(image));
-    if (key === 'date_taken' || key === 'folder_date')
+    if (key === 'date_taken' || key === 'folder_date') {
+      const exif = libraryState.exifByPath?.[image.path] ?? image.exif;
+      times.set(image, captureSortTime(exif, image.capture_time_override));
       dates.set(
         image,
         image.capture_time_override?.slice(0, 10) ??
           sortValues[image.path]?.[0] ??
-          normalizeExifDate((libraryState.exifByPath?.[image.path] ?? image.exif)?.DateTimeOriginal),
+          normalizeExifDate(exif?.DateTimeOriginal),
       );
+    }
   }
   const nameOf = (image: ImageFile) => {
     let name = names.get(image);
@@ -509,8 +513,8 @@ function computeGroupedLibrary(
   };
 
   const compareCapture = (a: ImageFile, b: ImageFile) => {
-    const timeA = captureSortTime(libraryState.exifByPath?.[a.path] ?? a.exif, a.capture_time_override);
-    const timeB = captureSortTime(libraryState.exifByPath?.[b.path] ?? b.exif, b.capture_time_override);
+    const timeA = times.get(a) ?? null;
+    const timeB = times.get(b) ?? null;
     if (timeA !== null && timeB !== null) return timeA - timeB || a.modified - b.modified;
     const dateA = dates.get(a) ?? '';
     const dateB = dates.get(b) ?? '';

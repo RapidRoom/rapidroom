@@ -322,3 +322,33 @@ describe('effective capture dates and folder mismatch filter (#745)', () => {
     ).toEqual(['/lib/2026-10-19/bad.raw']);
   });
 });
+
+it('works out each capture time once for a sort by date', () => {
+  let reads = 0;
+  const count = 300;
+  const photos = Array.from({ length: count }, (_, i) => {
+    const second = (i * 7) % count;
+    const time = `2026:10:19 12:${String(Math.floor(second / 60)).padStart(2, '0')}:${String(second % 60).padStart(2, '0')}`;
+    return {
+      ...makeImage(`/${second}.raw`, 0),
+      exif: {
+        get DateTimeOriginal() {
+          reads += 1;
+          return time;
+        },
+      },
+    };
+  });
+  const sorted = computeSortedLibrary(
+    {
+      imageList: photos,
+      imageRatings: {},
+      filterCriteria: { colors: [], rating: 0, rawStatus: RawStatus.All },
+      searchCriteria: { tags: [], text: '', mode: 'AND' },
+      sortCriteria: { key: 'date_taken', order: 'asc' },
+    },
+    {},
+  );
+  expect(sorted.map(({ path }) => path)).toEqual(Array.from({ length: count }, (_, i) => `/${i}.raw`));
+  expect(reads).toBeLessThan(count * 5);
+});

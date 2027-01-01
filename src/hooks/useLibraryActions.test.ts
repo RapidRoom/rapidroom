@@ -10,7 +10,7 @@ import { invoke, mockCommand } from '../test/tauriMock';
 import { useUIStore } from '../store/useUIStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { redoLibraryChange, undoLibraryChange, useLibraryHistory } from '../utils/libraryUndo';
-import { useLibraryActions } from './useLibraryActions';
+import { resolveTargetPaths, useLibraryActions } from './useLibraryActions';
 import { useEditorStore } from '../store/useEditorStore';
 import { reviewViewId } from '../store/useReviewStore';
 import { useLibraryStore } from '../store/useLibraryStore';
@@ -801,4 +801,19 @@ describe('useLibraryActions.handleRate in the culling view', () => {
   it('still rates the whole selection in the grid', async () => {
     expect(await rateWith(LibraryDisplayMode.Grid)).toEqual([...photos].sort());
   });
+});
+
+it('looks up a large selection without searching the whole library for each photo', () => {
+  let reads = 0;
+  const paths = Array.from({ length: 300 }, (_, i) => `/photos/DSC${i}.ARW`);
+  const imageList = paths.map((path) => ({
+    get path() {
+      reads += 1;
+      return path;
+    },
+  })) as ImageFile[];
+  useLibraryStore.setState({ imageList, multiSelectedPaths: paths });
+
+  expect(resolveTargetPaths().expandedPaths).toEqual(paths);
+  expect(reads).toBeLessThan(paths.length * 20);
 });
