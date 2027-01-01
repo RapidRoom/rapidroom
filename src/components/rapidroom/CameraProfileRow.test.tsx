@@ -94,6 +94,19 @@ it('keeps Match Camera as the fallback of a profile, and Neutral clears both', a
   expect(node.querySelector('input[type=range]')).toBeNull();
 });
 
+it('starts another profile at 100, and keeps the Amount of the same one', async () => {
+  adjustments = { ...adjustments, cameraProfile: { name: 'Camera ST', digest: 'st' }, cameraProfileAmount: 1 };
+  await render();
+  await pick('Camera ST');
+  expect(adjustments.cameraProfileAmount).toBe(1);
+  await openMenu();
+  const over = new MouseEvent('mouseover', { bubbles: true });
+  await act(async () => option('Camera PT').dispatchEvent(over));
+  expect(mocks.hover.show.mock.lastCall![0](adjustments).cameraProfileAmount).toBe(100);
+  await act(async () => option('Camera PT').click());
+  expect(adjustments).toMatchObject({ cameraProfile: { name: 'Camera PT' }, cameraProfileAmount: 100 });
+});
+
 it('previews the entry under the pointer without changing the edit', async () => {
   await render();
   await openMenu();

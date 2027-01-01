@@ -10,6 +10,9 @@ import {
 } from '../adjustments';
 import { originalComparisonAdjustments } from '../originalAdjustments';
 import { mixAdjustments } from '../presetAmount';
+import { useEditorStore } from '../../store/useEditorStore';
+import type { SelectedImage } from '../../types/editor';
+import { resetPanelAdjustments } from './sectionResetAction';
 import { createNeutralAdjustments, createResetAdjustmentsWithLensDefaults } from '../rawLensDefaults';
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -57,4 +60,15 @@ it('starts again with the new way after a reset, for raws only', async () => {
   expect((await createNeutralAdjustments('a.ARW')).colorFitVersion).toBe(1);
   expect((await createResetAdjustmentsWithLensDefaults(image('a.jpg', false))).colorFitVersion).toBeUndefined();
   expect(await createNeutralAdjustments('a.jpg')).not.toHaveProperty('colorFitVersion');
+});
+
+it('starts again with the new way after the Reset of the Adjustments panel, for raws only', async () => {
+  const afterReset = async (path: string, before: Adjustments) => {
+    useEditorStore.setState({ selectedImage: { path } as SelectedImage, imageDefaults: null, adjustments: before });
+    let next = before;
+    await resetPanelAdjustments((update) => (next = update(next)), 'Reset');
+    return next;
+  };
+  expect(await afterReset('a.ARW', older)).toMatchObject({ exposure: 0, colorFitVersion: 1 });
+  expect(await afterReset('a.jpg', older)).not.toHaveProperty('colorFitVersion');
 });

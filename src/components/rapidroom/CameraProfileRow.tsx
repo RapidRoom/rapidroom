@@ -37,6 +37,8 @@ const UNUSABLE = 'unusable';
 const withProfile = (adjustments: Adjustments, { name, digest }: CameraProfileEntry): Adjustments => ({
   ...adjustments,
   cameraProfile: { name, digest },
+  // Another profile starts at its full strength, as in Lightroom.
+  cameraProfileAmount: adjustments.cameraProfile?.name === name ? adjustments.cameraProfileAmount : 100,
 });
 
 /** Photos that name a profile look different once its file is there or gone. */

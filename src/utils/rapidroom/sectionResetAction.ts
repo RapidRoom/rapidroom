@@ -52,7 +52,13 @@ export const resetPanelAdjustments = async (setAdjustments: SetAdjustments, labe
       .flat()
       .map((key) => [key, defaults[key as keyof Adjustments]]),
   );
-  const next = withAnchors({ ...adjustments, ...values, activeTools: { ...defaults.activeTools } } as Adjustments);
+  const next = withAnchors({
+    ...adjustments,
+    ...values,
+    // A raw starts again with today's way to fit strong colours, as with every other Reset (#1172).
+    ...(defaults.colorFitVersion && { colorFitVersion: defaults.colorFitVersion }),
+    activeTools: { ...defaults.activeTools },
+  } as Adjustments);
   const stack = selectedImage && styleSnapshot(selectedImage.path, adjustments);
   // The panel has no control for `lutData`, but a preset with a LUT has the key.
   if (stack)
