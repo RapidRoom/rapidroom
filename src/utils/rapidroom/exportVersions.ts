@@ -39,14 +39,14 @@ export const versionDestination = (preset: ExportPreset, canExportToImmich: bool
   return VersionDestination.Asked;
 };
 
-export const versionFormat = (preset: ExportPreset) =>
+const versionFormat = (preset: ExportPreset) =>
   (FILE_FORMATS.find((format) => format.id === preset.fileFormat) ?? FILE_FORMATS[0]).extensions[0];
 
 /**
  * What the export panel sends after this preset was chosen in it. The panel builds that from its
  * controls, so a new control needs its line here too; ExportPanel.versions.test.tsx compares both.
  */
-export const presetExportSettings = (
+const presetExportSettings = (
   preset: ExportPreset,
   destination: VersionDestination,
   framesByPath: Record<string, InstagramFrame> = {},

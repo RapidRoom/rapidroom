@@ -261,7 +261,7 @@ struct GfParams {
 
 pub struct GpuProcessor {
     context: GpuContext,
-    pipelines: Arc<GpuPipelines>,
+    pub(super) pipelines: Arc<GpuPipelines>,
     blur_params_buffer: wgpu::Buffer,
     light_cache: std::sync::Mutex<
         Option<(
