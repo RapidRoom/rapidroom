@@ -1,5 +1,6 @@
+use crate::metadata::xmp_dom::{escape, partial_escape};
 use quick_xml::Reader;
-use quick_xml::escape::{escape, partial_escape, unescape};
+use quick_xml::escape::unescape;
 use quick_xml::events::Event;
 use std::collections::HashMap;
 use std::ops::Range;
@@ -345,7 +346,7 @@ pub fn parse(src: &str) -> Option<Doc<'_>> {
             }
             Event::CData(data) => {
                 if let Some((_, raw)) = stack.last_mut() {
-                    raw.push_str(&escape(&*data));
+                    raw.push_str(&escape(&data));
                 }
             }
             Event::Eof => break,
@@ -623,14 +624,13 @@ impl<'d, 'a> Patch<'d, 'a> {
         match prop {
             Prop::Attr(desc, idx) => {
                 let attr = &doc.elements[desc].attrs[idx];
-                self.edits
-                    .push((attr.value_span.clone(), escape(value).into_owned()));
+                self.edits.push((attr.value_span.clone(), escape(value)));
             }
             Prop::Elem(idx) => {
                 let element = &doc.elements[idx];
                 if let Some(resource) = element.attr(RDF, "resource") {
                     self.edits
-                        .push((resource.value_span.clone(), escape(value).into_owned()));
+                        .push((resource.value_span.clone(), escape(value)));
                 } else if let Some(inner) = doc.value_child(idx) {
                     self.set(Prop::Elem(inner), value);
                 } else if element.empty || !element.children.is_empty() {
@@ -644,10 +644,8 @@ impl<'d, 'a> Patch<'d, 'a> {
                         ),
                     ));
                 } else {
-                    self.edits.push((
-                        element.tag_end..element.close.start,
-                        partial_escape(value).into_owned(),
-                    ));
+                    self.edits
+                        .push((element.tag_end..element.close.start, partial_escape(value)));
                 }
             }
         }

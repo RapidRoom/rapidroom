@@ -512,3 +512,21 @@ fn a_keyword_no_photo_has_takes_the_spelling_it_is_typed_with() {
     assert_eq!(stored(&library.old), path(&[&library.old]));
     assert_eq!(library.keywords("here"), [library.old_anna()]);
 }
+
+#[test]
+fn a_large_keyword_list_is_stored_quickly() {
+    let library = Library::new("Large");
+    let entries: Vec<StoredKeyword> = (0..20_000)
+        .map(|at| StoredKeyword {
+            path: path(&[&library.new, &format!("Place {at}")]),
+            ..StoredKeyword::default()
+        })
+        .collect();
+    let count = || with_store(|stored| stored.keywords.len());
+    let before = count();
+    let started = std::time::Instant::now();
+    set_entries(entries.clone()).unwrap();
+    set_entries(entries).unwrap();
+    assert!(started.elapsed().as_secs() < 5);
+    assert_eq!(count(), before + 20_000);
+}

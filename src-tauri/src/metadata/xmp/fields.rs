@@ -3,7 +3,7 @@ use super::rdf::{Doc, Key, Ns, Patch};
 use crate::catalog::export_keywords::{self, KeywordTarget};
 use crate::catalog::keywords::Tree;
 use crate::metadata::sidecar::{Gps, ImageFlag, Location, Meta, USER_TAG_PREFIX};
-use crate::metadata::xmp_dom;
+use crate::metadata::xmp_dom::{self, xml_text};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
@@ -180,6 +180,7 @@ macro_rules! each_field {
 
 impl Fields {
     pub fn from_meta(meta: &Meta) -> Fields {
+        let text = |value: &str| xml_text(value).into_owned();
         Fields {
             rating: Some(meta.rating.min(5)),
             flag: Some(meta.flag),
@@ -190,11 +191,21 @@ impl Fields {
                     .filter(|label| !label.is_empty()),
             ),
             keywords: Some(Keywords(clean_keywords(meta.keywords.iter().cloned()))),
-            title: Some(meta.title.clone()),
-            caption: Some(meta.caption.clone()),
-            creator: Some(meta.creator.clone()),
-            copyright: Some(meta.copyright.clone()),
-            location: Some(meta.location.clone().unwrap_or_default()),
+            title: Some(text(&meta.title)),
+            caption: Some(text(&meta.caption)),
+            creator: Some(text(&meta.creator)),
+            copyright: Some(text(&meta.copyright)),
+            location: Some(
+                meta.location
+                    .as_ref()
+                    .map_or_else(Location::default, |l| Location {
+                        sublocation: text(&l.sublocation),
+                        city: text(&l.city),
+                        state: text(&l.state),
+                        country: text(&l.country),
+                        country_code: text(&l.country_code),
+                    }),
+            ),
             gps: Some(meta.gps.as_ref().map(normalize_gps)),
         }
     }

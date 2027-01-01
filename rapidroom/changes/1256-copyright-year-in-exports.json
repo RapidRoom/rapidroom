@@ -1,0 +1,13 @@
+{
+  "id": "copyright-year-in-exports",
+  "title": "{year} in the copyright text becomes the year of the photo in exported files",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "It is filled in for a copyright text typed in the metadata panel too, in the EXIF data and in the XMP block."
+}
