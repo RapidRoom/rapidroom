@@ -755,6 +755,8 @@ fn transfer_with_publish_hook(
                 let strip_stack = in_place && primary_rrdata(member, source);
                 if strip_stack {
                     fs::write(temp.path(), copied_sidecar_without_stack(&member.source)?)?;
+                    // Its XMP keeps its date too, and the newer of the two wins.
+                    keep_date(&member.source, temp.path());
                 } else {
                     copy(&member.source, temp.path())?;
                 }
@@ -882,6 +884,32 @@ mod tests {
         assert_eq!(copied["adjustments"], original["adjustments"]);
         let untouched: Value = serde_json::from_slice(&fs::read(sidecar).unwrap()).unwrap();
         assert_eq!(untouched, original);
+    }
+
+    #[test]
+    fn same_folder_copy_keeps_which_of_xmp_and_rrdata_is_newer() {
+        let root = tempfile::tempdir().unwrap();
+        let path = |name: &str| root.path().join(name);
+        fs::write(path("IMG.ARW"), b"raw").unwrap();
+        fs::write(
+            path("IMG.ARW.rrdata"),
+            br#"{"rating":4,"stack":{"id":"s"}}"#,
+        )
+        .unwrap();
+        fs::write(path("IMG.xmp"), b"<x/>").unwrap();
+        let date = |secs| std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+        for (name, secs) in [
+            ("IMG.ARW.rrdata", 1_100_000_000),
+            ("IMG.xmp", 1_200_000_000),
+        ] {
+            fs::set_times(path(name), fs::FileTimes::new().set_modified(date(secs))).unwrap();
+        }
+
+        transfer(&path("IMG.ARW"), &path("IMG.ARW"), true).unwrap();
+
+        let date_of = |name: &str| fs::metadata(path(name)).unwrap().modified().unwrap();
+        assert_eq!(date_of("IMG_copy_1.ARW.rrdata"), date(1_100_000_000));
+        assert_eq!(date_of("IMG_copy_1.xmp"), date(1_200_000_000));
     }
 
     #[test]
