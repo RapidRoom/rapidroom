@@ -114,10 +114,10 @@ export const resolveTargetPaths = (paths?: string[], exact = false) => {
     applyToStack,
     expandedPaths: [
       ...new Set([
-        ...stackPaths.filter((p) => imageList.find((i) => i.path === p)?.stack),
+        ...stackPaths.filter((p) => findImage(imageList, p)?.stack),
         ...expandGroupedPaths(
           imageList,
-          stackPaths.filter((p) => !imageList.find((i) => i.path === p)?.stack),
+          stackPaths.filter((p) => !findImage(imageList, p)?.stack),
           groupingMode,
         ),
       ]),
@@ -365,8 +365,9 @@ const afterValues =
     const waits = runWhenRead(isStackOpen ? undefined : expandedPaths, act, shownStars);
     if (!waits) return action(value, paths, option);
     const { imageList, imageRatings } = useLibraryStore.getState();
+    const affected = new Set(expandedPaths);
     before = imageList
-      .filter(({ path, is_pending }) => expandedPaths.includes(path) && !is_pending)
+      .filter(({ path, is_pending }) => affected.has(path) && !is_pending)
       .map((image) => ({ ...image, rating: imageRatings[image.path] ?? image.rating }));
   };
 
