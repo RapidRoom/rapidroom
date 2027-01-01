@@ -72,3 +72,43 @@ fn a_batch_saves_what_bm3d_made_of_a_raw() {
     let developed = DenoisedOutput::Image(DynamicImage::new_rgb32f(2, 2));
     assert_eq!(save(developed).extension(true), "tiff");
 }
+
+/// Canon's Auto Lighting Optimizer, Fuji's DR200 and the like: the raw starts brighter.
+#[test]
+fn a_copy_remembers_how_much_the_camera_underexposed() {
+    use crate::decode::baseline_exposure::note_for_copy;
+    let dir = tempfile::tempdir().unwrap();
+    let source = original_in_light(LIGHT, 1);
+    let preserved = |bytes: &[u8]| {
+        let shot = crate::decode::raw_processing::read_as_shot(bytes).unwrap();
+        shot.exposure
+    };
+    assert_eq!(preserved(&source).highlight_preservation, 0.0);
+    assert!(note_for_copy(preserved(&source)).is_none());
+
+    let raw_source = rawler::rawsource::RawSource::new_from_slice(&source);
+    let decoder = rawler::get_decoder(&raw_source).unwrap();
+    let params = rawler::decoders::RawDecodeParams::default();
+    let raw = decoder.raw_image(&raw_source, &params, false).unwrap();
+    let metadata = decoder.raw_metadata(&raw_source, &params).unwrap();
+    for (name, value) in [("canon", 0.33f32), ("fuji", 2.0)] {
+        let mut exposure = preserved(&source);
+        exposure.highlight_preservation = value;
+        let path = dir.path().join(format!("{name}.dng"));
+        crate::ai::tree_denoise::write_dng_with(
+            &path,
+            &raw,
+            &metadata,
+            rawler::dng::DngCompression::Uncompressed,
+            note_for_copy(exposure),
+        )
+        .unwrap();
+        let noted = with_camera_preview(fs::read(&path).unwrap(), &source);
+        assert_eq!(preserved(&noted).highlight_preservation, value);
+        // A copy of a copy keeps it.
+        let (before, _) = decode(&noted, &path);
+        let again = LinearCopy::of(&noted).unwrap();
+        let again = again.write(before.clone(), &before).unwrap();
+        assert_eq!(preserved(&again).highlight_preservation, value);
+    }
+}

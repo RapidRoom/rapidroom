@@ -442,11 +442,7 @@ fn check_source(raw: &RawImage) -> Result<()> {
 
 /// Half floats with Deflate (DNG 1.4): about 3.5 times smaller than Float32 for a relative
 /// error under 0.05%, well below the model's own error.
-pub(crate) fn write(
-    path: &Path,
-    raw: &RawImage,
-    metadata: &rawler::decoders::RawMetadata,
-) -> Result<()> {
+fn write(path: &Path, raw: &RawImage, metadata: &rawler::decoders::RawMetadata) -> Result<()> {
     crate::ai::tree_denoise::write_dng(path, raw, metadata, rawler::dng::DngCompression::Deflate)
 }
 

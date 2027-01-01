@@ -856,12 +856,24 @@ pub(crate) fn write_dng(
     metadata: &rawler::decoders::RawMetadata,
     compression: rawler::dng::DngCompression,
 ) -> Result<()> {
+    write_dng_with(path, raw, metadata, compression, None)
+}
+
+/// `private` goes into the tag for a program's own notes.
+pub(crate) fn write_dng_with(
+    path: &Path,
+    raw: &RawImage,
+    metadata: &rawler::decoders::RawMetadata,
+    compression: rawler::dng::DngCompression,
+    private: Option<Vec<u8>>,
+) -> Result<()> {
     use rawler::{
         dng::{
             CompressionParams, CropMode, DNG_VERSION_V1_4, DngPhotometricConversion,
             writer::DngWriter,
         },
-        tags::{ExifTag, TiffCommonTag},
+        formats::tiff::Value,
+        tags::{DngTag, ExifTag, TiffCommonTag},
     };
     let mut file = fs::File::create(path)?;
     // rawler writes Float32 samples individually; buffer those tiny writes.
@@ -902,6 +914,11 @@ pub(crate) fn write_dng(
             .unwrap_or_else(|| orientation_tag(raw.orientation)),
     );
     writer.exif_ifd_mut().remove_tag(ExifTag::MakerNotes);
+    if let Some(private) = private {
+        writer
+            .root_ifd_mut()
+            .add_tag(DngTag::DNGPrivateData, Value::Byte(private));
+    }
     writer.close()?;
     buffered.flush()?;
     drop(buffered);
