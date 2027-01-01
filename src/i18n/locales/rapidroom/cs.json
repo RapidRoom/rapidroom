@@ -663,6 +663,7 @@
     },
     "thumbnailCacheFailed": "Náhledy nelze uložit: {{error}}",
     "settingsSaveFailed": "Nastavení nelze uložit: {{error}}",
+    "photosUnsaved": "Neuložené fotografie: {{failed}} z {{total}}. {{error}}",
     "changedCopiesStay": "Po zkopírování změněno, proto zůstává: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Uložit aktuální filtry jako chytré album",

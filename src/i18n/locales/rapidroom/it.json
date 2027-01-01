@@ -649,6 +649,7 @@
     },
     "thumbnailCacheFailed": "Impossibile salvare le miniature: {{error}}",
     "settingsSaveFailed": "Impossibile salvare le impostazioni: {{error}}",
+    "photosUnsaved": "Non salvate: {{failed}} foto su {{total}}. {{error}}",
     "changedCopiesStay": "Modificato dopo la copia, quindi resta: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Salva i filtri attuali come album smart",

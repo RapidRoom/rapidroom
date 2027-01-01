@@ -607,6 +607,7 @@
     },
     "thumbnailCacheFailed": "Не вдається зберегти мініатюри: {{error}}",
     "settingsSaveFailed": "Не вдається зберегти налаштування: {{error}}",
+    "photosUnsaved": "Не збережено фотографій: {{failed}} із {{total}}. {{error}}",
     "changedCopiesStay": "Змінено після копіювання, тому залишається: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Зберегти поточні фільтри як розумний альбом",

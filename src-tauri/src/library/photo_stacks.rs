@@ -153,7 +153,12 @@ fn expand(paths: &[String], strict: bool) -> Result<Vec<PathBuf>, String> {
     let mut ids: HashMap<PathBuf, HashSet<String>> = HashMap::new();
     for path in &selected {
         let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
-        if let Some(stack) = metadata(&sidecar)?.stack {
+        let own = match metadata(&sidecar) {
+            Err(error) if strict => return Err(error),
+            // The write of this photo names it, and the others are saved (#1194).
+            own => own.ok().and_then(|meta| meta.stack),
+        };
+        if let Some(stack) = own {
             ids.entry(path.parent().unwrap().to_path_buf())
                 .or_default()
                 .insert(stack.id);

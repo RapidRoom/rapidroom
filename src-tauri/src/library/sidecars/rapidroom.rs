@@ -943,6 +943,76 @@ pub(crate) fn update_metadata(
         false,
         update,
     )
+    .and_then(|unsaved| all_saved(&unsaved, paths.len()))
+}
+
+/// A photo that could not be saved, while others of the same action were (#1194).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct UnsavedPhoto {
+    pub path: String,
+    pub reason: String,
+}
+
+/// Saves every photo that can be saved and answers with the others. An error when none was saved.
+pub(super) fn save_each(
+    paths: &[String],
+    save: impl Fn(&String) -> Result<(), String> + Sync,
+) -> Result<Vec<UnsavedPhoto>, String> {
+    // A drive that is gone would make every photo wait for its own error. A damaged or read-only
+    // `.rrdata` says nothing about the next photo, so only photos that can't be reached count.
+    const GIVE_UP_AFTER: usize = 32;
+    let away_in_a_row = std::sync::Mutex::new((0, String::new()));
+    let lock = || {
+        away_in_a_row
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    let unsaved: Vec<UnsavedPhoto> = paths
+        .par_iter()
+        .filter_map(|path| {
+            let given_up = {
+                let (count, reason) = &*lock();
+                (*count >= GIVE_UP_AFTER).then(|| reason.clone())
+            };
+            let reason = match given_up {
+                Some(reason) => reason,
+                None => match save(path) {
+                    Ok(()) => {
+                        lock().0 = 0;
+                        return None;
+                    }
+                    Err(reason) => {
+                        if fs::metadata(parse_virtual_path(path).0).is_err() {
+                            let mut away = lock();
+                            *away = (away.0 + 1, reason.clone());
+                        }
+                        reason
+                    }
+                },
+            };
+            Some(UnsavedPhoto {
+                path: path.clone(),
+                reason,
+            })
+        })
+        .collect();
+    match unsaved.first() {
+        Some(first) if unsaved.len() == paths.len() => Err(first.reason.clone()),
+        _ => Ok(unsaved),
+    }
+}
+
+/// For the assistant, which only knows done or failed.
+#[cfg(any(test, feature = "mcp"))]
+pub(crate) fn all_saved(unsaved: &[UnsavedPhoto], total: usize) -> Result<(), String> {
+    match unsaved.first() {
+        Some(first) => Err(format!(
+            "Not saved: {} of {total} photos. {}",
+            unsaved.len(),
+            first.reason
+        )),
+        None => Ok(()),
+    }
 }
 
 pub(super) fn update_metadata_with_jpeg(
@@ -950,9 +1020,9 @@ pub(super) fn update_metadata_with_jpeg(
     xmp_sync: Option<(bool, XmpCullingUpdate)>,
     embed_jpeg: bool,
     update: impl Fn(&mut ImageMetadata) + Sync,
-) -> Result<(), String> {
+) -> Result<Vec<UnsavedPhoto>, String> {
     ensure_card_writable_for_paths(paths)?;
-    paths.par_iter().try_for_each(|path| {
+    save_each(paths, |path| {
         let (source_path, sidecar_path) = parse_virtual_path(path);
         if xmp_sync.is_some() {
             crate::metadata::xmp::adopt_changes(&source_path, &sidecar_path);
@@ -1385,7 +1455,7 @@ pub(crate) fn set_assistant_metadata(
     } else {
         XmpCullingUpdate::All
     };
-    update_metadata_for_paths(paths, app, culling, |metadata| {
+    let unsaved = update_metadata_for_paths(paths, app, culling, |metadata| {
         if let Some(rating) = changes.get("rating").and_then(Value::as_u64) {
             apply_user_rating(metadata, rating as u8);
         }
@@ -1407,7 +1477,8 @@ pub(crate) fn set_assistant_metadata(
             }
             metadata.set_legacy_tags(tags);
         }
-    })
+    })?;
+    all_saved(&unsaved, paths.len())
 }
 
 pub(crate) fn save_metadata_and_update_thumbnail_blocking(

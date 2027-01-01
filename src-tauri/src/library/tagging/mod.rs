@@ -562,56 +562,58 @@ pub fn add_keywords_for_paths(
     paths: Vec<String>,
     keywords: Vec<Vec<String>>,
     from_ai: Option<bool>,
-) -> Result<(), String> {
+) -> Result<Vec<crate::library::sidecars::UnsavedPhoto>, String> {
     let keywords = normalize_keywords(keywords);
     let keys: HashSet<String> = keywords.iter().map(|k| path_key(k)).collect();
     let from_ai = from_ai.unwrap_or(false);
     if !from_ai && let Err(e) = crate::catalog::keywords::adopt_spelling(&keywords) {
         log::warn!("Keyword spelling not updated: {}", e);
     }
-    crate::library::sidecars::update_keyword_metadata_for_paths(&paths, |metadata| {
-        let meta = &mut metadata.meta;
-        let present: HashSet<String> = meta.keywords.iter().map(|k| path_key(k)).collect();
-        let fresh: Vec<Vec<String>> = keywords
-            .iter()
-            .filter(|keyword| !present.contains(&path_key(keyword)))
-            .cloned()
-            .collect();
-        if from_ai {
-            rewrite_lists(
-                &mut meta.keywords,
-                &mut meta.from_ai,
-                &Moves::default(),
-                &[],
-                &fresh,
-            );
-        } else {
-            meta.keywords.extend(fresh);
-            meta.from_ai
-                .retain(|keyword| !keys.contains(&path_key(keyword)));
-        }
-    })?;
+    let unsaved =
+        crate::library::sidecars::update_keyword_metadata_for_paths(&paths, |metadata| {
+            let meta = &mut metadata.meta;
+            let present: HashSet<String> = meta.keywords.iter().map(|k| path_key(k)).collect();
+            let fresh: Vec<Vec<String>> = keywords
+                .iter()
+                .filter(|keyword| !present.contains(&path_key(keyword)))
+                .cloned()
+                .collect();
+            if from_ai {
+                rewrite_lists(
+                    &mut meta.keywords,
+                    &mut meta.from_ai,
+                    &Moves::default(),
+                    &[],
+                    &fresh,
+                );
+            } else {
+                meta.keywords.extend(fresh);
+                meta.from_ai
+                    .retain(|keyword| !keys.contains(&path_key(keyword)));
+            }
+        })?;
     crate::catalog::keywords::note_added(keywords);
-    Ok(())
+    Ok(unsaved)
 }
 
 #[tauri::command]
 pub fn remove_keywords_for_paths(
     paths: Vec<String>,
     keywords: Vec<Vec<String>>,
-) -> Result<(), String> {
+) -> Result<Vec<crate::library::sidecars::UnsavedPhoto>, String> {
     let keywords = normalize_keywords(keywords);
     let keys: HashSet<String> = keywords.iter().map(|k| path_key(k)).collect();
-    crate::library::sidecars::update_keyword_metadata_for_paths(&paths, |metadata| {
-        metadata
-            .meta
-            .keywords
-            .retain(|keyword| !keys.contains(&path_key(keyword)));
-        metadata
-            .meta
-            .from_ai
-            .retain(|keyword| !keys.contains(&path_key(keyword)));
-    })?;
+    let unsaved =
+        crate::library::sidecars::update_keyword_metadata_for_paths(&paths, |metadata| {
+            metadata
+                .meta
+                .keywords
+                .retain(|keyword| !keys.contains(&path_key(keyword)));
+            metadata
+                .meta
+                .from_ai
+                .retain(|keyword| !keys.contains(&path_key(keyword)));
+        })?;
     crate::catalog::changed("keywords");
-    Ok(())
+    Ok(unsaved)
 }

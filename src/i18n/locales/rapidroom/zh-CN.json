@@ -610,6 +610,7 @@
     },
     "thumbnailCacheFailed": "无法保存缩略图：{{error}}",
     "settingsSaveFailed": "无法保存设置：{{error}}",
+    "photosUnsaved": "未保存的照片：{{failed}}/{{total}} 张。{{error}}",
     "changedCopiesStay": "复制后已更改，因此保留：{{names}}",
     "smartAlbums": {
       "saveCurrent": "将当前筛选条件存储为智能相册",

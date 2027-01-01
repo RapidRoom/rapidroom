@@ -646,6 +646,7 @@
     },
     "thumbnailCacheFailed": "No es poden desar les miniatures: {{error}}",
     "settingsSaveFailed": "No es poden desar els paràmetres: {{error}}",
+    "photosUnsaved": "Sense desar: {{failed}} de {{total}} fotos. {{error}}",
     "changedCopiesStay": "S'ha modificat després de copiar-ho, per això es queda: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Desar els filtres actuals com a àlbum intel·ligent",

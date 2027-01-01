@@ -610,6 +610,7 @@
     },
     "thumbnailCacheFailed": "無法儲存縮圖：{{error}}",
     "settingsSaveFailed": "無法儲存設定：{{error}}",
+    "photosUnsaved": "未儲存的相片：{{failed}}/{{total}} 張。{{error}}",
     "changedCopiesStay": "複製後已變更，因此保留：{{names}}",
     "smartAlbums": {
       "saveCurrent": "將目前的篩選條件儲存為智慧相簿",
