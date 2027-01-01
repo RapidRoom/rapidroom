@@ -441,7 +441,7 @@ export default function Editor({
       const editingText = target?.matches('input, textarea, [contenteditable="true"]');
       if (!editingText && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'c') {
         e.preventDefault();
-        toggleCompare();
+        if (!e.repeat) toggleCompare();
         return;
       }
       if (e.key === 'Shift') {

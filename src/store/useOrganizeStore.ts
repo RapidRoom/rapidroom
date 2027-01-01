@@ -148,10 +148,10 @@ export const activeKeywordSetIndex = () => {
 export const activeKeywordSet = (): KeywordSet =>
   useSettingsStore.getState().appSettings?.keywordSets?.[activeKeywordSetIndex()] ?? EMPTY_SET;
 
-export const toggleSetKeyword = (index: number) => {
+export const toggleSetKeyword = (index: number, paths = shortcutTargets()) => {
   const keyword = activeKeywordSet().keywords[index];
   if (!keyword || keyword.length === 0) return false;
-  void toggleKeyword(keyword, shortcutTargets(), true);
+  void toggleKeyword(keyword, paths, true);
   return true;
 };
 
