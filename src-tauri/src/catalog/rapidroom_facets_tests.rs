@@ -122,7 +122,7 @@ fn a_search_for_a_date_reads_the_index_and_not_every_photo() {
         .unwrap();
     let plan = plan.join("\n");
     assert!(
-        plan.contains("SEARCH i USING INDEX images_capture"),
+        plan.contains("images_capture (capture_time>? AND capture_time<?)"),
         "{plan}"
     );
 }

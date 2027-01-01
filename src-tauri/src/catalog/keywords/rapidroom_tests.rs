@@ -527,6 +527,6 @@ fn a_large_keyword_list_is_stored_quickly() {
     let started = std::time::Instant::now();
     set_entries(entries.clone()).unwrap();
     set_entries(entries).unwrap();
-    assert!(started.elapsed().as_secs() < 30);
+    assert!(started.elapsed().as_secs() < 5);
     assert_eq!(count(), before + 20_000);
 }

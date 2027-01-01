@@ -692,5 +692,5 @@ fn a_large_album_is_filled_quickly() {
     let started = std::time::Instant::now();
     assert_eq!(add_images(&mut tree, albums::QUICK, &paths), paths.len());
     assert_eq!(add_images(&mut tree, albums::QUICK, &paths), 0);
-    assert!(started.elapsed().as_secs() < 15);
+    assert!(started.elapsed().as_secs() < 3);
 }
