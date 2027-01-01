@@ -836,6 +836,11 @@ mod lightroom_xmp_import_tests {
         let xml = lightroom_xmp(r#"crs:Exposure2012="1.25""#);
         fs::write(&xmp, &xml).unwrap();
         let mut imported = import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None).unwrap();
+        // A failed read does not put an empty edit in the place of the imported one (#1193).
+        let saved = fs::read(&imported.sidecar_path).unwrap();
+        crate::metadata::sidecar::read_faults::fail(1);
+        assert!(hydrate_imported_xmp_exif(&path_str(&raw), &mut imported, None, &[]).is_err());
+        assert_eq!(fs::read(&imported.sidecar_path).unwrap(), saved);
         hydrate_imported_xmp_exif(&path_str(&raw), &mut imported, None, &[]).unwrap();
         assert_eq!(
             imported
