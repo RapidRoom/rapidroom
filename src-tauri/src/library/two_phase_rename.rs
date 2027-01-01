@@ -211,7 +211,7 @@ fn can_be_same_entry(path: &Path, now: &EntryIdentity, then: &EntryIdentity) -> 
     use crate::library::linux_mounts::{read_mount_table, resolve_existing};
     now == then
         || now.device != then.device
-        || !keeps_file_numbers(&read_mount_table(), &resolve_existing(parent(path)))
+        || !keeps_file_numbers(&read_mount_table(), &resolve_existing(path))
 }
 
 #[cfg(not(unix))]
