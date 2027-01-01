@@ -252,3 +252,91 @@ fn the_margin_around_the_crop_repeats_the_edge() {
     }
     assert!(at(0, 0).iter().any(|value| *value > 0.0));
 }
+
+/// The start of a Sony raw: its maker and the lens's distortion on an APS-C crop (11 knots).
+fn sony_raw(maker: &[u8; 5], samples: [i16; 16]) -> Vec<u8> {
+    let mut bytes = b"II\x2a\0\x08\0\0\0\x02\0".to_vec();
+    for (tag, kind, count, at) in [(0x010f_u16, 2_u16, 5_u32, 38_u32), (0x7037, 8, 17, 44)] {
+        bytes.extend(tag.to_le_bytes());
+        bytes.extend(kind.to_le_bytes());
+        bytes.extend(count.to_le_bytes());
+        bytes.extend(at.to_le_bytes());
+    }
+    bytes.extend([0; 4]);
+    bytes.extend(maker);
+    bytes.push(0);
+    bytes.extend(11_i16.to_le_bytes());
+    bytes.extend(samples.iter().flat_map(|sample| sample.to_le_bytes()));
+    bytes
+}
+
+/// Auto lens correction bends a copy of a Sony raw as it bends the raw (#1206).
+#[test]
+fn a_copy_of_a_sony_raw_is_corrected_with_the_cameras_own_table() {
+    use crate::ai::tree_denoise::{cached_copy, write_dng};
+    use crate::render::geometry::get_geometry_params_from_json;
+    use rawler::dng::DngCompression::Uncompressed;
+    let dir = tempfile::tempdir().unwrap();
+    let plain = original_in_light(LIGHT, 1);
+    let raw_source = rawler::rawsource::RawSource::new_from_slice(&plain);
+    let decoder = rawler::get_decoder(&raw_source).unwrap();
+    let params = rawler::decoders::RawDecodeParams::default();
+    let raw = decoder.raw_image(&raw_source, &params, false).unwrap();
+    let metadata = decoder.raw_metadata(&raw_source, &params).unwrap();
+    let correction = |name: &str, bytes: &[u8]| {
+        let path = dir.path().join(name);
+        fs::write(&path, bytes).unwrap();
+        fs::write(
+            crate::metadata::exif_processing::get_rrexif_path(&path),
+            r#"{"Make":"SONY"}"#,
+        )
+        .unwrap();
+        let auto =
+            serde_json::json!({"lensCorrectionMode": "auto", "cameraLensCorrectionVersion": 3});
+        let geometry = get_geometry_params_from_json(&path.to_string_lossy(), &auto);
+        geometry
+            .sony_distortion
+            .map(|table| (table, geometry.sony_knots))
+    };
+    let samples = [
+        9, 0, -25, -57, -106, -164, -234, -313, -401, -491, -584, 0, 0, 0, 0, 0,
+    ];
+    let cache = dir.path().join("cache");
+    let copy_of = |source: &[u8]| {
+        let made = cached_copy(
+            source,
+            &cache,
+            serde_json::json!({"model": "fast"}),
+            &metadata,
+            Uncompressed,
+            &DenoiseJob::testing(),
+            || Ok(raw.clone()),
+        );
+        fs::read(made.unwrap()).unwrap()
+    };
+
+    let sony = sony_raw(b"SONY\0", samples);
+    assert_eq!(correction("original.ARW", &sony), Some((samples, 11)));
+    let copy = copy_of(&sony);
+    let shown = with_camera_preview(copy.clone(), &plain);
+    assert_eq!(correction("copy.dng", &shown), Some((samples, 11)));
+    // BM3D, and a copy of a copy.
+    let (light, _) = decode(&copy, &dir.path().join("light.dng"));
+    let again = LinearCopy::of(&copy).unwrap().write(light).unwrap();
+    assert_eq!(correction("again.dng", &again), Some((samples, 11)));
+    assert_eq!(
+        correction("cached-again.dng", &copy_of(&copy)),
+        Some((samples, 11))
+    );
+
+    // A copy of an older version has no table, and the copies of other photos do not change.
+    let old = dir.path().join("old.dng");
+    write_dng(&old, &raw, &metadata, Uncompressed, None).unwrap();
+    let old = fs::read(old).unwrap();
+    assert_eq!(correction("old-copy.dng", &old), None);
+    assert_eq!(copy_of(&sony_raw(b"SONX\0", samples)), old);
+    // A table that folds the picture over is no more used than in the raw.
+    let broken = sony_raw(b"SONY\0", std::array::from_fn(|i| [0, -16000][i % 2]));
+    assert_eq!(correction("broken.ARW", &broken), None);
+    assert_eq!(copy_of(&broken), old);
+}
