@@ -13,7 +13,7 @@ use crate::library::file_ops::is_cloud_placeholder;
 use crate::library::listing::enqueue_metadata;
 use crate::library::sidecars::parse_virtual_path;
 use crate::library::thumbnails::{
-    CHECKERBOARD_KEY, emit_thumbnail_cache_setup_error, encode_thumbnail,
+    ALWAYS_DECODED_KEY, CHECKERBOARD_KEY, emit_thumbnail_cache_setup_error, encode_thumbnail,
     generate_project_thumbnail, generate_thumbnail_data_with_metadata, regenerate_thumbnails,
     thumbnail_adjustments, thumbnail_render_key,
 };
@@ -237,6 +237,9 @@ pub(crate) fn thumbnail_cache_hash(
     if two_vertical_guides(adjustments_bytes) {
         hasher.update(b"guided-signs\0");
     }
+    if neutral_decoded_raw(adjustments_bytes, render_key) {
+        hasher.update(b"editor-curve\0");
+    }
     if let Some(installed) = camera_profile_key(adjustments_bytes) {
         hasher.update(b"camera-profile\0");
         hasher.update(installed.as_bytes());
@@ -266,6 +269,14 @@ pub(crate) fn camera_match_with_agx(adjustments_bytes: &[u8], render_key: &str) 
         || (render_key.contains("{ tonemapper_override: None")
             && adjustments.contains(r#""toneMapper":"agx""#));
     agx && adjustments.contains(r#""cameraMatch":true"#)
+}
+
+/// Raws without edits, Match Camera or another default look, when they are always decoded: made
+/// before #1148 with a curve that is only close to the editor's. Raws without a large preview and
+/// those Match Camera finds nothing for had it too, but telling them apart would read every raw while
+/// browsing.
+pub(crate) fn neutral_decoded_raw(adjustments_bytes: &[u8], render_key: &str) -> bool {
+    render_key.ends_with(ALWAYS_DECODED_KEY) && matches!(adjustments_bytes, b"" | b"null")
 }
 
 /// Thumbnails with two vertical guides made before #1049 can lean to the wrong side. The guides a

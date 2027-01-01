@@ -5,6 +5,7 @@ use crate::app::state::AppState;
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::load_base_image_from_bytes;
 use crate::library::sidecars::parse_virtual_path;
+use crate::library::thumbnails::RawCurve;
 use crate::metadata::sidecar::write_new_sidecar;
 use base64::{Engine as _, engine::general_purpose};
 use image::{DynamicImage, GenericImageView, ImageFormat, Rgb, Rgb32FImage};
@@ -838,7 +839,14 @@ fn develop_source_look(
     look: &serde_json::Value,
     settings: &crate::app::settings::AppSettings,
 ) -> DynamicImage {
-    let mut image = crate::library::thumbnails::render_unedited(image, path, look, settings, true);
+    let mut image = crate::library::thumbnails::render_unedited(
+        image,
+        path,
+        look,
+        settings,
+        true,
+        RawCurve::Simple,
+    );
     // The TIFF and the dialog's PNGs carry no profile, so readers take them as sRGB.
     crate::render::image_processing::apply_output_transform(
         &mut image,
@@ -2002,6 +2010,7 @@ mod tests {
                     &adjustments,
                     &settings,
                     true,
+                    RawCurve::Simple,
                 );
                 crate::render::image_processing::apply_working_display_to_srgb(&mut shown, true);
                 shown.to_rgb32f()
@@ -2036,6 +2045,7 @@ mod tests {
                 &serde_json::json!({"cameraMatch": true}),
                 &settings,
                 false,
+                RawCurve::Simple,
             )
             .to_rgb32f();
             for (a, b) in shown.as_raw().iter().zip(reopened.as_raw()) {
@@ -2075,7 +2085,14 @@ mod tests {
             let sidecar = parse_virtual_path(path).1;
             let edits = crate::metadata::sidecar::load_sidecar(&sidecar).adjustments;
             let look = resolve(&edits, Path::new(path));
-            crate::library::thumbnails::render_unedited(image, path, &look, &settings, is_raw)
+            crate::library::thumbnails::render_unedited(
+                image,
+                path,
+                &look,
+                &settings,
+                is_raw,
+                RawCurve::Simple,
+            )
         };
         let agx = serde_json::json!({"toneMapper": "agx"});
         let mut looks = Vec::new();

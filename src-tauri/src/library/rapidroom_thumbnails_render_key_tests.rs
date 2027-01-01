@@ -105,3 +105,24 @@ fn only_two_vertical_guides_get_new_thumbnails() {
     assert!(!has_two(&["vertical", "horizontal", "horizontal"]));
     assert!(!has_two(&[]));
 }
+
+#[test]
+fn only_neutral_raws_that_are_always_decoded_get_new_thumbnails() {
+    let is_new = |adjustments: &[u8], always: bool, is_raw: bool| {
+        let settings = AppSettings {
+            always_decode_raw_thumbnails: Some(always),
+            ..AppSettings::default()
+        };
+        rapidroom_thumbnails::neutral_decoded_raw(
+            adjustments,
+            &thumbnail_render_key(&settings, is_raw),
+        )
+    };
+    // Without a sidecar, and with one that only holds a rating.
+    assert!(is_new(b"", true, true));
+    assert!(is_new(b"null", true, true));
+    assert!(!is_new(br#"{"exposure":0.5}"#, true, true));
+    assert!(!is_new(br#"{"cameraMatch":true}"#, true, true));
+    assert!(!is_new(b"", false, true));
+    assert!(!is_new(b"", true, false));
+}

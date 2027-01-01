@@ -2,7 +2,7 @@ use crate::adjustments::dcp::library::{ProfileTable, table_and_amount};
 use crate::adjustments::negative_conversion::apply_negative_conversion;
 use crate::app::state::AppState;
 use crate::decode::as_shot::AsShot;
-use crate::library::thumbnails::show_unedited;
+use crate::library::thumbnails::{RawCurve, show_unedited};
 use crate::merge::raster::percentile;
 use crate::render::adjustment_utils::{BaseLook, base_look, rendered_as};
 use crate::render::color_space::{luminance, srgb_decode, srgb_encode, working_to_srgb};
@@ -103,6 +103,7 @@ fn auto_for_look(
         base,
         source_peak,
         profile,
+        RawCurve::Simple,
     )))
 }
 

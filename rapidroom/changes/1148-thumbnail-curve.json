@@ -1,0 +1,13 @@
+{
+  "id": "thumbnail-curve-1148",
+  "title": "Thumbnails of unedited raws use the editor's tone curve",
+  "category": "fix",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "RapidRoom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The thumbnail of a raw without edits that is decoded instead of showing the camera's own picture, and has neither Match Camera nor a camera profile, was drawn with a simpler curve: shadows turned black too early and clouds lost some structure. It now uses the editor's curve. This concerns 'Always decode raw thumbnails' with Match Camera off, raws that hold no large camera picture, and the few raws Match Camera finds nothing for. Only thumbnails change; photos, exports, saved edits, Auto, culling scores and denoised copies stay as they are. Cached thumbnails are made again for the first group only. For the others, an old cached thumbnail stays until the photo is edited or the cache is cleared, because finding them would read every raw while browsing."
+}
