@@ -85,6 +85,7 @@ describe('Clear History during a rename', () => {
     invoke.mockClear();
     mockCommand('save_metadata_and_update_thumbnail', () => null);
     mockCommand('history_clear', () => null);
+    mockCommand('read_edit_history', () => ({ history: null, warning: null, writable: true }));
     debouncedSave('/photos/a.NEF', { ...INITIAL_ADJUSTMENTS, exposure: 1 });
     const done = clearPersistedHistory('/photos/a.NEF');
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -97,6 +98,8 @@ describe('Clear History during a rename', () => {
     expect(await clear(startSwap('/photos/a.NEF', '/photos/b.NEF'))).toEqual([
       ['save_metadata_and_update_thumbnail', '/photos/b.NEF'],
       ['history_clear', '/photos/b.NEF'],
+      // Not open: its file tells whether there is more to clear.
+      ['read_edit_history', '/photos/b.NEF'],
     ]);
   });
 

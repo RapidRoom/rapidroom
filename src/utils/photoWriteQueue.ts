@@ -66,6 +66,8 @@ export interface FollowedPhoto {
   path: string | null;
 }
 const followed = new Set<FollowedPhoto>();
+/** Commands outside the queue that are writing these photos now: a rename, move or delete waits for them. */
+const unqueued = new Set<{ paths: string[]; end: Promise<unknown> }>();
 export const followPhoto = (photo: FollowedPhoto) => {
   followed.add(photo);
   return () => void followed.delete(photo);
@@ -176,7 +178,7 @@ export const followPhotos = (paths: string[]) => {
   const photos = paths.map((path): FollowedPhoto => ({ path }));
   const stops = photos.map(followPhoto);
   const names = () => photos.flatMap(({ path }) => path ?? []);
-  return {
+  const followedNames = {
     photos,
     names,
     /** The names once no rename, move or delete of these photos is running. */
@@ -188,8 +190,26 @@ export const followPhotos = (paths: string[]) => {
       } while (names().join('\n') !== asked.join('\n'));
       return asked;
     },
+    /**
+     * For a command that does not wait for the photos' writes: it gets the names of now, and they stay until it ends.
+     * Without names when all were deleted.
+     */
+    withNames: async <T>(run: (paths: string[]) => Promise<T>): Promise<T> => {
+      let paths: string[];
+      do paths = await followedNames.settledNames();
+      while ([...holds].some(({ covers }) => paths.some(covers)));
+      const end = run(paths);
+      const command = { paths, end };
+      unqueued.add(command);
+      try {
+        return await end;
+      } finally {
+        unqueued.delete(command);
+      }
+    },
     stop: () => stops.forEach((stop) => stop()),
   };
+  return followedNames;
 };
 
 /** Reads a photo's file after its own writes, and again when a write came in during the read. */
@@ -238,7 +258,10 @@ export function holdPhotoWrites(covers: (path: string) => boolean, given?: strin
       const isElsewhere = (path: string) => hold.follow?.(path) !== path || hold.named?.includes(path);
       if (given?.some(isElsewhere)) throw new Error(RENAMED);
     }
-    await Promise.allSettled([...pending].filter(([path]) => covers(path)).map(([, write]) => write));
+    await Promise.allSettled([
+      ...[...pending].filter(([path]) => covers(path)).map(([, write]) => write),
+      ...[...unqueued].filter(({ paths }) => paths.some(covers)).map(({ end }) => end),
+    ]);
   };
   const released = new Promise<void>((resolve) => (announce = resolve));
   const hold: Hold = { covers, given, earlier, writes: [], released };

@@ -462,11 +462,28 @@ export const clearPersistedHistory = async (path: string) => {
     const { debouncedSave, waitForPendingEditorSaves } = await import('../utils/editorAutosave');
     debouncedSave.flush();
     await waitForPendingEditorSaves();
-    if (photo.path) await queuePhotosWrite([photo.path], ([now]) => invoke(Invokes.HistoryClear, { path: now }));
-    const { selectedImage, adjustments, resetHistory } = useEditorStore.getState();
-    if (photo.path && selectedImage?.path === photo.path) resetHistory(adjustments, photo.path);
-    const { clearSavedHistory } = await import('../utils/savedHistory');
-    if (photo.path) await clearSavedHistory(photo.path);
+    const { clearHistoryFile, clearSavedHistory, loadSavedHistory } = await import('../utils/savedHistory');
+    if (!photo.path) return;
+    const resetIfShown = (now: string) => {
+      const state = useEditorStore.getState();
+      // Until its own recipe has loaded, `adjustments` holds the previous photo's.
+      if (state.selectedImage?.path !== now || isAwaitingRecipe(state)) return false;
+      state.resetHistory(state.adjustments, now);
+      return true;
+    };
+    let rest: Promise<unknown> | undefined;
+    await queuePhotosWrite([photo.path], async ([now]) => {
+      await invoke(Invokes.HistoryClear, { path: now });
+      // Comes after the edits that waited: they bring the old History along. Not awaited here, it waits for this.
+      rest =
+        (resetIfShown(now) && clearSavedHistory(now)) ||
+        queuePhotosWrite([now], async ([last]) => {
+          storedHistories.delete(last);
+          await clearHistoryFile(last);
+          if (resetIfShown(last)) await loadSavedHistory(last);
+        });
+    });
+    await rest;
   } catch (err) {
     toast.error(i18n.t('editor.history.clearFailed', { err: String(err) }));
   } finally {

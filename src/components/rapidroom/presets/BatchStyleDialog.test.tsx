@@ -20,7 +20,7 @@ import { usePresetCatalog } from '../../../store/usePresetCatalog';
 import { useRecentPresetsStore } from '../../../utils/rapidroom/recentPresets';
 import { nextLibraryRedo, nextLibraryUndo, useLibraryHistory } from '../../../utils/libraryUndo';
 import overlay from '../../../i18n/locales/rapidroom/en.json';
-import BatchStyleDialog, { runBatchStyle } from './BatchStyleDialog';
+import BatchStyleDialog, { applyBatchStyle, runBatchStyle } from './BatchStyleDialog';
 
 const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto');
 const { TextEncoder } = await vi.importActual<{ TextEncoder: typeof globalThis.TextEncoder }>('node:util');
@@ -353,6 +353,29 @@ it('follows a rename while it asks, and leaves out a photo that is deleted', asy
   await act(async () => operation);
   expect(written()).toEqual([b]);
   expect(toast.error).not.toHaveBeenCalled();
+});
+
+it('a rename that starts right before it reads is over first, and a deleted photo is left out', async () => {
+  const c = photo('c');
+  const { result } = await applyBatchStyle([a, c], warm, {
+    signal: new AbortController().signal,
+    confirm: async () => true,
+    progress: (phase, current) => {
+      if (phase === 'reading' && current === 0) setTimeout(startRename({ [a]: b, [b]: a, [c]: null }), 20);
+    },
+  });
+  expect(reads.mock.calls).toEqual([[b]]);
+  expect(written()).toEqual([b]);
+  expect(result.failed).toEqual([]);
+});
+
+it('knows the photo that the Editor is opening by its new name', async () => {
+  const end = startSwap(a, b);
+  const operation = start([a]);
+  useEditorStore.setState({ selectedImage: { ...dimensions, path: b, isReady: false } as never });
+  end();
+  await act(async () => operation);
+  expect(reads).not.toHaveBeenCalled();
 });
 
 it('a rename waits for the part that is being written', async () => {
