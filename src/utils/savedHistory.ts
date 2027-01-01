@@ -10,7 +10,7 @@ import { debouncedSetHistory, seedPersistedHistory, takeHistoryRecord, useEditor
 import { Invokes } from '../types/invokes';
 import { queuePhotoWrite } from './photoWriteQueue';
 import { batchesOf, markBatchEdit, setLoadedBatches, type BatchMark } from './autoSyncBatch';
-import { landInStep } from './rapidroom/replaceStep';
+import { landInStep, replaceStep } from './rapidroom/replaceStep';
 
 export const MAX_SNAPSHOTS = 20;
 const MAX_SNAPSHOT_NAME = 120;
