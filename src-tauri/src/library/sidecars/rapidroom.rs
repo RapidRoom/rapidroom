@@ -859,7 +859,8 @@ pub(super) fn save_each(
     }
 }
 
-/// For callers that only know done or failed.
+/// For the assistant, which only knows done or failed.
+#[cfg(any(test, feature = "mcp"))]
 pub(crate) fn all_saved(unsaved: &[UnsavedPhoto], total: usize) -> Result<(), String> {
     match unsaved.first() {
         Some(first) => Err(format!(
