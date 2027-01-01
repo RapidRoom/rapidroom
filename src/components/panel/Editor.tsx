@@ -2376,6 +2376,8 @@ export default function Editor({
       prevCropParams.current = { rotation, aspectRatio, orientationSteps };
       return;
     }
+    const previousCrop = prevCropParams.current?.crop;
+    if (prevCropParams.current) prevCropParams.current.crop = storedCrop;
 
     if (!selectedImage?.width || !selectedImage?.height) {
       return;
@@ -2429,7 +2431,13 @@ export default function Editor({
         }
       }
 
-      if (imageChanged && currentAdjCrop && !isDraggingRotation) {
+      // Undo, a 90° turn, Straighten and Paste bring the crop that belongs to the new geometry.
+      const keepsCrop =
+        !!currentAdjCrop &&
+        !isDraggingRotation &&
+        (imageChanged || (storedCrop !== previousCrop && isCropWithinBounds(currentAdjCrop, W, H, effectiveRotation)));
+
+      if (keepsCrop) {
         nextPixelCrop = currentAdjCrop;
       } else if (!currentAdjCrop || orientationChanged) {
         nextPixelCrop = calculateCenteredCrop(
@@ -2509,19 +2517,24 @@ export default function Editor({
         lastValidCropRef.current = pc;
       }
       if (!isDraggingRotation) {
-        prevCropParams.current = { imagePath: selectedImage.path, rotation, aspectRatio, orientationSteps };
+        prevCropParams.current = {
+          imagePath: selectedImage.path,
+          rotation,
+          aspectRatio,
+          orientationSteps,
+          crop: storedCrop,
+        };
 
-        const normalizedCrop =
-          imageChanged && storedCrop
-            ? storedCrop
-            : normalizeCropChange(
-                storedCrop,
-                nextPixelCrop,
-                selectedImage.width,
-                selectedImage.height,
-                orientationSteps,
-                rotation,
-              );
+        const normalizedCrop = keepsCrop
+          ? storedCrop
+          : normalizeCropChange(
+              storedCrop,
+              nextPixelCrop,
+              selectedImage.width,
+              selectedImage.height,
+              orientationSteps,
+              rotation,
+            );
 
         if (
           normalizedCrop !== storedCrop &&
