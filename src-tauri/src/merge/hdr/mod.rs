@@ -24,7 +24,7 @@ use radiance::{Accumulator, FrameRole, PreviewFrame, exposure_ratio, ghost_masks
 use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 const PREVIEW_MAX_DIMENSION: usize = 1600;
 const DETECTION_MAX_DIMENSION: usize = 2000;
@@ -527,24 +527,26 @@ impl HdrSession {
         loader: &SourceLoader,
         context: &MergeContext,
     ) -> Result<Raster, String> {
-        let accumulator = Mutex::new(Accumulator::new(self.width, self.height));
+        let mut accumulator = Accumulator::new(self.width, self.height);
         let paths: Vec<String> = self.frames.iter().map(|f| f.path.clone()).collect();
-        loader.load_all(&paths, |index, path| {
-            context.report(format!("Merging '{}'", file_name(path)));
-            let (aligned, valid) = self.load_aligned(loader, index)?;
-            accumulator.lock().unwrap().add(
-                clip,
-                frame_role(&self.frames, self.reference, index),
-                &aligned,
-                &valid,
-                masks[index].as_ref(),
-            );
-            Ok(())
-        })?;
-        Ok(accumulator
-            .into_inner()
-            .map_err(|_| "Merging the images failed unexpectedly.".to_string())?
-            .finish())
+        loader.add_in_order(
+            &paths,
+            |index, path| {
+                context.report(format!("Merging '{}'", file_name(path)));
+                self.load_aligned(loader, index)
+            },
+            |index, (aligned, valid)| {
+                accumulator.add(
+                    clip,
+                    frame_role(&self.frames, self.reference, index),
+                    &aligned,
+                    &valid,
+                    masks[index].as_ref(),
+                );
+                Ok(())
+            },
+        )?;
+        Ok(accumulator.finish())
     }
 
     fn render_fusion(
@@ -553,29 +555,34 @@ impl HdrSession {
         context: &MergeContext,
     ) -> Result<Raster, String> {
         let paths: Vec<String> = self.frames.iter().map(|f| f.path.clone()).collect();
-        let total = Mutex::new(vec![0.0f32; self.width * self.height]);
-        loader.load_all(&paths, |index, path| {
-            context.report(format!("Weighting '{}'", file_name(path)));
-            let (aligned, valid) = self.load_aligned(loader, index)?;
-            let weights = exposure_fusion::weights(&aligned, &valid);
-            add_into(&mut total.lock().unwrap(), &weights);
-            Ok(())
-        })?;
-        let total = total
-            .into_inner()
-            .map_err(|_| "Merging the images failed unexpectedly.".to_string())?;
-        let fusion = Mutex::new(ExposureFusion::new(self.width, self.height));
-        loader.load_all(&paths, |index, path| {
-            context.report(format!("Blending '{}'", file_name(path)));
-            let (aligned, valid) = self.load_aligned(loader, index)?;
-            let weights = exposure_fusion::weights(&aligned, &valid);
-            fusion.lock().unwrap().add(&aligned, &weights, &total);
-            Ok(())
-        })?;
-        Ok(fusion
-            .into_inner()
-            .map_err(|_| "Merging the images failed unexpectedly.".to_string())?
-            .finish())
+        let mut total = vec![0.0f32; self.width * self.height];
+        loader.add_in_order(
+            &paths,
+            |index, path| {
+                context.report(format!("Weighting '{}'", file_name(path)));
+                let (aligned, valid) = self.load_aligned(loader, index)?;
+                Ok(exposure_fusion::weights(&aligned, &valid))
+            },
+            |_, weights| {
+                add_into(&mut total, &weights);
+                Ok(())
+            },
+        )?;
+        let mut fusion = ExposureFusion::new(self.width, self.height);
+        loader.add_in_order(
+            &paths,
+            |index, path| {
+                context.report(format!("Blending '{}'", file_name(path)));
+                let (aligned, valid) = self.load_aligned(loader, index)?;
+                let weights = exposure_fusion::weights(&aligned, &valid);
+                Ok((aligned, weights))
+            },
+            |_, (aligned, weights)| {
+                fusion.add(&aligned, &weights, &total);
+                Ok(())
+            },
+        )?;
+        Ok(fusion.finish())
     }
 }
 
@@ -636,3 +643,7 @@ impl MergeSession for HdrSession {
 #[cfg(test)]
 #[path = "../rapidroom_hdr_aperture_tests.rs"]
 mod aperture_tests;
+
+#[cfg(test)]
+#[path = "../rapidroom_hdr_order_tests.rs"]
+mod order_tests;

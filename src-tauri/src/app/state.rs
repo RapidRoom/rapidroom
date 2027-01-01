@@ -165,6 +165,9 @@ pub struct LoadedImage {
     pub generation: usize,
     pub path: String,
     pub image: Arc<DynamicImage>,
+    /// False while `image` comes from the half-precision cache: good for the screen, not for a
+    /// file (#1220).
+    pub is_exact: bool,
     pub is_raw: bool,
     pub as_shot: AsShot,
     /// Bumps when a provisional f16 buffer is replaced by a full decode of the

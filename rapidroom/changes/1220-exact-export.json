@@ -1,0 +1,13 @@
+{
+  "id": "exact-export",
+  "title": "The same edit gives the same file every time",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A photo that you open again after a few others first shows from a quick copy in memory with fewer digits, and the full picture follows a moment later. An export or a copied picture made in that moment used the quick copy, so the file could differ a little from the one before. Files now always wait for the full picture or make it, and so do the results of AI Denoise, Upscale and Shake Reduction. HDR merges and focus stacks now add their photos in a fixed order, so merging the same photos again gives the same pixels. The look does not change."
+}
