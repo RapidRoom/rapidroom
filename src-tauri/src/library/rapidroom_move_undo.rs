@@ -116,8 +116,7 @@ fn move_back(photo: &MergedPhoto) -> Result<(String, String), String> {
     }
     for member in &mut members {
         let mut link = |from: &Path, to: &Path| fs::hard_link(from, to);
-        let mut copy = |from: &Path, to: &Path| fs::copy(from, to).map(|_| ());
-        publish_move(member, &mut link, &mut copy)
+        publish_move(member, &mut link, &mut transfer::copy_bytes)
             .map_err(|e| format!("Move failed during copy for {}: {e}", image.to))?;
     }
     let mut moved = Vec::new();

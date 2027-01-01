@@ -617,8 +617,22 @@ pub fn transfer(
     transfer_with(source, destination, in_place, copy_bytes)
 }
 
+/// Copies a file with its date.
 pub(crate) fn copy_bytes(from: &Path, to: &Path) -> io::Result<()> {
-    fs::copy(from, to).map(|_| ())
+    fs::copy(from, to)?;
+    keep_date(from, to);
+    Ok(())
+}
+
+/// Gives a copy the date of the original; `fs::copy` leaves it at the time of the copying. A drive
+/// that takes no other date still has a good copy.
+pub(crate) fn keep_date(from: &Path, to: &Path) {
+    let kept = fs::metadata(from)
+        .and_then(|meta| meta.modified())
+        .and_then(|date| fs::set_times(to, fs::FileTimes::new().set_modified(date)));
+    if let Err(error) = kept {
+        log::warn!("{} has the date of the copying: {error}", to.display());
+    }
 }
 
 pub(crate) fn transfer_with(

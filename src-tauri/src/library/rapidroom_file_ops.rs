@@ -237,7 +237,7 @@ fn copy_entry(app_handle: &AppHandle, source: &Path, dest: &Path) -> Result<(), 
     if is_video_project_file(source) {
         return crate::video::project_files::copy_project(app_handle, source, dest);
     }
-    fs::copy(source, dest).map(drop).map_err(|e| e.to_string())
+    transfer::copy_bytes(source, dest).map_err(|e| e.to_string())
 }
 
 pub(crate) fn copy_files_with_app(
@@ -779,7 +779,7 @@ pub(crate) fn move_files_and_update_references(
             destination_folder,
             Some(receipts),
             |from, to| fs::hard_link(from, to),
-            |from, to| fs::copy(from, to).map(|_| ()),
+            transfer::copy_bytes,
         );
         if !renames.is_empty() {
             match update(&renames) {
@@ -3461,6 +3461,36 @@ mod associated_xmp_sidecar_tests {
             .collect();
         names.sort();
         names
+    }
+
+    #[test]
+    fn a_copy_on_another_drive_keeps_the_date_of_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let [src, moved, copied] = ["src", "moved", "copied"].map(|name| dir.path().join(name));
+        for folder in [&src, &moved, &copied] {
+            fs::create_dir(folder).unwrap();
+        }
+        let photo = src.join("scan.png");
+        let date = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_100_000_000);
+        fs::write(&photo, b"a scan without a date of its own").unwrap();
+        fs::set_times(&photo, fs::FileTimes::new().set_modified(date)).unwrap();
+        let date_of = |path: &Path| fs::metadata(path).unwrap().modified().unwrap();
+
+        let duplicate = duplicate_file_on_disk(&p(&photo)).unwrap();
+        assert_eq!(date_of(Path::new(&duplicate)), date);
+        copy_files_with_app(vec![p(&photo)], p(&copied), None).unwrap();
+        assert_eq!(date_of(&copied.join("scan.png")), date);
+
+        let (renames, result) = move_files_on_disk_with_ops(
+            &[p(&photo)],
+            &p(&moved),
+            |_, _| Err(std::io::Error::other("EXDEV")),
+            transfer::copy_bytes,
+        );
+        result.unwrap();
+        assert_eq!(renames.len(), 1);
+        assert!(!photo.exists());
+        assert_eq!(date_of(&moved.join("scan.png")), date);
     }
 
     #[test]
