@@ -7,7 +7,7 @@ import type { Preset } from '../types/editor';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { isPathInCardRoot } from './cardMode';
 import { useEditorStore } from '../store/useEditorStore';
-import { followPhoto, queuePhotoWrite, registerPhotoWriteIntent } from './photoWriteQueue';
+import { followPhoto, onPhotosRenamed, queuePhotoWrite, registerPhotoWriteIntent } from './photoWriteQueue';
 import { batchesOf } from './autoSyncBatch';
 import { showHistoryWarning } from './savedHistory';
 import { keepManualStyleEdits, loadStyleStack, migrateAppliedStyle, type StyleStack } from './styleStack';
@@ -33,7 +33,13 @@ export function rememberStyleSnapshot(path: string, adjustments: Adjustments, st
 export function appliedPresetLoading(path: string): boolean {
   return loads.has(path);
 }
+/** Never the same for two changes, so that one can't pass for another once a rename moved it. */
+let lastGeneration = 0;
 const generations = new Map<string, number>();
+const nextGeneration = (path: string) => {
+  generations.set(path, ++lastGeneration);
+  return lastGeneration;
+};
 const loads = new Map<string, Promise<void>>();
 const writes = new Map<string, Promise<void>>();
 const hashes = new WeakMap<Adjustments, Promise<string>>();
@@ -99,7 +105,7 @@ export function cacheAppliedPreset(
   adjustments: Adjustments,
   stack: StyleStack | null,
 ): void {
-  generations.set(path, (generations.get(path) ?? 0) + 1);
+  nextGeneration(path);
   rememberStyleSnapshot(path, adjustments, stack);
   setRecord(path, record);
 }
@@ -116,15 +122,17 @@ export function loadAppliedPreset(path: string): Promise<void> {
   const existing = loads.get(path);
   if (existing) return existing;
   const generation = generations.get(path) ?? 0;
+  // Not after a rename either: the name can be another photo's now.
+  const isCurrent = () => loads.get(path) === pending && (generations.get(path) ?? 0) === generation;
   // Pending writes already have the newest in-memory record. Reading through
   // their debounce would block MCP and can read an older sidecar on navigation.
-  const pending = (
+  const pending: Promise<void> = (
     writes.has(path) && Object.hasOwn(records, path)
       ? Promise.resolve(records[path])
       : invoke<AppliedPreset | null>('load_applied_preset', { path })
   )
     .then(async (record) => {
-      if ((generations.get(path) ?? 0) !== generation) return;
+      if (!isCurrent()) return;
       const editor = useEditorStore.getState();
       const adjustments = editor.adjustments;
       if (editor.selectedImage?.path === path && editor.selectedImage.isReady) {
@@ -136,7 +144,7 @@ export function loadAppliedPreset(path: string): Promise<void> {
               ? migrateAppliedStyle(record, adjustments)
               : null;
         if (
-          (generations.get(path) ?? 0) !== generation ||
+          !isCurrent() ||
           useEditorStore.getState().adjustments !== adjustments ||
           useEditorStore.getState().selectedImage?.path !== path
         )
@@ -144,11 +152,11 @@ export function loadAppliedPreset(path: string): Promise<void> {
         rememberStyleSnapshot(path, adjustments, stack);
         if (stack && record) record = { ...record, stack };
       }
-      if ((generations.get(path) ?? 0) === generation) setRecord(path, record);
+      if (isCurrent()) setRecord(path, record);
     })
     .catch(() => {
       // A damaged/unreadable sidecar must not stop Develop from opening a photo.
-      if ((generations.get(path) ?? 0) === generation) setRecord(path, null);
+      if (isCurrent()) setRecord(path, null);
     })
     .finally(() => {
       if (loads.get(path) === pending) loads.delete(path);
@@ -157,56 +165,89 @@ export function loadAppliedPreset(path: string): Promise<void> {
   return pending;
 }
 
+onPhotosRenamed((follow) => {
+  const { records } = useAppliedPresetStore.getState();
+  const names = new Set([generations, writes, loads, snapshots].flatMap((map): string[] => [...map.keys()]));
+  Object.keys(records).forEach((path) => names.add(path));
+  const moves = [...names].map((from) => ({ from, to: follow(from) })).filter(({ from, to }) => from !== to);
+  if (!moves.length) return;
+  const leaving = new Set(moves.map(({ from }) => from));
+  // A Style set under the new name, right before the rename was over, is the newer one.
+  const arriving = moves.filter(({ to }) => to !== null && (leaving.has(to) || !writes.has(to)));
+  // All at once: a name can go from one of these photos to another.
+  const moved = <T>(entries: Iterable<[string, T]>): Array<[string, T]> => {
+    const before = new Map(entries);
+    const gone = new Set([...leaving, ...arriving.map(({ to }) => to)]);
+    return [
+      ...[...before].filter(([path]) => !gone.has(path)),
+      ...arriving.flatMap(({ from, to }): Array<[string, T]> => (before.has(from) ? [[to!, before.get(from)!]] : [])),
+    ];
+  };
+  const move = <T>(map: Map<string, T>) => {
+    const entries = moved(map);
+    map.clear();
+    entries.forEach(([path, value]) => map.set(path, value));
+  };
+  move(generations);
+  move(writes);
+  move(snapshots);
+  // What these read can be from before the rename.
+  moves.forEach(({ from, to }) => [from, to].forEach((path) => path !== null && loads.delete(path)));
+  useAppliedPresetStore.setState({ records: Object.fromEntries(moved(Object.entries(records))) });
+  // The Editor can have opened the photo under its new name before its Styles were there.
+  const open = useEditorStore.getState().selectedImage?.path;
+  if (arriving.some(({ to }) => to === open)) void loadAppliedPreset(open!);
+});
+
 function persistAppliedPreset(path: string, record: AppliedPreset | null, adjustments: Adjustments): Promise<void> {
-  const generation = (generations.get(path) ?? 0) + 1;
-  generations.set(path, generation);
+  const generation = nextGeneration(path);
   setRecord(path, record);
   // Import must see the intent before hashing, debounce or a preceding write.
   const intent = registerPhotoWriteIntent(path, adjustments, !!record?.stack);
-  // A rename that ends during the wait below can give the old name to another photo.
+  // A rename that ends before the write can give the old name to another photo.
   const photo: { path: string | null } = { path };
   const unfollow = followPhoto(photo);
+  const isNewest = () => photo.path !== null && generations.get(photo.path) === generation;
   const pending = (writes.get(path) ?? Promise.resolve())
     .then(async () => {
-      if (generations.get(path) !== generation) return;
+      if (!isNewest()) return;
       const saved = record ? { ...record, adjustmentsHash: await hashPresetAdjustments(adjustments) } : null;
-      if (generations.get(path) !== generation) return;
-      setRecord(path, saved);
+      if (!isNewest()) return;
+      setRecord(photo.path!, saved);
       await new Promise((resolve) => setTimeout(resolve, 250));
-      if (generations.get(path) !== generation) return;
-      const now = photo.path;
-      if (now && !isPathInCardRoot(now, useLibraryStore.getState().cardBrowseRoot)) {
+      if (!isNewest()) return;
+      if (!isPathInCardRoot(photo.path!, useLibraryStore.getState().cardBrowseRoot)) {
         await queuePhotoWrite(
-          now,
+          photo.path!,
           async (target) => {
-            if (generations.get(path) !== generation) return;
+            if (!isNewest()) return;
             const warning = await invoke<string | null>('save_applied_preset', {
               path: target,
               record: saved,
               ...(saved?.stack ? { adjustments } : {}),
-              ...batchesOf(adjustments, path),
+              ...batchesOf(adjustments, target),
             });
-            if (warning) showHistoryWarning(path, warning);
+            if (warning) showHistoryWarning(target, warning);
           },
           adjustments,
           async () => {
-            if (generations.get(path) !== generation) return;
+            if (!isNewest()) return;
             // An imported packet consumed these controls. Retain the captured
             // Style recipe/Amount while leaving the native import's pixels alone;
             // loading it reconciles imported differences as manual edits.
-            if (photo.path) await invoke('save_applied_preset', { path: photo.path, record: saved });
+            await invoke('save_applied_preset', { path: photo.path, record: saved });
           },
           intent,
         );
       }
     })
     .catch(() => {
-      if (generations.get(path) === generation) toast.error(i18n.t('editor.presets.stylesNotSaved'));
+      if (isNewest()) toast.error(i18n.t('editor.presets.stylesNotSaved'));
     })
     .finally(() => {
       intent.release();
       unfollow();
-      if (writes.get(path) === pending) writes.delete(path);
+      if (photo.path !== null && writes.get(photo.path) === pending) writes.delete(photo.path);
     });
   writes.set(path, pending);
   return pending;

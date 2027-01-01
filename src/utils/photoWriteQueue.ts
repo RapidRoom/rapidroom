@@ -15,11 +15,12 @@ export interface PhotoWriteIntent {
   release(): void;
 }
 const intents = new Set<PhotoWriteIntent>();
-let pausedIntents: Set<PhotoWriteIntent> | null = null;
+/** With the names that an import knows these photos by: those before a rename that ends while it runs. */
+let pausedIntents: Map<PhotoWriteIntent, string> | null = null;
 export function registerPhotoWriteIntent(path: string, snapshot: Adjustments, controls = true): PhotoWriteIntent {
   const intent: PhotoWriteIntent = { path, snapshot, controls, consumed: false, release: () => intents.delete(intent) };
   intents.add(intent);
-  pausedIntents?.add(intent);
+  pausedIntents?.set(intent, path);
   return intent;
 }
 export function pendingPhotoWriteDrafts(): Array<{ path: string; adjustments: Adjustments }> {
@@ -66,6 +67,10 @@ export const followPhoto = (photo: { path: string | null }) => {
   followed.add(photo);
   return () => void followed.delete(photo);
 };
+type Follow = (path: string) => string | null;
+const renameListeners = new Set<(follow: Follow) => void>();
+/** For what is kept by the photos' names: runs at the end of each rename, move and delete, before the writes that waited. */
+export const onPhotosRenamed = (listener: (follow: Follow) => void) => void renameListeners.add(listener);
 let turns = 0;
 const holdBack = (held: BufferedWrite[], write: Omit<BufferedWrite, 'resolve' | 'reject' | 'done'>) => {
   outdateReads(write.paths);
@@ -225,6 +230,12 @@ export function holdPhotoWrites(covers: (path: string) => boolean, given?: strin
       hold.follow = follow;
       hold.named = named;
       for (const photo of followed) photo.path = photo.path && follow(photo.path);
+      for (const intent of intents) {
+        const path = follow(intent.path);
+        if (path === null) intents.delete(intent);
+        else intent.path = path;
+      }
+      renameListeners.forEach((listener) => listener(follow));
       const rename = (item: BufferedWrite) => (item.paths = item.paths.map(follow).filter((path) => path !== null));
       paused?.forEach(rename);
       for (const { writes } of holds) writes.forEach(rename);
@@ -263,11 +274,11 @@ export function pausePhotoWrites(): (resume: (path: string, snapshot?: Adjustmen
   if (paused) throw new Error('Photo writes are already paused');
   const buffer: BufferedWrite[] = [];
   paused = buffer;
-  const participating = new Set(intents);
+  const participating = new Map([...intents].map((intent) => [intent, intent.path]));
   pausedIntents = participating;
   return (resume) => {
     if (paused !== buffer) return;
-    for (const intent of participating) if (!resume(intent.path, intent.snapshot)) intent.consumed = true;
+    for (const [intent, path] of participating) if (!resume(path, intent.snapshot)) intent.consumed = true;
     pausedIntents = null;
     paused = null;
     for (const item of buffer) {
