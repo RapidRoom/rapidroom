@@ -1,8 +1,8 @@
 use crate::catalog::export_keywords::{self, KeywordTarget};
 use crate::decode::formats::is_raw_file;
 use crate::metadata::exif_processing::{
-    format_creation_datetime, read_exif_for_export, read_exif_from_path,
-    read_raw_metadata_from_path, read_rrexif_sidecar,
+    format_creation_datetime, is_shortened, read_exif_for_export, read_exif_from_path,
+    read_raw_metadata_from_path, read_rrexif_sidecar, truncate_large_exif,
 };
 use crate::metadata::export_privacy::ExportMetadataPrivacy;
 use crate::metadata::rapidroom_cleared_texts::{
@@ -85,6 +85,16 @@ fn encode_user_comment(comment: &str) -> Vec<u8> {
     }
 }
 
+/// A text that came along from the source, as the `.rrdata` stores it: a long one shortened.
+fn source_text(metadata: &Metadata, tag: &ExifTag) -> Option<String> {
+    match metadata.get_tag(tag).next()? {
+        ExifTag::Artist(text) | ExifTag::Copyright(text) | ExifTag::ImageDescription(text) => {
+            Some(truncate_large_exif(text.trim_matches('\0').trim()))
+        }
+        _ => None,
+    }
+}
+
 fn apply_sidecar_field_overrides(
     metadata: &mut Metadata,
     map: &HashMap<String, String>,
@@ -92,10 +102,15 @@ fn apply_sidecar_field_overrides(
 ) {
     let clean_s = |s: &String| s.replace('"', "").trim().to_string();
     let is_user_edit = |s: &str| !s.is_empty() && s != "...";
+    let is_untouched = |metadata: &Metadata, tag: ExifTag, key: &str| {
+        source_text(metadata, &tag).is_some_and(|own| map.get(key) == Some(&own))
+    };
 
     match map.get("Artist").map(clean_s) {
         Some(val) => {
-            if is_user_edit(&val) {
+            if is_user_edit(&val)
+                && !is_untouched(metadata, ExifTag::Artist(String::new()), "Artist")
+            {
                 metadata.set_tag(ExifTag::Artist(val));
             }
         }
@@ -105,7 +120,10 @@ fn apply_sidecar_field_overrides(
     }
     match map.get("Copyright").map(clean_s) {
         Some(val) => {
-            if is_user_edit(&val) {
+            if is_user_edit(&val)
+                && (val.contains("{year}")
+                    || !is_untouched(metadata, ExifTag::Copyright(String::new()), "Copyright"))
+            {
                 let val = expand_copyright_year(val, capture_year);
                 metadata.set_tag(ExifTag::Copyright(val));
             }
@@ -116,7 +134,13 @@ fn apply_sidecar_field_overrides(
     }
     match map.get("ImageDescription").map(clean_s) {
         Some(val) => {
-            if is_user_edit(&val) {
+            if is_user_edit(&val)
+                && !is_untouched(
+                    metadata,
+                    ExifTag::ImageDescription(String::new()),
+                    "ImageDescription",
+                )
+            {
                 metadata.set_tag(ExifTag::ImageDescription(val));
             }
         }
@@ -750,7 +774,8 @@ fn exif_text(value: &str) -> Option<String> {
 }
 
 fn edited_exif(metadata: &ImageMetadata, key: &str) -> Option<String> {
-    exif_text(metadata.exif.as_ref()?.get(key)?)
+    // Of a long text only the start and the end are stored, and the source has all of it.
+    exif_text(metadata.exif.as_ref()?.get(key)?).filter(|text| !is_shortened(text))
 }
 
 impl ExportXmp {

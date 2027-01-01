@@ -489,3 +489,46 @@ fn a_hidden_character_in_a_text_stays_out_of_the_exported_packet() {
         assert!(written.contains("Quayside") && !written.contains('\u{2}'));
     }
 }
+
+fn exported_text(metadata: &Metadata, tag: &ExifTag) -> String {
+    match metadata.get_tag(tag).next() {
+        Some(
+            ExifTag::Artist(text) | ExifTag::Copyright(text) | ExifTag::ImageDescription(text),
+        ) => text.trim_end_matches('\0').to_string(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The `.rrdata` has only the start and the end of a long text.
+#[test]
+fn an_untouched_text_of_the_source_is_exported_whole() {
+    let _mode = CardMode::off();
+    let caption = format!("{}The end", "Boats before the wind. ".repeat(40));
+    let copyright = format!("{}Example Press", "All rights reserved. ".repeat(40));
+    let creator = r#"Sam "Sunny" Sample"#;
+    let mut exif = Metadata::new();
+    exif.set_tag(ExifTag::ImageDescription(caption.clone()));
+    exif.set_tag(ExifTag::Copyright(copyright.clone()));
+    exif.set_tag(ExifTag::Artist(creator.to_string()));
+    let jpeg = Photo::jpeg(&packet("", "", &[]));
+    let mut bytes = std::fs::read(&jpeg.path).unwrap();
+    exif.write_to_vec(&mut bytes, FileExtension::JPEG).unwrap();
+    std::fs::write(&jpeg.path, bytes).unwrap();
+    for photo in [jpeg, Photo::tiff(&exif, None)] {
+        let stored = crate::metadata::exif_processing::read_exif_data_from_bytes(
+            photo.path.to_str().unwrap(),
+            &std::fs::read(&photo.path).unwrap(),
+        );
+        assert!(stored["ImageDescription"].len() < 500);
+        let sidecar = get_primary_sidecar_path(&photo.path);
+        update_sidecar_file(&sidecar, |metadata| metadata.exif = Some(stored)).unwrap();
+        let output = photo.exif(&ExportXmp::from_metadata(&saved(&photo)));
+        for (tag, text) in [
+            (ExifTag::ImageDescription(String::new()), caption.as_str()),
+            (ExifTag::Copyright(String::new()), copyright.as_str()),
+            (ExifTag::Artist(String::new()), creator),
+        ] {
+            assert_eq!(exported_text(&output, &tag), text);
+        }
+    }
+}
