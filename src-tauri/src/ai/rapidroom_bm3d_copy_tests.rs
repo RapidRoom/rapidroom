@@ -26,12 +26,9 @@ fn a_bm3d_copy_holds_the_same_light_as_its_original() {
         let (before, shot) = decode(&source, &dir.path().join(format!("raw-{orientation}.dng")));
         let above_white = before.iter().filter(|value| **value > 1.05).count();
         assert!(above_white > 1000, "nothing above white: {above_white}");
-        // BM3D itself ends at white.
-        let mut denoised = before.clone();
-        denoised.iter_mut().for_each(|v| *v = v.clamp(0.0, 1.0));
 
         let copy = LinearCopy::of(&source).unwrap();
-        let dng = with_camera_preview(copy.write(denoised, &before).unwrap(), &source);
+        let dng = with_camera_preview(copy.write(before.clone()).unwrap(), &source);
         let (after, copied) = decode(&dng, &dir.path().join(format!("copy-{orientation}.dng")));
         assert_eq!(after.dimensions(), before.dimensions());
         for (a, b) in after.iter().zip(before.iter()) {
@@ -46,6 +43,30 @@ fn a_bm3d_copy_holds_the_same_light_as_its_original() {
         assert!((a.tint - b.tint).abs() < 0.5, "{a:?} {b:?}");
         assert_eq!(copied.camera.unwrap().id, shot.camera.unwrap().id);
         assert!(copied.camera_match.is_some() && shot.camera_match.is_some());
+    }
+}
+
+/// BM3D works on brightness and colour, so cutting its result at white changes the colour of light
+/// above white, and adding the cut part per channel does not bring it back.
+#[test]
+fn coloured_light_above_white_keeps_its_colour() {
+    for light in [
+        [2.0f32, 1.6, 1.2],
+        [3.0, 2.0, 0.8],
+        [0.6, 0.9, 1.6],
+        [0.4, 0.3, 0.2],
+    ] {
+        let patch = Rgb32FImage::from_pixel(48, 48, Rgb(light));
+        let kept = bm3d_denoise(&patch, 0.5, f32::INFINITY, None).unwrap();
+        for (a, b) in kept.get_pixel(24, 24).0.iter().zip(light) {
+            assert!(
+                (a - b).abs() < 0.01,
+                "{light:?}: {:?}",
+                kept.get_pixel(24, 24)
+            );
+        }
+        let finished = bm3d_denoise(&patch, 0.5, 1.0, None).unwrap();
+        assert!(finished.iter().all(|value| *value <= 1.0));
     }
 }
 
@@ -108,7 +129,7 @@ fn a_copy_remembers_how_much_the_camera_underexposed() {
         // A copy of a copy keeps it.
         let (before, _) = decode(&noted, &path);
         let again = LinearCopy::of(&noted).unwrap();
-        let again = again.write(before.clone(), &before).unwrap();
+        let again = again.write(before).unwrap();
         assert_eq!(preserved(&again).highlight_preservation, value);
     }
 }
@@ -167,4 +188,67 @@ fn a_denoised_copy_from_the_cache_remembers_it_too() {
     assert_eq!(exposure(&copied).highlight_preservation, 0.5);
     let again = copy(&underexposed, &|| Err(anyhow::anyhow!("denoised again"))).unwrap();
     assert_eq!(again, path);
+}
+
+/// Colour noise reduction on red and blue that are not aligned yet hides the lens's shift from the
+/// measurement made when the copy is opened (#672).
+#[test]
+fn red_blue_alignment_and_colour_noise_are_left_to_the_copy() {
+    use crate::adjustments::rapidroom_lateral_ca::LateralCa;
+    let mut settings = AppSettings {
+        decode_lateral_ca: Some(LateralCa::IDENTITY),
+        ..Default::default()
+    };
+    for_linear_copy(&mut settings);
+    assert!(settings.decode_lateral_ca.is_none());
+    assert_eq!(settings.raw_preprocessing_color_nr, Some(0.0));
+}
+
+/// Some programs (darktable) show the margin the crop hides, so it must not be black.
+#[test]
+fn the_margin_around_the_crop_repeats_the_edge() {
+    use rawler::imgop::{Dim2, Point, Rect};
+    let dir = tempfile::tempdir().unwrap();
+    let params = rawler::decoders::RawDecodeParams::default();
+    let source = original_in_light(LIGHT, 1);
+    let raw_source = rawler::rawsource::RawSource::new_from_slice(&source);
+    let decoder = rawler::get_decoder(&raw_source).unwrap();
+    let mut raw = decoder.raw_image(&raw_source, &params, false).unwrap();
+    let crop = Rect::new(Point::new(8, 6), Dim2::new(raw.width - 20, raw.height - 16));
+    raw.crop_area = Some(crop);
+    let path = dir.path().join("margin.dng");
+    crate::ai::tree_denoise::write_dng(
+        &path,
+        &raw,
+        &decoder.raw_metadata(&raw_source, &params).unwrap(),
+        rawler::dng::DngCompression::Uncompressed,
+        None,
+    )
+    .unwrap();
+    let source = fs::read(&path).unwrap();
+    let (light, _) = decode(&source, &path);
+    assert_eq!(
+        light.dimensions(),
+        (crop.d.w as u32, crop.d.h as u32),
+        "the picture is the crop"
+    );
+
+    let copy = LinearCopy::of(&source).unwrap().write(light).unwrap();
+    let copy = rawler::rawsource::RawSource::new_from_slice(&copy);
+    let copy = rawler::get_decoder(&copy)
+        .unwrap()
+        .raw_image(&copy, &params, false)
+        .unwrap();
+    assert_eq!((copy.width, copy.height), (raw.width, raw.height));
+    assert_eq!(copy.crop_area, Some(crop));
+    let data = copy.data.as_f32();
+    let at = |x: usize, y: usize| &data[(y * copy.width + x) * 3..][..3];
+    let (right, bottom) = (crop.p.x + crop.d.w - 1, crop.p.y + crop.d.h - 1);
+    for y in 0..copy.height {
+        for x in 0..copy.width {
+            let inside = at(x.clamp(crop.p.x, right), y.clamp(crop.p.y, bottom));
+            assert_eq!(at(x, y), inside, "{x} {y}");
+        }
+    }
+    assert!(at(0, 0).iter().any(|value| *value > 0.0));
 }
