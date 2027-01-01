@@ -11,7 +11,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
 import { useVideoStore } from '../../store/useVideoStore';
 import { Invokes } from '../../types/invokes';
-import type { ImageFile } from '../../types/library';
+import { FlagStatus, ImageFlag, type ImageFile } from '../../types/library';
 import type { AppSettings } from '../../types/settings';
 import { INITIAL_ADJUSTMENTS } from '../../utils/adjustments';
 import { forgetLibraryChanges, recordLibraryChange } from '../../utils/libraryUndo';
@@ -20,6 +20,7 @@ import { useAppNavigation, type AppNavigationProps } from '../useAppNavigation';
 import { useFileOperations } from '../useFileOperations';
 import { useImageLoader } from '../useImageLoader';
 import { useKeyboardShortcuts } from '../useKeyboardShortcuts';
+import { useLibraryActions } from '../useLibraryActions';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -30,6 +31,7 @@ let open: (path: string, inEditor?: boolean) => Promise<void>;
 let fail: (error: string) => void;
 let remove: (paths: string[]) => Promise<void>;
 let refresh = async () => {};
+let library: ReturnType<typeof useLibraryActions>;
 
 const LOADED = { width: 6000, height: 4000, metadata: { adjustments: null }, exif: {}, is_raw: true };
 
@@ -58,6 +60,7 @@ beforeEach(async () => {
     } as AppNavigationProps['refs']).current;
     const navigation = useAppNavigation({ clearThumbnailQueue: () => {}, refs });
     open = navigation.handleImageSelect;
+    library = useLibraryActions();
     const sortedImageList = useLibraryStore((state) => state.imageList);
     remove = useFileOperations(
       () => refresh(),
@@ -166,7 +169,9 @@ describe('a photo that can not be opened', () => {
     await act(async () => open(photo('b')));
     await settle();
     expect([useUIStore.getState().activeView, failedPhotoPath()]).toEqual(['library', null]);
-    expect(toast.error).toHaveBeenCalledWith('Can’t open b.ARW: Unsupported file');
+    // One message, also when a double click opens it twice.
+    const toastId = `cannot-open:${photo('b')}`;
+    expect(toast.error).toHaveBeenCalledWith('Can’t open b.ARW: Unsupported file', { toastId });
   });
 
   it('lets Ctrl+Z take back the last step in the Library, and nothing of the photo before', async () => {
@@ -196,6 +201,33 @@ describe('a photo that can not be opened', () => {
     await act(async () => remove([photo('b')]));
     await settle();
     expect(useEditorStore.getState().selectedImage?.path).toBe(photo('c'));
+  });
+
+  it('stays the active photo when others are chosen with Ctrl, and when the choice is cleared', async () => {
+    await openFirst();
+    await press('ArrowRight');
+    await settle();
+    await act(async () => library.handleImageClick(photo('a'), { ctrlKey: true, metaKey: false, shiftKey: false }));
+    expect(useLibraryStore.getState().libraryActivePath).toBe(photo('b'));
+    await act(async () => library.handleClearSelection());
+    const { libraryActivePath, multiSelectedPaths } = useLibraryStore.getState();
+    expect([libraryActivePath, multiSelectedPaths]).toEqual([photo('b'), [photo('b')]]);
+  });
+
+  it('gives its place to the next photo when a flag hides it', async () => {
+    await openFirst();
+    mockCommand(Invokes.SetFlagForPaths, () => []);
+    const { filterCriteria } = useLibraryStore.getState();
+    useLibraryStore.setState({ filterCriteria: { ...filterCriteria, flagStatus: FlagStatus.Unflagged } });
+    useUIStore.setState({ imageSelectHandler: open });
+    await press('ArrowRight');
+    await settle();
+    await act(async () => library.handleSetFlag(ImageFlag.Reject, [photo('b')]));
+    await settle();
+    await settle();
+    expect(useEditorStore.getState().selectedImage?.path).toBe(photo('c'));
+    useLibraryStore.setState({ filterCriteria });
+    useUIStore.setState({ imageSelectHandler: null });
   });
 });
 

@@ -102,7 +102,7 @@ it('still shows a real load error, and goes back to the Library', async () => {
   await load('/photos/broken.ARW');
   await act(async () => fail('Unsupported file'));
   await settle();
-  expect(toast.error).toHaveBeenCalledWith('Can’t open broken.ARW: Unsupported file');
+  expect(toast.error).toHaveBeenCalledWith('Can’t open broken.ARW: Unsupported file', expect.anything());
   expect(useUIStore.getState().activeView).toBe('library');
 });
 

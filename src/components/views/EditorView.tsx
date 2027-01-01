@@ -183,11 +183,12 @@ export default function EditorView({
   );
 
   const failed = useFailedPhoto((state) => state.failed);
+  const shownPath = selectedImage?.path ?? failed?.path;
   const imageRatings = useShownRatings();
   const { multiSelectedPaths, flag, isViewLoading } = useLibraryStore(
     useShallow((state) => ({
       multiSelectedPaths: state.multiSelectedPaths,
-      flag: getImageFlag(state.imageList, selectedImage?.path),
+      flag: getImageFlag(state.imageList, shownPath),
       isViewLoading: state.isViewLoading,
     })),
   );
@@ -263,7 +264,7 @@ export default function EditorView({
       isLoading={isViewLoading}
       isPasted={isPasted}
       isPasteDisabled={useEditorStore.getState().copiedAdjustments === null || !isLookEditable}
-      isRatingDisabled={!selectedImage}
+      isRatingDisabled={!shownPath}
       isResizing={isResizing}
       multiSelectedPaths={multiSelectedPaths}
       onClearSelection={handleClearSelection}
@@ -276,7 +277,7 @@ export default function EditorView({
       onRate={handleRate}
       onRequestThumbnails={requestThumbnails}
       onZoomChange={handleZoomChange}
-      rating={imageRatings[selectedImage?.path || ''] || 0}
+      rating={imageRatings[shownPath || ''] || 0}
       flag={flag}
       selectedImage={selectedImage ?? undefined}
       showFilmstrip={layoutMode !== 'compact'}

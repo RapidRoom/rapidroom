@@ -15,6 +15,9 @@ export const useFailedPhoto = create<{ failed: FailedPhoto | null }>(() => ({ fa
 
 export const failedPhotoPath = () => useFailedPhoto.getState().failed?.path ?? null;
 
+/** The photo that the editor is at: the open one, or the one that it can't open. */
+export const editorPhotoPath = () => useEditorStore.getState().selectedImage?.path ?? failedPhotoPath();
+
 const forget = () => {
   if (failedPhotoPath()) useFailedPhoto.setState({ failed: null });
 };

@@ -13,7 +13,7 @@ import { videoKind } from '../store/videoIntegration';
 import { Invokes } from '../types/invokes';
 import { type SelectedImage } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
-import { isEditorDraftSaved, readSavedPhoto } from '../utils/editorAutosave';
+import { flushEditorDraftForImage, isEditorDraftSaved, readSavedPhoto } from '../utils/editorAutosave';
 import { debouncedSave, markEditorDraftLoaded } from './useEditorActions';
 import { requestedImagePath, wasRequestedInEditor } from './useRapidRoomNavigation';
 import { errorText } from '../utils/errors';
@@ -32,6 +32,8 @@ export function notifyEmbeddedPreview(loadImageResult: { is_embedded_preview?: b
  * place, so that the next key goes on. From the Library, that comes back, and its shortcuts work.
  */
 function closeFailedPhoto(path: string, error: unknown, isMoved: boolean) {
+  // An edit made while the picture was still being read is saved now: nothing holds it afterwards.
+  if (!isMoved) flushEditorDraftForImage(useEditorStore.getState().selectedImage);
   useEditorStore.getState().setEditor({ selectedImage: null });
   // A rename opens it again under its new name.
   if (isMoved) return;
@@ -43,7 +45,8 @@ function closeFailedPhoto(path: string, error: unknown, isMoved: boolean) {
     useFailedPhoto.setState({ failed: { path, message } });
     return;
   }
-  toast.error(message);
+  // A double click in the Library opens it twice.
+  toast.error(message, { toastId: `cannot-open:${path}` });
   if (isEditorShown && videoKind() !== 'project') setUI({ activeView: 'library' });
 }
 

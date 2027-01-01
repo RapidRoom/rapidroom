@@ -41,7 +41,7 @@ import { computeCurrentSortedLibrary } from './useSortedLibrary';
 import { favoritePresetShortcutActions, useFavoritePresetCatalog } from './rapidroom/useFavoritePresetShortcuts';
 import { isFavoritePresetAction } from '../utils/rapidroom/presetShortcuts';
 import { locationActions } from '../utils/rapidroom/photoLocations';
-import { failedPhotoPath } from '../utils/rapidroom/failedPhoto';
+import { editorPhotoPath } from '../utils/rapidroom/failedPhoto';
 import { canCopyPicture, copyPicture } from '../utils/rapidroom/copyPicture';
 import { pointColorScope, selectedPointColorTarget, removePointColor } from '../utils/pointColorCommands';
 import { executeAppAction, isAppActionAvailable, registerAppActions } from '../utils/appActions';
@@ -237,8 +237,7 @@ export const useKeyboardShortcuts = ({
       s.ui.activeView === 'editor' ? matchVideoShortcut(e) : null;
 
     // Also one that it can't open: the keys go on from there.
-    const hasEditorPhoto = (s: StoreState) =>
-      s.ui.activeView === 'editor' && (!!s.editor.selectedImage || !!failedPhotoPath());
+    const hasEditorPhoto = (s: StoreState) => s.ui.activeView === 'editor' && !!editorPhotoPath();
 
     const selectAdjacentImage = (s: StoreState, direction: number) => {
       const list = sortedListRef.current;
@@ -253,7 +252,7 @@ export const useKeyboardShortcuts = ({
     };
 
     const selectNeighbourFolder = (s: StoreState, direction: 1 | -1) => {
-      const current = s.editor.selectedImage?.path ?? failedPhotoPath();
+      const current = editorPhotoPath();
       if (!current) return;
       const path = neighbourFolderPhoto(sortedListRef.current, current, direction, canOpenInEditor);
       if (path) handleImageSelect(path, true);
@@ -312,7 +311,7 @@ export const useKeyboardShortcuts = ({
       }
       const list = sortedListRef.current;
       const isEditor = s.ui.activeView === 'editor';
-      const currentPath = isEditor ? (s.editor.selectedImage?.path ?? failedPhotoPath()) : s.library.libraryActivePath;
+      const currentPath = isEditor ? editorPhotoPath() : s.library.libraryActivePath;
       const currentIndex = currentPath ? list.findIndex((img) => img.path === currentPath) : -1;
       const nextImage = currentIndex === -1 ? undefined : list[currentIndex + 1];
 
@@ -1147,7 +1146,7 @@ export const useKeyboardShortcuts = ({
         Array.from({ length: 9 }, (_, index) => [
           `keyword_set_${index + 1}`,
           {
-            shouldFire: (s: StoreState) => s.ui.activeView === 'library' || !!s.editor.selectedImage,
+            shouldFire: (s: StoreState) => s.ui.activeView === 'library' || !!editorPhotoPath(),
             execute: (e: KeyboardEvent) => {
               e.preventDefault();
               toggleSetKeyword(index, ratingKeyTarget());
@@ -1157,7 +1156,7 @@ export const useKeyboardShortcuts = ({
       ),
       add_to_target_album: {
         shouldFire: (s: StoreState) =>
-          (s.ui.activeView === 'library' || !!s.editor.selectedImage) && !isImmichAlbumId(s.library.activeAlbumId),
+          (s.ui.activeView === 'library' || !!editorPhotoPath()) && !isImmichAlbumId(s.library.activeAlbumId),
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
           void addToAlbum(targetAlbumId(), shortcutTargets(), true);
