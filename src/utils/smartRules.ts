@@ -278,8 +278,9 @@ const parseTerm = (text: string): RuleCondition | null => {
   const condition = (op: RuleOp, first = value, second = ''): RuleCondition | null =>
     def.ops.includes(op) ? { kind: 'rule', id: newId(), field, op, value: first, value2: second } : null;
   const dated = def.kind === 'date';
-  if (symbol === '>=') return condition(dated ? 'after' : 'atLeast');
-  if (symbol === '<=') return condition(dated ? 'before' : 'atMost');
+  // 'after' leaves the day itself out. There is no rule for "on or after", so the query stays as text.
+  if (symbol === '>=') return dated ? null : condition('atLeast');
+  if (symbol === '<=') return dated ? null : condition('atMost');
   if (symbol === '>') return condition(dated ? 'after' : 'above');
   if (symbol === '<') return condition(dated ? 'before' : 'below');
   if (lower === 'none' && def.ops.includes('isEmpty')) return condition('isEmpty', '');
@@ -288,7 +289,8 @@ const parseTerm = (text: string): RuleCondition | null => {
   if (/^\d+[dwmy]$/.test(lower) && def.ops.includes('inLast')) return condition('inLast', lower);
   if (value.includes('..')) {
     const [first, second] = value.split('..');
-    return condition('between', first, second);
+    // A range with an open end has no rule either.
+    return first.trim() && second.trim() ? condition('between', first, second) : null;
   }
   return condition(def.ops.includes('is') ? 'is' : 'contains');
 };
