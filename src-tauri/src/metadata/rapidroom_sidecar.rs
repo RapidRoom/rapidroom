@@ -1356,10 +1356,12 @@ pub fn load_sidecar_with_camera_crop(sidecar_path: &Path, source_path: &Path) ->
 
 pub fn with_camera_crop(mut meta: ImageMetadata, source_path: &Path) -> ImageMetadata {
     if meta.adjustments.is_null() {
-        crate::decode::raw_processing::apply_camera_crop_default_from_path(
-            &mut meta.adjustments,
-            source_path,
-        );
+        // With the crop alone the edit is no longer empty, and whoever asks for the other start
+        // values later leaves them out (#1180).
+        let start = crate::render::adjustment_utils::default_adjustments(source_path);
+        if start.get("crop").is_some_and(|crop| !crop.is_null()) {
+            meta.adjustments = start;
+        }
     }
     meta
 }
@@ -1645,6 +1647,31 @@ mod unreadable_sidecar_tests {
         fs::write(&source, b"not a real image").unwrap();
         let (_, sidecar) = parse_virtual_path(source.to_str().unwrap());
         (source, sidecar)
+    }
+
+    /// #1180: the crop came alone, so the estimated export size left out the other start values.
+    #[test]
+    fn a_raw_cropped_in_the_camera_comes_with_all_its_start_values() {
+        use crate::decode::raw_processing::CAMERA_CROP;
+        let raw = Path::new("a.ARW");
+        let load = || with_camera_crop(ImageMetadata::default(), raw).adjustments;
+        crate::adjustments::develop_defaults::with_factory_settings(|| {
+            assert!(load().is_null(), "no crop: still without edits");
+            CAMERA_CROP.set(Some(crate::render::geometry::Crop {
+                x: 392.0,
+                y: 0.0,
+                width: 6224.0,
+                height: 4672.0,
+            }));
+            let (loaded, start) = (
+                load(),
+                crate::render::adjustment_utils::default_adjustments(raw),
+            );
+            CAMERA_CROP.set(None);
+            assert_eq!(loaded["crop"]["width"], 6224.0);
+            assert_eq!(loaded["cameraMatch"], true);
+            assert_eq!(loaded, start);
+        });
     }
 
     #[test]
