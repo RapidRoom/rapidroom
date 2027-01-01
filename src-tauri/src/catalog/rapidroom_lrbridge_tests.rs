@@ -53,6 +53,22 @@ fn a_renamed_photo_stays_in_its_lightroom_collection() {
 }
 
 #[test]
+fn an_album_made_again_keeps_its_photos_in_the_lightroom_collection() {
+    let base = base(&["/p/a.arw", "/p/b.arw"]);
+    let photos = [photo("/p/a.arw"), photo("/p/b.arw")];
+    let albums = [album("same-name", &["/p/a.arw"])];
+    let deleted = HashSet::from(["old".to_string()]);
+    let pending = changes_since(&photos, &albums, &base, &deleted, 0);
+    let [made, gone] = pending.albums.as_slice() else {
+        panic!("{:?}", pending.albums);
+    };
+    assert_eq!((made.id.as_str(), gone.id.as_str()), ("same-name", "old"));
+    assert_eq!(made.add, ["/p/a.arw"]);
+    assert!(gone.deleted);
+    assert_eq!(gone.remove, ["/p/b.arw"]);
+}
+
+#[test]
 fn a_deleted_album_still_empties_its_lightroom_collection() {
     let base = base(&["/p/a.arw", "/p/b.arw"]);
     let deleted = HashSet::from(["old".to_string()]);

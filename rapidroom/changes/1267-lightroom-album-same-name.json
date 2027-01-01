@@ -1,0 +1,13 @@
+{
+  "id": "1267-lightroom-album-same-name",
+  "title": "Lightroom sync: an album deleted and made again under the same name keeps its collection",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The deletion is sent after the new album and leaves out the photos the new album has. Before, it could empty and delete the collection the new album had just filled."
+}
