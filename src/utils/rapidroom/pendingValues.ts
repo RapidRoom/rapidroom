@@ -141,6 +141,19 @@ const renameOf = (paths?: string[]) => [...renaming].find(({ covers }) => !paths
 /** What each rename since the start called the photos, and all names that it gave. */
 const renames: Array<{ follow: (path: string) => string; named: string[] }> = [];
 
+/**
+ * `namesSince` for photos that are to be renamed or moved. Throws if one was deleted and another photo got its name.
+ */
+export const photosSince = () => {
+  const known = renames.length;
+  return (path: string) =>
+    renames.slice(known).reduce((name, { follow, named }) => {
+      const next = follow(name);
+      if (next === name && named.includes(name)) throw new Error(RENAMED);
+      return next;
+    }, path);
+};
+
 /** Gives the names that photos have later, for the names they have now. */
 export const namesSince = () => {
   const known = renames.length;

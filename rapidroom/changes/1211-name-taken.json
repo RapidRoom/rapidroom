@@ -1,0 +1,13 @@
+{
+  "id": "1211-name-taken",
+  "title": "A photo that just got the name of a deleted one is not deleted or moved by mistake",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "On a slow drive a deleted photo can still show in the grid while another photo already has its name. Deleting, moving or renaming it again then hit that other photo. Now the second action stops with a message."
+}
