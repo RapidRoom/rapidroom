@@ -85,7 +85,7 @@ fn a_bracket_with_a_missing_photo_or_folder_leaves_no_file() {
 #[test]
 fn a_second_merge_waits_for_the_first_and_can_be_cancelled_meanwhile() {
     let stopped = AtomicBool::new(false);
-    let first = with_context(&|| false, |context| wait_for_turn(context)).unwrap();
+    let first = with_context(&|| false, wait_for_turn).unwrap();
     std::thread::scope(|scope| {
         let second = scope.spawn(|| {
             with_context(&|| stopped.load(Ordering::SeqCst), |context| {
