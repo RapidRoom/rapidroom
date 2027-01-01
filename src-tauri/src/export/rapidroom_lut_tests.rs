@@ -17,7 +17,7 @@ fn look(color: Vec3) -> Vec3 {
 #[test]
 fn the_look_of_a_raw_is_undone() {
     let targets: Vec<Vec3> = grid(9).into_iter().map(look).collect();
-    let colors = undo_look(&targets, true, |colors| {
+    let (colors, _) = undo_look(&targets, true, |colors| {
         Ok(colors.iter().copied().map(look).collect())
     })
     .unwrap();
@@ -33,13 +33,32 @@ fn the_look_of_a_raw_is_undone() {
 #[test]
 fn a_finished_picture_stays_as_it_is() {
     let calls = std::cell::Cell::new(0);
-    let colors = undo_look(&grid(9), false, |colors| {
+    let (colors, _) = undo_look(&grid(9), false, |colors| {
         calls.set(calls.get() + 1);
         Ok(colors.to_vec())
     })
     .unwrap();
     assert_eq!(calls.get(), 1);
     assert_eq!(colors, grid(9));
+}
+
+#[test]
+fn colours_a_raw_never_shows_are_filled_in() {
+    let wanted = grid(5);
+    let raised: Vec<Vec3> = wanted.iter().map(|c| c.max(Vec3::splat(0.04))).collect();
+    let mut unedited = raised.clone();
+    add_missing(&wanted, &raised, &mut unedited);
+    for (wanted, got) in wanted.iter().zip(&unedited) {
+        assert!((*wanted - *got).abs().max_element() < 1.0e-4);
+    }
+    let mut grey: Vec<Vec3> = raised.iter().map(|c| Vec3::splat(c.y)).collect();
+    add_missing(&wanted, &raised, &mut grey);
+    for color in &grey {
+        assert!(
+            color.max_element() - color.min_element() < 1.0e-4,
+            "{color}"
+        );
+    }
 }
 
 #[test]

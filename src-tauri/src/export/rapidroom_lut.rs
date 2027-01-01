@@ -16,7 +16,8 @@ use crate::export::original::original_export_adjustments;
 use crate::export::settings::OriginalExportOptions;
 use crate::export::tasks::ensure_export_not_cancelled;
 use crate::render::color_space::{
-    OutputColorSpace, compression_uniform, srgb_decode, srgb_encode, srgb_to_working,
+    OutputColorSpace, OutputTransform, compression_uniform, srgb_decode, srgb_encode,
+    srgb_to_working,
 };
 use crate::render::gpu::context::GpuContext;
 use crate::render::gpu::output::{photo_tone, process_and_get_dynamic_image_with_precision};
@@ -88,11 +89,12 @@ fn patch_colors(image: &DynamicImage, patch: u32, count: usize) -> Vec<Vec3> {
 
 /// Which colour the photo must have for `shown` to give each target: what the unedited look does,
 /// undone. All in the working space, where no target lies at the edge of what can be shown.
+/// Returns these colours and what `shown` makes of them.
 fn undo_look(
     targets: &[Vec3],
     is_raw: bool,
     shown: impl Fn(&[Vec3]) -> Result<Vec<Vec3>, String>,
-) -> Result<Vec<Vec3>, String> {
+) -> Result<(Vec<Vec3>, Vec<Vec3>), String> {
     let mut best = targets.to_vec();
     let mut best_shown = shown(&best)?;
     if is_raw {
@@ -145,8 +147,25 @@ fn undo_look(
             trial[i] = (best[i] + step).clamp(Vec3::ZERO, Vec3::splat(BRIGHTEST_SOURCE));
         }
     }
-    log_reach(targets, &best_shown);
-    Ok(best)
+    Ok((best, best_shown))
+}
+
+/// A raw's look never gives some colours, a pure black for example. `edited` holds the edit of the
+/// closest one it does give (`before`); this adds what was missing to the wanted colour. An edit
+/// without colour gets no colour from it.
+fn add_missing(wanted: &[Vec3], before: &[Vec3], edited: &mut [Vec3]) {
+    let colorfulness = |colors: &[Vec3]| -> f32 {
+        colors
+            .iter()
+            .map(|c| c.max_element() - c.min_element())
+            .sum()
+    };
+    let kept = (colorfulness(edited) / colorfulness(before).max(f32::EPSILON)).min(1.0);
+    for ((wanted, before), edited) in wanted.iter().zip(before).zip(edited) {
+        let missing = *wanted - *before;
+        let grey = Vec3::splat(missing.element_sum() / 3.0);
+        *edited = (*edited + grey + (missing - grey) * kept).clamp(Vec3::ZERO, Vec3::ONE);
+    }
 }
 
 /// Leaves out what belongs to a place in the photo or needs its neighbours.
@@ -225,12 +244,13 @@ pub(crate) fn lut_colors(
         Ok(patch_colors(&shown, patch, colors.len()))
     };
 
-    let targets: Vec<Vec3> = grid(LUT_SIZE)
-        .into_iter()
-        .map(|color| encode(srgb_to_working() * decode(color)))
+    let wanted = grid(LUT_SIZE);
+    let targets: Vec<Vec3> = wanted
+        .iter()
+        .map(|color| encode(srgb_to_working() * decode(*color)))
         .collect();
     let before = unedited(js_adjustments);
-    let colors = undo_look(&targets, linear, |colors| {
+    let (colors, shown) = undo_look(&targets, linear, |colors| {
         let curve = OutputColorSpace::Rec2020.curve();
         let shown = shown_with(&before, colors, 1, OutputColorSpace::Rec2020)?;
         Ok(shown
@@ -238,7 +258,14 @@ pub(crate) fn lut_colors(
             .map(|color| encode(Vec3::from(color.to_array().map(|v| curve.decode(v)))))
             .collect())
     })?;
-    shown_with(js_adjustments, &colors, PATCH, OutputColorSpace::Srgb)
+    let to_srgb = OutputTransform::fitted(OutputColorSpace::Srgb, None);
+    let shown: Vec<Vec3> = shown
+        .iter()
+        .map(|color| Vec3::from(to_srgb.apply_srgb_encoded(color.to_array())))
+        .collect();
+    let mut edited = shown_with(js_adjustments, &colors, PATCH, OutputColorSpace::Srgb)?;
+    add_missing(&wanted, &shown, &mut edited);
+    Ok(edited)
 }
 
 pub(crate) fn export_adjustments_as_lut(
@@ -304,17 +331,6 @@ pub(crate) fn export_adjustments_as_lut(
     )?;
     ensure_export_not_cancelled(cancellation_token)?;
     Ok(convert_colors_to_cube_lut(&colors, LUT_SIZE))
-}
-
-fn log_reach(targets: &[Vec3], shown: &[Vec3]) {
-    let missing = targets
-        .iter()
-        .zip(shown)
-        .map(|(target, shown)| (*target - *shown).abs().max_element());
-    let (far, most) = missing.fold((0, 0.0f32), |(far, most), m| {
-        (far + usize::from(m > 1.0 / 255.0), most.max(m))
-    });
-    log::info!("LUT export: {far} colours out of reach, at most {most:.4}");
 }
 
 #[cfg(test)]
