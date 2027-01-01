@@ -281,7 +281,7 @@ pub fn apply_cpu_basic_raw_curve(image: &mut DynamicImage) {
     rgb32f_mut(image)
         .as_mut()
         .par_iter_mut()
-        .for_each(|value| *value = interpolate(table, value.max(0.0).min(1.0).sqrt()));
+        .for_each(|value| *value = interpolate(table, value.max(0.0).sqrt().min(1.0)));
 }
 
 fn map_color_channels(

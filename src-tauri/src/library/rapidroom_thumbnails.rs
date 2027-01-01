@@ -272,8 +272,9 @@ pub(crate) fn camera_match_with_agx(adjustments_bytes: &[u8], render_key: &str) 
 }
 
 /// Raws without edits, Match Camera or another default look, when they are always decoded: made
-/// before #1148 with a curve that is only close to the editor's. Raws that are decoded because they
-/// hold no large preview had it too, but telling them apart would read every raw while browsing.
+/// before #1148 with a curve that is only close to the editor's. Raws without a large preview and
+/// those Match Camera finds nothing for had it too, but telling them apart would read every raw while
+/// browsing.
 pub(crate) fn neutral_decoded_raw(adjustments_bytes: &[u8], render_key: &str) -> bool {
     render_key.ends_with(ALWAYS_DECODED_KEY) && matches!(adjustments_bytes, b"" | b"null")
 }
