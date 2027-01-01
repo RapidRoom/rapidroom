@@ -143,7 +143,7 @@ fn a_denoised_copy_from_the_cache_remembers_it_too() {
     let cache = dir.path().join("cache");
     let job = DenoiseJob::testing();
     let settings = serde_json::json!({"model": "fast"});
-    let copy = |source: &[u8], denoise: &dyn Fn() -> Result<rawler::RawImage>| {
+    let copy = |source: &[u8], denoise: &dyn Fn() -> anyhow::Result<rawler::RawImage>| {
         let identity = settings.clone();
         cached_copy(
             source,
@@ -165,6 +165,6 @@ fn a_denoised_copy_from_the_cache_remembers_it_too() {
     assert_ne!(path, first);
     let copied = with_camera_preview(fs::read(&path).unwrap(), &plain);
     assert_eq!(exposure(&copied).highlight_preservation, 0.5);
-    let again = copy(&underexposed, &|| Err(anyhow!("denoised again"))).unwrap();
+    let again = copy(&underexposed, &|| Err(anyhow::anyhow!("denoised again"))).unwrap();
     assert_eq!(again, path);
 }
