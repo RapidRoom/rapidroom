@@ -180,6 +180,7 @@ import {
 import { useLibraryActions } from './useLibraryActions';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { globalImageCache } from '../utils/ImageLRUCache';
+import { findImage } from '../utils/imageFlags';
 import {
   joinBatchEdit,
   nextBatchId,
@@ -476,7 +477,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
   const getCommonTags = useCallback((paths: string[]): { tag: string; isUser: boolean }[] => {
     const { imageList } = useLibraryStore.getState();
     if (paths.length === 0) return [];
-    const imageFiles = imageList.filter((img) => paths.includes(img.path));
+    const wanted = new Set(paths);
+    const imageFiles = imageList.filter((img) => wanted.has(img.path));
     if (imageFiles.length === 0) return [];
 
     const allTagsSets = imageFiles.map((img) => {
@@ -1351,8 +1353,9 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       const deleteLabel = fileLabel(t, 'delete', finalSelection);
       const inLibrary = activeView === 'library';
       const keySelection = useLibraryStore.getState().multiSelectedPaths;
+      const keyPaths = new Set(keySelection);
       const keysActOnSelection =
-        keySelection.length === finalSelection.length && finalSelection.every((p) => keySelection.includes(p));
+        keySelection.length === finalSelection.length && finalSelection.every((p) => keyPaths.has(p));
       const openShortcut =
         inLibrary && useLibraryStore.getState().libraryActivePath === path ? ('open_image' as const) : undefined;
 
@@ -1444,24 +1447,27 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         !finalSelection[0].includes('?vc=') &&
         imageList.some((image) => image.path.startsWith(`${finalSelection[0]}?vc=`));
 
+      const getBasePath = (p: string) => {
+        const qMark = p.indexOf('?');
+        const clean = qMark === -1 ? p : p.substring(0, qMark);
+        const dot = clean.lastIndexOf('.');
+        return dot === -1 ? clean : clean.substring(0, dot);
+      };
+      // Read once, not once per selected photo: the selection can be the whole folder.
+      const basePaths = new Set<string>();
+      const sharedBasePaths = new Set<string>();
+      for (const { path: listed } of imageList) {
+        if (isProjectPath(listed)) continue;
+        const base = getBasePath(listed);
+        (basePaths.has(base) ? sharedBasePaths : basePaths).add(base);
+      }
       // A virtual copy owns only its own sidecar; it never offers the whole
       // family, even though its base path matches the original and other copies.
       const hasAssociatedFiles = finalSelection.some((selectedPath) => {
         if (selectedPath.includes('?vc=') || isProjectPath(selectedPath)) return false;
-        const image = imageList.find((img) => img.path === selectedPath);
+        const image = findImage(imageList, selectedPath);
         if (image?.group_id != null) return true;
-
-        const getBasePath = (p: string) => {
-          const qMark = p.indexOf('?');
-          const clean = qMark === -1 ? p : p.substring(0, qMark);
-          const dot = clean.lastIndexOf('.');
-          return dot === -1 ? clean : clean.substring(0, dot);
-        };
-        const basePath = getBasePath(selectedPath);
-
-        return imageList.some(
-          (img) => img.path !== selectedPath && !isProjectPath(img.path) && getBasePath(img.path) === basePath,
-        );
+        return (image ? sharedBasePaths : basePaths).has(getBasePath(selectedPath));
       });
 
       let deleteSubmenu;
@@ -1633,7 +1639,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
             },
             {
               label: t('stacks.unstack'),
-              disabled: !finalSelection.some((p) => imageList.find((i) => i.path === p)?.stack),
+              disabled: !finalSelection.some((p) => findImage(imageList, p)?.stack),
               onClick: () => void editStack(finalSelection, 'unstack'),
             },
             { label: t('stacks.cover'), disabled: !targetStack, onClick: () => void editStack([path], 'cover') },
