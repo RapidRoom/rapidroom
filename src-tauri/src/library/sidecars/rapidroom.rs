@@ -4,7 +4,7 @@
 //! callers and command registrations keep using `library::sidecars::*`.
 
 use super::*;
-use crate::decode::formats::is_supported_image_file;
+use crate::decode::formats::{is_supported_image_file, is_video_file};
 use crate::library::file_ops::{ensure_card_tree_writable, write_file_atomic_unmerged};
 use crate::library::preset_application::without_overwritten_styles;
 use crate::library::preset_converter;
@@ -819,6 +819,35 @@ pub(super) fn snapshot_analysis_sidecar(path: &Path) -> Result<Value, String> {
     read_analysis_sidecar(path)
 }
 
+/// The bytes of a photo and the hash that `publish_analyzed_adjustments` compares. A video stays
+/// unread, because ffmpeg opens it itself: its size and time stand for it.
+pub(super) fn read_for_analysis(source: &Path) -> std::io::Result<(Vec<u8>, blake3::Hash)> {
+    if is_video_file(source) {
+        return Ok((Vec::new(), video_hash(source)));
+    }
+    let bytes = fs::read(source)?;
+    let hash = blake3::hash(&bytes);
+    Ok((bytes, hash))
+}
+
+fn video_hash(source: &Path) -> blake3::Hash {
+    let stamp = crate::metadata::exif_cache::get_file_stamp(source);
+    blake3::hash(format!("{stamp:?}").as_bytes())
+}
+
+fn photo_hash(source: &Path) -> std::io::Result<blake3::Hash> {
+    let mut file = fs::File::open(source)?;
+    let mut hasher = blake3::Hasher::new();
+    let mut buffer = [0; 128 * 1024];
+    loop {
+        let count = file.read(&mut buffer)?;
+        if count == 0 {
+            return Ok(hasher.finalize());
+        }
+        hasher.update(&buffer[..count]);
+    }
+}
+
 pub(super) fn publish_analyzed_adjustments(
     sidecar: &Path,
     source: &Path,
@@ -827,18 +856,12 @@ pub(super) fn publish_analyzed_adjustments(
     analyzed: ImageMetadata,
 ) -> Result<ImageMetadata, String> {
     let stamp_before = crate::metadata::exif_cache::get_file_stamp(source);
-    let mut file = fs::File::open(source).map_err(|e| e.to_string())?;
-    let mut hasher = blake3::Hasher::new();
-    let mut buffer = [0; 128 * 1024];
-    loop {
-        let count = file.read(&mut buffer).map_err(|e| e.to_string())?;
-        if count == 0 {
-            break;
-        }
-        hasher.update(&buffer[..count]);
-    }
+    let hash = match is_video_file(source) {
+        true => video_hash(source),
+        false => photo_hash(source).map_err(|e| e.to_string())?,
+    };
     let stamp_after = crate::metadata::exif_cache::get_file_stamp(source);
-    if hasher.finalize() != source_hash || stamp_before != stamp_after {
+    if hash != source_hash || stamp_before != stamp_after {
         return Err("Skipped analysis because the source image changed".into());
     }
 

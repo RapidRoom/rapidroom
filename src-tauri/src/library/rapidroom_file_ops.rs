@@ -4342,6 +4342,27 @@ impl AsRef<[u8]> for SourceBytes {
         self
     }
 }
+/// A file on a network share, read into memory. A video stays empty: a long one does not fit, and
+/// nothing looks at its bytes, because ffmpeg opens the file itself.
+pub(super) fn read_share_file(path: &Path, mut file: &fs::File) -> std::io::Result<Vec<u8>> {
+    if crate::decode::formats::is_video_file(path) {
+        return Ok(Vec::new());
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(file.metadata()?.len()).unwrap_or(0));
+    std::io::Read::read_to_end(&mut file, &mut bytes)?;
+    Ok(bytes)
+}
+#[cfg(test)]
+#[test]
+fn a_video_on_a_share_is_not_read_into_memory() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, read) in [("clip.MP4", &b""[..]), ("photo.JPG", &b"every byte"[..])] {
+        let path = dir.path().join(name);
+        fs::write(&path, b"every byte").unwrap();
+        let file = fs::File::open(&path).unwrap();
+        assert_eq!(read_share_file(&path, &file).unwrap(), read, "{name}");
+    }
+}
 /// The whole file, falling back to a plain read when it cannot be mapped.
 pub fn read_source_bytes(path: &Path) -> std::io::Result<SourceBytes> {
     match read_file_mapped(path) {

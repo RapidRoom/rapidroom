@@ -96,6 +96,32 @@ mod batch_analysis_publication_tests {
     }
 
     #[test]
+    fn auto_adjust_does_not_read_a_video_into_memory() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("clip.MP4");
+        let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(&source);
+        fs::write(&source, b"hours of video").unwrap();
+        let snapshot = snapshot_analysis_sidecar(&sidecar).unwrap();
+        let (bytes, hash) = read_for_analysis(&source).unwrap();
+        assert!(bytes.is_empty());
+        let analyzed = ImageMetadata {
+            adjustments: json!({"exposure": 1}),
+            ..Default::default()
+        };
+        let publish =
+            || publish_analyzed_adjustments(&sidecar, &source, hash, &snapshot, analyzed.clone());
+        fs::write(&source, b"another, longer video").unwrap();
+        assert!(publish().is_err());
+        fs::write(&source, b"hours of video").unwrap();
+        let (_, hash) = read_for_analysis(&source).unwrap();
+        publish_analyzed_adjustments(&sidecar, &source, hash, &snapshot, analyzed.clone()).unwrap();
+        assert_eq!(
+            read_analysis_sidecar(&sidecar).unwrap()["adjustments"]["exposure"],
+            1
+        );
+    }
+
+    #[test]
     fn auto_adjust_keeps_values_that_only_the_xmp_has() {
         crate::metadata::xmp::rapidroom_tests::seed::assert_writer_keeps_xmp_values(|p| {
             let snapshot = snapshot_analysis_sidecar(&p.sidecar).unwrap();

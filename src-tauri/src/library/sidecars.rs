@@ -384,8 +384,8 @@ pub(crate) async fn update_sidecars_from_images(
 
                     let snapshot = snapshot_analysis_sidecar(&sidecar_path)?;
                     let fingerprint = ThumbnailSourceFingerprint::read(&source_path);
-                    let file_bytes = fs::read(&source_path).map_err(|e| e.to_string())?;
-                    let source_hash = blake3::hash(&file_bytes);
+                    let (file_bytes, source_hash) =
+                        read_for_analysis(&source_path).map_err(|e| e.to_string())?;
                     let image = image_loader::load_base_image_from_bytes(
                         &file_bytes,
                         &source_path_str,
