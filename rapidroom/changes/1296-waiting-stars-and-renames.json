@@ -1,0 +1,12 @@
+{
+  "id": "waiting-stars-and-renames",
+  "title": "A star given on a slow drive is kept when its photo is renamed before its values are read",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "On a slow drive, stars, flags, labels, keywords, titles and locations wait until the values of their photos are read. When a rename of such a photo began while they waited, they were refused with the message that the photo could not be read. They now wait for the rename too, read the photo under its new name, and go to it."
+}
