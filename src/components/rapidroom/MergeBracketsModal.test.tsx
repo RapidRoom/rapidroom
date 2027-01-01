@@ -31,7 +31,9 @@ const image = (name: string, extra: Partial<ImageFile> = {}): ImageFile => ({
   flag: null,
   is_edited: false,
   is_virtual_copy: false,
-  ...(extra as object),
+  is_raw: true,
+  group_id: null,
+  ...extra,
 });
 const names = (letter: string, count = 3) => Array.from({ length: count }, (_, index) => `${letter}${index + 1}.ARW`);
 const exifOf = (path: string) => {

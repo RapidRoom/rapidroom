@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { findHdrBrackets, type BracketPhoto } from './hdrBrackets';
 
-type Extra = Record<string, string> & { stack?: never };
+type Extra = Record<string, string>;
 let counter = 0;
 const clock = (ms: number) => new Date(Date.UTC(2026, 9, 10, 12, 0, 0) + ms).toISOString();
 

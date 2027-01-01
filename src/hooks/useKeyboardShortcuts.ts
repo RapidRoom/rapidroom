@@ -31,6 +31,7 @@ import {
   usableActivePanel,
   useUIStore,
 } from '../store/useUIStore';
+import { canMergeHdr, mergeHdrWithLastSettings } from '../store/rapidroomHdrQueue';
 import { useProcessStore } from '../store/useProcessStore';
 import { applyCrop, cancelCrop, debouncedSetHistory, useEditorActions } from './useEditorActions';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
