@@ -1231,7 +1231,8 @@
         "twoPhotos": "Slechts twee foto's",
         "unevenSteps": "Ongelijke belichtingsstappen",
         "smallRange": "Kleine verschillen in belichting",
-        "slow": "Lange pauzes tussen de foto's"
+        "slow": "Lange pauzes tussen de foto's",
+        "autoExposure": "Het verschil komt misschien van de automatische belichting"
       }
     }
   },

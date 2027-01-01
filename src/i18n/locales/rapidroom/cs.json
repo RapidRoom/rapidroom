@@ -1287,7 +1287,8 @@
         "twoPhotos": "Jen dvě fotky",
         "unevenSteps": "Nestejné expoziční kroky",
         "smallRange": "Malé rozdíly v expozici",
-        "slow": "Dlouhé pauzy mezi fotkami"
+        "slow": "Dlouhé pauzy mezi fotkami",
+        "autoExposure": "Rozdíl mohla způsobit automatická expozice"
       }
     }
   },

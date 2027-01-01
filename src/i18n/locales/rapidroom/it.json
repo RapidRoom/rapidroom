@@ -1258,7 +1258,8 @@
         "twoPhotos": "Solo due foto",
         "unevenSteps": "Intervalli di esposizione irregolari",
         "smallRange": "Piccole differenze di esposizione",
-        "slow": "Lunghe pause tra le foto"
+        "slow": "Lunghe pause tra le foto",
+        "autoExposure": "La differenza può venire dall'esposizione automatica"
       }
     }
   },

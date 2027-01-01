@@ -1221,7 +1221,8 @@
         "twoPhotos": "Nur zwei Fotos",
         "unevenSteps": "Ungleiche Belichtungsstufen",
         "smallRange": "Geringe Belichtungsunterschiede",
-        "slow": "Lange Pausen zwischen den Fotos"
+        "slow": "Lange Pausen zwischen den Fotos",
+        "autoExposure": "Der Unterschied kommt vielleicht von der Belichtungsautomatik"
       }
     }
   },

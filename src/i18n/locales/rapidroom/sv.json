@@ -1232,7 +1232,8 @@
         "twoPhotos": "Bara två foton",
         "unevenSteps": "Ojämna exponeringssteg",
         "smallRange": "Små skillnader i exponering",
-        "slow": "Långa pauser mellan fotona"
+        "slow": "Långa pauser mellan fotona",
+        "autoExposure": "Skillnaden kan komma från den automatiska exponeringen"
       }
     }
   },

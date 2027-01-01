@@ -1,6 +1,6 @@
 import i18n from 'i18next';
 import { JobKind, JobStatus, useProcessStore } from '../../store/useProcessStore';
-import { dropHdrMerges, useHdrQueue } from '../../store/rapidroomHdrQueue';
+import { useHdrQueue } from '../../store/rapidroomHdrQueue';
 import { useUIStore } from '../../store/useUIStore';
 import { useVideoExportStore } from '../../store/videoExport';
 import { Status } from '../../types/export';
@@ -170,13 +170,11 @@ const allEndWell = (running: Array<Work>) =>
 export const unfinishedFilesCloseGuard = async () => {
   const running = WORK.filter((work) => work.isRunning());
   if (running.length === 0) return true;
-  const isClosing = await askBeforeClose(running[0].question(), {
+  return askBeforeClose(running[0].question(), {
     title: i18n.t('modals.unfinishedClose.title'),
     okLabel: i18n.t('modals.unfinishedClose.closeAnyway'),
     cancelLabel: i18n.t('modals.confirm.cancel'),
     // After a failure the window stays, with the message about it.
     settled: allEndWell(running),
   });
-  if (isClosing) await dropHdrMerges();
-  return isClosing;
 };

@@ -1189,7 +1189,8 @@
         "twoPhotos": "Tik dvi nuotraukos",
         "unevenSteps": "Nevienodi ekspozicijos žingsniai",
         "smallRange": "Maži ekspozicijos skirtumai",
-        "slow": "Ilgos pauzės tarp nuotraukų"
+        "slow": "Ilgos pauzės tarp nuotraukų",
+        "autoExposure": "Skirtumą galėjo sukelti automatinė ekspozicija"
       }
     }
   },

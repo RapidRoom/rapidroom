@@ -1238,7 +1238,8 @@
         "twoPhotos": "Yalnızca iki fotoğraf",
         "unevenSteps": "Eşit olmayan pozlama adımları",
         "smallRange": "Küçük pozlama farkları",
-        "slow": "Fotoğraflar arasında uzun aralar"
+        "slow": "Fotoğraflar arasında uzun aralar",
+        "autoExposure": "Fark otomatik pozlamadan gelmiş olabilir"
       }
     }
   },

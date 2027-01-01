@@ -12,6 +12,7 @@ import { followPhotos } from '../utils/photoWriteQueue';
 import { lastHdrSettings, rememberHdrSettings } from '../utils/rapidroom/hdrSettings';
 import { JobKind, JobStatus, useProcessStore } from './useProcessStore';
 import { useUIStore } from './useUIStore';
+import { isProjectPath, isVideoPath } from './useVideoStore';
 
 /** The engine takes no more than this, as in the merge window. */
 export const MAX_HDR_PHOTOS = 9;
@@ -40,6 +41,8 @@ interface HdrQueueState {
 export const useHdrQueue = create<HdrQueueState>(() => ({ merges: [] }));
 
 const DISK_FULL = /os error (?:28|112|122)\b/;
+/** When the drive is gone, all of them fail. */
+const MAX_LISTED = 8;
 const PREFIX = /^MERGE_\w+:\s*/;
 
 let counter = 0;
@@ -113,6 +116,8 @@ const runQueue = async () => {
     const [merge] = waiting();
     updateJob(jobId, {
       detail: merge ? mergeName(merge) : null,
+      // Another one came after "stop all".
+      ...(waiting().some(({ isStopped }) => !isStopped) && { status: JobStatus.Running }),
       progress: { current: done, total: done + waiting().length },
     });
   };
@@ -122,7 +127,10 @@ const runQueue = async () => {
     await waitForMergeWindow();
     const [merge] = waiting();
     // Skipped while the window was open.
-    if (!merge) break;
+    if (!merge) {
+      skipped += 1;
+      break;
+    }
     const name = mergeName(merge);
     let isFull = false;
     try {
@@ -157,7 +165,8 @@ const runQueue = async () => {
     merged > 0 && i18n.t('modals.hdrBrackets.merged', { number: merged }),
     unaligned > 0 && i18n.t('modals.merge.unalignedImages', { count: unaligned }),
     failures.length > 0 && i18n.t('modals.hdrBrackets.failed'),
-    ...failures,
+    ...failures.slice(0, MAX_LISTED),
+    failures.length > MAX_LISTED && i18n.t('history.labels.more', { number: failures.length - MAX_LISTED }),
   ].filter((line) => line !== false);
   if (failures.length > 0) {
     const error = lines.join('\n');
@@ -199,6 +208,12 @@ export const dropHdrMerges = () =>
     };
   });
 
+/** The last one: after a question that keeps the window open, the merges go on. */
+export const hdrMergesCloseGuard = async () => {
+  await dropHdrMerges();
+  return true;
+};
+
 /** Asks once for a folder when some of the photos lie where nothing can be saved. False when that is refused. */
 export const queueHdrMerges = async (
   brackets: Array<{ paths: string[]; isWritable: boolean }>,
@@ -231,7 +246,10 @@ export const queueHdrMerges = async (
 export const readBracketFacts = (brackets: string[][]) =>
   invoke<BracketFacts[]>(Invokes.ReadBracketFacts, { brackets });
 
-export const canMergeHdr = (paths: string[]) => paths.length >= 2 && paths.length <= MAX_HDR_PHOTOS;
+export const canMergeHdr = (paths: string[]) =>
+  paths.length >= 2 &&
+  paths.length <= MAX_HDR_PHOTOS &&
+  !paths.some((path) => isVideoPath(path) || isProjectPath(path));
 
 /** Lightroom's Ctrl+Shift+H: no window. */
 export const mergeHdrWithLastSettings = async (paths: string[]) => {

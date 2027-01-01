@@ -1178,7 +1178,8 @@
         "twoPhotos": "只有兩張相片",
         "unevenSteps": "曝光間距不均勻",
         "smallRange": "曝光差異較小",
-        "slow": "相片之間間隔較長"
+        "slow": "相片之間間隔較長",
+        "autoExposure": "差異可能來自自動曝光"
       }
     }
   },

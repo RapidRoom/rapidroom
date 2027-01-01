@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import '../i18n';
 import { mockCommand } from '../test/tauriMock';
 import { Invokes } from '../types/invokes';
-import { DEFAULT_MERGE_SETTINGS } from '../types/library';
+import { DEFAULT_MERGE_SETTINGS, type ImageFile } from '../types/library';
 import { holdPhotoWrites } from '../utils/photoWriteQueue';
 import { lastHdrSettings, rememberedHdrSettings } from '../utils/rapidroom/hdrSettings';
 import {
@@ -205,4 +205,52 @@ it('merges with the last settings, and leaves the crop of the window as it is', 
   await mergeHdrWithLastSettings(['/day/a-1.ARW']);
   await mergeHdrWithLastSettings(Array.from({ length: 10 }, (_, index) => `/day/${index}.ARW`));
   expect(calls).toHaveLength(2);
+});
+
+it('lists only the first failures when a drive is gone', async () => {
+  await queueHdrMerges(
+    Array.from({ length: 10 }, (_, index) => bracket(`s${index}`)),
+    settings,
+  );
+  for (let count = 1; count <= 10; count++) {
+    await running(count);
+    calls[count - 1].fail('Could not write to the merge destination');
+  }
+  await ended();
+  expect(job().error!.split('\n')).toHaveLength(10);
+  expect(job().error).toMatch(/s7-1\.ARW: .*\n\(\+2 more\)$/);
+});
+
+it('shows the job as running again when a bracket comes after "stop all"', async () => {
+  mockCommand(Invokes.StopBackgroundMerge, () => {});
+  await queueHdrMerges([bracket('a')], settings);
+  await running(1);
+  useProcessStore.getState().updateJob(job().id, { status: JobStatus.Cancelling });
+  stopHdrMerges();
+  expect(job().status).toBe(JobStatus.Cancelling);
+  await queueHdrMerges([bracket('b')], settings);
+  expect(job().status).toBe(JobStatus.Running);
+  calls[0].fail('The merge was cancelled.');
+  await running(2);
+  calls[1].finish();
+  await ended();
+});
+
+it('calls it cancelled when it was stopped before the first merge', async () => {
+  const { mergeModalState } = useUIStore.getState();
+  useUIStore.setState({ mergeModalState: { ...mergeModalState, isOpen: true } });
+  await queueHdrMerges([bracket('a')], settings);
+  stopHdrMerges();
+  useUIStore.setState({ mergeModalState: { ...mergeModalState, isOpen: false } });
+  await ended();
+  expect(calls).toHaveLength(0);
+  expect(job().status).toBe(JobStatus.Cancelled);
+});
+
+it('does not merge a selection with a video', async () => {
+  mockCommand(Invokes.ReadBracketFacts, () => [{ merged: null, isWritable: true }]);
+  const clip = { path: '/day/clip.mp4', is_video: true } as ImageFile;
+  useLibraryStore.setState({ imageList: [clip] });
+  await mergeHdrWithLastSettings(['/day/a-1.ARW', clip.path]);
+  expect(useHdrQueue.getState().merges).toHaveLength(0);
 });

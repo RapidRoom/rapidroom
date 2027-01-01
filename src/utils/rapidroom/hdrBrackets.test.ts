@@ -201,3 +201,40 @@ it('counts the photos without a date or an exposure', () => {
   ]);
   expect([brackets.length, unread]).toEqual([1, 2]);
 });
+
+it('doubts exposures that automatic exposure or ISO changed by itself', () => {
+  const auto = { ExposureMode: '0', ExposureBiasValue: '0' };
+  expect(show(bracket(0, [-1.67, 0, 1.33], auto, 0.5))).toEqual(['0,1,2 autoExposure']);
+  const autoIso = ['100', '400', '1600'].map((iso, i) => photo(i / 2, 0, { ...manual, PhotographicSensitivity: iso }));
+  expect(show(autoIso)).toEqual(['0,1,2 autoExposure']);
+  // A burst that was stacked by its time is no bracket for that.
+  const burst = bracket(0, [-1, -0.67, 0, 0.33, 1], auto, 0.1);
+  expect(show(burst.map((entry, position) => ({ ...entry, stack: { id: 'a', position } })))).toEqual([]);
+});
+
+it('doubts brackets that are all shifted because the first one begins too late', () => {
+  const levels = [-1, 1, 0, -1, 1, 0, -1];
+  expect(show(levels.map((level, index) => photo(index * 0.3, level)))).toEqual([
+    '0,1,2 missingPhoto',
+    '3,4,5 missingPhoto',
+  ]);
+});
+
+it('doubts a set with photos of two bodies of one kind', () => {
+  const photos = [
+    photo(0, 0, {}, 'DSC00100.ARW'),
+    photo(0.2, -2, {}, 'DSC07001.ARW'),
+    photo(0.4, 2, {}, 'DSC07002.ARW'),
+  ];
+  expect(show(photos)).toEqual(['0,1,2 missingPhoto']);
+  const over = ['DSC09999.ARW', 'DSC00001.ARW', 'DSC00002.ARW'];
+  expect(show([0, -2, 2].map((level, index) => photo(index * 0.2, level, {}, over[index])))).toEqual(['0,1,2 null']);
+});
+
+it('takes a bracket as complete whose step the longest exposure cut short', () => {
+  const dim = (at: number, level: number, aperture: string) =>
+    photo(at, level, { ExposureTime: '1/3', FNumber: aperture });
+  expect(show([dim(0, -2, 'f/5.6'), dim(0.5, 0, 'f/4'), dim(1, 2, 'f/2')])).toEqual(['0,1,2 null']);
+  // One is missing: the camera's steps are uneven too.
+  expect(show([dim(0, -2, 'f/8'), dim(0.5, 0, 'f/4'), dim(1, 4, 'f/1.4')])).toEqual(['0,1,2 missingPhoto']);
+});

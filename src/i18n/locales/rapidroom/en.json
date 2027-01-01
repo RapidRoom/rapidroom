@@ -1108,7 +1108,8 @@
         "twoPhotos": "Only two photos",
         "unevenSteps": "Uneven exposure steps",
         "smallRange": "Small differences in exposure",
-        "slow": "Long pauses between the photos"
+        "slow": "Long pauses between the photos",
+        "autoExposure": "Automatic exposure may have made the difference"
       }
     }
   },

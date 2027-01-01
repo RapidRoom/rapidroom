@@ -1191,7 +1191,8 @@
         "twoPhotos": "Chỉ có hai ảnh",
         "unevenSteps": "Các bước phơi sáng không đều",
         "smallRange": "Chênh lệch phơi sáng nhỏ",
-        "slow": "Khoảng nghỉ dài giữa các ảnh"
+        "slow": "Khoảng nghỉ dài giữa các ảnh",
+        "autoExposure": "Sự khác biệt có thể do phơi sáng tự động"
       }
     }
   },

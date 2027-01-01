@@ -1,7 +1,7 @@
 import type { StackMember } from '../../types/library';
 
 /** Why a bracket is listed but not ticked. */
-type BracketDoubt = 'missingPhoto' | 'twoPhotos' | 'unevenSteps' | 'smallRange' | 'slow';
+type BracketDoubt = 'missingPhoto' | 'twoPhotos' | 'unevenSteps' | 'smallRange' | 'slow' | 'autoExposure';
 
 export interface BracketPhoto {
   path: string;
@@ -28,11 +28,13 @@ interface Shot {
   time: number;
   isToTheSecond: boolean;
   seconds: number;
+  iso: number;
   /** Shutter time, ISO and aperture together, in stops. */
   ev: number;
   /** The camera's exposure compensation. */
   bias: number | null;
   isAutoBracket: boolean;
+  isAutoExposure: boolean;
   focal: number | null;
   frame: string;
   camera: string;
@@ -48,6 +50,8 @@ const SAME_BIAS = 0.17;
 const MIN_STEP = 0.6;
 const MIN_RANGE = 1.4;
 const EVEN_STEPS = 0.5;
+/** So many of the most frequent orders are tried. Without a limit, thousands of changing exposures take seconds. */
+const MAX_ORDERS = 20;
 
 const MERGED = /[_-]hdr(?:[_-]\d+)?$/i;
 /** Of two files with the same name, the later kind was made from the earlier one. */
@@ -101,9 +105,11 @@ const readShot = ({ path, exif, stack }: BracketPhoto): Shot | null => {
     extension: dot > 0 ? name.slice(dot + 1).toLowerCase() : '',
     ...taken,
     seconds,
+    iso,
     ev: Math.log2((seconds * iso) / (aperture * aperture)),
     bias: number(exif.ExposureBiasValue),
     isAutoBracket: mode === '2' || mode.includes('bracket'),
+    isAutoExposure: mode === '0' || mode === 'auto exposure',
     focal: positive(exif.FocalLength),
     frame: isPortrait ? 'portrait' : 'landscape',
     camera: [exif.Make, exif.Model, exif.SerialNumber ?? exif.BodySerialNumber].map(text).join('|'),
@@ -214,11 +220,11 @@ const usualOrders = (run: Shot[]) => {
  * Brackets that touch each other or a photo before them. When they do not all look the same, the order counts that
  * makes the most brackets complete. It is a guess unless that order is seen twice, or only single photos are left.
  */
-const splitRun = (run: Shot[], byRepeats: Shot[][], seen: Map<string, number[][]>) => {
+const splitRun = (run: Shot[], byRepeats: Shot[][], seen: Map<string, number[][]>, orders: number[][][]) => {
   const own = new Set(byRepeats.map((set) => patternKey(patternOf(set))));
   if (own.size < 2) return { sets: byRepeats, isGuess: false };
   let best = { sets: byRepeats, complete: 0, isGuess: true };
-  for (const pattern of [...usualOrders(run), ...[...seen.values()].map(([first]) => first)]) {
+  for (const pattern of [...usualOrders(run), ...orders.map(([first]) => first)]) {
     const sets = splitByPattern(run, pattern);
     // More brackets than returning exposures: this one was taken in another order.
     if (!sets || sets.length > byRepeats.length) continue;
@@ -232,27 +238,58 @@ const splitRun = (run: Shot[], byRepeats: Shot[][], seen: Map<string, number[][]
   return { sets: best.sets, isGuess: best.isGuess };
 };
 
-const stepsOf = (set: Shot[]) => {
-  const sorted = set.map(({ ev }) => ev).sort((a, b) => a - b);
-  return sorted.slice(1).map((ev, index) => ev - sorted[index]);
+const stepsOf = (levels: number[]) => {
+  const sorted = [...levels].sort((a, b) => a - b);
+  return sorted.slice(1).map((level, index) => level - sorted[index]);
+};
+
+/** From dark to bright or back, or the middle one first: cameras take a bracket in no other order. */
+const isCameraOrder = (set: Shot[]) => {
+  const pattern = patternOf(set);
+  const steps = pattern.slice(1).map((level, index) => level - pattern[index]);
+  return pattern[0] === 0 || steps.every((step) => step > 0) || steps.every((step) => step < 0);
+};
+
+/** The number that cameras end a name with. Longer ones are a time. */
+const fileNumber = ({ stem }: Shot) => {
+  const digits = /\d+$/.exec(stem)?.[0];
+  return digits && digits.length >= 4 && digits.length <= 7 ? Number(digits.slice(-4)) : null;
+};
+
+/** Two cameras of one kind, whose photos lie in one folder: the numbers in their names are far apart. */
+const isNumberJump = (a: Shot, b: Shot) => {
+  const [from, to] = [fileNumber(a), fileNumber(b)];
+  if (from === null || to === null) return false;
+  const step = Math.abs(to - from);
+  return Math.min(step, 10_000 - step) > 100;
 };
 
 /** No bracket at all (false), a doubtful one, or a good one (null). */
-const judge = (set: Shot[], isSizeUsual: (size: number) => boolean): BracketDoubt | null | false => {
+const judge = (set: Shot[], isPatternUsual: (set: Shot[]) => boolean): BracketDoubt | null | false => {
   if (set.length < 2) return false;
-  const steps = stepsOf(set);
+  const steps = stepsOf(set.map(({ ev }) => ev));
   const range = spread(set.map(({ ev }) => ev));
   const isByCamera =
     set.every(({ isAutoBracket }) => isAutoBracket) ||
     (set.every(({ bias }) => bias !== null) && spread(set.map(({ bias }) => bias!)) > 0.2);
-  const isMeant = isByCamera || set[0].stack !== null;
+  // Without a word about a bracket, automatic exposure or ISO followed the light.
+  const isAutomatic =
+    !isByCamera && (set.every((shot) => shot.isAutoExposure) || set.some(({ iso }) => iso !== set[0].iso));
+  const isMeant = isByCamera || (set[0].stack !== null && !isAutomatic);
   // Equal exposures are a burst, small changes come from automatic exposure.
   if (range < MIN_STEP) return false;
   if (!isMeant && (set.length < 3 || Math.min(...steps) < MIN_STEP)) return false;
+  if (isAutomatic) return 'autoExposure';
   if (Math.min(...steps) < SAME_EXPOSURE) return 'unevenSteps';
-  if (spread(steps) > EVEN_STEPS) return Math.max(...steps) > 1.7 * Math.min(...steps) ? 'missingPhoto' : 'unevenSteps';
+  if (set.some((shot, index) => index > 0 && isNumberJump(set[index - 1], shot))) return 'missingPhoto';
+  // In little light the longest exposure or the widest aperture cuts a step short. The camera's own steps tell
+  // whether the bracket is complete.
+  const biases = set.flatMap(({ isAutoBracket, bias }) => (isAutoBracket && bias !== null ? [bias] : []));
+  const wanted = biases.length === set.length && spread(biases) > 0.2 ? stepsOf(biases) : steps;
+  if (spread(wanted) > EVEN_STEPS)
+    return Math.max(...wanted) > 1.7 * Math.min(...wanted) ? 'missingPhoto' : 'unevenSteps';
   // Cameras take an odd number of photos, unless this one does it otherwise again and again.
-  if (set.length % 2 === 0 && !isSizeUsual(set.length)) return set.length === 2 ? 'twoPhotos' : 'missingPhoto';
+  if (set.length % 2 === 0 && !isPatternUsual(set)) return set.length === 2 ? 'twoPhotos' : 'missingPhoto';
   return range < MIN_RANGE ? 'smallRange' : null;
 };
 
@@ -317,13 +354,23 @@ export function findHdrBrackets(photos: BracketPhoto[]): { brackets: HdrBracket[
       if (set.length < 3) continue;
       const pattern = patternOf(set);
       const key = patternKey(pattern);
-      seen.set(key, [...(seen.get(key) ?? []), pattern]);
+      const same = seen.get(key);
+      if (same) same.push(pattern);
+      else seen.set(key, [pattern]);
     }
-    const cut = split.map(({ run, byRepeats }) => splitRun(run, byRepeats, seen));
-    const sizes = cut.flatMap(({ sets }) => sets.filter((set) => set.length > 1).map((set) => set.length));
-    const isSizeUsual = (size: number) => {
-      const count = sizes.filter((other) => other === size).length;
-      return count > 1 && count * 2 > sizes.length;
+    const orders = [...seen.values()].sort((a, b) => b.length - a.length).slice(0, MAX_ORDERS);
+    const cut = split.map(({ run, byRepeats }) => splitRun(run, byRepeats, seen, orders));
+    const counts = new Map<string, number>();
+    let total = 0;
+    for (const set of cut.flatMap(({ sets }) => sets)) {
+      if (set.length < 2) continue;
+      const key = patternKey(patternOf(set));
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      total += 1;
+    }
+    const isPatternUsual = (set: Shot[]) => {
+      const count = counts.get(patternKey(patternOf(set))) ?? 0;
+      return count > 1 && count * 2 > total;
     };
 
     const add = (set: Shot[], doubt: BracketDoubt | null) => {
@@ -340,10 +387,12 @@ export function findHdrBrackets(photos: BracketPhoto[]): { brackets: HdrBracket[
     };
     const singles: Shot[] = [];
     for (const { sets, isGuess } of cut) {
-      const isBracketRun = sets.some((set) => judge(set, isSizeUsual) !== false);
+      const isBracketRun = sets.some((set) => judge(set, isPatternUsual) !== false);
       for (const set of sets) {
-        const verdict = judge(set, isSizeUsual);
-        if (verdict !== false) add(set, verdict ?? (isGuess ? 'missingPhoto' : null));
+        const verdict = judge(set, isPatternUsual);
+        // One photo less at the start shifts every bracket that touches the next one.
+        const isShifted = sets.length > 1 && set.length > 2 && !isCameraOrder(set);
+        if (verdict !== false) add(set, verdict ?? (isGuess || isShifted ? 'missingPhoto' : null));
         else if (!isBracketRun && set.length === 1 && !set[0].stack) singles.push(set[0]);
       }
     }

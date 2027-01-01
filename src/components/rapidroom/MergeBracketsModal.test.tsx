@@ -14,8 +14,21 @@ import MergeBracketsModal from './MergeBracketsModal';
 
 vi.mock('../../utils/thumbnails', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../utils/thumbnails')>()),
-  requestThumbnails: () => () => {},
+  requestThumbnails: (paths: string[]) => {
+    asked.push(...paths);
+    return () => {};
+  },
 }));
+const asked: string[] = vi.hoisted(() => []);
+/** Shows the element in the window, or not. */
+const show = new Map<Element, (isIntersecting: boolean) => void>();
+globalThis.IntersectionObserver = class {
+  constructor(private readonly call: (entries: { isIntersecting: boolean }[]) => void) {}
+  observe(element: Element) {
+    show.set(element, (isIntersecting) => this.call([{ isIntersecting }]));
+  }
+  disconnect() {}
+} as unknown as typeof IntersectionObserver;
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 globalThis.ResizeObserver ??= class {
@@ -142,4 +155,13 @@ it('explains what it looked for when there is none', async () => {
   expect(dialog.textContent).toContain('A bracket is a series of photos');
   await click(button('Close'));
   expect(container.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it('asks for the thumbnails of the rows in view only', async () => {
+  asked.length = 0;
+  await open([...names('a'), ...names('c')].map((name) => image(name)));
+  expect(asked).toEqual([]);
+  const row = boxes()[1].closest('label')!;
+  await act(async () => show.get(row)!(true));
+  expect(asked).toEqual(names('c').map((name) => `/day/${name}`));
 });

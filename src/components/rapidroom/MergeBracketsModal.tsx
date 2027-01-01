@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import clsx from 'clsx';
 import { Image as ImageIcon, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import { MAX_HDR_PHOTOS, queueHdrMerges, readBracketFacts, type BracketFacts } from '../../store/rapidroomHdrQueue';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useProcessStore } from '../../store/useProcessStore';
@@ -43,14 +44,24 @@ const findIn = async (photos: ImageFile[]): Promise<Found> => {
 interface BracketRowProps {
   bracket: Bracket;
   isChecked: boolean;
-  onChange(isChecked: boolean): void;
+  onChange(bracket: Bracket, isChecked: boolean): void;
 }
 
-function BracketRow({ bracket, isChecked, onChange }: BracketRowProps) {
+/** A folder can hold thousands: only the rows in view ask for thumbnails, and a new thumbnail draws only its own row. */
+const BracketRow = memo(function BracketRow({ bracket, isChecked, onChange }: BracketRowProps) {
   const { t, i18n } = useTranslation();
-  const thumbnails = useProcessStore((state) => state.thumbnails);
   const { doubt, isMerged, merged, paths, stops } = bracket;
-  useEffect(() => requestThumbnails(paths), [paths]);
+  const row = useRef<HTMLLabelElement>(null);
+  const [isInView, setIsInView] = useState(false);
+  const thumbnails = useProcessStore(useShallow((state) => paths.map((path) => state.thumbnails[path])));
+  useEffect(() => {
+    const observer = new IntersectionObserver((entries) => setIsInView(entries.at(-1)!.isIntersecting), {
+      rootMargin: '200px',
+    });
+    if (row.current) observer.observe(row.current);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => (isInView ? requestThumbnails(paths) : undefined), [isInView, paths]);
   const format = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1, signDisplay: 'exceptZero' });
   const isPossible = canMerge(bracket);
   const note = !isPossible
@@ -62,6 +73,7 @@ function BracketRow({ bracket, isChecked, onChange }: BracketRowProps) {
         : doubt && t(`modals.hdrBrackets.doubts.${doubt}`);
   return (
     <label
+      ref={row}
       className={clsx(
         'flex items-center gap-3 rounded-md p-2 hover:bg-card-active',
         isPossible ? 'cursor-pointer' : 'opacity-60',
@@ -71,17 +83,17 @@ function BracketRow({ bracket, isChecked, onChange }: BracketRowProps) {
         type="checkbox"
         checked={isChecked}
         disabled={!isPossible}
-        onChange={(event) => onChange(event.target.checked)}
+        onChange={(event) => onChange(bracket, event.target.checked)}
       />
       <div className="flex flex-wrap gap-1 flex-1 min-w-0">
-        {paths.map((path) => (
+        {paths.map((path, index) => (
           <div
             key={path}
             className="w-14 h-10 bg-bg-tertiary rounded-sm overflow-hidden shrink-0 flex items-center justify-center"
             data-tooltip={nameOf(path)}
           >
-            {thumbnails[path] ? (
-              <img src={thumbnails[path]} alt="" className="w-full h-full object-cover" />
+            {thumbnails[index] ? (
+              <img src={thumbnails[index]} alt="" className="w-full h-full object-cover" />
             ) : (
               <ImageIcon size={14} className="text-text-secondary" />
             )}
@@ -104,7 +116,7 @@ function BracketRow({ bracket, isChecked, onChange }: BracketRowProps) {
       </div>
     </label>
   );
-}
+});
 
 function BracketsDialog({ photos }: { photos: ImageFile[] }) {
   const { t } = useTranslation();
@@ -138,13 +150,16 @@ function BracketsDialog({ photos }: { photos: ImageFile[] }) {
   }, [photos]);
 
   const possible = useMemo(() => found?.brackets.filter(canMerge) ?? [], [found]);
-  const toggle = (bracket: Bracket, isChecked: boolean) =>
-    setChecked((current) => {
-      const next = new Set(current);
-      if (isChecked) next.add(bracket);
-      else next.delete(bracket);
-      return next;
-    });
+  const toggle = useCallback(
+    (bracket: Bracket, isChecked: boolean) =>
+      setChecked((current) => {
+        const next = new Set(current);
+        if (isChecked) next.add(bracket);
+        else next.delete(bracket);
+        return next;
+      }),
+    [],
+  );
   const start = async () => {
     const chosen = possible.filter((bracket) => checked.has(bracket));
     if (await queueHdrMerges(chosen, settings)) closeHdrBrackets();
@@ -204,7 +219,7 @@ function BracketsDialog({ photos }: { photos: ImageFile[] }) {
                     key={bracket.paths[0]}
                     bracket={bracket}
                     isChecked={checked.has(bracket)}
-                    onChange={(isChecked) => toggle(bracket, isChecked)}
+                    onChange={toggle}
                   />
                 ))}
               </div>
