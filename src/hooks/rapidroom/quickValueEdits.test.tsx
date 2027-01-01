@@ -15,8 +15,11 @@ import {
   recordLibraryChange,
   redoLibraryChange,
   undoLibraryChange,
+  whileUndoWaits,
 } from '../../utils/libraryUndo';
+import { setPhotoFlags } from '../../utils/libraryOps';
 import { waitingActionsDone } from '../../utils/rapidroom/pendingValues';
+import { setLocation } from '../../utils/rapidroom/photoLocations';
 
 vi.mock('i18next', () => ({ default: { t: (key: string) => key, language: 'en' } }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -118,6 +121,61 @@ it('Ctrl+Z while a keyword is saved that then can not be saved leaves the step b
   expect(keywords).toEqual([]);
   expect(earlier).not.toHaveBeenCalled();
   expect(nextLibraryUndo()?.label).toBe('earlier');
+});
+
+it('Ctrl+Z while a keyword is saved and a rename still runs takes the keyword back first, then the rename', async () => {
+  const takenBack = vi.fn(async () => {});
+  let end = () => {};
+  const renamed = new Promise<void>((resolve) => (end = resolve));
+  const rename = whileUndoWaits(async (at) => {
+    await renamed;
+    recordLibraryChange({ label: 'rename', movesFiles: true, undo: takenBack, redo: async () => {} }, at);
+  });
+  await rest();
+  await press(() => toggleKeyword(SEA, [PHOTO]));
+  await press(() => undoLibraryChange());
+  end();
+  await act(() => rename);
+  await finishAll();
+  expect([keywords, takenBack.mock.calls.length]).toEqual([[], 0]);
+  await press(() => undoLibraryChange());
+  await finishAll();
+  expect([takenBack.mock.calls.length, earlier.mock.calls.length]).toEqual([1, 0]);
+});
+
+it.each([
+  ['a location', () => setLocation({ lat: 1, lon: 2 }, [PHOTO]), Invokes.SetLocationForPaths, Invokes.RestoreLocations],
+  [
+    '"Keep" in a list',
+    () => setPhotoFlags([{ path: PHOTO, flag: 'pick' as never }], 'Keep'),
+    Invokes.SetFlagForPaths,
+    Invokes.SetFlagForPaths,
+  ],
+])('Ctrl+Z while %s is saved takes that back, not the step before', async (_, give, command, back) => {
+  const sent: string[] = [];
+  const answer = (name: string) => async (args?: Record<string, unknown>) => {
+    await slow(() => sent.push(name))(args);
+    return name === Invokes.SetLocationForPaths ? { [PHOTO]: { gps: null, removed: false } } : [];
+  };
+  mockCommand(command, answer(command));
+  mockCommand(back, answer(back));
+  await press(give);
+  await press(() => undoLibraryChange());
+  await finishAll();
+  expect(sent).toEqual([command, back]);
+  expect(earlier).not.toHaveBeenCalled();
+});
+
+it('of two locations, the one given last stays', async () => {
+  const sent: unknown[] = [];
+  mockCommand(Invokes.SetLocationForPaths, async (args) => {
+    await slow(({ gps }) => sent.push((gps as { lat: number }).lat))(args);
+    return { [PHOTO]: { gps: null, removed: false } };
+  });
+  await press(() => setLocation({ lat: 1, lon: 2 }, [PHOTO]));
+  await press(() => setLocation({ lat: 3, lon: 4 }, [PHOTO]));
+  await finishAll();
+  expect(sent).toEqual([1, 3]);
 });
 
 it('closing the app waits for a keyword that waits for another one', async () => {

@@ -448,7 +448,7 @@ const assignKeywordInTurn = async (paths: string[], keyword: KeywordPath, edit: 
   const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
   const expanded = expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping);
   const known = await readAfterRenames(expanded, edit);
-  if (!known) return;
+  if (!known) return false;
   const targets = known.paths.filter((path) => !hasKeyword(keywordsOf(known.images.get(path)), keyword));
   if (targets.length === 0) return;
   return undoable(
@@ -1053,16 +1053,22 @@ const writeFlags = async (wanted: FlagWrite[], failed: UnsavedPhoto[]) => {
   }));
 };
 
-export const setPhotoFlags = async (
+export const setPhotoFlags = (
   wanted: Array<{ path: string; flag: ImageFlag | null }>,
   label: string | ((count: number) => string),
+) => inValueOrder(askedAt(), (edit) => setPhotoFlagsInTurn(wanted, label, edit));
+
+const setPhotoFlagsInTurn = async (
+  wanted: Array<{ path: string; flag: ImageFlag | null }>,
+  label: string | ((count: number) => string),
+  edit: ValueEdit,
 ) => {
-  const at = askedAt();
   const listed = (path: string) => findImage(useLibraryStore.getState().imageList, path);
   const given = wanted.map(({ path }) => listed(path));
   const names = await valuesRead(
     wanted.map(({ path }) => path),
     true,
+    edit,
   );
   if (!names) return false;
   const unread = unreadPaths();
@@ -1074,7 +1080,7 @@ export const setPhotoFlags = async (
   const before = read.map(({ path, given }) => ({ path, flag: (listed(path) ?? given)?.flag ?? null }));
   const step = savedPhotosStep(flagWrites(changes), flagWrites(before), writeFlags);
   return undoable(typeof label === 'string' ? label : () => label(step.paths().length), step.apply, step.revert, {
-    at,
+    at: edit.at,
     passesOn: true,
     countGone: goneFrom(step.paths),
   });

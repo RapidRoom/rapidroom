@@ -24,7 +24,7 @@ const VALUES = ['flag', 'label', 'tags', 'keywords', 'from_ai', 'is_edited', 'st
 
 export const usePendingValues = create<{ reading: boolean }>(() => ({ reading: false }));
 
-/** Keywords or texts that are being given to photos. */
+/** Keywords, texts, locations or a "Keep" that are being given to photos. */
 export interface ValueEdit {
   at: number;
   isDropped: boolean;
@@ -332,7 +332,11 @@ export const namesNow = async (asked: string[], edit: ValueEdit): Promise<string
  * `paths` under the names they have once no rename runs and their values were read. Null, with a
  * message, if they can't be read. With `isPartEnough` the caller leaves out `unreadPaths` has.
  */
-export const valuesRead = async (paths: string[], isPartEnough = false, edit?: ValueEdit): Promise<string[] | null> => {
+export const valuesRead = async (asked: string[], isPartEnough = false, edit?: ValueEdit): Promise<string[] | null> => {
+  const now = namesSince();
+  if (edit?.earlier) await waitForTurn(edit);
+  if (edit?.isDropped) return null;
+  const paths = asked.map(now);
   if (!renameOf(paths) && pendingPaths(paths).length === 0) return paths;
   const action = startWaiting(edit);
   try {
@@ -354,9 +358,7 @@ const listedByPath = () => new Map(useLibraryStore.getState().imageList.map((ima
  */
 export const readAfterRenames = async (paths: string[], edit: ValueEdit) => {
   const asked = listedByPath();
-  const now = namesSince();
-  if (edit.earlier) await waitForTurn(edit);
-  const names = edit.isDropped ? null : await valuesRead(paths.map(now), true, edit);
+  const names = await valuesRead(paths, true, edit);
   if (!names) return null;
   const unread = unreadPaths();
   const images = listedByPath();

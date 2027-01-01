@@ -232,6 +232,9 @@ const step = async (isUndo: boolean, wanted?: LibraryChange): Promise<void> => {
     const isTaken = (change: LibraryChange) => pressedAt - (undoing.get(change) ?? -Infinity) < MAX_WAIT_MS;
     const newest = newer.filter(({ change }) => !isTaken(change)).at(-1);
     if (isUndo && !wanted && isNewestWaiting(newest?.at ?? at)) return dropNewestWaiting();
+    // Given while the rename runs, and still being saved.
+    const saving = newestValueEdit();
+    if (isUndo && !wanted && saving && saving.at >= (newest?.at ?? at)) return stepOnceSaved(isUndo, saving.saved!);
     if (!isUndo || wanted || useUIStore.getState().activeView !== 'library') return;
     const target = newest?.change;
     if (target) undoing.set(target, pressedAt);
