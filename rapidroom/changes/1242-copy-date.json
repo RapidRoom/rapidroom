@@ -1,0 +1,13 @@
+{
+  "id": "1242-copy-date",
+  "title": "Copies keep the file date",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Photos and sidecars that were moved to another drive, copied, duplicated, or imported without a capture date got the time of the copying as their date. With two XMP files for a photo, the older one could then win. They now keep the date of the original."
+}

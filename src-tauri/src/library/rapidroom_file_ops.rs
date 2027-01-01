@@ -151,6 +151,14 @@ pub(crate) fn duplicate_file_on_disk_with(
     path: &str,
     app_handle: Option<&AppHandle>,
 ) -> Result<String, String> {
+    duplicate_file_with_copy(path, app_handle, transfer::copy_bytes)
+}
+
+fn duplicate_file_with_copy(
+    path: &str,
+    app_handle: Option<&AppHandle>,
+    mut copy_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
+) -> Result<String, String> {
     let _action = rapidroom_file_actions::begin(&[path])?;
     let (source_path, source_sidecar_path) = parse_virtual_path(path);
     ensure_card_writable(&source_path)?;
@@ -195,7 +203,10 @@ pub(crate) fn duplicate_file_on_disk_with(
         return Ok(dest_path.to_string_lossy().into_owned());
     }
 
-    fs::copy(&source_path, &dest_path).map_err(|e| e.to_string())?;
+    // A full disk must not leave half a photo under that name.
+    verified_copy(&source_path, &dest_path, &mut copy_fn)
+        .and_then(|copy| copy.persist_noclobber(&dest_path).map_err(|e| e.error))
+        .map_err(|e| e.to_string())?;
 
     if let Err(error) = duplicate_edits(&source_sidecar_path, &dest_path) {
         // Without its edits the duplicate would be a wrong one. All these names were free.
@@ -226,7 +237,7 @@ fn copy_entry(app_handle: &AppHandle, source: &Path, dest: &Path) -> Result<(), 
     if is_video_project_file(source) {
         return crate::video::project_files::copy_project(app_handle, source, dest);
     }
-    fs::copy(source, dest).map(drop).map_err(|e| e.to_string())
+    transfer::copy_bytes(source, dest).map_err(|e| e.to_string())
 }
 
 pub(crate) fn copy_files_with_app(
@@ -509,6 +520,18 @@ fn same_move_directory(source: &Path, destination: &Path) -> std::io::Result<boo
     Ok(source.canonicalize()? == destination.canonicalize()?)
 }
 
+/// Whether a new file in `destination` also shows up in `source`. One share can be mounted twice,
+/// by the system and by the file manager, and then only this tells that both are one folder.
+fn shows_in_both(source: &Path, destination: &Path) -> std::io::Result<bool> {
+    let probe = tempfile::NamedTempFile::new_in(destination)?;
+    let name = probe.path().file_name().unwrap_or_default();
+    match fs::symlink_metadata(source.join(name)) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 /// Whether both names lead to one file, so that there is nothing to compare.
 #[cfg(unix)]
 fn is_linked(member: &PlannedMove, source: &MoveFileStamp, dest: &MoveFileStamp) -> bool {
@@ -768,7 +791,7 @@ pub(crate) fn move_files_and_update_references(
             destination_folder,
             Some(receipts),
             |from, to| fs::hard_link(from, to),
-            |from, to| fs::copy(from, to).map(|_| ()),
+            transfer::copy_bytes,
         );
         if !renames.is_empty() {
             match update(&renames) {
@@ -848,6 +871,7 @@ fn move_files_locked(
 
     let mut completed = HashMap::new();
     let mut folders: HashMap<PathBuf, FolderListing> = HashMap::new();
+    let mut other_folders: HashSet<PathBuf> = HashSet::new();
     let taken = TakenNames::read(dest_path, ordered_source_images.len());
     let mut destination_counts = HashMap::new();
     for name in ordered_source_images
@@ -967,6 +991,19 @@ fn move_files_locked(
                             && transfer::identical(file_to_move, &dest_file_path)
                                 .unwrap_or(false) =>
                     {
+                        // The photo itself, seen over another path, must not count as its copy.
+                        if !other_folders.contains(source_parent) {
+                            if !matches!(shows_in_both(source_parent, dest_path), Ok(false)) {
+                                return (
+                                    completed,
+                                    Err(format!(
+                                        "Cannot confirm source and destination folders differ; {} retained",
+                                        file_to_move.display()
+                                    )),
+                                );
+                            }
+                            other_folders.insert(source_parent.to_path_buf());
+                        }
                         Some(stamp)
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -3450,6 +3487,68 @@ mod associated_xmp_sidecar_tests {
             .collect();
         names.sort();
         names
+    }
+
+    #[test]
+    fn a_copy_on_another_drive_keeps_the_date_of_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let [src, moved, copied] = ["src", "moved", "copied"].map(|name| dir.path().join(name));
+        for folder in [&src, &moved, &copied] {
+            fs::create_dir(folder).unwrap();
+        }
+        let photo = src.join("scan.png");
+        let date = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_100_000_000);
+        fs::write(&photo, b"a scan without a date of its own").unwrap();
+        fs::set_times(&photo, fs::FileTimes::new().set_modified(date)).unwrap();
+        let date_of = |path: &Path| fs::metadata(path).unwrap().modified().unwrap();
+
+        let duplicate = duplicate_file_on_disk(&p(&photo)).unwrap();
+        assert_eq!(date_of(Path::new(&duplicate)), date);
+        copy_files_with_app(vec![p(&photo)], p(&copied), None).unwrap();
+        assert_eq!(date_of(&copied.join("scan.png")), date);
+
+        let (renames, result) = move_files_on_disk_with_ops(
+            &[p(&photo)],
+            &p(&moved),
+            |_, _| Err(std::io::Error::other("EXDEV")),
+            transfer::copy_bytes,
+        );
+        result.unwrap();
+        assert_eq!(renames.len(), 1);
+        assert!(!photo.exists());
+        assert_eq!(date_of(&moved.join("scan.png")), date);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn one_folder_under_two_paths_is_recognised() {
+        let dir = tempfile::tempdir().unwrap();
+        let [photos, other, link] = ["photos", "other", "link"].map(|name| dir.path().join(name));
+        fs::create_dir(&photos).unwrap();
+        fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(&photos, &link).unwrap();
+
+        assert!(shows_in_both(&link, &photos).unwrap());
+        assert!(!shows_in_both(&other, &photos).unwrap());
+        assert!(shows_in_both(&photos, &dir.path().join("gone")).is_err());
+        assert!(dir_entries(&photos).is_empty() && dir_entries(&other).is_empty());
+    }
+
+    #[test]
+    fn a_duplicate_that_fails_leaves_no_part_of_the_photo() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("IMG.ARW");
+        fs::write(&photo, b"the whole photo").unwrap();
+
+        let full_disk = |_: &Path, to: &Path| {
+            fs::write(to, b"the wh")?;
+            Err(std::io::Error::other("No space left on device"))
+        };
+        assert!(duplicate_file_with_copy(&p(&photo), None, full_disk).is_err());
+        assert_eq!(dir_entries(dir.path()), ["IMG.ARW"]);
+
+        let duplicate = duplicate_file_on_disk(&p(&photo)).unwrap();
+        assert_eq!(fs::read(duplicate).unwrap(), b"the whole photo");
     }
 
     #[test]

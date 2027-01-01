@@ -251,7 +251,7 @@ pub(crate) fn copy_entry(app_handle: &AppHandle, source: &Path, dest: &Path) -> 
     if is_video_project_file(source) {
         return crate::video::project_files::copy_project(app_handle, source, dest);
     }
-    fs::copy(source, dest).map(drop).map_err(|e| e.to_string())
+    crate::library::file_transfer::copy_bytes(source, dest).map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]
