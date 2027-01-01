@@ -9,11 +9,13 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
+import { videoKind } from '../store/videoIntegration';
 import { Invokes } from '../types/invokes';
 import { type SelectedImage } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
 import { isEditorDraftSaved, readSavedPhoto } from '../utils/editorAutosave';
 import { debouncedSave, markEditorDraftLoaded } from './useEditorActions';
+import { requestedImagePath } from './useRapidRoomNavigation';
 import { wasTakenAway } from '../utils/filterExitUndo';
 
 export function notifyEmbeddedPreview(loadImageResult: { is_embedded_preview?: boolean }) {
@@ -23,11 +25,14 @@ export function notifyEmbeddedPreview(loadImageResult: { is_embedded_preview?: b
 }
 
 /** A photo that can't be opened leaves the Library on the screen, so its shortcuts have to work too. */
-function closeFailedPhoto(isMoved: boolean) {
+function closeFailedPhoto(path: string, isMoved: boolean) {
   useEditorStore.getState().setEditor({ selectedImage: null });
-  // A rename opens the photo again under its new name, in the same view.
+  // The editor stays for what it shows next: the photo under its new name after a rename,
+  // one that was clicked meanwhile and is still opening, or a video project.
+  const isNextOpening = (requestedImagePath() ?? path) !== path;
+  if (isMoved || isNextOpening || videoKind() === 'project') return;
   const { activeView, setUI } = useUIStore.getState();
-  if (!isMoved && activeView === 'editor') setUI({ activeView: 'library' });
+  if (activeView === 'editor') setUI({ activeView: 'library' });
 }
 
 interface LoadedMetadata {
@@ -110,7 +115,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           if (isEffectActive) {
             console.error('Failed to load metadata early:', err);
             if (!isMoved) toast.error(`Failed to load image: ${err}`);
-            closeFailedPhoto(isMoved);
+            closeFailedPhoto(selectedImage.path, isMoved);
             setLibrary({ isViewLoading: false });
           }
           return null;
@@ -156,7 +161,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           if (isEffectActive) {
             console.error('Failed to load image:', err);
             if (!isMoved) toast.error(`Failed to load image: ${err}`);
-            closeFailedPhoto(isMoved);
+            closeFailedPhoto(selectedImage.path, isMoved);
           }
         } finally {
           if (isEffectActive) {
