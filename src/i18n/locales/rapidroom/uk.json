@@ -1524,9 +1524,7 @@
     "hide": "Приховати"
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Основні",
-    "basicProfile": "RapidRoom Basic",
     "beforeAfter": "До / після",
     "bw": "B&W",
     "calibration": "Калібрування",
@@ -1554,8 +1552,6 @@
     "navigator": "Навігатор",
     "presence": "Виразність",
     "presets": "Пресети",
-    "profile": "Профіль",
-    "profileLabel": "Профіль рендерингу",
     "quickDevelop": "Швидке проявлення",
     "selectPhoto": "Виберіть фото, щоб скористатися швидким проявленням.",
     "snapshotsHistory": "Знімки / Історія",

@@ -823,9 +823,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Cơ bản",
-    "basicProfile": "RapidRoom Cơ bản",
     "beforeAfter": "Trước / Sau",
     "bw": "B&W",
     "calibration": "Hiệu chuẩn",
@@ -853,8 +851,6 @@
     "navigator": "Điều hướng",
     "presence": "Hiện diện",
     "presets": "Preset",
-    "profile": "Hồ sơ",
-    "profileLabel": "Hồ sơ dựng ảnh",
     "quickDevelop": "Chỉnh nhanh",
     "selectPhoto": "Chọn một ảnh để dùng Chỉnh nhanh.",
     "snapshotsHistory": "Bản chụp nhanh / Lịch sử",

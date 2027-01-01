@@ -910,9 +910,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Základní",
-    "basicProfile": "RapidRoom Basic",
     "beforeAfter": "Před / po",
     "bw": "B&W",
     "calibration": "Kalibrace",
@@ -940,8 +938,6 @@
     "navigator": "Navigátor",
     "presence": "Prezence",
     "presets": "Předvolby",
-    "profile": "Profil",
-    "profileLabel": "Profil vykreslení",
     "quickDevelop": "Rychlé vyvolání",
     "selectPhoto": "Chcete-li použít Rychlé vyvolání, vyberte fotku.",
     "snapshotsHistory": "Snímky / Historie",

@@ -863,9 +863,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Grundläggande",
-    "basicProfile": "RapidRoom Basic",
     "beforeAfter": "Före/efter",
     "bw": "B&W",
     "calibration": "Kalibrering",
@@ -893,8 +891,6 @@
     "navigator": "Navigator",
     "presence": "Närvaro",
     "presets": "Förinställningar",
-    "profile": "Profil",
-    "profileLabel": "Återgivningsprofil",
     "quickDevelop": "Snabbframkallning",
     "selectPhoto": "Markera ett foto för att använda Snabbframkallning.",
     "snapshotsHistory": "Ögonblicksbilder/historik",

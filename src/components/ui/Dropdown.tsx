@@ -29,6 +29,8 @@ interface DropdownProps<T extends React.Key> {
   disabled?: boolean;
   triggerClassName?: string;
   searchable?: boolean;
+  /** The list is as wide as its longest name, not as the button, and grows to the left. */
+  menuFitsContent?: boolean;
 }
 
 const Dropdown = <T extends React.Key>({
@@ -42,6 +44,7 @@ const Dropdown = <T extends React.Key>({
   disabled = false,
   triggerClassName = '',
   searchable = false,
+  menuFitsContent = false,
 }: DropdownProps<T>) => {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -111,8 +114,13 @@ const Dropdown = <T extends React.Key>({
       const up = trigger.bottom + MENU_GAP + height > window.innerHeight && trigger.top - MENU_GAP - height >= 0;
       setOpensUp(up);
       setMenuStyle({
-        left: trigger.left,
-        width: trigger.width,
+        ...(menuFitsContent
+          ? {
+              right: window.innerWidth - trigger.right,
+              minWidth: trigger.width,
+              maxWidth: Math.min(320, trigger.right),
+            }
+          : { left: trigger.left, width: trigger.width }),
         ...(up ? { bottom: window.innerHeight - trigger.top + MENU_GAP } : { top: trigger.bottom + MENU_GAP }),
       });
     };
@@ -124,7 +132,7 @@ const Dropdown = <T extends React.Key>({
       window.removeEventListener('scroll', place, true);
       window.removeEventListener('resize', place);
     };
-  }, [isOpen, filteredOptions.length, showSearch]);
+  }, [isOpen, filteredOptions.length, showSearch, menuFitsContent]);
 
   const isPrintableKey = (e: React.KeyboardEvent<Element>): boolean => {
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
@@ -230,7 +238,9 @@ const Dropdown = <T extends React.Key>({
                         disabled={option.disabled}
                         className={clsx(
                           'w-full text-left px-3 py-1.5 rounded-md flex items-center justify-between',
-                          'transition-colors duration-150 [content-visibility:auto] [contain-intrinsic-size:auto_20px]',
+                          'transition-colors duration-150',
+                          // A row that is skipped has no width of its own.
+                          !menuFitsContent && '[content-visibility:auto] [contain-intrinsic-size:auto_20px]',
                           {
                             'bg-menu-hover': isSelected,
                             'hover:bg-menu-hover': !option.disabled,

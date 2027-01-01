@@ -17,6 +17,8 @@ import {
   toggleToolActive,
 } from '../../../utils/adjustments';
 import Basic from '../../adjustments/Basic';
+import CameraProfileRow from '../../rapidroom/CameraProfileRow';
+import { usePhotoCameraProfile } from '../../../store/useCameraProfiles';
 import AdjustmentSection from '../../adjustments/AdjustmentSection';
 import CropPanel from './CropPanel';
 import CollapsibleSection from '../../ui/CollapsibleSection';
@@ -85,6 +87,11 @@ export default function LightroomDevelopSections() {
       : (appSettings.defaultNonRawTonemapper ?? 'basic')
     : adjustments.toneMapper;
   const effectiveToneMapper = configuredToneMapper === 'agx' ? 'agx' : 'basic';
+  const { showProfile, profileCamera, hasProfile } = usePhotoCameraProfile(adjustments, {
+    isRaw: selectedImage?.isRaw,
+    hasCameraMatch: selectedImage?.hasCameraMatch,
+    cameraId: selectedImage?.cameraId,
+  });
   const shared = { adjustments, setAdjustments, onDragStateChange };
   const colorSaturation = useRef(adjustments.saturation === -100 ? 0 : adjustments.saturation);
   if (adjustments.saturation !== -100) colorSaturation.current = adjustments.saturation;
@@ -218,24 +225,32 @@ export default function LightroomDevelopSections() {
         'basic',
         t('lightroomWorkspace.basic'),
         <>
-          <div className="flex items-center gap-2 mb-3">
-            <label className="min-w-0 flex-1">
-              {t('lightroomWorkspace.profile')}
-              <span className="relative block">
+          {showProfile && (
+            <CameraProfileRow {...shared} hasCameraMatch={!!selectedImage?.hasCameraMatch} cameraId={profileCamera} />
+          )}
+          {/* One line each where the panel is too narrow for both. */}
+          <div className="flex flex-wrap items-end gap-2 mb-3">
+            <label className="min-w-0 grow basis-24">
+              {t('adjustments.basic.toneMapper')}
+              <span
+                className="relative block"
+                data-tooltip={
+                  hasProfile
+                    ? t('adjustments.basic.profile.toneMapperDesc')
+                    : t(`adjustments.basic.mappers.${effectiveToneMapper}Desc`)
+                }
+              >
                 <select
-                  aria-label={t('lightroomWorkspace.profileLabel')}
-                  title={t(
-                    effectiveToneMapper === 'agx' ? 'lightroomWorkspace.agxProfile' : 'lightroomWorkspace.basicProfile',
-                  )}
-                  className="w-full appearance-none rounded border border-border-color bg-surface p-1 pr-5 text-text-primary"
-                  disabled={appSettings?.tonemapperOverrideEnabled}
+                  aria-label={t('adjustments.basic.toneMapper')}
+                  className="w-full appearance-none rounded border border-border-color bg-surface p-1 pr-5 text-text-primary disabled:pointer-events-none disabled:opacity-50"
+                  disabled={appSettings?.tonemapperOverrideEnabled || hasProfile}
                   value={effectiveToneMapper}
                   onChange={(event) =>
                     setAdjustments((previous) => ({ ...previous, toneMapper: event.target.value as 'basic' | 'agx' }))
                   }
                 >
-                  <option value="basic">{t('lightroomWorkspace.basicProfile')}</option>
-                  <option value="agx">{t('lightroomWorkspace.agxProfile')}</option>
+                  <option value="basic">{t('adjustments.basic.mappers.basic')}</option>
+                  <option value="agx">{t('adjustments.basic.mappers.agx')}</option>
                 </select>
                 <ChevronDown
                   aria-hidden="true"
@@ -244,7 +259,7 @@ export default function LightroomDevelopSections() {
                 />
               </span>
             </label>
-            <label className="min-w-0 flex-1">
+            <label className="min-w-0 grow basis-24">
               {t('lightroomWorkspace.treatment')}
               <span className="relative block">
                 <select
@@ -274,6 +289,7 @@ export default function LightroomDevelopSections() {
           <Basic
             {...shared}
             includeBrightness={false}
+            includeProfile={false}
             isRaw={selectedImage?.isRaw}
             hasCameraMatch={selectedImage?.hasCameraMatch}
             cameraId={selectedImage?.cameraId}

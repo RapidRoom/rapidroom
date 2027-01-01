@@ -153,6 +153,14 @@ export default function CameraProfileRow({
     if (look) setAdjustments(look);
   };
 
+  const value = used?.digest ?? (cameraProfile ? MISSING : isMatched ? MATCH : NEUTRAL);
+  // The narrowest panel cannot hold a long name, so pointing shows it whole.
+  const tooltip = cameraProfile
+    ? options.find((option) => option.value === value)?.label
+    : isMatched
+      ? t('adjustments.basic.cameraMatchDesc')
+      : undefined;
+
   const handleAmountChange = (key: 'cameraMatchAmount' | 'cameraProfileAmount', value: string | number) => {
     const amount = parseFloat(String(value));
     setAdjustments((previous) => ({ ...previous, [key]: amount }));
@@ -160,15 +168,13 @@ export default function CameraProfileRow({
 
   return (
     <div className="mb-3">
-      <div
-        className="flex items-center gap-2"
-        data-tooltip={isMatched ? t('adjustments.basic.cameraMatchDesc') : undefined}
-      >
-        <Text variant={TextVariants.label} className="shrink-0">
+      {/* The name has a line of its own: beside the label it was cut off. */}
+      <div data-tooltip={tooltip}>
+        <Text variant={TextVariants.label} className="block mb-1">
           {t('adjustments.basic.profile.label')}
         </Text>
         <Dropdown
-          className="min-w-0 flex-1"
+          menuFitsContent
           onChange={handleChange}
           onHover={(value) => {
             if (value === null) hoverPreview.leave();
@@ -176,7 +182,7 @@ export default function CameraProfileRow({
           }}
           options={options}
           triggerClassName="bg-surface-secondary mr-0! px-2! py-1.5!"
-          value={used?.digest ?? (cameraProfile ? MISSING : isMatched ? MATCH : NEUTRAL)}
+          value={value}
         />
       </div>
       {cameraProfile && (isMissing || !cameraId) && (

@@ -810,9 +810,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "기본",
-    "basicProfile": "RapidRoom 기본",
     "beforeAfter": "이전 / 이후",
     "bw": "B&W",
     "calibration": "보정",
@@ -840,8 +838,6 @@
     "navigator": "내비게이터",
     "presence": "외관",
     "presets": "프리셋",
-    "profile": "프로파일",
-    "profileLabel": "렌더링 프로파일",
     "quickDevelop": "빠른 현상",
     "selectPhoto": "빠른 현상을 사용하려면 사진을 선택하세요.",
     "snapshotsHistory": "스냅숏 / 기록",

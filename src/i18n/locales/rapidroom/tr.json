@@ -863,9 +863,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Temel",
-    "basicProfile": "RapidRoom Temel",
     "beforeAfter": "Önce / Sonra",
     "bw": "S/B",
     "calibration": "Kalibrasyon",
@@ -893,8 +891,6 @@
     "navigator": "Gezgin",
     "presence": "Varlık",
     "presets": "Ön Ayarlar",
-    "profile": "Profil",
-    "profileLabel": "İşleme profili",
     "quickDevelop": "Hızlı Geliştir",
     "selectPhoto": "Hızlı Geliştir'i kullanmak için bir fotoğraf seçin.",
     "snapshotsHistory": "Anlık Görüntüler / Geçmiş",

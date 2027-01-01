@@ -826,9 +826,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "基本補正",
-    "basicProfile": "RapidRoom 標準",
     "beforeAfter": "編集前 / 編集後",
     "bw": "B&W",
     "calibration": "キャリブレーション",
@@ -856,8 +854,6 @@
     "navigator": "ナビゲーター",
     "presence": "外観",
     "presets": "プリセット",
-    "profile": "プロファイル",
-    "profileLabel": "レンダリングプロファイル",
     "quickDevelop": "クイック現像",
     "selectPhoto": "クイック現像を使うには写真を選択してください。",
     "snapshotsHistory": "スナップショット / 履歴",

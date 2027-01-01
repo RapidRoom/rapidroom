@@ -2734,7 +2734,7 @@
   "controls": [
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 112,
+      "line": 114,
       "valueExpression": "exposureValue",
       "changeExpression": "(e) => onExposureChange(parseFloat(String(e.target.value)))",
       "labelExpression": "t('adjustments.basic.exposure')",
@@ -2745,7 +2745,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 195,
+      "line": 196,
       "valueExpression": "adjustments.exposure",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Exposure, e.target.value)",
       "labelExpression": "t('adjustments.basic.exposure')",
@@ -2756,7 +2756,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 218,
+      "line": 219,
       "valueExpression": "adjustments.contrast",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Contrast, e.target.value)",
       "labelExpression": "t('adjustments.basic.contrast')",
@@ -2767,7 +2767,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 229,
+      "line": 230,
       "valueExpression": "adjustments.highlights",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Highlights, e.target.value)",
       "labelExpression": "t('adjustments.basic.highlights')",
@@ -2778,7 +2778,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 242,
+      "line": 243,
       "valueExpression": "adjustments.shadows",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Shadows, e.target.value)",
       "labelExpression": "t('adjustments.basic.shadows')",
@@ -2789,7 +2789,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 255,
+      "line": 256,
       "valueExpression": "adjustments.whites",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Whites, e.target.value)",
       "labelExpression": "t('adjustments.basic.whites')",
@@ -2800,7 +2800,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 268,
+      "line": 269,
       "valueExpression": "adjustments.blacks",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Blacks, e.target.value)",
       "labelExpression": "t('adjustments.basic.blacks')",
@@ -2811,7 +2811,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 282,
+      "line": 283,
       "valueExpression": "adjustments.brightness",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Brightness, e.target.value)",
       "labelExpression": "t('adjustments.basic.brightness')",
@@ -4029,7 +4029,7 @@
     },
     {
       "source": "src/components/rapidroom/CameraProfileRow.tsx",
-      "line": 190,
+      "line": 196,
       "valueExpression": "adjustments.cameraMatchAmount ?? 100",
       "changeExpression": "(e) => handleAmountChange('cameraMatchAmount', e.target.value)",
       "labelExpression": "t('adjustments.basic.cameraMatchAmount')",
@@ -4040,7 +4040,7 @@
     },
     {
       "source": "src/components/rapidroom/CameraProfileRow.tsx",
-      "line": 203,
+      "line": 209,
       "valueExpression": "adjustments.cameraProfileAmount ?? 100",
       "changeExpression": "(e) => handleAmountChange('cameraProfileAmount', e.target.value)",
       "labelExpression": "t('adjustments.basic.cameraProfileAmount')",
