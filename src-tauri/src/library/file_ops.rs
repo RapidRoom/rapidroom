@@ -459,6 +459,7 @@ pub fn delete_files_with_associated(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn import_files(
     source_paths: Vec<String>,
     destination_folder: String,

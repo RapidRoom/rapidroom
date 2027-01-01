@@ -117,6 +117,7 @@ pub(crate) struct SecondCopy<'a> {
 }
 
 /// `run_import_batch`, with the second copies beside it when `second` is set.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn run_import(
     source_paths: &[String],
     destination_folder: &str,
