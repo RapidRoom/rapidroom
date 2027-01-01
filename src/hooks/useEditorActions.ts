@@ -12,7 +12,7 @@ import {
   readSavedPhoto,
   waitForPendingEditorSaves,
 } from '../utils/editorAutosave';
-import { keywordsWritten, libraryMetadataWritesSaved } from '../utils/libraryMetadataWrites';
+import { keywordsWritten, libraryMetadataWritesSaved, libraryWriteFailures } from '../utils/libraryMetadataWrites';
 import { readAfterPhotoWrites, waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { createNeutralAdjustments, createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureOpenImage } from '../utils/developDefaults';
@@ -165,12 +165,14 @@ export async function editorCloseGuard(
   });
   const askAfterFailure = () => confirmClose(i18n.t('modals.unsavedClose.failed'), labels()).catch(() => false);
   const editsWritten = () => Promise.all([waitForPendingEditorSaves(), waitForPhotoWrites()]);
+  const failedBefore = libraryWriteFailures();
   const allWritten = async () => {
     // What waits for a move is carried out after it. A save that fails meanwhile must be noticed.
     const actionsWritten = waitingActionsDone().then(() =>
       Promise.all([libraryMetadataWritesSaved(), keywordsWritten()]),
     );
     await Promise.all([editsWritten(), actionsWritten]);
+    if (libraryWriteFailures() > failedBefore) throw new Error('A rating, flag, label or keyword was not saved');
     // The open photo again: it can have an edit whose save failed later than the first ones.
     flushEditorDraft();
     await editsWritten();

@@ -5,7 +5,9 @@ use crate::library::sidecars::parse_virtual_path;
 use crate::library::tagging::{COLOR_TAG_PREFIX, USER_TAG_PREFIX};
 #[cfg(test)]
 use crate::metadata::sidecar::get_primary_sidecar_path;
-use crate::metadata::sidecar::{ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating};
+use crate::metadata::sidecar::{
+    ImageFlag, ImageMetadata, Meta, apply_user_flag, apply_user_rating,
+};
 use crate::metadata::xmp_dom;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -147,6 +149,22 @@ pub(super) fn state_without_catalog(path: &Path) -> Option<index::XmpState> {
         mtime: 0,
         base: super::fields::read(&doc, &Fields::default(), &[]).to_json(),
     })
+}
+
+/// What the `.xmp` of a photo says right now, also before a listing has read it.
+pub(crate) fn meta_in_xmp(source: &Path) -> Meta {
+    let mut meta = Meta::default();
+    let targets = super::updates_xmp()
+        .then(|| super::targets(source, std::time::Duration::ZERO))
+        .flatten();
+    for path in targets.iter().flat_map(|targets| &targets.existing) {
+        if let Ok(content) = xmp_dom::read(path)
+            && let Some(doc) = super::rdf::parse(&content)
+        {
+            super::fields::read(&doc, &Fields::default(), &[]).apply(&mut meta);
+        }
+    }
+    meta
 }
 
 /// The coordinates in an XMP packet.

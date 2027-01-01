@@ -6,6 +6,7 @@ import { changeStyleStack } from '../utils/styleStack';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import '../i18n';
 import { useEditorStore } from '../store/useEditorStore';
+import { enqueueLibraryMetadataWrite, trackKeywordWrite } from '../utils/libraryMetadataWrites';
 import {
   debouncedSave,
   editorCloseGuard,
@@ -480,6 +481,43 @@ describe('flushing pending editor drafts on navigation and window close', () => 
       okLabel: 'Close anyway (unsaved edits will be lost)',
       cancelLabel: 'Cancel',
     });
+  });
+
+  // #1195
+  it('asks when a rating or keywords that are still being saved fail, and only once', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    useEditorStore.setState({ selectedImage: null });
+    const cancel = vi.fn(async () => false);
+    const rate = (save: () => Promise<unknown>) =>
+      enqueueLibraryMetadataWrite({
+        paths: ['/a.NEF'],
+        values: { rating: 3 },
+        apply: () => () => {},
+        save,
+        onError() {},
+      });
+    for (const startFailing of [
+      (write: Promise<void>) => rate(() => write),
+      (write: Promise<void>) => void trackKeywordWrite(write).catch(() => {}),
+    ]) {
+      cancel.mockClear();
+      const write = pendingWrite();
+      startFailing(write.promise);
+      const guard = editorCloseGuard(cancel);
+      write.reject(new Error('disk full'));
+      await expect(guard).resolves.toBe(false);
+      expect(cancel).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('could not be saved'),
+        expect.objectContaining({ cancelLabel: 'Cancel' }),
+      );
+      // The failed value is gone from the grid and has its message: the next time nothing waits.
+      await expect(editorCloseGuard(cancel)).resolves.toBe(true);
+      expect(cancel).toHaveBeenCalledTimes(1);
+    }
+    void trackKeywordWrite(Promise.resolve([{ path: '/b.NEF', reason: 'disk full' }]));
+    await expect(editorCloseGuard(cancel)).resolves.toBe(false);
+    rate(async () => {});
+    await expect(editorCloseGuard(cancel)).resolves.toBe(true);
   });
 
   it('updates the clean marker when an earlier write succeeds while a newer write fails, so undo flushes original', async () => {

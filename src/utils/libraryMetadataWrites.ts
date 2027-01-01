@@ -19,6 +19,9 @@ interface MetadataWrite extends WrittenValues {
 const SAVE_WAIT_MS = 30_000;
 
 const pending: MetadataWrite[] = [];
+let failures = 0;
+/** How many ratings, flags, labels and keywords could not be saved: the close question asks when it grows (#1195). */
+export const libraryWriteFailures = () => failures;
 const SAVED_LIMIT = 1000;
 const saved: Array<WrittenValues & { at: number; askedAt?: number }> = [];
 const savedCallbacks: Array<() => void> = [];
@@ -64,7 +67,11 @@ export const libraryMetadataWritesSaved = () =>
 
 const keywordWrites = new Set<Promise<unknown>>();
 export const trackKeywordWrite = <T>(write: Promise<T>): Promise<T> => {
-  const ended = Promise.allSettled([write]);
+  const ended = write.then(
+    // The photos that could not be saved while others were (#1194).
+    (unsaved) => void (Array.isArray(unsaved) && unsaved.length > 0 && failures++),
+    () => void failures++,
+  );
   keywordWrites.add(ended);
   void ended.then(() => keywordWrites.delete(ended));
   return write;
@@ -83,6 +90,7 @@ async function savePending() {
       noteLibraryMetadataSaved(write);
       if (write.onSaved) savedCallbacks.push(write.onSaved);
     } catch (error) {
+      failures++;
       for (const item of [...pending].reverse()) item.undo();
       pending.shift();
       for (const item of pending) item.undo = item.apply();

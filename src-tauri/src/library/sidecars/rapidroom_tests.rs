@@ -856,6 +856,41 @@ mod lightroom_xmp_import_tests {
         assert_eq!(fs::read(&raw).unwrap(), b"raw bytes");
     }
 
+    /// #1195: the import reads the camera data and then writes the whole file.
+    #[test]
+    fn a_rating_given_while_an_import_reads_the_camera_data_stays() {
+        let _mode = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let (raw, xmp) = (dir.path().join("photo.NEF"), dir.path().join("photo.xmp"));
+        fs::write(&raw, b"raw bytes").unwrap();
+        fs::write(
+            crate::metadata::exif_processing::get_rrexif_path(&raw),
+            r#"{"Make":"Nikon","Model":"Synthetic cached camera"}"#,
+        )
+        .unwrap();
+        fs::write(&xmp, lightroom_xmp(r#"crs:Exposure2012="1.25""#)).unwrap();
+        let mut imported = import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None).unwrap();
+        let sidecar = imported.sidecar_path.clone();
+
+        let guard = lock_sidecar(&sidecar).unwrap();
+        let mut value: Value = serde_json::from_slice(&fs::read(&sidecar).unwrap()).unwrap();
+        value["rating"] = 4.into();
+        value["rating_is_explicit"] = true.into();
+        std::thread::scope(|scope| {
+            let import =
+                scope.spawn(|| hydrate_imported_xmp_exif(&path_str(&raw), &mut imported, None));
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            fs::write(&sidecar, serde_json::to_vec(&value).unwrap()).unwrap();
+            drop(guard);
+            import.join().unwrap().unwrap();
+        });
+        let saved = crate::metadata::sidecar::load_sidecar(&sidecar);
+        assert_eq!(saved.rating, 4);
+        assert_eq!(saved.adjustments["exposure"], 1.0);
+        assert_eq!(saved.exif.unwrap()["Model"], "Synthetic cached camera");
+        assert_eq!(imported.metadata.rating, 4);
+    }
+
     #[test]
     fn metadata_only_import_persists_the_live_draft_without_rewriting_input() {
         let _mode = CardMode::off();
@@ -2674,6 +2709,21 @@ mod photo_stack_virtual_copy_tests {
                 .stack
                 .is_some()
         );
+    }
+
+    #[test]
+    fn a_sidecar_that_can_not_be_written_whole_is_not_left_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("one.jpg.rrdata");
+        fs::write(&sidecar, b"").unwrap();
+        // Opened only for reading, so that every write fails, as on a full disk.
+        let file = fs::File::open(&sidecar).unwrap();
+        assert!(super::fill_or_remove(&sidecar, file, b"{}").is_err());
+        assert!(!sidecar.exists());
+        super::create_sidecar(&sidecar, b"{}").unwrap();
+        let again = super::create_sidecar(&sidecar, b"other").unwrap_err();
+        assert_eq!(again.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&sidecar).unwrap(), b"{}");
     }
 
     #[test]

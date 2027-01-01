@@ -2,7 +2,7 @@
 //! never one that was there before, was added later or was changed since by somebody else.
 //!
 //! RapidRoom's own files (`.rrdata`, `.rrhistory`, `.rrexif`) go with the copy, unless the photo got
-//! other edits since. Its `.xmp` goes only if nobody but RapidRoom wrote to it: `write_xmp` notes each
+//! other edits, or another rating, flag, label, keyword or text since (#1195). Its `.xmp` goes only if nobody but RapidRoom wrote to it: `write_xmp` notes each
 //! of RapidRoom's writes.
 
 use crate::catalog::index::{note_paths_deleted, roots::unavailable_root};
@@ -16,8 +16,10 @@ use crate::library::rapidroom_delete::{DeleteOutcome, is_gone};
 use crate::library::rapidroom_file_ops::{
     find_files_owned_by_photo_in, list_files_in, trash_planned_files,
 };
-use crate::library::sidecars::ensure_online;
+use crate::library::sidecars::{ensure_online, parse_sidecar_name};
 use crate::metadata::rapidroom_sidecar::keep_old_lens_scale;
+use crate::metadata::sidecar::{Meta, load_sidecar_unlocked};
+use crate::metadata::xmp::rapidroom::meta_in_xmp;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -38,6 +40,8 @@ struct Written {
     hash: Option<blake3::Hash>,
     /// Of an `.rrdata`.
     edits: Option<blake3::Hash>,
+    /// Of an `.rrdata`, or what the `.xmp` of a photo says: its first `.rrdata` starts with that.
+    values: Meta,
 }
 
 impl Written {
@@ -47,6 +51,7 @@ impl Written {
             touched: touched(path),
             hash,
             edits: edits(path),
+            values: values(path),
         }
     }
 }
@@ -92,6 +97,47 @@ fn edits(path: &Path) -> Option<blake3::Hash> {
     let adjustments = saved.get("adjustments")?;
     let is_blank = adjustments.is_null() || adjustments.as_object().is_some_and(|a| a.is_empty());
     (!is_blank).then(|| blake3::hash(adjustments.to_string().as_bytes()))
+}
+
+/// What the user gave the photo, without what the app notes by itself.
+fn users_own(mut meta: Meta) -> Meta {
+    let from_ai = std::mem::take(&mut meta.from_ai);
+    meta.keywords.retain(|keyword| !from_ai.contains(keyword));
+    Meta {
+        rating_is_explicit: false,
+        flag_is_explicit: false,
+        cleared: Vec::new(),
+        ..meta
+    }
+}
+
+fn values(path: &Path) -> Meta {
+    if path
+        .extension()
+        .is_some_and(|extension| extension == "rrdata")
+    {
+        return users_own(load_sidecar_unlocked(path).meta);
+    }
+    if has_own_extension(path) || !crate::decode::formats::is_supported_image_file(path) {
+        return Meta::default();
+    }
+    users_own(meta_in_xmp(path))
+}
+
+/// Whether a file that RapidRoom saved since the copy holds nothing of the user's.
+fn is_without_changes(file: &Path, copied: &Copied) -> bool {
+    if edits(file).is_some() {
+        return false;
+    }
+    let now = values(file);
+    let source = file
+        .file_name()
+        .and_then(|name| parse_sidecar_name(name.to_str()?))
+        .map(|(source, _)| file.with_file_name(source));
+    now == Meta::default()
+        || source
+            .and_then(|source| copied.files.get(&source))
+            .is_some_and(|written| now == written.values)
 }
 
 pub(crate) fn note_copy(photo: &Path, outcome: &TransferOutcome) {
@@ -174,7 +220,7 @@ fn has_own_extension(path: &Path) -> bool {
 
 fn is_unchanged(path: &Path, written: &Written) -> bool {
     if has_own_extension(path) {
-        return edits(path) == written.edits;
+        return edits(path) == written.edits && values(path) == written.values;
     }
     is_as_copied(path, written)
 }
@@ -203,7 +249,7 @@ fn plan(paths: &[String]) -> (Vec<PathBuf>, HashSet<String>, Vec<String>) {
             let mut files = copied.files.iter();
             let since = files_since(photo, copied);
             let is_copy = files.all(|(file, written)| is_gone(file) || is_unchanged(file, written))
-                && since.iter().all(|file| edits(file).is_none());
+                && since.iter().all(|file| is_without_changes(file, copied));
             is_copy.then_some(since)
         });
         if let Some(since) = since {
@@ -265,7 +311,7 @@ fn is_folder_untouched(folder: &Path) -> bool {
             None => {
                 entry.file_type().is_file()
                     && has_own_extension(entry.path())
-                    && edits(entry.path()).is_none()
+                    && is_without_changes(entry.path(), copied)
             }
         })
     })
