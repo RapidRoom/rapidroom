@@ -417,6 +417,14 @@
         "fadeOutTo": "Ausblenden bis",
         "colorHint": "Klicken Sie auf eine Farbe im Foto. Umschalt+Klick fügt bis zu 5 Proben hinzu. „Verfeinern“ bestimmt, wie weit die Auswahl reicht.",
         "removeSample": "Probe {{number}} entfernen"
+      },
+      "favorites": {
+        "add": "Zu Favoriten hinzufügen",
+        "customize": "Favoriten anpassen",
+        "readyList": "Die sechs Lichtregler hinzufügen",
+        "remove": "Aus Favoriten entfernen",
+        "switchedOff": "In „{{section}}“ ausgeschaltet",
+        "title": "Favoriten"
       }
     },
     "metadata": {

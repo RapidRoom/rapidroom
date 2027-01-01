@@ -394,6 +394,14 @@
         "fadeOutTo": "渐出终点",
         "colorHint": "点击照片中的颜色。按住 Shift 点击最多可添加 5 个取样点。“调整范围”决定选区延伸多远。",
         "removeSample": "移除取样点 {{number}}"
+      },
+      "favorites": {
+        "add": "添加到收藏夹",
+        "customize": "自定义收藏夹",
+        "readyList": "添加六个光线滑块",
+        "remove": "从收藏夹中移除",
+        "switchedOff": "已在“{{section}}”中关闭",
+        "title": "收藏夹"
       }
     },
     "metadata": {

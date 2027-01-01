@@ -394,6 +394,14 @@
         "fadeOutTo": "漸出終點",
         "colorHint": "點擊照片中的顏色。按住 Shift 點擊最多可新增 5 個取樣點。「調整範圍」決定選取範圍延伸多遠。",
         "removeSample": "移除取樣點 {{number}}"
+      },
+      "favorites": {
+        "add": "加入我的最愛",
+        "customize": "自訂我的最愛",
+        "readyList": "加入六個光線滑桿",
+        "remove": "從我的最愛移除",
+        "switchedOff": "已在「{{section}}」中關閉",
+        "title": "我的最愛"
       }
     },
     "metadata": {
