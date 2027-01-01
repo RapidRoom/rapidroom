@@ -217,13 +217,20 @@ pub(super) mod tests {
             unique_image_id: None,
             rating: None,
         };
-        write_dng(&path, raw, &metadata, compression).unwrap();
+        write_dng(&path, raw, &metadata, compression, None).unwrap();
         std::fs::read(path).unwrap()
     }
 
     /// The camera's file: noisy sensor data and its own JPEG.
     pub(in crate::ai) fn original(orientation: u16) -> Vec<u8> {
-        let dng = dng(&mosaic(0.02), orientation, DngCompression::Uncompressed);
+        original_in_light([1.0; 3], orientation)
+    }
+
+    /// The same under a light that the camera's white balance has to take out with these gains.
+    pub(in crate::ai) fn original_in_light([r, g, b]: [f32; 3], orientation: u16) -> Vec<u8> {
+        let mut raw = mosaic(0.02);
+        raw.wb_coeffs = [r, g, b, f32::NAN];
+        let dng = dng(&raw, orientation, DngCompression::Uncompressed);
         let upright = apply_orientation(camera_jpeg(), Orientation::from_u16(orientation).unwrap());
         append_preview(&dng, upright).unwrap()
     }
@@ -402,7 +409,7 @@ pub(super) mod tests {
             let metadata = decoder.raw_metadata(&source, &params).unwrap();
             let dir = tempfile::tempdir().unwrap();
             let out = dir.path().join("sensor.dng");
-            write_dng(&out, &raw, &metadata, DngCompression::Uncompressed).unwrap();
+            write_dng(&out, &raw, &metadata, DngCompression::Uncompressed, None).unwrap();
             let copy = with_camera_preview(std::fs::read(out).unwrap(), &bytes);
             println!("{}", path.display());
             match (read_camera_match(&bytes), read_camera_match(&copy)) {

@@ -486,11 +486,11 @@ async fn models_with_download(
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Area {
-    pub(super) x: usize,
-    pub(super) y: usize,
-    pub(super) w: usize,
-    pub(super) h: usize,
+pub(crate) struct Area {
+    pub(crate) x: usize,
+    pub(crate) y: usize,
+    pub(crate) w: usize,
+    pub(crate) h: usize,
 }
 pub(super) fn area(raw: &RawImage) -> Result<Area> {
     ensure!(
@@ -849,19 +849,22 @@ pub(super) fn cache_hit(dir: &Path, key: &str) -> Option<PathBuf> {
     let bytes = fs::read(&path).ok()?;
     (blake3::hash(&bytes).to_hex().as_str() == record.hash).then_some(path)
 }
-/// Best and Fast write `Uncompressed`; their DNGs must stay byte-identical.
+/// Best and Fast write `Uncompressed`; their DNGs must stay byte-identical, except for the `note`
+/// of `baseline_exposure::note_for_copy`.
 pub(crate) fn write_dng(
     path: &Path,
     raw: &RawImage,
     metadata: &rawler::decoders::RawMetadata,
     compression: rawler::dng::DngCompression,
+    note: Option<Vec<u8>>,
 ) -> Result<()> {
     use rawler::{
         dng::{
             CompressionParams, CropMode, DNG_VERSION_V1_4, DngPhotometricConversion,
             writer::DngWriter,
         },
-        tags::{ExifTag, TiffCommonTag},
+        formats::tiff::Value,
+        tags::{DngTag, ExifTag, TiffCommonTag},
     };
     let mut file = fs::File::create(path)?;
     // rawler writes Float32 samples individually; buffer those tiny writes.
@@ -902,6 +905,11 @@ pub(crate) fn write_dng(
             .unwrap_or_else(|| orientation_tag(raw.orientation)),
     );
     writer.exif_ifd_mut().remove_tag(ExifTag::MakerNotes);
+    if let Some(note) = note {
+        writer
+            .root_ifd_mut()
+            .add_tag(DngTag::DNGPrivateData, Value::Byte(note));
+    }
     writer.close()?;
     buffered.flush()?;
     drop(buffered);
@@ -983,6 +991,54 @@ fn cached_sensor_at(
     let a = area(&raw)?;
     let matrix = colour_matrix(&raw)?;
     let identity = serde_json::json!({"pipeline":PIPELINE,"providers":models.iter().map(|m|m.profile.as_str()).collect::<Vec<_>>(),"cpu_threads":cpu_threads(),"source":blake3::hash(bytes).to_hex().as_str(),"model":if fast {FAST.sha256} else {BEST.sha256},"sharpen":sharpen.then_some(SHARPEN.sha256),"shape":[raw.width,raw.height,a.x,a.y,a.w,a.h],"matrix":matrix.as_slice(),"black":black_levels(&raw.blacklevel),"white":raw.whitelevel.0});
+    let compression = rawler::dng::DngCompression::Uncompressed;
+    cached_copy(bytes, root, identity, &metadata, compression, job, || {
+        let iso = metadata
+            .exif
+            .iso_speed
+            .or(metadata.exif.iso_speed_ratings.map(u32::from))
+            .ok_or_else(|| anyhow!("RAW has no ISO metadata for TreeNet conditioning."))?;
+        ensure!(iso > 0, "RAW ISO must be positive");
+        ensure!(
+            models.len() == if sharpen { 2 } else { 1 },
+            "Incomplete TreeNet model chain"
+        );
+        job.progress("Preparing linear RAW model input…");
+        let mosaic = normalized_mosaic(&raw, a, &matrix, job)?;
+        let mut rgb = model_input(&malvar(&mosaic, a.w, a.h, job)?);
+        drop(mosaic);
+        for (i, model) in models.iter().enumerate() {
+            rgb = infer(
+                &rgb,
+                a.w,
+                a.h,
+                iso,
+                &model.session,
+                if i == 0 { "Denoising" } else { "Sharpening" },
+                job,
+            )
+            .map_err(|e| model.engine_error(e))?;
+        }
+        restore_sensor(&mut raw, a, &matrix, rgb, job)?;
+        Ok(raw)
+    })
+}
+
+/// The DNG of a raw denoised with these settings (`identity`), from the cache or made by `denoise`.
+pub(super) fn cached_copy(
+    source: &[u8],
+    root: &Path,
+    mut identity: serde_json::Value,
+    metadata: &rawler::decoders::RawMetadata,
+    compression: rawler::dng::DngCompression,
+    job: &DenoiseJob,
+    denoise: impl FnOnce() -> Result<RawImage>,
+) -> Result<PathBuf> {
+    let note = crate::decode::baseline_exposure::note_of(source);
+    // Copies cached before #1189 lack the note and would come out darker.
+    if let Some(note) = &note {
+        identity["note"] = String::from_utf8_lossy(note).into();
+    }
     let key = blake3::hash(&serde_json::to_vec(&identity)?)
         .to_hex()
         .to_string();
@@ -996,42 +1052,12 @@ fn cached_sensor_at(
     if cached.exists() {
         fs::remove_dir_all(&cached)?;
     }
-    let iso = metadata
-        .exif
-        .iso_speed
-        .or(metadata.exif.iso_speed_ratings.map(u32::from))
-        .ok_or_else(|| anyhow!("RAW has no ISO metadata for TreeNet conditioning."))?;
-    ensure!(iso > 0, "RAW ISO must be positive");
-    ensure!(
-        models.len() == if sharpen { 2 } else { 1 },
-        "Incomplete TreeNet model chain"
-    );
-    job.progress("Preparing linear RAW model input…");
-    let mosaic = normalized_mosaic(&raw, a, &matrix, job)?;
-    let mut rgb = model_input(&malvar(&mosaic, a.w, a.h, job)?);
-    drop(mosaic);
-    for (i, model) in models.iter().enumerate() {
-        rgb = infer(
-            &rgb,
-            a.w,
-            a.h,
-            iso,
-            &model.session,
-            if i == 0 { "Denoising" } else { "Sharpening" },
-            job,
-        )
-        .map_err(|e| model.engine_error(e))?;
-    }
-    restore_sensor(&mut raw, a, &matrix, rgb, job)?;
+    let raw = denoise()?;
     job.check().map_err(anyhow::Error::msg)?;
-    let staging = tempfile::Builder::new().prefix(".tree-").tempdir_in(root)?;
+    let staging = tempfile::Builder::new().prefix(".copy-").tempdir_in(root)?;
     let path = staging.path().join("sensor.dng");
-    write_dng(
-        &path,
-        &raw,
-        &metadata,
-        rawler::dng::DngCompression::Uncompressed,
-    )?;
+    write_dng(&path, &raw, metadata, compression, note)?;
+    drop(raw);
     job.check().map_err(anyhow::Error::msg)?;
     let record = CacheRecord {
         key: key.clone(),
@@ -1042,13 +1068,10 @@ fn cached_sensor_at(
         serde_json::to_vec(&record)?,
     )?;
     job.check().map_err(anyhow::Error::msg)?;
-    match fs::rename(staging.path(), &cached) {
-        Ok(()) => {}
-        Err(e) => {
-            if cache_hit(&cached, &key).is_none() {
-                return Err(e.into());
-            }
-        }
+    if let Err(e) = fs::rename(staging.path(), &cached)
+        && cache_hit(&cached, &key).is_none()
+    {
+        return Err(e.into());
     }
     evict(root, &cached);
     Ok(cached.join("sensor.dng"))
@@ -1352,6 +1375,7 @@ mod tests {
             &raw,
             &metadata,
             rawler::dng::DngCompression::Uncompressed,
+            None,
         )
         .unwrap();
         let bytes = fs::read(path).unwrap();

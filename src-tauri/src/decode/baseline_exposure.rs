@@ -140,9 +140,35 @@ fn highlight_preservation(format: FormatHint, file_bytes: &[u8]) -> f32 {
         FormatHint::PEF => tiff_makernote(file_bytes).map(|makernote| pentax(&makernote)),
         FormatHint::ORF => olympus_camera_settings(file_bytes).map(|settings| olympus(&settings)),
         FormatHint::RAF => fuji_makernote(file_bytes).map(|makernote| fuji(&makernote)),
+        FormatHint::DNG => own_note(file_bytes),
         _ => None,
     }
     .unwrap_or(0.0)
+}
+
+const OWN_NOTE: &str = "RapidRoom\0highlight preservation ";
+
+/// What a DNG made from a raw has to remember of its maker notes, which it can't keep (#1186).
+pub fn note_for_copy(exposure: RawExposure) -> Option<Vec<u8>> {
+    let value = exposure.highlight_preservation;
+    (value != 0.0).then(|| format!("{OWN_NOTE}{value}").into_bytes())
+}
+
+/// The note for a copy of this raw.
+pub fn note_of(source: &[u8]) -> Option<Vec<u8>> {
+    note_for_copy(crate::decode::raw_processing::read_as_shot(source)?.exposure)
+}
+
+fn own_note(file_bytes: &[u8]) -> Option<f32> {
+    let root = IFD::new_root(&mut Cursor::new(file_bytes), 0).ok()?;
+    let (Value::Byte(note) | Value::Undefined(note)) =
+        &root.get_entry(DngTag::DNGPrivateData)?.value
+    else {
+        return None;
+    };
+    let note = std::str::from_utf8(note).ok()?;
+    let value: f32 = note.strip_prefix(OWN_NOTE)?.parse().ok()?;
+    value.is_finite().then_some(value)
 }
 
 fn exif_with_makernote(cursor: &mut Cursor<&[u8]>, tiff_offset: u32) -> Option<IFD> {
