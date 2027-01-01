@@ -87,6 +87,19 @@ function lastPreviewArgs() {
 }
 
 describe('RenameFileModal', () => {
+  it('leaves Enter on a button to that button', async () => {
+    const { onSave } = await mount();
+    const enterOn = async (element: Element) => {
+      const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      await act(async () => void element.dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    expect(await enterOn(button('modals.renameFile.cancel'))).toBe(false);
+    expect(onSave).not.toHaveBeenCalled();
+    await enterOn(container.querySelector('[data-testid="rename-template"]')!);
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
   it('shows old → new for every file, sidecars included, and saves', async () => {
     const { onSave, onClose } = await mount();
     expect(rows().map((row) => row.textContent)).toEqual([
