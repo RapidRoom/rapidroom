@@ -8,6 +8,7 @@ import { toast } from 'react-toastify';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
+import { useUIStore } from '../store/useUIStore';
 import { Invokes } from '../types/invokes';
 import { type SelectedImage } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
@@ -19,6 +20,14 @@ export function notifyEmbeddedPreview(loadImageResult: { is_embedded_preview?: b
   if (loadImageResult?.is_embedded_preview) {
     toast.warning(i18n.t('editor.toasts.embeddedPreview'), { toastId: 'embedded-preview' });
   }
+}
+
+/** A photo that can't be opened leaves the Library on the screen, so its shortcuts have to work too. */
+function closeFailedPhoto(isMoved: boolean) {
+  useEditorStore.getState().setEditor({ selectedImage: null });
+  // A rename opens the photo again under its new name, in the same view.
+  const { activeView, setUI } = useUIStore.getState();
+  if (!isMoved && activeView === 'editor') setUI({ activeView: 'library' });
 }
 
 interface LoadedMetadata {
@@ -101,7 +110,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           if (isEffectActive) {
             console.error('Failed to load metadata early:', err);
             if (!isMoved) toast.error(`Failed to load image: ${err}`);
-            setEditor({ selectedImage: null });
+            closeFailedPhoto(isMoved);
             setLibrary({ isViewLoading: false });
           }
           return null;
@@ -147,7 +156,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           if (isEffectActive) {
             console.error('Failed to load image:', err);
             if (!isMoved) toast.error(`Failed to load image: ${err}`);
-            setEditor({ selectedImage: null });
+            closeFailedPhoto(isMoved);
           }
         } finally {
           if (isEffectActive) {

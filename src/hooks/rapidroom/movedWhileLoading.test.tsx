@@ -52,6 +52,7 @@ it.each(['before', 'after'])(
   'is quiet about a photo that the app moved, when the load fails %s the move ends',
   async (when) => {
     const path = `/photos/${when}.ARW`;
+    useUIStore.setState({ activeView: 'editor' });
     await load(path);
     let moved!: (result: { moved: Record<string, string> }) => void;
     const move = trackPhotoMove(new Promise<{ moved: Record<string, string> }>((resolve) => (moved = resolve)));
@@ -63,6 +64,8 @@ it.each(['before', 'after'])(
     await settle();
     expect(toast.error).not.toHaveBeenCalled();
     expect(useEditorStore.getState().selectedImage).toBeNull();
+    // The rename opens it again in the view that it was in.
+    expect(useUIStore.getState().activeView).toBe('editor');
   },
 );
 
@@ -93,9 +96,19 @@ it('is quiet about a photo whose load fails while an undo swaps its name with an
   expect(useEditorStore.getState().selectedImage?.path).toBe(b);
 });
 
-it('still shows a real load error', async () => {
+it('still shows a real load error, and goes back to the Library', async () => {
+  useUIStore.setState({ activeView: 'editor' });
   await load('/photos/broken.ARW');
   await act(async () => fail('Unsupported file'));
   await settle();
   expect(toast.error).toHaveBeenCalledWith('Failed to load image: Unsupported file');
+  expect(useUIStore.getState().activeView).toBe('library');
+});
+
+it('goes back to the Library when the edits can not be read', async () => {
+  useUIStore.setState({ activeView: 'editor' });
+  mockCommand(Invokes.LoadMetadata, () => Promise.reject('Input/output error'));
+  await load('/photos/unreadable.ARW');
+  expect(useEditorStore.getState().selectedImage).toBeNull();
+  expect(useUIStore.getState().activeView).toBe('library');
 });
