@@ -15,6 +15,8 @@ use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, Row};
 use serde::Serialize;
 
+use crate::catalog::keywords::spellings;
+
 const REQUIRED_TABLES: [&str; 4] = [
     "AgLibraryRootFolder",
     "AgLibraryFolder",
@@ -253,21 +255,26 @@ impl ResolvedRoots {
     /// The local path of a catalog file, or `None` when its root is unknown or a
     /// path segment isn't a plain file or folder name.
     pub fn file_path(&self, location: &ImageLocation) -> Option<PathBuf> {
-        let mut path = self.0.get(&location.root_folder)?.local_path.clone();
-        for segment in location
+        let root = &self.0.get(&location.root_folder)?.local_path;
+        let mut names: Vec<&str> = location
             .path_from_root
             .split('/')
             .filter(|segment| !segment.is_empty())
-        {
-            if !is_plain_name(segment) {
-                return None;
-            }
-            path.push(segment);
-        }
-        if !is_plain_name(&location.file_name) {
+            .collect();
+        names.push(&location.file_name);
+        if !names.iter().all(|name| is_plain_name(name)) {
             return None;
         }
-        path.push(&location.file_name);
+        let names = names.join("/");
+        let join = |names: &str| root.join(names.split('/').collect::<PathBuf>());
+        let path = join(&names);
+        // A Mac can write the accents of the same name in another way than the catalog.
+        if !names.is_ascii() && !path.is_file() {
+            let mut others = spellings(&names).into_iter().map(|names| join(&names));
+            if let Some(found) = others.find(|path| path.is_file()) {
+                return Some(found);
+            }
+        }
         Some(path)
     }
 }
@@ -591,6 +598,29 @@ mod tests {
         assert_eq!(roots.file_path(&location(1, "../../etc/", "passwd")), None);
         assert_eq!(roots.file_path(&location(1, "2019/", "..")), None);
         assert_eq!(roots.file_path(&location(2, "2019/", "IMG_0003.CR2")), None);
+    }
+
+    #[test]
+    fn finds_a_photo_whose_accents_are_written_the_mac_way() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("Cafe\u{301}");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("E\u{301}te\u{301}.ARW"), "raw").unwrap();
+        let roots = ResolvedRoots(HashMap::from([(
+            1,
+            ResolvedRoot {
+                catalog_path: "/Volumes/Photos/".into(),
+                local_path: dir.path().to_path_buf(),
+                resolution: RootResolution::Mapped,
+                found: true,
+            },
+        )]));
+        let found = roots.file_path(&ImageLocation {
+            root_folder: 1,
+            path_from_root: "Caf\u{e9}/".into(),
+            file_name: "\u{c9}t\u{e9}.ARW".into(),
+        });
+        assert!(found.unwrap().is_file());
     }
 
     #[cfg(unix)]

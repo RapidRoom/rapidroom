@@ -1,0 +1,12 @@
+{
+  "id": "indexed-photos-by-name",
+  "title": "Large folders: camera data is read for the asked photos only",
+  "category": "performance",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Requests for stored camera data and sort values look the photos up by name in the library index instead of reading every row of the folder. In a folder with 50,000 photos one request takes under 1 ms instead of 65 ms (database part, made-up index), and reading the camera data of the whole folder 0.1 s instead of 13 s."
+}

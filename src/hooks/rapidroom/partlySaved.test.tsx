@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { toast } from 'react-toastify';
 import { rateMedia } from '../../components/video/mediaPool/poolMetadata';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import { listWork } from '../../test/listWork';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
 import { ImageFlag, type ImageFile } from '../../types/library';
@@ -111,4 +112,20 @@ it('keeps keywords, duplicate decisions and media pool stars of the photos that 
   await settle();
   expect(ratings()).toEqual([5, 2, 5]);
   expect(toast.error).toHaveBeenLastCalledWith(MESSAGE);
+});
+
+it('goes through a large selection a few times when half of it could not be saved', async () => {
+  const count = 2000;
+  const paths = Array.from({ length: count }, (_, i) => `/photos/DSC${i}.ARW`);
+  const failed = paths.slice(count / 2);
+  useLibraryStore.setState({ imageList: paths.map((path) => ({ path, flag: null }) as ImageFile), imageRatings: {} });
+  mockCommand(Invokes.SetRatingForPaths, () => failed.map((path) => ({ path, reason: 'share is gone' })));
+  const work = await listWork(async () => {
+    actions.handleRate(4, paths);
+    await settle();
+  });
+  expect(work).toBeLessThan(count * 150);
+  invoke.mockClear();
+  await act(() => undoLibraryChange());
+  expect(calls(Invokes.SetRatingForPaths).flatMap((args) => args!.paths)).toEqual(paths.slice(0, count / 2));
 });

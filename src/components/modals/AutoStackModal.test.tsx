@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
+import { listWork } from '../../test/listWork';
 import { invoke, mockCommand } from '../../test/tauriMock';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { Invokes } from '../../types/invokes';
@@ -66,4 +67,33 @@ it('previews only local original image files', async () => {
     paths: ['/photos/a.raw', '/photos/a.jpg'],
     seconds: 1,
   });
+});
+
+it('looks up a large selection once after stacking other photos', async () => {
+  const count = 2000;
+  const photos = (folder: string) => Array.from({ length: count }, (_, i) => `/${folder}/DSC${i}.ARW`);
+  const grouped = photos('bursts');
+  const groups = Array.from({ length: count / 2 }, (_, i) => grouped.slice(i * 2, i * 2 + 2));
+  mockCommand(Invokes.PreviewPhotoStacks, () => groups);
+  mockCommand(Invokes.ApplyPhotoStacks, () => []);
+  const selection = photos('single');
+  useLibraryStore.setState({
+    stackPreviewOpen: true,
+    imageList: [...grouped, ...selection].map((path) => image(path)),
+    multiSelectedPaths: selection,
+    libraryActivePath: selection[0],
+  });
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => root?.render(<AutoStackModal />));
+  const click = (label: string) =>
+    act(async () =>
+      Array.from(container!.querySelectorAll('button'))
+        .find((button) => button.textContent === label)!
+        .click(),
+    );
+  await click('stacks.preview');
+  expect(await listWork(() => click('stacks.apply'))).toBeLessThan(count * 150);
+  expect(useLibraryStore.getState().multiSelectedPaths).toEqual([]);
 });

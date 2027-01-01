@@ -1,0 +1,12 @@
+{
+  "id": "right-click-large-selection",
+  "title": "Right-click no longer freezes with thousands of photos selected",
+  "category": "performance",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The menu goes through the library once instead of once per selected photo. With 2,000 photos selected it took 1 second to open, with 10,000 30 seconds; now it is under 0.1 seconds. The menu entries stay the same."
+}
