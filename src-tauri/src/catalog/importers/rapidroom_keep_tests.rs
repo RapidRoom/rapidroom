@@ -660,3 +660,15 @@ fn a_virtual_copy_deleted_here_stays_deleted() {
         crate::catalog::TEST_DATA_DIR.set(None);
     });
 }
+
+#[test]
+fn a_cancelled_import_leaves_its_folder_to_the_next_one() {
+    let _catalog = crate::catalog::index::rapidroom_tests::catalog_guard();
+    let library = Library::new(SourceApp::Lightroom);
+    crate::catalog::TEST_DATA_DIR.set(Some(library.dir.path().join("data")));
+    let first = cancelled_after(&library, 0);
+    assert!(first.cancelled);
+    assert_eq!(first.folders.len(), 1);
+    assert_eq!(cancelled_after(&library, 0).folders, first.folders);
+    crate::catalog::TEST_DATA_DIR.set(None);
+}

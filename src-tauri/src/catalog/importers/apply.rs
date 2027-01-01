@@ -1463,6 +1463,9 @@ pub(super) fn import_source(
     }
 
     if report.cancelled {
+        // The window adds no folders after a cancelled import, so the next one must name them again.
+        next.roots
+            .retain(|_, root| !report.folders.contains(&root.path));
         next.collections = base.collections;
         if app == SourceApp::Lightroom {
             lrbridge::record_lightroom_state(path, &lightroom_photos(&done, &paths))?;
