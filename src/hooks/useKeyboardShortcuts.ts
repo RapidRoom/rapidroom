@@ -97,9 +97,10 @@ export const NON_TEXT_INPUT_TYPES = new Set([
 
 let fullscreenChange: Promise<void> = Promise.resolve();
 
-// What switches or steps through states would end up anywhere while its key is held.
+// What switches or steps through states would end up anywhere while its key is held. The same stars or colour
+// label again take them away, and with auto-advance a held star key would rate one photo after the other.
 const isOnePerPress = (action: string) =>
-  /^(toggle|cycle|keyword_set)_/.test(action) ||
+  /^(toggle|cycle|keyword_set|rate|color_label)_/.test(action) ||
   ['show_original', 'select_all', 'add_to_target_album'].includes(action) ||
   isFavoritePresetAction(action);
 

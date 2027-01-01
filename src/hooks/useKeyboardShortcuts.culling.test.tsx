@@ -175,6 +175,18 @@ it('a held key switches once, and a held arrow goes on (#1216)', async () => {
   const commands = vi.mocked(invoke).mock.calls.map(([command]) => command);
   expect(commands.filter((command) => command.endsWith('_keywords_for_paths'))).toEqual(['add_keywords_for_paths']);
 
+  // The same stars or label again take them away.
+  await hold('Digit4', '4');
+  expect(rated()).toEqual({ [B]: 4 });
+  await hold('Digit1', '!', { shiftKey: true });
+  expect(changed((image) => image.label === 'red')).toEqual([B]);
+  // Two quick presses are two.
+  await press('Digit1', '!', { shiftKey: true });
+  await press('Digit1', '!', { shiftKey: true });
+  expect(changed((image) => image.label === 'red')).toEqual([B]);
+  await press('Digit1', '!', { shiftKey: true });
+  expect(changed((image) => image.label === 'red')).toEqual([]);
+
   useUIStore.setState({ lightsOutMode: 'off' });
   await press('KeyL', 'l');
   const once = useUIStore.getState().lightsOutMode;
@@ -184,6 +196,13 @@ it('a held key switches once, and a held arrow goes on (#1216)', async () => {
 
   await hold('ArrowRight', 'ArrowRight');
   expect(marked()).toEqual([A]);
+});
+
+it('a held star key rates one photo and goes on by one with auto-advance (#1216)', async () => {
+  await show([A, B, C], A, { autoAdvanceOnRate: true });
+  await hold('Digit3', '3');
+  expect(rated()).toEqual({ [A]: 3 });
+  expect(marked()).toEqual([B]);
 });
 
 it('rates the whole selection in the grid and in the culling results', async () => {
