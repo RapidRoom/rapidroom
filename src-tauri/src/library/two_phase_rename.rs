@@ -203,6 +203,34 @@ fn entry_identity(meta: &fs::Metadata) -> io::Result<EntryIdentity> {
     })
 }
 
+/// Whether `now` can be the entry that the journal knows as `then`. A drive or share that was
+/// connected again has another device number, and some number their files anew: there the numbers
+/// tell nothing, and the caller's other checks (place, size and time) decide.
+#[cfg(unix)]
+fn can_be_same_entry(path: &Path, now: &EntryIdentity, then: &EntryIdentity) -> bool {
+    use crate::library::linux_mounts::{read_mount_table, resolve_existing};
+    now == then
+        || now.device != then.device
+        || !keeps_file_numbers(&read_mount_table(), &resolve_existing(parent(path)))
+}
+
+#[cfg(not(unix))]
+fn can_be_same_entry(_: &Path, now: &EntryIdentity, then: &EntryIdentity) -> bool {
+    now == then
+}
+
+/// FAT and exFAT have no file numbers, so Linux makes them up each time it looks at a file again.
+/// Many shares and FUSE drives do the same.
+#[cfg(unix)]
+fn keeps_file_numbers(mounts: &[crate::library::linux_mounts::MountEntry], path: &Path) -> bool {
+    use crate::library::linux_mounts::{find_mount_for, is_remote_mount_entry};
+    find_mount_for(mounts, path).is_none_or(|mount| {
+        !is_remote_mount_entry(mount)
+            && !mount.fs_type.starts_with("fuse")
+            && !matches!(mount.fs_type.as_str(), "vfat" | "msdos" | "exfat")
+    })
+}
+
 pub(crate) fn system_time_parts(time: std::time::SystemTime) -> (i64, u32) {
     match time.duration_since(std::time::UNIX_EPOCH) {
         Ok(elapsed) => (elapsed.as_secs() as i64, elapsed.subsec_nanos()),
@@ -299,7 +327,11 @@ struct RenameIntent {
 }
 
 fn require_identity(path: &Path, expected: Option<&FileStamp>) -> io::Result<()> {
-    if Some(&file_stamp(path)?) == expected {
+    let now = file_stamp(path)?;
+    if expected.is_some_and(|then| {
+        (now.size, now.modified) == (then.size, then.modified)
+            && can_be_same_entry(path, &now.identity, &then.identity)
+    }) {
         Ok(())
     } else {
         Err(io::Error::other(format!(
@@ -310,7 +342,10 @@ fn require_identity(path: &Path, expected: Option<&FileStamp>) -> io::Result<()>
 }
 
 fn require_directory(path: &Path, expected: &DirectoryStamp) -> io::Result<()> {
-    if &directory_stamp(path)? == expected {
+    let now = directory_stamp(path)?;
+    if now.canonical == expected.canonical
+        && can_be_same_entry(&now.canonical, &now.identity, &expected.identity)
+    {
         Ok(())
     } else {
         Err(io::Error::other(format!(
@@ -1360,6 +1395,76 @@ mod tests {
         fs::rename(&offline, &photos).unwrap();
         assert_eq!(recover_from_intent(&intent).unwrap(), 1);
         assert_eq!(listing(&photos), vec![("a.jpg".into(), "a.jpg".into())]);
+    }
+
+    /// Changes the device number of all files and folders in the journal, as when the drive was
+    /// taken out and connected again after the crash.
+    #[cfg(unix)]
+    fn note_another_device(intent: &Path) {
+        let mut journal = read_intent(intent).unwrap().unwrap();
+        let files = journal.steps.iter_mut().filter_map(|s| s.stamp.as_mut());
+        files.for_each(|stamp| stamp.identity.device += 1);
+        let folders = journal.directories.values_mut();
+        folders.for_each(|stamp| stamp.identity.device += 1);
+        write_intent(intent, &journal).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_rename_is_recovered_after_its_drive_was_connected_again() {
+        for crash_at in 0..4 {
+            let dir = tempfile::tempdir().unwrap();
+            let photos = dir.path().join("photos");
+            fs::create_dir(&photos).unwrap();
+            let intent = dir.path().join("rename_intent.json");
+            let moves = ["a.jpg", "b.jpg"]
+                .map(|name| FileMove::new(write(&photos, name), photos.join(format!("x-{name}"))));
+            let original = listing(&photos);
+            let _ = std::panic::catch_unwind(|| {
+                let mut renamer = CrashingRenamer::crash_at(crash_at);
+                execute_with_renamer_and_journal(&moves, &mut renamer, &intent)
+            });
+            note_another_device(&intent);
+
+            recover_from_intent(&intent).unwrap();
+            assert_eq!(listing(&photos), original, "crash_at={crash_at}");
+            assert!(!intent.exists());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn another_photo_on_a_drive_that_was_connected_again_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = dir.path().join("photos");
+        fs::create_dir(&photos).unwrap();
+        let intent = dir.path().join("rename_intent.json");
+        let moves = [FileMove::new(write(&photos, "a.jpg"), photos.join("x.jpg"))];
+        let _ = std::panic::catch_unwind(|| {
+            execute_with_renamer_and_journal(&moves, &mut CrashingRenamer::crash_at(1), &intent)
+        });
+        note_another_device(&intent);
+        let staged = photos.join(&listing(&photos)[0].0);
+        fs::write(&staged, b"another photo").unwrap();
+
+        assert!(recover_from_intent(&intent).is_err());
+        assert!(staged.exists() && intent.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_numbers_count_only_where_they_stay_the_same() {
+        let mounts = crate::library::linux_mounts::parse_mountinfo(
+            "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n\
+             2 1 8:17 / /media/usb rw - exfat /dev/sdb1 rw\n\
+             3 1 8:33 / /media/stick rw - vfat /dev/sdc1 rw\n\
+             4 1 0:50 / /mnt/nas rw - cifs //nas/photos rw\n\
+             5 1 0:51 / /run/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw\n",
+        );
+        assert!(keeps_file_numbers(&mounts, Path::new("/home/photos")));
+        for folder in ["/media/usb/a", "/media/stick", "/mnt/nas/a", "/run/gvfs/a"] {
+            assert!(!keeps_file_numbers(&mounts, Path::new(folder)), "{folder}");
+        }
     }
 
     #[test]
