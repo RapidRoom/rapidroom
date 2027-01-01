@@ -514,8 +514,14 @@ fn strong_colors_moves_only_strong_colours_and_keeps_their_hue() {
         [240, 130, 20],
     ];
     const RAMP: u32 = 128;
-    // Below the colours a ramp from grey to a full red.
-    let image = image::Rgb32FImage::from_fn(RAMP, 32, |x, y| {
+    const HEIGHT: u32 = 48;
+    // Below the colours a ramp from grey to a full red, then one from dark to bright in the bluest
+    // colour there is, as Saturation leaves LED light.
+    let image = image::Rgb32FImage::from_fn(RAMP, HEIGHT, |x, y| {
+        if y >= 32 {
+            let blue = 0.2 + 0.8 * x as f32 / (RAMP - 1) as f32;
+            return image::Rgb([0.0, 0.0, srgb_encode(blue)]);
+        }
         let srgb = if y < 16 {
             COLOURS[(x as usize * COLOURS.len()) / RAMP as usize].map(f32::from)
         } else {
@@ -536,7 +542,7 @@ fn strong_colors_moves_only_strong_colours_and_keeps_their_hue() {
         let source = RenderSource::new(&image, 1, &json, SourceTransform::default());
         let weights: Vec<_> = masked
             .iter()
-            .map(|&(_, weight)| image::GrayImage::from_pixel(RAMP, 32, image::Luma([weight])))
+            .map(|&(_, weight)| image::GrayImage::from_pixel(RAMP, HEIGHT, image::Luma([weight])))
             .collect();
         process_and_get_dynamic_image_inner(
             &context,
@@ -613,6 +619,16 @@ fn strong_colors_moves_only_strong_colours_and_keeps_their_hue() {
     assert!(
         ramp.windows(2).all(|pair| pair[1] > pair[0] - 0.0005),
         "{ramp:?}"
+    );
+    // The bluest blue gets calmer at every brightness, without a line where the effect sets in.
+    let slightly = render(-25, None);
+    let blue: Vec<f32> = (0..RAMP)
+        .map(|x| lch(&slightly, x, 40).1 / lch(&plain, x, 40).1)
+        .collect();
+    assert!(blue.iter().all(|kept| *kept < 0.99), "{blue:?}");
+    assert!(
+        blue.windows(2).all(|pair| (pair[1] - pair[0]).abs() < 0.01),
+        "{blue:?}"
     );
 
     let difference = |a: &image::Rgb32FImage, b: &image::Rgb32FImage| {
