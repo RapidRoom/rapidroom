@@ -3,7 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ReactCrop from 'react-image-crop';
-import css from './cropMask.css?raw';
 import { CropMaskCover, CropMaskSlider } from './CropMask';
 import { cropMaskMenu } from '../../utils/rapidroom/cropMaskMenu';
 import { useSettingsStore } from '../../store/useSettingsStore';
@@ -86,8 +85,7 @@ it('offers the steps of Lightroom in the menu of the photo', async () => {
   expect(menu()[4].icon).toBeDefined();
 });
 
-it('names the element the crop library draws its cover with', async () => {
-  const selector = /^(\S+ > rect) \{/m.exec(css)![1];
+it('meets the one black area the crop library draws (cropMask.css names it)', async () => {
   await act(async () =>
     root.render(
       <ReactCrop crop={{ unit: '%', x: 10, y: 10, width: 50, height: 50 }} onChange={() => {}}>
@@ -95,6 +93,8 @@ it('names the element the crop library draws its cover with', async () => {
       </ReactCrop>,
     ),
   );
-  expect(node.querySelectorAll(selector)).toHaveLength(1);
-  expect(node.querySelector(selector)!.getAttribute('fill')).toBe('black');
+  const areas = node.querySelectorAll('.ReactCrop__crop-mask > rect');
+  expect(areas).toHaveLength(1);
+  expect(areas[0].getAttribute('fill')).toBe('black');
+  expect(areas[0].getAttribute('fill-opacity')).toBe('0.5');
 });
