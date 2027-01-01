@@ -133,8 +133,10 @@ it('offers every simple slider the sections of a mask have', async () => {
   const needsChoice = /^(hsl|colorGrading|parametricCurve|motionBlur)/;
   for (const name of ['basic', 'curves', 'color', 'details', 'effects']) {
     await render(section(name));
-    const keys = [...node.querySelectorAll<HTMLElement>('[data-slider-row]')].map((item) => item.dataset.sliderKey!);
-    expect(keys.filter((key) => !known.has(key) && !needsChoice.test(key))).toEqual([]);
+    const keys = [...node.querySelectorAll<HTMLElement>('[data-slider-row]')].map((item) => item.dataset.sliderKey);
+    // The brightness of the three color grading wheels is the only slider without a key.
+    expect(keys.filter((key) => key === undefined)).toHaveLength(name === 'color' ? 3 : 0);
+    expect(keys.filter((key) => key && !known.has(key) && !needsChoice.test(key))).toEqual([]);
   }
 });
 
