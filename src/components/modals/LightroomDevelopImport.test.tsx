@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke, mockCommand } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
+import { redoLibraryChange, undoLibraryChange, useLibraryHistory } from '../../utils/libraryUndo';
 import LightroomDevelopImport, { type DevelopPhoto, type DevelopPreview } from './LightroomDevelopImport';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -11,6 +12,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 let root: Root | undefined;
 let container: HTMLDivElement;
 afterEach(async () => {
+  useLibraryHistory.setState({ past: [], future: [] });
   await act(async () => root?.unmount());
   root = undefined;
   container?.remove();
@@ -70,6 +72,7 @@ function option(key: string) {
 async function mount(isCardMode = false, initialPreview = preview) {
   mockCommand(Invokes.PreviewLightroomDevelop, () => initialPreview);
   mockCommand(Invokes.ImportLightroomDevelop, () => ({ imported: 1, preserved: 0, virtualCopies: 0, errors: [] }));
+  mockCommand('count_batch_edits', () => ({ count: 1, isTooLarge: false }));
   const onImported = vi.fn(async () => {}),
     onClose = vi.fn(),
     onBusyChange = vi.fn();
@@ -104,8 +107,18 @@ describe('Lightroom catalog photo edits', () => {
         replaceEdits: false,
         importRatings: true,
         replaceRatings: false,
+        batches: [{ id: expect.any(Number), undone: false }],
       },
     ]);
+    // One step for all photos of the import.
+    const { past } = useLibraryHistory.getState();
+    expect(past).toHaveLength(1);
+    mockCommand('swap_batch_edits', () => ({ restored: ['/photos/1.ARW'], skipped: 0, failed: [] }));
+    await undoLibraryChange(past[0].change);
+    const [{ batches }] = calls(Invokes.ImportLightroomDevelop) as [{ batches: { id: number }[] }];
+    expect(calls('swap_batch_edits')).toEqual([{ ids: [batches[0].id], undo: true }]);
+    await redoLibraryChange();
+    expect(calls('swap_batch_edits')[1]).toEqual({ ids: [batches[0].id], undo: false });
     expect(props.onImported).toHaveBeenCalledOnce();
     expect(props.onClose).toHaveBeenCalledOnce();
     expect(props.onBusyChange.mock.calls).toEqual([[true], [false]]);

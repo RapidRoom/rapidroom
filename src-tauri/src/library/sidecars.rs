@@ -44,6 +44,8 @@ use walkdir::WalkDir;
 
 mod rapidroom;
 #[cfg(test)]
+mod rapidroom_import_undo_tests;
+#[cfg(test)]
 mod rapidroom_tests;
 pub use rapidroom::*;
 

@@ -24,6 +24,8 @@ const event = {
   clientY: 1,
 } as unknown as MouseEvent<HTMLElement>;
 const draft = { ...INITIAL_ADJUSTMENTS, exposure: 0.75 };
+/** All but the question whether the import can be undone. */
+const commands = () => invoke.mock.calls.map(([name]) => name).filter((name) => name !== 'count_batch_edits');
 function menus() {
   let result!: ReturnType<typeof useAppContextMenus>;
   function Probe() {
@@ -65,6 +67,7 @@ beforeEach(() => {
   mocks.menu.mockClear();
   mocks.open.mockReset();
   mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => undefined);
+  mockCommand('count_batch_edits', () => ({ count: 1, isTooLarge: false }));
 });
 afterEach(() => {
   debouncedSave.cancel();
@@ -150,7 +153,7 @@ describe('public XMP import state and history', () => {
     expect(useEditorStore.getState().history).toEqual([INITIAL_ADJUSTMENTS, draft]);
     debouncedSave(path, useEditorStore.getState().adjustments);
     vi.advanceTimersByTime(600);
-    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(commands()).toEqual([Invokes.ImportXmpAdjustmentsForImage]);
     const changed = { ...draft, exposure: 1.5 };
     debouncedSave(path, changed);
     vi.advanceTimersByTime(300);
@@ -178,7 +181,7 @@ describe('public XMP import state and history', () => {
     await clickImport();
     expect(useEditorStore.getState().adjustments).toBe(draft);
     expect(useEditorStore.getState().history).toEqual([INITIAL_ADJUSTMENTS, draft]);
-    expect(invoke.mock.calls.map(([name]) => name)).toEqual([Invokes.ImportXmpAdjustmentsForImage]);
+    expect(commands()).toEqual([Invokes.ImportXmpAdjustmentsForImage]);
     vi.advanceTimersByTime(300);
     expect(invoke).toHaveBeenLastCalledWith(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments: draft });
   });
@@ -201,17 +204,14 @@ describe('public XMP import state and history', () => {
     }));
     const operation = clickImport();
     await Promise.resolve();
-    expect(invoke.mock.calls.map(([name]) => name)).toEqual([Invokes.SaveMetadataAndUpdateThumbnail]);
+    expect(commands()).toEqual([Invokes.SaveMetadataAndUpdateThumbnail]);
     finish();
     await operation;
-    expect(invoke.mock.calls.map(([name]) => name)).toEqual([
-      Invokes.SaveMetadataAndUpdateThumbnail,
-      Invokes.ImportXmpAdjustmentsForImage,
-    ]);
+    expect(commands()).toEqual([Invokes.SaveMetadataAndUpdateThumbnail, Invokes.ImportXmpAdjustmentsForImage]);
     expect(useEditorStore.getState().adjustments).toBe(draft);
   });
 
-  it('applies ordinary development import and resets history to its new state', async () => {
+  it('applies ordinary development import as one more step, without an autosave into the packet', async () => {
     mockCommand(Invokes.ImportXmpAdjustmentsForImage, () => ({
       adjustments: { exposure: 1.25 },
       adjustmentsApplied: true,
@@ -220,11 +220,14 @@ describe('public XMP import state and history', () => {
     }));
     await clickImport();
     expect(useEditorStore.getState().adjustments.exposure).toBe(1.25);
-    expect(useEditorStore.getState().history).toHaveLength(1);
+    const { adjustments, history, historyLabels, historyIndex } = useEditorStore.getState();
+    expect(history).toEqual([INITIAL_ADJUSTMENTS, draft, adjustments]);
+    expect(historyLabels[2]).toBe('Import XMP Adjustments');
+    expect(historyIndex).toBe(2);
     // useImageProcessing echoes newly applied adjustments into autosave.
     debouncedSave(path, useEditorStore.getState().adjustments);
     vi.advanceTimersByTime(600);
-    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(commands()).toEqual([Invokes.ImportXmpAdjustmentsForImage]);
     const newer = { ...useEditorStore.getState().adjustments, exposure: 2 };
     debouncedSave(path, newer);
     vi.advanceTimersByTime(300);
@@ -239,7 +242,8 @@ describe('public XMP import state and history', () => {
     await clickImport();
     expect(useEditorStore.getState().adjustments).toBe(draft);
     vi.advanceTimersByTime(300);
-    expect(invoke).toHaveBeenCalledWith(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments: draft });
+    const saved = expect.objectContaining({ path, adjustments: draft });
+    expect(invoke).toHaveBeenLastCalledWith(Invokes.SaveMetadataAndUpdateThumbnail, saved);
   });
 
   it('a failed folder import resumes the newest draft queued while import awaited', async () => {
@@ -259,7 +263,7 @@ describe('public XMP import state and history', () => {
     debouncedSave(path, latest);
     debouncedSave.flush();
     vi.advanceTimersByTime(600);
-    expect(invoke.mock.calls.map(([name]) => name)).toEqual([Invokes.ImportMatchingXmpSidecarsInFolder]);
+    expect(commands()).toEqual([Invokes.ImportMatchingXmpSidecarsInFolder]);
     fail(new Error('read failed'));
     await operation;
     vi.advanceTimersByTime(300);
@@ -388,7 +392,7 @@ describe('public XMP import state and history', () => {
 
   it('folder metadata-only imports preserve the active history and send its pending draft', async () => {
     mockCommand(Invokes.ImportMatchingXmpSidecarsInFolder, (args) => {
-      expect(args?.pendingDraft).toEqual({ path, adjustments: draft });
+      expect(args?.pendingDraft).toMatchObject({ path, adjustments: draft });
       return {
         matched: 1,
         imported: 1,
@@ -409,7 +413,7 @@ describe('public XMP import state and history', () => {
     expect(useEditorStore.getState().history).toEqual([INITIAL_ADJUSTMENTS, draft]);
     debouncedSave(path, useEditorStore.getState().adjustments);
     vi.advanceTimersByTime(600);
-    expect(invoke.mock.calls.map(([name]) => name)).toEqual([Invokes.ImportMatchingXmpSidecarsInFolder]);
+    expect(commands()).toEqual([Invokes.ImportMatchingXmpSidecarsInFolder]);
   });
 
   it('keeps canvas reset undoable instead of replacing History', async () => {

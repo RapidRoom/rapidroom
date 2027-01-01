@@ -726,6 +726,8 @@
       "gone": "This can’t be undone or redone any more: RapidRoom no longer has those edits in memory",
       "lens_one": "Correct the lens of {{count}} photo",
       "lens_other": "Correct the lens of {{count}} photos",
+      "lightroom_one": "Import Lightroom settings into {{count}} photo",
+      "lightroom_other": "Import Lightroom settings into {{count}} photos",
       "paste_one": "Paste edits onto {{count}} photo",
       "paste_other": "Paste edits onto {{count}} photos",
       "reset_one": "Reset {{count}} photo",

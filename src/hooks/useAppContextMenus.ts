@@ -120,7 +120,7 @@ import { findSimilar } from '../utils/aiSearch';
 import { useTranslation } from 'react-i18next';
 import { describeLightroomSettings, type LightroomSettingReport } from '../utils/lightroomImportReport';
 import { useContextMenu } from '../context/ContextMenuContext';
-import { useEditorStore } from '../store/useEditorStore';
+import { debouncedSetHistory, useEditorStore } from '../store/useEditorStore';
 import { findAlbum, findAlbumItem, useLibraryStore } from '../store/useLibraryStore';
 import { JobKind, useProcessStore } from '../store/useProcessStore';
 import { openMergeModal, useUIStore } from '../store/useUIStore';
@@ -179,12 +179,26 @@ import {
 import { useLibraryActions } from './useLibraryActions';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { globalImageCache } from '../utils/ImageLRUCache';
-import { sendBatchEdit, startBatchEdit } from '../utils/rapidroom/batchEdits';
+import {
+  joinBatchEdit,
+  nextBatchId,
+  recordBatchEdit,
+  sendBatchEdit,
+  startBatchEdit,
+  type BatchEdit,
+} from '../utils/rapidroom/batchEdits';
+import { sameAdjustmentValue } from '../utils/editHistory';
 import { chosenForDelete } from './useFileOperations';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
 import type { ParseKeys, TFunction } from 'i18next';
-import { nextLibraryRedo, nextLibraryUndo, redoLibraryChange, undoLibraryChange } from '../utils/libraryUndo';
+import {
+  nextLibraryRedo,
+  nextLibraryUndo,
+  offerLibraryUndo,
+  redoLibraryChange,
+  undoLibraryChange,
+} from '../utils/libraryUndo';
 import { waitForNewName } from '../utils/photoWriteQueue';
 
 const FILE_LABELS = {
@@ -305,6 +319,8 @@ interface XmpMaskFailure {
 function describeMaskFailure(failure: XmpMaskFailure): string {
   return `${failure.correction} / ${failure.component} (${failure.maskType}): ${failure.reason}`;
 }
+
+type XmpImportEdit = Pick<BatchEdit, 'id' | 'at'>;
 
 interface ImportedXmpAdjustments extends ImportedXmpMetadata {
   notTransferred?: XmpNotTransferredItem[];
@@ -546,16 +562,22 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
   }, [t]);
 
   const applyImportedXmpMetadata = useCallback(
-    (targetPath: string, metadata: ImportedXmpMetadata, pause?: XmpImportSavePause) => {
+    (targetPath: string, metadata: ImportedXmpMetadata, edit: XmpImportEdit, pause?: XmpImportSavePause) => {
       if (!metadata.adjustments || metadata.adjustments.is_null) return;
 
       const normalized = normalizeLoadedAdjustments(metadata.adjustments as Adjustments);
       const editorState = useEditorStore.getState();
       if (pause?.hasNewerDraft(targetPath)) return;
       if (editorState.selectedImage?.path === targetPath) {
-        markEditorDraftPersisted(targetPath, normalized);
-        editorState.setEditor({ adjustments: normalized });
-        editorState.resetHistory(normalized);
+        debouncedSetHistory.flush();
+        const isShown = sameAdjustmentValue(normalized, editorState.adjustments);
+        markEditorDraftPersisted(targetPath, isShown ? editorState.adjustments : normalized);
+        // The import is one more step, and the Library's Undo takes it back together with this one.
+        if (!isShown)
+          joinBatchEdit(edit, () => {
+            editorState.setEditor({ adjustments: normalized });
+            editorState.pushHistory(normalized, 'Import XMP Adjustments');
+          });
       }
 
       const libraryState = useLibraryStore.getState();
@@ -567,7 +589,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
   );
 
   const refreshImportedXmpPaths = useCallback(
-    async (importedPaths: string[], pause?: XmpImportSavePause) => {
+    async (importedPaths: string[], edit: XmpImportEdit, pause?: XmpImportSavePause) => {
       importedPaths.forEach((path) => globalImageCache.delete(path));
 
       const editorState = useEditorStore.getState();
@@ -585,7 +607,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           // During a rename, the file can be another photo's than the one that is open under this name.
           await waitForNewName(path);
           const metadata = await invoke<ImportedXmpMetadata>(Invokes.LoadMetadata, { path });
-          applyImportedXmpMetadata(path, metadata, pause);
+          applyImportedXmpMetadata(path, metadata, edit, pause);
         }),
       );
     },
@@ -602,13 +624,17 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         pause = prepared;
         draft = prepared.draft;
         globalImageCache.delete(targetPath);
+        const edit: XmpImportEdit = { id: nextBatchId(), at: Date.now() };
+        const request = {
+          path: targetPath,
+          pendingAdjustments: draft?.path === targetPath ? draft.adjustments : undefined,
+          unsavedDraft: draft?.path === targetPath ? draft.unsaved : undefined,
+          batches: [{ id: edit.id, undone: false }],
+        };
 
         let metadata: ImportedXmpAdjustments;
         try {
-          metadata = await invoke<ImportedXmpAdjustments>(Invokes.ImportXmpAdjustmentsForImage, {
-            path: targetPath,
-            pendingAdjustments: draft?.path === targetPath ? draft.adjustments : undefined,
-          });
+          metadata = await invoke<ImportedXmpAdjustments>(Invokes.ImportXmpAdjustmentsForImage, request);
         } catch (automaticImportError) {
           if (!String(automaticImportError).includes('No matching XMP sidecar')) {
             throw automaticImportError;
@@ -622,9 +648,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           if (typeof selectedPath !== 'string') return;
 
           metadata = await invoke<ImportedXmpAdjustments>(Invokes.ImportXmpAdjustmentsForImage, {
-            path: targetPath,
+            ...request,
             xmpPath: selectedPath,
-            pendingAdjustments: draft?.path === targetPath ? draft.adjustments : undefined,
           });
         }
 
@@ -632,16 +657,17 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         if (!newerDraft && (metadata.adjustmentsApplied || metadata.draftPreserved)) consumedPaths = [targetPath];
         if (metadata.draftPreserved && draft?.path === targetPath && !newerDraft)
           markEditorDraftPersisted(targetPath, draft.adjustments);
-        if (metadata.adjustmentsApplied) applyImportedXmpMetadata(targetPath, metadata, pause);
+        if (metadata.adjustmentsApplied) applyImportedXmpMetadata(targetPath, metadata, edit, pause);
         if (!metadata.unchanged) {
+          const change = await recordBatchEdit('lightroom', [targetPath], edit);
           await props.refreshImageList();
-          toast.success(
-            t(
-              metadata.adjustmentsApplied
-                ? 'contextMenus.toasts.importedXmpAdjustments'
-                : 'contextMenus.xmpImportReport.metadataOnly',
-            ),
+          const message = t(
+            metadata.adjustmentsApplied
+              ? 'contextMenus.toasts.importedXmpAdjustments'
+              : 'contextMenus.xmpImportReport.metadataOnly',
           );
+          if (change) offerLibraryUndo(change, message);
+          else toast.success(message);
         }
         if (newerDraft) toast.info(t('contextMenus.xmpImportReport.concurrentEditsPreserved'));
         if (metadata.alreadyApplied)
@@ -732,9 +758,11 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           });
         });
 
+        const edit: XmpImportEdit = { id: nextBatchId(), at: Date.now() };
         const result = await invoke<MatchingXmpSidecarImportResult>(Invokes.ImportMatchingXmpSidecarsInFolder, {
           folderPath: targetPath,
           pendingDraft: draft,
+          batches: [{ id: edit.id, undone: false }],
         });
         consumedPaths = [...result.adjustmentsImportedPaths, ...result.preservedDraftPaths].filter(
           (path) => !prepared.hasNewerDraft(path),
@@ -742,7 +770,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         if (draft && result.preservedDraftPaths.includes(draft.path) && consumedPaths.includes(draft.path))
           markEditorDraftPersisted(draft.path, draft.adjustments);
         result.importedPaths.forEach((path) => globalImageCache.delete(path));
-        await refreshImportedXmpPaths(result.adjustmentsImportedPaths, pause);
+        await refreshImportedXmpPaths(result.adjustmentsImportedPaths, edit, pause);
+        const change = await recordBatchEdit('lightroom', result.importedPaths, edit);
 
         const { currentFolderPath, imageList } = useLibraryStore.getState();
         const importedVisibleImage = imageList.some((image) => result.importedPaths.includes(image.path));
@@ -755,7 +784,10 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           status: result.failed > 0 && result.imported === 0 ? Status.Error : Status.Success,
         });
 
-        if (result.imported > 0) {
+        if (change) {
+          toast.dismiss(progressToastId);
+          offerLibraryUndo(change, t('contextMenus.toasts.importedMatchingXmpSidecars', { count: result.imported }));
+        } else if (result.imported > 0) {
           toast.update(progressToastId, {
             autoClose: 5000,
             isLoading: false,

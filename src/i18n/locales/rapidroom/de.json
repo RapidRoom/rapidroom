@@ -800,6 +800,8 @@
       "gone": "Das lässt sich nicht mehr rückgängig machen oder wiederholen: RapidRoom hat diese Einstellungen nicht mehr im Speicher",
       "lens_one": "Objektiv von {{count}} Foto korrigieren",
       "lens_other": "Objektiv von {{count}} Fotos korrigieren",
+      "lightroom_one": "Lightroom-Einstellungen in {{count}} Foto importieren",
+      "lightroom_other": "Lightroom-Einstellungen in {{count}} Fotos importieren",
       "paste_one": "Einstellungen in {{count}} Foto einfügen",
       "paste_other": "Einstellungen in {{count}} Fotos einfügen",
       "reset_one": "{{count}} Foto zurücksetzen",

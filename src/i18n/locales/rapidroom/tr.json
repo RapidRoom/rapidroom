@@ -813,6 +813,8 @@
       "gone": "Bu artık geri alınamaz veya yinelenemez: diğer ayarlar artık bellekte değil",
       "lens_one": "{{count}} fotoğrafın lensini düzelt",
       "lens_other": "{{count}} fotoğrafın lensini düzelt",
+      "lightroom_one": "Lightroom ayarlarını {{count}} fotoğrafa aktar",
+      "lightroom_other": "Lightroom ayarlarını {{count}} fotoğrafa aktar",
       "paste_one": "Ayarları {{count}} fotoğrafa yapıştır",
       "paste_other": "Ayarları {{count}} fotoğrafa yapıştır",
       "reset_one": "{{count}} fotoğrafı sıfırla",

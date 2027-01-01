@@ -8,6 +8,8 @@ use crate::decode::formats::is_supported_image_file;
 use crate::library::file_ops::{ensure_card_tree_writable, write_file_atomic_unmerged};
 use crate::library::preset_application::without_overwritten_styles;
 use crate::library::preset_converter;
+use crate::library::rapidroom_batch_undo::in_import;
+use crate::library::rapidroom_history::{append_saved_step, write_requested_history};
 use crate::metadata::sidecar::{
     lock_sidecar, sidecar_document, update_sidecar_file as update_sidecar,
 };
@@ -37,6 +39,8 @@ pub(super) struct ImportedXmpSidecar {
     /// The sidecar already had an Auto parameter object, and this import put
     /// that object back. A later EXIF hydrate must not rebuild it.
     pub(super) kept_stored_auto_profile: bool,
+    /// The edit that the import changed, for its History step.
+    pub(super) adjustments_before: Value,
 }
 
 pub(super) const NO_SUPPORTED_XMP_CONTENT_ERROR: &str =
@@ -89,6 +93,42 @@ pub struct XmpImageImportResult {
 pub struct XmpEditorDraft {
     path: String,
     adjustments: Value,
+    unsaved: Option<UnsavedDraft>,
+}
+
+/// Comes with an Editor draft that is not in the photo's file yet.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnsavedDraft {
+    pub(super) history: Option<Value>,
+    pub(super) batches: Option<Vec<BatchMark>>,
+}
+
+/// What the Editor shows of a photo when an import begins.
+pub(super) struct ImportDraft<'a> {
+    pub(super) adjustments: &'a Value,
+    pub(super) unsaved: Option<&'a UnsavedDraft>,
+}
+
+impl ImportDraft<'_> {
+    /// The draft is saved as an edit of its own, so that Undo of the import (#1184) ends there. Not
+    /// synced: that would write into the `.xmp` that is read here.
+    fn save(&self, path: &str, sidecar: &Path) -> Result<Option<String>, String> {
+        let Some(unsaved) = self.unsaved else {
+            return Ok(None);
+        };
+        let marks = unsaved.batches.as_deref().unwrap_or_default();
+        let history = unsaved.history.clone();
+        let history = history.map(|history| (self.adjustments.clone(), history));
+        in_batch(marks, path, || {
+            update_sidecar_file_with(
+                sidecar,
+                |metadata| metadata.adjustments = self.adjustments.clone(),
+                |metadata| write_requested_history(sidecar, metadata, history),
+            )
+        })
+        .map(|(_, warning)| warning)
+    }
 }
 
 /// A virtual copy id in `IMG.ARW.<id>.rrdata`: six lowercase hex characters
@@ -221,6 +261,8 @@ pub(super) fn import_xmp_adjustments_to_sidecar(
     )
 }
 
+/// With a draft that is not saved yet and has no History.
+#[cfg(test)]
 pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
     path: &str,
     xmp_path: &Path,
@@ -228,6 +270,26 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
     pending_adjustments: Option<&Value>,
     settings: &AppSettings,
 ) -> Result<ImportedXmpSidecar, String> {
+    let unsaved = UnsavedDraft::default();
+    let draft = pending_adjustments.map(|adjustments| ImportDraft {
+        adjustments,
+        unsaved: Some(&unsaved),
+    });
+    import_xmp_edit(path, xmp_path, lens_db, draft.as_ref(), settings, &[])
+        .map(|(imported, _)| imported)
+}
+
+/// Writes the edit of an `.xmp` into the photo's file as part of `batches`, which can undo it. Also
+/// returns a warning when the draft was saved without its History.
+pub(super) fn import_xmp_edit(
+    path: &str,
+    xmp_path: &Path,
+    lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
+    draft: Option<&ImportDraft>,
+    settings: &AppSettings,
+    batches: &[BatchMark],
+) -> Result<(ImportedXmpSidecar, Option<String>), String> {
+    let pending_adjustments = draft.map(|draft| draft.adjustments);
     if !is_xmp_sidecar_path(xmp_path) {
         return Err("Selected file is not an XMP sidecar.".to_string());
     }
@@ -272,7 +334,7 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
     }
     if unchanged {
         let metadata = read_sidecar_report_snapshot(&sidecar_path)?;
-        return Ok(ImportedXmpSidecar {
+        let imported = ImportedXmpSidecar {
             sidecar_path,
             metadata,
             not_transferred,
@@ -285,7 +347,9 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
             settings_report,
             unchanged,
             kept_stored_auto_profile: false,
-        });
+            adjustments_before: Value::Null,
+        };
+        return Ok((imported, None));
     }
     if let Some(pending) = pending_adjustments
         && !pending.is_object()
@@ -299,13 +363,22 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
         .flatten();
     let mut kept_stored_auto_profile = false;
 
+    let mut adjustments_before = Value::Null;
+    let warning = match draft.filter(|_| will_write) {
+        Some(draft) => draft.save(path, &sidecar_path)?,
+        None => None,
+    };
+
     let mut apply_xmp_import = |metadata: &mut ImageMetadata| {
-        if let Some(pending) = pending_adjustments {
-            metadata.adjustments = pending.clone();
-        }
         if has_supported_adjustments {
             if metadata.exif.is_none() {
                 metadata.exif = fallback_exif.clone();
+            }
+            let mut saved = metadata.clone();
+            apply_fresh_raw_defaults(&mut saved, &source_path, &sidecar_path, settings, lens_db);
+            adjustments_before = saved.adjustments;
+            if let Some(pending) = pending_adjustments {
+                metadata.adjustments = pending.clone();
             }
             // Captured before fresh defaults invent a profile. A later Auto import
             // must not replace coefficients that were already resolved.
@@ -364,14 +437,22 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
         let edit_styles = |record: &Value, saved: &ImageMetadata| {
             without_overwritten_styles(record, imported, &saved.adjustments)
         };
-        update_sidecar_file_and_styles_with(&sidecar_path, edit_styles, apply_xmp_import, |_| ())?.0
+        in_import(batches, path, || {
+            update_sidecar_file_and_styles_with(
+                &sidecar_path,
+                edit_styles,
+                apply_xmp_import,
+                |_| (),
+            )
+        })?
+        .0
     } else {
         let mut metadata = crate::metadata::sidecar::load_sidecar(&sidecar_path);
         apply_xmp_import(&mut metadata);
         metadata
     };
 
-    Ok(ImportedXmpSidecar {
+    let imported = ImportedXmpSidecar {
         sidecar_path,
         metadata,
         not_transferred,
@@ -384,13 +465,25 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
         settings_report,
         unchanged,
         kept_stored_auto_profile,
-    })
+        adjustments_before,
+    };
+    Ok((imported, warning))
+}
+
+/// The import as one step of the photo's saved History.
+pub(super) fn record_xmp_import(path: &str, imported: &ImportedXmpSidecar) -> Option<String> {
+    if !imported.adjustments_applied {
+        return None;
+    }
+    let (before, after) = (&imported.adjustments_before, &imported.metadata.adjustments);
+    append_saved_step(path, before, after, "Import XMP Adjustments", Actor::User).err()
 }
 
 pub(super) fn hydrate_imported_xmp_exif(
     path: &str,
     imported: &mut ImportedXmpSidecar,
     lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
+    batches: &[BatchMark],
 ) -> Result<(), String> {
     if !imported.adjustments_applied {
         return Ok(());
@@ -398,22 +491,27 @@ pub(super) fn hydrate_imported_xmp_exif(
     // Keep the single-photo import's existing EXIF/lens resolution without
     // invoking ordinary autosave, which would sync into the incoming XMP.
     let (source_path, _) = parse_virtual_path(path);
-    let mut metadata =
-        crate::metadata::sidecar::load_sidecar_with_exif(&imported.sidecar_path, &source_path);
-    // Rebuilding a restored profile replaces saved coefficients with a fresh
-    // database lookup. EXIF is still attached above.
-    if !imported.kept_stored_auto_profile {
-        resolve_lens_params_in_adjustments(
-            &mut metadata.adjustments,
-            &metadata.exif,
-            lens_db,
-            &source_path,
-        );
-    }
-    let json = serde_json::to_string_pretty(&metadata).map_err(|error| error.to_string())?;
-    write_file_atomic(&imported.sidecar_path, json.as_bytes())
-        .map_err(|error| error.to_string())?;
-    imported.metadata = metadata;
+    let exif =
+        crate::metadata::sidecar::load_sidecar_with_exif(&imported.sidecar_path, &source_path).exif;
+    let kept_stored_auto_profile = imported.kept_stored_auto_profile;
+    let hydrate = |metadata: &mut ImageMetadata| {
+        if metadata.exif.is_none() {
+            metadata.exif = exif;
+        }
+        // Rebuilding a restored profile replaces saved coefficients with a fresh
+        // database lookup. EXIF is still attached above.
+        if !kept_stored_auto_profile {
+            resolve_lens_params_in_adjustments(
+                &mut metadata.adjustments,
+                &metadata.exif,
+                lens_db,
+                &source_path,
+            );
+        }
+    };
+    imported.metadata = in_import(batches, path, || {
+        update_sidecar(&imported.sidecar_path, hydrate)
+    })?;
     Ok(())
 }
 
@@ -422,6 +520,8 @@ pub async fn import_xmp_adjustments_for_image(
     path: String,
     xmp_path: Option<String>,
     pending_adjustments: Option<Value>,
+    unsaved_draft: Option<UnsavedDraft>,
+    batches: Option<Vec<BatchMark>>,
     app_handle: AppHandle,
 ) -> Result<XmpImageImportResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -430,6 +530,8 @@ pub async fn import_xmp_adjustments_for_image(
             path,
             xmp_path,
             pending_adjustments,
+            unsaved_draft,
+            &batches.unwrap_or_default(),
             app_handle.clone(),
             &state,
         )
@@ -442,6 +544,8 @@ fn import_xmp_adjustments_for_image_blocking(
     path: String,
     xmp_path: Option<String>,
     pending_adjustments: Option<Value>,
+    unsaved_draft: Option<UnsavedDraft>,
+    batches: &[BatchMark],
     app_handle: AppHandle,
     state: &tauri::State<'_, AppState>,
 ) -> Result<XmpImageImportResult, String> {
@@ -452,14 +556,21 @@ fn import_xmp_adjustments_for_image_blocking(
         .ok_or_else(|| "No matching XMP sidecar was found next to this image.".to_string())?;
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
     let lens_db = crate::adjustments::lens_correction::database();
-    let mut imported = import_xmp_adjustments_to_sidecar_with_draft(
+    let draft = pending_adjustments.as_ref().map(|adjustments| ImportDraft {
+        adjustments,
+        unsaved: unsaved_draft.as_ref(),
+    });
+    let (mut imported, warning) = import_xmp_edit(
         &path,
         &xmp_path,
         lens_db,
-        pending_adjustments.as_ref(),
+        draft.as_ref(),
         &settings,
+        batches,
     )?;
-    hydrate_imported_xmp_exif(&path, &mut imported, lens_db)?;
+    hydrate_imported_xmp_exif(&path, &mut imported, lens_db, batches)?;
+    emit_warning(&app_handle, &path, warning);
+    emit_warning(&app_handle, &path, record_xmp_import(&path, &imported));
     let sidecar_path = imported.sidecar_path.clone();
     let not_transferred = imported.not_transferred;
     let brush_table_refusals = imported.brush_table_refusals;
@@ -497,6 +608,7 @@ fn import_xmp_adjustments_for_image_blocking(
 pub async fn import_matching_xmp_sidecars_in_folder(
     folder_path: String,
     pending_draft: Option<XmpEditorDraft>,
+    batches: Option<Vec<BatchMark>>,
     app_handle: AppHandle,
 ) -> Result<XmpSidecarImportResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -540,21 +652,29 @@ pub async fn import_matching_xmp_sidecars_in_folder(
             );
         };
         emit_progress(0, &result);
+        let batches = batches.unwrap_or_default();
 
         for (index, (path, xmp_path)) in matches.into_iter().enumerate() {
             let path_string = path.to_string_lossy().to_string();
             let pending = pending_draft
                 .as_ref()
                 .filter(|draft| draft.path == path_string)
-                .map(|draft| &draft.adjustments);
-            match import_xmp_adjustments_to_sidecar_with_draft(
+                .map(|draft| ImportDraft {
+                    adjustments: &draft.adjustments,
+                    unsaved: draft.unsaved.as_ref(),
+                });
+            match import_xmp_edit(
                 &path_string,
                 &xmp_path,
                 lens_db,
-                pending,
+                pending.as_ref(),
                 &settings,
+                &batches,
             ) {
-                Ok(imported) => {
+                Ok((imported, warning)) => {
+                    emit_warning(&app_handle, &path_string, warning);
+                    let warning = record_xmp_import(&path_string, &imported);
+                    emit_warning(&app_handle, &path_string, warning);
                     if imported.already_applied {
                         result.already_applied_paths.push(path_string.clone());
                     }

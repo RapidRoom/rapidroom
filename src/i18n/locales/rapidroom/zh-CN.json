@@ -769,6 +769,7 @@
       "edit_other": "更改 {{count}} 张照片的调整",
       "gone": "无法再撤销或重做：另一组调整已不在内存中",
       "lens_other": "校正 {{count}} 张照片的镜头",
+      "lightroom_other": "将 Lightroom 设置导入 {{count}} 张照片",
       "paste_other": "将调整粘贴到 {{count}} 张照片",
       "reset_other": "重置 {{count}} 张照片",
       "skipped_other": "{{count}} 张照片之后又被编辑、移动或删除，已保持不变",

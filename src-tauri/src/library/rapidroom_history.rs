@@ -691,16 +691,23 @@ pub(crate) fn record_saved_step(
     label: &str,
     actor: Actor,
 ) {
-    let (_, sidecar) = parse_virtual_path(path);
-    let warning = (|| {
-        let _guard = lock_sidecar(&sidecar).map_err(|error| error.to_string())?;
-        if load_sidecar_unlocked(&sidecar).adjustments != *after {
-            return Ok(());
-        }
-        append_history_locked(&sidecar, before, after, label, actor)
-    })()
-    .err();
+    let warning = append_saved_step(path, before, after, label, actor).err();
     emit_warning(app, path, warning);
+}
+
+pub(crate) fn append_saved_step(
+    path: &str,
+    before: &Value,
+    after: &Value,
+    label: &str,
+    actor: Actor,
+) -> Result<(), String> {
+    let (_, sidecar) = parse_virtual_path(path);
+    let _guard = lock_sidecar(&sidecar).map_err(|error| error.to_string())?;
+    if load_sidecar_unlocked(&sidecar).adjustments != *after {
+        return Ok(());
+    }
+    append_history_locked(&sidecar, before, after, label, actor)
 }
 
 /// A committed background AI result, recorded as one assistant step.

@@ -836,7 +836,7 @@ mod lightroom_xmp_import_tests {
         let xml = lightroom_xmp(r#"crs:Exposure2012="1.25""#);
         fs::write(&xmp, &xml).unwrap();
         let mut imported = import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None).unwrap();
-        hydrate_imported_xmp_exif(&path_str(&raw), &mut imported, None).unwrap();
+        hydrate_imported_xmp_exif(&path_str(&raw), &mut imported, None, &[]).unwrap();
         assert_eq!(
             imported
                 .metadata
@@ -1816,8 +1816,13 @@ mod lens_params_tests {
                 &settings,
             )
             .unwrap();
-            super::hydrate_imported_xmp_exif(source.to_str().unwrap(), &mut imported, Some(&db))
-                .unwrap();
+            super::hydrate_imported_xmp_exif(
+                source.to_str().unwrap(),
+                &mut imported,
+                Some(&db),
+                &[],
+            )
+            .unwrap();
             imported.metadata.adjustments
         };
 

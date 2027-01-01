@@ -316,6 +316,8 @@ fn oldest_batches_go_first_and_the_newest_keeps_what_fits() {
             other: batches.keep(id, side, 100),
             written: Default::default(),
             undone: false,
+            has_edits: true,
+            values: None,
             is_visible: true,
         };
         let photos = BTreeMap::from([("a".into(), photo)]);
