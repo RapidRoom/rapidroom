@@ -187,6 +187,66 @@ fn no_first_sidecar_in_a_folder_that_is_gone() {
     let dir = tempfile::tempdir().unwrap();
     let sidecar = dir.path().join("share/photo.jpg.rrdata");
     assert!(update_sidecar_file(&sidecar, |m| m.rating = 4).is_err());
+    let error = refuse_missing_photo(&dir.path().join("share/photo.jpg")).unwrap_err();
+    assert!(error.to_string().contains("can't be read"), "{error}");
+}
+
+#[test]
+fn the_metadata_panel_gets_an_error_for_a_file_that_cannot_be_read() {
+    let p = Photo::new();
+    let paths = || vec![p.source.to_string_lossy().into_owned()];
+    let fields = || {
+        let load = crate::catalog::iptc::load_meta_for_paths(paths());
+        tauri::async_runtime::block_on(load)
+    };
+    let save = || {
+        let updates = HashMap::from([("Artist".to_string(), "Someone".to_string())]);
+        crate::library::listing::write_exif_fields(&paths(), &updates)
+    };
+    fields().unwrap();
+    save().unwrap();
+    fs::write(&p.sidecar, r#"{"rating": -1}"#).unwrap();
+    assert!(fields().is_err());
+    assert!(save().is_err());
+}
+
+#[test]
+fn history_is_not_shown_for_edits_that_cannot_be_read() {
+    use crate::library::rapidroom_history::{Actor, append_history_locked, read_history};
+    let p = Photo::new();
+    let after = serde_json::json!({"exposure": 1.25});
+    append_history_locked(
+        &p.sidecar,
+        &serde_json::json!({}),
+        &after,
+        "Edit",
+        Actor::User,
+    )
+    .unwrap();
+    assert!(read_history(&p.sidecar).history.is_some());
+    read_faults::fail(1);
+    let read = read_history(&p.sidecar);
+    assert!(read.history.is_none() && read.warning.is_some() && !read.writable);
+}
+
+/// A copy would look complete and lack the stars of the `.xmp`.
+#[cfg(unix)]
+#[test]
+fn no_copy_without_the_values_that_cannot_be_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let p = Photo::new();
+    fs::remove_file(&p.sidecar).unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let copy = other.path().join("copy.jpg.rrdata");
+    let folder = |mode| {
+        fs::set_permissions(p.source.parent().unwrap(), fs::Permissions::from_mode(mode)).unwrap();
+    };
+    folder(0o000);
+    let result = copy_xmp_only_values(&p.sidecar, &copy);
+    folder(0o755);
+    assert!(result.is_err() && !copy.exists());
+    copy_xmp_only_values(&p.sidecar, &copy).unwrap();
+    assert_eq!(try_load_sidecar(&copy).unwrap().rating, 5);
 }
 
 #[test]
@@ -195,4 +255,37 @@ fn an_edit_log_that_cannot_be_read_is_an_error() {
     let read = crate::metadata::history::read_log_file::<Vec<Value>>;
     assert!(read(&dir.path().join("none.json")).unwrap().is_empty());
     assert!(read(dir.path()).is_err());
+}
+
+/// A new log in its place would drop the older steps.
+#[cfg(unix)]
+#[test]
+fn an_edit_log_that_cannot_be_read_keeps_its_steps() {
+    use crate::metadata::history::{Kind, LOG_DIR, Record, record, steps};
+    use std::os::unix::fs::PermissionsExt;
+    let p = Photo::new();
+    let data = tempfile::tempdir().unwrap();
+    crate::catalog::TEST_DATA_DIR.set(Some(data.path().to_path_buf()));
+    let [first, second, third] = [1, 2, 3].map(|n| serde_json::json!({ "exposure": n }));
+    let edit = |before, after| {
+        record(
+            &p.source,
+            &p.sidecar,
+            before,
+            after,
+            &Record::new(Kind::Paste),
+        );
+    };
+    edit(&first, &second);
+    assert_eq!(steps(&p.source, &p.sidecar, &second).steps.len(), 1);
+
+    let mut logs = fs::read_dir(data.path().join(LOG_DIR)).unwrap();
+    let log = logs.next().unwrap().unwrap().path();
+    let mode = |mode| fs::set_permissions(&log, fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o000);
+    edit(&second, &third);
+    mode(0o644);
+    let kept = steps(&p.source, &p.sidecar, &second);
+    crate::catalog::TEST_DATA_DIR.set(None);
+    assert_eq!(kept.steps.len(), 1);
 }

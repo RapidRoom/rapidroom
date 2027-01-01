@@ -3,6 +3,8 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { toast } from 'react-toastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import CullingModal from '../../components/modals/CullingModal';
+import DuplicatesModal from '../../components/modals/DuplicatesModal';
 import { editKeywords, useLibraryActions } from '../../hooks/useLibraryActions';
 import { useFileOperations } from '../../hooks/useFileOperations';
 import { computeCurrentSortedLibrary } from '../../hooks/useSortedLibrary';
@@ -15,6 +17,7 @@ import { FlagStatus, ImageFlag, type ImageFile } from '../../types/library';
 import { assignKeyword, setPhotoFlags } from '../libraryOps';
 import { canUndoLibraryChange, forgetLibraryChanges, undoLibraryChange } from '../libraryUndo';
 import { guardPendingValues, usePendingValues } from './pendingValues';
+import { setLocation } from './photoLocations';
 
 vi.mock('react-toastify', () => ({
   toast: Object.assign(vi.fn(), {
@@ -486,5 +489,47 @@ describe('actions on photos whose values are not read yet', () => {
     list(rejected('/nas/a.ARW'), rejected('/nas/bad.ARW', true));
     await answerAll();
     expect(await deleted()).not.toBeNull();
+  });
+
+  // Its stars and edits are not known, so nothing would protect it.
+  it.each([
+    [CullingModal, 'modals.culling.startCulling', Invokes.CullImages],
+    [DuplicatesModal, 'modals.duplicates.start', Invokes.FindDuplicateFiles],
+  ])('do not cull or compare a photo that can not be read (%#)', async (Dialog, start, command) => {
+    const culled = { similarGroups: [], blurryImages: [], closedEyes: [], failedPaths: [] };
+    mockCommand(command, () => ({ ...culled, scanned: 1, failed: [], groups: [] }));
+    const imagePaths = ['/nas/ok.ARW', '/nas/bad.ARW'];
+    useLibraryStore.setState({
+      currentFolderPath: '/nas',
+      imageList: [image('/nas/ok.ARW'), image('/nas/bad.ARW', { is_pending: true })],
+    });
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+    const props = { isOpen: true, onClose: vi.fn(), onMarkRejected: vi.fn(), imagePaths };
+    await act(async () => root.render(createElement(Dialog, props)));
+    const button = [...document.querySelectorAll('button')].find((entry) => entry.textContent?.includes(start));
+    // The first click asks for the values again.
+    for (let click = 0; click < 2; click++) {
+      await act(async () => button!.click());
+      await answerAll();
+      await flush();
+    }
+    expect(calls(command)).toEqual([expect.objectContaining({ paths: ['/nas/ok.ARW'] })]);
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it('do not hold back the location of the other photos', async () => {
+    mockCommand(Invokes.SetLocationForPaths, () => ({}));
+    useLibraryStore.setState({
+      currentFolderPath: '/nas',
+      imageList: [image('/nas/ok.ARW'), image('/nas/bad.ARW', { is_pending: true })],
+    });
+    const saved = setLocation({ lat: 35, lon: 135 }, ['/nas/ok.ARW', '/nas/bad.ARW']);
+    await flush();
+    await answerAll();
+    await saved;
+    expect(calls(Invokes.SetLocationForPaths)).toEqual([expect.objectContaining({ paths: ['/nas/ok.ARW'] })]);
+    expect(toast.warning).toHaveBeenCalledTimes(1);
   });
 });
