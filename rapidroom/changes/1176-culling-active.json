@@ -1,0 +1,14 @@
+{
+  "id": "1176-culling-active",
+  "title": "Culling: star, flag and colour keys change only the active photo",
+  "category": "feature",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": ["CyberTimon/RapidRAW#1789"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "With several photos side by side, the star, flag and colour label keys and the same commands in the command palette change only the active photo, as in Lightroom's Survey and Compare. A RAW+JPEG pair or a stack goes along as before. The active photo has the frame of the grid. Arrow keys move it among the shown photos, and a click on a picture makes it active, without ending the comparison. Auto-Advance After Rating goes to the next shown photo and stays at the last one. A photo that leaves the filter leaves the comparison, the others stay. To change all shown photos at once, click the stars or flags in the bottom bar, or press the key in the grid.",
+  "highlight": "**Culling rates one photo at a time:** star, flag and colour keys change only the marked photo of a comparison, and the arrow keys move the mark."
+}
