@@ -514,7 +514,17 @@ fn an_untouched_text_of_the_source_is_exported_whole() {
     let mut bytes = std::fs::read(&jpeg.path).unwrap();
     exif.write_to_vec(&mut bytes, FileExtension::JPEG).unwrap();
     std::fs::write(&jpeg.path, bytes).unwrap();
-    for photo in [jpeg, Photo::tiff(&exif, None)] {
+    let mut png = Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(8, 8)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let mut png = png.into_inner();
+    let as_png = FileExtension::PNG {
+        as_zTXt_chunk: false,
+    };
+    exif.write_to_vec(&mut png, as_png).unwrap();
+    let png = Photo::new("source.png", &png);
+    for photo in [jpeg, png, Photo::tiff(&exif, None)] {
         let stored = crate::metadata::exif_processing::read_exif_data_from_bytes(
             photo.path.to_str().unwrap(),
             &std::fs::read(&photo.path).unwrap(),
