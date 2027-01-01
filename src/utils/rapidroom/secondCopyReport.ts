@@ -29,15 +29,15 @@ export function showOneOfTwo(report?: SecondCopyReport): void {
       'div',
       { className: 'break-words' },
       i18n.t('modals.cardImport.secondCopy.result', { missing: missing.length, total }),
-      line(
-        reason
-          ? `${i18n.t(`modals.cardImport.secondCopy.stopped.${reason}`)} ${folder}`
-          : errors.slice(0, 3).join('\n'),
-      ),
       createElement(
         'ul',
         { className: 'mt-2 max-h-40 overflow-y-auto break-all' },
         missing.map((path) => createElement('li', { key: path }, path.split(/[\\/]/).pop())),
+      ),
+      line(
+        reason
+          ? `${i18n.t(`modals.cardImport.secondCopy.stopped.${reason}`)} ${folder}`
+          : errors.slice(0, 3).join('\n'),
       ),
       originalsKept > 0 && line(i18n.t('modals.cardImport.secondCopy.originalsKept')),
       line(i18n.t('modals.cardImport.secondCopy.again')),
