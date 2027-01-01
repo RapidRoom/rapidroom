@@ -715,7 +715,8 @@ pub async fn load_metadata(
         let lens_db = crate::adjustments::lens_correction::database();
         // Never an empty edit for edits that can't be read: autosave would write it (#1193).
         let mut metadata =
-            crate::metadata::sidecar::try_load_sidecar(&sidecar_path).map_err(|e| e.to_string())?;
+            crate::metadata::rapidroom_sidecar::load_to_edit(&source_path, &sidecar_path)
+                .map_err(|e| e.to_string())?;
         if enable_xmp_sync {
             metadata = crate::metadata::xmp::shown(
                 &source_path,

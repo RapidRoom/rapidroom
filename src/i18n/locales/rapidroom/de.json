@@ -790,6 +790,7 @@
       "dateMismatchCount": "{{count}} Datumsabweichungen"
     },
     "pendingValues": {
+      "leftOut": "Ausgelassen, weil die Bearbeitung nicht gelesen werden konnte: {{names}}",
       "notRead": "Bewertungen, Markierungen, Farbmarkierungen und Stichwörter einiger Fotos wurden noch nicht gelesen. Versuche es gleich noch einmal."
     },
     "batchEdits": {

@@ -33,8 +33,7 @@ pub enum StackAction {
 }
 
 fn metadata(path: &Path) -> Result<ImageMetadata, String> {
-    let Some(bytes) =
-        crate::metadata::sidecar::read_stored_bytes(path).map_err(|e| e.to_string())?
+    let Some(bytes) = crate::metadata::sidecar::read_to_write(path).map_err(|e| e.to_string())?
     else {
         return Ok(ImageMetadata::default());
     };

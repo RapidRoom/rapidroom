@@ -804,6 +804,7 @@
       "dateMismatchCount_many": "{{count}} datas divergentes"
     },
     "pendingValues": {
+      "leftOut": "Ficou de fora, porque não foi possível ler as edições: {{names}}",
       "notRead": "As classificações, sinalizações, etiquetas e palavras-chave de algumas fotos ainda não foram lidas. Tente novamente em instantes."
     },
     "batchEdits": {

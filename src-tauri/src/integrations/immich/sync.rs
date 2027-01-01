@@ -100,7 +100,7 @@ fn read_edits(sidecar: &Path) -> Result<Option<Value>, String> {
             sidecar.display()
         )
     };
-    crate::metadata::sidecar::read_stored_bytes(sidecar)
+    crate::metadata::sidecar::read_to_write(sidecar)
         .map_err(failed)?
         .map(|bytes| serde_json::from_slice(&bytes).map_err(|error| failed(error.into())))
         .transpose()

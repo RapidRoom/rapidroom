@@ -716,6 +716,7 @@
       "dateMismatchCount": "{{count}} date mismatches"
     },
     "pendingValues": {
+      "leftOut": "Left out, because the edits could not be read: {{names}}",
       "notRead": "The ratings, flags, labels and keywords of some photos have not been read yet. Try again in a moment."
     },
     "batchEdits": {

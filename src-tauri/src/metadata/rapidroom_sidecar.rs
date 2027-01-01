@@ -883,7 +883,7 @@ pub fn lock_sidecar_as_external_writer(path: &Path) -> std::io::Result<SidecarFi
 /// `lock_sidecar`/`lock_sidecars` for `path`: keeps the RapidRoom-owned fields.
 pub fn write_sidecar_locked(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
     let mut bytes = contents.as_ref().to_vec();
-    if let Some(existing) = read_stored_bytes(path)?
+    if let Some(existing) = read_to_write(path)?
         && let Ok(current) = serde_json::from_slice::<Value>(&existing)
         && SIDECAR_OWNED_FIELDS
             .iter()
@@ -911,7 +911,7 @@ fn metadata_bytes_with_style_record(
     edit_styles: StyleRecordEdit,
 ) -> std::io::Result<Vec<u8>> {
     let mut value = serde_json::to_value(metadata).map_err(std::io::Error::other)?;
-    if let Some(bytes) = read_stored_bytes(path)?
+    if let Some(bytes) = read_to_write(path)?
         && let Ok(current) = serde_json::from_slice::<Value>(&bytes)
     {
         preserve_sidecar_owned_fields(&current, value.as_object_mut().unwrap());
@@ -1072,7 +1072,11 @@ pub fn update_capture_time_override(
 /// Whether an error says that there is no file. Every other error says nothing about the edits.
 fn is_absent(error: &std::io::Error) -> bool {
     use std::io::ErrorKind::{InvalidFilename, NotADirectory, NotFound};
-    matches!(error.kind(), NotFound | NotADirectory | InvalidFilename)
+    // Windows: the share or its server was not found, which Rust calls `NotFound` too.
+    const BAD_NETPATH: i32 = 53;
+    const BAD_NET_NAME: i32 = 67;
+    !matches!(error.raw_os_error(), Some(BAD_NETPATH | BAD_NET_NAME))
+        && matches!(error.kind(), NotFound | NotADirectory | InvalidFilename)
 }
 
 /// The one way to read a `.rrdata` (#1193): its bytes, `None` when there is none yet, or an error.
@@ -1081,8 +1085,8 @@ fn is_absent(error: &std::io::Error) -> bool {
 /// holds nothing and counts as missing.
 pub(crate) fn read_stored_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     #[cfg(test)]
-    if read_faults::is_next(path) {
-        return Err(std::io::Error::other("the drive did not answer"));
+    if let Some(fault) = read_faults::next(path) {
+        return fault;
     }
     match fs::read(path) {
         Ok(bytes) => Ok((!bytes.trim_ascii().is_empty()).then_some(bytes)),
@@ -1098,10 +1102,18 @@ pub(crate) mod read_faults {
 
     thread_local! {
         static LEFT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+        static IS_LOST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
 
     pub(crate) fn fail(n: usize) {
         LEFT.set(n);
+        IS_LOST.set(false);
+    }
+
+    /// Read number `n` finds no file, as on a share that is gone for a moment.
+    pub(crate) fn lose(n: usize) {
+        LEFT.set(n);
+        IS_LOST.set(true);
     }
 
     /// Whether the read to fail was not reached.
@@ -1109,13 +1121,19 @@ pub(crate) mod read_faults {
         LEFT.get() > 0
     }
 
-    pub(super) fn is_next(path: &Path) -> bool {
+    pub(super) fn next(path: &Path) -> Option<std::io::Result<Option<Vec<u8>>>> {
         let left = LEFT.get();
         if left == 0 || path.extension().is_none_or(|ext| ext != "rrdata") {
-            return false;
+            return None;
         }
         LEFT.set(left - 1);
-        left == 1
+        (left == 1).then(|| {
+            if IS_LOST.get() {
+                Ok(None)
+            } else {
+                Err(std::io::Error::other("the drive did not answer"))
+            }
+        })
     }
 }
 
@@ -1180,13 +1198,49 @@ pub(crate) fn refuse_missing_photo(source: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// A `.rrdata` that was not found a moment ago and is there now that its photo was seen: the drive
+/// was away in between, and what was read is not the photo's edits.
+fn refuse_returned_sidecar(path: &Path) -> std::io::Result<()> {
+    if read_stored_bytes(path)?.is_some() {
+        return Err(std::io::Error::other(format!(
+            "{} could not be read for a moment. Try again",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+/// `read_stored_bytes` for a writer that keeps something of what is stored.
+pub(crate) fn read_to_write(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    let stored = read_stored_bytes(path)?;
+    if stored.is_none() {
+        refuse_returned_sidecar(path)?;
+    }
+    Ok(stored)
+}
+
+/// The photo is there and has no `.rrdata` yet: its first one may be written.
+pub(crate) fn refuse_unless_first(source: &Path, path: &Path) -> std::io::Result<()> {
+    refuse_missing_photo(source)?;
+    refuse_returned_sidecar(path)
+}
+
+/// What the editor opens. Its autosave writes over the file, so it has to be sure as well.
+pub(crate) fn load_to_edit(source: &Path, path: &Path) -> std::io::Result<ImageMetadata> {
+    let Some(stored) = read_stored(path)? else {
+        refuse_unless_first(source, path)?;
+        return Ok(ImageMetadata::default());
+    };
+    Ok(healed(path, stored))
+}
+
 /// What a photo's first `.rrdata` starts from. Listing a photo without one records its `.xmp`
 /// as merged, so a first `.rrdata` that leaves out the values recorded there reads as "the user
 /// cleared them", and the next sync erases them from the `.xmp` too (#866).
 fn first_sidecar(path: &Path) -> std::io::Result<ImageMetadata> {
     let source = rapidroom_source_path(path);
     if let Some(source) = &source {
-        refuse_missing_photo(source)?;
+        refuse_unless_first(source, path)?;
     }
     match source {
         Some(source) if crate::metadata::xmp::updates_xmp() => {
@@ -1385,9 +1439,14 @@ pub(crate) fn read_stored(path: &Path) -> std::io::Result<Option<(ImageMetadata,
 pub(crate) fn try_load_sidecar(sidecar_path: &Path) -> std::io::Result<ImageMetadata> {
     // Each sidecar is atomically replaced; readers see a complete old or new
     // document and need not serialize a whole folder behind metadata writes.
-    let Some((metadata, healed)) = read_stored(sidecar_path)? else {
-        return Ok(ImageMetadata::default());
-    };
+    Ok(
+        read_stored(sidecar_path)?.map_or_else(ImageMetadata::default, |stored| {
+            healed(sidecar_path, stored)
+        }),
+    )
+}
+
+fn healed(sidecar_path: &Path, (metadata, healed): (ImageMetadata, bool)) -> ImageMetadata {
     // Reload under the shared write guard before persisting normalization:
     // a read snapshot must not overwrite a concurrent edit.
     if healed && update_sidecar_file(sidecar_path, |_| {}).is_ok() {
@@ -1396,7 +1455,7 @@ pub(crate) fn try_load_sidecar(sidecar_path: &Path) -> std::io::Result<ImageMeta
             sidecar_path.display()
         );
     }
-    Ok(metadata)
+    metadata
 }
 
 fn or_defaults(sidecar_path: &Path, read: std::io::Result<ImageMetadata>) -> ImageMetadata {

@@ -644,14 +644,17 @@ pub fn update_sidecar_recorded(
         .flatten();
     let _guard = lock_sidecar(sidecar_path)?;
     let _noted = crate::library::rapidroom_batch_undo::note_write(sidecar_path);
-    let existed = try_has_sidecar(sidecar_path)?;
-    if !existed {
-        refuse_missing_photo(source_path)?;
-    }
-    let mut metadata = try_load(sidecar_path)?;
-    if !existed && let Some(recorded) = &recorded {
-        crate::metadata::xmp::seed(&mut metadata, recorded);
-    }
+    let mut metadata = match read_stored(sidecar_path)? {
+        Some((metadata, _)) => metadata,
+        None => {
+            refuse_unless_first(source_path, sidecar_path)?;
+            let mut first = ImageMetadata::default();
+            if let Some(recorded) = &recorded {
+                crate::metadata::xmp::seed(&mut first, recorded);
+            }
+            first
+        }
+    };
     let previous_adjustments = metadata.adjustments.clone();
     let previous_meta = metadata.meta.clone();
     update(&mut metadata);

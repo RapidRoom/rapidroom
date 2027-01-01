@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::metadata::sidecar::{
-    ImageMetadata, SidecarWriteGuard, get_primary_sidecar_path, lock_sidecars, read_stored,
+    SidecarWriteGuard, get_primary_sidecar_path, lock_sidecars, read_stored,
 };
 use std::collections::BTreeSet;
 

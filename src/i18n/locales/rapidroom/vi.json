@@ -775,6 +775,7 @@
       "dateMismatchCount": "{{count}} ảnh lệch ngày"
     },
     "pendingValues": {
+      "leftOut": "Bỏ qua vì không đọc được các chỉnh sửa: {{names}}",
       "notRead": "Xếp hạng, cờ, nhãn và từ khóa của một số ảnh chưa được đọc xong. Hãy thử lại sau giây lát."
     },
     "batchEdits": {

@@ -324,7 +324,7 @@ fn a_photo_whose_edits_cannot_be_read_keeps_its_stars_and_its_edited_mark() {
 
     let sidecars = ["a.ARW.rrdata", "both.ARW.rrdata"];
     for name in sidecars {
-        f.write(name, &EDITED.replace("5,\"tags", "2,\"tags"));
+        f.write(name, EDITED.replace("5,\"tags", "2,\"tags"));
         mode(&f.file(name), 0o000);
         assert!(fs::read(f.file(name)).is_err(), "do not run this as root");
     }

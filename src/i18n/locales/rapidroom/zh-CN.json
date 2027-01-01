@@ -762,6 +762,7 @@
       "dateMismatchCount": "{{count}} 个日期不符"
     },
     "pendingValues": {
+      "leftOut": "无法读取编辑内容，因此已跳过：{{names}}",
       "notRead": "部分照片的评分、旗标、标签和关键字尚未读取。请稍后重试。"
     },
     "batchEdits": {

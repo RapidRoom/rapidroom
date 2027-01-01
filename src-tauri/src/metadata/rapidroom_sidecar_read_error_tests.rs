@@ -88,9 +88,10 @@ fn a_read_that_fails_never_costs_the_edits() {
         );
 
         let mut failures = 0;
-        for read in 1..=8 {
+        let faults: [fn(usize); 2] = [read_faults::fail, read_faults::lose];
+        for (read, fault) in (1..=8).flat_map(|read| faults.map(|fault| (read, fault))) {
             let photo = Photo::new();
-            read_faults::fail(read);
+            fault(read);
             let failed = write(&photo);
             let was_reached = !read_faults::is_waiting();
             read_faults::fail(0);
@@ -154,6 +155,31 @@ fn only_a_missing_or_empty_file_means_no_edits_yet() {
     // No file can have such a name.
     let long = p.source.with_file_name("a".repeat(300));
     assert!(try_load_sidecar(&long).is_ok());
+}
+
+/// Otherwise the editor shows an empty edit, and its autosave writes it.
+#[test]
+fn a_photo_does_not_open_without_edits_that_were_away_for_a_moment() {
+    let p = Photo::new();
+    for fault in [read_faults::fail, read_faults::lose] {
+        for read in 1..=2 {
+            fault(read);
+            let opened = load_to_edit(&p.source, &p.sidecar);
+            read_faults::fail(0);
+            if let Ok(opened) = opened {
+                assert_eq!(opened.adjustments["exposure"], 1.25, "read {read}");
+            }
+        }
+    }
+    fs::remove_file(&p.sidecar).unwrap();
+    assert!(
+        load_to_edit(&p.source, &p.sidecar)
+            .unwrap()
+            .adjustments
+            .is_null()
+    );
+    fs::remove_file(&p.source).unwrap();
+    assert!(load_to_edit(&p.source, &p.sidecar).is_err());
 }
 
 #[test]

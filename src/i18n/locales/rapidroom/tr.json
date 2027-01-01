@@ -803,6 +803,7 @@
       "upstreamBy": "geliştiren:"
     },
     "pendingValues": {
+      "leftOut": "Düzenlemeler okunamadığı için dışarıda bırakıldı: {{names}}",
       "notRead": "Bazı fotoğrafların puanları, bayrakları, etiketleri ve anahtar kelimeleri henüz okunmadı. Birazdan tekrar deneyin."
     },
     "batchEdits": {
