@@ -1,0 +1,13 @@
+{
+  "id": "1241-recover-rename",
+  "title": "An interrupted rename is finished on exFAT, shares and reconnected drives",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "After a crash during a batch rename, the record of it asked for the same device and file numbers. They change on exFAT, FAT, many shares and on a drive that was connected again, so the photos kept hidden names and every later rename was refused. Size, date and folder still have to be the same; the numbers count only where they last."
+}

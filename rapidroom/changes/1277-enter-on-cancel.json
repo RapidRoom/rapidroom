@@ -1,0 +1,13 @@
+{
+  "id": "1277-enter-on-cancel",
+  "title": "Enter on Cancel cancels",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "In the import settings and in the rename dialog, Enter on the Cancel button started the import or the rename. Enter on a button now presses that button."
+}

@@ -565,6 +565,11 @@ pub fn truncate_large_exif(value: &str) -> String {
     value.to_string()
 }
 
+/// Whether a stored value is only the start and the end of a longer one (`truncate_large_exif`).
+pub fn is_shortened(value: &str) -> bool {
+    (397..=403).contains(&value.len()) && (197..=200).any(|at| value.get(at..at + 3) == Some("..."))
+}
+
 #[cfg(test)]
 #[path = "rapidroom_exif_processing_card_mode_tests.rs"]
 mod card_mode_tests;

@@ -119,7 +119,7 @@ const writeMeta = async (writes: Array<MetaWrite>, failed: Array<UnsavedPhoto>, 
         return [...((await write.catch((error) => noneSaved(paths, error))) ?? []), ...unread];
       },
     );
-    const { unsaved, isAnySaved } = await trackSentValues(saving);
+    const { unsaved, isAnySaved } = await trackSentValues(saving, [...left]);
     failed.push(...unsaved);
     return isAnySaved;
   } finally {

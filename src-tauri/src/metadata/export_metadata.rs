@@ -1,8 +1,8 @@
 use crate::catalog::export_keywords::{self, KeywordTarget};
 use crate::decode::formats::is_raw_file;
 use crate::metadata::exif_processing::{
-    format_creation_datetime, read_exif_for_export, read_exif_from_path,
-    read_raw_metadata_from_path, read_rrexif_sidecar,
+    format_creation_datetime, is_shortened, read_exif_for_export, read_exif_from_path,
+    read_raw_metadata_from_path, read_rrexif_sidecar, truncate_large_exif,
 };
 use crate::metadata::export_privacy::ExportMetadataPrivacy;
 use crate::metadata::rapidroom_cleared_texts::{
@@ -10,6 +10,7 @@ use crate::metadata::rapidroom_cleared_texts::{
 };
 use crate::metadata::sidecar::{Gps, ImageMetadata, Location};
 use crate::metadata::xmp;
+use crate::metadata::xmp_dom::escape;
 use crate::render::color_space::working_icc_profile;
 use image::ImageDecoder;
 use little_exif::exif_tag::ExifTag;
@@ -17,7 +18,7 @@ use little_exif::filetype::FileExtension;
 use little_exif::ifd::ExifTagGroup;
 use little_exif::metadata::Metadata;
 use little_exif::rational::{iR64, uR64};
-use quick_xml::escape::{escape, unescape};
+use quick_xml::escape::unescape;
 use quick_xml::events::{BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
 use rawler::decoders::RawMetadata;
@@ -84,6 +85,16 @@ fn encode_user_comment(comment: &str) -> Vec<u8> {
     }
 }
 
+/// A text that came along from the source, as the `.rrdata` stores it: a long one shortened.
+fn source_text(metadata: &Metadata, tag: &ExifTag) -> Option<String> {
+    match metadata.get_tag(tag).next()? {
+        ExifTag::Artist(text) | ExifTag::Copyright(text) | ExifTag::ImageDescription(text) => {
+            Some(truncate_large_exif(text.trim_matches('\0').trim()))
+        }
+        _ => None,
+    }
+}
+
 fn apply_sidecar_field_overrides(
     metadata: &mut Metadata,
     map: &HashMap<String, String>,
@@ -91,10 +102,15 @@ fn apply_sidecar_field_overrides(
 ) {
     let clean_s = |s: &String| s.replace('"', "").trim().to_string();
     let is_user_edit = |s: &str| !s.is_empty() && s != "...";
+    let is_untouched = |metadata: &Metadata, tag: ExifTag, key: &str| {
+        source_text(metadata, &tag).is_some_and(|own| map.get(key) == Some(&own))
+    };
 
     match map.get("Artist").map(clean_s) {
         Some(val) => {
-            if is_user_edit(&val) {
+            if is_user_edit(&val)
+                && !is_untouched(metadata, ExifTag::Artist(String::new()), "Artist")
+            {
                 metadata.set_tag(ExifTag::Artist(val));
             }
         }
@@ -104,7 +120,10 @@ fn apply_sidecar_field_overrides(
     }
     match map.get("Copyright").map(clean_s) {
         Some(val) => {
-            if is_user_edit(&val) {
+            if is_user_edit(&val)
+                && (val.contains("{year}")
+                    || !is_untouched(metadata, ExifTag::Copyright(String::new()), "Copyright"))
+            {
                 let val = expand_copyright_year(val, capture_year);
                 metadata.set_tag(ExifTag::Copyright(val));
             }
@@ -115,7 +134,13 @@ fn apply_sidecar_field_overrides(
     }
     match map.get("ImageDescription").map(clean_s) {
         Some(val) => {
-            if is_user_edit(&val) {
+            if is_user_edit(&val)
+                && !is_untouched(
+                    metadata,
+                    ExifTag::ImageDescription(String::new()),
+                    "ImageDescription",
+                )
+            {
                 metadata.set_tag(ExifTag::ImageDescription(val));
             }
         }
@@ -431,6 +456,16 @@ fn write_exif_metadata(
     Ok(())
 }
 
+/// The copyright text with the capture year, when it asks for one.
+fn dated_copyright(xmp: &ExportXmp, original_path: &Path) -> Option<String> {
+    let text = xmp
+        .copyright
+        .as_ref()
+        .filter(|text| text.contains("{year}"))?;
+    let year = crate::library::capture_dates::name_capture_year(original_path);
+    Some(expand_copyright_year(text.clone(), year))
+}
+
 pub fn export_exif(
     original_path_str: &str,
     privacy: ExportMetadataPrivacy,
@@ -442,6 +477,9 @@ pub fn export_exif(
         collect_metadata_from_source(original_path_str, privacy, dimensions, is_srgb)?;
     drop_source_keywords(&mut metadata, Path::new(original_path_str), xmp);
     xmp.apply_exif(&mut metadata);
+    if let Some(copyright) = dated_copyright(xmp, Path::new(original_path_str)) {
+        metadata.set_tag(ExifTag::Copyright(copyright));
+    }
     if !privacy.strip_gps {
         apply_location(&mut metadata, xmp);
     }
@@ -749,7 +787,8 @@ fn exif_text(value: &str) -> Option<String> {
 }
 
 fn edited_exif(metadata: &ImageMetadata, key: &str) -> Option<String> {
-    exif_text(metadata.exif.as_ref()?.get(key)?)
+    // Of a long text only the start and the end are stored, and the source has all of it.
+    exif_text(metadata.exif.as_ref()?.get(key)?).filter(|text| !is_shortened(text))
 }
 
 impl ExportXmp {
@@ -920,6 +959,9 @@ fn export_xmp_sources<'a>(
     } else {
         Cow::Borrowed(xmp)
     };
+    if let Some(copyright) = dated_copyright(&xmp, Path::new(original_path_str)) {
+        xmp.to_mut().copyright = Some(copyright);
+    }
     if source_xmp.is_some() && !may_take_source_keywords(&xmp, Path::new(original_path_str)) {
         xmp.to_mut().withheld = None;
         source_xmp = source_xmp.and_then(|packet| without_keywords_and_people(&packet));

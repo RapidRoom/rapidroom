@@ -347,21 +347,34 @@ fn change<T>(f: impl FnOnce(&mut Stored) -> T) -> Result<T, String> {
 }
 
 fn stored_entry<'a>(stored: &'a mut Stored, path: &[String]) -> &'a mut StoredKeyword {
-    let key = path_key(path);
-    match stored
-        .keywords
-        .iter()
-        .position(|keyword| path_key(&keyword.path) == key)
-    {
-        Some(at) => &mut stored.keywords[at],
-        None => {
-            stored.keywords.push(StoredKeyword {
-                path: path.to_vec(),
-                ..StoredKeyword::default()
-            });
-            stored.keywords.last_mut().expect("just pushed")
-        }
-    }
+    let mut positions = stored_positions(stored);
+    stored_entry_at(stored, &mut positions, path)
+}
+
+/// Where each keyword is in the list, so that many of them do not search all of it each time.
+fn stored_positions(stored: &Stored) -> HashMap<String, usize> {
+    let keywords = stored.keywords.iter().enumerate();
+    // Backwards: the first of two equal ones counts.
+    keywords
+        .rev()
+        .map(|(at, keyword)| (path_key(&keyword.path), at))
+        .collect()
+}
+
+fn stored_entry_at<'a>(
+    stored: &'a mut Stored,
+    positions: &mut HashMap<String, usize>,
+    path: &[String],
+) -> &'a mut StoredKeyword {
+    let keywords = &mut stored.keywords;
+    let at = *positions.entry(path_key(path)).or_insert_with(|| {
+        keywords.push(StoredKeyword {
+            path: path.to_vec(),
+            ..StoredKeyword::default()
+        });
+        keywords.len() - 1
+    });
+    &mut keywords[at]
 }
 
 const LIBRARY_KEYWORDS: &str =
@@ -534,8 +547,9 @@ pub fn set_entries(entries: Vec<StoredKeyword>) -> Result<(), String> {
         return Ok(());
     }
     change(|stored| {
+        let mut positions = stored_positions(stored);
         for keyword in entries {
-            let entry = stored_entry(stored, &keyword.path);
+            let entry = stored_entry_at(stored, &mut positions, &keyword.path);
             entry.synonyms = keyword.synonyms;
             entry.flags = keyword.flags;
         }
@@ -695,13 +709,10 @@ fn remap_store(stored: &mut Stored, moves: &Moves) {
                 false
             }
         });
+    let mut positions = stored_positions(stored);
     for keyword in moved {
-        let key = path_key(&keyword.path);
-        let existed = stored
-            .keywords
-            .iter()
-            .any(|known| path_key(&known.path) == key);
-        let entry = stored_entry(stored, &keyword.path);
+        let existed = positions.contains_key(&path_key(&keyword.path));
+        let entry = stored_entry_at(stored, &mut positions, &keyword.path);
         for synonym in keyword.synonyms {
             if !entry.synonyms.contains(&synonym) {
                 entry.synonyms.push(synonym);
@@ -713,7 +724,7 @@ fn remap_store(stored: &mut Stored, moves: &Moves) {
     }
     for (_, to) in &moves.0 {
         if let Some(to) = to {
-            stored_entry(stored, to);
+            stored_entry_at(stored, &mut positions, to);
         }
     }
     for recent in stored.recent.iter_mut() {
@@ -1049,8 +1060,9 @@ fn import_list(text: &str) -> Result<usize, String> {
         .filter(|entry| tree.at(&entry.path).is_none())
         .count();
     change(|stored| {
+        let mut positions = stored_positions(stored);
         for entry in entries {
-            let keyword = stored_entry(stored, &entry.path);
+            let keyword = stored_entry_at(stored, &mut positions, &entry.path);
             for synonym in entry.synonyms {
                 if !keyword.synonyms.contains(&synonym) {
                     keyword.synonyms.push(synonym);

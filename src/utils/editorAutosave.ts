@@ -280,12 +280,13 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
   };
   let isReleased = false;
   let given: string[] | undefined;
+  let isGiven = (_path: string) => false;
   return Object.assign(
     (...[follow, named = given]: Parameters<typeof release>) => {
       if (isReleased) return;
       isReleased = true;
       // Only the Editor can still have an old name by now. Another photo can have got that name.
-      const rest: typeof follow = given ? (path) => (given!.includes(path) ? path : follow(path)) : follow;
+      const rest: typeof follow = (path) => (isGiven(path) ? path : follow(path));
       carryDrafts(rest, named);
       release(rest, named);
     },
@@ -298,6 +299,8 @@ export async function holdEditorSaves(image: SelectedImage | null, paths?: strin
         carryDrafts(follow, named);
         giveNames(follow, named);
         given = named;
+        const names = new Set(named);
+        isGiven = (path) => names.has(path);
       },
     },
   );

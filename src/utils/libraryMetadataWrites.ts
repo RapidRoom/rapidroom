@@ -72,33 +72,41 @@ const inTime = (saved: Promise<unknown>) =>
     });
   });
 
-const keywordWrites = new Set<Promise<unknown>>();
-const sentValues = new Set<Promise<unknown>>();
-const commands = new Set<Promise<unknown>>();
+/** With the photos that they write. */
+type Writes = Map<Promise<unknown>, string[]>;
+const keywordWrites: Writes = new Map();
+const sentValues: Writes = new Map();
+const commands: Writes = new Map();
 const trackIn =
-  (writes: typeof keywordWrites) =>
-  <T>(write: Promise<T>): Promise<T> => {
+  (writes: Writes) =>
+  <T>(write: Promise<T>, paths: string[] = []): Promise<T> => {
     const ended = write.then(() => {}, noteLibraryWriteFailure);
-    writes.add(ended);
+    writes.set(ended, paths);
     void ended.then(() => writes.delete(ended));
     return write;
   };
 export const trackKeywordWrite = trackIn(keywordWrites);
-export const trackSentValues = trackIn(sentValues);
+export const trackSentValues: <T>(write: Promise<T>, paths: string[]) => Promise<T> = trackIn(sentValues);
 /**
  * For actions that rename, move, copy or delete photos: what the user already gave them is saved first. Not the
- * keywords that still wait for a rename or move: that waits for this.
+ * keywords that still wait for a rename or move: that waits for this. With `covers`, not those for other photos
+ * either: they can take minutes.
  */
-export const libraryMetadataWritesSaved = () =>
-  inTime(Promise.all([new Promise<void>(afterPendingLibraryMetadataWrites), ...sentValues]));
+export const libraryMetadataWritesSaved = (covers = (_path: string) => true) =>
+  inTime(
+    Promise.all([
+      new Promise<void>(afterPendingLibraryMetadataWrites),
+      ...[...sentValues].filter(([, paths]) => paths.some(covers)).map(([write]) => write),
+    ]),
+  );
 /**
  * Stacks, denoise marks, Clear History, a Style on many photos: they can wait outside the queue.
  * Apart from the keywords: the undo of a virtual copy waits for those, and these wait for it.
  */
 export const trackCommand = trackIn(commands);
-export const commandsWritten = () => Promise.all(commands);
+export const commandsWritten = () => Promise.all(commands.keys());
 /** A write that fails has its own message. */
-export const keywordsWritten = () => Promise.all(keywordWrites);
+export const keywordsWritten = () => Promise.all(keywordWrites.keys());
 export const keywordsWrittenInTime = () => inTime(keywordsWritten());
 
 /** Takes the values back from the photos that could not be saved, below the writes that still wait. */

@@ -78,7 +78,8 @@ export default function ImportSettingsModal({
 
   const handleKeyDown = useCallback(
     (e: any) => {
-      if (e.key === 'Enter') {
+      // Enter on a button presses that button: on Cancel it must not start the import.
+      if (e.key === 'Enter' && !e.target.closest('button')) {
         handleSave();
       }
     },

@@ -294,7 +294,7 @@ pub(super) mod tests {
 
             let raw = |bytes: &[u8]| {
                 let source = RawSource::new_from_slice(bytes);
-                let decoder = rawler::get_decoder(&source).unwrap();
+                let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).unwrap();
                 let params = RawDecodeParams::default();
                 let metadata = decoder.raw_metadata(&source, &params).unwrap();
                 let raw = decoder.raw_image(&source, &params, false).unwrap();
@@ -395,7 +395,7 @@ pub(super) mod tests {
             }
             let bytes = std::fs::read(&path).unwrap();
             let source = RawSource::new_from_slice(&bytes);
-            let decoder = rawler::get_decoder(&source).unwrap();
+            let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).unwrap();
             let params = RawDecodeParams::default();
             let mut raw = decoder.raw_image(&source, &params, false).unwrap();
             raw.data = RawImageData::Float(raw.data.as_f32().into_owned());

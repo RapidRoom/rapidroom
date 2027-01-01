@@ -1,0 +1,13 @@
+{
+  "id": "1278-damaged-raw-sizes",
+  "title": "A damaged raw no longer closes the app",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The raw decoder asks for the memory of the whole picture with the size that stands in the file, also when only the header is read. In a DNG or another raw that was cut off or damaged this could be hundreds of terabytes; the system refuses, and the process ends. The picture sizes of every raw format are now checked against the length of the file and the memory that can be had before the decoder uses them, and such a file can't be read, like any other broken photo."
+}

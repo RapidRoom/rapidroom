@@ -769,6 +769,55 @@ it('photos moved to date folders go back, their new folders go away, and a redo 
   expect(files()).toEqual(before);
 });
 
+/** A keyword whose write ends when the answer is called, and the photos that it reached. */
+const slowKeyword = () => {
+  const reached: unknown[] = [];
+  let write = () => {};
+  mockCommand(
+    Invokes.AddKeywordsForPaths,
+    (args) =>
+      new Promise((resolve) => {
+        write = () => {
+          reached.push(...(args?.paths as string[]).map((path) => disk.get(path)));
+          resolve([]);
+        };
+      }),
+  );
+  return { reached, write: () => write() };
+};
+
+it('a folder is renamed after a keyword that was given while it waited for a flag to be saved', async () => {
+  const { reached, write } = slowKeyword();
+  let save = () => {};
+  mockCommand(Invokes.SetFlagForPaths, () => new Promise<void>((resolve) => (save = resolve)));
+  flagPhoto('/p/b');
+  const renaming = renameFolder('/p', 'q');
+  await later();
+  const given = editKeywords(['/p/a'], { add: [['sea']] });
+  await later();
+  save();
+  await later();
+  write();
+  await Promise.all([renaming, given]);
+  expect(reached).toEqual(['photo a']);
+  expect(files()).toMatchObject({ '/q/a': 'photo a' });
+});
+
+it('a redo of a move to date folders waits for a keyword that is being written', async () => {
+  Object.assign(dates, { a: '2026' });
+  await moveByDate('/p/a');
+  await undoLibraryChange();
+  const { reached, write } = slowKeyword();
+  const given = editKeywords(['/p/a'], { add: [['sea']] });
+  await later();
+  const redone = redoLibraryChange();
+  await later();
+  write();
+  await Promise.all([given, redone]);
+  expect(reached).toEqual(['photo a']);
+  expect(files()).toMatchObject({ '/lib/2026/a': 'photo a' });
+});
+
 it('an undo pressed while photos move to date folders takes back what was done since', async () => {
   Object.assign(dates, { a: '2026' });
   const moveOnDrive = invoke.getMockImplementation()!;

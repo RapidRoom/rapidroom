@@ -5,6 +5,7 @@ import { photoEditorImage } from '../../store/videoIntegration';
 import { moveSyncSources } from '../autoSyncBatch';
 import { coversPhotos, flushEditorDraftForImage, holdEditorSaves, placesOf } from '../editorAutosave';
 import { globalImageCache } from '../ImageLRUCache';
+import { libraryMetadataWritesSaved } from '../libraryMetadataWrites';
 import { failedPhotoPath } from './failedPhoto';
 import { holdRatings, noteNewNames } from './pendingValues';
 
@@ -27,6 +28,8 @@ async function move<T>(
     return from === undefined ? path : moved.get(from)! + path.slice(from.length);
   };
   try {
+    // Stars and keywords given while it waited to begin.
+    await libraryMetadataWritesSaved(coversPhotos(paths));
     const result = await run();
     moved = new Map(Object.entries(movedBy(result)));
     moveSyncSources(follow);

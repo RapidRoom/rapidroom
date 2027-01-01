@@ -1,0 +1,13 @@
+{
+  "id": "1247-folder-after-cancelled-import",
+  "title": "The folder of a cancelled catalog import is added by the next one",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "RapidRoom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When an import from another app was cancelled and then repeated, its photo folder was never added to the library. The next import now adds it."
+}

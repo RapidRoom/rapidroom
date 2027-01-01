@@ -57,8 +57,7 @@ pub(super) fn settle(
         })
     };
     if is_as_published(&dest) {
-        let mut copy = |from: &Path, to: &Path| fs::copy(from, to).map(|_| ());
-        let temp = verified_copy(&member.source, &member.dest, &mut copy)?;
+        let temp = verified_copy(&member.source, &member.dest, &mut transfer::copy_bytes)?;
         if !move_file_stamp(&member.dest).is_ok_and(|now| is_as_published(&now)) {
             return Err(changed);
         }

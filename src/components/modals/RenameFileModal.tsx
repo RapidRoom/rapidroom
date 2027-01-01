@@ -131,7 +131,8 @@ export default function RenameFileModal({ filesToRename, isOpen, onClose, onSave
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      if (e.key === 'Enter') {
+      // Enter on a button presses that button: on Cancel it must not rename.
+      if (e.key === 'Enter' && !(e.target as HTMLElement).closest('button')) {
         e.preventDefault();
         e.stopPropagation();
         handleSave();

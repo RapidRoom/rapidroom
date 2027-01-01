@@ -75,7 +75,7 @@ export const followPhoto = (photo: FollowedPhoto) => {
   followed.add(photo);
   return () => void followed.delete(photo);
 };
-type Follow = (path: string) => string | null;
+export type Follow = (path: string) => string | null;
 const renameListeners = new Set<(follow: Follow) => void>();
 /** For what is kept by the photos' names: runs at the end of each rename, move and delete, before the writes that waited. */
 export const onPhotosRenamed = (listener: (follow: Follow) => void) => {

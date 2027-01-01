@@ -459,7 +459,7 @@ async fn models_with_download(
                         if let Err(e) = job.check() {
                             let _ = app.emit(
                                 "ai-model-download-finish",
-                                serde_json::json!({ "name": model.name, "error": "cancelled" }),
+                                crate::ai::models::cancelled_download(model.name),
                             );
                             return Err(anyhow::Error::msg(e));
                         }
@@ -977,7 +977,7 @@ fn cached_sensor_at(
     job.check().map_err(anyhow::Error::msg)?;
     job.progress("Reading RAW sensor…");
     let source = RawSource::new_from_slice(bytes);
-    let decoder = rawler::get_decoder(&source)?;
+    let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source)?;
     let mut raw = decoder.raw_image(&source, &RawDecodeParams::default(), false)?;
     let metadata = decoder.raw_metadata(&source, &RawDecodeParams::default())?;
     let a = area(&raw)?;
@@ -1299,7 +1299,7 @@ mod tests {
         .unwrap();
         let bytes = fs::read(path).unwrap();
         let source = RawSource::new_from_slice(&bytes);
-        let decoder = rawler::get_decoder(&source).unwrap();
+        let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).unwrap();
         let restored = decoder
             .raw_image(&source, &RawDecodeParams::default(), false)
             .unwrap();
@@ -1471,7 +1471,7 @@ mod tests {
         assert!(cached_sensor_at(&bytes, cache.path(), fast, !sharpen, &Vec::new(), &job).is_err());
         let output = fs::read(path).unwrap();
         let source = RawSource::new_from_slice(&output);
-        let decoder = rawler::get_decoder(&source).unwrap();
+        let decoder = crate::decode::rapidroom_raw_size::get_decoder(&source).unwrap();
         let raw = decoder
             .raw_image(&source, &RawDecodeParams::default(), false)
             .unwrap();
@@ -1488,7 +1488,8 @@ mod tests {
                 .is_some()
         );
         let original_source = RawSource::new_from_slice(&bytes);
-        let original_decoder = rawler::get_decoder(&original_source).unwrap();
+        let original_decoder =
+            crate::decode::rapidroom_raw_size::get_decoder(&original_source).unwrap();
         let original_metadata = original_decoder
             .raw_metadata(&original_source, &RawDecodeParams::default())
             .unwrap();

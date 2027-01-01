@@ -1,5 +1,5 @@
 use quick_xml::{Reader, events::Event};
-use std::{fs::OpenOptions, io::Read, ops::Range, path::Path};
+use std::{borrow::Cow, fs::OpenOptions, io::Read, ops::Range, path::Path};
 
 pub(crate) const MAX_BYTES: usize = 16 * 1024 * 1024;
 const MAX_DEPTH: usize = 64;
@@ -410,6 +410,35 @@ impl<'a> Document<'a> {
 
 fn xml_char(c: char) -> bool {
     matches!(c as u32, 9 | 10 | 13 | 0x20..=0xd7ff | 0xe000..=0xfffd | 0x10000..=0x10ffff)
+}
+
+/// `text` without the characters that XML can't hold, such as the hidden ones that come along when
+/// a text is copied from a PDF. Word's line break and a form feed become a new line.
+pub(crate) fn xml_text(text: &str) -> Cow<'_, str> {
+    if text.chars().all(xml_char) {
+        return Cow::Borrowed(text);
+    }
+    let text: String = text
+        .chars()
+        .map(|c| {
+            if matches!(c, '\u{b}' | '\u{c}') {
+                '\n'
+            } else {
+                c
+            }
+        })
+        .filter(|c| xml_char(*c))
+        .collect();
+    Cow::Owned(text.trim().to_string())
+}
+
+/// For text that is written into a packet: one bad character makes the whole packet unreadable.
+pub(crate) fn escape(text: &str) -> String {
+    quick_xml::escape::escape(xml_text(text)).into_owned()
+}
+
+pub(crate) fn partial_escape(text: &str) -> String {
+    quick_xml::escape::partial_escape(xml_text(text)).into_owned()
 }
 
 pub(crate) fn validate(content: &str) -> Result<(), Error> {

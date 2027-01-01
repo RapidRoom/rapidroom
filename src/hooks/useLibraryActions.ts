@@ -595,7 +595,10 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const physicalPathsArray = Array.from(physicalPathsSet);
 
     try {
-      await trackSentValues(invoke(Invokes.UpdateExifFields, { paths: physicalPathsArray, updates }));
+      await trackSentValues(
+        invoke(Invokes.UpdateExifFields, { paths: physicalPathsArray, updates }),
+        physicalPathsArray,
+      );
 
       setEditor((state) => {
         if (!state.selectedImage || !physicalPathsSet.has(state.selectedImage.path.split('?vc=')[0])) return state;
@@ -987,7 +990,7 @@ const writeKeywordsNow = async (wanted: KeywordWrite[], unchanged: UnsavedPhoto[
           ...(change.remove?.length ? [{ paths, change: { remove: change.remove } }] : []),
         ];
   });
-  return trackSentValues(sendCommands(commands, images, unchanged));
+  return trackSentValues(sendCommands(commands, images, unchanged), [...left]);
 };
 
 /** Adds the photos that got none of their keywords to `unchanged`. */
