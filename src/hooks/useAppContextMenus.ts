@@ -1454,9 +1454,10 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         return dot === -1 ? clean : clean.substring(0, dot);
       };
       // Read once, not once per selected photo: the selection can be the whole folder.
+      // The same photo can be in the list twice.
       const basePaths = new Set<string>();
       const sharedBasePaths = new Set<string>();
-      for (const { path: listed } of imageList) {
+      for (const listed of new Set(imageList.map((image) => image.path))) {
         if (isProjectPath(listed)) continue;
         const base = getBasePath(listed);
         (basePaths.has(base) ? sharedBasePaths : basePaths).add(base);

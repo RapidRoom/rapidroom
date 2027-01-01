@@ -52,6 +52,15 @@ describe('deleting virtual copies', () => {
     expect(deleteChoices([original, uuidCopy])).toContain('contextMenus.thumbnail.deleteAssociated');
   });
 
+  it('does not take a photo that is in the list twice for its own associated file', () => {
+    expect(deleteChoices([original], [image(original), image(original)])).not.toContain(
+      'contextMenus.thumbnail.deleteAssociated',
+    );
+    expect(deleteChoices([original], [image(original), image(original), image('/photos/a.JPG')])).toContain(
+      'contextMenus.thumbnail.deleteAssociated',
+    );
+  });
+
   it('reads the library a few times for a large selection, not once per selected photo', () => {
     const supportedTypes = { raw: ['arw'], nonRaw: ['jpg'], video: ['mp4'], audio: [], videoProject: [] };
     useSettingsStore.setState({ supportedTypes });
