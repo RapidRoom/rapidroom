@@ -1628,6 +1628,48 @@
       "range": "A latitude vai de −90 a 90, a longitude de −180 a 180, e os minutos e segundos são menores que 60.",
       "shortLink": "Links curtos só funcionam online. Abra o link em um navegador e copie de lá o endereço longo.",
       "unreadable": "Digite coordenadas como 48.1372, 11.5761 ou um link de mapa."
+    },
+    "from": {
+      "title": "Definir localização a partir de…",
+      "source": "Obter locais de",
+      "thisFolder": "Esta pasta",
+      "folder": "Pasta…",
+      "photos": "Fotos…",
+      "gpx": "Trilha GPX…",
+      "reading": "Lendo {{done}} de {{total}}…",
+      "foundPhotos": "Fotos com local: {{found}}. Sem: {{without}}.",
+      "foundPoints": "Pontos da trilha: {{found}}. Ignorados, sem hora ou local: {{without}}.",
+      "nonePhotos": "Nenhuma destas fotos tem local. Os telefones podem removê-lo ao enviar uma foto; copie os arquivos diretamente do telefone.",
+      "noneGpx": "Esta trilha não tem nenhum ponto com hora.",
+      "unread": "Não foi possível ler: {{number}}",
+      "gap": "Maior intervalo",
+      "minutes": "min",
+      "correction": "Correção do relógio",
+      "correctionHint": "Somada à hora da câmera, em horas e minutos, por exemplo +9 ou −0:30",
+      "twoPhotos": "Com duas fotos…",
+      "pairHint": "Escolha à esquerda uma foto da câmera e à direita uma do telefone tiradas no mesmo momento.",
+      "use": "Usar {{correction}}",
+      "back": "Voltar",
+      "replace": "Substituir localizações existentes",
+      "guess": "Poucas fotos correspondem. Com {{correction}} seriam {{number}} de {{total}}. É um palpite: duas fotos do mesmo momento são mais seguras.",
+      "unsure": "locais muito distantes correspondem a esta hora",
+      "unsureHint": "Incertas: {{number}}. A hora delas corresponde a locais muito distantes entre si, como antes e depois de um voo. Marque uma foto se o local estiver certo.",
+      "gapAway": "a {{gap}}",
+      "between": "entre dois pontos",
+      "apply": "Definir localizações ({{number}})",
+      "done": "Localizações definidas: {{number}}",
+      "basis": {
+        "exact": "Hora exata, a câmera gravou o fuso horário: {{number}}",
+        "sameClock": "Sem fuso horário gravado: {{number}}. Suposição: a câmera mostrava a mesma hora local que o telefone.",
+        "thisComputer": "Sem fuso horário gravado: {{number}}. Suposição: a câmera estava no fuso horário deste computador ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Já tem localização",
+        "isKnownPoint": "Local conhecido",
+        "noTime": "Sem hora de captura",
+        "tooFar": "Nenhum local próximo no tempo",
+        "isAway": "Não pode ser lida agora"
+      }
     }
   },
   "immich": {

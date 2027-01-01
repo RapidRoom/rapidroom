@@ -1546,6 +1546,48 @@
       "range": "Vĩ độ từ −90 đến 90, kinh độ từ −180 đến 180, phút và giây nhỏ hơn 60.",
       "shortLink": "Liên kết rút gọn chỉ hoạt động khi trực tuyến. Hãy mở liên kết trong trình duyệt và sao chép địa chỉ dài ở đó.",
       "unreadable": "Nhập tọa độ như 48.1372, 11.5761 hoặc liên kết bản đồ."
+    },
+    "from": {
+      "title": "Đặt vị trí từ…",
+      "source": "Lấy địa điểm từ",
+      "thisFolder": "Thư mục này",
+      "folder": "Thư mục…",
+      "photos": "Ảnh…",
+      "gpx": "Lộ trình GPX…",
+      "reading": "Đang đọc {{done}} trên {{total}}…",
+      "foundPhotos": "Ảnh có địa điểm: {{found}}. Không có: {{without}}.",
+      "foundPoints": "Điểm trên lộ trình: {{found}}. Bỏ qua vì thiếu thời gian hoặc địa điểm: {{without}}.",
+      "nonePhotos": "Không ảnh nào có địa điểm. Điện thoại có thể xóa địa điểm khi gửi hoặc tải ảnh lên, vì vậy hãy chép tệp trực tiếp từ điện thoại.",
+      "noneGpx": "Lộ trình này không có điểm nào có thời gian.",
+      "unread": "Không đọc được: {{number}}",
+      "gap": "Khoảng cách lớn nhất",
+      "minutes": "phút",
+      "correction": "Chỉnh đồng hồ",
+      "correctionHint": "Cộng vào giờ của máy ảnh, tính bằng giờ và phút, ví dụ +9 hoặc −0:30",
+      "twoPhotos": "Từ hai ảnh…",
+      "pairHint": "Chọn một ảnh từ máy ảnh ở bên trái và một ảnh từ điện thoại ở bên phải được chụp cùng một lúc.",
+      "use": "Dùng {{correction}}",
+      "back": "Quay lại",
+      "replace": "Thay vị trí hiện có",
+      "guess": "Ít ảnh khớp. Với {{correction}} sẽ là {{number}} trên {{total}}. Đây chỉ là phỏng đoán: hai ảnh chụp cùng lúc sẽ chắc chắn hơn.",
+      "unsure": "các địa điểm cách xa nhau đều khớp giờ này",
+      "unsureHint": "Chưa chắc chắn: {{number}}. Giờ chụp khớp với những địa điểm cách xa nhau, chẳng hạn trước và sau một chuyến bay. Hãy đánh dấu ảnh nếu địa điểm đúng.",
+      "gapAway": "cách {{gap}}",
+      "between": "giữa hai điểm",
+      "apply": "Đặt vị trí ({{number}})",
+      "done": "Đã đặt vị trí: {{number}}",
+      "basis": {
+        "exact": "Thời gian chính xác, máy ảnh đã ghi múi giờ: {{number}}",
+        "sameClock": "Không ghi múi giờ: {{number}}. Giả định: máy ảnh hiển thị cùng giờ địa phương với điện thoại.",
+        "thisComputer": "Không ghi múi giờ: {{number}}. Giả định: máy ảnh được đặt theo múi giờ của máy tính này ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Đã có vị trí",
+        "isKnownPoint": "Địa điểm đã biết",
+        "noTime": "Không có thời gian chụp",
+        "tooFar": "Không có địa điểm gần về thời gian",
+        "isAway": "Hiện không đọc được"
+      }
     }
   },
   "immich": {

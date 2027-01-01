@@ -1637,6 +1637,48 @@
       "range": "La latitude va de −90 à 90, la longitude de −180 à 180, et les minutes et secondes restent inférieures à 60.",
       "shortLink": "Les liens courts ne fonctionnent qu'en ligne. Ouvrez le lien dans un navigateur et copiez-y l'adresse longue.",
       "unreadable": "Saisissez des coordonnées comme 48.1372, 11.5761 ou un lien de carte."
+    },
+    "from": {
+      "title": "Définir la position depuis…",
+      "source": "Prendre les lieux dans",
+      "thisFolder": "Ce dossier",
+      "folder": "Dossier…",
+      "photos": "Photos…",
+      "gpx": "Trace GPX…",
+      "reading": "Lecture de {{done}} sur {{total}}…",
+      "foundPhotos": "Photos avec un lieu : {{found}}. Sans : {{without}}.",
+      "foundPoints": "Points de la trace : {{found}}. Ignorés, sans heure ou sans lieu : {{without}}.",
+      "nonePhotos": "Aucune de ces photos n’a de lieu. Un téléphone peut le retirer à l’envoi ou au téléversement : copiez donc les fichiers directement depuis le téléphone.",
+      "noneGpx": "Cette trace n’a aucun point avec une heure.",
+      "unread": "Lecture impossible : {{number}}",
+      "gap": "Écart maximal",
+      "minutes": "min",
+      "correction": "Correction de l’horloge",
+      "correctionHint": "Ajoutée à l’heure de l’appareil, en heures et minutes, par exemple +9 ou −0:30",
+      "twoPhotos": "D’après deux photos…",
+      "pairHint": "Choisissez à gauche une photo de l’appareil et à droite une photo du téléphone prises au même moment.",
+      "use": "Utiliser {{correction}}",
+      "back": "Retour",
+      "replace": "Remplacer les positions existantes",
+      "guess": "Peu de photos correspondent. Avec {{correction}}, ce serait {{number}} sur {{total}}. C’est une supposition : deux photos du même moment sont plus sûres.",
+      "unsure": "des lieux très éloignés correspondent à cette heure",
+      "unsureHint": "Incertaines : {{number}}. Leur heure correspond à des lieux très éloignés, par exemple avant et après un vol. Cochez une photo si son lieu est correct.",
+      "gapAway": "à {{gap}}",
+      "between": "entre deux points",
+      "apply": "Définir les positions ({{number}})",
+      "done": "Positions définies : {{number}}",
+      "basis": {
+        "exact": "Heure exacte, l’appareil a enregistré son fuseau horaire : {{number}}",
+        "sameClock": "Sans fuseau horaire enregistré : {{number}}. Hypothèse : l’appareil affichait la même heure locale que le téléphone.",
+        "thisComputer": "Sans fuseau horaire enregistré : {{number}}. Hypothèse : l’appareil était réglé sur le fuseau horaire de cet ordinateur ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "A déjà une position",
+        "isKnownPoint": "Lieu connu",
+        "noTime": "Pas d’heure de prise de vue",
+        "tooFar": "Aucun lieu proche dans le temps",
+        "isAway": "Illisible pour le moment"
+      }
     }
   },
   "immich": {

@@ -1631,6 +1631,48 @@
       "range": "La latitudine va da −90 a 90, la longitudine da −180 a 180, e minuti e secondi sono inferiori a 60.",
       "shortLink": "I link brevi funzionano solo online. Apri il link in un browser e copia da lì l'indirizzo lungo.",
       "unreadable": "Inserisci coordinate come 48.1372, 11.5761 o il link a una mappa."
+    },
+    "from": {
+      "title": "Imposta posizione da…",
+      "source": "Prendi i luoghi da",
+      "thisFolder": "Questa cartella",
+      "folder": "Cartella…",
+      "photos": "Foto…",
+      "gpx": "Traccia GPX…",
+      "reading": "Lettura di {{done}} su {{total}}…",
+      "foundPhotos": "Foto con un luogo: {{found}}. Senza: {{without}}.",
+      "foundPoints": "Punti della traccia: {{found}}. Tralasciati, senza ora o luogo: {{without}}.",
+      "nonePhotos": "Nessuna di queste foto ha un luogo. I telefoni possono toglierlo quando inviano o caricano una foto: copia i file direttamente dal telefono.",
+      "noneGpx": "Questa traccia non ha punti con un’ora.",
+      "unread": "Impossibile leggere: {{number}}",
+      "gap": "Intervallo massimo",
+      "minutes": "min",
+      "correction": "Correzione orologio",
+      "correctionHint": "Aggiunta all’ora della fotocamera, in ore e minuti, ad esempio +9 o −0:30",
+      "twoPhotos": "Da due foto…",
+      "pairHint": "Scegli a sinistra una foto della fotocamera e a destra una del telefono scattate nello stesso momento.",
+      "use": "Usa {{correction}}",
+      "back": "Indietro",
+      "replace": "Sostituisci le posizioni esistenti",
+      "guess": "Poche foto corrispondono. Con {{correction}} sarebbero {{number}} su {{total}}. È un’ipotesi: due foto dello stesso momento sono più sicure.",
+      "unsure": "luoghi molto distanti corrispondono a quest’ora",
+      "unsureHint": "Incerte: {{number}}. Il loro orario corrisponde a luoghi molto distanti tra loro, ad esempio prima e dopo un volo. Spunta una foto se il suo luogo è giusto.",
+      "gapAway": "a {{gap}}",
+      "between": "tra due punti",
+      "apply": "Imposta posizioni ({{number}})",
+      "done": "Posizioni impostate: {{number}}",
+      "basis": {
+        "exact": "Ora esatta, la fotocamera ha registrato il fuso orario: {{number}}",
+        "sameClock": "Senza fuso orario registrato: {{number}}. Si presume che la fotocamera mostrasse la stessa ora locale del telefono.",
+        "thisComputer": "Senza fuso orario registrato: {{number}}. Si presume che la fotocamera fosse impostata sul fuso orario di questo computer ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Ha già una posizione",
+        "isKnownPoint": "Luogo noto",
+        "noTime": "Nessuna ora di scatto",
+        "tooFar": "Nessun luogo vicino nel tempo",
+        "isAway": "Ora non leggibile"
+      }
     }
   },
   "immich": {

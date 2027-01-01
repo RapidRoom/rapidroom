@@ -1557,6 +1557,48 @@
       "range": "Enlem −90 ile 90, boylam −180 ile 180 arasındadır; dakika ve saniye 60’tan küçüktür.",
       "shortLink": "Kısa bağlantılar yalnızca çevrimiçi çalışır. Bağlantıyı bir tarayıcıda açın ve oradaki uzun adresi kopyalayın.",
       "unreadable": "48.1372, 11.5761 gibi koordinatlar veya bir harita bağlantısı girin."
+    },
+    "from": {
+      "title": "Konumu Şuradan Ayarla…",
+      "source": "Yerlerin kaynağı",
+      "thisFolder": "Bu Klasör",
+      "folder": "Klasör…",
+      "photos": "Fotoğraflar…",
+      "gpx": "GPX Kaydı…",
+      "reading": "Okunuyor: {{done}} / {{total}}…",
+      "foundPhotos": "Yeri olan fotoğraflar: {{found}}. Olmayan: {{without}}.",
+      "foundPoints": "Kayıt noktaları: {{found}}. Saati veya yeri olmadığı için atlanan: {{without}}.",
+      "nonePhotos": "Bu fotoğrafların hiçbirinde yer yok. Telefonlar fotoğraf gönderirken veya yüklerken yeri silebilir; dosyaları doğrudan telefondan kopyalayın.",
+      "noneGpx": "Bu kayıtta saati olan nokta yok.",
+      "unread": "Okunamayan: {{number}}",
+      "gap": "En uzun aralık",
+      "minutes": "dk",
+      "correction": "Saat düzeltmesi",
+      "correctionHint": "Kameranın saatine saat ve dakika olarak eklenir, örneğin +9 veya −0:30",
+      "twoPhotos": "İki Fotoğraftan…",
+      "pairHint": "Soldan bir kamera fotoğrafı, sağdan aynı anda çekilmiş bir telefon fotoğrafı seçin.",
+      "use": "{{correction}} kullan",
+      "back": "Geri",
+      "replace": "Var olan konumları değiştir",
+      "guess": "Az sayıda fotoğraf uyuyor. {{correction}} ile {{number}} / {{total}} olurdu. Bu bir tahmin: aynı ana ait iki fotoğraf daha güvenli.",
+      "unsure": "bu saate birbirinden uzak yerler uyuyor",
+      "unsureHint": "Belirsiz: {{number}}. Saatlerine, örneğin bir uçuştan önce ve sonra olduğu gibi, birbirinden çok uzak yerler uyuyor. Yeri doğruysa fotoğrafı işaretleyin.",
+      "gapAway": "{{gap}} uzakta",
+      "between": "iki nokta arasında",
+      "apply": "Konumları Ayarla ({{number}})",
+      "done": "Ayarlanan konumlar: {{number}}",
+      "basis": {
+        "exact": "Kesin zaman, kamera saat dilimini kaydetmiş: {{number}}",
+        "sameClock": "Saat dilimi kaydedilmemiş: {{number}}. Varsayım: kamera telefonla aynı yerel saati gösteriyordu.",
+        "thisComputer": "Saat dilimi kaydedilmemiş: {{number}}. Varsayım: kamera bu bilgisayarın saat dilimine ayarlıydı ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Zaten konumu var",
+        "isKnownPoint": "Bilinen yer",
+        "noTime": "Çekim zamanı yok",
+        "tooFar": "Zamanca yakın yer yok",
+        "isAway": "Şu anda okunamıyor"
+      }
     }
   },
   "immich": {

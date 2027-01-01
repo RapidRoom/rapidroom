@@ -1636,6 +1636,48 @@
       "range": "La latitud va de −90 a 90, la longitud de −180 a 180, i els minuts i segons han de ser inferiors a 60.",
       "shortLink": "Els enllaços curts només funcionen en línia. Obre l'enllaç en un navegador i copia'n l'adreça llarga.",
       "unreadable": "Introdueix coordenades com ara 48.1372, 11.5761 o un enllaç de mapa."
+    },
+    "from": {
+      "title": "Defineix la ubicació des de…",
+      "source": "Agafa els llocs de",
+      "thisFolder": "Aquesta carpeta",
+      "folder": "Carpeta…",
+      "photos": "Fotos…",
+      "gpx": "Track GPX…",
+      "reading": "S’està llegint {{done}} de {{total}}…",
+      "foundPhotos": "Fotos amb lloc: {{found}}. Sense: {{without}}.",
+      "foundPoints": "Punts del track: {{found}}. Omesos, sense hora o lloc: {{without}}.",
+      "nonePhotos": "Cap d’aquestes fotos té lloc. Els telèfons el poden treure quan envien o pugen una foto; copia els fitxers directament del telèfon.",
+      "noneGpx": "Aquest track no té cap punt amb hora.",
+      "unread": "No s’han pogut llegir: {{number}}",
+      "gap": "Interval màxim",
+      "minutes": "min",
+      "correction": "Correcció del rellotge",
+      "correctionHint": "Se suma a l’hora de la càmera, en hores i minuts, per exemple +9 o −0:30",
+      "twoPhotos": "Amb dues fotos…",
+      "pairHint": "Tria a l’esquerra una foto de la càmera i a la dreta una del telèfon fetes al mateix moment.",
+      "use": "Utilitza {{correction}}",
+      "back": "Enrere",
+      "replace": "Reemplaça les ubicacions existents",
+      "guess": "Hi encaixen poques fotos. Amb {{correction}} en serien {{number}} de {{total}}. És una suposició: dues fotos del mateix moment són més segures.",
+      "unsure": "llocs molt allunyats encaixen amb aquesta hora",
+      "unsureHint": "Dubtoses: {{number}}. La seva hora encaixa amb llocs molt allunyats entre si, com ara abans i després d’un vol. Marca una foto si el seu lloc és correcte.",
+      "gapAway": "a {{gap}}",
+      "between": "entre dos punts",
+      "apply": "Defineix les ubicacions ({{number}})",
+      "done": "Ubicacions definides: {{number}}",
+      "basis": {
+        "exact": "Hora exacta, la càmera va desar el fus horari: {{number}}",
+        "sameClock": "Sense fus horari desat: {{number}}. Se suposa que la càmera mostrava la mateixa hora local que el telèfon.",
+        "thisComputer": "Sense fus horari desat: {{number}}. Se suposa que la càmera tenia el fus horari d’aquest ordinador ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Ja té ubicació",
+        "isKnownPoint": "Lloc conegut",
+        "noTime": "Sense hora de captura",
+        "tooFar": "Cap lloc proper en el temps",
+        "isAway": "Ara no es pot llegir"
+      }
     }
   },
   "immich": {

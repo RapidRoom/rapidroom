@@ -1671,6 +1671,48 @@
       "range": "Zeměpisná šířka je od −90 do 90, zeměpisná délka od −180 do 180 a minuty a sekundy jsou menší než 60.",
       "shortLink": "Krátké odkazy fungují jen online. Otevřete odkaz v prohlížeči a zkopírujte odtud dlouhou adresu.",
       "unreadable": "Zadejte souřadnice, například 48.1372, 11.5761, nebo odkaz na mapu."
+    },
+    "from": {
+      "title": "Nastavit polohu podle…",
+      "source": "Vzít místa z",
+      "thisFolder": "Tato složka",
+      "folder": "Složka…",
+      "photos": "Fotky…",
+      "gpx": "Trasa GPX…",
+      "reading": "Čtení {{done}} z {{total}}…",
+      "foundPhotos": "Fotky s místem: {{found}}. Bez místa: {{without}}.",
+      "foundPoints": "Body trasy: {{found}}. Vynecháno, bez času nebo místa: {{without}}.",
+      "nonePhotos": "Žádná z těchto fotek nemá místo. Telefony ho mohou při odeslání nebo nahrání odstranit, proto zkopírujte soubory přímo z telefonu.",
+      "noneGpx": "Tato trasa nemá žádný bod s časem.",
+      "unread": "Nelze přečíst: {{number}}",
+      "gap": "Největší odstup",
+      "minutes": "min",
+      "correction": "Oprava hodin",
+      "correctionHint": "Přičte se k času fotoaparátu, v hodinách a minutách, například +9 nebo −0:30",
+      "twoPhotos": "Ze dvou fotek…",
+      "pairHint": "Vyberte vlevo fotku z fotoaparátu a vpravo fotku z telefonu pořízené ve stejný okamžik.",
+      "use": "Použít {{correction}}",
+      "back": "Zpět",
+      "replace": "Nahradit stávající polohy",
+      "guess": "Hodí se jen málo fotek. S {{correction}} by jich bylo {{number}} z {{total}}. Je to odhad: dvě fotky ze stejného okamžiku jsou jistější.",
+      "unsure": "tomuto času odpovídají vzdálená místa",
+      "unsureHint": "Nejisté: {{number}}. Jejich času odpovídají místa daleko od sebe, například před letem a po něm. Zaškrtněte fotku, pokud je její místo správné.",
+      "gapAway": "odstup {{gap}}",
+      "between": "mezi dvěma body",
+      "apply": "Nastavit polohy ({{number}})",
+      "done": "Nastavené polohy: {{number}}",
+      "basis": {
+        "exact": "Přesný čas, fotoaparát uložil časové pásmo: {{number}}",
+        "sameClock": "Bez uloženého časového pásma: {{number}}. Předpoklad: fotoaparát ukazoval stejný místní čas jako telefon.",
+        "thisComputer": "Bez uloženého časového pásma: {{number}}. Předpoklad: fotoaparát měl nastavené časové pásmo tohoto počítače ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Už má polohu",
+        "isKnownPoint": "Známé místo",
+        "noTime": "Chybí čas pořízení",
+        "tooFar": "Žádné časově blízké místo",
+        "isAway": "Teď nelze přečíst"
+      }
     }
   },
   "metadata": {

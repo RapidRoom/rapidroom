@@ -3,15 +3,17 @@
 //! the user removed the location, so that the file's own GPS stays hidden as well.
 
 use crate::library::file_ops::ensure_card_writable_for_paths;
-use crate::library::sidecars::{ensure_online, parse_virtual_path};
+use crate::library::sidecars::{UnsavedPhoto, ensure_online, parse_virtual_path, save_each};
 use crate::metadata::exif_processing::read_exif_for_query;
 use crate::metadata::sidecar::{Gps, ImageMetadata, Meta, still_there, update_sidecar};
 use crate::metadata::xmp::load_shown;
 use crate::video::metadata::dms;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
 pub const FILE_GPS: &str = "file_gps";
 
@@ -152,26 +154,40 @@ pub fn fill_from_xmp(exif: &mut HashMap<String, String>, packet: &str) {
 }
 
 fn file_gps(metadata: &ImageMetadata, source: &Path, sidecar: &Path) -> Option<Gps> {
+    exif_gps(file_exif(metadata, source, sidecar)?.as_ref())
+}
+
+/// Reads only: no sidecar or cache is written.
+pub(super) fn file_exif<'a>(
+    metadata: &'a ImageMetadata,
+    source: &Path,
+    sidecar: &Path,
+) -> Option<Cow<'a, HashMap<String, String>>> {
     if let Some(exif) = metadata.exif.as_ref().filter(|exif| !exif.is_empty()) {
-        return exif_gps(exif);
+        return Some(Cow::Borrowed(exif));
     }
     if crate::decode::formats::is_video_file(source) {
-        return exif_gps(&crate::video::ffmpeg::probe(source).ok()?.as_exif());
+        let clip = crate::video::ffmpeg::probe(source).ok()?;
+        return Some(Cow::Owned(clip.as_exif()));
     }
-    exif_gps(&read_exif_for_query(sidecar, source)?)
+    read_exif_for_query(sidecar, source).map(Cow::Owned)
 }
 
 fn shown(path: &str) -> ShownLocation {
     let (source, sidecar) = parse_virtual_path(path);
     let metadata = load_shown(&source, &sidecar, false);
-    let OwnLocation { gps, removed } = own(&metadata.meta);
+    shown_with(&metadata.meta, || file_gps(&metadata, &source, &sidecar))
+}
+
+pub(super) fn shown_with(meta: &Meta, file: impl FnOnce() -> Option<Gps>) -> ShownLocation {
+    let OwnLocation { gps, removed } = own(meta);
     if removed {
         return ShownLocation {
             removed,
             ..Default::default()
         };
     }
-    let file = file_gps(&metadata, &source, &sidecar);
+    let file = file();
     ShownLocation {
         from_file: file.as_ref().is_some_and(|file| {
             gps.as_ref()
@@ -260,7 +276,37 @@ fn write_all(
     Err(error)
 }
 
-async fn blocking<T: Send + 'static>(
+/// What `place_photos` changed, for `restore_locations`, and the photos it could not save.
+#[derive(Serialize, Debug)]
+pub struct Placed {
+    before: HashMap<String, OwnLocation>,
+    unsaved: Vec<UnsavedPhoto>,
+}
+
+/// Each photo its own place. One that can't be saved does not keep the others from theirs.
+fn place(places: &HashMap<String, Gps>) -> Result<Placed, String> {
+    let paths: Vec<String> = places.keys().cloned().collect();
+    ensure_online(&paths)?;
+    ensure_card_writable_for_paths(&paths)?;
+    let before = Mutex::new(HashMap::new());
+    let unsaved = save_each(&still_there(&paths)?, |path| {
+        let Some(location) = wanted(&shown(path), Some(&checked(&places[path])?)) else {
+            return Ok(());
+        };
+        let old = write(path, &location)?;
+        before
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(path.clone(), old);
+        Ok(())
+    })?;
+    Ok(Placed {
+        before: before.into_inner().unwrap_or_else(PoisonError::into_inner),
+        unsaved,
+    })
+}
+
+pub(super) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(work)
@@ -304,6 +350,12 @@ pub async fn set_location_for_paths(
         write_all(changed)
     })
     .await
+}
+
+/// A place for each photo, from "Set Location From…" (#1225).
+#[tauri::command]
+pub async fn place_photos(places: HashMap<String, Gps>) -> Result<Placed, String> {
+    blocking(move || place(&places)).await
 }
 
 #[tauri::command]

@@ -1540,6 +1540,48 @@
       "range": "Latitude goes from −90 to 90, longitude from −180 to 180, and minutes and seconds stay below 60.",
       "shortLink": "Short links only work online. Open the link in a browser and copy the long address from there.",
       "unreadable": "Enter coordinates such as 48.1372, 11.5761 or a map link."
+    },
+    "from": {
+      "title": "Set Location From…",
+      "source": "Take places from",
+      "thisFolder": "This Folder",
+      "folder": "Folder…",
+      "photos": "Photos…",
+      "gpx": "GPX Track…",
+      "reading": "Reading {{done}} of {{total}}…",
+      "foundPhotos": "Photos with a place: {{found}}. Without: {{without}}.",
+      "foundPoints": "Track points: {{found}}. Left out, without a time or place: {{without}}.",
+      "nonePhotos": "None of these photos has a place. Phones can take it out when they send or upload a photo, so copy the files straight from the phone.",
+      "noneGpx": "This track has no point with a time.",
+      "unread": "Could not be read: {{number}}",
+      "gap": "Longest gap",
+      "minutes": "min",
+      "correction": "Clock correction",
+      "correctionHint": "Added to the camera’s time, in hours and minutes, such as +9 or −0:30",
+      "twoPhotos": "From Two Photos…",
+      "pairHint": "Choose a camera photo on the left and a phone photo on the right that were taken at the same moment.",
+      "use": "Use {{correction}}",
+      "back": "Back",
+      "replace": "Replace existing locations",
+      "guess": "Few photos fit. With {{correction}} it would be {{number}} of {{total}}. This is a guess: two photos of the same moment are safer.",
+      "unsure": "places far apart fit this time",
+      "unsureHint": "Unsure: {{number}}. Their time fits places that are far apart, such as before and after a flight. Tick a photo if its place is right.",
+      "gapAway": "{{gap}} away",
+      "between": "between two points",
+      "apply": "Set Locations ({{number}})",
+      "done": "Locations set: {{number}}",
+      "basis": {
+        "exact": "Exact time, the camera recorded its time zone: {{number}}",
+        "sameClock": "No time zone recorded: {{number}}. Assumed: the camera showed the same local time as the phone.",
+        "thisComputer": "No time zone recorded: {{number}}. Assumed: the camera was set to the time zone of this computer ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Has a location",
+        "isKnownPoint": "Known place",
+        "noTime": "No capture time",
+        "tooFar": "No place near in time",
+        "isAway": "Can’t be read now"
+      }
     }
   },
   "immich": {

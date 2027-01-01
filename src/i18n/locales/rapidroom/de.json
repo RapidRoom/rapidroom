@@ -1585,6 +1585,48 @@
       "range": "Der Breitengrad reicht von −90 bis 90, der Längengrad von −180 bis 180, und Minuten und Sekunden liegen unter 60.",
       "shortLink": "Kurzlinks funktionieren nur online. Öffne den Link in einem Browser und kopiere dort die lange Adresse.",
       "unreadable": "Gib Koordinaten wie 48.1372, 11.5761 oder einen Kartenlink ein."
+    },
+    "from": {
+      "title": "Standort übernehmen von…",
+      "source": "Orte nehmen aus",
+      "thisFolder": "Diesem Ordner",
+      "folder": "Ordner…",
+      "photos": "Fotos…",
+      "gpx": "GPX-Track…",
+      "reading": "{{done}} von {{total}} werden gelesen…",
+      "foundPhotos": "Fotos mit Ort: {{found}}. Ohne: {{without}}.",
+      "foundPoints": "Trackpunkte: {{found}}. Ausgelassen, ohne Zeit oder Ort: {{without}}.",
+      "nonePhotos": "Keines dieser Fotos hat einen Ort. Handys können ihn beim Senden oder Hochladen entfernen. Kopiere die Dateien deshalb direkt vom Handy.",
+      "noneGpx": "Dieser Track hat keinen Punkt mit Uhrzeit.",
+      "unread": "Nicht lesbar: {{number}}",
+      "gap": "Größter Abstand",
+      "minutes": "Min.",
+      "correction": "Uhrkorrektur",
+      "correctionHint": "Wird zur Kamerazeit addiert, in Stunden und Minuten, zum Beispiel +9 oder −0:30",
+      "twoPhotos": "Aus zwei Fotos…",
+      "pairHint": "Wähle links ein Kamerafoto und rechts ein Handyfoto, die im selben Moment entstanden sind.",
+      "use": "{{correction}} verwenden",
+      "back": "Zurück",
+      "replace": "Vorhandene Standorte ersetzen",
+      "guess": "Nur wenige Fotos passen. Mit {{correction}} wären es {{number}} von {{total}}. Das ist geraten: Zwei Fotos vom selben Moment sind sicherer.",
+      "unsure": "weit entfernte Orte passen zu dieser Zeit",
+      "unsureHint": "Unsicher: {{number}}. Zu ihrer Zeit passen Orte, die weit auseinanderliegen, etwa vor und nach einem Flug. Setze ein Häkchen, wenn der Ort eines Fotos stimmt.",
+      "gapAway": "{{gap}} entfernt",
+      "between": "zwischen zwei Punkten",
+      "apply": "Standorte festlegen ({{number}})",
+      "done": "Standorte festgelegt: {{number}}",
+      "basis": {
+        "exact": "Genaue Zeit, die Kamera hat ihre Zeitzone gespeichert: {{number}}",
+        "sameClock": "Ohne gespeicherte Zeitzone: {{number}}. Annahme: Die Kamera zeigte dieselbe Ortszeit wie das Handy.",
+        "thisComputer": "Ohne gespeicherte Zeitzone: {{number}}. Annahme: Die Kamera war auf die Zeitzone dieses Computers gestellt ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Hat einen Standort",
+        "isKnownPoint": "Bekannter Ort",
+        "noTime": "Keine Aufnahmezeit",
+        "tooFar": "Kein Ort zeitlich in der Nähe",
+        "isAway": "Gerade nicht lesbar"
+      }
     }
   },
   "immich": {
