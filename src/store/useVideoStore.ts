@@ -367,9 +367,12 @@ export const historySteps = ({ past, future }: Pick<VideoState, 'past' | 'future
   ...[...future].reverse(),
 ];
 
-const saveHistory = () =>
-  historyLoad.then(() => {
-    const video = getVideo();
+const saveHistory = () => {
+  const saved = savedSteps;
+  const asked = getVideo();
+  return historyLoad.then(() => {
+    // The project can have been closed or replaced right after this was asked for.
+    const video = saved === savedSteps ? getVideo() : asked;
     const { project, session, past } = video;
     if (!project || session?.kind !== 'project' || session.draft) return;
     const head = historyHead(project);
@@ -378,11 +381,10 @@ const saveHistory = () =>
       id,
       at,
       label,
-      ...(savedSteps.has(id) ? {} : { changes: JSON.stringify(projectChanges(states[index], states[index + 1])) }),
+      ...(saved.has(id) ? {} : { changes: JSON.stringify(projectChanges(states[index], states[index + 1])) }),
     }));
     const signature = [session.path, head, past.length, ...steps.map(({ id }) => id)].join('\n');
     if (signature === savedHistory) return;
-    const saved = savedSteps;
     const submit = saveSubmit
       .catch(() => undefined)
       .then(() =>
@@ -403,6 +405,7 @@ const saveHistory = () =>
       (err) => console.error('Failed to save the project history:', err),
     );
   });
+};
 
 const restoredHistory = (current: VideoProject, cursor: number, stored: Array<Required<StoredStep>>) => {
   const changes = stored.map((step) => JSON.parse(step.changes) as ProjectChanges);
