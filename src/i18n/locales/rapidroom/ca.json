@@ -1259,6 +1259,7 @@
   "settings": {
     "loadFailed": "No s'ha pogut carregar la configuració. El desament està desactivat per protegir els vostres fitxers. {{error}}",
     "presetsLoadFailed": "No s'han pogut carregar els ajustos preestablerts. No es poden desar ajustos preestablerts fins que no es carreguin correctament. {{error}}",
+    "presetsSaveFailed": "No s'han pogut desar els ajustos preestablerts. {{error}}",
     "categories": {
       "view": "Vista"
     },

@@ -1293,6 +1293,7 @@
   "settings": {
     "loadFailed": "Nastavení se nepodařilo načíst. Ukládání je vypnuté, aby byly vaše soubory chráněny. {{error}}",
     "presetsLoadFailed": "Předvolby se nepodařilo načíst. Ukládání předvoleb je vypnuté, dokud se úspěšně nenačtou. {{error}}",
+    "presetsSaveFailed": "Předvolby se nepodařilo uložit. {{error}}",
     "categories": {
       "view": "Zobrazení"
     },

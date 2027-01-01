@@ -1195,6 +1195,7 @@
   "settings": {
     "loadFailed": "Nepavyko įkelti nustatymų. Siekiant apsaugoti jūsų failus, išsaugojimas išjungtas. {{error}}",
     "presetsLoadFailed": "Nepavyko įkelti išankstinių nustatymų. Jų išsaugojimas išjungtas, kol jie nebus sėkmingai įkelti. {{error}}",
+    "presetsSaveFailed": "Nepavyko išsaugoti išankstinių nustatymų. {{error}}",
     "categories": {
       "view": "Rodinys"
     },

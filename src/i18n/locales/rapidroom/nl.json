@@ -1233,6 +1233,7 @@
   "settings": {
     "loadFailed": "Kon de instellingen niet laden. Opslaan is uitgeschakeld om je bestanden te beschermen. {{error}}",
     "presetsLoadFailed": "Kon de voorinstellingen niet laden. Voorinstellingen opslaan is uitgeschakeld tot ze goed zijn geladen. {{error}}",
+    "presetsSaveFailed": "Kon de voorinstellingen niet opslaan. {{error}}",
     "categories": {
       "view": "Weergave"
     },

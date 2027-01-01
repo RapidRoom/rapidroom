@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import debounce from 'lodash.debounce';
+import i18n from 'i18next';
+import { toast } from 'react-toastify';
 import type { UserPreset } from '../hooks/usePresets';
 
 interface CatalogState {
@@ -28,7 +30,10 @@ export function setCatalogPresets(update: UserPreset[] | ((current: UserPreset[]
 export const saveCatalogPresets = debounce((presets: UserPreset[]) => {
   if (usePresetCatalog.getState().loadError) return;
   saving = saving.catch(() => undefined).then(() => invoke('save_presets', { presets }));
-  void saving.catch((error) => console.error('Failed to save presets:', error));
+  void saving.catch((error) => {
+    console.error('Failed to save presets:', error);
+    toast.error(i18n.t('settings.presetsSaveFailed', { error: String(error) }), { toastId: 'presets-save-failed' });
+  });
 }, 500);
 
 export async function flushCatalogWrites(): Promise<void> {

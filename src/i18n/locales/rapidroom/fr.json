@@ -1259,6 +1259,7 @@
   "settings": {
     "loadFailed": "Impossible de charger les paramètres. L'enregistrement est désactivé pour protéger vos fichiers. {{error}}",
     "presetsLoadFailed": "Impossible de charger les paramètres prédéfinis. Leur enregistrement est désactivé jusqu'à ce qu'ils soient chargés correctement. {{error}}",
+    "presetsSaveFailed": "Impossible d'enregistrer les paramètres prédéfinis. {{error}}",
     "categories": {
       "view": "Affichage"
     },

@@ -1194,6 +1194,7 @@
   "settings": {
     "loadFailed": "設定を読み込めませんでした。ファイルを保護するため、保存は無効になっています。{{error}}",
     "presetsLoadFailed": "プリセットを読み込めませんでした。正常に読み込まれるまで、プリセットの保存は無効になります。{{error}}",
+    "presetsSaveFailed": "プリセットを保存できませんでした。{{error}}",
     "categories": {
       "view": "表示"
     },

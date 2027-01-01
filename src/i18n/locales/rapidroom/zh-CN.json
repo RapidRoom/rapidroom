@@ -1178,6 +1178,7 @@
   "settings": {
     "loadFailed": "无法加载设置。为保护您的文件，已停用保存。{{error}}",
     "presetsLoadFailed": "无法加载预设。在成功加载之前，已停用预设保存。{{error}}",
+    "presetsSaveFailed": "无法保存预设。{{error}}",
     "categories": {
       "view": "视图"
     },
