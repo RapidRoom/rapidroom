@@ -4369,9 +4369,40 @@ pub fn new_output_tempfile(
     }
     builder.tempfile_in(dir)
 }
+/// The XMP files of a folder, in lower case and without `.xmp`. A new photo must not get a name
+/// that one of them fits: it would read that file's values and write its own into it.
+#[derive(Default)]
+pub struct XmpNames(HashSet<String>);
+
+impl XmpNames {
+    pub fn read(folder: &Path) -> std::io::Result<Self> {
+        let mut names = Self::default();
+        for entry in fs::read_dir(folder)? {
+            if let Some(name) = entry?.file_name().to_str() {
+                names.add(&name.to_lowercase());
+            }
+        }
+        Ok(names)
+    }
+
+    fn add(&mut self, lower_case_name: &str) {
+        if let Some(name) = lower_case_name.strip_suffix(".xmp") {
+            self.0.insert(name.to_owned());
+        }
+    }
+
+    /// `<stem>.xmp` or `<stem>.<ext>.xmp` is there.
+    pub fn fit(&self, stem: &str, extension: &str) -> bool {
+        self.0.contains(&stem.to_lowercase())
+            || self
+                .0
+                .contains(&format!("{stem}.{extension}").to_lowercase())
+    }
+}
+
 /// Moves `temporary` to the first free `<stem>.<ext>`, `<stem>_1.<ext>`, ... in `dir`. Never
-/// replaces a file, and skips a name that already has a `.rrdata` or `.rrexif` sidecar, so a
-/// new file never picks up another photo's edits.
+/// replaces a file, and skips a name that already has a `.rrdata`, `.rrexif` or `.xmp` sidecar, so
+/// a new file never picks up another photo's edits.
 pub fn persist_unique_output(
     mut temporary: tempfile::NamedTempFile,
     dir: &Path,
@@ -4381,10 +4412,12 @@ pub fn persist_unique_output(
     use std::io;
 
     let mut sidecar_sources = HashSet::new();
+    let mut xmp_names = XmpNames::default();
     for entry in fs::read_dir(dir)? {
         let name = entry?.file_name();
         if let Some(name) = name.to_str() {
             let name = name.to_lowercase();
+            xmp_names.add(&name);
             let source = parse_sidecar_name(&name)
                 .map(|(source, _)| source)
                 .or_else(|| name.strip_suffix(".rrexif"));
@@ -4396,13 +4429,15 @@ pub fn persist_unique_output(
 
     let mut counter = 0_u64;
     loop {
-        let name = if counter == 0 {
-            format!("{stem}.{extension}")
+        let stem = if counter == 0 {
+            stem.to_owned()
         } else {
-            format!("{stem}_{counter}.{extension}")
+            format!("{stem}_{counter}")
         };
+        let name = format!("{stem}.{extension}");
         let path = dir.join(&name);
-        let mut has_sidecar = sidecar_sources.contains(&name.to_lowercase());
+        let mut has_sidecar =
+            sidecar_sources.contains(&name.to_lowercase()) || xmp_names.fit(&stem, extension);
         for suffix in [".rrdata", ".rrexif"] {
             if has_sidecar {
                 break;

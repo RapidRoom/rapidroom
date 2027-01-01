@@ -1,0 +1,13 @@
+{
+  "id": "1205-xmp-of-an-older-copy",
+  "title": "A new copy no longer takes over the XMP file of an older one",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "With X_Denoised.tiff and X_Denoised.xmp in a folder, a new X_Denoised.dng took the stars and keywords of that XMP file and wrote into it. Now such a name counts as taken and the new copy becomes X_Denoised_1.dng. The same holds for merged photos and for files that come back from another program. Exports keep their names."
+}

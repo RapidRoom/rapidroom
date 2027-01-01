@@ -31,7 +31,7 @@ pub use crate::library::rapidroom_file_ops::{
     __tauri_command_name_delete_files_by_choice, __tauri_command_name_delete_files_permanently,
     __tauri_command_name_instagram_export_folder, __tauri_command_name_open_export_folder,
     __tauri_command_name_paths_on_network_share, __tauri_command_name_plan_delete_choices,
-    SourceBytes, advise_random_access, delete_files_by_choice, delete_files_permanently,
+    SourceBytes, XmpNames, advise_random_access, delete_files_by_choice, delete_files_permanently,
     instagram_export_folder, new_output_tempfile, on_network_share, open_export_folder,
     paths_on_network_share, persist_unique_output, plan_delete_choices, read_source_bytes,
     write_file_atomic_unmerged,
