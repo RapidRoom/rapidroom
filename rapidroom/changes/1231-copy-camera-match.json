@@ -1,0 +1,13 @@
+{
+  "id": "denoised-copy-camera-match",
+  "title": "Denoised copies keep the Match Camera look of their original, also with lamps and lit signs in the picture",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "Match Camera is fitted to the camera's JPEG with the sensor data, without the blown-out pixels. A Best, Fast, Okeinla or BM3D copy was fitted again with its own pixels. There the blown-out ones are smoothed and no longer recognised, so they pulled the fit away and the copy got other tones than its original. New copies now carry the result of their original (a note in DNGPrivateData next to the camera's preview) and use it. Copies without the note, or with one of another version, are fitted as before, so copies made before stay as they are. Other raws do not change."
+}

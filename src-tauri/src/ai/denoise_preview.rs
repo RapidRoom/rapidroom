@@ -1,7 +1,9 @@
 //! Best, Fast and Okeinla save the denoised sensor data as a new DNG. "Match camera" is fitted to
 //! the preview the camera stored in the raw, so the DNG needs that preview to look like its
-//! original. It also gives the library and other apps a thumbnail.
+//! original. The fit itself comes along too (`rapidroom_copied_match`). The preview also gives the
+//! library and other apps a thumbnail.
 use crate::decode::image_loader::safe_embedded_preview;
+use crate::decode::rapidroom_copied_match;
 use crate::decode::raw_processing::MATCH_PREVIEW_SIZE;
 use crate::render::geometry::apply_orientation;
 use image::DynamicImage;
@@ -12,6 +14,7 @@ const JPEG_QUALITY: u8 = 95;
 /// Enough for the library's thumbnails, which are made from a preview of at least 1216 px.
 const MAX_SIDE: u32 = 2048;
 
+const BYTE: u16 = 1;
 const SHORT: u16 = 3;
 const LONG: u16 = 4;
 const ORIENTATION: u16 = 274;
@@ -24,13 +27,14 @@ pub(super) fn with_camera_preview(dng: Vec<u8>, source: &[u8]) -> Vec<u8> {
     // The smallest preview of at least this size, or else the largest one.
     let preview = safe_embedded_preview(source, "", Some(MAX_SIDE))
         .filter(|preview| preview.width().max(preview.height()) >= MATCH_PREVIEW_SIZE);
-    match preview.and_then(|preview| append_preview(&dng, preview)) {
+    let note = || rapidroom_copied_match::note_of(source);
+    match preview.and_then(|preview| append_preview(&dng, preview, note())) {
         Some(with_preview) => with_preview,
         None => dng,
     }
 }
 
-fn append_preview(dng: &[u8], preview: DynamicImage) -> Option<Vec<u8>> {
+fn append_preview(dng: &[u8], preview: DynamicImage, note: Option<Vec<u8>>) -> Option<Vec<u8>> {
     let u16_at = |at: usize| Some(u16::from_le_bytes(*dng.get(at..)?.first_chunk()?));
     let u32_at = |at: usize| Some(u32::from_le_bytes(*dng.get(at..)?.first_chunk()?));
     if dng.get(..4)? != b"II*\0" {
@@ -85,23 +89,31 @@ fn append_preview(dng: &[u8], preview: DynamicImage) -> Option<Vec<u8>> {
     };
     let jpeg_at = append(&mut out, &jpeg)?;
     let bits_at = append(&mut out, &[8, 0, 8, 0, 8, 0])?;
-    let preview_ifd = directory(
-        &[
-            entry(254, LONG, 1, 1), // NewSubfileType: preview
-            entry(256, LONG, 1, preview.width()),
-            entry(257, LONG, 1, preview.height()),
-            entry(258, SHORT, 3, bits_at),
-            entry(259, SHORT, 1, 7), // Compression: JPEG
-            entry(262, SHORT, 1, 6), // Photometric: YCbCr
-            entry(273, LONG, 1, jpeg_at),
-            entry(277, SHORT, 1, 3),
-            entry(278, LONG, 1, preview.height()),
-            entry(279, LONG, 1, u32::try_from(jpeg.len()).ok()?),
-            entry(284, SHORT, 1, 1),
-            entry(50970, LONG, 1, 2), // PreviewColorSpace: sRGB
-        ],
-        0,
-    );
+    let mut preview_tags = vec![
+        entry(254, LONG, 1, 1), // NewSubfileType: preview
+        entry(256, LONG, 1, preview.width()),
+        entry(257, LONG, 1, preview.height()),
+        entry(258, SHORT, 3, bits_at),
+        entry(259, SHORT, 1, 7), // Compression: JPEG
+        entry(262, SHORT, 1, 6), // Photometric: YCbCr
+        entry(273, LONG, 1, jpeg_at),
+        entry(277, SHORT, 1, 3),
+        entry(278, LONG, 1, preview.height()),
+        entry(279, LONG, 1, u32::try_from(jpeg.len()).ok()?),
+        entry(284, SHORT, 1, 1),
+        entry(50970, LONG, 1, 2), // PreviewColorSpace: sRGB
+    ];
+    if let Some(note) = note {
+        let at = append(&mut out, &note)?;
+        let note = entry(
+            rapidroom_copied_match::TAG,
+            BYTE,
+            u32::try_from(note.len()).ok()?,
+            at,
+        );
+        preview_tags.insert(preview_tags.len() - 1, note);
+    }
+    let preview_ifd = directory(&preview_tags, 0);
     let preview_at = append(&mut out, &preview_ifd)?;
     let mut entries = entries.to_vec();
     let place = entries.partition_point(|entry| tag(entry) < SUB_IFDS);
@@ -232,7 +244,7 @@ pub(super) mod tests {
         raw.wb_coeffs = [r, g, b, f32::NAN];
         let dng = dng(&raw, orientation, DngCompression::Uncompressed);
         let upright = apply_orientation(camera_jpeg(), Orientation::from_u16(orientation).unwrap());
-        append_preview(&dng, upright).unwrap()
+        append_preview(&dng, upright, None).unwrap()
     }
 
     fn assert_same_look(original: &CameraMatch, copy: &CameraMatch) {
@@ -256,7 +268,21 @@ pub(super) mod tests {
         let denoised = dng(&mosaic(0.0), 1, DngCompression::Uncompressed);
         assert!(read_camera_match(&denoised).is_none());
         let copy = with_camera_preview(denoised, &source);
-        assert_same_look(&look, &read_camera_match(&copy).unwrap());
+        assert_eq!(read_camera_match(&copy), Some(look));
+    }
+
+    #[test]
+    fn a_copy_without_a_usable_note_is_fitted_again() {
+        let source = original(1);
+        let look = read_camera_match(&source).unwrap();
+        let denoised = dng(&mosaic(0.0), 1, DngCompression::Uncompressed);
+        let mut copy = with_camera_preview(denoised, &source);
+        let note = b"camera match 1";
+        let at = copy.windows(note.len()).position(|w| w == note).unwrap();
+        copy[at + note.len() - 1] = b'0';
+        let fitted = read_camera_match(&copy).unwrap();
+        assert_ne!(fitted, look);
+        assert_same_look(&look, &fitted);
     }
 
     #[test]
@@ -271,7 +297,7 @@ pub(super) mod tests {
         linear.whitelevel = WhiteLevel::new(vec![1; 3]);
         let denoised = dng(&linear, 1, DngCompression::Deflate);
         let copy = with_camera_preview(denoised, &source);
-        assert_same_look(&look, &read_camera_match(&copy).unwrap());
+        assert_eq!(read_camera_match(&copy), Some(look));
     }
 
     #[test]
@@ -347,13 +373,13 @@ pub(super) mod tests {
             let height = side * H as u32 / W as u32;
             let filter = image::imageops::FilterType::Triangle;
             let preview = camera_jpeg().resize_exact(side, height, filter);
-            file = append_preview(&file, preview).unwrap();
+            file = append_preview(&file, preview, None).unwrap();
             let at = sub_ifds(&file);
             previews.extend_from_slice(&file[at + 8..at + 12]);
             // An unused tag, so that the next preview can be added.
             file[at..at + 2].copy_from_slice(&(SUB_IFDS + 1).to_le_bytes());
         }
-        file = append_preview(&file, camera_jpeg()).unwrap();
+        file = append_preview(&file, camera_jpeg(), None).unwrap();
         let at = sub_ifds(&file);
         file[at + 4] = 2;
         let list = (file.len() as u32).to_le_bytes();
@@ -381,7 +407,7 @@ pub(super) mod tests {
             let copy = with_camera_preview(denoised.clone(), &source);
             assert_eq!(size(&copy, 1), expected, "{sides:?}");
             let look = read_camera_match(&source).unwrap();
-            assert_same_look(&look, &read_camera_match(&copy).unwrap());
+            assert_eq!(read_camera_match(&copy), Some(look));
         }
     }
 
@@ -412,10 +438,7 @@ pub(super) mod tests {
             write_dng(&out, &raw, &metadata, DngCompression::Uncompressed, None).unwrap();
             let copy = with_camera_preview(std::fs::read(out).unwrap(), &bytes);
             println!("{}", path.display());
-            match (read_camera_match(&bytes), read_camera_match(&copy)) {
-                (Some(look), Some(copied)) => assert_same_look(&look, &copied),
-                (look, copied) => assert_eq!(look.is_some(), copied.is_some()),
-            }
+            assert_eq!(read_camera_match(&bytes), read_camera_match(&copy));
             let preview = safe_embedded_preview(&copy, "", Some(1)).unwrap();
             assert!(preview.width().max(preview.height()) >= 1216);
         }
