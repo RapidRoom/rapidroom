@@ -226,10 +226,14 @@ const photoStem = (path: string) => path.split('?vc=')[0].replace(/\.[^./\\]*$/,
 export const isAtOrIn = (path: string, parent: string) =>
   path.startsWith(parent) && /^($|[/\\]|\?vc=)/.test(path.slice(parent.length));
 
+/** All that `isAtOrIn` accepts as the parent of `path`, without a look at each photo of a large move. */
+export const placesOf = (path: string) => [...path.matchAll(/$|[/\\]|\?vc=/g)].map(({ index }) => path.slice(0, index));
+
 /** The photos in `paths` with their RAW+JPEG pairs and virtual copies, and all in the folders of `paths`. */
 export const coversPhotos = (paths: string[]) => {
   const stems = new Set(paths.map(photoStem));
-  return (path: string) => stems.has(photoStem(path)) || paths.some((folder) => isAtOrIn(path, folder));
+  const places = new Set(paths);
+  return (path: string) => stems.has(photoStem(path)) || placesOf(path).some((place) => places.has(place));
 };
 
 /**

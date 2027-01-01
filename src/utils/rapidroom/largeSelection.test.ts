@@ -6,8 +6,12 @@ import { Invokes } from '../../types/invokes';
 import { ImageFlag, type ImageFile } from '../../types/library';
 import { removePathsFromAlbum, resetAlbumSyncState } from '../albums';
 import { markExtrasRejected } from '../duplicateMarking';
+import { coversPhotos, isAtOrIn, placesOf } from '../editorAutosave';
 import { restoreLibraryMetadata, type StepSnapshot } from '../filterExitUndo';
 import { sendBack, setPhotoFlags } from '../libraryOps';
+import { commandLine, holdPhotoWrites, queuePhotosWrite } from '../photoWriteQueue';
+import { moveWithEdits } from './moveWithEdits';
+import { chosenSince, namesSince, runWhenRead } from './pendingValues';
 
 // Every action below goes through its photos a few times, and not through the whole list for each of them.
 const COUNT = 2000;
@@ -82,4 +86,95 @@ it('photos taken out of an album', async () => {
   expect(await listWork(() => removePathsFromAlbum('a', paths.slice(10, -1)))).toBeLessThan(LINEAR);
   expect(useLibraryStore.getState().albumTree).toEqual([{ ...album, images: kept }]);
   expect(useLibraryStore.getState().imageList.map(({ path }) => path)).toEqual(kept);
+});
+
+it('a move, and what was given to its photos meanwhile', async () => {
+  const now = namesSince();
+  const work = await listWork(async () => {
+    await moveWithEdits(
+      paths,
+      async () => {},
+      () => Object.fromEntries(paths.map((path, i) => [path, others[i]])),
+    );
+    expect(paths.map(now)).toEqual(others);
+    expect(paths.map((path) => now(`${path}?vc=1`))).toEqual(others.map((path) => `${path}?vc=1`));
+  });
+  expect(work).toBeLessThan(LINEAR);
+});
+
+it('a choice of photos that is older than a move of others', async () => {
+  const chosen = chosenSince();
+  await moveWithEdits(
+    others,
+    async () => {},
+    () => Object.fromEntries(others.map((path) => [path, path.replace('day 2', 'day 3')])),
+  );
+  expect(
+    await listWork(() => {
+      expect(chosen(paths)).toEqual(paths);
+    }),
+  ).toBeLessThan(LINEAR);
+  expect(() => chosen(['/photos/day 3/DSC7.ARW'])).toThrow();
+});
+
+it('a large write while another one waits for a move', async () => {
+  const order: string[] = [];
+  const { release } = holdPhotoWrites((path) => path === paths[0], [paths[0]]);
+  const waiting = queuePhotosWrite(paths, async () => order.push('waited'));
+  let other: Promise<unknown> = Promise.resolve();
+  expect(await listWork(() => (other = queuePhotosWrite(others, async () => order.push('other'))))).toBeLessThan(
+    LINEAR,
+  );
+  await other;
+  const later = queuePhotosWrite([paths[9]], async () => order.push('later'));
+  release((path) => path);
+  await Promise.all([waiting, later]);
+  expect(order).toEqual(['other', 'waited', 'later']);
+});
+
+it('a large command after another one that waits for a move', async () => {
+  const inLine = commandLine();
+  const { release } = holdPhotoWrites((path) => path === paths[0], [paths[0]]);
+  const order: string[] = [];
+  const first = inLine(paths, async () => order.push('first'));
+  let second: Promise<unknown> = Promise.resolve();
+  expect(await listWork(() => void (second = inLine(others, async () => order.push('second'))))).toBeLessThan(LINEAR);
+  await second;
+  release((path) => path);
+  await first;
+  expect(order).toEqual(['second', 'first']);
+});
+
+it('stars for many photos while those of others wait for their values', async () => {
+  const imageList = [...paths, ...others].map((path) => ({ path, flag: null, is_pending: true }) as ImageFile);
+  let answer = (_: ImageFile[]) => {};
+  mockCommand(Invokes.ReadPendingValues, () => new Promise((resolve) => (answer = resolve)));
+  useLibraryStore.setState({ imageList });
+  runWhenRead(paths, () => {});
+  expect(await listWork(() => void runWhenRead(others, () => {}))).toBeLessThan(LINEAR);
+  useLibraryStore.setState({ imageList: [] });
+  answer([]);
+});
+
+it('the photos that a move covers', async () => {
+  const covers = coversPhotos(paths);
+  expect(await listWork(() => expect(others.some(covers)).toBe(false))).toBeLessThan(LINEAR);
+
+  const places = [
+    '',
+    '/',
+    '/a',
+    '/a/',
+    '/a/b',
+    '/a/b.ARW',
+    '/a/b.ARW?vc=1',
+    '/a/b.ARW?vc=12',
+    '/a/bc',
+    'C:\\a',
+    'C:\\a\\b',
+  ];
+  for (const path of places)
+    expect(placesOf(path).filter((place) => places.includes(place))).toEqual(
+      places.filter((place) => isAtOrIn(path, place)),
+    );
 });

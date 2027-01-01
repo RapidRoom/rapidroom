@@ -140,7 +140,7 @@ const everyPhoto = (_path: string) => true;
 export const isRenaming = () => [...renaming].some(({ covers }) => covers === everyPhoto);
 const renameOf = (paths?: string[]) => [...renaming].find(({ covers }) => !paths || paths.some(covers));
 /** What each rename since the start called the photos, and all names that it gave. */
-const renames: Array<{ follow: (path: string) => string; named: string[] }> = [];
+const renames: Array<{ follow: (path: string) => string; named: Set<string> }> = [];
 
 /** Takes a name through every rename from now on. */
 const fromNowOn = (rename: (name: string, by: (typeof renames)[number]) => string) => {
@@ -157,7 +157,7 @@ export const namesSince = () => fromNowOn((name, { follow }) => follow(name));
 export const photosSince = () =>
   fromNowOn((name, { follow, named }) => {
     const next = follow(name);
-    if (next === name && named.includes(name)) throw new Error(RENAMED);
+    if (next === name && named.has(name)) throw new Error(RENAMED);
     return next;
   });
 
@@ -167,7 +167,7 @@ export const photosSince = () =>
  */
 export const chosenSince = () => {
   const now = fromNowOn((name, { follow, named }) => {
-    if (named.includes(name)) throw new Error(RENAMED);
+    if (named.has(name)) throw new Error(RENAMED);
     return follow(name);
   });
   return (paths: string[]) => paths.map(now);
@@ -204,7 +204,7 @@ const showStars = () => {
 
 /** What `holdRatings` holds back from now on is meant for the new names. */
 export const noteNewNames = (follow: (path: string) => string, named: string[]) => {
-  renames.push({ follow, named });
+  renames.push({ follow, named: new Set(named) });
   showStars();
 };
 
@@ -340,8 +340,9 @@ export const runWhenRead = (
   action: (now: (path: string) => string) => void,
   stars?: () => GivenStars | undefined,
 ): boolean => {
+  const own = new Set(paths);
   const earlier = [...queued].filter(
-    (other) => !paths || !other.paths || other.paths.some((path) => paths.includes(other.now(path))),
+    (other) => !paths || !other.paths || other.paths.some((path) => own.has(other.now(path))),
   );
   if (actingFor !== null || (earlier.length === 0 && !renameOf(paths) && pendingPaths(paths).length === 0))
     return false;
