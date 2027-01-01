@@ -491,6 +491,13 @@
       "strength": "Intensidade da perspetiva",
       "strengthLimit": "Estas guias encontram-se dentro da foto ou perto dela. A intensidade máxima possível é {{max}}.",
       "strengthNone": "Estas guias encontram-se demasiado perto do centro da foto para serem corrigidas. Mova ou remova uma guia."
+    },
+    "compareStep": {
+      "framing": "corte e geometria atuais",
+      "start": "Comparar com esta etapa",
+      "startSnapshot": "Comparar com este instantâneo",
+      "step": "Etapa do histórico: {{name}}",
+      "stop": "Parar de comparar"
     }
   },
   "errorBoundary": {

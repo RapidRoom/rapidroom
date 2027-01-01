@@ -58,6 +58,8 @@ import {
   videoEscape,
   videoShortcutMatcher,
 } from '../store/videoIntegration';
+import { stopStepCompare } from '../store/useCompareStep';
+import { isStepCompareOpen } from '../utils/rapidroom/compareStep';
 import { deleteActivePenPoint, hasActivePenPoint } from '../components/panel/editor/overlays/ShapeMaskOverlay';
 import { shortcutTargets, toggleSetKeyword } from '../store/useOrganizeStore';
 import { isPathsViewId, targetAlbumId } from '../store/useNavigatorStore';
@@ -1271,6 +1273,8 @@ export const useKeyboardShortcuts = ({
           if (s.ui.lightsOutMode !== 'off') s.ui.setUI({ lightsOutMode: 'off' });
           else if (s.editor.isStraightenActive) s.editor.setEditor({ isStraightenActive: false });
           else if (s.ui.customEscapeHandler) s.ui.customEscapeHandler();
+          else if (s.ui.activeView === 'editor' && s.ui.activePanel !== Panel.Crop && isStepCompareOpen(s.editor))
+            stopStepCompare();
           else if (s.ui.activeView === 'editor' && s.editor.referenceView.isChooserOpen)
             s.editor.dispatchReferenceView({ type: s.editor.referenceView.reference ? 'close-chooser' : 'exit' });
           else if (s.editor.activeAiSubMaskId) s.editor.setEditor({ activeAiSubMaskId: null });

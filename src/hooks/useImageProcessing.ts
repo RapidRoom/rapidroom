@@ -22,6 +22,8 @@ import { Panel } from '../types/ui';
 import { debouncedSave, getOriginalAdjustments } from './useEditorActions';
 import { originalComparisonAdjustments } from '../utils/originalAdjustments';
 import { comparisonReferencePath } from '../utils/referenceView';
+import { compareStepAdjustments } from '../utils/rapidroom/compareStep';
+import { frameKey } from '../utils/rapidroom/frame';
 import { releasePreviewUrl } from '../utils/ImageLRUCache';
 
 interface TransformWrapper {
@@ -92,6 +94,7 @@ export function useImageProcessing(
   const clippingPreview = useEditorStore((state) => state.clippingPreview);
   const showOriginal = useEditorStore((state) => state.showOriginal);
   const referencePath = useEditorStore((state) => comparisonReferencePath(state.referenceView));
+  const compareStepId = useEditorStore((state) => state.compareStep?.id);
   const setEditor = useEditorStore((state) => state.setEditor);
 
   const activeView = useUIStore((state) => state.activeView);
@@ -147,7 +150,12 @@ export function useImageProcessing(
 
   const renderOriginal = useCallback(
     async (targetRes?: number) => {
-      const { selectedImage: image, adjustments: currentAdjustments, compareView: view } = useEditorStore.getState();
+      const {
+        selectedImage: image,
+        adjustments: currentAdjustments,
+        compareView: view,
+        compareStep,
+      } = useEditorStore.getState();
       const ui = useUIStore.getState();
       if (
         (view === 'off' && !(useEditorStore.getState().showOriginal && referencePath)) ||
@@ -158,7 +166,10 @@ export function useImageProcessing(
       )
         return;
 
-      const originalAdjustments = originalComparisonAdjustments(currentAdjustments);
+      const step = !referencePath && compareStep?.path === image.path ? compareStep : null;
+      const originalAdjustments = step
+        ? compareStepAdjustments(step, currentAdjustments)
+        : originalComparisonAdjustments(currentAdjustments);
       const { useWgpuRenderer, hdrDisplay, gainMapMode, displayColorMode, displayIccProfile, wideGamutPreview } =
         useSettingsStore.getState().appSettings ?? {};
       const key = JSON.stringify([
@@ -173,7 +184,8 @@ export function useImageProcessing(
         displayIccProfile,
         wideGamutPreview,
         useEditorStore.getState().displayRevision,
-        originalAdjustments,
+        // A step's masks can hold megabytes, and its id already stands for everything but the frame.
+        step ? [step.id, frameKey(currentAdjustments)] : originalAdjustments,
       ]);
       if (key === originalRequestKeyRef.current) return;
       originalRequestKeyRef.current = key;
@@ -201,7 +213,8 @@ export function useImageProcessing(
               computeWaveform: false,
               activeWaveformChannel: null,
             });
-        if (!referencePath) markSent();
+        // A skipped job answers with nothing, and its masks have not arrived.
+        if (!referencePath && buffer?.byteLength) markSent();
 
         const current = useEditorStore.getState().selectedImage;
         if (
@@ -216,7 +229,14 @@ export function useImageProcessing(
         const url = isWgpuRender(buffer) ? null : URL.createObjectURL(new Blob([buffer], { type: 'image/jpeg' }));
         setEditor((state) => {
           releasePreviewUrl(state.originalPreview?.url);
-          return { originalPreview: { path: image.path, sourcePath: referencePath ?? image.path, url } };
+          return {
+            originalPreview: {
+              path: image.path,
+              sourcePath: referencePath ?? image.path,
+              ...(step ? { step: step.id } : {}),
+              url,
+            },
+          };
         });
       } catch {
         const current = useEditorStore.getState().selectedImage;
@@ -683,6 +703,7 @@ export function useImageProcessing(
     selectedImage?.isReady,
     selectedImage?.loadGeneration,
     renderOriginal,
+    compareStepId,
     currentResRef,
   ]);
 

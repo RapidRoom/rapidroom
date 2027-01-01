@@ -498,6 +498,13 @@
       "strength": "Intensidad de perspectiva",
       "strengthLimit": "Estas guías se cruzan dentro de la foto o cerca de ella. La intensidad máxima posible es {{max}}.",
       "strengthNone": "Estas guías se cruzan demasiado cerca del centro de la foto y no se pueden corregir. Mueve o elimina una guía."
+    },
+    "compareStep": {
+      "framing": "recorte y geometría actuales",
+      "start": "Comparar con este paso",
+      "startSnapshot": "Comparar con esta instantánea",
+      "step": "Paso del historial: {{name}}",
+      "stop": "Dejar de comparar"
     }
   },
   "errorBoundary": {

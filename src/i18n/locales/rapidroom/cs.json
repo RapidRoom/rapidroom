@@ -505,6 +505,13 @@
       "strength": "Síla perspektivy",
       "strengthLimit": "Tyto vodicí čáry se sbíhají ve fotce nebo těsně vedle ní. Nejvyšší možná síla je {{max}}.",
       "strengthNone": "Tyto vodicí čáry se sbíhají příliš blízko středu fotky a nelze je opravit. Přesuňte nebo odstraňte jednu z nich."
+    },
+    "compareStep": {
+      "framing": "ořez a geometrie jako nyní",
+      "start": "Porovnat s tímto krokem",
+      "startSnapshot": "Porovnat s tímto snímkem",
+      "step": "Krok historie: {{name}}",
+      "stop": "Ukončit porovnání"
     }
   },
   "errorBoundary": {

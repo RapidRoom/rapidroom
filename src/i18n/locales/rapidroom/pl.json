@@ -500,6 +500,13 @@
       "strength": "Siła perspektywy",
       "strengthLimit": "Te linie pomocnicze zbiegają się na zdjęciu lub tuż obok. Najwyższa możliwa siła to {{max}}.",
       "strengthNone": "Te linie pomocnicze zbiegają się zbyt blisko środka zdjęcia, aby można je było skorygować. Przesuń lub usuń jedną z nich."
+    },
+    "compareStep": {
+      "framing": "kadr i geometria jak teraz",
+      "start": "Porównaj z tym krokiem",
+      "startSnapshot": "Porównaj z tą migawką",
+      "step": "Krok historii: {{name}}",
+      "stop": "Zakończ porównanie"
     }
   },
   "errorBoundary": {

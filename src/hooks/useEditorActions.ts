@@ -50,7 +50,6 @@ import {
   CAMERA_LOOK_KEYS,
   COPYABLE_ADJUSTMENT_KEYS,
   PasteMode,
-  CROP_GEOMETRY_KEYS,
   LENS_CORRECTION_AUTO,
   LensAdjustment,
   getActiveTools,
@@ -68,6 +67,8 @@ import {
 } from '../utils/rapidroom/closeQuestion';
 import { originalComparisonAdjustments } from '../utils/originalAdjustments';
 import originalAdjustmentKeys from '../utils/originalAdjustmentKeys.json';
+import { compareStepAdjustments, type CompareStep } from '../utils/rapidroom/compareStep';
+import { withFrameOf } from '../utils/rapidroom/frame';
 import { registerHoverPreviewClearer } from '../utils/presetHoverPreview';
 import {
   calculateAutoCropForRotation,
@@ -340,26 +341,7 @@ export const getOriginalAdjustments = (adjustments: Adjustments): Adjustments =>
   return original;
 };
 
-const FRAME_KEYS = [
-  ...new Set([
-    ...CROP_GEOMETRY_KEYS,
-    ...originalAdjustmentKeys.crop,
-    'lensCorrectionMode',
-    'cameraLensCorrectionVersion',
-    'lensMaker',
-    'lensModel',
-    'lensDistortionAmount',
-    'lensDistortionEnabled',
-    'lensNoZoomOut',
-  ]),
-] as Array<keyof Adjustments>;
-
 const HOVER_LEAVE_DELAY_MS = 150;
-
-const withFrameOf = (next: Adjustments, frame: Adjustments): Adjustments => ({
-  ...next,
-  ...Object.fromEntries(FRAME_KEYS.map((key) => [key, frame[key]])),
-});
 
 export const withLut = (
   adjustments: Adjustments,
@@ -423,9 +405,14 @@ export function useHoverPreview() {
   return useMemo(() => ({ show, leave }), [show, leave]);
 }
 
-const getCompareState = (mode: CompareMode, adjustments: Adjustments) =>
+// A chosen History step or Snapshot stands in for the original.
+const getCompareState = (mode: CompareMode, adjustments: Adjustments, step: CompareStep | null) =>
   mode === 'toggle'
-    ? { showOriginal: true, previewOverride: originalComparisonAdjustments(adjustments), compareView: 'off' as const }
+    ? {
+        showOriginal: true,
+        previewOverride: step ? compareStepAdjustments(step, adjustments) : originalComparisonAdjustments(adjustments),
+        compareView: 'off' as const,
+      }
     : { showOriginal: false, previewOverride: null, compareView: mode };
 
 export const applyCrop = () => {
@@ -582,7 +569,7 @@ export function useEditorActions() {
     setEditor((state) =>
       state.showOriginal || state.compareView !== 'off'
         ? { showOriginal: false, previewOverride: null, compareView: 'off' }
-        : getCompareState(mode, state.adjustments),
+        : getCompareState(mode, state.adjustments, state.compareStep),
     );
   }, [setEditor]);
 
@@ -591,7 +578,7 @@ export function useEditorActions() {
     setEditor((state) =>
       state.compareView === 'sideBySide'
         ? { showOriginal: false, previewOverride: null, compareView: 'off' }
-        : getCompareState('sideBySide', state.adjustments),
+        : getCompareState('sideBySide', state.adjustments, state.compareStep),
     );
   }, [setEditor]);
 
@@ -599,7 +586,7 @@ export function useEditorActions() {
     (mode: CompareMode) => {
       const { appSettings, handleSettingsChange } = useSettingsStore.getState();
       if (appSettings) handleSettingsChange({ ...appSettings, compareMode: mode });
-      setEditor((state) => getCompareState(mode, state.adjustments));
+      setEditor((state) => getCompareState(mode, state.adjustments, state.compareStep));
     },
     [setEditor],
   );

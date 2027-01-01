@@ -506,6 +506,13 @@
       "strength": "Perspektif gücü",
       "strengthLimit": "Bu kılavuzlar fotoğrafın içinde veya yakınında birleşiyor. Kullanılabilecek en yüksek güç {{max}}.",
       "strengthNone": "Bu kılavuzlar fotoğrafın ortasına çok yakın birleştiği için düzeltilemez. Bir kılavuzu taşıyın veya kaldırın."
+    },
+    "compareStep": {
+      "framing": "kırpma ve geometri şimdiki gibi",
+      "start": "Bu Adımla Karşılaştır",
+      "startSnapshot": "Bu Anlık Görüntüyle Karşılaştır",
+      "step": "Geçmiş adımı: {{name}}",
+      "stop": "Karşılaştırmayı Bitir"
     }
   },
   "errorBoundary": {
