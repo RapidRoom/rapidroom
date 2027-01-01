@@ -21,6 +21,16 @@ describe('KEYBIND_DEFINITIONS', () => {
     }
   });
 
+  it('names the modifiers in the order a key press gives them', () => {
+    const order = ['ctrl', 'shift', 'alt'];
+    for (const os of ['windows', 'macos', 'linux']) {
+      for (const def of KEYBIND_DEFINITIONS) {
+        const modifiers = getDefaultCombo(def, os).filter((part) => order.includes(part));
+        expect(modifiers, `${os}: ${def.action}`).toEqual(order.filter((part) => modifiers.includes(part)));
+      }
+    }
+  });
+
   it('binds Lights Out to L and Shift+L', () => {
     const combo = (action: string) => KEYBIND_DEFINITIONS.find((def) => def.action === action)?.defaultCombo;
     expect(combo('cycle_lights_out')).toEqual(['KeyL']);
@@ -73,6 +83,15 @@ describe('flag shortcuts', () => {
 
 const keyboardEvent = (parts: Partial<KeyboardEvent>): KeyboardEvent =>
   ({ ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, ...parts }) as KeyboardEvent;
+
+it('reaches the shortcuts with Alt and Shift', () => {
+  const map = comboMapFor('photo', {}, 'linux');
+  const actionOf = (code: string, key: string) =>
+    map.get(normalizeCombo(keyboardEvent({ code, key, altKey: true, shiftKey: true }), 'linux').join('+'));
+  expect(actionOf('KeyP', 'P')).toBe('toggle_pick');
+  expect(actionOf('KeyX', 'X')).toBe('toggle_reject');
+  expect(actionOf('Digit1', '!')).toBe('keyword_set_1');
+});
 
 describe('layout-aware punctuation shortcuts', () => {
   it('uses the Czech physical 1 key for ratings ahead of the Plus alias', () => {

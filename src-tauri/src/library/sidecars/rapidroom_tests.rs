@@ -836,7 +836,12 @@ mod lightroom_xmp_import_tests {
         let xml = lightroom_xmp(r#"crs:Exposure2012="1.25""#);
         fs::write(&xmp, &xml).unwrap();
         let mut imported = import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None).unwrap();
-        hydrate_imported_xmp_exif(&path_str(&raw), &mut imported, None).unwrap();
+        // A failed read does not put an empty edit in the place of the imported one (#1193).
+        let saved = fs::read(&imported.sidecar_path).unwrap();
+        crate::metadata::sidecar::read_faults::fail(1);
+        assert!(hydrate_imported_xmp_exif(&path_str(&raw), &mut imported, None, &[]).is_err());
+        assert_eq!(fs::read(&imported.sidecar_path).unwrap(), saved);
+        hydrate_imported_xmp_exif(&path_str(&raw), &mut imported, None, &[]).unwrap();
         assert_eq!(
             imported
                 .metadata
@@ -1205,7 +1210,9 @@ mod lightroom_xmp_import_tests {
         )
         .unwrap();
         let shown = |xmp_sync: bool| {
-            crate::library::listing::photo_metadata(&raw, &sidecar, xmp_sync).rating
+            crate::library::listing::photo_metadata(&raw, &sidecar, xmp_sync)
+                .unwrap()
+                .rating
         };
         let import = |attributes: &str| {
             fs::write(&xmp, lightroom_xmp(attributes)).unwrap();
@@ -1851,8 +1858,13 @@ mod lens_params_tests {
                 &settings,
             )
             .unwrap();
-            super::hydrate_imported_xmp_exif(source.to_str().unwrap(), &mut imported, Some(&db))
-                .unwrap();
+            super::hydrate_imported_xmp_exif(
+                source.to_str().unwrap(),
+                &mut imported,
+                Some(&db),
+                &[],
+            )
+            .unwrap();
             imported.metadata.adjustments
         };
 
@@ -1896,6 +1908,9 @@ mod flag_tests {
     use crate::app::settings::AppSettings;
     use crate::library::file_ops::CARD_READ_ONLY_ERROR;
     use crate::library::file_ops::card_mode_test_support::{CardMode, folders, path_str, snapshot};
+    use crate::library::sidecars::{
+        all_saved, save_each, update_keyword_metadata_for_paths, update_metadata_with_jpeg,
+    };
     use crate::metadata::exif_processing::rating_samples::{sony_arw, xmp_packet};
     use crate::metadata::sidecar::{ImageFlag, ImageMetadata, load_sidecar};
     use crate::metadata::xmp::extract_xmp_rating;
@@ -1933,7 +1948,7 @@ mod flag_tests {
     }
 
     fn shown(raw: &Path, sidecar: &Path, xmp_sync: bool) -> (u8, Option<ImageFlag>) {
-        let metadata = crate::library::listing::photo_metadata(raw, sidecar, xmp_sync);
+        let metadata = crate::library::listing::photo_metadata(raw, sidecar, xmp_sync).unwrap();
         (metadata.rating, metadata.flag)
     }
 
@@ -1958,6 +1973,118 @@ mod flag_tests {
         assert!(error.contains(&path_str(&shot.sidecar)), "{error}");
         assert!(shot.sidecar.is_dir());
         assert_eq!(fs::read(&shot.xmp).unwrap(), before);
+    }
+
+    /// #1194: a damaged file must not keep the other photos from their stars.
+    #[test]
+    fn every_photo_that_can_be_saved_is_saved_and_the_others_are_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let damaged = r#"{"rating":-1}"#;
+        let paths: Vec<String> = (0..20)
+            .map(|index| {
+                let photo = dir.path().join(format!("{index}.jpg"));
+                fs::write(&photo, b"photo").unwrap();
+                let text = if index == 7 {
+                    damaged
+                } else {
+                    r#"{"version":2,"rating":4}"#
+                };
+                fs::write(dir.path().join(format!("{index}.jpg.rrdata")), text).unwrap();
+                path_str(&photo)
+            })
+            .collect();
+        let rate = |paths: &[String]| {
+            update_metadata_with_jpeg(paths, None, false, |metadata| {
+                apply_user_rating(metadata, 1)
+            })
+        };
+        let unsaved = rate(&paths).unwrap();
+        assert_eq!(unsaved.len(), 1);
+        assert_eq!(unsaved[0].path, paths[7]);
+        assert!(
+            unsaved[0].reason.contains("could not be read"),
+            "{unsaved:?}"
+        );
+        for (index, path) in paths.iter().enumerate() {
+            let text = fs::read_to_string(format!("{path}.rrdata")).unwrap();
+            assert_eq!(text == damaged, index == 7);
+            assert_eq!(text.contains("\"rating\": 1"), index != 7, "{text}");
+        }
+        assert!(rate(&paths[7..8]).is_err(), "nothing was saved");
+        assert!(
+            all_saved(&unsaved, 20)
+                .unwrap_err()
+                .starts_with("Not saved: 1 of 20 photos.")
+        );
+        let titled = update_keyword_metadata_for_paths(&paths, |m| m.title = "New".into()).unwrap();
+        assert_eq!(titled.len(), 1);
+        assert_eq!(titled[0].path, paths[7]);
+    }
+
+    /// 40 damaged files in a folder are no drive that is gone: the good photos behind them are saved.
+    #[test]
+    fn many_damaged_files_do_not_keep_the_others_from_their_stars() {
+        let mut left_out = Vec::new();
+        for first in [0, 100, 200] {
+            let dir = tempfile::tempdir().unwrap();
+            let damaged = first..first + 40;
+            let paths: Vec<String> = (0..240)
+                .map(|index| {
+                    let photo = dir.path().join(format!("{index:03}.jpg"));
+                    fs::write(&photo, b"photo").unwrap();
+                    let text = if damaged.contains(&index) {
+                        r#"{"rating":-1}"#
+                    } else {
+                        r#"{"version":2,"rating":4}"#
+                    };
+                    fs::write(dir.path().join(format!("{index:03}.jpg.rrdata")), text).unwrap();
+                    path_str(&photo)
+                })
+                .collect();
+            let unsaved = update_metadata_with_jpeg(&paths, None, false, |metadata| {
+                apply_user_rating(metadata, 1)
+            })
+            .unwrap();
+            left_out.push(unsaved.len() - 40);
+        }
+        assert_eq!(left_out, [0, 0, 0], "good photos that were not saved");
+    }
+
+    /// "Apply to stack" looks for the other members first, and must not stop at a damaged photo there.
+    #[test]
+    fn a_damaged_photo_does_not_stop_stars_for_whole_stacks() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths: Vec<String> = (0..3)
+            .map(|index| {
+                let photo = dir.path().join(format!("{index}.jpg"));
+                fs::write(&photo, b"photo").unwrap();
+                let text = if index == 1 {
+                    r#"{"rating":-1}"#
+                } else {
+                    r#"{"version":2,"rating":4}"#
+                };
+                fs::write(dir.path().join(format!("{index}.jpg.rrdata")), text).unwrap();
+                path_str(&photo)
+            })
+            .collect();
+        assert_eq!(
+            crate::library::photo_stacks::metadata_paths(&paths).unwrap(),
+            paths
+        );
+    }
+
+    #[test]
+    fn a_drive_that_is_gone_is_not_asked_for_every_photo() {
+        let paths: Vec<String> = (0..2000)
+            .map(|index| format!("/gone/{index}.jpg"))
+            .collect();
+        let asked = std::sync::atomic::AtomicUsize::new(0);
+        let result = save_each(&paths, |_| {
+            asked.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Err("gone".into())
+        });
+        assert_eq!(result.unwrap_err(), "gone");
+        assert!(asked.into_inner() < 200);
     }
 
     #[test]
@@ -2672,6 +2799,23 @@ mod photo_stack_virtual_copy_tests {
         assert_eq!(value["adjustments"]["exposure"], 1.25);
         assert_eq!(fs::read(sidecar).unwrap(), before);
         assert_eq!(fs::read(copy).unwrap(), b"fixture");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn no_duplicate_without_edits_that_cannot_be_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let _mode = CardMode::off();
+        let f = folders();
+        let photo = f.library.join("one.jpg");
+        let sidecar = f.library.join("one.jpg.rrdata");
+        fs::write(&photo, b"fixture").unwrap();
+        fs::write(&sidecar, r#"{"version":2,"rating":4}"#).unwrap();
+        fs::set_permissions(&sidecar, fs::Permissions::from_mode(0o000)).unwrap();
+        assert!(duplicate_file_on_disk(photo.to_str().unwrap()).is_err());
+        for name in ["one_copy.jpg", "one_copy.jpg.rrdata"] {
+            assert!(!f.library.join(name).exists(), "{name}");
+        }
     }
 
     #[test]

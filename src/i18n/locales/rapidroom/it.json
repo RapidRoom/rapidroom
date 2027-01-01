@@ -649,6 +649,7 @@
     },
     "thumbnailCacheFailed": "Impossibile salvare le miniature: {{error}}",
     "settingsSaveFailed": "Impossibile salvare le impostazioni: {{error}}",
+    "photosUnsaved": "Non salvate: {{failed}} foto su {{total}}. {{error}}",
     "changedCopiesStay": "Modificato dopo la copia, quindi resta: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Salva i filtri attuali come album smart",
@@ -807,6 +808,7 @@
       "dateMismatchCount_many": "{{count}} date non corrispondenti"
     },
     "pendingValues": {
+      "leftOut": "Escluso, perché non è stato possibile leggere le modifiche: {{names}}",
       "notRead": "Valutazioni, contrassegni, etichette e parole chiave di alcune foto non sono ancora stati letti. Riprova tra un attimo."
     },
     "batchEdits": {
@@ -820,6 +822,9 @@
       "lens_many": "Correggi l'obiettivo di {{count}} foto",
       "lens_one": "Correggi l'obiettivo di {{count}} foto",
       "lens_other": "Correggi l'obiettivo di {{count}} foto",
+      "lightroom_many": "Importa le regolazioni di Lightroom in {{count}} foto",
+      "lightroom_one": "Importa le regolazioni di Lightroom in {{count}} foto",
+      "lightroom_other": "Importa le regolazioni di Lightroom in {{count}} foto",
       "paste_many": "Incolla le regolazioni su {{count}} foto",
       "paste_one": "Incolla le regolazioni su {{count}} foto",
       "paste_other": "Incolla le regolazioni su {{count}} foto",
@@ -885,9 +890,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Base",
-    "basicProfile": "RapidRoom Base",
     "beforeAfter": "Prima / Dopo",
     "bw": "B&W",
     "calibration": "Calibrazione",
@@ -915,8 +918,6 @@
     "navigator": "Navigatore",
     "presence": "Presenza",
     "presets": "Predefiniti",
-    "profile": "Profilo",
-    "profileLabel": "Profilo di rendering",
     "quickDevelop": "Sviluppo rapido",
     "selectPhoto": "Seleziona una foto per usare Sviluppo rapido.",
     "snapshotsHistory": "Istantanee / Cronologia",

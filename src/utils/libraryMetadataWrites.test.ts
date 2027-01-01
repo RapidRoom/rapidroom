@@ -36,7 +36,7 @@ it.each([
       paths: [photo],
       values: {},
       apply: () => () => undefined,
-      save: () => saved.promise.then(() => calls.push(`rating ${rating}`)),
+      save: () => saved.promise.then(() => void calls.push(`rating ${rating}`)),
       onError: vi.fn(),
     });
     return saved;

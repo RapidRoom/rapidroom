@@ -7,7 +7,7 @@ import { debouncedSetHistory, isAwaitingRecipe, loadedRecipePath, useEditorStore
 import type { Adjustments } from './adjustments';
 import { isPathInCardRoot } from './cardMode';
 import { sameAdjustmentValue } from './editHistory';
-import { editorDraftWrite } from './savedHistory';
+import { editorDraftWrite, unsavedDraft } from './savedHistory';
 import {
   holdPhotoWrites,
   pausePhotoWrites,
@@ -21,6 +21,8 @@ import {
 export interface XmpEditorDraft {
   path: string;
   adjustments: Adjustments;
+  /** For an import: these edits are not in the photo's file yet. */
+  unsaved?: ReturnType<typeof unsavedDraft>;
 }
 
 let cardEditNoticeShownFor: string | null = null;
@@ -341,7 +343,9 @@ export async function prepareEditorDraftForXmpImport(targetPath?: string): Promi
     for (const [path, bufferedDraft] of buffered) captured.set(path, bufferedDraft);
     const active = captureEditorDraft();
     if (active) captured.set(active.path, active);
-    const draft = targetPath ? captured.get(targetPath) : active;
+    const shown = targetPath ? captured.get(targetPath) : active;
+    const isSaved = shown && shown.adjustments === active?.adjustments && isEditorDraftSaved(shown.path);
+    const draft = shown && (isSaved ? shown : { ...shown, unsaved: unsavedDraft(shown.path, shown.adjustments) });
     const hasNewerDraft = (path: string) => {
       const now = captureEditorDraft();
       const snapshot = captured.get(path);

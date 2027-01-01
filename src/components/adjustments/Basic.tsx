@@ -12,7 +12,7 @@ import {
   clippingTargetForSlider,
 } from '../../utils/rapidroom/clippingPreview';
 import CameraProfileRow from '../rapidroom/CameraProfileRow';
-import { findCameraProfile, useCameraProfiles } from '../../store/useCameraProfiles';
+import { usePhotoCameraProfile } from '../../store/useCameraProfiles';
 
 interface BasicAdjustmentsProps {
   adjustments: Adjustments;
@@ -24,6 +24,8 @@ interface BasicAdjustmentsProps {
   onDragStateChange?: (isDragging: boolean) => void;
   appSettings?: AppSettings;
   includeBrightness?: boolean;
+  /** Off where the layout shows the camera profile's row itself. */
+  includeProfile?: boolean;
 }
 
 interface ToneMapperSwitchProps {
@@ -139,6 +141,7 @@ function BasicAdjustments({
   onDragStateChange,
   appSettings,
   includeBrightness = true,
+  includeProfile = true,
 }: BasicAdjustmentsProps) {
   const { t } = useTranslation();
 
@@ -172,17 +175,15 @@ function BasicAdjustments({
     ) as Record<ClippingPreviewSlider, ClippingPreviewTarget>;
   }, [t]);
 
-  // Every raw, so that a merged one, which can use no profile, can say so.
-  const showProfile = !isForMask && (isRaw || hasCameraMatch || !!cameraId);
-  // A converted negative is not rendered as a raw (effective_is_raw in negative_conversion.rs).
-  const profileCamera = adjustments.negativeConversionEnabled ? null : cameraId;
-  const hasProfile = useCameraProfiles(
-    (state) => showProfile && !!findCameraProfile(state.entries, adjustments.cameraProfile, profileCamera),
-  );
+  const { showProfile, profileCamera, hasProfile } = usePhotoCameraProfile(adjustments, {
+    isRaw,
+    hasCameraMatch,
+    cameraId,
+  });
 
   return (
     <div>
-      {showProfile && (
+      {!isForMask && includeProfile && showProfile && (
         <CameraProfileRow
           adjustments={adjustments}
           setAdjustments={setAdjustments}

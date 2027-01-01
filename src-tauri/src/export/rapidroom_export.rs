@@ -349,25 +349,32 @@ pub(crate) fn load_export_sidecar(
     settings: &AppSettings,
     adjustments_mode: &ExportAdjustmentsMode,
     is_current_edit: bool,
-) -> ImageMetadata {
+) -> Result<ImageMetadata, String> {
     let uses_fresh_sidecar = match adjustments_mode {
         ExportAdjustmentsMode::UseSidecars {
             active_adjustments, ..
         } => !is_current_edit || active_adjustments.is_none(),
         ExportAdjustmentsMode::GlobalOverride(_) => false,
     };
-    let metadata = if uses_fresh_sidecar {
-        let lens_db = crate::adjustments::lens_correction::database();
-        crate::library::sidecars::load_sidecar_with_raw_defaults(
-            sidecar_path,
+    // Never the photo without its edits because they can't be read (#1193).
+    let mut metadata =
+        crate::metadata::sidecar::try_load_sidecar(sidecar_path).map_err(|e| e.to_string())?;
+    if uses_fresh_sidecar {
+        crate::library::sidecars::apply_raw_defaults_and_resolve_auto_lens(
+            &mut metadata,
             source_path,
+            sidecar_path,
             settings,
-            lens_db,
-        )
+            crate::adjustments::lens_correction::database(),
+        );
     } else {
-        crate::metadata::sidecar::load_sidecar_with_camera_crop(sidecar_path, source_path)
-    };
-    crate::metadata::xmp::rapidroom::with_shown_values(source_path, sidecar_path, metadata)
+        metadata = crate::metadata::sidecar::with_camera_crop(metadata, source_path);
+    }
+    Ok(crate::metadata::xmp::rapidroom::with_shown_values(
+        source_path,
+        sidecar_path,
+        metadata,
+    ))
 }
 
 pub(crate) fn resolve_instagram_framing(

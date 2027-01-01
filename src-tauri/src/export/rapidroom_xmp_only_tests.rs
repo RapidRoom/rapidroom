@@ -48,7 +48,7 @@ fn batch() -> ExportAdjustmentsMode {
 fn loaded(path: &str, mode: &ExportAdjustmentsMode, is_current_edit: bool) -> ImageMetadata {
     let (source, sidecar) = parse_virtual_path(path);
     let settings = AppSettings::default();
-    load_export_sidecar(&sidecar, &source, &settings, mode, is_current_edit)
+    load_export_sidecar(&sidecar, &source, &settings, mode, is_current_edit).unwrap()
 }
 
 fn packet(path: &str, metadata: &ImageMetadata) -> String {
@@ -247,4 +247,16 @@ fn a_duplicated_photo_keeps_the_values_of_the_xmp() {
         assert_eq!((saved.rating, saved.title.as_str()), (3, "Dawn title"));
         assert!(!p.sidecar.exists());
     });
+}
+
+#[test]
+fn a_photo_whose_edits_cannot_be_read_is_not_exported_without_them() {
+    let p = Listed::new("IMG.ARW");
+    let path = p.photo.to_string_lossy().into_owned();
+    let (source, sidecar) = parse_virtual_path(&path);
+    fs::write(&sidecar, r#"{"version":2,"adjustments":{"exposure":1.25}}"#).unwrap();
+    let load = || load_export_sidecar(&sidecar, &source, &AppSettings::default(), &batch(), false);
+    crate::metadata::sidecar::read_faults::fail(1);
+    assert!(load().is_err());
+    assert_eq!(load().unwrap().adjustments["exposure"], 1.25);
 }

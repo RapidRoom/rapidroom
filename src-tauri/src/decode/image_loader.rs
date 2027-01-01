@@ -1350,7 +1350,8 @@ pub async fn load_image(
     crate::integrations::immich::ensure_local(&app_handle, &source_path).await?;
 
     let metadata = crate::metadata::sidecar::with_camera_crop(
-        crate::metadata::xmp::load_shown(&source_path, &sidecar_path, false),
+        crate::metadata::xmp::try_load_shown(&source_path, &sidecar_path, false)
+            .map_err(|e| e.to_string())?,
         &source_path,
     );
 

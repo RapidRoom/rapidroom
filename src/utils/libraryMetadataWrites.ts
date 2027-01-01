@@ -1,4 +1,5 @@
 import { ImageFlag, type ImageFile } from '../types/library';
+import { reportUnsaved, withoutUnsaved, type UnsavedPhoto } from './rapidroom/unsavedPhotos';
 
 interface WrittenValues {
   paths: string[];
@@ -7,9 +8,13 @@ interface WrittenValues {
 }
 
 interface MetadataWrite extends WrittenValues {
-  apply(): () => void;
-  save(): Promise<unknown>;
+  /** Shows the values on `paths`: all of them, or those that could be saved. */
+  apply(paths: string[]): () => void;
+  /** Answers with the photos that could not be saved, if others were. */
+  save(): Promise<UnsavedPhoto[] | void>;
   onError(error: unknown): void;
+  /** Some photos were saved; `failed` are the others, which have their old values again. */
+  onPartlySaved?(failed: string[]): void;
   onSaved?(): void;
   visibleOrder?: readonly ImageFile[];
   undo: () => void;
@@ -79,13 +84,24 @@ export const trackKeywordWrite = <T>(write: Promise<T>): Promise<T> => {
 /** A write that fails has its own message. */
 export const keywordsWritten = () => Promise.all(keywordWrites);
 
+/** Takes the values back from the photos that could not be saved, below the writes that still wait. */
+function keepSaved(write: MetadataWrite, unsaved: UnsavedPhoto[]) {
+  const all = write.paths;
+  for (const item of [...pending].reverse()) item.undo();
+  write.paths = withoutUnsaved(write.paths, unsaved);
+  for (const item of pending) item.undo = item.apply(item.paths);
+  write.onPartlySaved?.(unsaved.map(({ path }) => path));
+  reportUnsaved(unsaved, all);
+}
+
 // Save ratings and flags in action order. On failure, rebuild later optimistic
 // changes from the last saved state instead of restoring an outdated snapshot.
 async function savePending() {
   while (pending.length > 0) {
     const write = pending[0];
     try {
-      await write.save();
+      const unsaved = (await write.save()) ?? [];
+      if (unsaved.length > 0) keepSaved(write, unsaved);
       pending.shift();
       noteLibraryMetadataSaved(write);
       if (write.onSaved) savedCallbacks.push(write.onSaved);
@@ -93,7 +109,7 @@ async function savePending() {
       failures++;
       for (const item of [...pending].reverse()) item.undo();
       pending.shift();
-      for (const item of pending) item.undo = item.apply();
+      for (const item of pending) item.undo = item.apply(item.paths);
       write.onError(error);
     }
   }
@@ -138,6 +154,6 @@ export const givenSince = (field: keyof WrittenValues['values'], since: number) 
 
 export function enqueueLibraryMetadataWrite(write: Omit<MetadataWrite, 'undo' | 'askedAt'>) {
   const first = pending.length === 0;
-  pending.push({ ...write, askedAt: performance.now(), undo: write.apply() });
+  pending.push({ ...write, askedAt: performance.now(), undo: write.apply(write.paths) });
   if (first) void savePending();
 }

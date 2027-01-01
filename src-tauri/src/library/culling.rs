@@ -6,7 +6,7 @@ use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader;
 use crate::library::file_ops::{is_cloud_placeholder, read_file_mapped};
 use crate::library::sidecars::{parse_virtual_path, run_batch_workers};
-use crate::library::thumbnails::{render_unedited, try_load_embedded_raw_preview};
+use crate::library::thumbnails::{RawCurve, render_unedited, try_load_embedded_raw_preview};
 use crate::masks::face::FittedFace;
 use crate::metadata::exif_processing::try_get_exif_creation_date;
 use crate::render::adjustment_utils::default_adjustments;
@@ -186,7 +186,14 @@ fn analysis_image(
     let image = image_loader::load_base_image_from_bytes(&bytes, &source, true, settings, None)
         .map_err(|e| e.to_string())?;
     let adjustments = default_adjustments(&source_path);
-    let mut image = render_unedited(fit(image), &source, &adjustments, settings, true);
+    let mut image = render_unedited(
+        fit(image),
+        &source,
+        &adjustments,
+        settings,
+        true,
+        RawCurve::Simple,
+    );
     apply_output_transform(&mut image, &srgb_output(&adjustments, true));
     Ok(image)
 }

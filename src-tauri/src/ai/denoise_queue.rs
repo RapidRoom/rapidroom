@@ -425,14 +425,8 @@ fn rendered_snapshot(
         );
         adjustments = resolved.adjustments;
     } else if adjustments.is_null() {
-        // Protocol-only callers without an app retain the prior normalization.
-        crate::decode::raw_processing::apply_camera_crop_default_from_path(
-            &mut adjustments,
-            source,
-        );
-        if adjustments.is_null() {
-            adjustments = crate::render::adjustment_utils::default_adjustments(source);
-        }
+        // Only tests come here without a context.
+        adjustments = crate::render::adjustment_utils::default_adjustments(source);
     }
     let mut assets = Vec::new();
     let lut_bytes = if let Some(path) = adjustments["lutPath"].as_str().filter(|p| !p.is_empty()) {

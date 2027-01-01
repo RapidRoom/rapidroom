@@ -33,7 +33,7 @@ import {
   waitForPendingEditorSaves,
 } from './useEditorActions';
 import { isEditorDraftSaved, readSavedPhoto } from '../utils/editorAutosave';
-import { waitForPhotoWrites } from '../utils/photoWriteQueue';
+import { waitForNewName, waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { notifyEmbeddedPreview } from './useImageLoader';
 import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions';
 import { computeCurrentSortedLibrary } from './useSortedLibrary';
@@ -470,6 +470,16 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
             console.error('Background load_image failed on cache hit:', err);
             isBackendReadyRef.current = true;
             currentResRef.current = 0;
+            // Open it from the file again: that shows why, and closes the photo if it still can't be read.
+            // After a rename, it is opened under its new name instead.
+            void waitForNewName(path).then(() => {
+              if (!isCurrentSelection() || !isEditorDraftSaved(path)) return;
+              setEditor((state) =>
+                state.selectedImage?.path === path
+                  ? { selectedImage: { ...state.selectedImage, isReady: false } }
+                  : state,
+              );
+            });
           });
 
         void waitForPendingEditorSaves()

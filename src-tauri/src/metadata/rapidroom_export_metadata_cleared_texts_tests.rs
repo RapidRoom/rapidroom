@@ -307,7 +307,7 @@ fn the_panel_shows_a_cleared_text_as_empty_and_later_edits_keep_it_cleared() {
     std::fs::write(&sidecar, exif).unwrap();
     let shown = || {
         let metas = tauri::async_runtime::block_on(load_meta_for_paths(vec![path.clone()]));
-        let meta = metas.unwrap().remove(&path).unwrap();
+        let meta = metas.unwrap().metas.remove(&path).unwrap();
         (meta.creator, meta.copyright)
     };
     assert_eq!(shown(), ("Sam Sample".into(), "Example Press".into()));
@@ -403,7 +403,7 @@ fn with_saved_exif(photo: Photo) -> Photo {
 fn shown(photo: &Photo) -> crate::metadata::sidecar::Meta {
     let path = photo.path.to_str().unwrap().to_string();
     let metas = tauri::async_runtime::block_on(load_meta_for_paths(vec![path.clone()]));
-    metas.unwrap().remove(&path).unwrap()
+    metas.unwrap().metas.remove(&path).unwrap()
 }
 
 /// The panel shows ImageDescription as the title, so clearing the caption must not take it.

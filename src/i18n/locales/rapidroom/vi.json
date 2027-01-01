@@ -622,6 +622,7 @@
     },
     "thumbnailCacheFailed": "Không thể lưu ảnh nhỏ: {{error}}",
     "settingsSaveFailed": "Không thể lưu cài đặt: {{error}}",
+    "photosUnsaved": "Chưa lưu: {{failed}} trong số {{total}} ảnh. {{error}}",
     "changedCopiesStay": "Đã thay đổi sau khi sao chép nên được giữ lại: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Lưu bộ lọc hiện tại thành album thông minh",
@@ -775,6 +776,7 @@
       "dateMismatchCount": "{{count}} ảnh lệch ngày"
     },
     "pendingValues": {
+      "leftOut": "Bỏ qua vì không đọc được các chỉnh sửa: {{names}}",
       "notRead": "Xếp hạng, cờ, nhãn và từ khóa của một số ảnh chưa được đọc xong. Hãy thử lại sau giây lát."
     },
     "batchEdits": {
@@ -782,6 +784,7 @@
       "edit_other": "Thay đổi chỉnh sửa của {{count}} ảnh",
       "gone": "Không thể hoàn tác hoặc làm lại nữa: các chỉnh sửa kia không còn trong bộ nhớ",
       "lens_other": "Sửa lỗi ống kính của {{count}} ảnh",
+      "lightroom_other": "Nhập thông số Lightroom vào {{count}} ảnh",
       "paste_other": "Dán chỉnh sửa vào {{count}} ảnh",
       "reset_other": "Đặt lại {{count}} ảnh",
       "skipped_other": "{{count}} ảnh đã được chỉnh sửa, di chuyển hoặc xóa sau đó nên được giữ nguyên",
@@ -823,9 +826,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Cơ bản",
-    "basicProfile": "RapidRoom Cơ bản",
     "beforeAfter": "Trước / Sau",
     "bw": "B&W",
     "calibration": "Hiệu chuẩn",
@@ -853,8 +854,6 @@
     "navigator": "Điều hướng",
     "presence": "Hiện diện",
     "presets": "Preset",
-    "profile": "Hồ sơ",
-    "profileLabel": "Hồ sơ dựng ảnh",
     "quickDevelop": "Chỉnh nhanh",
     "selectPhoto": "Chọn một ảnh để dùng Chỉnh nhanh.",
     "snapshotsHistory": "Bản chụp nhanh / Lịch sử",

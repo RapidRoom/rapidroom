@@ -636,6 +636,7 @@
     },
     "thumbnailCacheFailed": "Miniaturansichten können nicht gespeichert werden: {{error}}",
     "settingsSaveFailed": "Einstellungen können nicht gespeichert werden: {{error}}",
+    "photosUnsaved": "Nicht gespeichert: {{failed}} von {{total}} Fotos. {{error}}",
     "changedCopiesStay": "Nach dem Kopieren geändert, bleibt deshalb: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Aktuelle Filter als intelligentes Album speichern",
@@ -790,6 +791,7 @@
       "dateMismatchCount": "{{count}} Datumsabweichungen"
     },
     "pendingValues": {
+      "leftOut": "Ausgelassen, weil die Bearbeitung nicht gelesen werden konnte: {{names}}",
       "notRead": "Bewertungen, Markierungen, Farbmarkierungen und Stichwörter einiger Fotos wurden noch nicht gelesen. Versuche es gleich noch einmal."
     },
     "batchEdits": {
@@ -800,6 +802,8 @@
       "gone": "Das lässt sich nicht mehr rückgängig machen oder wiederholen: RapidRoom hat diese Einstellungen nicht mehr im Speicher",
       "lens_one": "Objektiv von {{count}} Foto korrigieren",
       "lens_other": "Objektiv von {{count}} Fotos korrigieren",
+      "lightroom_one": "Lightroom-Einstellungen in {{count}} Foto importieren",
+      "lightroom_other": "Lightroom-Einstellungen in {{count}} Fotos importieren",
       "paste_one": "Einstellungen in {{count}} Foto einfügen",
       "paste_other": "Einstellungen in {{count}} Fotos einfügen",
       "reset_one": "{{count}} Foto zurücksetzen",
@@ -850,9 +854,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Grundeinstellungen",
-    "basicProfile": "RapidRoom Basic",
     "beforeAfter": "Vorher / Nachher",
     "bw": "B&W",
     "calibration": "Kalibrierung",
@@ -880,8 +882,6 @@
     "navigator": "Navigator",
     "presence": "Präsenz",
     "presets": "Vorgaben",
-    "profile": "Profil",
-    "profileLabel": "Rendering-Profil",
     "quickDevelop": "Ad-hoc-Entwicklung",
     "selectPhoto": "Wähle ein Foto aus, um die Ad-hoc-Entwicklung zu nutzen.",
     "snapshotsHistory": "Schnappschüsse / Verlauf",

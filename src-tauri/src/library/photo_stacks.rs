@@ -33,11 +33,12 @@ pub enum StackAction {
 }
 
 fn metadata(path: &Path) -> Result<ImageMetadata, String> {
-    if !crate::metadata::sidecar::has_sidecar(path) {
+    let Some(bytes) = crate::metadata::sidecar::read_to_write(path).map_err(|e| e.to_string())?
+    else {
         return Ok(ImageMetadata::default());
-    }
-    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    serde_json::from_str(&text).map_err(|e| format!("Cannot read sidecar {}: {e}", path.display()))
+    };
+    serde_json::from_slice(&bytes)
+        .map_err(|e| format!("Cannot read sidecar {}: {e}", path.display()))
 }
 
 fn source(path: &str) -> Result<PathBuf, String> {
@@ -152,7 +153,12 @@ fn expand(paths: &[String], strict: bool) -> Result<Vec<PathBuf>, String> {
     let mut ids: HashMap<PathBuf, HashSet<String>> = HashMap::new();
     for path in &selected {
         let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
-        if let Some(stack) = metadata(&sidecar)?.stack {
+        let own = match metadata(&sidecar) {
+            Err(error) if strict => return Err(error),
+            // The write of this photo names it, and the others are saved (#1194).
+            own => own.ok().and_then(|meta| meta.stack),
+        };
+        if let Some(stack) = own {
             ids.entry(path.parent().unwrap().to_path_buf())
                 .or_default()
                 .insert(stack.id);

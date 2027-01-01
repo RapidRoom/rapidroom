@@ -646,6 +646,7 @@
     },
     "thumbnailCacheFailed": "Miniaturen kunnen niet worden opgeslagen: {{error}}",
     "settingsSaveFailed": "Instellingen kunnen niet worden opgeslagen: {{error}}",
+    "photosUnsaved": "Niet opgeslagen: {{failed}} van {{total}} foto's. {{error}}",
     "changedCopiesStay": "Gewijzigd na het kopiëren, dus blijft staan: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Huidige filters opslaan als slim album",
@@ -800,6 +801,7 @@
       "dateMismatchCount": "{{count}} afwijkende datums"
     },
     "pendingValues": {
+      "leftOut": "Overgeslagen, omdat de bewerkingen niet konden worden gelezen: {{names}}",
       "notRead": "De waarderingen, vlaggen, labels en trefwoorden van sommige foto's zijn nog niet gelezen. Probeer het zo meteen opnieuw."
     },
     "batchEdits": {
@@ -810,6 +812,8 @@
       "gone": "Dit kan niet meer ongedaan gemaakt of herhaald worden: de andere aanpassingen zijn niet meer in het geheugen",
       "lens_one": "Lens van {{count}} foto corrigeren",
       "lens_other": "Lens van {{count}} foto's corrigeren",
+      "lightroom_one": "Lightroom-instellingen in {{count}} foto importeren",
+      "lightroom_other": "Lightroom-instellingen in {{count}} foto's importeren",
       "paste_one": "Aanpassingen op {{count}} foto plakken",
       "paste_other": "Aanpassingen op {{count}} foto's plakken",
       "reset_one": "{{count}} foto herstellen",
@@ -863,9 +867,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Basis",
-    "basicProfile": "RapidRoom Basic",
     "beforeAfter": "Voor / na",
     "bw": "B&W",
     "calibration": "Kalibratie",
@@ -893,8 +895,6 @@
     "navigator": "Navigator",
     "presence": "Presentie",
     "presets": "Voorinstellingen",
-    "profile": "Profiel",
-    "profileLabel": "Weergaveprofiel",
     "quickDevelop": "Snel ontwikkelen",
     "selectPhoto": "Selecteer een foto om Snel ontwikkelen te gebruiken.",
     "snapshotsHistory": "Momentopnamen / geschiedenis",

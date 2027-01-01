@@ -15,7 +15,7 @@ use crate::merge::raster::{
 };
 use crate::merge::source::{SourceLoader, ensure_same_size, file_name};
 use crate::merge::{MergeContext, MergeSession, parse_settings};
-use crate::metadata::exif_processing::read_exposure_settings;
+use crate::metadata::exif_processing::{ExposureSettings, read_exposure_settings};
 use crate::render::color_space::luminance;
 use deghost::{Deghost, GhostTuning, Retune};
 use exposure_fusion::ExposureFusion;
@@ -93,6 +93,7 @@ struct Loaded {
     path: String,
     exif_exposure: Option<f64>,
     iso: f64,
+    f_number: Option<f64>,
     preview: Raster,
     detection: Raster,
     width: usize,
@@ -100,11 +101,45 @@ struct Loaded {
 }
 
 /// Shutter time by ISO, and the ISO alone.
-fn exif_exposure(path: &str, bytes: &[u8]) -> Option<(f64, f64)> {
-    let settings = read_exposure_settings(path, bytes);
+fn exif_exposure(settings: &ExposureSettings) -> Option<(f64, f64)> {
     let time = settings.seconds? as f64;
     let iso = settings.iso.unwrap_or(100) as f64;
     (time > 0.0 && iso > 0.0).then_some((time * iso, iso))
+}
+
+/// Manual lenses leave the aperture out or report 0.
+fn exif_f_number(settings: &ExposureSettings) -> Option<f64> {
+    settings
+        .f_number
+        .filter(|n| n.is_finite() && *n > 0.0)
+        .map(f64::from)
+}
+
+/// The light each aperture lets in, compared with the first photo. It counts only
+/// when every photo has an aperture. The same aperture gives exactly 1.
+fn aperture_light(loaded: &[Loaded]) -> Vec<f64> {
+    let f_numbers: Option<Vec<f64>> = loaded.iter().map(|l| l.f_number).collect();
+    f_numbers.map_or_else(
+        || vec![1.0; loaded.len()],
+        |n| n.iter().map(|other| (n[0] / other).powi(2)).collect(),
+    )
+}
+
+fn starting_exposures(loaded: &mut [Loaded]) -> Vec<f64> {
+    if loaded.iter().all(|l| l.exif_exposure.is_some()) {
+        let light = aperture_light(loaded);
+        loaded
+            .iter()
+            .zip(light)
+            .filter_map(|(l, light)| l.exif_exposure.map(|exposure| exposure * light))
+            .collect()
+    } else {
+        loaded.iter_mut().for_each(|l| l.iso = 1.0);
+        loaded
+            .iter()
+            .map(|l| median(l.detection.data.clone()).max(1e-6) as f64)
+            .collect()
+    }
 }
 
 fn frame_role(frames: &[Frame], reference: usize, index: usize) -> FrameRole {
@@ -124,7 +159,8 @@ fn load_frames(
     let loaded = loader.load_all(paths, |_, path| {
         context.report(format!("Processing '{}'", file_name(path)));
         let decoded = loader.decode(path)?;
-        let exif_exposure = exif_exposure(path, &decoded.file_bytes);
+        let settings = read_exposure_settings(path, &decoded.file_bytes);
+        let exif_exposure = exif_exposure(&settings);
         let image = decoded.image;
         let (width, height) = (image.width, image.height);
         let (dw, dh) = fit_size(width, height, DETECTION_MAX_DIMENSION);
@@ -135,6 +171,7 @@ fn load_frames(
             path: path.to_string(),
             exif_exposure: exif_exposure.map(|(exposure, _)| exposure),
             iso: exif_exposure.map_or(1.0, |(_, iso)| iso),
+            f_number: exif_f_number(&settings),
             preview,
             detection,
             width,
@@ -406,15 +443,7 @@ pub fn build_session(paths: &[String], context: &MergeContext) -> Result<HdrSess
     let loader = context.loader(scene);
     context.report("Loading images...");
     let mut loaded = load_frames(&loader, paths, context)?;
-    let exposures: Vec<f64> = if loaded.iter().all(|l| l.exif_exposure.is_some()) {
-        loaded.iter().filter_map(|l| l.exif_exposure).collect()
-    } else {
-        loaded.iter_mut().for_each(|l| l.iso = 1.0);
-        loaded
-            .iter()
-            .map(|l| median(l.detection.data.clone()).max(1e-6) as f64)
-            .collect()
-    };
+    let exposures = starting_exposures(&mut loaded);
     let (width, height) = (loaded[0].width, loaded[0].height);
 
     context.report("Aligning images...");
@@ -603,3 +632,7 @@ impl MergeSession for HdrSession {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "../rapidroom_hdr_aperture_tests.rs"]
+mod aperture_tests;

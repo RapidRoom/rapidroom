@@ -3,6 +3,15 @@ import { invoke } from '@tauri-apps/api/core';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 import { Invokes } from '../../types/invokes';
+import { offerLibraryUndo } from '../../utils/libraryUndo';
+import {
+  followWritten,
+  nextBatchId,
+  recordBatchEdit,
+  sendBatchEdit,
+  settleEditor,
+} from '../../utils/rapidroom/batchEdits';
+import type { BatchMark } from '../../utils/autoSyncBatch';
 import Switch from '../ui/Switch';
 import Text from '../ui/Text';
 
@@ -128,19 +137,30 @@ export default function LightroomDevelopImport({
     onBusyChange(true);
     setApplyError(null);
     try {
-      const next = await invoke<ImportResult>(Invokes.ImportLightroomDevelop, {
-        path: catalogPath,
-        mappings,
-        fingerprint: preview.fingerprint,
-        selections: [...selected],
-        replaceEdits,
-        importRatings,
-        replaceRatings: importRatings && replaceRatings,
-      });
+      const edit = { id: nextBatchId(), at: Date.now() };
+      const paths = preview.photos.filter((photo) => selected.has(photo.id)).map((photo) => photo.path);
+      // An edit that is still to be saved makes the preview an old one, and the import then says so.
+      await settleEditor();
+      const send = ({ batches }: { batches?: BatchMark[] }) =>
+        invoke<ImportResult>(Invokes.ImportLightroomDevelop, {
+          path: catalogPath,
+          mappings,
+          fingerprint: preview.fingerprint,
+          selections: [...selected],
+          replaceEdits,
+          importRatings,
+          replaceRatings: importRatings && replaceRatings,
+          batches,
+        });
+      const next = await sendBatchEdit(edit, paths, send, true);
       setResult(next);
+      followWritten(paths);
+      const change = await recordBatchEdit('lightroom', paths, edit);
       await onImported();
+      const message = t('modals.lightroomDevelop.result', { ...next });
+      if (change) offerLibraryUndo(change, message);
       if (next.errors.length === 0) {
-        toast.success(t('modals.lightroomDevelop.result', { ...next }));
+        if (!change) toast.success(message);
         onClose();
       }
     } catch (err) {

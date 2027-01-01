@@ -16,6 +16,7 @@ import { mockCommand, invoke } from '../test/tauriMock';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { globalImageCache } from '../utils/ImageLRUCache';
+import { holdPhotoWrites } from '../utils/photoWriteQueue';
 import { AppNavigationProps, useAppNavigation } from './useAppNavigation';
 import { useSavedHistorySync } from './useRapidRoomHistory';
 import { debouncedSave, waitForPendingEditorSaves } from './useEditorActions';
@@ -879,6 +880,55 @@ describe('useAppNavigation cache-hit saved History reload', () => {
       const historySaves = invoke.mock.calls.filter(([name]) => name === Invokes.SaveMetadataAndEditHistory);
       expect(historySaves).toHaveLength(1);
       expect((historySaves[0][1] as { history: SavedHistory }).history.steps).toHaveLength(3);
+    } finally {
+      await unmount();
+    }
+  });
+
+  // #1193: the picture on screen came from the cache, and the photo or its edits can't be read any more.
+  it('opens a cached photo from the file again when it can not be loaded, unless it has an unsaved edit', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const isEdited of [false, true]) {
+      const path = `/photos/away-${isEdited}.NEF`;
+      cacheImage(path);
+      let fail: ((error: Error) => void) | undefined;
+      mockCommand('is_image_cached', () => false);
+      mockCommand(Invokes.LoadImage, () => new Promise((_, reject) => (fail = reject)));
+      mockCommand(Invokes.LoadMetadata, () => new Promise(() => {}));
+      const { navigation, unmount } = await mountNavigation(createRefs());
+      try {
+        await act(async () => navigation.handleImageSelect(path));
+        await waitUntil(() => !!fail);
+        if (isEdited) useEditorStore.getState().setEditor({ adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 1 } });
+        await act(async () => fail!(new Error('the drive did not answer')));
+        expect(useEditorStore.getState().selectedImage).toMatchObject({ path, isReady: isEdited });
+      } finally {
+        await unmount();
+      }
+    }
+  });
+
+  it('waits for a running rename before it opens a cached photo from the file again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const path = '/photos/old-name.NEF';
+    const renamed = '/photos/new-name.NEF';
+    cacheImage(path);
+    let fail: ((error: Error) => void) | undefined;
+    mockCommand('is_image_cached', () => false);
+    mockCommand(Invokes.LoadImage, () => new Promise((_, reject) => (fail = reject)));
+    mockCommand(Invokes.LoadMetadata, () => new Promise(() => {}));
+    const { navigation, unmount } = await mountNavigation(createRefs());
+    try {
+      await act(async () => navigation.handleImageSelect(path));
+      await waitUntil(() => !!fail);
+      const { release } = holdPhotoWrites((name) => name === path, [path]);
+      await act(async () => fail!(new Error('no such file')));
+      expect(useEditorStore.getState().selectedImage).toMatchObject({ path, isReady: true });
+      await act(async () => {
+        useEditorStore.setState((state) => ({ selectedImage: { ...state.selectedImage!, path: renamed } }));
+        release((name) => (name === path ? renamed : name), [renamed]);
+      });
+      expect(useEditorStore.getState().selectedImage).toMatchObject({ path: renamed, isReady: true });
     } finally {
       await unmount();
     }

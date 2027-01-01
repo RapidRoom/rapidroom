@@ -669,6 +669,7 @@
     },
     "thumbnailCacheFailed": "Не удаётся сохранить миниатюры: {{error}}",
     "settingsSaveFailed": "Не удаётся сохранить настройки: {{error}}",
+    "photosUnsaved": "Не сохранено фотографий: {{failed}} из {{total}}. {{error}}",
     "changedCopiesStay": "Изменено после копирования, поэтому остаётся: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Сохранить текущие фильтры как умный альбом",
@@ -831,6 +832,7 @@
       "dateMismatchCount_many": "Несовпадений даты: {{count}}"
     },
     "pendingValues": {
+      "leftOut": "Пропущено, потому что не удалось прочитать правки: {{names}}",
       "notRead": "Оценки, флажки, цветовые метки и ключевые слова некоторых фотографий ещё не прочитаны. Повторите попытку чуть позже."
     },
     "batchEdits": {
@@ -847,6 +849,10 @@
       "lens_many": "Исправить искажения объектива на {{count}} фото",
       "lens_one": "Исправить искажения объектива на {{count}} фото",
       "lens_other": "Исправить искажения объектива на {{count}} фото",
+      "lightroom_few": "Импортировать настройки Lightroom в {{count}} фото",
+      "lightroom_many": "Импортировать настройки Lightroom в {{count}} фото",
+      "lightroom_one": "Импортировать настройки Lightroom в {{count}} фото",
+      "lightroom_other": "Импортировать настройки Lightroom в {{count}} фото",
       "paste_few": "Вставить настройки в {{count}} фото",
       "paste_many": "Вставить настройки в {{count}} фото",
       "paste_one": "Вставить настройки в {{count}} фото",
@@ -918,9 +924,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Основные",
-    "basicProfile": "RapidRoom Basic",
     "beforeAfter": "До / После",
     "bw": "B&W",
     "calibration": "Калибровка",
@@ -948,8 +952,6 @@
     "navigator": "Навигатор",
     "presence": "Присутствие",
     "presets": "Пресеты",
-    "profile": "Профиль",
-    "profileLabel": "Профиль рендеринга",
     "quickDevelop": "Быстрая проявка",
     "selectPhoto": "Выберите фото, чтобы использовать быструю проявку.",
     "snapshotsHistory": "Снимки / История",

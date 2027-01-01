@@ -649,6 +649,7 @@
     },
     "thumbnailCacheFailed": "Küçük resimler kaydedilemiyor: {{error}}",
     "settingsSaveFailed": "Ayarlar kaydedilemiyor: {{error}}",
+    "photosUnsaved": "Kaydedilemeyen fotoğraf: {{failed}}/{{total}}. {{error}}",
     "changedCopiesStay": "Kopyalandıktan sonra değiştirildiği için kalıyor: {{names}}",
     "aiSearch": {
       "button": "Açıklamaya göre ara",
@@ -803,6 +804,7 @@
       "upstreamBy": "geliştiren:"
     },
     "pendingValues": {
+      "leftOut": "Düzenlemeler okunamadığı için dışarıda bırakıldı: {{names}}",
       "notRead": "Bazı fotoğrafların puanları, bayrakları, etiketleri ve anahtar kelimeleri henüz okunmadı. Birazdan tekrar deneyin."
     },
     "batchEdits": {
@@ -813,6 +815,8 @@
       "gone": "Bu artık geri alınamaz veya yinelenemez: diğer ayarlar artık bellekte değil",
       "lens_one": "{{count}} fotoğrafın lensini düzelt",
       "lens_other": "{{count}} fotoğrafın lensini düzelt",
+      "lightroom_one": "Lightroom ayarlarını {{count}} fotoğrafa aktar",
+      "lightroom_other": "Lightroom ayarlarını {{count}} fotoğrafa aktar",
       "paste_one": "Ayarları {{count}} fotoğrafa yapıştır",
       "paste_other": "Ayarları {{count}} fotoğrafa yapıştır",
       "reset_one": "{{count}} fotoğrafı sıfırla",
@@ -863,9 +867,7 @@
     }
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Temel",
-    "basicProfile": "RapidRoom Temel",
     "beforeAfter": "Önce / Sonra",
     "bw": "S/B",
     "calibration": "Kalibrasyon",
@@ -893,8 +895,6 @@
     "navigator": "Gezgin",
     "presence": "Varlık",
     "presets": "Ön Ayarlar",
-    "profile": "Profil",
-    "profileLabel": "İşleme profili",
     "quickDevelop": "Hızlı Geliştir",
     "selectPhoto": "Hızlı Geliştir'i kullanmak için bir fotoğraf seçin.",
     "snapshotsHistory": "Anlık Görüntüler / Geçmiş",

@@ -1344,7 +1344,9 @@ pub fn encode_converted_image(
         Some(dimensions),
         false,
     )
-    .map(|metadata| with_shown_location(metadata, source_path_str));
+    .map(|metadata| with_shown_location(metadata, source_path_str))
+    .transpose()
+    .map_err(|e| e.to_string())?;
 
     match extension.to_lowercase().as_str() {
         "tif" | "tiff" => {

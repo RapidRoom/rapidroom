@@ -62,7 +62,8 @@ describe('waiting for editor writes before XMP import', () => {
     useEditorStore.setState({ selectedImage: image('/photos/b.NEF'), adjustments: clean });
     write.resolve();
     const pause = await preparing;
-    expect(pause.draft).toEqual({ path: '/photos/a.NEF', adjustments: first });
+    // For a photo that is no longer open, the import writes the edit again to be sure.
+    expect(pause.draft).toEqual({ path: '/photos/a.NEF', adjustments: first, unsaved: { history: null } });
     pause.finish([]);
     vi.advanceTimersByTime(1000);
     await waitForPendingEditorSaves();

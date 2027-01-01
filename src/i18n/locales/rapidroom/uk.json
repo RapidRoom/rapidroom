@@ -607,6 +607,7 @@
     },
     "thumbnailCacheFailed": "Не вдається зберегти мініатюри: {{error}}",
     "settingsSaveFailed": "Не вдається зберегти налаштування: {{error}}",
+    "photosUnsaved": "Не збережено фотографій: {{failed}} із {{total}}. {{error}}",
     "changedCopiesStay": "Змінено після копіювання, тому залишається: {{names}}",
     "smartAlbums": {
       "saveCurrent": "Зберегти поточні фільтри як розумний альбом",
@@ -770,6 +771,7 @@
       "dateMismatchCount_many": "Розбіжностей у даті: {{count}}"
     },
     "pendingValues": {
+      "leftOut": "Пропущено, бо не вдалося прочитати зміни: {{names}}",
       "notRead": "Оцінки, прапорці, колірні мітки та ключові слова деяких фотографій ще не прочитано. Спробуйте ще раз за мить."
     },
     "batchEdits": {
@@ -786,6 +788,10 @@
       "lens_many": "Виправити спотворення об'єктива на {{count}} фото",
       "lens_one": "Виправити спотворення об'єктива на {{count}} фото",
       "lens_other": "Виправити спотворення об'єктива на {{count}} фото",
+      "lightroom_few": "Імпортувати налаштування Lightroom до {{count}} фото",
+      "lightroom_many": "Імпортувати налаштування Lightroom до {{count}} фото",
+      "lightroom_one": "Імпортувати налаштування Lightroom до {{count}} фото",
+      "lightroom_other": "Імпортувати налаштування Lightroom до {{count}} фото",
       "paste_few": "Вставити коригування до {{count}} фото",
       "paste_many": "Вставити коригування до {{count}} фото",
       "paste_one": "Вставити коригування до {{count}} фото",
@@ -1524,9 +1530,7 @@
     "hide": "Приховати"
   },
   "lightroomWorkspace": {
-    "agxProfile": "RapidRoom AgX",
     "basic": "Основні",
-    "basicProfile": "RapidRoom Basic",
     "beforeAfter": "До / після",
     "bw": "B&W",
     "calibration": "Калібрування",
@@ -1554,8 +1558,6 @@
     "navigator": "Навігатор",
     "presence": "Виразність",
     "presets": "Пресети",
-    "profile": "Профіль",
-    "profileLabel": "Профіль рендерингу",
     "quickDevelop": "Швидке проявлення",
     "selectPhoto": "Виберіть фото, щоб скористатися швидким проявленням.",
     "snapshotsHistory": "Знімки / Історія",

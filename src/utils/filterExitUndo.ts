@@ -15,6 +15,7 @@ import {
   photosMovedAway,
 } from './libraryMetadataWrites';
 import { NOTHING_STEPPED } from './libraryUndo';
+import type { UnsavedPhoto } from './rapidroom/unsavedPhotos';
 
 interface MetadataSnapshot {
   rating: number;
@@ -167,21 +168,21 @@ function restoreMetadata(step: StepSnapshot, onFailed: () => void) {
       groups.set(value[field], [...(groups.get(value[field]) ?? []), path]);
     });
     groups.forEach((paths, value) => {
-      const desired = new Map(paths.map((path) => [path, snapshot.get(path)!]));
       enqueueLibraryMetadataWrite({
         paths,
         values: { [field]: value },
-        apply: () => {
-          const before = snapshotLibraryMetadata(paths);
+        apply: (shown) => {
+          const before = snapshotLibraryMetadata(shown);
+          const desired = new Map(shown.map((path) => [path, snapshot.get(path)!]));
           restoreFields(desired, [field], field === 'rating');
           return () => restoreFields(before, field === 'rating' ? ['rating', 'flag'] : [field]);
         },
         save: () =>
           field === 'rating'
-            ? invoke(Invokes.SetRatingForPaths, { paths, rating: value })
+            ? invoke<UnsavedPhoto[]>(Invokes.SetRatingForPaths, { paths, rating: value })
             : field === 'flag'
-              ? invoke(Invokes.SetFlagForPaths, { paths, flag: value })
-              : invoke(Invokes.SetColorLabelForPaths, { paths, color: value }),
+              ? invoke<UnsavedPhoto[]>(Invokes.SetFlagForPaths, { paths, flag: value })
+              : invoke<UnsavedPhoto[]>(Invokes.SetColorLabelForPaths, { paths, color: value }),
         onError: (error) => {
           console.error(error);
           toast.error(`Failed to undo: ${error}`);

@@ -368,7 +368,7 @@ impl OutputColorSpace {
 
 const TRANSFER_STEPS: usize = 4095;
 
-type TransferTable = [f32; TRANSFER_STEPS + 2];
+pub(crate) type TransferTable = [f32; TRANSFER_STEPS + 2];
 
 #[derive(Debug)]
 pub struct SrgbTransfer {
@@ -376,12 +376,12 @@ pub struct SrgbTransfer {
     encode_from_sqrt: TransferTable,
 }
 
-fn transfer_table(curve: impl Fn(f32) -> f32) -> TransferTable {
+pub(crate) fn transfer_table(curve: impl Fn(f32) -> f32) -> TransferTable {
     std::array::from_fn(|i| curve(i.min(TRANSFER_STEPS) as f32 / TRANSFER_STEPS as f32))
 }
 
 #[inline]
-fn interpolate(table: &TransferTable, position: f32) -> f32 {
+pub(crate) fn interpolate(table: &TransferTable, position: f32) -> f32 {
     let scaled = position * TRANSFER_STEPS as f32;
     let index = (scaled as usize).min(TRANSFER_STEPS);
     table[index] + (table[index + 1] - table[index]) * (scaled - index as f32)

@@ -467,11 +467,11 @@ fn is_place(local: &str) -> bool {
 }
 
 /// A converted image is a new file. The place that is no longer the photo's must not get into it.
-pub fn with_shown_location(mut metadata: Metadata, source: &str) -> Metadata {
+pub fn with_shown_location(mut metadata: Metadata, source: &str) -> std::io::Result<Metadata> {
     let (source, sidecar) = parse_virtual_path(source);
-    let shown = xmp::load_shown(&source, &sidecar, false);
+    let shown = xmp::try_load_shown(&source, &sidecar, false)?;
     apply_location(&mut metadata, &ExportXmp::from_metadata(&shown));
-    metadata
+    Ok(metadata)
 }
 
 /// The source's XMP without the place that is no longer the photo's. `None` when the packet

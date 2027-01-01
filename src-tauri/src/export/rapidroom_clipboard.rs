@@ -127,7 +127,7 @@ fn render(
         &settings,
         &mode,
         is_current_edit,
-    );
+    )?;
     let mut js_adjustments = current_edit.unwrap_or_else(|| {
         develop_defaults::resolve(&sidecar.adjustments, &source_path).into_owned()
     });
