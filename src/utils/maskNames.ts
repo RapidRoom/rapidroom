@@ -29,6 +29,7 @@ export function formatMaskTypeName(type: string) {
 
 export function getMaskTypeName(mask: MaskType) {
   if (mask.id === 'others') return i18n.t('masks.types.others');
+  if (mask.id === 'background') return i18n.t('masks.types.background');
   return formatMaskTypeName(mask.type);
 }
 

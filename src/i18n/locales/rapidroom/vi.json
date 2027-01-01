@@ -1491,6 +1491,7 @@
   },
   "masks": {
     "types": {
+      "background": "Hậu cảnh",
       "polygon": "Đa giác"
     }
   },

@@ -360,7 +360,7 @@ fn sub_mask_bitmap(
             crop_offset,
             ai_cache,
         ),
-        "ai-foreground" => generate_ai_foreground_bitmap(
+        "ai-foreground" | "ai-text" | "ai-face" => generate_ai_foreground_bitmap(
             &sub_mask.parameters,
             width,
             height,
@@ -368,7 +368,7 @@ fn sub_mask_bitmap(
             crop_offset,
             ai_cache,
         ),
-        "ai-sky" | "ai-text" | "ai-face" => generate_ai_sky_bitmap(
+        "ai-sky" => generate_ai_sky_bitmap(
             &sub_mask.parameters,
             width,
             height,

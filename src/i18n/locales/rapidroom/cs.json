@@ -1612,6 +1612,7 @@
   },
   "masks": {
     "types": {
+      "background": "Pozadí",
       "liquify": "Zkapal­nění",
       "polygon": "Mnoho­úhelník"
     }

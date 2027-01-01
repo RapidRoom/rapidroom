@@ -103,6 +103,9 @@ describe('labelled editor history', () => {
       rotation: 0,
     };
     expect(label(mask('ai-sky', { maskDataBase64: null }), mask('ai-sky', result))).toBe('Mask 1: AI selection');
+    expect(label(mask('ai-sky', { feather: 0 }), mask('ai-sky', { feather: 30, edgeFeather: true }))).toBe(
+      'Mask 1: Feather 0 → +30',
+    );
     // On a radial mask the rotation is the user's own setting.
     expect(label(mask('radial', { rotation: 0 }), mask('radial', { rotation: 30 }))).toBe('Mask 1: Rotation 0 → +30');
     expect(label(INITIAL_ADJUSTMENTS, { ...INITIAL_ADJUSTMENTS, aiPatches: [{ id: 'p' }] })).toBe('AI Patches');

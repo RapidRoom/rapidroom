@@ -1605,6 +1605,7 @@
   },
   "masks": {
     "types": {
+      "background": "Fonas",
       "polygon": "Daugia­kampis",
       "rectangle": "Stačia­kampis",
       "retouch": "Retušas"

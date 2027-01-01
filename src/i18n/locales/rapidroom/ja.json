@@ -1478,6 +1478,7 @@
   },
   "masks": {
     "types": {
+      "background": "背景",
       "luminance": "輝度",
       "polygon": "多角形"
     }

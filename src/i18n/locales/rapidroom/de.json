@@ -1525,6 +1525,7 @@
   },
   "masks": {
     "types": {
+      "background": "Hinter­grund",
       "foreground": "Vorder­grund",
       "liquify": "Verflüs­sigen",
       "pen": "Stift",

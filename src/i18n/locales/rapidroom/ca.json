@@ -1577,6 +1577,7 @@
   },
   "masks": {
     "types": {
+      "background": "Fons",
       "luminance": "Lumi­nància",
       "polygon": "Polígon",
       "quickEraser": "Goma ràpida"

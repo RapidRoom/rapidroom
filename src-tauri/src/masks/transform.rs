@@ -138,7 +138,7 @@ pub fn output_to_source(
     }
 }
 
-fn remapped_source(
+pub fn remapped_source(
     tf: &TransformParams,
     (source_w, source_h): (u32, u32),
     remap: Option<&Remap>,

@@ -29,6 +29,7 @@ import { TextWeights } from '../../../types/typography';
 import type { ParseKeys } from 'i18next';
 import type { LucideIcon } from 'lucide-react';
 import { Mask, MaskType } from '../../../types/masks';
+import { BACKGROUND_MASK_TYPE } from '../../../utils/rapidroom/backgroundMask';
 
 export interface MaskParameterConfig {
   defaultValue: number;
@@ -76,6 +77,7 @@ export const MASK_AI_TYPES: Array<MaskType> = [
   { disabled: false, icon: SquareMousePointer, name: 'Subject', type: Mask.AiSubject },
   { disabled: false, icon: Cloud, name: 'Sky', type: Mask.AiSky },
   { disabled: false, icon: User, name: 'Foreground', type: Mask.AiForeground },
+  BACKGROUND_MASK_TYPE,
   { disabled: false, icon: BringToFront, name: 'Depth', type: Mask.AiDepth },
   { disabled: false, icon: TextSearch, name: 'Text', type: Mask.AiText },
   { disabled: false, icon: ScanFace, name: 'Face', type: Mask.AiFace },
@@ -108,8 +110,6 @@ export const MASK_RANGE_TYPES: Array<MaskType> = [
   { disabled: false, icon: Sun, name: 'Luminance', type: Mask.Luminance },
   { disabled: false, icon: RectangleHorizontal, name: 'Whole Image', type: Mask.All },
 ];
-
-export const ALL_MASK_TYPES = [...MASK_AI_TYPES, ...MASK_BASIC_TYPES, ...MASK_RANGE_TYPES];
 
 export const AI_DIRECT_PATCH_TYPES: Array<MaskType> = [
   {

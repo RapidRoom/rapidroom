@@ -58,3 +58,28 @@ fn non_object_parameters_skip_the_mask_instead_of_panicking() {
         assert!(ai_sub_masks(&adjustments).all(|(_, m)| m["id"] != "m1"));
     }
 }
+
+#[test]
+fn a_background_mask_without_a_subject_is_done_and_not_made_again() {
+    let mut adjustments = json!({"masks": [{"subMasks": [
+        {"type": "ai-foreground", "id": "m1", "invert": true, "parameters": {"feather": 10}},
+    ]}]});
+    let sub_mask = &adjustments["masks"][0]["subMasks"][0];
+    assert!(selects_background(MaskKind::Foreground, sub_mask));
+    assert!(!selects_background(MaskKind::Sky, sub_mask));
+    let mut results = results_for("m1");
+    results.sub_masks.insert(
+        "m1".to_string(),
+        (
+            sub_mask["parameters"].clone(),
+            json!({"maskDataBase64": crate::masks::ai::NO_BITMAP, AI_SOURCE_KEY: "src"}),
+        ),
+    );
+    apply_results(&mut adjustments, "src", &results);
+    assert_eq!(
+        mask_data(&adjustments["masks"][0]["subMasks"][0]["parameters"]),
+        Some(crate::masks::ai::NO_BITMAP)
+    );
+    assert!(plan(&adjustments, "/photos/IMG_0001.jpg", "src").is_empty());
+    assert!(!plan(&adjustments, "/photos/IMG_0002.jpg", "other").is_empty());
+}

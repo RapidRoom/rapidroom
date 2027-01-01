@@ -1580,6 +1580,7 @@
   },
   "masks": {
     "types": {
+      "background": "Fondo",
       "depth": "Profun­didad",
       "luminance": "Lumi­nancia",
       "polygon": "Polígono",
