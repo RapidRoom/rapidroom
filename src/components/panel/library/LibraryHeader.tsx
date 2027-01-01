@@ -46,6 +46,7 @@ import { ConditionPopover } from './FilterPills';
 
 const FILE_TYPE_PILLS = ['type:raw', '-type:raw'];
 const EDITED_PILLS = ['edited:yes', 'edited:no'];
+const LOCATION_PILLS = ['gps:yes', 'gps:no'];
 const FLAG_PILLS = ['flag:pick', '-flag:reject', 'flag:reject', 'flag:none'];
 
 function DropdownMenu({ buttonContent, buttonTitle, children, contentClassName = 'w-56', openRequest = 0 }: any) {
@@ -645,6 +646,15 @@ export function ViewOptionsDropdown({
     [t],
   );
 
+  const locationOptions = useMemo(
+    () => [
+      { id: '', label: t('library.filters.location.any') },
+      { id: LOCATION_PILLS[0], label: t('library.filters.location.with') },
+      { id: LOCATION_PILLS[1], label: t('library.filters.location.without') },
+    ],
+    [t],
+  );
+
   const flagOptions = useMemo(
     () => [
       { id: '', label: t('library.filters.flag.all') },
@@ -809,6 +819,15 @@ export function ViewOptionsDropdown({
               options={editedOptions}
               value={chosen(EDITED_PILLS)}
               onChange={(pill) => filters.choose(EDITED_PILLS, pill ? [pill] : [])}
+            />
+          </ViewOptionSection>
+
+          <ViewOptionSection title={t('library.filters.location.title')}>
+            <SegmentedControl
+              tone="subtle"
+              options={locationOptions}
+              value={chosen(LOCATION_PILLS)}
+              onChange={(pill) => filters.choose(LOCATION_PILLS, pill ? [pill] : [])}
             />
           </ViewOptionSection>
 

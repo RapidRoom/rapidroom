@@ -11,6 +11,8 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
     '+ brightens linear light before tone mapping: ×2^(value/0.8), so 1.0 is about +1.25 EV. The first slider for overall brightness.',
   cameraMatch:
     'Raws only. `true` starts from the tone and colour of the JPEG the camera embedded; it replaces the baseline exposure. On for new raws by default (Settings), `false` when the key is missing.',
+  cameraMatchAmount:
+    'How much of `cameraMatch` shows, in percent. 100 (also when missing) is all of it; 0 looks the same as `cameraMatch: false`.',
   toneMapper:
     '`basic` (default; hard-clips above white) or `agx` (filmic, rolls highlights off). A Settings override can force AgX for raws.',
   brightness:
@@ -191,7 +193,7 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
     'Keeps the framing of edits made before 2.9: the lens correction then never zooms out to show more of the photo. Leave alone.',
   'guidedPerspective.enabled': 'Turns guided perspective on. Compute lines with `calculate_guided_perspective` first.',
   'guidedPerspective.lines':
-    'Up to two vertical and two horizontal guides: `{id, type: "vertical" | "horizontal", p1: {x, y}, p2: {x, y}}`, 0–1.',
+    'Up to two vertical and two horizontal guides: `{id, type: "vertical" | "horizontal", p1: {x, y}, p2: {x, y}}`, 0–1. Next to it, `guidedPerspective.strength` (0 to 100, 100 when left out) is Perspective Strength: how far converging lines are made parallel; 0 only levels the picture.',
   'guidedPerspective.autoCrop': 'Crop away the empty corners after the correction.',
   masks: 'Mask containers; see [Masks](#masks). Replacing the array replaces every mask.',
   aiPatches: 'Generative edits made in the GUI. Leave alone.',
@@ -271,11 +273,13 @@ export const MASK_TYPE_NOTES: Record<string, string> = {
   brush:
     '`lines`: `{tool: "brush" | "eraser", brushSize, feather 0–1, points: [{x, y}]}`. Painting is easier in the GUI.',
   flow: 'Like `brush`, with `flow` (build-up per stroke).',
-  color: 'Selects colours like the pixel at `targetX`, `targetY`; picked in the GUI.',
+  color:
+    'Selects colours like up to five `samples` (`{x, y, reference: [r, g, b]}`), as far as `refine` reaches. Masks saved before 2.10 have one `targetX`, `targetY` and `tolerance`, `grow`, `feather` instead.',
   linear:
     'Gradient: the start → end line is the 50 % contour, `range` its half-width in pixels. Full effect left of the direction: above a line drawn left to right.',
   'match-brush': 'Paints a selection refined against nearby colour, tone and texture. GUI only.',
-  luminance: 'Selects tones like the pixel at `targetX`, `targetY`; picked in the GUI.',
+  luminance:
+    'Selects lightness from `minLuminance` to `maxLuminance` (0–100), fading out over `minFade` below and `maxFade` above. Masks saved before 2.10 have `targetX`, `targetY` and `tolerance`, `grow`, `feather` instead.',
   pen: 'Freeform vector path mask (`points`, `closed`, `feather` 0–1) drawn with Bezier handles in the GUI.',
   polygon:
     'Straight-edged outline: `points` `[{x, y}]` corners in image pixels, closed back to the first; renders from 3 points (non-zero fill), `feather` 0–1. Over MCP, `upsert_mask` also takes `viewPoints` (0–1 fractions of the cropped view) instead of `points`.',

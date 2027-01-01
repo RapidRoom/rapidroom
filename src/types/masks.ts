@@ -48,6 +48,13 @@ interface MaskLine {
   tool: ToolType;
 }
 
+/** A picked point of the uncropped photo; its colour is 8-bit sRGB, null to read it from the photo. */
+export interface RangeSample {
+  x: number;
+  y: number;
+  reference?: [number, number, number] | null;
+}
+
 export interface MaskParameters {
   aiSource?: unknown;
   parts?: Array<string>;
@@ -68,13 +75,21 @@ export interface MaskParameters {
   mask_data_base64?: string | null;
   maxDepth?: number;
   maxFade?: number;
+  maxLuminance?: number;
   minDepth?: number;
   minFade?: number;
+  minLuminance?: number;
   radiusX?: number;
   radiusY?: number;
   range?: number;
+  rangeVersion?: number;
+  reference?: [number, number, number] | null;
+  refine?: number;
+  samples?: RangeSample[];
   rotation?: number;
   sourceVariant?: number;
+  /** The strokes that corrected an object mask. The mask already has them in it. */
+  strokes?: Array<MaskLine>;
   sourceX?: number;
   sourceY?: number;
   startX?: number;

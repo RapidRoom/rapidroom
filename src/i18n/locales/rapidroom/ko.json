@@ -83,6 +83,9 @@
     },
     "effects": {
       "relightLimit": "조명 다시 주기에는 조명을 최대 {{max}}개까지 사용할 수 있습니다."
+    },
+    "basic": {
+      "cameraMatchAmount": "카메라에 맞춤 적용량"
     }
   },
   "captureTime": {
@@ -131,7 +134,8 @@
     "editor": {
       "exportInstagram": "Instagram용으로 내보내기",
       "importXmpAdjustments": "XMP 조정값 가져오기",
-      "tagging": "태그 지정"
+      "tagging": "태그 지정",
+      "copyPicture": "사진 복사"
     },
     "folders": {
       "importMatchingXmpSidecars": "XMP 조정값 가져오기",
@@ -276,6 +280,22 @@
     "unmark": "노이즈 제거 표시 해제"
   },
   "editor": {
+    "spots": {
+      "dust": "먼지",
+      "failed": "먼지를 찾을 수 없습니다: {{error}}",
+      "find": "먼지 찾기",
+      "findTooltip": "하늘처럼 매끄러운 영역에서 센서 먼지를 찾아 각각 복구 지점을 추가합니다. 직접 만든 지점처럼 이동, 크기 조절, 삭제할 수 있습니다.",
+      "healSelected": "선택한 사진에서 복구",
+      "healSelectedTooltip": "이 카메라로 찍은 다른 선택 사진에서 센서의 같은 위치를 복구합니다. 먼지가 실제로 보이는 곳만 복구합니다.",
+      "healedInOthers": "복구한 지점: {{spots}}, 변경된 사진: {{photos}}.",
+      "noneFound": "먼지를 찾지 못했습니다.",
+      "noneInOthers": "다른 사진에서는 이 지점들이 보이지 않습니다.",
+      "otherCamera": "다른 카메라의 사진이라 그대로 둠: {{photos}}.",
+      "threshold": "임계값",
+      "tooOpen": "먼지는 약 f/5.6부터 보입니다. 이 사진은 조리개가 더 열려 있거나 조리개 정보가 없습니다.",
+      "visualize": "반점 시각화",
+      "visualizeTooltip": "사진을 흑백으로 표시하여 센서 먼지가 잘 보이게 합니다. 보기 전용이며 사진과 내보내기는 바뀌지 않습니다."
+    },
     "afPoints": "AF 포인트",
     "afPointsNone": "기록된 AF 포인트 없음",
     "affectedAreas": "영향받는 영역",
@@ -321,7 +341,16 @@
         "visible": "표시",
         "invert": "반전",
         "name": "이름",
-        "whiteBalanceRelative": "상대 화이트 밸런스"
+        "whiteBalanceRelative": "상대 화이트 밸런스",
+        "refine": "미세 조정"
+      },
+      "object": {
+        "select": "선택",
+        "add": "추가",
+        "subtract": "빼기",
+        "selectHint": "개체를 클릭하거나 드래그하여 상자로 둘러싸세요. Shift+드래그는 선택에 추가하고 Alt+드래그는 제거합니다.",
+        "addHint": "빠진 부분을 칠하세요. Alt를 누르고 있으면 제거합니다.",
+        "subtractHint": "필요 없는 부분을 칠하세요. Alt를 누르고 있으면 추가합니다."
       },
       "polygon": {
         "drawHint": "클릭하여 꼭짓점을 추가합니다. 첫 번째 꼭짓점을 클릭하면 도형이 닫힙니다. Backspace 키로 마지막 꼭짓점을 제거합니다.",
@@ -334,6 +363,18 @@
       "settings": {
         "refineEdge": "가장자리 다듬기",
         "refineEdgeTooltip": "마스크 전체의 가장자리를 사진의 윤곽에 맞춥니다. 0이면 꺼집니다."
+      },
+      "range": {
+        "brightness": "밝기 범위",
+        "dark": "어두움",
+        "bright": "밝음",
+        "brightnessHint": "사진의 톤을 클릭하거나 경계를 드래그하세요. 바깥쪽 핸들로 양쪽이 부드럽게 사라지는 정도를 정합니다. Shift+클릭으로 톤을 추가합니다.",
+        "fadeInFrom": "페이드 인 시작",
+        "fullFrom": "전체 효과 시작",
+        "fullTo": "전체 효과 끝",
+        "fadeOutTo": "페이드 아웃 끝",
+        "colorHint": "사진의 색상을 클릭하세요. Shift+클릭으로 샘플을 5개까지 추가할 수 있습니다. 미세 조정으로 선택 범위의 넓이를 정합니다.",
+        "removeSample": "샘플 {{number}} 제거"
       }
     },
     "metadata": {
@@ -397,6 +438,9 @@
     "pasteSkippedLoading": "아직 여는 중인 사진에는 붙여넣지 않았습니다. 다 불러온 뒤에 다시 붙여넣으세요.",
     "toasts": {
       "embeddedPreview": "RapidRoom이 이 RAW 파일을 디코딩하지 못해 카메라에 포함된 JPEG 미리보기를 표시하고 편집하고 있습니다. 실제 RAW보다 화질이 낮고 편집 여유도 적습니다."
+    },
+    "guided": {
+      "strength": "원근 보정 강도"
     }
   },
   "errorBoundary": {
@@ -410,6 +454,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "JPEG XL 비트 심도"
+    },
     "gpuLimit": {
       "cancel": "취소",
       "continue": "그래도 내보내기",
@@ -535,6 +582,11 @@
     "keywordPhotosSkipped": "이전 키워드 “{{name}}”이(가) 아직 남아 있는 사진: {{photos}}장. 변경할 수 없었거나 드라이브가 연결되어 있지 않습니다. 이전 키워드의 설정은 유지됩니다. 드라이브를 연결한 다음 이전 키워드를 새 키워드에 병합하거나 삭제하세요.",
     "keywordUndoSkipped": "키워드 “{{name}}” 실행 취소로 변경되지 않은 사진: {{photos}}장. 변경할 수 없었거나 드라이브가 연결되어 있지 않습니다.",
     "aiTaggingFolderUnreadable": "AI 태그 지정에서 폴더를 읽을 수 없습니다: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "위치 정보 있음"
+      }
+    },
     "thumbnailCacheFailed": "썸네일을 저장할 수 없습니다: {{error}}",
     "settingsSaveFailed": "설정을 저장할 수 없습니다: {{error}}",
     "changedCopiesStay": "복사한 뒤 변경되어 그대로 둡니다: {{names}}",
@@ -572,6 +624,12 @@
     "filters": {
       "flag": {
         "unflagged": "플래그 없음"
+      },
+      "location": {
+        "any": "전체",
+        "title": "위치",
+        "with": "위치 있음",
+        "without": "위치 없음"
       },
       "rating": {
         "fourOnly": "4점만",
@@ -655,6 +713,7 @@
       "englishHint": "설명은 영어로 입력할 때 가장 잘 작동합니다."
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}, 한 번만 다운로드",
       "kinds": {
         "searchIndex": "검색 색인",
         "aiTagging": "AI 태그 지정"
@@ -700,6 +759,7 @@
       "comparingValues": "RapidRoom에 설정된 값과 비교하는 중…",
       "keepValues": "RapidRoom에서 설정한 값 유지",
       "keptNotSent": "유지한 값은 여기서 변경하기 전까지 Lightroom으로 보내지 않습니다.",
+      "relinkedNotSent": "다시 연결한 폴더의 사진을 여기서 변경한 내용은 Lightroom으로 보내지 않습니다.",
       "replacesValues": "RapidRoom의 다른 값이 대체됩니다. 이 작업은 되돌릴 수 없습니다.",
       "startFromEditsTooltip": "RapidRoom에서 아직 편집하지 않은 사진은 자르기, 수평 맞추기, 마스크, 렌즈 프로필을 포함한 Lightroom 편집에서 시작합니다. 잡티 제거, AI 마스크, 카메라 프로필은 옮겨지지 않습니다.",
       "useValues": "{{app}}의 값 사용",
@@ -715,7 +775,8 @@
         "photosGone": "{{action}}: 사진이 이동되었거나 삭제되었습니다",
         "stuck": "지금은 실행 취소할 수 없음: {{action}}",
         "skip": "이 단계 건너뛰기",
-        "forget": "실행 취소 단계 지우기"
+        "forget": "실행 취소 단계 지우기",
+        "tooLate": "이전 작업이 너무 오래 걸려 실행 취소를 하지 않았습니다. 계속 원하면 키를 다시 누르세요."
       }
     },
     "renameSteps": {
@@ -723,7 +784,8 @@
       "gone": "더 이상 없습니다: {{names}}",
       "moveByDate_other": "사진 {{count}}장을 날짜 폴더로 이동",
       "rename_other": "사진 {{count}}장의 이름 바꾸기",
-      "taken": "이미 사용 중인 이름이라 그대로 두었습니다: {{names}}"
+      "taken": "이미 사용 중인 이름이라 그대로 두었습니다: {{names}}",
+      "stillRunning": "다른 이름 변경, 이동 또는 삭제가 아직 진행 중입니다. 끝난 뒤 다시 시도하세요"
     }
   },
   "lightroomWorkspace": {
@@ -770,9 +832,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "그래도 닫기 (완료되지 않은 파일은 만들어지지 않음)",
+      "denoiseUnsaved": "노이즈를 제거한 사진이 아직 저장되지 않았습니다. 지금 닫으면 사라집니다. 그래도 닫을까요?",
       "denoising": "사진의 노이즈를 아직 제거하는 중입니다. 지금 닫으면 완료되지 않은 사진은 만들어지지 않습니다. 그래도 닫을까요?",
+      "denoisingOne": "사진의 노이즈를 아직 제거하는 중입니다. 지금 닫으면 결과가 사라집니다. 그래도 닫을까요?",
       "exporting": "내보내기가 아직 진행 중입니다. 지금 닫으면 완료되지 않은 파일은 만들어지지 않습니다. 그래도 닫을까요?",
-      "title": "아직 완료되지 않은 파일"
+      "importing": "가져오기가 아직 진행 중입니다. 지금 닫으면 아직 가져오지 않은 항목은 빠집니다. 그래도 닫을까요?",
+      "mergeUnsaved": "병합한 사진이 아직 저장되지 않았습니다. 지금 닫으면 사라집니다. 그래도 닫을까요?",
+      "merging": "병합이 아직 진행 중입니다. 지금 닫으면 결과가 사라집니다. 그래도 닫을까요?",
+      "title": "아직 완료되지 않은 파일",
+      "transferring": "파일을 아직 복사하거나 이동하는 중입니다. 지금 닫으면 완료되지 않은 항목은 대상 위치에 없게 됩니다. 그래도 닫을까요?"
     },
     "unsavedClose": {
       "closeAnyway": "그래도 닫기 (저장되지 않은 편집은 사라짐)",
@@ -838,7 +906,8 @@
       "titleSingle": "이미지 노이즈 제거"
     },
     "importSettings": {
-      "photosOnly": "사진만 가져옵니다. 동영상은 복사하거나 삭제하지 않습니다."
+      "photosOnly": "사진만 가져옵니다. 동영상은 복사하거나 삭제하지 않습니다.",
+      "ejectCard": "가져온 후 “{{card}}” 꺼내기"
     },
     "lensCorrection": {
       "sourceApplied": "적용됨: {{source}}",
@@ -958,7 +1027,7 @@
       "alreadyImported": "가져옴",
       "alreadyImportedTooltip": "이미 {{path}}(으)로 가져왔습니다",
       "card": "원본 위치: {{path}}",
-      "checking": "이전에 가져온 사진 확인 중… ({{current}}/{{total}})",
+      "checking": "이전에 가져온 항목 확인 중… ({{current}}/{{total}})",
       "cardRemoved": "카드가 제거됨: {{total}}개 중 {{imported}}개 가져옴",
       "destinationFull": "대상 저장 공간 부족: {{total}}개 중 {{imported}}개 가져옴",
       "destinationMissing": "대상 폴더가 없어짐: {{total}}개 중 {{imported}}개 가져옴",
@@ -967,24 +1036,41 @@
       "deletePreset": "프리셋 삭제",
       "destination": "대상",
       "destinationOnCard": "이 폴더는 카드에 있습니다. 컴퓨터나 NAS의 폴더를 선택하세요.",
-      "empty": "이 카드에서 사진을 찾지 못했습니다.",
+      "empty": "이 카드에서 사진이나 동영상을 찾지 못했습니다.",
       "failed": "카드에서 가져올 수 없습니다: {{error}}",
       "importAction": "가져오기",
-      "importSelected": "선택한 사진 가져오기",
+      "importSelected": "선택한 항목 가져오기",
       "inserted": "메모리 카드 {{name}}이(가) 삽입되었습니다",
       "listing": "카드 읽는 중…",
       "noDestination": "대상 폴더를 선택하세요",
       "noPreset": "프리셋 없음",
-      "photos": "사진",
+      "photos": "사진 및 동영상",
       "preset": "프리셋",
       "presetName": "새 프리셋 이름",
       "presetSaved": "프리셋 {{name}}을(를) 저장했습니다",
       "savePreset": "프리셋으로 저장",
       "selectAll": "모두 선택",
-      "selectNew": "새 사진만",
-      "summary": "카드: {{total}} · 이미 가져옴: {{imported}} · 선택: {{selected}}",
+      "selectNew": "새 항목만",
+      "video": "동영상",
+      "summary": "사진: {{photos}} · 동영상: {{videos}} · 이미 가져옴: {{imported}} · 선택: {{selected}}",
+      "stays": "카드에 남는 항목: {{items}}",
+      "staysProxies": "동영상의 작은 프록시 사본 ({{proxies}})",
+      "staysUnreadable": "읽을 수 없는 폴더 ({{folders}})",
       "title": "카드에서 가져오기",
-      "checkFailed": "이전에 가져온 사진을 확인할 수 없습니다({{error}}). 모든 사진이 선택되어 있지만, 대상에 같은 이름의 사진이 이미 있으면 건너뜁니다."
+      "checkFailed": "이전에 가져온 사진을 확인할 수 없습니다({{error}}). 모든 사진이 선택되어 있지만, 대상에 같은 이름의 사진이 이미 있으면 건너뜁니다.",
+      "eject": {
+        "done": "“{{card}}”을(를) 꺼냈습니다. 이제 뽑아도 됩니다.",
+        "busy": "“{{card}}”이(가) 사용 중이라 꺼내지 않았습니다. 사용 중인 항목을 닫고 파일 관리자에서 꺼내세요.",
+        "kept": {
+          "notAllImported": "“{{card}}”을(를) 꺼내지 않았습니다: 가져오지 못한 사진이 있습니다.",
+          "wroteToIt": "“{{card}}”을(를) 꺼내지 않았습니다: 가져오기가 이 드라이브에 썼습니다.",
+          "otherImport": "“{{card}}”을(를) 꺼내지 않았습니다: 다른 가져오기가 실행 중입니다.",
+          "changed": "“{{card}}”을(를) 꺼내지 않았습니다: 가져오는 동안 드라이브가 바뀌었습니다.",
+          "inUse": "“{{card}}”을(를) 꺼내지 않았습니다. 복사, 이동 또는 내보내기가 아직 사용 중입니다."
+        },
+        "failed": "“{{card}}”을(를) 꺼낼 수 없습니다: {{error}}",
+        "driveInUse": "“{{card}}”의 마운트를 해제했지만 같은 드라이브의 다른 부분이 아직 사용 중입니다. 뽑기 전에 파일 관리자에서 드라이브를 꺼내세요."
+      }
     },
     "duplicates": {
       "title": "중복 파일 찾기",
@@ -1189,7 +1275,8 @@
         "toggle_before_after": "이전 / 이후",
         "open_develop": "현상 모듈",
         "toggle_clipping": "클리핑 경고 전환",
-        "open_library": "라이브러리 모듈"
+        "open_library": "라이브러리 모듈",
+        "copy_picture": "사진을 클립보드에 복사"
       }
     },
     "processing": {
@@ -1312,6 +1399,9 @@
     }
   },
   "ui": {
+    "slider": {
+      "auto": "자동"
+    },
     "waveform": {
       "maskBadge": "마스크",
       "tooltips": {
@@ -1407,5 +1497,11 @@
     "close": {
       "message": "Immich 전송 대기 중인 편집: {{number}}. 편집 내용은 이 컴퓨터에 남아 있으며, 다음에 RapidRoom을 실행하고 Immich에 연결되면 전송됩니다."
     }
+  },
+  "copyPicture": {
+    "working": "사진을 복사하는 중…",
+    "done": "사진을 복사했습니다",
+    "failed": "사진을 복사할 수 없습니다: {{error}}",
+    "notActive": "RapidRoom이 활성 창이 아니어서 사진이 클립보드에 없을 수 있습니다. 다시 복사하고 끝날 때까지 이 창에 머물러 주세요."
   }
 }

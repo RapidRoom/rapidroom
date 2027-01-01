@@ -590,6 +590,12 @@ impl WgpuDisplay {
             crate::rapidroom::clipping_preview::clipping_uniform(mode, peak);
     }
 
+    /// Call after `set_clipping_preview`, which has priority.
+    pub fn set_spots_view(&mut self, limit: Option<f32>) {
+        let clipping = &mut self.latest_transform.clipping;
+        *clipping = crate::rapidroom::clipping_preview::with_spots_view(*clipping, limit);
+    }
+
     pub fn resize(&mut self, device: &wgpu::Device, size: tauri::PhysicalSize<u32>) {
         let width = size.width.max(1);
         let height = size.height.max(1);

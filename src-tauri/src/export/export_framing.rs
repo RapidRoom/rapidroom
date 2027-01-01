@@ -109,6 +109,7 @@ fn signature_of(params: crate::render::geometry::GeometryParams, adjustments: &V
             != Some(true)
         {
             object.insert("guided_lines".into(), json!([]));
+            object.remove("guided_strength");
         }
     }
     let crop =
@@ -127,8 +128,10 @@ fn signature_of(params: crate::render::geometry::GeometryParams, adjustments: &V
     let policy = crate::adjustments::rapidroom_lens::auto_policy_version(adjustments);
     if policy > 0 {
         // Keep every legacy signature intact; an Auto camera policy can change
-        // distortion even when its stored Lensfun coefficients are identical.
-        geometry["cameraLensCorrectionVersion"] = json!(policy);
+        // distortion even when its stored Lensfun coefficients are identical. Version 3 only
+        // finds more lenses, which `warp` shows: a frame saved in 2.9 stays where none is found.
+        geometry["cameraLensCorrectionVersion"] =
+            json!(policy.min(crate::adjustments::rapidroom_lens::EMBEDDED_LENS_POLICY_VERSION));
     }
     hex::encode(Sha256::digest(geometry.to_string().as_bytes()))
 }
@@ -490,7 +493,7 @@ mod framing_geometry_regression {
             assert!(!sidecar.exists());
             assert_eq!(std::fs::read(&raw).unwrap(), bytes);
             if enabled {
-                assert_eq!(save["cameraLensCorrectionVersion"], 2);
+                assert_eq!(save["cameraLensCorrectionVersion"], 3);
             } else {
                 assert!(save["lensCorrectionMode"].is_null());
             }
@@ -646,6 +649,17 @@ mod framing_geometry_regression {
             signature(lens(), true, false)
         );
         assert_eq!(signature(None, false, true), signature(None, true, true));
+    }
+
+    #[test]
+    fn perspective_strength_without_guides_does_not_change_the_framing() {
+        let off = |strength: Value| {
+            geometry_signature(
+                "a.jpg",
+                &json!({"guidedPerspective":{"enabled":false,"lines":[],"strength":strength}}),
+            )
+        };
+        assert_eq!(off(json!(40)), off(Value::Null));
     }
 
     #[test]

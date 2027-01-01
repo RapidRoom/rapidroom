@@ -32,4 +32,12 @@ describe('preset amount', () => {
     expect(mix(lut, 200).lutIntensity).toBe(100);
     expect(mix({ lutPath: '/film.cube' }, 50).lutIntensity).toBe(50);
   });
+
+  it('fades Match Camera in from nothing on a photo without it', () => {
+    const camera = { cameraMatch: true, cameraMatchAmount: 40 };
+    const off = { ...before, cameraMatch: false, cameraMatchAmount: 100 };
+    expect([10, 50, 100, 200].map((amount) => mix(camera, amount, off).cameraMatchAmount)).toEqual([4, 20, 40, 80]);
+    const on = { ...off, cameraMatch: true };
+    expect(mix(camera, 50, on).cameraMatchAmount).toBe(70);
+  });
 });

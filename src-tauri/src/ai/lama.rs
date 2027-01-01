@@ -1,4 +1,4 @@
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use glam::Vec3;
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, GenericImageView, GrayImage, RgbaImage};
@@ -6,8 +6,9 @@ use ndarray::Array;
 use ort::value::TensorRef;
 use rayon::prelude::*;
 
+use crate::ai::device_fallback::ensure_plausible;
 use crate::ai::guided_filter::box_mean;
-use crate::ai::models::{INVALID_OUTPUT, ModelSession};
+use crate::ai::models::ModelSession;
 use crate::render::color_space::SRGB;
 
 const LAMA_PIXEL_BUDGET: f32 = 768.0 * 768.0;
@@ -327,7 +328,7 @@ pub fn run_lama_inpainting(
             "mask" => TensorRef::from_array_view(&msk_tensor)?,
         ])?;
         let output = outputs[0].try_extract_array::<f32>()?;
-        ensure!(output.iter().all(|v| v.is_finite()), INVALID_OUTPUT);
+        ensure_plausible(img_tensor.iter(), output.iter())?;
         Ok(output.to_owned())
     })?;
 

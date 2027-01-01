@@ -1,8 +1,9 @@
 import * as prettier from 'prettier';
 import { describe, expect, it } from 'vitest';
-import { Mask, SubMaskMode, ToolType, type SubMask } from '../types/masks';
+import { Mask, SubMaskMode, ToolType, type RangeSample, type SubMask } from '../types/masks';
 import { INITIAL_MASK_CONTAINER, normalizeLoadedAdjustments, type Adjustments } from './adjustments';
 import { createPanelSubMask } from './maskUtils';
+import { pickRange } from './rapidroom/rangeMask';
 
 // Sub-masks exactly as the Masks panel adds them, and after a first stroke, drag or pen
 // path. The MCP mask schema must accept every one of them: masks.rs reads this file in
@@ -65,9 +66,12 @@ const drawn = (subMask: SubMask): SubMask => {
       });
       break;
     case Mask.Color:
-    case Mask.Luminance:
-      Object.assign(parameters, { targetX: 3100, targetY: 1900, ...GEOMETRY });
+    case Mask.Luminance: {
+      const sample: RangeSample = { x: 3100, y: 1900, reference: [96, 128, 200] };
+      const picked = pickRange(subMask.type, { ...parameters, ...GEOMETRY }, sample, false);
+      Object.assign(parameters, picked);
       break;
+    }
     default:
       if (STROKE_TYPES.includes(subMask.type)) {
         parameters.lines = [stroke(subMask.type, ToolType.Brush), stroke(subMask.type, ToolType.Eraser)];

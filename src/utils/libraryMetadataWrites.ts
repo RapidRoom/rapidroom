@@ -62,6 +62,16 @@ export const libraryMetadataWritesSaved = () =>
     });
   });
 
+const keywordWrites = new Set<Promise<unknown>>();
+export const trackKeywordWrite = <T>(write: Promise<T>): Promise<T> => {
+  const ended = Promise.allSettled([write]);
+  keywordWrites.add(ended);
+  void ended.then(() => keywordWrites.delete(ended));
+  return write;
+};
+/** A write that fails has its own message. */
+export const keywordsWritten = () => Promise.all(keywordWrites);
+
 // Save ratings and flags in action order. On failure, rebuild later optimistic
 // changes from the last saved state instead of restoring an outdated snapshot.
 async function savePending() {

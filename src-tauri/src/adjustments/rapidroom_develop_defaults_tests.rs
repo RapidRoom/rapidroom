@@ -145,6 +145,54 @@ fn camera_preset_replaces_all_cameras_preset_and_keeps_lens_correction() {
 }
 
 #[test]
+fn defaults_saved_in_2_9_are_still_the_defaults() {
+    use crate::render::adjustment_utils::{default_adjustments, is_default_adjustments};
+    let settings = DevelopDefaultsSettings {
+        preset_id: Some("test".to_string()),
+        auto_lens_correction: true,
+        ..Default::default()
+    };
+    with_preset_settings(&settings, &json!({}), || {
+        let raw = Path::new("/photos/a.ARW");
+        let mut saved = default_adjustments(raw);
+        assert_eq!(saved["cameraLensCorrectionVersion"], 3);
+        assert!(is_default_adjustments(&saved, raw));
+        saved["cameraLensCorrectionVersion"] = json!(2);
+        assert!(is_default_adjustments(&saved, raw));
+        saved["cameraLensCorrectionVersion"] = json!(1);
+        assert!(!is_default_adjustments(&saved, raw));
+    });
+}
+
+#[test]
+fn a_preset_that_only_matches_the_camera_keeps_the_embedded_preview() {
+    let settings = DevelopDefaultsSettings {
+        preset_id: Some("test".to_string()),
+        ..Default::default()
+    };
+    let raw = Path::new("/photos/a.arw");
+    let check = |adjustments: Value, expected: bool| {
+        with_preset_settings(&settings, &adjustments, || {
+            assert_eq!(keeps_embedded_preview(raw), expected, "{adjustments}");
+            assert_eq!(only_matches_camera(raw), expected, "{adjustments}");
+        });
+    };
+    check(json!({ "cameraMatch": true }), true);
+    check(
+        json!({ "cameraMatch": true, "cameraMatchAmount": 100 }),
+        true,
+    );
+    check(
+        json!({ "cameraMatch": true, "cameraMatchAmount": 40 }),
+        false,
+    );
+    check(
+        json!({ "cameraMatch": true, "cameraMatchAmount": 100, "exposure": 0.5 }),
+        false,
+    );
+}
+
+#[test]
 fn camera_rule_without_preset_uses_the_all_cameras_preset() {
     let presets = vec![PresetItem::Preset(preset(
         "all",

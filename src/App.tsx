@@ -39,6 +39,7 @@ import Controls from './components/panel/right/ControlsPanel';
 import MetadataPanel from './components/panel/right/MetadataPanel';
 import CropPanel from './components/panel/right/CropPanel';
 import AdjustmentSliderResetProvider from './components/adjustments/AdjustmentSliderResetProvider';
+import SliderAutoProvider from './components/adjustments/SliderAutoProvider';
 import LookSliderKeyframes from './components/video/inspector/LookSliderKeyframes';
 import MasksPanel from './components/panel/right/MasksPanel';
 import AIPanel from './components/panel/right/AIPanel';
@@ -945,7 +946,9 @@ function App() {
             <LookPanelFrame>
               <AdjustmentSliderResetProvider>
                 <LookSliderKeyframes>
-                  <Controls />
+                  <SliderAutoProvider>
+                    <Controls />
+                  </SliderAutoProvider>
                 </LookSliderKeyframes>
               </AdjustmentSliderResetProvider>
             </LookPanelFrame>

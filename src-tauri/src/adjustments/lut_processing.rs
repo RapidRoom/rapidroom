@@ -23,7 +23,7 @@ use crate::decode::as_shot::as_shot_for;
 use crate::decode::baseline_exposure::BaselineOptions;
 use crate::export::tasks::ensure_export_not_cancelled;
 use crate::render::adjustment_utils::{
-    CAMERA_MATCH_KEY, copy_exposure_policy, default_adjustments,
+    CAMERA_MATCH_KEY, copy_camera_match_amount, copy_exposure_policy, default_adjustments,
 };
 use crate::render::gpu::context::GpuContext;
 use crate::render::gpu::output::{
@@ -1107,6 +1107,7 @@ pub async fn generate_lut_previews(
                 CAMERA_MATCH_KEY: camera_match
             });
             copy_exposure_policy(&source_adjustments, &mut swatch_lut_json);
+            copy_camera_match_amount(&source_adjustments, &mut swatch_lut_json);
             let swatch_adjustments = get_all_adjustments_from_json(
                 &swatch_lut_json,
                 is_raw,

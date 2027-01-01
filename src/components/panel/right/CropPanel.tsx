@@ -74,6 +74,11 @@ interface UserLens {
   model: string;
 }
 
+// Perspective Strength has something to scale once two guides of one direction converge.
+const canLean = (guided: Adjustments['guidedPerspective'] | undefined) =>
+  !!guided?.enabled &&
+  (['vertical', 'horizontal'] as const).some((type) => guided.lines.filter((line) => line.type === type).length === 2);
+
 export default function CropPanel({ section = 'all' }: { section?: 'all' | 'transform' | 'lens' } = {}) {
   const { t } = useTranslation();
   const { showContextMenu } = useContextMenu();
@@ -792,14 +797,16 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
                                           const newLines = adjustments.guidedPerspective!.lines.filter(
                                             (guide) => guide.id !== line.id,
                                           );
-                                          setAdjustments((prev) => ({
-                                            ...prev,
-                                            guidedPerspective: {
+                                          setAdjustments((prev) => {
+                                            const guided = {
                                               ...prev.guidedPerspective,
                                               lines: newLines,
                                               enabled: newLines.length >= 2,
-                                            },
-                                          }));
+                                            };
+                                            // The strength belongs to these guides: new ones start at full.
+                                            if (newLines.length === 0) delete guided.strength;
+                                            return { ...prev, guidedPerspective: guided };
+                                          });
                                         }}
                                       >
                                         <Trash2 size={16} />
@@ -808,6 +815,24 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
                                   ))}
                                 </div>
                               </div>
+                            )}
+
+                            {canLean(adjustments.guidedPerspective) && (
+                              <Slider
+                                resetKey="guidedPerspective.strength"
+                                label={t('editor.guided.strength')}
+                                step={1}
+                                value={adjustments.guidedPerspective?.strength ?? 100}
+                                min={0}
+                                max={100}
+                                defaultValue={100}
+                                onChange={(e) =>
+                                  setAdjustments((prev) => ({
+                                    ...prev,
+                                    guidedPerspective: { ...prev.guidedPerspective, strength: Number(e.target.value) },
+                                  }))
+                                }
+                              />
                             )}
                           </div>
                         </div>

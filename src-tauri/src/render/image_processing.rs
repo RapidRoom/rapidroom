@@ -321,6 +321,15 @@ pub fn apply_cpu_camera_match(image: &mut DynamicImage, camera_match: &CameraMat
     map_pixels(image, |scene| scene.map(|c| camera_match.encoded(c)));
 }
 
+/// `amount` of `over` on top of `under`, for Match Camera Amount.
+pub fn blend_images(under: DynamicImage, mut over: DynamicImage, amount: f32) -> DynamicImage {
+    let under = under.to_rgb32f();
+    for (value, below) in rgb32f_mut(&mut over).iter_mut().zip(under.iter()) {
+        *value = below + (*value - below) * amount;
+    }
+    over
+}
+
 fn map_pixels(image: &mut DynamicImage, map: impl Fn(Vec3) -> Vec3 + Sync) {
     rgb32f_mut(image).par_chunks_mut(3).for_each(|pixel| {
         pixel.copy_from_slice(&map(Vec3::from_slice(pixel)).to_array());

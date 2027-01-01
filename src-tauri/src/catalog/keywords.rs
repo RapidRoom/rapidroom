@@ -437,6 +437,41 @@ pub fn tree_nodes() -> Result<Vec<TreeNode>, String> {
         .collect())
 }
 
+/// Only capitals change a spelling: small letters are also how a keyword is searched for.
+pub fn adopt_spelling(paths: &[Vec<String>]) -> Result<(), String> {
+    let mut changed: Vec<&[String]> = with_store(|stored| {
+        paths
+            .iter()
+            .flat_map(|path| (1..=path.len()).map(move |depth| &path[..depth]))
+            .filter(|prefix| {
+                let name = &prefix[prefix.len() - 1];
+                *name != name.to_lowercase()
+                    && stored.keywords.iter().any(|keyword| {
+                        under(&keyword.path, prefix) && keyword.path[prefix.len() - 1] != *name
+                    })
+            })
+            .collect()
+    });
+    if changed.is_empty() {
+        return Ok(());
+    }
+    let counts = used_counts()?;
+    changed.retain(|prefix| !counts.contains_key(&path_key(prefix)));
+    if changed.is_empty() {
+        return Ok(());
+    }
+    change(|stored| {
+        for prefix in changed {
+            let keywords = stored.keywords.iter_mut().map(|keyword| &mut keyword.path);
+            for path in keywords.chain(&mut stored.recent) {
+                if under(path, prefix) {
+                    path[prefix.len() - 1].clone_from(&prefix[prefix.len() - 1]);
+                }
+            }
+        }
+    })
+}
+
 pub fn note_added(paths: Vec<Vec<String>>) {
     if paths.is_empty() {
         return;

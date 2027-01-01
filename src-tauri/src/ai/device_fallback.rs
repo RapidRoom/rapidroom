@@ -6,7 +6,7 @@
 //! again on the CPU, once. If the CPU run succeeds the GPU is blamed: it is not tried again until the AI
 //! sessions are reset (the GPU Acceleration setting changes). If the CPU run fails too, the
 //! error belongs to the input, not the device, and the GPU stays available.
-use anyhow::{Result, anyhow};
+use anyhow::{Result, anyhow, ensure};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) struct DeviceHealth {
@@ -81,6 +81,20 @@ pub(crate) fn went_flat<'a>(
     range(&mut output.into_iter()) == 0. && range(&mut input.into_iter()) > 1. / 1024.
 }
 
+/// Refuses values a graphics driver can return without an error: not a number, or one flat value
+/// for a varied photo. `ModelSession::run` then repeats the run on the CPU.
+pub(crate) fn ensure_plausible<'a>(
+    input: impl IntoIterator<Item = &'a f32>,
+    output: impl IntoIterator<Item = &'a f32> + Clone,
+) -> Result<()> {
+    let finite = output.clone().into_iter().all(|v| v.is_finite());
+    ensure!(
+        finite && !went_flat(input, output),
+        crate::ai::models::INVALID_OUTPUT
+    );
+    Ok(())
+}
+
 /// Runs `run(true)` on the engine of `health` when it is wanted and has not failed yet, and
 /// `run(false)` otherwise. A run that fails with an `EngineFailure` is repeated once, unless the
 /// job was cancelled. Other errors (bad input, cancel) are returned as they are.
@@ -132,6 +146,11 @@ mod tests {
         assert!(went_flat(&varied, &[0.; 64]));
         assert!(!went_flat(&varied, &varied));
         assert!(!went_flat(&[1.; 64], &[0.5; 64]));
+        assert!(ensure_plausible(&varied, &varied).is_ok());
+        assert!(ensure_plausible(&varied, &[0.; 64]).is_err());
+        let mut broken = varied.clone();
+        broken[7] = f32::NAN;
+        assert!(ensure_plausible(&varied, &broken).is_err());
     }
 
     #[test]

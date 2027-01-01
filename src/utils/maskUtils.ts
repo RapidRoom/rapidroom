@@ -3,6 +3,7 @@ import { Mask, SubMaskMode, type SubMask } from '../types/masks';
 import type { ImageDimensions } from '../hooks/useImageRenderSize';
 import type { Adjustments, AiPatch, Coord, MaskContainer } from './adjustments';
 import { storedMaskTypeName } from './rapidroom/maskDisplayName';
+import { newRangeParameters } from './rapidroom/rangeMask';
 
 export const MAX_BRUSH_SIZE = 300;
 
@@ -127,6 +128,7 @@ export const stripAiMaskResults = (masks: Array<MaskContainer>): Array<MaskConta
       const parameters = { ...subMask.parameters, maskDataBase64: null };
       delete parameters.maskScale;
       delete parameters.aiSource;
+      delete parameters.strokes;
       return { ...subMask, parameters };
     }),
   }));
@@ -309,14 +311,7 @@ export const createPanelSubMask = (
   if (drawn) {
     subMask.parameters = { ...subMask.parameters, ...drawn };
   } else if (type === Mask.Color || type === Mask.Luminance) {
-    subMask.parameters = {
-      ...subMask.parameters,
-      isInitialDraw: true,
-      targetX: -10000,
-      targetY: -10000,
-      tolerance: 20,
-      feather: 35,
-    };
+    subMask.parameters = { ...subMask.parameters, ...newRangeParameters(type) };
   }
 
   if (type === Mask.MatchBrush) Object.assign(subMask.parameters, matchBrushFrame(geometry ?? {}));

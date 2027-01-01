@@ -8,7 +8,9 @@ pub mod geometry;
 pub mod masks;
 pub mod original;
 pub mod output_sharpening;
+pub mod rapidroom_clipboard;
 pub mod rapidroom_export;
+pub mod rapidroom_jxl;
 mod rapidroom_watermark_profile;
 pub mod records;
 pub mod settings;
@@ -362,6 +364,10 @@ pub(crate) async fn export_images_impl(
         Arc::clone(&cancellation_token),
         app_handle.clone(),
     );
+    // Held to the end of the batch, so that no drive is ejected under it.
+    let card_use = crate::library::rapidroom_eject::CardUse::hold(
+        paths.iter().chain([&output_folder_or_file]),
+    );
     tokio::time::sleep(std::time::Duration::from_millis(10)).await;
 
     if cancellation_token.load(Ordering::SeqCst) {
@@ -423,6 +429,7 @@ pub(crate) async fn export_images_impl(
     let _export_task = tokio::spawn(async move {
         let _watermark_cache_guard = WatermarkCacheGuard;
         let _task_guard = task_guard;
+        let _card_use = card_use;
         let output_folder_path = std::path::Path::new(&output_folder_or_file);
         let total_paths = paths.len();
         let settings = load_settings(app_handle.clone()).unwrap_or_default();

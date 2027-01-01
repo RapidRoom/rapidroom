@@ -10,7 +10,7 @@ import { ImageFile } from '../types/library';
 import { CatalogApp, KeywordNode, KeywordSet } from '../types/organize';
 import { goneFrom } from '../utils/filterExitUndo';
 import { expandGroupedPaths } from '../utils/imageGrouping';
-import { askedAt, readAfterRenames, valuesRead } from '../utils/rapidroom/pendingValues';
+import { askedAt, readAfterRenames } from '../utils/rapidroom/pendingValues';
 import { useLibraryStore } from './useLibraryStore';
 import { useSettingsStore } from './useSettingsStore';
 import { useUIStore } from './useUIStore';
@@ -127,14 +127,16 @@ export const shortcutTargets = () => {
 };
 
 export const toggleKeyword = async (keyword: KeywordPath, wanted: Array<string>, notify = false) => {
-  const at = askedAt();
-  const paths = keyword.length > 0 && (await valuesRead(wanted));
-  if (!paths || paths.length === 0) return false;
-  const pathSet = new Set(paths);
-  const images = useLibraryStore.getState().imageList.filter((image) => pathSet.has(image.path));
-  const everyHas = images.length > 0 && images.every((image) => hasKeyword(keywordsOf(image), keyword));
-  if (!everyHas) rememberKeyword(keyword);
-  return editKeywords(paths, everyHas ? { remove: [keyword] } : { add: [keyword] }, notify, at);
+  if (keyword.length === 0 || wanted.length === 0) return false;
+  return editKeywords(
+    wanted,
+    (photos) => {
+      const everyHas = photos.length > 0 && photos.every((photo) => hasKeyword(keywordsOf(photo), keyword));
+      if (!everyHas) rememberKeyword(keyword);
+      return everyHas ? { remove: [keyword] } : { add: [keyword] };
+    },
+    notify,
+  );
 };
 
 export const activeKeywordSetIndex = () => {

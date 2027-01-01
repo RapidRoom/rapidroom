@@ -3,8 +3,9 @@
 use serde::Serialize;
 use serde_json::Value;
 use std::{
-    ffi::OsString,
-    fs, io,
+    ffi::{OsStr, OsString},
+    fs,
+    io::{self, Read},
     path::{Path, PathBuf},
     sync::Mutex,
 };
@@ -165,15 +166,17 @@ fn is_xmp_path(path: &Path) -> bool {
     crate::metadata::xmp::is_xmp_sidecar_path(path)
 }
 
-/// `raw_owns_xmp`: the source is a raw, and this is about its `IMG.xmp`.
-fn has_remaining_sibling(source: &Path, raw_owns_xmp: bool) -> bool {
+/// `raw_owns_xmp`: the source is a raw, and this is about its `IMG.xmp`. `leaving` are the files
+/// that are removed together with the source.
+fn has_remaining_sibling(source: &Path, leaving: &[CopiedFile], raw_owns_xmp: bool) -> bool {
     let Some(parent) = source.parent() else {
         return true;
     };
     let exact_stem = source.file_stem().unwrap_or_default();
     let stem = exact_stem.to_string_lossy().to_lowercase();
     has_remaining_owner_among(entries_in(parent), &stem, &|path| {
-        path == source || (raw_owns_xmp && is_pair_photo_of_raw(path, exact_stem))
+        leaving.iter().any(|file| file.source == path)
+            || (raw_owns_xmp && is_pair_photo_of_raw(path, exact_stem))
     })
 }
 
@@ -242,11 +245,11 @@ pub fn remove_import_sources(
     // stem sidecars are shared by everything with the stem.
     let image = files.last();
     let retain_stem_sidecars =
-        image.is_none_or(|image| has_remaining_sibling(&image.source, false));
+        image.is_none_or(|image| has_remaining_sibling(&image.source, files, false));
     let image_is_raw =
         image.is_some_and(|image| crate::decode::formats::is_raw_file(&image.source));
     let retain_raw_xmp =
-        image.is_none_or(|image| has_remaining_sibling(&image.source, image_is_raw));
+        image.is_none_or(|image| has_remaining_sibling(&image.source, files, image_is_raw));
     for file in files {
         let retain = if image_is_raw && is_xmp_path(&file.source) {
             retain_raw_xmp
@@ -267,19 +270,60 @@ struct Member {
     source: PathBuf,
     suffix: OsString,
     stem_sidecar: bool,
+    /// `C0001M01.XML` of `C0001.MP4`: named after the stem, but never shared with another file.
+    clip_companion: bool,
+}
+
+/// The names in a folder, read once for all its photos. In the order of their names without case, so
+/// that a photo's own files are found without looking at each of the others.
+pub(crate) struct FolderFiles(Vec<(String, PathBuf)>);
+
+fn name_key(name: &OsStr) -> String {
+    name.to_string_lossy().to_ascii_lowercase()
+}
+
+impl FolderFiles {
+    pub(crate) fn read(folder: &Path) -> Result<Self, String> {
+        let mut files = Vec::new();
+        for entry in fs::read_dir(folder).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            files.push((name_key(&entry.file_name()), entry.path()));
+        }
+        files.sort_unstable();
+        Ok(Self(files))
+    }
+
+    fn starting_with(&self, start: &str) -> impl Iterator<Item = &PathBuf> {
+        let first = self.0.partition_point(|(name, _)| name.as_str() < start);
+        self.0[first..]
+            .iter()
+            .take_while(move |(name, _)| name.starts_with(start))
+            .map(|(_, path)| path)
+    }
+
+    /// Every file whose name starts like the photo's, and GoPro's `GL010001.LRV` of `GX010001.MP4`.
+    fn near(&self, source: &Path) -> Vec<&PathBuf> {
+        let stem = name_key(source.file_stem().unwrap_or_default());
+        let mut near: Vec<_> = self.starting_with(&stem).collect();
+        if let Some(number) = stem.strip_prefix("gx").or(stem.strip_prefix("gh")) {
+            near.extend(self.starting_with(&format!("gl{number}.")));
+        }
+        near
+    }
 }
 
 fn members(source: &Path) -> Result<Vec<Member>, String> {
+    let folder = source.parent().ok_or("Source has no parent")?;
+    members_among(source, &FolderFiles::read(folder)?)
+}
+
+fn members_among(source: &Path, files: &FolderFiles) -> Result<Vec<Member>, String> {
     let name = source.file_name().ok_or("Source has no filename")?;
     let mut result = Vec::new();
     let prefix = format!("{}.", name.to_string_lossy());
     let mut raw_pair_member = false;
-    for entry in
-        fs::read_dir(source.parent().ok_or("Source has no parent")?).map_err(|e| e.to_string())?
-    {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let path = entry.path();
-        if !path.is_file() || path == source {
+    for path in files.near(source).into_iter().cloned() {
+        if path == source || !path.is_file() {
             continue;
         }
         if path.file_stem() == source.file_stem()
@@ -301,11 +345,29 @@ fn members(source: &Path) -> Result<Vec<Member>, String> {
                 source: path,
                 suffix,
                 stem_sidecar,
+                clip_companion: false,
             });
             continue;
         }
-        let filename = entry.file_name();
+        let filename = path.file_name().unwrap_or_default().to_os_string();
         let filename = filename.to_string_lossy();
+        if crate::library::file_ops::is_video_companion_of(source, &filename) {
+            let own_stem =
+                crate::library::file_ops::video_companion_stem(&filename).filter(|stem| {
+                    source
+                        .file_stem()
+                        .is_some_and(|s| s.eq_ignore_ascii_case(stem))
+                });
+            // GoPro's `GL010001.LRV` of `GX010001.MP4` is not named after the clip.
+            let suffix = own_stem.map_or(".GL.LRV", |stem| &filename[stem.len()..]);
+            result.push(Member {
+                suffix: suffix.into(),
+                source: path,
+                stem_sidecar: false,
+                clip_companion: true,
+            });
+            continue;
+        }
         // Exact virtual copy ids only: `IMG.CR2.jpg.rrdata` belongs to IMG.CR2.jpg.
         if let Some(id) = filename.strip_prefix(&prefix).and_then(|s| {
             s.strip_suffix(".rrdata")
@@ -317,6 +379,7 @@ fn members(source: &Path) -> Result<Vec<Member>, String> {
                 source: path,
                 suffix,
                 stem_sidecar: false,
+                clip_companion: false,
             });
         }
     }
@@ -330,17 +393,26 @@ fn members(source: &Path) -> Result<Vec<Member>, String> {
     }
     result.sort_by(|a, b| a.source.cmp(&b.source));
     result.dedup_by(|a, b| a.source == b.source);
+    // `C0001M01.XML` and `c0001M01.XML` would get one name: the one spelled like the clip goes along.
+    let stem = source.file_stem().unwrap_or_default().as_encoded_bytes();
+    result.sort_by_key(|member| {
+        let name = member.source.file_name().unwrap_or_default();
+        !name.as_encoded_bytes().starts_with(stem)
+    });
+    let mut companions = std::collections::HashSet::new();
+    result.retain(|member| !member.clip_companion || companions.insert(name_key(&member.suffix)));
     // Publish the image last. An interrupted staging operation exposes no image.
     result.push(Member {
         source: source.into(),
         suffix: OsString::new(),
         stem_sidecar: false,
+        clip_companion: false,
     });
     Ok(result)
 }
 
 fn target(member: &Member, image: &Path) -> PathBuf {
-    let mut name = if member.stem_sidecar {
+    let mut name = if member.stem_sidecar || member.clip_companion {
         image.file_stem()
     } else {
         image.file_name()
@@ -360,15 +432,41 @@ pub fn identical(source: &Path, destination: &Path) -> io::Result<bool> {
 }
 
 pub(crate) fn hash_file(path: &Path) -> io::Result<blake3::Hash> {
+    hash_file_until(path, &|| false)
+}
+
+/// `hash_file` that ends with an error soon after `stopped` says so.
+pub(crate) fn hash_file_until(path: &Path, stopped: &dyn Fn() -> bool) -> io::Result<blake3::Hash> {
+    let mut file = fs::File::open(path)?;
     let mut hasher = blake3::Hasher::new();
-    hasher.update_reader(fs::File::open(path)?)?;
-    Ok(hasher.finalize())
+    let mut buffer = vec![0; 1 << 20];
+    loop {
+        if stopped() {
+            return Err(io::Error::other("Stopped"));
+        }
+        match file.read(&mut buffer) {
+            Ok(0) => return Ok(hasher.finalize()),
+            Ok(count) => {
+                hasher.update(&buffer[..count]);
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 /// The shared full blake3 when both files hold the same bytes.
 pub(crate) fn identical_hash(
     source: &Path,
     destination: &Path,
+) -> io::Result<Option<blake3::Hash>> {
+    identical_hash_until(source, destination, &|| false)
+}
+
+pub(crate) fn identical_hash_until(
+    source: &Path,
+    destination: &Path,
+    stopped: &dyn Fn() -> bool,
 ) -> io::Result<Option<blake3::Hash>> {
     let dest = match fs::symlink_metadata(destination) {
         Ok(m) if m.is_file() => m,
@@ -379,8 +477,8 @@ pub(crate) fn identical_hash(
     if fs::metadata(source)?.len() != dest.len() {
         return Ok(None);
     }
-    let hash = hash_file(source)?;
-    Ok((hash == hash_file(destination)?).then_some(hash))
+    let hash = hash_file_until(source, stopped)?;
+    Ok((hash == hash_file_until(destination, stopped)?).then_some(hash))
 }
 
 /// What publishing `source` under `candidate` would do, by the same rules `transfer` uses.
@@ -390,17 +488,29 @@ pub(crate) enum BundleFit {
     Free,
     /// The whole bundle is already there, byte for byte.
     Identical,
+    /// The clip is already there, but not all of its companions (`C0001M01.XML`).
+    LacksCompanions,
     /// Some member name holds a different file.
     Taken,
 }
 
 fn bundle_fit(bundle: &[Member], candidate: &Path) -> BundleFit {
+    let mut lacks_companions = false;
     if occupied(candidate)
-        && bundle
-            .iter()
-            .all(|m| identical(&m.source, &target(m, candidate)).unwrap_or(false))
+        && bundle.iter().all(|m| {
+            let dest = target(m, candidate);
+            if m.clip_companion && !occupied(&dest) {
+                lacks_companions = true;
+                return true;
+            }
+            identical(&m.source, &dest).unwrap_or(false)
+        })
     {
-        return BundleFit::Identical;
+        return if lacks_companions {
+            BundleFit::LacksCompanions
+        } else {
+            BundleFit::Identical
+        };
     }
     // Identical stem sidecars may be shared by a RAW/JPEG pair. A distinct
     // sidecar, including an orphan, reserves that basename.
@@ -417,8 +527,8 @@ fn bundle_fit(bundle: &[Member], candidate: &Path) -> BundleFit {
 pub(crate) struct Bundle(Vec<Member>);
 
 impl Bundle {
-    pub(crate) fn of(source: &Path) -> Result<Self, String> {
-        members(source).map(Self)
+    pub(crate) fn among(source: &Path, files: &FolderFiles) -> Result<Self, String> {
+        members_among(source, files).map(Self)
     }
 
     pub(crate) fn fit(&self, candidate: &Path) -> BundleFit {
@@ -588,10 +698,13 @@ fn transfer_with_publish_hook(
     // A concurrently-created destination is handled by the same no-clobber
     // retry as a collision found before staging. Never use exists()+fs::copy.
     loop {
-        match bundle_fit(&bundle, &candidate) {
+        let fit = bundle_fit(&bundle, &candidate);
+        let only_companions = fit == BundleFit::LacksCompanions && !in_place;
+        match fit {
             BundleFit::Identical if !in_place => return Ok(TransferOutcome::Identical),
             BundleFit::Free => {}
-            BundleFit::Identical | BundleFit::Taken => {
+            BundleFit::LacksCompanions if only_companions => {}
+            BundleFit::Identical | BundleFit::LacksCompanions | BundleFit::Taken => {
                 candidate = numbered(destination, index, in_place);
                 index += 1;
                 continue;
@@ -601,10 +714,14 @@ fn transfer_with_publish_hook(
             // Declared first, so it is dropped after the temporary files have tried to remove themselves.
             #[cfg(unix)]
             let mut leftovers = Vec::new();
+            let mut unfinished = Vec::new();
             let mut staged = Vec::new();
             let mut files = Vec::new();
             for member in &bundle {
                 let dest = target(member, &candidate);
+                if only_companions && occupied(&dest) {
+                    continue;
+                }
                 if member.stem_sidecar && identical(&member.source, &dest)? {
                     files.push(CopiedFile {
                         source: member.source.clone(),
@@ -614,10 +731,11 @@ fn transfer_with_publish_hook(
                     });
                     continue;
                 }
-                let mut temp = tempfile::NamedTempFile::new_in(
+                let (mut temp, note) = crate::library::rapidroom_unfinished_copies::new_copy_in(
                     dest.parent()
                         .ok_or_else(|| io::Error::other("Destination has no parent"))?,
                 )?;
+                unfinished.push(note);
                 #[cfg(unix)]
                 leftovers.extend(StagedFile::watch(&temp));
                 let strip_stack = in_place && primary_rrdata(member, source);
@@ -653,6 +771,15 @@ fn transfer_with_publish_hook(
                         fs::remove_file(path)?;
                     }
                     if error.error.kind() == io::ErrorKind::AlreadyExists {
+                        // Its own files collide (`A.xmp` and `A.XMP` on a drive that ignores capitals):
+                        // another number would not help, and this would go on forever.
+                        let name = dest.to_string_lossy().to_lowercase();
+                        if published
+                            .iter()
+                            .any(|own: &PathBuf| own.to_string_lossy().to_lowercase() == name)
+                        {
+                            return Err(error.error);
+                        }
                         return Ok(None);
                     }
                     return Err(error.error);
@@ -662,6 +789,9 @@ fn transfer_with_publish_hook(
             }
             #[cfg(unix)]
             fs::File::open(candidate.parent().unwrap())?.sync_all()?;
+            if only_companions {
+                return Ok(Some(TransferOutcome::Identical));
+            }
             Ok(Some(TransferOutcome::Copied {
                 renamed: candidate != destination,
                 files,
@@ -689,6 +819,31 @@ pub fn transfer_bytes(bytes: &[u8], destination: &Path) -> Result<TransferOutcom
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two companions of one clip that differ only in capitals. The copy gives up after 30 files here.
+    #[test]
+    fn companions_that_differ_only_in_capitals_do_not_copy_forever() {
+        let root = tempfile::tempdir().unwrap();
+        let (from, to) = (root.path().join("from"), root.path().join("to"));
+        fs::create_dir_all(&from).unwrap();
+        fs::create_dir_all(&to).unwrap();
+        for name in ["A1.MTS", "A1M01.XML", "a1M01.XML"] {
+            fs::write(from.join(name), name).unwrap();
+        }
+        let mut copies = 0;
+        let outcome = transfer_with(&from.join("A1.MTS"), &to.join("A1.MTS"), false, |a, b| {
+            copies += 1;
+            if copies > 30 {
+                return Err(io::Error::other("still copying"));
+            }
+            copy_bytes(a, b)
+        });
+        let error = outcome.err();
+        assert!(error.is_none(), "{copies} copies: {error:?}");
+        assert_eq!(copies, 2);
+        assert_eq!(fs::read(to.join("A1.MTS")).unwrap(), b"A1.MTS");
+        assert_eq!(fs::read(to.join("A1M01.XML")).unwrap(), b"A1M01.XML");
+    }
 
     #[test]
     fn same_folder_copy_starts_outside_the_source_stack() {

@@ -88,6 +88,7 @@ const BLOCKED_COMMANDS: &[&str] = &[
     "edit_in_app",
     "edit_photo_stack",
     "export_images",
+    "heal_dust_in_paths",
     "history_clear",
     "import_files",
     "import_matching_xmp_sidecars_in_folder",

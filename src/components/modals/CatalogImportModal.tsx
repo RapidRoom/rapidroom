@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
@@ -13,6 +13,7 @@ import { Invokes } from '../../types/invokes';
 import { CatalogApp, CatalogPreview } from '../../types/organize';
 import { noteUserImport, openCatalogImport, useOrganizeStore } from '../../store/useOrganizeStore';
 import LibraryModalFrame from './LibraryModalFrame';
+import CatalogFolders, { type CatalogFolder } from '../rapidroom/CatalogFolders';
 import ImportValueChoice from '../rapidroom/ImportValueChoice';
 import { stopImportCount, useImportConflicts } from '../../hooks/rapidroom/useImportConflicts';
 
@@ -79,12 +80,20 @@ export default function CatalogImportModal() {
   const [keepSynced, setKeepSynced] = useState(true);
   const [useAppValues, setUseAppValues] = useState(false);
 
+  const lastTarget = useRef<typeof target>(null);
+
   useEffect(() => {
+    // The same catalog read again after a folder was relinked: the choices made here stay.
+    const last = lastTarget.current;
+    const again = !!target?.path && target !== last && target.path === last?.path && target.app === last.app;
+    lastTarget.current = target;
     if (!target) return;
     setPreview(null);
     setReadTarget(null);
-    setStartFromEdits(false);
-    setUseAppValues(false);
+    if (!again) {
+      setStartFromEdits(false);
+      setUseAppValues(false);
+    }
     if (!target.path) {
       setPhase('choosing');
       return;
@@ -99,7 +108,7 @@ export default function CatalogImportModal() {
         }
         setPreview(result);
         setReadTarget(target);
-        setKeepSynced(!result.importedBefore || !!result.linked);
+        if (!again) setKeepSynced(!result.importedBefore || !!result.linked);
         setPhase('ready');
       })
       .catch((err) => {
@@ -223,6 +232,17 @@ export default function CatalogImportModal() {
                 </Text>
               )}
             </div>
+
+            <CatalogFolders
+              disabled={phase === 'starting'}
+              folders={(preview?.folders as Array<CatalogFolder> | undefined) ?? []}
+              isLightroomSynced={app === 'lightroom' && keepSynced}
+              onRelinked={() => {
+                // The window can have closed or show another catalog while the folder was chosen.
+                if (target && useOrganizeStore.getState().catalogImport === target)
+                  setOrganize({ catalogImport: { ...target } });
+              }}
+            />
 
             <ImportValueChoice
               appName={APP_NAMES[app]}

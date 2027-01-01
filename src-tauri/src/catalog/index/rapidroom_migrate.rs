@@ -16,6 +16,7 @@ const ADDED_IMAGE_COLUMNS: [&str; 3] = [
 pub(super) fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     add_missing_columns(&tx)?;
+    add_location_columns(&tx)?;
     create_schema(&tx)?;
     let version: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version < schema::SCHEMA_VERSION {
@@ -47,6 +48,44 @@ fn add_missing_columns(conn: &Connection) -> rusqlite::Result<()> {
     // A folder listed under another key has its sidecars read again even when they are
     // unchanged, which fills the new columns. NULL would mean the folder was never listed.
     conn.execute_batch("UPDATE dirs SET listed_key = '' WHERE listed_key IS NOT NULL")
+}
+
+/// `images.gps_own` and `files.has_gps` for the location filter (#1131). The file's own GPS is
+/// taken from the EXIF already stored, also for files that an older build read after the upgrade.
+/// What the sidecars say is read again with them.
+fn add_location_columns(conn: &Connection) -> rusqlite::Result<()> {
+    let has_column = |name: &str| {
+        conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM pragma_table_info('files') WHERE name = ?1)",
+            [name],
+            |row| row.get::<_, bool>(0),
+        )
+    };
+    if !has_column("exif")? {
+        return Ok(());
+    }
+    if !has_column("has_gps")? {
+        conn.execute_batch(
+            "ALTER TABLE files ADD COLUMN has_gps INTEGER;
+             ALTER TABLE images ADD COLUMN gps_own INTEGER;
+             UPDATE dirs SET listed_key = '' WHERE listed_key IS NOT NULL;",
+        )?;
+    }
+    conn.execute_batch(
+        "UPDATE files SET has_gps = 0
+         WHERE has_gps IS NULL AND exif IS NOT NULL AND instr(exif, 'GPSLatitude') = 0",
+    )?;
+    let unknown: Vec<(i64, String)> = conn
+        .prepare("SELECT file_id, exif FROM files WHERE has_gps IS NULL AND exif IS NOT NULL")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut mark = conn.prepare("UPDATE files SET has_gps = ?2 WHERE file_id = ?1")?;
+    for (file_id, exif) in unknown {
+        let has_gps = serde_json::from_str(&exif)
+            .is_ok_and(|exif| crate::metadata::rapidroom_location::exif_gps(&exif).is_some());
+        mark.execute((file_id, has_gps))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -188,6 +227,47 @@ INSERT INTO kw_dismissed VALUES ('fp1', 'Osaka');
                 }
             }
         }
+    }
+
+    #[test]
+    fn an_older_catalog_learns_which_files_carry_gps() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::catalog::index::register_functions(&conn).unwrap();
+        crate::catalog::index::create_schema(&conn).unwrap();
+        conn.execute_batch(
+            "ALTER TABLE files DROP COLUMN has_gps;
+             ALTER TABLE images DROP COLUMN gps_own;
+             INSERT INTO files (file_id, dir_id, name, size, mtime, kind, exif) VALUES
+               (1, 1, 'a.jpg', 1, 1, 'photo', '{\"GPSLatitude\":\"48 deg 8 min 13.8 sec\",\"GPSLatitudeRef\":\"N\",\"GPSLongitude\":\"11 deg 34 min 34 sec\",\"GPSLongitudeRef\":\"E\"}'),
+               (2, 1, 'b.jpg', 1, 1, 'photo', '{\"GPSLatitude\":\"0 deg 0 min 0 sec\",\"GPSLatitudeRef\":\"N\",\"GPSLongitude\":\"0 deg 0 min 0 sec\",\"GPSLongitudeRef\":\"E\"}'),
+               (3, 1, 'c.jpg', 1, 1, 'photo', '{\"Model\":\"X\"}');",
+        )
+        .unwrap();
+        for _ in 0..2 {
+            super::add_location_columns(&conn).unwrap();
+        }
+        let marked: Vec<i64> = conn
+            .prepare("SELECT file_id FROM files WHERE has_gps = 1")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(marked, [1]);
+
+        // An older build knows neither column: it stores the EXIF of a new photo without `has_gps`.
+        conn.execute_batch(
+            "INSERT INTO files (file_id, dir_id, name, size, mtime, kind, exif, exif_state)
+             SELECT 4, 1, 'd.jpg', 1, 1, 'photo', exif, 1 FROM files WHERE file_id = 1",
+        )
+        .unwrap();
+        super::add_location_columns(&conn).unwrap();
+        let has_gps: Option<bool> = conn
+            .query_row("SELECT has_gps FROM files WHERE file_id = 4", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(has_gps, Some(true));
     }
 
     #[test]

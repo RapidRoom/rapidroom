@@ -445,6 +445,7 @@ pub(crate) fn headless_export_settings(
                 dpi: None,
                 jpeg_quality: 90,
                 tiff_bit_depth: TiffBitDepth::default(),
+                jxl_bit_depth: Default::default(),
                 color_space: OutputColorSpace::default(),
                 hdr: false,
                 hdr_headroom: crate::render::hdr::Headroom::DEFAULT_STOPS,
@@ -482,6 +483,9 @@ pub(crate) fn headless_export_settings(
     }
     if let Some(depth) = session.tiff_bit_depth {
         settings.tiff_bit_depth = depth;
+    }
+    if let Some(depth) = session.jxl_bit_depth {
+        settings.jxl_bit_depth = depth;
     }
     if let Some(color_space) = session.color_space {
         settings.color_space = color_space;
@@ -579,7 +583,7 @@ pub(crate) struct ExportRunResult {
     pub clamped: Vec<ExportClampedItem>,
 }
 
-fn rendered_dimensions_for_base(
+pub(super) fn rendered_dimensions_for_base(
     base_size: (u32, u32),
     scale: f32,
     adjustments: &Value,

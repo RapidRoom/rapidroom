@@ -3,7 +3,7 @@
 //! The idea follows RapidReady's `drives.rs` by Ole N
 //! (from on370/rapidready@013c5bfcb19d210d413a531bd241aac64afdafbf, MIT): a card is a mount under
 //! the desktop's removable-media folders (`/run/media/<user>`, `/media/<user>`, `/media`) with a
-//! `DCIM` folder at its root. RapidRoom changes: mounts come from `/proc/self/mountinfo` (no disk
+//! camera folder (`DCIM`, or one for clips) at its root. RapidRoom changes: mounts come from `/proc/self/mountinfo` (no disk
 //! enumeration), `/mnt` is left out because it usually holds fixed disks and NAS shares, and the
 //! watcher sleeps in `poll()` on the mount table, so it costs nothing until something is mounted.
 //! Linux only; other platforms report no cards.
@@ -33,10 +33,8 @@ fn is_user_media_mount(mount_point: &Path) -> bool {
     })
 }
 
-fn has_dcim(mount_point: &Path) -> bool {
-    ["DCIM", "dcim"]
-        .iter()
-        .any(|name| mount_point.join(name).is_dir())
+fn has_camera_folder(mount_point: &Path) -> bool {
+    !crate::library::rapidroom_card_clips::camera_folders(mount_point).is_empty()
 }
 
 /// Cards in a mount table, in mount order, without duplicates.
@@ -72,7 +70,7 @@ fn current_cards() -> Vec<CardInfo> {
     };
     cards_in(
         &crate::library::linux_mounts::parse_mountinfo(&content),
-        has_dcim,
+        has_camera_folder,
     )
 }
 
@@ -203,9 +201,9 @@ mod tests {
     #[test]
     fn dcim_check_reads_the_folder() {
         let card = tempfile::tempdir().unwrap();
-        assert!(!has_dcim(card.path()));
+        assert!(!has_camera_folder(card.path()));
         std::fs::create_dir(card.path().join("DCIM")).unwrap();
-        assert!(has_dcim(card.path()));
+        assert!(has_camera_folder(card.path()));
     }
 
     /// Live check with a real mount. Run it, then mount a card (or a loop image with a DCIM

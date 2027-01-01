@@ -1,7 +1,7 @@
 import { rememberAppliedStyleStack, rememberStyleSnapshot, styleSnapshot } from '../utils/appliedPreset';
 import { dropOverwrittenStyles } from '../utils/styleStack';
 import { pasteStyles, readStyles, stylesToPaste } from '../utils/rapidroom/pasteStyles';
-import { holdAction } from '../utils/rapidroom/pendingValues';
+import { holdAction, waitingActionsDone } from '../utils/rapidroom/pendingValues';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import {
   bufferEditorDraftDuringImport,
@@ -11,6 +11,7 @@ import {
   readSavedPhoto,
   waitForPendingEditorSaves,
 } from '../utils/editorAutosave';
+import { keywordsWritten, libraryMetadataWritesSaved } from '../utils/libraryMetadataWrites';
 import { readAfterPhotoWrites, waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureOpenImage } from '../utils/developDefaults';
@@ -55,6 +56,7 @@ import {
   normalizeLoadedAdjustments,
   setToolActive,
 } from '../utils/adjustments';
+import { autoSliderTools, type AutoSlider } from '../utils/rapidroom/autoSlider';
 import {
   askBeforeClose,
   isAskingBeforeClose,
@@ -159,7 +161,17 @@ export async function editorCloseGuard(
     cancelLabel: i18n.t('modals.confirm.cancel'),
   });
   const askAfterFailure = () => confirmClose(i18n.t('modals.unsavedClose.failed'), labels()).catch(() => false);
-  const allWritten = () => Promise.all([waitForPendingEditorSaves(), waitForPhotoWrites()]);
+  const editsWritten = () => Promise.all([waitForPendingEditorSaves(), waitForPhotoWrites()]);
+  const allWritten = async () => {
+    // What waits for a move is carried out after it. A save that fails meanwhile must be noticed.
+    const actionsWritten = waitingActionsDone().then(() =>
+      Promise.all([libraryMetadataWritesSaved(), keywordsWritten()]),
+    );
+    await Promise.all([editsWritten(), actionsWritten]);
+    // The open photo again: it can have an edit whose save failed later than the first ones.
+    flushEditorDraft();
+    await editsWritten();
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     flushEditorDraft();
@@ -275,6 +287,23 @@ export const reloadAdjustmentsForPaths = async (
       library.setLibrary({ libraryActiveAdjustments: normalizeLoadedAdjustments(meta.adjustments) });
     }
   }
+};
+
+/**
+ * What the Editor shows of the photo from now on. After an undo, the file can still have one of these values.
+ */
+const noteShown = (path: string) => {
+  const shown = new Set<Adjustments>();
+  const end = useEditorStore.subscribe((state, { adjustments: before }) => {
+    if (state.adjustments !== before && state.selectedImage?.path === path && !isAwaitingRecipe(state))
+      shown.add(state.adjustments);
+  });
+  let loaded: Adjustments[] | null = null;
+  const had = (key: string, value: unknown) =>
+    (loaded ??= [...shown].map((adjustments) => normalizeLoadedAdjustments(adjustments))).some((adjustments) =>
+      sameAdjustmentValue(adjustments[key as keyof Adjustments], value),
+    );
+  return { had, end };
 };
 
 /** A change of the list of Styles is one, also when it leaves every value as it was. */
@@ -478,7 +507,11 @@ export function useEditorActions() {
   );
 
   const handleAutoAdjustments = useCallback(
-    async (mode: AutoAdjustMode = AutoAdjustMode.Normal, edit: BatchEdit | null = null) => {
+    async (
+      mode: AutoAdjustMode = AutoAdjustMode.Normal,
+      edit: BatchEdit | null = null,
+      only: AutoSlider | null = null,
+    ) => {
       const { selectedImage, adjustments: before } = useEditorStore.getState();
       if (!selectedImage?.isReady) return;
       debouncedSetHistory.flush();
@@ -494,12 +527,13 @@ export function useEditorActions() {
           setAdjustments(
             (prev: Adjustments) => ({
               ...prev,
-              ...autoAdjustments,
-              activeTools: mergeActiveTools(prev, autoAdjustments),
+              ...(only ? { [only]: autoAdjustments[only] } : autoAdjustments),
+              activeTools: mergeActiveTools(prev, only ? autoSliderTools(only) : autoAdjustments),
             }),
-            'Auto adjustments',
+            only ? undefined : 'Auto adjustments',
           ),
         );
+        if (only) debouncedSetHistory.flush();
       } catch (err) {
         toast.error(`Failed to apply auto adjustments: ${err}`);
       }
@@ -865,7 +899,9 @@ export function useEditorActions() {
     // Only raws have a camera match, so a copy from another photo leaves the target's alone.
     const adjustmentsToCopy = captureAdjustments(
       source ?? defaults,
-      isRaw ? COPYABLE_ADJUSTMENT_KEYS : COPYABLE_ADJUSTMENT_KEYS.filter((key) => key !== 'cameraMatch'),
+      isRaw
+        ? COPYABLE_ADJUSTMENT_KEYS
+        : COPYABLE_ADJUSTMENT_KEYS.filter((key) => key !== 'cameraMatch' && key !== 'cameraMatchAmount'),
     );
     return {
       copiedAdjustments: adjustmentsToCopy,
@@ -1005,6 +1041,7 @@ export function useEditorActions() {
       }
       const pastedSnapshot = openPath ? useEditorStore.getState().adjustments : null;
       const prePaste = adjustments as unknown as Record<string, unknown>;
+      const shown = openPath ? noteShown(openPath) : null;
 
       const work = sent
         .then(async (raw) => {
@@ -1053,7 +1090,8 @@ export function useEditorActions() {
                   key in onDisk &&
                   same(now[key], pasted[key]) &&
                   !same(onDisk[key], now[key]) &&
-                  !same(onDisk[key], prePaste[key]),
+                  !same(onDisk[key], prePaste[key]) &&
+                  !shown?.had(key, onDisk[key]),
               )
               .map((key) => [key, onDisk[key]]),
           );
@@ -1062,7 +1100,8 @@ export function useEditorActions() {
             setAdjustments((prev) => ({ ...prev, ...changes }) as Adjustments, 'Paste adjustments'),
           );
         })
-        .catch((err) => toast.error(`Failed to paste adjustments: ${err}`));
+        .catch((err) => toast.error(`Failed to paste adjustments: ${err}`))
+        .finally(() => shown?.end());
       void edit?.finish(work);
     },
     [setAdjustments],

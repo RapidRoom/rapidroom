@@ -141,7 +141,7 @@ fn a_long_comment_pushes_out_no_camera_lens_place_or_copyright() {
     }
 }
 
-fn resource(number: u16, name: &str, data: &[u8]) -> Vec<u8> {
+pub(super) fn resource(number: u16, name: &str, data: &[u8]) -> Vec<u8> {
     let mut resource = [&b"8BIM"[..], &number.to_be_bytes(), &[name.len() as u8]].concat();
     resource.extend(name.as_bytes());
     resource.resize(resource.len().next_multiple_of(2), 0);

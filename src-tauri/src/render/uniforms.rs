@@ -2,7 +2,7 @@ use crate::decode::as_shot::AsShot;
 use crate::decode::camera_match::{CameraMatch, KNOTS};
 use crate::decode::white_balance::{self, WhiteBalance};
 use crate::masks::generation::MaskDefinition;
-use crate::render::adjustment_utils::{BaseLook, base_look, is_tool_active};
+use crate::render::adjustment_utils::{BaseLook, base_look, is_tool_active, rendered_as};
 use crate::render::color_space::{
     OutputTransform, TransferCurve, compression_uniform, srgb_decode, working_to_srgb,
 };
@@ -81,10 +81,12 @@ pub struct CameraMatchSettings {
     white_level: f32,
     hdr_knee_scene: f32,
     hdr_knee_linear: f32,
+    pub amount: f32,
+    _pad: [f32; 3],
 }
 
 impl CameraMatchSettings {
-    fn new(camera_match: &CameraMatch, agx: bool) -> Self {
+    fn new(camera_match: &CameraMatch, agx: bool, amount: f32) -> Self {
         let knee = camera_match.hdr_knee();
         Self {
             matrix: mat3_to_gpu_mat3(Mat3::from_cols_array_2d(&camera_match.color(agx).matrix)),
@@ -94,6 +96,8 @@ impl CameraMatchSettings {
             white_level: camera_match.white_level(),
             hdr_knee_scene: knee.scene,
             hdr_knee_linear: knee.display,
+            amount,
+            _pad: [0.0; 3],
         }
     }
 }
@@ -893,7 +897,9 @@ fn get_global_adjustments_from_json(
         frame_view: [[0.0; 4]; 2],
         camera_match: base
             .camera_match
-            .map(|camera_match| CameraMatchSettings::new(&camera_match, base.agx))
+            .map(|camera_match| {
+                CameraMatchSettings::new(&camera_match, base.agx, base.camera_amount)
+            })
             .unwrap_or_default(),
         defringe: defringe_uniform(js_adjustments, is_monochrome),
     }
@@ -1063,24 +1069,7 @@ pub fn get_all_adjustments_from_json(
     render: RenderOptions,
 ) -> AllAdjustments {
     let has_kelvin = is_raw;
-    let (is_raw, as_shot, render) =
-        if crate::adjustments::negative_conversion::is_enabled(js_adjustments) {
-            let exposure = AsShot::reference().exposure;
-            let tonemapper_override = render.non_raw_tonemapper_override;
-            (
-                false,
-                AsShot {
-                    exposure,
-                    ..as_shot
-                },
-                RenderOptions {
-                    tonemapper_override,
-                    ..render
-                },
-            )
-        } else {
-            (is_raw, as_shot, render)
-        };
+    let (is_raw, as_shot, render) = rendered_as(js_adjustments, is_raw, as_shot, render);
     let target_white_balance = if is_tool_active(js_adjustments, "whiteBalance") {
         white_balance::from_adjustments(js_adjustments, as_shot.white_balance)
     } else {

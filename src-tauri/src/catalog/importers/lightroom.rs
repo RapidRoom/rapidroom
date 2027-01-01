@@ -405,6 +405,7 @@ pub(crate) fn read_catalog(
             let relative = value_text(row.get_ref(3)?);
             let path = resolve_root(&absolute, relative.as_deref(), catalog_dir);
             let name = value_text(row.get_ref(2)?).unwrap_or_else(|| last_component(&path));
+            source.catalog_paths.insert(key.clone(), absolute);
             source.roots.push(SourceRoot { key, path, name });
             Ok(())
         },

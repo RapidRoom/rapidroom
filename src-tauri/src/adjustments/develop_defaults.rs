@@ -2,7 +2,7 @@ use crate::adjustments::lens_correction::LENS_NO_ZOOM_OUT_KEY;
 use crate::app::settings::load_settings;
 use crate::decode::formats::is_raw_file;
 use crate::library::presets::{PresetItem, load_presets};
-use crate::render::adjustment_utils::CAMERA_MATCH_KEY;
+use crate::render::adjustment_utils::{CAMERA_MATCH_AMOUNT_KEY, CAMERA_MATCH_KEY};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::borrow::Cow;
@@ -386,18 +386,26 @@ pub fn is_customized(path: &Path) -> bool {
     lookup(path).0.is_some()
 }
 
+/// Match Camera at any Amount but 100 looks different from the camera's own picture.
+fn is_match_camera(key: &str, value: &Value) -> bool {
+    key == CAMERA_MATCH_KEY || (key == CAMERA_MATCH_AMOUNT_KEY && value.as_f64() == Some(100.0))
+}
+
 pub fn keeps_embedded_preview(path: &Path) -> bool {
     let lens_correction = auto_lens_correction_adjustments();
-    overlay(path).keys().all(|key| {
+    overlay(path).iter().all(|(key, value)| {
         key == TONE_MAPPER_KEY
-            || key == CAMERA_MATCH_KEY
+            || is_match_camera(key, value)
             || lens_correction.iter().any(|(lens_key, _)| lens_key == key)
     })
 }
 
 pub fn only_matches_camera(path: &Path) -> bool {
     let overlay = overlay(path);
-    overlay.len() == 1 && overlay.contains_key(CAMERA_MATCH_KEY)
+    overlay.contains_key(CAMERA_MATCH_KEY)
+        && overlay
+            .iter()
+            .all(|(key, value)| is_match_camera(key, value))
 }
 
 pub fn apply_overlay(base: &mut Value, path: &Path) {

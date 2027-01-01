@@ -41,6 +41,7 @@ export interface LibraryHistory {
 
 const HISTORY_LIMIT = 100;
 const TOAST_ID = 'library-undo';
+const LATE_TOAST_ID = 'library-undo-late';
 
 export const useLibraryHistory = create<LibraryHistory>(() => ({ past: [], future: [] }));
 /** Returned by an undo or redo that had nothing left to change: the step is used up, without a toast. */
@@ -210,7 +211,9 @@ const step = async (isUndo: boolean, wanted?: LibraryChange) => {
     if (target) undoing.set(target, pressedAt);
     const recorded = await own;
     const change = target ?? recorded;
-    if (change && Date.now() - pressedAt < MAX_WAIT_MS) await step(true, change);
+    if (!change) return;
+    if (Date.now() - pressedAt < MAX_WAIT_MS) await step(true, change);
+    else toast.info(i18n.t('library.navigator.undo.tooLate'), { toastId: LATE_TOAST_ID });
     return;
   }
   if (waitForStep(() => void step(isUndo, wanted))) return;

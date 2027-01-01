@@ -93,6 +93,9 @@
     },
     "effects": {
       "relightLimit": "La reilluminazione usa al massimo {{max}} luci."
+    },
+    "basic": {
+      "cameraMatchAmount": "Quantità «Come fotocamera»"
     }
   },
   "captureTime": {
@@ -142,7 +145,8 @@
       "exportInstagram": "Esporta per Instagram",
       "importXmpAdjustments": "Importa regolazioni XMP",
       "tagging": "Tag",
-      "flag": "Contrassegno"
+      "flag": "Contrassegno",
+      "copyPicture": "Copia immagine"
     },
     "folders": {
       "importMatchingXmpSidecars": "Importa regolazioni XMP",
@@ -296,6 +300,22 @@
     "unmark": "Rimuovi segno riduzione rumore"
   },
   "editor": {
+    "spots": {
+      "dust": "Polvere",
+      "failed": "Ricerca della polvere non riuscita: {{error}}",
+      "find": "Trova polvere",
+      "findTooltip": "Cerca la polvere sul sensore nelle aree uniformi come il cielo e aggiunge una riparazione per ogni macchia. Spostale, ridimensionale o eliminale come le tue.",
+      "healSelected": "Ripara nelle foto selezionate",
+      "healSelectedTooltip": "Ripara queste macchie nello stesso punto del sensore nelle altre foto selezionate di questa fotocamera, ma solo dove la polvere è visibile.",
+      "healedInOthers": "Macchie riparate: {{spots}}, foto modificate: {{photos}}.",
+      "noneFound": "Nessuna polvere trovata.",
+      "noneInOthers": "Nessuna di queste macchie è visibile nelle altre foto.",
+      "otherCamera": "Lasciate invariate, di un’altra fotocamera: {{photos}}.",
+      "threshold": "Soglia",
+      "tooOpen": "La polvere si vede solo da circa f/5,6. Questa foto ha un’apertura maggiore o non la indica.",
+      "visualize": "Visualizza macchie",
+      "visualizeTooltip": "Mostra la foto in bianco e nero per far risaltare la polvere sul sensore. È solo una vista: la foto e le esportazioni non cambiano."
+    },
     "afPoints": "Punti AF",
     "afPointsNone": "Nessun punto AF registrato",
     "affectedAreas": "Aree interessate",
@@ -348,7 +368,16 @@
         "visible": "Visibile",
         "invert": "Inverti",
         "name": "Nome",
-        "whiteBalanceRelative": "Bilanciamento del bianco relativo"
+        "whiteBalanceRelative": "Bilanciamento del bianco relativo",
+        "refine": "Affina"
+      },
+      "object": {
+        "select": "Seleziona",
+        "add": "Aggiungi",
+        "subtract": "Sottrai",
+        "selectHint": "Fai clic su un oggetto o trascina un riquadro attorno a esso. Maiusc e trascina aggiunge alla selezione, Alt e trascina toglie.",
+        "addHint": "Dipingi su ciò che manca. Tieni premuto Alt per togliere.",
+        "subtractHint": "Dipingi su ciò che è di troppo. Tieni premuto Alt per aggiungere."
       },
       "polygon": {
         "drawHint": "Fai clic per aggiungere vertici. Fai clic sul primo vertice per chiudere la forma. Backspace rimuove l'ultimo vertice.",
@@ -366,6 +395,18 @@
       },
       "brush": {
         "smart": "Intelligente"
+      },
+      "range": {
+        "brightness": "Intervallo di luminosità",
+        "dark": "Scuro",
+        "bright": "Chiaro",
+        "brightnessHint": "Fai clic su un tono della foto o trascina i limiti. Le maniglie esterne regolano la sfumatura di ogni lato. Maiusc+clic aggiunge un tono.",
+        "fadeInFrom": "Inizio della dissolvenza in entrata",
+        "fullFrom": "Effetto pieno da",
+        "fullTo": "Effetto pieno fino a",
+        "fadeOutTo": "Fine della dissolvenza in uscita",
+        "colorHint": "Fai clic su un colore della foto. Maiusc+clic aggiunge fino a 5 campioni. Affina regola l’estensione della selezione.",
+        "removeSample": "Rimuovi il campione {{number}}"
       }
     },
     "metadata": {
@@ -430,6 +471,9 @@
     "pasteSkippedLoading": "Non è stato incollato nulla nella foto ancora in apertura. Incolla di nuovo quando sarà caricata.",
     "toasts": {
       "embeddedPreview": "RapidRoom non è riuscito a decodificare questo file RAW, quindi stai vedendo e modificando l'anteprima JPEG incorporata della fotocamera. Aspettati una qualità inferiore e meno margine di modifica rispetto a un vero RAW."
+    },
+    "guided": {
+      "strength": "Intensità prospettiva"
     }
   },
   "errorBoundary": {
@@ -443,6 +487,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "Profondità bit JPEG XL"
+    },
     "gpuLimit": {
       "cancel": "Annulla",
       "continue": "Esporta comunque",
@@ -574,6 +621,11 @@
     "keywordPhotosSkipped": "Foto che hanno ancora la vecchia parola chiave «{{name}}»: {{photos}}. Non è stato possibile modificarle, oppure la loro unità non è collegata. La vecchia parola chiave mantiene le sue impostazioni. Collega l'unità, poi unisci la vecchia parola chiave a quella nuova, oppure eliminala.",
     "keywordUndoSkipped": "Foto non modificate dall'annullamento per la parola chiave «{{name}}»: {{photos}}. Non è stato possibile modificarle, oppure la loro unità non è collegata.",
     "aiTaggingFolderUnreadable": "Il tag IA non ha potuto leggere una cartella: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Ha una posizione"
+      }
+    },
     "thumbnailCacheFailed": "Impossibile salvare le miniature: {{error}}",
     "settingsSaveFailed": "Impossibile salvare le impostazioni: {{error}}",
     "changedCopiesStay": "Modificato dopo la copia, quindi resta: {{names}}",
@@ -611,6 +663,12 @@
     "filters": {
       "flag": {
         "unflagged": "Senza flag"
+      },
+      "location": {
+        "any": "Tutte",
+        "title": "Posizione",
+        "with": "Con posizione",
+        "without": "Senza posizione"
       },
       "rating": {
         "fourOnly": "Solo 4",
@@ -699,6 +757,7 @@
       "englishHint": "Le descrizioni funzionano meglio in inglese."
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}, scaricato una sola volta",
       "kinds": {
         "searchIndex": "Indice di ricerca",
         "aiTagging": "Tag IA"
@@ -761,6 +820,7 @@
       "comparingValues": "Confronto con i valori impostati in RapidRoom…",
       "keepValues": "Mantieni i valori impostati in RapidRoom",
       "keptNotSent": "I valori mantenuti non vengono inviati a Lightroom finché non li modifichi qui.",
+      "relinkedNotSent": "Le modifiche fatte qui alle foto nelle cartelle ricollegate non vengono inviate a Lightroom.",
       "replacesValues": "I valori diversi in RapidRoom vengono sostituiti. L'operazione non può essere annullata.",
       "startFromEditsTooltip": "Le foto non ancora modificate in RapidRoom partono dalle modifiche di Lightroom, inclusi ritaglio, raddrizzamento, maschere e profilo dell’obiettivo. Rimozione macchie, maschere IA e profili fotocamera non vengono trasferiti.",
       "useValues": "Usa i valori di {{app}}",
@@ -786,7 +846,8 @@
         "photosGone": "{{action}}: le foto sono state spostate o eliminate",
         "stuck": "Impossibile annullare ora: {{action}}",
         "skip": "Salta questo passaggio",
-        "forget": "Cancella i passaggi annullabili"
+        "forget": "Cancella i passaggi annullabili",
+        "tooLate": "L’annullamento non è stato eseguito perché l’azione precedente ha richiesto troppo tempo. Premi di nuovo il tasto se lo vuoi ancora."
       }
     },
     "renameSteps": {
@@ -798,7 +859,8 @@
       "rename_many": "Rinomina {{count}} foto",
       "rename_one": "Rinomina {{count}} foto",
       "rename_other": "Rinomina {{count}} foto",
-      "taken": "Lasciato com'è, perché il nome è già in uso: {{names}}"
+      "taken": "Lasciato com'è, perché il nome è già in uso: {{names}}",
+      "stillRunning": "È ancora in corso un’altra operazione di rinomina, spostamento o eliminazione. Riprova quando è terminata"
     }
   },
   "lightroomWorkspace": {
@@ -845,9 +907,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Chiudi comunque (i file non completati mancheranno)",
+      "denoiseUnsaved": "La foto con il rumore ridotto non è ancora salvata. Se chiudi ora, andrà persa. Chiudere comunque?",
       "denoising": "La riduzione del rumore delle foto è ancora in corso. Se chiudi ora, le foto non completate mancheranno. Chiudere comunque?",
+      "denoisingOne": "La riduzione del rumore di una foto è ancora in corso. Se chiudi ora, il risultato andrà perso. Chiudere comunque?",
       "exporting": "Un'esportazione è ancora in corso. Se chiudi ora, i file non completati mancheranno. Chiudere comunque?",
-      "title": "File non ancora completati"
+      "importing": "Un'importazione è ancora in corso. Se chiudi ora, ciò che non è ancora importato mancherà. Chiudere comunque?",
+      "mergeUnsaved": "La foto unita non è ancora salvata. Se chiudi ora, andrà persa. Chiudere comunque?",
+      "merging": "Un'unione è ancora in corso. Se chiudi ora, il risultato andrà perso. Chiudere comunque?",
+      "title": "File non ancora completati",
+      "transferring": "La copia o lo spostamento dei file è ancora in corso. Se chiudi ora, ciò che non è completato mancherà nella destinazione. Chiudere comunque?"
     },
     "unsavedClose": {
       "closeAnyway": "Chiudi comunque (le modifiche non salvate andranno perse)",
@@ -913,7 +981,8 @@
       "titleSingle": "Riduci Rumore Immagine"
     },
     "importSettings": {
-      "photosOnly": "Importa solo le foto. I video non vengono copiati né rimossi."
+      "photosOnly": "Importa solo le foto. I video non vengono copiati né rimossi.",
+      "ejectCard": "Espelli «{{card}}» dopo l’importazione"
     },
     "lensCorrection": {
       "sourceApplied": "Applicato: {{source}}",
@@ -1036,7 +1105,7 @@
       "alreadyImported": "Importata",
       "alreadyImportedTooltip": "Già importata come {{path}}",
       "card": "Da {{path}}",
-      "checking": "Controllo delle foto già importate… ({{current}}/{{total}})",
+      "checking": "Controllo dei file già importati… ({{current}}/{{total}})",
       "cardRemoved": "Scheda rimossa: importate {{imported}} di {{total}}",
       "destinationFull": "Destinazione piena: importate {{imported}} di {{total}}",
       "destinationMissing": "La cartella di destinazione non esiste più: importate {{imported}} di {{total}}",
@@ -1045,24 +1114,41 @@
       "deletePreset": "Elimina predefinito",
       "destination": "Destinazione",
       "destinationOnCard": "Questa cartella è sulla scheda. Scegli una cartella sul computer o sul NAS.",
-      "empty": "Nessuna foto trovata su questa scheda.",
+      "empty": "Nessuna foto e nessun video trovati su questa scheda.",
       "failed": "Impossibile importare dalla scheda: {{error}}",
       "importAction": "Importa",
-      "importSelected": "Importa le foto selezionate",
+      "importSelected": "Importa la selezione",
       "inserted": "Scheda di memoria {{name}} inserita",
       "listing": "Lettura della scheda…",
       "noDestination": "Scegli una cartella di destinazione",
       "noPreset": "Nessun predefinito",
-      "photos": "Foto",
+      "photos": "Foto e video",
       "preset": "Predefinito",
       "presetName": "Nome del nuovo predefinito",
       "presetSaved": "Predefinito {{name}} salvato",
       "savePreset": "Salva come predefinito",
       "selectAll": "Seleziona tutto",
-      "selectNew": "Solo foto nuove",
-      "summary": "Sulla scheda: {{total}} · già importate: {{imported}} · selezionate: {{selected}}",
+      "selectNew": "Solo nuovi",
+      "video": "Video",
+      "summary": "Foto: {{photos}} · video: {{videos}} · già importati: {{imported}} · selezionati: {{selected}}",
+      "stays": "Resta sulla scheda: {{items}}",
+      "staysProxies": "piccole copie proxy dei video ({{proxies}})",
+      "staysUnreadable": "cartelle non leggibili ({{folders}})",
       "title": "Importa dalla scheda",
-      "checkFailed": "Impossibile controllare quali foto sono già state importate ({{error}}). Tutte le foto sono spuntate; una foto già presente nella destinazione con lo stesso nome viene comunque saltata."
+      "checkFailed": "Impossibile controllare quali foto sono già state importate ({{error}}). Tutte le foto sono spuntate; una foto già presente nella destinazione con lo stesso nome viene comunque saltata.",
+      "eject": {
+        "done": "«{{card}}» è stata espulsa. Puoi estrarla.",
+        "busy": "«{{card}}» è ancora in uso e non è stata espulsa. Chiudi ciò che la usa ed espellila dal gestore file.",
+        "kept": {
+          "notAllImported": "«{{card}}» non è stata espulsa: non tutte le foto sono state importate.",
+          "wroteToIt": "«{{card}}» non è stata espulsa: l’importazione vi ha scritto.",
+          "otherImport": "«{{card}}» non è stata espulsa: è in corso un’altra importazione.",
+          "changed": "«{{card}}» non è stata espulsa: l’unità è cambiata durante l’importazione.",
+          "inUse": "«{{card}}» non è stato espulso: una copia, uno spostamento o un’esportazione lo sta ancora usando."
+        },
+        "failed": "Impossibile espellere «{{card}}»: {{error}}",
+        "driveInUse": "«{{card}}» è stato smontato, ma un’altra parte della stessa unità è ancora in uso. Espelli l’unità nel gestore dei file prima di scollegarla."
+      }
     },
     "duplicates": {
       "title": "Trova file duplicati",
@@ -1273,7 +1359,8 @@
         "toggle_before_after": "Prima / Dopo",
         "open_develop": "Modulo Sviluppo",
         "toggle_clipping": "Attiva/disattiva avvisi di clipping",
-        "open_library": "Modulo Libreria"
+        "open_library": "Modulo Libreria",
+        "copy_picture": "Copia l’immagine negli appunti"
       }
     },
     "processing": {
@@ -1419,6 +1506,9 @@
     }
   },
   "ui": {
+    "slider": {
+      "auto": "Automatico"
+    },
     "waveform": {
       "maskBadge": "Maschera",
       "tooltips": {
@@ -1480,7 +1570,7 @@
   "masks": {
     "types": {
       "polygon": "Poligono",
-      "rectangle": "Rettan\u00adgolo"
+      "rectangle": "Rettan­golo"
     }
   },
   "printProof": {
@@ -1521,5 +1611,11 @@
     "close": {
       "message": "Modifiche in attesa di Immich: {{number}}. Restano su questo computer e verranno inviate la prossima volta che RapidRoom è in esecuzione e Immich è raggiungibile."
     }
+  },
+  "copyPicture": {
+    "working": "Copia dell’immagine…",
+    "done": "Immagine copiata",
+    "failed": "Impossibile copiare l’immagine: {{error}}",
+    "notActive": "RapidRoom non era la finestra attiva, quindi l’immagine potrebbe non essere negli appunti. Copiala di nuovo e resta qui finché non ha finito."
   }
 }

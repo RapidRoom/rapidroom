@@ -132,6 +132,14 @@
       "application_pin": true
     },
     {
+      "feature": "Remove on the graphics card",
+      "file": "lama_rapidraw.onnx",
+      "bytes": 204632164,
+      "sha256": "ee7cc3398ee03a6548990ef7f7cb99cfcb0a570451b1bb950c51d58c4216293d",
+      "application_pin": true,
+      "optional": true
+    },
+    {
       "feature": "Relight and Ken Burns depth",
       "file": "depth_anything_3_mono_large_q8.onnx",
       "bytes": 373023575,

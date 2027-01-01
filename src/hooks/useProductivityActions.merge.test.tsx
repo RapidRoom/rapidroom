@@ -52,6 +52,9 @@ async function withMerge(
         get handleMergeSettingsChange() {
           return actions.handleMergeSettingsChange;
         },
+        get handleSaveDenoisedImage() {
+          return actions.handleSaveDenoisedImage;
+        },
       } as ReturnType<typeof useProductivityActions>,
       refresh,
     );
@@ -183,3 +186,34 @@ it.each<MergeKind>(['hdr', 'panorama'])(
     localStorage.removeItem('rapidroom.hdrMerge');
   },
 );
+
+it('notes that the merged photo is being saved, then that it is saved', async () => {
+  let finish!: (path: string) => void;
+  mockCommand(Invokes.SaveMerge, () => new Promise<string>((resolve) => (finish = resolve)));
+  await withMerge(async (actions) => {
+    let saved!: Promise<string | null>;
+    await act(async () => void (saved = actions.handleSaveMerge()));
+    expect(useUIStore.getState().mergeModalState).toMatchObject({ isSaving: true, isSaved: false });
+    await act(async () => {
+      finish('/card/DCIM/first_HDR.dng');
+      await saved;
+    });
+    expect(useUIStore.getState().mergeModalState).toMatchObject({ isSaving: false, isSaved: true });
+  });
+});
+
+it('notes that the denoised photo is saved, and not after a failed save', async () => {
+  useUIStore.setState({
+    denoiseModalState: { ...initialUi.denoiseModalState, isOpen: true, jobId: 7, targetPaths: ['/a.arw'] },
+  });
+  mockCommand(Invokes.SaveDenoisedImage, () => {
+    throw new Error('read-only');
+  });
+  await withMerge(async (actions) => {
+    await act(async () => void (await actions.handleSaveDenoisedImage().catch(() => {})));
+    expect(useUIStore.getState().denoiseModalState).toMatchObject({ isSaving: false, isSaved: false });
+    mockCommand(Invokes.SaveDenoisedImage, () => '/a_denoised.tif');
+    await act(async () => void (await actions.handleSaveDenoisedImage()));
+    expect(useUIStore.getState().denoiseModalState).toMatchObject({ isSaving: false, isSaved: true });
+  });
+});

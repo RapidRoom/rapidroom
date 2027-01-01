@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, FixedOffset, Utc};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -145,7 +145,7 @@ struct PhotoUnit {
     stem: String,
     primary: PathBuf,
     facts: PhotoFacts,
-    captured: DateTime<Utc>,
+    captured: DateTime<FixedOffset>,
     sort_name: String,
     files: Vec<UnitFile>,
 }
@@ -333,7 +333,7 @@ fn discover_units(paths: &[String]) -> Result<Vec<PhotoUnit>, String> {
                 stem: stem.clone(),
                 primary: source.clone(),
                 facts: PhotoFacts::new(&source),
-                captured: DateTime::<Utc>::MIN_UTC,
+                captured: DateTime::<Utc>::MIN_UTC.fixed_offset(),
                 sort_name: String::new(),
                 files: Vec::new(),
             });
@@ -528,7 +528,7 @@ fn strip_prefix_ignore_case<'a>(name: &'a str, prefix: &str) -> Option<&'a str> 
 }
 
 /// DateTimeOriginal plus SubSecTimeOriginal, so bursts sort in shooting order.
-fn capture_time(path: &Path, facts: &PhotoFacts) -> DateTime<Utc> {
+fn capture_time(path: &Path, facts: &PhotoFacts) -> DateTime<FixedOffset> {
     let base = crate::library::capture_dates::name_date_or_legacy(path);
     let sub_seconds = facts
         .exif()

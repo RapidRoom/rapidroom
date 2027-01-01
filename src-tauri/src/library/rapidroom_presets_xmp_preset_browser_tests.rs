@@ -95,3 +95,23 @@ fn own_xmp_export_reimports_exact_sparse_adjustments_and_applicability() {
         preset.camera_model_restriction
     );
 }
+
+#[test]
+fn a_saved_look_from_before_the_amount_brings_all_of_the_match() {
+    let items = serde_json::from_value(serde_json::json!([
+        {"preset": {"id": "a", "name": "A", "adjustments": {"cameraMatch": true}}},
+        {"preset": {"id": "b", "name": "B", "presetType": "tool", "adjustments": {"cameraMatch": true}}},
+        {"preset": {"id": "c", "name": "C", "adjustments": {"cameraMatch": true, "cameraMatchAmount": 40}}},
+        {"preset": {"id": "d", "name": "D", "adjustments": {"cameraMatch": false}}},
+        {"preset": {"id": "e", "name": "E", "adjustments": {"exposure": 1}}},
+    ]))
+    .unwrap();
+    let amounts: Vec<Option<i64>> = complete_base_looks(items)
+        .iter()
+        .map(|item| match item {
+            PresetItem::Preset(preset) => preset.adjustments["cameraMatchAmount"].as_i64(),
+            PresetItem::Folder(_) => None,
+        })
+        .collect();
+    assert_eq!(amounts, [Some(100), Some(100), Some(40), None, None]);
+}

@@ -843,7 +843,13 @@ fn dxgi_memory(context: &GpuContext) -> Option<u64> {
 
 #[cfg(not(target_os = "macos"))]
 fn vulkan_memory(context: &GpuContext) -> Option<u64> {
-    let adapter = unsafe { context.adapter.as_hal::<wgpu::hal::api::Vulkan>() }?;
+    vulkan_adapter_memory(&context.adapter)
+}
+
+/// Size of the adapter's own memory, not what is free of it.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn vulkan_adapter_memory(adapter: &wgpu::Adapter) -> Option<u64> {
+    let adapter = unsafe { adapter.as_hal::<wgpu::hal::api::Vulkan>() }?;
     let properties = unsafe {
         adapter
             .shared_instance()

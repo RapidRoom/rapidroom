@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Channel, emit, listen, listenerCount, mockCommand } from '../test/tauriMock';
 import { useTauriListeners } from './useTauriListeners';
-import { useProcessStore } from '../store/useProcessStore';
+import { JobStatus, useProcessStore } from '../store/useProcessStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { Status } from '../types/export';
@@ -71,6 +71,21 @@ describe('useTauriListeners', () => {
   });
 });
 
+it('counts imports from their start to their end, through failed photos and a second import', async () => {
+  const { unmount } = await mountListeners();
+  const imports = () => useProcessStore.getState().importState;
+  const ended = (failed: number) => ({ completed: 2, renamed: 0, identicalSkipped: 0, failed, errors: [] });
+  await act(() => emit('import-start', { total: 500 }));
+  await act(() => emit('import-start', { total: 3 }));
+  await act(() => emit('import-error', 'one.arw: unreadable'));
+  expect(imports().running).toBe(2);
+  await act(() => emit('import-complete', ended(1)));
+  expect(imports()).toMatchObject({ running: 1, failedRuns: 1 });
+  await act(() => emit('import-complete', ended(0)));
+  expect(imports()).toMatchObject({ running: 0, failedRuns: 1 });
+  await unmount();
+});
+
 describe('import-complete', () => {
   const summary = { completed: 1, renamed: 0, identicalSkipped: 0, failed: 0, errors: [] };
   const importInto = async (library: Partial<typeof initialLibraryState>) => {
@@ -87,6 +102,19 @@ describe('import-complete', () => {
     const { props, indexing } = await importInto({ currentFolderPath: '/photos' });
     expect(props.refreshImageList).toHaveBeenCalledTimes(1);
     expect(indexing).toHaveBeenCalledWith({ folderPath: '/photos' });
+  });
+
+  it('keeps an import running in the jobs menu after a photo that failed', async () => {
+    useProcessStore.setState({ jobs: {} });
+    const { unmount } = await mountListeners();
+    const importJobs = () => Object.values(useProcessStore.getState().jobs).map(({ status }) => status);
+    await act(() => emit('import-start', { total: 3 }));
+    await act(() => emit('import-error', 'one.arw: unreadable'));
+    await act(() => emit('import-progress', { current: 1, total: 3, path: 'two.arw' }));
+    expect(importJobs()).toEqual(['running']);
+    await act(() => emit('import-complete', { ...summary, failed: 1, errors: ['one.arw: unreadable'] }));
+    expect(importJobs()).toEqual(['error']);
+    await unmount();
   });
 
   it.each([
@@ -226,4 +254,23 @@ it.each(['/photos', 'library:all'])('the list of %s is not read again while a re
   void moved;
   await unmount();
   vi.useRealTimers();
+});
+
+describe('model downloads', () => {
+  const failedDownload = async (end: object) => {
+    const { unmount } = await mountListeners();
+    await act(() => emit('ai-model-download-start', 'Inpainting Model'));
+    expect(Object.keys(useProcessStore.getState().jobs)).toHaveLength(1);
+    await act(() => emit('ai-model-download-finish', { name: 'Inpainting Model', error: 'no connection', ...end }));
+    const jobs = Object.values(useProcessStore.getState().jobs).map((job) => job.status);
+    await unmount();
+    return jobs;
+  };
+
+  it('shows a failure only when no other model does the work', async () => {
+    expect(await failedDownload({ replaceable: false })).toEqual([JobStatus.Error]);
+    useProcessStore.setState({ jobs: {} });
+    expect(await failedDownload({ replaceable: true })).toEqual([]);
+    expect(await failedDownload({ replaceable: true, cancelled: true })).toEqual([JobStatus.Cancelled]);
+  });
 });

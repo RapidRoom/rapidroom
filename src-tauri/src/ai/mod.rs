@@ -23,6 +23,8 @@ pub mod openvino_runtime;
 pub mod processing;
 pub mod rapidroom_denoise_session;
 pub mod rapidroom_foreground_refine;
+pub mod rapidroom_object;
+pub mod rapidroom_object_commands;
 #[cfg(all(
     feature = "native-openvino",
     target_os = "linux",

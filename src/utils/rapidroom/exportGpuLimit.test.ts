@@ -18,6 +18,7 @@ const baseSettings: ExportSettings = {
   filenameTemplate: '{original_filename}_edited',
   jpegQuality: 90,
   tiffBitDepth: 16,
+  jxlBitDepth: 8,
   colorSpace: ExportColorSpace.Srgb,
   hdr: false,
   hdrHeadroom: 2,

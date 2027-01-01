@@ -1,4 +1,5 @@
 use crate::masks::morphology::{apply_grow_and_feather, for_each_mask_row};
+use crate::masks::rapidroom_range::{self, RangeV2};
 use crate::masks::source::MaskSource;
 use image::GrayImage;
 use serde::{Deserialize, Serialize};
@@ -82,7 +83,13 @@ pub struct RangeMask {
     pub tolerance: f32,
     pub grow: f32,
     pub feather: f32,
+    /// Set for version 2 masks, which use none of the fields above but `feather`.
+    pub v2: Option<RangeV2>,
 }
+
+/// Video frames have little noise left, so a version 2 mask is classified on a
+/// 3 by 3 mean and softened by this much, without the still photos' grid.
+const VIDEO_V2_FEATHER: f32 = 15.0;
 
 pub fn range_mask(mask_type: &str, params_value: &Value) -> Option<RangeMask> {
     let luminance = match mask_type {
@@ -90,6 +97,16 @@ pub fn range_mask(mask_type: &str, params_value: &Value) -> Option<RangeMask> {
         "luminance" => true,
         _ => return None,
     };
+    if rapidroom_range::is_v2(mask_type, params_value) {
+        return Some(RangeMask {
+            luminance,
+            reference: RangeReference::Color([0.0; 3]),
+            tolerance: 0.0,
+            grow: 0.0,
+            feather: VIDEO_V2_FEATHER,
+            v2: Some(rapidroom_range::parse(mask_type, params_value)?),
+        });
+    }
     let params: ParametricMaskParameters = serde_json::from_value(params_value.clone()).ok()?;
     let reference = match params.reference {
         Some(color) => RangeReference::Color(color),
@@ -111,6 +128,7 @@ pub fn range_mask(mask_type: &str, params_value: &Value) -> Option<RangeMask> {
         },
         grow: params.grow,
         feather: params.feather,
+        v2: None,
     })
 }
 

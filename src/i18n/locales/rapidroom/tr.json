@@ -51,6 +51,9 @@
     },
     "effects": {
       "relightLimit": "Yeniden Aydınlatma en fazla {{max}} ışık kullanır."
+    },
+    "basic": {
+      "cameraMatchAmount": "Kameraya Uydurma Miktarı"
     }
   },
   "batchStyles": {
@@ -122,7 +125,8 @@
     "editor": {
       "exportInstagram": "Instagram için Dışa Aktar",
       "importXmpAdjustments": "XMP Ayarlarını İçe Aktar",
-      "tagging": "Etiketleme"
+      "tagging": "Etiketleme",
+      "copyPicture": "Görüntüyü kopyala"
     },
     "folders": {
       "importMatchingXmpSidecars": "XMP Ayarlarını İçe Aktar",
@@ -313,6 +317,22 @@
     }
   },
   "editor": {
+    "spots": {
+      "dust": "Toz",
+      "failed": "Toz aranamadı: {{error}}",
+      "find": "Tozu bul",
+      "findTooltip": "Gökyüzü gibi düz alanlarda sensör tozunu arar ve her leke için bir onarım noktası ekler. Bunları kendi noktalarınız gibi taşıyabilir, boyutlandırabilir veya silebilirsiniz.",
+      "healSelected": "Seçili fotoğraflarda onar",
+      "healSelectedTooltip": "Bu lekeleri, bu kamerayla çekilmiş diğer seçili fotoğraflarda sensörün aynı yerinde onarır; ancak yalnızca toz orada görünüyorsa.",
+      "healedInOthers": "Onarılan leke: {{spots}}, değişen fotoğraf: {{photos}}.",
+      "noneFound": "Toz bulunamadı.",
+      "noneInOthers": "Bu lekelerin hiçbiri diğer fotoğraflarda görünmüyor.",
+      "otherCamera": "Başka kameradan, değiştirilmedi: {{photos}}.",
+      "threshold": "Eşik",
+      "tooOpen": "Toz ancak yaklaşık f/5,6 değerinden itibaren görünür. Bu fotoğrafın diyaframı daha açık veya belirtilmemiş.",
+      "visualize": "Lekeleri göster",
+      "visualizeTooltip": "Sensör tozu belli olsun diye fotoğrafı siyah beyaz gösterir. Yalnızca bir görünümdür: fotoğraf ve dışa aktarımlar değişmez."
+    },
     "afPoints": "AF noktaları",
     "afPointsNone": "Kayıtlı AF noktası yok",
     "affectedAreas": "Etkilenen alanlar",
@@ -368,7 +388,16 @@
         "visible": "Görünür",
         "invert": "Ters Çevir",
         "name": "Ad",
-        "whiteBalanceRelative": "Göreli Beyaz Dengesi"
+        "whiteBalanceRelative": "Göreli Beyaz Dengesi",
+        "refine": "İyileştir"
+      },
+      "object": {
+        "select": "Seç",
+        "add": "Ekle",
+        "subtract": "Çıkar",
+        "selectHint": "Bir nesneye tıklayın veya çevresine bir kutu çizin. Shift ile sürüklemek seçime ekler, Alt ile sürüklemek seçimden çıkarır.",
+        "addHint": "Eksik kalan yeri boyayın. Çıkarmak için Alt tuşunu basılı tutun.",
+        "subtractHint": "Fazla olan yeri boyayın. Eklemek için Alt tuşunu basılı tutun."
       },
       "polygon": {
         "drawHint": "Nokta eklemek için tıklayın. Şekli kapatmak için ilk noktaya tıklayın. Backspace son noktayı siler.",
@@ -377,6 +406,18 @@
       "settings": {
         "refineEdge": "Kenarı İyileştir",
         "refineEdgeTooltip": "Tüm maskenin kenarını fotoğraftaki kenarlara oturtur. 0 kapalıdır."
+      },
+      "range": {
+        "brightness": "Parlaklık aralığı",
+        "dark": "Koyu",
+        "bright": "Açık",
+        "brightnessHint": "Fotoğrafta bir tona tıklayın veya sınırları sürükleyin. Dış tutamaçlar her yanın ne kadar yumuşak azalacağını belirler. Shift+tıklama bir ton ekler.",
+        "fadeInFrom": "Belirme başlangıcı",
+        "fullFrom": "Tam etki başlangıcı",
+        "fullTo": "Tam etki sonu",
+        "fadeOutTo": "Kaybolma sonu",
+        "colorHint": "Fotoğrafta bir renge tıklayın. Shift+tıklama en fazla 5 örnek ekler. İyileştir, seçimin ne kadar uzağa ulaşacağını belirler.",
+        "removeSample": "{{number}}. örneği kaldır"
       }
     },
     "metadata": {
@@ -441,6 +482,9 @@
     },
     "toasts": {
       "embeddedPreview": "RapidRoom bu RAW dosyasını çözemedi; bu nedenle kameranın gömülü JPEG önizlemesini görüntülüyor ve düzenliyorsunuz. Gerçek bir RAW dosyasına göre daha düşük kalite ve daha az düzenleme payı bekleyin."
+    },
+    "guided": {
+      "strength": "Perspektif gücü"
     }
   },
   "errorBoundary": {
@@ -454,6 +498,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "JPEG XL bit derinliği"
+    },
     "gpuLimit": {
       "cancel": "İptal",
       "continue": "Yine de dışa aktar",
@@ -574,6 +621,11 @@
     "keywordPhotosSkipped": "Eski “{{name}}” anahtar kelimesini hâlâ taşıyan fotoğraflar: {{photos}}. Değiştirilemediler ya da sürücüleri bağlı değil. Eski anahtar kelime ayarlarını korur. Sürücüyü bağlayın, ardından eski anahtar kelimeyi yenisiyle birleştirin ya da silin.",
     "keywordUndoSkipped": "“{{name}}” anahtar kelimesi için geri alma işleminin değiştirmediği fotoğraflar: {{photos}}. Değiştirilemediler ya da sürücüleri bağlı değil.",
     "aiTaggingFolderUnreadable": "Yapay zekâ etiketleme bir klasörü okuyamadı: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Konumu var"
+      }
+    },
     "thumbnailCacheFailed": "Küçük resimler kaydedilemiyor: {{error}}",
     "settingsSaveFailed": "Ayarlar kaydedilemiyor: {{error}}",
     "changedCopiesStay": "Kopyalandıktan sonra değiştirildiği için kalıyor: {{names}}",
@@ -609,6 +661,12 @@
       "dateMismatch": "Tarih klasörden farklı",
       "flag": {
         "unflagged": "Bayraksız"
+      },
+      "location": {
+        "any": "Tümü",
+        "title": "Konum",
+        "with": "Konumlu",
+        "without": "Konumsuz"
       },
       "sharpness": {
         "all": "Tümü",
@@ -646,6 +704,7 @@
       "dateMismatchCount": "{{count}} tarih uyuşmazlığı"
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}, yalnızca bir kez indirilir",
       "kinds": {
         "searchIndex": "Arama dizini",
         "aiTagging": "Yapay zekâ etiketleme"
@@ -749,6 +808,7 @@
       "comparingValues": "RapidRoom'da ayarlanan değerlerle karşılaştırılıyor…",
       "keepValues": "RapidRoom'da ayarlanan değerleri koru",
       "keptNotSent": "Korunan değerler, burada değiştirilene kadar Lightroom'a gönderilmez.",
+      "relinkedNotSent": "Yeniden bağlanan klasörlerdeki fotoğraflarda burada yaptığınız değişiklikler Lightroom'a gönderilmez.",
       "replacesValues": "RapidRoom'daki farklı değerler değiştirilir. Bu işlem geri alınamaz.",
       "startFromEditsTooltip": "RapidRoom'da henüz düzenlenmemiş fotoğraflar; kırpma, düzleştirme, maskeler ve lens profili dahil Lightroom düzenlemeleriyle başlar. Leke giderme, yapay zekâ maskeleri ve kamera profilleri aktarılmaz.",
       "useValues": "{{app}} değerlerini kullan",
@@ -766,7 +826,8 @@
         "photosGone": "{{action}}: fotoğraflar taşınmış veya silinmiş",
         "stuck": "Şu anda geri alınamıyor: {{action}}",
         "skip": "Bu adımı atla",
-        "forget": "Geri alma adımlarını temizle"
+        "forget": "Geri alma adımlarını temizle",
+        "tooLate": "Önceki işlem çok uzun sürdüğü için geri alma yapılmadı. Hâlâ istiyorsanız tuşa yeniden basın."
       }
     },
     "renameSteps": {
@@ -776,7 +837,8 @@
       "moveByDate_other": "{{count}} fotoğrafı tarih klasörüne taşı",
       "rename_one": "{{count}} fotoğrafı yeniden adlandır",
       "rename_other": "{{count}} fotoğrafı yeniden adlandır",
-      "taken": "Ad kullanımda olduğu için değiştirilmedi: {{names}}"
+      "taken": "Ad kullanımda olduğu için değiştirilmedi: {{names}}",
+      "stillRunning": "Başka bir yeniden adlandırma, taşıma veya silme işlemi hâlâ sürüyor. Bittiğinde yeniden deneyin"
     }
   },
   "lightroomWorkspace": {
@@ -822,16 +884,22 @@
   },
   "masks": {
     "types": {
-      "liquify": "Sıvı\u00adlaştırma",
+      "liquify": "Sıvı­laştırma",
       "polygon": "Çokgen"
     }
   },
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Yine de kapat (bitmemiş dosyalar eksik kalır)",
+      "denoiseUnsaved": "Gürültüsü giderilen fotoğraf henüz kaydedilmedi. Şimdi kapatırsanız kaybolur. Yine de kapatılsın mı?",
       "denoising": "Fotoğrafların gürültüsü hâlâ gideriliyor. Şimdi kapatırsanız bitmemiş fotoğraflar eksik kalır. Yine de kapatılsın mı?",
+      "denoisingOne": "Bir fotoğrafın gürültüsü hâlâ gideriliyor. Şimdi kapatırsanız sonuç kaybolur. Yine de kapatılsın mı?",
       "exporting": "Bir dışa aktarma hâlâ sürüyor. Şimdi kapatırsanız bitmemiş dosyalar eksik kalır. Yine de kapatılsın mı?",
-      "title": "Dosyalar henüz bitmedi"
+      "importing": "Bir içe aktarma hâlâ sürüyor. Şimdi kapatırsanız henüz içe aktarılmayanlar eksik kalır. Yine de kapatılsın mı?",
+      "mergeUnsaved": "Birleştirilen fotoğraf henüz kaydedilmedi. Şimdi kapatırsanız kaybolur. Yine de kapatılsın mı?",
+      "merging": "Bir birleştirme hâlâ sürüyor. Şimdi kapatırsanız sonucu kaybolur. Yine de kapatılsın mı?",
+      "title": "Dosyalar henüz bitmedi",
+      "transferring": "Dosyalar hâlâ kopyalanıyor veya taşınıyor. Şimdi kapatırsanız bitmemiş olanlar hedefte eksik kalır. Yine de kapatılsın mı?"
     },
     "unsavedClose": {
       "closeAnyway": "Yine de kapat (kaydedilmemiş düzenlemeler kaybolur)",
@@ -844,7 +912,7 @@
       "alreadyImportedTooltip": "{{path}} olarak zaten içe aktarıldı",
       "card": "Kaynak: {{path}}",
       "checkFailed": "Daha önce hangi fotoğrafların içe aktarıldığı denetlenemedi ({{error}}). Tüm fotoğraflar işaretli; hedefte aynı adla bulunan fotoğraf yine atlanır.",
-      "checking": "Daha önce içe aktarılan fotoğraflar denetleniyor… ({{current}}/{{total}})",
+      "checking": "Daha önce içe aktarılanlar denetleniyor… ({{current}}/{{total}})",
       "cardRemoved": "Kart çıkarıldı: {{total}} fotoğraftan {{imported}} tanesi içe aktarıldı",
       "destinationFull": "Hedefte yer kalmadı: {{total}} fotoğraftan {{imported}} tanesi içe aktarıldı",
       "destinationMissing": "Hedef klasör artık yok: {{total}} fotoğraftan {{imported}} tanesi içe aktarıldı",
@@ -853,23 +921,40 @@
       "deletePreset": "Ön ayarı sil",
       "destination": "Hedef",
       "destinationOnCard": "Bu klasör kartın üzerinde. Bilgisayarınızda veya NAS'ınızda bir klasör seçin.",
-      "empty": "Bu kartta fotoğraf bulunamadı.",
+      "empty": "Bu kartta fotoğraf veya video bulunamadı.",
       "failed": "Karttan içe aktarılamadı: {{error}}",
       "importAction": "İçe Aktar",
-      "importSelected": "Seçili fotoğrafları içe aktar",
+      "importSelected": "Seçilenleri içe aktar",
       "inserted": "{{name}} hafıza kartı takıldı",
       "listing": "Kart okunuyor…",
       "noDestination": "Bir hedef klasör seçin",
       "noPreset": "Ön ayar yok",
-      "photos": "Fotoğraflar",
+      "photos": "Fotoğraflar ve videolar",
       "preset": "Ön ayar",
       "presetName": "Yeni ön ayar adı",
       "presetSaved": "{{name}} ön ayarı kaydedildi",
       "savePreset": "Ön ayar olarak kaydet",
       "selectAll": "Tümünü seç",
-      "selectNew": "Yalnızca yeni fotoğraflar",
-      "summary": "Kartta: {{total}} · zaten içe aktarılmış: {{imported}} · seçili: {{selected}}",
-      "title": "Karttan içe aktar"
+      "selectNew": "Yalnızca yeniler",
+      "video": "Video",
+      "summary": "Fotoğraf: {{photos}} · video: {{videos}} · zaten içe aktarılmış: {{imported}} · seçili: {{selected}}",
+      "stays": "Kartta kalanlar: {{items}}",
+      "staysProxies": "videoların küçük proxy kopyaları ({{proxies}})",
+      "staysUnreadable": "okunamayan klasörler ({{folders}})",
+      "title": "Karttan içe aktar",
+      "eject": {
+        "done": "“{{card}}” çıkarıldı. Artık alabilirsiniz.",
+        "busy": "“{{card}}” hâlâ kullanımda olduğu için çıkarılmadı. Onu kullananı kapatın ve dosya yöneticisinden çıkarın.",
+        "kept": {
+          "notAllImported": "“{{card}}” çıkarılmadı: her fotoğraf içe aktarılmadı.",
+          "wroteToIt": "“{{card}}” çıkarılmadı: içe aktarma ona yazdı.",
+          "otherImport": "“{{card}}” çıkarılmadı: başka bir içe aktarma sürüyor.",
+          "changed": "“{{card}}” çıkarılmadı: içe aktarma sırasında sürücü değişti.",
+          "inUse": "“{{card}}” çıkarılmadı: bir kopyalama, taşıma veya dışa aktarma hâlâ kullanıyor."
+        },
+        "failed": "“{{card}}” çıkarılamadı: {{error}}",
+        "driveInUse": "“{{card}}” ayrıldı, ancak aynı sürücünün başka bir bölümü hâlâ kullanımda. Fişten çekmeden önce sürücüyü dosya yöneticisinden çıkarın."
+      }
     },
     "copyPaste": {
       "appliedStylesHint": "Stiller, kapalı gruplardakiler dahil tüm ayarlarını getirir.",
@@ -973,7 +1058,8 @@
       "worked": "Düzenlenmiş veya puanlanmış"
     },
     "importSettings": {
-      "photosOnly": "Yalnızca fotoğrafları içe aktarır. Videolar kopyalanmaz veya kaldırılmaz."
+      "photosOnly": "Yalnızca fotoğrafları içe aktarır. Videolar kopyalanmaz veya kaldırılmaz.",
+      "ejectCard": "İçe aktarmadan sonra “{{card}}” çıkarılsın"
     },
     "lightroomDevelop": {
       "apply": "Seçili fotoğraf düzenlemelerini içe aktar",
@@ -1282,7 +1368,8 @@
         "toggle_clipping": "Kırpılma uyarılarını aç/kapat",
         "toggle_dock_height": "Yapay zekâ panelini genişlet veya eski boyutuna getir",
         "toggle_focus_peaking": "Odak Vurgulamayı Aç/Kapat",
-        "toggle_reference_view": "Referans görünümünü aç/kapat"
+        "toggle_reference_view": "Referans görünümünü aç/kapat",
+        "copy_picture": "Görüntüyü panoya kopyala"
       }
     },
     "loadFailed": "Ayarlar yüklenemedi. Dosyalarınızı korumak için kaydetme devre dışı. {{error}}",
@@ -1396,6 +1483,9 @@
     "title": "Terminal"
   },
   "ui": {
+    "slider": {
+      "auto": "Otomatik"
+    },
     "waveform": {
       "maskBadge": "Maske",
       "tooltips": {
@@ -1418,7 +1508,7 @@
       "main": "V1"
     },
     "transitions": {
-      "zoomBlur": "Yakınlaş\u00adtırma Bulanıklığı"
+      "zoomBlur": "Yakınlaş­tırma Bulanıklığı"
     }
   },
   "windowControls": {
@@ -1448,5 +1538,11 @@
     "close": {
       "message": "Immich'i bekleyen düzenlemeler: {{number}}. Bunlar bu bilgisayarda kalır ve RapidRoom bir sonraki çalıştığında Immich'e erişilebiliyorsa gönderilir."
     }
+  },
+  "copyPicture": {
+    "working": "Görüntü kopyalanıyor…",
+    "done": "Görüntü kopyalandı",
+    "failed": "Görüntü kopyalanamadı: {{error}}",
+    "notActive": "RapidRoom etkin pencere değildi, bu yüzden resim panoda olmayabilir. Yeniden kopyalayın ve bitene kadar burada kalın."
   }
 }

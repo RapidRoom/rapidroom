@@ -83,6 +83,9 @@
     },
     "effects": {
       "relightLimit": "重新打光最多可使用 {{max}} 盏灯。"
+    },
+    "basic": {
+      "cameraMatchAmount": "匹配相机程度"
     }
   },
   "captureTime": {
@@ -131,7 +134,8 @@
     "editor": {
       "exportInstagram": "导出到 Instagram",
       "importXmpAdjustments": "导入 XMP 调整",
-      "tagging": "标签"
+      "tagging": "标签",
+      "copyPicture": "复制图片"
     },
     "folders": {
       "importMatchingXmpSidecars": "导入 XMP 调整",
@@ -276,6 +280,22 @@
     "unmark": "移除降噪标记"
   },
   "editor": {
+    "spots": {
+      "dust": "灰尘",
+      "failed": "无法查找灰尘：{{error}}",
+      "find": "查找灰尘",
+      "findTooltip": "在天空等平滑区域查找传感器灰尘，并为每个污点添加修复点。可以像自己创建的一样移动、调整大小或删除。",
+      "healSelected": "在所选照片中修复",
+      "healSelectedTooltip": "在此相机拍摄的其他所选照片中，修复传感器上相同位置的污点，但仅限灰尘确实可见之处。",
+      "healedInOthers": "已修复污点：{{spots}}，已更改照片：{{photos}}。",
+      "noneFound": "未找到灰尘。",
+      "noneInOthers": "这些污点在其他照片中都不可见。",
+      "otherCamera": "来自其他相机，未更改：{{photos}}。",
+      "threshold": "阈值",
+      "tooOpen": "灰尘大约从 f/5.6 起才可见。此照片的光圈更大，或没有光圈信息。",
+      "visualize": "显示污点",
+      "visualizeTooltip": "以黑白方式显示照片，使传感器灰尘更明显。仅用于查看：照片和导出不会改变。"
+    },
     "afPoints": "对焦点",
     "afPointsNone": "没有记录对焦点",
     "affectedAreas": "受影响区域",
@@ -321,7 +341,16 @@
         "visible": "可见",
         "invert": "反相",
         "name": "名称",
-        "whiteBalanceRelative": "相对白平衡"
+        "whiteBalanceRelative": "相对白平衡",
+        "refine": "调整范围"
+      },
+      "object": {
+        "select": "选择",
+        "add": "添加",
+        "subtract": "减去",
+        "selectHint": "点击对象，或拖出一个框将其框住。按住 Shift 拖动可添加到选区，按住 Alt 拖动可从选区减去。",
+        "addHint": "涂抹缺少的部分。按住 Alt 可减去。",
+        "subtractHint": "涂抹多余的部分。按住 Alt 可添加。"
       },
       "polygon": {
         "drawHint": "单击添加顶点。单击第一个顶点闭合形状。按 Backspace 删除最后一个顶点。",
@@ -334,6 +363,18 @@
       "settings": {
         "refineEdge": "调整边缘",
         "refineEdgeTooltip": "让整个蒙版的边缘贴合照片中的边缘。0 为关闭。"
+      },
+      "range": {
+        "brightness": "亮度范围",
+        "dark": "暗",
+        "bright": "亮",
+        "brightnessHint": "点击照片中的色调，或拖动界限。外侧手柄设置两侧的羽化程度。按住 Shift 点击可添加色调。",
+        "fadeInFrom": "渐入起点",
+        "fullFrom": "完全生效起点",
+        "fullTo": "完全生效终点",
+        "fadeOutTo": "渐出终点",
+        "colorHint": "点击照片中的颜色。按住 Shift 点击最多可添加 5 个取样点。“调整范围”决定选区延伸多远。",
+        "removeSample": "移除取样点 {{number}}"
       }
     },
     "metadata": {
@@ -397,6 +438,9 @@
     "pasteSkippedLoading": "没有粘贴到仍在打开中的照片上。请在它加载完成后重新粘贴。",
     "toasts": {
       "embeddedPreview": "RapidRoom 无法解码此 RAW 文件，因此您看到和编辑的是相机内嵌的 JPEG 预览。画质会低于真正的 RAW，可调整的空间也更小。"
+    },
+    "guided": {
+      "strength": "透视强度"
     }
   },
   "errorBoundary": {
@@ -410,6 +454,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "JPEG XL 位深"
+    },
     "gpuLimit": {
       "cancel": "取消",
       "continue": "仍然导出",
@@ -535,6 +582,11 @@
     "keywordPhotosSkipped": "仍带有旧关键字“{{name}}”的照片：{{photos}} 张。这些照片无法更改，或其所在驱动器未连接。旧关键字保留原有设置。请连接驱动器，然后将旧关键字合并到新关键字中，或将其删除。",
     "keywordUndoSkipped": "撤销关键字“{{name}}”的操作时未更改的照片：{{photos}} 张。这些照片无法更改，或其所在驱动器未连接。",
     "aiTaggingFolderUnreadable": "AI 标签无法读取某个文件夹：{{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "有位置信息"
+      }
+    },
     "thumbnailCacheFailed": "无法保存缩略图：{{error}}",
     "settingsSaveFailed": "无法保存设置：{{error}}",
     "changedCopiesStay": "复制后已更改，因此保留：{{names}}",
@@ -572,6 +624,12 @@
     "filters": {
       "flag": {
         "unflagged": "未标记"
+      },
+      "location": {
+        "any": "全部",
+        "title": "位置",
+        "with": "有位置",
+        "without": "无位置"
       },
       "rating": {
         "fourOnly": "仅 4 星",
@@ -655,6 +713,7 @@
       "englishHint": "使用英文描述效果最好。"
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}，仅需下载一次",
       "kinds": {
         "searchIndex": "搜索索引",
         "aiTagging": "AI 标签"
@@ -700,6 +759,7 @@
       "comparingValues": "正在与 RapidRoom 中设置的值进行比较…",
       "keepValues": "保留在 RapidRoom 中设置的值",
       "keptNotSent": "保留的值在您于此处更改之前不会发送到 Lightroom。",
+      "relinkedNotSent": "您在此处对重新链接的文件夹中的照片所做的更改不会发送到 Lightroom。",
       "replacesValues": "RapidRoom 中不同的值将被替换。此操作无法撤销。",
       "startFromEditsTooltip": "尚未在 RapidRoom 中编辑的照片将从其 Lightroom 编辑开始，包括裁剪、拉直、蒙版和镜头配置文件。污点去除、AI 蒙版和相机配置文件不会转换。",
       "useValues": "使用 {{app}} 中的值",
@@ -715,7 +775,8 @@
         "photosGone": "{{action}}：照片已被移动或删除",
         "stuck": "目前无法撤销：{{action}}",
         "skip": "跳过此步骤",
-        "forget": "清除撤销步骤"
+        "forget": "清除撤销步骤",
+        "tooLate": "由于前一个操作耗时过长，未执行撤销。如果仍要撤销，请再按一次按键。"
       }
     },
     "renameSteps": {
@@ -723,7 +784,8 @@
       "gone": "已不存在：{{names}}",
       "moveByDate_other": "将 {{count}} 张照片移到日期文件夹",
       "rename_other": "重命名 {{count}} 张照片",
-      "taken": "名称已被占用，因此保持不变：{{names}}"
+      "taken": "名称已被占用，因此保持不变：{{names}}",
+      "stillRunning": "另一个重命名、移动或删除操作仍在进行。请在完成后重试"
     }
   },
   "lightroomWorkspace": {
@@ -770,9 +832,15 @@
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "仍然关闭（未完成的文件将会缺失）",
+      "denoiseUnsaved": "降噪后的照片尚未保存。如果现在关闭，照片将会丢失。仍要关闭吗？",
       "denoising": "照片降噪仍在进行。如果现在关闭，未完成的照片将会缺失。仍要关闭吗？",
+      "denoisingOne": "一张照片的降噪仍在进行。如果现在关闭，结果将会丢失。仍要关闭吗？",
       "exporting": "导出仍在进行。如果现在关闭，未完成的文件将会缺失。仍要关闭吗？",
-      "title": "文件尚未完成"
+      "importing": "导入仍在进行。如果现在关闭，尚未导入的内容将会缺失。仍要关闭吗？",
+      "mergeUnsaved": "合并后的照片尚未保存。如果现在关闭，照片将会丢失。仍要关闭吗？",
+      "merging": "合并仍在进行。如果现在关闭，结果将会丢失。仍要关闭吗？",
+      "title": "文件尚未完成",
+      "transferring": "文件仍在复制或移动。如果现在关闭，目标位置将缺少未完成的内容。仍要关闭吗？"
     },
     "unsavedClose": {
       "closeAnyway": "仍然关闭（未保存的编辑将丢失）",
@@ -838,7 +906,8 @@
       "titleSingle": "降噪图像"
     },
     "importSettings": {
-      "photosOnly": "仅导入照片。视频不会被复制或删除。"
+      "photosOnly": "仅导入照片。视频不会被复制或删除。",
+      "ejectCard": "导入后弹出“{{card}}”"
     },
     "lensCorrection": {
       "sourceApplied": "已应用：{{source}}",
@@ -958,7 +1027,7 @@
       "alreadyImported": "已导入",
       "alreadyImportedTooltip": "已导入为 {{path}}",
       "card": "来自 {{path}}",
-      "checking": "正在检查哪些照片以前导入过… ({{current}}/{{total}})",
+      "checking": "正在检查哪些文件以前导入过… ({{current}}/{{total}})",
       "cardRemoved": "存储卡已移除：已导入 {{imported}}/{{total}}",
       "destinationFull": "目标位置已满：已导入 {{imported}}/{{total}}",
       "destinationMissing": "目标文件夹已不存在：已导入 {{imported}}/{{total}}",
@@ -967,24 +1036,41 @@
       "deletePreset": "删除预设",
       "destination": "目标位置",
       "destinationOnCard": "此文件夹位于存储卡上。请选择电脑或 NAS 上的文件夹。",
-      "empty": "此卡上未找到照片。",
+      "empty": "此卡上未找到照片或视频。",
       "failed": "无法从存储卡导入：{{error}}",
       "importAction": "导入",
-      "importSelected": "导入所选照片",
+      "importSelected": "导入所选项",
       "inserted": "已插入存储卡 {{name}}",
       "listing": "正在读取存储卡…",
       "noDestination": "请选择目标文件夹",
       "noPreset": "无预设",
-      "photos": "照片",
+      "photos": "照片和视频",
       "preset": "预设",
       "presetName": "新预设名称",
       "presetSaved": "预设 {{name}} 已保存",
       "savePreset": "存储为预设",
       "selectAll": "全选",
-      "selectNew": "仅新照片",
-      "summary": "卡上：{{total}} · 已导入过：{{imported}} · 已选择：{{selected}}",
+      "selectNew": "仅新文件",
+      "video": "视频",
+      "summary": "照片：{{photos}} · 视频：{{videos}} · 已导入过：{{imported}} · 已选择：{{selected}}",
+      "stays": "留在存储卡上：{{items}}",
+      "staysProxies": "视频的小尺寸代理副本（{{proxies}}）",
+      "staysUnreadable": "无法读取的文件夹（{{folders}}）",
       "title": "从存储卡导入",
-      "checkFailed": "无法检查哪些照片以前导入过（{{error}}）。所有照片均已勾选；目标位置中已有同名照片的仍会跳过。"
+      "checkFailed": "无法检查哪些照片以前导入过（{{error}}）。所有照片均已勾选；目标位置中已有同名照片的仍会跳过。",
+      "eject": {
+        "done": "已弹出“{{card}}”，可以取出了。",
+        "busy": "“{{card}}”仍在使用中，未弹出。请关闭正在使用它的程序，然后在文件管理器中弹出。",
+        "kept": {
+          "notAllImported": "未弹出“{{card}}”：并非所有照片都已导入。",
+          "wroteToIt": "未弹出“{{card}}”：导入向其中写入了文件。",
+          "otherImport": "未弹出“{{card}}”：另一个导入正在进行。",
+          "changed": "未弹出“{{card}}”：导入期间驱动器发生了变化。",
+          "inUse": "未弹出“{{card}}”：仍有复制、移动或导出正在使用它。"
+        },
+        "failed": "无法弹出“{{card}}”：{{error}}",
+        "driveInUse": "“{{card}}”已卸载，但同一驱动器的其他部分仍在使用。拔出前请在文件管理器中弹出该驱动器。"
+      }
     },
     "duplicates": {
       "title": "查找重复文件",
@@ -1189,7 +1275,8 @@
         "toggle_before_after": "处理前 / 处理后",
         "open_develop": "显影模块",
         "toggle_clipping": "切换剪切警告",
-        "open_library": "图库模块"
+        "open_library": "图库模块",
+        "copy_picture": "将图片复制到剪贴板"
       }
     },
     "processing": {
@@ -1309,6 +1396,9 @@
     }
   },
   "ui": {
+    "slider": {
+      "auto": "自动"
+    },
     "waveform": {
       "maskBadge": "蒙版",
       "tooltips": {
@@ -1404,5 +1494,11 @@
     "close": {
       "message": "等待同步到 Immich 的编辑：{{number}}。它们会保留在这台电脑上，并在下次运行 RapidRoom 且 Immich 可用时发送。"
     }
+  },
+  "copyPicture": {
+    "working": "正在复制图片…",
+    "done": "图片已复制",
+    "failed": "无法复制图片：{{error}}",
+    "notActive": "RapidRoom 当时不是活动窗口，图片可能没有进入剪贴板。请重新复制，并停留在此窗口直到完成。"
   }
 }

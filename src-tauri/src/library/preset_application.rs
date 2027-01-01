@@ -182,6 +182,8 @@ pub(crate) fn without_overwritten_styles(
 
 fn read_record(sidecar: &Path) -> Result<Option<AppliedPreset>, String> {
     let bytes = match std::fs::read(sidecar) {
+        // An empty file is a photo without edits, as for `sidecar_document`.
+        Ok(bytes) if bytes.trim_ascii().is_empty() => return Ok(None),
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error.to_string()),
@@ -349,6 +351,20 @@ mod tests {
         save(None);
         let now = std::fs::metadata(&sidecar).unwrap().modified().unwrap();
         assert_eq!(now, written);
+    }
+
+    #[test]
+    fn an_empty_sidecar_has_no_style() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.jpg").to_string_lossy().into_owned();
+        let sidecar = dir.path().join("photo.jpg.rrdata");
+        std::fs::write(&photo, b"photo").unwrap();
+        for empty in ["", " \n"] {
+            std::fs::write(&sidecar, empty).unwrap();
+            assert_eq!(load_applied_preset_blocking(photo.clone()), Ok(None));
+        }
+        std::fs::write(&sidecar, "{ broken").unwrap();
+        assert!(load_applied_preset_blocking(photo).is_err());
     }
 
     #[test]

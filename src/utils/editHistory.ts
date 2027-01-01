@@ -51,6 +51,7 @@ const KEY_NAMES: Record<string, string> = {
   colorCalibration: 'Color Calibration',
   toneMapper: 'Tone Mapper',
   cameraMatch: 'Match Camera',
+  cameraMatchAmount: 'Match Camera Amount',
   showClipping: 'Show Clipping',
   activeTools: 'Tool Visibility',
   flareAmount: 'Flare Amount',
@@ -193,7 +194,7 @@ function nestedChanges(before: unknown, after: unknown, prefix: string): string[
 }
 
 // What an AI result stores about how it was computed. Not settings, so not part of a step's name.
-const AI_BOOKKEEPING = new Set(['aiSource', 'anchor']);
+const AI_BOOKKEEPING = new Set(['aiSource', 'anchor', 'strokes']);
 const AI_GEOMETRY = new Set([
   'flipHorizontal',
   'flipVertical',

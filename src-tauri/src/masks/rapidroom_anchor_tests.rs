@@ -75,3 +75,22 @@ fn polygon_masks_follow_orientation_flip_and_straighten_like_pen_masks() {
         assert!((moved[index]["y"].as_f64().unwrap() - x).abs() < 1e-9);
     }
 }
+
+#[test]
+fn an_anchor_keeps_perspective_strength_below_full_and_older_ones_stay_as_they_were() {
+    let guided = |strength: Value| {
+        let mut guided = json!({ "enabled": true, "lines": [] });
+        if !strength.is_null() {
+            guided["strength"] = strength;
+        }
+        snapshot(&json!({ "guidedPerspective": guided }))
+    };
+    assert_eq!(
+        guided(json!(40))["guidedPerspective"]["strength"].as_f64(),
+        Some(40.0)
+    );
+    // Absent and 100 % are what anchors stored before the slider.
+    let before = guided(Value::Null);
+    assert!(before["guidedPerspective"].get("strength").is_none());
+    assert_eq!(guided(json!(100)), before);
+}

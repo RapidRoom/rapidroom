@@ -7,6 +7,7 @@ use crate::masks::generation::{
 };
 use crate::masks::morphology::{feather_sigma, gaussian_kernel, grow_radius};
 use crate::masks::parametric::{RangeMask, RangeReference, range_mask};
+use crate::masks::rapidroom_range::{MAX_SAMPLES, RangeV2, SampleColor, sample_lab};
 use crate::render::gpu::compute::{self, Bind, ComputeEncoder, Grid, Group, Out, Tex};
 use crate::render::gpu::context::GpuContext;
 use crate::render::uniforms::MAX_MASKS;
@@ -16,6 +17,7 @@ const SAMPLE_REFERENCE: u32 = 2;
 const ERODE: u32 = 1;
 const FIRST: u32 = 4;
 const STATIC: u32 = 8;
+const RANGE_V2: u32 = 16;
 const VALUE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 
 #[repr(C)]
@@ -26,12 +28,14 @@ struct Params {
     pick: [f32; 4],
     blend: [f32; 4],
     finish: [f32; 4],
+    samples: [[f32; 4]; MAX_SAMPLES],
 }
 
 struct Range {
     flags: u32,
     color: [f32; 4],
     pick: [f32; 4],
+    samples: [[f32; 4]; MAX_SAMPLES],
     grow: Option<(u32, u32)>,
     feather: Option<(u32, wgpu::Buffer)>,
 }
@@ -107,15 +111,48 @@ impl Range {
         let mut flags = if range.luminance { LUMINANCE } else { 0 };
         let mut color = [0.0, 0.0, 0.0, range.tolerance];
         let mut pick = [0.0; 4];
+        let mut samples = [[0.0; 4]; MAX_SAMPLES];
+        let at = |value: f32, offset: f32, size: u32| {
+            ((value + 0.5) * scale - offset)
+                .floor()
+                .clamp(0.0, size.saturating_sub(1) as f32)
+        };
+        match range.v2 {
+            Some(RangeV2::Luminance(limits)) => {
+                flags |= RANGE_V2;
+                color = limits;
+            }
+            Some(RangeV2::Color {
+                samples: picked,
+                reach,
+            }) => {
+                flags |= RANGE_V2;
+                color[3] = reach;
+                pick[2] = picked.len() as f32;
+                for (slot, sample) in samples.iter_mut().zip(picked) {
+                    *slot = match sample {
+                        SampleColor::Rgb(rgb) => {
+                            let [l, a, b] = sample_lab(rgb);
+                            [l, a, b, 0.0]
+                        }
+                        SampleColor::At(x, y) => [
+                            at(x, crop_offset.0, width),
+                            at(y, crop_offset.1, height),
+                            0.0,
+                            1.0,
+                        ],
+                    };
+                }
+            }
+            None => {}
+        }
         match range.reference {
-            RangeReference::Color([r, g, b]) => color[..3].copy_from_slice(&[r, g, b]),
+            RangeReference::Color([r, g, b]) if flags & RANGE_V2 == 0 => {
+                color[..3].copy_from_slice(&[r, g, b])
+            }
+            RangeReference::Color(_) => {}
             RangeReference::Target(x, y) => {
                 flags |= SAMPLE_REFERENCE;
-                let at = |value: f32, offset: f32, size: u32| {
-                    ((value + 0.5) * scale - offset)
-                        .floor()
-                        .clamp(0.0, size.saturating_sub(1) as f32)
-                };
                 pick[0] = at(x, crop_offset.0, width);
                 pick[1] = at(y, crop_offset.1, height);
             }
@@ -137,6 +174,7 @@ impl Range {
             flags,
             color,
             pick,
+            samples,
             grow: grow_radius(range.grow, width, height)
                 .map(|(amount, dilate)| (amount as u32, if dilate { 0 } else { ERODE })),
             feather,
@@ -156,6 +194,7 @@ impl Range {
                 },
                 color: self.color,
                 pick: self.pick,
+                samples: self.samples,
                 ..Default::default()
             },
             size,

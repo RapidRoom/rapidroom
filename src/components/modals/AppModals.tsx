@@ -54,7 +54,7 @@ export interface AppModalsProps {
   handleRenameFolder: (newName: string) => Promise<void>;
   handleSaveRename: (nameTemplate: string, options: RenameOptions) => Promise<void>;
   handleUndoRename: () => Promise<void>;
-  handleStartImport: (settings: any) => Promise<void>;
+  handleStartImport: (settings: any, ejectCard?: boolean) => Promise<void>;
   handleSetFlag: (flag: ImageFlag | null, paths?: string[], options?: { exact?: boolean }) => void;
   handleRate: (rating: number, paths?: string[], toggle?: boolean) => void;
   executeDelete: (paths: string[], options?: { includeAssociated: boolean }) => Promise<void>;
@@ -267,6 +267,7 @@ export default function AppModals(props: AppModalsProps) {
         isOpen={isImportModalOpen}
         onClose={() => setUI({ isImportModalOpen: false })}
         onSave={props.handleStartImport}
+        sourcePaths={importSourcePaths}
       />
       <CardImportModal />
       <CullingModal

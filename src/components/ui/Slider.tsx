@@ -19,6 +19,7 @@ import { FINE_ADJUSTMENT_MULTIPLIER, hasFineAdjustmentModifier } from '../../uti
 import { InfluenceTarget, influenceAttributes } from '../../utils/rapidroom/influencePreview';
 import { ClippingPreviewTarget, clippingAttributes } from '../../utils/rapidroom/clippingPreview';
 import { detentHaptic } from '../../utils/haptics';
+import { useSliderAuto } from '../../context/SliderAutoContext';
 import { useSliderResetResolver } from '../../context/SliderResetContext';
 import { useLiveValues, useSliderKeyframe } from '../../context/SliderKeyframeContext';
 import { useClassicVariant } from '../../hooks/rapidroom/useClassicLook';
@@ -150,6 +151,7 @@ const Slider = ({
 }: SliderProps) => {
   const resolveReset = useSliderResetResolver();
   const resetValue = (resolveReset && resetKey !== undefined ? resolveReset(resetKey) : undefined) ?? defaultValue;
+  const setAuto = useSliderAuto(resetKey);
   const keyframes = useSliderKeyframe();
   const keyframe = useMemo(
     () => (keyframes && resetKey !== undefined ? keyframes.render(resetKey) : null),
@@ -177,6 +179,7 @@ const Slider = ({
   const editCancelledRef = useRef(false);
   const editAppliedRef = useRef(false);
   const [isLabelHovered, setIsLabelHovered] = useState(false);
+  const [offersAuto, setOffersAuto] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const wheelFocus = useSliderWheelFocus(containerRef, rangeInputRef);
   const steps = useMemo(() => sliderSteps({ resetKey, min, max, step }), [resetKey, min, max, step]);
@@ -832,6 +835,28 @@ const Slider = ({
   const isStringLabel = typeof label === 'string';
   const canReset = isStringLabel && !disabled;
 
+  // As in Lightroom, Shift+double-click sets this slider alone to its Auto value.
+  const canSetAuto = canReset && setAuto !== undefined;
+  const handleLabelClick = (e: React.MouseEvent) => {
+    if (!canSetAuto || !e.shiftKey) handleReset();
+  };
+  const handleLabelDoubleClick = (e: React.MouseEvent) => {
+    if (canSetAuto && e.shiftKey) setAuto();
+    else handleReset();
+  };
+
+  useEffect(() => {
+    if (!isLabelHovered || !canSetAuto) return;
+    const update = (e: KeyboardEvent) => setOffersAuto(e.shiftKey);
+    window.addEventListener('keydown', update);
+    window.addEventListener('keyup', update);
+    return () => {
+      window.removeEventListener('keydown', update);
+      window.removeEventListener('keyup', update);
+      setOffersAuto(false);
+    };
+  }, [isLabelHovered, canSetAuto]);
+
   const labelSpans = (
     <>
       <span
@@ -853,16 +878,21 @@ const Slider = ({
             isLabelHovered ? 'opacity-100' : 'opacity-0'
           }`}
         >
-          {t('ui.slider.reset')}
+          {t(offersAuto ? 'ui.slider.auto' : 'ui.slider.reset')}
         </span>
       )}
     </>
   );
 
   const labelHandlers = {
-    onClick: canReset ? handleReset : undefined,
-    onDoubleClick: canReset ? handleReset : undefined,
-    onMouseEnter: canReset ? () => setIsLabelHovered(true) : undefined,
+    onClick: canReset ? handleLabelClick : undefined,
+    onDoubleClick: canReset ? handleLabelDoubleClick : undefined,
+    onMouseEnter: canReset
+      ? (e: React.MouseEvent) => {
+          setIsLabelHovered(true);
+          setOffersAuto(canSetAuto && e.shiftKey);
+        }
+      : undefined,
     onMouseLeave: canReset ? () => setIsLabelHovered(false) : undefined,
   };
 

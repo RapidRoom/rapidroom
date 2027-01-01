@@ -1,4 +1,5 @@
 use crate::export::gain_map;
+use crate::export::rapidroom_jxl::JxlBitDepth;
 use crate::export::settings::{ExportSettings, HdrOutput, TiffBitDepth};
 use crate::metadata::export_privacy::ExportMetadataPrivacy;
 use crate::metadata::tiff_metadata::{TiffSamples, encode_tiff_with_metadata};
@@ -158,7 +159,7 @@ pub fn mime_type_for_extension(extension: &str) -> &'static str {
     }
 }
 
-fn jxl_color_encoding(space: OutputColorSpace) -> ColorEncoding {
+pub(super) fn jxl_color_encoding(space: OutputColorSpace) -> ColorEncoding {
     let rgb = space.rgb();
     let xy = |point: glam::DVec2| CIExy {
         x: point.x,
@@ -251,6 +252,14 @@ pub fn encode_image_to_bytes(
         "jxl" if export_settings.hdr_output(output_format) == Some(HdrOutput::Pq) => {
             return encode_hdr_jxl(image, jpeg_quality);
         }
+        "jxl" if export_settings.jxl_bit_depth == JxlBitDepth::Sixteen => {
+            return crate::export::rapidroom_jxl::encode_16_bit(
+                image,
+                jpeg_quality,
+                color_space,
+                jxl_color_encoding(color_space),
+            );
+        }
         "jxl" => {
             let (width, height) = image.dimensions();
             let has_alpha = image.color().has_alpha();
@@ -281,21 +290,29 @@ pub fn encode_image_to_bytes(
                 if color_space == OutputColorSpace::Srgb {
                     config.encode_request(width, height, layout).encode(&pixels)
                 } else {
-                    let to_linear_srgb = color_space.linear_srgb_decoder();
+                    // Linear light in the output's own primaries: the encoder
+                    // converts from the declared ones to sRGB itself.
+                    let curve = color_space.curve();
+                    let decoded: [f32; 256] =
+                        std::array::from_fn(|value| curve.decode(value as f32 / 255.0));
                     let mut linear = vec![0.0f32; pixels.len()];
                     linear
                         .par_chunks_exact_mut(channels)
                         .zip(pixels.par_chunks_exact(channels))
                         .for_each(|(linear, encoded)| {
-                            let rgb = to_linear_srgb([encoded[0], encoded[1], encoded[2]]);
-                            linear[..3].copy_from_slice(&rgb);
+                            for (linear, value) in linear.iter_mut().zip(&encoded[..3]) {
+                                *linear = decoded[usize::from(*value)];
+                            }
                             if let Some(alpha) = encoded.get(3) {
                                 linear[3] = f32::from(*alpha) / 255.0;
                             }
                         });
                     config
                         .encode_request(width, height, linear_layout)
-                        .with_color_encoding(jxl_color_encoding(color_space))
+                        .with_color_encoding(crate::export::rapidroom_jxl::under_d65(
+                            color_space,
+                            jxl_color_encoding(color_space),
+                        ))
                         .encode(bytemuck::cast_slice(&linear))
                 }
                 .map_err(|e| format!("Failed to encode lossy JXL: {}", e))?

@@ -54,7 +54,7 @@ fn stored_values_change_only_together_with_their_version() {
     ];
     assert_eq!(
         (LISTED_VALUES, values.each_ref().map(String::as_str)),
-        (1, expected),
+        (2, expected),
         "raise LISTED_VALUES, then put the new values here"
     );
 }

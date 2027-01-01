@@ -101,6 +101,9 @@
     },
     "effects": {
       "relightLimit": "Daugiausia šviesos šaltinių apšvietimo keitimui: {{max}}."
+    },
+    "basic": {
+      "cameraMatchAmount": "„Kaip fotoaparato“ stiprumas"
     }
   },
   "captureTime": {
@@ -149,7 +152,8 @@
     "editor": {
       "exportInstagram": "Eksportuoti „Instagram“",
       "importXmpAdjustments": "Importuoti XMP koregavimus",
-      "tagging": "Žymėjimas"
+      "tagging": "Žymėjimas",
+      "copyPicture": "Kopijuoti vaizdą"
     },
     "folders": {
       "importMatchingXmpSidecars": "Importuoti XMP koregavimus",
@@ -301,6 +305,22 @@
     }
   },
   "editor": {
+    "spots": {
+      "dust": "Dulkės",
+      "failed": "Nepavyko ieškoti dulkių: {{error}}",
+      "find": "Rasti dulkes",
+      "findTooltip": "Ieško jutiklio dulkių lygiose vietose, pavyzdžiui, danguje, ir kiekvienai dėmei prideda taisymo tašką. Juos galima perkelti, keisti ar ištrinti kaip savus.",
+      "healSelected": "Taisyti pasirinktose nuotraukose",
+      "healSelectedTooltip": "Taiso šias dėmes toje pačioje jutiklio vietoje kitose pasirinktose šio fotoaparato nuotraukose, bet tik ten, kur dulkės matomos.",
+      "healedInOthers": "Pataisytos dėmės: {{spots}}, pakeistos nuotraukos: {{photos}}.",
+      "noneFound": "Dulkių nerasta.",
+      "noneInOthers": "Nė viena iš šių dėmių nematoma kitose nuotraukose.",
+      "otherCamera": "Nepakeistos, iš kito fotoaparato: {{photos}}.",
+      "threshold": "Slenkstis",
+      "tooOpen": "Dulkės matomos tik nuo maždaug f/5,6. Šios nuotraukos diafragma atviresnė arba nenurodyta.",
+      "visualize": "Rodyti dėmes",
+      "visualizeTooltip": "Rodo nuotrauką juodai baltai, kad išryškėtų jutiklio dulkės. Tai tik rodinys: nuotrauka ir eksportas nesikeičia."
+    },
     "adjustments": {
       "sections": {
         "basic": "Pagrindai"
@@ -362,7 +382,16 @@
         "visible": "Matoma",
         "invert": "Invertuoti",
         "name": "Pavadinimas",
-        "whiteBalanceRelative": "Santykinis baltos spalvos balansas"
+        "whiteBalanceRelative": "Santykinis baltos spalvos balansas",
+        "refine": "Patikslinti"
+      },
+      "object": {
+        "select": "Pasirinkti",
+        "add": "Pridėti",
+        "subtract": "Atimti",
+        "selectHint": "Spustelėkite objektą arba nubrėžkite aplink jį rėmelį. Vilkimas su „Shift“ papildo pasirinkimą, su „Alt“ – pašalina iš jo.",
+        "addHint": "Užtepkite tai, ko trūksta. Laikykite „Alt“, kad pašalintumėte.",
+        "subtractHint": "Užtepkite tai, kas nereikalinga. Laikykite „Alt“, kad pridėtumėte."
       },
       "polygon": {
         "drawHint": "Spustelėkite, kad pridėtumėte viršūnes. Spustelėkite pirmąją viršūnę, kad uždarytumėte figūrą. Backspace pašalina paskutinę viršūnę.",
@@ -375,6 +404,18 @@
       "settings": {
         "refineEdge": "Patikslinti kraštą",
         "refineEdgeTooltip": "Pritaiko visos kaukės kraštą prie nuotraukos kraštų. 0 – išjungta."
+      },
+      "range": {
+        "brightness": "Šviesumo diapazonas",
+        "dark": "Tamsu",
+        "bright": "Šviesu",
+        "brightnessHint": "Spustelėkite toną nuotraukoje arba vilkite ribas. Išorinės rankenėlės nustato, kaip švelniai blėsta kiekviena pusė. Shift+spustelėjimas prideda toną.",
+        "fadeInFrom": "Stiprėja nuo",
+        "fullFrom": "Visas poveikis nuo",
+        "fullTo": "Visas poveikis iki",
+        "fadeOutTo": "Silpnėja iki",
+        "colorHint": "Spustelėkite spalvą nuotraukoje. Shift+spustelėjimas prideda iki 5 pavyzdžių. „Patikslinti“ nustato, kiek plačiai siekia žymėjimas.",
+        "removeSample": "Pašalinti pavyzdį {{number}}"
       }
     },
     "metadata": {
@@ -440,6 +481,9 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom žiūryklė"
+    },
+    "guided": {
+      "strength": "Perspektyvos stiprumas"
     }
   },
   "errorBoundary": {
@@ -453,6 +497,9 @@
     }
   },
   "export": {
+    "file": {
+      "jxlBitDepth": "JPEG XL bitų gylis"
+    },
     "gpuLimit": {
       "cancel": "Atšaukti",
       "continue": "Vis tiek eksportuoti",
@@ -528,6 +575,11 @@
     "keywordPhotosSkipped": "Nuotraukos, kurios vis dar turi seną raktažodį „{{name}}“: {{photos}}. Jų nepavyko pakeisti arba jų diskas neprijungtas. Senas raktažodis išlaiko savo nustatymus. Prijunkite diską, tada sujunkite seną raktažodį su nauju arba jį ištrinkite.",
     "keywordUndoSkipped": "Nuotraukos, kurių raktažodžio „{{name}}“ veiksmo anuliavimas nepakeitė: {{photos}}. Jų nepavyko pakeisti arba jų diskas neprijungtas.",
     "aiTaggingFolderUnreadable": "DI žymėjimas negalėjo nuskaityti aplanko: {{error}}",
+    "smartAlbum": {
+      "fields": {
+        "gps": "Turi vietą"
+      }
+    },
     "thumbnailCacheFailed": "Nepavyksta įrašyti miniatiūrų: {{error}}",
     "settingsSaveFailed": "Nepavyksta įrašyti nustatymų: {{error}}",
     "changedCopiesStay": "Pakeista po kopijavimo, todėl lieka: {{names}}",
@@ -565,6 +617,12 @@
     "filters": {
       "flag": {
         "unflagged": "Nežymėta"
+      },
+      "location": {
+        "any": "Visos",
+        "title": "Vieta",
+        "with": "Su vieta",
+        "without": "Be vietos"
       },
       "sharpness": {
         "title": "Filtruoti pagal ryškumą",
@@ -657,6 +715,7 @@
       "englishHint": "Aprašymai geriausiai veikia anglų kalba."
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}, atsisiunčiama vieną kartą",
       "kinds": {
         "searchIndex": "Paieškos indeksas",
         "aiTagging": "DI žymėjimas"
@@ -728,6 +787,7 @@
       "comparingValues": "Lyginama su RapidRoom nustatytomis reikšmėmis…",
       "keepValues": "Palikti RapidRoom nustatytas reikšmes",
       "keptNotSent": "Paliktos reikšmės nesiunčiamos į Lightroom, kol jų čia nepakeisite.",
+      "relinkedNotSent": "Čia atlikti iš naujo susietų aplankų nuotraukų pakeitimai nesiunčiami į Lightroom.",
       "replacesValues": "Besiskiriančios RapidRoom reikšmės pakeičiamos. Šio veiksmo anuliuoti negalima.",
       "startFromEditsTooltip": "RapidRoom dar neredaguotos nuotraukos pradeda nuo Lightroom pakeitimų, įskaitant apkirpimą, ištiesinimą, kaukes ir objektyvo profilį. Dėmių šalinimas, DI kaukės ir fotoaparato profiliai neperkeliami.",
       "useValues": "Naudoti reikšmes iš {{app}}",
@@ -749,7 +809,8 @@
         "photosGone": "{{action}}: nuotraukos buvo perkeltos arba ištrintos",
         "stuck": "Dabar negalima atšaukti: {{action}}",
         "skip": "Praleisti šį žingsnį",
-        "forget": "Išvalyti atšaukimo žingsnius"
+        "forget": "Išvalyti atšaukimo žingsnius",
+        "tooLate": "Anuliuoti nepavyko, nes ankstesnis veiksmas truko per ilgai. Jei vis dar norite anuliuoti, paspauskite klavišą dar kartą."
       }
     },
     "renameSteps": {
@@ -763,15 +824,22 @@
       "rename_many": "Pervadinti {{count}} nuotraukos",
       "rename_one": "Pervadinti {{count}} nuotrauką",
       "rename_other": "Pervadinti {{count}} nuotraukų",
-      "taken": "Palikta nepakeista, nes pavadinimas užimtas: {{names}}"
+      "taken": "Palikta nepakeista, nes pavadinimas užimtas: {{names}}",
+      "stillRunning": "Dar vykdomas kitas pervadinimas, perkėlimas arba šalinimas. Bandykite dar kartą, kai jis baigsis"
     }
   },
   "modals": {
     "unfinishedClose": {
       "closeAnyway": "Vis tiek užverti (nebaigtų failų trūks)",
+      "denoiseUnsaved": "Nuotrauka su nuslopintu triukšmu dar neįrašyta. Jei užversite dabar, ji bus prarasta. Vis tiek užverti?",
       "denoising": "Nuotraukų triukšmas dar slopinamas. Jei užversite dabar, nebaigtų nuotraukų trūks. Vis tiek užverti?",
+      "denoisingOne": "Nuotraukos triukšmas dar slopinamas. Jei užversite dabar, rezultatas bus prarastas. Vis tiek užverti?",
       "exporting": "Eksportavimas dar vyksta. Jei užversite dabar, nebaigtų failų trūks. Vis tiek užverti?",
-      "title": "Failai dar nebaigti"
+      "importing": "Importavimas dar vyksta. Jei užversite dabar, to, kas dar neimportuota, trūks. Vis tiek užverti?",
+      "mergeUnsaved": "Sujungta nuotrauka dar neįrašyta. Jei užversite dabar, ji bus prarasta. Vis tiek užverti?",
+      "merging": "Sujungimas dar vyksta. Jei užversite dabar, jo rezultatas bus prarastas. Vis tiek užverti?",
+      "title": "Failai dar nebaigti",
+      "transferring": "Failai dar kopijuojami arba perkeliami. Jei užversite dabar, paskirties vietoje trūks to, kas nebaigta. Vis tiek užverti?"
     },
     "unsavedClose": {
       "closeAnyway": "Vis tiek užverti (neįrašyti pakeitimai bus prarasti)",
@@ -837,7 +905,8 @@
       "titleSingle": "Nuotraukos triukšmo slopinimas"
     },
     "importSettings": {
-      "photosOnly": "Importuojamos tik nuotraukos. Vaizdo įrašai nekopijuojami ir nešalinami."
+      "photosOnly": "Importuojamos tik nuotraukos. Vaizdo įrašai nekopijuojami ir nešalinami.",
+      "ejectCard": "Po importo išstumti „{{card}}“"
     },
     "lensCorrection": {
       "sourceApplied": "Pritaikyta: {{source}}",
@@ -963,7 +1032,7 @@
       "alreadyImported": "Importuota",
       "alreadyImportedTooltip": "Jau importuota kaip {{path}}",
       "card": "Iš: {{path}}",
-      "checking": "Tikrinama, kurios nuotraukos importuotos anksčiau… ({{current}}/{{total}})",
+      "checking": "Tikrinama, kas importuota anksčiau… ({{current}}/{{total}})",
       "cardRemoved": "Kortelė išimta: importuota {{imported}} iš {{total}}",
       "destinationFull": "Paskirties vietoje nebėra vietos: importuota {{imported}} iš {{total}}",
       "destinationMissing": "Paskirties aplankas dingo: importuota {{imported}} iš {{total}}",
@@ -972,24 +1041,41 @@
       "deletePreset": "Ištrinti nustatymą",
       "destination": "Paskirties vieta",
       "destinationOnCard": "Šis aplankas yra kortelėje. Pasirinkite aplanką kompiuteryje arba NAS.",
-      "empty": "Šioje kortelėje nuotraukų nerasta.",
+      "empty": "Šioje kortelėje nuotraukų ir vaizdo įrašų nerasta.",
       "failed": "Nepavyko importuoti iš kortelės: {{error}}",
       "importAction": "Importuoti",
-      "importSelected": "Importuoti pasirinktas nuotraukas",
+      "importSelected": "Importuoti pasirinktus",
       "inserted": "Įdėta atminties kortelė {{name}}",
       "listing": "Skaitoma kortelė…",
       "noDestination": "Pasirinkite paskirties aplanką",
       "noPreset": "Be išankstinio nustatymo",
-      "photos": "Nuotraukos",
+      "photos": "Nuotraukos ir vaizdo įrašai",
       "preset": "Išankstinis nustatymas",
       "presetName": "Naujo nustatymo pavadinimas",
       "presetSaved": "Nustatymas {{name}} išsaugotas",
       "savePreset": "Išsaugoti kaip nustatymą",
       "selectAll": "Pažymėti viską",
-      "selectNew": "Tik naujos nuotraukos",
-      "summary": "Kortelėje: {{total}} · jau importuota: {{imported}} · pasirinkta: {{selected}}",
+      "selectNew": "Tik nauji",
+      "video": "Vaizdo įrašas",
+      "summary": "Nuotraukos: {{photos}} · vaizdo įrašai: {{videos}} · jau importuota: {{imported}} · pasirinkta: {{selected}}",
+      "stays": "Kortelėje lieka: {{items}}",
+      "staysProxies": "mažos tarpinės (proxy) vaizdo įrašų kopijos ({{proxies}})",
+      "staysUnreadable": "aplankai, kurių nepavyko perskaityti ({{folders}})",
       "title": "Importavimas iš kortelės",
-      "checkFailed": "Nepavyko patikrinti, kurios nuotraukos importuotos anksčiau ({{error}}). Pažymėtos visos nuotraukos; nuotrauka, kuri tuo pačiu pavadinimu jau yra paskirties vietoje, vis tiek praleidžiama."
+      "checkFailed": "Nepavyko patikrinti, kurios nuotraukos importuotos anksčiau ({{error}}). Pažymėtos visos nuotraukos; nuotrauka, kuri tuo pačiu pavadinimu jau yra paskirties vietoje, vis tiek praleidžiama.",
+      "eject": {
+        "done": "„{{card}}“ išstumta. Galite ją išimti.",
+        "busy": "„{{card}}“ vis dar naudojama, todėl neišstumta. Uždarykite, kas ją naudoja, ir išstumkite failų tvarkyklėje.",
+        "kept": {
+          "notAllImported": "„{{card}}“ neišstumta: importuotos ne visos nuotraukos.",
+          "wroteToIt": "„{{card}}“ neišstumta: importuojant į ją buvo rašoma.",
+          "otherImport": "„{{card}}“ neišstumta: vyksta kitas importas.",
+          "changed": "„{{card}}“ neišstumta: importuojant diskas pasikeitė.",
+          "inUse": "„{{card}}“ neišstumta: ją dar naudoja kopijavimas, perkėlimas ar eksportas."
+        },
+        "failed": "Nepavyko išstumti „{{card}}“: {{error}}",
+        "driveInUse": "„{{card}}“ atjungta, bet kita to paties disko dalis dar naudojama. Prieš atjungdami išstumkite diską failų tvarkytuvėje."
+      }
     },
     "duplicates": {
       "title": "Rasti pasikartojančius failus",
@@ -1229,7 +1315,8 @@
         "toggle_before_after": "Prieš / Po",
         "open_develop": "Apdorojimo modulis",
         "toggle_clipping": "Įjungti/išjungti nukirpimo įspėjimus",
-        "open_library": "Bibliotekos modulis"
+        "open_library": "Bibliotekos modulis",
+        "copy_picture": "Kopijuoti vaizdą į iškarpinę"
       }
     },
     "tagging": {
@@ -1444,6 +1531,9 @@
     "treatment": "Apdorojimas"
   },
   "ui": {
+    "slider": {
+      "auto": "Automatinis"
+    },
     "exportPresets": {
       "placeholder": "Pasirinkite šabloną..."
     },
@@ -1511,8 +1601,8 @@
   },
   "masks": {
     "types": {
-      "polygon": "Daugia\u00adkampis",
-      "rectangle": "Stačia\u00adkampis",
+      "polygon": "Daugia­kampis",
+      "rectangle": "Stačia­kampis",
       "retouch": "Retušas"
     }
   },
@@ -1554,5 +1644,11 @@
     "close": {
       "message": "Pakeitimai, laukiantys sinchronizavimo su Immich: {{number}}. Jie liks šiame kompiuteryje ir bus išsiųsti, kai kitą kartą paleisite RapidRoom ir Immich bus pasiekiamas."
     }
+  },
+  "copyPicture": {
+    "working": "Kopijuojamas vaizdas…",
+    "done": "Vaizdas nukopijuotas",
+    "failed": "Nepavyko nukopijuoti vaizdo: {{error}}",
+    "notActive": "RapidRoom nebuvo aktyvus langas, todėl paveikslo iškarpinėje gali nebūti. Nukopijuokite jį dar kartą ir likite čia, kol bus baigta."
   }
 }

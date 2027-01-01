@@ -5,6 +5,7 @@ use serde_json::{Map, Value, json};
 
 use crate::adjustments::lens_correction::{LENS_NO_ZOOM_OUT_KEY, corrects_distortion};
 use crate::ai::jobs::SUBJECT_BOX_KEYS;
+use crate::ai::rapidroom_object_commands::STROKES_KEY;
 use crate::app::state::{AppState, LoadedImage};
 use crate::render::geometry::{
     GeometryParams, WarpModel, get_geometry_params_from_json, is_geometry_identity,
@@ -88,10 +89,15 @@ fn frozen(source: &Value, no_zoom_out: bool) -> Value {
         .filter(|guided| guided["enabled"].as_bool() == Some(true));
     out.insert(
         "guidedPerspective".into(),
-        guided.map_or(
-            Value::Null,
-            |guided| json!({ "enabled": true, "lines": guided["lines"].clone() }),
-        ),
+        guided.map_or(Value::Null, |guided| {
+            let mut kept = json!({ "enabled": true, "lines": guided["lines"].clone() });
+            let strength = guided["strength"].as_f64();
+            // Only below 100 %, so the anchors of older edits stay byte for byte.
+            if strength.is_some_and(|percent| percent < 100.0) {
+                kept["strength"] = json!(strength);
+            }
+            kept
+        }),
     );
     let mut out = Value::Object(out);
     if corrects_distortion(&out) {
@@ -256,7 +262,11 @@ fn scale_value(params: &mut Map<String, Value>, key: &str, factor: f64) {
 }
 
 fn move_lines(params: &mut Map<String, Value>, map: &Reanchor) {
-    let Some(lines) = params.get_mut("lines").and_then(Value::as_array_mut) else {
+    move_strokes(params, "lines", map);
+}
+
+fn move_strokes(params: &mut Map<String, Value>, key: &str, map: &Reanchor) {
+    let Some(lines) = params.get_mut(key).and_then(Value::as_array_mut) else {
         return;
     };
     for line in lines.iter_mut().filter_map(Value::as_object_mut) {
@@ -441,6 +451,9 @@ fn move_parameters(kind: &str, params: &mut Map<String, Value>, map: &Reanchor) 
         "linear" => move_linear(params, map),
         "pen" => move_pen(params, map),
         "polygon" => rapidroom_anchor::move_polygon(params, map),
+        "color" | "luminance" if params.get("rangeVersion").is_some_and(|v| !v.is_null()) => {
+            rapidroom_anchor::move_samples(params, map);
+        }
         "color" | "luminance" if params.get("reference").is_some_and(|r| !r.is_null()) => {
             move_point(params, ("targetX", "targetY"), |p| map.point(p))
         }
@@ -558,6 +571,7 @@ impl<'a> Resolver<'a> {
                     );
                 }
                 move_box(params, &map);
+                move_strokes(params, STROKES_KEY, &map);
             }
             false => move_parameters(&kind, params, &map),
         }
@@ -734,6 +748,7 @@ pub fn anchored_boxes(
 
 #[path = "rapidroom_anchor.rs"]
 mod rapidroom_anchor;
+pub use rapidroom_anchor::Places;
 
 #[cfg(test)]
 #[path = "rapidroom_anchor_tests.rs"]

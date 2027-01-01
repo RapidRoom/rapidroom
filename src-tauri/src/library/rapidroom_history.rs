@@ -17,7 +17,9 @@ use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
 use crate::library::sidecars::parse_virtual_path;
 use crate::metadata::sidecar::{ImageMetadata, load_sidecar_unlocked, lock_sidecar};
 
-const TARGET_BYTES: usize = 2 * 1024 * 1024;
+const TARGET_BYTES: usize = 4 * 1024 * 1024;
+/// A larger step holds a mask picture. Dropping smaller ones would not shorten the file much.
+const SMALL_STEP_BYTES: usize = 64 * 1024;
 const MAX_BYTES: usize = 16 * 1024 * 1024;
 const MAX_STEPS: usize = 50;
 const MAX_SNAPSHOTS: usize = 20;
@@ -149,6 +151,27 @@ fn next_removable_step(steps: &[HistoryStep], current: Uuid) -> Option<usize> {
         .position(|step| step.actor == Actor::Imported && step.id != current)
         .or_else(|| (1..steps.len()).find(|&index| steps[index].id != current))
         .or_else(|| steps.iter().position(|step| step.id != current))
+}
+
+/// The step to drop from a file of `total` bytes, `None` once it is short enough. Only steps with
+/// a mask picture make a file long, so slider steps stay unless the file could not be read again.
+fn next_step_over_size(
+    steps: &[HistoryStep],
+    sizes: &[usize],
+    current: Uuid,
+    total: usize,
+) -> Option<usize> {
+    if total <= TARGET_BYTES {
+        return None;
+    }
+    (1..steps.len())
+        .chain(0..1)
+        .find(|&index| steps[index].id != current && sizes[index] > SMALL_STEP_BYTES)
+        .or_else(|| {
+            (total > MAX_BYTES)
+                .then(|| next_removable_step(steps, current))
+                .flatten()
+        })
 }
 
 /// `photo.ARW.rrdata` → `photo.ARW.rrhistory`; `photo.ARW.a1b2c3.rrdata` → `photo.ARW.a1b2c3.rrhistory`.
@@ -290,13 +313,10 @@ impl HistoryDocument {
         &self.steps[self.current_index()]
     }
 
-    /// Drop imported rows first, then the oldest editable rows (keeping the initial row while
-    /// possible), never the current step or a named snapshot. Above 16 MiB nothing is written.
+    /// Above 50 steps, drop imported rows first, then the oldest editable rows (keeping the initial
+    /// row while possible). Above the size target, drop the oldest rows with a mask picture. The
+    /// current step and named snapshots always stay. Above 16 MiB nothing is written.
     fn compact(&mut self) -> Result<Vec<u8>, String> {
-        self.compact_with_pass_count().map(|(bytes, _)| bytes)
-    }
-
-    fn compact_with_pass_count(&mut self) -> Result<(Vec<u8>, usize), String> {
         self.validate(false)?;
         let current = self.current_step_id;
 
@@ -333,12 +353,9 @@ impl HistoryDocument {
         while self.steps.len() > 1 {
             let digit_delta = decimal_digits(self.compacted_steps) - initial_compacted_digits;
             // Non-empty `"steps": [\n...\n  ]` adds 4 bytes over `"steps": []`, plus `,\n` between steps.
-            let estimated =
+            let total =
                 shell_bytes + digit_delta + 4 + total_steps_bytes + 2 * (self.steps.len() - 1);
-            if estimated <= TARGET_BYTES {
-                break;
-            }
-            let Some(index) = next_removable_step(&self.steps, current) else {
+            let Some(index) = next_step_over_size(&self.steps, &step_sizes, current, total) else {
                 break;
             };
             self.steps.remove(index);
@@ -346,24 +363,11 @@ impl HistoryDocument {
             self.compacted_steps = self.compacted_steps.saturating_add(1);
         }
 
-        let mut passes = 0usize;
-        loop {
-            passes += 1;
-            let bytes = serde_json::to_vec_pretty(self).map_err(|error| error.to_string())?;
-            if self.steps.len() <= MAX_STEPS && bytes.len() <= TARGET_BYTES {
-                return Ok((bytes, passes));
-            }
-            let Some(index) = next_removable_step(&self.steps, current) else {
-                if bytes.len() > MAX_BYTES {
-                    return Err(
-                        "History exceeds 16 MiB; edits saved, previous history retained".into(),
-                    );
-                }
-                return Ok((bytes, passes));
-            };
-            self.steps.remove(index);
-            self.compacted_steps = self.compacted_steps.saturating_add(1);
+        let bytes = serde_json::to_vec_pretty(self).map_err(|error| error.to_string())?;
+        if bytes.len() > MAX_BYTES {
+            return Err("History exceeds 16 MiB; edits saved, previous history retained".into());
         }
+        Ok(bytes)
     }
 }
 
@@ -1204,12 +1208,12 @@ mod reference_checks {
         let required = history.steps.last().unwrap().adjustments.clone();
         let bytes = history.compact().unwrap();
         assert!(bytes.len() > TARGET_BYTES && bytes.len() < MAX_BYTES);
-        assert_eq!(history.steps.len(), 1);
+        assert_eq!(history.steps.len(), 50);
         assert_eq!(history.current().adjustments, required);
         assert_eq!(history.snapshots[0].adjustments, snapshot);
         let previous = fs::read(history_path(&path)).unwrap();
-        history.steps[0].adjustments["fogDepthMap"] = json!("a".repeat(MAX_BYTES));
-        let requested = history.steps[0].adjustments.clone();
+        history.steps.last_mut().unwrap().adjustments["fogDepthMap"] = json!("a".repeat(MAX_BYTES));
+        let requested = history.current().adjustments.clone();
         assert!(
             write_history_locked(
                 &path,
@@ -1220,6 +1224,45 @@ mod reference_checks {
             .is_err()
         );
         assert_eq!(fs::read(history_path(&path)).unwrap(), previous);
+    }
+
+    #[test]
+    fn steps_with_a_mask_picture_make_room_and_slider_steps_stay() {
+        let step = |index: usize, mask: usize| {
+            let mut adjustments = json!({ "exposure": index });
+            if mask > 0 {
+                adjustments["masks"] = json!([{ "maskDataBase64": "a".repeat(mask) }]);
+            }
+            HistoryStep {
+                id: Uuid::new_v4(),
+                label: format!("Step {index}"),
+                actor: Actor::User,
+                timestamp: Some(1),
+                changed_keys: vec![],
+                adjustments,
+                display: None,
+                source: None,
+            }
+        };
+        // Sliders, an object mask, then strokes on it: every one of those holds the whole mask.
+        let mut steps: Vec<_> = (0..6).map(|index| step(index, 0)).collect();
+        steps.extend((6..20).map(|index| step(index, 800_000)));
+        let last = steps.len() - 1;
+        let mut history = HistoryDocument {
+            version: 1,
+            current_step_id: steps[last].id,
+            compacted_steps: 0,
+            steps,
+            snapshots: vec![],
+        };
+        assert!(history.compact().unwrap().len() <= TARGET_BYTES);
+        let kept: Vec<_> = history
+            .steps
+            .iter()
+            .map(|step| step.adjustments["exposure"].as_u64().unwrap())
+            .collect();
+        assert_eq!(kept, [0, 1, 2, 3, 4, 5, 15, 16, 17, 18, 19]);
+        assert_eq!(history.compacted_steps, 9);
     }
 
     /// Reference check + before/after benchmark for linear compaction (#574):
@@ -1235,10 +1278,17 @@ mod reference_checks {
                 passes += 1;
                 let bytes = serde_json::to_vec_pretty(doc).unwrap();
                 total_bytes_serialized += bytes.len();
-                if doc.steps.len() <= MAX_STEPS && bytes.len() <= TARGET_BYTES {
-                    return (bytes, passes, total_bytes_serialized);
-                }
-                let Some(index) = next_removable_step(&doc.steps, doc.current_step_id) else {
+                let index = if doc.steps.len() > MAX_STEPS {
+                    next_removable_step(&doc.steps, doc.current_step_id)
+                } else {
+                    let sizes: Vec<_> = doc
+                        .steps
+                        .iter()
+                        .map(|step| measure_pretty(step).unwrap().0)
+                        .collect();
+                    next_step_over_size(&doc.steps, &sizes, doc.current_step_id, bytes.len())
+                };
+                let Some(index) = index else {
                     return (bytes, passes, total_bytes_serialized);
                 };
                 doc.steps.remove(index);
@@ -1271,54 +1321,44 @@ mod reference_checks {
             }
         }
 
-        let assert_byte_identical = |label: &str,
-                                     original: HistoryDocument|
-         -> (
-            usize,
-            usize,
-            usize,
-            std::time::Duration,
-            std::time::Duration,
-        ) {
-            let mut before_doc = original.clone();
-            let before_start = std::time::Instant::now();
-            let (before_bytes, before_passes, before_serialized_bytes) =
-                quadratic_compact_baseline(&mut before_doc);
-            let before_elapsed = before_start.elapsed();
+        let assert_byte_identical =
+            |label: &str,
+             original: HistoryDocument|
+             -> (usize, usize, std::time::Duration, std::time::Duration) {
+                let mut before_doc = original.clone();
+                let before_start = std::time::Instant::now();
+                let (before_bytes, before_passes, before_serialized_bytes) =
+                    quadratic_compact_baseline(&mut before_doc);
+                let before_elapsed = before_start.elapsed();
 
-            let mut after_doc = original;
-            let after_start = std::time::Instant::now();
-            let (after_bytes, after_passes) = after_doc.compact_with_pass_count().unwrap();
-            let after_elapsed = after_start.elapsed();
+                let mut after_doc = original;
+                let after_start = std::time::Instant::now();
+                let after_bytes = after_doc.compact().unwrap();
+                let after_elapsed = after_start.elapsed();
 
-            assert_eq!(after_bytes, before_bytes, "{label}: output bytes diverged");
-            assert_eq!(
-                after_doc.compacted_steps, before_doc.compacted_steps,
-                "{label}: compacted_steps diverged"
-            );
-            assert_eq!(
-                after_doc.steps.iter().map(|s| s.id).collect::<Vec<_>>(),
-                before_doc.steps.iter().map(|s| s.id).collect::<Vec<_>>(),
-                "{label}: surviving step IDs diverged"
-            );
-            assert_eq!(
-                after_passes, 1,
-                "{label}: expected exactly 1 full-doc serialization pass"
-            );
+                assert_eq!(after_bytes, before_bytes, "{label}: output bytes diverged");
+                assert_eq!(
+                    after_doc.compacted_steps, before_doc.compacted_steps,
+                    "{label}: compacted_steps diverged"
+                );
+                assert_eq!(
+                    after_doc.steps.iter().map(|s| s.id).collect::<Vec<_>>(),
+                    before_doc.steps.iter().map(|s| s.id).collect::<Vec<_>>(),
+                    "{label}: surviving step IDs diverged"
+                );
 
-            // Output remains a strict version-1 HistoryDocument readable by older versions.
-            let decoded: HistoryDocument = serde_json::from_slice(&after_bytes).unwrap();
-            assert_eq!(decoded.version, 1, "{label}");
-            assert_eq!(decoded.steps.len(), after_doc.steps.len(), "{label}");
-            assert_eq!(decoded.snapshots, after_doc.snapshots, "{label}");
-            (
-                before_passes,
-                after_passes,
-                before_serialized_bytes,
-                before_elapsed,
-                after_elapsed,
-            )
-        };
+                // Output remains a strict version-1 HistoryDocument readable by older versions.
+                let decoded: HistoryDocument = serde_json::from_slice(&after_bytes).unwrap();
+                assert_eq!(decoded.version, 1, "{label}");
+                assert_eq!(decoded.steps.len(), after_doc.steps.len(), "{label}");
+                assert_eq!(decoded.snapshots, after_doc.snapshots, "{label}");
+                (
+                    before_passes,
+                    before_serialized_bytes,
+                    before_elapsed,
+                    after_elapsed,
+                )
+            };
 
         // 1. 50 masked steps (300 KiB each, ~15 MiB total) — main benchmark case.
         let mask_300k = "A".repeat(300 * 1024);
@@ -1338,19 +1378,18 @@ mod reference_checks {
             steps: masked_steps,
             snapshots: vec![],
         };
-        let (before_passes, after_passes, before_serialized, before_elapsed, after_elapsed) =
+        let (before_passes, before_serialized, before_elapsed, after_elapsed) =
             assert_byte_identical("50x300KiB masked steps", masked_doc);
         assert!(
-            before_passes >= 40,
-            "expected >=40 quadratic passes, got {before_passes}"
+            before_passes >= 35,
+            "expected >=35 quadratic passes, got {before_passes}"
         );
-        assert!(before_serialized > TARGET_BYTES * 100);
+        assert!(before_serialized > TARGET_BYTES * 50);
         eprintln!(
-            "compact benchmark (50 x 300 KiB steps): before={} passes ({:.1} MiB serialized, {:?}), after={} pass ({:?})",
+            "compact benchmark (50 x 300 KiB steps): before={} passes ({:.1} MiB serialized, {:?}), after={:?}",
             before_passes,
             before_serialized as f64 / (1024.0 * 1024.0),
             before_elapsed,
-            after_passes,
             after_elapsed,
         );
 

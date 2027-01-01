@@ -1,0 +1,13 @@
+{
+  "id": "range-mask-lens-sliders-1159",
+  "title": "Vignetting and colour fringe sliders stay quick with a new colour or luminance mask",
+  "category": "performance",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Only for the new masks of 2.10 (#1127): the lens correction is worked out on the mask's small grid instead of the whole photo. The editor and the export give the same mask."
+}

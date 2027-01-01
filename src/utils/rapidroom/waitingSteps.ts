@@ -19,6 +19,9 @@ const isOverdue = () => Date.now() - startedAt > MAX_WAIT_MS;
 
 export const isStepRunning = () => isRunning && !isOverdue();
 
+/** Whether an undo or redo was pressed that waits for the running step. False once that takes too long. */
+export const isPressWaiting = () => isStepRunning() && waiting.length > 0;
+
 export const waitForStep = (press: () => void) => {
   if (!isRunning) return false;
   if (!isOverdue() && waiting.length < MAX_WAITING) waiting.push(press);
