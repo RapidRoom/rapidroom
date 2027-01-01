@@ -1,0 +1,14 @@
+{
+  "id": "denoise-no-glow-around-lamps",
+  "title": "AI denoise (Best and Fast) no longer puts a pink glow around lamps and other blown-out spots",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "rapidroom_only": true,
+  "notes": "The model knows only values from 0 to 1. The whole-image colour restore put the rest (camera white is about 1.8, 0.6, 1.7 in Rec2020 without white balance) back through a blur of 62 pixels, so red and blue light from lamps spread over the dark pixels around them, and the lamps themselves lost it. The part above 1 and clearly below 0 (strong colours) is now measured on a 5x5 mean of similar neighbours, goes back where it was, and stays out of the blur. Means are kept as before (#660). New Best and Fast copies change near such lights; copies already made stay as they are. Caches use a new pipeline identity (v4). Okeinla, BM3D and NIND do not change. Default renders bypass this path."
+}

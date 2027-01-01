@@ -30,7 +30,7 @@ const TREE_MODELS_ON_GPU: bool = false;
 const TREE_GPU_PRECISION: &str = "FP16";
 const TILE: usize = 256;
 const OVERLAP: usize = 64;
-pub(crate) const PIPELINE: &str = "rawforge-bayer-malvar-f16-cpu-colour-cosine-v3";
+pub(crate) const PIPELINE: &str = "rawforge-bayer-malvar-f16-cpu-colour-cosine-v4";
 const CACHE_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
 
 pub struct Model {
@@ -1146,10 +1146,19 @@ mod tests {
     /// Mean of each CFA colour (R, G, B) of the active area, normalised by black/white. The
     /// 64-pixel border is skipped: the whole-image low-pass reaches 62 pixels past an edge.
     fn channel_means(raw: &RawImage, a: Area) -> [f64; 3] {
+        channel_means_where(raw, a, |x, y| {
+            (64..a.w - 64).contains(&x) && (64..a.h - 64).contains(&y)
+        })
+    }
+    fn channel_means_where(
+        raw: &RawImage,
+        a: Area,
+        wanted: impl Fn(usize, usize) -> bool,
+    ) -> [f64; 3] {
         let data = raw.data.as_f32();
         let (mut sum, mut count) = ([0f64; 3], [0f64; 3]);
-        for y in 64..a.h - 64 {
-            for x in 64..a.w - 64 {
+        for y in 0..a.h {
+            for x in (0..a.w).filter(|x| wanted(*x, y)) {
                 let c = match (y % 2, x % 2) {
                     (0, 0) => 0,
                     (1, 1) => 2,
@@ -1164,10 +1173,12 @@ mod tests {
         [sum[0] / count[0], sum[1] / count[1], sum[2] / count[2]]
     }
     /// Run the pipeline around the model on a synthetic Bayer frame, with a 5x5 box blur standing
-    /// in for the model. Channel means must survive: a denoiser only removes zero-mean noise, and
-    /// the restored low frequencies must come from the unclamped source, not from the model's
-    /// [0, 1] input.
-    fn identity_denoise_means(signal: [f64; 3], noise: f64) -> ([f64; 3], [f64; 3]) {
+    /// in for the model. `scene` gives the camera's R, G, B at a pixel; 1 is white, where the
+    /// sensor ends. Returns the frame before and after.
+    fn denoise_scene(
+        scene: impl Fn(usize, usize) -> [f64; 3],
+        noise: f64,
+    ) -> (RawImage, RawImage, Area) {
         // Rec2020 from a camera whose red is strong and blue weak (the matrix has no white balance).
         let matrix = Matrix3::from_row_slice(&[
             1.861, 0.036, -0.115, -0.125, 1.488, -0.762, -0.031, -0.42, 2.127,
@@ -1192,11 +1203,11 @@ mod tests {
                 };
                 let b = black(&raw, a.y + y, a.x + x);
                 data[(a.y + y) * raw.width + a.x + x] =
-                    b + ((signal[c] + n) * (4100. - b as f64)) as f32;
+                    b + ((scene(x, y)[c] + n).min(1.) * (4100. - b as f64)) as f32;
             }
         }
         raw.data = RawImageData::Float(data);
-        let before = channel_means(&raw, a);
+        let before = raw.clone();
         let job = DenoiseJob::testing();
         let mosaic = normalized_mosaic(&raw, a, &matrix, &job).unwrap();
         let rgb = model_input(&malvar(&mosaic, a.w, a.h, &job).unwrap());
@@ -1217,7 +1228,53 @@ mod tests {
             }
         }
         restore_sensor(&mut raw, a, &matrix, blurred, &job).unwrap();
-        (before, channel_means(&raw, a))
+        (before, raw, a)
+    }
+    /// Channel means must survive: a denoiser only removes zero-mean noise, and the restored low
+    /// frequencies must come from the unclamped source, not from the model's [0, 1] input.
+    fn identity_denoise_means(signal: [f64; 3], noise: f64) -> ([f64; 3], [f64; 3]) {
+        let (before, after, a) = denoise_scene(|_, _| signal, noise);
+        (channel_means(&before, a), channel_means(&after, a))
+    }
+    /// A round light of 24 pixels radius on a dark, warm field (#1204). Compares the means of the
+    /// light and of the ring 8 to 60 pixels outside it with the original.
+    fn a_light_stays_in_its_place(light: [f64; 3]) {
+        const RADIUS: f64 = 24.;
+        let field = [0.012, 0.014, 0.004];
+        let distance = |x: usize, y: usize| (x as f64 - 128.).hypot(y as f64 - 128.);
+        let (before, after, a) = denoise_scene(
+            |x, y| {
+                let share = 1. / (1. + (distance(x, y) - RADIUS).exp());
+                std::array::from_fn(|c| field[c] + (light[c] - field[c]) * share)
+            },
+            0.004,
+        );
+        let means = |raw: &RawImage, from: f64, to: f64| {
+            channel_means_where(raw, a, |x, y| (from..to).contains(&distance(x, y)))
+        };
+        for (place, from, to, allowed) in [
+            ("ring", RADIUS + 8., RADIUS + 60., 0.0015),
+            ("light", 0., RADIUS - 4., 0.015),
+        ] {
+            let (was, is) = (means(&before, from, to), means(&after, from, to));
+            for c in 0..3 {
+                assert!(
+                    (is[c] - was[c]).abs() < allowed,
+                    "{place}, channel {c}: {was:?} -> {is:?}"
+                );
+            }
+        }
+    }
+    #[test]
+    fn a_blown_out_lamp_gets_no_glow_and_stays_blown_out() {
+        // All three channels full is 1.78, 0.60, 1.68 in Rec2020. Before the fix the ring read
+        // twice as red as the field, and the lamp lost a quarter of its red and a fifth of its blue.
+        a_light_stays_in_its_place([1., 1., 1.]);
+    }
+    #[test]
+    fn a_saturated_light_gets_no_glow_and_keeps_its_colour() {
+        // Blue is 2.0 and green -0.39 in Rec2020: outside the model's range on both sides.
+        a_light_stays_in_its_place([0.02, 0.25, 1.]);
     }
     #[test]
     fn noisy_deep_shadows_keep_their_channel_balance() {

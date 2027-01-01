@@ -70,6 +70,10 @@ fn ramp(offset: usize, width: usize) -> f32 {
 
 /// Restore the original low frequencies once, after stitching all model tiles.
 /// Both images are planar RGB in the same linear or encoded domain; no clipping.
+///
+/// The model knows only [0, 1]. Light outside it (lamps, saturated colours) goes back where it was
+/// and stays out of the low frequencies, or it would glow over the dark pixels around it (#1204).
+/// Whatever `beyond_range` returns, the means of the reference are kept.
 pub(crate) fn restore_colour(
     result: &mut [f32],
     reference: &[f32],
@@ -84,6 +88,8 @@ pub(crate) fn restore_colour(
     let mut model_low = vec![0.0; plane];
     let mut source_low = vec![0.0; plane];
     let mut scratch = vec![0.0; plane];
+    let mut beyond = vec![0.0; plane];
+    let mut inside = vec![0.0; plane];
     for channel in 0..3 {
         check()?;
         let range = channel * plane..(channel + 1) * plane;
@@ -95,20 +101,64 @@ pub(crate) fn restore_colour(
             height,
             &check,
         )?;
+        let source = &reference[range.clone()];
+        beyond_range(&mut beyond, source, width, height);
+        check()?;
+        for ((inside, original), beyond) in inside.iter_mut().zip(source).zip(&beyond) {
+            *inside = original - beyond;
+        }
         low_frequency(
             &mut source_low,
-            &reference[range.clone()],
+            &inside,
             &mut scratch,
             width,
             height,
             &check,
         )?;
-        for ((pixel, original), model) in result[range].iter_mut().zip(&source_low).zip(&model_low)
+        for (((pixel, original), model), beyond) in result[range]
+            .iter_mut()
+            .zip(&source_low)
+            .zip(&model_low)
+            .zip(&beyond)
         {
-            *pixel += original - model;
+            *pixel += original - model + beyond;
         }
     }
     check()
+}
+
+/// Neighbours within this distance in value are averaged, so lamps keep their edge, not their noise.
+const SAME_LIGHT: f32 = 0.25;
+/// Below black, only values under this are colour; the rest is noise and is left to the low
+/// frequencies, which keep deep shadows right (#660).
+const BELOW_BLACK: f32 = -0.02;
+
+/// The part of each pixel above 1 or clearly below 0, measured on a 5x5 mean of similar neighbours.
+fn beyond_range(dst: &mut [f32], source: &[f32], width: usize, height: usize) {
+    use rayon::prelude::*;
+    dst.par_chunks_mut(width).enumerate().for_each(|(y, line)| {
+        let rows = y.saturating_sub(2)..(y + 3).min(height);
+        for (x, out) in line.iter_mut().enumerate() {
+            let here = source[y * width + x];
+            // The mean is less than `SAME_LIGHT` away from the pixel itself.
+            if here >= BELOW_BLACK + SAME_LIGHT && here <= 1.0 - SAME_LIGHT {
+                *out = 0.0;
+                continue;
+            }
+            let columns = x.saturating_sub(2)..(x + 3).min(width);
+            let (mut sum, mut count) = (0.0, 0.0);
+            for row in rows.clone() {
+                for value in &source[row * width..(row + 1) * width][columns.clone()] {
+                    if (value - here).abs() < SAME_LIGHT {
+                        sum += value;
+                        count += 1.0;
+                    }
+                }
+            }
+            let mean: f32 = sum / count;
+            *out = (mean - 1.0).max(0.0) + (mean - BELOW_BLACK).min(0.0);
+        }
+    });
 }
 
 fn low_frequency(
