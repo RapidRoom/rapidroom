@@ -27,6 +27,7 @@ const pending: MetadataWrite[] = [];
 let failures = 0;
 /** How many ratings, flags, labels and keywords could not be saved: the close question asks when it grows (#1195). */
 export const libraryWriteFailures = () => failures;
+export const noteLibraryWriteFailure = () => void failures++;
 const SAVED_LIMIT = 1000;
 const saved: Array<WrittenValues & { at: number; askedAt?: number }> = [];
 const savedCallbacks: Array<() => void> = [];
@@ -59,34 +60,33 @@ export const noteLibraryMetadataSaved = ({ paths, values, askedAt }: WrittenValu
   saved.splice(0, saved.length - SAVED_LIMIT);
 };
 
-/** For actions that rename, move, copy or delete photos: the ratings and flags already asked for are saved first. */
-export const libraryMetadataWritesSaved = () =>
+/** A save that hangs on a share must not swallow the action that waits for it without a word. */
+const inTime = (saved: Promise<unknown>) =>
   new Promise<void>((resolve, reject) => {
-    // A save that hangs on a share must not swallow the action without a word.
     const timer = setTimeout(() => reject(new Error('Saving ratings and keywords is taking too long')), SAVE_WAIT_MS);
-    afterPendingLibraryMetadataWrites(() => {
+    void saved.then(() => {
       clearTimeout(timer);
       resolve();
     });
   });
 
+/** For actions that rename, move, copy or delete photos: the ratings and flags already asked for are saved first. */
+export const libraryMetadataWritesSaved = () => inTime(new Promise<void>(afterPendingLibraryMetadataWrites));
+
 const keywordWrites = new Set<Promise<unknown>>();
 export const trackKeywordWrite = <T>(write: Promise<T>): Promise<T> => {
-  const ended = write.then(
-    // The photos that could not be saved while others were (#1194).
-    (unsaved) => void (Array.isArray(unsaved) && unsaved.length > 0 && failures++),
-    () => void failures++,
-  );
+  const ended = write.then(() => {}, noteLibraryWriteFailure);
   keywordWrites.add(ended);
   void ended.then(() => keywordWrites.delete(ended));
   return write;
 };
 /** A write that fails has its own message. */
 export const keywordsWritten = () => Promise.all(keywordWrites);
+export const keywordsWrittenInTime = () => inTime(keywordsWritten());
 
 /** Takes the values back from the photos that could not be saved, below the writes that still wait. */
 function keepSaved(write: MetadataWrite, unsaved: UnsavedPhoto[]) {
-  failures++;
+  noteLibraryWriteFailure();
   const all = write.paths;
   for (const item of [...pending].reverse()) item.undo();
   write.paths = withoutUnsaved(write.paths, unsaved);
@@ -107,7 +107,7 @@ async function savePending() {
       noteLibraryMetadataSaved(write);
       if (write.onSaved) savedCallbacks.push(write.onSaved);
     } catch (error) {
-      failures++;
+      noteLibraryWriteFailure();
       for (const item of [...pending].reverse()) item.undo();
       pending.shift();
       for (const item of pending) item.undo = item.apply(item.paths);

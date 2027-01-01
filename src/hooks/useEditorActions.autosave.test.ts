@@ -515,8 +515,6 @@ describe('flushing pending editor drafts on navigation and window close', () => 
       await expect(editorCloseGuard(cancel)).resolves.toBe(true);
       expect(cancel).toHaveBeenCalledTimes(1);
     }
-    void trackKeywordWrite(Promise.resolve([{ path: '/b.NEF', reason: 'disk full' }]));
-    await expect(editorCloseGuard(cancel)).resolves.toBe(false);
     // Saved for some photos only (#1194).
     const partly = pendingWrite();
     enqueueLibraryMetadataWrite({

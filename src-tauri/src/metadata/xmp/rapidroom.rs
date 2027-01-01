@@ -151,11 +151,12 @@ pub(super) fn state_without_catalog(path: &Path) -> Option<index::XmpState> {
     })
 }
 
-/// What the `.xmp` of a photo says right now, also before a listing has read it.
-pub(crate) fn meta_in_xmp(source: &Path) -> Meta {
+/// What the `.xmp` of a photo says right now, also before a listing has read it. `listing_age`: how
+/// old the listing that finds the `.xmp` may be.
+pub(crate) fn meta_in_xmp(source: &Path, listing_age: Duration) -> Meta {
     let mut meta = Meta::default();
     let targets = super::updates_xmp()
-        .then(|| super::targets(source, std::time::Duration::ZERO))
+        .then(|| super::targets(source, listing_age))
         .flatten();
     for path in targets.iter().flat_map(|targets| &targets.existing) {
         if let Ok(content) = xmp_dom::read(path)

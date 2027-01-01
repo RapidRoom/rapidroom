@@ -2,8 +2,9 @@
 //! never one that was there before, was added later or was changed since by somebody else.
 //!
 //! RapidRoom's own files (`.rrdata`, `.rrhistory`, `.rrexif`) go with the copy, unless the photo got
-//! other edits, or another rating, flag, label, keyword or text since (#1195). Its `.xmp` goes only if nobody but RapidRoom wrote to it: `write_xmp` notes each
-//! of RapidRoom's writes.
+//! other edits, or another rating, flag, label, keyword, text, date or snapshot since (#1195), or its
+//! `.rrdata` can't be read: then nobody knows (#1193). Its `.xmp` goes only if nobody but RapidRoom
+//! wrote to it: `write_xmp` notes each of RapidRoom's writes.
 
 use crate::catalog::index::{note_paths_deleted, roots::unavailable_root};
 use crate::library::albums::sync_album_path_changes;
@@ -17,15 +18,16 @@ use crate::library::rapidroom_file_ops::{
     find_files_owned_by_photo_in, list_files_in, trash_planned_files,
 };
 use crate::library::sidecars::{ensure_online, parse_sidecar_name};
-use crate::metadata::rapidroom_sidecar::keep_old_lens_scale;
-use crate::metadata::sidecar::{Meta, load_sidecar_unlocked};
-use crate::metadata::xmp::rapidroom::meta_in_xmp;
+use crate::metadata::history::Snapshot;
+use crate::metadata::rapidroom_sidecar::{keep_old_lens_scale, read_stored, read_stored_bytes};
+use crate::metadata::sidecar::Meta;
+use crate::metadata::xmp::{forget_dir, rapidroom::meta_in_xmp};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 use tauri::AppHandle;
 
 const OWN_EXTENSIONS: [&str; 3] = ["rrdata", "rrhistory", "rrexif"];
@@ -38,20 +40,42 @@ struct Written {
     /// Differs too when a program changed the file and set the file time back.
     touched: Option<(i64, i64)>,
     hash: Option<blake3::Hash>,
-    /// Of an `.rrdata`.
+    /// `None` when the file could not be read.
+    users: Option<Users>,
+}
+
+/// What an `.rrdata` holds of the user's. Of a photo, what its `.xmp` says: its first `.rrdata`
+/// starts with that.
+#[derive(Clone, Default, PartialEq)]
+struct Users {
     edits: Option<blake3::Hash>,
-    /// Of an `.rrdata`, or what the `.xmp` of a photo says: its first `.rrdata` starts with that.
     values: Meta,
+    photo_date: Option<String>,
+    snapshots: Vec<Snapshot>,
 }
 
 impl Written {
-    fn now(path: &Path, hash: Option<blake3::Hash>) -> Self {
+    /// `listing_age`: how old the listing that finds the photo's `.xmp` may be.
+    fn now(path: &Path, hash: Option<blake3::Hash>, listing_age: Duration) -> Self {
+        let users = if is_rrdata(path) {
+            users_in(path).ok()
+        } else {
+            Some(Users {
+                values: values_in_xmp(path, listing_age),
+                ..Default::default()
+            })
+        };
+        // A damaged file can still be told from another one.
+        let is_unknown = users.is_none() && hash.is_none();
         Self {
             stamp: stamp(path),
             touched: touched(path),
-            hash,
-            edits: edits(path),
-            values: values(path),
+            hash: if is_unknown {
+                transfer::hash_file(path).ok()
+            } else {
+                hash
+            },
+            users,
         }
     }
 }
@@ -87,22 +111,38 @@ fn touched(_: &Path) -> Option<(i64, i64)> {
     None
 }
 
-/// The edits in an `.rrdata`; `None` without any, and for other files.
-fn edits(path: &Path) -> Option<blake3::Hash> {
-    if path.extension()? != "rrdata" {
-        return None;
-    }
-    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+fn is_rrdata(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension == "rrdata")
+}
+
+fn edits(mut saved: serde_json::Value) -> Option<blake3::Hash> {
     keep_old_lens_scale(&mut saved);
     let adjustments = saved.get("adjustments")?;
     let is_blank = adjustments.is_null() || adjustments.as_object().is_some_and(|a| a.is_empty());
     (!is_blank).then(|| blake3::hash(adjustments.to_string().as_bytes()))
 }
 
+/// An error when the `.rrdata` can't be read or is damaged.
+fn users_in(rrdata: &Path) -> std::io::Result<Users> {
+    let (Some(bytes), Some((metadata, _))) = (read_stored_bytes(rrdata)?, read_stored(rrdata)?)
+    else {
+        return Ok(Users::default());
+    };
+    Ok(Users {
+        edits: edits(serde_json::from_slice(&bytes)?),
+        values: users_own(metadata.meta),
+        photo_date: metadata.capture_time_override,
+        snapshots: metadata.snapshots,
+    })
+}
+
 /// What the user gave the photo, without what the app notes by itself.
 fn users_own(mut meta: Meta) -> Meta {
     let from_ai = std::mem::take(&mut meta.from_ai);
     meta.keywords.retain(|keyword| !from_ai.contains(keyword));
+    // A keyword that was taken out and put back is the last one.
+    meta.keywords.sort();
     Meta {
         rating_is_explicit: false,
         flag_is_explicit: false,
@@ -111,33 +151,37 @@ fn users_own(mut meta: Meta) -> Meta {
     }
 }
 
-fn values(path: &Path) -> Meta {
-    if path
-        .extension()
-        .is_some_and(|extension| extension == "rrdata")
-    {
-        return users_own(load_sidecar_unlocked(path).meta);
-    }
+fn values_in_xmp(path: &Path, listing_age: Duration) -> Meta {
     if has_own_extension(path) || !crate::decode::formats::is_supported_image_file(path) {
         return Meta::default();
     }
-    users_own(meta_in_xmp(path))
+    users_own(meta_in_xmp(path, listing_age))
 }
 
-/// Whether a file that RapidRoom saved since the copy holds nothing of the user's.
-fn is_without_changes(file: &Path, copied: &Copied) -> bool {
-    if edits(file).is_some() {
-        return false;
+/// Whether `rrdata` holds nothing that the user gave the photo since the copy.
+fn is_without_changes(rrdata: &Path, copied: &Copied) -> bool {
+    if !is_rrdata(rrdata) {
+        return true;
     }
-    let now = values(file);
-    let source = file
+    let Ok(now) = users_in(rrdata) else {
+        return false;
+    };
+    let source = rrdata
         .file_name()
         .and_then(|name| parse_sidecar_name(name.to_str()?))
-        .map(|(source, _)| file.with_file_name(source));
-    now == Meta::default()
-        || source
-            .and_then(|source| copied.files.get(&source))
-            .is_some_and(|written| now == written.values)
+        .map(|(source, _)| rrdata.with_file_name(source));
+    let of_photo = source.and_then(|source| copied.files.get(&source)?.users.as_ref());
+    let Some(written) = copied.files.get(rrdata) else {
+        return now == Users::default() || of_photo.is_some_and(|photo| now == *photo);
+    };
+    // The app also takes the values of the `.xmp` into a `.rrdata` that does not have them yet.
+    written.users.as_ref().is_some_and(|written| {
+        let with_values_of = |photo: &Users| Users {
+            values: photo.values.clone(),
+            ..written.clone()
+        };
+        now == *written || of_photo.is_some_and(|photo| now == with_values_of(photo))
+    })
 }
 
 pub(crate) fn note_copy(photo: &Path, outcome: &TransferOutcome) {
@@ -149,7 +193,7 @@ pub(crate) fn note_copy(photo: &Path, outcome: &TransferOutcome) {
         .filter(|file| file.is_new())
         .map(|file| {
             let path = file.destination().to_path_buf();
-            let written = Written::now(&path, file.hash());
+            let written = Written::now(&path, file.hash(), Duration::ZERO);
             (path, written)
         })
         .collect();
@@ -171,9 +215,14 @@ pub(crate) fn note_copy(photo: &Path, outcome: &TransferOutcome) {
 }
 
 pub(crate) fn note_folder_copy(folder: &Path, created: &[(PathBuf, bool)]) {
+    // One listing for all photos of a folder, from after the copy.
+    for (path, _) in created.iter().filter(|(_, is_dir)| *is_dir) {
+        forget_dir(path);
+    }
+    let written = |path| Written::now(path, None, Duration::MAX);
     let files = created
         .iter()
-        .map(|(path, _)| (path.clone(), Written::now(path, None)))
+        .map(|(path, _)| (path.clone(), written(path)))
         .collect();
     copies().insert(
         folder.to_path_buf(),
@@ -206,7 +255,7 @@ pub(crate) fn write_xmp(source: &Path, xmp: &Path, bytes: &[u8]) -> std::io::Res
     let mut copies = copies();
     for path in ours {
         if let Some(copied) = copies.get_mut(&path) {
-            let written = Written::now(xmp, hash);
+            let written = Written::now(xmp, hash, Duration::ZERO);
             copied.files.insert(xmp.to_path_buf(), written);
         }
     }
@@ -218,9 +267,11 @@ fn has_own_extension(path: &Path) -> bool {
     OWN_EXTENSIONS.contains(&extension)
 }
 
-fn is_unchanged(path: &Path, written: &Written) -> bool {
+fn is_unchanged(path: &Path, written: &Written, copied: &Copied) -> bool {
     if has_own_extension(path) {
-        return edits(path) == written.edits && values(path) == written.values;
+        // Not by size and file time: a rating changes neither on a drive that counts in seconds.
+        let is_same = |hash| transfer::hash_file(path).is_ok_and(|now| now == hash);
+        return is_without_changes(path, copied) || written.hash.is_some_and(is_same);
     }
     is_as_copied(path, written)
 }
@@ -247,8 +298,9 @@ fn plan(paths: &[String]) -> (Vec<PathBuf>, HashSet<String>, Vec<String>) {
         }
         let since = copies.get(photo).and_then(|copied| {
             let mut files = copied.files.iter();
-            let since = files_since(photo, copied);
-            let is_copy = files.all(|(file, written)| is_gone(file) || is_unchanged(file, written))
+            let since = files_since(photo, copied)?;
+            let is_copy = files
+                .all(|(file, written)| is_gone(file) || is_unchanged(file, written, copied))
                 && since.iter().all(|file| is_without_changes(file, copied));
             is_copy.then_some(since)
         });
@@ -285,13 +337,14 @@ fn plan(paths: &[String]) -> (Vec<PathBuf>, HashSet<String>, Vec<String>) {
     (files.into_iter().collect(), requests, changed)
 }
 
-/// What RapidRoom saved for the photo since the copy.
-fn files_since(photo: &Path, copied: &Copied) -> Vec<PathBuf> {
-    let mut files = find_files_owned_by_photo(photo).unwrap_or_default();
+/// What RapidRoom saved for the photo since the copy. `None` when the folder can't be read.
+fn files_since(photo: &Path, copied: &Copied) -> Option<Vec<PathBuf>> {
+    fs::read_dir(photo.parent()?).ok()?;
+    let mut files = find_files_owned_by_photo(photo).ok()?;
     files.retain(|file| {
         has_own_extension(file) && !copied.found.contains(file) && !copied.files.contains_key(file)
     });
-    files
+    Some(files)
 }
 
 fn stem_of(path: &Path) -> Option<(PathBuf, String)> {
@@ -307,7 +360,7 @@ fn is_folder_untouched(folder: &Path) -> bool {
     };
     walkdir::WalkDir::new(folder).into_iter().all(|entry| {
         entry.is_ok_and(|entry| match copied.files.get(entry.path()) {
-            Some(written) => is_unchanged(entry.path(), written),
+            Some(written) => is_unchanged(entry.path(), written, copied),
             None => {
                 entry.file_type().is_file()
                     && has_own_extension(entry.path())
