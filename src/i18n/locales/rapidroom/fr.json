@@ -1651,11 +1651,12 @@
   "matchLook": {
     "menu": "Reproduire le rendu…",
     "title": "Reproduire le rendu",
-    "hint": "Choisissez une image. Cette photo reçoit une lumière et des couleurs proches grâce à la courbe des tonalités et à la saturation. Vous pouvez ensuite modifier les deux.",
+    "hint": "Choisissez une image. Cette photo reçoit une lumière et des couleurs proches grâce à la courbe des tonalités et à la saturation. Elles remplacent les valeurs actuelles. Vous pouvez ensuite modifier les deux.",
     "chooseFile": "Choisir un fichier…",
     "working": "Reproduction du rendu…",
     "applied": "Rendu de {{name}}",
     "another": "Choisir une autre image",
-    "failed": "Impossible de reproduire le rendu : {{error}}"
+    "failed": "Impossible de reproduire le rendu : {{error}}",
+    "changed": "La photo a changé entre-temps, rien n’a donc été appliqué. Choisissez de nouveau Reproduire le rendu."
   }
 }

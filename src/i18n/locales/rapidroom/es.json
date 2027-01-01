@@ -1654,11 +1654,12 @@
   "matchLook": {
     "menu": "Igualar aspecto…",
     "title": "Igualar aspecto",
-    "hint": "Elige una imagen. Esta foto recibe una luz y unos colores parecidos con la curva de tonos y la saturación. Después puedes cambiar ambas.",
+    "hint": "Elige una imagen. Esta foto recibe una luz y unos colores parecidos con la curva de tonos y la saturación. Sustituyen los valores actuales. Después puedes cambiar ambas.",
     "chooseFile": "Elegir archivo…",
     "working": "Igualando el aspecto…",
     "applied": "Aspecto de {{name}}",
     "another": "Elegir otra imagen",
-    "failed": "No se pudo igualar el aspecto: {{error}}"
+    "failed": "No se pudo igualar el aspecto: {{error}}",
+    "changed": "La foto cambió mientras tanto, así que no se aplicó nada. Elige Igualar aspecto otra vez."
   }
 }

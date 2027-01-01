@@ -1691,11 +1691,12 @@
   "matchLook": {
     "menu": "Přizpůsobit vzhled…",
     "title": "Přizpůsobit vzhled",
-    "hint": "Vyberte obrázek. Tato fotka dostane podobné světlo a barvy pomocí tónové křivky a sytosti. Obojí můžete potom změnit.",
+    "hint": "Vyberte obrázek. Tato fotka dostane podobné světlo a barvy pomocí tónové křivky a sytosti. Nahradí současné hodnoty. Obojí můžete potom změnit.",
     "chooseFile": "Vybrat soubor…",
     "working": "Přizpůsobuje se vzhled…",
     "applied": "Vzhled podle {{name}}",
     "another": "Vybrat jiný obrázek",
-    "failed": "Vzhled se nepodařilo přizpůsobit: {{error}}"
+    "failed": "Vzhled se nepodařilo přizpůsobit: {{error}}",
+    "changed": "Fotka se mezitím změnila, takže se nic nepoužilo. Zvolte znovu Přizpůsobit vzhled."
   }
 }

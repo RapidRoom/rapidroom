@@ -324,7 +324,9 @@ fn cast_at(light: &[(Vec3, f32)], knot: f32) -> (Vec3, f32) {
     (sum / weight, weight / light.len() as f32)
 }
 
-/// Saturation that brings the strength of the colours closer to the reference.
+/// Saturation that calms the colours towards those of the reference. It never makes them stronger: a
+/// steeper tone curve does that already, and more would deepen the photo's own cast and turn brown
+/// things yellow.
 fn saturation(photo: &[Vec3], reference: &[Vec3]) -> f32 {
     let strengths = |picture: &[Vec3]| {
         sorted(
@@ -343,7 +345,7 @@ fn saturation(photo: &[Vec3], reference: &[Vec3]) -> f32 {
     // A reference with (nearly) no colour may take much more colour away than any other.
     let grey = 1.0 - smoothstep(0.012, 0.035, quantile(&reference, 0.9));
     let change = (middle(&reference) / middle(&photo)).powf(0.4 + 0.4 * grey) - 1.0;
-    (change * 100.0).clamp(-10.0 - 70.0 * grey, 12.0).round()
+    (change * 100.0).clamp(-10.0 - 70.0 * grey, 0.0).round()
 }
 
 /// The values that give `photo` a light and colour like `reference`. Both are finished pictures

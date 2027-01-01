@@ -1555,11 +1555,12 @@
   "matchLook": {
     "menu": "Match Look…",
     "title": "Match Look",
-    "hint": "Pick a picture. This photo gets a similar light and colour through its Tone Curve and Saturation. You can change both afterwards.",
+    "hint": "Pick a picture. This photo gets a similar light and colour through its Tone Curve and Saturation. They replace the ones it has now. You can change both afterwards.",
     "chooseFile": "Choose File…",
     "working": "Matching the look…",
     "applied": "Look of {{name}}",
     "another": "Pick another picture",
-    "failed": "Could not match the look: {{error}}"
+    "failed": "Could not match the look: {{error}}",
+    "changed": "The photo changed while the look was being matched, so nothing was applied. Choose Match Look again."
   }
 }

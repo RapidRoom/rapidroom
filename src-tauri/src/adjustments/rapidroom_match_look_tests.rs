@@ -57,7 +57,15 @@ fn every_look_is_calm_whatever_the_two_pictures_are() {
                 .fold(0.0, f32::max);
             assert!(steepest <= 3.0, "{a} {b}: steep {steepest}");
             assert!(look.keeps_skin(), "{a} {b}: skin");
-            assert!((-80.0..=12.0).contains(&look.saturation), "{a} {b}");
+            for i in 0..KNOTS.len() {
+                let shift = Vec3::from_array(look.rgb.map(|points| points[i].1 - points[i].0));
+                assert!(
+                    shift.abs().max_element() <= COLOR_LIMIT + 0.5,
+                    "{a} {b}: {shift}"
+                );
+                assert!(shift.dot(LUMA).abs() <= 3.0, "{a} {b}: brighter {shift}");
+            }
+            assert!((-80.0..=0.0).contains(&look.saturation), "{a} {b}");
         }
     }
 }
@@ -107,4 +115,16 @@ fn a_black_and_white_photo_gets_only_the_light() {
     assert_eq!(look.rgb, [STRAIGHT; 3]);
     assert_eq!(look.saturation, 0.0);
     assert_ne!(look.luma, STRAIGHT);
+}
+
+#[test]
+fn a_strongly_coloured_thing_is_not_the_light() {
+    let photo = scene(0.8, WHITE, 0.1);
+    let mut sign = photo.clone();
+    for color in sign.iter_mut().step_by(4) {
+        *color = Vec3::new(0.95, 0.05, 0.05);
+    }
+    let look = match_look(&photo, &sign, true);
+    let furthest = look.rgb[0].iter().map(|(x, y)| y - x).fold(0.0, f32::max);
+    assert!(furthest <= 8.0, "{:?}", look.rgb[0]);
 }

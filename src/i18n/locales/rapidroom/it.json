@@ -1645,11 +1645,12 @@
   "matchLook": {
     "menu": "Abbina aspetto…",
     "title": "Abbina aspetto",
-    "hint": "Scegli un’immagine. Questa foto riceve luce e colori simili tramite la curva tonale e la saturazione. Dopo puoi modificarle entrambe.",
+    "hint": "Scegli un’immagine. Questa foto riceve luce e colori simili tramite la curva tonale e la saturazione. Sostituiscono i valori attuali. Dopo puoi modificarle entrambe.",
     "chooseFile": "Scegli file…",
     "working": "Abbinamento dell’aspetto…",
     "applied": "Aspetto di {{name}}",
     "another": "Scegli un’altra immagine",
-    "failed": "Impossibile abbinare l’aspetto: {{error}}"
+    "failed": "Impossibile abbinare l’aspetto: {{error}}",
+    "changed": "La foto è cambiata nel frattempo, quindi non è stato applicato nulla. Scegli di nuovo Abbina aspetto."
   }
 }

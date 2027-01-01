@@ -1642,11 +1642,12 @@
   "matchLook": {
     "menu": "Igualar aparência…",
     "title": "Igualar aparência",
-    "hint": "Escolha uma imagem. Esta foto recebe luz e cores parecidas por meio da curva de tons e da saturação. Você pode alterar as duas depois.",
+    "hint": "Escolha uma imagem. Esta foto recebe luz e cores parecidas por meio da curva de tons e da saturação. Elas substituem os valores atuais. Você pode alterar as duas depois.",
     "chooseFile": "Escolher arquivo…",
     "working": "Igualando a aparência…",
     "applied": "Aparência de {{name}}",
     "another": "Escolher outra imagem",
-    "failed": "Não foi possível igualar a aparência: {{error}}"
+    "failed": "Não foi possível igualar a aparência: {{error}}",
+    "changed": "A foto mudou nesse meio-tempo, então nada foi aplicado. Escolha Igualar aparência de novo."
   }
 }

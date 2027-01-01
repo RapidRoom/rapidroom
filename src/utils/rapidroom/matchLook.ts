@@ -32,9 +32,15 @@ interface Applied {
   step: Adjustments;
 }
 
+/** A match that still runs; it belongs to this photo. */
+interface Working {
+  path: string;
+  reference: string;
+}
+
 interface MatchLookState {
   isPicking: boolean;
-  working: string | null;
+  working: Working | null;
   applied: Applied | null;
 }
 
@@ -91,10 +97,11 @@ const apply = (next: Omit<Applied, 'step' | 'path'>, setAdjustments: SetAdjustme
 
 export const matchLookOf = async (reference: string, setAdjustments: SetAdjustments) => {
   const { selectedImage, adjustments } = useEditorStore.getState();
-  if (!selectedImage?.isReady || useMatchLook.getState().working) return;
+  if (!selectedImage?.isReady || useMatchLook.getState().working?.path === selectedImage.path) return;
   const base = current()?.base ?? adjustments;
   const neutral = withLook(base, { curves: getDefaultCurves(), saturation: 0 }, 100);
-  useMatchLook.setState({ isPicking: false, working: reference });
+  const working: Working = { path: selectedImage.path, reference };
+  useMatchLook.setState({ isPicking: false, working });
   useUIStore.getState().setPanel(Panel.Adjustments);
   try {
     const look = await invoke<Look>(Invokes.MatchLook, {
@@ -103,14 +110,27 @@ export const matchLookOf = async (reference: string, setAdjustments: SetAdjustme
       reference,
     });
     const now = useEditorStore.getState();
-    if (now.selectedImage?.path !== selectedImage.path || now.adjustments !== adjustments) return;
+    if (useMatchLook.getState().working !== working || now.selectedImage?.path !== selectedImage.path) return;
+    if (now.adjustments !== adjustments) {
+      toast.info(i18n.t('matchLook.changed'));
+      return;
+    }
     apply({ reference, look, amount: 100, base }, setAdjustments);
   } catch (error) {
-    toast.error(i18n.t('matchLook.failed', { error: String(error) }));
+    if (useMatchLook.getState().working !== working) return;
+    if (useEditorStore.getState().selectedImage?.path !== selectedImage.path) return;
+    const reason = String(error);
+    // The backend ends the run when a photo is opened, also when it is this one again.
+    if (reason.includes('cancelled')) toast.info(i18n.t('matchLook.changed'));
+    else if (reason === 'unreadable picture') toast.error(i18n.t('export.watermark.unreadable'));
+    else toast.error(i18n.t('matchLook.failed', { error: reason }));
   } finally {
-    useMatchLook.setState({ working: null });
+    useMatchLook.setState((state) => (state.working === working ? { working: null } : state));
   }
 };
+
+/** Nothing is applied any more; the backend finishes on its own. */
+export const cancelMatchLook = () => useMatchLook.setState({ working: null });
 
 export const setMatchLookAmount = (amount: number, setAdjustments: SetAdjustments) => {
   const applied = current();

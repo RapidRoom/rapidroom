@@ -10,7 +10,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { useProcessStore } from '../../store/useProcessStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { baseName } from '../../utils/libraryOps';
-import { matchLookOf, setMatchLookAmount, useMatchLook } from '../../utils/rapidroom/matchLook';
+import { cancelMatchLook, matchLookOf, setMatchLookAmount, useMatchLook } from '../../utils/rapidroom/matchLook';
 import { requestThumbnails } from '../../utils/thumbnails';
 import LibraryModalFrame from '../modals/LibraryModalFrame';
 import Button from '../ui/Button';
@@ -118,8 +118,10 @@ export function MatchLookPicker() {
 export function MatchLookAmount({ onDragStateChange }: { onDragStateChange?(isDragging: boolean): void }) {
   const { t } = useTranslation();
   const { setAdjustments } = useEditorActions();
-  const { applied, working } = useMatchLook();
-  const reference = working ?? applied?.reference;
+  const { applied, working: running } = useMatchLook();
+  const openPath = useEditorStore((state) => state.selectedImage?.path);
+  const working = running?.path === openPath ? running : null;
+  const reference = working?.reference ?? applied?.reference;
   if (!reference) return null;
   return (
     <div className="shrink-0 border-b border-surface px-3 py-2">
@@ -132,9 +134,17 @@ export function MatchLookAmount({ onDragStateChange }: { onDragStateChange?(isDr
           disabled={!!working}
           onClick={() => useMatchLook.setState({ isPicking: true })}
         >
-          {working ? t('matchLook.working') : t('matchLook.applied', { name: baseName(reference) })}
+          {working ? t('matchLook.working') : t('matchLook.applied', { name: baseName(reference.split('?vc=')[0]) })}
         </button>
-        {!working && (
+        {working ? (
+          <button
+            type="button"
+            className="ml-auto shrink-0 rounded-sm px-1.5 hover:bg-surface hover:text-text-primary"
+            onClick={cancelMatchLook}
+          >
+            {t('modals.culling.cancel')}
+          </button>
+        ) : (
           <button
             type="button"
             aria-label={t('modals.culling.close')}

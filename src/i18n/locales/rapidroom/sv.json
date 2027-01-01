@@ -1616,11 +1616,12 @@
   "matchLook": {
     "menu": "Matcha utseende…",
     "title": "Matcha utseende",
-    "hint": "Välj en bild. Det här fotot får liknande ljus och färger genom tonkurvan och mättnaden. Du kan ändra båda efteråt.",
+    "hint": "Välj en bild. Det här fotot får liknande ljus och färger genom tonkurvan och mättnaden. De ersätter de nuvarande värdena. Du kan ändra båda efteråt.",
     "chooseFile": "Välj fil…",
     "working": "Matchar utseendet…",
     "applied": "Utseende från {{name}}",
     "another": "Välj en annan bild",
-    "failed": "Det gick inte att matcha utseendet: {{error}}"
+    "failed": "Det gick inte att matcha utseendet: {{error}}",
+    "changed": "Fotot ändrades under tiden, så inget tillämpades. Välj Matcha utseende igen."
   }
 }

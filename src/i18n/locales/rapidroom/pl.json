@@ -1675,11 +1675,12 @@
   "matchLook": {
     "menu": "Dopasuj wygląd…",
     "title": "Dopasuj wygląd",
-    "hint": "Wybierz obraz. To zdjęcie dostanie podobne światło i kolory za pomocą krzywej tonalnej i nasycenia. Oba możesz potem zmienić.",
+    "hint": "Wybierz obraz. To zdjęcie dostanie podobne światło i kolory za pomocą krzywej tonalnej i nasycenia. Zastąpią one obecne wartości. Oba możesz potem zmienić.",
     "chooseFile": "Wybierz plik…",
     "working": "Dopasowywanie wyglądu…",
     "applied": "Wygląd z {{name}}",
     "another": "Wybierz inny obraz",
-    "failed": "Nie udało się dopasować wyglądu: {{error}}"
+    "failed": "Nie udało się dopasować wyglądu: {{error}}",
+    "changed": "Zdjęcie w tym czasie się zmieniło, więc niczego nie zastosowano. Wybierz ponownie Dopasuj wygląd."
   }
 }

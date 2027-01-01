@@ -1650,11 +1650,12 @@
   "matchLook": {
     "menu": "Iguala l’aspecte…",
     "title": "Iguala l’aspecte",
-    "hint": "Tria una imatge. Aquesta foto rep una llum i uns colors semblants amb la corba de to i la saturació. Després pots canviar-les totes dues.",
+    "hint": "Tria una imatge. Aquesta foto rep una llum i uns colors semblants amb la corba de to i la saturació. Substitueixen els valors actuals. Després pots canviar-les totes dues.",
     "chooseFile": "Tria un fitxer…",
     "working": "S’està igualant l’aspecte…",
     "applied": "Aspecte de {{name}}",
     "another": "Tria una altra imatge",
-    "failed": "No s’ha pogut igualar l’aspecte: {{error}}"
+    "failed": "No s’ha pogut igualar l’aspecte: {{error}}",
+    "changed": "La foto ha canviat mentrestant i no s’ha aplicat res. Torna a triar Iguala l’aspecte."
   }
 }

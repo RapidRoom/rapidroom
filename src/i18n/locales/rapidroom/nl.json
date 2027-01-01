@@ -1607,11 +1607,12 @@
   "matchLook": {
     "menu": "Look overnemen…",
     "title": "Look overnemen",
-    "hint": "Kies een afbeelding. Deze foto krijgt vergelijkbaar licht en vergelijkbare kleuren via de tooncurve en de verzadiging. Je kunt beide daarna aanpassen.",
+    "hint": "Kies een afbeelding. Deze foto krijgt vergelijkbaar licht en vergelijkbare kleuren via de tooncurve en de verzadiging. Ze vervangen de huidige waarden. Je kunt beide daarna aanpassen.",
     "chooseFile": "Bestand kiezen…",
     "working": "Look wordt overgenomen…",
     "applied": "Look van {{name}}",
     "another": "Andere afbeelding kiezen",
-    "failed": "Kan de look niet overnemen: {{error}}"
+    "failed": "Kan de look niet overnemen: {{error}}",
+    "changed": "De foto is intussen gewijzigd, dus er is niets toegepast. Kies opnieuw Look overnemen."
   }
 }
