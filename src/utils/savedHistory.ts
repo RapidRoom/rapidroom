@@ -10,6 +10,7 @@ import { debouncedSetHistory, seedPersistedHistory, takeHistoryRecord, useEditor
 import { Invokes } from '../types/invokes';
 import { queuePhotoWrite } from './photoWriteQueue';
 import { batchesOf, markBatchEdit, setLoadedBatches, type BatchMark } from './autoSyncBatch';
+import { keepStrokesOfStep } from './rapidroom/objectStrokes';
 import { landInStep, replaceStep } from './rapidroom/replaceStep';
 
 export const MAX_SNAPSHOTS = 20;
@@ -395,6 +396,7 @@ export function dropStepTakenBack() {
   const earlier = history[index];
   if (!earlier || history[historyIndex] !== adjustments || !sameAdjustmentValue(earlier, adjustments)) return;
   replaceStep(selectedImage?.path, earlier, adjustments);
+  keepStrokesOfStep(history[index + 1], adjustments);
   useEditorStore.setState(({ historyDetails, historyLabels, historySteps }) => ({
     history: [...history.slice(0, index), adjustments],
     historyDetails: historyDetails.slice(0, index + 1),

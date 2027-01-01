@@ -16,6 +16,7 @@
     "src/components/adjustments/Details.tsx",
     "src/components/adjustments/Effects.test.tsx",
     "src/components/adjustments/Effects.tsx",
+    "src/components/adjustments/LUTControl.test.tsx",
     "src/components/adjustments/LUTControl.tsx",
     "src/components/adjustments/LUTControl.tsx",
     "src/components/adjustments/PointColor.tsx",
@@ -3852,7 +3853,7 @@
     },
     {
       "source": "src/components/adjustments/LUTControl.tsx",
-      "line": 335,
+      "line": 338,
       "valueExpression": "lutIntensity",
       "changeExpression": "(e) => onIntensityChange(Number(e.target.value))",
       "labelExpression": "t('ui.lut.intensity')",
@@ -3863,7 +3864,7 @@
     },
     {
       "source": "src/components/adjustments/LUTControl.tsx",
-      "line": 335,
+      "line": 338,
       "valueExpression": "lutIntensity",
       "changeExpression": "(e) => onIntensityChange(Number(e.target.value))",
       "labelExpression": "t('ui.lut.intensity')",

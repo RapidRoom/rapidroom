@@ -49,6 +49,7 @@ export default function LUTControl({
   const cameraExposureCompensation = useEditorStore((state) => state.adjustments.cameraExposureCompensation ?? false);
   const cameraMatch = useEditorStore((state) => state.adjustments.cameraMatch ?? false);
   const cameraMatchAmount = useEditorStore((state) => state.adjustments.cameraMatchAmount ?? 100);
+  const colorFitVersion = useEditorStore((state) => state.adjustments.colorFitVersion ?? 0);
   const cameraProfile = useEditorStore((state) => state.adjustments.cameraProfile ?? null);
   const cameraProfileAmount = useEditorStore((state) => state.adjustments.cameraProfileAmount ?? 100);
 
@@ -105,7 +106,7 @@ export default function LUTControl({
     if (!isExpanded || !selectedImagePath || !isImageReady || entries.length === 0) {
       return;
     }
-    const cacheKey = `${selectedImagePath}#${installedFrame ?? ''}|${baselineExposure}|${cameraExposureCompensation}|${cameraMatch}|${cameraMatchAmount}|${JSON.stringify(cameraProfile)}|${cameraProfileAmount}|${entries
+    const cacheKey = `${selectedImagePath}#${installedFrame ?? ''}|${baselineExposure}|${cameraExposureCompensation}|${cameraMatch}|${cameraMatchAmount}|${colorFitVersion}|${JSON.stringify(cameraProfile)}|${cameraProfileAmount}|${entries
       .map((entry) => `${entry.path}:${entry.isBuiltIn ? 1 : 0}`)
       .join(',')}`;
     const cached = previewCache.current.get(cacheKey);
@@ -150,6 +151,7 @@ export default function LUTControl({
         cameraExposureCompensation,
         cameraMatch,
         cameraMatchAmount,
+        colorFitVersion,
         cameraProfile,
         cameraProfileAmount,
       },
@@ -173,6 +175,7 @@ export default function LUTControl({
     cameraExposureCompensation,
     cameraMatch,
     cameraMatchAmount,
+    colorFitVersion,
     cameraProfile,
     cameraProfileAmount,
   ]);

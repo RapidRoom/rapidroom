@@ -9,6 +9,8 @@ import { Mask, ToolType, type MaskParameters, type SubMask } from '../../types/m
 import type { SelectedImage } from '../../types/editor';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../../utils/adjustments';
 import { strokeToolFor, useObjectStrokes, type ObjectStroke } from '../../utils/rapidroom/objectStrokes';
+import { amendStep } from '../../utils/rapidroom/replaceStep';
+import { dropStepTakenBack } from '../../utils/savedHistory';
 import { useAiMasking } from '../useAiMasking';
 
 vi.mock('react-toastify', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
@@ -278,6 +280,30 @@ describe('strokes on an object mask', () => {
     await requests[0].answer();
     expect(requests).toHaveLength(1);
     expect(parameters().maskDataBase64).toBe('first+1');
+  });
+
+  it('stay the newest for Undo when the step below them gets its late values', async () => {
+    await edit({ exposure: 1 });
+    await paint(stroke(1));
+    const pasted = useEditorStore.getState().adjustments;
+    const take = () => useEditorStore.setState({ adjustments: { ...pasted, lensMaker: 'Sony' } });
+    expect(amendStep(pasted, take)).toBe(true);
+    useEditorStore.getState().undo();
+    await requests[0].answer();
+    expect(useEditorStore.getState().adjustments).toMatchObject({ exposure: 1, lensMaker: 'Sony' });
+    expect(parameters().maskDataBase64).toBe('first');
+  });
+
+  it('stay the newest for Undo when a step is dropped that took back the one below them', async () => {
+    await edit({ exposure: 1 });
+    await edit({ contrast: 5 });
+    await paint(stroke(1));
+    await edit({ contrast: 0 });
+    dropStepTakenBack();
+    useEditorStore.getState().undo();
+    await requests[0].answer();
+    expect(useEditorStore.getState().adjustments.exposure).toBe(1);
+    expect(parameters().maskDataBase64).toBe('first');
   });
 
   it('keep the geometry they were painted on', async () => {

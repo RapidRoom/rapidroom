@@ -1658,6 +1658,8 @@ pub(crate) fn apply_auto_lens_correction_to_path(
             if existing_metadata.adjustments.is_null() {
                 // With the camera's own crop (#1174).
                 existing_metadata.adjustments = default_adjustments(&source_path);
+            } else if crate::render::adjustment_utils::is_unedited(&existing_metadata.adjustments) {
+                mark_unedited(&mut existing_metadata.adjustments, &source_path);
             }
             *before.borrow_mut() = existing_metadata.adjustments.clone();
 

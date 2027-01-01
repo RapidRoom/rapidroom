@@ -96,6 +96,9 @@ const setSteps = (isMoved: (stroke: PendingStroke) => boolean, step: unknown) =>
   }));
 };
 
+/** Another object takes the place of this step in the History. */
+export const keepStrokesOfStep = (from: unknown, to: unknown) => setSteps((stroke) => stroke.step === from, to);
+
 /**
  * A result made a new step. The strokes that were painted on the one before it are still the newest, and
  * those that wait for this result come after it in any case.

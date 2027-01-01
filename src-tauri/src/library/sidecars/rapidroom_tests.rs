@@ -2065,6 +2065,35 @@ mod flag_tests {
         }
     }
 
+    /// A raw reset in 2.10 without Match Camera by default holds the start values alone, and is shown
+    /// as not edited. Its strong reds turned pink with the lens.
+    #[test]
+    fn lens_correction_keeps_the_strong_colours_of_bare_start_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let fit = |name: &str, adjustments: serde_json::Value| {
+            let raw = dir.path().join(name);
+            fs::write(&raw, b"raw").unwrap();
+            let path = raw.to_str().unwrap();
+            let sidecar = crate::library::sidecars::parse_virtual_path(path).1;
+            let metadata = ImageMetadata {
+                adjustments,
+                ..Default::default()
+            };
+            fs::write(&sidecar, serde_json::to_string(&metadata).unwrap()).unwrap();
+            super::super::apply_auto_lens_correction_to_path(path, &AppSettings::default(), None)
+                .unwrap();
+            crate::render::rapidroom_color_fit::color_fit_version(
+                &load_sidecar(&sidecar).adjustments,
+            )
+        };
+        let start =
+            serde_json::json!({ "baselineExposure": true, "cameraExposureCompensation": true });
+        assert_eq!(fit("start.ARW", start.clone()), 1);
+        let mut edited = start;
+        edited["exposure"] = serde_json::json!(0.5);
+        assert_eq!(fit("edited.ARW", edited), 0);
+    }
+
     fn styled_sidecar(sidecar: &Path) {
         let base = serde_json::json!({ "exposure": 0.5, "contrast": 3, "shadows": 0 });
         let result = serde_json::json!({ "exposure": 0.5, "contrast": 40, "shadows": 30 });

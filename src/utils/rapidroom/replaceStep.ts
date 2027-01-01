@@ -3,9 +3,11 @@ import type { Adjustments } from '../adjustments';
 import { rememberStyleSnapshot, styleSnapshot } from '../appliedPreset';
 import { batchesOf, markBatchEdit } from '../autoSyncBatch';
 import { keepManualStyleEdits } from '../styleStack';
+import { keepStrokesOfStep } from './objectStrokes';
 
-/** For a History step that gets an AI result: its applied Styles and Library batches belong to its object. */
+/** For a History step that gets an AI result: its Styles, Library batches and waiting strokes belong to its object. */
 export const replaceStep = (path: string | undefined, step: Adjustments, next: Adjustments) => {
+  keepStrokesOfStep(step, next);
   if (!path) return next;
   const stack = styleSnapshot(path, step);
   if (stack !== undefined && styleSnapshot(path, next) === undefined)
