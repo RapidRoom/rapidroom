@@ -228,9 +228,9 @@ export default function LightroomDevelopSections() {
           {showProfile && (
             <CameraProfileRow {...shared} hasCameraMatch={!!selectedImage?.hasCameraMatch} cameraId={profileCamera} />
           )}
-          {/* One line each where the panel is too narrow for both. */}
+          {/* A line each where both do not fit. No min-w-0: a column stays as wide as its longest word. */}
           <div className="flex flex-wrap items-end gap-2 mb-3">
-            <label className="min-w-0 grow basis-22">
+            <label className="grow basis-22">
               {t('adjustments.basic.toneMapper')}
               <span
                 className="relative block"
@@ -259,7 +259,7 @@ export default function LightroomDevelopSections() {
                 />
               </span>
             </label>
-            <label className="min-w-0 grow basis-22">
+            <label className="grow basis-22">
               {t('lightroomWorkspace.treatment')}
               <span className="relative block">
                 <select
