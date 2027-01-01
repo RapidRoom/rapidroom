@@ -1650,5 +1650,15 @@
     "done": "Imagen copiada",
     "failed": "No se pudo copiar la imagen: {{error}}",
     "notActive": "RapidRoom no era la ventana activa, así que puede que la imagen no esté en el portapapeles. Cópiala otra vez y quédate aquí hasta que termine."
+  },
+  "matchLook": {
+    "menu": "Igualar aspecto…",
+    "title": "Igualar aspecto",
+    "hint": "Elige una imagen. Esta foto recibe una luz y unos colores parecidos con la curva de tonos y la saturación. Después puedes cambiar ambas.",
+    "chooseFile": "Elegir archivo…",
+    "working": "Igualando el aspecto…",
+    "applied": "Aspecto de {{name}}",
+    "another": "Elegir otra imagen",
+    "failed": "No se pudo igualar el aspecto: {{error}}"
   }
 }

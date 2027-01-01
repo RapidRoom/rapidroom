@@ -1612,5 +1612,15 @@
     "done": "Bilden kopierad",
     "failed": "Det gick inte att kopiera bilden: {{error}}",
     "notActive": "RapidRoom var inte det aktiva fönstret, så bilden kanske inte ligger i urklipp. Kopiera den igen och stanna här tills det är klart."
+  },
+  "matchLook": {
+    "menu": "Matcha utseende…",
+    "title": "Matcha utseende",
+    "hint": "Välj en bild. Det här fotot får liknande ljus och färger genom tonkurvan och mättnaden. Du kan ändra båda efteråt.",
+    "chooseFile": "Välj fil…",
+    "working": "Matchar utseendet…",
+    "applied": "Utseende från {{name}}",
+    "another": "Välj en annan bild",
+    "failed": "Det gick inte att matcha utseendet: {{error}}"
   }
 }

@@ -1638,5 +1638,15 @@
     "done": "Imagem copiada",
     "failed": "Não foi possível copiar a imagem: {{error}}",
     "notActive": "O RapidRoom não era a janela ativa, por isso a imagem pode não estar na área de transferência. Copie-a novamente e fique aqui até terminar."
+  },
+  "matchLook": {
+    "menu": "Igualar aparência…",
+    "title": "Igualar aparência",
+    "hint": "Escolha uma imagem. Esta foto recebe luz e cores parecidas por meio da curva de tons e da saturação. Você pode alterar as duas depois.",
+    "chooseFile": "Escolher arquivo…",
+    "working": "Igualando a aparência…",
+    "applied": "Aparência de {{name}}",
+    "another": "Escolher outra imagem",
+    "failed": "Não foi possível igualar a aparência: {{error}}"
   }
 }

@@ -1671,5 +1671,15 @@
     "done": "Obraz skopiowany",
     "failed": "Nie udało się skopiować obrazu: {{error}}",
     "notActive": "RapidRoom nie był aktywnym oknem, więc obraz może nie być w schowku. Skopiuj go ponownie i zostań tutaj do zakończenia."
+  },
+  "matchLook": {
+    "menu": "Dopasuj wygląd…",
+    "title": "Dopasuj wygląd",
+    "hint": "Wybierz obraz. To zdjęcie dostanie podobne światło i kolory za pomocą krzywej tonalnej i nasycenia. Oba możesz potem zmienić.",
+    "chooseFile": "Wybierz plik…",
+    "working": "Dopasowywanie wyglądu…",
+    "applied": "Wygląd z {{name}}",
+    "another": "Wybierz inny obraz",
+    "failed": "Nie udało się dopasować wyglądu: {{error}}"
   }
 }

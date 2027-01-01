@@ -1568,5 +1568,15 @@
     "done": "Görüntü kopyalandı",
     "failed": "Görüntü kopyalanamadı: {{error}}",
     "notActive": "RapidRoom etkin pencere değildi, bu yüzden resim panoda olmayabilir. Yeniden kopyalayın ve bitene kadar burada kalın."
+  },
+  "matchLook": {
+    "menu": "Görünümü Eşleştir…",
+    "title": "Görünümü Eşleştir",
+    "hint": "Bir resim seçin. Bu fotoğraf, ton eğrisi ve doygunluk ile benzer ışık ve renkler alır. İkisini de sonradan değiştirebilirsiniz.",
+    "chooseFile": "Dosya Seç…",
+    "working": "Görünüm eşleştiriliyor…",
+    "applied": "{{name}} görünümü",
+    "another": "Başka bir resim seç",
+    "failed": "Görünüm eşleştirilemedi: {{error}}"
   }
 }

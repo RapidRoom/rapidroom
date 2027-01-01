@@ -21,6 +21,7 @@ const FIXED: Record<string, string> = {
   'Imported edits': 'editor.history.imported',
   'Initial state': 'history.initial',
   'Lightroom: Develop': 'history.labels.lightroomDevelop',
+  'Match Look': 'matchLook.title',
   'Paste / Sync (Library)': 'history.labels.pasteSyncLibrary',
   'Paste adjustments': 'contextMenus.editor.pasteAdjustments',
   Rating: 'contextMenus.editor.rating',

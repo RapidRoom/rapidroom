@@ -1674,5 +1674,15 @@
     "done": "Vaizdas nukopijuotas",
     "failed": "Nepavyko nukopijuoti vaizdo: {{error}}",
     "notActive": "RapidRoom nebuvo aktyvus langas, todėl paveikslo iškarpinėje gali nebūti. Nukopijuokite jį dar kartą ir likite čia, kol bus baigta."
+  },
+  "matchLook": {
+    "menu": "Suderinti išvaizdą…",
+    "title": "Suderinti išvaizdą",
+    "hint": "Pasirinkite paveikslėlį. Ši nuotrauka gaus panašią šviesą ir spalvas per tonų kreivę ir sodrumą. Vėliau abu galėsite pakeisti.",
+    "chooseFile": "Pasirinkti failą…",
+    "working": "Derinama išvaizda…",
+    "applied": "Išvaizda pagal {{name}}",
+    "another": "Pasirinkti kitą paveikslėlį",
+    "failed": "Nepavyko suderinti išvaizdos: {{error}}"
   }
 }

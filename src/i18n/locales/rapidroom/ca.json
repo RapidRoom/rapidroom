@@ -1646,5 +1646,15 @@
     "done": "Imatge copiada",
     "failed": "No s’ha pogut copiar la imatge: {{error}}",
     "notActive": "RapidRoom no era la finestra activa, així que pot ser que la imatge no sigui al porta-retalls. Torneu a copiar-la i quedeu-vos aquí fins que acabi."
+  },
+  "matchLook": {
+    "menu": "Iguala l’aspecte…",
+    "title": "Iguala l’aspecte",
+    "hint": "Tria una imatge. Aquesta foto rep una llum i uns colors semblants amb la corba de to i la saturació. Després pots canviar-les totes dues.",
+    "chooseFile": "Tria un fitxer…",
+    "working": "S’està igualant l’aspecte…",
+    "applied": "Aspecte de {{name}}",
+    "another": "Tria una altra imatge",
+    "failed": "No s’ha pogut igualar l’aspecte: {{error}}"
   }
 }

@@ -1641,5 +1641,15 @@
     "done": "Immagine copiata",
     "failed": "Impossibile copiare l’immagine: {{error}}",
     "notActive": "RapidRoom non era la finestra attiva, quindi l’immagine potrebbe non essere negli appunti. Copiala di nuovo e resta qui finché non ha finito."
+  },
+  "matchLook": {
+    "menu": "Abbina aspetto…",
+    "title": "Abbina aspetto",
+    "hint": "Scegli un’immagine. Questa foto riceve luce e colori simili tramite la curva tonale e la saturazione. Dopo puoi modificarle entrambe.",
+    "chooseFile": "Scegli file…",
+    "working": "Abbinamento dell’aspetto…",
+    "applied": "Aspetto di {{name}}",
+    "another": "Scegli un’altra immagine",
+    "failed": "Impossibile abbinare l’aspetto: {{error}}"
   }
 }

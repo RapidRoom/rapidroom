@@ -1647,5 +1647,15 @@
     "done": "Image copiée",
     "failed": "Impossible de copier l’image : {{error}}",
     "notActive": "RapidRoom n’était pas la fenêtre active : l’image n’est peut-être pas dans le presse-papiers. Copiez-la à nouveau et restez ici jusqu’à la fin."
+  },
+  "matchLook": {
+    "menu": "Reproduire le rendu…",
+    "title": "Reproduire le rendu",
+    "hint": "Choisissez une image. Cette photo reçoit une lumière et des couleurs proches grâce à la courbe des tonalités et à la saturation. Vous pouvez ensuite modifier les deux.",
+    "chooseFile": "Choisir un fichier…",
+    "working": "Reproduction du rendu…",
+    "applied": "Rendu de {{name}}",
+    "another": "Choisir une autre image",
+    "failed": "Impossible de reproduire le rendu : {{error}}"
   }
 }

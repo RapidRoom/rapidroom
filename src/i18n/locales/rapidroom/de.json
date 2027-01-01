@@ -1596,5 +1596,15 @@
     "done": "Bild kopiert",
     "failed": "Bild konnte nicht kopiert werden: {{error}}",
     "notActive": "RapidRoom war nicht das aktive Fenster, daher ist das Bild vielleicht nicht in der Zwischenablage. Kopiere es noch einmal und bleib hier, bis es fertig ist."
+  },
+  "matchLook": {
+    "menu": "Look angleichen…",
+    "title": "Look angleichen",
+    "hint": "Wähle ein Bild. Dieses Foto bekommt über Gradationskurve und Sättigung ein ähnliches Licht und ähnliche Farben. Beides kannst du danach ändern.",
+    "chooseFile": "Datei auswählen…",
+    "working": "Look wird angeglichen…",
+    "applied": "Look von {{name}}",
+    "another": "Anderes Bild wählen",
+    "failed": "Der Look konnte nicht angeglichen werden: {{error}}"
   }
 }

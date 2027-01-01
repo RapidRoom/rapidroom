@@ -1603,5 +1603,15 @@
     "done": "Afbeelding gekopieerd",
     "failed": "Kan de afbeelding niet kopiëren: {{error}}",
     "notActive": "RapidRoom was niet het actieve venster, dus de afbeelding staat misschien niet op het klembord. Kopieer opnieuw en blijf hier tot het klaar is."
+  },
+  "matchLook": {
+    "menu": "Look overnemen…",
+    "title": "Look overnemen",
+    "hint": "Kies een afbeelding. Deze foto krijgt vergelijkbaar licht en vergelijkbare kleuren via de tooncurve en de verzadiging. Je kunt beide daarna aanpassen.",
+    "chooseFile": "Bestand kiezen…",
+    "working": "Look wordt overgenomen…",
+    "applied": "Look van {{name}}",
+    "another": "Andere afbeelding kiezen",
+    "failed": "Kan de look niet overnemen: {{error}}"
   }
 }
