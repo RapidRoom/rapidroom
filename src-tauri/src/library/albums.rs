@@ -17,10 +17,12 @@ pub use rapidroom_albums::{
     __tauri_command_name_get_albums_snapshot, __tauri_command_name_list_smart_album_images,
     AlbumsSnapshot, get_albums_snapshot, list_smart_album_images, update_albums,
 };
-pub(crate) use rapidroom_albums::{finalize_rename_albums, sync_album_path_changes_checked};
+pub(crate) use rapidroom_albums::{
+    albums_changed_at, finalize_rename_albums, sync_album_path_changes_checked,
+};
 // Re-exported so `albums::finalize_rename_albums_locked` stays. Callers are tests.
 #[allow(unused_imports)]
-pub(crate) use rapidroom_albums::finalize_rename_albums_locked;
+pub(crate) use rapidroom_albums::{finalize_rename_albums_locked, follow_late_rename_locked};
 
 pub(crate) const OPENED_ALBUM_ID: &str = "opened-files";
 pub(crate) const QUICK: &str = "quick";

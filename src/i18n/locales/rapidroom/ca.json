@@ -887,6 +887,12 @@
       "rename_other": "Canvia el nom de {{count}} fotos",
       "taken": "Es deixa com està perquè el nom ja s'utilitza: {{names}}",
       "stillRunning": "Encara hi ha un altre canvi de nom, trasllat o eliminació en curs. Torna-ho a provar quan acabi"
+    },
+    "renameUnfinished": {
+      "folderMissing": "S’ha interromput un canvi de nom a {{folder}} i ara no es troba aquesta carpeta. RapidRoom l’acabarà quan la carpeta torni a estar disponible.",
+      "filesLeft": "Un canvi de nom interromput ha deixat a {{folder}} fitxers que comencen per «.rrrename». Són fitxers ocults. RapidRoom no ha pogut determinar amb seguretat on van. No s’ha suprimit res. Reviseu aquesta carpeta.",
+      "albums": "S’ha interromput un canvi de nom a {{folder}}. Pot ser que alguns àlbums encara tinguin els noms de fitxer antics. Comproveu si falten fotos als àlbums.",
+      "unreadable": "RapidRoom no pot llegir el registre d’un canvi de nom interromput: {{folder}}. Busqueu fitxers ocults que comencin per «.rrrename» a la carpeta on heu canviat el nom de les fotos."
     }
   },
   "lightroomWorkspace": {

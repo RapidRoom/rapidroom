@@ -5,7 +5,7 @@ import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { expect, it, vi } from 'vitest';
 import { useRapidRoomListeners } from './useRapidRoomListeners';
-import { emit } from '../test/tauriMock';
+import { emit, mockCommand } from '../test/tauriMock';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -48,5 +48,28 @@ it('says how many photos the undo of a keyword change could not reach', async ()
   });
 
   expect(warning.mock.calls).toEqual([['library.keywordUndoSkipped {"photos":3,"name":"Anna"}', { autoClose: false }]]);
+  await act(async () => root.unmount());
+});
+
+it('says what an interrupted rename left, from before the window was there and from later', async () => {
+  vi.spyOn(i18n, 't').mockImplementation(
+    ((key: string, options?: object) => `${key} ${JSON.stringify(options)}`) as unknown as typeof i18n.t,
+  );
+  const warning = vi.spyOn(toast, 'warning').mockReturnValue(1);
+  warning.mockClear();
+  let waiting = [{ reason: 'filesLeft', folder: '/photos/a' }];
+  mockCommand('take_rename_notices', () => waiting.splice(0));
+  const root = createRoot(document.createElement('div'));
+  await act(async () => root.render(<Harness />));
+  waiting = [{ reason: 'albums', folder: '/photos/b' }];
+  await act(async () => {
+    await emit('rename-unfinished');
+    await emit('rename-unfinished');
+  });
+
+  expect(warning.mock.calls).toEqual([
+    ['library.renameUnfinished.filesLeft {"folder":"/photos/a"}', { autoClose: false }],
+    ['library.renameUnfinished.albums {"folder":"/photos/b"}', { autoClose: false }],
+  ]);
   await act(async () => root.unmount());
 });

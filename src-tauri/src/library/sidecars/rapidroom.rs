@@ -10,6 +10,7 @@ use crate::library::preset_application::without_overwritten_styles;
 use crate::library::preset_converter;
 use crate::library::rapidroom_batch_undo::in_import;
 use crate::library::rapidroom_history::{append_saved_step, write_requested_history};
+use crate::library::rapidroom_moved_photos::{self as moved_photos, Since};
 use crate::metadata::sidecar::{
     lock_sidecar, sidecar_document, update_sidecar_file as update_sidecar,
 };
@@ -426,7 +427,9 @@ pub(super) fn import_xmp_edit(
         }
         let preserved_adjustments =
             (!has_supported_adjustments).then(|| std::mem::take(&mut metadata.adjustments));
+        let before = metadata.clone();
         merge_xmp_metadata_fields(&xmp_content, metadata);
+        given_values::keep(path, &before, metadata);
         if let Some(preserved) = preserved_adjustments {
             metadata.adjustments = preserved;
         }
@@ -563,29 +566,31 @@ fn import_xmp_adjustments_for_image_blocking(
     app_handle: AppHandle,
     state: &tauri::State<'_, AppState>,
 ) -> Result<XmpImageImportResult, String> {
+    let since = moved_photos::now();
+    let _import = given_values::import_begins();
     ensure_card_writable_for_paths(&[&path])?;
-    let xmp_path = xmp_path
-        .map(PathBuf::from)
-        .or_else(|| find_matching_xmp_sidecar(&path))
-        .ok_or_else(|| "No matching XMP sidecar was found next to this image.".to_string())?;
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
     let lens_db = crate::adjustments::lens_correction::database();
     let draft = pending_adjustments.as_ref().map(|adjustments| ImportDraft {
         adjustments,
         unsaved: unsaved_draft.as_ref(),
     });
-    let (mut imported, warning) = import_xmp_edit(
-        &path,
-        &xmp_path,
-        lens_db,
-        draft.as_ref(),
-        &settings,
-        batches,
-    )?;
-    emit_warning(&app_handle, &path, warning);
-    let (finished, warning) = finish_xmp_import(&path, &mut imported, lens_db, batches);
-    emit_warning(&app_handle, &path, warning);
-    finished?;
+    let (imported, xmp_path) = since
+        .write(&path, |path| {
+            let xmp_path = xmp_path
+                .map(PathBuf::from)
+                .or_else(|| find_matching_xmp_sidecar(path))
+                .ok_or_else(|| {
+                    "No matching XMP sidecar was found next to this image.".to_string()
+                })?;
+            let (mut imported, warning) =
+                import_xmp_edit(path, &xmp_path, lens_db, draft.as_ref(), &settings, batches)?;
+            emit_warning(&app_handle, path, warning);
+            let (finished, warning) = finish_xmp_import(path, &mut imported, lens_db, batches);
+            emit_warning(&app_handle, path, warning);
+            finished.map(|()| (imported, xmp_path))
+        })?
+        .ok_or(PHOTO_GONE)?;
     let sidecar_path = imported.sidecar_path.clone();
     let not_transferred = imported.not_transferred;
     let brush_table_refusals = imported.brush_table_refusals;
@@ -619,6 +624,22 @@ fn import_xmp_adjustments_for_image_blocking(
     })
 }
 
+const PHOTO_GONE: &str = "The photo was moved or deleted meanwhile";
+
+/// One photo of a folder import, under the name it has now. A rename, move or delete goes in between
+/// two photos: waiting for thousands of them could take minutes.
+pub(super) fn import_in_turn<R>(
+    since: Since,
+    path: &str,
+    import: impl FnOnce(&str, &Path) -> Result<R, String>,
+) -> Result<R, String> {
+    let imported = since.write(path, |path| {
+        let xmp_path = resolve_xmp_path(Path::new(path)).ok_or("The XMP sidecar is gone")?;
+        import(path, &xmp_path)
+    })?;
+    imported.ok_or_else(|| PHOTO_GONE.into())
+}
+
 #[tauri::command]
 pub async fn import_matching_xmp_sidecars_in_folder(
     folder_path: String,
@@ -633,7 +654,11 @@ pub async fn import_matching_xmp_sidecars_in_folder(
         }
         ensure_card_tree_writable(&folder)?;
 
+        let _import = given_values::import_begins();
+        let listing = crate::library::rapidroom_file_actions::begin(&[&folder])?;
         let (matches, skipped, traversal_failures) = find_matching_xmp_sidecars_recursive(&folder);
+        let since = moved_photos::now();
+        drop(listing);
         let total = matches.len();
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let lens_db = crate::adjustments::lens_correction::database();
@@ -669,7 +694,7 @@ pub async fn import_matching_xmp_sidecars_in_folder(
         emit_progress(0, &result);
         let batches = batches.unwrap_or_default();
 
-        for (index, (path, xmp_path)) in matches.into_iter().enumerate() {
+        for (index, (path, _)) in matches.into_iter().enumerate() {
             let path_string = path.to_string_lossy().to_string();
             let pending = pending_draft
                 .as_ref()
@@ -678,29 +703,29 @@ pub async fn import_matching_xmp_sidecars_in_folder(
                     adjustments: &draft.adjustments,
                     unsaved: draft.unsaved.as_ref(),
                 });
-            match import_xmp_edit(
-                &path_string,
-                &xmp_path,
-                lens_db,
-                pending.as_ref(),
-                &settings,
-                &batches,
-            ) {
-                Ok((imported, warning)) => {
-                    emit_warning(&app_handle, &path_string, warning);
-                    let warning = record_xmp_import(&path_string, &imported);
-                    emit_warning(&app_handle, &path_string, warning);
+            let import = |path: &str, xmp_path: &Path| {
+                let (imported, warning) = import_xmp_edit(
+                    path,
+                    xmp_path,
+                    lens_db,
+                    pending.as_ref(),
+                    &settings,
+                    &batches,
+                )?;
+                emit_warning(&app_handle, path, warning);
+                let warning = record_xmp_import(path, &imported);
+                emit_warning(&app_handle, path, warning);
+                Ok((imported, path.to_string()))
+            };
+            match import_in_turn(since, &path_string, import) {
+                Ok((imported, path_now)) => {
                     if imported.already_applied {
                         result.already_applied_paths.push(path_string.clone());
                     }
                     if imported.draft_preserved {
                         result.preserved_draft_paths.push(path_string.clone());
                         let state = app_handle.state::<AppState>();
-                        queue_import_thumbnail_refresh(
-                            path_string.clone(),
-                            app_handle.clone(),
-                            &state,
-                        );
+                        queue_import_thumbnail_refresh(path_now, app_handle.clone(), &state);
                     }
                     if !imported.adjustments_applied && !imported.metadata_applied {
                         result.unchanged += 1;
@@ -738,8 +763,7 @@ pub async fn import_matching_xmp_sidecars_in_folder(
                 Err(error) => {
                     result.failed += 1;
                     log::warn!(
-                        "Failed to import Lightroom XMP sidecar {} for {}: {}",
-                        xmp_path.display(),
+                        "Failed to import the Lightroom XMP sidecar of {}: {}",
                         path.display(),
                         error
                     );
@@ -749,6 +773,19 @@ pub async fn import_matching_xmp_sidecars_in_folder(
                 }
             }
             emit_progress(index + 1, &result);
+        }
+        // For the window, which has the names of now.
+        for paths in [
+            &mut result.imported_paths,
+            &mut result.adjustments_imported_paths,
+            &mut result.already_applied_paths,
+            &mut result.preserved_draft_paths,
+            &mut result.unchanged_paths,
+        ] {
+            *paths = since.paths_now(paths);
+        }
+        for photo in &mut result.not_transferred {
+            photo.path = since.path_now(&photo.path);
         }
 
         if !result.imported_paths.is_empty() {
@@ -1486,6 +1523,15 @@ pub(crate) fn set_assistant_metadata(
     } else {
         XmpCullingUpdate::All
     };
+    for (key, value) in [
+        ("rating", given_values::Value::Rating),
+        ("flag", given_values::Value::Flag),
+        ("colorLabel", given_values::Value::Label),
+    ] {
+        if changes.get(key).is_some() {
+            given_values::note(value, paths);
+        }
+    }
     let unsaved = update_metadata_for_paths(paths, app, culling, |metadata| {
         if let Some(rating) = changes.get("rating").and_then(Value::as_u64) {
             apply_user_rating(metadata, rating as u8);
@@ -1946,6 +1992,7 @@ pub(crate) fn clear_all_sidecars_blocking(root_path: String) -> Result<usize, St
     if !Path::new(&root_path).exists() {
         return Err(format!("Root path does not exist: {}", root_path));
     }
+    let _action = crate::library::rapidroom_file_actions::begin(&[&root_path])?;
 
     let mut deleted_count = 0;
     let walker = WalkDir::new(root_path).into_iter();

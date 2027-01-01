@@ -289,7 +289,7 @@ pub fn run() {
                 crate::adjustments::rapidroom_ca_fits::initialize_cache_dir(&cache_dir);
                 crate::app::storage::initialize_caches(cache_dir);
             }
-            crate::library::rapidroom_file_ops::recover_interrupted_rename(&app_handle, !is_headless);
+            crate::library::rapidroom_file_ops::recover_interrupted_rename(&app_handle);
 
             if !is_headless {
                 crate::integrations::immich::start(&app_handle);

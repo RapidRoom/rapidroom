@@ -12,6 +12,7 @@ use crate::library::albums::{self, AlbumItem, AlbumKind};
 use crate::library::file_ops::write_file_atomic;
 use crate::library::listing::virtual_path;
 use crate::library::preset_converter::convert_xmp_to_preset;
+use crate::library::rapidroom_moved_photos::{self as moved_photos, Since};
 use crate::library::sidecars::parse_virtual_path;
 use crate::metadata::history::{Kind, Record};
 use crate::metadata::rapidroom_sidecar::is_before_lens_scale;
@@ -431,6 +432,8 @@ struct Work<'a> {
 
 struct Done {
     key: String,
+    /// When its paths were the right ones.
+    since: Since,
     path: PathBuf,
     record: String,
     base: PhotoBase,
@@ -477,23 +480,29 @@ fn locate(
     roots: &HashMap<String, PathBuf>,
     base: Option<&Row<PhotoBase>>,
 ) -> Option<PathBuf> {
+    locate_with(image, roots, base, |path| path.is_file().then_some(path))
+}
+
+fn locate_with<T>(
+    image: &SourceImage,
+    roots: &HashMap<String, PathBuf>,
+    base: Option<&Row<PhotoBase>>,
+    find: impl Fn(PathBuf) -> Option<T>,
+) -> Option<T> {
     if let Some(root) = roots.get(&image.root_key) {
-        let path = join_rel(root, &image.rel_path);
-        if path.is_file() {
-            return Some(path);
+        if let Some(photo) = find(join_rel(root, &image.rel_path)) {
+            return Some(photo);
         }
         // A Mac can write the accents of the same name in another way than the catalog.
         if !image.rel_path.is_ascii()
-            && let Some(path) = keywords::spellings(&image.rel_path)
+            && let Some(photo) = keywords::spellings(&image.rel_path)
                 .iter()
-                .map(|name| join_rel(root, name))
-                .find(|path| path.is_file())
+                .find_map(|name| find(join_rel(root, name)))
         {
-            return Some(path);
+            return Some(photo);
         }
     }
-    let (source, _) = parse_virtual_path(&base?.entity);
-    source.is_file().then_some(source)
+    find(parse_virtual_path(&base?.entity).0)
 }
 
 fn sync_photo(
@@ -539,6 +548,7 @@ fn sync_photo(
     if planned == 0 && !develops && (existing || tag.is_none()) {
         return Ok(Done {
             key: work.image.key.clone(),
+            since: moved_photos::now(),
             path: source.to_path_buf(),
             record,
             base: PhotoBase {
@@ -599,6 +609,7 @@ fn sync_photo(
     }
     Ok(Done {
         key: work.image.key.clone(),
+        since: moved_photos::now(),
         path: source.to_path_buf(),
         record,
         base: PhotoBase {
@@ -1388,6 +1399,7 @@ pub(super) fn import_source(
             base: base.images.get(&image.key),
         })
         .collect();
+    let since = moved_photos::now();
     let total = works.len();
     let processed = AtomicUsize::new(0);
     let step = || {
@@ -1401,8 +1413,13 @@ pub(super) fn import_source(
             let result = if cancelled() {
                 Outcome::Skipped
             } else {
-                match locate(work.image, &roots, work.base) {
-                    Some(source) => outcome(sync_photo(work, &ctx, &paths, &source, None)),
+                // A rename goes in between two photos, or the next photo gets these values.
+                match locate_with(work.image, &roots, work.base, |path| {
+                    since.begin_write(&path)
+                }) {
+                    Some((source, _action)) => {
+                        outcome(sync_photo(work, &ctx, &paths, &source, None))
+                    }
                     None => Outcome::NotFound,
                 }
             };
@@ -1414,9 +1431,9 @@ pub(super) fn import_source(
     for result in masters {
         tally(result, &mut report, &mut done);
     }
-    let master_paths: HashMap<String, PathBuf> = done
+    let master_paths: HashMap<String, (Since, PathBuf)> = done
         .iter()
-        .map(|item| (item.key.clone(), item.path.clone()))
+        .map(|item| (item.key.clone(), (item.since, item.path.clone())))
         .collect();
     let copies: Vec<Outcome> = works
         .par_iter()
@@ -1430,8 +1447,10 @@ pub(super) fn import_source(
                     .master_key
                     .as_ref()
                     .and_then(|master| master_paths.get(master))
+                    .and_then(|(since, source)| since.begin_write(source))
                 {
-                    Some(source) => {
+                    Some((source, _action)) => {
+                        let source = &source;
                         let tag = ctx.copy_tag(&work.image.key);
                         if is_deleted_copy(work, source, &tag) {
                             Outcome::DeletedCopy
@@ -1451,6 +1470,10 @@ pub(super) fn import_source(
         tally(result, &mut report, &mut done);
     }
     report.virtual_copies = done.len() - before;
+    for item in &mut done {
+        item.record = item.since.path_now(&item.record);
+        item.path = item.since.path_now(&item.path.to_string_lossy()).into();
+    }
 
     let images: HashMap<String, String> = done
         .iter()

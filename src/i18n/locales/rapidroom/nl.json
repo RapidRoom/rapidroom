@@ -866,6 +866,12 @@
       "rename_other": "Naam van {{count}} foto's wijzigen",
       "taken": "Ongewijzigd gelaten, omdat de naam al bestaat: {{names}}",
       "stillRunning": "Er wordt nog iets anders hernoemd, verplaatst of verwijderd. Probeer het opnieuw als dat klaar is"
+    },
+    "renameUnfinished": {
+      "folderMissing": "Een hernoeming in {{folder}} is onderbroken en die map is nu niet te vinden. RapidRoom maakt het af zodra de map er weer is.",
+      "filesLeft": "Een onderbroken hernoeming heeft in {{folder}} bestanden achtergelaten die beginnen met ‘.rrrename’. Het zijn verborgen bestanden. RapidRoom kon niet zeker bepalen waar ze horen. Er is niets verwijderd. Controleer die map.",
+      "albums": "Een hernoeming in {{folder}} is onderbroken. Sommige albums bevatten misschien nog de oude bestandsnamen. Controleer of er foto’s ontbreken in je albums.",
+      "unreadable": "RapidRoom kan de gegevens van een onderbroken hernoeming niet lezen: {{folder}}. Zoek naar verborgen bestanden die beginnen met ‘.rrrename’ in de map waarin je foto’s hebt hernoemd."
     }
   },
   "lightroomWorkspace": {

@@ -693,6 +693,13 @@ pub(crate) fn finalize_undo_record(
     journal_path: &Path,
     record: &RenameFinalization,
 ) -> Result<(), String> {
+    // A rename that was finished late is not the last one if there was another since.
+    let time = |text: &str| DateTime::parse_from_rfc3339(text).ok();
+    if load_journal(journal_path)
+        .is_some_and(|newer| time(&newer.renamed_at) > time(&record.renamed_at))
+    {
+        return Ok(());
+    }
     if record.undo {
         return match fs::remove_file(journal_path) {
             Ok(()) => Ok(()),

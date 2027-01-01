@@ -10,6 +10,7 @@ use crate::library::file_ops::{
     ensure_card_writable, ensure_card_writable_for_paths, is_card_read_only_path, write_file_atomic,
 };
 use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
+use crate::library::rapidroom_given_values as given_values;
 use crate::library::rapidroom_history::{
     AI_COMPLETION_LABEL, Actor, append_completion_locked, append_history_locked, emit_warning,
 };
@@ -417,6 +418,9 @@ pub(crate) async fn update_sidecars_from_images(
                         return Ok(None);
                     }
 
+                    // A rename goes before or after this, never in between: the photo would get the
+                    // result of the one whose name it takes.
+                    let _action = crate::library::rapidroom_file_actions::begin_write(&source_path);
                     let existing_metadata = in_batch(&batches, path, || {
                         publish_analyzed_adjustments(
                             &sidecar_path,
@@ -630,6 +634,7 @@ pub async fn set_color_label_for_paths(
     app_handle: AppHandle,
 ) -> Result<Vec<UnsavedPhoto>, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        given_values::note(given_values::Value::Label, &paths);
         update_metadata_for_paths(
             &paths,
             &app_handle,
@@ -668,6 +673,7 @@ pub async fn set_rating_for_paths(
         } else {
             paths
         };
+        given_values::note(given_values::Value::Rating, &paths);
         update_metadata_for_paths(&paths, &app_handle, XmpCullingUpdate::All, |metadata| {
             apply_user_rating(metadata, rating)
         })
@@ -689,6 +695,7 @@ pub async fn set_flag_for_paths(
         } else {
             paths
         };
+        given_values::note(given_values::Value::Flag, &paths);
         update_metadata_for_paths(&paths, &app_handle, XmpCullingUpdate::All, |metadata| {
             apply_user_flag(metadata, flag)
         })

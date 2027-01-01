@@ -318,3 +318,60 @@ fn every_command_that_moves_files_away_starts_a_file_action() {
         );
     }
 }
+
+#[test]
+fn writes_of_one_job_go_side_by_side_but_not_with_a_rename() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (photo(dir.path(), "A.ARW"), photo(dir.path(), "B.ARW"));
+    let first = begin_write(Path::new(&a));
+    let other = b.clone();
+    let second = on_thread(move || begin_write(Path::new(&other)));
+    let second = second.recv_timeout(LATE).unwrap();
+    let renamed = on_thread(move || begin_rename(&[b]).map(drop));
+    assert!(renamed.recv_timeout(SOON).is_err());
+    drop(first);
+    assert!(renamed.recv_timeout(SOON).is_err());
+    drop(second);
+    renamed.recv_timeout(LATE).unwrap().unwrap();
+}
+
+/// These write beside photos for minutes, and need the running app.
+#[test]
+fn every_long_job_lets_renames_in_only_between_two_photos() {
+    for (job, source, turn) in [
+        (
+            "update_sidecars_from_images",
+            include_str!("sidecars.rs"),
+            "rapidroom_file_actions::begin_write",
+        ),
+        (
+            "import_matching_xmp_sidecars_in_folder",
+            include_str!("sidecars/rapidroom.rs"),
+            "import_in_turn(since",
+        ),
+        (
+            "import_xmp_adjustments_for_image_blocking",
+            include_str!("sidecars/rapidroom.rs"),
+            ".write(&path",
+        ),
+        (
+            "import_source",
+            include_str!("../catalog/importers/apply.rs"),
+            "since.begin_write(",
+        ),
+        (
+            "clear_all_sidecars_blocking",
+            include_str!("sidecars/rapidroom.rs"),
+            "rapidroom_file_actions::begin",
+        ),
+        (
+            "clear_tags_in_tree",
+            include_str!("tagging/rapidroom_mod.rs"),
+            "rapidroom_file_actions::begin",
+        ),
+    ] {
+        let (_, rest) = source.split_once(&format!("fn {job}(")).expect(job);
+        let body = rest.split("\n}\n").next().unwrap();
+        assert!(body.contains(turn), "{job} takes no turn");
+    }
+}
