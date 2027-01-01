@@ -779,6 +779,7 @@ impl PreparedImport {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_import(
     path: &Path,
     mappings: &HashMap<String, String>,
@@ -1305,7 +1306,7 @@ mod tests {
         let library = Library::new();
         let edited = library.photo(1, "edited", MASK_SETTINGS);
         let plain = library.photo(2, "plain", SETTINGS);
-        library.catalog.virtual_copy(3, 1);
+        library.catalog.virtual_copy(3, 2);
         library.develop(3, SETTINGS);
         let sidecar = |path: &Path| parse_virtual_path(&path.to_string_lossy()).1;
         let original = json!({"version": 2, "rating": 5, "rating_is_explicit": true,
