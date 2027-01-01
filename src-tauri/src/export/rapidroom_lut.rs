@@ -15,7 +15,7 @@ use crate::decode::as_shot::{AsShot, as_shot_for};
 use crate::export::original::original_export_adjustments;
 use crate::export::settings::OriginalExportOptions;
 use crate::export::tasks::ensure_export_not_cancelled;
-use crate::render::color_space::{srgb_decode, srgb_encode, srgb_to_working};
+use crate::render::color_space::{compression_uniform, srgb_decode, srgb_encode, srgb_to_working};
 use crate::render::gpu::context::GpuContext;
 use crate::render::gpu::output::{photo_tone, process_and_get_dynamic_image_with_precision};
 use crate::render::gpu::processor::{PhotoTone, RenderOutputPrecision, RenderRequest};
@@ -153,6 +153,8 @@ fn undo_look(
 fn without_places(mut adjustments: AllAdjustments) -> AllAdjustments {
     let global = &mut adjustments.global;
     global.show_clipping = 0;
+    // Strong colours are made to fit after the app's LUT step, so not in the LUT as well.
+    global.gamut_compression = compression_uniform(&[None; 3]);
     global.vignette_amount = 0.0;
     global.grain_amount = 0.0;
     global.grain_softness = 0.0;
