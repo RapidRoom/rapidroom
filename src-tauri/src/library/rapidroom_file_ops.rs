@@ -151,6 +151,14 @@ pub(crate) fn duplicate_file_on_disk_with(
     path: &str,
     app_handle: Option<&AppHandle>,
 ) -> Result<String, String> {
+    duplicate_file_with_copy(path, app_handle, transfer::copy_bytes)
+}
+
+fn duplicate_file_with_copy(
+    path: &str,
+    app_handle: Option<&AppHandle>,
+    mut copy_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
+) -> Result<String, String> {
     let _action = rapidroom_file_actions::begin(&[path])?;
     let (source_path, source_sidecar_path) = parse_virtual_path(path);
     ensure_card_writable(&source_path)?;
@@ -195,7 +203,10 @@ pub(crate) fn duplicate_file_on_disk_with(
         return Ok(dest_path.to_string_lossy().into_owned());
     }
 
-    fs::copy(&source_path, &dest_path).map_err(|e| e.to_string())?;
+    // A full disk must not leave half a photo under that name.
+    verified_copy(&source_path, &dest_path, &mut copy_fn)
+        .and_then(|copy| copy.persist_noclobber(&dest_path).map_err(|e| e.error))
+        .map_err(|e| e.to_string())?;
 
     if let Err(error) = duplicate_edits(&source_sidecar_path, &dest_path) {
         // Without its edits the duplicate would be a wrong one. All these names were free.
@@ -3450,6 +3461,23 @@ mod associated_xmp_sidecar_tests {
             .collect();
         names.sort();
         names
+    }
+
+    #[test]
+    fn a_duplicate_that_fails_leaves_no_part_of_the_photo() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("IMG.ARW");
+        fs::write(&photo, b"the whole photo").unwrap();
+
+        let full_disk = |_: &Path, to: &Path| {
+            fs::write(to, b"the wh")?;
+            Err(std::io::Error::other("No space left on device"))
+        };
+        assert!(duplicate_file_with_copy(&p(&photo), None, full_disk).is_err());
+        assert_eq!(dir_entries(dir.path()), ["IMG.ARW"]);
+
+        let duplicate = duplicate_file_on_disk(&p(&photo)).unwrap();
+        assert_eq!(fs::read(duplicate).unwrap(), b"the whole photo");
     }
 
     #[test]
