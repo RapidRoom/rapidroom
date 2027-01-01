@@ -10,6 +10,7 @@ fn loaded(path: &str, color: [u8; 3]) -> crate::app::state::LoadedImage {
             2,
             image::Rgb(color),
         ))),
+        is_exact: true,
         is_raw: false,
         as_shot: crate::decode::as_shot::AsShot::reference(),
         source_epoch: 0,

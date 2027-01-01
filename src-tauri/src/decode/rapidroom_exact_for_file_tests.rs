@@ -1,0 +1,82 @@
+use super::*;
+use crate::decode::image_loader::load_base_image_from_bytes;
+
+/// A photo that is opened again after three others comes from the half-precision cache. What is
+/// saved from it must be the same as if it had just been opened (#1220).
+#[test]
+fn a_file_is_made_from_the_full_decode_also_when_the_photo_is_opened_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("photo.exr");
+    DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(64, 48, |x, y| {
+        image::Rgb([0, 1, 2].map(|c| (x * 97 + y * 13 + c * 7) as f32 / 9973.0))
+    }))
+    .save(&photo)
+    .unwrap();
+    let path = photo.to_string_lossy().into_owned();
+    let settings = AppSettings::default();
+    let fingerprint = DecodeFingerprint::for_file(&photo, &settings).unwrap();
+    let decoded = Arc::new(
+        load_base_image_from_bytes(
+            &std::fs::read(&photo).unwrap(),
+            &path,
+            false,
+            &settings,
+            None,
+        )
+        .unwrap(),
+    );
+
+    let (cache, flights) = (
+        Mutex::new(DecodedImageCache::new(5)),
+        DecodeFlights::default(),
+    );
+    let shown = {
+        let mut cache = cache.lock().unwrap();
+        cache.insert(
+            path.clone(),
+            fingerprint.clone(),
+            decoded.clone(),
+            HashMap::new(),
+        );
+        cache.compact_except("another photo");
+        for other in ["a", "b", "c"] {
+            cache.insert(
+                other.into(),
+                fingerprint.clone(),
+                decoded.clone(),
+                HashMap::new(),
+            );
+            cache.compact_except(other);
+        }
+        cache.get(&path, &fingerprint).unwrap()
+    };
+    let (image, _, is_exact) = shown;
+    assert!(
+        !is_exact && *image != *decoded,
+        "the cache rounds the photo"
+    );
+
+    let loaded = LoadedImage {
+        generation: 1,
+        path: path.clone(),
+        image,
+        is_exact,
+        is_raw: false,
+        as_shot: crate::decode::as_shot::AsShot::reference(),
+        source_epoch: 0,
+        has_gain_map: false,
+        source_time: None,
+        footage: false,
+        lens_source: None,
+        lateral_ca: None,
+    };
+    let for_file = exact_for_file(&cache, &flights, loaded, &settings).unwrap();
+    assert!(for_file.is_exact);
+    assert!(
+        *for_file.image == *decoded,
+        "the file differs from the first export"
+    );
+    // The editor's picture is not decoded again.
+    let again = exact_for_file(&cache, &flights, for_file.clone(), &settings).unwrap();
+    assert!(Arc::ptr_eq(&again.image, &for_file.image));
+}

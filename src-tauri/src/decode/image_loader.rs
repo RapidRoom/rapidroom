@@ -1413,6 +1413,7 @@ pub async fn load_image(
         generation: my_generation,
         path: path.clone(),
         image: pristine_arc,
+        is_exact: source_exact,
         is_raw,
         as_shot,
         source_epoch: state.decoded_source_epoch.load(Ordering::SeqCst),
