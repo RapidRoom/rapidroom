@@ -340,3 +340,47 @@ fn a_copy_of_a_sony_raw_is_corrected_with_the_cameras_own_table() {
     assert_eq!(correction("broken.ARW", &broken), None);
     assert_eq!(copy_of(&broken), old);
 }
+
+/// A later version can add a line to the note of a copy, and a broken line bends nothing.
+#[test]
+fn a_note_can_hold_several_lines_and_broken_ones_are_left_out() {
+    use crate::decode::baseline_exposure::{note_of, sony_distortion_in_copy};
+    let dir = tempfile::tempdir().unwrap();
+    let plain = original_in_light(LIGHT, 1);
+    let raw_source = rawler::rawsource::RawSource::new_from_slice(&plain);
+    let decoder = rawler::get_decoder(&raw_source).unwrap();
+    let params = rawler::decoders::RawDecodeParams::default();
+    let raw = decoder.raw_image(&raw_source, &params, false).unwrap();
+    let metadata = decoder.raw_metadata(&raw_source, &params).unwrap();
+    let noted = |lines: &str| {
+        let note = format!("RapidRoom\0{lines}").into_bytes();
+        let path = dir.path().join("noted.dng");
+        let compression = rawler::dng::DngCompression::Uncompressed;
+        crate::ai::tree_denoise::write_dng(&path, &raw, &metadata, compression, Some(note))
+            .unwrap();
+        fs::read(path).unwrap()
+    };
+    let read = |copy: &[u8]| {
+        let shot = crate::decode::raw_processing::read_as_shot(copy).unwrap();
+        let samples = sony_distortion_in_copy(copy).map(|table| table.samples[..3].to_vec());
+        (shot.exposure.highlight_preservation, samples)
+    };
+    let (highlights, table) = ("highlight preservation 0.5", "sony distortion 9 0 -25");
+    let both = (0.5, Some(vec![9, 0, -25]));
+    let several = noted(&format!("{table}\nsomething new 1 2\n{highlights}"));
+    assert_eq!(read(&several), both);
+    let again = String::from_utf8(note_of(&several).unwrap()).unwrap();
+    assert_eq!(again, format!("RapidRoom\0{highlights}\n{table}"));
+    assert_eq!(read(&noted(&format!("{highlights}\n{table}"))), both);
+
+    for broken in [
+        "9",
+        "9 x",
+        "0 40000",
+        "0 -16000 0 -16000",
+        "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17",
+    ] {
+        let copy = noted(&format!("{highlights}\nsony distortion {broken}"));
+        assert_eq!(read(&copy), (0.5, None), "{broken}");
+    }
+}

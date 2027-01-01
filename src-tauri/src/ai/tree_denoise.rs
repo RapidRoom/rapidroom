@@ -850,7 +850,7 @@ pub(super) fn cache_hit(dir: &Path, key: &str) -> Option<PathBuf> {
     (blake3::hash(&bytes).to_hex().as_str() == record.hash).then_some(path)
 }
 /// Best and Fast write `Uncompressed`; their DNGs must stay byte-identical, except for the `note`
-/// of `baseline_exposure::note_for_copy`.
+/// of `baseline_exposure::note_of`.
 pub(crate) fn write_dng(
     path: &Path,
     raw: &RawImage,

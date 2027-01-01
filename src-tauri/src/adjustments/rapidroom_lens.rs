@@ -65,25 +65,20 @@ fn source_data(path: &Path, exif: &HashMap<String, String>) -> Option<SonyCamera
     {
         return data.clone();
     }
-    let data = if copy {
-        std::fs::File::open(path)
-            .ok()
-            .and_then(|file| {
-                crate::decode::baseline_exposure::sony_distortion_in_copy(
-                    &mut std::io::BufReader::new(file),
-                )
-            })
-            .map(|distortion| SonyCameraData {
+    // Old .rrexif/.rrdata caches may predate retention of Sony's tables.
+    // Read the bounded source TIFF tags, not possibly stale sidecar strings.
+    let data = crate::decode::rapidroom_image_loader::RawFile::open(path)
+        .ok()
+        .and_then(|file| {
+            if !copy {
+                return SonyCameraData::from_raw("SONY", &file);
+            }
+            let distortion = crate::decode::baseline_exposure::sony_distortion_in_copy(&file)?;
+            Some(SonyCameraData {
                 distortion: Some(distortion),
                 ..Default::default()
             })
-    } else {
-        // Old .rrexif/.rrdata caches may predate retention of Sony's tables.
-        // Read the bounded source TIFF tags, not possibly stale sidecar strings.
-        crate::decode::rapidroom_image_loader::RawFile::open(path)
-            .ok()
-            .and_then(|file| SonyCameraData::from_raw("SONY", &file))
-    };
+        });
     let mut cache = SOURCE_CACHE.lock().unwrap();
     cache.retain(|(stamp, _)| stamp.0 != key.0);
     if cache.len() == 64 {

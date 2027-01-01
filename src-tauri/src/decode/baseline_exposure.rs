@@ -1,5 +1,6 @@
 use crate::adjustments::rapidroom_lens::{SonyCameraData, SonyTable, valid_distortion};
 use crate::app::settings::AppSettings;
+use crate::decode::rapidroom_image_loader::RawBytes;
 use rawler::bits::Endian;
 use rawler::decoders::{Decoder, FormatHint, RawDecodeParams, WellKnownIFD};
 use rawler::formats::bmff::Bmff;
@@ -8,7 +9,7 @@ use rawler::formats::tiff::{IFD, Value, ifd::OffsetMode};
 use rawler::rawsource::RawSource;
 use rawler::tags::{DngTag, ExifTag};
 use serde::{Deserialize, Serialize};
-use std::io::{Cursor, Read, Seek};
+use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 const HIGHLIGHT_BIAS_MIN: f32 = -1.0;
@@ -147,42 +148,52 @@ fn highlight_preservation(format: FormatHint, file_bytes: &[u8]) -> f32 {
     .unwrap_or(0.0)
 }
 
-/// A note in `DNGPrivateData` starts with this and its name.
+/// Our note in `DNGPrivateData` starts with this. Every line after it is a name with its values. A
+/// line with another name is passed over, so a later version can add one.
 const OWN_NOTE: &str = "RapidRoom\0";
 const HIGHLIGHTS: &str = "highlight preservation ";
 const SONY_DISTORTION: &str = "sony distortion ";
+const MAX_PRIVATE_DATA: u64 = 64 << 10;
 
-/// What a DNG made from a raw has to remember of its maker notes, which it can't keep (#1186).
+#[cfg(test)]
 pub fn note_for_copy(exposure: RawExposure) -> Option<Vec<u8>> {
-    let value = exposure.highlight_preservation;
-    (value != 0.0).then(|| format!("{OWN_NOTE}{HIGHLIGHTS}{value}").into_bytes())
+    own_note_with(highlights_line(exposure))
 }
 
-/// The note for a copy of this raw. Sony raws have no highlight preservation, so one is enough.
+fn highlights_line(exposure: RawExposure) -> Option<String> {
+    let value = exposure.highlight_preservation;
+    (value != 0.0).then(|| format!("{HIGHLIGHTS}{value}"))
+}
+
+fn own_note_with(lines: impl IntoIterator<Item = String>) -> Option<Vec<u8>> {
+    let lines: Vec<String> = lines.into_iter().collect();
+    (!lines.is_empty()).then(|| format!("{OWN_NOTE}{}", lines.join("\n")).into_bytes())
+}
+
+/// What a DNG made from this raw has to remember of its maker notes, which it can't keep (#1186).
 pub fn note_of(source: &[u8]) -> Option<Vec<u8>> {
-    crate::decode::raw_processing::read_as_shot(source)
-        .and_then(|shot| note_for_copy(shot.exposure))
-        .or_else(|| {
-            let table = sony_distortion_of(source)?;
-            let samples = &table.samples[..usize::from(table.knots)];
-            let samples: Vec<String> = samples.iter().map(i16::to_string).collect();
-            let note = format!("{OWN_NOTE}{SONY_DISTORTION}{}", samples.join(" "));
-            Some(note.into_bytes())
-        })
+    let highlights = crate::decode::raw_processing::read_as_shot(source)
+        .and_then(|shot| highlights_line(shot.exposure));
+    let distortion = sony_distortion_of(source).map(|table| {
+        let samples = &table.samples[..usize::from(table.knots)];
+        let samples: Vec<String> = samples.iter().map(i16::to_string).collect();
+        format!("{SONY_DISTORTION}{}", samples.join(" "))
+    });
+    own_note_with(highlights.into_iter().chain(distortion))
 }
 
 /// The table that Auto lens correction uses for this raw (#1206).
 fn sony_distortion_of(source: &[u8]) -> Option<SonyTable> {
     let root = IFD::new_root(&mut Cursor::new(source), 0).ok()?;
     if root.get_entry(DngTag::DNGVersion).is_some() {
-        return sony_distortion_in_copy(&mut Cursor::new(source));
+        return sony_distortion_in_copy(source);
     }
     let make = root.get_entry(ExifTag::Make)?.value.as_string()?.clone();
     SonyCameraData::from_raw(&make, source)?.distortion
 }
 
 /// The table in the note of a denoised copy.
-pub fn sony_distortion_in_copy(file: &mut (impl Read + Seek)) -> Option<SonyTable> {
+pub(crate) fn sony_distortion_in_copy(file: &(impl RawBytes + ?Sized)) -> Option<SonyTable> {
     let samples = own_note(file, SONY_DISTORTION)?
         .split(' ')
         .map(str::parse)
@@ -191,19 +202,43 @@ pub fn sony_distortion_in_copy(file: &mut (impl Read + Seek)) -> Option<SonyTabl
     SonyTable::from_knots(&samples).filter(valid_distortion)
 }
 
-fn own_note(file: &mut (impl Read + Seek), name: &str) -> Option<String> {
-    let root = IFD::new_root(file, 0).ok()?;
-    let (Value::Byte(note) | Value::Undefined(note)) =
-        &root.get_entry(DngTag::DNGPrivateData)?.value
-    else {
-        return None;
+fn own_note(file: &(impl RawBytes + ?Sized), name: &str) -> Option<String> {
+    let note = private_data(file)?;
+    let lines = std::str::from_utf8(&note).ok()?.strip_prefix(OWN_NOTE)?;
+    let line = lines.lines().find_map(|line| line.strip_prefix(name))?;
+    Some(line.to_string())
+}
+
+/// `DNGPrivateData` alone: another tag of a DNG can hold the whole original raw.
+fn private_data(file: &(impl RawBytes + ?Sized)) -> Option<Vec<u8>> {
+    let little = match &*file.range(0, 4)? {
+        b"II\x2a\0" => true,
+        b"MM\0\x2a" => false,
+        _ => return None,
     };
-    let note = std::str::from_utf8(note).ok()?;
-    Some(note.strip_prefix(OWN_NOTE)?.strip_prefix(name)?.to_string())
+    let number = |at: u64, size: u64| -> Option<u64> {
+        let bytes = file.range(at, size)?;
+        let add = |sum: u64, byte: &u8| sum << 8 | u64::from(*byte);
+        Some(if little {
+            bytes.iter().rev().fold(0, add)
+        } else {
+            bytes.iter().fold(0, add)
+        })
+    };
+    let ifd = number(4, 4)?;
+    let entry = (0..number(ifd, 2)?)
+        .map(|index| ifd + 2 + index * 12)
+        .find(|entry| number(*entry, 2) == Some(DngTag::DNGPrivateData as u64))?;
+    let (kind, count) = (number(entry + 2, 2)?, number(entry + 4, 4)?);
+    // Bytes, or bytes without a meaning. Four or fewer would stand in the entry itself.
+    if !matches!(kind, 1 | 7) || !(5..=MAX_PRIVATE_DATA).contains(&count) {
+        return None;
+    }
+    Some(file.range(number(entry + 8, 4)?, count)?.into_owned())
 }
 
 fn own_highlight_preservation(file_bytes: &[u8]) -> Option<f32> {
-    let note = own_note(&mut Cursor::new(file_bytes), HIGHLIGHTS)?;
+    let note = own_note(file_bytes, HIGHLIGHTS)?;
     note.parse().ok().filter(|value: &f32| value.is_finite())
 }
 
