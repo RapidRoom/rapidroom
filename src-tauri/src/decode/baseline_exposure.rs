@@ -154,6 +154,11 @@ pub fn note_for_copy(exposure: RawExposure) -> Option<Vec<u8>> {
     (value != 0.0).then(|| format!("{OWN_NOTE}{value}").into_bytes())
 }
 
+/// The note for a copy of this raw.
+pub fn note_of(source: &[u8]) -> Option<Vec<u8>> {
+    note_for_copy(crate::decode::raw_processing::read_as_shot(source)?.exposure)
+}
+
 fn own_note(file_bytes: &[u8]) -> Option<f32> {
     let root = IFD::new_root(&mut Cursor::new(file_bytes), 0).ok()?;
     let (Value::Byte(note) | Value::Undefined(note)) =

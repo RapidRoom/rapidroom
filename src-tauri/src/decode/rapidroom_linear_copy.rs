@@ -2,8 +2,8 @@
 //! as a linear DNG in the camera's own colours, its copy is developed like the raw it came from,
 //! so Exposure, Highlights and the camera look work as on the original (#1186).
 use super::*;
-use crate::ai::okeinla_denoise::linear_raw;
-use crate::ai::tree_denoise::{Area, write_dng_with};
+use crate::ai::okeinla_denoise::{COMPRESSION, linear_raw};
+use crate::ai::tree_denoise::{Area, write_dng};
 use crate::decode::baseline_exposure;
 use glam::Mat3;
 
@@ -46,7 +46,7 @@ impl LinearCopy {
         Some(Self {
             crop: developed_crop(&raw)?,
             metadata: decoder.raw_metadata(&raw_source, &params).ok()?,
-            note: baseline_exposure::note_for_copy(read_as_shot(source)?.exposure),
+            note: baseline_exposure::note_of(source),
             orientation: metadata_orientation(decoder.as_ref(), &raw_source).ok()?,
             to_camera: to_working.transpose().inverse(),
             compression: camera.compression,
@@ -104,9 +104,7 @@ impl LinearCopy {
         let linear = linear_raw(self.raw, area, camera)?;
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("linear.dng");
-        // Half floats, like Okeinla's: an error under 0.05 %.
-        let compression = rawler::dng::DngCompression::Deflate;
-        write_dng_with(&path, &linear, &self.metadata, compression, self.note)?;
+        write_dng(&path, &linear, &self.metadata, COMPRESSION, self.note)?;
         Ok(std::fs::read(path)?)
     }
 }

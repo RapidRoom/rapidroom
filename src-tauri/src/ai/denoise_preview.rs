@@ -217,7 +217,7 @@ pub(super) mod tests {
             unique_image_id: None,
             rating: None,
         };
-        write_dng(&path, raw, &metadata, compression).unwrap();
+        write_dng(&path, raw, &metadata, compression, None).unwrap();
         std::fs::read(path).unwrap()
     }
 
@@ -409,7 +409,7 @@ pub(super) mod tests {
             let metadata = decoder.raw_metadata(&source, &params).unwrap();
             let dir = tempfile::tempdir().unwrap();
             let out = dir.path().join("sensor.dng");
-            write_dng(&out, &raw, &metadata, DngCompression::Uncompressed).unwrap();
+            write_dng(&out, &raw, &metadata, DngCompression::Uncompressed, None).unwrap();
             let copy = with_camera_preview(std::fs::read(out).unwrap(), &bytes);
             println!("{}", path.display());
             match (read_camera_match(&bytes), read_camera_match(&copy)) {

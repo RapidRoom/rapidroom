@@ -95,7 +95,7 @@ fn a_copy_remembers_how_much_the_camera_underexposed() {
         let mut exposure = preserved(&source);
         exposure.highlight_preservation = value;
         let path = dir.path().join(format!("{name}.dng"));
-        crate::ai::tree_denoise::write_dng_with(
+        crate::ai::tree_denoise::write_dng(
             &path,
             &raw,
             &metadata,
@@ -111,4 +111,60 @@ fn a_copy_remembers_how_much_the_camera_underexposed() {
         let again = again.write(before.clone(), &before).unwrap();
         assert_eq!(preserved(&again).highlight_preservation, value);
     }
+}
+
+/// Best, Fast and Okeinla (#1189).
+#[test]
+fn a_denoised_copy_from_the_cache_remembers_it_too() {
+    use crate::ai::tree_denoise::{cached_copy, write_dng};
+    use crate::decode::baseline_exposure::note_for_copy;
+    use rawler::dng::DngCompression::Uncompressed;
+    let dir = tempfile::tempdir().unwrap();
+    let plain = original_in_light(LIGHT, 1);
+    let raw_source = rawler::rawsource::RawSource::new_from_slice(&plain);
+    let decoder = rawler::get_decoder(&raw_source).unwrap();
+    let params = rawler::decoders::RawDecodeParams::default();
+    let raw = decoder.raw_image(&raw_source, &params, false).unwrap();
+    let metadata = decoder.raw_metadata(&raw_source, &params).unwrap();
+    let exposure = |bytes: &[u8]| {
+        crate::decode::raw_processing::read_as_shot(bytes)
+            .unwrap()
+            .exposure
+    };
+    let written = |name: &str, note| {
+        let path = dir.path().join(name);
+        write_dng(&path, &raw, &metadata, Uncompressed, note).unwrap();
+        fs::read(path).unwrap()
+    };
+    let mut saved_highlights = exposure(&plain);
+    saved_highlights.highlight_preservation = 0.5;
+    let underexposed = written("source.dng", note_for_copy(saved_highlights));
+
+    let cache = dir.path().join("cache");
+    let job = DenoiseJob::testing();
+    let settings = serde_json::json!({"model": "fast"});
+    let copy = |source: &[u8], denoise: &dyn Fn() -> Result<rawler::RawImage>| {
+        let identity = settings.clone();
+        cached_copy(
+            source,
+            &cache,
+            identity,
+            &metadata,
+            Uncompressed,
+            &job,
+            denoise,
+        )
+    };
+    // A photo without it: the cached copies of older versions still count, and nothing is added.
+    let first = copy(&plain, &|| Ok(raw.clone())).unwrap();
+    let old_key = blake3::hash(&serde_json::to_vec(&settings).unwrap()).to_hex();
+    assert_eq!(first, cache.join(old_key.as_str()).join("sensor.dng"));
+    assert_eq!(fs::read(&first).unwrap(), written("plain.dng", None));
+    // With it, an older cached copy is not taken, as it would come out darker.
+    let path = copy(&underexposed, &|| Ok(raw.clone())).unwrap();
+    assert_ne!(path, first);
+    let copied = with_camera_preview(fs::read(&path).unwrap(), &plain);
+    assert_eq!(exposure(&copied).highlight_preservation, 0.5);
+    let again = copy(&underexposed, &|| Err(anyhow!("denoised again"))).unwrap();
+    assert_eq!(again, path);
 }
