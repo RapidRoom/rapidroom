@@ -51,7 +51,7 @@ pub use rapidroom_raw_processing::{
 pub use rapidroom_raw_processing::apply_camera_crop_default;
 pub(crate) use rapidroom_raw_processing::daylight_color_matrix;
 #[allow(unused_imports)]
-pub(crate) use rapidroom_raw_processing::read_raw_header_from;
+pub(crate) use rapidroom_raw_processing::{read_raw_header_from, try_read_raw_header};
 
 fn exif_orientation(metadata: &RawMetadata) -> Orientation {
     metadata

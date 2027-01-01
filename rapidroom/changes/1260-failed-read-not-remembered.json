@@ -1,0 +1,13 @@
+{
+  "id": "1260-failed-read-not-remembered",
+  "title": "A raw that could not be read for a moment gets its own values at the next look",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When a read failed (a network drive that did not answer, a file held by another program, a missing read permission that was given later), the standard values were kept as if they had been read, until RapidRoom was restarted or the file changed: 6500 K as the camera's white balance, no camera exposure offset, no camera profile, no Sony distortion table, no Remove CA measurement and no defaults for the camera. Now only values that were read are kept."
+}
