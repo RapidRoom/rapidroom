@@ -128,6 +128,9 @@ pub(crate) fn process_preview_job(
     let adjustments_clone = adjustments_json;
     // Their results are kept and go into exports, so they wait for the full decode (#1220).
     if loaded_image.is_exact && !crate::decode::formats::is_video_file(&loaded_image.path) {
+        if target == PreviewTarget::Editor && layer == DisplayLayer::Edited {
+            crate::ai::jobs::note_edit_bases(&loaded_image.path, &adjustments_clone);
+        }
         crate::ai::shake_reduction::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
         crate::ai::denoise::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
         crate::ai::upscale::ensure_generated(app_handle, &loaded_image, &adjustments_clone);

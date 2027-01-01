@@ -241,6 +241,24 @@ pub fn base_fingerprints(base: &DynamicImage) -> [u64; 2] {
     })
 }
 
+/// The AI results that the edit itself asked for in its latest picture. An earlier
+/// step that is compared with the edit can ask for others. When one of those fails,
+/// the edit must stay as it is.
+static EDIT_KEYS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+pub fn note_edit_keys(keys: Vec<String>) {
+    *EDIT_KEYS.lock().unwrap_or_else(|e| e.into_inner()) = keys;
+}
+
+fn error_payload(path: &str, error: &str, key: &str) -> serde_json::Value {
+    let for_edit = EDIT_KEYS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .any(|wanted| wanted == key);
+    serde_json::json!({ "path": path, "error": error, "forEdit": for_edit })
+}
+
 enum Attempt {
     Busy,
     Cached,
@@ -572,6 +590,7 @@ impl BaseCache {
         &self,
         app_handle: &tauri::AppHandle,
         path: &str,
+        key: &str,
         result: &Result<bool, String>,
     ) {
         match result {
@@ -581,7 +600,7 @@ impl BaseCache {
             Err(error) => {
                 let _ = app_handle.emit(
                     &format!("{}-error", self.event),
-                    serde_json::json!({ "path": path, "error": error }),
+                    error_payload(path, error, key),
                 );
             }
         }
@@ -625,6 +644,7 @@ impl BaseCache {
         let app_handle = app_handle.clone();
         let loaded_image = loaded_image.clone();
         let path = loaded_image.path.clone();
+        let key = job.key.clone();
         self.emit_progress(&app_handle, &path, 0.0);
 
         tauri::async_runtime::spawn(async move {
@@ -636,7 +656,7 @@ impl BaseCache {
             if let Err(error) = &result {
                 log::error!("{} failed for {}: {}", self.label, path, error);
             }
-            self.emit_result(&app_handle, &path, &result);
+            self.emit_result(&app_handle, &path, &key, &result);
         });
     }
 
@@ -712,14 +732,14 @@ impl BaseCache {
         L: Future<Output = Result<S, String>>,
         R: FnOnce(S, &DynamicImage, &(dyn Fn(f32) -> bool + Sync)) -> Result<Rgb32FImage, String>,
     {
-        let result = self.run_blocking(path, base, key, load, run, &|progress| {
+        let result = self.run_blocking(path, base, key.clone(), load, run, &|progress| {
             self.emit_progress(app_handle, path, progress)
         });
         match result {
             Attempt::Busy => Ok(false),
             Attempt::Cached => Ok(true),
             Attempt::Ran(result) => {
-                self.emit_result(app_handle, path, &result);
+                self.emit_result(app_handle, path, &key, &result);
                 result
             }
         }

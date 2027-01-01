@@ -1,6 +1,9 @@
 use crate::app::perf_trace;
 use crate::app::settings::{AppSettings, load_settings};
-use crate::app::state::{AppState, PreviewJob, PreviewSelection, PreviewTarget, PreviewTask};
+use crate::app::state::{
+    AppState, CachedPreview, LoadedImage, PreviewJob, PreviewSelection, PreviewSource,
+    PreviewTarget, PreviewTask,
+};
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::{
     self, PristineCachePolicy, load_and_prepare, prepare_base_image,
@@ -26,7 +29,9 @@ use crate::render::gpu::output::{
 use crate::render::gpu::processor::{RenderOutputPrecision, RenderRequest};
 use crate::render::image_processing::downscale_f32_image;
 use crate::render::options::{resolve_render_options, resolve_render_options_from_handle};
-use crate::render::preview::{EditorRender, base_cache_key, base_image, loaded_image_cache_hash};
+use crate::render::preview::{
+    EditorRender, base_cache_key, base_image, loaded_image_cache_hash, prepare_preview_source,
+};
 use crate::render::source::{Frame, RenderSource, SourceTransform};
 use crate::render::uniforms::get_all_adjustments_from_json;
 use image::{DynamicImage, GenericImageView, ImageBuffer, Luma};
@@ -229,16 +234,7 @@ pub async fn sample_preview_area(
         crate::video::frame_adjustments(&app_handle, &loaded_image, &mut adjustments);
         crate::masks::anchor::resolve_loaded(&mut adjustments, &loaded_image, None);
 
-        let transform_hash =
-            loaded_image_cache_hash(&loaded_image, calculate_transform_hash(&adjustments));
-        let preview = state
-            .cached_preview_for(PreviewTarget::Editor)
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .filter(|cached| cached.transform_hash == transform_hash)
-            .map(|cached| cached.preview.clone())
-            .ok_or("Editor preview is not ready")?;
+        let preview = edit_preview(&app_handle, &context, &loaded_image, &adjustments)?;
         let source = preview.render_source(&adjustments).retouched(
             preview.scale,
             (

@@ -100,3 +100,24 @@ fn an_error_from_the_generator_also_releases_the_key() {
     assert!(matches!(result, Attempt::Ran(Err(e)) if e == "nope"));
     assert!(!TEST_CACHE.is_pending("err-key"));
 }
+
+#[test]
+fn a_failure_is_the_edits_own_only_when_the_edit_asked_for_it() {
+    let recipe =
+        |method: &str| serde_json::json!({ "aiDenoiseEnabled": true, "aiDenoiseMethod": method });
+    let path = "/tmp/for-edit-test.raw";
+    let key = |method: &str| crate::ai::denoise::wanted_keys(path, &recipe(method)).remove(0);
+    let for_edit = |key: &str| error_payload(path, "nope", key)["forEdit"].clone();
+    assert_ne!(key("nind"), key("bm3d"));
+
+    crate::ai::jobs::note_edit_bases(path, &recipe("nind"));
+    assert_eq!(for_edit(&key("nind")), true);
+    assert_eq!(
+        for_edit(&key("bm3d")),
+        false,
+        "only the compared step wants this one"
+    );
+
+    crate::ai::jobs::note_edit_bases(path, &serde_json::json!({ "aiDenoiseEnabled": false }));
+    assert_eq!(for_edit(&key("nind")), false, "the edit has denoise off");
+}
