@@ -1385,8 +1385,8 @@ mod tests {
         let sidecars = photos.map(|path| parse_virtual_path(&path.to_string_lossy()).1);
         let original = json!({"version": 2, "rating": 5, "rating_is_explicit": true,
             "adjustments": {"exposure": 2, "colorFitVersion": 1}});
-        let undo = ImportUndo {
-            batches: mark_in_test(118412).to_vec(),
+        let mut undo = ImportUndo {
+            batches: Vec::new(),
             settings: AppSettings {
                 enable_xmp_sync: Some(false),
                 ..AppSettings::default()
@@ -1396,7 +1396,9 @@ mod tests {
             |path: &Path| -> Value { serde_json::from_slice(&fs::read(path).unwrap()).unwrap() };
         let (mut failed, mut unrecorded) = (0, 0);
         let faults: [fn(usize); 2] = [read_faults::fail, read_faults::lose];
-        for (number, fault) in (1..=16).flat_map(|read| faults.map(|fault| (read, fault))) {
+        let rounds = (1..=16).flat_map(|read| faults.map(|fault| (read, fault)));
+        for (id, (number, fault)) in (1_184_210..).zip(rounds) {
+            undo.batches = mark_in_test(id).to_vec();
             for sidecar in &sidecars {
                 fs::write(sidecar, original.to_string()).unwrap();
                 let _ = fs::remove_file(crate::library::rapidroom_history::history_path(sidecar));
@@ -1429,7 +1431,7 @@ mod tests {
                 .filter(|s| read_history(s).history.is_some());
             let steps = steps.count() + result.history_warnings.len();
             assert_eq!(steps, result.imported, "read {number}");
-            let undone = swap_in_test(118412, true, &undo.settings);
+            let undone = swap_in_test(id, true, &undo.settings);
             assert_eq!(undone, [result.imported, 0, 0, 0], "read {number}");
             for sidecar in &sidecars {
                 for key in ["adjustments", "rating"] {

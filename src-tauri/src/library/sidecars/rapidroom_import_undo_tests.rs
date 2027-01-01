@@ -351,10 +351,11 @@ fn with_xmp_sync_undo_gives_the_edit_back_and_keeps_the_settings_in_the_xmp() {
 fn no_read_that_fails_leaves_an_import_without_undo() {
     let (mut failed, mut finished_late) = (0, 0);
     let faults: [fn(usize); 2] = [read_faults::fail, read_faults::lose];
-    for (read, fault) in (1..=20).flat_map(|read| faults.map(|fault| (read, fault))) {
+    let rounds = (1..=20).flat_map(|read| faults.map(|fault| (read, fault)));
+    for (id, (read, fault)) in (1_184_110..).zip(rounds) {
         let folder = Folder::new(EDIT_AND_VALUES);
         folder.save("photo.NEF", &edited());
-        let (path, marks) = (folder.path("photo.NEF"), mark_in_test(118411));
+        let (path, marks) = (folder.path("photo.NEF"), mark_in_test(id));
         fault(read);
         let xmp = folder.dir.path().join("photo.xmp");
         let imported = import_xmp_edit(&path, &xmp, None, None, &folder.settings, &marks);
@@ -376,9 +377,9 @@ fn no_read_that_fails_leaves_an_import_without_undo() {
             let (_, current) = folder.steps("photo.NEF");
             assert_eq!(current, "Import XMP Adjustments", "read {read}");
         }
-        assert_eq!(folder.swap(118411, true), [1, 0, 0, 0], "read {read}");
+        assert_eq!(folder.swap(id, true), [1, 0, 0, 0], "read {read}");
         assert_same(&folder.read("photo.NEF"), &edited());
-        assert_eq!(folder.swap(118411, false), [1, 0, 0, 0], "read {read}");
+        assert_eq!(folder.swap(id, false), [1, 0, 0, 0], "read {read}");
     }
     assert!(failed > 0 && finished_late > 0, "{failed} {finished_late}");
 }
