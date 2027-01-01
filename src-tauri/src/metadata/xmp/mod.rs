@@ -240,7 +240,7 @@ fn listing(dir: &Path, max_age: Duration) -> Option<Arc<Listing>> {
     Some(listing)
 }
 
-fn forget_dir(dir: &Path) {
+pub(crate) fn forget_dir(dir: &Path) {
     lock(&LISTINGS).remove(dir);
 }
 

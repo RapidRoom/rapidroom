@@ -8,6 +8,7 @@ import { findAlbum, useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
 import { JobKind, useProcessStore } from '../store/useProcessStore';
+import { photoEditorImage } from '../store/videoIntegration';
 import {
   followProjectCopy,
   followProjectDelete,
@@ -38,7 +39,8 @@ import { findImage } from './imageFlags';
 import { expandGroupedPaths } from './imageGrouping';
 import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywords';
 import { goneFrom, noteGonePhotos, noteNewPhotos, photosLeft, relocateGonePhotos, waitForMove } from './filterExitUndo';
-import { noteLibraryMetadataSaved } from './libraryMetadataWrites';
+import { holdEditorSaves, isAtOrIn } from './editorAutosave';
+import { keywordsWrittenInTime, noteLibraryMetadataSaved } from './libraryMetadataWrites';
 import { saveGroups, withoutUnsaved, type UnsavedPhoto } from './rapidroom/unsavedPhotos';
 import {
   forgetLibraryChanges,
@@ -747,6 +749,19 @@ const keptCopies = (changed: string[], refusedCount: number) => {
   return changed.length + refusedCount > 0 ? NOTHING_STEPPED : true;
 };
 
+/** An edit or keywords given just before the undo are saved first: they keep their copy too. */
+const deleteCopies = async (copies: string[], remove: () => Promise<unknown>, deleted: () => string[]) => {
+  const release = await holdEditorSaves(photoEditorImage(), copies);
+  let gone: string[] = [];
+  try {
+    await keywordsWrittenInTime();
+    await followProjectDelete(copies, remove, deleted);
+    gone = deleted();
+  } finally {
+    release((path) => (gone.some((copy) => isAtOrIn(path, copy)) ? null : path));
+  }
+};
+
 interface CopyOptions {
   /** Photos that are already in `destination` are duplicated there instead of left out. */
   inPlace?: boolean;
@@ -784,7 +799,7 @@ export const copyFilesInto = async (
       let refused: string[] = [];
       let refusedCount = 0;
       const undone = () => copies.filter((path) => !changed.includes(path) && !refused.includes(path));
-      await followProjectDelete(
+      await deleteCopies(
         copies,
         async () => {
           const result = await trashOrAskPermanent(
@@ -833,7 +848,7 @@ export const copyFolder = async (source: string, destination: string) => {
         isChanged = !outcome;
         return outcome ?? { trashed: 0, notTrashed: [], unfinishedRequests: [], trashError: null, network: false };
       };
-      await followProjectDelete(
+      await deleteCopies(
         [copied],
         async () => {
           const result = await trashOrAskPermanent(
