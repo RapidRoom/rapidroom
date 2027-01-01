@@ -136,7 +136,7 @@ const REACH: usize = 2;
 const SIMILAR: f32 = 0.25;
 /// Below black, only values under this are colour. The rest is noise and is left to the low
 /// frequencies, which keep deep shadows right (#660).
-const BELOW_BLACK: f32 = -0.02;
+const BELOW_BLACK: f32 = -0.04;
 /// This far outside the range, a pixel comes from the reference alone; below it, from both.
 const FULL_LIGHT: f32 = 0.1;
 
