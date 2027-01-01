@@ -3,9 +3,7 @@
   "title": "Very large keyword lists and albums are imported much faster",
   "category": "performance",
   "landed": "2027-01-01",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "RapidRoom",
   "commits": [],
   "upstream_issues": [],

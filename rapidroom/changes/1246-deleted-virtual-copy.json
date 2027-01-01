@@ -3,9 +3,7 @@
   "title": "Virtual copies deleted in RapidRoom stay deleted after a catalog sync",
   "category": "fix",
   "landed": "2027-01-01",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "RapidRoom",
   "commits": [],
   "upstream_issues": [],

@@ -3,9 +3,7 @@
   "title": "The import and the search find names with accents written the Mac way",
   "category": "fix",
   "landed": "2027-01-01",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "RapidRoom",
   "commits": [],
   "upstream_issues": [],

@@ -3,9 +3,7 @@
   "title": "{year} in the copyright text becomes the year of the photo in exported files",
   "category": "fix",
   "landed": "2027-01-01",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "commits": [],
   "upstream_issues": [],

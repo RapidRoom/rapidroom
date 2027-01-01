@@ -3,9 +3,7 @@
   "title": "A hidden character in a title or caption no longer stops writing to the .xmp",
   "category": "fix",
   "landed": "2027-01-01",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "commits": [],
   "upstream_issues": [],

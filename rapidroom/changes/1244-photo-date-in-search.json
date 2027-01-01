@@ -3,9 +3,7 @@
   "title": "Dates and taken: searches use the photo date set in RapidRoom",
   "category": "fix",
   "landed": "2027-01-01",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "RapidRoom",
   "commits": [],
   "upstream_issues": [],

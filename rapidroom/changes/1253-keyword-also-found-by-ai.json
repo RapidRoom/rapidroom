@@ -3,9 +3,7 @@
   "title": "A keyword from another program stays in the .xmp when the automatic tags have the same word",
   "category": "fix",
   "landed": "2027-01-01",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "commits": [],
   "upstream_issues": [],

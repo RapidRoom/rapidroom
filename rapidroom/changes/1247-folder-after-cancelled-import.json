@@ -3,9 +3,7 @@
   "title": "The folder of a cancelled catalog import is added by the next one",
   "category": "fix",
   "landed": "2027-01-01",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "RapidRoom",
   "commits": [],
   "upstream_issues": [],
