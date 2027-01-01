@@ -461,4 +461,30 @@ describe('actions on photos whose values are not read yet', () => {
     await answerAll();
     expect(guardPendingValues()).toBe(false);
   });
+
+  // The grid keeps the flag that a photo had the last time it was read.
+  it('do not delete a photo that was rejected the last time but can not be read now', async () => {
+    mockCommand('is_on_network_share', () => false);
+    const deleted = async () => {
+      const { handleDeleteRejected } = await hook(() => useFileOperations(vi.fn(), vi.fn(), vi.fn(), vi.fn(), []));
+      useUIStore.setState(initialUI, true);
+      await handleDeleteRejected();
+      const { isOpen, message } = useUIStore.getState().confirmModalState;
+      return isOpen ? message : null;
+    };
+    const rejected = (path: string, is_pending?: boolean) => image(path, { flag: ImageFlag.Reject, is_pending });
+    const list = (...imageList: ImageFile[]) => useLibraryStore.setState({ currentFolderPath: '/nas', imageList });
+    list(image('/nas/ok.ARW'), rejected('/nas/bad.ARW', true));
+    await answerAll();
+    expect(await deleted()).toBeNull();
+    await answerAll();
+    // Deleting the original would take the unread edits of its virtual copy along.
+    list(rejected('/nas/a.ARW'), image('/nas/a.ARW?vc=abc123', { is_pending: true }));
+    await answerAll();
+    expect(await deleted()).toBeNull();
+    await answerAll();
+    list(rejected('/nas/a.ARW'), rejected('/nas/bad.ARW', true));
+    await answerAll();
+    expect(await deleted()).not.toBeNull();
+  });
 });

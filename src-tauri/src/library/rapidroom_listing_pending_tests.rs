@@ -239,7 +239,7 @@ fn photos_that_cannot_be_read_do_not_keep_the_rest_of_a_folder_pending() {
         f.raw(&format!("a{index:03}.ARW"), 3);
         let sidecar = format!("a{index:03}.ARW.rrdata");
         f.write(&sidecar, EDITED);
-        fs::set_permissions(f.file(&sidecar), fs::Permissions::from_mode(0)).unwrap();
+        fs::set_permissions(f.file(&sidecar), fs::Permissions::from_mode(0o000)).unwrap();
     }
     f.raw("b.ARW", 3);
     list(&f, &over());

@@ -50,7 +50,7 @@ import {
   whileUndoWaits,
 } from './libraryUndo';
 import { moveWithEdits } from './rapidroom/moveWithEdits';
-import { askedAt, isUnread, readAfterRenames, valuesRead } from './rapidroom/pendingValues';
+import { askedAt, readAfterRenames, unreadPaths, valuesRead } from './rapidroom/pendingValues';
 import { noteFailedTransfer } from './rapidroom/unfinishedFiles';
 
 export const reportLibraryError = (err: unknown) => {
@@ -1024,9 +1024,10 @@ export const setPhotoFlags = async (wanted: Array<{ path: string; flag: ImageFla
     true,
   );
   if (!names) return false;
+  const unread = unreadPaths();
   const read = wanted
     .map(({ flag }, index) => ({ path: names[index], flag, given: given[index] }))
-    .filter(({ path }) => !isUnread(path));
+    .filter(({ path }) => !unread.has(path));
   const changes = read.map(({ path, flag }) => ({ path, flag }));
   // A move can have taken them out of the list.
   const before = read.map(({ path, given }) => ({ path, flag: (listed(path) ?? given)?.flag ?? null }));
