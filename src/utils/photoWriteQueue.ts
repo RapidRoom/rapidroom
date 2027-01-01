@@ -281,7 +281,16 @@ export function pausePhotoWrites(): (resume: Resume) => void {
   return (resume) => {
     if (paused !== buffer) return;
     const consumedUnless = (goesOn: ReturnType<Resume>) => (typeof goesOn === 'function' ? () => !goesOn() : !goesOn);
-    for (const intent of participating) intent.consumed ||= consumedUnless(resume(intent.path, intent.snapshot));
+    for (const intent of participating) {
+      const { consumed } = intent;
+      const isReplaced = consumedUnless(resume(intent.path, intent.snapshot));
+      // An earlier import can still wait for a rename to tell.
+      intent.consumed = !consumed
+        ? isReplaced
+        : typeof consumed === 'function'
+          ? () => consumed() || isConsumed({ consumed: isReplaced })
+          : consumed;
+    }
     pausedIntents = null;
     paused = null;
     for (const item of buffer) {

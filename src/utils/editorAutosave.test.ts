@@ -188,3 +188,21 @@ it.each([
     expect(onConsumed.mock.calls).toEqual(wins ? [] : [[now]]);
   },
 );
+
+it('a second XMP import replaces a Style that the first one kept because of a rename', async () => {
+  const adjustments = edit(1);
+  open('/a.jpg', adjustments);
+  const intent = registerPhotoWriteIntent('/a.jpg', adjustments);
+  const first = await prepareEditorDraftForXmpImport();
+  open('/c.jpg');
+  const release = await holdEditorSaves(null, ['/a.jpg', '/b.jpg']);
+  first.finish(['/a.jpg']);
+  release((path) => path, ['/a.jpg']);
+  (await prepareEditorDraftForXmpImport()).finish(['/a.jpg']);
+  const write = vi.fn(async () => {});
+  const onConsumed = vi.fn(async () => {});
+  await queuePhotoWrite('/a.jpg', write, adjustments, onConsumed, intent);
+  intent.release();
+  expect(write).not.toHaveBeenCalled();
+  expect(onConsumed).toHaveBeenCalledWith('/a.jpg');
+});
