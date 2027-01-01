@@ -410,6 +410,9 @@ function JobRow({ job, onNavigateToFolder }: { job: Job; onNavigateToFolder?(pat
     job.status === JobStatus.Cancelling ? t('library.jobs.cancelling') : null,
     job.status === JobStatus.Paused ? t('library.aiJobs.pausedItem') : null,
     !showProgress && job.progress.total > 0 ? formatJobAmount(job, t) : null,
+    job.kind === JobKind.Import && job.stage
+      ? t(job.stage === 'oneOfTwo' ? 'modals.cardImport.secondCopy.oneOfTwo' : 'modals.cardImport.secondCopy.running')
+      : null,
     job.skipped ? t('library.jobs.skipped', { count: job.skipped }) : null,
     // The size comes first: in a narrow row the end is cut off.
     isActive && job.kind === JobKind.ModelDownload && job.progress.total > 0

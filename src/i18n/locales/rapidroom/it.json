@@ -1169,10 +1169,32 @@
           "wroteToIt": "«{{card}}» non è stata espulsa: l’importazione vi ha scritto.",
           "otherImport": "«{{card}}» non è stata espulsa: è in corso un’altra importazione.",
           "changed": "«{{card}}» non è stata espulsa: l’unità è cambiata durante l’importazione.",
-          "inUse": "«{{card}}» non è stato espulso: una copia, uno spostamento o un’esportazione lo sta ancora usando."
+          "inUse": "«{{card}}» non è stato espulso: una copia, uno spostamento o un’esportazione lo sta ancora usando.",
+          "onOneDrive": "“{{card}}” non è stata espulsa: alcune foto sono solo su 1 di 2 unità."
         },
         "failed": "Impossibile espellere «{{card}}»: {{error}}",
         "driveInUse": "«{{card}}» è stato smontato, ma un’altra parte della stessa unità è ancora in uso. Espelli l’unità nel gestore dei file prima di scollegarla."
+      },
+      "secondCopy": {
+        "label": "Crea una seconda copia in",
+        "missing": "Questa cartella ora non è disponibile. Senza di essa le foto vengono importate senza seconda copia.",
+        "inDestination": "Questa cartella fa parte della destinazione. Scegline una al di fuori.",
+        "inLibrary": "Questa cartella è nella tua libreria: ogni foto vi comparirà una seconda volta.",
+        "notWritable": "Impossibile scrivere in questa cartella. Le foto verrebbero importate senza seconda copia.",
+        "sameDrive": "Stessa unità della destinazione: se si guasta, si perdono entrambe le copie.",
+        "checking": "Ricerca delle seconde copie…",
+        "lacking": "Importate, ma senza seconda copia: {{total}}. Sono selezionate.",
+        "oneOfTwo": "Su 1 di 2 unità",
+        "running": "Seconda copia",
+        "done": "Seconde copie verificate: {{checked}}, in {{folder}}",
+        "result": "Su 1 di 2 unità: {{missing}} di {{total}}. Queste foto sono importate, ma non hanno una seconda copia:",
+        "stopped": {
+          "full": "La seconda unità è piena:",
+          "missing": "La cartella della seconda copia non è disponibile:",
+          "notWritable": "Impossibile scrivere nella cartella della seconda copia:"
+        },
+        "originalsKept": "I loro originali non sono stati eliminati.",
+        "again": "Importa di nuovo la scheda per aggiungere solo le seconde copie mancanti."
       }
     },
     "duplicates": {

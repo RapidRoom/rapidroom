@@ -104,6 +104,16 @@ fn the_card_stays_unless_every_photo_arrived_and_nothing_else_needs_it() {
         ask(library, imported(1, 0), Some(&card), 1),
         Err(Kept::NotAllImported)
     );
+    // In the library, but not on the second drive.
+    let mut one_of_two = imported(2, 0);
+    one_of_two.second_copy = Some(crate::library::rapidroom_second_copy::SecondCopyReport {
+        missing: vec!["/run/media/me/SONY/DCIM/A.ARW".into()],
+        ..Default::default()
+    });
+    assert_eq!(
+        ask(library, one_of_two, Some(&card), 1),
+        Err(Kept::OnOneDrive)
+    );
     assert_eq!(
         ask(library, imported(2, 0), Some(&card), 2),
         Err(Kept::OtherImport)

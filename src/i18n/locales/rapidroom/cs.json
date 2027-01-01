@@ -1199,10 +1199,32 @@
           "wroteToIt": "„{{card}}“ nebyla vysunuta: import na ni zapisoval.",
           "otherImport": "„{{card}}“ nebyla vysunuta: běží jiný import.",
           "changed": "„{{card}}“ nebyla vysunuta: jednotka se během importu změnila.",
-          "inUse": "„{{card}}“ nebylo vysunuto: ještě ho používá kopírování, přesun nebo export."
+          "inUse": "„{{card}}“ nebylo vysunuto: ještě ho používá kopírování, přesun nebo export.",
+          "onOneDrive": "„{{card}}“ nebyla vysunuta: některé fotky jsou jen na 1 ze 2 disků."
         },
         "failed": "„{{card}}“ se nepodařilo vysunout: {{error}}",
         "driveInUse": "„{{card}}“ bylo odpojeno, ale jiná část stejného disku se stále používá. Před vytažením disk vysuňte ve správci souborů."
+      },
+      "secondCopy": {
+        "label": "Vytvořit druhou kopii v",
+        "missing": "Tato složka teď není dostupná. Bez ní se fotky naimportují bez druhé kopie.",
+        "inDestination": "Tato složka patří k cíli. Vyberte jinou mimo něj.",
+        "inLibrary": "Tato složka je v knihovně: každá fotka se tam objeví podruhé.",
+        "notWritable": "Do této složky nelze zapisovat. Fotky by se naimportovaly bez druhé kopie.",
+        "sameDrive": "Stejný disk jako cíl: když selže, přijdete o obě kopie.",
+        "checking": "Hledají se druhé kopie…",
+        "lacking": "Naimportované, ale bez druhé kopie: {{total}}. Jsou zaškrtnuté.",
+        "oneOfTwo": "Na 1 ze 2 disků",
+        "running": "Druhá kopie",
+        "done": "Zkontrolované druhé kopie: {{checked}}, v {{folder}}",
+        "result": "Na 1 ze 2 disků: {{missing}} z {{total}}. Tyto fotky jsou naimportované, ale nemají druhou kopii:",
+        "stopped": {
+          "full": "Druhý disk je plný:",
+          "missing": "Složka pro druhou kopii není dostupná:",
+          "notWritable": "Do složky pro druhou kopii nelze zapisovat:"
+        },
+        "originalsKept": "Jejich originály nebyly smazány.",
+        "again": "Naimportujte kartu znovu, doplní se jen chybějící druhé kopie."
       }
     },
     "duplicates": {

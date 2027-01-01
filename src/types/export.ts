@@ -247,6 +247,8 @@ export interface ImportState {
   /** What the running import leaves on the card, for its summary. */
   stays?: StaysOnCard;
   destination?: string | null;
+  /** The running second copies, or an import that left photos on one of two drives. */
+  stage?: 'secondCopy' | 'oneOfTwo';
   errorMessage: string;
   path?: string;
   progress?: Progress;

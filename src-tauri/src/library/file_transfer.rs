@@ -13,6 +13,9 @@ use std::{
 // Planning, sharing an existing sidecar, publication and rollback must be one
 // critical section across all native copy/import commands in this process.
 static TRANSFER_LOCK: Mutex<()> = Mutex::new(());
+// The second copies of an import run beside the first ones and must not hold them up. They publish
+// in a folder of their own, also without replacing anything.
+static SECOND_COPY_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +29,9 @@ pub struct TransferSummary {
     /// Set when a card import gave up before the end of the batch.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stopped: Option<crate::library::rapidroom_import_batch::ImportStop>,
+    /// Set when the import also made second copies.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub second_copy: Option<crate::library::rapidroom_second_copy::SecondCopyReport>,
 }
 
 impl TransferSummary {
@@ -59,7 +65,9 @@ pub(crate) fn copied_plain(source: &Path, destination: &Path) -> TransferOutcome
         files: vec![CopiedFile {
             source: source.to_path_buf(),
             destination: destination.to_path_buf(),
+            suffix: OsString::new(),
             stem_sidecar: false,
+            clip_companion: false,
             hash: None,
         }],
     }
@@ -77,15 +85,22 @@ impl TransferOutcome {
     }
 }
 
+#[derive(Clone)]
 pub struct CopiedFile {
     source: PathBuf,
     destination: PathBuf,
+    suffix: OsString,
     stem_sidecar: bool,
+    clip_companion: bool,
     /// Full blake3 of the verified copy; `None` for a shared stem sidecar that was already there.
     hash: Option<blake3::Hash>,
 }
 
 impl CopiedFile {
+    pub(crate) fn source(&self) -> &Path {
+        &self.source
+    }
+
     pub fn destination(&self) -> &Path {
         &self.destination
     }
@@ -494,7 +509,10 @@ pub(crate) enum BundleFit {
     Taken,
 }
 
-fn bundle_fit(bundle: &[Member], candidate: &Path) -> BundleFit {
+/// Compares a source with a file in the destination: the shared full blake3 when they hold the same bytes.
+type Same<'a> = dyn FnMut(&Path, &Path) -> io::Result<Option<blake3::Hash>> + 'a;
+
+fn bundle_fit(bundle: &[Member], candidate: &Path, same: &mut Same) -> BundleFit {
     let mut lacks_companions = false;
     if occupied(candidate)
         && bundle.iter().all(|m| {
@@ -503,7 +521,7 @@ fn bundle_fit(bundle: &[Member], candidate: &Path) -> BundleFit {
                 lacks_companions = true;
                 return true;
             }
-            identical(&m.source, &dest).unwrap_or(false)
+            matches!(same(&m.source, &dest), Ok(Some(_)))
         })
     {
         return if lacks_companions {
@@ -516,7 +534,7 @@ fn bundle_fit(bundle: &[Member], candidate: &Path) -> BundleFit {
     // sidecar, including an orphan, reserves that basename.
     if bundle.iter().any(|m| {
         let dest = target(m, candidate);
-        occupied(&dest) && !(m.stem_sidecar && identical(&m.source, &dest).unwrap_or(false))
+        occupied(&dest) && !(m.stem_sidecar && matches!(same(&m.source, &dest), Ok(Some(_))))
     }) {
         return BundleFit::Taken;
     }
@@ -532,7 +550,7 @@ impl Bundle {
     }
 
     pub(crate) fn fit(&self, candidate: &Path) -> BundleFit {
-        bundle_fit(&self.0, candidate)
+        bundle_fit(&self.0, candidate, &mut identical_hash)
     }
 
     /// (member source, destination) for every member published under `candidate`.
@@ -682,13 +700,75 @@ fn transfer_with_publish_hook(
     source: &Path,
     destination: &Path,
     in_place: bool,
-    mut copy: impl FnMut(&Path, &Path) -> io::Result<()>,
-    mut published_hook: impl FnMut(&Path),
+    copy: impl FnMut(&Path, &Path) -> io::Result<()>,
+    published_hook: impl FnMut(&Path),
 ) -> Result<TransferOutcome, String> {
     let _guard = TRANSFER_LOCK
         .lock()
         .unwrap_or_else(|error| error.into_inner());
-    let bundle = members(source)?;
+    publish(
+        members(source)?,
+        source,
+        destination,
+        in_place,
+        copy,
+        &mut identical_hash,
+        published_hook,
+    )
+}
+
+/// What belongs to a photo that gets a second copy: what its first copy took along, or what is beside
+/// it on the card.
+fn second_bundle(source: &Path, first: &[CopiedFile]) -> Result<Vec<Member>, String> {
+    if first.is_empty() {
+        return members(source);
+    }
+    let member = |file: &CopiedFile| Member {
+        source: file.source.clone(),
+        suffix: file.suffix.clone(),
+        stem_sidecar: file.stem_sidecar,
+        clip_companion: file.clip_companion,
+    };
+    Ok(first.iter().map(member).collect())
+}
+
+/// Whether the photo and all that belongs to it are at `image`, read byte for byte.
+pub(crate) fn is_second_copy(
+    source: &Path,
+    first: &[CopiedFile],
+    image: &Path,
+    same: &mut Same,
+) -> Result<bool, String> {
+    let bundle = second_bundle(source, first)?;
+    Ok(bundle_fit(&bundle, image, same) == BundleFit::Identical)
+}
+
+/// The second copy of a photo. `first` are the files of its verified first copy, which say what
+/// belongs to it even when the card is gone; without them the card is asked. `same` compares a
+/// source with what was written.
+pub(crate) fn transfer_second(
+    source: &Path,
+    first: &[CopiedFile],
+    destination: &Path,
+    copy: impl FnMut(&Path, &Path) -> io::Result<()>,
+    same: &mut Same,
+) -> Result<TransferOutcome, String> {
+    let _guard = SECOND_COPY_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let bundle = second_bundle(source, first)?;
+    publish(bundle, source, destination, false, copy, same, |_| {})
+}
+
+fn publish(
+    bundle: Vec<Member>,
+    source: &Path,
+    destination: &Path,
+    in_place: bool,
+    mut copy: impl FnMut(&Path, &Path) -> io::Result<()>,
+    same: &mut Same,
+    mut published_hook: impl FnMut(&Path),
+) -> Result<TransferOutcome, String> {
     let mut candidate = destination.to_path_buf();
     let mut index = if in_place { 1 } else { 2 };
     if in_place {
@@ -698,7 +778,7 @@ fn transfer_with_publish_hook(
     // A concurrently-created destination is handled by the same no-clobber
     // retry as a collision found before staging. Never use exists()+fs::copy.
     loop {
-        let fit = bundle_fit(&bundle, &candidate);
+        let fit = bundle_fit(&bundle, &candidate, same);
         let only_companions = fit == BundleFit::LacksCompanions && !in_place;
         match fit {
             BundleFit::Identical if !in_place => return Ok(TransferOutcome::Identical),
@@ -722,11 +802,13 @@ fn transfer_with_publish_hook(
                 if only_companions && occupied(&dest) {
                     continue;
                 }
-                if member.stem_sidecar && identical(&member.source, &dest)? {
+                if member.stem_sidecar && same(&member.source, &dest)?.is_some() {
                     files.push(CopiedFile {
                         source: member.source.clone(),
                         destination: dest,
+                        suffix: member.suffix.clone(),
                         stem_sidecar: true,
+                        clip_companion: false,
                         hash: None,
                     });
                     continue;
@@ -751,7 +833,7 @@ fn transfer_with_publish_hook(
                     let copied = fs::read(temp.path())?;
                     (stripped == copied).then(|| blake3::hash(&copied))
                 } else {
-                    identical_hash(&member.source, temp.path())?
+                    same(&member.source, temp.path())?
                 };
                 let Some(hash) = hash else {
                     return Err(copy_mismatch(&member.source));
@@ -759,7 +841,9 @@ fn transfer_with_publish_hook(
                 files.push(CopiedFile {
                     source: member.source.clone(),
                     destination: dest.clone(),
+                    suffix: member.suffix.clone(),
                     stem_sidecar: member.stem_sidecar,
+                    clip_companion: member.clip_companion,
                     hash: Some(hash),
                 });
                 staged.push((temp, dest));

@@ -1194,10 +1194,32 @@
           "wroteToIt": "Nie wysunięto „{{card}}”: import zapisywał na niej.",
           "otherImport": "Nie wysunięto „{{card}}”: trwa inny import.",
           "changed": "Nie wysunięto „{{card}}”: dysk zmienił się podczas importu.",
-          "inUse": "Nie wysunięto „{{card}}”: korzysta z niego jeszcze kopiowanie, przenoszenie lub eksport."
+          "inUse": "Nie wysunięto „{{card}}”: korzysta z niego jeszcze kopiowanie, przenoszenie lub eksport.",
+          "onOneDrive": "„{{card}}” nie została wysunięta: niektóre zdjęcia są tylko na 1 z 2 dysków."
         },
         "failed": "Nie udało się wysunąć „{{card}}”: {{error}}",
         "driveInUse": "„{{card}}” odmontowano, ale inna część tego samego dysku jest nadal w użyciu. Przed odłączeniem wysuń dysk w menedżerze plików."
+      },
+      "secondCopy": {
+        "label": "Utwórz drugą kopię w",
+        "missing": "Tego folderu teraz nie ma. Bez niego zdjęcia zostaną zaimportowane bez drugiej kopii.",
+        "inDestination": "Ten folder należy do miejsca docelowego. Wybierz inny, poza nim.",
+        "inLibrary": "Ten folder jest w bibliotece: każde zdjęcie pojawi się tam drugi raz.",
+        "notWritable": "W tym folderze nie można zapisywać. Zdjęcia zostałyby zaimportowane bez drugiej kopii.",
+        "sameDrive": "Ten sam dysk co miejsce docelowe: gdy ulegnie awarii, przepadną obie kopie.",
+        "checking": "Szukanie drugich kopii…",
+        "lacking": "Zaimportowane, ale bez drugiej kopii: {{total}}. Są zaznaczone.",
+        "oneOfTwo": "Na 1 z 2 dysków",
+        "running": "Druga kopia",
+        "done": "Sprawdzone drugie kopie: {{checked}}, w {{folder}}",
+        "result": "Na 1 z 2 dysków: {{missing}} z {{total}}. Te zdjęcia są zaimportowane, ale nie mają drugiej kopii:",
+        "stopped": {
+          "full": "Drugi dysk jest pełny:",
+          "missing": "Nie ma folderu na drugą kopię:",
+          "notWritable": "Nie można zapisywać w folderze na drugą kopię:"
+        },
+        "originalsKept": "Ich oryginały nie zostały usunięte.",
+        "again": "Zaimportuj kartę ponownie, aby dodać tylko brakujące drugie kopie."
       }
     },
     "duplicates": {

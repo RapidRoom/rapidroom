@@ -212,6 +212,7 @@ export interface AppSettings {
   cardDetection?: boolean;
   ejectCardAfterImport?: boolean;
   importPresets?: ImportPreset[];
+  importSecondCopy?: { on: boolean; folder: string };
   cardImportView?: 'grid' | 'list';
   enableFocusMode?: boolean;
   enableToolFocusMode?: boolean;

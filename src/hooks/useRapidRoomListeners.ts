@@ -61,9 +61,10 @@ export interface TauriEventPayloads {
   'import-bytes': { current: number; total: number };
   'import-check-progress': { checkId: number; current: number; total: number };
   'import-complete': TransferSummary;
+  'import-copied': Pick<TransferSummary, 'stopped'>;
   'import-eject': EjectReport;
   'import-error': string;
-  'import-progress': { current: number; path: string; total: number };
+  'import-progress': { current: number; path: string; total: number; secondCopy?: boolean };
   'import-start': { total: number };
   'indexing-finished': null;
   'indexing-cancelled': null;

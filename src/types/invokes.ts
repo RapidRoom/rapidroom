@@ -80,6 +80,8 @@ enum UpstreamInvokes {
   ImportFiles = 'import_files',
   CheckAlreadyImported = 'check_already_imported',
   CancelImportCheck = 'cancel_import_check',
+  CheckSecondCopies = 'check_second_copies',
+  LookAtSecondFolder = 'look_at_second_folder',
   ListCardPhotos = 'list_card_photos',
   ListCards = 'list_cards',
   RemovableImportSource = 'removable_import_source',
