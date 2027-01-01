@@ -19,6 +19,7 @@ import { libraryName } from '../../store/videoIntegration';
 import { useDraggable } from '@dnd-kit/core';
 import { useCtrlClickMenuGuard } from '../../hooks/useCtrlClickMenuGuard';
 import { followScrollBehavior } from '../../utils/rapidroom/followScrollBehavior';
+import { useWaitingStars } from '../../utils/rapidroom/pendingValues';
 import { useGroupingMode } from '../../utils/groupingMode';
 import { useClassicVariant } from '../../hooks/rapidroom/useClassicLook';
 import ClassicFilmstripFrame from '../rapidroom/classic/ClassicFilmstripFrame';
@@ -114,7 +115,8 @@ const FilmstripThumbnail = memo(
     const hasEditIcon = !!showEditIcon;
     const hasColorLabel = !!colorLabel;
     const isRejected = flag === ImageFlag.Reject;
-    const hasRating = rating > 0 && !isRejected;
+    const hasWaitingStars = useWaitingStars(({ stars }) => stars[path] !== undefined);
+    const hasRating = rating > 0 && (!isRejected || hasWaitingStars);
     const hasOtherBadge = hasEditIcon || hasColorLabel || hasRating || !!flag || !!imageFile.stack;
     const hasAnyOverlay = hasOtherBadge || isAiPending;
 

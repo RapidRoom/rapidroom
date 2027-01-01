@@ -160,15 +160,33 @@ export const chosenSince = () => {
   return (paths: string[]) => paths.map((path) => renames.slice(known).reduce(rename, path));
 };
 
-type Stars = Record<string, number>;
-/** Stars given while their photos are renamed or moved. They show at once; the rating is written once that is over. */
-export const useWaitingStars = create<{ stars: Stars }>(() => ({ stars: {} }));
-const givenStars = new Set<{ stars: Stars; now: (path: string) => string; action: WaitingAction }>();
+/** What a waiting action gives its photos; `isRejected` is left out if it keeps that. */
+export interface GivenStars {
+  paths: string[];
+  rating?: number;
+  isRejected?: boolean;
+}
+/**
+ * Stars given while their photos are renamed or moved. They show at once; the rating is written once that is over.
+ * `rejected` is only for the next star: it tells whether the same one again takes the stars away.
+ */
+export const useWaitingStars = create<{ stars: Record<string, number>; rejected: Record<string, boolean> }>(() => ({
+  stars: {},
+  rejected: {},
+}));
+const givenStars = new Set<GivenStars & { now: (path: string) => string; action: WaitingAction }>();
 const showStars = () => {
-  const shown = [...givenStars].filter(({ action }) => !action.isDropped);
-  if (shown.length === 0 && Object.keys(useWaitingStars.getState().stars).length === 0) return;
-  const entries = shown.flatMap(({ stars, now }) => Object.entries(stars).map(([path, rating]) => [now(path), rating]));
-  useWaitingStars.setState({ stars: Object.fromEntries(entries) });
+  const given = [...givenStars].filter(({ action }) => !action.isDropped);
+  const before = useWaitingStars.getState();
+  if (given.length === 0 && Object.keys({ ...before.stars, ...before.rejected }).length === 0) return;
+  const stars: Record<string, number> = {};
+  const rejected: Record<string, boolean> = {};
+  for (const { paths, rating, isRejected, now } of given)
+    for (const path of paths.map(now)) {
+      if (rating !== undefined) stars[path] = rating;
+      if (isRejected !== undefined) rejected[path] = isRejected;
+    }
+  useWaitingStars.setState({ stars, rejected });
 };
 
 /** What `holdRatings` holds back from now on is meant for the new names. */
@@ -276,12 +294,12 @@ export const readAfterRenames = async (paths: string[]) => {
 /**
  * Runs `action` after the values of `paths` (all photos without it) were read and no rename runs, in
  * the order the user asked. `now` gives the name that a photo has by then. False if there is nothing to wait for: the caller goes on right away.
- * `stars` is what the photos show until then.
+ * `stars` is what the photos get, to show it until then.
  */
 export const runWhenRead = (
   paths: string[] | undefined,
   action: (now: (path: string) => string) => void,
-  stars?: () => Stars | undefined,
+  stars?: () => GivenStars | undefined,
 ): boolean => {
   const earlier = [...queued].filter(
     (other) => !paths || !other.paths || other.paths.some((path) => paths.includes(other.now(path))),
@@ -291,7 +309,7 @@ export const runWhenRead = (
   const waiting = startWaiting();
   const now = namesSince();
   const shown = stars?.();
-  const given = shown && { stars: shown, now, action: waiting };
+  const given = shown && { ...shown, now, action: waiting };
   if (given) givenStars.add(given);
   showStars();
   const next = Promise.all(earlier.map(({ ended }) => ended)).then(async () => {

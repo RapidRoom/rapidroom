@@ -185,12 +185,12 @@ function persistAppliedPreset(path: string, record: AppliedPreset | null, adjust
             if (warning) showHistoryWarning(path, warning);
           },
           adjustments,
-          async () => {
+          async (target) => {
             if (generations.get(path) !== generation) return;
             // An imported packet consumed these controls. Retain the captured
             // Style recipe/Amount while leaving the native import's pixels alone;
             // loading it reconciles imported differences as manual edits.
-            await invoke('save_applied_preset', { path, record: saved });
+            await invoke('save_applied_preset', { path: target, record: saved });
           },
           intent,
         );

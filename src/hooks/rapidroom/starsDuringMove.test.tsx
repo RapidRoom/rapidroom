@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
-import type { ImageFile } from '../../types/library';
+import { ImageFlag, type ImageFile } from '../../types/library';
 import { undoLibraryChange } from '../../utils/libraryUndo';
 import { moveWithEdits } from '../../utils/rapidroom/moveWithEdits';
 import { holdRatings, noteNewNames } from '../../utils/rapidroom/pendingValues';
@@ -97,4 +97,32 @@ it('stars go along when two photos swap their names', async () => {
   await wait();
   expect(shown).toEqual({ [B]: 3 });
   expect(written()).toMatchObject([{ paths: [B], rating: 3 }]);
+});
+
+it('newer stars show when the photo has left the list while its move still runs', async () => {
+  const end = await startMove();
+  await rate(3);
+  list(B);
+  await rate(5);
+  expect(shown[A]).toBe(5);
+  await end();
+  expect(written().map((args) => args?.rating)).toEqual([3, 5]);
+});
+
+it('the same stars again stay on a photo that is rejected, before the move or during it', async () => {
+  useLibraryStore.setState({
+    imageList: [{ path: A, rating: 3, flag: ImageFlag.Reject } as ImageFile],
+    imageRatings: { [A]: 3 },
+  });
+  mockCommand(Invokes.SetFlagForPaths, () => null);
+  const end = await startMove();
+  await rate(3);
+  expect(shown[A]).toBe(3);
+  await act(async () => actions.handleToggleFlag(ImageFlag.Reject, [A]));
+  await rate(3);
+  expect(shown[A]).toBe(3);
+  await rate(3);
+  expect(shown[A]).toBe(0);
+  await end();
+  expect(written().map((args) => args?.rating)).toEqual([3, 3, 0]);
 });

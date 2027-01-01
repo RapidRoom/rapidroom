@@ -10,8 +10,8 @@ import { sameAdjustmentValue } from './editHistory';
 import { editorDraftWrite } from './savedHistory';
 import {
   followPhoto,
+  heldName,
   holdPhotoWrites,
-  isNameHeld,
   pausePhotoWrites,
   pendingPhotoWriteDrafts,
   queuePhotoWrite,
@@ -312,27 +312,43 @@ export async function prepareEditorDraftForXmpImport(targetPath?: string): Promi
     if (finished) return;
     finished = true;
     // Under a name that a rename gives to another photo, the import can have read that one: the edit stays.
-    const consumedPaths = importedPaths.filter((path) => !namedDuringImport.has(path) && !isNameHeld(path));
+    const consumedPaths = importedPaths.filter((path) => !namedDuringImport.has(path));
+    const replaced = new Map<string, XmpEditorDraft>();
     const current = captureEditorDraft();
     const writes = new Map<string, XmpEditorDraft>();
-    if (queuedBeforeImport && !consumedPaths.includes(queuedBeforeImport.path)) {
+    if (queuedBeforeImport) {
       const { path } = queuedBeforeImport;
-      writes.set(path, current?.path === path ? current : queuedBeforeImport);
+      if (consumedPaths.includes(path)) replaced.set(path, queuedBeforeImport);
+      else writes.set(path, current?.path === path ? current : queuedBeforeImport);
     }
     queuedBeforeImport = undefined;
     for (const [path, draft] of buffered) {
-      if (consumedPaths.includes(path) && draft.adjustments === captured.get(path)?.adjustments) continue;
+      if (consumedPaths.includes(path) && draft.adjustments === captured.get(path)?.adjustments) {
+        replaced.set(path, draft);
+        continue;
+      }
+      replaced.delete(path);
       writes.set(path, current?.path === path ? current : draft);
     }
     importSavePause = undefined;
+    // While a rename runs, only its end tells whether the import read this photo or the one that gets the name.
     resumePhotoWrites(
       (path, snapshot) =>
         !consumedPaths.includes(path) ||
         !snapshot ||
         (captured.has(path)
           ? snapshot !== captured.get(path)!.adjustments
-          : buffered.get(path)?.adjustments === snapshot),
+          : buffered.get(path)?.adjustments === snapshot) ||
+        (heldName(path) ?? false),
     );
+    for (const [path, { adjustments }] of replaced) {
+      const isGiven = heldName(path);
+      if (!isGiven) continue;
+      const consumed = () => !isGiven();
+      void queuePhotoWrite(path, editorDraftWrite(path, adjustments), undefined, undefined, { consumed }).catch((err) =>
+        toast.error(`Failed to save changes: ${err}`),
+      );
+    }
     const entries = [...writes.values()];
     entries.forEach((draft, index) => {
       debouncedSave(draft.path, draft.adjustments);

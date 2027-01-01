@@ -12,6 +12,7 @@ import {
   prepareEditorDraftForXmpImport,
   prepareEditorDraftsForBatch,
 } from './editorAutosave';
+import { queuePhotoWrite, registerPhotoWriteIntent } from './photoWriteQueue';
 
 const image = { path: '/a.jpg', isReady: true } as SelectedImage;
 const saves = () => invoke.mock.calls.filter(([command]) => command === 'save_metadata_and_update_thumbnail').length;
@@ -127,3 +128,63 @@ it('an XMP import still replaces an edit made before it', async () => {
   await vi.advanceTimersByTimeAsync(1000);
   expect(saved()).toEqual([]);
 });
+
+it.each([
+  { what: 'gets a new name', follow: (path: string) => (path === '/a.jpg' ? '/new.jpg' : path), named: ['/new.jpg'] },
+  { what: 'stays where it is', follow: (path: string) => path, named: undefined },
+])('an XMP import still replaces an edit made before it when its photo then $what', async ({ follow, named }) => {
+  open('/a.jpg');
+  change(edit(1));
+  const pause = await prepareEditorDraftForXmpImport();
+  flushEditorDraftForImage({ path: '/a.jpg', isReady: true } as SelectedImage);
+  open('/c.jpg');
+  const release = await holdEditorSaves(null, ['/a.jpg']);
+  pause.finish(['/a.jpg']);
+  release(follow, named);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(saved()).toEqual([]);
+});
+
+it('an XMP import still replaces an edit that a batch command queued during it when its photo then gets a new name', async () => {
+  open('/a.jpg');
+  change(edit(1));
+  const pause = await prepareEditorDraftForXmpImport();
+  flushEditorDraftForImage({ path: '/a.jpg', isReady: true } as SelectedImage);
+  prepareEditorDraftsForBatch(['/a.jpg']);
+  open('/c.jpg');
+  const release = await holdEditorSaves(null, ['/a.jpg']);
+  expect(pause.hasNewerDraft('/a.jpg')).toBe(false);
+  pause.finish(['/a.jpg']);
+  release((path) => (path === '/a.jpg' ? '/new.jpg' : path), ['/new.jpg']);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(saved()).toEqual([]);
+});
+
+it.each([
+  {
+    what: 'its old name stays free',
+    follow: (path: string) => (path === '/a.jpg' ? '/new.jpg' : path),
+    now: '/new.jpg',
+    wins: false,
+  },
+  { what: 'its old name goes to another photo', follow: swapped, now: '/b.jpg', wins: true },
+])(
+  'a Style given before an XMP import, when its photo is renamed during it and $what',
+  async ({ follow, now, wins }) => {
+    const adjustments = edit(1);
+    open('/a.jpg', adjustments);
+    const intent = registerPhotoWriteIntent('/a.jpg', adjustments);
+    const pause = await prepareEditorDraftForXmpImport();
+    const write = vi.fn(async () => {});
+    const onConsumed = vi.fn(async () => {});
+    void queuePhotoWrite('/a.jpg', write, adjustments, onConsumed, intent);
+    open('/c.jpg');
+    const release = await holdEditorSaves(null, ['/a.jpg', '/b.jpg']);
+    pause.finish(['/a.jpg']);
+    release(follow, [follow('/a.jpg'), follow('/b.jpg')]);
+    await vi.advanceTimersByTimeAsync(1000);
+    intent.release();
+    expect(write.mock.calls).toEqual(wins ? [[now]] : []);
+    expect(onConsumed.mock.calls).toEqual(wins ? [] : [[now]]);
+  },
+);
