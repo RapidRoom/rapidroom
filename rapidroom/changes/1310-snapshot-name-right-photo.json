@@ -1,0 +1,13 @@
+{
+  "id": "1310-snapshot-name-right-photo",
+  "title": "A typed snapshot name can't go to another photo (#1310)",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The name window closes when another photo opens by itself, for example one that comes back from \"Edit in\" or a tethered shot. A second Enter while it fades out no longer saves the snapshot twice."
+}
