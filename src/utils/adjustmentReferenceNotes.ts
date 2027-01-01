@@ -52,6 +52,8 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
   tint: '+ magenta, − green.',
   saturation: '+ more colour everywhere; −100 is black and white.',
   vibrance: '+ boosts muted colours most and protects skin; − mostly calms colours that are already strong.',
+  strongColors:
+    '− calms only colours that are already strong (neon, lanterns, autumn leaves); skin, wood and a normal sky stay. + makes those strong colours stronger. Hue and lightness stay. Works in masks.',
   hue: 'Rotates every hue by this many degrees: + goes red → yellow → green → blue → magenta.',
   'colorGrading.balance':
     '+ lowers the highlight zone, so more of the image gets the highlight tint; − raises the shadow zone.',

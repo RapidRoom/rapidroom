@@ -51,7 +51,8 @@
         "relativeTooltip": "在此蒙版内偏移照片的白平衡",
         "absoluteTooltip": "以开尔文设定此蒙版内的光线，不受照片白平衡影响"
       },
-      "toggleMixerExpanded": "展开颜色混合器"
+      "toggleMixerExpanded": "展开颜色混合器",
+      "strongColors": "浓烈色彩"
     },
     "curves": {
       "presets": {

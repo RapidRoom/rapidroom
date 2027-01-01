@@ -475,3 +475,150 @@ fn a_camera_profile_looks_the_same_on_the_gpu_and_the_cpu() {
         assert_same(&gpu(&json), DynamicImage::ImageRgb32F(expected), 0.02);
     }
 }
+
+/// Strong Colors through the whole render shader, for the photo and in a mask.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn strong_colors_moves_only_strong_colours_and_keeps_their_hue() {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+    let context = GpuContext {
+        limits: device.limits(),
+        backend: adapter.get_info().backend,
+        instance,
+        adapter,
+        device: Arc::new(device),
+        queue: Arc::new(queue),
+        display: Default::default(),
+        pending_surface_size: Default::default(),
+        viewer_display: Default::default(),
+        pipelines: Default::default(),
+        compute: Default::default(),
+        motion_blur: Arc::new(std::sync::OnceLock::new()),
+    };
+    let gpu_processor = std::sync::Mutex::new(None);
+
+    // Skin light, tan and brown, wood, sky; lantern, neon green, LED blue, neon pink, orange leaf.
+    const COLOURS: [[u8; 3]; 10] = [
+        [244, 208, 177],
+        [198, 134, 90],
+        [141, 85, 54],
+        [140, 90, 50],
+        [98, 122, 157],
+        [235, 30, 20],
+        [40, 250, 90],
+        [30, 40, 250],
+        [255, 30, 160],
+        [240, 130, 20],
+    ];
+    const RAMP: u32 = 128;
+    // Below the colours a ramp from grey to a full red of the same brightness.
+    let image = image::RgbImage::from_fn(RAMP, 32, |x, y| {
+        if y < 16 {
+            image::Rgb(COLOURS[(x as usize * COLOURS.len()) / RAMP as usize])
+        } else {
+            let t = x as f32 / (RAMP - 1) as f32;
+            let mix = |to: f32| (127.0 + (to - 127.0) * t).round() as u8;
+            image::Rgb([mix(240.0), mix(20.0), mix(20.0)])
+        }
+    });
+    let image = DynamicImage::ImageRgb8(image);
+    let render = |photo: i32, masked: Option<(i32, u8)>| {
+        let mut json = serde_json::json!({ "strongColors": photo });
+        if let Some((amount, _)) = masked {
+            json["masks"] = serde_json::json!([{"id":"m","name":"m","visible":true,"invert":false,"opacity":100,
+                "adjustments":{"strongColors": amount},
+                "subMasks":[{"id":"s","type":"all","visible":true,"mode":"additive","parameters":{}}]}]);
+        }
+        let source = RenderSource::new(&image, 1, &json, SourceTransform::default());
+        let weights: Vec<_> = masked
+            .iter()
+            .map(|&(_, weight)| image::GrayImage::from_pixel(RAMP, 32, image::Luma([weight])))
+            .collect();
+        process_and_get_dynamic_image_inner(
+            &context,
+            &gpu_processor,
+            &source,
+            RenderRequest {
+                adjustments: crate::render::uniforms::get_all_adjustments_from_json(
+                    &json,
+                    false,
+                    crate::decode::as_shot::AsShot::reference(),
+                    Default::default(),
+                ),
+                mask_bitmaps: &weights,
+                mask_cache_key: None,
+                lut: None,
+                camera_profile: None,
+                roi: None,
+                hsl_probe: false,
+                motion_blur: Default::default(),
+            },
+            "strong_colors_test",
+            RenderOutputPrecision::SixteenBit,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+        .to_rgb32f()
+    };
+    let lch = |image: &image::Rgb32FImage, x: u32, y: u32| {
+        let linear = image.get_pixel(x, y).0.map(|c| {
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        let root = |r: f32, g: f32, b: f32| (r * linear[0] + g * linear[1] + b * linear[2]).cbrt();
+        let long = root(0.412_221_5, 0.536_332_5, 0.051_446);
+        let middle = root(0.211_903_5, 0.680_699_5, 0.107_397);
+        let short = root(0.088_302_5, 0.281_718_8, 0.629_978_7);
+        let l = 0.210_454_3 * long + 0.793_617_8 * middle - 0.004_072 * short;
+        let a = 1.977_998_5 * long - 2.428_592_2 * middle + 0.450_593_7 * short;
+        let b = 0.025_904 * long + 0.782_771_8 * middle - 0.808_675_8 * short;
+        (l, a.hypot(b), b.atan2(a).to_degrees())
+    };
+    let patch = |image: &image::Rgb32FImage, i: usize| {
+        lch(
+            image,
+            ((2 * i + 1) * RAMP as usize / (2 * COLOURS.len())) as u32,
+            8,
+        )
+    };
+
+    let plain = render(0, None);
+    let calm = render(-100, None);
+    let strong = render(100, None);
+    for i in 0..COLOURS.len() {
+        let (before, after) = (patch(&plain, i), patch(&calm, i));
+        let kept = after.1 / before.1;
+        if i < 5 {
+            assert!((kept - 1.0).abs() < 0.02, "{:?} kept {kept}", COLOURS[i]);
+        } else {
+            assert!((0.35..0.8).contains(&kept), "{:?} kept {kept}", COLOURS[i]);
+            assert!(patch(&strong, i).1 > before.1, "{:?}", COLOURS[i]);
+        }
+        let turned = (after.2 - before.2 + 540.0).rem_euclid(360.0) - 180.0;
+        assert!(turned.abs() < 1.5, "{:?} turned {turned}", COLOURS[i]);
+        assert!((after.0 - before.0).abs() < 0.01, "{:?}", COLOURS[i]);
+    }
+    // No edge and no reversed order on the way from grey to red.
+    let ramp: Vec<f32> = (0..RAMP).map(|x| lch(&calm, x, 24).1).collect();
+    assert!(
+        ramp.windows(2).all(|pair| pair[1] > pair[0] - 0.0005),
+        "{ramp:?}"
+    );
+
+    let difference = |a: &image::Rgb32FImage, b: &image::Rgb32FImage| {
+        let pairs = a.as_raw().iter().zip(b.as_raw());
+        pairs.map(|(a, b)| (a - b).abs()).fold(0.0, f32::max)
+    };
+    assert!(difference(&calm, &render(0, Some((-100, 255)))) < 0.0005);
+    assert!(difference(&plain, &render(0, Some((-100, 0)))) < 0.0005);
+    assert!(difference(&plain, &render(50, Some((-50, 255)))) < 0.0005);
+}

@@ -84,7 +84,8 @@
         "relativeTooltip": "Förskjuter fotots vitbalans i den här masken",
         "absoluteTooltip": "Anger ljuset i den här masken i Kelvin, oavsett fotots vitbalans"
       },
-      "toggleMixerExpanded": "Utökad färgblandare"
+      "toggleMixerExpanded": "Utökad färgblandare",
+      "strongColors": "Starka färger"
     },
     "curves": {
       "presets": {

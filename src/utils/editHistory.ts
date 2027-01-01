@@ -80,6 +80,7 @@ const KEY_NAMES: Record<string, string> = {
   structure: 'Structure',
   sharpness: 'Sharpness',
   saturation: 'Saturation',
+  strongColors: 'Strong Colors',
   temperature: 'Temperature',
   tint: 'Tint',
   vibrance: 'Vibrance',
