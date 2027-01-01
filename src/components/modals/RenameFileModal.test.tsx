@@ -89,9 +89,10 @@ function lastPreviewArgs() {
 describe('RenameFileModal', () => {
   it('leaves Enter on a button to that button', async () => {
     const { onSave } = await mount();
-    const enterOn = (element: Element) => {
+    const enterOn = async (element: Element) => {
       const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
-      return act(async () => void element.dispatchEvent(event)).then(() => event.defaultPrevented);
+      await act(async () => void element.dispatchEvent(event));
+      return event.defaultPrevented;
     };
     expect(await enterOn(button('modals.renameFile.cancel'))).toBe(false);
     expect(onSave).not.toHaveBeenCalled();
