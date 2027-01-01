@@ -9,6 +9,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { expandGroupedPaths } from './imageGrouping';
 import { getGroupingMode } from './groupingMode';
+import { followPhotos } from './photoWriteQueue';
 
 const folder = (path: string) => path.substring(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')));
 export const isStackedPhoto = (image: ImageFile) =>
@@ -132,20 +133,26 @@ export function acceptStackUpdates(updates: StackUpdate[]) {
 let stackQueue: Promise<void> = Promise.resolve();
 export function editStack(paths: string[], action: 'stack' | 'unstack' | 'cover'): Promise<void> {
   if (!guardOfflineCommand(Invokes.EditPhotoStack)) return stackQueue;
-  const selected = [...paths];
+  const followed = followPhotos(paths);
   const run = async () => {
+    const selected = await followed.settledNames();
+    if (!selected.length) return;
     const { imageList } = useLibraryStore.getState();
     const grouping = getGroupingMode();
     const targets = action === 'stack' ? expandGroupedPaths(imageList, selected, grouping) : selected;
     const updates = await invoke<StackUpdate[]>(Invokes.EditPhotoStack, { paths: targets, action });
     acceptStackUpdates(updates);
-    if (action !== 'unstack' && selected.length) {
-      useLibraryStore.getState().setLibrary({ multiSelectedPaths: [selected[0]], libraryActivePath: selected[0] });
+    const [cover] = followed.names();
+    if (action !== 'unstack' && cover) {
+      useLibraryStore.getState().setLibrary({ multiSelectedPaths: [cover], libraryActivePath: cover });
     }
   };
-  stackQueue = stackQueue.then(run).catch((error) => {
-    toast.error(i18next.t('stacks.failed', { error: String(error) }));
-  });
+  stackQueue = stackQueue
+    .then(run)
+    .catch((error) => {
+      toast.error(i18next.t('stacks.failed', { error: String(error) }));
+    })
+    .finally(followed.stop);
   return stackQueue;
 }
 

@@ -62,8 +62,11 @@ export const outdateReads = (paths: string[]) => {
   for (const read of reads) if (paths.includes(read.path)) read.isOutdated = true;
 };
 /** Photos that a slow task works on: `path` goes along with each rename and move, and is null once deleted. */
-const followed = new Set<{ path: string | null }>();
-export const followPhoto = (photo: { path: string | null }) => {
+export interface FollowedPhoto {
+  path: string | null;
+}
+const followed = new Set<FollowedPhoto>();
+export const followPhoto = (photo: FollowedPhoto) => {
   followed.add(photo);
   return () => void followed.delete(photo);
 };
@@ -167,6 +170,27 @@ export async function waitForNewName(path: string): Promise<void> {
   const next = () => [...holds].find(({ covers }) => covers(path));
   for (let hold = next(); hold; hold = next()) await hold.released;
 }
+
+/** `followPhoto` for several photos; deleted ones are not in the names. */
+export const followPhotos = (paths: string[]) => {
+  const photos = paths.map((path): FollowedPhoto => ({ path }));
+  const stops = photos.map(followPhoto);
+  const names = () => photos.flatMap(({ path }) => path ?? []);
+  return {
+    photos,
+    names,
+    /** The names once no rename, move or delete of these photos is running. */
+    settledNames: async () => {
+      let asked: string[];
+      do {
+        asked = names();
+        await Promise.all(asked.map(waitForNewName));
+      } while (names().join('\n') !== asked.join('\n'));
+      return asked;
+    },
+    stop: () => stops.forEach((stop) => stop()),
+  };
+};
 
 /** Reads a photo's file after its own writes, and again when a write came in during the read. */
 export async function readAfterPhotoWrites<T>(path: string, read: () => Promise<T>): Promise<T> {

@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { dirname } from '@tauri-apps/api/path';
 import { open } from '@tauri-apps/plugin-dialog';
 import { stackMergedResult } from '../utils/photoStacks';
+import { followPhotos } from '../utils/photoWriteQueue';
 import { toast } from 'react-toastify';
 import { MergeModalState, useUIStore } from '../store/useUIStore';
 import { discardDenoiseJob } from '../store/rapidroomUISlices';
@@ -120,6 +121,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
 
   const handleSaveMerge = useCallback(async (): Promise<string | null> => {
     const { settings, sourcePaths } = useUIStore.getState().mergeModalState;
+    const sources = followPhotos(sourcePaths);
     const isCancelled = () => useUIStore.getState().mergeModalState.isCancellingSave;
     const sourceDir = sourcePaths[0] ? await dirname(sourcePaths[0]) : null;
     const pickFolder = async () => {
@@ -154,7 +156,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
       }
       sidecarPending.current = false;
       chooseFolder.current = false;
-      await stackMergedResult(savedPath, sourcePaths);
+      await stackMergedResult(savedPath, await sources.settledNames());
       updateMerge({ isSaved: true });
       await refreshImageList();
       return savedPath;
@@ -173,6 +175,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
       );
       return null;
     } finally {
+      sources.stop();
       updateMerge({ isCancellingSave: false, isSaving: false, progressMessage: null });
     }
   }, [refreshImageList, updateMerge]);

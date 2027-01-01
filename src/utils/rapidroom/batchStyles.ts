@@ -14,6 +14,7 @@ import {
 import { toast } from 'react-toastify';
 import { sameAdjustmentValue } from '../editHistory';
 import type { BatchMark } from '../autoSyncBatch';
+import { queuePhotosWrite, type FollowedPhoto } from '../photoWriteQueue';
 import type { CopiedSpots } from './copiedSpots';
 
 export const CHUNK_SIZE = 8;
@@ -167,14 +168,21 @@ export function reportFailures(failed: { path: string; error: string }[]) {
 
 const emptyResult = (): BatchStyleResult => ({ succeeded: [], failed: [], canceled: false, skipped: 0 });
 
+/** In the photos' turn: after their own saves, and none of them gets another name until `run` ends. */
+const inTurn = (photos: FollowedPhoto[], run: () => Promise<void>) =>
+  queuePhotosWrite(
+    photos.flatMap(({ path }) => path ?? []),
+    run,
+  );
+
+/** Without doubles in `targets`. A photo that is deleted meanwhile is left out. */
 export async function applyStyleToSelection(
-  paths: string[],
+  targets: FollowedPhoto[],
   preset: Preset,
   label: string,
   controls: BatchStyleControls,
 ): Promise<BatchStyleResult> {
   const result = emptyResult();
-  const targets = [...new Set(paths)];
   if (
     controls.signal.aborted ||
     (targets.length > CONFIRM_ABOVE && !(await controls.confirm('large', targets.length)))
@@ -182,53 +190,54 @@ export async function applyStyleToSelection(
     return { ...result, canceled: true };
   }
 
-  const photos: { path: string; photo: Awaited<ReturnType<typeof readPhoto>> }[] = [];
+  const read: { target: FollowedPhoto; photo: Awaited<ReturnType<typeof readPhoto>> }[] = [];
   let full = 0;
   controls.progress('reading', 0, targets.length);
   for (let i = 0; i < targets.length && !controls.signal.aborted; i += CHUNK_SIZE) {
-    await Promise.all(
-      targets.slice(i, i + CHUNK_SIZE).map(async (path) => {
-        try {
-          const photo = await readPhoto(path, preset);
-          const entries = photo.before.stack?.entries ?? [];
-          if (entries.length >= STYLE_STACK_LIMIT && !entries.some((entry) => entry.presetId === preset.id)) {
-            full++;
-          } else {
-            photos.push({ path, photo });
-          }
-        } catch (error) {
-          result.failed.push({ path, error: String(error) });
+    const chunk = targets.slice(i, i + CHUNK_SIZE);
+    const readTarget = async (target: FollowedPhoto) => {
+      const { path } = target;
+      if (path === null) return;
+      try {
+        const photo = await readPhoto(path, preset);
+        const entries = photo.before.stack?.entries ?? [];
+        if (entries.length >= STYLE_STACK_LIMIT && !entries.some((entry) => entry.presetId === preset.id)) {
+          full++;
+        } else {
+          read.push({ target, photo });
         }
-      }),
-    );
+      } catch (error) {
+        result.failed.push({ path, error: String(error) });
+      }
+    };
+    await inTurn(chunk, async () => void (await Promise.all(chunk.map(readTarget))));
     controls.progress('reading', Math.min(i + CHUNK_SIZE, targets.length), targets.length);
   }
   if (controls.signal.aborted) return { ...result, canceled: true };
   if (full && !(await controls.confirm('full', full))) return { ...emptyResult(), canceled: true };
 
   result.skipped = full;
-  const batch = (photos.length && controls.startWriting?.()) || {};
-  controls.progress('writing', 0, photos.length);
-  for (let i = 0; i < photos.length && !controls.signal.aborted; i += CHUNK_SIZE) {
-    const plans = await Promise.all(
-      photos.slice(i, i + CHUNK_SIZE).map(async ({ path, photo }) => {
-        try {
-          return await planEdit(path, photo, preset, controls.amount ?? 100);
-        } catch (error) {
-          result.failed.push({ path, error: String(error) });
-          return null;
-        }
-      }),
+  const batch = (read.length && controls.startWriting?.()) || {};
+  controls.progress('writing', 0, read.length);
+  for (let i = 0; i < read.length && !controls.signal.aborted; i += CHUNK_SIZE) {
+    const chunk = read.slice(i, i + CHUNK_SIZE);
+    const plan = async ({ target: { path }, photo }: (typeof read)[number]) => {
+      if (path === null) return null;
+      try {
+        return await planEdit(path, photo, preset, controls.amount ?? 100);
+      } catch (error) {
+        result.failed.push({ path, error: String(error) });
+        return null;
+      }
+    };
+    await inTurn(
+      chunk.map(({ target }) => target),
+      async () => {
+        const plans = (await Promise.all(chunk.map(plan))).filter((planned) => planned !== null);
+        if (!controls.signal.aborted) await writeChunk(plans, label, batch, result, controls.updated);
+      },
     );
-    if (controls.signal.aborted) break;
-    await writeChunk(
-      plans.filter((plan) => plan !== null),
-      label,
-      batch,
-      result,
-      controls.updated,
-    );
-    controls.progress('writing', Math.min(i + CHUNK_SIZE, photos.length), photos.length);
+    controls.progress('writing', Math.min(i + CHUNK_SIZE, read.length), read.length);
   }
   result.canceled = controls.signal.aborted;
   return result;

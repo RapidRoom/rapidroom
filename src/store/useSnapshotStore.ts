@@ -5,7 +5,9 @@ import { toast } from 'react-toastify';
 import { Invokes } from '../types/invokes';
 import type { Snapshot } from '../types/editor';
 import type { Adjustments } from '../utils/adjustments';
-import { debouncedSave, useEditorStore } from './useEditorStore';
+import { debouncedSave } from '../utils/editorAutosave';
+import { followPhoto, queuePhotosWrite, type FollowedPhoto } from '../utils/photoWriteQueue';
+import { useEditorStore } from './useEditorStore';
 import { createVirtualCopy } from './useNavigatorStore';
 import { useUIStore } from './useUIStore';
 
@@ -36,25 +38,36 @@ export const loadSnapshots = (path: string) => {
     .catch((err) => console.error('Failed to load snapshots:', err));
 };
 
-const run = (path: string, action: () => Promise<unknown>) =>
-  action()
-    .catch((err) => toast.error(i18n.t('editor.snapshots.failed', { err: String(err) })))
-    .finally(() => loadSnapshots(path));
+/** In the photo's turn: after its own saves, and under its new name after a rename. Whether it worked. */
+const run = async (path: string, action: (now: string) => Promise<unknown>) => {
+  const photo: FollowedPhoto = { path };
+  const unfollow = followPhoto(photo);
+  let isDone = false;
+  try {
+    await queuePhotosWrite([path], ([now]) => action(now));
+    isDone = true;
+  } catch (err) {
+    toast.error(i18n.t('editor.snapshots.failed', { err: String(err) }));
+  }
+  unfollow();
+  if (photo.path) await loadSnapshots(photo.path);
+  return isDone;
+};
 
 export const setRenamingSnapshot = (renamingId: string | null) => useSnapshotStore.setState({ renamingId });
 
 export const createSnapshot = (path: string, from: { stepId?: string; adjustments?: Adjustments } = {}) => {
   debouncedSave.flush();
-  return run(path, async () => {
-    const existing = await invoke<Snapshot[]>(Invokes.SnapshotList, { path });
+  return run(path, async (now) => {
+    const existing = await invoke<Snapshot[]>(Invokes.SnapshotList, { path: now });
     const names = new Set(existing.map((snapshot) => snapshot.name));
     let number = existing.length + 1;
     while (names.has(i18n.t('editor.snapshots.defaultName', { number }))) number += 1;
     const name = i18n.t('editor.snapshots.defaultName', { number });
     const created = await (from.stepId
-      ? invoke<Pick<Snapshot, 'id'>>(Invokes.SnapshotFromStep, { path, stepId: from.stepId, name })
-      : invoke<Pick<Snapshot, 'id'>>(Invokes.SnapshotCreate, { path, name, adjustments: from.adjustments }));
-    if (isOpenPath(path)) setRenamingSnapshot(created.id);
+      ? invoke<Pick<Snapshot, 'id'>>(Invokes.SnapshotFromStep, { path: now, stepId: from.stepId, name })
+      : invoke<Pick<Snapshot, 'id'>>(Invokes.SnapshotCreate, { path: now, name, adjustments: from.adjustments }));
+    if (isOpenPath(now)) setRenamingSnapshot(created.id);
   });
 };
 
@@ -80,14 +93,16 @@ export const applySnapshot = (path: string, snapshot: Snapshot, onApplied: (adju
 
 export const updateSnapshot = (path: string, id: string) => {
   debouncedSave.flush();
-  return run(path, () => invoke(Invokes.SnapshotUpdate, { path, id }));
+  return run(path, (now) => invoke(Invokes.SnapshotUpdate, { path: now, id }));
 };
 
 export const renameSnapshot = (path: string, id: string, name: string) =>
-  run(path, () => invoke(Invokes.SnapshotRename, { path, id, name }));
+  run(path, (now) => invoke(Invokes.SnapshotRename, { path: now, id, name }));
 
 export const deleteSnapshot = (path: string, id: string) =>
-  run(path, () => invoke(Invokes.SnapshotDelete, { path, id }));
+  run(path, (now) => invoke(Invokes.SnapshotDelete, { path: now, id }));
 
 export const snapshotToVirtualCopy = (path: string, id: string) =>
-  run(path, () => createVirtualCopy(path, id).then(() => useUIStore.getState().libraryRefreshHandler?.()));
+  run(path, (now) => createVirtualCopy(now, id)).then((isDone) =>
+    isDone ? useUIStore.getState().libraryRefreshHandler?.() : undefined,
+  );
