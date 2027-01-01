@@ -161,7 +161,8 @@ const readPending = async () => {
       const answered = answeredPaths();
       const open = pendingPaths().filter((path) => !unreadable.has(path) && !answered.has(path));
       if (answers.length > 0) {
-        const left = new Set(open);
+        // Only for who waits: in a large folder this takes longer than the rest of the loop.
+        const left = new Set(waiters.length > 0 ? open : []);
         if (open.length === 0 || waiters.some(({ paths }) => !paths.some((path) => left.has(path)))) {
           store();
           continue;

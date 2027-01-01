@@ -176,6 +176,28 @@ describe('photos listed before their values', () => {
     expect(steps.length).toBeLessThan(10);
   });
 
+  // In a folder of 50,000 photos these took 2.7 s together.
+  it('do not make a new set of all unread photos with every request when no action waits', async () => {
+    const paths = Array.from({ length: 64 * 30 }, (_, i) => `/nas/${i}.ARW`);
+    paths.forEach((path) => (disk[path] = { rating: 4 }));
+    let withTheLast = 0;
+    const PlainSet = Set;
+    vi.stubGlobal(
+      'Set',
+      class<T> extends PlainSet<T> {
+        constructor(values?: Iterable<T> | null) {
+          super(values);
+          if (Array.isArray(values) && values.includes(paths.at(-1))) withTheLast++;
+        }
+      },
+    );
+    open('/nas', paths);
+    await answerAll();
+    vi.unstubAllGlobals();
+    expect(shown(paths.at(-1)!).rating).toBe(4);
+    expect(withTheLast).toBeLessThan(10);
+  });
+
   it('do not wait for a later request that hangs', async () => {
     const paths = Array.from({ length: 64 * 3 }, (_, i) => `/nas/${i}.ARW`);
     paths.forEach((path) => (disk[path] = { rating: 4 }));
