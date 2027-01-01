@@ -2612,6 +2612,39 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
+    fn photos_that_pass_their_names_on_keep_their_own_xmp_catalog_state() {
+        let _catalog = catalog_guard();
+        let directory = tempfile::tempdir().unwrap();
+        let path = |name: &str| directory.path().join(name);
+        let state = |name: &str| crate::catalog::index::xmp_state(&path(name)).map(|s| s.base);
+        for (name, rating) in [("1.xmp", 1), ("2.xmp", 2)] {
+            crate::catalog::index::set_xmp_state(
+                &path(name),
+                &crate::catalog::index::XmpState {
+                    hash: name.into(),
+                    size: 1,
+                    mtime: 1,
+                    base: serde_json::json!({ "rating": rating }),
+                },
+            );
+        }
+        let rename = |names: &[(&str, &str)]| {
+            let moves: Vec<_> = names.iter().map(|(a, b)| (path(a), path(b))).collect();
+            crate::catalog::index::note_paths_moved(&moves);
+            crate::catalog::index::drain();
+        };
+
+        rename(&[("1.xmp", "2.xmp"), ("2.xmp", "3.xmp")]);
+        assert_eq!(state("1.xmp"), None);
+        assert_eq!(state("2.xmp"), Some(serde_json::json!({ "rating": 1 })));
+        assert_eq!(state("3.xmp"), Some(serde_json::json!({ "rating": 2 })));
+
+        rename(&[("2.xmp", "3.xmp"), ("3.xmp", "2.xmp")]);
+        assert_eq!(state("2.xmp"), Some(serde_json::json!({ "rating": 2 })));
+        assert_eq!(state("3.xmp"), Some(serde_json::json!({ "rating": 1 })));
+    }
+
+    #[test]
     fn lightroom_uuid_sidecars_match_delete_associated_source_stem() {
         assert_eq!(
             deletion_stem_for("trip.v2.ARW.0f8fad5b-d9cb-469f-a165-70867728950e.rrdata"),
