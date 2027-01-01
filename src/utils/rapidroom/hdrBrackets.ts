@@ -1,7 +1,7 @@
 import type { StackMember } from '../../types/library';
 
 /** Why a bracket is listed but not ticked. */
-export type BracketDoubt = 'missingPhoto' | 'twoPhotos' | 'unevenSteps' | 'smallRange' | 'slow';
+type BracketDoubt = 'missingPhoto' | 'twoPhotos' | 'unevenSteps' | 'smallRange' | 'slow';
 
 export interface BracketPhoto {
   path: string;

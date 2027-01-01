@@ -420,7 +420,8 @@ function JobRow({ job, onNavigateToFolder }: { job: Job; onNavigateToFolder?(pat
   const subtitle = [
     job.status === JobStatus.Cancelling ? t('library.jobs.cancelling') : null,
     job.status === JobStatus.Paused ? t('library.aiJobs.pausedItem') : null,
-    !showProgress && job.progress.total > 0 ? formatJobAmount(job, t) : null,
+    // HDR merges count brackets, not images.
+    !showProgress && job.progress.total > 0 && job.kind !== JobKind.HdrMerge ? formatJobAmount(job, t) : null,
     job.skipped ? t('library.jobs.skipped', { count: job.skipped }) : null,
     // The size comes first: in a narrow row the end is cut off.
     isActive && job.kind === JobKind.ModelDownload && job.progress.total > 0
