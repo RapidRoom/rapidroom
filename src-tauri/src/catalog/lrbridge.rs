@@ -431,7 +431,10 @@ pub fn changes_since(
         }
         let before = previous.map(|p| p.members.as_slice()).unwrap_or_default();
         let add = minus_ids(&members, before);
-        let remove = minus_ids(before, &album.members);
+        // A photo that is gone was renamed, moved or deleted here. Lightroom still has it under its
+        // old path, so taking it out would lose its place in the collection.
+        let mut remove = minus_ids(before, &album.members);
+        remove.retain(|id| current.contains_key(id.as_str()));
         let moved = previous.is_some_and(|p| p.path != album.path);
         if previous.is_some() && add.is_empty() && remove.is_empty() && !moved {
             continue;
@@ -1290,3 +1293,7 @@ pub fn lr_bridge_install_plugin(
     wake();
     Ok(installed)
 }
+
+#[cfg(test)]
+#[path = "rapidroom_lrbridge_tests.rs"]
+mod tests;
