@@ -836,6 +836,11 @@ mod lightroom_xmp_import_tests {
         let xml = lightroom_xmp(r#"crs:Exposure2012="1.25""#);
         fs::write(&xmp, &xml).unwrap();
         let mut imported = import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None).unwrap();
+        // A failed read does not put an empty edit in the place of the imported one (#1193).
+        let saved = fs::read(&imported.sidecar_path).unwrap();
+        crate::metadata::sidecar::read_faults::fail(1);
+        assert!(hydrate_imported_xmp_exif(&path_str(&raw), &mut imported, None).is_err());
+        assert_eq!(fs::read(&imported.sidecar_path).unwrap(), saved);
         hydrate_imported_xmp_exif(&path_str(&raw), &mut imported, None).unwrap();
         assert_eq!(
             imported
@@ -1170,7 +1175,9 @@ mod lightroom_xmp_import_tests {
         )
         .unwrap();
         let shown = |xmp_sync: bool| {
-            crate::library::listing::photo_metadata(&raw, &sidecar, xmp_sync).rating
+            crate::library::listing::photo_metadata(&raw, &sidecar, xmp_sync)
+                .unwrap()
+                .rating
         };
         let import = |attributes: &str| {
             fs::write(&xmp, lightroom_xmp(attributes)).unwrap();
@@ -1898,7 +1905,7 @@ mod flag_tests {
     }
 
     fn shown(raw: &Path, sidecar: &Path, xmp_sync: bool) -> (u8, Option<ImageFlag>) {
-        let metadata = crate::library::listing::photo_metadata(raw, sidecar, xmp_sync);
+        let metadata = crate::library::listing::photo_metadata(raw, sidecar, xmp_sync).unwrap();
         (metadata.rating, metadata.flag)
     }
 
@@ -2637,6 +2644,23 @@ mod photo_stack_virtual_copy_tests {
         assert_eq!(value["adjustments"]["exposure"], 1.25);
         assert_eq!(fs::read(sidecar).unwrap(), before);
         assert_eq!(fs::read(copy).unwrap(), b"fixture");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn no_duplicate_without_edits_that_cannot_be_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let _mode = CardMode::off();
+        let f = folders();
+        let photo = f.library.join("one.jpg");
+        let sidecar = f.library.join("one.jpg.rrdata");
+        fs::write(&photo, b"fixture").unwrap();
+        fs::write(&sidecar, r#"{"version":2,"rating":4}"#).unwrap();
+        fs::set_permissions(&sidecar, fs::Permissions::from_mode(0o000)).unwrap();
+        assert!(duplicate_file_on_disk(photo.to_str().unwrap()).is_err());
+        for name in ["one_copy.jpg", "one_copy.jpg.rrdata"] {
+            assert!(!f.library.join(name).exists(), "{name}");
+        }
     }
 
     #[test]

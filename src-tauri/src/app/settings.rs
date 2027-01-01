@@ -1532,10 +1532,13 @@ fn backup_corrupt_settings(path: &Path, content: &str) -> Result<PathBuf, String
 }
 
 fn read_settings_file(path: &Path) -> Result<AppSettings, String> {
-    if !path.exists() {
-        return Ok(AppSettings::default());
-    }
-    let content = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let content = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(AppSettings::default());
+        }
+        Err(error) => return Err(error.to_string()),
+    };
     let json = content.strip_prefix('\u{feff}').unwrap_or(&content);
     if !matches!(serde_json::from_str::<Value>(json), Ok(Value::Object(_))) {
         let backup = backup_corrupt_settings(path, &content)?;

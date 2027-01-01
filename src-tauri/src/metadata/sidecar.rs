@@ -8,7 +8,6 @@ use crate::library::file_ops;
 use crate::metadata::exif_cache::{get_file_stamp, save_exif_to_rrcache};
 use crate::metadata::exif_processing::{
     read_exif_data_from_bytes, read_rrexif_sidecar, read_rrexif_sidecar_read_only,
-    truncate_large_exif,
 };
 use crate::metadata::history;
 use crate::metadata::rapidroom_cleared_texts::with_cleared_texts;
@@ -570,43 +569,10 @@ pub(crate) fn remove_legacy_rating(meta: &mut ImageMetadata) -> bool {
     true
 }
 
-fn heal_bloated_exif(meta: &mut ImageMetadata) -> bool {
-    let mut healed = false;
-    if let Some(ref mut exif_map) = meta.exif {
-        for val in exif_map.values_mut() {
-            if val.len() > 500 {
-                *val = truncate_large_exif(val);
-                healed = true;
-            }
-        }
-    }
-    healed
-}
-
-fn read_sidecar(sidecar_path: &Path) -> std::io::Result<(ImageMetadata, bool)> {
-    let content = match fs::read_to_string(sidecar_path) {
-        Ok(content) => content,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Ok((ImageMetadata::default(), false));
-        }
-        Err(e) => return Err(e),
-    };
-    if content.trim().is_empty() {
-        return Ok((ImageMetadata::default(), false));
-    }
-    let mut meta = parse_sidecar_metadata(&content).ok_or_else(|| {
-        std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            format!("Unreadable sidecar {}", sidecar_path.display()),
-        )
-    })?;
-    heal_bloated_exif(&mut meta);
-    remove_legacy_rating(&mut meta);
-    Ok((meta, false))
-}
-
 pub fn try_load(sidecar_path: &Path) -> std::io::Result<ImageMetadata> {
-    read_sidecar(sidecar_path).map(|(metadata, _)| metadata)
+    Ok(read_stored(sidecar_path)?
+        .map(|(metadata, _)| metadata)
+        .unwrap_or_default())
 }
 
 pub fn try_load_stamped(
@@ -615,7 +581,7 @@ pub fn try_load_stamped(
     use crate::catalog::index::rows::Stamp;
     for _ in 0..3 {
         let before = Stamp::read(sidecar_path);
-        let (metadata, _) = read_sidecar(sidecar_path)?;
+        let metadata = try_load(sidecar_path)?;
         let after = Stamp::read(sidecar_path);
         if before == after {
             return Ok((metadata, after));
@@ -678,14 +644,17 @@ pub fn update_sidecar_recorded(
         .flatten();
     let _guard = lock_sidecar(sidecar_path)?;
     let _noted = crate::library::rapidroom_batch_undo::note_write(sidecar_path);
-    let existed = has_sidecar(sidecar_path);
-    if !existed {
-        refuse_missing_photo(source_path)?;
-    }
-    let (mut metadata, _) = read_sidecar(sidecar_path)?;
-    if !existed && let Some(recorded) = &recorded {
-        crate::metadata::xmp::seed(&mut metadata, recorded);
-    }
+    let mut metadata = match read_stored(sidecar_path)? {
+        Some((metadata, _)) => metadata,
+        None => {
+            refuse_unless_first(source_path, sidecar_path)?;
+            let mut first = ImageMetadata::default();
+            if let Some(recorded) = &recorded {
+                crate::metadata::xmp::seed(&mut first, recorded);
+            }
+            first
+        }
+    };
     let previous_adjustments = metadata.adjustments.clone();
     let previous_meta = metadata.meta.clone();
     update(&mut metadata);
@@ -726,7 +695,7 @@ pub fn update_sidecar_recorded(
 }
 
 pub fn notify_written(source_path: &Path, sidecar_path: &Path, metadata: &ImageMetadata) {
-    if sidecar_path.exists() {
+    if sidecar_path.try_exists().unwrap_or(true) {
         crate::catalog::index::note_sidecar_written(source_path, sidecar_path, metadata);
     } else {
         crate::catalog::index::note_sidecar_removed(source_path, sidecar_path);

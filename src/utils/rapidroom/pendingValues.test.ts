@@ -3,6 +3,8 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { toast } from 'react-toastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import CullingModal from '../../components/modals/CullingModal';
+import DuplicatesModal from '../../components/modals/DuplicatesModal';
 import { editKeywords, useLibraryActions } from '../../hooks/useLibraryActions';
 import { useFileOperations } from '../../hooks/useFileOperations';
 import { computeCurrentSortedLibrary } from '../../hooks/useSortedLibrary';
@@ -12,9 +14,10 @@ import { useUIStore } from '../../store/useUIStore';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
 import { FlagStatus, ImageFlag, type ImageFile } from '../../types/library';
-import { assignKeyword } from '../libraryOps';
+import { assignKeyword, setPhotoFlags } from '../libraryOps';
 import { canUndoLibraryChange, forgetLibraryChanges, undoLibraryChange } from '../libraryUndo';
 import { guardPendingValues, usePendingValues } from './pendingValues';
+import { setLocation } from './photoLocations';
 
 vi.mock('react-toastify', () => ({
   toast: Object.assign(vi.fn(), {
@@ -381,5 +384,152 @@ describe('actions on photos whose values are not read yet', () => {
     expect(guardPendingValues()).toBe(true);
     await handleDeleteRejected();
     expect(useUIStore.getState().confirmModalState.isOpen).toBe(true);
+  });
+
+  // #1193: the edits of one photo can't be read.
+  it('leave out the photo that can not be read, name it, and go on with the others', async () => {
+    const actions = await hook(() => useLibraryActions());
+    disk = { '/nas/a.ARW': { rating: 2 }, '/nas/c.ARW': {} };
+    const all = ['/nas/a.ARW', '/nas/bad.ARW', '/nas/c.ARW'];
+    const good = ['/nas/a.ARW', '/nas/c.ARW'];
+    open('/nas', all);
+    await answerAll();
+    const named = () => vi.mocked(toast.warning).mock.calls.map(([text]) => String(text));
+    const run = async (act: () => unknown) => {
+      vi.mocked(toast.warning).mockClear();
+      void act();
+      await flush();
+      await answerAll();
+      await flush();
+      expect(named()).toHaveLength(1);
+    };
+    await run(() => actions.handleRate(3, all));
+    await run(() => actions.handleSetFlag(ImageFlag.Pick, all));
+    await run(() => actions.handleSetColorLabel('red', all));
+    await run(() => editKeywords(all, { add: [['Sea']] }));
+    await run(() => assignKeyword(all, ['Kyoto']));
+    await run(() =>
+      setPhotoFlags(
+        all.map((path) => ({ path, flag: null })),
+        'Keep',
+      ),
+    );
+    for (const command of [
+      Invokes.SetRatingForPaths,
+      Invokes.SetFlagForPaths,
+      Invokes.SetColorLabelForPaths,
+      Invokes.AddKeywordsForPaths,
+    ]) {
+      expect(calls(command).length).toBeGreaterThan(0);
+      calls(command).forEach(({ paths }) => expect(paths).toEqual(good));
+    }
+    expect(shown('/nas/bad.ARW')).toMatchObject({ is_pending: true, rating: 0, flag: null, keywords: [] });
+    expect(shown('/nas/a.ARW').rating).toBe(3);
+
+    // The next press reads it again.
+    disk['/nas/bad.ARW'] = { rating: 5 };
+    vi.mocked(toast.warning).mockClear();
+    actions.handleRate(4, all);
+    await flush();
+    await answerAll();
+    await flush();
+    expect(calls(Invokes.SetRatingForPaths).at(-1)).toMatchObject({ paths: all, rating: 4 });
+    expect(named()).toEqual([]);
+  });
+
+  it('do not wait for it when stars go to the whole stack', async () => {
+    const actions = await hook(() => useLibraryActions());
+    disk = { '/nas/a.ARW': {} };
+    open('/nas', ['/nas/a.ARW', '/nas/bad.ARW']);
+    useLibraryStore.setState({ applyMetadataToStack: true });
+    await answerAll();
+    actions.handleRate(3, ['/nas/a.ARW']);
+    await flush();
+    await answerAll();
+    await flush();
+    expect(calls(Invokes.SetRatingForPaths)).toEqual([{ paths: ['/nas/a.ARW'], rating: 3 }]);
+  });
+
+  it('on the whole folder go on without it once the reading has ended', async () => {
+    disk = { '/nas/a.ARW': { flag: ImageFlag.Reject } };
+    open('/nas', ['/nas/a.ARW', '/nas/bad.ARW']);
+    expect(guardPendingValues()).toBe(false);
+    await answerAll();
+    vi.mocked(toast.warning).mockClear();
+    expect(guardPendingValues()).toBe(true);
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    await answerAll();
+    // Nothing of a folder that does not answer at all.
+    open('/gone', ['/gone/a.ARW', '/gone/b.ARW']);
+    await answerAll();
+    expect(guardPendingValues()).toBe(false);
+  });
+
+  // The grid keeps the flag that a photo had the last time it was read.
+  it('do not delete a photo that was rejected the last time but can not be read now', async () => {
+    mockCommand('is_on_network_share', () => false);
+    const deleted = async () => {
+      const { handleDeleteRejected } = await hook(() => useFileOperations(vi.fn(), vi.fn(), vi.fn(), vi.fn(), []));
+      useUIStore.setState(initialUI, true);
+      await handleDeleteRejected();
+      const { isOpen, message } = useUIStore.getState().confirmModalState;
+      return isOpen ? message : null;
+    };
+    const rejected = (path: string, is_pending?: boolean) => image(path, { flag: ImageFlag.Reject, is_pending });
+    const list = (...imageList: ImageFile[]) => useLibraryStore.setState({ currentFolderPath: '/nas', imageList });
+    list(image('/nas/ok.ARW'), rejected('/nas/bad.ARW', true));
+    await answerAll();
+    expect(await deleted()).toBeNull();
+    await answerAll();
+    // Deleting the original would take the unread edits of its virtual copy along.
+    list(rejected('/nas/a.ARW'), image('/nas/a.ARW?vc=abc123', { is_pending: true }));
+    await answerAll();
+    expect(await deleted()).toBeNull();
+    await answerAll();
+    list(rejected('/nas/a.ARW'), rejected('/nas/bad.ARW', true));
+    await answerAll();
+    expect(await deleted()).not.toBeNull();
+  });
+
+  // Its stars and edits are not known, so nothing would protect it.
+  it.each([
+    [CullingModal, 'modals.culling.startCulling', Invokes.CullImages],
+    [DuplicatesModal, 'modals.duplicates.start', Invokes.FindDuplicateFiles],
+  ])('do not cull or compare a photo that can not be read (%#)', async (Dialog, start, command) => {
+    const culled = { similarGroups: [], blurryImages: [], closedEyes: [], failedPaths: [] };
+    mockCommand(command, () => ({ ...culled, scanned: 1, failed: [], groups: [] }));
+    const imagePaths = ['/nas/ok.ARW', '/nas/bad.ARW'];
+    useLibraryStore.setState({
+      currentFolderPath: '/nas',
+      imageList: [image('/nas/ok.ARW'), image('/nas/bad.ARW', { is_pending: true })],
+    });
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+    const props = { isOpen: true, onClose: vi.fn(), onMarkRejected: vi.fn(), imagePaths };
+    await act(async () => root.render(createElement(Dialog, props)));
+    const button = [...document.querySelectorAll('button')].find((entry) => entry.textContent?.includes(start));
+    // The first click asks for the values again.
+    for (let click = 0; click < 2; click++) {
+      await act(async () => button!.click());
+      await answerAll();
+      await flush();
+    }
+    expect(calls(command)).toEqual([expect.objectContaining({ paths: ['/nas/ok.ARW'] })]);
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it('do not hold back the location of the other photos', async () => {
+    mockCommand(Invokes.SetLocationForPaths, () => ({}));
+    useLibraryStore.setState({
+      currentFolderPath: '/nas',
+      imageList: [image('/nas/ok.ARW'), image('/nas/bad.ARW', { is_pending: true })],
+    });
+    const saved = setLocation({ lat: 35, lon: 135 }, ['/nas/ok.ARW', '/nas/bad.ARW']);
+    await flush();
+    await answerAll();
+    await saved;
+    expect(calls(Invokes.SetLocationForPaths)).toEqual([expect.objectContaining({ paths: ['/nas/ok.ARW'] })]);
+    expect(toast.warning).toHaveBeenCalledTimes(1);
   });
 });

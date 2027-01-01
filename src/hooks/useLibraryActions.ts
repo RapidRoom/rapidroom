@@ -53,7 +53,15 @@ import {
 } from '../utils/libraryMetadataWrites';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { getGroupingMode } from '../utils/groupingMode';
-import { askedAt, newestWaitingAt, readAfterRenames, runWhenRead, valuesRead } from '../utils/rapidroom/pendingValues';
+import {
+  askedAt,
+  newestWaitingAt,
+  readAfterRenames,
+  reportUnread,
+  runWhenRead,
+  unreadPaths,
+  valuesRead,
+} from '../utils/rapidroom/pendingValues';
 import { forgetLibraryChange, NOTHING_STEPPED, recordLibraryChange, type LibraryChange } from '../utils/libraryUndo';
 
 /** The photos side by side in Culling, or `null` in any other view. */
@@ -102,6 +110,19 @@ export const resolveTargetPaths = (paths?: string[], exact = false) => {
         ),
       ]),
     ],
+  };
+};
+
+/** For an action that waited for the values: without the photos that could not be read. */
+const readTargets = (paths?: string[], exact?: boolean) => {
+  const targets = resolveTargetPaths(paths, exact);
+  const unread = unreadPaths();
+  const isRead = (path: string) => !unread.has(path);
+  return {
+    selectedPaths: targets.selectedPaths.filter(isRead),
+    expandedPaths: targets.expandedPaths.filter(isRead),
+    // The backend would look for the whole stack by itself.
+    applyToStack: targets.applyToStack && unread.size === 0,
   };
 };
 // Drops the photo held open in the editor session; the library selection stays as it is.
@@ -281,6 +302,7 @@ const afterValues =
       const known = new Set([...useLibraryStore.getState().imageList, ...photosMovedAway()].map(({ path }) => path));
       const moved = before.map((image) => ({ ...image, path: now(image.path) }));
       setPhotosMovedAway([...photosMovedAway(), ...moved.filter(({ path }) => !known.has(path))]);
+      reportUnread(expandedPaths.map(now));
       action(value, targets.map(now), option);
       if (newestWaitingAt() === null) setPhotosMovedAway([]);
     });
@@ -297,7 +319,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const { imageRatings, setLibrary } = useLibraryStore.getState();
     const imageList = [...useLibraryStore.getState().imageList, ...photosMovedAway()];
 
-    const { selectedPaths, expandedPaths: pathsToRate, applyToStack } = resolveTargetPaths(paths);
+    const { selectedPaths, expandedPaths: pathsToRate, applyToStack } = readTargets(paths);
     if (selectedPaths.length === 0) return;
 
     const isRejected = getImageFlag(imageList, selectedPaths[0]) === ImageFlag.Reject;
@@ -360,7 +382,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
   const handleSetFlag = useCallback((flag: ImageFlag | null, paths?: string[], options?: { exact?: boolean }) => {
     if (!guardOfflineCommand(Invokes.SetFlagForPaths)) return;
-    const { expandedPaths, applyToStack } = resolveTargetPaths(paths, options?.exact);
+    const { expandedPaths, applyToStack } = readTargets(paths, options?.exact);
     if (expandedPaths.length === 0) return;
 
     const { setLibrary } = useLibraryStore.getState();
@@ -401,7 +423,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
   const handleToggleFlag = useCallback(
     (flag: ImageFlag, paths?: string[]) => {
-      const { selectedPaths } = resolveTargetPaths(paths);
+      const { selectedPaths } = readTargets(paths);
       if (selectedPaths.length === 0) return;
 
       const imageList = [...useLibraryStore.getState().imageList, ...photosMovedAway()];
@@ -415,7 +437,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const { libraryActivePath, imageList, setLibrary } = useLibraryStore.getState();
     const selectedImage = photoEditorImage();
 
-    const { selectedPaths, expandedPaths: pathsToUpdate } = resolveTargetPaths(paths);
+    const { selectedPaths, expandedPaths: pathsToUpdate } = readTargets(paths);
     if (selectedPaths.length === 0) return;
 
     const primaryPath = paths ? selectedPaths[0] : selectedImage?.path || libraryActivePath;
@@ -936,7 +958,7 @@ export const editKeywords = async (
   if (!known) return false;
   const given = new Set(paths);
   const photos = () =>
-    expanded.flatMap((path, index) => (given.has(path) ? (known.images.get(known.paths[index]) ?? []) : []));
+    expanded.flatMap((path, index) => (given.has(path) ? (known.images.get(known.names[index]) ?? []) : []));
   const change = typeof wanted === 'function' ? wanted(photos()) : wanted;
   if (typeof wanted === 'function' && !isAllowed(change)) return false;
   const { apply, revert, count } = keywordEdit(known.paths, change, known.images);

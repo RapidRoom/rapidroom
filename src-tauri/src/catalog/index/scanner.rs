@@ -511,8 +511,13 @@ fn photo_exif(
     cached: Option<&HashMap<String, String>>,
 ) -> Option<HashMap<String, String>> {
     let primary = crate::metadata::sidecar::get_primary_sidecar_path(path);
-    if primary.exists()
-        && let Some(exif) = crate::metadata::sidecar::load_sidecar(&primary).exif
+    let stored = match crate::metadata::sidecar::try_load_sidecar(&primary) {
+        Ok(metadata) => metadata.exif,
+        // Damaged for good: the photo itself still has the values.
+        Err(error) if error.kind() == std::io::ErrorKind::InvalidData => None,
+        Err(_) => return None,
+    };
+    if let Some(exif) = stored
         && !exif.is_empty()
     {
         return Some(exif);

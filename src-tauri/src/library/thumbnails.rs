@@ -241,9 +241,9 @@ pub(crate) fn read_thumbnail_metadata(
         );
         None
     } else {
-        fs::read_to_string(&sidecar_path)
+        rapidroom_thumbnails::thumbnail_sidecar(&sidecar_path)
             .ok()
-            .and_then(|content| crate::metadata::sidecar::parse_sidecar(&content))
+            .flatten()
     }
 }
 
@@ -779,15 +779,13 @@ fn read_thumbnail_sidecar(
     path_str: &str,
     app_handle: &AppHandle,
     settings: &AppSettings,
-) -> (Option<ImageMetadata>, u8, bool, Vec<u8>) {
+) -> Option<(Option<ImageMetadata>, u8, bool, Vec<u8>)> {
     let (source_path, sidecar_path) = parse_virtual_path(path_str);
     if is_cloud_placeholder(&sidecar_path) {
         enqueue_metadata(app_handle, path_str.to_string(), source_path, sidecar_path);
-        return (None, 0, false, Vec::new());
+        return Some((None, 0, false, Vec::new()));
     }
-    let metadata = fs::read_to_string(&sidecar_path)
-        .ok()
-        .and_then(|content| crate::metadata::sidecar::parse_sidecar(&content));
+    let metadata = rapidroom_thumbnails::thumbnail_sidecar(&sidecar_path).ok()?;
     let adjustments_bytes = thumbnail_adjustments(metadata.as_ref(), &source_path);
     let (rating, is_edited) = match &metadata {
         Some(meta) => {
@@ -800,7 +798,7 @@ fn read_thumbnail_sidecar(
         }
         None => (0, false),
     };
-    (metadata, rating, is_edited, adjustments_bytes)
+    Some((metadata, rating, is_edited, adjustments_bytes))
 }
 
 fn thumbnail_cache_paths(
@@ -853,7 +851,7 @@ fn cached_thumbnail_for_photo(
         return None;
     }
     let (_, rating, is_edited, adjustments_bytes) =
-        read_thumbnail_sidecar(path_str, app_handle, settings);
+        read_thumbnail_sidecar(path_str, app_handle, settings)?;
     let files = thumbnail_cache_paths(path_str, thumb_cache_dir, &adjustments_bytes, settings)?;
     crate::library::offline::note_thumbnail(app_handle, path_str, &files.0.to_string_lossy());
     cached_payload(path_str, files, rating, is_edited)

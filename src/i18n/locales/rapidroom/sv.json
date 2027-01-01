@@ -797,6 +797,7 @@
       "dateMismatchCount": "{{count}} avvikande datum"
     },
     "pendingValues": {
+      "leftOut": "Utelämnat, eftersom redigeringarna inte kunde läsas: {{names}}",
       "notRead": "Betyg, flaggor, etiketter och nyckelord för vissa foton har inte lästs än. Försök igen om en stund."
     },
     "batchEdits": {

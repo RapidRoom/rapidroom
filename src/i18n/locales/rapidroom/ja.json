@@ -778,6 +778,7 @@
       "dateMismatchCount": "日付の不一致 {{count}} 件"
     },
     "pendingValues": {
+      "leftOut": "編集内容を読み込めなかったため、対象から外しました: {{names}}",
       "notRead": "一部の写真のレーティング、フラグ、ラベル、キーワードはまだ読み込まれていません。少し待ってからもう一度お試しください。"
     },
     "batchEdits": {

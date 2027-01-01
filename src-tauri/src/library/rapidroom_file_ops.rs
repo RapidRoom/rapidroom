@@ -128,6 +128,25 @@ pub fn set_card_browse_root(path: Option<String>) -> Result<(), String> {
     Ok(())
 }
 
+/// The edits and the History of a photo for its duplicate.
+fn duplicate_edits(source_sidecar: &Path, duplicate: &Path) -> Result<(), String> {
+    let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(duplicate);
+    if !source_sidecar.exists() {
+        return crate::metadata::sidecar::copy_xmp_only_values(source_sidecar, &sidecar)
+            .map_err(|e| e.to_string());
+    }
+    let _guard = lock_sidecars(&[source_sidecar.to_path_buf(), sidecar.clone()])
+        .map_err(|e| e.to_string())?;
+    let bytes = copied_sidecar_without_stack(source_sidecar).map_err(|e| e.to_string())?;
+    write_file_atomic_unmerged(&sidecar, &bytes).map_err(|e| e.to_string())?;
+    // The duplicate starts with the source's History and then evolves independently.
+    let source_history = history_path(source_sidecar);
+    if source_history.exists() {
+        fs::copy(&source_history, history_path(&sidecar)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 pub(crate) fn duplicate_file_on_disk_with(
     path: &str,
     app_handle: Option<&AppHandle>,
@@ -178,27 +197,13 @@ pub(crate) fn duplicate_file_on_disk_with(
 
     fs::copy(&source_path, &dest_path).map_err(|e| e.to_string())?;
 
-    if source_sidecar_path.exists()
-        && let Some(dest_str) = dest_path.to_str()
-    {
-        let (_, dest_sidecar_path) = parse_virtual_path(dest_str);
-        let _guard = lock_sidecars(&[source_sidecar_path.clone(), dest_sidecar_path.clone()])
-            .map_err(|e| e.to_string())?;
-        let bytes =
-            copied_sidecar_without_stack(&source_sidecar_path).map_err(|e| e.to_string())?;
-        write_file_atomic_unmerged(&dest_sidecar_path, &bytes).map_err(|e| e.to_string())?;
-        // The duplicate starts with the source's History and then evolves independently.
-        let source_history = history_path(&source_sidecar_path);
-        if source_history.exists() {
-            fs::copy(&source_history, history_path(&dest_sidecar_path))
-                .map_err(|e| e.to_string())?;
+    if let Err(error) = duplicate_edits(&source_sidecar_path, &dest_path) {
+        // Without its edits the duplicate would be a wrong one. All these names were free.
+        let sidecar = crate::metadata::sidecar::get_primary_sidecar_path(&dest_path);
+        for file in [&history_path(&sidecar), &sidecar, &dest_path] {
+            let _ = fs::remove_file(file);
         }
-    } else {
-        crate::metadata::sidecar::copy_xmp_only_values(
-            &source_sidecar_path,
-            &crate::metadata::sidecar::get_primary_sidecar_path(&dest_path),
-        )
-        .map_err(|e| e.to_string())?;
+        return Err(error);
     }
 
     let mut source_rrexif_name = source_path.file_name().unwrap().to_os_string();

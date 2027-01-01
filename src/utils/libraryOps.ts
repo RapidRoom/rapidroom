@@ -50,7 +50,7 @@ import {
   whileUndoWaits,
 } from './libraryUndo';
 import { moveWithEdits } from './rapidroom/moveWithEdits';
-import { askedAt, readAfterRenames, valuesRead } from './rapidroom/pendingValues';
+import { askedAt, readAfterRenames, unreadPaths, valuesRead } from './rapidroom/pendingValues';
 import { noteFailedTransfer } from './rapidroom/unfinishedFiles';
 
 export const reportLibraryError = (err: unknown) => {
@@ -1019,15 +1019,22 @@ export const setPhotoFlags = async (wanted: Array<{ path: string; flag: ImageFla
   const at = askedAt();
   const listed = (path: string) => findImage(useLibraryStore.getState().imageList, path);
   const given = wanted.map(({ path }) => listed(path));
-  const names = await valuesRead(wanted.map(({ path }) => path));
+  const names = await valuesRead(
+    wanted.map(({ path }) => path),
+    true,
+  );
   if (!names) return false;
-  const changes = wanted.map(({ flag }, index) => ({ path: names[index], flag }));
+  const unread = unreadPaths();
+  const read = wanted
+    .map(({ flag }, index) => ({ path: names[index], flag, given: given[index] }))
+    .filter(({ path }) => !unread.has(path));
+  const changes = read.map(({ path, flag }) => ({ path, flag }));
   // A move can have taken them out of the list.
-  const before = changes.map(({ path }, index) => ({ path, flag: (listed(path) ?? given[index])?.flag ?? null }));
+  const before = read.map(({ path, given }) => ({ path, flag: (listed(path) ?? given)?.flag ?? null }));
   return undoable(
     label,
     () => writeFlags(changes),
     () => writeFlags(before),
-    { at, passesOn: true, countGone: goneFrom(() => names) },
+    { at, passesOn: true, countGone: goneFrom(() => changes.map(({ path }) => path)) },
   );
 };

@@ -88,7 +88,7 @@ fn new_literal_prefix_round_trips_and_removes_without_touching_culling() {
         ["Paris", "beach", "user:beach"]
     );
 
-    let loaded = xmp::load_sidecar_syncing_xmp(&photo, &rrdata);
+    let loaded = xmp::load_sidecar_syncing_xmp(&photo, &rrdata).unwrap();
     assert!(
         loaded
             .legacy_tags()
@@ -105,7 +105,7 @@ fn new_literal_prefix_round_trips_and_removes_without_touching_culling() {
         },
     )
     .unwrap();
-    let after = xmp::load_sidecar_syncing_xmp(&photo, &rrdata);
+    let after = xmp::load_sidecar_syncing_xmp(&photo, &rrdata).unwrap();
     assert_eq!(
         after.legacy_tags().unwrap(),
         ["color:blue", "user:Paris", "user:beach"]
@@ -147,7 +147,7 @@ fn known_legacy_double_prefix_is_migrated_once() {
     )
     .unwrap();
 
-    let loaded = xmp::load_sidecar_syncing_xmp(&photo, &sidecar);
+    let loaded = xmp::load_sidecar_syncing_xmp(&photo, &sidecar).unwrap();
     assert_eq!(loaded.legacy_tags(), metadata.legacy_tags());
     xmp::sync_metadata_to_xmp(&photo, &sidecar, &loaded, false);
     assert_eq!(
@@ -155,7 +155,9 @@ fn known_legacy_double_prefix_is_migrated_once() {
         ["beach", "user:beach"]
     );
     assert_eq!(
-        xmp::load_sidecar_syncing_xmp(&photo, &sidecar).legacy_tags(),
+        xmp::load_sidecar_syncing_xmp(&photo, &sidecar)
+            .unwrap()
+            .legacy_tags(),
         metadata.legacy_tags()
     );
 }
@@ -203,7 +205,7 @@ fn editor_reload_waits_for_the_xmp_keyword_removal_transaction() {
         let (done, loaded) = mpsc::channel();
         let sidecar_ref = &sidecar;
         let reader = scope.spawn(move || {
-            done.send(xmp::load_sidecar_syncing_xmp(photo_ref, sidecar_ref))
+            done.send(xmp::load_sidecar_syncing_xmp(photo_ref, sidecar_ref).unwrap())
                 .unwrap()
         });
         let early = loaded.recv_timeout(Duration::from_millis(100));
@@ -258,6 +260,7 @@ fn removing_ordinary_tag_drops_its_unmarked_user_prefixed_keyword() {
     assert!(xmp::extract_xmp_tags(&packet).is_empty());
     assert!(
         xmp::load_sidecar_syncing_xmp(&photo, &sidecar)
+            .unwrap()
             .legacy_tags()
             .is_none()
     );
@@ -289,6 +292,7 @@ fn removing_ordinary_tag_drops_its_keyword_from_a_lightroom_packet() {
     assert!(tags_in(&sidecar).is_empty());
     assert!(
         xmp::load_sidecar_syncing_xmp(&photo, &sidecar)
+            .unwrap()
             .legacy_tags()
             .is_none()
     );

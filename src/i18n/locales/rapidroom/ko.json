@@ -762,6 +762,7 @@
       "dateMismatchCount": "날짜 불일치 {{count}}개"
     },
     "pendingValues": {
+      "leftOut": "편집 내용을 읽을 수 없어 제외했습니다: {{names}}",
       "notRead": "일부 사진의 별점, 플래그, 라벨, 키워드를 아직 읽지 못했습니다. 잠시 후 다시 시도하세요."
     },
     "batchEdits": {

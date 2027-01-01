@@ -33,11 +33,12 @@ pub enum StackAction {
 }
 
 fn metadata(path: &Path) -> Result<ImageMetadata, String> {
-    if !crate::metadata::sidecar::has_sidecar(path) {
+    let Some(bytes) = crate::metadata::sidecar::read_to_write(path).map_err(|e| e.to_string())?
+    else {
         return Ok(ImageMetadata::default());
-    }
-    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    serde_json::from_str(&text).map_err(|e| format!("Cannot read sidecar {}: {e}", path.display()))
+    };
+    serde_json::from_slice(&bytes)
+        .map_err(|e| format!("Cannot read sidecar {}: {e}", path.display()))
 }
 
 fn source(path: &str) -> Result<PathBuf, String> {
