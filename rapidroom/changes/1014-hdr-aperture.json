@@ -1,0 +1,13 @@
+{
+  "id": "hdr-aperture-brackets",
+  "title": "HDR merge: brackets made with the aperture get the right exposures",
+  "category": "fix",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "rapidroom (exposures of upstream's HDR merge)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "The merge compared photos by shutter time and ISO only. Photos taken with different apertures, such as f/4, f/8 and f/16 at the same time, counted as equally bright: the ghost removal left out most of the other photos and the brightest areas got dull blotches. The aperture now counts too. Only new merges of photos with different apertures change; with the same aperture every pixel stays as it was. If a photo of the set has no aperture in its EXIF (manual lenses), it counts for none of them. Upstream's merge has the same gap."
+}
