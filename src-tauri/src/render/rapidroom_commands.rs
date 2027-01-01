@@ -168,7 +168,8 @@ fn roi_around(
 
 /// The preview a picker reads. The prepared one can belong to the other side of a
 /// comparison, which is drawn last. Then the edit's own is made for this one
-/// reading, in the same size. It is not kept, so the comparison stays prepared.
+/// reading, in the same size and with the same gain map. It is not kept, so the
+/// comparison stays prepared.
 pub(super) fn edit_preview(
     app_handle: &tauri::AppHandle,
     context: &crate::render::gpu::context::GpuContext,
@@ -184,14 +185,14 @@ pub(super) fn edit_preview(
         .unwrap_or_else(|e| e.into_inner())
         .clone()
         .ok_or("Editor preview is not ready")?;
-    matching_preview(cached, transform_hash, |preview_dim| {
+    matching_preview(cached, transform_hash, |preview_dim, gain_weight| {
         prepare_preview_source(
             &state,
             context,
             loaded_image,
             adjustments,
             preview_dim,
-            None,
+            image_loader::gain_layer_at(&loaded_image.path, gain_weight).as_ref(),
         )
     })
 }
@@ -199,12 +200,12 @@ pub(super) fn edit_preview(
 fn matching_preview(
     cached: CachedPreview,
     transform_hash: u64,
-    prepare: impl FnOnce(u32) -> Result<PreviewSource, String>,
+    prepare: impl FnOnce(u32, u32) -> Result<PreviewSource, String>,
 ) -> Result<PreviewSource, String> {
     if cached.transform_hash == transform_hash {
         return Ok(cached.preview);
     }
-    prepare(cached.preview_dim)
+    prepare(cached.preview_dim, cached.gain_weight)
 }
 
 /// A region of the editor preview read where `probe` makes the shader stop and
@@ -231,6 +232,13 @@ fn render_shader_input(
     };
     let loaded_image = active_image()?.ok_or("Active image changed")?;
     hydrate_adjustments(&state, &mut adjustments);
+    // The compared side can have another lens colour correction, which is part of the decode.
+    let loaded_image = crate::decode::rapidroom_image_loader::match_lateral_ca(
+        app_handle,
+        &state,
+        loaded_image,
+        &adjustments,
+    )?;
     crate::video::frame_adjustments(app_handle, &loaded_image, &mut adjustments);
     crate::masks::anchor::resolve_loaded(&mut adjustments, &loaded_image, None);
 
@@ -782,12 +790,13 @@ fn a_picker_reads_the_edit_while_the_comparison_is_the_prepared_picture() {
         transform_hash: 10,
         preview_dim: 2560,
         source: 0,
-        gain_weight: 0,
+        gain_weight: 7,
     };
-    let own = matching_preview(cached.clone(), 10, |_| panic!("already prepared")).unwrap();
+    let own = matching_preview(cached.clone(), 10, |_, _| panic!("already prepared")).unwrap();
     assert_eq!(own.id, 1);
-    let edit = matching_preview(cached, 11, |preview_dim| {
+    let edit = matching_preview(cached, 11, |preview_dim, gain_weight| {
         assert_eq!(preview_dim, 2560, "the size of the picture on screen");
+        assert_eq!(gain_weight, 7, "the gain map of the picture on screen");
         Ok(preview(2))
     });
     assert_eq!(edit.unwrap().id, 2);

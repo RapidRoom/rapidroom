@@ -43,11 +43,21 @@ interface ModelDownloadEnd {
   replaceable?: boolean;
 }
 
-interface FailedAiBase {
+interface AiBaseResult {
   path: string;
-  error: string;
+  /** The edit asked for it. A compared step or a preview can ask for others. */
   forEdit: boolean;
 }
+type FailedAiBase = AiBaseResult & { error: string };
+
+/** Draws the photo again. Only the edit's own result makes it save, which renews the thumbnail. */
+const withReadyBase = (
+  { adjustments, aiBaseRevision, selectedImage }: ReturnType<typeof useEditorStore.getState>,
+  { path, forEdit }: AiBaseResult,
+) =>
+  selectedImage?.path === path
+    ? { ...(forEdit ? { adjustments: { ...adjustments } } : {}), aiBaseRevision: aiBaseRevision + 1 }
+    : {};
 
 /** Only a failure of what the edit itself asked for switches it off. A compared step or a preview can ask for more. */
 const withFailedOff = (
@@ -664,17 +674,13 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           .getState()
           .setEditor((state) => ({ aiDenoiseProgress: { ...state.aiDenoiseProgress, [path]: progress } }));
       }),
-      listen<string>('ai-denoise-ready', async (event) => {
-        if (isLibraryUndoRunning(event.payload)) await waitForLibraryUndo(event.payload);
+      listen<AiBaseResult>('ai-denoise-ready', async (event) => {
+        const { path } = event.payload;
+        if (isLibraryUndoRunning(path)) await waitForLibraryUndo(path);
         if (!isEffectActive) return;
         useEditorStore.getState().setEditor((state) => {
-          const { [event.payload]: _, ...aiDenoiseProgress } = state.aiDenoiseProgress;
-          return {
-            aiDenoiseProgress,
-            ...(state.selectedImage?.path === event.payload
-              ? { adjustments: { ...state.adjustments }, aiBaseRevision: state.aiBaseRevision + 1 }
-              : {}),
-          };
+          const { [path]: _, ...aiDenoiseProgress } = state.aiDenoiseProgress;
+          return { aiDenoiseProgress, ...withReadyBase(state, event.payload) };
         });
       }),
       listen<FailedAiBase>('ai-denoise-error', async (event) => {
@@ -697,17 +703,13 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           .getState()
           .setEditor((state) => ({ aiUpscaleProgress: { ...state.aiUpscaleProgress, [path]: progress } }));
       }),
-      listen<string>('ai-upscale-ready', async (event) => {
-        if (isLibraryUndoRunning(event.payload)) await waitForLibraryUndo(event.payload);
+      listen<AiBaseResult>('ai-upscale-ready', async (event) => {
+        const { path } = event.payload;
+        if (isLibraryUndoRunning(path)) await waitForLibraryUndo(path);
         if (!isEffectActive) return;
         useEditorStore.getState().setEditor((state) => {
-          const { [event.payload]: _, ...aiUpscaleProgress } = state.aiUpscaleProgress;
-          return {
-            aiUpscaleProgress,
-            ...(state.selectedImage?.path === event.payload
-              ? { adjustments: { ...state.adjustments }, aiBaseRevision: state.aiBaseRevision + 1 }
-              : {}),
-          };
+          const { [path]: _, ...aiUpscaleProgress } = state.aiUpscaleProgress;
+          return { aiUpscaleProgress, ...withReadyBase(state, event.payload) };
         });
       }),
       listen<FailedAiBase>('ai-upscale-error', async (event) => {
@@ -730,17 +732,13 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           aiShakeReductionProgress: { ...state.aiShakeReductionProgress, [path]: progress },
         }));
       }),
-      listen<string>('ai-shake-reduction-ready', async (event) => {
-        if (isLibraryUndoRunning(event.payload)) await waitForLibraryUndo(event.payload);
+      listen<AiBaseResult>('ai-shake-reduction-ready', async (event) => {
+        const { path } = event.payload;
+        if (isLibraryUndoRunning(path)) await waitForLibraryUndo(path);
         if (!isEffectActive) return;
         useEditorStore.getState().setEditor((state) => {
-          const { [event.payload]: _, ...aiShakeReductionProgress } = state.aiShakeReductionProgress;
-          return {
-            aiShakeReductionProgress,
-            ...(state.selectedImage?.path === event.payload
-              ? { adjustments: { ...state.adjustments }, aiBaseRevision: state.aiBaseRevision + 1 }
-              : {}),
-          };
+          const { [path]: _, ...aiShakeReductionProgress } = state.aiShakeReductionProgress;
+          return { aiShakeReductionProgress, ...withReadyBase(state, event.payload) };
         });
       }),
       listen<FailedAiBase>('ai-shake-reduction-error', async (event) => {

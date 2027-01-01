@@ -107,7 +107,7 @@ fn a_failure_is_the_edits_own_only_when_the_edit_asked_for_it() {
         |method: &str| serde_json::json!({ "aiDenoiseEnabled": true, "aiDenoiseMethod": method });
     let path = "/tmp/for-edit-test.raw";
     let key = |method: &str| crate::ai::denoise::wanted_keys(path, &recipe(method)).remove(0);
-    let for_edit = |key: &str| error_payload(path, "nope", key)["forEdit"].clone();
+    let for_edit = |key: &str| result_payload(path, Some("nope"), key)["forEdit"].clone();
     assert_ne!(key("nind"), key("bm3d"));
 
     crate::ai::jobs::note_edit_bases(path, &recipe("nind"));

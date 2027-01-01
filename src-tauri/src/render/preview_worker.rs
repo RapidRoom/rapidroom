@@ -30,6 +30,7 @@ pub(crate) fn process_preview_job(
     app_handle: &tauri::AppHandle,
     state: tauri::State<AppState>,
     mut adjustments_json: serde_json::Value,
+    is_edit: bool,
     layer: DisplayLayer,
     is_interactive: bool,
     target_resolution: Option<u32>,
@@ -128,7 +129,7 @@ pub(crate) fn process_preview_job(
     let adjustments_clone = adjustments_json;
     // Their results are kept and go into exports, so they wait for the full decode (#1220).
     if loaded_image.is_exact && !crate::decode::formats::is_video_file(&loaded_image.path) {
-        if target == PreviewTarget::Editor && layer == DisplayLayer::Edited {
+        if is_edit {
             crate::ai::jobs::note_edit_bases(&loaded_image.path, &adjustments_clone);
         }
         crate::ai::shake_reduction::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
@@ -553,6 +554,7 @@ fn run_editor_job(app_handle: &tauri::AppHandle, job: PreviewJob) {
             app_handle,
             state,
             job.adjustments,
+            job.is_edit,
             job.layer,
             job.is_interactive,
             job.target_resolution,
@@ -604,6 +606,7 @@ fn run_viewer_job(app_handle: &tauri::AppHandle) {
             app_handle,
             app_handle.state::<AppState>(),
             adjustments,
+            false,
             DisplayLayer::Edited,
             false,
             Some(target_resolution),

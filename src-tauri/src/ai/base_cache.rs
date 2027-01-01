@@ -250,7 +250,7 @@ pub fn note_edit_keys(keys: Vec<String>) {
     *EDIT_KEYS.lock().unwrap_or_else(|e| e.into_inner()) = keys;
 }
 
-fn error_payload(path: &str, error: &str, key: &str) -> serde_json::Value {
+fn result_payload(path: &str, error: Option<&str>, key: &str) -> serde_json::Value {
     let for_edit = EDIT_KEYS
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -595,12 +595,15 @@ impl BaseCache {
     ) {
         match result {
             Ok(_) => {
-                let _ = app_handle.emit(&format!("{}-ready", self.event), path);
+                let _ = app_handle.emit(
+                    &format!("{}-ready", self.event),
+                    result_payload(path, None, key),
+                );
             }
             Err(error) => {
                 let _ = app_handle.emit(
                     &format!("{}-error", self.event),
-                    error_payload(path, error, key),
+                    result_payload(path, Some(error), key),
                 );
             }
         }

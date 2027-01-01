@@ -3054,7 +3054,8 @@ export default function Editor({
           <div
             ref={originalPaneRef}
             className="flex-1 relative overflow-hidden touch-none border-r border-border-color"
-            style={{ cursor: cursorStyle }}
+            // The photo's side starts on a whole screen pixel. Else the browser rounds the two sides differently.
+            style={{ cursor: cursorStyle, flex: `0 0 round(50%, ${1 / dpr}px)` }}
             onContextMenu={handleContextMenu}
             onPointerDownCapture={forwardFromOriginalPane(handlePointerDown)}
             onPointerMove={forwardFromOriginalPane(handlePointerMove)}

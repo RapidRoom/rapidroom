@@ -95,6 +95,8 @@ export function useImageProcessing(
   const showOriginal = useEditorStore((state) => state.showOriginal);
   const referencePath = useEditorStore((state) => comparisonReferencePath(state.referenceView));
   const compareStepId = useEditorStore((state) => state.compareStep?.id);
+  const aiBaseRevision = useEditorStore((state) => state.aiBaseRevision);
+  const overrideRevision = previewOverride ? aiBaseRevision : 0;
   const setEditor = useEditorStore((state) => state.setEditor);
 
   const activeView = useUIStore((state) => state.activeView);
@@ -206,6 +208,7 @@ export function useImageProcessing(
               imagePath: image.path,
               loadGeneration: image.loadGeneration,
               original: true,
+              isEdit: false,
               isInteractive: false,
               targetResolution: targetRes || null,
               roi: null,
@@ -282,6 +285,8 @@ export function useImageProcessing(
           loadGeneration,
           jsAdjustments: payload,
           original: false,
+          // A step or preset can take the edit's place on the canvas. Its failed denoise is not the edit's.
+          isEdit: currentAdjustments === useEditorStore.getState().adjustments,
           isInteractive: dragging,
           targetResolution: targetRes || null,
           roi: roi || null,
@@ -702,6 +707,7 @@ export function useImageProcessing(
     selectedImage?.loadGeneration,
     renderOriginal,
     compareStepId,
+    aiBaseRevision,
     currentResRef,
   ]);
 
@@ -793,6 +799,7 @@ export function useImageProcessing(
     activeView,
     adjustments,
     previewOverride,
+    overrideRevision,
     selectedImage?.path,
     selectedImage?.isReady,
     selectedImage?.loadGeneration,

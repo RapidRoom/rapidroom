@@ -231,6 +231,12 @@ pub async fn sample_preview_area(
             .ok_or("No original image loaded")?;
         let mut adjustments = js_adjustments;
         hydrate_adjustments(&state, &mut adjustments);
+        let loaded_image = crate::decode::rapidroom_image_loader::match_lateral_ca(
+            &app_handle,
+            &state,
+            loaded_image,
+            &adjustments,
+        )?;
         crate::video::frame_adjustments(&app_handle, &loaded_image, &mut adjustments);
         crate::masks::anchor::resolve_loaded(&mut adjustments, &loaded_image, None);
 
@@ -293,6 +299,7 @@ pub async fn apply_adjustments(
     load_generation: usize,
     js_adjustments: serde_json::Value,
     original: bool,
+    is_edit: bool,
     is_interactive: bool,
     target_resolution: Option<u32>,
     roi: Option<(f32, f32, f32, f32)>,
@@ -328,6 +335,7 @@ pub async fn apply_adjustments(
             let job = PreviewJob {
                 source,
                 adjustments: js_adjustments,
+                is_edit,
                 layer: if original {
                     DisplayLayer::Original
                 } else {

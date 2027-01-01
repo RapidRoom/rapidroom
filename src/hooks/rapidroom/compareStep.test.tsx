@@ -117,6 +117,7 @@ beforeEach(async () => {
   mockCommand(Invokes.ReleaseOriginalPreview, () => undefined);
   mockCommand(Invokes.SnapshotList, () => useSnapshotStore.getState().snapshots);
   mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => undefined);
+  mockCommand(Invokes.SaveMetadataAndEditHistory, () => ({ historyWarning: null }));
   prev = { current: null };
   refs = { previewJobIdRef: { current: 0 }, latestRenderedJobIdRef: { current: 0 }, currentResRef: { current: 0 } };
   useUIStore.setState({ activeView: 'editor', activePanel: Panel.History });
@@ -379,10 +380,15 @@ it('ends when the Snapshot gets other settings or a named one is deleted', async
   expect(editor().compareStep).toBeNull();
 });
 
-const ready = async () => {
-  await act(async () => void (await emit('ai-denoise-ready', PATH)));
+const ready = async (forEdit = false, event = 'ai-denoise-ready') => {
+  await act(async () => void (await emit(event, { path: PATH, forEdit })));
   await settle();
 };
+const sentToCanvas = () =>
+  vi
+    .mocked(invoke)
+    .mock.calls.filter(([command, args]) => command === Invokes.ApplyAdjustments && !args!.original)
+    .map(([, args]) => args as unknown as { isEdit: boolean; jsAdjustments: Adjustments });
 
 it('renders the step again when its denoised picture is ready', async () => {
   await click(button(1));
@@ -394,8 +400,15 @@ it('keeps the step on the whole canvas when a denoised picture is ready', async 
   await click(button(1));
   await key('KeyY', 'y');
   await key('Backslash', '\\');
+  const before = sentToCanvas().length;
   await ready();
   expect(editor()).toMatchObject({ showOriginal: true, previewOverride: { exposure: 1 } });
+  // Drawn again, now with the result.
+  expect(
+    sentToCanvas()
+      .slice(before)
+      .map(({ jsAdjustments }) => jsAdjustments.exposure),
+  ).toEqual([1]);
 });
 
 const AI_BASES = [
@@ -403,8 +416,8 @@ const AI_BASES = [
   ['ai-upscale-error', 'aiUpscaleEnabled'],
   ['ai-shake-reduction-error', 'shakeReductionEnabled'],
 ] as const;
-const saves = () =>
-  vi.mocked(invoke).mock.calls.filter(([command]) => command === Invokes.SaveMetadataAndUpdateThumbnail).length;
+const SAVES: unknown[] = [Invokes.SaveMetadataAndUpdateThumbnail, Invokes.SaveMetadataAndEditHistory];
+const saves = () => vi.mocked(invoke).mock.calls.filter(([command]) => SAVES.includes(command)).length;
 const fail = async (event: string, forEdit: boolean) => {
   await act(async () => void (await emit(event, { path: PATH, error: 'no memory', forEdit })));
   await settle();
@@ -420,7 +433,7 @@ it.each(AI_BASES)('%s of the compared step leaves the edit alone', async (event,
   expect(editor().adjustments).toBe(adjustments);
   expect(editor().adjustments[field]).toBe(true);
 
-  // On the whole canvas the step takes the place of the edit, so the backend cannot tell them apart.
+  // The edit's own failure waits while the step fills the canvas: its next picture tries again.
   await key('KeyY', 'y');
   await key('Backslash', '\\');
   expect(editor().previewOverride).not.toBeNull();
@@ -434,6 +447,43 @@ it.each(AI_BASES)('%s of the edit itself still switches it off', async (event, f
   await click(button(1));
   await fail(event, true);
   expect(editor().adjustments[field]).toBe(false);
+});
+
+it.each(['ai-denoise-ready', 'ai-upscale-ready', 'ai-shake-reduction-ready'])(
+  '%s of the compared step does not save the edit again',
+  async (event) => {
+    await click(button(1));
+    const { adjustments } = editor();
+    const before = saves();
+    await ready(false, event);
+    expect(editor().adjustments).toBe(adjustments);
+    expect(compared).toHaveLength(2);
+    expect(saves()).toBe(before);
+
+    // The edit's own result goes into its thumbnail, which a save renews.
+    await ready(true, event);
+    expect(saves()).toBe(before + 1);
+  },
+);
+
+it('tells the backend which picture is the edit, so that a late failure of a step is not taken for its own', async () => {
+  const last = () => {
+    const { isEdit, jsAdjustments } = sentToCanvas().at(-1)!;
+    return [isEdit, jsAdjustments.exposure];
+  };
+  await edit({ exposure: 3.5 });
+  expect(last()).toEqual([true, 3.5]);
+  await edit({ exposure: 3.6 }, true);
+  expect(last()).toEqual([true, 3.6]);
+  await edit({});
+  await click(button(1));
+  await key('KeyY', 'y');
+  await key('Backslash', '\\');
+  expect(last()).toEqual([false, 1]);
+  await key('Backslash', '\\');
+  expect(last()).toEqual([true, 3.6]);
+  const sides = vi.mocked(invoke).mock.calls.filter(([command]) => command === Invokes.ApplyAdjustments);
+  expect(sides.filter(([, args]) => args!.original && args!.isEdit)).toEqual([]);
 });
 
 it('shows a step without mask data on the whole canvas without the mask of the edit', async () => {
