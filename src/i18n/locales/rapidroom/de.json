@@ -636,6 +636,7 @@
     },
     "thumbnailCacheFailed": "Miniaturansichten können nicht gespeichert werden: {{error}}",
     "settingsSaveFailed": "Einstellungen können nicht gespeichert werden: {{error}}",
+    "photoUnsaved": "Nicht gespeichert: {{error}}",
     "photosUnsaved": "Nicht gespeichert: {{failed}} von {{total}} Fotos. {{error}}",
     "changedCopiesStay": "Nach dem Kopieren geändert, bleibt deshalb: {{names}}",
     "smartAlbums": {

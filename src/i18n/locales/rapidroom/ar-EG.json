@@ -707,6 +707,7 @@
     },
     "thumbnailCacheFailed": "تعذّر حفظ الصور المصغرة: {{error}}",
     "settingsSaveFailed": "تعذّر حفظ الإعدادات: {{error}}",
+    "photoUnsaved": "لم تُحفظ: {{error}}",
     "photosUnsaved": "الصور التي لم تُحفظ: {{failed}} من {{total}}. {{error}}",
     "changedCopiesStay": "تغيّر بعد النسخ، لذلك يبقى: {{names}}",
     "aiSearch": {

@@ -646,6 +646,7 @@
     },
     "thumbnailCacheFailed": "Miniaturen kunnen niet worden opgeslagen: {{error}}",
     "settingsSaveFailed": "Instellingen kunnen niet worden opgeslagen: {{error}}",
+    "photoUnsaved": "Niet opgeslagen: {{error}}",
     "photosUnsaved": "Niet opgeslagen: {{failed}} van {{total}} foto's. {{error}}",
     "changedCopiesStay": "Gewijzigd na het kopiëren, dus blijft staan: {{names}}",
     "smartAlbums": {

@@ -20,13 +20,9 @@ import { globalImageCache } from '../../../utils/ImageLRUCache';
 import { modalRoot } from '../../../utils/modalRoot';
 import { followPhotos } from '../../../utils/photoWriteQueue';
 import { startBatchEdit, undoBatchEdit, type BatchEdit } from '../../../utils/rapidroom/batchEdits';
+import { reportUnsaved, unsavedEdits } from '../../../utils/rapidroom/unsavedPhotos';
 import { recordRecentPreset } from '../../../utils/rapidroom/recentPresets';
-import {
-  applyStyleToSelection,
-  reportFailures,
-  type BatchStyleControls,
-  type StyleEdit,
-} from '../../../utils/rapidroom/batchStyles';
+import { applyStyleToSelection, type BatchStyleControls, type StyleEdit } from '../../../utils/rapidroom/batchStyles';
 import { loadSavedHistory } from '../../../utils/savedHistory';
 
 type BatchDialog =
@@ -147,7 +143,7 @@ export async function runBatchStyle(paths: string[], preset: Preset): Promise<vo
     } else {
       toast(message);
     }
-    reportFailures(failed);
+    reportUnsaved(unsavedEdits(failed), paths);
   } catch (error) {
     toast.error(String(error));
   } finally {

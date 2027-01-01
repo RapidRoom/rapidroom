@@ -11,7 +11,14 @@ import { bumpMetaRevision, useOrganizeStore } from '../../../store/useOrganizeSt
 import { goneFrom, photosLeft } from '../../../utils/filterExitUndo';
 import { reportLibraryError, undoable } from '../../../utils/libraryOps';
 import { NOTHING_STEPPED } from '../../../utils/libraryUndo';
-import { saveGroups, withoutUnsaved, type UnsavedPhoto } from '../../../utils/rapidroom/unsavedPhotos';
+import {
+  noneSaved,
+  reportUnsaved,
+  saveGroups,
+  savedPhotosStep,
+  withoutUnsaved,
+  type UnsavedPhoto,
+} from '../../../utils/rapidroom/unsavedPhotos';
 import { guardOfflineCommand } from '../../../utils/offlinePolicy';
 import { askedAt, namesNow } from '../../../utils/rapidroom/pendingValues';
 
@@ -98,19 +105,21 @@ const restoreWrites = (paths: Array<string>, before: Array<FieldValues>, fields:
 };
 
 /** `unread` are named in the message as well. */
-const writeMeta = async (writes: Array<MetaWrite>, unread: Array<UnsavedPhoto> = []) => {
+const writeMeta = async (writes: Array<MetaWrite>, failed: Array<UnsavedPhoto>, unread: Array<UnsavedPhoto>) => {
   const left = new Set(await photosLeft(writes.flatMap(({ paths }) => paths)));
   if (left.size === 0) return NOTHING_STEPPED;
   try {
-    await saveGroups(
+    const { unsaved, isAnySaved } = await saveGroups(
       writes
         .map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }))
         .filter(({ paths }) => paths.length > 0),
-      async ({ paths, patch }) => [
-        ...((await invoke<UnsavedPhoto[] | null>(Invokes.SetMetaForPaths, { paths, patch })) ?? []),
-        ...unread,
-      ],
+      async ({ paths, patch }) => {
+        const write = invoke<UnsavedPhoto[] | null>(Invokes.SetMetaForPaths, { paths, patch });
+        return [...((await write.catch((error) => noneSaved(paths, error))) ?? []), ...unread];
+      },
     );
+    failed.push(...unsaved);
+    return isAnySaved;
   } finally {
     bumpMetaRevision();
   }
@@ -130,12 +139,21 @@ const applyMetaPatch = async (wanted: Array<string>, patch: IptcFields, label: s
   }
   // One that can't be read now has no values that Undo could bring back.
   const { paths, values, unread } = before;
-  return undoable(
-    label,
-    () => writeMeta([{ paths, patch }], unread),
-    () => writeMeta(restoreWrites(paths, values, patchedFields(patch))),
-    { at, passesOn: true, countGone: goneFrom(() => paths) },
+  if (paths.length === 0) {
+    reportUnsaved(unread, named);
+    return false;
+  }
+  let unsaid = unread;
+  const step = savedPhotosStep(
+    [{ paths, patch }],
+    restoreWrites(paths, values, patchedFields(patch)),
+    (writes, failed) => {
+      const unread = unsaid;
+      unsaid = [];
+      return writeMeta(writes, failed, unread);
+    },
   );
+  return undoable(label, step.apply, step.revert, { at, passesOn: true, countGone: goneFrom(step.paths) });
 };
 
 const sharedValue = (loaded: Array<FieldValues>, field: FieldId) => {

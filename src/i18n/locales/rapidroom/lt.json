@@ -603,6 +603,7 @@
     },
     "thumbnailCacheFailed": "Nepavyksta įrašyti miniatiūrų: {{error}}",
     "settingsSaveFailed": "Nepavyksta įrašyti nustatymų: {{error}}",
+    "photoUnsaved": "Neišsaugota: {{error}}",
     "photosUnsaved": "Neišsaugota nuotraukų: {{failed}} iš {{total}}. {{error}}",
     "changedCopiesStay": "Pakeista po kopijavimo, todėl lieka: {{names}}",
     "smartAlbums": {

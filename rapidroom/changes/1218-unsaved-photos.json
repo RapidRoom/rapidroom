@@ -1,0 +1,13 @@
+{
+  "id": "1218-unsaved-photos",
+  "title": "One clear message when some photos of an action could not be saved",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Paste, reset, auto adjustments, auto straighten, lens correction, Styles, Auto Sync, dust spots, export, ratings, flags, labels, keywords and titles now all say how many photos were not saved, name the first ones and give the reason once: \"Not saved: 1 of 6 photos. p2.jpg: No space left on device\". Undo counts only the photos that were changed and does not repeat the message. When an undo fails for one photo, redo gives the others their values back. An export that can't read a photo's edits no longer blames the AI."
+}

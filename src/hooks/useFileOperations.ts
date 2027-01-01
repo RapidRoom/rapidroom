@@ -24,6 +24,7 @@ import { Invokes } from '../types/invokes';
 import { Status } from '../types/export';
 import type { RenameOptions } from '../utils/batchRename';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
+import { errorText } from '../utils/errors';
 import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { chosenSince, guardPendingValues, unreadPaths } from '../utils/rapidroom/pendingValues';
@@ -89,7 +90,7 @@ export const chosenForDelete = () => {
     try {
       return now(paths);
     } catch (err) {
-      toast.error(`Failed to delete files: ${err}`);
+      toast.error(`Failed to delete files: ${errorText(err)}`);
       return [];
     }
   };
@@ -260,7 +261,7 @@ export function useFileOperations(
         }
       } catch (err) {
         console.error('Failed to delete files:', err);
-        toast.error(`Failed to delete files: ${err}`);
+        toast.error(`Failed to delete files: ${errorText(err)}`);
       } finally {
         // Another photo can get the name.
         globalImageCache.deleteWhere((path) => isDeletedFrom(goneFor, path));
@@ -325,7 +326,7 @@ export function useFileOperations(
       try {
         if (!assistantRequest && !albumId) choices = await planDeleteChoices(pathsToDelete);
       } catch (err) {
-        toast.error(`Failed to delete files: ${err}`);
+        toast.error(`Failed to delete files: ${errorText(err)}`);
         return;
       }
       if (choices) {
@@ -422,7 +423,7 @@ export function useFileOperations(
           await invoke(Invokes.CreateFolder, { path: `${folderActionTarget}/${folderName.trim()}` });
           await refreshAllFolderTrees();
         } catch (err) {
-          toast.error(`Failed to create folder: ${err}`);
+          toast.error(`Failed to create folder: ${errorText(err)}`);
         }
       }
     },
@@ -466,7 +467,7 @@ export function useFileOperations(
         console.error('Failed to start import:', err);
         useProcessStore
           .getState()
-          .setImportState({ status: Status.Error, errorMessage: `Failed to start import: ${err}` });
+          .setImportState({ status: Status.Error, errorMessage: `Failed to start import: ${errorText(err)}` });
       }
     },
     [],

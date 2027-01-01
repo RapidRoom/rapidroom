@@ -41,7 +41,7 @@ import { flattenKeywordTree, hasKeyword, KeywordPath, keywordsOf } from './keywo
 import { goneFrom, noteGonePhotos, noteNewPhotos, photosLeft, relocateGonePhotos, waitForMove } from './filterExitUndo';
 import { holdEditorSaves, isAtOrIn } from './editorAutosave';
 import { keywordsWrittenInTime, noteLibraryMetadataSaved } from './libraryMetadataWrites';
-import { saveGroups, withoutUnsaved, type UnsavedPhoto } from './rapidroom/unsavedPhotos';
+import { saveGroups, savedPhotosStep, withoutUnsaved, type UnsavedPhoto } from './rapidroom/unsavedPhotos';
 import {
   forgetLibraryChanges,
   forgetUndoneChanges,
@@ -52,20 +52,22 @@ import {
   showGoneToast,
   whileUndoWaits,
 } from './libraryUndo';
+import { errorText } from './errors';
+import { nameList } from './rapidroom/nameList';
 import { moveWithEdits } from './rapidroom/moveWithEdits';
 import { askedAt, readAfterRenames, unreadPaths, valuesRead } from './rapidroom/pendingValues';
 import { noteFailedTransfer } from './rapidroom/unfinishedFiles';
 
 export const reportLibraryError = (err: unknown) => {
   console.error(err);
-  toast.error(i18n.t('library.navigator.failed', { err: String(err) }));
+  toast.error(i18n.t('library.navigator.failed', { err: errorText(err) }));
 };
 
 interface UndoableOptions {
   /** When the user asked for it. */
   at?: number;
   record?: boolean;
-  message?: string;
+  message?: string | (() => string);
   movesFiles?: boolean;
   passesOn?: boolean;
   countGone?: LibraryChange['countGone'];
@@ -98,7 +100,8 @@ export const undoable = async (
     const outcome = await apply();
     if (outcome === false) return false;
     if (!record) return true;
-    const name = typeof label === 'string' ? label : label();
+    const textOf = (text: string | (() => string)) => (typeof text === 'string' ? text : text());
+    const name = textOf(label);
     if (outcome === NOTHING_STEPPED) {
       showGoneToast({ label: name });
       return false;
@@ -112,22 +115,13 @@ export const undoable = async (
       redo: refreshed(apply),
     };
     recordLibraryChange(change, at);
-    if (message) offerLibraryUndo(change, message);
+    if (message) offerLibraryUndo(change, textOf(message));
     await refresh?.();
     return true;
   } catch (err) {
     await onError(err);
     return false;
   }
-};
-
-const LISTED_NAMES = 3;
-
-export const nameList = (names: string[]) => {
-  const listed = new Intl.ListFormat(i18n.language, { style: 'short', type: 'conjunction' }).format(
-    names.slice(0, LISTED_NAMES),
-  );
-  return names.length > LISTED_NAMES ? `${listed} …` : listed;
 };
 
 const normalizePath = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
@@ -730,7 +724,7 @@ export const renameFolder = async (path: string, name: string) => {
       {
         at,
         movesFiles: true,
-        onError: (err) => toast.error(`Failed to rename folder: ${err}`),
+        onError: (err) => toast.error(`Failed to rename folder: ${errorText(err)}`),
         refresh: refreshFolders,
       },
     ),
@@ -1013,21 +1007,33 @@ export const rescanFolder = (path: string) =>
     .then(() => navigatorActions()?.refreshTrees())
     .catch(reportLibraryError);
 
-const writeFlags = async (wanted: Array<{ path: string; flag: ImageFlag | null }>) => {
-  const left = new Set(await photosLeft(wanted.map(({ path }) => path)));
-  const changes = wanted.filter(({ path }) => left.has(path));
-  if (changes.length === 0) return NOTHING_STEPPED;
+interface FlagWrite {
+  paths: string[];
+  flag: ImageFlag | null;
+}
+
+const flagWrites = (changes: Array<{ path: string; flag: ImageFlag | null }>): FlagWrite[] => {
   const groups = new Map<ImageFlag | null, string[]>();
   changes.forEach(({ path, flag }) => groups.set(flag, [...(groups.get(flag) ?? []), path]));
-  const unsaved = await saveGroups(
-    [...groups].map(([flag, paths]) => ({ flag, paths })),
+  return [...groups].map(([flag, paths]) => ({ flag, paths }));
+};
+
+const writeFlags = async (wanted: FlagWrite[], failed: UnsavedPhoto[]) => {
+  const left = new Set(await photosLeft(wanted.flatMap(({ paths }) => paths)));
+  if (left.size === 0) return NOTHING_STEPPED;
+  const { unsaved, isAnySaved } = await saveGroups(
+    wanted
+      .map(({ flag, paths }) => ({ flag, paths: paths.filter((path) => left.has(path)) }))
+      .filter(({ paths }) => paths.length > 0),
     async ({ flag, paths }) => {
       const failed = (await invoke<UnsavedPhoto[]>(Invokes.SetFlagForPaths, { paths, flag })) ?? [];
       noteLibraryMetadataSaved({ paths: withoutUnsaved(paths, failed), values: { flag } });
       return failed;
     },
   );
-  const flags = new Map(changes.map(({ path, flag }) => [path, flag]));
+  failed.push(...unsaved);
+  if (!isAnySaved) return false;
+  const flags = new Map(wanted.flatMap(({ paths, flag }) => paths.map((path) => [path, flag] as const)));
   unsaved.forEach(({ path }) => flags.delete(path));
   useLibraryStore.getState().setLibrary((state) => ({
     imageList: state.imageList.map((image) =>
@@ -1036,7 +1042,10 @@ const writeFlags = async (wanted: Array<{ path: string; flag: ImageFlag | null }
   }));
 };
 
-export const setPhotoFlags = async (wanted: Array<{ path: string; flag: ImageFlag | null }>, label: string) => {
+export const setPhotoFlags = async (
+  wanted: Array<{ path: string; flag: ImageFlag | null }>,
+  label: string | ((count: number) => string),
+) => {
   const at = askedAt();
   const listed = (path: string) => findImage(useLibraryStore.getState().imageList, path);
   const given = wanted.map(({ path }) => listed(path));
@@ -1052,10 +1061,10 @@ export const setPhotoFlags = async (wanted: Array<{ path: string; flag: ImageFla
   const changes = read.map(({ path, flag }) => ({ path, flag }));
   // A move can have taken them out of the list.
   const before = read.map(({ path, given }) => ({ path, flag: (listed(path) ?? given)?.flag ?? null }));
-  return undoable(
-    label,
-    () => writeFlags(changes),
-    () => writeFlags(before),
-    { at, passesOn: true, countGone: goneFrom(() => changes.map(({ path }) => path)) },
-  );
+  const step = savedPhotosStep(flagWrites(changes), flagWrites(before), writeFlags);
+  return undoable(typeof label === 'string' ? label : () => label(step.paths().length), step.apply, step.revert, {
+    at,
+    passesOn: true,
+    countGone: goneFrom(step.paths),
+  });
 };

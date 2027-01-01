@@ -234,7 +234,7 @@ it('applies to each remaining baseline like Develop, reports partial failure and
     ),
   );
   expect(host.textContent).toContain('Style applied to 2 photos · 1 failed');
-  expect(toast.error).toHaveBeenCalledWith('failed.jpg: read-only');
+  expect(toast.error).toHaveBeenCalledWith('Not saved: 1 of 4 photos. failed.jpg: read-only');
   expect(host.textContent).toContain('1 skipped (3 Styles)');
   await click('Undo');
   await until(() => expect(disk).toEqual(originals));

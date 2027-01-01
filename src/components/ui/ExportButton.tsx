@@ -53,7 +53,7 @@ export default function ExportButton({
       className="w-full"
     >
       <Button
-        className={`group relative isolate rounded-md h-11 w-full flex items-center text-md font-bold! justify-center transition-colors ${statusClass}`}
+        className={`group relative isolate rounded-md min-h-11 w-full flex items-center text-md font-bold! justify-center transition-colors ${statusClass}`}
         disabled={disabled}
         onClick={status === 'exporting' ? onCancel : onExport}
         size="lg"
@@ -93,7 +93,11 @@ export default function ExportButton({
           </>
         ) : status === 'error' ? (
           <>
-            <XCircle size={18} className="mr-2" /> {errorLabel ?? t('export.status.failed')}
+            <XCircle size={18} className="mr-2 shrink-0" />
+            {/* A reason can take several lines. */}
+            <span className={errorLabel ? 'min-w-0 text-left text-sm wrap-break-word' : ''}>
+              {errorLabel ?? t('export.status.failed')}
+            </span>
           </>
         ) : status === 'cancelled' ? (
           <>

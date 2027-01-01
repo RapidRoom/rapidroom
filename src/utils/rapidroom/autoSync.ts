@@ -10,10 +10,11 @@ import { globalImageCache } from '../ImageLRUCache';
 import { copyLensPolicyVersion } from '../lensPolicyVersion';
 import { styleSnapshot } from '../appliedPreset';
 import { withoutStyles, type StyleStack } from '../styleStack';
-import { reportFailures } from './batchStyles';
 import { APPLIED_STYLES, sendStyles, styleStepsBetween, type StylesChange } from './pasteStyles';
 import { timesForgotten } from '../libraryUndo';
 import { isNewestWrite, queuePhotosWrite } from '../photoWriteQueue';
+import { errorText } from '../errors';
+import { noneSaved, reportUnsaved, unsavedEdits } from './unsavedPhotos';
 import {
   countBatchEdits,
   nextBatchId,
@@ -57,15 +58,19 @@ const changesBetween = (from: Adjustments, to: Adjustments, includedKeys: string
   return changes;
 };
 
+/** An edit sends many changes; one message at a time. */
+const UNSYNCED = 'auto-sync-unsaved';
+
 /** The same Style steps as in the Editor, on each photo's own list. */
 const sendStyleSteps = (step: SyncedStep, paths: string[], change: StylesChange) => {
   paths.forEach((path) => globalImageCache.delete(path));
   const count = async () => (step.count = await countBatchEdits(step.id));
-  void sendStyles(paths, change, step, count).then(({ failed }) => reportFailures(failed));
+  void sendStyles(paths, change, step, count).then(({ failed }) =>
+    reportUnsaved(unsavedEdits(failed), paths, UNSYNCED),
+  );
 };
 
 const send = (step: SyncedStep, paths: string[], adjustments: Partial<Adjustments>, dropsStyles: boolean) => {
-  const logFailure = (reason: unknown) => console.error('Failed to apply adjustments to multi-selection:', reason);
   const forgetImages = () => paths.forEach((path) => globalImageCache.delete(path));
   forgetImages();
   sendBatchEdit(
@@ -77,14 +82,14 @@ const send = (step: SyncedStep, paths: string[], adjustments: Partial<Adjustment
           Invokes.ApplyAdjustmentsToPaths,
           { adjustments, ...(dropsStyles ? { dropsStyles } : {}), ...batch },
         );
-        if (result?.failed?.length) logFailure(result.failed);
+        reportUnsaved(unsavedEdits(result?.failed ?? []), paths, UNSYNCED);
       } finally {
         step.count = await countBatchEdits(step.id);
       }
     },
     true,
   )
-    .catch(logFailure)
+    .catch((error) => reportUnsaved(noneSaved(paths, error), paths, UNSYNCED))
     .finally(forgetImages);
 };
 
@@ -207,7 +212,7 @@ const swapSteps = async (steps: SyncedStep[], undo: boolean) => {
     });
     await swap.turn;
   } catch (err) {
-    reports.push({ restored: [], skipped: 0, failed: [{ path: paths[0], error: String(err) }] });
+    reports.push({ restored: [], skipped: 0, failed: paths.map((path) => ({ path, error: errorText(err) })) });
   }
   forgetImages();
   unfinished -= 1;
