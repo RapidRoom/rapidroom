@@ -81,3 +81,47 @@ fn a_file_is_made_from_the_full_decode_also_when_the_photo_is_opened_again() {
     let again = exact_for_file(&cache, &flights, for_file.clone(), &settings).unwrap();
     assert!(Arc::ptr_eq(&again.image, &for_file.image));
 }
+
+/// Opening the next photo ends the editor's decode. An export that waited for it makes its own.
+#[test]
+fn a_file_gets_its_picture_also_when_the_editor_gives_up_the_decode() {
+    use crate::render::cache_utils::FlightRole;
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("photo.png");
+    DynamicImage::new_rgb16(64, 48).save(&photo).unwrap();
+    let path = photo.to_string_lossy().into_owned();
+    let (cache, flights) = (
+        Mutex::new(DecodedImageCache::new(5)),
+        DecodeFlights::default(),
+    );
+    let loaded = LoadedImage {
+        generation: 1,
+        path: path.clone(),
+        image: Arc::new(DynamicImage::new_rgb32f(1, 1)),
+        is_exact: false,
+        is_raw: false,
+        as_shot: crate::decode::as_shot::AsShot::reference(),
+        source_epoch: 0,
+        has_gain_map: false,
+        source_time: None,
+        footage: false,
+        lens_source: None,
+        lateral_ca: None,
+    };
+    let FlightRole::Leader(editor) = flights.begin(&path) else {
+        panic!("nothing else decodes this photo");
+    };
+    let for_file = std::thread::scope(|scope| {
+        let export = scope
+            .spawn(|| exact_for_file(&cache, &flights, loaded, &AppSettings::default()).unwrap());
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(
+            !export.is_finished(),
+            "the export shares the editor's decode"
+        );
+        drop(editor);
+        export.join().unwrap()
+    });
+    assert!(for_file.is_exact);
+    assert_eq!(for_file.image.dimensions(), (64, 48));
+}
