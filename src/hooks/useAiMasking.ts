@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
-import { debouncedSave, debouncedSetHistory, isAwaitingRecipe, useEditorStore } from '../store/useEditorStore';
+import { debouncedSetHistory, isAwaitingRecipe, useEditorStore } from '../store/useEditorStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { reloadAdjustmentsForPaths, useEditorActions } from './useEditorActions';
 import { useCloudAuth } from '../context/CloudAuthContext';
@@ -10,7 +10,7 @@ import { Adjustments, AiPatch, InpaintMode, MaskContainer, Coord, isStampPatch }
 import { SubMask } from '../types/masks';
 import { geometryAnchor, geometryKey } from '../utils/maskUtils';
 import { sameAdjustmentValue } from '../utils/editHistory';
-import { prepareEditorDraftsForBatch } from '../utils/editorAutosave';
+import { debouncedSave, prepareEditorDraftsForBatch } from '../utils/editorAutosave';
 import { followPhoto, queuePhotosWrite, readAfterPhotoWrites } from '../utils/photoWriteQueue';
 import { beginAiCompletion, dropStepTakenBack, landInAskingStep } from '../utils/savedHistory';
 import { replaceStep } from '../utils/rapidroom/replaceStep';

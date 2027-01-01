@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { useLibraryStore } from './useLibraryStore';
 import { useEditorStore } from './useEditorStore';
+import { followPhotos } from '../utils/photoWriteQueue';
 import { toast } from 'react-toastify';
 
 export interface DenoiseMarkStatus {
@@ -54,16 +55,22 @@ export function setDenoiseMark(marked?: boolean, paths?: string[]) {
   const selected = useEditorStore.getState().selectedImage;
   const targets = paths ?? (multiSelectedPaths.length ? multiSelectedPaths : selected ? [selected.path] : []);
   if (!targets.length) return Promise.resolve();
+  const followed = followPhotos(targets);
   markWrites = markWrites.then(async () => {
     try {
-      const statuses = await invoke<Record<string, DenoiseMarkStatus>>('denoise_mark_status', { paths: targets });
-      const next = marked ?? !targets.every((path) => statuses[path]?.marked);
-      const { onSaved } = advanceWhenSaved(targets);
-      await invoke('set_denoise_mark', { paths: targets, marked: next });
-      await refreshDenoiseMarks(targets);
+      const asked = await followed.settledNames();
+      const statuses = await invoke<Record<string, DenoiseMarkStatus>>('denoise_mark_status', { paths: asked });
+      const next = marked ?? !asked.every((path) => statuses[path]?.marked);
+      const now = await followed.settledNames();
+      if (!now.length) return;
+      const { onSaved } = advanceWhenSaved(now);
+      await invoke('set_denoise_mark', { paths: now, marked: next });
+      await refreshDenoiseMarks(followed.names());
       onSaved?.();
     } catch (error) {
       toast.error(String(error));
+    } finally {
+      followed.stop();
     }
   });
   return markWrites;

@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useTranslation } from 'react-i18next';
 import { debouncedSave, waitForPendingEditorSaves } from '../../hooks/useEditorActions';
 import { useEditorStore } from '../../store/useEditorStore';
+import { queuePhotosWrite } from '../../utils/photoWriteQueue';
 import InstagramFrameStrip from './InstagramFrameStrip';
 import type { InstagramFrame, InstagramRatio } from '../../types/export';
 
@@ -104,8 +105,8 @@ export default function InstagramFraming({ paths, ratio, active, disabled, onFra
     setError('');
     try {
       debouncedSave.flush();
-      await waitForPendingEditorSaves();
-      await invoke('save_instagram_framing', { path, framing });
+      // In the photo's turn: after its own saves, and under its new name after a rename.
+      await queuePhotosWrite([path], ([now]) => invoke('save_instagram_framing', { path: now, framing }));
       if (!current()) return;
       setBusy(false);
       callbacks.current.onBusy?.(false);

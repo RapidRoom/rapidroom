@@ -18,6 +18,7 @@ import {
 } from '../../../utils/editorAutosave';
 import { globalImageCache } from '../../../utils/ImageLRUCache';
 import { modalRoot } from '../../../utils/modalRoot';
+import { followPhotos } from '../../../utils/photoWriteQueue';
 import { startBatchEdit, undoBatchEdit, type BatchEdit } from '../../../utils/rapidroom/batchEdits';
 import { recordRecentPreset } from '../../../utils/rapidroom/recentPresets';
 import {
@@ -78,19 +79,20 @@ export async function applyBatchStyle(
 ) {
   if (busy) throw new Error('A Style is being applied to other photos. Try again once that is done.');
   busy = true;
+  const followed = followPhotos([...new Set(paths)]);
   try {
     await settlePhotoWrites();
-    const loading = photoStillOpening(paths);
+    const loading = photoStillOpening(await followed.settledNames());
     let step: BatchEdit | null = null;
     const applying = applyStyleToSelection(
-      loading ? paths.filter((path) => path !== loading) : paths,
+      followed.photos.filter(({ path }) => path !== loading),
       preset,
       i18n.t('batchStyles.history', { name: preset.name }),
       {
         ...controls,
         updated: updatePhoto,
         startWriting: () => {
-          step = startBatchEdit('style', paths, false)!;
+          step = startBatchEdit('style', followed.names(), false)!;
           void step.finish(applying);
           return { batches: [{ id: step.id, undone: false }] };
         },
@@ -102,6 +104,7 @@ export async function applyBatchStyle(
     if (result.succeeded.length) recordRecentPreset(preset.id);
     return { result, step: step as BatchEdit | null };
   } finally {
+    followed.stop();
     busy = false;
   }
 }

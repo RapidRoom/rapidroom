@@ -8,6 +8,7 @@ import { useProcessStore } from '../store/useProcessStore';
 import { Invokes } from '../types/invokes';
 import type { SelectedImage } from '../types/editor';
 import type { Adjustments } from '../utils/adjustments';
+import { debouncedSave } from '../utils/editorAutosave';
 import { holdPhotoWrites } from '../utils/photoWriteQueue';
 import { toast } from 'react-toastify';
 import { useAiMasking } from './useAiMasking';
@@ -364,6 +365,49 @@ describe('an erase whose photo is renamed while it runs', () => {
       }),
     );
     expect(setAdjustments).not.toHaveBeenCalled();
+    await unmount();
+  });
+
+  it('builds on an edit that was not saved yet when another photo is open', async () => {
+    const { finish, unmount } = await start();
+    open('/other.raw', []);
+    const other = { ...erase, id: 'later' };
+    const disk = { masks: [], aiPatches: [erase] } as unknown as Adjustments;
+    let saved = disk;
+    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, (args) => void (saved = args!.adjustments as Adjustments));
+    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: saved }));
+    mockCommand(Invokes.ApplyAdjustmentsToPaths, () => ({ failed: [] }));
+    debouncedSave('/a.raw', { ...disk, aiPatches: [erase, other] } as unknown as Adjustments);
+    await finish();
+    const [, args] = invoke.mock.calls.find(([name]) => name === Invokes.ApplyAdjustmentsToPaths)!;
+    expect((args!.adjustments as Adjustments).aiPatches.map(({ id }) => id)).toEqual(['erase', 'later']);
+    await unmount();
+  });
+
+  it('a stroke corrects the mask of an edit that was not saved yet when another photo is open', async () => {
+    const edit = (maskDataBase64: string) =>
+      ({
+        masks: [{ id: 'container', subMasks: [{ id: 'sub', type: 'ai-subject', parameters: { maskDataBase64 } }] }],
+        aiPatches: [],
+      }) as unknown as Adjustments;
+    let saved = edit('older');
+    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, (args) => void (saved = args!.adjustments as Adjustments));
+    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: saved }));
+    mockCommand(Invokes.ApplyAdjustmentsToPaths, () => ({ failed: [] }));
+    mockCommand(Invokes.CorrectAiObjectMask, () => ({ maskDataBase64: 'corrected' }));
+    useEditorStore.setState({
+      selectedImage: { path: '/a.raw', isReady: true } as SelectedImage,
+      adjustments: edit('newer'),
+    });
+    const { actions, unmount } = await mountAiMasking();
+    await act(async () => {
+      debouncedSave('/a.raw', edit('newer'));
+      const pending = actions.handleCorrectObjectMask('sub', { points: [], isEraser: false } as never);
+      open('/other.raw', []);
+      await pending;
+    });
+    const [, args] = invoke.mock.calls.find(([name]) => name === Invokes.CorrectAiObjectMask)!;
+    expect(args!.subMask).toMatchObject({ parameters: { maskDataBase64: 'newer' } });
     await unmount();
   });
 

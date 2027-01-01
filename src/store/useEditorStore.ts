@@ -38,6 +38,7 @@ import {
 } from '../utils/referenceView';
 import { getCroppedDimensions } from '../utils/cropUtils';
 import { getDevicePixelRatio } from '../utils/displayScale';
+import { followPhoto, queuePhotosWrite, type FollowedPhoto } from '../utils/photoWriteQueue';
 import { adoptPendingStrokes, undoPendingStroke } from '../utils/rapidroom/objectStrokes';
 import type { SubjectBox } from '../utils/maskUtils';
 import type { CopiedSpots } from '../utils/rapidroom/copiedSpots';
@@ -454,31 +455,24 @@ export const takeHistoryRecord = (adjustments: Adjustments) => {
 };
 
 export const clearPersistedHistory = async (path: string) => {
+  const photo: FollowedPhoto = { path };
+  const unfollow = followPhoto(photo);
   debouncedSetHistory.flush();
   try {
-    const { debouncedSave: autosave, waitForPendingEditorSaves } = await import('../utils/editorAutosave');
-    autosave.flush();
+    const { debouncedSave, waitForPendingEditorSaves } = await import('../utils/editorAutosave');
+    debouncedSave.flush();
     await waitForPendingEditorSaves();
-    await invoke(Invokes.HistoryClear, { path });
+    if (photo.path) await queuePhotosWrite([photo.path], ([now]) => invoke(Invokes.HistoryClear, { path: now }));
     const { selectedImage, adjustments, resetHistory } = useEditorStore.getState();
-    if (selectedImage?.path === path) resetHistory(adjustments, path);
+    if (photo.path && selectedImage?.path === photo.path) resetHistory(adjustments, photo.path);
     const { clearSavedHistory } = await import('../utils/savedHistory');
-    await clearSavedHistory(path);
+    if (photo.path) await clearSavedHistory(photo.path);
   } catch (err) {
     toast.error(i18n.t('editor.history.clearFailed', { err: String(err) }));
+  } finally {
+    unfollow();
   }
 };
-
-export const debouncedSave = debounce((path: string, adjustmentsToSave: Adjustments) => {
-  invoke(Invokes.SaveMetadataAndUpdateThumbnail, {
-    path,
-    adjustments: adjustmentsToSave,
-    ...takeHistoryRecord(adjustmentsToSave),
-  }).catch((err) => {
-    console.error('Auto-save failed:', err);
-    toast.error(`Failed to save changes: ${err}`);
-  });
-}, 300);
 
 type CanvasToolState = Pick<
   EditorState,

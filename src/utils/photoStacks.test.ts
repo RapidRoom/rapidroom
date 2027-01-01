@@ -1,8 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+import { invoke } from '@tauri-apps/api/core';
+import { startRename, startSwap } from '../test/renames';
 import { ImageFile } from '../types/library';
 import { buildImageGroups } from './imageGrouping';
-import { collapseStacks, expandStackPaths, stackKey, toggleStack } from './photoStacks';
+import { collapseStacks, editStack, expandStackPaths, stackKey, toggleStack } from './photoStacks';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
 import { useEditorStore } from '../store/useEditorStore';
@@ -110,4 +112,35 @@ it('uses normal editor navigation when a filmstrip collapse hides the loaded mem
   expect(useLibraryStore.getState().expandedStacks.has(key)).toBe(false);
   useUIStore.setState({ activeView: 'library', imageSelectHandler: null });
   useEditorStore.setState({ selectedImage: null });
+});
+
+describe('a stack command that waits while its photos get other names', () => {
+  const sent = () => vi.mocked(invoke).mock.calls.map(([, args]) => (args as { paths: string[] }).paths);
+  afterEach(() => void vi.mocked(invoke).mockReset());
+
+  it('goes to the photos, not to those that get their names, and selects the cover', async () => {
+    let answer = (_: unknown) => {};
+    vi.mocked(invoke).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    vi.mocked(invoke).mockResolvedValue([]);
+    const end = startSwap('/photos/a.jpg', '/photos/b.jpg');
+    void editStack(['/photos/c.jpg'], 'unstack');
+    const done = editStack(['/photos/a.jpg'], 'cover');
+    await vi.waitFor(() => expect(sent()).toHaveLength(1));
+    end();
+    answer([]);
+    await done;
+    expect(sent()).toEqual([['/photos/c.jpg'], ['/photos/b.jpg']]);
+    expect(useLibraryStore.getState().libraryActivePath).toBe('/photos/b.jpg');
+  });
+
+  it('waits for a rename that runs, and is dropped when the photo is deleted', async () => {
+    vi.mocked(invoke).mockResolvedValue([]);
+    const end = startRename({ '/photos/a.jpg': '/photos/b.jpg', '/photos/d.jpg': null });
+    const done = [editStack(['/photos/a.jpg'], 'unstack'), editStack(['/photos/d.jpg'], 'unstack')];
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sent()).toEqual([]);
+    end();
+    await Promise.all(done);
+    expect(sent()).toEqual([['/photos/b.jpg']]);
+  });
 });
