@@ -32,10 +32,11 @@ fn a_file_is_made_from_the_full_decode_also_when_the_photo_is_opened_again() {
     );
     let shown = {
         let mut cache = cache.lock().unwrap();
+        // Only a picture that nothing else holds is made smaller.
         cache.insert(
             path.clone(),
             fingerprint.clone(),
-            decoded.clone(),
+            Arc::new(DynamicImage::clone(&decoded)),
             HashMap::new(),
         );
         cache.compact_except("another photo");
