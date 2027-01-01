@@ -35,12 +35,16 @@ const FPS: &str = "i.fps";
 const KIND: &str = "i.kind";
 const IS_RAW: &str = "i.is_raw";
 const EXT: &str = "i.ext";
+const CAMERA_TIME: &str = "i.capture_time";
 /// The date set in RapidRoom comes before the camera's. It is stored for the original, and its
 /// virtual copies share it.
-pub(crate) const CAPTURE_TIME: &str = "coalesce(
-    (SELECT replace(o.rapidroom_capture_time_override, 'T', ' ') FROM images o
-     WHERE o.file_id = i.file_id AND o.copy_tag = ''),
-    i.capture_time)";
+pub(crate) const CAPTURE_TIME: &str = "coalesce(replace(
+    CASE i.copy_tag WHEN '' THEN i.rapidroom_capture_time_override
+    ELSE (SELECT o.rapidroom_capture_time_override FROM images o
+          WHERE o.file_id = i.file_id AND o.copy_tag = '') END, 'T', ' '), i.capture_time)";
+/// The photos with a date set in RapidRoom. Few have one, so they are looked up on their own.
+const DATED_HERE: &str = "SELECT o.file_id FROM images o
+    WHERE o.copy_tag = '' AND o.rapidroom_capture_time_override IS NOT NULL";
 const EDITED: &str = "i.edited";
 const EDITED_AT: &str = "i.edited_at";
 const ADDED_AT: &str = "i.added_at";
@@ -692,6 +696,22 @@ fn dated(
     fragment(format!("({})", conditions.join(" AND ")), params)
 }
 
+/// Compares `CAPTURE_TIME`, but leaves the camera's date to its index: smart albums with a date are
+/// counted after every change in the library.
+fn taken(op: Op, value: &str, now: NaiveDateTime) -> Option<Fragment> {
+    let (camera, mut params) = dated(CAMERA_TIME, op, value, now, capture_moment)?;
+    let own = "replace(o.rapidroom_capture_time_override, 'T', ' ')";
+    let (own, own_params) = dated(own, op, value, now, capture_moment)?;
+    params.extend(own_params);
+    fragment(
+        format!(
+            "(({camera} AND i.file_id NOT IN ({DATED_HERE}))
+              OR i.file_id IN ({DATED_HERE} AND {own}))"
+        ),
+        params,
+    )
+}
+
 fn capture_moment(moment: NaiveDateTime) -> Value {
     Value::Text(moment.format("%Y-%m-%d %H:%M:%S").to_string())
 }
@@ -777,7 +797,7 @@ fn term(field: Option<Field>, op: Op, value: &str, context: &Context) -> Option<
             _ => never(),
         },
         Some(Field::Dup) => duplicates::dup_filter(value),
-        Some(Field::Taken) => dated(CAPTURE_TIME, op, value, context.local, capture_moment),
+        Some(Field::Taken) => taken(op, value, context.local),
         Some(Field::Added) => dated(ADDED_AT, op, value, context.local, epoch_moment),
         Some(Field::Edited) => match value {
             "yes" | "true" | "1" => fragment(format!("{EDITED} = 1"), Vec::new()),

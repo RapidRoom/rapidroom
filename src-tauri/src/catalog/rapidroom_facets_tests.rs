@@ -102,3 +102,27 @@ fn both_spellings_of_an_accent_are_found() {
         assert_eq!(found.len(), 2, "{query}");
     }
 }
+
+#[test]
+fn a_search_for_a_date_reads_the_index_and_not_every_photo() {
+    let conn = catalog(&[("a.raf", "", "", "")]);
+    let scope = QueryScope {
+        query: Some("taken:2026-03".into()),
+        ..QueryScope::default()
+    };
+    let (condition, params) = query::scope_filter(&conn, &scope).unwrap().unwrap();
+    let plan: Vec<String> = conn
+        .prepare(&format!(
+            "EXPLAIN QUERY PLAN SELECT i.rowid FROM images i WHERE {condition}"
+        ))
+        .unwrap()
+        .query_map(rusqlite::params_from_iter(params), |row| row.get(3))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    let plan = plan.join("\n");
+    assert!(
+        plan.contains("SEARCH i USING INDEX images_capture"),
+        "{plan}"
+    );
+}
