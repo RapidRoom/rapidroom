@@ -503,7 +503,17 @@ fn stamp_from_metadata(meta: &fs::Metadata) -> std::io::Result<MoveFileStamp> {
     })
 }
 
+#[cfg(test)]
+thread_local! {
+    /// As if each path had its own drive number, like two mounts of one share.
+    static MOUNTED_TWICE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn same_move_directory(source: &Path, destination: &Path) -> std::io::Result<bool> {
+    #[cfg(test)]
+    if MOUNTED_TWICE.get() {
+        return Ok(false);
+    }
     let source = if source.as_os_str().is_empty() {
         Path::new(".")
     } else {
@@ -523,8 +533,9 @@ fn same_move_directory(source: &Path, destination: &Path) -> std::io::Result<boo
 /// Whether a new file in `destination` also shows up in `source`. One share can be mounted twice,
 /// by the system and by the file manager, and then only this tells that both are one folder.
 fn shows_in_both(source: &Path, destination: &Path) -> std::io::Result<bool> {
-    let probe = tempfile::NamedTempFile::new_in(destination)?;
-    let name = probe.path().file_name().unwrap_or_default();
+    // Closed: some drives send a file on only then.
+    let probe = tempfile::NamedTempFile::new_in(destination)?.into_temp_path();
+    let name = probe.file_name().unwrap_or_default();
     match fs::symlink_metadata(source.join(name)) {
         Ok(_) => Ok(true),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
@@ -3565,6 +3576,30 @@ mod associated_xmp_sidecar_tests {
         assert!(!shows_in_both(&other, &photos).unwrap());
         assert!(shows_in_both(&photos, &dir.path().join("gone")).is_err());
         assert!(dir_entries(&photos).is_empty() && dir_entries(&other).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_photo_moved_to_its_own_folder_under_another_path_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let [photos, link, other] = ["photos", "link", "other"].map(|name| dir.path().join(name));
+        fs::create_dir(&photos).unwrap();
+        fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(&photos, &link).unwrap();
+        for name in ["IMG.ARW", "IMG.ARW.rrdata"] {
+            fs::write(photos.join(name), name).unwrap();
+        }
+        MOUNTED_TWICE.set(true);
+        let same = move_files_on_disk(&[p(&link.join("IMG.ARW"))], &p(&photos));
+        fs::copy(photos.join("IMG.ARW"), other.join("IMG.ARW")).unwrap();
+        let retry = move_files_on_disk(&[p(&other.join("IMG.ARW"))], &p(&photos));
+        MOUNTED_TWICE.set(false);
+
+        assert!(same.unwrap_err().contains("folders differ"));
+        assert_eq!(dir_entries(&photos), ["IMG.ARW", "IMG.ARW.rrdata"]);
+        // A real second folder: the copy that is already there still counts.
+        assert_eq!(retry.unwrap().len(), 1);
+        assert!(dir_entries(&other).is_empty());
     }
 
     #[test]
