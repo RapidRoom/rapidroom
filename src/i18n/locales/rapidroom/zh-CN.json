@@ -266,6 +266,10 @@
     },
     "colors": {
       "none": "无"
+    },
+    "merge": {
+      "allBrackets": "将所有包围曝光合并为 HDR…",
+      "hdrLastSettings": "使用上次设置合并为 HDR"
     }
   },
   "denoiseQueue": {
@@ -739,7 +743,8 @@
       "modelDownloadOnce": "{{size}}，仅需下载一次",
       "kinds": {
         "searchIndex": "搜索索引",
-        "aiTagging": "AI 标签"
+        "aiTagging": "AI 标签",
+        "hdrMerge": "HDR 合并"
       }
     },
     "sort": {
@@ -861,7 +866,8 @@
       "mergeUnsaved": "合并后的照片尚未保存。如果现在关闭，照片将会丢失。仍要关闭吗？",
       "merging": "合并仍在进行。如果现在关闭，结果将会丢失。仍要关闭吗？",
       "title": "文件尚未完成",
-      "transferring": "文件仍在复制或移动。如果现在关闭，目标位置将缺少未完成的内容。仍要关闭吗？"
+      "transferring": "文件仍在复制或移动。如果现在关闭，目标位置将缺少未完成的内容。仍要关闭吗？",
+      "mergingBrackets": "包围曝光仍在合并为 HDR。如果现在关闭，未完成的将会缺失。仍要关闭吗？"
     },
     "unsavedClose": {
       "closeAnyway": "仍然关闭（未保存的编辑将丢失）",
@@ -1151,6 +1157,30 @@
       "deghostHigh": "高",
       "showGhosts": "显示重影区域",
       "showGhostsHint": "红色标出移动物体取自较少照片的位置。"
+    },
+    "hdrBrackets": {
+      "title": "将所有包围曝光合并为 HDR",
+      "searching": "正在查找包围曝光…",
+      "found": "找到的包围曝光组：{{number}}",
+      "unread": "没有日期或曝光数据：{{number}}",
+      "explanation": "包围曝光是以不同曝光连续拍摄的同一场景的一组照片。",
+      "tooMany": "最多可合并 {{number}} 张照片",
+      "alreadyMerged": "已合并：{{name}}",
+      "alreadyMergedStack": "已合并",
+      "chooseFolder": "选择合并后照片的文件夹",
+      "photoGone": "该组中的一张照片已被删除。",
+      "stopAll": "全部停止",
+      "merged": "已合并的 HDR 照片：{{number}}",
+      "failed": "未合并：",
+      "diskFull": "磁盘已满。未合并的包围曝光组：{{number}}",
+      "doubts": {
+        "missingPhoto": "可能缺少一张照片",
+        "twoPhotos": "只有两张照片",
+        "unevenSteps": "曝光间隔不均匀",
+        "smallRange": "曝光差异较小",
+        "slow": "照片之间间隔较长",
+        "autoExposure": "差异可能来自自动曝光"
+      }
     }
   },
   "permanentDelete": {

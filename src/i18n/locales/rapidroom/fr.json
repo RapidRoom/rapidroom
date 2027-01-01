@@ -287,6 +287,10 @@
     },
     "colors": {
       "none": "Aucun"
+    },
+    "merge": {
+      "allBrackets": "Fusionner tous les bracketings en HDR…",
+      "hdrLastSettings": "Fusionner en HDR avec les derniers réglages"
     }
   },
   "denoiseQueue": {
@@ -787,7 +791,8 @@
         "searchIndex": "Index de recherche",
         "aiTagging": "Étiquetage IA",
         "export": "Exportation",
-        "import": "Importation"
+        "import": "Importation",
+        "hdrMerge": "Fusion HDR"
       }
     },
     "sort": {
@@ -936,7 +941,8 @@
       "mergeUnsaved": "La photo fusionnée n'est pas encore enregistrée. Si vous fermez maintenant, elle sera perdue. Fermer quand même ?",
       "merging": "Une fusion est encore en cours. Si vous fermez maintenant, son résultat sera perdu. Fermer quand même ?",
       "title": "Fichiers non terminés",
-      "transferring": "Des fichiers sont encore en cours de copie ou de déplacement. Si vous fermez maintenant, ce qui n'est pas terminé manquera à destination. Fermer quand même ?"
+      "transferring": "Des fichiers sont encore en cours de copie ou de déplacement. Si vous fermez maintenant, ce qui n'est pas terminé manquera à destination. Fermer quand même ?",
+      "mergingBrackets": "Des bracketings sont encore en cours de fusion HDR. Ceux qui ne sont pas terminés manqueront si vous fermez maintenant. Fermer quand même ?"
     },
     "unsavedClose": {
       "closeAnyway": "Fermer quand même (retouches non enregistrées perdues)",
@@ -1228,6 +1234,30 @@
       "deghostHigh": "Élevée",
       "showGhosts": "Afficher les zones fantômes",
       "showGhostsHint": "Le rouge indique où les éléments mobiles proviennent de moins de photos."
+    },
+    "hdrBrackets": {
+      "title": "Fusionner tous les bracketings en HDR",
+      "searching": "Recherche des bracketings…",
+      "found": "Bracketings trouvés : {{number}}",
+      "unread": "Sans date ou sans données d'exposition : {{number}}",
+      "explanation": "Un bracketing est une série de photos de la même scène, prises juste l'une après l'autre avec des expositions différentes.",
+      "tooMany": "{{number}} photos au maximum peuvent être fusionnées",
+      "alreadyMerged": "Déjà fusionné : {{name}}",
+      "alreadyMergedStack": "Déjà fusionné",
+      "chooseFolder": "Choisir un dossier pour les photos fusionnées",
+      "photoGone": "Une photo de ce bracketing a été supprimée.",
+      "stopAll": "Tout arrêter",
+      "merged": "Photos HDR fusionnées : {{number}}",
+      "failed": "Non fusionnés :",
+      "diskFull": "Le disque est plein. Bracketings non fusionnés : {{number}}",
+      "doubts": {
+        "missingPhoto": "Une photo manque peut-être",
+        "twoPhotos": "Deux photos seulement",
+        "unevenSteps": "Écarts d'exposition irréguliers",
+        "smallRange": "Faibles différences d'exposition",
+        "slow": "Longues pauses entre les photos",
+        "autoExposure": "La différence vient peut-être de l'exposition automatique"
+      }
     }
   },
   "permanentDelete": {

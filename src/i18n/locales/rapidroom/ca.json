@@ -285,6 +285,10 @@
     },
     "colors": {
       "none": "Cap"
+    },
+    "merge": {
+      "allBrackets": "Fusiona tots els bràquetings en HDR…",
+      "hdrLastSettings": "Fusiona en HDR amb els últims ajustos"
     }
   },
   "denoiseQueue": {
@@ -781,7 +785,8 @@
       "modelDownloadOnce": "{{size}}, es baixa una sola vegada",
       "kinds": {
         "searchIndex": "Índex de cerca",
-        "aiTagging": "Etiquetatge amb IA"
+        "aiTagging": "Etiquetatge amb IA",
+        "hdrMerge": "Fusió HDR"
       }
     },
     "sort": {
@@ -936,7 +941,8 @@
       "mergeUnsaved": "La foto fusionada encara no s'ha desat. Si tanqueu ara, es perdrà. Voleu tancar igualment?",
       "merging": "Encara hi ha una fusió en curs. Si tanqueu ara, se'n perdrà el resultat. Voleu tancar igualment?",
       "title": "Hi ha fitxers sense acabar",
-      "transferring": "Encara s'estan copiant o movent fitxers. Si tanqueu ara, faltarà a la destinació el que no s'hagi acabat. Voleu tancar igualment?"
+      "transferring": "Encara s'estan copiant o movent fitxers. Si tanqueu ara, faltarà a la destinació el que no s'hagi acabat. Voleu tancar igualment?",
+      "mergingBrackets": "Encara s'estan fusionant bràquetings en HDR. Si tanqueu ara, hi faltaran els que no estiguin acabats. Voleu tancar igualment?"
     },
     "unsavedClose": {
       "closeAnyway": "Tanca igualment (les edicions sense desar es perdran)",
@@ -1228,6 +1234,30 @@
       "deghostHigh": "Alta",
       "showGhosts": "Mostra les zones fantasma",
       "showGhostsHint": "El vermell marca on els elements en moviment es prenen de menys fotos."
+    },
+    "hdrBrackets": {
+      "title": "Fusiona tots els bràquetings en HDR",
+      "searching": "S'estan cercant bràquetings…",
+      "found": "Bràquetings trobats: {{number}}",
+      "unread": "Sense data o sense dades d'exposició: {{number}}",
+      "explanation": "Un bràqueting és una sèrie de fotos de la mateixa escena, fetes una just després de l'altra amb exposicions diferents.",
+      "tooMany": "Es poden fusionar {{number}} fotos com a màxim",
+      "alreadyMerged": "Ja fusionat: {{name}}",
+      "alreadyMergedStack": "Ja fusionat",
+      "chooseFolder": "Trieu una carpeta per a les fotos fusionades",
+      "photoGone": "S'ha suprimit una foto d'aquest bràqueting.",
+      "stopAll": "Atura-ho tot",
+      "merged": "Fotos HDR fusionades: {{number}}",
+      "failed": "Sense fusionar:",
+      "diskFull": "El disc és ple. Bràquetings sense fusionar: {{number}}",
+      "doubts": {
+        "missingPhoto": "Potser falta una foto",
+        "twoPhotos": "Només dues fotos",
+        "unevenSteps": "Passos d'exposició desiguals",
+        "smallRange": "Diferències d'exposició petites",
+        "slow": "Pauses llargues entre les fotos",
+        "autoExposure": "La diferència pot venir de l'exposició automàtica"
+      }
     }
   },
   "permanentDelete": {

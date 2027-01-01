@@ -266,6 +266,10 @@
     },
     "colors": {
       "none": "なし"
+    },
+    "merge": {
+      "allBrackets": "すべてのブラケットをHDRに結合…",
+      "hdrLastSettings": "前回の設定でHDRに結合"
     }
   },
   "denoiseQueue": {
@@ -755,7 +759,8 @@
       "modelDownloadOnce": "{{size}}、ダウンロードは1回のみ",
       "kinds": {
         "searchIndex": "検索インデックス",
-        "aiTagging": "AI タグ付け"
+        "aiTagging": "AI タグ付け",
+        "hdrMerge": "HDR結合"
       }
     },
     "sort": {
@@ -877,7 +882,8 @@
       "mergeUnsaved": "合成した写真はまだ保存されていません。今閉じると失われます。このまま閉じますか？",
       "merging": "合成がまだ実行中です。今閉じると、結果は失われます。このまま閉じますか？",
       "title": "完了していないファイルがあります",
-      "transferring": "ファイルのコピーまたは移動がまだ実行中です。今閉じると、完了していないものは保存先に作成されません。このまま閉じますか？"
+      "transferring": "ファイルのコピーまたは移動がまだ実行中です。今閉じると、完了していないものは保存先に作成されません。このまま閉じますか？",
+      "mergingBrackets": "ブラケットをまだHDRに結合しています。今閉じると、終わっていないものは作成されません。このまま閉じますか？"
     },
     "unsavedClose": {
       "closeAnyway": "このまま閉じる（未保存の編集は失われます）",
@@ -1167,6 +1173,30 @@
       "deghostHigh": "高",
       "showGhosts": "ゴースト領域を表示",
       "showGhostsHint": "動く被写体をより少ない写真から取り込む部分を赤で示します。"
+    },
+    "hdrBrackets": {
+      "title": "すべてのブラケットをHDRに結合",
+      "searching": "ブラケットを検索中…",
+      "found": "見つかったブラケット: {{number}}",
+      "unread": "日時または露出データなし: {{number}}",
+      "explanation": "ブラケットとは、同じシーンを異なる露出で続けて撮影した一連の写真です。",
+      "tooMany": "結合できる写真は最大 {{number}} 枚です",
+      "alreadyMerged": "結合済み: {{name}}",
+      "alreadyMergedStack": "結合済み",
+      "chooseFolder": "結合した写真の保存先フォルダーを選択",
+      "photoGone": "このブラケットの写真が削除されました。",
+      "stopAll": "すべて停止",
+      "merged": "結合したHDR写真: {{number}}",
+      "failed": "結合されませんでした:",
+      "diskFull": "ディスクがいっぱいです。未結合のブラケット: {{number}}",
+      "doubts": {
+        "missingPhoto": "写真が1枚足りない可能性があります",
+        "twoPhotos": "写真が2枚だけです",
+        "unevenSteps": "露出の間隔が不均等です",
+        "smallRange": "露出の差が小さいです",
+        "slow": "写真の間隔が長いです",
+        "autoExposure": "自動露出による差かもしれません"
+      }
     }
   },
   "permanentDelete": {

@@ -12,6 +12,29 @@ const DEGHOST_LABELS = {
   high: 'modals.hdr.deghostHigh',
 } as const;
 
+interface HdrDeghostLevelProps {
+  onChange(level: HdrSettings['deghost']): void;
+  value: HdrSettings['deghost'];
+}
+
+export function HdrDeghostLevel({ onChange, value }: HdrDeghostLevelProps) {
+  const { t } = useTranslation();
+  return (
+    <div>
+      <Text variant={TextVariants.heading} className="mb-2">
+        {t('modals.hdr.deghost')}
+      </Text>
+      <div role="group" aria-label={t('modals.hdr.deghost')}>
+        <SegmentedControl
+          options={HDR_DEGHOST_LEVELS.map((id) => ({ id, label: t(DEGHOST_LABELS[id]) }))}
+          value={value}
+          onChange={onChange}
+        />
+      </div>
+    </div>
+  );
+}
+
 interface HdrDeghostOptionsProps {
   onChange(patch: Partial<HdrSettings>): void;
   onShowGhostsChange(show: boolean): void;
@@ -28,16 +51,7 @@ export default function HdrDeghostOptions({
   const { t } = useTranslation();
   return (
     <>
-      <Text variant={TextVariants.heading} className="mb-2">
-        {t('modals.hdr.deghost')}
-      </Text>
-      <div role="group" aria-label={t('modals.hdr.deghost')}>
-        <SegmentedControl
-          options={HDR_DEGHOST_LEVELS.map((id) => ({ id, label: t(DEGHOST_LABELS[id]) }))}
-          value={settings.deghost}
-          onChange={(deghost) => onChange({ deghost })}
-        />
-      </div>
+      <HdrDeghostLevel value={settings.deghost} onChange={(deghost) => onChange({ deghost })} />
       <Switch
         className="mt-3"
         label={t('modals.hdr.showGhosts')}

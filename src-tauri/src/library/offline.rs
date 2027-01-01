@@ -93,6 +93,7 @@ const BLOCKED_COMMANDS: &[&str] = &[
     "import_files",
     "import_matching_xmp_sidecars_in_folder",
     "import_xmp_adjustments_for_image",
+    "merge_hdr_in_background",
     "move_files",
     "move_folder",
     "move_photos_to_date_folders",

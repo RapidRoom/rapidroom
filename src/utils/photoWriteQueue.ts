@@ -70,7 +70,7 @@ export interface FollowedPhoto {
 }
 const followed = new Set<FollowedPhoto>();
 /** Commands outside the queue that are writing these photos now: a rename, move or delete waits for them. */
-const unqueued = new Set<{ paths: string[]; end: Promise<unknown> }>();
+const unqueued = new Set<{ paths: string[]; end: Promise<unknown>; interrupt?: () => void }>();
 export const followPhoto = (photo: FollowedPhoto) => {
   followed.add(photo);
   return () => void followed.delete(photo);
@@ -203,14 +203,14 @@ export const followPhotos = (paths: string[]) => {
     },
     /**
      * For a command that does not wait for the photos' writes: it gets the names of now, and they stay until it ends.
-     * Without names when all were deleted.
+     * Without names when all were deleted. `interrupt` is called when one of those commands has to wait for it.
      */
-    withNames: async <T>(run: (paths: string[]) => Promise<T>): Promise<T> => {
+    withNames: async <T>(run: (paths: string[]) => Promise<T>, interrupt?: () => void): Promise<T> => {
       let paths: string[];
       do paths = await followedNames.settledNames();
       while ([...holds].some(({ covers }) => paths.some(covers)));
       const end = run(paths);
-      const command = { paths, end };
+      const command = { paths, end, interrupt };
       unqueued.add(command);
       try {
         return await end;
@@ -269,9 +269,11 @@ export function holdPhotoWrites(covers: (path: string) => boolean, given?: strin
       const isElsewhere = (path: string) => hold.follow?.(path) !== path || hold.named?.includes(path);
       if (given?.some(isElsewhere)) throw new Error(RENAMED);
     }
+    const commands = [...unqueued].filter(({ paths }) => paths.some(covers));
+    commands.forEach(({ interrupt }) => interrupt?.());
     await Promise.allSettled([
       ...[...pending].filter(([path]) => covers(path)).map(([, write]) => write),
-      ...[...unqueued].filter(({ paths }) => paths.some(covers)).map(({ end }) => end),
+      ...commands.map(({ end }) => end),
     ]);
   };
   const released = new Promise<void>((resolve) => (announce = resolve));

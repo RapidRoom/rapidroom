@@ -283,6 +283,10 @@
     },
     "albumIcons": {
       "portfolio": "Portfölj"
+    },
+    "merge": {
+      "allBrackets": "Sammanfoga alla exponeringsserier till HDR…",
+      "hdrLastSettings": "Sammanfoga till HDR med senaste inställningarna"
     }
   },
   "denoiseQueue": {
@@ -774,7 +778,8 @@
       "modelDownloadOnce": "{{size}}, laddas ner en gång",
       "kinds": {
         "searchIndex": "Sökindex",
-        "aiTagging": "AI-taggning"
+        "aiTagging": "AI-taggning",
+        "hdrMerge": "HDR-sammanfogning"
       }
     },
     "sort": {
@@ -915,7 +920,8 @@
       "mergeUnsaved": "Det sammanfogade fotot är inte sparat än. Det går förlorat om du stänger nu. Stänga ändå?",
       "merging": "En sammanfogning pågår fortfarande. Resultatet går förlorat om du stänger nu. Stänga ändå?",
       "title": "Filer är inte klara än",
-      "transferring": "Filer kopieras eller flyttas fortfarande. Det som inte är klart kommer att saknas på målplatsen om du stänger nu. Stänga ändå?"
+      "transferring": "Filer kopieras eller flyttas fortfarande. Det som inte är klart kommer att saknas på målplatsen om du stänger nu. Stänga ändå?",
+      "mergingBrackets": "Exponeringsserier sammanfogas fortfarande till HDR. De som inte är klara kommer att saknas om du stänger nu. Stänga ändå?"
     },
     "unsavedClose": {
       "closeAnyway": "Stäng ändå (osparade redigeringar går förlorade)",
@@ -1205,6 +1211,30 @@
       "deghostHigh": "Hög",
       "showGhosts": "Visa spökområden",
       "showGhostsHint": "Rött markerar var rörliga motiv hämtas från färre foton."
+    },
+    "hdrBrackets": {
+      "title": "Sammanfoga alla exponeringsserier till HDR",
+      "searching": "Söker efter exponeringsserier…",
+      "found": "Hittade exponeringsserier: {{number}}",
+      "unread": "Utan datum eller exponeringsdata: {{number}}",
+      "explanation": "En exponeringsserie är flera foton av samma motiv, tagna direkt efter varandra med olika exponering.",
+      "tooMany": "Högst {{number}} foton kan sammanfogas",
+      "alreadyMerged": "Redan sammanfogad: {{name}}",
+      "alreadyMergedStack": "Redan sammanfogad",
+      "chooseFolder": "Välj en mapp för de sammanfogade fotona",
+      "photoGone": "Ett foto i den här exponeringsserien har tagits bort.",
+      "stopAll": "Stoppa alla",
+      "merged": "Sammanfogade HDR-foton: {{number}}",
+      "failed": "Inte sammanfogade:",
+      "diskFull": "Disken är full. Exponeringsserier som inte sammanfogades: {{number}}",
+      "doubts": {
+        "missingPhoto": "Ett foto kan saknas",
+        "twoPhotos": "Bara två foton",
+        "unevenSteps": "Ojämna exponeringssteg",
+        "smallRange": "Små skillnader i exponering",
+        "slow": "Långa pauser mellan fotona",
+        "autoExposure": "Skillnaden kan komma från den automatiska exponeringen"
+      }
     }
   },
   "permanentDelete": {

@@ -273,6 +273,10 @@
     },
     "colors": {
       "none": "Không"
+    },
+    "merge": {
+      "allBrackets": "Ghép tất cả chuỗi bù trừ sáng thành HDR…",
+      "hdrLastSettings": "Ghép HDR với thiết lập gần nhất"
     }
   },
   "denoiseQueue": {
@@ -752,7 +756,8 @@
       "modelDownloadOnce": "{{size}}, chỉ tải xuống một lần",
       "kinds": {
         "searchIndex": "Chỉ mục tìm kiếm",
-        "aiTagging": "Gắn thẻ bằng AI"
+        "aiTagging": "Gắn thẻ bằng AI",
+        "hdrMerge": "Ghép HDR"
       }
     },
     "sort": {
@@ -874,7 +879,8 @@
       "mergeUnsaved": "Ảnh đã ghép chưa được lưu. Nếu bạn đóng bây giờ, ảnh sẽ bị mất. Vẫn đóng?",
       "merging": "Vẫn đang ghép ảnh. Nếu bạn đóng bây giờ, kết quả sẽ bị mất. Vẫn đóng?",
       "title": "Tệp chưa hoàn tất",
-      "transferring": "Vẫn đang sao chép hoặc di chuyển tệp. Nếu bạn đóng bây giờ, những gì chưa hoàn tất sẽ bị thiếu ở nơi đích. Vẫn đóng?"
+      "transferring": "Vẫn đang sao chép hoặc di chuyển tệp. Nếu bạn đóng bây giờ, những gì chưa hoàn tất sẽ bị thiếu ở nơi đích. Vẫn đóng?",
+      "mergingBrackets": "Các chuỗi bù trừ sáng vẫn đang được ghép thành HDR. Những chuỗi chưa xong sẽ bị thiếu nếu bạn đóng bây giờ. Vẫn đóng?"
     },
     "unsavedClose": {
       "closeAnyway": "Vẫn đóng (các chỉnh sửa chưa lưu sẽ mất)",
@@ -1164,6 +1170,30 @@
       "deghostHigh": "Cao",
       "showGhosts": "Hiện vùng bóng ma",
       "showGhostsHint": "Màu đỏ đánh dấu nơi vật chuyển động được lấy từ ít ảnh hơn."
+    },
+    "hdrBrackets": {
+      "title": "Ghép tất cả chuỗi bù trừ sáng thành HDR",
+      "searching": "Đang tìm chuỗi bù trừ sáng…",
+      "found": "Số chuỗi bù trừ sáng tìm thấy: {{number}}",
+      "unread": "Không có ngày chụp hoặc dữ liệu phơi sáng: {{number}}",
+      "explanation": "Chuỗi bù trừ sáng là loạt ảnh của cùng một cảnh, chụp liền nhau với các mức phơi sáng khác nhau.",
+      "tooMany": "Chỉ ghép được tối đa {{number}} ảnh",
+      "alreadyMerged": "Đã ghép: {{name}}",
+      "alreadyMergedStack": "Đã ghép",
+      "chooseFolder": "Chọn thư mục cho ảnh đã ghép",
+      "photoGone": "Một ảnh của chuỗi này đã bị xóa.",
+      "stopAll": "Dừng tất cả",
+      "merged": "Số ảnh HDR đã ghép: {{number}}",
+      "failed": "Chưa ghép:",
+      "diskFull": "Ổ đĩa đã đầy. Số chuỗi chưa ghép: {{number}}",
+      "doubts": {
+        "missingPhoto": "Có thể thiếu một ảnh",
+        "twoPhotos": "Chỉ có hai ảnh",
+        "unevenSteps": "Các bước phơi sáng không đều",
+        "smallRange": "Chênh lệch phơi sáng nhỏ",
+        "slow": "Khoảng nghỉ dài giữa các ảnh",
+        "autoExposure": "Sự khác biệt có thể do phơi sáng tự động"
+      }
     }
   },
   "permanentDelete": {

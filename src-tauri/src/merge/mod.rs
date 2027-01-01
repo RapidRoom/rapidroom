@@ -12,6 +12,7 @@ pub mod matching;
 pub mod noise;
 pub mod output;
 pub mod panorama;
+pub mod rapidroom_background;
 pub mod rapidroom_lens;
 pub mod raster;
 pub mod source;
@@ -148,6 +149,7 @@ pub async fn start_merge(
             progress: &progress,
             cancelled: &cancelled,
         };
+        let _turn = rapidroom_background::wait_for_turn(&context)?;
         let start = std::time::Instant::now();
         let mut session = build_session(kind, &paths, &context)?;
         context.report("Creating preview...");
@@ -212,6 +214,7 @@ pub async fn save_merge(
             progress: &progress,
             cancelled: &cancelled,
         };
+        let _turn = rapidroom_background::wait_for_turn(&context)?;
         let start = std::time::Instant::now();
         let result = render_and_save_merge(
             &slot,
@@ -267,3 +270,7 @@ pub async fn save_collage(base64_data: String, first_path_str: String) -> Result
 #[cfg(test)]
 #[path = "rapidroom_merge_save_merge_tests.rs"]
 mod save_merge_tests;
+
+#[cfg(test)]
+#[path = "rapidroom_frame_order_tests.rs"]
+mod frame_order_tests;
