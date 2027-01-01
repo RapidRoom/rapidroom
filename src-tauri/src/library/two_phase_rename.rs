@@ -44,12 +44,12 @@ impl Renamer for DiskRenamer {
 }
 
 #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
-fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
+fn rename_noreplace(from_path: &Path, to_path: &Path) -> io::Result<()> {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
 
-    let from = CString::new(from.as_os_str().as_bytes())?;
-    let to = CString::new(to.as_os_str().as_bytes())?;
+    let from = CString::new(from_path.as_os_str().as_bytes())?;
+    let to = CString::new(to_path.as_os_str().as_bytes())?;
     // Both paths are live, NUL-terminated strings. The flags make a collision
     // an error even if the destination appears immediately before the syscall.
     #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -66,9 +66,31 @@ fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
     #[cfg(target_vendor = "apple")]
     let result = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) };
     if result == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
+        return Ok(());
+    }
+    let error = io::Error::last_os_error();
+    if can_not_refuse(&error) {
+        return rename_when_free(from_path, to_path);
+    }
+    Err(error)
+}
+
+/// NFS, sshfs and a few other drives have no rename that refuses an occupied name.
+#[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+fn can_not_refuse(error: &io::Error) -> bool {
+    matches!(
+        error.raw_os_error(),
+        Some(libc::EINVAL | libc::ENOSYS | libc::ENOTSUP)
+    )
+}
+
+/// The next best there: looks first. Another program could only get in between the two calls.
+#[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+fn rename_when_free(from: &Path, to: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(to) {
+        Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => fs::rename(from, to),
+        Err(error) => Err(error),
     }
 }
 
@@ -1402,6 +1424,28 @@ mod tests {
         assert!(DiskRenamer.rename(&a, &b).is_err());
         assert_eq!(fs::read_to_string(a).unwrap(), "a.jpg");
         assert_eq!(fs::read_to_string(b).unwrap(), "b.jpg");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_drive_without_a_refusing_rename_still_never_overwrites() {
+        // What NFS and sshfs answer to RENAME_NOREPLACE.
+        assert!(can_not_refuse(&io::Error::from_raw_os_error(libc::EINVAL)));
+        assert!(!can_not_refuse(&io::Error::from_raw_os_error(libc::EEXIST)));
+
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.jpg");
+        let b = write(dir.path(), "b.jpg");
+        let error = rename_when_free(&a, &b).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        rename_when_free(&a, &dir.path().join("c.jpg")).unwrap();
+        assert_eq!(
+            listing(dir.path()),
+            vec![
+                ("b.jpg".into(), "b.jpg".into()),
+                ("c.jpg".into(), "a.jpg".into())
+            ]
+        );
     }
 
     #[test]

@@ -1,0 +1,13 @@
+{
+  "id": "1245-rename-nfs",
+  "title": "Renaming photos works on NFS and sshfs",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Batch rename, and its undo, stopped with \"Invalid argument\" on NFS shares, sshfs and other drives that have no rename which refuses an occupied name. There the app now looks whether the name is free and then renames. Not tried on a real NFS share."
+}
