@@ -90,34 +90,26 @@ pub(crate) fn restore_colour(
     let mut model_low = vec![0.0; plane];
     let mut source_low = vec![0.0; plane];
     let mut scratch = vec![0.0; plane];
-    let lights = lights(reference, width, height);
+    let lights = lights(result, reference, width, height);
     let mut in_place = vec![0.0; plane];
-    let mut rest = vec![0.0; plane];
     for channel in 0..3 {
         check()?;
         let range = channel * plane..(channel + 1) * plane;
-        low_frequency(
-            &mut model_low,
-            &result[range.clone()],
-            &mut scratch,
-            width,
-            height,
-            &check,
-        )?;
-        let source = &reference[range.clone()];
+        let (model, source) = (&result[range.clone()], &reference[range.clone()]);
+        model_low.copy_from_slice(model);
+        low_frequency(&mut model_low, &mut scratch, width, height, &check)?;
         in_place.par_iter_mut().enumerate().for_each(|(i, out)| {
             *out = if lights[i] > 0.0 {
-                let light = similar_mean(source, width, height, i % width, i / width);
-                lights[i] * (light - result[range.start + i])
+                lights[i] * (similar_mean(source, model, width, height, i) - model[i])
             } else {
                 0.0
             };
         });
         check()?;
-        for ((rest, original), in_place) in rest.iter_mut().zip(source).zip(&in_place) {
+        for ((rest, original), in_place) in source_low.iter_mut().zip(source).zip(&in_place) {
             *rest = original - in_place;
         }
-        low_frequency(&mut source_low, &rest, &mut scratch, width, height, &check)?;
+        low_frequency(&mut source_low, &mut scratch, width, height, &check)?;
         for (((pixel, original), model), in_place) in result[range]
             .iter_mut()
             .zip(&source_low)
@@ -132,8 +124,11 @@ pub(crate) fn restore_colour(
 
 /// How far around a light the model smears it, and the reach of `similar_mean`.
 const REACH: usize = 2;
-/// Neighbours closer than this in value are averaged: a lamp loses its noise, not its edge.
-const SIMILAR: f32 = 0.25;
+/// Neighbours this close in the model's result are averaged. It has no noise: a noisy pixel of a
+/// bright sky finds the sky, not the other noisy pixels, and is not taken for a lamp.
+const SIMILAR: f32 = 0.1;
+/// The model ends at 1. Neighbours further away than this in the reference belong to another light.
+const SAME_LIGHT: f32 = 0.6;
 /// Below black, only values under this are colour. The rest is noise and is left to the low
 /// frequencies, which keep deep shadows right (#660).
 const BELOW_BLACK: f32 = -0.04;
@@ -144,14 +139,13 @@ fn around(at: usize, length: usize) -> std::ops::Range<usize> {
     at.saturating_sub(REACH)..(at + REACH + 1).min(length)
 }
 
-fn similar_mean(source: &[f32], width: usize, height: usize, x: usize, y: usize) -> f32 {
-    let here = source[y * width + x];
-    let (mut sum, mut count) = (here, 1.0);
-    for row in around(y, height) {
-        for xx in around(x, width) {
-            let value = source[row * width + xx];
-            if (value - here).abs() < SIMILAR && (row, xx) != (y, x) {
-                sum += value;
+/// The mean of the reference over the neighbours that look like pixel `i`.
+fn similar_mean(source: &[f32], model: &[f32], width: usize, height: usize, i: usize) -> f32 {
+    let (mut sum, mut count) = (0.0, 0.0);
+    for row in around(i / width, height) {
+        for j in around(i % width, width).map(|x| row * width + x) {
+            if (model[j] - model[i]).abs() < SIMILAR && (source[j] - source[i]).abs() < SAME_LIGHT {
+                sum += source[j];
                 count += 1.0;
             }
         }
@@ -160,18 +154,18 @@ fn similar_mean(source: &[f32], width: usize, height: usize, x: usize, y: usize)
 }
 
 /// 1 in lights outside the model's range and `REACH` pixels around them, 0 elsewhere.
-fn lights(reference: &[f32], width: usize, height: usize) -> Vec<f32> {
+fn lights(result: &[f32], reference: &[f32], width: usize, height: usize) -> Vec<f32> {
     let plane = width * height;
     let inner: Vec<f32> = (0..plane)
         .into_par_iter()
         .map(|i| {
             let mut outside = 0.0f32;
-            for source in reference.chunks_exact(plane) {
-                // The mean is less than `SIMILAR` away from the pixel, so most need none.
-                if source[i] < BELOW_BLACK + SIMILAR || source[i] > 1.0 - SIMILAR {
-                    let mean = similar_mean(source, width, height, i % width, i / width);
-                    outside = outside.max(mean - 1.0).max(BELOW_BLACK - mean);
-                }
+            for (source, model) in reference
+                .chunks_exact(plane)
+                .zip(result.chunks_exact(plane))
+            {
+                let mean = similar_mean(source, model, width, height, i);
+                outside = outside.max(mean - 1.0).max(BELOW_BLACK - mean);
             }
             (outside / FULL_LIGHT).min(1.0)
         })
@@ -186,16 +180,15 @@ fn lights(reference: &[f32], width: usize, height: usize) -> Vec<f32> {
         .collect()
 }
 
+/// Leaves only the low frequencies of `dst`.
 fn low_frequency(
     dst: &mut [f32],
-    input: &[f32],
     scratch: &mut [f32],
     width: usize,
     height: usize,
     check: &impl Fn() -> Result<(), String>,
 ) -> Result<(), String> {
     const B3: [f32; 5] = [1.0 / 16.0, 4.0 / 16.0, 6.0 / 16.0, 4.0 / 16.0, 1.0 / 16.0];
-    dst.copy_from_slice(input);
     for level in 0..5 {
         let dilation = 1isize << level;
         for y in 0..height {
