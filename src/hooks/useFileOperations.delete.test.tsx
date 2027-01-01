@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { toast } from 'react-toastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listWork } from '../test/listWork';
 import { invoke, mockCommand, resetTauriMock } from '../test/tauriMock';
 import { Invokes } from '../types/invokes';
 import type { ImageFile } from '../types/library';
@@ -427,4 +428,16 @@ it('undo of a flag waits for a move that is running', async () => {
   finish({ moved: { [path]: '/nas/b/c.ARW' }, error: null });
   await Promise.all([move, undone]);
   expect(writes).toEqual([]);
+});
+
+it('goes to the next photo after a large delete without a search for each photo', async () => {
+  const count = 2000;
+  const paths = Array.from({ length: count }, (_, i) => `/photos/DSC${i}.ARW`);
+  const images = [...paths, '/photos/next.ARW'].map((path) => ({ path }) as ImageFile);
+  useLibraryStore.setState({ imageList: images, libraryActivePath: paths[0], multiSelectedPaths: paths });
+  mockCommand('delete_files_from_disk', () => trashRefused({ trashed: count, notTrashed: [], unfinishedRequests: [] }));
+  const getFileOps = mountFileOps(vi.fn(), images);
+  const work = await listWork(() => act(async () => getFileOps().executeDelete(paths)));
+  expect(work).toBeLessThan(count * 150);
+  expect(useLibraryStore.getState().libraryActivePath).toBe('/photos/next.ARW');
 });

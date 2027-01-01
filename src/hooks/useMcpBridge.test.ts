@@ -414,6 +414,36 @@ describe('MCP editor bridge review', () => {
     expect(synced()).toHaveLength(first + 1);
   });
 
+  it('sends one slider step at a time, and then only the newest', async () => {
+    useEditorStore.setState({ selectedImage: image });
+    await mount();
+    const answers: Array<() => void> = [];
+    mockCommand('sync_editor_state', () => new Promise<void>((resolve) => void answers.push(resolve)));
+    const sent = () =>
+      invoke.mock.calls
+        .filter(([name]) => name === 'sync_editor_state')
+        .map(([, args]) => (args as { adjustments: { exposure: number } }).adjustments.exposure);
+    const before = sent().length;
+    const step = (exposure: number) =>
+      act(async () => useEditorStore.setState({ adjustments: { ...INITIAL_ADJUSTMENTS, exposure } }));
+
+    for (const exposure of [1, 2, 3, 4]) await step(exposure);
+    expect(sent().slice(before)).toEqual([1]);
+    await act(async () => answers[0]());
+    expect(sent().slice(before)).toEqual([1, 4]);
+
+    // Never the edits of the next photo under this one's name.
+    await step(5);
+    await act(async () =>
+      useEditorStore.setState({
+        selectedImage: { ...image, path: '/photos/b.raw', isReady: false },
+        adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 6 },
+      }),
+    );
+    await act(async () => answers[1]());
+    expect(sent().slice(before)).toEqual([1, 4]);
+  });
+
   it('stays idle in a build without MCP', async () => {
     mockCommand('mcp_control_status', () => ({ available: false, enabled: false, port: 0 }));
     await mount();
@@ -1226,17 +1256,14 @@ describe('adopt AI version without deleting the original RAW', () => {
   });
   it('rechecks original changes racing revision validation before writing an AI recipe', async () => {
     const { requestDeletePaths } = await adoptionHarness();
-    let editing = false;
+    let calls = 0;
     mockCommand('sync_editor_state', (args) => {
-      if (args?.path === path && !editing) {
-        editing = true; // the edit is mirrored too, without a further edit
-        useEditorStore.setState({ adjustments: { ...base, shadows: 16 } });
-        editing = false;
-      }
+      // The first call mirrors the opened original, the second asks for its revision; the edit itself is mirrored too.
+      if (args?.path === path && ++calls === 2) useEditorStore.setState({ adjustments: { ...base, shadows: 16 } });
       return { imagePath: args?.path, editRevision: 'base-revision' };
     });
     await adopt();
-    expect(responses[0].error).toContain('Original changed');
+    expect(responses[0].error).toContain('Original changed during adoption preflight');
     expect(useEditorStore.getState().adjustments).toMatchObject({ exposure: 0.25, shadows: 16 });
     expect(requestDeletePaths).not.toHaveBeenCalled();
   });

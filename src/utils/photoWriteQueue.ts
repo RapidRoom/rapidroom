@@ -53,7 +53,7 @@ interface Hold {
   released: Promise<void>;
   follow?: (path: string) => string | null;
   /** The names that it gave to photos. */
-  named?: string[];
+  named?: Set<string>;
 }
 export const RENAMED = 'These photos were just renamed or moved. Check the selection and try again';
 let paused: BufferedWrite[] | null = null;
@@ -92,12 +92,14 @@ const holdBack = (held: BufferedWrite[], write: Omit<BufferedWrite, 'resolve' | 
   return (item.done = new Promise((resolve, reject) => Object.assign(item, { resolve, reject })));
 };
 /** What has to wait for a hold: writes of its photos, and those that come after one that waits there. */
-const holdFor = (paths: string[], turn = Infinity, released?: Hold) =>
-  [...holds].find(
+const holdFor = (paths: string[], turn = Infinity, released?: Hold) => {
+  const own = new Set(paths);
+  return [...holds].find(
     ({ covers, earlier, writes }) =>
       (paths.some(covers) && !(released && earlier.includes(released))) ||
-      writes.some((other) => other.turn! < turn && other.paths.some((path) => paths.includes(path))),
+      writes.some((other) => other.turn! < turn && other.paths.some((path) => own.has(path))),
   )?.writes;
+};
 const heldFor = (paths: string[]) => paused ?? holdFor(paths);
 
 const track = (writes: typeof pending, path: string, end: Promise<unknown>) => {
@@ -178,7 +180,7 @@ async function waitForPhotoWrite(path: string): Promise<void> {
 /** For a photo that a rename, move or delete holds: tells, once that is over, whether another photo got its name. */
 export const heldName = (path: string) => {
   const hold = [...holds].find(({ covers }) => covers(path));
-  return hold && (() => !!hold.named?.includes(path));
+  return hold && (() => !!hold.named?.has(path));
 };
 
 /** Resolves once no rename, move or delete of the photo is running, without waiting for its writes. */
@@ -252,8 +254,8 @@ export const commandLine = () => {
   const waiting = new Set<{ names: () => string[]; ready: Promise<unknown> }>();
   return async <T>(paths: string[], run: (photos: ReturnType<typeof followPhotos>) => Promise<T>): Promise<T> => {
     const photos = followPhotos(paths);
-    const asked = new Set(paths);
-    const earlier = [...waiting].filter(({ names }) => names().some((path) => asked.has(path)));
+    const own = new Set(paths);
+    const earlier = [...waiting].filter(({ names }) => names().some((path) => own.has(path)));
     const ready = Promise.all(earlier.map((other) => other.ready)).then(photos.settledNames);
     const entry = { names: photos.names, ready };
     waiting.add(entry);
@@ -312,7 +314,7 @@ export function holdPhotoWrites(covers: (path: string) => boolean, given?: strin
     for (const hold of earlier) {
       await hold.released;
       // Also one that it deleted: a rename or move can have given the name to another photo by now.
-      const isElsewhere = (path: string) => hold.follow?.(path) !== path || hold.named?.includes(path);
+      const isElsewhere = (path: string) => hold.follow?.(path) !== path || hold.named?.has(path);
       if (given?.some(isElsewhere)) throw new Error(RENAMED);
     }
     await Promise.allSettled([
@@ -327,7 +329,7 @@ export function holdPhotoWrites(covers: (path: string) => boolean, given?: strin
   for (const read of reads) if (covers(read.path)) read.isOutdated = true;
   const giveNames = (follow: Follow, named?: string[]) => {
     hold.follow = follow;
-    hold.named = named;
+    hold.named = named && new Set(named);
     for (const photo of followed) photo.path = photo.path && follow(photo.path);
     for (const intent of intents) {
       const path = follow(intent.path);

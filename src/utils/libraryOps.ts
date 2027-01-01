@@ -912,7 +912,9 @@ export const sendBack = async (photos: Array<[original: string, current: string]
   photos.forEach(([original, path]) => {
     if (merged[original]) return;
     const folder = parentFolder(original);
-    byFolder.set(folder, [...(byFolder.get(folder) ?? []), path]);
+    const group = byFolder.get(folder);
+    if (group) group.push(path);
+    else byFolder.set(folder, [path]);
   });
   const back = new Set<string>();
   for (const [folder, group] of byFolder)
@@ -1024,7 +1026,11 @@ interface FlagWrite {
 
 const flagWrites = (changes: Array<{ path: string; flag: ImageFlag | null }>): FlagWrite[] => {
   const groups = new Map<ImageFlag | null, string[]>();
-  changes.forEach(({ path, flag }) => groups.set(flag, [...(groups.get(flag) ?? []), path]));
+  changes.forEach(({ path, flag }) => {
+    const same = groups.get(flag);
+    if (same) same.push(path);
+    else groups.set(flag, [path]);
+  });
   return [...groups].map(([flag, paths]) => ({ flag, paths }));
 };
 

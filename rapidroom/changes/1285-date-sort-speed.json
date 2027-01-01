@@ -1,0 +1,12 @@
+{
+  "id": "date-sort-speed",
+  "title": "Sorting by capture date is about eight times faster",
+  "category": "performance",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Each capture time is worked out once per sort instead of in every comparison: 0.14 s instead of 1.2 s for 50,000 photos. The order stays the same."
+}
