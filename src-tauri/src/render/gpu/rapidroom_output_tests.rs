@@ -480,6 +480,7 @@ fn a_camera_profile_looks_the_same_on_the_gpu_and_the_cpu() {
 #[test]
 #[ignore = "requires a GPU adapter"]
 fn strong_colors_moves_only_strong_colours_and_keeps_their_hue() {
+    use crate::render::color_space::{srgb_decode, srgb_encode, srgb_to_working};
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
     let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
@@ -513,17 +514,18 @@ fn strong_colors_moves_only_strong_colours_and_keeps_their_hue() {
         [240, 130, 20],
     ];
     const RAMP: u32 = 128;
-    // Below the colours a ramp from grey to a full red of the same brightness.
-    let image = image::RgbImage::from_fn(RAMP, 32, |x, y| {
-        if y < 16 {
-            image::Rgb(COLOURS[(x as usize * COLOURS.len()) / RAMP as usize])
+    // Below the colours a ramp from grey to a full red.
+    let image = image::Rgb32FImage::from_fn(RAMP, 32, |x, y| {
+        let srgb = if y < 16 {
+            COLOURS[(x as usize * COLOURS.len()) / RAMP as usize].map(f32::from)
         } else {
             let t = x as f32 / (RAMP - 1) as f32;
-            let mix = |to: f32| (127.0 + (to - 127.0) * t).round() as u8;
-            image::Rgb([mix(240.0), mix(20.0), mix(20.0)])
-        }
+            [240.0, 20.0, 20.0].map(|full| 127.0 + (full - 127.0) * t)
+        };
+        let linear = srgb_to_working() * glam::Vec3::from(srgb.map(|c| srgb_decode(c / 255.0)));
+        image::Rgb(linear.to_array().map(srgb_encode))
     });
-    let image = DynamicImage::ImageRgb8(image);
+    let image = DynamicImage::ImageRgb32F(image);
     let render = |photo: i32, masked: Option<(i32, u8)>| {
         let mut json = serde_json::json!({ "strongColors": photo });
         if let Some((amount, _)) = masked {
@@ -567,13 +569,7 @@ fn strong_colors_moves_only_strong_colours_and_keeps_their_hue() {
         .to_rgb32f()
     };
     let lch = |image: &image::Rgb32FImage, x: u32, y: u32| {
-        let linear = image.get_pixel(x, y).0.map(|c| {
-            if c <= 0.04045 {
-                c / 12.92
-            } else {
-                ((c + 0.055) / 1.055).powf(2.4)
-            }
-        });
+        let linear = image.get_pixel(x, y).0.map(srgb_decode);
         let root = |r: f32, g: f32, b: f32| (r * linear[0] + g * linear[1] + b * linear[2]).cbrt();
         let long = root(0.412_221_5, 0.536_332_5, 0.051_446);
         let middle = root(0.211_903_5, 0.680_699_5, 0.107_397);
