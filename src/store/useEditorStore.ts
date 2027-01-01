@@ -260,6 +260,10 @@ onPhotosRenamed((follow) => {
     const to = follow(from);
     if (to !== null && (to !== from || !storedHistories.has(to))) storedHistories.set(to, history);
   }
+  // A photo that was closed in the Library puts its steps away only when the next one opens. One that is open
+  // has done so by now: it opened under its new name.
+  const to = historyPath && follow(historyPath);
+  if (to === null || useEditorStore.getState().selectedImage?.path !== historyPath) historyPath = to;
 });
 const loadingSteps = new Set<string>();
 let historyPath: string | null = null;
