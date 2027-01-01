@@ -1,0 +1,13 @@
+{
+  "id": "estimate-start-values",
+  "title": "The estimated export size counts the start values of raws cropped in the camera",
+  "category": "fix",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "For a raw with an in-camera crop, without edits and not open, the estimate was made without Match Camera and the other start values, so the size could be a little off. The export itself was right. The same order in the denoise queue, in a part that only tests use, is corrected too."
+}
