@@ -1,0 +1,14 @@
+{
+  "id": "true-reds",
+  "title": "Glowing reds stay red instead of turning pink",
+  "category": "fix",
+  "landed": "2026-12-31",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "highlight": "Red lanterns, red umbrellas and neon keep their red. New raws only; edited photos stay as they are.",
+  "notes": "Colours too strong for the screen or the export are paled so that they fit. For raws without edits and for new Lightroom imports this now starts at 97 % of the way to the edge instead of 80 %, so a glowing red gets much less blue. The photo stores this as colorFitVersion; edits without it look exactly as before, and copying settings or applying a preset never changes it. A reset gives an older photo the new way. Orange turns slightly towards yellow, and grass and leaves in sunlight get very slightly stronger. A photo first opened in 2.11 is shown the old way if it is opened in 2.10 again, and the assistant of 2.10 refuses to set the whole edit of such a photo. The first fitting when the raw is opened is unchanged, so very strong reds of imported edits are still slightly too pink."
+}

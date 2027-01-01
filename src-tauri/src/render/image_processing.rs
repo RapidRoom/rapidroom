@@ -371,7 +371,10 @@ pub fn working_display_image_to_srgb8(image: &DynamicImage) -> RgbImage {
 }
 
 pub fn apply_working_display_to_srgb(image: &mut DynamicImage, compress_gamut: bool) {
-    let output = OutputTransform::srgb(compress_gamut);
+    apply_output_transform(image, &OutputTransform::srgb(compress_gamut));
+}
+
+pub fn apply_output_transform(image: &mut DynamicImage, output: &OutputTransform) {
     rgb32f_mut(image).par_chunks_mut(3).for_each(|pixel| {
         pixel.copy_from_slice(&output.apply_srgb_encoded([pixel[0], pixel[1], pixel[2]]));
     });

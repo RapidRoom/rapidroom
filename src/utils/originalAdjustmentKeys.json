@@ -3,6 +3,7 @@
     "baselineExposure",
     "cameraExposureCompensation",
     "cameraLensCorrectionVersion",
+    "colorFitVersion",
     "lensDistortionParams",
     "cameraMatch",
     "cameraMatchAmount",

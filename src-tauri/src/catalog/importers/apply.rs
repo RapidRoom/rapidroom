@@ -19,7 +19,7 @@ use crate::metadata::sidecar::{
     self, Gps, ImageFlag, ImageMetadata, Location, get_primary_sidecar_path,
     update_sidecar_recorded,
 };
-use crate::render::adjustment_utils::is_default_adjustments;
+use crate::render::rapidroom_color_fit::{has_only_defaults, mark_imported};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -377,12 +377,9 @@ fn wants_develop(
             Some(applied) => applied == adjustments_hash(&metadata.adjustments),
             None => {
                 metadata.adjustments.is_null()
-                    || is_default_adjustments(&metadata.adjustments, source)
+                    || has_only_defaults(&metadata.adjustments, source)
                     || is_old_file
-                        && is_default_adjustments(
-                            &without_old_lens_scale(&metadata.adjustments),
-                            source,
-                        )
+                        && has_only_defaults(&without_old_lens_scale(&metadata.adjustments), source)
             }
         }
 }
@@ -547,7 +544,7 @@ fn sync_photo(
         if let Some(text) = develop
             && wants_develop(&work.values, base, metadata, source, is_old_file)
         {
-            let before = is_old_file.then(|| metadata.adjustments.clone());
+            let before = metadata.adjustments.clone();
             if is_old_file {
                 metadata.adjustments = without_old_lens_scale(&metadata.adjustments);
             }
@@ -555,10 +552,15 @@ fn sync_photo(
                 Some(catalog) => catalog.apply(&work.image.key, source, metadata),
                 None => apply_develop(text, work.image, source, metadata),
             };
-            // Nothing was imported, so the old edit keeps its framing.
-            if let Some(before) = before
-                && !developed
-            {
+            if developed {
+                let start = if is_old_file {
+                    without_old_lens_scale(&before)
+                } else {
+                    before
+                };
+                mark_imported(&start, &mut metadata.adjustments, source);
+            } else {
+                // Nothing was imported, so the old edit keeps its framing.
                 metadata.adjustments = before;
             }
         }

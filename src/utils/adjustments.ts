@@ -450,6 +450,8 @@ export interface Adjustments {
   fogTint: number;
   lensCorrectionMode: 'auto' | 'manual';
   cameraLensCorrectionVersion?: 0 | 1 | 2 | 3;
+  /** How too strong colours are made to fit: absent in edits up to 2.10. Belongs to the photo, never copied. */
+  colorFitVersion?: 0 | 1;
   lensDistortionAmount: number;
   lensVignetteAmount: number;
   lensTcaAmount: number;

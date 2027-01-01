@@ -10,9 +10,8 @@ use crate::library::thumbnails::{render_unedited, try_load_embedded_raw_preview}
 use crate::masks::face::FittedFace;
 use crate::metadata::exif_processing::try_get_exif_creation_date;
 use crate::render::adjustment_utils::default_adjustments;
-use crate::render::image_processing::{
-    apply_working_display_to_srgb, downscale_f32_image_if_needed,
-};
+use crate::render::image_processing::{apply_output_transform, downscale_f32_image_if_needed};
+use crate::render::rapidroom_color_fit::srgb_output;
 use chrono::{DateTime, Utc};
 use image::{DynamicImage, GrayImage};
 use image_hasher::{HashAlg, Hasher, HasherConfig, ImageHash};
@@ -188,7 +187,7 @@ fn analysis_image(
         .map_err(|e| e.to_string())?;
     let adjustments = default_adjustments(&source_path);
     let mut image = render_unedited(fit(image), &source, &adjustments, settings, true);
-    apply_working_display_to_srgb(&mut image, true);
+    apply_output_transform(&mut image, &srgb_output(&adjustments, true));
     Ok(image)
 }
 

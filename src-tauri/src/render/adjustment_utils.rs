@@ -13,6 +13,7 @@ use crate::render::geometry::{
     IntoCowImage, apply_coarse_rotation, apply_crop, apply_flip, apply_rotation, crop_in_pixels,
 };
 use crate::render::options::RenderOptions;
+use crate::render::rapidroom_color_fit::{COLOR_FIT_KEY, COLOR_FIT_VERSION};
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
@@ -244,6 +245,7 @@ pub fn base_default_adjustments() -> Value {
 pub fn uncropped_default_adjustments(path: &std::path::Path) -> Value {
     let mut adjustments = base_default_adjustments();
     crate::adjustments::develop_defaults::apply_overlay(&mut adjustments, path);
+    crate::render::rapidroom_color_fit::mark_unedited(&mut adjustments, path);
     adjustments
 }
 
@@ -299,6 +301,7 @@ pub fn is_unedited(adjustments: &Value) -> bool {
                 && map.iter().all(|(key, value)| match key.as_str() {
                     BASELINE_EXPOSURE_KEY => true,
                     CAMERA_EXPOSURE_COMPENSATION_KEY => value.as_bool() == Some(true),
+                    COLOR_FIT_KEY => value.as_u64() == Some(COLOR_FIT_VERSION),
                     _ => false,
                 })
         }
@@ -363,8 +366,9 @@ pub fn is_default_adjustments(adjustments: &Value, path: &std::path::Path) -> bo
     });
 
     overlay_satisfied
+        && crate::render::rapidroom_color_fit::is_as_unedited(adjustments, path)
         && map.iter().all(|(key, value)| match key.as_str() {
-            BASELINE_EXPOSURE_KEY => true,
+            BASELINE_EXPOSURE_KEY | COLOR_FIT_KEY => true,
             "activeTools" => is_null_or_all_true(value),
             // The defaults as 2.9 saved them. Version 3 of the Auto lens correction only finds
             // more lenses.

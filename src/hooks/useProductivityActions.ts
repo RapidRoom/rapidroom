@@ -23,6 +23,7 @@ function denoiseExposurePolicies(paths: string[]) {
       cameraMatch: adjustments.cameraMatch,
       cameraMatchAmount: adjustments.cameraMatchAmount,
       toneMapper: adjustments.toneMapper,
+      colorFitVersion: adjustments.colorFitVersion ?? 0,
     },
   };
 }

@@ -32,6 +32,7 @@ use crate::render::gpu::output::{
 use crate::render::gpu::processor::RenderRequest;
 use crate::render::options::{RenderOptions, resolve_render_options_from_handle};
 use crate::render::preview::prepare_preview_source;
+use crate::render::rapidroom_color_fit::copy_color_fit;
 use crate::render::source::RenderSource;
 use crate::render::uniforms::{AllAdjustments, get_all_adjustments_from_json};
 
@@ -1108,6 +1109,7 @@ pub async fn generate_lut_previews(
             });
             copy_exposure_policy(&source_adjustments, &mut swatch_lut_json);
             copy_camera_match_amount(&source_adjustments, &mut swatch_lut_json);
+            copy_color_fit(&source_adjustments, &mut swatch_lut_json);
             let swatch_adjustments = get_all_adjustments_from_json(
                 &swatch_lut_json,
                 is_raw,

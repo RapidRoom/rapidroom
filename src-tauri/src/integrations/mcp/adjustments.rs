@@ -488,6 +488,10 @@ pub(super) fn adjustments_schema() -> Value {
         json!({ "type": "integer", "enum": [0, 1, 2, 3], "description": "Discrete lens-policy metadata. 0 or absent is Lensfun alone; 1 (edits from 2.6) also uses validated camera corrections; 2 (edits from 2.7 to 2.9) also uses the corrections stored in a DNG; 3 (new edits) also finds a lens whose name has its words in another order. Changing it on an existing edit changes its geometry. Not an amount control." }),
     );
     properties.insert(
+        "colorFitVersion".to_string(),
+        json!({ "type": "integer", "enum": [0, 1], "description": "How colours too strong for sRGB are made to fit. 0 or absent: edits up to 2.10, glowing reds turn pink. 1: photos first opened later, the hue stays. Belongs to the photo: keep it as it is. Not an amount control." }),
+    );
+    properties.insert(
         "lensBlurShape".to_string(),
         json!({ "type": "string", "enum": ["circle", "hexagon", "octagon", "ring"] }),
     );
@@ -929,6 +933,7 @@ fn adjustment_keys() -> Vec<String> {
             [
                 "baselineExposure",
                 "cameraLensCorrectionVersion",
+                "colorFitVersion",
                 "lensNoZoomOut",
                 "cameraExposureCompensation",
                 "aiDenoiseEnabled",
@@ -1071,6 +1076,11 @@ pub(super) fn validate_adjustments_with_baseline(
                         return Err(
                             "cameraLensCorrectionVersion must be the integer 0, 1, 2 or 3".into(),
                         );
+                    }
+                }
+                "colorFitVersion" => {
+                    if !matches!(value.as_u64(), Some(0..=1)) {
+                        return Err("colorFitVersion must be the integer 0 or 1".into());
                     }
                 }
                 "lensBlurShape" => {

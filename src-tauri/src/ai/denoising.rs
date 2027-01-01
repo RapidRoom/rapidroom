@@ -806,6 +806,7 @@ fn nind_raw_defaults(source_adjustments: &serde_json::Value) -> serde_json::Valu
         defaults[CAMERA_MATCH_KEY] = true.into();
         copy_camera_match_amount(source_adjustments, &mut defaults);
     }
+    crate::render::rapidroom_color_fit::copy_color_fit(source_adjustments, &mut defaults);
     defaults
 }
 
@@ -835,7 +836,10 @@ fn develop_source_look(
 ) -> DynamicImage {
     let mut image = crate::library::thumbnails::render_unedited(image, path, look, settings, true);
     // The TIFF and the dialog's PNGs carry no profile, so readers take them as sRGB.
-    crate::render::image_processing::apply_working_display_to_srgb(&mut image, true);
+    crate::render::image_processing::apply_output_transform(
+        &mut image,
+        &crate::render::rapidroom_color_fit::srgb_output(look, true),
+    );
     image
 }
 

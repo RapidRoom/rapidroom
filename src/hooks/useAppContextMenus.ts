@@ -148,7 +148,7 @@ import { exportVideoFrame } from '../store/videoExport';
 import { canCopyPicture, copyPicture } from '../utils/rapidroom/copyPicture';
 import { thumbnailFromFrame } from '../store/videoThumbnail';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
+import { createNeutralAdjustments, createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { hasCustomDefaults, openImageHasCustomDefaults } from '../utils/developDefaults';
 import { Invokes } from '../types/invokes';
 import { ImageFlag, AlbumItem, AlbumGroup, MAX_BURST_FRAMES } from '../types/library';
@@ -158,7 +158,6 @@ import { Status } from '../types/export';
 import { colorLabelMenu, flagMenu, ratingMenu } from '../utils/metadataMenus';
 import {
   AutoAdjustMode,
-  INITIAL_ADJUSTMENTS,
   normalizeLoadedAdjustments,
   type Adjustments,
   isLensCorrectionActive,
@@ -1216,10 +1215,22 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                     label: t('contextMenus.editor.resetToNeutral'),
                     icon: Eraser,
                     isDestructive: true,
-                    onClick: () => {
-                      const resetData = { ...structuredClone(INITIAL_ADJUSTMENTS), aiPatches: [] };
-                      void rememberAppliedStyleStack(selectedImage.path, null, resetData);
-                      setAdjustments(() => resetData, 'Reset adjustments');
+                    onClick: async () => {
+                      const before = useEditorStore.getState();
+                      if (before.selectedImage?.path !== selectedImage.path) return;
+                      try {
+                        const resetData = await createNeutralAdjustments(selectedImage.path);
+                        const current = useEditorStore.getState();
+                        if (
+                          current.selectedImage?.path !== selectedImage.path ||
+                          current.adjustments !== before.adjustments
+                        )
+                          return;
+                        void rememberAppliedStyleStack(selectedImage.path, null, resetData);
+                        setAdjustments(() => resetData, 'Reset adjustments');
+                      } catch (error) {
+                        toast.error(`Failed to reset adjustments: ${error}`);
+                      }
                     },
                   },
                 ]

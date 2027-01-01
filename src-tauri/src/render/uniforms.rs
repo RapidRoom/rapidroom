@@ -8,6 +8,7 @@ use crate::render::color_space::{
 };
 use crate::render::options::RenderOptions;
 use crate::render::rapidroom_camera_hue::hue_matrix;
+use crate::render::rapidroom_color_fit::compression_start;
 use crate::render::rapidroom_mask_light::{has_own_light, mask_light};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat3, Vec2, Vec3};
@@ -662,7 +663,7 @@ fn get_global_adjustments_from_json(
         ColorCalibrationSettings::default()
     };
 
-    let output = OutputTransform::new(output_space, is_raw);
+    let output = OutputTransform::fitted(output_space, compression_start(js_adjustments, is_raw));
     let rgb_to_lms = white_balance::rgb_to_lms();
 
     let (has_lut, lut_intensity, lut_is_scene_referred) = if is_visible("lut") {

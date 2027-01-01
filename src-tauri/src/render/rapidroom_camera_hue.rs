@@ -49,4 +49,4 @@ fn with_hue(shown: Vec3, reference: Vec3) -> Vec3 {
 
 #[cfg(test)]
 #[path = "rapidroom_camera_hue_tests.rs"]
-mod tests;
+pub(crate) mod tests;

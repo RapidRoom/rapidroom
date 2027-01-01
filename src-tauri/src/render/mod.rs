@@ -15,6 +15,7 @@ pub mod preview;
 pub mod preview_jpeg;
 pub mod preview_worker;
 pub mod rapidroom_camera_hue;
+pub mod rapidroom_color_fit;
 mod rapidroom_mask_light;
 pub mod source;
 pub mod text;

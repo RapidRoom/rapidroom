@@ -11,7 +11,7 @@ use crate::library::sidecars::{parse_virtual_path, run_batch_workers};
 use crate::masks::generation::MaskDefinition;
 use crate::metadata::sidecar::ImageMetadata;
 use crate::metadata::sidecar::is_image_edited;
-use crate::render::adjustment_utils::{BaseLook, base_look, is_default_adjustments};
+use crate::render::adjustment_utils::{BaseLook, base_look};
 use crate::render::cache_utils::ThumbnailSourceFingerprint;
 use crate::render::geometry::{
     Crop, apply_coarse_rotation, get_geometry_params_from_json, is_geometry_identity,
@@ -26,6 +26,7 @@ use crate::render::image_processing::{
 use crate::render::options::resolve_render_options;
 use crate::render::options::resolve_tonemapper_override;
 use crate::render::preview::cached_base_image;
+use crate::render::rapidroom_color_fit::has_only_defaults;
 use crate::render::source::{Frame, RenderSource, SourceTransform};
 use crate::render::uniforms::get_all_adjustments_from_json;
 use crate::video::engine::transparency::transparent_still;
@@ -95,7 +96,12 @@ pub fn thumbnail_render_key(settings: &AppSettings, is_raw: bool) -> String {
         render.baseline,
         settings.always_decode_raw_thumbnails,
         overrides
-    )
+    ) + if is_raw && settings.always_decode_raw_thumbnails.unwrap_or(false) {
+        // Unedited raws are drawn here instead of taken from the camera's preview.
+        "color fit 1"
+    } else {
+        ""
+    }
 }
 
 /// The recipe part of a thumbnail's cache key. An unedited raw's in-camera crop is left out: it
@@ -104,7 +110,7 @@ pub fn thumbnail_render_key(settings: &AppSettings, is_raw: bool) -> String {
 pub fn thumbnail_adjustments(metadata: Option<&ImageMetadata>, source_path: &Path) -> Vec<u8> {
     let adjustments = metadata.map(|metadata| &metadata.adjustments);
     match rapidroom_thumbnails::unedited_look(adjustments, source_path) {
-        Some(defaults) => rapidroom_thumbnails::look_key(defaults),
+        Some(defaults) => rapidroom_thumbnails::look_key(defaults, source_path),
         None => adjustments.map_or_else(Vec::new, |adjustments| {
             serde_json::to_vec(adjustments).unwrap_or_default()
         }),
@@ -285,7 +291,7 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
 
     let plain = adjustments.is_null()
         || (crate::adjustments::develop_defaults::only_matches_camera(&source_path)
-            && is_default_adjustments(adjustments, &source_path));
+            && has_only_defaults(adjustments, &source_path));
 
     if let Some(context) = gpu_context
         && has_recipe
@@ -578,7 +584,10 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
     if plain {
         owned_image = render_unedited(owned_image, &source_path_str, adjustments, settings, is_raw);
     }
-    crate::render::image_processing::apply_working_display_to_srgb(&mut owned_image, is_raw);
+    crate::render::image_processing::apply_output_transform(
+        &mut owned_image,
+        &crate::render::rapidroom_color_fit::srgb_output(adjustments, is_raw),
+    );
     let owned_image = checkered(owned_image, &source_path, thumbnail_size);
 
     let fallback_orientation_steps = adjustments["orientationSteps"].as_u64().unwrap_or(0) as u8;
