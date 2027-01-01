@@ -1435,12 +1435,31 @@ pub fn listed_dirs(
     .collect()
 }
 
+/// The same moves, so that each can be made after the other: when a name goes from one photo to the
+/// next, as in 1 -> 2 and 2 -> 3, all of them first go to a name that no file has.
+fn one_at_a_time(moves: &[(PathBuf, PathBuf)]) -> Vec<(PathBuf, PathBuf)> {
+    let old_names: HashSet<&PathBuf> = moves.iter().map(|(old, _)| old).collect();
+    if !moves
+        .iter()
+        .any(|(old, new)| old != new && old_names.contains(new))
+    {
+        return moves.to_vec();
+    }
+    let aside = |new: &Path| {
+        let name = new.file_name().unwrap_or_default().to_string_lossy();
+        new.with_file_name(format!("\u{1}{name}"))
+    };
+    let away = moves.iter().map(|(old, new)| (old.clone(), aside(new)));
+    let back = moves.iter().map(|(_, new)| (aside(new), new.clone()));
+    away.chain(back).collect()
+}
+
 pub fn apply_moves(
     conn: &Connection,
     seq: u64,
     moves: &[(std::path::PathBuf, std::path::PathBuf)],
 ) -> rusqlite::Result<()> {
-    for (old, new) in moves {
+    for (old, new) in &one_at_a_time(moves) {
         conn.prepare_cached("UPDATE OR REPLACE xmp_state SET path = ?2 WHERE path = ?1")?
             .execute(params![old.to_string_lossy(), new.to_string_lossy()])?;
         if let (Some((old_root, old_rel)), Some((new_root, new_rel))) =

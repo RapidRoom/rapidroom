@@ -1,0 +1,13 @@
+{
+  "id": "1239-cancelled-model-download",
+  "title": "A cancelled Denoise model download is no longer listed as failed",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Jobs shows \"Cancelled\" after Cancel during the download of the Best, Fast or Okeinla model, as it does for the other models."
+}

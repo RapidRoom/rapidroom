@@ -65,7 +65,7 @@ impl ExportRecords {
                     WatermarkSource::Image { path } => Some(file_stamp(Path::new(path))),
                     WatermarkSource::Text(_) => None,
                 });
-        let context = serde_json::json!({
+        let mut context = serde_json::json!({
             "version": self.app_version,
             "source": record_key(source_path),
             "decode": format!("{:?}", DecodeFingerprint::for_file(source_path, app_settings)),
@@ -81,6 +81,15 @@ impl ExportRecords {
                 .keep_metadata
                 .then(crate::catalog::export_keywords::private_keywords),
         });
+        // Only with a profile, so that records of exports without one stay valid.
+        if let Some(profile) = &export_settings.print_profile {
+            context["printProfile"] = serde_json::json!({
+                "path": profile.profile_path,
+                "file": file_stamp(Path::new(&profile.profile_path)),
+                "intent": profile.intent,
+                "blackPointCompensation": profile.black_point_compensation,
+            });
+        }
         let mut hasher = blake3::Hasher::new();
         hash_canonical(&mut hasher, &context);
         hash_canonical(&mut hasher, adjustments);

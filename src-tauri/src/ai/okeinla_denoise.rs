@@ -123,7 +123,7 @@ pub async fn model(
                     if let Err(e) = job.check() {
                         let _ = app.emit(
                             "ai-model-download-finish",
-                            serde_json::json!({ "name": MODEL.name, "error": "cancelled" }),
+                            crate::ai::models::cancelled_download(MODEL.name),
                         );
                         return Err(anyhow::Error::msg(e));
                     }

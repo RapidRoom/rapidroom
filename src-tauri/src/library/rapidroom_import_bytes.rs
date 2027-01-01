@@ -98,7 +98,9 @@ pub(crate) fn copy_counted(from: &Path, to: &Path, count: &mut dyn FnMut(u64)) -
         target.write_all(&buffer[..read])?;
         count(read as u64);
     }
-    target.set_permissions(meta.permissions())
+    target.set_permissions(meta.permissions())?;
+    crate::library::file_transfer::keep_date(from, to);
+    Ok(())
 }
 
 #[cfg(unix)]

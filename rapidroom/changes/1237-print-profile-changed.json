@@ -1,0 +1,13 @@
+{
+  "id": "1237-print-profile-changed",
+  "title": "Another print profile counts as a change for \"Overwrite if changed\"",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Exporting again with \"Overwrite if changed\" skipped photos when only the print profile, its rendering intent or black point compensation had changed, and the old file stayed. Now these photos are written again, also when the profile file itself was replaced. Exports without a print profile are not written again because of this."
+}
