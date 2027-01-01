@@ -741,6 +741,7 @@
       "englishHint": "Beschreibungen funktionieren auf Englisch am besten."
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}, einmaliger Download",
       "kinds": {
         "searchIndex": "Suchindex",
         "aiTagging": "KI-Verschlagwortung"

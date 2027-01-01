@@ -713,6 +713,7 @@
       "englishHint": "使用英文描述效果最好。"
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}，僅需下載一次",
       "kinds": {
         "searchIndex": "搜尋索引",
         "aiTagging": "AI 標籤"

@@ -764,6 +764,7 @@
       "dateMismatchCount_zero": "لا يوجد عدم تطابق في التاريخ"
     },
     "jobs": {
+      "modelDownloadOnce": "{{size}}، يُنزَّل مرة واحدة فقط",
       "kinds": {
         "searchIndex": "فهرس البحث",
         "aiTagging": "الوسم بالذكاء الاصطناعي"

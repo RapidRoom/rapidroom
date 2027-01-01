@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Channel, emit, listen, listenerCount, mockCommand } from '../test/tauriMock';
 import { useTauriListeners } from './useTauriListeners';
-import { useProcessStore } from '../store/useProcessStore';
+import { JobStatus, useProcessStore } from '../store/useProcessStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { Status } from '../types/export';
@@ -254,4 +254,23 @@ it.each(['/photos', 'library:all'])('the list of %s is not read again while a re
   void moved;
   await unmount();
   vi.useRealTimers();
+});
+
+describe('model downloads', () => {
+  const failedDownload = async (end: object) => {
+    const { unmount } = await mountListeners();
+    await act(() => emit('ai-model-download-start', 'Inpainting Model'));
+    expect(Object.keys(useProcessStore.getState().jobs)).toHaveLength(1);
+    await act(() => emit('ai-model-download-finish', { name: 'Inpainting Model', error: 'no connection', ...end }));
+    const jobs = Object.values(useProcessStore.getState().jobs).map((job) => job.status);
+    await unmount();
+    return jobs;
+  };
+
+  it('shows a failure only when no other model does the work', async () => {
+    expect(await failedDownload({ replaceable: false })).toEqual([JobStatus.Error]);
+    useProcessStore.setState({ jobs: {} });
+    expect(await failedDownload({ replaceable: true })).toEqual([]);
+    expect(await failedDownload({ replaceable: true, cancelled: true })).toEqual([JobStatus.Cancelled]);
+  });
 });

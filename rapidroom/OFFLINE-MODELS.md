@@ -14,7 +14,7 @@ another installation. Keep the original filenames and respect each model's
 licence. This helper does not obtain or distribute weights.
 
 The included [registry](models/offline-registry.json) lists the model files the
-Linux app downloads: 35 files, 5,898,095,220 bytes (about 5.49 GiB) in all.
+Linux app downloads: 36 files, 6,102,727,384 bytes (about 5.68 GiB) in all.
 
 A check needs these, about 2 GiB:
 
@@ -42,11 +42,16 @@ you need one of these features offline, look for its files in the check output:
 | Voice separation      | `deepfilternet3/`       | 8 MiB    |
 | Instrument separation | `htdemucs/`             | 163 MiB  |
 | Okeinla denoise       | one file                | 112 MiB  |
+| Fast erase on the GPU | `lama_rapidraw.onnx`    | 195 MiB  |
 
 Shake Reduction uses the 16-bit file (`…_fp16_v2.onnx`) when AI GPU acceleration
 is on and the graphics card supports it, and the other one otherwise, including
 after the GPU has failed. The app downloads only the one it needs; keep both if
 you can.
+
+Fast erase (Remove) uses `lama_rapidraw.onnx` when AI GPU acceleration is on and
+the graphics card can run it, and `lama_fp16.onnx` on the processor. Without the
+first file, erasing still works offline, on the processor.
 
 A `--source-dir` must use the same subfolders as a model cache. The AI Object
 Removal models download the first time you use it with both it and AI GPU
