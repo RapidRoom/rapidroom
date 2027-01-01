@@ -627,15 +627,20 @@ fn import_xmp_adjustments_for_image_blocking(
 const PHOTO_GONE: &str = "The photo was moved or deleted meanwhile";
 
 /// One photo of a folder import, under the name it has now. A rename, move or delete goes in between
-/// two photos: waiting for thousands of them could take minutes.
+/// two photos: waiting for thousands of them could take minutes. `listed` is its XMP file at the start.
+/// It is only looked up again when needed: for a JPEG, that reads the whole folder after each save.
 pub(super) fn import_in_turn<R>(
     since: Since,
     path: &str,
+    listed: &Path,
     import: impl FnOnce(&str, &Path) -> Result<R, String>,
 ) -> Result<R, String> {
-    let imported = since.write(path, |path| {
-        let xmp_path = resolve_xmp_path(Path::new(path)).ok_or("The XMP sidecar is gone")?;
-        import(path, &xmp_path)
+    let imported = since.write(path, |now| {
+        if now == path && listed.is_file() {
+            return import(now, listed);
+        }
+        let xmp_path = resolve_xmp_path(Path::new(now)).ok_or("The XMP sidecar is gone")?;
+        import(now, &xmp_path)
     })?;
     imported.ok_or_else(|| PHOTO_GONE.into())
 }
@@ -694,7 +699,7 @@ pub async fn import_matching_xmp_sidecars_in_folder(
         emit_progress(0, &result);
         let batches = batches.unwrap_or_default();
 
-        for (index, (path, _)) in matches.into_iter().enumerate() {
+        for (index, (path, xmp_path)) in matches.into_iter().enumerate() {
             let path_string = path.to_string_lossy().to_string();
             let pending = pending_draft
                 .as_ref()
@@ -703,21 +708,15 @@ pub async fn import_matching_xmp_sidecars_in_folder(
                     adjustments: &draft.adjustments,
                     unsaved: draft.unsaved.as_ref(),
                 });
-            let import = |path: &str, xmp_path: &Path| {
-                let (imported, warning) = import_xmp_edit(
-                    path,
-                    xmp_path,
-                    lens_db,
-                    pending.as_ref(),
-                    &settings,
-                    &batches,
-                )?;
+            let import = |path: &str, xmp: &Path| {
+                let (imported, warning) =
+                    import_xmp_edit(path, xmp, lens_db, pending.as_ref(), &settings, &batches)?;
                 emit_warning(&app_handle, path, warning);
                 let warning = record_xmp_import(path, &imported);
                 emit_warning(&app_handle, path, warning);
                 Ok((imported, path.to_string()))
             };
-            match import_in_turn(since, &path_string, import) {
+            match import_in_turn(since, &path_string, &xmp_path, import) {
                 Ok((imported, path_now)) => {
                     if imported.already_applied {
                         result.already_applied_paths.push(path_string.clone());

@@ -430,8 +430,9 @@ fn a_rename_goes_between_two_photos_of_a_folder_import() {
         import_xmp_edit(path, xmp, None, None, &folder.settings, &[]).map(|_| path.to_string())
     };
 
+    let listed = |name: &str| folder.dir.path().join(format!("{name}.xmp"));
     let (renamed, is_renamed) = std::sync::mpsc::channel();
-    let first = import_in_turn(since, &folder.path("A.NEF"), |path, xmp| {
+    let first = import_in_turn(since, &folder.path("A.NEF"), &listed("A"), |path, xmp| {
         let pairs = [("A", "B"), ("B", "A")].map(|(from, to)| {
             ["NEF", "NEF.rrdata", "xmp"].map(|file| {
                 let path = |name: &str| PathBuf::from(folder.path(&format!("{name}.{file}")));
@@ -458,7 +459,7 @@ fn a_rename_goes_between_two_photos_of_a_folder_import() {
     assert_eq!(first.unwrap(), folder.path("A.NEF"));
     is_renamed.recv_timeout(Duration::from_secs(20)).unwrap();
 
-    let second = import_in_turn(since, &folder.path("B.NEF"), import);
+    let second = import_in_turn(since, &folder.path("B.NEF"), &listed("B"), import);
     assert_eq!(second.unwrap(), folder.path("A.NEF"));
     for ((name, photo), expected) in [("B.NEF", "A"), ("A.NEF", "B")].into_iter().zip(expected) {
         assert_eq!(fs::read_to_string(folder.path(name)).unwrap(), photo);
@@ -469,7 +470,7 @@ fn a_rename_goes_between_two_photos_of_a_folder_import() {
     with_xmp(&folder, "C", 3);
     let since = now();
     fs::remove_file(folder.path("C.NEF")).unwrap();
-    assert!(import_in_turn(since, &folder.path("C.NEF"), import).is_err());
+    assert!(import_in_turn(since, &folder.path("C.NEF"), &listed("C"), import).is_err());
     assert!(!folder.sidecar("C.NEF").exists());
 }
 
