@@ -7,7 +7,7 @@ import type { Preset } from '../types/editor';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { isPathInCardRoot } from './cardMode';
 import { useEditorStore } from '../store/useEditorStore';
-import { queuePhotoWrite, registerPhotoWriteIntent } from './photoWriteQueue';
+import { followPhoto, queuePhotoWrite, registerPhotoWriteIntent } from './photoWriteQueue';
 import { batchesOf } from './autoSyncBatch';
 import { showHistoryWarning } from './savedHistory';
 import { keepManualStyleEdits, loadStyleStack, migrateAppliedStyle, type StyleStack } from './styleStack';
@@ -163,6 +163,9 @@ function persistAppliedPreset(path: string, record: AppliedPreset | null, adjust
   setRecord(path, record);
   // Import must see the intent before hashing, debounce or a preceding write.
   const intent = registerPhotoWriteIntent(path, adjustments, !!record?.stack);
+  // A rename that ends during the wait below can give the old name to another photo.
+  const photo: { path: string | null } = { path };
+  const unfollow = followPhoto(photo);
   const pending = (writes.get(path) ?? Promise.resolve())
     .then(async () => {
       if (generations.get(path) !== generation) return;
@@ -171,9 +174,10 @@ function persistAppliedPreset(path: string, record: AppliedPreset | null, adjust
       setRecord(path, saved);
       await new Promise((resolve) => setTimeout(resolve, 250));
       if (generations.get(path) !== generation) return;
-      if (!isPathInCardRoot(path, useLibraryStore.getState().cardBrowseRoot)) {
+      const now = photo.path;
+      if (now && !isPathInCardRoot(now, useLibraryStore.getState().cardBrowseRoot)) {
         await queuePhotoWrite(
-          path,
+          now,
           async (target) => {
             if (generations.get(path) !== generation) return;
             const warning = await invoke<string | null>('save_applied_preset', {
@@ -190,7 +194,7 @@ function persistAppliedPreset(path: string, record: AppliedPreset | null, adjust
             // An imported packet consumed these controls. Retain the captured
             // Style recipe/Amount while leaving the native import's pixels alone;
             // loading it reconciles imported differences as manual edits.
-            await invoke('save_applied_preset', { path, record: saved });
+            if (photo.path) await invoke('save_applied_preset', { path: photo.path, record: saved });
           },
           intent,
         );
@@ -201,6 +205,7 @@ function persistAppliedPreset(path: string, record: AppliedPreset | null, adjust
     })
     .finally(() => {
       intent.release();
+      unfollow();
       if (writes.get(path) === pending) writes.delete(path);
     });
   writes.set(path, pending);
