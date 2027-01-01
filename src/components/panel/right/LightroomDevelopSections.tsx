@@ -230,7 +230,7 @@ export default function LightroomDevelopSections() {
           )}
           {/* One line each where the panel is too narrow for both. */}
           <div className="flex flex-wrap items-end gap-2 mb-3">
-            <label className="min-w-0 grow basis-24">
+            <label className="min-w-0 grow basis-22">
               {t('adjustments.basic.toneMapper')}
               <span
                 className="relative block"
@@ -259,7 +259,7 @@ export default function LightroomDevelopSections() {
                 />
               </span>
             </label>
-            <label className="min-w-0 grow basis-24">
+            <label className="min-w-0 grow basis-22">
               {t('lightroomWorkspace.treatment')}
               <span className="relative block">
                 <select
