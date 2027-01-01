@@ -610,6 +610,7 @@
     },
     "thumbnailCacheFailed": "無法儲存縮圖：{{error}}",
     "settingsSaveFailed": "無法儲存設定：{{error}}",
+    "photoUnsaved": "未儲存：{{error}}",
     "photosUnsaved": "未儲存的相片：{{failed}}/{{total}} 張。{{error}}",
     "changedCopiesStay": "複製後已變更，因此保留：{{names}}",
     "smartAlbums": {

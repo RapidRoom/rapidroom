@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { Invokes } from '../../types/invokes';
-import { nameList } from '../libraryOps';
+import { nameList } from './nameList';
 import { forgetLibraryChanges, forgetUndoneChanges, NOTHING_STEPPED } from '../libraryUndo';
 
 // #938: photos that the undo or redo of a rename or a date-folder move has to leave where they are.

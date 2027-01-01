@@ -11,7 +11,7 @@ import { bumpMetaRevision, useOrganizeStore } from '../../../store/useOrganizeSt
 import { goneFrom, photosLeft } from '../../../utils/filterExitUndo';
 import { reportLibraryError, undoable } from '../../../utils/libraryOps';
 import { NOTHING_STEPPED } from '../../../utils/libraryUndo';
-import { saveGroups, type UnsavedPhoto } from '../../../utils/rapidroom/unsavedPhotos';
+import { saveGroups, savedPhotosStep, type UnsavedPhoto } from '../../../utils/rapidroom/unsavedPhotos';
 import { guardOfflineCommand } from '../../../utils/offlinePolicy';
 import { askedAt, namesNow } from '../../../utils/rapidroom/pendingValues';
 
@@ -91,16 +91,18 @@ const restoreWrites = (paths: Array<string>, before: Array<FieldValues>, fields:
   return [...groups.values()];
 };
 
-const writeMeta = async (writes: Array<MetaWrite>) => {
+const writeMeta = async (writes: Array<MetaWrite>, failed: Array<UnsavedPhoto>) => {
   const left = new Set(await photosLeft(writes.flatMap(({ paths }) => paths)));
   if (left.size === 0) return NOTHING_STEPPED;
   try {
-    await saveGroups(
+    const { unsaved, isAnySaved } = await saveGroups(
       writes
         .map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }))
         .filter(({ paths }) => paths.length > 0),
       ({ paths, patch }) => invoke<UnsavedPhoto[]>(Invokes.SetMetaForPaths, { paths, patch }),
     );
+    failed.push(...unsaved);
+    return isAnySaved;
   } finally {
     bumpMetaRevision();
   }
@@ -118,12 +120,8 @@ const applyMetaPatch = async (wanted: Array<string>, patch: IptcFields, label: s
     reportLibraryError(err);
     return false;
   }
-  return undoable(
-    label,
-    () => writeMeta([{ paths, patch }]),
-    () => writeMeta(restoreWrites(paths, before, patchedFields(patch))),
-    { at, passesOn: true, countGone: goneFrom(() => paths) },
-  );
+  const step = savedPhotosStep([{ paths, patch }], restoreWrites(paths, before, patchedFields(patch)), writeMeta);
+  return undoable(label, step.apply, step.revert, { at, passesOn: true, countGone: goneFrom(step.paths) });
 };
 
 const sharedValue = (loaded: Array<FieldValues>, field: FieldId) => {

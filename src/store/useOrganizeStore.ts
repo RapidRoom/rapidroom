@@ -15,6 +15,7 @@ import { useLibraryStore } from './useLibraryStore';
 import { useSettingsStore } from './useSettingsStore';
 import { useUIStore } from './useUIStore';
 import { isProjectPath, photoEditorImage } from './videoIntegration';
+import type { UnsavedPhoto } from '../utils/rapidroom/unsavedPhotos';
 import { KeywordWrite, editKeywords, writeKeywordBatch } from '../hooks/useLibraryActions';
 import {
   forgetLibraryChange,
@@ -228,7 +229,11 @@ const paint = async (keyword: KeywordPath, touched: Array<string>) => {
   const images = paths.flatMap((path) => known.images.get(path) ?? []);
   const isAdding = images.length === 0 || images.some((image) => !hasKeyword(keywordsOf(image), keyword));
   const before = new Map(images.map((image) => [image.path, presenceOf(image, keyword)]));
-  const written = await writeKeywordBatch([{ paths, change: isAdding ? { add: [keyword] } : { remove: [keyword] } }]);
+  const unsaved: UnsavedPhoto[] = [];
+  const written = await writeKeywordBatch(
+    [{ paths, change: isAdding ? { add: [keyword] } : { remove: [keyword] } }],
+    unsaved,
+  );
   if (written !== true) return;
   if (isAdding) rememberKeyword(keyword);
   const current = paintRun;
@@ -237,6 +242,7 @@ const paint = async (keyword: KeywordPath, touched: Array<string>) => {
       ? current
       : startPaintRun(keyword, at);
   paintRun = run;
+  unsaved.forEach(({ path }) => before.delete(path));
   before.forEach((state, path) => {
     if (!run.before.has(path)) run.before.set(path, state);
     run.after.set(path, isAdding ? 'manual' : 'none');

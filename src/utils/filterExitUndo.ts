@@ -15,7 +15,7 @@ import {
   photosMovedAway,
 } from './libraryMetadataWrites';
 import { NOTHING_STEPPED } from './libraryUndo';
-import type { UnsavedPhoto } from './rapidroom/unsavedPhotos';
+import { noneSaved, reportUnsaved, withoutUnsaved, type UnsavedPhoto } from './rapidroom/unsavedPhotos';
 
 interface MetadataSnapshot {
   rating: number;
@@ -143,8 +143,8 @@ export const goneFrom = (paths: () => Iterable<string>) => async () => {
 
 export const wasTakenAway = async (path: string) => (await photosLeft([path])).length === 0;
 
-/** False when none of the photos of the step is left. */
-function restoreMetadata(step: StepSnapshot, onFailed: () => void) {
+/** Writes the values of the step and gives its photos that are left. Those that can't be saved go to `unsaved`. */
+function restoreMetadata(step: StepSnapshot, unsaved: UnsavedPhoto[]) {
   const current = snapshotLibraryMetadata([...step.keys()]);
   const listed = new Map(useLibraryStore.getState().imageList.map((image) => [image.path, image]));
   const snapshot: Snapshot = new Map(
@@ -183,15 +183,12 @@ function restoreMetadata(step: StepSnapshot, onFailed: () => void) {
             : field === 'flag'
               ? invoke<UnsavedPhoto[]>(Invokes.SetFlagForPaths, { paths, flag: value })
               : invoke<UnsavedPhoto[]>(Invokes.SetColorLabelForPaths, { paths, color: value }),
-        onError: (error) => {
-          console.error(error);
-          toast.error(`Failed to undo: ${error}`);
-          onFailed();
-        },
+        unsaved,
+        onError: (error) => unsaved.push(...noneSaved(paths, error)),
       });
     });
   }
-  return snapshot.size > 0;
+  return [...snapshot.keys()];
 }
 
 export async function restoreLibraryMetadata(snapshot: StepSnapshot): Promise<typeof NOTHING_STEPPED | boolean> {
@@ -205,10 +202,14 @@ export async function restoreLibraryMetadata(snapshot: StepSnapshot): Promise<ty
       { ...value, changed: value.changed.filter((field) => !newer.get(field)!.has(path)) },
     ]),
   );
-  let isDone = true;
-  if (!restoreMetadata(step, () => (isDone = false))) return NOTHING_STEPPED;
+  // One write for each old value: a photo that fails alone must not make the whole step fail (#1218).
+  const unsaved: UnsavedPhoto[] = [];
+  const paths = restoreMetadata(step, unsaved);
+  if (paths.length === 0) return NOTHING_STEPPED;
   return new Promise((resolve) => {
     afterPendingLibraryMetadataWrites(() => {
+      reportUnsaved(unsaved, paths);
+      const isDone = unsaved.length === 0 || withoutUnsaved(paths, unsaved).length > 0;
       void runLibrarySearch().then(() => resolve(isDone));
     });
   });

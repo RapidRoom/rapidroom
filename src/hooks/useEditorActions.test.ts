@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { mockCommand } from '../test/tauriMock';
 import { useEditorActions } from './useEditorActions';
@@ -42,6 +43,16 @@ async function mountEditorActions() {
   return { actions, unmount: () => act(async () => root.unmount()) };
 }
 
+const showUnsaved = () =>
+  vi
+    .spyOn(i18n, 't')
+    .mockImplementation(((key: string, v: { failed?: number; total?: number; error?: string } = {}) =>
+      key === 'library.photosUnsaved'
+        ? `${v.failed}/${v.total} ${v.error}`
+        : key === 'library.photoUnsaved'
+          ? v.error
+          : key) as unknown as typeof i18n.t);
+
 function mockPaste() {
   const applied: unknown[] = [];
   mockCommand(Invokes.ApplyAdjustmentsToPaths, (args) => {
@@ -76,13 +87,13 @@ describe('useEditorActions.handlePasteAdjustments', () => {
         batches: [{ id: expect.any(Number), undone: false }],
       },
     ]);
-    await Promise.resolve();
-    expect(useProcessStore.getState().isPasted).toBe(true);
+    await vi.waitFor(() => expect(useProcessStore.getState().isPasted).toBe(true));
     await unmount();
   });
 
   it('sets isPasted only after settlement when something succeeds, reconciles successes, and toasts failures', async () => {
     const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => '');
+    showUnsaved();
     useSettingsStore.setState({ appSettings: { lastRootPath: null, theme: Theme.Dark } });
     useEditorStore.setState({
       copiedAdjustments: { ...INITIAL_ADJUSTMENTS, exposure: 1.5 },
@@ -115,7 +126,7 @@ describe('useEditorActions.handlePasteAdjustments', () => {
 
       expect(useProcessStore.getState().isPasted).toBe(true);
       expect(useLibraryStore.getState().libraryActiveAdjustments).toMatchObject({ exposure: 1.5 });
-      expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('unreadable sidecar'));
+      expect(errorToast).toHaveBeenCalledExactlyOnceWith('1/2 bad.raw: unreadable sidecar');
 
       // When every write fails, isPasted must remain false.
       useProcessStore.setState({ isPasted: false });
@@ -128,7 +139,7 @@ describe('useEditorActions.handlePasteAdjustments', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(useProcessStore.getState().isPasted).toBe(false);
-      expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('disk full'));
+      expect(errorToast).toHaveBeenCalledExactlyOnceWith('bad.raw: disk full');
     } finally {
       await unmount();
     }
@@ -136,6 +147,7 @@ describe('useEditorActions.handlePasteAdjustments', () => {
 
   it('reconciles successful photos and toasts failures on partial failure for reset and auto-lens', async () => {
     const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => '');
+    showUnsaved();
     useLibraryStore.setState({
       libraryActivePath: '/photos/ok.raw',
       libraryActiveAdjustments: { ...INITIAL_ADJUSTMENTS, exposure: 2.0 },
@@ -157,16 +169,35 @@ describe('useEditorActions.handlePasteAdjustments', () => {
       actions.handleResetAdjustments(['/photos/ok.raw', '/photos/bad.raw'], true);
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(useLibraryStore.getState().libraryActiveAdjustments).toMatchObject({ exposure: 0 });
-      expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('corrupt reset sidecar'));
+      expect(errorToast).toHaveBeenCalledExactlyOnceWith('1/2 bad.raw: corrupt reset sidecar');
 
       errorToast.mockClear();
       actions.handleAutoLensCorrection(['/photos/ok.raw', '/photos/bad.raw']);
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(useLibraryStore.getState().libraryActiveAdjustments).toMatchObject({ lensCorrectionMode: 'auto' });
-      expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('corrupt lens sidecar'));
+      expect(errorToast).toHaveBeenCalledExactlyOnceWith('1/2 bad.raw: corrupt lens sidecar');
     } finally {
       await unmount();
     }
+  });
+
+  it('says what was not straightened, and what a refused reset left as it was', async () => {
+    const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => '');
+    showUnsaved();
+    mockCommand(Invokes.ApplyAutoStraightenToPaths, () => [{ path: '/photos/bad.raw', reason: 'read-only' }]);
+    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: null }));
+    mockCommand(Invokes.ResetAdjustmentsForPaths, () => {
+      throw new Error('This card is read-only');
+    });
+    const { actions, unmount } = await mountEditorActions();
+    actions.handleAutoStraightenPaths(['/photos/ok.raw', '/photos/bad.raw']);
+    await vi.waitFor(() => expect(errorToast).toHaveBeenCalledExactlyOnceWith('1/2 bad.raw: read-only'));
+    errorToast.mockClear();
+    actions.handleResetAdjustments(['/photos/ok.raw', '/photos/bad.raw'], true);
+    await vi.waitFor(() =>
+      expect(errorToast).toHaveBeenCalledExactlyOnceWith('2/2 ok.raw & bad.raw: This card is read-only'),
+    );
+    await unmount();
   });
 
   it('freezes omitted legacy exposure policies when replacing exposure on a fresh target', async () => {

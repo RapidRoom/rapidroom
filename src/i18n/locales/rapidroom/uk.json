@@ -607,6 +607,7 @@
     },
     "thumbnailCacheFailed": "Не вдається зберегти мініатюри: {{error}}",
     "settingsSaveFailed": "Не вдається зберегти налаштування: {{error}}",
+    "photoUnsaved": "Не збережено: {{error}}",
     "photosUnsaved": "Не збережено фотографій: {{failed}} із {{total}}. {{error}}",
     "changedCopiesStay": "Змінено після копіювання, тому залишається: {{names}}",
     "smartAlbums": {

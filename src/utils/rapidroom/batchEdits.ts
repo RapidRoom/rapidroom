@@ -31,6 +31,8 @@ import {
 } from '../libraryUndo';
 import { outdateReads, queuePhotosWrite, readAfterPhotoWrites } from '../photoWriteQueue';
 import { loadSavedHistory } from '../savedHistory';
+import { errorText } from '../errors';
+import { reportUnsaved, unsavedEdits } from './unsavedPhotos';
 import { holdResults } from './resultsWait';
 
 // #888: one Library undo step for a command that edits many photos. The earlier edits stay in the
@@ -157,15 +159,15 @@ export const showSwapReport = (reports: Array<SwapReport | null>) => {
   if (reports.includes(null)) toast.error(i18n.t('library.batchEdits.gone'));
   const skipped = Math.max(0, ...reports.map((report) => report?.skipped ?? 0));
   if (skipped) toast.info(i18n.t('library.batchEdits.skipped', { count: skipped }));
-  const failure = reports.flatMap((report) => report?.failed ?? [])[0];
-  if (failure) toast.error(i18n.t('library.navigator.failed', { err: failure.error }));
+  const failed = unsavedEdits(reports.flatMap((report) => report?.failed ?? []));
+  reportUnsaved(failed, [...reports.flatMap((report) => report?.restored ?? []), ...failed.map(({ path }) => path)]);
 };
 
 const swap = async (id: number, paths: string[], undo: boolean) => {
   try {
     await settleEditor();
   } catch (err) {
-    toast.error(i18n.t('library.navigator.failed', { err: String(err) }));
+    toast.error(i18n.t('library.navigator.failed', { err: errorText(err) }));
     return false;
   }
   const seen = useEditorStore.getState().adjustments;

@@ -658,6 +658,7 @@
     },
     "thumbnailCacheFailed": "Nie można zapisać miniatur: {{error}}",
     "settingsSaveFailed": "Nie można zapisać ustawień: {{error}}",
+    "photoUnsaved": "Nie zapisano: {{error}}",
     "photosUnsaved": "Nie zapisano zdjęć: {{failed}} z {{total}}. {{error}}",
     "changedCopiesStay": "Zmieniono po skopiowaniu, więc pozostaje: {{names}}",
     "smartAlbums": {

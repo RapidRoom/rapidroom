@@ -32,7 +32,8 @@ import { runWhenRead } from './pendingValues';
 
 vi.mock('i18next', () => ({
   default: {
-    t: (key: string, options?: { count?: number }) => `${key} ${options?.count ?? ''}`.trim(),
+    t: (key: string, options?: { count?: number; failed?: number; total?: number; error?: string }) =>
+      options?.failed ? `${options.failed}/${options.total} ${options.error}` : `${key} ${options?.count ?? ''}`.trim(),
     language: 'en',
   },
 }));
@@ -188,6 +189,18 @@ it('one Library step takes a paste back and applies it again, without the photo 
   expect(disk.get(open)).toMatchObject({ exposure: 1, contrast: 20 });
   expect(disk.get(other)).toMatchObject({ contrast: 20 });
   expect(disk.get(broken)).toEqual({ exposure: 3 });
+});
+
+it('names the photo that an undo could not change', async () => {
+  await paste([open, other]);
+  vi.mocked(toast.error).mockClear();
+  mockCommand('swap_batch_edits', () => ({
+    restored: [open],
+    skipped: 0,
+    failed: [{ path: other, error: `The edits in ${other}.rrdata could not be read` }],
+  }));
+  await undoLibraryChange();
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith('1/2 The edits in other.raw.rrdata could not be read');
 });
 
 it('a batch that changed nothing records no step', async () => {

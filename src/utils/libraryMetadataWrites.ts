@@ -15,6 +15,8 @@ interface MetadataWrite extends WrittenValues {
   onError(error: unknown): void;
   /** Some photos were saved; `failed` are the others, which have their old values again. */
   onPartlySaved?(failed: string[]): void;
+  /** Takes the photos that could not be saved instead of a message, for an action of several writes. */
+  unsaved?: UnsavedPhoto[];
   onSaved?(): void;
   visibleOrder?: readonly ImageFile[];
   undo: () => void;
@@ -84,7 +86,8 @@ function keepSaved(write: MetadataWrite, unsaved: UnsavedPhoto[]) {
   write.paths = withoutUnsaved(write.paths, unsaved);
   for (const item of pending) item.undo = item.apply(item.paths);
   write.onPartlySaved?.(unsaved.map(({ path }) => path));
-  reportUnsaved(unsaved, all);
+  if (write.unsaved) write.unsaved.push(...unsaved);
+  else reportUnsaved(unsaved, all);
 }
 
 // Save ratings and flags in action order. On failure, rebuild later optimistic

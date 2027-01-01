@@ -645,6 +645,7 @@
     },
     "thumbnailCacheFailed": "Não é possível salvar as miniaturas: {{error}}",
     "settingsSaveFailed": "Não é possível salvar as configurações: {{error}}",
+    "photoUnsaved": "Não salva: {{error}}",
     "photosUnsaved": "Não salvas: {{failed}} de {{total}} fotos. {{error}}",
     "changedCopiesStay": "Alterado depois da cópia, por isso permanece: {{names}}",
     "smartAlbums": {

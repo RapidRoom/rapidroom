@@ -10,7 +10,7 @@ import { Invokes } from '../../types/invokes';
 import { EditedStatus, FlagStatus, type FilterCriteria, type ImageFile, type SortCriteria } from '../../types/library';
 import { LibraryViewMode } from '../../types/settings';
 import { keepLibraryMetadataWrites } from '../libraryMetadataWrites';
-import { nameList } from '../libraryOps';
+import { nameList } from './nameList';
 import { RENAMED } from '../photoWriteQueue';
 import { dropWaitingSteps } from './waitingSteps';
 

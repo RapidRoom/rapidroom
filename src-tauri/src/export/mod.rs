@@ -54,7 +54,7 @@ use crate::export::tasks::{
 use crate::export::watermark::{WatermarkCacheGuard, clear_watermark_cache};
 use crate::library::file_naming;
 use crate::library::file_ops::generate_filename_for_sidecar;
-use crate::library::sidecars::parse_virtual_path;
+use crate::library::sidecars::{UnsavedPhoto, parse_virtual_path};
 use crate::masks::generation::{
     MaskContent, MaskDefinition, build_warped_image_for_masks, generate_mask_bitmap,
 };
@@ -495,6 +495,7 @@ pub(crate) async fn export_images_impl(
             };
             let memory_budget = Arc::clone(&memory_budget);
 
+            let exported_path = image_path_str.clone();
             let handle = tokio::task::spawn_blocking(move || {
                 ensure_export_not_cancelled(&cancellation_token_clone)?;
 
@@ -704,6 +705,9 @@ pub(crate) async fn export_images_impl(
                 if !is_current_edit
                     && matches!(adjustments_mode, ExportAdjustmentsMode::UseSidecars { .. })
                 {
+                    // Edits that can't be read are not a fault of the AI.
+                    crate::metadata::sidecar::try_load_sidecar(&sidecar_path)
+                        .map_err(|e| e.to_string())?;
                     crate::ai::jobs::ensure_ready(
                         &app_handle_clone,
                         &image_path_str,
@@ -991,14 +995,17 @@ pub(crate) async fn export_images_impl(
                 }
             });
 
-            join_handles.push(handle);
+            join_handles.push((exported_path, handle));
         }
 
-        let mut results = Vec::new();
-        for handle in join_handles {
-            match handle.await {
-                Ok(res) => results.push(res),
-                Err(e) => results.push(Err(format!("Thread crashed: {}", e))),
+        let mut failed = Vec::new();
+        for (path, handle) in join_handles {
+            let result = match handle.await {
+                Ok(result) => result,
+                Err(e) => Err(format!("Thread crashed: {e}")),
+            };
+            if let Err(reason) = result {
+                failed.push(UnsavedPhoto { path, reason });
             }
         }
 
@@ -1006,8 +1013,6 @@ pub(crate) async fn export_images_impl(
         let records = Arc::clone(&export_records);
         let _ = tokio::task::spawn_blocking(move || records.save()).await;
 
-        let errors: Vec<String> = results.into_iter().filter_map(Result::err).collect();
-        let error_count = errors.len();
         let skipped_count = skipped_counter.load(Ordering::SeqCst);
         let clamped_exports = {
             let mut items = std::mem::take(
@@ -1032,19 +1037,16 @@ pub(crate) async fn export_images_impl(
                     return;
                 }
 
-                for error in &errors {
-                    log::error!("Export error: {}", error);
-                    if total_paths == 1 {
-                        let _ = app_handle.emit("export-error", error.clone());
-                    }
+                for UnsavedPhoto { path, reason } in &failed {
+                    log::error!("Export error: {path}: {reason}");
                 }
 
-                if error_count > 0 && total_paths > 1 {
+                if !failed.is_empty() {
                     let _ = app_handle.emit(
                         "export-error",
-                        format!("{error_count} of {total_paths} exports failed"),
+                        serde_json::json!({ "failed": failed, "total": total_paths }),
                     );
-                } else if error_count == 0 {
+                } else {
                     let _ = app_handle.emit(
                         "batch-export-progress",
                         serde_json::json!({ "current": total_paths, "total": total_paths, "path": "" }),
@@ -1075,8 +1077,9 @@ pub(crate) async fn export_images_impl(
         }
 
         if let Some(tx) = completion_tx {
-            if error_count > 0 {
-                let _ = tx.send(Err(errors));
+            if !failed.is_empty() {
+                let reasons = failed.into_iter().map(|photo| photo.reason).collect();
+                let _ = tx.send(Err(reasons));
             } else {
                 let _ = tx.send(Ok(rapidroom_export::ExportRunResult {
                     skipped: skipped_count,

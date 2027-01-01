@@ -20,10 +20,10 @@ import {
   type KeywordPath,
 } from '../utils/keywords';
 import { paintKeyword, useOrganizeStore } from '../store/useOrganizeStore';
-import { createAlbum, nameList, renameAlbum, reportLibraryError, undoable } from '../utils/libraryOps';
+import { createAlbum, renameAlbum, undoable } from '../utils/libraryOps';
 import { albumParentId } from '../store/useNavigatorStore';
 import { invoke } from '@tauri-apps/api/core';
-import i18n from 'i18next';
+import i18n, { type ParseKeys } from 'i18next';
 import { toast } from 'react-toastify';
 import { findAlbumItem, useLibraryStore } from '../store/useLibraryStore';
 import { canvasToolState, useEditorStore } from '../store/useEditorStore';
@@ -51,7 +51,15 @@ import {
   trackKeywordWrite,
   writeMovedAway,
 } from '../utils/libraryMetadataWrites';
-import { reportUnsaved, withoutUnsaved, type UnsavedPhoto } from '../utils/rapidroom/unsavedPhotos';
+import { nameList } from '../utils/rapidroom/nameList';
+import {
+  noneSaved,
+  reportUnsaved,
+  savedPhotosStep,
+  withoutUnsaved,
+  type UnsavedPhoto,
+} from '../utils/rapidroom/unsavedPhotos';
+import { errorText } from '../utils/errors';
 import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { getGroupingMode } from '../utils/groupingMode';
 import {
@@ -174,11 +182,15 @@ function trackMetadataExit(paths: string[], written: Parameters<typeof writeMove
   };
 }
 
-const recordMetadataChange = (label: string, before: StepSnapshot) => {
+/** `counted` are the photos that the label counts. */
+const recordMetadataChange = (label: (count: number) => string, counted: string[], before: StepSnapshot) => {
   if (![...before.values()].some(({ changed }) => changed.length > 0)) return null;
   const after = stepSnapshot(snapshotLibraryMetadata([...before.keys()]), before);
+  let left = counted;
   const change: LibraryChange = {
-    label,
+    get label() {
+      return label(Math.max(1, left.length));
+    },
     passesOn: true,
     countGone: goneFrom(() => before.keys()),
     undo: () => restoreLibraryMetadata(before),
@@ -189,6 +201,7 @@ const recordMetadataChange = (label: string, before: StepSnapshot) => {
     forget: () => forgetLibraryChange(change),
     /** The step goes on with the photos that were saved. */
     leaveOut: (failed: string[]) => {
+      left = left.filter((path) => !failed.includes(path));
       failed.forEach((path) => [before, after].forEach((side) => side.delete(path)));
       if (![...before.values()].some(({ changed }) => changed.length > 0)) forgetLibraryChange(change);
     },
@@ -379,12 +392,12 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       onPartlySaved: (failed) => change?.leaveOut(failed),
       onError: (err) => {
         change?.forget();
-        console.error(err);
-        toast.error(`Failed to apply rating: ${err}`);
+        reportUnsaved(noneSaved(pathsToRate, err), pathsToRate);
       },
     });
     change = recordMetadataChange(
-      i18n.t('library.navigator.actions.rating', { count: selectedPaths.length }),
+      (count) => i18n.t('library.navigator.actions.rating', { count }),
+      selectedPaths,
       exit.snapshot().metadata,
     );
   }, []);
@@ -421,12 +434,12 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       onPartlySaved: (failed) => change?.leaveOut(failed),
       onError: (err) => {
         change?.forget();
-        console.error(err);
-        toast.error(`Failed to update flag: ${err}`);
+        reportUnsaved(noneSaved(expandedPaths, err), expandedPaths);
       },
     });
     change = recordMetadataChange(
-      i18n.t('library.navigator.actions.flag', { count: expandedPaths.length }),
+      (count) => i18n.t('library.navigator.actions.flag', { count }),
+      expandedPaths,
       exit.snapshot().metadata,
     );
   }, []);
@@ -490,11 +503,12 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       onPartlySaved: (failed) => change?.leaveOut(failed),
       onError: (error) => {
         change?.forget();
-        toast.error(`Failed to set color label: ${error}`);
+        reportUnsaved(noneSaved(pathsToUpdate, error), pathsToUpdate);
       },
     });
     change = recordMetadataChange(
-      i18n.t('library.navigator.actions.colorLabel', { count: selectedPaths.length }),
+      (count) => i18n.t('library.navigator.actions.colorLabel', { count }),
+      selectedPaths,
       exit.snapshot().metadata,
     );
   }, []);
@@ -586,7 +600,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
         }
       });
     } catch (err) {
-      toast.error(`Failed to update metadata: ${err}`);
+      toast.error(`Failed to update metadata: ${errorText(err)}`);
     }
   }, []);
 
@@ -873,7 +887,7 @@ const revertKeywordWrites = (written: KeywordWrite[], images: Map<string, ImageF
     ];
   });
 
-const writeKeywordsNow = async (wanted: KeywordWrite[]) => {
+const writeKeywordsNow = async (wanted: KeywordWrite[], unchanged: UnsavedPhoto[]) => {
   const left = new Set(await photosLeft(wanted.flatMap(({ paths }) => paths)));
   if (left.size === 0) return NOTHING_STEPPED;
   const writes = wanted.map((write) => ({ ...write, paths: write.paths.filter((path) => left.has(path)) }));
@@ -890,7 +904,7 @@ const writeKeywordsNow = async (wanted: KeywordWrite[]) => {
   });
   const written: KeywordWrite[] = [];
   const failed: UnsavedPhoto[] = [];
-  const errors: unknown[] = [];
+  const all = commands.flatMap(({ paths }) => paths);
   for (const wantedCommand of commands) {
     const command = { ...wantedCommand, paths: withoutUnsaved(wantedCommand.paths, failed) };
     if (command.paths.length === 0) continue;
@@ -902,28 +916,22 @@ const writeKeywordsNow = async (wanted: KeywordWrite[]) => {
       // Other photos than before: those keep what was written.
       const before = new Set(written.flatMap(({ paths }) => paths));
       if (!command.paths.some((path) => before.has(path))) {
-        errors.push(err);
-        failed.push(...command.paths.map((path) => ({ path, reason: String(err) })));
+        failed.push(...noneSaved(command.paths, err));
         continue;
       }
-      reportLibraryError(err);
+      reportUnsaved(noneSaved(all, err), all);
       for (const undo of revertKeywordWrites(written, images).filter((write) => write.paths.length > 0)) {
         await sendKeywords(undo).catch((undoErr) => console.error('Failed to revert keywords:', undoErr));
       }
       return false;
     }
   }
-  if (written.length === 0) {
-    if (errors.length > 0) reportLibraryError(errors[0]);
-    return false;
-  }
-  reportUnsaved(
-    failed,
-    commands.flatMap(({ paths }) => paths),
-  );
+  reportUnsaved(failed, all);
+  if (written.length === 0) return false;
 
   const changes = new Map<string, KeywordWrite[]>();
   written.forEach((write) => write.paths.forEach((path) => changes.set(path, [...(changes.get(path) ?? []), write])));
+  unchanged.push(...failed.filter(({ path }) => !changes.has(path)));
   applyWithAutoAdvance([...changes.keys()], () =>
     useLibraryStore.getState().setLibrary((state) => ({
       imageList: state.imageList.map((image) =>
@@ -945,7 +953,9 @@ const writeKeywordsNow = async (wanted: KeywordWrite[]) => {
   return true;
 };
 
-export const writeKeywordBatch = (wanted: KeywordWrite[]) => trackKeywordWrite(writeKeywordsNow(wanted));
+/** Adds the photos that got none of their keywords to `unchanged`. */
+export const writeKeywordBatch = (wanted: KeywordWrite[], unchanged: UnsavedPhoto[] = []) =>
+  trackKeywordWrite(writeKeywordsNow(wanted, unchanged));
 
 export const writeKeywords = (paths: string[], change: KeywordChange) => writeKeywordBatch([{ paths, change }]);
 
@@ -969,7 +979,7 @@ const keywordEdit = (paths: string[], requested: KeywordChange, images: Map<stri
     );
   }
   const changed = apply.filter((write) => write.paths.length > 0);
-  return { apply: changed, revert, count: new Set(changed.flatMap((write) => write.paths)).size };
+  return { apply: changed, revert };
 };
 
 /** `wanted` can be made from the photos in `paths`, as they are once no rename or move of them runs. */
@@ -991,25 +1001,23 @@ export const editKeywords = async (
     expanded.flatMap((path, index) => (given.has(path) ? (known.images.get(known.names[index]) ?? []) : []));
   const change = typeof wanted === 'function' ? wanted(photos()) : wanted;
   if (typeof wanted === 'function' && !isAllowed(change)) return false;
-  const { apply, revert, count } = keywordEdit(known.paths, change, known.images);
+  const { apply, revert } = keywordEdit(known.paths, change, known.images);
   if (apply.length === 0) return true;
   const isAdd = (change.add?.length ?? 0) > 0;
   const name = nameList((isAdd ? change.add! : (change.remove ?? [])).map(keywordLeaf));
+  const step = savedPhotosStep(apply, revert, writeKeywordBatch);
+  const counted = (key: ParseKeys) => () => i18n.t(key, { count: step.paths().length, name }) as string;
   return undoable(
-    isAdd
-      ? i18n.t('library.navigator.actions.assignKeyword', { count, name })
-      : i18n.t('library.keywording.undo.remove', { count, name }),
-    () => writeKeywordBatch(apply),
-    () => writeKeywordBatch(revert),
+    counted(isAdd ? 'library.navigator.actions.assignKeyword' : 'library.keywording.undo.remove'),
+    step.apply,
+    step.revert,
     {
       at,
       passesOn: true,
-      countGone: goneFrom(() => apply.flatMap((write) => write.paths)),
-      message: !notify
-        ? undefined
-        : isAdd
-          ? i18n.t('library.keywording.undo.added', { count, name })
-          : i18n.t('library.keywording.undo.removed', { count, name }),
+      countGone: goneFrom(step.paths),
+      message: notify
+        ? counted(isAdd ? 'library.keywording.undo.added' : 'library.keywording.undo.removed')
+        : undefined,
     },
   );
 };
