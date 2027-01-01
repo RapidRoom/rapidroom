@@ -559,3 +559,29 @@ fn the_year_in_a_copyright_text_is_filled_in_everywhere() {
     let written = photo.packet(&xmp);
     assert!(written.contains("2025 Archive") && !written.contains("{year}"));
 }
+
+#[test]
+fn an_undo_does_not_keep_the_shortened_text_of_the_source() {
+    let _mode = CardMode::off();
+    let long = format!("{}Example Press", "All rights reserved. ".repeat(40));
+    let mut exif = Metadata::new();
+    exif.set_tag(ExifTag::Copyright(long.clone()));
+    exif.set_tag(ExifTag::Artist("Sam Sample".to_string()));
+    let photo = with_saved_exif(Photo::tiff(&exif, None));
+    let before = shown(&photo);
+    assert!(before.copyright.len() < 500);
+    let undo = serde_json::json!({ "copyright": before.copyright, "creator": before.creator });
+    patch(
+        &photo,
+        serde_json::json!({ "copyright": "Mine", "creator": "Me" }),
+    );
+    patch(&photo, undo);
+    let saved = saved(&photo);
+    assert_eq!(saved.meta.copyright, "");
+    assert_eq!(saved.meta.creator, "Sam Sample");
+    let output = photo.exif(&ExportXmp::from_metadata(&saved));
+    assert_eq!(
+        exported_text(&output, &ExifTag::Copyright(String::new())),
+        long
+    );
+}
