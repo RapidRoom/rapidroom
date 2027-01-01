@@ -355,6 +355,7 @@
       }
     },
     "crop": {
+      "mask": "Маска кадрування",
       "presets": {
         "instagramGrid": {
           "desc": "Сітка профілю Instagram 3:4",

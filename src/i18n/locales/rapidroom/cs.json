@@ -346,6 +346,12 @@
     "afPointsNone": "Žádné body AF nejsou zaznamenány",
     "affectedAreas": "Dotčené oblasti",
     "crop": {
+      "mask": "Maska oříznutí",
+      "overlays": {
+        "phiGrid": {
+          "name": "Mřížka Phi"
+        }
+      },
       "presets": {
         "instagramGrid": {
           "desc": "Mřížka profilu na Instagramu 3:4",
@@ -358,11 +364,6 @@
         "instagramStories": {
           "desc": "Instagram Stories 9:16",
           "name": "Instagram 9:16"
-        }
-      },
-      "overlays": {
-        "phiGrid": {
-          "name": "Mřížka Phi"
         }
       },
       "title": "Ořez"

@@ -347,6 +347,7 @@
       }
     },
     "crop": {
+      "mask": "Beskärningsmask",
       "presets": {
         "instagramGrid": {
           "desc": "Instagram-profilrutnät 3:4",

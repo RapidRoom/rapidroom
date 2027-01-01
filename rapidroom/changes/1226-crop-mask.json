@@ -1,0 +1,14 @@
+{
+  "id": "crop-mask",
+  "title": "Crop: choose how visible the part outside the crop frame is",
+  "category": "feature",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "**Crop Mask**: see what you crop away, or cover it in black.",
+  "notes": "A slider \"Crop Mask\" in the Crop panel, from Off (the part outside the frame is fully visible) to 100 (black), and the same as a list in the photo's right-click menu while cropping, as in Lightroom Classic. It starts at 50, which is how it looked before, and the value is remembered. Only the view changes, not the crop, the saved edit or the export."
+}
