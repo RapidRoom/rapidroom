@@ -792,7 +792,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         await refreshImportedXmpPaths(result.adjustmentsImportedPaths, edit, pause);
 
         const { currentFolderPath, imageList } = useLibraryStore.getState();
-        const importedVisibleImage = imageList.some((image) => result.importedPaths.includes(image.path));
+        const imported = new Set(result.importedPaths);
+        const importedVisibleImage = imageList.some((image) => imported.has(image.path));
         if (targetPath === currentFolderPath || importedVisibleImage) {
           await props.refreshImageList();
         }
