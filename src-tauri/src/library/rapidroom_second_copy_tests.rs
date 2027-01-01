@@ -534,3 +534,36 @@ fn second_copies_have_the_time_of_the_photo() {
         assert_eq!(copy.modified().unwrap(), taken, "{}", folder.display());
     }
 }
+
+/// Another file name or folder is chosen by now: the library must not get the photos once more.
+#[test]
+fn a_second_copy_that_is_added_later_changes_nothing_in_the_library() {
+    let d = drives();
+    let renamed = Run {
+        template: "Trip_{original_filename}",
+        ..Default::default()
+    };
+    d.import(renamed, &|from, to| half(from, to, libc::ENOSPC));
+    let library = files(&d.library);
+    assert!(files(&d.second).is_empty());
+    let missing = d.without_second();
+    assert_eq!(missing, d.photos);
+
+    let in_library = |path: &str| {
+        let name = Path::new(path).file_name().unwrap().to_string_lossy();
+        d.library.join(format!("Trip_{name}"))
+    };
+    let later = Run {
+        by_date: true,
+        only_second: missing
+            .iter()
+            .map(|path| (path.as_str(), in_library(path)))
+            .collect(),
+        ..Default::default()
+    };
+    let (summary, report, _) = d.import(later, &plain);
+    assert_eq!((summary.completed, summary.identical_skipped), (0, 5));
+    assert_eq!((report.checked, report.missing.len()), (5, 0));
+    assert_eq!(files(&d.library), library);
+    assert_eq!(files(&d.second), library);
+}
