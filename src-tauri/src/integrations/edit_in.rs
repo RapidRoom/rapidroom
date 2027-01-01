@@ -12,12 +12,12 @@ use rawler::tags::{DngTag, TiffCommonTag};
 use serde_json::Value;
 use tauri::{AppHandle, State};
 
-use crate::adjustments::lut_processing::unique_destination;
 use crate::app::settings::{EditInApp, EditInMode};
 use crate::app::state::AppState;
 use crate::decode::formats::{is_raw_file, is_supported_image_file};
 use crate::export::export_images_and_wait;
 use crate::export::settings::{ExportAdjustmentsMode, ExportSettings, TiffBitDepth};
+use crate::library::file_ops::XmpNames;
 use crate::library::sidecars::parse_virtual_path;
 
 type Fingerprint = (SystemTime, u64);
@@ -159,11 +159,19 @@ fn output_destination(app: &EditInApp, source_path: &Path, extension: &str) -> P
         .unwrap_or("image");
     let suffix: String = app.name.chars().filter(|c| c.is_alphanumeric()).collect();
     let suffix = if suffix.is_empty() { "edit" } else { &suffix };
-    unique_destination(
-        source_path.parent().unwrap_or(Path::new("")),
-        &format!("{}_{}", stem, suffix),
-        extension,
-    )
+    let folder = source_path.parent().unwrap_or(Path::new(""));
+    let base = format!("{}_{}", stem, suffix);
+    let xmp_names = XmpNames::read(folder).unwrap_or_default();
+    let mut name = base.clone();
+    let mut number = 1;
+    loop {
+        let path = folder.join(format!("{}.{}", name, extension));
+        if !path.exists() && !xmp_names.fit(&name, extension) {
+            return path;
+        }
+        name = format!("{} ({})", base, number);
+        number += 1;
+    }
 }
 
 fn launch(app: &EditInApp, file: &Path) -> Result<Child, String> {
