@@ -1592,6 +1592,46 @@
       "range": "De breedtegraad loopt van −90 tot 90, de lengtegraad van −180 tot 180, en minuten en seconden zijn kleiner dan 60.",
       "shortLink": "Korte links werken alleen online. Open de link in een browser en kopieer daar het lange adres.",
       "unreadable": "Voer coördinaten in zoals 48.1372, 11.5761 of een kaartlink."
+    },
+    "from": {
+      "title": "Locatie overnemen van…",
+      "source": "Plaatsen halen uit",
+      "thisFolder": "Deze map",
+      "folder": "Map…",
+      "photos": "Foto’s…",
+      "gpx": "GPX-track…",
+      "reading": "{{done}} van {{total}} lezen…",
+      "foundPhotos": "Foto’s met een plaats: {{found}}. Zonder: {{without}}.",
+      "foundPoints": "Trackpunten: {{found}}. Weggelaten, zonder tijd of plaats: {{without}}.",
+      "nonePhotos": "Geen van deze foto’s heeft een plaats. Telefoons kunnen die verwijderen bij het versturen of uploaden. Kopieer de bestanden daarom rechtstreeks van de telefoon.",
+      "noneGpx": "Deze track heeft geen punt met een tijd.",
+      "unread": "Kon niet worden gelezen: {{number}}",
+      "gap": "Grootste tussentijd",
+      "minutes": "min",
+      "correction": "Klokcorrectie",
+      "correctionHint": "Wordt bij de cameratijd opgeteld, in uren en minuten, bijvoorbeeld +9 of −0:30",
+      "twoPhotos": "Uit twee foto’s…",
+      "pairHint": "Kies links een camerafoto en rechts een telefoonfoto die op hetzelfde moment zijn gemaakt.",
+      "use": "{{correction}} gebruiken",
+      "back": "Terug",
+      "replace": "Bestaande locaties vervangen",
+      "guess": "Er passen weinig foto’s. Met {{correction}} zouden het er {{number}} van {{total}} zijn. Dit is een gok: twee foto’s van hetzelfde moment zijn zekerder.",
+      "gapAway": "{{gap}} ervandaan",
+      "between": "tussen twee punten",
+      "apply": "Locaties instellen ({{number}})",
+      "done": "Locaties ingesteld: {{number}}",
+      "basis": {
+        "exact": "Exacte tijd, de camera heeft de tijdzone vastgelegd: {{number}}",
+        "sameClock": "Geen tijdzone vastgelegd: {{number}}. Aanname: de camera toonde dezelfde plaatselijke tijd als de telefoon.",
+        "thisComputer": "Geen tijdzone vastgelegd: {{number}}. Aanname: de camera stond op de tijdzone van deze computer ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Heeft al een locatie",
+        "isKnownPoint": "Bekende plaats",
+        "noTime": "Geen opnametijd",
+        "tooFar": "Geen plaats dichtbij in de tijd",
+        "isAway": "Nu niet leesbaar"
+      }
     }
   },
   "immich": {

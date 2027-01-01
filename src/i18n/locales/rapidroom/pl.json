@@ -1659,6 +1659,46 @@
       "range": "Szerokość geograficzna wynosi od −90 do 90, długość od −180 do 180, a minuty i sekundy są mniejsze niż 60.",
       "shortLink": "Krótkie linki działają tylko online. Otwórz link w przeglądarce i skopiuj stamtąd długi adres.",
       "unreadable": "Wpisz współrzędne, np. 48.1372, 11.5761, lub link do mapy."
+    },
+    "from": {
+      "title": "Ustaw lokalizację na podstawie…",
+      "source": "Pobierz miejsca z",
+      "thisFolder": "Ten folder",
+      "folder": "Folder…",
+      "photos": "Zdjęcia…",
+      "gpx": "Ślad GPX…",
+      "reading": "Odczytywanie {{done}} z {{total}}…",
+      "foundPhotos": "Zdjęcia z miejscem: {{found}}. Bez: {{without}}.",
+      "foundPoints": "Punkty śladu: {{found}}. Pominięte, bez czasu lub miejsca: {{without}}.",
+      "nonePhotos": "Żadne z tych zdjęć nie ma miejsca. Telefony mogą je usuwać przy wysyłaniu zdjęcia, więc skopiuj pliki bezpośrednio z telefonu.",
+      "noneGpx": "Ten ślad nie ma żadnego punktu z czasem.",
+      "unread": "Nie udało się odczytać: {{number}}",
+      "gap": "Największy odstęp",
+      "minutes": "min",
+      "correction": "Korekta zegara",
+      "correctionHint": "Dodawana do czasu aparatu, w godzinach i minutach, na przykład +9 lub −0:30",
+      "twoPhotos": "Z dwóch zdjęć…",
+      "pairHint": "Wybierz po lewej zdjęcie z aparatu, a po prawej zdjęcie z telefonu zrobione w tej samej chwili.",
+      "use": "Użyj {{correction}}",
+      "back": "Wstecz",
+      "replace": "Zastąp istniejące lokalizacje",
+      "guess": "Pasuje niewiele zdjęć. Z {{correction}} byłoby ich {{number}} z {{total}}. To przypuszczenie: pewniejsze są dwa zdjęcia z tej samej chwili.",
+      "gapAway": "odstęp {{gap}}",
+      "between": "między dwoma punktami",
+      "apply": "Ustaw lokalizacje ({{number}})",
+      "done": "Ustawione lokalizacje: {{number}}",
+      "basis": {
+        "exact": "Dokładny czas, aparat zapisał strefę czasową: {{number}}",
+        "sameClock": "Bez zapisanej strefy czasowej: {{number}}. Założenie: aparat pokazywał ten sam czas lokalny co telefon.",
+        "thisComputer": "Bez zapisanej strefy czasowej: {{number}}. Założenie: aparat był ustawiony na strefę czasową tego komputera ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Ma już lokalizację",
+        "isKnownPoint": "Znane miejsce",
+        "noTime": "Brak czasu wykonania",
+        "tooFar": "Brak miejsca bliskiego w czasie",
+        "isAway": "Teraz nie można odczytać"
+      }
     }
   },
   "tethering": {

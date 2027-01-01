@@ -1,0 +1,190 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { open } from '@tauri-apps/plugin-dialog';
+import { toast } from 'react-toastify';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import i18n from '../../i18n';
+import SetLocationFromModal from './SetLocationFromModal';
+import { invoke, mockCommand } from '../../test/tauriMock';
+import { useLibraryStore } from '../../store/useLibraryStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
+import type { PhotoMoment } from '../../utils/rapidroom/placeMatching';
+import { openSetLocationFrom, useSetLocationFrom } from '../../utils/rapidroom/setLocationFrom';
+import { forgetLibraryChanges, redoLibraryChange, undoLibraryChange, useLibraryHistory } from '../../utils/libraryUndo';
+
+vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(), ask: vi.fn() }));
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const NOON = 1_730_808_000;
+const TOKYO = 9 * 3600;
+const moment = (path: string, seconds: number, values: Partial<PhotoMoment> = {}): PhotoMoment => ({
+  path,
+  utc: NOON + seconds,
+  clock: NOON + seconds + TOKYO,
+  here: null,
+  gps: null,
+  inFile: false,
+  isAway: false,
+  ...values,
+});
+const phone = (path: string, seconds: number, lat: number) =>
+  moment(path, seconds, { gps: { lat, lon: 139.7, alt: 40 }, inFile: true });
+
+let moments: Record<string, PhotoMoment>;
+let node: HTMLElement;
+let root: Root;
+
+const body = () => document.body.textContent ?? '';
+const settle = () => act(() => vi.advanceTimersByTimeAsync(400));
+const button = (name: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('button')].find((item) => item.textContent?.trim() === name)!;
+const click = async (name: string) => {
+  await act(async () => button(name).click());
+  await settle();
+};
+const type = async (label: string, text: string) => {
+  const input = [...document.querySelectorAll('label')]
+    .find((item) => item.textContent?.includes(label))!
+    .querySelector('input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
+const placed = () => invoke.mock.calls.filter(([command]) => command === 'place_photos').map(([, args]) => args);
+const show = async (paths: string[]) => {
+  await act(async () => openSetLocationFrom(paths));
+  await settle();
+};
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  invoke.mockClear();
+  forgetLibraryChanges();
+  await i18n.changeLanguage('en');
+  moments = {
+    '/trip/camera1.ARW': moment('/trip/camera1.ARW', 300),
+    '/trip/camera2.ARW': moment('/trip/camera2.ARW', 3600),
+    '/trip/phone.HEIC': phone('/trip/phone.HEIC', 0, 35.5),
+  };
+  useSettingsStore.setState({ appSettings: { grouping: 'off' } } as never);
+  useLibraryStore.setState({
+    offlineFolder: null,
+    applyMetadataToStack: false,
+    imageList: Object.keys(moments).map((path) => ({ path, exif: null, is_virtual_copy: false })),
+    multiSelectedPaths: [],
+  } as never);
+  mockCommand('read_photo_moments', (args) =>
+    (args as { paths: string[] }).paths.map((path) => moments[path] ?? moment(path, 0, { isAway: true })),
+  );
+  mockCommand('get_card_preview', () => Promise.reject(new Error('none')));
+  mockCommand('place_photos', (args) => ({
+    before: Object.fromEntries(
+      Object.keys((args as { places: object }).places).map((path) => [path, { gps: null, removed: false }]),
+    ),
+    unsaved: [],
+  }));
+  mockCommand('restore_locations', () => null);
+  node = document.createElement('div');
+  document.body.append(node);
+  root = createRoot(node);
+  await act(async () => root.render(<SetLocationFromModal />));
+});
+
+afterEach(async () => {
+  await act(async () => {
+    useSetLocationFrom.setState({ paths: null });
+    root.unmount();
+  });
+  node.remove();
+  forgetLibraryChanges();
+  toast.dismiss();
+  vi.useRealTimers();
+});
+
+it('shows each place before anything is saved, and saves them as one undo step', async () => {
+  await show(['/trip/camera1.ARW', '/trip/camera2.ARW', '/trip/phone.HEIC']);
+  expect(body()).toContain('Photos with a place: 1. Without: 2.');
+  expect(body()).toContain('5 min away');
+  expect(body()).toContain('No place near in time60 min away');
+  expect(body()).toContain('Known place');
+  expect(body()).toContain('the camera recorded its time zone: 2');
+  expect(placed()).toEqual([]);
+
+  await type('Longest gap', '60');
+  await click('Set Locations (2)');
+  const places = { lat: 35.5, lon: 139.7, alt: 40 };
+  expect(placed()).toEqual([{ places: { '/trip/camera1.ARW': places, '/trip/camera2.ARW': places } }]);
+  expect(useSetLocationFrom.getState().paths).toBeNull();
+  expect(useLibraryHistory.getState().past).toHaveLength(1);
+
+  await act(() => undoLibraryChange());
+  expect(invoke).toHaveBeenCalledWith('restore_locations', {
+    locations: {
+      '/trip/camera1.ARW': { gps: null, removed: false },
+      '/trip/camera2.ARW': { gps: null, removed: false },
+    },
+  });
+  await act(() => redoLibraryChange());
+  expect(placed()).toHaveLength(2);
+  expect(placed()[1]).toEqual(placed()[0]);
+});
+
+it('names the photos that could not be saved and undoes only the others', async () => {
+  const error = vi.spyOn(toast, 'error');
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  mockCommand('place_photos', () => ({
+    before: { '/trip/camera1.ARW': { gps: null, removed: false } },
+    unsaved: [{ path: '/trip/camera2.ARW', reason: 'Permission denied' }],
+  }));
+  await show(['/trip/camera1.ARW', '/trip/camera2.ARW']);
+  await type('Longest gap', '60');
+  await click('Set Locations (2)');
+  expect(String(error.mock.calls[0][0])).toContain('camera2.ARW');
+  await act(() => undoLibraryChange());
+  expect(invoke).toHaveBeenCalledWith('restore_locations', {
+    locations: { '/trip/camera1.ARW': { gps: null, removed: false } },
+  });
+});
+
+it('takes the clock correction from two photos of the same moment', async () => {
+  moments['/trip/camera1.ARW'] = moment('/trip/camera1.ARW', 0, { utc: null, clock: NOON - 10 * 3600 + 12 });
+  await show(['/trip/camera1.ARW']);
+  expect(button('Set Locations (0)').disabled).toBe(true);
+  expect(body()).toContain('same local time as the phone');
+  await click('From Two Photos…');
+  const row = (name: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].find((item) =>
+      item.textContent?.includes(name),
+    )!;
+  await act(async () => row('camera1').click());
+  await act(async () => row('phone').click());
+  await click('Use +18:59:48');
+  expect(button('Set Locations (1)').disabled).toBe(false);
+  await type('Clock correction', 'nine');
+  expect(button('Set Locations (0)').disabled).toBe(true);
+});
+
+it('reads a GPX track, and says why there is nothing to set', async () => {
+  vi.mocked(open).mockResolvedValueOnce(['/tracks/day.gpx']);
+  mockCommand('read_gpx_points', () => ({ points: [[NOON + 240, 35, 139, null, 1]], leftOut: 3 }));
+  await show(['/trip/camera1.ARW']);
+  await click('GPX Track…');
+  expect(invoke).toHaveBeenCalledWith('read_gpx_points', { paths: ['/tracks/day.gpx'] });
+  expect(body()).toContain('Track points: 1. Left out, without a time or place: 3.');
+  expect(body()).toContain('1 min away');
+  expect(button('From Two Photos…').disabled).toBe(true);
+
+  vi.mocked(open).mockResolvedValueOnce(['/tracks/broken.gpx']);
+  mockCommand('read_gpx_points', () => Promise.reject('broken.gpx: This is not a GPX file'));
+  await click('GPX Track…');
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe('broken.gpx: This is not a GPX file');
+
+  vi.mocked(open).mockResolvedValueOnce('/phone');
+  mockCommand('list_photos_below', () => ['/phone/gone.jpg']);
+  await click('Folder…');
+  expect(body()).toContain('None of these photos has a place.');
+  expect(body()).toContain('Could not be read: 1');
+  expect(button('Set Locations (0)').disabled).toBe(true);
+});

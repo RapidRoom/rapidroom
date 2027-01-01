@@ -48,7 +48,7 @@ fn preview_jpeg(path: &Path) -> Option<Vec<u8>> {
         } else if is_raw_file(path) {
             raw_preview(&file)?
         } else {
-            return None;
+            heic_preview(&file)?
         }
     };
     if image.width().max(image.height()) > LONGEST {
@@ -59,6 +59,19 @@ fn preview_jpeg(path: &Path) -> Option<Vec<u8>> {
         .encode_image(&image.to_rgb8())
         .ok()?;
     Some(jpeg)
+}
+
+/// Phones store no smaller JPEG in these, so the whole photo is decoded, one at a time.
+fn heic_preview(file: &FileRanges) -> Option<DynamicImage> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    if !crate::decode::heic::is_heif(&file.range(0, file.len().min(64))?) {
+        return None;
+    }
+    let _one = ONE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let photo = crate::decode::heic::decode(&file.range(0, file.len())?).ok()?;
+    Some(DynamicImage::ImageRgb32F(photo.rgb))
 }
 
 /// Sony keeps a picture of `CLIP/C0001.MP4` in `THMBNL/C0001T01.JPG`, others next to the clip in

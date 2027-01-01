@@ -1601,6 +1601,46 @@
       "range": "Latituden går från −90 till 90, longituden från −180 till 180, och minuter och sekunder är mindre än 60.",
       "shortLink": "Korta länkar fungerar bara online. Öppna länken i en webbläsare och kopiera den långa adressen därifrån.",
       "unreadable": "Ange koordinater som 48.1372, 11.5761 eller en kartlänk."
+    },
+    "from": {
+      "title": "Ange plats från…",
+      "source": "Hämta platser från",
+      "thisFolder": "Den här mappen",
+      "folder": "Mapp…",
+      "photos": "Foton…",
+      "gpx": "GPX-spår…",
+      "reading": "Läser {{done}} av {{total}}…",
+      "foundPhotos": "Foton med plats: {{found}}. Utan: {{without}}.",
+      "foundPoints": "Spårpunkter: {{found}}. Utelämnade, utan tid eller plats: {{without}}.",
+      "nonePhotos": "Inget av de här fotona har en plats. Telefoner kan ta bort den när de skickar eller laddar upp ett foto, så kopiera filerna direkt från telefonen.",
+      "noneGpx": "Det här spåret har ingen punkt med en tid.",
+      "unread": "Kunde inte läsas: {{number}}",
+      "gap": "Längsta avstånd",
+      "minutes": "min",
+      "correction": "Klockkorrigering",
+      "correctionHint": "Läggs till kamerans tid, i timmar och minuter, till exempel +9 eller −0:30",
+      "twoPhotos": "Från två foton…",
+      "pairHint": "Välj ett kamerafoto till vänster och ett telefonfoto till höger som togs i samma ögonblick.",
+      "use": "Använd {{correction}}",
+      "back": "Tillbaka",
+      "replace": "Ersätt befintliga platser",
+      "guess": "Få foton passar. Med {{correction}} skulle det bli {{number}} av {{total}}. Det är en gissning: två foton från samma ögonblick är säkrare.",
+      "gapAway": "{{gap}} bort",
+      "between": "mellan två punkter",
+      "apply": "Ange platser ({{number}})",
+      "done": "Platser angivna: {{number}}",
+      "basis": {
+        "exact": "Exakt tid, kameran sparade sin tidszon: {{number}}",
+        "sameClock": "Ingen sparad tidszon: {{number}}. Antagande: kameran visade samma lokala tid som telefonen.",
+        "thisComputer": "Ingen sparad tidszon: {{number}}. Antagande: kameran var inställd på den här datorns tidszon ({{zone}})."
+      },
+      "without": {
+        "hasPlace": "Har redan en plats",
+        "isKnownPoint": "Känd plats",
+        "noTime": "Ingen fotograferingstid",
+        "tooFar": "Ingen plats nära i tid",
+        "isAway": "Kan inte läsas nu"
+      }
     }
   },
   "immich": {
