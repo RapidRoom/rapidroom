@@ -417,7 +417,7 @@ export default function Editor({
     const { width: W, height: H } = getOrientedDimensions(selectedImage.width, selectedImage.height, orientationSteps);
     const rotation = liveRotation !== null && liveRotation !== undefined ? liveRotation : adjustments.rotation || 0;
     return (
-      adjustments.crop ??
+      (adjustments.crop && toPixelCrop(adjustments.crop, W, H)) ??
       calculateCenteredCrop(
         selectedImage.width,
         selectedImage.height,
@@ -920,7 +920,9 @@ export default function Editor({
     const orientationSteps = adjustments.orientationSteps || 0;
     const { width: W, height: H } = getOrientedDimensions(selectedImage.width, selectedImage.height, orientationSteps);
     const crop =
-      adjustments.crop?.width && adjustments.crop.height ? adjustments.crop : { x: 0, y: 0, width: W, height: H };
+      adjustments.crop?.width && adjustments.crop.height
+        ? toPixelCrop(adjustments.crop, W, H)
+        : { x: 0, y: 0, width: W, height: H };
     const layout = getFitRenderSize(container.clientWidth, container.clientHeight, crop.width, crop.height);
     const centerX = container.clientWidth / 2;
     const centerY = container.clientHeight / 2;
@@ -1711,12 +1713,14 @@ export default function Editor({
 
     isGeneratingOverlayRef.current = true;
     try {
-      const cropOffset = [
-        (jsAdjustments.crop?.x || 0) + overlayView.origin[0],
-        (jsAdjustments.crop?.y || 0) + overlayView.origin[1],
-      ];
-
-      const { patchesSentToBackend } = useEditorStore.getState();
+      const { patchesSentToBackend, selectedImage: image } = useEditorStore.getState();
+      const oriented = getOrientedDimensions(
+        image?.width ?? 0,
+        image?.height ?? 0,
+        jsAdjustments.orientationSteps || 0,
+      );
+      const pixelCrop = jsAdjustments.crop && toPixelCrop(jsAdjustments.crop, oriented.width, oriented.height);
+      const cropOffset = [(pixelCrop?.x || 0) + overlayView.origin[0], (pixelCrop?.y || 0) + overlayView.origin[1]];
 
       const stripSubMasks = (subMasks: any[]) => {
         if (!Array.isArray(subMasks)) return;

@@ -70,6 +70,7 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(800);
   for (const command of [Invokes.UpdateWgpuTransform, Invokes.ReanchorSubMasks, Invokes.AnchoredBoxes])
     mockCommand(command, () => null);
+  mockCommand(Invokes.GenerateMaskOverlay, () => new ArrayBuffer(0));
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -112,5 +113,30 @@ describe('a crop in the open Crop panel', () => {
     await show({ rotation: 5 });
     expect(shown().crop).toEqual(calculateAutoCropForRotation(6000, 4000, 0, 3 / 2, 5, offCentre, 5));
     expect(shown().crop).not.toEqual(offCentre);
+  });
+});
+
+describe('a crop saved in percent', () => {
+  const percent = { unit: '%' as const, x: 10, y: 10, width: 50, height: 50 };
+
+  it('is resized from its real size with Ctrl and the wheel', async () => {
+    await open(Panel.Adjustments, { crop: percent });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control' }));
+    });
+    await act(async () => {
+      host
+        .querySelector('[data-editor-viewport]')!
+        .dispatchEvent(new WheelEvent('wheel', { deltaY: -100, clientX: 600, clientY: 400, cancelable: true }));
+    });
+    expect(shown().crop).toMatchObject({ unit: 'px', width: 2850, height: 1900 });
+  });
+
+  it('puts the red mask overlay on the mask', async () => {
+    const mask = { id: 'mask', visible: true, invert: false, opacity: 100, subMasks: [], adjustments: {} };
+    await open(Panel.Masks, { crop: percent, masks: [mask] as unknown as Adjustments['masks'] });
+    await act(async () => useEditorStore.setState({ activeMaskContainerId: 'mask' }));
+    const [, args] = invoke.mock.calls.findLast(([name]) => name === Invokes.GenerateMaskOverlay)!;
+    expect(args!.cropOffset).toEqual([600, 400]);
   });
 });
