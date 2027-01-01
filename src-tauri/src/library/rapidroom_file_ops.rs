@@ -520,6 +520,18 @@ fn same_move_directory(source: &Path, destination: &Path) -> std::io::Result<boo
     Ok(source.canonicalize()? == destination.canonicalize()?)
 }
 
+/// Whether a new file in `destination` also shows up in `source`. One share can be mounted twice,
+/// by the system and by the file manager, and then only this tells that both are one folder.
+fn shows_in_both(source: &Path, destination: &Path) -> std::io::Result<bool> {
+    let probe = tempfile::NamedTempFile::new_in(destination)?;
+    let name = probe.path().file_name().unwrap_or_default();
+    match fs::symlink_metadata(source.join(name)) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 /// Whether both names lead to one file, so that there is nothing to compare.
 #[cfg(unix)]
 fn is_linked(member: &PlannedMove, source: &MoveFileStamp, dest: &MoveFileStamp) -> bool {
@@ -859,6 +871,7 @@ fn move_files_locked(
 
     let mut completed = HashMap::new();
     let mut folders: HashMap<PathBuf, FolderListing> = HashMap::new();
+    let mut other_folders: HashSet<PathBuf> = HashSet::new();
     let taken = TakenNames::read(dest_path, ordered_source_images.len());
     let mut destination_counts = HashMap::new();
     for name in ordered_source_images
@@ -978,6 +991,19 @@ fn move_files_locked(
                             && transfer::identical(file_to_move, &dest_file_path)
                                 .unwrap_or(false) =>
                     {
+                        // The photo itself, seen over another path, must not count as its copy.
+                        if !other_folders.contains(source_parent) {
+                            if !matches!(shows_in_both(source_parent, dest_path), Ok(false)) {
+                                return (
+                                    completed,
+                                    Err(format!(
+                                        "Cannot confirm source and destination folders differ; {} retained",
+                                        file_to_move.display()
+                                    )),
+                                );
+                            }
+                            other_folders.insert(source_parent.to_path_buf());
+                        }
                         Some(stamp)
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -3491,6 +3517,21 @@ mod associated_xmp_sidecar_tests {
         assert_eq!(renames.len(), 1);
         assert!(!photo.exists());
         assert_eq!(date_of(&moved.join("scan.png")), date);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn one_folder_under_two_paths_is_recognised() {
+        let dir = tempfile::tempdir().unwrap();
+        let [photos, other, link] = ["photos", "other", "link"].map(|name| dir.path().join(name));
+        fs::create_dir(&photos).unwrap();
+        fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(&photos, &link).unwrap();
+
+        assert!(shows_in_both(&link, &photos).unwrap());
+        assert!(!shows_in_both(&other, &photos).unwrap());
+        assert!(shows_in_both(&photos, &dir.path().join("gone")).is_err());
+        assert!(dir_entries(&photos).is_empty() && dir_entries(&other).is_empty());
     }
 
     #[test]
