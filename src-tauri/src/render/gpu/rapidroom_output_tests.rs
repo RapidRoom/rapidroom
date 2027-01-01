@@ -597,11 +597,10 @@ fn strong_colors_moves_only_strong_colours_and_keeps_their_hue() {
             assert!((kept - 1.0).abs() < 0.02, "{colour:?} kept {kept}");
         } else {
             assert!((0.35..0.8).contains(&kept), "{colour:?} kept {kept}");
-            let mut last = before.1 * 1.01;
+            // Also where a channel has no room left, a colour must not come out paler.
             for image in &stronger {
-                let chroma = patch(image, i).1;
-                assert!(chroma > last - 0.001, "{colour:?}: {chroma} after {last}");
-                last = chroma;
+                let gained = patch(image, i).1 / before.1;
+                assert!(gained > 1.01, "{colour:?} to the right: {gained}");
             }
         }
         let turned = (after.2 - before.2 + 540.0).rem_euclid(360.0) - 180.0;
