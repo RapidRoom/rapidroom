@@ -156,7 +156,7 @@ export const photosSince = () => {
 };
 
 /** Gives the names that photos have later, for the names they have now. */
-export const namesSince = () => {
+const namesSince = () => {
   const known = renames.length;
   return (path: string) => renames.slice(known).reduce((name, { follow }) => follow(name), path);
 };

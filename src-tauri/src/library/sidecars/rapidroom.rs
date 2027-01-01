@@ -953,8 +953,8 @@ pub struct UnsavedPhoto {
     pub reason: String,
 }
 
-/// Saves every photo that can be saved and answers with the others. An error when none was saved.
-pub(super) fn save_each(
+/// Saves (or reads) every photo that it can and answers with the others. An error when none worked.
+pub(crate) fn save_each(
     paths: &[String],
     save: impl Fn(&String) -> Result<(), String> + Sync,
 ) -> Result<Vec<UnsavedPhoto>, String> {

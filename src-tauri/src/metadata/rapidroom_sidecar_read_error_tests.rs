@@ -191,6 +191,21 @@ fn no_first_sidecar_in_a_folder_that_is_gone() {
     assert!(error.to_string().contains("can't be read"), "{error}");
 }
 
+/// The texts of the others can still be changed (#1194).
+#[test]
+fn the_metadata_panel_gets_the_texts_of_the_photos_that_can_be_read() {
+    let (bad, good) = (Photo::new(), Photo::new());
+    fs::write(&good.sidecar, r#"{"rating": 0, "title": "Harbour"}"#).unwrap();
+    fs::write(&bad.sidecar, r#"{"rating": -1}"#).unwrap();
+    let [bad, good] = [&bad, &good].map(|p| p.source.to_string_lossy().into_owned());
+    let load = crate::catalog::iptc::load_meta_for_paths(vec![bad.clone(), good.clone()]);
+    let loaded = tauri::async_runtime::block_on(load).unwrap();
+    assert_eq!(loaded.metas.len(), 1);
+    assert_eq!(loaded.metas[&good].title, "Harbour");
+    assert_eq!(loaded.unread.len(), 1);
+    assert_eq!(loaded.unread[0].path, bad);
+}
+
 #[test]
 fn the_metadata_panel_gets_an_error_for_a_file_that_cannot_be_read() {
     let p = Photo::new();
