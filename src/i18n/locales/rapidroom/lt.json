@@ -766,6 +766,7 @@
       "dateMismatchCount_many": "{{count}} datų neatitikimo"
     },
     "pendingValues": {
+      "leftOut": "Praleista, nes nepavyko perskaityti redagavimo: {{names}}",
       "notRead": "Kai kurių nuotraukų įvertinimai, vėliavėlės, žymos ir raktažodžiai dar neperskaityti. Netrukus bandykite dar kartą."
     },
     "batchEdits": {

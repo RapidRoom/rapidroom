@@ -805,6 +805,7 @@
       "dateMismatchCount_many": "{{count}} dates que no coincideixen"
     },
     "pendingValues": {
+      "leftOut": "S'ha deixat fora perquè no se n'han pogut llegir els ajustos: {{names}}",
       "notRead": "Les valoracions, marques, etiquetes i paraules clau d'algunes fotos encara no s'han llegit. Torna-ho a provar d'aquí a un moment."
     },
     "batchEdits": {

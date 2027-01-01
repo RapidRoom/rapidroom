@@ -498,10 +498,12 @@ fn sync_photo(
         .develop
         .as_deref()
         .filter(|_| ctx.start_from_edits);
-    let existing = sidecar_path.exists();
-    let mut probe = sidecar::load_sidecar(&sidecar_path);
+    let unread = |e: std::io::Error| format!("{}: {e}", sidecar_path.display());
+    let existing = sidecar_path.try_exists().map_err(unread)?;
+    let mut probe = sidecar::try_load_sidecar(&sidecar_path).map_err(unread)?;
     let planned = rapidroom_keep::merge(work, ctx.use_app_values, source, &mut probe, paths);
-    let is_old_file = develop.is_some() && existing && is_before_lens_scale(&sidecar_path);
+    let is_old_file =
+        develop.is_some() && existing && is_before_lens_scale(&sidecar_path).map_err(unread)?;
     let develops =
         develop.is_some() && wants_develop(&work.values, base, &probe, source, is_old_file);
     let carried = base.and_then(|b| b.applied.clone());
@@ -529,7 +531,10 @@ fn sync_photo(
     }
 
     let seed = (tag.is_some() && !existing && develop.is_none())
-        .then(|| sidecar::load_primary_metadata(source).adjustments);
+        .then(|| sidecar::try_load(&get_primary_sidecar_path(source)))
+        .transpose()
+        .map_err(unread)?
+        .map(|primary| primary.adjustments);
     let mut updates = 0;
     let mut developed = false;
     let import = Record::new(Kind::Import);

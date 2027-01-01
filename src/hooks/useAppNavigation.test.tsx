@@ -884,6 +884,29 @@ describe('useAppNavigation cache-hit saved History reload', () => {
     }
   });
 
+  // #1193: the picture on screen came from the cache, and the photo or its edits can't be read any more.
+  it('opens a cached photo from the file again when it can not be loaded, unless it has an unsaved edit', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const isEdited of [false, true]) {
+      const path = `/photos/away-${isEdited}.NEF`;
+      cacheImage(path);
+      let fail: ((error: Error) => void) | undefined;
+      mockCommand('is_image_cached', () => false);
+      mockCommand(Invokes.LoadImage, () => new Promise((_, reject) => (fail = reject)));
+      mockCommand(Invokes.LoadMetadata, () => new Promise(() => {}));
+      const { navigation, unmount } = await mountNavigation(createRefs());
+      try {
+        await act(async () => navigation.handleImageSelect(path));
+        await waitUntil(() => !!fail);
+        if (isEdited) useEditorStore.getState().setEditor({ adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 1 } });
+        await act(async () => fail!(new Error('the drive did not answer')));
+        expect(useEditorStore.getState().selectedImage).toMatchObject({ path, isReady: isEdited });
+      } finally {
+        await unmount();
+      }
+    }
+  });
+
   it('keeps edits made while a cached metadata reload is pending', async () => {
     const pathA = '/photos/cache-edit-race.NEF';
     const cached = { ...INITIAL_ADJUSTMENTS, exposure: 0.25 };

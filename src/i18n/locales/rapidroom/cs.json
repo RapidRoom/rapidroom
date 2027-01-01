@@ -826,6 +826,7 @@
       "dateMismatchCount_many": "{{count}} neshody data"
     },
     "pendingValues": {
+      "leftOut": "Vynecháno, protože úpravy nešlo přečíst: {{names}}",
       "notRead": "Hodnocení, příznaky, štítky a klíčová slova některých fotek ještě nebyly načteny. Zkuste to za chvíli znovu."
     },
     "batchEdits": {

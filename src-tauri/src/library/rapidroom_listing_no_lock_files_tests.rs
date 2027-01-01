@@ -12,8 +12,8 @@ fn list_and_read(dir: &Path, photos: &[&str]) {
     for name in photos {
         let photo = dir.join(name);
         let sidecar = dir.join(format!("{name}.rrdata"));
-        photo_metadata(&photo, &sidecar, true);
-        load_sidecar_syncing_xmp(&photo, &sidecar);
+        photo_metadata(&photo, &sidecar, true).unwrap();
+        load_sidecar_syncing_xmp(&photo, &sidecar).unwrap();
     }
 }
 

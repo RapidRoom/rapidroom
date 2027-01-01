@@ -447,7 +447,8 @@ pub(super) fn import_xmp_edit(
         })?
         .0
     } else {
-        let mut metadata = crate::metadata::sidecar::load_sidecar(&sidecar_path);
+        let mut metadata = crate::metadata::sidecar::try_load_sidecar(&sidecar_path)
+            .map_err(|error| error.to_string())?;
         apply_xmp_import(&mut metadata);
         metadata
     };
@@ -503,8 +504,9 @@ pub(super) fn hydrate_imported_xmp_exif(
     // Keep the single-photo import's existing EXIF/lens resolution without
     // invoking ordinary autosave, which would sync into the incoming XMP.
     let (source_path, _) = parse_virtual_path(path);
-    let exif =
-        crate::metadata::sidecar::load_sidecar_with_exif(&imported.sidecar_path, &source_path).exif;
+    let saved = crate::metadata::sidecar::load_to_write(&imported.sidecar_path)
+        .map_err(|error| error.to_string())?;
+    let exif = crate::metadata::sidecar::with_exif(saved, &source_path).exif;
     let kept_stored_auto_profile = imported.kept_stored_auto_profile;
     let hydrate = |metadata: &mut ImageMetadata| {
         if metadata.exif.is_none() {

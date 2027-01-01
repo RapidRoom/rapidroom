@@ -811,6 +811,7 @@
       "dateMismatchCount_many": "{{count}} écarts de date"
     },
     "pendingValues": {
+      "leftOut": "Ignoré, car les retouches n'ont pas pu être lues : {{names}}",
       "notRead": "Les notes, drapeaux, libellés et mots-clés de certaines photos n'ont pas encore été lus. Réessayez dans un instant."
     },
     "batchEdits": {

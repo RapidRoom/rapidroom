@@ -822,6 +822,7 @@
       "dateMismatchCount_many": "{{count}} niezgodności dat"
     },
     "pendingValues": {
+      "leftOut": "Pominięto, bo nie udało się odczytać edycji: {{names}}",
       "notRead": "Oceny, flagi, etykiety i słowa kluczowe niektórych zdjęć nie zostały jeszcze odczytane. Spróbuj ponownie za chwilę."
     },
     "batchEdits": {

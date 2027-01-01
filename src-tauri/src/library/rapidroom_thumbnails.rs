@@ -285,6 +285,16 @@ pub(crate) fn is_tiff_name(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("tif") || ext.eq_ignore_ascii_case("tiff"))
 }
 
+/// The edits a thumbnail shows. An error when they can't be read now: then there is no new
+/// thumbnail, and the grid keeps the picture, the stars and the edited mark it has (#1193).
+pub(crate) fn thumbnail_sidecar(sidecar: &Path) -> std::io::Result<Option<ImageMetadata>> {
+    let bytes = crate::metadata::sidecar::read_stored_bytes(sidecar)
+        .inspect_err(|error| log::warn!("No thumbnail for {}: {error}", sidecar.display()))?;
+    Ok(bytes.and_then(|bytes| {
+        crate::metadata::sidecar::parse_sidecar(std::str::from_utf8(&bytes).ok()?)
+    }))
+}
+
 pub(crate) fn thumbnail_adjustment_bytes(path_str: &str) -> Vec<u8> {
     let (source_path, sidecar_path) = parse_virtual_path(path_str);
     // Reading a cloud placeholder would download it.
@@ -562,10 +572,7 @@ pub(crate) fn generate_single_thumbnail_and_cache_with(
             sidecar_path.clone(),
         );
         (0, false, Vec::new())
-    } else if let Some(meta) = fs::read_to_string(&sidecar_path)
-        .ok()
-        .and_then(|content| crate::metadata::sidecar::parse_sidecar(&content))
-    {
+    } else if let Some(meta) = thumbnail_sidecar(&sidecar_path).ok()? {
         let is_raw = crate::decode::formats::is_raw_file(path_str);
         let tm = resolve_tonemapper_override(settings, is_raw);
         let info = (

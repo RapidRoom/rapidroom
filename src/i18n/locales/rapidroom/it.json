@@ -807,6 +807,7 @@
       "dateMismatchCount_many": "{{count}} date non corrispondenti"
     },
     "pendingValues": {
+      "leftOut": "Escluso, perché non è stato possibile leggere le modifiche: {{names}}",
       "notRead": "Valutazioni, contrassegni, etichette e parole chiave di alcune foto non sono ancora stati letti. Riprova tra un attimo."
     },
     "batchEdits": {

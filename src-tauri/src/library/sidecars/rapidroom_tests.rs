@@ -1170,7 +1170,9 @@ mod lightroom_xmp_import_tests {
         )
         .unwrap();
         let shown = |xmp_sync: bool| {
-            crate::library::listing::photo_metadata(&raw, &sidecar, xmp_sync).rating
+            crate::library::listing::photo_metadata(&raw, &sidecar, xmp_sync)
+                .unwrap()
+                .rating
         };
         let import = |attributes: &str| {
             fs::write(&xmp, lightroom_xmp(attributes)).unwrap();
@@ -1903,7 +1905,7 @@ mod flag_tests {
     }
 
     fn shown(raw: &Path, sidecar: &Path, xmp_sync: bool) -> (u8, Option<ImageFlag>) {
-        let metadata = crate::library::listing::photo_metadata(raw, sidecar, xmp_sync);
+        let metadata = crate::library::listing::photo_metadata(raw, sidecar, xmp_sync).unwrap();
         (metadata.rating, metadata.flag)
     }
 
@@ -2642,6 +2644,23 @@ mod photo_stack_virtual_copy_tests {
         assert_eq!(value["adjustments"]["exposure"], 1.25);
         assert_eq!(fs::read(sidecar).unwrap(), before);
         assert_eq!(fs::read(copy).unwrap(), b"fixture");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn no_duplicate_without_edits_that_cannot_be_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let _mode = CardMode::off();
+        let f = folders();
+        let photo = f.library.join("one.jpg");
+        let sidecar = f.library.join("one.jpg.rrdata");
+        fs::write(&photo, b"fixture").unwrap();
+        fs::write(&sidecar, r#"{"version":2,"rating":4}"#).unwrap();
+        fs::set_permissions(&sidecar, fs::Permissions::from_mode(0)).unwrap();
+        assert!(duplicate_file_on_disk(photo.to_str().unwrap()).is_err());
+        for name in ["one_copy.jpg", "one_copy.jpg.rrdata"] {
+            assert!(!f.library.join(name).exists(), "{name}");
+        }
     }
 
     #[test]

@@ -800,6 +800,7 @@
       "dateMismatchCount": "{{count}} afwijkende datums"
     },
     "pendingValues": {
+      "leftOut": "Overgeslagen, omdat de bewerkingen niet konden worden gelezen: {{names}}",
       "notRead": "De waarderingen, vlaggen, labels en trefwoorden van sommige foto's zijn nog niet gelezen. Probeer het zo meteen opnieuw."
     },
     "batchEdits": {

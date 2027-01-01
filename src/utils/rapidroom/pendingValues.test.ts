@@ -12,7 +12,7 @@ import { useUIStore } from '../../store/useUIStore';
 import { invoke, mockCommand, resetTauriMock } from '../../test/tauriMock';
 import { Invokes } from '../../types/invokes';
 import { FlagStatus, ImageFlag, type ImageFile } from '../../types/library';
-import { assignKeyword } from '../libraryOps';
+import { assignKeyword, setPhotoFlags } from '../libraryOps';
 import { canUndoLibraryChange, forgetLibraryChanges, undoLibraryChange } from '../libraryUndo';
 import { guardPendingValues, usePendingValues } from './pendingValues';
 
@@ -381,5 +381,84 @@ describe('actions on photos whose values are not read yet', () => {
     expect(guardPendingValues()).toBe(true);
     await handleDeleteRejected();
     expect(useUIStore.getState().confirmModalState.isOpen).toBe(true);
+  });
+
+  // #1193: the edits of one photo can't be read.
+  it('leave out the photo that can not be read, name it, and go on with the others', async () => {
+    const actions = await hook(() => useLibraryActions());
+    disk = { '/nas/a.ARW': { rating: 2 }, '/nas/c.ARW': {} };
+    const all = ['/nas/a.ARW', '/nas/bad.ARW', '/nas/c.ARW'];
+    const good = ['/nas/a.ARW', '/nas/c.ARW'];
+    open('/nas', all);
+    await answerAll();
+    const named = () => vi.mocked(toast.warning).mock.calls.map(([text]) => String(text));
+    const run = async (act: () => unknown) => {
+      vi.mocked(toast.warning).mockClear();
+      void act();
+      await flush();
+      await answerAll();
+      await flush();
+      expect(named()).toHaveLength(1);
+    };
+    await run(() => actions.handleRate(3, all));
+    await run(() => actions.handleSetFlag(ImageFlag.Pick, all));
+    await run(() => actions.handleSetColorLabel('red', all));
+    await run(() => editKeywords(all, { add: [['Sea']] }));
+    await run(() => assignKeyword(all, ['Kyoto']));
+    await run(() =>
+      setPhotoFlags(
+        all.map((path) => ({ path, flag: null })),
+        'Keep',
+      ),
+    );
+    for (const command of [
+      Invokes.SetRatingForPaths,
+      Invokes.SetFlagForPaths,
+      Invokes.SetColorLabelForPaths,
+      Invokes.AddKeywordsForPaths,
+    ]) {
+      expect(calls(command).length).toBeGreaterThan(0);
+      calls(command).forEach(({ paths }) => expect(paths).toEqual(good));
+    }
+    expect(shown('/nas/bad.ARW')).toMatchObject({ is_pending: true, rating: 0, flag: null, keywords: [] });
+    expect(shown('/nas/a.ARW').rating).toBe(3);
+
+    // The next press reads it again.
+    disk['/nas/bad.ARW'] = { rating: 5 };
+    vi.mocked(toast.warning).mockClear();
+    actions.handleRate(4, all);
+    await flush();
+    await answerAll();
+    await flush();
+    expect(calls(Invokes.SetRatingForPaths).at(-1)).toMatchObject({ paths: all, rating: 4 });
+    expect(named()).toEqual([]);
+  });
+
+  it('do not wait for it when stars go to the whole stack', async () => {
+    const actions = await hook(() => useLibraryActions());
+    disk = { '/nas/a.ARW': {} };
+    open('/nas', ['/nas/a.ARW', '/nas/bad.ARW']);
+    useLibraryStore.setState({ applyMetadataToStack: true });
+    await answerAll();
+    actions.handleRate(3, ['/nas/a.ARW']);
+    await flush();
+    await answerAll();
+    await flush();
+    expect(calls(Invokes.SetRatingForPaths)).toEqual([{ paths: ['/nas/a.ARW'], rating: 3 }]);
+  });
+
+  it('on the whole folder go on without it once the reading has ended', async () => {
+    disk = { '/nas/a.ARW': { flag: ImageFlag.Reject } };
+    open('/nas', ['/nas/a.ARW', '/nas/bad.ARW']);
+    expect(guardPendingValues()).toBe(false);
+    await answerAll();
+    vi.mocked(toast.warning).mockClear();
+    expect(guardPendingValues()).toBe(true);
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    await answerAll();
+    // Nothing of a folder that does not answer at all.
+    open('/gone', ['/gone/a.ARW', '/gone/b.ARW']);
+    await answerAll();
+    expect(guardPendingValues()).toBe(false);
   });
 });

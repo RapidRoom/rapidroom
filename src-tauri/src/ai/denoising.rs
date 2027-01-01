@@ -577,7 +577,7 @@ fn copy_edits_to_output(source: &Path, output: &Path, developed: bool) -> std::i
         let mut metadata = if edited {
             serde_json::from_slice(&denoised_sidecar_contents(source)?)?
         } else {
-            serde_json::to_value(xmp_only_metadata(source).unwrap_or_default())?
+            serde_json::to_value(xmp_only_metadata(source)?.unwrap_or_default())?
         };
         resolve_in_place(&mut metadata["adjustments"], output);
         if metadata["adjustments"][TONE_MAPPER_KEY] == "agx" {

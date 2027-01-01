@@ -811,6 +811,7 @@
       "dateMismatchCount_many": "{{count}} fechas que no coinciden"
     },
     "pendingValues": {
+      "leftOut": "Se omite porque no se han podido leer los ajustes: {{names}}",
       "notRead": "Las valoraciones, marcas, etiquetas y palabras clave de algunas fotos aún no se han leído. Inténtalo de nuevo en un momento."
     },
     "batchEdits": {

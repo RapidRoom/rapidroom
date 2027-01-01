@@ -10,8 +10,8 @@ use crate::decode::formats::{
     is_raw_file, is_supported_image_file, is_video_file, is_video_project_file,
 };
 use crate::metadata::sidecar::{
-    ImageMetadata, Meta, get_primary_sidecar_path, has_sidecar, load_sidecar, try_load,
-    update_sidecar, with_sidecar_lock,
+    ImageMetadata, Meta, get_primary_sidecar_path, has_sidecar, load_sidecar, read_stored,
+    try_load, update_sidecar, with_sidecar_lock,
 };
 use fields::Fields;
 pub(crate) use rapidroom::rapidroom_writer::mark_cleared;
@@ -367,6 +367,7 @@ fn seeded(source: &Path, sidecar: &Path, mut metadata: ImageMetadata) -> ImageMe
     metadata
 }
 
+/// Only to show values: edits that can't be read are defaults here (#1193).
 pub fn load_shown(source_path: &Path, sidecar_path: &Path, explicit: bool) -> ImageMetadata {
     let metadata = load_sidecar(sidecar_path);
     shown(source_path, sidecar_path, explicit, metadata)
@@ -381,15 +382,17 @@ pub fn try_load_shown(
     Ok(shown(source_path, sidecar_path, explicit, metadata))
 }
 
-fn shown(
+pub(crate) fn shown(
     source_path: &Path,
     sidecar_path: &Path,
     explicit: bool,
     mut metadata: ImageMetadata,
 ) -> ImageMetadata {
     let outcome = reconcile(source_path, sidecar_path, explicit);
-    if outcome.changed {
-        metadata = load_sidecar(sidecar_path);
+    if outcome.changed
+        && let Ok(saved) = try_load(sidecar_path)
+    {
+        metadata = saved;
     }
     match outcome.pending {
         Some(meta) => {
@@ -478,10 +481,11 @@ fn reconcile_file(source: &Path, sidecar: &Path, path: &Path, explicit: bool) ->
             return Reconciled::default();
         };
         let state = index::xmp_state(path);
-        let Ok(mut current) = try_load(sidecar) else {
+        let Ok(stored) = read_stored(sidecar) else {
             return Reconciled::default();
         };
-        let exists = has_sidecar(sidecar);
+        let exists = stored.is_some();
+        let mut current = stored.map(|(metadata, _)| metadata).unwrap_or_default();
         let base = state
             .as_ref()
             .map(|s| Fields::from_json(&s.base))

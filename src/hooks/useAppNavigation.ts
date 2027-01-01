@@ -470,6 +470,13 @@ export function useAppNavigation({ clearThumbnailQueue = clearCatalogThumbnailQu
             console.error('Background load_image failed on cache hit:', err);
             isBackendReadyRef.current = true;
             currentResRef.current = 0;
+            // Open it from the file again: that shows why, and closes the photo if it still can't be read.
+            if (isEditorDraftSaved(path))
+              setEditor((state) =>
+                state.selectedImage?.path === path
+                  ? { selectedImage: { ...state.selectedImage, isReady: false } }
+                  : state,
+              );
           });
 
         void waitForPendingEditorSaves()

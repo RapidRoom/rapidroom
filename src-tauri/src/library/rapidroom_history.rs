@@ -15,7 +15,7 @@ use uuid::Uuid;
 use crate::adjustments::lens_correction::{LENS_NO_ZOOM_OUT_KEY, corrects_distortion};
 use crate::library::rapidroom_batch_undo::{BatchMark, in_batch};
 use crate::library::sidecars::parse_virtual_path;
-use crate::metadata::sidecar::{ImageMetadata, load_sidecar_unlocked, lock_sidecar};
+use crate::metadata::sidecar::{ImageMetadata, load_to_write, lock_sidecar, try_load};
 
 const TARGET_BYTES: usize = 4 * 1024 * 1024;
 /// A larger step holds a mask picture. Dropping smaller ones would not shorten the file much.
@@ -433,21 +433,29 @@ fn write_document(sidecar: &Path, history: &mut HistoryDocument) -> Result<(), S
 
 /// The current step is the photo's saved edit, so it is framed like that one. An older app can drop the
 /// key from both (Reset), and a version 2 sidecar without it has the wider crop.
-fn follow_sidecar_lens_scale(mut history: HistoryDocument, sidecar: &Path) -> HistoryDocument {
-    let root = load_sidecar_unlocked(sidecar).adjustments;
+fn follow_sidecar_lens_scale(
+    mut history: HistoryDocument,
+    sidecar: &Path,
+) -> Result<HistoryDocument, String> {
+    let root = try_load(sidecar).map_err(|e| e.to_string())?.adjustments;
     if corrects_distortion(&root) && root.get(LENS_NO_ZOOM_OUT_KEY).is_none() {
         let index = history.current_index();
         history.steps[index].adjustments[LENS_NO_ZOOM_OUT_KEY] = json!(false);
     }
-    history
+    Ok(history)
 }
 
 /// The saved history, also when its current step no longer equals the sidecar's root
 /// adjustments: the Editor then restores only its named snapshots, not its steps.
 pub(crate) fn read_history(sidecar: &Path) -> HistoryRead {
-    match read_document(&history_path(sidecar)) {
+    let read = read_document(&history_path(sidecar)).and_then(|history| {
+        history
+            .map(|history| follow_sidecar_lens_scale(history, sidecar))
+            .transpose()
+    });
+    match read {
         Ok(history) => HistoryRead {
-            history: history.map(|history| follow_sidecar_lens_scale(history, sidecar)),
+            history,
             warning: None,
             writable: true,
             batches: Vec::new(),
@@ -704,7 +712,8 @@ pub(crate) fn append_saved_step(
 ) -> Result<(), String> {
     let (_, sidecar) = parse_virtual_path(path);
     let _guard = lock_sidecar(&sidecar).map_err(|error| error.to_string())?;
-    if load_sidecar_unlocked(&sidecar).adjustments != *after {
+    let saved = load_to_write(&sidecar).map_err(|error| error.to_string())?;
+    if saved.adjustments != *after {
         return Ok(());
     }
     append_history_locked(&sidecar, before, after, label, actor)
@@ -890,7 +899,7 @@ mod reference_checks {
         // Equal, so the Editor takes the steps over.
         assert_eq!(
             read.current().adjustments,
-            load_sidecar_unlocked(&path).adjustments
+            try_load(&path).unwrap().adjustments
         );
         assert!(
             read.steps[3]
