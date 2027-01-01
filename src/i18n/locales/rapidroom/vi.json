@@ -411,6 +411,14 @@
         "fadeOutTo": "Kết thúc mờ dần",
         "colorHint": "Nhấp vào một màu trong ảnh. Shift+nhấp để thêm tối đa 5 mẫu. Tinh chỉnh đặt phạm vi của vùng chọn.",
         "removeSample": "Xóa mẫu {{number}}"
+      },
+      "favorites": {
+        "add": "Thêm vào mục yêu thích",
+        "customize": "Tùy chỉnh mục yêu thích",
+        "readyList": "Thêm sáu thanh trượt ánh sáng",
+        "remove": "Xóa khỏi mục yêu thích",
+        "switchedOff": "Đã tắt trong \"{{section}}\"",
+        "title": "Mục yêu thích"
       }
     },
     "metadata": {

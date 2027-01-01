@@ -425,6 +425,14 @@
         "fadeOutTo": "Tona ut till",
         "colorHint": "Klicka på en färg i bilden. Skift+klick lägger till upp till 5 prover. Förfina bestämmer hur långt markeringen når.",
         "removeSample": "Ta bort prov {{number}}"
+      },
+      "favorites": {
+        "add": "Lägg till i favoriter",
+        "customize": "Anpassa favoriter",
+        "readyList": "Lägg till de sex ljusreglagen",
+        "remove": "Ta bort från favoriter",
+        "switchedOff": "Avstängt i \"{{section}}\"",
+        "title": "Favoriter"
       }
     },
     "metadata": {

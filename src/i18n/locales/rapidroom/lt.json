@@ -435,6 +435,14 @@
         "fadeOutTo": "Silpnėja iki",
         "colorHint": "Spustelėkite spalvą nuotraukoje. Shift+spustelėjimas prideda iki 5 pavyzdžių. „Patikslinti“ nustato, kiek plačiai siekia žymėjimas.",
         "removeSample": "Pašalinti pavyzdį {{number}}"
+      },
+      "favorites": {
+        "add": "Pridėti prie mėgstamų",
+        "customize": "Tinkinti mėgstamus",
+        "readyList": "Pridėti šešis šviesos slankiklius",
+        "remove": "Pašalinti iš mėgstamų",
+        "switchedOff": "Išjungta skyriuje „{{section}}“",
+        "title": "Mėgstami"
       }
     },
     "metadata": {

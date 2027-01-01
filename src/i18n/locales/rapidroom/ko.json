@@ -394,6 +394,14 @@
         "fadeOutTo": "페이드 아웃 끝",
         "colorHint": "사진의 색상을 클릭하세요. Shift+클릭으로 샘플을 5개까지 추가할 수 있습니다. 미세 조정으로 선택 범위의 넓이를 정합니다.",
         "removeSample": "샘플 {{number}} 제거"
+      },
+      "favorites": {
+        "add": "즐겨찾기에 추가",
+        "customize": "즐겨찾기 사용자화",
+        "readyList": "밝기 슬라이더 6개 추가",
+        "remove": "즐겨찾기에서 제거",
+        "switchedOff": "\"{{section}}\"에서 꺼짐",
+        "title": "즐겨찾기"
       }
     },
     "metadata": {

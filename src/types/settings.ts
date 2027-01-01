@@ -213,6 +213,7 @@ export interface AppSettings {
   ejectCardAfterImport?: boolean;
   importPresets?: ImportPreset[];
   cardImportView?: 'grid' | 'list';
+  maskFavorites?: string[];
   enableFocusMode?: boolean;
   enableToolFocusMode?: boolean;
   autoAdvanceOnRate?: boolean;

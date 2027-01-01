@@ -56,6 +56,7 @@ import Slider, { SliderDensityScope, getAdjustmentDensity } from '../../ui/Slide
 import SegmentedControl from '../../ui/SegmentedControl';
 import Input from '../../ui/Input';
 import Button from '../../ui/Button';
+import { maskFavoritesOf } from '../../../utils/rapidroom/maskFavorites';
 import { maskSectionKeys, withoutMaskLight } from '../../../utils/rapidroom/maskLight';
 import AdjustmentSection from '../../adjustments/AdjustmentSection';
 import { HeaderToggleButton } from '../../adjustments/Color';
@@ -119,6 +120,7 @@ import { useMaskOverlayAutoOff } from '../../../hooks/rapidroom/useMaskOverlayAu
 import { joinGlyph, nextJoinMode } from '../../../utils/rapidroom/maskJoin';
 import { useProcessStore } from '../../../store/useProcessStore';
 import AiModelDownloadNotice from '../../ui/AiModelDownloadNotice';
+import MaskFavorites, { maskFavoritesMenu } from '../../rapidroom/MaskFavorites';
 import MaskRefineEdgeSlider from '../../rapidroom/MaskRefineEdgeSlider';
 import { useAiMasking } from '../../../hooks/useAiMasking';
 import { useEditorActions } from '../../../hooks/useEditorActions';
@@ -550,7 +552,8 @@ function MasksPanelContent() {
   const [tempName, setTempName] = useState('');
   const [copiedSubMask, setCopiedSubMask] = useState<SubMask | null>(null);
   const [collapsibleState, setCollapsibleState] = useState<MaskCollapsibleState>({
-    basic: true,
+    // Folded when its sliders are in the favorites on top; otherwise it would cost a click.
+    basic: !maskFavoritesOf(appSettings).some(({ section }) => section === 'basic'),
     curves: false,
     color: false,
     details: false,
@@ -2333,7 +2336,9 @@ function SettingsPanel({
       ? t('editor.masks.settings.pasteSectionSettings', { section: sectionTitle })
       : t('editor.masks.settings.pasteSettings');
 
+    const favorites = maskFavoritesMenu(t, event.target);
     showContextMenu(event.clientX, event.clientY, [
+      ...favorites.slider,
       {
         icon: Copy,
         label: t('editor.masks.settings.copySectionSettings', { section: sectionTitle }),
@@ -2347,12 +2352,20 @@ function SettingsPanel({
         onClick: handleReset,
       },
       { type: OPTION_SEPARATOR },
+      favorites.customize,
       {
         icon: LayoutList,
         label: t('editor.adjustments.actions.customizePanels'),
         submenu: [{ customComponent: AdjustmentSectionsSubMenu }],
       },
     ]);
+  };
+
+  const handleFavoritesContextMenu = (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const { slider, customize } = maskFavoritesMenu(t, event.target);
+    showContextMenu(event.clientX, event.clientY, [...slider, customize]);
   };
 
   const containerActiveTools = displayContainer.adjustments.activeTools;
@@ -2624,6 +2637,13 @@ function SettingsPanel({
         className="flex flex-col gap-2"
       >
         <LookSliderKeyframes prefix={`masks.#${displayContainer.id}.adjustments.`}>
+          <MaskFavorites
+            activeTools={activeTools}
+            adjustments={displayContainer.adjustments}
+            setAdjustments={setMaskContainerAdjustments}
+            onContextMenu={handleFavoritesContextMenu}
+            onDragStateChange={onDragStateChange}
+          />
           {visibleSections.map((sectionName) => {
             const title = t(`editor.adjustments.sections.${sectionName}` as ParseKeys);
             return (

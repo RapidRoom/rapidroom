@@ -104,9 +104,25 @@ const placeHud = (hud: HTMLElement | null, overlay: HTMLElement | null, client: 
 const getActivePanelArea = () =>
   document.querySelector(`[data-panel="${useUIStore.getState().activePanel}"]`) ?? document;
 
+/** A mask's favorite is in its section, too: only one of the two counts, the one in use or else the favorite. */
+const isShownTwice = (element: HTMLElement) => {
+  const isFavorite = !!element.closest('[data-mask-favorites]');
+  const twin = [
+    ...(element
+      .closest('[data-slider-panel]')
+      ?.querySelectorAll<HTMLElement>(`[data-speed-edit-id="${element.dataset.speedEditId}"]`) ?? []),
+  ].find((other) => other !== element && !!other.closest('[data-mask-favorites]') !== isFavorite);
+  if (!twin) return false;
+  const inUse = useEditorStore.getState().speedEditTarget;
+  const isTwinInUse = !!inUse && getSpeedEditTarget(twin) === inUse;
+  const isInUse = !!inUse && getSpeedEditTarget(element) === inUse;
+  return isFavorite ? isTwinInUse : !isInUse;
+};
+
 const getSpeedEditElements = (scope: ParentNode = document) => {
   const ids = useSettingsStore.getState().appSettings?.speedEditAdjustments ?? DEFAULT_SPEED_EDIT_ADJUSTMENTS;
   return [...scope.querySelectorAll<HTMLElement>('[data-speed-edit-id]')]
+    .filter((element) => !isShownTwice(element))
     .filter((element) => ids.includes(element.dataset.speedEditId!) && element.offsetParent !== null)
     .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
 };

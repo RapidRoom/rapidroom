@@ -425,6 +425,14 @@
         "fadeOutTo": "Uitfaden tot",
         "colorHint": "Klik op een kleur in de foto. Shift+klik voegt tot 5 monsters toe. Verfijnen bepaalt hoe ver de selectie reikt.",
         "removeSample": "Monster {{number}} verwijderen"
+      },
+      "favorites": {
+        "add": "Toevoegen aan favorieten",
+        "customize": "Favorieten aanpassen",
+        "readyList": "De zes lichtschuifregelaars toevoegen",
+        "remove": "Verwijderen uit favorieten",
+        "switchedOff": "Uitgeschakeld in \"{{section}}\"",
+        "title": "Favorieten"
       }
     },
     "metadata": {

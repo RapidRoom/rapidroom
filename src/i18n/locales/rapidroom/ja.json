@@ -410,6 +410,14 @@
         "fadeOutTo": "フェードアウト終了",
         "colorHint": "写真の色をクリックします。Shift+クリックでサンプルを5個まで追加できます。「調整」で選択範囲の広さを決めます。",
         "removeSample": "サンプル{{number}}を削除"
+      },
+      "favorites": {
+        "add": "お気に入りに追加",
+        "customize": "お気に入りをカスタマイズ",
+        "readyList": "ライトの 6 つのスライダーを追加",
+        "remove": "お気に入りから削除",
+        "switchedOff": "「{{section}}」でオフになっています",
+        "title": "お気に入り"
       }
     },
     "metadata": {
