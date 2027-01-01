@@ -23,7 +23,7 @@ export interface KnownPoint extends Coordinates {
 }
 
 /** What a photo's time was compared with, and so what was assumed. */
-export type TimeBasis =
+type TimeBasis =
   /** Both moments are known. */
   | 'exact'
   /** The camera's clock showed the same local time as the phone's. */
@@ -52,7 +52,7 @@ const LINE_METRES = 20_000;
 
 const EARTH_RADIUS = 6_371_008.8;
 
-export const metresBetween = (a: Coordinates, b: Coordinates) => {
+const metresBetween = (a: Coordinates, b: Coordinates) => {
   const rad = Math.PI / 180;
   const half = (degrees: number) => Math.sin((degrees * rad) / 2) ** 2;
   const h = half(b.lat - a.lat) + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * half(b.lon - a.lon);
