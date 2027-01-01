@@ -1,0 +1,13 @@
+{
+  "id": "1262-assistant-auto-keeps-edits",
+  "title": "An assistant's Auto no longer replaces an edit made while it measures",
+  "category": "fix",
+  "landed": "2027-01-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Auto and single slider changes by an assistant now name the edit they were built on, as the mask and preset tools do. If the photo or its edit changed in the meantime, nothing is applied and the assistant is told to read the photo again."
+}

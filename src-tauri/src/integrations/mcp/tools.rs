@@ -560,7 +560,7 @@ async fn update_adjustments(app_handle: &AppHandle, arguments: &Value) -> Result
     let response = ui::request_ui(
         app_handle,
         "apply-adjustments",
-        json!({ "path": path, "adjustments": merged, "resetHistory": false, "label": history_label(arguments)? }),
+        merged_edit(&path, &current, merged, history_label(arguments)?),
     )
     .await?;
     Ok(mutation_response(&current, response, verbose))
@@ -644,6 +644,13 @@ pub(super) fn mutation_response(before: &Value, response: Value, verbose: bool) 
         "renderPending":response["renderPending"]})
 }
 
+/// A whole edit built on `current`. The editor refuses it when the photo or its edit changed since,
+/// so an edit made in the meantime is never replaced.
+fn merged_edit(path: &str, current: &Value, merged: Value, label: Option<String>) -> Value {
+    json!({ "path": path, "adjustments": merged, "baseAdjustments": current["adjustments"],
+        "resetHistory": false, "label": label })
+}
+
 async fn apply_auto_adjustments(
     app_handle: &AppHandle,
     arguments: &Value,
@@ -670,7 +677,12 @@ async fn apply_auto_adjustments(
     ui::request_ui(
         app_handle,
         "apply-adjustments",
-        json!({ "path": path, "adjustments": merged, "resetHistory": false, "label": history_label(arguments)?.unwrap_or_else(|| "AI: Auto adjustments".into()) }),
+        merged_edit(
+            &path,
+            &current,
+            merged,
+            Some(history_label(arguments)?.unwrap_or_else(|| "AI: Auto adjustments".into())),
+        ),
     )
     .await
 }
@@ -1484,6 +1496,16 @@ mod tests {
             mutation_response(&response, response.clone(), false)["changedKeys"],
             json!([])
         );
+    }
+
+    #[test]
+    fn a_merged_edit_names_the_edit_it_was_built_on() {
+        let current = json!({"adjustments":{"exposure":0.5,"contrast":10}});
+        let merged = json!({"exposure":1.0,"contrast":10});
+        let edit = merged_edit("/photo.raw", &current, merged.clone(), Some("Auto".into()));
+        assert_eq!(edit["adjustments"], merged);
+        assert_eq!(edit["baseAdjustments"], current["adjustments"]);
+        assert_eq!(edit["label"], "Auto");
     }
 
     #[test]
