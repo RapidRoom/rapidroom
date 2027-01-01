@@ -13,6 +13,7 @@ import {
   maskFavoritesOf,
   maskSliderAt,
   maskSliderLabel,
+  maskSliderValue,
   toggleMaskFavorite,
   type MaskSlider,
 } from '../../utils/rapidroom/maskFavorites';
@@ -51,7 +52,7 @@ interface MaskFavoritesProps extends Omit<FavoriteProps, 'slider' | 'label'> {
 const isWhiteBalance = (key: string): key is 'temperature' | 'tint' => key === 'temperature' || key === 'tint';
 
 function FavoriteSlider({ slider, label, adjustments, setAdjustments, onDragStateChange }: FavoriteProps) {
-  const { key, min, max, step, trackClassName, fillOrigin, clipping, speedEdit } = slider;
+  const { key, section, min, max, step, trackClassName, fillOrigin, clipping, speedEdit } = slider;
   const clippingPreview = useMemo(() => clipping && clippingTargetForSlider(clipping, label), [clipping, label]);
   return (
     <Slider
@@ -65,7 +66,10 @@ function FavoriteSlider({ slider, label, adjustments, setAdjustments, onDragStat
       trackClassName={trackClassName}
       fillOrigin={fillOrigin}
       clippingPreview={clippingPreview}
-      onChange={(e) => setAdjustments((prev) => ({ ...prev, [key]: parseFloat(String(e.target.value)) }))}
+      onChange={(e) => {
+        const value = maskSliderValue(section, e.target.value);
+        setAdjustments((prev) => ({ ...prev, [key]: value }));
+      }}
       onDragStateChange={onDragStateChange}
     />
   );

@@ -123,4 +123,8 @@ export const maskSliderAt = (target: EventTarget | null): MaskSlider | null => {
   return BY_KEY.get(row?.dataset.sliderKey ?? '') ?? null;
 };
 
+/** Typed decimals: Details and Effects cut them off, Basic and Color keep them. */
+export const maskSliderValue = (section: MaskSlider['section'], value: number | string) =>
+  section === 'details' || section === 'effects' ? parseInt(String(value), 10) : parseFloat(String(value));
+
 export const isMaskSliderOn = (slider: MaskSlider, activeTools: ActiveTools) => activeTools[slider.tool] !== false;

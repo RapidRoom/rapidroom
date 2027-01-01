@@ -552,8 +552,8 @@ function MasksPanelContent() {
   const [tempName, setTempName] = useState('');
   const [copiedSubMask, setCopiedSubMask] = useState<SubMask | null>(null);
   const [collapsibleState, setCollapsibleState] = useState<MaskCollapsibleState>({
-    // With favorites on top, the sections below start folded.
-    basic: maskFavoritesOf(appSettings).length === 0,
+    // Folded when its sliders are in the favorites on top; otherwise it would cost a click.
+    basic: !maskFavoritesOf(appSettings).some(({ section }) => section === 'basic'),
     curves: false,
     color: false,
     details: false,
