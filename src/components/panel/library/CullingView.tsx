@@ -30,6 +30,9 @@ import FlagToggles from './FlagToggles';
 import FlagBadges from './FlagBadges';
 import ShootingInfo from '../../ui/ShootingInfo';
 import { Thumbnail } from './LibraryItems';
+import { ThumbnailRing } from './ThumbnailParts';
+import { activeCullingPane } from '../../../utils/cullingPanes';
+import { useOrganizeStore } from '../../../store/useOrganizeStore';
 import Text from '../../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../../types/typography';
 import { useCullingPreviewPrefetch } from '../../../hooks/useCullingPreviewPrefetch';
@@ -126,6 +129,7 @@ export function CullingPreview({
   image,
   rating,
   isActive,
+  isMarked,
   isRowHovered,
   syncViewport,
   setSyncViewport,
@@ -144,6 +148,7 @@ export function CullingPreview({
   image: ImageFile;
   rating: number;
   isActive: boolean;
+  isMarked?: boolean;
   isRowHovered: boolean;
   syncViewport: SyncViewport;
   setSyncViewport: React.Dispatch<React.SetStateAction<SyncViewport>>;
@@ -335,6 +340,8 @@ export function CullingPreview({
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (hasDragged.current) return;
+    const hasModifier = e.ctrlKey || e.metaKey || e.shiftKey;
+    if (!isActive && !hasModifier && !useOrganizeStore.getState().painter) onImageClick(image.path, e);
 
     if (showRateBar || showInfoBar) {
       if (showRateBar) setShowRateBar(false);
@@ -952,12 +959,16 @@ export function CullingPreview({
         </button>
       </div>
 
-      <div
-        className={clsx(
-          'absolute inset-0 rounded-lg pointer-events-none z-30 transition-all duration-150 ring-2 ring-inset',
-          isRowHovered ? 'ring-hover-color' : 'ring-transparent',
-        )}
-      />
+      {isMarked ? (
+        <ThumbnailRing isActive isSelected />
+      ) : (
+        <div
+          className={clsx(
+            'absolute inset-0 rounded-lg pointer-events-none z-30 transition-all duration-150 ring-2 ring-inset',
+            isRowHovered ? 'ring-hover-color' : 'ring-transparent',
+          )}
+        />
+      )}
     </div>
   );
 }
@@ -1145,38 +1156,6 @@ export default function CullingView(props: any) {
     };
   }, [resize, stopResizing]);
 
-  const effectiveAspectRatio =
-    thumbnailAspectRatio === ThumbnailAspectRatio.Justified ? ThumbnailAspectRatio.Contain : thumbnailAspectRatio;
-
-  const rowProps = useMemo(
-    () => ({
-      imageList,
-      multiSelectedPaths,
-      activePath,
-      thumbnailAspectRatio: effectiveAspectRatio,
-      imageRatings,
-      onContextMenu,
-      onImageDoubleClick,
-      onImageClick,
-      queueThumbnailRequest,
-      sidebarWidth,
-      hoveredCullingPath,
-    }),
-    [
-      imageList,
-      multiSelectedPaths,
-      activePath,
-      effectiveAspectRatio,
-      imageRatings,
-      onContextMenu,
-      onImageDoubleClick,
-      onImageClick,
-      queueThumbnailRequest,
-      sidebarWidth,
-      hoveredCullingPath,
-    ],
-  );
-
   const cullingSlots = useSettingsStore((s) => s.appSettings?.cullingSlots);
   const slotCount = Math.min(Math.max(cullingSlots ?? DEFAULT_SLOTS, 1), MAX_SLOTS);
   const changeSlotCount = (delta: number) => {
@@ -1203,6 +1182,20 @@ export default function CullingView(props: any) {
   const selectedCount = visibleSelection.length;
   const [slots, setSlots] = useState<string[]>(() => arrangeSlots([], [], multiSelectedPaths, listOrder, slotCount));
 
+  // A click in the side list on a selected photo that is not shown puts it in the place of the active one.
+  const previousActivePath = useRef<string | null>(activePath);
+  useEffect(() => {
+    const before = previousActivePath.current;
+    previousActivePath.current = activePath;
+    if (before === activePath || previousSelection.current !== multiSelectedPaths) return;
+    if (!visibleSelection.includes(activePath)) return;
+    setSlots((prev) => {
+      if (prev.includes(activePath)) return prev;
+      const place = Math.max(before ? prev.indexOf(before) : 0, 0);
+      return prev.map((path, index) => (index === place ? activePath : path));
+    });
+  }, [activePath, multiSelectedPaths, visibleSelection]);
+
   useEffect(() => {
     const before = previousSelection.current;
     const known = new Set(before);
@@ -1214,6 +1207,41 @@ export default function CullingView(props: any) {
   const shownSlots = useMemo(
     () => arrangeSlots(slots, multiSelectedPaths, visibleSelection, listOrder, slotCount),
     [slots, multiSelectedPaths, visibleSelection, listOrder, slotCount],
+  );
+
+  // The keys act on this photo.
+  const markedPath: string | null = activeCullingPane(shownSlots, activePath) ?? activePath;
+
+  const effectiveAspectRatio =
+    thumbnailAspectRatio === ThumbnailAspectRatio.Justified ? ThumbnailAspectRatio.Contain : thumbnailAspectRatio;
+
+  const rowProps = useMemo(
+    () => ({
+      imageList,
+      multiSelectedPaths,
+      activePath: markedPath,
+      thumbnailAspectRatio: effectiveAspectRatio,
+      imageRatings,
+      onContextMenu,
+      onImageDoubleClick,
+      onImageClick,
+      queueThumbnailRequest,
+      sidebarWidth,
+      hoveredCullingPath,
+    }),
+    [
+      imageList,
+      multiSelectedPaths,
+      markedPath,
+      effectiveAspectRatio,
+      imageRatings,
+      onContextMenu,
+      onImageDoubleClick,
+      onImageClick,
+      queueThumbnailRequest,
+      sidebarWidth,
+      hoveredCullingPath,
+    ],
   );
 
   const removeFrame = useCallback(
@@ -1269,7 +1297,7 @@ export default function CullingView(props: any) {
       const action = actionFor(e, comboMap, osPlatform);
 
       if (action === 'cull_remove') {
-        const path = hoveredCullingPath ?? activePath;
+        const path = hoveredCullingPath ?? markedPath;
         if (e.repeat || !path || !shownSlots.includes(path)) return;
         e.preventDefault();
         removeFrame(path);
@@ -1284,7 +1312,7 @@ export default function CullingView(props: any) {
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [hoveredCullingPath, activePath, shownSlots, restorableFrames, removeFrame, undoRemove]);
+  }, [hoveredCullingPath, markedPath, shownSlots, restorableFrames, removeFrame, undoRemove]);
 
   useEffect(() => {
     const { cullingPanePaths, setLibrary } = useLibraryStore.getState();
@@ -1411,7 +1439,8 @@ export default function CullingView(props: any) {
                   onImageClick={onImageClick}
                   onContextMenu={onContextMenu}
                   onImageDoubleClick={onImageDoubleClick}
-                  isActive={activePath === img.path}
+                  isActive={markedPath === img.path}
+                  isMarked={displayCount > 1 && markedPath === img.path}
                   isRowHovered={displayCount > 1 && hoveredRowPath === img.path}
                   onRemove={selectedCount > 1 ? () => removeFrame(img.path) : undefined}
                   syncViewport={syncViewport}
