@@ -285,6 +285,80 @@ pub(super) mod tests {
         assert_same_look(&look, &fitted);
     }
 
+    /// The picture a camera saves with a double exposure or an effect can be another one.
+    #[test]
+    fn a_copy_of_a_raw_without_a_match_gets_none_either() {
+        // Too noisy to line up with the camera's picture, which its copy would do.
+        let noisy = dng(&mosaic(40.0), 1, DngCompression::Uncompressed);
+        let source = append_preview(&noisy, camera_jpeg(), None).unwrap();
+        assert!(read_camera_match(&source).is_none());
+        let denoised = dng(&mosaic(0.0), 1, DngCompression::Uncompressed);
+        let fitted = append_preview(&denoised, camera_jpeg(), None).unwrap();
+        assert!(read_camera_match(&fitted).is_some());
+        let copy = with_camera_preview(denoised, &source);
+        assert!(read_camera_match(&copy).is_none());
+        assert!(safe_embedded_preview(&copy, "", Some(1)).is_some());
+    }
+
+    #[test]
+    fn a_damaged_note_is_not_used() {
+        let denoised = dng(&mosaic(0.0), 1, DngCompression::Uncompressed);
+        let with_note = |note: Vec<u8>| {
+            read_camera_match(&append_preview(&denoised, camera_jpeg(), Some(note)).unwrap())
+        };
+        let source = original(1);
+        let look = read_camera_match(&source).unwrap();
+        let note = String::from_utf8(rapidroom_copied_match::note_of(&source).unwrap()).unwrap();
+        assert_eq!(with_note(note.clone().into()), Some(look));
+        let fitted = with_note(Vec::new()).unwrap();
+        assert_ne!(fitted, look);
+
+        let start = &note[..note.find('{').unwrap()];
+        let changed = |change: &dyn Fn(&mut CameraMatch)| {
+            let mut look = look;
+            change(&mut look);
+            format!("{start}{}", serde_json::to_string(&look).unwrap())
+        };
+        let exposure = format!("\"exposure\":{}", look.basic.exposure);
+        assert!(note.contains(&exposure));
+        for damaged in [
+            note[..note.len() - 1].to_string(),
+            note.replace(&exposure, "\"exposure\":1e300"),
+            note.replace(&exposure, "\"exposure\":1e999"),
+            changed(&|look| look.agx.exposure = f32::NAN),
+            changed(&|look| look.agx.exposure = -40.0),
+            changed(&|look| look.basic.matrix[1][2] = 1e20),
+            changed(&|look| look.curve[4] = 2.0),
+            changed(&|look| look.curve[15] = 0.0),
+        ] {
+            assert_eq!(with_note(damaged.clone().into()), Some(fitted), "{damaged}");
+        }
+        let mut broken_text = note.into_bytes();
+        *broken_text.last_mut().unwrap() = 0xff;
+        assert_eq!(with_note(broken_text), Some(fitted));
+    }
+
+    /// Copies hold the numbers of the version they were made with.
+    #[test]
+    fn a_new_way_to_fit_needs_a_new_number_in_the_note() {
+        let look = read_camera_match(&original(1)).unwrap();
+        let fitted = [
+            look.basic.exposure,
+            look.agx.exposure,
+            look.curve[7],
+            look.curve[9],
+            look.curve[11],
+        ];
+        let version_1 = [0.29928, 0.23968, 0.26163, 0.55395, 1.0];
+        assert!(
+            fitted
+                .iter()
+                .zip(version_1)
+                .all(|(a, b)| (a - b).abs() < 0.002),
+            "{fitted:?}: if the fit changed on purpose, count up NOTE in rapidroom_copied_match.rs"
+        );
+    }
+
     #[test]
     fn okeinla_copies_keep_the_camera_match() {
         let source = original(1);
