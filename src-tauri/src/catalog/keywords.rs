@@ -41,6 +41,21 @@ pub fn nfc(text: &str) -> String {
         .to_string()
 }
 
+/// The ways the same text can be written: an accent as part of its letter, or after it as on a Mac.
+pub(crate) fn spellings(text: &str) -> Vec<String> {
+    let mut all = vec![nfc(text)];
+    if !text.is_ascii() {
+        let apart = tokenizers::NormalizedString::from(text)
+            .nfd()
+            .get()
+            .to_string();
+        if apart != all[0] {
+            all.push(apart);
+        }
+    }
+    all
+}
+
 pub fn fold(name: &str) -> String {
     let lower = name.to_lowercase();
     if lower.is_ascii() { lower } else { nfc(&lower) }
