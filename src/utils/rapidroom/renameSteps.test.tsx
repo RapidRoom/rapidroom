@@ -404,6 +404,31 @@ it.each(['070', '200'])(
   },
 );
 
+it.each<Record<string, string>>([{ a: 'x' }, { a: 'b', b: 'z' }, { a: 'b', b: 'a' }])(
+  'a star and a keyword that wait for the values of a photo reach it when it is renamed meanwhile (%o)',
+  async (changes) => {
+    const keywords: unknown[] = [];
+    mockCommand(Invokes.AddKeywordsForPaths, (args) => {
+      keywords.push((args?.paths as string[]).map((path) => disk.get(path)));
+    });
+    const stars: Record<string, number> = { 'photo a': 1, 'photo b': 3 };
+    const { answer, answerAll } = await openUnread(stars);
+    // The same stars again would take those of photo b away.
+    ratePhoto('/p/a', 3);
+    const added = editKeywords(['/p/a'], { add: [['Kyoto']] });
+    await later(0);
+    const renamed = rename(changes);
+    await answer();
+    await renamed;
+    await answerAll();
+    await added;
+    await vi.waitFor(() => expect(listedStars()).toEqual({ 'photo a': 3, 'photo b': 3 }));
+    expect(stars).toEqual({ 'photo a': 3, 'photo b': 3 });
+    expect(keywords).toEqual([['photo a']]);
+    expect(toast.warning).not.toHaveBeenCalled();
+  },
+);
+
 it('a location, a keyword and Keep given during a rename go to the new name and are undone before it', async () => {
   const before = files();
   const calls = (command: Invokes) => invoke.mock.calls.filter(([name]) => name === command).map(([, args]) => args);

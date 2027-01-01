@@ -299,23 +299,6 @@ const stopWaiting = (action: WaitingAction) => {
   if (waitingActions.includes(action)) waitingActions.splice(waitingActions.indexOf(action), 1);
 };
 
-/** With `others`, it is enough that one of them was read: the caller leaves the unread photos out. */
-const readFor = async (action: WaitingAction, paths: string[], others?: () => string[]): Promise<boolean> => {
-  const open = unreadOf(paths);
-  if (action.isDropped || open.length === 0) return !action.isDropped;
-  open.forEach((path) => unreadable.delete(path));
-  const read = new Promise<boolean>((done) => waiters.push({ paths: open, action, done }));
-  void readPending();
-  if (await read) return true;
-  if (action.isDropped) return false;
-  const listed = new Set(useLibraryStore.getState().imageList.map((image) => image.path));
-  const unread = unreadPaths();
-  if (open.every((path) => listed.has(path)) && others?.().some((path) => listed.has(path) && !unread.has(path)))
-    return true;
-  refuse();
-  return false;
-};
-
 const namesAfterRenames = async (paths: string[]): Promise<string[]> => {
   const now = namesSince();
   const names = () => paths.map(now);
@@ -325,6 +308,33 @@ const namesAfterRenames = async (paths: string[]): Promise<string[]> => {
     await new Promise((resume) => setTimeout(resume));
   }
   return names();
+};
+
+/** With `isPartEnough`, one of them has to be read: the caller leaves the unread photos out. */
+const readFor = async (action: WaitingAction, paths: string[], isPartEnough: boolean): Promise<boolean> => {
+  const names = await namesAfterRenames(paths);
+  const open = unreadOf(names);
+  if (action.isDropped || open.length === 0) return !action.isDropped;
+  open.forEach((path) => unreadable.delete(path));
+  const now = namesSince();
+  const read = new Promise<boolean>((done) => waiters.push({ paths: open, action, done }));
+  void readPending();
+  const isRead = await read;
+  if (action.isDropped) return false;
+  // A rename that began meanwhile: what was read can be another photo's.
+  const next = names.map(now);
+  if (renameOf(next) || next.some((path, index) => path !== names[index])) return readFor(action, next, isPartEnough);
+  if (isRead) return true;
+  const listed = new Set(useLibraryStore.getState().imageList.map((image) => image.path));
+  const unread = unreadPaths();
+  if (
+    isPartEnough &&
+    open.every((path) => listed.has(path)) &&
+    names.some((path) => listed.has(path) && !unread.has(path))
+  )
+    return true;
+  refuse();
+  return false;
 };
 
 /** The names that the photos have once no rename or move of them runs. Null if an undo dropped the action that asks. */
@@ -346,9 +356,10 @@ export const namesNow = async (paths: string[]): Promise<string[] | null> => {
 export const valuesRead = async (paths: string[], isPartEnough = false): Promise<string[] | null> => {
   if (!renameOf(paths) && unreadOf(paths).length === 0) return paths;
   const action = startWaiting();
+  const now = namesSince();
   try {
-    const names = await namesAfterRenames(paths);
-    if (!(await readFor(action, names, isPartEnough ? () => names : undefined))) return null;
+    if (!(await readFor(action, paths, isPartEnough))) return null;
+    const names = paths.map(now);
     reportUnread(names);
     return names;
   } finally {
@@ -408,8 +419,8 @@ export const runWhenRead = (
       // Until the rename is an undo step.
       await new Promise((resume) => setTimeout(resume));
     }
-    const wanted = () => paths?.map(now) ?? useLibraryStore.getState().imageList.map((image) => image.path);
-    const isRead = await readFor(waiting, wanted(), wanted).finally(() => stopWaiting(waiting));
+    const wanted = paths?.map(now) ?? useLibraryStore.getState().imageList.map((image) => image.path);
+    const isRead = await readFor(waiting, wanted, true).finally(() => stopWaiting(waiting));
     if (!isRead) return;
     actingFor = waiting.at;
     try {
