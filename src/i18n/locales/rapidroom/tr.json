@@ -218,7 +218,7 @@
           "asShotReset": "Yerel beyaz dengesini kaynağın çekim anındaki görünümüne sıfırla",
           "autoCa": "Renk Sapmasını Gider doğrudan fotoğrafı ölçer (RAWmakase yöntemi); lens verisindeki yanal renk sapması düzeltmesinin yerini alır",
           "calibration": "Kamera kalibrasyonu ana renkleri ve gölge tonu desteklenmiyor",
-          "cameraProfile": "Adobe kamera profilleri motorda bulunmuyor",
+          "cameraProfile": "Kamera profili aktarılmaz",
           "cropGeometry": "Yerel kırpma geometrisine dönüştürüldü",
           "cropUnavailable": "Kırpma içe aktarılmadı; geometri yok veya ön ayarlara dahil değil",
           "curveInterpolation": "Eğri noktaları aktarılır; motorun ara değer hesabı farklıdır",

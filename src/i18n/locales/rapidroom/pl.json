@@ -250,7 +250,7 @@
           "asShotReset": "Przywrócono natywny balans bieli do renderowania źródła „jak na zdjęciu”",
           "autoCa": "„Usuń aberrację chromatyczną” mierzy samo zdjęcie (metoda RAWmakase); zastępuje poprzeczną aberrację z danych obiektywu",
           "calibration": "Barwy podstawowe kalibracji aparatu i zabarwienie cieni nie są obsługiwane",
-          "cameraProfile": "Profile aparatów Adobe nie są dostępne w silniku",
+          "cameraProfile": "Profil aparatu nie jest przenoszony",
           "cropGeometry": "Przekonwertowano na natywną geometrię kadru",
           "cropUnavailable": "Nie zaimportowano kadru; geometria jest niedostępna lub nie jest zawarta w presetach",
           "curveInterpolation": "Punkty krzywej zostały przeniesione; silnik interpoluje je inaczej",

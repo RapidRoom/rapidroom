@@ -247,7 +247,7 @@
           "asShotReset": "Balance des blancs native réinitialisée au rendu « telle quelle » de la source",
           "autoCa": "La suppression de l'aberration chromatique mesure la photo elle-même (méthode de RAWmakase) ; elle remplace l'aberration chromatique latérale des données d'objectif",
           "calibration": "Les primaires d'étalonnage de l'appareil et la teinte des ombres ne sont pas prises en charge",
-          "cameraProfile": "Les profils d'appareil Adobe ne sont pas disponibles dans le moteur",
+          "cameraProfile": "Le profil d'appareil n'est pas repris",
           "cropGeometry": "Converti en géométrie de recadrage native",
           "cropUnavailable": "Le recadrage n'a pas été importé ; la géométrie n'est pas disponible ou n'est pas incluse dans les paramètres prédéfinis",
           "curveInterpolation": "Les points de la courbe sont transférés ; l'interpolation du moteur diffère",

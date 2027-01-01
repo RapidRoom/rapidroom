@@ -245,7 +245,7 @@
           "asShotReset": "O balanço de branco nativo volta à renderização original da captura, como na origem",
           "autoCa": "“Remover aberração cromática” mede a própria foto (método do RAWmakase); substitui a aberração cromática lateral dos dados da lente",
           "calibration": "Os primários e a tonalidade das sombras da calibração de câmera não são compatíveis",
-          "cameraProfile": "Os perfis de câmera da Adobe não estão disponíveis no motor",
+          "cameraProfile": "O perfil de câmera não é transferido",
           "cropGeometry": "Convertido para a geometria de corte nativa",
           "cropUnavailable": "O corte não foi importado; a geometria não está disponível ou não é incluída em predefinições",
           "curveInterpolation": "Os pontos da curva são transferidos; a interpolação do motor é diferente",

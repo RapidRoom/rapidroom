@@ -243,7 +243,7 @@
           "asShotReset": "Bilanciamento del bianco nativo riportato alla resa «come scattato» dell'origine",
           "autoCa": "Rimuovi aberrazione cromatica misura la foto stessa (metodo di RAWmakase); sostituisce l'aberrazione cromatica laterale dei dati dell'obiettivo",
           "calibration": "I primari di calibrazione della fotocamera e la tinta delle ombre non sono supportati",
-          "cameraProfile": "I profili fotocamera di Adobe non sono disponibili nel motore",
+          "cameraProfile": "Il profilo fotocamera non viene trasferito",
           "cropGeometry": "Convertito nella geometria di ritaglio nativa",
           "cropUnavailable": "Il ritaglio non è stato importato; la geometria non è disponibile o non è inclusa nei predefiniti",
           "curveInterpolation": "I punti della curva vengono trasferiti; l'interpolazione del motore è diversa",

@@ -248,7 +248,7 @@
           "asShotReset": "Savas baltos spalvos balansas atstatytas į šaltinio fotografavimo metu nustatytą atvaizdavimą",
           "autoCa": "„Šalinti chromatinę aberaciją“ matuoja pačią nuotrauką („RAWmakase“ metodas); tai pakeičia objektyvo duomenų skersinę aberaciją",
           "calibration": "Fotoaparato kalibravimo pagrindinės spalvos ir šešėlių atspalvis nepalaikomi",
-          "cameraProfile": "„Adobe“ fotoaparatų profiliai variklyje neprieinami",
+          "cameraProfile": "Fotoaparato profilis neperkeliamas",
           "cropGeometry": "Konvertuota į savą kadravimo geometriją",
           "cropUnavailable": "Kadravimas neimportuotas; geometrija nepasiekiama arba neįtraukta į išankstinius nustatymus",
           "curveInterpolation": "Kreivės taškai perkelti; variklio interpoliacija skiriasi",

@@ -226,7 +226,7 @@
           "asShotReset": "화이트 밸런스를 원본의 촬영 당시 렌더링으로 재설정합니다",
           "autoCa": "'색수차 제거'는 사진 자체를 측정하며(RAWmakase 방식), 렌즈 데이터의 배율 색수차 보정을 대신합니다",
           "calibration": "카메라 보정의 원색과 어두운 영역 색조는 지원하지 않습니다",
-          "cameraProfile": "이 엔진에서는 Adobe 카메라 프로파일을 사용할 수 없습니다",
+          "cameraProfile": "카메라 프로파일은 가져오지 않습니다",
           "cropGeometry": "RapidRoom의 자르기 형식으로 변환했습니다",
           "cropUnavailable": "자르기를 가져오지 않았습니다. 형태 정보가 없거나 프리셋에 포함되지 않습니다",
           "curveInterpolation": "커브 점은 옮겨지지만 엔진의 보간 방식은 다릅니다",
