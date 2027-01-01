@@ -226,8 +226,8 @@ const Dropdown = <T extends React.Key>({
                 aria-label={ariaLabel}
                 aria-orientation="vertical"
                 className={clsx(
-                  'bg-surface/95 backdrop-blur-md shadow-xl p-1.5 max-h-80 overflow-y-auto',
-                  footer ? 'rounded-t-lg' : 'rounded-lg',
+                  'bg-surface/95 backdrop-blur-md shadow-xl p-1.5 overflow-y-auto',
+                  footer ? 'rounded-t-lg max-h-96' : 'rounded-lg max-h-80',
                 )}
                 role="listbox"
                 onMouseLeave={() => hover(null)}
