@@ -28,7 +28,7 @@ use crate::library::preset_converter::{
 use crate::library::rapidroom_batch_undo::{BatchMark, in_import, note_write};
 use crate::library::rapidroom_history::{Actor, append_history_locked, emit_warning};
 use crate::library::sidecars::{apply_fresh_raw_defaults, parse_virtual_path};
-use crate::metadata::sidecar::{ImageMetadata, load_sidecar_unlocked};
+use crate::metadata::sidecar::{ImageMetadata, load_to_write};
 
 const MAX_TEXT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ROWS: usize = 50_000;
@@ -925,8 +925,10 @@ fn apply_import_with(
         let bytes = serde_json::to_vec_pretty(&photo.document).map_err(|e| e.to_string())?;
         let batches: &[BatchMark] = if is_undoable { &undo.batches } else { &[] };
         let written = in_import(batches, &photo.preview.path, || {
-            let _noted = note_write(&photo.sidecar);
-            write(&photo.sidecar, &bytes)
+            let mut noted = note_write(&photo.sidecar)?;
+            write(&photo.sidecar, &bytes)?;
+            noted.wrote(&bytes);
+            Ok::<_, std::io::Error>(())
         });
         match written {
             Ok(()) => {
@@ -938,13 +940,14 @@ fn apply_import_with(
                         &undo.settings,
                         crate::adjustments::lens_correction::database(),
                     );
-                    let after = load_sidecar_unlocked(&photo.sidecar).adjustments;
                     let step = "Lightroom: Develop";
                     let (sidecar, before) = (&photo.sidecar, &before.adjustments);
-                    if has_new_edit
-                        && let Err(warning) =
-                            append_history_locked(sidecar, before, &after, step, Actor::User)
-                    {
+                    let append = || {
+                        let after = load_to_write(sidecar).map_err(|error| error.to_string())?;
+                        let after = &after.adjustments;
+                        append_history_locked(sidecar, before, after, step, Actor::User)
+                    };
+                    if has_new_edit && let Err(warning) = append() {
                         let path = photo.preview.path.clone();
                         result.history_warnings.push((path, warning));
                     }
@@ -1368,6 +1371,73 @@ mod tests {
             assert_eq!(read(path)["adjustments"], imported["adjustments"]);
             assert_eq!(read(path)["rating"], imported["rating"]);
         }
+    }
+
+    /// #1193: a network drive can fail for a moment.
+    #[test]
+    fn no_read_that_fails_leaves_an_import_without_undo() {
+        use crate::library::rapidroom_batch_undo::{mark_in_test, swap_in_test};
+        use crate::library::rapidroom_history::read_history;
+        use crate::metadata::rapidroom_sidecar::read_faults;
+        let _mode = CardMode::off();
+        let library = Library::new();
+        let photos = [1, 2].map(|id| library.photo(id, &format!("photo{id}"), SETTINGS));
+        let sidecars = photos.map(|path| parse_virtual_path(&path.to_string_lossy()).1);
+        let original = json!({"version": 2, "rating": 5, "rating_is_explicit": true,
+            "adjustments": {"exposure": 2, "colorFitVersion": 1}});
+        let undo = ImportUndo {
+            batches: mark_in_test(118412).to_vec(),
+            settings: AppSettings {
+                enable_xmp_sync: Some(false),
+                ..AppSettings::default()
+            },
+        };
+        let read =
+            |path: &Path| -> Value { serde_json::from_slice(&fs::read(path).unwrap()).unwrap() };
+        let (mut failed, mut unrecorded) = (0, 0);
+        let faults: [fn(usize); 2] = [read_faults::fail, read_faults::lose];
+        for (number, fault) in (1..=16).flat_map(|read| faults.map(|fault| (read, fault))) {
+            for sidecar in &sidecars {
+                fs::write(sidecar, original.to_string()).unwrap();
+                let _ = fs::remove_file(crate::library::rapidroom_history::history_path(sidecar));
+            }
+            let fingerprint = library.prepare().fingerprint;
+            fault(number);
+            let result = apply_import(
+                &library.path,
+                &library.mappings,
+                &fingerprint,
+                &[1, 2],
+                true,
+                true,
+                true,
+                &undo,
+            );
+            read_faults::fail(0);
+            let Ok(result) = result else {
+                sidecars.iter().for_each(|s| assert_eq!(read(s), original));
+                continue;
+            };
+            failed += result.errors.len();
+            unrecorded += result.history_warnings.len();
+            assert_eq!(result.imported + result.errors.len(), 2, "read {number}");
+            let is_imported = |s: &PathBuf| read(s) != original;
+            let imported: Vec<_> = sidecars.iter().filter(|s| is_imported(s)).collect();
+            assert_eq!(imported.len(), result.imported, "read {number}");
+            let steps = imported
+                .iter()
+                .filter(|s| read_history(s).history.is_some());
+            let steps = steps.count() + result.history_warnings.len();
+            assert_eq!(steps, result.imported, "read {number}");
+            let undone = swap_in_test(118412, true, &undo.settings);
+            assert_eq!(undone, [result.imported, 0, 0, 0], "read {number}");
+            for sidecar in &sidecars {
+                for key in ["adjustments", "rating"] {
+                    assert_eq!(read(sidecar)[key], original[key], "read {number}");
+                }
+            }
+        }
+        assert!(failed > 0 && unrecorded > 0, "{failed} {unrecorded}");
     }
 
     #[test]

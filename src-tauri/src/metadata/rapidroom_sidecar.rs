@@ -974,7 +974,8 @@ pub(crate) fn write_style_sidecar(
     expected: Option<StyleSidecarExpectation<'_>>,
 ) -> Result<Option<String>, String> {
     let _guard = lock_sidecar(path).map_err(|e| e.to_string())?;
-    let _noted = crate::library::rapidroom_batch_undo::note_write(path);
+    let mut noted =
+        crate::library::rapidroom_batch_undo::note_write(path).map_err(|e| e.to_string())?;
     let mut metadata = read_style_sidecar(path)?;
     let before = metadata["adjustments"].clone();
     if let Some(expected) = &expected
@@ -1004,6 +1005,7 @@ pub(crate) fn write_style_sidecar(
     }
     let bytes = serde_json::to_vec_pretty(&metadata).map_err(|e| e.to_string())?;
     file_ops::write_file_atomic_unmerged(path, &bytes).map_err(|e| e.to_string())?;
+    noted.wrote(&bytes);
     Ok(records_step
         .then(|| {
             use crate::library::rapidroom_history::{
@@ -1571,13 +1573,14 @@ fn update_sidecar_file_inner<R>(
     after_write: impl FnOnce(&ImageMetadata) -> R,
 ) -> Result<(ImageMetadata, R), String> {
     let _guard = lock_sidecar(sidecar_path).map_err(|e| e.to_string())?;
-    let _noted = crate::library::rapidroom_batch_undo::note_write(sidecar_path);
     let failed = |error: std::io::Error| {
         format!(
             "Failed to save metadata to {}: {error}",
             sidecar_path.display()
         )
     };
+    let mut noted =
+        crate::library::rapidroom_batch_undo::note_write(sidecar_path).map_err(failed)?;
     let mut metadata = metadata_to_update(sidecar_path).map_err(failed)?;
     let before = metadata.meta.clone();
     update(&mut metadata);
@@ -1585,6 +1588,7 @@ fn update_sidecar_file_inner<R>(
     let bytes =
         metadata_bytes_with_style_record(sidecar_path, &metadata, edit_styles).map_err(failed)?;
     file_ops::write_file_atomic_unmerged(sidecar_path, &bytes).map_err(failed)?;
+    noted.wrote(&bytes);
     note_rapidroom_sidecar_written(sidecar_path, &metadata);
     let after = after_write(&metadata);
     Ok((metadata, after))

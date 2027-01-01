@@ -520,7 +520,7 @@ fn a_failed_save_does_not_make_a_later_edit_part_of_the_batch() {
         undone: false,
     }];
     in_batch(&marks, &shots.paths[0], || {
-        drop(note_write(&shots.sidecar(0)));
+        drop(note_write(&shots.sidecar(0)).unwrap());
     });
     assert_eq!(swap(112, true).skipped, 1);
     assert_eq!(shots.read(0)["adjustments"]["exposure"], 2.0);

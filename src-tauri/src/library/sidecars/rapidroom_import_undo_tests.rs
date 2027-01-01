@@ -5,6 +5,7 @@ use crate::app::settings::AppSettings;
 use crate::library::rapidroom_batch_undo::{count_batch_edits, mark_in_test, swap_in_test};
 use crate::library::rapidroom_history::{Actor, append_saved_step, history_path, read_history};
 use crate::library::sidecars::parse_virtual_path;
+use crate::metadata::rapidroom_sidecar::read_faults;
 use crate::metadata::sidecar::{apply_user_rating, update_sidecar_file};
 use serde_json::{Value, json};
 use std::fs;
@@ -343,4 +344,41 @@ fn with_xmp_sync_undo_gives_the_edit_back_and_keeps_the_settings_in_the_xmp() {
     assert_same(&folder.read("photo.NEF"), &expected);
     assert!(xmp().contains(r#"xmp:Rating="2""#));
     assert!(xmp().contains(r#"crs:Exposure2012="1.25""#));
+}
+
+/// #1193: a network drive can fail for a moment.
+#[test]
+fn no_read_that_fails_leaves_an_import_without_undo() {
+    let (mut failed, mut finished_late) = (0, 0);
+    let faults: [fn(usize); 2] = [read_faults::fail, read_faults::lose];
+    for (read, fault) in (1..=20).flat_map(|read| faults.map(|fault| (read, fault))) {
+        let folder = Folder::new(EDIT_AND_VALUES);
+        folder.save("photo.NEF", &edited());
+        let (path, marks) = (folder.path("photo.NEF"), mark_in_test(118411));
+        fault(read);
+        let xmp = folder.dir.path().join("photo.xmp");
+        let imported = import_xmp_edit(&path, &xmp, None, None, &folder.settings, &marks);
+        let finished = imported.map(|(mut imported, _)| {
+            let (finished, warning) = finish_xmp_import(&path, &mut imported, None, &marks);
+            (finished.is_ok(), warning)
+        });
+        let was_reached = !read_faults::is_waiting();
+        read_faults::fail(0);
+        let Ok((is_finished, warning)) = finished else {
+            failed += 1;
+            assert_eq!(folder.read("photo.NEF"), edited(), "read {read}");
+            continue;
+        };
+        finished_late += usize::from(!is_finished);
+        assert!(is_finished || was_reached);
+        assert_eq!(folder.read("photo.NEF")["adjustments"]["exposure"], 1.0);
+        if warning.is_none() {
+            let (_, current) = folder.steps("photo.NEF");
+            assert_eq!(current, "Import XMP Adjustments", "read {read}");
+        }
+        assert_eq!(folder.swap(118411, true), [1, 0, 0, 0], "read {read}");
+        assert_same(&folder.read("photo.NEF"), &edited());
+        assert_eq!(folder.swap(118411, false), [1, 0, 0, 0], "read {read}");
+    }
+    assert!(failed > 0 && finished_late > 0, "{failed} {finished_late}");
 }

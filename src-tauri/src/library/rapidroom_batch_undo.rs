@@ -25,6 +25,7 @@ use crate::library::sidecars::{
 };
 use crate::library::thumbnails::add_to_thumbnail_queue;
 use crate::metadata::history::{Blobs, has_changes, head, resolve, stash};
+use crate::metadata::rapidroom_sidecar::keep_old_lens_scale;
 use crate::metadata::sidecar::{
     ImageMetadata, lock_sidecar, note_rapidroom_sidecar_written, sidecar_document,
 };
@@ -324,17 +325,32 @@ fn run_noted<R>(marks: &[BatchMark], path: &str, is_import: bool, write: impl Fn
     result
 }
 
-pub(crate) struct NotedWrite<'a> {
+struct Noting<'a> {
     sidecar: &'a Path,
     path: String,
     marks: Vec<BatchMark>,
     before: Edits,
     /// Only for an import.
     values_before: Option<Values>,
+    after: Option<Value>,
 }
 
-/// Called by the sidecar writers right after taking the lock; notes the write when dropped.
-pub(crate) fn note_write(sidecar: &Path) -> Option<NotedWrite<'_>> {
+/// Notes the write when dropped. Empty when no batch needs that.
+pub(crate) struct NotedWrite<'a>(Option<Noting<'a>>);
+
+impl NotedWrite<'_> {
+    /// What the file holds now. Without it the note reads the file again, and is lost if that fails.
+    pub(crate) fn wrote(&mut self, bytes: &[u8]) {
+        if let Some(noting) = &mut self.0 {
+            noting.after = serde_json::from_slice(bytes).ok();
+            noting.after.iter_mut().for_each(keep_old_lens_scale);
+        }
+    }
+}
+
+/// Called by the sidecar writers right after taking the lock. An error when the edits that the write
+/// replaces can't be read: it must not go on then, as nothing could bring them back (#1193).
+pub(crate) fn note_write(sidecar: &Path) -> std::io::Result<NotedWrite<'_>> {
     let writing = WRITING
         .with_borrow(Clone::clone)
         .filter(|writing| parse_virtual_path(&writing.path).1 == sidecar)
@@ -344,20 +360,25 @@ pub(crate) fn note_write(sidecar: &Path) -> Option<NotedWrite<'_>> {
                 marks: Vec::new(),
                 is_import: false,
             })
-        })?;
-    let document = sidecar_document(sidecar).ok()?;
-    Some(NotedWrite {
+        });
+    let Some(writing) = writing else {
+        return Ok(NotedWrite(None));
+    };
+    let document = sidecar_document(sidecar)?;
+    Ok(NotedWrite(Some(Noting {
         sidecar,
         path: writing.path,
         marks: writing.marks,
         before: edits_of(&document),
         values_before: writing.is_import.then(|| Values::of(&document)),
-    })
+        after: None,
+    })))
 }
 
-impl Drop for NotedWrite<'_> {
+impl Drop for Noting<'_> {
     fn drop(&mut self) {
-        let Ok(document) = sidecar_document(self.sidecar) else {
+        let after = self.after.take();
+        let Some(document) = after.or_else(|| sidecar_document(self.sidecar).ok()) else {
             return;
         };
         let after = edits_of(&document);
