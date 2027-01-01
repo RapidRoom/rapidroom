@@ -9,7 +9,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { Invokes } from '../../types/invokes';
 import { EditedStatus, FlagStatus, type FilterCriteria, type ImageFile, type SortCriteria } from '../../types/library';
 import { LibraryViewMode } from '../../types/settings';
-import { keepLibraryMetadataWrites, noteLibraryWriteFailure } from '../libraryMetadataWrites';
+import { keepLibraryMetadataWrites, noteLibraryWriteFailure, valuesInLine } from '../libraryMetadataWrites';
 import { nameList } from './nameList';
 import { RENAMED } from '../photoWriteQueue';
 import { dropWaitingSteps } from './waitingSteps';
@@ -24,9 +24,20 @@ const VALUES = ['flag', 'label', 'tags', 'keywords', 'from_ai', 'is_edited', 'st
 
 export const usePendingValues = create<{ reading: boolean }>(() => ({ reading: false }));
 
+/** Keywords or texts that are being given to photos. */
+export interface ValueEdit {
+  at: number;
+  isDropped: boolean;
+  /** What it waits for. */
+  earlier: Promise<unknown> | null;
+  /** False when they could not be saved. */
+  saved?: Promise<unknown>;
+}
+
 interface WaitingAction {
   at: number;
   isDropped: boolean;
+  edit?: ValueEdit;
 }
 
 interface Waiter {
@@ -235,10 +246,10 @@ export const reportUnread = (paths: string[]) => {
   toast.warning(i18n.t('library.pendingValues.leftOut', { names: nameList(names) }));
 };
 
-const startWaiting = (): WaitingAction => {
+const startWaiting = (edit?: ValueEdit): WaitingAction => {
   // It is not an undo step yet, and an undo pressed earlier must not drop it.
   dropWaitingSteps();
-  const action = { at: Date.now(), isDropped: false };
+  const action = { at: Date.now(), isDropped: false, edit };
   waitingActions.push(action);
   return action;
 };
@@ -264,6 +275,32 @@ const readFor = async (action: WaitingAction, paths: string[], others?: () => st
   return false;
 };
 
+/** Waits for the keywords and texts given before this edit. */
+const waitForTurn = async (edit: ValueEdit) => {
+  const action = startWaiting(edit);
+  await edit.earlier;
+  for (let sent; (sent = valuesInLine());) await sent;
+  stopWaiting(action);
+};
+
+/** Keywords and texts that are being given, oldest first. */
+const valueEdits: ValueEdit[] = [];
+/** They are no undo step yet. */
+export const newestValueEdit = () => valueEdits.filter(({ isDropped }) => !isDropped).at(-1) ?? null;
+
+/**
+ * For an action that reads keywords or texts and then changes them: it starts from what the one before it wrote.
+ * `run` hands `edit` to what reads them.
+ */
+export const inValueOrder = <T>(at: number, run: (edit: ValueEdit) => Promise<T>): Promise<T> => {
+  const edit: ValueEdit = { at, isDropped: false, earlier: valueEdits.at(-1)?.saved ?? valuesInLine() };
+  const result = run(edit);
+  edit.saved = result.catch(() => false);
+  valueEdits.push(edit);
+  void edit.saved.then(() => valueEdits.splice(valueEdits.indexOf(edit), 1));
+  return result;
+};
+
 const namesAfterRenames = async (paths: string[]): Promise<string[]> => {
   const now = namesSince();
   const names = () => paths.map(now);
@@ -276,9 +313,13 @@ const namesAfterRenames = async (paths: string[]): Promise<string[]> => {
 };
 
 /** The names that the photos have once no rename or move of them runs. Null if an undo dropped the action that asks. */
-export const namesNow = async (paths: string[]): Promise<string[] | null> => {
+export const namesNow = async (asked: string[], edit: ValueEdit): Promise<string[] | null> => {
+  const now = namesSince();
+  if (edit.earlier) await waitForTurn(edit);
+  if (edit.isDropped) return null;
+  const paths = asked.map(now);
   if (!renameOf(paths)) return paths;
-  const action = startWaiting();
+  const action = startWaiting(edit);
   try {
     const names = await namesAfterRenames(paths);
     return action.isDropped ? null : names;
@@ -291,9 +332,9 @@ export const namesNow = async (paths: string[]): Promise<string[] | null> => {
  * `paths` under the names they have once no rename runs and their values were read. Null, with a
  * message, if they can't be read. With `isPartEnough` the caller leaves out `unreadPaths` has.
  */
-export const valuesRead = async (paths: string[], isPartEnough = false): Promise<string[] | null> => {
+export const valuesRead = async (paths: string[], isPartEnough = false, edit?: ValueEdit): Promise<string[] | null> => {
   if (!renameOf(paths) && pendingPaths(paths).length === 0) return paths;
-  const action = startWaiting();
+  const action = startWaiting(edit);
   try {
     const names = await namesAfterRenames(paths);
     if (!(await readFor(action, names, isPartEnough ? () => names : undefined))) return null;
@@ -311,9 +352,11 @@ const listedByPath = () => new Map(useLibraryStore.getState().imageList.map((ima
  * another folder is open, is as it was when the user asked. `paths` and `images` have no photo that can't be
  * read; `names` has all, in the order of the question.
  */
-export const readAfterRenames = async (paths: string[]) => {
+export const readAfterRenames = async (paths: string[], edit: ValueEdit) => {
   const asked = listedByPath();
-  const names = await valuesRead(paths, true);
+  const now = namesSince();
+  if (edit.earlier) await waitForTurn(edit);
+  const names = edit.isDropped ? null : await valuesRead(paths.map(now), true, edit);
   if (!names) return null;
   const unread = unreadPaths();
   const images = listedByPath();
@@ -385,9 +428,10 @@ export const runWhenRead = (
 /** When the user asked for the change that is made right now. */
 export const askedAt = () => actingFor ?? Date.now();
 
-/** Resolves once every action that waits for a rename, a move or values was carried out or dropped. */
+/** Resolves once every action that waits for a rename, a move or values, or changes them, was carried out or dropped. */
 export const waitingActionsDone = async () => {
-  while (waitingActions.length > 0 || queued.size > 0) await new Promise((resume) => setTimeout(resume, 50));
+  while (waitingActions.length > 0 || queued.size > 0 || valueEdits.length > 0)
+    await new Promise((resume) => setTimeout(resume, 50));
 };
 
 /** When the user asked for the newest action that still waits. It is not in the undo history yet. */
@@ -398,6 +442,7 @@ export const dropNewestWaiting = () => {
   const action = waitingActions.pop();
   if (!action) return;
   action.isDropped = true;
+  if (action.edit) action.edit.isDropped = true;
   showStars();
   const waiter = waiters.findIndex((entry) => entry.action === action);
   if (waiter >= 0) waiters.splice(waiter, 1)[0].done(false);

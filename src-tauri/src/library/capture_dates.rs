@@ -937,7 +937,7 @@ pub fn set_photo_capture_override(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_capture_time_override(
     path: String,
     capture_time_override: Option<String>,

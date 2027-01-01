@@ -145,6 +145,7 @@ import {
   timelapsePhotos,
   videoKind,
 } from '../store/videoIntegration';
+import { isRawPath } from '../store/useVideoStore';
 import { exportVideoFrame } from '../store/videoExport';
 import { canCopyPicture, copyPicture } from '../utils/rapidroom/copyPicture';
 import { thumbnailFromFrame } from '../store/videoThumbnail';
@@ -1779,7 +1780,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                   icon: Check,
                   disabled: useUIStore.getState().denoiseModalState.isProcessing,
                   onClick: () => {
-                    useUIStore.getState().openDenoiseModal(finalSelection, selectedImage?.isRaw || false);
+                    // Only the methods that work for all of them.
+                    useUIStore.getState().openDenoiseModal(finalSelection, finalSelection.every(isRawPath));
                   },
                 },
                 {

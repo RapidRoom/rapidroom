@@ -32,7 +32,7 @@ import type { LeftPhoto } from './leftPhotos';
 import { markGenerated, requestThumbnails } from '../thumbnails';
 import { followPhotos, queuePhotoWrite } from '../photoWriteQueue';
 import { moveWithEdits } from './moveWithEdits';
-import { namesNow } from './pendingValues';
+import { inValueOrder, namesNow } from './pendingValues';
 import { setLocation } from './photoLocations';
 import { renamePhotos, undoLastRename } from './renameSteps';
 
@@ -384,7 +384,7 @@ it('an undo pressed after an IPTC change that waits for a rename drops the chang
   mockCommand(Invokes.RenameFiles, () => renamed.then(() => moveOnDisk([{ from: '/p/a', to: '/p/x1' }])));
   const running = rename({ a: 'x1' });
   await later();
-  const names = namesNow(['/p/a']);
+  const names = inValueOrder(Date.now(), (edit) => namesNow(['/p/a'], edit));
   await undoLibraryChange();
   go();
   await running;

@@ -385,7 +385,7 @@ pub fn generate_for_base(
     )
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn clear_ai_shake_reduction_cache() -> Result<(), String> {
     CACHE.clear()
 }

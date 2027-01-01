@@ -55,7 +55,14 @@ import {
 import { errorText } from './errors';
 import { nameList } from './rapidroom/nameList';
 import { moveWithEdits } from './rapidroom/moveWithEdits';
-import { askedAt, readAfterRenames, unreadPaths, valuesRead } from './rapidroom/pendingValues';
+import {
+  askedAt,
+  inValueOrder,
+  readAfterRenames,
+  unreadPaths,
+  valuesRead,
+  type ValueEdit,
+} from './rapidroom/pendingValues';
 import { noteFailedTransfer } from './rapidroom/unfinishedFiles';
 
 export const reportLibraryError = (err: unknown) => {
@@ -434,18 +441,21 @@ const refreshKeywordData = async () => {
   refreshLibrarySearch();
 };
 
-export const assignKeyword = async (paths: string[], keyword: KeywordPath) => {
-  const at = askedAt();
+export const assignKeyword = (paths: string[], keyword: KeywordPath, at = askedAt()) =>
+  inValueOrder(at, (edit) => assignKeywordInTurn(paths, keyword, edit));
+
+const assignKeywordInTurn = async (paths: string[], keyword: KeywordPath, edit: ValueEdit) => {
   const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
-  const known = await readAfterRenames(expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping));
+  const expanded = expandGroupedPaths(useLibraryStore.getState().imageList, paths, grouping);
+  const known = await readAfterRenames(expanded, edit);
   if (!known) return;
   const targets = known.paths.filter((path) => !hasKeyword(keywordsOf(known.images.get(path)), keyword));
   if (targets.length === 0) return;
-  await undoable(
+  return undoable(
     i18n.t('library.navigator.actions.assignKeyword', { count: targets.length, name: keyword[keyword.length - 1] }),
     () => writeKeywords(targets, { add: [keyword] }),
     () => writeKeywords(targets, { remove: [keyword] }),
-    { at, passesOn: true, countGone: goneFrom(() => targets) },
+    { at: edit.at, passesOn: true, countGone: goneFrom(() => targets) },
   );
 };
 

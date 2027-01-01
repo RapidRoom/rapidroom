@@ -203,7 +203,8 @@ export default function BatchStyleDialog() {
     else show(null);
   };
   const open = dialog !== null;
-  useModalGate(open, close);
+  // It goes away at once. Ctrl+Z right after it takes the Style back.
+  useModalGate(open, close, 0);
   const kind = dialog?.kind;
   useEffect(() => {
     if (open && !ref.current?.open) ref.current?.showModal();

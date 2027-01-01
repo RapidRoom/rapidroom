@@ -87,6 +87,22 @@ const trackIn =
   };
 export const trackKeywordWrite = trackIn(keywordWrites);
 export const trackSentValues: <T>(write: Promise<T>, paths: string[]) => Promise<T> = trackIn(sentValues);
+let lastSent: Promise<unknown> | null = null;
+/** What the last of `sendValues` still writes. */
+export const valuesInLine = () => lastSent;
+/** Keywords and texts reach the files in the order they were sent: their commands would run side by side. */
+export const sendValues = <T>(send: () => Promise<T>, paths: string[]): Promise<T> => {
+  const sent = lastSent ? lastSent.then(send) : send();
+  const ended = sent.then(
+    () => {},
+    () => {},
+  );
+  lastSent = ended;
+  void ended.then(() => {
+    if (lastSent === ended) lastSent = null;
+  });
+  return trackSentValues(sent, paths);
+};
 /**
  * For actions that rename, move, copy or delete photos: what the user already gave them is saved first. Not the
  * keywords that still wait for a rename or move: that waits for this. With `covers`, not those for other photos
