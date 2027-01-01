@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ReactCrop from 'react-image-crop';
+import css from './cropMask.css?raw';
 import { CropMaskCover, CropMaskSlider } from './CropMask';
 import { cropMaskMenu } from '../../utils/rapidroom/cropMaskMenu';
 import { useSettingsStore } from '../../store/useSettingsStore';
@@ -87,7 +87,7 @@ it('offers the steps of Lightroom in the menu of the photo', async () => {
 });
 
 it('names the element the crop library draws its cover with', async () => {
-  const selector = /^(\S+ > rect) \{/m.exec(readFileSync('src/components/rapidroom/cropMask.css', 'utf8'))![1];
+  const selector = /^(\S+ > rect) \{/m.exec(css)![1];
   await act(async () =>
     root.render(
       <ReactCrop crop={{ unit: '%', x: 10, y: 10, width: 50, height: 50 }} onChange={() => {}}>
