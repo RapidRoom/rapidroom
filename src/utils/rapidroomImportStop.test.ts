@@ -14,7 +14,7 @@ vi.mock('i18next', () => ({
 }));
 
 import { useProcessStore } from '../store/useProcessStore';
-import { showTransferSummary } from './fileTransfers';
+import { showStoppedImport, showTransferSummary } from './fileTransfers';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -86,4 +86,16 @@ it('names the photos on one of two drives and still calls the import a success',
   expect(container.textContent).toContain('secondCopy.originalsKept');
   expect([...container.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['B.ARW', 'C.ARW']);
   await act(async () => root.unmount());
+});
+
+it('tells of a pulled card before the second copies are made, in one message', () => {
+  toast.error.mockClear();
+  useProcessStore.getState().setImportState({ stays: undefined });
+  const stopped = { reason: 'cardRemoved' as const, imported: 1, total: 2, missing: ['/card/DCIM/B.ARW'] };
+  showStoppedImport(stopped);
+  const summary = { completed: 1, renamed: 0, identicalSkipped: 0, failed: 1, errors: [], created: [], stopped };
+  showTransferSummary(summary, 'import');
+  const [early, late] = toast.error.mock.calls.map(([, options]) => options.toastId);
+  expect(early).toBeTruthy();
+  expect(late).toBe(early);
 });

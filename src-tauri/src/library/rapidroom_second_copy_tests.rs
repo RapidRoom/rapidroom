@@ -392,6 +392,7 @@ fn copies_are_found_by_their_bytes_and_not_by_their_name() {
     // By hand, under another name; and another photo of the same size under the right name.
     fs::create_dir(d.second.join("old")).unwrap();
     fs::copy(&d.photos[0], d.second.join("old/renamed.ARW")).unwrap();
+    fs::write(d.second.join("old/renamed.xmp"), b"<x:xmpmeta/>").unwrap();
     fs::write(d.second.join("B.ARW"), vec![77; 70_002]).unwrap();
     let library = d.index("library.db");
     for path in &d.photos {
@@ -438,7 +439,99 @@ fn a_folder_on_the_card_or_in_the_destination_is_refused() {
         let link = d.root.path().join("link");
         std::os::unix::fs::symlink(&d.library, &link).unwrap();
         assert_eq!(problem(&link), Some(FolderProblem::InDestination));
-        let (link, library) = (link.to_string_lossy(), d.library.to_string_lossy());
-        assert!(ensure_right_place(&link, &library, None).is_err());
+        // As a bind mount would look: another path, the same folder.
+        assert!(is_within(&link.join("2026"), &d.library));
+        assert!(!is_within(&d.second, &d.library));
+        let right = |folder: &Path| {
+            let folder = folder.to_string_lossy();
+            let start = ensure_right_place(&folder, d.library.to_str().unwrap(), None);
+            tauri::async_runtime::block_on(start)
+        };
+        assert!(right(&link).is_err());
+        assert_eq!(right(&d.second), Ok(()));
+    }
+    // A card that was pulled, or a destination that is not made yet, makes no other folder wrong.
+    for (destination, card) in [(&gone, &d.card), (&d.library, &gone)] {
+        assert_eq!(look_at(&d.second, destination, card).problem, None);
+    }
+    let in_new = look_at(&gone.join("copies"), &gone, &d.card).problem;
+    assert_eq!(in_new, Some(FolderProblem::InDestination));
+}
+
+/// The start of the import asks only for a moment; the library itself must never count as the second copy.
+#[test]
+fn a_wrong_folder_gets_no_second_copies_even_when_it_answered_late() {
+    let (_hangs, answer) = channel::<()>();
+    let late = answer_within(Duration::from_millis(50), move || answer.recv().is_ok());
+    assert_eq!(tauri::async_runtime::block_on(late), None);
+
+    let mut d = drives();
+    d.second = d.library.clone();
+    let (summary, report, removed) = d.import(
+        Run {
+            delete: true,
+            ..Default::default()
+        },
+        &plain,
+    );
+    assert_eq!((summary.completed, summary.failed), (5, 0));
+    assert_eq!((report.checked, report.missing.len()), (0, 5));
+    assert!(report.errors[0].contains("InDestination"));
+    assert!(removed.is_empty());
+}
+
+/// The index only says that a copy was good once. Before it counts, and before an original goes, it is read.
+#[test]
+fn a_second_copy_that_is_damaged_or_lost_its_files_does_not_count() {
+    let d = drives();
+    d.import(Run::default(), &plain);
+    let (clip, photo) = (d.second.join("C0001.MP4"), d.second.join("A.ARW"));
+    let mut damaged = fs::read(&clip).unwrap();
+    *damaged.last_mut().unwrap() ^= 1;
+    fs::write(&clip, &damaged).unwrap();
+    fs::remove_file(d.second.join("A.xmp")).unwrap();
+    let first_ones = files(&d.library);
+    for name in first_ones.keys() {
+        fs::remove_file(d.library.join(name)).unwrap();
+    }
+
+    let (_, report, removed) = d.import(
+        Run {
+            delete: true,
+            ..Default::default()
+        },
+        &plain,
+    );
+    assert_eq!((report.checked, report.missing.len()), (5, 0));
+    assert_eq!(removed.len(), 7);
+    assert_eq!(files(&d.library), first_ones);
+    let second = files(&d.second);
+    for (name, bytes) in &first_ones {
+        assert!(
+            second.values().any(|there| there == bytes),
+            "{name} is not on the second drive"
+        );
+    }
+    assert!(photo.exists());
+    assert_eq!(fs::read(&clip).unwrap(), damaged, "nothing is replaced");
+}
+
+#[test]
+fn second_copies_have_the_time_of_the_photo() {
+    let d = drives();
+    let taken = std::time::UNIX_EPOCH + Duration::from_secs(1_600_000_000);
+    for path in &d.photos {
+        let file = fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(taken).unwrap();
+    }
+    d.import(Run::default(), &plain);
+    let time = |path: PathBuf| fs::metadata(path).unwrap().modified().unwrap();
+    for name in ["A.ARW", "B.JPG", "C0001.MP4"] {
+        assert_eq!(
+            time(d.second.join(name)),
+            time(d.library.join(name)),
+            "{name}"
+        );
+        assert_eq!(time(d.second.join(name)), taken, "{name}");
     }
 }

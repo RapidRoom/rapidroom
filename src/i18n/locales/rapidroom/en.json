@@ -1030,6 +1030,7 @@
         "label": "Make a Second Copy To",
         "missing": "This folder isn’t there now. Without it, the photos are imported without a second copy.",
         "inDestination": "This folder belongs to the destination. Choose one outside it.",
+        "inLibrary": "This folder is in your library: every photo will show up there a second time.",
         "notWritable": "Files can’t be written to this folder. The photos would be imported without a second copy.",
         "sameDrive": "Same drive as the destination: if that drive fails, both copies are lost.",
         "checking": "Looking for second copies…",

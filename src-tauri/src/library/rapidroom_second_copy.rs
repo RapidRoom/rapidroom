@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 use crate::library::file_ops::ImportSettings;
 use crate::library::file_transfer::{
     CopiedFile, TransferOutcome, TransferSummary, hash_file, hash_file_until, identical_hash,
-    remove_import_sources, transfer_second,
+    is_second_copy, remove_import_sources, transfer_second,
 };
 use crate::library::import_index::{
     ImportIndex, archive_files_by_size, file_size, head_hash, imported_into, is_check_stopped,
@@ -39,6 +39,8 @@ use crate::library::rapidroom_import_batch::{
 use crate::library::rapidroom_import_bytes::BytesCopied;
 
 const TOLD_EVERY: Duration = Duration::from_millis(250);
+/// How long an import waits at its start for a word about the second folder.
+const ANSWERS_WITHIN: Duration = Duration::from_secs(3);
 
 /// What the dialog asked for.
 #[derive(Debug, Clone, Deserialize)]
@@ -167,6 +169,7 @@ pub(crate) fn run_import(
         };
         let folder = PathBuf::from(second.request.folder);
         let destination = PathBuf::from(destination_folder);
+        let card = card_folder.unwrap_or(Path::new(NO_CARD));
         scope.spawn(move || {
             // Without this the whole import would end without a word.
             let worked = catch_unwind(AssertUnwindSafe(|| {
@@ -175,6 +178,7 @@ pub(crate) fn run_import(
                     watched: WatchedFolder::watch(&folder),
                     stopped: is_missing(&folder, &read_mount_table())
                         .then_some(SecondStop::Missing),
+                    refused: refusal(&folder, &destination, card),
                     folder,
                     destination,
                     index: second.index,
@@ -204,7 +208,8 @@ pub(crate) fn run_import(
 pub(crate) struct SecondCopies {
     to_copy: Option<Sender<FirstCopy>>,
     done: Receiver<Done>,
-    waiting: VecDeque<String>,
+    /// With their sizes: a card that was pulled can't be asked again.
+    waiting: VecDeque<(String, u64)>,
     /// Of the photo that is being copied now.
     written: Arc<AtomicU64>,
     /// Of the photos that are through, and of all.
@@ -225,8 +230,9 @@ impl SecondCopies {
 
     pub(crate) fn add(&mut self, photo: FirstCopy) {
         self.report.total += 1;
-        self.bytes.total += photo.size();
-        self.waiting.push_back(photo.original.clone());
+        let size = photo.size();
+        self.bytes.total += size;
+        self.waiting.push_back((photo.original.clone(), size));
         if let Some(to_copy) = &self.to_copy {
             // Fails only when the other thread is gone; `finish` counts what is left.
             let _ = to_copy.send(photo);
@@ -246,8 +252,7 @@ impl SecondCopies {
         summary: &mut TransferSummary,
         trash: &mut Trash,
     ) {
-        self.waiting.pop_front();
-        let size = photo.size();
+        let size = self.waiting.pop_front().map_or(0, |(_, size)| size);
         let delete = self.delete_originals && !photo.files.is_empty();
         match result {
             Ok(checked) => {
@@ -284,9 +289,10 @@ impl SecondCopies {
         self.to_copy = None;
         self.settle_finished(summary, trash);
         if !self.waiting.is_empty() {
-            emit("import-copied", json!(null));
+            // A pulled card is told now, not after the second copies.
+            emit("import-copied", json!({ "stopped": summary.stopped }));
         }
-        while let Some(path) = self.waiting.front().cloned() {
+        while let Some((path, _)) = self.waiting.front().cloned() {
             emit(
                 "import-progress",
                 json!({
@@ -314,7 +320,8 @@ impl SecondCopies {
                         );
                     }
                     Err(RecvTimeoutError::Disconnected) => {
-                        self.report.missing.extend(self.waiting.drain(..));
+                        let left = self.waiting.drain(..).map(|(path, _)| path);
+                        self.report.missing.extend(left);
                         break;
                     }
                 }
@@ -332,6 +339,8 @@ struct Worker<'a> {
     copy: &'a CopyCounted<'a>,
     written: &'a AtomicU64,
     stopped: Option<SecondStop>,
+    /// The folder is no second place. Known before, except when the folder didn't answer then.
+    refused: Option<String>,
     visited: HashSet<PathBuf>,
     failed_in_a_row: usize,
 }
@@ -339,6 +348,9 @@ struct Worker<'a> {
 impl Worker<'_> {
     fn take(&mut self, photo: &FirstCopy) -> Result<Checked, (Option<SecondStop>, Option<String>)> {
         self.written.store(0, Ordering::Relaxed);
+        if self.refused.is_some() {
+            return Err((None, self.refused.clone()));
+        }
         if self.stopped.is_none() && self.watched.gone() {
             self.stopped = Some(SecondStop::Missing);
         }
@@ -383,9 +395,16 @@ impl Worker<'_> {
         let readable = first
             .filter(|first| first.is_file())
             .unwrap_or(&photo.source);
-        // By its bytes, whatever its name is there.
+        // By its bytes, whatever its name is there. The index knows that it was good once: an original
+        // may go because of it, so it is read now, with its sidecars.
         if let Some(index) = &self.index
-            && imported_into(index, readable, &self.folder).is_some()
+            && let Some(there) = imported_into(index, readable, &self.folder)
+            && is_second_copy(
+                &photo.source,
+                &photo.files,
+                &there,
+                &mut compare_with(&known_files(photo)),
+            )?
         {
             return Ok(Checked::WasThere);
         }
@@ -398,6 +417,7 @@ impl Worker<'_> {
             Err(error)
                 if !photo.files.is_empty()
                     && self.stop_reason(&error).is_none()
+                    && !is_too_big(&error)
                     && photo.source.is_file() =>
             {
                 log::warn!("Second copy from the card itself: {error}");
@@ -424,13 +444,11 @@ impl Worker<'_> {
         target: &Path,
         first_copy: bool,
     ) -> Result<TransferOutcome, String> {
-        // Card file → its first copy, and the checksum both had when that was checked.
-        let known: HashMap<&Path, (&Path, blake3::Hash)> = photo
-            .files
-            .iter()
-            .filter(|_| first_copy)
-            .filter_map(|file| Some((file.source(), (file.destination(), file.hash()?))))
-            .collect();
+        let known = if first_copy {
+            known_files(photo)
+        } else {
+            HashMap::new()
+        };
         transfer_second(
             &photo.source,
             &photo.files,
@@ -441,19 +459,7 @@ impl Worker<'_> {
                     self.written.fetch_add(count, Ordering::Relaxed);
                 })
             },
-            &mut |source, written| {
-                let Some((_, hash)) = known.get(source) else {
-                    return identical_hash(source, written);
-                };
-                match std::fs::symlink_metadata(written) {
-                    Ok(meta) if meta.is_file() => {
-                        Ok((hash_file(written)? == *hash).then_some(*hash))
-                    }
-                    Ok(_) => Ok(None),
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-                    Err(error) => Err(error),
-                }
-            },
+            &mut compare_with(&known),
         )
     }
 
@@ -486,6 +492,39 @@ impl Worker<'_> {
         }
         Ok(())
     }
+}
+
+/// Card file → its first copy, and the checksum both had when that was checked.
+type KnownFiles<'a> = HashMap<&'a Path, (&'a Path, blake3::Hash)>;
+
+fn known_files(photo: &FirstCopy) -> KnownFiles<'_> {
+    photo
+        .files
+        .iter()
+        .filter_map(|file| Some((file.source(), (file.destination(), file.hash()?))))
+        .collect()
+}
+
+/// Compares a card file with a second copy of it, by the checksum when that is known.
+fn compare_with<'a>(
+    known: &'a KnownFiles<'a>,
+) -> impl FnMut(&Path, &Path) -> io::Result<Option<blake3::Hash>> + 'a {
+    move |source, written| {
+        let Some((_, hash)) = known.get(source) else {
+            return identical_hash(source, written);
+        };
+        match std::fs::symlink_metadata(written) {
+            Ok(meta) if meta.is_file() => Ok((hash_file(written)? == *hash).then_some(*hash)),
+            Ok(_) => Ok(None),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+/// EFBIG, a film over 4 GB on FAT32: the card can't help there.
+fn is_too_big(error: &str) -> bool {
+    error.contains("(os error 27)")
 }
 
 /// Asks the system, without writing anything. A network share may say yes and still refuse.
@@ -531,17 +570,39 @@ pub struct SecondFolder {
     pub same_drive: bool,
 }
 
+/// The path without links. Folders at its end that are not made yet stay as they are.
+fn real_path(path: &Path) -> PathBuf {
+    let there = path.ancestors().find(|folder| folder.exists());
+    let rest = there.and_then(|there| path.strip_prefix(there).ok());
+    resolve_existing(path).join(rest.unwrap_or(Path::new("")))
+}
+
+/// Whether `outer` is `folder` or around it, also when it has another path there (a bind mount).
+fn is_within(folder: &Path, outer: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let id = |path: &Path| std::fs::metadata(path).ok().map(|m| (m.dev(), m.ino()));
+        if let Some(outer) = id(outer)
+            && folder.ancestors().any(|folder| id(folder) == Some(outer))
+        {
+            return true;
+        }
+    }
+    folder.starts_with(outer)
+}
+
 fn look_at(folder: &Path, destination: &Path, card: &Path) -> SecondFolder {
     let device = folder_device(folder);
     let mounts = read_mount_table();
-    let real = resolve_existing(folder);
-    let first = resolve_existing(destination);
+    let real = real_path(folder);
+    let first = real_path(destination);
     let missing = is_missing(folder, &mounts);
-    let problem = if real.starts_with(resolve_existing(card)) {
+    let problem = if is_within(&real, &real_path(card)) {
         Some(FolderProblem::OnCard)
     } else if folder.starts_with(destination)
         || destination.starts_with(folder)
-        || !missing && (real.starts_with(&first) || first.starts_with(&real))
+        || !missing && (is_within(&real, &first) || is_within(&first, &real))
     {
         Some(FolderProblem::InDestination)
     } else if missing {
@@ -552,7 +613,7 @@ fn look_at(folder: &Path, destination: &Path, card: &Path) -> SecondFolder {
     SecondFolder {
         problem,
         same_drive: !missing
-            && (device.is_some() && device == folder_device(&first)
+            && (device.is_some() && device == folder_device(&resolve_existing(destination))
                 || share_a_drive(&mounts, &real, &first)),
     }
 }
@@ -620,21 +681,40 @@ pub async fn look_at_second_folder(
     .map_err(|error| error.to_string())
 }
 
-/// For the start of an import: the dialog refuses these too.
-pub(crate) fn ensure_right_place(
+/// Without a card folder nothing can be on it.
+const NO_CARD: &str = "/nonexistent-card";
+
+/// Why no second copy may go to this folder at all.
+fn refusal(folder: &Path, destination: &Path, card: &Path) -> Option<String> {
+    let problem = look_at(folder, destination, card).problem?;
+    problem.is_wrong_place().then(|| {
+        let folder = folder.display();
+        format!("The second copy can't go to {folder} ({problem:?})")
+    })
+}
+
+/// For the start of an import: the dialog refuses these too. A network drive that doesn't answer must
+/// not hold up the first copies; the thread of the second ones asks again.
+pub(crate) async fn ensure_right_place(
     folder: &str,
     destination: &str,
     card: Option<&str>,
 ) -> Result<(), String> {
-    // Without a card folder nothing can be on it.
-    let card = card.unwrap_or("/nonexistent-card");
-    let looked = look_at(Path::new(folder), Path::new(destination), Path::new(card));
-    match looked.problem.filter(|problem| problem.is_wrong_place()) {
-        Some(problem) => Err(format!(
-            "The second copy can't go to {folder} ({problem:?})"
-        )),
-        None => Ok(()),
-    }
+    let [folder, destination, card] =
+        [folder, destination, card.unwrap_or(NO_CARD)].map(PathBuf::from);
+    let look = move || refusal(&folder, &destination, &card);
+    answer_within(ANSWERS_WITHIN, look)
+        .await
+        .flatten()
+        .map_or(Ok(()), Err)
+}
+
+async fn answer_within<T: Send + 'static>(
+    limit: Duration,
+    ask: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let answer = tokio::task::spawn_blocking(ask);
+    tokio::time::timeout(limit, answer).await.ok()?.ok()
 }
 
 /// A card photo that is in the library.
@@ -715,11 +795,16 @@ pub(crate) fn without_second_copy(
     // Copied there by hand, or before the index was made.
     let sizes: HashSet<u64> = wanted.iter().map(|photo| photo.size).collect();
     let there = archive_files_by_size(folder, &sizes, stopped);
+    // Many cameras write raws of one size: each file's start is read once, not once per photo.
+    let mut heads: HashMap<&Path, Option<blake3::Hash>> = HashMap::new();
     for known in wanted {
         let mut found = false;
         for candidate in there.get(&known.size).into_iter().flatten() {
             on_going()?;
-            if head_hash(candidate).ok() != Some(known.head)
+            let head = *heads
+                .entry(candidate.as_path())
+                .or_insert_with(|| head_hash(candidate).ok());
+            if head != Some(known.head)
                 || hash_file_until(candidate, stopped).ok() != Some(known.full)
             {
                 continue;

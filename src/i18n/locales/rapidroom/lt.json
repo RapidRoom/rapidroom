@@ -1111,6 +1111,7 @@
         "label": "Kurti antrą kopiją čia",
         "missing": "Šio aplanko dabar nėra. Be jo nuotraukos bus importuotos be antros kopijos.",
         "inDestination": "Šis aplankas priklauso paskirties vietai. Pasirinkite kitą, už jos ribų.",
+        "inLibrary": "Šis aplankas yra jūsų bibliotekoje: kiekviena nuotrauka ten bus rodoma antrą kartą.",
         "notWritable": "Į šį aplanką negalima rašyti. Nuotraukos būtų importuotos be antros kopijos.",
         "sameDrive": "Tas pats diskas kaip ir paskirties vietos: jam sugedus, dingtų abi kopijos.",
         "checking": "Ieškoma antrų kopijų…",

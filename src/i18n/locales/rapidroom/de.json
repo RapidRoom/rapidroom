@@ -1140,6 +1140,7 @@
         "label": "Zweite Kopie anlegen unter",
         "missing": "Dieser Ordner ist gerade nicht da. Ohne ihn werden die Fotos ohne zweite Kopie importiert.",
         "inDestination": "Dieser Ordner gehört zum Ziel. Wähle einen außerhalb.",
+        "inLibrary": "Dieser Ordner liegt in deiner Bibliothek: Jedes Foto erscheint dort ein zweites Mal.",
         "notWritable": "In diesen Ordner kann nicht geschrieben werden. Die Fotos würden ohne zweite Kopie importiert.",
         "sameDrive": "Gleiches Laufwerk wie das Ziel: Fällt es aus, sind beide Kopien verloren.",
         "checking": "Zweite Kopien werden gesucht…",

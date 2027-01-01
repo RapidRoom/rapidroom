@@ -1154,6 +1154,7 @@
         "label": "Skapa en andra kopia i",
         "missing": "Mappen finns inte just nu. Utan den importeras bilderna utan en andra kopia.",
         "inDestination": "Mappen hör till målmappen. Välj en utanför den.",
+        "inLibrary": "Den här mappen finns i ditt bibliotek: varje foto visas där en andra gång.",
         "notWritable": "Det går inte att skriva i mappen. Bilderna skulle importeras utan en andra kopia.",
         "sameDrive": "Samma enhet som målet: om den går sönder försvinner båda kopiorna.",
         "checking": "Letar efter andra kopior…",

@@ -1153,6 +1153,7 @@
         "label": "Tweede kopie maken in",
         "missing": "Deze map is er nu niet. Zonder deze map worden de foto’s zonder tweede kopie geïmporteerd.",
         "inDestination": "Deze map hoort bij de bestemming. Kies een map daarbuiten.",
+        "inLibrary": "Deze map zit in je bibliotheek: elke foto verschijnt daar een tweede keer.",
         "notWritable": "Er kan niet in deze map worden geschreven. De foto’s zouden zonder tweede kopie worden geïmporteerd.",
         "sameDrive": "Zelfde schijf als de bestemming: als die stukgaat, zijn beide kopieën weg.",
         "checking": "Tweede kopieën zoeken…",

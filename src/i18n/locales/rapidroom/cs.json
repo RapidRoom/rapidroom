@@ -1209,6 +1209,7 @@
         "label": "Vytvořit druhou kopii v",
         "missing": "Tato složka teď není dostupná. Bez ní se fotky naimportují bez druhé kopie.",
         "inDestination": "Tato složka patří k cíli. Vyberte jinou mimo něj.",
+        "inLibrary": "Tato složka je v knihovně: každá fotka se tam objeví podruhé.",
         "notWritable": "Do této složky nelze zapisovat. Fotky by se naimportovaly bez druhé kopie.",
         "sameDrive": "Stejný disk jako cíl: když selže, přijdete o obě kopie.",
         "checking": "Hledají se druhé kopie…",

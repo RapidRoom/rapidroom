@@ -255,7 +255,7 @@ export default function CardImportModal() {
     const sourcePaths = chosen.map((p) => p.path);
     close();
     const taken = new Set(sourcePaths);
-    const left = photos.filter((p) => !taken.has(p.path) && !archived.get(p.path));
+    const left = photos.filter((p) => !taken.has(p.path) && (!archived.get(p.path) || second.mayLack(p.path)));
     useProcessStore.getState().setImportState({ destination, stays: withLeftOut(stays, left) });
     try {
       await invoke(Invokes.ImportFiles, {
@@ -499,6 +499,11 @@ export default function CardImportModal() {
                 {second.checking
                   ? t('modals.cardImport.secondCopy.checking')
                   : t('modals.cardImport.secondCopy.lacking', { total: lacking.size })}
+              </Text>
+            )}
+            {phase === 'ready' && second.error && (
+              <Text variant={TextVariants.small} className="mb-2" color={TextColors.error} role="alert">
+                {`${t('modals.cardImport.secondCopy.label')}: ${second.error}`}
               </Text>
             )}
             {staysLine && (

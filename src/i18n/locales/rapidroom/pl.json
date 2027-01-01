@@ -1204,6 +1204,7 @@
         "label": "Utwórz drugą kopię w",
         "missing": "Tego folderu teraz nie ma. Bez niego zdjęcia zostaną zaimportowane bez drugiej kopii.",
         "inDestination": "Ten folder należy do miejsca docelowego. Wybierz inny, poza nim.",
+        "inLibrary": "Ten folder jest w bibliotece: każde zdjęcie pojawi się tam drugi raz.",
         "notWritable": "W tym folderze nie można zapisywać. Zdjęcia zostałyby zaimportowane bez drugiej kopii.",
         "sameDrive": "Ten sam dysk co miejsce docelowe: gdy ulegnie awarii, przepadną obie kopie.",
         "checking": "Szukanie drugich kopii…",

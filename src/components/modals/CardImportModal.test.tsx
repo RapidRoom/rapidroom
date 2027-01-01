@@ -441,5 +441,45 @@ describe('CardImportModal', () => {
       expect(note()).toBe('modals.cardImport.secondCopy.inDestination');
       expect(importButton().disabled).toBe(true);
     });
+
+    it('looks again for a drive that is away, and finds what lacks its second copy', async () => {
+      vi.useFakeTimers();
+      try {
+        turnOn();
+        second.problem = 'missing';
+        second.lacking = [photos[0].path];
+        await mountFor(CARD);
+        expect(checkbox('A.ARW').checked).toBe(false);
+        second.problem = null;
+        await act(async () => vi.advanceTimersByTimeAsync(3100));
+        expect(container.querySelector('[data-testid="second-copy-note"]')).toBeNull();
+        expect(checkbox('A.ARW').checked).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('says when it could not look, and counts those photos as staying on the card', async () => {
+      const answer = invoke.getMockImplementation()!;
+      invoke.mockImplementation(async (command: string) => {
+        if (command === Invokes.CheckSecondCopies) throw 'disk error';
+        return answer(command);
+      });
+      turnOn();
+      await mountFor(CARD);
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain('disk error');
+      await act(async () => importButton().click());
+      expect(useProcessStore.getState().importState.stays?.others).toEqual([{ name: '.ARW', count: 2 }]);
+    });
+
+    it('warns of a folder that the library shows', async () => {
+      useLibraryStore.setState({ rootPaths: ['/photos', '/backup'] });
+      turnOn('/backup/cards');
+      await mountFor(CARD);
+      expect(container.querySelector('[data-testid="second-copy-note"]')?.textContent).toBe(
+        'modals.cardImport.secondCopy.inLibrary',
+      );
+      expect(importButton().disabled).toBe(false);
+    });
   });
 });

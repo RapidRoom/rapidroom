@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { listen, useRapidRoomListeners } from './useRapidRoomListeners';
 import { beginAiCompletion, recordAiCompletion } from '../utils/savedHistory';
 import { showInstagramExportComplete } from '../utils/instagramExportToast';
-import { showTransferSummary } from '../utils/fileTransfers';
+import { showStoppedImport, showTransferSummary } from '../utils/fileTransfers';
 
 import type { HistogramData } from '../types/editor';
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
@@ -626,8 +626,9 @@ export function useTauriListeners({ refreshAllFolderTrees, refreshImageList, pre
           });
       }),
       // The photos are in the library; their second copies can take much longer.
-      listen('import-copied', () => {
+      listen('import-copied', (event) => {
         if (!isEffectActive) return;
+        if (event.payload.stopped) showStoppedImport(event.payload.stopped);
         useProcessStore.getState().setImportState({ bytes: undefined, stage: 'secondCopy' });
         refreshAfterImport();
       }),

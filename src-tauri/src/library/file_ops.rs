@@ -481,7 +481,8 @@ pub async fn import_files(
             &second.folder,
             &destination_folder,
             card_folder.as_deref(),
-        )?;
+        )
+        .await?;
     }
     let total_files = source_paths.len();
     let _ = app_handle.emit("import-start", serde_json::json!({ "total": total_files }));

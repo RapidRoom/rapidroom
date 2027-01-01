@@ -1113,6 +1113,7 @@
         "label": "Tạo bản sao thứ hai tại",
         "missing": "Thư mục này hiện không có. Khi thiếu nó, ảnh được nhập mà không có bản sao thứ hai.",
         "inDestination": "Thư mục này thuộc về đích đến. Hãy chọn một thư mục khác bên ngoài.",
+        "inLibrary": "Thư mục này nằm trong thư viện: mỗi ảnh sẽ xuất hiện ở đó thêm một lần nữa.",
         "notWritable": "Không thể ghi vào thư mục này. Ảnh sẽ được nhập mà không có bản sao thứ hai.",
         "sameDrive": "Cùng ổ đĩa với đích đến: nếu ổ đó hỏng, cả hai bản sao đều mất.",
         "checking": "Đang tìm các bản sao thứ hai…",

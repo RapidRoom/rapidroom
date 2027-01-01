@@ -717,6 +717,32 @@ fn transfer_with_publish_hook(
     )
 }
 
+/// What belongs to a photo that gets a second copy: what its first copy took along, or what is beside
+/// it on the card.
+fn second_bundle(source: &Path, first: &[CopiedFile]) -> Result<Vec<Member>, String> {
+    if first.is_empty() {
+        return members(source);
+    }
+    let member = |file: &CopiedFile| Member {
+        source: file.source.clone(),
+        suffix: file.suffix.clone(),
+        stem_sidecar: file.stem_sidecar,
+        clip_companion: file.clip_companion,
+    };
+    Ok(first.iter().map(member).collect())
+}
+
+/// Whether the photo and all that belongs to it are at `image`, read byte for byte.
+pub(crate) fn is_second_copy(
+    source: &Path,
+    first: &[CopiedFile],
+    image: &Path,
+    same: &mut Same,
+) -> Result<bool, String> {
+    let bundle = second_bundle(source, first)?;
+    Ok(bundle_fit(&bundle, image, same) == BundleFit::Identical)
+}
+
 /// The second copy of a photo. `first` are the files of its verified first copy, which say what
 /// belongs to it even when the card is gone; without them the card is asked. `same` compares a
 /// source with what was written.
@@ -730,19 +756,7 @@ pub(crate) fn transfer_second(
     let _guard = SECOND_COPY_LOCK
         .lock()
         .unwrap_or_else(|error| error.into_inner());
-    let bundle = if first.is_empty() {
-        members(source)?
-    } else {
-        first
-            .iter()
-            .map(|file| Member {
-                source: file.source.clone(),
-                suffix: file.suffix.clone(),
-                stem_sidecar: file.stem_sidecar,
-                clip_companion: file.clip_companion,
-            })
-            .collect()
-    };
+    let bundle = second_bundle(source, first)?;
     publish(bundle, source, destination, false, copy, same, |_| {})
 }
 

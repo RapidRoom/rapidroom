@@ -1179,6 +1179,7 @@
         "label": "Crea una seconda copia in",
         "missing": "Questa cartella ora non è disponibile. Senza di essa le foto vengono importate senza seconda copia.",
         "inDestination": "Questa cartella fa parte della destinazione. Scegline una al di fuori.",
+        "inLibrary": "Questa cartella è nella tua libreria: ogni foto vi comparirà una seconda volta.",
         "notWritable": "Impossibile scrivere in questa cartella. Le foto verrebbero importate senza seconda copia.",
         "sameDrive": "Stessa unità della destinazione: se si guasta, si perdono entrambe le copie.",
         "checking": "Ricerca delle seconde copie…",

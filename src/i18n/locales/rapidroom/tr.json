@@ -983,6 +983,7 @@
         "label": "İkinci kopyayı şuraya oluştur",
         "missing": "Bu klasör şu anda yok. O olmadan fotoğraflar ikinci kopya olmadan içe aktarılır.",
         "inDestination": "Bu klasör hedefin parçası. Hedefin dışında bir klasör seçin.",
+        "inLibrary": "Bu klasör kitaplığınızda: her fotoğraf orada ikinci kez görünür.",
         "notWritable": "Bu klasöre yazılamıyor. Fotoğraflar ikinci kopya olmadan içe aktarılır.",
         "sameDrive": "Hedefle aynı sürücü: bu sürücü bozulursa iki kopya da kaybolur.",
         "checking": "İkinci kopyalar aranıyor…",

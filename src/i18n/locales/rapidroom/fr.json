@@ -1177,6 +1177,7 @@
         "label": "Effectuer une seconde copie vers",
         "missing": "Ce dossier n’est pas accessible pour le moment. Sans lui, les photos sont importées sans seconde copie.",
         "inDestination": "Ce dossier fait partie de la destination. Choisissez-en un en dehors.",
+        "inLibrary": "Ce dossier est dans votre bibliothèque : chaque photo y apparaîtra une deuxième fois.",
         "notWritable": "Impossible d’écrire dans ce dossier. Les photos seraient importées sans seconde copie.",
         "sameDrive": "Même disque que la destination : s’il tombe en panne, les deux copies sont perdues.",
         "checking": "Recherche des secondes copies…",

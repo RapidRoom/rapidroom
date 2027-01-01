@@ -1176,6 +1176,7 @@
         "label": "Fazer uma segunda cópia em",
         "missing": "Esta pasta não está disponível agora. Sem ela, as fotos são importadas sem segunda cópia.",
         "inDestination": "Esta pasta faz parte do destino. Escolha uma fora dele.",
+        "inLibrary": "Esta pasta está na sua biblioteca: cada foto aparecerá nela uma segunda vez.",
         "notWritable": "Não é possível gravar nesta pasta. As fotos seriam importadas sem segunda cópia.",
         "sameDrive": "Mesma unidade do destino: se ela falhar, as duas cópias são perdidas.",
         "checking": "Procurando segundas cópias…",

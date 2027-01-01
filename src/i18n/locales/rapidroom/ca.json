@@ -1177,6 +1177,7 @@
         "label": "Fes una segona còpia a",
         "missing": "Aquesta carpeta ara no hi és. Sense ella, les fotos s’importen sense segona còpia.",
         "inDestination": "Aquesta carpeta forma part de la destinació. Trieu-ne una de fora.",
+        "inLibrary": "Aquesta carpeta és a la biblioteca: cada foto hi apareixerà una segona vegada.",
         "notWritable": "No es pot escriure en aquesta carpeta. Les fotos s’importarien sense segona còpia.",
         "sameDrive": "La mateixa unitat que la destinació: si falla, es perden les dues còpies.",
         "checking": "S’estan cercant les segones còpies…",

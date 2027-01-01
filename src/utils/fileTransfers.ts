@@ -22,9 +22,10 @@ export interface TransferSummary {
   };
 }
 
-function showStoppedImport(
+/** With second copies this is told twice: at once, and at the end if it was closed by then. */
+export function showStoppedImport(
   { reason, imported, total, missing }: NonNullable<TransferSummary['stopped']>,
-  stays: string,
+  stays = staysOnCardLine(useProcessStore.getState().importState.stays),
 ): void {
   const counts = { imported, total };
   const headline =
@@ -46,7 +47,7 @@ function showStoppedImport(
       ),
       stays && createElement('div', { className: 'mt-2' }, stays),
     ),
-    { autoClose: false },
+    { autoClose: false, toastId: `import-stopped:${reason}:${missing.length}:${missing[0]}` },
   );
 }
 
