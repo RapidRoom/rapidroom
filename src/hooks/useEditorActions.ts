@@ -63,7 +63,13 @@ import {
   normalizeLoadedAdjustments,
   setToolActive,
 } from '../utils/adjustments';
-import { noneSaved, reportUnsaved, unsavedEdits, type UnsavedPhoto } from '../utils/rapidroom/unsavedPhotos';
+import {
+  noneSaved,
+  reportUnsaved,
+  reportUnsavedPaste,
+  unsavedEdits,
+  type UnsavedPhoto,
+} from '../utils/rapidroom/unsavedPhotos';
 import { errorText } from '../utils/errors';
 import { amendStep } from '../utils/rapidroom/replaceStep';
 import { autoSliderTools, type AutoSlider } from '../utils/rapidroom/autoSlider';
@@ -1077,7 +1083,7 @@ export function useEditorActions() {
           if (succeeded.length > 0) {
             setProcess({ isPasted: true });
           }
-          reportUnsaved(unsavedEdits(failed), pathsToUpdate);
+          reportUnsavedPaste(unsavedEdits(failed), pathsToUpdate, openPath, pastedSnapshot);
           const library = useLibraryStore.getState();
           if (
             library.libraryActivePath &&

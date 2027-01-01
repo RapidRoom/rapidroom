@@ -37,7 +37,7 @@ import {
   type StyleEntry,
   type StyleStack,
 } from '../styleStack';
-import { reportUnsaved, unsavedEdits } from './unsavedPhotos';
+import { reportUnsavedPaste, unsavedEdits } from './unsavedPhotos';
 import { onlyNewSpots, withNewSpots, type CopiedSpots } from './copiedSpots';
 import { joinBatchEdit, sendBatchEdit, type BatchEdit } from './batchEdits';
 import { CHUNK_SIZE, hasRelativeMasks, readStylePhoto, styleState, writeChunk, type StyleEdit } from './batchStyles';
@@ -329,6 +329,8 @@ export async function pasteStyles(
     ),
   ]);
   const failed = results.flatMap((result) => result.failed);
-  reportUnsaved(unsavedEdits(failed), paths);
+  // A rename meanwhile gave the open photo another name.
+  const { selectedImage, adjustments } = useEditorStore.getState();
+  reportUnsavedPaste(unsavedEdits(failed), paths, selectedImage?.path ?? null, adjustments);
   return { succeeded: results.flatMap((result) => result.succeeded), failed };
 }
