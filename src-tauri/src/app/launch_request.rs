@@ -92,6 +92,32 @@ pub fn leave(code: i32) -> ! {
     std::process::exit(code)
 }
 
+pub fn is_restart(requested: Option<i32>) -> bool {
+    requested == Some(tauri::RESTART_EXIT_CODE)
+}
+
+/// Starts the app again and ends this process. Releases the single-instance lock first: the new
+/// process would otherwise hand its files to this one and close.
+pub fn restart(app: &tauri::AppHandle) -> ! {
+    app.cleanup_before_exit();
+    let env = app.env();
+    // tauri's own restart ends with `exit`, see `leave`. On macOS it goes through LaunchServices.
+    #[cfg(target_os = "linux")]
+    {
+        let started = tauri::process::current_binary(&env).and_then(|binary| {
+            std::process::Command::new(binary)
+                .args(env.args_os.iter().skip(1))
+                .spawn()
+        });
+        if let Err(error) = started {
+            log::error!("Failed to start RapidRoom again: {error}");
+        }
+        leave(0)
+    }
+    #[cfg(not(target_os = "linux"))]
+    tauri::process::restart(&env)
+}
+
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenedFiles {

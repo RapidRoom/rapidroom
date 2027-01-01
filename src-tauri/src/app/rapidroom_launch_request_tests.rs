@@ -89,6 +89,14 @@ fn failed_exit_request_keeps_its_code() {
 }
 
 #[test]
+fn only_a_requested_restart_starts_the_app_again() {
+    assert!(is_restart(Some(tauri::RESTART_EXIT_CODE)));
+    for code in [None, Some(0), Some(1), Some(-1)] {
+        assert!(!is_restart(code));
+    }
+}
+
+#[test]
 fn recorded_failure_survives_a_plain_exit() {
     assert_eq!(resolve_exit_code(None, 1), 1);
     assert_eq!(resolve_exit_code(Some(0), 1), 1);
