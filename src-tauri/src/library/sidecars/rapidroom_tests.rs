@@ -882,8 +882,8 @@ mod lightroom_xmp_import_tests {
         value["rating"] = 4.into();
         value["rating_is_explicit"] = true.into();
         std::thread::scope(|scope| {
-            let import =
-                scope.spawn(|| hydrate_imported_xmp_exif(&path_str(&raw), &mut imported, None));
+            let import = scope
+                .spawn(|| hydrate_imported_xmp_exif(&path_str(&raw), &mut imported, None, &[]));
             std::thread::sleep(std::time::Duration::from_millis(300));
             fs::write(&sidecar, serde_json::to_vec(&value).unwrap()).unwrap();
             drop(guard);

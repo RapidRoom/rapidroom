@@ -489,7 +489,7 @@ describe('flushing pending editor drafts on navigation and window close', () => 
     vi.spyOn(console, 'error').mockImplementation(() => {});
     useEditorStore.setState({ selectedImage: null });
     const cancel = vi.fn(async () => false);
-    const rate = (save: () => Promise<unknown>) =>
+    const rate = (save: () => Promise<void>) =>
       enqueueLibraryMetadataWrite({
         paths: ['/a.NEF'],
         values: { rating: 3 },
@@ -517,6 +517,18 @@ describe('flushing pending editor drafts on navigation and window close', () => 
     }
     void trackKeywordWrite(Promise.resolve([{ path: '/b.NEF', reason: 'disk full' }]));
     await expect(editorCloseGuard(cancel)).resolves.toBe(false);
+    // Saved for some photos only (#1194).
+    const partly = pendingWrite();
+    enqueueLibraryMetadataWrite({
+      paths: ['/a.NEF', '/b.NEF'],
+      values: { rating: 3 },
+      apply: () => () => {},
+      save: () => partly.promise.then(() => [{ path: '/b.NEF', reason: 'disk full' }]),
+      onError() {},
+    });
+    const closing = editorCloseGuard(cancel);
+    partly.resolve();
+    await expect(closing).resolves.toBe(false);
     rate(async () => {});
     await expect(editorCloseGuard(cancel)).resolves.toBe(true);
   });
